@@ -1,0 +1,1458 @@
+# GearScape 2.0 — Setup Advisor
+
+Design amendment. Date: 2026-10-13. Branch: `rebuild/account-helper`.
+
+This document amends `2026-10-12-gearscape-account-helper-design.md` (the base spec). Where the two disagree, this document wins. Section numbers written as "base §9.3" refer to the base spec; plain "§8" refers to this document.
+
+## 1. Purpose and requirements
+
+The Setup Advisor is one mechanism that answers, for any activity the app suggests, "what do I wear and what do I bring". An activity is a boss, a Slayer task, a skilling activity or a quest. For an activity it produces a setup: worn gear per slot, an inventory, and a short stated reason for every choice.
+
+It answers the user's requirements of 2026-10-13:
+
+| # | Requirement |
+| --- | --- |
+| R1 | Every "what to do next" suggestion offers the gear and inventory it needs, either from the bank or as recommended, depending on one option the user sets. |
+| R2 | When gear is picked from the bank, each pick carries a short description of why that item was chosen. |
+| R3 | When the user gets a Slayer task, the app brings up the fitting setup automatically, by the same mechanism as for bosses, for every task. |
+| R4 | Skilling gets the same treatment, based on the bank and on inventory setups. |
+| R5 | A boss list shows what fits the account, explains why the account is ready or not, and names what is missing (a quest, a level, an item). |
+| R6 | Information comes from the bank and sync, kill counts and Combat Achievements, diary progression and the other synced sections. |
+| R7 | Correctness comes before speed. Nothing is shown that the app cannot back with data or a stated rule. |
+
+Three principles follow from R7 and apply everywhere below:
+
+- Every piece of output carries a provenance: `WIKI` (written on a wiki page), `RULE` (a rule stated in this document), `ESTIMATE` (a heuristic, labelled as one) or `ACCOUNT` (read from synced account data).
+- Ownership is partial knowledge. The app says "not found in your synced bank", never "you do not own". "Synced bank" means the owned pool: bank, inventory, worn items, exported storage containers and manual entries, each with its capture time.
+- Unknown stays unknown. A missing account section, an unresolved wiki name or an unparsed wiki note is shown as such and is never turned into a yes or a no.
+
+## 2. What this replaces in the base spec
+
+| Base section | What stands | What changes | What moves to conditional stage 2b |
+| --- | --- | --- | --- |
+| §3 Preload API | All calls. | Added calls and one event, listed in §16.7. | Nothing. |
+| §4 Account model | All sections. | `slayer`, `ca` and `manual` gain fields (§17). A `storage` section is added (§17). | Nothing. |
+| §6 Wiki data layer | All datasets and parser rules. | New datasets (§3). `recommended_equipment` is fetched in one request with `limit(5000)` instead of pages of 500. The `infobox_monster` request selects the fields in §3.5. | Nothing. |
+| §7 Item identity | Aliases, variants, sets, GP, owned pool. | The name index is built from the `infobox_item` bucket, not from `equipment.json` (§6). Wiki names resolve by item id through that index, never by comparing with `equipment.json` names. The "not gear" items are no longer ignored: inventory advice needs them. | Nothing. |
+| §8 Curated tables | `boss-keys.json`, `item-sets.json`, `milestones.json`. | `wiki-name-aliases.json` is replaced by `wiki-groups.json` (§6.4). `wear-requirements.json` is built in stage 3b for upgrade candidates (§14.5). New tables: `item-conditions.json` (§7.1), `slayer-required-items.json` (§11.5), `slayer-task-aliases.json` (§11.2), `consumable-classes.json` (§10.4), `skilling-sets.json` (§12.2), `skilling-activities.json` (§12.4), `variant-rules.json` (§8.2), `powered-staff-order.json` (§8.5). | `weapon-styles.json`. |
+| §9.1 Requirements | The whole model and evaluator. | Nothing. | Nothing. |
+| §9.2 DPS | Nothing in stages 2a, 3a and 3b calls it. | Nothing. | The whole section. Stage 2b is built only if the user asks for it after the first test. |
+| §9.3 Gear selection | The invariants: owned only, no two-handed weapon with a shield, ammunition fits the weapon. | Replaced by §8. Setups are keyed by wiki variant, not by combat style. Slots are filled by wiki rank; where no listed item is found, by the stated heuristic `FILL_STAT`, not by DPS. "Best style by DPS" is replaced by the default-variant rule (§8.2). | DPS tie-breaks between equal wiki alternatives and DPS-based fills (`FILL_DPS`). |
+| §9.4 Upgrades | The "affordable" and "save up for" groups and the ironman rule. | The score is replaced by the banded rank-gain metric (§14). Upgrades ships in stage 3b together with wear-requirement rows. | Scoring by DPS gain per GP. |
+| §9.5 Boss advisor | The catalogue join and the four readiness states. | Readiness gains named gear gaps, supply gaps, positive reasons and Combat Achievements per boss (§13). GP per hour is shown as the wiki guide's rate, labelled as the guide's, and is never scaled. The suggested-boss ranking by "GP per hour scaled by the account's DPS" is removed; the order is defined in §13.4. | Any DPS percentage or kill-time figure. |
+| §9.6 Progress | Goal model, readiness, effort. | `rewards.dpsGain` is replaced by `rewards.rankGain` (the B value of §14.1). The GP per hour term uses the guide's unscaled rate. Every goal type gets a "What do I need" panel (§15). | Nothing. |
+| §11 UI | All views. | Bosses and Slayer views show setups (§16). The Dashboard carries a current-task card (§11.8). A Skilling view is added (§12). Upgrades appears in stage 3b. | "Potion and prayer assumptions" in Settings. |
+| §12 Testing | All listed tests except DPS fixtures. | Golden pages, synthetic banks and invariants are added (§18). | DPS fixtures. |
+| §14 Stages | Stage 1. | Replaced by §19: 1 → 2a → 3a → 3b → 2b (conditional) → 4. | Nothing. |
+
+## 3. Data sources added
+
+All requests go through `main/http.js` with the base spec's rules: the app's User-Agent, serial requests, status and content-type checks, results validated before the cache is replaced, last good copy kept on failure. The host is `https://oldschool.runescape.wiki` for every request below. Sizes are the response sizes measured on 2026-10-13 unless stated.
+
+### 3.1 Gear-table page wikitext
+
+- **Page list.** The distinct `page_name` values of the `recommended_equipment` bucket (base §6). On 2026-10-12 this was 155 pages, 103 of them ending in `/Strategies`.
+- **Request.** `/api.php?action=query&prop=revisions&rvprop=content|timestamp|ids&rvslots=main&redirects=1&format=json&formatversion=2&titles=<T1>|<T2>|…` with at most 50 titles per request.
+- **Size.** 155 pages in 4 requests, about 4.2 MB in total. No request returned a `continue` key.
+- **Refresh.** A revision check every 24 hours: the same request with `rvprop=ids|timestamp` (no content) for all titles. Content is fetched again only for titles whose `revid` changed.
+- **Validation.** Every requested title is returned, through `redirects` if needed, and carries one revision with `content`. Per page, the number of `{{Recommended equipment}}` templates equals the number of bucket rows for that page and the `style` values match in order (§5.1 step 1).
+- **Failure.** A page that fails validation keeps its last good parse and is marked stale. A page that has never parsed is shown with the bucket data only: gear tables without tabs, inventories or notes, and a line saying the page could not be read.
+
+### 3.2 Slayer task pages
+
+- **Page list request.** `/api.php?action=query&list=allpages&apnamespace=0&apprefix=Slayer%20task%2F&aplimit=500&apfilterredir=nonredirects&format=json&formatversion=2`. It returned 85 titles (about 5 KB).
+- **Content request.** Same as §3.1 for the titles not already in the gear-table list: 69 pages in 2 requests, about 0.5 MB.
+- **Refresh.** Page list every 7 days; content by the revision check of §3.1.
+- **Validation.** At least 70 titles in the list. A page counts as a task page when it contains `{{Infobox Slayer}}` (83 of 85 did).
+- **Failure.** Keep the last good copy. Without any copy, Slayer tiers fall back as if the task had no task page (§11.3).
+
+### 3.3 Item index (`infobox_item`)
+
+- **Request.** `/api.php?action=bucket&format=json&formatversion=2&query=bucket('infobox_item').select('page_name','page_name_sub','item_name','item_id','version_anchor','default_version','tradeable').limit(5000).offset(N).run()` for N = 0, 5000, 10000, … Stop at the first response with fewer than 5,000 rows.
+- **Size.** 4 requests, 16,900 rows, about 3.0 MB, 117–250 ms each.
+- **Refresh.** Every 7 days, and on demand from Settings.
+- **Validation.** No `error` field. At least 15,000 rows and at least 15,000 distinct numeric ids. The ids 4151 (Abyssal whip), 385 (Shark) and 2434 (Prayer potion(4)) are present with those `item_name` values.
+- **Failure.** Keep the last good copy. Without any copy, names fall back to `equipment.json` and the price mapping, inventories show their cells as wiki text without owned marks, and Settings shows the dataset as missing.
+- **Note.** The `Bucket.Or`, `Bucket.Not` and `Bucket.Null` helpers do not work through the API (the server answers "attempt to index global 'Bucket'"), so targeted lookups are not possible. The whole bucket is paged.
+
+### 3.4 Curated-source pages
+
+- **Request.** One request in the form of §3.1 with the titles `Slayer equipment|Skilling equipment|Axe|Pickaxe|Template:Training guides`.
+- **Size.** About 60,500 characters of wikitext in total (9,495 + 29,866 + 7,784 + 6,769 + 6,592).
+- **Refresh.** Revision check every 7 days.
+- **Validation.**
+  - `Slayer equipment`: one wikitable with at least 35 rows, and the row of Earmuffs links Banshee.
+  - `Skilling equipment`: at least 12 outfit rows and at least 40 individual item entries.
+  - `Axe`: at least 15 rows with a numeric Woodcutting level. `Pickaxe`: at least 12 rows with a numeric Mining level.
+  - `Template:Training guides`: at least 20 entries in the members' group.
+- **Failure.** Keep the last good copy. Without any copy the Skilling kit shows "kit data not downloaded", and the validation script for `slayer-required-items.json` (a dev script) reports the failure. The app's Slayer rules do not depend on this page at run time.
+
+### 3.5 Monsters (`infobox_monster`)
+
+- **Request.** `/api.php?action=bucket&format=json&formatversion=2&query=bucket('infobox_monster').select('page_name','page_name_sub','name','slayer_category','slayer_level','slayer_experience','assigned_by','default_version','id','combat_level','attribute').limit(5000).run()`.
+- **Size.** One request, 3,275 rows, about 0.65 MB (measured without the `attribute` field).
+- **Refresh.** Every 24 hours (unchanged from the base spec).
+- **Validation.** At least 3,000 rows and at least 100 distinct `slayer_category` values after cleaning (§11.1).
+- **Failure.** Keep the last good copy.
+
+### 3.6 Training guides
+
+- **Page list.** The members' group of `Template:Training guides` (§12.3): 23 pages.
+- **Request.** One request in the form of §3.1 with the 23 titles. `Pay-to-play melee training` redirects to `Pay-to-play Melee training`; `redirects=1` handles it and the app maps the result back through the `redirects` array.
+- **Size.** About 1.14 million characters of wikitext across the 23 pages (the largest is `Pay-to-play Runecraft training` at 137,556).
+- **Refresh.** Revision check every 7 days.
+- **Validation.** At least 20 pages returned with content.
+- **Failure.** Keep the last good copy. Without any copy the Skilling view shows the kit check only.
+
+### 3.7 Budget
+
+A full refresh of the sources added here is 13 requests and about 8.9 MB: 4 (gear pages) + 1 (Slayer task list) + 2 (Slayer task pages) + 4 (item index) + 1 (curated-source pages) + 1 (training guides). The `recommended_equipment` and `infobox_monster` requests are already counted in the base spec.
+
+After the first run a normal day costs 6 revision-check requests with small responses (252 titles at 50 per request) plus content for the pages that changed. The item index adds 4 requests once a week.
+
+## 4. Data model
+
+All types are plain JSON. They live in `src/shared/setup/`.
+
+```
+Activity {
+  id, kind: 'boss'|'slayerTask'|'skilling'|'quest', title,
+  wikiPages: [{ title, role: 'strategy'|'taskPage'|'guide'|'generic', revid, fetchedAt }],
+  slayer?: { category, taskNames: [string], tier: 'T1'|'T2'|'T3'|'T4' },
+  monsters: [{ name, version }],
+  variants: [Variant],
+  extras: [InventoryGrid|Loadout]
+}
+```
+An Activity is one thing the user can do and ask a setup for. `id` is `boss:<key>`, `slayer:<lower-case category>`, `skill:<skill>` or `quest:<page>`. `extras` holds wiki inventories and example loadouts that could not be attached to a gear table.
+
+```
+Variant {
+  id,
+  page, label,
+  tabLabel, style, headingPath: [string],
+  source: 'wiki'|'wikiGeneric',
+  combatClass: 'melee'|'ranged'|'magic'|'mixed'|null,
+  multiStyle: bool,
+  special: bool,
+  levelRange?: { min, max },
+  requires: [Condition],
+  gear: GearTable|null, loadouts: [Loadout], inventories: [InventoryGrid],
+  crossCheck: 'ok'|'bucketMismatch'
+}
+```
+A Variant is one setup as the wiki presents it: one gear table with the example loadouts and inventories of the same tab, or, where a page has no gear table, one example loadout or one method section of a guide. `id` is `<page>#g<table index>` (or `#l<n>` for a loadout-only variant, `#h<n>` for a guide heading); it is never the label, because labels repeat. `label` is the tab label, else the `style` parameter, else the innermost heading, else "Setup n". `source` is `wikiGeneric` when the tables of `Slayer training` are reused for a task that has none of its own. `combatClass` is derived from the row-1 weapon candidates and is `null` when they are not weapons with a clear class. `multiStyle` is true when three or more worn-slot cells have more than one part. `special` marks special-purpose tabs (§8.2).
+
+```
+GearTable { slots: { head|neck|cape|body|legs|hands|feet|ring|shield|ammo|weapon|twoHanded|special: [GearCell] } }
+GearCell  { row, parts: [GearPart], lead: string|null, text: string|null }
+GearPart  { tiers: [GearTier] }
+GearTier  { alts: [GearAlt] }
+GearAlt   { ref: ItemRef, notes: [{ text, name }], annotations: [string], conditions: [Condition] }
+ItemRef   { wikiName, kind: 'item'|'group'|'text', itemIds: [int], displayId: int|null, slotOk: bool }
+```
+A GearTable is one `{{Recommended equipment}}` table. `twoHanded` is the template's separate `2h` list and is kept apart from `weapon`. A GearCell is one numbered row of one slot. Its `parts` are things used together (the wiki writes `+`), each part's `tiers` are in order of preference (`>`), and each tier's `alts` are equal alternatives (`/`). A cell without any item has `text` instead. A GearAlt is one item in a cell together with its wiki footnotes (`notes`), its inline remarks (`annotations`) and the conditions derived from both. An ItemRef is a wiki name with every item id that satisfies it; `kind` is `group` when the name stands for several items (§6.4) and `text` when it could not be resolved. `slotOk` is false when the item cannot be worn in the slot whose list it sits in.
+
+```
+InventoryGrid { label, headingPath, orient: 'v'|'h', cells: [InvCell|null], overflow: [InvCell],
+                runePouch: RunePouch|null, source: 'Inventory'|'Loadout' }
+InvCell   { raw, kind: 'item'|'class'|'unresolved', ref: ItemRef|null,
+            cls: string|null, clsMembers: [int],
+            qty: int|null, noted: bool, anchor: string|null }
+RunePouch { runes: [{ ref, qty }], divine: bool }
+Loadout   { label, source: 'Equipment'|'Loadout',
+            worn: { head|cape|neck|ammo|ammo2|weapon|body|legs|shield|hands|feet|ring: { ref, qty? } },
+            inventory?: InventoryGrid, runePouch?: RunePouch }
+```
+An InventoryGrid is one wiki inventory of 28 slots in wiki order; `cells[i]` is slot i+1 and `null` is an empty slot. `overflow` holds non-empty cells written beyond slot 28. An InvCell is one slot: `raw` is the text as written, `qty` a stack size, `noted` the wiki's noted mark and `anchor` the page anchor the wiki gave for the picture. An InvCell of kind `class` is a wiki placeholder such as "any cheap food"; `clsMembers` are the ids that satisfy it. A RunePouch lists up to four runes; `divine` is true when a fourth rune is given. A Loadout is a full example setup with exactly one item per slot and no ranks.
+
+```
+Condition = { t:'onTask', category? }
+          | { t:'setComplete', set, pieces: [[int]] }
+          | { t:'withWeapon', anyOf?: [int], category?: [string], hands?: 1|2 }
+          | { t:'targetAttribute', attr }
+          | { t:'location', area }
+          | { t:'diary', area, tier } | { t:'quest', quest } | { t:'skill', skill, level }
+          | { t:'unlock', id }
+          | { t:'any'|'all', of: [Condition] } | { t:'not', of: Condition }
+          | { t:'text', text }
+          + { source: 'table'|'footnote'|'annotation'|'label', sourceUrl? }
+evaluate(cond, ctx) -> 'met'|'unmet'|'unknown'
+```
+A Condition says when an item or a variant applies. `text` conditions are wiki notes the app shows but never evaluates.
+
+```
+Reason { code, params, provenance: 'WIKI'|'RULE'|'ESTIMATE'|'ACCOUNT', severity: 'info'|'warn'|'block', sourceUrl? }
+```
+A Reason is one fact about a choice. The renderer turns it into a sentence with the template of §9. No sentence is ever composed outside that catalogue.
+
+```
+SetupResult {
+  activityId, variantId, mode: 'bank'|'recommended',
+  context: { onTask: true|false|'unknown', taskName, bankAt, bankSource, datasetsAt },
+  variantReason: Reason,
+  slots: { [slot]: SlotBank | SlotRecommended },
+  special: [{ ref, owned, ownedId }],
+  inventory: InventoryResult|null,
+  blockers: [Reason], notes: [Reason]
+}
+SlotBank {
+  pick: { itemId, name, ownedId, ownedVariant, wikiRow, wikiTier, rows }|null,
+  reason: Reason,
+  details: [Reason],
+  skipped: [{ ref, reason }],
+  warnings: [Reason],
+  switches: [{ ref, owned }],
+  alternative?: { pick, reason }
+}
+SlotRecommended {
+  rows: [{ row, text, parts: [{ tiers: [{ alts: [{ ref, owned, ownedId, price, notes, conditions: [{ cond, status }] }] }] }] }],
+  firstOwned: { row, tier }|null
+}
+InventoryResult {
+  label, source: 'wiki'|'generic',
+  cells: [{ cell, need, have, status, chosen?, reason }],
+  lines: [{ ref|cls, need, have, status, reason }],
+  runePouch?: { runes: [{ ref, need, have }], pouchFound: 'rune'|'divine'|false }
+}
+```
+A SetupResult is what a view renders for one activity, one variant and one mode. In `bank` mode every slot has exactly one primary `reason`; `skipped` holds at most three higher-ranked items with the reason each was passed over. `details` are further facts about the pick, `warnings` are problems with the found copy, `switches` are the other parts of a multi-part cell, and `alternative` is the best pick of the kind that lost (one-handed against two-handed, or a weapon the label hint excluded). In `recommended` mode a slot is the wiki rows as written with owned marks, and `firstOwned` points at the first row that has one. An InventoryResult keeps the wiki grid in `cells` and repeats it per item in `lines`. `status` is one of `owned`, `partial`, `otherDose`, `substitute`, `placeholder`, `missing`, `unresolved` (§10.2).
+
+```
+ReadinessResult {
+  bossKey, state: 'ready'|'caution'|'locked'|'unknown', stateReason: Reason, tier,
+  hard: [{ req, status, reason }],
+  soft: [{ skill, have, recommended, status }],
+  gear: { variantId, coverage, filled, listed, weapon: { name, wikiRow }|null, gaps: [Reason] },
+  supplies: [Reason],
+  experience: { kc, pb, ca: { done, total }|null },
+  guide: { gpPerHour, page }|null,
+  positives: [Reason], blockers: [Reason], cautions: [Reason], unknowns: [Reason]
+}
+```
+A ReadinessResult is one row of the boss list (§13).
+
+The `{{Equipment}}` and `{{Loadout}}` templates name three slots `torso`, `gloves` and `boots`. The parser maps them to `body`, `hands` and `feet`.
+
+## 5. Parsing
+
+Two representations of every gear table are used together. The **bucket cell** is the wiki's own rendering of a table cell and is uniform, so item tokens and separators are read from it. The **wikitext** of the page gives what the bucket lacks: tabs, order on the page, pairing with inventories, and the text of footnotes. Wikitext cells are not used for item names because editors write them in many ways: 8 different template kinds, 1,334 slashes without spaces, 1,096 `<br>` tags, nested `{{nowrap}}`, HTML comments and typos such as `{{{plink|Guardian boots}}`. Names read from both agreed in 14,866 of 14,903 cells; the 37 that differed were pages edited between the two fetch dates and those quirks.
+
+Before any wikitext parsing, remove `<!-- … -->` comments and the contents of `<nowiki>` and `<pre>`. Templates are found by a balanced `{{ }}` scan; template names compare case-insensitively on the first letter and treat `_` as a space.
+
+### 5.1 Gear cells
+
+1. **Align.** List the page's `{{Recommended equipment}}` templates in document order. List the bucket rows of the same `page_name` in returned order. The counts must be equal and the `style` values must match pairwise after removing `[[ ]]` and trimming. This held on 155 of 155 pages, comparing bucket rows of 2026-10-12 with wikitext of 2026-10-13. If it fails, set `crossCheck: 'bucketMismatch'` on the page's variants, build the tables from the bucket rows alone and attach no tabs, notes or inventories to them.
+2. **Row.** A parameter key is `<slot><N>`. Slot is one of `head`, `neck`, `cape`, `body`, `legs`, `weapon`, `2h`, `shield`, `ammo`, `hands`, `feet`, `ring`, `special`. N is the wiki row and starts at 1. The template shows 5 rows unless its `rows` parameter raises that; two tables have 6 (`K'ril Tsutsaroth/Strategies` "Melee Tank" and `Moons of Peril/Strategies` "Eclipse Clone phase"). Keep row numbers as written. Ignore the parameters `style`, `align`, `hidecol4`, `hidecol5`, `rows`, `bucket`, `buttons` and a `weapon` key without a number (2 templates).
+3. **Item token.** In the bucket cell an item is `[[File:F|…|link=L]]`, optionally wrapped in `<span class="plink-template">…</span>` and optionally followed by `[[L|text]]`. `wikiName` is L with underscores turned into spaces and trimmed. F is the picture and is kept as a hint for groups (§6.4).
+4. **Text between tokens.** Replace each strip marker (a string such as ``'"`UNIQ--ref-0000003A-QINU`"'``) with a footnote placeholder. Turn `<br>` into a line break. Remove all other tags. Decode `&amp;`, `&gt;`, `&nbsp;` and numeric entities. Remove bold and italic quote marks.
+5. **Annotations.** Parenthesised groups, and the bare tags `POH`, `POH*`, `STASH`, `Shop`, `skip`, `Situational` and `no autocast`, are annotations of the item before them.
+6. **Separator.** What remains between two tokens decides how they relate, in this precedence:
+   - contains `+` or `&`, or the word "and" or "with": the second token starts a new **part**;
+   - else contains `>`: the second token starts a new **tier**;
+   - else (a `/`, the word "or", a comma, only a line break, or nothing at all): the second token is another **alternative** in the same tier.
+   
+   `+` therefore binds loosest and `/` tightest. Real cells that show this: "Fighter torso / Blood Moon chestplate + Crystal body", "Oathplate chest > Torva platebody + Masori body (f)", "Bandos godsword + Elder maul > Dragon warhammer". Any other words left over are kept as an annotation and never act as a separator. One known ambiguous cell exists: "Atlatl dart / Ruby dragon bolts (e) + dragon bolts".
+7. **Edges.** Text before the first token is the cell's `lead` ("Crush defence"). Text after the last token is an annotation of the last item. A trailing plain link without a picture, such as `/[[Rada's blessing 2|2]]` (26 cells), is one more alternative whose name is the link target.
+8. **Cells without a token** (74 cells). If the cell contains `[[File:X]]` followed by a plain link `[[Target|…]]`, it is one alternative named Target. Otherwise it is a text cell ("See Ranged"). A text cell is shown as written and is never a candidate. A text cell that starts with "None" means the wiki leaves the slot empty in that row.
+9. **Footnotes.** In the wikitext cell of the same template, slot and row, list the footnote constructs in order: `{{efn|…}}`, `{{efn|name=X|…}}`, `{{efn|name=X}}`, `{{refn|…}}`, `{{NamedRef|X}}`, `<ref …>…</ref>` and `<ref name=X />`. Resolve named ones through a page-wide map from name to text (796 definitions and 848 reuses on the 155 pages; one name had no definition). The k-th construct belongs to the k-th placeholder of the bucket cell and attaches to the item before that placeholder. The counts were equal in 2,023 of 2,029 cells. Where they differ, attach all notes to the cell's first item and continue. Note text is reduced to plain text: links become their label, templates and quote marks are removed.
+10. **Conditions.** Turn notes and annotations into Conditions with the rules of §7.3.
+11. **Resolve.** Resolve every `wikiName` (§6) and set `slotOk`: true when at least one resolved item has the equipment slot of the list it stands in (`2h` counts as `weapon`; `special` accepts any slot). There are 33 wrong-slot mentions, for example Dragon dart in an ammo list and Dinh's bulwark in a shield list. A wrong-slot item is never a candidate for that slot; it is shown in the Recommended view as written.
+12. **The `special` slot.** 979 of its 980 item mentions are weapons. They are special-attack weapons to carry. They are never worn by the algorithm and feed the inventory (§10.3).
+
+Counts with this parser on the 14,951 bucket cells: 235 cells have more than one part, 481 more than one tier, 2,981 more than one alternative, and 295 separators are a bare line break or plain adjacency. 50 cells mix `+` with `/` or `>`.
+
+### 5.2 Inventory cells
+
+The template is `{{Inventory|…}}`. There were 342 on the 155 gear-table pages.
+
+- **Parameters.** `align` and `orient` (`h` for horizontal) are layout. Slots are the keys `1` to `28`. They are written either positionally (`|Item|Item||Item…`, 133 templates) or numbered (`|1=Item|24=Item…`, 209 templates), never mixed. In the positional form the k-th unnamed parameter is slot k and an empty parameter is an empty slot. Keys of the form `<N>link` are ignored.
+- **Keys above 28.** Ten templates carry a key 29 or 32. An empty value above 28 is dropped. A non-empty one is kept in `overflow` and shown after the grid. The parser never throws on it.
+- **Cell grammar** (from `Template:Inventory/doc`): `Name[;Page#Anchor][;n][\amount]`.
+  - `Name` is the item's wiki name; underscores are spaces.
+  - `;Page#Anchor` is given when the picture name differs from the page anchor.
+  - `;n` marks a noted item. `\amount` is a stack size. The two may come in either order.
+  - Real cells: `Extended anti-venom+`, `Death rune\1000`, `Superior dragon bones\500;n`, `Dragon dagger(p++);Dragon dagger#Poison++`.
+- **Nested class templates.** 661 of 8,581 non-empty cells contain a template instead of a name.
+  - `{{Cheap food}}` (483 cells) expands on the wiki to the cheapest of Manta ray, Tuna potato, Anglerfish, Dark crab and Bluefin. The cell becomes `kind: 'class'`, `cls: 'food'`.
+  - `{{Cheap prayer}}` (161 cells) expands to Prayer potion(4) or Super restore(4), whichever restores Prayer more cheaply. The cell becomes `cls: 'prayerRestore'`.
+  - `{{MinPrice|format=item|link=n|A|B|…}}` (17 cells) is "the cheapest of A, B, …". The cell becomes `kind: 'class'` with `cls: null` and `clsMembers` set to the resolved A, B, ….
+  - Any other template in a cell makes the cell `unresolved`.
+- **A plain link** `[[X]]` in a cell (1 cell) is the name X.
+- **Resolution.** Names resolve through §6. Of the 572 distinct plain names, 484 matched an `item_name` and 50 a `page_name`. The other 38 are mostly names with the quantity or noted suffixes or an underscore, which resolve once the grammar is applied; a few, such as `Cannonball` and `Dwarven rock cake (cool)`, match no item. A name that does not resolve gives `kind: 'unresolved'` and is shown as written.
+- **Doses.** A name with a dose suffix, such as `Prayer potion(4)`, is that dose. A name without a suffix on a page that has dose versions, such as `Prayer potion` (69 cells) or `Super restore` (129 cells), means any dose.
+
+### 5.3 Rune pouch
+
+`{{Rune pouch|align=…|R1|R2|R3|R4}}` lists up to four runes, positionally or as `1=` to `4=`. Each entry is `Rune name[\amount]`. A fourth entry means the wiki assumes a divine rune pouch. There were 188 on 71 pages. A rune pouch template belongs to the inventory of the same tab; outside tabs, to the nearest inventory under the same heading. 183 of the 342 inventories have one within 400 characters.
+
+### 5.4 Loadout
+
+`{{Loadout|…}}` combines worn gear, inventory, rune pouch and spells. Only three pages use it (`Zulrah/Strategies` five times, `Ourania Altar`, `Treasure Trails/Strategies`), but Zulrah has no `{{Inventory}}` at all, so it must be parsed.
+
+- Worn slots: `head`, `cape`, `neck`, `ammo`, `ammo2`, `weapon`, `torso`, `legs`, `shield`, `gloves`, `boots`, `ring`.
+- Inventory: 28 cells, positional or `1=` to `28=`, with the grammar of §5.2 including `{{Cheap food}}` and `{{Cheap prayer}}`.
+- Runes: `rune1` to `rune4`. Spells: `spell1` to `spell5`; the value `placeholder` is ignored.
+- Ignored: `loadoutname` (kept as a fallback label), `loadouticon`, `align`, `renderempty`, `display`, `buttons`.
+
+It produces one `Loadout` with `inventory` and `runePouch` filled.
+
+### 5.5 Equipment
+
+`{{Equipment|…}}` shows one worn item per slot: `head`, `cape`, `neck`, `ammo`, `ammo2`, `weapon`, `torso`, `legs`, `shield`, `gloves`, `boots`, `ring`, with optional `ammoquantity`, `ammo2quantity` and `weaponquantity`. A value is `Name[;Page#Anchor][;g]`; `;g` only selects a GIF picture and is dropped. `align`, `buttons` and `stats` are layout. There were 164 on 54 of the gear-table pages.
+
+An `{{Equipment}}` and an `{{Inventory}}` within 200 characters of each other in the same tab or under the same heading form one `Loadout` (114 inventories have such a neighbour).
+
+### 5.6 Tabs and headings
+
+- **Tab.** A template is in a tab when it lies inside a `<tabber>…</tabber>` element. Use the innermost one. Inside it, tabs are separated by lines containing `|-|`, and each tab starts with `Label=`. The tab label of a template is the label of the tab that contains it.
+- **Heading path.** The stack of `==Heading==` titles above the template, outermost first, with links reduced to their label.
+- **Variant label.** Tab label, else the `style` parameter, else the innermost heading, else "Setup n" where n is the table's position on the page. Both the tab label and the style are kept, because they differ on some pages: on `Vorkath/Strategies` the tab is "Ranged" and the style is "Ranged (crossbow)"; on `Slayer task/Trolls` two tables share the style "Magic" under the tabs "Magic (Low level)" and "Magic".
+- **Several tables in one tab** are separate variants that share the tab's inventories (`Yama/Strategies` has two tables in the tab "Melee").
+
+### 5.7 Pairing inventories and loadouts with gear tables
+
+For each inventory, example loadout and rune pouch on a page, in this order:
+
+1. **Same tab.** It lies in the same tab of the same `<tabber>` as a gear table: attach it to that table's variant (211 of 342 inventories).
+2. **Same label.** Its tab label equals the tab label or the `style` of a gear table elsewhere on the page, after lower-casing and removing everything but letters and digits: attach (8).
+3. **Single table.** It is not in a tab and the page has exactly one gear table: attach (28).
+4. **Same heading.** It is not in a tab and its heading path equals that of a gear table: attach (13).
+5. **Unpaired.** Otherwise (82 inventories, 24%) it goes to `Activity.extras`.
+
+An unpaired inventory is never attached to a gear table. The view lists unpaired items under "Other wiki setups on this page", each with its own label (tab label, else heading path, else "Inventory n"). An unpaired group that contains an `{{Equipment}}` or `{{Loadout}}` is a full example setup and is offered as its own variant with `gear: null`; its worn items are shown with owned marks only, because it has no ranks to choose from. An unpaired inventory without worn items is shown with the same annotations as any other inventory (§10).
+
+Pages with no gear table (training guides, §12.4) pair by heading only: everything under one method heading is one variant.
+
+## 6. Item resolution
+
+### 6.1 The item index
+
+The index is built from the `infobox_item` bucket (§3.3): 16,900 rows over 12,490 pages on 2026-10-13. One row is one version of one item page.
+
+Build rules, each of which answers a trap in the data:
+
+- **Ids.** `item_id` is a repeated text field. Keep only values that are all digits. 1,152 values are not (`N/A`, `hist22722`). 89 rows have no id and are dropped. 76 rows have more than one id; all of them belong to the row.
+- **`byId`.** id → row. 13 ids are claimed by more than one row; keep the row with `default_version` true, else the first by `page_name_sub`, and count the collisions in the dataset status.
+- **`byItemName`.** lower-case `item_name` → every id of every row with that name. Names are not unique: 963 names are used by more than one page ("Coins", "Knife"). The map is one-to-many on purpose.
+- **`byPageName`.** lower-case `page_name` → every id of every row of that page. This is the **page family**: all versions of one item page (charged and uncharged, every dose, every degradation state).
+- **Doses.** A row is a dose row when `version_anchor` matches `^\d+ dose$`. Its dose count is that number. The `item_name` carries the same number in brackets, with or without a space before it ("Prayer potion(4)", "Absorption (4)"). The dose-less item is the page.
+- **Display.** The row with `default_version` true gives the id used for the icon and the price of a page.
+- **Coverage.** The index contains every id of `equipment.json` (5,436 of 5,436) and of the price mapping (4,663 of 4,663), so it is a superset of both.
+
+### 6.2 Resolving a wiki name
+
+`resolve(wikiName, tableSlot)` returns an `ItemRef`.
+
+1. Normalise: underscores to spaces, trim, collapse spaces. Split off a `#anchor` if present.
+2. If the normalised name, with or without its anchor, is a key of the group table (§6.4), return `kind: 'group'` with the members' ids. For the three slot-dependent groups the member list depends on `tableSlot`.
+3. Otherwise look the name up, case-insensitively, in `byItemName`; if absent, in `byPageName`. With an anchor and a page match, keep only rows whose `version_anchor` equals the anchor, if any do.
+4. Expand to the page family of every matched id, then add every id that `equipment_aliases.json` maps (directly or through a chain) to one of them.
+5. If any id is found, return `kind: 'item'` with those ids and the display id of the first matched page. Otherwise return `kind: 'text'`.
+
+Wiki names must never be compared with `equipment.json` names. The two differ: the wiki's "Ring of suffering (ri)" is id 20657, which `equipment.json` calls "Ring of suffering (i)" with version "Recoil"; "Ranging cape(t)" is id 9757, "Ranging cape" version "Trimmed"; "Dragon dagger(p++)" is id 5698. Of the 102 linked names that are not an `equipment.json` name, 27 resolve this way with no curated row.
+
+Result on the 19,366 item mentions in the gear tables, measured with a reference resolver that had most of the group table: 18,333 resolve to an item in the right slot, 933 to a group, 33 to an item in the wrong slot, and 67 (39 distinct names) stay text. The rows added to the group table since that run (Crozier, Godsword, Rune god armour, Varrock armour and nine extra spellings) move 20 of those 67 mentions into groups.
+
+### 6.3 Ownership and variants
+
+- An `ItemRef` is **found** when any of its `itemIds` has a quantity above 0 in the owned pool. The found id is `ownedId`. When several are found, prefer in this order: a usable variant over an uncharged one over a broken one, then the higher quantity.
+- The variant class is read from the `version` of the found id's own `equipment.json` row, **before** following aliases. The alias map sends the broken Dharok's platebody "0" to the undamaged id, so reading the version after aliasing would hide the damage.
+
+  | `version` | Class | Effect |
+  | --- | --- | --- |
+  | `Broken`, `0` | broken | The item is skipped (`SKIP_BROKEN`). |
+  | `Uncharged`, `Empty`, `Inactive`, `Unlit` | uncharged | The item is picked with the warning `VARIANT_UNCHARGED`. |
+  | `25`, `50`, `75`, `100` | degraded | Picked with `VARIANT_DEGRADED`. |
+  | anything else, including `Locked` | usable | No warning. |
+
+- An item the user marked "I can't use this" (`account.manual.unusable`) is never found for worn slots (`SKIP_MARKED_UNUSABLE`).
+- Charge counts are known only where the game uses separate item ids. The app makes no statement about the darts in a charged blowpipe or the charges left in a trident.
+
+### 6.4 The group table
+
+`wiki-groups.json` maps wiki names that stand for several items to their members. Members are `equipment.json` names; the build script resolves them to ids and fails if a member does not exist. "Six gods" means Ancient, Armadyl, Bandos, Guthix, Saradomin and Zamorak. Mentions are counts in the gear tables on 2026-10-12.
+
+| Wiki name (all spellings seen) | Mentions | Members |
+| --- | --- | --- |
+| God blessing; God blessings | 208 | Ancient blessing, Holy blessing, Honourable blessing, Peaceful blessing, Unholy blessing, War blessing |
+| Blessing | 6 | The six blessings above and Rada's blessing 1–4 |
+| Rada's blessing | 8 | Rada's blessing 1, 2, 3, 4 |
+| Blessed chaps; Blessed d'hide chaps; Blessed dragonhide chaps | 78 | Six gods' "chaps" |
+| Blessed body; Blessed d'hide body; Blessed dragonhide body | 78 | Six gods' "d'hide body" |
+| Blessed boots; Blessed d'hide boots | 67 | Six gods' "d'hide boots" |
+| Blessed coif; Blessed d'hide coif | 40 | Six gods' "coif" |
+| Blessed vambraces; Blessed bracers | 50 | Six gods' "bracers" |
+| Blessed shield | 2 | Six gods' "d'hide shield" |
+| God capes#Imbuing; Imbued god cape; Imbued god capes | 82 | Imbued Guthix cape, Imbued Saradomin cape, Imbued Zamorak cape |
+| God capes; God cape | 50 | Guthix cape, Saradomin cape, Zamorak cape |
+| Mitre | 33 | Six gods' "mitre" |
+| Vestment cloak | 26 | Six gods' "cloak" |
+| Stole | 20 | Six gods' "stole" |
+| Vestment robe top | 16 | Six gods' "robe top" |
+| Vestment robe legs | 16 | Six gods' "robe legs" |
+| Crozier | 3 | Six gods' "crozier" |
+| Halo; Halos | 6 | Ancient, Armadyl, Bandos, Brassica, Guthix, Saradomin, Seren and Zamorak halo |
+| God book | 9 | Holy book, Unholy book, Book of Balance, Book of War, Book of Law, Book of Darkness |
+| Godsword | 3 | Ancient, Armadyl, Bandos, Saradomin and Zamorak godsword |
+| Ardougne cloak | 19 | Ardougne cloak 1, 2, 3, 4 |
+| Explorer's ring | 18 | Explorer's ring 1, 2, 3, 4 |
+| Varrock armour | 1 | Varrock armour 1, 2, 3, 4 |
+| Cape of Accomplishment (t) | 35 | Every `equipment.json` row whose name ends in " cape" and whose version is "Trimmed" (28 rows) |
+| Cape of Accomplishment; Cape of accomplishment | 35 | Every row whose name ends in " cape" and whose version is "Trimmed" or "Untrimmed" (56 rows) |
+| Barrows equipment (slot-dependent) | 21 | In a body list: Dharok's platebody, Guthan's platebody, Torag's platebody, Verac's brassard. In a legs list: Dharok's platelegs, Guthan's chainskirt, Torag's platelegs, Verac's plateskirt. In a head list: Dharok's helm, Guthan's helm, Torag's helm, Verac's helm |
+| Barrows body; Barrows platebody; Barrows chestplate; Barrows top | 8 | The body list above |
+| Barrows legs; Barrows platelegs | 5 | The legs list above |
+| Barrows helm | 4 | The head list above |
+| Rune god armour (slot-dependent) | 4 | Six gods' "full helm", "platebody", "platelegs" or "kiteshield" by slot |
+
+The Barrows rows are a judgement: the wiki pictures show Torag's and Verac's pieces, so the four melee brothers are taken as the meaning. Every other row lists items with identical stats or a plain numbered series.
+
+In the Recommended view a group is shown under its wiki name with the pictured member's icon. In "My bank" mode the pick is the found member, with the detail `WIKI_EQUIVALENT`.
+
+### 6.5 Names shown as text
+
+These names resolve to no equipment and are shown as written, never as found: Trouver parchment, Hunter camo top, Hunter camo legs, Desert clothing, Dragonhide shield, Crossbow (weapon), Shortbow (weapon), Composite bow, Powered staff, Elemental staves, Elemental staff, Arrows, Helmet, Gnome hat, Team cape, Vorkath's head, every `Warm clothing#…` link and `Autocast#…`. A new unresolved name is logged with its page so the group table can be extended.
+
+## 7. Conditions
+
+### 7.1 The condition table
+
+`item-conditions.json` holds conditions that belong to an item wherever the wiki lists it. Rows 1–7 can invalidate a wiki pick. Row 8 matters only for fills, generic tables and upgrades.
+
+| # | Items | Condition | Effect text shown | Source |
+| --- | --- | --- | --- | --- |
+| 1 | Slayer helmet, Slayer helmet (i), and every recolour that `equipment_aliases.json` maps to them | `onTask` | Melee: 16.67% accuracy and damage on task. Ranged and Magic: 15%, imbued version only. | `Slayer helmet`; `Slayer equipment` |
+| 2 | Black mask, Black mask (i), every charge id | `onTask` | Same as row 1. | `Black mask` |
+| 3 | Salve amulet, Salve amulet (e), Salve amulet(i), Salve amulet(ei) | `targetAttribute: undead` | No percentage is shown. Note: does not stack with rows 1–2. | `Salve amulet` |
+| 4 | Void knight top, Void knight robe, Void knight gloves, Void melee helm, Void ranger helm, Void mage helm, Elite void top, Elite void robe | `setComplete: void` | None. | Wiki footnotes on 30 or more cells; `Void Knight equipment` |
+| 5 | Crystal helm, Crystal body, Crystal legs | `setComplete: crystal` and `withWeapon` Bow of faerdhinen or Crystal bow | None. | Wiki footnotes on 14 cells |
+| 6 | Dharok's helm, Dharok's platebody, Dharok's platelegs, Dharok's greataxe | `setComplete: dharok` | None. | Wiki footnote on 4 cells |
+| 7 | Shayzien helm (5), Shayzien body (5), Shayzien greaves (5), Shayzien boots (5), Shayzien gloves (5) | `setComplete: shayzien5` | None. | `Slayer equipment`; footnote on `Lizardman shaman/Strategies` |
+| 8 | Craw's bow, Webweaver bow, Viggora's chainmace, Ursine chainmace, Thammaron's sceptre, Accursed sceptre | `location: wilderness` | None. | Item pages (not verified, see §20.2) |
+
+Why rows 1 and 2 are needed: 154 of the 330 tables on `/Strategies` pages list a Slayer helmet or Black mask in the head slot, 149 of them in row 1. Of the 180 such entries, 55 carry a footnote, 59 an inline remark such as "(on task)", and 66 carry no marking at all; 48 tables have at least one unmarked entry. Without the rule a bank setup for a boss would put the Slayer helmet first for a player who is not on task.
+
+The percentages in rows 1 and 2 were read on the wiki on 2026-10-13. The salve percentages for the (e) and (ei) versions were not, so row 3 shows none.
+
+### 7.2 Sets
+
+| Set | Complete when found |
+| --- | --- |
+| `void` | Void knight gloves; a top (Void knight top or Elite void top); a robe (Void knight robe or Elite void robe); and a helm. The helm must match the variant's combat class (melee, ranger, mage); for a `mixed` or unknown class any helm counts. |
+| `crystal` | Crystal helm, Crystal body and Crystal legs. |
+| `dharok` | All four Dharok's pieces. |
+| `shayzien5` | All five tier-5 Shayzien pieces. |
+
+A broken piece does not count. An uncharged (inactive) crystal piece counts and carries its warning.
+
+### 7.3 From notes and annotations to conditions
+
+Applied to each note and annotation of an item, first match wins. Matching is case-insensitive on the plain text.
+
+| Pattern | Condition |
+| --- | --- |
+| The word "task" together with "on", "while", "when", "if", "only" or "assigned"; or "task only" | `onTask`. If the text names a monster ("Only on a Wyrm slayer task"), `category` is that monster's Slayer category; otherwise the activity's. |
+| "full void", "full elite void", "full Void Knight equipment", "full set of Void" | `setComplete: void` |
+| "full crystal", "full set of crystal armour", "crystal set" | `setComplete: crystal` with `withWeapon` Bow of faerdhinen or Crystal bow |
+| "full Dharok" | `setComplete: dharok` |
+| "full tier-5 Shayzien", "full Shayzien" | `setComplete: shayzien5` |
+| "if using X", "only with X", "only when using X", "only if bringing X", where X resolves to an item on the same table or is one of: crossbow, bow, twisted bow, blowpipe, one-handed or 1-handed weapon, two-handed weapon | `withWeapon` with the matching ids, category or hands |
+| "Elite Kourend" | `diary` Kourend & Kebos, elite (used as an exemption by §11.5) |
+| Anything else | `text` |
+
+In a rough classification of the 2,456 footnotes, about 1,700 fall under "anything else" ("Set to crush", "Maximises prayer bonus"). They are shown as wiki notes and change nothing.
+
+### 7.4 Evaluation
+
+`evaluate(cond, ctx)` returns `met`, `unmet` or `unknown`. `ctx` holds the account snapshot, the activity, the variant, the weapon already picked, the owned pool and `onTask`.
+
+| Condition | `met` | `unmet` | `unknown` |
+| --- | --- | --- | --- |
+| `onTask` | A Slayer task is active and matches (§11.4). | A task is known and does not match, or the account has no task. | The `slayer` section is missing. |
+| `setComplete` | Every piece group has a found, unbroken item. | Otherwise. | The bank section is missing. |
+| `withWeapon` | The picked weapon matches. | A weapon is picked and does not match. | No weapon is picked yet. |
+| `targetAttribute` | The item is listed by the wiki for this variant; or every monster of the activity has the attribute. | No monster of the activity has it. | Some have it. |
+| `location: wilderness` | The item is listed by the wiki for this variant; or the task's master is Krystilia; or the variant's own weapon lists contain a row-8 item. | Otherwise. | Never. |
+| `quest`, `skill`, `diary`, `unlock` | As base §9.1. | As base §9.1. | The section is missing. |
+| `text` | Never evaluated; shown as a wiki note. | — | — |
+
+How the result is used:
+
+- `unmet` removes the item from the candidates and records a skip reason.
+- `unknown` on `onTask` is treated as `unmet`. The setup carries the note `ON_TASK_UNKNOWN`, and the view offers a switch "I am on a Slayer task for this boss" that sets `onTask` for that view until the app closes.
+- `unknown` on any other condition keeps the item as a candidate and adds the note or condition text to its details.
+- A variant whose `requires` evaluate to `unmet` is demoted (§8.2). `unknown` does not demote it.
+
+## 8. Selection
+
+### 8.1 Inputs
+
+`buildSetup(activity, variantId, mode, account, datasets)` is a pure function in `src/shared/setup/`. It reads the variant, the owned pool with quantities for every item id (§17.4), the account's skills, quests, diaries and Slayer section, the condition table, the required-items table and, when present, wear-requirement rows.
+
+### 8.2 The default variant
+
+When the user has not chosen a variant for the activity, the default is the variant with the highest coverage score.
+
+- **Rank quality.** `q(row, tier) = max(0.1, 1 − 0.2·(row − 1) − 0.05·(tier − 1))` for a pick from the wiki list. A `FILL_STAT` pick counts 0.05. An empty slot counts 0.
+- **Weights.** weapon 3; head, body, legs, neck, cape, hands, shield 1; feet, ring 0.75; ammo 0.5. `special` is not counted.
+- **Coverage.** `Σ w·q / Σ w` over the slots the table lists. The shield is left out when the picked weapon is two-handed. `filled` is the number of slots with a pick from the wiki list and `listed` the number of slots counted.
+- **Demotion.** A variant marked `special` loses 0.15. A variant whose `requires` are `unmet` sorts after every variant whose are not.
+- **Ties.** The better weapon row first, then wiki order.
+- **User choice.** Once the user opens another variant, that choice is stored per account and activity (`account.manual.variantChoice`) and wins from then on.
+
+`variant-rules.json` holds the two small label rules:
+
+- **Special-purpose labels.** A label containing one of the words diary, speed, speedrun, GM, grandmaster, flinch, flinching, safespot, pure, smuggle marks the variant `special`. The word list is a judgement made from the 146 tab labels and 179 style strings seen.
+- **Variant requirements.** A label containing barrage, burst or ancient gets `requires: quest Desert Treasure I`. The validation script checks that the quest name exists in the quest dataset and disables the rule if it does not.
+
+The rule "best owned weapon row first" was rejected: it falls back to plain wiki order whenever no listed weapon is found, which was the case for 55 of 119 activities with the mid-level test bank. On `K'ril Tsutsaroth/Strategies` it picked "Ranged" (first tab; no listed weapon in any tab) where coverage picks "Melee" (0.42, 8 of 11 slots).
+
+### 8.3 "My bank" selection
+
+The steps run in this order. Each step names the reason codes it emits (§9).
+
+1. **Resolve and mark.** For every alternative in every cell, find it in the owned pool (§6.3). Emits the detail `WIKI_EQUIVALENT` when the found item is a group member or a variant with another name.
+2. **Decide sets.** For each set of §7.2 that the variant's tables mention and that is complete, compute the coverage of the setup twice: with the set's pieces winning their slots, and with the set's pieces removed from the candidates. Keep the higher; on a tie, leave the set off. With the set on, its pieces carry `SET_PIECE`. With the set off or incomplete, each piece is skipped with `SKIP_SET_INCOMPLETE` (incomplete) or `SKIP_SET_NOT_USED` (complete but lower coverage).
+3. **Apply required items.** Take the rows of the required-items table (§11.5) that apply to the activity.
+   - A worn requirement with a found item locks that slot: pick the first found item of the row, or keep a higher wiki-listed item of the same slot when that item is itself in the row (a Slayer helmet (i) satisfies the Earmuffs row). Emits `REQUIRED`.
+   - A worn requirement with nothing found adds the blocker `MISSING_REQUIRED` and leaves the slot to the normal walk.
+   - A weapon requirement restricts the weapon candidates of step 4 to the row's items.
+   - An inventory requirement is handled in §10.
+4. **Weapon.**
+   1. Apply the label hint (§8.4).
+   2. Merge the `weapon` and `twoHanded` lists into one order: by row, then tier, then written order; at equal row and tier a `weapon` entry comes before a `twoHanded` entry.
+   3. Walk the order. A candidate is passed over when: `slotOk` is false; a condition is `unmet` (`SKIP_NOT_ON_TASK`, `SKIP_CONDITION`, `SKIP_SET_INCOMPLETE`); it is not found (`NOT_FOUND`); the found copy is broken (`SKIP_BROKEN`); the user marked it unusable (`SKIP_MARKED_UNUSABLE`); a wear-requirement row exists and fails (`SKIP_CANT_WEAR`); it is two-handed and step 3 locked the shield (`SKIP_TWO_HANDED`); it does not match the label hint (`SKIP_LABEL`).
+   4. The first survivor is the pick: `WIKI_TOP` when it is in row 1 and tier 1, else `WIKI_RANK`. The first two passed-over items go into `skipped` and into `betterNotFound` when their reason is `NOT_FOUND`.
+   5. **Tie between the lists.** If the best found `weapon` entry and the best found `twoHanded` entry (or, in a single mixed list, the best found one-handed and two-handed weapons) have the same row and tier, choose the one-handed weapon when a shield from the shield list is found, else the two-handed one. The other becomes `alternative` with the detail `TWO_HANDED_CHOICE`. In every other case the lower row wins and the best found weapon of the other kind is still emitted as `alternative`.
+5. **No listed weapon found.** Pick by `FILL_STAT` (§8.5) among found weapons of the variant's combat class (all classes when it is `null`), after the same conditions, unusable marks and wear rows. If the label hint names a class and a found weapon matches it, only matching weapons compete. Nothing found: `KEEP_EMPTY` with `why: 'noneFound'`.
+6. **Two-handed pick.** The shield slot gets `KEEP_EMPTY` with `why: 'twoHanded'`.
+7. **Ammunition.** Decide the ammunition kind from the picked weapon (§8.6). Walk the ammo list as in step 4 with one more skip: an arrow, bolt, javelin or atlatl dart of a kind the weapon does not take (`SKIP_AMMO_KIND`). When the weapon takes ammunition, blessings are passed over; when it takes none, only blessings are candidates. The pick gets `AMMO_FOR_WEAPON` when the weapon takes ammunition, else `WIKI_TOP` or `WIKI_RANK`. Nothing from the list found: `FILL_STAT` by ranged strength among found ammunition of the right kind; nothing at all: `KEEP_EMPTY` (`why: 'noneFound'`, or `'notNeeded'` when the weapon takes none). Warnings: `LOW_QTY` under 100 of an ammunition item; `AMMO_TIER_UNVERIFIED` when the ammunition came from `FILL_STAT`, when the weapon came from `FILL_STAT`, or when the ammunition's wiki row is above the weapon's wiki row.
+8. **Other worn slots** (head, neck, cape, body, legs, hands, feet, ring, shield). Walk the first part of each cell as in step 4. In a cell with several parts, the parts whose item class differs from the variant's go to `switches`; when the variant is `multiStyle`, the part matching the picked weapon's class is the worn one. No survivor: `FILL_STAT` by the slot metric of §8.5, but only when the best candidate has a positive value for at least one component; otherwise `KEEP_EMPTY` with `why: 'nothingUseful'`. A row whose text cell starts with "None" and that is reached before any found item gives `KEEP_EMPTY` with `why: 'wikiNone'`.
+9. **Special-attack weapons.** Every found alternative of the `special` list goes to `SetupResult.special` and into the inventory as `INV_SWITCH`.
+10. **Check.** The result must satisfy: no shield with a two-handed weapon; ammunition kind fits the weapon; no single-quantity item in two slots; exactly one primary reason per slot; every picked id is in the owned pool. A violation is a bug and fails the smoke test.
+
+Mid-level accounts depend on step 5 more than one would expect. The Abyssal whip is absent from every weapon list of `K'ril Tsutsaroth/Strategies`, and the Trident of the Seas from the Magic list of `Zulrah/Strategies`.
+
+### 8.4 The label hint
+
+The weapon list of a variant can mix weapon types while the label says which one the setup is written for. On `Vorkath/Strategies` the list is "Dragon hunter crossbow, Toxic blowpipe, Bow of Faerdhinen, Armadyl crossbow / Dragon crossbow, Rune crossbow", the style is "Ranged (crossbow)" and the ammunition rows are pairs of bolts. Taking the best row would pick a blowpipe with no shield and no usable ammunition.
+
+- The hint is a predicate on weapons derived from the tab label and the style:
+
+  | Word in the label | Weapons that match |
+  | --- | --- |
+  | crossbow | category `Crossbow` |
+  | blowpipe | name contains "blowpipe" |
+  | bow, tbow, bowfa (and not crossbow) | category `Bow` |
+  | atlatl | name contains "atlatl" |
+  | chin, chinchompa | category `Chinchompas` |
+  | scythe | category `Scythe` |
+  | shadow | Tumeken's shadow |
+  | bulwark | name contains "bulwark" |
+  | dharok | Dharok's greataxe |
+  | the first word, six letters or longer, of any weapon named in the table | that weapon |
+
+- The hint applies only when at least one candidate of the variant's weapon lists matches it.
+- With a hint, step 4 of §8.3 skips non-matching candidates with `SKIP_LABEL`, and step 5 lets only matching found weapons compete. The best found non-matching weapon is still shown as `alternative`.
+- If neither step finds a matching weapon, the hint is dropped, the setup carries the note `LABEL_MISMATCH`, and steps 4 and 5 run again without it.
+
+With the hint the Vorkath example gives Rune crossbow (row 5), Anti-dragon shield (row 2) and Ruby bolts (e) (row 2), with the blowpipe as the alternative.
+
+### 8.5 `FILL_STAT`
+
+`FILL_STAT` fills a slot for which no wiki-listed item is found. It is a heuristic, carries the provenance `ESTIMATE`, and its sentence says so.
+
+- **Melee and ranged weapons, first by the wiki's own order.** At dataset refresh, count for every pair of weapons how often one is placed above the other in the same weapon list, over all gear tables (the count that produced the powered-staff order below). Between two found candidates that share at least three lists, the one the wiki places higher more often wins, and the pick carries `FILL_STAT` with `basis: 'wikiOrder'`. The counts are derived data in the dataset cache, not a curated table.
+- **Melee and ranged weapons, otherwise by index.** Between candidates that do not share three lists, and to order groups the wiki count leaves unordered, use the index `I = (S + 64) × √(A + 64) / T`, `basis: 'index'`.
+  - `A`: melee, the highest of the weapon's stab, slash and crush attack bonuses; ranged, its ranged attack bonus.
+  - `S`: melee, the weapon's strength bonus; ranged, the weapon's ranged strength plus that of the best found ammunition of the right kind (0 when the weapon takes none).
+  - `T`: attack speed in ticks from `equipment.json`; one less for ranged weapons.
+  - A weapon is ranged when its category is `Bow`, `Crossbow`, `Thrown`, `Chinchompas` or `Salamander`; magic when its category is `Staff`, `Powered Staff` or `Bladed Staff` and its magic attack bonus is above zero and at least a quarter of its best melee bonus; otherwise melee.
+- **Magic weapons.** Bonuses cannot rank them: a Trident of the Seas and an Ancient staff both show magic attack +15 and magic damage 0. The order is `powered-staff-order.json`, then every other weapon of category `Powered Staff` by magic attack bonus, then other magic weapons by magic damage bonus and magic attack bonus.
+
+  | Order | Powered staff |
+  | --- | --- |
+  | 1 | Tumeken's shadow |
+  | 2 | Eye of Ayak |
+  | 3 | Sanguinesti staff, Holy sanguinesti staff |
+  | 4 | Trident of the Swamp, Trident of the Swamp (e) |
+  | 5 | Trident of the Seas, Trident of the Seas (e) |
+  | 6 | Warped sceptre |
+
+  The order is taken from the wiki's own weapon lists: where two of these appear in the same list, the higher-placed one is counted. Tumeken's shadow is above Eye of Ayak in 25 lists and below in 3; Eye of Ayak above Sanguinesti staff 42 to 0; Sanguinesti staff above Trident of the Swamp 32 to 0; Trident of the Swamp above Trident of the Seas 24 to 1; Trident of the Seas above Warped sceptre 15 to 0. Thammaron's sceptre and Accursed sceptre are candidates only where the wilderness condition is met and then come first.
+- **Other slots.** Compare found items of the slot by, in order: for a melee variant, strength bonus, then the attack bonus of the picked weapon's best type, then prayer bonus, then the sum of defence bonuses; for ranged, ranged strength, ranged attack, prayer, defences; for magic, magic damage, magic attack, prayer, defences.
+
+The index was checked on 18 common weapons. It orders them: Abyssal whip 441, Osmumten's fang 434, Zamorakian hasta 424, Dragon scimitar 372, Dharok's greataxe 312, Dragon dagger 265, Granite maul 246; and Toxic blowpipe with rune darts 533, Magic shortbow (i) with amethyst arrows 468, Rune crossbow with broad bolts 407. It cannot see weapon passives (the fang ranks below the whip) or the monster. That is why it is labelled an estimate and why the best two other candidates are listed under the slot.
+
+### 8.6 Ammunition kinds
+
+| Picked weapon | Takes |
+| --- | --- |
+| category `Bow` | ammo-slot items whose name contains "arrow" |
+| category `Crossbow` | ammo-slot items whose name contains "bolt"; "Bolt rack" only for Karil's crossbow |
+| name contains "ballista" | names containing "javelin" |
+| name contains "atlatl" | Atlatl dart |
+| anything else (thrown weapons, blowpipes, chinchompas, staves, melee) | nothing; a blessing may be worn |
+
+Which arrow or bolt tiers a given bow or crossbow can fire is not in any dataset and is not checked; the warning `AMMO_TIER_UNVERIFIED` says so.
+
+### 8.7 The "Recommended" view
+
+In `recommended` mode nothing is chosen. The view shows what the wiki recommends, as written:
+
+- every row of every slot of the variant's gear table, in wiki order, with parts, tiers and alternatives laid out as on the wiki;
+- a tick on every item found in the synced bank, and the first found row highlighted (`firstOwned`);
+- for items not found, the Grand Exchange price of that single item, or "untradeable" when it has none;
+- every wiki note in full, and for evaluated conditions their status ("on task: no");
+- the variant's example loadouts and inventories as written, with ticks and have/need counts, and without substitution.
+
+A group is shown under its wiki name; the tick appears when any member is found, with the found member named.
+
+The view never sums the price of a whole set. Taking row 1 in every slot costs a median of 275M gp for the tradeable part alone across 374 tables, so a total would describe a purchase almost no account will make. The view makes no statement about whether the account can wear an item that was not found, until wear-requirement rows exist for it (§14.5).
+
+### 8.8 When the remaining reasons are emitted
+
+The steps of §8.3 name the primary, skip and warning codes. The others are emitted as follows.
+
+| Code | Emitted when |
+| --- | --- |
+| `VARIANT_DEFAULT`, `VARIANT_USER` | Always one of the two, as `variantReason`: the first when §8.2 chose the variant, the second when the stored choice did. |
+| `VARIANT_GENERIC` | The variant has `source: 'wikiGeneric'` (§11.3). |
+| `VARIANT_REQUIRES` | A condition in the variant's `requires` is `unmet` or `unknown`. |
+| `WIKI_EQUAL_ALT` | The pick's tier holds other alternatives; they are listed whether found or not. |
+| `ALTERNATIVE` | As the reason of the `alternative` line: the best found weapon of the kind that lost in step 4, or the best found weapon the label hint excluded. |
+| `OTHER_CANDIDATES` | With every `FILL_STAT` weapon pick: the next two found weapons by the same estimate. |
+| `EFFECT` | The picked item has a condition-table row with effect text and that condition is `met`. |
+| `NOTE_WIKI` | Once per wiki note on the picked item, and once per `text` condition on it. |
+| `DOES_NOT_STACK` | A Salve amulet (condition-table row 3) and a Slayer helmet or Black mask (condition-table rows 1 and 2) are both picked. |
+| `ON_TASK`, `ON_TASK_UNKNOWN` | The variant's tables list a Slayer helmet or Black mask and `onTask` is `true`, or is `'unknown'`. |
+| `MULTI_STYLE` | The variant is `multiStyle`. |
+| `WEAR_NOT_CHECKED` | In `bank` mode, on every setup, until every picked item has a reviewed wear-requirement row. |
+| `BANK_AGE` | Always in `bank` mode when a bank section exists. `BANK_UNKNOWN` when it does not. |
+
+## 9. Reason catalogue
+
+Every sentence the Setup Advisor shows comes from this catalogue. The renderer fills `{params}` and escapes them; lists are joined with ", ". No other text is generated. Sentences speak of what was "found in your synced bank"; none says the user does or does not own something.
+
+### 9.1 Primary pick reasons (one per slot)
+
+| Code | Params | Provenance | Severity | Sentence |
+| --- | --- | --- | --- | --- |
+| `WIKI_TOP` | — | WIKI | info | "The wiki's first choice for this slot." |
+| `WIKI_RANK` | row, of, tier, betterNotFound[] | WIKI | info | "Wiki choice {row} of {of} for this slot. Not found in your synced bank: {betterNotFound}." Without `betterNotFound`: "Wiki choice {row} of {of} for this slot." With tier above 1, append: " It is preference {tier} within that row." |
+| `FILL_STAT` (melee or ranged weapon, `basis: 'wikiOrder'`) | other, lists | ESTIMATE | info | "Not on the wiki's list for this setup. Chosen because the wiki places it above {other} on {lists} other pages' weapon lists." |
+| `FILL_STAT` (melee or ranged weapon, `basis: 'index'`) | cls, a, s, t | ESTIMATE | info | "Not on the wiki's list for this setup. Estimated as the strongest {cls} weapon found in your synced bank (attack bonus {a}, strength bonus {s}, speed {t} ticks)." |
+| `FILL_STAT` (magic weapon) | — | ESTIMATE | info | "Not on the wiki's list for this setup. Chosen by GearScape's fixed order of magic weapons." |
+| `FILL_STAT` (other slot) | metric, value | ESTIMATE | info | "Not on the wiki's list for this setup. Highest {metric} found in your synced bank ({value})." |
+| `REQUIRED` | against, strength | RULE | info | strength `required`: "Required against {against}." `strong`: "Strongly recommended against {against}." `recommended`: "Recommended against {against}." |
+| `SET_PIECE` | set | WIKI | info | "Part of the {set} set, which was found complete in your synced bank." |
+| `AMMO_FOR_WEAPON` | weapon, row, of | WIKI | info | "Ammunition for {weapon}. Wiki choice {row} of {of}." |
+| `KEEP_EMPTY` | why, weapon? | RULE | info | `twoHanded`: "Empty: {weapon} is two-handed." `noneFound`: "Empty: nothing for this slot was found in your synced bank." `notNeeded`: "Empty: {weapon} needs no ammunition, and no blessing was found in your synced bank." `nothingUseful`: "Empty: nothing found in your synced bank would help in this slot." `wikiNone`: "Empty: the wiki leaves this slot empty for this setup." |
+| `FILL_DPS` | — | ESTIMATE | info | Reserved for stage 2b. Not emitted before it. |
+
+### 9.2 Details (zero or more per slot)
+
+| Code | Params | Provenance | Severity | Sentence |
+| --- | --- | --- | --- | --- |
+| `WIKI_EQUIVALENT` | ownedName, wikiName | RULE | info | "Your {ownedName} counts as the wiki's {wikiName}." |
+| `WIKI_EQUAL_ALT` | others[] | WIKI | info | "The wiki lists it as equal to {others}." |
+| `ALTERNATIVE` | item, kind, row, of | WIKI | info | "Alternative: {item} ({kind}), wiki choice {row} of {of}." `kind` is "two-handed", "one-handed with a shield" or "not what this setup is written for". |
+| `TWO_HANDED_CHOICE` | other, rule | RULE | info | `shieldFound`: "Chosen over the two-handed {other} because a listed shield was found in your synced bank." `noShieldFound`: "Chosen over the one-handed {other} because no listed shield was found in your synced bank." |
+| `EFFECT` | effectText | WIKI | info | The effect text of the condition-table row, for example "On your Slayer task this gives 16.67% accuracy and damage with melee." |
+| `NOTE_WIKI` | text | WIKI | info | "Wiki note: {text}" |
+| `OTHER_CANDIDATES` | items[] | ESTIMATE | info | "Next by the same estimate: {items}." (only with `FILL_STAT`) |
+
+### 9.3 Skip reasons (attached to passed-over items, at most three shown per slot)
+
+| Code | Params | Provenance | Severity | Sentence |
+| --- | --- | --- | --- | --- |
+| `NOT_FOUND` | item | ACCOUNT | info | "{item}: not found in your synced bank." |
+| `SKIP_CANT_WEAR` | item, requirement, have | ACCOUNT | info | "{item}: needs {requirement}. You have {have}." |
+| `SKIP_NOT_ON_TASK` | item, task? | ACCOUNT | info | Other task: "{item}: only works on a matching Slayer task. Your task is {task}." No task: "{item}: only works on a Slayer task. You have none." Unknown: "{item}: only works on a matching Slayer task. Your task is not known." |
+| `SKIP_CONDITION` | item, text | WIKI | info | "{item}: the wiki lists it with the note “{text}”, which does not apply to this setup." |
+| `SKIP_SET_INCOMPLETE` | item, set, missing[] | ACCOUNT | info | "{item}: only useful with the full {set} set. Not found in your synced bank: {missing}." |
+| `SKIP_SET_NOT_USED` | item, set | RULE | info | "{item}: the {set} set fills fewer slots from the wiki's list than the items chosen here." |
+| `SKIP_BROKEN` | item | ACCOUNT | info | "{item}: the copy in your synced bank is broken. Repair it to use it." |
+| `SKIP_MARKED_UNUSABLE` | item | ACCOUNT | info | "{item}: you marked it as something you cannot use." |
+| `SKIP_TWO_HANDED` | item, shield, against | RULE | info | "{item}: two-handed, and {shield} is needed against {against}." |
+| `SKIP_LABEL` | item, label | WIKI | info | "{item}: the wiki wrote this setup for {label}." |
+| `SKIP_AMMO_KIND` | item, weapon | RULE | info | "{item}: {weapon} cannot use it." |
+
+### 9.4 Warnings on a picked item
+
+| Code | Params | Provenance | Severity | Sentence |
+| --- | --- | --- | --- | --- |
+| `VARIANT_UNCHARGED` | item, version | ACCOUNT | warn | "Your {item} is {version}. Make it ready before use." |
+| `VARIANT_DEGRADED` | item, version | ACCOUNT | warn | "Your {item} is degraded ({version})." |
+| `LOW_QTY` | item, qty | ACCOUNT | warn | "Only {qty} {item} found in your synced bank." |
+| `AMMO_TIER_UNVERIFIED` | ammo, weapon | RULE | warn | "GearScape has not checked that {weapon} can fire {ammo}." |
+
+### 9.5 Setup-level notes and blockers
+
+| Code | Params | Provenance | Severity | Sentence |
+| --- | --- | --- | --- | --- |
+| `VARIANT_DEFAULT` | filled, listed | RULE | info | "Shown first because it fits your synced bank best: {filled} of {listed} slots are filled from the wiki's list." |
+| `VARIANT_USER` | — | ACCOUNT | info | "You chose this setup last time." |
+| `VARIANT_GENERIC` | task | WIKI | info | "The wiki has no gear table for {task}. This is the wiki's general Slayer setup." |
+| `VARIANT_REQUIRES` | requirement, status | RULE | warn | `unmet`: "This setup needs {requirement}, which your account does not have." `unknown`: "This setup needs {requirement}. GearScape does not know whether your account has it." |
+| `LABEL_MISMATCH` | label | WIKI | warn | "The wiki wrote this setup for {label}. None was found in your synced bank." |
+| `MULTI_STYLE` | — | WIKI | info | "The wiki wrote this setup for switching between styles. Switch items are listed under each slot." |
+| `ON_TASK` | task | ACCOUNT | info | "You are on a {task} task, so task-only items are included." |
+| `ON_TASK_UNKNOWN` | — | ACCOUNT | warn | "Your Slayer task is not known, so task-only items are left out." |
+| `WEAR_NOT_CHECKED` | — | RULE | info | "Level and quest requirements for wearing these items are not checked unless a line says so." |
+| `BANK_AGE` | source, age | ACCOUNT | info | "Bank data: {source}, {age} old." |
+| `BANK_UNKNOWN` | — | ACCOUNT | block | "Your bank is not known. Open your bank once in RuneLite." |
+| `MISSING_REQUIRED` | against, anyOf[], strength | RULE | block for `required`, warn otherwise | `required`: "Needed against {against}: one of {anyOf}. None was found in your synced bank." Otherwise: "Recommended against {against}: one of {anyOf}. None was found in your synced bank." |
+| `DOES_NOT_STACK` | a, b | RULE | info | "{a} and {b} do not stack. Only one of the two bonuses applies." |
+| `TASK_ATTRIBUTE` | attr | WIKI | info | "Every monster on this task is {attr}." |
+| `WILDERNESS_TASK` | master | ACCOUNT | warn | "{master} assigned this task, so it must be done in the Wilderness." |
+| `SLAYER_UNKNOWN_TASK` | name | RULE | warn | "GearScape has no data for the task “{name}”. This is the wiki's general Slayer setup." |
+| `CROSSCHECK_MISMATCH` | — | RULE | warn | "The wiki page changed while it was being read. Tabs, notes and inventories are missing until the next refresh." |
+| `PAGE_STALE` | date | RULE | info | "Wiki page last read {date}." |
+
+### 9.6 Inventory reasons
+
+| Code | Params | Provenance | Severity | Sentence |
+| --- | --- | --- | --- | --- |
+| `INV_WIKI` | have, need | ACCOUNT | info | "{need} needed, {have} found in your synced bank." |
+| `INV_PARTIAL` | have, need | ACCOUNT | warn | "{need} needed, only {have} found in your synced bank." |
+| `INV_DOSE` | wikiItem, found | ACCOUNT | info | "The wiki lists {wikiItem}. Found in your synced bank as {found}." |
+| `INV_SUB_CLASS` | wikiItem, chosen, clsText | RULE | info | "{wikiItem} was not found in your synced bank. {chosen} is the best {clsText} found there." |
+| `INV_PLACEHOLDER` | clsText, chosen | WIKI | info | "The wiki says {clsText}. {chosen} was found in your synced bank." |
+| `INV_PLACEHOLDER_NONE` | clsText | WIKI | warn | "The wiki says {clsText}. None was found in your synced bank." |
+| `INV_SWITCH` | — | WIKI | info | "Gear switch from the wiki setup." |
+| `INV_SWITCH_MISSING` | item | ACCOUNT | info | "Gear switch from the wiki setup. {item} was not found in your synced bank." |
+| `INV_REQUIRED` | against | RULE | info | "Needed for {against}." |
+| `INV_AUTOFINISH` | against | ACCOUNT | info | "Your account has the auto-finish unlock for {against}." |
+| `INV_RUNES` | runes[] | WIKI | info | "Runes the wiki puts in the rune pouch: {runes}." |
+| `INV_MISSING` | item, price? | ACCOUNT | warn | "{item} was not found in your synced bank." With a price, append: " Grand Exchange price: about {price}." |
+| `INV_NEEDS_SHIELD` | chosen | WIKI | warn | "{chosen} gives full dragonfire protection only together with an anti-dragon shield or dragonfire shield." |
+| `INV_UNRESOLVED` | raw | RULE | info | "The wiki lists “{raw}”. GearScape could not match it to an item." |
+| `INV_GENERIC` | — | RULE | info | "GearScape's default list. It is not from the wiki." |
+
+### 9.7 Readiness reasons (boss list)
+
+| Code | Params | Provenance | Severity | Sentence |
+| --- | --- | --- | --- | --- |
+| `REQ_MET` | text | ACCOUNT | info | "Met: {text}." |
+| `REQ_MISSING` | text, have? | ACCOUNT | block | "Missing: {text}." For a level, append: " You have {have}." |
+| `REQ_UNKNOWN` | text | ACCOUNT | warn | "Not known: {text}." |
+| `STAT_OK` | n | ACCOUNT | info | "All {n} levels the wiki's ladder recommends are met." |
+| `STAT_SHORT` | skill, have, recommended | ACCOUNT | warn | "{skill} {have}; the wiki's ladder recommends {recommended}." |
+| `GEAR_OK` | filled, listed, weapon, row | ACCOUNT | info | "{filled} of {listed} slots filled from the wiki's list, including the weapon ({weapon}, wiki choice {row})." |
+| `GEAR_GAP` | variant | ACCOUNT | warn | "None of the wiki's weapons for {variant} was found in your synced bank." |
+| `SUPPLY_MISSING` | clsText | ACCOUNT | warn | "The wiki's inventory has {clsText}. None was found in your synced bank." |
+| `EXPERIENCE` | kc, pb? | ACCOUNT | info | "Kill count {kc}." With a best time, append: " Best time {pb}." |
+| `EXPERIENCE_NONE` | — | ACCOUNT | info | "No kills recorded." |
+| `CA_PROGRESS` | done, total | ACCOUNT | info | "Combat Achievements here: {done} of {total}." |
+| `GP_GUIDE` | gp, page | WIKI | info | "Wiki guide rate: {gp} gp per hour with the guide's own setup." |
+
+### 9.8 Slayer, skilling and upgrade lines
+
+| Code | Params | Provenance | Severity | Sentence |
+| --- | --- | --- | --- | --- |
+| `SLAYER_TASK_CHANGED` | amount, task | ACCOUNT | info | "New Slayer task: {amount} {task}." |
+| `SLAYER_TASK_DONE` | task | ACCOUNT | info | "Slayer task finished: {task}." |
+| `SLAYER_LAG` | — | RULE | info | "Without the Account Data Exporter plugin a new task can show up to five minutes late." |
+| `KIT_TOOL_BEST` | kind, tool, level | ACCOUNT | info | "Best {kind} found in your synced bank that you can use: {tool} (level {level})." |
+| `KIT_TOOL_NEXT` | tool, level, have | WIKI | info | "Next: {tool} at level {level}. You have {have}." |
+| `KIT_TOOL_NONE` | kind | ACCOUNT | warn | "No {kind} was found in your synced bank." |
+| `KIT_OUTFIT` | set, found, total | ACCOUNT | info | "{set}: {found} of {total} pieces found in your synced bank." |
+| `KIT_ITEM` | item, found | ACCOUNT | info | Found: "{item}: found in your synced bank." Not found: "{item}: not found in your synced bank." |
+| `GUIDE_COVERAGE` | page, withSetups, methods | WIKI | info | "The wiki guide {page} describes {methods} methods and gives a setup for {withSetups} of them." |
+| `GUIDE_NONE` | page | WIKI | info | "The wiki guide {page} gives no gear or inventory setups." |
+| `UPGRADE_IMPROVES` | n, examples[] | WIKI | info | "Higher on the wiki's list than your current pick at {n} activities, for example {examples}." |
+
+## 10. Inventory
+
+### 10.1 Source
+
+The inventory of a setup is, in this order: the variant's wiki inventory (`{{Inventory}}` or the inventory of a `{{Loadout}}`), chosen by the pairing rules of §5.7; if the variant has several, the first, with the others selectable; if it has none, the generic checklist of §10.5.
+
+The wiki layout is kept. The app annotates each cell and never rearranges or re-plans the 28 slots.
+
+### 10.2 Annotating a cell
+
+Cells naming the same item are counted together: `need` is the number of cells with that item, or the `\amount` for a stack. `have` is the quantity in the owned pool.
+
+| Status | When | Reason |
+| --- | --- | --- |
+| `owned` | The exact item (same dose) is found with `have ≥ need`. | `INV_WIKI` |
+| `otherDose` | The exact dose is short, but all doses of the same page together reach `need` potions. A dose-less wiki name is satisfied by any dose. | `INV_DOSE` |
+| `partial` | Something of the page family is found, but less than `need`. | `INV_PARTIAL` |
+| `substitute` | Nothing of the page family is found, the item belongs to a class of §10.4, and another member of that class is found. `chosen` is the first found member in the class's order. `bank` mode only. | `INV_SUB_CLASS` |
+| `placeholder` | The cell is a class placeholder (`{{Cheap food}}`, `{{Cheap prayer}}`, `{{MinPrice}}`). `chosen` is the first found member in the class's order, if any. | `INV_PLACEHOLDER` or `INV_PLACEHOLDER_NONE` |
+| `missing` | None of the above. | `INV_MISSING` |
+| `unresolved` | The cell could not be matched to an item. | `INV_UNRESOLVED` |
+
+In `recommended` mode the `substitute` status is not used; such cells are `missing`.
+
+### 10.3 Special cells
+
+- **Gear switches.** A cell whose item is equipment (it has an `equipment.json` row) is a switch or a special-attack weapon. Found: `INV_SWITCH`. Not found: if the item appears in the variant's `special` list, take the first found item of that list instead and keep `INV_SWITCH`; otherwise `INV_SWITCH_MISSING`. A switch is never replaced by a consumable.
+- **Rune pouch.** A cell naming Rune pouch is satisfied by a Divine rune pouch. A cell naming Divine rune pouch with only a Rune pouch found is `partial`. The runes of the `{{Rune pouch}}` template are listed with have/need (`INV_RUNES`); a stack amount is the need, and a rune without an amount needs 1.
+- **Noted items.** A `;n` cell is shown with a "noted" mark. Noted and unnoted quantities count the same.
+- **Required items.** Inventory rows of the required-items table (§11.5) that the wiki inventory does not already contain are added as extra lines above the grid with `INV_REQUIRED`, and with `INV_AUTOFINISH` when the account's `autoKill` flag for that monster is set. The item is listed either way: whether the unlock removes the need to carry it was not verified.
+
+### 10.4 Substitution classes
+
+`consumable-classes.json`. Each class has an ordered member list; "first found" in §10.2 follows this order. Members are item pages; any dose of a potion counts. The effect column is what the item's wiki page said on 2026-10-13 and is the reason for the order.
+
+| Class (text shown) | Members in order | Effect read on the wiki | Source pages |
+| --- | --- | --- | --- |
+| `food` ("any good food") | Manta ray, Dark crab, Tuna potato, Bluefin, Anglerfish, Sea turtle, Shark, Monkfish, Potato with cheese, Swordfish, Lobster | Heals 22, 22, 22, 22 (and 5 Prayer), 3–22 by Hitpoints level (can go above the maximum), 21, 20, 16, 16, 14, 12 | Each item page; `Template:Cheap food` |
+| `prayerRestore` ("a prayer restore") | Super restore, Prayer potion, Sanfew serum | Restores all lowered stats including Prayer; 7 + 25% of the Prayer level per dose; 4 + 30% of every stat per dose | Each item page; `Template:Cheap prayer` |
+| `meleeBoost` ("a melee boost") | Divine super combat potion, Super combat potion, Super attack with Super strength, Combat potion | Attack, Strength and Defence +5 + 15%, held for 5 minutes; the same without the hold; +5 + 15% each to one stat; Attack and Strength +3 + 10% | Each item page |
+| `rangedBoost` ("a Ranged boost") | Divine ranging potion, Divine bastion potion, Ranging potion, Bastion potion | Ranged +4 + 10% in all four; the divine ones hold it for 5 minutes; the bastion ones add Defence | Each item page |
+| `magicBoost` ("a Magic boost") | Saturated heart, Imbued heart, Forgotten brew, Divine battlemage potion, Divine magic potion, Battlemage potion, Magic potion | +4 + 10%; +1 + 10%; +3 + 8% (and lowers melee stats); +4 in the last four | Each item page |
+| `superAntifire` ("dragonfire immunity") | Extended super antifire, Super antifire potion | Full immunity for 6 minutes per dose; for 3 minutes | Each item page |
+| `antifire` ("an antifire potion") | Extended antifire, Antifire potion | Full immunity only with an anti-dragon or dragonfire shield, for 12 minutes; for 6 minutes | Each item page |
+| `antivenom` ("venom protection") | Extended anti-venom+, Anti-venom+, Anti-venom | Venom immunity about 6.3 minutes; about 3.6 minutes; 36–54 seconds | Each item page |
+| `antipoison` ("poison protection") | Antidote++, Antidote+, Superantipoison, Antipoison, Sanfew serum | Poison immunity 12, 9, 6 and 1.5 minutes; 6 minutes | Each item page |
+| `stamina` ("run energy") | Stamina potion, Super energy, Energy potion | Restores 20% and reduces drain by 70% for 2 minutes; restores 15% (Energy potion) | Each item page |
+
+Rules that go with the table:
+
+- A cell naming a `superAntifire` member that is not found may be filled from `antifire`; the cell then carries `INV_NEEDS_SHIELD`. The reverse direction needs no note.
+- A cell naming an `antivenom` member that is not found may be filled from `antipoison` only by Antidote++, whose page gives it a short venom immunity.
+- "Super attack with Super strength" is one member that needs both potions and two slots; it is chosen only when both are found.
+- A cell naming a "Blighted" item (146 cells name Blighted manta ray) may be filled by the item of the same name without "Blighted". The reverse is never done, because blighted items work only in the Wilderness and a few other places.
+- Cooked karambwan and Saradomin brew are in no class. The wiki lists them next to the main food for a purpose of their own, so a missing one is `missing`, not substituted.
+- The `food` order ranks Anglerfish after the fixed 22-point foods because its healing depends on the Hitpoints level.
+- The Super energy figure was not read; its place between the other two is a judgement.
+
+### 10.5 The generic checklist
+
+For an activity with no wiki inventory the app shows a checklist, not a 28-slot grid, so that it cannot be mistaken for a tailored setup. It carries `INV_GENERIC` as its heading. Lines, in order:
+
+1. Every inventory row of the required-items table that applies (§11.5).
+2. `food`: the first found member and its quantity.
+3. `prayerRestore`: the first found member and its quantity.
+4. The boost class of the variant's combat class.
+5. For a task whose monsters all have the `dragon` attribute: `superAntifire`, else `antifire`.
+6. For a Wilderness task: nothing is added; the note `WILDERNESS_TASK` is shown.
+
+A line with nothing found uses `INV_PLACEHOLDER_NONE`.
+
+## 11. Slayer
+
+### 11.1 Wiki Slayer categories
+
+The category list is the set of `slayer_category` values in `infobox_monster` (§3.5) after cleaning: drop `No` and `None`, and strip anything from the first strip marker on (one value reads `Vampyres` followed by a marker). On 2026-10-13 that left 118 categories from 1,478 rows. A row can carry several categories (146 rows do; Brine rat has "Brine Rats" and "Rats"). Values are in Title Case ("Abyssal Demons", "Cave Kraken"), so every comparison is case-insensitive. `assigned_by` has mixed casing and junk values (`Mortimer` and `mortimer`, `Konar quo Maten`, `None`, `No`); lower-case it and keep only known master names.
+
+### 11.2 Normalising the task name
+
+Input: `slayer.task` and `slayer.bossName` of the active account (§17.1). The RuneLite config and the exporter both take the name from the game's own task table, and RuneLite matches it in lower case.
+
+1. Trim, collapse spaces, lower-case.
+2. **Boss task.** If `bossName` is set, or the name is "boss" or "bosses", or the name is in the boss-task list below: route to the boss advisor (§11.4).
+3. **Alias.** Look the name up in `slayer-task-aliases.json`.
+4. **Category.** Otherwise match it case-insensitively against the category list. 111 of the 116 non-boss names in RuneLite's task list match this way.
+5. **No match.** Tier T4 (§11.7).
+
+`slayer-task-aliases.json`:
+
+| Task name (lower case) | Wiki category | Basis |
+| --- | --- | --- |
+| aquanites | Aquanite | Different spelling on the wiki |
+| aviansies | Aviansie | Different spelling |
+| kalphites | Kalphite | Different spelling |
+| custodian stalkers | Custodian Stalker | Different spelling |
+| fleshcrawlers | Flesh Crawlers | Different spelling |
+| bronze dragons, iron dragons, steel dragons, mithril dragons, adamant dragons, rune dragons | Metal Dragons | The monster's own `slayer_category` |
+| brutal black dragons | Black Dragons | The monster's own `slayer_category` |
+| temple spiders | Spiders | The monster's own `slayer_category` |
+| sulphur lizards | Lizards | The monster's own `slayer_category` |
+| sand crabs | Crabs | The monster's own `slayer_category` |
+
+The last five rows cover names that exist in the game's task table (131 names in the exporter's bundled dump) but not in RuneLite's list. Whether the game ever reports them as the current task is not known; the rows are harmless if it does not.
+
+Boss-task names and the strategy page each maps to. Rule: strip a leading "The ", except for The Leviathan and The Whisperer, then apply the exceptions.
+
+| Task name | Strategy page |
+| --- | --- |
+| The Cave Kraken Boss | Kraken/Strategies |
+| TzTok-Jad | TzHaar Fight Cave/Strategies |
+| TzKal-Zuk | Inferno/Strategies |
+| Barrows Brothers | Barrows/Strategies |
+| Crazy Archaeologists | Crazy archaeologist/Strategies |
+| Deranged Archaeologist | Deranged archaeologist/Strategies |
+| The Thermonuclear Smoke Devil | Thermonuclear smoke devil/Strategies |
+| The Shellbane Gryphon | Shellbane gryphon/Strategies |
+
+The other 28 names map by the rule alone: The Abyssal Sire, The Alchemical Hydra, Araxxor, Callisto, Cerberus, The Chaos Elemental, The Chaos Fanatic, Dagannoth Kings, Duke Sucellus, General Graardor, The Giant Mole, The Grotesque Guardians, The Kalphite Queen, The King Black Dragon, Kree'arra, K'ril Tsutsaroth, The Maggot King, The Phantom Muspah, Sarachnis, Scorpia, The Leviathan, The Whisperer, Vardorvis, Venenatis, Vet'ion, Vorkath, Commander Zilyana, Zulrah. All 36 have a strategy page with gear tables. `boss-keys.json` gains a `slayerTaskName` column holding these names.
+
+`Slayer task/<X>` pages are found by comparing the category, case-insensitively, with the page's `{{Infobox Slayer}}` `name` and with the page name after the slash. 75 of the 85 pages match that way. Eight need a page alias from category to page: Suqahs → Suqah; Aquanite → Aquanites; Kalphite → Kalphites; Cave Kraken → Cave krakens; Pirates → Pirate; Lesser Demons → Lesser demon; Mutated Zygomites → Zygomites; Wall Beasts → Wall beast. The pages `Slayer task/Dragons` and `Slayer task/Giants` are stubs without an infobox and are ignored.
+
+### 11.3 Tiers
+
+| Tier | Condition | What the Slayer view shows |
+| --- | --- | --- |
+| T1 | The task's `Slayer task/` page has at least one gear table. 16 of the 116 non-boss task names. | That page's variants, filled like any other activity. The page's inventory where it has one (11 of the 16). |
+| T2 | No task-level table, but at least one monster of the category has a `/Strategies` page with gear tables. 30 names. | The generic setup by default. Each such monster is offered as an explicit choice, for example "Kraken (boss): wiki setup". The choice is remembered per task and never made automatically: the special monster is often not what the task is normally done on (Blue dragons has Vorkath, Cows has Brutus, Rats has Scurrius). |
+| T3 | No wiki gear table at all. 68 names, plus 2 whose task page has only example loadouts. | The generic setup with the note `VARIANT_GENERIC`, a link to the wiki page of the task or monster, and any example loadouts of the task page under "Other wiki setups on this page". |
+| T4 | The name matched nothing. | The raw name, the note `SLAYER_UNKNOWN_TASK`, and the generic setup. Nothing else is inferred. |
+
+The **generic setup** is the five gear tables of the wiki page `Slayer training` ("Melee", "Melee (Hallowfell)", "Magic (Barrage)", "Ranged", "Ranged (Wilderness Slayer)") used as variants with `source: 'wikiGeneric'`, with these additions:
+
+- The default among them follows §8.2. "Ranged (Wilderness Slayer)" is skipped as a default unless the master is Krystilia, and is the default when she is.
+- Required and protective items (§11.5) are applied first, as in every tier.
+- `TASK_ATTRIBUTE` is shown when every `infobox_monster` row of the category carries the same one of `undead`, `demon`, `dragon`, `kalphite` or `leafy`. This held for 34 categories on 2026-10-13 (measured through `monsters.json`), for example Abyssal Demons, Bloodveld, Black Dragons, Kalphite, Kurask and Turoth. 12 categories are mixed and get no such line.
+- Elemental weakness is never stated at task level: it differs between the monsters of 58 categories.
+- The inventory is the generic checklist (§10.5), unless the generic variant is "Ranged (Wilderness Slayer)", which has a wiki inventory.
+
+In every tier the user can pick a monster of the category from a list (name, combat level, Slayer level). In stages 3a and 3b that choice only decides which required-items rows apply (§11.5) and which wiki link is shown.
+
+### 11.4 Boss tasks and `onTask`
+
+A boss task opens the boss's own activity (`boss:<key>`) with `onTask: true`. The Slayer view then shows exactly what the Bosses view shows for that boss, with the Slayer helmet rules satisfied.
+
+For any boss activity, `onTask` is:
+
+- `true` when the account has an active task and either its boss name maps to this boss, or its category equals, case-insensitively, a `slayer_category` (other than "Bosses") of the `infobox_monster` rows named by the boss's `boss-keys.json` entry. Vorkath's own rows carry "Blue Dragons", so a Blue dragons task counts for Vorkath;
+- `false` when a task is known and neither holds, or the account has no task;
+- `'unknown'` when the `slayer` section is missing.
+
+Category membership is read from the boss's own rows, not from every row of its page, because one page can hold several monsters.
+
+### 11.5 Required and protective items
+
+`slayer-required-items.json`. A row applies to a Slayer category and, where the category is mixed, only to the named monsters. `kind` is a worn slot, `set`, `weapon` or `inventory`; one row can be satisfied in two ways (a shield or a potion). Strength is `required`, `strong` or `recommended` and selects the sentence of `REQUIRED` and `MISSING_REQUIRED`. Each row was checked against the named wiki page on 2026-10-13, except where the last column says otherwise.
+
+| Applies to | Kind | Any of | Strength and exemption | Wiki page that states it |
+| --- | --- | --- | --- | --- |
+| Banshees | head | Earmuffs; Slayer helmet; Slayer helmet (i) | required | Banshee |
+| Aberrant Spectres | head | Nose peg; Slayer helmet; Slayer helmet (i) | required | Aberrant spectre |
+| Dust Devils | head | Facemask; Slayer helmet; Slayer helmet (i) | required | Dust devil |
+| Smoke Devils | head | Facemask; Slayer helmet; Slayer helmet (i) | required | Smoke devil |
+| Wall Beasts | head | Spiny helmet; Slayer helmet; Slayer helmet (i) | required | Wall beast |
+| Sourhogs | head | Reinforced goggles; Slayer helmet or Slayer helmet (i) only when the quest A Porcine of Interest is complete | required | Sourhog |
+| Basilisks (all monsters, including Basilisk Knight) | shield | Mirror shield; V's shield | required | Basilisk; Basilisk Knight |
+| Cockatrice | shield | Mirror shield; V's shield | strong | Cockatrice |
+| Cave Horrors | neck | Witchwood icon | recommended; the page accepts Protect from Melee instead | Cave horror |
+| Cave Horrors | inventory | A light source | required | Cave horror |
+| Killerwatts | feet | Insulated boots | recommended | Killerwatt |
+| Fever Spiders | hands | Slayer gloves | required | Fever spider |
+| Wyrms, Drakes, Hydras | feet | Boots of stone; Boots of brimstone; Granite boots | required; exempt with the elite Kourend & Kebos Diary; for Wyrms, only in the Karuulm Slayer Dungeon | Karuulm Slayer Dungeon; Wyrm; Drake; Hydra |
+| Harpie Bug Swarms | shield | Bug lantern (version Lit) | required | Harpie Bug Swarm |
+| Lizardmen: Lizardman shaman only | set | Shayzien helm (5), body (5), greaves (5), boots (5), gloves (5) | recommended | Slayer equipment |
+| Gryphons | shield | Tortugan shield | strong | Slayer equipment (its own row; the monster page's lead does not mention it) |
+| Turoth, Kurask | weapon | Leaf-bladed spear; Leaf-bladed sword; Leaf-bladed battleaxe; a bow or crossbow with Broad arrows, Broad bolts or Amethyst broad bolts; Magic Dart with Slayer's staff, Slayer's staff (e), Staff of the dead, Toxic staff of the dead, Staff of light or Staff of balance | required | Kurask; Turoth; Magic Dart |
+| Vampyres: Vyrewatch and Vyrewatch Sentinel only | weapon | Ivandis flail; Blisterwood flail; Blisterwood sickle; Hallowed flail; Sunspear | required | Vyrewatch Sentinel |
+| Rockslugs | inventory | Bag of salt | required; `autoKill.rockslugs` | Rockslug |
+| Lizards: Desert Lizard only | inventory | Ice cooler | required; `autoKill.desertLizards` | Desert Lizard |
+| Mutated Zygomites | inventory | Fungicide spray 1 to Fungicide spray 10 | required; `autoKill.zygomites` | Zygomite |
+| Gargoyles, and the boss task The Grotesque Guardians | inventory | Rock hammer; Rock thrownhammer; Granite hammer | required; `autoKill.gargoyles` | Gargoyle |
+| Mogres | inventory | Fishing explosive | required | Mogre |
+| Molanisks | inventory | Slayer bell | required | Slayer equipment |
+| Warped Creatures | inventory | Crystal chime | required | Warped Terrorbird |
+| Skeletal Wyverns, Fossil Island Wyverns, Frost Dragons | shield | Elemental shield; Mind shield; Dragonfire shield; Dragonfire ward; Ancient wyvern shield | strong | Skeletal Wyvern; Spitting Wyvern; Ancient wyvern shield |
+| Black Dragons, Blue Dragons, Red Dragons, Green Dragons, Metal Dragons, Lava Dragons | shield or inventory | Anti-dragon shield; Dragonfire shield; Dragonfire ward; Ancient wyvern shield; or a member of `superAntifire` or `antifire` | recommended | Dragonfire (the list of categories is not checked per monster) |
+| Cave Bugs, Cave Slimes | inventory | A light source; Rope | required | Cave bug |
+
+The "light source" entries are reminders. The list of items that count as a light source was not compiled, so the app shows the line as text and makes no found or not-found claim for it.
+
+How the rows are used:
+
+- **Worn rows** enter step 3 of §8.3. A Slayer helmet satisfies a head row only through the row's own list; the Sourhog row shows why the list cannot be derived.
+- **The set row** is satisfied only by all five pieces.
+- **Weapon rows** restrict step 4. For Turoth and Kurask the generic variant's class decides which part of the row applies: melee, the leaf-bladed weapons; ranged, any found bow or crossbow by `FILL_STAT` with broad ammunition required in the ammo slot; magic, one of the Magic Dart staves.
+- **Inventory rows** enter §10.3.
+- **Mixed categories.** While the user has not picked a monster, a row limited to named monsters is shown as a conditional line ("If you kill Desert Lizards: Ice cooler") and does not create a blocker.
+- A dev script validates the table: for every row whose item appears in the `Slayer equipment` table, that table row must link the monster; rows it cannot check there are listed for manual review with their page.
+
+### 11.6 Master, location, unlocks
+
+- **Master.** `slayer.master` comes from the exporter only. When it is Krystilia, the setup shows `WILDERNESS_TASK`, the wilderness condition is met, and variants whose label contains "Wilderness" are preferred.
+- **Location.** `slayer.location` (Konar's assignments) is shown next to the task. Variants whose label contains a word of five or more letters from the location (for example "Catacombs") are preferred.
+- **Unlocks.** `slayer.unlocks` is shown read-only in the task card (which task unlocks the account has). `slayer.autoKill` feeds `INV_AUTOFINISH`.
+- "Preferred" means: among variants within 0.10 coverage of the best, the preferred one is the default.
+
+### 11.7 Unknown and missing tasks
+
+- **No task** (`task` is null): the Slayer view shows points, streak and "No current task".
+- **Slayer section missing:** "Slayer data not synced", with the hint that the task appears after RuneLite has written its config or the exporter is installed.
+- **T4:** as in §11.3. The raw name is logged so the alias table can be extended.
+- **"Boss" without a boss name** (an exporter file read before the game tables were available): the view shows "Boss task; the boss is not known yet" and no setup.
+
+### 11.8 Bringing the setup up automatically
+
+- **Dashboard.** The Dashboard always carries a current-task card: task, amount left of the initial amount, master, location, tier, and a button that opens the setup.
+- **Slayer view.** It always shows the current task and re-renders when the task changes.
+- **Change detection.** In the main process, compare the normalised pair (task, boss name) of the active account after every account revision. A change from one known task to another, or from none to one, is a task change. The first value after app start or after an account switch is not a change.
+- **Banner.** On a task change the app shows a banner in every view with `SLAYER_TASK_CHANGED` and an "Open setup" button. When the task came from the RuneLite config rather than the exporter, the banner also carries `SLAYER_LAG`. On completion it shows `SLAYER_TASK_DONE` without navigating.
+- **Setting.** "Open the Slayer view when my task changes" (`settings.slayerAutoOpen`), on by default. When on, a task change that came from the exporter switches the app's current view to the Slayer view; the exporter is a few seconds behind the game, so the switch happens while the user is at the Slayer master. A task change that came from the RuneLite config can arrive up to five minutes late, so it never switches the view: the banner with "Open setup" is shown and the view is left alone. The switch does not raise, focus or flash the window.
+- **Event.** `slayer-task-changed` is sent to the renderer with the new task, the previous task and whether the source can lag.
+
+## 12. Skilling
+
+For a skill the app shows two things: a kit check built from three wiki pages, and the setups of the wiki's training guide for that skill, listed by the guide's own method headings. The app does not recommend a method.
+
+### 12.1 Tools
+
+From the wiki pages `Axe` and `Pickaxe`.
+
+- **Tables.** On `Axe`, the wikitables under the headings "Standard axes", "Felling axes" and "Other axes" (23 rows). On `Pickaxe`, those under "Standard pickaxes" and "Other pickaxes" (17 rows).
+- **Row.** The first cell is `{{plinkt|<item>}}`; the next is the skill level (Woodcutting or Mining); the next is the Attack level to wield it. Footnotes on a level cell are kept as notes (the Crystal axe's cell notes a quest and an Agility level).
+- **Output.** `KIT_TOOL_BEST`: among tools found in the synced bank whose skill level is at or below the account's, the one with the highest skill level. `KIT_TOOL_NEXT`: the tool with the lowest skill level above that of the best found one; its sentence shows the level it needs and the account's level. `KIT_TOOL_NONE` when no tool is found.
+- Other skills have no tool table in these three pages. Their tools appear only as individual items (§12.2).
+
+### 12.2 Outfits and individual items
+
+From the wiki page `Skilling equipment`.
+
+- **"List of outfits"** (18 rows). A header cell `{{SCP|<Skill>}}`, possibly spanning several rows, gives the skill; `{{plinkt|<set page>|…}}` gives the set.
+- **"Individual items"** (55 entries, 51 distinct items, 16 skills). The same header cells give the skill; each `{{plinkt|<item>}}` is one item.
+- The effect and source columns are not copied into the app. Each line links to the item's wiki page.
+- **Set pieces** are not on that page. `skilling-sets.json` lists them; the names are `equipment.json` names and were checked to exist on 2026-10-12.
+
+| Set (wiki page) | Skill | Pieces |
+| --- | --- | --- |
+| Graceful outfit | Agility | Graceful hood, top, legs, gloves, boots, cape |
+| Carpenter's outfit | Construction | Carpenter's helmet, shirt, trousers, boots |
+| Farmer's outfit | Farming | Farmer's strawhat; Farmer's jacket or Farmer's shirt; Farmer's boro trousers; Farmer's boots |
+| Pyromancer outfit | Firemaking | Pyromancer hood, garb, robe, boots |
+| Angler's outfit | Fishing | Angler hat, top, waders, boots |
+| Spirit angler's outfit | Fishing | Spirit angler headband, top, waders, boots |
+| Guild hunter outfit | Hunter | Guild hunter headwear, top, legs, boots |
+| Prospector kit | Mining | Prospector helmet, jacket, legs, boots |
+| Prospector kit (golden) | Mining | Golden prospector helmet, jacket, legs, boots |
+| Zealot's robes | Prayer | Zealot's helm, robe top, robe bottom, boots |
+| Raiments of the Eye | Runecraft | Hat of the Eye, Robe top of the Eye, Robe bottoms of the Eye, Boots of the Eye |
+| Smiths' Uniform | Smithing | Smiths tunic, trousers, boots; Smiths gloves or Smiths gloves (i) |
+| Rogue equipment | Thieving | Rogue mask, top, trousers, gloves, boots |
+| Lumberjack outfit | Woodcutting | Lumberjack hat, top, legs, boots |
+| Forestry outfit | Woodcutting | Forestry hat, top, legs, boots |
+
+Output: `KIT_OUTFIT` per set of the skill and `KIT_ITEM` per individual item. Skilling outfits are often kept in a player-owned house, which no data source sees; the wording "not found in your synced bank" covers that, and the Skilling view repeats it once at the top.
+
+### 12.3 From skill to guide page
+
+`Template:Training guides` is a navigation box. Each entry is `{{plink|<page>|pic=<Skill> icon|txt=<Skill>}}`. The group titled "Members' guides" has 23 entries: melee, Ranged, Magic, Defence, Prayer, Hitpoints, Crafting, Mining, Smithing, Fishing, Cooking, Firemaking, Woodcutting, Runecraft, Agility, Herblore, Thieving, Fletching, Slayer, Farming, Construction, Hunter, Sailing. The skill is read from `pic`. The entry with the picture "Attack style icon" serves Attack and Strength. The members' guides are used for every account mode.
+
+### 12.4 Guide setups
+
+A guide page is parsed with the parsers of §5 and paired by heading only.
+
+- **Method heading.** A heading matching `^Levels?\s+(\d+)(/\d+)?\s*([–—-]\s*(\d+)(/\d+)?|\+)?\s*:\s*(.+)$` is a method with a level range and a name: "Levels 45–99: Granite" is minimum 45, maximum 99, method "Granite". A number after a slash is an alternative bound and is kept for display only. 199 of the 497 headings on the 23 guides match. 15 headings mention a level in another form ("Level 71+ Cure Me"); they are methods without a level range.
+- **Variant.** Every `{{Equipment}}`, `{{Inventory}}`, `{{Rune pouch}}` and `{{Recommended equipment}}` under one method heading forms one variant, labelled with the heading text; a tab label inside the section is appended. `levelRange` is set from the heading.
+- **Display.** Variants are listed in page order. Those whose minimum level is at or below the account's level come first; the others follow under "From a higher level" with the level shown. This is filtering by the guide's own headings, not a recommendation.
+- **Rendering.** An `{{Equipment}}` is one item per slot without ranks, so it is shown as written with ticks in both modes. A `{{Recommended equipment}}` table (9 on the 23 guides) goes through §8. Inventories go through §10.
+- **Coverage statement.** Every guide view starts with `GUIDE_COVERAGE`: the number of method headings and the number that have at least one setup template, or `GUIDE_NONE`. The guides are thin and uneven: across the 23 pages there are 30 `{{Equipment}}`, 28 `{{Inventory}}`, 9 `{{Rune pouch}}` and 9 `{{Recommended equipment}}` templates, and 10 guides have none at all (melee, Magic, Defence, Hitpoints, Crafting, Cooking, Herblore, Fletching, Construction, Sailing). The Fishing guide has 3 setups for 16 method headings.
+
+The wiki also has gear tables for about 25 skilling and minigame activities on their own pages (for example `Wintertodt/Strategies`, `Tempoross/Strategies`, `Guardians of the Rift/Strategies`, `Volcanic Mine`, `Shooting Stars`). The count is a classification of page titles by hand. These are ordinary activities of kind `skilling`; `skilling-activities.json` maps each page to its skill so that the Skilling view can list them under the skill.
+
+## 13. Boss list
+
+### 13.1 Inputs
+
+One `ReadinessResult` per row of `boss-keys.json`. It is built from:
+
+- hard requirements: the Requirements column of the wiki page `Boss`, the quest gates of `Guide:Bossing Ladder`, and the Slayer level of the boss's `infobox_monster` rows, all expressed as base §9.1 requirements;
+- soft requirements: the recommended levels of `Guide:Bossing Ladder`;
+- the boss's default-variant setup in `bank` mode (§8), including its inventory;
+- kill count and best time from the hiscores and the RuneLite config;
+- Combat Achievement tasks (§13.6) and the wiki guide's GP rate (§13.7).
+
+### 13.2 State
+
+| State | Rule |
+| --- | --- |
+| `locked` | At least one hard requirement is `unmet`. |
+| `unknown` | No hard requirement is `unmet` and at least one is `unknown`. |
+| `caution` | Every hard requirement is `met` and the row has at least one caution (§13.3). |
+| `ready` | Every hard requirement is `met` and there is no caution. |
+
+`stateReason` is the first reason, in the order blockers, unknowns, cautions, that led to the state; for `ready` it is the first positive.
+
+### 13.3 The four lists
+
+- **`positives`** explain why the account is ready. One `REQ_MET` per met hard requirement (quests, levels, Slayer level, key items). `STAT_OK` when every recommended level is met. `GEAR_OK` when the default variant's weapon is a pick from the wiki's list. `EXPERIENCE` when the kill count is above 0. `CA_PROGRESS` when at least one task is done.
+- **`blockers`** are the unmet hard requirements, one `REQ_MISSING` each, naming the quest, the level with the account's level, or the item. A requirement of the form "an active Slayer task for X" is a blocker while the account's task does not match.
+- **`cautions`** name what could go wrong for an account that is allowed to try:
+  - `STAT_SHORT` for each recommended level the account is below;
+  - `GEAR_GAP` when the default variant's weapon is a `FILL_STAT` pick or empty;
+  - `MISSING_REQUIRED` for each required or protective item that was not found (§11.5 rows apply to bosses through their Slayer category);
+  - `SUPPLY_MISSING` when the variant's wiki inventory contains a cell of class `superAntifire`, `antifire`, `antivenom` or `antipoison` and neither that class nor an allowed fallback (§10.4) has a found member; and when no member of `food` or of `prayerRestore` is found at all.
+- **`unknowns`** are one `REQ_UNKNOWN` per hard requirement whose account data is missing, and `BANK_UNKNOWN` when there is no bank section. With an unknown bank the `gear` block is null and no gear or supply caution is produced.
+
+Equipment the account lacks is always named as items. The list shows no DPS figure, no percentage of a reference setup and no kill-time estimate.
+
+### 13.4 Order and filters
+
+Rows are ordered by state (`ready`, `caution`, `unknown`, `locked`), then by ladder tier (Easy, Medium, Hard, Elite, Master, Grandmaster; bosses without a tier last), then by name. The default view shows `ready` and `caution` rows expanded and the other two states collapsed under "Not yet". Filters: state, ladder tier, and "no kills recorded".
+
+### 13.5 Experience
+
+`kc` is the higher of the hiscores activity and the RuneLite kill count. When neither source has the boss, the line is `EXPERIENCE_NONE`; the wording "no kills recorded" is true whether the count is zero or below what the hiscores list. `pb` is the RuneLite best time.
+
+### 13.6 Combat Achievements per boss
+
+- **Account side.** The exporter's `combatAchievements.tiers[].tasks[]`, each `{ id, name, completed }`, present when the plugin's task-list option is on (§17.2).
+- **Wiki side.** The `combat_achievement` bucket (base §6): 655 tasks with `name`, `tier` and `monster`.
+- **Join.** By task name and tier, case-insensitively. The numeric ids are not used, because their equality between the two sources was not verified. `monster` is a wiki page title; `boss-keys.json` maps it to the boss.
+- **Output.** `experience.ca = { done, total }` for the boss and the line `CA_PROGRESS`. Without the task list the field is null and nothing is shown.
+
+The collection log is shown only as the hiscores total (`collections_logged`) on the Account view, with the sentence "The items in your collection log are not available from RuneLite files or the hiscores; only the total is shown."
+
+### 13.7 GP per hour
+
+`guide.gpPerHour` is the `value` of the money-making guide row that `boss-keys.json` names for the boss; with several rows, the highest. It is shown with `GP_GUIDE`, which says it is the wiki guide's rate with the guide's own setup. It is never scaled, never called expected income, and takes no part in the order of the list.
+
+## 14. Upgrades
+
+Upgrades ships in stage 3b. It ranks items to buy by how much higher they sit on the wiki's lists than what the account uses now.
+
+### 14.1 The metric
+
+For a candidate item X:
+
+`B(X) = Σ over activities of w(slot) × ( q(X's position) − q(current pick) )`
+
+- **Activities.** Every boss and Slayer-task activity whose hard requirements are met, each in its default variant. Skilling activities form a second, separate list with the same metric.
+- **Position.** The best row and tier at which X appears in the first part of the cells of that slot.
+- **`q` and `w`.** As in §8.2. The current pick counts its own `q`; a `FILL_STAT` pick counts 0.05 and an empty slot 0. Weights: weapon 3; feet and ring 0.75; the other worn slots 1.
+- **N.** The number of activities where the difference is positive.
+
+### 14.2 Candidates and guards
+
+An item is a candidate when all of these hold:
+
+1. It appears in a worn-slot list (not `special`, not `ammo`) of a default variant.
+2. It resolves to a single item, not a group, and has a Grand Exchange price.
+3. It is not found in the synced bank.
+4. Its conditions are not `unmet` for that activity. Row 8 of the condition table keeps Wilderness weapons out of non-Wilderness lists.
+5. It has a reviewed wear-requirement row and the account passes it (§14.5).
+6. It improves at least two activities, or it is a weapon in row 1 or 2 of at least one.
+7. Where the slot's current pick is a `FILL_STAT` pick, X counts for that activity only when it is in rows 1 to 3. A low-ranked listed item is not assumed to beat an unlisted item the account already has.
+
+For ironman modes the list is shown without prices and without purchase wording (base §9.4).
+
+### 14.3 Bands
+
+Candidates are shown in price bands: under 100k, 100k to 1M, 1M to 10M, 10M to 100M, over 100M. Inside a band they are ordered by B, then N, then lower price. Items are never compared across bands and B is never divided by the price. Each band is split into "affordable now" (price at most the account's GP) and "save up for".
+
+Each entry shows the item, its price, and the line `UPGRADE_IMPROVES` with N and up to three activities, each with its change ("K'ril Tsutsaroth, weapon: not on the list → wiki choice 3").
+
+Why not "gain per gp": dividing by the price makes the cheapest items win regardless of use. With the mid-level test bank that metric's top entries were Bronze axe (40 gp), Monk's robe, Bronze pickaxe and Atlatl dart; the median price of its top 20 was 276 gp and 7 of the 20 were ammunition. Ranking by B alone gives the opposite failure (Soulreaper axe, Scythe of Vitur; median 47.7M). Banding keeps both kinds of advice and compares like with like.
+
+Known limit: an item that is high only in a variant that is not the default earns nothing, even though buying it could change the default.
+
+### 14.4 Sanity test
+
+With frozen fixture data (the gear tables of the pages that list the Abyssal whip, and a price slice), and the mid-level bank of §18.2 without its Abyssal whip:
+
+1. Abyssal whip is the first entry of its price band.
+2. It is ahead of every item of that band whose slot is ring, feet or cape.
+3. It improves at least 10 activities.
+4. The median price of the first 10 entries of the "affordable now" list, bands taken from the top down, is above 100k.
+
+In the measurement run the whip cost 801k, improved 15 activities, had B = 15.9 and was first in the 100k to 1M band. The 10M to 100M band was led by Osmumten's fang (17.0M, 19 activities).
+
+### 14.5 Wear-requirement rows
+
+`wear-requirements.json` (base §8) is built in stage 3b by a dev script and reviewed by hand before it ships.
+
+- **Scope.** Every tradeable single item in a worn-slot list of a boss or Slayer-task page: 520 names on 2026-10-12.
+- **Extraction.** Lead sections fetched 50 titles per request (`rvsection=0`, about 11 requests), then phrases of the kind "requires an Attack level of 70 to wield" and "requiring 75 Magic to equip" turned into base §9.1 requirements. The script stores the sentence it used.
+- **Row.** `{ itemIds, requires, sourceUrl, sentence, reviewed }`. Only rows with `reviewed: true` are read by the app.
+- **Use.** In `bank` mode a reviewed row the account fails gives `SKIP_CANT_WEAR`. In Upgrades a candidate without a reviewed row is hidden, and the view states how many were hidden for that reason.
+- Before stage 3b the table is empty. Bank setups then show `WEAR_NOT_CHECKED` once per setup, and the "I can't use this" switch on every picked item lets the user remove an item for good.
+
+## 15. Progress integration
+
+Every entry of "Next steps" has a "What do I need" panel. The mode switch of §16.1 applies inside it.
+
+| Step type | The panel shows | Source |
+| --- | --- | --- |
+| Quest | Requirements with met or missing marks. The quest's required items: each bullet of the wiki list as a line of text; item links in the line get a tick and have/need, where a leading whole number is the need and otherwise 1. Links that are not items ("pickaxe", a diary name) stay text. The enemies to defeat, as text, each linked to its boss setup when the catalogue has it. | Bucket `quest`: `requirements`, `items_required`, `enemies_to_defeat`; item index |
+| Diary tier | The tier's skill and quest requirements with marks, and a link to the diary page. Items needed for single tasks are not listed. | Diary pages (base §6) |
+| Combat Achievement tier | Points needed and held. With the exporter's task list: the bosses that still have open tasks in that tier, each linking to its setup. | Exporter; bucket `combat_achievement` |
+| Unlock | The requirement tree of the milestone with marks; any boss or item in it links to its setup or to its price. | `milestones.json` |
+| Boss to learn | The boss's readiness row (§13) and its setup (§8). | Sections 8 and 13 |
+| Boss to farm | The same, plus the `GP_GUIDE` line. | Sections 8 and 13; bucket `money_making_guide` |
+| Slayer | The current task's setup (§11). This step is pinned to the top of "Do now" while a task is active and is not scored. | Section 11 |
+| Skill ("Train X to N", derived from another step's missing requirement) | The kit check for X, the guide setups whose level range includes the account's level, and the wiki-tabled skilling activities for X. | Section 12 |
+| Gear upgrade | The item, its price, the activities it improves with the row change, and its wear requirement. | Section 14 |
+
+The quest row was checked on one quest (`Dragon Slayer II`): 20 bullets, each a short phrase with lower-case links such as "8 [[oak plank]]s" and "A [[pickaxe]]". Page titles differ from links only in the case of the first letter, which the index lookup already ignores.
+
+## 16. UI behaviour
+
+### 16.1 The mode switch
+
+Every setup panel has one switch with two positions: "From my bank" and "Recommended (wiki)". Its state is `settings.setupMode` (`'bank'` or `'recommended'`), stored in the settings file. It is global: changing it in one view changes it everywhere, for every account, and it survives restarts. The default is `'bank'`. When the bank is unknown, bank mode shows `BANK_UNKNOWN` and a button that switches to the Recommended view.
+
+### 16.2 Variant tabs
+
+Above a setup is a strip of the activity's variants with their wiki labels, in wiki order. The default carries a mark. Variants with a failed requirement and special-purpose variants come last and carry a mark saying which. Generic Slayer variants carry "wiki general". Choosing a tab stores the choice (§8.2). Below the setup, "Other wiki setups on this page" lists the unpaired inventories and example loadouts (§5.7).
+
+### 16.3 Slot rows in "From my bank"
+
+Each of the 11 worn slots is one row: icon, item name, and the primary reason sentence. Warnings are always visible on the row. Expanding the row shows, in this order: details, the passed-over items with their reasons (at most three), the alternative, the switch items, and the switch "I can't use this", which adds the picked item to `account.manual.unusable` and rebuilds the setup. Special-attack weapons are listed under the grid as "Carry".
+
+### 16.4 Slot rows in "Recommended (wiki)"
+
+Each slot shows the wiki rows as in §8.7. Nothing is collapsed except long notes.
+
+### 16.5 Inventory
+
+The inventory is drawn as the wiki's 4 by 7 grid in wiki order. Each cell shows the item icon (the chosen substitute's icon when one was chosen), a status mark (found, partly found, other dose, substitute, placeholder, not found, not matched) and, on hover or expand, the reason sentence. Under the grid: required-item lines, one aggregated line per item with have and need, and the rune pouch lines. The generic checklist is drawn as a list, never as a grid.
+
+### 16.6 Setup-level notes
+
+Above the slots, in this order: blockers (`BANK_UNKNOWN`, `MISSING_REQUIRED`); the variant reason; `ON_TASK` or `ON_TASK_UNKNOWN` with its switch; `WEAR_NOT_CHECKED` (bank mode); `MULTI_STYLE` and `LABEL_MISMATCH`; `BANK_AGE`; and a source line "From the wiki page {page}, tab {label}, read {date}" that opens the page through `openExternal`. `PAGE_STALE` and `CROSSCHECK_MISMATCH` replace the source line when they apply.
+
+### 16.7 Preload API additions
+
+| Call | Returns |
+| --- | --- |
+| `setup.get(activityId, variantId?)` | the activity's variant list with labels, marks and coverage, and the `SetupResult` for the chosen or default variant in the current mode |
+| `setup.choose(activityId, variantId)` | stores the variant choice for the active account |
+| `slayer.get()` | the current task, its tier, the activity id, and the task card data |
+| `skilling.list()` / `skilling.get(skill)` | skills with kit summary; kit check, guide variants and coverage for one skill |
+| `bosses.list()` | `ReadinessResult[]` (replaces the base shape) |
+| `account.setManual(patch)` | also accepts `unusable`, `variantChoice` and `slayerVariant` |
+| `settings.set(patch)` | also accepts `setupMode` and `slayerAutoOpen` |
+| `on('slayer-task-changed', cb)` | task, previous task, `canLag` |
+
+### 16.8 Slayer banner and setting
+
+As §11.8. The setting is in Settings under "Slayer". The banner stays until dismissed or until the Slayer view is opened.
+
+## 17. Changes required in stage 1 code
+
+### 17.1 `slayer` section
+
+Value today: `{ task, amount, initialAmount, location, points, streak }`. Add:
+
+| Field | Type | From the exporter | From the RuneLite config |
+| --- | --- | --- | --- |
+| `bossName` | string or null | `slayer.currentTask.bossName` | null |
+| `master` | string or null | `slayer.currentTask.assignedMasterName` | null |
+| `unlocks` | `{ [key]: boolean }` or null | `slayer.unlocks`, each value true when non-zero | null |
+| `autoKill` | `{ desertLizards, gargoyles, rockslugs, zygomites: boolean }` or null | `slayer.autoKill`, each value true when non-zero | null |
+
+`null` means not known, as everywhere in the account model. The reason for `bossName`: the exporter resolves `currentTask.name` from the task id and the boss from a separate id, so a boss task very likely arrives with the name "Boss" and the boss only in `bossName`, while the RuneLite config stores the boss's own name as the task. This was read from the plugin's source and not observed in a live file; §11.2 handles both forms.
+
+### 17.2 `ca` section
+
+Value today: `{ tiers: [{ name, completed, total }] }`. Each tier gains an optional `tasks: [{ id: number, name: string, completed: boolean }]`, copied from the exporter when present.
+
+### 17.3 `manual` and settings
+
+- `account.manual.unusable: [itemId]` — items the user marked "I can't use this".
+- `account.manual.variantChoice: { [activityId]: variantId }`.
+- `account.manual.slayerVariant: { [lower-case category]: 'generic' | variantId }`.
+- `settings.setupMode: 'bank' | 'recommended'`, default `'bank'`.
+- `settings.slayerAutoOpen: boolean`, default `true`.
+
+### 17.4 Owned pool
+
+The stage 1 pool groups equipment into families and only counts everything else. Add `ownedCounts(account) → Map<itemId, quantity>` over every valid entry of the bank, inventory, equipment and storage sections and the manual list, with nothing dropped for not being equipment. Inventory matching, required items and the readiness supply check read it.
+
+### 17.5 `storage` section
+
+Add a section `storage: { items: [{ id, qty }] }` from the exporter containers `seedVault`, `lootingBag`, `seedBox`, `tackleBox`, `forestryKit` and `huntsmansKit`, taking each container whose `loaded` is true. It is part of the owned pool. It reduces false "not found" lines for skilling gear.
+
+### 17.6 Datasets
+
+- `recommended_equipment`: one request with `limit(5000)`.
+- `infobox_monster`: the select list of §3.5.
+- The hiscores activity `collections_logged` is kept under `activities`.
+
+## 18. Testing
+
+### 18.1 Golden pages
+
+Fixtures are the wikitext and the bucket rows of each page, stored as fetched on one date under `test/fixtures/setup/`. Each page must prove the stated behaviour.
+
+| Page | What the test must prove |
+| --- | --- |
+| `Fortis Colosseum/Strategies` | Separator precedence in cells that mix `/`, `>`, `+` and `&` (21 such cells); 16–17 multi-part cells per table; `multiStyle` is set and switch items are listed. |
+| `Dagannoth Kings/Strategies` | `+` without a space before it; tab label ("Tribrid (Solo)") differing from style ("Tribrid (All Kings)"); four inventories whose labels match no table end up in `extras`. |
+| `Inferno/Strategies` | An ammo cell holding a group name and a weapon-slot dart: the dart is `slotOk: false` and is never picked as ammunition. |
+| `Chambers of Xeric/Strategies` | 15 tables of which 12 have no tab; labels come from `style`; footnotes attach to the right item in "Bandos godsword + Elder maul > Dragon warhammer"; an inventory key 29 does not throw; untabbed inventories go to `extras`. |
+| `Doom of Mokhaiotl/Strategies` | Three tables with a `2h` list; items in the wrong slot ("Eye of Ayak" in a shield list) and non-items ("Autocast#Arceuus_spellbook") are never picked. |
+| `Zulrah/Strategies` | No `{{Inventory}}`; five `{{Loadout}}` templates parse into loadouts with inventory and runes; "Magic (Diary kill)" is marked `special`; with the mid bank the default variant is "Ranged"; the Slayer helmet (i), row 1 of the head slot in three tabs, is skipped off task and picked on a Zulrah boss task. |
+| `Vorkath/Strategies` | The label hint: with the mid bank the weapon is Rune crossbow, the shield Anti-dragon shield and the ammunition Ruby bolts (e), with Toxic blowpipe as the alternative; inventories pair through the `style` parameter; `{{Cheap food}}` and `{{Cheap prayer}}` cells become placeholders; with the late bank the set decision of §8.3 step 2 runs on the Void pieces listed in head, body, legs and hands; in the "Melee" tab "Torva full helm / Slayer helmet (i)" are equal alternatives in row 1. |
+| `Slayer task/Trolls` | Two tables with the same `style` get different variant ids and labels. |
+| `One-defence pure` | Parallel `weapon`, `2h` and `shield` lists; an HTML comment in the wikitext does not shift cells. |
+| `Free-to-play Melee training` | A `style` containing a link; a cell with lead text and inline requirement annotations; the group "Rune god armour" resolves by slot. |
+| `K'ril Tsutsaroth/Strategies` | A sixth row is read; alternatives separated only by a line break are equal; with the mid bank no listed weapon is found in any tab, the default variant is "Melee" and the weapon is a `FILL_STAT` pick. |
+| `Yama/Strategies` | Two gear tables in one tab become two variants sharing the tab's inventories; 13 inventories for 3 tables are distributed without loss. |
+
+### 18.2 Synthetic banks
+
+Three banks, defined by name and resolved to ids by the fixture builder. Equipment is written as the `equipment.json` name, with `#version` where a version must be chosen. Every name was checked to resolve on 2026-10-13. Arrows, bolts, darts and knives have quantity 2,000; other equipment 1.
+
+**Early** (combat about 70, no Barrows, no Slayer helmet):
+
+- Gear: Rune scimitar, Rune full helm, Rune platebody, Rune platelegs, Rune kiteshield, Rune boots, Amulet of power, Amulet of strength, Climbing boots, Leather gloves, Dragon dagger#Unpoisoned, Rune 2h sword, Maple shortbow, Magic shortbow, Green d'hide body, Green d'hide chaps, Green d'hide vambraces, Coif, Ava's attractor, Adamant arrow#Unpoisoned, Rune arrow#Unpoisoned, Iron knife#Unpoisoned, Staff of fire, Amulet of magic, Blue wizard hat, Blue wizard robe, Zamorak monk top, Zamorak monk bottom, Anti-dragon shield, Mirror shield, Earmuffs, Spiny helmet, Ring of recoil, Monk's robe top, Monk's robe, Bronze pickaxe, Steel pickaxe, Rune axe.
+- Items: Lobster 150, Swordfish 60, Prayer potion(3) 6, Strength potion(4) 10, Attack potion(4) 8, Antipoison(4) 5, Energy potion(4) 12, Bag of salt 60, Tinderbox 1, Rope 2, Coins 350,000.
+
+**Mid** (combat about 105; whip, blowpipe, Trident of the Seas, Barrows pieces, Slayer helmet (i); no raids gear). This is the bank behind every simulation number in this document.
+
+- Gear: Abyssal whip, Dragon defender#Normal, Dragon scimitar, Dragon dagger#Poison++, Dharok's helm#Undamaged, Dharok's platebody#Undamaged, Dharok's platelegs#Undamaged, Dharok's greataxe#Undamaged, Helm of neitiznot, Fighter torso#Normal, Dragon platelegs, Barrows gloves, Dragon boots, Amulet of fury, Amulet of glory, Berserker ring, Fire cape#Normal, Verac's plateskirt#Undamaged, Proselyte sallet, Proselyte hauberk, Proselyte cuisse, Rune boots, Climbing boots, Combat bracelet, Rune kiteshield, Granite maul#Normal, Toxic blowpipe#Charged, Rune crossbow, Magic shortbow (i), Black d'hide body, Black d'hide chaps, Black d'hide vambraces, Ava's accumulator, Archers ring, Snakeskin boots, Karil's leathertop#Undamaged, Karil's leatherskirt#Undamaged, Broad bolts, Ruby bolts (e), Diamond bolts (e), Rune arrow#Unpoisoned, Amethyst arrow#Unpoisoned, Rune dart#Unpoisoned, Trident of the seas#Charged, Occult necklace, Ahrim's robetop#Undamaged, Ahrim's robeskirt#Undamaged, Ahrim's hood#Undamaged, Mystic boots, Seers ring, Saradomin cape, Unholy book, Iban's staff (u), Ancient staff, Slayer helmet (i), Salve amulet(ei), Anti-dragon shield, Mirror shield, Boots of stone, Ardougne cloak 2, Explorer's ring 2, Ring of recoil, Holy blessing.
+- Items: Shark 200, Cooked karambwan 80, Prayer potion(4) 40, Prayer potion(3) 7, Super restore(4) 10, Super combat potion(4) 12, Ranging potion(4) 15, Extended antifire(4) 8, Antidote++(4) 6, Stamina potion(4) 20, Teleport to house 50, Rune pouch 1, Rock hammer 1, Coins 12,000,000.
+
+**Late** (raids gear, full Void and crystal sets, bane weapons; proves row-1 picks, sets and conditions):
+
+- Gear: Scythe of vitur#Charged, Twisted bow, Tumeken's shadow#Charged, Osmumten's fang, Ghrazi rapier, Torva full helm#Restored, Torva platebody#Restored, Torva platelegs#Restored, Masori mask (f), Masori body (f), Masori chaps (f), Ancestral hat, Ancestral robe top, Ancestral robe bottom, Infernal cape#Normal, Ava's assembler#Normal, Imbued saradomin cape#Normal, Amulet of torture, Necklace of anguish, Occult necklace, Ferocious gloves, Zaryte vambraces, Tormented bracelet, Primordial boots, Pegasian boots, Eternal boots, Ultor ring, Venator ring, Magus ring, Lightbearer, Ring of suffering (i)#Recoil, Avernic defender#Normal, Elidinis' ward (f), Dragonfire ward#Charged, Dragon hunter crossbow, Dragon hunter lance, Toxic blowpipe#Charged, Bow of faerdhinen#Charged, Crystal helm#Active, Crystal body#Active, Crystal legs#Active, Elite void top#Normal, Elite void robe#Normal, Void knight gloves#Normal, Void ranger helm#Normal, Void mage helm#Normal, Void melee helm#Normal, Slayer helmet (i), Salve amulet(ei), Dragon claws, Voidwaker, Dragon warhammer, Bandos godsword, Arclight#Charged, Emberlight, Rada's blessing 4, Dragon arrow#Unpoisoned, Ruby dragon bolts (e), Diamond dragon bolts (e), Sanguinesti staff#Charged, Kodai wand, Abyssal whip, Dragon pickaxe, Crystal axe#Active, Graceful hood, Graceful top, Graceful legs, Graceful gloves, Graceful boots, Graceful cape.
+- Items: Anglerfish 400, Manta ray 300, Cooked karambwan 250, Saradomin brew(4) 120, Super restore(4) 150, Sanfew serum(4) 30, Divine super combat potion(4) 60, Divine ranging potion(4) 60, Extended super antifire(4) 25, Anti-venom+(4) 20, Stamina potion(4) 80, Teleport to house 400, Divine rune pouch 1, Book of the dead 1, Rock hammer 1, Coins 900,000,000.
+
+Two further account states are tested with the mid bank: no bank section at all (every setup shows `BANK_UNKNOWN` and the Recommended view still renders), and no `slayer` section (`ON_TASK_UNKNOWN`, Slayer helmet skipped).
+
+### 18.3 Invariants
+
+Checked for every golden page, every variant and every bank, in `bank` mode:
+
+1. Every picked item id is in the bank.
+2. No shield is picked with a two-handed weapon.
+3. Ammunition is of the kind the weapon takes, or the ammo slot holds a blessing or is empty.
+4. No item with quantity 1 fills two slots.
+5. Every slot has exactly one primary reason, and every reason code is in the catalogue with all its parameters present and non-empty.
+6. No sentence contains "you do not own", "you don't own" or an unfilled `{param}`.
+7. A Slayer helmet or Black mask is picked only when `onTask` is true.
+8. A Void, crystal, Dharok or Shayzien (5) piece is picked only when its set is complete.
+9. A broken item is never picked.
+10. Inventory results keep 28 cells in wiki order; `have` never exceeds the bank quantity.
+11. Building the same setup twice gives the same result.
+
+In `recommended` mode: the rows equal the parsed table; a tick appears exactly on items found in the bank; no price total appears.
+
+Parser checks on the full set of 155 pages run as a dev script against fresh data, not as unit tests: template and bucket row counts agree per page; the cell totals stay within 5% of 14,951 cells, 235 multi-part, 481 multi-tier, 2,981 multi-alternative; fewer than 1% of item mentions are unresolved.
+
+### 18.4 Upgrade sanity test
+
+As §14.4.
+
+## 19. Stages
+
+Each stage ends with passing tests, a working app and one commit.
+
+**Stage 1 — Foundation.** As the base spec. Its plan was written before this amendment, so the changes of §17 are the first task of stage 2a rather than part of stage 1. Nothing in stage 1 depends on them.
+
+**Stage 2a — Setups for bosses.**
+
+- Datasets: gear-table page wikitext (§3.1), item index (§3.3), `infobox_monster` with the fields of §3.5, and the base spec's `recommended_equipment`, `Boss`, `Guide:Bossing Ladder`, `money_making_guide` and `combat_achievement`.
+- `boss-keys.json` with the `slayerTaskName` column; `wiki-groups.json`; `item-conditions.json`; `variant-rules.json`; `powered-staff-order.json`; `consumable-classes.json`.
+- The requirement model and evaluator of base §9.1.
+- Parsers (§5), item resolution (§6), conditions (§7), selection in both modes (§8), reason catalogue (§9), inventory (§10).
+- `onTask` for bosses from the synced Slayer section (§11.4), so that task-only items are right from the first boss setup.
+- Boss list with readiness (§13), including Combat Achievements per boss and the guide rate.
+- Views: Bosses (list and detail with the setup panel), the mode switch, Settings entry.
+- Tests: golden pages, the three banks, invariants.
+- Result: every boss in the catalogue shows a setup in both modes with reasons, and the boss list explains readiness.
+
+**Stage 3a — Slayer.**
+
+- Datasets: Slayer task list and pages (§3.2).
+- `slayer-task-aliases.json`; `slayer-required-items.json` and its validation script.
+- Task normalisation, tiers, the generic setup, boss-task routing, master and location handling.
+- The generic checklist.
+- Views: Slayer; Dashboard with the account header, the current-task card and the ready bosses from stage 2a.
+- The task-change banner, the setting and the event.
+- Result: any task the game can assign shows a setup or an honest "no data" state, and a new task brings the Slayer view up.
+
+**Stage 3b — Skilling, progress and upgrades.**
+
+- Datasets: curated-source pages (§3.4), training guides (§3.6), and the base spec's quest, diary and optimal-quest-guide data.
+- `skilling-sets.json`, `skilling-activities.json`, `milestones.json`, `wear-requirements.json` (built and reviewed).
+- Skilling kit and guide setups (§12); the Skilling view.
+- The progress engine of base §9.6 with the changes of §2, and the "What do I need" panels (§15).
+- Upgrades (§14) and its view.
+- Views: Dashboard "Next steps", Quests & Diaries, Skilling, Upgrades.
+- Result: every suggestion on the Dashboard opens a panel that says what is needed and what was found.
+
+**Stage 2b — DPS engine (conditional).** Built only if the user asks for it after testing. Base §9.2 with `weapon-styles.json`. It adds `FILL_DPS` in place of `FILL_STAT` for monsters whose fixtures pass, DPS tie-breaks between equal wiki alternatives, and nothing else. No earlier stage depends on it.
+
+**Stage 4 — Hardening.** As the base spec.
+
+## 20. Verified facts and open points
+
+### 20.1 Verified
+
+Measured on 2026-10-13 with single, serial requests (23 in total to `oldschool.runescape.wiki`) unless another date is given. The `recommended_equipment` rows, `equipment.json`, `monsters.json` and prices are the copies fetched on 2026-10-12.
+
+**Gear tables**
+
+- 477 bucket rows on 155 pages; 103 pages end in `/Strategies`. The other 52 are 16 `Slayer task/` pages, `Slayer training`, 3 raid-mode pages, 13 Combat Achievement task pages, 11 training or account guides, 7 skilling or minigame pages and one monster page (grouping by hand).
+- 179 distinct `style` strings; 60 rows have none; by keyword, 145 of 477 rows cannot be assigned to melee, ranged or magic.
+- Template counts on the 155 pages: 477 `{{Recommended equipment}}`, 342 `{{Inventory}}` on 128 pages, 164 `{{Equipment}}` on 54, 188 `{{Rune pouch}}` on 71, 5 `{{Loadout}}` on 1.
+- Bucket rows and wikitext templates agree in count and `style` order on 155 of 155 pages.
+- 14,951 bucket cells; 2,038 carry strip markers; 74 have no item token. The `2h` list appears in 12 tables. Two tables have six rows.
+- 19,366 item mentions, 986 distinct names. 102 names are not `equipment.json` names; 27 of those resolve by id through the item index.
+- 303 of 429 weapon lists contain a two-handed weapon, 244 mix one- and two-handed, 233 have a two-handed weapon in row 1, and 132 tables have that together with a shield list.
+- 154 of 330 tables on `/Strategies` pages list a Slayer helmet or Black mask in the head slot, 149 in row 1, on 61 pages. Of the 180 entries, 66 carry neither a footnote nor an inline task remark.
+- Row 1 in every slot costs a median of 275M gp (tradeable part) over 374 tables; 269 exceed 100M and 32 exceed 1B.
+
+**Inventories**
+
+- `Template:Inventory` is used on 276 mainspace pages. No bucket holds inventories (51 buckets checked).
+- 95 of the 103 `/Strategies` pages have one (282 templates). The 8 without: Blast Furnace, Blast mine, Forestry, Frost dragon, Lava dragon, Trouble Brewing, Venator, Zulrah.
+- Per page: none on 27, one on 41, two on 32, three on 20, four on 16, five on 11, six on 5, seven, eight and thirteen on one page each.
+- 209 numbered, 133 positional, none mixed; 10 with a key above 28.
+- 8,581 non-empty cells: 7,919 plain names (572 distinct), 661 nested templates (483, 161, 17), 28 noted.
+- 276 inside a tab; 146 distinct tab labels. Pairing: 211, 8, 28, 13, and 82 unpaired.
+
+**Items**
+
+- `infobox_item`: 16,900 rows, 12,490 pages, 4 requests; 16,043 distinct numeric ids; 1,152 non-numeric id values; 963 item names shared by more than one page; superset of `equipment.json` and of the price mapping.
+
+**Slayer**
+
+- `infobox_monster`: 3,275 rows on 1,626 pages in one request; 1,478 rows with a category; 118 clean categories; 146 rows with more than one.
+- RuneLite's task list (master branch, 2026-10-13) has 152 names: 116 non-boss, 36 boss. The plugin reads the name from the game's task table and resolves boss tasks to the boss.
+- Non-boss names against wiki categories: 111 match case-insensitively, 5 need an alias. Wiki gear tables: 16 names at task level, 30 only for a special monster, 2 example loadouts only, 68 none. All 36 boss names have a strategy page.
+- 85 `Slayer task/` pages: 83 with the infobox, 16 with gear tables, 14 with an inventory.
+- 34 categories have one bane-relevant attribute on every monster row; 12 are mixed; weakness differs within 58 categories.
+- The required-items rows of §11.5 were each read on the named page, with the exceptions stated there.
+
+**Skilling**
+
+- `Skilling equipment`: 18 outfit rows, 55 individual item entries (51 distinct), 16 skills. `Axe`: 23 rows. `Pickaxe`: 17 rows.
+- The 23 members' guides: about 1.14 million characters; 30 `{{Equipment}}`, 28 `{{Inventory}}`, 9 `{{Rune pouch}}`, 9 `{{Recommended equipment}}`; 10 guides without any; 199 of 497 headings carry a parsable level range.
+
+**Consumables**
+
+- The effects in §10.4 were read from the lead of each item page.
+
+**Simulations with the mid bank** (119 boss and Slayer-task pages, default variant by coverage, Slayer helmet off task)
+
+- No wiki-listed weapon found in 55 of 119 default variants; mean coverage 0.48.
+- Default variants: Zulrah "Ranged" (0.61), Vorkath "Ranged (crossbow)" (0.45, before the label hint), K'ril "Melee" (0.42).
+- Upgrade metrics as reported in §14.3 and §14.4.
+
+### 20.2 Not verified, and what the implementation does about it
+
+| Open point | Behaviour required |
+| --- | --- |
+| The revision-check request (`rvprop=ids\|timestamp` without content) was not run in that form. | If a response lacks `revid`, treat every page as changed and fetch content. |
+| The full `infobox_monster` request with the `attribute` field was not run (the field exists in the bucket definition and was selected in a smaller query on 2026-10-12). | If the request returns an `error`, repeat it without `attribute` and read attributes from `monsters.json` by monster name. |
+| The order of bucket rows has no stated guarantee. | Step 1 of §5.1 checks count and `style` order on every refresh and degrades the page on mismatch. |
+| The exporter's task name for a boss task ("Boss") comes from reading its source. | §11.2 accepts a boss name in either field. |
+| Whether sub-task names (bronze dragons, sand crabs) ever arrive as the task name. | Alias rows exist; an unseen name costs nothing. |
+| `FILL_STAT` was checked on 18 weapons. | Provenance `ESTIMATE`, the next two candidates always listed, golden test on the 18 orderings. |
+| The label hint was checked by hand on Vorkath only. | Golden test on Vorkath; `LABEL_MISMATCH` when no found weapon matches. |
+| The coverage penalty (0.15), the weights and the special-label word list are judgements. | Constants in one file; the default-variant golden tests pin today's results. |
+| Which ammunition a given bow or crossbow can fire. | `AMMO_TIER_UNVERIFIED`. |
+| Condition row 8 (Wilderness weapons) and the bane weapons were not read on their pages. | Row 8 only removes candidates and never adds a claim. No bane sentence ships until a row is validated against its item page. |
+| Salve amulet percentages for the (e) and (ei) versions. | Row 3 shows no percentage. |
+| The Tortugan shield's strength, the dragonfire category list, and the list of light sources. | Strength `strong` rather than `required`; `recommended`; reminder text without a found claim. |
+| Whether an auto-finish unlock removes the need to carry the item. | The item stays listed; `INV_AUTOFINISH` only states the unlock. |
+| Equality of Combat Achievement task ids between the exporter and the wiki. | Join by name and tier. |
+| Lead-text extraction for wear requirements was not tried. | Rows are used only after review; candidates without a row are hidden. |
+| The `items_required` format was read on one quest. | Lines are shown as text; only resolvable item links get marks. |
+| The set-to-pieces table and the skill assignment of skilling pages are hand-made. | Build script fails on an unknown item name. |
+| That Krystilia's tasks are in the Wilderness, and that blighted food works only there, come from general game knowledge. | `WILDERNESS_TASK` is shown as a rule; the blighted rule only ever swaps a blighted item for its plain version. |
+| The Super energy figure and the place of Anglerfish in the food order. | Order only affects which found item is shown first. |
+
+## 21. Points settled in review
+
+This design was argued between two reviewers over three rounds. Two points were still open after the last round; both were settled in favour of the more cautious reading and are written into the sections named.
+
+**Automatic view switch (§11.8).** The first draft switched to the Slayer view on every task change. The switch now happens only when the change came from the exporter. A change read from the RuneLite config can be minutes old, and a view that changes on its own minutes after the event would look like a fault, so that source gets the banner only.
+
+**Weapon fill (§8.5).** The first draft ranked unlisted melee and ranged weapons by the index alone, which was checked on 18 weapons and ranks Osmumten's fang below the Abyssal whip. The wiki's own pairwise order is now used first wherever two candidates share at least three lists, and the index only where they do not. The pairwise count has been run for powered staves only; the golden tests of §18 must pin the melee and ranged orderings it produces before stage 2a is called done.

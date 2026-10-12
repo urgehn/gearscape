@@ -2,6 +2,8 @@
 
 Design spec. Date: 2026-10-12. Branch: `rebuild/account-helper`. Baseline: `559b80a`.
 
+Amended on 2026-10-13 by `2026-10-13-gearscape-setup-advisor-design.md`, which replaces sections 9.2 to 9.6 and the stage list in section 14 and adds gear and inventory setups for bosses, Slayer tasks, skilling and quests. Where the two documents disagree, the amendment wins.
+
 ## 1. Goal
 
 Turn the existing PvMAdvisor Electron app into a full Old School RuneScape account progress helper that:
@@ -83,6 +85,7 @@ The shared engines run in the main process. `engines.js` computes results for th
 | `accounts.list()` | known accounts: id, rsn, mode, last seen, data available |
 | `accounts.state()` | active account id, `auto` or `manual`, detected online accounts |
 | `accounts.select(id \| null)` | sets manual selection; `null` returns to auto-detect |
+| `accounts.add(rsn)` | adds an account by name from the hiscores, for use without RuneLite |
 | `account.get()` | account snapshot for the active account with per-section freshness |
 | `account.setManual(patch)` | manual owned items, unlocks and quest states |
 | `sync.refresh()` | runs all providers now |
@@ -103,23 +106,26 @@ One snapshot per account, persisted in `userData/accounts/<id>.json`.
 Account {
   id            accountHash from RuneLite, or "rsn:<lowercase name>" when unknown
   rsn, mode     mode: main | ironman | hardcore | ultimate | group | unknown
-  skills        { [skill]: { level, xp, rank } }          25 skills including Sailing
-  kc            { [bossKey]: number }                      missing key = unknown, never 0
-  pb            { [bossKey]: seconds }
-  bank          { items: [{ id, qty }], capturedAt, source } | null
-  inventory     same shape | null
-  equipment     same shape | null
-  quests        { [questName]: NOT_STARTED | IN_PROGRESS | FINISHED } | null
-  diaries       { [area]: { easy, medium, hard, elite } } | null
-  ca            { tiers: [{ name, completed, total }] } | null
-  slayer        { task, amount, initialAmount, location, points, streak } | null
+  sections      { [name]: { value, at, source } }          a missing section = not known
   manual        { owned: [itemId], unlocks: { [id]: bool }, quests: { [name]: state } }
-  freshness     { [section]: { source, at } }
   revision      increments on every change
 }
+
+Sections and their values:
+  skills          { [skill]: { level, xp, rank } }         24 skills including Sailing, plus overall
+  activities      { [hiscoresActivityName]: number }       missing key = unknown, never 0
+  rlKillcount     { [runeliteBossName]: number }
+  rlPersonalBest  { [runeliteBossName]: seconds }
+  bank            { items: [{ id, qty }] }
+  inventory       same shape
+  equipment       same shape
+  quests          { [questName]: NOT_STARTED | IN_PROGRESS | FINISHED }
+  diaries         { [area]: { easy, medium, hard, elite } }
+  ca              { tiers: [{ name, completed, total }] }
+  slayer          { task, amount, initialAmount, location, points, streak }
 ```
 
-`null` means "not known". Every engine treats unknown as unknown and says so in the UI.
+Each section records where its value came from (`source`) and when it was captured (`at`). A missing section means "not known". Every engine treats unknown as unknown and says so in the UI. Kill counts are stored under the names each source uses; the boss key table (section 8) joins them when engines read them.
 
 ### Active account
 
@@ -143,7 +149,7 @@ Each provider returns partial account data with a source name and a capture time
 
 `GET https://secure.runescape.com/m=hiscore_oldschool/index_lite.json?player=<rsn>` from the main process.
 
-- 25 skills and 91 activities, matched by name. Unknown names are ignored.
+- 24 skills plus the overall row, and 91 activities, matched by name. Unknown names are ignored.
 - `rank: -1` means unranked. The skill or kill count is recorded as unknown, not as level 1 or 0.
 - HTTP 404 means not found or unranked. The response is HTML, so the client checks status and content type before parsing.
 - Account mode: probe the ironman, hardcore and ultimate hiscores tables once per account when the exporter is not available.
@@ -179,7 +185,7 @@ The plugin is small and maintained by one author. It sits behind this one adapte
 | Section | Order of preference |
 | --- | --- |
 | skills | exporter, then hiscores |
-| kc | higher of hiscores and RuneLite `killcount` |
+| kill counts | hiscores activities and RuneLite `killcount` are both kept; engines use the higher |
 | bank | exporter, then Quest Helper |
 | inventory, equipment | exporter only |
 | quests, diaries, ca | exporter, then manual entries |
@@ -346,7 +352,7 @@ English. The existing visual style, sidebar, cards and gear grid are kept.
 | View | Content |
 | --- | --- |
 | Dashboard | account header with sync chips, Next steps, suggested bosses, best upgrades, current slayer task |
-| Account | 25 skills, quest, diary and combat achievement progress, data sources with ages, manual entries |
+| Account | 24 skills, quest, diary and combat achievement progress, data sources with ages, manual entries |
 | Bank | owned gear by slot and style, search, total value, items not counted |
 | Bosses | list with readiness filter, kill count, GP per hour; detail with requirements, setups per style, the wiki table with owned marks, upgrades for this boss, wiki links |
 | Upgrades | ranked purchases |
