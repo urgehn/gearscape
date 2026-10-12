@@ -1,0 +1,51 @@
+{
+  "weapons": [
+    { "id": 1, "name": "Scythe of vitur", "slot": "weapon", "style": "melee", "attackSpeed": 5, "attackStab": 35, "attackSlash": 55, "attackCrush": 10, "attackRanged": 0, "attackMagic": 0, "strengthBonus": 75, "prayer": 0 },
+    { "id": 2, "name": "Abyssal whip", "slot": "weapon", "style": "melee", "attackSpeed": 4, "attackStab": 0, "attackSlash": 98, "attackCrush": 0, "attackRanged": 0, "attackMagic": 0, "strengthBonus": 82, "prayer": 0 },
+    { "id": 3, "name": "Ghrazi rapier", "slot": "weapon", "style": "melee", "attackSpeed": 4, "attackStab": 94, "attackSlash": 0, "attackCrush": 0, "attackRanged": 0, "attackMagic": 0, "strengthBonus": 89, "prayer": 0 },
+    { "id": 4, "name": "Blade of saeldor", "slot": "weapon", "style": "melee", "attackSpeed": 4, "attackStab": 0, "attackSlash": 94, "attackCrush": 0, "attackRanged": 0, "attackMagic": 0, "strengthBonus": 89, "prayer": 0 },
+    { "id": 5, "name": "Dragon scimitar", "slot": "weapon", "style": "melee", "attackSpeed": 4, "attackStab": 0, "attackSlash": 67, "attackCrush": 0, "attackRanged": 0, "attackMagic": 0, "strengthBonus": 66, "prayer": 0 },
+    { "id": 6, "name": "Twisted bow", "slot": "weapon", "style": "ranged", "attackSpeed": 5, "attackStab": 0, "attackSlash": 0, "attackCrush": 0, "attackRanged": 70, "attackMagic": 0, "strengthBonus": 0, "rangedStrength": 20, "prayer": 0 },
+    { "id": 7, "name": "Blowpipe (dragon)", "slot": "weapon", "style": "ranged", "attackSpeed": 3, "attackStab": 0, "attackSlash": 0, "attackCrush": 0, "attackRanged": 30, "attackMagic": 0, "strengthBonus": 0, "rangedStrength": 40, "prayer": 0 },
+    { "id": 8, "name": "Toxic blowpipe", "slot": "weapon", "style": "ranged", "attackSpeed": 3, "attackStab": 0, "attackSlash": 0, "attackCrush": 0, "attackRanged": 30, "attackMagic": 0, "strengthBonus": 0, "rangedStrength": 20, "prayer": 0 },
+    { "id": 9, "name": "Rune crossbow", "slot": "weapon", "style": "ranged", "attackSpeed": 5, "attackStab": 0, "attackSlash": 0, "attackCrush": 0, "attackRanged": 90, "attackMagic": 0, "strengthBonus": 0, "rangedStrength": 0, "prayer": 0 },
+    { "id": 10, "name": "Zaryte crossbow", "slot": "weapon", "style": "ranged", "attackSpeed": 5, "attackStab": 0, "attackSlash": 0, "attackCrush": 0, "attackRanged": 110, "attackMagic": 0, "strengthBonus": 0, "rangedStrength": 0, "prayer": 0 },
+    { "id": 11, "name": "Tumeken's shadow", "slot": "weapon", "style": "magic", "attackSpeed": 5, "attackStab": 0, "attackSlash": 0, "attackCrush": 0, "attackRanged": 0, "attackMagic": 35, "strengthBonus": 0, "magicDamage": 15, "prayer": 0 },
+    { "id": 12, "name": "Sanguinesti staff", "slot": "weapon", "style": "magic", "attackSpeed": 4, "attackStab": 0, "attackSlash": 0, "attackCrush": 0, "attackRanged": 0, "attackMagic": 25, "strengthBonus": 0, "magicDamage": 15, "prayer": 0 },
+    { "id": 13, "name": "Trident of the swamp", "slot": "weapon", "style": "magic", "attackSpeed": 4, "attackStab": 0, "attackSlash": 0, "attackCrush": 0, "attackRanged": 0, "attackMagic": 25, "strengthBonus": 0, "magicDamage": 15, "prayer": 0 }
+  ],
+  "armour": [
+    { "id": 100, "name": "Torva full helm", "slot": "head", "defenceStab": 73, "defenceSlash": 71, "defenceCrush": 72, "defenceRanged": 73, "defenceMagic": -6, "strengthBonus": 8, "prayer": 2 },
+    { "id": 101, "name": "Neitiznot faceguard", "slot": "head", "defenceStab": 56, "defenceSlash": 58, "defenceCrush": 60, "defenceRanged": 56, "defenceMagic": -3, "strengthBonus": 6, "prayer": 3 },
+    { "id": 102, "name": "Berserker helm", "slot": "head", "defenceStab": 50, "defenceSlash": 52, "defenceCrush": 54, "defenceRanged": 50, "defenceMagic": -6, "strengthBonus": 5, "prayer": 0 },
+    { "id": 103, "name": "Helm of neitiznot", "slot": "head", "defenceStab": 47, "defenceSlash": 49, "defenceCrush": 51, "defenceRanged": 47, "defenceMagic": -3, "strengthBonus": 3, "prayer": 3 },
+    { "id": 104, "name": "Torva platebody", "slot": "body", "defenceStab": 145, "defenceSlash": 155, "defenceCrush": 143, "defenceRanged": 140, "defenceMagic": -6, "strengthBonus": 12, "prayer": 1 },
+    { "id": 105, "name": "Bandos chestplate", "slot": "body", "defenceStab": 97, "defenceSlash": 102, "defenceCrush": 95, "defenceRanged": 97, "defenceMagic": -6, "strengthBonus": 6, "prayer": 1 },
+    { "id": 106, "name": "Fighter torso", "slot": "body", "defenceStab": 65, "defenceSlash": 75, "defenceCrush": 63, "defenceRanged": 65, "defenceMagic": -6, "strengthBonus": 4, "prayer": 0 },
+    { "id": 107, "name": "Torva platelegs", "slot": "legs", "defenceStab": 105, "defenceSlash": 112, "defenceCrush": 103, "defenceRanged": 105, "defenceMagic": -6, "strengthBonus": 8, "prayer": 1 },
+    { "id": 108, "name": "Bandos tassets", "slot": "legs", "defenceStab": 82, "defenceSlash": 88, "defenceCrush": 80, "defenceRanged": 82, "defenceMagic": -6, "strengthBonus": 4, "prayer": 1 },
+    { "id": 109, "name": "Primordial boots", "slot": "feet", "defenceStab": 22, "defenceSlash": 25, "defenceCrush": 27, "defenceRanged": 22, "defenceMagic": -4, "strengthBonus": 5, "prayer": 0 },
+    { "id": 110, "name": "Dragon boots", "slot": "feet", "defenceStab": 19, "defenceSlash": 22, "defenceCrush": 24, "defenceRanged": 19, "defenceMagic": -4, "strengthBonus": 4, "prayer": 0 },
+    { "id": 111, "name": "Amulet of torture", "slot": "neck", "attackStab": 10, "attackSlash": 10, "attackCrush": 10, "defenceStab": 0, "defenceSlash": 0, "defenceCrush": 0, "strengthBonus": 10, "prayer": 0 },
+    { "id": 112, "name": "Amulet of fury", "slot": "neck", "attackStab": 10, "attackSlash": 10, "attackCrush": 10, "defenceStab": 15, "defenceSlash": 15, "defenceCrush": 15, "strengthBonus": 8, "prayer": 5 },
+    { "id": 113, "name": "Berserker ring (i)", "slot": "ring", "attackSlash": 8, "defenceStab": 4, "defenceSlash": 4, "strengthBonus": 8, "prayer": 0 },
+    { "id": 114, "name": "Berserker ring", "slot": "ring", "attackSlash": 4, "defenceStab": 4, "defenceSlash": 4, "strengthBonus": 4, "prayer": 0 },
+    { "id": 115, "name": "Infernal cape", "slot": "cape", "attackSlash": 8, "defenceStab": 12, "defenceSlash": 12, "defenceCrush": 12, "strengthBonus": 8, "prayer": 0 },
+    { "id": 116, "name": "Fire cape", "slot": "cape", "defenceStab": 11, "defenceSlash": 11, "defenceCrush": 11, "strengthBonus": 4, "prayer": 0 },
+    { "id": 117, "name": "Avernic defender", "slot": "shield", "attackStab": 30, "attackSlash": 29, "defenceStab": 48, "defenceSlash": 50, "defenceCrush": 46, "strengthBonus": 8, "prayer": 0 },
+    { "id": 118, "name": "Dragon defender", "slot": "shield", "attackStab": 25, "attackSlash": 24, "defenceStab": 43, "defenceSlash": 45, "defenceCrush": 41, "strengthBonus": 6, "prayer": 0 },
+    { "id": 119, "name": "Barrows gloves", "slot": "hands", "attackStab": 12, "attackSlash": 12, "attackCrush": 12, "attackRanged": 12, "attackMagic": 12, "defenceStab": 12, "defenceSlash": 12, "defenceCrush": 12, "strengthBonus": 12, "prayer": 0 },
+    { "id": 120, "name": "Ferocious gloves", "slot": "hands", "attackStab": 16, "attackSlash": 16, "attackCrush": 16, "defenceStab": 14, "defenceSlash": 14, "defenceCrush": 14, "strengthBonus": 14, "prayer": 0 }
+  ],
+  "bolts": [
+    { "id": 200, "name": "Dragon bolts (e)", "rangedStrength": 122 },
+    { "id": 201, "name": "Ruby dragon bolts (e)", "rangedStrength": 122 },
+    { "id": 202, "name": "Diamond dragon bolts (e)", "rangedStrength": 105 },
+    { "id": 203, "name": "Onyx dragon bolts (e)", "rangedStrength": 120 },
+    { "id": 204, "name": "Broad bolts", "rangedStrength": 100 },
+    { "id": 205, "name": "Rune bolts", "rangedStrength": 115 },
+    { "id": 206, "name": "Dragon arrows", "rangedStrength": 60 },
+    { "id": 207, "name": "Amethyst arrows", "rangedStrength": 55 },
+    { "id": 208, "name": "Rune arrows", "rangedStrength": 49 }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "monsters": [
+    { "id": 1, "name": "Corporeal Beast", "hitpoints": 2000, "defenceLevel": 310, "defenceStab": 310, "defenceSlash": 310, "defenceCrush": 310, "defenceRanged": 270, "defenceMagic": 100, "magic": 80 },
+    { "id": 2, "name": "Chambers of Xeric - Olm", "hitpoints": 3000, "defenceLevel": 230, "defenceStab": 0, "defenceSlash": 0, "defenceCrush": 0, "defenceRanged": 0, "defenceMagic": 0, "magic": 300 },
+    { "id": 3, "name": "Theatre of Blood - Verzik", "hitpoints": 1040, "defenceLevel": 350, "defenceStab": 60, "defenceSlash": 60, "defenceCrush": 60, "defenceRanged": 60, "defenceMagic": 60, "magic": 350 },
+    { "id": 4, "name": "Inferno - Zuk", "hitpoints": 1200, "defenceLevel": 400, "defenceStab": 100, "defenceSlash": 100, "defenceCrush": 100, "defenceRanged": 100, "defenceMagic": 100, "magic": 400 },
+    { "id": 5, "name": "Vorkath", "hitpoints": 750, "defenceLevel": 214, "defenceStab": 214, "defenceSlash": 214, "defenceCrush": 214, "defenceRanged": 300, "defenceMagic": 240, "magic": 50 },
+    { "id": 6, "name": "Zulrah", "hitpoints": 500, "defenceLevel": 300, "defenceStab": 15, "defenceSlash": 15, "defenceCrush": 15, "defenceRanged": 300, "defenceMagic": 300, "magic": 300 },
+    { "id": 7, "name": "Nightmare", "hitpoints": 400, "defenceLevel": 200, "defenceStab": 60, "defenceSlash": 60, "defenceCrush": 60, "defenceRanged": 60, "defenceMagic": 60, "magic": 200 },
+    { "id": 8, "name": "Bandos General (GWD)", "hitpoints": 255, "defenceLevel": 120, "defenceStab": 42, "defenceSlash": 48, "defenceCrush": 46, "defenceRanged": 42, "defenceMagic": -60, "magic": 0 },
+    { "id": 9, "name": "Armadyl General (GWD)", "hitpoints": 255, "defenceLevel": 100, "defenceStab": 55, "defenceSlash": 55, "defenceCrush": 55, "defenceRanged": 55, "defenceMagic": -65, "magic": 0 },
+    { "id": 10, "name": "Saradomin General (GWD)", "hitpoints": 255, "defenceLevel": 150, "defenceStab": 68, "defenceSlash": 68, "defenceCrush": 68, "defenceRanged": 68, "defenceMagic": -30, "magic": 0 },
+    { "id": 11, "name": "Dagannoth Rex", "hitpoints": 255, "defenceLevel": 255, "defenceStab": 0, "defenceSlash": 0, "defenceCrush": 0, "defenceRanged": 255, "defenceMagic": 255, "magic": 0 },
+    { "id": 12, "name": "Barrows Brother (avg)", "hitpoints": 100, "defenceLevel": 100, "defenceStab": 200, "defenceSlash": 200, "defenceCrush": 200, "defenceRanged": 200, "defenceMagic": 100, "magic": 0 },
+    { "id": 13, "name": "Kalphite Queen (P2)", "hitpoints": 255, "defenceLevel": 255, "defenceStab": 10, "defenceSlash": 10, "defenceCrush": 10, "defenceRanged": 10, "defenceMagic": 10, "magic": 0 },
+    { "id": 14, "name": "Abyssal Demon", "hitpoints": 150, "defenceLevel": 135, "defenceStab": 20, "defenceSlash": 20, "defenceCrush": 20, "defenceRanged": 20, "defenceMagic": -20, "magic": 0 },
+    { "id": 15, "name": "Cerberus", "hitpoints": 600, "defenceLevel": 100, "defenceStab": 0, "defenceSlash": 0, "defenceCrush": 0, "defenceRanged": 0, "defenceMagic": 0, "magic": 0 },
+    { "id": 16, "name": "Demonic Gorilla", "hitpoints": 350, "defenceLevel": 200, "defenceStab": 100, "defenceSlash": 100, "defenceCrush": 100, "defenceRanged": 100, "defenceMagic": 100, "magic": 0 },
+    { "id": 17, "name": "Alchemical Hydra", "hitpoints": 1100, "defenceLevel": 200, "defenceStab": 50, "defenceSlash": 50, "defenceCrush": 50, "defenceRanged": 50, "defenceMagic": 50, "magic": 0 },
+    { "id": 18, "name": "Training dummy (0 def)", "hitpoints": 999, "defenceLevel": 1, "defenceStab": 0, "defenceSlash": 0, "defenceCrush": 0, "defenceRanged": 0, "defenceMagic": 0, "magic": 0 }
+  ]
+}

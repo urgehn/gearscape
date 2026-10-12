@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PvMAdvisor</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+  <div id="app">
+    <!-- SIDEBAR -->
+    <nav id="sidebar">
+      <div class="sidebar-logo">
+        <span class="logo-rs">⚔️</span>
+        <div>
+          <div class="logo-title">PvMAdvisor</div>
+          <div class="logo-sub">Gear & Boss Guide</div>
+        </div>
+      </div>
+
+      <div class="nav-section-label">MENU</div>
+      <ul class="nav-links">
+        <li><a href="#" class="nav-link active" data-view="home"><span class="nav-icon">🏠</span><span>Home</span></a></li>
+        <li><a href="#" class="nav-link" data-view="profile"><span class="nav-icon">👤</span><span>My Profile</span></a></li>
+        <li><a href="#" class="nav-link" data-view="bosses"><span class="nav-icon">💀</span><span>Boss Prep</span></a></li>
+        <li><a href="#" class="nav-link" data-view="slayer"><span class="nav-icon">🗡️</span><span>Slayer Advisor</span></a></li>
+        <li><a href="#" class="nav-link" data-view="gear"><span class="nav-icon">🛡️</span><span>Gear Browser</span></a></li>
+        <li><a href="#" class="nav-link" data-view="raids"><span class="nav-icon">⚔️</span><span>Raids</span></a></li>
+        <li><a href="#" class="nav-link" data-view="roadmap"><span class="nav-icon">📈</span><span>Upgrade Path</span></a></li>
+        <li><a href="#" class="nav-link" data-view="map"><span class="nav-icon">🗺️</span><span>World Map</span></a></li>
+      </ul>
+
+      <div class="sidebar-version" id="sidebar-version" onclick="openVersionPopup()">
+        <span class="sv-dot"></span>
+        <span id="sv-number">v1.4.7</span>
+        <span class="sv-label">Patch Notes</span>
+      </div>
+
+      <div class="sidebar-profile" id="sidebar-profile">
+        <div class="sp-avatar">?</div>
+        <div class="sp-info">
+          <div class="sp-name" id="sp-name">No profile</div>
+          <div class="sp-level" id="sp-level">Enter username →</div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- MAIN -->
+    <div id="main">
+      <!-- TOPBAR -->
+      <header id="topbar">
+        <div class="topbar-left">
+          <div class="page-breadcrumb" id="page-breadcrumb">Home</div>
+        </div>
+        <div class="topbar-right">
+          <div class="search-wrap">
+            <input type="text" id="global-search" placeholder="Search bosses, gear, tasks…" autocomplete="off">
+            <div id="search-results" class="search-dropdown hidden"></div>
+          </div>
+        </div>
+      </header>
+
+      <!-- CONTENT -->
+      <div id="content"></div>
+    </div>
+  </div>
+
+  <!-- MODAL -->
+  <div id="modal-overlay" class="hidden">
+    <div id="modal">
+      <button id="modal-close">✕</button>
+      <div id="modal-content"></div>
+    </div>
+  </div>
+</body>
+</html>
