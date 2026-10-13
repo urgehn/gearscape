@@ -21,6 +21,7 @@ import {
 } from './frame.js';
 import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
 import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion, holdUntilDrawn } from './motion.js';
+import { SEARCH_BOX_SELECTOR, isSearchKey } from './shortcuts.js';
 import { createStore } from './store.js';
 import { VIEWS } from './views/index.js';
 // The look and the motion come last: they build on the stylesheets the frame and the views
@@ -111,14 +112,36 @@ function navigate(id) {
   return loader.navigate(view, stateOf(view));
 }
 
+// Scrolls the view back just far enough that the start of one of its elements is in sight.
+// A list that was written anew while the view was scrolled down (a search typed into a bar
+// that stays in sight) is read from its first row, not from somewhere in its middle. How far
+// below the top of the area the start has to stand, under such a bar, is the element's own
+// scroll-margin-top. Nothing moves while the start is in sight.
+function showStart(element) {
+  const edge = page.content.getBoundingClientRect().top + (parseFloat(getComputedStyle(element).scrollMarginTop) || 0);
+  const hidden = edge - element.getBoundingClientRect().top;
+  if (hidden > 0) page.content.scrollTop -= hidden;
+}
+
 // Replaces the inside of one element of the view on screen. This is how a
 // search box updates the list below it without being rendered anew itself.
-function patch(selector, safe) {
+// fromStart: the element is a list that is to be read from its first row (see showStart).
+function patch(selector, safe, fromStart = false) {
   const element = page.content.querySelector(selector);
   if (element === null) return false;
   setHtml(element, safe, true);
   // The content area no longer holds what was last written into it as a whole.
   writer.forget(page.content);
+  if (fromStart === true) showStart(element);
+  return true;
+}
+
+// Puts the keyboard focus on an element of the view on screen: where a handler took away the
+// control that had it (a button in a list it wrote anew). Returns whether the element is there.
+function focus(selector) {
+  const element = page.content.querySelector(selector);
+  if (!(element instanceof HTMLElement)) return false;
+  element.focus();
   return true;
 }
 
@@ -127,7 +150,7 @@ function patch(selector, safe) {
 // button, a select) in a state the markup does not describe.
 function context() {
   const { state, data } = loader.shown();
-  return { api, state, data, navigate, reload: () => loader.reload(true), patch };
+  return { api, state, data, navigate, reload: () => loader.reload(true), patch, focus };
 }
 
 async function loadChip() {
@@ -203,6 +226,18 @@ document.addEventListener('keydown', (event) => {
   if (element === null) return;
   event.preventDefault();
   dispatch('actions', element.dataset.enter, (handler, ctx) => handler(ctx, element.dataset, event));
+});
+
+// Ctrl+F, and "/" outside a field, lead to the search box of the view on screen (see
+// shortcuts.js), with what it holds selected so that typing replaces it. A view without a
+// search box leaves both keys alone.
+document.addEventListener('keydown', (event) => {
+  if (!isSearchKey(event)) return;
+  const box = page.content.querySelector(SEARCH_BOX_SELECTOR);
+  if (!(box instanceof HTMLInputElement)) return;
+  event.preventDefault();
+  box.focus();
+  box.select();
 });
 
 // 'error' does not bubble, so it is caught on the way down. An image the wiki

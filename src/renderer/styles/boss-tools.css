@@ -1,36 +1,90 @@
-/* Bosses view: the search box and the order switch above the list, and the line that counts
-   the rows a search and the filters leave. */
+/* Bosses view: the bar above the list, which holds the search box and the order switch on one
+   line and the filters on the next, and the line that counts the rows a search and the
+   filters leave. This file lays the bar out. That it stays in sight while the list scrolls,
+   and what it looks like, is theme.css's (BOSSES). */
 
-/* The search box takes the room the order switch leaves. */
+.boss-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bar-gap);
+}
+
+/* The search box takes the room the order switch leaves. Neither line of the bar wraps: the
+   count is placed by the height of the two (theme.css), and both fit the narrowest window. */
 .boss-tools {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 12px 16px;
+  gap: 16px;
 }
 
 .boss-search {
+  position: relative;
   display: flex;
-  flex: 1 1 280px;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
+/* The keys that lead to the box (renderer/shortcuts.js), shown in it while it is empty and
+   the focus is elsewhere. */
+.boss-search::after {
+  content: 'Ctrl F';
+  position: absolute;
+  top: 0;
+  right: 10px;
+  bottom: 0;
+  height: 20px;
+  margin: auto 0;
+  padding: 0 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-min);
+  line-height: 18px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.boss-search:has(.input-full:focus)::after,
+.boss-search:has(.input-full:not(:placeholder-shown))::after { display: none; }
+
+/* Every control of the bar has one height. */
+.boss-search .input-full,
+.boss-filter .input-full {
+  height: var(--control-h);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.boss-search .input-full { font-size: 13.5px; }
+
+/* The filters leave the right end of their line to the count. */
+.boss-bar .boss-filters {
+  flex-wrap: nowrap;
+  min-height: var(--control-h);
+  padding-right: 96px;
+}
+
+/* The order switch: its label, then the track its positions stand in. */
 .boss-sort {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
 }
 
-.boss-sort-label {
-  margin-right: 2px;
-  font-size: 13px;
-  color: var(--text-secondary);
+.boss-sort > .boss-sort-track {
+  flex-wrap: nowrap;
+  height: var(--control-h);
 }
 
-/* "12 of 71", at the right edge above the rows. The digits keep their width while typing. */
+.boss-sort-track > .setup-seg {
+  align-self: stretch;
+  white-space: nowrap;
+}
+
+/* "12 of 71", at the right edge. The digits keep their width while typing. */
 .boss-count {
   align-self: flex-end;
   font-size: 12px;
-  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }

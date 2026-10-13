@@ -23,6 +23,8 @@ import { BOSS_SORTS, FULL_STATES, bossSortOf, groupRows, searchRows, sortRows } 
 // The orders of the list as the switch names them.
 const SORT_LABELS = { name: 'A-Z', tier: 'Difficulty', state: 'Readiness' };
 const SEARCH_LABEL = 'Search bosses by name';
+// The selector that finds the search box in the page.
+const SEARCH_BOX = '[data-input="boss-search"]';
 
 // The four states in the order of the filter: [state, how it is worded, the class of its badge].
 const STATES = [
@@ -209,7 +211,7 @@ function fullRow(row, now) {
 function shortRow(row, now) {
   const said = [row.stateReason, ...listOf(row.blockers), ...listOf(row.unknowns)].filter(isRecord);
   const lines = said.filter((entry, i) => said.findIndex((other) => sameReason(other, entry)) === i);
-  return html`<section class="boss-row">${rowHead(row, '')}${lines.map((entry) => reasonLine(entry, now))}</section>`;
+  return html`<section class="boss-row">${rowHead(row, tierBadge(row.tier))}${lines.map((entry) => reasonLine(entry, now))}</section>`;
 }
 
 // What the list shows in place of rows when the search and the filters leave none. A search
@@ -225,12 +227,13 @@ function noMatch(typed, filter) {
 }
 
 // The inside of the list: how many rows the search and the filters leave, then those rows in
-// the order chosen. This is the part a search or a filter replaces. sort: one of BOSS_SORTS.
+// the order chosen, under a search those first that a word of the search begins. This is the
+// part a search or a filter replaces. sort: one of BOSS_SORTS.
 function bossRows(list, state, sort) {
   const all = listOf(list.rows).filter(isRecord);
   if (all.length === 0) return emptyState('No bosses', 'The list of bosses is empty.');
   const typed = queryOf(state).trim();
-  const shown = sortRows(searchRows(filterRows(all, state.filter), typed), sort);
+  const shown = sortRows(searchRows(filterRows(all, state.filter), typed), sort, typed);
   return html`<div class="boss-count" role="status">${formatNumber(shown.length)} of ${formatNumber(all.length)}</div>${
     shown.length === 0
       ? noMatch(typed, filterOf(state.filter))
@@ -249,15 +252,16 @@ function searchBox(state) {
   return html`<input type="search" class="input-full" data-input="boss-search" placeholder="${SEARCH_LABEL}" aria-label="${SEARCH_LABEL}" autocomplete="off" spellcheck="false" value="${queryOf(state)}">`;
 }
 
-// The switch between the orders of the list. The pressed one is the one in effect. Each button
-// has an id, so the keyboard focus is found again after the list was loaded in its new order.
+// The switch between the orders of the list: its label, and the track its three positions
+// stand in. The pressed one is the one in effect. Each button has an id, so the keyboard focus
+// is found again after the list was loaded in its new order.
 function sortSwitch(sort) {
-  return html`<div class="boss-sort" role="group" aria-label="Order of the list"><span class="boss-sort-label">Sort</span>${BOSS_SORTS.map(
+  return html`<div class="boss-sort" role="group" aria-label="Order of the list"><span class="boss-sort-label">Sort</span><div class="boss-sort-track">${BOSS_SORTS.map(
     (name) =>
       html`<button type="button" class="setup-seg" id="boss-sort-${name}" data-action="boss-sort" data-sort="${name}" aria-pressed="${
         name === sort ? 'true' : 'false'
       }">${SORT_LABELS[name]}</button>`,
-  )}</div>`;
+  )}</div></div>`;
 }
 
 function filterSelect(input, label, chosen, entries) {
@@ -266,11 +270,15 @@ function filterSelect(input, label, chosen, entries) {
   }>All</option>${entries.map(([value, text]) => html`<option value="${value}"${value === chosen ? html` selected` : ''}>${text}</option>`)}</select></label>`;
 }
 
+// The list with what stands above it. The search, the order and the filters are one bar
+// (boss-bar) that stays in sight while the rows scroll under it. The filters keep the lines and
+// the indentation they had before there was a bar.
 function listView(list, state, sort) {
   const filter = filterOf(state.filter);
   return html`<div class="stack">
     ${notices(list)}
     ${bankChip(list.bank, state.now)}
+    <div class="boss-bar">
     <div class="boss-tools">
       <div class="boss-search" id="boss-search">${searchBox(state)}</div>
       ${sortSwitch(sort)}
@@ -279,6 +287,7 @@ function listView(list, state, sort) {
       ${filterSelect('boss-state', 'State', filter.state, STATES)}
       ${filterSelect('boss-tier', 'Ladder tier', filter.tier, LADDER_TIERS.map((tier) => [tier, tier]))}
       <label class="boss-filter"><input type="checkbox" data-input="boss-no-kills"${filter.noKills ? html` checked` : ''}> No kills recorded</label>
+    </div>
     </div>
     <div class="boss-list" id="boss-list">${bossRows(list, state, sort)}</div>
   </div>`;
@@ -323,9 +332,11 @@ function detail(row, data, state) {
 }
 
 // Writes the rows anew after the search or a filter changed. Only the list is replaced, so the
-// control that was used keeps the focus and, in the search box, the caret.
+// control that was used keeps the focus and, in the search box, the caret. The bar the controls
+// stand in stays in sight, so the list may be scrolled far down at that moment: it is shown
+// from its first row.
 function patchList(ctx) {
-  if (isRecord(ctx.data?.list)) ctx.patch('#boss-list', bossRows(ctx.data.list, ctx.state, bossSortOf(ctx.data.sort)));
+  if (isRecord(ctx.data?.list)) ctx.patch('#boss-list', bossRows(ctx.data.list, ctx.state, bossSortOf(ctx.data.sort)), true);
 }
 
 // One of the three filters changed.
@@ -348,13 +359,11 @@ const view = {
   // The rows are built from the wiki datasets, so they change when those arrive.
   reloadOn: ['data-status'],
 
-  // Resolves to { list: BossListView|null, setup: SetupView|null, setupFailed: boolean,
-  // sort: 'name'|'tier'|'state' }. list is null while no account is active; setup is asked for
-  // only while a boss of the list is open; setupFailed says that asking for it threw; sort is
-  // the order of the list, a setting of the app, so it is there again after a restart.
+  // Resolves to { list: BossListView|null, setup: SetupView|null, setupFailed: boolean }. list
+  // is null while no account is active; setup is asked for only while a boss of the list is
+  // open; setupFailed says that asking for it threw.
   async load(api, state) {
-    const [list, settings] = await Promise.all([api.bosses.list(), api.settings.get()]);
-    const sort = bossSortOf(settings?.bossSort);
+    const list = await api.bosses.list();
     // The view state lives for the session and belongs to no account, so it is tied to one
     // here: what was open, expanded or switched on for one account is gone before anything is
     // asked for the next. Above all the on-task switch, which would put a Slayer helmet into
@@ -365,18 +374,18 @@ const view = {
       state.accountId = accountId;
     }
     const open = rowOf(list, state.open);
-    if (open === null) return { list, setup: null, setupFailed: false, sort };
+    if (open === null) return { list, setup: null, setupFailed: false };
     try {
       // No variant is ever sent: the choice the account stored selects it, so it can neither
       // be lost nor reach another account through the view state.
       const setup = await api.setup.get(`boss:${open.key}`, null, { onTask: onTaskFor(state, open.key) });
-      return { list, setup, setupFailed: false, sort };
+      return { list, setup, setupFailed: false };
     } catch (error) {
       // A setup that cannot be built must not take the list with it: the boss stays open,
       // so a load that failed as a whole would fail again on every try, until the app is
       // closed. The boss is shown without its setup and says so; the error is in the log.
       console.error(`The setup of the boss "${open.key}" could not be loaded:`, error);
-      return { list, setup: null, setupFailed: true, sort };
+      return { list, setup: null, setupFailed: true };
     }
   },
 
@@ -401,26 +410,6 @@ const view = {
   },
 
   actions: {
-    // The order of the list is a setting of the app: it holds for every account and is there
-    // again after a restart. The view is shown again even when saving failed, as the main
-    // process keeps the change for the session.
-    async 'boss-sort'(ctx, dataset) {
-      if (!BOSS_SORTS.includes(dataset.sort)) return;
-      try {
-        await ctx.api.settings.set({ bossSort: dataset.sort });
-      } finally {
-        await ctx.reload();
-      }
-    },
-
-    // "Clear search", under a search that found nothing. The box stands outside the list, so
-    // it is written anew as well: it would go on showing the text.
-    'boss-search-clear'(ctx) {
-      ctx.state.query = '';
-      ctx.patch('#boss-search', searchBox(ctx.state));
-      patchList(ctx);
-    },
-
     // Opens a boss of the list on screen. What was expanded belonged to another setup. The
     // view is shown through navigate, which starts it from its top: a reload keeps the scroll
     // position, and a boss opened from far down the list would come up somewhere in its middle.
@@ -495,31 +484,51 @@ const view = {
       state.onTask = on === true ? others : { ...others, [open.key]: true };
       return ctx.reload();
     },
+
+    // The order of the list is a setting of the app: it holds for every account and is there
+    // again after a restart. Choosing the order the list is in already does nothing. The view
+    // is shown again even when saving failed, as the main process keeps the change for the
+    // session.
+    async 'boss-sort'(ctx, dataset) {
+      if (!BOSS_SORTS.includes(dataset.sort)) return;
+      if (isRecord(ctx.data) && bossSortOf(ctx.data.sort) === dataset.sort) return;
+      try {
+        await ctx.api.settings.set({ bossSort: dataset.sort });
+      } finally {
+        await ctx.reload();
+      }
+    },
+
+    // "Clear search", under a search that found nothing. The box stands outside the list, so
+    // it is written anew as well: it would go on showing the text. The button that was pressed
+    // goes with the list, so the keyboard focus is put into the box, ready for the next name.
+    'boss-search-clear'(ctx) {
+      ctx.state.query = '';
+      ctx.patch('#boss-search', searchBox(ctx.state));
+      patchList(ctx);
+      ctx.focus(SEARCH_BOX);
+    },
   },
 
   inputs: {
+    'boss-state': (ctx, value) => setFilter(ctx, { state: value }),
+    'boss-tier': (ctx, value) => setFilter(ctx, { tier: value }),
+    'boss-no-kills': (ctx, value) => setFilter(ctx, { noKills: value === true }),
     // Typing searches at once. Escape empties the box: it is a search field, and the browser
     // then reports the empty text like any other.
     'boss-search'(ctx, value) {
       ctx.state.query = typeof value === 'string' ? value : '';
       patchList(ctx);
     },
-    'boss-state': (ctx, value) => setFilter(ctx, { state: value }),
-    'boss-tier': (ctx, value) => setFilter(ctx, { tier: value }),
-    'boss-no-kills': (ctx, value) => setFilter(ctx, { noKills: value === true }),
   },
 
-  // What a smoke run does once the view is on screen: it searches the list for the first boss
-  // that has a setup and shows the list in each of its orders; then it opens that boss, shows
-  // the setup from the bank with the weapon row expanded and as the wiki recommends it, and
-  // goes back to the list. getContext() gives the handler context of the moment; it is read
-  // again after every step, because every step loads the view anew.
+  // What a smoke run does once the view is on screen: it opens the first boss that has a
+  // setup, shows the setup from the bank with the weapon row expanded and as the wiki
+  // recommends it, and goes back to the list. getContext() gives the handler context of the
+  // moment; it is read again after every step, because every step loads the view anew.
   async smoke(getContext) {
     const first = listOf(getContext().data?.list?.rows).find((row) => row?.hasSetup === true);
     if (!first) return;
-    view.inputs['boss-search'](getContext(), first.name);
-    for (const sort of ['tier', 'state', 'name']) await view.actions['boss-sort'](getContext(), { sort });
-    view.actions['boss-search-clear'](getContext(), {});
     const steps = [
       ['open-boss', { boss: first.key }],
       ['setup-mode', { mode: 'bank' }],
@@ -532,4 +541,28 @@ const view = {
   },
 };
 
-export default view;
+// === THE ORDER AND THE SEARCH, AROUND THE VIEW ABOVE ===
+// load() and smoke() above are as they were before the list could be ordered and searched.
+// What the two need for that is added here, around them, and not written into them.
+
+// Resolves to what view.load() resolves to, and beside it `sort: 'name'|'tier'|'state'`: the
+// order of the list, a setting of the app, so it is there again after a restart. A setting
+// that is none of the three is A to Z. The list and the settings are asked for together.
+async function loadWithOrder(api, state) {
+  const [data, settings] = await Promise.all([view.load(api, state), api.settings.get()]);
+  return { ...data, sort: bossSortOf(settings?.bossSort) };
+}
+
+// The steps of view.smoke() and then, on the list it went back to: a search for the first boss
+// that has a setup, the list in each of its orders with that search in the box, and the
+// search taken back.
+async function smokeWithSearch(getContext) {
+  await view.smoke(getContext);
+  const first = listOf(getContext().data?.list?.rows).find((row) => row?.hasSetup === true);
+  if (!first) return;
+  view.inputs['boss-search'](getContext(), first.name);
+  for (const sort of ['tier', 'state', 'name']) await view.actions['boss-sort'](getContext(), { sort });
+  view.actions['boss-search-clear'](getContext(), {});
+}
+
+export default { ...view, load: loadWithOrder, smoke: smokeWithSearch };

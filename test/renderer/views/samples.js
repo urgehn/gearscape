@@ -298,6 +298,7 @@ export function fakeContext(vi, { api = {}, state = {}, data = null } = {}) {
     navigate: vi.fn(async () => {}),
     reload: vi.fn(async () => {}),
     patch: vi.fn(() => true),
+    focus: vi.fn(() => true),
   };
 }
 

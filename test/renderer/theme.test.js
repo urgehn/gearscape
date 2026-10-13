@@ -235,3 +235,165 @@ describe('what the stylesheets load', () => {
     for (const url of urls) expect(url.startsWith('data:image/svg+xml,'), url.slice(0, 40)).toBe(true);
   });
 });
+
+// A length of a stylesheet in pixels: its tokens put in, its calc() worked out.
+function pixels(value) {
+  const text = resolve(value, TOKENS).replace(/calc/g, '').replace(/px/g, '');
+  if (!/^[-+*/(). \d]+$/.test(text)) throw new Error(`not a length in pixels: ${value}`);
+  return Function(`"use strict"; return (${text});`)();
+}
+
+describe('what is read', () => {
+  it('has three levels of grey text that are told apart, under the primary text', () => {
+    const [muted, secondary, primary] = ['--text-muted', '--text-secondary', '--text-primary'].map(token);
+
+    // Muted was moved up for its contrast; secondary has to stay a visible step above it.
+    expect(contrast(secondary, muted)).toBeGreaterThanOrEqual(1.5);
+    expect(contrast(primary, secondary)).toBeGreaterThanOrEqual(1.15);
+  });
+
+  it('is never smaller than 11 pixels', () => {
+    const floor = parseFloat(TOKENS.get('--text-min'));
+    expect(floor).toBe(11);
+
+    // The size each selector ends up with, through the stylesheets in the order they load.
+    const sizes = new Map();
+    for (const sheet of ALL_SHEETS) {
+      for (const rule of sheetRules(sheet)) {
+        const size = valueIn(rule, 'font-size');
+        if (rule.media !== null || rule.keyframes !== null || size === undefined) continue;
+        for (const selector of rule.selectors) sizes.set(selector, { sheet, size: resolve(size, TOKENS) });
+      }
+    }
+    expect(sizes.size).toBeGreaterThan(40);
+    const small = [...sizes].filter(([, { size }]) => size.endsWith('px') && parseFloat(size) < floor).map(([selector, { sheet, size }]) => `${sheet}: ${selector} ${size}`);
+    expect(small).toEqual([]);
+    // The ones that were: the names under the skills, the mode of the account, what stands
+    // in an inventory slot, the labels of sections, the tag of a sentence.
+    for (const selector of ['.skill-name-sm', '.sp-mode', '.inv-amount', '.inv-noted', '.inv-text', '.stat-label', '.reason-tag', '.badge', '.nav-section-label']) {
+      expect(sizes.get(selector).size, selector).toBe(`${floor}px`);
+    }
+  });
+});
+
+describe('the edges of controls', () => {
+  // WCAG 1.4.11: what is needed to see that a control is there keeps 3 to 1 against what is
+  // beside it. An empty check box or radio button is nothing but its edge.
+  it('an empty check box or radio button shows on every surface', () => {
+    expect(styleOf('input[type="checkbox"]', 'border')).toBe('1px solid var(--line-control)');
+    expect(styleOf('input[type="radio"]', 'border')).toBe('1px solid var(--line-control)');
+    for (const [ground, colour] of Object.entries(GROUNDS)) {
+      expect(contrast(token('--line-control'), colour), ground).toBeGreaterThanOrEqual(3);
+      expect(contrast(token('--line-control'), lit(colour)), `${ground}, lit`).toBeGreaterThanOrEqual(3);
+    }
+    // Checked, it is filled with the accent.
+    expect(styleOf('input[type="checkbox"]:checked', 'background')).toBe('var(--accent)');
+  });
+
+  it('a field has the stronger of the two lines for its edge, and a lighter one under the pointer', () => {
+    expect(styleOf('.input-full', 'border-color')).toBe('var(--line-strong)');
+    expect(styleOf('.input-full:hover', 'border-color')).toBe('var(--line-control)');
+    expect(styleOf('.input-full:focus', 'border-color')).toBe('var(--accent)');
+    const edge = (name) => contrast(token(name), GROUNDS.page);
+    expect(edge('--line-strong')).toBeGreaterThan(edge('--line'));
+    expect(edge('--line-control')).toBeGreaterThan(edge('--line-strong'));
+  });
+
+  it('the ring of the keyboard focus stays inside a position of a switch that stands in a track', () => {
+    expect(styleOf(':focus-visible', 'outline')).toBe('2px solid var(--accent-bright)');
+    expect(styleOf(':focus-visible', 'outline-offset')).toBe('2px');
+    for (const track of ['.setup-modes', '.setup-tabs', '.boss-sort-track']) {
+      // Outside it would need 4 pixels around the position; the track leaves 3, and 2 between two.
+      expect(styleOf(`${track} > .setup-seg:focus-visible`, 'outline-offset'), track).toBe('-2px');
+      expect(pixels(styleOf(track, 'padding')), track).toBeLessThan(4);
+    }
+  });
+
+  it('nothing glows but the accent on a control: no light behind a picture', () => {
+    for (const sheet of ALL_SHEETS) expect(readSheet(sheet).replace(/\/\*[\s\S]*?\*\//g, ''), sheet).not.toMatch(/(?<![\w-])filter\s*:/);
+    // The glow tokens are used by the primary button and by the positions of a switch.
+    const glowing = sheetRules('theme.css').filter((rule) => rule.declarations.some(([, value]) => /var\(--accent-glow(?:-strong)?\)/.test(value))).flatMap((rule) => rule.selectors);
+    expect(glowing.toSorted()).toEqual(['.btn-primary', '.btn-primary:hover', '.setup-seg::after', '.setup-variant::before']);
+  });
+});
+
+describe('the boss list', () => {
+  it('gives a collapsed row the head of a row in full: same inset, the name in the same letters', () => {
+    const inset = styleOf('.boss-row-full', 'padding').split(' ').at(-1);
+
+    expect(inset).toBe('14px');
+    expect(styleOf('.boss-row', 'padding-left')).toBe(inset);
+    expect(styleOf('.boss-row', 'padding-right')).toBe(inset);
+    expect(styleOf('.boss-name', 'color')).toBe('var(--text-white)');
+    expect(styleOf('.boss-name', 'font-family')).toBe('var(--font-display)');
+    const [short, full] = [styleOf('.boss-name', 'font-size'), styleOf('.boss-row-full .boss-name', 'font-size')].map(parseFloat);
+    expect(full - short).toBeGreaterThanOrEqual(0);
+    expect(full - short).toBeLessThanOrEqual(1);
+    // The name is what a row is found by: what stops the account is not set bolder than it.
+    expect(styleOf('.boss-row:not(.boss-row-full) .reason-block', 'font-weight')).toBe('400');
+    expect(Number(styleOf('.boss-name', 'font-weight'))).toBeGreaterThan(400);
+  });
+
+  it('keeps the bar above it in sight, against the top of the content area', () => {
+    expect(styleOf('.boss-bar', 'position')).toBe('sticky');
+    // What sticks is held inside the room above the content; the bar goes that far beyond it.
+    expect(styleOf('#content', 'padding')).toBe('var(--gutter-top) var(--gutter-right) 36px var(--gutter-left)');
+    expect(styleOf('.boss-bar', 'top')).toBe('calc(-1 * var(--gutter-top))');
+    // It is opaque from edge to edge of the area, over the rows.
+    expect(styleOf('.boss-bar::before', 'background')).toBe('var(--surface-page)');
+    expect(styleOf('.boss-bar::before', 'left')).toBe('calc(-1 * var(--gutter-left))');
+    expect(styleOf('.boss-bar::before', 'right')).toBe('calc(-1 * var(--gutter-right))');
+    expect(Number(styleOf('.boss-bar', 'z-index'))).toBeGreaterThan(1);
+  });
+
+  it('gives every control of the bar one height, on two lines that do not wrap', () => {
+    for (const selector of ['.boss-search .input-full', '.boss-filter .input-full', '.boss-sort > .boss-sort-track', '.boss-count']) {
+      expect(styleOf(selector, 'height'), selector).toBe('var(--control-h)');
+    }
+    expect(styleOf('.boss-bar .boss-filters', 'min-height')).toBe('var(--control-h)');
+    expect(styleOf('.boss-bar', 'flex-direction')).toBe('column');
+    expect(styleOf('.boss-bar .boss-filters', 'flex-wrap')).toBe('nowrap');
+    expect(styleOf('.boss-sort > .boss-sort-track', 'flex-wrap')).toBe('nowrap');
+    expect(sheetRules('boss-tools.css').filter((rule) => rule.selectors.includes('.boss-tools')).map((rule) => valueIn(rule, 'flex-wrap'))).toEqual([undefined]);
+  });
+
+  // The count is written with the list (a search replaces both at once) and shown in the bar.
+  // It is put there by lengths, so the lengths are held against each other here: the gaps of
+  // the column and of the list are those of blocks.css and bosses.css.
+  it('shows the count of the rows at the end of the second line of the bar, at rest and scrolled', () => {
+    const column = pixels(styleOf('.stack', 'gap'));
+    const list = pixels(styleOf('.boss-list', 'gap'));
+    const [control, pad, gap, below] = ['--control-h', '--bar-pad', '--bar-gap', '--bar-below'].map((name) => pixels(`var(${name})`));
+
+    // From the lower edge of the bar to the first row.
+    expect(column + pixels(styleOf('.boss-bar', 'margin-bottom'))).toBe(below);
+    expect(pixels(styleOf('.boss-bar', 'padding').split(' ')[0])).toBe(pad);
+    expect(pixels(styleOf('.boss-bar', 'gap'))).toBe(gap);
+    // The count stands on the second line of the bar: a control's height above the bar's lower room.
+    expect(pixels(styleOf('.boss-count', 'margin-top'))).toBe(-(below + pad + control));
+    // And it takes no room in the list: the first row starts where the list does.
+    expect(pixels(styleOf('.boss-count', 'margin-top')) + control + pixels(styleOf('.boss-count', 'margin-bottom')) + list).toBe(0);
+    // Scrolled, the bar lies against the top and the count stays on its second line.
+    expect(styleOf('.boss-count', 'position')).toBe('sticky');
+    expect(pixels(styleOf('.boss-count', 'top')) - pixels(styleOf('.boss-bar', 'top'))).toBe(pad + control + gap);
+    expect(Number(styleOf('.boss-count', 'z-index'))).toBeGreaterThan(Number(styleOf('.boss-bar', 'z-index')));
+    // The filters leave it the end of their line.
+    expect(pixels(styleOf('.boss-bar .boss-filters', 'padding-right'))).toBeGreaterThanOrEqual(80);
+    // A list that is written anew under the bar starts below it, and so does a button the keyboard brings into view.
+    const bar = pad * 2 + control * 2 + gap;
+    expect(pixels(styleOf('.boss-list', 'scroll-margin-top'))).toBe(bar + below);
+    expect(pixels(styleOf('.boss-list .btn', 'scroll-margin-top'))).toBeGreaterThanOrEqual(bar);
+  });
+
+  it('puts the lists of a boss that hold nothing on one line, side by side', () => {
+    const empty = '.boss-readiness > .boss-group:has(> .boss-group-empty)';
+
+    expect(styleOf('.boss-readiness', 'flex-wrap')).toBe('wrap');
+    expect(styleOf('.boss-readiness > *', 'flex')).toBe('1 1 100%');
+    expect(styleOf(empty, 'flex')).toBe('0 0 auto');
+    expect(styleOf(empty, 'flex-direction')).toBe('row');
+    // A line parts only a list that holds something from what stands above it.
+    expect(styleOf('.boss-group:not(:has(> .boss-group-empty))', 'border-top')).toBe('1px solid var(--line-faint)');
+    expect(sheetRules('theme.css').flatMap((rule) => rule.selectors)).not.toContain('.boss-group + .boss-group');
+  });
+});

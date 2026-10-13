@@ -2,28 +2,48 @@
    imports this file last.
 
    The rules of the layer:
-   - Only opacity and transform are animated (and a filter nowhere): never a property that
-     moves the layout, and no colour. What changes colour under the pointer changes at once, or
-     is a layer of its own whose opacity changes.
-   - The durations are the four of theme.css, 120 to 320 ms, with its easings. The two loops
-     (the light on a loading block, the dot of an account that is online) are slower.
+   - What moves is opacity and transform, and nothing that moves the layout. A control also
+     fades its colours (text, ground, edge, glow) when the pointer or the focus changes them:
+     colour moves nothing, and a colour that snaps reads harder than one that settles.
+   - Only a control answers the pointer. A row, a tile or a card that cannot be clicked stays
+     as it is under it.
+   - The durations are the four of theme.css, 120 to 320 ms, with its easings. The one loop
+     is the light on a loading block, which runs only while a view loads.
    - A view comes in only when the user went to it: its parts are animated under
      #content[data-enter], a mark renderer/motion.js sets for the one write that ends a
      navigation and takes away before any other. A view that is written again because its data
      changed, or in part while the user types, carries no mark and simply appears.
    - A control answers the click that changed it under [data-acted], set the same way.
-   - With "reduce motion" set in the system nothing moves at all. */
+   - With "reduce motion" set in the system nothing changes its place: no rise, no slide, no
+     press, no stagger and no loop. What only fades still fades. */
 
-/* === UNDER THE POINTER AND UNDER A PRESS === */
-
-/* The stylesheets of the frame and the views fade colours on these. Here they change at once;
-   what is left to animate is the press. */
+/* === UNDER THE POINTER AND UNDER A PRESS ===
+   The stylesheets of the frame and the views fade a property or two on these; this is the
+   whole list for each. */
 .nav-link,
 .sidebar-profile,
 .btn,
-.setup-seg { transition: transform var(--dur-1) var(--ease-press); }
+.setup-seg {
+  transition:
+    color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-press);
+}
 
-.input-full { transition: none; }
+/* A field: its edge, and the ring it takes with the focus. */
+.input-full {
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out);
+}
+
+.link {
+  transition:
+    color var(--dur-1) var(--ease-out),
+    text-decoration-color var(--dur-1) var(--ease-out);
+}
 
 .nav-link:active,
 .sidebar-profile:active { transform: scale(0.985); }
@@ -31,37 +51,20 @@
 .btn:active,
 .setup-seg:active { transform: translateY(1px) scale(0.975); }
 
-/* Rows and tiles rise a pixel under the pointer, and the layer that holds their lighter edge
-   and deeper shadow (theme.css) fades in. */
-.boss-row,
-.gear-slot,
-.stat-box,
-.skill-item-full,
-.account-row,
-.setup-slot,
-.setup-variant { transition: transform var(--dur-2) var(--ease-out); }
+/* A wiki setup of a boss is a button: it rises a pixel under the pointer, and the layer that
+   holds its lighter edge and deeper shadow (theme.css) fades in. */
+.setup-variant {
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    transform var(--dur-2) var(--ease-out);
+}
 
-.boss-row:hover,
-.gear-slot:hover,
-.stat-box:hover,
-.skill-item-full:hover,
-.account-row:hover,
-.setup-slot:hover,
 .setup-variant:hover { transform: translateY(-1px); }
-
 .setup-variant:active { transform: translateY(0) scale(0.985); }
 
-.boss-row::after,
-.gear-slot::after,
-.stat-box::after,
-.skill-item-full::after,
-.account-row::after,
-.setup-slot::after,
 .setup-variant::after,
-.card::after,
-.profile-header-card::after,
-.setup-seg::after,
-.setup-variant::before { transition: opacity var(--dur-2) var(--ease-out); }
+.setup-variant::before,
+.setup-seg::after { transition: opacity var(--dur-2) var(--ease-out); }
 
 /* === THE MARK OF THE ACTIVE VIEW ===
    The bar belongs to the list, which stays while its entries are written anew, so it slides
@@ -69,18 +72,20 @@
 .nav-links::before { transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-2) var(--ease-out); }
 
 /* === AN ACCOUNT THAT IS ONLINE ===
-   A ring that widens from the dot and fades: the one thing that moves without being asked. */
+   A ring widens from the dot and fades, three times, when the line appears or its number
+   changes (the chip is written anew then, and at no other time). After that the dot is still:
+   the app stands beside a game, and nothing in it moves for long without being asked. */
 @keyframes online-pulse {
   0% { opacity: 0.5; transform: scale(1); }
   70% { opacity: 0; transform: scale(2.8); }
   100% { opacity: 0; transform: scale(2.8); }
 }
 
-.sp-others::after { animation: online-pulse 2600ms var(--ease-out) infinite; }
+.sp-others::after { animation: online-pulse 1800ms var(--ease-out) 3; }
 
 /* === WHILE A VIEW LOADS ===
-   The blocks stay out of sight for a moment, so a view that arrives at once is never preceded
-   by a flash of them; then a light runs over them until the view is there. */
+   The blocks stay out of sight for --loading-delay, so a view that arrives within that time
+   is never preceded by a flash of them; then a light runs over them until the view is there. */
 @keyframes loading-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -91,8 +96,8 @@
   to { transform: translateX(100%); }
 }
 
-.loading-state { animation: loading-in var(--dur-3) var(--ease-out) 150ms both; }
-.skeleton::after { animation: loading-sweep 1500ms var(--ease-in-out) 150ms infinite; }
+.loading-state { animation: loading-in var(--dur-3) var(--ease-out) var(--loading-delay) both; }
+.skeleton::after { animation: loading-sweep 1500ms var(--ease-in-out) var(--loading-delay) infinite; }
 
 /* === A VIEW COMING IN ===
    Its parts fade in and rise a few pixels, one after the other. The place of a part among
@@ -106,6 +111,11 @@
 @keyframes enter-pop {
   from { opacity: 0; transform: scale(0.955); }
   to { opacity: 1; transform: none; }
+}
+
+@keyframes enter-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* What a view is made of: the parts of its column, or the one thing it shows instead. */
@@ -125,7 +135,8 @@
   animation-delay: calc(var(--enter-base) + min(sibling-index() - 1, var(--enter-steps)) * var(--enter-step));
 }
 
-/* The tiles of a grid and the rows of a setup follow inside the card that holds them. */
+/* The tiles of a grid and the rows of a setup come with the card they stand in: a short
+   ripple that is over before the card below them is in, so a view arrives from its top down. */
 #content[data-enter] .skill-grid-full > *,
 #content[data-enter] .stats-grid > *,
 #content[data-enter] .gear-layout > *,
@@ -133,8 +144,8 @@
 #content[data-enter] .setup-strip > *,
 #content[data-enter] .setup-slots > *,
 #content[data-enter] .setup-rec > * {
-  animation: enter-pop var(--dur-3) var(--ease-out) both;
-  animation-delay: calc(var(--enter-base) + min(sibling-index() - 1, var(--enter-tile-steps)) * var(--enter-tile-step));
+  animation: enter-pop var(--dur-2) var(--ease-out) both;
+  animation-delay: calc(min(sibling-index() - 1, var(--enter-tile-steps)) * var(--enter-tile-step));
 }
 
 /* === A CONTROL THAT WAS JUST USED ===
@@ -161,11 +172,16 @@
 .setup-modes:has([data-acted]) ~ *,
 .setup-strip:has([data-acted]) ~ *,
 .setup-tabs:has([data-acted]) ~ *,
-.boss-tools:has([data-acted]) ~ .boss-list > * { animation: acted-fade var(--dur-3) var(--ease-out) both; }
+.boss-bar:has([data-acted]) ~ .boss-list > * { animation: acted-fade var(--dur-3) var(--ease-out) both; }
 
 .setup-slot:has(> .setup-slot-main [data-acted][aria-expanded="true"]) > .setup-slot-more { animation: acted-open var(--dur-3) var(--ease-out) both; }
 
-/* === REDUCE MOTION === */
+/* === REDUCE MOTION ===
+   Windows reports this whenever "Animation effects" is switched off, which many do for speed
+   and not because movement troubles them. So what is taken away is movement: nothing rises,
+   slides, grows or is pressed, nothing comes in one after the other, and nothing loops. What
+   only fades keeps doing so, briefly: a view that was gone to, what a control switched, and
+   the colours of a control. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -173,4 +189,35 @@
     animation: none !important;
     transition: none !important;
   }
+
+  .nav-link,
+  .sidebar-profile,
+  .btn,
+  .setup-seg,
+  .setup-variant,
+  .input-full {
+    transition:
+      color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out),
+      border-color var(--dur-1) var(--ease-out),
+      box-shadow var(--dur-1) var(--ease-out) !important;
+  }
+
+  .nav-links::before,
+  .setup-variant::after,
+  .setup-variant::before,
+  .setup-seg::after { transition: opacity var(--dur-2) var(--ease-out) !important; }
+
+  /* A view that was gone to fades in as one piece. */
+  #content[data-enter] > :not(.stack),
+  #content[data-enter] > .stack > * { animation: enter-fade var(--dur-2) var(--ease-out) both !important; }
+
+  .setup-modes:has([data-acted]) ~ *,
+  .setup-strip:has([data-acted]) ~ *,
+  .setup-tabs:has([data-acted]) ~ *,
+  .boss-bar:has([data-acted]) ~ .boss-list > * { animation: acted-fade var(--dur-2) var(--ease-out) both !important; }
+
+  /* The loading blocks still wait before they show, and then they are simply there: without
+     the wait every navigation would flash them. */
+  .loading-state { animation: loading-in 1ms linear var(--loading-delay) both !important; }
 }

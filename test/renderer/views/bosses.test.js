@@ -134,9 +134,8 @@ describe('bosses view', () => {
     expect(bosses.reloadOn).toEqual(['data-status']);
     expect(bosses.load).toBeTypeOf('function');
     expect(bosses.render).toBeTypeOf('function');
+    // What the search and the order added stands after what was there.
     expect(Object.keys(bosses.actions)).toEqual([
-      'boss-sort',
-      'boss-search-clear',
       'open-boss',
       'close-boss',
       'setup-mode',
@@ -145,8 +144,10 @@ describe('bosses view', () => {
       'setup-unusable',
       'setup-inventory',
       'setup-on-task',
+      'boss-sort',
+      'boss-search-clear',
     ]);
-    expect(Object.keys(bosses.inputs)).toEqual(['boss-search', 'boss-state', 'boss-tier', 'boss-no-kills']);
+    expect(Object.keys(bosses.inputs)).toEqual(['boss-state', 'boss-tier', 'boss-no-kills', 'boss-search']);
     expect(bosses.smoke).toBeTypeOf('function');
   });
 
@@ -428,9 +429,22 @@ describe('bosses view', () => {
         [sentence(NO_KILLS), sentence(MET)],
         [sentence(NO_KILLS), sentence(MET), sentence(SHORT)],
       ]);
-      // A collapsed row: the name, the state and what led to it.
-      expect(shortRows(markup).map(badgesIn)).toEqual([['Locked'], ['Not known']]);
+      // A collapsed row: the name, the state, the tier and what led to its state.
+      expect(shortRows(markup).map(badgesIn)).toEqual([['Locked', 'Hard'], ['Not known', 'Hard']]);
       expect(shortRows(markup).map(sentencesIn)).toEqual([[sentence(MISSING)], [sentence(NOT_KNOWN)]]);
+    });
+
+    it('gives every row the same head, collapsed or in full: name, state, tier, buttons', () => {
+      const head = (row) => row.match(/<div class="boss-head">.*?<\/div>/)[0].replace(/>[^<]+</g, '><');
+      const markup = render({ list: listWith(fourRows()), setup: null });
+      const heads = [...fullRows(markup), ...shortRows(markup)].map(head);
+
+      // The same elements in the same order, whatever they say.
+      expect(new Set(heads.map((text) => text.replace(/badge-[a-z]+|data-boss="[^"]*"|data-url="[^"]*"/g, ''))).size).toBe(1);
+      expect(heads[0]).toMatch(/^<div class="boss-head"><span class="boss-name"><\/span><span class="badge badge-[a-z]+"><\/span><span class="badge badge-blue"><\/span><span class="boss-actions">/);
+      // A boss the ladder does not list has no tier to show, in either kind of row.
+      const offLadder = render({ list: listWith([bossRow('a', 'ready', { name: 'A', tier: null }), bossRow('b', 'locked', { name: 'B', tier: null })]), setup: null });
+      expect([...fullRows(offLadder), ...shortRows(offLadder)].map(badgesIn)).toEqual([['Ready'], ['Locked']]);
     });
 
     it('is sorted A to Z unless another order is chosen, in one run without a heading', () => {
@@ -529,7 +543,7 @@ describe('bosses view', () => {
       const markup = render({ list: listWith([bossRow('odd', 'ready', { name: 'Odd Boss', state: 'almost' })]), setup: null });
 
       expect(fullRows(markup)).toEqual([]);
-      expect(shortRows(markup).map(badgesIn)).toEqual([['Not known']]);
+      expect(shortRows(markup).map(badgesIn)).toEqual([['Not known', 'Hard']]);
     });
 
     it('a row shows its reasons as sentences', () => {
@@ -788,6 +802,13 @@ describe('bosses view', () => {
       // The box stands in front of the filters and the list.
       expect(empty.indexOf('data-input="boss-search"')).toBeLessThan(empty.indexOf('data-input="boss-state"'));
       expect(empty.indexOf('data-input="boss-state"')).toBeLessThan(empty.indexOf('id="boss-list"'));
+      // The search, the order and the filters are one bar, which the stylesheet keeps in sight;
+      // the list follows it at once, as the count of the rows is placed by that.
+      const bar = empty.slice(empty.indexOf('<div class="boss-bar">'), empty.indexOf('<div class="boss-list" id="boss-list">'));
+      expect(count(empty, '<div class="boss-bar">')).toBe(1);
+      for (const part of ['data-input="boss-search"', 'data-action="boss-sort"', 'data-input="boss-state"', 'data-input="boss-tier"', 'data-input="boss-no-kills"']) expect(bar, part).toContain(part);
+      expect(bar.replace(/\s+/g, ' ')).toMatch(/<\/label> <\/div> <\/div> $/);
+      expect(count(bar, '<div')).toBe(count(bar, '</div>'));
       // What is typed is no setting: a state that is none of text shows an empty box.
       for (const query of [undefined, null, 7, ['kril'], { text: 'kril' }]) expect(render({ list: bossList(), setup: null }, { query })).toBe(empty);
     });
@@ -868,6 +889,9 @@ describe('bosses view', () => {
       expect(ctx.navigate).not.toHaveBeenCalled();
       expect(ctx.patch).toHaveBeenCalledTimes(3);
       expect(ctx.patch.mock.calls.every(([selector]) => selector === '#boss-list')).toBe(true);
+      // The bar the box stands in stays in sight, so the list may be scrolled far down while
+      // the user types: the rows that are found are shown from the first one.
+      expect(ctx.patch.mock.calls.every((call) => call[2] === true)).toBe(true);
       const patched = toString(ctx.patch.mock.calls[2][1]);
       expect(rowNames(patched)).toEqual(['Commander Zilyana', 'General Graardor', 'Kree&#39;arra']);
       expect(counted(patched)).toBe('3 of 71');
@@ -908,13 +932,43 @@ describe('bosses view', () => {
       expect(ctx.state.query).toBe('');
       expect(ctx.state.filter).toEqual({ state: 'locked' });
       expect(ctx.reload).not.toHaveBeenCalled();
-      // The box stands outside the list: both are written anew.
+      // The box stands outside the list: both are written anew, the list from its first row.
       expect(ctx.patch.mock.calls.map(([selector]) => selector)).toEqual(['#boss-search', '#boss-list']);
+      expect(ctx.patch.mock.calls.map((call) => call[2] === true)).toEqual([false, true]);
       const [[, box], [, rows]] = ctx.patch.mock.calls;
       expect(render({ list, setup: null, sort: 'state' }, ctx.state)).toContain(`<div class="boss-search" id="boss-search">${toString(box)}</div>`);
       expect(toString(box)).toContain('value=""');
       expect(counted(toString(rows))).toBe('15 of 71');
       expect(render({ list, setup: null, sort: 'state' }, ctx.state)).toContain(`<div class="boss-list" id="boss-list">${toString(rows)}</div>`);
+      // The button that was pressed went with the list: the focus is put into the box, after
+      // both were written, so the next name can be typed at once.
+      expect(ctx.focus.mock.calls).toEqual([['[data-input="boss-search"]']]);
+      expect(ctx.focus.mock.invocationCallOrder[0]).toBeGreaterThan(Math.max(...ctx.patch.mock.invocationCallOrder));
+      expect(toString(box)).toContain('data-input="boss-search"');
+    });
+
+    it('typing and the filters move the focus nowhere', () => {
+      const ctx = fakeContext(vi, { data: { list: bossList(), setup: null, sort: 'name' } });
+
+      bosses.inputs['boss-search'](ctx, 'vork');
+      bosses.inputs['boss-state'](ctx, 'ready');
+      bosses.inputs['boss-no-kills'](ctx, true);
+
+      expect(ctx.focus).not.toHaveBeenCalled();
+    });
+
+    it('puts the rows a word of whose name the search begins in front of those it finds inside a word', () => {
+      const list = bossList();
+
+      // "sa": Sarachnis and the boss called Sara by its short name, then the names that hold it.
+      const sa = rowNames(render({ list, setup: null }, { query: 'sa' }));
+      expect(sa).toEqual(['Commander Zilyana', 'Sarachnis', 'Abyssal Sire', 'K&#39;ril Tsutsaroth', 'Phosani&#39;s Nightmare']);
+      // Nothing is left out by it: the count is that of the search.
+      expect(counted(render({ list, setup: null }, { query: 'sa' }))).toBe('5 of 71');
+      // Typing patches the list in the same order.
+      const ctx = fakeContext(vi, { data: { list, setup: null, sort: 'name' } });
+      bosses.inputs['boss-search'](ctx, 'sa');
+      expect(rowNames(toString(ctx.patch.mock.calls[0][1]))).toEqual(sa);
     });
 
     it('lives for the session and belongs to no account', async () => {
@@ -957,7 +1011,11 @@ describe('bosses view', () => {
       expect(buttons(render({ list, setup: null, sort: 'state' })).map((button) => button[3])).toEqual([false, false, true]);
       // An order the app does not have is A to Z, as the list then is.
       expect(buttons(render({ list, setup: null, sort: 'kills' })).map((button) => button[3])).toEqual([true, false, false]);
-      expect(render({ list, setup: null })).toContain('<div class="boss-sort" role="group" aria-label="Order of the list"><span class="boss-sort-label">Sort</span>');
+      // The label stands in front of the track, not in it: it is no position of the switch.
+      expect(render({ list, setup: null })).toContain(
+        '<div class="boss-sort" role="group" aria-label="Order of the list"><span class="boss-sort-label">Sort</span><div class="boss-sort-track"><button type="button" class="setup-seg" id="boss-sort-name"',
+      );
+      expect(render({ list, setup: null })).toMatch(/data-sort="state" aria-pressed="false">Readiness<\/button><\/div><\/div>/);
       // The switch belongs to the list: a boss that is open shows none.
       expect(render({ list, setup: setupView('bank') }, { open: 'vorkath' })).not.toContain('boss-sort');
     });
@@ -975,9 +1033,34 @@ describe('bosses view', () => {
       expect(ctx.state).toEqual({ now: NOW, query: 'vork', filter: { state: 'ready' } });
       expect((await bosses.load(api, {})).sort).toBe('state');
 
-      await bosses.actions['boss-sort'](ctx, { sort: 'tier' });
-      await bosses.actions['boss-sort'](ctx, { sort: 'name' });
+      // From the list as it is on screen then, to each of the other two.
+      const next = (sort) => fakeContext(vi, { api, data: { list: bossList(), setup: null, sort } });
+      await bosses.actions['boss-sort'](next('state'), { sort: 'tier' });
+      await bosses.actions['boss-sort'](next('tier'), { sort: 'name' });
       expect(api.settings.set.mock.calls.slice(1)).toEqual([[{ bossSort: 'tier' }], [{ bossSort: 'name' }]]);
+    });
+
+    it('boss-sort does nothing for the order the list is in already', async () => {
+      const api = fakeApi(bossList());
+
+      for (const sort of ['name', 'tier', 'state']) {
+        const ctx = fakeContext(vi, { api, data: { list: bossList(), setup: null, sort } });
+        await bosses.actions['boss-sort'](ctx, { sort });
+        expect(ctx.reload, sort).not.toHaveBeenCalled();
+      }
+      // Data without an order, or with one the app does not have, is shown A to Z.
+      for (const data of [{ list: bossList(), setup: null }, { list: bossList(), setup: null, sort: 'kills' }]) {
+        const ctx = fakeContext(vi, { api, data });
+        await bosses.actions['boss-sort'](ctx, { sort: 'name' });
+        expect(ctx.reload).not.toHaveBeenCalled();
+      }
+      expect(api.settings.set).not.toHaveBeenCalled();
+
+      // Before the list has arrived there is no order to compare with: the choice is stored.
+      const early = fakeContext(vi, { api, data: null });
+      await bosses.actions['boss-sort'](early, { sort: 'name' });
+      expect(api.settings.set.mock.calls).toEqual([[{ bossSort: 'name' }]]);
+      expect(early.reload).toHaveBeenCalledTimes(1);
     });
 
     it('boss-sort stores nothing for an order the app does not have', async () => {
@@ -1369,55 +1452,72 @@ describe('bosses view', () => {
       });
       const navigate = (id) => (id === 'bosses' ? reload() : Promise.reject(new Error(`the smoke steps left the view for "${id}"`)));
       const patch = vi.fn(() => true);
-      const getContext = vi.fn(() => ({ api, state: on.state, data: on.data, navigate, reload, patch }));
-      return { on, markups, reload, patch, getContext };
+      const focus = vi.fn(() => true);
+      const getContext = vi.fn(() => ({ api, state: on.state, data: on.data, navigate, reload, patch, focus }));
+      return { on, markups, reload, patch, focus, getContext };
     }
 
-    it('smoke searches the list, shows it in every order and opens one setup in both modes', async () => {
+    it('smoke opens one setup in both modes, then searches the list and shows it in every order', async () => {
       const list = bossList();
       // The first row with a setup, in the order the main process sends the list in.
       const first = list.rows.find((row) => row.hasSetup);
       const api = fakeApi(list, (mode) => setupViewFor(first.key, { mode }));
-      const { on, markups, reload, patch, getContext } = live(api);
+      const { on, markups, reload, patch, focus, getContext } = live(api);
       await reload();
 
       await bosses.smoke(getContext);
 
       expect(first.key).toBe('kril-tsutsaroth');
+      // The steps of the setup first, as they always were; what the search and the order add
+      // comes after them.
       expect(api.settings.set.mock.calls).toEqual([
-        [{ bossSort: 'tier' }],
-        [{ bossSort: 'state' }],
-        [{ bossSort: 'name' }],
         [{ setupMode: 'bank' }],
         [{ setupMode: 'recommended' }],
         [{ setupMode: 'bank' }],
+        [{ bossSort: 'tier' }],
+        [{ bossSort: 'state' }],
+        [{ bossSort: 'name' }],
       ]);
       expect(api.setup.get.mock.calls.every((call) => call[0] === 'boss:kril-tsutsaroth' && call[1] === null)).toBe(true);
+      // Open, bank mode, the weapon row expanded, Recommended, bank mode again, closed; then by
+      // difficulty, by readiness, A to Z.
+      expect(reload).toHaveBeenCalledTimes(10);
+      expect(markups[1]).toContain('<h2 class="boss-title">K&#39;ril Tsutsaroth</h2>');
+      expect(markups[2]).toContain('id="setup-slot-weapon"');
+      expect(markups[3]).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true">');
+      expect(markups[4]).toContain('<div class="setup-rec">');
+      expect(markups[5]).toContain('id="setup-slot-weapon"');
+      expect(markups[6]).toContain('id="boss-list"');
+      expect(markups[6]).toContain('<div class="boss-count" role="status">71 of 71</div>');
+      expect(Object.hasOwn(on.state, 'open')).toBe(false);
       // The search for the boss, which finds it alone, and the search taken back.
       expect(patch.mock.calls.map(([selector]) => selector)).toEqual(['#boss-list', '#boss-search', '#boss-list']);
       expect(toString(patch.mock.calls[0][1])).toContain('<div class="boss-count" role="status">1 of 71</div>');
       expect(toString(patch.mock.calls[2][1])).toContain('<div class="boss-count" role="status">71 of 71</div>');
       expect(on.state.query).toBe('');
-      // By difficulty, by readiness, A to Z; then open, bank mode, the weapon row expanded,
-      // Recommended, bank mode again, closed.
-      expect(reload).toHaveBeenCalledTimes(10);
+      expect(focus.mock.calls).toEqual([['[data-input="boss-search"]']]);
       // The search is still in the box while the orders change: the one row stands under its tier.
-      expect(markups[1]).toContain('data-sort="tier" aria-pressed="true"');
-      expect(markups[1]).toContain('<div class="boss-count" role="status">1 of 71</div><h3 class="boss-not-yet">Hard</h3>');
-      expect(markups[2]).toContain('data-sort="state" aria-pressed="true"');
-      expect(markups[2]).not.toContain('</h3>');
-      expect(markups[3]).toContain('data-sort="name" aria-pressed="true"');
-      expect(markups[3]).toContain('value="K&#39;ril Tsutsaroth"');
-      expect(markups[4]).toContain('<h2 class="boss-title">K&#39;ril Tsutsaroth</h2>');
-      expect(markups[5]).toContain('id="setup-slot-weapon"');
-      expect(markups[6]).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true">');
-      expect(markups[7]).toContain('<div class="setup-rec">');
-      expect(markups[8]).toContain('id="setup-slot-weapon"');
-      expect(markups[9]).toContain('id="boss-list"');
-      expect(markups[9]).toContain('<div class="boss-count" role="status">71 of 71</div>');
-      expect(Object.hasOwn(on.state, 'open')).toBe(false);
+      expect(markups[7]).toContain('data-sort="tier" aria-pressed="true"');
+      expect(markups[7]).toContain('<div class="boss-count" role="status">1 of 71</div><h3 class="boss-not-yet">Hard</h3>');
+      expect(markups[8]).toContain('data-sort="state" aria-pressed="true"');
+      expect(markups[8]).not.toContain('</h3>');
+      expect(markups[9]).toContain('data-sort="name" aria-pressed="true"');
+      expect(markups[9]).toContain('value="K&#39;ril Tsutsaroth"');
       // The context is read again after every reload: the data of a step is that of the step before.
       expect(getContext.mock.calls.length).toBeGreaterThanOrEqual(10);
+    });
+
+    it('smoke leaves the order of the list as it found it when that was A to Z', async () => {
+      const list = bossList();
+      const first = list.rows.find((row) => row.hasSetup);
+      const api = fakeApi(list, (mode) => setupViewFor(first.key, { mode }));
+      const { on, getContext, reload } = live(api);
+      await reload();
+
+      await bosses.smoke(getContext);
+
+      expect(on.data.sort).toBe('name');
+      expect((await api.settings.get()).bossSort).toBe('name');
     });
 
     it('smoke does nothing without a setup row', async () => {

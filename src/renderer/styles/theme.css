@@ -5,17 +5,19 @@
 
    The identity is the logo's: a near-black ground, steel greys, one warm gold accent and
    crisp geometric shapes. Depth comes from layered dark surfaces with thin borders and a
-   faint light from above. Only the accent glows: the active view, the primary button, the
-   chosen tab and the item a setup picked. */
+   faint light from above. Only the accent glows: the active view, the primary button and
+   the chosen tab. Only a control answers the pointer: a row or a tile that cannot be
+   clicked does not look as if it could. */
 
 /* === TOKENS === */
 :root {
   /* Colours of the base palette (app.css) that were too dark to read. Text keeps a contrast
      of at least 4.5 to 1 on every surface it stands on; a test holds the pairs. The muted text
-     was 2.3 to 1 on a card; the secondary text moves up a little with it, so the two stay
-     apart; the purple was 3.7 to 1 on its own badge. */
+     was 2.3 to 1 on a card; the secondary text moves up with it and a step further, so that
+     muted, secondary and primary read as three levels; the purple was 3.7 to 1 on its own
+     badge. */
   --text-muted: #8090b0;
-  --text-secondary: #98a7c4;
+  --text-secondary: #aab7d0;
   --purple-light: #b993f0;
 
   /* Surfaces, from the frame up to what is raised. */
@@ -28,9 +30,11 @@
   --sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.032), rgba(255, 255, 255, 0) 46%);
   --edge-light: inset 0 1px 0 rgba(255, 255, 255, 0.045);
 
-  /* Lines. */
+  /* Lines. The edge of an empty check box or radio button is all there is to see of it, so
+     it keeps 3 to 1 on every surface (a test holds it). */
   --line: var(--border);
   --line-strong: var(--border-light);
+  --line-control: #6a7896;
   --line-faint: rgba(138, 154, 184, 0.14);
   --hairline: linear-gradient(90deg, rgba(138, 154, 184, 0), rgba(138, 154, 184, 0.3) 14%, rgba(138, 154, 184, 0.3) 86%, rgba(138, 154, 184, 0));
   --hairline-gold: linear-gradient(90deg, rgba(232, 186, 80, 0.7), rgba(200, 155, 60, 0.16) 42%, rgba(200, 155, 60, 0) 82%);
@@ -67,23 +71,39 @@
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-press: cubic-bezier(0.3, 0, 0.4, 1);
   /* A view coming in: how far its parts rise, and the stagger between them. A part waits
-     --enter-base, then --enter-step for each part before it, for at most --enter-steps. The
-     tiles of a grid are many and small, so their steps are shorter. In either case the last
-     part starts no later than 300 ms after the first. */
+     --enter-base, then --enter-step for each part before it, for at most --enter-steps, so
+     the last part starts no later than 300 ms after the first. The tiles of a grid and the
+     rows of a setup come with the card they stand in: their own stagger is a ripple of at
+     most 100 ms, so that they are in before the card below them is. */
   --enter-rise: 8px;
   --enter-base: 40ms;
   --enter-step: 20ms;
   --enter-steps: 10;
-  --enter-tile-step: 8ms;
+  --enter-tile-step: 3ms;
   --enter-tile-steps: 24;
+  /* How long the blocks of a loading view stay out of sight: a view that arrives within that
+     time is never preceded by a flash of them. */
+  --loading-delay: 280ms;
 
-  /* Type: the system's own fonts. */
+  /* Type: the system's own fonts. Nothing that is read is smaller than --text-min. */
   --font-ui: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-display: 'Segoe UI Variable Display', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --label-tracking: 0.09em;
+  --label-tracking: 0.08em;
+  --text-min: 11px;
 
   /* The height of one entry of the navigation, which the mark of the active one moves by. */
   --nav-item-h: 38px;
+
+  /* The room between the content and the edges of its area: above it, left and right. */
+  --gutter-top: 24px;
+  --gutter-left: 28px;
+  --gutter-right: 18px;
+  /* A bar of controls above a list: the height every control in it has, the room above and
+     below them, between its lines, and between the bar and the list. */
+  --control-h: 36px;
+  --bar-pad: 10px;
+  --bar-gap: 8px;
+  --bar-below: 12px;
 }
 
 /* === BASE === */
@@ -164,8 +184,9 @@ body {
 
 .nav-section-label {
   padding-top: 16px;
+  font-size: var(--text-min);
   font-weight: 600;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
 }
 
 .nav-links { position: relative; }
@@ -283,8 +304,8 @@ body {
 
 .sp-level { font-variant-numeric: tabular-nums; }
 
-/* Other accounts that are logged in right now: a dot and the words. The dot is the one thing
-   in the app that moves by itself (motion.css). */
+/* Other accounts that are logged in right now: a dot and the words. A ring widens from the
+   dot a few times when the line appears or changes, and then it is still (motion.css). */
 .sp-others {
   position: relative;
   padding-left: 12px;
@@ -306,11 +327,12 @@ body {
 
 .sp-others::after { opacity: 0; }
 
+/* "Auto" or "Manual", at the size of the line beside it. */
 .sp-mode {
-  padding: 1px 7px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  font-size: 9.5px;
+  padding: 1px 8px;
+  font-size: var(--text-min);
+  letter-spacing: 0.02em;
+  text-transform: capitalize;
 }
 
 #main {
@@ -382,7 +404,7 @@ body {
 /* The room of the scrollbar is kept whether or not there is one, so a list that gets shorter
    under a search does not move what stands above it. */
 #content {
-  padding: 24px 18px 36px 28px;
+  padding: var(--gutter-top) var(--gutter-right) 36px var(--gutter-left);
   scrollbar-gutter: stable;
 }
 
@@ -414,7 +436,7 @@ body {
 .setup-slot-name,
 .setup-item-slot,
 .data-table th {
-  font-size: 10.5px;
+  font-size: var(--text-min);
   font-weight: 600;
   letter-spacing: var(--label-tracking);
   text-transform: uppercase;
@@ -511,17 +533,15 @@ body {
   box-shadow: var(--edge-light), var(--shadow-rest);
 }
 
-/* What a row or a tile shows under the pointer: a lighter edge and a deeper shadow. The
-   layer is always there and only its opacity changes (motion.css). */
-.boss-row::after,
-.gear-slot::after,
-.stat-box::after,
-.skill-item-full::after,
-.account-row::after,
-.setup-slot::after,
-.setup-variant::after,
-.card::after,
-.profile-header-card::after {
+/* Rows, tiles and cards are not controls, so they do not answer the pointer: a row that
+   rose under it would read as "click me", and only its buttons can be clicked. (The bank's
+   own stylesheet lights the edge of an item under the pointer; that is taken back here.) */
+.gear-slot:hover { border-color: var(--line); }
+
+/* The wiki's setups of a boss are buttons, the one raised surface that is a control. Under
+   the pointer it shows a lighter edge and a deeper shadow: a layer that is always there and
+   whose opacity changes (motion.css), above its neighbours so the shadow falls on them. */
+.setup-variant::after {
   content: '';
   position: absolute;
   inset: -1px;
@@ -532,30 +552,8 @@ body {
   pointer-events: none;
 }
 
-/* A card is too large to be lifted: its edge lights up and nothing more. */
-.card::after,
-.profile-header-card::after { box-shadow: none; }
-
-.boss-row:hover::after,
-.gear-slot:hover::after,
-.stat-box:hover::after,
-.skill-item-full:hover::after,
-.account-row:hover::after,
-.setup-slot:hover::after,
-.setup-variant:hover::after,
-.card:hover::after,
-.profile-header-card:hover::after { opacity: 1; }
-
-/* Under the pointer a row or a tile stands above its neighbours, so its shadow falls on them. */
-.boss-row:hover,
-.gear-slot:hover,
-.stat-box:hover,
-.skill-item-full:hover,
-.account-row:hover,
-.setup-slot:hover,
+.setup-variant:hover::after { opacity: 1; }
 .setup-variant:hover { z-index: 1; }
-
-.gear-slot:hover { border-color: var(--line); }
 
 /* === BUTTONS === */
 .btn {
@@ -605,12 +603,12 @@ body {
 
 /* === FORM FIELDS === */
 .input-full {
-  border-color: var(--line);
+  border-color: var(--line-strong);
   background-color: var(--surface-sunken);
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
-.input-full:hover { border-color: var(--line-strong); }
+.input-full:hover { border-color: var(--line-control); }
 
 .input-full:focus,
 .input-full:focus-visible {
@@ -660,7 +658,7 @@ input[type="radio"] {
   height: 16px;
   flex-shrink: 0;
   margin: 0;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -710,7 +708,7 @@ input[type="radio"]:disabled {
    the accent. A position that stands alone (the on-task switch) is a button with a border. */
 .setup-modes,
 .setup-tabs,
-.boss-sort {
+.boss-sort-track {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -723,9 +721,6 @@ input[type="radio"]:disabled {
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
-.boss-sort { align-self: center; }
-.boss-sort-label { margin: 0 6px 0 9px; }
-
 .setup-seg {
   position: relative;
   border-color: var(--line-strong);
@@ -735,12 +730,18 @@ input[type="radio"]:disabled {
 
 .setup-modes > .setup-seg,
 .setup-tabs > .setup-seg,
-.boss-sort > .setup-seg {
+.boss-sort-track > .setup-seg {
   padding: 5px 13px;
   border-color: transparent;
   border-radius: 6px;
   background: transparent;
 }
+
+/* The track leaves three pixels around a position: the ring of the keyboard focus is drawn
+   inside the position, where it neither leaves the track nor lies on the position beside it. */
+.setup-modes > .setup-seg:focus-visible,
+.setup-tabs > .setup-seg:focus-visible,
+.boss-sort-track > .setup-seg:focus-visible { outline-offset: -2px; }
 
 .setup-seg:hover {
   border-color: var(--line-strong);
@@ -749,7 +750,7 @@ input[type="radio"]:disabled {
 
 .setup-modes > .setup-seg:hover,
 .setup-tabs > .setup-seg:hover,
-.boss-sort > .setup-seg:hover {
+.boss-sort-track > .setup-seg:hover {
   border-color: transparent;
   background: rgba(138, 154, 184, 0.09);
 }
@@ -757,7 +758,7 @@ input[type="radio"]:disabled {
 .setup-seg[aria-pressed="true"],
 .setup-modes > .setup-seg[aria-pressed="true"],
 .setup-tabs > .setup-seg[aria-pressed="true"],
-.boss-sort > .setup-seg[aria-pressed="true"] {
+.boss-sort-track > .setup-seg[aria-pressed="true"] {
   border-color: var(--accent-line);
   background: linear-gradient(180deg, rgba(232, 186, 80, 0.2), rgba(200, 155, 60, 0.1));
   color: var(--accent-bright);
@@ -783,8 +784,8 @@ input[type="radio"]:disabled {
   align-items: center;
   gap: 5px;
   padding: 2px 9px;
-  font-size: 10.5px;
-  letter-spacing: 0.03em;
+  font-size: var(--text-min);
+  letter-spacing: 0.02em;
 }
 
 /* The four states of a boss, each in its colour. */
@@ -852,7 +853,8 @@ input[type="radio"]:disabled {
    no fill, because the muted text would not read on one. */
 .reason-tag {
   background: transparent;
-  letter-spacing: 0.02em;
+  font-size: var(--text-min);
+  letter-spacing: 0.01em;
 }
 
 .reason-block { color: var(--state-locked); }
@@ -886,8 +888,8 @@ input[type="radio"]:disabled {
 .data-table td { font-variant-numeric: tabular-nums; }
 
 .skill-name-sm {
-  font-size: 9.5px;
-  letter-spacing: 0.02em;
+  font-size: var(--text-min);
+  letter-spacing: 0.01em;
 }
 
 .skill-level-sm { font-size: 14px; }
@@ -897,7 +899,7 @@ input[type="radio"]:disabled {
   border-color: var(--line);
   border-radius: var(--radius-pill);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--text-min);
 }
 
 .data-table th {
@@ -958,13 +960,81 @@ input[type="radio"]:disabled {
 .gear-slot { padding: 8px 11px; }
 
 /* === BOSSES === */
-.boss-name { letter-spacing: 0.005em; }
 
-.boss-row-full .boss-name {
-  font-family: var(--font-display);
-  font-size: 15.5px;
-  font-weight: 600;
+/* The bar above the list (boss-tools.css lays it out) stays in sight while the rows scroll
+   under it: it is opaque from one edge of the content area to the other, and a hairline parts
+   it from the rows. What sticks is held inside the room above the content, so the bar is told
+   to go that far beyond it: it then lies against the top of the area, and no row shows above it. */
+.boss-bar {
+  position: sticky;
+  top: calc(-1 * var(--gutter-top));
+  z-index: 4;
+  margin-bottom: calc(var(--bar-below) - 16px);
+  padding: var(--bar-pad) 0;
 }
+
+.boss-bar::before,
+.boss-bar::after {
+  content: '';
+  position: absolute;
+  right: calc(-1 * var(--gutter-right));
+  left: calc(-1 * var(--gutter-left));
+  pointer-events: none;
+}
+
+.boss-bar::before {
+  top: 0;
+  bottom: 0;
+  z-index: -1;
+  background: var(--surface-page);
+}
+
+.boss-bar::after {
+  bottom: 0;
+  height: 1px;
+  background: var(--hairline);
+}
+
+/* The list starts below the bar: when it is written anew while the view is scrolled down, it
+   is shown from there (renderer/index.js, showStart). And a button of a row that the keyboard
+   brings into view is not left under the bar. (The controls of the bar itself are in sight
+   wherever the list is, so they bring nothing along.) */
+.boss-list { scroll-margin-top: calc(var(--bar-pad) * 2 + var(--control-h) * 2 + var(--bar-gap) + var(--bar-below)); }
+
+.boss-list .btn,
+.boss-list .link { scroll-margin-top: calc(var(--bar-pad) * 2 + var(--control-h) * 2 + var(--bar-gap) + var(--bar-below)); }
+
+/* The count of the rows is written with the list, and shown at the right end of the bar's
+   second line. It stays there as the bar does: it is as far below the top as that line is. */
+.boss-count {
+  position: sticky;
+  top: calc(var(--bar-pad) + var(--control-h) + var(--bar-gap) - var(--gutter-top));
+  z-index: 5;
+  height: var(--control-h);
+  margin-top: calc(-1 * (var(--control-h) + var(--bar-pad) + var(--bar-below)));
+  margin-bottom: calc(var(--bar-pad) + var(--bar-below) - 8px);
+  line-height: var(--control-h);
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+/* The rows of the list. A row shown in full and a collapsed one have the same head: the
+   name starts at the same place and in the same letters, the buttons end at the same edge. */
+.boss-row { padding-right: 14px; padding-left: 14px; }
+
+.boss-name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  color: var(--text-white);
+}
+
+.boss-row-full .boss-name { font-size: 15.5px; font-weight: 600; }
+
+/* In the list the name is what a row is found by. What stops the account is said under it
+   in the colour of its state, and no louder: the "Locked" beside the name carries the state. */
+.boss-row:not(.boss-row-full) .reason-block { font-weight: 400; }
 
 .boss-title {
   font-family: var(--font-display);
@@ -972,8 +1042,6 @@ input[type="radio"]:disabled {
   font-weight: 700;
   letter-spacing: 0.005em;
 }
-
-.boss-count { color: var(--text-secondary); }
 
 .boss-level {
   padding: 1px 9px;
@@ -985,16 +1053,40 @@ input[type="radio"]:disabled {
 .boss-level-short { border-color: rgba(232, 146, 60, 0.6); }
 .boss-block + .boss-block { border-left-color: var(--line); }
 
-/* The four lists of a boss stand apart by a line each. */
-.boss-readiness { gap: 14px; }
-
-.boss-group + .boss-group,
-.boss-group + .boss-levels {
-  padding-top: 14px;
-  border-top: 1px solid var(--line-faint);
+/* The four lists of a boss. One that holds something takes the width of the card, under a
+   line that parts it from what stands above. One that holds nothing is its heading and "None"
+   on one line, and the empty ones stand side by side: a boss the account is ready for does
+   not open with three headings over nothing. */
+.boss-readiness {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px 28px;
 }
 
+.boss-readiness > * {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.boss-readiness > .boss-lines:empty { display: none; }
+
 .boss-group { gap: 6px; }
+
+.boss-readiness > .boss-group:has(> .boss-group-empty) {
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.boss-group-empty { color: var(--text-muted); }
+
+.boss-group:not(:has(> .boss-group-empty)),
+.boss-group + .boss-levels {
+  padding-top: 12px;
+  border-top: 1px solid var(--line-faint);
+}
 
 /* === SETUP === */
 .setup-variant { border-radius: var(--radius); }
@@ -1033,9 +1125,6 @@ input[type="radio"]:disabled {
 .setup-slot-empty { color: var(--text-muted); }
 .setup-slot-more { border-top-color: var(--line-faint); }
 
-/* The item a setup picked for a slot stands out by a little light of the accent. */
-.setup-slot-main > img.item-icon { filter: drop-shadow(0 0 5px rgba(232, 170, 60, 0.42)); }
-
 .rec-list { padding: 12px 14px; }
 
 .rec-row-first {
@@ -1061,7 +1150,18 @@ input[type="radio"]:disabled {
 }
 
 .inv-warn { border-color: rgba(232, 146, 60, 0.7); }
-.inv-amount { font-size: 9.5px; }
+/* What stands in a slot besides its picture: the amount, "noted", and the name of what has no
+   picture. Small, but no smaller than anything else that is read. */
+.inv-amount,
+.inv-noted {
+  font-size: var(--text-min);
+  line-height: 1;
+}
+
+.inv-text {
+  font-size: var(--text-min);
+  line-height: 1.1;
+}
 
 .item-icon-none {
   border-color: var(--line-faint);

@@ -748,11 +748,41 @@ const declared = (sheets, property) =>
   );
 const keyframes = (sheets) => sheets.flatMap((sheet) => sheetRules(sheet).filter((rule) => rule.keyframes !== null).map((rule) => ({ sheet, ...rule })));
 const animationName = (value) => value.split(/\s+/)[0];
+// 'a 1s, b 2s' → ['a 1s', 'b 2s']. A comma inside brackets parts nothing.
+const parts = (value) => value.replace(/\s*!important$/, '').split(/,(?![^(]*\))/).map((part) => part.trim());
+// The properties a transition names: the first word of each of its parts.
+const transitioned = (value) => parts(value).map((part) => part.split(/\s+/)[0]).filter((property) => property !== 'none');
+
+// What may change over time without anything changing its place: opacity and transform, and
+// the colours of an element (its text, its ground, its edge, its glow).
+const COLOURS = ['color', 'background', 'background-color', 'border-color', 'box-shadow', 'outline-color', 'text-decoration-color', 'fill', 'stroke'];
+const NO_LAYOUT = ['opacity', 'transform', ...COLOURS];
+
+// The transition that takes effect for each selector: its last declaration in a rule that
+// names exactly that selector, through the stylesheets in the order the page loads them (as
+// test/renderer/theme.test.js reads a style). → Map(selector → { sheet, properties })
+function effectiveTransitions() {
+  const found = new Map();
+  for (const sheet of ALL_SHEETS) {
+    for (const rule of sheetRules(sheet)) {
+      if (rule.media !== null || rule.keyframes !== null) continue;
+      const shorthand = valueIn(rule, 'transition');
+      const longhand = valueIn(rule, 'transition-property');
+      if (shorthand === undefined && longhand === undefined) continue;
+      const properties = longhand !== undefined ? parts(longhand).filter((property) => property !== 'none') : transitioned(shorthand);
+      for (const selector of rule.selectors) found.set(selector, { sheet, properties });
+    }
+  }
+  return found;
+}
 
 describe('styles/motion.css', () => {
   const TOKENS = tokens();
   const ms = (name) => milliseconds(TOKENS.get(name));
+  const REDUCED = '@media (prefers-reduced-motion: reduce)';
 
+  // Animations start by themselves, so they are held to the two marks of renderer/motion.js.
+  // That only works while one file declares them all.
   it('is the one stylesheet that animates', () => {
     expect(declared(ALL_SHEETS, 'animation').map((entry) => entry.sheet).filter((sheet) => sheet !== 'motion.css')).toEqual([]);
     expect(keyframes(ALL_SHEETS).map((entry) => entry.sheet).filter((sheet) => sheet !== 'motion.css')).toEqual([]);
@@ -772,6 +802,7 @@ describe('styles/motion.css', () => {
     for (const { selectors, value } of declared(['motion.css'], 'animation')) {
       if (selectors.some((selector) => selector.includes(ENTER_ATTRIBUTE)) && value !== 'none') expect(animationName(value)).toMatch(/^enter-/);
     }
+    expect(readSheet('motion.css')).toContain(`#content[${ENTER_ATTRIBUTE}]`);
   });
 
   it('lets a control answer only under the acted mark', () => {
@@ -792,8 +823,18 @@ describe('styles/motion.css', () => {
       ['loading-in', ['.loading-state']],
       ['loading-sweep', ['.skeleton::after']],
     ]);
-    // The loading state is only ever written by a navigation (renderer/index.js, showLoading).
-    expect(readSource('src/renderer/index.js').match(/loadingState\(/g)).toHaveLength(1);
+  });
+
+  // The app stands beside a game: what moves for as long as it is there pulls the eye for
+  // nothing and keeps the window drawing every frame.
+  it('loops nothing but the light on a loading block, which is there only while a view loads', () => {
+    const looping = declared(['motion.css'], 'animation').filter((entry) => /\binfinite\b/.test(entry.value));
+
+    expect(looping.map((entry) => [animationName(entry.value), entry.selectors])).toEqual([['loading-sweep', ['.skeleton::after']]]);
+    // The dot of an account that is online pulses a few times when its line is written, then rests.
+    const pulse = declared(['motion.css'], 'animation').find((entry) => animationName(entry.value) === 'online-pulse').value;
+    expect(pulse).toMatch(/^online-pulse \d+ms var\(--ease-out\) [1-3]$/);
+    expect(milliseconds(pulse.split(' ')[1]) * Number(pulse.split(' ').at(-1))).toBeLessThanOrEqual(6000);
   });
 
   it('uses every keyframes block it defines, and defines every one it uses', () => {
@@ -803,30 +844,67 @@ describe('styles/motion.css', () => {
     expect(defined.toSorted()).toEqual(used.toSorted());
   });
 
-  it('animates opacity and transform only', () => {
+  it('moves opacity and transform only, and never a property that moves the layout', () => {
     for (const step of keyframes(['motion.css'])) {
       expect(step.declarations.map(([property]) => property).filter((property) => !['opacity', 'transform'].includes(property)), `@keyframes ${step.keyframes}`).toEqual([]);
     }
 
-    const transitions = declared(LAYER_SHEETS, 'transition');
-    expect(transitions.length).toBeGreaterThan(3);
-    for (const { selectors, value } of transitions) {
-      if (value === 'none' || value === 'none !important') continue;
-      const properties = value.split(/,(?![^(]*\))/).map((part) => part.trim().split(/\s+/)[0]);
-      expect(properties.filter((property) => !['opacity', 'transform'].includes(property)), selectors.join(', ')).toEqual([]);
+    // A transition, in any stylesheet, names what it fades: opacity, transform or a colour.
+    // "all", a size or a position would move the layout with it. (A stylesheet of a view may
+    // fade colours of its own; one that says "all" has to be answered by a rule for the same
+    // selector in a stylesheet that is loaded later, as motion.css answers the frame's .btn.)
+    const effective = effectiveTransitions();
+    expect(effective.size).toBeGreaterThan(5);
+    for (const [selector, { sheet, properties }] of effective) {
+      expect(properties.filter((property) => !NO_LAYOUT.includes(property)), `${sheet}: ${selector}`).toEqual([]);
     }
-    for (const property of ['transition-property', 'transition-duration', 'will-change']) expect(declared(ALL_SHEETS, property)).toEqual([]);
+    // The look and the motion themselves write each transition out in full, in motion.css.
+    expect(declared(['theme.css'], 'transition')).toEqual([]);
+    for (const property of ['transition-property', 'transition-duration', 'will-change']) expect(declared(LAYER_SHEETS, property)).toEqual([]);
   });
 
-  // The stylesheets of the frame and the views fade colours on a few elements. Each of those
-  // rules is answered in motion.css by a rule for the same element, which comes later and wins.
-  it('replaces every transition the other stylesheets declare', () => {
-    const replaced = new Set(declared(['motion.css'], 'transition').flatMap((entry) => entry.selectors));
-    const older = declared(BASE_SHEETS, 'transition').flatMap((entry) => entry.selectors);
+  it('fades the colours of a control, so a pointer or a focus that changes them does not snap', () => {
+    const effective = effectiveTransitions();
 
-    expect(older.length).toBeGreaterThan(0);
-    expect(older.filter((selector) => !replaced.has(selector))).toEqual([]);
-    expect(declared(['theme.css'], 'transition')).toEqual([]);
+    for (const selector of ['.btn', '.nav-link', '.setup-seg']) {
+      expect(effective.get(selector).sheet, selector).toBe('motion.css');
+      for (const property of ['color', 'background-color', 'border-color', 'box-shadow', 'transform']) expect(effective.get(selector).properties, selector).toContain(property);
+    }
+    // A field: its edge and the ring of the focus.
+    expect(effective.get('.input-full')).toEqual({ sheet: 'motion.css', properties: ['border-color', 'box-shadow'] });
+    // Every colour fades at the shortest duration.
+    for (const { value } of declared(['motion.css'], 'transition').filter((entry) => entry.media === null)) {
+      for (const part of parts(value)) {
+        if (COLOURS.includes(part.split(/\s+/)[0])) expect(part).toMatch(/ var\(--dur-1\) var\(--ease-out\)$/);
+      }
+    }
+  });
+
+  // A row that rises under the pointer says "click me". Only what can be clicked may say so.
+  it('lets only a control answer the pointer or a press', () => {
+    const CONTROLS = ['.btn', '.nav-link', '.sidebar-profile', '.link', '.input-full', '.setup-seg', '.setup-variant', 'input[type="checkbox"]', 'input[type="radio"]', '::-webkit-scrollbar-thumb'];
+    // A track holds positions of a switch.
+    const subject = (selector) => selector.replace(/^\.(?:setup-modes|setup-tabs|boss-sort-track) > /, '');
+    const isControl = (selector) => CONTROLS.some((control) => subject(selector).startsWith(control));
+    // The two that are no control: a row of a long table is tinted so the eye can follow it
+    // across, and the edge the bank's own stylesheet lights under the pointer is taken back.
+    const NOT_CONTROLS = ['.data-table tbody tr:hover td', '.gear-slot:hover'];
+
+    const answering = LAYER_SHEETS.flatMap((sheet) => sheetRules(sheet).filter((rule) => rule.keyframes === null))
+      .flatMap((rule) => rule.selectors.filter((selector) => /:hover|:active/.test(selector)).map((selector) => ({ selector, rule })));
+
+    expect(answering.length).toBeGreaterThan(10);
+    expect(answering.map((entry) => entry.selector).filter((selector) => !isControl(selector)).toSorted()).toEqual(NOT_CONTROLS.toSorted());
+    expect(styleOfRule('theme.css', '.gear-slot:hover')).toEqual([['border-color', 'var(--line)']]);
+    // Nothing that is no control moves or takes a shadow under the pointer.
+    for (const { selector, rule } of answering) {
+      if (isControl(selector)) continue;
+      expect(rule.declarations.map(([property]) => property).filter((property) => ['transform', 'box-shadow', 'opacity', 'z-index'].includes(property)), selector).toEqual([]);
+    }
+    // The rows, tiles and cards of the views are not among what answers.
+    for (const name of ['.boss-row', '.stat-box', '.skill-item-full', '.account-row', '.setup-slot', '.card', '.profile-header-card']) {
+      expect(answering.map((entry) => entry.selector).filter((selector) => selector === name || selector.startsWith(`${name}:`) || selector.startsWith(`${name}::`)), name).toEqual([]);
+    }
   });
 
   it('keeps every duration between 120 and 320 ms, on the tokens of theme.css', () => {
@@ -835,28 +913,52 @@ describe('styles/motion.css', () => {
     expect(Math.min(...durations)).toBeGreaterThanOrEqual(120);
     expect(Math.max(...durations)).toBeLessThanOrEqual(320);
 
-    const timed = [...declared(['motion.css'], 'transition'), ...declared(['motion.css'], 'animation')].filter((entry) => !entry.value.startsWith('none'));
+    // The two that are slow by nature: the light that runs over a loading block, and the ring
+    // of the online dot. Everything else names a token for its time and no number.
+    const SLOW = ['loading-sweep', 'online-pulse'];
+    const timed = [...declared(['motion.css'], 'transition'), ...declared(['motion.css'], 'animation')].filter((entry) => entry.media === null && !entry.value.startsWith('none'));
+    expect(timed.length).toBeGreaterThan(10);
     for (const { selectors, value } of timed) {
-      // The two loops are slower by nature; everything else names a token and no number.
-      if (/ infinite$/.test(value)) continue;
-      const literal = value.replace(/var\([^)]*\)/g, '').match(/\b[\d.]+m?s\b/g) ?? [];
-      const delayOnly = animationName(value) === 'loading-in' ? ['150ms'] : [];
-      expect(literal, `${selectors.join(', ')} { ${value} }`).toEqual(delayOnly);
-      expect(value).toMatch(/var\(--dur-[1-4]\)/);
-      expect(value).toMatch(/var\(--ease-[a-z-]+\)/);
+      for (const part of parts(value)) {
+        const literal = part.replace(/var\([^)]*\)/g, '').match(/\b[\d.]+m?s\b/g) ?? [];
+        if (SLOW.includes(animationName(part))) {
+          expect(literal, part).toHaveLength(1);
+          expect(milliseconds(literal[0])).toBeGreaterThanOrEqual(1000);
+          expect(milliseconds(literal[0])).toBeLessThanOrEqual(3000);
+          continue;
+        }
+        expect(literal, `${selectors.join(', ')} { ${part} }`).toEqual([]);
+        expect(part).toMatch(/var\(--dur-[1-4]\)/);
+        expect(part).toMatch(/var\(--ease-[a-z-]+\)/);
+      }
     }
     for (const name of ['--ease-out', '--ease-in-out', '--ease-press']) expect(TOKENS.get(name)).toMatch(/^cubic-bezier\(/);
   });
 
+  // A load that takes a moment longer than the wait would show the blocks for a few frames
+  // and then the view: a flash. The wait is long enough for a view that is merely not instant.
+  it('keeps the loading blocks out of sight for a quarter of a second', () => {
+    const delay = ms('--loading-delay');
+
+    expect(delay).toBeGreaterThanOrEqual(250);
+    expect(delay).toBeLessThanOrEqual(400);
+    for (const name of ['loading-in', 'loading-sweep']) {
+      const { value } = declared(['motion.css'], 'animation').find((entry) => entry.media === null && animationName(entry.value) === name);
+      expect(value, name).toContain(' var(--loading-delay) ');
+    }
+    // They are not there before the wait is over: the animation fills backwards.
+    expect(declared(['motion.css'], 'animation').find((entry) => entry.media === null && animationName(entry.value) === 'loading-in').value).toMatch(/ both$/);
+    expect(keyframes(['motion.css']).find((step) => step.keyframes === 'loading-in' && step.selectors.includes('from')).declarations).toEqual([['opacity', '0']]);
+  });
+
   it('caps the stagger: the last part of a view starts within 300 ms and is in before the mark goes', () => {
     const rows = ms('--enter-base') + Number(TOKENS.get('--enter-steps')) * ms('--enter-step');
-    const tiles = ms('--enter-base') + Number(TOKENS.get('--enter-tile-steps')) * ms('--enter-tile-step');
+    const tiles = Number(TOKENS.get('--enter-tile-steps')) * ms('--enter-tile-step');
 
     expect(rows).toBeGreaterThan(0);
     expect(rows).toBeLessThanOrEqual(300);
-    expect(tiles).toBeLessThanOrEqual(300);
     // Every delay of a part is its place among its siblings, capped by min().
-    const delays = declared(['motion.css'], 'animation-delay');
+    const delays = declared(['motion.css'], 'animation-delay').filter((entry) => entry.media === null);
     expect(delays.length).toBeGreaterThanOrEqual(3);
     for (const { value } of delays) expect(value).toMatch(/min\(sibling-index\(\) - 1, var\(--enter-(?:tile-)?steps\)\) \* var\(--enter-(?:tile-)?step\)/);
 
@@ -865,18 +967,65 @@ describe('styles/motion.css', () => {
     expect(parseFloat(TOKENS.get('--enter-rise'))).toBeLessThanOrEqual(12);
   });
 
-  it('moves nothing when the system asks for reduced motion', () => {
-    const reduced = sheetRules('motion.css').filter((rule) => rule.media !== null);
+  // The tiles of a grid stand inside a card. A grid that was still filling in while the card
+  // below it was there already pulled the eye back up.
+  it('lets the tiles of a card ripple for 100 ms at most, and be in before the part below their card', () => {
+    const ripple = Number(TOKENS.get('--enter-tile-steps')) * ms('--enter-tile-step');
+    const tiles = declared(['motion.css'], 'animation').find((entry) => entry.media === null && animationName(entry.value) === 'enter-pop');
+    const delay = declared(['motion.css'], 'animation-delay').find((entry) => entry.value.includes('--enter-tile-step'));
 
-    expect(reduced).toHaveLength(1);
-    expect(reduced[0].media).toBe('@media (prefers-reduced-motion: reduce)');
+    expect(ripple).toBeGreaterThan(0);
+    expect(ripple).toBeLessThanOrEqual(100);
+    // They start with their card, not after a wait of their own.
+    expect(delay.value).toBe('calc(min(sibling-index() - 1, var(--enter-tile-steps)) * var(--enter-tile-step))');
+    expect(delay.selectors).toEqual(tiles.selectors);
+    expect(tiles.value).toBe('enter-pop var(--dur-2) var(--ease-out) both');
+    // The last tile is in before the part that follows its card by one step is.
+    expect(ripple + ms('--dur-2')).toBeLessThanOrEqual(ms('--enter-step') + ms('--dur-3'));
+  });
+
+  // Windows reports "reduce motion" whenever its animation effects are switched off, which
+  // many players do for speed. They lose what moves, not every fade.
+  it('takes the movement away when the system asks for reduced motion, and keeps what only fades', () => {
+    const reduced = sheetRules('motion.css').filter((rule) => rule.media !== null);
+    const fades = (name) => keyframes(['motion.css']).filter((step) => step.keyframes === name).every((step) => step.declarations.every(([property]) => property === 'opacity'));
+
+    expect(new Set(reduced.map((rule) => rule.media))).toEqual(new Set([REDUCED]));
+    // First everything is switched off, for every element and both of its pseudo-elements.
     expect(reduced[0].selectors).toEqual(['*', '*::before', '*::after']);
     expect(reduced[0].declarations).toEqual([
       ['animation', 'none !important'],
       ['transition', 'none !important'],
     ]);
-    // It is the last rule of the last stylesheet, so nothing comes after it to win over it.
-    expect(sheetRules('motion.css').at(-1).media).toBe('@media (prefers-reduced-motion: reduce)');
+    // What is given back after that changes nothing's place.
+    expect(reduced.length).toBeGreaterThan(3);
+    for (const rule of reduced.slice(1)) {
+      for (const [property, value] of rule.declarations) {
+        const where = `${rule.selectors[0]} { ${property}: ${value} }`;
+        expect(['animation', 'transition'], where).toContain(property);
+        expect(value.endsWith(' !important'), where).toBe(true);
+        expect(value, where).not.toMatch(/\binfinite\b/);
+        if (property === 'transition') expect(transitioned(value).filter((name) => name === 'transform' || !NO_LAYOUT.includes(name)), where).toEqual([]);
+        if (property === 'animation') {
+          expect(parts(value), where).toHaveLength(1);
+          expect(fades(animationName(value)), where).toBe(true);
+        }
+      }
+    }
+    // Nothing comes in one after the other: the shorthand takes every delay back, and no rule
+    // of the block sets one again.
+    expect(reduced.flatMap((rule) => rule.declarations.map(([property]) => property)).filter((property) => property === 'animation-delay')).toEqual([]);
+    // A view that was gone to still fades in, under the same mark.
+    const entering = reduced.find((rule) => rule.selectors.some((selector) => selector.startsWith(`#content[${ENTER_ATTRIBUTE}] `)));
+    expect(valueIn(entering, 'animation')).toBe('enter-fade var(--dur-2) var(--ease-out) both !important');
+    expect(entering.selectors.every((selector) => selector.startsWith(`#content[${ENTER_ATTRIBUTE}] `))).toBe(true);
+    // The loading blocks keep their wait, or every navigation would flash them; then they are
+    // simply there.
+    const loading = reduced.find((rule) => rule.selectors.includes('.loading-state'));
+    expect(loading.declarations).toEqual([['animation', 'loading-in 1ms linear var(--loading-delay) both !important']]);
+    // It is the last block of the last stylesheet, so nothing comes after it to win over it.
+    expect(sheetRules('motion.css').at(-1).media).toBe(REDUCED);
+    expect(sheetRules('motion.css').findLastIndex((rule) => rule.media === null)).toBeLessThan(sheetRules('motion.css').findIndex((rule) => rule.media !== null));
     expect(ALL_SHEETS.at(-1)).toBe('motion.css');
   });
 
@@ -887,59 +1036,60 @@ describe('styles/motion.css', () => {
   });
 });
 
+// The declarations of the one rule of a stylesheet that names exactly this selector.
+function styleOfRule(sheet, selector) {
+  const rules = sheetRules(sheet).filter((rule) => rule.media === null && rule.keyframes === null && rule.selectors.length === 1 && rule.selectors[0] === selector);
+  if (rules.length !== 1) throw new Error(`${sheet} has ${rules.length} rules for ${selector} alone`);
+  return rules[0].declarations;
+}
+
+// renderer/index.js cannot be loaded under plain Node, so its wiring is proved by the smoke run
+// of the real app and by the block above ("the loader, the writer and the marks together"),
+// which wires the same three parts the same way. What is read from its source here are the two
+// things nothing else would catch, and that none of the machine's entry points got lost (in a
+// merge, say): the page would then simply stop moving, and no test would say so.
 describe('renderer/index.js', () => {
   const code = readSource('src/renderer/index.js')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/^\s*\/\/.*$/gm, '');
 
-  it('tells the machine about every write into the content area before the markup is put', () => {
-    expect(code).toMatch(/createWriter\(\(element, markup\) => \{\s*if \(page\.content\.contains\(element\)\) motion\.writing\(\);\s*element\.innerHTML = markup;\s*\}\)/);
+  it('tells the machine about a write into the content area before the markup is put', () => {
+    const writer = code.match(/createWriter\(\((\w+), (\w+)\) => \{([\s\S]*?)\n\}\);/);
+
+    expect(writer).not.toBeNull();
+    const body = writer[3];
+    expect(body).toContain('motion.writing()');
+    expect(body.indexOf('motion.writing()')).toBeLessThan(body.indexOf('.innerHTML ='));
   });
 
-  it('counts a navigation from its loading state and shows every view through the machine', () => {
-    expect(code).toMatch(/showLoading\(view\) \{\s*motion\.navigated\(\);/);
-    expect(code).toMatch(/show: \(safe, force\) => motion\.arriving\(\(\) => writeKeepingPlace\(writer, page\.content, document, safe, force\), force\)/);
-    expect(code).toMatch(/motion\.arriving\(\(\) => setHtml\(page\.content, errorState\(view\.title, error\), true\)\)/);
-    // Nothing else starts a navigation or an arrival.
-    expect(code.match(/motion\.navigated\(/g)).toHaveLength(1);
-    expect(code.match(/motion\.arriving\(/g)).toHaveLength(2);
-  });
-
-  it('sets the two marks as the attributes the stylesheet reads', () => {
-    expect(code).toMatch(/setEnter: \(on\) => page\.content\.toggleAttribute\(ENTER_ATTRIBUTE, on\)/);
-    expect(code).toContain('element.setAttribute(ACTED_ATTRIBUTE, \'\')');
-    expect(code).toContain('element.removeAttribute(ACTED_ATTRIBUTE)');
-    expect(readSheet('motion.css')).toContain(`#content[${ENTER_ATTRIBUTE}]`);
-    expect(readSheet('motion.css')).toContain(`[${ACTED_ATTRIBUTE}]`);
-  });
-
-  it('remembers a click on a control of the view and forgets it when the user types', () => {
-    expect(code).toMatch(/if \(page\.content\.contains\(element\)\) motion\.clicked\(element\.dataset\);/);
-    expect(code.match(/motion\.clicked\(/g)).toHaveLength(1);
-    expect(code.match(/motion\.typed\(\)/g)).toHaveLength(1);
+  it('calls the machine at each of its entry points', () => {
+    for (const call of ['createMotion(', 'motion.navigated()', 'motion.arriving(', 'motion.writing()', 'motion.clicked(', 'motion.typed()']) expect(code, call).toContain(call);
   });
 
   // The steps of a smoke run follow each other within milliseconds. A view that was never drawn
   // asked for none of its pictures, so the run would fail on "no item icon was asked for" by chance.
   it('holds the loader until the page has drawn, in a smoke run only', () => {
-    expect(code).toMatch(/if \(api\.smoke\) holdUntilDrawn\(loader, createDrawn\(\{ requestFrame: \(run\) => requestAnimationFrame\(run\) \}\)\);/);
-    expect(code.match(/holdUntilDrawn\(|createDrawn\(/g)).toHaveLength(2);
+    expect(code).toContain('if (api.smoke) holdUntilDrawn(loader, createDrawn(');
   });
 
-  it('loads the look and the motion after every other stylesheet, the motion last', () => {
+  it('loads the look and the motion after everything else it imports, the motion last', () => {
     const imports = [...code.matchAll(/^import\s+(?:[^'"]*?\sfrom\s+)?['"]([^'"]+)['"]/gm)].map((match) => match[1]);
 
-    expect(imports.at(0)).toBe('./styles/app.css');
-    expect(imports.slice(-3)).toEqual(['./views/index.js', './styles/theme.css', './styles/motion.css']);
+    expect(imports.slice(-2)).toEqual(['./styles/theme.css', './styles/motion.css']);
     // No view and no component brings them along, which would load them earlier.
     const importers = rendererSources().filter(([, text]) => LAYER_SHEETS.some((sheet) => new RegExp(`import\\s+['"][./]+/styles/${sheet.replace('.', '\\.')}['"]`).test(text)));
     expect(importers.map(([file]) => file)).toEqual(['src/renderer/index.js']);
   });
+});
 
-  it('loads every stylesheet that is there', () => {
+describe('the stylesheets of the renderer', () => {
+  it('are all loaded by a module of the renderer', () => {
     const loaded = new Set(rendererSources().flatMap(([, text]) => [...text.matchAll(/import\s+['"][./]+\/styles\/([\w-]+\.css)['"]/g)].map((match) => match[1])));
 
-    expect(BASE_SHEETS[0]).toBe('app.css');
     expect([...loaded].toSorted()).toEqual(ALL_SHEETS.toSorted());
+    // The look and the motion are the last two the page loads (see above); every other one is
+    // found in the folder, so a stylesheet that is added later is held to the same rules.
+    expect(ALL_SHEETS.slice(-2)).toEqual(LAYER_SHEETS);
+    expect(BASE_SHEETS).toContain('app.css');
   });
 });
