@@ -368,13 +368,50 @@ describe('readiness', () => {
     expect(lines(marked)).toEqual([]);
     expect(marked).toMatchObject({ state: 'ready', cautions: [] });
 
-    // A weapon the wiki lists as a switch beside another one is not the weapon of the setup:
-    // the rapier is not found, and that is a gap although the whip is.
+    // A weapon the wiki writes behind a "+" is one of the wiki's weapons for the setup: where
+    // the rapier before it is not found, the whip is worn, and is said to be the wiki's.
     const switched = gearOf(['Ghrazi rapier + Abyssal whip']);
-    expect(switched.gear).toMatchObject({ weapon: { name: 'Dragon scimitar', wikiRow: null }, gaps: [reason('GEAR_GAP', { variant: 'Setup 1' })] });
-    expect(lines(switched)).toEqual(['GEAR_GAP']);
-    // Nothing of the list is found at all.
+    expect(switched.gear).toMatchObject({ weapon: { name: 'Abyssal whip', wikiRow: 1 }, gaps: [] });
+    expect(switched.positives).toContainEqual(reason('GEAR_OK', { filled: 1, listed: 2, weapon: 'Abyssal whip', row: 1 }));
+    expect(lines(switched)).toEqual(['GEAR_OK']);
+    // Marked "I can't use this" there, it was found all the same: no gap, as for a first part.
+    const markedSwitch = gearOf(['Ghrazi rapier + Abyssal whip'], { unusable: [ABYSSAL_WHIP] });
+    expect(markedSwitch.gear).toMatchObject({ weapon: { name: 'Dragon scimitar', wikiRow: null }, gaps: [] });
+    expect(lines(markedSwitch)).toEqual([]);
+    // Nothing of the list is found at all, in any part.
     expect(lines(gearOf(['Ghrazi rapier', "Osmumten's fang"]))).toEqual(['GEAR_GAP']);
+    expect(lines(gearOf(["Ghrazi rapier + Osmumten's fang", 'Scythe of Vitur + Twisted bow']))).toEqual(['GEAR_GAP']);
+  });
+
+  it('says nothing of the weapon where the judged table lists none', () => {
+    // A table of armour alone, like "Moons of Peril armour" at the Lunar Chests: the weapon is
+    // a fill, and "none of the wiki's weapons was found" would speak of weapons the wiki does
+    // not list there.
+    const armour = { head: ['Helm of Neitiznot'], body: ['Fighter torso'], legs: ['Dragon platelegs'], hands: ['Barrows gloves'], feet: ['Dragon boots'], neck: ['Amulet of fury'] };
+    const boss = { ...entry('scurrius'), key: 'synthetic', activity: syntheticActivity(armour) };
+    const account = accountWith({ bank: [ABYSSAL_WHIP, 10828, SHARK, PRAYER_POTION_4].map((id) => ({ id, qty: 1 })) });
+    const row = buildReadiness(boss, contextFor(account), readinessCall(boss, account, [boss]));
+
+    expect(row.gear).toMatchObject({ filled: 1, listed: 6, weapon: { name: 'Abyssal whip', wikiRow: null }, gaps: [] });
+    expect(codes([...row.positives, ...row.cautions]).filter((code) => code.startsWith('GEAR_'))).toEqual([]);
+    // A special-attack list is no list of weapons to wear.
+    const withSpecial = { ...boss, activity: syntheticActivity({ ...armour, special: ['Dragon claws'] }) };
+    const special = buildReadiness(withSpecial, contextFor(account), readinessCall(withSpecial, account, [withSpecial]));
+    expect(special.gear.gaps).toEqual([]);
+  });
+
+  it('Sol Heredit "Budget" — the blowpipe the wiki lists as a switch is no gap', () => {
+    // Row 1 of the weapon list: "Osmumten's fang / Noxious halberd + Bow of Faerdhinen +
+    // Sanguinesti staff / Trident of the Swamp + Venator bow / Toxic blowpipe". The mid bank
+    // holds the blowpipe and none of the others.
+    const colosseum = entry('sol-heredit');
+    const budget = colosseum.activity.variants.find((variant) => variant.label === 'Budget');
+    const account = accountWith({ bank: bank('mid'), manual: { variantChoice: { 'boss:sol-heredit': budget.id } } });
+    const row = readinessFor('sol-heredit', account);
+
+    expect(row.gear).toMatchObject({ variantId: budget.id, variant: 'Budget', weapon: { name: 'Toxic blowpipe', wikiRow: 1 }, gaps: [] });
+    expect(codes(row.positives)).toContain('GEAR_OK');
+    expect(codes(row.cautions)).not.toContain('GEAR_GAP');
   });
 
   it('a stored choice that is an example variant does not decide the gear', () => {

@@ -1196,6 +1196,11 @@ export function selectSlots(ctx, call, { explain = true } = {}) // → Selection
 //   notes     [LABEL_MISMATCH] or []
 //   weaponRow the wiki row of the weapon pick; null for a fill and without a weapon
 //   usedSets  the sets that are worn, in the order of the condition table
+// The weapon (F3 of section 11): the first parts of the weapon cells are walked by row, tier, list and
+//   written order; only when none of their weapons is accepted, the later parts ("+ Toxic blowpipe") are
+//   walked in the same order, before any fill. A pick from a later part is WIKI_TOP or WIKI_RANK by its row
+//   and tier like any other, and the other parts of its cell, the first among them, are its switches.
+//   A weapon that is passed over in several rows for the same reason is in `skipped` once.
 // With explain false, SlotBank carries pick and reason only; skipped, details, warnings and switches are
 // [] and alternative is null. Everything else of the Selection is the same for both values of explain.
 // A variant without a gear table lists nothing: every slot is then a fill or empty. With an unknown bank
@@ -1597,9 +1602,10 @@ export function sortReadiness(rows) // → a new list of the same rows ordered b
 //   that is a table that decides, else readinessVariantId(); a table with `partial: true` does not decide
 //   while the entry has a table that is whole (F1). gaps is [GEAR_GAP] or []; the same
 //   reason stands in cautions. GEAR_OK: the weapon has a row of the wiki's list. GEAR_GAP: it has none (a fill,
-//   or no weapon) AND no weapon the lists offer as the weapon of the setup was found (the first part of each
-//   weapon cell; ownership.find, so a broken or marked copy is found). A fill beside a found, passed-over
-//   listed weapon gets neither line (task 15 rule 12, Q3): weapon.wikiRow is null and gaps is [].
+//   or no weapon) AND the weapon lists name at least one weapon AND none of them was found, in any part of
+//   any cell (F3 of section 11; ownership.find, so a broken or marked copy is found). A fill beside a found,
+//   passed-over listed weapon gets neither line (task 15 rule 12, Q3): weapon.wikiRow is null and gaps is [].
+//   Neither line either where the table lists no weapon at all ("Moons of Peril armour").
 //   supplies: the supplyGaps of that variant; [] where gear is null.
 // ReadinessResult.experience: { kc: number|null, pb: number|null, ca: { done, total }|null, reason: Reason }
 //   reason: EXPERIENCE for a kc above 0, else EXPERIENCE_NONE (also for a known kc of 0). pb is given
@@ -4079,3 +4085,4 @@ A review of the finished stage, run over the whole saved data with the three ban
 | --- | --- | --- | --- |
 | F1 | A table of one slot is covered in full as soon as its one weapon is found, so on every raid page the setup opened on a single-room weapon table and the boss list judged gear by it ("1 of 1 slots filled from the wiki's list"). | A gear table that lists fewer than 6 worn slots, or no body, or no legs, is a part of a setup (`isPartialTable`; of the boss pages' gear tables 57 list one or two slots and every other one six or more). `VariantSummary.partial` says so. `orderVariants` puts such tables after every other table, so neither the default variant nor `readinessVariantId` is one while the activity has a whole setup; in the boss list a stored choice that is such a table decides as little as an example does. The strip shows them after the failed-requirement group with the badge "part of a setup" (D36). This replaces rule 12 of task 10 and the first sentence of rule 12 of task 15. | `coverage.js`, `buildSetup.js`, `readiness.js`, `setupPanel.js`; 5.9, 5.10, 5.12, 5.14 |
 | F2 | Row 1 of a weapon list that names weapons of two classes (a switch behind "+", or "/ Venator bow (for souls)") made the table "mixed"; every class then competed for the weapon fill, the best ranged weapon won whatever the tab was called, and the other fills followed it (The Whisperer "Magic": Toxic blowpipe; Zulrah "Melee": Toxic blowpipe). | `combatClass` is the class of the first part of the row-1 weapon cells, and of their other parts only where no first part names a weapon. Over the 67 bosses with a setup that settles 14 of the 20 tables that were mixed or without a class (Zulrah "Melee" is melee, the Dagannoth Kings tribrid table melee, the Inferno tables ranged). Where the class stays mixed or null, `labelClass()` reads it from the tab label and the style: only weapons of that class compete for the fill while one is found (§8.3 step 5), and the open slots are filled for it. It is no label hint: it passes no listed weapon over and gives no `LABEL_MISMATCH`. This refines rule 5 of task 9 and step 5 of task 11. | `activity.js`, `weapons.js`, `select.js`; 5.9 |
+| F3 | A found weapon that the wiki writes in a later part of a weapon cell could be neither picked (the walk read first parts only) nor filled (every part counts as listed), so a weaker, unlisted weapon was worn with "Not on the wiki's list", and the boss list said "None of the wiki's weapons for Budget was found" with the listed blowpipe in the bank (Sol Heredit "Budget", Nex "Ranged"). | Where no weapon of a first part is accepted, the later parts of the weapon cells are walked in row, tier, list and written order before any fill, and a weapon found there is the wiki's pick (`WIKI_TOP` or `WIKI_RANK`); the other parts of its cell are its switches. `GEAR_GAP` needs that the lists name a weapon and that none was found in any part; a table without any weapon list gets no gear line about the weapon. A weapon passed over in several rows is listed once. With the mid bank the weapon of 9 boss variants changes from a fill to a listed one. This replaces the third bullet of task 15's report ("a switch does not count") and step 4.2 of task 11 for the case named. | `select.js`, `readiness.js`; 5.10, 5.12 |

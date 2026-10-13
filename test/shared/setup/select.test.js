@@ -551,6 +551,59 @@ describe('select', () => {
     expect(select(syntheticActivity({ head: ['Helm of Neitiznot'] }), holding([ABYSSAL_WHIP])).slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP });
   });
 
+  it('a weapon the wiki writes behind a "+" is picked when no weapon of a first part is', () => {
+    // Fortis Colosseum "Budget", row 1, with a second row written for this test.
+    const table = syntheticActivity({
+      weapon: [
+        "Osmumten's fang / Noxious halberd + Bow of Faerdhinen + Sanguinesti staff / Trident of the Swamp + Venator bow / Toxic blowpipe",
+        'Abyssal whip > Dragon scimitar + Rune crossbow',
+      ],
+    });
+    const MAGIC_SHORTBOW_I = 12788;
+    const named = (slot) => slot.switches.map((entry) => [entry.ref.wikiName, entry.owned]);
+
+    // The blowpipe stands in the fourth part of row 1. It is the wiki's weapon, not a fill, and
+    // the shortbow the lists do not name stays where it is.
+    const { weapon } = select(table, holding([TOXIC_BLOWPIPE, MAGIC_SHORTBOW_I])).slots;
+    expect(weapon.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE, wikiRow: 1, wikiTier: 1, rows: 2 });
+    expect(weapon.reason).toEqual(reason('WIKI_TOP'));
+    expect(weapon.details).toContainEqual(reason('WIKI_EQUAL_ALT', { others: ['Venator bow'] }));
+    // The other parts of the cell are its switches, the first part among them.
+    expect(named(weapon)).toEqual([["Osmumten's fang", false], ['Bow of Faerdhinen', false], ['Sanguinesti staff', false]]);
+    // What was passed over on the way: the weapons of the first parts, then those written before it.
+    expect(skips(weapon)).toEqual([["Osmumten's fang", 'NOT_FOUND'], ['Noxious halberd', 'NOT_FOUND'], ['Abyssal whip', 'NOT_FOUND']]);
+
+    // A weapon of a first part is the weapon to wear, also from a lower row: the scimitar of
+    // row 2, tier 2, before the blowpipe of row 1.
+    const first = select(table, holding([TOXIC_BLOWPIPE, DRAGON_SCIMITAR])).slots.weapon;
+    expect(first.pick).toMatchObject({ ownedId: DRAGON_SCIMITAR, wikiRow: 2, wikiTier: 2 });
+    expect(first.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 2, betterNotFound: ["Osmumten's fang", 'Noxious halberd'] }));
+    // Among the later parts: by row, then tier, then as written. The crossbow of row 2 comes
+    // after the blowpipe of row 1, and is picked without it.
+    expect(select(table, holding([TOXIC_BLOWPIPE, RUNE_CROSSBOW])).slots.weapon.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE, wikiRow: 1 });
+    const second = select(table, holding([RUNE_CROSSBOW, MAGIC_SHORTBOW_I])).slots.weapon;
+    expect(second.pick).toMatchObject({ ownedId: RUNE_CROSSBOW, wikiRow: 2, wikiTier: 1 });
+    expect(second.reason.code).toBe('WIKI_RANK');
+    expect(named(second)).toEqual([['Abyssal whip', false]]);
+    // Nothing of any part: the fill, as before. The first part of row 1 makes it a melee table.
+    const fill = select(table, holding([MAGIC_SHORTBOW_I, GRANITE_MAUL])).slots.weapon;
+    expect(fill.pick).toMatchObject({ ownedId: GRANITE_MAUL, wikiRow: null });
+    expect(fill.reason.code).toBe('FILL_STAT');
+
+    // A weapon that stands first in several rows is passed over once (Fortis Colosseum "Magic").
+    const staves = syntheticActivity({ weapon: ["Tumeken's shadow + Scythe of Vitur", "Tumeken's shadow + Soulreaper axe + Toxic blowpipe"] });
+    const repeated = select(staves, holding([TOXIC_BLOWPIPE])).slots.weapon;
+    expect(repeated.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE, wikiRow: 2 });
+    expect(repeated.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1, betterNotFound: ["Tumeken's shadow", 'Scythe of Vitur'] }));
+    expect(skips(repeated)).toEqual([["Tumeken's shadow", 'NOT_FOUND'], ['Scythe of Vitur', 'NOT_FOUND'], ['Soulreaper axe', 'NOT_FOUND']]);
+
+    // The label hint is asked of a later part as of a first one.
+    const crossbows = syntheticActivity({ weapon: ['Twisted bow + Toxic blowpipe', 'Armadyl crossbow + Rune crossbow'] }, { style: 'Ranged (crossbow)' });
+    const hinted = select(crossbows, holding([TOXIC_BLOWPIPE, RUNE_CROSSBOW])).slots.weapon;
+    expect(hinted.pick).toMatchObject({ ownedId: RUNE_CROSSBOW, wikiRow: 2 });
+    expect(hinted.alternative.reason).toEqual(reason('ALTERNATIVE', { item: 'Toxic blowpipe', kind: 'notLabel', row: 1, of: 2 }));
+  });
+
   it('The Whisperer "Magic" — the label names the class where row 1 names two', () => {
     // The weapon rows of the wiki's table: "Tumeken's shadow / Venator bow (for souls)" in row
     // 1, staves below it, the Trident of the Swamp in row 5. The Trident of the Seas is not listed.

@@ -450,6 +450,47 @@ describe('golden', () => {
     expect(all.some((entry) => !entry.owned)).toBe(true);
   });
 
+  it('Fortis Colosseum "Budget" — the blowpipe of a later part is the wiki\'s weapon, not a fill', () => {
+    const title = 'Fortis Colosseum/Strategies';
+    const budget = variantNamed(activity(title), 'Budget');
+    // The one row of the weapon list: four parts, the blowpipe in the last.
+    expect(budget.gear.slots.weapon.map((cell) => cell.parts.map((part) => part.tiers.map((tier) => tier.alts.map((alt) => alt.ref.wikiName))))).toEqual([[
+      [["Osmumten's fang", 'Noxious halberd']],
+      [['Bow of Faerdhinen']],
+      [['Sanguinesti staff', 'Trident of the Swamp']],
+      [['Venator bow', 'Toxic blowpipe']],
+    ]]);
+
+    // The mid bank holds the blowpipe and none of the others. It also holds a Magic shortbow
+    // (i), which the list does not name and which was worn here before, as an estimate.
+    const mid = setupFor(title, 'Budget', 'mid');
+    const { weapon } = mid.slots;
+    expect(weapon.pick).toMatchObject({ name: 'Toxic blowpipe', wikiRow: 1, wikiTier: 1, rows: 1 });
+    expect(weapon.reason).toEqual(reason('WIKI_TOP'));
+    expect(weapon.details).toContainEqual(reason('WIKI_EQUAL_ALT', { others: ['Venator bow'] }));
+    expect(weapon.skipped.map((entry) => entry.reason)).toEqual([
+      reason('NOT_FOUND', { item: "Osmumten's fang" }),
+      reason('NOT_FOUND', { item: 'Noxious halberd' }),
+      reason('NOT_FOUND', { item: 'Bow of Faerdhinen' }),
+    ]);
+    // The parts before it are the switches of the cell.
+    expect(weapon.switches.map((entry) => [entry.ref.wikiName, entry.owned])).toEqual([["Osmumten's fang", false], ['Bow of Faerdhinen', false], ['Sanguinesti staff', false]]);
+    // A blowpipe fires nothing from the ammo slot: the blessing "if using a toxic blowpipe" is
+    // not found, the arrows "if using a venator bow" are no ammunition for it.
+    expect(mid.slots.ammo.pick?.name ?? null).not.toBe('Amethyst arrow');
+    expect(mid.slots.ammo.warnings).toEqual([]);
+    expect(mid.slots.shield).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'twoHanded', weapon: 'Toxic blowpipe' }) });
+
+    // The late bank holds the fang of the first part: that is the weapon, and the blowpipe a switch.
+    const late = setupFor(title, 'Budget', 'late').slots.weapon;
+    expect(late.pick).toMatchObject({ name: "Osmumten's fang", wikiRow: 1 });
+    expect(late.switches.map((entry) => entry.ref.wikiName)).toContain('Toxic blowpipe');
+    // The early bank holds no weapon of any part: its best melee weapon fills the slot.
+    const early = setupFor(title, 'Budget', 'early').slots.weapon;
+    expect(early.pick).toMatchObject({ name: 'Rune scimitar', wikiRow: null });
+    expect(early.reason.code).toBe('FILL_STAT');
+  });
+
   it('One-defence pure — weapon, 2h and shield lists give no shield with a two-handed weapon', () => {
     const title = 'One-defence pure';
     const variants = tablesOf(title);

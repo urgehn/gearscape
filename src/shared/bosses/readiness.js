@@ -97,13 +97,15 @@ function softOf(entry, account) {
   };
 }
 
-// Whether the bank holds a weapon the variant's lists offer as the weapon of the setup: an
-// alternative of the first part of a cell, as the slot walk reads the lists (the other parts
-// are switches). A copy that is broken or marked as not usable is found too.
-function holdsListedWeapon(variant, ownership) {
+// The weapons the variant's lists offer for the setup: every alternative of every part of a
+// weapon cell that is a weapon, as the slot walk reads the lists (it wears a weapon of a first
+// part, and one the wiki writes behind a "+" where no first part is found).
+function listedWeapons(variant) {
   const cells = WEAPON_LISTS.flatMap((list) => listOf(variant.gear?.slots?.[list]));
-  const offered = cells.flatMap((cell) => listOf(cell.parts?.[0]?.tiers).flatMap((tier) => listOf(tier.alts)));
-  return offered.some(({ ref }) => ref?.kind !== 'text' && ref?.slotOk === true && ownership.find(ref) !== null);
+  return cells
+    .flatMap((cell) => listOf(cell.parts).flatMap((part) => listOf(part?.tiers).flatMap((tier) => listOf(tier.alts))))
+    .map((alt) => alt.ref)
+    .filter((ref) => ref?.kind !== 'text' && ref?.slotOk === true);
 }
 
 // The gear of the variant the list judges by (amendment 13.3), and what of the wiki's supplies
@@ -112,8 +114,9 @@ function holdsListedWeapon(variant, ownership) {
 // row: it can say nothing about gear, so a stored choice that is one does not decide. Neither
 // does a table that lists only a part of a setup, while the boss has a whole one.
 // A weapon from the wiki's list is said to be one; a weapon that is not, or none, is a gap
-// when none of the listed weapons was found. Where one was found and passed over (broken,
-// marked, listed for a set the account lacks) neither sentence is true, and none is given.
+// when the lists name weapons and none of them was found, in any part of any cell. Where one
+// was found and passed over (broken, marked, listed for a set the account lacks) neither
+// sentence is true, and none is given; and none where the table lists no weapon at all.
 // → { gear, ok: Reason|null, supplies: [Reason] } | null without a known bank or a gear table.
 function gearOf(entry, ctx, call, summaries) {
   const { activity } = entry;
@@ -134,7 +137,10 @@ function gearOf(entry, ctx, call, summaries) {
 
   // A weapon the wiki's list names has a row; a fill has none.
   const fromWiki = Number.isInteger(summary.weapon?.wikiRow);
-  const gaps = fromWiki || holdsListedWeapon(variant, ctx.ownership) ? [] : [reason('GEAR_GAP', { variant: summary.label })];
+  // A copy that is broken or marked as not usable is found too.
+  const offered = listedWeapons(variant);
+  const noneFound = offered.length > 0 && !offered.some((ref) => ctx.ownership.find(ref) !== null);
+  const gaps = !fromWiki && noneFound ? [reason('GEAR_GAP', { variant: summary.label })] : [];
   return {
     gear: {
       variantId: summary.id,

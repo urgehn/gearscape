@@ -86,8 +86,8 @@ function createWalk(ctx, call) {
   const rowsIn = (list) => (lists[list] ?? []).reduce((most, cell) => Math.max(most, cell.row), 0);
 
   // The alternatives of a list in the order they are tried: rows ascending; of each cell the
-  // part `partOf` names (every part with 'all'); its tiers in order; its alternatives as
-  // written. A cell that says "None" is a stop on the way.
+  // part `partOf` names (every part with 'all', every part but the first with 'later'); its
+  // tiers in order; its alternatives as written. A cell that says "None" is a stop on the way.
   function entriesOf(list, partOf = () => 0) {
     const rows = rowsIn(list);
     const entries = [];
@@ -96,7 +96,8 @@ function createWalk(ctx, call) {
         if (SAYS_NONE.test(cell.text.trim())) entries.push({ none: true });
         continue;
       }
-      const parts = partOf === 'all' ? cell.parts.map((_, at) => at) : [partOf(cell)];
+      const every = cell.parts.map((_, at) => at);
+      const parts = partOf === 'all' ? every : partOf === 'later' ? every.slice(1) : [partOf(cell)];
       for (const part of parts) {
         (cell.parts[part]?.tiers ?? []).forEach((tier, t) => {
           for (const alt of tier.alts) entries.push({ alt, list, cell, part, row: cell.row, tier: t + 1, tierAlts: tier.alts, rows });
@@ -359,23 +360,32 @@ function createWalk(ctx, call) {
 
   // Step 4: the best listed weapon the account holds. → { winner, loser, choice, labelled, passed }
   // winner and loser: { entry, found, row }. `labelled`: the best weapon the hint rejected.
+  // The weapon to wear is the first part of a cell, and what the wiki writes behind a "+" is a
+  // switch. Where no weapon of a first part is accepted, those switches are walked in the same
+  // order: a found weapon the wiki lists for the setup is worn before one it does not list.
   function listedWeapon(state, hint) {
     const passed = [];
     let one = null;
     let two = null;
     let labelled = null;
-    for (const entry of weaponEntries()) {
-      if (one && two && (!hint || labelled)) break;
-      const judged = judge(entry.alt, state, hint);
-      if (judged.ok) {
-        const hit = { entry, found: judged.found, row: index.equipmentFor(judged.found.ownedId) };
-        // The item decides, not the list it stands in.
-        if (hit.row?.isTwoHanded === true) two ??= hit;
-        else one ??= hit;
-        continue;
+    for (const entries of [weaponEntries(), weaponEntries('later')]) {
+      for (const entry of entries) {
+        if (one && two && (!hint || labelled)) break;
+        const judged = judge(entry.alt, state, hint);
+        if (judged.ok) {
+          const hit = { entry, found: judged.found, row: index.equipmentFor(judged.found.ownedId) };
+          // The item decides, not the list it stands in.
+          if (hit.row?.isTwoHanded === true) two ??= hit;
+          else one ??= hit;
+          continue;
+        }
+        if (judged.found) labelled ??= { entry, found: judged.found };
+        // A weapon the wiki writes in several rows ("Tumeken's shadow + …" three times) is
+        // passed over once.
+        const said = passed.some((skip) => skip.alt.ref.wikiName === entry.alt.ref.wikiName && skip.reason.code === judged.reason?.code);
+        if (!one && !two && judged.reason && !said && passed.length < SKIPPED_SHOWN) passed.push({ alt: entry.alt, reason: judged.reason });
       }
-      if (judged.found) labelled ??= { entry, found: judged.found };
-      if (!one && !two && judged.reason && passed.length < SKIPPED_SHOWN) passed.push({ alt: entry.alt, reason: judged.reason });
+      if (one || two) break;
     }
 
     if (!one || !two) return { winner: one ?? two, loser: null, choice: null, labelled, passed };
