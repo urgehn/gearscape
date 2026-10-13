@@ -193,6 +193,35 @@ describe('orderVariants', () => {
     expect(ids(orderVariants([best, half, worst]))).toEqual(['worst', 'half', 'best']);
   });
 
+  it('a table with a found weapon of its wiki list comes before every table whose weapon is a fill or empty', () => {
+    // Vorkath with the mid bank: "Ranged" holds the Rune crossbow of row 5; "Melee" fills more
+    // slots, with a whip the wiki does not list for it.
+    const listed = summary('listed', { coverage: 5.125 / 12, weapon: { name: 'Rune crossbow', wikiRow: 5 } });
+    const fuller = summary('fuller', { coverage: 5.6375 / 12, weapon: { name: 'Abyssal whip', wikiRow: null } });
+    const empty = summary('empty', { coverage: 0.6, weapon: null });
+
+    expect(ids(orderVariants([fuller, listed]))).toEqual(['listed', 'fuller']);
+    expect(ids(orderVariants([fuller, empty, listed]))).toEqual(['listed', 'empty', 'fuller']);
+
+    // Inside each of the two groups the coverage decides, as it did.
+    const listedFuller = summary('listed and fuller', { coverage: 0.5, weapon: { name: 'Dragon crossbow', wikiRow: 9 } });
+    expect(ids(orderVariants([fuller, listed, empty, listedFuller]))).toEqual(['listed and fuller', 'listed', 'empty', 'fuller']);
+
+    // Where no table holds a weapon of its list nothing changes: coverage, then wiki order.
+    expect(ids(orderVariants([fuller, empty]))).toEqual(['empty', 'fuller']);
+    expect(ids(orderVariants([empty, fuller]))).toEqual(['empty', 'fuller']);
+
+    // The weapon comes after what a table is: a part of a setup, a special-purpose table and
+    // one with an unmet requirement stay behind a whole plain table, listed weapon or not.
+    const part = summary('part', { partial: true, coverage: 1, weapon: { name: 'Dragon pickaxe', wikiRow: 1 } });
+    const special = summary('special', { special: true, coverage: 0.9, weapon: { name: 'Twisted bow', wikiRow: 1 } });
+    const locked = summary('locked', { coverage: 0.9, weapon: { name: 'Kodai wand', wikiRow: 1 }, requires: [{ text: 'Desert Treasure I', status: 'unmet' }] });
+    expect(ids(orderVariants([part, special, locked, fuller]))).toEqual(['fuller', 'locked', 'special', 'part']);
+    // And inside such a group the same holds as among the plain ones.
+    const specialFill = summary('special fill', { special: true, coverage: 0.95, weapon: { name: 'Abyssal whip', wikiRow: null } });
+    expect(ids(orderVariants([specialFill, special]))).toEqual(['special', 'special fill']);
+  });
+
   it('ties go to the better weapon row, then to wiki order', () => {
     const third = summary('row 3', { weapon: { name: 'Dragon scimitar', wikiRow: 3 } });
     const first = summary('row 1', { weapon: { name: 'Abyssal whip', wikiRow: 1 } });

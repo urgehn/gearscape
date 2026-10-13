@@ -126,7 +126,21 @@ function variantReasonOf(ctx, call) {
   if (shown.by === 'user') return reason('VARIANT_USER');
   const summary = summaries.find((entry) => entry.id === variant.id);
   if (!Number.isInteger(summary?.filled) || !Number.isInteger(summary.listed) || summary.filled === 0) return null;
-  return reason('VARIANT_DEFAULT', { filled: summary.filled, listed: summary.listed });
+  // Where another table fills more of its lists, this one is first because of its weapon
+  // (8.2), and the sentence says that instead of "fits your synced bank best".
+  const fuller = fullerTable(summaries, summary);
+  return reason('VARIANT_DEFAULT', { filled: summary.filled, listed: summary.listed, ...(fuller ? { weapon: summary.weapon.name } : {}) });
+}
+
+// The first table that orderVariants() puts behind `summary` only because of the weapon: one
+// that is on the same footing (a whole setup or a part, special or not, unmet or not), holds no
+// weapon of its own list where `summary` holds one, and has the higher coverage. undefined
+// where there is none: `summary` is then the table the bank fits best among its like.
+function fullerTable(summaries, summary) {
+  if (!Number.isInteger(summary.weapon?.wikiRow)) return undefined;
+  const footing = (entry) => [entry.partial === true, entry.special === true, listOf(entry.requires).some((requirement) => requirement?.status === 'unmet')].join();
+  return listOf(summaries).find((other) => other.kind === 'table' && other.id !== summary.id && footing(other) === footing(summary)
+    && !Number.isInteger(other.weapon?.wikiRow) && (other.coverage ?? 0) > (summary.coverage ?? 0));
 }
 
 // The notes above the slots, in the order the panel shows them (16.6). This is the one place
@@ -440,6 +454,21 @@ export function checkSetup(result, ctx, call) {
   const has = (test) => reasons.some(([, entry]) => test(entry));
   if (result.context?.bankKnown !== true && has((entry) => entry.code === 'VARIANT_DEFAULT')) {
     fault('variant reason', 'VARIANT_DEFAULT while the bank is not known');
+  }
+  // The two sentences of VARIANT_DEFAULT: "fits your synced bank best" only where no table on
+  // the same footing fills more of its lists, and the weapon named is the one that is worn.
+  const first = result.variantReason;
+  if (first?.code === 'VARIANT_DEFAULT' && result.context?.bankKnown === true) {
+    const summaries = call.summaries ?? summariseVariants(ctx, call);
+    const own = summaries.find((entry) => entry.id === variant.id);
+    const fuller = own ? fullerTable(summaries, own) : undefined;
+    if (first.params?.weapon === undefined && fuller) {
+      fault('variant reason', `said to fit the bank best, and "${fuller.label}" fills more of its lists`);
+    } else if (first.params?.weapon !== undefined && first.params.weapon !== own?.weapon?.name) {
+      fault('variant reason', `names the weapon ${first.params.weapon}, and the weapon worn is ${own?.weapon?.name ?? 'none'}`);
+    } else if (first.params?.weapon !== undefined && !fuller) {
+      fault('variant reason', 'names the weapon as what put the table first, and no table fills more of its lists');
+    }
   }
   for (const [, entry] of reasons.filter(([, each]) => each.code === 'BANK_AGE')) {
     if (entry.params?.source !== ownership.bankSource) {

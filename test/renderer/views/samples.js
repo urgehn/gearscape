@@ -413,7 +413,7 @@ function withoutItemNames() {
     classIndex: buildClassIndex(tables.consumableClasses, index),
     staffOrder: resolveStaffOrder(tables.poweredStaffOrder, index),
   });
-  return viewOf({ activity, ctx, account, call: { ...fx.readinessCall(boss, account), activity }, variant: 'Ranged', missing: ['item-index'] });
+  return viewOf({ activity, ctx, account, call: { ...fx.readinessCall(boss, account), activity }, missing: ['item-index'] });
 }
 
 // A first start without a connection: the boss is known from the boss table, nothing else is.
@@ -433,7 +433,7 @@ const withoutSetupData = () => ({
 // label, the title of the page, a wiki note, a wiki name, the name of a pick, the name of an
 // image file, the labels of a loadout and an inventory, and a cell that matches no item.
 function hostileSetup() {
-  const view = setupViewFor('vorkath', { choice: 'Ranged' });
+  const view = setupViewFor('vorkath');
   const { result } = view;
   view.variants[1].label = HOSTILE;
   view.variants[0].page = HOSTILE;
@@ -459,25 +459,18 @@ function hostileSetup() {
 }
 
 // The named setups of Vorkath; the account holds the bank `mid` unless the name says otherwise.
-// The mid bank fits the table "Melee" best (its Salve amulet(ei) counts as the Salve amulet (e)
-// of that table), with a whip that fills the weapon slot. The setups below show "Ranged", which
-// has a weapon from the wiki's list, a shield, ammunition and a special-attack weapon to carry:
-// the account chose it, so it opens with VARIANT_USER. `byDefault` is what opens without a choice.
 const SETUP_VIEWS = {
-  bank: () => setupViewFor('vorkath', { choice: 'Ranged' }),
-  recommended: () => setupViewFor('vorkath', { mode: 'recommended', choice: 'Ranged' }),
-  // With an unknown bank the first table of the wiki opens, which is "Ranged".
+  bank: () => setupViewFor('vorkath'),
+  recommended: () => setupViewFor('vorkath', { mode: 'recommended' }),
   bankUnknown: () => setupViewFor('vorkath', { bank: null }),
   bankUnknownRecommended: () => setupViewFor('vorkath', { bank: null, mode: 'recommended' }),
   // The bank as Quest Helper wrote it at the last logout: it has no time of capture.
-  fileDatedBank: () => setupViewFor('vorkath', { bankSource: 'questhelper', choice: 'Ranged' }),
+  fileDatedBank: () => setupViewFor('vorkath', { bankSource: 'questhelper' }),
   noItemIndex: () => once('setup without item names', withoutItemNames),
   // An example loadout of the wiki, asked for by its id.
   example: () => setupViewFor('vorkath', { variant: 'Ranged (blowpipe)' }),
   // A gear table that is neither the stored choice nor the default.
-  asked: () => setupViewFor('vorkath', { variant: 'Ranged' }),
-  // The table the mid bank fits best, with nothing chosen: "Melee".
-  byDefault: () => setupViewFor('vorkath'),
+  asked: () => setupViewFor('vorkath', { variant: 'Melee' }),
   noData: withoutSetupData,
   hostile: hostileSetup,
 };

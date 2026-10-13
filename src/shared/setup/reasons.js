@@ -141,8 +141,12 @@ const CATALOGUE = {
   AMMO_TIER_UNVERIFIED: ['RULE', 'warn', 'ammo weapon', '', 'GearScape has not checked that {weapon} can fire {ammo}.'],
 
   // 9.5 Setup-level notes and blockers
-  VARIANT_DEFAULT: ['RULE', 'info', 'filled listed', '', (params) =>
-    `Shown first because it fits your synced bank best: {filled} of {listed} ${counted(params.listed, 'slot', 'slots')}` +
+  // weapon: the weapon of the table, given where the table opens because a weapon of its own
+  // list was found while another table fills more of its lists (amendment 8.2). "Fits your
+  // synced bank best" would not be true of it.
+  VARIANT_DEFAULT: ['RULE', 'info', 'filled listed', 'weapon', (params) =>
+    `Shown first because ${params.weapon === undefined ? 'it fits your synced bank best' : '{weapon}, a weapon the wiki lists for this setup, was found in your synced bank'}` +
+    `: {filled} of {listed} ${counted(params.listed, 'slot', 'slots')}` +
     ` ${counted(params.filled, 'is', 'are')} filled from the wiki's list.`],
   VARIANT_USER: ['ACCOUNT', 'info', '', '', 'You chose this setup last time.'],
   VARIANT_GENERIC: ['WIKI', 'info', 'task', '',

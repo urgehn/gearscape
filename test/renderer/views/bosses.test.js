@@ -330,8 +330,12 @@ describe('bosses view', () => {
     expect(zulrah).toContain('data-action="setup-on-task" aria-pressed="false">');
     expect(zulrah).not.toContain('data-action="setup-on-task" aria-pressed="true">');
 
+    // With its own entry it is. (Vorkath's default table lists nothing that works on a task alone and
+    // shows no switch, so the pressed one is looked for at Zulrah.)
+    const pressed = render({ list: bossList(), setup: setupViewFor('zulrah', { onTask: true }) }, { open: 'zulrah', onTask: { zulrah: true } });
+    expect(pressed).toContain('data-action="setup-on-task" aria-pressed="true">');
     const vorkath = render({ list: bossList(), setup: setupViewFor('vorkath', { onTask: true }) }, { open: 'vorkath', onTask: { vorkath: true } });
-    expect(vorkath).toContain('data-action="setup-on-task" aria-pressed="true">');
+    expect(vorkath).not.toContain('setup-on-task');
   });
 
   it('says how many bosses could not be shown', () => {

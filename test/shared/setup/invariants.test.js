@@ -597,8 +597,13 @@ describe('invariants', () => {
     })).toEqual(some(/^weapon: the fill says the table lists no weapon, and it lists one/));
     // 9b. "Fits your synced bank best" of a bank that is not known, and a note about the bank
     // that names another source than the bank came from.
-    // ("Melee" is the table the mid bank fits best at Vorkath, and carries VARIANT_DEFAULT.)
-    expect(from(vorkath, 'Melee', 'mid')((result) => { result.context.bankKnown = false; })).toEqual(some(/^variant reason: VARIANT_DEFAULT while the bank is not known/));
+    expect(crossbow((result) => { result.context.bankKnown = false; })).toEqual(some(/^variant reason: VARIANT_DEFAULT while the bank is not known/));
+    // "Ranged" opens at Vorkath because of its Rune crossbow, while "Melee" fills more slots:
+    // the sentence that says "fits your synced bank best" would be false of it.
+    expect(crossbow((result) => { result.variantReason = reason('VARIANT_DEFAULT', { filled: 8, listed: 11 }); }))
+      .toEqual(some(/^variant reason: said to fit the bank best, and "Melee" fills more of its lists/));
+    expect(crossbow((result) => { result.variantReason = reason('VARIANT_DEFAULT', { filled: 8, listed: 11, weapon: 'Toxic blowpipe' }); }))
+      .toEqual(some(/^variant reason: names the weapon Toxic blowpipe, and the weapon worn is Rune crossbow/));
     expect(crossbow((result) => {
       result.notes.push({ code: 'BANK_AGE', params: { source: 'questhelper', at: 1 }, provenance: 'ACCOUNT', severity: 'info' });
     })).toEqual(some(/^notes: BANK_AGE names the source questhelper, and the bank came from exporter/));

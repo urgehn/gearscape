@@ -82,16 +82,25 @@ const score = (summary) => summary.coverage ?? 0;
 const weaponRow = (summary) => (Number.isInteger(summary.weapon?.wikiRow) ? summary.weapon.wikiRow : Infinity);
 
 const isPartial = (summary) => summary.partial === true;
+// Whether the weapon of the table is one its wiki list names. A fill, a special-attack weapon
+// worn as the main weapon and an empty weapon slot have no row.
+const holdsListedWeapon = (summary) => Number.isInteger(summary.weapon?.wikiRow);
 
 // summaries: [VariantSummary] in wiki order.
 // → a new list of the same summaries, the best default first. Table variants: those that list
 // only a part of a setup after every whole one; then those with a special-purpose label (a
 // diary task, a speedrun, a pure) after every table the wiki wrote for everyone, however well
-// the bank fits them; then those with an unmet requirement after the others; then by coverage;
-// then the better weapon row; then wiki order. Example variants have no ranks to choose from
-// and follow in wiki order. So a special-purpose table is the first only where the activity
-// has no whole table that is none. With an unknown bank no summary has a coverage or a weapon,
-// and what is left is: a whole setup, not special, not unmet, wiki order.
+// the bank fits them; then those with an unmet requirement after the others; then those whose
+// weapon is a fill or missing after every table of which a listed weapon was found; then by
+// coverage; then the better weapon row; then wiki order. Example variants have no ranks to
+// choose from and follow in wiki order. So a special-purpose table is the first only where the
+// activity has no whole table that is none.
+// The weapon stands before the coverage because a setup the wiki wrote around a weapon the
+// player has is better advice than a fuller table worn with a weapon the app had to guess:
+// the gear of a table is chosen for its weapon. Coverage still decides among the tables with a
+// found listed weapon and among those without, and where no table has one nothing changes.
+// With an unknown bank no summary has a coverage or a weapon, and what is left is: a whole
+// setup, not special, not unmet, wiki order.
 export function orderVariants(summaries) {
   const given = (Array.isArray(summaries) ? summaries : []).filter((summary) => summary !== null && typeof summary === 'object');
   const place = new Map(given.map((summary, i) => [summary, i]));
@@ -102,6 +111,7 @@ export function orderVariants(summaries) {
     Number(isPartial(a)) - Number(isPartial(b))
     || Number(isSpecial(a)) - Number(isSpecial(b))
     || Number(isUnmet(a)) - Number(isUnmet(b))
+    || Number(holdsListedWeapon(b)) - Number(holdsListedWeapon(a))
     || score(b) - score(a)
     // Two rows that are both Infinity must compare as equal, not as NaN.
     || (weaponRow(a) === weaponRow(b) ? 0 : weaponRow(a) - weaponRow(b))

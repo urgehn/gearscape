@@ -105,21 +105,29 @@ describe('golden', () => {
     expect(result.slots.feet.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged attack', value: 3 }));
     expect(result.slots.ring.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged attack', value: 4 }));
     const [summary, melee] = summariesFor('Vorkath/Strategies', ofBank('mid'));
-    expect(summary).toMatchObject({ label: 'Ranged', filled: 8, listed: 11 });
+    expect(summary).toMatchObject({ label: 'Ranged', filled: 8, listed: 11, isDefault: true, weapon: { name: 'Rune crossbow', wikiRow: 5 } });
     expect(summary.coverage).toBeCloseTo(5.125 / 12, 10);
 
-    // "Ranged" is not the table shown first for this bank. The Salve amulet(ei) counts as the
-    // Salve amulet (e) that "Melee" lists in row 1 of its neck list (item-equivalents.json):
+    // "Melee" fills more of its lists. The Salve amulet(ei) counts as the Salve amulet (e) that
+    // it lists in row 1 of its neck list (item-equivalents.json):
     //   weapon   no listed melee weapon; the whip fills             3 · 0.05
     //   shield   Dragon defender, row 2        0.8     head    Helm of Neitiznot, row 4    0.4
     //   cape     Fire cape, row 2              0.8     neck    Salve amulet(ei), row 1     1
     //   ammo     Holy blessing, row 2    0.5 · 0.8     body    Fighter torso, row 4        0.4
     //   legs     Verac's plateskirt, row 4     0.4     hands   Barrows gloves, row 2       0.8
     //   feet     Dragon boots, row 3    0.75 · 0.6     ring    a fill               0.75 · 0.05
-    // 5.6375 of 12 = 0.470 against 0.427: "Melee" is the default, with a weapon that is a fill.
-    expect(melee).toMatchObject({ label: 'Melee', filled: 9, listed: 11, isDefault: true, weapon: { name: 'Abyssal whip', wikiRow: null } });
+    // 5.6375 of 12 = 0.470 against 0.427. But its weapon is a fill, and "Ranged" holds a weapon
+    // of its own list: a table with a found listed weapon comes before one without (8.2), so
+    // "Ranged" with the Rune crossbow is the table that opens.
+    expect(melee).toMatchObject({ label: 'Melee', filled: 9, listed: 11, isDefault: false, weapon: { name: 'Abyssal whip', wikiRow: null } });
     expect(melee.coverage).toBeCloseTo(5.6375 / 12, 10);
-    expect(summary.isDefault).toBe(false);
+    expect(orderVariants([summary, melee].map((entry) => ({ ...entry }))).map((entry) => entry.label)).toEqual(['Ranged', 'Melee']);
+    // The sentence does not say that "Ranged" fits the bank best, which "Melee" does by the
+    // count of its slots: it says what put it first.
+    expect(result.variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 8, listed: 11, weapon: 'Rune crossbow' }));
+    expect(reasonSentence(result.variantReason)).toBe(
+      "Shown first because Rune crossbow, a weapon the wiki lists for this setup, was found in your synced bank: 8 of 11 slots are filled from the wiki's list.",
+    );
     const neck = setupFor('Vorkath/Strategies', 'Melee', 'mid').slots.neck;
     expect(neck.pick).toMatchObject({ name: 'Salve amulet(ei)', wikiRow: 1 });
     expect(neck.details).toContainEqual(reason('WIKI_EQUIVALENT', { ownedName: 'Salve amulet(ei)', wikiName: 'Salve amulet (e)' }));

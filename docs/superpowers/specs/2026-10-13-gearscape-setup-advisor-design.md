@@ -538,13 +538,15 @@ How the result is used:
 
 ### 8.2 The default variant
 
-When the user has not chosen a variant for the activity, the default is the variant with the highest coverage score.
+When the user has not chosen a variant for the activity, the default is the first variant of this order: what a table is (the demotions below), then whether a weapon of its own list was found, then the coverage score, then the ties.
 
 - **Rank quality.** `q(row, tier) = max(0.1, 1 − 0.2·(row − 1) − 0.05·(tier − 1))` for a pick from the wiki list. A `FILL_STAT` pick counts 0.05. An empty slot counts 0.
 - **Weights.** weapon 3; head, body, legs, neck, cape, hands, shield 1; feet, ring 0.75; ammo 0.5. `special` is not counted.
 - **Coverage.** `Σ w·q / Σ w` over the slots the table lists. The shield is left out when the picked weapon is two-handed. `filled` is the number of slots with a pick from the wiki list and `listed` the number of slots counted.
 - **Demotion.** A variant marked `special` sorts after every variant that is not, whatever its coverage: a table the wiki wrote for a diary task, a speedrun or a pure is never the default, and never the variant the boss list judges gear by, while the activity has a whole table for everyone. It stays in the strip with its mark and opens when the user chooses it. (As first written a special variant lost 0.15 of its coverage; a mid-level bank then opened Zulrah on "Magic (Diary kill)".) Among the others, a variant whose `requires` are `unmet` sorts after every variant whose are not.
+- **A found listed weapon first.** Among the tables that are left on the same footing by the demotions (in the first place the whole tables that are not special and whose requirements are not unmet), a table of which a weapon of its own wiki list was found sorts before every table whose weapon is a fill (`FILL_STAT`, or a special-attack weapon worn as the main weapon, `SPECIAL_MAIN`) or missing. Inside each of the two groups the coverage score decides as before. The reason: the gear of a table is chosen for its weapon, so a setup the wiki wrote around a weapon the player has is better advice than a fuller table worn with a weapon the app had to guess. Where no table has a listed weapon found, nothing changes: coverage decides alone.
 - **Ties.** The better weapon row first, then wiki order.
+- **The boss list** judges gear by the first table of the same order (§13.3).
 - **User choice.** Once the user opens another variant, that choice is stored per account and activity (`account.manual.variantChoice`) and wins from then on.
 
 `variant-rules.json` holds the two small label rules:
@@ -552,7 +554,9 @@ When the user has not chosen a variant for the activity, the default is the vari
 - **Special-purpose labels.** A label containing one of the words diary, speed, speedrun, GM, grandmaster, flinch, flinching, safespot, pure, smuggle marks the variant `special`. The word list is a judgement made from the 146 tab labels and 179 style strings seen.
 - **Variant requirements.** A label containing barrage, burst or ancient gets `requires: quest Desert Treasure I`. The validation script checks that the quest name exists in the quest dataset and disables the rule if it does not.
 
-The rule "best owned weapon row first" was rejected: it falls back to plain wiki order whenever no listed weapon is found, which was the case for 55 of 119 activities with the mid-level test bank. On `K'ril Tsutsaroth/Strategies` it picked "Ranged" (first tab; no listed weapon in any tab) where coverage picks "Melee" (0.42, 8 of 11 slots).
+Two rules about the weapon must be kept apart. The rule "best owned weapon row first" was rejected and stays rejected: it ranked the tables by the weapon row alone and fell back to plain wiki order whenever no listed weapon was found, which was the case for 55 of 119 activities with the mid-level test bank. On `K'ril Tsutsaroth/Strategies` it picked "Ranged" (first tab; no listed weapon in any tab) where coverage picks "Melee" (0.42, 8 of 11 slots). The rule in force asks only whether a listed weapon was found at all. It splits the tables into two groups and leaves the choice inside each to the coverage score, so K'ril still opens on "Melee", and every activity without a found listed weapon opens as it did.
+
+What the rule changes was measured on the saved data when it was built. With the mid-level bank 6 of 67 bosses open on another table, each time leaving a table worn with a whip the wiki does not list for it: King Black Dragon "Melee" → "Crossbow & shield"; Spindel, Venenatis and Vorkath "Melee" → "Ranged" (the Rune crossbow of row 5); Shellbane Gryphon "Melee (POH)" → "Melee" (the whip is row 3 there); The Nightmare "Melee" → "Totems" (the Trident of the Seas of row 5). With the early and the late bank nothing changes, with the edge bank one boss (Brutus "Melee" → "Melee (high level)"). The case that led to the rule: the mid bank's Salve amulet(ei) counts as the Salve amulet (e) of Vorkath's "Melee" table (§6.6), which then fills 9 of 11 slots (0.470) against 8 of 11 for "Ranged" (0.427) and was the default, with a whip as a weapon fill and the caution "None of the wiki's weapons for Melee was found in your synced bank." in the boss list.
 
 ### 8.3 "My bank" selection
 
@@ -746,7 +750,7 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 
 | Code | Params | Provenance | Severity | Sentence |
 | --- | --- | --- | --- | --- |
-| `VARIANT_DEFAULT` | filled, listed | RULE | info | "Shown first because it fits your synced bank best: {filled} of {listed} slots are filled from the wiki's list." With one slot filled: "1 of {listed} slots is filled from the wiki's list." Not emitted when no slot is filled: a table of which the bank fills nothing fits it no better than another, and the setup then carries no variant reason. |
+| `VARIANT_DEFAULT` | filled, listed | RULE | info | "Shown first because it fits your synced bank best: {filled} of {listed} slots are filled from the wiki's list." With one slot filled: "1 of {listed} slots is filled from the wiki's list." Not emitted when no slot is filled: a table of which the bank fills nothing fits it no better than another, and the setup then carries no variant reason. With the optional parameter `weapon`: "Shown first because {weapon}, a weapon the wiki lists for this setup, was found in your synced bank: {filled} of {listed} slots are filled from the wiki's list." This form is used where the table is first by the rule "a found listed weapon first" of §8.2 while another table on the same footing has the higher coverage; "fits your synced bank best" would be false there, and the strip shows the other table with more slots filled. |
 | `VARIANT_USER` | — | ACCOUNT | info | "You chose this setup last time." |
 | `VARIANT_GENERIC` | task | WIKI | info | "The wiki has no gear table for {task}. This is the wiki's general Slayer setup." |
 | `VARIANT_REQUIRES` | requirement, status | RULE | warn | `unmet`: "This setup needs {requirement}, which your account does not have." `unknown`: "This setup needs {requirement}. GearScape does not know whether your account has it." |

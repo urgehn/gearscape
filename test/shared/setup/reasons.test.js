@@ -332,6 +332,17 @@ const SENTENCES = [
     { filled: 1, listed: 1 },
     "Shown first because it fits your synced bank best: 1 of 1 slot is filled from the wiki's list.",
   ],
+  [
+    // The table opens because of its weapon, while another table fills more of its lists.
+    'VARIANT_DEFAULT',
+    { filled: 8, listed: 11, weapon: 'Rune crossbow' },
+    "Shown first because Rune crossbow, a weapon the wiki lists for this setup, was found in your synced bank: 8 of 11 slots are filled from the wiki's list.",
+  ],
+  [
+    'VARIANT_DEFAULT',
+    { filled: 1, listed: 11, weapon: 'Abyssal whip' },
+    "Shown first because Abyssal whip, a weapon the wiki lists for this setup, was found in your synced bank: 1 of 11 slots is filled from the wiki's list.",
+  ],
   ['VARIANT_USER', {}, 'You chose this setup last time.'],
   [
     'VARIANT_GENERIC',
@@ -579,6 +590,7 @@ describe('reasons: the catalogue', () => {
       WIKI_RANK: ['betterNotFound'],
       FILL_STAT: ['other', 'lists', 'cls', 'a', 's', 't', 'metric', 'value', 'noList'],
       KEEP_EMPTY: ['weapon'],
+      VARIANT_DEFAULT: ['weapon'],
       SKIP_NOT_ON_TASK: ['task'],
       INV_MISSING: ['price'],
       REQ_MISSING: ['have'],

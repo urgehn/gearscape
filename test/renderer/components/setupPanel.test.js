@@ -285,8 +285,7 @@ describe('setupPanel (bank)', () => {
     expect(carry).toContain('<span class="setup-item-name">Toxic blowpipe</span>');
     // Nothing is carried where nothing was picked.
     expect(blockOf(draw(setupView('recommended')), 'Carry')).toBeNull();
-    expect(setupView('byDefault').result.special).toEqual([]);
-    expect(blockOf(draw(setupView('byDefault')), 'Carry')).toBeNull();
+    expect(blockOf(draw(setupView('asked')), 'Carry')).toBeNull();
     // Recommended picks nothing, whatever the result holds.
     const recommended = setupView('recommended');
     recommended.result.special = view.result.special;
@@ -331,22 +330,20 @@ describe('setupPanel', () => {
       label: 'Crystal',
       style: 'Crystal',
       special: false,
-      isDefault: false,
       requires: [{ text: 'Song of the Elves', status: 'unmet' }, { text: 'the Hard Desert Diary', status: 'unknown' }, { text: 'Slayer 80', status: 'met' }],
     });
     const buttons = Object.fromEntries(stripButtons(draw(view)).map((button) => [button.match(/data-variant="([^"]*)"/)[1], button]));
     const marks = (button) => [...button.matchAll(/<span class="badge badge-[a-z]+">([^<]*)<\/span>/g)].map((match) => match[1]);
 
     expect(Object.keys(buttons)).toHaveLength(4);
-    // "Melee" is the table the mid bank fits best; the account chose "Ranged", which is on screen.
-    expect(marks(buttons[ranged.id])).toEqual([]);
-    expect(marks(buttons[melee.id])).toEqual(['default', 'special purpose']);
+    expect(marks(buttons[ranged.id])).toEqual(['default']);
+    expect(marks(buttons[melee.id])).toEqual(['special purpose']);
     // Only what the account is known to lack: not what is met, and not what is not known.
     expect(marks(buttons['Vorkath/Strategies#g9'])).toEqual(['needs Song of the Elves']);
     expect(marks(buttons[blowpipe.id])).toEqual(['wiki example']);
 
     // A table that lists one weapon for one part of the fight is marked as a part of a setup.
-    view.variants.push({ ...structuredClone(melee), id: 'Vorkath/Strategies#g8', label: 'Acid phase', style: null, special: false, isDefault: false, partial: true, filled: 1, listed: 1 });
+    view.variants.push({ ...structuredClone(melee), id: 'Vorkath/Strategies#g8', label: 'Acid phase', style: null, special: false, partial: true, filled: 1, listed: 1 });
     const withPart = stripButtons(draw(view));
     expect(marks(withPart.find((button) => button.includes('data-variant="Vorkath/Strategies#g8"')))).toEqual(['part of a setup']);
     expect(withPart.filter((button) => button.includes('>part of a setup</span>'))).toHaveLength(1);
@@ -367,18 +364,12 @@ describe('setupPanel', () => {
   });
 
   it('marks as default the variant that opens by itself, also while another one is on screen', () => {
-    // "Ranged" was asked for and is on screen; "Melee" is what opens by itself.
     const buttons = stripButtons(draw(setupView('asked')));
 
-    expect(buttons[0]).toContain('data-variant="Vorkath/Strategies#g0" aria-pressed="true"');
-    expect(buttons[0]).not.toContain('default');
-    expect(buttons[1]).toContain('data-variant="Vorkath/Strategies#g1" aria-pressed="false"');
-    expect(buttons[1]).toContain('>default</span>');
-    // And with nothing asked for, the default is the one on screen.
-    const byDefault = stripButtons(draw(setupView('byDefault')));
-    expect(byDefault[1]).toContain('aria-pressed="true"');
-    expect(byDefault[1]).toContain('>default</span>');
-    expect(byDefault[0]).toContain('aria-pressed="false"');
+    expect(buttons[0]).toContain('aria-pressed="false"');
+    expect(buttons[0]).toContain('>default</span>');
+    expect(buttons[1]).toContain('aria-pressed="true"');
+    expect(buttons[1]).not.toContain('default');
   });
 
   it('shows no coverage while the bank is unknown', () => {
@@ -441,12 +432,11 @@ describe('setupPanel', () => {
       expect(markup, kind).not.toContain('Shown first because');
       expect(markup, kind).not.toContain('You chose this setup');
     }
-    expect(draw(setupView('byDefault'))).toContain(
-      'Shown first because it fits your synced bank best: 9 of 11 slots are filled from the wiki&#39;s list.',
+    expect(draw(setupView('bank'))).toContain(
+      'Shown first because Rune crossbow, a weapon the wiki lists for this setup, was found in your synced bank: 8 of 11 slots are filled from the wiki&#39;s list.',
     );
     // The stored choice has a line of its own.
-    expect(draw(setupView('bank'))).toContain('You chose this setup last time.');
-    expect(draw(setupView('bank'))).not.toContain('Shown first because');
+    expect(draw(setupViewFor('vorkath', { choice: 'Melee' }))).toContain('You chose this setup last time.');
   });
 
   it('the notes are shown in the order they come in', () => {
@@ -462,13 +452,12 @@ describe('setupPanel', () => {
     const inOrder = drawWith(ALL_NOTES());
     expect(ascending(places(inOrder))).toBe(true);
     // The variant reason stands before them, whatever they are.
-    expect(inOrder).toContain('You chose this setup last time.');
-    expect(inOrder.indexOf('You chose this setup last time.')).toBeLessThan(places(inOrder)[0]);
+    expect(inOrder.indexOf('Shown first because')).toBeLessThan(places(inOrder)[0]);
 
     // The panel sorts nothing: the same notes the other way round are shown the other way round.
     const reversed = drawWith(ALL_NOTES().reverse());
     expect(ascending(places(reversed).reverse())).toBe(true);
-    expect(reversed.indexOf('You chose this setup last time.')).toBeLessThan(Math.min(...places(reversed)));
+    expect(reversed.indexOf('Shown first because')).toBeLessThan(Math.min(...places(reversed)));
   });
 
   it('a file-dated bank gets the catalogue sentence for it, and the panel draws no chip', () => {

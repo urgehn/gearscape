@@ -53,10 +53,7 @@ const reqUnknown = (text) => reason('REQ_UNKNOWN', { text });
 
 // What Vorkath asks: the quest; and what the ladder recommends: Ranged 80 and Defence 75.
 const VORKATH_READY = { quests: finished('Dragon Slayer II'), skills: levels({ ranged: 80, defence: 75 }) };
-// The account of these tests has opened the "Ranged" table of Vorkath, so the list judges its
-// gear by that table. Left to itself the mid bank is judged by "Melee" (see the test below).
-const VORKATH_RANGED = { manual: { variantChoice: { 'boss:vorkath': 'Vorkath/Strategies#g0' } } };
-const vorkath = (more = {}) => readinessFor('vorkath', accountWith({ ...VORKATH_READY, ...VORKATH_RANGED, ...more }));
+const vorkath = (more = {}) => readinessFor('vorkath', accountWith({ ...VORKATH_READY, ...more }));
 
 // Every reason a row holds, wherever it stands.
 const reasonsOf = (row) => [
@@ -98,20 +95,24 @@ describe('readiness', () => {
     expect(vorkath({ bank: bank('mid'), quests: { 'Dragon Slayer II': 'IN_PROGRESS' } }).state).toBe('locked');
   });
 
-  it('Vorkath with the mid bank is judged by the table the bank fits best, whose weapon is a fill', () => {
+  it('Vorkath with the mid bank is judged by the table whose listed weapon was found, not by the fuller one', () => {
     // The mid bank holds a Salve amulet(ei), which counts as the Salve amulet (e) of row 1 of
     // the "Melee" neck list. With it "Melee" fills 9 of 11 slots (coverage 5.6375 of 12, see
-    // golden.test.js) against 8 of 11 for "Ranged" (5.125 of 12), and is the table shown first
-    // and judged by. It lists no melee weapon the bank holds, so the row carries a caution.
+    // golden.test.js) against 8 of 11 for "Ranged" (5.125 of 12). But "Melee" would be worn
+    // with a whip the wiki does not list for it, and "Ranged" holds the Rune crossbow of its
+    // own list: the table with a found listed weapon is the one shown first and judged by.
     const row = readinessFor('vorkath', accountWith({ ...VORKATH_READY, bank: bank('mid') }));
 
-    expect(row.gear).toMatchObject({ variantId: 'Vorkath/Strategies#g1', variant: 'Melee', filled: 9, listed: 11, weapon: { name: 'Abyssal whip', wikiRow: null } });
-    expect(row.gear.coverage).toBeCloseTo(5.6375 / 12, 10);
-    expect(row.cautions).toEqual([reason('GEAR_GAP', { variant: 'Melee' })]);
-    expect(codes(row.positives)).not.toContain('GEAR_OK');
-    expect(row.state).toBe('caution');
-    // The account that opens "Ranged" is judged by that: the Rune crossbow of row 5, and ready.
-    expect(vorkath({ bank: bank('mid') })).toMatchObject({ state: 'ready', cautions: [] });
+    expect(row.gear).toMatchObject({ variantId: 'Vorkath/Strategies#g0', variant: 'Ranged', filled: 8, listed: 11, weapon: { name: 'Rune crossbow', wikiRow: 5 } });
+    expect(row.gear.coverage).toBeCloseTo(5.125 / 12, 10);
+    expect(row.cautions).toEqual([]);
+    expect(row.positives).toContainEqual(reason('GEAR_OK', { filled: 8, listed: 11, weapon: 'Rune crossbow', row: 5 }));
+    expect(row.state).toBe('ready');
+    // An account that chose "Melee" is judged by that: no listed weapon found, a caution.
+    const chosen = readinessFor('vorkath', accountWith({ ...VORKATH_READY, manual: { variantChoice: { 'boss:vorkath': 'Vorkath/Strategies#g1' } }, bank: bank('mid') }));
+    expect(chosen.gear).toMatchObject({ variant: 'Melee', weapon: { name: 'Abyssal whip', wikiRow: null } });
+    expect(chosen.cautions).toEqual([reason('GEAR_GAP', { variant: 'Melee' })]);
+    expect(chosen.state).toBe('caution');
   });
 
   it('locked by a missing quest', () => {
@@ -603,8 +604,7 @@ describe('readiness', () => {
     // A protection the wiki's inventory packs. Vorkath's hold an Extended super antifire and
     // an Extended anti-venom+; the early bank holds no antifire of any kind and only an
     // Antipoison, which does not stand in for venom protection. It has lobsters and a prayer potion.
-    // (Judged by the table it fits best, "Melee": this account has stored no choice.)
-    const early = readinessFor('vorkath', accountWith({ ...VORKATH_READY, bank: bank('early') }));
+    const early = vorkath({ bank: bank('early') });
     const variant = entry('vorkath').activity.variants.find((candidate) => candidate.id === early.gear.variantId);
     const packed = variant.inventories[0].cells.filter((cell) => cell !== null).map((cell) => cell.wikiName);
     expect(packed).toEqual(expect.arrayContaining(['Extended super antifire(4)', 'Extended anti-venom+(4)']));
@@ -624,7 +624,7 @@ describe('readiness', () => {
       bossKeys: { generatedAt: '2026-10-13', rows: tables().bossKeys.rows.filter((row) => row.key === 'vorkath') },
       env: { ...activityEnv(), index: partial },
     });
-    const account = accountWith({ ...VORKATH_READY, ...VORKATH_RANGED, bank: without(bank('mid'), SHARK) });
+    const account = accountWith({ ...VORKATH_READY, bank: without(bank('mid'), SHARK) });
     const ctx = contextFor(account, { index: partial, classIndex: buildClassIndex(tables().consumableClasses, partial) });
     const call = readinessCall(boss, account, [boss]);
 
@@ -809,7 +809,7 @@ describe('readiness', () => {
   it('hard null gives unknown', () => {
     const { bosses } = buildCatalogue({ ...catalogueInput(), bossPage: null, ladder: null });
     const boss = bosses.find((candidate) => candidate.key === 'vorkath');
-    const account = accountWith({ ...VORKATH_READY, ...VORKATH_RANGED, bank: bank('mid') });
+    const account = accountWith({ ...VORKATH_READY, bank: bank('mid') });
     const ctx = contextFor(account);
     const call = readinessCall(boss, account, bosses);
     const whole = reqUnknown("the wiki's requirements for this boss");

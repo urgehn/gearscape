@@ -435,7 +435,7 @@ Parameters per code. Sentences are the ones of §9, word for word. A list parame
 | `VARIANT_UNCHARGED`, `VARIANT_DEGRADED` | item, version | | |
 | `LOW_QTY` | item, qty | | |
 | `AMMO_TIER_UNVERIFIED` | ammo, weapon | | |
-| `VARIANT_DEFAULT` | filled, listed | | numbers; emitted only with a known bank (D22) and only when filled is above 0 |
+| `VARIANT_DEFAULT` | filled, listed | weapon | numbers; emitted only with a known bank (D22) and only when filled is above 0. weapon: the name of the table's weapon, given exactly when the table holds a weapon of its own list and another table on the same footing (partial, special, unmet) without one has a higher coverage; the sentence then names the weapon as the reason instead of "fits your synced bank best". `checkSetup` reports either form where it is not true. |
 | `VARIANT_USER`, `MULTI_STYLE`, `ON_TASK_UNKNOWN`, `WEAR_NOT_CHECKED`, `BANK_UNKNOWN`, `CROSSCHECK_MISMATCH`, `INV_SWITCH`, `INV_GENERIC`, `EXPERIENCE_NONE`, `SLAYER_LAG` | | | |
 | `VARIANT_GENERIC` | task | | |
 | `VARIANT_REQUIRES` | requirement, status | | status `unmet` \| `unknown` |
@@ -1232,8 +1232,12 @@ export function coverageOf(picks, listedSlots, twoHanded) // → { coverage, fil
 export function orderVariants(summaries) // → a new array of the same summary objects, best default first (§8.2)
 // Tables: those with `partial: true` after every other table (F1); then those with `special: true` after
 // every table that is none (R1 of section 11: a special-purpose table is never the default while the activity
-// has a whole table for everyone); then those with an unmet requirement after the others; then coverage;
-// then the weapon row; then wiki order. Examples last.
+// has a whole table for everyone); then those with an unmet requirement after the others; then those whose
+// weapon is no pick from the wiki's list (weapon null, or weapon.wikiRow null: a FILL_STAT or SPECIAL_MAIN
+// weapon) after every table of which a listed weapon was found; then coverage; then the weapon row; then wiki
+// order. Examples last. The key "a listed weapon was found" is the user's ruling of 2026-10-13 (section 11.1):
+// it comes after the three demotions and before the coverage, so coverage still decides inside each of the two
+// groups, and nothing changes where no table has a listed weapon. readinessVariantId() uses the same order.
 ```
 
 ### 5.10 Selection, inventory, setup (tasks 11 and 12)
