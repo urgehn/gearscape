@@ -48,7 +48,8 @@ const rowOf = (hiscores) => {
 
 // What the fixtures hold of the wiki data the table points into. The Boss page, the ladder, the
 // Combat Achievements and the money making guides are whole; the gear pages are the 152 of the
-// 155 that have a weapon list; the monster rows are those of 22 pages.
+// 155 that have a weapon list; the monster rows are those of 150 pages (22 chosen pages, and
+// every monster of 21 Slayer categories).
 const lists = () => ({
   hiscoresNames: ACTIVITIES,
   gearPages: [...new Set(weaponLists().map((list) => list.page_name))],
@@ -113,12 +114,16 @@ describe('boss-keys', () => {
     // and every page the table names for a setup is among the 152 gear pages with a weapon list.
     expect(checkWhole(bossKeys)).toEqual([]);
 
-    // Of the 22 monster pages of the slice, the table names these.
+    // Of the monster pages of the slice, the table names these: 17 of the 22 chosen pages, and
+    // four bosses whose rows came in with their Slayer category (the Alchemical Hydra with
+    // Hydras, the Kalphite Queen with Kalphite, the Shellbane gryphon with Gryphons and Skotizo
+    // with Greater Demons).
     const held = new Set(monsterRows().map((row) => row.page));
     const named = bossKeys.rows.flatMap((row) => row.monsters.map((monster) => monster.page));
     expect(named.filter((page) => held.has(page))).toEqual([
-      'Abyssal Sire', 'Bryophyta', 'Dagannoth Prime', 'Dagannoth Rex', 'Dagannoth Supreme', 'Doom of Mokhaiotl', 'Dusk', 'Dawn', 'Kraken',
-      "K'ril Tsutsaroth", 'Obor', 'Sol Heredit', 'TzKal-Zuk', 'TzTok-Jad', 'Vorkath', 'Yama', 'Zulrah',
+      'Abyssal Sire', 'Alchemical Hydra', 'Bryophyta', 'Dagannoth Prime', 'Dagannoth Rex', 'Dagannoth Supreme', 'Doom of Mokhaiotl', 'Dusk', 'Dawn',
+      'Kalphite Queen', 'Kraken', "K'ril Tsutsaroth", 'Obor', 'Shellbane gryphon', 'Skotizo', 'Sol Heredit', 'TzKal-Zuk', 'TzTok-Jad', 'Vorkath',
+      'Yama', 'Zulrah',
     ]);
   });
 

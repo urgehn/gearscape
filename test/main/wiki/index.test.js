@@ -696,12 +696,13 @@ describe('registry', () => {
   // The app asks for every dataset at start, and the wiki's API is to be asked one request at
   // a time. The two tests below start the six real loaders at once over the fixtures, with
   // limits that fit them: the twelve golden pages with their 53 bucket rows, the item slice
-  // (1820 rows, 1819 ids) and the monster slice (74 rows, 11 categories). The Boss pages, the
-  // money making guides and the Combat Achievements are whole.
+  // (1915 rows, 1914 ids) and the monster slice (281 rows, 32 categories); the tests of those
+  // two loaders show how the figures come about. The Boss pages, the money making guides and
+  // the Combat Achievements are whole.
   const LOADERS = {
     'gear-tables': (http, context) => loadGearTables(http, context, { ...GEAR_LIMITS, minTables: 53, minPages: 12, minAligned: 12 }),
-    'item-index': (http, context) => loadItemIndex(http, context, { ...ITEM_LIMITS, minRows: 1820, minIds: 1819 }),
-    monsters: (http, context) => loadMonsters(http, context, { ...MONSTER_LIMITS, minRows: 74, minCategories: 11 }),
+    'item-index': (http, context) => loadItemIndex(http, context, { ...ITEM_LIMITS, minRows: 1915, minIds: 1914 }),
+    monsters: (http, context) => loadMonsters(http, context, { ...MONSTER_LIMITS, minRows: 281, minCategories: 32 }),
     'boss-pages': (http, context) => loadBossPages(http, context, BOSS_LIMITS),
     'money-making': (http, context) => loadMoneyMaking(http, context, BOSS_LIMITS),
     'combat-achievements': (http, context) => loadCombatAchievements(http, context, BOSS_LIMITS),
@@ -763,7 +764,7 @@ describe('registry', () => {
 
     expect(values['gear-tables'].order).toHaveLength(12);
     expect(Object.values(values['gear-tables'].pages).every((page) => page.aligned)).toBe(true);
-    expect(values['item-index'].rows).toHaveLength(1820);
+    expect(values['item-index'].rows).toHaveLength(1915);
     expect(values.monsters.attributesFrom).toBe('bucket');
     expect(Object.keys(values['boss-pages'])).toEqual(['boss', 'ladder']);
     expect(Object.keys(values['money-making'])).toHaveLength(642);
