@@ -50,7 +50,7 @@ These bind every task. A task that cannot keep one of them stops and reports; it
 
 ### 1.3 Setup Advisor rules
 
-19. Every sentence the Setup Advisor shows comes from the reason catalogue (§9) through `reasonSentence()`. No module composes a sentence. Labels of controls and headings ("From my bank", "Inventory", "Other wiki setups on this page") are UI text, not reasons, and state no fact about the account.
+19. Every sentence the Setup Advisor shows comes from the reason catalogue (§9) through `reasonSentence()`. No module composes a sentence. Labels of controls and headings ("From my bank", "Inventory", "Other inventories on this wiki page") are UI text, not reasons, and state no fact about the account.
 20. Sentences say "not found in your synced bank". No string in `src/` contains "you do not own" or "you don't own".
 21. Every `Reason` carries a provenance (`WIKI`, `RULE`, `ESTIMATE`, `ACCOUNT`) and is created with `reason(code, params)`, which rejects an unknown code and a missing parameter.
 22. Pure logic takes plain data in and returns plain data out: no `Map` or `Set` crosses IPC, no function reads the clock (callers pass `now` or raw timestamps), and building the same thing twice gives the same result.
@@ -1801,7 +1801,14 @@ export function accountDataKey(account) // → string: a digest of what the engi
 //   chosen: { variantId, by: 'default'|'user'|'asked' } | null,   'asked': the caller named a variant that is
 //                                      neither the stored choice nor the default
 //   result: SetupResult | null,        null when a dataset the setup needs is missing
-//   extras: [InventoryResult],         "Other wiki setups on this page"
+//   extras: [InventoryResult & { from: string|null }],   otherInventories(ctx, call, mode) of buildSetup.js: the
+//                                      inventories of the page that fit no table and no loadout (from null), and
+//                                      for a variant without an inventory of its own those of the example
+//                                      loadouts (from: the example's label). Shown under "Inventories on this
+//                                      wiki page" / "Other inventories on this wiki page", all open (R4).
+//   taskSwitch: boolean,               canBeTask(entry) of bosses/onTask.js (a slayerTaskName or a Slayer
+//                                      category) and listsTaskOnly(ctx, variant) of buildSetup.js: only then
+//                                      does the panel draw the switch (finding 16). false without a result.
 //   unusable: [itemId],                account.manual.unusable (a copy)
 //   missing: [datasetName]             the setup datasets with no copy at all, list datasets first, prices last;
 //                                      'item-index' here means result's inventories are not annotated (D23)

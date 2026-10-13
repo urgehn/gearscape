@@ -165,7 +165,9 @@ function notesOf(view, state) {
   const afterNeeds = codes.findIndex((code) => code !== 'VARIANT_REQUIRES');
   const switchAt = taskAt !== -1 ? taskAt + 1 : afterNeeds === -1 ? notes.length : afterNeeds;
   const switchedOn = state.onTask === true;
-  const taskSwitch = context.onTask !== true || switchedOn
+  // Drawn only where it switches something: the boss can be a Slayer task and the table on
+  // screen lists an item that works on a task alone. The main process says so.
+  const taskSwitch = view.taskSwitch === true && (context.onTask !== true || switchedOn)
     ? html`<button type="button" class="setup-seg" data-action="setup-on-task" aria-pressed="${pressed(switchedOn)}">${ON_TASK_SWITCH}</button>`
     : '';
 
@@ -305,11 +307,23 @@ function inventoryBlock(inventories, state) {
   }${inventoryGrid(inventories[tab], state.now)}`);
 }
 
-function extrasBlock(extras, now) {
+// The name an inventory of the page stands under: that of the wiki example it belongs to,
+// with its own where that says more, or its own alone.
+function extraLabel(extra) {
+  const label = isText(extra?.label) ? extra.label : '';
+  if (!isText(extra?.from)) return label;
+  return `Wiki example: ${extra.from}${label !== '' && label.toLowerCase() !== extra.from.toLowerCase() ? ` \u00b7 ${label}` : ''}`;
+}
+
+// The inventories of the wiki page that are not the variant's own (amendment 16.5): every one
+// in full, one below the other, annotated like the variant's. Nothing here is folded away or
+// put behind a tab: an inventory the page packs must not be missed. hasOwn: whether the
+// variant has an inventory of its own above, which these are then "other" than.
+function extrasBlock(extras, hasOwn, now) {
   if (extras.length === 0) return '';
   return block(
-    'Other wiki setups on this page',
-    extras.map((extra) => html`<div class="setup-label">${extra?.label ?? ''}</div>${inventoryGrid(extra, now)}`),
+    hasOwn ? 'Other inventories on this wiki page' : 'Inventories on this wiki page',
+    extras.map((extra) => html`<div class="setup-label">${extraLabel(extra)}</div>${inventoryGrid(extra, now)}`),
   );
 }
 
@@ -343,6 +357,6 @@ export function setupPanel(view, state) {
     ${carryBlock(result)}
     ${listOf(result.loadouts).map(loadoutBlock)}
     ${inventoryBlock(listOf(result.inventories), panelState)}
-    ${extrasBlock(listOf(view.extras), now)}
+    ${extrasBlock(listOf(view.extras), listOf(result.inventories).length > 0, now)}
   </div>`;
 }

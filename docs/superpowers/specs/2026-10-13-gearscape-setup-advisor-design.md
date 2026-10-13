@@ -526,7 +526,7 @@ In a rough classification of the 2,456 footnotes, about 1,700 fall under "anythi
 How the result is used:
 
 - `unmet` removes the item from the candidates and records a skip reason.
-- `unknown` on `onTask` is treated as `unmet`. The setup carries the note `ON_TASK_UNKNOWN`, and the view offers a switch "I am on a Slayer task for this boss" that sets `onTask` for that view until the app closes.
+- `unknown` on `onTask` is treated as `unmet`. The setup carries the note `ON_TASK_UNKNOWN`, and the view offers a switch "I am on a Slayer task for this boss" that sets `onTask` for that view until the app closes. The switch is drawn only where it changes something: the boss can be a Slayer task (it has a boss task of its own or one of its monsters belongs to a Slayer category) and the variant on screen lists an item that works on a task alone. A raid, Wintertodt or a table without a Slayer helmet shows none.
 - `unknown` on any other condition keeps the item as a candidate and adds the note or condition text to its details.
 - A variant whose `requires` evaluate to `unmet` is demoted (§8.2). `unknown` does not demote it.
 
@@ -1139,6 +1139,8 @@ Equipment the account lacks is always named as items. The list shows no DPS figu
 
 Rows are ordered by state (`ready`, `caution`, `unknown`, `locked`), then by ladder tier (Easy, Medium, Hard, Elite, Master, Grandmaster; bosses without a tier last), then by name. The default view shows `ready` and `caution` rows expanded and the other two states collapsed under "Not yet". Filters: state, ladder tier, and "no kills recorded".
 
+Every row opens its boss, with a button that reads "Setup" where the wiki has a gear table and "Details" where it has none. A collapsed row lists every blocker and every unknown, each sentence once: one reason alone hid the others (Kraken showed the Slayer level and not the missing task). The page of a boss shows all four lists of §13.3 under their headings whether or not they hold anything and whether or not the boss has a setup; an empty list reads "None".
+
 ### 13.5 Experience
 
 `kc` is the higher of the hiscores activity and the RuneLite kill count. When neither source has the boss, the line is `EXPERIENCE_NONE`; the wording "no kills recorded" is true whether the count is zero or below what the hiscores list. `pb` is the RuneLite best time.
@@ -1255,6 +1257,13 @@ Each slot shows the wiki rows as in §8.7. Nothing is collapsed except long note
 ### 16.5 Inventory
 
 The inventory is drawn as the wiki's 4 by 7 grid in wiki order. Each cell shows the item icon (the chosen substitute's icon when one was chosen), a status mark (found, partly found, other dose, substitute, placeholder, not found, not matched) and, on hover or expand, the reason sentence. Under the grid: required-item lines, one aggregated line per item with have and need, and the rune pouch lines. The generic checklist is drawn as a list, never as a grid.
+
+**No inventory of the page is out of sight.** The inventories and example loadouts that §5.7 pairs with a variant are shown with it. Below them, under a plain heading, stand the inventories of the page that are not the variant's own, each in full and annotated like the variant's, one under the other, none folded away or put behind a tab:
+
+- the inventories that fit no gear table and belong to no loadout, always;
+- for a variant that has no inventory of its own, the inventories of the wiki's example loadouts, each under "Wiki example: {label of the example}" (and the inventory's own name where it differs). All four gear tables of `Zulrah/Strategies` are such variants: the page packs its five inventories with five example loadouts, and before this rule a player who opened Zulrah saw no inventory at all.
+
+The heading is "Inventories on this wiki page" where the variant has none of its own and "Other inventories on this wiki page" where it has. A variant that has an inventory does not repeat those of the examples: they stand in the strip as "wiki example" and open with one click. These inventories are annotated as inventories of no variant, so nothing of a table's special-attack list stands in for a cell.
 
 ### 16.6 Setup-level notes
 

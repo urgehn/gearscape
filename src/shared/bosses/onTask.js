@@ -14,6 +14,13 @@ const key = (text) => (isText(text) ? tidy(text).toLowerCase().replace(/^the /, 
 // A task is "Blue dragons" where the wiki's category is "Blue Dragons", and a singular may meet a plural.
 const singular = (name) => name.replace(/s$/, '');
 
+// entry: a BossEntry. → whether the boss can be a Slayer task at all: it has a boss task of
+// its own, or one of its monsters belongs to a Slayer category. A raid or a skilling boss is
+// neither, and the switch "I am on a Slayer task for this boss" has nothing to say there.
+export function canBeTask(entry) {
+  return isText(entry?.slayerTaskName) || (Array.isArray(entry?.categories) && entry.categories.some(isText));
+}
+
 // entry: a BossEntry; read are name, slayerTaskName and categories. slayerValue: the value of
 // the account's slayer section, null when the account has none.
 // → { onTask: true|false|'unknown', taskName: string|null, category: string|null }

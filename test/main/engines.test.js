@@ -1023,7 +1023,7 @@ describe('engines', () => {
     expect(second.result).toBe(first.result);
     expect(second).toEqual(first);
 
-    expect(Object.keys(first)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'unusable', 'missing']);
+    expect(Object.keys(first)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing']);
     expect(first).toMatchObject({ accountId: id, mode: 'bank', extras: [], unusable: [], missing: [] });
     expect(first.activity).toEqual({
       id: VORKATH,
@@ -1164,6 +1164,7 @@ describe('engines', () => {
       chosen: null,
       result: null,
       extras: [],
+      taskSwitch: false,
       unusable: [ABYSSAL_WHIP],
       missing: [],
     });
@@ -1180,6 +1181,33 @@ describe('engines', () => {
     expect(await engines.setup(id)).toBeNull();
   });
 
+  it('setup() gives a table without an inventory those of the wiki\'s example loadouts, and says where the on-task switch counts', async () => {
+    const { engines, id } = world();
+
+    // No table of Zulrah has an inventory; five example loadouts of the page have one each.
+    const zulrah = await engines.setup(id, ask('boss:zulrah'));
+    expect(zulrah.result.inventories).toEqual([]);
+    expect(zulrah.extras.map((extra) => extra.from)).toEqual(['Max Magic & Ranged', 'Void Mage and Ranged', 'Magic Only', 'Ranged Only', 'Melee Only']);
+    for (const extra of zulrah.extras) expect(extra).toMatchObject({ source: 'wiki', annotated: true, why: null });
+    // The same answer for the same setup.
+    expect((await engines.setup(id, ask('boss:zulrah'))).extras).toBe(zulrah.extras);
+    // An example that is open shows its own inventory, not those of the others.
+    const example = zulrah.variants.find((variant) => variant.kind === 'example' && variant.label === 'Magic Only');
+    const opened = await engines.setup(id, { activityId: 'boss:zulrah', variantId: example.id });
+    expect(opened.result.inventories).toHaveLength(1);
+    expect(opened.extras).toEqual([]);
+    // A table that has its inventory gets no other: Vorkath.
+    expect((await engines.setup(id, ask(VORKATH))).extras).toEqual([]);
+
+    // Zulrah can be a Slayer task and its tables list a Slayer helmet (i): the switch counts.
+    expect(zulrah.taskSwitch).toBe(true);
+    expect(opened.taskSwitch).toBe(false);
+    // Vorkath's "Ranged" table lists nothing that works on a task alone, its "Melee" table does; a raid is never a task.
+    expect((await engines.setup(id, { activityId: VORKATH, variantId: VORKATH_RANGED })).taskSwitch).toBe(false);
+    expect((await engines.setup(id, { activityId: VORKATH, variantId: VORKATH_MELEE })).taskSwitch).toBe(true);
+    expect((await engines.setup(id, ask('boss:chambers-of-xeric'))).taskSwitch).toBe(false);
+  });
+
   it('setup() gives the inventories of the page that fit no gear table as extras', async () => {
     const { engines, id, settings } = world();
 
@@ -1188,7 +1216,7 @@ describe('engines', () => {
     const recommended = await engines.setup(id, ask('boss:yama'));
 
     expect(inBankMode.extras).toHaveLength(1);
-    expect(inBankMode.extras[0]).toMatchObject({ source: 'wiki', annotated: true, why: null });
+    expect(inBankMode.extras[0]).toMatchObject({ source: 'wiki', annotated: true, why: null, from: null });
     expect(inBankMode.extras[0].cells).toHaveLength(28);
     expect(inBankMode.extras[0].cells.filter(Boolean).every((cell) => cell.status !== null)).toBe(true);
     // Recommended replaces nothing.
@@ -1428,8 +1456,13 @@ describe('engines', () => {
     });
     const { engines, id, settings } = world();
 
-    // Of the eleven bosses only Yama's page has one.
-    expect(await engines.selfCheck(id)).toEqual(['boss:yama other setups recommended: the setup could not be built: planted fault']);
+    // Every boss whose pages hold an inventory outside the gear tables: one that fits no table
+    // and no loadout (only Yama's page has one), or that of an example loadout.
+    const outside = fx.catalogue().bosses.filter(({ activity }) => activity
+      && (activity.extras.length > 0 || activity.variants.some((variant) => variant.kind === 'example' && variant.inventories.length > 0)));
+    expect(outside.map((boss) => boss.key)).toContain('yama');
+    expect(outside.length).toBeGreaterThan(1);
+    expect(sorted(await engines.selfCheck(id))).toEqual(sorted(outside.map((boss) => `boss:${boss.key} other setups recommended: the setup could not be built: planted fault`)));
     settings.mode = 'recommended';
     await expect(engines.setup(id, ask('boss:yama'))).rejects.toThrow('planted fault');
     settings.mode = 'bank';

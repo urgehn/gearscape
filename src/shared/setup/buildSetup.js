@@ -133,6 +133,33 @@ function variantReasonOf(ctx, call) {
 // that order is written; the panel shows the list as it is. selection: of bank mode; null
 // where nothing was picked, which is in Recommended mode, for an example loadout and while the
 // bank is unknown.
+// Whether the lists of a variant hold an item that works on a Slayer task alone (a Slayer
+// helmet, a black mask): only then does it matter to the setup whether the account is on task.
+export function listsTaskOnly(ctx, variant) {
+  const { conditionIndex } = ctx;
+  return conditionIndex !== null && conditionIndex !== undefined && Object.values(variant?.gear?.slots ?? {})
+    .some((cells) => altsOf(cells).some((alt) => alt.ref.itemIds.some((id) => conditionIndex.isTaskHeadgear(id))));
+}
+
+// What a setup shows below the inventories of its own variant (amendment 16.5), so that an
+// inventory the wiki page packs is never out of sight:
+//   - the inventories of the page that fit no gear table and belong to no loadout, always;
+//   - for a variant that has no inventory of its own, those of the wiki's example loadouts
+//     (the other ones, when the variant is an example itself).
+// ctx, call: the pair of context.js; call.variant is the variant on screen. mode: as buildSetup.
+// → [InventoryResult & { from: string|null }]: from is the label of the example the inventory
+//   belongs to, null for one that belongs to none. Each is annotated as an inventory of no
+//   variant: nothing of a table's special-attack list stands in for a cell.
+export function otherInventories(ctx, call, mode) {
+  const { activity, variant } = call;
+  const forNone = { ...call, variant: null };
+  const annotate = (grid, from) => ({ ...annotateInventory(grid, ctx, forNone, { mode, special: [] }), from });
+  const loose = listOf(activity?.extras).map((grid) => annotate(grid, null));
+  if (listOf(variant?.inventories).length > 0) return loose;
+  const examples = listOf(activity?.variants).filter((entry) => entry.kind === 'example' && entry.id !== variant?.id);
+  return [...loose, ...examples.flatMap((entry) => listOf(entry.inventories).map((grid) => annotate(grid, entry.label)))];
+}
+
 function notesOf(ctx, call, mode, selection) {
   const { activity, variant } = call;
   const { ownership, conditionIndex } = ctx;
@@ -145,8 +172,7 @@ function notesOf(ctx, call, mode, selection) {
   }
 
   // Said only where it changes something: the lists hold an item that works on a task alone.
-  const taskOnly = conditionIndex !== null && Object.values(variant.gear?.slots ?? {})
-    .some((cells) => altsOf(cells).some((alt) => alt.ref.itemIds.some((id) => conditionIndex.isTaskHeadgear(id))));
+  const taskOnly = listsTaskOnly(ctx, variant);
   // A task set by hand has no name of its own: it is a task for this activity.
   const taskName = [task.taskName, task.category, activity.title].find(isText);
   if (taskOnly && task.onTask === true && taskName !== undefined) notes.push(reason('ON_TASK', { task: taskName }));

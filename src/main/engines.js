@@ -15,17 +15,17 @@ import { sectionValue } from '../shared/account.js';
 import { parseBossPage } from '../shared/bosses/bossPage.js';
 import { buildCatalogue } from '../shared/bosses/catalogue.js';
 import { parseLadder } from '../shared/bosses/ladder.js';
-import { bossOnTask } from '../shared/bosses/onTask.js';
+import { bossOnTask, canBeTask } from '../shared/bosses/onTask.js';
 import { buildReadiness, killCount, sortReadiness } from '../shared/bosses/readiness.js';
 import { buildItemIndex } from '../shared/items/index.js';
 import { buildOwnedPool } from '../shared/items/owned.js';
 import { resolveItemSets } from '../shared/items/ownership.js';
 import { buildWikiItemIndex, resolveGroups, resolveName } from '../shared/items/wikiIndex.js';
-import { buildSetup, checkSetup, defaultVariantId, summariseVariants } from '../shared/setup/buildSetup.js';
+import { buildSetup, checkSetup, defaultVariantId, listsTaskOnly, otherInventories, summariseVariants } from '../shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../shared/setup/conditions.js';
 import { createSetupContext } from '../shared/setup/context.js';
 import { buildWeaponOrder, resolveStaffOrder } from '../shared/setup/fill.js';
-import { annotateInventory, buildClassIndex, checkInventory } from '../shared/setup/inventory.js';
+import { buildClassIndex, checkInventory } from '../shared/setup/inventory.js';
 import { parsePage } from '../shared/setup/page.js';
 
 // The slot names of equipment.json, in the order the gear grid shows them.
@@ -441,7 +441,11 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // → SetupView | null (no such account, or no boss with that activity id)
   //   { accountId, activity: { id, kind, title, pages: [{ title, role, revid, checkedAt, stale }] }, mode,
   //     variants: [VariantSummary], chosen: { variantId, by: 'default'|'user'|'asked' } | null,
-  //     result: SetupResult|null, extras: [InventoryResult], unusable: [itemId], missing: [datasetName] }
+  //     result: SetupResult|null, extras: [InventoryResult & { from }], taskSwitch: boolean,
+  //     unusable: [itemId], missing: [datasetName] }
+  // extras: the inventories of the wiki page that are shown below those of the variant, from
+  //   otherInventories(). taskSwitch: whether the switch "I am on a Slayer task for this boss"
+  //   changes anything: the boss can be a Slayer task and the variant lists a task-only item.
   // The variant is the one asked for when the activity has it, else the one the account chose,
   // else the default. onTask true is the switch "I am on a Slayer task for this boss". A boss
   // without a setup (the wiki has no gear table for it, or the data is missing) has result null.
@@ -470,6 +474,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       chosen: null,
       result: null,
       extras: [],
+      taskSwitch: false,
       unusable: [...listOf(account.manual?.unusable)],
       missing: SETUP_DATASETS.filter((name) => !data[name]),
     };
@@ -510,9 +515,10 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       variants: summaries,
       chosen: { variantId: variant.id, by },
       result: once(JSON.stringify([entry.key, variant.id, mode, switched]), () => buildSetup(ctx, { ...task, variant, summaries }, mode)),
-      // The inventories of the page that fit no gear table: they belong to no variant.
-      extras: once(JSON.stringify([entry.key, mode]), () =>
-        activity.extras.map((grid) => annotateInventory(grid, ctx, { ...task, variant: null }, { mode, special: [] }))),
+      // The inventories of the page that are not the variant's own. A variant that has an
+      // inventory gets those that belong to no variant, which are the same for all of them.
+      extras: once(JSON.stringify([entry.key, mode, variant.inventories.length > 0 ? null : variant.id]), () => otherInventories(ctx, { ...task, variant }, mode)),
+      taskSwitch: canBeTask(entry) && listsTaskOnly(built.ctx, variant),
     };
   }
 
@@ -585,9 +591,13 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       for (const mode of SETUP_MODES) {
         check(
           `${activity.id} other setups ${mode}`,
-          () => activity.extras.map((grid) => annotateInventory(grid, ctx, forNone, { mode, special: [] })),
-          (results) => results.flatMap((result, i) =>
-            checkInventory(result, activity.extras[i], ctx, forNone, mode).map((problem) => `inventory ${i + 1}, ${problem}`)),
+          () => otherInventories(ctx, forNone, mode),
+          (results) => {
+            // With no variant on screen: the inventories of no variant, then those of the examples.
+            const grids = [...activity.extras, ...activity.variants.filter((variant) => variant.kind === 'example').flatMap((variant) => variant.inventories)];
+            if (results.length !== grids.length) return [`${results.length} other inventories, the pages have ${grids.length}`];
+            return results.flatMap((result, i) => checkInventory(result, grids[i], ctx, forNone, mode).map((problem) => `inventory ${i + 1}, ${problem}`));
+          },
         );
       }
       await yieldImpl();

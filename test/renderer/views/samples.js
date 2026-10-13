@@ -4,13 +4,14 @@
 // The boss list and the setups are not written by hand: they are built from the fixtures of
 // the Setup Advisor with the same shared modules the main process uses, so a sample has the
 // shape and the sentences the app would send.
+import { canBeTask } from '../../../src/shared/bosses/onTask.js';
 import { buildReadiness, sortReadiness } from '../../../src/shared/bosses/readiness.js';
 import { buildWikiItemIndex } from '../../../src/shared/items/wikiIndex.js';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
-import { buildSetup, defaultVariantId, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
+import { buildSetup, defaultVariantId, listsTaskOnly, otherInventories, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
 import { resolveStaffOrder } from '../../../src/shared/setup/fill.js';
-import { annotateInventory, buildClassIndex } from '../../../src/shared/setup/inventory.js';
+import { buildClassIndex } from '../../../src/shared/setup/inventory.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
 import { SKILLS } from '../../../src/shared/skills.js';
 import * as fx from '../../shared/setup/data.js';
@@ -340,7 +341,7 @@ function fixtureAccount(sections, options) {
 
 // The SetupView the main process answers for one activity, put together as engines.js does.
 // variant: the label of the variant asked for; null for the stored choice, else the default.
-function viewOf({ activity, ctx, account, call, variant = null, mode = 'bank', missing = [] }) {
+function viewOf({ activity, ctx, account, call, variant = null, mode = 'bank', missing = [], boss = fx.entry('vorkath') }) {
   const summaries = summariseVariants(ctx, call);
   const shown = defaultVariantId(activity, summaries, account);
   const chosen = variant === null ? activity.variants.find((entry) => entry.id === shown.variantId) : fx.variantNamed(activity, variant);
@@ -357,7 +358,8 @@ function viewOf({ activity, ctx, account, call, variant = null, mode = 'bank', m
     variants: summaries,
     chosen: { variantId: chosen.id, by: shown.by === 'user' && shown.variantId === chosen.id ? 'user' : isDefault ? 'default' : 'asked' },
     result: buildSetup(ctx, { ...call, variant: chosen, summaries }, mode),
-    extras: activity.extras.map((grid) => annotateInventory(grid, ctx, { ...call, variant: null }, { mode, special: [] })),
+    extras: otherInventories(ctx, { ...call, variant: chosen }, mode),
+    taskSwitch: canBeTask(boss) && listsTaskOnly(ctx, chosen),
     unusable: [...account.manual.unusable],
     missing,
   };
@@ -385,7 +387,7 @@ export function setupViewFor(bossKey, { bank = 'mid', bankSource = 'exporter', v
     const own = fx.readinessCall(boss, account);
     // The switch, as the main process applies it.
     const call = onTask === true ? { ...own, taskCtx: { onTask: true, taskName: boss.name, category: null } } : own;
-    return viewOf({ activity, ctx: fx.contextFor(account), account, call, variant, mode });
+    return viewOf({ activity, ctx: fx.contextFor(account), account, call, variant, mode, boss });
   });
 }
 

@@ -516,14 +516,34 @@ describe('setupPanel', () => {
     expect(draw(several)).toContain('Some wiki data is not downloaded yet: Item names, Grand Exchange prices, slayer-tasks. Parts of');
   });
 
+  it('the on-task switch is drawn only where it switches something', () => {
+    const view = setupViewFor('zulrah');
+    // Zulrah can be a Slayer task and its tables list a Slayer helmet (i).
+    expect(view.taskSwitch).toBe(true);
+    expect(count(draw(view), 'setup-on-task')).toBe(1);
+    // Vorkath can be one too, but its tables list nothing that works on a task alone.
+    expect(setupView('bank').taskSwitch).toBe(false);
+    expect(draw(setupView('bank'))).not.toContain('setup-on-task');
+
+    // A boss that can be no task, or a table that lists nothing for a task: no switch.
+    for (const value of [false, undefined, null, 'true', 1]) {
+      expect(count(draw({ ...view, taskSwitch: value }), 'setup-on-task'), String(value)).toBe(0);
+    }
+    // Chambers of Xeric is never a Slayer task.
+    expect(setupViewFor('chambers-of-xeric').taskSwitch).toBe(false);
+    expect(draw(setupViewFor('chambers-of-xeric'))).not.toContain('setup-on-task');
+    // An example loadout has no lists, so nothing in it depends on a task.
+    expect(setupView('example').taskSwitch).toBe(false);
+  });
+
   it('the on-task switch appears while the account is not on task', () => {
     const button = (pressed) => `<button type="button" class="setup-seg" data-action="setup-on-task" aria-pressed="${pressed}">${ON_TASK_SWITCH}</button>`;
 
     // On another task: no line about the task, and the switch at the place of one.
-    const off = draw(setupView('bank'));
+    const off = draw(setupViewFor('zulrah'));
     expect(off).toContain(button('false'));
-    expect(off).toContain('You chose this setup last time.');
-    expect(off.indexOf(button('false'))).toBeGreaterThan(off.indexOf('You chose this setup last time.'));
+    expect(off).toContain('Shown first because');
+    expect(off.indexOf(button('false'))).toBeGreaterThan(off.indexOf('Shown first because'));
     expect(off.indexOf(button('false'))).toBeLessThan(off.indexOf('Level and quest requirements'));
 
     // Task not known: the switch stands next to the line that says so.
@@ -543,7 +563,7 @@ describe('setupPanel', () => {
   });
 
   it('puts the switch behind what the setup needs when no line speaks of the task', () => {
-    const view = setupView('bank');
+    const view = setupViewFor('zulrah');
     view.result.notes.unshift(reason('VARIANT_REQUIRES', { requirement: 'Song of the Elves', status: 'unmet' }));
     const markup = draw(view);
 
@@ -552,7 +572,7 @@ describe('setupPanel', () => {
   });
 
   it.each([[{ vorkath: true }], ['true'], [1], [[]], [false], [undefined]])('the on-task switch is pressed only for state.onTask === true: %j', (onTask) => {
-    const markup = draw(setupView('bank'), { onTask });
+    const markup = draw(setupViewFor('zulrah'), { onTask });
 
     expect(markup).toContain('data-action="setup-on-task" aria-pressed="false"');
     expect(markup).not.toContain('data-action="setup-on-task" aria-pressed="true"');
@@ -684,14 +704,56 @@ describe('setupPanel', () => {
     expect(blockOf(draw(setupViewFor('zulrah')), 'Inventory')).toBeNull();
   });
 
-  it('lists the other wiki setups of the page under their labels', () => {
+  it('lists the inventories of the page that belong to no gear table below the setup, under a plain heading', () => {
     const view = setupViewFor('yama');
-    const others = blockOf(draw(view), 'Other wiki setups on this page');
+    const others = blockOf(draw(view), 'Other inventories on this wiki page');
 
-    expect(view.extras.map((extra) => extra.label)).toEqual(['Oathplate/Harmony']);
+    // The table shown has an inventory of its own, so only the one that fits no table and no loadout is added.
+    expect(view.result.inventories.map((inventory) => inventory.label)).toEqual(['Melee']);
+    expect(view.extras.map((extra) => [extra.label, extra.from])).toEqual([['Oathplate/Harmony', null]]);
     expect(others).toContain('<div class="setup-label">Oathplate/Harmony</div>');
     expect(count(others, '<div class="inv-grid')).toBe(1);
-    expect(blockOf(draw(setupView('bank')), 'Other wiki setups on this page')).toBeNull();
+    expect(blockOf(draw(setupView('bank')), 'Other inventories on this wiki page')).toBeNull();
+    expect(blockOf(draw(setupView('bank')), 'Inventories on this wiki page')).toBeNull();
+  });
+
+  it.each(['bank', 'recommended'])('a table without an inventory of its own shows those of the wiki\'s example setups, open and annotated: %s', (mode) => {
+    // No gear table of Zulrah has an inventory; the page packs five, each with an example loadout.
+    const view = setupViewFor('zulrah', { mode });
+    const markup = draw(view);
+    const others = blockOf(markup, 'Inventories on this wiki page');
+
+    expect(view.result.inventories).toEqual([]);
+    expect(blockOf(markup, 'Inventory')).toBeNull();
+    expect(view.extras.map((extra) => [extra.from, extra.label])).toEqual([
+      ['Max Magic & Ranged', 'Zulrah (max hybrid)'],
+      ['Void Mage and Ranged', 'Zulrah (hybrid)'],
+      ['Magic Only', 'Zulrah (magic)'],
+      ['Ranged Only', 'Zulrah (ranged)'],
+      ['Melee Only', 'Zulrah (melee)'],
+    ]);
+    // Each under the name of its example and its own, all five on screen at once.
+    expect(others).toContain('<div class="setup-label">Wiki example: Max Magic &amp; Ranged \u00b7 Zulrah (max hybrid)</div>');
+    expect(count(others, '<div class="setup-label">Wiki example: ')).toBe(5);
+    expect(count(others, '<div class="inv-grid')).toBe(5);
+    // Nothing of it stands behind a control: no tab, no fold.
+    expect(others).not.toContain('<details');
+    expect(others).not.toContain('<button');
+    // Annotated against the bank, as the inventory of a table is.
+    for (const extra of view.extras) {
+      expect(extra).toMatchObject({ annotated: true, why: null });
+      expect(extra.cells.filter(Boolean).every((cell) => cell.status !== null)).toBe(true);
+    }
+    expect(count(others, 'class="inv-cell inv-owned')).toBeGreaterThan(0);
+    // The heading does not say "Other" where there is no first one.
+    expect(blockOf(markup, 'Other inventories on this wiki page')).toBeNull();
+  });
+
+  it('an example setup that is open shows its own inventory and not those of the others', () => {
+    const view = setupViewFor('zulrah', { variant: 'Magic Only' });
+
+    expect(view.result.inventories.map((inventory) => inventory.label)).toEqual(['Zulrah (magic)']);
+    expect(view.extras).toEqual([]);
   });
 
   it('without a result it says the data is missing and lists the datasets', () => {
