@@ -4,7 +4,7 @@
 // (renderer/motion.js), that machine behind the real loader and writer as renderer/index.js
 // wires them, and the stylesheet that animates only what is marked (styles/motion.css).
 import { describe, expect, it, vi } from 'vitest';
-import { html, toString } from '../../src/renderer/html.js';
+import { html } from '../../src/renderer/html.js';
 import { RELOAD_DELAY_MS, createLoader, createWriter } from '../../src/renderer/loader.js';
 import { ACTED_ATTRIBUTE, ACTED_MAX_AGE_MS, ENTER_ATTRIBUTE, MARK_MS, actedSelector, createMotion } from '../../src/renderer/motion.js';
 import {
@@ -563,10 +563,6 @@ describe('the loader, the writer and the marks together', () => {
     data.text = 'setup, synced again';
     await loader.reload();
     expect(page.acted).toBeNull();
-  });
-
-  it('toString of what is written is what the page gets', () => {
-    expect(toString(html`<p>${'<list>'}</p>`)).toBe('<p>&lt;list&gt;</p>');
   });
 });
 

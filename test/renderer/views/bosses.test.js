@@ -835,7 +835,7 @@ describe('bosses view', () => {
 
       const none = render({ list, setup: null }, { query: 'no such boss' });
       expect(counted(none)).toBe('0 of 71');
-      expect(none).toContain(`<div class="empty-title">No boss matches</div><div class="empty-desc">No boss is found by &quot;no such boss&quot;.</div>${clear}`);
+      expect(none).toContain(`<div class="empty-title">No boss matches</div><div class="empty-desc">Nothing was found for &quot;no such boss&quot;.</div>${clear}`);
       expect(none).not.toContain('boss-row');
       // The box still holds the text, and the filters are still there to be changed.
       expect(none).toContain(`${BOX}no such boss"></div>`);
@@ -843,7 +843,7 @@ describe('bosses view', () => {
 
       // Found by the search but left out by a filter: the message names both.
       const filtered = render({ list, setup: null }, { query: 'vorkath', filter: { tier: 'Easy' } });
-      expect(filtered).toContain(`<div class="empty-desc">No boss is found by &quot;vorkath&quot; with the filters above.</div>${clear}`);
+      expect(filtered).toContain(`<div class="empty-desc">Nothing was found for &quot;vorkath&quot; with the filters above.</div>${clear}`);
       // Filters alone that leave nothing have nothing to clear here.
       const filters = render({ list: listWith(fourRows()), setup: null }, { filter: { state: 'ready', tier: 'Easy' } });
       expect(filters).toContain('<div class="empty-desc">No boss of the list matches the filters above.</div></div>');
@@ -935,7 +935,7 @@ describe('bosses view', () => {
 
       expect(markup).not.toContain(HOSTILE);
       expect(markup).toContain(`value="${HOSTILE_ESCAPED}"`);
-      expect(markup).toContain(`No boss is found by &quot;${HOSTILE_ESCAPED}&quot;.`);
+      expect(markup).toContain(`Nothing was found for &quot;${HOSTILE_ESCAPED}&quot;.`);
     });
   });
 

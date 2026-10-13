@@ -39,7 +39,6 @@
   --accent: var(--gold);
   --accent-bright: var(--gold-light);
   --accent-soft: rgba(200, 155, 60, 0.13);
-  --accent-faint: rgba(200, 155, 60, 0.06);
   --accent-line: rgba(214, 168, 68, 0.6);
   --accent-glow: 0 0 0 1px rgba(232, 186, 80, 0.2), 0 0 14px rgba(232, 170, 60, 0.2);
   --accent-glow-strong: 0 0 0 1px rgba(232, 186, 80, 0.35), 0 0 20px rgba(232, 170, 60, 0.32);
@@ -788,7 +787,11 @@ input[type="radio"]:disabled {
   letter-spacing: 0.03em;
 }
 
+/* The four states of a boss, each in its colour. */
+.badge-green { color: var(--state-ready); }
+.badge-orange { color: var(--state-caution); }
 .badge-red { color: var(--state-locked); }
+.badge-muted { color: var(--state-unknown); }
 /* The accent on its own tint needs its brighter form to read. */
 .badge-gold { color: var(--accent-bright); }
 

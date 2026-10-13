@@ -20,7 +20,7 @@ The look follows the logo: a near-black ground, steel greys, one warm gold accen
 | --- | --- |
 | Surfaces | `--surface-frame`, `--surface-page`, `--surface-raised`, `--surface-card`, `--surface-sunken`, `--sheen`, `--edge-light` |
 | Lines | `--line`, `--line-strong`, `--line-faint`, `--hairline`, `--hairline-gold` |
-| Accent | `--accent`, `--accent-bright`, `--accent-soft`, `--accent-faint`, `--accent-line`, `--accent-glow`, `--accent-glow-strong` |
+| Accent | `--accent`, `--accent-bright`, `--accent-soft`, `--accent-line`, `--accent-glow`, `--accent-glow-strong` |
 | States | `--state-ready`, `--state-caution`, `--state-locked`, `--state-unknown` |
 | Radii | `--radius-lg` (cards), `--radius` (rows, controls), `--radius-sm`, `--radius-xs` (tags, marks), `--radius-pill` |
 | Shadows | `--shadow-rest`, `--shadow-lift` |

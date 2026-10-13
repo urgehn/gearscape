@@ -43,7 +43,7 @@ describe('the tokens of theme.css', () => {
     for (const name of [
       '--surface-frame', '--surface-page', '--surface-raised', '--surface-card', '--surface-sunken', '--sheen', '--edge-light',
       '--line', '--line-strong', '--line-faint', '--hairline', '--hairline-gold',
-      '--accent', '--accent-bright', '--accent-soft', '--accent-faint', '--accent-line', '--accent-glow', '--accent-glow-strong',
+      '--accent', '--accent-bright', '--accent-soft', '--accent-line', '--accent-glow', '--accent-glow-strong',
       '--state-ready', '--state-caution', '--state-locked', '--state-unknown',
       '--radius-lg', '--radius', '--radius-sm', '--radius-xs', '--radius-pill',
       '--shadow-rest', '--shadow-lift',
@@ -67,6 +67,14 @@ describe('the tokens of theme.css', () => {
       const elsewhere = sheetRules(sheet).filter((rule) => !rule.selectors.includes(':root')).flatMap((rule) => rule.declarations.filter(([property]) => property.startsWith('--')));
       expect(elsewhere, sheet).toEqual([]);
     }
+  });
+
+  it('are all in use', () => {
+    const sheets = ALL_SHEETS.map(readSheet).join('\n');
+    const own = sheetRules('theme.css').find((rule) => rule.selectors.includes(':root')).declarations.map(([property]) => property);
+
+    expect(own.length).toBeGreaterThan(30);
+    expect(own.filter((name) => !sheets.includes(`var(${name})`))).toEqual([]);
   });
 
   it('keep the surfaces in order, each lighter than the one below it', () => {

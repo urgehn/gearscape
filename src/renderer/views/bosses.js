@@ -219,7 +219,7 @@ function noMatch(typed, filter) {
   const filtered = filter.state !== '' || filter.tier !== '' || filter.noKills;
   return emptyState(
     'No boss matches',
-    filtered ? `No boss is found by "${typed}" with the filters above.` : `No boss is found by "${typed}".`,
+    filtered ? `Nothing was found for "${typed}" with the filters above.` : `Nothing was found for "${typed}".`,
     html`<button type="button" class="btn" data-action="boss-search-clear">Clear search</button>`,
   );
 }
