@@ -1299,7 +1299,8 @@ Above the slots, in this order: blockers (`BANK_UNKNOWN`, `MISSING_REQUIRED`); t
 | `skilling.list()` / `skilling.get(skill)` | skills with kit summary; kit check, guide variants and coverage for one skill |
 | `bosses.list()` | `ReadinessResult[]` (replaces the base shape) |
 | `account.setManual(patch)` | also accepts `unusable`, `variantChoice` and `slayerVariant` |
-| `settings.set(patch)` | also accepts `setupMode`, `slayerAutoOpen` and `bossSort` |
+| `settings.set(patch)` | also accepts `setupMode` and `slayerAutoOpen` |
+| `settings.set({ bossSort })` | the order of the boss list, one of `name`, `tier` and `state` (§13.4, §17.3) |
 | `on('slayer-task-changed', cb)` | task, previous task, `canLag` |
 
 ### 16.8 Slayer banner and setting
