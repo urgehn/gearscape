@@ -169,10 +169,11 @@ describe('buildSetup', () => {
     const table = everyNote();
     const result = recommended(table, holding(EVERY_NOTE_BANK), ON_TASK);
 
-    // Nothing is picked: no word on wearing, on the label's weapon or on what does not stack.
+    // Nothing is picked: no word on wearing, on the label's weapon or on what does not stack,
+    // and the task note says only that the account is on task.
     expect(result.notes).toEqual([
       reason('VARIANT_REQUIRES', { requirement: 'Desert Treasure I', status: 'unknown' }, 'https://oldschool.runescape.wiki/w/Desert_Treasure_I'),
-      reason('ON_TASK', { task: 'Synthetic boss' }),
+      reason('ON_TASK', { task: 'Synthetic boss', mode: 'recommended' }),
       reason('MULTI_STYLE'),
       reason('BANK_AGE', { source: 'exporter', at: SYNCED_AT }),
       reason('CROSSCHECK_MISMATCH'),
@@ -340,6 +341,58 @@ describe('buildSetup', () => {
     expect(recommended(zulrah, chose, { onTask: false }, variantNamed(zulrah, 'Magic')).variantReason).toEqual(reason('VARIANT_USER'));
   });
 
+  it('buildSetup: Recommended says that the account is on task and nothing about items being included', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const ranged = variantNamed(zulrah, 'Ranged');
+    const task = { onTask: true, taskName: 'Zulrah' };
+    const taskNote = (result) => result.notes.filter((note) => note.code.startsWith('ON_TASK'));
+
+    // Recommended picks nothing, so nothing is "included": the lists show the helmet either way.
+    const wiki = recommended(zulrah, ofBank('mid'), task, ranged);
+    expect(taskNote(wiki)).toEqual([reason('ON_TASK', { task: 'Zulrah', mode: 'recommended' })]);
+    expect(sentences(taskNote(wiki))).toEqual(['You are on a Zulrah task.']);
+    expect(sentences(wiki.notes).filter((sentence) => /included|left out/.test(sentence))).toEqual([]);
+    // The helmet of the list is ticked, with the answer of its condition.
+    const helmet = shownAlts(wiki).find((alt) => alt.ref.wikiName === 'Slayer helmet (i)');
+    expect(helmet).toMatchObject({ owned: true, conditions: [{ text: 'on task', status: 'met' }] });
+
+    // From the bank the helmet is worn because of the task, and the note says so.
+    const worn = setup(zulrah, ofBank('mid'), task, ranged);
+    expect(taskNote(worn)).toEqual([reason('ON_TASK', { task: 'Zulrah' })]);
+    expect(sentences(taskNote(worn))).toEqual(['You are on a Zulrah task, so task-only items are included.']);
+    expect(worn.slots.head.pick).toMatchObject({ ownedId: SLAYER_HELMET_I });
+
+    // With an unknown bank Recommended still shows the lists, and the same note.
+    expect(taskNote(recommended(zulrah, accountWith({}), task, ranged))).toEqual(taskNote(wiki));
+    expect(checkSetup(wiki, contextFor(ofBank('mid')), callFor(zulrah, ranged, task))).toEqual([]);
+  });
+
+  it('buildSetup: Recommended with an unknown task says only that it is not known', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const ranged = variantNamed(zulrah, 'Ranged');
+    const task = { onTask: 'unknown' };
+    const taskNote = (result) => result.notes.filter((note) => note.code.startsWith('ON_TASK'));
+
+    const wiki = recommended(zulrah, ofBank('mid'), task, ranged);
+    expect(taskNote(wiki)).toEqual([reason('ON_TASK_UNKNOWN', { mode: 'recommended' })]);
+    expect(sentences(taskNote(wiki))).toEqual(['Your Slayer task is not known.']);
+    // Nothing is left out of the lists: the helmet stands there, its condition without an answer.
+    const helmet = shownAlts(wiki).find((alt) => alt.ref.wikiName === 'Slayer helmet (i)');
+    expect(helmet).toMatchObject({ owned: true, conditions: [{ text: 'on task', status: 'unknown' }] });
+
+    // From the bank the helmet is passed over, which is what the bank-mode sentence says.
+    const worn = setup(zulrah, ofBank('mid'), task, ranged);
+    expect(taskNote(worn)).toEqual([reason('ON_TASK_UNKNOWN')]);
+    expect(sentences(taskNote(worn))).toEqual(['Your Slayer task is not known, so task-only items are left out.']);
+    expect(worn.slots.head.pick?.ownedId).not.toBe(SLAYER_HELMET_I);
+
+    // Off task neither mode has a task note.
+    expect(taskNote(recommended(zulrah, ofBank('mid'), { onTask: false }, ranged))).toEqual([]);
+    expect(taskNote(setup(zulrah, ofBank('mid'), { onTask: false }, ranged))).toEqual([]);
+    // A table without task headgear says nothing of the task in Recommended either.
+    expect(taskNote(recommended(zulrah, ofBank('mid'), task, variantNamed(zulrah, 'Magic (Diary kill)')))).toEqual([]);
+  });
+
   it('no slayer section gives ON_TASK_UNKNOWN and skips the Slayer helmet', () => {
     // The mid bank and no Slayer data: whether the account is on a task is not known.
     const account = ofBank('mid');
@@ -358,7 +411,7 @@ describe('buildSetup', () => {
 
     // Recommended chooses nothing: the helmet is ticked, with the answer that is not known.
     const wiki = recommended(vorkath, account, task, melee);
-    expect(wiki.notes).toContainEqual(reason('ON_TASK_UNKNOWN'));
+    expect(wiki.notes).toContainEqual(reason('ON_TASK_UNKNOWN', { mode: 'recommended' }));
     const helmet = shownAlts(wiki).find((alt) => alt.ref.wikiName === 'Slayer helmet (i)');
     expect(helmet).toMatchObject({ owned: true, ownedId: SLAYER_HELMET_I, conditions: [{ text: 'on task', status: 'unknown' }] });
     // A table that lists no task headgear says nothing of the task.

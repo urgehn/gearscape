@@ -18,7 +18,7 @@ import {
 } from '../../../src/shared/data/validate.js';
 import { resolveItemSets } from '../../../src/shared/items/ownership.js';
 import { resolveGroups } from '../../../src/shared/items/wikiIndex.js';
-import { aliases, equipment, index, questNames } from '../setup/data.js';
+import { activityEnv, aliases, equipment, index, questNames, syntheticActivity, weaponLists } from '../setup/data.js';
 
 const WIKI = 'https://oldschool.runescape.wiki/w/';
 const SOURCE = `${WIKI}Test_page`;
@@ -398,10 +398,61 @@ describe('curated', () => {
     expect(Object.values(itemConditions.sets).map((set) => set.label)).toEqual(['Void Knight', 'crystal armour', 'Dharok', 'tier-5 Shayzien']);
   });
 
-  it('the special words are the ten of §8.2', () => {
+  it('the special words are the fourteen of §8.2', () => {
     expect(variantRules.specialWords).toEqual([
       'diary', 'speed', 'speedrun', 'gm', 'grandmaster', 'flinch', 'flinching', 'safespot', 'pure', 'smuggle',
+      'totems', 'phase', 'ranged switches', 'stat draining',
     ]);
+  });
+
+  it('variant rules: the words mark a table for one phase or one part of a fight', () => {
+    // Whether the app marks a table with these two labels, read where the app reads it: from
+    // the variant buildActivity() makes of a table that carries them.
+    const isSpecial = (tabLabel, style) => syntheticActivity({ head: ['Rune full helm'] }, { tabLabel, style }).variants[0].special;
+    const marked = weaponLists().filter((list) => isSpecial(list.tabLabel, list.style));
+    const of = (page) => marked.filter((list) => list.page_name === page).map((list) => [list.tabLabel, list.style]);
+
+    expect(of('The Nightmare/Strategies')).toEqual([['Totems', 'Mage']]);
+    // Every table of the page is for one of the two phases.
+    expect(of('Abyssal Sire/Strategies').map(([, style]) => style)).toEqual([
+      'Phase 1 Melee', 'Phase 1 Magic', 'Phase 1 Ranged', 'Phase 1 Melee',
+      'Phase 2 Melee - DPS', 'Phase 2 Other Melee Weapons', 'Phase 2 Magic', 'Phase 2 Ranged',
+    ]);
+    expect(weaponLists().filter((list) => list.page_name === 'Abyssal Sire/Strategies')).toHaveLength(8);
+    expect(of('Grotesque Guardians/Strategies')).toEqual([['Ranged switches', 'Ranged switches']]);
+    expect(of('Corporeal Beast/Strategies')).toEqual([['Stat Draining', 'Stat draining']]);
+    // Tables of one room, which list a weapon and little else.
+    expect(of('Tombs of Amascut/Strategies')).toEqual([[null, 'Wardens (Phase 2)'], [null, 'Core (Phase 2)'], [null, 'Wardens (Phase 3)']]);
+    expect(of('Moons of Peril/Strategies')).toEqual([['Eclipse Moon weapon', 'Eclipse Clone phase']]);
+
+    // A word of the list is a whole word, and "switches" alone is none: these are whole setups.
+    const labelled = (text) => weaponLists().filter((list) => list.tabLabel === text || list.style === text);
+    for (const label of ['Max Mage (0 switches)', 'Fewer stat drains', 'Melee switch', 'Ranged switch', 'Magic switch']) {
+      expect(labelled(label).length, label).toBeGreaterThan(0);
+      expect(labelled(label).filter((list) => marked.includes(list)), label).toEqual([]);
+    }
+    expect(labelled('Melee switch').map((list) => list.page_name)).toContain('Tombs of Amascut/Strategies');
+    // The label of a table of the Royal Titans, which the file does not hold: it has no weapon list.
+    expect(isSpecial('Minimal gear switching', 'Minimal gear switching')).toBe(false);
+    expect(isSpecial(null, 'Phases')).toBe(false);
+    expect(isSpecial('Ranged Switches (tank)', null)).toBe(true);
+
+    // Counted in weapon-lists.json by searching its 435 tables for each word in the tab label
+    // and the style. The ten words of stage 2a mark 8: TzHaar Fight Cave "Pure", King Black
+    // Dragon 2 ("… BIS smuggle"), Kalphite Queen 2 ("Flinching"), Zulrah "Magic (Diary kill)",
+    // Fortis Colosseum "GM time", Mad Angel "Melee (1 Defence Pure)". The four new words mark
+    // 15: The Nightmare 1, Abyssal Sire 8, Grotesque Guardians 1, Corporeal Beast 1, Tombs of
+    // Amascut 3, Moons of Peril 1. No table carries a word of both lists. 8 + 15 = 23.
+    const before = ['diary', 'speed', 'speedrun', 'gm', 'grandmaster', 'flinch', 'flinching', 'safespot', 'pure', 'smuggle'];
+    const byOldWords = weaponLists().filter((list) => syntheticActivity(
+      { head: ['Rune full helm'] },
+      { tabLabel: list.tabLabel, style: list.style },
+      { ...activityEnv(), variantRules: { ...variantRules, specialWords: before } },
+    ).variants[0].special);
+    expect(weaponLists()).toHaveLength(435);
+    expect(byOldWords).toHaveLength(8);
+    expect(marked.filter((list) => !byOldWords.includes(list))).toHaveLength(15);
+    expect(marked).toHaveLength(23);
   });
 
   it('the one label rule asks for Desert Treasure I and is enabled', () => {

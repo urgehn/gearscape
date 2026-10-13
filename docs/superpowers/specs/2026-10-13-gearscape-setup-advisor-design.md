@@ -415,6 +415,8 @@ In the Recommended view a group is shown under its wiki name with the pictured m
 
 These names resolve to no equipment and are shown as written, never as found: Trouver parchment, Hunter camo top, Hunter camo legs, Desert clothing, Dragonhide shield, Crossbow (weapon), Shortbow (weapon), Composite bow, Powered staff, Elemental staves, Elemental staff, Arrows, Helmet, Gnome hat, Team cape, Vorkath's head, every `Warm clothing#…` link and `Autocast#…`. A new unresolved name is logged with its page so the group table can be extended.
 
+A name that is no item is shown without the `#anchor` of its link: "Warm clothing", not "Warm clothing#Cape slot", and "Autocast", not "Autocast#Arceuus spellbook". The anchor is where the wiki's link leads on its page; it is no part of a name. This holds in both views, in every sentence and in the list of unresolved names of an activity. A link that is an anchor and nothing else is shown as given. A name that resolves keeps its anchor, which says which version of an item page is meant (§6.2), and a group that the gear tables link by a page section is shown by its group name (§6.4).
+
 ### 6.6 Equivalent items
 
 Some items are the item a gear list names in another state: corrupted so that it needs no charges, imbued, fortified, upgraded with a crystal, or recoloured by an ornament kit that the alias file does not know. The wiki's lists name one of them; a player who holds another holds the listed item for every purpose of a setup. Before this table the corrupted Bow of Faerdhinen was not found where the list says "Bow of Faerdhinen", the bow became a weapon outside the lists, and crystal armour was passed over for want of its bow.
@@ -543,7 +545,7 @@ When the user has not chosen a variant for the activity, the default is the firs
 - **Rank quality.** `q(row, tier) = max(0.1, 1 − 0.2·(row − 1) − 0.05·(tier − 1))` for a pick from the wiki list. A `FILL_STAT` pick counts 0.05. An empty slot counts 0.
 - **Weights.** weapon 3; head, body, legs, neck, cape, hands, shield 1; feet, ring 0.75; ammo 0.5. `special` is not counted.
 - **Coverage.** `Σ w·q / Σ w` over the slots the table lists. The shield is left out when the picked weapon is two-handed. `filled` is the number of slots with a pick from the wiki list and `listed` the number of slots counted.
-- **Demotion.** A variant marked `special` sorts after every variant that is not, whatever its coverage: a table the wiki wrote for a diary task, a speedrun or a pure is never the default, and never the variant the boss list judges gear by, while the activity has a whole table for everyone. It stays in the strip with its mark and opens when the user chooses it. (As first written a special variant lost 0.15 of its coverage; a mid-level bank then opened Zulrah on "Magic (Diary kill)".) Among the others, a variant whose `requires` are `unmet` sorts after every variant whose are not.
+- **Demotion.** A variant marked `special` sorts after every variant that is not, whatever its coverage: a table the wiki wrote for a diary task, a speedrun, a pure, or one phase or one part of a fight is never the default, and never the variant the boss list judges gear by, while the activity has a whole table for everyone. It stays in the strip with its mark and opens when the user chooses it. (As first written a special variant lost 0.15 of its coverage; a mid-level bank then opened Zulrah on "Magic (Diary kill)".) Among the others, a variant whose `requires` are `unmet` sorts after every variant whose are not.
 - **A found listed weapon first.** Among the tables that are left on the same footing by the demotions (in the first place the whole tables that are not special and whose requirements are not unmet), a table of which a weapon of its own wiki list was found sorts before every table whose weapon is a fill (`FILL_STAT`, or a special-attack weapon worn as the main weapon, `SPECIAL_MAIN`) or missing. Inside each of the two groups the coverage score decides as before. The reason: the gear of a table is chosen for its weapon, so a setup the wiki wrote around a weapon the player has is better advice than a fuller table worn with a weapon the app had to guess. Where no table has a listed weapon found, nothing changes: coverage decides alone.
 - **Ties.** The better weapon row first, then wiki order.
 - **The boss list** judges gear by the first table of the same order (§13.3).
@@ -551,7 +553,7 @@ When the user has not chosen a variant for the activity, the default is the firs
 
 `variant-rules.json` holds the two small label rules:
 
-- **Special-purpose labels.** A label containing one of the words diary, speed, speedrun, GM, grandmaster, flinch, flinching, safespot, pure, smuggle marks the variant `special`. The word list is a judgement made from the 146 tab labels and 179 style strings seen.
+- **Special-purpose labels.** A label containing one of the words diary, speed, speedrun, GM, grandmaster, flinch, flinching, safespot, pure, smuggle, totems, phase, or one of the phrases "ranged switches" and "stat draining", marks the variant `special`. A word or phrase counts only as whole words, in any case. The word list is a judgement made from the 146 tab labels and 179 style strings seen. The last four entries name a table for one phase or one part of a fight, which is no setup to open a boss on: "Totems" of The Nightmare, the "Phase 1 …" and "Phase 2 …" tables of the Abyssal Sire, "Ranged switches" of the Grotesque Guardians, "Stat Draining" of the Corporeal Beast. On the saved data the first ten entries mark 8 of the 477 gear tables and the last four 15 more (11 whole tables on those four pages; the other four are tables of one room, of the Tombs of Amascut and the Moons of Peril). "switches" alone is no entry: "Max Mage (0 switches)" of the Kalphite Queen is a whole setup, and so are "Minimal gear switching", "Fewer stat drains" and the tables whose style ends in "switch". At the Abyssal Sire every table is for one phase, so the mark reorders nothing there. Before these entries the rule "a found listed weapon first" opened The Nightmare on "Totems" for the mid-level bank.
 - **Variant requirements.** A label containing barrage, burst or ancient gets `requires: quest Desert Treasure I`. The validation script checks that the quest name exists in the quest dataset and disables the rule if it does not.
 
 Two rules about the weapon must be kept apart. The rule "best owned weapon row first" was rejected and stays rejected: it ranked the tables by the weapon row alone and fell back to plain wiki order whenever no listed weapon was found, which was the case for 55 of 119 activities with the mid-level test bank. On `K'ril Tsutsaroth/Strategies` it picked "Ranged" (first tab; no listed weapon in any tab) where coverage picks "Melee" (0.42, 8 of 11 slots). The rule in force asks only whether a listed weapon was found at all. It splits the tables into two groups and leaves the choice inside each to the coverage score, so K'ril still opens on "Melee", and every activity without a found listed weapon opens as it did.
@@ -681,7 +683,7 @@ The steps of §8.3 name the primary, skip and warning codes. The others are emit
 | `EFFECT` | The picked item has a condition-table row with effect text and that condition is `met`. |
 | `NOTE_WIKI` | Once per wiki note on the picked item, and once per `text` condition on it. |
 | `DOES_NOT_STACK` | A Salve amulet (condition-table row 3) and a Slayer helmet or Black mask (condition-table rows 1 and 2) are both picked. |
-| `ON_TASK`, `ON_TASK_UNKNOWN` | The variant's tables list a Slayer helmet or Black mask and `onTask` is `true`, or is `'unknown'`. |
+| `ON_TASK`, `ON_TASK_UNKNOWN` | The variant's tables list a Slayer helmet or Black mask and `onTask` is `true`, or is `'unknown'`. In `recommended` mode with the parameter `mode: 'recommended'`, which chooses the sentence that says nothing of items being included or left out (§9.5); in `bank` mode without it. |
 | `MULTI_STYLE` | The variant is `multiStyle`. |
 | `WEAR_NOT_CHECKED` | In `bank` mode, on every setup, until every picked item has a reviewed wear-requirement row. |
 | `BANK_AGE` | Always in `bank` mode when a bank section exists, whatever its source; the source chooses the sentence. `BANK_UNKNOWN` when it does not. |
@@ -756,8 +758,8 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 | `VARIANT_REQUIRES` | requirement, status | RULE | warn | `unmet`: "This setup needs {requirement}, which your account does not have." `unknown`: "This setup needs {requirement}. GearScape does not know whether your account has it." |
 | `LABEL_MISMATCH` | label | WIKI | warn | "The wiki wrote this setup for {label}. None was found in your synced bank." `label` as for `SKIP_LABEL`: "The wiki wrote this setup for an atlatl. None was found in your synced bank." |
 | `MULTI_STYLE` | — | WIKI | info | "The wiki wrote this setup for switching between styles. Switch items are listed under each slot." |
-| `ON_TASK` | task | ACCOUNT | info | "You are on a {task} task, so task-only items are included." |
-| `ON_TASK_UNKNOWN` | — | ACCOUNT | warn | "Your Slayer task is not known, so task-only items are left out." |
+| `ON_TASK` | task, mode? | ACCOUNT | info | "You are on a {task} task, so task-only items are included." With `mode: 'recommended'`: "You are on a {task} task." The Recommended view picks nothing, so nothing is included there: the wiki's lists show the task-only items either way, each with the answer of its condition (§8.7). Any other value of `mode` is refused; bank mode gives no `mode`. |
+| `ON_TASK_UNKNOWN` | mode? | ACCOUNT | warn | "Your Slayer task is not known, so task-only items are left out." With `mode: 'recommended'`: "Your Slayer task is not known." |
 | `WEAR_NOT_CHECKED` | — | RULE | info | "Level and quest requirements for wearing these items are not checked unless a line says so." |
 | `BANK_AGE` | source, age | ACCOUNT | info | "Bank data: {source}, {age} old." for a source that dates its data by capture (the exporter). For a file-dated source (Quest Helper, RuneLite), where the time is when the app last saw the value change: "Bank data: {source}, last changed {age} ago." |
 | `BANK_UNKNOWN` | — | ACCOUNT | block | "Your bank is not known. Open your bank once in RuneLite." |
@@ -1278,11 +1280,11 @@ Above the slots, in this order: blockers (`BANK_UNKNOWN`, `MISSING_REQUIRED`); t
 | Call | Returns |
 | --- | --- |
 | `setup.get(activityId, variantId?)` | the activity's variant list with labels, marks and coverage, and the `SetupResult` for the chosen or default variant in the current mode |
-| `setup.choose(activityId, variantId)` | stores the variant choice for the active account |
+| `setup.choose(activityId, variantId, accountId)` | stores the variant choice for the account `accountId`, when that is the active account; `false` and no change when it is not |
 | `slayer.get()` | the current task, its tier, the activity id, and the task card data |
 | `skilling.list()` / `skilling.get(skill)` | skills with kit summary; kit check, guide variants and coverage for one skill |
 | `bosses.list()` | `ReadinessResult[]` (replaces the base shape) |
-| `account.setManual(patch)` | also accepts `unusable`, `variantChoice` and `slayerVariant` |
+| `account.setManual(patch, accountId)` | also accepts `unusable`, `variantChoice` and `slayerVariant`; applies the patch to the account `accountId` when that is the active account, and answers `null` without a change when it is not |
 | `settings.set(patch)` | also accepts `setupMode` and `slayerAutoOpen` |
 | `on('slayer-task-changed', cb)` | task, previous task, `canLag` |
 

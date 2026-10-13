@@ -34,6 +34,18 @@ function by(selector, sentences) {
 // A sentence that grows by a second one when an optional parameter has a value.
 const plus = (sentence, param, extra) => (params) => (has(params[param]) ? sentence + extra : sentence);
 
+// A sentence with a second form for Recommended mode, which picks nothing and so has nothing to
+// say of what is included or left out. The optional parameter `mode` chooses it: without a
+// value the sentence of bank mode, with 'recommended' the other, and no sentence for any
+// other value.
+function byMode(bank, recommended) {
+  const choose = (params) => {
+    if (!has(params.mode)) return bank;
+    return params.mode === 'recommended' ? recommended : null;
+  };
+  return Object.assign(choose, { selector: 'mode' });
+}
+
 // A word that follows a count, in the form the count asks for: "1 slot", "11 slots".
 const counted = (count, one, many) => (count === 1 ? one : many);
 
@@ -158,8 +170,10 @@ const CATALOGUE = {
   LABEL_MISMATCH: ['WIKI', 'warn', 'label', '', `The wiki wrote this setup for {label}. ${NONE_FOUND}`],
   MULTI_STYLE: ['WIKI', 'info', '', '',
     'The wiki wrote this setup for switching between styles. Switch items are listed under each slot.'],
-  ON_TASK: ['ACCOUNT', 'info', 'task', '', 'You are on a {task} task, so task-only items are included.'],
-  ON_TASK_UNKNOWN: ['ACCOUNT', 'warn', '', '', 'Your Slayer task is not known, so task-only items are left out.'],
+  ON_TASK: ['ACCOUNT', 'info', 'task', 'mode',
+    byMode('You are on a {task} task, so task-only items are included.', 'You are on a {task} task.')],
+  ON_TASK_UNKNOWN: ['ACCOUNT', 'warn', '', 'mode',
+    byMode('Your Slayer task is not known, so task-only items are left out.', 'Your Slayer task is not known.')],
   WEAR_NOT_CHECKED: ['RULE', 'info', '', '',
     'Level and quest requirements for wearing these items are not checked unless a line says so.'],
   // `at` is shown as the time that has passed since. That is the bank's age only for a source

@@ -419,7 +419,8 @@ function wornIn(index, ids, tableSlot) {
 // matched, before their page families are added. alsoIds are the ids among itemIds that
 // satisfy the name only through the table of equivalent items (with their versions and
 // recolours): the item's own ids stand first, these behind them. A name that matches nothing
-// is 'text' and has no ids: it is shown as written and never counts as found.
+// is 'text' and has no ids: it is shown as written, without the #anchor of its link, and never
+// counts as found.
 export function resolveName(index, groups, wikiName, tableSlot) {
   const { name, anchor, full } = splitName(wikiName);
   const ref = (kind, itemIds, exactIds, displayId, alsoIds = [], shown = full) => ({
@@ -446,7 +447,10 @@ export function resolveName(index, groups, wikiName, tableSlot) {
     const versions = anchor === null ? [] : exactIds.filter((id) => lower(index.row(id)?.anchor) === lower(anchor));
     if (versions.length > 0) exactIds = versions;
   }
-  if (exactIds.length === 0) return ref('text', [], [], null);
+  // A name that is no item is shown without its #anchor ("Warm clothing", not "Warm
+  // clothing#Cape slot"): the anchor is where the wiki's link leads, not a part of the name.
+  // An anchor alone would leave nothing to show and stays as given.
+  if (exactIds.length === 0) return ref('text', [], [], null, [], name === '' ? full : name);
 
   const own = [...new Set(exactIds.flatMap((id) => index.family(id)))];
   // The items that count as this one: each with every version of its page and its recolours.

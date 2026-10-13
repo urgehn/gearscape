@@ -1,6 +1,9 @@
 {
   "generatedAt": "2026-10-13",
-  "specialWords": ["diary", "speed", "speedrun", "gm", "grandmaster", "flinch", "flinching", "safespot", "pure", "smuggle"],
+  "specialWords": [
+    "diary", "speed", "speedrun", "gm", "grandmaster", "flinch", "flinching", "safespot", "pure", "smuggle",
+    "totems", "phase", "ranged switches", "stat draining"
+  ],
   "requires": [
     {
       "words": ["barrage", "burst", "ancient"],

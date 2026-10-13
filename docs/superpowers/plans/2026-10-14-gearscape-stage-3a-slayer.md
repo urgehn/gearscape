@@ -875,7 +875,11 @@ export default { id: 'dashboard', title: 'Dashboard', reloadOn: ['data-status', 
   render(data, state), actions: { 'open-ready-boss' }, inputs: {} }
 // src/renderer/views/index.js
 export const VIEWS   // [dashboard, account, bank, bosses, slayer, settings]
-// src/renderer/views/settings.js — gains the input 'slayer-auto-open' (a checkbox).
+// src/renderer/views/settings.js — gains the input 'slayer-auto-open' (a checkbox). Since task 2 its
+//   load() answers one field more, `accountId: string|null`: the id of the account account.get()
+//   answered with, null for none. 'clear-unusable' sends it, and sends nothing without one.
+// src/renderer/views/bosses.js — since task 2 'setup-variant' and 'setup-unusable' send the accountId of
+//   the SetupView in ctx.data.setup, and do nothing while that holds no setup with an account id.
 ```
 
 ---
@@ -1017,9 +1021,9 @@ Five small defects stage 2a left open (its plan section 11.1), none of which nee
 1. (§8.2, D22) `specialWords` gains `totems`, `phase`, `ranged switches`, `stat draining`. `hasWord()` already matches a phrase as whole words. Nothing else in the order of the variants changes: such a table is special-purpose, sorted and badged as one.
 2. (§8.8, §9.5) `notesOf()` gives `ON_TASK` and `ON_TASK_UNKNOWN` the parameter `mode: 'recommended'` in Recommended mode. In bank mode the reasons are those of stage 2a, without the parameter.
 3. (§6.5, D21) `resolveName()` gives a ref of kind `text` a `wikiName` without its `#anchor`; where that leaves nothing, the name as given. A name that resolves keeps its anchor as before (it narrows the match), and a group linked with an anchor keeps its group name. `Activity.unresolved` then lists the names without anchors.
-4. (2a D8) `parseBossPage()` drops a combat-level line only when its footnote is the one that waives it: the note named `ignore-combat`, or one whose text holds "can be ignored". A combat level with any other footnote, or with none, is a requirement `{ t: 'combat', level }`. On the fixture page six lines are dropped and the Alchemical Hydra keeps "Combat level 75".
+4. (2a D8) `parseBossPage()` drops a combat-level line only when its footnote is the one that waives it: the note named `ignore-combat`, or one whose text holds "can be ignored". A combat level with any other footnote, or with none, is a requirement `{ t: 'combat', level }`. On the fixture page six lines are dropped and the Alchemical Hydra keeps "Combat level 75". As built, a note that is repeated by its name alone waives as well when the note of that name, written out anywhere on the page, holds those words: the page writes the footnote out once and five rows repeat it, so a new name for it on the wiki drops the same six lines. A footnote written as a `<ref>` tag is read like `{{efn}}`, with its name and its text.
 5. (2a R20) `accountSetManual` takes `{ accountId, patch }` and `setupChoose` takes `{ accountId, activityId, variantId }`. A call whose `accountId` is not the active account changes nothing and answers `null` (`accountSetManual`) or `false`; a missing or malformed id is a `TypeError` naming the channel. The preload packs `account.setManual(patch, accountId)` and `setup.choose(activityId, variantId, accountId)`.
-6. The Bosses view sends the `accountId` of the `SetupView` it drew with `setup-variant` and `setup-unusable`. The Settings view sends the id of the account its `load()` got with `clear-unusable`.
+6. The Bosses view sends the `accountId` of the `SetupView` it drew with `setup-variant` and `setup-unusable`. The Settings view sends the id of the account its `load()` got with `clear-unusable`; `load()` hands it on as `accountId` beside `unusableCount` (5.9).
 
 **Tests to write first**
 - `variant rules: the words mark a table for one phase or one part of a fight` — over `weapon-lists.json`: marked are the table "Totems" of The Nightmare, the eight tables of the Abyssal Sire whose style begins "Phase", "Ranged switches" of the Grotesque Guardians and "Stat Draining" of the Corporeal Beast; not marked are "Max Mage (0 switches)", "Minimal gear switching", "Fewer stat drains" and the three Tombs of Amascut tables with the style "… switch". The count of marked tables is pinned by hand from the fixture (on the whole saved data: 23 of 477, 8 by the old words and 15 by the new).

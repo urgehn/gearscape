@@ -371,6 +371,9 @@ const SENTENCES = [
   ],
   ['ON_TASK', { task: 'Blue Dragons' }, 'You are on a Blue Dragons task, so task-only items are included.'],
   ['ON_TASK_UNKNOWN', {}, 'Your Slayer task is not known, so task-only items are left out.'],
+  // Recommended mode picks nothing, so it says nothing of what is included or left out.
+  ['ON_TASK', { task: 'Zulrah', mode: 'recommended' }, 'You are on a Zulrah task.'],
+  ['ON_TASK_UNKNOWN', { mode: 'recommended' }, 'Your Slayer task is not known.'],
   [
     'WEAR_NOT_CHECKED',
     {},
@@ -591,6 +594,8 @@ describe('reasons: the catalogue', () => {
       FILL_STAT: ['other', 'lists', 'cls', 'a', 's', 't', 'metric', 'value', 'noList'],
       KEEP_EMPTY: ['weapon'],
       VARIANT_DEFAULT: ['weapon'],
+      ON_TASK: ['mode'],
+      ON_TASK_UNKNOWN: ['mode'],
       SKIP_NOT_ON_TASK: ['task'],
       INV_MISSING: ['price'],
       REQ_MISSING: ['have'],
@@ -896,6 +901,37 @@ describe('reasons: reason()', () => {
     expect(sentenceOf('BANK_AGE', { source: 'exporter', at: NOW - 3 * HOUR })).toMatch(/, 3 h old\.$/);
     // Without a time to measure against, the dash and not "0".
     expect(reasonSentence(reason('BANK_AGE', { source: 'questhelper', at: NOW - HOUR }))).toBe('Bank data: Quest Helper (last logout), last changed \u2014 ago.');
+  });
+
+  it('reasons: ON_TASK and ON_TASK_UNKNOWN have a form for Recommended', () => {
+    const onTask = reason('ON_TASK', { task: 'Zulrah', mode: 'recommended' });
+    const unknown = reason('ON_TASK_UNKNOWN', { mode: 'recommended' });
+
+    expect(reasonSentence(onTask)).toBe('You are on a Zulrah task.');
+    expect(reasonSentence(unknown)).toBe('Your Slayer task is not known.');
+    // The form travels with the reason, and changes neither where the fact is from nor how serious it is.
+    expect(onTask).toEqual({ code: 'ON_TASK', params: { task: 'Zulrah', mode: 'recommended' }, provenance: 'ACCOUNT', severity: 'info' });
+    expect(unknown).toEqual({ code: 'ON_TASK_UNKNOWN', params: { mode: 'recommended' }, provenance: 'ACCOUNT', severity: 'warn' });
+    expect(checkReason(onTask)).toEqual([]);
+    expect(checkReason(unknown)).toEqual([]);
+
+    // Without the parameter, and with one that holds nothing, the sentences of bank mode.
+    expect(sentenceOf('ON_TASK', { task: 'Zulrah' })).toBe('You are on a Zulrah task, so task-only items are included.');
+    expect(reason('ON_TASK', { task: 'Zulrah', mode: null })).toEqual(reason('ON_TASK', { task: 'Zulrah' }));
+    expect(reason('ON_TASK_UNKNOWN', { mode: undefined })).toEqual(reason('ON_TASK_UNKNOWN'));
+    expect(sentenceOf('ON_TASK_UNKNOWN', {})).toBe('Your Slayer task is not known, so task-only items are left out.');
+
+    // Bank mode is the form without the parameter; no other value names a form.
+    for (const mode of ['bank', 'Recommended', 'wiki', true, 1]) {
+      expect(() => reason('ON_TASK', { task: 'Zulrah', mode }), String(mode)).toThrow(RangeError);
+      expect(() => reason('ON_TASK_UNKNOWN', { mode }), String(mode)).toThrow(RangeError);
+    }
+    expect(() => reason('ON_TASK', { task: 'Zulrah', mode: 'bank' })).toThrow('ON_TASK: no sentence for mode "bank"');
+    // The Recommended form still names the task.
+    expect(() => reason('ON_TASK', { mode: 'recommended' })).toThrow(TypeError);
+    // A reason that was changed after it was built is reported, and is not shown.
+    expect(checkReason({ ...onTask, params: { task: 'Zulrah', mode: 'bank' } })).toEqual(['ON_TASK: no sentence for mode "bank"']);
+    expect(() => reasonSentence({ ...onTask, params: { task: 'Zulrah', mode: 'bank' } })).toThrow(RangeError);
   });
 
   it('MISSING_REQUIRED blocks only when required', () => {

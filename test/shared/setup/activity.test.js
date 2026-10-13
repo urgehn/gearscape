@@ -212,8 +212,10 @@ describe('activity', () => {
 
     expect(larvae.label).toBe('Larvae');
     expect(eye.ref).toMatchObject({ wikiName: 'Eye of Ayak', kind: 'item', slotOk: false });
+    // The cell links "Autocast#Arceuus spellbook". The name is shown without the anchor.
+    expect(autocast.wikiName).toBe('Autocast#Arceuus spellbook');
     expect(autocast.ref).toEqual({
-      wikiName: 'Autocast#Arceuus spellbook',
+      wikiName: 'Autocast',
       kind: 'text',
       itemIds: [],
       exactIds: [],
@@ -784,9 +786,10 @@ describe('activity', () => {
     const unresolved = Object.fromEntries(GOLDEN.map((title) => [title, activity(title).unresolved]).filter(([, names]) => names.length > 0));
 
     // A spell book and a class of staves in a shield list, and a hat the item data does not
-    // have under that name. None of them is an item the app could find in a bank.
+    // have under that name. None of them is an item the app could find in a bank. The spell
+    // book is linked as "Autocast#Arceuus spellbook" and is listed without that anchor.
     expect(unresolved).toEqual({
-      'Doom of Mokhaiotl/Strategies': ['Autocast#Arceuus spellbook', 'Powered staff'],
+      'Doom of Mokhaiotl/Strategies': ['Autocast', 'Powered staff'],
       'One-defence pure': ['Gnome hat'],
     });
   });

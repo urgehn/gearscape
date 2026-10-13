@@ -90,7 +90,6 @@ describe('window.gearscape', () => {
     ['accounts.select', (...args) => api.accounts.select(...args), CHANNELS.accountsSelect, 'rsn:iron tester'],
     ['accounts.select', (...args) => api.accounts.select(...args), CHANNELS.accountsSelect, null],
     ['accounts.add', (...args) => api.accounts.add(...args), CHANNELS.accountsAdd, 'Iron Tester'],
-    ['account.setManual', (...args) => api.account.setManual(...args), CHANNELS.accountSetManual, { owned: [4151] }],
     ['settings.set', (...args) => api.settings.set(...args), CHANNELS.settingsSet, { assumePotions: false }],
     ['openExternal', (...args) => api.openExternal(...args), CHANNELS.openExternal, 'https://runelite.net/'],
   ])('%s invokes its channel with its one argument (%#)', async (_name, call, channel, argument) => {
@@ -130,11 +129,28 @@ describe('window.gearscape', () => {
     ]);
   });
 
-  it('setup.choose packs its two arguments', async () => {
-    expect(await api.setup.choose('boss:vorkath', 'Vorkath/Strategies#g1', 'stray')).toBe(`answer to ${CHANNELS.setupChoose}`);
+  // What is stored for an account names the account the view was drawn for; the main process
+  // checks it against the active one.
+  it('preload: account.setManual and setup.choose pack the account id', async () => {
+    const id = '-1234567890123456789';
+
+    expect(await api.account.setManual({ unusable: [4151] }, id, 'stray')).toBe(`answer to ${CHANNELS.accountSetManual}`);
+    expect(await api.setup.choose('boss:vorkath', 'Vorkath/Strategies#g1', id, 'stray')).toBe(`answer to ${CHANNELS.setupChoose}`);
 
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
-      [CHANNELS.setupChoose, { activityId: 'boss:vorkath', variantId: 'Vorkath/Strategies#g1' }],
+      [CHANNELS.accountSetManual, { accountId: id, patch: { unusable: [4151] } }],
+      [CHANNELS.setupChoose, { accountId: id, activityId: 'boss:vorkath', variantId: 'Vorkath/Strategies#g1' }],
+    ]);
+  });
+
+  it('account.setManual and setup.choose send no account id of their own making', async () => {
+    await api.account.setManual({ unusable: [] });
+    await api.setup.choose('boss:vorkath', 'Vorkath/Strategies#g1');
+
+    // Left out by the page, it is left out here: the main process refuses the call.
+    expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+      [CHANNELS.accountSetManual, { accountId: undefined, patch: { unusable: [] } }],
+      [CHANNELS.setupChoose, { accountId: undefined, activityId: 'boss:vorkath', variantId: 'Vorkath/Strategies#g1' }],
     ]);
   });
 

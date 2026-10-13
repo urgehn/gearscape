@@ -189,8 +189,11 @@ function notesOf(ctx, call, mode, selection) {
   const taskOnly = listsTaskOnly(ctx, variant);
   // A task set by hand has no name of its own: it is a task for this activity.
   const taskName = [task.taskName, task.category, activity.title].find(isText);
-  if (taskOnly && task.onTask === true && taskName !== undefined) notes.push(reason('ON_TASK', { task: taskName }));
-  if (taskOnly && task.onTask !== true && task.onTask !== false) notes.push(reason('ON_TASK_UNKNOWN'));
+  // Recommended picks nothing, so its two notes say what is known of the task and nothing of
+  // items that are included or left out.
+  const wording = mode === 'recommended' ? { mode } : {};
+  if (taskOnly && task.onTask === true && taskName !== undefined) notes.push(reason('ON_TASK', { task: taskName, ...wording }));
+  if (taskOnly && task.onTask !== true && task.onTask !== false) notes.push(reason('ON_TASK_UNKNOWN', wording));
 
   // Recommended picks nothing to wear, so it has nothing to say of wearing it.
   if (bankKnown && mode === 'bank') notes.push(reason('WEAR_NOT_CHECKED'));

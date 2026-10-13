@@ -168,9 +168,25 @@ describe('bossPage', () => {
       'Enter the Abyss or Fairytale II - Cure a Queen (partially)',
       'Abyssal demon or Abyssal Sire Slayer task',
     ]);
-    // Seven Slayer bosses carry a combat level, each with a footnote: none is a requirement.
-    expect(bossRows().filter((entry) => entry.lines.some((line) => /^Combat \d+$/.test(line)))).toHaveLength(7);
-    expect(flat(bossRows().flatMap((entry) => entry.hard)).filter((req) => req.t === 'combat')).toEqual([]);
+  });
+
+  it('parseBossPage: the Alchemical Hydra keeps its combat level and the waived ones are dropped', () => {
+    const combat = (entry) => flat(entry.hard).filter((req) => req.t === 'combat');
+    const withLine = bossRows().filter((entry) => entry.lines.some((line) => /^Combat \d+$/.test(line)));
+
+    // Seven Slayer bosses carry a combat level, each with a footnote. Six footnotes are the one
+    // named "ignore-combat", which says that a Slayer master waives the level on request: the
+    // Shellbane gryphon writes it out, the five others repeat it by its name.
+    expect(withLine.map((entry) => entry.names[0])).toEqual([
+      'Shellbane gryphon', 'Grotesque Guardians', 'Abyssal Sire', 'Kraken', 'Cerberus', 'Thermonuclear smoke devil', 'Alchemical Hydra',
+    ]);
+    expect(withLine.filter((entry) => combat(entry).length === 0)).toHaveLength(6);
+    // The footnote of the Alchemical Hydra says who assigns the task. It waives nothing.
+    expect(hard('Alchemical Hydra')).toEqual([skill('slayer', 95), { t: 'combat', level: 75 }, slayerTask('Hydra', 'Alchemical Hydra')]);
+    expect(row('Alchemical Hydra').lines).toEqual(['Slayer 95', 'Combat 75', 'Hydra or Alchemical Hydra Slayer task']);
+    // No other row of the page asks for a combat level.
+    expect(bossRows().filter((entry) => combat(entry).length > 0).map((entry) => entry.names[0])).toEqual(['Alchemical Hydra']);
+    expect(hard('Cerberus')).toEqual([skill('slayer', 91), slayerTask('Hellhound', 'Cerberus')]);
   });
 
   it('Slayer bosses', () => {
@@ -184,8 +200,8 @@ describe('bossPage', () => {
     expect(hard('Shellbane gryphon')).toEqual([skill('slayer', 51), quest('Troubled Tortugans'), slayerTask('Gryphon')]);
     // The monsters are named as the page writes them, "spider" in lower case.
     expect(hard('Araxxor')).toEqual([skill('slayer', 92), quest('Priest in Peril'), slayerTask('Araxyte', 'spider')]);
-    // Its combat level carries another footnote (who assigns the task); it is dropped all the same.
-    expect(hard('Alchemical Hydra')).toEqual([skill('slayer', 95), slayerTask('Hydra', 'Alchemical Hydra')]);
+    // Its combat level carries another footnote (who assigns the task), which waives nothing.
+    expect(hard('Alchemical Hydra')).toEqual([skill('slayer', 95), { t: 'combat', level: 75 }, slayerTask('Hydra', 'Alchemical Hydra')]);
   });
 
   it('an unknown remark is manual', () => {
@@ -222,7 +238,7 @@ describe('bossPage', () => {
 
     expect(manuals.map((entry) => entry.names[0])).toEqual(['Dagannoth Supreme', 'Dagannoth Rex', 'Dagannoth Prime', 'Brutus']);
     expect(new Set(flat(bossRows().flatMap((entry) => entry.hard)).map((req) => req.t))).toEqual(
-      new Set(['quest', 'item', 'any', 'manual', 'all', 'skill', 'diary', 'kc', 'slayerTask']),
+      new Set(['quest', 'item', 'any', 'manual', 'all', 'skill', 'diary', 'kc', 'slayerTask', 'combat']),
     );
   });
 
@@ -244,12 +260,74 @@ describe('bossPage', () => {
 });
 
 describe('bossPage: one line', () => {
-  it('a combat level without a footnote is a requirement, with one it is not', () => {
-    expect(hardOf('{{SCP|Combat|75|link=yes}}')).toEqual([{ t: 'combat', level: 75 }]);
+  it('a combat level is a requirement unless its footnote is the one that waives it', () => {
+    const combat75 = [{ t: 'combat', level: 75 }];
+    const waiver = 'Combat level requirements can be ignored by Slayer masters when assigning tasks if requested.';
+
+    expect(hardOf('{{SCP|Combat|75|link=yes}}')).toEqual(combat75);
+    // The footnote by its name, written out or repeated, and by what it says.
     expect(hardOf('{{SCP|Combat|75|link=yes}}{{efn|name=ignore-combat}}')).toEqual([]);
+    expect(hardOf(`{{SCP|Combat|75|link=yes}}{{efn|name=ignore-combat|${waiver}}}`)).toEqual([]);
+    expect(hardOf('{{SCP|Combat|75}}{{Efn|name = "Ignore-Combat"}}')).toEqual([]);
+    expect(hardOf(`{{SCP|Combat|75}}{{efn|${waiver}}}`)).toEqual([]);
+    expect(hardOf('{{SCP|Combat|75}}{{efn|This level [[Slayer master|can be ignored]] on request.}}')).toEqual([]);
+    // The same footnote written as a tag.
     expect(hardOf('{{SCP|Combat|75}}<ref>Can be ignored.</ref>')).toEqual([]);
-    expect(hardOf('{{SCP|Combat|75}}<ref name="ignore" />')).toEqual([]);
+    expect(hardOf('{{SCP|Combat|75}}<ref name="ignore-combat" />')).toEqual([]);
+    expect(hardOf("{{SCP|Combat|75}}<ref name='ignore-combat'/>")).toEqual([]);
+    expect(hardOf('{{SCP|Combat|75}}<ref name=ignore-combat></ref>')).toEqual([]);
     expect(read('{{SCP|Combat|75}}<ref>Can be ignored.</ref>').lines).toEqual(['Combat 75']);
+
+    // Any other footnote leaves the level a requirement: who assigns the task, a remark, a name alone.
+    expect(hardOf('{{SCP|Combat|75|link=yes}}{{efn|[[Konar quo Maten]] is the only Slayer master that can assign Hydras as a task.}}')).toEqual(combat75);
+    expect(hardOf('{{SCP|Combat|75}}{{efn|name=Solo Moons}}')).toEqual(combat75);
+    expect(hardOf('{{SCP|Combat|75}}{{efn|name=not-ignore-combat}}')).toEqual(combat75);
+    expect(hardOf('{{SCP|Combat|75}}<ref name="ignore" />')).toEqual(combat75);
+    expect(hardOf('{{SCP|Combat|75}}<ref>Only [[Konar quo Maten|Konar]] assigns it {{citation needed|date=2026}}.</ref>')).toEqual(combat75);
+    expect(hardOf('{{SCP|Combat|75}}<ref group="n" />')).toEqual(combat75);
+    // The footnote is no part of the line either way.
+    expect(read('{{SCP|Combat|75}}{{efn|Only Konar assigns it.}}').lines).toEqual(['Combat 75']);
+    expect(read('{{SCP|Combat|75}}<ref>Only Konar assigns it.</ref>').lines).toEqual(['Combat 75']);
+    // A waiver on another line says nothing of this one.
+    expect(hardOf('{{plink|Spade}}{{efn|name=ignore-combat}}<br/>{{SCP|Combat|75}}')).toEqual([item('Spade'), ...combat75]);
+  });
+
+  it('a footnote that is written out once waives wherever it is repeated by its name', () => {
+    // Two rows of one page: one writes the footnote out under a name of its own, the other
+    // repeats it. "ignore-combat" is the name the wiki gives it today; what the note says counts.
+    const page = (first, second) => [
+      '==List of bosses==',
+      '{| class="wikitable"',
+      '!Boss',
+      '!Requirements',
+      '|-',
+      '|[[First boss]]',
+      `|${first}`,
+      '|-',
+      '|[[Second boss]]',
+      `|${second}`,
+      '|}',
+    ].join('\n');
+    const hardOfBoth = (first, second) => parseBossPage(page(first, second)).map((entry) => entry.hard);
+
+    expect(hardOfBoth(
+      '{{SCP|Combat|60}}{{efn|name=waived|Combat level requirements can be ignored by Slayer masters if requested.}}',
+      '{{SCP|Combat|85}}{{efn|name=waived}}',
+    )).toEqual([[], []]);
+    expect(hardOfBoth(
+      '{{SCP|Combat|60}}<ref name="waived">Combat level requirements can be ignored.</ref>',
+      '{{SCP|Combat|85}}<ref name="waived" />',
+    )).toEqual([[], []]);
+    // The row that repeats it may stand first.
+    expect(hardOfBoth(
+      '{{SCP|Combat|60}}<ref name="waived" />',
+      '{{SCP|Combat|85}}<ref name="waived">Combat level requirements can be ignored.</ref>',
+    )).toEqual([[], []]);
+    // A name whose footnote says something else waives nothing.
+    expect(hardOfBoth(
+      '{{SCP|Combat|60}}{{efn|name=konar|Only Konar assigns the task.}}',
+      '{{SCP|Combat|85}}{{efn|name=konar}}',
+    )).toEqual([[{ t: 'combat', level: 60 }], [{ t: 'combat', level: 85 }]]);
   });
 
   it('a level is a whole number, with or without "+"', () => {

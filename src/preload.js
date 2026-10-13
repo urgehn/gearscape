@@ -22,7 +22,9 @@ contextBridge.exposeInMainWorld('gearscape', {
   },
   account: {
     get: call(CHANNELS.accountGet),
-    setManual: callWith(CHANNELS.accountSetManual),
+    // accountId: the account the view that stores the patch was drawn for. The main process
+    // changes nothing when that is no longer the active one.
+    setManual: (patch, accountId) => ipcRenderer.invoke(CHANNELS.accountSetManual, { accountId, patch }),
   },
   sync: {
     refresh: call(CHANNELS.syncRefresh),
@@ -42,7 +44,8 @@ contextBridge.exposeInMainWorld('gearscape', {
     // { onTask: true } while the switch "I am on a Slayer task for this boss" is on.
     get: (activityId, variantId, options) =>
       ipcRenderer.invoke(CHANNELS.setupGet, { activityId, variantId: variantId ?? null, onTask: options?.onTask === true }),
-    choose: (activityId, variantId) => ipcRenderer.invoke(CHANNELS.setupChoose, { activityId, variantId }),
+    // accountId: as for account.setManual.
+    choose: (activityId, variantId, accountId) => ipcRenderer.invoke(CHANNELS.setupChoose, { accountId, activityId, variantId }),
   },
   settings: {
     get: call(CHANNELS.settingsGet),
