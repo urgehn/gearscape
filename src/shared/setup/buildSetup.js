@@ -24,7 +24,7 @@ import { ammoKindOf, weaponFacts } from './weapons.js';
 
 const MODES = ['bank', 'recommended'];
 // The codes that say why a slot holds what it holds. A slot has exactly one of them.
-const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'FILL_STAT', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY'];
+const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY'];
 // A sentence that tells the user what they have or lack, which a synced bank cannot know.
 const SAYS_OWN = /you (?:do not|don['\u2019]t) own/i;
 
@@ -390,6 +390,21 @@ export function checkSetup(result, ctx, call) {
     const listsWeapon = ['weapon', 'twoHanded'].some((list) => listOf(variant?.gear?.slots?.[list]).length > 0);
     if ((weaponWhy.params?.noList === true) === listsWeapon) {
       fault('weapon', listsWeapon ? 'the fill says the table lists no weapon, and it lists one' : 'the fill speaks of the wiki\'s list, and the table lists no weapon');
+    }
+  }
+
+  // 9e. A weapon that is called one of the special-attack list is on that list, is on no
+  // weapon list, and its sentence says truly whether a listed main weapon was found.
+  if (weaponWhy?.code === 'SPECIAL_MAIN' && weapon !== null) {
+    const idsOf = (list) => altsOf(variant?.gear?.slots?.[list]).flatMap((alt) => alt.ref.itemIds);
+    const main = ['weapon', 'twoHanded'].flatMap((list) => altsOf(variant?.gear?.slots?.[list]));
+    const mainFound = main.some((alt) => alt.ref.kind !== 'text' && alt.ref.slotOk === true && ownership.find(alt.ref) !== null);
+    if (!idsOf('special').includes(weapon.ownedId)) {
+      fault('weapon', `${weapon.name} is called a weapon of the special-attack list, and that list does not name it`);
+    } else if (main.some((alt) => alt.ref.itemIds.includes(weapon.ownedId))) {
+      fault('weapon', `${weapon.name} is called a weapon of the special-attack list, and a weapon list names it`);
+    } else if ((weaponWhy.params?.why === 'noneFound') === mainFound) {
+      fault('weapon', `the sentence says ${weaponWhy.params?.why} of the listed main weapons, and ${mainFound ? 'one was found' : 'none was found'}`);
     }
   }
 

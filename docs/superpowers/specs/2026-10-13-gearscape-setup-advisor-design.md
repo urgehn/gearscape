@@ -639,7 +639,7 @@ The steps of §8.3 name the primary, skip and warning codes. The others are emit
 | `VARIANT_REQUIRES` | A condition in the variant's `requires` is `unmet` or `unknown`. |
 | `WIKI_EQUAL_ALT` | The pick's tier holds other alternatives; they are listed whether found or not. |
 | `ALTERNATIVE` | As the reason of the `alternative` line: the best found weapon of the kind that lost in step 4, or the best found weapon the label hint excluded. |
-| `OTHER_CANDIDATES` | With every `FILL_STAT` weapon pick: the next two found weapons by the same estimate. |
+| `OTHER_CANDIDATES` | With every `FILL_STAT` weapon pick: the next two found weapons by the same estimate. Not with `SPECIAL_MAIN`, whose sentence names no estimate. |
 | `EFFECT` | The picked item has a condition-table row with effect text and that condition is `met`. |
 | `NOTE_WIKI` | Once per wiki note on the picked item, and once per `text` condition on it. |
 | `DOES_NOT_STACK` | A Salve amulet (condition-table row 3) and a Slayer helmet or Black mask (condition-table rows 1 and 2) are both picked. |
@@ -667,6 +667,7 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 | `AMMO_FOR_WEAPON` | weapon, row, of | WIKI | info | "Ammunition for {weapon}. Wiki choice {row} of {of}." |
 | `KEEP_EMPTY` | why, weapon? | RULE | info | `twoHanded`: "Empty: {weapon} is two-handed." `noneFound`: "Empty: nothing for this slot was found in your synced bank." `notNeeded`: "Empty: {weapon} needs no ammunition, and no blessing was found in your synced bank." `nothingUseful`: "Empty: nothing found in your synced bank would help in this slot." `wikiNone`: "Empty: the wiki leaves this slot empty for this setup." |
 | `FILL_STAT` (weapon of a table without a weapon list) | as above, and noList | ESTIMATE | info | The three weapon sentences with "The wiki lists no weapon for this setup." as their first sentence. |
+| `SPECIAL_MAIN` | why | ESTIMATE | info | For a weapon that stands only on the table's special-attack list and is worn as the main weapon, where `FILL_STAT` would call an item of a wiki list "not on the wiki's list". `noneFound`: "On the wiki's special-attack list for this setup. Worn as the main weapon because none of the listed main weapons was found in your synced bank." `passedOver`, when a listed main weapon was found and passed over (broken, marked, listed for a set that is not worn, not what the setup is written for): "On the wiki's special-attack list for this setup. Worn as the main weapon because the listed main weapons found in your synced bank were passed over." It is chosen among the found weapons like any fill and counts as one for the coverage. |
 | `FILL_DPS` | — | ESTIMATE | info | Reserved for stage 2b. Not emitted before it. |
 
 ### 9.2 Details (zero or more per slot)

@@ -34,6 +34,7 @@ const SAME_COVERAGE = 1e-9;
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 const isCandidate = (ref) => ref.kind !== 'text' && ref.slotOk === true;
+// The lists an item of a worn slot is picked from; `special` is a list of its own.
 const listsOf = (slot) => (slot === 'weapon' ? WEAPON_LISTS : [slot]);
 const num = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
 
@@ -492,9 +493,17 @@ function createWalk(ctx, call) {
     }
 
     const found = heldCopy(heldOf.get(filled.row));
-    const details = filled.others.length > 0 ? [reason('OTHER_CANDIDATES', { items: filled.others.map((row) => row.name) })] : [];
     // A table without any weapon list: the sentence says that it lists none.
     const noList = WEAPON_LISTS.every((list) => (lists[list] ?? []).length === 0);
+    // A weapon the wiki lists for its special attack is on a list of the setup. Worn as the
+    // main weapon it is said to be that, with why: no listed main weapon was found, or those
+    // that were found were passed over (their reasons stand under the slot).
+    if (!noList && idsListedFor('special').has(found.ownedId)) {
+      const mainFound = weaponEntries('all').some((entry) => isCandidate(entry.alt.ref) && ownership.find(entry.alt.ref) !== null);
+      const primary = reason('SPECIAL_MAIN', { why: mainFound ? 'passedOver' : 'noneFound' });
+      return { slot: slotOf({ found, reason: primary, passed, state, explain, alternative }), found, row: filled.row, wikiRow: null, fill: true, mismatch };
+    }
+    const details = filled.others.length > 0 ? [reason('OTHER_CANDIDATES', { items: filled.others.map((row) => row.name) })] : [];
     const primary = reason('FILL_STAT', { basis: filled.basis, ...filled.params, ...(noList ? { noList: true } : {}) });
     const slot = slotOf({ found, reason: primary, passed, state, explain, details, alternative });
     return { slot, found, row: filled.row, wikiRow: null, fill: true, mismatch };

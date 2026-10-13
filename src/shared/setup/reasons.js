@@ -43,6 +43,7 @@ const NO_WEAPON_LIST = 'The wiki lists no weapon for this setup.';
 // weapon could be missing from.
 const unlisted = (params) => (params.noList === true ? NO_WEAPON_LIST : NOT_ON_LIST);
 const NONE_FOUND = 'None was found in your synced bank.';
+const ON_SPECIAL_LIST = "On the wiki's special-attack list for this setup.";
 
 // code: [provenance, severity, required parameters, optional parameters, sentence].
 // The sentences are those of the amendment, word for word. A sentence is text with {placeholders},
@@ -82,6 +83,13 @@ const CATALOGUE = {
     notNeeded: 'Empty: {weapon} needs no ammunition, and no blessing was found in your synced bank.',
     nothingUseful: 'Empty: nothing found in your synced bank would help in this slot.',
     wikiNone: 'Empty: the wiki leaves this slot empty for this setup.',
+  })],
+  // A weapon the wiki lists for its special attack, worn as the main weapon. It is on a list of
+  // the setup, so FILL_STAT ("not on the wiki's list") would be false of it. Which of the found
+  // weapons it is, is an estimate like any fill.
+  SPECIAL_MAIN: ['ESTIMATE', 'info', 'why', '', by('why', {
+    noneFound: `${ON_SPECIAL_LIST} Worn as the main weapon because none of the listed main weapons was found in your synced bank.`,
+    passedOver: `${ON_SPECIAL_LIST} Worn as the main weapon because the listed main weapons found in your synced bank were passed over.`,
   })],
   // Reserved for stage 2b: listed, but it has no sentence and reason() refuses it.
   FILL_DPS: ['ESTIMATE', 'info', '', '', null],

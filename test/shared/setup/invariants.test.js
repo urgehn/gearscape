@@ -585,6 +585,10 @@ describe('invariants', () => {
     })).toEqual(some(/^head: Dharok's helm fills the slot although this setup cannot use it/));
     expect(crossbow((result) => { result.slots.head.reason = reason('FILL_STAT', { basis: 'slotStat', metric: 'defence', value: 74 }); }))
       .toEqual(some(/^head: "defence" is no bonus a fill is worn for/));
+    // 9e. A weapon that is called one of the special-attack list and is not on it: the Rune
+    // crossbow of the mid bank stands on the weapon list of Vorkath "Ranged".
+    expect(crossbow((result) => { result.slots.weapon.reason = reason('SPECIAL_MAIN', { why: 'noneFound' }); }))
+      .toEqual(some(/^weapon: Rune crossbow is called a weapon of the special-attack list, and that list does not name it/));
     // 9d. A weapon fill that says the table lists no weapon, on a table that lists five.
     expect(crossbow((result) => {
       result.slots.weapon.reason = reason('FILL_STAT', { basis: 'index', cls: 'ranged', a: 90, s: 0, t: 5, noList: true });

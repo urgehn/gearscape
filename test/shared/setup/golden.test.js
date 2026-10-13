@@ -350,11 +350,18 @@ describe('golden', () => {
     expect(melee.slots.weapon.reason).toEqual(reason('FILL_STAT', { basis: 'wikiOrder', other: 'Dragon scimitar', lists: 17 }));
     expect(melee.variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 8, listed: 11 }));
 
-    // No tab lists a weapon the mid bank holds.
+    // No tab lists a main weapon the mid bank holds. "Ranged" lists the Toxic blowpipe for its
+    // special attack: worn as the main weapon it is said to be that, and no fill "not on the
+    // wiki's list" (R6).
     for (const variant of tablesOf(title)) {
       const { weapon } = setupOf(title, variant, ofBank('mid')).slots;
       expect(weapon.pick, variant.label).toMatchObject({ wikiRow: null });
-      expect(weapon.reason.code, variant.label).toBe('FILL_STAT');
+      if (variant.label === 'Ranged') {
+        expect(weapon.pick.name).toBe('Toxic blowpipe');
+        expect(weapon.reason).toEqual(reason('SPECIAL_MAIN', { why: 'noneFound' }));
+      } else {
+        expect(weapon.reason.code, variant.label).toBe('FILL_STAT');
+      }
     }
     expect(summaries.every((summary) => summary.weapon.wikiRow === null)).toBe(true);
   });

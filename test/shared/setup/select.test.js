@@ -1064,6 +1064,45 @@ describe('select', () => {
     expect(reasonSentence(fill.reason)).toMatch(/^Not on the wiki's list for this setup\. /);
   });
 
+  it('a weapon of the special-attack list that is worn as the main weapon is called that (R6)', () => {
+    // The wiki lists a Twisted bow as the weapon and a Toxic blowpipe and a Dragon dagger for
+    // their special attacks. The mid bank holds the blowpipe and the dagger, and no Twisted bow.
+    const table = syntheticActivity({ weapon: ['Twisted bow'], special: ['Toxic blowpipe', 'Dragon dagger'] });
+    const mid = select(table, ofBank('mid'));
+
+    expect(mid.slots.weapon.pick).toMatchObject({ name: 'Toxic blowpipe', wikiRow: null });
+    expect(mid.slots.weapon.reason).toEqual(reason('SPECIAL_MAIN', { why: 'noneFound' }));
+    expect(reasonSentence(mid.slots.weapon.reason)).toBe("On the wiki's special-attack list for this setup. Worn as the main weapon because none of the listed main weapons was found in your synced bank.");
+    // It is not said to be off the wiki's list, and nothing is named "by the same estimate".
+    expect(reasonSentence(mid.slots.weapon.reason)).not.toContain("Not on the wiki's list");
+    expect(codes(mid.slots.weapon.details)).not.toContain('OTHER_CANDIDATES');
+    expect(skips(mid.slots.weapon)).toEqual([['Twisted bow', 'NOT_FOUND']]);
+    // It is still no pick of a weapon list: no wiki row, and it counts as a fill.
+    expect(mid.weaponRow).toBeNull();
+    expect(mid.weaponFill).toBe(true);
+    // The one blowpipe is in hand, so it is not carried as well; the dagger is.
+    expect(mid.special.map((entry) => entry.ref.wikiName)).toEqual(['Dragon dagger']);
+
+    // A listed main weapon that was found and passed over: "none was found" would be false.
+    const two = syntheticActivity({ weapon: ['Twisted bow', 'Rune crossbow'], special: ['Toxic blowpipe'] });
+    const marked = select(two, holding([TOXIC_BLOWPIPE, RUNE_CROSSBOW, { id: RUBY_BOLTS_E, qty: 500 }], { manual: { unusable: [RUNE_CROSSBOW] } })).slots.weapon;
+    expect(marked.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE });
+    expect(skips(marked)).toEqual([['Twisted bow', 'NOT_FOUND'], ['Rune crossbow', 'SKIP_MARKED_UNUSABLE']]);
+    expect(marked.reason).toEqual(reason('SPECIAL_MAIN', { why: 'passedOver' }));
+    expect(reasonSentence(marked.reason)).toBe("On the wiki's special-attack list for this setup. Worn as the main weapon because the listed main weapons found in your synced bank were passed over.");
+
+    // A weapon that is on neither list is a fill as before, also when a special-attack weapon
+    // of another class is found: the dagger is no ranged weapon.
+    const off = select(table, holding([RUNE_CROSSBOW, DRAGON_DAGGER_PP, { id: RUBY_BOLTS_E, qty: 500 }]));
+    expect(off.slots.weapon.pick).toMatchObject({ ownedId: RUNE_CROSSBOW });
+    expect(off.slots.weapon.reason.code).toBe('FILL_STAT');
+    expect(off.special.map((entry) => entry.ref.wikiName)).toEqual(['Dragon dagger']);
+    // A listed main weapon that is found is the wiki's pick, whatever the special list holds.
+    const listed = select(table, holding([TWISTED_BOW, TOXIC_BLOWPIPE, { id: DRAGON_ARROW, qty: 500 }]));
+    expect(listed.slots.weapon.reason).toEqual(reason('WIKI_TOP'));
+    expect(listed.special.map((entry) => entry.ref.wikiName)).toEqual(['Toxic blowpipe']);
+  });
+
   it('a "None" row keeps the slot empty with wikiNone', () => {
     const table = syntheticActivity({ weapon: ['Abyssal whip'], shield: ['Dragonfire shield', 'text: None', 'Rune kiteshield'] });
 

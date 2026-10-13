@@ -363,7 +363,7 @@ export function formatDay(ms)       // → 'YYYY-MM-DD' in UTC; dash for a non-n
 // Reason { code, params, provenance: 'WIKI'|'RULE'|'ESTIMATE'|'ACCOUNT', severity: 'info'|'warn'|'block', sourceUrl? }
 
 export const REASON_CODES   // frozen { [code]: { provenance, severity, required: [param], optional: [param] } }
-//   88 codes after Q2 (REQ_NOT_FOUND) and Q3 (SKIP_RULE). MISSING_REQUIRED is listed with severity 'block'. FILL_DPS is listed with no parameters.
+//   89 codes after Q2 (REQ_NOT_FOUND), Q3 (SKIP_RULE) and R6 (SPECIAL_MAIN). MISSING_REQUIRED is listed with severity 'block'. FILL_DPS is listed with no parameters.
 export function reason(code, params = {}, sourceUrl) // → Reason
 //   RangeError for a code that is not in the catalogue, and for FILL_DPS (reserved for stage 2b).
 //   TypeError when a required param is missing, null, '' or an empty array, or when a param is not listed for the code.
@@ -400,6 +400,7 @@ Parameters per code. Sentences are the ones of §9, word for word. A list parame
 | `WIKI_TOP` | | | |
 | `WIKI_RANK` | row, of, tier | betterNotFound[] | tier above 1 appends the preference sentence |
 | `FILL_STAT` | basis | other, lists, cls, a, s, t, metric, value, noList | noList `true` (R2 of section 11) on the weapon of a table that has no `weapon` and no `twoHanded` list: the weapon sentences then begin "The wiki lists no weapon for this setup."; it is left out everywhere else. basis `wikiOrder` needs other, lists; `index` needs cls, a, s, t; `magicOrder` needs none; `slotStat` needs metric, value. The `slotStat` sentence (Q5): "… Highest {metric} among the items found in your synced bank that this setup can use ({value})."; with metric `magic damage` the value is followed by "%" |
+| `SPECIAL_MAIN` | why | | R6 of section 11. A primary reason of the weapon slot: the weapon fill is an item of the table's `special` list (and of no weapon list). why `noneFound` (no alternative of the weapon lists is found) \| `passedOver` (one is found, and none was accepted). No `OTHER_CANDIDATES` goes with it. The pick has wikiRow null and `Selection.weaponFill` is true. Not used on a table without a weapon list, where `FILL_STAT` with noList says what is true |
 | `REQUIRED` | against, strength | | strength `required` \| `strong` \| `recommended` |
 | `SET_PIECE` | set | | |
 | `AMMO_FOR_WEAPON` | weapon, row, of | | |
@@ -1335,7 +1336,8 @@ export function checkSetup(result, ctx, call) // → [string] violations of §8.
 // "inventory 1, slot 9: …", "inventory 1 lines: …", "loadout <label>: …"). The rules of the picks (1 to 9a,
 // and 9c: a FILL_STAT of basis slotStat is worn by an item of fillCandidates(), states the pick's own
 // value of the bonus it names, and no other of those items, for ammunition of the pick's kind, has more
-// of it; and 9d: a weapon FILL_STAT carries noList exactly when the table has no weapon list) are asked of a bank-mode
+// of it; 9d: a weapon FILL_STAT carries noList exactly when the table has no weapon list; and 9e: a
+// SPECIAL_MAIN weapon is on the special list, on no weapon list, and its `why` is true of the bank) are asked of a bank-mode
 // result only. Rule 4 counts the carried special-attack weapons with the worn slots (F4). A result of Recommended mode is checked for its lists instead ("slots:
 // …", "<list>: …"): they are the lists and rows of the wiki's table, a tick stands only on a held id, and a
 // price only on an alternative that is not ticked, with a known bank, and above 0. Both modes are checked
