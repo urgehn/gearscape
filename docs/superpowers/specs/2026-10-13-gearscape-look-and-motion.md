@@ -56,7 +56,13 @@ The rule is one state machine, `createMotion` in `src/renderer/motion.js`, betwe
 
 Tests hold the rule in three places (`test/renderer/motion.test.js`): the state machine itself; the machine behind the real loader and writer, wired as `renderer/index.js` wires them (twenty reloads behind the scenes never mark the view; a patch right after a navigation takes the mark away); and the stylesheet (every `enter-…` animation stands under `#content[data-enter]`, every `acted-…` animation under `[data-acted]`, and the only others are the loading blocks and the online dot).
 
-## 5. Adding a view or a stylesheet
+## 5. Smoke runs
+
+The steps of a smoke run follow each other within a few milliseconds, faster than the screen is drawn. A view that was never drawn has asked for none of its pictures (they are loaded lazily, when a frame finds them near the viewport) and run none of its animations. While nothing in the page moved, the browser happened to draw a frame right after every write, and a run on the seeded profile always saw its item icons. With animations under way frames come at the pace of the screen, and the same run asked for anything between 0 and 58 pictures: it failed on "no item icon was asked for" by chance.
+
+So a smoke run counts a view as shown once the page has drawn it: `renderer/index.js` waits for the second frame after each navigation and after each reload a smoke step asks for (`createDrawn` in `motion.js`), or for 250 ms where no frame comes. A run on the seeded profile then asks for the same pictures every time. Nothing outside a smoke run waits for a frame.
+
+## 6. Adding a view or a stylesheet
 
 - A view that returns a `.stack` of cards comes in without doing anything.
 - A list whose rows should come in one by one, or a grid whose tiles should, is named in `motion.css` next to the ones that are there (`.boss-list`, `.gear-layout`, …). A list that is a direct part of the view's column is also named among those that do not come in as one piece.
