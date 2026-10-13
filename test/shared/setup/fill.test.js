@@ -379,7 +379,7 @@ describe('fillWeapon', () => {
     const result = fillWeapon([scimitar, whip], bare());
     expect(result).toEqual({ row: whip, basis: 'wikiOrder', params: { other: 'Dragon scimitar', lists: 17 }, others: [scimitar] });
     expect(reasonSentence(reason('FILL_STAT', { basis: result.basis, ...result.params }))).toBe(
-      "Not on the wiki's list for this setup. Chosen because the wiki places it above Dragon scimitar on 17 other pages' weapon lists.",
+      "Not on the wiki's list for this setup. Chosen because the wiki places it above Dragon scimitar in 17 of its other weapon lists.",
     );
   });
 
@@ -424,20 +424,23 @@ describe('fillWeapon', () => {
     // Pairs the wiki decides, as above-below/shared lists: blowpipe over shortbow 15-0/15 and
     // over crossbow 22-0/22; crossbow over shortbow 6-3/10; whip over scimitar 17-0/17. Every
     // other pair shares fewer than three lists and goes by the index. The shortbow, the whip
-    // and the crossbow beat one another in a circle (index, index, wiki) and are level on six;
-    // the index puts them in order.
+    // and the crossbow beat one another in a circle (index, index, wiki) and are level on six.
+    // Of weapons that are level, the one the wiki's lists speak for comes first: the whip and
+    // the crossbow each beat one weapon there, the shortbow none. Then the index.
     expect(names(rankWeapons(rows, env))).toEqual([
       'Toxic blowpipe', // 8, 533.2
-      'Magic shortbow (i)', // 6, 467.7
-      'Abyssal whip', // 6, 441.0
-      'Rune crossbow', // 6, 419.4
+      'Abyssal whip', // 6, one of them on the wiki's lists, 441.0
+      'Rune crossbow', // 6, one of them on the wiki's lists, 419.4
+      'Magic shortbow (i)', // 6, none on the wiki's lists, 467.7
       'Dragon scimitar', // 4, 372.0
       'Rune dart', // 3, 360.0
       "Dharok's greataxe", // 2, 312.0
       'Dragon dagger', // 1, 265.1
       'Granite maul', // 0, 246.0
     ]);
-    expect(fillWeapon(rows, env)).toMatchObject({ basis: 'wikiOrder', params: { other: 'Magic shortbow (i)', lists: 15 } });
+    // The wiki's lists do not place the blowpipe above the whip, which stands next. Its index is
+    // the highest of the nine, so the index is what is said.
+    expect(fillWeapon(rows, env)).toMatchObject({ row: row(TOXIC_BLOWPIPE), basis: 'index', params: { cls: 'ranged', a: 30, s: 46, t: 2 } });
 
     // Selection asks per combat class. Among the ranged weapons the crossbow stands before the
     // shortbow: it beats it on the wiki's lists and no whip stands between them.
@@ -469,19 +472,20 @@ describe('fillWeapon', () => {
     //   5-0/5 and Arclight 14-0/14; Arclight over rapier 3-0/4, fang 4-1/6 and whip 3-0/4.
     //   Across the classes: Scythe over blowpipe 6-0/6; bow 4-1/6 and blowpipe 4-0/6 over fang.
     // The Bandos godsword, the claws, the warhammer and the two tools share three lists with
-    // nothing here, so the index alone places them. The bow loses to every other ranged weapon
-    // on the wiki's lists and still comes first: with the highest index it beats all thirteen
-    // melee weapons, and of four weapons level on thirteen the index decides.
-    expect(names(rankWeapons(rows, env))).toEqual([
-      'Bow of Faerdhinen', // 13, 588.9
-      'Dragon hunter crossbow', // 13, 469.1
-      'Bandos godsword', // 13, 457.3
-      'Scythe of Vitur', // 13, 382.2
+    // nothing here, so the index alone places them. Four weapons are level on thirteen. Of
+    // those the one the wiki's lists speak for most comes first: the Scythe beats eight
+    // weapons there, the bow and the crossbow one each, the godsword none.
+    const ranking = rankWeapons(rows, env);
+    expect(names(ranking)).toEqual([
+      'Scythe of Vitur', // 13, eight of them on the wiki's lists, 382.2
+      'Bow of Faerdhinen', // 13, one, 588.9
+      'Dragon hunter crossbow', // 13, one, 469.1
+      'Bandos godsword', // 13, none, 457.3
       'Dragon hunter lance', // 11, 408.9
       'Ghrazi rapier', // 10, 502.6
-      'Voidwaker', // 9, 432.0
-      'Toxic blowpipe', // 9, 407.2
-      'Twisted bow', // 9, 333.4
+      'Toxic blowpipe', // 9, three of them on the wiki's lists, 407.2
+      'Twisted bow', // 9, three, 333.4
+      'Voidwaker', // 9, none, 432.0
       "Osmumten's fang", // 8, 434.2
       'Abyssal whip', // 7, 441.0
       'Emberlight', // 6, 222.8
@@ -491,8 +495,9 @@ describe('fillWeapon', () => {
       'Dragon pickaxe', // 1, 214.1; the lower id of two with the same index
       'Crystal axe', // 1, 214.1
     ]);
-    // The pick does not beat the next one on the wiki's lists, so the index is what is said.
-    expect(fillWeapon(rows, env)).toMatchObject({ basis: 'index', params: { cls: 'ranged', a: 128, s: 106, t: 4 } });
+    // The Scythe is not above the bow on the wiki's lists, and its index is not the highest
+    // (the bow's is). What is true of it is said: the wiki places it above the lance.
+    expect(fillWeapon(rows, env)).toMatchObject({ row: row(22325), basis: 'wikiOrder', params: { other: 'Dragon hunter lance', lists: 10 } });
 
     // Selection asks per combat class, and there the wiki's order shows: the Twisted bow
     // beats the three other ranged weapons, the blowpipe two, the crossbow one.
@@ -501,15 +506,17 @@ describe('fillWeapon', () => {
     expect(fillWeapon(ofClass('ranged'), env)).toMatchObject({ basis: 'wikiOrder', params: { other: 'Toxic blowpipe', lists: 19 } });
     // Among the thirteen melee weapons the godsword and the Scythe both beat eleven: the
     // godsword everything but the rapier, by its index of 457.3; the Scythe everything but the
-    // godsword. The index decides between the two. The wiki lists the godsword among the
-    // special-attack weapons, so its weapon lists say nothing about it.
+    // godsword. The wiki lists the godsword among the special-attack weapons, so its weapon
+    // lists say nothing about it; they place the Scythe above seven of the others. The Scythe
+    // comes first. (By the index alone the godsword did, and was then called "the strongest
+    // melee weapon found" although the rapier's index is higher.)
     expect(names(rankWeapons(ofClass('melee'), env))).toEqual([
-      'Bandos godsword', // 11
-      'Scythe of Vitur', // 11
+      'Scythe of Vitur', // 11, seven of them on the wiki's lists
+      'Bandos godsword', // 11, none
       'Dragon hunter lance', // 9
-      'Ghrazi rapier', // 7, 502.6
-      "Osmumten's fang", // 7, 434.2
-      'Voidwaker', // 7, 432.0
+      "Osmumten's fang", // 7, three on the wiki's lists, 434.2
+      'Ghrazi rapier', // 7, two, 502.6
+      'Voidwaker', // 7, none, 432.0
       'Emberlight', // 6
       'Abyssal whip', // 5, 441.0
       'Dragon claws', // 5, 330.0
@@ -518,9 +525,37 @@ describe('fillWeapon', () => {
       'Dragon pickaxe', // 1
       'Crystal axe', // 1
     ]);
-    expect(fillWeapon(ofClass('melee'), env)).toMatchObject({ basis: 'index', params: { cls: 'melee', a: 132, s: 132, t: 6 } });
+    const melee = fillWeapon(ofClass('melee'), env);
+    expect(melee).toMatchObject({ row: row(22325), basis: 'wikiOrder', params: { other: 'Dragon hunter lance', lists: 10 } });
+    expect(names(melee.others)).toEqual(['Bandos godsword', 'Dragon hunter lance']);
     // The staff of the curated order before the Sanguinesti staff; the wand has no place in it.
     expect(names(rankWeapons(ofClass('magic'), env))).toEqual(["Tumeken's shadow", 'Sanguinesti staff', 'Kodai wand']);
+  });
+
+  it('says "the strongest" only of the weapon with the highest index, and a true thing of any other', () => {
+    const weapon = (id, name, attack) => ({ id, name, category: 'Whip', speed: 4, offensive: { slash: attack }, bonuses: { str: attack } });
+    // By the index: X, P, V, Y, Z.
+    const [p, x, y, z, v] = [weapon(1, 'P', 60), weapon(2, 'X', 90), weapon(3, 'Y', 20), weapon(4, 'Z', 10), weapon(5, 'V', 30)];
+    const indexOf = (entry) => weaponIndex(entry, 0);
+    expect([x, p, v, y, z].map(indexOf)).toEqual([...[x, p, v, y, z].map(indexOf)].sort((a, b) => b - a));
+    // The wiki places Y and Z above X in three lists each, and says nothing about P and V.
+    const lists = [1, 2, 3].flatMap(() => [{ weapon: [cell('Y'), cell('X')] }, { weapon: [cell('Z'), cell('X')] }]);
+    const order = buildWeaponOrder(lists, (name) => ({ P: [1], X: [2], Y: [3], Z: [4], V: [5] })[name] ?? []);
+    const env = bare({ order });
+
+    // P beats V, Y and Z by its index and loses to X: three wins, the most. Y (X on the wiki's
+    // lists, Z by the index), X (P and V by the index) and V (Y and Z) have two each; of those
+    // the one with a win on the wiki's lists comes first, then the higher index. Z beats X alone.
+    expect(names(rankWeapons([z, y, x, p, v], env))).toEqual(['P', 'Y', 'X', 'V', 'Z']);
+    // P stands first, and no sentence of the catalogue is true of it: its index is not the
+    // highest (X has it), and the wiki places it above nothing. Y is the first of which one is.
+    const result = fillWeapon([z, y, x, p, v], env);
+    expect(result).toMatchObject({ row: y, basis: 'wikiOrder', params: { other: 'X', lists: 3 } });
+    expect(names(result.others)).toEqual(['P', 'X']);
+    // Without X the index of P is the highest, and it is the pick.
+    expect(fillWeapon([z, y, p, v], env)).toMatchObject({ row: p, basis: 'index' });
+    // The weapon with the highest index is always one a sentence is true of: there is always a pick.
+    expect(fillWeapon([x, p], env)).toMatchObject({ row: x, basis: 'index' });
   });
 
   it('the winner is the first of the ranking and the ranking does not depend on the order given', () => {

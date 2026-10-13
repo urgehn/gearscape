@@ -187,15 +187,29 @@ const ammoStrFor = (env, row) => (typeof env.bestAmmoStr === 'function' ? num(en
 // The melee and ranged weapons, best first. One weapon beats another when the wiki places it
 // above the other more often, over at least three shared lists; where the wiki is silent or
 // level, when its index is higher. The ranking is by how many of the others a weapon beats,
-// so that a circle among three weapons cannot hang it.
+// so that a circle among three weapons cannot hang it. Of weapons that beat as many, the one
+// that beats more of them on the wiki's lists comes first, and then the higher index: the
+// wiki's own order says more than an index that cannot see what a weapon does. (The Bandos
+// godsword, which the wiki lists as a special-attack weapon only, stood before the Scythe of
+// Vitur by its index alone.)
 function rankPhysical(rows, env) {
   const indexOf = new Map(rows.map((row) => [row, weaponIndex(row, ammoStrFor(env, row))]));
-  const beats = (a, b) => {
-    const placed = wikiPlaces(env.order, a, b);
-    return placed === 0 ? indexOf.get(a) > indexOf.get(b) : placed > 0;
-  };
-  const wins = new Map(rows.map((row) => [row, rows.filter((other) => other !== row && beats(row, other)).length]));
-  return [...rows].sort((a, b) => wins.get(b) - wins.get(a) || indexOf.get(b) - indexOf.get(a) || a.id - b.id);
+  const wins = new Map();
+  const wikiWins = new Map();
+  for (const row of rows) {
+    let all = 0;
+    let onLists = 0;
+    for (const other of rows) {
+      if (other === row) continue;
+      const placed = wikiPlaces(env.order, row, other);
+      if (placed > 0) onLists += 1;
+      if (placed === 0 ? indexOf.get(row) > indexOf.get(other) : placed > 0) all += 1;
+    }
+    wins.set(row, all);
+    wikiWins.set(row, onLists);
+  }
+  return [...rows].sort((a, b) =>
+    wins.get(b) - wins.get(a) || wikiWins.get(b) - wikiWins.get(a) || indexOf.get(b) - indexOf.get(a) || a.id - b.id);
 }
 
 // Magic weapons, best first: a Wilderness sceptre where it works; then the places of the
@@ -236,22 +250,38 @@ export function rankWeapons(rows, env) {
 
 // → { row, basis, params, others: [row] }, or null without a candidate. `basis` and `params`
 // are those of the FILL_STAT reason:
-//   'wikiOrder'  { other, lists }   the wiki places the pick above the next candidate, on `lists` lists
+//   'wikiOrder'  { other, lists }   the wiki places the pick above `other`, in `lists` weapon lists
 //   'index'      { cls, a, s, t }   the terms of the pick's index: attack, strength with
 //                                   ammunition, ticks per attack as the index counts them
 //   'magicOrder' {}
-// `others` are the next two candidates of the same ranking.
+// `others` are the first two of the other candidates, in the order of the ranking.
+// The pick is the first weapon of the ranking of which a sentence of the catalogue is true:
+// the wiki places it above the candidate that stands next; else its index is the highest of
+// the candidates ("estimated as the strongest"); else the wiki places it above some candidate,
+// and the best of those is named. A weapon that stands first by its wins, whose index is not
+// the highest and which the wiki places above nothing, is passed by: nothing could be said of
+// it. The weapon with the highest index is always one a sentence is true of.
 export function fillWeapon(rows, env) {
   const ranking = rankWeapons(rows, env);
   if (ranking.length === 0) return null;
-  const [row, next] = ranking;
-  const others = ranking.slice(1, 1 + OTHERS_SHOWN);
+  const othersOf = (row) => ranking.filter((other) => other !== row).slice(0, OTHERS_SHOWN);
 
-  if (!isPhysical(row)) return { row, basis: 'magicOrder', params: {}, others };
+  const [first] = ranking;
+  if (!isPhysical(first)) return { row: first, basis: 'magicOrder', params: {}, others: othersOf(first) };
 
-  const lists = next === undefined ? 0 : wikiPlaces(env?.order, row, next);
-  if (lists > 0) return { row, basis: 'wikiOrder', params: { other: next.name, lists }, others };
-  return { row, basis: 'index', params: indexTerms(row, ammoStrFor(env ?? {}, row)), others };
+  const indexOf = new Map(ranking.map((row) => [row, weaponIndex(row, ammoStrFor(env ?? {}, row))]));
+  const highest = Math.max(...indexOf.values());
+  const places = (row, other) => wikiPlaces(env?.order, row, other);
+  const byWiki = (row, other) => ({ row, basis: 'wikiOrder', params: { other: other.name, lists: places(row, other) }, others: othersOf(row) });
+
+  for (const row of ranking) {
+    const rest = ranking.filter((other) => other !== row);
+    if (rest.length > 0 && places(row, rest[0]) > 0) return byWiki(row, rest[0]);
+    if (indexOf.get(row) === highest) return { row, basis: 'index', params: indexTerms(row, ammoStrFor(env ?? {}, row)), others: othersOf(row) };
+    const below = rest.find((other) => places(row, other) > 0);
+    if (below) return byWiki(row, below);
+  }
+  return null;
 }
 
 const sum = (bonuses) => Object.values(bonuses ?? {}).reduce((total, value) => total + num(value), 0);

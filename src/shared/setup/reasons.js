@@ -57,7 +57,9 @@ const CATALOGUE = {
     (params.tier > 1 ? ' It is preference {tier} within that row.' : '')],
   // noList: true for the weapon of a table that has no weapon list at all.
   FILL_STAT: ['ESTIMATE', 'info', 'basis', 'other lists cls a s t metric value noList', by('basis', {
-    wikiOrder: (params) => `${unlisted(params)} Chosen because the wiki places it above {other} on {lists} other pages' weapon lists.`,
+    // `lists` counts weapon lists, of which a page can have several. Neither weapon stands on
+    // a list of this setup (both are fills), so every one of them is another list.
+    wikiOrder: (params) => `${unlisted(params)} Chosen because the wiki places it above {other} in {lists} of its other weapon lists.`,
     index: (params) => `${unlisted(params)} Estimated as the strongest {cls} weapon found in your synced bank` +
       ` (attack bonus {a}, strength bonus {s}, speed {t} ${counted(params.t, 'tick', 'ticks')}).`,
     magicOrder: (params) => `${unlisted(params)} Chosen by GearScape's fixed order of magic weapons.`,

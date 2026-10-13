@@ -131,7 +131,12 @@ const SENTENCES = [
   [
     'FILL_STAT',
     { basis: 'wikiOrder', other: 'Dragon scimitar', lists: 12 },
-    "Not on the wiki's list for this setup. Chosen because the wiki places it above Dragon scimitar on 12 other pages' weapon lists.",
+    "Not on the wiki's list for this setup. Chosen because the wiki places it above Dragon scimitar in 12 of its other weapon lists.",
+  ],
+  [
+    'FILL_STAT',
+    { basis: 'wikiOrder', other: 'Dragon scimitar', lists: 1, noList: true },
+    'The wiki lists no weapon for this setup. Chosen because the wiki places it above Dragon scimitar in 1 of its other weapon lists.',
   ],
   [
     'FILL_STAT',

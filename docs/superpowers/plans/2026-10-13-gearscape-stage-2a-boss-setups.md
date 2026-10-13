@@ -1121,16 +1121,24 @@ export function bestAmmoStrOf(ownership, index) // → (weaponRow) → int: the 
 // synced container, whatever the state of the copy.
 export function rankWeapons(rows, env) // → [row], best first
 // The rows that compete, each once: the melee and ranged rows when there is one, else all rows as magic
-// weapons. Only rows that isUsableWeapon() accepts compete (R2). fillWeapon answers with its first row and
+// weapons. Only rows that isUsableWeapon() accepts compete (R2). Melee and ranged rows are ordered by the
+// number of other rows each beats; of rows that beat as many, the one that beats more of them on the wiki's
+// lists comes first, then the higher index, then the lower id (finding 11 of section 11). fillWeapon answers with its first row and
 // the two after it.
 export function fillWeapon(rows, env)
 // → { row, basis: 'wikiOrder'|'index'|'magicOrder', params, others: [row] } | null
 // rows: equipment.json rows; a row given twice competes once; null without a row.
 // env: { order: WeaponOrder|null, staffOrder (from resolveStaffOrder)|null, bestAmmoStr: (weaponRow) → int,
 //        wilderness: boolean }
-// params are those of the FILL_STAT reason: wikiOrder { other: the name of the next row, lists }; index
-// { cls, a, s, t }, the terms of the pick's index (s with the ammunition, t one tick less for a ranged
-// weapon); magicOrder {}. Of several rows of wildernessFirst the one with the higher magic attack comes first.
+// params are those of the FILL_STAT reason: wikiOrder { other: the name of a row the wiki places the pick
+// above, lists: in how many weapon lists }; index { cls, a, s, t }, the terms of the pick's index (s with the
+// ammunition, t one tick less for a ranged weapon); magicOrder {}. Of several rows of wildernessFirst the one
+// with the higher magic attack comes first.
+// The pick of the melee and ranged rows (finding 11 of section 11) is the first row of the ranking of which a
+// sentence is true: wikiOrder when the wiki places it above the row that stands next; else index when its
+// index is the highest of all rows; else wikiOrder with the best-ranked row the wiki places it below it. A
+// row of which none holds is passed by (the row with the highest index always qualifies). `others` are
+// the first two of the other rows in ranking order, whether they stand before the pick or after it.
 export function fillSlot(slot, rows, env)
 // → { row, metric: string, value: number } | null
 // env: { cls: 'melee'|'ranged'|'magic'|null, weaponRow: row|null }
