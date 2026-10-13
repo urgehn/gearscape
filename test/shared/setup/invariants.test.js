@@ -25,6 +25,7 @@ import {
   conditionIndex,
   contextFor,
   index,
+  monsterRows,
   syntheticActivity,
   variantNamed,
 } from './data.js';
@@ -42,6 +43,7 @@ const SHAYZIEN_HELM_5 = 13379;
 const SHAYZIEN_GREAVES_5 = 13380;
 const SHAYZIEN_BODY_5 = 13381;
 const ABYSSAL_WHIP = 4151;
+const DRAGON_HUNTER_LANCE = 22978;
 const RUNE_KITESHIELD = 1201;
 
 const contexts = new Map();
@@ -337,6 +339,67 @@ describe('invariants', () => {
     }
     // The mid and late banks hold the helmet, and many tables list it: it is worn where it may be.
     expect(onTask).toBeGreaterThan(20);
+  });
+
+  it('no weapon with an attribute row is worn as a fill unless every monster of the activity has the attribute', () => {
+    // A fill is the app's own estimate. A weapon that is strong against dragons, demons or
+    // kalphites alone is worn on it only where the monster data says that of every monster of
+    // the activity (D12), and so is the Salve amulet in the neck slot. Worked out here from the
+    // rows of the condition table and the monster rows alone.
+    const attributesOf = (id) => conditionIndex().rowsOf(id).filter((row) => row.condition.t === 'targetAttribute').map((row) => row.condition.attr);
+    const listedFor = (variant, slot) => new Set((slot === 'weapon' ? ['weapon', 'twoHanded'] : [slot])
+      .flatMap((list) => altsIn(variant.gear.slots[list] ?? []))
+      .flatMap((alt) => alt.ref.itemIds));
+
+    // The golden pages wear no such item as a fill, so one table is written by hand: a list
+    // that names a weapon the bank lacks, for a bank that holds the lance and a whip, once
+    // against the monsters of the category Blue Dragons and once against Zulrah.
+    const table = syntheticActivity({ weapon: ['Soulreaper axe'] });
+    const dragons = [...new Set(monsterRows().filter((row) => row.categories.includes('Blue Dragons')).map((row) => row.page))];
+    const lanceAndWhip = contextFor(accountWith({ bank: [{ id: DRAGON_HUNTER_LANCE, qty: 1 }, { id: ABYSSAL_WHIP, qty: 1 }] }));
+    const byHand = [[dragons, 'among dragons'], [['Zulrah'], 'at Zulrah']].map(([pages, place]) => {
+      const call = callFor({ ...table, monsters: pages.map((page) => ({ name: page, page })) }, table.variants[0]);
+      return { ctx: lanceAndWhip, call, result: buildSetup(lanceAndWhip, call, 'bank'), where: `a table written by hand, ${place}` };
+    });
+    expect(byHand.map(({ result }) => result.slots.weapon.pick.ownedId)).toEqual([DRAGON_HUNTER_LANCE, ABYSSAL_WHIP]);
+    for (const { ctx, call, result, where } of byHand) expect(checkSetup(result, ctx, call), where).toEqual([]);
+
+    let worn = 0;
+    let keptOut = 0;
+    const keptOutOn = new Set();
+    for (const { ctx, call, result, where } of [...goldenSetups(), ...byHand]) {
+      const rows = ctx.monstersOf(call.activity);
+      const everyMonsterIs = (attr) => rows.length > 0 && rows.every((row) => Array.isArray(row.attributes) && row.attributes.includes(attr));
+
+      for (const [slot, pick] of picksOf(result)) {
+        if (pick.wikiRow !== null) continue;
+        for (const attr of attributesOf(pick.ownedId)) {
+          expect(everyMonsterIs(attr), `${where}, ${slot}: ${pick.name} is a fill, and not every monster is known to be ${attr}`).toBe(true);
+          worn += 1;
+        }
+      }
+
+      // Where the weapon is a fill or the slot is empty: the weapons of the bank that the wiki's
+      // lists do not name and whose attribute not every monster has. None of them is worn.
+      const weapon = result.slots.weapon.pick;
+      if (weapon !== null && weapon.wikiRow !== null) continue;
+      const listed = listedFor(call.variant, 'weapon');
+      const held = ctx.ownership.inSlot('weapon').filter((id) => !listed.has(id) && attributesOf(id).some((attr) => !everyMonsterIs(attr)));
+      expect(held, where).not.toContain(weapon?.ownedId);
+      if (held.length > 0) {
+        keptOut += 1;
+        keptOutOn.add(call.activity.title);
+      }
+    }
+    // Not vacuous. One fill is such a weapon: the lance among dragons. And of the four banks the
+    // late one holds the lance and the crossbow of the dragon hunter, Arclight and Emberlight,
+    // none of which is worn where the weapon is a fill: on two tables of the Doom of Mokhaiotl
+    // and one of Yama (demons, no dragons), two of Zulrah (no attribute), one of the Trolls page
+    // and the one of the free-to-play guide (no monster named). Seven tables in the three states
+    // of the task, and the table written by hand at Zulrah.
+    expect(worn).toBe(1);
+    expect([...keptOutOn].sort()).toEqual(['Doom of Mokhaiotl', 'Free-to-play Melee training', 'Slayer task/Trolls', 'Synthetic', 'Yama', 'Zulrah']);
+    expect(keptOut).toBe(7 * 3 + 1);
   });
 
   it('a set piece only with its set', () => {

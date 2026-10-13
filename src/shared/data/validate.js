@@ -12,6 +12,7 @@
 import { resolveItemSets } from '../items/ownership.js';
 import { resolveGroups } from '../items/wikiIndex.js';
 import { REASON_CODES } from '../setup/reasons.js';
+import { plainText } from '../setup/wikitext.js';
 import { SKILL_KEYS } from '../skills.js';
 
 const DATE = /^\d{4}-\d\d-\d\d$/;
@@ -19,11 +20,16 @@ const DATE = /^\d{4}-\d\d-\d\d$/;
 const WIKI_PAGE = /^https:\/\/oldschool\.runescape\.wiki\/w\/[^\s?]+$/;
 
 const SET_IDS = ['void', 'crystal', 'dharok', 'shayzien5'];
-const ROW_IDS = [1, 2, 3, 4, 5, 6, 7, 8];
+const ROW_IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 const GROUP_KINDS = ['members', 'rule', 'bySlot'];
 const GROUP_SLOTS = ['head', 'body', 'legs', 'shield'];
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
-const EFFECT_KEYS = ['melee', 'rangedMagicImbued'];
+// The sentences of an effect: one for every combat class, or one or both of the two by class.
+const EFFECT_FOR_ALL = 'any';
+const EFFECT_BY_CLASS = ['melee', 'rangedMagicImbued'];
+// The conditions that hang on what is fought or where. A row with one of them is validated
+// against the pages of its items, and names a sentence of each as its evidence.
+const PROVEN_ON_PAGES = ['targetAttribute', 'location'];
 // As the item index follows aliases: a loop in bad data must not hang a check.
 const MAX_ALIAS_HOPS = 8;
 
@@ -176,11 +182,35 @@ function strayAlias(names, gear, aliases) {
   return strays[0] ?? null;
 }
 
-// The sentences a row adds to a pick: none, or one or both of the two kinds.
+// The sentences a row adds to a pick: none; or one for every combat class, which then stands
+// alone; or one or both of the two that go by class.
 function isEffect(effect) {
   if (effect === null) return true;
   const sentences = isObject(effect) ? Object.entries(effect) : [];
-  return sentences.length > 0 && sentences.every(([key, text]) => EFFECT_KEYS.includes(key) && isText(text));
+  if (sentences.length === 0 || !sentences.every(([, text]) => isText(text))) return false;
+  const keys = sentences.map(([key]) => key);
+  return keys.includes(EFFECT_FOR_ALL) ? keys.length === 1 : keys.every((key) => EFFECT_BY_CLASS.includes(key));
+}
+
+// A text as a quote is compared: without regard to case and to white space.
+const quoteKey = (text) => text.toLowerCase().replace(/\s+/g, '');
+
+// What the saved item pages say of a row that hangs on the monster or the place.
+// row: a row whose evidence, where it has any, is a list of { page, quote }. items: its item
+// names. pages: Map<title, wikitext>. → [string]. A validated row needs, for each of its items,
+// a quote that the page of that name holds as plain text; a row that is not validated and has
+// all of that is one whose flag was forgotten.
+function evidenceProblems(row, items, pages) {
+  const evidence = row.evidence ?? [];
+  const problems = [
+    ...items.filter((name) => !evidence.some((entry) => entry.page === name)).map((name) => `no evidence for "${name}"`),
+    ...evidence.flatMap(({ page, quote }) => {
+      if (typeof pages.get(page) !== 'string') return [`the page "${page}" is not saved`];
+      return quoteKey(plainText(pages.get(page))).includes(quoteKey(quote)) ? [] : [`the page "${page}" does not hold the quote given for it`];
+    }),
+  ];
+  if (row.validated === true) return problems;
+  return problems.length === 0 && items.length > 0 ? ['every item page holds its quote, so the row must say validated: true'] : [];
 }
 
 // → { names } of one piece of a set, or { problem } when it is no piece.
@@ -201,7 +231,12 @@ function readPiece(piece) {
     : { problem: 'byClass belongs to a head piece and takes a list of names for melee, ranged and magic' };
 }
 
-export function validateItemConditions(table, { equipment, aliases }) {
+// table: { generatedAt, rows, sets }. A row is { id, items, withAliases, rule, condition, effect,
+// validated, evidence?, source }: `validated` says whether the rule was read on the pages of the
+// row's items, and `evidence` holds, for a row that hangs on the monster or the place, a
+// sentence of each item page that states the rule ([{ page, quote }], the quote as plain text).
+// pages: Map<title, wikitext> of the saved item pages, or null: then no evidence is checked.
+export function validateItemConditions(table, { equipment, aliases, pages = null }) {
   if (!isObject(table)) return [NOT_A_TABLE];
   const problems = dateProblems(table);
   if (!Array.isArray(table.rows)) return [...problems, 'rows must be a list'];
@@ -212,7 +247,7 @@ export function validateItemConditions(table, { equipment, aliases }) {
 
   const ids = table.rows.map((row) => row?.id);
   if (ids.length !== ROW_IDS.length || ROW_IDS.some((id) => !ids.includes(id))) {
-    problems.push('rows: the row ids must be 1 to 8, each once');
+    problems.push(`rows: the row ids must be 1 to ${ROW_IDS.length}, each once`);
   }
 
   table.rows.forEach((row, at) => {
@@ -240,7 +275,17 @@ export function validateItemConditions(table, { equipment, aliases }) {
     conditionProblems(row.condition, sets).forEach(say);
     // What is shown when the row passes an item over and the wiki wrote no note that could be quoted.
     if (!isText(row.rule) || !row.rule.trim().endsWith('.')) say('the rule must be one sentence that ends with a full stop');
-    if (!isEffect(row.effect)) say('the effect must be null or hold the sentences melee and rangedMagicImbued');
+    if (!isEffect(row.effect)) say('the effect must be null, or hold the sentence any, or the sentences melee and rangedMagicImbued');
+
+    // Amendment 20.2: nothing is said of a bonus before the rule was read on the item's page.
+    if (typeof row.validated !== 'boolean') say('validated must be true or false');
+    else if (!row.validated && isObject(row.effect)) say('a row that is not validated cannot have an effect');
+    const quoted = (entry) => isObject(entry) && isText(entry.page) && isText(entry.quote);
+    if (row.evidence !== undefined && !(Array.isArray(row.evidence) && row.evidence.every(quoted))) {
+      say('evidence must be a list of { page, quote }');
+    } else if (pages instanceof Map && PROVEN_ON_PAGES.includes(row.condition?.t)) {
+      evidenceProblems(row, items, pages).forEach(say);
+    }
 
     for (const id of setsAskedFor(row.condition)) askedBy.get(id)?.push(...items.map((name) => ({ row: row.id, name })));
   });

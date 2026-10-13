@@ -453,20 +453,28 @@ The crystal set's weapon condition (§7.1 row 5) names the corrupted bow beside 
 
 ### 7.1 The condition table
 
-`item-conditions.json` holds conditions that belong to an item wherever the wiki lists it. Rows 1–7 can invalidate a wiki pick. Row 8 matters only for fills, generic tables and upgrades.
+`item-conditions.json` holds conditions that belong to an item wherever the wiki lists it. Rows 1–7 can invalidate a wiki pick. Rows 8–14 matter for fills, for the wiki's general Slayer tables (§7.4) and for upgrades: on a table the wiki wrote for the activity itself, its listing answers for them.
 
-| # | Items | Condition | Effect text shown | Source |
-| --- | --- | --- | --- | --- |
-| 1 | Slayer helmet, Slayer helmet (i), and every recolour that `equipment_aliases.json` maps to them | `onTask` | Melee: 16.67% accuracy and damage on task. Ranged and Magic: 15%, imbued version only. | `Slayer helmet`; `Slayer equipment` |
-| 2 | Black mask, Black mask (i), every charge id | `onTask` | Same as row 1. | `Black mask` |
-| 3 | Salve amulet, Salve amulet (e), Salve amulet(i), Salve amulet(ei) | `targetAttribute: undead` | No percentage is shown. Note: does not stack with rows 1–2. | `Salve amulet` |
-| 4 | Void knight top, Void knight robe, Void knight gloves, Void melee helm, Void ranger helm, Void mage helm, Elite void top, Elite void robe | `setComplete: void` | None. | Wiki footnotes on 30 or more cells; `Void Knight equipment` |
-| 5 | Crystal helm, Crystal body, Crystal legs | `setComplete: crystal` and `withWeapon` Bow of faerdhinen or Crystal bow | None. | Wiki footnotes on 14 cells |
-| 6 | Dharok's helm, Dharok's platebody, Dharok's platelegs, Dharok's greataxe | `setComplete: dharok` | None. | Wiki footnote on 4 cells |
-| 7 | Shayzien helm (5), Shayzien body (5), Shayzien greaves (5), Shayzien boots (5), Shayzien gloves (5) | `setComplete: shayzien5` | None. | `Slayer equipment`; footnote on `Lizardman shaman/Strategies` |
-| 8 | Craw's bow, Webweaver bow, Viggora's chainmace, Ursine chainmace, Thammaron's sceptre, Accursed sceptre | `location: wilderness` | None. | Item pages (not verified, see §20.2) |
+| # | Items | Condition | Effect text shown | Validated | Source |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Slayer helmet, Slayer helmet (i), and every recolour that `equipment_aliases.json` maps to them | `onTask` | Melee: 16.67% accuracy and damage on task. Ranged and Magic: 15%, imbued version only. | yes | `Slayer helmet`; `Slayer equipment` |
+| 2 | Black mask, Black mask (i), every charge id | `onTask` | Same as row 1. | yes | `Black mask` |
+| 3 | Salve amulet, Salve amulet (e), Salve amulet(i), Salve amulet(ei) | `targetAttribute: undead` | No percentage is shown. Note: does not stack with rows 1–2. | yes | `Salve amulet` |
+| 4 | Void knight top, Void knight robe, Void knight gloves, Void melee helm, Void ranger helm, Void mage helm, Elite void top, Elite void robe | `setComplete: void` | None. | yes | Wiki footnotes on 30 or more cells; `Void Knight equipment` |
+| 5 | Crystal helm, Crystal body, Crystal legs | `setComplete: crystal` and `withWeapon` Bow of faerdhinen or Crystal bow | None. | yes | Wiki footnotes on 14 cells |
+| 6 | Dharok's helm, Dharok's platebody, Dharok's platelegs, Dharok's greataxe | `setComplete: dharok` | None. | yes | Wiki footnote on 4 cells |
+| 7 | Shayzien helm (5), Shayzien body (5), Shayzien greaves (5), Shayzien boots (5), Shayzien gloves (5) | `setComplete: shayzien5` | None. | yes | `Slayer equipment`; footnote on `Lizardman shaman/Strategies` |
+| 8 | Craw's bow, Webweaver bow, Viggora's chainmace, Ursine chainmace, Thammaron's sceptre, Accursed sceptre | `location: wilderness` | None. | no | Item pages (not verified, see §20.2) |
+| 9 | Dragon hunter lance, Dragon hunter crossbow and its two ornamented versions, Dragon hunter wand | `targetAttribute: dragon` | None until validated. | no | Item pages (not verified) |
+| 10 | Arclight, Emberlight, Darklight, Silverlight, Scorching bow, Purging staff | `targetAttribute: demon` | None until validated. | no | Item pages (not verified) |
+| 11 | Keris, Keris partisan, Keris partisan of breaching, Keris partisan of corruption, Keris partisan of the sun, Keris partisan of amascut | `targetAttribute: kalphite` | None until validated. | no | Item pages (not verified) |
+| 12 | Bone mace, Bone shortbow, Bone staff | `targetAttribute: rat` | None until validated. | no | Item pages (not verified) |
+| 13 | Barronite mace | `targetAttribute: golem` | None until validated. | no | Item pages (not verified) |
+| 14 | Gadderhammer | `targetAttribute: shade` | None until validated. | no | Item pages (not verified) |
 
-Each row also carries one sentence that states its rule. It is shown, with the provenance RULE and the row's source page, when the row passes an item over and the wiki wrote no note of its own that could be quoted (`SKIP_RULE`, §9.3):
+**Validated.** Every row says whether its rule was read on the pages of its items (`validated`). A row that is not validated still does its work: it passes an item over where its condition fails. But the app makes no sentence from it: no `SKIP_RULE` with its rule and no `EFFECT`, and the item is passed over in silence. A row whose condition hangs on the monster or on the place (`targetAttribute`, `location`: rows 3 and 8 to 14) is validated against the saved page of each of its items: it names a sentence of each page that states the rule (`evidence: [{ page, quote }]`), and the validation script checks that the page holds it. A row is set to validated, and given its effect sentence (`effect.any`, one sentence for every combat class, with only the figures the page states), in the same change that writes its evidence. Rows 9 to 14 name the weapons whose strength hangs on the monster; the attribute is the monster data's own word. Row 9 counts the two ornamented Dragon hunter crossbows through the alias file, as rows 1, 2, 4 and 5 count their recolours.
+
+Each row also carries one sentence that states its rule. It is shown, with the provenance RULE and the row's source page, when a validated row passes an item over and the wiki wrote no note of its own that could be quoted (`SKIP_RULE`, §9.3):
 
 | # | Rule text |
 | --- | --- |
@@ -478,6 +486,12 @@ Each row also carries one sentence that states its rule. It is shown, with the p
 | 6 | Dharok's equipment only gives its set effect when all four pieces are worn. |
 | 7 | Shayzien armour (5) only gives its protection when all five pieces are worn. |
 | 8 | This weapon only gives its bonus in the Wilderness. |
+| 9 | A dragon hunter weapon only gives its bonus against dragons. |
+| 10 | A demonbane weapon only gives its bonus against demons. |
+| 11 | A keris only gives its bonus against kalphites. |
+| 12 | A ratbane weapon only gives its bonus against rats. |
+| 13 | A Barronite mace only gives its bonus against golems. |
+| 14 | A Gadderhammer only gives its bonus against shades. |
 
 Why rows 1 and 2 are needed: 154 of the 330 tables on `/Strategies` pages list a Slayer helmet or Black mask in the head slot, 149 of them in row 1. Of the 180 such entries, 55 carry a footnote, 59 an inline remark such as "(on task)", and 66 carry no marking at all; 48 tables have at least one unmarked entry. Without the rule a bank setup for a boss would put the Slayer helmet first for a player who is not on task.
 
@@ -520,16 +534,18 @@ In a rough classification of the 2,456 footnotes, about 1,700 fall under "anythi
 | `onTask` | A Slayer task is active and matches (§11.4). | A task is known and does not match, or the account has no task. | The `slayer` section is missing. |
 | `setComplete` | Every piece group has a found, unbroken item. | Otherwise. | The bank section is missing. |
 | `withWeapon` | The picked weapon matches. | A weapon is picked and does not match. | No weapon is picked yet. |
-| `targetAttribute` | The item is listed by the wiki for this variant; or every monster of the activity has the attribute. | No monster of the activity has it. | Some have it. |
+| `targetAttribute` | The item is listed by the wiki for this variant, and the variant is a table the wiki wrote for the activity itself (`source: 'wiki'`); or every monster of the activity has the attribute. | No monster of the activity has it. | Some have it; the attributes of a monster are not known; or the activity names no monster. |
 | `location: wilderness` | The item is listed by the wiki for this variant; or the task's master is Krystilia; or the variant's own weapon lists contain a row-8 item. | Otherwise. | Never. |
 | `quest`, `skill`, `diary`, `unlock` | As base §9.1. | As base §9.1. | The section is missing. |
 | `text` | Never evaluated; shown as a wiki note. | — | — |
 
+**`targetAttribute` on a general table.** On a variant with `source: 'wikiGeneric'` the wiki's listing does not answer the condition; the monsters of the task do. The tables of `Slayer training` are written for every task: its "Magic (Barrage)" list names the Dragon hunter wand as an equal of the Ancient sceptre, and on a Kalphite task that listing knows nothing of what is fought. There a listed item whose attribute no monster has is passed over like any item with a failed condition of the table; one whose attribute is not known stays, as below.
+
 How the result is used:
 
-- `unmet` removes the item from the candidates and records a skip reason.
+- `unmet` removes the item from the candidates and records a skip reason. A condition of the condition table gives its row's rule as that reason (`SKIP_RULE`) only where the row is validated (§7.1); otherwise the item is passed over without a sentence.
 - `unknown` on `onTask` is treated as `unmet`. The setup carries the note `ON_TASK_UNKNOWN`, and the view offers a switch "I am on a Slayer task for this boss" that sets `onTask` for that view until the app closes. The switch is drawn only where it changes something: the boss can be a Slayer task (it has a boss task of its own or one of its monsters belongs to a Slayer category) and the variant on screen lists an item that works on a task alone. A raid, Wintertodt or a table without a Slayer helmet shows none.
-- `unknown` on any other condition keeps the item as a candidate and adds the note or condition text to its details.
+- `unknown` on any other condition keeps the item as a candidate and adds the note or condition text to its details. The one exception is a fill (§8.5): an item with a `targetAttribute` row fills a slot only where the answer is `met`.
 - A variant whose `requires` evaluate to `unmet` is demoted (§8.2). `unknown` does not demote it.
 
 ## 8. Selection
@@ -618,6 +634,7 @@ With the hint the Vorkath example gives Rune crossbow (row 5), Anti-dragon shiel
 
 - **What is a weapon.** The weapon slot of `equipment.json` holds 1,568 rows, and 617 of them are no weapon to fight with: greegrees, crates, banners, flowers, tools without a bonus, and the inactive and worn-out versions of real weapons. A row fills the weapon slot only when it has an attack speed of at least 2 ticks (every real weapon has 3 to 9; the others 0 or −1) and an attack or strength bonus above zero of its own class (stab, slash or crush and strength; ranged attack and ranged strength; magic attack and magic damage). On the data of 2026-10-12 the two tests agree: every row without a speed is also without a bonus. Without the rule the index below, which divides by the speed, ranks a Ninja monkey greegree (512) above a Ghrazi rapier (503).
 - **A table without a weapon list.** Two boss tables list no weapon at all ("Moons of Peril armour", and "Minimal gear switching" of the Royal Titans). Such a table takes its combat class from the gear it does list: the class that more than half of the items its worn lists name first are worn for, and at least three of them (melee for the Moons of Peril, none for the Royal Titans). The weapon is then the best weapon found of that class by the rules below, of every class where the table has none, and its sentence begins "The wiki lists no weapon for this setup." in place of "Not on the wiki's list for this setup."
+- **A weapon whose strength hangs on the monster.** An item with a `targetAttribute` row of the condition table (§7.1: the dragon hunter, demonbane, keris, ratbane, Barronite and Gadderhammer weapons of rows 9 to 14, and the Salve amulets of row 3 in the neck slot) is a candidate for a fill only where that condition is `met`: every monster of the activity is known to have the attribute. Where some have it, where the attributes of a monster are not known and where the activity names no monster (a raid), it does not compete. The reason: the wiki ranks a Dragon hunter lance above a Ghrazi rapier in 20 of the 23 weapon lists that name both (17 of the 20 on pages about dragons, wyverns, wyrms, drakes and the Alchemical Hydra, 3 on those of the Chambers of Xeric, whose Great Olm is a dragon), and by that count the lance stood above the rapier for setups where nothing is a dragon. A fill is an estimate, and such a weapon is not worn on a guess. Every held weapon that this rule alone kept out of the weapon slot is listed under it as passed over, behind the listed weapons that were passed over and while the slot's three places last, with the rule of its row (`SKIP_RULE`); a row that is not validated gives no sentence, and its weapon is left out without a word. Every other condition of the table keeps the rule of §7.4: only an answer `unmet` takes a candidate out (task headgear, as before, needs a task that is known).
 
 - **Melee and ranged weapons, first by the wiki's own order.** At dataset refresh, count for every pair of weapons how often one is placed above the other in the same weapon list, over all gear tables (the count that produced the powered-staff order below). Between two found candidates that share at least three lists, the one the wiki places higher more often wins, and the pick carries `FILL_STAT` with `basis: 'wikiOrder'`. The counts are derived data in the dataset cache, not a curated table.
 - **Melee and ranged weapons, otherwise by index.** Between candidates that do not share three lists, and to order groups the wiki count leaves unordered, use the index `I = (S + 64) × √(A + 64) / T`, `basis: 'index'`.
@@ -680,7 +697,7 @@ The steps of §8.3 name the primary, skip and warning codes. The others are emit
 | `WIKI_EQUAL_ALT` | The pick's tier holds other alternatives; they are listed whether found or not. |
 | `ALTERNATIVE` | As the reason of the `alternative` line: the best found weapon of the kind that lost in step 4, or the best found weapon the label hint excluded. |
 | `OTHER_CANDIDATES` | With every `FILL_STAT` weapon pick: the next two found weapons by the same estimate. Not with `SPECIAL_MAIN`, whose sentence names no estimate. |
-| `EFFECT` | The picked item has a condition-table row with effect text and that condition is `met`. |
+| `EFFECT` | The picked item has a validated condition-table row with effect text, and that condition is `met` by what is known of the account and the monsters: that the wiki lists the item does not count here. A row has one sentence for every combat class (`effect.any`), or sentences by class (rows 1 and 2). |
 | `NOTE_WIKI` | Once per wiki note on the picked item, and once per `text` condition on it. |
 | `DOES_NOT_STACK` | A Salve amulet (condition-table row 3) and a Slayer helmet or Black mask (condition-table rows 1 and 2) are both picked. |
 | `ON_TASK`, `ON_TASK_UNKNOWN` | The variant's tables list a Slayer helmet or Black mask and `onTask` is `true`, or is `'unknown'`. In `recommended` mode with the parameter `mode: 'recommended'`, which chooses the sentence that says nothing of items being included or left out (§9.5); in `bank` mode without it. |
@@ -737,7 +754,7 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 | `SKIP_TWO_HANDED` | item, shield, against | RULE | info | "{item}: two-handed, and {shield} is needed against {against}." |
 | `SKIP_LABEL` | item, label | WIKI | info | "{item}: the wiki wrote this setup for {label}." `label` is the weapon the label asks for, in words (§8.4): "Toxic blowpipe: the wiki wrote this setup for a crossbow." |
 | `SKIP_AMMO_KIND` | item, weapon | RULE | info | "{item}: {weapon} cannot use it." |
-| `SKIP_RULE` | item, rule | RULE | info | "{item}: {rule}" where `rule` is the rule text of the condition-table row (§7.1) that passes the item over, for example "Crystal helm: Crystal armour only adds its bonus with the Bow of Faerdhinen or a crystal bow." Used only where the wiki wrote no note for the item (a note is quoted with `SKIP_CONDITION`) and no other skip reason says more (`SKIP_NOT_ON_TASK`, `SKIP_SET_INCOMPLETE`, `SKIP_SET_NOT_USED`). A piece of a complete set that the variant's lists cannot hold in full is passed over without a sentence. |
+| `SKIP_RULE` | item, rule | RULE | info | "{item}: {rule}" where `rule` is the rule text of the condition-table row (§7.1) that passes the item over, for example "Crystal helm: Crystal armour only adds its bonus with the Bow of Faerdhinen or a crystal bow." Used only where the wiki wrote no note for the item (a note is quoted with `SKIP_CONDITION`) and no other skip reason says more (`SKIP_NOT_ON_TASK`, `SKIP_SET_INCOMPLETE`, `SKIP_SET_NOT_USED`). A piece of a complete set that the variant's lists cannot hold in full is passed over without a sentence. So is every item that a row passes over which is not validated (§7.1). Under a weapon that is a fill, or an empty weapon slot, the reason also stands on a held weapon that no list of the table names and that only its `targetAttribute` row kept from filling the slot (§8.5); `item` is then the name of the held weapon. |
 
 ### 9.4 Warnings on a picked item
 
@@ -1527,7 +1544,7 @@ Measured on 2026-10-13 with single, serial requests (23 in total to `oldschool.r
 | The label hint was checked by hand on Vorkath only. | Golden test on Vorkath; `LABEL_MISMATCH` when no found weapon matches. |
 | The coverage penalty (0.15), the weights and the special-label word list are judgements. | Constants in one file; the default-variant golden tests pin today's results. |
 | Which ammunition a given bow or crossbow can fire. | `AMMO_TIER_UNVERIFIED`. |
-| Condition row 8 (Wilderness weapons) and the bane weapons were not read on their pages. | Row 8 only removes candidates and never adds a claim. No bane sentence ships until a row is validated against its item page. |
+| Condition row 8 (Wilderness weapons) and the bane weapons (rows 9 to 14) were not read on their pages. | The rows carry `validated: false` (§7.1). Such a row only removes candidates and never adds a claim: no `SKIP_RULE`, no `EFFECT`. No bane sentence ships until a row is validated against its item page: `scripts/data/fetch-3a.mjs` saves the 32 pages (the weapons of rows 8 to 14, the four Salve amulets, Artio and Calvar'ion) once the user has agreed to the request, and `validate-curated.mjs` then holds every validated row of this kind, row 3 among them, against a quote of each page. Until then the script names the rows that are not validated. |
 | Salve amulet percentages for the (e) and (ei) versions. | Row 3 shows no percentage. |
 | The Tortugan shield's strength, the dragonfire category list, and the list of light sources. | Strength `strong` rather than `required`; `recommended`; reminder text without a found claim. |
 | Whether an auto-finish unlock removes the need to carry the item. | The item stays listed; `INV_AUTOFINISH` only states the unlock. |

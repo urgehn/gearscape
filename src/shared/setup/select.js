@@ -60,6 +60,54 @@ function listedIdsOf(variant, slot) {
   return ids;
 }
 
+// The held items a slot is filled from where the wiki's lists leave it open, and those that
+// one rule alone keeps from it. The arguments are those of fillCandidates().
+// → { held: Map<equipment row, held id>,             what fillCandidates() answers
+//     keptOut: Map<equipment row, { id, row }> }     an item that would be in `held` if its row
+//       of the condition table about the monsters (targetAttribute) were met; `row` is that row
+function fillPool(ctx, call, slot, weapon, known) {
+  const { index, ownership, conditionIndex } = ctx;
+  const held = new Map();
+  const keptOut = new Map();
+  if (call?.activity?.skilling === true) return { held, keptOut };
+
+  const listed = known.listed ?? listedIdsOf(call?.variant, slot);
+  const evalState = { sets: known.sets, weapon, wikiListed: false };
+  // → true for a copy the setup can use, false for one it cannot, and for one that only a row
+  // about the monsters stands against, that row. A fill is an estimate: task headgear is worn
+  // on it only on a task that is known, and a weapon that is strong against one kind of
+  // monster only where every monster is known to be of that kind. Any other condition takes an
+  // item out when it fails, not when it cannot be judged.
+  const standingOf = (id) => {
+    if (ownership.marked(id) || index.versionClass(id) === 'broken' || (conditionIndex?.setOf(id) ?? null) !== null) return false;
+    let byMonsters = null;
+    for (const row of conditionIndex?.rowsOf(id) ?? []) {
+      const answer = evaluateCondition(row.condition, ctx, call, evalState);
+      if (row.condition.t === 'targetAttribute') {
+        if (answer !== 'met') byMonsters ??= row;
+      } else if (row.condition.t === 'onTask' ? answer !== 'met' : answer === 'unmet') {
+        return false;
+      }
+    }
+    return byMonsters ?? true;
+  };
+  for (const id of ownership.inSlot(slot)) {
+    if (listed.has(id)) continue;
+    const row = index.equipmentFor(id);
+    // The weapon slot also holds greegrees, crates and flags: no weapon, no fill.
+    if (slot === 'weapon' && !isUsableWeapon(row)) continue;
+    const standing = standingOf(id);
+    if (standing === true) {
+      if (!held.has(row)) held.set(row, id);
+    } else if (standing !== false && !keptOut.has(row)) {
+      keptOut.set(row, { id, row: standing });
+    }
+  }
+  // A row of which one copy may be worn is not kept out.
+  for (const row of held.keys()) keptOut.delete(row);
+  return { held, keptOut };
+}
+
 // ctx, call: the pair of context.js; call.variant is the variant whose slot is filled.
 // slot: a worn slot. weapon: { id, row } of the weapon in hand, or null.
 // known: what a caller has worked out already, { listed?: Set<itemId>, sets?: { [setId]: setStatus } }.
@@ -68,30 +116,12 @@ function listedIdsOf(variant, slot) {
 // a whole copy the account did not mark; no item the slot's own wiki list names (it was passed
 // over there for a stated reason); no piece of a set (a set is worn from the lists or not at
 // all); no row of the condition table against it, where task headgear needs a task that is
-// known; and, in the weapon slot, a weapon to fight with (isUsableWeapon). Each row once, with
-// the first id that is held of it. None for a skilling activity.
+// known and an item whose strength hangs on the monster (a dragon hunter weapon, a Salve
+// amulet) needs every monster of the activity to be known to have the attribute; and, in the
+// weapon slot, a weapon to fight with (isUsableWeapon). Each row once, with the first id that
+// is held of it. None for a skilling activity.
 export function fillCandidates(ctx, call, slot, weapon = null, known = {}) {
-  const { index, ownership, conditionIndex } = ctx;
-  const held = new Map();
-  if (call?.activity?.skilling === true) return held;
-
-  const listed = known.listed ?? listedIdsOf(call?.variant, slot);
-  const evalState = { sets: known.sets, weapon, wikiListed: false };
-  const usable = (id) => {
-    if (ownership.marked(id) || index.versionClass(id) === 'broken' || (conditionIndex?.setOf(id) ?? null) !== null) return false;
-    return (conditionIndex?.rowsOf(id) ?? []).every(({ condition }) => {
-      const answer = evaluateCondition(condition, ctx, call, evalState);
-      return condition.t === 'onTask' ? answer === 'met' : answer !== 'unmet';
-    });
-  };
-  for (const id of ownership.inSlot(slot)) {
-    if (listed.has(id) || !usable(id)) continue;
-    const row = index.equipmentFor(id);
-    // The weapon slot also holds greegrees, crates and flags: no weapon, no fill.
-    if (slot === 'weapon' && !isUsableWeapon(row)) continue;
-    if (!held.has(row)) held.set(row, id);
-  }
-  return held;
+  return fillPool(ctx, call, slot, weapon, known).held;
 }
 
 // ctx: the SetupContext. call: the SetupCall; the walk is for call.variant.
@@ -179,6 +209,12 @@ function createWalk(ctx, call) {
       : reason('SKIP_NOT_ON_TASK', { item, state: 'other', task: name });
   }
 
+  // The rule of a row of the condition table as the reason an item is passed over. null for a
+  // row that is not validated: its rule was not read on the item's page, so it is not said.
+  const ruleOf = (row, item) => (row.validated === true && isText(row.rule)
+    ? reason('SKIP_RULE', { item, rule: row.rule }, row.condition.sourceUrl)
+    : null);
+
   // The sentence for an item that a condition passes over and that no reason of its own
   // covers: the wiki's note, quoted, where the condition was read from one; else the rule of the
   // row of the condition table that puts the condition on one of the ids. null without either.
@@ -187,7 +223,7 @@ function createWalk(ctx, call) {
     if (condition.source !== 'table') return null;
     const wanted = JSON.stringify(condition);
     const row = ids.flatMap((id) => rowsOf(id)).find((each) => isText(each.rule) && JSON.stringify(each.condition) === wanted);
-    return row ? reason('SKIP_RULE', { item, rule: row.rule }, row.condition.sourceUrl) : null;
+    return row ? ruleOf(row, item) : null;
   }
 
   // Whether one of the conditions takes an item of a wiki list out of the setup.
@@ -285,13 +321,35 @@ function createWalk(ctx, call) {
   }
 
   // The equipment rows of the held items that may fill a slot, each with the id that is held:
-  // the items the setup can use, of which a fill is the best.
-  const fillRows = (slot, state) => fillCandidates(ctx, call, slot, state.weapon, { listed: idsListedFor(slot), sets: statuses });
+  // the items the setup can use, of which a fill is the best. With them, as `keptOut`, the
+  // items that only a row about the monsters keeps from filling it.
+  const fillPoolOf = (slot, state) => fillPool(ctx, call, slot, state.weapon, { listed: idsListedFor(slot), sets: statuses });
+  const fillRows = (slot, state) => fillPoolOf(slot, state).held;
+
+  // The id an item is shown by: the display id of its page, else its own.
+  function shownId(id) {
+    const page = index.row(id)?.page;
+    return (page === undefined ? null : index.displayId(page)) ?? id;
+  }
+
+  // The held weapons that a row about the monsters alone kept from filling the slot, as
+  // passed-over entries (amendment 8.5). keptOut: [[equipment row, { id, row }]]. An entry
+  // carries the row's rule; a row that is not validated gives none, and its weapon is passed
+  // over without a word. Such a weapon stands on no list of the table, so it is named as what
+  // the bank holds.
+  function keptOutSkips(keptOut) {
+    return keptOut.flatMap(([, { id, row }]) => {
+      const name = index.nameOf(id);
+      const why = ruleOf(row, name);
+      if (why === null) return [];
+      const itemId = shownId(id);
+      return [{ view: { wikiName: name, kind: 'item', id: itemId, image: index.imageOf(itemId) }, reason: why }];
+    });
+  }
 
   // pick: { itemId, name, image, ownedId, ownedVariant, wikiRow, wikiTier, rows }
   function pickOf(found, entry = null) {
-    const page = index.row(found.ownedId)?.page;
-    const itemId = (page === undefined ? null : index.displayId(page)) ?? found.ownedId;
+    const itemId = shownId(found.ownedId);
     return {
       itemId,
       name: index.nameOf(found.ownedId),
@@ -312,13 +370,17 @@ function createWalk(ctx, call) {
     return reason('WIKI_RANK', { row: entry.row, of: entry.rows, tier: entry.tier, betterNotFound });
   }
 
-  // The sentence of a condition-table row about what the worn item does, where it applies.
+  // The sentence of a condition-table row about what the worn item does, where it applies. A
+  // row has one sentence for every combat class (`any`), or sentences by class. Only a row
+  // that is validated has anything to say (amendment 20.2), and only where its condition is
+  // met by what is known: that the wiki lists the item does not make the monsters dragons.
   function effectsOf(found, state) {
     const name = index.nameOf(found.ownedId);
     const evalState = { sets: statuses, weapon: state.weapon, wikiListed: false };
-    return rowsOf(found.ownedId).flatMap(({ condition, effect }) => {
-      const effectText = cls === 'melee' ? effect?.melee : cls !== null && name.includes('(i)') ? effect?.rangedMagicImbued : undefined;
-      if (!isText(effectText) || evaluateCondition(condition, ctx, call, evalState) !== 'met') return [];
+    return rowsOf(found.ownedId).flatMap(({ condition, effect, validated }) => {
+      const byClass = cls === 'melee' ? effect?.melee : cls !== null && name.includes('(i)') ? effect?.rangedMagicImbued : undefined;
+      const effectText = effect?.any ?? byClass;
+      if (validated !== true || !isText(effectText) || evaluateCondition(condition, ctx, call, evalState) !== 'met') return [];
       return [reason('EFFECT', { effectText }, condition.sourceUrl)];
     });
   }
@@ -346,13 +408,15 @@ function createWalk(ctx, call) {
 
   // One SlotBank. given: { found?, entry?, reason, passed?, state, explain, details?, warnings?,
   // alternative? }. Without `found` the slot is empty; without `entry` the pick is a fill.
+  // passed: [{ alt, reason }] for an alternative of a wiki list, and [{ view, reason }] for a
+  // held item that no list names (keptOutSkips).
   function slotOf(given) {
     const { found = null, entry = null, passed = [], state, explain, details = [], warnings = [], alternative = null } = given;
     const pick = found === null ? null : pickOf(found, entry);
     const slot = { pick, reason: given.reason, details: [], warnings: [], skipped: [], switches: [], alternative: null };
     if (!explain) return slot;
 
-    slot.skipped = passed.map((skip) => ({ ref: refView(skip.alt.ref), reason: skip.reason }));
+    slot.skipped = passed.map((skip) => ({ ref: skip.view ?? refView(skip.alt.ref), reason: skip.reason }));
     slot.alternative = alternative;
     if (found === null) return slot;
 
@@ -447,12 +511,21 @@ function createWalk(ctx, call) {
     let listed = listedWeapon(state, hint);
 
     // Step 5: every held weapon of the setup's class that the lists do not name. A class that
-    // only the label names restricts them while a weapon of that class is found.
+    // only the label names restricts them while a weapon of that class is found. `keptOut`
+    // follows the same cuts: the weapons that would compete here but for what is fought.
     let candidates = null;
+    let keptOut = [];
     if (!listed.winner) {
-      candidates = [...fillRows('weapon', state)].filter(([row]) => cls === null || weaponFacts(row).cls === cls);
-      const ofLabel = namedClass === null ? [] : candidates.filter(([row]) => weaponFacts(row).cls === namedClass);
-      if (ofLabel.length > 0) candidates = ofLabel;
+      const pool = fillPoolOf('weapon', state);
+      const ofClass = ([row]) => cls === null || weaponFacts(row).cls === cls;
+      const ofNamedClass = ([row]) => weaponFacts(row).cls === namedClass;
+      candidates = [...pool.held].filter(ofClass);
+      keptOut = [...pool.keptOut].filter(ofClass);
+      const ofLabel = namedClass === null ? [] : candidates.filter(ofNamedClass);
+      if (ofLabel.length > 0) {
+        candidates = ofLabel;
+        keptOut = keptOut.filter(ofNamedClass);
+      }
       const asked = hint ? candidates.filter(([row]) => hint.test(row)) : candidates;
       if (hint && asked.length === 0) {
         // Nothing the label asks for is found, on the list or off it: the label says nothing here.
@@ -461,10 +534,14 @@ function createWalk(ctx, call) {
         listed = listedWeapon(state, null);
       } else {
         candidates = asked;
+        if (hint) keptOut = keptOut.filter(([row]) => hint.test(row));
       }
     }
 
-    const { winner, loser, choice, labelled, passed } = listed;
+    const { winner, loser, choice, labelled } = listed;
+    // Where the slot is filled or stays empty, the weapons that the monsters alone kept out are
+    // named behind the listed ones that were passed over, while the slot has room for them.
+    const passed = winner || !explain ? listed.passed : [...listed.passed, ...keptOutSkips(keptOut)].slice(0, SKIPPED_SHOWN);
     const alternative = !explain ? null
       : labelled ? alternativeOf(labelled, 'notLabel')
         : loser ? alternativeOf(loser, loser.row?.isTwoHanded === true ? 'twoHanded' : 'oneHanded')
@@ -746,6 +823,11 @@ function createWalk(ctx, call) {
 //   }
 // SlotBank { pick, reason, details, warnings, skipped, switches, alternative }
 //   pick: { itemId, name, image, ownedId, ownedVariant, wikiRow, wikiTier, rows } | null
+//   skipped: [{ ref: RefView, reason }], at most three: the alternatives of the wiki's list that
+//     were passed over before the pick. Under a weapon that is a fill, or an empty weapon slot,
+//     they are followed by the held weapons that no list names and that are no fill here only
+//     because not every monster is known to be what they are strong against (SKIP_RULE, for a
+//     validated row of the condition table).
 // A variant without a gear table lists nothing: every slot is then filled from what is found.
 export function selectSlots(ctx, call, { explain = true } = {}) {
   const walk = createWalk(ctx, call);

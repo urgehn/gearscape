@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-13",
+  "generatedAt": "2026-10-14",
   "rows": [
     {
       "id": 1,
@@ -11,6 +11,7 @@
         "melee": "On your Slayer task this gives 16.67% accuracy and damage with melee.",
         "rangedMagicImbued": "On your Slayer task this gives 15% accuracy and damage with Ranged and Magic."
       },
+      "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Slayer_helmet", "https://oldschool.runescape.wiki/w/Slayer_equipment"]
     },
     {
@@ -23,6 +24,7 @@
         "melee": "On your Slayer task this gives 16.67% accuracy and damage with melee.",
         "rangedMagicImbued": "On your Slayer task this gives 15% accuracy and damage with Ranged and Magic."
       },
+      "validated": true,
       "source": "https://oldschool.runescape.wiki/w/Black_mask"
     },
     {
@@ -32,6 +34,8 @@
       "rule": "A Salve amulet only gives its bonus against undead monsters.",
       "condition": { "t": "targetAttribute", "attr": "undead" },
       "effect": null,
+      "validated": true,
+      "evidence": [],
       "source": "https://oldschool.runescape.wiki/w/Salve_amulet"
     },
     {
@@ -41,6 +45,7 @@
       "rule": "Void Knight equipment only gives its set bonus when the gloves, a top, a robe and a helm are all worn.",
       "condition": { "t": "setComplete", "set": "void" },
       "effect": null,
+      "validated": true,
       "source": "https://oldschool.runescape.wiki/w/Void_Knight_equipment"
     },
     {
@@ -50,6 +55,7 @@
       "rule": "Crystal armour only adds its bonus with the Bow of Faerdhinen or a crystal bow.",
       "condition": { "t": "setComplete", "set": "crystal" },
       "effect": null,
+      "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Crystal_armour", "https://oldschool.runescape.wiki/w/General_Graardor/Strategies"]
     },
     {
@@ -59,6 +65,7 @@
       "rule": "Dharok's equipment only gives its set effect when all four pieces are worn.",
       "condition": { "t": "setComplete", "set": "dharok" },
       "effect": null,
+      "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Dharok_the_Wretched's_equipment", "https://oldschool.runescape.wiki/w/Nightmare_Zone/Strategies"]
     },
     {
@@ -68,6 +75,7 @@
       "rule": "Shayzien armour (5) only gives its protection when all five pieces are worn.",
       "condition": { "t": "setComplete", "set": "shayzien5" },
       "effect": null,
+      "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Lizardman_shaman/Strategies"]
     },
     {
@@ -77,6 +85,8 @@
       "rule": "This weapon only gives its bonus in the Wilderness.",
       "condition": { "t": "location", "area": "wilderness" },
       "effect": null,
+      "validated": false,
+      "evidence": [],
       "source": [
         "https://oldschool.runescape.wiki/w/Craw's_bow",
         "https://oldschool.runescape.wiki/w/Webweaver_bow",
@@ -85,6 +95,94 @@
         "https://oldschool.runescape.wiki/w/Thammaron's_sceptre",
         "https://oldschool.runescape.wiki/w/Accursed_sceptre"
       ]
+    },
+    {
+      "id": 9,
+      "items": ["Dragon hunter lance", "Dragon hunter crossbow", "Dragon hunter wand"],
+      "withAliases": true,
+      "rule": "A dragon hunter weapon only gives its bonus against dragons.",
+      "condition": { "t": "targetAttribute", "attr": "dragon" },
+      "effect": null,
+      "validated": false,
+      "evidence": [],
+      "source": [
+        "https://oldschool.runescape.wiki/w/Dragon_hunter_lance",
+        "https://oldschool.runescape.wiki/w/Dragon_hunter_crossbow",
+        "https://oldschool.runescape.wiki/w/Dragon_hunter_wand"
+      ]
+    },
+    {
+      "id": 10,
+      "items": ["Arclight", "Emberlight", "Darklight", "Silverlight", "Scorching bow", "Purging staff"],
+      "withAliases": false,
+      "rule": "A demonbane weapon only gives its bonus against demons.",
+      "condition": { "t": "targetAttribute", "attr": "demon" },
+      "effect": null,
+      "validated": false,
+      "evidence": [],
+      "source": [
+        "https://oldschool.runescape.wiki/w/Arclight",
+        "https://oldschool.runescape.wiki/w/Emberlight",
+        "https://oldschool.runescape.wiki/w/Darklight",
+        "https://oldschool.runescape.wiki/w/Silverlight",
+        "https://oldschool.runescape.wiki/w/Scorching_bow",
+        "https://oldschool.runescape.wiki/w/Purging_staff"
+      ]
+    },
+    {
+      "id": 11,
+      "items": ["Keris", "Keris partisan", "Keris partisan of breaching", "Keris partisan of corruption", "Keris partisan of the sun", "Keris partisan of amascut"],
+      "withAliases": false,
+      "rule": "A keris only gives its bonus against kalphites.",
+      "condition": { "t": "targetAttribute", "attr": "kalphite" },
+      "effect": null,
+      "validated": false,
+      "evidence": [],
+      "source": [
+        "https://oldschool.runescape.wiki/w/Keris",
+        "https://oldschool.runescape.wiki/w/Keris_partisan",
+        "https://oldschool.runescape.wiki/w/Keris_partisan_of_breaching",
+        "https://oldschool.runescape.wiki/w/Keris_partisan_of_corruption",
+        "https://oldschool.runescape.wiki/w/Keris_partisan_of_the_sun",
+        "https://oldschool.runescape.wiki/w/Keris_partisan_of_amascut"
+      ]
+    },
+    {
+      "id": 12,
+      "items": ["Bone mace", "Bone shortbow", "Bone staff"],
+      "withAliases": false,
+      "rule": "A ratbane weapon only gives its bonus against rats.",
+      "condition": { "t": "targetAttribute", "attr": "rat" },
+      "effect": null,
+      "validated": false,
+      "evidence": [],
+      "source": [
+        "https://oldschool.runescape.wiki/w/Bone_mace",
+        "https://oldschool.runescape.wiki/w/Bone_shortbow",
+        "https://oldschool.runescape.wiki/w/Bone_staff"
+      ]
+    },
+    {
+      "id": 13,
+      "items": ["Barronite mace"],
+      "withAliases": false,
+      "rule": "A Barronite mace only gives its bonus against golems.",
+      "condition": { "t": "targetAttribute", "attr": "golem" },
+      "effect": null,
+      "validated": false,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Barronite_mace"
+    },
+    {
+      "id": 14,
+      "items": ["Gadderhammer"],
+      "withAliases": false,
+      "rule": "A Gadderhammer only gives its bonus against shades.",
+      "condition": { "t": "targetAttribute", "attr": "shade" },
+      "effect": null,
+      "validated": false,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Gadderhammer"
     }
   ],
   "sets": {
@@ -96,6 +194,8 @@
         { "slot": "legs", "anyOf": ["Void knight robe", "Elite void robe"] },
         { "slot": "head", "byClass": { "melee": ["Void melee helm"], "ranged": ["Void ranger helm"], "magic": ["Void mage helm"] } }
       ],
+      "validated": false,
+      "evidence": [],
       "source": "https://oldschool.runescape.wiki/w/Void_Knight_equipment"
     },
     "crystal": {
@@ -106,6 +206,8 @@
         { "slot": "legs", "anyOf": ["Crystal legs"] }
       ],
       "withWeapon": ["Bow of Faerdhinen", "Bow of Faerdhinen (c)", "Crystal bow"],
+      "validated": false,
+      "evidence": [],
       "source": ["https://oldschool.runescape.wiki/w/Crystal_armour", "https://oldschool.runescape.wiki/w/General_Graardor/Strategies"]
     },
     "dharok": {
@@ -116,6 +218,8 @@
         { "slot": "legs", "anyOf": ["Dharok's platelegs"] },
         { "slot": "weapon", "anyOf": ["Dharok's greataxe"] }
       ],
+      "validated": false,
+      "evidence": [],
       "source": ["https://oldschool.runescape.wiki/w/Dharok_the_Wretched's_equipment", "https://oldschool.runescape.wiki/w/Nightmare_Zone/Strategies"]
     },
     "shayzien5": {
@@ -127,6 +231,8 @@
         { "slot": "feet", "anyOf": ["Shayzien boots (5)"] },
         { "slot": "hands", "anyOf": ["Shayzien gloves (5)"] }
       ],
+      "validated": false,
+      "evidence": [],
       "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Lizardman_shaman/Strategies"]
     }
   }

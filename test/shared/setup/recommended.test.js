@@ -367,6 +367,13 @@ describe('recommended', () => {
     expect(conditionsOf(salve, salve.variants[0], 'neck', 'Salve amulet(ei)')).toEqual([{ text: 'against undead monsters', status: null }]);
     const unknown = contextFor(ofBank('mid'), { monsters: ctx.monstersOf(vorkath).map((row) => ({ ...row, attributes: null })) });
     expect(conditionsOf(vorkath, vorkath.variants[0], 'neck', 'Salve amulet(ei)', { ctx: unknown })).toEqual([{ text: 'against undead monsters', status: null }]);
+    // The weapons whose strength hangs on the monster (rows 9 to 14 of the condition table) are
+    // answered the same way: Vorkath is a dragon, Zulrah is none, and a table without monster
+    // rows gives no answer.
+    expect(conditionsOf(vorkath, vorkath.variants[0], 'weapon', 'Dragon hunter crossbow')).toEqual([{ text: 'against dragon monsters', status: 'met' }]);
+    const lance = syntheticActivity({ weapon: ['Dragon hunter lance'] });
+    expect(conditionsOf({ ...lance, monsters: zulrah.monsters }, lance.variants[0], 'weapon', 'Dragon hunter lance')).toEqual([{ text: 'against dragon monsters', status: 'unmet' }]);
+    expect(conditionsOf(lance, lance.variants[0], 'weapon', 'Dragon hunter lance')).toEqual([{ text: 'against dragon monsters', status: null }]);
 
     // Over all golden pages: no line about a place or about the monsters carries an answer the
     // data does not give.

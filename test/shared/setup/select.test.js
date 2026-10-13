@@ -4,8 +4,9 @@
 // golden pages show the rules on real tables.
 import { describe, expect, it } from 'vitest';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
+import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
-import { selectSlots } from '../../../src/shared/setup/select.js';
+import { fillCandidates, selectSlots } from '../../../src/shared/setup/select.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import {
   GOLDEN,
@@ -17,11 +18,15 @@ import {
   conditionIndex,
   contextFor,
   index,
+  monsterRows,
   slayerCategories,
+  slayerParsedPage,
   syntheticActivity,
   syntheticPage,
+  tables,
   variantNamed,
   weaponListActivity,
+  weaponOrder,
 } from './data.js';
 
 const ABYSSAL_WHIP = 4151;
@@ -65,6 +70,13 @@ const RUNE_ARROW = 892;
 const DRAGON_PLATELEGS = 4087;
 const KARILS_LEATHERSKIRT = 4738;
 const ZARYTE_VAMBRACES = 26235;
+const DRAGON_HUNTER_CROSSBOW = 21012;
+const GHRAZI_RAPIER = 22324;
+const DRAGON_HUNTER_LANCE = 22978;
+const SALVE_AMULET_EI = 26782;
+const EMBERLIGHT = 29589;
+const DRAGON_HUNTER_WAND = 30070;
+const ANCIENT_STAFF = 4675;
 
 // An account whose bank holds these: an id is one of the item, { id, qty } a stack.
 const holding = (held, more = {}) => contextFor(accountWith({
@@ -85,6 +97,32 @@ const tableVariants = (title) => activity(title).variants.filter((variant) => va
 
 const ON_ZULRAH = { onTask: true, taskName: 'Zulrah' };
 const SLAYER_HELMET_PAGE = 'https://oldschool.runescape.wiki/w/Slayer_helmet';
+const LANCE_PAGE = 'https://oldschool.runescape.wiki/w/Dragon_hunter_lance';
+const DRAGON_RULE = 'A dragon hunter weapon only gives its bonus against dragons.';
+
+// The monster pages of one Slayer category of the fixture rows, as an activity names its monsters.
+const monstersOf = (category) => [...new Set(monsterRows().filter((row) => row.categories.includes(category)).map((row) => row.page))]
+  .map((page) => ({ name: page, page }));
+// An activity fought against these monsters. Zulrah has no attribute at all.
+const against = (anActivity, monsters) => ({ ...anActivity, monsters });
+const ZULRAH = [{ name: 'Zulrah', page: 'Zulrah' }];
+// The condition table with rows changed by their id, resolved as the app resolves it; and an
+// account that holds these ids, read with that table.
+const conditionsWith = (changes) => buildConditionIndex({
+  ...tables().itemConditions,
+  rows: tables().itemConditions.rows.map((row) => ({ ...row, ...changes[row.id] })),
+}, index());
+const holdingUnder = (conditions, held, more = {}) =>
+  contextFor(accountWith({ bank: held.map((id) => ({ id, qty: 1 })), ...more }), { conditionIndex: conditions });
+// A page as the wiki's general Slayer setup: a table that is written for every task.
+const generalOf = (page, monsters = []) => buildActivity({
+  id: 'slayer:test',
+  kind: 'boss',
+  title: 'Test task',
+  pages: [{ page, role: 'generic' }],
+  monsters,
+  slayer: null,
+}, activityEnv());
 
 describe('select', () => {
   it('a text ref is never a candidate', () => {
@@ -1026,8 +1064,8 @@ describe('select', () => {
 
   it('a table without a weapon list gets the best weapon found of its class, and says that it lists none (R2)', () => {
     // The armour table of the Moons of Peril: melee armour in every worn list, and no weapon
-    // list at all. A bank with a Ghrazi rapier, a Dragon hunter lance, a Bow of Faerdhinen and
-    // three greegrees.
+    // list at all. A bank with a Ghrazi rapier, an Abyssal whip, a Dragon hunter lance, a Bow
+    // of Faerdhinen and three greegrees.
     const armour = syntheticActivity({
       head: ['Torva full helm'], neck: ['Amulet of torture'], cape: ['Infernal cape'], body: ['Torva platebody'], legs: ['Torva platelegs'],
       shield: ['Avernic defender'], hands: ['Ferocious gloves'], feet: ['Primordial boots'], ring: ['Ultor ring'],
@@ -1035,18 +1073,18 @@ describe('select', () => {
     const [variant] = armour.variants;
     expect(Object.keys(variant.gear.slots)).not.toContain('weapon');
     expect(variant.combatClass).toBe('melee');
-    const GHRAZI_RAPIER = 22324;
-    const DRAGON_HUNTER_LANCE = 22978;
     const GREEGREES = [4024, 4025, 19525];
-    const { weapon } = select(armour, holding([...GREEGREES, GHRAZI_RAPIER, DRAGON_HUNTER_LANCE, BOW_OF_FAERDHINEN])).slots;
+    const { weapon } = select(armour, holding([...GREEGREES, GHRAZI_RAPIER, ABYSSAL_WHIP, DRAGON_HUNTER_LANCE, BOW_OF_FAERDHINEN])).slots;
 
-    // The wiki's own weapon lists place the lance above the rapier, so the lance it is.
-    expect(weapon.pick).toMatchObject({ ownedId: DRAGON_HUNTER_LANCE, name: 'Dragon hunter lance', wikiRow: null });
-    expect(weapon.reason).toMatchObject({ code: 'FILL_STAT', params: { basis: 'wikiOrder', other: 'Ghrazi rapier', noList: true } });
-    expect(reasonSentence(weapon.reason)).toMatch(/^The wiki lists no weapon for this setup\. Chosen because the wiki places it above Ghrazi rapier /);
+    // The wiki's own weapon lists place the rapier above the whip, so the rapier it is. They
+    // place the lance above the rapier too, on their tables for dragons. This table names no
+    // monster, and the lance is not worn on a guess (it was, before stage 3a).
+    expect(weapon.pick).toMatchObject({ ownedId: GHRAZI_RAPIER, name: 'Ghrazi rapier', wikiRow: null });
+    expect(weapon.reason).toMatchObject({ code: 'FILL_STAT', params: { basis: 'wikiOrder', other: 'Abyssal whip', noList: true } });
+    expect(reasonSentence(weapon.reason)).toMatch(/^The wiki lists no weapon for this setup\. Chosen because the wiki places it above Abyssal whip /);
     expect(reasonSentence(weapon.reason)).not.toContain("Not on the wiki's list");
-    // The other candidate is a weapon of the class too: the rapier, and no greegree and no bow.
-    expect(detail(weapon, 'OTHER_CANDIDATES')).toEqual(reason('OTHER_CANDIDATES', { items: ['Ghrazi rapier'] }));
+    // The other candidate is a weapon of the class too: the whip, and no greegree and no bow.
+    expect(detail(weapon, 'OTHER_CANDIDATES')).toEqual(reason('OTHER_CANDIDATES', { items: ['Abyssal whip'] }));
     expect(weapon.skipped).toEqual([]);
 
     // Greegrees alone: nothing found would help, and the slot stays empty. It is not said that
@@ -1487,6 +1525,230 @@ describe('select', () => {
     // A note that is also a remark of the same words is said once.
     const twice = syntheticActivity({ head: ['Helm of Neitiznot [Good defence] {Good defence}'] });
     expect(select(twice, holding([HELM_OF_NEITIZNOT])).slots.head.details).toEqual([reason('NOTE_WIKI', { text: 'Good defence' })]);
+  });
+
+  it('fillCandidates: a weapon with an attribute row is a candidate only where every monster has the attribute', () => {
+    // The late bank holds the lance and the crossbow of the dragon hunter, Emberlight and the
+    // Salve amulet(ei). The table lists none of them.
+    const table = syntheticActivity({ weapon: ['Scythe of Vitur'] });
+    const late = ofBank('late');
+    const candidates = (anActivity, slot = 'weapon', ctx = late) => [...fillCandidates(ctx, callFor(anActivity, anActivity.variants[0]), slot).values()];
+    for (const id of [DRAGON_HUNTER_LANCE, DRAGON_HUNTER_CROSSBOW, EMBERLIGHT, GHRAZI_RAPIER, SALVE_AMULET_EI]) expect(late.ownership.qty(id), String(id)).toBe(1);
+    const hunters = [DRAGON_HUNTER_LANCE, DRAGON_HUNTER_CROSSBOW];
+    const without = (ids, unwanted) => unwanted.every((id) => !ids.includes(id));
+
+    // Monsters without an attribute of that kind: Zulrah has none at all.
+    const atZulrah = candidates(against(table, ZULRAH));
+    expect(atZulrah).toContain(GHRAZI_RAPIER);
+    expect(without(atZulrah, [...hunters, EMBERLIGHT])).toBe(true);
+    // An activity that names no monster, as a raid: nothing is known, and nothing is worn on a guess.
+    expect(table.monsters).toEqual([]);
+    expect(candidates(table)).toContain(GHRAZI_RAPIER);
+    expect(without(candidates(table), [...hunters, EMBERLIGHT])).toBe(true);
+
+    // Every row of the category Blue Dragons is a dragon, and every one of Greater Demons a demon.
+    const amongDragons = candidates(against(table, monstersOf('Blue Dragons')));
+    expect(amongDragons).toEqual(expect.arrayContaining([...hunters, GHRAZI_RAPIER]));
+    expect(amongDragons).not.toContain(EMBERLIGHT);
+    const amongDemons = candidates(against(table, monstersOf('Greater Demons')));
+    expect(amongDemons).toEqual(expect.arrayContaining([EMBERLIGHT, GHRAZI_RAPIER]));
+    expect(without(amongDemons, hunters)).toBe(true);
+
+    // Some of the monsters are dragons, or the attributes of one row are not known: no.
+    expect(without(candidates(against(table, [...monstersOf('Blue Dragons'), ...ZULRAH])), hunters)).toBe(true);
+    const oneUnknown = monsterRows().map((row, i, rows) => (i === rows.findIndex((each) => each.page === 'Blue dragon') ? { ...row, attributes: null } : row));
+    const notKnown = contextFor(accountWith({ bank: bank('late') }), { monsters: oneUnknown });
+    expect(without(candidates(against(table, monstersOf('Blue Dragons')), 'weapon', notKnown), hunters)).toBe(true);
+
+    // The Salve amulet as a neck fill, by the same rule: Vorkath is undead.
+    expect(candidates(against(table, [{ name: 'Vorkath', page: 'Vorkath' }]), 'neck')).toContain(SALVE_AMULET_EI);
+    expect(candidates(against(table, ZULRAH), 'neck')).not.toContain(SALVE_AMULET_EI);
+    expect(candidates(table, 'neck')).not.toContain(SALVE_AMULET_EI);
+
+    // Any other condition that cannot be judged keeps the item, as before. 25641 is the Barronite mace.
+    const byQuest = conditionsWith({ 13: { condition: { t: 'quest', quest: 'Below Ice Mountain' } } });
+    expect(candidates(table, 'weapon', holdingUnder(byQuest, [25641]))).toEqual([25641]);
+    expect(candidates(table, 'weapon', holdingUnder(conditionIndex(), [25641]))).toEqual([]);
+  });
+
+  it('select: a dragonbane weapon does not fill the weapon slot where no monster is a dragon', () => {
+    // A melee table of which no listed weapon is in the bank.
+    const table = syntheticActivity({ weapon: ['Scythe of Vitur'] });
+    expect(table.variants[0].combatClass).toBe('melee');
+    const atZulrah = against(table, ZULRAH);
+    expect(contextFor(accountWith({})).monstersOf(atZulrah).map((row) => row.attributes)).toEqual([[], [], []]);
+    const held = [DRAGON_HUNTER_LANCE, GHRAZI_RAPIER];
+    const scythe = { ref: expect.objectContaining({ wikiName: 'Scythe of Vitur' }), reason: reason('NOT_FOUND', { item: 'Scythe of Vitur' }) };
+
+    // The shipped row is not validated: the lance is passed over, and nothing is said of it.
+    const shipped = select(atZulrah, holding(held)).slots.weapon;
+    expect(shipped.pick).toMatchObject({ ownedId: GHRAZI_RAPIER, name: 'Ghrazi rapier', wikiRow: null });
+    expect(shipped.reason).toMatchObject({ code: 'FILL_STAT', params: { basis: 'index', cls: 'melee' } });
+    // The rapier is the only candidate: there is no next one to name.
+    expect(shipped.details).toEqual([]);
+    expect(shipped.skipped).toEqual([scythe]);
+
+    // With the row validated its rule is said under the slot, behind the listed weapons.
+    const validated = conditionsWith({ 9: { validated: true } });
+    const lance = {
+      ref: { wikiName: 'Dragon hunter lance', kind: 'item', id: DRAGON_HUNTER_LANCE, image: index().imageOf(DRAGON_HUNTER_LANCE) },
+      reason: reason('SKIP_RULE', { item: 'Dragon hunter lance', rule: DRAGON_RULE }, LANCE_PAGE),
+    };
+    const said = select(atZulrah, holdingUnder(validated, held)).slots.weapon;
+    expect(said.pick).toMatchObject({ ownedId: GHRAZI_RAPIER, wikiRow: null });
+    expect(said.reason).toEqual(shipped.reason);
+    expect(said.skipped).toEqual([scythe, lance]);
+    expect(reasonSentence(lance.reason)).toBe('Dragon hunter lance: A dragon hunter weapon only gives its bonus against dragons.');
+    expect(lance.reason).toMatchObject({ provenance: 'RULE', sourceUrl: LANCE_PAGE });
+
+    // Where the slot stays empty the same is said: the lance alone is no weapon here.
+    const alone = select(atZulrah, holdingUnder(validated, [DRAGON_HUNTER_LANCE])).slots.weapon;
+    expect(alone.pick).toBeNull();
+    expect(alone.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
+    expect(alone.skipped).toEqual([scythe, lance]);
+    expect(select(atZulrah, holding([DRAGON_HUNTER_LANCE])).slots.weapon).toMatchObject({ pick: null, skipped: [scythe] });
+    // And where no monster is named at all.
+    expect(select(table, holdingUnder(validated, held)).slots.weapon).toMatchObject({ pick: { ownedId: GHRAZI_RAPIER }, skipped: [scythe, lance] });
+
+    // Only a weapon the attribute alone kept out is named: one of the table's class that is held
+    // whole and is not marked. A ranged table says nothing of the lance.
+    const ranged = against(syntheticActivity({ weapon: ['Twisted bow'] }), ZULRAH);
+    const bows = select(ranged, holdingUnder(validated, [...held, DRAGON_HUNTER_CROSSBOW, RUNE_CROSSBOW])).slots.weapon;
+    expect(bows.pick).toMatchObject({ ownedId: RUNE_CROSSBOW, wikiRow: null });
+    expect(skips(bows)).toEqual([['Twisted bow', 'NOT_FOUND'], ['Dragon hunter crossbow', 'SKIP_RULE']]);
+    const marked = { manual: { unusable: [DRAGON_HUNTER_LANCE] } };
+    expect(select(atZulrah, holdingUnder(validated, held, marked)).slots.weapon.skipped).toEqual([scythe]);
+    // A table without a class lets every class compete: both are named, in the order of their ids.
+    const classless = against(syntheticActivity({ head: ['Helm of Neitiznot'] }), ZULRAH);
+    const any = select(classless, holdingUnder(validated, [...held, DRAGON_HUNTER_CROSSBOW])).slots.weapon;
+    expect(any.pick).toMatchObject({ ownedId: GHRAZI_RAPIER });
+    expect(skips(any)).toEqual([['Dragon hunter crossbow', 'SKIP_RULE'], ['Dragon hunter lance', 'SKIP_RULE']]);
+
+    // A slot keeps three passed-over items, and the wiki's own come first.
+    const three = against(syntheticActivity({ weapon: ['Scythe of Vitur', 'Soulreaper axe', "Osmumten's fang"] }), ZULRAH);
+    expect(skips(select(three, holdingUnder(validated, held)).slots.weapon)).toEqual([
+      ['Scythe of Vitur', 'NOT_FOUND'], ['Soulreaper axe', 'NOT_FOUND'], ["Osmumten's fang", 'NOT_FOUND'],
+    ]);
+    const two = against(syntheticActivity({ weapon: ['Scythe of Vitur', 'Soulreaper axe'] }), ZULRAH);
+    expect(skips(select(two, holdingUnder(validated, [...held, DRAGON_HUNTER_CROSSBOW])).slots.weapon)).toEqual([
+      ['Scythe of Vitur', 'NOT_FOUND'], ['Soulreaper axe', 'NOT_FOUND'], ['Dragon hunter lance', 'SKIP_RULE'],
+    ]);
+
+    // The summaries are built without explanations: the pick is the same.
+    const lean = selectSlots(holdingUnder(validated, held), callFor(atZulrah, atZulrah.variants[0]), { explain: false }).slots.weapon;
+    expect(lean).toMatchObject({ pick: said.pick, reason: said.reason, skipped: [] });
+  });
+
+  it('select: it fills the slot where every monster is a dragon', () => {
+    const table = against(syntheticActivity({ weapon: ['Scythe of Vitur'] }), monstersOf('Blue Dragons'));
+    expect(table.monsters.map((monster) => monster.page)).toEqual(['Blue dragon', 'Baby blue dragon', 'Brutal blue dragon', 'Vorkath']);
+
+    const { weapon } = select(table, holding([DRAGON_HUNTER_LANCE, GHRAZI_RAPIER])).slots;
+    expect(weapon.pick).toMatchObject({ ownedId: DRAGON_HUNTER_LANCE, name: 'Dragon hunter lance', wikiRow: null });
+    // weapon-lists.json has 23 weapon lists that name both. The lance stands higher in 20: King
+    // Black Dragon 2, Mithril dragon 2, Metal dragons 1, Chambers of Xeric 2 ("Melee" and the
+    // left claw of the Great Olm), Fossil Island Wyverns 2, Vorkath 1, Rune dragon 1, Chambers
+    // of Xeric/Challenge Mode 1, Alchemical Hydra 1, Slayer task/Drakes 1, Slayer task/Fossil
+    // Island wyverns 2, Adamant dragon 1, Galvek Speed-Trialist 1, Slayer task/Wyrms 1, Frost
+    // dragon 1. The rapier stands higher in 3: "Crystals" and "Range Vanguard" of the Chambers
+    // of Xeric and "crystals" of its Challenge Mode strategies.
+    expect(weaponOrder().compare(DRAGON_HUNTER_LANCE, GHRAZI_RAPIER)).toEqual({ shared: 23, aAbove: 20, bAbove: 3 });
+    expect(weapon.reason).toEqual(reason('FILL_STAT', { basis: 'wikiOrder', other: 'Ghrazi rapier', lists: 20 }));
+    expect(weapon.details).toEqual([reason('OTHER_CANDIDATES', { items: ['Ghrazi rapier'] })]);
+    // It competes: nothing is said of a rule that did not pass it over.
+    const validated = conditionsWith({ 9: { validated: true } });
+    expect(skips(select(table, holdingUnder(validated, [DRAGON_HUNTER_LANCE, GHRAZI_RAPIER])).slots.weapon)).toEqual([['Scythe of Vitur', 'NOT_FOUND']]);
+  });
+
+  it('select: a validated row gives its effect sentence where the attribute is met, and none where it is not validated', () => {
+    // A sentence made up for this test: the shipped rows 9 to 14 have none (§20.2).
+    const effect = { any: 'Against dragons this gives more accuracy and damage.' };
+    const said = reason('EFFECT', { effectText: effect.any }, LANCE_PAGE);
+    const validated = conditionsWith({ 9: { validated: true, effect } });
+    const dragons = monstersOf('Blue Dragons');
+    const held = [DRAGON_HUNTER_LANCE, DRAGON_HUNTER_CROSSBOW, GHRAZI_RAPIER];
+    const weaponOf = (anActivity, conditions) => select(anActivity, holdingUnder(conditions, held)).slots.weapon;
+
+    // Worn as a fill among dragons.
+    const unlisted = syntheticActivity({ weapon: ['Scythe of Vitur'] });
+    const fill = weaponOf(against(unlisted, dragons), validated);
+    expect(fill.pick).toMatchObject({ ownedId: DRAGON_HUNTER_LANCE, wikiRow: null });
+    expect(fill.details).toEqual([reason('OTHER_CANDIDATES', { items: ['Ghrazi rapier'] }), said]);
+
+    // Worn from the wiki's list, whatever the class of the table: melee, ranged, or none.
+    const melee = syntheticActivity({ weapon: ['Dragon hunter lance'] });
+    const picked = weaponOf(against(melee, dragons), validated);
+    expect(picked.pick).toMatchObject({ ownedId: DRAGON_HUNTER_LANCE, wikiRow: 1 });
+    expect(picked.details).toEqual([said]);
+    const ranged = syntheticActivity({ weapon: ['Dragon hunter crossbow'] });
+    expect(ranged.variants[0].combatClass).toBe('ranged');
+    expect(weaponOf(against(ranged, dragons), validated).details).toEqual([said]);
+    const mixed = syntheticActivity({ weapon: ['Dragon hunter lance / Dragon hunter crossbow'] });
+    expect(mixed.variants[0].combatClass).toBe('mixed');
+    expect(detail(weaponOf(against(mixed, dragons), validated), 'EFFECT')).toEqual(said);
+
+    // The wiki lists the lance for a setup whose monsters are not known to be dragons: it is
+    // worn, as the wiki says, and nothing is said of a bonus.
+    expect(weaponOf(melee, validated)).toMatchObject({ pick: { ownedId: DRAGON_HUNTER_LANCE, wikiRow: 1 }, details: [] });
+    expect(weaponOf(against(melee, ZULRAH), validated)).toMatchObject({ pick: { ownedId: DRAGON_HUNTER_LANCE, wikiRow: 1 }, details: [] });
+
+    // Not validated: no sentence, with the shipped table and with a sentence slipped into the row.
+    expect(detail(weaponOf(against(melee, dragons), conditionIndex()), 'EFFECT')).toBeUndefined();
+    expect(detail(weaponOf(against(unlisted, dragons), conditionIndex()), 'EFFECT')).toBeUndefined();
+    expect(detail(weaponOf(against(melee, dragons), conditionsWith({ 9: { effect } })), 'EFFECT')).toBeUndefined();
+    // A validated row without a sentence has nothing to say either.
+    expect(detail(weaponOf(against(melee, dragons), conditionsWith({ 9: { validated: true } })), 'EFFECT')).toBeUndefined();
+  });
+
+  it("select: on the wiki's general setup a listed weapon is passed over where the monsters lack what it is strong against", () => {
+    // The general Slayer setup is one table for every task (D11): what it lists says nothing of
+    // the monsters of this one.
+    const rows = { weapon: ['Dragon hunter lance', 'Abyssal whip'] };
+    const general = (monsters) => generalOf(syntheticPage(rows), monsters);
+    expect(general([]).variants[0].source).toBe('wikiGeneric');
+    const held = [DRAGON_HUNTER_LANCE, ABYSSAL_WHIP];
+    const trolls = monstersOf('Trolls');
+    expect(trolls).toHaveLength(34);
+
+    // No troll is a dragon. The row is not validated, so the lance is passed over in silence:
+    // it is no "not found" either.
+    const shipped = select(general(trolls), holding(held)).slots.weapon;
+    expect(shipped.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 2 });
+    expect(shipped.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1 }));
+    expect(shipped.skipped).toEqual([]);
+    // Validated, the row's rule is the reason.
+    const validated = conditionsWith({ 9: { validated: true } });
+    const said = select(general(trolls), holdingUnder(validated, held)).slots.weapon;
+    expect(said.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 2 });
+    expect(said.skipped).toEqual([{
+      ref: expect.objectContaining({ wikiName: 'Dragon hunter lance' }),
+      reason: reason('SKIP_RULE', { item: 'Dragon hunter lance', rule: DRAGON_RULE }, LANCE_PAGE),
+    }]);
+    // It does not come back as a fill where it is the only listed weapon: the rapier fills the slot.
+    const only = generalOf(syntheticPage({ weapon: ['Dragon hunter lance'] }), trolls);
+    expect(select(only, holding([DRAGON_HUNTER_LANCE, GHRAZI_RAPIER])).slots.weapon.pick).toMatchObject({ ownedId: GHRAZI_RAPIER, wikiRow: null });
+
+    // Among dragons it is the wiki's first choice, and where the monsters are not known the
+    // wiki's order stands (amendment 7.4: only a condition that fails takes an item out).
+    expect(select(general(monstersOf('Blue Dragons')), holding(held)).slots.weapon).toMatchObject({
+      pick: { ownedId: DRAGON_HUNTER_LANCE, wikiRow: 1 }, reason: reason('WIKI_TOP'),
+    });
+    expect(select(general([]), holding(held)).slots.weapon.pick).toMatchObject({ ownedId: DRAGON_HUNTER_LANCE, wikiRow: 1 });
+    // The same table as the wiki's own for the monster: the wiki knows what is fought there.
+    const own = against(syntheticActivity(rows), trolls);
+    expect(own.variants[0].source).toBe('wiki');
+    expect(select(own, holding(held)).slots.weapon.pick).toMatchObject({ ownedId: DRAGON_HUNTER_LANCE, wikiRow: 1 });
+
+    // The table that raised the point: "Magic (Barrage)" of Slayer training names the Dragon
+    // hunter wand in row 2 and the Ancient staff in row 4.
+    const training = (monsters) => generalOf(slayerParsedPage('Slayer training'), monsters);
+    const barrage = (monsters) => {
+      const anActivity = training(monsters);
+      return select(anActivity, holding([DRAGON_HUNTER_WAND, ANCIENT_STAFF]), undefined, variantNamed(anActivity, 'Magic (Barrage)')).slots.weapon;
+    };
+    expect(barrage(trolls).pick).toMatchObject({ ownedId: ANCIENT_STAFF, wikiRow: 4 });
+    expect(barrage(trolls).skipped.map((entry) => entry.ref.wikiName)).not.toContain('Dragon hunter wand');
+    expect(barrage(monstersOf('Blue Dragons')).pick).toMatchObject({ ownedId: DRAGON_HUNTER_WAND, wikiRow: 2 });
   });
 
   it('explain false gives the same picks', () => {

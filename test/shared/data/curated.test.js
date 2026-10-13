@@ -5,7 +5,7 @@
 // scripts/data/validate-curated.mjs runs the same ones against the whole saved wiki data.
 import { describe, expect, it } from 'vitest';
 import { buildItemSets, itemSetRows } from '../../../scripts/data/build-item-sets.mjs';
-import { curatedProblems, readTables } from '../../../scripts/data/validate-curated.mjs';
+import { curatedProblems, notValidatedLine, pageTexts, readTables } from '../../../scripts/data/validate-curated.mjs';
 import { tables } from '../../../src/shared/data/index.js';
 import {
   validateConsumableClasses,
@@ -301,7 +301,7 @@ describe('curated', () => {
     expect(itemEquivalents.rows.flatMap((row) => row.also)).not.toContain('Barrows gloves (wrapped)');
   });
 
-  it('the condition rows are rows 1 to 8 of §7.1', () => {
+  it('the condition rows are rows 1 to 14 of §7.1', () => {
     expect(itemConditions.rows.map((row) => [row.id, row.items, row.condition])).toEqual([
       [1, ['Slayer helmet', 'Slayer helmet (i)'], { t: 'onTask' }],
       [2, ['Black mask', 'Black mask (i)'], { t: 'onTask' }],
@@ -326,7 +326,53 @@ describe('curated', () => {
         ["Craw's bow", 'Webweaver bow', "Viggora's chainmace", 'Ursine chainmace', "Thammaron's sceptre", 'Accursed sceptre'],
         { t: 'location', area: 'wilderness' },
       ],
+      [9, ['Dragon hunter lance', 'Dragon hunter crossbow', 'Dragon hunter wand'], { t: 'targetAttribute', attr: 'dragon' }],
+      [10, ['Arclight', 'Emberlight', 'Darklight', 'Silverlight', 'Scorching bow', 'Purging staff'], { t: 'targetAttribute', attr: 'demon' }],
+      [
+        11,
+        [
+          'Keris', 'Keris partisan', 'Keris partisan of breaching', 'Keris partisan of corruption', 'Keris partisan of the sun',
+          'Keris partisan of amascut',
+        ],
+        { t: 'targetAttribute', attr: 'kalphite' },
+      ],
+      [12, ['Bone mace', 'Bone shortbow', 'Bone staff'], { t: 'targetAttribute', attr: 'rat' }],
+      [13, ['Barronite mace'], { t: 'targetAttribute', attr: 'golem' }],
+      [14, ['Gadderhammer'], { t: 'targetAttribute', attr: 'shade' }],
     ]);
+  });
+
+  it('item conditions: rows 9 to 14 name weapons of the equipment data, each with one attribute', () => {
+    const rows = itemConditions.rows.filter((row) => row.id >= 9);
+    expect(rows.map((row) => row.id)).toEqual([9, 10, 11, 12, 13, 14]);
+    // The attributes as the monster data writes them.
+    expect(rows.map((row) => row.condition.attr)).toEqual(['dragon', 'demon', 'kalphite', 'rat', 'golem', 'shade']);
+
+    const names = rows.flatMap((row) => row.items);
+    // 3 + 6 + 6 + 3 + 1 + 1, and no weapon in two rows.
+    expect(names).toHaveLength(20);
+    expect(new Set(names).size).toBe(20);
+    for (const name of names) {
+      const worn = equipment().filter((row) => row.name === name);
+      expect(worn.length, name).toBeGreaterThan(0);
+      expect(worn.every((row) => row.slot === 'weapon'), name).toBe(true);
+    }
+    // A row's source is the page of each of its items.
+    for (const row of rows) expect([row.source].flat(), String(row.id)).toEqual(row.items.map((name) => `${WIKI}${name.replaceAll(' ', '_')}`));
+    expect(check.conditions(itemConditions)).toEqual([]);
+  });
+
+  it('item conditions: rows 1 to 7 are validated, row 8 and the rows of the weapons are not', () => {
+    // Rows 1 to 7 were read on their pages (§7.1). No item page of rows 8 to 14 is saved (Q1).
+    expect(itemConditions.rows.filter((row) => row.validated).map((row) => row.id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(itemConditions.rows.every((row) => typeof row.validated === 'boolean')).toBe(true);
+    // A row that hangs on the monster or on the place has a list for the quotes of its item pages.
+    const asksForEvidence = itemConditions.rows.filter((row) => ['targetAttribute', 'location'].includes(row.condition.t));
+    expect(asksForEvidence.map((row) => row.id)).toEqual([3, 8, 9, 10, 11, 12, 13, 14]);
+    expect(asksForEvidence.map((row) => row.evidence)).toEqual([[], [], [], [], [], [], [], []]);
+    expect(itemConditions.rows.filter((row) => row.evidence !== undefined).map((row) => row.id)).toEqual([3, 8, 9, 10, 11, 12, 13, 14]);
+    // §20.2: no sentence about a bonus ships for a row that is not validated.
+    for (const row of itemConditions.rows.filter((each) => !each.validated)) expect(row.effect, String(row.id)).toBeNull();
   });
 
   it('every condition row says its rule in one sentence', () => {
@@ -340,6 +386,12 @@ describe('curated', () => {
       [6, "Dharok's equipment only gives its set effect when all four pieces are worn."],
       [7, 'Shayzien armour (5) only gives its protection when all five pieces are worn.'],
       [8, 'This weapon only gives its bonus in the Wilderness.'],
+      [9, 'A dragon hunter weapon only gives its bonus against dragons.'],
+      [10, 'A demonbane weapon only gives its bonus against demons.'],
+      [11, 'A keris only gives its bonus against kalphites.'],
+      [12, 'A ratbane weapon only gives its bonus against rats.'],
+      [13, 'A Barronite mace only gives its bonus against golems.'],
+      [14, 'A Gadderhammer only gives its bonus against shades.'],
     ]);
   });
 
@@ -349,14 +401,20 @@ describe('curated', () => {
       rangedMagicImbued: 'On your Slayer task this gives 15% accuracy and damage with Ranged and Magic.',
     };
 
-    expect(itemConditions.rows.map((row) => row.effect)).toEqual([effect, effect, null, null, null, null, null, null]);
+    expect(itemConditions.rows.map((row) => row.effect)).toEqual([effect, effect, ...Array.from({ length: 12 }, () => null)]);
   });
 
   it('a row says withAliases where the alias file has recolours of its items', () => {
     // Rows 1 and 2 as the plan says; rows 4 and 5 because the alias file sends the ornamented
-    // Void pieces and the recoloured crystal armour to their items (the validator insists).
-    expect(itemConditions.rows.filter((row) => row.withAliases).map((row) => row.id)).toEqual([1, 2, 4, 5]);
+    // Void pieces and the recoloured crystal armour to their items, and row 9 because it sends
+    // the two ornamented Dragon hunter crossbows to the crossbow (the validator insists).
+    expect(itemConditions.rows.filter((row) => row.withAliases).map((row) => row.id)).toEqual([1, 2, 4, 5, 9]);
     expect(itemConditions.rows.every((row) => typeof row.withAliases === 'boolean')).toBe(true);
+    // 25916 is the Dragon hunter crossbow (t), 25918 the (b).
+    expect([aliases()[25916], aliases()[25918]]).toEqual([21012, 21012]);
+    expect(check.conditions(conditionRow(9, { withAliases: false }))).toEqual([
+      'row 9: the alias file sends 25916 to "Dragon hunter crossbow", so the row must say withAliases',
+    ]);
   });
 
   it('the void set needs gloves, a top, a robe and a helm by class', () => {
@@ -593,8 +651,8 @@ describe('curated', () => {
       itemSets.source,
     ];
 
-    // 30 groups, 8 rows, 4 sets, 1 rule, the staff order, 10 classes, the item sets.
-    expect(sources).toHaveLength(55);
+    // 30 groups, 14 rows, 4 sets, 1 rule, the staff order, 10 classes, the item sets.
+    expect(sources).toHaveLength(61);
     for (const source of sources) {
       const urls = Array.isArray(source) ? source : [source];
       expect(urls.length).toBeGreaterThan(0);
@@ -639,8 +697,8 @@ describe('validators', () => {
     }
     expect(check.groups(groupsOf(null, 7))).toEqual(['group 1: names must be a list of spellings', 'group 2: names must be a list of spellings']);
     expect(check.conditions({ ...itemConditions, rows: [...itemConditions.rows, null] })).toEqual([
-      'rows: the row ids must be 1 to 8, each once',
-      'row at position 9: is not an object',
+      'rows: the row ids must be 1 to 14, each once',
+      'row at position 15: is not an object',
     ]);
     expect(check.conditions({ ...itemConditions, sets: null })[0]).toBe('row 4: the table has no set "void"');
     expect(check.conditions({ ...itemConditions, sets: null })).toContain('sets: the set ids must be exactly void, crystal, dharok, shayzien5');
@@ -745,12 +803,12 @@ describe('validateWikiGroups', () => {
 });
 
 describe('validateItemConditions', () => {
-  it('wants the row ids 1 to 8, each once', () => {
-    const problem = ['rows: the row ids must be 1 to 8, each once'];
+  it('wants the row ids 1 to 14, each once', () => {
+    const problem = ['rows: the row ids must be 1 to 14, each once'];
 
-    expect(check.conditions({ ...itemConditions, rows: itemConditions.rows.slice(0, 7) })).toEqual(problem);
-    expect(check.conditions(conditionRow(8, { id: 7 }))).toEqual(problem);
-    expect(check.conditions(conditionRow(8, { id: 9 }))).toEqual(problem);
+    expect(check.conditions({ ...itemConditions, rows: itemConditions.rows.slice(0, 13) })).toEqual(problem);
+    expect(check.conditions(conditionRow(14, { id: 13 }))).toEqual(problem);
+    expect(check.conditions(conditionRow(14, { id: 15 }))).toEqual(problem);
     expect(check.conditions({ ...itemConditions, rows: null })).toEqual(['rows must be a list']);
   });
 
@@ -881,14 +939,106 @@ describe('validateItemConditions', () => {
     expect(check.conditions(conditionRow(5, { rule: 'Crystal armour needs a crystal bow.' }))).toEqual([]);
   });
 
-  it('wants an effect to be null or the two sentences', () => {
-    const problem = ['row 1: the effect must be null or hold the sentences melee and rangedMagicImbued'];
+  it('wants an effect to be null, the sentence for every class, or the two sentences by class', () => {
+    const problem = ['row 1: the effect must be null, or hold the sentence any, or the sentences melee and rangedMagicImbued'];
 
     expect(check.conditions(conditionRow(1, { effect: { melee: 'Text.' } }))).toEqual([]);
+    expect(check.conditions(conditionRow(1, { effect: { any: 'Text.' } }))).toEqual([]);
     expect(check.conditions(conditionRow(1, { effect: {} }))).toEqual(problem);
     expect(check.conditions(conditionRow(1, { effect: { melee: 'Text.', magic: 'Text.' } }))).toEqual(problem);
+    // One sentence for every class leaves nothing for a second one to say.
+    expect(check.conditions(conditionRow(1, { effect: { any: 'Text.', melee: 'Text.' } }))).toEqual(problem);
+    expect(check.conditions(conditionRow(1, { effect: { any: '' } }))).toEqual(problem);
     expect(check.conditions(conditionRow(1, { effect: 'Text.' }))).toEqual(problem);
     expect(check.conditions(conditionRow(1, { effect: undefined }))).toEqual(problem);
+  });
+
+  it('wants every row to say whether it is validated, and shows no effect of one that is not', () => {
+    expect(check.conditions(conditionRow(9, { validated: undefined }))).toEqual(['row 9: validated must be true or false']);
+    expect(check.conditions(conditionRow(9, { validated: 'yes' }))).toEqual(['row 9: validated must be true or false']);
+    // §20.2: no sentence about a bonus ships until the row is validated against its item pages.
+    const effect = { any: 'Against dragons this gives more accuracy and damage.' };
+    expect(check.conditions(conditionRow(9, { effect }))).toEqual(['row 9: a row that is not validated cannot have an effect']);
+    expect(check.conditions(conditionRow(9, { effect, validated: true }))).toEqual([]);
+  });
+
+  it('wants evidence to be a list of pages with a quote each', () => {
+    const problem = ['row 9: evidence must be a list of { page, quote }'];
+
+    expect(check.conditions(conditionRow(9, { evidence: [{ page: 'Dragon hunter lance', quote: 'Against dragons.' }] }))).toEqual([]);
+    expect(check.conditions(conditionRow(9, { evidence: undefined }))).toEqual([]);
+    expect(check.conditions(conditionRow(9, { evidence: 'Dragon hunter lance' }))).toEqual(problem);
+    expect(check.conditions(conditionRow(9, { evidence: [{ page: 'Dragon hunter lance' }] }))).toEqual(problem);
+    expect(check.conditions(conditionRow(9, { evidence: [{ page: '', quote: 'Against dragons.' }] }))).toEqual(problem);
+    expect(check.conditions(conditionRow(9, { evidence: [null] }))).toEqual(problem);
+  });
+
+  describe('with the item pages at hand', () => {
+    // Made-up pages, one for every item of rows 3 and 8 to 14: each says of its item what the
+    // row's rule says, in the wiki's markup.
+    const subject = {
+      3: 'the [[undead]]',
+      8: 'monsters in the [[Wilderness]]',
+      9: '[[Dragon (attribute)|draconic]] monsters',
+      10: '[[demon]]s',
+      11: '[[Kalphite]]s',
+      12: '[[rat]]s',
+      13: '[[golem]]s',
+      14: '[[Shade]]s',
+    };
+    const said = { 3: 'the undead', 8: 'monsters in the Wilderness', 9: 'draconic monsters', 10: 'demons', 11: 'Kalphites', 12: 'rats', 13: 'golems', 14: 'Shades' };
+    const pageOf = (name, id) => `{{Infobox Item|name = ${name}}}\nThe '''${name}''' is an item.<ref>A note.</ref>\n\nIt   is only stronger against ${subject[id]}.`;
+    const pages = () => new Map(itemConditions.rows
+      .filter((row) => Object.hasOwn(subject, row.id))
+      .flatMap((row) => row.items.map((name) => [name, pageOf(name, row.id)])));
+    const withPages = (table, saved = pages()) => validateItemConditions(table, { equipment: equipment(), aliases: aliases(), pages: saved });
+    const quotesOf = (id, items = itemConditions.rows[id - 1].items) => items.map((page) => ({ page, quote: `It is only stronger against ${said[id]}.` }));
+    const SALVES = ['Salve amulet', 'Salve amulet (e)', 'Salve amulet(i)', 'Salve amulet(ei)'];
+    // The shipped table with the quotes of the Salve row, so that a test shows one fault.
+    const proven = (id, change) => {
+      const table = conditionRow(id, change);
+      return { ...table, rows: table.rows.map((row) => (row.id === 3 && id !== 3 ? { ...row, evidence: quotesOf(3) } : row)) };
+    };
+
+    it('item conditions: the Salve row needs evidence once item pages are at hand', () => {
+      // Row 3 is validated and hangs on the monster: with the pages it is asked for a quote of each.
+      expect(pages().size).toBe(4 + 6 + 20);
+      expect(withPages(itemConditions)).toEqual(SALVES.map((name) => `row 3: no evidence for "${name}"`));
+      expect(withPages(conditionRow(3, { evidence: quotesOf(3) }))).toEqual([]);
+      // Without the pages nothing can be held against them.
+      expect(check.conditions(itemConditions)).toEqual([]);
+      expect(validateItemConditions(itemConditions, { equipment: equipment(), aliases: aliases(), pages: null })).toEqual([]);
+    });
+
+    it('item conditions: no row is validated without evidence its page holds', () => {
+      // A quote the page holds, whatever the page's markup, its case and its spaces.
+      expect(withPages(proven(13, { validated: true, evidence: quotesOf(13) }))).toEqual([]);
+      const loose = [{ page: 'Barronite mace', quote: '  it is ONLY stronger   against golems. ' }];
+      expect(withPages(proven(13, { validated: true, evidence: loose }))).toEqual([]);
+
+      // A quote that is not there.
+      const other = [{ page: 'Barronite mace', quote: 'It is only stronger against rats.' }];
+      expect(withPages(proven(13, { validated: true, evidence: other }))).toEqual(['row 13: the page "Barronite mace" does not hold the quote given for it']);
+      // A page that is not saved proves nothing.
+      const unsaved = new Map([...pages()].filter(([title]) => title !== 'Barronite mace'));
+      expect(withPages(proven(13, { validated: true, evidence: quotesOf(13) }), unsaved)).toEqual(['row 13: the page "Barronite mace" is not saved']);
+      // An item of the row without evidence.
+      expect(withPages(proven(9, { validated: true, evidence: quotesOf(9).slice(0, 2) }))).toEqual(['row 9: no evidence for "Dragon hunter wand"']);
+      // A row marked false that every page proves: the flag is stale.
+      expect(withPages(proven(9, { evidence: quotesOf(9) }))).toEqual(['row 9: every item page holds its quote, so the row must say validated: true']);
+      expect(withPages(proven(8, { evidence: quotesOf(8) }))).toEqual(['row 8: every item page holds its quote, so the row must say validated: true']);
+      // Proven in part it stays as it is.
+      expect(withPages(proven(9, { evidence: quotesOf(9).slice(0, 2) }))).toEqual([]);
+      expect(withPages(proven(9, { evidence: [...quotesOf(9).slice(0, 2), { page: 'Dragon hunter wand', quote: 'It is only stronger against rats.' }] }))).toEqual([]);
+
+      // A row that hangs neither on the monster nor on the place is asked for nothing.
+      expect(withPages(proven(1, {}))).toEqual([]);
+      // With pages: null nothing of this is checked.
+      for (const change of [{ validated: true, evidence: other }, { validated: true, evidence: [] }, { evidence: quotesOf(13) }]) {
+        expect(check.conditions(conditionRow(13, change))).toEqual([]);
+      }
+      expect(check.conditions(conditionRow(3, { evidence: undefined }))).toEqual([]);
+    });
   });
 });
 
@@ -1099,6 +1249,34 @@ describe('validate-curated', () => {
     // The fixture slices hold two of the 132 sets, so the full check finds 130 that do not resolve.
     expect(curatedProblems(tables, data())).toHaveLength(130);
     expect(curatedProblems(tables, data())[0]).toMatch(/^item-sets\.json: set ".*": no item has this name$/);
+  });
+
+  it('holds the condition rows against the saved item pages once they are there', () => {
+    // loadSaved() hands the pages over as they were fetched; the validator reads their text.
+    const saved = new Map([['Salve amulet', { title: 'Salve amulet', revid: 7, timestamp: '2026-10-14T08:00:00Z', content: "A '''Salve amulet'''." }]]);
+    expect(pageTexts(saved)).toEqual(new Map([['Salve amulet', "A '''Salve amulet'''."]]));
+    expect(pageTexts(null)).toBeNull();
+
+    // No pages: nothing is asked. With pages the validated Salve row must prove its rule.
+    expect(curatedProblems(tables, { ...data(), itemPages: null }, { complete: false })).toEqual([]);
+    expect(curatedProblems(tables, { ...data(), itemPages: pageTexts(saved) }, { complete: false })).toEqual([
+      'item-conditions.json: row 3: no evidence for "Salve amulet"',
+      'item-conditions.json: row 3: no evidence for "Salve amulet (e)"',
+      'item-conditions.json: row 3: no evidence for "Salve amulet(i)"',
+      'item-conditions.json: row 3: no evidence for "Salve amulet(ei)"',
+    ]);
+  });
+
+  it('names the condition rows that are not validated, and says when their pages are not saved', () => {
+    const marked = (...ids) => ({ ...itemConditions, rows: itemConditions.rows.map((row) => ({ ...row, validated: !ids.includes(row.id) })) });
+
+    expect(notValidatedLine(itemConditions, null)).toBe('condition rows 8 to 14: not validated, the item pages are not saved');
+    expect(notValidatedLine(itemConditions, new Map())).toBe('condition rows 8 to 14: not validated');
+    expect(notValidatedLine(marked(8, 12, 13), null)).toBe('condition rows 8, 12, 13: not validated, the item pages are not saved');
+    expect(notValidatedLine(marked(8), new Map())).toBe('condition row 8: not validated');
+    // Nothing to say of a table whose rows are all validated.
+    expect(notValidatedLine(marked(), null)).toBeNull();
+    expect(notValidatedLine({}, null)).toBeNull();
   });
 });
 

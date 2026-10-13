@@ -7,6 +7,10 @@
 // each problem on its own line, then "N problems", and exits with 1 when there is one. Run it
 // after a table was edited and after the saved data was renewed: an item the wiki renamed
 // shows up here as a name without an equipment row. Nothing is fetched and nothing is written.
+//
+// The condition rows that hang on the monster or the place are held against the pages of
+// their items, once those are saved (scripts/data/fetch-3a.mjs). Until then the script names
+// the rows that are not validated and says that the pages are missing; that is no problem.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -45,8 +49,15 @@ export function readTables(dir = DATA_DIR) {
   );
 }
 
-// → { equipment, aliases, questNames, index }: what the tables are checked against, taken from
-// the saved data through the parsers of the app, so the wiki item index is the one the app builds.
+// itemPages: loadSaved().itemPages, a Map<title, { title, revid, timestamp, content }>, or null
+// while the pages are not saved. → Map<title, wikitext> as the condition validator takes it, or null.
+export function pageTexts(itemPages) {
+  return itemPages instanceof Map ? new Map([...itemPages].map(([title, page]) => [title, page.content])) : null;
+}
+
+// → { equipment, aliases, questNames, index, itemPages }: what the tables are checked against,
+// taken from the saved data through the parsers of the app, so the wiki item index is the one
+// the app builds. itemPages is null until the item pages are saved.
 export function savedData(saved) {
   const equipment = validateEquipment(saved.equipment);
   const aliases = validateAliases(saved.aliases);
@@ -56,16 +67,17 @@ export function savedData(saved) {
     aliases,
     mapping: parseMapping(saved.mapping),
   });
-  return { equipment, aliases, questNames: saved.quests, index };
+  return { equipment, aliases, questNames: saved.quests, index, itemPages: pageTexts(saved.itemPages) };
 }
 
 // → every problem of the seven tables, each with the file it is in.
 // complete says whether `index` holds every item, so that every Grand Exchange set must resolve;
-// the fixture slices of the tests hold only a few.
-export function curatedProblems(tables, { equipment, aliases, questNames, index }, { complete = true } = {}) {
+// the fixture slices of the tests hold only a few. itemPages: the text of the saved item pages,
+// against which the evidence of the condition rows is held; null checks none of it.
+export function curatedProblems(tables, { equipment, aliases, questNames, index, itemPages = null }, { complete = true } = {}) {
   const found = {
     wikiGroups: validateWikiGroups(tables.wikiGroups, { equipment }),
-    itemConditions: validateItemConditions(tables.itemConditions, { equipment, aliases }),
+    itemConditions: validateItemConditions(tables.itemConditions, { equipment, aliases, pages: itemPages }),
     itemEquivalents: validateItemEquivalents(tables.itemEquivalents, { equipment, wikiGroups: tables.wikiGroups }),
     variantRules: validateVariantRules(tables.variantRules, { questNames }),
     poweredStaffOrder: validatePoweredStaffOrder(tables.poweredStaffOrder, { equipment }),
@@ -75,9 +87,24 @@ export function curatedProblems(tables, { equipment, aliases, questNames, index 
   return Object.entries(FILES).flatMap(([name, file]) => found[name].map((problem) => `${file}: ${problem}`));
 }
 
+// → the line that names the condition rows that are not validated, or null when every row is.
+// Such a row passes an item over without a sentence (amendment 7.1). With itemPages null the
+// line says why: the pages the rows would be validated against are not saved.
+export function notValidatedLine(itemConditions, itemPages) {
+  const ids = (Array.isArray(itemConditions?.rows) ? itemConditions.rows : []).filter((row) => row?.validated !== true).map((row) => row.id);
+  if (ids.length === 0) return null;
+  const inARow = ids.length > 1 && ids.every((id, i) => i === 0 || id === ids[i - 1] + 1);
+  const named = ids.length === 1 ? `row ${ids[0]}` : `rows ${inARow ? `${ids[0]} to ${ids.at(-1)}` : ids.join(', ')}`;
+  return `condition ${named}: not validated${itemPages === null ? ', the item pages are not saved' : ''}`;
+}
+
 function main(argv) {
-  const problems = curatedProblems(readTables(), savedData(loadSaved(savedRoot(argv))));
+  const tables = readTables();
+  const data = savedData(loadSaved(savedRoot(argv)));
+  const problems = curatedProblems(tables, data);
   for (const problem of problems) console.log(problem);
+  const notValidated = notValidatedLine(tables.itemConditions, data.itemPages);
+  if (notValidated !== null) console.log(notValidated);
   console.log(`${problems.length} problems`);
   if (problems.length > 0) process.exitCode = 1;
 }

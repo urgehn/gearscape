@@ -4,6 +4,7 @@
 // monsters are the fixture slices.
 import { describe, expect, it } from 'vitest';
 import { buildWikiItemIndex, resolveName } from '../../../src/shared/items/wikiIndex.js';
+import { buildActivity } from '../../../src/shared/setup/activity.js';
 import {
   buildConditionIndex,
   conditionsFromText,
@@ -13,6 +14,7 @@ import {
 import {
   accountWith,
   activity,
+  activityEnv,
   aliases,
   bank,
   callFor,
@@ -25,8 +27,10 @@ import {
   mapping,
   monsterRows,
   ownershipOf,
+  slayerParsedPage,
   syntheticActivity,
   tables,
+  variantNamed,
 } from './data.js';
 
 const WIKI = 'https://oldschool.runescape.wiki/w/';
@@ -51,6 +55,7 @@ describe('conditionIndex', () => {
         melee: 'On your Slayer task this gives 16.67% accuracy and damage with melee.',
         rangedMagicImbued: 'On your Slayer task this gives 15% accuracy and damage with Ranged and Magic.',
       },
+      validated: true,
     }]);
     // The plain helmet, and a Black mask with and without its charges.
     expect(rowIds(11864)).toEqual([1]);
@@ -91,6 +96,7 @@ describe('conditionIndex', () => {
       rule: 'A Salve amulet only gives its bonus against undead monsters.',
       condition: { t: 'targetAttribute', attr: 'undead', source: 'table', sourceUrl: `${WIKI}Salve_amulet` },
       effect: null,
+      validated: true,
     }]);
     expect(conditionIndex().isTaskHeadgear(26782)).toBe(false);
 
@@ -100,6 +106,7 @@ describe('conditionIndex', () => {
       rule: 'Void Knight equipment only gives its set bonus when the gloves, a top, a robe and a helm are all worn.',
       condition: { t: 'setComplete', set: 'void', source: 'table', sourceUrl: `${WIKI}Void_Knight_equipment` },
       effect: null,
+      validated: true,
     }]);
     expect(conditionIndex().setOf(23971)).toBe('crystal');
     expect(rowIds(23971)).toEqual([5]);
@@ -121,6 +128,54 @@ describe('conditionIndex', () => {
     }
     // The bow of the crystal set is its weapon, not one of its pieces.
     expect(conditionIndex().setOf(25865)).toBeNull();
+  });
+
+  it('a weapon whose strength hangs on the monster carries its row, which is not validated', () => {
+    // Lance, crossbow and wand of the dragon hunter; Arclight and its inactive copy; Emberlight;
+    // a Keris and a partisan; a Bone staff; the Barronite mace; the Gadderhammer.
+    const attributeOf = (id) => conditionIndex().rowsOf(id).map((row) => [row.id, row.condition.t, row.condition.attr]);
+    expect([22978, 21012, 30070].map(attributeOf)).toEqual(Array.from({ length: 3 }, () => [[9, 'targetAttribute', 'dragon']]));
+    expect([19675, 30305, 29589].map(attributeOf)).toEqual(Array.from({ length: 3 }, () => [[10, 'targetAttribute', 'demon']]));
+    expect([10581, 25979].map(attributeOf)).toEqual(Array.from({ length: 2 }, () => [[11, 'targetAttribute', 'kalphite']]));
+    expect(attributeOf(28796)).toEqual([[12, 'targetAttribute', 'rat']]);
+    expect(attributeOf(25641)).toEqual([[13, 'targetAttribute', 'golem']]);
+    expect(attributeOf(7668)).toEqual([[14, 'targetAttribute', 'shade']]);
+    // The two ornamented crossbows reach the row through the alias file.
+    expect(rowIds(25916)).toEqual([9]);
+    expect(rowIds(25918)).toEqual([9]);
+
+    expect(conditionIndex().rowsOf(22978)).toEqual([{
+      id: 9,
+      rule: 'A dragon hunter weapon only gives its bonus against dragons.',
+      condition: { t: 'targetAttribute', attr: 'dragon', source: 'table', sourceUrl: `${WIKI}Dragon_hunter_lance` },
+      effect: null,
+      validated: false,
+    }]);
+    // None of them is a salve or task headgear, and none a piece of a set.
+    for (const id of [22978, 19675, 10581, 28796, 25641, 7668]) {
+      expect(conditionIndex().isSalve(id), String(id)).toBe(false);
+      expect(conditionIndex().isTaskHeadgear(id), String(id)).toBe(false);
+      expect(conditionIndex().setOf(id), String(id)).toBeNull();
+    }
+  });
+
+  it('every entry says whether its row is validated, and a row without the word is not', () => {
+    // One item of each row: Slayer helmet, Black mask, Salve amulet, Void knight gloves, Crystal
+    // helm, Dharok's helm, Shayzien helm (5); then Craw's bow of row 8 and the weapons of rows 9 to 14.
+    const validated = (id, conditions = conditionIndex()) => conditions.rowsOf(id).map((row) => row.validated);
+    for (const id of [11864, 8901, 4081, 8842, 23971, 4716, 13379]) expect(validated(id), String(id)).toEqual([true]);
+    for (const id of [22550, 22978, 19675, 10581, 28796, 25641, 7668]) expect(validated(id), String(id)).toEqual([false]);
+
+    // Only the word `true` validates a row.
+    const { rows } = tables().itemConditions;
+    const planted = (value) => buildConditionIndex({
+      ...tables().itemConditions,
+      rows: rows.map((row) => (row.id === 9 ? { ...row, validated: value } : row)),
+    }, index());
+    expect(validated(22978, planted(true))).toEqual([true]);
+    expect(validated(22978, planted(undefined))).toEqual([false]);
+    expect(validated(22978, planted('true'))).toEqual([false]);
+    expect(validated(22978, planted(1))).toEqual([false]);
   });
 
   it('rows and sets are resolved by equipment name', () => {
@@ -713,6 +768,70 @@ describe('evaluateCondition', () => {
 
     expect(answer({ t: 'targetAttribute', attr: 'undead' }, { ctx })).toBe('unknown');
     expect(answer({ t: 'targetAttribute', attr: 'demon' }, { ctx })).toBe('unknown');
+  });
+
+  it("conditions: on a generic variant the wiki's listing does not answer for the monsters", () => {
+    // The wiki's general Slayer setup is written for every task. Its "Magic (Barrage)" table
+    // names the Dragon hunter wand as an equal of the Ancient sceptre, whatever is fought (D11).
+    const withRole = (role, monsters) => buildActivity({
+      id: 'slayer:test',
+      kind: 'boss',
+      title: 'Test task',
+      pages: [{ page: slayerParsedPage('Slayer training'), role }],
+      monsters,
+      slayer: null,
+    }, activityEnv());
+    const general = (monsters) => withRole('generic', monsters);
+    const pagesOf = (rows) => [...new Set(rows.map((row) => row.page))].map((page) => ({ name: page, page }));
+    const ofCategory = (category) => monsterRows().filter((row) => row.categories.includes(category));
+    const listed = { ...noState, wikiListed: true };
+    const wandOf = (anActivity) => {
+      const barrage = variantNamed(anActivity, 'Magic (Barrage)');
+      const wand = barrage.gear.slots.weapon.flatMap((cell) => cell.parts[0].tiers[0].alts).find((alt) => alt.ref.wikiName === 'Dragon hunter wand');
+      return { call: callFor(anActivity, barrage), cond: wand.conditions[0], barrage };
+    };
+    const answerFor = (anActivity, ctx, state = listed) => {
+      const { call, cond } = wandOf(anActivity);
+      return evaluateCondition(cond, ctx, call, state);
+    };
+
+    const none = general([]);
+    expect(wandOf(none).barrage.source).toBe('wikiGeneric');
+    expect(wandOf(none).cond).toEqual({ t: 'targetAttribute', attr: 'dragon', source: 'table', sourceUrl: `${WIKI}Dragon_hunter_lance` });
+
+    // The fixture's Kalphite rows, with the attribute written on the two rows of the Echo
+    // version that the calculator does not list.
+    const kalphites = ofCategory('Kalphite').map((row) => ({ ...row, attributes: ['kalphite'] }));
+    expect(kalphites).toHaveLength(13);
+    const amongKalphites = contextFor(lateAccount(), { monsters: kalphites });
+    expect(answerFor(general(pagesOf(kalphites)), amongKalphites)).toBe('unmet');
+
+    // Every row of the category Blue Dragons is a dragon.
+    const dragons = ofCategory('Blue Dragons');
+    expect(dragons).toHaveLength(21);
+    expect(dragons.every((row) => row.attributes.includes('dragon'))).toBe(true);
+    expect(answerFor(general(pagesOf(dragons)), contextFor(lateAccount()))).toBe('met');
+
+    // No monster named, some dragons, and a row whose attributes are not known: not known.
+    expect(answerFor(none, contextFor(lateAccount()))).toBe('unknown');
+    expect(answerFor(general(pagesOf([...dragons, ...ofCategory('Kalphite')])), contextFor(lateAccount()))).toBe('unknown');
+    const oneUnknown = contextFor(lateAccount(), { monsters: dragons.map((row, i) => (i === 0 ? { ...row, attributes: null } : row)) });
+    expect(answerFor(general(pagesOf(dragons)), oneUnknown)).toBe('unknown');
+    // Listed or not makes no difference there.
+    expect(answerFor(general(pagesOf(kalphites)), amongKalphites, noState)).toBe('unmet');
+
+    // A table the wiki wrote for the monster itself answers as before: the same table as a
+    // strategy page, and the Dragon hunter crossbow in row 1 of Vorkath's own.
+    const own = withRole('strategy', pagesOf(kalphites));
+    expect(wandOf(own).barrage.source).toBe('wiki');
+    expect(answerFor(own, amongKalphites)).toBe('met');
+    expect(answerFor(own, amongKalphites, noState)).toBe('unmet');
+    const crossbow = ranged().gear.slots.weapon[0].parts[0].tiers[0].alts[0];
+    expect(crossbow.ref.wikiName).toBe('Dragon hunter crossbow');
+    expect(crossbow.conditions).toEqual([{ t: 'targetAttribute', attr: 'dragon', source: 'table', sourceUrl: `${WIKI}Dragon_hunter_lance` }]);
+    expect(answer(crossbow.conditions[0], { state: listed })).toBe('met');
+    // A variant that is none says nothing of its source: the listing answers.
+    expect(answer(crossbow.conditions[0], { call: callFor(activity('Zulrah/Strategies'), null), state: listed })).toBe('met');
   });
 
   it('location is never unknown', () => {

@@ -21,6 +21,8 @@ import { reqContext } from './context.js';
 // The rows of the condition table that other code asks for by what they are.
 const TASK_HEADGEAR_ROWS = [1, 2];
 const SALVE_ROW = 3;
+// The source of a variant that is a table of the wiki's general Slayer setup (activity.js).
+const GENERIC_SOURCE = 'wikiGeneric';
 // The combat classes the helm of the Void set comes in.
 const SET_CLASSES = ['melee', 'ranged', 'magic'];
 // The bows the wiki means by "full crystal": the set only pays off with one of them. The
@@ -47,8 +49,11 @@ function deepFreeze(value) {
 // index.equipmentIdsOfName, whatever the version, and where a row says withAliases also through
 // the alias file, so that a recoloured Slayer helmet is a Slayer helmet.
 // → ConditionIndex {
-//     rowsOf(itemId)         → [{ id, rule, condition, effect }], the rows that name the id; rule is the
-//                            row's own sentence about when the item applies, null for a row without one
+//     rowsOf(itemId)         → [{ id, rule, condition, effect, validated }], the rows that name the id;
+//                            rule is the row's own sentence about when the item applies, null for a row
+//                            without one; validated says whether that rule was read on the item's page
+//                            (only the word true does). A row that is not validated still passes an
+//                            item over, and no sentence is made from it.
 //     sets                   { [setId]: { label, pieces, withWeapon: [itemId] } }; a piece is
 //                            { slot, names: [string], ids: [itemId] }, and the helm of the Void set
 //                            { slot: 'head', names: { melee, ranged, magic }, byClass: { melee, ranged, magic } }
@@ -96,6 +101,7 @@ export function buildConditionIndex(itemConditions, index) {
       rule: isText(row.rule) ? row.rule.trim() : null,
       condition: { ...row.condition, source: 'table', ...(sourceUrl ? { sourceUrl } : {}) },
       effect: isObject(row.effect) ? { ...row.effect } : null,
+      validated: row.validated === true,
     });
     for (const id of idsOfNames(row.items, row.withAliases === true)) {
       if (rowsById.has(id)) rowsById.get(id).push(entry);
@@ -349,8 +355,10 @@ function withWeapon(cond, ctx, state) {
 }
 
 function targetAttribute(cond, ctx, call, state) {
-  // The wiki lists the item for this very setup: it knows what is fought there.
-  if (state?.wikiListed === true) return 'met';
+  // The wiki lists the item for this very setup: it knows what is fought there. Its general
+  // Slayer setup is one table for every task and knows nothing of this one, so there the
+  // monsters answer, as they do for an item no list names.
+  if (state?.wikiListed === true && call?.variant?.source !== GENERIC_SOURCE) return 'met';
   const attr = lower(cond.attr);
   const rows = typeof ctx?.monstersOf === 'function' ? listOf(ctx.monstersOf(call?.activity)) : [];
   if (attr === '' || rows.length === 0 || rows.some((row) => !Array.isArray(row?.attributes))) return 'unknown';
@@ -380,10 +388,12 @@ const firstOf = (order, answers, none) => order.find((answer) => answers.include
 // cond: a Condition. ctx: the SetupContext. call: the SetupCall (the pair of context.js).
 // state: what the slot walk knows at this moment,
 //   { sets: { [setId]: setStatus result }, weapon: { id, row }|null, wikiListed: boolean }
-//   wikiListed: the item stands in a wiki list of call.variant.
+//   wikiListed: the item stands in a wiki list of call.variant. For targetAttribute that
+//   answers only on a table the wiki wrote for the activity itself, not on a variant with the
+//   source 'wikiGeneric'.
 // → 'met' | 'unmet' | 'unknown' (amendment 7.4). Unknown where the data cannot say: the Slayer
 // section is missing, the bank is unknown, no weapon is picked yet, the monsters' attributes are
-// not known. A text condition is never evaluated.
+// not known or the activity names no monster. A text condition is never evaluated.
 export function evaluateCondition(cond, ctx, call, state) {
   switch (cond?.t) {
     case 'onTask': return onTask(cond, call);

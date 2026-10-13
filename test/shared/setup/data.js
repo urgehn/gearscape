@@ -162,6 +162,16 @@ export function pageEntry(title) {
 // → ParsedPage of a golden page: its gear tables as variants, with their inventories and loadouts.
 export const parsedPage = (title) => once(`parsed page of ${golden(title)}`, () => deepFreeze(parsePage(pageEntry(title))));
 
+// The same two for one of the five gear pages of the Slayer fixtures.
+export function slayerPageEntry(title) {
+  return once(`page entry of ${slayerGolden(title)}`, () => {
+    const { revid, timestamp, content } = slayerRawPage(title);
+    const tables = normaliseGearBucketRows(slayerBucketRows(title)).byPage[title];
+    return deepFreeze({ title, revid, timestamp, content, tables, checkedAt: FIXTURE_NOW, stale: false, aligned: true });
+  });
+}
+export const slayerParsedPage = (title) => once(`parsed page of ${slayerGolden(title)}`, () => deepFreeze(parsePage(slayerPageEntry(title))));
+
 // → [{ page_name, style: string|null, tabLabel: string|null, weapon: [cell], '2h': [cell] }] for every
 // gear table of the wiki that has a weapon list. The cells are reduced; see the README of the fixtures.
 export const weaponLists = () => fixture('weapon-lists.json');

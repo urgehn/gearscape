@@ -244,7 +244,7 @@ Each has a default that is safe without an answer; the task named builds the def
 | --- | --- | --- | --- |
 | C | `test/fixtures/slayer/*` | Task list, task pages, categories, task names, `Slayer equipment`, leads, calculator monsters, README. | 1 |
 | M | `test/fixtures/setup/*` | Five more golden pages and what they name. | 1 |
-| M | `test/shared/setup/data.js` | Loaders and memoised builders for the Slayer fixtures. | 1, 6 |
+| M | `test/shared/setup/data.js` | Loaders and memoised builders for the Slayer fixtures (`slayerPageEntry`, `slayerParsedPage` from task 3). | 1, 3, 6 |
 | C | `test/shared/slayer/taskName.test.js`, `change.test.js`, `catalogue.test.js`, `test/shared/setup/required.test.js`, `test/shared/setup/slayerSetup.test.js`, `test/shared/data/slayerTables.test.js` | One file per new shared module; `slayerSetup.test.js` holds the setups of whole tasks. | 4, 6, 7, 8, 9, 12 |
 | C | `test/main/wiki/slayerTasks.test.js`, `test/main/slayerWatch.test.js` | The loader with the fake wiki; the watcher. | 5, 12 |
 | C | `test/renderer/views/slayer.test.js`, `dashboard.test.js`, `test/renderer/components/taskCard.test.js` | The two views and the card. | 13, 14 |
@@ -326,12 +326,17 @@ Only what is new or changed. Everything else is section 5 of the 2a plan as its 
 //   validated: boolean          false: the rule was not read on the item's page. Such a row still passes
 //                               an item over; it gives no SKIP_RULE and no EFFECT.
 //   evidence?: [{ page, quote }]   for a row with a targetAttribute or location condition: per item
-//                               page a sentence of that page, as plain text, that states the rule
-// effect gains the key `any`: the sentence for every combat class.
+//                               page a sentence of that page, as plain text, that states the rule.
+//                               `page` is the item's name. As built the eight rows of that kind (3, 8
+//                               and 9 to 14) carry the field, each with [] until the pages are saved.
+// effect gains the key `any`: the sentence for every combat class. It stands alone: a row has `any`,
+// or one or both of `melee` and `rangedMagicImbued`.
 // Rows 1 to 7 are validated: true (read on 2026-10-13, §7.1). Row 8 and the new rows 9 to 14 are
 // validated: false until task 3 holds their pages (Q1). Row 3 (Salve amulet) is validated and has a
 // targetAttribute condition: once item pages are saved the validator asks it for evidence like any such
 // row, which is why the four Salve pages are part of the request of Q1.
+// Rows 9 to 14 are withAliases: false, but row 9: the alias file sends the two ornamented Dragon hunter
+// crossbows (25916, 25918) to the crossbow, and the validator insists on withAliases there.
 //   9  Dragon hunter lance, Dragon hunter crossbow, Dragon hunter wand          targetAttribute dragon
 //   10 Arclight, Emberlight, Darklight, Silverlight, Scorching bow, Purging staff   targetAttribute demon
 //   11 Keris, Keris partisan, Keris partisan of breaching, … of corruption, … of the sun, … of amascut   kalphite
@@ -372,6 +377,30 @@ export function validateItemConditions(table, { equipment, aliases, pages = null
 // row with validated true and a targetAttribute or location condition must have, for every item page it
 // names in `evidence`, a quote that the page's plain text contains (case and spaces ignored), and evidence
 // for every item of the row; a row with validated false must not be provable in full (the flag would be stale).
+// Whatever `pages` is, it also reports: row ids that are not 1 to 14, each once; a `validated` that is no
+// boolean; an effect on a row that is not validated (§20.2); an `evidence` that is no list of
+// { page, quote }; an effect that is neither null, nor `any` alone, nor the sentences by class.
+
+// scripts/data/validate-curated.mjs (task 3)
+export function pageTexts(itemPages)   // loadSaved().itemPages → Map<title, wikitext>; null for null
+export function notValidatedLine(itemConditions, itemPages)
+// → 'condition rows 8 to 14: not validated, the item pages are not saved' (the last part only with
+// itemPages null), or null when every row is validated. main() prints it above "N problems".
+// savedData(saved) gains itemPages (pageTexts of saved.itemPages); curatedProblems(tables, data, options)
+// reads data.itemPages (null where it is left out) and hands it to validateItemConditions as `pages`.
+
+// scripts/data/fetch-3a.mjs (task 3)
+export const USER_AGENT   // 'GearScape/2.0 (OSRS account helper; dev)'
+export const TITLES       // the 32 titles of Q1, in its order
+export const FILES        // { pages: 'stage-3a/data/bane_0.json', monsters: 'stage-3a/data/mon_attr.json' }
+export function fetchArgs(argv)   // → { saved, yes }; throws on an argument it does not know
+export async function fetch3a({ root, yes, fetchImpl = fetch, log = console.log })
+// → { requests: int, written: [file], kept: [file], failed: string|null }. Prints both forms first. Sends
+// only with yes === true: the pages, then the bucket, one request each; a file that exists is kept and its
+// request is not sent; a request that fails, an answer the wiki cut off (it would need a second request)
+// and an answer that is not what was asked for (no page text at all; fewer than 3,000 rows; no row with
+// `attribute`) end the run with `failed` and write nothing. An answer is written as the wiki sent it.
+// Throws before anything is sent when <root>/stage-3a/data does not exist.
 ```
 
 ### 5.3 Reasons
@@ -657,7 +686,14 @@ export function selectSlots(ctx, call, { explain = true, required = null } = {})
 // A locked slot has the primary reason REQUIRED { against, strength }; its pick has wikiRow, wikiTier and
 // rows when the item stands in the slot's wiki list, else null (it then counts as a fill in the coverage).
 // A skipped entry of the weapon slot may now be a held weapon that is on no list of the table:
-// { ref: RefView of the item, reason: SKIP_RULE } (D12).
+// { ref: RefView of the item, reason: SKIP_RULE } (D12). As built (task 3): only under a weapon that is
+// a fill or an empty weapon slot; only a weapon that would compete there but for its targetAttribute
+// row (of the table's class, whole, not marked); only for a validated row; behind the listed weapons,
+// within the slot's three entries. ref.wikiName and the reason's `item` are the name of the held item.
+// fillCandidates(ctx, call, slot, weapon?, known?) keeps its signature: an item with a targetAttribute
+// row is a candidate only where the answer is 'met' (rows 9 to 14, and row 3 in the neck slot).
+// An EFFECT is given only for a validated row, from effect.any whatever the class of the table, and
+// only where the condition is met with wikiListed false: the monsters must be known to have the attribute.
 
 // src/shared/setup/conditions.js
 // ConditionIndex.rowsOf(id) entries gain `validated: boolean`. evaluateCondition: targetAttribute reads
@@ -1060,7 +1096,7 @@ Five small defects stage 2a left open (its plan section 11.1), none of which nee
 - Produces: 5.2 (`item-conditions.json`, `validateItemConditions`), the two lines of 5.7 about `conditions.js` and the skipped entry.
 
 **Behaviour**
-1. (§7.1, D12) Rows 9 to 14 as section 5.2 lists them, each with `withAliases: false`, a `rule` sentence in the form of rows 1 to 8 ("A dragon hunter weapon only gives its bonus against dragons."), `effect: null`, `validated: false`, `evidence: []` and the item pages as `source`. Rows 1 to 7 get `validated: true`, row 8 `validated: false`. The item names are `equipment.json` names; the validator already refuses one that is none.
+1. (§7.1, D12) Rows 9 to 14 as section 5.2 lists them, each with `withAliases: false`, a `rule` sentence in the form of rows 1 to 8 ("A dragon hunter weapon only gives its bonus against dragons."), `effect: null`, `validated: false`, `evidence: []` and the item pages as `source`. Rows 1 to 7 get `validated: true`, row 8 `validated: false`. The item names are `equipment.json` names; the validator already refuses one that is none. As built: row 9 is `withAliases: true`, because the alias file sends the two ornamented Dragon hunter crossbows to the crossbow and the validator refuses the row without it; and rows 3 and 8 carry `evidence: []` like rows 9 to 14.
 2. `buildConditionIndex()` carries `validated` on every entry of `rowsOf()`; a row without the field reads as `false`.
 3. (§7.4, D11) `targetAttribute`: the wiki's listing answers `met` only on a variant whose `source` is not `wikiGeneric`. On a generic variant, and for a fill, the monsters of the activity decide as before: every row has it → `met`; none has it → `unmet`; some have it, a row's attributes are not known, or the activity names no monster → `unknown`.
 4. (§8.5, D12) `fillCandidates()`: an item with a row whose condition is `targetAttribute` is a candidate only when the answer is `met`, as an `onTask` row already asks. Every other condition keeps the rule "not `unmet`".
@@ -1068,7 +1104,7 @@ Five small defects stage 2a left open (its plan section 11.1), none of which nee
 6. (§8.8) `effectsOf()` reads `effect.any` for every combat class, and gives an `EFFECT` only for a validated row. Rows 1 and 2 are validated and behave as before.
 7. A wiki-listed item on a generic variant whose attribute is `unmet` is passed over like any item with a failed condition of the table: `SKIP_RULE` when the row is validated, in silence when not (the decision table of 2a task 11 stands).
 8. `validateItemConditions()` as in 5.2. `validate-curated.mjs` hands it `loadSaved().itemPages`; with `null` it prints "condition rows 8 to 14: not validated, the item pages are not saved" and that is no problem. With the pages it also asks row 3 (Salve amulet) for evidence: the row is validated and its condition is `targetAttribute`. That is why the request of Q1 holds the four Salve pages; the saved lead of `Salve amulet` lies among the lead pages, which the validator does not read.
-9. `fetch-3a.mjs --saved <dir> --yes` makes the two requests of Q1 with the User-Agent of rule 3 of section 1, one after the other, through `fetchPages()` and `bucketAll()`, writes `stage-3a/data/bane_0.json` and `stage-3a/data/mon_attr.json`, and prints per request the form, the number of titles or rows and the bytes. Without `--yes` it prints what it would ask and sends nothing. It never overwrites a file that exists. **It is run only after the user has said yes to Q1.**
+9. `fetch-3a.mjs --saved <dir> --yes` makes the two requests of Q1 with the User-Agent of rule 3 of section 1, one after the other, through `fetchPages()` and `bucketAll()`, writes `stage-3a/data/bane_0.json` and `stage-3a/data/mon_attr.json`, and prints per request the form, the number of titles or rows and the bytes. Without `--yes` it prints what it would ask and sends nothing. It never overwrites a file that exists. **It is run only after the user has said yes to Q1.** As built: a file that exists is kept and its request is not sent at all, so a second run asks only for what is missing; a request that fails ends the run; and an answer the wiki cut off is not completed with a second request for the pages (5.2 lists what ends a run).
 10. With the pages saved: for every row whose item pages state the rule, write the quotes into `evidence`, the effect the page states into `effect.any` in the wording of rows 1 and 2 ("Against dragons this gives … accuracy and damage."), and set `validated: true`. Row 3 gets a quote from each of its four pages and keeps its `effect` as it is (§20.2: no percentage). If a Salve page does not state the rule, row 3 becomes `validated: false` and the report says so; the acceptance below must hold either way. A row whose page does not state it stays `false` and is named in the report. A figure that is not on the page is not written.
 
 **Tests to write first**
@@ -1089,6 +1125,8 @@ node scripts/data/validate-curated.mjs --saved E:\Koding\gearscape-saved-2a   �
 node scripts/dry-run.mjs --saved E:\Koding\gearscape-saved-2a --bank late     → OK
 ```
 The report lists every weapon fill that changed, per bank (with the late bank Lunar Chests no longer wears the Dragon hunter lance), every request that was made, and Q1 with what was built without it.
+
+**As built (2026-10-14), without an answer to Q1.** No request was made; rule 10 is not done and waits for the two files. Measured over the saved data, on the 319 variants of the boss list for each of the four banks, the code before the task against the code after it: no weapon and no neck pick changed, no default variant and no state of a boss row. With the early, mid and edge banks nothing changed at all. With the late bank 22 tables wore the Scythe of Vitur as a fill under the sentence "… the wiki places it above Dragon hunter lance", Lunar Chests among them (the lance itself was not worn there before the task either). They still wear the Scythe; the weapon the sentence names is now Osmumten's fang (20 tables) or the Ghrazi rapier (2), because the lance no longer competes. In Recommended mode a listed weapon of rows 9 to 14 now carries the line of its condition ("against dragon monsters", with the answer the monster data gives or none), as the Salve amulets and the Wilderness weapons of row 8 have since stage 2a: `recommended.js` reads every row of the table and is unchanged, and whether a row that is not validated should show that line is open (report of task 3). `test/shared/setup/data.js` gained `slayerPageEntry(title)` and `slayerParsedPage(title)`, the two of `pageEntry()` and `parsedPage()` for the pages of `SLAYER_GOLDEN`.
 
 **Commit.** `feat: pass a weapon over in fills where the monsters lack what it is strong against`
 
