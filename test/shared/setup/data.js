@@ -1,7 +1,8 @@
-// Test data of the Setup Advisor: reads the fixtures under test/fixtures/setup (cut from saved
-// wiki data by scripts/fixtures/cut-setup-fixtures.mjs) and builds what the tests share from
-// them. Every value is built on first use and only once. What comes straight from a fixture
-// file is frozen, so no test can change what another one reads.
+// Test data of the Setup Advisor: reads the fixtures under test/fixtures/setup and
+// test/fixtures/slayer (cut from saved wiki data by scripts/fixtures/cut-setup-fixtures.mjs and
+// cut-slayer-fixtures.mjs) and builds what the tests share from them. Every value is built on
+// first use and only once. What comes straight from a fixture file is frozen, so no test can
+// change what another one reads.
 //
 // The file stays importable under plain Node, because the smoke-profile script uses it too:
 // fixtures are read with readFileSync, and nothing here imports a JSON file or vitest.
@@ -12,7 +13,7 @@ import { SECTION_SOURCES, applyPartial, emptyAccount, sectionValue } from '../..
 import { parseBossPage } from '../../../src/shared/bosses/bossPage.js';
 import { buildCatalogue } from '../../../src/shared/bosses/catalogue.js';
 import { parseLadder } from '../../../src/shared/bosses/ladder.js';
-import { monsterVersion, normaliseMonsterRows } from '../../../src/shared/bosses/monsters.js';
+import { mergeAttributes, monsterVersion, normaliseMonsterRows } from '../../../src/shared/bosses/monsters.js';
 import { bossOnTask } from '../../../src/shared/bosses/onTask.js';
 import { buildReadiness, killCount } from '../../../src/shared/bosses/readiness.js';
 import { createOwnership, resolveItemSets } from '../../../src/shared/items/ownership.js';
@@ -27,6 +28,8 @@ import { buildClassIndex } from '../../../src/shared/setup/inventory.js';
 import { normaliseGearBucketRows, parsePage } from '../../../src/shared/setup/page.js';
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/setup');
+// The folder of the Slayer fixtures (test/fixtures/slayer), as a fixture file is named from DIR.
+const SLAYER = '../slayer';
 // The curated tables of the app. They are read from their files, as a script reads them.
 const TABLES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../src/shared/data');
 const HOUR_MS = 60 * 60 * 1000;
@@ -48,6 +51,16 @@ export const GOLDEN = Object.freeze([
   'Free-to-play Melee training',
   "K'ril Tsutsaroth/Strategies",
   'Yama/Strategies',
+]);
+
+// The gear pages of the Slayer fixtures: the wiki's general Slayer setup, a task page with gear
+// tables of its own, the strategy page of a special monster and those of two Slayer bosses.
+export const SLAYER_GOLDEN = Object.freeze([
+  'Slayer training',
+  'Slayer task/Kurasks',
+  'Basilisk Knight/Strategies',
+  'Alchemical Hydra/Strategies',
+  'Grotesque Guardians/Strategies',
 ]);
 
 const built = new Map();
@@ -79,6 +92,11 @@ function golden(title) {
   return title;
 }
 
+function slayerGolden(title) {
+  if (!SLAYER_GOLDEN.includes(title)) throw new Error(`"${title}" is not a gear page of the Slayer fixtures; see SLAYER_GOLDEN`);
+  return title;
+}
+
 // → { title, revid, timestamp, content }; revid is null, the pages were saved without one.
 export function rawPage(title) {
   return fixture(`pages/${pageSlug(golden(title))}.json`);
@@ -90,6 +108,46 @@ export function rawBucketRows(title) {
   if (title === undefined) return rows;
   return once(`bucket-rows of ${golden(title)}`, () => Object.freeze(rows.filter((row) => row.page_name === title)));
 }
+
+// → { title, revid, timestamp, content } of one of the five gear pages of the Slayer fixtures.
+export function slayerRawPage(title) {
+  return fixture(`${SLAYER}/pages/${pageSlug(slayerGolden(title))}.json`);
+}
+
+// The raw recommended_equipment bucket rows of one of those pages, in bucket order; all 15 without a title.
+export function slayerBucketRows(title) {
+  const rows = fixture(`${SLAYER}/bucket-rows.json`);
+  if (title === undefined) return rows;
+  return once(`slayer bucket-rows of ${slayerGolden(title)}`, () => Object.freeze(rows.filter((row) => row.page_name === title)));
+}
+
+// The pages of a fixture file that is a MediaWiki answer, each as { title, revid, timestamp,
+// content }: the shape of rawPage(), and what the fake wiki of the loader tests takes. A field
+// the answer was fetched without is null.
+const answerPages = (file) => once(`pages of ${file}`, () => deepFreeze(fixture(file).query.pages.map((page) => {
+  const [revision] = page.revisions;
+  return { title: page.title, revid: revision.revid ?? null, timestamp: revision.timestamp ?? null, content: revision.slots.main.content };
+})));
+
+// → [title]: the 85 pages the wiki has under "Slayer task/", in the order of its list.
+export const taskList = () => once('task list', () => deepFreeze(fixture(`${SLAYER}/task-list.json`).query.allpages.map((page) => page.title)));
+// → [{ title, revid, timestamp, content }]: eight task pages without a gear table, whole.
+// "Slayer task/Dragons" among them is a list of other task pages.
+export const taskPages = () => answerPages(`${SLAYER}/task-pages.json`);
+// → [string]: the 118 Slayer categories of the whole monster data, as the monsters dataset lists
+// them. The fixture monster rows carry only some of them; see slayerCategories().
+export const categories = () => fixture(`${SLAYER}/categories.json`);
+// → { runelite: [string], exporter: [string] }: the 152 task names of RuneLite's Slayer plugin
+// and the 131 of the Account Data Exporter, which names a boss task "Boss".
+export const taskNames = () => fixture(`${SLAYER}/task-names.json`);
+// → { title, revid, timestamp, content }: the wiki page "Slayer equipment", whole.
+export const slayerEquipmentPage = () => answerPages(`${SLAYER}/slayer-equipment.json`)[0];
+// → [{ title, revid, timestamp, content }]: the lead sections of fourteen monster pages. They
+// were fetched without a timestamp, so that is null.
+export const leadPages = () => answerPages(`${SLAYER}/lead-pages.json`);
+// → [{ name, version, attributes }]: the monsters of the DPS calculator that a fixture monster
+// row is named after.
+export const calcMonsters = () => fixture(`${SLAYER}/calc-monsters.json`);
 
 // One page of the gear-tables dataset as the app holds it after a good download: the wikitext
 // with the bucket tables it was checked against, last checked at FIXTURE_NOW.
@@ -200,8 +258,20 @@ export const staffOrder = () => once('staff order', () => deepFreeze(resolveStaf
 export const classIndex = () => once('class index', () => buildClassIndex(tables().consumableClasses, index()));
 
 const monsterData = () => once('monsters', () => deepFreeze(normaliseMonsterRows(rawMonsterRows())));
-// → [MonsterRow]: the rows of the monsters dataset. The slice gives every row its attributes.
-export const monsterRows = () => monsterData().rows;
+// Those rows as the app holds them when the bucket answered without the field `attribute` and
+// the calculator's monsters filled it in.
+const monsterRowsFromCalculator = () => once('monsters from the calculator', () => {
+  const withoutField = rawMonsterRows().map(({ attribute, ...row }) => row);
+  return deepFreeze(mergeAttributes(normaliseMonsterRows(withoutField).rows, calcMonsters()));
+});
+// → [MonsterRow]: the rows of the monsters dataset. The slice holds 22 monster pages and every
+// monster of 21 Slayer categories, and gives every row its attributes.
+// Without an option the rows are read as a bucket answer that carries attributes: a row whose
+// monster the calculator does not list is a monster without any ([]). With { attributes: true }
+// the attributes are merged in from calcMonsters() by mergeAttributes(), as the app does when
+// the bucket came without them: the same for every monster the calculator lists, and null (not
+// known) for one it does not list.
+export const monsterRows = ({ attributes = false } = {}) => (attributes ? monsterRowsFromCalculator() : monsterData().rows);
 // The Slayer categories of those rows, as the dataset lists them.
 export const slayerCategories = () => monsterData().categories;
 

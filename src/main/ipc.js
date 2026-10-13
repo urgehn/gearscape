@@ -94,6 +94,12 @@ const MAX_VARIANT_ID = 200;
 const isActivityId = (value) => isString(value) && ACTIVITY_ID.test(value);
 const isVariantId = (value) => isString(value) && value.length >= 1 && value.length <= MAX_VARIANT_ID;
 
+// A call that stores something for an account names the account its view was drawn for. A view
+// can outlive its account: RuneLite logs another one in while a setup is on screen. Such a
+// call is checked against the active account and changes nothing when it names another.
+const MAX_ACCOUNT_ID = 200;
+const isAccountId = (value) => isString(value) && value.length >= 1 && value.length <= MAX_ACCOUNT_ID;
+
 // Levels worked out from the skills section. Unknown stays unknown: a skill
 // that is not in the section is never counted as level 1.
 function deriveLevels(account) {
@@ -135,10 +141,13 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       return account ? { account, derived: deriveLevels(account) } : null;
     },
 
-    [CHANNELS.accountSetManual](patch) {
-      check(isPlainObject(patch), CHANNELS.accountSetManual, 'an object');
-      const id = activeId();
-      return id === null ? null : store.setManual(id, patch);
+    [CHANNELS.accountSetManual](asked) {
+      const channel = CHANNELS.accountSetManual;
+      check(isPlainObject(asked), channel, 'an object');
+      const { accountId, patch } = asked;
+      check(isAccountId(accountId), channel, 'an account id');
+      check(isPlainObject(patch), channel, 'a patch that is an object');
+      return accountId === activeId() ? store.setManual(accountId, patch) : null;
     },
 
     [CHANNELS.syncRefresh]: () => sync.refresh(),
@@ -174,11 +183,11 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
     [CHANNELS.setupChoose](asked) {
       const channel = CHANNELS.setupChoose;
       check(isPlainObject(asked), channel, 'an object');
-      const { activityId, variantId } = asked;
+      const { accountId, activityId, variantId } = asked;
+      check(isAccountId(accountId), channel, 'an account id');
       check(isActivityId(activityId), channel, 'the id of a boss activity');
       check(isVariantId(variantId), channel, 'a variant id');
-      const id = activeId();
-      return id === null ? false : engines.chooseVariant(id, activityId, variantId);
+      return accountId === activeId() ? engines.chooseVariant(accountId, activityId, variantId) : false;
     },
 
     [CHANNELS.settingsGet]: () => settings.get(),

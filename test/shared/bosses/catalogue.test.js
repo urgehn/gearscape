@@ -244,6 +244,22 @@ describe('catalogue', () => {
     expect(one('kraken', {}, { bossPage: oneWay }).hard).toEqual([{ t: 'any', of: [skill('slayer', 87), skill('magic', 50)] }, skill('slayer', 87)]);
   });
 
+  it('catalogue: the Alchemical Hydra asks for combat level 75', () => {
+    // The page Boss writes "Combat 75" for it with a footnote on who assigns the task. That
+    // footnote waives nothing, so the level is asked of the account like its Slayer level.
+    expect(entry('alchemical-hydra').hard).toEqual([
+      skill('slayer', 95),
+      { t: 'combat', level: 75 },
+      { t: 'slayerTask', monsters: ['Hydra', 'Alchemical Hydra'] },
+    ]);
+    // The six combat levels a Slayer master waives on request are asked of nobody.
+    const combat = catalogue().bosses.filter((boss) => JSON.stringify(boss.hard).includes('"combat"'));
+    expect(combat.map((boss) => boss.key)).toEqual(['alchemical-hydra']);
+    for (const key of ['shellbane-gryphon', 'grotesque-guardians', 'abyssal-sire', 'kraken', 'cerberus', 'thermonuclear-smoke-devil']) {
+      expect(entry(key).hard.map((req) => req.t), key).not.toContain('combat');
+    }
+  });
+
   it('a monster without a Slayer level adds nothing', () => {
     // Vorkath's rows have no Slayer level; level 1 is none either.
     expect(entry('kril-tsutsaroth').hard).toEqual([skill('hitpoints', 70)]);

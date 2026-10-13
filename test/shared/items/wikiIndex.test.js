@@ -668,8 +668,11 @@ describe('resolveName', () => {
     expect(anyDose.displayId).toBe(2434);
   });
 
-  it('an anchor narrows a page match to the version it names', () => {
+  it('resolveName: an anchor on an item page still narrows the match', () => {
     expect(ref('Prayer potion#3 dose').exactIds).toEqual([139]);
+    // The name of an item keeps the anchor that says which version it is.
+    expect(ref('Prayer potion#3 dose')).toMatchObject({ wikiName: 'Prayer potion#3 dose', kind: 'item' });
+    expect(ref('Toxic blowpipe#Empty')).toMatchObject({ wikiName: 'Toxic blowpipe#Empty', kind: 'item' });
     expect(ref('Prayer_potion#3_DOSE').exactIds).toEqual([139]);
     expect(ref('Prayer potion#3 dose').itemIds).toEqual(expect.arrayContaining([2434, 139, 141, 143]));
     // An anchor no version carries narrows nothing.
@@ -688,9 +691,37 @@ describe('resolveName', () => {
       displayId: null,
       slotOk: false,
     });
-    expect(ref('Warm clothing#Head slot', 'head')).toMatchObject({ wikiName: 'Warm clothing#Head slot', kind: 'text', itemIds: [], slotOk: false });
     expect(ref('', 'head').kind).toBe('text');
     expect(ref(undefined, 'head')).toMatchObject({ wikiName: '', kind: 'text', itemIds: [] });
+  });
+
+  it('resolveName: a name that is no item is shown without its anchor', () => {
+    // The anchor is where the wiki's link leads on its page. It is no part of a name.
+    expect(ref('Warm clothing#Cape slot', 'cape')).toEqual({
+      wikiName: 'Warm clothing',
+      kind: 'text',
+      itemIds: [],
+      exactIds: [],
+      displayId: null,
+      slotOk: false,
+      alsoIds: [],
+    });
+    expect(ref('Warm clothing#Head slot', 'head')).toMatchObject({ wikiName: 'Warm clothing', kind: 'text', itemIds: [], slotOk: false });
+    expect(ref('Autocast#Arceuus_spellbook', 'shield')).toMatchObject({ wikiName: 'Autocast', kind: 'text' });
+    expect(ref(' warm_clothing # Cape slot ').wikiName).toBe('warm clothing');
+    // Cut at the first "#", as a link is.
+    expect(ref('Warmth#Warm clothing#Cape slot').wikiName).toBe('Warmth');
+    // An anchor alone would leave nothing to show: it stays as given.
+    expect(ref('#Cape slot', 'cape')).toMatchObject({ wikiName: '#Cape slot', kind: 'text', itemIds: [] });
+    // A name without an anchor is shown as written, as before.
+    expect(ref('Warm clothing', 'cape').wikiName).toBe('Warm clothing');
+    expect(ref('Warm clothing#', 'cape').wikiName).toBe('Warm clothing');
+
+    // A group that is linked with an anchor keeps the name of its group.
+    const groups = resolveGroups({ groups: [{ names: ['God capes#Imbuing', 'Imbued god cape'], members: ['Imbued Saradomin cape'] }] }, equipment());
+    expect(ref('God capes#Imbuing', 'cape', groups)).toMatchObject({ wikiName: 'Imbued god cape', kind: 'group' });
+    // Another section of that page is no group and no item: the page's name, without the section.
+    expect(ref('God capes#Equipment bonuses', 'cape', groups)).toMatchObject({ wikiName: 'God capes', kind: 'text' });
   });
 
   it('slotOk is false for an item in the wrong list', () => {

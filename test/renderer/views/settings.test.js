@@ -73,6 +73,8 @@ describe('settings view', () => {
 
     expect(await settingsView.load(api)).toEqual(data);
     expect(data.unusableCount).toBe(2);
+    // The marks are counted for one account, and that is the account they are cleared for.
+    expect(data.accountId).toBe(MAIN_ID);
     expect(api.account.get).toHaveBeenCalledExactlyOnceWith();
   });
 
@@ -139,8 +141,40 @@ describe('settings view', () => {
 
       const ctx = fakeContext(vi, { api: api(answerWithMarks([4151])), data: settingsData({ unusableCount: 1 }) });
       await settingsView.actions['clear-unusable'](ctx);
-      expect(ctx.api.account.setManual.mock.calls).toEqual([[{ unusable: [] }]]);
+      expect(ctx.api.account.setManual.mock.calls).toEqual([[{ unusable: [] }, MAIN_ID]]);
       expect(ctx.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('settings view: clear-unusable names the account', async () => {
+      // The id is that of the account load() counted the marks of, not of the account the
+      // sync state or the settings name at the moment of the click.
+      const data = settingsData({ accountId: IRON_ID, unusableCount: 1, sync: syncState({ activeId: MAIN_ID }) });
+      const ctx = fakeContext(vi, { api: api(answerWithMarks([4151])), data });
+
+      await settingsView.actions['clear-unusable'](ctx);
+
+      expect(ctx.api.account.setManual.mock.calls).toEqual([[{ unusable: [] }, IRON_ID]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+
+      // load() takes the count and the id from one answer.
+      const iron = accountAnswer(testAccount({ id: IRON_ID, manual: { ...testAccount().manual, unusable: [4151, 9185] } }));
+      expect(await settingsView.load(api(iron))).toMatchObject({ accountId: IRON_ID, unusableCount: 2 });
+      expect(await settingsView.load(api(null))).toMatchObject({ accountId: null, unusableCount: null });
+      // An account whose marks cannot be read still has its id; an answer without an id has none.
+      expect(await settingsView.load(api(accountAnswer(testAccount({ manual: { owned: [] } }))))).toMatchObject({ accountId: MAIN_ID, unusableCount: null });
+      expect(await settingsView.load(api(accountAnswer(testAccount({ id: 7 }))))).toMatchObject({ accountId: null });
+    });
+
+    it('clear-unusable sends nothing while the view was loaded for no account', async () => {
+      for (const accountId of [null, undefined, '', 7]) {
+        const ctx = fakeContext(vi, { api: api(), data: settingsData({ accountId, unusableCount: 1 }) });
+
+        await settingsView.actions['clear-unusable'](ctx);
+
+        expect(ctx.api.account.setManual).not.toHaveBeenCalled();
+        // The view is still shown again: it then shows what the main process holds.
+        expect(ctx.reload).toHaveBeenCalledTimes(1);
+      }
     });
 
     it('shows the view again and passes the error on when the marks could not be cleared', async () => {

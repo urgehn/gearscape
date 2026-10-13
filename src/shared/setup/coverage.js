@@ -89,12 +89,12 @@ const holdsListedWeapon = (summary) => Number.isInteger(summary.weapon?.wikiRow)
 // summaries: [VariantSummary] in wiki order.
 // → a new list of the same summaries, the best default first. Table variants: those that list
 // only a part of a setup after every whole one; then those with a special-purpose label (a
-// diary task, a speedrun, a pure) after every table the wiki wrote for everyone, however well
-// the bank fits them; then those with an unmet requirement after the others; then those whose
-// weapon is a fill or missing after every table of which a listed weapon was found; then by
-// coverage; then the better weapon row; then wiki order. Example variants have no ranks to
-// choose from and follow in wiki order. So a special-purpose table is the first only where the
-// activity has no whole table that is none.
+// diary task, a speedrun, a pure, one phase or one part of a fight) after every table the wiki
+// wrote for everyone, however well the bank fits them; then those with an unmet requirement
+// after the others; then those whose weapon is a fill or missing after every table of which a
+// listed weapon was found; then by coverage; then the better weapon row; then wiki order.
+// Example variants have no ranks to choose from and follow in wiki order. So a special-purpose
+// table is the first only where the activity has no whole table that is none.
 // The weapon stands before the coverage because a setup the wiki wrote around a weapon the
 // player has is better advice than a fuller table worn with a weapon the app had to guess:
 // the gear of a table is chosen for its weapon. Coverage still decides among the tables with a

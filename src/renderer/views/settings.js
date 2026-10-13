@@ -235,8 +235,9 @@ export default {
   reloadOn: ['sync-status', 'data-status'],
 
   // Resolves to { settings: Settings, sync: SyncState, accounts: AccountSummary[], datasets: DatasetStatus[],
-  // unusableCount: int|null }. unusableCount is the number of items the account on screen has
-  // marked as not usable; null while no account is shown, or when its marks cannot be read.
+  // accountId: string|null, unusableCount: int|null }. accountId is the account on screen, null
+  // while none is shown. unusableCount is the number of items that account has marked as not
+  // usable; null while no account is shown, or when its marks cannot be read.
   async load(api) {
     const [settings, sync, accounts, datasets, active] = await Promise.all([
       api.settings.get(),
@@ -245,8 +246,16 @@ export default {
       api.data.status(),
       api.account.get(),
     ]);
+    const id = active?.account?.id;
     const unusable = active?.account?.manual?.unusable;
-    return { settings, sync, accounts, datasets, unusableCount: Array.isArray(unusable) ? unusable.length : null };
+    return {
+      settings,
+      sync,
+      accounts,
+      datasets,
+      accountId: typeof id === 'string' && id !== '' ? id : null,
+      unusableCount: Array.isArray(unusable) ? unusable.length : null,
+    };
   },
 
   // state: { now, dirDraft?, dirRefused?, refreshing?, rsn?, adding?, addError?, added? }
@@ -319,10 +328,12 @@ export default {
 
     'setup-mode-recommended': (ctx) => saveSettings(ctx, { setupMode: 'recommended' }),
 
-    // Takes back every "I can't use this" of the account on screen.
+    // Takes back every "I can't use this" of the account the count was shown for. The call
+    // names that account: the main process clears nothing when another one is active by now.
     async 'clear-unusable'(ctx) {
+      const { accountId } = ctx.data;
       try {
-        await ctx.api.account.setManual({ unusable: [] });
+        if (typeof accountId === 'string' && accountId !== '') await ctx.api.account.setManual({ unusable: [] }, accountId);
       } finally {
         await ctx.reload();
       }

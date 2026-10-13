@@ -450,7 +450,7 @@ describe('golden', () => {
     const shields = altsOf(variantNamed(activity(title), 'Larvae').gear.slots.shield).map((alt) => alt.ref);
     expect(shields.map((ref) => [ref.wikiName, ref.kind, ref.slotOk])).toEqual([
       ['Eye of Ayak', 'item', false],
-      ['Autocast#Arceuus spellbook', 'text', false],
+      ['Autocast', 'text', false],
       ['Powered staff', 'text', false],
     ]);
 

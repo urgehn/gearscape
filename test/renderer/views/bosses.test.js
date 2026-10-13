@@ -1336,7 +1336,7 @@ describe('bosses view', () => {
 
       await bosses.actions['setup-variant'](ctx, { variant: 'Vorkath/Strategies#g1' });
 
-      expect(ctx.api.setup.choose.mock.calls).toEqual([['boss:vorkath', 'Vorkath/Strategies#g1']]);
+      expect(ctx.api.setup.choose.mock.calls).toEqual([['boss:vorkath', 'Vorkath/Strategies#g1', ACCOUNT]]);
       expect(ctx.reload).toHaveBeenCalledTimes(1);
       // The choice lives with the account. The view remembers no variant, and the rows that
       // were expanded belonged to the setup before.
@@ -1358,13 +1358,43 @@ describe('bosses view', () => {
       expect(open.reload).not.toHaveBeenCalled();
     });
 
+    it('bosses view: a stored variant and an "I can\'t use this" mark name the account the setup was shown for', async () => {
+      // The setup on screen was built for one account. If another became the active one since,
+      // the main process must be able to tell: the call names the account of the setup, not
+      // whichever account the view or the list knows of.
+      const setup = { ...setupView('bank'), accountId: 'rsn:iron tester', unusable: [4151] };
+      const ctx = shown({ open: 'vorkath', accountId: ACCOUNT }, setup);
+
+      await bosses.actions['setup-variant'](ctx, { variant: 'Vorkath/Strategies#g1' });
+      await bosses.actions['setup-unusable'](ctx, { item: '9185' });
+
+      expect(ctx.api.setup.choose.mock.calls).toEqual([['boss:vorkath', 'Vorkath/Strategies#g1', 'rsn:iron tester']]);
+      expect(ctx.api.account.setManual.mock.calls).toEqual([[{ unusable: [4151, 9185] }, 'rsn:iron tester']]);
+      expect(bossList().accountId).toBe(ACCOUNT);
+    });
+
+    it('setup-variant and setup-unusable store nothing while no setup of an account is on screen', async () => {
+      const list = bossList();
+      const contexts = [null, undefined, { ...setupView('bank'), accountId: null }, { ...setupView('bank'), accountId: '' }, { ...setupView('bank'), accountId: 7 }]
+        .map((setup) => fakeContext(vi, { api: fakeApi(list), state: { open: 'vorkath' }, data: { list, setup } }));
+
+      for (const ctx of contexts) {
+        await bosses.actions['setup-variant'](ctx, { variant: 'Vorkath/Strategies#g1' });
+        await bosses.actions['setup-unusable'](ctx, { item: '9185' });
+
+        expect(ctx.api.setup.choose).not.toHaveBeenCalled();
+        expect(ctx.api.account.setManual).not.toHaveBeenCalled();
+        expect(ctx.reload).not.toHaveBeenCalled();
+      }
+    });
+
     it('setup-unusable appends the id once', async () => {
       const setup = { ...setupView('bank'), unusable: [4151, 11785] };
       const ctx = shown({ open: 'vorkath' }, setup);
 
       await bosses.actions['setup-unusable'](ctx, { item: '9185' });
 
-      expect(ctx.api.account.setManual.mock.calls).toEqual([[{ unusable: [4151, 11785, 9185] }]]);
+      expect(ctx.api.account.setManual.mock.calls).toEqual([[{ unusable: [4151, 11785, 9185] }, ACCOUNT]]);
       expect(ctx.reload).toHaveBeenCalledTimes(1);
       // The list the main process sent is not changed.
       expect(setup.unusable).toEqual([4151, 11785]);

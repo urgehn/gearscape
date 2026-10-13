@@ -1,13 +1,13 @@
 // The fixtures under test/fixtures/setup and the helpers that hand them to the tests. The
 // files are cut from saved wiki data by scripts/fixtures/cut-setup-fixtures.mjs; what is pinned
 // here is what later tests rely on, so a re-cut that loses one of these fails here first.
-import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadSaved, savedRoot } from '../../../scripts/data/saved.mjs';
-import { pageSlug, reduceCell } from '../../../scripts/fixtures/cut-setup-fixtures.mjs';
+import { extraProblems, pageSlug, reduceCell } from '../../../scripts/fixtures/cut-setup-fixtures.mjs';
 import { SECTION_SOURCES } from '../../../src/shared/account.js';
 import { ownedCounts, poolComplete } from '../../../src/shared/items/owned.js';
 import {
@@ -32,7 +32,10 @@ import {
   weaponLists,
 } from './data.js';
 
-const FIXTURE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/setup');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const FIXTURE_DIR = path.resolve(HERE, '../../fixtures/setup');
+// The names the slices must hold besides those the pages name, as the cutter reads them.
+const EXTRA = JSON.parse(readFileSync(path.resolve(HERE, '../../../scripts/fixtures/setup-extra-names.json'), 'utf8'));
 const HOUR = 60 * 60 * 1000;
 const BANKS = ['early', 'mid', 'late', 'edge'];
 
@@ -56,6 +59,16 @@ describe('fixtures', () => {
       expect(page.timestamp, title).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
       expect(page.content.length, title).toBeGreaterThan(20000);
     }
+  });
+
+  it('the twelve golden pages and their bucket rows are those of stage 2a', () => {
+    // The five gear pages of stage 3a lie in test/fixtures/slayer: nothing here counts them.
+    const pageDir = path.join(FIXTURE_DIR, 'pages');
+    const titles = readdirSync(pageDir).map((file) => JSON.parse(readFileSync(path.join(pageDir, file), 'utf8')).title);
+    const bucketPages = [...new Set(rawBucketRows().map((row) => row.page_name))];
+
+    expect(titles.sort()).toEqual([...GOLDEN].sort());
+    expect(bucketPages.sort()).toEqual([...GOLDEN].sort());
   });
 
   it('a title that is not a golden page is an error, not an empty answer', () => {
@@ -205,6 +218,49 @@ describe('fixtures', () => {
     expect(doses).toEqual(expect.arrayContaining(['2434', '139', '141', '143']));
     // The three names of amendment 6.2 that are not equipment.json names.
     for (const id of [20657, 9757, 5698]) expect(itemRowsOf(id), String(id)).not.toEqual([]);
+  });
+
+  it('every name of setup-extra-names.json has an item row, and every equipment name an equipment row of exactly that spelling', () => {
+    const slices = { itemRows: rawItemRows(), equipment: equipment() };
+    const equipmentNames = new Set(equipment().map((row) => row.name));
+    const itemNames = new Set(rawItemRows().flatMap((row) => [row.item_name ?? '', row.page_name]).map((name) => name.toLowerCase()));
+
+    expect(Object.keys(EXTRA).sort()).toEqual(['equipment', 'ids', 'names']);
+    // By the cutter's own rule, over the slices it cut.
+    expect(extraProblems(EXTRA, slices)).toEqual([]);
+    for (const name of EXTRA.equipment) expect(equipmentNames.has(name), name).toBe(true);
+    expect(new Set(EXTRA.equipment).size).toBe(EXTRA.equipment.length);
+    expect(new Set(EXTRA.names).size).toBe(EXTRA.names.length);
+
+    // equipment.json spells four names with capitals the wiki's item rows do not have. The
+    // curated tables resolve a worn item by its exact equipment name, so the wiki's spelling
+    // would resolve to nothing; the item rows, compared in lower case, cannot tell the two apart.
+    for (const [written, wiki] of [
+      ['Boots of Brimstone', 'Boots of brimstone'],
+      ['Staff of the Dead', 'Staff of the dead'],
+      ['Staff of Light', 'Staff of light'],
+      ['Staff of Balance', 'Staff of balance'],
+    ]) {
+      expect(EXTRA.equipment, written).toContain(written);
+      expect(equipmentNames.has(written), written).toBe(true);
+      expect(equipmentNames.has(wiki), wiki).toBe(false);
+      expect(itemNames.has(wiki.toLowerCase()), wiki).toBe(true);
+      expect(extraProblems({ equipment: [wiki], names: [], ids: [] }, slices), wiki).toEqual([`no equipment row is named "${wiki}"`]);
+    }
+
+    // The inventory items the required-items table names (plan task 7), by item row.
+    for (const name of ['Bag of salt', 'Ice cooler', 'Fungicide spray', 'Rock hammer', 'Rock thrownhammer', 'Granite hammer', 'Fishing explosive', 'Slayer bell', 'Crystal chime', 'Rope']) {
+      expect(EXTRA.names, name).toContain(name);
+    }
+    // "Fungicide spray" is a page: its eleven item rows are the sprayer with 0 to 10 charges.
+    expect(rawItemRows().filter((row) => row.page_name === 'Fungicide spray').map((row) => row.item_name).sort()).toEqual(
+      [0, 1, 10, 2, 3, 4, 5, 6, 7, 8, 9].map((charges) => `Fungicide spray ${charges}`),
+    );
+    // Both versions of an equipment name are kept: only the lit lantern protects.
+    expect(equipment().filter((row) => row.name === 'Bug lantern').map((row) => [row.id, row.version, row.slot])).toEqual([
+      [7053, 'Lit', 'shield'],
+      [7051, 'Unlit', 'shield'],
+    ]);
   });
 
   it('every bank item has an item row or an equipment row', () => {
@@ -460,6 +516,22 @@ describe('the fixture cutter', () => {
     expect(pageSlug('Free-to-play Melee training')).toBe('free-to-play-melee-training');
   });
 
+  it('stops on a name of the extra list that the saved data does not have', () => {
+    const slices = { itemRows: rawItemRows(), equipment: equipment() };
+
+    expect(extraProblems({ equipment: ['Abyssal whip'], names: ['Shark', 'shark', 'Prayer potion'], ids: [33480] }, slices)).toEqual([]);
+    // An item name is compared in lower case and may be the name of an item page; an equipment
+    // name is compared as it is written.
+    expect(extraProblems({ equipment: ['Abyssal Whip', 'Sharc'], names: ['Sharc'], ids: [1, 33480] }, slices)).toEqual([
+      'no equipment row is named "Abyssal Whip"',
+      'no equipment row is named "Sharc"',
+      'no item row carries "Sharc"',
+      'no item row carries the id 1',
+    ]);
+    // A file of stage 2a, without the list of equipment names, is read as before.
+    expect(extraProblems({ names: ['Shark'], ids: [] }, slices)).toEqual([]);
+  });
+
   const whip = '<span class="plink-template">[[File:Abyssal whip.png|link=Abyssal whip]]</span>[[Abyssal whip|Abyssal whip]]';
   const marker = '\'"`UNIQ--ref-000000AB-QINU`"\'';
 
@@ -546,5 +618,158 @@ describe('saved.mjs', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  // A page as a saved MediaWiki answer holds it; `revision` is what the answer says besides the text.
+  const wikiPage = (title, content, revision = {}) => ({
+    pageid: 1, ns: 0, title, revisions: [{ ...revision, slots: { main: { contentmodel: 'wikitext', content } } }],
+  });
+  const wikiAnswer = (pages, more = {}) => ({ batchcomplete: true, query: { ...more, pages } });
+  const noRows = { bucket: [] };
+
+  // Every file loadSaved() reads, each as small as its shape allows, with made-up content.
+  const SAVED_FILES = {
+    'review-opus2-b41c/data/recpages_0.json': wikiAnswer([wikiPage('Vorkath/Strategies', 'gear', { timestamp: '2026-10-08T15:09:45Z' })]),
+    'review-opus2-b41c/data/recpages_1.json': wikiAnswer([]),
+    'review-opus2-b41c/data/recpages_2.json': wikiAnswer([]),
+    'review-opus2-b41c/data/recpages_3.json': wikiAnswer([]),
+    'plan-2a/data/itemsets_0.json': wikiAnswer([wikiPage('Item set', 'sets', { revid: 7, timestamp: '2026-10-01T00:00:00Z' })]),
+    'critic-9c41/receq.json': noRows,
+    'review-opus2-b41c/data/items_0.json': noRows,
+    'review-opus2-b41c/data/items_1.json': noRows,
+    'review-opus2-b41c/data/items_2.json': noRows,
+    'review-opus2-b41c/data/items_3.json': noRows,
+    'review-opus2-b41c/data/mon_all.json': { bucket: [{ page_name: 'Vorkath', name: 'Vorkath' }] },
+    'wiki-research-7f3a/dl/tools_equipment.json': [],
+    'wiki-research-7f3a/dl/tools_equipment_aliases.json': {},
+    'wiki-research-7f3a/dl/tools_monsters.json': [],
+    'wiki-research-7f3a/v2/mapping.json': [],
+    'wiki-research-7f3a/v2/latest.json': { data: {} },
+    'progress-research-7k2/boss.wiki': 'boss',
+    'progress-research-7k2/bossing_ladder.wiki': 'ladder',
+    'progress-research-7k2/mmg1.json': noRows,
+    'progress-research-7k2/mmg2.json': noRows,
+    'progress-research-7k2/ca_0.json': noRows,
+    'progress-research-7k2/ca_500.json': noRows,
+    'progress-research-7k2/quest_bucket.json': noRows,
+    'review-opus2-b41c/data/fixture-banks.json': {},
+    'rl-research-7f3a/ChatCommandsPlugin.java': 'class ChatCommandsPlugin {}',
+    'review-opus2-b41c/data/rl_task_names.json': ['Banshees'],
+    // Stage 3a.
+    'stage-3a/data/slayertask_pages.json': {
+      batchcomplete: true,
+      query: {
+        allpages: [
+          { pageid: 3, ns: 0, title: 'Slayer task/Trolls' },
+          { pageid: 1, ns: 0, title: 'Slayer task/Banshees' },
+          { pageid: 2, ns: 0, title: 'Slayer task/Turoth' },
+        ],
+      },
+    },
+    'stage-3a/data/stpages_0.json': wikiAnswer([wikiPage('Slayer task/Banshees', 'banshees', { timestamp: '2026-09-12T12:05:34Z' })]),
+    'stage-3a/data/stpages_1.json': wikiAnswer([wikiPage('Slayer task/Turoth', 'turoth', { timestamp: '2026-10-06T00:08:40Z' })]),
+    'stage-3a/data/docs_0.json': wikiAnswer(
+      [wikiPage('Slayer equipment', 'earmuffs', { timestamp: '2026-09-24T05:45:02Z' }), wikiPage('Axe', 'axes', { timestamp: '2026-09-29T15:22:05Z' })],
+      { redirects: [{ from: 'Skilling outfit', to: 'Skilling equipment' }] },
+    ),
+    'stage-3a/data/leads_0.json': wikiAnswer(
+      [wikiPage('Banshee', 'a banshee'), { ns: 0, title: 'No such page', missing: true }],
+      { redirects: [{ from: 'Crystal armour', to: 'Crystal equipment', tofragment: 'Crystal armour' }, { from: 'Spitting wyvern', to: 'Spitting Wyvern' }] },
+    ),
+    'stage-3a/data/ade_slayer_task_names.properties': '# id -> display name\r\n# a second comment\n-1=The Maggot King\r\n\n98=Boss\n  \n7=Name = with a sign\n',
+    'stage-3a/data/rl_SlayerPlugin.java': 'class SlayerPlugin {}\n',
+  };
+  // The two answers task 3 of the stage 3a plan saves once the user has agreed to its requests.
+  const Q1_FILES = {
+    'stage-3a/data/bane_0.json': wikiAnswer([wikiPage('Arclight', 'demonbane', { revid: 41, timestamp: '2026-10-02T09:00:00Z' })]),
+    'stage-3a/data/mon_attr.json': { bucket: [{ page_name: 'Vorkath', name: 'Vorkath', attribute: ['dragon', 'undead', 'fiery'] }] },
+  };
+
+  // Runs `test` on a folder that holds `files`, and removes the folder.
+  function withSaved(files, test) {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'gearscape-saved-'));
+    try {
+      for (const [name, content] of Object.entries(files)) {
+        mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+        writeFileSync(path.join(dir, name), typeof content === 'string' ? content : JSON.stringify(content));
+      }
+      return test(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('loadSaved reads the files of stage 3a', () => {
+    withSaved(SAVED_FILES, (dir) => {
+      const saved = loadSaved(dir);
+
+      // The titles in the order of the list answer, not sorted again.
+      expect(saved.taskTitles).toEqual(['Slayer task/Trolls', 'Slayer task/Banshees', 'Slayer task/Turoth']);
+      // The pages of both files in one Map, in the shape of `pages`.
+      expect(saved.taskPages).toBeInstanceOf(Map);
+      expect([...saved.taskPages]).toEqual([
+        ['Slayer task/Banshees', { title: 'Slayer task/Banshees', timestamp: '2026-09-12T12:05:34Z', content: 'banshees' }],
+        ['Slayer task/Turoth', { title: 'Slayer task/Turoth', timestamp: '2026-10-06T00:08:40Z', content: 'turoth' }],
+      ]);
+      expect([...saved.sourcePages.keys()]).toEqual(['Slayer equipment', 'Axe']);
+      expect(saved.sourcePages.get('Slayer equipment')).toEqual({ title: 'Slayer equipment', timestamp: '2026-09-24T05:45:02Z', content: 'earmuffs' });
+      // The leads were fetched without a timestamp; a title the wiki does not have is no page.
+      expect([...saved.leadPages]).toEqual([['Banshee', { title: 'Banshee', timestamp: null, content: 'a banshee' }]]);
+      expect(saved.leadRedirects).toEqual([{ from: 'Crystal armour', to: 'Crystal equipment' }, { from: 'Spitting wyvern', to: 'Spitting Wyvern' }]);
+      // File order, without comment lines and empty lines; a name is everything behind the first "=".
+      expect(saved.exporterTaskNames).toEqual(['The Maggot King', 'Boss', 'Name = with a sign']);
+      expect(saved.slayerPluginSource).toBe('class SlayerPlugin {}\n');
+      // The four answers as they were fetched, for the cutter that writes fixtures in that shape.
+      expect(saved.fetched).toEqual({
+        taskList: SAVED_FILES['stage-3a/data/slayertask_pages.json'],
+        taskPages: [SAVED_FILES['stage-3a/data/stpages_0.json'], SAVED_FILES['stage-3a/data/stpages_1.json']],
+        sourcePages: SAVED_FILES['stage-3a/data/docs_0.json'],
+        leadPages: SAVED_FILES['stage-3a/data/leads_0.json'],
+      });
+      // What stage 2a reads is read as before.
+      expect(saved.rlTaskNames).toEqual(['Banshees']);
+      expect([...saved.pages.keys()]).toEqual(['Vorkath/Strategies']);
+    });
+  });
+
+  it('loadSaved reads the two answers of question Q1 only when their files are there', () => {
+    withSaved(SAVED_FILES, (dir) => {
+      const saved = loadSaved(dir);
+
+      expect(saved.itemPages).toBeNull();
+      expect(saved.monsterRowsWithAttributes).toBeNull();
+    });
+    withSaved({ ...SAVED_FILES, ...Q1_FILES }, (dir) => {
+      const saved = loadSaved(dir);
+
+      expect(saved.itemPages).toBeInstanceOf(Map);
+      expect([...saved.itemPages]).toEqual([['Arclight', { title: 'Arclight', revid: 41, timestamp: '2026-10-02T09:00:00Z', content: 'demonbane' }]]);
+      expect(saved.monsterRowsWithAttributes).toEqual([{ page_name: 'Vorkath', name: 'Vorkath', attribute: ['dragon', 'undead', 'fiery'] }]);
+      // The rows that were saved without the field stay what they were.
+      expect(saved.monsterRows).toEqual([{ page_name: 'Vorkath', name: 'Vorkath' }]);
+    });
+    // A file that is there and cannot be read as what it should be is an error, not "not saved".
+    withSaved({ ...SAVED_FILES, 'stage-3a/data/mon_attr.json': '{ "bucket": ' }, (dir) => {
+      expect(() => loadSaved(dir)).toThrow(/^saved data: .*mon_attr\.json is not valid JSON$/);
+    });
+  });
+
+  it('loadSaved names a file of stage 3a that is missing or is not what it should be', () => {
+    const stage3a = Object.keys(SAVED_FILES).filter((file) => file.startsWith('stage-3a/'));
+
+    expect(stage3a).toHaveLength(7);
+    for (const name of stage3a) {
+      const others = Object.fromEntries(Object.entries(SAVED_FILES).filter(([file]) => file !== name));
+      withSaved(others, (dir) => {
+        const file = path.basename(name).replaceAll('.', '\\.');
+        expect(() => loadSaved(dir), name).toThrow(new RegExp(`^saved data: .*${path.basename(dir)}.*${file} is missing$`));
+      });
+    }
+    withSaved({ ...SAVED_FILES, 'stage-3a/data/slayertask_pages.json': { query: {} } }, (dir) => {
+      expect(() => loadSaved(dir)).toThrow(/^saved data: .*slayertask_pages\.json has no list of pages$/);
+    });
+    withSaved({ ...SAVED_FILES, 'stage-3a/data/ade_slayer_task_names.properties': '1=Monkeys\nGoblins\n' }, (dir) => {
+      expect(() => loadSaved(dir)).toThrow(/^saved data: .*ade_slayer_task_names\.properties: line 2 is no "id=Name" line$/);
+    });
   });
 });

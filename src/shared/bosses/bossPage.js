@@ -3,8 +3,9 @@
 // requirements of base spec 9.1.
 //
 // A line the grammar does not know becomes a `manual` requirement, which no account data
-// answers: what the app cannot read stays unknown. A combat level with a footnote is no
-// requirement, because the footnote says a Slayer master waives it on request.
+// answers: what the app cannot read stays unknown. A combat level is no requirement where its
+// footnote says that a Slayer master waives it on request; with any other footnote, or with
+// none, it is one.
 
 import { SKILL_KEYS } from '../skills.js';
 import { headingPathAt, plainText, stripInert, topLevel } from '../setup/wikitext.js';
@@ -17,8 +18,14 @@ const MAX_COMBAT_LEVEL = 126;
 
 // <br>, <br/>, <br />, <Br/>, and the </br> some pages write.
 const BREAK = /<\/?br\b[^<>]*>/gi;
-// A footnote written as a tag. It is read like the footnote template {{efn}}.
-const REFERENCE = /<ref\b[^<>]*\/>|<ref\b[^<>]*>[\s\S]*?<\/ref\s*>/gi;
+// A footnote written as a tag, alone or around its text. It is read like the footnote
+// template {{efn}}.
+const REFERENCE = /<ref\b([^<>]*)\/>|<ref\b([^<>]*)>([\s\S]*?)<\/ref\s*>/gi;
+const REFERENCE_NAME = /\bname\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'/]+))/i;
+// The footnote that waives a combat level, by the name the page gives it and by what it says:
+// "Combat level requirements can be ignored by Slayer masters when assigning tasks if requested."
+const WAIVER_NAME = 'ignore-combat';
+const WAIVER_TEXT = /can be ignored/i;
 // The word a line ends with to join the next line (", or", "or", "and"), and the same word at
 // the start of a line, which joins it to the line before.
 const JOINT = /(?:^|[\s,])(or|and)\s*$/i;
@@ -48,6 +55,33 @@ export function scpOf(piece) {
   return { what: what.toLowerCase(), level: level ? Number(level[1]) : null };
 }
 
+// A footnote tag as the template it is read like: {{efn|name=…|its text}}. The name and the
+// text are kept as plain words, so that nothing in them ends the template early.
+function asNote(_tag, alone, opened, text = '') {
+  const named = REFERENCE_NAME.exec(alone ?? opened);
+  const words = (value) => plainText(value).replace(/[{}[\]|=]/g, ' ');
+  return `{{efn|name=${words(named ? named[1] ?? named[2] ?? named[3] : '')}|${words(text)}}}`;
+}
+
+// A footnote → { name, waives }: its name in lower case, '' without one, and whether its text
+// says that the level can be ignored. A footnote that is repeated by its name alone has no text.
+function noteOf(piece) {
+  const name = String(piece.named.name ?? '').replace(/["']/g, '').trim().toLowerCase();
+  return { name, waives: WAIVER_TEXT.test(plainText(piece.source.slice(2, -2))) };
+}
+
+// The names of the footnotes of a page that waive a combat level: the name the wiki gives that
+// footnote, and that of every footnote which says so. A page writes a footnote out once and
+// repeats it on other rows by its name.
+function waiverNames(text) {
+  const names = new Set([WAIVER_NAME]);
+  for (const piece of topLevel(text.replace(REFERENCE, asNote)).filter(isNote)) {
+    const { name, waives } = noteOf(piece);
+    if (waives && name !== '') names.add(name);
+  }
+  return names;
+}
+
 // What a piece shows a reader. The two templates the page is written with show an item's name
 // and an icon with a level; any other template is named, so a line never reads as less than
 // it asks for.
@@ -69,7 +103,7 @@ function wordsOf(pieces) {
 // The pieces of a cell, line by line: cut at every <br> outside a template and a link.
 function linesOf(cell) {
   const lines = [[]];
-  for (const piece of topLevel(cell.replace(REFERENCE, '{{efn}}'))) {
+  for (const piece of topLevel(cell.replace(REFERENCE, asNote))) {
     if (!isText(piece)) {
       lines.at(-1).push(piece);
       continue;
@@ -167,12 +201,12 @@ function slayerTask(parts) {
 }
 
 // One line of a requirements cell, or null for a line that lists nothing (empty, a footnote
-// alone, {{NA}}).
+// alone, {{NA}}). waivers: waiverNames() of the page.
 // → { text, lead, joint, asks, req }. text: the line as a reader sees it, without footnotes.
 // lead and joint: the joining word at its start and at its end, 'or' | 'and' | null.
 // asks: false for a line that holds joining words only. req: the requirement, null for a
 // line that asks for nothing because it is waived.
-function readLine(pieces) {
+function readLine(pieces, waivers) {
   const written = pieces.filter((piece) => !isNote(piece));
   const listed = written.filter((piece) => !isBlank(piece));
   const text = wordsOf(written);
@@ -185,16 +219,18 @@ function readLine(pieces) {
 
   const parts = partsOf(asked);
   const level = combat(parts);
-  // A combat level with a footnote is waived: the footnote says a Slayer master ignores it.
-  if (level && pieces.some(isNote)) return line;
+  // A combat level is waived by the footnote that says a Slayer master ignores it, and by no
+  // other: the Alchemical Hydra's says who assigns the task, and its level stands.
+  const waived = pieces.filter(isNote).map(noteOf).some((note) => note.waives || waivers.has(note.name));
+  if (level && waived) return line;
   line.req = level ?? quests(parts) ?? diary(parts) ?? skill(parts) ?? item(parts) ?? slayerTask(parts) ?? { t: 'manual', text: words };
   return line;
 }
 
-function linesIn(cell) {
+function linesIn(cell, waivers) {
   const lines = [];
   for (const pieces of linesOf(cell)) {
-    const line = readLine(pieces);
+    const line = readLine(pieces, waivers);
     if (line === null) continue;
     // A word at the start of a line, and a line that is such a word and nothing else, join the
     // line before to what follows.
@@ -246,14 +282,16 @@ function namesIn(cell) {
 // headings above the table, joined with " > ". lines: the lines of the Requirements cell as a
 // reader sees them; [] in a table without that column. hard: those lines as requirements that
 // all have to hold. An item comes as { t: 'item', anyOf: [], names } and a first-time item as
-// { t: 'any', of: [{ t: 'kc', boss: '$self', n: 1 }, item] }.
+// { t: 'any', of: [{ t: 'kc', boss: '$self', n: 1 }, item] }. A combat level comes as
+// { t: 'combat', level }, unless its footnote waives it.
 export function parseBossPage(wikitext) {
   const text = stripInert(wikitext);
+  const waivers = waiverNames(text);
   return wikiTables(text).flatMap((table) => {
     const section = headingPathAt(text, table.start).join(' > ');
     const column = table.headers.findIndex(isRequirements);
     return table.rows.map((cells) => {
-      const lines = column < 0 ? [] : linesIn(cells[column] ?? '');
+      const lines = column < 0 ? [] : linesIn(cells[column] ?? '', waivers);
       return { names: namesIn(cells[0] ?? ''), section, lines: lines.map((line) => line.text), hard: combine(lines.filter((line) => line.asks)) };
     });
   });

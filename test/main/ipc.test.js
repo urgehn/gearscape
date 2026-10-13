@@ -330,21 +330,34 @@ describe('account:get', () => {
   });
 });
 
+// What is no account id: the argument names the account a view was drawn for, as a text of 1 to
+// 200 characters.
+const NO_ACCOUNT_IDS = [
+  ['left out', undefined],
+  ['null', null],
+  ['a number', 4081562397412265000],
+  ['an empty text', ''],
+  ['a text of 201 characters', 'a'.repeat(201)],
+  ['a list', [ID]],
+  ['an object', { id: ID }],
+];
+
 describe('account:setManual', () => {
   it('applies the patch to the active account and returns it', async () => {
     const { call, store } = setup();
     const patch = { owned: [4151], quests: { 'Dragon Slayer II': 'FINISHED' } };
 
-    const result = await call(CHANNELS.accountSetManual, patch);
+    const result = await call(CHANNELS.accountSetManual, { accountId: ID, patch, stray: 'left behind' });
 
-    expect(store.setManual).toHaveBeenCalledWith(ID, patch);
+    // The id is the active account's own, and the patch goes on as it came.
+    expect(store.setManual.mock.calls).toEqual([[ID, patch]]);
     expect(result.manual).toMatchObject(patch);
   });
 
   it('is null while there is no active account', async () => {
     const { call, store } = setup({ activeId: null });
 
-    expect(await call(CHANNELS.accountSetManual, { owned: [4151] })).toBeNull();
+    expect(await call(CHANNELS.accountSetManual, { accountId: ID, patch: { owned: [4151] } })).toBeNull();
     expect(store.setManual).not.toHaveBeenCalled();
   });
 
@@ -354,9 +367,88 @@ describe('account:setManual', () => {
       const { call, store } = setup();
 
       await expect(call(CHANNELS.accountSetManual, value)).rejects.toThrow(TypeError);
+      // As the patch, next to a good account id, it is refused too.
+      await expect(call(CHANNELS.accountSetManual, { accountId: ID, patch: value })).rejects.toThrow(TypeError);
+      await expect(call(CHANNELS.accountSetManual, { accountId: ID, patch: value })).rejects.toThrow(CHANNELS.accountSetManual);
       expect(store.setManual).not.toHaveBeenCalled();
     },
   );
+
+  it('refuses the patch alone, as stage 2a sent it', async () => {
+    const { call, store } = setup();
+
+    await expect(call(CHANNELS.accountSetManual, { unusable: [4151] })).rejects.toThrow(TypeError);
+    expect(store.setManual).not.toHaveBeenCalled();
+  });
+});
+
+// A view is drawn for one account and can still be on screen when another becomes the active
+// one. What it stores then must not land with the account it was not shown for.
+describe('the account a stored choice belongs to', () => {
+  const VORKATH = 'boss:vorkath';
+  const MELEE = 'Vorkath/Strategies#g1';
+  const OTHER = 'rsn:iron tester';
+
+  it('ipc: setManual and setup:choose change nothing for an account that is not the active one', async () => {
+    const { call, store, engines } = setup();
+
+    expect(await call(CHANNELS.accountSetManual, { accountId: OTHER, patch: { unusable: [4151] } })).toBeNull();
+    expect(await call(CHANNELS.setupChoose, { accountId: OTHER, activityId: VORKATH, variantId: MELEE })).toBe(false);
+
+    expect(store.setManual).not.toHaveBeenCalled();
+    expect(engines.chooseVariant).not.toHaveBeenCalled();
+    // Nothing is looked up for the other account either.
+    expect(store.get).not.toHaveBeenCalled();
+
+    // The same two calls for the account on screen go through.
+    expect(await call(CHANNELS.accountSetManual, { accountId: ID, patch: { unusable: [4151] } })).toMatchObject({ manual: { unusable: [4151] } });
+    expect(await call(CHANNELS.setupChoose, { accountId: ID, activityId: VORKATH, variantId: MELEE })).toBe(true);
+    expect(store.setManual.mock.calls).toEqual([[ID, { unusable: [4151] }]]);
+    expect(engines.chooseVariant.mock.calls).toEqual([[ID, VORKATH, MELEE]]);
+  });
+
+  it('an id is compared as it is written', async () => {
+    const { call, store, engines } = setup();
+
+    for (const accountId of [` ${ID}`, `${ID} `, ID.slice(0, -1), 'RSN:IRON TESTER']) {
+      expect(await call(CHANNELS.accountSetManual, { accountId, patch: { unusable: [] } }), accountId).toBeNull();
+      expect(await call(CHANNELS.setupChoose, { accountId, activityId: VORKATH, variantId: MELEE }), accountId).toBe(false);
+    }
+    expect(store.setManual).not.toHaveBeenCalled();
+    expect(engines.chooseVariant).not.toHaveBeenCalled();
+  });
+
+  it('the longest account id the contract allows is taken', async () => {
+    const longest = 'a'.repeat(200);
+    const { call, store, engines } = setup({ activeId: longest });
+
+    await call(CHANNELS.accountSetManual, { accountId: longest, patch: { unusable: [] } });
+    await call(CHANNELS.setupChoose, { accountId: longest, activityId: VORKATH, variantId: MELEE });
+
+    expect(store.setManual.mock.calls).toEqual([[longest, { unusable: [] }]]);
+    expect(engines.chooseVariant.mock.calls).toEqual([[longest, VORKATH, MELEE]]);
+  });
+
+  it.each(NO_ACCOUNT_IDS)('ipc: setManual and setup:choose reject an argument without an account id: %s', async (_what, accountId) => {
+    const { call, store, engines } = setup();
+    const manual = { accountId, patch: { unusable: [4151] } };
+    const choice = { accountId, activityId: VORKATH, variantId: MELEE };
+
+    await expect(call(CHANNELS.accountSetManual, manual)).rejects.toThrow(TypeError);
+    await expect(call(CHANNELS.accountSetManual, manual)).rejects.toThrow(CHANNELS.accountSetManual);
+    await expect(call(CHANNELS.setupChoose, choice)).rejects.toThrow(TypeError);
+    await expect(call(CHANNELS.setupChoose, choice)).rejects.toThrow(CHANNELS.setupChoose);
+
+    expect(store.setManual).not.toHaveBeenCalled();
+    expect(engines.chooseVariant).not.toHaveBeenCalled();
+  });
+
+  it('a malformed id is refused while no account is active, too', async () => {
+    const { call } = setup({ activeId: null });
+
+    await expect(call(CHANNELS.accountSetManual, { patch: { unusable: [] } })).rejects.toThrow(TypeError);
+    await expect(call(CHANNELS.setupChoose, { activityId: VORKATH, variantId: MELEE })).rejects.toThrow(TypeError);
+  });
 });
 
 describe('sync, data and bank', () => {
@@ -469,20 +561,22 @@ describe('bosses and setups', () => {
     const { call, engines } = setup();
     const nobody = setup({ activeId: null });
 
-    expect(await call(CHANNELS.setupChoose, { activityId: VORKATH, variantId: MELEE })).toBe(true);
-    expect(await call(CHANNELS.setupChoose, { activityId: VORKATH, variantId: 'Vorkath/Strategies#gone' })).toBe(false);
+    expect(await call(CHANNELS.setupChoose, { accountId: ID, activityId: VORKATH, variantId: MELEE })).toBe(true);
+    expect(await call(CHANNELS.setupChoose, { accountId: ID, activityId: VORKATH, variantId: 'Vorkath/Strategies#gone' })).toBe(false);
     expect(engines.chooseVariant.mock.calls).toEqual([[ID, VORKATH, MELEE], [ID, VORKATH, 'Vorkath/Strategies#gone']]);
-    expect(await nobody.call(CHANNELS.setupChoose, { activityId: VORKATH, variantId: MELEE })).toBe(false);
+    expect(await nobody.call(CHANNELS.setupChoose, { accountId: ID, activityId: VORKATH, variantId: MELEE })).toBe(false);
     expect(nobody.engines.chooseVariant).not.toHaveBeenCalled();
   });
 
   it.each([
     ['no argument', undefined],
     ['two texts in a list', [VORKATH, MELEE]],
-    ['a bad activity id', { activityId: 'vorkath', variantId: MELEE }],
-    ['no variant', { activityId: VORKATH, variantId: null }],
-    ['an empty variant id', { activityId: VORKATH, variantId: '' }],
-    ['a variant id that is too long', { activityId: VORKATH, variantId: 'v'.repeat(201) }],
+    ['three texts in a list', [ID, VORKATH, MELEE]],
+    ['a bad activity id', { accountId: ID, activityId: 'vorkath', variantId: MELEE }],
+    ['no variant', { accountId: ID, activityId: VORKATH, variantId: null }],
+    ['an empty variant id', { accountId: ID, activityId: VORKATH, variantId: '' }],
+    ['a variant id that is too long', { accountId: ID, activityId: VORKATH, variantId: 'v'.repeat(201) }],
+    ['the two ids alone, as stage 2a sent them', { activityId: VORKATH, variantId: MELEE }],
   ])('setup:choose rejects %s', async (_what, argument) => {
     const { call, engines } = setup();
 

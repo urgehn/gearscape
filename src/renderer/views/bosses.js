@@ -348,6 +348,14 @@ function setFilter(ctx, change) {
 // The row of the boss that is open in the view a handler was called from, null when none is.
 const openRow = (ctx) => rowOf(ctx.data?.list, ctx.state.open);
 
+// The account the setup on screen was built for, null while no setup of an account is shown.
+// What a control of that setup stores is stored for this account: the main process changes
+// nothing when another one has become the active account since the setup was drawn.
+function shownFor(ctx) {
+  const setup = ctx.data?.setup;
+  return isRecord(setup) && isText(setup.accountId) ? setup.accountId : null;
+}
+
 function forgetSetupState(state) {
   delete state.expanded;
   delete state.inventoryTab;
@@ -439,9 +447,10 @@ const view = {
     // Stores the variant as the account's choice for the boss. Nothing of it is kept here.
     async 'setup-variant'(ctx, dataset) {
       const open = openRow(ctx);
-      if (open === null || !isText(dataset.variant)) return;
+      const accountId = shownFor(ctx);
+      if (open === null || accountId === null || !isText(dataset.variant)) return;
       try {
-        await ctx.api.setup.choose(`boss:${open.key}`, dataset.variant);
+        await ctx.api.setup.choose(`boss:${open.key}`, dataset.variant, accountId);
       } finally {
         forgetSetupState(ctx.state);
         await ctx.reload();
@@ -458,12 +467,12 @@ const view = {
 
     // "I can't use this": adds the item to the marks of the account, unless it is marked already.
     async 'setup-unusable'(ctx, dataset) {
-      const setup = ctx.data?.setup;
-      if (!isDigits(dataset.item) || !isRecord(setup)) return;
+      const accountId = shownFor(ctx);
+      if (!isDigits(dataset.item) || accountId === null) return;
       const id = Number(dataset.item);
-      const unusable = listOf(setup.unusable);
+      const unusable = listOf(ctx.data.setup.unusable);
       try {
-        if (!unusable.includes(id)) await ctx.api.account.setManual({ unusable: [...unusable, id] });
+        if (!unusable.includes(id)) await ctx.api.account.setManual({ unusable: [...unusable, id] }, accountId);
       } finally {
         await ctx.reload();
       }

@@ -9,10 +9,15 @@
 // <dir> is the stable copy of the saved data (scripts/data/saved.mjs knows its layout); --out
 // defaults to test/fixtures/setup. Nothing is fetched. The cut is deterministic: rows keep the
 // order of the saved data, and a second run changes no byte.
+//
+// The five gear pages of the Slayer fixtures (test/fixtures/slayer, cut by
+// cut-slayer-fixtures.mjs) are named here too: the slices are the one item, equipment, price
+// and monster data of both folders, so they hold what those pages name as well.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { normaliseMonsterRows } from '../../src/shared/bosses/monsters.js';
 import { parsePage } from '../../src/shared/setup/page.js';
 import { pageEntries } from '../data/check-parsers.mjs';
 import { loadSaved, savedRoot } from '../data/saved.mjs';
@@ -37,11 +42,31 @@ const GOLDEN = [
   'Yama/Strategies',
 ];
 
+// The gear pages of the Slayer fixtures (3a plan, task 1): the wiki's general Slayer setup, a
+// task page with gear tables of its own, the strategy page of a special monster and those of
+// two Slayer bosses. cut-slayer-fixtures.mjs writes them; here they only add names to the slices.
+export const SLAYER_GOLDEN = [
+  'Slayer training',
+  'Slayer task/Kurasks',
+  'Basilisk Knight/Strategies',
+  'Alchemical Hydra/Strategies',
+  'Grotesque Guardians/Strategies',
+];
+
 // Monster pages whose rows the tests of the boss catalogue, the conditions and Slayer read.
 const MONSTER_PAGES = [
   'Vorkath', 'Zulrah', "K'ril Tsutsaroth", 'Dagannoth Prime', 'Dagannoth Rex', 'Dagannoth Supreme',
   'TzKal-Zuk', 'TzTok-Jad', 'Doom of Mokhaiotl', 'Sol Heredit', 'Yama', 'Great Olm', 'Bryophyta', 'Obor',
   'Dusk', 'Dawn', 'Kraken', 'Cave kraken', 'Abyssal Sire', 'Abyssal demon', 'Blue dragon', 'Gargoyle',
+];
+
+// Slayer categories whose monster rows are kept whole, so that the Slayer catalogue of the
+// tests has every monster of these tasks: fifteen the tests of stage 3a build setups for, and
+// the six whose special is the wiki's own gear table for the task (3a plan, question Q3).
+export const SLAYER_CATEGORIES = [
+  'Trolls', 'Kurask', 'Turoth', 'Banshees', 'Lizards', 'Cave Horrors', 'Basilisks', 'Hydras', 'Gargoyles',
+  'Blue Dragons', 'Rockslugs', 'Kalphite', 'Greater Demons', 'Lizardmen', 'Gryphons',
+  'Frost Dragons', 'Lava Dragons', 'Skeletal Wyverns', 'Venators', 'Metal Dragons', 'Revenants',
 ];
 
 // The fourth bank. It is not an account: it holds what no golden page lists and none of the three
@@ -194,6 +219,57 @@ function pageNames(wikitext) {
 
 const numericIds = (row) => (row.item_id ?? []).filter((id) => /^\d+$/.test(id)).map(Number);
 
+// → [string]: what is wrong with the list of extra names, read against the saved data (or, in
+// a test, against the slices cut from it). A name or id the data does not know is a typing
+// mistake: it would add nothing, and the test that asked for it would fail far from here.
+// extra: { equipment?: [string], names: [string], ids: [int] }
+//   equipment: names of equipment.json rows, compared exactly. The curated tables resolve worn
+//     items and weapons by that name, and the file spells some names unlike the wiki ("Boots of
+//     Brimstone", "Staff of the Dead"), which a comparison in lower case would not notice.
+//   names: item names or item pages, compared in the form the cutter collects names in.
+export function extraProblems(extra, { itemRows, equipment }) {
+  const equipmentNames = new Set(equipment.map((row) => row.name));
+  const knownNames = new Set(itemRows.flatMap((row) => [nameKey(row.item_name ?? ''), nameKey(row.page_name)]));
+  const knownIds = new Set(itemRows.flatMap(numericIds));
+  return [
+    ...(extra.equipment ?? []).filter((name) => !equipmentNames.has(name)).map((name) => `no equipment row is named "${name}"`),
+    ...extra.names.filter((name) => !knownNames.has(nameKey(name))).map((name) => `no item row carries "${name}"`),
+    ...extra.ids.filter((id) => !knownIds.has(id)).map((id) => `no item row carries the id ${id}`),
+  ];
+}
+
+// The gear pages `titles` as a fixture folder holds them, and their bucket rows in bucket order.
+// → { pages: [{ title, revid, timestamp, content }], bucketRows }
+export function gearPages(saved, titles) {
+  const pages = titles.map((title) => {
+    const page = saved.pages.get(title);
+    if (!page) throw new Error(`the saved data has no page "${title}"`);
+    return { title, revid: null, timestamp: page.timestamp, content: page.content };
+  });
+  return { pages, bucketRows: saved.bucketRows.filter((row) => titles.includes(row.page_name)) };
+}
+
+// The rows of the saved monster data the fixtures keep, in the order of the bucket: those of
+// MONSTER_PAGES, and every row that carries one of SLAYER_CATEGORIES. A category is read as the
+// app reads it: without the wiki's footnote markers, and without regard to case.
+export function fixtureMonsterRows(monsterRows) {
+  const wanted = new Set(SLAYER_CATEGORIES.map((category) => category.toLowerCase()));
+  const categoriesOf = (row) => normaliseMonsterRows([row]).rows.flatMap((monster) => monster.categories).map((category) => category.toLowerCase());
+  const carried = new Set();
+  const kept = monsterRows.filter((row) => {
+    const own = categoriesOf(row).filter((category) => wanted.has(category));
+    for (const category of own) carried.add(category);
+    return own.length > 0 || MONSTER_PAGES.includes(row.page_name);
+  });
+
+  const missing = [
+    ...MONSTER_PAGES.filter((page) => !kept.some((row) => row.page_name === page)),
+    ...SLAYER_CATEGORIES.filter((category) => !carried.has(category.toLowerCase())).map((category) => `the category ${category}`),
+  ];
+  if (missing.length > 0) throw new Error(`the saved data has no monster rows for ${missing.join(', ')}`);
+  return kept;
+}
+
 // One line of the edge bank as a bank item. A line written as name and version must lead to
 // exactly one equipment.json id; recolours and re-imbues that the alias file sends to another
 // row of the same name and version do not count (Black mask (i) has three rows per charge).
@@ -244,13 +320,9 @@ function tabLabels(saved) {
 }
 
 function cut(saved, extra) {
-  // Pages and their bucket rows.
-  const pages = GOLDEN.map((title) => {
-    const page = saved.pages.get(title);
-    if (!page) throw new Error(`the saved data has no page "${title}"`);
-    return { title, revid: null, timestamp: page.timestamp, content: page.content };
-  });
-  const bucketRows = saved.bucketRows.filter((row) => GOLDEN.includes(row.page_name));
+  // Pages and their bucket rows. Those of the Slayer fixtures are read for their names only.
+  const { pages, bucketRows } = gearPages(saved, GOLDEN);
+  const slayer = gearPages(saved, SLAYER_GOLDEN);
 
   const labels = tabLabels(saved);
   const tablesSeen = new Map();
@@ -275,25 +347,22 @@ function cut(saved, extra) {
   const banks = { ...saved.banks, edge: { describe: EDGE_BANK.describe, items: edge } };
   const bankIds = new Set(Object.values(banks).flatMap((bank) => bank.items.map((item) => item.id)));
 
-  // A name or id of the extra list that the saved data does not know is a typing mistake: it
-  // would add nothing, and the test that asked for it would fail far from here.
-  const knownNames = new Set(saved.itemRows.flatMap((row) => [nameKey(row.item_name ?? ''), nameKey(row.page_name)]));
-  const knownIds = new Set(saved.itemRows.flatMap(numericIds));
-  const unknown = [
-    ...extra.names.filter((name) => !knownNames.has(nameKey(name))).map((name) => `"${name}"`),
-    ...extra.ids.filter((id) => !knownIds.has(id)),
-  ];
-  if (unknown.length > 0) throw new Error(`setup-extra-names.json: no item row carries ${unknown.join(', ')}`);
+  const problems = extraProblems(extra, saved);
+  if (problems.length > 0) throw new Error(`setup-extra-names.json: ${problems.join('; ')}`);
+  // An equipment name is kept by the ids of its rows as well, whatever the item rows call the item.
+  const extraEquipment = new Set(extra.equipment ?? []);
+  const extraEquipmentIds = saved.equipment.filter((row) => extraEquipment.has(row.name)).map((row) => row.id);
 
   // Names to keep, then the item pages that carry one of them.
   const names = new Set([
-    ...bucketRows.flatMap(cellsOf).flatMap((cell) => [...tokenTargets(cell), ...plainTargets(cell)]),
+    ...[...bucketRows, ...slayer.bucketRows].flatMap(cellsOf).flatMap((cell) => [...tokenTargets(cell), ...plainTargets(cell)]),
     ...weaponLists.flatMap((list) => [...list.weapon, ...list['2h']]).flatMap(tokenTargets),
-    ...pages.flatMap((page) => pageNames(page.content)),
+    ...[...pages, ...slayer.pages].flatMap((page) => pageNames(page.content)),
     ...extra.names,
+    ...extraEquipment,
   ].map(nameKey));
   names.delete('');
-  const wantedIds = new Set([...bankIds, ...extra.ids]);
+  const wantedIds = new Set([...bankIds, ...extra.ids, ...extraEquipmentIds]);
   const holdsWanted = (row) => numericIds(row).some((id) => wantedIds.has(id));
   const keptPages = new Set(
     saved.itemRows
@@ -331,11 +400,7 @@ function cut(saved, extra) {
   const mapping = saved.mapping.filter((row) => pricedIds.has(row.id));
   const latest = Object.entries(saved.latest.data).filter(([id]) => pricedIds.has(Number(id)));
 
-  const monsterRows = saved.monsterRows
-    .filter((row) => MONSTER_PAGES.includes(row.page_name))
-    .map((row) => withAttribute(row, saved.dpsMonsters));
-  const missingMonsters = MONSTER_PAGES.filter((page) => !monsterRows.some((row) => row.page_name === page));
-  if (missingMonsters.length > 0) throw new Error(`the saved data has no monster rows for ${missingMonsters.join(', ')}`);
+  const monsterRows = fixtureMonsterRows(saved.monsterRows).map((row) => withAttribute(row, saved.dpsMonsters));
 
   return {
     pages,
@@ -358,7 +423,7 @@ function cut(saved, extra) {
 
 // --- Files ----------------------------------------------------------------------------------
 
-const rowsPerLine = (rows) => `[\n${rows.map((row) => `  ${JSON.stringify(row)}`).join(',\n')}\n]\n`;
+export const rowsPerLine = (rows) => `[\n${rows.map((row) => `  ${JSON.stringify(row)}`).join(',\n')}\n]\n`;
 const entriesPerLine = (entries, indent) => entries.map(([key, value]) => `${indent}${JSON.stringify(String(key))}: ${JSON.stringify(value)}`).join(',\n');
 
 function banksFile(banks) {
@@ -367,7 +432,9 @@ function banksFile(banks) {
   return `{\n${Object.entries(banks).map(bank).join(',\n')}\n}\n`;
 }
 
-function readme(data) {
+// size: the size of the folder as text. Its length does not depend on the figure, so the
+// README can state the size of a folder it is part of.
+function readme(data, size) {
   const pageLines = data.pages.map((page) => `| ${page.title} | \`pages/${pageSlug(page.title)}.json\` | ${page.timestamp} |`);
   return `# Setup Advisor fixtures
 
@@ -379,9 +446,18 @@ again from the saved copy, which lies outside the repository:
 
     node scripts/fixtures/cut-setup-fixtures.mjs --saved "<the folder of the saved data>"
 
-The cut is deterministic: a second run changes no byte. Item names that the slices must hold
-besides those the pages name are listed in \`scripts/fixtures/setup-extra-names.json\`; add a name
-there and cut again when a test needs an item the slices lack.
+The cut is deterministic: a second run changes no byte. Items that the slices must hold besides
+those the pages name are listed in \`scripts/fixtures/setup-extra-names.json\`; add one there and
+cut again when a test needs an item the slices lack. Its list \`names\` holds item names and item
+pages. Its list \`equipment\` holds names of \`equipment.json\` rows, written exactly as that file
+spells them ("Boots of Brimstone", where the wiki writes "Boots of brimstone"): the curated
+tables resolve worn items and weapons by that name, and the cutter stops on one no row carries.
+
+As cut, with LF line ends, the folder holds ${size}. \`test/shared/setup/fixtures.test.js\` keeps
+it under 3 MB.
+
+The gear pages of stage 3a (the wiki's general Slayer setup and four more) lie in
+\`test/fixtures/slayer\`, with a README of their own. The slices here serve both folders.
 
 ## Golden pages
 
@@ -399,10 +475,10 @@ ${pageLines.join('\n')}
 | --- | --- |
 | \`bucket-rows.json\` | The ${data.bucketRows.length} raw \`recommended_equipment\` bucket rows of the twelve pages, in the order of the bucket (fetched ${FETCHED.gearBucket}). The k-th row of a page is its k-th gear table. |
 | \`weapon-lists.json\` | The \`weapon\` and \`2h\` cells of all ${data.weaponLists.length} gear tables of the wiki that have one, in the order of the bucket, with the table's page, its \`style\` (\`null\` when the row has none or an empty one) and its \`tabLabel\`: the label of the tab the table stands in on its page, as the page parser of the app reads it from the saved wikitext (\`null\` outside a tab). The cells are reduced; see below. |
-| \`item-rows.json\` | ${data.itemRows.length} raw \`infobox_item\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}): every item page that carries a name which a cell of the two files above, an inventory, worn-gear, rune-pouch or loadout template of the twelve pages, or the extra list gives, and every page with an id that a bank holds. Pages are whole. |
+| \`item-rows.json\` | ${data.itemRows.length} raw \`infobox_item\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}): every item page that carries a name which a cell of the two files above or of the bucket rows of the five Slayer gear pages, an inventory, worn-gear, rune-pouch or loadout template of the twelve pages or of those five, or the extra list gives, and every page with an id that a bank holds or that an equipment row of the extra list has. Pages are whole. |
 | \`equipment.json\`, \`aliases.json\` | ${data.equipment.length} rows of the DPS calculator's \`equipment.json\` and ${data.aliases.length} entries of \`equipment_aliases.json\` (fetched ${FETCHED.rest}): the rows of the ids in \`item-rows.json\`, every other version of the same name, and every alias with one end among those rows. Most alias keys (recolours, trimmed pieces) have a row of their own in the full file; that row is not here unless its name was kept. |
 | \`mapping.json\`, \`latest.json\` | The real-time prices API's \`mapping\` (${data.mapping.length} rows) and \`latest\` (${data.latest.length} prices) for the ids in \`item-rows.json\` and \`equipment.json\`, in the API's shapes (fetched ${FETCHED.rest}). |
-| \`monster-rows.json\` | ${data.monsterRows.length} raw \`infobox_monster\` bucket rows of ${MONSTER_PAGES.length} monster pages (fetched ${FETCHED.itemAndMonsterBuckets}). See the note below. |
+| \`monster-rows.json\` | ${data.monsterRows.length} raw \`infobox_monster\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}), in the order of the bucket: the rows of ${MONSTER_PAGES.length} monster pages, and every row of the bucket that carries one of ${SLAYER_CATEGORIES.length} Slayer categories (${SLAYER_CATEGORIES.join(', ')}). See the note below. |
 | \`boss.wiki.txt\`, \`ladder.wiki.txt\` | The wikitext of the pages \`Boss\` and \`Guide:Bossing Ladder\`, whole (fetched ${FETCHED.rest}). |
 | \`money-making.json\` | All ${data.moneyMaking.length} rows of the \`money_making_guide\` bucket, reduced to \`{ page_name, value }\` (fetched ${FETCHED.rest}). |
 | \`combat-achievements.json\` | All ${data.combatAchievements.length} rows of the \`combat_achievement\` bucket, reduced to \`{ name, tier, monster, id }\` (fetched ${FETCHED.rest}). |
@@ -429,11 +505,39 @@ same name and version, else of the first monster with the same name; an empty li
 calculator lists the monster without any. A row whose monster the calculator does not have gets
 no \`attribute\` field at all. The field is therefore not what the bucket answered, only what it
 is expected to answer.
+
+Read with the app's \`normaliseMonsterRows()\`, a row without the field is a monster without
+attributes, as in a bucket answer that carries the field. \`test/fixtures/slayer/calc-monsters.json\`
+holds the calculator's monsters these rows are named after, for the tests that need the other
+reading: attributes filled in by the app's \`mergeAttributes()\`, and not known (\`null\`) for a
+monster the calculator does not have.
 `;
 }
 
+// "2.57 MB": a folder size in units of 1000, always with two decimals.
+export const megabytes = (bytes) => `${(bytes / 1_000_000).toFixed(2)} MB`;
+
+// files: [[name, content]] without the README. → the same with the README, which states the
+// size of all of them together. Two decimals of a megabyte do not change the README's length
+// below 10 MB, so its own bytes can be counted before the figure is known.
+export function withReadme(files, readmeFor) {
+  const bytes = [...files, ['README.md', readmeFor(megabytes(0))]].reduce((sum, [, content]) => sum + Buffer.byteLength(content), 0);
+  return [...files, ['README.md', readmeFor(megabytes(bytes))]];
+}
+
+// Writes the files into outDir, making its folders. → { files, bytes, sizeOf(name) }
+export function writeFiles(outDir, files) {
+  let total = 0;
+  for (const [name, content] of files) {
+    mkdirSync(path.dirname(path.join(outDir, name)), { recursive: true });
+    writeFileSync(path.join(outDir, name), content);
+    total += Buffer.byteLength(content);
+  }
+  return { files: files.length, bytes: total, sizeOf: (name) => Buffer.byteLength(files.find(([file]) => file === name)[1]) };
+}
+
 function write(outDir, data) {
-  const files = [
+  const files = withReadme([
     ...data.pages.map((page) => [`pages/${pageSlug(page.title)}.json`, `${JSON.stringify(page, null, 2)}\n`]),
     ['bucket-rows.json', rowsPerLine(data.bucketRows)],
     ['weapon-lists.json', rowsPerLine(data.weaponLists)],
@@ -449,15 +553,8 @@ function write(outDir, data) {
     ['combat-achievements.json', rowsPerLine(data.combatAchievements)],
     ['quests.json', rowsPerLine(data.quests)],
     ['banks.json', banksFile(data.banks)],
-    ['README.md', readme(data)],
-  ];
-  mkdirSync(path.join(outDir, 'pages'), { recursive: true });
-  let total = 0;
-  for (const [name, content] of files) {
-    writeFileSync(path.join(outDir, name), content);
-    total += Buffer.byteLength(content);
-  }
-  return { files: files.length, bytes: total, sizeOf: (name) => Buffer.byteLength(files.find(([file]) => file === name)[1]) };
+  ], (size) => readme(data, size));
+  return writeFiles(outDir, files);
 }
 
 function main(argv) {
@@ -492,10 +589,11 @@ function main(argv) {
   ]) {
     console.log(`${name.padEnd(25)} ${count}, ${kb(written.sizeOf(name))}`);
   }
-  console.log(`${written.files} files, ${(written.bytes / 1_000_000).toFixed(2)} MB → ${outDir}`);
+  console.log(`${written.files} files, ${megabytes(written.bytes)} → ${outDir}`);
 }
 
-// Only when run as a script: the tests import the two helpers above without cutting anything.
+// Only when run as a script: the tests and cut-slayer-fixtures.mjs import what is exported
+// above without cutting anything.
 if (process.argv[1] && path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()) {
   try {
     main(process.argv.slice(2));

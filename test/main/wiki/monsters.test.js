@@ -14,8 +14,11 @@ const WITH_ATTRIBUTE = bucketUrl(`bucket('infobox_monster').select(${FIELDS},'at
 const WITHOUT_ATTRIBUTE = bucketUrl(`bucket('infobox_monster').select(${FIELDS}).limit(5000).run()`);
 const [CDN, MIRROR] = MONSTERS_URLS;
 
-// The fixture: 74 rows with 11 Slayer categories.
-const SMALL = { ...DEFAULT_LIMITS, minRows: 74, minCategories: 11, minCalcMonsters: 3 };
+// The fixture: 281 rows with 32 Slayer categories. 74 rows are those of 22 chosen monster pages
+// and 227 carry one of the 21 Slayer categories of stage 3a, 20 of them both (74 + 227 - 20).
+// The categories are the 11 of the chosen pages, the 18 of the 21 that are not among those, and
+// three more that rows of the 21 carry (Black Demons, Ghosts, Vampyres).
+const SMALL = { ...DEFAULT_LIMITS, minRows: 281, minCategories: 32, minCalcMonsters: 3 };
 
 // A few monsters in the shape of the calculator's file.
 const CALCULATOR = [
@@ -52,8 +55,8 @@ describe('monsters', () => {
       ['Vorkath#Post-quest', ['dragon', 'undead', 'fiery']],
     ]);
     expect(value).toEqual({ ...normaliseMonsterRows(rawMonsterRows()), attributesFrom: 'bucket' });
-    expect(value.rows).toHaveLength(74);
-    expect(value.categories).toHaveLength(11);
+    expect(value.rows).toHaveLength(281);
+    expect(value.categories).toHaveLength(32);
     // A row the bucket delivers without the field is a monster without attributes.
     expect(attributesOf(value, 'Kraken#Whirlpool')).toEqual([]);
   });
@@ -75,7 +78,7 @@ describe('monsters', () => {
     expect(attributesOf(value, 'Kraken#Whirlpool')).toBeNull();
     // Everything else is the bucket's.
     expect(value.rows.map(({ attributes, ...row }) => row)).toEqual(normaliseMonsterRows(withoutAttribute()).rows.map(({ attributes, ...row }) => row));
-    expect(value.categories).toHaveLength(11);
+    expect(value.categories).toHaveLength(32);
   });
 
   it('takes the calculator file from its mirror when the CDN fails', async () => {
@@ -99,9 +102,9 @@ describe('monsters', () => {
 
       expect(wiki.urls).toEqual([WITH_ATTRIBUTE, WITHOUT_ATTRIBUTE, CDN, MIRROR]);
       expect(value.attributesFrom).toBeNull();
-      expect(value.rows).toHaveLength(74);
+      expect(value.rows).toHaveLength(281);
       expect(value.rows.every((row) => row.attributes === null)).toBe(true);
-      expect(value.categories).toHaveLength(11);
+      expect(value.categories).toHaveLength(32);
     }
   });
 
@@ -138,11 +141,11 @@ describe('monsters', () => {
   });
 
   it('fails with too few rows or too few categories', async () => {
-    const fewRows = await failure(loadMonsters(wikiWith().http, { previous: null }, { ...SMALL, minRows: 75 }));
-    expect(fewRows.message).toBe('oldschool.runescape.wiki sent 74 monster rows, expected at least 75');
+    const fewRows = await failure(loadMonsters(wikiWith().http, { previous: null }, { ...SMALL, minRows: 282 }));
+    expect(fewRows.message).toBe('oldschool.runescape.wiki sent 281 monster rows, expected at least 282');
 
-    const fewCategories = await failure(loadMonsters(wikiWith().http, { previous: null }, { ...SMALL, minCategories: 12 }));
-    expect(fewCategories.message).toBe('oldschool.runescape.wiki sent 11 Slayer categories, expected at least 12');
+    const fewCategories = await failure(loadMonsters(wikiWith().http, { previous: null }, { ...SMALL, minCategories: 33 }));
+    expect(fewCategories.message).toBe('oldschool.runescape.wiki sent 32 Slayer categories, expected at least 33');
   });
 
   it('DEFAULT_LIMITS are the ones of §3.5, and the calculator file is asked for at its CDN first', () => {

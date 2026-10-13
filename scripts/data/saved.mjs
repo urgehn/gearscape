@@ -1,11 +1,13 @@
-// The saved wiki data of stage 2a (plan section 2): where each file lies under the root folder
-// and how its answer is unwrapped into raw rows and pages. This is the one module that knows
-// those paths. It reads; it never writes, and it never asks the wiki for anything.
+// The saved wiki data of stages 2a and 3a (section 2 of each plan): where each file lies under
+// the root folder and how its answer is unwrapped into raw rows and pages. This is the one
+// module that knows those paths. It reads; it never writes, and it never asks the wiki for
+// anything.
 //
-// The root is the stable copy made in task 0 of the plan, which lies outside the repository.
-// Nothing in the app or in a test depends on it: the tests run on the fixtures cut from it.
+// The root is the stable copy made in task 0 of the 2a plan, which lies outside the repository;
+// task 1 of the 3a plan added the folder stage-3a to it. Nothing in the app or in a test depends
+// on it: the tests run on the fixtures cut from it.
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const REVIEW = 'review-opus2-b41c/data';
@@ -13,6 +15,7 @@ const TOOLS = 'wiki-research-7f3a/dl';
 const PRICES = 'wiki-research-7f3a/v2';
 const PROGRESS = 'progress-research-7k2';
 const RUNELITE = 'rl-research-7f3a';
+const STAGE_3A = 'stage-3a/data';
 
 const USAGE = 'usage: node <script> --saved <dir>   (<dir> is the stable copy of the saved wiki data, plan section 2)';
 
@@ -57,7 +60,7 @@ export function loadSaved(root) {
     return rows;
   });
   // The pages of a MediaWiki answer that have content; a title the wiki does not have has none.
-  const wikiPages = (file) => (json(file).query?.pages ?? [])
+  const pagesOf = (answer) => (answer.query?.pages ?? [])
     .filter((page) => Array.isArray(page.revisions) && page.revisions.length > 0)
     .map((page) => {
       const [revision] = page.revisions;
@@ -68,15 +71,43 @@ export function loadSaved(root) {
         content: revision.slots.main.content,
       };
     });
+  const wikiPages = (file) => pagesOf(json(file));
+  // → Map<title, { title, timestamp, content }>. The pages of stages 2a and 3a were fetched
+  // without revision ids, so a page has none here. The lead sections were fetched without a
+  // timestamp as well; theirs is null.
+  const byTitle = (pages) => new Map(pages.map(({ title, timestamp, content }) => [title, { title, timestamp, content }]));
+  // Whether a file is there that exists only once someone has fetched it (3a plan, question Q1).
+  const isSaved = (file) => existsSync(path.join(root, file));
 
-  // The gear-table pages were fetched without revision ids, so a page has none here.
-  const pages = new Map();
-  for (const file of [0, 1, 2, 3].map((n) => `${REVIEW}/recpages_${n}.json`)) {
-    for (const { title, timestamp, content } of wikiPages(file)) pages.set(title, { title, timestamp, content });
-  }
+  const pages = byTitle([0, 1, 2, 3].flatMap((n) => wikiPages(`${REVIEW}/recpages_${n}.json`)));
 
   const [itemSetPage] = wikiPages('plan-2a/data/itemsets_0.json');
   if (!itemSetPage) throw new Error(`saved data: ${path.join(root, 'plan-2a/data/itemsets_0.json')} holds no page`);
+
+  // The four answers of stage 3a, whole. The cutter of the Slayer fixtures writes its files in
+  // the shape they were fetched in, so they are handed on as they are, under `fetched`.
+  const taskListFile = `${STAGE_3A}/slayertask_pages.json`;
+  const fetched = {
+    // The wiki's list of all pages under "Slayer task/".
+    taskList: json(taskListFile),
+    taskPages: [0, 1].map((n) => json(`${STAGE_3A}/stpages_${n}.json`)),
+    sourcePages: json(`${STAGE_3A}/docs_0.json`),
+    leadPages: json(`${STAGE_3A}/leads_0.json`),
+  };
+  const taskList = fetched.taskList.query?.allpages;
+  if (!Array.isArray(taskList)) throw new Error(`saved data: ${path.join(root, taskListFile)} has no list of pages`);
+
+  // The exporter's table of task names: "id=Name" lines below comment lines that begin with '#'.
+  const namesFile = `${STAGE_3A}/ade_slayer_task_names.properties`;
+  const exporterTaskNames = text(namesFile).split(/\r?\n/).flatMap((line, i) => {
+    if (line.trim() === '' || line.startsWith('#')) return [];
+    const name = /^-?\d+=(.+)$/.exec(line)?.[1].trim();
+    if (!name) throw new Error(`saved data: ${path.join(root, namesFile)}: line ${i + 1} is no "id=Name" line`);
+    return [name];
+  });
+
+  const itemPagesFile = `${STAGE_3A}/bane_0.json`;
+  const attributesFile = `${STAGE_3A}/mon_attr.json`;
 
   return {
     pages,
@@ -99,5 +130,26 @@ export function loadSaved(root) {
     // the task names of its Slayer plugin.
     chatCommandsSource: text(`${RUNELITE}/ChatCommandsPlugin.java`),
     rlTaskNames: json(`${REVIEW}/rl_task_names.json`),
+
+    // Stage 3a. The titles of the 85 Slayer task pages, in the order of the list answer, and the
+    // wikitext of the 69 of them that have no gear table (the other 16 are among `pages`).
+    taskTitles: taskList.map((page) => page.title),
+    taskPages: byTitle(fetched.taskPages.flatMap(pagesOf)),
+    // Template docs and the pages the curated tables were read from, "Slayer equipment" among them.
+    sourcePages: byTitle(pagesOf(fetched.sourcePages)),
+    // The lead sections of the monster and item pages the required-items rows name. A page
+    // stands under the title the wiki answered with; `leadRedirects` names the asked titles
+    // that led to another one.
+    leadPages: byTitle(pagesOf(fetched.leadPages)),
+    leadRedirects: (fetched.leadPages.query?.redirects ?? []).map(({ from, to }) => ({ from, to })),
+    fetched,
+    // The task names of the Account Data Exporter, in the order of its file, and the source of
+    // RuneLite's Slayer plugin.
+    exporterTaskNames,
+    slayerPluginSource: text(`${STAGE_3A}/rl_SlayerPlugin.java`),
+    // The two answers of question Q1, each null until its file is saved: the item pages as a
+    // Map<title, { title, revid, timestamp, content }>, and the monster rows with `attribute`.
+    itemPages: isSaved(itemPagesFile) ? new Map(wikiPages(itemPagesFile).map((page) => [page.title, page])) : null,
+    monsterRowsWithAttributes: isSaved(attributesFile) ? bucket(attributesFile) : null,
   };
 }

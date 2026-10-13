@@ -181,6 +181,24 @@ describe('orderVariants', () => {
     expect(ids(orderVariants([pureRoom, room, speedrun, plain]))).toEqual(['plain', 'speedrun', 'room', 'pure room']);
   });
 
+  it('orderVariants: a table for one part of a fight is not first while a whole table for everyone exists', () => {
+    // The Nightmare with the mid bank. "Totems" lists the Trident of the Seas the bank holds in
+    // row 5; "Melee" is worn with a whip the wiki does not list for it. Until "totems" was a
+    // special-purpose word the found listed weapon put "Totems" first, a table for the four
+    // totems of the fight.
+    const totems = summary('totems', { special: true, coverage: 0.304, filled: 5, weapon: { name: 'Trident of the seas', wikiRow: 5 } });
+    const melee = summary('melee', { coverage: 0.349, filled: 8, weapon: { name: 'Abyssal whip', wikiRow: null } });
+
+    expect(ids(orderVariants([totems, melee]))).toEqual(['melee', 'totems']);
+    // Not for want of coverage either: a part of a fight that the bank fits better stays behind.
+    const fitted = { ...totems, coverage: 0.9, filled: 10 };
+    expect(ids(orderVariants([fitted, melee]))).toEqual(['melee', 'totems']);
+    // Where every table is for one phase (the Abyssal Sire) nothing is reordered among them.
+    const phase1 = summary('phase 1', { special: true, coverage: 0.4, weapon: { name: 'Abyssal whip', wikiRow: 3 } });
+    const phase2 = summary('phase 2', { special: true, coverage: 0.6, weapon: { name: 'Abyssal whip', wikiRow: 4 } });
+    expect(ids(orderVariants([phase1, phase2]))).toEqual(['phase 2', 'phase 1']);
+  });
+
   it('an unmet requirement sorts last, an unknown one does not', () => {
     const best = summary('best', { coverage: 0.9, requires: [{ text: 'Desert Treasure I', status: 'unmet' }] });
     const unknown = summary('unknown', { coverage: 0.8, requires: [{ text: 'Desert Treasure I', status: 'unknown' }] });

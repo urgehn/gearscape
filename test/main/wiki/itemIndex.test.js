@@ -8,8 +8,10 @@ import { buildWikiItemIndex, normaliseItemRows } from '../../../src/shared/items
 import { rawItemRows } from '../../shared/setup/data.js';
 import { fakeWiki } from './fakeWiki.js';
 
-// The slice: 1867 raw rows; 47 of them have no numeric id, which leaves 1820 rows with 1819 ids.
-const SMALL = { ...DEFAULT_LIMITS, pageSize: 700, minRows: 1820, minIds: 1819 };
+// The slice: 1964 raw rows (the 1867 of stage 2a and 97 for the gear pages and the extra names
+// of stage 3a); 49 of them have no numeric id, which leaves 1915 rows. They have 1914 ids: the
+// two versions of the Keris partisan of amascut share one.
+const SMALL = { ...DEFAULT_LIMITS, pageSize: 700, minRows: 1915, minIds: 1914 };
 const SELECT = "bucket('infobox_item').select('page_name','page_name_sub','item_name','item_id','version_anchor','default_version','tradeable')";
 
 const wikiWith = (rows = rawItemRows(), options = {}) => fakeWiki({ buckets: { infobox_item: rows }, ...options });
@@ -30,15 +32,15 @@ describe('item-index', () => {
 
     const value = await loadItemIndex(wiki.http, { previous: null }, SMALL);
 
-    // 1867 rows in pages of 700: 700 + 700 + 467.
+    // 1964 rows in pages of 700: 700 + 700 + 564.
     expect(wiki.urls).toEqual([
       bucketUrl(`${SELECT}.limit(700).run()`),
       bucketUrl(`${SELECT}.limit(700).offset(700).run()`),
       bucketUrl(`${SELECT}.limit(700).offset(1400).run()`),
     ]);
     expect(value).toEqual(normaliseItemRows(rawItemRows()));
-    expect(value.stats).toEqual({ raw: 1867, noId: 47, nonNumeric: 47 });
-    expect(value.rows).toHaveLength(1820);
+    expect(value.stats).toEqual({ raw: 1964, noId: 49, nonNumeric: 49 });
+    expect(value.rows).toHaveLength(1915);
     expect(value.rows.find((row) => row.ids.includes(2434))).toEqual({
       page: 'Prayer potion', sub: 'Prayer potion#(4)', name: 'Prayer potion(4)', ids: [2434], anchor: '4 dose', isDefault: true, tradeable: true,
     });
@@ -54,7 +56,7 @@ describe('item-index', () => {
     const value = await loadItemIndex(wiki.http, { previous: { rows: [], stats: {} } }, { ...SMALL, pageSize: 5000 });
 
     expect(wiki.urls).toEqual([bucketUrl(`${SELECT}.limit(5000).run()`)]);
-    expect(value.rows).toHaveLength(1820);
+    expect(value.rows).toHaveLength(1915);
   });
 
   it('fails without the anchors, with too few rows, on an error field', async () => {
@@ -69,10 +71,10 @@ describe('item-index', () => {
       'oldschool.runescape.wiki sent item rows without Shark as item 385',
     );
 
-    const fewRows = await failure(loadItemIndex(wikiWith().http, { previous: null }, { ...SMALL, minRows: 1821 }));
-    expect(fewRows.message).toBe('oldschool.runescape.wiki sent 1820 item rows, expected at least 1821');
-    const fewIds = await failure(loadItemIndex(wikiWith().http, { previous: null }, { ...SMALL, minIds: 1820 }));
-    expect(fewIds.message).toBe('oldschool.runescape.wiki sent 1819 item ids, expected at least 1820');
+    const fewRows = await failure(loadItemIndex(wikiWith().http, { previous: null }, { ...SMALL, minRows: 1916 }));
+    expect(fewRows.message).toBe('oldschool.runescape.wiki sent 1915 item rows, expected at least 1916');
+    const fewIds = await failure(loadItemIndex(wikiWith().http, { previous: null }, { ...SMALL, minIds: 1915 }));
+    expect(fewIds.message).toBe('oldschool.runescape.wiki sent 1914 item ids, expected at least 1915');
 
     const refusing = fakeWiki();
     expect((await failure(loadItemIndex(refusing.http, { previous: null }, SMALL))).message).toBe('oldschool.runescape.wiki refused the bucket query');
