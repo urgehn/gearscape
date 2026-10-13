@@ -126,12 +126,14 @@ describe('invariants', () => {
     });
   }
 
-  it('what a fill calls the highest is the highest among everything found for the slot', () => {
-    // "Highest {metric} found in your synced bank ({value})" is said of the bank, not of the
-    // items that may fill the slot: the value is the most that any item found for the slot has
-    // of that bonus, whether it is a piece of a set, task headgear, or on the slot's own wiki
-    // list. Worked out here from ownership.inSlot() and the equipment rows alone. Ammunition
-    // is compared with ammunition of its kind; a broken copy has no bonus to speak of.
+  it('a fill is the best item the setup can use, and what it is called the highest of, it is', () => {
+    // "Highest {metric} among the items found in your synced bank that this setup can use
+    // ({value})" is said of the items that may fill the slot, not of the whole bank. Worked out
+    // here from ownership.inSlot(), the wiki lists of the variant and the equipment rows alone.
+    // An item the setup can plainly use: found for the slot, not broken, not on the slot's own
+    // wiki lists, no piece of a set and with no row of the condition table. (What a row of that
+    // table allows hangs on the task and the monsters; checkSetup rule 9c asks the walk itself.)
+    // Ammunition is compared with ammunition of its kind.
     const valueOf = {
       'strength bonus': (row) => row.bonuses.str,
       'ranged strength': (row) => row.bonuses.ranged_str,
@@ -146,11 +148,14 @@ describe('invariants', () => {
       if (!weaponRow) return Math.max(...types.map((type) => row.offensive[type]));
       return row.offensive[types.reduce((best, type) => (weaponRow.offensive[type] > weaponRow.offensive[best] ? type : best))];
     };
+    const listedFor = (variant, slot) => new Set((slot === 'weapon' ? ['weapon', 'twoHanded'] : [slot])
+      .flatMap((list) => altsIn(variant.gear.slots[list] ?? []))
+      .flatMap((alt) => alt.ref.itemIds));
 
     const seen = new Map();
     let fills = 0;
-    let topped = 0;
-    for (const { ctx, result, where } of goldenSetups()) {
+    let toppedByOther = 0;
+    for (const { ctx, call, result, where } of goldenSetups()) {
       const weapon = result.slots.weapon.pick;
       const weaponRow = weapon === null ? null : index().equipmentFor(weapon.ownedId);
       for (const slot of WORN_SLOTS) {
@@ -161,27 +166,36 @@ describe('invariants', () => {
         expect(read, `${where}, ${slot}: ${metric}`).toBeTypeOf('function');
 
         const worn = index().equipmentFor(pick.ownedId);
+        const listed = listedFor(call.variant, slot);
         const found = ctx.ownership.inSlot(slot)
           .filter((id) => index().versionClass(id) !== 'broken')
-          .map((id) => index().equipmentFor(id))
-          .filter((row) => slot !== 'ammo' || ammoKindOf(row) === ammoKindOf(worn));
+          .filter((id) => slot !== 'ammo' || ammoKindOf(index().equipmentFor(id)) === ammoKindOf(worn));
+        const usable = found.filter((id) => !listed.has(id) && conditionIndex().setOf(id) === null && conditionIndex().rowsOf(id).length === 0);
+
+        // The worn item is one of them, or one that a row of the condition table lets through.
+        expect(listed.has(pick.ownedId), `${where}, ${slot}: ${pick.name} is on the list`).toBe(false);
+        expect(conditionIndex().setOf(pick.ownedId), `${where}, ${slot}: ${pick.name}`).toBeNull();
+        if (conditionIndex().isTaskHeadgear(pick.ownedId)) expect(result.context.onTask, `${where}, ${slot}: ${pick.name}`).toBe(true);
+        // It has the value it is said to have, and nothing the setup can plainly use has more.
         expect(read(worn), `${where}, ${slot}: ${pick.name}`).toBe(value);
-        expect(Math.max(...found.map(read)), `${where}, ${slot}: ${pick.name}, ${metric}`).toBe(value);
-        expect(value, `${where}, ${slot}`).toBeGreaterThan(0);
+        expect(Math.max(value, ...usable.map((id) => read(index().equipmentFor(id)))), `${where}, ${slot}: ${pick.name}, ${metric}`).toBe(value);
+        // Never a penalty that is called the highest.
+        expect(value, `${where}, ${slot}`).toBeGreaterThanOrEqual(0);
         fills += 1;
         seen.set(metric, (seen.get(metric) ?? 0) + 1);
-        // How often an item that may not fill the slot has more of what the comparison asks first.
-        if (found.some((row) => row !== worn && Object.values(row.defensive).reduce((sum, each) => sum + each, 0) > Object.values(worn.defensive).reduce((sum, each) => sum + each, 0))) topped += 1;
+        // How often something found for the slot that the setup cannot use has more of the bonus
+        // that is named: the cases the wording "that this setup can use" is there for.
+        if (found.some((id) => read(index().equipmentFor(id)) > value)) toppedByOther += 1;
       }
     }
     // Not vacuous: thousands of fills, every bonus the comparison knows among them but the
-    // melee attack bonus (no fill of these pages is worn for it; fill.test.js has it), and many
-    // where another item found for the slot has more defence than the one that is worn.
+    // melee attack bonus (no fill of these pages is worn for it; fill.test.js has it), and
+    // some where an item the setup cannot use has more of the bonus than the one that is worn.
     expect(fills).toBeGreaterThan(2000);
     expect([...seen.keys()].sort()).toEqual([
       'magic attack', 'magic damage', 'prayer bonus', 'ranged attack', 'ranged strength', 'strength bonus', 'total defence bonus',
     ]);
-    expect(topped).toBeGreaterThan(100);
+    expect(toppedByOther).toBeGreaterThan(50);
   });
 
   it('inventories keep 28 cells in wiki order and no count exceeds the bank', () => {
@@ -557,12 +571,18 @@ describe('invariants', () => {
     // 9a. A fill that the slot's own list names: the leathertop stands in row 4 of the body list.
     expect(crossbow((result) => { result.slots.body.reason = reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged attack', value: 30 }); }))
       .toEqual(some(/^body: Karil's leathertop fills the slot although the wiki's list for it names the item/));
-    // 9c. A fill that is called the highest while another helm found in the bank has more: the
-    // mid bank's Proselyte sallet fills the head (prayer bonus 4); Dharok's helm has defences of 187.
-    expect(crossbow((result) => { result.slots.head.reason = reason('FILL_STAT', { basis: 'slotStat', metric: 'total defence bonus', value: 74 }); }))
-      .toEqual(some(/^head: Proselyte sallet is said to have the highest total defence bonus found \(74\), and Dharok's helm has 187/));
+    // 9c. A fill that is called the highest while another helm the setup can use has more: the
+    // mid bank's Helm of Neitiznot fills the head (defences 127, prayer bonus 3); the Proselyte
+    // sallet has a prayer bonus of 4. Dharok's helm (defences 187) is no helm the setup can use.
+    expect(crossbow((result) => { result.slots.head.reason = reason('FILL_STAT', { basis: 'slotStat', metric: 'prayer bonus', value: 3 }); }))
+      .toEqual(some(/^head: Helm of Neitiznot is said to have the highest prayer bonus among what this setup can use \(3\), and Proselyte sallet has 4/));
     expect(crossbow((result) => { result.slots.head.reason = reason('FILL_STAT', { basis: 'slotStat', metric: 'prayer bonus', value: 5 }); }))
-      .toEqual(some(/^head: Proselyte sallet has a prayer bonus of 4, not 5/));
+      .toEqual(some(/^head: Helm of Neitiznot has a prayer bonus of 3, not 5/));
+    // A fill with an item the setup cannot use: Dharok's helm, a piece of a set that is not worn.
+    expect(crossbow((result) => {
+      result.slots.head.pick = { ...result.slots.head.pick, ownedId: 4716, name: "Dharok's helm" };
+      result.slots.head.reason = reason('FILL_STAT', { basis: 'slotStat', metric: 'total defence bonus', value: 187 });
+    })).toEqual(some(/^head: Dharok's helm fills the slot although this setup cannot use it/));
     expect(crossbow((result) => { result.slots.head.reason = reason('FILL_STAT', { basis: 'slotStat', metric: 'defence', value: 74 }); }))
       .toEqual(some(/^head: "defence" is no bonus a fill is worn for/));
     // 9b. "Fits your synced bank best" of a bank that is not known, and a note about the bank

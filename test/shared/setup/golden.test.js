@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { buildSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { orderVariants } from '../../../src/shared/setup/coverage.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
-import { reason } from '../../../src/shared/setup/reasons.js';
+import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import {
   accountWith,
   activity,
@@ -76,9 +76,9 @@ describe('golden', () => {
     expect(worn(result)).toEqual({
       weapon: ['Rune crossbow', 5],
       shield: ['Anti-dragon shield', 2],
-      // No helm of the list is found. Of the bank's helms that may fill the slot, the Proselyte
-      // sallet is the one that has the highest of a bonus among all helms found (see below).
-      head: ['Proselyte sallet', null],
+      // No helm of the list is found. Of the bank's helms that the setup can use, the Helm of
+      // Neitiznot is the best by the ordered bonuses (see below).
+      head: ['Helm of Neitiznot', null],
       cape: ["Ava's accumulator", 3],
       neck: ['Salve amulet(ei)', 1],
       ammo: ['Ruby bolts (e)', 2],
@@ -91,14 +91,16 @@ describe('golden', () => {
     });
     // 3·0.2 + head 0.05 + neck 1 + cape 0.6 + body 0.4 + legs 0.4 + shield 0.8 + hands 0.8
     // + ammo 0.5·0.8 + feet 0.75·0.05 + ring 0.75·0.05 = 5.125 of 12.
-    // What is said of the helm is true of every helm found in the bank, not only of those that
-    // may fill the slot. The Helm of Neitiznot stands first by the comparison (no ranged
-    // penalty), and is the highest in nothing: the Slayer helmet (i), task-only, has ranged
-    // attack 3; the Proselyte sallet prayer 4 against its 3; Dharok's helm, a piece of a set,
-    // defences 187 against its 127. The sallet's prayer bonus is the highest found.
-    expect(result.slots.head.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'prayer bonus', value: 4 }));
+    // The Helm of Neitiznot stands first by the comparison (no ranged penalty; the Proselyte
+    // sallet has prayer 4 against its 3, and ranged attack −3). What is said of it is said of
+    // the helms this setup can use: it has the highest defences of them, 127. The Slayer helmet
+    // (i), task-only, and Dharok's helm (defences 187), a piece of a set, are found too and can
+    // not be used here.
+    expect(result.slots.head.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'total defence bonus', value: 127 }));
+    expect(reasonSentence(result.slots.head.reason)).toBe(
+      "Not on the wiki's list for this setup. Highest total defence bonus among the items found in your synced bank that this setup can use (127).",
+    );
     const helms = contextFor(ofBank('mid')).ownership.inSlot('head').map((id) => index().equipmentFor(id));
-    expect(Math.max(...helms.map((helm) => helm.bonuses.prayer))).toBe(4);
     expect(helms.map((helm) => helm.name)).toEqual(expect.arrayContaining(['Helm of Neitiznot', "Dharok's helm", 'Slayer helmet (i)', 'Proselyte sallet']));
     expect(result.slots.feet.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged attack', value: 3 }));
     expect(result.slots.ring.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged attack', value: 4 }));
@@ -205,8 +207,8 @@ describe('golden', () => {
     expect(worn(setupFor('Zulrah/Strategies', 'Ranged', 'mid'))).toEqual({
       weapon: ['Toxic blowpipe', 1],
       shield: null,
-      // A fill: the helm found with the highest prayer bonus, as on Vorkath "Ranged".
-      head: ['Proselyte sallet', null],
+      // A fill: the best helm the setup can use, as on Vorkath "Ranged".
+      head: ['Helm of Neitiznot', null],
       cape: ["Ava's accumulator", 3],
       neck: ['Amulet of fury', 3],
       ammo: ['Holy blessing', null],

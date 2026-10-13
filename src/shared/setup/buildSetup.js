@@ -19,7 +19,7 @@ import { WORN_SLOTS } from './gearCell.js';
 import { annotateInventory, checkInventory } from './inventory.js';
 import { checkReason, reason, reasonSentence } from './reasons.js';
 import { exampleLoadouts, recommendedSlots } from './recommended.js';
-import { selectSlots } from './select.js';
+import { fillCandidates, selectSlots } from './select.js';
 import { ammoKindOf, weaponFacts } from './weapons.js';
 
 const MODES = ['bank', 'recommended'];
@@ -360,26 +360,26 @@ export function checkSetup(result, ctx, call) {
     }
   }
 
-  // 9c. What a fill is said to have the highest of, it has, and nothing found for the slot
-  // has more of it: the sentence speaks of the bank, not of what may fill the slot. A broken
-  // copy has no bonus to speak of, and ammunition is compared with ammunition of its kind.
+  // 9c. A fill is an item the setup can use, it has what it is said to have the highest of,
+  // and no other item the setup can use has more of it: the sentence speaks of those items,
+  // not of the whole bank. Ammunition is compared with ammunition of its kind.
+  const inHand = weapon === null ? null : { id: weapon.ownedId, row: weaponRow };
   for (const [name, pick] of picked) {
     const { code, params } = slots[name].reason ?? {};
     if (code !== 'FILL_STAT' || params?.basis !== 'slotStat') continue;
     const read = slotMetric(params.metric, weaponRow);
     const worn = rowOf(pick);
+    const usable = [...fillCandidates(ctx, call, name, inHand).keys()].filter((row) => name !== 'ammo' || ammoKindOf(row) === ammoKindOf(worn));
     if (read === null) {
       fault(name, `"${params.metric}" is no bonus a fill is worn for`);
+    } else if (!usable.includes(worn)) {
+      fault(name, `${pick.name} fills the slot although this setup cannot use it`);
     } else if (read(worn) !== params.value) {
       fault(name, `${pick.name} has a ${params.metric} of ${read(worn)}, not ${params.value}`);
     } else {
-      const found = ownership.inSlot(name)
-        .filter((id) => index.versionClass(id) !== 'broken')
-        .map((id) => index.equipmentFor(id))
-        .filter((row) => name !== 'ammo' || ammoKindOf(row) === ammoKindOf(worn));
-      const most = found.reduce((best, row) => (read(row) > read(best) ? row : best), worn);
+      const most = usable.reduce((best, row) => (read(row) > read(best) ? row : best), worn);
       if (read(most) > params.value) {
-        fault(name, `${pick.name} is said to have the highest ${params.metric} found (${params.value}), and ${most.name} has ${read(most)}`);
+        fault(name, `${pick.name} is said to have the highest ${params.metric} among what this setup can use (${params.value}), and ${most.name} has ${read(most)}`);
       }
     }
   }

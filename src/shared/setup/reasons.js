@@ -56,7 +56,11 @@ const CATALOGUE = {
     index: (params) => `${NOT_ON_LIST} Estimated as the strongest {cls} weapon found in your synced bank` +
       ` (attack bonus {a}, strength bonus {s}, speed {t} ${counted(params.t, 'tick', 'ticks')}).`,
     magicOrder: `${NOT_ON_LIST} Chosen by GearScape's fixed order of magic weapons.`,
-    slotStat: `${NOT_ON_LIST} Highest {metric} found in your synced bank ({value}).`,
+    // Said of the items that may fill the slot, not of the whole bank: a piece of a set, task
+    // headgear off task and an item of the slot's own wiki list can have more. Magic damage is
+    // a percentage.
+    slotStat: (params) => `${NOT_ON_LIST} Highest {metric} among the items found in your synced bank that this setup can use` +
+      ` ({value}${params.metric === 'magic damage' ? '%' : ''}).`,
   })],
   REQUIRED: ['RULE', 'info', 'against strength', '', by('strength', {
     required: 'Required against {against}.',

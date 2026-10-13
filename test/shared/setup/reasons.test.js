@@ -151,7 +151,18 @@ const SENTENCES = [
   [
     'FILL_STAT',
     { basis: 'slotStat', metric: 'prayer bonus', value: 0 },
-    "Not on the wiki's list for this setup. Highest prayer bonus found in your synced bank (0).",
+    "Not on the wiki's list for this setup. Highest prayer bonus among the items found in your synced bank that this setup can use (0).",
+  ],
+  [
+    'FILL_STAT',
+    { basis: 'slotStat', metric: 'total defence bonus', value: 127 },
+    "Not on the wiki's list for this setup. Highest total defence bonus among the items found in your synced bank that this setup can use (127).",
+  ],
+  // Magic damage is a percentage, and is shown as one.
+  [
+    'FILL_STAT',
+    { basis: 'slotStat', metric: 'magic damage', value: 0.5 },
+    "Not on the wiki's list for this setup. Highest magic damage among the items found in your synced bank that this setup can use (0.5%).",
   ],
   ['REQUIRED', { against: 'Vorkath', strength: 'required' }, 'Required against Vorkath.'],
   ['REQUIRED', { against: 'Vorkath', strength: 'strong' }, 'Strongly recommended against Vorkath.'],

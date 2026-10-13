@@ -973,39 +973,45 @@ describe('select', () => {
     expect(named(worn)).toEqual([["Karil's leathertop", true]]);
   });
 
-  it('a fill is the highest found of the bonus it names, also against items that may not fill the slot', () => {
+  it('a fill is the best item the setup can use, and its sentence speaks of those items alone', () => {
     // The mid bank on a ranged table without a head list. Its helms: the Slayer helmet (i)
     // (ranged attack 3, task-only), Dharok's helm (defences 187, a piece of a set), the Helm of
     // Neitiznot (prayer 3, defences 127) and the Proselyte sallet (prayer 4, ranged attack −3).
+    // Off task the setup can use the last two (and Ahrim's hood, which lowers the ranged
+    // attack). The Helm of Neitiznot is the best of them by the ordered bonuses: no ranged
+    // penalty. It is worn, not the sallet, whose prayer bonus is one point higher.
     const table = syntheticActivity({ weapon: ['Toxic blowpipe'] });
     const mid = select(table, ofBank('mid')).slots.head;
-    expect(mid.pick).toMatchObject({ name: 'Proselyte sallet', wikiRow: null });
-    expect(mid.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'prayer bonus', value: 4 }));
-    expect(reasonSentence(mid.reason)).toBe("Not on the wiki's list for this setup. Highest prayer bonus found in your synced bank (4).");
-    // Without the set piece and the sallet in the bank the Helm of Neitiznot is the highest in
-    // the defences, and is worn for them.
+    expect(mid.pick).toMatchObject({ name: 'Helm of Neitiznot', ownedId: HELM_OF_NEITIZNOT, wikiRow: null });
+    expect(mid.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'total defence bonus', value: 127 }));
+    expect(reasonSentence(mid.reason)).toBe(
+      "Not on the wiki's list for this setup. Highest total defence bonus among the items found in your synced bank that this setup can use (127).",
+    );
+    // Dharok's helm has defences of 187 and the Slayer helmet (i) of 129. Neither can be used
+    // here, so the sentence, which speaks of what can, is true.
+    expect(mid.skipped).toEqual([]);
     const NEITIZNOT_ALONE = [TOXIC_BLOWPIPE, HELM_OF_NEITIZNOT, SLAYER_HELMET_I];
     const alone = select(table, holding(NEITIZNOT_ALONE)).slots.head;
     expect(alone.pick).toMatchObject({ ownedId: HELM_OF_NEITIZNOT });
-    // The Slayer helmet (i) has defences of 129: off task it fills nothing, and is found.
+    // The only helm the setup can use: the first bonus it has is named.
     expect(alone.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'prayer bonus', value: 3 }));
     // On task the helmet may fill the slot, and is the highest in ranged attack.
     const onTask = select(table, holding(NEITIZNOT_ALONE), { onTask: true, taskName: 'Synthetic' }).slots.head;
     expect(onTask.pick).toMatchObject({ ownedId: SLAYER_HELMET_I });
     expect(onTask.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged attack', value: 3 }));
 
-    // Ammunition is compared with what was found of its kind. The wiki lists the dragon arrows
-    // for another weapon; they are passed over, and they were found. Rune arrows (ranged
-    // strength 49) are then the highest found in nothing, and no sentence of the catalogue is
-    // true of them: the slot stays empty until the catalogue has one (question Q5 of the plan).
+    // Ammunition is compared with what the setup can use of its kind. The wiki lists the
+    // dragon arrows for another weapon; they are passed over, with the wiki's own words. The
+    // rune arrows (ranged strength 49) are the best arrows this setup can use, and are worn.
     const bow = syntheticActivity({ weapon: ['Magic shortbow (i)'], ammo: ['Dragon arrow {only if using a crossbow}'] });
     const MAGIC_SHORTBOW_I = 12788;
     const arrows = (id) => ({ id, qty: 500 });
     const weaker = select(bow, holding([MAGIC_SHORTBOW_I, arrows(DRAGON_ARROW), arrows(RUNE_ARROW)])).slots.ammo;
     expect(skips(weaker)).toEqual([['Dragon arrow', 'SKIP_CONDITION']]);
-    expect(weaker.pick).toBeNull();
-    expect(weaker.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
-    // Without the dragon arrows in the bank the rune arrows are the highest found, and are worn.
+    expect(weaker.pick).toMatchObject({ ownedId: RUNE_ARROW, wikiRow: null });
+    expect(weaker.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged strength', value: 49 }));
+    expect(reasonSentence(weaker.reason)).toBe("Not on the wiki's list for this setup. Highest ranged strength among the items found in your synced bank that this setup can use (49).");
+    // Without the dragon arrows in the bank nothing changes for the rune arrows.
     const only = select(bow, holding([MAGIC_SHORTBOW_I, arrows(RUNE_ARROW)])).slots.ammo;
     expect(only.pick).toMatchObject({ ownedId: RUNE_ARROW, wikiRow: null });
     expect(only.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged strength', value: 49 }));
@@ -1040,7 +1046,7 @@ describe('select', () => {
     // Of the five rings of the mid bank the Berserker ring alone has a strength bonus (4).
     expect(slots.ring.pick).toMatchObject({ ownedId: BERSERKER_RING, name: 'Berserker ring', wikiRow: null, wikiTier: null, rows: null });
     expect(slots.ring.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'strength bonus', value: 4 }));
-    expect(reasonSentence(slots.ring.reason)).toBe("Not on the wiki's list for this setup. Highest strength bonus found in your synced bank (4).");
+    expect(reasonSentence(slots.ring.reason)).toBe("Not on the wiki's list for this setup. Highest strength bonus among the items found in your synced bank that this setup can use (4).");
     expect(slots.ring.skipped).toEqual([]);
     // The Dharok's pieces of the bank fill nothing, and off task the Slayer helmet does not either.
     for (const slot of WORN_SLOTS) {

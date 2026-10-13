@@ -708,13 +708,18 @@ describe('fillSlot', () => {
     // Every metric makes the sentence of the catalogue.
     const result = fillSlot('hands', [gloves('Barrows gloves')], melee);
     expect(reasonSentence(reason('FILL_STAT', { basis: 'slotStat', metric: result.metric, value: result.value }))).toBe(
-      "Not on the wiki's list for this setup. Highest strength bonus found in your synced bank (12).",
+      "Not on the wiki's list for this setup. Highest strength bonus among the items found in your synced bank that this setup can use (12).",
+    );
+    // Magic damage is given in percent, and the sentence says so.
+    const magic = fillSlot('hands', [gloves('Tormented bracelet')], { cls: 'magic', weaponRow: row(TRIDENT_OF_THE_SEAS) });
+    expect(reasonSentence(reason('FILL_STAT', { basis: 'slotStat', metric: magic.metric, value: magic.value }))).toBe(
+      "Not on the wiki's list for this setup. Highest magic damage among the items found in your synced bank that this setup can use (5%).",
     );
   });
 
-  it('names a metric the row leads in', () => {
-    // The sentence says "highest … found in your synced bank": the bonus named is one no other
-    // row here has more of.
+  it('names a metric the row leads in among the candidates', () => {
+    // The sentence says "highest … among the items … that this setup can use": the bonus named
+    // is one no other candidate has more of.
     // Helm of Neitiznot: ranged attack 0, prayer 3, defences 127. Proselyte sallet: ranged attack
     // −3, prayer 4, defences 74. For a ranged setup the helm without the penalty stands first,
     // but its prayer bonus is not the highest found. It leads in the defences.
@@ -728,25 +733,30 @@ describe('fillSlot', () => {
     const level = [inline(1, {}, { prayer: 3 }), inline(2, {}, { prayer: 3 })];
     expect(fillSlot('hands', level, { cls: 'ranged', weaponRow: null })).toMatchObject({ row: level[0], metric: 'prayer bonus', value: 3 });
 
-    // A row can stand first for having no penalty and lead in nothing it has. Then the first
-    // bonus any row has above zero is named, and the row with the most of it is worn: the early
-    // bank's shields for a ranged setup are the Rune kiteshield (ranged attack −3, defences 183),
-    // the Anti-dragon shield (34) and the Mirror shield (45).
+    // A row can stand first for having no penalty and have more of nothing above zero than the
+    // others. It is worn all the same: the best row by the ordered bonuses is the one to wear
+    // (amendment 8.5). What is named is then the bonus that put it first, with the value it
+    // has there. The early bank's shields for a ranged setup are the Rune kiteshield (ranged
+    // attack −3, defences 183), the Anti-dragon shield (34) and the Mirror shield (45): the
+    // kiteshield's penalty comes before its defences.
     const shields = [named('Mirror shield'), named('Anti-dragon shield'), named('Rune kiteshield')];
     expect(shields.map((shield) => shield.offensive.ranged)).toEqual([0, 0, -3]);
-    expect(fillSlot('shield', shields, ranged)).toEqual({ row: named('Rune kiteshield'), metric: 'total defence bonus', value: 183 });
+    expect(fillSlot('shield', shields, ranged)).toEqual({ row: named('Mirror shield'), metric: 'ranged attack', value: 0 });
     expect(fillSlot('shield', shields.slice(0, 2), ranged)).toEqual({ row: named('Mirror shield'), metric: 'total defence bonus', value: 45 });
     const plain = inline(1, {}, { prayer: 3 }, { stab: 5 });
     const penalised = inline(2, { ranged: -3 }, { prayer: 4 }, { stab: 9 });
-    expect(fillSlot('hands', [plain, penalised], { cls: 'ranged', weaponRow: null })).toEqual({ row: penalised, metric: 'prayer bonus', value: 4 });
+    expect(fillSlot('hands', [plain, penalised], { cls: 'ranged', weaponRow: null })).toEqual({ row: plain, metric: 'ranged attack', value: 0 });
+    // The row that is worn is always the first of the comparison, whatever is named.
+    const strong = inline(3, { ranged: 9 }, { ranged_str: 2 });
+    expect(fillSlot('hands', [plain, penalised, strong], { cls: 'ranged', weaponRow: null })).toEqual({ row: strong, metric: 'ranged strength', value: 2 });
   });
 
-  it('names a bonus that no held item of the slot has more of, candidate or not', () => {
-    // The sentence is "Highest … found in your synced bank": it is said of everything found
-    // for the slot, also of what may not fill it. Vorkath "Ranged" with the mid bank: the helms
-    // that may fill the slot are the Helm of Neitiznot (prayer 3, defences 127) and the Proselyte
-    // sallet (ranged attack −3, prayer 4, defences 74). The bank also holds Dharok's helm
-    // (defences 187), a piece of a set, which is worn with its set or not at all.
+  it('compares the candidates alone, whatever else was found for the slot', () => {
+    // The sentence speaks of the items the setup can use, which are the rows fillSlot is given.
+    // Vorkath "Ranged" with the mid bank: the helms that may fill the slot are the Helm of
+    // Neitiznot (prayer 3, defences 127) and the Proselyte sallet (ranged attack −3, prayer 4,
+    // defences 74). The bank also holds Dharok's helm (defences 187), a piece of a set, which
+    // is worn with its set or not at all: it is no row here and changes nothing.
     const ranged = { cls: 'ranged', weaponRow: row(RUNE_CROSSBOW) };
     const neitiznot = named('Helm of Neitiznot');
     const sallet = named('Proselyte sallet');
@@ -754,28 +764,17 @@ describe('fillSlot', () => {
     expect([neitiznot, sallet, dharoks].map((helm) => Object.values(helm.defensive).reduce((sum, value) => sum + value, 0))).toEqual([127, 74, 187]);
     expect([neitiznot, sallet, dharoks].map((helm) => helm.bonuses.prayer)).toEqual([3, 4, 0]);
 
-    // Among the candidates alone the helm leads in the defences, as before.
+    // The helm without the penalty stands first and leads in the defences.
     expect(fillSlot('head', [sallet, neitiznot], ranged)).toEqual({ row: neitiznot, metric: 'total defence bonus', value: 127 });
-    expect(fillSlot('head', [sallet, neitiznot], { ...ranged, held: [sallet, neitiznot] })).toEqual({ row: neitiznot, metric: 'total defence bonus', value: 127 });
-    // With Dharok's helm found, the Helm of Neitiznot is the highest in nothing. The sallet is:
-    // nothing found has more prayer bonus.
-    expect(fillSlot('head', [sallet, neitiznot], { ...ranged, held: [sallet, neitiznot, dharoks] })).toEqual({ row: sallet, metric: 'prayer bonus', value: 4 });
-    // The best candidate keeps the slot where a bonus is left that it leads in.
+    // An env that names what else was found (as F7 of the plan's section 11 once read it) is
+    // answered as one that does not: the best candidate is worn.
+    expect(fillSlot('head', [sallet, neitiznot], { ...ranged, held: [sallet, neitiznot, dharoks] })).toEqual({ row: neitiznot, metric: 'total defence bonus', value: 127 });
     expect(fillSlot('head', [neitiznot], { ...ranged, held: [neitiznot, dharoks] })).toEqual({ row: neitiznot, metric: 'prayer bonus', value: 3 });
-    // A candidate that is left out of `held` counts all the same.
-    expect(fillSlot('head', [sallet, neitiznot], { ...ranged, held: [dharoks] })).toEqual({ row: sallet, metric: 'prayer bonus', value: 4 });
 
-    // Where every bonus of every candidate is topped by an item that may not fill the slot,
-    // no candidate is "the highest found" in anything: nothing is said, and nothing is worn.
     const best = inline(1, { ranged: 9 }, { ranged_str: 2, prayer: 5 }, { stab: 50 });
     const lesser = inline(2, { ranged: 5 }, { ranged_str: 1, prayer: 1 }, { stab: 9 });
-    expect(fillSlot('hands', [lesser], { cls: 'ranged', weaponRow: null, held: [best] })).toBeNull();
-    expect(fillSlot('hands', [lesser], { cls: 'ranged', weaponRow: null, held: [lesser] })).toMatchObject({ row: lesser, metric: 'ranged strength', value: 1 });
-    // Level with such an item is still the highest.
-    const level = inline(3, { ranged: 9 }, { ranged_str: 2 });
-    expect(fillSlot('hands', [level], { cls: 'ranged', weaponRow: null, held: [best] })).toEqual({ row: level, metric: 'ranged strength', value: 2 });
-    // A held row of another slot says nothing about this one.
-    expect(fillSlot('hands', [lesser], { cls: 'ranged', weaponRow: null, held: [{ ...best, slot: 'head' }] })).toMatchObject({ row: lesser, metric: 'ranged strength' });
+    expect(fillSlot('hands', [lesser], { cls: 'ranged', weaponRow: null, held: [best] })).toEqual({ row: lesser, metric: 'ranged strength', value: 1 });
+    expect(fillSlot('hands', [lesser, best], { cls: 'ranged', weaponRow: null })).toEqual({ row: best, metric: 'ranged strength', value: 2 });
   });
 
   it('slotMetric gives the value a FILL_STAT sentence states', () => {

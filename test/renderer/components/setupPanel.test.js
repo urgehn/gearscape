@@ -191,12 +191,14 @@ describe('setupPanel (bank)', () => {
     }
     // Three of them word for word, as the sample's own reasons say them: the Rune crossbow stands
     // in row 5 of the weapon list, the Salve amulet(ei) in the only row of the neck list, and the
-    // Proselyte sallet on no row of the head list: no helm found in the bank has more prayer bonus.
+    // Helm of Neitiznot on no row of the head list: no helm the setup can use has higher defences.
     expect(rowOf(markup, 'weapon')).toContain(
       'Wiki choice 5 of 5 for this slot. Not found in your synced bank: Dragon hunter crossbow, Bow of Faerdhinen.',
     );
     expect(rowOf(markup, 'neck')).toContain('The wiki&#39;s first choice for this slot.');
-    expect(rowOf(markup, 'head')).toContain('Not on the wiki&#39;s list for this setup. Highest prayer bonus found in your synced bank (4).');
+    expect(rowOf(markup, 'head')).toContain(
+      'Not on the wiki&#39;s list for this setup. Highest total defence bonus among the items found in your synced bank that this setup can use (127).',
+    );
   });
 
   it('warnings are visible without expanding', () => {

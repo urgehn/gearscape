@@ -48,6 +48,48 @@ function setsAsked(condition) {
   return condition.of.filter((part) => part?.t === 'setComplete').map((part) => part.set);
 }
 
+const altsIn = (cells) => (Array.isArray(cells) ? cells : []).flatMap((cell) => cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts)));
+
+// Every id that an alternative of a slot's wiki lists stands for, in any part of any cell.
+function listedIdsOf(variant, slot) {
+  const ids = new Set();
+  for (const list of listsOf(slot)) {
+    for (const alt of altsIn(variant?.gear?.slots?.[list])) alt.ref.itemIds.forEach((id) => ids.add(id));
+  }
+  return ids;
+}
+
+// ctx, call: the pair of context.js; call.variant is the variant whose slot is filled.
+// slot: a worn slot. weapon: { id, row } of the weapon in hand, or null.
+// known: what a caller has worked out already, { listed?: Set<itemId>, sets?: { [setId]: setStatus } }.
+// → Map<equipment row, held id>: the held items that may fill the slot where the wiki's lists
+// leave it open. These are "the items … that this setup can use" of the FILL_STAT sentence:
+// a whole copy the account did not mark; no item the slot's own wiki list names (it was passed
+// over there for a stated reason); no piece of a set (a set is worn from the lists or not at
+// all); and no row of the condition table against it, where task headgear needs a task that
+// is known. Each row once, with the first id that is held of it. None for a skilling activity.
+export function fillCandidates(ctx, call, slot, weapon = null, known = {}) {
+  const { index, ownership, conditionIndex } = ctx;
+  const held = new Map();
+  if (call?.activity?.skilling === true) return held;
+
+  const listed = known.listed ?? listedIdsOf(call?.variant, slot);
+  const evalState = { sets: known.sets, weapon, wikiListed: false };
+  const usable = (id) => {
+    if (ownership.marked(id) || index.versionClass(id) === 'broken' || (conditionIndex?.setOf(id) ?? null) !== null) return false;
+    return (conditionIndex?.rowsOf(id) ?? []).every(({ condition }) => {
+      const answer = evaluateCondition(condition, ctx, call, evalState);
+      return condition.t === 'onTask' ? answer === 'met' : answer !== 'unmet';
+    });
+  };
+  for (const id of ownership.inSlot(slot)) {
+    if (listed.has(id) || !usable(id)) continue;
+    const row = index.equipmentFor(id);
+    if (!held.has(row)) held.set(row, id);
+  }
+  return held;
+}
+
 // ctx: the SetupContext. call: the SetupCall; the walk is for call.variant.
 // → { run(modes, explain), decideSets() }. `modes` says of every set of the condition table
 // how it stands: 'on' (worn), 'incomplete', 'notUsed' (complete, tried, and the lists were
@@ -117,18 +159,10 @@ function createWalk(ctx, call) {
     .flatMap((list) => entriesOf(list, partOf).filter((entry) => !entry.none))
     .sort((a, b) => a.row - b.row || a.tier - b.tier || WEAPON_LISTS.indexOf(a.list) - WEAPON_LISTS.indexOf(b.list));
 
-  // Every id that an alternative of a slot's wiki lists stands for, in any part of any cell.
+  // Every id that an alternative of a slot's wiki lists stands for: read once per slot.
   const listedIds = new Map();
   function idsListedFor(slot) {
-    if (!listedIds.has(slot)) {
-      const ids = new Set();
-      for (const list of listsOf(slot)) {
-        for (const entry of entriesOf(list, 'all')) {
-          if (!entry.none) entry.alt.ref.itemIds.forEach((id) => ids.add(id));
-        }
-      }
-      listedIds.set(slot, ids);
-    }
+    if (!listedIds.has(slot)) listedIds.set(slot, listedIdsOf(variant, slot));
     return listedIds.get(slot);
   }
 
@@ -246,44 +280,9 @@ function createWalk(ctx, call) {
     return { passed };
   }
 
-  // Whether a held item may fill a slot the wiki's list left open: a whole copy the account
-  // did not mark, no piece of a set (a set is worn from the lists or not at all), and no row
-  // of the condition table against it.
-  function fillable(id, state) {
-    if (ownership.marked(id) || index.versionClass(id) === 'broken' || setOf(id) !== null) return false;
-    const evalState = { sets: statuses, weapon: state.weapon, wikiListed: false };
-    return rowsOf(id).every(({ condition }) => {
-      const answer = evaluateCondition(condition, ctx, call, evalState);
-      return condition.t === 'onTask' ? answer === 'met' : answer !== 'unmet';
-    });
-  }
-
-  // The equipment rows of the held items that may fill a slot, each with the id that is held.
-  // An item the slot's wiki list names was passed over there for a stated reason, and is no fill.
-  // None at all for a skilling activity.
-  function fillRows(slot, state) {
-    const listed = idsListedFor(slot);
-    const held = new Map();
-    if (noFill) return held;
-    for (const id of ownership.inSlot(slot)) {
-      if (listed.has(id) || !fillable(id, state)) continue;
-      const row = index.equipmentFor(id);
-      if (!held.has(row)) held.set(row, id);
-    }
-    return held;
-  }
-
-  // The equipment rows of everything found for a slot that is not broken, whether it may fill
-  // the slot or not. A fill is said to have the highest of a bonus "found in your synced
-  // bank": that is said of all of these.
-  const foundRows = new Map();
-  function foundFor(slot) {
-    if (!foundRows.has(slot)) {
-      const whole = ownership.inSlot(slot).filter((id) => index.versionClass(id) !== 'broken');
-      foundRows.set(slot, [...new Set(whole.map((id) => index.equipmentFor(id)))]);
-    }
-    return foundRows.get(slot);
-  }
+  // The equipment rows of the held items that may fill a slot, each with the id that is held:
+  // the items the setup can use, of which a fill is the best.
+  const fillRows = (slot, state) => fillCandidates(ctx, call, slot, state.weapon, { listed: idsListedFor(slot), sets: statuses });
 
   // pick: { itemId, name, image, ownedId, ownedVariant, wikiRow, wikiTier, rows }
   function pickOf(found, entry = null) {
@@ -540,26 +539,18 @@ function createWalk(ctx, call) {
     // "No blessing was found" would be said of a blessing that was only not looked for.
     if (noFill) return emptySlot('noneFound', passed, state, explain);
 
-    // What is found of the kind the weapon fires (else: of blessings), fit to fill the slot or not.
-    const isKind = (row) => ammoKindOf(row) === (takes ?? 'blessing');
-    const foundOfKind = foundFor('ammo').filter(isKind);
+    // What the setup can use of the kind the weapon fires (else: of blessings).
     const held = fillRows('ammo', state);
-    const ofKind = [...held.keys()].filter(isKind);
+    const ofKind = [...held.keys()].filter((row) => ammoKindOf(row) === (takes ?? 'blessing'));
     if (takes !== null) {
+      // Ammunition is worn for its ranged strength, whatever else it has.
       const [best] = ofKind.sort((a, b) => num(b.bonuses?.ranged_str) - num(a.bonuses?.ranged_str) || a.id - b.id);
       if (!best) return emptySlot('noneFound', passed, state, explain);
-      // "Highest ranged strength found" is said of every arrow or bolt of the kind that was
-      // found. Where one that may not fill the slot has more, the other bonuses are asked.
-      const strength = num(best.bonuses?.ranged_str);
-      const filled = foundOfKind.every((row) => num(row.bonuses?.ranged_str) <= strength)
-        ? { row: best, metric: 'ranged strength', value: strength }
-        : fillSlot('ammo', ofKind, { cls: 'ranged', weaponRow: weapon.row, held: foundOfKind });
-      if (!filled) return emptySlot('nothingUseful', passed, state, explain);
-      const found = heldCopy(held.get(filled.row));
-      const primary = reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value });
+      const found = heldCopy(held.get(best));
+      const primary = reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged strength', value: num(best.bonuses?.ranged_str) });
       return slotOf({ found, reason: primary, passed, state, explain, warnings: warningsOf(found, null) });
     }
-    const filled = fillSlot('ammo', ofKind, { cls: fillClass(weapon), weaponRow: weapon.row, held: foundOfKind });
+    const filled = fillSlot('ammo', ofKind, { cls: fillClass(weapon), weaponRow: weapon.row });
     if (!filled && weaponName === null) return emptySlot('noneFound', passed, state, explain);
     if (!filled) return emptySlot('notNeeded', passed, state, explain, weaponName);
     const primary = reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value });
@@ -584,7 +575,7 @@ function createWalk(ctx, call) {
     if (noFill) return emptySlot('noneFound', hit.passed, state, explain);
 
     const held = fillRows(slot, state);
-    const filled = fillSlot(slot, [...held.keys()], { cls: fillClass(weapon), weaponRow: weapon.row, held: foundFor(slot) });
+    const filled = fillSlot(slot, [...held.keys()], { cls: fillClass(weapon), weaponRow: weapon.row });
     if (!filled) return emptySlot('nothingUseful', hit.passed, state, explain);
     const primary = reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value });
     return slotOf({ found: heldCopy(held.get(filled.row)), reason: primary, passed: hit.passed, state, explain });

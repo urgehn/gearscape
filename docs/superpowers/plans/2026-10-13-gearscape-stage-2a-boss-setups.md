@@ -399,7 +399,7 @@ Parameters per code. Sentences are the ones of §9, word for word. A list parame
 | --- | --- | --- | --- |
 | `WIKI_TOP` | | | |
 | `WIKI_RANK` | row, of, tier | betterNotFound[] | tier above 1 appends the preference sentence |
-| `FILL_STAT` | basis | other, lists, cls, a, s, t, metric, value | basis `wikiOrder` needs other, lists; `index` needs cls, a, s, t; `magicOrder` needs none; `slotStat` needs metric, value |
+| `FILL_STAT` | basis | other, lists, cls, a, s, t, metric, value | basis `wikiOrder` needs other, lists; `index` needs cls, a, s, t; `magicOrder` needs none; `slotStat` needs metric, value. The `slotStat` sentence (Q5): "… Highest {metric} among the items found in your synced bank that this setup can use ({value})."; with metric `magic damage` the value is followed by "%" |
 | `REQUIRED` | against, strength | | strength `required` \| `strong` \| `recommended` |
 | `SET_PIECE` | set | | |
 | `AMMO_FOR_WEAPON` | weapon, row, of | | |
@@ -1124,22 +1124,22 @@ export function fillWeapon(rows, env)
 // weapon); magicOrder {}. Of several rows of wildernessFirst the one with the higher magic attack comes first.
 export function fillSlot(slot, rows, env)
 // → { row, metric: string, value: number } | null
-// env: { cls: 'melee'|'ranged'|'magic'|null, weaponRow: row|null, held?: [row] }
-//   held (F7 of section 11): the rows of every item found for the slot that is not broken, also of those
-//   that may not fill it (an item of the slot's own wiki list, a piece of a set, task headgear off task).
-//   Selection passes ownership.inSlot(slot) without the broken copies; for ammunition, what is found of the
-//   kind the weapon takes. Left out, the candidates are all that was found.
+// env: { cls: 'melee'|'ranged'|'magic'|null, weaponRow: row|null }
+//   rows are the items the setup can use (fillCandidates of select.js, 5.10). Since the answer to Q5 the
+//   row is ALWAYS the best of them by the ordered bonuses of §8.5; nothing else that was found is read
+//   (the `held` of F7 is gone).
 // Only rows whose `slot` is the slot asked for compete. A cls that is none of the three ('mixed', null)
 // compares prayer and the defence bonuses. Without weaponRow a melee row counts by its own best attack type.
 // `value` is the bonus as the game shows it: magic damage in percent (equipment.json holds it in tenths of a
 // percent, so 50 is given as 5), every other bonus as the row holds it.
 // `metric` is one of 'strength bonus', 'attack bonus', 'ranged strength', 'ranged attack', 'magic damage',
 // 'magic attack', 'prayer bonus', 'total defence bonus' (the sum of the five defence bonuses; called
-// 'defence' before F7). It is a bonus that NOTHING FOUND FOR THE SLOT has more of, candidate or not (the
-// sentence says "Highest … found in your synced bank"): the first such bonus above zero of the best row;
-// when the best row leads in none, the first bonus in which a candidate does lead, and `row` is then that
-// candidate. null when the best row has no bonus above zero, and when no candidate leads in anything
-// (question Q5): the slot is then KEEP_EMPTY with why 'nothingUseful'.
+// 'defence' before F7). It is a bonus that no other ROW GIVEN has more of (the sentence says "Highest …
+// among the items found in your synced bank that this setup can use"): the first bonus above zero in which
+// the best row is the highest. Where it is the highest above zero in none (it stands first for having no
+// penalty), the first bonus in which the rows differ is named, with the value the best row has there (zero
+// or less, and the highest of the rows). null when the best row has no bonus above zero: the slot is then
+// KEEP_EMPTY with why 'nothingUseful'.
 export function slotMetric(metric, weaponRow = null) // → (row) → number, the value fillSlot states for that
 // metric; null for a name that is none of the eight. checkSetup rule 9c reads a setup's fills with it.
 
@@ -1234,6 +1234,14 @@ export function selectSlots(ctx, call, { explain = true } = {}) // → Selection
 // The class the open slots are filled for (F2, F3): variant.combatClass when it is one of the three; else
 //   labelClass(variant); else the class of the weapon in hand. With a weapon picked from a later part it is
 //   always the class of that weapon.
+export function fillCandidates(ctx, call, slot, weapon = null, known = {}) // → Map<equipment row, held id>   (Q5)
+// "The items … that this setup can use" of the FILL_STAT sentence, for one worn slot of call.variant: the
+// held items of the slot that may fill it. Not marked, not broken, no id that an alternative of the slot's
+// own wiki lists stands for (any part of any cell), no piece of a set, and no row of the condition table
+// against it (evaluated with wikiListed false; task headgear needs onTask 'met'). weapon: { id, row } of
+// the weapon in hand, or null. known: { listed?: Set<int>, sets?: { [setId]: setStatus } }, what the caller
+// has worked out already. Each row once, with the first held id of it. Empty for a skilling activity.
+// selectSlots fills from it; checkSetup rule 9c holds every fill against it.
 // With explain false, SlotBank carries pick and reason only; skipped, details, warnings and switches are
 // [] and alternative is null. Everything else of the Selection is the same for both values of explain.
 // A variant without a gear table lists nothing: every slot is then a fill or empty. With an unknown bank
@@ -1302,8 +1310,9 @@ export function checkSetup(result, ctx, call) // → [string] violations of §8.
 // call.variant gives the lists, the inventories and the combat class the Void helm rule needs. A line starts
 // with the place it is about ("ring: …", "weapon skipped: …", "notes: …", "variant reason: …",
 // "inventory 1, slot 9: …", "inventory 1 lines: …", "loadout <label>: …"). The rules of the picks (1 to 9a,
-// and 9c: a FILL_STAT of basis slotStat states the pick's own value of the bonus it names, and no unbroken
-// item found for the slot, for ammunition of the pick's kind, has more of it) are asked of a bank-mode
+// and 9c: a FILL_STAT of basis slotStat is worn by an item of fillCandidates(), states the pick's own
+// value of the bonus it names, and no other of those items, for ammunition of the pick's kind, has more
+// of it) are asked of a bank-mode
 // result only. Rule 4 counts the carried special-attack weapons with the worn slots (F4). A result of Recommended mode is checked for its lists instead ("slots:
 // …", "<list>: …"): they are the lists and rows of the wiki's table, a tick stands only on a held id, and a
 // price only on an alternative that is not ticked, with a known bank, and above 0. Both modes are checked

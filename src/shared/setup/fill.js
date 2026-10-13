@@ -294,29 +294,23 @@ export function slotMetric(metric, weaponRow = null) {
   return typeof metric === 'string' && METRICS.has(metric) ? METRICS.get(metric)(weaponRow) : null;
 }
 
-// slot: a worn slot. rows: the equipment rows of the found items that may fill it; a row worn
-//   in another slot does not compete.
-// env: { cls: 'melee'|'ranged'|'magic'|null, weaponRow: the row of the picked weapon, or null,
-//        held?: the rows of every item found for the slot that is not broken, also of those
-//        that may not fill it (an item of the slot's own wiki list, a piece of a set, task
-//        headgear off task); left out, the candidates are all that was found }
+// slot: a worn slot. rows: the equipment rows of the found items that may fill it ("the items
+//   this setup can use"); a row worn in another slot does not compete.
+// env: { cls: 'melee'|'ranged'|'magic'|null, weaponRow: the row of the picked weapon, or null }
 // → { row, metric, value }: the row to wear, the bonus it is worn for and that bonus as the
 // game shows it (magic damage in percent); null when the best row has no bonus above zero:
 // nothing found would help in the slot. Ties go to the lower id.
-// The sentence made of the answer says "highest … found in your synced bank", so the bonus
-// named is one that nothing found for the slot has more of, candidate or not. That is the
-// first such bonus of the best row. A row can stand first and lead in nothing: for having no
-// penalty (a shield without bonuses before a kiteshield that lowers the ranged attack), or
-// because an item that may not fill the slot has more of everything it has. Then the first
-// bonus is named in which a candidate does lead, and that candidate is the one to wear. Where
-// no candidate leads in anything, no sentence of the catalogue is true of any of them: null.
+// The row is always the best by the ordered bonuses of the class (amendment 8.5). The sentence
+// made of the answer says "highest … among the items … that this setup can use", so the bonus
+// named is one that no other row here has more of: the first bonus above zero in which the
+// best row is the highest. A row can stand first and have more of nothing above zero than the
+// others, for having no penalty (a shield without bonuses before a kiteshield that lowers the
+// ranged attack). Then the bonus that put it first is named, with the value it has there,
+// which is the highest of the rows and is zero or less.
 export function fillSlot(slot, rows, env) {
   const names = COMPARED[env?.cls] ?? COMPARED.none;
   const valueOf = names.map((name) => slotMetric(name, env?.weaponRow));
-  const valuesOf = (row) => valueOf.map((read) => read(row));
-  const inSlot = (given) => distinct(given).filter((row) => row.slot === slot);
-
-  const values = new Map(inSlot(rows).map((row) => [row, valuesOf(row)]));
+  const values = new Map(distinct(rows).filter((row) => row.slot === slot).map((row) => [row, valueOf.map((read) => read(row))]));
   if (values.size === 0) return null;
 
   const ranked = [...values.keys()].sort((a, b) => {
@@ -325,17 +319,14 @@ export function fillSlot(slot, rows, env) {
     return at === -1 ? a.id - b.id : vb[at] - va[at];
   });
   const [best] = ranked;
-  if (!values.get(best).some((value) => value > 0)) return null;
+  const own = values.get(best);
+  if (!own.some((value) => value > 0)) return null;
 
-  const found = [...values.values(), ...inSlot(env?.held).filter((row) => !values.has(row)).map(valuesOf)];
-  const most = names.map((_, i) => Math.max(...found.map((each) => each[i])));
-  const leads = (row, i) => values.get(row)[i] > 0 && values.get(row)[i] === most[i];
-  let row = best;
-  let at = names.findIndex((_, i) => leads(best, i));
-  if (at === -1) {
-    at = names.findIndex((_, i) => ranked.some((each) => leads(each, i)));
-    if (at === -1) return null;
-    row = ranked.find((each) => leads(each, at));
-  }
-  return { row, metric: names[at], value: values.get(row)[at] };
+  const all = [...values.values()];
+  const most = names.map((_, i) => Math.max(...all.map((each) => each[i])));
+  let at = names.findIndex((_, i) => own[i] > 0 && own[i] === most[i]);
+  // The first bonus in which the rows differ is the one that decided, and the best row has
+  // the most of it. Rows that are level in everything were told apart above.
+  if (at === -1) at = names.findIndex((_, i) => all.some((each) => each[i] !== own[i]));
+  return { row: best, metric: names[at], value: own[at] };
 }
