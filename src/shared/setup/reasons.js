@@ -20,15 +20,22 @@ const has = (value) =>
   value !== undefined && value !== null && value !== '' && !(Array.isArray(value) && value.length === 0);
 
 // A sentence chosen by the value of one parameter. `sentences` maps each allowed value to its
-// sentence; a list of pairs is used where the values are not text.
+// sentence; a list of pairs is used where the values are not text. A sentence may itself be a
+// function of the parameters, where its words follow a count.
 function by(selector, sentences) {
   const pairs = Array.isArray(sentences) ? sentences : Object.entries(sentences);
-  const choose = (params) => pairs.find(([value]) => value === params[selector])?.[1] ?? null;
+  const choose = (params) => {
+    const sentence = pairs.find(([value]) => value === params[selector])?.[1] ?? null;
+    return typeof sentence === 'function' ? sentence(params) : sentence;
+  };
   return Object.assign(choose, { selector });
 }
 
 // A sentence that grows by a second one when an optional parameter has a value.
 const plus = (sentence, param, extra) => (params) => (has(params[param]) ? sentence + extra : sentence);
+
+// A word that follows a count, in the form the count asks for: "1 slot", "11 slots".
+const counted = (count, one, many) => (count === 1 ? one : many);
 
 const NOT_ON_LIST = "Not on the wiki's list for this setup.";
 const NONE_FOUND = 'None was found in your synced bank.';
@@ -46,8 +53,8 @@ const CATALOGUE = {
     (params.tier > 1 ? ' It is preference {tier} within that row.' : '')],
   FILL_STAT: ['ESTIMATE', 'info', 'basis', 'other lists cls a s t metric value', by('basis', {
     wikiOrder: `${NOT_ON_LIST} Chosen because the wiki places it above {other} on {lists} other pages' weapon lists.`,
-    index: `${NOT_ON_LIST} Estimated as the strongest {cls} weapon found in your synced bank` +
-      ' (attack bonus {a}, strength bonus {s}, speed {t} ticks).',
+    index: (params) => `${NOT_ON_LIST} Estimated as the strongest {cls} weapon found in your synced bank` +
+      ` (attack bonus {a}, strength bonus {s}, speed {t} ${counted(params.t, 'tick', 'ticks')}).`,
     magicOrder: `${NOT_ON_LIST} Chosen by GearScape's fixed order of magic weapons.`,
     slotStat: `${NOT_ON_LIST} Highest {metric} found in your synced bank ({value}).`,
   })],
@@ -112,8 +119,9 @@ const CATALOGUE = {
   AMMO_TIER_UNVERIFIED: ['RULE', 'warn', 'ammo weapon', '', 'GearScape has not checked that {weapon} can fire {ammo}.'],
 
   // 9.5 Setup-level notes and blockers
-  VARIANT_DEFAULT: ['RULE', 'info', 'filled listed', '',
-    "Shown first because it fits your synced bank best: {filled} of {listed} slots are filled from the wiki's list."],
+  VARIANT_DEFAULT: ['RULE', 'info', 'filled listed', '', (params) =>
+    `Shown first because it fits your synced bank best: {filled} of {listed} ${counted(params.listed, 'slot', 'slots')}` +
+    ` ${counted(params.filled, 'is', 'are')} filled from the wiki's list.`],
   VARIANT_USER: ['ACCOUNT', 'info', '', '', 'You chose this setup last time.'],
   VARIANT_GENERIC: ['WIKI', 'info', 'task', '',
     "The wiki has no gear table for {task}. This is the wiki's general Slayer setup."],
@@ -173,11 +181,14 @@ const CATALOGUE = {
   REQ_MET: ['ACCOUNT', 'info', 'text', '', 'Met: {text}.'],
   REQ_MISSING: ['ACCOUNT', 'block', 'text', 'have', plus('Missing: {text}.', 'have', ' You have {have}.')],
   REQ_UNKNOWN: ['ACCOUNT', 'warn', 'text', '', 'Not known: {text}.'],
-  STAT_OK: ['ACCOUNT', 'info', 'n', '', "All {n} levels the wiki's ladder recommends are met."],
+  STAT_OK: ['ACCOUNT', 'info', 'n', '', (params) => (params.n === 1
+    ? "The {n} level the wiki's ladder recommends is met."
+    : "All {n} levels the wiki's ladder recommends are met.")],
   STAT_SHORT: ['ACCOUNT', 'warn', 'skill have recommended', '',
     "{skill} {have}; the wiki's ladder recommends {recommended}."],
-  GEAR_OK: ['ACCOUNT', 'info', 'filled listed weapon row', '',
-    "{filled} of {listed} slots filled from the wiki's list, including the weapon ({weapon}, wiki choice {row})."],
+  GEAR_OK: ['ACCOUNT', 'info', 'filled listed weapon row', '', (params) =>
+    `{filled} of {listed} ${counted(params.listed, 'slot', 'slots')} filled from the wiki's list,` +
+    ' including the weapon ({weapon}, wiki choice {row}).'],
   GEAR_GAP: ['ACCOUNT', 'warn', 'variant', '', "None of the wiki's weapons for {variant} was found in your synced bank."],
   SUPPLY_MISSING: ['ACCOUNT', 'warn', 'clsText', '', `The wiki's inventory has {clsText}. ${NONE_FOUND}`],
   EXPERIENCE: ['ACCOUNT', 'info', 'kc', 'pb', plus('Kill count {kc}.', 'pb', ' Best time {pb}.')],
@@ -195,16 +206,20 @@ const CATALOGUE = {
     'Best {kind} found in your synced bank that you can use: {tool} (level {level}).'],
   KIT_TOOL_NEXT: ['WIKI', 'info', 'tool level have', '', 'Next: {tool} at level {level}. You have {have}.'],
   KIT_TOOL_NONE: ['ACCOUNT', 'warn', 'kind', '', 'No {kind} was found in your synced bank.'],
-  KIT_OUTFIT: ['ACCOUNT', 'info', 'set found total', '', '{set}: {found} of {total} pieces found in your synced bank.'],
+  KIT_OUTFIT: ['ACCOUNT', 'info', 'set found total', '', (params) =>
+    `{set}: {found} of {total} ${counted(params.total, 'piece', 'pieces')} found in your synced bank.`],
   KIT_ITEM: ['ACCOUNT', 'info', 'item found', '', by('found', [
     [true, '{item}: found in your synced bank.'],
     [false, '{item}: not found in your synced bank.'],
   ])],
-  GUIDE_COVERAGE: ['WIKI', 'info', 'page withSetups methods', '',
-    'The wiki guide {page} describes {methods} methods and gives a setup for {withSetups} of them.'],
+  GUIDE_COVERAGE: ['WIKI', 'info', 'page withSetups methods', '', (params) => {
+    if (params.methods !== 1) return 'The wiki guide {page} describes {methods} methods and gives a setup for {withSetups} of them.';
+    return `The wiki guide {page} describes {methods} method and gives ${params.withSetups === 1 ? 'a' : 'no'} setup for it.`;
+  }],
   GUIDE_NONE: ['WIKI', 'info', 'page', '', 'The wiki guide {page} gives no gear or inventory setups.'],
-  UPGRADE_IMPROVES: ['WIKI', 'info', 'n examples', '',
-    "Higher on the wiki's list than your current pick at {n} activities, for example {examples}."],
+  UPGRADE_IMPROVES: ['WIKI', 'info', 'n examples', '', (params) => (params.n === 1
+    ? "Higher on the wiki's list than your current pick at {n} activity: {examples}."
+    : "Higher on the wiki's list than your current pick at {n} activities, for example {examples}.")],
 };
 
 const words = (text) => Object.freeze(text === '' ? [] : text.split(' '));

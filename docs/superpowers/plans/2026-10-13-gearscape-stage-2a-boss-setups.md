@@ -393,7 +393,7 @@ export function checkReason(reason) // → [string] problems; [] when the reason
 export const PROVENANCE_LABELS // { WIKI: 'Wiki', RULE: 'Rule', ESTIMATE: 'Estimate', ACCOUNT: 'Your account' }
 ```
 
-Parameters per code. Sentences are the ones of §9, word for word. A list parameter is joined with ", ".
+Parameters per code. Sentences are the ones of §9, word for word. A list parameter is joined with ", ". A word that follows a count takes the form the count asks for (R3 of section 11): `STAT_OK`, `VARIANT_DEFAULT`, `GEAR_OK`, `KIT_OUTFIT`, `GUIDE_COVERAGE`, `UPGRADE_IMPROVES` and the `index` sentence of `FILL_STAT` each have a form for 1, written out in §9.
 
 | Code | Required | Optional | Notes |
 | --- | --- | --- | --- |
@@ -505,7 +505,7 @@ export function evaluateReq(req, ctx)
 //   counts only when it is exactly true.
 
 export function describeReq(req) // → string, the {text} of REQ_MET, REQ_MISSING and REQ_UNKNOWN
-//   skill → 'Slayer 85'; combat → 'Combat level 70'; qp → '32 quest points'
+//   skill → 'Slayer 85'; combat → 'Combat level 70'; qp → '32 quest points', and '1 quest point' for 1
 //   quest completed (or without a state) → the quest name; started → '<name> (started)'
 //   diary → '<Tier> <area> Diary' (a trailing " Diary" of the area is not repeated); ca → '<tier> Combat Achievements'
 //   kc → '<n> kills', and '1 kill' for n = 1; item → names joined with ' or '; gp → '<formatGp> gp'

@@ -138,6 +138,11 @@ const SENTENCES = [
   ],
   [
     'FILL_STAT',
+    { basis: 'index', cls: 'ranged', a: 8, s: 12, t: 1 },
+    "Not on the wiki's list for this setup. Estimated as the strongest ranged weapon found in your synced bank (attack bonus 8, strength bonus 12, speed 1 tick).",
+  ],
+  [
+    'FILL_STAT',
     { basis: 'magicOrder' },
     "Not on the wiki's list for this setup. Chosen by GearScape's fixed order of magic weapons.",
   ],
@@ -280,6 +285,16 @@ const SENTENCES = [
     { filled: 9, listed: 11 },
     "Shown first because it fits your synced bank best: 9 of 11 slots are filled from the wiki's list.",
   ],
+  [
+    'VARIANT_DEFAULT',
+    { filled: 1, listed: 11 },
+    "Shown first because it fits your synced bank best: 1 of 11 slots is filled from the wiki's list.",
+  ],
+  [
+    'VARIANT_DEFAULT',
+    { filled: 1, listed: 1 },
+    "Shown first because it fits your synced bank best: 1 of 1 slot is filled from the wiki's list.",
+  ],
   ['VARIANT_USER', {}, 'You chose this setup last time.'],
   [
     'VARIANT_GENERIC',
@@ -407,11 +422,18 @@ const SENTENCES = [
   ['REQ_MISSING', { text: 'Slayer 85', have: 77 }, 'Missing: Slayer 85. You have 77.'],
   ['REQ_UNKNOWN', { text: 'Hammer or Dragon warhammer' }, 'Not known: Hammer or Dragon warhammer.'],
   ['STAT_OK', { n: 5 }, "All 5 levels the wiki's ladder recommends are met."],
+  ['STAT_OK', { n: 2 }, "All 2 levels the wiki's ladder recommends are met."],
+  ['STAT_OK', { n: 1 }, "The 1 level the wiki's ladder recommends is met."],
   ['STAT_SHORT', { skill: 'Ranged', have: 70, recommended: 85 }, "Ranged 70; the wiki's ladder recommends 85."],
   [
     'GEAR_OK',
     { filled: 9, listed: 11, weapon: 'Rune crossbow', row: 3 },
     "9 of 11 slots filled from the wiki's list, including the weapon (Rune crossbow, wiki choice 3).",
+  ],
+  [
+    'GEAR_OK',
+    { filled: 1, listed: 1, weapon: 'Rune crossbow', row: 1 },
+    "1 of 1 slot filled from the wiki's list, including the weapon (Rune crossbow, wiki choice 1).",
   ],
   [
     'GEAR_GAP',
@@ -448,6 +470,7 @@ const SENTENCES = [
     { set: 'Prospector kit', found: 2, total: 4 },
     'Prospector kit: 2 of 4 pieces found in your synced bank.',
   ],
+  ['KIT_OUTFIT', { set: 'Lucky charm', found: 1, total: 1 }, 'Lucky charm: 1 of 1 piece found in your synced bank.'],
   ['KIT_ITEM', { item: 'Varrock armour 4', found: true }, 'Varrock armour 4: found in your synced bank.'],
   ['KIT_ITEM', { item: 'Varrock armour 4', found: false }, 'Varrock armour 4: not found in your synced bank.'],
   [
@@ -455,12 +478,28 @@ const SENTENCES = [
     { page: 'Mining training', withSetups: 3, methods: 12 },
     'The wiki guide Mining training describes 12 methods and gives a setup for 3 of them.',
   ],
+  [
+    'GUIDE_COVERAGE',
+    { page: 'Mining training', withSetups: 1, methods: 12 },
+    'The wiki guide Mining training describes 12 methods and gives a setup for 1 of them.',
+  ],
+  [
+    'GUIDE_COVERAGE',
+    { page: 'Mining training', withSetups: 1, methods: 1 },
+    'The wiki guide Mining training describes 1 method and gives a setup for it.',
+  ],
+  [
+    'GUIDE_COVERAGE',
+    { page: 'Mining training', withSetups: 0, methods: 1 },
+    'The wiki guide Mining training describes 1 method and gives no setup for it.',
+  ],
   ['GUIDE_NONE', { page: 'Firemaking training' }, 'The wiki guide Firemaking training gives no gear or inventory setups.'],
   [
     'UPGRADE_IMPROVES',
     { n: 7, examples: ['Vorkath', 'Zulrah'] },
     "Higher on the wiki's list than your current pick at 7 activities, for example Vorkath, Zulrah.",
   ],
+  ['UPGRADE_IMPROVES', { n: 1, examples: ['Vorkath'] }, "Higher on the wiki's list than your current pick at 1 activity: Vorkath."],
 ];
 
 const sentenceOf = (code, params) => reasonSentence(reason(code, params), { now: NOW });
@@ -554,6 +593,19 @@ describe('reasons: reasonSentence', () => {
   it('no sentence shows a hole, an unknown or an object', () => {
     for (const [code, params] of SENTENCES) {
       expect(sentenceOf(code, params), code).not.toMatch(/\{[A-Za-z0-9]+\}|undefined|null|NaN|\[object/);
+    }
+  });
+
+  // The parameters that count something. Every sentence that takes one must read as English for 1.
+  it('no sentence puts a plural word or "are" behind the count 1', () => {
+    const counts = ['n', 'filled', 'listed', 'total', 'methods', 't', 'lists'];
+    for (const [code, params] of SENTENCES) {
+      for (const name of counts.filter((count) => typeof params[count] === 'number')) {
+        const one = sentenceOf(code, { ...params, [name]: 1 });
+
+        expect(one, `${code} with ${name} 1`).not.toMatch(/(?<!\d)1 (?:levels|slots|pieces|methods|ticks|activities|lists)\b/);
+        expect(one, `${code} with ${name} 1`).not.toMatch(/\bAll 1\b|(?<!\d)1 of \d+ slots? are\b/);
+      }
     }
   });
 

@@ -502,6 +502,7 @@ describe('describeReq', () => {
     [{ t: 'skill', skill: 'hitpoints', level: 70, boostable: true }, 'Hitpoints 70'],
     [{ t: 'combat', level: 70 }, 'Combat level 70'],
     [{ t: 'qp', points: 32 }, '32 quest points'],
+    [{ t: 'qp', points: 1 }, '1 quest point'],
     [{ t: 'quest', quest: 'Dragon Slayer II', state: 'completed' }, 'Dragon Slayer II'],
     [{ t: 'quest', quest: 'Dragon Slayer II' }, 'Dragon Slayer II'],
     [{ t: 'quest', quest: 'Priest in Peril', state: 'started' }, 'Priest in Peril (started)'],

@@ -633,7 +633,7 @@ The steps of §8.3 name the primary, skip and warning codes. The others are emit
 
 ## 9. Reason catalogue
 
-Every sentence the Setup Advisor shows comes from this catalogue. The renderer fills `{params}` and escapes them; lists are joined with ", ". No other text is generated. Sentences speak of what was "found in your synced bank"; none says the user does or does not own something.
+Every sentence the Setup Advisor shows comes from this catalogue. The renderer fills `{params}` and escapes them; lists are joined with ", ". No other text is generated. Sentences speak of what was "found in your synced bank"; none says the user does or does not own something. A word that follows a count takes the form the count asks for: "1 slot is", "11 slots are", "1 tick", "1 level". The rows below write the form for several and name the form for one where the sentence changes more than that.
 
 ### 9.1 Primary pick reasons (one per slot)
 
@@ -642,7 +642,7 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 | `WIKI_TOP` | — | WIKI | info | "The wiki's first choice for this slot." |
 | `WIKI_RANK` | row, of, tier, betterNotFound[] | WIKI | info | "Wiki choice {row} of {of} for this slot. Not found in your synced bank: {betterNotFound}." Without `betterNotFound`: "Wiki choice {row} of {of} for this slot." With tier above 1, append: " It is preference {tier} within that row." |
 | `FILL_STAT` (melee or ranged weapon, `basis: 'wikiOrder'`) | other, lists | ESTIMATE | info | "Not on the wiki's list for this setup. Chosen because the wiki places it above {other} on {lists} other pages' weapon lists." |
-| `FILL_STAT` (melee or ranged weapon, `basis: 'index'`) | cls, a, s, t | ESTIMATE | info | "Not on the wiki's list for this setup. Estimated as the strongest {cls} weapon found in your synced bank (attack bonus {a}, strength bonus {s}, speed {t} ticks)." |
+| `FILL_STAT` (melee or ranged weapon, `basis: 'index'`) | cls, a, s, t | ESTIMATE | info | "Not on the wiki's list for this setup. Estimated as the strongest {cls} weapon found in your synced bank (attack bonus {a}, strength bonus {s}, speed {t} ticks)." With a speed of 1: "speed 1 tick". |
 | `FILL_STAT` (magic weapon) | — | ESTIMATE | info | "Not on the wiki's list for this setup. Chosen by GearScape's fixed order of magic weapons." |
 | `FILL_STAT` (other slot) | metric, value | ESTIMATE | info | "Not on the wiki's list for this setup. Highest {metric} found in your synced bank ({value})." |
 | `REQUIRED` | against, strength | RULE | info | strength `required`: "Required against {against}." `strong`: "Strongly recommended against {against}." `recommended`: "Recommended against {against}." |
@@ -692,7 +692,7 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 
 | Code | Params | Provenance | Severity | Sentence |
 | --- | --- | --- | --- | --- |
-| `VARIANT_DEFAULT` | filled, listed | RULE | info | "Shown first because it fits your synced bank best: {filled} of {listed} slots are filled from the wiki's list." |
+| `VARIANT_DEFAULT` | filled, listed | RULE | info | "Shown first because it fits your synced bank best: {filled} of {listed} slots are filled from the wiki's list." With one slot filled: "1 of {listed} slots is filled from the wiki's list." |
 | `VARIANT_USER` | — | ACCOUNT | info | "You chose this setup last time." |
 | `VARIANT_GENERIC` | task | WIKI | info | "The wiki has no gear table for {task}. This is the wiki's general Slayer setup." |
 | `VARIANT_REQUIRES` | requirement, status | RULE | warn | `unmet`: "This setup needs {requirement}, which your account does not have." `unknown`: "This setup needs {requirement}. GearScape does not know whether your account has it." |
@@ -738,9 +738,9 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 | `REQ_MET` | text | ACCOUNT | info | "Met: {text}." |
 | `REQ_MISSING` | text, have? | ACCOUNT | block | "Missing: {text}." For a level, append: " You have {have}." |
 | `REQ_UNKNOWN` | text | ACCOUNT | warn | "Not known: {text}." |
-| `STAT_OK` | n | ACCOUNT | info | "All {n} levels the wiki's ladder recommends are met." |
+| `STAT_OK` | n | ACCOUNT | info | "All {n} levels the wiki's ladder recommends are met." For one level: "The 1 level the wiki's ladder recommends is met." |
 | `STAT_SHORT` | skill, have, recommended | ACCOUNT | warn | "{skill} {have}; the wiki's ladder recommends {recommended}." |
-| `GEAR_OK` | filled, listed, weapon, row | ACCOUNT | info | "{filled} of {listed} slots filled from the wiki's list, including the weapon ({weapon}, wiki choice {row})." |
+| `GEAR_OK` | filled, listed, weapon, row | ACCOUNT | info | "{filled} of {listed} slots filled from the wiki's list, including the weapon ({weapon}, wiki choice {row})." ("1 of 1 slot filled" for a list of one slot.) |
 | `GEAR_GAP` | variant | ACCOUNT | warn | "None of the wiki's weapons for {variant} was found in your synced bank." |
 | `SUPPLY_MISSING` | clsText | ACCOUNT | warn | "The wiki's inventory has {clsText}. None was found in your synced bank." |
 | `EXPERIENCE` | kc, pb? | ACCOUNT | info | "Kill count {kc}." With a best time, append: " Best time {pb}." |
@@ -758,11 +758,11 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 | `KIT_TOOL_BEST` | kind, tool, level | ACCOUNT | info | "Best {kind} found in your synced bank that you can use: {tool} (level {level})." |
 | `KIT_TOOL_NEXT` | tool, level, have | WIKI | info | "Next: {tool} at level {level}. You have {have}." |
 | `KIT_TOOL_NONE` | kind | ACCOUNT | warn | "No {kind} was found in your synced bank." |
-| `KIT_OUTFIT` | set, found, total | ACCOUNT | info | "{set}: {found} of {total} pieces found in your synced bank." |
+| `KIT_OUTFIT` | set, found, total | ACCOUNT | info | "{set}: {found} of {total} pieces found in your synced bank." ("of 1 piece" for a set of one.) |
 | `KIT_ITEM` | item, found | ACCOUNT | info | Found: "{item}: found in your synced bank." Not found: "{item}: not found in your synced bank." |
-| `GUIDE_COVERAGE` | page, withSetups, methods | WIKI | info | "The wiki guide {page} describes {methods} methods and gives a setup for {withSetups} of them." |
+| `GUIDE_COVERAGE` | page, withSetups, methods | WIKI | info | "The wiki guide {page} describes {methods} methods and gives a setup for {withSetups} of them." For one method: "The wiki guide {page} describes 1 method and gives a setup for it.", or "… gives no setup for it." |
 | `GUIDE_NONE` | page | WIKI | info | "The wiki guide {page} gives no gear or inventory setups." |
-| `UPGRADE_IMPROVES` | n, examples[] | WIKI | info | "Higher on the wiki's list than your current pick at {n} activities, for example {examples}." |
+| `UPGRADE_IMPROVES` | n, examples[] | WIKI | info | "Higher on the wiki's list than your current pick at {n} activities, for example {examples}." For one activity: "Higher on the wiki's list than your current pick at 1 activity: {examples}." |
 
 ## 10. Inventory
 

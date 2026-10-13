@@ -209,7 +209,7 @@ function textOf(req) {
   switch (req?.t) {
     case 'skill': return `${SKILL_NAMES.get(req.skill) ?? capital(String(req.skill))} ${req.level}`;
     case 'combat': return `Combat level ${req.level}`;
-    case 'qp': return `${req.points} quest points`;
+    case 'qp': return req.points === 1 ? '1 quest point' : `${req.points} quest points`;
     case 'quest': return req.state === 'started' ? `${req.quest} (started)` : String(req.quest);
     case 'diary': return `${capital(String(req.tier))} ${String(req.area).replace(/\s+diary$/i, '')} Diary`;
     case 'ca': return `${req.tier} Combat Achievements`;
