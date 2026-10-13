@@ -27,12 +27,13 @@ import { DATASETS } from '../../src/main/wiki/index.js';
 import { DEFAULT_LIMITS as ITEM_LIMITS, loadItemIndex } from '../../src/main/wiki/itemIndex.js';
 import { DEFAULT_LIMITS as MONSTER_LIMITS, MONSTERS_URLS, loadMonsters } from '../../src/main/wiki/monsters.js';
 import { PRICES_BASE } from '../../src/main/wiki/prices.js';
+import { DEFAULT_LIMITS as TASK_LIMITS, loadSlayerTasks } from '../../src/main/wiki/slayerTasks.js';
 import { priceOrNull } from '../../src/shared/prices.js';
 import { loadSaved, savedRoot } from './saved.mjs';
 
 const USAGE = 'usage: node scripts/data/seed-cache.mjs --saved <dir> --out <dir>';
 
-// The six datasets of the wiki's own API, each with its loader and the limits it checks.
+// The seven datasets of the wiki's own API, each with its loader and the limits it checks.
 const WIKI_LOADERS = {
   'gear-tables': [loadGearTables, GEAR_LIMITS],
   'item-index': [loadItemIndex, ITEM_LIMITS],
@@ -40,6 +41,7 @@ const WIKI_LOADERS = {
   'boss-pages': [loadBossPages, BOSS_LIMITS],
   'money-making': [loadMoneyMaking, BOSS_LIMITS],
   'combat-achievements': [loadCombatAchievements, BOSS_LIMITS],
+  'slayer-tasks': [loadSlayerTasks, TASK_LIMITS],
 };
 
 const BUCKET_QUERY = /^bucket\('([^']+)'\)\.select\([^)]*\)\.limit\((\d+)\)(?:\.offset\((\d+)\))?\.run\(\)$/;
@@ -57,7 +59,9 @@ function savedWiki(raw) {
     money_making_guide: raw.moneyMaking,
     combat_achievement: raw.combatAchievements,
   };
-  const pages = new Map(raw.pages);
+  // The Slayer task pages that have a gear table are among the gear pages; the others were
+  // saved apart.
+  const pages = new Map([...(raw.taskPages ?? []), ...raw.pages]);
   pages.set(BOSS_PAGE_TITLES.boss, { title: BOSS_PAGE_TITLES.boss, content: raw.bossWikitext });
   pages.set(BOSS_PAGE_TITLES.ladder, { title: BOSS_PAGE_TITLES.ladder, content: raw.ladderWikitext });
   // The files that are no answer of the wiki's API, each under the first address it is asked at.
@@ -90,11 +94,19 @@ function savedWiki(raw) {
     return { batchcomplete: true, query: { pages: answered } };
   }
 
+  // The one list that was saved is that of the Slayer task pages. It fits one answer.
+  function listAnswer(params) {
+    if (!Array.isArray(raw.taskTitles)) throw new Error('the saved data has no list of the pages asked for');
+    const prefix = params.get('apprefix') ?? '';
+    return { batchcomplete: true, query: { allpages: raw.taskTitles.filter((title) => title.startsWith(prefix)).map((title) => ({ ns: 0, title })) } };
+  }
+
   async function getJson(url) {
     if (files.has(url) && files.get(url) !== null && files.get(url) !== undefined) return files.get(url);
     const { host, pathname, searchParams } = new URL(url);
     if (host === WIKI_HOST && pathname === '/api.php') {
       if (searchParams.get('action') === 'bucket') return bucketAnswer(searchParams.get('query') ?? '');
+      if (searchParams.get('action') === 'query' && searchParams.get('list') === 'allpages') return listAnswer(searchParams);
       if (searchParams.get('action') === 'query') return pagesAnswer(searchParams);
     }
     throw new Error(`the saved data has no answer for a request to ${host}`);
@@ -129,12 +141,13 @@ function sliceValues(raw) {
 
 // raw: what loadSaved() returns, or the same shape built from the test fixtures (pages as a
 // Map<title, { title, timestamp, content }>, the bucket rows, the calculator and price files,
-// the two boss pages as text; dpsMonsters may be null).
-// → { [datasetName]: value } for the ten datasets of the registry, in its order.
+// the two boss pages as text, the titles of the Slayer task pages and, as a Map like `pages`,
+// those of them that are no gear pages; dpsMonsters may be null).
+// → { [datasetName]: value } for the eleven datasets of the registry, in its order.
 // slices: the data are cuts of the real answers (the fixtures). The minimum counts of the
 // loaders are then not applied, and equipment, aliases, mapping and prices are taken in the
 // shapes their parsers return, because those parsers have minimum counts of their own.
-// now: the time the gear pages count as checked at.
+// now: the time the gear pages and the Slayer task pages count as checked at.
 export async function datasetValues(raw, { slices = false, now = Date.now() } = {}) {
   const http = savedWiki(raw);
   const context = { previous: null, now };

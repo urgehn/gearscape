@@ -501,8 +501,8 @@ describe('setupPanel', () => {
 
     // Every missing dataset by the name the Settings view gives it; one without a name by its own.
     const several = setupView('bank');
-    several.missing = ['item-index', 'prices', 'slayer-tasks'];
-    expect(draw(several)).toContain('Some wiki data is not downloaded yet: Item names, Grand Exchange prices, slayer-tasks. Parts of');
+    several.missing = ['item-index', 'prices', 'slayer-tasks', 'training-guides'];
+    expect(draw(several)).toContain('Some wiki data is not downloaded yet: Item names, Grand Exchange prices, Slayer task pages, training-guides. Parts of');
   });
 
   it('the on-task switch is drawn only where it switches something', () => {

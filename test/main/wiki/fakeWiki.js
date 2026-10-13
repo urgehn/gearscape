@@ -1,7 +1,8 @@
 // A stand-in for the wiki's API in the loader tests. It holds bucket rows and pages, reads a
 // request URL the way the wiki would, and answers in the shapes the saved answers have: a
-// bucket answer is { bucketQuery, bucket } or { error }, a page answer is the MediaWiki
-// formatversion 2 answer. Every URL asked for is recorded. Nothing here touches the network.
+// bucket answer is { bucketQuery, bucket } or { error }, a page answer and the answer to a list
+// of pages are the MediaWiki formatversion 2 answers. Every URL asked for is recorded. Nothing
+// here touches the network.
 
 export const WIKI_HOST = 'oldschool.runescape.wiki';
 
@@ -23,8 +24,10 @@ function readBucketQuery(query) {
 // redirects: { [from]: to }
 // refuse:    field names; a bucket query that selects one is answered with an error
 // revids:    false leaves the revision id out of every page answer
-// others:    { [url]: json | Error } for requests to other hosts
-export function fakeWiki({ buckets = {}, pages = [], redirects = {}, refuse = [], revids = true, others = {} } = {}) {
+// listed:    [title]: what a list of pages names, in this order; without it, the titles of `pages`
+// listCap:   the most titles one list answer holds, as a server that pages below what was asked for
+// others:    { [url]: json | Error } for requests to other hosts, or in place of an answer of this one
+export function fakeWiki({ buckets = {}, pages = [], redirects = {}, refuse = [], revids = true, listed = null, listCap = Infinity, others = {} } = {}) {
   const urls = [];
 
   function bucketAnswer(query) {
@@ -63,6 +66,18 @@ export function fakeWiki({ buckets = {}, pages = [], redirects = {}, refuse = []
     return { batchcomplete: true, query };
   }
 
+  // The pages under a prefix (list=allpages). An answer that does not hold them all names, as
+  // the wiki does, the title the next one starts at, written with underscores.
+  function listAnswer(params) {
+    const under = (listed ?? pages.map((page) => page.title)).filter((title) => title.startsWith(params.get('apprefix') ?? ''));
+    const from = params.get('apcontinue');
+    const start = from === null ? 0 : Math.max(0, under.findIndex((title) => title.replaceAll(' ', '_') === from));
+    const end = start + Math.min(Number(params.get('aplimit') ?? 10), listCap);
+    const answer = { batchcomplete: true, query: { allpages: under.slice(start, end).map((title, i) => ({ pageid: 2000 + start + i, ns: 0, title })) } };
+    if (end < under.length) answer.continue = { apcontinue: under[end].replaceAll(' ', '_'), continue: '-||' };
+    return answer;
+  }
+
   // → the JSON the request is answered with. Throws for a host that is not known here.
   function answer(url) {
     urls.push(url);
@@ -75,6 +90,7 @@ export function fakeWiki({ buckets = {}, pages = [], redirects = {}, refuse = []
     if (searchParams.get('format') !== 'json' || searchParams.get('formatversion') !== '2') throw new Error(`${host} sent text/html instead of JSON`);
     if (searchParams.get('action') === 'bucket') return bucketAnswer(searchParams.get('query') ?? '');
     if (searchParams.get('action') === 'query' && searchParams.get('prop') === 'revisions') return pagesAnswer(searchParams);
+    if (searchParams.get('action') === 'query' && searchParams.get('list') === 'allpages') return listAnswer(searchParams);
     throw new Error(`${host} answered HTTP 400`);
   }
 
@@ -82,11 +98,16 @@ export function fakeWiki({ buckets = {}, pages = [], redirects = {}, refuse = []
     urls,
     answer,
     http: { getJson: async (url) => answer(url) },
-    // The bucket queries and the page requests asked for so far, read back from the URLs.
+    // The bucket queries, the page requests and the list requests asked for so far, read back
+    // from the URLs.
     bucketQueries: () => urls.map((url) => new URL(url).searchParams.get('query')).filter((query) => query !== null),
     pageRequests: () => urls
       .map((url) => new URL(url).searchParams)
-      .filter((params) => params.get('action') === 'query')
+      .filter((params) => params.get('action') === 'query' && params.get('prop') === 'revisions')
       .map((params) => ({ content: params.get('rvprop').split('|').includes('content'), titles: params.get('titles').split('|') })),
+    listRequests: () => urls
+      .map((url) => new URL(url).searchParams)
+      .filter((params) => params.get('action') === 'query' && params.get('list') === 'allpages')
+      .map((params) => ({ prefix: params.get('apprefix'), from: params.get('apcontinue') })),
   };
 }

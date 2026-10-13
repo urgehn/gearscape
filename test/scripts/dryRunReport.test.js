@@ -34,7 +34,7 @@ const LINE = /^[A-Za-z][A-Za-z0-9 ._()-]*: -?\d+(\.\d+)?$/;
 const clean = () => ({
   datasets: {
     mapping: 4500, prices: 4200, equipment: 5400, aliases: 850, 'gear-tables': 155, 'item-index': 15663, monsters: 3275,
-    'boss-pages': 2, 'money-making': 642, 'combat-achievements': 655,
+    'boss-pages': 2, 'money-making': 642, 'combat-achievements': 655, 'slayer-tasks': 85,
   },
   pages: { aligned: 155, stale: 0, bucketOnly: 0 },
   bosses: { catalogue: 71, problems: 1, rows: 71, withSetup: 67, errors: 0 },
@@ -69,6 +69,7 @@ describe('dry run', () => {
     for (const line of lines) expect(line).toMatch(LINE);
     // Every figure the run gathers is on a line of its own.
     expect(lines).toContain('dataset gear-tables: 155');
+    expect(lines).toContain('dataset slayer-tasks: 85');
     expect(lines).toContain('pages aligned: 155');
     expect(lines).toContain('pages stale: 0');
     expect(lines).toContain('pages with bucket rows only: 0');
@@ -92,9 +93,9 @@ describe('dry run', () => {
     expect(lines).toContain('ms dataset-only build: 400.2');
     expect(lines).toContain('ms list after a new revision with the same data: 0.3');
     expect(lines).toContain('ms longest stretch between two yields: 36');
-    // 10 datasets, 3 page counts, 5 boss counts, 4 states, 1 variants, 2 setups, 3 reasons,
+    // 11 datasets, 3 page counts, 5 boss counts, 4 states, 1 variants, 2 setups, 3 reasons,
     // 2 inventories, 1 names, 10 staff counts, 2 checks, 6 times.
-    expect(lines).toHaveLength(49);
+    expect(lines).toHaveLength(50);
   });
 
   it('the report shows a figure that is not known as -1, never as a made-up count', () => {
@@ -238,6 +239,9 @@ describe('dry run', () => {
     expect(stats.requests).toBe(0);
     expect(stats.violations).toBe(0);
     expect(stats.datasets).toMatchObject({ 'gear-tables': 12, 'boss-pages': 2, equipment: fx.equipment().length, 'item-index': fx.itemRows().length });
+    // The Slayer task pages are counted by the titles of the wiki's list, with or without a text.
+    expect(stats.datasets['slayer-tasks']).toBe(85);
+    expect(Object.keys(stats.datasets)).toHaveLength(11);
     expect(stats.pages).toEqual({ aligned: 12, stale: 0, bucketOnly: 0 });
     // The boss table has 71 rows; 11 of them stand on a golden page.
     expect(stats.bosses).toMatchObject({ catalogue: 71, rows: 71, withSetup: 11, errors: 0 });

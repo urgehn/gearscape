@@ -1,8 +1,9 @@
-// Requests to the wiki's own API: bucket queries, paged, and page revisions in batches with
-// redirects mapped back to the titles asked for. Requests of one call go out one after
-// another. An answer that arrives but cannot be used is a WikiError; its message names the
-// host and never repeats text the wiki sent. loadFirstValid, for a file that has a mirror,
-// lives here too so that the registry and the loaders can both use it.
+// Requests to the wiki's own API: bucket queries, paged, page revisions in batches with
+// redirects mapped back to the titles asked for, and the list of the pages under a prefix.
+// Requests of one call go out one after another. An answer that arrives but cannot be used is
+// a WikiError; its message names the host and never repeats text the wiki sent. loadFirstValid,
+// for a file that has a mirror, lives here too so that the registry and the loaders can both
+// use it.
 
 export const WIKI_HOST = 'oldschool.runescape.wiki';
 export const WIKI_API = `https://${WIKI_HOST}/api.php`;
@@ -10,6 +11,8 @@ export const WIKI_API = `https://${WIKI_HOST}/api.php`;
 const GITHUB_RAW = 'https://raw.githubusercontent.com/';
 // The most titles the wiki takes in one request.
 const TITLES_PER_REQUEST = 50;
+// The most pages the wiki lists in one answer.
+const LIST_LIMIT = 500;
 // A title is followed through this many renames and redirects, so a circle cannot hang a load.
 const MAX_HOPS = 5;
 
@@ -81,20 +84,25 @@ export async function bucketAll(http, select, { pageSize = 5000, maxPages = 8 } 
   throw new WikiError(`${WIKI_HOST}: the bucket did not end within ${maxPages} requests of ${pageSize} rows`);
 }
 
+// The `continue` object of an answer the wiki cut off, as parameters of the next request: its
+// keys are sent along and ask for the rest of that answer.
+function continued(continuation) {
+  return Object.entries(isObject(continuation) ? continuation : {})
+    .filter(([, value]) => typeof value === 'string' || typeof value === 'number')
+    .map(([key, value]) => `&${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+    .join('');
+}
+
 // The request of amendment 3.1 for at most 50 titles: the newest revision of each page, with
 // its text (content: true) or with its id and time only. continuation: the `continue` object
-// of an answer the wiki cut off; its keys are sent along and ask for the rest of that answer.
+// of an answer the wiki cut off.
 export function pagesUrl(titles, { content, continuation = null }) {
   if (titles.length === 0 || titles.length > TITLES_PER_REQUEST) {
     throw new RangeError(`pagesUrl: 1 to ${TITLES_PER_REQUEST} titles, got ${titles.length}`);
   }
   const props = content ? ['content', 'timestamp', 'ids'] : ['ids', 'timestamp'];
-  const more = Object.entries(isObject(continuation) ? continuation : {})
-    .filter(([, value]) => typeof value === 'string' || typeof value === 'number')
-    .map(([key, value]) => `&${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
-    .join('');
   return `${WIKI_API}?action=query&prop=revisions&rvprop=${props.join('%7C')}&rvslots=main&redirects=1`
-    + `&format=json&formatversion=2&titles=${titles.map(encodeURIComponent).join('%7C')}${more}`;
+    + `&format=json&formatversion=2&titles=${titles.map(encodeURIComponent).join('%7C')}${continued(continuation)}`;
 }
 
 // One page of an answer as the loaders read it. Without a page it is a missing one.
@@ -160,4 +168,39 @@ export async function fetchPages(http, titles, { content }) {
     }
   }
   return result;
+}
+
+// The request of amendment 3.2: one list of the pages of the main namespace whose titles begin
+// with `prefix`, redirects left out, at most `limit` of them. continuation: as for pagesUrl.
+// Without a prefix the request would list every page of the wiki, so one is required.
+export function allPagesUrl(prefix, { limit = LIST_LIMIT, continuation = null } = {}) {
+  if (typeof prefix !== 'string' || prefix === '') throw new TypeError('allPagesUrl: a prefix is required');
+  if (!Number.isInteger(limit) || limit < 1 || limit > LIST_LIMIT) {
+    throw new RangeError(`allPagesUrl: a limit of 1 to ${LIST_LIMIT}, got ${String(limit)}`);
+  }
+  return `${WIKI_API}?action=query&list=allpages&apnamespace=0&apprefix=${encodeURIComponent(prefix)}&aplimit=${limit}`
+    + `&apfilterredir=nonredirects&format=json&formatversion=2${continued(continuation)}`;
+}
+
+// → [title]: the pages under `prefix`, each once, in the order of the wiki's list. A list the
+// wiki cuts off comes with a `continue` key; that is followed, one request after the other.
+// Throws a WikiError for an error answer, for one without a list, and when maxRequests
+// requests have not reached the end; a list is never returned cut short.
+export async function fetchAllPages(http, prefix, { maxRequests = 4 } = {}) {
+  const titles = new Set();
+  let continuation = null;
+  for (let request = 0; request < maxRequests; request += 1) {
+    const answer = await http.getJson(allPagesUrl(prefix, { continuation }));
+    if (isObject(answer) && answer.error !== undefined) throw new WikiError(`${WIKI_HOST} refused the request for a list of pages`, 'refused');
+    if (!isObject(answer) || !Array.isArray(answer.query?.allpages)) throw new WikiError(`${WIKI_HOST} sent an answer without a list of pages`);
+
+    for (const page of answer.query.allpages) {
+      if (isObject(page) && typeof page.title === 'string' && page.title !== '') titles.add(page.title);
+    }
+
+    if (answer.continue === undefined) return [...titles];
+    if (!isObject(answer.continue)) throw new WikiError(`${WIKI_HOST} sent only a part of the list of pages`);
+    continuation = answer.continue;
+  }
+  throw new WikiError(`${WIKI_HOST}: the list of pages did not end within ${maxRequests} requests`);
 }

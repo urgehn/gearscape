@@ -14,6 +14,7 @@ import { loadGearTables } from './gearTables.js';
 import { loadItemIndex } from './itemIndex.js';
 import { loadMonsters } from './monsters.js';
 import { PRICES_BASE, parseLatest, parseMapping } from './prices.js';
+import { loadSlayerTasks } from './slayerTasks.js';
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -76,6 +77,8 @@ export const DATASETS = {
   'boss-pages': { ttlMs: DAY_MS, client: 'wiki', load: loadBossPages },
   'money-making': { ttlMs: DAY_MS, client: 'wiki', load: loadMoneyMaking },
   'combat-achievements': { ttlMs: DAY_MS, client: 'wiki', load: loadCombatAchievements },
+  // The revision check of the task pages is daily; their list is asked for once a week.
+  'slayer-tasks': { ttlMs: DAY_MS, client: 'wiki', load: loadSlayerTasks },
 };
 
 // http serves every dataset; wikiHttp, when given, serves those with client 'wiki' instead.

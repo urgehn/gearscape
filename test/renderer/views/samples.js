@@ -226,7 +226,7 @@ export const appSettings = (overrides = {}) => ({
   ...overrides,
 });
 
-// The status of the ten datasets, in the order of the registry, each within its refresh
+// The status of the eleven datasets, in the order of the registry, each within its refresh
 // interval. The item names are fetched once a week and were fetched two days ago.
 export const datasets = () => [
   { name: 'mapping', fetchedAt: NOW - 3 * HOUR, ttlMs: DAY, error: null, stale: false },
@@ -239,6 +239,7 @@ export const datasets = () => [
   { name: 'boss-pages', fetchedAt: NOW - 3 * HOUR, ttlMs: DAY, error: null, stale: false },
   { name: 'money-making', fetchedAt: NOW - 3 * HOUR, ttlMs: DAY, error: null, stale: false },
   { name: 'combat-achievements', fetchedAt: NOW - 3 * HOUR, ttlMs: DAY, error: null, stale: false },
+  { name: 'slayer-tasks', fetchedAt: NOW - 3 * HOUR, ttlMs: DAY, error: null, stale: false },
 ];
 
 // What a dataset reports when nothing can be reached. The four that do not come from the

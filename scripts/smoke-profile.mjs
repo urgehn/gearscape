@@ -33,10 +33,13 @@ const LEVELS = {
 const OPEN_QUEST = 'Desert Treasure II - The Fallen Empire';
 
 // The fixtures in the shape scripts/data/saved.mjs hands the saved data over in: what
-// datasetValues() takes. The fixtures hold no file of the calculator's monsters.
+// datasetValues() takes. The fixtures hold no file of the calculator's monsters. Of the 85
+// Slayer task pages the wiki lists they hold eight whole, and one more among the gear pages.
 export function fixtureRaw() {
   return {
     pages: new Map(fx.GOLDEN.map((title) => [title, fx.rawPage(title)])),
+    taskTitles: fx.taskList(),
+    taskPages: new Map(fx.taskPages().map((page) => [page.title, page])),
     bucketRows: fx.rawBucketRows(),
     itemRows: fx.rawItemRows(),
     monsterRows: fx.rawMonsterRows(),
@@ -77,7 +80,7 @@ export function testAccount(bankName, at) {
   };
 }
 
-// Writes the profile into `dir`: wiki-cache/<name>.json for the ten datasets, fetched now;
+// Writes the profile into `dir`: wiki-cache/<name>.json for the eleven datasets, fetched now;
 // accounts/<id>.json for "Test Main" with the mid bank; settings.json with that account
 // selected. → { accountId, datasets: [name] }
 export async function buildSmokeProfile(dir) {

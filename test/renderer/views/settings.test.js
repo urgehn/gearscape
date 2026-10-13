@@ -205,8 +205,8 @@ describe('settings view', () => {
     });
   });
 
-  it('lists the six new datasets by their labels', () => {
-    const names = ['gear-tables', 'item-index', 'monsters', 'boss-pages', 'money-making', 'combat-achievements'];
+  it('lists the datasets of the wiki\'s own API by their labels', () => {
+    const names = ['gear-tables', 'item-index', 'monsters', 'boss-pages', 'money-making', 'combat-achievements', 'slayer-tasks'];
     const markup = card(render(settingsData({ datasets: datasets().filter((entry) => names.includes(entry.name)) })), 'Wiki data');
 
     expect([...markup.matchAll(/<tr><td>([^<]*)<\/td>/g)].map((match) => match[1])).toEqual([
@@ -216,6 +216,7 @@ describe('settings view', () => {
       'Boss requirements',
       'Money making guides',
       'Combat Achievements',
+      'Slayer task pages',
     ]);
     // No dataset of the registry is shown by its internal name.
     for (const name of names) expect(markup).not.toContain(`>${name}<`);
@@ -484,7 +485,7 @@ describe('the RuneLite section', () => {
 describe('the Wiki data section', () => {
   const rows = (markup) => [...card(markup, 'Wiki data').matchAll(/<tr><td>([^<]*)<\/td><td>([^<]*)<\/td><td class="([^"]*)">([^<]*)<\/td><\/tr>/g)].map((m) => m.slice(1));
 
-  // The six datasets of the wiki's own API, as they stand under the four of the prices and the calculator.
+  // The seven datasets of the wiki's own API, as they stand under the four of the prices and the calculator.
   const WIKI_ROWS = [
     ['Wiki gear tables', '3 h ago', 'status-ok', 'OK'],
     ['Item names', '2 d ago', 'status-ok', 'OK'],
@@ -492,6 +493,7 @@ describe('the Wiki data section', () => {
     ['Boss requirements', '3 h ago', 'status-ok', 'OK'],
     ['Money making guides', '3 h ago', 'status-ok', 'OK'],
     ['Combat Achievements', '3 h ago', 'status-ok', 'OK'],
+    ['Slayer task pages', '3 h ago', 'status-ok', 'OK'],
   ];
 
   it('lists each dataset with its age and status', () => {
@@ -545,9 +547,9 @@ describe('the Wiki data section', () => {
   });
 
   it('shows a dataset it has no label for by its name', () => {
-    const extra = [{ name: 'slayer-tasks', fetchedAt: NOW, ttlMs: 1, error: null, stale: false }];
+    const extra = [{ name: 'training-guides', fetchedAt: NOW, ttlMs: 1, error: null, stale: false }];
 
-    expect(rows(render(settingsData({ datasets: extra })))[0][0]).toBe('slayer-tasks');
+    expect(rows(render(settingsData({ datasets: extra })))[0][0]).toBe('training-guides');
   });
 
   it('has a Refresh data button, switched off while a refresh runs', () => {

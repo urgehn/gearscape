@@ -18,7 +18,7 @@ import { sectionValue } from '../../src/shared/account.js';
 import { SKILL_KEYS } from '../../src/shared/skills.js';
 import * as fx from '../shared/setup/data.js';
 
-const TEN = Object.keys(DATASETS);
+const ELEVEN = Object.keys(DATASETS);
 const FETCHED_AT = fx.FIXTURE_NOW;
 
 let dir;
@@ -34,11 +34,11 @@ afterEach(async () => {
 const readJsonFile = async (...parts) => JSON.parse(await readFile(path.join(dir, ...parts), 'utf8'));
 
 describe('seed cache', () => {
-  it('builds the ten dataset values from the fixtures', async () => {
+  it('builds the eleven dataset values from the fixtures', async () => {
     const values = await datasetValues(fixtureRaw(), { slices: true, now: FETCHED_AT });
 
-    expect(Object.keys(values)).toEqual(TEN);
-    expect(TEN).toHaveLength(10);
+    expect(Object.keys(values)).toEqual(ELEVEN);
+    expect(ELEVEN).toHaveLength(11);
 
     // Each value is what the app holds after a download of the same answers.
     expect(values.equipment).toEqual(fx.equipment());
@@ -61,15 +61,50 @@ describe('seed cache', () => {
       expect(gear.pages[title], title).toEqual({ ...fx.pageEntry(title), checkedAt: FETCHED_AT });
       expect(gear.pages[title].aligned, title).toBe(true);
     }
+
+    // The Slayer task pages: the list of the 85 titles, read at the time given, and under it the
+    // text of the pages the fixtures hold. Those are the eight task pages and the golden page
+    // "Slayer task/Trolls" (8 + 1); a title the fixtures have no page for is a page without text.
+    const tasks = values['slayer-tasks'];
+    expect(Object.keys(tasks)).toEqual(['titles', 'listAt', 'pages']);
+    expect(tasks.titles).toEqual(fx.taskList());
+    expect(tasks.listAt).toBe(FETCHED_AT);
+    expect(Object.keys(tasks.pages)).toEqual(fx.taskList());
+    const whole = [...fx.taskPages(), fx.rawPage('Slayer task/Trolls')];
+    for (const page of whole) expect(tasks.pages[page.title], page.title).toEqual({ ...page, checkedAt: FETCHED_AT, stale: false });
+    expect(Object.values(tasks.pages).filter((page) => page.content !== null).map((page) => page.title).sort()).toEqual(whole.map((page) => page.title).sort());
+    expect(whole).toHaveLength(9);
+    expect(tasks.pages['Slayer task/Zygomites']).toEqual({
+      title: 'Slayer task/Zygomites', revid: null, timestamp: null, content: null, checkedAt: FETCHED_AT, stale: false,
+    });
+  });
+
+  it('answers the list and the pages of the Slayer tasks from the saved shape', async () => {
+    // As scripts/data/saved.mjs hands the saved data over: the titles of the list, the task pages
+    // that have no gear table as a Map, and the others among the gear pages.
+    const raw = fixtureRaw();
+    expect(raw.taskTitles).toEqual(fx.taskList());
+    expect(raw.taskPages).toBeInstanceOf(Map);
+    expect([...raw.taskPages.keys()]).toEqual(fx.taskPages().map((page) => page.title));
+    expect(raw.taskPages.has('Slayer task/Trolls')).toBe(false);
+    expect(raw.pages.has('Slayer task/Trolls')).toBe(true);
+
+    // The gear tables read the same pages as before: a task page is no gear page.
+    const gear = (await datasetValues(raw, { slices: true, now: FETCHED_AT }))['gear-tables'];
+    expect([...gear.order].sort()).toEqual([...fx.GOLDEN].sort());
+
+    // Only the titles under the prefix asked for are listed.
+    const listed = (await datasetValues({ ...raw, taskTitles: ['Slayer task/Banshees', 'Slayer training', 'Slayer task/Trolls'] }, { slices: true }))['slayer-tasks'];
+    expect(listed.titles).toEqual(['Slayer task/Banshees', 'Slayer task/Trolls']);
   });
 
   it('writes one { fetchedAt, value } file per dataset', async () => {
     const values = await datasetValues(fixtureRaw(), { slices: true, now: FETCHED_AT });
 
-    expect(await writeDatasetCache(dir, values, FETCHED_AT)).toEqual(TEN);
+    expect(await writeDatasetCache(dir, values, FETCHED_AT)).toEqual(ELEVEN);
 
-    expect((await readdir(dir)).sort()).toEqual(TEN.map((name) => `${name}.json`).sort());
-    for (const name of TEN) {
+    expect((await readdir(dir)).sort()).toEqual(ELEVEN.map((name) => `${name}.json`).sort());
+    for (const name of ELEVEN) {
       const file = await readJsonFile(`${name}.json`);
       expect(Object.keys(file).sort(), name).toEqual(['fetchedAt', 'value']);
       expect(file.fetchedAt, name).toBe(FETCHED_AT);
@@ -94,6 +129,12 @@ describe('seed cache', () => {
     const raw = { ...fixtureRaw(), moneyMaking: undefined };
 
     await expect(datasetValues(raw, { slices: true })).rejects.toThrow('the saved data has no rows of the bucket asked for (money_making_guide)');
+
+    // The same for the list of the Slayer task pages. Without the task pages themselves the
+    // list still loads: a title without a page is a page without text.
+    await expect(datasetValues({ ...fixtureRaw(), taskTitles: undefined }, { slices: true })).rejects.toThrow('the saved data has no list of the pages asked for');
+    const bare = (await datasetValues({ ...fixtureRaw(), taskPages: undefined }, { slices: true }))['slayer-tasks'];
+    expect(Object.values(bare.pages).filter((page) => page.content !== null).map((page) => page.title)).toEqual(['Slayer task/Trolls']);
   });
 
   it('takes the attributes of the monsters from the calculator rows when the bucket rows have none', async () => {
@@ -154,15 +195,15 @@ describe('testAccount', () => {
 });
 
 describe('smoke profile', () => {
-  it('writes the ten datasets, one account and the settings', async () => {
+  it('writes the eleven datasets, one account and the settings', async () => {
     const before = Date.now();
     const made = await buildSmokeProfile(dir);
 
-    expect(made).toEqual({ accountId: 'rsn:test main', datasets: TEN });
+    expect(made).toEqual({ accountId: 'rsn:test main', datasets: ELEVEN });
     expect((await readdir(dir)).sort()).toEqual(['accounts', 'settings.json', 'wiki-cache']);
 
-    expect((await readdir(path.join(dir, 'wiki-cache'))).sort()).toEqual(TEN.map((name) => `${name}.json`).sort());
-    for (const name of TEN) {
+    expect((await readdir(path.join(dir, 'wiki-cache'))).sort()).toEqual(ELEVEN.map((name) => `${name}.json`).sort());
+    for (const name of ELEVEN) {
       const file = await readJsonFile('wiki-cache', `${name}.json`);
       expect(Object.keys(file).sort(), name).toEqual(['fetchedAt', 'value']);
       expect(file.fetchedAt, name).toBeGreaterThanOrEqual(before);

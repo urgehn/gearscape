@@ -219,6 +219,7 @@ function stretches() {
 function sizeOf(name, value) {
   if (!isObject(value)) return null;
   if (name === 'gear-tables') return listOf(value.order).length;
+  if (name === 'slayer-tasks') return listOf(value.titles).length;
   if (name === 'item-index' || name === 'monsters') return listOf(value.rows).length;
   if (name === 'combat-achievements') return listOf(value.tasks).length;
   if (name === 'boss-pages') return Object.values(value).filter((page) => typeof page?.content === 'string').length;

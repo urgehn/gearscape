@@ -544,25 +544,47 @@ export function bossOnTask(entry, slayerValue, lookups = null)
 ```js
 // src/main/wiki/api.js
 export function allPagesUrl(prefix, { limit = 500, continuation = null } = {})  // one list=allpages request, namespace 0, no redirects
+// As built: a TypeError for a prefix that is no text or is empty (the request would list the whole
+// wiki), a RangeError for a limit that is no whole number of 1 to 500.
 export async function fetchAllPages(http, prefix, { maxRequests = 4 } = {})     // → [title], following `continue`; WikiError as fetchPages
+// As built: each title once, in the order of the list. WikiError 'refused' for an error field; 'invalid'
+// for an answer without query.allpages, for a `continue` that is no object, and when maxRequests
+// requests have not reached the end of the list: a list is never returned cut short.
 
 // src/main/wiki/slayerTasks.js
 export const TASK_PAGE_PREFIX = 'Slayer task/'
 export const LIST_TTL_MS      // 7 days
 export const DEFAULT_LIMITS   // { minTitles: 70, minInfobox: 60 }, frozen
+export function buildSlayerTasks(titles, listAt, fetched, previous, now)   // the pure half → the dataset value
+// fetched: Map<title, page of fetchPages()> of the pages asked for with content. A title that is not in
+// it keeps the text `previous` holds for it (checkedAt: now, stale: false).
 export async function loadSlayerTasks(http, { previous = null, now = Date.now() } = {}, limits = DEFAULT_LIMITS)
 // The list is asked for when there is no previous value or its listAt is LIST_TTL_MS old; else the
 // previous titles are used. Content: without a previous value every title with content (2 requests for
 // 85 titles); else the revision check without content, then content for the titles whose revid changed
 // or that are new. A response without a revid counts as changed (§20.2).
+// As built: of a list only the titles under the prefix count (not the bare prefix), each once. The
+// previous list is used while 0 <= now - listAt < LIST_TTL_MS and it names a task page; a listAt in the
+// future or no number is asked for again, and the texts under it are kept. The revision check names
+// only the titles whose text is held with a whole-number revid; a text held without one is asked for
+// with content straight away, so a wiki that never sends a revid costs 2 requests a day, not 4.
 
-// 'slayer-tasks'   ttl 24 h, client 'wiki'
+// 'slayer-tasks'   ttl 24 h, client 'wiki', the last dataset of the registry (eleven in all)
 // { titles: [string], listAt: ms,
 //   pages: { [title]: { title, revid: int|null, timestamp: string|null, content: string|null, checkedAt: ms, stale: boolean } } }
 //   stale: the wiki no longer has the page, or the new revision has no content; the last good text is kept.
+//   As built: a stale entry is the last good one as it was, checkedAt included; it is asked for again
+//   on every load. A page that never had a text is { content: null, stale: false } and is asked for
+//   again on every load too. `pages` has a key for every title and no other, in the order of `titles`.
 //   The load fails (WikiError 'invalid') with fewer than minTitles titles or fewer than minInfobox pages
-//   whose content holds "{{Infobox Slayer"; the registry then keeps the last good copy.
+//   whose content holds "{{Infobox Slayer"; the registry then keeps the last good copy. A stale text counts.
 // Requests: 3 on a first run (list, two of content), 2 on a normal day, 3 once a week.
+
+// scripts/data/seed-cache.mjs: datasetValues(raw) reads raw.taskTitles ([title]) and raw.taskPages
+// (Map<title, page>, may be missing); a raw without taskTitles fails with "the saved data has no list
+// of the pages asked for". test/main/wiki/fakeWiki.js: options `listed` ([title] a list names, default
+// the titles of `pages`) and `listCap`; listRequests() → [{ prefix, from }]; pageRequests() counts
+// revision requests only.
 ```
 
 ### 5.6 Slayer catalogue and activities (task 6)
@@ -1265,6 +1287,8 @@ node scripts/data/build-boss-keys.mjs --saved E:\Koding\gearscape-saved-2a   →
 - `seed cache: builds the eleven dataset values from the fixtures` (was ten); `smoke profile: writes the eleven datasets, one account and the settings`.
 
 **Acceptance.** The checks, and the four dry runs (the report gains the line `dataset slayer-tasks: 85`).
+
+**As built (2026-10-14).** Over the saved data the loader runs with its own limits: 85 titles, 85 pages with text (69 from `taskPages`, 16 from the gear pages), 83 with the infobox (`Slayer task/Dragons` and `Slayer task/Giants` have none), no revision id on any of them, 0.78 MB in the cache file. The value of the fixtures (`fixtureRaw()`, and so the smoke profile) lists the 85 titles and holds the text of nine: the eight of `task-pages.json` and the golden page `Slayer task/Trolls`; the other 76 are entries with `content: null`, which is what task 6 reads for a task page the dataset has no text of. `Slayer task/Kurasks` joins them when task 15 adds the five Slayer gear pages to the profile. The loader test lists the 85 titles and gives the 75 pages the fixtures do not hold a stand-in text of two lines with the infobox. Where the code goes beyond the contract, section 5.5 says "as built". Three tests used `slayer-tasks` as their example of a dataset without a label (`datasetLabels.test.js`, `settings.test.js`, `setupPanel.test.js`); they now use `training-guides`, and the sample `datasets()` of the view tests has eleven rows.
 
 **Commit.** `feat: download the wiki's Slayer task pages`
 

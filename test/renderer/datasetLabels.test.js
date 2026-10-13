@@ -15,11 +15,16 @@ describe('datasetLabel', () => {
       'Boss requirements',
       'Money making guides',
       'Combat Achievements',
+      'Slayer task pages',
     ]);
   });
 
+  it('names the Slayer task pages', () => {
+    expect(datasetLabel('slayer-tasks')).toBe('Slayer task pages');
+  });
+
   it('shows a dataset it has no label for by its name', () => {
-    expect(datasetLabel('slayer-tasks')).toBe('slayer-tasks');
+    expect(datasetLabel('training-guides')).toBe('training-guides');
     // A name every object carries is no label either.
     expect(datasetLabel('constructor')).toBe('constructor');
     expect(datasetLabel('toString')).toBe('toString');

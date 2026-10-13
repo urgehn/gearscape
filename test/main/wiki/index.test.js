@@ -11,6 +11,7 @@ import { DATASETS, createDatasets } from '../../../src/main/wiki/index.js';
 import { DEFAULT_LIMITS as ITEM_LIMITS, loadItemIndex } from '../../../src/main/wiki/itemIndex.js';
 import { DEFAULT_LIMITS as MONSTER_LIMITS, loadMonsters } from '../../../src/main/wiki/monsters.js';
 import { PRICES_BASE } from '../../../src/main/wiki/prices.js';
+import { DEFAULT_LIMITS as TASK_LIMITS, loadSlayerTasks } from '../../../src/main/wiki/slayerTasks.js';
 import {
   GOLDEN,
   bossWikitext,
@@ -21,6 +22,8 @@ import {
   rawMoneyMaking,
   rawMonsterRows,
   rawPage,
+  taskList,
+  taskPages,
 } from '../../shared/setup/data.js';
 import { fakeWiki } from './fakeWiki.js';
 
@@ -29,8 +32,8 @@ const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
 
 const WIKI_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../src/main/wiki');
-// The six datasets that come from the wiki's own API, in the order of the registry.
-const WIKI_NAMES = ['gear-tables', 'item-index', 'monsters', 'boss-pages', 'money-making', 'combat-achievements'];
+// The seven datasets that come from the wiki's own API, in the order of the registry.
+const WIKI_NAMES = ['gear-tables', 'item-index', 'monsters', 'boss-pages', 'money-making', 'combat-achievements', 'slayer-tasks'];
 
 // Same shape as createCache() in src/main/cache.js, kept in memory.
 function fakeCache(initial = {}) {
@@ -645,6 +648,7 @@ describe('createDatasets: status and events', () => {
       { name: 'boss-pages', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
       { name: 'money-making', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
       { name: 'combat-achievements', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
+      { name: 'slayer-tasks', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
     ]);
   });
 });
@@ -694,11 +698,13 @@ describe('registry', () => {
   });
 
   // The app asks for every dataset at start, and the wiki's API is to be asked one request at
-  // a time. The two tests below start the six real loaders at once over the fixtures, with
+  // a time. The two tests below start the seven real loaders at once over the fixtures, with
   // limits that fit them: the twelve golden pages with their 53 bucket rows, the item slice
   // (1915 rows, 1914 ids) and the monster slice (281 rows, 32 categories); the tests of those
   // two loaders show how the figures come about. The Boss pages, the money making guides and
-  // the Combat Achievements are whole.
+  // the Combat Achievements are whole. The wiki lists the 85 Slayer task pages and holds nine
+  // of them: the eight of the fixtures, of which "Slayer task/Dragons" has no Slayer infobox,
+  // and the golden page "Slayer task/Trolls" (7 + 1 pages with the infobox).
   const LOADERS = {
     'gear-tables': (http, context) => loadGearTables(http, context, { ...GEAR_LIMITS, minTables: 53, minPages: 12, minAligned: 12 }),
     'item-index': (http, context) => loadItemIndex(http, context, { ...ITEM_LIMITS, minRows: 1915, minIds: 1914 }),
@@ -706,8 +712,10 @@ describe('registry', () => {
     'boss-pages': (http, context) => loadBossPages(http, context, BOSS_LIMITS),
     'money-making': (http, context) => loadMoneyMaking(http, context, BOSS_LIMITS),
     'combat-achievements': (http, context) => loadCombatAchievements(http, context, BOSS_LIMITS),
+    'slayer-tasks': (http, context) => loadSlayerTasks(http, context, { ...TASK_LIMITS, minTitles: 85, minInfobox: 8 }),
   };
   const fixtureWiki = () => fakeWiki({
+    listed: taskList(),
     buckets: {
       recommended_equipment: rawBucketRows(),
       infobox_item: rawItemRows(),
@@ -719,6 +727,7 @@ describe('registry', () => {
       ...GOLDEN.map((title, i) => ({ ...rawPage(title), revid: 500 + i })),
       { title: 'Boss', revid: 601, timestamp: '2026-10-11T08:00:00Z', content: bossWikitext() },
       { title: 'Guide:Bossing Ladder', revid: 602, timestamp: '2026-10-09T19:30:00Z', content: ladderWikitext() },
+      ...taskPages().map((page, i) => ({ ...page, revid: 700 + i })),
     ],
   });
 
@@ -747,19 +756,20 @@ describe('registry', () => {
       now: () => T0,
       defs: Object.fromEntries(WIKI_NAMES.map((name) => [name, { ...DATASETS[name], load: LOADERS[name] }])),
     });
-    // All six at once, as the app asks for them at start.
+    // All seven at once, as the app asks for them at start.
     const entries = await Promise.all(WIKI_NAMES.map((name) => datasets.get(name)));
     return { wiki, seen, shared, datasets, values: Object.fromEntries(WIKI_NAMES.map((name, i) => [name, entries[i]?.value ?? null])) };
   }
 
-  it('the six wiki datasets never have two requests in flight', async () => {
+  it('the seven wiki datasets never have two requests in flight', async () => {
     const { wiki, seen, shared, datasets, values } = await loadAll(1);
 
     expect(seen.most).toBe(1);
     expect(shared.getJson).not.toHaveBeenCalled();
     expect(datasets.status().map((entry) => [entry.name, entry.error])).toEqual(WIKI_NAMES.map((name) => [name, null]));
-    // The gear bucket and its twelve pages are two requests; each other dataset is one.
-    expect(wiki.urls).toHaveLength(7);
+    // The gear bucket and its twelve pages are two requests; the list of the Slayer task pages
+    // and its 85 titles, 50 to a request, are three; each other dataset is one: 2 + 3 + 5.
+    expect(wiki.urls).toHaveLength(10);
     expect(wiki.urls.every((url) => url.startsWith('https://oldschool.runescape.wiki/api.php?'))).toBe(true);
 
     expect(values['gear-tables'].order).toHaveLength(12);
@@ -769,6 +779,9 @@ describe('registry', () => {
     expect(Object.keys(values['boss-pages'])).toEqual(['boss', 'ladder']);
     expect(Object.keys(values['money-making'])).toHaveLength(642);
     expect(values['combat-achievements'].tasks).toHaveLength(655);
+    expect(values['slayer-tasks'].titles).toHaveLength(85);
+    // The nine pages the wiki holds have their text; the other 76 are pages without one.
+    expect(Object.values(values['slayer-tasks'].pages).filter((page) => page.content !== null)).toHaveLength(9);
   });
 
   // The same start through a client that sends two at a time, as the shared one does: the
@@ -779,7 +792,13 @@ describe('registry', () => {
     expect(seen.most).toBe(2);
   });
 
-  it('the ten datasets and their refresh intervals', () => {
+  it('slayer-tasks is a wiki dataset with a ttl of a day', () => {
+    expect(DATASETS['slayer-tasks']).toEqual({ ttlMs: DAY, client: 'wiki', load: loadSlayerTasks });
+    // The newest dataset stands last: the table of the Settings view keeps its order.
+    expect(Object.keys(DATASETS).at(-1)).toBe('slayer-tasks');
+  });
+
+  it('the eleven datasets and their refresh intervals', () => {
     expect(Object.entries(DATASETS).map(([name, def]) => [name, def.ttlMs, def.client ?? 'shared'])).toEqual([
       ['mapping', DAY, 'shared'],
       ['prices', 5 * MINUTE, 'shared'],
@@ -791,13 +810,15 @@ describe('registry', () => {
       ['boss-pages', DAY, 'wiki'],
       ['money-making', DAY, 'wiki'],
       ['combat-achievements', DAY, 'wiki'],
+      ['slayer-tasks', DAY, 'wiki'],
     ]);
     expect(Object.keys(DATASETS).filter((name) => DATASETS[name].client === 'wiki')).toEqual(WIKI_NAMES);
     for (const def of Object.values(DATASETS)) expect(def.load).toBeTypeOf('function');
   });
 
   it('the wiki datasets load through the client they are handed, with the limits of their loaders', async () => {
-    // An empty wiki refuses every bucket and has no page: each loader fails at its first request.
+    // An empty wiki refuses every bucket, has no page and lists none: each loader fails at its
+    // first request.
     const wiki = fakeWiki();
     const shared = { getJson: vi.fn() };
     const datasets = createDatasets({ http: shared, wikiHttp: wiki.http, cache: fakeCache(), now: () => T0 });
@@ -812,6 +833,7 @@ describe('registry', () => {
       ['boss-pages', 'oldschool.runescape.wiki has no text for the page Boss'],
       ['money-making', 'oldschool.runescape.wiki refused the bucket query'],
       ['combat-achievements', 'oldschool.runescape.wiki refused the bucket query'],
+      ['slayer-tasks', 'oldschool.runescape.wiki lists 0 Slayer task pages, expected at least 70'],
     ]);
   });
 });
@@ -825,7 +847,7 @@ describe('shell', () => {
     const reachesIndex = (specifier) => specifier.startsWith('.')
       && [WIKI_DIR, path.join(WIKI_DIR, 'index'), path.join(WIKI_DIR, 'index.js')].includes(path.resolve(WIKI_DIR, specifier));
 
-    expect(files).toEqual(['api.js', 'bossSources.js', 'equipment.js', 'gearTables.js', 'index.js', 'itemIndex.js', 'monsters.js', 'prices.js']);
+    expect(files).toEqual(['api.js', 'bossSources.js', 'equipment.js', 'gearTables.js', 'index.js', 'itemIndex.js', 'monsters.js', 'prices.js', 'slayerTasks.js']);
     // The scan finds imports, and knows every way of writing the registry's path.
     expect(specifiers('index.js')).toContain('./api.js');
     expect(['./index.js', './index', '.', './', '../wiki/index.js', '../wiki'].every(reachesIndex)).toBe(true);

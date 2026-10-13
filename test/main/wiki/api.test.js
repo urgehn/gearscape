@@ -1,13 +1,16 @@
 // The requests to the wiki's own API: bucket queries with paging, page requests in batches of
-// 50 with redirects mapped back, and loadFirstValid for a file that has a mirror. Each case
-// runs against a fake http whose getJson answers from a table of URL → answer.
+// 50 with redirects mapped back, the list of the pages under a prefix, and loadFirstValid for a
+// file that has a mirror. Each case runs against a fake http whose getJson answers from a table
+// of URL → answer.
 import { describe, expect, it, vi } from 'vitest';
 import {
   WIKI_API,
   WikiError,
+  allPagesUrl,
   bucketAll,
   bucketSelect,
   bucketUrl,
+  fetchAllPages,
   fetchPages,
   loadFirstValid,
   pagesUrl,
@@ -437,6 +440,146 @@ describe('api', () => {
 
     expect((await fetchPages(wiki.http, [], { content: true })).size).toBe(0);
     expect(wiki.urls).toHaveLength(1);
+  });
+});
+
+// The list of the pages under a prefix.
+describe('api', () => {
+  const PREFIX = 'Slayer task/';
+  // Amendment 3.2, word for word.
+  const LIST_URL = `${API}?action=query&list=allpages&apnamespace=0&apprefix=Slayer%20task%2F&aplimit=500&apfilterredir=nonredirects&format=json&formatversion=2`;
+  const listed = (...names) => names.map((name, i) => ({ pageid: 298000 + i, ns: 0, title: `${PREFIX}${name}` }));
+  const titles = (...names) => names.map((name) => `${PREFIX}${name}`);
+
+  it('allPagesUrl asks for the pages under a prefix, without redirects', () => {
+    expect(allPagesUrl(PREFIX)).toBe(LIST_URL);
+    expect(allPagesUrl(PREFIX, {})).toBe(LIST_URL);
+    expect(allPagesUrl(PREFIX, { limit: 500, continuation: null })).toBe(LIST_URL);
+
+    const params = new URL(LIST_URL).searchParams;
+    expect(params.get('apprefix')).toBe('Slayer task/');
+    expect(params.get('apnamespace')).toBe('0');
+    expect(params.get('apfilterredir')).toBe('nonredirects');
+
+    // Signs that would end the parameter or change its value arrive as written.
+    const awkward = 'Law & Order #1 + 50%/';
+    expect(new URL(allPagesUrl(awkward)).searchParams.get('apprefix')).toBe(awkward);
+    expect(new URL(allPagesUrl(awkward)).searchParams.get('aplimit')).toBe('500');
+  });
+
+  it('allPagesUrl carries a limit and what a cut-off list says to continue with', () => {
+    expect(new URL(allPagesUrl(PREFIX, { limit: 50 })).searchParams.get('aplimit')).toBe('50');
+    expect(allPagesUrl(PREFIX, { continuation: {} })).toBe(LIST_URL);
+
+    // The wiki's own keys and values, written so that they arrive as they were sent.
+    const next = allPagesUrl(PREFIX, { continuation: { apcontinue: 'Slayer_task/Dust_devils', continue: '-||' } });
+    expect(next).toBe(`${LIST_URL}&apcontinue=Slayer_task%2FDust_devils&continue=-%7C%7C`);
+    expect(new URL(next).searchParams.get('apcontinue')).toBe('Slayer_task/Dust_devils');
+    expect(new URL(next).searchParams.get('continue')).toBe('-||');
+    expect(new URL(next).searchParams.get('apprefix')).toBe('Slayer task/');
+  });
+
+  // Without a prefix the request would list the whole wiki, 500 pages at a time.
+  it('allPagesUrl takes a prefix that is a text and a limit of 1 to 500', () => {
+    for (const prefix of ['', undefined, null, 7, ['Slayer task/']]) expect(() => allPagesUrl(prefix), String(prefix)).toThrow(TypeError);
+    for (const limit of [0, 501, -1, 1.5, '50', null, NaN]) expect(() => allPagesUrl(PREFIX, { limit }), String(limit)).toThrow(RangeError);
+    expect(new URL(allPagesUrl(PREFIX, { limit: 1 })).searchParams.get('aplimit')).toBe('1');
+  });
+
+  it('fetchAllPages reads the titles of a list that fits one answer', async () => {
+    const http = tableHttp({ [LIST_URL]: { batchcomplete: true, query: { allpages: listed('Aberrant spectres', 'Abyssal demons', 'Ankou') } } });
+
+    expect(await fetchAllPages(http, PREFIX)).toEqual(titles('Aberrant spectres', 'Abyssal demons', 'Ankou'));
+    expect(http.urls).toEqual([LIST_URL]);
+
+    // A list without a page is a list; what the caller makes of it is the caller's business.
+    expect(await fetchAllPages(tableHttp({ [LIST_URL]: { batchcomplete: true, query: { allpages: [] } } }), PREFIX)).toEqual([]);
+  });
+
+  it('fetchAllPages follows a continue key and stops at maxRequests', async () => {
+    const first = { continue: { apcontinue: 'Slayer_task/Bats', continue: '-||' }, query: { allpages: listed('Aberrant spectres', 'Ankou') } };
+    const second = { continue: { apcontinue: 'Slayer_task/Cows', continue: '-||' }, query: { allpages: listed('Bats', 'Bears') } };
+    const third = { batchcomplete: true, query: { allpages: listed('Cows') } };
+    const table = {
+      [LIST_URL]: first,
+      [allPagesUrl(PREFIX, { continuation: first.continue })]: second,
+      [allPagesUrl(PREFIX, { continuation: second.continue })]: third,
+    };
+    const http = tableHttp(table);
+
+    expect(await fetchAllPages(http, PREFIX)).toEqual(titles('Aberrant spectres', 'Ankou', 'Bats', 'Bears', 'Cows'));
+    expect(http.urls).toEqual(Object.keys(table));
+    // One request after the other: the second is asked for only when the first has answered.
+    expect(http.getJson.mock.invocationCallOrder).toEqual([...http.getJson.mock.invocationCallOrder].sort((a, b) => a - b));
+
+    // Three requests are just enough for this list.
+    expect(await fetchAllPages(tableHttp(table), PREFIX, { maxRequests: 3 })).toHaveLength(5);
+    // With two it has not ended: the list is never returned cut short, and no third is sent.
+    const short = tableHttp(table);
+    const cut = await failure(fetchAllPages(short, PREFIX, { maxRequests: 2 }));
+    expect(cut).toBeInstanceOf(WikiError);
+    expect(cut.kind).toBe('invalid');
+    expect(cut.message).toBe('oldschool.runescape.wiki: the list of pages did not end within 2 requests');
+    expect(short.urls).toHaveLength(2);
+  });
+
+  it('fetchAllPages gives up after four requests on a list that never ends', async () => {
+    // A `continue` that leads nowhere: the same part of the list again and again.
+    const stuck = { continue: { apcontinue: 'Slayer_task/Bats', continue: '-||' }, query: { allpages: listed('Aberrant spectres') } };
+    const http = { getJson: vi.fn(async () => stuck) };
+
+    const endless = await failure(fetchAllPages(http, PREFIX));
+
+    expect(endless.message).toBe('oldschool.runescape.wiki: the list of pages did not end within 4 requests');
+    expect(http.getJson).toHaveBeenCalledTimes(4);
+    // A `continue` that is no object says nothing to continue with.
+    const odd = await failure(fetchAllPages({ getJson: vi.fn(async () => ({ ...stuck, continue: 'yes' })) }, PREFIX));
+    expect(odd).toBeInstanceOf(WikiError);
+    expect(odd.message).toBe('oldschool.runescape.wiki sent only a part of the list of pages');
+  });
+
+  it('fetchAllPages lists a title once and skips an entry without one', async () => {
+    const allpages = [...listed('Bats'), { pageid: 4, ns: 0 }, null, 'Slayer task/Cows', { title: 7 }, { title: '' }, ...listed('Bats', 'Bears')];
+
+    expect(await fetchAllPages(tableHttp({ [LIST_URL]: { query: { allpages } } }), PREFIX)).toEqual(titles('Bats', 'Bears'));
+  });
+
+  it('fetchAllPages refuses an answer with an error field', async () => {
+    const refused = await failure(fetchAllPages(tableHttp({ [LIST_URL]: { error: { code: 'invalidparammix', info: 'The "apprefix" parameter is wrong.' } } }), PREFIX));
+    expect(refused).toBeInstanceOf(WikiError);
+    expect(refused.kind).toBe('refused');
+    expect(refused.message).toBe('oldschool.runescape.wiki refused the request for a list of pages');
+
+    // An answer to another question: pages, or nothing at all.
+    for (const answer of [{}, { query: {} }, { query: { allpages: {} } }, { query: { pages: [] } }, null, 'text', []]) {
+      const shapeless = await failure(fetchAllPages(tableHttp({ [LIST_URL]: answer }), PREFIX));
+      expect(shapeless).toBeInstanceOf(WikiError);
+      expect(shapeless.kind).toBe('invalid');
+      expect(shapeless.message).toBe('oldschool.runescape.wiki sent an answer without a list of pages');
+    }
+  });
+
+  it('fetchAllPages lets a failed request through as it is, and asks for nothing without a prefix', async () => {
+    const unreachable = new Error('Could not reach oldschool.runescape.wiki');
+    expect(await failure(fetchAllPages({ getJson: vi.fn().mockRejectedValue(unreachable) }, PREFIX))).toBe(unreachable);
+
+    const http = { getJson: vi.fn() };
+    expect(await failure(fetchAllPages(http, ''))).toBeInstanceOf(TypeError);
+    expect(http.getJson).not.toHaveBeenCalled();
+  });
+
+  it('fetchAllPages pages through the stand-in for the wiki as through the wiki', async () => {
+    const names = ['Aberrant spectres', 'Ankou', 'Bats', 'Bears', 'Cows'];
+    const wiki = fakeWiki({ listed: [...titles(...names), 'Boss'], listCap: 2 });
+
+    expect(await fetchAllPages(wiki.http, PREFIX)).toEqual(titles(...names));
+    // Five titles, two per answer: three requests, each from where the last one ended.
+    expect(wiki.listRequests()).toEqual([
+      { prefix: PREFIX, from: null },
+      { prefix: PREFIX, from: 'Slayer_task/Bats' },
+      { prefix: PREFIX, from: 'Slayer_task/Cows' },
+    ]);
+    expect(wiki.pageRequests()).toEqual([]);
   });
 });
 
