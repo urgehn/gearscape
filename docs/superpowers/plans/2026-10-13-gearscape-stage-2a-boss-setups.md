@@ -148,6 +148,14 @@ Reviewers: these are deliberate. Each names the section it refines.
 
 These need the user's word. Each has a default that is safe without an answer; the task named builds the default and its report repeats the question.
 
+**Answered on 2026-10-13** (built in section 11, "Polish after the user's rulings"; the table below is kept as it was asked):
+
+- **Q1 — yes.** `BANK_AGE` has a second sentence for file-dated sources, "Bank data: {source}, last changed {age} ago.", and is emitted for every source. D25 is superseded; the freshness chip left the panel.
+- **Q2 — the sentence changes, the logic stays.** An item or GP requirement that was not found reads "{text}: not found in your synced bank." (`REQ_NOT_FOUND`). It still locks the boss only when bank, inventory and worn items are all known.
+- **Q3 — the catalogue grows by one sentence.** Every row of the condition table carries its rule as text, and an item a condition of the table passes over without a wiki note says that rule (`SKIP_RULE`, provenance RULE). A piece of a complete set that the lists cannot hold in full stays silent. The other cases keep the handling of the tables.
+- **Q5 — yes, and the workaround is undone.** The best candidate by the ordered metrics is always worn; the sentence is "Not on the wiki's list for this setup. Highest {metric} among the items found in your synced bank that this setup can use ({value})."
+- **Q4 — still open.** No request was made. The two request forms of §20.2 stay unverified until the user allows up to three requests.
+
 | # | Question | Default built until answered | Task |
 | --- | --- | --- | --- |
 | Q1 | The catalogue's `BANK_AGE` sentence is "Bank data: {source}, {age} old." For a bank read from Quest Helper the age is the time since the app first saw the value, not the bank's age. May the catalogue get a second sentence for file-dated sources, for example "Bank data: {source}, last changed {age} ago."? | D25: no `BANK_AGE` note for a file-dated source; the panel shows the stage 1 freshness chip of the bank. With a yes, task 2 adds the sentence as a variant chosen by `FILE_DATED_SOURCES`, `BANK_AGE` is emitted for every source and the chip is dropped from the panel. | 2, 11, 17 |
@@ -1375,6 +1383,14 @@ export function readinessVariantId(summaries) // → variantId|null: the first t
 export function buildSetup(ctx, call, mode) // → SetupResult, for call.variant
 // mode 'bank' or 'recommended'; any other value throws a RangeError. A variant of kind 'example' has
 // slots {} and special [] in both modes; its loadout is in `loadouts` and its inventory in `inventories`.
+export function listsTaskOnly(ctx, variant)   // → boolean: the lists of the variant hold an item that works on a Slayer
+//   task alone (conditionIndex.isTaskHeadgear of one of its ids). It is what ON_TASK and ON_TASK_UNKNOWN are
+//   emitted for, and half of SetupView.taskSwitch. false for an example loadout and without a condition index.
+export function otherInventories(ctx, call, mode) // → [InventoryResult & { from: string|null }]   (§16.5, R4)
+//   What a setup view shows below the inventories of call.variant: the inventories of call.activity.extras
+//   (from null), always; and, when call.variant has no inventory of its own, those of every example variant
+//   but call.variant (from: that example's label), in page order. Each is annotated with variant null and
+//   special [], as the extras were before.
 export function checkSetup(result, ctx, call) // → [string] violations of §8.3 step 10 and §18.3; [] when sound
 // call.variant gives the lists, the inventories and the combat class the Void helm rule needs. A line starts
 // with the place it is about ("ring: …", "weapon skipped: …", "notes: …", "variant reason: …",
@@ -1471,7 +1487,8 @@ Shapes that cross IPC (they refine §4; names not listed are as in §4):
 // src/main/wiki/index.js
 // A definition is { ttlMs, load(http, { previous }), client?: 'wiki' }. previous is the value of the last
 // good copy, or null. createDatasets({ http, wikiHttp = http, … }) hands a definition with client 'wiki'
-// the wikiHttp client; src/main/index.js builds that client with maxConcurrent: 1 (D33). The six new
+// the wikiHttp client; src/main/index.js builds that client with maxConcurrent: 1 (D33) and timeoutMs 60000
+// (the answers are 1.1 to 2.7 MB; with the default 20 s a slow connection never got them). The six new
 // definitions have client 'wiki'; the four of stage 1 do not.
 // previous is the value get() answers with at that moment: the copy of this session or of the disk cache,
 // also one past its ttl, and after a failed load still the last good one. It is the object the engines
@@ -1655,6 +1672,8 @@ export function parseLadder(wikitext)
 // Every string is plain text. Never throws; [] for a text without a table and for anything that is no text.
 
 // src/shared/bosses/onTask.js
+export function canBeTask(entry)              // → boolean: the entry has a slayerTaskName or a Slayer category. The
+//   other half of SetupView.taskSwitch: a raid or a skilling boss never shows the on-task switch (finding 16).
 export function bossOnTask(entry, slayerValue)
 // → { onTask: true|false|'unknown', taskName: string|null, category: string|null }   (§11.4)
 // This is the taskCtx of a SetupCall. category is set when the match was made through a Slayer category.
@@ -1926,6 +1945,17 @@ export const SETUP_MODES                      // [['bank', 'From my bank'], ['re
 // Actions and inputs the panel's markup names (the hosting view defines them):
 //   data-action: 'setup-mode' (data-mode), 'setup-variant' (data-variant), 'setup-toggle' (data-slot),
 //                'setup-unusable' (data-item), 'setup-inventory' (data-index), 'setup-on-task', 'open-external'
+// After the user's rulings (section 11): the on-task switch is drawn only for view.taskSwitch === true. Below
+// the block "Inventory" stands a block for view.extras, headed "Other inventories on this wiki page" when the
+// result has an inventory of its own and "Inventories on this wiki page" when it has none: each entry in full
+// under its label ("Wiki example: {from}", with " · {label}" where the two differ; the label alone for from
+// null), with no tab, fold or button in the block. The panel shows no freshness chip (Q1).
+// The Bosses view: every row has one button with data-action 'open-boss', reading "Setup" for hasSetup true
+// and "Details" otherwise. A collapsed row shows stateReason, then every blocker and every unknown, each
+// sentence once. The page of a boss shows the four groups "Blockers", "Not known", "Cautions", "Positives"
+// always; an empty one holds <div class="boss-group-empty">None</div>.
+// The Account view: the Slayer card shows slayer.bossName as the task when it is set, with the task the game
+// gave and the location under it, joined by " · ".
 // As built in task 17: the shape of the slots follows result.mode, the pressed mode button view.mode. A row
 // expands only for expanded[slot] === true and the on-task switch is pressed only for state.onTask === true.
 // The source line leaves out ", read {date}" when the page of the chosen variant has no checkedAt.
@@ -4237,8 +4267,65 @@ A review of the finished stage, run over the whole saved data with the three ban
 
 **Still open after these fixes** (none was a review finding; each needs the word of the plan owner or the user, as the task reports say):
 
+(This list is as it stood before the user's rulings of 2026-10-13. Section 11.1 below says what was answered and fixed since, and what is open now.)
+
 - Questions Q1 to Q5 of section 3.1. Q5 is new: the wording of the fill sentence (F7).
 - A special-attack weapon that is only on the `special` list can still be the weapon fill and is then called "Not on the wiki's list for this setup" (5 boss variants with the fixture banks: the Toxic blowpipe on four tables with the mid bank, the Bandos godsword on one with the late bank). Since F4 it is no longer listed under "Carry" as well.
 - The corrupted Bow of Faerdhinen and Blade of Saeldor are items of their own that the names the gear tables link do not reach (tasks 5, 9 and 11). Two rows in `wiki-groups.json` would make them found, and would also turn the two names into groups: a group has no price in the Recommended lists (F5 gives the bow one today) and is no weapon of the wiki's weapon order. A way that keeps them items is a list of item pages that are one item, read by `resolveName`, with the (c) names added to the crystal set's `withWeapon`; it needs the fixtures cut again.
 - The word "using" as a separator (task 6), a heading inside a tab (task 7), a Dharok's piece under a group name and the Bow of Faerdhinen without crystal armour (task 11), the Alchemical Hydra's combat level (task 13), the ladder rows of the Tombs of Amascut and the boss-task names of Artio, Calvar'ion and Spindel (task 14), the on-task switch that does not reach the list (tasks 15, 16, 18), the food and prayer lines for a variant without a wiki inventory (task 12), a boss without a setup that cannot be opened (task 18).
 - The probe of task 19 (Q4) was not run: no request was made in this work either. `fetchPages` following a `continue` key (F9) is tested against made-up answers only.
+
+### 11.1 Polish after the user's rulings (2026-10-13)
+
+The user answered Q1, Q2, Q3 and Q5 of section 3.1 and named six defects (R1 to R6), a table of equivalent items and the minor findings of the review that were still open. Each item below was reproduced on the saved data first and has a test that failed before the change. Where an item changes a rule of section 7 or of the table above, what stands here is in force; section 5 and the amendment say the same. Counts are from the saved data (`E:\Koding\gearscape-saved-2a`) with the fixture banks.
+
+| Item | What is in force now | Commit |
+| --- | --- | --- |
+| Fixtures | The items the account check and the new rows name are cut into the fixtures: `item-rows.json` holds 1867 raw rows (1820 rows, 1819 ids), `equipment.json` 1320 rows; the fixture folder is 2.46 MB, above the size D18 named. | `9b6b6e2` |
+| R3 | Every catalogue sentence with a count is worded for one as well as for several (`STAT_OK`, `VARIANT_DEFAULT`, `GEAR_OK`, `KIT_OUTFIT`, `GUIDE_COVERAGE`, `UPGRADE_IMPROVES`, the `index` sentence of `FILL_STAT`, "1 quest point"). | `f47f9e9` |
+| Q1 | `BANK_AGE` has the sentence "Bank data: {source}, last changed {age} ago." for file-dated sources and is emitted for every source. D25 is superseded; the panel shows no chip. | `a2bfb2f` |
+| Q2 | `REQ_NOT_FOUND`: "{text}: not found in your synced bank." for an item or GP requirement that was looked for and not found. Unmet only when bank, inventory and worn items are all known, as before. | `fa5520a` |
+| Q3 | `SKIP_RULE`: "{item}: {rule}", provenance RULE, with the rule text of the row of `item-conditions.json` (eight rows, each with a `rule`; the validator asks for it). A piece of a complete set that the lists cannot hold in full stays silent. | `11a84f8` |
+| Q5 | The best candidate by the ordered metrics is always worn. Sentence: "Not on the wiki's list for this setup. Highest {metric} among the items found in your synced bank that this setup can use ({value})." `checkSetup` rule 9c checks the claim among the candidates (`fillCandidates`). | `696a443` |
+| R1 | A special-purpose table is never the default, and never the table the boss list judges gear by, while a whole table that is not special exists. `orderVariants` sorts it behind them; the coverage penalty is gone. | `393cb8c` |
+| R2 | The weapon slot is filled only with a usable weapon (`isUsableWeapon`: attack speed of 2 or more and a positive attack or strength bonus of its own class; 951 of 1568 weapon rows). A table without a weapon list takes its class from its other lists (three votes and more than half), and its fill sentence says "The wiki lists no weapon for this setup." | `1fea19a` |
+| Finding 11 | The `wikiOrder` sentence counts lists as lists ("in {lists} of its other weapon lists"), and a weapon fill is called the strongest only when its index is the highest. | `93498f6` |
+| R6 | `SPECIAL_MAIN` for a weapon of the special-attack list that is worn as the main weapon: "On the wiki's special-attack list for this setup. Worn as the main weapon because none of the listed main weapons was found in your synced bank." | `9de5ffc` |
+| Equivalent items | `item-equivalents.json` (26 rows, amendment §6.6), read during name resolution: the entries stay items, with their price and their place in the weapon order (`ItemRef.alsoIds`). The crystal set's weapon condition names the corrupted bow. | `3e8e685` |
+| Finding 19 | `bucketAll` asks once more after a short page whose length is a multiple of 500, and never returns a bucket cut short; the minimums for guides and tasks are 580 and 620. | `1f1a854` |
+| Finding 12 | A Divine rune pouch cell with only a Rune pouch found: `partial`, `have` the plain pouches, sentence `INV_DOSE`. | `07d3f44` |
+| Finding 13 | `INV_SUB_CLASS` takes the class's noun ("Shark is the best food found there"); `SKIP_LABEL` and `LABEL_MISMATCH` name the weapon the label asks for ("an atlatl"); a group linked with an #anchor is shown by its name ("Imbued god cape"); no `VARIANT_DEFAULT` for a table of which no slot is filled. | `06d3c9f` |
+| Finding 18 | `SUPPLY_MISSING` for food and a prayer restore only where the variant's wiki inventory packs one (an item of the class or the wiki's placeholder); nothing for a variant without a wiki inventory. | `e7ec036` |
+| Finding 15 | No two variants of a boss read the same: the column header of a wiki table names example loadouts set side by side, then the page title, then a number behind the label (amendment §5.6). | `6872584` |
+| R5, finding 17, Slayer card | Every boss row opens its boss ("Setup" or "Details"); a collapsed row lists every blocker and unknown; the page of a boss shows all four lists, an empty one as "None". The Slayer card of the Account view names the boss of a boss task. | `a58f5e3` |
+| R4, finding 16 | The inventories of the page that are not the variant's own stand below it, open and annotated (`otherInventories`, amendment §16.5). The on-task switch is drawn only for `taskSwitch` (the boss can be a task and the table lists a task-only item). | `2c52d65` |
+| Timeout | The wiki API client gives each request 60 seconds (open point of task 8). | `15768de`, `c4b2566` |
+
+Commit `15768de` went in with the wiring test of `test/main/wiki/index.test.js` failing (it pins the line that builds the client); `c4b2566` updates the test. Every other commit was made on a green run.
+
+**Sentences added or changed** (catalogue, its tests and the amendment's §9 table changed together): `BANK_AGE` (second sentence), `REQ_NOT_FOUND` (new), `SKIP_RULE` (new), `FILL_STAT` (the slot sentence; the `noList` addition; the `wikiOrder` wording), `SPECIAL_MAIN` (new), and the singular forms of R3. The catalogue has 89 codes.
+
+**What follows from the equivalents table.** The mid bank holds a Salve amulet(ei), which now counts as the Salve amulet (e) in row 1 of the neck list of Vorkath's "Melee" table. That table then fills 9 of 11 slots (coverage 0.470) against 8 of 11 for "Ranged" (0.427) and is the default for this bank, with a whip as a weapon fill, and the boss list judges Vorkath by it: `GEAR_GAP` "None of the wiki's weapons for Melee was found in your synced bank.", state `caution`. This is §8.2 as written. A rule "a table with a found listed weapon before one whose weapon is a fill" was measured and not applied: it changes 6 of 67 defaults with the mid bank (King Black Dragon, Spindel, Venenatis, Shellbane Gryphon, Vorkath, The Nightmare), none with the early and late banks and one with the edge bank, and §8.2 rejected a weapon-first rule once.
+
+**Verification, 2026-10-13.** `npm test`: 84 files, 3654 tests passed. `npm run smoke`: `SMOKE OK`, both passes with outbound 0. `npm run package`: exit 0. The packaged `GearScape.exe --smoke`: `SMOKE OK (images 0, outbound 0)`. `node scripts/dry-run.mjs --saved … --bank early|mid|late|edge`: `OK` four times (71 bosses, 67 with a setup, 319 variants, 638 setups built per bank; no setup breaks a rule of `checkSetup`). `validate-curated.mjs`: 0 problems. `check-parsers.mjs`: OK.
+
+**Still open, each with the word it needs:**
+
+- **Q4.** The probe was not run; no request was made. The two request forms of §20.2 stay unverified until the user allows up to three requests.
+- **`SPECIAL_MAIN`, second sentence (not ruled).** The ruled sentence says "because none of the listed main weapons was found". Where one was found and passed over (broken, marked "I can't use this", a set the account lacks) that is false, so the catalogue has a second form: "… because the listed main weapons found in your synced bank were passed over." It needs the user's yes or another wording.
+- **Equivalents beyond weapons (wider than the ruling).** The ruling named the (c) weapons and recolour and charge-state families of weapons. The table also holds the imbued rings, the Salve amulets, the Black mask (i), the fortified Masori pieces and Elidinis' ward, the upgraded Avernic treads and the eternal Slayer ring, because the same lists name them and the same defect showed. Each row is a judgement and can be taken out by itself.
+- **R4, the example inventories.** They are shown below a variant only when it has no inventory of its own. A variant that has one would otherwise carry up to twelve more grids (Yama); they stand one click away in the strip as "wiki example". If every inventory of the page is wanted under every variant, it is one condition in `otherInventories`.
+- **Labels by number.** Four variants are still told apart by a number alone behind their label, because the page gives nothing else: "Mid game 1" and "Mid game 2" (The Royal Titans), "Mid Level / Flinching 1" and "2" (Kalphite Queen).
+- **A name that is no item is shown with its #anchor** ("The wiki lists it as equal to Warm clothing#Cape slot.", Wintertodt). Amendment §6.5 says such a name is shown as written.
+- **The word "using" as a separator** (task 6): 8 cells; on Scurrius a dart is read as an alternative to the blowpipe. Read as "+", the three cells of that table would also make it a multi-style setup, so the reading needs a rule for both.
+- **A heading inside a tab** (task 7): on Theatre of Blood the four untabbed example loadouts are attached to two of the three tables.
+- **A Dharok's piece under a group name** (task 11) is passed over in silence unless the whole set is worn; an account with only Dharok's pieces gets no body on such a table.
+- **The Bow of Faerdhinen without crystal armour** (task 11) is passed over with the wiki's footnote and cannot be a fill; the sentence is true, the advice is poor.
+- **`ON_TASK` and `ON_TASK_UNKNOWN` in Recommended** (task 12) say that task-only items are included or left out, while Recommended leaves nothing out. A truer sentence for that mode is a catalogue change.
+- **The Alchemical Hydra's combat level 75** (task 13) is dropped with the waived ones; keeping it means reading the footnote's wording.
+- **The ladder rows of the Tombs of Amascut** (task 14): the plain activity has the tier and levels of "300+ Raid level". That Expert Mode begins at 300 is not in the saved data.
+- **Artio, Calvar'ion and Spindel** (task 14) have no boss-task name, so a Callisto, Vet'ion or Venenatis task does not count for them. The saved data says so for Spindel only, and stage 3a must then choose the row by the task's name.
+- **The forms of the Doom of Mokhaiotl** (task 14) have no attributes in the calculator; a filter by name beside `subs` is a contract change.
+- **The on-task switch does not reach the boss list** (tasks 15, 16, 18), and **the account id is not part of the two IPC calls** that store a mark or a choice (task 18, R20).
+- **The boss list and a fill.** With the equivalents table the default of a boss can be a table whose weapon is a fill (Vorkath above). Whether a found listed weapon should come first is a change to §8.2.
+- **Section 7** still describes each task as it was built before these rulings. Sections 5 and 11 and the amendment are what is in force.
