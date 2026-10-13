@@ -456,7 +456,8 @@ function createWalk(ctx, call) {
     if (winner) {
       const details = choice ? [choice] : [];
       const slot = slotOf({ ...winner, reason: rankReason(winner.entry, passed), passed, state, explain, details, alternative });
-      return { slot, found: winner.found, row: winner.row, wikiRow: winner.entry.row, fill: false, mismatch };
+      // A weapon of a later part is one the wiki lists as a switch of the setup.
+      return { slot, found: winner.found, row: winner.row, wikiRow: winner.entry.row, fill: false, mismatch, switched: winner.entry.part > 0 };
     }
 
     const heldOf = new Map(candidates);
@@ -476,8 +477,13 @@ function createWalk(ctx, call) {
   }
 
   // The class the open slots are filled for: the setup's, else the one its label names, else
-  // that of the weapon in hand.
-  const fillClass = (weapon) => cls ?? namedClass ?? (weapon.row ? weaponFacts(weapon.row).cls : null);
+  // that of the weapon in hand. Where the weapon in hand is one the wiki lists as a switch (a
+  // blowpipe behind "Scythe of Vitur +"), the setup is worn in that weapon's style, and the
+  // open slots follow it, as the parts of a table written for switching do.
+  const fillClass = (weapon) => {
+    const inHand = weapon.row ? weaponFacts(weapon.row).cls : null;
+    return weapon.switched === true ? inHand : cls ?? namedClass ?? inHand;
+  };
 
   // Step 7. weapon: what pickWeapon() answered.
   function pickAmmo(state, weapon, explain) {

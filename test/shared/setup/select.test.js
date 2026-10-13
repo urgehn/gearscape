@@ -592,6 +592,20 @@ describe('select', () => {
     expect(fill.pick).toMatchObject({ ownedId: GRANITE_MAUL, wikiRow: null });
     expect(fill.reason.code).toBe('FILL_STAT');
 
+    // The table is a melee one by its first parts. With the blowpipe of a later part in hand
+    // the setup is worn for Ranged, and the slots the lists leave open are filled for that:
+    // the Archers ring (ranged attack 4), not the Berserker ring (strength bonus 4).
+    expect(table.variants[0].combatClass).toBe('melee');
+    const ARCHERS_RING = 6733;
+    const rings = [BERSERKER_RING, ARCHERS_RING];
+    const switched = select(table, holding([TOXIC_BLOWPIPE, ...rings])).slots;
+    expect(switched.weapon.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE, wikiRow: 1 });
+    expect(switched.ring.pick).toMatchObject({ ownedId: ARCHERS_RING });
+    expect(switched.ring.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged attack', value: 4 }));
+    // With a weapon of a first part, and with a melee fill, they are filled for melee as before.
+    expect(select(table, holding([DRAGON_SCIMITAR, TOXIC_BLOWPIPE, ...rings])).slots.ring.pick).toMatchObject({ ownedId: BERSERKER_RING });
+    expect(select(table, holding([GRANITE_MAUL, ...rings])).slots.ring.pick).toMatchObject({ ownedId: BERSERKER_RING });
+
     // A weapon that stands first in several rows is passed over once (Fortis Colosseum "Magic").
     const staves = syntheticActivity({ weapon: ["Tumeken's shadow + Scythe of Vitur", "Tumeken's shadow + Soulreaper axe + Toxic blowpipe"] });
     const repeated = select(staves, holding([TOXIC_BLOWPIPE])).slots.weapon;
