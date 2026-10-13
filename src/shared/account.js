@@ -16,6 +16,8 @@ export const SECTION_SOURCES = Object.freeze({
   slayer: Object.freeze(['exporter', 'runelite']),
   rlKillcount: Object.freeze(['runelite']),
   rlPersonalBest: Object.freeze(['runelite']),
+  // Seed vault, looting bag, seed box, tackle box, forestry kit and huntsman's kit as one item list.
+  storage: Object.freeze(['exporter']),
 });
 
 // A trusted source that has been quiet for longer than this may be replaced by newer data from
@@ -51,7 +53,10 @@ export function emptyAccount(id, rsn) {
     mode: 'unknown',
     modeSource: null,
     sections: {},
-    manual: { owned: [], unlocks: {}, quests: {} },
+    // What the user told the app by hand. `unusable` lists item ids marked "I can't use this";
+    // `variantChoice` maps an activity id to the setup variant picked for it, and `slayerVariant`
+    // a lower-case Slayer category to 'generic' or a variant id.
+    manual: { owned: [], unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {} },
     revision: 0,
     updatedAt: 0,
   };

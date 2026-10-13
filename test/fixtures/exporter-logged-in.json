@@ -134,6 +134,21 @@
       "areaId": 12, "areaName": "Catacombs of Kourend",
       "assignedMasterId": 8, "assignedMasterName": "Konar quo Maten", "bossId": 0
     },
-    "unlocks": { "aviansies": 1, "redDragons": 0 }
+    "unlocks": { "aviansies": 1, "redDragons": 0 },
+    "taskExtensions": { "abyssalDemons": 1, "gargoyles": 0 },
+    "autoKill": { "desertLizards": 0, "gargoyles": 1, "rockslugs": 0, "zygomites": 1 }
+  },
+  "seedVault": {
+    "loaded": true, "fromCache": true, "lastSeenTimestamp": 1791741600000, "value": 412000, "itemCount": 1,
+    "items": [
+      { "slot": 0, "id": 5295, "name": "Ranarr seed", "quantity": 10, "price": 41200, "value": 412000 }
+    ]
+  },
+  "lootingBag": { "loaded": false, "fromCache": false, "lastSeenTimestamp": 0, "value": 0, "itemCount": 0, "items": [] },
+  "seedBox": {
+    "loaded": true, "fromCache": false, "lastSeenTimestamp": 1791827400000, "value": 206000, "itemCount": 1,
+    "items": [
+      { "slot": 0, "id": 5295, "name": "Ranarr seed", "quantity": 5, "price": 41200, "value": 206000 }
+    ]
   }
 }

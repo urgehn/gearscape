@@ -97,6 +97,11 @@ function slayerState(entries) {
     location: textOrNull(entries.get('taskLocation')),
     points: parseDecimal(entries.get('points')),
     streak: parseDecimal(entries.get('streak')),
+    // Known to the exporter only. RuneLite keeps the boss of a boss task as the task name itself.
+    bossName: null,
+    master: null,
+    unlocks: null,
+    autoKill: null,
   };
 }
 

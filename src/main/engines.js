@@ -10,7 +10,9 @@ export const SLOT_ORDER = Object.freeze([
   'weapon', 'shield', 'head', 'cape', 'neck', 'ammo', 'body', 'legs', 'hands', 'feet', 'ring',
 ]);
 
-const CONTAINERS = ['bank', 'inventory', 'equipment'];
+// The sections whose items the Bank view lists, in the order their sources are shown: the
+// three containers, then storage (seed vault, looting bag and the like).
+const ITEM_SECTIONS = ['bank', 'inventory', 'equipment', 'storage'];
 const DATASET_NAMES = ['equipment', 'aliases', 'mapping', 'prices'];
 
 // Without equipment data nothing is known to be gear. The pool is still run
@@ -43,8 +45,10 @@ function groupBySlot(families) {
 
 // Where each known container came from and when it was captured. A container
 // counts as known by the same rule the owned pool uses: it has an item list.
+// Storage is listed so that its items have a source and an age on the page too;
+// whether the pool is complete does not depend on it.
 function containerSources(account) {
-  return CONTAINERS.filter((name) => Array.isArray(account.sections[name]?.value?.items)).map((name) => ({
+  return ITEM_SECTIONS.filter((name) => Array.isArray(account.sections[name]?.value?.items)).map((name) => ({
     section: name,
     source: account.sections[name].source,
     at: account.sections[name].at,

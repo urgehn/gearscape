@@ -1,5 +1,6 @@
-// Owned gear pool: what the account has in its bank, inventory and worn
-// equipment plus manual entries, grouped by item family and valued in GP.
+// Owned gear pool: what the account has in its bank, inventory, worn equipment
+// and storage plus manual entries, grouped by item family and valued in GP.
+// Next to it ownedCounts(), the plain count per item id with nothing left out.
 // Bank data is dirty (placeholders, noted items, empty slots), so everything
 // that is not a positive count of a known item is skipped, never an error.
 
@@ -10,10 +11,47 @@ export const COINS = 995;
 export const PLATINUM_TOKEN = 13204;
 const PLATINUM_TOKEN_GP = 1000;
 
+// The three containers that have to be known before the pool is the whole account.
 const CONTAINERS = ['bank', 'inventory', 'equipment'];
-const LOCATIONS = [...CONTAINERS, 'manual'];
+// Every section that holds items. Storage (seed vault, looting bag and the like) is one more
+// place an item can be; an account without it is not missing anything the pool needs.
+const ITEM_SECTIONS = [...CONTAINERS, 'storage'];
+const LOCATIONS = [...ITEM_SECTIONS, 'manual'];
 
 const isCount = (value) => Number.isInteger(value) && value > 0;
+
+// The item list of a section, or null when the account does not have one: unknown, not empty.
+function itemsOf(account, name) {
+  const items = account?.sections?.[name]?.value?.items;
+  return Array.isArray(items) ? items : null;
+}
+
+const manualIds = (account) => (Array.isArray(account?.manual?.owned) ? account.manual.owned : []);
+
+// Whether bank, inventory and worn items are all known: the same rule as the pool's `complete`,
+// for callers without an item index. Only then can an item that was not found be called
+// missing; with one of the three unknown it may simply be in there.
+export function poolComplete(account) {
+  return CONTAINERS.every((name) => itemsOf(account, name) !== null);
+}
+
+// Quantity per item id over bank, inventory, worn items and storage, as a Map. Nothing is left
+// out for not being gear, and coins and platinum tokens are counted as the items they are. An
+// id the user added by hand counts as one, unless a section already holds it.
+export function ownedCounts(account) {
+  const counts = new Map();
+  for (const name of ITEM_SECTIONS) {
+    for (const item of itemsOf(account, name) ?? []) {
+      const id = item?.id;
+      const qty = item?.qty;
+      if (isCount(id) && isCount(qty)) counts.set(id, (counts.get(id) ?? 0) + qty);
+    }
+  }
+  for (const id of manualIds(account)) {
+    if (isCount(id) && !counts.has(id)) counts.set(id, 1);
+  }
+  return counts;
+}
 
 function firstPrice(prices, ids) {
   if (!prices) return null;
@@ -31,7 +69,6 @@ export function buildOwnedPool(account, index, { prices = null } = {}) {
   const owned = new Map(); // family key → { family, qty, ids, locations }
   const notGear = new Set();
   let gp = null;
-  let known = 0;
 
   function add(id, qty, location) {
     const family = index.familyOf(id);
@@ -51,10 +88,9 @@ export function buildOwnedPool(account, index, { prices = null } = {}) {
     entry.locations.add(location);
   }
 
-  for (const name of CONTAINERS) {
-    const items = account?.sections?.[name]?.value?.items;
-    if (!Array.isArray(items)) continue;
-    known += 1;
+  for (const name of ITEM_SECTIONS) {
+    const items = itemsOf(account, name);
+    if (items === null) continue;
     gp ??= 0;
     for (const item of items) {
       const id = item?.id;
@@ -67,8 +103,7 @@ export function buildOwnedPool(account, index, { prices = null } = {}) {
   }
 
   // Manual entries go last so add() can tell whether a container already has the family.
-  const manual = Array.isArray(account?.manual?.owned) ? account.manual.owned : [];
-  for (const id of manual) {
+  for (const id of manualIds(account)) {
     if (!isCount(id) || id === COINS || id === PLATINUM_TOKEN) continue;
     add(id, 1, 'manual');
   }
@@ -109,7 +144,7 @@ export function buildOwnedPool(account, index, { prices = null } = {}) {
 
   return {
     gp,
-    complete: known === CONTAINERS.length,
+    complete: poolComplete(account),
     families,
     notGear: { count: notGear.size },
     // False while the price dataset is unavailable: then no family has a price and there is no total.

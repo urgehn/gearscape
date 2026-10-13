@@ -142,6 +142,10 @@ describe('parseRsProfile on the fixture', () => {
         location: 'Catacombs of Kourend',
         points: 1265,
         streak: 312,
+        bossName: null,
+        master: null,
+        unlocks: null,
+        autoKill: null,
       },
       at: MTIME,
       source: 'runelite',
@@ -241,13 +245,33 @@ describe('parseRsProfile kill counts and personal bests', () => {
 });
 
 describe('parseRsProfile slayer', () => {
+  // What only the exporter knows. RuneLite keeps the boss of a boss task as the task name itself.
+  const EXPORTER_ONLY = { bossName: null, master: null, unlocks: null, autoKill: null };
+
   it('fills missing values with null', () => {
     const { slayer } = sectionsOf('slayer.rsprofile.AbCdEf12.taskName=Fire giants', 'slayer.rsprofile.AbCdEf12.amount=12');
     expect(slayer).toEqual({
-      value: { task: 'Fire giants', amount: 12, initialAmount: null, location: null, points: null, streak: null },
+      value: { task: 'Fire giants', amount: 12, initialAmount: null, location: null, points: null, streak: null, ...EXPORTER_ONLY },
       at: MTIME,
       source: 'runelite',
     });
+  });
+
+  it('has the four new fields as null', () => {
+    const { value } = sectionsOf(
+      'slayer.rsprofile.AbCdEf12.taskName=Vorkath',
+      'slayer.rsprofile.AbCdEf12.amount=35',
+      // Keys of that name are not ones the Slayer plugin writes, and are not read as its answer.
+      'slayer.rsprofile.AbCdEf12.bossName=Vorkath',
+      'slayer.rsprofile.AbCdEf12.master=Duradel',
+      'slayer.rsprofile.AbCdEf12.unlocks={"bosses":1}',
+      'slayer.rsprofile.AbCdEf12.autoKill={"gargoyles":1}',
+    ).slayer;
+
+    expect(value).toMatchObject({ task: 'Vorkath', amount: 35, ...EXPORTER_ONLY });
+    expect(Object.keys(value)).toEqual([
+      'task', 'amount', 'initialAmount', 'location', 'points', 'streak', 'bossName', 'master', 'unlocks', 'autoKill',
+    ]);
   });
 
   it('reads the empty task name RuneLite stores after a finished task as no task', () => {
@@ -258,7 +282,7 @@ describe('parseRsProfile slayer', () => {
       'slayer.rsprofile.AbCdEf12.points=40',
       'slayer.rsprofile.AbCdEf12.streak=7',
     );
-    expect(slayer.value).toEqual({ task: null, amount: 0, initialAmount: 0, location: null, points: 40, streak: 7 });
+    expect(slayer.value).toEqual({ task: null, amount: 0, initialAmount: 0, location: null, points: 40, streak: 7, ...EXPORTER_ONLY });
   });
 
   it('gives no section without any of the six slayer keys', () => {

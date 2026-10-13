@@ -32,6 +32,7 @@ const SECTION_LABELS = [
   ['bank', 'Bank'],
   ['inventory', 'Inventory'],
   ['equipment', 'Worn gear'],
+  ['storage', 'Storage'],
   ['quests', 'Quests'],
   ['diaries', 'Diaries'],
   ['ca', 'Combat achievements'],
@@ -47,6 +48,12 @@ const NO_ACCOUNT_TEXT =
 // What the sync orchestrator records as the hiscores error when the hiscores answered that
 // they list no player of that name (NOT_FOUND in src/main/sync/index.js).
 const NOT_LISTED = 'not found on hiscores';
+
+// The hiscores activity that counts the filled slots of the collection log. It is the only
+// thing any source says about the log, so it is shown as a total with that said next to it.
+const COLLECTION_LOG = 'Collections Logged';
+const COLLECTION_LOG_TEXT =
+  'The items in your collection log are not available from RuneLite files or the hiscores; only the total is shown.';
 
 const DIARY_TIERS = ['easy', 'medium', 'hard', 'elite'];
 const TIER_LABELS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', elite: 'Elite' };
@@ -184,9 +191,17 @@ function skillsCard(account, lookup, now) {
   </section>`;
 }
 
+// The line under the kill counts, or nothing while the hiscores do not rank the account in it.
+function collectionLogNote(activities) {
+  const total = isObject(activities) && Object.hasOwn(activities, COLLECTION_LOG) ? activities[COLLECTION_LOG] : null;
+  if (!Number.isFinite(total)) return '';
+  return html`<div class="card-note"><div>Collections logged: ${formatNumber(total)}</div><div>${COLLECTION_LOG_TEXT}</div></div>`;
+}
+
 function killCountsCard(account, lookup, now) {
   const section = sectionOf(account, 'activities');
-  const ranked = rankedActivities(section?.value);
+  // The collection log total has its own line below, so it is not listed among the bosses as well.
+  const ranked = rankedActivities(section?.value).filter(([name]) => name !== COLLECTION_LOG);
   // A section that is there came from the hiscores, so an empty one is their answer.
   const gap = section === null ? hiscoresGap(lookup, 'Kill counts') : null;
   return html`<section class="card">
@@ -205,6 +220,7 @@ function killCountsCard(account, lookup, now) {
             <tbody>${ranked.map(([name, score]) => html`<tr><td>${name}</td><td class="num">${formatNumber(score)}</td></tr>`)}</tbody>
           </table></div>`
     }
+    ${collectionLogNote(section?.value)}
   </section>`;
 }
 

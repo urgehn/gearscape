@@ -15,6 +15,8 @@ const DEFAULTS = {
   defaultAccountId: null,
   lastActiveAccountId: null,
   assumePotions: true,
+  setupMode: 'bank',
+  slayerAutoOpen: true,
 };
 
 let dir;
@@ -37,6 +39,12 @@ describe('DEFAULT_SETTINGS', () => {
   it('holds the documented defaults and cannot be changed', () => {
     expect(DEFAULT_SETTINGS).toEqual(DEFAULTS);
     expect(Object.isFrozen(DEFAULT_SETTINGS)).toBe(true);
+  });
+
+  it('defaults hold setupMode \'bank\' and slayerAutoOpen true', () => {
+    expect(DEFAULT_SETTINGS.setupMode).toBe('bank');
+    expect(DEFAULT_SETTINGS.slayerAutoOpen).toBe(true);
+    expect(createSettings(file).get()).toMatchObject({ setupMode: 'bank', slayerAutoOpen: true });
   });
 });
 
@@ -237,6 +245,77 @@ describe('createSettings().set', () => {
     await expect(settings.set({ assumePotions: false })).rejects.toThrow();
 
     expect(settings.get()).toEqual({ ...DEFAULTS, assumePotions: false });
+  });
+});
+
+// How a setup is shown ("From my bank" or "Recommended (wiki)") and whether the setup of a new
+// Slayer task comes up by itself. Both come from the page and from a file anyone can edit.
+describe('the Setup Advisor settings', () => {
+  it('set({ setupMode: \'recommended\' }) is stored', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+
+    await expect(settings.set({ setupMode: 'recommended' })).resolves.toEqual({ ...DEFAULTS, setupMode: 'recommended' });
+
+    expect(settings.get().setupMode).toBe('recommended');
+    expect(await readFromDisk()).toEqual({ ...DEFAULTS, setupMode: 'recommended' });
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, setupMode: 'recommended' });
+    // And back again.
+    expect((await settings.set({ setupMode: 'bank' })).setupMode).toBe('bank');
+  });
+
+  it('set({ setupMode: \'wiki\' }) changes nothing', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+
+    await expect(settings.set({ setupMode: 'wiki' })).resolves.toEqual(DEFAULTS);
+
+    expect(settings.get()).toEqual(DEFAULTS);
+    expect(await fs.readdir(dir)).toEqual([]); // nothing changed, so nothing was written
+  });
+
+  it.each([[''], ['Bank'], ['RECOMMENDED'], [null], [undefined], [true], [0], [['bank']], [{ mode: 'bank' }]])(
+    'leaves the setup mode as it is when set() is given %j',
+    async (value) => {
+      const settings = createSettings(file);
+      await settings.load();
+      await settings.set({ setupMode: 'recommended' });
+
+      const answer = await settings.set({ setupMode: value, assumePotions: false });
+
+      // The rest of the patch is applied; the mode is what it was.
+      expect(answer).toEqual({ ...DEFAULTS, setupMode: 'recommended', assumePotions: false });
+    },
+  );
+
+  it('stores slayerAutoOpen as a boolean only', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+
+    expect((await settings.set({ slayerAutoOpen: false })).slayerAutoOpen).toBe(false);
+    expect((await readFromDisk()).slayerAutoOpen).toBe(false);
+    for (const value of ['true', 1, 0, null, undefined, 'off']) {
+      expect((await settings.set({ slayerAutoOpen: value })).slayerAutoOpen).toBe(false);
+    }
+    expect((await settings.set({ slayerAutoOpen: true })).slayerAutoOpen).toBe(true);
+  });
+
+  it('drops a stored value that is not valid and keeps the rest of the file', async () => {
+    await fs.writeFile(file, JSON.stringify({ setupMode: 'wiki', slayerAutoOpen: 'yes', assumePotions: false }));
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, assumePotions: false });
+
+    await fs.writeFile(file, JSON.stringify({ setupMode: 'recommended', slayerAutoOpen: false }));
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, setupMode: 'recommended', slayerAutoOpen: false });
+  });
+
+  // A settings file written by stage 1 has neither key.
+  it('gives a stage 1 settings file the defaults for both', async () => {
+    await fs.writeFile(
+      file,
+      JSON.stringify({ runeliteDir: null, selectedAccountId: null, defaultAccountId: 'rsn:test main', lastActiveAccountId: null, assumePotions: false }),
+    );
+
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, defaultAccountId: 'rsn:test main', assumePotions: false });
   });
 });
 

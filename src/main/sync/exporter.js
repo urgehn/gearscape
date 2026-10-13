@@ -23,6 +23,10 @@ const MODE_BY_ACCOUNT_TYPE = new Map([
 ]);
 
 const CONTAINERS = ['bank', 'inventory', 'equipment'];
+// Smaller containers of the same shape, which together make the one `storage` section.
+const STORAGE_CONTAINERS = ['seedVault', 'lootingBag', 'seedBox', 'tackleBox', 'forestryKit', 'huntsmansKit'];
+// The keys of slayer.autoKill, as the plugin's SlayerBuilder writes them.
+const AUTO_KILL_KEYS = ['desertLizards', 'gargoyles', 'rockslugs', 'zygomites'];
 const QUEST_STATES = new Set(['NOT_STARTED', 'IN_PROGRESS', 'FINISHED']);
 const DIARY_TIERS = ['easy', 'medium', 'hard', 'elite'];
 
@@ -36,6 +40,10 @@ function isRecord(value) {
 
 function countOrNull(value) {
   return Number.isInteger(value) && value >= 0 ? value : null;
+}
+
+function textOrNull(value) {
+  return typeof value === 'string' && value !== '' ? value : null;
 }
 
 // schemaVersion is a semver string such as "1.3.0"; files from before that scheme carry the integer 1.
@@ -82,6 +90,22 @@ function parseContainer(container) {
   return { value: { items: Array.from(quantities, ([id, qty]) => ({ id, qty })) }, at };
 }
 
+// Every storage container the plugin has seen, as one item list. Each is opened or checked on
+// its own, so each has its own capture time; the section carries the newest. A container that
+// does not count adds neither items nor a time, and with none that counts there is no section.
+function parseStorage(json) {
+  const quantities = new Map();
+  let at = null;
+  for (const name of STORAGE_CONTAINERS) {
+    const container = parseContainer(json[name]);
+    if (!container) continue;
+    at = at === null ? container.at : Math.max(at, container.at);
+    for (const { id, qty } of container.value.items) quantities.set(id, (quantities.get(id) ?? 0) + qty);
+  }
+  if (at === null) return null;
+  return { value: { items: Array.from(quantities, ([id, qty]) => ({ id, qty })) }, at };
+}
+
 function parseQuests(quests) {
   if (!isRecord(quests) || !Array.isArray(quests.entries)) return null;
   const value = {};
@@ -105,15 +129,48 @@ function parseDiaries(diaries) {
   return Object.keys(value).length > 0 ? value : null;
 }
 
+// The tasks of one tier, or null. The plugin writes them only while its task-list option is on,
+// so a tier without a usable list says nothing about its tasks: it gets no `tasks` key at all.
+function parseTasks(tasks) {
+  if (!Array.isArray(tasks)) return null;
+  const valid = [];
+  for (const task of tasks) {
+    if (!isRecord(task) || countOrNull(task.id) === null) continue;
+    if (textOrNull(task.name) === null || typeof task.completed !== 'boolean') continue;
+    valid.push({ id: task.id, name: task.name, completed: task.completed });
+  }
+  return valid.length > 0 ? valid : null;
+}
+
 function parseCombatAchievements(combatAchievements) {
   if (!isRecord(combatAchievements) || !Array.isArray(combatAchievements.tiers)) return null;
   const tiers = [];
   for (const tier of combatAchievements.tiers) {
     if (!isRecord(tier) || typeof tier.name !== 'string') continue;
     if (countOrNull(tier.completed) === null || countOrNull(tier.total) === null) continue;
-    tiers.push({ name: tier.name, completed: tier.completed, total: tier.total });
+    const tasks = parseTasks(tier.tasks);
+    tiers.push({ name: tier.name, completed: tier.completed, total: tier.total, ...(tasks ? { tasks } : {}) });
   }
   return tiers.length > 0 ? { tiers } : null;
+}
+
+// slayer.unlocks maps a reward-shop unlock to its varbit value, which is not zero once bought.
+// The names are the file's, so the table is built with Object.fromEntries: a name such as
+// "__proto__" becomes an ordinary property.
+function parseUnlocks(unlocks) {
+  if (!isRecord(unlocks)) return null;
+  return Object.fromEntries(
+    Object.entries(unlocks)
+      .filter(([, value]) => Number.isFinite(value))
+      .map(([name, value]) => [name, value !== 0]),
+  );
+}
+
+function parseAutoKill(autoKill) {
+  if (!isRecord(autoKill)) return null;
+  return Object.fromEntries(
+    AUTO_KILL_KEYS.map((name) => [name, Number.isFinite(autoKill[name]) && autoKill[name] !== 0]),
+  );
 }
 
 function parseSlayer(slayer) {
@@ -131,6 +188,12 @@ function parseSlayer(slayer) {
     location: hasArea ? current.areaName : null,
     points: countOrNull(slayer.points),
     streak: countOrNull(slayer.tasksCompletedStreak),
+    // The plugin resolves the task name from the task id and the boss from an id of its own, so
+    // a boss task can arrive as the task "Boss" with the boss named only here.
+    bossName: active ? textOrNull(current.bossName) : null,
+    master: active ? textOrNull(current.assignedMasterName) : null,
+    unlocks: parseUnlocks(slayer.unlocks),
+    autoKill: parseAutoKill(slayer.autoKill),
   };
 }
 
@@ -159,6 +222,8 @@ export function parseExporterSnapshot(json) {
     // A container can be older than the snapshot: the plugin serves its last copy with the old time.
     if (container) add(name, container.value, container.at);
   }
+  const storage = parseStorage(json);
+  if (storage) add('storage', storage.value, storage.at);
   add('quests', parseQuests(json.quests), timestamp);
   add('diaries', parseDiaries(json.achievementDiaries), timestamp);
   add('ca', parseCombatAchievements(json.combatAchievements), timestamp);

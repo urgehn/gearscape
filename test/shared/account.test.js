@@ -46,6 +46,7 @@ describe('SECTION_SOURCES', () => {
       slayer: ['exporter', 'runelite'],
       rlKillcount: ['runelite'],
       rlPersonalBest: ['runelite'],
+      storage: ['exporter'],
     });
   });
 
@@ -92,9 +93,20 @@ describe('emptyAccount', () => {
       mode: 'unknown',
       modeSource: null,
       sections: {},
-      manual: { owned: [], unlocks: {}, quests: {} },
+      manual: { owned: [], unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {} },
       revision: 0,
       updatedAt: 0,
+    });
+  });
+
+  it('has the six manual fields', () => {
+    expect(emptyAccount('rsn:test main', 'Test Main').manual).toEqual({
+      owned: [],
+      unlocks: {},
+      quests: {},
+      unusable: [],
+      variantChoice: {},
+      slayerVariant: {},
     });
   });
 
@@ -102,7 +114,9 @@ describe('emptyAccount', () => {
     const a = emptyAccount('rsn:a', 'A');
     const b = emptyAccount('rsn:b', 'B');
     expect(a.sections).not.toBe(b.sections);
-    expect(a.manual.owned).not.toBe(b.manual.owned);
+    for (const field of Object.keys(a.manual)) {
+      expect(a.manual[field], field).not.toBe(b.manual[field]);
+    }
   });
 
   it('stores the display name with plain single spaces', () => {
@@ -193,6 +207,13 @@ describe('sectionWins', () => {
     expect(sectionWins(fromHiscores, undefined, 'bank', NOW)).toBe(false);
     expect(sectionWins(fromHiscores, section('exporter', NOW - 90 * 24 * HOUR, bank()), 'bank', NOW)).toBe(false);
     expect(sectionWins(section('manual', NOW, {}), undefined, 'quests', NOW)).toBe(false);
+  });
+
+  it('storage is stored from the exporter only', () => {
+    const seeds = { items: [{ id: 5295, qty: 15 }] };
+    expect(sectionWins(section('exporter', NOW, seeds), undefined, 'storage', NOW)).toBe(true);
+    expect(sectionWins(section('runelite', NOW, seeds), undefined, 'storage', NOW)).toBe(false);
+    expect(sectionWins(section('questhelper', NOW, seeds), undefined, 'storage', NOW)).toBe(false);
   });
 
   it('an unknown section name never wins', () => {

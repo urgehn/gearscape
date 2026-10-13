@@ -30,6 +30,7 @@ const ID = '4081562397412265031';
 const OTHER_ID = '-2209837151203778214';
 const BANK_AT = 1_800_000_000_000;
 const WORN_AT = 1_800_000_050_000;
+const STORAGE_AT = 1_799_990_000_000; // a seed vault last opened hours before the bank
 const EQUIPMENT_AT = 1_800_000_100_000;
 const PRICES_AT = 1_800_000_200_000;
 
@@ -48,18 +49,19 @@ const BANK = [
 const INVENTORY = [{ id: 11212, qty: 500 }]; // Dragon arrow
 const WORN = [{ id: 7462, qty: 1 }, { id: 6737, qty: 1 }]; // Barrows gloves (no price), Berserker ring
 
-function account({ id = ID, revision = 1, bank, inventory, worn, bankSource = 'exporter', manual = [] } = {}) {
+function account({ id = ID, revision = 1, bank, inventory, worn, storage, bankSource = 'exporter', manual = [] } = {}) {
   const sections = {};
   if (bank) sections.bank = { value: { items: bank }, at: BANK_AT, source: bankSource };
   if (inventory) sections.inventory = { value: { items: inventory }, at: WORN_AT, source: 'exporter' };
   if (worn) sections.equipment = { value: { items: worn }, at: WORN_AT, source: 'exporter' };
+  if (storage) sections.storage = { value: { items: storage }, at: STORAGE_AT, source: 'exporter' };
   return {
     id,
     rsn: 'Test Main',
     mode: 'main',
     modeSource: null,
     sections,
-    manual: { owned: manual, unlocks: {}, quests: {} },
+    manual: { owned: manual, unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {} },
     revision,
     updatedAt: WORN_AT,
   };
@@ -260,6 +262,70 @@ describe('bank view sources', () => {
     expect(view.slots.find((entry) => entry.slot === 'weapon').items).toMatchObject([
       { name: 'Abyssal whip', locations: ['manual'], qty: 1, price: priceOf(4151) },
     ]);
+  });
+
+  it('names the storage section as a source', async () => {
+    const bank = [{ id: 4151, qty: 1 }];
+    const stored = [{ id: 6737, qty: 1 }, { id: 5295, qty: 15 }]; // Berserker ring, Ranarr seeds
+    const { engines } = setup({
+      accounts: [
+        account({ bank, storage: stored, bankSource: 'questhelper' }),
+        account({ id: OTHER_ID, bank, bankSource: 'questhelper' }),
+      ],
+    });
+
+    const view = await engines.bank(ID);
+    const without = await engines.bank(OTHER_ID);
+
+    expect(view.sources).toEqual([
+      { section: 'bank', source: 'questhelper', at: BANK_AT },
+      { section: 'storage', source: 'exporter', at: STORAGE_AT },
+    ]);
+    // Storage is a place an item can be, not a container that has to be known.
+    expect(view.complete).toBe(false);
+    expect(view.complete).toBe(without.complete);
+    expect(without.sources).toEqual([{ section: 'bank', source: 'questhelper', at: BANK_AT }]);
+    expect(view.slots.find((entry) => entry.slot === 'ring').items).toMatchObject([
+      { name: 'Berserker ring', locations: ['storage'], qty: 1 },
+    ]);
+    expect(view.notGearCount).toBe(1); // the seeds
+  });
+
+  it('lists the storage section after the three containers and stays complete with it', async () => {
+    const { engines } = setup({
+      accounts: [account({ bank: BANK, inventory: INVENTORY, worn: WORN, storage: [{ id: 4151, qty: 1 }] })],
+    });
+
+    const view = await engines.bank(ID);
+
+    expect(view.sources.map((source) => source.section)).toEqual(['bank', 'inventory', 'equipment', 'storage']);
+    expect(view.complete).toBe(true);
+    expect(view.slots.find((entry) => entry.slot === 'weapon').items.find((item) => item.name === 'Abyssal whip')).toMatchObject({
+      qty: 2,
+      locations: ['bank', 'storage'],
+    });
+  });
+
+  it('names storage as the only source when nothing else is known, also without item data', async () => {
+    const stored = account({ storage: [{ id: 4151, qty: 1 }, { id: 995, qty: 40_000 }] });
+    const only = [{ section: 'storage', source: 'exporter', at: STORAGE_AT }];
+
+    const withData = await setup({ accounts: [stored] }).engines.bank(ID);
+    const withoutData = await setup({ accounts: [stored], data: { equipment: null, aliases: null } }).engines.bank(ID);
+
+    expect(withData.sources).toEqual(only);
+    expect(withData.complete).toBe(false);
+    expect(withData.gp).toBe(40_000); // a looting bag holds coins
+    expect(withoutData.sources).toEqual(only);
+    expect(withoutData.complete).toBe(false);
+  });
+
+  it('does not name a storage section that carries no item list', async () => {
+    const broken = account({ bank: [{ id: 4151, qty: 1 }] });
+    broken.sections.storage = { value: {}, at: STORAGE_AT, source: 'exporter' };
+    const { engines } = setup({ accounts: [broken] });
+
+    expect((await engines.bank(ID)).sources).toEqual([{ section: 'bank', source: 'exporter', at: BANK_AT }]);
   });
 });
 

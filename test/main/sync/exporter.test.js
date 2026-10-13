@@ -149,6 +149,7 @@ describe('parseExporterSnapshot: sections', () => {
       'quests',
       'skills',
       'slayer',
+      'storage',
     ]);
     expect(Object.values(sections).every((section) => section.source === 'exporter')).toBe(true);
   });
@@ -329,10 +330,18 @@ describe('parseExporterSnapshot: sections', () => {
     expect('diaries' in sectionsOf(json)).toBe(false);
   });
 
-  it('reads combat achievement tier totals and drops the task lists', () => {
+  it('reads combat achievement tier totals, with the task list of a tier that has one', () => {
     expect(sectionsOf(fixture('exporter-logged-in')).ca.value).toEqual({
       tiers: [
-        { name: 'Easy', completed: 33, total: 41 },
+        {
+          name: 'Easy',
+          completed: 33,
+          total: 41,
+          tasks: [
+            { id: 0, name: 'Noxious Foe', completed: true },
+            { id: 24, name: 'Barrows Novice', completed: false },
+          ],
+        },
         { name: 'Medium', completed: 12, total: 60 },
         { name: 'Hard', completed: 3, total: 85 },
         { name: 'Elite', completed: 0, total: 162 },
@@ -357,6 +366,53 @@ describe('parseExporterSnapshot: sections', () => {
     expect('ca' in sectionsOf(json)).toBe(false);
   });
 
+  // The plugin writes the task lists only while its "Combat achievement task list" option is on.
+  it('copies the task list of a tier and drops malformed tasks', () => {
+    const json = fixture('exporter-logged-in');
+    const [easy, medium] = json.combatAchievements.tiers;
+    expect(easy.tasks).toHaveLength(2);
+    easy.tasks.push(
+      { id: 'x', name: 'Not So Great Olm', completed: true },
+      { id: -1, name: 'A Slow Death', completed: false },
+      { id: 1.5, name: 'Sit Rat', completed: false },
+      { id: 31, name: '', completed: true },
+      { id: 32, completed: true },
+      { id: 33, name: 'Handyman', completed: 1 },
+      { id: 34, name: 'Deft Touch' },
+      null,
+      'Master of Buckets',
+      // Only the three fields the app uses are copied.
+      { id: 35, name: 'Wintertodt Novice', completed: true, tier: 'Easy', points: 1 },
+    );
+    medium.tasks = [{ id: 'x' }];
+
+    const { tiers } = sectionsOf(json).ca.value;
+
+    expect(tiers[0]).toEqual({
+      name: 'Easy',
+      completed: 33,
+      total: 41,
+      tasks: [
+        { id: 0, name: 'Noxious Foe', completed: true },
+        { id: 24, name: 'Barrows Novice', completed: false },
+        { id: 35, name: 'Wintertodt Novice', completed: true },
+      ],
+    });
+    // A list without a single usable task is no list: the tier says nothing about its tasks.
+    expect(tiers[1]).toEqual({ name: 'Medium', completed: 12, total: 60 });
+    expect(tiers.slice(1).every((tier) => !('tasks' in tier))).toBe(true);
+  });
+
+  it.each([
+    ['an empty list', []],
+    ['an object', { 0: { id: 0, name: 'Noxious Foe', completed: true } }],
+    ['null', null],
+  ])('gives a tier no tasks key when its tasks are %s', (_label, tasks) => {
+    const json = fixture('exporter-logged-in');
+    json.combatAchievements.tiers[0].tasks = tasks;
+    expect(sectionsOf(json).ca.value.tiers[0]).toEqual({ name: 'Easy', completed: 33, total: 41 });
+  });
+
   it('reads the current slayer task', () => {
     expect(sectionsOf(fixture('exporter-logged-in')).slayer.value).toEqual({
       task: 'Abyssal demons',
@@ -365,6 +421,81 @@ describe('parseExporterSnapshot: sections', () => {
       location: 'Catacombs of Kourend',
       points: 221,
       streak: 154,
+      bossName: null,
+      master: 'Konar quo Maten',
+      unlocks: { aviansies: true, redDragons: false },
+      autoKill: { desertLizards: false, gargoyles: true, rockslugs: false, zygomites: true },
+    });
+  });
+
+  // The plugin resolves the task name from the task id and the boss from an id of its own, so a
+  // boss task arrives as the task "Boss" with the boss only in bossName.
+  it('slayer carries bossName, master, unlocks and autoKill', () => {
+    const json = fixture('exporter-logged-in');
+    Object.assign(json.slayer.currentTask, { name: 'Boss', bossId: 9, bossName: 'Vorkath' });
+
+    const { value } = sectionsOf(json).slayer;
+
+    expect(value).toMatchObject({ task: 'Boss', bossName: 'Vorkath', master: 'Konar quo Maten' });
+    expect(value.unlocks).toEqual({ aviansies: true, redDragons: false });
+    expect(value.autoKill).toEqual({ desertLizards: false, gargoyles: true, rockslugs: false, zygomites: true });
+  });
+
+  it('a file without slayer.unlocks or slayer.autoKill gives null for them', () => {
+    const json = fixture('exporter-logged-in');
+    delete json.slayer.unlocks;
+    delete json.slayer.autoKill;
+    expect(sectionsOf(json).slayer.value).toMatchObject({ task: 'Abyssal demons', unlocks: null, autoKill: null });
+
+    json.slayer.unlocks = ['aviansies'];
+    json.slayer.autoKill = 1;
+    expect(sectionsOf(json).slayer.value).toMatchObject({ unlocks: null, autoKill: null });
+  });
+
+  it('a finished task has no bossName and no master', () => {
+    const json = fixture('exporter-logged-in');
+    Object.assign(json.slayer.currentTask, { hasTask: false, amountRemaining: 0, bossId: 9, bossName: 'Vorkath' });
+
+    expect(sectionsOf(json).slayer.value).toMatchObject({ task: null, bossName: null, master: null });
+  });
+
+  it.each([
+    ['null', null],
+    ['an empty string', ''],
+    ['not a string', 9],
+  ])('reads a bossName or master name that is %s as unknown', (_label, name) => {
+    const json = fixture('exporter-logged-in');
+    Object.assign(json.slayer.currentTask, { bossName: name, assignedMasterName: name });
+    expect(sectionsOf(json).slayer.value).toMatchObject({ task: 'Abyssal demons', bossName: null, master: null });
+  });
+
+  it('reads an unlock as bought when its value is not zero, and skips values that are no numbers', () => {
+    const json = fixture('exporter-logged-in');
+    json.slayer.unlocks = { bosses: 1, slayerHelmet: 3, basilisks: 0, vampyres: '1', tzhaar: null, lizardmen: true };
+    expect(sectionsOf(json).slayer.value.unlocks).toEqual({ bosses: true, slayerHelmet: true, basilisks: false });
+
+    json.slayer.unlocks = {};
+    expect(sectionsOf(json).slayer.value.unlocks).toEqual({});
+  });
+
+  it('keeps an unlock name that collides with an object property as plain data', () => {
+    const json = fixture('exporter-logged-in');
+    json.slayer.unlocks = JSON.parse('{ "__proto__": 1, "constructor": 0 }');
+
+    const { unlocks } = sectionsOf(json).slayer.value;
+
+    expect(Object.keys(unlocks).sort()).toEqual(['__proto__', 'constructor']);
+    expect(Object.getPrototypeOf(unlocks)).toBe(Object.prototype);
+  });
+
+  it('gives the four auto-kill switches as booleans and ignores every other key', () => {
+    const json = fixture('exporter-logged-in');
+    json.slayer.autoKill = { desertLizards: 2, gargoyles: '1', zygomites: 0, kurasks: 1 };
+    expect(sectionsOf(json).slayer.value.autoKill).toEqual({
+      desertLizards: true,
+      gargoyles: false,
+      rockslugs: false,
+      zygomites: false,
     });
   });
 
@@ -379,6 +510,10 @@ describe('parseExporterSnapshot: sections', () => {
       location: null,
       points: 0,
       streak: 3,
+      bossName: null,
+      master: null,
+      unlocks: null,
+      autoKill: null,
     });
   });
 
@@ -413,12 +548,116 @@ describe('parseExporterSnapshot: sections', () => {
     delete json[key];
     const sections = sectionsOf(json);
     expect(section in sections).toBe(false);
-    expect(Object.keys(sections)).toHaveLength(7);
+    expect(Object.keys(sections)).toHaveLength(8);
   });
 
   it('treats a null section like a missing one', () => {
-    const json = { ...fixture('exporter-logged-in'), bank: null, quests: null, slayer: null };
+    const json = { ...fixture('exporter-logged-in'), bank: null, quests: null, slayer: null, seedVault: null, seedBox: null };
     expect(Object.keys(sectionsOf(json)).sort()).toEqual(['ca', 'diaries', 'equipment', 'inventory', 'skills']);
+  });
+});
+
+// Seed vault, looting bag, seed box, tackle box, forestry kit and huntsman's kit: six containers
+// of the file, one section of the account.
+describe('parseExporterSnapshot: storage', () => {
+  const SEED_VAULT_AT = 1791741600000;
+  const SEED_BOX_AT = 1791827400000;
+  const sectionsOf = (json) => parseExporterSnapshot(json).partial.sections;
+  const container = (lastSeenTimestamp, ...items) => ({ loaded: true, fromCache: false, lastSeenTimestamp, items });
+  const stack = (id, quantity) => ({ slot: 0, id, quantity });
+
+  it('merges the loaded containers', () => {
+    const json = fixture('exporter-logged-in');
+    expect(json.seedVault).toMatchObject({ loaded: true, lastSeenTimestamp: SEED_VAULT_AT, items: [{ id: 5295, quantity: 10 }] });
+    expect(json.seedBox).toMatchObject({ loaded: true, lastSeenTimestamp: SEED_BOX_AT, items: [{ id: 5295, quantity: 5 }] });
+    expect(json.lootingBag).toMatchObject({ loaded: false, lastSeenTimestamp: 0 });
+
+    expect(sectionsOf(json).storage).toEqual({
+      value: { items: [{ id: 5295, qty: 15 }] },
+      at: SEED_BOX_AT, // the newer of the two
+      source: 'exporter',
+    });
+  });
+
+  it('reads all six containers and dates the section by the newest of them', () => {
+    const json = fixture('exporter-logged-in');
+    json.seedVault = container(SEED_VAULT_AT, stack(5295, 10));
+    json.lootingBag = container(SEED_BOX_AT + 3000, stack(995, 40_000), stack(1127, 1));
+    json.seedBox = container(SEED_BOX_AT, stack(5295, 5), stack(5300, 2));
+    json.tackleBox = container(SEED_VAULT_AT + 1000, stack(13258, 1));
+    json.forestryKit = container(SEED_VAULT_AT + 2000, stack(28173, 1), stack(5295, 1));
+    json.huntsmansKit = container(SEED_VAULT_AT + 3000, stack(10008, 12));
+
+    expect(sectionsOf(json).storage).toEqual({
+      value: {
+        items: [
+          { id: 5295, qty: 16 },
+          { id: 995, qty: 40_000 },
+          { id: 1127, qty: 1 },
+          { id: 5300, qty: 2 },
+          { id: 13258, qty: 1 },
+          { id: 28173, qty: 1 },
+          { id: 10008, qty: 12 },
+        ],
+      },
+      at: SEED_BOX_AT + 3000,
+      source: 'exporter',
+    });
+  });
+
+  it('no loaded storage container gives no storage section', () => {
+    const json = fixture('exporter-logged-in');
+    json.seedVault = { ...json.seedVault, loaded: false };
+    json.seedBox = { ...json.seedBox, lastSeenTimestamp: 0 };
+    expect('storage' in sectionsOf(json)).toBe(false);
+
+    for (const name of ['seedVault', 'lootingBag', 'seedBox']) delete json[name];
+    expect('storage' in sectionsOf(json)).toBe(false);
+    expect('storage' in sectionsOf(fixture('exporter-bank-unloaded'))).toBe(false);
+  });
+
+  // Each container goes by the rule the bank goes by: one the plugin has not seen says nothing,
+  // and neither its items nor its time reach the section.
+  it('leaves out a container that is not loaded or has no item list, whatever else it holds', () => {
+    const json = fixture('exporter-logged-in');
+    json.seedBox = { loaded: false, lastSeenTimestamp: SEED_BOX_AT, items: [stack(5295, 5)] };
+    json.tackleBox = { loaded: true, lastSeenTimestamp: SEED_BOX_AT + 9000, items: 'none' };
+
+    expect(sectionsOf(json).storage).toEqual({
+      value: { items: [{ id: 5295, qty: 10 }] },
+      at: SEED_VAULT_AT,
+      source: 'exporter',
+    });
+  });
+
+  it('keeps storage that is loaded and empty, because holding nothing is a known state', () => {
+    const json = fixture('exporter-logged-in');
+    json.seedVault = container(SEED_VAULT_AT);
+    delete json.seedBox;
+
+    expect(sectionsOf(json).storage).toEqual({ value: { items: [] }, at: SEED_VAULT_AT, source: 'exporter' });
+  });
+
+  it('skips stacks without a positive id and a positive quantity', () => {
+    const json = fixture('exporter-logged-in');
+    json.seedBox = container(SEED_BOX_AT, stack(5295, 5), stack(0, 3), stack(5300, 0), stack('5304', 1), null);
+
+    expect(sectionsOf(json).storage.value).toEqual({ items: [{ id: 5295, qty: 15 }] });
+  });
+
+  // A container that is not one of the six is not storage, even when it has the same shape.
+  it('reads no other container of the file as storage', () => {
+    const json = fixture('exporter-logged-in');
+    json.bankTags = container(SEED_BOX_AT + 5000, stack(4151, 1));
+    json.grandExchange = container(SEED_BOX_AT + 5000, stack(11832, 1));
+
+    expect(sectionsOf(json).storage).toEqual({
+      value: { items: [{ id: 5295, qty: 15 }] },
+      at: SEED_BOX_AT,
+      source: 'exporter',
+    });
+    // The bank, the inventory and the worn items stay sections of their own.
+    expect(sectionsOf(json).bank.value.items.some((item) => item.id === 5295)).toBe(false);
   });
 });
 

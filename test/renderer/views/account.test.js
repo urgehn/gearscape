@@ -99,9 +99,13 @@ describe('render with an account', () => {
     const markup = shown(accountAnswer());
     const header = markup.slice(0, markup.indexOf('<section'));
 
-    expect(chips(header)).toBe(11);
+    expect(chips(header)).toBe(12);
     expect(header).toContain(
       '<span class="chip"><span class="chip-label">Skills</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">2 min ago</span></span>',
+    );
+    // Seed vault, looting bag and the other storage the exporter reads, after the worn gear.
+    expect(header).toMatch(
+      /<span class="chip-label">Worn gear<\/span>.*?<\/span><span class="chip"><span class="chip-label">Storage<\/span><span class="chip-source">Account Data Exporter<\/span><span class="chip-age">5 h ago<\/span><\/span>/,
     );
     expect(header).toContain('<span class="chip-label">Kill counts</span><span class="chip-source">Hiscores</span><span class="chip-age">12 min ago</span>');
     expect(header).toContain('<span class="chip chip-old"><span class="chip-label">RuneLite kill counts</span><span class="chip-source">RuneLite</span><span class="chip-age">changed 2 d ago</span>');
@@ -142,6 +146,60 @@ describe('render with an account', () => {
       ['Giant Mole', '55'],
     ]);
     expect(table).toContain('<span class="chip-source">Hiscores</span>');
+  });
+
+  describe('the collection log', () => {
+    const SENTENCE = 'The items in your collection log are not available from RuneLite files or the hiscores; only the total is shown.';
+    const withActivities = (activities) => card(shown(accountAnswer(testAccount({ sections: { activities: section(activities, 'hiscores') } }))), 'Boss kill counts');
+
+    it('shows the collection-log total with its sentence', () => {
+      const killCounts = withActivities({ Zulrah: 1204, 'Collections Logged': 1412, Vorkath: 310 });
+
+      expect(killCounts).toContain(`<div class="card-note"><div>Collections logged: 1,412</div><div>${SENTENCE}</div></div>`);
+      // The total stands once, with what it means. It is no boss and is not listed among them.
+      expect(count(killCounts, '1,412')).toBe(1);
+      expect(killCounts).not.toContain('<td>Collections Logged</td>');
+      expect(count(killCounts, '<tr><td>')).toBe(2);
+      // Under the table, not above it.
+      expect(killCounts.indexOf('Collections logged:')).toBeGreaterThan(killCounts.indexOf('</table>'));
+    });
+
+    it('says nothing about the collection log when the activity is unknown', () => {
+      const cases = [
+        { Zulrah: 1204, Vorkath: 310 },
+        { Zulrah: 1204, 'Collections Logged': null },
+        { Zulrah: 1204, 'Collections Logged': 'many' },
+        {},
+      ];
+      for (const activities of cases) {
+        const killCounts = withActivities(activities);
+
+        expect(killCounts).not.toContain('ollection');
+        expect(killCounts).not.toContain('card-note');
+      }
+      // Without the activities section nothing is known about it either.
+      expect(shown(accountAnswer(testAccount()))).not.toContain('ollection');
+      // The sample account is not ranked in it.
+      expect(shown(accountAnswer())).not.toContain('ollection');
+    });
+
+    it('shows a total of 0 as 0: the hiscores rank it, so it is known', () => {
+      expect(withActivities({ Zulrah: 12, 'Collections Logged': 0 })).toContain('<div>Collections logged: 0</div>');
+    });
+
+    it('shows the total under the "not ranked" text when it is all the hiscores rank', () => {
+      const killCounts = withActivities({ 'Collections Logged': 37 });
+
+      expect(killCounts).toContain('<div class="empty-title">Not ranked on the hiscores yet</div>');
+      expect(killCounts).not.toContain('<table');
+      expect(killCounts).toContain(`<div>Collections logged: 37</div><div>${SENTENCE}</div>`);
+    });
+
+    it('looks the activity up by its own name only', () => {
+      const activities = JSON.parse('{ "Zulrah": 12, "__proto__": 5, "collections logged": 9 }');
+
+      expect(withActivities(activities)).not.toContain('Collections logged:');
+    });
   });
 
   it('shows the slayer task, what is left of it, the points and the streak', () => {

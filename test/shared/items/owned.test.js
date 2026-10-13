@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildItemIndex } from '../../../src/shared/items/index.js';
-import { COINS, PLATINUM_TOKEN, buildOwnedPool } from '../../../src/shared/items/owned.js';
+import { COINS, PLATINUM_TOKEN, buildOwnedPool, ownedCounts, poolComplete } from '../../../src/shared/items/owned.js';
 import { midPrice } from '../../../src/shared/prices.js';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../../fixtures/${name}`, import.meta.url), 'utf8'));
@@ -23,18 +23,19 @@ const priceOf = (id) => midPrice(prices[id]);
 const AT = 1_800_000_000_000;
 const section = (items) => ({ value: { items }, at: AT, source: 'exporter' });
 
-function account({ bank, inventory, equipment: worn, manual = [] } = {}) {
+function account({ bank, inventory, equipment: worn, storage, manual = [] } = {}) {
   const sections = {};
   if (bank) sections.bank = section(bank);
   if (inventory) sections.inventory = section(inventory);
   if (worn) sections.equipment = section(worn);
+  if (storage) sections.storage = section(storage);
   return {
     id: '4081562397412265031',
     rsn: 'Test Main',
     mode: 'main',
     modeSource: null,
     sections,
-    manual: { owned: manual, unlocks: {}, quests: {} },
+    manual: { owned: manual, unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {} },
     revision: 1,
     updatedAt: AT,
   };
@@ -174,9 +175,21 @@ describe('buildOwnedPool', () => {
       expect(pool.totalValue).toBe(1_015_000);
     });
 
+    // A looting bag holds coins too.
+    it('adds the coins and platinum tokens kept in storage', () => {
+      const pool = buildOwnedPool(account({
+        bank: [{ id: COINS, qty: 1_000_000 }],
+        storage: [{ id: COINS, qty: 40_000 }, { id: PLATINUM_TOKEN, qty: 2 }],
+      }), index, data);
+
+      expect(pool.gp).toBe(1_042_000);
+      expect(pool.notGear.count).toBe(0);
+    });
+
     it('is 0 when a container is known and holds no coins', () => {
       expect(buildOwnedPool(account({ bank: [{ id: 4151, qty: 1 }] }), index, data).gp).toBe(0);
       expect(buildOwnedPool(account({ inventory: [] }), index, data).gp).toBe(0);
+      expect(buildOwnedPool(account({ storage: [] }), index, data).gp).toBe(0);
     });
 
     it('is null when no container is known', () => {
@@ -199,6 +212,63 @@ describe('buildOwnedPool', () => {
       const broken = account({ bank: whip, inventory: [] });
       broken.sections.equipment = { value: {}, at: AT, source: 'exporter' };
       expect(buildOwnedPool(broken, index, data).complete).toBe(false);
+    });
+
+    // Storage is a fourth place an item can be, not a fourth thing that has to be known.
+    it('is the same with and without a storage section', () => {
+      expect(buildOwnedPool(account({ bank: whip, inventory: [], equipment: [], storage: whip }), index, data).complete).toBe(true);
+      expect(buildOwnedPool(account({ bank: whip, storage: whip }), index, data).complete).toBe(false);
+      expect(buildOwnedPool(account({ storage: whip }), index, data).complete).toBe(false);
+    });
+  });
+
+  describe('storage', () => {
+    it('lists a storage item with the location storage and stays complete', () => {
+      const pool = buildOwnedPool(account({
+        bank: [{ id: 4151, qty: 1 }],
+        inventory: [],
+        equipment: [],
+        storage: [{ id: 11832, qty: 1 }, { id: 385, qty: 3 }],
+      }), index, data);
+
+      expect(pool.complete).toBe(true);
+      expect(familyOf(pool, 'bandos chestplate')).toEqual({
+        key: 'bandos chestplate',
+        name: 'Bandos chestplate',
+        slot: 'body',
+        qty: 1,
+        image: 'Bandos chestplate.png',
+        ownedIds: [11832],
+        weaker: false,
+        bestName: 'Bandos chestplate',
+        locations: ['storage'],
+        price: priceOf(11832),
+      });
+      expect(familyOf(pool, 'abyssal whip').locations).toEqual(['bank']);
+      expect(pool.notGear).toEqual({ count: 1 }); // the sharks
+      expect(pool.totalValue).toBe(priceOf(4151) + priceOf(11832));
+    });
+
+    it('lists gear kept in storage when nothing else is known', () => {
+      const pool = buildOwnedPool(account({ storage: [{ id: 4151, qty: 2 }] }), index, data);
+
+      expect(pool.families.map((family) => [family.key, family.qty, family.locations])).toEqual([['abyssal whip', 2, ['storage']]]);
+      expect(pool.complete).toBe(false);
+    });
+
+    it('skips dirty storage contents and a storage section without an item list', () => {
+      const dirty = account({ storage: [{ id: 4151, qty: 1 }, { id: 0, qty: 1 }, { id: 4587, qty: 0 }, null, { id: '11832', qty: 1 }] });
+      expect(buildOwnedPool(dirty, index, data).families.map((family) => family.key)).toEqual(['abyssal whip']);
+
+      const broken = account({ bank: [{ id: 4151, qty: 1 }] });
+      broken.sections.storage = { value: { items: '4151' }, at: AT, source: 'exporter' };
+      expect(buildOwnedPool(broken, index, data).families.map((family) => family.locations)).toEqual([['bank']]);
+    });
+
+    it('does not count a manual entry on top of an item kept in storage', () => {
+      const pool = buildOwnedPool(account({ storage: [{ id: 4151, qty: 1 }], manual: [4151] }), index, data);
+
+      expect(familyOf(pool, 'abyssal whip')).toMatchObject({ qty: 1, locations: ['storage', 'manual'] });
     });
   });
 
@@ -346,16 +416,21 @@ describe('buildOwnedPool', () => {
     });
   });
 
-  it('lists locations in the order bank, inventory, equipment, manual and sums the quantities', () => {
+  it('lists locations in the order bank, inventory, equipment, storage, manual and sums the quantities', () => {
     const pool = buildOwnedPool(account({
+      storage: [{ id: 4151, qty: 4 }],
       equipment: [{ id: 4151, qty: 1 }],
       inventory: [{ id: 4151, qty: 1 }, { id: 4151, qty: 1 }],
       bank: [{ id: 4151, qty: 3 }],
       manual: [4151],
     }), index, data);
 
-    // 3 in the bank, 2 carried, 1 worn; the manual entry adds none.
-    expect(familyOf(pool, 'abyssal whip')).toMatchObject({ qty: 6, locations: ['bank', 'inventory', 'equipment', 'manual'], ownedIds: [4151] });
+    // 3 in the bank, 2 carried, 1 worn, 4 in storage; the manual entry adds none.
+    expect(familyOf(pool, 'abyssal whip')).toMatchObject({
+      qty: 10,
+      locations: ['bank', 'inventory', 'equipment', 'storage', 'manual'],
+      ownedIds: [4151],
+    });
   });
 
   describe('price', () => {
@@ -475,5 +550,164 @@ describe('buildOwnedPool', () => {
 
       expect(pool.unpriced).toEqual({ count: 0 });
     });
+  });
+});
+
+// The plain count per item id that inventories and requirements are matched against. Unlike the
+// pool it needs no item data and drops nothing for not being gear.
+describe('ownedCounts', () => {
+  const SHARK = 385;
+  const PRAYER_POTION = 2434;
+  const RANARR_SEED = 5295;
+  const entries = (counts) => Object.fromEntries(counts);
+
+  it('returns a Map from item id to quantity', () => {
+    const counts = ownedCounts(account({ bank: [{ id: 4151, qty: 1 }] }));
+
+    expect(counts).toBeInstanceOf(Map);
+    expect([...counts]).toEqual([[4151, 1]]);
+  });
+
+  it('adds up bank, inventory, equipment and storage', () => {
+    const counts = ownedCounts(account({
+      bank: [{ id: SHARK, qty: 200 }, { id: 4151, qty: 1 }],
+      inventory: [{ id: SHARK, qty: 12 }, { id: SHARK, qty: 3 }],
+      equipment: [{ id: 4151, qty: 1 }],
+      storage: [{ id: SHARK, qty: 5 }, { id: RANARR_SEED, qty: 15 }],
+    }));
+
+    // Sharks: 200 banked + 12 + 3 carried + 5 stored = 220. Whips: 1 banked + 1 worn = 2.
+    expect(entries(counts)).toEqual({ [SHARK]: 220, 4151: 2, [RANARR_SEED]: 15 });
+  });
+
+  it('keeps coins, potions and other non-equipment', () => {
+    const counts = ownedCounts(account({
+      bank: [
+        { id: COINS, qty: 1_250_000 },
+        { id: PLATINUM_TOKEN, qty: 35 },
+        { id: PRAYER_POTION, qty: 40 },
+        { id: SHARK, qty: 200 },
+        { id: 14032, qty: 1 }, // a bank placeholder: an id no dataset knows is kept as it is
+        { id: 4152, qty: 30 }, // noted Abyssal whip
+      ],
+    }));
+
+    expect(entries(counts)).toEqual({
+      [COINS]: 1_250_000,
+      [PLATINUM_TOKEN]: 35,
+      [PRAYER_POTION]: 40,
+      [SHARK]: 200,
+      14032: 1,
+      4152: 30,
+    });
+    // Platinum tokens are counted as tokens here, not turned into coins.
+    expect(counts.get(COINS)).toBe(1_250_000);
+  });
+
+  it('counts a manual id as one only when no section holds it', () => {
+    const counts = ownedCounts(account({
+      bank: [{ id: 4151, qty: 3 }],
+      storage: [{ id: 11832, qty: 1 }],
+      manual: [4151, 11832, 22325, 22325],
+    }));
+
+    expect(entries(counts)).toEqual({ 4151: 3, 11832: 1, 22325: 1 });
+
+    // Without any section the manual list is all there is.
+    expect(entries(ownedCounts(account({ manual: [4151, 6570] })))).toEqual({ 4151: 1, 6570: 1 });
+  });
+
+  it('skips entries without a positive id and quantity', () => {
+    const dirty = [
+      { id: 4151, qty: 1 },
+      { id: 0, qty: 0 }, // the pair that ends a Quest Helper bank list
+      { id: -1, qty: 0 }, // empty container slot
+      { id: 4587, qty: 0 },
+      { id: 6737, qty: -2 },
+      { id: 13239, qty: 1.5 },
+      { id: '11832', qty: 1 },
+      { id: 11834, qty: '1' },
+      { id: Number.NaN, qty: 1 },
+      { id: 19553 },
+      { qty: 4 },
+      null,
+      undefined,
+      'junk',
+      42,
+      [4151, 1],
+    ];
+
+    const counts = ownedCounts(account({ bank: dirty, inventory: dirty, equipment: dirty, storage: dirty, manual: ['4587', null, 1.5, -3, 0, 6570] }));
+
+    expect(entries(counts)).toEqual({ 4151: 4, 6570: 1 });
+  });
+
+  it.each([
+    ['no account', null],
+    ['an undefined account', undefined],
+    ['an empty object', {}],
+    ['sections: null', { sections: null }],
+    ['a null section', { sections: { bank: null } }],
+    ['a section without a value', { sections: { bank: { value: null, at: AT, source: 'exporter' } } }],
+    ['items that are not a list', { sections: { bank: section('4151,1'), storage: section({ 4151: 1 }) } }],
+    ['manual: null', { sections: {}, manual: null }],
+    ['manual.owned that is not a list', { sections: {}, manual: { owned: '4151' } }],
+    ['an account that has nothing synced', account()],
+  ])('is empty for an account without sections: %s', (_label, broken) => {
+    const counts = ownedCounts(broken);
+
+    expect(counts).toBeInstanceOf(Map);
+    expect(counts.size).toBe(0);
+  });
+
+  it('does not change the account and gives the same answer again', () => {
+    const subject = account({ bank: [{ id: 4151, qty: 3 }], storage: [{ id: 4151, qty: 1 }], manual: [6570] });
+    const before = JSON.stringify(subject);
+
+    const first = ownedCounts(subject);
+    first.set(4151, 99);
+
+    expect(JSON.stringify(subject)).toBe(before);
+    expect([...ownedCounts(subject)]).toEqual([[4151, 4], [6570, 1]]);
+  });
+});
+
+describe('poolComplete', () => {
+  const whip = [{ id: 4151, qty: 1 }];
+
+  it('needs bank, inventory and worn items and ignores storage', () => {
+    expect(poolComplete(account({ bank: whip, inventory: [], equipment: [] }))).toBe(true);
+    expect(poolComplete(account({ bank: whip }))).toBe(false);
+    expect(poolComplete(account({ bank: whip, storage: whip }))).toBe(false);
+    // Storage neither completes the pool nor is it needed for it.
+    expect(poolComplete(account({ bank: whip, inventory: [], storage: whip }))).toBe(false);
+    expect(poolComplete(account({ bank: whip, inventory: [], equipment: [], storage: whip }))).toBe(true);
+  });
+
+  it('is false for a section without an item list and for no account at all', () => {
+    const broken = account({ bank: whip, inventory: [] });
+    broken.sections.equipment = { value: {}, at: AT, source: 'exporter' };
+
+    expect(poolComplete(broken)).toBe(false);
+    expect(poolComplete(account())).toBe(false);
+    expect(poolComplete(null)).toBe(false);
+    expect(poolComplete(undefined)).toBe(false);
+    expect(poolComplete({})).toBe(false);
+  });
+
+  // The pool's own answer and this one are the same rule; a caller without an item index asks here.
+  it('agrees with the complete flag of the pool', () => {
+    const cases = [
+      account({ bank: whip, inventory: [], equipment: [] }),
+      account({ bank: whip, inventory: [] }),
+      account({ inventory: [], equipment: [], storage: whip }),
+      account({ storage: whip }),
+      account({ manual: [4151] }),
+      account(),
+    ];
+
+    for (const subject of cases) {
+      expect(poolComplete(subject)).toBe(buildOwnedPool(subject, index, data).complete);
+    }
   });
 });

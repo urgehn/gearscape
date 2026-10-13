@@ -387,7 +387,10 @@ describe('refresh: local providers', () => {
     await writeProfile({ savedAt: START - 5 * MINUTE });
     const last = fixtureJson('exporter-logged-in');
     last.timestamp = START - 25 * HOUR;
-    for (const container of ['bank', 'inventory', 'equipment']) last[container].lastSeenTimestamp = last.timestamp - 42_000;
+    // Every container the plugin had seen, storage included, was seen before that file was written.
+    for (const container of Object.values(last)) {
+      if (container?.lastSeenTimestamp > 0) container.lastSeenTimestamp = last.timestamp - 42_000;
+    }
     await writeSnapshot('Test Main.json', last);
     const { sync, store } = await startApp();
 

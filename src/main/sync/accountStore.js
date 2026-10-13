@@ -10,17 +10,43 @@ import { readJson, writeJsonAtomic } from '../jsonFile.js';
 const RSN_PREFIX = 'rsn:';
 const QUEST_STATES = new Set(['NOT_STARTED', 'IN_PROGRESS', 'FINISHED']);
 
+// The two maps that remember which setup variant the user picked: per activity, and per Slayer
+// category. Their limits keep a patch from the page from growing an account file without end.
+const CHOICE_FIELDS = ['variantChoice', 'slayerVariant'];
+const MAX_CHOICES = 500;
+const MAX_CHOICE_KEY = 160;
+const MAX_CHOICE_VALUE = 200;
+
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const byNumber = (a, b) => a - b;
+const isText = (value, max) => typeof value === 'string' && value.length >= 1 && value.length <= max;
+
+// Item ids as the account stores them: positive whole numbers, each once, in ascending order.
+function idList(ids) {
+  return [...new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0))].sort(byNumber);
+}
+
+// The well-formed entries of a choice map, or null for a map with more entries than one may
+// hold. Such a map is refused as a whole: storing some part of it would keep choices the
+// caller cannot tell from the ones that were dropped.
+function cleanChoices(map) {
+  const entries = Object.entries(map);
+  if (entries.length > MAX_CHOICES) return null;
+  return Object.fromEntries(
+    entries.filter(([key, value]) => isText(key, MAX_CHOICE_KEY) && isText(value, MAX_CHOICE_VALUE)),
+  );
+}
 
 // Keeps the well-formed parts of a manual patch. A key that is missing or of the wrong
 // type is left out of the result, so it does not replace what is already stored.
 function cleanManual(patch) {
   const clean = {};
   if (!isPlainObject(patch)) return clean;
-  if (Array.isArray(patch.owned)) {
-    const ids = patch.owned.filter((id) => Number.isSafeInteger(id) && id > 0);
-    clean.owned = [...new Set(ids)].sort(byNumber);
+  if (Array.isArray(patch.owned)) clean.owned = idList(patch.owned);
+  if (Array.isArray(patch.unusable)) clean.unusable = idList(patch.unusable);
+  for (const field of CHOICE_FIELDS) {
+    const choices = isPlainObject(patch[field]) ? cleanChoices(patch[field]) : null;
+    if (choices) clean[field] = choices;
   }
   if (isPlainObject(patch.unlocks)) {
     clean.unlocks = Object.fromEntries(
@@ -59,6 +85,14 @@ function revive(raw) {
   return account;
 }
 
+// Two choice maps as one, with `own` winning where both have an entry. Two full maps can add
+// up to more than a map may hold, and such a map would be refused as a whole when the file is
+// read again; `own` is then kept as it is.
+function mergeChoices(own, carried) {
+  const merged = { ...carried, ...own };
+  return Object.keys(merged).length > MAX_CHOICES ? own : merged;
+}
+
 // Folds an `rsn:` account into the hash account that turned out to be the same player.
 // Sections go through the normal preference rules; manual entries are combined and the
 // hash account's own entries win where both have one.
@@ -72,9 +106,12 @@ function absorb(target, shadow, at) {
   return {
     ...account,
     manual: {
-      owned: [...new Set([...account.manual.owned, ...shadow.manual.owned])].sort(byNumber),
+      owned: idList([...account.manual.owned, ...shadow.manual.owned]),
       unlocks: { ...shadow.manual.unlocks, ...account.manual.unlocks },
       quests: { ...shadow.manual.quests, ...account.manual.quests },
+      unusable: idList([...account.manual.unusable, ...shadow.manual.unusable]),
+      variantChoice: mergeChoices(account.manual.variantChoice, shadow.manual.variantChoice),
+      slayerVariant: mergeChoices(account.manual.slayerVariant, shadow.manual.slayerVariant),
     },
   };
 }

@@ -7,6 +7,7 @@ import {
   isAllowedExternal,
   registerIpc,
 } from '../../src/main/ipc.js';
+import { DEFAULT_SETTINGS } from '../../src/main/settings.js';
 import { SKILL_KEYS } from '../../src/shared/skills.js';
 
 const ID = '4081562397412265031';
@@ -22,7 +23,7 @@ function account({ skills, source = 'hiscores' } = {}) {
     mode: 'main',
     modeSource: 'hiscores',
     sections: skills ? { skills: { value: skills, at: AT, source } } : {},
-    manual: { owned: [], unlocks: {}, quests: {} },
+    manual: { owned: [], unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {} },
     revision: 3,
     updatedAt: AT,
   };
@@ -35,6 +36,8 @@ const SETTINGS = {
   defaultAccountId: null,
   lastActiveAccountId: null,
   assumePotions: true,
+  setupMode: 'bank',
+  slayerAutoOpen: true,
 };
 
 // Registers the handlers against fakes of everything they reach. `call` invokes
@@ -414,8 +417,17 @@ describe('settings', () => {
     const { call, sync } = setup();
 
     await call(CHANNELS.settingsSet, { assumePotions: false });
+    // How a setup is shown changes nothing about what is read from RuneLite.
+    expect(await call(CHANNELS.settingsSet, { setupMode: 'recommended' })).toMatchObject({ setupMode: 'recommended' });
+    await call(CHANNELS.settingsSet, { slayerAutoOpen: false });
 
     expect(sync.refresh).not.toHaveBeenCalled();
+  });
+
+  // The fake above answers with this constant. If it drifts from what the app really stores,
+  // these tests pass against settings no user has.
+  it('are tested here in the shape the settings store gives them', () => {
+    expect(SETTINGS).toEqual(DEFAULT_SETTINGS);
   });
 
   it('set starts no sync cycle when the value stays what it was', async () => {

@@ -30,7 +30,7 @@ export function testAccount(overrides = {}) {
     mode: 'main',
     modeSource: 'exporter',
     sections: {},
-    manual: { owned: [], unlocks: {}, quests: {} },
+    manual: { owned: [], unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {} },
     revision: 7,
     updatedAt: NOW,
     ...overrides,
@@ -46,6 +46,7 @@ export function fullAccount(overrides = {}) {
       bank: section({ items: [{ id: 4151, qty: 1 }] }, 'exporter', 3 * HOUR),
       inventory: section({ items: [] }, 'exporter', 2 * MINUTE),
       equipment: section({ items: [] }, 'exporter', 2 * MINUTE),
+      storage: section({ items: [{ id: 5295, qty: 15 }] }, 'exporter', 5 * HOUR),
       quests: section(
         { "Cook's Assistant": 'FINISHED', 'Dragon Slayer I': 'FINISHED', 'Monkey Madness II': 'IN_PROGRESS', 'Song of the Elves': 'NOT_STARTED' },
         'exporter',
@@ -65,7 +66,18 @@ export function fullAccount(overrides = {}) {
         2 * MINUTE,
       ),
       slayer: section(
-        { task: 'Abyssal demons', amount: 87, initialAmount: 140, location: 'Slayer Tower', points: 1250, streak: 64 },
+        {
+          task: 'Abyssal demons',
+          amount: 87,
+          initialAmount: 140,
+          location: 'Slayer Tower',
+          points: 1250,
+          streak: 64,
+          bossName: null,
+          master: 'Konar quo Maten',
+          unlocks: { aviansies: true, redDragons: false },
+          autoKill: { desertLizards: false, gargoyles: true, rockslugs: false, zygomites: false },
+        },
         'exporter',
         2 * MINUTE,
       ),
@@ -194,6 +206,8 @@ export const appSettings = (overrides = {}) => ({
   defaultAccountId: null,
   lastActiveAccountId: '-1234567890123456789',
   assumePotions: true,
+  setupMode: 'bank',
+  slayerAutoOpen: true,
   ...overrides,
 });
 

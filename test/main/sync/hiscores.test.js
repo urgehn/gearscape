@@ -116,6 +116,18 @@ describe('parseHiscores', () => {
     });
   });
 
+  // The collection log is no boss, but its total is all the app can know about the log: neither
+  // the hiscores nor a RuneLite file lists the items. The Account view shows it by this name.
+  it('keeps Collections Logged when ranked', () => {
+    const row = fixture.activities.find((entry) => entry.name === 'Collections Logged');
+    expect(row).toMatchObject({ rank: 157849, score: 412 });
+
+    expect(parseHiscores(fixture).activities['Collections Logged']).toBe(412);
+    // Unranked it is unknown, like every other activity: no key, not a 0.
+    const unranked = { skills: [], activities: [{ id: 19, name: 'Collections Logged', rank: -1, score: -1 }] };
+    expect('Collections Logged' in parseHiscores(unranked).activities).toBe(false);
+  });
+
   // Review Focus 1: an unranked kill count is unknown, whether the score is sent as -1 or as 0.
   it('omits unranked activities, including the ones sent with score 0', () => {
     const zeroScored = fixture.activities.filter((row) => row.rank === -1 && row.score === 0);

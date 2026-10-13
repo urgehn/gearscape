@@ -23,8 +23,9 @@ const SLOT_LABELS = {
   ring: 'Rings',
 };
 
-const CONTAINER_LABELS = { bank: 'Bank', inventory: 'Inventory', equipment: 'Worn gear' };
-const LOCATION_LABELS = { bank: 'Bank', inventory: 'Inventory', equipment: 'Worn', manual: 'Added by hand' };
+// Storage is the seed vault, the looting bag and the other small containers the exporter reads.
+const CONTAINER_LABELS = { bank: 'Bank', inventory: 'Inventory', equipment: 'Worn gear', storage: 'Storage' };
+const LOCATION_LABELS = { bank: 'Bank', inventory: 'Inventory', equipment: 'Worn', storage: 'Storage', manual: 'Added by hand' };
 
 const labelOf = (labels, key) => (Object.hasOwn(labels, key) ? labels[key] : String(key));
 
@@ -168,6 +169,8 @@ export default {
         html`<button type="button" class="btn" data-action="nav" data-view="account">Go to Account</button>`,
       );
     }
+    // The notices below ask this set about bank, inventory and worn gear only. Storage is in it
+    // when known, but says nothing about those three.
     const known = new Set(view.sources.map((source) => source.section));
     // Nothing is known about what the account owns: there is nothing to list or to add up.
     if (known.size === 0) return emptyState(BANK_UNKNOWN_TITLE, BANK_UNKNOWN_TEXT);

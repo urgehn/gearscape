@@ -302,6 +302,11 @@ Types are plain JSON unless a line says `Map` or `Set`; a `Map` or `Set` never l
 // manual.unusable       [itemId]                       sorted, unique, positive safe integers
 // manual.variantChoice  { [activityId]: variantId }    at most 500 entries, keys 1..160 chars, values 1..200 chars
 // manual.slayerVariant  { [lowerCaseCategory]: 'generic' | variantId }   same limits (used from stage 3a)
+// store.setManual(id, patch) replaces a whole field. An entry of a map that breaks a length limit is
+// dropped. A map of more than 500 entries (counted as sent) is refused as a whole: the stored map
+// stays, and a patch that holds nothing else returns the stored account unchanged, same revision.
+// A slayer section stored by stage 1 has none of the four new fields until the next sync replaces
+// it: read them as `?? null`.
 ```
 
 ```js
@@ -316,10 +321,13 @@ export function ownedCounts(account) // → Map<itemId, qty>
 // Sums qty per id over the sections bank, inventory, equipment and storage (each only when its
 // value.items is an array), then adds 1 for every id of manual.owned that no section holds.
 // Nothing is dropped for not being equipment; coins and platinum tokens are kept as items.
-// Entries whose id or qty is not a positive integer are skipped. No section at all → empty Map.
+// Entries whose id or qty is not a positive integer are skipped. No section and no manual id → empty Map.
+// Without any section the manual ids are still counted, 1 each (§17.4: "and the manual list").
 
 // buildOwnedPool(account, index, opts): storage items are counted with location 'storage'.
 // `complete` still means bank + inventory + equipment are all known.
+// Coins and platinum tokens kept in storage add to `gp`, and a storage section alone makes `gp` a
+// number (as an inventory alone does); `gp` is null only when none of the four sections is known.
 
 export function poolComplete(account) // → boolean: bank, inventory and equipment each have an item list
 // The same rule buildOwnedPool uses for `complete`, without needing an item index.

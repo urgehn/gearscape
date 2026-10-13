@@ -121,6 +121,30 @@ describe('render', () => {
     );
   });
 
+  it('shows the freshness chip of the storage section, labelled "Storage"', () => {
+    const view = bankView();
+    view.sources.push({ section: 'storage', source: 'exporter', at: NOW - 5 * HOUR });
+
+    const markup = render(view);
+
+    // After the three containers: where the stored items came from and how old they are.
+    expect(markup).toContain(
+      '<span class="chip-label">Worn gear</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">2 min ago</span></span>' +
+        '<span class="chip"><span class="chip-label">Storage</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">5 h ago</span></span></div>',
+    );
+    // Storage is no fourth container to wait for: nothing else on the page changes.
+    expect(markup.replace(/<span class="chip"><span class="chip-label">Storage<\/span>.*?<\/span><\/span>/, '')).toBe(render(bankView()));
+  });
+
+  it('marks storage that was last read more than a day ago as old', () => {
+    const view = bankView();
+    view.sources.push({ section: 'storage', source: 'exporter', at: NOW - 50 * HOUR });
+
+    expect(render(view)).toContain(
+      '<span class="chip chip-old"><span class="chip-label">Storage</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">2 d ago</span></span>',
+    );
+  });
+
   it('says that a Quest Helper bank is the bank as of the last logout', () => {
     const view = bankView({ complete: false, sources: [{ section: 'bank', source: 'questhelper', at: NOW - 30 * HOUR }] });
 
@@ -170,6 +194,17 @@ describe('render', () => {
     expect(cards(render(bankView({ slots: slots({ ring: [family({ locations: ['manual'] })] }) })))[0]).toContain(
       '<span class="tag">Added by hand</span>',
     );
+  });
+
+  it('tags an item kept in storage', () => {
+    const stored = family({ key: 'angler hat', name: 'Angler hat', slot: 'head', image: 'Angler hat.png', ownedIds: [13258], locations: ['storage'], price: null });
+    const both = family({ qty: 2, locations: ['bank', 'storage'] });
+
+    const [whip, hat] = cards(render(bankView({ slots: slots({ weapon: [both], head: [stored] }) })));
+
+    expect(hat).toContain('<span class="tag">Storage</span>');
+    expect(hat).not.toContain('<span class="tag">Bank</span>');
+    expect(whip).toContain('<span class="tag">Bank</span><span class="tag">Storage</span>');
   });
 
   it('has a search box that carries the filter typed so far', () => {
@@ -246,6 +281,39 @@ describe('render when something is unknown', () => {
     expect(markup).toContain(`<div class="note-box"><strong>Bank unknown.</strong> ${BANK_UNKNOWN}</div>`);
     expect(markup).not.toContain('Worn and carried items are unknown');
     expect(cards(markup)).toHaveLength(4);
+  });
+
+  // Storage alone says nothing about the bank: the page lists what is stored and still says
+  // that the bank is unknown.
+  it('a storage section does not hide the "Bank unknown" notice', () => {
+    const view = bankView({
+      complete: false,
+      gp: 0,
+      sources: [{ section: 'storage', source: 'exporter', at: NOW - 5 * HOUR }],
+      slots: slots({ head: [family({ key: 'angler hat', name: 'Angler hat', slot: 'head', locations: ['storage'] })] }),
+    });
+    const markup = render(view);
+
+    expect(markup).toContain(`<div class="note-box"><strong>Bank unknown.</strong> ${BANK_UNKNOWN}</div>`);
+    expect(markup).not.toContain('Worn and carried items are unknown');
+    expect(markup).toContain('<span class="chip-label">Storage</span>');
+    expect(cards(markup)).toHaveLength(1);
+    expect(count(markup, `<div class="stat-label">${PARTIAL}</div>`)).toBe(1);
+    expect(markup).not.toContain(`<div class="stat-label">${TOTAL}</div>`);
+  });
+
+  it('keeps the notice about worn and carried items when the bank and storage are known', () => {
+    const view = bankView({
+      complete: false,
+      sources: [
+        { section: 'bank', source: 'questhelper', at: NOW - HOUR },
+        { section: 'storage', source: 'exporter', at: NOW - 5 * HOUR },
+      ],
+    });
+    const markup = render(view);
+
+    expect(markup).toContain(`<div class="note-box">${WORN_NOTICE}</div>`);
+    expect(markup).not.toContain('Bank unknown');
   });
 
   it('says that item data is missing instead of showing an empty bank', () => {

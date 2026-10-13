@@ -20,6 +20,8 @@ const NEGATIVE_HASH = '-7719305526684410289';
 const section = (source, at, value) => ({ value, at, source });
 const skills = (attack) => ({ attack: { level: attack, xp: null, rank: null } });
 const items = (...ids) => ({ items: ids.map((id) => ({ id, qty: 1 })) });
+// The manual fields of the Setup Advisor, as an account has them before the user chose anything.
+const NO_CHOICES = { unusable: [], variantChoice: {}, slayerVariant: {} };
 
 let dir;
 let clock;
@@ -94,7 +96,7 @@ describe('load', () => {
       mode: 'ironman',
       modeSource: 'exporter',
       sections: { bank: section('exporter', T0, items(4151)) },
-      manual: { owned: [11802], unlocks: {}, quests: {} },
+      manual: { owned: [11802], unlocks: {}, quests: {}, ...NO_CHOICES },
       revision: 7,
       updatedAt: T0,
     };
@@ -105,6 +107,67 @@ describe('load', () => {
 
     expect(second.get(HASH)).toEqual(stored);
     expect(second.get('renamed-by-hand')).toBeNull();
+  });
+
+  // Stage 1 wrote accounts with three manual fields. Such a file must load as it is, with what it
+  // holds kept and the fields it does not know added.
+  it('an account file from stage 1 is revived with the new fields', async () => {
+    const stageOne = {
+      id: HASH,
+      rsn: 'Test Main',
+      mode: 'main',
+      modeSource: 'exporter',
+      sections: {
+        bank: section('exporter', T0, items(4151)),
+        slayer: section('exporter', T0, { task: 'Abyssal demons', amount: 87, initialAmount: 150, location: null, points: 221, streak: 154 }),
+      },
+      manual: { owned: [11802], unlocks: { piety: true }, quests: { 'Dragon Slayer I': 'FINISHED' } },
+      revision: 12,
+      updatedAt: T0,
+    };
+    await writeFile(path.join(dir, `${HASH}.json`), JSON.stringify(stageOne));
+
+    const second = newStore();
+    await second.load();
+
+    expect(second.get(HASH)).toEqual({
+      ...stageOne,
+      manual: { ...stageOne.manual, unusable: [], variantChoice: {}, slayerVariant: {} },
+    });
+    // The next change of a manual field leaves the other new fields in place.
+    const changed = await second.setManual(HASH, { unusable: [4151] });
+    expect(changed.manual).toEqual({ ...stageOne.manual, unusable: [4151], variantChoice: {}, slayerVariant: {} });
+  });
+
+  it('revives the new manual fields a file holds and drops what is malformed in them', async () => {
+    const stored = {
+      id: HASH,
+      rsn: 'Test Main',
+      sections: {},
+      manual: {
+        owned: [],
+        unlocks: {},
+        quests: {},
+        unusable: [11865, 'x', 4151],
+        variantChoice: { 'boss:vorkath': 'Vorkath/Ranged', 'boss:zulrah': 7 },
+        slayerVariant: 'generic',
+      },
+      revision: 2,
+      updatedAt: T0,
+    };
+    await writeFile(path.join(dir, `${HASH}.json`), JSON.stringify(stored));
+
+    const second = newStore();
+    await second.load();
+
+    expect(second.get(HASH).manual).toEqual({
+      owned: [],
+      unlocks: {},
+      quests: {},
+      unusable: [4151, 11865],
+      variantChoice: { 'boss:vorkath': 'Vorkath/Ranged' },
+      slayerVariant: {},
+    });
   });
 
   it('fills in what an incomplete account file lacks', async () => {
@@ -122,7 +185,7 @@ describe('load', () => {
       mode: 'unknown',
       modeSource: null,
       sections: {},
-      manual: { owned: [], unlocks: {}, quests: {} },
+      manual: { owned: [], unlocks: {}, quests: {}, ...NO_CHOICES },
       revision: 0,
       updatedAt: 0,
     });
@@ -191,7 +254,7 @@ describe('apply', () => {
         mode: 'unknown',
         modeSource: null,
         sections: { skills: section('hiscores', T0 - 5, skills(70)) },
-        manual: { owned: [], unlocks: {}, quests: {} },
+        manual: { owned: [], unlocks: {}, quests: {}, ...NO_CHOICES },
         revision: 1,
         updatedAt: T0,
       },
@@ -374,6 +437,7 @@ describe('merging an rsn: account into its hash account', () => {
         owned: [4151, 11802],
         unlocks: { piety: true, rigour: true },
         quests: { 'Dragon Slayer I': 'FINISHED', 'Monkey Madness I': 'IN_PROGRESS' },
+        ...NO_CHOICES,
       },
       revision: 1,
       updatedAt: T0 + 1000,
@@ -411,10 +475,58 @@ describe('merging an rsn: account into its hash account', () => {
       owned: [4151, 6570, 11802],
       unlocks: { piety: false, rigour: true },
       quests: { 'Dragon Slayer I': 'IN_PROGRESS', 'Monkey Madness I': 'IN_PROGRESS' },
+      ...NO_CHOICES,
     });
     expect(merged.revision).toBe(3);
     expect(store.list().map((account) => account.id)).toEqual([HASH]);
     expect(await jsonFiles()).toEqual([`${HASH}.json`]);
+  });
+
+  it('unions unusable and keeps the hash account\'s variant choices', async () => {
+    await store.apply({ accountHash: HASH, sections: { skills: section('exporter', T0 - 2 * HOUR, skills(75)) } });
+    await store.setManual(HASH, {
+      unusable: [11865, 4151],
+      variantChoice: { 'boss:vorkath': 'Vorkath/Ranged', 'boss:zulrah': 'Zulrah/Magic' },
+      slayerVariant: { 'abyssal demons': 'generic' },
+    });
+    await seedRsnAccount();
+    await store.setManual('rsn:test main', {
+      unusable: [4151, 12006],
+      variantChoice: { 'boss:vorkath': 'Vorkath/Melee', 'boss:kraken': 'Kraken/Magic' },
+      slayerVariant: { 'abyssal demons': 'Abyssal demon/Melee', gargoyles: 'generic' },
+    });
+
+    const { account: merged } = await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: {} });
+
+    expect(merged.manual.unusable).toEqual([4151, 11865, 12006]);
+    expect(merged.manual.variantChoice).toEqual({
+      'boss:vorkath': 'Vorkath/Ranged',
+      'boss:zulrah': 'Zulrah/Magic',
+      'boss:kraken': 'Kraken/Magic',
+    });
+    expect(merged.manual.slayerVariant).toEqual({ 'abyssal demons': 'generic', gargoyles: 'generic' });
+    // What was written is what a later start reads.
+    const second = newStore();
+    await second.load();
+    expect(second.get(HASH).manual).toEqual(merged.manual);
+  });
+
+  // A map of more than 500 entries is refused when the file is read. Merging two full maps must
+  // not write one, or the next start would lose every choice.
+  it('keeps the hash account\'s map alone when the merged one would be over the limit', async () => {
+    const choices = (prefix, count) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`${prefix}:${i}`, 'v']));
+    await store.apply({ accountHash: HASH, sections: { skills: section('exporter', T0 - 2 * HOUR, skills(75)) } });
+    await store.setManual(HASH, { variantChoice: choices('boss', 300), slayerVariant: { gargoyles: 'generic' } });
+    await seedRsnAccount();
+    await store.setManual('rsn:test main', { variantChoice: choices('slayer', 300), slayerVariant: { kurask: 'generic' } });
+
+    const { account: merged } = await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: {} });
+
+    expect(merged.manual.variantChoice).toEqual(choices('boss', 300));
+    expect(merged.manual.slayerVariant).toEqual({ gargoyles: 'generic', kurask: 'generic' });
+    const second = newStore();
+    await second.load();
+    expect(Object.keys(second.get(HASH).manual.variantChoice)).toHaveLength(300);
   });
 
   // The state a crash leaves behind when it hits after the merged account was written
@@ -651,6 +763,7 @@ describe('setManual', () => {
       owned: [4151, 11802],
       unlocks: { piety: true, rigour: false },
       quests: { 'Dragon Slayer I': 'FINISHED' },
+      ...NO_CHOICES,
     });
     expect(account.revision).toBe(2);
     expect(account.updatedAt).toBe(T0 + HOUR);
@@ -683,8 +796,9 @@ describe('setManual', () => {
         'Monkey Madness I': 'IN_PROGRESS',
         'Cook\'s Assistant': 'NOT_STARTED',
       },
+      ...NO_CHOICES,
     });
-    expect(Object.keys(account.manual).sort()).toEqual(['owned', 'quests', 'unlocks']);
+    expect(Object.keys(account.manual).sort()).toEqual(['owned', 'quests', 'slayerVariant', 'unlocks', 'unusable', 'variantChoice']);
   });
 
   it('replaces only the keys the patch contains', async () => {
@@ -696,16 +810,126 @@ describe('setManual', () => {
       owned: [11802],
       unlocks: { piety: true },
       quests: { 'Dragon Slayer I': 'FINISHED' },
+      ...NO_CHOICES,
     });
     expect(account.revision).toBe(3);
   });
 
   it('can clear a key with an empty value', async () => {
-    await store.setManual(HASH, { owned: [4151], unlocks: { piety: true } });
+    await store.setManual(HASH, { owned: [4151], unlocks: { piety: true }, unusable: [4151], variantChoice: { 'boss:vorkath': 'Vorkath/Ranged' } });
 
-    const account = await store.setManual(HASH, { owned: [], unlocks: {} });
+    const account = await store.setManual(HASH, { owned: [], unlocks: {}, unusable: [], variantChoice: {} });
 
-    expect(account.manual).toEqual({ owned: [], unlocks: {}, quests: {} });
+    expect(account.manual).toEqual({ owned: [], unlocks: {}, quests: {}, ...NO_CHOICES });
+  });
+
+  describe('the Setup Advisor fields', () => {
+    const IRON = 'rsn:iron tester';
+    const entries = (count, value = 'v') => Object.fromEntries(Array.from({ length: count }, (_, i) => [`activity:${i}`, value]));
+
+    beforeEach(async () => {
+      await store.apply({ rsn: 'Iron Tester', sections: { skills: section('hiscores', T0, skills(40)) } });
+    });
+
+    it('stores unusable sorted and unique', async () => {
+      const account = await store.setManual(HASH, { unusable: [4151, 4151, 11865] });
+
+      expect(account.manual.unusable).toEqual([4151, 11865]);
+      expect((await store.setManual(HASH, { unusable: [22325, 11865, 4151] })).manual.unusable).toEqual([4151, 11865, 22325]);
+      expect((await readAccountFile(`${HASH}.json`)).manual.unusable).toEqual([4151, 11865, 22325]);
+    });
+
+    // Review Focus R20: a choice belongs to the account it was made for.
+    it('keeps variantChoice per account', async () => {
+      await store.setManual(HASH, { variantChoice: { 'boss:vorkath': 'Vorkath/Ranged' }, unusable: [4151] });
+
+      expect(store.get(HASH).manual.variantChoice).toEqual({ 'boss:vorkath': 'Vorkath/Ranged' });
+      expect(store.get(IRON).manual.variantChoice).toEqual({});
+      expect(store.get(IRON).manual.unusable).toEqual([]);
+
+      await store.setManual(IRON, { variantChoice: { 'boss:vorkath': 'Vorkath/Melee' } });
+
+      expect(store.get(HASH).manual.variantChoice).toEqual({ 'boss:vorkath': 'Vorkath/Ranged' });
+      expect(store.get(IRON).manual.variantChoice).toEqual({ 'boss:vorkath': 'Vorkath/Melee' });
+      // Each account's file holds its own choice, so the next start keeps them apart too.
+      const second = newStore();
+      await second.load();
+      expect(second.get(HASH).manual.variantChoice).toEqual({ 'boss:vorkath': 'Vorkath/Ranged' });
+      expect(second.get(IRON).manual.variantChoice).toEqual({ 'boss:vorkath': 'Vorkath/Melee' });
+    });
+
+    it('drops malformed entries', async () => {
+      const account = await store.setManual(HASH, {
+        unusable: ['x', -1],
+        variantChoice: { a: 5 },
+        slayerVariant: { gargoyles: null },
+      });
+
+      expect(account.manual).toMatchObject({ unusable: [], variantChoice: {}, slayerVariant: {} });
+
+      const mixed = await store.setManual(HASH, {
+        unusable: [4151, '11865', 0, 1.5, Number.MAX_SAFE_INTEGER + 1, null, 12006],
+        variantChoice: {
+          'boss:vorkath': 'Vorkath/Ranged',
+          'boss:zulrah': '',
+          '': 'Zulrah/Magic',
+          [`boss:${'x'.repeat(160)}`]: 'Kraken/Magic', // a key of 165 characters
+          'boss:kraken': 'x'.repeat(201),
+          'boss:hespori': ['Hespori/Melee'],
+          ['k'.repeat(160)]: 'v'.repeat(200), // both exactly at the limit
+        },
+        slayerVariant: { 'abyssal demons': 'generic', gargoyles: 'Gargoyle/Melee', kurask: true },
+      });
+
+      expect(mixed.manual.unusable).toEqual([4151, 12006]);
+      expect(mixed.manual.variantChoice).toEqual({ 'boss:vorkath': 'Vorkath/Ranged', ['k'.repeat(160)]: 'v'.repeat(200) });
+      expect(mixed.manual.slayerVariant).toEqual({ 'abyssal demons': 'generic', gargoyles: 'Gargoyle/Melee' });
+    });
+
+    it('refuses a map of more than 500 entries as a whole and leaves what is stored alone', async () => {
+      await store.setManual(HASH, { variantChoice: { 'boss:vorkath': 'Vorkath/Ranged' }, slayerVariant: { gargoyles: 'generic' } });
+      const before = store.get(HASH);
+
+      // Nothing else in the patch: nothing is stored and the account is the same object.
+      expect(await store.setManual(HASH, { variantChoice: entries(501) })).toBe(before);
+      expect(await store.setManual(HASH, { slayerVariant: entries(501, 'generic') })).toBe(before);
+
+      // The rest of a patch is applied; the refused field stays what it was.
+      const account = await store.setManual(HASH, { variantChoice: entries(501), unusable: [4151] });
+      expect(account.manual.unusable).toEqual([4151]);
+      expect(account.manual.variantChoice).toEqual({ 'boss:vorkath': 'Vorkath/Ranged' });
+
+      const full = await store.setManual(HASH, { variantChoice: entries(500) });
+      expect(Object.keys(full.manual.variantChoice)).toHaveLength(500);
+    });
+
+    it('replaces a whole field, as it does for the stage 1 fields', async () => {
+      await store.setManual(HASH, { variantChoice: { 'boss:vorkath': 'Vorkath/Ranged', 'boss:zulrah': 'Zulrah/Magic' }, unusable: [4151] });
+
+      const account = await store.setManual(HASH, { variantChoice: { 'boss:kraken': 'Kraken/Magic' } });
+
+      expect(account.manual.variantChoice).toEqual({ 'boss:kraken': 'Kraken/Magic' });
+      expect(account.manual.unusable).toEqual([4151]);
+    });
+
+    it('keeps an activity id that collides with an object property as plain data', async () => {
+      const patch = JSON.parse('{ "variantChoice": { "__proto__": "Vorkath/Ranged", "constructor": "Zulrah/Magic" } }');
+
+      const account = await store.setManual(HASH, patch);
+
+      expect(Object.keys(account.manual.variantChoice).sort()).toEqual(['__proto__', 'constructor']);
+      expect(Object.getPrototypeOf(account.manual.variantChoice)).toBe(Object.prototype);
+      expect({}.polluted).toBeUndefined();
+      expect((await readAccountFile(`${HASH}.json`)).manual.variantChoice.constructor).toBe('Zulrah/Magic');
+    });
+
+    it('changes nothing when a new field has the wrong type', async () => {
+      const before = store.get(HASH);
+
+      for (const patch of [{ unusable: '4151' }, { unusable: { 0: 4151 } }, { variantChoice: ['Vorkath/Ranged'] }, { slayerVariant: 'generic' }, { variantChoice: null }]) {
+        expect(await store.setManual(HASH, patch)).toBe(before);
+      }
+    });
   });
 
   it('changes nothing when the patch has no usable key', async () => {
