@@ -63,7 +63,8 @@ function tradeOf(ctx, ref) {
 //   tradeable   whether a version of the item's page can be traded (for a group: the item it is
 //               shown by); null when not known
 //   conditions  each with a short label and its answer; null for a condition on the weapon in
-//               hand, which this view does not choose
+//               hand, which this view does not choose, and for one about the place or about
+//               what the monsters are that no data decides
 //   firstOwned  the first row, and its tier, whose first part holds a found item that can be
 //               worn in the slot
 export function recommendedSlots(ctx, call) {
@@ -89,8 +90,20 @@ export function recommendedSlots(ctx, call) {
 
   // The answer of a condition where no weapon is chosen: what hangs on the weapon alone has
   // none, and is left open only when nothing else decides.
+  // Where the boss is fought and what its monsters are is answered only where data says so.
+  // That the wiki lists an item for a setup is why it is picked in bank mode; it is no fact
+  // about the boss, and "in the Wilderness: yes" next to Zulrah would state one. A place is
+  // known only for a call that is known to be in the Wilderness; what a monster is, from its
+  // rows of the monster data.
   function statusOf(condition) {
     if (condition.t === 'withWeapon') return null;
+    if (condition.t === 'location') {
+      return call?.wilderness === true && String(condition.area).toLowerCase() === 'wilderness' ? 'met' : null;
+    }
+    if (condition.t === 'targetAttribute') {
+      const answer = evaluateCondition(condition, ctx, call, { ...state, wikiListed: false });
+      return answer === 'unknown' ? null : answer;
+    }
     if (condition.t !== 'all' && condition.t !== 'any') return evaluateCondition(condition, ctx, call, state);
     const answers = listOf(condition.of).map(statusOf);
     const [decides, otherwise] = condition.t === 'all' ? ['unmet', 'met'] : ['met', 'unmet'];

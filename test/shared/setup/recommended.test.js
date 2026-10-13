@@ -335,6 +335,61 @@ describe('recommended', () => {
     });
   });
 
+  it('where a boss is fought and what it is are answered from data, never from the wiki listing the item', () => {
+    const ctx = contextFor(ofBank('mid'));
+    const conditionsOf = (anActivity, variant, list, name, more = {}) =>
+      altNamed(recommendedSlots(more.ctx ?? ctx, { ...callFor(anActivity, variant), ...more.call })[list], name).conditions;
+
+    // Zulrah "Ranged", special-attack list, row 4: "Tonalztics of Ralos / Accursed sceptre".
+    // The sceptre works in the Wilderness (condition table). That the wiki lists it for Zulrah
+    // does not put Zulrah there: the line is shown, and has no answer.
+    const zulrah = activity('Zulrah/Strategies');
+    const ranged = variantNamed(zulrah, 'Ranged');
+    expect(conditionsOf(zulrah, ranged, 'special', 'Accursed sceptre')).toEqual([{ text: 'in the Wilderness', status: null }]);
+    // A call that is known to be in the Wilderness answers it.
+    expect(conditionsOf(zulrah, ranged, 'special', 'Accursed sceptre', { call: { wilderness: true } })).toEqual([{ text: 'in the Wilderness', status: 'met' }]);
+    // Nothing in the data says that a place is not the Wilderness: there is no "no".
+    const wildy = syntheticActivity({ weapon: ['Accursed sceptre'], special: ['Accursed sceptre'] });
+    expect(conditionsOf(wildy, wildy.variants[0], 'weapon', 'Accursed sceptre')).toEqual([{ text: 'in the Wilderness', status: null }]);
+
+    // What the monsters are is in the monster data. Vorkath's two rows are undead: yes.
+    const vorkath = activity('Vorkath/Strategies');
+    expect(ctx.monstersOf(vorkath).map((row) => row.attributes.includes('undead'))).toEqual([true, true]);
+    expect(conditionsOf(vorkath, vorkath.variants[0], 'neck', 'Salve amulet(ei)')).toEqual([{ text: 'against undead monsters', status: 'met' }]);
+    // Zulrah's rows are not: the same amulet, written into a list of Zulrah's page, is answered "no".
+    const salve = syntheticActivity({ neck: ['Salve amulet(ei)'] });
+    const atZulrah = { ...salve, monsters: zulrah.monsters };
+    expect(ctx.monstersOf(atZulrah).length).toBeGreaterThan(0);
+    expect(ctx.monstersOf(atZulrah).some((row) => row.attributes.includes('undead'))).toBe(false);
+    expect(conditionsOf(atZulrah, salve.variants[0], 'neck', 'Salve amulet(ei)')).toEqual([{ text: 'against undead monsters', status: 'unmet' }]);
+    // An activity without monster rows, and rows whose attributes are not known: no answer,
+    // although the wiki lists the amulet.
+    expect(conditionsOf(salve, salve.variants[0], 'neck', 'Salve amulet(ei)')).toEqual([{ text: 'against undead monsters', status: null }]);
+    const unknown = contextFor(ofBank('mid'), { monsters: ctx.monstersOf(vorkath).map((row) => ({ ...row, attributes: null })) });
+    expect(conditionsOf(vorkath, vorkath.variants[0], 'neck', 'Salve amulet(ei)', { ctx: unknown })).toEqual([{ text: 'against undead monsters', status: null }]);
+
+    // Over all golden pages: no line about a place or about the monsters carries an answer the
+    // data does not give.
+    let places = 0;
+    for (const title of GOLDEN) {
+      const anActivity = activity(title);
+      const attributes = ctx.monstersOf(anActivity).map((row) => row.attributes);
+      for (const variant of anActivity.variants.filter((entry) => entry.kind === 'table')) {
+        const slots = recommendedSlots(ctx, callFor(anActivity, variant));
+        for (const alt of altsOf(Object.values(slots).flatMap((slot) => slot.rows))) {
+          for (const condition of alt.conditions) {
+            if (condition.text.startsWith('in the ')) {
+              expect(condition.status, `${variant.id}: ${alt.ref.wikiName}`).toBeNull();
+              places += 1;
+            }
+            if (condition.text.startsWith('against ') && attributes.length === 0) expect(condition.status, `${variant.id}: ${alt.ref.wikiName}`).toBeNull();
+          }
+        }
+      }
+    }
+    expect(places).toBeGreaterThan(0);
+  });
+
   it('a condition on the weapon in hand has no answer, because nothing is chosen', () => {
     // K'ril Tsutsaroth "Ranged", body row 3: Crystal body "With Bow of Faerdhinen and full crystal armour".
     const body = (account) => altNamed(slotsOf("K'ril Tsutsaroth/Strategies", 'Ranged', account).body, 'Crystal body').conditions;
