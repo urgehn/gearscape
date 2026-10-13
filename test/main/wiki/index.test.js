@@ -1,0 +1,581 @@
+import { describe, expect, it, vi } from 'vitest';
+import { EQUIPMENT_URLS } from '../../../src/main/wiki/equipment.js';
+import { DATASETS, createDatasets } from '../../../src/main/wiki/index.js';
+import { PRICES_BASE } from '../../../src/main/wiki/prices.js';
+
+const T0 = 1_800_000_000_000;
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+
+// Same shape as createCache() in src/main/cache.js, kept in memory.
+function fakeCache(initial = {}) {
+  const files = new Map(Object.entries(initial));
+  return {
+    files,
+    get: vi.fn(async (name) => files.get(name) ?? null),
+    set: vi.fn(async (name, value, fetchedAt) => {
+      files.set(name, { value, fetchedAt });
+    }),
+  };
+}
+
+function setup({ cached = {}, cache = fakeCache(cached), defs } = {}) {
+  const clock = { now: T0 };
+  const http = { getJson: vi.fn() };
+  const emit = vi.fn();
+  const useDefs = defs ?? {
+    alpha: { ttlMs: 1000, load: vi.fn(async () => 'alpha-new') },
+    beta: { ttlMs: 5000, load: vi.fn(async () => 'beta-new') },
+  };
+  const datasets = createDatasets({ http, cache, now: () => clock.now, defs: useDefs, emit });
+  return { clock, http, cache, emit, defs: useDefs, datasets };
+}
+
+// createDatasets() starts reading the disk cache at once; this lets that finish. It also lets a
+// download that get() left running in the background run to its end.
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+// One dataset, alpha, whose download stays open until the test ends it with release(value).
+function setupHeld({ cached = {} } = {}) {
+  let finish;
+  const load = vi.fn(() => new Promise((resolve) => {
+    finish = resolve;
+  }));
+  return { ...setup({ cached, defs: { alpha: { ttlMs: 1000, load } } }), load, release: (value) => finish(value) };
+}
+
+describe('createDatasets: get', () => {
+  it('returns a cached value younger than its ttl without loading', async () => {
+    const { datasets, defs, cache } = setup({ cached: { alpha: { value: 'alpha-old', fetchedAt: T0 - 999 } } });
+
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-old', fetchedAt: T0 - 999 });
+    expect(defs.alpha.load).not.toHaveBeenCalled();
+    expect(cache.set).not.toHaveBeenCalled();
+  });
+
+  it('loads when nothing is cached and stores the value with the time of the fetch', async () => {
+    const { datasets, defs, cache, http } = setup();
+
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+    expect(defs.alpha.load).toHaveBeenCalledExactlyOnceWith(http);
+    expect(cache.set).toHaveBeenCalledExactlyOnceWith('alpha', 'alpha-new', T0);
+  });
+
+  // A view must not wait for the network while a copy is at hand: on a connection that fails
+  // slowly it would sit on "Loading" for as long as the HTTP client waits, after every start.
+  it('answers at once with a copy that has reached its ttl and refreshes it in the background', async () => {
+    const stale = { value: 'alpha-old', fetchedAt: T0 - 1000 };
+    const { datasets, emit, cache, release, load } = setupHeld({ cached: { alpha: stale } });
+
+    const answer = await Promise.race([datasets.get('alpha'), settle().then(() => 'still waiting for the download')]);
+
+    expect(answer).toEqual(stale);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(datasets.status()).toEqual([{ name: 'alpha', fetchedAt: T0 - 1000, ttlMs: 1000, error: null, stale: true }]);
+    emit.mockClear();
+
+    // The download ends: the event tells the views, and the next call gets the new copy.
+    release('alpha-new');
+    await settle();
+    const fresh = [{ name: 'alpha', fetchedAt: T0, ttlMs: 1000, error: null, stale: false }];
+    expect(emit).toHaveBeenCalledExactlyOnceWith('data-status', fresh);
+    expect(datasets.status()).toEqual(fresh);
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+    expect(cache.files.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps one background refresh in flight, whoever asks meanwhile', async () => {
+    const stale = { value: 'alpha-old', fetchedAt: T0 - 1000 };
+    const { datasets, release, load } = setupHeld({ cached: { alpha: stale } });
+
+    expect(await datasets.get('alpha')).toEqual(stale);
+    expect(await datasets.get('alpha')).toEqual(stale);
+    const refreshing = datasets.refresh('alpha');
+    await settle();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    release('alpha-new');
+    await refreshing;
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the download only when there is no copy at all', async () => {
+    const { datasets, release, load } = setupHeld();
+
+    const getting = datasets.get('alpha');
+    expect(await Promise.race([getting, settle().then(() => 'waiting')])).toBe('waiting');
+    expect(load).toHaveBeenCalledTimes(1);
+
+    release('alpha-new');
+    expect(await getting).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+  });
+
+  it('does not take a cached value dated in the future for fresh, and serves it while it fetches a new one', async () => {
+    const ahead = { value: 'alpha-old', fetchedAt: T0 + MINUTE };
+    const { datasets, defs } = setup({ cached: { alpha: ahead } });
+    await settle();
+    expect(datasets.status()[0].stale).toBe(true);
+
+    expect(await datasets.get('alpha')).toEqual(ahead);
+    await settle();
+
+    expect(defs.alpha.load).toHaveBeenCalledTimes(1);
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+  });
+
+  it('serves the value from memory and reads the disk copy only once', async () => {
+    const { datasets, cache } = setup({ cached: { alpha: { value: 'alpha-old', fetchedAt: T0 } } });
+
+    await datasets.get('alpha');
+    await datasets.get('alpha');
+    expect(cache.get.mock.calls.filter(([name]) => name === 'alpha')).toHaveLength(1);
+  });
+
+  it('returns the last good value and records the error when the load fails', async () => {
+    const stale = { value: 'alpha-old', fetchedAt: T0 - 5000 };
+    const { datasets, defs, cache, emit } = setup({ cached: { alpha: stale } });
+    defs.alpha.load.mockRejectedValueOnce(new Error('HTTP 503'));
+
+    expect(await datasets.get('alpha')).toEqual(stale);
+    await settle(); // the refresh in the background fails
+    expect(datasets.status()[0]).toEqual({ name: 'alpha', fetchedAt: T0 - 5000, ttlMs: 1000, error: 'HTTP 503', stale: true });
+    expect(emit).toHaveBeenLastCalledWith('data-status', datasets.status());
+    expect(cache.set).not.toHaveBeenCalled();
+    expect(cache.files.get('alpha')).toEqual(stale);
+    expect(await datasets.get('alpha')).toEqual(stale);
+  });
+
+  it('returns null when the load fails and nothing is cached', async () => {
+    const { datasets, defs } = setup();
+    defs.alpha.load.mockRejectedValueOnce(new Error('offline'));
+
+    expect(await datasets.get('alpha')).toBeNull();
+    expect(datasets.status()[0]).toEqual({ name: 'alpha', fetchedAt: null, ttlMs: 1000, error: 'offline', stale: false });
+  });
+
+  it('records a failure that is not an Error object', async () => {
+    const { datasets, defs } = setup();
+    defs.alpha.load.mockRejectedValueOnce('boom');
+
+    await datasets.get('alpha');
+    expect(datasets.status()[0].error).toBe('boom');
+  });
+
+  it('waits one minute before get() retries a failed load', async () => {
+    const old = { value: 'alpha-old', fetchedAt: T0 - 5000 };
+    const { datasets, defs, clock } = setup({ cached: { alpha: old } });
+    defs.alpha.load.mockRejectedValueOnce(new Error('offline'));
+    await datasets.get('alpha');
+    await settle();
+    expect(defs.alpha.load).toHaveBeenCalledTimes(1);
+
+    clock.now = T0 + MINUTE - 1;
+    expect(await datasets.get('alpha')).toEqual(old);
+    await settle();
+    expect(defs.alpha.load).toHaveBeenCalledTimes(1);
+
+    clock.now = T0 + MINUTE;
+    expect(await datasets.get('alpha')).toEqual(old);
+    await settle();
+    expect(defs.alpha.load).toHaveBeenCalledTimes(2);
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 + MINUTE });
+    expect(datasets.status()[0].error).toBeNull();
+  });
+
+  it('waits that minute too when there is no copy, and answers null at once meanwhile', async () => {
+    const { datasets, defs, clock } = setup();
+    defs.alpha.load.mockRejectedValueOnce(new Error('offline'));
+    expect(await datasets.get('alpha')).toBeNull();
+
+    clock.now = T0 + MINUTE - 1;
+    expect(await datasets.get('alpha')).toBeNull();
+    expect(defs.alpha.load).toHaveBeenCalledTimes(1);
+
+    clock.now = T0 + MINUTE;
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 + MINUTE });
+  });
+
+  it('shares one load between concurrent calls', async () => {
+    let release;
+    const load = vi.fn(() => new Promise((resolve) => {
+      release = resolve;
+    }));
+    const { datasets } = setup({ defs: { alpha: { ttlMs: 1000, load } } });
+
+    const first = datasets.get('alpha');
+    const second = datasets.get('alpha');
+    await settle();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    release('alpha-new');
+    expect(await first).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+    expect(await second).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts a new load once the previous one has finished', async () => {
+    const { datasets, defs, clock } = setup();
+    await datasets.get('alpha');
+
+    clock.now = T0 + 1000;
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+    await settle();
+    expect(defs.alpha.load).toHaveBeenCalledTimes(2);
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 + 1000 });
+  });
+
+  it('keeps serving a loaded value that could not be saved', async () => {
+    const { datasets, cache, defs } = setup();
+    cache.set.mockRejectedValueOnce(new Error('ENOSPC'));
+
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+    expect(datasets.status()[0].error).toBe('could not save to the cache: ENOSPC');
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+    expect(defs.alpha.load).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats an unreadable cache as empty', async () => {
+    const cache = fakeCache();
+    cache.get.mockRejectedValue(new Error('EACCES'));
+    const { datasets } = setup({ cache });
+
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+    expect(datasets.status()[0].error).toBeNull();
+  });
+
+  it('rejects with a RangeError for an unknown name', async () => {
+    const { datasets } = setup();
+
+    await expect(datasets.get('monsters')).rejects.toBeInstanceOf(RangeError);
+    await expect(datasets.get('monsters')).rejects.toThrow('unknown dataset: monsters');
+  });
+});
+
+describe('createDatasets: refresh', () => {
+  it('loads the named dataset even when its cached value is fresh', async () => {
+    const { datasets, defs } = setup({ cached: { alpha: { value: 'alpha-old', fetchedAt: T0 } } });
+
+    await datasets.refresh('alpha');
+    expect(defs.alpha.load).toHaveBeenCalledTimes(1);
+    expect(defs.beta.load).not.toHaveBeenCalled();
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+  });
+
+  it('loads every dataset when no name is given', async () => {
+    const { datasets, defs, cache } = setup();
+
+    await datasets.refresh();
+    expect(defs.alpha.load).toHaveBeenCalledTimes(1);
+    expect(defs.beta.load).toHaveBeenCalledTimes(1);
+    expect(cache.files.get('beta')).toEqual({ value: 'beta-new', fetchedAt: T0 });
+  });
+
+  it('resolves when a load fails and keeps the last good value', async () => {
+    const { datasets, defs } = setup({ cached: { alpha: { value: 'alpha-old', fetchedAt: T0 } } });
+    defs.alpha.load.mockRejectedValueOnce(new Error('HTTP 500'));
+
+    await expect(datasets.refresh()).resolves.toBeUndefined();
+    expect(datasets.status()).toEqual([
+      { name: 'alpha', fetchedAt: T0, ttlMs: 1000, error: 'HTTP 500', stale: false },
+      { name: 'beta', fetchedAt: T0, ttlMs: 5000, error: null, stale: false },
+    ]);
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-old', fetchedAt: T0 });
+  });
+
+  it('retries at once after a failure, without the one minute wait', async () => {
+    const { datasets, defs } = setup();
+    defs.alpha.load.mockRejectedValueOnce(new Error('offline'));
+    await datasets.get('alpha');
+
+    await datasets.refresh('alpha');
+    expect(defs.alpha.load).toHaveBeenCalledTimes(2);
+    expect(datasets.status()[0]).toEqual({ name: 'alpha', fetchedAt: T0, ttlMs: 1000, error: null, stale: false });
+  });
+
+  it('joins a download that get() has already started', async () => {
+    let release;
+    const load = vi.fn(() => new Promise((resolve) => {
+      release = resolve;
+    }));
+    const { datasets } = setup({ defs: { alpha: { ttlMs: 1000, load } } });
+
+    const getting = datasets.get('alpha');
+    await settle();
+    const refreshing = datasets.refresh('alpha');
+    await settle();
+    release('alpha-new');
+
+    await refreshing;
+    expect(await getting).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the disk read, so an old copy cannot replace a newer download', async () => {
+    const cache = fakeCache();
+    let finishRead;
+    cache.get.mockImplementation((name) => (name === 'alpha'
+      ? new Promise((resolve) => {
+        finishRead = () => resolve({ value: 'alpha-old', fetchedAt: T0 - 10 });
+      })
+      : Promise.resolve(null)));
+    const { datasets, defs } = setup({ cache });
+
+    const refreshing = datasets.refresh('alpha');
+    await settle();
+    expect(defs.alpha.load).not.toHaveBeenCalled();
+
+    finishRead();
+    await refreshing;
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+  });
+
+  it('rejects with a RangeError for an unknown name and loads nothing', async () => {
+    const { datasets, defs } = setup();
+
+    await expect(datasets.refresh('monsters')).rejects.toBeInstanceOf(RangeError);
+    expect(defs.alpha.load).not.toHaveBeenCalled();
+    expect(defs.beta.load).not.toHaveBeenCalled();
+  });
+});
+
+describe('createDatasets: status and events', () => {
+  it('knows what the disk cache holds before the first get()', async () => {
+    const { datasets, emit } = setup({ cached: { beta: { value: 'beta-old', fetchedAt: T0 - 10 } } });
+    await settle();
+
+    const expected = [
+      { name: 'alpha', fetchedAt: null, ttlMs: 1000, error: null, stale: false },
+      { name: 'beta', fetchedAt: T0 - 10, ttlMs: 5000, error: null, stale: false },
+    ];
+    expect(datasets.status()).toEqual(expected);
+    expect(emit).toHaveBeenCalledExactlyOnceWith('data-status', expected);
+  });
+
+  // `stale` is worked out when status() is called, so it turns true by the clock alone.
+  it('reports a copy as stale from the moment it reaches its ttl, and never a dataset without a copy', async () => {
+    const { datasets, clock } = setup({ cached: { beta: { value: 'beta-old', fetchedAt: T0 } } });
+    await settle();
+    const stale = () => datasets.status().map((entry) => entry.stale);
+
+    clock.now = T0 + 4999;
+    expect(stale()).toEqual([false, false]);
+    clock.now = T0 + 5000;
+    expect(stale()).toEqual([false, true]);
+    // A clock that was set back: the copy is dated in the future and does not count as fresh.
+    clock.now = T0 - 1;
+    expect(stale()).toEqual([false, true]);
+  });
+
+  it('says in the event of a failed background refresh that the copy in use is stale', async () => {
+    const { datasets, defs, emit } = setup({ cached: { beta: { value: 'beta-old', fetchedAt: T0 - 5000 } } });
+    defs.beta.load.mockRejectedValueOnce(new Error('offline'));
+    await settle();
+    emit.mockClear();
+
+    await datasets.get('beta');
+    await settle();
+
+    expect(emit).toHaveBeenCalledExactlyOnceWith('data-status', [
+      { name: 'alpha', fetchedAt: null, ttlMs: 1000, error: null, stale: false },
+      { name: 'beta', fetchedAt: T0 - 5000, ttlMs: 5000, error: 'offline', stale: true },
+    ]);
+  });
+
+  it('emits nothing at start when the disk cache is empty', async () => {
+    const { emit } = setup();
+    await settle();
+
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('does not emit for the disk read when it found nothing, even if a download finished first', async () => {
+    const cache = fakeCache();
+    let finishBetaRead;
+    cache.get.mockImplementation((name) => (name === 'beta'
+      ? new Promise((resolve) => {
+        finishBetaRead = () => resolve(null);
+      })
+      : Promise.resolve(null)));
+    const { datasets, emit } = setup({ cache });
+
+    await datasets.get('alpha');
+    expect(emit).toHaveBeenCalledTimes(1);
+
+    finishBetaRead();
+    await settle();
+    expect(emit).toHaveBeenCalledTimes(1);
+  });
+
+  it('emits data-status after every load attempt, successful or not', async () => {
+    const { datasets, defs, emit } = setup();
+    defs.beta.load.mockRejectedValueOnce(new Error('offline'));
+    await settle();
+
+    await datasets.get('alpha');
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenLastCalledWith('data-status', [
+      { name: 'alpha', fetchedAt: T0, ttlMs: 1000, error: null, stale: false },
+      { name: 'beta', fetchedAt: null, ttlMs: 5000, error: null, stale: false },
+    ]);
+
+    await datasets.get('beta');
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect(emit).toHaveBeenLastCalledWith('data-status', [
+      { name: 'alpha', fetchedAt: T0, ttlMs: 1000, error: null, stale: false },
+      { name: 'beta', fetchedAt: null, ttlMs: 5000, error: 'offline', stale: false },
+    ]);
+  });
+
+  it('does not emit for a cache hit', async () => {
+    const { datasets, emit } = setup({ cached: { alpha: { value: 'alpha-old', fetchedAt: T0 } } });
+    await settle();
+    emit.mockClear();
+
+    await datasets.get('alpha');
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('survives a listener that throws', async () => {
+    const { datasets, emit } = setup();
+    emit.mockImplementation(() => {
+      throw new Error('Object has been destroyed');
+    });
+
+    expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+  });
+
+  it('uses the built-in datasets when no defs are given', () => {
+    const datasets = createDatasets({ http: { getJson: vi.fn() }, cache: fakeCache(), now: () => T0 });
+
+    expect(datasets.status()).toEqual([
+      { name: 'mapping', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
+      { name: 'prices', fetchedAt: null, ttlMs: 5 * MINUTE, error: null, stale: false },
+      { name: 'equipment', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
+      { name: 'aliases', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
+    ]);
+  });
+});
+
+describe('DATASETS', () => {
+  const mappingRows = Array.from({ length: 3000 }, (_, i) => ({ id: i + 1, name: `Item ${i + 1}`, icon: 'Item.png', members: true, limit: 8, highalch: 60 }));
+  const equipmentRows = Array.from({ length: 4000 }, (_, i) => ({ id: i + 1, name: `Item ${i + 1}`, slot: 'ring' }));
+  const aliasEntries = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [String(10000 + i), i + 1]));
+  // A price answer with `size` priced items, in the shape of the API.
+  const latest = (size) => ({
+    data: Object.fromEntries(Array.from({ length: size }, (_, i) => [String(i + 1), { high: 800 + i, highTime: 1, low: 700 + i, lowTime: 2 }])),
+  });
+  const [equipmentCdn, equipmentMirror] = EQUIPMENT_URLS.equipment;
+  const [aliasesCdn, aliasesMirror] = EQUIPMENT_URLS.aliases;
+
+  it('loads the item mapping from the prices API', async () => {
+    const http = { getJson: vi.fn(async () => mappingRows) };
+
+    const mapping = await DATASETS.mapping.load(http);
+    expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/mapping`);
+    expect(mapping[1]).toEqual({ id: 1, name: 'Item 1', icon: 'Item.png', members: true, limit: 8, highalch: 60 });
+  });
+
+  it('loads the latest prices from the prices API', async () => {
+    const http = { getJson: vi.fn(async () => latest(1000)) };
+
+    const prices = await DATASETS.prices.load(http);
+    expect(Object.keys(prices)).toHaveLength(1000);
+    expect(prices[1]).toEqual({ high: 800, low: 700 });
+    expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/latest`);
+  });
+
+  it.each([
+    ['an empty answer', { data: {} }, 0],
+    ['an answer one item short of the minimum', latest(999), 999],
+    // 2,000 entries, of which only the first 500 carry a price: what counts is the priced ones.
+    ['an answer whose entries are mostly without a price', { data: { ...latest(500).data, ...Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [String(5000 + i), { high: null, low: null }])) } }, 500],
+  ])('rejects %s as a price answer', async (_label, answer, counted) => {
+    const http = { getJson: vi.fn(async () => answer) };
+
+    await expect(DATASETS.prices.load(http)).rejects.toHaveProperty(
+      'message',
+      `latest prices: ${counted} priced items, expected at least 1000`,
+    );
+  });
+
+  // Spec section 6: a parser checks a minimum row count before the cache is replaced, and a
+  // failed or invalid refresh keeps the last good copy.
+  it('rejects a price answer with too few rows and keeps the last good copy', async () => {
+    const good = { value: { 4151: { high: 800, low: 700 } }, fetchedAt: T0 - 10 * MINUTE };
+    const cache = fakeCache({ prices: good });
+    const http = { getJson: vi.fn(async () => ({ data: {} })) };
+    const emit = vi.fn();
+    const datasets = createDatasets({ http, cache, now: () => T0, emit });
+
+    // Ten minutes old, so get() answers with it and asks the API in the background. That answer is refused.
+    expect(await datasets.get('prices')).toEqual(good);
+    await settle();
+
+    expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/latest`);
+    expect(cache.set).not.toHaveBeenCalled();
+    expect(cache.files.get('prices')).toEqual(good);
+    expect(datasets.status().find((entry) => entry.name === 'prices')).toEqual({
+      name: 'prices',
+      fetchedAt: T0 - 10 * MINUTE,
+      ttlMs: 5 * MINUTE,
+      error: 'latest prices: 0 priced items, expected at least 1000',
+      stale: true,
+    });
+
+    // The same through the Refresh data button.
+    await datasets.refresh('prices');
+    expect((await datasets.get('prices')).value).toBe(good.value);
+    expect(cache.set).not.toHaveBeenCalled();
+  });
+
+  it('loads equipment from the CDN with the content-type check on', async () => {
+    const http = { getJson: vi.fn(async () => equipmentRows) };
+
+    expect(await DATASETS.equipment.load(http)).toBe(equipmentRows);
+    expect(http.getJson).toHaveBeenCalledExactlyOnceWith(equipmentCdn, { anyContentType: false });
+  });
+
+  it('falls back to the GitHub mirror, accepting text/plain, when the CDN request fails', async () => {
+    const http = { getJson: vi.fn().mockRejectedValueOnce(new Error('tools.runescape.wiki answered HTTP 503')).mockResolvedValueOnce(equipmentRows) };
+
+    expect(await DATASETS.equipment.load(http)).toBe(equipmentRows);
+    expect(http.getJson).toHaveBeenNthCalledWith(1, equipmentCdn, { anyContentType: false });
+    expect(http.getJson).toHaveBeenNthCalledWith(2, equipmentMirror, { anyContentType: true });
+  });
+
+  it('falls back to the mirror when the CDN file does not validate', async () => {
+    const http = { getJson: vi.fn().mockResolvedValueOnce(equipmentRows.slice(0, 10)).mockResolvedValueOnce(equipmentRows) };
+
+    expect(await DATASETS.equipment.load(http)).toBe(equipmentRows);
+    expect(http.getJson).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails with the reason from each host when every URL fails', async () => {
+    // The HTTP client's messages name the host already; a validation message gets it added.
+    const http = { getJson: vi.fn().mockRejectedValueOnce(new Error('tools.runescape.wiki answered HTTP 503')).mockResolvedValueOnce([]) };
+
+    await expect(DATASETS.equipment.load(http)).rejects.toHaveProperty(
+      'message',
+      'tools.runescape.wiki answered HTTP 503; raw.githubusercontent.com: equipment: 0 rows, expected at least 4000',
+    );
+  });
+
+  it('loads aliases the same way: CDN first, then the mirror', async () => {
+    const http = { getJson: vi.fn().mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(aliasEntries) };
+
+    const aliases = await DATASETS.aliases.load(http);
+    expect(aliases[10000]).toBe(1);
+    expect(http.getJson).toHaveBeenNthCalledWith(1, aliasesCdn, { anyContentType: false });
+    expect(http.getJson).toHaveBeenNthCalledWith(2, aliasesMirror, { anyContentType: true });
+  });
+
+  it('refreshes prices every five minutes and everything else daily', () => {
+    expect(Object.keys(DATASETS)).toEqual(['mapping', 'prices', 'equipment', 'aliases']);
+    expect(DATASETS.mapping.ttlMs).toBe(DAY);
+    expect(DATASETS.prices.ttlMs).toBe(5 * MINUTE);
+    expect(DATASETS.equipment.ttlMs).toBe(DAY);
+    expect(DATASETS.aliases.ttlMs).toBe(DAY);
+  });
+});
