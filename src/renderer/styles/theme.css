@@ -1158,7 +1158,9 @@ input[type="radio"]:disabled {
   line-height: 1;
 }
 
+/* The name stands a little above the middle of its slot, clear of the mark in the corner. */
 .inv-text {
+  padding-bottom: 8px;
   font-size: var(--text-min);
   line-height: 1.1;
 }
