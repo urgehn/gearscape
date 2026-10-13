@@ -26,6 +26,7 @@ import { createSetupContext } from '../../../src/shared/setup/context.js';
 import { buildWeaponOrder, resolveStaffOrder } from '../../../src/shared/setup/fill.js';
 import { buildClassIndex } from '../../../src/shared/setup/inventory.js';
 import { normaliseGearBucketRows, parsePage } from '../../../src/shared/setup/page.js';
+import { createSlayerCatalogue } from '../../../src/shared/slayer/catalogue.js';
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/setup');
 // The folder of the Slayer fixtures (test/fixtures/slayer), as a fixture file is named from DIR.
@@ -506,6 +507,87 @@ export function entry(key) {
   const boss = catalogue().bosses.find((candidate) => candidate.key === key);
   if (!boss) throw new Error(`the catalogue has no boss "${key}"`);
   return boss;
+}
+
+// The Slayer catalogue over the fixtures (plan 5.6). The pieces below are what the engines hand
+// to createSlayerCatalogue(), cut down to what the fixtures hold.
+
+// The order of the gear-tables dataset: the twelve golden pages, then the five of the Slayer fixtures.
+export const gearTitles = () => once('gear titles', () => Object.freeze([...GOLDEN, ...SLAYER_GOLDEN]));
+
+// The value of the slayer-tasks dataset: the 85 titles of the wiki's list, last read and checked
+// at FIXTURE_NOW. The app holds the text of every page; the fixtures hold ten of them: the eight
+// of taskPages(), and "Slayer task/Trolls" and "Slayer task/Kurasks", which are gear pages too.
+// Every other title is a page whose text never arrived (content null).
+export const slayerTasksValue = () => once('slayer tasks', () => {
+  const texts = new Map([...taskPages(), rawPage('Slayer task/Trolls'), slayerRawPage('Slayer task/Kurasks')].map((page) => [page.title, page]));
+  const pages = Object.fromEntries(taskList().map((title) => {
+    const page = texts.get(title);
+    return [title, { title, revid: page?.revid ?? null, timestamp: page?.timestamp ?? null, content: page?.content ?? null, checkedAt: FIXTURE_NOW, stale: false }];
+  }));
+  return deepFreeze({ titles: [...taskList()], listAt: FIXTURE_NOW, pages });
+});
+
+// (title) → ParsedPage|null over both datasets: a gear page of gearTitles() with its tables,
+// else a task page of slayerTasksValue() that has its text, read as a page without bucket rows.
+export function slayerPages(title) {
+  if (GOLDEN.includes(title)) return parsedPage(title);
+  if (SLAYER_GOLDEN.includes(title)) return slayerParsedPage(title);
+  const page = Object.hasOwn(slayerTasksValue().pages, title) ? slayerTasksValue().pages[title] : null;
+  if (typeof page?.content !== 'string') return null;
+  return once(`parsed task page ${title}`, () => deepFreeze(parsePage({ ...page, tables: [] })));
+}
+
+// A parsed page of the fixtures under another title, for a test that needs a gear page the
+// fixtures do not hold ("Frost dragon/Strategies"): the same tables, named after the new page.
+export function pageAs(title, parsed) {
+  const variants = parsed.variants.map((variant) => ({ ...variant, id: `${title}${variant.id.slice(parsed.title.length)}`, page: title }));
+  return deepFreeze({ ...parsed, title, variants });
+}
+
+// What buildActivity() needs for a Slayer activity: as activityEnv(), with all 118 categories.
+export const slayerEnv = () => ({ ...activityEnv(), categories: categories() });
+
+// The boss catalogue the Slayer catalogue is built with: over the seventeen gear pages and the
+// monster rows as the app holds them when the calculator filled in the attributes. Thirteen
+// bosses have a setup here: the eleven of catalogue(), the Alchemical Hydra and the Grotesque
+// Guardians.
+export const slayerBosses = () => once('slayer bosses', () => deepFreeze(buildCatalogue({
+  ...catalogueInput(),
+  pages: (title) => (gearTitles().includes(title) ? slayerPages(title) : null),
+  monsters: monsterRows({ attributes: true }),
+  env: slayerEnv(),
+})));
+
+// What createSlayerCatalogue() takes, over the fixtures. A test replaces a field to build the
+// catalogue of other data.
+export const slayerCatalogueInput = () => ({
+  monsters: monsterRows({ attributes: true }),
+  categories: categories(),
+  slayerTasks: slayerTasksValue(),
+  gearTitles: gearTitles(),
+  pages: slayerPages,
+  bosses: slayerBosses().bosses,
+  aliases: tables().slayerTaskAliases,
+  env: slayerEnv(),
+});
+
+// → SlayerCatalogue over the fixtures. What it hands out is frozen, as every shared value here.
+export const slayerCatalogue = () => once('slayer catalogue', () => {
+  const built = createSlayerCatalogue(slayerCatalogueInput());
+  return Object.freeze({
+    ...built,
+    entry: (category) => deepFreeze(built.entry(category)),
+    unknown: () => deepFreeze(built.unknown()),
+    activity: (id) => deepFreeze(built.activity(id)),
+  });
+});
+
+// The Slayer entry of one wiki category ("Blue Dragons").
+export function slayerEntry(category) {
+  const found = slayerCatalogue().entry(category);
+  if (!found) throw new Error(`the Slayer catalogue has no category "${category}"`);
+  return found;
 }
 
 // → SetupCall for the readiness of one catalogue entry, as the app builds it: the task match is

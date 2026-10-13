@@ -111,7 +111,7 @@ Reviewers: these are deliberate. Each names the section it refines. Figures are 
 | D2 | A boss or special monster of a category is a choice between activities, not a variant among the task's variants. The Slayer view offers "Wiki's general Slayer setup" (or the task page's setup in T1) and one entry per boss or special monster; choosing one shows that activity with its own variant strip. `manual.slayerVariant[<task key>]` holds `'generic'` or the id of the chosen activity (§17.3 says "variantId"); the variant inside an activity is `manual.variantChoice[activityId]`, as for every boss. | §11.3 says "each such monster is offered as an explicit choice" and §11.4 "the Slayer view then shows exactly what the Bosses view shows for that boss". One strip that mixes five general tables with the tables and loose inventories of four spider bosses (17 buttons for "Spiders") is neither. One store for the variant of a boss means the Bosses view and the Slayer view cannot disagree. |
 | D3 | Bosses and special monsters are offered in every tier where the category has one, not in T2 alone: 39 categories, the 34 of T2 and 5 of T1 (Abyssal Demons, Aquanite, Fossil Island Wyverns, Gargoyles, Skeletons). The default is never one of them. | On an Abyssal demons task the Abyssal Sire counts; hiding it because the task page has tables of its own would be arbitrary. The default rule of §11.3 is unchanged. |
 | D4 | The tiers are worked out from the data at hand, never from a list: T1 = the category's task page has a gear table; T2 = it has none and D3 finds at least one boss or special monster; T3 = neither. Measured over the 117 categories that are Slayer entries (D32): 16 T1, 34 T2 and 67 T3 (2 of them, Cave Horrors and Warped Creatures, with example loadouts on the task page). §11.3 counted 30 T2 names. Counted by the three joins of D5 there are 34 categories; among them are Dagannoth (the kings' rows), Fire Giants and Ice Giants (the Royal Titans' rows), TzHaar (TzTok-Jad and TzKal-Zuk) and Revenants (the page `Revenants/Strategies`), which a count by `<monster page>/Strategies` alone does not find. Of RuneLite's 116 names that are no boss task, 16 are T1, 34 T2 and 66 T3. | A list would go stale with the next boss. The rule is the amendment's. |
-| D5 | A boss or special monster of a category is found by three joins, each exact: a boss of the catalogue whose own monster rows carry the category and that has an activity; a gear-table page `<monster page>/Strategies` of a monster of the category that no row of the boss table names (18 pages); and a gear-table page `<category>/Strategies`, compared without regard to case, that neither of the first two found (3 pages: `Metal dragons/Strategies`, `Fossil Island Wyverns/Strategies`, `Revenants/Strategies`). The other 19 `/Strategies` pages that belong to no boss (`Krystilia/Strategies`, `Nightmare Zone/Strategies`, `Demonic Brutus/Strategies` and others) are not offered in 3a. A special whose page is the wiki's own table for the task itself is marked `own`: the page `<category>/Strategies`, and the strategy page of a category's only monster page (D34). | A join that needs a judgement needs a curated table; section 8 lists what is left out. |
+| D5 | A boss or special monster of a category is found by three joins, each exact: a boss of the catalogue whose own monster rows carry the category and that has an activity; a gear-table page `<monster page>/Strategies` of a monster of the category that no row of the boss table names (18 pages); and a gear-table page `<category>/Strategies`, compared without regard to case, that neither of the first two found (3 pages: `Metal dragons/Strategies`, `Fossil Island Wyverns/Strategies`, `Revenants/Strategies`). The other 19 `/Strategies` pages that belong to no boss (`Krystilia/Strategies`, `Nightmare Zone/Strategies`, `Demonic Brutus/Strategies` and others) are not offered in 3a. A special whose page is the wiki's own table for the task itself is marked `own`: the page `<category>/Strategies` that the third join finds, and the strategy page of a category's only monster page (D34). A monster page named like its category that is one of several (`Aviansie/Strategies`) is found by the second join and is not marked (task 6, "As built"). | A join that needs a judgement needs a curated table; section 8 lists what is left out. |
 | D6 | The loader of the new dataset fetches all 85 task pages, also the 16 that the gear-table dataset holds. | A loader sees no other dataset. It is two requests either way (85 titles at 50 per request); the answer grows from about 0.5 MB to about 0.75 MB. The engines read a T1 page's tables from `gear-tables`, where they are checked against the bucket. |
 | D7 | The same task assigned twice in a row is a task change: the task key is equal and the amount left is higher than the last amount seen. (§11.8 compares the pair of names only.) | Within one assignment the amount only falls. Without the rule a second Abyssal demons task would bring nothing up when the state "no task" between the two was never seen, which is the normal case for the RuneLite config. |
 | D8 | Nothing is compared before the first sync cycle of the session has read the files, and the first value seen after that, or after another account became active, is the baseline (§11.8 "the first value … is not a change"). `SyncState` gains `cycles`, the number of cycles of this session whose local part is done. | The account stored on disk can be a day old. Compared with what the first cycle reads, yesterday's task would raise a banner at every start. |
@@ -131,7 +131,7 @@ Reviewers: these are deliberate. Each names the section it refines. Figures are 
 | D22 | The words that mark a table as special-purpose gain `totems`, `phase`, `ranged switches` and `stat draining`: the labels of the saved data that name one phase or one part of a fight. They mark 15 more of the 477 tables (11 whole tables on four pages: The Nightmare 1, Abyssal Sire 8, Grotesque Guardians 1, Corporeal Beast 1). `switches` alone is not a word of the list. | The user's ruling (task I.1). "Max Mage (0 switches)" of the Kalphite Queen is a whole setup. At the Abyssal Sire every table is for one phase, so nothing is reordered there; the badge is true of each. |
 | D23 | The Dashboard asks the three calls that exist (`account.get`, `slayer.get`, `bosses.list`) and has no call of its own. A "Setup" button of a ready boss opens that boss in the Bosses view through `navigate('bosses', { open: key })`; `navigate` gains the second argument. | No new view model, no second path to the same rows. |
 | D24 | The banner is never drawn while the Slayer view is on screen, and opening the Slayer view removes it. The Slayer view itself shows `SLAYER_LAG` whenever the task came from the RuneLite config. | §16.8. The view shows the new task itself; the sentence about the delay must not be lost with the banner. |
-| D25 | `slayer-tasks` is one more list dataset of the engines (11 datasets in all). Without a copy of it a category's task page is looked for among the gear-table pages alone: T1 is still found, example loadouts and the task's own wiki link are not. | §3.2 "Failure": tiers fall back as if the task had no task page. |
+| D25 | `slayer-tasks` is one more list dataset of the engines (11 datasets in all). Without a copy of it a category's task page is looked for among the gear-table pages alone: T1 is still found (for 14 of the 16; the pages of Kurask and Dark Beasts are joined by their infobox, whose text only this dataset holds), example loadouts and the task's own wiki link are not. | §3.2 "Failure": tiers fall back as if the task had no task page. |
 | D26 | Line 5 of §10.5 (an antifire potion for every task whose monsters all carry the attribute `dragon`) is not built. Protection from dragonfire is asked for by row 28 of the required-items table alone, for the six categories §11.5 names and for Frost Dragons (D33). | Wyverns, wyrms, drakes and hydras carry the attribute too. The saved leads of Skeletal Wyvern and Spitting Wyvern name five shields against the icy breath and no potion (row 27 asks for one of them); a default list that told the player to bring an antifire potion there would state what no data backs. |
 | D27 | A required-items line of a row that is not `required` carries `REQUIRED_NOTE` ("Recommended against …"), not `INV_REQUIRED`. | `INV_REQUIRED` reads "Needed for {against}." The rope of the Lumbridge Swamp Caves and a potion against dragonfire are recommended. |
 | D28 | Where a row locks. A `required` row locks its slot on every table. A row of another strength locks on a general table (`source: 'wikiGeneric'`), and on a table of the wiki's own (`source: 'wiki'`) whose list for the slot names no item of the row. Where the wiki's own list names an item of the row, the wiki's order decides the slot: the normal walk runs, and when its pick is no item of the row while one is found, the setup carries the plain `REQUIRED_NOTE`. The set row follows the same rule over all worn lists of the table. (§8.3 step 3 locks every row with something found.) | `Lizardman shaman/Strategies` lists the Slayer helmet (i) above the Shayzien helm (5), and `Shellbane gryphon/Strategies` the Infernal cape above the Tortugan shield, with a note on when to swap. A table written for the monster has ranked the protection itself, and a row the app calls "recommended" must not overrule it. A general table is written for every task and knows nothing of this one (as D11): there the row decides. The row with two ways is the one exception and locks on every table (D13). |
@@ -601,14 +601,27 @@ export async function loadSlayerTasks(http, { previous = null, now = Date.now() 
 //   wikiPages[].role: 'strategy' | 'taskPage' | 'generic'
 // buildActivity(spec, env): spec gains `categories` (copied) and accepts the role 'taskPage', whose variants
 // have source 'wiki'.
+// As built: an Activity has the keys id, kind, title, skilling, wikiPages, categories, slayer, monsters,
+// variants, extras, unresolved. `categories` holds the names of the spec's list and is [] for a spec
+// without one. `slayer` is null for a spec without the section and has its four fields otherwise, whatever
+// the spec gave: category (null unless a name), taskNames (copied), tier (null unless a name), ownTable
+// (true only for the word true). A test that compares a `slayer` with toEqual must name all four.
+
+// src/shared/bosses/monsters.js
+export function sharedAttribute(rows) // → 'undead'|'demon'|'dragon'|'kalphite'|'leafy'|null: the first of the five, in
+// that order, that every row carries; null when a row lacks it, when any row's attributes are null, for
+// no rows and for what is no list of rows.
 
 // src/shared/slayer/catalogue.js
 export const GENERIC_PAGE = 'Slayer training'
 export const UNKNOWN_ACTIVITY = 'slayer:unknown'
 export const ATTRIBUTE_WORDS  // { undead: 'undead', demon: 'a demon', dragon: 'a dragon', kalphite: 'a kalphite', leafy: 'leafy' }, frozen
 export function infoboxName(wikitext)      // → the `name` of {{Infobox Slayer}}, plain text; null without the template
+                                           // As built: '' for a template without a name (the page is a task page still)
 export function slayerActivityId(category) // → 'slayer:' + lower-case category
 export function monsterActivityId(title)   // → 'monster:' + bossKey(title without '/Strategies')
+                                           // As built: the slug rule is written out in the module (the app does not load
+                                           // data/validate.js); a test holds it against bossKey()
 export function createSlayerCatalogue({ monsters, categories, slayerTasks = null, gearTitles, pages, bosses, aliases = null, env })
 // monsters: [MonsterRow]. categories: the cleaned categories. slayerTasks: the dataset value, or null (D25).
 // gearTitles: the order of the gear-tables dataset. pages: (title) → ParsedPage|null over the gear tables
@@ -653,6 +666,60 @@ export function createSlayerCatalogue({ monsters, categories, slayerTasks = null
 // label: '<boss name> (boss): wiki setup' / '<page title without /Strategies>: wiki setup'. Bosses that
 //   share a page stand under the boss-task name they share, without a leading "The " ('Dagannoth Kings
 //   (boss): wiki setup'); where they share none, under their names joined with ", ".
+//
+// As built (task 6):
+// - The catalogue has the keys categories, entry, unknown, activity, problems. Nothing is read when it is
+//   made: no page is parsed and no infobox read before the first entry is asked for. Every argument may
+//   be missing (null, or left out), also `monsters`, `gearTitles`, `pages`, `bosses` and `env`.
+// - entry(category) finds a category without regard to case and answers in the data's spelling.
+// - activity(id): UNKNOWN_ACTIVITY answers with unknown() as its entry; a 'slayer:' id with its entry; a
+//   'monster:' id with entry null (the page can be a choice of several categories). null where the
+//   activity is null, and for a 'monster:' id whose page is a boss's, has no setup, or belongs to no
+//   category. A monster activity is built on first use and kept, like an entry.
+// - An entry has activity null without env.index, and where the pages it would be built from are missing
+//   or hold no setup. The activity of unknown() has the title 'Unknown task'; what is shown is the
+//   task's raw name.
+// - taskPage: of the pages under 'Slayer task/' (the titles of the dataset, then those among the gear
+//   titles) the one a page row of the alias table names, else the one whose infobox name is the
+//   category, else the one whose title behind the slash is. A page whose text was read and holds no
+//   infobox is passed over by the last two. Without the slayer-tasks dataset no text is at hand: of the
+//   16 gear task pages 14 are still found by title or alias row; Kurask ('Slayer task/Kurasks') and
+//   Dark Beasts ('Slayer task/Dark beast') are found by their infobox alone and are then T3.
+// - wikiPage: the monster page named like the category with or without its final "s" ('Kurask').
+// - specials[].page of a boss is its strategyPage. A page is a boss's when a row of the boss table names
+//   it as strategyPage or the boss's activity lists it among its wikiPages (BossEntry carries no
+//   morePages); such a page is never a 'monster:' activity.
+// - own: true for the page found by the third join (named after the category and no monster page of it),
+//   and for the strategy page of a monster page that is the only one of the category. A monster page
+//   that is named like its category and is one of several is not marked: 'Aviansie/Strategies' on the
+//   saved data (the category Aviansie has eight monster pages, Kree'arra's among them), which is why
+//   the count is six and not seven. See the note under task 6.
+// - A monster activity counts for the categories of its rows that have an entry (so never "Bosses"), in
+//   the data's spelling; a page named after a category for that category first.
+// - problems, when the slayer-tasks dataset is at hand: 'page of "<category>": the wiki has no page
+//   "<page>"' for a page row of a category the data has; always: 'the category "<category>" has the
+//   activity id of an unknown task'.
+
+// scripts/data/validate-slayer.mjs (task 6)
+export function savedCatalogue(saved, tables, items = savedData(saved))
+// saved: loadSaved(). tables: readTables() and readSlayerTables() together. items: { equipment, index }.
+// → { catalogue: SlayerCatalogue, attributes: 'bucket' | 'calculator' | 'not known' }: the catalogue over
+// what the app's datasets would hold, the monster attributes as the monsters loader leaves them (the
+// rows of mon_attr.json when it is saved, else mergeAttributes() over the calculator's file).
+export function tierReport(catalogue, attributes)
+// → { lines, totals, problems }. lines: one per entry: 'T2  Blue Dragons [dragon]  →  Vorkath (boss): wiki
+// setup', a special with own marked "(the task's own table)". totals: 'entries 117: T1 16, T2 34, T3 67',
+// "the wiki's own table is a choice (Q3): <categories with ownTable, or none>", 'with a special: 39',
+// 'with a shared attribute: 14 (calculator)'. problems: the catalogue's, and 'the category "<c>" has no
+// activity', each behind 'slayer catalogue: '.
+
+// test/shared/setup/data.js (task 6): gearTitles() → the 17 gear titles; slayerTasksValue() → the dataset
+// value (85 titles, text for ten: the eight of taskPages(), Trolls and Kurasks; content null for the
+// rest); slayerPages(title) → ParsedPage|null over both; pageAs(title, parsed) → a parsed fixture page
+// under another title; slayerEnv() → activityEnv() with all 118 categories; slayerBosses() → the boss
+// catalogue over the 17 pages and monsterRows({ attributes: true }) (13 bosses with a setup);
+// slayerCatalogueInput(); slayerCatalogue() → the shared catalogue, whose answers are frozen;
+// slayerEntry(category) → its entry, or an error for a name that is no category.
 ```
 
 ### 5.7 Required items, selection, setup (tasks 3, 8 and 9)
@@ -1313,7 +1380,7 @@ node scripts/data/build-boss-keys.mjs --saved E:\Koding\gearscape-saved-2a   →
 4. (§11.3) The activity, as 5.6 writes it. In T2 and T3 the task page is one of the activity's pages only when it holds an example loadout or an inventory; its example loadouts are then variants of kind `example` and its loose inventories `extras`, shown by the panel as on any page.
 5. (§11.3, D3, D5) `specials`: first the bosses of the boss catalogue that have an activity and whose `categories` hold the category, in table order; then the gear-table pages `<monster page>/Strategies` of the category's monster pages, in the order of the gear tables, that no row of the boss table names as `strategyPage` or among `morePages` and that have at least one variant; then the gear-table page `<category>/Strategies`, compared without regard to case, when neither found it.
 5a. (D20) Bosses that share one `strategyPage` are one special: the first of them in table order, with the label of 5.6. On the saved data that joins Dagannoth Prime, Rex and Supreme (`Dagannoth Kings/Strategies`) and nothing else a category offers.
-5b. (D5, D34, Q3) `own` of a special: `true` for the page `<category>/Strategies`, and for the page `<monster page>/Strategies` of a category whose rows all stand on that one monster page. `ownTable` of the entry and of its activity's `slayer`: a special is `own` and the tier is not T1. On the saved data exactly six entries have it: Frost Dragons, Lava Dragons, Skeletal Wyverns, Venators, Metal Dragons, Revenants. (Fossil Island Wyverns has a page named after it and is T1: its own task page has the tables.)
+5b. (D5, D34, Q3) `own` of a special: `true` for the page `<category>/Strategies` that the third join of rule 5 finds, and for the page `<monster page>/Strategies` of a category whose rows all stand on that one monster page. `ownTable` of the entry and of its activity's `slayer`: a special is `own` and the tier is not T1. On the saved data exactly six entries have it: Frost Dragons, Lava Dragons, Skeletal Wyverns, Venators, Metal Dragons, Revenants. (Fossil Island Wyverns has a page named after it and is T1: its own task page has the tables.)
 6. A monster activity as 5.6 writes it. `activity(id)` answers for the id of an entry's own activity and for the id of a special of any entry; a `boss:` id is none of its business.
 7. (§11.3) `monsterPages`: one line per monster page of the category, in the order of the data, with the attributes every row of the page carries (`null` when a row's attributes are not known, `[]` when they are known and it has none). `sharedAttribute(rows)`: the first of `undead`, `demon`, `dragon`, `kalphite`, `leafy` that every row carries; `null` when a row lacks it, when any row's attributes are `null`, and for no rows.
 8. (§11.7, D1) `unknown()`: the entry of T4. `problems` names a category whose lower-case form is "unknown".
@@ -1351,6 +1418,12 @@ node scripts/data/build-boss-keys.mjs --saved E:\Koding\gearscape-saved-2a   →
 node scripts/data/validate-slayer.mjs --saved E:\Koding\gearscape-saved-2a   → "entries 117: T1 16, T2 34, T3 67", the six categories of Q3, "with a special: 39", "with a shared attribute: 14 (calculator)", 0 problems
 ```
 The report repeats Q3.
+
+**As built.** The figures of rule 10 were reproduced on the saved data with the app's own modules: 117 entries, T1 16, T2 34, T3 67; `ownTable` on Frost Dragons, Lava Dragons, Metal Dragons, Revenants, Skeletal Wyverns and Venators; 39 entries with a special (the 34 of T2, and Abyssal Demons, Aquanite, Fossil Island Wyverns, Gargoyles and Skeletons of T1); 14 entries with a shared attribute on the calculator's data, the fourteen section 2 names; 21 monster activities (18 monster pages and the three pages named after a category); two T3 entries with example loadouts (Cave Horrors, Warped Creatures) and two T2 entries with them (Araxytes, Gryphons); no entry without an activity. Building all 117 entries takes about a quarter of a second there. What the code does beyond the rules is written under 5.6 ("As built").
+
+Rule 5b was read as its count demands. Taken by its words alone, "the page `<category>/Strategies`" also names `Aviansie/Strategies`: the category is "Aviansie", and so is one of its eight monster pages. That would be a seventh entry with `ownTable`, where rule 10 names six. The page is found by the second join, as the strategy page of one monster page of several, and is marked like the Basilisk Knight's: not. A test pins the case (`a monster page named like its category is one monster page of several …`). The cost is one sentence of task 9: on an Aviansies task the general table says "The wiki has no gear table for Aviansie." above the choice "Aviansie: wiki setup". Whether that task belongs with the six is a question for the user, with Q3; marking it is one condition in `specialsOf()` (a monster page whose name is the category's), and makes the count seven.
+
+Without the `slayer-tasks` dataset (D25) 14 of the 16 T1 entries are still found. `Slayer task/Kurasks` and `Slayer task/Dark beast` are joined to Kurask and Dark Beasts by their infobox name alone, and the text of a gear page reaches the catalogue only through that dataset; the two are then T3 with the general tables.
 
 **Commit.** `feat: build a Slayer activity for every wiki category`
 

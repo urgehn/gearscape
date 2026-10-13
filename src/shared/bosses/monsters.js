@@ -1,6 +1,7 @@
 // Monster rows: turns the rows of the wiki's infobox_monster bucket (one row is one version of
-// one monster page) into MonsterRows and cleans their Slayer fields (amendment 11.1), and fills
-// in monster attributes from the DPS calculator's monsters where the bucket did not give them.
+// one monster page) into MonsterRows and cleans their Slayer fields (amendment 11.1), fills in
+// monster attributes from the DPS calculator's monsters where the bucket did not give them, and
+// says which attribute a group of rows has in common (amendment 11.3).
 //
 // MonsterRow { page, sub, name, ids: [int], combatLevel: int|null, slayerLevel: int|null,
 //              slayerXp: number|null, categories: [string], assignedBy: [string],
@@ -128,4 +129,17 @@ export function mergeAttributes(rows, dpsCalcMonsters) {
     const monster = known.find((candidate) => (candidate.version ?? '') === version) ?? known[0];
     return { ...row, attributes: lowerCased(monster.attributes) };
   });
+}
+
+// The attributes a weapon or an amulet is strong against, in the order they are asked for.
+const SHARED_ATTRIBUTES = ['undead', 'demon', 'dragon', 'kalphite', 'leafy'];
+
+// rows: [MonsterRow], the monsters of one Slayer category.
+// → 'undead' | 'demon' | 'dragon' | 'kalphite' | 'leafy' | null: the first of the five that
+// every row is known to carry. null when a row lacks it, when the attributes of any row are
+// not known (it may be one, and that is not yes), and for no rows.
+export function sharedAttribute(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  if (!rows.every((row) => isObject(row) && Array.isArray(row.attributes))) return null;
+  return SHARED_ATTRIBUTES.find((attribute) => rows.every((row) => row.attributes.includes(attribute))) ?? null;
 }

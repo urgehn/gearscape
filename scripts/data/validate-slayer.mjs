@@ -9,16 +9,32 @@
 // monster data, the wiki's task pages and every task name the game can give: the 152 names of
 // RuneLite's Slayer plugin and the 131 of the Account Data Exporter. The script prints one line
 // for each name that needs a row of the table, with how the app reads it, then how the names of
-// each list resolve, each problem on its own line and "N problems". It exits with 1 when there
-// is one. Nothing is fetched and nothing is written.
+// each list resolve.
+//
+// Then the Slayer catalogue is built over the saved data as the app builds it from its
+// datasets, and the script prints the tier of every entry with the attribute its monsters share
+// and the bosses and special monsters it offers, and four totals: the entries by tier, the
+// entries one of whose choices is the wiki's own table for the task (plan question Q3), the
+// entries with a choice, and the entries with a shared attribute together with where the
+// attributes were read ("bucket" once the monster rows are saved with them, else "calculator").
+//
+// Last come the problems, each on its own line, and "N problems". The script exits with 1 when
+// there is one. Nothing is fetched and nothing is written.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normaliseMonsterRows } from '../../src/shared/bosses/monsters.js';
+import { buildCatalogue } from '../../src/shared/bosses/catalogue.js';
+import { mergeAttributes, normaliseMonsterRows } from '../../src/shared/bosses/monsters.js';
 import { validateSlayerAliases } from '../../src/shared/data/validate.js';
+import { resolveGroups } from '../../src/shared/items/wikiIndex.js';
+import { buildConditionIndex } from '../../src/shared/setup/conditions.js';
+import { parsePage } from '../../src/shared/setup/page.js';
+import { createSlayerCatalogue } from '../../src/shared/slayer/catalogue.js';
 import { buildTaskLookups, currentTask, resolveTask, taskKey } from '../../src/shared/slayer/taskName.js';
+import { pageEntries } from './check-parsers.mjs';
 import { loadSaved, savedRoot } from './saved.mjs';
+import { readTables, savedData } from './validate-curated.mjs';
 
 const DATA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data');
 
@@ -112,13 +128,112 @@ export function slayerProblems(tables, { categories, taskPageTitles, taskNames }
   return Object.entries(found).flatMap(([name, problems]) => problems.map((problem) => `${FILES[name]}: ${problem}`));
 }
 
+// The monster rows of the saved data with their attributes, as the loader of the monsters
+// dataset leaves them: from the bucket when it was saved with the field, else filled in from
+// the calculator's monsters, else not known. → { rows, categories, attributes }, attributes
+// naming the source: 'bucket', 'calculator' or 'not known'.
+function savedMonsters(saved) {
+  const { rows, categories } = normaliseMonsterRows(saved.monsterRowsWithAttributes ?? saved.monsterRows);
+  if (rows.some((row) => row.attributes !== null)) return { rows, categories, attributes: 'bucket' };
+  if (!Array.isArray(saved.dpsMonsters)) return { rows, categories, attributes: 'not known' };
+  return { rows: mergeAttributes(rows, saved.dpsMonsters), categories, attributes: 'calculator' };
+}
+
+// saved: from loadSaved(). tables: the curated tables under the names of src/shared/data/index.js
+// (readTables() and readSlayerTables() together). items: { equipment, index }, the equipment
+// data and the wiki item index; left out, they are read from the saved data.
+// → { catalogue: SlayerCatalogue, attributes }: the Slayer catalogue over the saved data, built
+// from what the app's datasets would hold: every gear page with its bucket tables, the 85 task
+// pages with their text (those that are gear pages from the gear pages), the boss catalogue
+// over the same pages and rows. attributes: where the monster attributes came from.
+export function savedCatalogue(saved, tables, items = savedData(saved)) {
+  const { equipment, index } = items;
+  const { rows, categories, attributes } = savedMonsters(saved);
+
+  const gear = new Map(pageEntries(saved).map((entry) => [entry.title, entry]));
+  const textOf = (title) => saved.taskPages.get(title) ?? saved.pages.get(title) ?? null;
+  const slayerTasks = {
+    titles: [...saved.taskTitles],
+    listAt: null,
+    pages: Object.fromEntries(saved.taskTitles.map((title) => {
+      const page = textOf(title);
+      return [title, { title, revid: null, timestamp: page?.timestamp ?? null, content: page?.content ?? null, checkedAt: null, stale: false }];
+    })),
+  };
+  // A gear page with its tables; else a task page that has its text, as a page without tables.
+  const parsed = new Map();
+  const pages = (title) => {
+    if (!parsed.has(title)) {
+      const task = Object.hasOwn(slayerTasks.pages, title) && typeof slayerTasks.pages[title].content === 'string' ? { ...slayerTasks.pages[title], tables: [] } : null;
+      const entry = gear.get(title) ?? task;
+      parsed.set(title, entry ? parsePage(entry) : null);
+    }
+    return parsed.get(title);
+  };
+
+  const env = {
+    index,
+    groups: resolveGroups(tables.wikiGroups, equipment, tables.itemEquivalents),
+    conditionIndex: buildConditionIndex(tables.itemConditions, index),
+    variantRules: tables.variantRules ?? null,
+    categories,
+  };
+  const { bosses } = buildCatalogue({ bossKeys: tables.bossKeys, pages: (title) => (gear.has(title) ? pages(title) : null), monsters: rows, env });
+  const catalogue = createSlayerCatalogue({
+    monsters: rows,
+    categories,
+    slayerTasks,
+    gearTitles: [...gear.keys()],
+    pages,
+    bosses,
+    aliases: tables.slayerTaskAliases,
+    env,
+  });
+  return { catalogue, attributes };
+}
+
+// catalogue: a SlayerCatalogue. attributes: where its monster attributes came from, as
+// savedCatalogue() names it.
+// → { lines, totals, problems }
+// lines: one per entry, in the order of the data: 'T2  Blue Dragons [dragon]  →  Vorkath (boss):
+// wiki setup'. The attribute stands only where every row is known to carry it; the choices are
+// named by their labels, and the one that is the wiki's own table for the task is marked.
+// totals: the entries by tier; the entries with such a choice and no table on their own task
+// page (plan question Q3); the entries with a choice; the entries with a shared attribute.
+// problems: what the catalogue reports, and every entry without an activity.
+export function tierReport(catalogue, attributes) {
+  const entries = catalogue.categories.map((category) => catalogue.entry(category));
+  const count = (test) => entries.filter(test).length;
+
+  const lines = entries.map((entry) => {
+    const choices = entry.specials.map((special) => `${special.label}${special.own ? " (the task's own table)" : ''}`);
+    return `${entry.tier}  ${entry.category}${entry.attribute === null ? '' : ` [${entry.attribute}]`}${choices.length > 0 ? `  →  ${choices.join(' | ')}` : ''}`;
+  });
+  const own = entries.filter((entry) => entry.ownTable).map((entry) => entry.category);
+  const totals = [
+    `entries ${entries.length}: ${['T1', 'T2', 'T3'].map((tier) => `${tier} ${count((entry) => entry.tier === tier)}`).join(', ')}`,
+    `the wiki's own table is a choice (Q3): ${own.length > 0 ? own.join(', ') : 'none'}`,
+    `with a special: ${count((entry) => entry.specials.length > 0)}`,
+    `with a shared attribute: ${count((entry) => entry.attribute !== null)} (${attributes})`,
+  ];
+  const problems = [
+    ...catalogue.problems,
+    ...entries.filter((entry) => entry.activity === null).map((entry) => `the category "${entry.category}" has no activity`),
+  ].map((problem) => `slayer catalogue: ${problem}`);
+  return { lines, totals, problems };
+}
+
 function main(argv) {
   const tables = readSlayerTables();
-  const data = slayerData(loadSaved(savedRoot(argv)));
+  const saved = loadSaved(savedRoot(argv));
+  const data = slayerData(saved);
 
   const { lines, counts } = nameReport(tables, data);
   for (const line of [...lines, ...counts]) console.log(line);
-  const problems = slayerProblems(tables, data);
+  const { catalogue, attributes } = savedCatalogue(saved, { ...readTables(), ...tables });
+  const tiers = tierReport(catalogue, attributes);
+  for (const line of [...tiers.lines, ...tiers.totals]) console.log(line);
+  const problems = [...slayerProblems(tables, data), ...tiers.problems];
   for (const problem of problems) console.log(problem);
   console.log(`${problems.length} problems`);
   if (problems.length > 0) process.exitCode = 1;

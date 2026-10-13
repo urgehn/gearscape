@@ -414,7 +414,7 @@ describe('activity', () => {
     ]);
     // A text that names none takes the category of the activity.
     const drakes = built({ slayer: { category: 'Drakes', taskNames: ['Drakes'] } });
-    expect(drakes.slayer).toEqual({ category: 'Drakes', taskNames: ['Drakes'] });
+    expect(drakes.slayer).toEqual({ category: 'Drakes', taskNames: ['Drakes'], tier: null, ownTable: false });
     expect(conditions(drakes).map(([condition]) => condition.category)).toEqual(['Wyrms', 'Drakes']);
   });
 
@@ -701,7 +701,7 @@ describe('activity', () => {
 
   it('carries the mark of a skilling activity, and none without one', () => {
     const pages = [parsedPage('Vorkath/Strategies')];
-    const keys = ['id', 'kind', 'title', 'skilling', 'wikiPages', 'slayer', 'monsters', 'variants', 'extras', 'unresolved'];
+    const keys = ['id', 'kind', 'title', 'skilling', 'wikiPages', 'categories', 'slayer', 'monsters', 'variants', 'extras', 'unresolved'];
 
     const plain = buildActivity(specOf(pages), activityEnv());
     expect(Object.keys(plain)).toEqual(keys);
@@ -801,6 +801,7 @@ describe('activity', () => {
       title: 'None',
       skilling: false,
       wikiPages: [],
+      categories: [],
       slayer: null,
       monsters: [],
       variants: [],
@@ -808,6 +809,88 @@ describe('activity', () => {
       unresolved: [],
     });
     const bare = buildActivity({ id: 'boss:bare', kind: 'boss', title: 'Bare' }, activityEnv());
-    expect(bare).toMatchObject({ skilling: false, wikiPages: [], slayer: null, monsters: [], variants: [], extras: [], unresolved: [] });
+    expect(bare).toMatchObject({ skilling: false, wikiPages: [], categories: [], slayer: null, monsters: [], variants: [], extras: [], unresolved: [] });
+  });
+});
+
+describe('activity: what it counts for (amendment 4)', () => {
+  const trolls = () => parsedPage('Slayer task/Trolls');
+
+  it('activity: a task carries its category, a boss the categories of its own rows and its boss task', () => {
+    const task = buildActivity({
+      id: 'slayer:trolls',
+      kind: 'slayerTask',
+      title: 'Trolls',
+      pages: [{ page: trolls(), role: 'taskPage' }],
+      monsters: [],
+      categories: ['Trolls'],
+      slayer: { category: 'Trolls', taskNames: [], tier: 'T1', ownTable: false },
+    }, activityEnv());
+
+    expect(task).toMatchObject({ id: 'slayer:trolls', kind: 'slayerTask', categories: ['Trolls'] });
+    expect(task.slayer).toEqual({ category: 'Trolls', taskNames: [], tier: 'T1', ownTable: false });
+
+    // A boss: the categories of its own monster rows, and the name of its boss task. It has no
+    // category of its own, no tier and no table of a task.
+    const vorkath = buildActivity(specOf([parsedPage('Vorkath/Strategies')], {
+      categories: ['Blue Dragons', 'Zombies'],
+      slayer: { category: null, taskNames: ['Vorkath'] },
+    }), activityEnv());
+    expect(vorkath.categories).toContain('Blue Dragons');
+    expect(vorkath.categories).toEqual(['Blue Dragons', 'Zombies']);
+    expect(vorkath.slayer).toEqual({ category: null, taskNames: ['Vorkath'], tier: null, ownTable: false });
+    expect(vorkath.slayer.taskNames).toEqual(['Vorkath']);
+
+    // The strategy page of a special monster counts for the categories of its rows and is no task.
+    const monster = buildActivity(specOf([parsedPage('Vorkath/Strategies')], { id: 'monster:basilisk-knight', kind: 'monster', categories: ['Basilisks'] }), activityEnv());
+    expect(monster).toMatchObject({ id: 'monster:basilisk-knight', kind: 'monster', categories: ['Basilisks'], slayer: null });
+  });
+
+  it('the categories are copied, and are none for a spec without a list of names', () => {
+    const given = Object.freeze(['Blue Dragons', 'Zombies']);
+    const built = buildActivity(specOf([], { categories: given }), activityEnv());
+
+    expect(built.categories).toEqual(['Blue Dragons', 'Zombies']);
+    expect(built.categories).not.toBe(given);
+    expect(activity('Vorkath/Strategies').categories).toEqual([]);
+    for (const none of [undefined, null, 'Trolls', { 0: 'Trolls' }]) expect(buildActivity(specOf([], { categories: none }), activityEnv()).categories, String(none)).toEqual([]);
+    // What is no name is left out.
+    expect(buildActivity(specOf([], { categories: ['Trolls', '', null, 7, ' '] }), activityEnv()).categories).toEqual(['Trolls']);
+  });
+
+  it('a task section always has its four fields: only the word true marks the own table', () => {
+    const slayerOf = (slayer) => buildActivity(specOf([], { slayer }), activityEnv()).slayer;
+
+    expect(slayerOf({})).toEqual({ category: null, taskNames: [], tier: null, ownTable: false });
+    expect(slayerOf({ category: 'Frost Dragons', taskNames: [], tier: 'T2', ownTable: true })).toEqual({ category: 'Frost Dragons', taskNames: [], tier: 'T2', ownTable: true });
+    for (const given of [false, null, 'yes', 1]) expect(slayerOf({ category: 'Trolls', ownTable: given }).ownTable, String(given)).toBe(false);
+    expect(slayerOf({ category: ' ', tier: '' })).toEqual({ category: null, taskNames: [], tier: null, ownTable: false });
+    for (const none of [null, undefined, 'Trolls', ['Trolls']]) expect(slayerOf(none), String(none)).toBeNull();
+    // The names are copied.
+    const names = Object.freeze(['Vorkath']);
+    expect(slayerOf({ taskNames: names }).taskNames).not.toBe(names);
+  });
+
+  it("the tables of a task's own page are the wiki's; those of the general page are marked general", () => {
+    const built = buildActivity({
+      id: 'slayer:trolls',
+      kind: 'slayerTask',
+      title: 'Trolls',
+      pages: [{ page: parsedPage('One-defence pure'), role: 'generic' }, { page: trolls(), role: 'taskPage' }],
+      monsters: [],
+    }, activityEnv());
+
+    expect(built.wikiPages.map((page) => [page.title, page.role])).toEqual([['One-defence pure', 'generic'], ['Slayer task/Trolls', 'taskPage']]);
+    expect(built.variants.map((variant) => [variant.page, variant.source])).toEqual([
+      ...Array(3).fill(['One-defence pure', 'wikiGeneric']),
+      ...Array(5).fill(['Slayer task/Trolls', 'wiki']),
+    ]);
+    // The category of a task is what a task note without a name means (amendment 7.3).
+    const noted = buildActivity({
+      ...specOf([syntheticPage({ head: ['Slayer helmet (i) {on task}'] })]),
+      kind: 'slayerTask',
+      slayer: { category: 'Trolls', taskNames: [], tier: 'T1', ownTable: false },
+    }, activityEnv());
+    expect(noted.variants[0].gear.slots.head[0].parts[0].tiers[0].alts[0].conditions).toEqual([{ t: 'onTask', category: 'Trolls', source: 'annotation', text: 'on task' }]);
   });
 });

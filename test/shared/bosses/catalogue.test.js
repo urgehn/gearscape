@@ -80,7 +80,7 @@ describe('catalogue', () => {
   it('Vorkath', () => {
     const vorkath = entry('vorkath');
 
-    expect(vorkath.activity).toMatchObject({ id: 'boss:vorkath', kind: 'boss', title: 'Vorkath', slayer: null });
+    expect(vorkath.activity).toMatchObject({ id: 'boss:vorkath', kind: 'boss', title: 'Vorkath' });
     expect(vorkath.activity.wikiPages.map((page) => [page.title, page.role])).toEqual([['Vorkath/Strategies', 'strategy']]);
     expect(vorkath.activity.variants.map((variant) => [variant.label, variant.kind])).toEqual([
       ['Ranged', 'table'],
@@ -116,6 +116,30 @@ describe('catalogue', () => {
     expect(contextFor(accountWith({})).monstersOf(kraken.activity)).toEqual(kraken.monsters);
     // The rows are those of the dataset, not copies.
     expect(kraken.monsters[0]).toBe(monsterRows().find((row) => row.sub === 'Kraken#Kraken'));
+  });
+
+  it('the activity of a boss carries the categories of its own rows and the name of its boss task', () => {
+    const vorkath = entry('vorkath');
+
+    // Vorkath's rows carry "Blue Dragons", "Zombies" and "Bosses": a Blue dragons task counts for it.
+    expect(vorkath.activity.categories).toContain('Blue Dragons');
+    expect(vorkath.activity.categories).toEqual(vorkath.categories);
+    expect(vorkath.activity.categories).not.toBe(vorkath.categories);
+    // A boss has no category of its own, no tier and no table of a task.
+    expect(vorkath.activity.slayer).toEqual({ category: null, taskNames: ['Vorkath'], tier: null, ownTable: false });
+
+    // The name of the task as the table spells it, also where it is not the boss's.
+    const kraken = one('kraken', { strategyPage: 'Vorkath/Strategies' });
+    expect(kraken.activity.slayer.taskNames).toEqual(['The Cave Kraken Boss']);
+    expect(kraken.activity.categories).toEqual(['Cave Kraken']);
+    expect(entry('dagannoth-rex').activity).toMatchObject({ categories: ['Dagannoth'], slayer: { category: null, taskNames: ['Dagannoth Kings'] } });
+
+    // A boss no master assigns: no task section. Yama's rows carry no category but "Bosses".
+    expect(entry('yama')).toMatchObject({ slayerTaskName: null, categories: [] });
+    expect(entry('yama').activity).toMatchObject({ categories: [], slayer: null });
+    // Without monster data nothing is known of the categories; the task name is the table's.
+    const blind = build({ monsters: null }).bosses.find((boss) => boss.key === 'vorkath');
+    expect(blind.activity).toMatchObject({ categories: [], slayer: { category: null, taskNames: ['Vorkath'], tier: null, ownTable: false } });
   });
 
   it('the golden pages give eleven bosses a setup', () => {

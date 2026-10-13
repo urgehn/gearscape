@@ -120,7 +120,9 @@ function ladderRowOf(name, ladder) {
 
 // The setups of a boss: the parsed pages of its strategy page and its further pages as one
 // Activity. null where the wiki has no such page, or no gear table and no loadout on them.
-function activityOf(row, monsterRows, pages, env, fault) {
+// categories: the Slayer categories of the boss's own rows, which the activity counts for as
+// it does for its boss task, when the table names one.
+function activityOf(row, monsterRows, categories, pages, env, fault) {
   const titles = [row.strategyPage, ...listOf(row.morePages)].filter(isText);
   const parsed = [];
   for (const title of titles) {
@@ -142,7 +144,9 @@ function activityOf(row, monsterRows, pages, env, fault) {
     pages: parsed.map(({ page }) => ({ page, role: 'strategy' })),
     // By page and version: the wiki has monsters of one name and version on two pages.
     monsters: monsterRows.map((monster) => ({ name: monster.name, version: monsterVersion(monster), page: monster.page })),
-    slayer: null,
+    categories,
+    // A boss is no category and has no tier: it has the name of the task that is for it alone.
+    slayer: isText(row.slayerTaskName) ? { category: null, taskNames: [row.slayerTaskName], tier: null, ownTable: false } : null,
   }, env);
 }
 
@@ -177,7 +181,9 @@ function guideOf(row, moneyMaking, fault) {
 // BossEntry {
 //   key, name, hiscores, rlKey, wikiPage, strategyPage, slayerTaskName,   as the table has them
 //   activity: Activity|null,      `boss:<key>`; null without gear tables, an item index or a setup.
-//                                 It carries the row's mark `skilling`.
+//                                 It carries the row's mark `skilling`, the entry's categories and,
+//                                 for a row with a boss-task name, slayer: { category: null,
+//                                 taskNames: [that name], tier: null, ownTable: false }.
 //   monsters: [MonsterRow],       the rows of the data themselves; [] without monster data
 //   categories: [string],         their Slayer categories without "Bosses"
 //   tier: string|null,            of its ladder row; null without one
@@ -203,7 +209,8 @@ export function buildCatalogue(input) {
     // after what is wrong with the pages, in the order of the entry's fields.
     const monsterFaults = [];
     const monsterRows = Array.isArray(monsters) ? monsterRowsOf(row, monsters, (what) => monsterFaults.push(what)) : [];
-    const activity = typeof pages === 'function' && index !== null ? activityOf(row, monsterRows, pages, env, fault) : null;
+    const categories = categoriesOf(monsterRows);
+    const activity = typeof pages === 'function' && index !== null ? activityOf(row, monsterRows, categories, pages, env, fault) : null;
     monsterFaults.forEach(fault);
 
     if (Array.isArray(bossPage)) {
@@ -222,7 +229,7 @@ export function buildCatalogue(input) {
       strategyPage: isText(row.strategyPage) ? row.strategyPage : null,
       activity,
       monsters: monsterRows,
-      categories: categoriesOf(monsterRows),
+      categories,
       slayerTaskName: isText(row.slayerTaskName) ? row.slayerTaskName : null,
       tier: ladderRow?.tier ?? null,
       hard,

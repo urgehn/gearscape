@@ -1,9 +1,10 @@
 // Monster rows: what normaliseMonsterRows() keeps of a row of the infobox_monster bucket, how
-// it cleans the Slayer fields (amendment 11.1), and how mergeAttributes() fills attributes from
-// the DPS calculator's monsters. Fixture cases run on test/fixtures/setup/monster-rows.json.
+// it cleans the Slayer fields (amendment 11.1), how mergeAttributes() fills attributes from the
+// DPS calculator's monsters, and which attribute sharedAttribute() says a group of rows has in
+// common (amendment 11.3). Fixture cases run on test/fixtures/setup/monster-rows.json.
 import { describe, expect, it } from 'vitest';
-import { mergeAttributes, normaliseMonsterRows } from '../../../src/shared/bosses/monsters.js';
-import { rawMonsterRows } from '../setup/data.js';
+import { mergeAttributes, normaliseMonsterRows, sharedAttribute } from '../../../src/shared/bosses/monsters.js';
+import { monsterRows, rawMonsterRows } from '../setup/data.js';
 
 // The placeholder the wiki leaves where a footnote stood, as the bucket delivers it.
 const STRIP_MARKER = '\u007f\'"`UNIQ--ref-0000003A-QINU`"\'\u007f';
@@ -243,5 +244,51 @@ describe('mergeAttributes', () => {
     expect(mergeAttributes(rows, [{ name: 'Vorkath', version: 'Post-quest', attributes: ['undead', 7, 'Undead', ''] }])[0].attributes).toEqual(['undead']);
     // A monster without a version field is the one without a version.
     expect(mergeAttributes([row('TzKal-Zuk')], [{ name: 'TzKal-Zuk', attributes: ['fiery'] }])[0].attributes).toEqual(['fiery']);
+  });
+});
+
+describe('sharedAttribute', () => {
+  const rowsOf = (category, rows = monsterRows({ attributes: true })) => rows.filter((row) => row.categories.includes(category));
+  const withAttributes = (...lists) => lists.map((attributes) => ({ attributes }));
+
+  it('sharedAttribute: every Blue Dragons row is a dragon; a row without the attribute, or with unknown attributes, gives none', () => {
+    const blue = rowsOf('Blue Dragons');
+
+    // 21 rows: twelve Blue dragons, five Baby blue dragons, two Brutal blue dragons and Vorkath's two.
+    expect(blue).toHaveLength(21);
+    // Vorkath's rows carry "dragon" and "undead": the others are no undead, so the answer is "dragon".
+    expect(blue.filter((row) => row.attributes.includes('undead')).map((row) => row.page)).toEqual(['Vorkath', 'Vorkath']);
+    expect(sharedAttribute(blue)).toBe('dragon');
+
+    // One row that is no dragon (a Rockslug has no attribute at all).
+    const [rockslug] = rowsOf('Rockslugs');
+    expect(rockslug.attributes).toEqual([]);
+    expect(sharedAttribute([...blue, rockslug])).toBeNull();
+    // One row whose attributes are not known: it may be a dragon, and that is not yes.
+    expect(sharedAttribute([...blue, { ...blue[0], attributes: null }])).toBeNull();
+    // Four Kurask rows of the fixtures: three leafy, and a Bloodthirsty kurask the calculator lacks.
+    expect(rowsOf('Kurask').map((row) => row.attributes)).toEqual([['leafy'], ['leafy'], ['leafy'], null]);
+    expect(sharedAttribute(rowsOf('Kurask'))).toBeNull();
+    expect(sharedAttribute(rowsOf('Kurask').slice(0, 3))).toBe('leafy');
+  });
+
+  it('answers for the five attributes a weapon is strong against, the first of them where rows share two', () => {
+    for (const attribute of ['undead', 'demon', 'dragon', 'kalphite', 'leafy']) {
+      expect(sharedAttribute(withAttributes([attribute], ['fiery', attribute])), attribute).toBe(attribute);
+    }
+    // Vorkath's two rows alone are both: undead comes first in the list.
+    expect(sharedAttribute(rowsOf('Blue Dragons').filter((row) => row.page === 'Vorkath'))).toBe('undead');
+    expect(sharedAttribute(withAttributes(['dragon', 'demon'], ['demon', 'dragon']))).toBe('demon');
+    // An attribute outside the five is none, although every row has it.
+    expect(sharedAttribute(withAttributes(['fiery'], ['fiery']))).toBeNull();
+    expect(sharedAttribute(withAttributes(['vampyre3'], ['vampyre3']))).toBeNull();
+    expect(sharedAttribute(withAttributes([], []))).toBeNull();
+  });
+
+  it('gives none for no rows and for what is no row', () => {
+    for (const none of [[], null, undefined, 'dragon', {}]) expect(sharedAttribute(none), String(none)).toBeNull();
+    expect(sharedAttribute([{ attributes: ['dragon'] }, null])).toBeNull();
+    expect(sharedAttribute([{ attributes: ['dragon'] }, {}])).toBeNull();
+    expect(sharedAttribute([{ attributes: 'dragon' }])).toBeNull();
   });
 });

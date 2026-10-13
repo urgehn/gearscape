@@ -47,9 +47,28 @@ function collapseTask(conditions) {
   return conditions.filter((condition) => condition.t !== 'onTask' || condition === kept);
 }
 
-// spec: { id, kind, title, pages: [{ page: ParsedPage, role: 'strategy'|'generic' }],
-//         monsters: [{ name, version, page? }], slayer: { category, taskNames }|null,
+// The Slayer side of an activity, in one shape for every kind: the category of a task (a boss
+// has none), the names of the boss task a boss counts for, the tier of a task, and whether the
+// wiki's own table for the task is one of its choices (plan 5.6).
+function slayerOf(given) {
+  if (!isObject(given)) return null;
+  return {
+    category: isText(given.category) ? given.category : null,
+    taskNames: [...listOf(given.taskNames)],
+    tier: isText(given.tier) ? given.tier : null,
+    ownTable: given.ownTable === true,
+  };
+}
+
+// spec: { id, kind: 'boss'|'slayerTask'|'monster', title,
+//         pages: [{ page: ParsedPage, role: 'strategy'|'taskPage'|'generic' }],
+//         monsters: [{ name, version, page? }],
+//         categories?: [string]   the wiki Slayer categories the activity counts for
+//         slayer: { category, taskNames, tier?, ownTable? }|null,
 //         skilling?: true }   a skilling boss: its tables list tools and outfits, not combat gear
+// A page of the role 'generic' is the wiki's general Slayer setup, used for a task that has no
+// table of its own; a 'taskPage' is the task's own page, and what it holds is the wiki's word
+// on that task like the tables of a strategy page.
 // env:  { index, groups, conditionIndex, variantRules, categories: [string] }
 //   index: the wiki item index. groups: the group table, or null. conditionIndex: from
 //   buildConditionIndex(). variantRules: the curated label rules. categories: every Slayer
@@ -77,7 +96,9 @@ function tellApart(variants) {
 //     skilling: boolean,       true only for a spec that says so; nothing is estimated for such
 //                              an activity: selection fills no slot of it
 //     wikiPages: [{ title, role, revid, fetchedAt, stale }],
-//     slayer, monsters,
+//     categories: [string],    the spec's, copied; [] for a spec without them
+//     slayer: { category: string|null, taskNames: [string], tier: string|null, ownTable: boolean }|null,
+//     monsters,
 //     variants: [Variant],     of all pages, in page order
 //     extras: [InventoryGrid], inventories that fit no gear table
 //     unresolved: [string]     the wiki names of the gear tables that are no item and no group
@@ -297,7 +318,8 @@ export function buildActivity(spec, env) {
       fetchedAt: page.checkedAt ?? null,
       stale: page.stale === true,
     })),
-    slayer: isObject(spec.slayer) ? { ...spec.slayer, taskNames: [...listOf(spec.slayer.taskNames)] } : null,
+    categories: listOf(spec.categories).filter(isText),
+    slayer: slayerOf(spec.slayer),
     monsters: listOf(spec.monsters).filter(isObject).map((monster) => ({ ...monster })),
     variants,
     extras: pages.flatMap(({ page }) => listOf(page.extras).map(inventoryOf)),

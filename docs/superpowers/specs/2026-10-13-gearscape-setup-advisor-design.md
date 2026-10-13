@@ -116,15 +116,18 @@ All types are plain JSON. They live in `src/shared/setup/`.
 
 ```
 Activity {
-  id, kind: 'boss'|'slayerTask'|'skilling'|'quest', title,
+  id, kind: 'boss'|'slayerTask'|'monster'|'skilling'|'quest', title,
   wikiPages: [{ title, role: 'strategy'|'taskPage'|'guide'|'generic', revid, fetchedAt }],
-  slayer?: { category, taskNames: [string], tier: 'T1'|'T2'|'T3'|'T4' },
+  categories: [string],
+  slayer: { category, taskNames: [string], tier: 'T1'|'T2'|'T3'|'T4'|null, ownTable: bool }|null,
   monsters: [{ name, version }],
   variants: [Variant],
   extras: [InventoryGrid|Loadout]
 }
 ```
-An Activity is one thing the user can do and ask a setup for. `id` is `boss:<key>`, `slayer:<lower-case category>`, `skill:<skill>` or `quest:<page>`. `extras` holds wiki inventories and example loadouts that could not be attached to a gear table.
+An Activity is one thing the user can do and ask a setup for. `id` is `boss:<key>`, `slayer:<lower-case category>`, `monster:<slug>`, `skill:<skill>` or `quest:<page>`. `slayer:unknown` is the one activity of a task whose name matches nothing (§11.7). The kind `monster` is the strategy page of a special monster that is no boss of the boss table (`monster:demonic-gorilla` for `Demonic gorilla/Strategies`); its slug follows the rule of the boss keys. `extras` holds wiki inventories and example loadouts that could not be attached to a gear table.
+
+`categories` are the wiki Slayer categories the activity counts for: of a task its one category, of a boss the categories of its own monster rows, of a special monster those of its page's rows, in each case without "Bosses" (§11.1); none for `slayer:unknown` and for a boss without monster rows. `slayer` is the Slayer side of the activity. For a task: its category, its tier, and `ownTable`, which says that one of the task's choices is the wiki's own gear table for the task itself (§11.3). For a boss that has a boss task: `category` null, the name of that task in `taskNames`, `tier` null. `null` for every other activity.
 
 ```
 Variant {
@@ -920,6 +923,8 @@ A line with nothing found uses `INV_PLACEHOLDER_NONE`.
 
 The category list is the set of `slayer_category` values in `infobox_monster` (§3.5) after cleaning: drop `No` and `None`, and strip anything from the first strip marker on (one value reads `Vampyres` followed by a marker). On 2026-10-13 that left 118 categories from 1,478 rows. A row can carry several categories (146 rows do; Brine rat has "Brine Rats" and "Rats"). Values are in Title Case ("Abyssal Demons", "Cave Kraken"), so every comparison is case-insensitive. `assigned_by` has mixed casing and junk values (`Mortimer` and `mortimer`, `Konar quo Maten`, `None`, `No`); lower-case it and keep only known master names.
 
+One of the 118 values is no Slayer entry: "Bosses", which 174 rows on 83 pages carry. No task leads to it: the task of that name is a boss task, or a boss task whose boss is not named (§11.2). As an entry it would be a setup nothing can reach. The Slayer catalogue therefore has 117 entries, and "Bosses" is left out wherever the categories of a boss or a monster are listed.
+
 ### 11.2 Normalising the task name
 
 Input: `slayer.task` and `slayer.bossName` of the active account (§17.1). The RuneLite config and the exporter both take the name from the game's own task table, and RuneLite matches it in lower case.
@@ -968,16 +973,30 @@ The other 28 names map by the rule alone: The Abyssal Sire, The Alchemical Hydra
 
 | Tier | Condition | What the Slayer view shows |
 | --- | --- | --- |
-| T1 | The task's `Slayer task/` page has at least one gear table. 16 of the 116 non-boss task names. | That page's variants, filled like any other activity. The page's inventory where it has one (11 of the 16). |
-| T2 | No task-level table, but at least one monster of the category has a `/Strategies` page with gear tables. 30 names. | The generic setup by default. Each such monster is offered as an explicit choice, for example "Kraken (boss): wiki setup". The choice is remembered per task and never made automatically: the special monster is often not what the task is normally done on (Blue dragons has Vorkath, Cows has Brutus, Rats has Scurrius). |
-| T3 | No wiki gear table at all. 68 names, plus 2 whose task page has only example loadouts. | The generic setup with the note `VARIANT_GENERIC`, a link to the wiki page of the task or monster, and any example loadouts of the task page under "Other wiki setups on this page". |
+| T1 | The task's `Slayer task/` page has at least one gear table. 16 of the 117 categories. | That page's variants, filled like any other activity. The page's inventory where it has one (11 of the 16). |
+| T2 | No task-level table, but a boss or a special monster of the category has a strategy page with gear tables. 34 categories. | The generic setup by default. Each such boss or monster is offered as an explicit choice, for example "Kraken (boss): wiki setup". The choice is remembered per task and never made automatically: the special monster is often not what the task is normally done on (Blue dragons has Vorkath, Cows has Brutus, Rats has Scurrius). |
+| T3 | Neither. 67 categories, 2 of them (Cave Horrors, Warped Creatures) with example loadouts on the task page. | The generic setup with the note `VARIANT_GENERIC`, a link to the wiki page of the task or monster, and any example loadouts of the task page under "Other wiki setups on this page". |
 | T4 | The name matched nothing. | The raw name, the note `SLAYER_UNKNOWN_TASK`, and the generic setup. Nothing else is inferred. |
+
+The tier is worked out from the data at hand, never from a list: a list would go stale with the next boss. The counts are those of 2026-10-14 over the 117 categories that are Slayer entries (§11.1), taken with the app's parsers. Of RuneLite's 116 names that are no boss task, 16 are T1, 34 T2 and 66 T3. (The first count, 30 names in T2, looked for `<monster page>/Strategies` alone.)
+
+**Bosses and special monsters.** A boss or special monster of a category is found by three joins, each exact:
+
+1. a boss of the boss table that has a setup and whose own monster rows carry the category, in table order. Bosses that open one strategy page are one choice, under the boss-task name they share: Dagannoth Prime, Rex and Supreme are "Dagannoth Kings (boss): wiki setup";
+2. a gear-table page `<monster page>/Strategies` of a monster page of the category that no row of the boss table names (18 pages), in the order of the gear tables;
+3. a gear-table page `<category>/Strategies`, compared without regard to case, that neither of the first two found (3 pages: `Metal dragons/Strategies`, `Fossil Island Wyverns/Strategies`, `Revenants/Strategies`).
+
+This finds Dagannoth (the kings' rows), Fire Giants and Ice Giants (the Royal Titans' rows), TzHaar (TzTok-Jad and TzKal-Zuk) and Revenants, which a search for `<monster page>/Strategies` does not. The other 19 `/Strategies` pages that belong to no boss (`Krystilia/Strategies`, `Nightmare Zone/Strategies` and others) are not offered. 39 categories have at least one choice: the 34 of T2, and 5 of T1 (Abyssal Demons, Aquanite, Fossil Island Wyverns, Gargoyles, Skeletons), where the choices are offered beside the task page's own tables. The default is never one of them.
+
+A boss or special monster is a choice between activities, not a variant among the task's variants. Choosing one shows that activity (`boss:<key>`, or `monster:<slug>` for a page of the second or third join, §4) with its own variant strip; one strip that mixed the five general tables with the tables and inventories of four spider bosses would be neither the general setup nor a boss's. The choice is stored per task (§17.3); the variant inside the chosen activity is stored as for every boss, so the Bosses view and the Slayer view cannot disagree.
+
+In six categories a choice is the wiki's own gear table for the task itself. In Frost Dragons, Lava Dragons, Skeletal Wyverns and Venators the one monster page of the category has a strategy page of its own; Metal Dragons and Revenants have a page named after the category, found by the third join. The entry of such a category is marked (`ownTable`, §4). The general setup still opens first. Fossil Island Wyverns has a page named after it too and is T1: its own task page has the tables, and the mark is not set. A monster page that is one of several of its category is one monster of the task, also where it is named like the category (`Aviansie/Strategies`): it is a choice and no mark.
 
 The **generic setup** is the five gear tables of the wiki page `Slayer training` ("Melee", "Melee (Hallowfell)", "Magic (Barrage)", "Ranged", "Ranged (Wilderness Slayer)") used as variants with `source: 'wikiGeneric'`, with these additions:
 
 - The default among them follows §8.2. "Ranged (Wilderness Slayer)" is skipped as a default unless the master is Krystilia, and is the default when she is.
 - Required and protective items (§11.5) are applied first, as in every tier.
-- `TASK_ATTRIBUTE` is shown when every `infobox_monster` row of the category carries the same one of `undead`, `demon`, `dragon`, `kalphite` or `leafy`. This held for 34 categories on 2026-10-13 (measured through `monsters.json`), for example Abyssal Demons, Bloodveld, Black Dragons, Kalphite, Kurask and Turoth. 12 categories are mixed and get no such line.
+- `TASK_ATTRIBUTE` is shown when every `infobox_monster` row of the category is known to carry the same one of `undead`, `demon`, `dragon`, `kalphite` or `leafy`; where the rows share two, the first in that order. A row whose attributes are not known gives no line: it may lack the attribute, and unknown is not yes. Counted by this rule on the calculator's `monsters.json`, which leaves 423 of the 3,275 rows without known attributes, 14 categories qualify: Ankou, Blue Dragons, Fossil Island Wyverns, Frost Dragons, Greater Demons, Icefiends, Lava Dragons, Lesser Demons, Metal Dragons, Red Dragons, Revenants, Skeletal Wyverns, Undead Druids and Waterfiends. The count of 2026-10-13, 34 categories, was taken over the rows the calculator knows alone; none of its six examples (Abyssal Demons, Bloodveld, Black Dragons, Kalphite, Kurask, Turoth) qualifies on the calculator's data, each for one or two rows it does not list (a "Bloodthirsty" or "(Echo)" version). In the app the bucket carries the field (§20.2), and a row without it is a monster without attributes; the count on the bucket's own answer is taken once that answer is saved. 12 categories are mixed and get no such line.
 - Elemental weakness is never stated at task level: it differs between the monsters of 58 categories.
 - The inventory is the generic checklist (§10.5), unless the generic variant is "Ranged (Wilderness Slayer)", which has a wiki inventory.
 
@@ -1352,7 +1371,7 @@ Value today: `{ tiers: [{ name, completed, total }] }`. Each tier gains an optio
 
 - `account.manual.unusable: [itemId]` — items the user marked "I can't use this".
 - `account.manual.variantChoice: { [activityId]: variantId }`.
-- `account.manual.slayerVariant: { [lower-case category]: 'generic' | variantId }`.
+- `account.manual.slayerVariant: { [task key]: 'generic' | activityId }` — the choice between a task's own setup and one of its bosses or special monsters (§11.3): `'generic'`, or the id of the chosen activity (`boss:<key>`, `monster:<slug>`). The task key of a category is the category in lower case. The variant inside the chosen activity is `variantChoice[activityId]`, as for every boss.
 - `settings.setupMode: 'bank' | 'recommended'`, default `'bank'`.
 - `settings.slayerAutoOpen: boolean`, default `true`.
 - `settings.bossSort: 'name' | 'tier' | 'state'`, default `'name'`: the order of the boss list (§13.4).
@@ -1516,7 +1535,8 @@ Measured on 2026-10-13 with single, serial requests (23 in total to `oldschool.r
 - RuneLite's task list (master branch, 2026-10-13) has 152 names: 116 non-boss, 36 boss. The plugin reads the name from the game's task table and resolves boss tasks to the boss.
 - Non-boss names against wiki categories: 111 match case-insensitively, 5 need an alias. Wiki gear tables: 16 names at task level, 30 only for a special monster, 2 example loadouts only, 68 none. All 36 boss names have a strategy page.
 - 85 `Slayer task/` pages: 83 with the infobox, 16 with gear tables, 14 with an inventory.
-- 34 categories have one bane-relevant attribute on every monster row; 12 are mixed; weakness differs within 58 categories.
+- Counted again on 2026-10-14 by category, with the app's parsers over the same saved data: 117 categories are Slayer entries (the 118 without "Bosses", which 174 rows on 83 pages carry). 16 have a gear table on their task page (T1), 34 have none and a boss or special monster with one (T2), 67 have neither (T3; Cave Horrors and Warped Creatures with example loadouts on the task page). 39 categories offer a boss or special monster, the 34 of T2 and 5 of T1; 21 strategy pages of monsters that are no boss of the boss table are among the choices (18 monster pages, 3 pages named after a category). In 6 categories the choice is the wiki's own gear table for the task: Frost Dragons, Lava Dragons, Skeletal Wyverns, Venators, Metal Dragons and Revenants. Of RuneLite's 116 non-boss names 16 are T1, 34 T2 and 66 T3; the earlier count of 30 looked for `<monster page>/Strategies` alone.
+- 34 categories have one bane-relevant attribute on every monster row the calculator's `monsters.json` knows; 12 are mixed; weakness differs within 58 categories. By the rule of §11.3, under which a row without known attributes gives no line, 14 categories qualify on the calculator's data (423 of the 3,275 rows are not known there). The count on the bucket's own `attribute` field is open until that answer is saved (§20.2).
 - The required-items rows of §11.5 were each read on the named page, with the exceptions stated there.
 
 **Skilling**
