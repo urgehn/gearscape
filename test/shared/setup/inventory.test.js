@@ -948,19 +948,33 @@ describe('supplyGaps', () => {
     expect(gaps(vorkath, accountWith({ inventory: bank('early'), equipment: [] }))).toEqual([]);
   });
 
-  it('food and prayer restore are named when none is found', () => {
-    const plain = activityWith('{{Inventory|Abyssal whip}}');
+  it('food and prayer restore are named when the wiki\'s inventory packs them and none is found', () => {
+    const packed = activityWith('{{Inventory|Abyssal whip|Manta ray|Super restore(4)}}');
 
-    expect(gaps(plain, holding([[ABYSSAL_WHIP]]))).toEqual([food, prayer]);
-    expect(gaps(plain, holding([[ABYSSAL_WHIP], [SHARK, 1]]))).toEqual([prayer]);
-    expect(gaps(plain, holding([[ABYSSAL_WHIP], [PRAYER_POTION_3, 1]]))).toEqual([food]);
-    expect(gaps(plain, holding(fed))).toEqual([]);
+    expect(gaps(packed, holding([[ABYSSAL_WHIP]]))).toEqual([food, prayer]);
+    expect(gaps(packed, holding([[ABYSSAL_WHIP], [SHARK, 1]]))).toEqual([prayer]);
+    expect(gaps(packed, holding([[ABYSSAL_WHIP], [PRAYER_POTION_3, 1]]))).toEqual([food]);
+    expect(gaps(packed, holding(fed))).toEqual([]);
     expect(reasonSentence(food)).toBe("The wiki's inventory has any good food. None was found in your synced bank.");
-    // Whatever the variant: one without any inventory, and no variant at all.
+
+    // The wiki's placeholders stand for the class as an item of it does.
+    const placeholders = activityWith('{{Inventory|Abyssal whip|{{Cheap food}}|{{Cheap prayer}}}}');
+    expect(gaps(placeholders, holding([[ABYSSAL_WHIP]]))).toEqual([food, prayer]);
+    // Each for itself.
+    expect(gaps(activityWith('{{Inventory|Abyssal whip|Shark}}'), holding([[ABYSSAL_WHIP]]))).toEqual([food]);
+    expect(gaps(activityWith('{{Inventory|Abyssal whip|{{Cheap prayer}}}}'), holding([[ABYSSAL_WHIP]]))).toEqual([prayer]);
+  });
+
+  it('says nothing about a wiki inventory that packs no food, and nothing where the wiki has no inventory', () => {
+    // "The wiki's inventory has any good food" is false of an inventory without food.
+    const plain = activityWith('{{Inventory|Abyssal whip}}');
+    expect(gaps(plain, holding([[ABYSSAL_WHIP]]))).toEqual([]);
+
+    // And of a table the wiki gives no inventory for: every table of Zulrah.
     const zulrah = activity('Zulrah/Strategies');
     expect(zulrah.variants[0].inventories).toEqual([]);
-    expect(gaps(zulrah, holding([[ABYSSAL_WHIP]]))).toEqual([food, prayer]);
-    expect(supplyGaps(contextFor(holding([[ABYSSAL_WHIP]])), callFor(zulrah, null))).toEqual([food, prayer]);
+    expect(gaps(zulrah, holding([[ABYSSAL_WHIP]]))).toEqual([]);
+    expect(supplyGaps(contextFor(holding([[ABYSSAL_WHIP]])), callFor(zulrah, null))).toEqual([]);
     for (const name of ['early', 'mid', 'late']) expect(gaps(zulrah, ofBank(name)), name).toEqual([]);
   });
 

@@ -1129,7 +1129,7 @@ One `ReadinessResult` per row of `boss-keys.json`. It is built from:
   - `STAT_SHORT` for each recommended level the account is below;
   - `GEAR_GAP` when the default variant's weapon is a `FILL_STAT` pick or empty;
   - `MISSING_REQUIRED` for each required or protective item that was not found (§11.5 rows apply to bosses through their Slayer category);
-  - `SUPPLY_MISSING` when the variant's wiki inventory contains a cell of class `superAntifire`, `antifire`, `antivenom` or `antipoison` and neither that class nor an allowed fallback (§10.4) has a found member; and when no member of `food` or of `prayerRestore` is found at all.
+  - `SUPPLY_MISSING` when the variant's wiki inventory contains a cell of class `superAntifire`, `antifire`, `antivenom` or `antipoison` and neither that class nor an allowed fallback (§10.4) has a found member; and when the variant's wiki inventory contains a cell of class `food` or `prayerRestore`, or the wiki's placeholder for it, and no member of that class is found. Nothing is said about a class the inventory does not pack, and nothing for a variant without a wiki inventory: the sentence speaks of "the wiki's inventory". (The generic checklist of §10.5, which belongs to the Slayer stage, is what will speak for those.)
 - **`unknowns`** are one `REQ_UNKNOWN` per hard requirement whose account data is missing, and `BANK_UNKNOWN` when there is no bank section. With an unknown bank the `gear` block is null and no gear or supply caution is produced.
 
 Equipment the account lacks is always named as items. The list shows no DPS figure, no percentage of a reference setup and no kill-time estimate.

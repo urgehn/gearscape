@@ -18,8 +18,9 @@ const SLOTS = 28;
 // The two pouches, by their item pages. A divine pouch does all a plain one does.
 const RUNE_POUCH = 'Rune pouch';
 const DIVINE_RUNE_POUCH = 'Divine rune pouch';
-// The classes whose lack is named for a boss whose wiki inventory packs one of them, and the
-// two that are named for every boss (amendment 13.3).
+// The classes whose lack is named for a boss whose wiki inventory packs one of them
+// (amendment 13.3): the protections, which another class may stand in for, and the two
+// staples, which nothing stands in for.
 const PACKED_CLASSES = ['superAntifire', 'antifire', 'antivenom', 'antipoison'];
 const STAPLE_CLASSES = ['food', 'prayerRestore'];
 
@@ -340,26 +341,32 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
 // ctx, call: the pair of context.js. → [Reason]: one SUPPLY_MISSING for each supply the boss
 // list names as missing for call.variant (amendment 13.3). For the first wiki inventory of the
 // variant: a class of protection potions that a cell names while neither the class nor a class
-// that may stand in for it has a found member. And whatever the inventory, food and a prayer
-// restore. Nothing while the bank is unknown or the item index has no item pages: nothing was
-// looked for then.
+// that may stand in for it has a found member; and food and a prayer restore, where a cell
+// names a member of the class or the wiki's placeholder for it and no member is found. The
+// sentence says "The wiki's inventory has …", so nothing is said of a class the inventory does
+// not pack, and nothing at all for a variant without a wiki inventory. Nothing while the bank
+// is unknown or the item index has no item pages: nothing was looked for then.
 export function supplyGaps(ctx, call) {
   if (silenceOf(ctx) !== null) return [];
   const classIndex = classesOf(ctx);
   const { ownership } = ctx;
   const [first] = listOf(call?.variant?.inventories);
-  const cells = first ? [...first.cells, ...first.overflow].filter((cell) => cell?.kind === 'item') : [];
+  const cells = first ? [...first.cells, ...first.overflow].filter((cell) => cell?.kind === 'item' || cell?.kind === 'class') : [];
 
+  // An item of the class, the wiki's placeholder for it, or a choice of items that are of it.
   const packed = (classId) => {
     const ids = new Set(classIndex.members(classId).flatMap((member) => member.ids));
-    return cells.some((cell) => cell.ref.itemIds.some((id) => ids.has(id)));
+    return cells.some((cell) => {
+      if (cell.kind === 'item') return cell.ref.itemIds.some((id) => ids.has(id));
+      return cell.cls === classId || (cell.cls === null && listOf(cell.clsMembers).some((id) => ids.has(id)));
+    });
   };
   const covered = (classId) => classIndex.firstFound(classId, ownership) !== null
     || classIndex.fallbacks(classId).some((fallback) => classIndex.firstFound(fallback.to, ownership, fallback.onlyIds) !== null);
 
   return [
     ...PACKED_CLASSES.filter((classId) => packed(classId) && !covered(classId)),
-    ...STAPLE_CLASSES.filter((classId) => classIndex.firstFound(classId, ownership) === null),
+    ...STAPLE_CLASSES.filter((classId) => packed(classId) && classIndex.firstFound(classId, ownership) === null),
   ]
     .map((classId) => classIndex.text(classId))
     .filter(isText)

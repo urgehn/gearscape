@@ -1265,10 +1265,13 @@ describe('engines', () => {
   });
 
   it('without item-index no supply caution and no inventory status', async () => {
-    // A bank without food. With the item names at hand every boss that has a gear table says so.
+    // A bank without food. With the item names at hand every boss says so whose table has a wiki
+    // inventory that packs food, a prayer restore or a protection: four of the eleven. The tables
+    // the other seven are judged by have no wiki inventory, and nothing is said about one.
     const bare = fx.accountWith({ bank: [{ id: ABYSSAL_WHIP, qty: 1 }] });
     const complete = await world({ account: bare }).engines.bosses(bare.id);
-    expect(sorted(complete.rows.filter(saysSupplyMissing).map((row) => row.key))).toEqual(GOLDEN_BOSSES);
+    expect(sorted(complete.rows.filter(saysSupplyMissing).map((row) => row.key))).toEqual(['kril-tsutsaroth', 'sol-heredit', 'vorkath', 'yama']);
+    expect(complete.rows.filter((row) => GOLDEN_BOSSES.includes(row.key))).toHaveLength(GOLDEN_BOSSES.length);
 
     for (const account of [holding('mid'), bare]) {
       const { engines, id } = world({ account, without: ['item-index'] });
