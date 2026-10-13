@@ -329,6 +329,9 @@ const SENTENCES = [
     'Level and quest requirements for wearing these items are not checked unless a line says so.',
   ],
   ['BANK_AGE', { source: 'exporter', at: NOW - 3 * HOUR }, 'Bank data: Account Data Exporter, 3 h old.'],
+  // A file-dated source: the time is when the app last saw the value change, not when the bank was captured.
+  ['BANK_AGE', { source: 'questhelper', at: NOW - 3 * HOUR }, 'Bank data: Quest Helper (last logout), last changed 3 h ago.'],
+  ['BANK_AGE', { source: 'runelite', at: NOW - 26 * HOUR }, 'Bank data: RuneLite, last changed 1 d ago.'],
   ['BANK_UNKNOWN', {}, 'Your bank is not known. Open your bank once in RuneLite.'],
   [
     'MISSING_REQUIRED',
@@ -827,13 +830,18 @@ describe('reasons: reason()', () => {
     expect(sentenceOf('EXPERIENCE', { kc: 212, pb: null })).toBe('Kill count 212.');
   });
 
-  it('BANK_AGE refuses a file-dated source', () => {
+  it('BANK_AGE words the time of a file-dated source as a change, never as an age', () => {
     expect(FILE_DATED_SOURCES).toContain('questhelper');
     expect(FILE_DATED_SOURCES).toContain('runelite');
     for (const source of FILE_DATED_SOURCES) {
-      expect(() => reason('BANK_AGE', { source, at: NOW - 3 * HOUR }), source).toThrow(RangeError);
+      const sentence = sentenceOf('BANK_AGE', { source, at: NOW - 3 * HOUR });
+
+      expect(sentence, source).toMatch(/, last changed 3 h ago\.$/);
+      expect(sentence, source).not.toMatch(/ old\.$/);
     }
-    expect(() => reason('BANK_AGE', { source: 'exporter', at: NOW - 3 * HOUR })).not.toThrow();
+    expect(sentenceOf('BANK_AGE', { source: 'exporter', at: NOW - 3 * HOUR })).toMatch(/, 3 h old\.$/);
+    // Without a time to measure against, the dash and not "0".
+    expect(reasonSentence(reason('BANK_AGE', { source: 'questhelper', at: NOW - HOUR }))).toBe('Bank data: Quest Helper (last logout), last changed \u2014 ago.');
   });
 
   it('MISSING_REQUIRED blocks only when required', () => {
@@ -904,11 +912,10 @@ describe('reasons: checkReason', () => {
     expect(checkReason(tampered).join('\n')).toMatch(/severity/);
   });
 
-  it('reports a BANK_AGE that names a file-dated source', () => {
-    const tampered = reason('BANK_AGE', { source: 'exporter', at: NOW });
-    tampered.params.source = 'questhelper';
-
-    expect(checkReason(tampered).join('\n')).toMatch(/questhelper/);
+  it('accepts a BANK_AGE of every source', () => {
+    for (const source of ['exporter', ...FILE_DATED_SOURCES]) {
+      expect(checkReason(reason('BANK_AGE', { source, at: NOW })), source).toEqual([]);
+    }
   });
 
   it('reports a sentence that says the user does not own something', () => {

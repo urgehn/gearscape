@@ -458,38 +458,32 @@ describe('setupPanel', () => {
     expect(reversed.indexOf('Shown first because')).toBeLessThan(Math.min(...places(reversed)));
   });
 
-  it('a file-dated bank shows the freshness chip instead of BANK_AGE', () => {
+  it('a file-dated bank gets the catalogue sentence for it, and the panel draws no chip', () => {
     const fileDated = draw(setupView('fileDatedBank'));
     const captured = draw(setupView('bank'));
-    const chip =
-      '<span class="chip"><span class="chip-label">Bank</span><span class="chip-source">Quest Helper (last logout)</span>' +
-      '<span class="chip-age">changed 3 h ago</span></span>';
+    const changed = 'Bank data: Quest Helper (last logout), last changed 3 h ago.';
 
-    expect(fileDated).toContain(chip);
-    expect(fileDated).not.toContain('old.');
-    expect(fileDated).not.toContain('Bank data:');
-    // It stands where the age would: behind the other notes, before the source line.
-    expect(fileDated.indexOf(chip)).toBeGreaterThan(fileDated.indexOf('Level and quest requirements for wearing'));
-    expect(fileDated.indexOf(chip)).toBeLessThan(fileDated.indexOf('From the wiki page'));
+    expect(fileDated).toContain(changed);
+    expect(fileDated).not.toContain(' old.');
+    expect(fileDated).not.toContain('class="chip');
+    // It stands where the age stands: behind the other notes, before the source line.
+    expect(fileDated.indexOf(changed)).toBeGreaterThan(fileDated.indexOf('Level and quest requirements for wearing'));
+    expect(fileDated.indexOf(changed)).toBeLessThan(fileDated.indexOf('From the wiki page'));
 
     expect(captured).toContain('Bank data: Account Data Exporter, 3 h old.');
+    expect(captured).not.toContain('last changed');
     expect(captured).not.toContain('class="chip');
 
-    // The chip measures against the time it is given.
-    expect(draw(setupView('fileDatedBank'), { now: NOW + 2 * DAY })).toContain('<span class="chip-age">changed 2 d ago</span>');
+    // The sentence measures against the time the panel is given.
+    expect(draw(setupView('fileDatedBank'), { now: NOW + 2 * DAY })).toContain('Bank data: Quest Helper (last logout), last changed 2 d ago.');
   });
 
-  it('puts the chip before a note about the wiki page, and shows none while the bank is unknown', () => {
-    const view = setupView('fileDatedBank');
-    view.result.notes.push(reason('CROSSCHECK_MISMATCH'));
-    const markup = draw(view);
-
-    expect(markup.indexOf('class="chip"')).toBeLessThan(markup.indexOf('The wiki page changed while it was being read.'));
-    expect(markup.indexOf('class="chip"')).toBeGreaterThan(markup.indexOf('Level and quest requirements'));
-
+  it('says nothing about the age of a bank that is not known', () => {
     const unknown = setupView('bankUnknown');
     unknown.result.context.bankSource = 'questhelper';
+
     expect(draw(unknown)).not.toContain('class="chip');
+    expect(draw(unknown)).not.toContain('Bank data:');
   });
 
   it('missing datasets are named above a setup that was still built', () => {

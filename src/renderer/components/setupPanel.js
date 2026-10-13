@@ -8,12 +8,10 @@
 // own data. Its buttons name actions that the hosting view defines.
 import '../styles/blocks.css';
 import '../styles/setup.css';
-import { FILE_DATED_SOURCES } from '../../shared/account.js';
 import { formatDay, formatGp, formatNumber } from '../../shared/format.js';
 import { WORN_SLOTS } from '../../shared/setup/gearCell.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
-import { freshnessChip } from './freshnessChip.js';
 import { inventoryGrid } from './inventoryGrid.js';
 import { itemIcon } from './itemIcon.js';
 import { reasonLine, reasonList } from './reasonLine.js';
@@ -152,9 +150,8 @@ function sourceLine(view) {
 }
 
 // The lines above the slots (amendment 16.6): the reason of the variant, then the notes in
-// the order the main process sends them. Nothing is sorted here. Three things are added at
-// fixed places: the on-task switch, the freshness chip of a bank that has no time of
-// capture, and the source line.
+// the order the main process sends them. Nothing is sorted here. Two things are added at
+// fixed places: the on-task switch and the source line.
 function notesOf(view, state) {
   const { result } = view;
   const { now } = state;
@@ -172,18 +169,12 @@ function notesOf(view, state) {
     ? html`<button type="button" class="setup-seg" data-action="setup-on-task" aria-pressed="${pressed(switchedOn)}">${ON_TASK_SWITCH}</button>`
     : '';
 
-  // Where BANK_AGE would stand. For a file-dated bank the time is when the value last
-  // changed, which is how the chip words it; the catalogue's sentence would call it an age.
+  // A note about the wiki page stands last and takes the place of the source line.
   const pageAt = codes.findIndex((code) => PAGE_NOTES.includes(code));
-  const chipAt = pageAt === -1 ? notes.length : pageAt;
-  const chip = context.bankKnown === true && FILE_DATED_SOURCES.includes(context.bankSource)
-    ? freshnessChip({ label: 'Bank', source: context.bankSource, at: context.bankAt }, now)
-    : '';
 
   const lines = [];
   for (let i = 0; i <= notes.length; i += 1) {
     if (i === switchAt) lines.push(taskSwitch);
-    if (i === chipAt) lines.push(chip);
     if (i < notes.length) lines.push(reasonLine(notes[i], now));
   }
   return html`<div class="setup-notes">${reasonLine(result.variantReason, now)}${lines}${pageAt === -1 ? sourceLine(view) : ''}</div>`;

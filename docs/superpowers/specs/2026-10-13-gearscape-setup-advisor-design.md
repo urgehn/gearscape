@@ -629,7 +629,7 @@ The steps of §8.3 name the primary, skip and warning codes. The others are emit
 | `ON_TASK`, `ON_TASK_UNKNOWN` | The variant's tables list a Slayer helmet or Black mask and `onTask` is `true`, or is `'unknown'`. |
 | `MULTI_STYLE` | The variant is `multiStyle`. |
 | `WEAR_NOT_CHECKED` | In `bank` mode, on every setup, until every picked item has a reviewed wear-requirement row. |
-| `BANK_AGE` | Always in `bank` mode when a bank section exists. `BANK_UNKNOWN` when it does not. |
+| `BANK_AGE` | Always in `bank` mode when a bank section exists, whatever its source; the source chooses the sentence. `BANK_UNKNOWN` when it does not. |
 
 ## 9. Reason catalogue
 
@@ -701,7 +701,7 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 | `ON_TASK` | task | ACCOUNT | info | "You are on a {task} task, so task-only items are included." |
 | `ON_TASK_UNKNOWN` | — | ACCOUNT | warn | "Your Slayer task is not known, so task-only items are left out." |
 | `WEAR_NOT_CHECKED` | — | RULE | info | "Level and quest requirements for wearing these items are not checked unless a line says so." |
-| `BANK_AGE` | source, age | ACCOUNT | info | "Bank data: {source}, {age} old." |
+| `BANK_AGE` | source, age | ACCOUNT | info | "Bank data: {source}, {age} old." for a source that dates its data by capture (the exporter). For a file-dated source (Quest Helper, RuneLite), where the time is when the app last saw the value change: "Bank data: {source}, last changed {age} ago." |
 | `BANK_UNKNOWN` | — | ACCOUNT | block | "Your bank is not known. Open your bank once in RuneLite." |
 | `MISSING_REQUIRED` | against, anyOf[], strength | RULE | block for `required`, warn otherwise | `required`: "Needed against {against}: one of {anyOf}. None was found in your synced bank." Otherwise: "Recommended against {against}: one of {anyOf}. None was found in your synced bank." |
 | `DOES_NOT_STACK` | a, b | RULE | info | "{a} and {b} do not stack. Only one of the two bonuses applies." |

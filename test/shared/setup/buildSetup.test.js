@@ -14,7 +14,7 @@ import {
 import { orderVariants } from '../../../src/shared/setup/coverage.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { parsePage } from '../../../src/shared/setup/page.js';
-import { reason } from '../../../src/shared/setup/reasons.js';
+import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import {
   FIXTURE_NOW,
   GOLDEN,
@@ -45,6 +45,7 @@ const SLAYER_HELMET_I = 26674;
 const SALVE_AMULET_EI = 26782;
 
 const codes = (reasons) => reasons.map((entry) => entry.code);
+const sentences = (reasons) => reasons.map((entry) => reasonSentence(entry, { now: FIXTURE_NOW }));
 const holding = (held, more = {}) => accountWith({ bank: held.map((id) => ({ id, qty: 1 })), ...more });
 const ofBank = (name, more = {}) => accountWith({ bank: bank(name), ...more });
 // An activity over parsed pages, golden or written by hand.
@@ -186,9 +187,9 @@ describe('buildSetup', () => {
       ['Slayer helmet (i)', true], ['Helm of Neitiznot', true],
       ['Salve amulet(ei)', true], ['Amulet of fury', true],
     ]);
-    // A bank read from Quest Helper's file has no age in either mode.
+    // A bank read from Quest Helper's file has its note in either mode too, in the same place.
     const fromFile = buildSetup(contextFor(accountWith({ bank: bank('mid') }, { bankSource: 'questhelper' })), callFor(table, table.variants[0]), 'recommended');
-    expect(codes(fromFile.notes)).toEqual(['VARIANT_REQUIRES', 'MULTI_STYLE', 'CROSSCHECK_MISMATCH', 'PAGE_STALE']);
+    expect(codes(fromFile.notes)).toEqual(['VARIANT_REQUIRES', 'MULTI_STYLE', 'BANK_AGE', 'CROSSCHECK_MISMATCH', 'PAGE_STALE']);
   });
 
   it('ON_TASK and ON_TASK_UNKNOWN appear only when the lists hold task headgear', () => {
@@ -505,12 +506,14 @@ describe('buildSetup', () => {
     }
   });
 
-  it('a Quest Helper bank gives no BANK_AGE note', () => {
+  it('the bank of every source gets its BANK_AGE note, worded for the source', () => {
     const zulrah = activity('Zulrah/Strategies');
     const ranged = variantNamed(zulrah, 'Ranged');
 
     const fromQuestHelper = setup(zulrah, accountWith({ bank: bank('mid') }, { bankSource: 'questhelper' }), { onTask: false }, ranged);
-    expect(codes(fromQuestHelper.notes)).not.toContain('BANK_AGE');
+    expect(fromQuestHelper.notes).toContainEqual(reason('BANK_AGE', { source: 'questhelper', at: SYNCED_AT }));
+    expect(sentences(fromQuestHelper.notes)).toContain('Bank data: Quest Helper (last logout), last changed 3 h ago.');
+    expect(checkSetup(fromQuestHelper, contextFor(accountWith({ bank: bank('mid') }, { bankSource: 'questhelper' })), callFor(zulrah, ranged))).toEqual([]);
     expect(fromQuestHelper.context).toMatchObject({ bankKnown: true, bankSource: 'questhelper', bankAt: SYNCED_AT });
     // The bank is known all the same: the setup is picked from it.
     expect(fromQuestHelper.slots.weapon.pick).toMatchObject({ name: 'Toxic blowpipe' });
@@ -518,6 +521,7 @@ describe('buildSetup', () => {
 
     const fromExporter = setup(zulrah, ofBank('mid'), { onTask: false }, ranged);
     expect(fromExporter.notes).toContainEqual(reason('BANK_AGE', { source: 'exporter', at: SYNCED_AT }));
+    expect(sentences(fromExporter.notes)).toContain('Bank data: Account Data Exporter, 3 h old.');
     expect(fromExporter.context).toMatchObject({ bankSource: 'exporter', bankAt: SYNCED_AT });
   });
 

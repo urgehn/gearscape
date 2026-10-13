@@ -136,9 +136,12 @@ const CATALOGUE = {
   ON_TASK_UNKNOWN: ['ACCOUNT', 'warn', '', '', 'Your Slayer task is not known, so task-only items are left out.'],
   WEAR_NOT_CHECKED: ['RULE', 'info', '', '',
     'Level and quest requirements for wearing these items are not checked unless a line says so.'],
-  // `at` is shown as the time that has passed since, which is the bank's age only for a source
-  // that dates its data by capture: reason() refuses the others.
-  BANK_AGE: ['ACCOUNT', 'info', 'source at', '', 'Bank data: {source}, {at} old.'],
+  // `at` is shown as the time that has passed since. That is the bank's age only for a source
+  // that dates its data by capture. For a file-dated source it is when the app last saw the
+  // value change, and the sentence says so.
+  BANK_AGE: ['ACCOUNT', 'info', 'source at', '', (params) => (FILE_DATED_SOURCES.includes(params.source)
+    ? 'Bank data: {source}, last changed {at} ago.'
+    : 'Bank data: {source}, {at} old.')],
   BANK_UNKNOWN: ['ACCOUNT', 'block', '', '', 'Your bank is not known. Open your bank once in RuneLite.'],
   // Blocks only for the strength "required"; see severityOf().
   MISSING_REQUIRED: ['RULE', 'block', 'against anyOf strength', '', by('strength', {
@@ -298,10 +301,6 @@ function* faults(code, params) {
   for (const name of required) {
     if (!has(params[name])) yield [TypeError, `${code}: missing required parameter "${name}"`];
   }
-  if (code === 'BANK_AGE' && FILE_DATED_SOURCES.includes(params.source)) {
-    // For such a source `at` is when the app first saw the value, not when the bank was captured.
-    yield [RangeError, `BANK_AGE cannot state the age of a bank from the file-dated source "${params.source}"`];
-  }
   const template = templateOf(code, params);
   if (template === null) {
     const { selector } = sentence;
@@ -334,9 +333,8 @@ function fill(code, template, params, now) {
 }
 
 // Builds a Reason: { code, params, provenance, severity, sourceUrl? }. Throws a RangeError for a
-// code that is not in the catalogue, for FILL_DPS, for a selector value no sentence exists for and
-// for BANK_AGE with a file-dated source; a TypeError for parameters that are missing, unlisted
-// or not showable. An optional parameter without a value is left out of the result.
+// code that is not in the catalogue, for FILL_DPS and for a selector value no sentence exists
+// for; a TypeError for parameters that are missing, unlisted or not showable. An optional parameter without a value is left out of the result.
 export function reason(code, params = {}, sourceUrl) {
   if (!isCode(code)) throw new RangeError(`Unknown reason code: ${String(code)}`);
   for (const [ErrorClass, message] of faults(code, params)) throw new ErrorClass(message);

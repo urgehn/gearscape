@@ -10,7 +10,6 @@
 // The summaries and the bank setup come from the same slot walk (select.js), once without and
 // once with its explanations, so a list and the detail behind it cannot disagree.
 
-import { FILE_DATED_SOURCES } from '../account.js';
 import { ownedCounts } from '../items/owned.js';
 import { describeReq } from '../requirements/evaluate.js';
 import { evaluateCondition, setStatus } from './conditions.js';
@@ -164,11 +163,10 @@ function notesOf(ctx, call, mode, selection) {
     if (salve && headgear) notes.push(reason('DOES_NOT_STACK', { a: salve.name, b: headgear.name }));
   }
 
-  // A file-dated source has no time of capture: its bank gets the freshness chip, not an age.
+  // Whatever the bank came from. The sentence words the time by the source: an age for one
+  // that dates its data by capture, "last changed" for one that is read from a file.
   const { bankAt, bankSource } = ownership;
-  if (bankKnown && bankAt !== null && isText(bankSource) && !FILE_DATED_SOURCES.includes(bankSource)) {
-    notes.push(reason('BANK_AGE', { source: bankSource, at: bankAt }));
-  }
+  if (bankKnown && bankAt !== null && isText(bankSource)) notes.push(reason('BANK_AGE', { source: bankSource, at: bankAt }));
   // In bank mode an unknown bank stops the setup, and is a blocker. Recommended still shows
   // the wiki's lists: there it is the reason why nothing is ticked.
   if (!bankKnown && mode === 'recommended') notes.push(reason('BANK_UNKNOWN'));
@@ -386,14 +384,16 @@ export function checkSetup(result, ctx, call) {
     }
   }
 
-  // 9b. Nothing is said to fit a bank that is not known, and no age is given to a bank whose
-  // source does not date its data by capture.
+  // 9b. Nothing is said to fit a bank that is not known, and the note about the bank names
+  // the source the bank came from: the source decides how its time is worded.
   const has = (test) => reasons.some(([, entry]) => test(entry));
   if (result.context?.bankKnown !== true && has((entry) => entry.code === 'VARIANT_DEFAULT')) {
     fault('variant reason', 'VARIANT_DEFAULT while the bank is not known');
   }
-  if (has((entry) => entry.code === 'BANK_AGE' && FILE_DATED_SOURCES.includes(entry.params?.source))) {
-    fault('notes', 'BANK_AGE for a bank from a file-dated source');
+  for (const [, entry] of reasons.filter(([, each]) => each.code === 'BANK_AGE')) {
+    if (entry.params?.source !== ownership.bankSource) {
+      fault('notes', `BANK_AGE names the source ${String(entry.params?.source)}, and the bank came from ${String(ownership.bankSource)}`);
+    }
   }
 
   // 10. Every wiki inventory of the variant: 28 slots in wiki order, and no count above what

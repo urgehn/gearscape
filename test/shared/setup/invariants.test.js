@@ -565,12 +565,12 @@ describe('invariants', () => {
       .toEqual(some(/^head: Proselyte sallet has a prayer bonus of 4, not 5/));
     expect(crossbow((result) => { result.slots.head.reason = reason('FILL_STAT', { basis: 'slotStat', metric: 'defence', value: 74 }); }))
       .toEqual(some(/^head: "defence" is no bonus a fill is worn for/));
-    // 9b. "Fits your synced bank best" of a bank that is not known, and an age for a bank read
-    // from Quest Helper's file.
+    // 9b. "Fits your synced bank best" of a bank that is not known, and a note about the bank
+    // that names another source than the bank came from.
     expect(crossbow((result) => { result.context.bankKnown = false; })).toEqual(some(/^variant reason: VARIANT_DEFAULT while the bank is not known/));
     expect(crossbow((result) => {
       result.notes.push({ code: 'BANK_AGE', params: { source: 'questhelper', at: 1 }, provenance: 'ACCOUNT', severity: 'info' });
-    })).toEqual(some(/^notes: BANK_AGE for a bank from a file-dated source/));
+    })).toEqual(some(/^notes: BANK_AGE names the source questhelper, and the bank came from exporter/));
     // 10. The inventory of Vorkath "Ranged": a slot too few, a count above the 80 karambwans of
     // the mid bank, an inventory that is left out, and a reason that is not sound.
     expect(crossbow((result) => { result.inventories[0].cells.pop(); })).toEqual(some(/^inventory 1, grid: 27 cells, the wiki's grid has 28/));
