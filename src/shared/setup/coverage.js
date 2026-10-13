@@ -18,8 +18,6 @@ export const WEIGHTS = Object.freeze({
 });
 // What a FILL_STAT pick counts: less than any item the wiki lists.
 export const Q_FILL = 0.05;
-// What a variant with a special-purpose label (a diary, a speedrun, a pure) loses.
-export const SPECIAL_PENALTY = 0.15;
 
 // A table that lists fewer worn slots than this, or no body or no legs, is a part of a setup:
 // on the raid pages the wiki gives the weapon for each room in a table of its own. Among the
@@ -78,7 +76,8 @@ export function coverageOf(picks, listedSlots, twoHanded) {
 }
 
 const isUnmet = (summary) => Array.isArray(summary.requires) && summary.requires.some((requirement) => requirement?.status === 'unmet');
-const score = (summary) => (summary.coverage ?? 0) - (summary.special ? SPECIAL_PENALTY : 0);
+const isSpecial = (summary) => summary.special === true;
+const score = (summary) => summary.coverage ?? 0;
 // A weapon from the wiki's list by its row; a fill and no weapon after every row.
 const weaponRow = (summary) => (Number.isInteger(summary.weapon?.wikiRow) ? summary.weapon.wikiRow : Infinity);
 
@@ -86,11 +85,13 @@ const isPartial = (summary) => summary.partial === true;
 
 // summaries: [VariantSummary] in wiki order.
 // → a new list of the same summaries, the best default first. Table variants: those that list
-// only a part of a setup after every whole one; then those with an unmet requirement after
-// the others; then by coverage, less the penalty of a special-purpose label; then the better
-// weapon row; then wiki order. Example variants have no ranks to choose from and follow in
-// wiki order. With an unknown bank no summary has a coverage or a weapon, and what is left is:
-// a whole setup, not unmet, not special, wiki order.
+// only a part of a setup after every whole one; then those with a special-purpose label (a
+// diary task, a speedrun, a pure) after every table the wiki wrote for everyone, however well
+// the bank fits them; then those with an unmet requirement after the others; then by coverage;
+// then the better weapon row; then wiki order. Example variants have no ranks to choose from
+// and follow in wiki order. So a special-purpose table is the first only where the activity
+// has no whole table that is none. With an unknown bank no summary has a coverage or a weapon,
+// and what is left is: a whole setup, not special, not unmet, wiki order.
 export function orderVariants(summaries) {
   const given = (Array.isArray(summaries) ? summaries : []).filter((summary) => summary !== null && typeof summary === 'object');
   const place = new Map(given.map((summary, i) => [summary, i]));
@@ -99,6 +100,7 @@ export function orderVariants(summaries) {
 
   tables.sort((a, b) =>
     Number(isPartial(a)) - Number(isPartial(b))
+    || Number(isSpecial(a)) - Number(isSpecial(b))
     || Number(isUnmet(a)) - Number(isUnmet(b))
     || score(b) - score(a)
     // Two rows that are both Infinity must compare as equal, not as NaN.

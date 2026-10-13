@@ -2,7 +2,8 @@
 // order of the variants of an activity that follows from it. Picks and summaries are written
 // by hand here; selection, which makes the real ones, is tested on its own.
 import { describe, expect, it } from 'vitest';
-import { MIN_FULL_SLOTS, Q_FILL, SPECIAL_PENALTY, WEIGHTS, coverageOf, isPartialTable, orderVariants, q } from '../../../src/shared/setup/coverage.js';
+import * as coverage from '../../../src/shared/setup/coverage.js';
+import { MIN_FULL_SLOTS, Q_FILL, WEIGHTS, coverageOf, isPartialTable, orderVariants, q } from '../../../src/shared/setup/coverage.js';
 
 const WORN = ['weapon', 'shield', 'head', 'cape', 'neck', 'ammo', 'body', 'legs', 'hands', 'feet', 'ring'];
 
@@ -43,7 +44,8 @@ describe('coverage', () => {
     // 3 + 7 × 1 + 2 × 0.75 + 0.5
     expect(Object.values(WEIGHTS).reduce((sum, weight) => sum + weight, 0)).toBe(12);
     expect(Q_FILL).toBe(0.05);
-    expect(SPECIAL_PENALTY).toBe(0.15);
+    // A special-purpose table loses no points any more: it is sorted behind the others (R1).
+    expect(coverage.SPECIAL_PENALTY).toBeUndefined();
     expect(Q_FILL).toBeLessThan(q(99, 99));
   });
 
@@ -147,7 +149,7 @@ describe('orderVariants', () => {
     expect(ids(orderVariants([tekton, olm, melee]))).toEqual(['melee', 'tekton', 'olm']);
     // Also after a special-purpose table and after one with an unmet requirement: a whole
     // setup with a warning says more than one weapon.
-    expect(ids(orderVariants([tekton, speedrun, olm, locked, melee]))).toEqual(['melee', 'speedrun', 'locked', 'tekton', 'olm']);
+    expect(ids(orderVariants([tekton, speedrun, olm, locked, melee]))).toEqual(['melee', 'locked', 'speedrun', 'tekton', 'olm']);
     // Among themselves they are ordered like any others, and they stand before the examples.
     const example = { id: 'example', kind: 'example', special: false, partial: false, requires: [], coverage: null, filled: null, listed: null, weapon: null };
     expect(ids(orderVariants([example, olm, tekton]))).toEqual(['tekton', 'olm', 'example']);
@@ -156,15 +158,27 @@ describe('orderVariants', () => {
     expect(ids(orderVariants([unknown('room 1', true), unknown('room 2', true), unknown('full', false)]))).toEqual(['full', 'room 1', 'room 2']);
   });
 
-  it('a special variant loses 0.15', () => {
-    // 0.60 − 0.15 = 0.45 is below 0.50, and 0.70 − 0.15 = 0.55 is above it.
-    const plain = summary('plain', { coverage: 0.5 });
+  it('a special-purpose table comes after every whole table that is not one, however well the bank fits it', () => {
+    // A table the wiki wrote for a diary task, a speedrun or a pure is never the one shown
+    // first while the boss has a whole table for everyone. No amount of coverage makes up for it.
+    const plain = summary('plain', { coverage: 0.05 });
     const speedrun = summary('speedrun', { coverage: 0.6, special: true });
-    const flinch = summary('flinch', { coverage: 0.7, special: true });
+    const flinch = summary('flinch', { coverage: 1, special: true });
 
     expect(ids(orderVariants([speedrun, plain]))).toEqual(['plain', 'speedrun']);
-    expect(ids(orderVariants([plain, flinch]))).toEqual(['flinch', 'plain']);
-    expect(ids(orderVariants([speedrun, flinch, plain]))).toEqual(['flinch', 'plain', 'speedrun']);
+    expect(ids(orderVariants([flinch, plain]))).toEqual(['plain', 'flinch']);
+    // Among themselves they are ordered like any others.
+    expect(ids(orderVariants([speedrun, flinch, plain]))).toEqual(['plain', 'flinch', 'speedrun']);
+    // A plain table with an unmet requirement is still a table for everyone: it comes first too.
+    const locked = summary('locked', { coverage: 0.2, requires: [{ text: 'Desert Treasure I', status: 'unmet' }] });
+    expect(ids(orderVariants([flinch, locked]))).toEqual(['locked', 'flinch']);
+    // Without a whole plain table a special-purpose one is the best there is, before a table
+    // that lists only a part of a setup.
+    const room = summary('room', { partial: true, coverage: 1, filled: 1, listed: 1 });
+    expect(ids(orderVariants([room, speedrun, flinch]))).toEqual(['flinch', 'speedrun', 'room']);
+    // A special-purpose table of one slot comes last of all the tables.
+    const pureRoom = summary('pure room', { partial: true, special: true, coverage: 1, filled: 1, listed: 1 });
+    expect(ids(orderVariants([pureRoom, room, speedrun, plain]))).toEqual(['plain', 'speedrun', 'room', 'pure room']);
   });
 
   it('an unmet requirement sorts last, an unknown one does not', () => {
@@ -212,8 +226,8 @@ describe('orderVariants', () => {
     const d = unknown('d');
     const e = unknown('e', { requires: [{ text: 'x', status: 'unknown' }] });
 
-    // Not unmet first, not special first, then as the wiki has them.
-    expect(ids(orderVariants([a, b, c, d, e]))).toEqual(['a', 'd', 'e', 'b', 'c']);
+    // Not special first, of those not unmet first, then as the wiki has them.
+    expect(ids(orderVariants([a, b, c, d, e]))).toEqual(['a', 'd', 'e', 'c', 'b']);
     expect(ids(orderVariants([d, a]))).toEqual(['d', 'a']);
   });
 

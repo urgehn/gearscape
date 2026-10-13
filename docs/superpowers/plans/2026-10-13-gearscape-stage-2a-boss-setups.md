@@ -1146,7 +1146,7 @@ export function slotMetric(metric, weaponRow = null) // → (row) → number, th
 // src/shared/setup/coverage.js
 export const WEIGHTS         // { weapon: 3, head: 1, body: 1, legs: 1, neck: 1, cape: 1, hands: 1, shield: 1, feet: 0.75, ring: 0.75, ammo: 0.5 }, frozen
 export const Q_FILL = 0.05
-export const SPECIAL_PENALTY = 0.15
+// SPECIAL_PENALTY is gone (R1 of section 11): a special-purpose table is sorted, not marked down.
 export const MIN_FULL_SLOTS = 6   // F1 of section 11
 export function isPartialTable(listedSlots) // → boolean: the table lists only a part of a setup (F1)
 // listedSlots as for coverageOf. true when it names fewer than MIN_FULL_SLOTS worn slots, or no body, or no
@@ -1159,8 +1159,10 @@ export function coverageOf(picks, listedSlots, twoHanded) // → { coverage, fil
 //   once, and a name without a weight (`special`) is not counted. A pick in a slot that is not listed is not
 //   counted either.
 export function orderVariants(summaries) // → a new array of the same summary objects, best default first (§8.2)
-// Tables: those with `partial: true` after every other table (F1); then those with an unmet requirement
-// after the others; then coverage less the special penalty; then the weapon row; then wiki order. Examples last.
+// Tables: those with `partial: true` after every other table (F1); then those with `special: true` after
+// every table that is none (R1 of section 11: a special-purpose table is never the default while the activity
+// has a whole table for everyone); then those with an unmet requirement after the others; then coverage;
+// then the weapon row; then wiki order. Examples last.
 ```
 
 ### 5.10 Selection, inventory, setup (tasks 11 and 12)
@@ -1302,7 +1304,8 @@ export function summariseVariants(ctx, call) // → [VariantSummary], in wiki or
 export function defaultVariantId(activity, summaries, account) // → { variantId, by: 'default'|'user' } | null
 // account may be null. Without summaries the first variant of the activity is the default.
 export function readinessVariantId(summaries) // → variantId|null: the first table variant of orderVariants,
-                                              //   which is a whole setup while the activity has one (F1)
+                                              //   which is a whole setup while the activity has one (F1), and
+                                              //   no special-purpose one while it has a whole plain one (R1)
 export function buildSetup(ctx, call, mode) // → SetupResult, for call.variant
 // mode 'bank' or 'recommended'; any other value throws a RangeError. A variant of kind 'example' has
 // slots {} and special [] in both modes; its loadout is in `loadouts` and its inventory in `inventories`.

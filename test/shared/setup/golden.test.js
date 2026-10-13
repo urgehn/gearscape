@@ -5,7 +5,7 @@
 // body, legs, hands, shield 1; feet, ring 0.75; ammo 0.5;
 // q = 1 − 0.2·(row − 1) − 0.05·(tier − 1), a fill 0.05).
 import { describe, expect, it } from 'vitest';
-import { buildSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
+import { buildSetup, defaultVariantId, readinessVariantId, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { orderVariants } from '../../../src/shared/setup/coverage.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
@@ -238,10 +238,43 @@ describe('golden', () => {
     // "Magic (Diary kill)" (ten slots with a shield, no ammo: 11.5) names the Trident of the
     // Seas in row 3: weapon 3·0.6 + head 1 + neck 0.8 + cape 0.8 (a god cape, row 2) + body 1
     // + legs 1 + shield 0.05 + hands 0.8 + feet 0.75·0.05 + ring 0.75·0.8 = 7.8875 of 11.5 = 0.686.
-    // It is a special-purpose tab and loses 0.15: 0.536, behind "Ranged".
+    // It is the table the mid bank fits best, and it is a special-purpose tab: it comes after
+    // the three tables the wiki wrote for everyone, whatever its coverage.
     expect(byLabel['Magic (Diary kill)']).toMatchObject({ special: true, isDefault: false, weapon: { name: 'Trident of the Seas (full)', wikiRow: 3 } });
     expect(byLabel['Magic (Diary kill)'].coverage).toBeCloseTo(7.8875 / 11.5, 10);
-    expect(orderVariants(summaries).map((summary) => summary.label).slice(0, 4)).toEqual(['Ranged', 'Magic (Diary kill)', 'Magic', 'Melee']);
+    expect(byLabel['Magic (Diary kill)'].coverage).toBeGreaterThan(first.coverage);
+    expect(orderVariants(summaries).map((summary) => summary.label).slice(0, 4)).toEqual(['Ranged', 'Magic', 'Melee', 'Magic (Diary kill)']);
+  });
+
+  it('Zulrah — a bank that fits the diary table best still opens on a table for everyone (R1)', () => {
+    // A Smoke battlestaff, a Serpentine helm, Ahrim's robes, a Tormented bracelet, Eternal
+    // boots, an imbued god cape and an Amulet of fire: row 1 of eight lists of "Magic (Diary
+    // kill)", and the staff is its first weapon. "Magic" lists the staff in row 4.
+    const held = [11998, 12931, 4712, 4714, 19544, 13235, 21791, 34425];
+    expect(held.map((id) => index().nameOf(id))).toEqual([
+      'Smoke battlestaff', 'Serpentine helm', "Ahrim's robetop", "Ahrim's robeskirt", 'Tormented bracelet', 'Eternal boots',
+      'Imbued Saradomin cape', 'Amulet of fire',
+    ]);
+    const account = accountWith({ bank: held.map((id) => ({ id, qty: 1 })) });
+    const zulrah = activity('Zulrah/Strategies');
+    const summaries = summariesFor('Zulrah/Strategies', account);
+    const byLabel = Object.fromEntries(summaries.filter((summary) => summary.kind === 'table').map((summary) => [summary.label, summary]));
+
+    // The diary table is covered far better than any other …
+    expect(byLabel['Magic (Diary kill)']).toMatchObject({ special: true, filled: 8, listed: 10, weapon: { name: 'Smoke battlestaff', wikiRow: 1 } });
+    expect(byLabel.Magic).toMatchObject({ special: false, partial: false, filled: 8, listed: 11, weapon: { name: 'Smoke battlestaff', wikiRow: 4 } });
+    expect(byLabel['Magic (Diary kill)'].coverage).toBeGreaterThan(byLabel.Magic.coverage + 0.3);
+    // … and is not the one shown first, nor the one the boss list judges gear by.
+    expect(summaries.filter((summary) => summary.isDefault).map((summary) => summary.label)).toEqual(['Magic']);
+    expect(defaultVariantId(zulrah, summaries, account)).toEqual({ variantId: byLabel.Magic.id, by: 'default' });
+    expect(readinessVariantId(summaries)).toBe(byLabel.Magic.id);
+    // It stays in the strip, with its mark, and opens when the account chooses it.
+    expect(summaries.map((summary) => summary.label)).toContain('Magic (Diary kill)');
+    const chosen = { ...account, manual: { ...account.manual, variantChoice: { [zulrah.id]: byLabel['Magic (Diary kill)'].id } } };
+    expect(defaultVariantId(zulrah, summaries, chosen)).toEqual({ variantId: byLabel['Magic (Diary kill)'].id, by: 'user' });
+    const diary = buildSetup(contextFor(chosen), callFor(zulrah, variantNamed(zulrah, 'Magic (Diary kill)')), 'bank');
+    expect(diary.variantReason).toEqual(reason('VARIANT_USER'));
+    expect(diary.slots.weapon.pick).toMatchObject({ name: 'Smoke battlestaff', wikiRow: 1 });
   });
 
   it('Zulrah "Melee" and Doom of Mokhaiotl "Melee Punish" — a melee setup is filled with a melee weapon', () => {

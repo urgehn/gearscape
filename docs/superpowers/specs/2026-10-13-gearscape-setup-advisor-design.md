@@ -510,7 +510,7 @@ When the user has not chosen a variant for the activity, the default is the vari
 - **Rank quality.** `q(row, tier) = max(0.1, 1 − 0.2·(row − 1) − 0.05·(tier − 1))` for a pick from the wiki list. A `FILL_STAT` pick counts 0.05. An empty slot counts 0.
 - **Weights.** weapon 3; head, body, legs, neck, cape, hands, shield 1; feet, ring 0.75; ammo 0.5. `special` is not counted.
 - **Coverage.** `Σ w·q / Σ w` over the slots the table lists. The shield is left out when the picked weapon is two-handed. `filled` is the number of slots with a pick from the wiki list and `listed` the number of slots counted.
-- **Demotion.** A variant marked `special` loses 0.15. A variant whose `requires` are `unmet` sorts after every variant whose are not.
+- **Demotion.** A variant marked `special` sorts after every variant that is not, whatever its coverage: a table the wiki wrote for a diary task, a speedrun or a pure is never the default, and never the variant the boss list judges gear by, while the activity has a whole table for everyone. It stays in the strip with its mark and opens when the user chooses it. (As first written a special variant lost 0.15 of its coverage; a mid-level bank then opened Zulrah on "Magic (Diary kill)".) Among the others, a variant whose `requires` are `unmet` sorts after every variant whose are not.
 - **Ties.** The better weapon row first, then wiki order.
 - **User choice.** Once the user opens another variant, that choice is stored per account and activity (`account.manual.variantChoice`) and wins from then on.
 

@@ -123,7 +123,9 @@ function listedWeapons(variant) {
 // for it was not found. The variant is the gear table the account chose for the boss, else the
 // table that fits the bank best. An example loadout has no ranks, no coverage and no weapon
 // row: it can say nothing about gear, so a stored choice that is one does not decide. Neither
-// does a table that lists only a part of a setup, while the boss has a whole one.
+// does a table that lists only a part of a setup, while the boss has a whole one, nor a table
+// with a special-purpose label (a diary task, a speedrun), while the boss has a whole table
+// that the wiki wrote for everyone.
 // A weapon from the wiki's list is said to be one; a weapon that is not, or none, is a gap
 // when the lists name weapons and none of them was found, in any part of any cell. Where one
 // was found and passed over (broken, marked, listed for a set the account lacks) neither
@@ -138,9 +140,11 @@ function gearOf(entry, ctx, call, summaries) {
   const all = Array.isArray(summaries) ? summaries : summariseVariants(ctx, call);
   const tables = all.filter((summary) => summary.kind === 'table');
   // A table that lists only a part of a setup (one weapon for one room of a raid) decides as
-  // little as an example does while the boss has a whole setup.
+  // little as an example does while the boss has a whole setup; a special-purpose table as
+  // little while the boss has a whole one that is none.
   const hasWhole = tables.some((summary) => summary.partial !== true);
-  const decides = (summary) => !(hasWhole && summary.partial === true);
+  const hasWholePlain = tables.some((summary) => summary.partial !== true && summary.special !== true);
+  const decides = (summary) => !(hasWhole && summary.partial === true) && !(hasWholePlain && summary.special === true);
   const chosen = defaultVariantId(activity, all, ctx.account);
   const wanted = chosen?.by === 'user' && tables.some((summary) => summary.id === chosen.variantId && decides(summary))
     ? chosen.variantId

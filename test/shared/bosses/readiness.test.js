@@ -509,12 +509,16 @@ describe('readiness', () => {
     expect(example.positives).toEqual(byDefault.positives);
     expect(example.cautions).toEqual(byDefault.cautions);
 
-    // A stored choice that is a table does decide it: the trident of row 3 of "Magic (Diary kill)".
-    const { row: table, summaries } = zulrah({ 'boss:zulrah': 'Zulrah/Strategies#g3' });
+    // A stored choice that is a special-purpose table does not decide it either, while the boss
+    // has a whole table for everyone: "Magic (Diary kill)" is the table the mid bank fits best
+    // (the trident of its row 3), and the list still judges by "Ranged" (R1).
+    const { row: special, summaries } = zulrah({ 'boss:zulrah': 'Zulrah/Strategies#g3' });
     const diary = summaries.find((summary) => summary.id === 'Zulrah/Strategies#g3');
-    expect(table.gear).toMatchObject({ variantId: 'Zulrah/Strategies#g3', variant: 'Magic (Diary kill)', weapon: { name: 'Trident of the Seas (full)', wikiRow: 3 } });
-    expect(table.positives).toContainEqual(reason('GEAR_OK', { filled: diary.filled, listed: diary.listed, weapon: 'Trident of the Seas (full)', row: 3 }));
-    // And a chosen table whose weapon is a fill is a gap, although another table has a wiki weapon.
+    expect(diary).toMatchObject({ label: 'Magic (Diary kill)', special: true, partial: false, weapon: { name: 'Trident of the Seas (full)', wikiRow: 3 } });
+    expect(diary.coverage).toBeGreaterThan(byDefault.gear.coverage);
+    expect(special.gear).toEqual(byDefault.gear);
+    expect(special.positives).toEqual(byDefault.positives);
+    // A chosen table for everyone does decide it. Its weapon is a fill: a gap, although another table has a wiki weapon.
     const magic = zulrah({ 'boss:zulrah': 'Zulrah/Strategies#g0' }).row;
     expect(magic.gear).toMatchObject({ variantId: 'Zulrah/Strategies#g0', variant: 'Magic', weapon: { wikiRow: null } });
     expect(magic.cautions).toContainEqual(reason('GEAR_GAP', { variant: 'Magic' }));
