@@ -44,6 +44,71 @@ const specOf = (pages, more = {}) => ({
   ...more,
 });
 
+describe('activity: variant labels', () => {
+  const labelsOf = (anActivity) => anActivity.variants.map((variant) => [variant.label, variant.style]);
+
+  it('no two variants of a golden activity read the same on their button', () => {
+    for (const title of GOLDEN) {
+      const seen = new Set();
+      for (const variant of activity(title).variants) {
+        const shown = `${variant.label} | ${variant.style ?? ''}`.toLowerCase();
+        expect(seen.has(shown), `${title}: ${shown}`).toBe(false);
+        seen.add(shown);
+        // Never a bare number, and never the stand-in "Setup 3" where the page has a heading.
+        expect(variant.label, title).not.toMatch(/^\d+$/);
+      }
+    }
+  });
+
+  it('the five example loadouts of Chambers of Xeric are named by their column of the wiki table', () => {
+    const examples = activity('Chambers of Xeric/Strategies').variants.filter((variant) => variant.kind === 'example');
+
+    expect(examples.map((variant) => variant.label)).toEqual([
+      'Equipment \u203a Setups \u203a Minimum',
+      'Equipment \u203a Setups \u203a Standard',
+      'Equipment \u203a Setups \u203a Bowfa',
+      'Equipment \u203a Setups \u203a DHCB',
+      'Equipment \u203a Setups \u203a Max',
+    ]);
+    // The loadout and its inventory are called like the variant.
+    for (const example of examples) {
+      expect(example.loadouts.map((loadout) => loadout.label)).toEqual([example.label]);
+      expect(example.inventories.map((inventory) => inventory.label)).toEqual([example.label]);
+    }
+  });
+
+  it('variants that would read the same are told apart by their page, then by a number behind the label', () => {
+    const variant = (page, order, label, style = null) => ({ ...parsedPage('Vorkath/Strategies').variants[0], id: `${page}#g${order}`, page, order, label, tabLabel: label, style });
+    const page = (title, variants) => ({ ...parsedPage('Vorkath/Strategies'), title, variants, extras: [] });
+    const built = buildActivity({
+      id: 'boss:synthetic',
+      kind: 'boss',
+      title: 'Synthetic',
+      pages: [
+        { page: page('Synthetic/Strategies', [variant('Synthetic/Strategies', 0, 'Melee', 'Melee'), variant('Synthetic/Strategies', 1, 'Flinching', 'Flinching'), variant('Synthetic/Strategies', 2, 'Flinching', 'Flinching'), variant('Synthetic/Strategies', 3, 'Mage', 'Husks'), variant('Synthetic/Strategies', 4, 'Mage', 'Parasites')]) },
+        { page: page('Synthetic', [variant('Synthetic', 0, 'Melee', 'Melee'), variant('Synthetic', 1, 'Ranged', 'Ranged')]) },
+      ],
+    }, activityEnv());
+
+    expect(labelsOf(built)).toEqual([
+      // The same label and style on two pages: each says its page.
+      ['Melee (Synthetic/Strategies)', 'Melee'],
+      // The same on one page: numbered in page order, the heading kept in front of the number.
+      ['Flinching 1', 'Flinching'],
+      ['Flinching 2', 'Flinching'],
+      // The style already tells these two apart.
+      ['Mage', 'Husks'],
+      ['Mage', 'Parasites'],
+      ['Melee (Synthetic)', 'Melee'],
+      ['Ranged', 'Ranged'],
+    ]);
+    // The ids, and with them a stored choice, are untouched.
+    expect(built.variants.map((entry) => entry.id)).toEqual([
+      'Synthetic/Strategies#g0', 'Synthetic/Strategies#g1', 'Synthetic/Strategies#g2', 'Synthetic/Strategies#g3', 'Synthetic/Strategies#g4', 'Synthetic#g0', 'Synthetic#g1',
+    ]);
+  });
+});
+
 describe('activity', () => {
   it('Vorkath', () => {
     const vorkath = activity('Vorkath/Strategies');

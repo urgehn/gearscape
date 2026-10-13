@@ -849,6 +849,10 @@ export function findTemplates(text, names)   // names: string | [string]; → [T
 //   A parameter is named when a '=' stands before any '{{' or '[['; keys and values are trimmed; the last value of a key wins.
 //   positional keeps empty strings, so its index + 1 is the slot number.
 export function headingPathAt(text, index)   // → [string], outermost first, links reduced to their label
+export function columnHeadAt(text, index)    // → string|null: the header, as plain text, of the column of the innermost
+//   wiki table ({| … |}) a position stands in. null outside a table, where the rows above the position do not hold
+//   exactly one row of header cells ("!"), in a header cell itself, and in a column that row has no cell for.
+//   What stands inside {{…}} and [[…]] is no cell mark. 'style="…" | Label' is read as "Label".
 export function tabAt(text, index)           // → { tabber: int, tab: int, label: string } | null (innermost tabber);
                                              //   tabber and tab count from 0; label is '' for a tab that has none
 export function plainText(wikitext)          // → links become their label (a picture its alt text or nothing, a link to
@@ -958,6 +962,10 @@ export function parsePage(entry) // → ParsedPage
 //   {{Inventory}} templates of the page from 1); for the inventory of a {{Loadout}} the label of its loadout.
 //   runePouch is { runes: [{ wikiName, qty }], divine } or null; a pouch that names no rune is null.
 // ParsedLoadout { label, source: 'Equipment'|'Loadout', worn, inventory: ParsedInventory|null, runePouch: object|null }
+//   (Loadouts of one place with the same label that stand in different headed columns of one wiki table take
+//   ' › <column header>' behind it, and their inventories and example variants with them: finding 15, §5.6.
+//   buildActivity then tells apart what still reads alike across the pages of an activity: the page title in
+//   brackets behind the label, then ' 1', ' 2' … in page order. Variant ids never change.)
 //   label: the loadoutname of a {{Loadout}}, else the tab label, else the heading path joined with ' › ',
 //   else 'Loadout <n>' (n counts the loadouts of the page from 1). runePouch is the pouch of its inventory
 //   (the same value). inventory is null for an {{Equipment}} without an {{Inventory}} next to it, and for a

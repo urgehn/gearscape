@@ -10,7 +10,7 @@
 
 import { BUCKET_SLOTS, GEAR_SLOTS, attachFootnotes, cellFootnotes, namedFootnotes, parseBucketCell } from './gearCell.js';
 import { parseEquipment, parseInventory, parseLoadout, parseRunePouch } from './invTemplates.js';
-import { findTemplates, headingPathAt, plainText, stripInert, tabAt } from './wikitext.js';
+import { columnHeadAt, findTemplates, headingPathAt, plainText, stripInert, tabAt } from './wikitext.js';
 
 const GEAR_TABLE = 'Recommended equipment';
 // The rows the wiki shows of a table that does not say otherwise.
@@ -261,7 +261,7 @@ function unitsOf(text) {
 
   const units = [];
   const add = (node, loadout, inventory, start = node.template.start) => {
-    units.push({ place: node.place, start, loadout, inventory });
+    units.push({ place: node.place, start, at: node.template.start, loadout, inventory });
   };
   for (const node of inventories) {
     if (!inLoadout.has(node)) add(node, null, node.inventory);
@@ -288,7 +288,23 @@ function unitsOf(text) {
     loadout.label ??= `Loadout ${i + 1}`;
     if (loadout.source === 'Loadout' && loadout.inventory) loadout.inventory.label = loadout.label;
   });
-  return units;
+
+  // Loadouts of one place that are called alike: where they stand side by side in the columns
+  // of a wiki table with a header row, each takes the header of its column behind its name.
+  const alike = Map.groupBy(units.filter((unit) => unit.loadout), (unit) => `${unit.place.group}\n${unit.loadout.label}`);
+  for (const group of alike.values()) {
+    if (group.length < 2) continue;
+    const heads = group.map((unit) => columnHeadAt(text, unit.at));
+    if (heads.some((head) => head === null) || new Set(heads).size !== heads.length) continue;
+    group.forEach((unit, i) => {
+      const before = unit.loadout.label;
+      const label = `${before}${PATH_SIGN}${heads[i]}`;
+      unit.loadout.label = label;
+      if (unit.inventory && unit.inventory.label === before) unit.inventory.label = label;
+      if (unit.place.label === before) unit.place = { ...unit.place, label };
+    });
+  }
+  return units.map(({ at, ...unit }) => unit);
 }
 
 // A label as two places are compared: lower case, letters and digits only.

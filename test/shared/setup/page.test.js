@@ -472,7 +472,9 @@ describe('parsePage', () => {
     const examples = examplesOf(page);
 
     expect(examples.map((variant) => variant.id)).toEqual([0, 1, 2, 3, 4].map((n) => `Chambers of Xeric/Strategies#l${n}`));
-    expect(examples.map((variant) => variant.label)).toEqual(Array(5).fill('Equipment › Setups'));
+    // Each is named by the header of its column: under the same headings they would all read alike.
+    expect(examples.map((variant) => variant.label)).toEqual(['Minimum', 'Standard', 'Bowfa', 'DHCB', 'Max'].map((column) => 'Equipment › Setups › ' + column));
+    for (const variant of examples) expect([variant.loadouts[0].label, variant.inventories[0].label]).toEqual([variant.label, variant.label]);
     expect(examples.map((variant) => variant.loadouts[0].worn.head.wikiName)).toEqual([
       'Helm of Neitiznot', 'Blood Moon helm', 'Serpentine helm', 'Neitiznot faceguard', 'Torva full helm',
     ]);

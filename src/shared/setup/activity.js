@@ -54,6 +54,24 @@ function collapseTask(conditions) {
 //   index: the wiki item index. groups: the group table, or null. conditionIndex: from
 //   buildConditionIndex(). variantRules: the curated label rules. categories: every Slayer
 //   category of the monster data.
+// A variant is shown by its label and, where it says more, its style. Variants of one
+// activity that would read the same are told apart: those of different pages by the title of
+// their page, and those that still read the same by a number behind the label, in page
+// order ("Flinching 1", "Flinching 2"). The ids, which a stored choice names, stay as they are.
+function tellApart(variants) {
+  const shown = (variant) => `${variant.label}\n${variant.style ?? ''}`.toLowerCase();
+  for (const group of Map.groupBy(variants, shown).values()) {
+    if (group.length < 2 || new Set(group.map((variant) => variant.page)).size < 2) continue;
+    for (const variant of group) variant.label = `${variant.label} (${variant.page})`;
+  }
+  for (const group of Map.groupBy(variants, shown).values()) {
+    if (group.length < 2) continue;
+    group.forEach((variant, i) => {
+      variant.label = `${variant.label} ${i + 1}`;
+    });
+  }
+}
+
 // → Activity {
 //     id, kind, title,
 //     skilling: boolean,       true only for a spec that says so; nothing is estimated for such
@@ -265,6 +283,8 @@ export function buildActivity(spec, env) {
   }
 
   const pages = listOf(spec.pages).filter((entry) => isObject(entry?.page));
+  const variants = pages.flatMap(({ page, role }) => listOf(page.variants).map((variant) => variantOf(variant, page, role)));
+  tellApart(variants);
   return {
     id: spec.id,
     kind: spec.kind,
@@ -279,7 +299,7 @@ export function buildActivity(spec, env) {
     })),
     slayer: isObject(spec.slayer) ? { ...spec.slayer, taskNames: [...listOf(spec.slayer.taskNames)] } : null,
     monsters: listOf(spec.monsters).filter(isObject).map((monster) => ({ ...monster })),
-    variants: pages.flatMap(({ page, role }) => listOf(page.variants).map((variant) => variantOf(variant, page, role))),
+    variants,
     extras: pages.flatMap(({ page }) => listOf(page.extras).map(inventoryOf)),
     unresolved,
   };

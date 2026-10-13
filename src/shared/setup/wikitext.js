@@ -167,6 +167,75 @@ export function headingPathAt(text, index) {
   return open.map((heading) => heading.title);
 }
 
+// The text with everything inside {{…}} and [[…]] blanked out, at the same length: what is
+// left of a wiki table are its own row and cell marks.
+function withoutNested(text) {
+  const out = [];
+  const open = [];
+  for (let i = 0; i < text.length; i += 1) {
+    const two = text.slice(i, i + 2);
+    if (two === '{{' || two === '[[') {
+      open.push(two === '{{' ? '}}' : ']]');
+      out.push('  ');
+      i += 1;
+    } else if (open.length > 0 && two === open.at(-1)) {
+      open.pop();
+      out.push('  ');
+      i += 1;
+    } else {
+      out.push(open.length > 0 ? ' ' : text[i]);
+    }
+  }
+  return out.join('');
+}
+
+// The cells of one row of a wiki table, as [from, to] ranges of its text. A line that begins
+// with "|" or "!" starts a cell; "||" and "!!" start another on the same line.
+function cellRanges(row) {
+  const starts = [];
+  for (const match of row.matchAll(/^[|!](?![-}+])|\|\||!!/gm)) starts.push({ mark: match.index, from: match.index + match[0].length });
+  return starts.map((start, i) => ({ header: /^!/.test(row.slice(start.mark, start.mark + 2)), from: start.from, to: starts[i + 1]?.mark ?? row.length }));
+}
+
+// → the header of the column of a wiki table that a position stands in, as plain text; null
+// outside a table, in a table that has no single row of header cells above the position, and
+// in a column that row has no cell for. A page that sets five worn sets side by side under
+// "!Minimum !Standard !Bowfa !DHCB !Max" names each of them this way.
+export function columnHeadAt(text, index) {
+  if (typeof text !== 'string' || !Number.isInteger(index) || index < 0 || index > text.length) return null;
+  const masked = withoutNested(text);
+
+  // The innermost table that is open at the position.
+  const open = [];
+  for (const match of masked.slice(0, index).matchAll(/^\{\||^\|\}/gm)) {
+    if (match[0] === '{|') open.push(match.index);
+    else open.pop();
+  }
+  if (open.length === 0) return null;
+  const from = open.at(-1);
+  // Its rows up to the position; the first line holds the attributes of the table.
+  const firstLine = masked.indexOf('\n', from);
+  if (firstLine === -1 || firstLine >= index) return null;
+  const rows = [];
+  let at = firstLine;
+  for (const match of masked.slice(firstLine, index).matchAll(/^\|-.*$/gm)) {
+    rows.push({ from: at, to: firstLine + match.index });
+    at = firstLine + match.index + match[0].length;
+  }
+  rows.push({ from: at, to: index });
+
+  const cellsOf = (row) => cellRanges(masked.slice(row.from, row.to)).map((cell) => ({ ...cell, from: row.from + cell.from, to: row.from + cell.to }));
+  const current = cellsOf(rows.at(-1));
+  const headerRows = rows.slice(0, -1).map(cellsOf).filter((cells) => cells.some((cell) => cell.header));
+  if (headerRows.length !== 1 || current.length === 0 || current.some((cell) => cell.header)) return null;
+
+  const head = headerRows[0][current.length - 1];
+  if (!head) return null;
+  // 'style="…" | Label': what stands before a single bar are attributes of the cell.
+  const bar = masked.slice(head.from, head.to).lastIndexOf('|');
+  return plainText(text.slice(bar === -1 ? head.from : head.from + bar + 1, head.to)) || null;
+}
+
 // Every <tabber> element as { order, from, to }: its place among the openings of the text and
 // the range of its content. An opening without a closing tag is no element.
 function tabbers(text) {

@@ -3,7 +3,7 @@
 // a text is cut into the templates, links and words that stand side by side in it, and markup
 // is reduced to the text a reader sees.
 import { describe, expect, it } from 'vitest';
-import { findTemplates, headingPathAt, plainText, stripInert, tabAt, topLevel } from '../../../src/shared/setup/wikitext.js';
+import { columnHeadAt, findTemplates, headingPathAt, plainText, stripInert, tabAt, topLevel } from '../../../src/shared/setup/wikitext.js';
 import { GOLDEN, rawPage } from './data.js';
 
 describe('wikitext', () => {
@@ -195,6 +195,57 @@ describe('wikitext', () => {
     ]);
     expect(tables.map((table) => tabAt(text, table.start).tab)).toEqual([0, 1]);
     expect(headingPathAt(text, tables[0].start).at(-1)).toBe('Equipment');
+  });
+});
+
+describe('columnHeadAt', () => {
+  const table = [
+    '===Setups===',
+    '{| class="wikitable"',
+    '!Minimum',
+    "!'''Standard'''",
+    '! style="width:20%" | [[Bow of Faerdhinen|Bowfa]]',
+    '|-',
+    '|{{Equipment',
+    '|head = Helm of Neitiznot',
+    '|cape = Fire cape',
+    '}}',
+    '|',
+    '{{Equipment',
+    '|head = Blood Moon helm',
+    '}}',
+    '|{{Equipment|head = Serpentine helm}}',
+    '|-',
+    '|{{Inventory|Shark}}||{{Inventory|Manta ray}}||{{Inventory|Anglerfish}}',
+    '|}',
+    'After the table: {{Equipment|head = Torva full helm}}',
+  ].join('\n');
+  const headOf = (needle, from = 0) => columnHeadAt(table, table.indexOf(needle, from));
+
+  it('names the column a template of a wiki table stands in', () => {
+    // The lines of a template that begin with "|" are its parameters, not cells of the table.
+    expect(headOf('{{Equipment\n|head = Helm of Neitiznot')).toBe('Minimum');
+    expect(headOf('{{Equipment\n|head = Blood Moon helm')).toBe('Standard');
+    // A header cell with attributes and a link is read as its text.
+    expect(headOf('{{Equipment|head = Serpentine helm')).toBe('Bowfa');
+    // The row below, written on one line.
+    expect(headOf('{{Inventory|Shark')).toBe('Minimum');
+    expect(headOf('{{Inventory|Manta ray')).toBe('Standard');
+    expect(headOf('{{Inventory|Anglerfish')).toBe('Bowfa');
+  });
+
+  it('is null outside a table, in a table without a header row, and in a column that has no header', () => {
+    expect(headOf('{{Equipment|head = Torva full helm')).toBeNull();
+    expect(columnHeadAt('{|\n|{{Equipment|head = Coif}}\n|}', 5)).toBeNull();
+    expect(columnHeadAt('{|\n!One\n|-\n|a\n|{{Equipment|head = Coif}}\n|}', 16)).toBeNull();
+    // Header cells written on one line.
+    const inline = '{|\n!One!!Two\n|-\n|a\n|{{Equipment|head = Coif}}\n|}';
+    expect(columnHeadAt(inline, inline.indexOf('{{Equipment'))).toBe('Two');
+    // Two header rows say nothing certain about a column.
+    const twoRows = '{|\n!One\n|-\n!Two\n|-\n|{{Equipment|head = Coif}}\n|}';
+    expect(columnHeadAt(twoRows, twoRows.indexOf('{{Equipment'))).toBeNull();
+    expect(columnHeadAt(null, 3)).toBeNull();
+    expect(columnHeadAt('text', 2)).toBeNull();
   });
 });
 
