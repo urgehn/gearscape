@@ -255,42 +255,68 @@ export function fillWeapon(rows, env) {
 const sum = (bonuses) => Object.values(bonuses ?? {}).reduce((total, value) => total + num(value), 0);
 const MELEE_TYPES = ['stab', 'slash', 'crush'];
 
-const prayer = ['prayer bonus', (row) => num(row.bonuses?.prayer)];
-const defence = ['defence', (row) => sum(row.defensive)];
+// The attack bonus of a row for the picked weapon: of the attack type the weapon is best at;
+// without a weapon, each item's own best.
+function meleeAttack(weaponRow) {
+  const type = isObject(weaponRow)
+    ? MELEE_TYPES.reduce((best, candidate) => (num(weaponRow.offensive?.[candidate]) > num(weaponRow.offensive?.[best]) ? candidate : best))
+    : null;
+  return (row) => (type === null ? Math.max(...MELEE_TYPES.map((each) => num(row.offensive?.[each]))) : num(row.offensive?.[type]));
+}
 
-// What the items of a slot are compared by, in order: [metric, value of a row].
-function components(cls, weaponRow) {
-  if (cls === 'melee') {
-    // The attack type the picked weapon is best at; without a weapon, each item's own best.
-    const type = isObject(weaponRow)
-      ? MELEE_TYPES.reduce((best, candidate) => (num(weaponRow.offensive?.[candidate]) > num(weaponRow.offensive?.[best]) ? candidate : best))
-      : null;
-    const attack = (row) => (type === null ? Math.max(...MELEE_TYPES.map((each) => num(row.offensive?.[each]))) : num(row.offensive?.[type]));
-    return [['strength bonus', (row) => num(row.bonuses?.str)], ['attack bonus', attack], prayer, defence];
-  }
-  if (cls === 'ranged') {
-    return [['ranged strength', (row) => num(row.bonuses?.ranged_str)], ['ranged attack', (row) => num(row.offensive?.ranged)], prayer, defence];
-  }
-  if (cls === 'magic') {
-    return [['magic damage', (row) => num(row.bonuses?.magic_str)], ['magic attack', (row) => num(row.offensive?.magic)], prayer, defence];
-  }
-  return [prayer, defence];
+// The bonuses an item of a slot is worn for, by the name the FILL_STAT sentence gives each:
+// (weaponRow) → the value of a row, as the game shows it. equipment.json holds magic damage in
+// tenths of a percent. The game shows five defence bonuses and no sum of them; the name says
+// that the figure is their total.
+const METRICS = new Map([
+  ['strength bonus', () => (row) => num(row.bonuses?.str)],
+  ['attack bonus', meleeAttack],
+  ['ranged strength', () => (row) => num(row.bonuses?.ranged_str)],
+  ['ranged attack', () => (row) => num(row.offensive?.ranged)],
+  ['magic damage', () => (row) => num(row.bonuses?.magic_str) / MAGIC_DAMAGE_UNIT],
+  ['magic attack', () => (row) => num(row.offensive?.magic)],
+  ['prayer bonus', () => (row) => num(row.bonuses?.prayer)],
+  ['total defence bonus', () => (row) => sum(row.defensive)],
+]);
+
+// What the items of a slot are compared by for a combat class, in order (amendment 8.5).
+const COMPARED = {
+  melee: ['strength bonus', 'attack bonus', 'prayer bonus', 'total defence bonus'],
+  ranged: ['ranged strength', 'ranged attack', 'prayer bonus', 'total defence bonus'],
+  magic: ['magic damage', 'magic attack', 'prayer bonus', 'total defence bonus'],
+  none: ['prayer bonus', 'total defence bonus'],
+};
+
+// metric: a name fillSlot() gives a bonus. weaponRow: the row of the picked weapon, or null.
+// → (row) → the value of that bonus for an equipment row, as the sentence states it; null for
+// a name that is none. checkSetup() holds what a setup says against the bank with it.
+export function slotMetric(metric, weaponRow = null) {
+  return typeof metric === 'string' && METRICS.has(metric) ? METRICS.get(metric)(weaponRow) : null;
 }
 
 // slot: a worn slot. rows: the equipment rows of the found items that may fill it; a row worn
 //   in another slot does not compete.
-// env: { cls: 'melee'|'ranged'|'magic'|null, weaponRow: the row of the picked weapon, or null }
+// env: { cls: 'melee'|'ranged'|'magic'|null, weaponRow: the row of the picked weapon, or null,
+//        held?: the rows of every item found for the slot that is not broken, also of those
+//        that may not fill it (an item of the slot's own wiki list, a piece of a set, task
+//        headgear off task); left out, the candidates are all that was found }
 // → { row, metric, value }: the row to wear, the bonus it is worn for and that bonus as the
 // game shows it (magic damage in percent); null when the best row has no bonus above zero:
 // nothing found would help in the slot. Ties go to the lower id.
-// The sentence made of the answer says "highest … found", so the bonus named is one that no
-// other row here has more of. That is the first such bonus of the best row. A row can stand
-// first only for having no penalty (a shield without bonuses before a kiteshield that lowers
-// the ranged attack) and lead in nothing; then the first bonus any row has above zero is
-// named, and the row with the most of it is the one to wear.
+// The sentence made of the answer says "highest … found in your synced bank", so the bonus
+// named is one that nothing found for the slot has more of, candidate or not. That is the
+// first such bonus of the best row. A row can stand first and lead in nothing: for having no
+// penalty (a shield without bonuses before a kiteshield that lowers the ranged attack), or
+// because an item that may not fill the slot has more of everything it has. Then the first
+// bonus is named in which a candidate does lead, and that candidate is the one to wear. Where
+// no candidate leads in anything, no sentence of the catalogue is true of any of them: null.
 export function fillSlot(slot, rows, env) {
-  const compared = components(env?.cls, env?.weaponRow);
-  const values = new Map(distinct(rows).filter((row) => row.slot === slot).map((row) => [row, compared.map(([, valueOf]) => valueOf(row))]));
+  const names = COMPARED[env?.cls] ?? COMPARED.none;
+  const valueOf = names.map((name) => slotMetric(name, env?.weaponRow));
+  const valuesOf = (row) => valueOf.map((read) => read(row));
+  const inSlot = (given) => distinct(given).filter((row) => row.slot === slot);
+
+  const values = new Map(inSlot(rows).map((row) => [row, valuesOf(row)]));
   if (values.size === 0) return null;
 
   const ranked = [...values.keys()].sort((a, b) => {
@@ -301,16 +327,15 @@ export function fillSlot(slot, rows, env) {
   const [best] = ranked;
   if (!values.get(best).some((value) => value > 0)) return null;
 
-  const most = compared.map((_, i) => Math.max(...ranked.map((row) => values.get(row)[i])));
+  const found = [...values.values(), ...inSlot(env?.held).filter((row) => !values.has(row)).map(valuesOf)];
+  const most = names.map((_, i) => Math.max(...found.map((each) => each[i])));
   const leads = (row, i) => values.get(row)[i] > 0 && values.get(row)[i] === most[i];
   let row = best;
-  let at = compared.findIndex((_, i) => leads(best, i));
+  let at = names.findIndex((_, i) => leads(best, i));
   if (at === -1) {
-    at = most.findIndex((value) => value > 0);
+    at = names.findIndex((_, i) => ranked.some((each) => leads(each, i)));
+    if (at === -1) return null;
     row = ranked.find((each) => leads(each, at));
   }
-
-  const [metric] = compared[at];
-  const value = values.get(row)[at];
-  return { row, metric, value: metric === 'magic damage' ? value / MAGIC_DAMAGE_UNIT : value };
+  return { row, metric: names[at], value: values.get(row)[at] };
 }

@@ -10,6 +10,7 @@ import {
   fillWeapon,
   rankWeapons,
   resolveStaffOrder,
+  slotMetric,
   weaponIndex,
 } from '../../../src/shared/setup/fill.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
@@ -670,12 +671,12 @@ describe('fillSlot', () => {
       value: 2,
     });
     // Void knight gloves: 6 + 6 + 6 + 4 + 6 = 28. Leather gloves: 0 + 1 + 2 + 0 + 0 = 3.
-    expect(fillSlot('hands', [gloves('Leather gloves'), row(8842)], { cls: null })).toEqual({ row: row(8842), metric: 'defence', value: 28 });
-    expect(fillSlot('hands', [gloves('Leather gloves'), row(8842)])).toEqual({ row: row(8842), metric: 'defence', value: 28 });
+    expect(fillSlot('hands', [gloves('Leather gloves'), row(8842)], { cls: null })).toEqual({ row: row(8842), metric: 'total defence bonus', value: 28 });
+    expect(fillSlot('hands', [gloves('Leather gloves'), row(8842)])).toEqual({ row: row(8842), metric: 'total defence bonus', value: 28 });
     // "mixed" is no class to compare by. Barrows gloves: 12 + 12 + 12 + 6 + 12 = 54.
     expect(fillSlot('hands', [gloves('Barrows gloves'), row(8842)], { cls: 'mixed' })).toEqual({
       row: gloves('Barrows gloves'),
-      metric: 'defence',
+      metric: 'total defence bonus',
       value: 54,
     });
   });
@@ -701,7 +702,7 @@ describe('fillSlot', () => {
     // Black d'hide vambraces give a melee setup nothing but defence: 4 + 5 + 5 + 8 + 0.
     expect(fillSlot('hands', [gloves("Black d'hide vambraces")], melee)).toEqual({
       row: gloves("Black d'hide vambraces"),
-      metric: 'defence',
+      metric: 'total defence bonus',
       value: 22,
     });
     // Every metric makes the sentence of the catalogue.
@@ -720,7 +721,7 @@ describe('fillSlot', () => {
     const ranged = { cls: 'ranged', weaponRow: row(RUNE_CROSSBOW) };
     const helms = [named('Proselyte sallet'), named('Helm of Neitiznot')];
 
-    expect(fillSlot('head', helms, ranged)).toEqual({ row: named('Helm of Neitiznot'), metric: 'defence', value: 127 });
+    expect(fillSlot('head', helms, ranged)).toEqual({ row: named('Helm of Neitiznot'), metric: 'total defence bonus', value: 127 });
     // Alone, its prayer bonus is the highest there is.
     expect(fillSlot('head', [named('Helm of Neitiznot')], ranged)).toEqual({ row: named('Helm of Neitiznot'), metric: 'prayer bonus', value: 3 });
     // Level with another row is still the highest.
@@ -733,11 +734,76 @@ describe('fillSlot', () => {
     // the Anti-dragon shield (34) and the Mirror shield (45).
     const shields = [named('Mirror shield'), named('Anti-dragon shield'), named('Rune kiteshield')];
     expect(shields.map((shield) => shield.offensive.ranged)).toEqual([0, 0, -3]);
-    expect(fillSlot('shield', shields, ranged)).toEqual({ row: named('Rune kiteshield'), metric: 'defence', value: 183 });
-    expect(fillSlot('shield', shields.slice(0, 2), ranged)).toEqual({ row: named('Mirror shield'), metric: 'defence', value: 45 });
+    expect(fillSlot('shield', shields, ranged)).toEqual({ row: named('Rune kiteshield'), metric: 'total defence bonus', value: 183 });
+    expect(fillSlot('shield', shields.slice(0, 2), ranged)).toEqual({ row: named('Mirror shield'), metric: 'total defence bonus', value: 45 });
     const plain = inline(1, {}, { prayer: 3 }, { stab: 5 });
     const penalised = inline(2, { ranged: -3 }, { prayer: 4 }, { stab: 9 });
     expect(fillSlot('hands', [plain, penalised], { cls: 'ranged', weaponRow: null })).toEqual({ row: penalised, metric: 'prayer bonus', value: 4 });
+  });
+
+  it('names a bonus that no held item of the slot has more of, candidate or not', () => {
+    // The sentence is "Highest … found in your synced bank": it is said of everything found
+    // for the slot, also of what may not fill it. Vorkath "Ranged" with the mid bank: the helms
+    // that may fill the slot are the Helm of Neitiznot (prayer 3, defences 127) and the Proselyte
+    // sallet (ranged attack −3, prayer 4, defences 74). The bank also holds Dharok's helm
+    // (defences 187), a piece of a set, which is worn with its set or not at all.
+    const ranged = { cls: 'ranged', weaponRow: row(RUNE_CROSSBOW) };
+    const neitiznot = named('Helm of Neitiznot');
+    const sallet = named('Proselyte sallet');
+    const dharoks = row(4716);
+    expect([neitiznot, sallet, dharoks].map((helm) => Object.values(helm.defensive).reduce((sum, value) => sum + value, 0))).toEqual([127, 74, 187]);
+    expect([neitiznot, sallet, dharoks].map((helm) => helm.bonuses.prayer)).toEqual([3, 4, 0]);
+
+    // Among the candidates alone the helm leads in the defences, as before.
+    expect(fillSlot('head', [sallet, neitiznot], ranged)).toEqual({ row: neitiznot, metric: 'total defence bonus', value: 127 });
+    expect(fillSlot('head', [sallet, neitiznot], { ...ranged, held: [sallet, neitiznot] })).toEqual({ row: neitiznot, metric: 'total defence bonus', value: 127 });
+    // With Dharok's helm found, the Helm of Neitiznot is the highest in nothing. The sallet is:
+    // nothing found has more prayer bonus.
+    expect(fillSlot('head', [sallet, neitiznot], { ...ranged, held: [sallet, neitiznot, dharoks] })).toEqual({ row: sallet, metric: 'prayer bonus', value: 4 });
+    // The best candidate keeps the slot where a bonus is left that it leads in.
+    expect(fillSlot('head', [neitiznot], { ...ranged, held: [neitiznot, dharoks] })).toEqual({ row: neitiznot, metric: 'prayer bonus', value: 3 });
+    // A candidate that is left out of `held` counts all the same.
+    expect(fillSlot('head', [sallet, neitiznot], { ...ranged, held: [dharoks] })).toEqual({ row: sallet, metric: 'prayer bonus', value: 4 });
+
+    // Where every bonus of every candidate is topped by an item that may not fill the slot,
+    // no candidate is "the highest found" in anything: nothing is said, and nothing is worn.
+    const best = inline(1, { ranged: 9 }, { ranged_str: 2, prayer: 5 }, { stab: 50 });
+    const lesser = inline(2, { ranged: 5 }, { ranged_str: 1, prayer: 1 }, { stab: 9 });
+    expect(fillSlot('hands', [lesser], { cls: 'ranged', weaponRow: null, held: [best] })).toBeNull();
+    expect(fillSlot('hands', [lesser], { cls: 'ranged', weaponRow: null, held: [lesser] })).toMatchObject({ row: lesser, metric: 'ranged strength', value: 1 });
+    // Level with such an item is still the highest.
+    const level = inline(3, { ranged: 9 }, { ranged_str: 2 });
+    expect(fillSlot('hands', [level], { cls: 'ranged', weaponRow: null, held: [best] })).toEqual({ row: level, metric: 'ranged strength', value: 2 });
+    // A held row of another slot says nothing about this one.
+    expect(fillSlot('hands', [lesser], { cls: 'ranged', weaponRow: null, held: [{ ...best, slot: 'head' }] })).toMatchObject({ row: lesser, metric: 'ranged strength' });
+  });
+
+  it('slotMetric gives the value a FILL_STAT sentence states', () => {
+    const whip = row(ABYSSAL_WHIP);
+    const gloveRow = gloves('Barrows gloves');
+
+    expect(slotMetric('strength bonus')(gloveRow)).toBe(12);
+    expect(slotMetric('ranged attack')(gloveRow)).toBe(12);
+    expect(slotMetric('magic attack')(gloveRow)).toBe(6);
+    expect(slotMetric('prayer bonus')(named('Proselyte sallet'))).toBe(4);
+    expect(slotMetric('total defence bonus')(gloveRow)).toBe(54);
+    // Magic damage as the game shows it, in percent.
+    expect(slotMetric('magic damage')(gloves('Tormented bracelet'))).toBe(5);
+    expect(slotMetric('ranged strength')(named('Amethyst arrow'))).toBe(55);
+    // The attack bonus is that of the weapon's best type; without a weapon, the row's own best.
+    const stabby = inline(1, { stab: 10, slash: 3, crush: 0 }, {});
+    expect(slotMetric('attack bonus', whip)(stabby)).toBe(3);
+    expect(slotMetric('attack bonus', row(OSMUMTENS_FANG))(stabby)).toBe(10);
+    expect(slotMetric('attack bonus', null)(stabby)).toBe(10);
+    expect(slotMetric('attack bonus')(stabby)).toBe(10);
+    // Every metric fillSlot names is one of these, and no other word is.
+    for (const cls of ['melee', 'ranged', 'magic', null]) {
+      const { metric, value, row: worn } = fillSlot('hands', [gloveRow], { cls, weaponRow: whip });
+      expect(slotMetric(metric, whip)(worn), String(cls)).toBe(value);
+    }
+    expect(slotMetric('defence')).toBeNull();
+    expect(slotMetric('constructor')).toBeNull();
+    expect(slotMetric(null)).toBeNull();
   });
 
   it('compares only what is worn in the slot', () => {

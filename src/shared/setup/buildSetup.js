@@ -15,6 +15,7 @@ import { ownedCounts } from '../items/owned.js';
 import { describeReq } from '../requirements/evaluate.js';
 import { evaluateCondition, setStatus } from './conditions.js';
 import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
+import { slotMetric } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
 import { annotateInventory, checkInventory } from './inventory.js';
 import { checkReason, reason, reasonSentence } from './reasons.js';
@@ -358,6 +359,30 @@ export function checkSetup(result, ctx, call) {
     const lists = (name === 'weapon' ? ['weapon', 'twoHanded'] : [name]).flatMap((list) => variant?.gear?.slots?.[list] ?? []);
     if (slots[name].reason?.code === 'FILL_STAT' && altsOf(lists).some((alt) => alt.ref.itemIds.includes(pick.ownedId))) {
       fault(name, `${pick.name} fills the slot although the wiki's list for it names the item`);
+    }
+  }
+
+  // 9c. What a fill is said to have the highest of, it has, and nothing found for the slot
+  // has more of it: the sentence speaks of the bank, not of what may fill the slot. A broken
+  // copy has no bonus to speak of, and ammunition is compared with ammunition of its kind.
+  for (const [name, pick] of picked) {
+    const { code, params } = slots[name].reason ?? {};
+    if (code !== 'FILL_STAT' || params?.basis !== 'slotStat') continue;
+    const read = slotMetric(params.metric, weaponRow);
+    const worn = rowOf(pick);
+    if (read === null) {
+      fault(name, `"${params.metric}" is no bonus a fill is worn for`);
+    } else if (read(worn) !== params.value) {
+      fault(name, `${pick.name} has a ${params.metric} of ${read(worn)}, not ${params.value}`);
+    } else {
+      const found = ownership.inSlot(name)
+        .filter((id) => index.versionClass(id) !== 'broken')
+        .map((id) => index.equipmentFor(id))
+        .filter((row) => name !== 'ammo' || ammoKindOf(row) === ammoKindOf(worn));
+      const most = found.reduce((best, row) => (read(row) > read(best) ? row : best), worn);
+      if (read(most) > params.value) {
+        fault(name, `${pick.name} is said to have the highest ${params.metric} found (${params.value}), and ${most.name} has ${read(most)}`);
+      }
     }
   }
 

@@ -259,6 +259,18 @@ function createWalk(ctx, call) {
     return held;
   }
 
+  // The equipment rows of everything found for a slot that is not broken, whether it may fill
+  // the slot or not. A fill is said to have the highest of a bonus "found in your synced
+  // bank": that is said of all of these.
+  const foundRows = new Map();
+  function foundFor(slot) {
+    if (!foundRows.has(slot)) {
+      const whole = ownership.inSlot(slot).filter((id) => index.versionClass(id) !== 'broken');
+      foundRows.set(slot, [...new Set(whole.map((id) => index.equipmentFor(id)))]);
+    }
+    return foundRows.get(slot);
+  }
+
   // pick: { itemId, name, image, ownedId, ownedVariant, wikiRow, wikiTier, rows }
   function pickOf(found, entry = null) {
     const page = index.row(found.ownedId)?.page;
@@ -508,16 +520,26 @@ function createWalk(ctx, call) {
     // "No blessing was found" would be said of a blessing that was only not looked for.
     if (noFill) return emptySlot('noneFound', passed, state, explain);
 
+    // What is found of the kind the weapon fires (else: of blessings), fit to fill the slot or not.
+    const isKind = (row) => ammoKindOf(row) === (takes ?? 'blessing');
+    const foundOfKind = foundFor('ammo').filter(isKind);
     const held = fillRows('ammo', state);
-    const ofKind = [...held.keys()].filter((row) => ammoKindOf(row) === (takes ?? 'blessing'));
+    const ofKind = [...held.keys()].filter(isKind);
     if (takes !== null) {
       const [best] = ofKind.sort((a, b) => num(b.bonuses?.ranged_str) - num(a.bonuses?.ranged_str) || a.id - b.id);
       if (!best) return emptySlot('noneFound', passed, state, explain);
-      const found = heldCopy(held.get(best));
-      const primary = reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged strength', value: num(best.bonuses?.ranged_str) });
+      // "Highest ranged strength found" is said of every arrow or bolt of the kind that was
+      // found. Where one that may not fill the slot has more, the other bonuses are asked.
+      const strength = num(best.bonuses?.ranged_str);
+      const filled = foundOfKind.every((row) => num(row.bonuses?.ranged_str) <= strength)
+        ? { row: best, metric: 'ranged strength', value: strength }
+        : fillSlot('ammo', ofKind, { cls: 'ranged', weaponRow: weapon.row, held: foundOfKind });
+      if (!filled) return emptySlot('nothingUseful', passed, state, explain);
+      const found = heldCopy(held.get(filled.row));
+      const primary = reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value });
       return slotOf({ found, reason: primary, passed, state, explain, warnings: warningsOf(found, null) });
     }
-    const filled = fillSlot('ammo', ofKind, { cls: fillClass(weapon), weaponRow: weapon.row });
+    const filled = fillSlot('ammo', ofKind, { cls: fillClass(weapon), weaponRow: weapon.row, held: foundOfKind });
     if (!filled && weaponName === null) return emptySlot('noneFound', passed, state, explain);
     if (!filled) return emptySlot('notNeeded', passed, state, explain, weaponName);
     const primary = reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value });
@@ -542,7 +564,7 @@ function createWalk(ctx, call) {
     if (noFill) return emptySlot('noneFound', hit.passed, state, explain);
 
     const held = fillRows(slot, state);
-    const filled = fillSlot(slot, [...held.keys()], { cls: fillClass(weapon), weaponRow: weapon.row });
+    const filled = fillSlot(slot, [...held.keys()], { cls: fillClass(weapon), weaponRow: weapon.row, held: foundFor(slot) });
     if (!filled) return emptySlot('nothingUseful', hit.passed, state, explain);
     const primary = reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value });
     return slotOf({ found: heldCopy(held.get(filled.row)), reason: primary, passed: hit.passed, state, explain });

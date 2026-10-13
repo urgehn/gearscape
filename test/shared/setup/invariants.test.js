@@ -14,6 +14,7 @@ import { buildSetup, checkSetup, summariseVariants } from '../../../src/shared/s
 import { setStatus } from '../../../src/shared/setup/conditions.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
+import { ammoKindOf } from '../../../src/shared/setup/weapons.js';
 import {
   GOLDEN,
   accountWith,
@@ -124,6 +125,64 @@ describe('invariants', () => {
       }
     });
   }
+
+  it('what a fill calls the highest is the highest among everything found for the slot', () => {
+    // "Highest {metric} found in your synced bank ({value})" is said of the bank, not of the
+    // items that may fill the slot: the value is the most that any item found for the slot has
+    // of that bonus, whether it is a piece of a set, task headgear, or on the slot's own wiki
+    // list. Worked out here from ownership.inSlot() and the equipment rows alone. Ammunition
+    // is compared with ammunition of its kind; a broken copy has no bonus to speak of.
+    const valueOf = {
+      'strength bonus': (row) => row.bonuses.str,
+      'ranged strength': (row) => row.bonuses.ranged_str,
+      'ranged attack': (row) => row.offensive.ranged,
+      'magic damage': (row) => row.bonuses.magic_str / 10,
+      'magic attack': (row) => row.offensive.magic,
+      'prayer bonus': (row) => row.bonuses.prayer,
+      'total defence bonus': (row) => Object.values(row.defensive).reduce((sum, value) => sum + value, 0),
+    };
+    const attackOf = (weaponRow) => (row) => {
+      const types = ['stab', 'slash', 'crush'];
+      if (!weaponRow) return Math.max(...types.map((type) => row.offensive[type]));
+      return row.offensive[types.reduce((best, type) => (weaponRow.offensive[type] > weaponRow.offensive[best] ? type : best))];
+    };
+
+    const seen = new Map();
+    let fills = 0;
+    let topped = 0;
+    for (const { ctx, result, where } of goldenSetups()) {
+      const weapon = result.slots.weapon.pick;
+      const weaponRow = weapon === null ? null : index().equipmentFor(weapon.ownedId);
+      for (const slot of WORN_SLOTS) {
+        const { pick, reason: why } = result.slots[slot];
+        if (why.code !== 'FILL_STAT' || why.params.basis !== 'slotStat') continue;
+        const { metric, value } = why.params;
+        const read = metric === 'attack bonus' ? attackOf(weaponRow) : valueOf[metric];
+        expect(read, `${where}, ${slot}: ${metric}`).toBeTypeOf('function');
+
+        const worn = index().equipmentFor(pick.ownedId);
+        const found = ctx.ownership.inSlot(slot)
+          .filter((id) => index().versionClass(id) !== 'broken')
+          .map((id) => index().equipmentFor(id))
+          .filter((row) => slot !== 'ammo' || ammoKindOf(row) === ammoKindOf(worn));
+        expect(read(worn), `${where}, ${slot}: ${pick.name}`).toBe(value);
+        expect(Math.max(...found.map(read)), `${where}, ${slot}: ${pick.name}, ${metric}`).toBe(value);
+        expect(value, `${where}, ${slot}`).toBeGreaterThan(0);
+        fills += 1;
+        seen.set(metric, (seen.get(metric) ?? 0) + 1);
+        // How often an item that may not fill the slot has more of what the comparison asks first.
+        if (found.some((row) => row !== worn && Object.values(row.defensive).reduce((sum, each) => sum + each, 0) > Object.values(worn.defensive).reduce((sum, each) => sum + each, 0))) topped += 1;
+      }
+    }
+    // Not vacuous: thousands of fills, every bonus the comparison knows among them but the
+    // melee attack bonus (no fill of these pages is worn for it; fill.test.js has it), and many
+    // where another item found for the slot has more defence than the one that is worn.
+    expect(fills).toBeGreaterThan(2000);
+    expect([...seen.keys()].sort()).toEqual([
+      'magic attack', 'magic damage', 'prayer bonus', 'ranged attack', 'ranged strength', 'strength bonus', 'total defence bonus',
+    ]);
+    expect(topped).toBeGreaterThan(100);
+  });
 
   it('inventories keep 28 cells in wiki order and no count exceeds the bank', () => {
     // What is held of the ids a cell may count, worked out here from the bank alone: every
@@ -498,6 +557,14 @@ describe('invariants', () => {
     // 9a. A fill that the slot's own list names: the leathertop stands in row 4 of the body list.
     expect(crossbow((result) => { result.slots.body.reason = reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged attack', value: 30 }); }))
       .toEqual(some(/^body: Karil's leathertop fills the slot although the wiki's list for it names the item/));
+    // 9c. A fill that is called the highest while another helm found in the bank has more: the
+    // mid bank's Proselyte sallet fills the head (prayer bonus 4); Dharok's helm has defences of 187.
+    expect(crossbow((result) => { result.slots.head.reason = reason('FILL_STAT', { basis: 'slotStat', metric: 'total defence bonus', value: 74 }); }))
+      .toEqual(some(/^head: Proselyte sallet is said to have the highest total defence bonus found \(74\), and Dharok's helm has 187/));
+    expect(crossbow((result) => { result.slots.head.reason = reason('FILL_STAT', { basis: 'slotStat', metric: 'prayer bonus', value: 5 }); }))
+      .toEqual(some(/^head: Proselyte sallet has a prayer bonus of 4, not 5/));
+    expect(crossbow((result) => { result.slots.head.reason = reason('FILL_STAT', { basis: 'slotStat', metric: 'defence', value: 74 }); }))
+      .toEqual(some(/^head: "defence" is no bonus a fill is worn for/));
     // 9b. "Fits your synced bank best" of a bank that is not known, and an age for a bank read
     // from Quest Helper's file.
     expect(crossbow((result) => { result.context.bankKnown = false; })).toEqual(some(/^variant reason: VARIANT_DEFAULT while the bank is not known/));
