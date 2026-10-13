@@ -453,6 +453,11 @@ describe('invariants', () => {
     expect(crossbow((result) => { result.slots.ammo.pick = pickOf(892, 'Rune arrow'); })).toEqual(some(/^ammo: Rune arrow is not what Rune crossbow fires/));
     // 4. One ring in two slots.
     expect(crossbow((result) => { result.slots.neck.pick = { ...result.slots.ring.pick }; })).toEqual(some(/^neck and ring: the id 6733 is picked 2 times and held 1 times/));
+    // 4. The weapon in hand listed among the carried weapons as well: one blowpipe, two places.
+    expect(blowpipe((result) => {
+      const { pick } = result.slots.weapon;
+      result.special.push({ ref: { wikiName: 'Toxic blowpipe', kind: 'item', id: pick.itemId, image: pick.image }, owned: true, ownedId: pick.ownedId });
+    })).toEqual(some(/^weapon and special: the id 12926 is picked 2 times and held 1 times/));
     // 5. A slot without its one primary reason, with two, with none, with one that does not fit,
     // and a reason that is not sound.
     expect(crossbow((result) => { delete result.slots.ring; })).toEqual(some(/^ring: the slot has no entry/));

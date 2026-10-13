@@ -308,8 +308,10 @@ export function checkSetup(result, ctx, call) {
     fault('ammo', `${ammo.name} is not what ${weapon?.name ?? 'no weapon'} fires`);
   }
 
-  // 4. No item is worn in more slots than it is held.
-  for (const [id, uses] of Map.groupBy(picked, ([, pick]) => pick.ownedId)) {
+  // 4. No item is in more places than it is held: the worn slots, and the special-attack
+  // weapons that are carried next to them.
+  const carriedIds = result.mode === 'recommended' ? [] : listOf(result.special).map((entry) => ['special', { ownedId: entry?.ownedId }]);
+  for (const [id, uses] of Map.groupBy([...picked, ...carriedIds], ([, pick]) => pick.ownedId)) {
     const held = ownership.qty(id);
     if (uses.length > held) fault(uses.map(([name]) => name).join(' and '), `the id ${id} is picked ${uses.length} times and held ${held} times`);
   }

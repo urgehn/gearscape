@@ -539,11 +539,16 @@ function createWalk(ctx, call) {
   }
 
   // Step 9: the special-attack weapons that are found. They are carried, not worn.
-  function carried() {
+  // picks: the pick of every worn slot. One item is in one place (step 10): a copy that is
+  // worn is not carried as well, so the weapon in hand is listed here only when another copy
+  // of it is held.
+  function carried(picks) {
+    const worn = (id) => Object.values(picks).filter((pick) => pick?.ownedId === id).length;
     const special = [];
     for (const { alt } of entriesOf('special', 'all').filter((entry) => !entry.none)) {
-      const found = alt.ref.kind === 'text' ? null : ownership.find(alt.ref);
-      if (!found || found.marked || found.cls === 'broken' || special.some((entry) => entry.ref.wikiName === alt.ref.wikiName)) continue;
+      if (alt.ref.kind === 'text' || special.some((entry) => entry.ref.wikiName === alt.ref.wikiName)) continue;
+      const found = ownership.find({ itemIds: alt.ref.itemIds.filter((id) => ownership.qty(id) > worn(id)) });
+      if (!found || found.marked || found.cls === 'broken') continue;
       special.push({ ref: refView(alt.ref), owned: true, ownedId: found.ownedId });
     }
     return special;
@@ -601,7 +606,7 @@ function createWalk(ctx, call) {
     const picks = Object.fromEntries(WORN_SLOTS.map((slot) => [slot, slots[slot].pick]));
     const selection = {
       slots,
-      special: carried(),
+      special: carried(picks),
       twoHanded,
       notes: weapon.mismatch === null ? [] : [reason('LABEL_MISMATCH', { label: weapon.mismatch })],
       weaponRow: weapon.wikiRow,

@@ -785,6 +785,25 @@ describe('inventory', () => {
     expect(handed.lines.map((line) => line.ref.wikiName)).toEqual(['Dragon claws', 'Shark']);
   });
 
+  it('the weapon in hand gets no line among the carried weapons', () => {
+    // The whip is the weapon of the table and stands on its special-attack list too.
+    const slots = { weapon: ['Abyssal whip'], special: ['Abyssal whip', 'Dragon claws'] };
+    const table = activityWith('{{Inventory|Shark}}', { slots });
+    const names = (result) => result.lines.map((line) => [line.ref.wikiName, line.status, line.have]);
+
+    // One whip: it is worn, and is no "gear switch" besides.
+    expect(names(annotate(table, holding([[ABYSSAL_WHIP], [DRAGON_CLAWS], [SHARK, 10]])))).toEqual([['Shark', 'owned', 10], ['Dragon claws', 'owned', 1]]);
+    expect(names(annotate(table, holding([[ABYSSAL_WHIP], [SHARK, 10]])))).toEqual([['Shark', 'owned', 10]]);
+    // Two whips: one in hand, one to carry.
+    expect(names(annotate(table, holding([[ABYSSAL_WHIP, 2], [SHARK, 10]])))).toEqual([['Shark', 'owned', 10], ['Abyssal whip', 'owned', 2]]);
+
+    // A switch of the wiki's inventory that is on the special list is not replaced by the
+    // weapon in hand: the claws are not found, and the one whip is worn.
+    const packed = activityWith('{{Inventory|Dragon claws|Shark}}', { slots });
+    const result = annotate(packed, holding([[ABYSSAL_WHIP], [SHARK, 10]]));
+    expect(result.cells[0]).toMatchObject({ status: 'missing', chosen: null, reason: reason('INV_SWITCH_MISSING', { item: 'Dragon claws' }) });
+  });
+
   it('says nothing of a class the table does not have', () => {
     // A context without the class table: a placeholder is then a cell the app cannot match.
     const account = ofBank('mid');

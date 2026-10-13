@@ -1121,6 +1121,39 @@ describe('select', () => {
     expect(select(carried, holding([4890, GRANITE_MAUL], { manual: { unusable: [GRANITE_MAUL] } })).special).toEqual([]);
   });
 
+  it('the weapon in hand is not carried as well, unless another copy is held', () => {
+    // Zulrah "Ranged": the weapon list has the Toxic blowpipe in row 1, and the special-attack
+    // list names it in row 2. The mid bank holds one blowpipe, which is worn.
+    const zulrah = activity('Zulrah/Strategies');
+    const ranged = variantNamed(zulrah, 'Ranged');
+    expect(altsOf(ranged.gear.slots.special).map((alt) => alt.ref.wikiName)).toContain('Toxic blowpipe');
+    expect(ofBank('mid').ownership.qty(TOXIC_BLOWPIPE)).toBe(1);
+
+    const mid = select(zulrah, ofBank('mid'), { onTask: false }, ranged);
+    expect(mid.slots.weapon.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE, wikiRow: 1 });
+    expect(mid.special).toEqual([]);
+    // The same with the explanations left out: the special list of a summary is the setup's.
+    expect(selectSlots(ofBank('mid'), callFor(zulrah, ranged), { explain: false }).special).toEqual([]);
+
+    // One item in one place. On a table written by hand: the whip is worn and stays out of
+    // the carried weapons; the dagger of the same list is carried.
+    const table = syntheticActivity({ weapon: ['Abyssal whip'], special: ['Abyssal whip', 'Dragon dagger'] });
+    const carried = (held) => select(table, holding(held)).special.map((entry) => [entry.ref.wikiName, entry.ownedId]);
+    expect(carried([ABYSSAL_WHIP, DRAGON_DAGGER_PP])).toEqual([['Dragon dagger', DRAGON_DAGGER_PP]]);
+    expect(carried([ABYSSAL_WHIP])).toEqual([]);
+    // A second whip can be carried next to the one in hand.
+    expect(carried([{ id: ABYSSAL_WHIP, qty: 2 }])).toEqual([['Abyssal whip', ABYSSAL_WHIP]]);
+    // And so can another copy of the item: the empty blowpipe beside the loaded one that is worn.
+    const pipes = syntheticActivity({ weapon: ['Toxic blowpipe'], special: ['Toxic blowpipe'] });
+    const both = select(pipes, holding([TOXIC_BLOWPIPE, TOXIC_BLOWPIPE_EMPTY]));
+    expect(both.slots.weapon.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE });
+    expect(both.special.map((entry) => entry.ownedId)).toEqual([TOXIC_BLOWPIPE_EMPTY]);
+    expect(select(pipes, holding([TOXIC_BLOWPIPE])).special).toEqual([]);
+    // A weapon that is not worn is carried as before: the whip is not the pick of this table.
+    const other = syntheticActivity({ weapon: ['Dragon scimitar'], special: ['Abyssal whip'] });
+    expect(select(other, holding([DRAGON_SCIMITAR, ABYSSAL_WHIP])).special.map((entry) => entry.ownedId)).toEqual([ABYSSAL_WHIP]);
+  });
+
   it('says what the wiki says of the pick: equal alternatives, notes and the effect', () => {
     const vorkath = activity('Vorkath/Strategies');
     const melee = variantNamed(vorkath, 'Melee');
