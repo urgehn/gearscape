@@ -6,7 +6,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { html } from '../../src/renderer/html.js';
 import { RELOAD_DELAY_MS, createLoader, createWriter } from '../../src/renderer/loader.js';
-import { ACTED_ATTRIBUTE, ACTED_MAX_AGE_MS, ENTER_ATTRIBUTE, MARK_MS, actedSelector, createMotion } from '../../src/renderer/motion.js';
+import {
+  ACTED_ATTRIBUTE,
+  ACTED_MAX_AGE_MS,
+  DRAWN_TIMEOUT_MS,
+  ENTER_ATTRIBUTE,
+  MARK_MS,
+  actedSelector,
+  createDrawn,
+  createMotion,
+} from '../../src/renderer/motion.js';
 import {
   ALL_SHEETS,
   BASE_SHEETS,
@@ -364,6 +373,80 @@ describe('actedSelector', () => {
     for (const dataset of [null, undefined, 'setup-mode', 7, {}, { view: 'bank' }, { action: '' }, { action: 7 }]) expect(actedSelector(dataset)).toBeNull();
     expect(actedSelector({ action: 'x', 'bad key': '1' })).toBeNull();
     expect(actedSelector({ action: 'x', 'a]b': '1' })).toBeNull();
+  });
+});
+
+describe('createDrawn', () => {
+  // Frames and a timer that the test runs by hand.
+  function setupDrawn() {
+    const frames = [];
+    const timers = new Map();
+    let nextTimer = 1;
+    const drawn = createDrawn({
+      requestFrame: (run) => frames.push(run),
+      setTimeoutImpl(run, ms) {
+        const id = nextTimer;
+        nextTimer += 1;
+        timers.set(id, { run, ms });
+        return id;
+      },
+      clearTimeoutImpl: (id) => timers.delete(id),
+    });
+    const frame = () => {
+      for (const run of frames.splice(0)) run();
+    };
+    return { drawn, frames, timers, frame };
+  }
+  // Whether a promise is settled by now.
+  const settled = async (promise) => {
+    let done = false;
+    promise.then(() => {
+      done = true;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    return done;
+  };
+
+  it('is kept at the second frame: the first is drawn only after its callback ran', async () => {
+    const { drawn, frame, timers } = setupDrawn();
+
+    const promise = drawn();
+    expect(await settled(promise)).toBe(false);
+    frame();
+    expect(await settled(promise)).toBe(false);
+    frame();
+    expect(await settled(promise)).toBe(true);
+    // The timer that would have kept it without frames is gone.
+    expect(timers.size).toBe(0);
+  });
+
+  it('is kept without a frame once the time is up, so a page that is not drawn hangs nothing', async () => {
+    const { drawn, frame, timers } = setupDrawn();
+
+    const promise = drawn();
+    expect([...timers.values()].map((timer) => timer.ms)).toEqual([DRAWN_TIMEOUT_MS]);
+    expect(DRAWN_TIMEOUT_MS).toBeLessThanOrEqual(500);
+    [...timers.values()][0].run();
+    expect(await settled(promise)).toBe(true);
+    // Frames that come late change nothing.
+    frame();
+    frame();
+    await expect(promise).resolves.toBeUndefined();
+  });
+
+  it('waits anew each time it is asked', async () => {
+    const { drawn, frame } = setupDrawn();
+
+    const first = drawn();
+    frame();
+    frame();
+    expect(await settled(first)).toBe(true);
+    const second = drawn();
+    expect(await settled(second)).toBe(false);
+    frame();
+    frame();
+    expect(await settled(second)).toBe(true);
   });
 });
 
@@ -744,6 +827,18 @@ describe('renderer/index.js', () => {
     expect(code).toMatch(/if \(page\.content\.contains\(element\)\) motion\.clicked\(element\.dataset\);/);
     expect(code.match(/motion\.clicked\(/g)).toHaveLength(1);
     expect(code.match(/motion\.typed\(\)/g)).toHaveLength(1);
+  });
+
+  // The steps of a smoke run follow each other within milliseconds. A view that was never drawn
+  // asked for none of its pictures, so the run would fail on "no item icon was asked for" by chance.
+  it('lets a smoke run move on only once the page has drawn what it shows', () => {
+    expect(code).toMatch(/const drawn = createDrawn\(\{ requestFrame: \(run\) => requestAnimationFrame\(run\) \}\);/);
+    expect(code).toMatch(/navigate: \(id\) => ctx\.navigate\(id\)\.then\(drawn\), reload: \(\) => ctx\.reload\(\)\.then\(drawn\)/);
+    expect(code).toMatch(/async function smokeSteps\(view\) \{\s*try \{\s*await drawn\(\);\s*await view\?\.smoke\?\.\(smokeContext\);/);
+    // Outside a smoke run nothing waits for a frame.
+    expect(code.match(/drawn\(\)|\.then\(drawn\)/g)).toHaveLength(3);
+    expect(code.match(/smokeSteps\(/g)).toHaveLength(3);
+    expect(code).toMatch(/if \(api\.smoke\) \{\s*await smokeSteps\(VIEWS\[0\]\);/);
   });
 
   it('loads the look and the motion after every other stylesheet, the motion last', () => {

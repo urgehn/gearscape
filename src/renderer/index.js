@@ -20,7 +20,7 @@ import {
   viewById,
 } from './frame.js';
 import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
-import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createMotion } from './motion.js';
+import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion } from './motion.js';
 import { createStore } from './store.js';
 import { VIEWS } from './views/index.js';
 // The look and the motion come last: they build on the stylesheets the frame and the views
@@ -210,14 +210,25 @@ document.addEventListener(
   true,
 );
 
+// A smoke run moves on only once the page has drawn what it shows (see motion.js): its steps
+// follow each other faster than the screen is drawn.
+const drawn = createDrawn({ requestFrame: (run) => requestAnimationFrame(run) });
+
+// The handler context of a smoke step: a view it shows counts as shown once it was drawn.
+function smokeContext() {
+  const ctx = context();
+  return { ...ctx, navigate: (id) => ctx.navigate(id).then(drawn), reload: () => ctx.reload().then(drawn) };
+}
+
 // What a view does in a smoke run once it is on screen (view.smoke; most views
-// have none). It gets `context` itself, not one context: each of its steps
+// have none). It gets `smokeContext` itself, not one context: each of its steps
 // loads the view anew, so it asks for the context of the moment before each.
 // Steps that throw are logged, which fails the run, and the next view still
 // gets its turn.
 async function smokeSteps(view) {
   try {
-    await view?.smoke?.(context);
+    await drawn();
+    await view?.smoke?.(smokeContext);
   } catch (error) {
     console.error(`The smoke steps of the view "${view.id}" failed:`, error);
   }

@@ -25,6 +25,35 @@ export const MARK_MS = 700;
 // this to bring the view back was waiting for the network, and by then the user looks elsewhere.
 export const ACTED_MAX_AGE_MS = 5000;
 
+// How long a smoke run waits for the page to be drawn before it goes on without. A window that
+// is not drawn at all (minimised, behind a locked screen) must slow a run down, not hang it.
+export const DRAWN_TIMEOUT_MS = 250;
+
+// → drawn(): a promise that is kept once the page has drawn what was last written into it.
+//   requestFrame(run)  calls `run` before the next frame is drawn (requestAnimationFrame)
+// It waits for the second frame: the callback of the first runs before that frame is laid out
+// and drawn, the callback of the second after it was. Without frames it is kept after
+// DRAWN_TIMEOUT_MS.
+//
+// Only a smoke run asks for it. Its steps follow each other within a few milliseconds, faster
+// than the screen is drawn, and a view that was never drawn has asked for none of its pictures
+// and run none of its animations: the run would have looked at nothing.
+export function createDrawn({ requestFrame, setTimeoutImpl = setTimeout, clearTimeoutImpl = clearTimeout }) {
+  return () =>
+    new Promise((resolve) => {
+      let kept = false;
+      let timer = null;
+      const keep = () => {
+        if (kept) return;
+        kept = true;
+        clearTimeoutImpl(timer);
+        resolve();
+      };
+      timer = setTimeoutImpl(keep, DRAWN_TIMEOUT_MS);
+      requestFrame(() => requestFrame(keep));
+    });
+}
+
 const ATTRIBUTE_NAME = /^data-[a-z][a-z0-9-]*$/;
 
 // 'inventoryTab' → 'data-inventory-tab', as the DOM names the attribute of a dataset key.
