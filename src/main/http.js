@@ -1,0 +1,157 @@
+// HTTP client for the main process. Every request carries the app's User-Agent, is cut off
+// after a timeout, waits its turn behind a cap on simultaneous requests, and fails with an
+// HttpError whose `kind` says what went wrong. fetch is injected so tests need no network.
+
+export class HttpError extends Error {
+  // status is the HTTP status when the server gave an answer (kinds status, content-type and
+  // parse) and null when no usable answer arrived (kinds timeout and network).
+  constructor(message, { url, status = null, kind, cause } = {}) {
+    super(message, cause === undefined ? undefined : { cause });
+    this.name = 'HttpError';
+    this.url = url;
+    this.status = status;
+    this.kind = kind;
+  }
+}
+
+export function userAgent(version) {
+  return `GearScape/${version} (OSRS account helper)`;
+}
+
+// Error messages name the host only: they are shown in the UI, and a hiscores URL contains
+// the player's name.
+function hostOf(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return String(url);
+  }
+}
+
+// Runs at most `max` tasks at once, the rest in the order they were queued.
+function createLimiter(max) {
+  const waiting = [];
+  let active = 0;
+
+  function startNext() {
+    if (active >= max || waiting.length === 0) return;
+    active += 1;
+    const { task, resolve, reject } = waiting.shift();
+    task().then(resolve, reject).finally(() => {
+      active -= 1;
+      startNext();
+    });
+  }
+
+  return (task) => new Promise((resolve, reject) => {
+    waiting.push({ task, resolve, reject });
+    startNext();
+  });
+}
+
+export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, maxConcurrent = 2 } = {}) {
+  if (typeof fetchImpl !== 'function') {
+    throw new TypeError('createHttp: fetchImpl must be a function');
+  }
+  if (typeof agent !== 'string' || agent === '') {
+    throw new TypeError('createHttp: userAgent must be a non-empty string');
+  }
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new TypeError('createHttp: timeoutMs must be a positive number');
+  }
+  if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1) {
+    throw new TypeError('createHttp: maxConcurrent must be a whole number of at least 1');
+  }
+
+  const limit = createLimiter(maxConcurrent);
+
+  function unreachable(url, cause) {
+    return new HttpError(`Could not reach ${hostOf(url)}`, { url, kind: 'network', cause });
+  }
+
+  async function bodyText(url, response) {
+    try {
+      return await response.text();
+    } catch (cause) {
+      throw unreachable(url, cause);
+    }
+  }
+
+  async function exchange(url, headers, signal, readBody) {
+    let response;
+    try {
+      response = await fetchImpl(url, { headers, signal });
+    } catch (cause) {
+      throw unreachable(url, cause);
+    }
+    if (!response.ok) {
+      throw new HttpError(`${hostOf(url)} answered HTTP ${response.status}`, {
+        url,
+        status: response.status,
+        kind: 'status',
+      });
+    }
+    return readBody(response);
+  }
+
+  // The timeout starts when the request is sent, so time spent waiting in the queue does not
+  // count against it. It is raced against the exchange instead of relying on fetch to reject
+  // on abort: the slot is freed on time even if the fetch implementation ignores the signal.
+  function request(url, headers, readBody) {
+    return limit(async () => {
+      const controller = new AbortController();
+      let timer;
+      const timedOut = new Promise((resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new HttpError(`${hostOf(url)} did not answer within ${timeoutMs / 1000} s`, {
+            url,
+            kind: 'timeout',
+          }));
+        }, timeoutMs);
+      });
+      try {
+        return await Promise.race([exchange(url, headers, controller.signal, readBody), timedOut]);
+      } finally {
+        clearTimeout(timer);
+        // Cancels a request that timed out and releases the connection when the body was left
+        // unread (error answers, wrong content type). After a fully read answer it does nothing.
+        controller.abort();
+      }
+    });
+  }
+
+  function getJson(url, { anyContentType = false } = {}) {
+    const headers = { 'User-Agent': agent, Accept: 'application/json' };
+    return request(url, headers, async (response) => {
+      if (!anyContentType) {
+        // Checked before the body is read: an HTML error or challenge page served with
+        // status 200 must not reach JSON.parse.
+        const mediaType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+        if (!mediaType.includes('json')) {
+          throw new HttpError(`${hostOf(url)} sent ${mediaType || 'no content type'} instead of JSON`, {
+            url,
+            status: response.status,
+            kind: 'content-type',
+          });
+        }
+      }
+      const text = await bodyText(url, response);
+      try {
+        return JSON.parse(text);
+      } catch (cause) {
+        throw new HttpError(`${hostOf(url)} sent a body that is not valid JSON`, {
+          url,
+          status: response.status,
+          kind: 'parse',
+          cause,
+        });
+      }
+    });
+  }
+
+  function getText(url) {
+    return request(url, { 'User-Agent': agent }, (response) => bodyText(url, response));
+  }
+
+  return { getJson, getText };
+}
