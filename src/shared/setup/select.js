@@ -14,7 +14,7 @@ import { coverageOf } from './coverage.js';
 import { bestAmmoStrOf, fillSlot, fillWeapon } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
 import { reason } from './reasons.js';
-import { ammoKindOf, gearClass, labelHint, listedWeaponRows, weaponFacts } from './weapons.js';
+import { ammoKindOf, gearClass, labelClass, labelHint, listedWeaponRows, weaponFacts } from './weapons.js';
 
 // How many passed-over items a slot keeps, and how many of them a WIKI_RANK sentence names.
 const SKIPPED_SHOWN = 3;
@@ -58,6 +58,10 @@ function createWalk(ctx, call) {
   const { variant } = call;
   const lists = variant?.gear?.slots ?? {};
   const cls = COMBAT_CLASSES.includes(variant?.combatClass) ? variant.combatClass : null;
+  // Where the weapon rows do not settle the class (row 1 names a staff and a bow as equals,
+  // or no weapon at all), the class the label of the setup names is what the slots the lists
+  // leave open are filled for (8.3 step 5).
+  const namedClass = cls === null ? labelClass(variant) : null;
   const sets = conditionIndex?.sets ?? {};
   const statuses = Object.fromEntries(Object.entries(sets).map(([setId, set]) => [setId, setStatus(set, ownership, cls)]));
   const setOf = (id) => conditionIndex?.setOf(id) ?? null;
@@ -397,10 +401,13 @@ function createWalk(ctx, call) {
     let mismatch = null;
     let listed = listedWeapon(state, hint);
 
-    // Step 5: every held weapon of the setup's class that the lists do not name.
+    // Step 5: every held weapon of the setup's class that the lists do not name. A class that
+    // only the label names restricts them while a weapon of that class is found.
     let candidates = null;
     if (!listed.winner) {
       candidates = [...fillRows('weapon', state)].filter(([row]) => cls === null || weaponFacts(row).cls === cls);
+      const ofLabel = namedClass === null ? [] : candidates.filter(([row]) => weaponFacts(row).cls === namedClass);
+      if (ofLabel.length > 0) candidates = ofLabel;
       const asked = hint ? candidates.filter(([row]) => hint.test(row)) : candidates;
       if (hint && asked.length === 0) {
         // Nothing the label asks for is found, on the list or off it: the label says nothing here.
@@ -440,8 +447,9 @@ function createWalk(ctx, call) {
     return { slot, found, row: filled.row, wikiRow: null, fill: true, mismatch };
   }
 
-  // The class the open slots are filled for: the setup's, else that of the weapon in hand.
-  const fillClass = (weapon) => cls ?? (weapon.row ? weaponFacts(weapon.row).cls : null);
+  // The class the open slots are filled for: the setup's, else the one its label names, else
+  // that of the weapon in hand.
+  const fillClass = (weapon) => cls ?? namedClass ?? (weapon.row ? weaponFacts(weapon.row).cls : null);
 
   // Step 7. weapon: what pickWeapon() answered.
   function pickAmmo(state, weapon, explain) {

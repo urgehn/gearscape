@@ -3,7 +3,8 @@
 // of gear by its offensive bonuses. A row that is missing answers like a weapon nothing is
 // known about: melee, one hand, no ammunition.
 //
-// And the label hint (8.4): what the label of a setup says about the weapon it is written for.
+// And the label hint (8.4): what the label of a setup says about the weapon it is written for,
+// and about its combat class.
 
 const RANGED_CATEGORIES = new Set(['Bow', 'Crossbow', 'Thrown', 'Chinchompas', 'Salamander']);
 const STAFF_CATEGORIES = new Set(['Staff', 'Powered Staff', 'Bladed Staff']);
@@ -118,6 +119,25 @@ function labelWords(label) {
   let text = label.toLowerCase().replaceAll('\u2019', "'");
   for (const phrase of LABEL_HINT_IGNORE) text = text.replaceAll(phrase, ' ');
   return text.match(WORD) ?? [];
+}
+
+// The words of a label that name a combat class.
+const CLASS_WORDS = new Map([
+  ['melee', 'melee'],
+  ['ranged', 'ranged'],
+  ['range', 'ranged'],
+  ['magic', 'magic'],
+  ['mage', 'magic'],
+]);
+
+// Amendment 8.3 step 5: what the label of a setup says about its combat class.
+// variant: { tabLabel, style }. → 'melee'|'ranged'|'magic': the one class that a whole word of
+// the tab label or of the style names; null when they name none, or more than one ("Max Magic
+// & Ranged"). Selection asks it only for a table whose weapon rows do not settle the class.
+export function labelClass(variant) {
+  const words = [...labelWords(variant?.tabLabel), ...labelWords(variant?.style)];
+  const classes = new Set(words.filter((word) => CLASS_WORDS.has(word)).map((word) => CLASS_WORDS.get(word)));
+  return classes.size === 1 ? [...classes][0] : null;
 }
 
 // The equipment rows of the weapons that the `weapon` and `twoHanded` lists of a variant name:

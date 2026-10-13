@@ -185,8 +185,10 @@ describe('activity', () => {
     // Cells with more than one part outside the list of special-attack weapons.
     expect(variants.map(multiPart)).toEqual([16, 17, 5, 4, 11, 13]);
     expect(variants.map((variant) => variant.multiStyle)).toEqual([true, true, true, true, true, true]);
-    // Row 1 of each weapon list switches between a scythe, a shadow and a bow.
-    expect(variants.map((variant) => variant.combatClass)).toEqual(['mixed', 'mixed', 'mixed', 'mixed', 'mixed', 'mixed']);
+    // Row 1 of each weapon list switches between a scythe, a shadow and a bow. The class is
+    // that of the first part, which is the one worn: a scythe everywhere ("Osmumten's fang /
+    // Noxious halberd" in "Budget") but in "Magic", which starts with Tumeken's shadow.
+    expect(variants.map((variant) => variant.combatClass)).toEqual(['melee', 'magic', 'melee', 'melee', 'melee', 'melee']);
   });
 
   it('Fortis Colosseum — "GM time" is special', () => {
@@ -219,8 +221,8 @@ describe('activity', () => {
   it('the combat class comes from row 1 of the weapon lists', () => {
     const [tribrid, rex, prime, maxTribrid, midTribrid, safespot] = activity('Dagannoth Kings/Strategies').variants;
 
-    // Scythe of Vitur + Eye of Ayak + Twisted bow.
-    expect(tribrid.combatClass).toBe('mixed');
+    // Scythe of Vitur + Eye of Ayak + Twisted bow: the scythe is worn, the others are switches.
+    expect(tribrid.combatClass).toBe('melee');
     expect(rex.combatClass).toBe('magic');
     expect(prime.combatClass).toBe('ranged');
     // Example loadouts: Eye of Ayak, Abyssal tentacle, Trident of the Swamp.
@@ -238,6 +240,29 @@ describe('activity', () => {
     expect(syntheticActivity({ weapon: ['No such weapon'] }).variants[0].combatClass).toBeNull();
     expect(syntheticActivity({ head: ['Rune full helm'] }).variants[0].combatClass).toBeNull();
     expect(syntheticActivity({ weapon: ['text: See Melee'] }).variants[0].combatClass).toBeNull();
+  });
+
+  it('the combat class is that of the first part of a cell, and of its other parts only when the first names no weapon', () => {
+    const classOf = (slots) => syntheticActivity(slots).variants[0].combatClass;
+
+    // Zulrah "Melee": "Noxious halberd + Eclipse atlatl (as a switch)". The halberd is worn.
+    const zulrah = activity('Zulrah/Strategies').variants.find((variant) => variant.label === 'Melee');
+    expect(altsOf(cellOf(zulrah, 'weapon', 1)).map((alt) => alt.ref.wikiName)).toEqual(['Noxious halberd', 'Eclipse atlatl']);
+    expect(cellOf(zulrah, 'weapon', 1).parts).toHaveLength(2);
+    expect(zulrah.combatClass).toBe('melee');
+
+    expect(classOf({ weapon: ['Abyssal whip + Rune crossbow'] })).toBe('melee');
+    expect(classOf({ weapon: ['Rune crossbow + Abyssal whip + Trident of the Seas'] })).toBe('ranged');
+    // Equal alternatives and tiers of the first part are all what may be worn.
+    expect(classOf({ weapon: ['Abyssal whip / Rune crossbow + Trident of the Seas'] })).toBe('mixed');
+    expect(classOf({ weapon: ['Abyssal whip > Rune crossbow + Trident of the Seas'] })).toBe('mixed');
+    // The first parts of both weapon lists count.
+    expect(classOf({ weapon: ['Abyssal whip + Rune crossbow'], twoHanded: ['Toxic blowpipe + Abyssal whip'] })).toBe('mixed');
+    expect(classOf({ weapon: ['Abyssal whip + Rune crossbow'], twoHanded: ['Granite maul + Toxic blowpipe'] })).toBe('melee');
+    // A first part that names no weapon says nothing: then the other parts are asked.
+    expect(classOf({ weapon: ['No such weapon + Toxic blowpipe'] })).toBe('ranged');
+    expect(classOf({ weapon: ['No such weapon + Toxic blowpipe + Abyssal whip'] })).toBe('mixed');
+    expect(classOf({ weapon: ['No such weapon + Another one'] })).toBeNull();
   });
 
   it('own conditions are those that hold for every id of the ref', () => {

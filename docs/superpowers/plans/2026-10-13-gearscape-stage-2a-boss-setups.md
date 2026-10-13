@@ -1033,6 +1033,9 @@ export function buildActivity(spec, env) // → Activity (§4), plain JSON
 //   rune      { wikiName, qty } + ref        worn item of a loadout   { wikiName, anchor, qty } + ref
 // An inventory, a rune pouch and a loadout that several variants share on the page are one object in the
 // Activity too (built once), and a loadout's inventory is the object that also stands in `inventories`.
+// Variant.combatClass of a table (F2 of section 11): the class of the weapons that the FIRST PART of the row-1
+//   cells of `weapon` and `twoHanded` name ('mixed' for several classes); only when no first part names a
+//   weapon, that of all their parts; null when none does. What stands behind a "+" is a switch.
 // Activity.extras holds the unpaired inventories. Variant also keeps kind: 'table'|'example' and order.
 // Activity.unresolved: [string] lists the wiki names of its gear tables that stayed text, each once, in page order.
 ```
@@ -1061,6 +1064,11 @@ export function labelHint(variant, weaponRows) // → { label: string, test: (ro
 // counts from six letters on, apostrophes not counted ("dharok's" has seven, "dinh's" five). A typographic
 // apostrophe in a label is read as a plain one. test(row) is false for a row that is none. label is the
 // variant's style or tabLabel as it was given. null also when weaponRows is no list or empty.
+export function labelClass(variant) // → 'melee'|'ranged'|'magic'|null   (§8.3 step 5; F2 of section 11)
+// The one combat class a whole word of the tab label or the style names: melee; ranged, range; magic, mage.
+// null when they name none or more than one. Selection asks it only for a table whose combatClass is 'mixed'
+// or null: the weapon fill then takes only weapons of that class while one is found, and the slots the
+// lists leave open are filled for it before the class of the weapon in hand.
 
 // src/shared/setup/fill.js
 export function buildWeaponOrder(tables, resolveIds) // → WeaponOrder (holds a Map)
@@ -4070,3 +4078,4 @@ A review of the finished stage, run over the whole saved data with the three ban
 | # | Finding | What is in force now | Where |
 | --- | --- | --- | --- |
 | F1 | A table of one slot is covered in full as soon as its one weapon is found, so on every raid page the setup opened on a single-room weapon table and the boss list judged gear by it ("1 of 1 slots filled from the wiki's list"). | A gear table that lists fewer than 6 worn slots, or no body, or no legs, is a part of a setup (`isPartialTable`; of the boss pages' gear tables 57 list one or two slots and every other one six or more). `VariantSummary.partial` says so. `orderVariants` puts such tables after every other table, so neither the default variant nor `readinessVariantId` is one while the activity has a whole setup; in the boss list a stored choice that is such a table decides as little as an example does. The strip shows them after the failed-requirement group with the badge "part of a setup" (D36). This replaces rule 12 of task 10 and the first sentence of rule 12 of task 15. | `coverage.js`, `buildSetup.js`, `readiness.js`, `setupPanel.js`; 5.9, 5.10, 5.12, 5.14 |
+| F2 | Row 1 of a weapon list that names weapons of two classes (a switch behind "+", or "/ Venator bow (for souls)") made the table "mixed"; every class then competed for the weapon fill, the best ranged weapon won whatever the tab was called, and the other fills followed it (The Whisperer "Magic": Toxic blowpipe; Zulrah "Melee": Toxic blowpipe). | `combatClass` is the class of the first part of the row-1 weapon cells, and of their other parts only where no first part names a weapon. Over the 67 bosses with a setup that settles 14 of the 20 tables that were mixed or without a class (Zulrah "Melee" is melee, the Dagannoth Kings tribrid table melee, the Inferno tables ranged). Where the class stays mixed or null, `labelClass()` reads it from the tab label and the style: only weapons of that class compete for the fill while one is found (§8.3 step 5), and the open slots are filled for it. It is no label hint: it passes no listed weapon over and gives no `LABEL_MISMATCH`. This refines rule 5 of task 9 and step 5 of task 11. | `activity.js`, `weapons.js`, `select.js`; 5.9 |

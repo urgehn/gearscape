@@ -235,6 +235,42 @@ describe('golden', () => {
     expect(orderVariants(summaries).map((summary) => summary.label).slice(0, 4)).toEqual(['Ranged', 'Magic (Diary kill)', 'Magic', 'Melee']);
   });
 
+  it('Zulrah "Melee" and Doom of Mokhaiotl "Melee Punish" — a melee setup is filled with a melee weapon', () => {
+    const rangedFills = (result) => WORN_SLOTS
+      .map((slot) => [slot, result.slots[slot].reason])
+      .filter(([, why]) => why.code === 'FILL_STAT' && (why.params.cls === 'ranged' || String(why.params.metric).startsWith('ranged')))
+      .map(([slot]) => slot);
+
+    // Zulrah "Melee", row 1: "Noxious halberd + Eclipse atlatl (as a switch)". The halberd is
+    // what is worn, so the setup is a melee one. The mid bank holds neither; of its melee
+    // weapons the whip stands above the scimitar on 17 of the wiki's lists. Its blowpipe, the
+    // best ranged weapon it holds, does not compete.
+    const zulrah = setupFor('Zulrah/Strategies', 'Melee', 'mid');
+    expect(variantNamed(activity('Zulrah/Strategies'), 'Melee').combatClass).toBe('melee');
+    expect(zulrah.slots.weapon.pick).toMatchObject({ name: 'Abyssal whip', wikiRow: null });
+    expect(zulrah.slots.weapon.reason).toEqual(reason('FILL_STAT', { basis: 'wikiOrder', other: 'Dragon scimitar', lists: 17 }));
+    expect(zulrah.slots.weapon.details).toEqual([reason('OTHER_CANDIDATES', { items: ['Dragon scimitar', 'Dragon dagger'] })]);
+    // The legs, the one worn slot whose list names nothing the bank holds, follow the class:
+    // no "highest ranged attack" for Karil's leatherskirt.
+    expect(zulrah.slots.legs.pick).toMatchObject({ name: 'Proselyte cuisse', wikiRow: null });
+    expect(rangedFills(zulrah)).toEqual([]);
+    // The late bank: its melee weapons compete, not the Bow of Faerdhinen.
+    const late = setupFor('Zulrah/Strategies', 'Melee', 'late');
+    expect(late.slots.weapon.reason).toMatchObject({ code: 'FILL_STAT' });
+    expect(index().equipmentFor(late.slots.weapon.pick.ownedId).category).not.toBe('Bow');
+    expect(rangedFills(late)).toEqual([]);
+
+    // Doom of Mokhaiotl "Melee Punish" has a two-handed list without a row 1, and so no class
+    // of its own; the label names it. Every slot but the weapon is unlisted and filled for melee.
+    const punish = variantNamed(activity('Doom of Mokhaiotl/Strategies'), 'Melee Punish');
+    expect(punish).toMatchObject({ tabLabel: 'Melee Punish', combatClass: null });
+    const doom = setupFor('Doom of Mokhaiotl/Strategies', 'Melee Punish', 'mid');
+    expect(doom.slots.weapon.pick).toMatchObject({ name: 'Abyssal whip', wikiRow: null });
+    expect(doom.slots.body.pick).toMatchObject({ name: 'Fighter torso' });
+    expect(doom.slots.ring.pick).toMatchObject({ name: 'Berserker ring' });
+    expect(rangedFills(doom)).toEqual([]);
+  });
+
   it("K'ril Tsutsaroth — the default variant is \"Melee\", 8 of 11 slots, the weapon is a FILL_STAT pick", () => {
     const title = "K'ril Tsutsaroth/Strategies";
     const summaries = summariesFor(title, ofBank('mid'));

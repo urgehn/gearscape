@@ -19,6 +19,7 @@ import {
   slayerCategories,
   syntheticActivity,
   variantNamed,
+  weaponListActivity,
 } from './data.js';
 
 const ABYSSAL_WHIP = 4151;
@@ -550,6 +551,65 @@ describe('select', () => {
     expect(select(syntheticActivity({ head: ['Helm of Neitiznot'] }), holding([ABYSSAL_WHIP])).slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP });
   });
 
+  it('The Whisperer "Magic" — the label names the class where row 1 names two', () => {
+    // The weapon rows of the wiki's table: "Tumeken's shadow / Venator bow (for souls)" in row
+    // 1, staves below it, the Trident of the Swamp in row 5. The Trident of the Seas is not listed.
+    const table = weaponListActivity('The Whisperer/Strategies');
+    const [variant] = table.variants;
+    expect(variant).toMatchObject({ label: 'Magic', style: 'Magic', combatClass: 'mixed' });
+    expect(altsOf(variant.gear.slots.weapon.filter((cell) => cell.row === 1)).map((alt) => alt.ref.wikiName)).toEqual(["Tumeken's shadow", 'Venator bow']);
+    expect(altsOf(variant.gear.slots.weapon).map((alt) => alt.ref.wikiName)).not.toContain('Trident of the Seas');
+
+    // The mid bank holds none of the listed weapons, a blowpipe and a Trident of the Seas. The
+    // setup is written for Magic: only the bank's magic weapons compete for the slot.
+    const { slots } = select(table, ofBank('mid'));
+    expect(slots.weapon.pick).toMatchObject({ name: 'Trident of the Seas (full)', wikiRow: null });
+    expect(slots.weapon.reason).toEqual(reason('FILL_STAT', { basis: 'magicOrder' }));
+    expect(detail(slots.weapon, 'OTHER_CANDIDATES').params.items).not.toContain('Toxic blowpipe');
+    // The open slots are filled for Magic too: no ranged cape, boots or ring.
+    const metrics = WORN_SLOTS.map((slot) => slots[slot].reason).filter((why) => why.code === 'FILL_STAT' && why.params.basis === 'slotStat').map((why) => why.params.metric);
+    expect(metrics.length).toBeGreaterThan(5);
+    expect(metrics.filter((metric) => metric.startsWith('ranged') || metric === 'strength bonus' || metric === 'attack bonus')).toEqual([]);
+    expect(metrics).toContain('magic attack');
+    expect(slots.cape.pick?.name).not.toBe("Ava's accumulator");
+    expect(slots.ring.pick).toMatchObject({ name: 'Seers ring' });
+  });
+
+  it('a label that names a class restricts the fill only while a weapon of that class is found', () => {
+    // Row 1 names a staff and a bow as equals: the table has no class of its own.
+    const rows = { weapon: ["Tumeken's shadow / Twisted bow"] };
+    const magic = syntheticActivity(rows, { tabLabel: 'Magic' });
+    expect(magic.variants[0].combatClass).toBe('mixed');
+    const TRIDENT = 11905;
+
+    // With a trident found, the whip and the blowpipe do not compete.
+    expect(select(magic, holding([ABYSSAL_WHIP, TOXIC_BLOWPIPE, TRIDENT])).slots.weapon.pick).toMatchObject({ ownedId: TRIDENT, wikiRow: null });
+    // Without any magic weapon the label has nothing to choose among, and every class competes
+    // (amendment 8.3 step 5): the whip, which stands before a blowpipe without darts. The open
+    // slots are still filled for what the setup is written for: the Seers ring, a magic ring,
+    // not the Berserker ring (strength bonus 4).
+    const SEERS_RING = 6731;
+    const rings = [SEERS_RING, BERSERKER_RING];
+    const none = select(magic, holding([ABYSSAL_WHIP, TOXIC_BLOWPIPE, ...rings])).slots;
+    expect(none.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: null });
+    expect(none.ring.pick).toMatchObject({ ownedId: SEERS_RING, name: 'Seers ring' });
+    expect(none.ring.reason.params.metric).toMatch(/^magic /);
+
+    // A label without a class word leaves every class in, and the open slots follow the
+    // weapon in hand, as before.
+    const plain = syntheticActivity(rows, { tabLabel: 'Budget' });
+    const budget = select(plain, holding([ABYSSAL_WHIP, TOXIC_BLOWPIPE, TRIDENT, ...rings])).slots;
+    expect(budget.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP });
+    expect(budget.ring.pick).toMatchObject({ ownedId: BERSERKER_RING });
+    // A table with a class of its own does not ask the label: the tab of a melee table may be
+    // called "Ranged" (Fortis Colosseum), and a ranged weapon still fills nothing there.
+    const melee = syntheticActivity({ weapon: ['Scythe of Vitur + Twisted bow'] }, { tabLabel: 'Ranged' });
+    expect(melee.variants[0].combatClass).toBe('melee');
+    expect(select(melee, holding([ABYSSAL_WHIP, TOXIC_BLOWPIPE])).slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP });
+    // A listed weapon of the other class is still the wiki's pick: the label decides fills only.
+    expect(select(magic, holding([TWISTED_BOW, TRIDENT])).slots.weapon.pick).toMatchObject({ ownedId: TWISTED_BOW, wikiRow: 1 });
+  });
+
   it("a fill is never an item of the slot's wiki list", () => {
     const table = syntheticActivity({ weapon: ['Abyssal whip'], body: ["Karil's leathertop {only if using a crossbow}"] });
     const top = table.variants[0].gear.slots.body[0].parts[0].tiers[0].alts[0];
@@ -776,7 +836,8 @@ describe('select', () => {
       body: ["Fighter torso + Karil's leathertop"],
       legs: ["Dragon platelegs + Karil's leatherskirt"],
     });
-    expect(table.variants[0]).toMatchObject({ multiStyle: true, combatClass: 'mixed' });
+    // The class is that of the first part, which is the one worn.
+    expect(table.variants[0]).toMatchObject({ multiStyle: true, combatClass: 'ranged' });
     const { weapon, head, body, legs } = select(table, ofBank('mid')).slots;
     const named = (slot) => slot.switches.map((entry) => [entry.ref.wikiName, entry.owned]);
 

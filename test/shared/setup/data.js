@@ -318,6 +318,36 @@ export function syntheticActivity(slots, options, env = activityEnv()) {
   return deepFreeze(buildActivity(spec, env));
 }
 
+// → Activity with one table variant that holds the two weapon lists of one gear table of the
+// wiki and no other list: the weapon rows of a page that is no golden one, as the wiki wrote
+// them. The table is the first of weapon-lists.json with that page and, when given, that
+// style. It is read from its bucket cells alone, as the app reads a page whose wikitext did
+// not line up, so the variant has no tab label and is named by its style.
+export function weaponListActivity(pageName, style) {
+  const list = weaponLists().find((entry) => entry.page_name === pageName && (style === undefined || entry.style === style));
+  if (!list) throw new Error(`weapon-lists.json has no table of "${pageName}"${style === undefined ? '' : ` with the style "${style}"`}`);
+  const slots = Object.fromEntries([['weapon', list.weapon], ['2h', list['2h']]].filter(([, cells]) => cells.length > 0));
+  const page = parsePage({
+    title: pageName,
+    revid: null,
+    timestamp: null,
+    content: null,
+    tables: [{ style: list.style, slots }],
+    checkedAt: FIXTURE_NOW,
+    stale: false,
+    aligned: false,
+  });
+  const subject = subjectOf(pageName);
+  return deepFreeze(buildActivity({
+    id: `boss:${pageSlug(subject)}`,
+    kind: 'boss',
+    title: subject,
+    pages: [{ page, role: 'strategy' }],
+    monsters: [],
+    slayer: null,
+  }, activityEnv()));
+}
+
 // → SetupContext for an account, over the fixture slices and the real curated tables. `more`
 // replaces fields of the input, for a test that needs other monsters, another index or no prices.
 export function contextFor(account, more = {}) {

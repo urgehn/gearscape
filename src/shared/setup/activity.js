@@ -184,19 +184,29 @@ export function buildActivity(spec, env) {
     runePouch: pouchOf(loadout.runePouch),
   }));
 
-  // The class of a table is that of the weapons its first row names. Names that are no weapon
-  // say nothing; weapons of several classes make the table a mixed one.
+  // The class of these weapons. Names that are no weapon say nothing; weapons of several
+  // classes make a mixed one.
   function classOf(refs) {
     const classes = [...new Set(refs.map(weaponRow).filter((row) => row !== null).map((row) => weaponFacts(row).cls))];
     if (classes.length === 0) return null;
     return classes.length === 1 ? classes[0] : 'mixed';
   }
 
+  // The class of a table is that of the weapons its first row names as the weapon to wear: the
+  // first part of a cell, as the slot walk reads the lists. What stands behind a "+" is a
+  // switch ("Noxious halberd + Eclipse atlatl (as a switch)" is a melee setup). Only where no
+  // first part names a weapon are the other parts asked.
+  function tableClass(firstRow) {
+    const refsOf = (parts) => parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts.map((alt) => alt.ref)));
+    return classOf(refsOf(firstRow.flatMap((cell) => cell.parts.slice(0, 1))))
+      ?? classOf(refsOf(firstRow.flatMap((cell) => cell.parts)));
+  }
+
   function variantOf(parsed, page, role) {
     const gear = parsed.gear === null ? null : gearOf(parsed.gear);
     const loadouts = parsed.loadouts.map(loadoutOf);
     const lists = gear === null ? [] : Object.entries(gear.slots);
-    const firstRow = WEAPON_LISTS.flatMap((slot) => altsOf((gear?.slots[slot] ?? []).filter((cell) => cell.row === 1)));
+    const firstRow = WEAPON_LISTS.flatMap((slot) => (gear?.slots[slot] ?? []).filter((cell) => cell.row === 1));
     const worn = lists.filter(([slot]) => slot !== CARRIED_LIST).flatMap(([, cells]) => cells);
     const labels = [parsed.tabLabel, parsed.style];
 
@@ -211,7 +221,7 @@ export function buildActivity(spec, env) {
       headingPath: [...parsed.headingPath],
       source: role === 'generic' ? 'wikiGeneric' : 'wiki',
       // An example loadout has no rows: its class is that of the weapon it wears.
-      combatClass: gear === null ? classOf([loadouts[0]?.worn.weapon?.ref]) : classOf(firstRow.map((alt) => alt.ref)),
+      combatClass: gear === null ? classOf([loadouts[0]?.worn.weapon?.ref]) : tableClass(firstRow),
       multiStyle: worn.filter((cell) => cell.parts.length > 1).length >= MULTI_STYLE_CELLS,
       special: hasWord(variantRules?.specialWords, labels),
       requires: listOf(variantRules?.requires)

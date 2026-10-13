@@ -10,6 +10,7 @@ import {
   ammoFits,
   ammoKindOf,
   gearClass,
+  labelClass,
   labelHint,
   listedWeaponRows,
   weaponFacts,
@@ -479,5 +480,45 @@ describe('labelHint', () => {
       ['Gemstone Crab/Strategies', 'Atlatl', 'Ranged (Atlatl)'],
       ['Chaos Temple (church)/Strategies', "Dinh's bulwark", "Dinh's bulwark"],
     ]);
+  });
+});
+
+describe('labelClass', () => {
+  it('is the combat class the tab label or the style names', () => {
+    expect(labelClass({ tabLabel: 'Melee', style: 'Melee' })).toBe('melee');
+    expect(labelClass({ tabLabel: 'Ranged', style: null })).toBe('ranged');
+    expect(labelClass({ tabLabel: 'Range Nylocas Vasilias', style: null })).toBe('ranged');
+    expect(labelClass({ tabLabel: null, style: 'Magic' })).toBe('magic');
+    // Tab and style may each write it their own way: "Magic" and "Mage" are one class.
+    expect(labelClass({ tabLabel: 'Magic', style: 'Mage' })).toBe('magic');
+    expect(labelClass({ tabLabel: 'Melee Punish', style: 'Melee punish' })).toBe('melee');
+    expect(labelClass({ tabLabel: "Mage (Tumeken's shadow)", style: 'Magic' })).toBe('magic');
+    expect(labelClass({ tabLabel: 'MAGIC (Diary kill)', style: null })).toBe('magic');
+  });
+
+  it('is null for a label that names no class, or more than one', () => {
+    expect(labelClass({ tabLabel: 'Budget', style: 'Budget' })).toBeNull();
+    expect(labelClass({ tabLabel: 'Larvae', style: 'clearing Demonic larvae' })).toBeNull();
+    expect(labelClass({ tabLabel: 'Tribrid (Solo)', style: 'Tribrid (All Kings)' })).toBeNull();
+    expect(labelClass({ tabLabel: 'Max Magic & Ranged', style: null })).toBeNull();
+    expect(labelClass({ tabLabel: 'Ranged', style: 'Melee' })).toBeNull();
+    // Whole words only: a "Ranger" is no "range", and "magical" no "magic".
+    expect(labelClass({ tabLabel: 'Rangers', style: 'Magical' })).toBeNull();
+    expect(labelClass({ tabLabel: 'constructor', style: 'toString' })).toBeNull();
+    expect(labelClass({})).toBeNull();
+    expect(labelClass(null)).toBeNull();
+    expect(labelClass({ tabLabel: 7, style: ['Melee'] })).toBeNull();
+  });
+
+  it('names a class on these tables whose weapon rows name none or several', () => {
+    // The two tables of the boss pages where the label is all that says which class the setup
+    // is for: The Whisperer lists a bow "for souls" beside the staff in row 1, and Doom of
+    // Mokhaiotl "Melee punish" has no row 1 in its only weapon list.
+    const whisperer = weaponLists().find((list) => list.page_name === 'The Whisperer/Strategies');
+    expect(whisperer).toMatchObject({ style: 'Magic', tabLabel: null });
+    expect(labelClass(listVariant(whisperer))).toBe('magic');
+    const punish = activity('Doom of Mokhaiotl/Strategies').variants[2];
+    expect(punish).toMatchObject({ label: 'Melee Punish', combatClass: null });
+    expect(labelClass(punish)).toBe('melee');
   });
 });
