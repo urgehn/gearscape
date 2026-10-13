@@ -1,7 +1,59 @@
 // Preload: the only bridge between the sandboxed renderer and the main process.
-// It exposes named calls, never ipcRenderer itself.
+// It exposes named calls as window.gearscape, never ipcRenderer itself, and it
+// hands event payloads to callbacks without the IPC event object.
+//
+// The file is bundled for the sandbox: it may import electron and modules
+// that are pure JavaScript, but nothing that needs a Node built-in.
 import { contextBridge, ipcRenderer } from 'electron';
+import { CHANNELS, eventChannel } from './main/ipc.js';
+import { READY_CHANNEL } from './main/smoke.js';
+
+// A call without an argument forwards none, and a call with one forwards
+// exactly one, whatever the page passes: the handlers in main/ipc.js take one.
+const call = (channel) => () => ipcRenderer.invoke(channel);
+const callWith = (channel) => (argument) => ipcRenderer.invoke(channel, argument);
 
 contextBridge.exposeInMainWorld('gearscape', {
-  ready: () => ipcRenderer.send('gs:ready'),
+  accounts: {
+    list: call(CHANNELS.accountsList),
+    state: call(CHANNELS.accountsState),
+    select: callWith(CHANNELS.accountsSelect),
+    add: callWith(CHANNELS.accountsAdd),
+  },
+  account: {
+    get: call(CHANNELS.accountGet),
+    setManual: callWith(CHANNELS.accountSetManual),
+  },
+  sync: {
+    refresh: call(CHANNELS.syncRefresh),
+  },
+  data: {
+    status: call(CHANNELS.dataStatus),
+    refresh: call(CHANNELS.dataRefresh),
+  },
+  bank: {
+    get: call(CHANNELS.bankGet),
+  },
+  settings: {
+    get: call(CHANNELS.settingsGet),
+    set: callWith(CHANNELS.settingsSet),
+  },
+  openExternal: callWith(CHANNELS.openExternal),
+
+  // event: 'account-changed' | 'sync-status' | 'data-status'.
+  // Returns a function that ends the subscription.
+  on(event, callback) {
+    const channel = eventChannel(event);
+    // A misspelt event name would otherwise be a subscription that never fires.
+    if (channel === null) throw new TypeError(`window.gearscape.on: unknown event ${JSON.stringify(event)}`);
+    if (typeof callback !== 'function') throw new TypeError('window.gearscape.on: the callback must be a function');
+    const listener = (_ipcEvent, payload) => callback(payload);
+    ipcRenderer.on(channel, listener);
+    return () => {
+      ipcRenderer.removeListener(channel, listener);
+    };
+  },
+
+  // Tells the main process that the first render is done. Only a smoke run listens.
+  ready: () => ipcRenderer.send(READY_CHANNEL),
 });

@@ -1,0 +1,485 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  CHANNELS,
+  EVENTS,
+  EXTERNAL_HOSTS,
+  eventChannel,
+  isAllowedExternal,
+  registerIpc,
+} from '../../src/main/ipc.js';
+import { SKILL_KEYS } from '../../src/shared/skills.js';
+
+const ID = '4081562397412265031';
+const AT = 1_800_000_000_000;
+
+const skill = (level) => ({ level, xp: null, rank: null });
+const allSkills = (level) => Object.fromEntries(SKILL_KEYS.map((key) => [key, skill(level)]));
+
+function account({ skills, source = 'hiscores' } = {}) {
+  return {
+    id: ID,
+    rsn: 'Test Main',
+    mode: 'main',
+    modeSource: 'hiscores',
+    sections: skills ? { skills: { value: skills, at: AT, source } } : {},
+    manual: { owned: [], unlocks: {}, quests: {} },
+    revision: 3,
+    updatedAt: AT,
+  };
+}
+
+const STATUS = [{ name: 'prices', fetchedAt: AT, ttlMs: 300000, error: null }];
+const SETTINGS = {
+  runeliteDir: null,
+  selectedAccountId: null,
+  defaultAccountId: null,
+  lastActiveAccountId: null,
+  assumePotions: true,
+};
+
+// Registers the handlers against fakes of everything they reach. `call` invokes
+// a handler the way Electron does for the app's own window; `callFrom` lets a
+// test choose the event, to play a foreign sender.
+function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), saveFails = false } = {}) {
+  const handlers = new Map();
+  const ipcMain = {
+    handle: vi.fn((channel, handler) => {
+      if (handlers.has(channel)) throw new Error(`second handler for ${channel}`);
+      handlers.set(channel, handler);
+    }),
+  };
+
+  const state = { activeId, mode: 'auto', reason: activeId ? 'last' : 'none', online: [] };
+  const sync = {
+    state: vi.fn(() => structuredClone(state)),
+    select: vi.fn(async (id) => ({ ...state, activeId: id })),
+    addByRsn: vi.fn(async () => ({ ok: true, id: 'rsn:iron tester' })),
+    refresh: vi.fn(async () => structuredClone(state)),
+  };
+  const store = {
+    list: vi.fn(() => (stored ? [stored] : [])),
+    get: vi.fn((id) => (stored && id === stored.id ? stored : null)),
+    setManual: vi.fn(async (id, patch) => ({ ...stored, manual: { ...stored.manual, ...patch } })),
+  };
+  const order = [];
+  const datasets = {
+    status: vi.fn(() => {
+      order.push('status');
+      return STATUS;
+    }),
+    refresh: vi.fn(async () => {
+      order.push('refresh');
+    }),
+  };
+  const engines = { bank: vi.fn(async (id) => ({ accountId: id, slots: [] })) };
+  let current = { ...SETTINGS };
+  const settings = {
+    get: vi.fn(() => ({ ...current })),
+    // Like the real settings: memory first, so a failed save still changes the session.
+    set: vi.fn(async (patch) => {
+      current = { ...current, ...patch };
+      if (saveFails) throw new Error('EPERM: settings.json');
+      return { ...current };
+    }),
+  };
+  const openExternal = vi.fn(async () => {});
+
+  const ownWindow = { sender: { id: 1 } };
+  registerIpc({
+    ipcMain,
+    isTrustedSender: (event) => event === ownWindow,
+    sync,
+    store,
+    datasets,
+    engines,
+    settings,
+    openExternal,
+  });
+
+  const callFrom = (event, channel, ...args) => handlers.get(channel)(event, ...args);
+  const call = (channel, ...args) => callFrom(ownWindow, channel, ...args);
+  return { ipcMain, handlers, sync, store, datasets, engines, settings, openExternal, order, call, callFrom };
+}
+
+describe('channel names', () => {
+  it('are the ones the contract gives', () => {
+    expect(CHANNELS).toEqual({
+      accountsList: 'gs:accounts:list',
+      accountsState: 'gs:accounts:state',
+      accountsSelect: 'gs:accounts:select',
+      accountsAdd: 'gs:accounts:add',
+      accountGet: 'gs:account:get',
+      accountSetManual: 'gs:account:setManual',
+      syncRefresh: 'gs:sync:refresh',
+      dataStatus: 'gs:data:status',
+      dataRefresh: 'gs:data:refresh',
+      bankGet: 'gs:bank:get',
+      settingsGet: 'gs:settings:get',
+      settingsSet: 'gs:settings:set',
+      openExternal: 'gs:openExternal',
+    });
+    expect(EVENTS).toEqual({
+      accountChanged: 'gs:event:account-changed',
+      syncStatus: 'gs:event:sync-status',
+      dataStatus: 'gs:event:data-status',
+    });
+    expect(EXTERNAL_HOSTS).toEqual(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net']);
+  });
+
+  it('are all different', () => {
+    const all = [...Object.values(CHANNELS), ...Object.values(EVENTS)];
+
+    expect(new Set(all).size).toBe(all.length);
+  });
+});
+
+describe('eventChannel', () => {
+  it('maps the three event names to their channels', () => {
+    expect(eventChannel('account-changed')).toBe(EVENTS.accountChanged);
+    expect(eventChannel('sync-status')).toBe(EVENTS.syncStatus);
+    expect(eventChannel('data-status')).toBe(EVENTS.dataStatus);
+  });
+
+  it.each([['engines-ready'], ['accounts:list'], [''], [undefined], [null], [7]])(
+    'is null for %j, which is not an event',
+    (name) => {
+      expect(eventChannel(name)).toBeNull();
+    },
+  );
+});
+
+describe('isAllowedExternal', () => {
+  it.each([
+    ['https://oldschool.runescape.wiki/w/Vorkath', true],
+    ['https://oldschool.runescape.wiki/w/Vorkath/Strategies?action=view#Equipment', true],
+    ['https://secure.runescape.com/m=hiscore_oldschool/hiscorepersonal?user1=Test%20Main', true],
+    ['https://runelite.net/plugin-hub/show/account-data-exporter', true],
+    ['HTTPS://OldSchool.RuneScape.Wiki/w/Zulrah', true],
+    ['http://oldschool.runescape.wiki/w/Vorkath', false], // not https
+    ['https://oldschool.runescape.wiki.evil.com/w/Vorkath', false], // lookalike host
+    ['https://evil.com/oldschool.runescape.wiki', false],
+    ['https://evil.com/?next=https://oldschool.runescape.wiki/', false],
+    ['https://oldschool.runescape.wiki@evil.com/', false], // the allowed name is only the user part
+    ['https://someone@oldschool.runescape.wiki/', false], // credentials are never needed
+    ['https://oldschool.runescape.wiki:8443/', false], // only the standard port
+    ['https://oldschool.runescape.wiki./w/Vorkath', false],
+    ['https://www.runelite.net/', false], // no subdomains
+    ['https://prices.runescape.wiki/api/v2/osrs/latest', false],
+    ['https://sync.runescape.wiki/', false],
+    ['https://example.com/', false],
+    ['file:///C:/Windows/System32/calc.exe', false],
+    ['javascript:alert(1)', false],
+    ['ms-settings:privacy', false],
+    ['//oldschool.runescape.wiki/w/Vorkath', false], // no scheme
+    ['oldschool.runescape.wiki/w/Vorkath', false],
+    ['', false],
+  ])('%s -> %s', (url, allowed) => {
+    expect(isAllowedExternal(url)).toBe(allowed);
+  });
+
+  it.each([[undefined], [null], [42], [{ href: 'https://runelite.net/' }], [['https://runelite.net/']]])(
+    'refuses %j, which is not a string',
+    (value) => {
+      expect(isAllowedExternal(value)).toBe(false);
+    },
+  );
+});
+
+describe('registerIpc', () => {
+  it('registers exactly one handler per channel and nothing else', () => {
+    const { ipcMain, handlers } = setup();
+
+    expect(ipcMain.handle).toHaveBeenCalledTimes(Object.keys(CHANNELS).length);
+    expect([...handlers.keys()].sort()).toEqual(Object.values(CHANNELS).sort());
+    for (const handler of handlers.values()) expect(handler).toBeTypeOf('function');
+  });
+
+  it.each(Object.entries(CHANNELS))('%s refuses a sender that is not the app window', async (_name, channel) => {
+    const { callFrom, sync, store, datasets, engines, settings, openExternal } = setup();
+    const stranger = { sender: { id: 2 } };
+
+    await expect(callFrom(stranger, channel, 'https://runelite.net/')).rejects.toThrow('untrusted sender');
+
+    // Refused before anything was read or done.
+    for (const service of [sync, store, datasets, engines, settings]) {
+      for (const method of Object.values(service)) expect(method).not.toHaveBeenCalled();
+    }
+    expect(openExternal).not.toHaveBeenCalled();
+  });
+});
+
+describe('accounts', () => {
+  it('list gives a summary per account, not the snapshots', async () => {
+    const { call } = setup();
+
+    expect(await call(CHANNELS.accountsList)).toEqual([
+      { id: ID, rsn: 'Test Main', mode: 'main', updatedAt: AT, has: { skills: true, bank: false, quests: false } },
+    ]);
+  });
+
+  it('state gives the sync state', async () => {
+    const { call } = setup();
+
+    expect(await call(CHANNELS.accountsState)).toEqual({ activeId: ID, mode: 'auto', reason: 'last', online: [] });
+  });
+
+  it('select passes an id or null on and returns the new state', async () => {
+    const { call, sync } = setup();
+
+    expect(await call(CHANNELS.accountsSelect, 'rsn:iron tester')).toMatchObject({ activeId: 'rsn:iron tester' });
+    expect(await call(CHANNELS.accountsSelect, null)).toMatchObject({ activeId: null });
+    expect(sync.select.mock.calls).toEqual([['rsn:iron tester'], [null]]);
+  });
+
+  it.each([[undefined], [7], [true], [{ id: ID }], [[ID]]])('select refuses %j', async (value) => {
+    const { call, sync } = setup();
+
+    await expect(call(CHANNELS.accountsSelect, value)).rejects.toThrow(TypeError);
+    expect(sync.select).not.toHaveBeenCalled();
+  });
+
+  it('add passes a name on and returns the outcome', async () => {
+    const { call, sync } = setup();
+
+    expect(await call(CHANNELS.accountsAdd, 'Iron Tester')).toEqual({ ok: true, id: 'rsn:iron tester' });
+    expect(sync.addByRsn).toHaveBeenCalledWith('Iron Tester');
+  });
+
+  it.each([[undefined], [null], [7], [{ rsn: 'Iron Tester' }], [['Iron Tester']]])('add refuses %j', async (value) => {
+    const { call, sync } = setup();
+
+    await expect(call(CHANNELS.accountsAdd, value)).rejects.toThrow(TypeError);
+    expect(sync.addByRsn).not.toHaveBeenCalled();
+  });
+});
+
+describe('account:get', () => {
+  it('returns the active account with its combat and total level', async () => {
+    const stored = account({ skills: { ...allSkills(99), overall: { level: 2376, xp: 400_000_000, rank: 1234 } } });
+    const { call } = setup({ stored });
+
+    const result = await call(CHANNELS.accountGet);
+
+    expect(result.account).toEqual(stored);
+    expect(result.derived).toEqual({ combatLevel: 126, totalLevel: 2376 });
+  });
+
+  it('takes the total from the overall row when the hiscores left a skill out', async () => {
+    const skills = { ...allSkills(70), overall: { level: 1611, xp: 20_000_000, rank: 99999 } };
+    delete skills.runecraft; // unranked on the hiscores: unknown, but counted in the overall row
+    const { call } = setup({ stored: account({ skills }) });
+
+    expect((await call(CHANNELS.accountGet)).derived).toEqual({ combatLevel: 89, totalLevel: 1611 });
+  });
+
+  it('adds up the 24 skills when there is no overall row, as with the exporter', async () => {
+    const skills = { ...allSkills(50), attack: skill(60), sailing: skill(1) };
+    const { call } = setup({ stored: account({ skills, source: 'exporter' }) });
+
+    expect((await call(CHANNELS.accountGet)).derived.totalLevel).toBe(22 * 50 + 60 + 1);
+  });
+
+  it('gives no total when a skill is unknown and there is no overall row', async () => {
+    const skills = allSkills(50);
+    delete skills.sailing;
+    const { call } = setup({ stored: account({ skills, source: 'exporter' }) });
+
+    // Sailing is not a combat skill, so the combat level is still known.
+    expect((await call(CHANNELS.accountGet)).derived).toEqual({ combatLevel: 63, totalLevel: null });
+  });
+
+  it('gives no combat level when one of the seven combat skills is unknown', async () => {
+    const skills = allSkills(50);
+    delete skills.prayer;
+    const { call } = setup({ stored: account({ skills, source: 'exporter' }) });
+
+    expect((await call(CHANNELS.accountGet)).derived).toEqual({ combatLevel: null, totalLevel: null });
+  });
+
+  it('gives neither for an account without a skills section', async () => {
+    const stored = account();
+    const { call } = setup({ stored });
+
+    expect(await call(CHANNELS.accountGet)).toEqual({ account: stored, derived: { combatLevel: null, totalLevel: null } });
+  });
+
+  it('is null while there is no active account', async () => {
+    const { call, store } = setup({ activeId: null });
+
+    expect(await call(CHANNELS.accountGet)).toBeNull();
+    expect(store.get).not.toHaveBeenCalled();
+  });
+
+  it('is null when the active id is not in the store', async () => {
+    const { call } = setup({ activeId: 'rsn:gone' });
+
+    expect(await call(CHANNELS.accountGet)).toBeNull();
+  });
+});
+
+describe('account:setManual', () => {
+  it('applies the patch to the active account and returns it', async () => {
+    const { call, store } = setup();
+    const patch = { owned: [4151], quests: { 'Dragon Slayer II': 'FINISHED' } };
+
+    const result = await call(CHANNELS.accountSetManual, patch);
+
+    expect(store.setManual).toHaveBeenCalledWith(ID, patch);
+    expect(result.manual).toMatchObject(patch);
+  });
+
+  it('is null while there is no active account', async () => {
+    const { call, store } = setup({ activeId: null });
+
+    expect(await call(CHANNELS.accountSetManual, { owned: [4151] })).toBeNull();
+    expect(store.setManual).not.toHaveBeenCalled();
+  });
+
+  it.each([[undefined], [null], ['owned'], [7], [[4151]], [new Map([['owned', [4151]]])]])(
+    'refuses %j, which is not a plain object',
+    async (value) => {
+      const { call, store } = setup();
+
+      await expect(call(CHANNELS.accountSetManual, value)).rejects.toThrow(TypeError);
+      expect(store.setManual).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('sync, data and bank', () => {
+  it('sync:refresh runs a cycle and returns its state', async () => {
+    const { call, sync } = setup();
+
+    expect(await call(CHANNELS.syncRefresh)).toMatchObject({ activeId: ID });
+    expect(sync.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('data:status gives the dataset status', async () => {
+    const { call, datasets } = setup();
+
+    expect(await call(CHANNELS.dataStatus)).toEqual(STATUS);
+    expect(datasets.refresh).not.toHaveBeenCalled();
+  });
+
+  it('data:refresh refreshes every dataset and then gives the status', async () => {
+    const { call, datasets, order } = setup();
+
+    expect(await call(CHANNELS.dataRefresh, 'prices')).toEqual(STATUS);
+    expect(datasets.refresh).toHaveBeenCalledWith(); // all of them, whatever the renderer sent along
+    expect(order).toEqual(['refresh', 'status']);
+  });
+
+  it('bank:get gives the bank view of the active account', async () => {
+    const { call, engines } = setup();
+
+    expect(await call(CHANNELS.bankGet)).toEqual({ accountId: ID, slots: [] });
+    expect(engines.bank).toHaveBeenCalledWith(ID);
+  });
+
+  it('bank:get is null while there is no active account', async () => {
+    const { call, engines } = setup({ activeId: null });
+
+    expect(await call(CHANNELS.bankGet)).toBeNull();
+    expect(engines.bank).not.toHaveBeenCalled();
+  });
+});
+
+describe('settings', () => {
+  it('get gives the settings', async () => {
+    const { call } = setup();
+
+    expect(await call(CHANNELS.settingsGet)).toEqual(SETTINGS);
+  });
+
+  it('set applies the patch and returns the new settings', async () => {
+    const { call, settings } = setup();
+
+    expect(await call(CHANNELS.settingsSet, { assumePotions: false })).toEqual({ ...SETTINGS, assumePotions: false });
+    expect(settings.set).toHaveBeenCalledWith({ assumePotions: false });
+  });
+
+  it.each([
+    ['runeliteDir', 'D:\\Games\\RuneLite'],
+    ['selectedAccountId', ID],
+    ['defaultAccountId', ID],
+  ])('set starts a sync cycle when %s changes', async (key, value) => {
+    const { call, sync } = setup();
+
+    await call(CHANNELS.settingsSet, { [key]: value });
+
+    expect(sync.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('set starts no sync cycle for a setting sync does not read', async () => {
+    const { call, sync } = setup();
+
+    await call(CHANNELS.settingsSet, { assumePotions: false });
+
+    expect(sync.refresh).not.toHaveBeenCalled();
+  });
+
+  it('set starts no sync cycle when the value stays what it was', async () => {
+    const { call, sync } = setup();
+
+    await call(CHANNELS.settingsSet, { runeliteDir: null, selectedAccountId: null });
+
+    expect(sync.refresh).not.toHaveBeenCalled();
+  });
+
+  it('set does not wait for the sync cycle it starts', async () => {
+    const { call, sync } = setup();
+    sync.refresh.mockReturnValue(new Promise(() => {})); // a cycle that never ends
+
+    expect(await call(CHANNELS.settingsSet, { runeliteDir: 'D:\\Games\\RuneLite' })).toMatchObject({
+      runeliteDir: 'D:\\Games\\RuneLite',
+    });
+  });
+
+  it('set still starts the cycle when the file could not be saved, and reports the failure', async () => {
+    const { call, sync } = setup({ saveFails: true });
+
+    await expect(call(CHANNELS.settingsSet, { runeliteDir: 'D:\\Games\\RuneLite' })).rejects.toThrow('EPERM');
+    // The change is in effect for this session, so sync has to see it.
+    expect(sync.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([[undefined], [null], ['runeliteDir'], [7], [[{ assumePotions: false }]]])(
+    'set refuses %j, which is not a plain object',
+    async (value) => {
+      const { call, settings } = setup();
+
+      await expect(call(CHANNELS.settingsSet, value)).rejects.toThrow(TypeError);
+      expect(settings.set).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('openExternal', () => {
+  it('opens an allowed URL in its normalised form and returns true', async () => {
+    const { call, openExternal } = setup();
+
+    expect(await call(CHANNELS.openExternal, 'https://oldschool.runescape.wiki/w/Abyssal whip')).toBe(true);
+    expect(openExternal).toHaveBeenCalledWith('https://oldschool.runescape.wiki/w/Abyssal%20whip');
+  });
+
+  it.each([
+    ['http://oldschool.runescape.wiki/w/Vorkath'],
+    ['https://oldschool.runescape.wiki.evil.com/'],
+    ['file:///C:/Windows/System32/calc.exe'],
+    [undefined],
+    [null],
+    [{ url: 'https://runelite.net/' }],
+  ])('returns false for %j and opens nothing', async (value) => {
+    const { call, openExternal } = setup();
+
+    expect(await call(CHANNELS.openExternal, value)).toBe(false);
+    expect(openExternal).not.toHaveBeenCalled();
+  });
+
+  it('returns false when the system could not open the URL', async () => {
+    const { call, openExternal } = setup();
+    openExternal.mockRejectedValue(new Error('no application is registered for https'));
+
+    expect(await call(CHANNELS.openExternal, 'https://runelite.net/')).toBe(false);
+  });
+});

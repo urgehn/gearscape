@@ -1,14 +1,32 @@
-// Main process entry: app lifecycle, the one window, and the guards that keep
-// the renderer on the app's own page. Started with --smoke it checks its own
-// health, prints one verdict line and exits (see ./smoke.js).
+// Main process entry: app lifecycle, the one window, the guards that keep the
+// renderer on the app's own page, and the wiring of the services behind
+// window.gearscape. This is the only main module that imports electron; every
+// service gets what it needs from here as an argument. Started with --smoke the
+// app checks its own health, prints one verdict line and exits (see ./smoke.js).
+import { execFile } from 'node:child_process';
 import { rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, ipcMain, Menu, session } from 'electron';
+import { promisify } from 'node:util';
+import { app, BrowserWindow, ipcMain, Menu, net, session, shell } from 'electron';
 import squirrelStartup from 'electron-squirrel-startup';
+import { createCache } from './cache.js';
+import { createEngines } from './engines.js';
+import { createHttp, userAgent } from './http.js';
+import { eventChannel, registerIpc } from './ipc.js';
+import { createSettings } from './settings.js';
 import { READY_CHANNEL, createSmokeCheck, isSmokeRun, smokeReport } from './smoke.js';
+import { createAccountStore } from './sync/accountStore.js';
+import { createSync } from './sync/index.js';
+import { detectRuneliteWindows } from './sync/windowTitle.js';
+import { DATASETS, createDatasets } from './wiki/index.js';
+
+// Spec 5.1: one hiscores request at a time, each given 15 seconds.
+const HISCORES_TIMEOUT_MS = 15000;
 
 let mainWindow = null;
 let smokeCheck = null;
+let services = null; // { sync, datasets } once the app is ready
 
 if (isSmokeRun(process.argv, process.env)) {
   // A smoke run gets a throwaway profile: it must not touch the real one, and
@@ -32,7 +50,7 @@ if (isSmokeRun(process.argv, process.env)) {
 }
 
 // One honest User-Agent for every request the app makes, set before any window exists.
-app.userAgentFallback = `GearScape/${app.getVersion()} (OSRS account helper)`;
+app.userAgentFallback = userAgent(app.getVersion());
 
 // Forge defines the entry as a dev-server URL in development and a file URL when packaged.
 const entryUrl = new URL(MAIN_WINDOW_WEBPACK_ENTRY).href;
@@ -45,6 +63,103 @@ function isAppEntry(url) {
   } catch {
     return false;
   }
+}
+
+// IPC is answered for the app's own window only.
+function isTrustedSender(event) {
+  return mainWindow !== null && event.sender === mainWindow.webContents;
+}
+
+// Events from the services to the renderer. Without a window there is nobody
+// to tell; a view that opens later asks for the current state itself.
+function sendToWindow(event, payload) {
+  const channel = eventChannel(event);
+  if (channel === null || mainWindow === null || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send(channel, payload);
+}
+
+// What the services use to reach beyond the app's own folder. A smoke run gets
+// stand-ins, so its verdict does not depend on the network or on the RuneLite
+// installation and the accounts of whoever runs it.
+function outsideWorld() {
+  if (smokeCheck) {
+    return {
+      // The throwaway profile holds no .runelite folder: "RuneLite not found".
+      homedir: app.getPath('userData'),
+      fetchImpl: async () => {
+        throw new Error('the network is switched off in a smoke run');
+      },
+      detectWindows: async () => ({ running: false, rsns: [] }),
+    };
+  }
+  const execFileAsync = promisify(execFile);
+  return {
+    homedir: os.homedir(),
+    // Chromium's network stack, which follows the system proxy settings. By
+    // default it would also keep and send cookies; the app has no use for them.
+    fetchImpl: (url, init) => net.fetch(url, { ...init, credentials: 'omit' }),
+    detectWindows: () => detectRuneliteWindows({ execFileImpl: execFileAsync, platform: process.platform }),
+  };
+}
+
+// Local state that cannot be read must not keep the app from starting: it
+// carries on with the defaults, or without stored accounts.
+async function loadOrCarryOn(what, load) {
+  try {
+    await load();
+  } catch (error) {
+    console.error(`Could not load ${what}:`, error.code ?? error.message);
+  }
+}
+
+// Builds every service and registers the IPC handlers. Settings and accounts
+// are loaded before anything can ask for them.
+async function createServices() {
+  const userData = app.getPath('userData');
+  const { homedir, fetchImpl, detectWindows } = outsideWorld();
+  const agent = userAgent(app.getVersion());
+
+  const settings = createSettings(path.join(userData, 'settings.json'));
+  await loadOrCarryOn('the settings', () => settings.load());
+  const store = createAccountStore(path.join(userData, 'accounts'));
+  await loadOrCarryOn('the stored accounts', () => store.load());
+
+  const datasets = createDatasets({
+    http: createHttp({ fetchImpl, userAgent: agent }),
+    // Not 'cache': Chromium keeps its own 'Cache' folder in userData, and on
+    // Windows and macOS that would be the same folder.
+    cache: createCache(path.join(userData, 'wiki-cache')),
+    emit: sendToWindow,
+  });
+  const sync = createSync({
+    settings,
+    store,
+    // A client of its own, so a slow hiscores answer never holds up a wiki download.
+    http: createHttp({ fetchImpl, userAgent: agent, timeoutMs: HISCORES_TIMEOUT_MS, maxConcurrent: 1 }),
+    homedir,
+    detectWindows,
+    emit: sendToWindow,
+  });
+  const engines = createEngines({ datasets, store });
+
+  // Sync announces a switch to another account. New data for the account on
+  // screen is announced here, under the same event, so views reload on both.
+  store.onChange((account) => {
+    if (account.id === sync.state().activeId) sendToWindow('account-changed', { activeId: account.id });
+  });
+
+  registerIpc({
+    ipcMain,
+    isTrustedSender,
+    sync,
+    store,
+    datasets,
+    engines,
+    settings,
+    openExternal: (url) => shell.openExternal(url),
+  });
+
+  return { sync, datasets };
 }
 
 function createWindow() {
@@ -78,6 +193,26 @@ function createWindow() {
   mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
 }
 
+async function onReady() {
+  // The app needs no camera, microphone, location or notification permission.
+  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+  // The default menu offers Reload and DevTools, which are development tools.
+  if (app.isPackaged) Menu.setApplicationMenu(null);
+
+  // The handlers are registered before the window exists, so the page's first call is answered.
+  services = await createServices();
+  createWindow();
+  // Runs one cycle now and then one every 20 seconds.
+  services.sync.start();
+  // The wiki data is fetched in the background so the first view does not
+  // wait for it. Offline each get() gives the cached copy or null.
+  for (const name of Object.keys(DATASETS)) services.datasets.get(name).catch(() => {});
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+}
+
 function start() {
   app.on('second-instance', () => {
     if (!mainWindow) return;
@@ -87,24 +222,24 @@ function start() {
 
   if (smokeCheck) {
     ipcMain.on(READY_CHANNEL, (event) => {
-      if (mainWindow && event.sender === mainWindow.webContents) smokeCheck.ready();
+      if (isTrustedSender(event)) smokeCheck.ready();
     });
   }
 
-  app.whenReady().then(() => {
-    // The app needs no camera, microphone, location or notification permission.
-    session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
-    // The default menu offers Reload and DevTools, which are development tools.
-    if (app.isPackaged) Menu.setApplicationMenu(null);
-    createWindow();
-
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
-    });
+  app.whenReady().then(onReady).catch((error) => {
+    // Without a window the process would stay behind, invisible, and hold the
+    // single-instance lock, so the app could not be started again.
+    console.error('GearScape could not start:', error);
+    if (smokeCheck) smokeCheck.problem(`main: startup failed: ${error.stack || error}`);
+    else app.exit(1);
   });
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
+  });
+
+  app.on('will-quit', () => {
+    if (services) services.sync.stop();
   });
 }
 
