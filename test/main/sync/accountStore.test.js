@@ -1,0 +1,737 @@
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readJson, writeJsonAtomic } from '../../../src/main/jsonFile.js';
+import { createAccountStore } from '../../../src/main/sync/accountStore.js';
+
+// The store's file functions are wrapped in spies so tests can count, delay or fail disk
+// access. Unless a test says otherwise they are the real functions working in a temp folder.
+vi.mock('../../../src/main/jsonFile.js', async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, readJson: vi.fn(real.readJson), writeJsonAtomic: vi.fn(real.writeJsonAtomic) };
+});
+
+const HOUR = 60 * 60 * 1000;
+const T0 = Date.UTC(2026, 9, 12, 12, 0, 0);
+const HASH = '4821973650127784531';
+const NEGATIVE_HASH = '-7719305526684410289';
+
+const section = (source, at, value) => ({ value, at, source });
+const skills = (attack) => ({ attack: { level: attack, xp: null, rank: null } });
+const items = (...ids) => ({ items: ids.map((id) => ({ id, qty: 1 })) });
+
+let dir;
+let clock;
+let store;
+
+const newStore = () => createAccountStore(dir, { now: () => clock });
+const readAccountFile = async (name) => JSON.parse(await readFile(path.join(dir, name), 'utf8'));
+const jsonFiles = async () => (await readdir(dir)).filter((name) => name.endsWith('.json')).sort();
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), 'gearscape-accounts-'));
+  clock = T0;
+  store = newStore();
+  await store.load();
+});
+
+afterEach(async () => {
+  // back to the pass-through implementations given to vi.fn above
+  vi.mocked(readJson).mockReset();
+  vi.mocked(writeJsonAtomic).mockReset();
+  vi.restoreAllMocks();
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('load', () => {
+  it('starts empty when the folder does not exist yet', async () => {
+    const missing = createAccountStore(path.join(dir, 'not-created-yet'));
+    await expect(missing.load()).resolves.toBeUndefined();
+    expect(missing.list()).toEqual([]);
+  });
+
+  it('skips corrupt files and files that do not hold an account', async () => {
+    await store.apply({ rsn: 'Test Main', sections: { skills: section('hiscores', T0, skills(70)) } });
+    await writeFile(path.join(dir, 'rsn_truncated.json'), '{"id":"rsn:truncated","rsn":"Trunc');
+    await writeFile(path.join(dir, 'rsn_empty.json'), '');
+    await writeFile(path.join(dir, 'list.json'), '[1,2,3]');
+    await writeFile(path.join(dir, 'no-id.json'), '{"rsn":"Nobody","sections":{}}');
+    await writeFile(path.join(dir, 'notes.txt'), 'not json at all');
+    await mkdir(path.join(dir, 'folder.json'));
+
+    const second = newStore();
+    await second.load();
+
+    expect(second.list().map((account) => account.id)).toEqual(['rsn:test main']);
+  });
+
+  it('skips a file that cannot be read and still loads the others', async () => {
+    await store.apply({ rsn: 'Test Main', sections: { skills: section('hiscores', T0, skills(70)) } });
+    await store.apply({ rsn: 'Iron Tester', sections: { skills: section('hiscores', T0, skills(40)) } });
+    const { readJson: realRead } = await vi.importActual('../../../src/main/jsonFile.js');
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(readJson).mockImplementation(async (file) => {
+      if (path.basename(file) === 'rsn_iron_tester.json') {
+        throw Object.assign(new Error('resource busy or locked'), { code: 'EBUSY' });
+      }
+      return realRead(file);
+    });
+
+    const second = newStore();
+    await second.load();
+
+    expect(second.list().map((account) => account.id)).toEqual(['rsn:test main']);
+    expect(logged).toHaveBeenCalledTimes(1);
+    // the log names the fault, not the file content
+    expect(logged.mock.calls[0]).toEqual(['Could not read an account file:', 'EBUSY']);
+  });
+
+  it('builds the map from the id stored in each file, not from the file name', async () => {
+    const stored = {
+      id: HASH,
+      rsn: 'Test Main',
+      mode: 'ironman',
+      modeSource: 'exporter',
+      sections: { bank: section('exporter', T0, items(4151)) },
+      manual: { owned: [11802], unlocks: {}, quests: {} },
+      revision: 7,
+      updatedAt: T0,
+    };
+    await writeFile(path.join(dir, 'renamed-by-hand.json'), JSON.stringify(stored));
+
+    const second = newStore();
+    await second.load();
+
+    expect(second.get(HASH)).toEqual(stored);
+    expect(second.get('renamed-by-hand')).toBeNull();
+  });
+
+  it('fills in what an incomplete account file lacks', async () => {
+    await writeFile(
+      path.join(dir, 'old.json'),
+      JSON.stringify({ id: 'rsn:iron tester', rsn: 'Iron Tester', sections: { bank: { value: null }, skills: 7 } }),
+    );
+
+    const second = newStore();
+    await second.load();
+
+    expect(second.get('rsn:iron tester')).toEqual({
+      id: 'rsn:iron tester',
+      rsn: 'Iron Tester',
+      mode: 'unknown',
+      modeSource: null,
+      sections: {},
+      manual: { owned: [], unlocks: {}, quests: {} },
+      revision: 0,
+      updatedAt: 0,
+    });
+  });
+
+  it('keeps the higher revision when two files hold the same id', async () => {
+    const base = { id: HASH, rsn: 'Test Main', sections: {}, manual: { owned: [], unlocks: {}, quests: {} } };
+    await writeFile(path.join(dir, 'a-copy.json'), JSON.stringify({ ...base, revision: 9, updatedAt: T0 }));
+    await writeFile(path.join(dir, `${HASH}.json`), JSON.stringify({ ...base, revision: 4, updatedAt: T0 - HOUR }));
+    await writeFile(path.join(dir, 'z-copy.json'), JSON.stringify({ ...base, revision: 2, updatedAt: T0 - 2 * HOUR }));
+
+    const second = newStore();
+    await second.load();
+
+    expect(second.list()).toHaveLength(1);
+    expect(second.get(HASH).revision).toBe(9);
+  });
+});
+
+describe('resolveId', () => {
+  it('returns the accountHash, whether that account exists or not', async () => {
+    await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: {} });
+
+    expect(store.resolveId({ accountHash: HASH, rsn: 'Renamed Since' })).toBe(HASH);
+    expect(store.resolveId({ accountHash: NEGATIVE_HASH, rsn: 'Test Main' })).toBe(NEGATIVE_HASH);
+    expect(store.resolveId({ accountHash: NEGATIVE_HASH })).toBe(NEGATIVE_HASH);
+  });
+
+  it('finds an existing account by name when no hash is given', async () => {
+    await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: {} });
+
+    expect(store.resolveId({ rsn: 'test_main' })).toBe(HASH);
+    expect(store.resolveId({ accountHash: null, rsn: 'TEST-MAIN' })).toBe(HASH);
+  });
+
+  it('makes an rsn: id from the normalised name for an unknown player', () => {
+    expect(store.resolveId({ rsn: 'Iron_Tester' })).toBe('rsn:iron tester');
+  });
+
+  it('throws a TypeError when neither a hash nor a name identifies the account', () => {
+    expect(() => store.resolveId({})).toThrow(TypeError);
+    expect(() => store.resolveId({ accountHash: '', rsn: '  ' })).toThrow(TypeError);
+    expect(() => store.resolveId({ accountHash: 4821973650127784531 })).toThrow(TypeError);
+  });
+});
+
+describe('apply', () => {
+  it('rejects with a TypeError when the partial names no account', async () => {
+    await expect(store.apply({ sections: { skills: section('hiscores', T0, skills(70)) } })).rejects.toThrow(TypeError);
+    await expect(store.apply(undefined)).rejects.toThrow(TypeError);
+    expect(store.list()).toEqual([]);
+    expect(await jsonFiles()).toEqual([]);
+  });
+
+  it('creates an account for a new name and writes it under an encoded file name', async () => {
+    const result = await store.apply({
+      rsn: 'Test Main',
+      sections: { skills: section('hiscores', T0 - 5, skills(70)) },
+    });
+
+    expect(result).toEqual({
+      changed: true,
+      account: {
+        id: 'rsn:test main',
+        rsn: 'Test Main',
+        mode: 'unknown',
+        modeSource: null,
+        sections: { skills: section('hiscores', T0 - 5, skills(70)) },
+        manual: { owned: [], unlocks: {}, quests: {} },
+        revision: 1,
+        updatedAt: T0,
+      },
+    });
+    expect(store.get('rsn:test main')).toEqual(result.account);
+    expect(await jsonFiles()).toEqual(['rsn_test_main.json']);
+    expect(await readAccountFile('rsn_test_main.json')).toEqual(result.account);
+  });
+
+  it('uses the accountHash as id and file name, including a leading minus', async () => {
+    const result = await store.apply({ accountHash: NEGATIVE_HASH, rsn: 'Iron Tester', sections: {} });
+
+    expect(result.account.id).toBe(NEGATIVE_HASH);
+    expect(result.account.rsn).toBe('Iron Tester');
+    expect(await jsonFiles()).toEqual([`${NEGATIVE_HASH}.json`]);
+  });
+
+  it('counts creating an account as a change even when the partial carries no data', async () => {
+    const result = await store.apply({ accountHash: HASH, sections: {} });
+
+    expect(result.changed).toBe(true);
+    expect(result.account.revision).toBe(1);
+    expect(result.account.rsn).toBe('');
+    expect(await jsonFiles()).toEqual([`${HASH}.json`]);
+  });
+
+  it('review focus 4: five spellings from three sources end up in one account', async () => {
+    const spellings = ['Test_Main', 'test main', 'TEST-MAIN', 'Test\u00a0Main', '  test   main '];
+
+    // hiscores lookup typed with an underscore, Quest Helper data read without an account
+    // hash, and the exporter reporting the in-game name with a non-breaking space
+    await store.apply({ rsn: spellings[0], sections: { skills: section('hiscores', T0, skills(70)) } });
+    await store.apply({ rsn: spellings[1], sections: { bank: section('questhelper', T0, items(4151)) } });
+    await store.apply({
+      rsn: spellings[3],
+      mode: 'main',
+      modeSource: 'exporter',
+      sections: { equipment: section('exporter', T0, items(1215)) },
+    });
+
+    expect(store.list()).toHaveLength(1);
+    const [account] = store.list();
+    expect(account.id).toBe('rsn:test main');
+    expect(account.rsn).toBe('Test Main');
+    expect(Object.keys(account.sections).sort()).toEqual(['bank', 'equipment', 'skills']);
+    for (const spelling of spellings) {
+      expect(store.resolveId({ rsn: spelling })).toBe('rsn:test main');
+      expect(store.findByRsn(spelling)).toBe(account);
+    }
+    expect(await jsonFiles()).toEqual(['rsn_test_main.json']);
+  });
+
+  it('review focus 4: the spellings still meet once RuneLite supplies the account hash', async () => {
+    await store.apply({ rsn: 'Test_Main', sections: { skills: section('hiscores', T0, skills(70)) } });
+    await store.apply({
+      accountHash: HASH,
+      rsn: 'Test Main',
+      sections: { bank: section('questhelper', T0, items(4151)) },
+    });
+    await store.apply({ rsn: 'Test\u00a0Main', sections: { equipment: section('exporter', T0, items(1215)) } });
+    await store.apply({ rsn: 'TEST-MAIN', sections: { activities: section('hiscores', T0, { Zulrah: 12 }) } });
+
+    expect(store.list()).toHaveLength(1);
+    expect(store.list()[0].id).toBe(HASH);
+    expect(Object.keys(store.get(HASH).sections).sort()).toEqual(['activities', 'bank', 'equipment', 'skills']);
+    expect(await jsonFiles()).toEqual([`${HASH}.json`]);
+  });
+
+  it('review focus 2: an exporter snapshot with an unloaded bank leaves the known bank alone', async () => {
+    await store.apply({ rsn: 'Test Main', sections: { bank: section('exporter', T0 - HOUR, items(4151, 11802)) } });
+
+    // loaded: false makes the exporter adapter leave the bank section out of its partial
+    const result = await store.apply({
+      rsn: 'Test Main',
+      mode: 'main',
+      modeSource: 'exporter',
+      sections: { skills: section('exporter', T0, skills(80)), inventory: section('exporter', T0, items(385)) },
+    });
+
+    expect(result.changed).toBe(true);
+    expect(result.account.sections.bank).toEqual(section('exporter', T0 - HOUR, items(4151, 11802)));
+    expect((await readAccountFile('rsn_test_main.json')).sections.bank).toEqual(
+      section('exporter', T0 - HOUR, items(4151, 11802)),
+    );
+  });
+
+  it('review focus 2: data lands on the account named in the partial', async () => {
+    await store.apply({
+      accountHash: HASH,
+      rsn: 'Test Main',
+      sections: { bank: section('exporter', T0, items(4151)) },
+    });
+    await store.apply({ rsn: 'Iron Tester', sections: { skills: section('hiscores', T0, skills(40)) } });
+    const mainBefore = store.get(HASH);
+
+    await store.apply({ rsn: 'Iron Tester', sections: { bank: section('exporter', T0, items(1215)) } });
+
+    expect(store.get(HASH)).toBe(mainBefore);
+    expect(store.get('rsn:iron tester').sections.bank.value).toEqual(items(1215));
+  });
+
+  it('applies the section preference rules of the shared merge', async () => {
+    await store.apply({ rsn: 'Test Main', sections: { skills: section('exporter', T0 - HOUR, skills(75)) } });
+
+    const result = await store.apply({ rsn: 'Test Main', sections: { skills: section('hiscores', T0, skills(74)) } });
+
+    expect(result.changed).toBe(false);
+    expect(store.get('rsn:test main').sections.skills.source).toBe('exporter');
+  });
+
+  it('does not write or raise the revision when nothing changed', async () => {
+    const partial = { rsn: 'Test Main', sections: { skills: section('hiscores', T0, skills(70)) } };
+    const first = await store.apply(partial);
+    const writes = vi.mocked(writeJsonAtomic).mock.calls.length;
+    clock = T0 + HOUR;
+
+    const second = await store.apply(structuredClone(partial));
+
+    expect(second.changed).toBe(false);
+    expect(second.account).toBe(first.account);
+    expect(second.account.revision).toBe(1);
+    expect(vi.mocked(writeJsonAtomic).mock.calls.length).toBe(writes);
+  });
+
+  it('raises the revision by one for every change', async () => {
+    await store.apply({ rsn: 'Test Main', sections: { skills: section('hiscores', T0, skills(70)) } });
+    clock = T0 + HOUR;
+    const result = await store.apply({
+      rsn: 'Test Main',
+      sections: { skills: section('hiscores', clock, skills(71)) },
+    });
+
+    expect(result.account.revision).toBe(2);
+    expect(result.account.updatedAt).toBe(T0 + HOUR);
+  });
+});
+
+describe('merging an rsn: account into its hash account', () => {
+  async function seedRsnAccount() {
+    await store.apply({
+      rsn: 'Test_Main',
+      mode: 'ironman',
+      modeSource: 'hiscores',
+      sections: {
+        skills: section('hiscores', T0 - HOUR, skills(70)),
+        activities: section('hiscores', T0 - HOUR, { Zulrah: 12 }),
+      },
+    });
+    await store.setManual('rsn:test main', {
+      owned: [4151, 11802],
+      unlocks: { piety: true, rigour: true },
+      quests: { 'Dragon Slayer I': 'FINISHED', 'Monkey Madness I': 'IN_PROGRESS' },
+    });
+  }
+
+  it('moves sections, mode and manual entries to a new hash account and deletes the rsn: file', async () => {
+    await seedRsnAccount();
+    expect(await jsonFiles()).toEqual(['rsn_test_main.json']);
+    clock = T0 + 1000;
+
+    const result = await store.apply({
+      accountHash: HASH,
+      rsn: 'Test Main',
+      sections: { bank: section('questhelper', T0, items(4151)) },
+    });
+
+    expect(result.changed).toBe(true);
+    expect(result.absorbedId).toBe('rsn:test main');
+    expect(result.account).toEqual({
+      id: HASH,
+      rsn: 'Test Main',
+      mode: 'ironman',
+      modeSource: 'hiscores',
+      sections: {
+        skills: section('hiscores', T0 - HOUR, skills(70)),
+        activities: section('hiscores', T0 - HOUR, { Zulrah: 12 }),
+        bank: section('questhelper', T0, items(4151)),
+      },
+      manual: {
+        owned: [4151, 11802],
+        unlocks: { piety: true, rigour: true },
+        quests: { 'Dragon Slayer I': 'FINISHED', 'Monkey Madness I': 'IN_PROGRESS' },
+      },
+      revision: 1,
+      updatedAt: T0 + 1000,
+    });
+    expect(store.get('rsn:test main')).toBeNull();
+    expect(store.list().map((account) => account.id)).toEqual([HASH]);
+    expect(await jsonFiles()).toEqual([`${HASH}.json`]);
+    expect(await readAccountFile(`${HASH}.json`)).toEqual(result.account);
+  });
+
+  it('folds into an existing hash account by section preference, with the hash account winning ties', async () => {
+    await store.apply({
+      accountHash: HASH,
+      mode: 'main',
+      modeSource: 'exporter',
+      sections: { skills: section('exporter', T0 - 2 * HOUR, skills(75)) },
+    });
+    await store.setManual(HASH, {
+      owned: [11802, 6570],
+      unlocks: { piety: false },
+      quests: { 'Dragon Slayer I': 'IN_PROGRESS' },
+    });
+    await seedRsnAccount();
+    expect(store.list()).toHaveLength(2);
+
+    const result = await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: {} });
+    const merged = result.account;
+
+    // fresh exporter skills beat the newer hiscores skills of the rsn: account
+    expect(merged.sections.skills).toEqual(section('exporter', T0 - 2 * HOUR, skills(75)));
+    expect(merged.sections.activities).toEqual(section('hiscores', T0 - HOUR, { Zulrah: 12 }));
+    expect(merged.mode).toBe('main');
+    expect(merged.modeSource).toBe('exporter');
+    expect(merged.manual).toEqual({
+      owned: [4151, 6570, 11802],
+      unlocks: { piety: false, rigour: true },
+      quests: { 'Dragon Slayer I': 'IN_PROGRESS', 'Monkey Madness I': 'IN_PROGRESS' },
+    });
+    expect(merged.revision).toBe(3);
+    expect(store.list().map((account) => account.id)).toEqual([HASH]);
+    expect(await jsonFiles()).toEqual([`${HASH}.json`]);
+  });
+
+  // The state a crash leaves behind when it hits after the merged account was written
+  // and before the rsn: file was deleted: both files exist.
+  async function storeLoadedWithLeftover() {
+    await seedRsnAccount();
+    await writeFile(
+      path.join(dir, `${HASH}.json`),
+      JSON.stringify({ id: HASH, rsn: 'Test Main', sections: {}, revision: 3, updatedAt: T0 }),
+    );
+    const second = newStore();
+    await second.load();
+    expect(second.list()).toHaveLength(2);
+    return second;
+  }
+
+  it('survives a crash between the two files: the next hash sync merges the leftover', async () => {
+    const second = await storeLoadedWithLeftover();
+    // with both on file, a name lookup prefers the account that has a stable id
+    expect(second.findByRsn('test main').id).toBe(HASH);
+
+    await second.apply({ accountHash: HASH, rsn: 'Test Main', sections: {} });
+
+    expect(second.list().map((account) => account.id)).toEqual([HASH]);
+    expect(second.get(HASH).manual.owned).toEqual([4151, 11802]);
+    expect(await jsonFiles()).toEqual([`${HASH}.json`]);
+  });
+
+  it('also merges the leftover when a name-only partial reaches the hash account', async () => {
+    const second = await storeLoadedWithLeftover();
+
+    const result = await second.apply({ rsn: 'test_main', sections: { skills: section('hiscores', T0, skills(71)) } });
+
+    expect(result.account.id).toBe(HASH);
+    expect(result.absorbedId).toBe('rsn:test main');
+    expect(result.account.sections.skills.value).toEqual(skills(71));
+    expect(result.account.sections.activities.value).toEqual({ Zulrah: 12 });
+    expect(second.list().map((account) => account.id)).toEqual([HASH]);
+    expect(await jsonFiles()).toEqual([`${HASH}.json`]);
+  });
+
+  it('does not merge accounts whose names differ', async () => {
+    await store.apply({ rsn: 'Iron Tester', sections: { skills: section('hiscores', T0, skills(40)) } });
+
+    const result = await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: {} });
+
+    expect(result.absorbedId).toBeUndefined();
+    expect(store.list().map((account) => account.id).sort()).toEqual([HASH, 'rsn:iron tester'].sort());
+  });
+
+  it('deletes the rsn: file only after a write of it that was still in flight', async () => {
+    const { writeJsonAtomic: realWrite } = await vi.importActual('../../../src/main/jsonFile.js');
+    vi.mocked(writeJsonAtomic).mockImplementation(async (file, value) => {
+      // make the rsn: write slow so the merge is queued while it is still running
+      if (path.basename(file).startsWith('rsn_')) await new Promise((resolve) => setTimeout(resolve, 30));
+      await realWrite(file, value);
+    });
+
+    await Promise.all([
+      store.apply({ rsn: 'Test Main', sections: { skills: section('hiscores', T0, skills(70)) } }),
+      store.apply({ accountHash: HASH, rsn: 'Test Main', sections: { bank: section('questhelper', T0, items(4151)) } }),
+    ]);
+
+    expect(await jsonFiles()).toEqual([`${HASH}.json`]);
+    expect(Object.keys(store.get(HASH).sections).sort()).toEqual(['bank', 'skills']);
+  });
+});
+
+describe('persistence', () => {
+  it('round-trips accounts through a second store instance', async () => {
+    await store.apply({
+      accountHash: HASH,
+      rsn: 'Test Main',
+      mode: 'ironman',
+      modeSource: 'exporter',
+      sections: {
+        skills: section('exporter', T0, skills(80)),
+        bank: section('exporter', T0 - HOUR, items(4151, 11802)),
+        slayer: section('runelite', T0, {
+          task: 'Abyssal demons',
+          amount: 120,
+          initialAmount: 150,
+          location: null,
+          points: 480,
+          streak: 31,
+        }),
+      },
+    });
+    await store.setManual(HASH, { owned: [6570], unlocks: { piety: true }, quests: { 'Dragon Slayer I': 'FINISHED' } });
+    clock = T0 + HOUR;
+    await store.apply({ rsn: 'Iron Tester', sections: { skills: section('hiscores', clock, skills(40)) } });
+
+    const second = newStore();
+    expect(second.list()).toEqual([]);
+    await second.load();
+
+    expect(second.get(HASH)).toEqual(store.get(HASH));
+    expect(second.get('rsn:iron tester')).toEqual(store.get('rsn:iron tester'));
+    expect(second.list()).toEqual(store.list());
+    expect(second.resolveId({ rsn: 'test_main' })).toBe(HASH);
+  });
+
+  it('lists accounts by most recent change first', async () => {
+    await store.apply({ rsn: 'Test Main', sections: {} });
+    clock = T0 + 2 * HOUR;
+    await store.apply({ rsn: 'Iron Tester', sections: {} });
+    clock = T0 + HOUR;
+    await store.apply({ accountHash: NEGATIVE_HASH, rsn: 'Third Tester', sections: {} });
+
+    expect(store.list().map((account) => account.rsn)).toEqual(['Iron Tester', 'Third Tester', 'Test Main']);
+  });
+
+  it('returns null for an account it does not know', () => {
+    expect(store.get('rsn:nobody')).toBeNull();
+    expect(store.findByRsn('Nobody')).toBeNull();
+    expect(store.findByRsn('')).toBeNull();
+  });
+
+  it('serialises writes of one account so quick apply() calls cannot interleave', async () => {
+    const { writeJsonAtomic: realWrite } = await vi.importActual('../../../src/main/jsonFile.js');
+    const inFlight = new Set();
+    const written = [];
+    let overlaps = 0;
+    vi.mocked(writeJsonAtomic).mockImplementation(async (file, value) => {
+      if (inFlight.has(file)) overlaps += 1;
+      inFlight.add(file);
+      // the first write is the slowest, so unordered writes would finish in the wrong order
+      await new Promise((resolve) => setTimeout(resolve, 20 - 5 * value.revision));
+      await realWrite(file, value);
+      written.push(value.revision);
+      inFlight.delete(file);
+    });
+
+    const levelUp = (step) => ({
+      accountHash: HASH,
+      rsn: 'Test Main',
+      sections: { skills: section('hiscores', T0 + step, skills(69 + step)) },
+    });
+    const results = await Promise.all([store.apply(levelUp(1)), store.apply(levelUp(2)), store.apply(levelUp(3))]);
+
+    expect(overlaps).toBe(0);
+    expect(written).toEqual([1, 2, 3]);
+    expect(results.map((result) => result.account.revision)).toEqual([1, 2, 3]);
+    expect((await readAccountFile(`${HASH}.json`)).sections.skills.value).toEqual(skills(72));
+    expect(await readdir(dir)).toEqual([`${HASH}.json`]);
+  });
+
+  it('keeps the change in memory when a write fails, and the next write goes through', async () => {
+    const seen = [];
+    store.onChange((account) => seen.push(account.revision));
+    vi.mocked(writeJsonAtomic).mockRejectedValueOnce(Object.assign(new Error('disk full'), { code: 'ENOSPC' }));
+
+    await expect(
+      store.apply({ rsn: 'Test Main', sections: { skills: section('hiscores', T0, skills(70)) } }),
+    ).rejects.toThrow('disk full');
+
+    expect(store.get('rsn:test main').sections.skills.value).toEqual(skills(70));
+    expect(seen).toEqual([1]);
+    expect(await jsonFiles()).toEqual([]);
+
+    await store.apply({ rsn: 'Test Main', sections: { bank: section('questhelper', T0, items(4151)) } });
+
+    const onDisk = await readAccountFile('rsn_test_main.json');
+    expect(onDisk.revision).toBe(2);
+    expect(Object.keys(onDisk.sections).sort()).toEqual(['bank', 'skills']);
+  });
+});
+
+describe('onChange', () => {
+  it('fires with the saved account only when something changed', async () => {
+    const seen = [];
+    store.onChange((account) => seen.push(account));
+    const partial = { rsn: 'Test Main', sections: { skills: section('hiscores', T0, skills(70)) } };
+
+    const first = await store.apply(partial);
+    await store.apply(structuredClone(partial));
+    await store.apply({ rsn: 'Test Main', sections: { skills: section('hiscores', T0 - HOUR, skills(60)) } });
+
+    expect(seen).toEqual([first.account]);
+    expect(await readAccountFile('rsn_test_main.json')).toEqual(seen[0]);
+  });
+
+  it('stops calling a listener after it unsubscribes', async () => {
+    const listener = vi.fn();
+    const unsubscribe = store.onChange(listener);
+    await store.apply({ rsn: 'Test Main', sections: {} });
+    unsubscribe();
+    await store.apply({ rsn: 'Test Main', sections: { skills: section('hiscores', T0, skills(70)) } });
+
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps going when a listener throws', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const second = vi.fn();
+    store.onChange(() => {
+      throw new Error('listener bug');
+    });
+    store.onChange(second);
+
+    const result = await store.apply({ rsn: 'Test Main', sections: {} });
+
+    expect(result.changed).toBe(true);
+    expect(second).toHaveBeenCalledWith(result.account);
+    expect(logged).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('setManual', () => {
+  beforeEach(async () => {
+    await store.apply({
+      accountHash: HASH,
+      rsn: 'Test Main',
+      sections: { skills: section('hiscores', T0, skills(70)) },
+    });
+  });
+
+  it('returns null for an unknown account', async () => {
+    await expect(store.setManual('rsn:nobody', { owned: [4151] })).resolves.toBeNull();
+  });
+
+  it('stores valid entries, bumps the revision, persists and notifies', async () => {
+    const listener = vi.fn();
+    store.onChange(listener);
+    clock = T0 + HOUR;
+
+    const account = await store.setManual(HASH, {
+      owned: [11802, 4151],
+      unlocks: { piety: true, rigour: false },
+      quests: { 'Dragon Slayer I': 'FINISHED' },
+    });
+
+    expect(account.manual).toEqual({
+      owned: [4151, 11802],
+      unlocks: { piety: true, rigour: false },
+      quests: { 'Dragon Slayer I': 'FINISHED' },
+    });
+    expect(account.revision).toBe(2);
+    expect(account.updatedAt).toBe(T0 + HOUR);
+    expect(account.sections.skills.value).toEqual(skills(70));
+    expect(store.get(HASH)).toBe(account);
+    expect(await readAccountFile(`${HASH}.json`)).toEqual(account);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(account);
+  });
+
+  it('drops invalid entries', async () => {
+    const account = await store.setManual(HASH, {
+      owned: [4151, 4151, '11802', -1, 0, 1.5, null, Number.NaN, 6570],
+      unlocks: { piety: true, rigour: 'yes', augury: 1, preserve: null, chivalry: false },
+      quests: {
+        'Dragon Slayer I': 'FINISHED',
+        'Monkey Madness I': 'IN_PROGRESS',
+        'Cook\'s Assistant': 'NOT_STARTED',
+        'Desert Treasure I': 'finished',
+        'Lost City': true,
+      },
+      notes: 'ignored',
+    });
+
+    expect(account.manual).toEqual({
+      owned: [4151, 6570],
+      unlocks: { piety: true, chivalry: false },
+      quests: {
+        'Dragon Slayer I': 'FINISHED',
+        'Monkey Madness I': 'IN_PROGRESS',
+        'Cook\'s Assistant': 'NOT_STARTED',
+      },
+    });
+    expect(Object.keys(account.manual).sort()).toEqual(['owned', 'quests', 'unlocks']);
+  });
+
+  it('replaces only the keys the patch contains', async () => {
+    await store.setManual(HASH, { owned: [4151], unlocks: { piety: true }, quests: { 'Dragon Slayer I': 'FINISHED' } });
+
+    const account = await store.setManual(HASH, { owned: [11802] });
+
+    expect(account.manual).toEqual({
+      owned: [11802],
+      unlocks: { piety: true },
+      quests: { 'Dragon Slayer I': 'FINISHED' },
+    });
+    expect(account.revision).toBe(3);
+  });
+
+  it('can clear a key with an empty value', async () => {
+    await store.setManual(HASH, { owned: [4151], unlocks: { piety: true } });
+
+    const account = await store.setManual(HASH, { owned: [], unlocks: {} });
+
+    expect(account.manual).toEqual({ owned: [], unlocks: {}, quests: {} });
+  });
+
+  it('changes nothing when the patch has no usable key', async () => {
+    const listener = vi.fn();
+    store.onChange(listener);
+    const before = store.get(HASH);
+
+    const useless = [{}, null, 'owned', [4151], { owned: '4151', unlocks: [], quests: 'FINISHED' }, { notes: 'x' }];
+    for (const patch of useless) {
+      expect(await store.setManual(HASH, patch)).toBe(before);
+    }
+
+    expect(store.get(HASH).revision).toBe(1);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('is kept when sync data arrives afterwards', async () => {
+    await store.setManual(HASH, { owned: [4151] });
+
+    const result = await store.apply({
+      accountHash: HASH,
+      rsn: 'Test Main',
+      sections: { bank: section('questhelper', T0, items(1215)) },
+    });
+
+    expect(result.account.manual.owned).toEqual([4151]);
+    expect(result.account.revision).toBe(3);
+  });
+});

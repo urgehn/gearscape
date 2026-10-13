@@ -1,0 +1,229 @@
+// Account snapshots on disk: one JSON file per account in `dir`, an in-memory map as the
+// working copy, and change notifications. The merge rules themselves live in shared/account.js.
+// Accounts handed out by this store are shared objects: treat them as read-only.
+
+import { readdir, rm } from 'node:fs/promises';
+import path from 'node:path';
+import { applyPartial, emptyAccount, normaliseRsn } from '../../shared/account.js';
+import { readJson, writeJsonAtomic } from '../jsonFile.js';
+
+const RSN_PREFIX = 'rsn:';
+const QUEST_STATES = new Set(['NOT_STARTED', 'IN_PROGRESS', 'FINISHED']);
+
+const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const byNumber = (a, b) => a - b;
+
+// Keeps the well-formed parts of a manual patch. A key that is missing or of the wrong
+// type is left out of the result, so it does not replace what is already stored.
+function cleanManual(patch) {
+  const clean = {};
+  if (!isPlainObject(patch)) return clean;
+  if (Array.isArray(patch.owned)) {
+    const ids = patch.owned.filter((id) => Number.isSafeInteger(id) && id > 0);
+    clean.owned = [...new Set(ids)].sort(byNumber);
+  }
+  if (isPlainObject(patch.unlocks)) {
+    clean.unlocks = Object.fromEntries(
+      Object.entries(patch.unlocks).filter(([, done]) => typeof done === 'boolean'),
+    );
+  }
+  if (isPlainObject(patch.quests)) {
+    clean.quests = Object.fromEntries(
+      Object.entries(patch.quests).filter(([, state]) => QUEST_STATES.has(state)),
+    );
+  }
+  return clean;
+}
+
+// Rebuilds an account from file content. Returns null for anything that is not an account
+// and fills in fields that an incomplete file lacks, so the rest of the app can rely on the shape.
+function revive(raw) {
+  if (!isPlainObject(raw) || typeof raw.id !== 'string' || raw.id === '') return null;
+  const account = emptyAccount(raw.id, raw.rsn);
+  if (typeof raw.mode === 'string') account.mode = raw.mode;
+  if (raw.modeSource === 'exporter' || raw.modeSource === 'hiscores') account.modeSource = raw.modeSource;
+  if (isPlainObject(raw.sections)) {
+    for (const [name, section] of Object.entries(raw.sections)) {
+      const usable =
+        isPlainObject(section) &&
+        typeof section.source === 'string' &&
+        Number.isFinite(section.at) &&
+        section.value !== undefined &&
+        section.value !== null;
+      if (usable) account.sections[name] = section;
+    }
+  }
+  Object.assign(account.manual, cleanManual(raw.manual));
+  if (Number.isSafeInteger(raw.revision) && raw.revision >= 0) account.revision = raw.revision;
+  if (Number.isFinite(raw.updatedAt)) account.updatedAt = raw.updatedAt;
+  return account;
+}
+
+// Folds an `rsn:` account into the hash account that turned out to be the same player.
+// Sections go through the normal preference rules; manual entries are combined and the
+// hash account's own entries win where both have one.
+function absorb(target, shadow, at) {
+  const carried = { sections: shadow.sections };
+  if (target.mode === 'unknown') {
+    carried.mode = shadow.mode;
+    carried.modeSource = shadow.modeSource;
+  }
+  const { account } = applyPartial(target, carried, at);
+  return {
+    ...account,
+    manual: {
+      owned: [...new Set([...account.manual.owned, ...shadow.manual.owned])].sort(byNumber),
+      unlocks: { ...shadow.manual.unlocks, ...account.manual.unlocks },
+      quests: { ...shadow.manual.quests, ...account.manual.quests },
+    },
+  };
+}
+
+export function createAccountStore(dir, { now = Date.now } = {}) {
+  let accounts = new Map(); // id -> Account
+  const listeners = new Set();
+  const chains = new Map(); // id -> the last disk job queued for that account
+
+  // Ids are decimal hashes (possibly negative) or `rsn:<name>`; anything else in them is
+  // replaced so the id is always a legal file name. The real id is stored inside the file.
+  const fileFor = (id) => path.join(dir, `${id.replace(/[^A-Za-z0-9_-]/g, '_')}.json`);
+
+  // Runs `task` after every disk job already queued for these ids. Snapshots of one account
+  // reach the disk in revision order, and a file is never deleted while a write of it is running.
+  function enqueue(ids, task) {
+    const run = Promise.all(ids.map((id) => chains.get(id))).then(() => task());
+    const tail = run.catch(() => {}); // a failed job must not block the ones behind it
+    for (const id of ids) chains.set(id, tail);
+    tail.then(() => {
+      for (const id of ids) if (chains.get(id) === tail) chains.delete(id);
+    });
+    return run;
+  }
+
+  function notify(account) {
+    for (const listener of [...listeners]) {
+      try {
+        listener(account);
+      } catch (error) {
+        console.error('Account change listener failed:', error);
+      }
+    }
+  }
+
+  // The map is changed synchronously by the callers; only the disk work is queued. Listeners
+  // hear about the change even when the write fails, because memory already holds it.
+  async function persist(account, ids, task) {
+    accounts.set(account.id, account);
+    try {
+      await enqueue(ids, task);
+    } finally {
+      notify(account);
+    }
+  }
+
+  async function load() {
+    let entries = [];
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error; // no folder yet means no accounts yet
+    }
+    const loaded = new Map();
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+      let account = null;
+      try {
+        account = revive(await readJson(path.join(dir, entry.name)));
+      } catch (error) {
+        // readJson answers null for a missing or damaged file; anything it throws is an I/O
+        // fault such as a lock. One unreadable snapshot must not keep the app from starting.
+        console.error('Could not read an account file:', error.code ?? error.message);
+      }
+      if (!account) continue;
+      const other = loaded.get(account.id);
+      if (!other || account.revision > other.revision) loaded.set(account.id, account);
+    }
+    accounts = loaded;
+  }
+
+  function list() {
+    return [...accounts.values()].sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
+  }
+
+  function get(id) {
+    return accounts.get(id) ?? null;
+  }
+
+  function findByRsn(rsn) {
+    const wanted = normaliseRsn(rsn);
+    if (wanted === '') return null;
+    const matches = list().filter((account) => normaliseRsn(account.rsn) === wanted);
+    return matches.find((account) => !account.id.startsWith(RSN_PREFIX)) ?? matches[0] ?? null;
+  }
+
+  function resolveId({ accountHash, rsn } = {}) {
+    // Hashes stay strings end to end: as a number a 64-bit hash would lose digits.
+    if (typeof accountHash === 'string' && accountHash.trim() !== '') return accountHash.trim();
+    const name = normaliseRsn(rsn);
+    if (name === '') throw new TypeError('An account needs an accountHash or an rsn');
+    return findByRsn(name)?.id ?? `${RSN_PREFIX}${name}`;
+  }
+
+  async function apply(partial) {
+    const input = isPlainObject(partial) ? partial : {};
+    const id = resolveId(input);
+    const at = now();
+    const existing = accounts.get(id) ?? null;
+    let account = existing ?? emptyAccount(id, '');
+    let changed = existing === null; // a new account is a change even when it arrives empty
+
+    // The same player, first seen by name only (hiscores) and now known under a stable id
+    // (RuneLite): whenever data goes to a hash account, an `rsn:` account of that name is folded in.
+    const shadow = id.startsWith(RSN_PREFIX)
+      ? null
+      : (accounts.get(`${RSN_PREFIX}${normaliseRsn(input.rsn)}`) ?? null);
+    if (shadow) {
+      account = absorb(account, shadow, at);
+      changed = true;
+    }
+
+    const applied = applyPartial(account, input, at);
+    if (!changed && !applied.changed) return { account: applied.account, changed: false };
+    account = { ...applied.account, revision: (existing?.revision ?? 0) + 1, updatedAt: at };
+
+    if (!shadow) {
+      await persist(account, [id], () => writeJsonAtomic(fileFor(id), account));
+      return { account, changed: true };
+    }
+    accounts.delete(shadow.id);
+    await persist(account, [id, shadow.id], async () => {
+      await writeJsonAtomic(fileFor(id), account);
+      // Only once the merged account is on disk. A crash in between leaves both files and
+      // the next sync with this hash merges them again.
+      await rm(fileFor(shadow.id), { force: true });
+    });
+    return { account, changed: true, absorbedId: shadow.id };
+  }
+
+  async function setManual(id, patch) {
+    const existing = accounts.get(id);
+    if (!existing) return null;
+    const clean = cleanManual(patch);
+    if (Object.keys(clean).length === 0) return existing;
+    const account = {
+      ...existing,
+      manual: { ...existing.manual, ...clean },
+      revision: existing.revision + 1,
+      updatedAt: now(),
+    };
+    await persist(account, [id], () => writeJsonAtomic(fileFor(id), account));
+    return account;
+  }
+
+  function onChange(cb) {
+    listeners.add(cb);
+    return () => listeners.delete(cb);
+  }
+
+  return { load, list, get, findByRsn, resolveId, apply, setManual, onChange };
+}
