@@ -48,10 +48,9 @@ describe('window.gearscape', () => {
     expect(Object.keys(electron.exposed)).toEqual(['gearscape']);
   });
 
-  it('has exactly the calls of the contract, plus ready for the smoke check', () => {
-    const shape = Object.fromEntries(
-      Object.entries(api).map(([key, value]) => [key, typeof value === 'function' ? 'function' : Object.keys(value).sort()]),
-    );
+  it('has exactly the calls of the contract, plus ready and smoke for the smoke check', () => {
+    const kind = (value) => (typeof value === 'object' ? Object.keys(value).sort() : typeof value);
+    const shape = Object.fromEntries(Object.entries(api).map(([key, value]) => [key, kind(value)]));
 
     expect(shape).toEqual({
       accounts: ['add', 'list', 'select', 'state'],
@@ -63,6 +62,7 @@ describe('window.gearscape', () => {
       openExternal: 'function',
       on: 'function',
       ready: 'function',
+      smoke: 'boolean',
     });
     for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.settings]) {
       for (const call of Object.values(group)) expect(call).toBeTypeOf('function');
@@ -156,5 +156,40 @@ describe('window.gearscape.on', () => {
     expect(() => api.on('sync-status', 'callback')).toThrow(TypeError);
     expect(() => api.on('sync-status', 'callback')).toThrow('callback must be a function');
     expect(electron.listeners.size).toBe(0);
+  });
+});
+
+// Last, because each test here loads the preload again and so replaces what it exposed.
+describe('window.gearscape.smoke', () => {
+  async function exposedWith({ argv = [], env = {} }) {
+    const before = { argv: process.argv, smoke: process.env.GEARSCAPE_SMOKE };
+    process.argv = ['electron.exe', ...argv];
+    delete process.env.GEARSCAPE_SMOKE;
+    Object.assign(process.env, env);
+    vi.resetModules();
+    try {
+      await import('../src/preload.js');
+    } finally {
+      process.argv = before.argv;
+      delete process.env.GEARSCAPE_SMOKE;
+      if (before.smoke !== undefined) process.env.GEARSCAPE_SMOKE = before.smoke;
+    }
+    return electron.exposed.gearscape;
+  }
+
+  it('is false in a normal start', async () => {
+    expect((await exposedWith({})).smoke).toBe(false);
+  });
+
+  it('is true when the main process handed the --smoke flag on', async () => {
+    expect((await exposedWith({ argv: ['--type=renderer', '--smoke'] })).smoke).toBe(true);
+  });
+
+  it('is true when the smoke run was asked for through the environment', async () => {
+    expect((await exposedWith({ env: { GEARSCAPE_SMOKE: '1' } })).smoke).toBe(true);
+  });
+
+  it('is a plain boolean, which the context bridge can hand to the page', async () => {
+    expect(typeof (await exposedWith({ argv: ['--smoke'] })).smoke).toBe('boolean');
   });
 });

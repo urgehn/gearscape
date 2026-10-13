@@ -1,0 +1,291 @@
+import { describe, expect, it } from 'vitest';
+import { emptyState } from '../../src/renderer/components/emptyState.js';
+import { ageText, freshnessChip, sourceLabel } from '../../src/renderer/components/freshnessChip.js';
+import { itemIcon, wikiImageUrl } from '../../src/renderer/components/itemIcon.js';
+import { skillGrid } from '../../src/renderer/components/skillGrid.js';
+import { html, toString } from '../../src/renderer/html.js';
+import { SKILLS } from '../../src/shared/skills.js';
+
+const NOW = Date.UTC(2026, 9, 12, 18, 0, 0);
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const HOSTILE = '"><img src=x onerror=alert(1)>';
+
+const count = (text, part) => text.split(part).length - 1;
+
+describe('sourceLabel', () => {
+  it.each([
+    ['questhelper', 'Quest Helper (last logout)'],
+    ['exporter', 'Account Data Exporter'],
+    ['hiscores', 'Hiscores'],
+    ['runelite', 'RuneLite'],
+  ])('names %s as %s', (source, label) => {
+    expect(sourceLabel(source)).toBe(label);
+  });
+
+  it('passes a source it does not know through as it is', () => {
+    expect(sourceLabel('wikisync')).toBe('wikisync');
+    expect(sourceLabel('constructor')).toBe('constructor');
+  });
+
+  it('says so when there is no source', () => {
+    expect(sourceLabel(undefined)).toBe('Unknown source');
+    expect(sourceLabel(null)).toBe('Unknown source');
+    expect(sourceLabel('')).toBe('Unknown source');
+  });
+});
+
+describe('ageText', () => {
+  it.each([
+    ['hiscores', '3 h ago'],
+    ['exporter', '3 h ago'],
+    // The profile file gives no capture time, only when the app first saw the value.
+    ['runelite', 'changed 3 h ago'],
+    ['questhelper', 'changed 3 h ago'],
+    ['wikisync', '3 h ago'],
+    [undefined, '3 h ago'],
+  ])('words the age of %s data as "%s"', (source, text) => {
+    expect(ageText(source, NOW - 3 * HOUR, NOW)).toBe(text);
+  });
+
+  it('says "never" for a missing time, whatever the source', () => {
+    expect(ageText('runelite', null, NOW)).toBe('never');
+    expect(ageText('questhelper', 0, NOW)).toBe('never');
+    expect(ageText('hiscores', undefined, NOW)).toBe('never');
+  });
+});
+
+describe('freshnessChip', () => {
+  it('shows where the data came from and how old it is', () => {
+    const chip = toString(freshnessChip({ source: 'hiscores', at: NOW - 5 * MINUTE }, NOW));
+
+    expect(chip).toBe(
+      '<span class="chip"><span class="chip-source">Hiscores</span><span class="chip-age">5 min ago</span></span>',
+    );
+  });
+
+  it('says that a Quest Helper bank is the bank as of the last logout, and when it last changed', () => {
+    const chip = toString(freshnessChip({ source: 'questhelper', at: NOW - 2 * 24 * HOUR }, NOW));
+
+    expect(chip).toBe(
+      '<span class="chip chip-old"><span class="chip-source">Quest Helper (last logout)</span><span class="chip-age">changed 2 d ago</span></span>',
+    );
+  });
+
+  it('says when data from the RuneLite settings last changed, not when it was captured', () => {
+    const chip = toString(freshnessChip({ label: 'Slayer', source: 'runelite', at: NOW - 3 * HOUR }, NOW));
+
+    expect(chip).toBe(
+      '<span class="chip"><span class="chip-label">Slayer</span><span class="chip-source">RuneLite</span><span class="chip-age">changed 3 h ago</span></span>',
+    );
+  });
+
+  it('puts a label in front when one is given', () => {
+    const chip = toString(freshnessChip({ label: 'Bank', source: 'exporter', at: NOW }, NOW));
+
+    expect(chip).toContain('<span class="chip-label">Bank</span><span class="chip-source">Account Data Exporter</span>');
+    expect(chip).toContain('&lt;1 min ago');
+  });
+
+  it('marks data older than a day', () => {
+    const fresh = toString(freshnessChip({ source: 'questhelper', at: NOW - 24 * HOUR }, NOW));
+    const old = toString(freshnessChip({ source: 'questhelper', at: NOW - 24 * HOUR - 1 }, NOW));
+
+    expect(fresh).toContain('<span class="chip">');
+    expect(old).toContain('<span class="chip chip-old">');
+    expect(old).toContain('changed 1 d ago');
+  });
+
+  it('shows "never" for a missing capture time and does not call it old', () => {
+    const chip = toString(freshnessChip({ source: 'hiscores', at: null }, NOW));
+
+    expect(chip).toContain('<span class="chip">');
+    expect(chip).toContain('<span class="chip-age">never</span>');
+  });
+
+  it('escapes a label and a source that come from data', () => {
+    const chip = toString(freshnessChip({ label: HOSTILE, source: HOSTILE, at: NOW }, NOW));
+
+    expect(chip).not.toContain('<img');
+    expect(count(chip, '&quot;&gt;&lt;img src=x onerror=alert(1)&gt;')).toBe(2);
+  });
+});
+
+describe('wikiImageUrl', () => {
+  it('points at the wiki image of that file name, with underscores for spaces', () => {
+    expect(wikiImageUrl('Abyssal whip.png')).toBe('https://oldschool.runescape.wiki/images/Abyssal_whip.png');
+    expect(wikiImageUrl('Scythe of Vitur (uncharged).png')).toBe(
+      'https://oldschool.runescape.wiki/images/Scythe_of_Vitur_(uncharged).png',
+    );
+  });
+
+  it('encodes everything that could leave the images folder or the URL', () => {
+    expect(wikiImageUrl('../../w/Special:Random?x=1#y')).toBe(
+      'https://oldschool.runescape.wiki/images/..%2F..%2Fw%2FSpecial%3ARandom%3Fx%3D1%23y',
+    );
+    expect(wikiImageUrl('3rd age amulet & co.png')).toBe(
+      'https://oldschool.runescape.wiki/images/3rd_age_amulet_%26_co.png',
+    );
+  });
+});
+
+describe('itemIcon', () => {
+  it('is a lazily loaded wiki image of a fixed size, described by the item name', () => {
+    const icon = toString(itemIcon({ name: 'Abyssal whip', image: 'Abyssal whip.png' }));
+
+    expect(icon).toBe(
+      '<img class="item-icon" src="https://oldschool.runescape.wiki/images/Abyssal_whip.png" ' +
+        'alt="Abyssal whip" width="36" height="32" loading="lazy">',
+    );
+  });
+
+  it('keeps an apostrophe in a name from ending the attribute', () => {
+    const icon = toString(itemIcon({ name: "Dharok's greataxe", image: "Dharok's greataxe.png" }));
+
+    expect(icon).toContain('src="https://oldschool.runescape.wiki/images/Dharok&#39;s_greataxe.png"');
+    expect(icon).toContain('alt="Dharok&#39;s greataxe"');
+  });
+
+  it('escapes a hostile name in alt and a hostile file name in src', () => {
+    const icon = toString(itemIcon({ name: HOSTILE, image: HOSTILE }));
+
+    expect(icon).toContain('alt="&quot;&gt;&lt;img src=x onerror=alert(1)&gt;"');
+    expect(icon).toContain('src="https://oldschool.runescape.wiki/images/%22%3E%3Cimg_src%3Dx_onerror%3Dalert(1)%3E"');
+    // Exactly the one tag this component writes.
+    expect(count(icon, '<')).toBe(1);
+    expect(count(icon, '>')).toBe(1);
+  });
+
+  it.each([[null], [undefined], [''], [42]])(
+    'asks the wiki for nothing when the image is %j, and still names the item',
+    (image) => {
+      const icon = toString(itemIcon({ name: 'Mystery <item>', image }));
+
+      expect(icon).toBe('<span class="item-icon item-icon-none" role="img" aria-label="Mystery &lt;item&gt;"></span>');
+    },
+  );
+
+  it('does not throw for a missing family', () => {
+    expect(toString(itemIcon(null))).toContain('item-icon-none');
+  });
+});
+
+describe('skillGrid', () => {
+  const tiles = (markup) => markup.split('<div class="skill-item-full"').slice(1);
+
+  it('has one tile per skill, in hiscores order, with the wiki icon', () => {
+    const grid = toString(skillGrid({}));
+
+    expect(tiles(grid)).toHaveLength(24);
+    tiles(grid).forEach((tile, i) => {
+      expect(tile).toContain(`<div class="skill-name-sm">${SKILLS[i].name}</div>`);
+      expect(tile).toContain(`src="https://oldschool.runescape.wiki/images/${SKILLS[i].name}_icon.png"`);
+    });
+    expect(tiles(grid)[23]).toContain('Sailing');
+  });
+
+  it('shows the level of a known skill', () => {
+    const grid = toString(skillGrid({ attack: { level: 82, xp: 2514336, rank: 310000 } }));
+
+    expect(tiles(grid)[0]).toContain('<div class="skill-level-sm level-mid">82</div>');
+    expect(tiles(grid)[0]).toContain('title="Attack: 2,514,336 xp"');
+  });
+
+  it('shows ? for a skill that is not known, never level 1', () => {
+    const grid = toString(skillGrid({ attack: { level: 82, xp: 2514336, rank: 1 } }));
+    const defence = tiles(grid)[1];
+
+    expect(defence).toContain('<div class="skill-level-sm level-unknown">?</div>');
+    expect(defence).toContain('title="Defence: not known"');
+    expect(defence).not.toMatch(/>1</);
+  });
+
+  it.each([[null], [undefined], ['skills']])('shows ? in every tile when the skills are %j', (skills) => {
+    const grid = toString(skillGrid(skills));
+
+    expect(count(grid, '<div class="skill-level-sm level-unknown">?</div>')).toBe(24);
+    expect(grid).not.toMatch(/skill-level-sm[^>]*>\d/);
+  });
+
+  it('shows a level 1 that is known as 1', () => {
+    const grid = toString(skillGrid({ sailing: { level: 1, xp: 0, rank: null } }));
+
+    expect(tiles(grid)[23]).toContain('<div class="skill-level-sm level-low">1</div>');
+    expect(tiles(grid)[23]).toContain('title="Sailing: 0 xp"');
+  });
+
+  it.each([['99'], [null], [Number.NaN], [72.5], [undefined]])(
+    'treats a level of %j as not known',
+    (level) => {
+      const grid = toString(skillGrid({ attack: { level, xp: 100, rank: 1 } }));
+
+      expect(tiles(grid)[0]).toContain('<div class="skill-level-sm level-unknown">?</div>');
+    },
+  );
+
+  it('leaves the xp out of the tooltip when only the level is known', () => {
+    const grid = toString(skillGrid({ slayer: { level: 77, xp: null, rank: null } }));
+
+    expect(tiles(grid)[18]).toContain('title="Slayer: level 77"');
+  });
+
+  it.each([
+    [99, 'level-high'],
+    [90, 'level-high'],
+    [89, 'level-mid'],
+    [70, 'level-mid'],
+    [69, 'level-low'],
+  ])('colours level %i as %s', (level, className) => {
+    const grid = toString(skillGrid({ attack: { level, xp: null, rank: null } }));
+
+    expect(tiles(grid)[0]).toContain(`<div class="skill-level-sm ${className}">${level}</div>`);
+  });
+
+  it('has no tile for the overall row', () => {
+    const grid = toString(skillGrid({ overall: { level: 1591, xp: 29432116, rank: 1 } }));
+
+    expect(grid).not.toContain('1591');
+    expect(tiles(grid)).toHaveLength(24);
+  });
+});
+
+describe('emptyState', () => {
+  it('shows a title and a text', () => {
+    expect(toString(emptyState('Bank unknown', 'Open your bank once in RuneLite.'))).toBe(
+      '<div class="empty-state"><div class="empty-title">Bank unknown</div>' +
+        '<div class="empty-desc">Open your bank once in RuneLite.</div></div>',
+    );
+  });
+
+  it('escapes a title and a text that come from data', () => {
+    const state = toString(emptyState(HOSTILE, HOSTILE));
+
+    expect(state).not.toContain('<img');
+    expect(count(state, '&lt;img')).toBe(2);
+  });
+
+  it('puts an action under the text when one is given', () => {
+    const action = html`<button type="button" class="btn" data-action="nav" data-view="account">Go to Account</button>`;
+    const state = toString(emptyState('No account', 'Add one first.', action));
+
+    expect(state).toContain(
+      '<div class="empty-action"><button type="button" class="btn" data-action="nav" data-view="account">Go to Account</button></div>',
+    );
+  });
+
+  it('shows an action given as a plain string as text', () => {
+    const state = toString(emptyState('No account', 'Add one first.', '<button>x</button>'));
+
+    expect(state).toContain('<div class="empty-action">&lt;button&gt;x&lt;/button&gt;</div>');
+  });
+
+  it.each([[undefined], [null], [false], ['']])('has no action block for %j', (action) => {
+    expect(toString(emptyState('No account', 'Add one first.', action))).not.toContain('empty-action');
+  });
+
+  it('keeps markup in a text that was built with html', () => {
+    const state = toString(emptyState('Offline', html`Try <b>Refresh</b>.`));
+
+    expect(state).toContain('<div class="empty-desc">Try <b>Refresh</b>.</div>');
+  });
+});

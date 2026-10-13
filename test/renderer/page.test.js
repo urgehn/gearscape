@@ -1,0 +1,176 @@
+// Pins what holds the page together but only shows when the app runs: that
+// index.html has the elements renderer/index.js looks up, and the rules every
+// renderer module follows (one place writes markup into the page, no inline
+// handlers, no access to anything but renderer and shared code, no dead styles).
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const read = (file) => readFileSync(path.join(root, file), 'utf8');
+
+// Repo-relative paths, with forward slashes, of the files under `dir` that end in `extension`.
+function filesUnder(dir, extension) {
+  return readdirSync(path.join(root, dir), { recursive: true })
+    .map((name) => `${dir}/${String(name).replaceAll('\\', '/')}`)
+    .filter((file) => file.endsWith(extension))
+    .sort();
+}
+
+// A file's code without comments, so that a comment naming a forbidden API is not a finding.
+function codeOf(file) {
+  return read(file)
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
+}
+
+// The event names an inline handler attribute or an on... property could carry.
+const HANDLERS = 'click|dblclick|input|change|submit|error|load|focus|blur|key[a-z]+|mouse[a-z]+|pointer[a-z]+';
+
+const indexHtml = read('src/index.html');
+const rendererFiles = filesUnder('src/renderer', '.js');
+const styleFiles = filesUnder('src/renderer/styles', '.css');
+
+describe('index.html', () => {
+  it('has every element renderer/index.js looks up by id', () => {
+    const ids = [...read('src/renderer/index.js').matchAll(/getElementById\('([^']+)'\)/g)].map((match) => match[1]);
+
+    expect(ids).toEqual(expect.arrayContaining(['nav', 'account-chip', 'page-title', 'sync-status', 'refresh', 'content']));
+    for (const id of ids) {
+      expect(indexHtml.split(`id="${id}"`).length - 1, `id="${id}"`).toBe(1);
+    }
+  });
+
+  it('has a Refresh button that names its action instead of carrying code', () => {
+    expect(indexHtml).toMatch(/<button type="button"[^>]*\bid="refresh"[^>]*\bdata-action="refresh"[^>]*>Refresh<\/button>/);
+  });
+
+  it('credits the wiki in the footer', () => {
+    expect(indexHtml).toMatch(/<footer[^>]*>\s*Data from the OSRS Wiki\s*<\/footer>/);
+  });
+
+  it('opens with the app name', () => {
+    expect(indexHtml).toContain('<title>GearScape</title>');
+    expect(indexHtml).toContain('<div class="logo-title">GearScape</div>');
+  });
+});
+
+describe('renderer modules', () => {
+  it('write markup into the page in one place only', () => {
+    const writers = /\.innerHTML\s*[+]?=(?!=)|\.outerHTML\s*[+]?=(?!=)|insertAdjacentHTML|document\.write|createContextualFragment|DOMParser/g;
+    const found = rendererFiles.flatMap((file) => (codeOf(file).match(writers) ?? []).map((hit) => `${file}: ${hit}`));
+
+    expect(found).toEqual(['src/renderer/index.js: .innerHTML =']);
+  });
+
+  it('listen for events in one place only', () => {
+    const listens = new RegExp(String.raw`addEventListener|\.on(?:${HANDLERS})\s*=(?!=)`);
+    const listeners = rendererFiles.filter((file) => listens.test(codeOf(file)));
+
+    expect(listeners).toEqual(['src/renderer/index.js']);
+  });
+
+  it('have one click listener and one input listener for the whole page', () => {
+    const code = codeOf('src/renderer/index.js');
+
+    expect(code.match(/addEventListener\(\s*'click'/g)).toHaveLength(1);
+    expect(code.match(/addEventListener\(\s*'input'/g)).toHaveLength(1);
+    expect(code).not.toMatch(/(?<!document)\.addEventListener/);
+  });
+
+  it('carry no inline event handler in their markup', () => {
+    const inlineHandler = new RegExp(String.raw`\son(?:${HANDLERS})\s*=`, 'i');
+    const offenders = ['src/index.html', ...rendererFiles].filter((file) => inlineHandler.test(codeOf(file)));
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('import only renderer code, shared code, styles and package.json', () => {
+    const offenders = [];
+    for (const file of rendererFiles) {
+      const imports = [...codeOf(file).matchAll(/(?:^|\n)\s*import\s+(?:[^'"]*?\sfrom\s+)?['"]([^'"]+)['"]/g)];
+      for (const [, specifier] of imports) {
+        const target = specifier.startsWith('.')
+          ? path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier))
+          : specifier;
+        const allowed =
+          target.startsWith('src/renderer/') || target.startsWith('src/shared/') || target === 'package.json';
+        if (!allowed) offenders.push(`${file} imports ${specifier}`);
+      }
+      expect(codeOf(file), file).not.toMatch(/\brequire\s*\(|\bimport\s*\(/);
+    }
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('reach the main process through window.gearscape only, and only in index.js', () => {
+    const users = rendererFiles.filter((file) => /window\.gearscape/.test(codeOf(file)));
+
+    expect(users).toEqual(['src/renderer/index.js']);
+    for (const file of rendererFiles) {
+      expect(codeOf(file), file).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage/);
+    }
+  });
+});
+
+describe('stylesheets', () => {
+  // The selectors of a stylesheet: everything that stands in front of a "{",
+  // except at-rules and the steps of a @keyframes block.
+  function selectorsOf(css) {
+    const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    const selectors = [];
+    let prelude = '';
+    for (const character of text) {
+      if (character === '{') {
+        if (!prelude.trim().startsWith('@')) selectors.push(prelude.trim());
+        prelude = '';
+      } else if (character === '}' || character === ';') {
+        prelude = '';
+      } else {
+        prelude += character;
+      }
+    }
+    return selectors;
+  }
+
+  const haystack = [indexHtml, ...rendererFiles.map(read)].join('\n');
+  const isUsed = (name) => new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(haystack);
+
+  it('are found', () => {
+    expect(styleFiles).toContain('src/renderer/styles/app.css');
+  });
+
+  it('style no class or id that neither the page nor the renderer uses', () => {
+    const dead = [];
+    for (const file of styleFiles) {
+      for (const selector of selectorsOf(read(file))) {
+        // Attribute selectors can hold dots and hashes that are not class or id marks.
+        const plain = selector.replace(/\[[^\]]*\]/g, '');
+        for (const [, name] of plain.matchAll(/[.#](-?[_a-zA-Z][\w-]*)/g)) {
+          if (!isUsed(name)) dead.push(`${file}: ${name}`);
+        }
+      }
+    }
+
+    expect([...new Set(dead)]).toEqual([]);
+  });
+
+  it('use no colour or size token that app.css does not define', () => {
+    const defined = new Set([...read('src/renderer/styles/app.css').matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1]));
+    const missing = [];
+    for (const file of styleFiles) {
+      for (const [, token] of read(file).matchAll(/var\((--[\w-]+)/g)) {
+        if (!defined.has(token)) missing.push(`${file}: ${token}`);
+      }
+    }
+
+    expect(missing).toEqual([]);
+  });
+
+  it('load nothing from outside the app', () => {
+    for (const file of styleFiles) {
+      expect(read(file), file).not.toMatch(/@import\s+url|url\(\s*['"]?(?:https?:)?\/\//i);
+    }
+  });
+});

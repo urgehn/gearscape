@@ -8,7 +8,36 @@
 </head>
 <body>
   <div id="app">
-    <main id="content"></main>
+    <nav id="sidebar">
+      <div class="sidebar-logo">
+        <span class="logo-rs">&#x2694;&#xFE0F;</span>
+        <div>
+          <div class="logo-title">GearScape</div>
+          <div class="logo-sub">Account progress helper</div>
+        </div>
+      </div>
+
+      <div class="nav-section-label">MENU</div>
+      <ul class="nav-links" id="nav"></ul>
+
+      <div id="account-chip"></div>
+    </nav>
+
+    <div id="main">
+      <header id="topbar">
+        <div class="topbar-left">
+          <div class="page-breadcrumb" id="page-title">GearScape</div>
+        </div>
+        <div class="topbar-right">
+          <span class="sync-status" id="sync-status"></span>
+          <button type="button" class="btn btn-sm" id="refresh" data-action="refresh">Refresh</button>
+        </div>
+      </header>
+
+      <main id="content"></main>
+
+      <footer id="footer">Data from the OSRS Wiki</footer>
+    </div>
   </div>
 </body>
 </html>

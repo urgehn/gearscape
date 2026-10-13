@@ -175,6 +175,10 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      // App arguments do not reach the renderer process by themselves. With
+      // the flag the preload reports window.gearscape.smoke, and the renderer
+      // then opens every view once before it reports ready.
+      additionalArguments: smokeCheck ? ['--smoke'] : [],
     },
   });
 

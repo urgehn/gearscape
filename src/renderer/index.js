@@ -1,6 +1,221 @@
-// Renderer entry. For now it only proves the shell works end to end:
-// styles load, the page script runs, and the preload bridge answers.
+// Renderer entry: connects the frame, the views and window.gearscape to the
+// page. Everything that needs the DOM is here; what can be worked out without
+// it lives in frame.js, loader.js, the components and the views. This is the
+// only file that writes markup into the page and the only one that listens
+// for events.
 import './styles/app.css';
+import {
+  accountChip,
+  errorState,
+  findHandler,
+  loadingState,
+  navList,
+  reloadsOn,
+  syncStatus,
+  viewById,
+} from './frame.js';
+import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
+import { createStore } from './store.js';
+import { VIEWS } from './views/index.js';
 
-document.getElementById('content').textContent = 'GearScape';
-window.gearscape.ready();
+const api = window.gearscape;
+
+const page = {
+  nav: document.getElementById('nav'),
+  chip: document.getElementById('account-chip'),
+  title: document.getElementById('page-title'),
+  status: document.getElementById('sync-status'),
+  refresh: document.getElementById('refresh'),
+  content: document.getElementById('content'),
+};
+
+// What the frame shows. `view` is the router: the id of the view on screen.
+const store = createStore({ view: null, sync: null, account: null, busy: false });
+
+const viewStates = new Map(); // view id -> that view's own UI state, kept for the session
+
+// The one place where markup enters the page. The writer hands it markup that
+// went through toString(), which escapes whatever is not the result of the
+// html tag, and leaves out what an element already holds.
+const writer = createWriter((element, markup) => {
+  element.innerHTML = markup;
+});
+const setHtml = (element, safe, force = false) => writer.write(element, safe, force);
+
+// Loads the views and keeps the one on screen up to date (see loader.js).
+const loader = createLoader({
+  api,
+  show: (safe, force) => writeKeepingPlace(writer, page.content, document, safe, force),
+  showLoading(view) {
+    setHtml(page.content, loadingState(view.title), true);
+    page.content.scrollTop = 0;
+  },
+  showError(view, error) {
+    console.error(`View "${view.id}" failed:`, error);
+    setHtml(page.content, errorState(view.title, error), true);
+  },
+});
+
+function renderFrame(state) {
+  const view = viewById(VIEWS, state.view);
+  const status = syncStatus(state.sync, Date.now(), state.busy);
+  setHtml(page.nav, navList(VIEWS, state.view));
+  setHtml(page.chip, accountChip(state.account, state.sync));
+  page.title.textContent = view === null ? 'GearScape' : view.title;
+  page.status.textContent = status.text;
+  page.status.title = status.text;
+  page.status.dataset.tone = status.tone;
+  page.refresh.disabled = state.busy;
+}
+
+function stateOf(view) {
+  if (!viewStates.has(view.id)) viewStates.set(view.id, {});
+  return viewStates.get(view.id);
+}
+
+function navigate(id) {
+  const view = viewById(VIEWS, id);
+  if (view === null) return Promise.resolve();
+  store.set({ view: view.id });
+  return loader.navigate(view, stateOf(view));
+}
+
+// Replaces the inside of one element of the view on screen. This is how a
+// search box updates the list below it without being rendered anew itself.
+function patch(selector, safe) {
+  const element = page.content.querySelector(selector);
+  if (element === null) return false;
+  setHtml(element, safe, true);
+  // The content area no longer holds what was last written into it as a whole.
+  writer.forget(page.content);
+  return true;
+}
+
+// What a handler gets to work with. A reload a handler asks for always
+// rewrites the view, because the handler may have left a control (a radio
+// button, a select) in a state the markup does not describe.
+function context() {
+  const { state, data } = loader.shown();
+  return { api, state, data, navigate, reload: () => loader.reload(true), patch };
+}
+
+async function loadChip() {
+  try {
+    const answer = await api.account.get();
+    store.set({ account: answer && { rsn: answer.account.rsn, combatLevel: answer.derived.combatLevel } });
+  } catch (error) {
+    console.error('The account chip could not be loaded:', error);
+  }
+}
+
+// The Refresh button: runs every sync provider now, then shows what they found.
+async function refreshNow() {
+  if (store.get().busy) return;
+  store.set({ busy: true });
+  try {
+    store.set({ sync: await api.sync.refresh() });
+  } finally {
+    store.set({ busy: false });
+  }
+  await Promise.all([loadChip(), loader.reload()]);
+}
+
+// Handlers every view can use. A view's own handler of the same name wins.
+const GLOBAL = {
+  actions: {
+    nav: (ctx, dataset) => ctx.navigate(dataset.view),
+    reload: (ctx) => ctx.reload(),
+    refresh: refreshNow,
+    // The main process opens the URL only when its host is on the allow-list.
+    'open-external': (ctx, dataset) => ctx.api.openExternal(dataset.url),
+  },
+  inputs: {},
+};
+
+// Runs the handler for a data-action or data-input name. A handler may be
+// async; either way a failure is reported and never lost.
+function dispatch(kind, name, call) {
+  const handler = findHandler(kind, name, loader.shown().view, GLOBAL[kind]);
+  if (handler === null) return;
+  const failed = (error) => console.error(`Handler "${name}" failed:`, error);
+  try {
+    Promise.resolve(call(handler, context())).catch(failed);
+  } catch (error) {
+    failed(error);
+  }
+}
+
+const closest = (event, selector) => (event.target instanceof Element ? event.target.closest(selector) : null);
+
+// One listener per kind of event for the whole page. Markup names its handler
+// in data-action or data-input and never carries code.
+document.addEventListener('click', (event) => {
+  const element = closest(event, '[data-action]');
+  if (element === null || element.disabled) return;
+  dispatch('actions', element.dataset.action, (handler, ctx) => handler(ctx, element.dataset, event));
+});
+
+document.addEventListener('input', (event) => {
+  const element = closest(event, '[data-input]');
+  if (element === null) return;
+  const value = element.type === 'checkbox' ? element.checked : element.value;
+  dispatch('inputs', element.dataset.input, (handler, ctx) => handler(ctx, value, element));
+});
+
+// Enter in a field that names an action in data-enter runs that action, as a
+// click on the button next to it would.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.isComposing) return;
+  const element = closest(event, '[data-enter]');
+  if (element === null) return;
+  event.preventDefault();
+  dispatch('actions', element.dataset.enter, (handler, ctx) => handler(ctx, element.dataset, event));
+});
+
+// 'error' does not bubble, so it is caught on the way down. An image the wiki
+// could not deliver (offline, a renamed file) is hidden instead of shown broken.
+document.addEventListener(
+  'error',
+  (event) => {
+    if (event.target instanceof HTMLImageElement) event.target.classList.add('is-missing');
+  },
+  true,
+);
+
+async function start() {
+  store.subscribe(renderFrame);
+  renderFrame(store.get());
+
+  // Subscribed before the first question is asked: an event sent earlier is
+  // lost, and one sent after an answer was given must not be missed.
+  api.on('account-changed', () => {
+    loadChip();
+    loader.reloadSoon();
+  });
+  api.on('sync-status', (sync) => {
+    store.set({ sync });
+    if (reloadsOn(loader.shown().view, 'sync-status')) loader.reloadSoon();
+  });
+  api.on('data-status', () => {
+    if (reloadsOn(loader.shown().view, 'data-status')) loader.reloadSoon();
+  });
+
+  await Promise.all([
+    // Stored the moment it arrives, so a sync-status event that follows it is never overwritten.
+    api.accounts.state().then((sync) => store.set({ sync })),
+    loadChip(),
+  ]);
+  if (VIEWS.length > 0) await navigate(VIEWS[0].id);
+
+  // A smoke run opens every other view once as well. One whose load or render
+  // throws logs an error, and any error fails the run.
+  if (api.smoke) {
+    for (const view of VIEWS.slice(1)) await navigate(view.id);
+  }
+}
+
+start()
+  .catch((error) => console.error('GearScape could not start:', error))
+  // Tells a smoke run that the first screen is up. It is sent after a failed
+  // start too: the run then fails on the logged error instead of timing out.
+  .finally(() => api.ready());
