@@ -610,6 +610,24 @@ describe('activity', () => {
     expect(built.unresolved).toEqual(['Gnome hat']);
   });
 
+  it('carries the mark of a skilling activity, and none without one', () => {
+    const pages = [parsedPage('Vorkath/Strategies')];
+    const keys = ['id', 'kind', 'title', 'skilling', 'wikiPages', 'slayer', 'monsters', 'variants', 'extras', 'unresolved'];
+
+    const plain = buildActivity(specOf(pages), activityEnv());
+    expect(Object.keys(plain)).toEqual(keys);
+    expect(plain.skilling).toBe(false);
+    expect(activity('Vorkath/Strategies').skilling).toBe(false);
+    // Only the word true is the mark.
+    for (const given of [false, null, 'yes', 1]) expect(buildActivity(specOf(pages, { skilling: given }), activityEnv()).skilling, String(given)).toBe(false);
+
+    const marked = buildActivity(specOf(pages, { skilling: true }), activityEnv());
+    expect(Object.keys(marked)).toEqual(keys);
+    expect(marked.skilling).toBe(true);
+    // The mark changes nothing else of the activity.
+    expect({ ...marked, skilling: false }).toEqual(plain);
+  });
+
   it('builds a page that was read from the bucket alone', () => {
     // The wikitext did not line up with the tables: no tabs, no footnotes, no inventories.
     const page = parsePage({ ...pageEntry('Vorkath/Strategies'), aligned: false });
@@ -691,6 +709,7 @@ describe('activity', () => {
       id: 'boss:none',
       kind: 'boss',
       title: 'None',
+      skilling: false,
       wikiPages: [],
       slayer: null,
       monsters: [],
@@ -699,6 +718,6 @@ describe('activity', () => {
       unresolved: [],
     });
     const bare = buildActivity({ id: 'boss:bare', kind: 'boss', title: 'Bare' }, activityEnv());
-    expect(bare).toMatchObject({ wikiPages: [], slayer: null, monsters: [], variants: [], extras: [], unresolved: [] });
+    expect(bare).toMatchObject({ skilling: false, wikiPages: [], slayer: null, monsters: [], variants: [], extras: [], unresolved: [] });
   });
 });

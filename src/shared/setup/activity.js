@@ -46,13 +46,16 @@ function collapseTask(conditions) {
 }
 
 // spec: { id, kind, title, pages: [{ page: ParsedPage, role: 'strategy'|'generic' }],
-//         monsters: [{ name, version, page? }], slayer: { category, taskNames }|null }
+//         monsters: [{ name, version, page? }], slayer: { category, taskNames }|null,
+//         skilling?: true }   a skilling boss: its tables list tools and outfits, not combat gear
 // env:  { index, groups, conditionIndex, variantRules, categories: [string] }
 //   index: the wiki item index. groups: the group table, or null. conditionIndex: from
 //   buildConditionIndex(). variantRules: the curated label rules. categories: every Slayer
 //   category of the monster data.
 // → Activity {
 //     id, kind, title,
+//     skilling: boolean,       true only for a spec that says so; nothing is estimated for such
+//                              an activity: selection fills no slot of it
 //     wikiPages: [{ title, role, revid, fetchedAt, stale }],
 //     slayer, monsters,
 //     variants: [Variant],     of all pages, in page order
@@ -242,6 +245,7 @@ export function buildActivity(spec, env) {
     id: spec.id,
     kind: spec.kind,
     title: spec.title,
+    skilling: spec.skilling === true,
     wikiPages: pages.map(({ page, role }) => ({
       title: page.title,
       role: role ?? 'strategy',

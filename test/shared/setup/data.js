@@ -324,10 +324,24 @@ export function syntheticActivity(slots, options, env = activityEnv()) {
 // style. It is read from its bucket cells alone, as the app reads a page whose wikitext did
 // not line up, so the variant has no tab label and is named by its style.
 export function weaponListActivity(pageName, style) {
+  const subject = subjectOf(pageName);
+  return deepFreeze(buildActivity({
+    id: `boss:${pageSlug(subject)}`,
+    kind: 'boss',
+    title: subject,
+    pages: [{ page: weaponListPage(pageName, style), role: 'strategy' }],
+    monsters: [],
+    slayer: null,
+  }, activityEnv()));
+}
+
+// → ParsedPage of that table: what weaponListActivity() builds its activity from, for a test
+// that hands the page to the catalogue instead.
+export function weaponListPage(pageName, style) {
   const list = weaponLists().find((entry) => entry.page_name === pageName && (style === undefined || entry.style === style));
   if (!list) throw new Error(`weapon-lists.json has no table of "${pageName}"${style === undefined ? '' : ` with the style "${style}"`}`);
   const slots = Object.fromEntries([['weapon', list.weapon], ['2h', list['2h']]].filter(([, cells]) => cells.length > 0));
-  const page = parsePage({
+  return parsePage({
     title: pageName,
     revid: null,
     timestamp: null,
@@ -337,15 +351,6 @@ export function weaponListActivity(pageName, style) {
     stale: false,
     aligned: false,
   });
-  const subject = subjectOf(pageName);
-  return deepFreeze(buildActivity({
-    id: `boss:${pageSlug(subject)}`,
-    kind: 'boss',
-    title: subject,
-    pages: [{ page, role: 'strategy' }],
-    monsters: [],
-    slayer: null,
-  }, activityEnv()));
 }
 
 // → SetupContext for an account, over the fixture slices and the real curated tables. `more`

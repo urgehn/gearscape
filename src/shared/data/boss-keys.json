@@ -16,6 +16,7 @@
       "slayerTaskName": "The Abyssal Sire",
       "caMonsters": ["Abyssal Sire"],
       "moneyMaking": ["Money making guide/Killing the Abyssal Sire"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Abyssal_Sire"
     },
@@ -34,6 +35,7 @@
       "slayerTaskName": "The Alchemical Hydra",
       "caMonsters": ["Alchemical Hydra"],
       "moneyMaking": ["Money making guide/Killing the Alchemical Hydra"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Alchemical_Hydra"
     },
@@ -52,6 +54,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Amoxliatl"],
       "moneyMaking": ["Money making guide/Killing Amoxliatl"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Amoxliatl"
     },
@@ -70,6 +73,7 @@
       "slayerTaskName": "Araxxor",
       "caMonsters": ["Araxxor"],
       "moneyMaking": ["Money making guide/Killing Araxxor"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Araxxor"
     },
@@ -88,6 +92,7 @@
       "slayerTaskName": null,
       "caMonsters": [],
       "moneyMaking": ["Money making guide/Killing Artio"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Artio"
     },
@@ -120,6 +125,7 @@
       "slayerTaskName": "Barrows Brothers",
       "caMonsters": ["Barrows"],
       "moneyMaking": ["Money making guide/Barrows"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Barrows"
     },
@@ -138,6 +144,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Brutus"],
       "moneyMaking": [],
+      "skilling": false,
       "hardOverride": [{ "t": "quest", "quest": "The Ides of Milk", "state": "completed" }],
       "source": [
         "https://oldschool.runescape.wiki/w/Brutus",
@@ -160,6 +167,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Bryophyta"],
       "moneyMaking": ["Money making guide/Killing Bryophyta (free-to-play)"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Bryophyta"
     },
@@ -178,6 +186,7 @@
       "slayerTaskName": "Callisto",
       "caMonsters": ["Callisto"],
       "moneyMaking": ["Money making guide/Killing Callisto"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Callisto"
     },
@@ -196,6 +205,7 @@
       "slayerTaskName": null,
       "caMonsters": [],
       "moneyMaking": ["Money making guide/Killing Calvar'ion"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Calvar'ion"
     },
@@ -214,6 +224,7 @@
       "slayerTaskName": "Cerberus",
       "caMonsters": ["Cerberus"],
       "moneyMaking": ["Money making guide/Killing Cerberus"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Cerberus"
     },
@@ -232,6 +243,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Chambers of Xeric"],
       "moneyMaking": ["Money making guide/Chambers of Xeric (Normal Mode)"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric"
     },
@@ -250,6 +262,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Chambers of Xeric: Challenge Mode"],
       "moneyMaking": ["Money making guide/Chambers of Xeric (Challenge Mode)"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Challenge_Mode"
     },
@@ -268,6 +281,7 @@
       "slayerTaskName": "The Chaos Elemental",
       "caMonsters": ["Chaos Elemental"],
       "moneyMaking": ["Money making guide/Killing Chaos Elemental"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Chaos_Elemental"
     },
@@ -286,6 +300,7 @@
       "slayerTaskName": "The Chaos Fanatic",
       "caMonsters": ["Chaos Fanatic"],
       "moneyMaking": ["Money making guide/Killing the Chaos Fanatic"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Chaos_Fanatic"
     },
@@ -304,6 +319,7 @@
       "slayerTaskName": "Commander Zilyana",
       "caMonsters": ["Commander Zilyana"],
       "moneyMaking": ["Money making guide/Killing Commander Zilyana"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Commander_Zilyana"
     },
@@ -322,6 +338,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Corporeal Beast"],
       "moneyMaking": ["Money making guide/Killing the Corporeal Beast"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Corporeal_Beast"
     },
@@ -340,6 +357,7 @@
       "slayerTaskName": "Crazy Archaeologists",
       "caMonsters": ["Crazy Archaeologist"],
       "moneyMaking": ["Money making guide/Killing the Crazy archaeologist"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Crazy_archaeologist"
     },
@@ -358,6 +376,7 @@
       "slayerTaskName": "Dagannoth Kings",
       "caMonsters": ["Dagannoth Prime"],
       "moneyMaking": ["Money making guide/Killing Dagannoth Kings (Solo tribrid)"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Prime"
     },
@@ -379,6 +398,7 @@
         "Money making guide/Killing Dagannoth Kings (Rex only)",
         "Money making guide/Killing Dagannoth Kings (Solo tribrid)"
       ],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Rex"
     },
@@ -397,6 +417,7 @@
       "slayerTaskName": "Dagannoth Kings",
       "caMonsters": ["Dagannoth Supreme"],
       "moneyMaking": ["Money making guide/Killing Dagannoth Kings (Solo tribrid)"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Supreme"
     },
@@ -415,6 +436,7 @@
       "slayerTaskName": "Deranged Archaeologist",
       "caMonsters": ["Deranged Archaeologist"],
       "moneyMaking": [],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Deranged_archaeologist"
     },
@@ -436,6 +458,7 @@
         "Money making guide/Killing the Doom of Mokhaiotl (Delve 1-8)",
         "Money making guide/Killing the Doom of Mokhaiotl (Delve 1-16)"
       ],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Doom_of_Mokhaiotl"
     },
@@ -454,6 +477,7 @@
       "slayerTaskName": "Duke Sucellus",
       "caMonsters": ["Duke Sucellus"],
       "moneyMaking": ["Money making guide/Killing Duke Sucellus"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Duke_Sucellus"
     },
@@ -472,6 +496,7 @@
       "slayerTaskName": "General Graardor",
       "caMonsters": ["General Graardor"],
       "moneyMaking": ["Money making guide/Killing General Graardor"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/General_Graardor"
     },
@@ -493,6 +518,7 @@
         "Money making guide/Killing the Giant Mole (Dharok's)",
         "Money making guide/Killing the Giant Mole (Twisted bow)"
       ],
+      "skilling": false,
       "hardOverride": [{ "t": "item", "anyOf": [952], "names": ["Spade"] }],
       "source": ["https://oldschool.runescape.wiki/w/Giant_Mole", "https://oldschool.runescape.wiki/w/Boss"]
     },
@@ -511,6 +537,7 @@
       "slayerTaskName": "The Grotesque Guardians",
       "caMonsters": ["Grotesque Guardians"],
       "moneyMaking": ["Money making guide/Killing the Grotesque Guardians"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Grotesque_Guardians"
     },
@@ -529,6 +556,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Hespori"],
       "moneyMaking": [],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Hespori"
     },
@@ -547,6 +575,7 @@
       "slayerTaskName": "The Kalphite Queen",
       "caMonsters": ["Kalphite Queen"],
       "moneyMaking": ["Money making guide/Killing the Kalphite Queen"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Kalphite_Queen"
     },
@@ -565,6 +594,7 @@
       "slayerTaskName": "The King Black Dragon",
       "caMonsters": ["King Black Dragon"],
       "moneyMaking": ["Money making guide/Killing the King Black Dragon"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/King_Black_Dragon"
     },
@@ -583,6 +613,7 @@
       "slayerTaskName": "The Cave Kraken Boss",
       "caMonsters": ["Kraken"],
       "moneyMaking": ["Money making guide/Killing the Kraken"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Kraken"
     },
@@ -601,6 +632,7 @@
       "slayerTaskName": "Kree'arra",
       "caMonsters": ["Kree'arra"],
       "moneyMaking": ["Money making guide/Killing Kree'arra"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Kree'arra"
     },
@@ -619,6 +651,7 @@
       "slayerTaskName": "K'ril Tsutsaroth",
       "caMonsters": ["K'ril Tsutsaroth"],
       "moneyMaking": ["Money making guide/Killing K'ril Tsutsaroth"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/K'ril_Tsutsaroth"
     },
@@ -641,6 +674,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Moons of Peril"],
       "moneyMaking": ["Money making guide/Moons of Peril", "Money making guide/Killing Blood Moon"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Moons_of_Peril"
     },
@@ -659,6 +693,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Mad Angel"],
       "moneyMaking": ["Money making guide/Killing the Mad Angel"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Mad_Angel"
     },
@@ -677,6 +712,7 @@
       "slayerTaskName": "The Maggot King",
       "caMonsters": ["Maggot King"],
       "moneyMaking": ["Money making guide/Killing the Maggot King", "Money making guide/Killing the Maggot King (Ranged)"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Maggot_King"
     },
@@ -695,6 +731,7 @@
       "slayerTaskName": null,
       "caMonsters": ["The Mimic"],
       "moneyMaking": [],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/The_Mimic"
     },
@@ -713,6 +750,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Nex"],
       "moneyMaking": ["Money making guide/Killing Nex (Team)", "Money making guide/Killing Nex (Duo)"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Nex"
     },
@@ -731,6 +769,7 @@
       "slayerTaskName": null,
       "caMonsters": ["The Nightmare"],
       "moneyMaking": ["Money making guide/Killing The Nightmare"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/The_Nightmare"
     },
@@ -749,6 +788,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Phosani's Nightmare"],
       "moneyMaking": ["Money making guide/Killing Phosani's Nightmare"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Phosani's_Nightmare"
     },
@@ -767,6 +807,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Obor"],
       "moneyMaking": [],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Obor"
     },
@@ -785,6 +826,7 @@
       "slayerTaskName": "The Phantom Muspah",
       "caMonsters": ["Phantom Muspah"],
       "moneyMaking": ["Money making guide/Killing Phantom Muspah (Twisted bow)"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Phantom_Muspah"
     },
@@ -803,6 +845,7 @@
       "slayerTaskName": "Sarachnis",
       "caMonsters": ["Sarachnis"],
       "moneyMaking": ["Money making guide/Killing Sarachnis"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Sarachnis"
     },
@@ -821,6 +864,7 @@
       "slayerTaskName": "Scorpia",
       "caMonsters": ["Scorpia"],
       "moneyMaking": ["Money making guide/Killing Scorpia"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Scorpia"
     },
@@ -839,6 +883,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Scurrius"],
       "moneyMaking": ["Money making guide/Killing Scurrius (solo)", "Money making guide/Killing Scurrius"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Scurrius"
     },
@@ -857,6 +902,7 @@
       "slayerTaskName": "The Shellbane Gryphon",
       "caMonsters": ["Shellbane gryphon"],
       "moneyMaking": [],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Shellbane_gryphon"
     },
@@ -875,6 +921,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Skotizo"],
       "moneyMaking": [],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Skotizo"
     },
@@ -893,6 +940,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Fortis Colosseum"],
       "moneyMaking": ["Money making guide/Completing the Fortis Colosseum (Wave 12)"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Sol_Heredit"
     },
@@ -911,6 +959,7 @@
       "slayerTaskName": null,
       "caMonsters": [],
       "moneyMaking": ["Money making guide/Killing Spindel"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Spindel"
     },
@@ -929,6 +978,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Tempoross"],
       "moneyMaking": ["Money making guide/Subduing Tempoross"],
+      "skilling": true,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Tempoross"
     },
@@ -947,6 +997,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Crystalline Hunllef"],
       "moneyMaking": ["Money making guide/Completing The Gauntlet"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/The_Gauntlet"
     },
@@ -965,6 +1016,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Corrupted Hunllef"],
       "moneyMaking": ["Money making guide/Completing The Corrupted Gauntlet"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/The_Gauntlet"
     },
@@ -985,6 +1037,7 @@
       "slayerTaskName": null,
       "caMonsters": ["The Hueycoatl"],
       "moneyMaking": ["Money making guide/Killing Hueycoatl (Solo)"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/The_Hueycoatl"
     },
@@ -1003,6 +1056,7 @@
       "slayerTaskName": "The Leviathan",
       "caMonsters": ["Leviathan"],
       "moneyMaking": ["Money making guide/Killing The Leviathan"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/The_Leviathan"
     },
@@ -1021,6 +1075,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Royal Titans"],
       "moneyMaking": ["Money making guide/Looting Branda the Fire Queen", "Money making guide/Looting Eldric the Ice King"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Royal_Titans"
     },
@@ -1039,6 +1094,7 @@
       "slayerTaskName": "The Whisperer",
       "caMonsters": ["Whisperer"],
       "moneyMaking": ["Money making guide/Killing The Whisperer"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/The_Whisperer"
     },
@@ -1057,6 +1113,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Theatre of Blood"],
       "moneyMaking": ["Money making guide/Theatre of Blood"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood"
     },
@@ -1075,6 +1132,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Theatre of Blood: Hard Mode"],
       "moneyMaking": [],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood/Hard_Mode"
     },
@@ -1093,6 +1151,7 @@
       "slayerTaskName": "The Thermonuclear Smoke Devil",
       "caMonsters": ["Thermonuclear Smoke Devil"],
       "moneyMaking": ["Money making guide/Killing the Thermonuclear smoke devil"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Thermonuclear_smoke_devil"
     },
@@ -1111,6 +1170,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Tombs of Amascut"],
       "moneyMaking": [],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Tombs_of_Amascut"
     },
@@ -1133,6 +1193,7 @@
         "Money making guide/Tombs of Amascut (solo 450 raid level)",
         "Money making guide/Tombs of Amascut (solo 545 raid level)"
       ],
+      "skilling": false,
       "hardOverride": [{ "t": "quest", "quest": "Beneath Cursed Sands", "state": "completed" }],
       "source": ["https://oldschool.runescape.wiki/w/Tombs_of_Amascut", "https://oldschool.runescape.wiki/w/Guide:Bossing_Ladder"]
     },
@@ -1151,6 +1212,7 @@
       "slayerTaskName": "TzKal-Zuk",
       "caMonsters": ["TzKal-Zuk"],
       "moneyMaking": [],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/TzKal-Zuk"
     },
@@ -1169,6 +1231,7 @@
       "slayerTaskName": "TzTok-Jad",
       "caMonsters": ["TzTok-Jad"],
       "moneyMaking": [],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/TzTok-Jad"
     },
@@ -1187,6 +1250,7 @@
       "slayerTaskName": "Vardorvis",
       "caMonsters": ["Vardorvis"],
       "moneyMaking": ["Money making guide/Killing Vardorvis"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Vardorvis"
     },
@@ -1205,6 +1269,7 @@
       "slayerTaskName": "Venenatis",
       "caMonsters": ["Venenatis"],
       "moneyMaking": ["Money making guide/Killing Venenatis"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Venenatis"
     },
@@ -1223,6 +1288,7 @@
       "slayerTaskName": "Vet'ion",
       "caMonsters": ["Vet'ion"],
       "moneyMaking": ["Money making guide/Killing Vet'ion"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Vet'ion"
     },
@@ -1245,6 +1311,7 @@
         "Money making guide/Killing Vorkath (Dragon hunter crossbow)",
         "Money making guide/Killing Vorkath (Dragon hunter lance)"
       ],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Vorkath"
     },
@@ -1263,6 +1330,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Wintertodt"],
       "moneyMaking": [],
+      "skilling": true,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Wintertodt"
     },
@@ -1281,6 +1349,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Yama"],
       "moneyMaking": ["Money making guide/Killing Yama (solo)"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Yama"
     },
@@ -1299,6 +1368,7 @@
       "slayerTaskName": null,
       "caMonsters": ["Zalcano"],
       "moneyMaking": ["Money making guide/Killing Zalcano", "Money making guide/Killing Zalcano (Experience)"],
+      "skilling": true,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Zalcano"
     },
@@ -1317,6 +1387,7 @@
       "slayerTaskName": "Zulrah",
       "caMonsters": ["Zulrah"],
       "moneyMaking": ["Money making guide/Killing Zulrah", "Money making guide/Killing Zulrah (max efficiency)"],
+      "skilling": false,
       "hardOverride": null,
       "source": "https://oldschool.runescape.wiki/w/Zulrah"
     }

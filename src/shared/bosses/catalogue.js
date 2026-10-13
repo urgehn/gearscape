@@ -137,6 +137,8 @@ function activityOf(row, monsterRows, pages, env, fault) {
     id: `boss:${row.key}`,
     kind: 'boss',
     title: row.name,
+    // Tempoross, Wintertodt and Zalcano: a boss of the hiscores, and a skilling activity.
+    skilling: row.skilling === true,
     pages: parsed.map(({ page }) => ({ page, role: 'strategy' })),
     // By page and version: the wiki has monsters of one name and version on two pages.
     monsters: monsterRows.map((monster) => ({ name: monster.name, version: monsterVersion(monster), page: monster.page })),
@@ -174,7 +176,8 @@ function guideOf(row, moneyMaking, fault) {
 // → { bosses: [BossEntry], problems: [string] }, the entries in table order.
 // BossEntry {
 //   key, name, hiscores, rlKey, wikiPage, strategyPage, slayerTaskName,   as the table has them
-//   activity: Activity|null,      `boss:<key>`; null without gear tables, an item index or a setup
+//   activity: Activity|null,      `boss:<key>`; null without gear tables, an item index or a setup.
+//                                 It carries the row's mark `skilling`.
 //   monsters: [MonsterRow],       the rows of the data themselves; [] without monster data
 //   categories: [string],         their Slayer categories without "Bosses"
 //   tier: string|null,            of its ladder row; null without one

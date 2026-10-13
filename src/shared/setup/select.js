@@ -62,6 +62,10 @@ function createWalk(ctx, call) {
   // or no weapon at all), the class the label of the setup names is what the slots the lists
   // leave open are filled for (8.3 step 5).
   const namedClass = cls === null ? labelClass(variant) : null;
+  // The tables of a skilling boss list tools and outfits. A sword or a helm that is strong in
+  // a fight says nothing there, so nothing is estimated: a slot whose list holds no found
+  // item stays empty.
+  const noFill = call.activity?.skilling === true;
   const sets = conditionIndex?.sets ?? {};
   const statuses = Object.fromEntries(Object.entries(sets).map(([setId, set]) => [setId, setStatus(set, ownership, cls)]));
   const setOf = (id) => conditionIndex?.setOf(id) ?? null;
@@ -242,9 +246,11 @@ function createWalk(ctx, call) {
 
   // The equipment rows of the held items that may fill a slot, each with the id that is held.
   // An item the slot's wiki list names was passed over there for a stated reason, and is no fill.
+  // None at all for a skilling activity.
   function fillRows(slot, state) {
     const listed = idsListedFor(slot);
     const held = new Map();
+    if (noFill) return held;
     for (const id of ownership.inSlot(slot)) {
       if (listed.has(id) || !fillable(id, state)) continue;
       const row = index.equipmentFor(id);
@@ -499,6 +505,8 @@ function createWalk(ctx, call) {
       return slotOf({ ...hit, reason: primary, state, explain, warnings: warningsOf(hit.found, row) });
     }
     if (hit.none) return emptySlot('wikiNone', passed, state, explain);
+    // "No blessing was found" would be said of a blessing that was only not looked for.
+    if (noFill) return emptySlot('noneFound', passed, state, explain);
 
     const held = fillRows('ammo', state);
     const ofKind = [...held.keys()].filter((row) => ammoKindOf(row) === (takes ?? 'blessing'));
@@ -530,6 +538,8 @@ function createWalk(ctx, call) {
     const hit = walkList(entriesOf(slot, partOf), state);
     if (hit.entry) return slotOf({ ...hit, reason: rankReason(hit.entry, hit.passed), state, explain });
     if (hit.none) return emptySlot('wikiNone', hit.passed, state, explain);
+    // Nothing of the list was found; whether another item of the bank would help is not asked.
+    if (noFill) return emptySlot('noneFound', hit.passed, state, explain);
 
     const held = fillRows(slot, state);
     const filled = fillSlot(slot, [...held.keys()], { cls: fillClass(weapon), weaponRow: weapon.row });

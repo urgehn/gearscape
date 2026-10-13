@@ -22,6 +22,7 @@ import {
   monsterRows,
   parsedPage,
   tables,
+  weaponListPage,
 } from '../setup/data.js';
 
 const GUIDE = 'Money making guide/';
@@ -143,6 +144,25 @@ describe('catalogue', () => {
     const { bosses: [alone], problems } = build({ bossKeys: tableOf([{ ...rowOf('vorkath'), morePages: ['Vorkath/Elsewhere'] }]) });
     expect(alone.activity.wikiPages.map((page) => page.title)).toEqual(['Vorkath/Strategies']);
     expect(problems).toEqual(['row "vorkath": the gear tables have no page "Vorkath/Elsewhere"']);
+  });
+
+  it('the activity of a skilling boss carries the mark of its row', () => {
+    // No golden page is one of the three: Wintertodt's weapon lists stand in for its page.
+    const pages = (title) => (title === 'Wintertodt/Strategies' ? weaponListPage(title) : catalogueInput().pages(title));
+    const { bosses } = build({ pages });
+    const boss = (key) => bosses.find((candidate) => candidate.key === key);
+
+    expect(rowOf('wintertodt').skilling).toBe(true);
+    expect(boss('wintertodt').activity).toMatchObject({ id: 'boss:wintertodt', kind: 'boss', title: 'Wintertodt', skilling: true });
+    expect(boss('wintertodt').activity.variants.map((variant) => variant.label)).toEqual(['Solo']);
+    // Every other activity is that of a boss that is fought.
+    const marked = bosses.filter((candidate) => candidate.activity?.skilling === true).map((candidate) => candidate.key);
+    expect(marked).toEqual(['wintertodt']);
+    expect(boss('vorkath').activity.skilling).toBe(false);
+    // The mark is the table's: the same page under a row without it is a setup like any other.
+    expect(one('wintertodt', { skilling: false }, { pages }).activity.skilling).toBe(false);
+    // The entry itself has no field for it.
+    expect(Object.keys(boss('wintertodt'))).not.toContain('skilling');
   });
 
   it('Bryophyta has activity null', () => {

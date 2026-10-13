@@ -265,10 +265,30 @@ describe('boss-keys', () => {
         `${GUIDE}Killing Vorkath (Dragon hunter crossbow)`,
         `${GUIDE}Killing Vorkath (Dragon hunter lance)`,
       ],
+      skilling: false,
       hardOverride: null,
       source: `${WIKI}Vorkath`,
     });
     expect(Object.keys(rowOf('Vorkath'))).toEqual(Object.keys(rowOf('Zulrah')));
+  });
+
+  it('the three skilling bosses are marked, and no other row', () => {
+    for (const row of bossKeys.rows) expect(typeof row.skilling, row.key).toBe('boolean');
+    expect(bossKeys.rows.filter((row) => row.skilling).map((row) => row.hiscores)).toEqual(['Tempoross', 'Wintertodt', 'Zalcano']);
+    // They are the rows the page "Boss" lists under "Skilling bosses": their gear tables name
+    // tools and outfits, not combat gear.
+    const section = bossRows().filter((row) => row.section === 'List of bosses > Skilling bosses').flatMap((row) => row.names);
+    expect(section).toEqual(['Tempoross', 'Wintertodt', 'Zalcano']);
+    for (const row of bossKeys.rows) {
+      expect(row.bossPageNames.some((name) => section.includes(name)), row.key).toBe(row.skilling);
+    }
+    // Hespori is a Farming boss that is fought: its tables list weapons and armour.
+    expect(rowOf('Hespori').skilling).toBe(false);
+    // Row 1 of their weapon lists: an axe, harpoons, a pickaxe.
+    const firstWeapons = (page) => weaponLists().filter((list) => list.page_name === page).map((list) => list.weapon[0].match(/link=([^\]|]*)/)[1]);
+    expect(firstWeapons('Wintertodt/Strategies')).toEqual(['Infernal axe']);
+    expect(firstWeapons('Zalcano/Strategies')).toEqual(['Crystal pickaxe']);
+    expect(firstWeapons('Tempoross/Strategies')).toEqual(['Crystal harpoon', 'Steam battlestaff', 'Infernal harpoon', 'Dragon harpoon', 'Crystal harpoon']);
   });
 
   it('every row has a source on oldschool.runescape.wiki', () => {
@@ -835,6 +855,7 @@ const smallRow = (hiscores, change = {}) => ({
   slayerTaskName: { 'Abyssal Sire': 'The Abyssal Sire', Kraken: 'The Cave Kraken Boss' }[hiscores] ?? hiscores,
   caMonsters: [hiscores],
   moneyMaking: [],
+  skilling: false,
   hardOverride: null,
   source: `${WIKI}${hiscores.replaceAll(' ', '_')}`,
   ...change,
@@ -928,6 +949,9 @@ describe('validateBossKeys', () => {
     expect(kraken({ caMonsters: [''] })).toEqual(['row "kraken": caMonsters must be a list of names']);
     expect(kraken({ moneyMaking: {} })).toEqual(['row "kraken": moneyMaking must be a list of page names']);
     expect(kraken({ rlKeyVerified: 'yes' })).toEqual(['row "kraken": rlKeyVerified must be true or false']);
+    expect(kraken({ skilling: 'no' })).toEqual(['row "kraken": skilling must be true or false']);
+    expect(kraken({ skilling: undefined })).toEqual(['row "kraken": skilling must be true or false']);
+    expect(kraken({ skilling: true })).toEqual([]);
     expect(kraken({ source: 'https://example.com/w/Kraken' })).toEqual(['row "kraken": the source is not a page of oldschool.runescape.wiki']);
     expect(kraken({ source: [`${WIKI}Kraken`, `${WIKI}Boss`] })).toEqual([]);
     // A field the table does not have is a slip of the hand.

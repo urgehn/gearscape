@@ -713,6 +713,8 @@ Every file has `generatedAt` (a date string) and every row a `source` (a wiki UR
 //   slayerTaskName: string|null,   the boss-task name of §11.2 (36 names on 38 rows)
 //   caMonsters: [string],      `monster` values of the combat_achievement bucket; none stands on two rows
 //   moneyMaking: [string],     page names of the money_making_guide bucket, in full ("Money making guide/…")
+//   skilling: boolean,         true for the three rows the page Boss lists under "Skilling bosses" (tempoross,
+//                              wintertodt, zalcano): their gear tables name tools and outfits (F6 of section 11)
 //   hardOverride: [Req]|null,  replaces the page-derived hard requirements (D9). Used as it stands: an item
 //                              carries its ids, a kc the key of a row. Three rows have one: brutus, giant-mole,
 //                              tombs-of-amascut-expert-mode.
@@ -1015,12 +1017,17 @@ export function buildActivity(spec, env) // → Activity (§4), plain JSON
 //                                                 version stand on more than one page ("King Black Dragon" and
 //                                                 its copy in the PvM Arena), and ctx.monstersOf tells them
 //                                                 apart by it.
-//         slayer: { category: string|null, taskNames: [string] }|null }
+//         slayer: { category: string|null, taskNames: [string] }|null,
+//         skilling?: true }                       a skilling boss (F6 of section 11); buildCatalogue passes the
+//                                                 row's `skilling`
 // env:  { index, groups, conditionIndex, variantRules, categories: [string] }
 //       groups, conditionIndex and variantRules may be null: then no name is a group, no item has a condition
 //       of the table (and no note is read as a task or set condition), and no label is special or requires anything.
-// Activity { id, kind, title, wikiPages: [{ title, role, revid, fetchedAt, stale }], slayer (a copy, or null),
-//            monsters (copies), variants, extras, unresolved }
+// Activity { id, kind, title, skilling: boolean, wikiPages: [{ title, role, revid, fetchedAt, stale }],
+//            slayer (a copy, or null), monsters (copies), variants, extras, unresolved }
+//   skilling: true only when the spec says so (F6). Selection fills no slot of such an activity: a slot whose
+//   list holds no found item is KEEP_EMPTY with why 'noneFound' (the weapon, the ammunition and every other
+//   slot alike), and buildReadiness gives it gear null and no supply line.
 // Everything a parsed page holds is kept under its own name, and copied: nothing in an Activity is an object of
 // the page it was built from. Added to it:
 //   GearAlt   { wikiName, file, annotations, notes } + ref: ItemRef, conditions: [Condition]
@@ -1606,7 +1613,8 @@ export function sortReadiness(rows) // → a new list of the same rows ordered b
 //   level of every alternative of every block, in ladder order. block and alt (from 0) say which block and which
 //   alternative of it the level belongs to (added in task 15: without them a view could not show "or").
 // ReadinessResult.gear: { variantId, variant (label), coverage, filled, listed, weapon: { name, wikiRow }|null, gaps: [Reason] } | null
-//   null with an unknown bank and for an entry without a table variant. The variant is the stored choice when
+//   null with an unknown bank, for an entry without a table variant, and for a skilling boss (F6 of section
+//   11: entry.activity.skilling). The variant is the stored choice when
 //   that is a table that decides, else readinessVariantId(); a table with `partial: true` does not decide
 //   while the entry has a table that is whole (F1). gaps is [GEAR_GAP] or []; the same
 //   reason stands in cautions. GEAR_OK: the weapon has a row of the wiki's list. GEAR_GAP: it has none (a fill,
@@ -4096,3 +4104,4 @@ A review of the finished stage, run over the whole saved data with the three ban
 | F3 | A found weapon that the wiki writes in a later part of a weapon cell could be neither picked (the walk read first parts only) nor filled (every part counts as listed), so a weaker, unlisted weapon was worn with "Not on the wiki's list", and the boss list said "None of the wiki's weapons for Budget was found" with the listed blowpipe in the bank (Sol Heredit "Budget", Nex "Ranged"). | Where no weapon of a first part is accepted, the later parts of the weapon cells are walked in row, tier, list and written order before any fill, and a weapon found there is the wiki's pick (`WIKI_TOP` or `WIKI_RANK`); the other parts of its cell are its switches. `GEAR_GAP` needs that the lists name a weapon and that none was found in any part; a table without any weapon list gets no gear line about the weapon. A weapon passed over in several rows is listed once. With the mid bank the weapon of 9 boss variants changes from a fill to a listed one. This replaces the third bullet of task 15's report ("a switch does not count") and step 4.2 of task 11 for the case named. | `select.js`, `readiness.js`; 5.10, 5.12 |
 | F4 | The weapon in hand was also listed under "Carry", and got an inventory line "Gear switch from the wiki setup", whenever the special-attack list named it and the bank held one copy (Zulrah "Ranged": weapon Toxic blowpipe and Carry: Toxic blowpipe; 18 variants with the mid bank, 17 with the late one). It could also stand in for a missing switch of the wiki's inventory while being worn. | `Selection.special` holds a special-attack weapon only when a copy of it is held beyond what is worn (step 10 of §8.3: one item in one place); a second copy, or another version of the item, is still carried. The panel's "Carry" block and the inventory lines follow from that list. `checkSetup` rule 4 counts the carried weapons with the worn slots. | `select.js`, `buildSetup.js`; 5.10 |
 | F5 | Recommended mode printed "untradeable" for an item whose named id is the charged version, although the uncharged version of the same page is traded and has a price: Tumeken's shadow, Scythe of Vitur, Bow of Faerdhinen, Toxic blowpipe and 25 more names, in 657 places with the mid bank. | The price of an item that was not found is that of the id its name names and, where that id has none, the lowest price among the tradeable versions of its item page. `tradeable` is false only when no version of the page can be traded. Recolours and ornamented copies that the alias file sends to the page are not asked: on the saved data every one of the 29 names is settled by a version of its own page. The Abyssal tentacle, the Salve amulet(ei) and the like stay untradeable. | `recommended.js`; 5.10 |
+| F6 | The three skilling bosses of the hiscores got combat fills: Wintertodt with the early bank wore a Rune scimitar ("Estimated as the strongest melee weapon found") with rune armour, and its row carried "None of the wiki's weapons for Solo was found". The wiki lists axes and warm clothing there. | `boss-keys.json` has the column `skilling`, true for Tempoross, Wintertodt and Zalcano (the rows of the section "Skilling bosses" of the page Boss; a test holds the column against that section). The activity of such a row carries `skilling: true`. Selection estimates nothing for it: a slot whose wiki list holds no found item is `KEEP_EMPTY` with `noneFound`, for the weapon, the ammunition and every other slot; a listed item that is found is worn as on any table. The boss list does not judge its gear: `gear` is null, and there is no `GEAR_OK`, `GEAR_GAP` or `SUPPLY_MISSING`. Until stage 3b the Recommended view is what carries these bosses. NOT built: the general rule "skip the weapon fill when the row-1 weapons are tools (category Axe, Pickaxe, Harpoon)". `equipment.json` has no category for harpoons (they are `Stab Sword`), and `Axe` also holds the Zombie axe and the Soulreaper axe, which are row-1 weapons of combat tables (Hespori "Entry level"); the rule would empty the weapon slot there. | `boss-keys.json`, `validate.js`, `activity.js`, `catalogue.js`, `select.js`, `readiness.js`; 5.6, 5.9, 5.12 |

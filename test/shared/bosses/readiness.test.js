@@ -26,6 +26,7 @@ import {
   readinessFor,
   syntheticActivity,
   tables,
+  weaponListPage,
 } from '../setup/data.js';
 
 const GUIDE = 'Money making guide/';
@@ -398,6 +399,36 @@ describe('readiness', () => {
     const withSpecial = { ...boss, activity: syntheticActivity({ ...armour, special: ['Dragon claws'] }) };
     const special = buildReadiness(withSpecial, contextFor(account), readinessCall(withSpecial, account, [withSpecial]));
     expect(special.gear.gaps).toEqual([]);
+  });
+
+  it('the gear of a skilling boss is not judged', () => {
+    // Wintertodt, with the weapon lists of its wiki table: "Infernal axe", then "Dragon axe /
+    // Bruma torch / Imcando hammer". The early bank holds a Rune axe and a Rune scimitar, and
+    // none of the four.
+    const pages = (title) => (title === 'Wintertodt/Strategies' ? weaponListPage(title) : null);
+    const table = { rows: tables().bossKeys.rows.filter((row) => row.key === 'wintertodt') };
+    const [boss] = buildCatalogue({ ...catalogueInput(), bossKeys: table, pages }).bosses;
+    expect(boss.activity).toMatchObject({ skilling: true });
+    const rowFor = (anEntry, held) => {
+      const account = accountWith({ bank: held, skills: levels({ firemaking: 50 }) });
+      return buildReadiness(anEntry, contextFor(account), readinessCall(anEntry, account, [anEntry]));
+    };
+    const gearLines = (row) => codes([...row.positives, ...row.cautions]).filter((code) => code.startsWith('GEAR_') || code === 'SUPPLY_MISSING');
+
+    // No estimate of a weapon, no "none of the wiki's weapons was found", no missing food.
+    const early = rowFor(boss, bank('early'));
+    expect(early.gear).toBeNull();
+    expect(early.supplies).toEqual([]);
+    expect(gearLines(early)).toEqual([]);
+    expect(early.state).toBe('ready');
+    // Neither with the Dragon axe of row 2 in the bank: the list says nothing of tools.
+    expect(gearLines(rowFor(boss, [...bank('early'), { id: 6739, qty: 1 }]))).toEqual([]);
+
+    // The same table under a boss that is fought is judged as before.
+    const fought = { ...boss, activity: { ...boss.activity, skilling: false } };
+    const judged = rowFor(fought, without(bank('early'), SHARK));
+    expect(judged.gear).toMatchObject({ variant: 'Solo', weapon: { name: 'Rune scimitar', wikiRow: null }, gaps: [reason('GEAR_GAP', { variant: 'Solo' })] });
+    expect(gearLines(judged)).toContain('GEAR_GAP');
   });
 
   it('Sol Heredit "Budget" — the blowpipe the wiki lists as a switch is no gap', () => {

@@ -481,7 +481,7 @@ const FIRST_BOSS = 'Abyssal Sire';
 
 const BOSS_ROW_FIELDS = [
   'key', 'name', 'hiscores', 'rlKey', 'rlKeyVerified', 'wikiPage', 'strategyPage', 'morePages', 'monsters', 'bossPageNames',
-  'ladder', 'slayerTaskName', 'caMonsters', 'moneyMaking', 'hardOverride', 'source',
+  'ladder', 'slayerTaskName', 'caMonsters', 'moneyMaking', 'skilling', 'hardOverride', 'source',
 ];
 const DIARY_TIERS = ['easy', 'medium', 'hard', 'elite'];
 const QUEST_STATES = ['started', 'completed'];
@@ -695,6 +695,8 @@ export function validateBossKeys(table, {
       seenRlKeys.add(row.rlKey);
     }
     if (typeof row.rlKeyVerified !== 'boolean') say('rlKeyVerified must be true or false');
+    // A skilling boss (the page Boss lists three): its gear tables name tools and outfits.
+    if (typeof row.skilling !== 'boolean') say('skilling must be true or false');
 
     if (row.hardOverride !== null) {
       if (!Array.isArray(row.hardOverride) || row.hardOverride.length === 0) {

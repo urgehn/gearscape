@@ -3,6 +3,7 @@
 // over. Most rules run on gear tables written by hand, so that one test shows one rule; the
 // golden pages show the rules on real tables.
 import { describe, expect, it } from 'vitest';
+import { buildActivity } from '../../../src/shared/setup/activity.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { selectSlots } from '../../../src/shared/setup/select.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
@@ -18,6 +19,7 @@ import {
   index,
   slayerCategories,
   syntheticActivity,
+  syntheticPage,
   variantNamed,
   weaponListActivity,
 } from './data.js';
@@ -1152,6 +1154,55 @@ describe('select', () => {
     // A weapon that is not worn is carried as before: the whip is not the pick of this table.
     const other = syntheticActivity({ weapon: ['Dragon scimitar'], special: ['Abyssal whip'] });
     expect(select(other, holding([DRAGON_SCIMITAR, ABYSSAL_WHIP])).special.map((entry) => entry.ownedId)).toEqual([ABYSSAL_WHIP]);
+  });
+
+  it('a skilling activity is never filled: a slot without a found listed item stays empty', () => {
+    // The weapon and ammunition lists of the wiki's Wintertodt table: an axe in row 1, "Dragon
+    // axe / Bruma torch / Imcando hammer" in row 2. Its other lists name warm clothing, which
+    // the item slice does not hold; lists of items no bank of the test holds stand in for them.
+    const slots = {
+      weapon: ['Infernal axe', 'Dragon axe / Bruma torch / Imcando hammer'],
+      head: ['Torva full helm'],
+      body: ['Torva platebody'],
+      legs: ['Torva platelegs'],
+      ammo: ["Rada's blessing 4", 'God blessing'],
+      ring: ['Ultor ring'],
+    };
+    const page = syntheticPage(slots, { style: 'Solo' });
+    const spec = { id: 'boss:wintertodt', kind: 'boss', title: 'Wintertodt', pages: [{ page, role: 'strategy' }], monsters: [], slayer: null };
+    const skilling = buildActivity({ ...spec, skilling: true }, activityEnv());
+    const combat = buildActivity(spec, activityEnv());
+    expect([skilling.skilling, combat.skilling]).toEqual([true, false]);
+    const empty = reason('KEEP_EMPTY', { why: 'noneFound' });
+    const DRAGON_AXE = 6739;
+
+    // The early bank holds a Rune scimitar, a Rune axe, rune armour and no item of these lists.
+    // As a combat table it would be filled with them.
+    const filled = select(combat, ofBank('early')).slots;
+    expect(filled.weapon.pick).toMatchObject({ name: 'Rune scimitar', wikiRow: null });
+    expect(filled.head.reason.code).toBe('FILL_STAT');
+    // As the table of a skilling boss nothing is estimated: every slot is empty, and each
+    // says that nothing listed for it was found.
+    const early = select(skilling, ofBank('early'));
+    for (const slot of WORN_SLOTS) expect(early.slots[slot], slot).toMatchObject({ pick: null, reason: empty });
+    expect(early.weaponFill).toBe(false);
+    expect(skips(early.slots.weapon)).toEqual([['Infernal axe', 'NOT_FOUND'], ['Dragon axe', 'NOT_FOUND'], ['Bruma torch', 'NOT_FOUND']]);
+    // The same in the summaries of the strip and the boss list.
+    const brief = selectSlots(ofBank('early'), callFor(skilling, skilling.variants[0]), { explain: false });
+    for (const slot of WORN_SLOTS) expect(brief.slots[slot].reason, slot).toEqual(empty);
+
+    // A listed item that is found is worn as on any table; the slots around it stay empty.
+    const axe = select(skilling, holding([DRAGON_AXE, ABYSSAL_WHIP, HELM_OF_NEITIZNOT, HOLY_BLESSING, BERSERKER_RING]));
+    expect(axe.slots.weapon.pick).toMatchObject({ ownedId: DRAGON_AXE, wikiRow: 2 });
+    expect(axe.slots.weapon.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1, betterNotFound: ['Infernal axe'] }));
+    expect(axe.slots.ammo.pick).toMatchObject({ ownedId: HOLY_BLESSING, wikiRow: 2 });
+    expect(axe.slots.head).toMatchObject({ pick: null, reason: empty });
+    expect(axe.slots.ring).toMatchObject({ pick: null, reason: empty });
+    // An unlisted blessing is no fill either, and "no blessing was found" is not said of it.
+    const noList = buildActivity({ ...spec, pages: [{ page: syntheticPage({ weapon: ['Dragon axe'] }), role: 'strategy' }], skilling: true }, activityEnv());
+    const blessed = select(noList, holding([DRAGON_AXE, HOLY_BLESSING])).slots;
+    expect(blessed.weapon.pick).toMatchObject({ ownedId: DRAGON_AXE });
+    expect(blessed.ammo).toMatchObject({ pick: null, reason: empty });
   });
 
   it('says what the wiki says of the pick: equal alternatives, notes and the effect', () => {

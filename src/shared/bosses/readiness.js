@@ -117,10 +117,13 @@ function listedWeapons(variant) {
 // when the lists name weapons and none of them was found, in any part of any cell. Where one
 // was found and passed over (broken, marked, listed for a set the account lacks) neither
 // sentence is true, and none is given; and none where the table lists no weapon at all.
-// → { gear, ok: Reason|null, supplies: [Reason] } | null without a known bank or a gear table.
+// The gear of a skilling boss is not judged: its tables list tools and outfits, of which the
+// catalogue's sentences about a weapon, food and prayer say nothing true.
+// → { gear, ok: Reason|null, supplies: [Reason] } | null without a known bank or a gear table,
+// and for a skilling boss.
 function gearOf(entry, ctx, call, summaries) {
   const { activity } = entry;
-  if (ctx.ownership.bankKnown !== true || !isObject(activity)) return null;
+  if (ctx.ownership.bankKnown !== true || !isObject(activity) || activity.skilling === true) return null;
   const all = Array.isArray(summaries) ? summaries : summariseVariants(ctx, call);
   const tables = all.filter((summary) => summary.kind === 'table');
   // A table that lists only a part of a setup (one weapon for one room of a raid) decides as
