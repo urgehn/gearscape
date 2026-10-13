@@ -160,6 +160,7 @@ const TABLE_FILES = {
   bossKeys: 'boss-keys.json',
   wikiGroups: 'wiki-groups.json',
   itemConditions: 'item-conditions.json',
+  itemEquivalents: 'item-equivalents.json',
   variantRules: 'variant-rules.json',
   poweredStaffOrder: 'powered-staff-order.json',
   consumableClasses: 'consumable-classes.json',
@@ -171,15 +172,18 @@ export const tables = () => once('tables', () => deepFreeze(Object.fromEntries(
   Object.entries(TABLE_FILES).map(([name, file]) => [name, JSON.parse(readFileSync(path.join(TABLES_DIR, file), 'utf8'))]),
 )));
 
-// The group table and the condition table, resolved against the fixture slices.
-export const groups = () => once('groups', () => resolveGroups(tables().wikiGroups, equipment()));
+// The group table with the table of equivalent items, and the condition table, resolved
+// against the fixture slices.
+export const groups = () => once('groups', () => resolveGroups(tables().wikiGroups, equipment(), tables().itemEquivalents));
 export const conditionIndex = () => once('condition index', () => buildConditionIndex(tables().itemConditions, index()));
 
-// The ids a name of a weapon list stands for when it names one item; none for a group and for
-// a name that is no item. This is what buildWeaponOrder() asks of its resolver.
+// The ids a name of a weapon list stands for when it names one item: its own, and those of
+// the items that count as it; none for a group and for a name that is no item. This is what
+// buildWeaponOrder() asks of its resolver.
 export const weaponIds = (wikiName) => {
   const ref = resolveName(index(), groups(), wikiName, 'weapon');
-  return ref.kind === 'item' ? ref.itemIds : [];
+  if (ref.kind !== 'item') return [];
+  return { ids: ref.itemIds.filter((id) => !ref.alsoIds.includes(id)), also: ref.alsoIds };
 };
 
 // The lists of weapon-lists.json as buildWeaponOrder() takes them.

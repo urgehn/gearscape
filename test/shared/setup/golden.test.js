@@ -104,9 +104,25 @@ describe('golden', () => {
     expect(helms.map((helm) => helm.name)).toEqual(expect.arrayContaining(['Helm of Neitiznot', "Dharok's helm", 'Slayer helmet (i)', 'Proselyte sallet']));
     expect(result.slots.feet.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged attack', value: 3 }));
     expect(result.slots.ring.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged attack', value: 4 }));
-    const [summary] = summariesFor('Vorkath/Strategies', ofBank('mid'));
-    expect(summary).toMatchObject({ label: 'Ranged', filled: 8, listed: 11, isDefault: true });
+    const [summary, melee] = summariesFor('Vorkath/Strategies', ofBank('mid'));
+    expect(summary).toMatchObject({ label: 'Ranged', filled: 8, listed: 11 });
     expect(summary.coverage).toBeCloseTo(5.125 / 12, 10);
+
+    // "Ranged" is not the table shown first for this bank. The Salve amulet(ei) counts as the
+    // Salve amulet (e) that "Melee" lists in row 1 of its neck list (item-equivalents.json):
+    //   weapon   no listed melee weapon; the whip fills             3 · 0.05
+    //   shield   Dragon defender, row 2        0.8     head    Helm of Neitiznot, row 4    0.4
+    //   cape     Fire cape, row 2              0.8     neck    Salve amulet(ei), row 1     1
+    //   ammo     Holy blessing, row 2    0.5 · 0.8     body    Fighter torso, row 4        0.4
+    //   legs     Verac's plateskirt, row 4     0.4     hands   Barrows gloves, row 2       0.8
+    //   feet     Dragon boots, row 3    0.75 · 0.6     ring    a fill               0.75 · 0.05
+    // 5.6375 of 12 = 0.470 against 0.427: "Melee" is the default, with a weapon that is a fill.
+    expect(melee).toMatchObject({ label: 'Melee', filled: 9, listed: 11, isDefault: true, weapon: { name: 'Abyssal whip', wikiRow: null } });
+    expect(melee.coverage).toBeCloseTo(5.6375 / 12, 10);
+    expect(summary.isDefault).toBe(false);
+    const neck = setupFor('Vorkath/Strategies', 'Melee', 'mid').slots.neck;
+    expect(neck.pick).toMatchObject({ name: 'Salve amulet(ei)', wikiRow: 1 });
+    expect(neck.details).toContainEqual(reason('WIKI_EQUIVALENT', { ownedName: 'Salve amulet(ei)', wikiName: 'Salve amulet (e)' }));
   });
 
   it('Vorkath late bank decides the Void set', () => {

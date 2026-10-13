@@ -236,7 +236,7 @@ function catalogueOf(values, tables) {
     aliases: values.aliases,
     mapping: values.mapping,
   });
-  const groups = resolveGroups(tables.wikiGroups, equipment);
+  const groups = resolveGroups(tables.wikiGroups, equipment, tables.itemEquivalents);
 
   const parsed = new Map();
   const pages = (title) => {
@@ -266,7 +266,8 @@ function catalogueOf(values, tables) {
     .map((table) => ({ weapon: table?.slots?.weapon, twoHanded: table?.slots?.['2h'] }));
   const weaponOrder = buildWeaponOrder(lists, (wikiName) => {
     const ref = resolveName(index, groups, wikiName, 'weapon');
-    return ref.kind === 'item' ? ref.itemIds : [];
+    if (ref.kind !== 'item') return [];
+    return { ids: ref.itemIds.filter((id) => !ref.alsoIds.includes(id)), also: ref.alsoIds };
   });
   return { catalogue, weaponOrder, idOf: (name) => index.equipmentIdsOfName(name)[0] ?? null };
 }

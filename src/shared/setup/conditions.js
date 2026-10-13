@@ -23,7 +23,8 @@ const TASK_HEADGEAR_ROWS = [1, 2];
 const SALVE_ROW = 3;
 // The combat classes the helm of the Void set comes in.
 const SET_CLASSES = ['melee', 'ranged', 'magic'];
-// The bows the wiki means by "full crystal": the set only pays off with one of them.
+// The bows the wiki means by "full crystal": the set only pays off with one of them. The
+// corrupted Bow of Faerdhinen comes with the name of the bow, through the table of equivalents.
 const CRYSTAL_BOWS = ['Bow of Faerdhinen', 'Crystal bow'];
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);

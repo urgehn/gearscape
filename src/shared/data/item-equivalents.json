@@ -1,0 +1,164 @@
+{
+  "generatedAt": "2026-10-13",
+  "rows": [
+    {
+      "name": "Bow of Faerdhinen",
+      "also": ["Bow of Faerdhinen (c)"],
+      "note": "The corrupted bow is the same bow without charges.",
+      "source": "https://oldschool.runescape.wiki/w/Bow_of_Faerdhinen_(c)"
+    },
+    {
+      "name": "Blade of Saeldor",
+      "also": ["Blade of Saeldor (c)"],
+      "note": "The corrupted blade is the same blade without charges.",
+      "source": "https://oldschool.runescape.wiki/w/Blade_of_Saeldor_(c)"
+    },
+    {
+      "name": "Trident of the Seas",
+      "also": ["Trident of the Seas (e)", "Trident of the Seas (o)"],
+      "note": "The enhanced trident holds more charges and the ornamented one is a recolour; bonuses and spell are the same.",
+      "source": ["https://oldschool.runescape.wiki/w/Trident_of_the_Seas_(e)", "https://oldschool.runescape.wiki/w/Trident_of_the_Seas_(o)"]
+    },
+    {
+      "name": "Trident of the Swamp",
+      "also": ["Trident of the Swamp (e)"],
+      "note": "The enhanced trident holds more charges; bonuses and spell are the same.",
+      "source": "https://oldschool.runescape.wiki/w/Trident_of_the_Swamp_(e)"
+    },
+    {
+      "name": "Iban's staff",
+      "also": ["Iban's staff (u)"],
+      "note": "The upgraded staff holds more charges; bonuses and spell are the same.",
+      "source": "https://oldschool.runescape.wiki/w/Iban's_staff_(u)"
+    },
+    {
+      "name": "Iban's staff (u)",
+      "also": ["Iban's staff"],
+      "note": "The staff before its upgrade holds fewer charges; bonuses and spell are the same.",
+      "source": "https://oldschool.runescape.wiki/w/Iban's_staff"
+    },
+    {
+      "name": "Magic shortbow",
+      "also": ["Magic shortbow (i)"],
+      "note": "The imbued bow is the same bow with a higher ranged attack and a cheaper special attack.",
+      "source": "https://oldschool.runescape.wiki/w/Magic_shortbow_(i)"
+    },
+    {
+      "name": "Slayer's staff",
+      "also": ["Slayer's staff (e)"],
+      "note": "The enchanted staff is a Slayer's staff that holds charges for a stronger Magic Dart.",
+      "source": "https://oldschool.runescape.wiki/w/Slayer's_staff_(e)"
+    },
+    {
+      "name": "Infernal axe",
+      "also": ["Infernal axe (or)", "Infernal axe (or) (Trailblazer Reloaded)"],
+      "note": "The ornamented axes are recolours of the Infernal axe.",
+      "source": ["https://oldschool.runescape.wiki/w/Infernal_axe_(or)", "https://oldschool.runescape.wiki/w/Infernal_axe_(or)_(Trailblazer_Reloaded)"]
+    },
+    {
+      "name": "Infernal pickaxe",
+      "also": ["Infernal pickaxe (or)", "Infernal pickaxe (or) (Trailblazer Reloaded)"],
+      "note": "The ornamented pickaxes are recolours of the Infernal pickaxe.",
+      "source": ["https://oldschool.runescape.wiki/w/Infernal_pickaxe_(or)", "https://oldschool.runescape.wiki/w/Infernal_pickaxe_(or)_(Trailblazer_Reloaded)"]
+    },
+    {
+      "name": "Infernal harpoon",
+      "also": ["Infernal harpoon (or)", "Infernal harpoon (or) (Trailblazer Reloaded)"],
+      "note": "The ornamented harpoons are recolours of the Infernal harpoon.",
+      "source": ["https://oldschool.runescape.wiki/w/Infernal_harpoon_(or)", "https://oldschool.runescape.wiki/w/Infernal_harpoon_(or)_(Trailblazer_Reloaded)"]
+    },
+    {
+      "name": "Salve amulet",
+      "also": ["Salve amulet (e)", "Salve amulet(i)", "Salve amulet(ei)"],
+      "note": "The enhanced and the imbued amulets are the Salve amulet with a higher bonus, or with the bonus for Ranged and Magic as well.",
+      "source": "https://oldschool.runescape.wiki/w/Salve_amulet"
+    },
+    {
+      "name": "Salve amulet (e)",
+      "also": ["Salve amulet(ei)"],
+      "note": "The imbued amulet is the enhanced Salve amulet with its bonus for Ranged and Magic as well.",
+      "source": "https://oldschool.runescape.wiki/w/Salve_amulet(ei)"
+    },
+    {
+      "name": "Berserker ring",
+      "also": ["Berserker ring (i)"],
+      "note": "The imbued ring is the same ring with its bonuses doubled.",
+      "source": "https://oldschool.runescape.wiki/w/Berserker_ring_(i)"
+    },
+    {
+      "name": "Archers ring",
+      "also": ["Archers ring (i)"],
+      "note": "The imbued ring is the same ring with its bonuses doubled.",
+      "source": "https://oldschool.runescape.wiki/w/Archers_ring_(i)"
+    },
+    {
+      "name": "Seers ring",
+      "also": ["Seers ring (i)"],
+      "note": "The imbued ring is the same ring with its bonuses doubled.",
+      "source": "https://oldschool.runescape.wiki/w/Seers_ring_(i)"
+    },
+    {
+      "name": "Granite ring",
+      "also": ["Granite ring (i)"],
+      "note": "The imbued ring is the same ring with its bonuses doubled.",
+      "source": "https://oldschool.runescape.wiki/w/Granite_ring_(i)"
+    },
+    {
+      "name": "Ring of the gods",
+      "also": ["Ring of the gods (i)"],
+      "note": "The imbued ring is the same ring with its bonuses doubled.",
+      "source": "https://oldschool.runescape.wiki/w/Ring_of_the_gods_(i)"
+    },
+    {
+      "name": "Ring of suffering",
+      "also": ["Ring of suffering (i)"],
+      "note": "The imbued ring is the same ring with its bonuses doubled.",
+      "source": "https://oldschool.runescape.wiki/w/Ring_of_suffering_(i)"
+    },
+    {
+      "name": "Black mask",
+      "also": ["Black mask (i)"],
+      "note": "The imbued mask is the same mask with its Slayer bonus for Ranged and Magic as well.",
+      "source": "https://oldschool.runescape.wiki/w/Black_mask_(i)"
+    },
+    {
+      "name": "Masori mask",
+      "also": ["Masori mask (f)"],
+      "note": "The fortified piece is the same piece with higher defences.",
+      "source": "https://oldschool.runescape.wiki/w/Masori_mask_(f)"
+    },
+    {
+      "name": "Masori body",
+      "also": ["Masori body (f)"],
+      "note": "The fortified piece is the same piece with higher defences.",
+      "source": "https://oldschool.runescape.wiki/w/Masori_body_(f)"
+    },
+    {
+      "name": "Masori chaps",
+      "also": ["Masori chaps (f)"],
+      "note": "The fortified piece is the same piece with higher defences.",
+      "source": "https://oldschool.runescape.wiki/w/Masori_chaps_(f)"
+    },
+    {
+      "name": "Elidinis' ward",
+      "also": ["Elidinis' ward (f)"],
+      "note": "The fortified ward is the same ward with higher bonuses; its ornamented copy is a recolour of it.",
+      "source": "https://oldschool.runescape.wiki/w/Elidinis'_ward_(f)"
+    },
+    {
+      "name": "Avernic treads",
+      "also": [
+        "Avernic treads (pr)", "Avernic treads (pe)", "Avernic treads (et)", "Avernic treads (pr)(pe)", "Avernic treads (pr)(et)",
+        "Avernic treads (pe)(et)", "Avernic treads (max)"
+      ],
+      "note": "The upgraded treads are the same boots with the bonuses of one, two or all three crystals added.",
+      "source": "https://oldschool.runescape.wiki/w/Avernic_treads"
+    },
+    {
+      "name": "Slayer ring",
+      "also": ["Slayer ring (eternal)"],
+      "note": "The eternal ring is a Slayer ring that never runs out of charges.",
+      "source": "https://oldschool.runescape.wiki/w/Slayer_ring_(eternal)"
+    }
+  ]
+}

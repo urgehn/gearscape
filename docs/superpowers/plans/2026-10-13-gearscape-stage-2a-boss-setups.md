@@ -195,11 +195,12 @@ These need the user's word. Each has a default that is safe without an answer; t
 | C | `src/shared/bosses/catalogue.js` | Joins `boss-keys.json` with the datasets into `BossEntry` rows (§13.1, §13.6, §13.7): `buildCatalogue()`; and what the page `Boss` asks of a row: `pageHard()`. |
 | C | `src/shared/bosses/onTask.js` | `bossOnTask()` (§11.4). |
 | C | `src/shared/bosses/readiness.js` | `buildReadiness()`, `sortReadiness()` (§13.2–13.5). |
-| C | `src/shared/data/index.js` | Imports the seven JSON tables and exports them as one `tables` object. |
+| C | `src/shared/data/index.js` | Imports the eight JSON tables and exports them as one `tables` object. |
 | C | `src/shared/data/validate.js` | Pure validators for every curated table. Used by scripts and tests, not by the app. |
 | C | `src/shared/data/boss-keys.json` | 71 rows: one per boss activity of the hiscores. |
 | C | `src/shared/data/wiki-groups.json` | §6.4. |
 | C | `src/shared/data/item-conditions.json` | §7.1 rows and §7.2 sets. |
+| C | `src/shared/data/item-equivalents.json` | §6.6: 26 rows, each an item the lists name and the items that count as it. |
 | C | `src/shared/data/variant-rules.json` | §8.2 label rules. |
 | C | `src/shared/data/powered-staff-order.json` | §8.5 order. |
 | C | `src/shared/data/consumable-classes.json` | §10.4. |
@@ -586,16 +587,25 @@ export function buildWikiItemIndex({ itemRows, equipment, aliases, mapping }) //
 // }
 export function variantClass(equipmentRow) // defined here (versionClass needs it); ownership.js re-exports it
 
-export function resolveGroups(wikiGroups, equipment) // → GroupIndex
+export function resolveGroups(wikiGroups, equipment, itemEquivalents) // → GroupIndex
+// itemEquivalents: the table of §6.6, or nothing (then no name has equivalents)
 // GroupIndex { lookup(name) → { name, slotDependent: boolean, ids(tableSlot) → [int] } | null,
-//              problems: [string] }   a member name with no equipment row, a rule that matches nothing
+//              also(name) → [int],   the equipment ids (every version) of the items that count as the item of
+//                                    this name; [] for a name without a row. Ignores case and the #anchor.
+//              problems: [string] }   a member name with no equipment row, a rule that matches nothing, an
+//                                    equivalent with no equipment row
 //   lookup ignores case, takes '_' as a space and reads a name with its #anchor as one key; `name` is the
 //   group's first spelling. ids: members in the order of the table, each name's ids ascending; a rule's ids
 //   ascending; bySlot: the list of the table slot, [] for a gear slot it has no list for, and every list
 //   (ascending) where no slot is asked (tableSlot null or 'special').
 
 export function resolveName(index, groups, wikiName, tableSlot) // → ItemRef (§6.2)   groups may be null
-// ItemRef { wikiName, kind: 'item'|'group'|'text', itemIds: [int], exactIds: [int], displayId: int|null, slotOk: boolean }
+// ItemRef { wikiName, kind: 'item'|'group'|'text', itemIds: [int], exactIds: [int], displayId: int|null, slotOk: boolean,
+//           alsoIds: [int] }
+//   alsoIds  the ids among itemIds that satisfy the name only through item-equivalents.json (§6.6), each with
+//            its page family and aliases. itemIds lists the item's own ids first and these behind them; [] for
+//            a group, for text and for an item without a row. The ref stays kind 'item': displayId, exactIds
+//            and the price are those of the item named.
 //   wikiName the name as given, tidied ('_' as a space, single spaces), with its #anchor when it has one
 //   itemIds  every id that satisfies the name: the page family of every matched row, plus aliases; the members of a group
 //   exactIds the ids of the rows the name itself matched, before the family is added (the 4-dose ids for
@@ -659,6 +669,13 @@ Every file has `generatedAt` (a date string) and every row a `source` (a wiki UR
 //         bySlot?: { head?: [string], body?: [string], legs?: [string], shield?: [string] },
 //         source }
 // Exactly one of members, rule, bySlot.
+
+// item-equivalents.json   (§6.6)
+// { generatedAt, rows: [{ name: string,     the item as the gear lists link it; an equipment.json name
+//                         also: [string],   the equipment.json names that count as it; never the name itself
+//                         note: string,     one sentence, ending with a full stop: why they count as it
+//                         source }] }
+// A row goes one way. A name is used by one row only and is no spelling of a group of wiki-groups.json.
 
 // item-conditions.json
 // { generatedAt,
@@ -730,13 +747,18 @@ Every file has `generatedAt` (a date string) and every row a `source` (a wiki UR
 
 ```js
 // src/shared/data/index.js
-export const tables // { bossKeys, wikiGroups, itemConditions, variantRules, poweredStaffOrder, consumableClasses, itemSets }
+export const tables // { bossKeys, wikiGroups, itemEquivalents, itemConditions, variantRules, poweredStaffOrder,
+                    //   consumableClasses, itemSets }
 
 // src/shared/data/validate.js — each returns [string] problems, [] when the table is sound
 // A problem is a sentence that starts with the row it is about. Every validator also checks generatedAt and
 // every source. A table that is no object gives ['the table is not an object']; a malformed table or row is
 // reported, never thrown on.
 export function validateWikiGroups(table, { equipment })
+export function validateItemEquivalents(table, { equipment, wikiGroups = null })
+// Reports: a row without a name; a name used twice; a name that is a spelling of a group (the group answers
+// first, so the row would never be read); a name or an equivalent with no equipment row; a row that lists
+// itself or one name twice; an equivalent worn in another slot than the item named; a note that is no sentence.
 export function validateItemConditions(table, { equipment, aliases })
 // aliases: { [id]: baseId } or null. A row with withAliases false must have no item that the alias file sends
 // another name's id to (directly or through a chain); with null nothing is checked there.
@@ -771,12 +793,13 @@ export function validateBossKeys(table, { hiscoresNames, gearPages = null, monst
 //   in table order ('row "<key>": …', 'row at position N: …' for a row without a key), unassigned boss tasks.
 
 // scripts/data/validate-curated.mjs   (runs only when started as a script)
-export function readTables(dir)   // → { wikiGroups, itemConditions, variantRules, poweredStaffOrder, consumableClasses,
-                                  //     itemSets } read with readFileSync; dir defaults to src/shared/data
+export function readTables(dir)   // → { wikiGroups, itemEquivalents, itemConditions, variantRules, poweredStaffOrder,
+                                  //     consumableClasses, itemSets } read with readFileSync; dir defaults to
+                                  //     src/shared/data
 export function savedData(saved)  // → { equipment, aliases, questNames, index } from loadSaved(), through the
                                   //   parsers of the app (validateEquipment, validateAliases, parseMapping)
 export function curatedProblems(tables, { equipment, aliases, questNames, index }, { complete = true } = {})
-// → [string]: the problems of the six validators, each as '<file>: <problem>'
+// → [string]: the problems of the seven validators, each as '<file>: <problem>'
 
 // scripts/data/build-item-sets.mjs    (runs only when started as a script)
 export function itemSetRows(wikitext)      // → [{ set, pieces }] in page order: the rows of the section "Sets"
@@ -1100,9 +1123,13 @@ export function labelClass(variant) // → 'melee'|'ranged'|'magic'|null   (§8.
 export function buildWeaponOrder(tables, resolveIds) // → WeaponOrder (holds a Map)
 // tables: [{ weapon: [cellHtml], twoHanded: [cellHtml] }] for every gear table: the bucket's `weapon` and `2h`
 //   lists. A list that is missing or is no list is none.
-// resolveIds(wikiName) → [int]: the ids of a name that is ONE item; [] for a group and for a name that is no
-//   item, which are then no weapon of the order. The app (task 16) and the tests give it
-//   (name) => { const ref = resolveName(index, groups, name, 'weapon'); return ref.kind === 'item' ? ref.itemIds : []; }
+// resolveIds(wikiName) → [int] | { ids: [int], also: [int] }: the ids of a name that is ONE item, and with
+//   `also` the ids that only count as it (§6.6); [] for a group and for a name that is no item, which are then
+//   no weapon of the order. An id of `also` is compared as the weapon it counts as (the earliest such weapon
+//   when it counts as two) unless a list names it itself. The app (task 16) and the tests give it
+//   (name) => { const ref = resolveName(index, groups, name, 'weapon');
+//               if (ref.kind !== 'item') return [];
+//               return { ids: ref.itemIds.filter((id) => !ref.alsoIds.includes(id)), also: ref.alsoIds }; }
 // WeaponOrder { compare(aId, bId) → { shared: int, aAbove: int, bAbove: int } }
 // A weapon's position in a list is its best (row, tier) over all parts of the cells (D21). Every alternative
 // that parseBucketCell reads counts, also one that is named by a plain link. A weapon is known by the smallest
@@ -2390,7 +2417,7 @@ Data curation. No selection logic.
    - staff order: every name has an equipment row of category `Powered Staff`; no name stands in it twice.
    - classes: ids unique; every page has at least one id in the index (`idsOfPage`; a dose name is no page); every placeholder and fallback points at a class; `onlyMembers` are pages of the target class; a `warn` is a code of the reason catalogue; a member's `all` is `true` or absent.
    - item sets: with `complete: true` the set and every piece of every row resolve. With `complete: false` only the rows whose set item the given index holds are checked, each of them in full (a set item in the slice with a piece missing from it is a problem); a row whose set item the slice lacks is skipped. Shapes are checked for every row either way: a set name and a list of piece names, no set twice, no set among its own pieces. A piece resolves when `resolveItemSets` keeps the set made of that piece alone.
-6. `validate-curated.mjs --saved <dir>` builds the index from the full saved data, runs the six validators (`validateItemSets` with `complete: true`), prints each problem on its own line, with the file it is in before it, and `N problems` last, and exits non-zero when N is above 0. It prints nothing about gear-table names: listing the wiki names that resolve to nothing needs the cell parser of task 6 and is done by `check-parsers.mjs` in task 7. It exports `readTables()`, `savedData(saved)` and `curatedProblems(tables, data, { complete })` (5.6); `build-item-sets.mjs` takes the index from `savedData`.
+6. `validate-curated.mjs --saved <dir>` builds the index from the full saved data, runs the seven validators (the six of this task and `validateItemEquivalents`, added with §6.6; `validateItemSets` with `complete: true`), prints each problem on its own line, with the file it is in before it, and `N problems` last, and exits non-zero when N is above 0. It prints nothing about gear-table names: listing the wiki names that resolve to nothing needs the cell parser of task 6 and is done by `check-parsers.mjs` in task 7. It exports `readTables()`, `savedData(saved)` and `curatedProblems(tables, data, { complete })` (5.6); `build-item-sets.mjs` takes the index from `savedData`.
 7. A rule of `variant-rules.json` whose quest the saved quest list lacks is set to `enabled: false` by hand, with a comment in the commit message.
 8. Append to `setup-extra-names.json` every name that `wiki-groups.json`, `item-conditions.json`, `powered-staff-order.json` and `consumable-classes.json` use. Of `item-sets.json` append only the sets the tests name: Dharok's armour set (already there from task 3) with its four pieces, and one further set of the implementer's choice with its pieces. The table has 132 sets with 428 distinct piece names; putting all of them into the slices would add about 0.3 MB for nothing a test reads. Re-run the cutter and commit the grown slices. Done in task 5: 227 names appended (every equipment name the tables use is also an item name or a page name of the saved item rows, so each went in as written); the further set is the Super potion set (13066), whose pieces are doses and so go through the item-name step of `resolveItemSets`. The two rule groups name no item; the slices hold the Ranging cape for them. The slices grew to 1,790 item rows, 1,259 equipment rows, 696 aliases, 864 mapping rows and 862 prices; the folder is 2,405,982 bytes (2.41 MB) in 27 files. `test/shared/setup/data.js` is not changed: its `itemSets()` stays the inline Dharok set (a test of task 4 pins it); `item-sets.json` resolved over the slices gives two sets.
 

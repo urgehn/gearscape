@@ -158,7 +158,8 @@ function printTable(lines) {
 function main(argv) {
   const saved = loadSaved(savedRoot(argv));
   const { equipment, index } = savedData(saved);
-  const groups = resolveGroups(readTables().wikiGroups, equipment);
+  const curated = readTables();
+  const groups = resolveGroups(curated.wikiGroups, equipment, curated.itemEquivalents);
   const measured = measure(pageEntries(saved), (wikiName, slot) => resolveName(index, groups, wikiName, slot));
   const lines = reportLines(measured);
 

@@ -154,6 +154,7 @@ describe('activity', () => {
       exactIds: [],
       displayId: null,
       slotOk: false,
+      alsoIds: [],
     });
     expect(autocast.conditions).toEqual([]);
     // A table without a weapon list has no class.
@@ -366,10 +367,11 @@ describe('activity', () => {
       { t: 'withWeapon', anyOf: [12924, 12926, 28687, 28688], source: 'annotation', text: 'if using a toxic blowpipe' },
     ]);
 
-    // Inferno, head row 2: a crystal helm "Only with Bow of Faerdhinen" (25862 and 25865), and the set rule of the table.
+    // Inferno, head row 2: a crystal helm "Only with Bow of Faerdhinen" (25862 and 25865, and the
+    // corrupted bow 25867 with its recolours, which counts as it), and the set rule of the table.
     const helm = altNamed(activity('Inferno/Strategies').variants[0], 'head', 'Crystal helm');
     expect(helm.conditions).toEqual([
-      { t: 'withWeapon', anyOf: [25862, 25865], source: 'footnote', text: 'Only with Bow of Faerdhinen' },
+      { t: 'withWeapon', anyOf: [25862, 25865, 25867, 25884, 25886, 25888, 25890, 25892, 25894, 25896, 33021], source: 'footnote', text: 'Only with Bow of Faerdhinen' },
       { t: 'setComplete', set: 'crystal', source: 'table', sourceUrl: `${WIKI}Crystal_armour` },
     ]);
   });
@@ -379,7 +381,7 @@ describe('activity', () => {
     const bow = altNamed(variantOf(activity('Chambers of Xeric/Strategies'), 'g8'), 'weapon', 'Bow of Faerdhinen');
     expect(bow.conditions).toEqual([{
       t: 'all',
-      of: [{ t: 'setComplete', set: 'crystal' }, { t: 'withWeapon', anyOf: [23983, 23985, 24123, 25862, 25865] }],
+      of: [{ t: 'setComplete', set: 'crystal' }, { t: 'withWeapon', anyOf: [23983, 23985, 24123, 25862, 25865, 25867, 25884, 25886, 25888, 25890, 25892, 25894, 25896, 33021] }],
       source: 'footnote',
       text: 'Only with a full set of crystal armour.',
     }]);

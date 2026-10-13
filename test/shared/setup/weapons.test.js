@@ -324,10 +324,12 @@ describe('listedWeaponRows', () => {
 
     // The list: Dragon hunter crossbow, Toxic blowpipe, Bow of Faerdhinen, Armadyl crossbow /
     // Dragon crossbow, Rune crossbow. Every version of each is a row: the blowpipe charged and
-    // empty, the bow charged and inactive.
-    expect([...new Set(rows.map((entry) => entry.name))].sort()).toEqual([
+    // empty, the bow charged and inactive, and the corrupted bow in its ten colours, which
+    // counts as the Bow of Faerdhinen.
+    expect([...new Set(rows.map((entry) => entry.name.replace(/ \(c\).*$/, ' (c)')))].sort()).toEqual([
       'Armadyl crossbow',
       'Bow of Faerdhinen',
+      'Bow of Faerdhinen (c)',
       'Dragon crossbow',
       'Dragon hunter crossbow',
       'Rune crossbow',

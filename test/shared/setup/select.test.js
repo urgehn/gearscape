@@ -1103,6 +1103,44 @@ describe('select', () => {
     expect(listed.special.map((entry) => entry.ref.wikiName)).toEqual(['Toxic blowpipe']);
   });
 
+  it('an item that counts as a listed one is found for it, and named as what it is', () => {
+    const BOW_C = 25867;
+    const SALVE_E = 10588;
+    const SALVE_EI = 26782;
+    const table = syntheticActivity({ weapon: ['Twisted bow', 'Bow of Faerdhinen'], neck: ['Salve amulet (e)', 'Amulet of fury'] });
+
+    // The corrupted bow is the wiki's Bow of Faerdhinen of row 2; the imbued amulet its Salve amulet (e).
+    const { weapon, neck, ammo } = select(table, holding([BOW_C, SALVE_EI])).slots;
+    expect(weapon.pick).toMatchObject({ ownedId: BOW_C, name: 'Bow of Faerdhinen (c)', wikiRow: 2 });
+    expect(weapon.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1, betterNotFound: ['Twisted bow'] }));
+    expect(detail(weapon, 'WIKI_EQUIVALENT')).toEqual(reason('WIKI_EQUIVALENT', { ownedName: 'Bow of Faerdhinen (c)', wikiName: 'Bow of Faerdhinen' }));
+    expect(neck.pick).toMatchObject({ ownedId: SALVE_EI, name: 'Salve amulet(ei)', wikiRow: 1 });
+    expect(neck.reason).toEqual(reason('WIKI_TOP'));
+    expect(detail(neck, 'WIKI_EQUIVALENT')).toEqual(reason('WIKI_EQUIVALENT', { ownedName: 'Salve amulet(ei)', wikiName: 'Salve amulet (e)' }));
+    // The corrupted bow makes its own arrows like the bow it counts as.
+    expect(ammo.reason).toEqual(reason('KEEP_EMPTY', { why: 'notNeeded', weapon: 'Bow of Faerdhinen (c)' }));
+    // The amulet under its own name is preferred when both are held.
+    expect(select(table, holding([BOW_C, SALVE_E, SALVE_EI])).slots.neck.pick).toMatchObject({ ownedId: SALVE_E });
+    // It goes one way: the plain (e) is no Salve amulet(ei).
+    const imbued = syntheticActivity({ weapon: ['Abyssal whip'], neck: ['Salve amulet(ei)', 'Amulet of fury'] });
+    expect(skips(select(imbued, holding([ABYSSAL_WHIP, SALVE_E])).slots.neck)).toEqual([['Salve amulet(ei)', 'NOT_FOUND'], ['Amulet of fury', 'NOT_FOUND']]);
+  });
+
+  it('the crystal set is worn with the corrupted bow', () => {
+    const BOW_C = 25867;
+    const kril = activity("K'ril Tsutsaroth/Strategies");
+    const ranged = variantNamed(kril, 'Ranged');
+
+    const corrupted = select(kril, holding([CRYSTAL_HELM, CRYSTAL_BODY, CRYSTAL_LEGS, BOW_C]), { onTask: false }, ranged);
+    expect(corrupted.usedSets).toEqual(['crystal']);
+    expect(corrupted.slots.weapon.pick).toMatchObject({ ownedId: BOW_C, name: 'Bow of Faerdhinen (c)', wikiRow: 3 });
+    expect(corrupted.slots.body).toMatchObject({ pick: { ownedId: CRYSTAL_BODY }, reason: reason('SET_PIECE', { set: 'crystal armour' }) });
+    expect(codes(corrupted.slots.body.skipped.map((entry) => entry.reason))).not.toContain('SKIP_CONDITION');
+    // The condition table names the corrupted bow as a weapon of the set, recolours included.
+    expect(conditionIndex().setWeaponOf(BOW_C)).toBe('crystal');
+    expect(conditionIndex().setWeaponOf(25886)).toBe('crystal');
+  });
+
   it('a "None" row keeps the slot empty with wikiNone', () => {
     const table = syntheticActivity({ weapon: ['Abyssal whip'], shield: ['Dragonfire shield', 'text: None', 'Rune kiteshield'] });
 

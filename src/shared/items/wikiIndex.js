@@ -1,7 +1,8 @@
 // Wiki item index: joins the rows of the wiki's infobox_item bucket (one row is one version of
 // one item page) with equipment.json, its alias map and the price mapping, and answers by id,
-// by item name and by item page. On top of it stand the group table and resolveName(), which
-// turn a name as the wiki writes it into the item ids that satisfy it.
+// by item name and by item page. On top of it stand the group table, the table of equivalent
+// items and resolveName(), which turn a name as the wiki writes it into the item ids that
+// satisfy it.
 //
 // Wiki names and equipment.json names are two spellings and are never compared with each
 // other: the wiki's "Ring of suffering (ri)" is id 20657, which equipment.json calls
@@ -331,11 +332,30 @@ const asksNoSlot = (tableSlot) => tableSlot === null || tableSlot === undefined 
 
 // The group table (amendment 6.4): wiki names that stand for several items, each with the
 // equipment ids of its members. Members are equipment.json names.
-// → { lookup(name) → { name, slotDependent, ids(tableSlot) → [int] } | null, problems: [string] }
-export function resolveGroups(wikiGroups, equipment) {
+// itemEquivalents: the table of equivalent items, { rows: [{ name, also: [string] }] }, or
+// nothing. A row says that the items `also` (equipment.json names) count as the item the wiki
+// names `name`: the corrupted Bow of Faerdhinen as the Bow of Faerdhinen, an imbued Salve
+// amulet as the plain one of its tier. Unlike a group, such a name stays the item it is: it is
+// shown, priced and ranked as before, and is found in more items. A row goes one way.
+// → { lookup(name) → { name, slotDependent, ids(tableSlot) → [int] } | null,
+//     also(name) → [int],   the ids of every version of every equivalent of a name; [] without a row
+//     problems: [string] }
+export function resolveGroups(wikiGroups, equipment, itemEquivalents) {
   const gear = indexEquipment(equipment);
   const problems = [];
   const groups = new Map(); // lower-case spelling, with its anchor → group
+  const equivalents = new Map(); // lower-case name → ids
+
+  for (const row of Array.isArray(itemEquivalents?.rows) ? itemEquivalents.rows : []) {
+    if (!isText(row?.name)) continue;
+    const ids = [...new Set((Array.isArray(row.also) ? row.also : []).filter(isText).flatMap((member) => {
+      const found = gear.idsByName.get(member) ?? [];
+      if (found.length === 0) problems.push(`equivalents of "${row.name}": "${member}" has no equipment row`);
+      return found;
+    }))].sort(byNumber);
+    const key = lower(tidy(row.name));
+    if (!equivalents.has(key)) equivalents.set(key, ids);
+  }
 
   for (const group of Array.isArray(wikiGroups?.groups) ? wikiGroups.groups : []) {
     const spellings = (Array.isArray(group?.names) ? group.names : []).filter(isText);
@@ -376,7 +396,11 @@ export function resolveGroups(wikiGroups, equipment) {
     }
   }
 
-  return { lookup: (name) => groups.get(lower(splitName(name).full)) ?? null, problems };
+  return {
+    lookup: (name) => groups.get(lower(splitName(name).full)) ?? null,
+    also: (name) => [...(equivalents.get(lower(splitName(name).name)) ?? [])],
+    problems,
+  };
 }
 
 // Whether one of the ids can be worn in the slot whose list the name stands in.
@@ -387,19 +411,22 @@ function wornIn(index, ids, tableSlot) {
 }
 
 // Amendment 6.2: a name as the wiki writes it → ItemRef
-//   { wikiName, kind: 'item'|'group'|'text', itemIds, exactIds, displayId, slotOk }
+//   { wikiName, kind: 'item'|'group'|'text', itemIds, exactIds, displayId, slotOk, alsoIds }
 // itemIds are every id that satisfies the name; exactIds the ids of the rows the name itself
-// matched, before their page families are added. A name that matches nothing is 'text' and has
-// no ids: it is shown as written and never counts as found.
+// matched, before their page families are added. alsoIds are the ids among itemIds that
+// satisfy the name only through the table of equivalent items (with their versions and
+// recolours): the item's own ids stand first, these behind them. A name that matches nothing
+// is 'text' and has no ids: it is shown as written and never counts as found.
 export function resolveName(index, groups, wikiName, tableSlot) {
   const { name, anchor, full } = splitName(wikiName);
-  const ref = (kind, itemIds, exactIds, displayId) => ({
+  const ref = (kind, itemIds, exactIds, displayId, alsoIds = []) => ({
     wikiName: full,
     kind,
     itemIds,
     exactIds,
     displayId,
     slotOk: wornIn(index, itemIds, tableSlot),
+    alsoIds,
   });
 
   const group = (anchor === null ? null : groups?.lookup(full)) ?? groups?.lookup(name) ?? null;
@@ -417,6 +444,9 @@ export function resolveName(index, groups, wikiName, tableSlot) {
   }
   if (exactIds.length === 0) return ref('text', [], [], null);
 
-  const itemIds = [...new Set(exactIds.flatMap((id) => index.family(id)))];
-  return ref('item', itemIds, exactIds, index.displayId(index.row(exactIds[0])?.page));
+  const own = [...new Set(exactIds.flatMap((id) => index.family(id)))];
+  // The items that count as this one: each with every version of its page and its recolours.
+  const equivalent = typeof groups?.also === 'function' ? groups.also(name) : [];
+  const alsoIds = [...new Set(equivalent.flatMap((id) => index.family(id)))].filter((id) => !own.includes(id));
+  return ref('item', [...own, ...alsoIds], exactIds, index.displayId(index.row(exactIds[0])?.page), alsoIds);
 }

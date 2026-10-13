@@ -414,6 +414,38 @@ In the Recommended view a group is shown under its wiki name with the pictured m
 
 These names resolve to no equipment and are shown as written, never as found: Trouver parchment, Hunter camo top, Hunter camo legs, Desert clothing, Dragonhide shield, Crossbow (weapon), Shortbow (weapon), Composite bow, Powered staff, Elemental staves, Elemental staff, Arrows, Helmet, Gnome hat, Team cape, Vorkath's head, every `Warm clothing#…` link and `Autocast#…`. A new unresolved name is logged with its page so the group table can be extended.
 
+### 6.6 Equivalent items
+
+Some items are the item a gear list names in another state: corrupted so that it needs no charges, imbued, fortified, upgraded with a crystal, or recoloured by an ornament kit that the alias file does not know. The wiki's lists name one of them; a player who holds another holds the listed item for every purpose of a setup. Before this table the corrupted Bow of Faerdhinen was not found where the list says "Bow of Faerdhinen", the bow became a weapon outside the lists, and crystal armour was passed over for want of its bow.
+
+`item-equivalents.json` holds one row per listed name: `name` (the item as the lists link it), `also` (the `equipment.json` names that count as it), `note` (the judgement in one sentence) and `source` (the item page that shows it). It is read during name resolution (§6.2): after step 4 the ids of every `also` name, with their page families and aliases, are added behind the item's own ids and kept apart as `alsoIds`. The name stays `kind: 'item'`: it keeps its own icon, its price and its place in the wiki's weapon order (§8.5), where an id that only counts as a weapon is compared as that weapon unless a list names it itself. A group (§6.4) answers before this table, so no row may carry a spelling of a group. A found equivalent is shown under its own name with the detail `WIKI_EQUIVALENT`, as a found group member is.
+
+A row goes one way, and only upward or sideways: the items in `also` are never weaker in the stats the list wants than the item named. That is why "Magic shortbow" takes the imbued bow and "Magic shortbow (i)" does not take the plain one, and why the wrapped gloves are no row (their defences are zero and their attack bonuses differ from the gloves they are made from).
+
+| Listed name | Also counts | Why |
+| --- | --- | --- |
+| Bow of Faerdhinen | Bow of Faerdhinen (c) | The corrupted bow is the same bow without charges. |
+| Blade of Saeldor | Blade of Saeldor (c) | The corrupted blade is the same blade without charges. |
+| Trident of the Seas | Trident of the Seas (e); (o) | More charges, or a recolour; bonuses and spell are the same. |
+| Trident of the Swamp | Trident of the Swamp (e) | More charges; bonuses and spell are the same. |
+| Iban's staff | Iban's staff (u) | More charges; bonuses and spell are the same. |
+| Iban's staff (u) | Iban's staff | Fewer charges; bonuses and spell are the same. |
+| Magic shortbow | Magic shortbow (i) | Higher ranged attack and a cheaper special attack. |
+| Slayer's staff | Slayer's staff (e) | A Slayer's staff that holds charges for a stronger Magic Dart. |
+| Infernal axe; Infernal pickaxe; Infernal harpoon | each one's (or) and (or) (Trailblazer Reloaded) | Recolours. |
+| Salve amulet | Salve amulet (e); Salve amulet(i); Salve amulet(ei) | A higher bonus, or the bonus for Ranged and Magic as well. |
+| Salve amulet (e) | Salve amulet(ei) | The bonus for Ranged and Magic as well. |
+| Berserker ring; Archers ring; Seers ring; Granite ring; Ring of the gods; Ring of suffering | each one's (i) | The same ring with its bonuses doubled. |
+| Black mask | Black mask (i) | The Slayer bonus for Ranged and Magic as well. |
+| Masori mask; Masori body; Masori chaps | each one's (f) | Higher defences. |
+| Elidinis' ward | Elidinis' ward (f) | Higher bonuses; its ornamented copy is a recolour of it. |
+| Avernic treads | the seven upgraded treads | The bonuses of one, two or all three crystals added. |
+| Slayer ring | Slayer ring (eternal) | Never runs out of charges. |
+
+The rows were found by listing, for every name the 477 gear tables link, the item pages whose name starts with the same stem and whose ids the name did not reach, and then comparing the bonuses of each pair in `equipment.json`. Left out on purpose: the Gauntlet's crystal weapons (other items with the same stem), the Bounty Hunter, Deadman and Nightmare Zone copies (other stats or not obtainable), the Accursed and Thammaron's sceptre (a) (they lose the built-in spell), unenchanted bolts, a plain item for a listed imbued one, and the wrapped gloves.
+
+The crystal set's weapon condition (§7.1 row 5) names the corrupted bow beside the Bow of Faerdhinen and the crystal bow, because a condition compares `equipment.json` names and does not pass through name resolution.
+
 ## 7. Conditions
 
 ### 7.1 The condition table

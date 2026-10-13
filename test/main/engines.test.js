@@ -600,6 +600,8 @@ const READINESS_FIELDS = [
 const MODES = ['bank', 'recommended'];
 
 const VORKATH = 'boss:vorkath';
+// The mid bank fits "Melee" best (its Salve amulet(ei) counts as the Salve amulet (e) of that table), so
+// that is the table that opens by itself; "Ranged" is the one an account chooses in these tests.
 const VORKATH_RANGED = 'Vorkath/Strategies#g0';
 const VORKATH_MELEE = 'Vorkath/Strategies#g1';
 const VORKATH_EXAMPLE = 'Vorkath/Strategies#l0';
@@ -730,7 +732,7 @@ describe('accountDataKey', () => {
     ca: { tiers: [{ name: 'Easy', completed: 3, total: 33 }] },
     slayer: slayerTask('Blue dragons'),
     inventory: [{ id: 385, qty: 4 }],
-    manual: { unusable: [ABYSSAL_WHIP], variantChoice: { [VORKATH]: VORKATH_MELEE } },
+    manual: { unusable: [ABYSSAL_WHIP], variantChoice: { [VORKATH]: VORKATH_RANGED } },
   });
   // The account with one thing replaced: a section value, or a field of a section.
   const withSection = (account, name, change) => ({ ...account, sections: { ...account.sections, [name]: { ...account.sections[name], ...change } } });
@@ -752,7 +754,7 @@ describe('accountDataKey', () => {
       'a skill level': withSection(account, 'skills', { value: levels({ ranged: 81, defence: 75 }) }),
       'a bank quantity': withSection(account, 'bank', { value: { items: bankItems.map((item, i) => (i === 0 ? { ...item, qty: item.qty + 1 } : item)) } }),
       'the marked items': { ...account, manual: { ...account.manual, unusable: [] } },
-      'the chosen variant': { ...account, manual: { ...account.manual, variantChoice: { [VORKATH]: VORKATH_RANGED } } },
+      'the chosen variant': { ...account, manual: { ...account.manual, variantChoice: { [VORKATH]: VORKATH_MELEE } } },
       "the bank's time": withSection(account, 'bank', { at: account.sections.bank.at + 1 }),
       "the bank's source": withSection(account, 'bank', { source: 'questhelper' }),
       'the Slayer task': withSection(account, 'slayer', { value: slayerTask('Zombies') }),
@@ -818,7 +820,7 @@ describe('engines', () => {
       expect(row.activityId, row.key).toMatch(/^boss:[a-z0-9-]{1,80}$/);
     }
     expect(rowOf(view, 'vorkath')).toMatchObject({ name: 'Vorkath', wikiPage: 'Vorkath', strategyPage: 'Vorkath/Strategies', tier: 'Elite', hasSetup: true });
-    expect(rowOf(view, 'vorkath').gear).toMatchObject({ variantId: VORKATH_RANGED, variant: 'Ranged' });
+    expect(rowOf(view, 'vorkath').gear).toMatchObject({ variantId: VORKATH_MELEE, variant: 'Melee' });
     // The wiki has no gear table for Bryophyta.
     expect(rowOf(view, 'bryophyta')).toMatchObject({ name: 'Bryophyta', hasSetup: false, gear: null, supplies: [] });
   });
@@ -829,7 +831,7 @@ describe('engines', () => {
 
     expect(await engines.bosses('rsn:nobody')).toBeNull();
     expect(await engines.setup('rsn:nobody', ask(VORKATH))).toBeNull();
-    expect(await engines.chooseVariant('rsn:nobody', VORKATH, VORKATH_MELEE)).toBe(false);
+    expect(await engines.chooseVariant('rsn:nobody', VORKATH, VORKATH_RANGED)).toBe(false);
     // Never an empty list: that would say every setup of the account is sound.
     expect(await engines.selfCheck('rsn:nobody')).toEqual(['the account is not in the store']);
     expect(asked).not.toHaveBeenCalled();
@@ -1030,9 +1032,9 @@ describe('engines', () => {
       pages: [{ title: 'Vorkath/Strategies', role: 'strategy', revid: null, checkedAt: fx.FIXTURE_NOW, stale: false }],
     });
     expect(first.variants.map((variant) => variant.id)).toEqual([VORKATH_RANGED, VORKATH_MELEE, VORKATH_EXAMPLE]);
-    expect(first.chosen).toEqual({ variantId: VORKATH_RANGED, by: 'default' });
-    expect(first.result).toMatchObject({ activityId: VORKATH, variantId: VORKATH_RANGED, mode: 'bank', blockers: [] });
-    expect(first.result.slots.weapon.pick).toMatchObject({ name: 'Rune crossbow' });
+    expect(first.chosen).toEqual({ variantId: VORKATH_MELEE, by: 'default' });
+    expect(first.result).toMatchObject({ activityId: VORKATH, variantId: VORKATH_MELEE, mode: 'bank', blockers: [] });
+    expect(first.result.slots.weapon.pick).toMatchObject({ name: 'Abyssal whip' });
 
     // The list and the setup come from one build of the account.
     await engines.bosses(id);
@@ -1047,7 +1049,7 @@ describe('engines', () => {
 
     await expect(engines.setup(id, ask(VORKATH))).rejects.toThrow('planted fault');
 
-    expect((await engines.setup(id, ask(VORKATH))).result.variantId).toBe(VORKATH_RANGED);
+    expect((await engines.setup(id, ask(VORKATH))).result.variantId).toBe(VORKATH_MELEE);
     expect(buildSetup).toHaveBeenCalledTimes(2);
   });
 
@@ -1059,7 +1061,7 @@ describe('engines', () => {
     const recommended = await engines.setup(id, ask(VORKATH));
 
     expect(inBankMode).toMatchObject({ mode: 'bank', result: { mode: 'bank' } });
-    expect(recommended).toMatchObject({ mode: 'recommended', result: { mode: 'recommended', variantId: VORKATH_RANGED } });
+    expect(recommended).toMatchObject({ mode: 'recommended', result: { mode: 'recommended', variantId: VORKATH_MELEE } });
     expect(inBankMode.result.slots.weapon).toHaveProperty('pick');
     expect(recommended.result.slots.weapon).toHaveProperty('rows');
     expect(recommended.variants).toBe(inBankMode.variants);
@@ -1071,34 +1073,34 @@ describe('engines', () => {
   });
 
   it('setup() takes the stored variant choice, and the default when the choice names no variant', async () => {
-    const chose = holding('mid', { manual: { variantChoice: { [VORKATH]: VORKATH_MELEE } } });
+    const chose = holding('mid', { manual: { variantChoice: { [VORKATH]: VORKATH_RANGED } } });
     const choseGone = holding('mid', { manual: { variantChoice: { [VORKATH]: 'Vorkath/Strategies#g9' } } });
 
     const stored = await world({ account: chose }).engines.setup(chose.id, ask(VORKATH));
     const fallen = await world({ account: choseGone }).engines.setup(choseGone.id, ask(VORKATH));
 
-    expect(stored.chosen).toEqual({ variantId: VORKATH_MELEE, by: 'user' });
-    expect(stored.result).toMatchObject({ variantId: VORKATH_MELEE, variantReason: reason('VARIANT_USER') });
+    expect(stored.chosen).toEqual({ variantId: VORKATH_RANGED, by: 'user' });
+    expect(stored.result).toMatchObject({ variantId: VORKATH_RANGED, variantReason: reason('VARIANT_USER') });
     // The strip still marks the variant that would open without a choice.
-    expect(stored.variants.find((variant) => variant.isDefault).id).toBe(VORKATH_RANGED);
-    expect(fallen.chosen).toEqual({ variantId: VORKATH_RANGED, by: 'default' });
-    expect(fallen.result).toMatchObject({ variantId: VORKATH_RANGED, variantReason: { code: 'VARIANT_DEFAULT' } });
+    expect(stored.variants.find((variant) => variant.isDefault).id).toBe(VORKATH_MELEE);
+    expect(fallen.chosen).toEqual({ variantId: VORKATH_MELEE, by: 'default' });
+    expect(fallen.result).toMatchObject({ variantId: VORKATH_MELEE, variantReason: { code: 'VARIANT_DEFAULT' } });
   });
 
   it('setup() says how the variant was chosen', async () => {
     const { engines, id } = world();
 
     const byDefault = await engines.setup(id, ask(VORKATH));
-    expect(byDefault.chosen).toEqual({ variantId: VORKATH_RANGED, by: 'default' });
+    expect(byDefault.chosen).toEqual({ variantId: VORKATH_MELEE, by: 'default' });
     expect(byDefault.result.variantReason).toMatchObject({ code: 'VARIANT_DEFAULT' });
     // The default, asked for by its id, is still the default.
-    expect((await engines.setup(id, ask(VORKATH, VORKATH_RANGED))).chosen).toEqual({ variantId: VORKATH_RANGED, by: 'default' });
+    expect((await engines.setup(id, ask(VORKATH, VORKATH_MELEE))).chosen).toEqual({ variantId: VORKATH_MELEE, by: 'default' });
 
-    expect(await engines.chooseVariant(id, VORKATH, VORKATH_MELEE)).toBe(true);
+    expect(await engines.chooseVariant(id, VORKATH, VORKATH_RANGED)).toBe(true);
     const byUser = await engines.setup(id, ask(VORKATH));
-    expect(byUser.chosen).toEqual({ variantId: VORKATH_MELEE, by: 'user' });
+    expect(byUser.chosen).toEqual({ variantId: VORKATH_RANGED, by: 'user' });
     expect(byUser.result.variantReason).toEqual(reason('VARIANT_USER'));
-    expect((await engines.setup(id, ask(VORKATH, VORKATH_MELEE))).chosen).toEqual({ variantId: VORKATH_MELEE, by: 'user' });
+    expect((await engines.setup(id, ask(VORKATH, VORKATH_RANGED))).chosen).toEqual({ variantId: VORKATH_RANGED, by: 'user' });
 
     // Neither the stored choice nor the default: nothing says why it is shown.
     const asked = await engines.setup(id, ask(VORKATH, VORKATH_EXAMPLE));
@@ -1106,12 +1108,12 @@ describe('engines', () => {
     expect(asked.result).toMatchObject({ variantId: VORKATH_EXAMPLE, variantReason: null });
 
     // The default while another variant is the stored choice: it is not the one shown first.
-    const defaultAsked = await engines.setup(id, ask(VORKATH, VORKATH_RANGED));
-    expect(defaultAsked.chosen).toEqual({ variantId: VORKATH_RANGED, by: 'default' });
+    const defaultAsked = await engines.setup(id, ask(VORKATH, VORKATH_MELEE));
+    expect(defaultAsked.chosen).toEqual({ variantId: VORKATH_MELEE, by: 'default' });
     expect(defaultAsked.result.variantReason).toBeNull();
 
     // A variant id the activity does not have is no request for a variant.
-    expect((await engines.setup(id, ask(VORKATH, 'Vorkath/Strategies#g9'))).chosen).toEqual({ variantId: VORKATH_MELEE, by: 'user' });
+    expect((await engines.setup(id, ask(VORKATH, 'Vorkath/Strategies#g9'))).chosen).toEqual({ variantId: VORKATH_RANGED, by: 'user' });
   });
 
   it('setup() with onTask true includes the Slayer helmet', async () => {
@@ -1231,7 +1233,7 @@ describe('engines', () => {
     expect(view.rows).toHaveLength(BOSS_COUNT);
     expect(view.rows.filter((row) => row.hasSetup)).toEqual([]);
     expect(await engines.setup(id, ask(VORKATH))).toMatchObject({ result: null, missing: ['equipment', 'aliases'] });
-    expect(await engines.chooseVariant(id, VORKATH, VORKATH_MELEE)).toBe(false);
+    expect(await engines.chooseVariant(id, VORKATH, VORKATH_RANGED)).toBe(false);
   });
 
   it('bosses() on a first start without a connection lists every boss as not known', async () => {
@@ -1257,8 +1259,8 @@ describe('engines', () => {
     expect(sorted(view.rows.filter((row) => row.hasSetup).map((row) => row.key))).toEqual(GOLDEN_BOSSES);
     expect(view.errors).toBe(0);
     // Gear is known by its equipment name.
-    expect(rowOf(view, 'vorkath').gear).toMatchObject({ variantId: VORKATH_RANGED, weapon: { name: 'Rune crossbow' } });
-    expect(vorkath.result.slots.weapon.pick).toMatchObject({ name: 'Rune crossbow' });
+    expect(rowOf(view, 'vorkath').gear).toMatchObject({ variantId: VORKATH_MELEE, weapon: { name: 'Abyssal whip' } });
+    expect(vorkath.result.slots.weapon.pick).toMatchObject({ name: 'Abyssal whip' });
     expect(await engines.selfCheck(id)).toEqual([]);
   });
 
@@ -1331,7 +1333,7 @@ describe('engines', () => {
     expect(logged.mock.calls.map((args) => args.join(' '))).toEqual(['Could not build the boss row vorkath: planted fault']);
     // The boss is not "no such activity": asking for its setup fails with the same message.
     await expect(engines.setup(id, ask(VORKATH))).rejects.toThrow('vorkath: the row could not be built: planted fault');
-    expect(await engines.chooseVariant(id, VORKATH, VORKATH_MELEE)).toBe(false);
+    expect(await engines.chooseVariant(id, VORKATH, VORKATH_RANGED)).toBe(false);
   });
 
   it('a boss whose readiness throws is left out and counted as well', async () => {
@@ -1471,10 +1473,10 @@ describe('engines', () => {
     const account = holding('mid', { manual: { unusable: [ABYSSAL_WHIP], variantChoice: { 'boss:zulrah': ZULRAH_RANGED } } });
     const { engines, store, id } = world({ account });
 
-    expect(await engines.chooseVariant(id, VORKATH, VORKATH_MELEE)).toBe(true);
+    expect(await engines.chooseVariant(id, VORKATH, VORKATH_RANGED)).toBe(true);
 
-    expect(store.setManual.mock.calls).toEqual([[id, { variantChoice: { 'boss:zulrah': ZULRAH_RANGED, [VORKATH]: VORKATH_MELEE } }]]);
-    expect(store.get(id).manual).toMatchObject({ unusable: [ABYSSAL_WHIP], variantChoice: { 'boss:zulrah': ZULRAH_RANGED, [VORKATH]: VORKATH_MELEE } });
+    expect(store.setManual.mock.calls).toEqual([[id, { variantChoice: { 'boss:zulrah': ZULRAH_RANGED, [VORKATH]: VORKATH_RANGED } }]]);
+    expect(store.get(id).manual).toMatchObject({ unusable: [ABYSSAL_WHIP], variantChoice: { 'boss:zulrah': ZULRAH_RANGED, [VORKATH]: VORKATH_RANGED } });
     // A second choice builds on the first, and a choice that is stored already is not stored again.
     expect(await engines.chooseVariant(id, VORKATH, VORKATH_EXAMPLE)).toBe(true);
     expect(await engines.chooseVariant(id, VORKATH, VORKATH_EXAMPLE)).toBe(true);
@@ -1490,10 +1492,10 @@ describe('engines', () => {
 
     expect(await engines.chooseVariant(id, VORKATH, 'Vorkath/Strategies#g9')).toBe(false);
     expect(await engines.chooseVariant(id, VORKATH, ZULRAH_RANGED)).toBe(false);
-    expect(await engines.chooseVariant(id, 'boss:bryophyta', VORKATH_MELEE)).toBe(false);
-    expect(await engines.chooseVariant(id, 'boss:nobody', VORKATH_MELEE)).toBe(false);
+    expect(await engines.chooseVariant(id, 'boss:bryophyta', VORKATH_RANGED)).toBe(false);
+    expect(await engines.chooseVariant(id, 'boss:nobody', VORKATH_RANGED)).toBe(false);
     expect(await engines.chooseVariant(id, VORKATH, null)).toBe(false);
-    expect(await engines.chooseVariant(id, null, VORKATH_MELEE)).toBe(false);
+    expect(await engines.chooseVariant(id, null, VORKATH_RANGED)).toBe(false);
 
     expect(store.setManual).not.toHaveBeenCalled();
     expect(store.get(id)).toBe(before);
@@ -1603,14 +1605,14 @@ describe('engines with the account store', () => {
     await store.setManual(account.id, { unusable: [ABYSSAL_WHIP], variantChoice: { 'boss:zulrah': ZULRAH_RANGED } });
     const { engines, id } = world({ account, store });
 
-    expect(await engines.chooseVariant(id, VORKATH, VORKATH_MELEE)).toBe(true);
+    expect(await engines.chooseVariant(id, VORKATH, VORKATH_RANGED)).toBe(true);
 
-    expect(store.get(id).manual).toMatchObject({ unusable: [ABYSSAL_WHIP], variantChoice: { 'boss:zulrah': ZULRAH_RANGED, [VORKATH]: VORKATH_MELEE } });
-    expect((await engines.setup(id, ask(VORKATH))).chosen).toEqual({ variantId: VORKATH_MELEE, by: 'user' });
+    expect(store.get(id).manual).toMatchObject({ unusable: [ABYSSAL_WHIP], variantChoice: { 'boss:zulrah': ZULRAH_RANGED, [VORKATH]: VORKATH_RANGED } });
+    expect((await engines.setup(id, ask(VORKATH))).chosen).toEqual({ variantId: VORKATH_RANGED, by: 'user' });
     // And it is on disk: a store that reads the folder again has it.
     const reread = createAccountStore(dir);
     await reread.load();
-    expect(reread.get(id).manual.variantChoice).toEqual({ 'boss:zulrah': ZULRAH_RANGED, [VORKATH]: VORKATH_MELEE });
+    expect(reread.get(id).manual.variantChoice).toEqual({ 'boss:zulrah': ZULRAH_RANGED, [VORKATH]: VORKATH_RANGED });
   });
 
   it('chooseVariant answers false when the store does not keep the choice', async () => {
@@ -1621,9 +1623,9 @@ describe('engines with the account store', () => {
     const { engines, id } = world({ account, store });
     const before = store.get(id);
 
-    expect(await engines.chooseVariant(id, VORKATH, VORKATH_MELEE)).toBe(false);
+    expect(await engines.chooseVariant(id, VORKATH, VORKATH_RANGED)).toBe(false);
 
     expect(store.get(id)).toBe(before);
-    expect((await engines.setup(id, ask(VORKATH))).chosen).toEqual({ variantId: VORKATH_RANGED, by: 'default' });
+    expect((await engines.setup(id, ask(VORKATH))).chosen).toEqual({ variantId: VORKATH_MELEE, by: 'default' });
   });
 });

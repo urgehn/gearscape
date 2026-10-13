@@ -105,7 +105,7 @@
         { "slot": "body", "anyOf": ["Crystal body"] },
         { "slot": "legs", "anyOf": ["Crystal legs"] }
       ],
-      "withWeapon": ["Bow of Faerdhinen", "Crystal bow"],
+      "withWeapon": ["Bow of Faerdhinen", "Bow of Faerdhinen (c)", "Crystal bow"],
       "source": ["https://oldschool.runescape.wiki/w/Crystal_armour", "https://oldschool.runescape.wiki/w/General_Graardor/Strategies"]
     },
     "dharok": {

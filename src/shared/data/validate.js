@@ -4,8 +4,9 @@
 // scripts/data/validate-curated.mjs (build-boss-keys.mjs for the boss table) against the whole
 // saved wiki data. The app does not run them.
 //
-// A name in a table is an equipment.json name, written exactly as that file writes it. Three
-// tables hold wiki names: consumable classes list item pages, item sets list item names, and
+// A name in a table is an equipment.json name, written exactly as that file writes it. Four
+// tables hold wiki names: the names of the equivalents table are the item names the wiki's
+// gear lists link (which are equipment names too), consumable classes list item pages, item sets list item names, and
 // the boss table points at wiki pages, monster rows and rows of other wiki tables.
 
 import { resolveItemSets } from '../items/ownership.js';
@@ -286,6 +287,56 @@ export function validateItemConditions(table, { equipment, aliases }) {
       if (!names.includes(entry.name)) problems.push(`row ${entry.row}: "${entry.name}" is no piece of the set "${id}"`);
     }
   }
+
+  return problems;
+}
+
+// --- item-equivalents.json --------------------------------------------------------------------
+
+// table: { generatedAt, rows: [{ name, also: [string], note, source }] }. name is the item as
+// the wiki's gear lists link it, and an equipment.json name; also are equipment.json names.
+// wikiGroups: the group table, or nothing: a name that is a spelling of a group would never be
+// read, because the group answers for it first.
+export function validateItemEquivalents(table, { equipment, wikiGroups = null } = {}) {
+  if (!isObject(table)) return [NOT_A_TABLE];
+  const problems = dateProblems(table);
+  if (!Array.isArray(table.rows)) return [...problems, 'rows must be a list'];
+
+  const gear = rowsByName(equipment);
+  const groupOf = new Map();
+  for (const group of Array.isArray(wikiGroups?.groups) ? wikiGroups.groups : []) {
+    for (const spelling of isTextList(group?.names) ? group.names : []) groupOf.set(spellingKey(spelling), group.names[0]);
+  }
+
+  const seen = new Set();
+  table.rows.forEach((row, at) => {
+    if (!isObject(row) || !isText(row.name)) {
+      problems.push(`row at position ${at + 1}: needs a name`);
+      return;
+    }
+    const say = (problem) => problems.push(`row "${row.name}": ${problem}`);
+    if (seen.has(row.name)) say('the name is used twice');
+    seen.add(row.name);
+    if (groupOf.has(spellingKey(row.name))) say(`the name is a spelling of the group "${groupOf.get(spellingKey(row.name))}", which answers for it`);
+    if (!isSource(row.source)) say(NO_SOURCE);
+    // Why the items count as the named one: the judgement a person made, in one sentence.
+    if (!isText(row.note) || !row.note.trim().endsWith('.')) say('the note must be one sentence that ends with a full stop');
+
+    const named = gear.get(row.name);
+    if (!named) say(`"${row.name}" has no equipment row`);
+    if (!isTextList(row.also)) {
+      say('also must be a list of equipment names');
+      return;
+    }
+    if (row.also.includes(row.name)) say('lists itself as an equivalent');
+    const twice = row.also.find((name, i) => row.also.indexOf(name) !== i);
+    if (twice !== undefined) say(`names "${twice}" twice`);
+    // An equivalent is worn where the item it counts as is worn.
+    for (const name of new Set(row.also.filter((each) => each !== row.name))) {
+      const problem = named ? wornProblem(gear, name, named[0].slot) : gear.has(name) ? null : `"${name}" has no equipment row`;
+      if (problem) say(problem);
+    }
+  });
 
   return problems;
 }

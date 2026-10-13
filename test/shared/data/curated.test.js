@@ -10,6 +10,7 @@ import { tables } from '../../../src/shared/data/index.js';
 import {
   validateConsumableClasses,
   validateItemConditions,
+  validateItemEquivalents,
   validateItemSets,
   validatePoweredStaffOrder,
   validateVariantRules,
@@ -23,7 +24,7 @@ const WIKI = 'https://oldschool.runescape.wiki/w/';
 const SOURCE = `${WIKI}Test_page`;
 const GODS = ['Ancient', 'Armadyl', 'Bandos', 'Guthix', 'Saradomin', 'Zamorak'];
 
-const { wikiGroups, itemConditions, variantRules, poweredStaffOrder, consumableClasses, itemSets } = tables;
+const { wikiGroups, itemConditions, itemEquivalents, variantRules, poweredStaffOrder, consumableClasses, itemSets } = tables;
 
 const groupNamed = (name) => wikiGroups.groups.find((group) => group.names[0] === name);
 const classOf = (id) => consumableClasses.classes.find((entry) => entry.id === id);
@@ -33,6 +34,7 @@ const pagesOf = (id) => classOf(id).members.map((member) => member.pages);
 const check = {
   groups: (table) => validateWikiGroups(table, { equipment: equipment() }),
   conditions: (table) => validateItemConditions(table, { equipment: equipment(), aliases: aliases() }),
+  equivalents: (table, groupTable = wikiGroups) => validateItemEquivalents(table, { equipment: equipment(), wikiGroups: groupTable }),
   rules: (table) => validateVariantRules(table, { questNames: questNames() }),
   staves: (table) => validatePoweredStaffOrder(table, { equipment: equipment() }),
   classes: (table) => validateConsumableClasses(table, { index: index() }),
@@ -52,6 +54,7 @@ describe('curated', () => {
   it('every table is sound against the fixture slices', () => {
     expect(check.groups(wikiGroups)).toEqual([]);
     expect(check.conditions(itemConditions)).toEqual([]);
+    expect(check.equivalents(itemEquivalents)).toEqual([]);
     expect(check.rules(variantRules)).toEqual([]);
     expect(check.staves(poweredStaffOrder)).toEqual([]);
     expect(check.classes(consumableClasses)).toEqual([]);
@@ -228,6 +231,74 @@ describe('curated', () => {
     expect(groups.lookup('Cape of accomplishment').ids('cape')).toEqual(expect.arrayContaining([9756, 9757]));
   });
 
+  it('the equivalents are the items that count as another item of a gear list', () => {
+    // The wiki's name, and the items that count as it besides its own versions and recolours.
+    expect(itemEquivalents.rows.map((row) => [row.name, row.also])).toEqual([
+      ['Bow of Faerdhinen', ['Bow of Faerdhinen (c)']],
+      ['Blade of Saeldor', ['Blade of Saeldor (c)']],
+      ['Trident of the Seas', ['Trident of the Seas (e)', 'Trident of the Seas (o)']],
+      ['Trident of the Swamp', ['Trident of the Swamp (e)']],
+      ["Iban's staff", ["Iban's staff (u)"]],
+      ["Iban's staff (u)", ["Iban's staff"]],
+      ['Magic shortbow', ['Magic shortbow (i)']],
+      ["Slayer's staff", ["Slayer's staff (e)"]],
+      ['Infernal axe', ['Infernal axe (or)', 'Infernal axe (or) (Trailblazer Reloaded)']],
+      ['Infernal pickaxe', ['Infernal pickaxe (or)', 'Infernal pickaxe (or) (Trailblazer Reloaded)']],
+      ['Infernal harpoon', ['Infernal harpoon (or)', 'Infernal harpoon (or) (Trailblazer Reloaded)']],
+      ['Salve amulet', ['Salve amulet (e)', 'Salve amulet(i)', 'Salve amulet(ei)']],
+      ['Salve amulet (e)', ['Salve amulet(ei)']],
+      ['Berserker ring', ['Berserker ring (i)']],
+      ['Archers ring', ['Archers ring (i)']],
+      ['Seers ring', ['Seers ring (i)']],
+      ['Granite ring', ['Granite ring (i)']],
+      ['Ring of the gods', ['Ring of the gods (i)']],
+      ['Ring of suffering', ['Ring of suffering (i)']],
+      ['Black mask', ['Black mask (i)']],
+      ['Masori mask', ['Masori mask (f)']],
+      ['Masori body', ['Masori body (f)']],
+      ['Masori chaps', ['Masori chaps (f)']],
+      ["Elidinis' ward", ["Elidinis' ward (f)"]],
+      [
+        'Avernic treads',
+        [
+          'Avernic treads (pr)', 'Avernic treads (pe)', 'Avernic treads (et)', 'Avernic treads (pr)(pe)', 'Avernic treads (pr)(et)',
+          'Avernic treads (pe)(et)', 'Avernic treads (max)',
+        ],
+      ],
+      ['Slayer ring', ['Slayer ring (eternal)']],
+    ]);
+    for (const row of itemEquivalents.rows) expect(row.note, row.name).toMatch(/\.$/);
+  });
+
+  it('an equivalent is never weaker than the item it counts as', () => {
+    // What the wiki means by "Magic shortbow" is satisfied by the imbued bow, not the other way
+    // round. Checked on the bonuses of the slice: no offensive bonus, no strength bonus and no
+    // prayer bonus of an equivalent is lower than that of a usable version of the named item.
+    // (The imbued Granite ring doubles the ring's magic defence penalty with everything else;
+    // the defences are left out for that.)
+    const usable = (name) => equipment().filter((row) => row.name === name && !['Broken', '0', 'Uncharged', 'Empty', 'Inactive', 'Unlit'].includes(row.version));
+    const values = (row) => [...Object.values(row.offensive), ...Object.values(row.bonuses)];
+    let compared = 0;
+    for (const row of itemEquivalents.rows) {
+      const [named] = usable(row.name);
+      expect(named, row.name).toBeDefined();
+      for (const name of row.also) {
+        const [other] = usable(name);
+        expect(other, name).toBeDefined();
+        expect(other.slot, name).toBe(named.slot);
+        values(named).forEach((value, at) => expect(values(other)[at], `${name} against ${row.name}`).toBeGreaterThanOrEqual(value));
+        compared += 1;
+      }
+    }
+    expect(compared).toBeGreaterThan(30);
+    // The wrapped gloves look like a recolour and are none: their defences are gone and their
+    // attack bonuses higher. They are another item, and no row of the table.
+    const [plain] = usable('Barrows gloves');
+    const [wrapped] = usable('Barrows gloves (wrapped)');
+    expect(wrapped.defensive.stab).toBeLessThan(plain.defensive.stab);
+    expect(itemEquivalents.rows.flatMap((row) => row.also)).not.toContain('Barrows gloves (wrapped)');
+  });
+
   it('the condition rows are rows 1 to 8 of §7.1', () => {
     expect(itemConditions.rows.map((row) => [row.id, row.items, row.condition])).toEqual([
       [1, ['Slayer helmet', 'Slayer helmet (i)'], { t: 'onTask' }],
@@ -306,7 +377,8 @@ describe('curated', () => {
       { slot: 'legs', anyOf: ['Crystal legs'] },
     ]);
     // equipment.json writes the bow with a capital F.
-    expect(crystal.withWeapon).toEqual(['Bow of Faerdhinen', 'Crystal bow']);
+    // With the corrupted bow, which is an item page of its own.
+    expect(crystal.withWeapon).toEqual(['Bow of Faerdhinen', 'Bow of Faerdhinen (c)', 'Crystal bow']);
     expect(dharok.pieces).toEqual([
       { slot: 'head', anyOf: ["Dharok's helm"] },
       { slot: 'body', anyOf: ["Dharok's platebody"] },
@@ -482,8 +554,10 @@ describe('tables', () => {
     // The boss table has tests of its own (bossKeys.test.js) and a script of its own.
     const { bossKeys, ...itemTables } = tables;
     expect(bossKeys.rows).toHaveLength(71);
-    expect(Object.keys(itemTables)).toEqual(['wikiGroups', 'itemConditions', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets']);
-    // readTables is how a script gets them: with readFileSync, from the same six files.
+    expect(Object.keys(itemTables)).toEqual([
+      'wikiGroups', 'itemConditions', 'itemEquivalents', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets',
+    ]);
+    // readTables is how a script gets them: with readFileSync, from the same seven files.
     expect(readTables()).toEqual(itemTables);
   });
 });
@@ -750,6 +824,50 @@ describe('validateItemConditions', () => {
   });
 });
 
+describe('validateItemEquivalents', () => {
+  const row = (change) => ({ name: 'Bow of Faerdhinen', also: ['Bow of Faerdhinen (c)'], note: 'The same bow.', source: SOURCE, ...change });
+  const tableOf = (...rows) => ({ generatedAt: '2026-10-13', rows });
+
+  it('accepts a row that names an item, the items that count as it, why, and a source', () => {
+    expect(check.equivalents(tableOf(row()))).toEqual([]);
+    expect(check.equivalents(tableOf(row({ source: [SOURCE, `${WIKI}Other_page`] })))).toEqual([]);
+  });
+
+  it('reports a name or an equivalent without an equipment row, and an equivalent of another slot', () => {
+    expect(check.equivalents(tableOf(row({ name: 'Bow of Faerdhinnen' })))).toEqual(['row "Bow of Faerdhinnen": "Bow of Faerdhinnen" has no equipment row']);
+    expect(check.equivalents(tableOf(row({ also: ['Bow of Faerdhinen (corrupted)'] })))).toEqual([
+      'row "Bow of Faerdhinen": "Bow of Faerdhinen (corrupted)" has no equipment row',
+    ]);
+    expect(check.equivalents(tableOf(row({ also: ['Crystal helm'] })))).toEqual([
+      'row "Bow of Faerdhinen": "Crystal helm" is worn in the head slot, not in weapon',
+    ]);
+  });
+
+  it('reports a row that names itself, an equivalent twice, a name twice and a malformed row', () => {
+    expect(check.equivalents(tableOf(row({ also: ['Bow of Faerdhinen'] })))).toEqual(['row "Bow of Faerdhinen": lists itself as an equivalent']);
+    expect(check.equivalents(tableOf(row({ also: ['Bow of Faerdhinen (c)', 'Bow of Faerdhinen (c)'] })))).toEqual([
+      'row "Bow of Faerdhinen": names "Bow of Faerdhinen (c)" twice',
+    ]);
+    expect(check.equivalents(tableOf(row(), row()))).toEqual(['row "Bow of Faerdhinen": the name is used twice']);
+    expect(check.equivalents(tableOf(row({ also: [] })))).toEqual(['row "Bow of Faerdhinen": also must be a list of equipment names']);
+    expect(check.equivalents(tableOf(row({ note: '' })))).toEqual(['row "Bow of Faerdhinen": the note must be one sentence that ends with a full stop']);
+    expect(check.equivalents(tableOf(row({ source: 'the wiki' })))).toEqual(['row "Bow of Faerdhinen": the source is not a page of oldschool.runescape.wiki']);
+    expect(check.equivalents(tableOf(null))).toEqual(['row at position 1: needs a name']);
+    expect(check.equivalents({ generatedAt: '2026-10-13', rows: null })).toEqual(['rows must be a list']);
+    expect(check.equivalents(null)).toEqual(['the table is not an object']);
+  });
+
+  it('reports a name that is a spelling of a group: the group would answer for it', () => {
+    const groupTable = groupsOf({ names: ['Bow of Faerdhinen', 'Bowfa'], members: ['Bow of Faerdhinen'], source: SOURCE });
+
+    expect(check.equivalents(tableOf(row()), groupTable)).toEqual([
+      'row "Bow of Faerdhinen": the name is a spelling of the group "Bow of Faerdhinen", which answers for it',
+    ]);
+    // Without a group table nothing is checked there.
+    expect(validateItemEquivalents(tableOf(row()), { equipment: equipment() })).toEqual([]);
+  });
+});
+
 describe('validateVariantRules', () => {
   const rule = (change) => ({ ...variantRules, requires: [{ ...variantRules.requires[0], ...change }] });
 
@@ -888,16 +1006,18 @@ describe('validateItemSets', () => {
 describe('validate-curated', () => {
   const data = () => ({ equipment: equipment(), aliases: aliases(), questNames: questNames(), index: index() });
 
-  it('runs the six validators and says which file a problem is in', () => {
+  it('runs the seven validators and says which file a problem is in', () => {
     expect(curatedProblems(tables, data(), { complete: false })).toEqual([]);
 
     const broken = {
       ...tables,
       wikiGroups: groupsOf({ names: ['God blessing'], members: ['Ancient blesing'], source: SOURCE }),
       poweredStaffOrder: { ...poweredStaffOrder, order: [['Ancient staff']] },
+      itemEquivalents: { ...itemEquivalents, rows: [{ name: 'Abyssal whip', also: ['Abyssal wip'], note: 'A slip.', source: SOURCE }] },
     };
     expect(curatedProblems(broken, data(), { complete: false })).toEqual([
       'wiki-groups.json: group "God blessing": member "Ancient blesing" has no equipment row',
+      'item-equivalents.json: row "Abyssal whip": "Abyssal wip" has no equipment row',
       'powered-staff-order.json: "Ancient staff" is not a Powered Staff (its category is Staff)',
     ]);
   });

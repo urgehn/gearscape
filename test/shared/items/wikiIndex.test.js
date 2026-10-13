@@ -11,7 +11,7 @@ import {
   resolveName,
   variantClass,
 } from '../../../src/shared/items/wikiIndex.js';
-import { aliases, equipment, index, itemRows, mapping, rawItemRows } from '../setup/data.js';
+import { aliases, equipment, index, itemRows, mapping, rawItemRows, tables } from '../setup/data.js';
 
 // One row of the infobox_item bucket as the API returns it.
 const rawRow = (page, ids, extra = {}) => ({
@@ -438,6 +438,77 @@ describe('index', () => {
   });
 });
 
+describe('item equivalents', () => {
+  const equivalents = (...rows) => ({ generatedAt: '2026-10-13', rows });
+  const withTable = () => resolveGroups(null, equipment(), tables().itemEquivalents);
+  const read = (name, slot, groups = withTable()) => resolveName(index(), groups, name, slot);
+  const idsNamed = (name) => equipment().filter((row) => row.name === name).map((row) => row.id).sort((a, b) => a - b);
+  const BOW = 25865;
+  const BOW_INACTIVE = 25862;
+  const BOW_C = 25867;
+  const BOW_C_IORWERTH = 25886;
+
+  it('the corrupted Bow of Faerdhinen counts as the Bow of Faerdhinen, and the name stays the item it was', () => {
+    const plain = resolveName(index(), resolveGroups(null, equipment()), 'Bow of Faerdhinen', 'weapon');
+    const bow = read('Bow of Faerdhinen', 'weapon');
+
+    // Without the table the name reaches its own page and nothing else.
+    expect([...plain.itemIds].sort((a, b) => a - b)).toEqual([BOW_INACTIVE, BOW]);
+    expect(plain.alsoIds).toEqual([]);
+    // With it: the corrupted bow, and the recolour the alias file sends to that.
+    expect(bow.itemIds).toEqual(expect.arrayContaining([BOW, BOW_INACTIVE, BOW_C, BOW_C_IORWERTH]));
+    expect(bow.alsoIds).toEqual(expect.arrayContaining([BOW_C, BOW_C_IORWERTH]));
+    expect(bow.alsoIds).not.toContain(BOW);
+    // It is still an item, shown and priced as before: kind, exact ids and display id are its own.
+    expect(bow).toMatchObject({ wikiName: 'Bow of Faerdhinen', kind: 'item', exactIds: plain.exactIds, displayId: plain.displayId, slotOk: true });
+    expect(bow.itemIds.slice(0, plain.itemIds.length)).toEqual(plain.itemIds);
+  });
+
+  it('an equivalent goes one way: the lesser name is not reached from the better one', () => {
+    // "Salve amulet (e)" is satisfied by the imbued (ei); "Salve amulet(ei)" by nothing but itself.
+    expect(read('Salve amulet (e)', 'neck').itemIds).toEqual(expect.arrayContaining([10588, 12018, 25278, 26782]));
+    expect(read('Salve amulet(ei)', 'neck').itemIds).not.toContain(10588);
+    expect(read('Salve amulet(ei)', 'neck').alsoIds).toEqual([]);
+    // The plain amulet by all three better ones.
+    expect(read('Salve amulet', 'neck').itemIds).toEqual(expect.arrayContaining([4081, 10588, 12017, 12018]));
+    expect(read('Magic shortbow', 'weapon').itemIds).toEqual([861, 12788]);
+    expect(read('Magic shortbow (i)', 'weapon').itemIds).toEqual([12788]);
+    // Where the table names both directions, each reaches the other.
+    expect(read("Iban's staff", 'weapon').itemIds).toEqual(expect.arrayContaining(idsNamed("Iban's staff (u)")));
+    expect(read("Iban's staff (u)", 'weapon').itemIds).toEqual(expect.arrayContaining(idsNamed("Iban's staff")));
+  });
+
+  it('takes every version and every recolour of an equivalent', () => {
+    // The ornamented trident has a row of its own (33323) and one the alias file sends to the
+    // plain trident (33322); the enhanced one has its ornamented copies as aliases.
+    const trident = read('Trident of the Seas', 'weapon');
+    expect(trident.itemIds).toEqual(expect.arrayContaining([11905, 11907, 11908, 22288, 22290, 33323, 33326, 33328]));
+    expect(new Set(trident.itemIds).size).toBe(trident.itemIds.length);
+    // An id of the name's own family is no equivalent of it.
+    expect(trident.alsoIds).not.toContain(11905);
+    expect(trident.alsoIds).not.toContain(33322);
+  });
+
+  it('answers nothing for a name the table does not have, and for a table that is none', () => {
+    expect(read('Abyssal whip', 'weapon').alsoIds).toEqual([]);
+    expect(read('Barrows gloves', 'hands').itemIds).not.toContain(27112);
+    expect(resolveGroups(null, equipment(), null).also('Bow of Faerdhinen')).toEqual([]);
+    expect(resolveGroups(null, equipment()).also('Bow of Faerdhinen')).toEqual([]);
+    expect(withTable().also('bow_of_faerdhinen')).toEqual(idsNamed('Bow of Faerdhinen (c)'));
+    // A group and a name that is no item have no equivalents.
+    expect(read('Gnome hat', 'head')).toMatchObject({ kind: 'text', itemIds: [], alsoIds: [] });
+    const groups = resolveGroups(tables().wikiGroups, equipment(), tables().itemEquivalents);
+    expect(read('God blessing', 'ammo', groups)).toMatchObject({ kind: 'group', alsoIds: [] });
+  });
+
+  it('reports an equivalent that has no equipment row', () => {
+    const broken = resolveGroups(null, equipment(), equivalents({ name: 'Abyssal whip', also: ['Abyssal wip', 'Dragon scimitar'] }));
+
+    expect(broken.problems).toEqual(['equivalents of "Abyssal whip": "Abyssal wip" has no equipment row']);
+    expect(broken.also('Abyssal whip')).toEqual([4587]);
+  });
+});
+
 describe('resolveGroups', () => {
   const table = (...groups) => ({ generatedAt: '2026-10-13', groups });
   const idsNamed = (name) => equipment().filter((row) => row.name === name).map((row) => row.id).sort((a, b) => a - b);
@@ -604,6 +675,7 @@ describe('resolveName', () => {
 
   it('a name that matches nothing is kind text with no ids', () => {
     expect(ref('Powered staff', 'weapon')).toEqual({
+      alsoIds: [],
       wikiName: 'Powered staff',
       kind: 'text',
       itemIds: [],

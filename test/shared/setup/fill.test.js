@@ -237,6 +237,29 @@ describe('weaponOrder', () => {
     expect(compare(EYE_OF_AYAK, 25731)).toEqual(compare(EYE_OF_AYAK, SANGUINESTI_STAFF));
   });
 
+  it('an item that counts as a listed weapon has the place of that weapon', () => {
+    // The corrupted Bow of Faerdhinen (25867) is in no weapon list of the wiki. It counts as the
+    // Bow of Faerdhinen (25865), and is compared as that bow.
+    const TWISTED_BOW = 20997;
+    expect(weaponOrder().compare(25867, TWISTED_BOW)).toEqual(weaponOrder().compare(25865, TWISTED_BOW));
+    expect(weaponOrder().compare(25867, TWISTED_BOW).shared).toBeGreaterThan(40);
+    // Its recolour as well.
+    expect(weaponOrder().compare(25886, TWISTED_BOW)).toEqual(weaponOrder().compare(25865, TWISTED_BOW));
+    // A weapon that has lists of its own keeps them: the imbued shortbow counts as the plain
+    // one where the wiki lists the plain one, and is still placed by its own name.
+    const own = lettered({ weapon: [cell('A'), cell('B')] }, { weapon: [cell('A'), cell('B')] }, { weapon: [cell('A'), cell('B')] });
+    expect(own.compare(A, B)).toEqual({ shared: 3, aAbove: 3, bAbove: 0 });
+    const order = buildWeaponOrder(
+      [{ weapon: [cell('A'), cell('B')] }, { weapon: [cell('A'), cell('B')] }, { weapon: [cell('A'), cell('B')] }, { weapon: [cell('B'), cell('C')] }],
+      // C counts as A as well ({ also }), and has a name and lists of its own.
+      (name) => ({ A: { ids: [1], also: [3, 4] }, B: [2], C: [3] })[name] ?? [],
+    );
+    expect(order.compare(3, 2)).toEqual({ shared: 1, aAbove: 0, bAbove: 1 });
+    // D (4) has no name of its own: it is compared as A.
+    expect(order.compare(4, 2)).toEqual({ shared: 3, aAbove: 3, bAbove: 0 });
+    expect(order.compare(4, 1)).toEqual(ZEROS);
+  });
+
   it('skips what is no list and no cell', () => {
     expect(buildWeaponOrder(null, weaponIds).compare(A, B)).toEqual(ZEROS);
     expect(buildWeaponOrder([null, {}, { weapon: 'A', twoHanded: [null, 7, ''] }], weaponIds).compare(A, B)).toEqual(ZEROS);

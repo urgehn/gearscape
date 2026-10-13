@@ -177,9 +177,10 @@ describe('conditionIndex', () => {
       ['legs', [4722, 4898, 4899, 4900, 4901, 4902]],
       ['weapon', [4718, 4886, 4887, 4888, 4889, 4890]],
     ]);
-    // Crystal bow 23983, Bow of Faerdhinen 25862 (inactive) and 25865.
+    // Crystal bow 23983, Bow of Faerdhinen 25862 (inactive) and 25865, and the corrupted bow
+    // 25867 with the nine recolours the alias file sends to it.
     expect(sets.crystal.label).toBe('crystal armour');
-    expect(sets.crystal.withWeapon).toEqual([23983, 25862, 25865]);
+    expect(sets.crystal.withWeapon).toEqual([23983, 25862, 25865, 25867, 25884, 25886, 25888, 25890, 25892, 25894, 25896, 33021]);
     // A crystal piece counts in every colour: the alias file sends eight recolours to the helm.
     expect(sets.crystal.pieces[0].ids).toEqual(expect.arrayContaining([23971, 23973, 27705, 33031]));
   });
@@ -338,8 +339,9 @@ describe('conditionsFromText', () => {
   });
 
   it('full crystal asks for the set and for one of its bows', () => {
-    // Crystal bow 23983 with its two other versions, Bow of Faerdhinen 25862 and 25865.
-    const bows = [23983, 23985, 24123, 25862, 25865];
+    // Crystal bow 23983 with its two other versions, Bow of Faerdhinen 25862 and 25865, and the
+    // corrupted bow with its recolours, which counts as the Bow of Faerdhinen.
+    const bows = [23983, 23985, 24123, 25862, 25865, 25867, 25884, 25886, 25888, 25890, 25892, 25894, 25896, 33021];
     expect(weaponIds('Crystal bow', 'Bow of Faerdhinen')).toEqual(bows);
 
     for (const text of ['Only with full crystal', 'Only with a full set of crystal armour.', 'Quiver or Crystal set']) {

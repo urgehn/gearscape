@@ -294,7 +294,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       aliases: valueOf('aliases'),
       mapping: valueOf('mapping'),
     });
-    const groups = resolveGroups(curated.wikiGroups, equipment);
+    const groups = resolveGroups(curated.wikiGroups, equipment, curated.itemEquivalents);
     const conditionIndex = buildConditionIndex(curated.itemConditions, index);
     const lookups = {
       index,
@@ -306,10 +306,13 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     };
 
     await yieldImpl();
-    // A name of a weapon list counts as a weapon when it is one item; a group is none.
+    // A name of a weapon list counts as a weapon when it is one item; a group is none. The
+    // items that only count as it (the corrupted bow for the Bow of Faerdhinen) are compared
+    // as that weapon.
     const weaponOrder = buildWeaponOrder(weaponListsOf(gear?.value), (wikiName) => {
       const ref = resolveName(index, groups, wikiName, 'weapon');
-      return ref.kind === 'item' ? ref.itemIds : [];
+      if (ref.kind !== 'item') return [];
+      return { ids: ref.itemIds.filter((id) => !ref.alsoIds.includes(id)), also: ref.alsoIds };
     });
     await yieldImpl();
 

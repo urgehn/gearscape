@@ -456,6 +456,22 @@ describe('recommended', () => {
   });
 });
 
+describe('recommendedSlots: an item that counts as the one the wiki names', () => {
+  it('ticks the Bow of Faerdhinen for a held corrupted bow, and prices it as before when nothing is held', () => {
+    const BOW_C = 25867;
+    const held = accountWith({ bank: [{ id: BOW_C, qty: 1 }] });
+    const none = accountWith({ bank: [{ id: 4151, qty: 1 }] });
+    const bowOf = (account) => altNamed(slotsOf('Vorkath/Strategies', 'Ranged', account).weapon, 'Bow of Faerdhinen');
+
+    expect(bowOf(held)).toMatchObject({ owned: true, ownedId: BOW_C, ownedName: 'Bow of Faerdhinen (c)', price: null });
+    // Not found: the name is still the item it was, with the price of its own tradeable version.
+    const missing = bowOf(none);
+    expect(missing).toMatchObject({ owned: false, ownedId: null, ownedName: null, tradeable: true });
+    expect(missing.price).toBeGreaterThan(0);
+    expect(missing.ref).toMatchObject({ wikiName: 'Bow of Faerdhinen', kind: 'item', id: 25865 });
+  });
+});
+
 describe('exampleLoadouts', () => {
   it('marks the worn items of an example loadout that are found', () => {
     const zulrah = activity('Zulrah/Strategies');

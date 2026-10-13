@@ -13,7 +13,7 @@ const saved = () => ({
   bucketRows: rawBucketRows(),
 });
 const resolver = () => {
-  const groups = resolveGroups(readTables().wikiGroups, equipment());
+  const groups = resolveGroups(readTables().wikiGroups, equipment(), readTables().itemEquivalents);
   return (wikiName, slot) => resolveName(index(), groups, wikiName, slot);
 };
 

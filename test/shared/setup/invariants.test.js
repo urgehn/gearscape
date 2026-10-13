@@ -595,7 +595,8 @@ describe('invariants', () => {
     })).toEqual(some(/^weapon: the fill says the table lists no weapon, and it lists one/));
     // 9b. "Fits your synced bank best" of a bank that is not known, and a note about the bank
     // that names another source than the bank came from.
-    expect(crossbow((result) => { result.context.bankKnown = false; })).toEqual(some(/^variant reason: VARIANT_DEFAULT while the bank is not known/));
+    // ("Melee" is the table the mid bank fits best at Vorkath, and carries VARIANT_DEFAULT.)
+    expect(from(vorkath, 'Melee', 'mid')((result) => { result.context.bankKnown = false; })).toEqual(some(/^variant reason: VARIANT_DEFAULT while the bank is not known/));
     expect(crossbow((result) => {
       result.notes.push({ code: 'BANK_AGE', params: { source: 'questhelper', at: 1 }, provenance: 'ACCOUNT', severity: 'info' });
     })).toEqual(some(/^notes: BANK_AGE names the source questhelper, and the bank came from exporter/));

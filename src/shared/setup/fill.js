@@ -57,14 +57,18 @@ function placesIn(cells, weaponOf) {
 
 // tables: [{ weapon: [cellHtml], twoHanded: [cellHtml] }], the two weapon lists of every gear
 //   table of the wiki as the bucket holds them.
-// resolveIds: (wikiName) → [itemId]: the ids of a name that is one item; nothing for a group
-//   and for a name that is no item, which are then no weapon here.
+// resolveIds: (wikiName) → [itemId], or { ids: [itemId], also: [itemId] }: the ids of a name
+//   that is one item, and with `also` the ids of the items that only count as it (the
+//   corrupted Bow of Faerdhinen for the Bow of Faerdhinen); nothing for a group and for a name
+//   that is no item, which are then no weapon here.
 // → WeaponOrder { compare(aId, bId) → { shared, aAbove, bAbove } }: in how many lists both
 // weapons stand, and in how many of those each stands above the other (a lower row, or the
-// same row and an earlier tier). A weapon is every id of its name; an id no list names shares
-// nothing with anything. The order holds a Map and stays in the main process.
+// same row and an earlier tier). A weapon is every id of its name; an id that only counts as
+// a weapon is compared as that weapon unless a list names it itself; an id no list names in
+// either way shares nothing with anything. The order holds a Map and stays in the main process.
 export function buildWeaponOrder(tables, resolveIds) {
   const weaponOfId = new Map(); // id → the smallest id of the name it came with
+  const standInOfId = new Map(); // id → the weapon it counts as, where no name is its own
   const weaponOfName = new Map();
   const pairs = new Map(); // "low:high" → { shared, low, high }: lists, and lists with that one above
 
@@ -72,10 +76,15 @@ export function buildWeaponOrder(tables, resolveIds) {
   // smaller weapon, whichever name was read first.
   function weaponOf(wikiName) {
     if (weaponOfName.has(wikiName)) return weaponOfName.get(wikiName);
-    const ids = typeof resolveIds === 'function' ? listOf(resolveIds(wikiName)).filter(Number.isInteger) : [];
+    const resolved = typeof resolveIds === 'function' ? resolveIds(wikiName) : [];
+    const ids = listOf(Array.isArray(resolved) ? resolved : resolved?.ids).filter(Number.isInteger);
+    const also = listOf(Array.isArray(resolved) ? [] : resolved?.also).filter(Number.isInteger);
     const weapon = ids.length === 0 ? null : Math.min(...ids);
     for (const id of ids) {
       if (!weaponOfId.has(id) || weapon < weaponOfId.get(id)) weaponOfId.set(id, weapon);
+    }
+    for (const id of weapon === null ? [] : also) {
+      if (!standInOfId.has(id) || weapon < standInOfId.get(id)) standInOfId.set(id, weapon);
     }
     weaponOfName.set(wikiName, weapon);
     return weapon;
@@ -100,8 +109,8 @@ export function buildWeaponOrder(tables, resolveIds) {
 
   return {
     compare(aId, bId) {
-      const a = weaponOfId.get(aId);
-      const b = weaponOfId.get(bId);
+      const a = weaponOfId.get(aId) ?? standInOfId.get(aId);
+      const b = weaponOfId.get(bId) ?? standInOfId.get(bId);
       const pair = a === undefined || b === undefined ? undefined : pairs.get(a < b ? `${a}:${b}` : `${b}:${a}`);
       if (!pair) return { shared: 0, aAbove: 0, bAbove: 0 };
       return a < b

@@ -1,4 +1,4 @@
-// Checks the six curated item tables of src/shared/data against the whole saved wiki data
+// Checks the seven curated item tables of src/shared/data against the whole saved wiki data
 // (plan section 2), with the validators the tests run against the fixture slices:
 //
 //   node scripts/data/validate-curated.mjs --saved <dir>
@@ -16,6 +16,7 @@ import { parseMapping } from '../../src/main/wiki/prices.js';
 import {
   validateConsumableClasses,
   validateItemConditions,
+  validateItemEquivalents,
   validateItemSets,
   validatePoweredStaffOrder,
   validateVariantRules,
@@ -30,13 +31,14 @@ const DATA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const FILES = {
   wikiGroups: 'wiki-groups.json',
   itemConditions: 'item-conditions.json',
+  itemEquivalents: 'item-equivalents.json',
   variantRules: 'variant-rules.json',
   poweredStaffOrder: 'powered-staff-order.json',
   consumableClasses: 'consumable-classes.json',
   itemSets: 'item-sets.json',
 };
 
-// → { wikiGroups, itemConditions, … }: the six tables as a script gets them, read from their files.
+// → { wikiGroups, itemConditions, … }: the seven tables as a script gets them, read from their files.
 export function readTables(dir = DATA_DIR) {
   return Object.fromEntries(
     Object.entries(FILES).map(([name, file]) => [name, JSON.parse(readFileSync(path.join(dir, file), 'utf8'))]),
@@ -57,13 +59,14 @@ export function savedData(saved) {
   return { equipment, aliases, questNames: saved.quests, index };
 }
 
-// → every problem of the six tables, each with the file it is in.
+// → every problem of the seven tables, each with the file it is in.
 // complete says whether `index` holds every item, so that every Grand Exchange set must resolve;
 // the fixture slices of the tests hold only a few.
 export function curatedProblems(tables, { equipment, aliases, questNames, index }, { complete = true } = {}) {
   const found = {
     wikiGroups: validateWikiGroups(tables.wikiGroups, { equipment }),
     itemConditions: validateItemConditions(tables.itemConditions, { equipment, aliases }),
+    itemEquivalents: validateItemEquivalents(tables.itemEquivalents, { equipment, wikiGroups: tables.wikiGroups }),
     variantRules: validateVariantRules(tables.variantRules, { questNames }),
     poweredStaffOrder: validatePoweredStaffOrder(tables.poweredStaffOrder, { equipment }),
     consumableClasses: validateConsumableClasses(tables.consumableClasses, { index }),
