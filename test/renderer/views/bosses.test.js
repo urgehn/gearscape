@@ -397,9 +397,27 @@ describe('bosses view', () => {
         [sentence(NO_KILLS), sentence(MET)],
         [sentence(NO_KILLS), sentence(MET), sentence(SHORT)],
       ]);
-      // A collapsed row: the name, the state and the one sentence that led to it.
+      // A collapsed row: the name, the state and what led to it.
       expect(shortRows(markup).map(badgesIn)).toEqual([['Not known'], ['Locked']]);
       expect(shortRows(markup).map(sentencesIn)).toEqual([[sentence(NOT_KNOWN)], [sentence(MISSING)]]);
+    });
+
+    it('a collapsed row says everything that stops the account and everything that is not known', () => {
+      // Kraken: the Slayer level is short and there is no task. One sentence would hide the other.
+      const level = reason('REQ_MISSING', { text: 'Slayer 87', have: 80 });
+      const task = reason('REQ_MISSING', { text: 'a Slayer task for Cave kraken or Kraken' });
+      const rows = [
+        bossRow('kraken', 'locked', { name: 'Kraken', stateReason: level, blockers: [level, task], unknowns: [NOT_KNOWN], cautions: [SHORT], positives: [MET] }),
+        bossRow('obor', 'unknown', { name: 'Obor', stateReason: NOT_KNOWN, unknowns: [NOT_KNOWN, NOT_FOUND] }),
+      ];
+      const markup = render({ list: listWith(rows), setup: null });
+      const byName = Object.fromEntries(shortRows(markup).map((row) => [nameIn(row), sentencesIn(row)]));
+
+      // The blockers first, then what is not known; no sentence twice.
+      expect(byName.Kraken).toEqual([sentence(level), sentence(task), sentence(NOT_KNOWN)]);
+      expect(byName.Obor).toEqual([sentence(NOT_KNOWN), sentence(NOT_FOUND)]);
+      // What speaks for the boss and what to mind stay on its own page.
+      expect(markup).not.toContain(sentence(SHORT));
     });
 
     it('keeps the order the main process sent inside each group', () => {
@@ -518,21 +536,27 @@ describe('bosses view', () => {
       expect(markup).not.toContain('Recommended levels');
     });
 
-    it('a row without a setup has no setup button', () => {
+    it('every row opens its boss: with "Setup" where the wiki has a gear table, else with "Details"', () => {
       const rows = [bossRow('vorkath', 'ready', { name: 'Vorkath', hasSetup: true }), bossRow('giant-mole', 'ready', { name: 'Giant Mole' }),
         bossRow('zulrah', 'locked', { name: 'Zulrah', hasSetup: true }), bossRow('obor', 'unknown', { name: 'Obor' })];
       const markup = render({ list: listWith(rows), setup: null });
-      const setupButton = (key) => `<button type="button" class="btn btn-sm" data-action="open-boss" data-boss="${key}">Setup</button>`;
+      const open = (key, label) => `<button type="button" class="btn btn-sm" data-action="open-boss" data-boss="${key}">${label}</button>`;
 
-      expect(fullRows(markup)[0]).toContain(setupButton('vorkath'));
-      expect(fullRows(markup)[1]).not.toContain('open-boss');
-      expect(shortRows(markup)[0]).toContain(setupButton('zulrah'));
-      expect(shortRows(markup)[1]).not.toContain('open-boss');
+      expect(fullRows(markup)[0]).toContain(open('vorkath', 'Setup'));
+      expect(fullRows(markup)[1]).toContain(open('giant-mole', 'Details'));
+      expect(shortRows(markup)[0]).toContain(open('zulrah', 'Setup'));
+      // A boss without a gear table can be opened too: its lists are read nowhere else.
+      expect(shortRows(markup)[1]).toContain(open('obor', 'Details'));
+      expect(count(markup, 'data-action="open-boss"')).toBe(4);
 
-      // In the sample the eleven bosses the fixtures hold a wiki page for have one.
+      // In the sample every row has its button, and the eleven bosses the fixtures hold a wiki
+      // page for say "Setup" on it.
       const list = bossList();
-      expect(attributes(render({ list, setup: null }), 'data-boss')).toEqual(list.rows.filter((row) => row.hasSetup).map((row) => row.key));
+      const sample = render({ list, setup: null });
+      expect(attributes(sample, 'data-boss').toSorted()).toEqual(list.rows.map((row) => row.key).toSorted());
       expect(list.rows.filter((row) => row.hasSetup)).toHaveLength(11);
+      expect(count(sample, '>Setup</button>')).toBe(11);
+      expect(count(sample, '>Details</button>')).toBe(list.rows.length - 11);
     });
 
     it('every row opens its wiki page through open-external', () => {
@@ -692,12 +716,27 @@ describe('bosses view', () => {
       expect(markup).not.toContain('boss-row');
     });
 
-    it('leaves out the heading of a list that is empty', () => {
+    it('shows all four lists whether or not they hold anything, and whether or not the boss has a setup', () => {
       const list = listWith([bossRow('ready-boss', 'ready', { name: 'Ready Boss' })]);
 
       const markup = render({ list, setup: withoutSetup('ready-boss', 'Ready Boss') }, { open: 'ready-boss' });
+      const groups = [...markup.matchAll(/<div class="boss-group"><div class="boss-group-title">([^<]*)<\/div>([\s\S]*?)<\/div>(?=<div class="boss-group">|<div class="boss-levels">|<\/section>)/g)]
+        .map((match) => [match[1], sentencesIn(match[2]), match[2].includes('<div class="boss-group-empty">None</div>')]);
 
-      expect([...markup.matchAll(/<div class="boss-group-title">([^<]*)<\/div>/g)].map((match) => match[1])).toEqual(['Positives']);
+      // An empty list says so: a list that is not there could as well not have been looked at.
+      expect(groups).toEqual([
+        ['Blockers', [], true],
+        ['Not known', [], true],
+        ['Cautions', [], true],
+        ['Positives', [sentence(MET)], false],
+      ]);
+      expect(markup).toContain(`<div class="note-box">${NO_GEAR_TABLE}</div>`);
+
+      // The same for a boss that is locked and has no gear table.
+      const locked = listWith([bossRow('obor', 'locked', { name: 'Obor' })]);
+      const lockedMarkup = render({ list: locked, setup: withoutSetup('obor', 'Obor') }, { open: 'obor' });
+      expect([...lockedMarkup.matchAll(/<div class="boss-group-title">([^<]*)<\/div>/g)].map((match) => match[1])).toEqual(['Blockers', 'Not known', 'Cautions', 'Positives']);
+      expect(count(lockedMarkup, '<div class="boss-group-empty">None</div>')).toBe(3);
     });
 
     it('hands the panel the rows that are expanded and the inventory that is chosen', () => {

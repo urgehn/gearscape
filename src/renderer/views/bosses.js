@@ -46,6 +46,8 @@ const SETUP_FAILED = 'The setup of this boss could not be shown because of an er
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isText = (value) => typeof value === 'string' && value !== '';
+// Two reasons that say the same: the same code with the same parameters.
+const sameReason = (a, b) => a === b || JSON.stringify([a.code, a.params]) === JSON.stringify([b.code, b.params]);
 const isDigits = (value) => typeof value === 'string' && /^\d+$/.test(value);
 
 // A filter as the view keeps it: { state, tier, noKills }, with '' for "All". A value that
@@ -179,7 +181,9 @@ function levels(soft) {
 
 function rowHead(row, tier) {
   return html`<div class="boss-head"><span class="boss-name">${row.name}</span>${stateBadge(row.state)}${tier}<span class="boss-actions">${
-    row.hasSetup === true ? html`<button type="button" class="btn btn-sm" data-action="open-boss" data-boss="${row.key}">Setup</button>` : ''
+    // Every row opens its boss: the four lists in full are read there, and the setup where
+    // the wiki has a gear table.
+    html`<button type="button" class="btn btn-sm" data-action="open-boss" data-boss="${row.key}">${row.hasSetup === true ? 'Setup' : 'Details'}</button>`
   }${wikiButton(row.wikiPage)}</span></div>`;
 }
 
@@ -191,9 +195,13 @@ function fullRow(row, now) {
   }${reasonList(row.unknowns, now)}${levels(row.soft)}</section>`;
 }
 
-// A row that is locked or not known, collapsed to the one reason that led to its state.
+// A row that is locked or not known, collapsed to what led to its state: everything that
+// stops the account and everything that is not known, each sentence once. One reason alone
+// would hide the others ("Missing: Slayer 87" in front of "Missing: a Slayer task").
 function shortRow(row, now) {
-  return html`<section class="boss-row">${rowHead(row, '')}${reasonLine(row.stateReason, now)}</section>`;
+  const said = [row.stateReason, ...listOf(row.blockers), ...listOf(row.unknowns)].filter(isRecord);
+  const lines = said.filter((entry, i) => said.findIndex((other) => sameReason(other, entry)) === i);
+  return html`<section class="boss-row">${rowHead(row, '')}${lines.map((entry) => reasonLine(entry, now))}</section>`;
 }
 
 // The inside of the list. This is the part a filter replaces.
@@ -229,9 +237,11 @@ function listView(list, state) {
   </div>`;
 }
 
+// One of the four lists of a boss. A list that holds nothing says so: one that is not shown
+// could as well not have been looked at.
 function reasonGroup(title, reasons, now) {
   const lines = reasonList(reasons, now);
-  return lines === '' ? '' : html`<div class="boss-group"><div class="boss-group-title">${title}</div>${lines}</div>`;
+  return html`<div class="boss-group"><div class="boss-group-title">${title}</div>${lines === '' ? html`<div class="boss-group-empty">None</div>` : lines}</div>`;
 }
 
 // What stands in the place of the setup of the open boss: the panel, the line that the wiki

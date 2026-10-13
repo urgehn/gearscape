@@ -228,13 +228,18 @@ function killCountsCard(account, lookup, now) {
 function slayerCard(account, now) {
   const section = sectionOf(account, 'slayer');
   if (section === null) return '';
-  const { task, amount, initialAmount, location, points, streak } = section.value;
+  const { task, bossName, amount, initialAmount, location, points, streak } = section.value;
   const hasTask = typeof task === 'string' && task !== '';
   const left = isCount(amount) ? formatNumber(amount) : formatNumber(null);
+  // A boss task is the game's "Bosses" with the boss the player chose: the boss is the task,
+  // and what the game calls it stands under it with the place.
+  const boss = hasTask && typeof bossName === 'string' && bossName !== '' ? bossName : null;
+  const under = [boss !== null && boss.toLowerCase() !== task.toLowerCase() ? task : null, hasTask && typeof location === 'string' && location !== '' ? location : null]
+    .filter((text) => text !== null).join(' \u00b7 ');
   return html`<section class="card">
     <div class="card-header"><div class="card-title">Slayer</div>${chipFor(section, now)}</div>
     <div class="stats-grid">
-      ${statBox('Task', hasTask ? task : 'No task', hasTask && typeof location === 'string' ? location : '')}
+      ${statBox('Task', hasTask ? boss ?? task : 'No task', under)}
       ${statBox('Left', hasTask ? left : formatNumber(null), hasTask && isCount(initialAmount) ? `of ${formatNumber(initialAmount)}` : '')}
       ${statBox('Points', formatNumber(points))}
       ${statBox('Task streak', formatNumber(streak))}

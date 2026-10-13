@@ -274,6 +274,24 @@ describe('render when values are unknown', () => {
     expect(table).not.toContain('>0<');
   });
 
+  it('names the boss of a boss task, with the task the game gave under it', () => {
+    const boss = { task: 'Bosses', bossName: 'Zulrah', amount: 12, initialAmount: 35, location: null, points: 10, streak: 3 };
+    const slayer = card(shown(accountAnswer(testAccount({ sections: { slayer: section(boss, 'exporter') } }))), 'Slayer');
+
+    expect(slayer).toMatch(/<div class="stat-label">Task<\/div>\s*<div class="stat-val">Zulrah<\/div>\s*<div class="stat-sub">Bosses<\/div>/);
+    expect(slayer).toMatch(/<div class="stat-label">Left<\/div>\s*<div class="stat-val">12<\/div>\s*<div class="stat-sub">of 35<\/div>/);
+
+    // A boss name without a task says nothing; a boss name that is the task is said once.
+    const none = card(shown(accountAnswer(testAccount({ sections: { slayer: section({ ...boss, task: null }, 'exporter') } }))), 'Slayer');
+    expect(none).toMatch(/Task<\/div>\s*<div class="stat-val">No task<\/div>/);
+    expect(none).not.toContain('Zulrah');
+    const same = card(shown(accountAnswer(testAccount({ sections: { slayer: section({ ...boss, task: 'Zulrah' }, 'exporter') } }))), 'Slayer');
+    expect(count(same, 'Zulrah')).toBe(1);
+    // With a location the location stands under the name, as for any task.
+    const placed = card(shown(accountAnswer(testAccount({ sections: { slayer: section({ ...boss, location: 'Zul-Andra' }, 'exporter') } }))), 'Slayer');
+    expect(placed).toMatch(/<div class="stat-val">Zulrah<\/div>\s*<div class="stat-sub">Bosses \u00b7 Zul-Andra<\/div>/);
+  });
+
   it('has no slayer card without a slayer section', () => {
     expect(card(shown(accountAnswer(testAccount())), 'Slayer')).toBeNull();
   });
