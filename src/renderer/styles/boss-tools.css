@@ -1,0 +1,36 @@
+/* Bosses view: the search box and the order switch above the list, and the line that counts
+   the rows a search and the filters leave. */
+
+/* The search box takes the room the order switch leaves. */
+.boss-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.boss-search {
+  display: flex;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.boss-sort {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.boss-sort-label {
+  margin-right: 2px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* "12 of 71", at the right edge above the rows. The digits keep their width while typing. */
+.boss-count {
+  align-self: flex-end;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}

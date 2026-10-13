@@ -38,6 +38,7 @@ const SETTINGS = {
   assumePotions: true,
   setupMode: 'bank',
   slayerAutoOpen: true,
+  bossSort: 'name',
 };
 
 // Registers the handlers against fakes of everything they reach. `call` invokes
@@ -524,6 +525,8 @@ describe('settings', () => {
     // How a setup is shown changes nothing about what is read from RuneLite.
     expect(await call(CHANNELS.settingsSet, { setupMode: 'recommended' })).toMatchObject({ setupMode: 'recommended' });
     await call(CHANNELS.settingsSet, { slayerAutoOpen: false });
+    // Nor does the order the boss list is shown in.
+    expect(await call(CHANNELS.settingsSet, { bossSort: 'state' })).toMatchObject({ bossSort: 'state' });
 
     expect(sync.refresh).not.toHaveBeenCalled();
   });

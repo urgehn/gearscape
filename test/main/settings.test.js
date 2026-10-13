@@ -17,6 +17,7 @@ const DEFAULTS = {
   assumePotions: true,
   setupMode: 'bank',
   slayerAutoOpen: true,
+  bossSort: 'name',
 };
 
 let dir;
@@ -298,6 +299,39 @@ describe('the Setup Advisor settings', () => {
       expect((await settings.set({ slayerAutoOpen: value })).slayerAutoOpen).toBe(false);
     }
     expect((await settings.set({ slayerAutoOpen: true })).slayerAutoOpen).toBe(true);
+  });
+
+  it('stores the order of the boss list: A to Z by default, by ladder tier or by readiness', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    expect(DEFAULT_SETTINGS.bossSort).toBe('name');
+
+    for (const sort of ['tier', 'state', 'name']) {
+      expect((await settings.set({ bossSort: sort })).bossSort).toBe(sort);
+      expect((await readFromDisk()).bossSort).toBe(sort);
+    }
+    // The choice is read again by the next start of the app.
+    await settings.set({ bossSort: 'state' });
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, bossSort: 'state' });
+  });
+
+  it.each([[''], ['Name'], ['difficulty'], ['readiness'], [null], [undefined], [true], [0], [['name']], [{ sort: 'name' }]])(
+    'leaves the order of the boss list as it is when set() is given %j',
+    async (value) => {
+      const settings = createSettings(file);
+      await settings.load();
+      await settings.set({ bossSort: 'tier' });
+
+      const answer = await settings.set({ bossSort: value, assumePotions: false });
+
+      expect(answer).toEqual({ ...DEFAULTS, bossSort: 'tier', assumePotions: false });
+    },
+  );
+
+  it('drops a stored boss list order the app does not have', async () => {
+    await fs.writeFile(file, JSON.stringify({ bossSort: 'kills', assumePotions: false }));
+
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, assumePotions: false });
   });
 
   it('drops a stored value that is not valid and keeps the rest of the file', async () => {

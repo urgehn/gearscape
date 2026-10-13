@@ -1139,9 +1139,21 @@ One `ReadinessResult` per row of `boss-keys.json`. It is built from:
 
 Equipment the account lacks is always named as items. The list shows no DPS figure, no percentage of a reference setup and no kill-time estimate.
 
-### 13.4 Order and filters
+### 13.4 Order, search and filters
 
-Rows are ordered by state (`ready`, `caution`, `unknown`, `locked`), then by ladder tier (Easy, Medium, Hard, Elite, Master, Grandmaster; bosses without a tier last), then by name. The default view shows `ready` and `caution` rows expanded and the other two states collapsed under "Not yet". Filters: state, ladder tier, and "no kills recorded".
+The main process sends the rows ordered by state (`ready`, `caution`, `unknown`, `locked`), then by ladder tier (Easy, Medium, Hard, Elite, Master, Grandmaster; bosses without a tier last), then by name. The view puts them in the order the user chose with a switch of three positions above the list. The choice is the setting `bossSort` (§17.3), so it holds for every account and is there again after a restart.
+
+| Position | `bossSort` | Order | Headings |
+| --- | --- | --- | --- |
+| A-Z (the default) | `name` | By name. | None: one run of rows. |
+| Difficulty | `tier` | By ladder tier, Easy to Grandmaster, bosses without a tier last; by name inside a tier. | The name of each tier that has a row; "No ladder tier" over the bosses without one. |
+| Readiness | `state` | `ready`, `caution`, `locked`, `unknown`; by name inside a state. | "Not yet" between the `caution` and the `locked` rows. |
+
+"By name" compares the names as English text without regard to case, accents or punctuation, and without a leading "The": "The Leviathan" stands under L and "K'ril Tsutsaroth" where "Kril" would. In every order a `ready` or `caution` row is shown expanded and a `locked` or `unknown` row collapsed.
+
+A search box stands above the list. Typing filters the rows at once: a boss is found when every word typed stands somewhere in its name, or at the start of a word of one of its short names. Case, accents and punctuation make no difference ("kril" finds K'ril Tsutsaroth, "tzkalzuk" finds TzKal-Zuk), and "the" in front of another word is not searched for. The short names are a table kept with the view (`src/renderer/views/bossSearch.js`): the abbreviations players use (cox, tob, toa, kq, kbd, dks, nm, pnm, cg, hmt, wt), the gods of the God Wars Dungeon (bandos, sara, arma, zammy) and a few groups (gwd, raids, dt2, wildy). The text in the box is view state: it is not stored, it belongs to no account, and it stays in the box, with the focus and the caret, when the list is loaded again behind it. Escape empties the box.
+
+Filters: state, ladder tier, and "no kills recorded". The search and the filters apply together. A line above the rows says how many they leave ("12 of 71"). When they leave none the list says so; after a search that found nothing it offers "Clear search".
 
 Every row opens its boss, with a button that reads "Setup" where the wiki has a gear table and "Details" where it has none. A collapsed row lists every blocker and every unknown, each sentence once: one reason alone hid the others (Kraken showed the Slayer level and not the missing task). The page of a boss shows all four lists of §13.3 under their headings whether or not they hold anything and whether or not the boss has a setup; an empty list reads "None".
 
@@ -1283,7 +1295,7 @@ Above the slots, in this order: blockers (`BANK_UNKNOWN`, `MISSING_REQUIRED`); t
 | `skilling.list()` / `skilling.get(skill)` | skills with kit summary; kit check, guide variants and coverage for one skill |
 | `bosses.list()` | `ReadinessResult[]` (replaces the base shape) |
 | `account.setManual(patch)` | also accepts `unusable`, `variantChoice` and `slayerVariant` |
-| `settings.set(patch)` | also accepts `setupMode` and `slayerAutoOpen` |
+| `settings.set(patch)` | also accepts `setupMode`, `slayerAutoOpen` and `bossSort` |
 | `on('slayer-task-changed', cb)` | task, previous task, `canLag` |
 
 ### 16.8 Slayer banner and setting
@@ -1316,6 +1328,7 @@ Value today: `{ tiers: [{ name, completed, total }] }`. Each tier gains an optio
 - `account.manual.slayerVariant: { [lower-case category]: 'generic' | variantId }`.
 - `settings.setupMode: 'bank' | 'recommended'`, default `'bank'`.
 - `settings.slayerAutoOpen: boolean`, default `true`.
+- `settings.bossSort: 'name' | 'tier' | 'state'`, default `'name'`: the order of the boss list (§13.4).
 
 ### 17.4 Owned pool
 

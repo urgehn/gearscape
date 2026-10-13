@@ -65,6 +65,9 @@ const SAMPLES = {
     FRESH_INSTALL().bosses,
     { list: bossList(), setup: null },
     { list: bossList({ missing: ['gear-tables', 'item-index'], errors: 2 }), setup: null },
+    // The list in its two other orders: under the tiers of the ladder, and by readiness.
+    { list: bossList(), setup: null, sort: 'tier' },
+    { list: bossList(), setup: null, sort: 'state' },
     // One detail per setup the panel can show. The sample `hostile` is not among them: its
     // escaped text still reads " onerror=", which the check for handler attributes below would
     // take for one. The Bosses view and the panel each have an escaping test of their own.
@@ -90,11 +93,15 @@ const STATES = [
   { added: { id: 'rsn:iron tester', rsn: 'Iron Tester' } },
   // The Bosses view: a boss that is open, with and without rows expanded, another inventory
   // chosen and the on-task switch on; a boss that is open while the switch of another is on;
-  // and the three filters of the list. render() takes these as they are.
+  // the three filters of the list; and a search that finds bosses, one that finds none and one
+  // that the filters leave nothing of. render() takes these as they are.
   { open: 'vorkath' },
   { open: 'vorkath', expanded: { weapon: true }, inventoryTab: 1, onTask: { vorkath: true } },
   { open: 'zulrah', onTask: { vorkath: true } },
   { filter: { state: 'locked', tier: 'Elite', noKills: true } },
+  { query: 'gwd' },
+  { query: 'no such boss' },
+  { query: 'vorkath', filter: { tier: 'Easy' } },
 ];
 
 function deepFreeze(value) {

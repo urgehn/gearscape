@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
 import { wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
+import { sortRows } from '../../../src/renderer/views/bossSearch.js';
 import bosses, { filterRows, panelState } from '../../../src/renderer/views/bosses.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
@@ -108,9 +109,10 @@ const withoutSetup = (key, title, missing = []) => ({
 });
 
 // window.gearscape as far as the view uses it. setup.get answers with `setup`, or with what
-// `setup` returns for the mode the settings hold at that moment.
-function fakeApi(list, setup = null) {
-  const settings = { setupMode: 'bank' };
+// `setup` returns for the mode the settings hold at that moment. `stored`: settings the app
+// holds besides its defaults.
+function fakeApi(list, setup = null, stored = {}) {
+  const settings = { setupMode: 'bank', bossSort: 'name', ...stored };
   return {
     bosses: { list: vi.fn(async () => list) },
     setup: {
@@ -118,6 +120,7 @@ function fakeApi(list, setup = null) {
       choose: vi.fn(async () => true),
     },
     settings: {
+      get: vi.fn(async () => ({ ...settings })),
       set: vi.fn(async (patch) => Object.assign(settings, patch)),
     },
     account: { setManual: vi.fn(async () => null) },
@@ -132,6 +135,8 @@ describe('bosses view', () => {
     expect(bosses.load).toBeTypeOf('function');
     expect(bosses.render).toBeTypeOf('function');
     expect(Object.keys(bosses.actions)).toEqual([
+      'boss-sort',
+      'boss-search-clear',
       'open-boss',
       'close-boss',
       'setup-mode',
@@ -141,7 +146,7 @@ describe('bosses view', () => {
       'setup-inventory',
       'setup-on-task',
     ]);
-    expect(Object.keys(bosses.inputs)).toEqual(['boss-state', 'boss-tier', 'boss-no-kills']);
+    expect(Object.keys(bosses.inputs)).toEqual(['boss-search', 'boss-state', 'boss-tier', 'boss-no-kills']);
     expect(bosses.smoke).toBeTypeOf('function');
   });
 
@@ -150,10 +155,30 @@ describe('bosses view', () => {
       const list = bossList();
       const api = fakeApi(list);
 
-      expect(await bosses.load(api, { accountId: ACCOUNT })).toEqual({ list, setup: null, setupFailed: false });
+      expect(await bosses.load(api, { accountId: ACCOUNT })).toEqual({ list, setup: null, setupFailed: false, sort: 'name' });
 
       expect(api.bosses.list).toHaveBeenCalledExactlyOnceWith();
       expect(api.setup.get).not.toHaveBeenCalled();
+    });
+
+    it('load brings the order of the list from the settings of the app', async () => {
+      const list = bossList();
+
+      expect((await bosses.load(fakeApi(list, null, { bossSort: 'state' }), { accountId: ACCOUNT })).sort).toBe('state');
+      expect((await bosses.load(fakeApi(list, null, { bossSort: 'tier' }), { accountId: ACCOUNT })).sort).toBe('tier');
+      // With a boss open as well: the list it goes back to is in that order.
+      expect((await bosses.load(fakeApi(list, setupView('bank'), { bossSort: 'tier' }), { accountId: ACCOUNT, open: 'vorkath' })).sort).toBe('tier');
+      // And without an account: the settings are not those of an account.
+      expect(await bosses.load(fakeApi(null, null, { bossSort: 'state' }), {})).toEqual({ list: null, setup: null, setupFailed: false, sort: 'state' });
+
+      // Settings an older build wrote have no such key, and a value that is no order is none.
+      for (const stored of [{ bossSort: undefined }, { bossSort: 'kills' }, { bossSort: null }]) {
+        expect((await bosses.load(fakeApi(list, null, stored), { accountId: ACCOUNT })).sort).toBe('name');
+      }
+      const api = fakeApi(list);
+      api.settings.get.mockResolvedValue(null);
+      expect((await bosses.load(api, { accountId: ACCOUNT })).sort).toBe('name');
+      expect(api.settings.get).toHaveBeenCalledExactlyOnceWith();
     });
 
     it("load asks for the open boss's setup with the on-task switch of that boss", async () => {
@@ -219,7 +244,7 @@ describe('bosses view', () => {
       const state = { accountId: 'a1', open: 'vorkath' };
 
       try {
-        expect(await bosses.load(api, state)).toEqual({ list, setup: null, setupFailed: true });
+        expect(await bosses.load(api, state)).toEqual({ list, setup: null, setupFailed: true, sort: 'name' });
 
         // Said in the log, where a smoke run finds it.
         expect(logged.mock.calls).toEqual([['The setup of the boss "vorkath" could not be loaded:', failure]]);
@@ -279,7 +304,7 @@ describe('bosses view', () => {
       const state = { accountId: 'a1', open: 'vorkath', onTask: { vorkath: true }, expanded: { weapon: true }, inventoryTab: 1, filter: { tier: 'Elite' } };
       const api = fakeApi(null);
 
-      expect(await bosses.load(api, state)).toEqual({ list: null, setup: null, setupFailed: false });
+      expect(await bosses.load(api, state)).toEqual({ list: null, setup: null, setupFailed: false, sort: 'name' });
 
       expect(api.setup.get).not.toHaveBeenCalled();
       expect(state).toEqual({ accountId: null, filter: { tier: 'Elite' } });
@@ -385,15 +410,17 @@ describe('bosses view', () => {
   });
 
   describe('the list', () => {
-    it('ready and caution rows are expanded, the others stand under "Not yet"', () => {
-      const markup = render({ list: listWith(fourRows()), setup: null });
+    it('sorted by readiness, ready and caution rows are expanded and the others stand under "Not yet"', () => {
+      const markup = render({ list: listWith(fourRows()), setup: null, sort: 'state' });
 
       expect(fullRows(markup).map(nameIn)).toEqual(['Ready Boss', 'Caution Boss']);
-      expect(shortRows(markup).map(nameIn)).toEqual(['Unknown Boss', 'Locked Boss']);
+      // What stops the account first, then what is not known.
+      expect(shortRows(markup).map(nameIn)).toEqual(['Locked Boss', 'Unknown Boss']);
       // One heading, between the two groups.
       expect(count(markup, '>Not yet</h3>')).toBe(1);
+      expect(count(markup, '</h3>')).toBe(1);
       expect(markup.indexOf('>Not yet</h3>')).toBeGreaterThan(markup.indexOf('Caution Boss'));
-      expect(markup.indexOf('>Not yet</h3>')).toBeLessThan(markup.indexOf('Unknown Boss'));
+      expect(markup.indexOf('>Not yet</h3>')).toBeLessThan(markup.indexOf('Locked Boss'));
 
       // A row in full: the state in words, the tier, the kill-count line and its lists.
       expect(fullRows(markup).map(badgesIn)).toEqual([['Ready', 'Hard'], ['Caution', 'Hard']]);
@@ -402,8 +429,57 @@ describe('bosses view', () => {
         [sentence(NO_KILLS), sentence(MET), sentence(SHORT)],
       ]);
       // A collapsed row: the name, the state and what led to it.
-      expect(shortRows(markup).map(badgesIn)).toEqual([['Not known'], ['Locked']]);
-      expect(shortRows(markup).map(sentencesIn)).toEqual([[sentence(NOT_KNOWN)], [sentence(MISSING)]]);
+      expect(shortRows(markup).map(badgesIn)).toEqual([['Locked'], ['Not known']]);
+      expect(shortRows(markup).map(sentencesIn)).toEqual([[sentence(MISSING)], [sentence(NOT_KNOWN)]]);
+    });
+
+    it('is sorted A to Z unless another order is chosen, in one run without a heading', () => {
+      const rows = (markup) => [...markup.matchAll(/<span class="boss-name">([^<]*)<\/span>/g)].map((match) => match[1]);
+      const fromA = ['Caution Boss', 'Locked Boss', 'Ready Boss', 'Unknown Boss'];
+
+      for (const data of [{ list: listWith(fourRows()), setup: null }, { list: listWith(fourRows()), setup: null, sort: 'name' }, { list: listWith(fourRows()), setup: null, sort: 'kills' }]) {
+        const markup = render(data);
+
+        expect(rows(markup)).toEqual(fromA);
+        // Whether a row is shown in full is still decided by its state.
+        expect(fullRows(markup).map(nameIn)).toEqual(['Caution Boss', 'Ready Boss']);
+        expect(shortRows(markup).map(nameIn)).toEqual(['Locked Boss', 'Unknown Boss']);
+        expect(markup).not.toContain('</h3>');
+      }
+
+      // The whole boss table: "The Leviathan" under L, and K'ril where "Kril" would stand.
+      const table = rows(render({ list: bossList(), setup: null }));
+      expect(table).toEqual(sortRows(bossList().rows, 'name').map((row) => escapeHtml(row.name)));
+      expect(table.slice(0, 3)).toEqual(['Abyssal Sire', 'Alchemical Hydra', 'Amoxliatl']);
+      expect(table.slice(table.indexOf('Kraken'), table.indexOf('Lunar Chests') + 1)).toEqual([
+        'Kraken',
+        'Kree&#39;arra',
+        'K&#39;ril Tsutsaroth',
+        'The Leviathan',
+        'Lunar Chests',
+      ]);
+      expect(table.at(-1)).toBe('Zulrah');
+    });
+
+    it('sorted by difficulty, stands under the tiers of the ladder from Easy to Grandmaster', () => {
+      const rows = [
+        bossRow('elite-boss', 'ready', { name: 'Elite Boss', tier: 'Elite' }),
+        bossRow('the-easy-two', 'locked', { name: 'The Easy Two', tier: 'Easy' }),
+        bossRow('off-ladder', 'unknown', { name: 'Off Ladder', tier: null }),
+        bossRow('easy-one', 'caution', { name: 'Easy One', tier: 'Easy' }),
+      ];
+      const markup = render({ list: listWith(rows), setup: null, sort: 'tier' });
+
+      expect([...markup.matchAll(/<h3 class="boss-not-yet">([^<]*)<\/h3>/g)].map((match) => match[1])).toEqual(['Easy', 'Elite', 'No ladder tier']);
+      expect([...markup.matchAll(/<h3 class="boss-not-yet">[^<]*<\/h3>|<span class="boss-name">([^<]*)<\/span>/g)].map((match) => match[1] ?? '#')).toEqual([
+        '#', 'Easy One', 'The Easy Two', '#', 'Elite Boss', '#', 'Off Ladder',
+      ]);
+      expect(fullRows(markup).map(nameIn)).toEqual(['Easy One', 'Elite Boss']);
+
+      // The sample: every tier of the ladder has a boss, and all 71 are listed.
+      const sample = render({ list: bossList(), setup: null, sort: 'tier' });
+      expect([...sample.matchAll(/<h3 class="boss-not-yet">([^<]*)<\/h3>/g)].map((match) => match[1])).toEqual(['Easy', 'Medium', 'Hard', 'Elite', 'Master', 'Grandmaster']);
+      expect(fullRows(sample).length + shortRows(sample).length).toBe(71);
     });
 
     it('a collapsed row says everything that stops the account and everything that is not known', () => {
@@ -424,20 +500,26 @@ describe('bosses view', () => {
       expect(markup).not.toContain(sentence(SHORT));
     });
 
-    it('keeps the order the main process sent inside each group', () => {
+    it('sorted by readiness, lists each state A to Z whatever order the main process sent', () => {
       const list = bossList();
-      const markup = render({ list, setup: null });
-      const names = (states) => list.rows.filter((row) => states.includes(row.state)).map((row) => escapeHtml(row.name));
+      const markup = render({ list, setup: null, sort: 'state' });
+      const names = (states) => states.flatMap((state) => sortRows(list.rows.filter((row) => row.state === state), 'name').map((row) => escapeHtml(row.name)));
 
-      // 16 ready and 5 caution rows of the sample are shown in full, 35 and 15 collapsed.
+      // 16 ready and 5 caution rows of the sample are shown in full, 15 and 35 collapsed.
       expect(fullRows(markup).map(nameIn)).toEqual(names(['ready', 'caution']));
-      expect(shortRows(markup).map(nameIn)).toEqual(names(['unknown', 'locked']));
+      expect(shortRows(markup).map(nameIn)).toEqual(names(['locked', 'unknown']));
       expect(fullRows(markup)).toHaveLength(21);
       expect(shortRows(markup)).toHaveLength(50);
+      // The same rows in the other orders, and in whatever order they arrive.
+      for (const data of [{ list, setup: null }, { list, setup: null, sort: 'tier' }, { list: { ...list, rows: list.rows.toReversed() }, setup: null, sort: 'state' }]) {
+        expect(fullRows(render(data))).toHaveLength(21);
+        expect(shortRows(render(data))).toHaveLength(50);
+      }
+      expect(render({ list: { ...list, rows: list.rows.toReversed() }, setup: null, sort: 'state' })).toBe(markup);
     });
 
     it('has no "Not yet" heading while every row is ready or caution', () => {
-      const markup = render({ list: listWith(fourRows().slice(0, 2)), setup: null });
+      const markup = render({ list: listWith(fourRows().slice(0, 2)), setup: null, sort: 'state' });
 
       expect(fullRows(markup)).toHaveLength(2);
       expect(markup).not.toContain('Not yet');
@@ -546,11 +628,12 @@ describe('bosses view', () => {
       const markup = render({ list: listWith(rows), setup: null });
       const open = (key, label) => `<button type="button" class="btn btn-sm" data-action="open-boss" data-boss="${key}">${label}</button>`;
 
-      expect(fullRows(markup)[0]).toContain(open('vorkath', 'Setup'));
-      expect(fullRows(markup)[1]).toContain(open('giant-mole', 'Details'));
-      expect(shortRows(markup)[0]).toContain(open('zulrah', 'Setup'));
+      // A to Z: Giant Mole and Vorkath in full, Obor and Zulrah collapsed.
+      expect(fullRows(markup)[1]).toContain(open('vorkath', 'Setup'));
+      expect(fullRows(markup)[0]).toContain(open('giant-mole', 'Details'));
+      expect(shortRows(markup)[1]).toContain(open('zulrah', 'Setup'));
       // A boss without a gear table can be opened too: its lists are read nowhere else.
-      expect(shortRows(markup)[1]).toContain(open('obor', 'Details'));
+      expect(shortRows(markup)[0]).toContain(open('obor', 'Details'));
       expect(count(markup, 'data-action="open-boss"')).toBe(4);
 
       // In the sample every row has its button, and the eleven bosses the fixtures hold a wiki
@@ -567,7 +650,8 @@ describe('bosses view', () => {
       const list = bossList();
       const markup = render({ list, setup: null });
       const rows = [...fullRows(markup), ...shortRows(markup)];
-      const shown = [...list.rows.filter((row) => ['ready', 'caution'].includes(row.state)), ...list.rows.filter((row) => !['ready', 'caution'].includes(row.state))];
+      const sorted = sortRows(list.rows, 'name');
+      const shown = [...sorted.filter((row) => ['ready', 'caution'].includes(row.state)), ...sorted.filter((row) => !['ready', 'caution'].includes(row.state))];
 
       expect(rows).toHaveLength(71);
       rows.forEach((row, i) => {
@@ -617,7 +701,10 @@ describe('bosses view', () => {
       expect(list.rows.filter((row) => row.state === 'locked' && row.tier === 'Elite').map((row) => row.key)).toEqual(['general-graardor', 'kreearra']);
       expect(fullRows(markup)).toEqual([]);
       expect(shortRows(markup).map(nameIn)).toEqual(['General Graardor', 'Kree&#39;arra']);
-      expect(count(markup, '>Not yet</h3>')).toBe(1);
+      expect(markup).toContain('<div class="boss-count" role="status">2 of 71</div>');
+      // Sorted by readiness they stand under the heading of what is not ready yet.
+      expect(count(markup, '>Not yet</h3>')).toBe(0);
+      expect(count(render({ list, setup: null, sort: 'state' }, { filter: { state: 'locked', tier: 'Elite', noKills: true } }), '>Not yet</h3>')).toBe(1);
     });
 
     it('says so when no boss matches the filters, and when the list is empty', () => {
@@ -671,6 +758,244 @@ describe('bosses view', () => {
 
       expect(ctx.state.filter).toEqual({ state: 'ready', tier: '', noKills: false });
       expect(ctx.patch).not.toHaveBeenCalled();
+    });
+
+    it('a filter keeps the order the list is in', () => {
+      const list = listWith(fourRows());
+      const ctx = fakeContext(vi, { data: { list, setup: null, sort: 'state' } });
+
+      bosses.inputs['boss-no-kills'](ctx, true);
+
+      const patched = toString(ctx.patch.mock.calls[0][1]);
+      expect(count(patched, '>Not yet</h3>')).toBe(1);
+      expect(render({ list, setup: null, sort: 'state' }, { filter: ctx.state.filter })).toContain(`<div class="boss-list" id="boss-list">${patched}</div>`);
+    });
+  });
+
+  describe('the search', () => {
+    const BOX =
+      '<div class="boss-search" id="boss-search"><input type="search" class="input-full" data-input="boss-search" placeholder="Search bosses by name" aria-label="Search bosses by name" autocomplete="off" spellcheck="false" value="';
+    const counted = (markup) => markup.match(/<div class="boss-count" role="status">([^<]*)<\/div>/)?.[1];
+    const rowNames = (markup) => [...markup.matchAll(/<span class="boss-name">([^<]*)<\/span>/g)].map((match) => match[1]);
+
+    it('has a search box above the list, with what was typed in it', () => {
+      const empty = render({ list: bossList(), setup: null });
+      const typed = render({ list: bossList(), setup: null }, { query: 'kril' });
+
+      expect(empty).toContain(`${BOX}"></div>`);
+      expect(typed).toContain(`${BOX}kril"></div>`);
+      expect(count(empty, 'data-input="boss-search"')).toBe(1);
+      // The box stands in front of the filters and the list.
+      expect(empty.indexOf('data-input="boss-search"')).toBeLessThan(empty.indexOf('data-input="boss-state"'));
+      expect(empty.indexOf('data-input="boss-state"')).toBeLessThan(empty.indexOf('id="boss-list"'));
+      // What is typed is no setting: a state that is none of text shows an empty box.
+      for (const query of [undefined, null, 7, ['kril'], { text: 'kril' }]) expect(render({ list: bossList(), setup: null }, { query })).toBe(empty);
+    });
+
+    it('shows the rows the search finds and how many of all they are', () => {
+      const list = bossList();
+
+      expect(counted(render({ list, setup: null }))).toBe('71 of 71');
+      const kril = render({ list, setup: null }, { query: 'kril' });
+      expect(rowNames(kril)).toEqual(['K&#39;ril Tsutsaroth']);
+      expect(counted(kril)).toBe('1 of 71');
+      // By a short name, whatever the case and the spaces around it.
+      const gwd = render({ list, setup: null }, { query: '  GWD ' });
+      expect(rowNames(gwd)).toEqual(['Commander Zilyana', 'General Graardor', 'Kree&#39;arra', 'K&#39;ril Tsutsaroth', 'Nex']);
+      expect(counted(gwd)).toBe('5 of 71');
+      // The count stands inside the list, in front of its rows, so a search replaces it with them.
+      expect(gwd).toContain('<div class="boss-list" id="boss-list"><div class="boss-count" role="status">5 of 71</div><section class="boss-row');
+    });
+
+    it('combines with the filters and keeps the order chosen', () => {
+      const list = bossList();
+      const filter = { state: 'locked', tier: 'Elite', noKills: true };
+
+      const both = render({ list, setup: null }, { query: 'gwd', filter });
+      expect(rowNames(both)).toEqual(['General Graardor', 'Kree&#39;arra']);
+      expect(counted(both)).toBe('2 of 71');
+      expect(rowNames(render({ list, setup: null }, { query: 'bandos', filter }))).toEqual(['General Graardor']);
+
+      // The raids by difficulty: the tiers they stand under, and each row once.
+      const raids = render({ list, setup: null, sort: 'tier' }, { query: 'raids' });
+      expect([...raids.matchAll(/<h3 class="boss-not-yet">([^<]*)<\/h3>/g)].map((match) => match[1])).toEqual(['Master', 'Grandmaster']);
+      expect(rowNames(raids)).toEqual([
+        'Chambers of Xeric',
+        'Theatre of Blood',
+        'Tombs of Amascut',
+        'Chambers of Xeric: Challenge Mode',
+        'Theatre of Blood: Hard Mode',
+        'Tombs of Amascut: Expert Mode',
+      ]);
+    });
+
+    it('says so when the search finds nothing, with the way to take it back', () => {
+      const list = bossList();
+      const clear = '<div class="empty-action"><button type="button" class="btn" data-action="boss-search-clear">Clear search</button></div>';
+
+      const none = render({ list, setup: null }, { query: 'no such boss' });
+      expect(counted(none)).toBe('0 of 71');
+      expect(none).toContain(`<div class="empty-title">No boss matches</div><div class="empty-desc">No boss is found by &quot;no such boss&quot;.</div>${clear}`);
+      expect(none).not.toContain('boss-row');
+      // The box still holds the text, and the filters are still there to be changed.
+      expect(none).toContain(`${BOX}no such boss"></div>`);
+      expect(none).toContain('data-input="boss-state"');
+
+      // Found by the search but left out by a filter: the message names both.
+      const filtered = render({ list, setup: null }, { query: 'vorkath', filter: { tier: 'Easy' } });
+      expect(filtered).toContain(`<div class="empty-desc">No boss is found by &quot;vorkath&quot; with the filters above.</div>${clear}`);
+      // Filters alone that leave nothing have nothing to clear here.
+      const filters = render({ list: listWith(fourRows()), setup: null }, { filter: { state: 'ready', tier: 'Easy' } });
+      expect(filters).toContain('<div class="empty-desc">No boss of the list matches the filters above.</div></div>');
+      expect(filters).not.toContain('boss-search-clear');
+      expect(counted(filters)).toBe('0 of 4');
+      // An empty list has no count and no search result.
+      expect(counted(render({ list: listWith([]), setup: null }, { query: 'vorkath' }))).toBeUndefined();
+    });
+
+    it('typing replaces the list only, so the box keeps the focus and the caret', () => {
+      const list = bossList();
+      const ctx = fakeContext(vi, { data: { list, setup: null, sort: 'name' }, state: { filter: { state: 'locked' } } });
+
+      bosses.inputs['boss-search'](ctx, 'g');
+      bosses.inputs['boss-search'](ctx, 'gw');
+      bosses.inputs['boss-search'](ctx, 'gwd');
+
+      expect(ctx.state.query).toBe('gwd');
+      // The filters stay what they were.
+      expect(ctx.state.filter).toEqual({ state: 'locked' });
+      expect(ctx.reload).not.toHaveBeenCalled();
+      expect(ctx.navigate).not.toHaveBeenCalled();
+      expect(ctx.patch).toHaveBeenCalledTimes(3);
+      expect(ctx.patch.mock.calls.every(([selector]) => selector === '#boss-list')).toBe(true);
+      const patched = toString(ctx.patch.mock.calls[2][1]);
+      expect(rowNames(patched)).toEqual(['Commander Zilyana', 'General Graardor', 'Kree&#39;arra']);
+      expect(counted(patched)).toBe('3 of 71');
+      // What is patched is the inside of the element the view renders with that id, so a list
+      // that is loaded again behind the box shows the same rows.
+      expect(render({ list, setup: null, sort: 'name' }, ctx.state)).toContain(`<div class="boss-list" id="boss-list">${patched}</div>`);
+      expect(render({ list, setup: null, sort: 'name' }, ctx.state)).toContain(`${BOX}gwd"></div>`);
+    });
+
+    it('an emptied box shows every row again, as Escape leaves it', () => {
+      const ctx = fakeContext(vi, { data: { list: bossList(), setup: null }, state: { query: 'kril' } });
+
+      bosses.inputs['boss-search'](ctx, '');
+
+      expect(ctx.state.query).toBe('');
+      expect(counted(toString(ctx.patch.mock.calls[0][1]))).toBe('71 of 71');
+      // The box is a search field: that is what makes Escape empty it.
+      expect(render({ list: bossList(), setup: null })).toMatch(/<input type="search"[^>]*data-input="boss-search"/);
+    });
+
+    it('keeps what is typed before the list has arrived, and takes only text', () => {
+      const early = fakeContext(vi, { data: null });
+      bosses.inputs['boss-search'](early, 'vork');
+      expect(early.state.query).toBe('vork');
+      expect(early.patch).not.toHaveBeenCalled();
+
+      const ctx = fakeContext(vi, { data: { list: bossList(), setup: null }, state: { query: 'vork' } });
+      bosses.inputs['boss-search'](ctx, true);
+      expect(ctx.state.query).toBe('');
+    });
+
+    it('"Clear search" empties the box and shows every row the filters leave', () => {
+      const list = bossList();
+      const ctx = fakeContext(vi, { data: { list, setup: null, sort: 'state' }, state: { query: 'no such boss', filter: { state: 'locked' } } });
+
+      bosses.actions['boss-search-clear'](ctx, {});
+
+      expect(ctx.state.query).toBe('');
+      expect(ctx.state.filter).toEqual({ state: 'locked' });
+      expect(ctx.reload).not.toHaveBeenCalled();
+      // The box stands outside the list: both are written anew.
+      expect(ctx.patch.mock.calls.map(([selector]) => selector)).toEqual(['#boss-search', '#boss-list']);
+      const [[, box], [, rows]] = ctx.patch.mock.calls;
+      expect(render({ list, setup: null, sort: 'state' }, ctx.state)).toContain(`<div class="boss-search" id="boss-search">${toString(box)}</div>`);
+      expect(toString(box)).toContain('value=""');
+      expect(counted(toString(rows))).toBe('15 of 71');
+      expect(render({ list, setup: null, sort: 'state' }, ctx.state)).toContain(`<div class="boss-list" id="boss-list">${toString(rows)}</div>`);
+    });
+
+    it('lives for the session and belongs to no account', async () => {
+      const state = { accountId: 'a1', open: 'vorkath', query: 'vork', filter: { state: 'ready' } };
+
+      await bosses.load(fakeApi(bossList({ accountId: 'a2' })), state);
+
+      expect(state).toEqual({ accountId: 'a2', query: 'vork', filter: { state: 'ready' } });
+      // Opening a boss and going back leaves it in the box.
+      const ctx = fakeContext(vi, { api: fakeApi(bossList()), state: { query: 'vork' }, data: { list: bossList(), setup: null } });
+      await bosses.actions['open-boss'](ctx, { boss: 'vorkath' });
+      await bosses.actions['close-boss'](ctx, {});
+      expect(ctx.state.query).toBe('vork');
+    });
+
+    it('escapes what is typed', () => {
+      const markup = render({ list: bossList(), setup: null }, { query: HOSTILE });
+
+      expect(markup).not.toContain(HOSTILE);
+      expect(markup).toContain(`value="${HOSTILE_ESCAPED}"`);
+      expect(markup).toContain(`No boss is found by &quot;${HOSTILE_ESCAPED}&quot;.`);
+    });
+  });
+
+  describe('the order switch', () => {
+    const buttons = (markup) =>
+      [...markup.matchAll(/<button type="button" class="setup-seg" id="boss-sort-([a-z]+)" data-action="boss-sort" data-sort="([a-z]+)" aria-pressed="(true|false)">([^<]*)<\/button>/g)].map(
+        (match) => [match[1], match[2], match[4], match[3] === 'true'],
+      );
+
+    it('offers A-Z, Difficulty and Readiness, with the one in effect pressed', () => {
+      const list = bossList();
+
+      expect(buttons(render({ list, setup: null }))).toEqual([
+        ['name', 'name', 'A-Z', true],
+        ['tier', 'tier', 'Difficulty', false],
+        ['state', 'state', 'Readiness', false],
+      ]);
+      expect(buttons(render({ list, setup: null, sort: 'tier' })).map((button) => button[3])).toEqual([false, true, false]);
+      expect(buttons(render({ list, setup: null, sort: 'state' })).map((button) => button[3])).toEqual([false, false, true]);
+      // An order the app does not have is A to Z, as the list then is.
+      expect(buttons(render({ list, setup: null, sort: 'kills' })).map((button) => button[3])).toEqual([true, false, false]);
+      expect(render({ list, setup: null })).toContain('<div class="boss-sort" role="group" aria-label="Order of the list"><span class="boss-sort-label">Sort</span>');
+      // The switch belongs to the list: a boss that is open shows none.
+      expect(render({ list, setup: setupView('bank') }, { open: 'vorkath' })).not.toContain('boss-sort');
+    });
+
+    it('boss-sort stores the order as a setting of the app and loads the list again', async () => {
+      const api = fakeApi(bossList());
+      const ctx = fakeContext(vi, { api, state: { query: 'vork', filter: { state: 'ready' } }, data: { list: bossList(), setup: null, sort: 'name' } });
+
+      await bosses.actions['boss-sort'](ctx, { sort: 'state' });
+
+      expect(api.settings.set.mock.calls).toEqual([[{ bossSort: 'state' }]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      expect(ctx.patch).not.toHaveBeenCalled();
+      // Not a part of the view state: the next load brings it from the settings.
+      expect(ctx.state).toEqual({ now: NOW, query: 'vork', filter: { state: 'ready' } });
+      expect((await bosses.load(api, {})).sort).toBe('state');
+
+      await bosses.actions['boss-sort'](ctx, { sort: 'tier' });
+      await bosses.actions['boss-sort'](ctx, { sort: 'name' });
+      expect(api.settings.set.mock.calls.slice(1)).toEqual([[{ bossSort: 'tier' }], [{ bossSort: 'name' }]]);
+    });
+
+    it('boss-sort stores nothing for an order the app does not have', async () => {
+      const ctx = fakeContext(vi, { api: fakeApi(bossList()), data: { list: bossList(), setup: null } });
+
+      for (const sort of ['kills', 'Name', '', undefined, 'constructor']) await bosses.actions['boss-sort'](ctx, { sort });
+
+      expect(ctx.api.settings.set).not.toHaveBeenCalled();
+      expect(ctx.reload).not.toHaveBeenCalled();
+    });
+
+    it('boss-sort shows the list again and passes the error on when the setting could not be saved', async () => {
+      const ctx = fakeContext(vi, { api: fakeApi(bossList()), data: { list: bossList(), setup: null } });
+      ctx.api.settings.set.mockRejectedValue(new Error('the settings file could not be written'));
+
+      await expect(bosses.actions['boss-sort'](ctx, { sort: 'tier' })).rejects.toThrow('the settings file could not be written');
+
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -1043,34 +1368,56 @@ describe('bosses view', () => {
         markups.push(toString(bosses.render(on.data, on.state)));
       });
       const navigate = (id) => (id === 'bosses' ? reload() : Promise.reject(new Error(`the smoke steps left the view for "${id}"`)));
-      const getContext = vi.fn(() => ({ api, state: on.state, data: on.data, navigate, reload, patch: vi.fn() }));
-      return { on, markups, reload, getContext };
+      const patch = vi.fn(() => true);
+      const getContext = vi.fn(() => ({ api, state: on.state, data: on.data, navigate, reload, patch }));
+      return { on, markups, reload, patch, getContext };
     }
 
-    it('smoke opens one setup in both modes', async () => {
+    it('smoke searches the list, shows it in every order and opens one setup in both modes', async () => {
       const list = bossList();
-      // The first row with a setup, in the order of the list.
+      // The first row with a setup, in the order the main process sends the list in.
       const first = list.rows.find((row) => row.hasSetup);
       const api = fakeApi(list, (mode) => setupViewFor(first.key, { mode }));
-      const { on, markups, reload, getContext } = live(api);
+      const { on, markups, reload, patch, getContext } = live(api);
       await reload();
 
       await bosses.smoke(getContext);
 
       expect(first.key).toBe('kril-tsutsaroth');
-      expect(api.settings.set.mock.calls).toEqual([[{ setupMode: 'bank' }], [{ setupMode: 'recommended' }], [{ setupMode: 'bank' }]]);
+      expect(api.settings.set.mock.calls).toEqual([
+        [{ bossSort: 'tier' }],
+        [{ bossSort: 'state' }],
+        [{ bossSort: 'name' }],
+        [{ setupMode: 'bank' }],
+        [{ setupMode: 'recommended' }],
+        [{ setupMode: 'bank' }],
+      ]);
       expect(api.setup.get.mock.calls.every((call) => call[0] === 'boss:kril-tsutsaroth' && call[1] === null)).toBe(true);
-      // Open, bank mode, the weapon row expanded, Recommended, bank mode again, closed.
-      expect(reload).toHaveBeenCalledTimes(7);
-      expect(markups[1]).toContain('<h2 class="boss-title">K&#39;ril Tsutsaroth</h2>');
-      expect(markups[2]).toContain('id="setup-slot-weapon"');
-      expect(markups[3]).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true">');
-      expect(markups[4]).toContain('<div class="setup-rec">');
+      // The search for the boss, which finds it alone, and the search taken back.
+      expect(patch.mock.calls.map(([selector]) => selector)).toEqual(['#boss-list', '#boss-search', '#boss-list']);
+      expect(toString(patch.mock.calls[0][1])).toContain('<div class="boss-count" role="status">1 of 71</div>');
+      expect(toString(patch.mock.calls[2][1])).toContain('<div class="boss-count" role="status">71 of 71</div>');
+      expect(on.state.query).toBe('');
+      // By difficulty, by readiness, A to Z; then open, bank mode, the weapon row expanded,
+      // Recommended, bank mode again, closed.
+      expect(reload).toHaveBeenCalledTimes(10);
+      // The search is still in the box while the orders change: the one row stands under its tier.
+      expect(markups[1]).toContain('data-sort="tier" aria-pressed="true"');
+      expect(markups[1]).toContain('<div class="boss-count" role="status">1 of 71</div><h3 class="boss-not-yet">Hard</h3>');
+      expect(markups[2]).toContain('data-sort="state" aria-pressed="true"');
+      expect(markups[2]).not.toContain('</h3>');
+      expect(markups[3]).toContain('data-sort="name" aria-pressed="true"');
+      expect(markups[3]).toContain('value="K&#39;ril Tsutsaroth"');
+      expect(markups[4]).toContain('<h2 class="boss-title">K&#39;ril Tsutsaroth</h2>');
       expect(markups[5]).toContain('id="setup-slot-weapon"');
-      expect(markups[6]).toContain('id="boss-list"');
+      expect(markups[6]).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true">');
+      expect(markups[7]).toContain('<div class="setup-rec">');
+      expect(markups[8]).toContain('id="setup-slot-weapon"');
+      expect(markups[9]).toContain('id="boss-list"');
+      expect(markups[9]).toContain('<div class="boss-count" role="status">71 of 71</div>');
       expect(Object.hasOwn(on.state, 'open')).toBe(false);
       // The context is read again after every reload: the data of a step is that of the step before.
-      expect(getContext.mock.calls.length).toBeGreaterThanOrEqual(7);
+      expect(getContext.mock.calls.length).toBeGreaterThanOrEqual(10);
     });
 
     it('smoke does nothing without a setup row', async () => {

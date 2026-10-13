@@ -14,10 +14,12 @@ export const DEFAULT_SETTINGS = Object.freeze({
   assumePotions: true,
   setupMode: 'bank', // how a setup is shown: 'bank' = picked from the synced bank, 'recommended' = as the wiki lists it
   slayerAutoOpen: true, // bring up the setup for a new Slayer task by itself
+  bossSort: 'name', // the order of the boss list: 'name' = A to Z, 'tier' = by ladder tier, 'state' = by readiness
 });
 
 const KEYS = Object.keys(DEFAULT_SETTINGS);
 const SETUP_MODES = ['bank', 'recommended'];
+const BOSS_SORTS = ['name', 'tier', 'state'];
 
 const isStringOrNull = (value) => value === null || typeof value === 'string';
 const isBoolean = (value) => typeof value === 'boolean';
@@ -69,6 +71,7 @@ export function createSettings(file, { platform = process.platform } = {}) {
     assumePotions: isBoolean,
     setupMode: (value) => SETUP_MODES.includes(value),
     slayerAutoOpen: isBoolean,
+    bossSort: (value) => BOSS_SORTS.includes(value),
   };
   let current = { ...DEFAULT_SETTINGS };
 

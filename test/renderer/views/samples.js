@@ -222,6 +222,7 @@ export const appSettings = (overrides = {}) => ({
   assumePotions: true,
   setupMode: 'bank',
   slayerAutoOpen: true,
+  bossSort: 'name',
   ...overrides,
 });
 
