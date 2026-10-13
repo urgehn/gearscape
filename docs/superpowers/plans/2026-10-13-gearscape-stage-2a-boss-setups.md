@@ -4,7 +4,7 @@
 
 **Goal.** Every boss of the official hiscores gets a row in a Bosses view that explains why the account is ready or not, and a setup panel that shows what to wear and what to bring, either picked from the synced bank with one stated reason per choice or as the wiki recommends it. Every sentence comes from the reason catalogue.
 
-**Architecture.** The main process downloads six new wiki datasets through the existing dataset registry and keeps them in the dataset cache. Pure modules under `src/shared` turn dataset values and an account snapshot into plain view models: parsers read wiki cells and pages, the item index resolves wiki names to item ids, conditions and selection pick gear, the inventory module annotates the wiki's 28 slots, and the boss modules join the catalogue and work out readiness. `src/main/engines.js` runs them for the active account, caches by account revision and dataset fetch times, and yields to the event loop between bosses. The renderer gets finished view models over three new IPC calls and only lays them out.
+**Architecture.** The main process downloads six new wiki datasets through the existing dataset registry and keeps them in the dataset cache. Pure modules under `src/shared` turn dataset values and an account snapshot into plain view models: parsers read wiki cells and pages, the item index resolves wiki names to item ids, conditions and selection pick gear, the inventory module annotates the wiki's 28 slots, and the boss modules join the catalogue and work out readiness. `src/main/engines.js` runs them for the active account, caches by a digest of the account data it reads and by dataset fetch times, and yields to the event loop between bosses. The renderer gets finished view models over three new IPC calls and only lays them out.
 
 **Tech stack.** Electron 44, Electron Forge 7 with webpack, JavaScript ES modules, Vitest 5 under plain Node. No new dependency.
 
@@ -16,6 +16,8 @@ Do not read `docs/superpowers/plans/2026-10-13-gearscape-stage-1-foundation.md` 
 
 **Baseline.** Branch `rebuild/account-helper`, 40 test files, 1617 tests. `npm test`, `npm run smoke` and `npm run package` pass before task 1 and after every task.
 
+**Revision.** This plan was revised after an independent review of 26 findings. Section 10 says what was done with each. Section 3.1 lists the questions only the user can answer; each has a default the plan builds until the user says otherwise.
+
 ---
 
 ## 1. Global Constraints
@@ -25,8 +27,8 @@ These bind every task. A task that cannot keep one of them stops and reports; it
 ### 1.1 Data and network
 
 1. Never read anything under the user's home `.runelite` directory. Never contact `sync.runescape.wiki`.
-2. Never print, copy or commit real account data. Fixtures use invented account names ("Test Main", "Iron Tester") and the three synthetic banks of §18.2.
-3. No task of this plan needs a new request to the wiki except task 19 (one dry run). Everything else uses the saved data of section 2. If a task believes it needs a request, it uses the User-Agent `GearScape/2.0 (OSRS account helper; dev)`, makes single serial requests, never loops over items or pages one by one, never crawls, and says in its report which requests it made.
+2. Never print, copy or commit real account data. Fixtures use invented account names ("Test Main", "Iron Tester"), the three synthetic banks of §18.2 and the small fourth bank `edge` of task 3.
+3. No task of this plan makes a request to the wiki by itself. Everything uses the saved data of section 2, the dry run of task 19 included. The only exception is the probe of task 19: at most three requests, for the two request forms §20.2 lists as not verified, and only after the user has agreed in the chat (question Q4 of section 3.1). A probe uses the User-Agent `GearScape/2.0 (OSRS account helper; dev)`, makes single serial requests, never loops over items or pages, never crawls, and the task report names every request made. If a task believes it needs any other request, it stops and reports.
 4. Tests run under plain Node with no network, no Electron and no real files outside temp directories. Fixtures live in `test/fixtures`. No test reads the saved-data folder of section 2.
 
 ### 1.2 Code base rules (enforced by `test/shell.test.js`, `test/renderer/page.test.js`, `test/renderer/views/index.test.js`, `test/preload.test.js`, `test/main/ipc.test.js`)
@@ -58,18 +60,20 @@ These bind every task. A task that cannot keep one of them stops and reports; it
 
 24. Test first: write the named tests of a task, see them fail, then write the code.
 25. One commit per task on the current branch. Message as given in the task, with a second `-m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`. Never push. Never rewrite history. Never `--no-verify`.
-26. Dev scripts live under `scripts/`, are `.mjs`, run under plain Node 22.7 or newer, and may import modules from `src/shared` and `src/main` that do not import electron. They take the saved-data root as `--saved <dir>` and never hard-code it.
+26. Dev scripts live under `scripts/`, are `.mjs`, run under plain Node 22.7 or newer, and may import modules from `src/shared` and `src/main` that do not import electron. They take the saved-data root as `--saved <dir>` and never hard-code it. The root they are given is the stable copy made in task 0, never the session scratchpad.
 27. A number a test pins that is not stated in the amendment is worked out by hand from the fixture and written next to the assertion as a comment that shows the working. If a figure the amendment states cannot be reproduced within the tolerance the task gives, the task stops and reports; it does not adjust the algorithm to fit.
 
 ---
 
 ## 2. Saved data
 
-All paths are under one root, called `SAVED` below. It is the scratchpad of the planning session on the development machine, written here without the user name:
+All paths are under one root, called `SAVED` below. The data was collected in the scratchpad of the planning session on the development machine, written here without the user name:
 
 `%LOCALAPPDATA%\Temp\claude\E--Koding-gearscape-electron--claude\eacf9e63-b97d-4a8b-8a86-6c6419c89d4a\scratchpad`
 
-(`$env:LOCALAPPDATA` in PowerShell, `$LOCALAPPDATA` in Git Bash.) The folder is not part of the repository and nothing in the repository depends on it at run time or in a test. If it is gone, tasks 3, 5, 7 and 14 cannot re-cut fixtures or re-validate tables; they stop and report rather than fetch the data again on their own.
+(`$env:LOCALAPPDATA` in PowerShell, `$LOCALAPPDATA` in Git Bash.) That folder lies under `Temp` and belongs to one session, so temp or session cleanup can remove it at any time. **Task 0 copies the files of the table below to a stable folder outside the repository and outside `Temp`. From task 1 on, `SAVED` means that copy**, and every task report states the path it used.
+
+The copy is not part of the repository and nothing in the repository depends on it at run time or in a test. Tasks 3, 5, 7, 10, 14, 15 and 19 read it (to cut or re-cut fixtures, to validate tables, to check the parsers and to seed the dry run). If it is gone, such a task stops and reports; it does not fetch the data again on its own.
 
 | What | Path under `SAVED` | Shape |
 | --- | --- | --- |
@@ -106,7 +110,7 @@ Reviewers: these are deliberate. Each names the section it refines.
 | D1 | One dataset `gear-tables` holds, per page, the wikitext **and** the bucket rows it was validated against (§3.1, §5.1 step 1, §17.6). The `recommended_equipment` request with `limit(5000)` is the first request of its loader. | A page's wikitext and bucket rows are only useful as a matched pair. Keeping the pair together is what makes "keeps its last good parse" possible per page. |
 | D2 | The dataset registry passes the last good value to a loader: `load(http, { previous })`. | The revision check of §3.1 needs it. Nothing else in the registry changes. |
 | D3 | Dataset values hold wiki answers in normalised but unparsed form (wikitext, bucket cells). Parsing into variants happens in `engines.js`, memoised per page and revision. | Parsers stay pure and testable in `src/shared`; a parser fix needs no new download. |
-| D4 | `buildSetup(activity, variantId, mode, ctx)` takes a prepared context instead of `(account, datasets)` (§8.1). | The context (ownership, item index, condition index, weapon order) is built once per account revision and dataset revision and reused for every boss. |
+| D4 | `buildSetup(ctx, call, mode)` takes a prepared context and a per-call object instead of `(activity, variantId, mode, account, datasets)` (§8.1). Every function of 5.9 to 5.12 takes the same pair. | The context (ownership, item index, condition index, weapon order) is built once per account and dataset state and reused for every boss. What differs per boss (the activity, the variant, the task context, the kill-count lookup) travels in the call object, so no function has to guess it. |
 | D5 | The list uses `summariseVariants()`, which runs the same slot walk as `buildSetup()` without collecting explanations. Full `SetupResult`s are built only by `setup.get`. | The list and the detail can then never disagree, and the list stays cheap. |
 | D6 | Step 3 of §8.3 (required and protective items) is not built in stage 2a, because `slayer-required-items.json` belongs to stage 3a (§19). No `REQUIRED`, `MISSING_REQUIRED`, `SKIP_TWO_HANDED`, `INV_REQUIRED` or `INV_AUTOFINISH` reason is emitted before 3a. | The table does not exist yet. The reason catalogue already contains the codes. |
 | D7 | The generic checklist (§10.5) is stage 3a (§19). A boss variant without a wiki inventory has `inventory: null` and the panel shows no inventory block. | §19. |
@@ -114,15 +118,42 @@ Reviewers: these are deliberate. Each names the section it refines.
 | D9 | A requirement line of the `Boss` page that the grammar of task 13 does not recognise becomes `{ t: 'manual', text }`, which evaluates to `unknown`. `boss-keys.json` may replace a boss's page-derived list with a curated `hardOverride`, with its source URL. | "Another player, or Pet rock and Rune thrownaxe, or 85 Agility" is not worth a parser. Unknown stays unknown unless a person decided. |
 | D10 | Quest names are matched without a curated alias table: case-insensitive, a leading "The " ignored, and a wanted name `X` also matches the one account quest named `X - …`. No match is `unknown`, never `unmet`. | "Desert Treasure II" on the wiki is "Desert Treasure II - The Fallen Empire" in the exporter. |
 | D11 | Grand Exchange set items in the bank count as their pieces (base §7). The pick then carries `WIKI_EQUIVALENT` with the set's name as `ownedName`. | The catalogue has no sentence for "unpack this set"; `WIKI_EQUIVALENT` states exactly what was found. |
-| D12 | `setup.get` takes an optional third argument `{ onTask: true }` for the switch "I am on a Slayer task for this boss" (§7.4). The preload packs the three arguments into the one object the handler takes. | The switch lives "for that view until the app closes", which is the renderer's view state. |
+| D12 | `setup.get` takes an optional third argument `{ onTask: true }` for the switch "I am on a Slayer task for this boss" (§7.4). The preload packs the three arguments into the one object the handler takes. | The switch lives "for that view until the app closes", which is the renderer's view state. It belongs to the account it was set for: the view clears it when another account becomes active (task 18). |
 | D13 | A view module may define `smoke(ctx)`. In a smoke run the renderer calls it after opening the view. `view.load(api, state)` gets the view's state as a second argument. | The Bosses view has to open one setup in both modes in the smoke run, and its load depends on which boss is open. |
-| D14 | `npm run smoke` runs the app twice: once on an empty profile (as today) and once on a profile seeded from the test fixtures. | The first run keeps proving the first offline start. The second proves the Bosses view with data. |
+| D14 | `npm run smoke` runs the app twice: once on an empty profile (as today) and once on a profile seeded from the test fixtures. Neither pass makes a network request: in a smoke run the app itself answers every request for a wiki image with a built-in 1 by 1 picture and records any other outbound request as a problem (task 19). | The first run keeps proving the first offline start. The second proves the Bosses view with data. The seeded views show item icons; without the stand-in every smoke run would ask the wiki for dozens of pictures, and would fail offline. |
 | D15 | When the `infobox_monster` request fails with `attribute` selected, the loader repeats it without the field and fills attributes from `monsters.json` by monster name and version, inside the same loader (§20.2). There is no separate `monsters.json` dataset in 2a. | The fallback is an open point of §20.2 that must work; a second dataset would exist only for it. |
 | D16 | `ca` and `qp` requirements evaluate to `unknown` in 2a. | No stage 2a data source says whether a Combat Achievement tier's reward is claimed, or how many quest points the account has. |
 | D17 | No `engines-ready` event (base §3). The Bosses view reloads on `account-changed` and `data-status`, as the Bank view does. | The call answers when the work is done; an event would add a second path to the same state. |
-| D18 | Fixture files hold wiki answers in the shape the API returned them. Golden page wikitext is stored whole. Everything else is cut to the rows the tests need. | §18.1 says "stored as fetched". Total size is about 1.8 MB. |
+| D18 | Fixture files hold wiki answers in the shape the API returned them. Golden page wikitext is stored whole. Everything else is cut to the rows the tests need. | §18.1 says "stored as fetched". Measured on the saved data, the folder is about 2.2 MB after task 3 (pages 0.64, bucket rows 0.31, weapon lists 0.17, item rows 0.27, equipment 0.37, prices 0.18, the rest 0.25). The size test allows 3 MB. |
 | D19 | In the weapon index of §8.5, a blowpipe's S includes the ranged strength of the best dart found in the synced bank. | The rule text says "0 when the weapon takes none", but the figure the amendment verified, "Toxic blowpipe with rune darts 533", only comes out with the dart's 26 added (without it the index is 407). The plan follows the verified figure. |
 | D20 | A row of `boss-keys.json` names its ladder row by the row's label when the label is what tells two rows apart (The Corrupted Gauntlet, Tombs of Amascut: Expert Mode), else by the link target. | Several ladder rows share one link target. |
+| D21 | In the pairwise weapon count of §8.5 a weapon's position in a list is its best (row, tier) over **all parts** of the cells. | Measured on the 477 saved bucket rows: all parts give exactly the amendment's five powered-staff counts (25 to 3, 42 to 0, 32 to 0, 24 to 1, 15 to 0); first parts only give 24 to 2, 37 to 0, 30 to 0, 23 to 1, 14 to 0. |
+| D22 | `SetupResult.variantReason` may be `null` (§4 and §8.8 say "always one of the two"). `VARIANT_USER` when the stored choice is this variant; `VARIANT_DEFAULT` only when the bank is known and the variant is the first of `orderVariants`; otherwise no line. | With an unknown bank and for an example variant there is no `filled` and `listed`, and "fits your synced bank best" would be false. The same holds for a variant asked for by id that is neither stored nor the default. |
+| D23 | An inventory is not annotated at all when the bank is unknown, or when the item index is partial (no `item-index` copy): cells keep the wiki's text, and have no status, no reason, no have count and no price. `supplyGaps` is empty in both cases (§10.2, §3.3 "Failure", §1 principle 3). | Marking 28 cells "not found" for an account whose bank was never synced turns unknown into no. With a partial index class pages such as "Prayer potion" resolve to no id, so every supply would look missing. |
+| D24 | An `item` or `gp` requirement that is not found is `unmet` only when bank, inventory and worn items are all known (the `complete` flag of the owned pool); otherwise it is `unknown` (base §9.1, §13.3). | In the zero-install mode only the bank at the last logout is known. A hammer or rope carried at logout would lock General Graardor or Kalphite Queen with "Missing: …", which asserts absence from partial knowledge. Whether a not-found item may lock a boss at all is question Q2. |
+| D25 | `BANK_AGE` is emitted only when the bank comes from a source that dates its data by capture (`exporter`). For a file-dated source (`questhelper`) no `BANK_AGE` note is emitted and the panel shows the stage 1 freshness chip of the bank instead, which words the time as "changed … ago" (§9.5, §8.8). | For a file-dated source `at` is when the app first saw the value, not when the bank was captured, so "3 h old" can describe a bank that is a week old. Stage 1 words it "changed" for that reason. A second catalogue sentence is question Q1. |
+| D26 | An id that has neither an own `equipment.json` row nor an alias takes its variant class from its item-index version (`Locked and broken`, `Locked and mangled`, `Broken` → broken; `Inactive`, `Uncharged`, `Empty`, `Unlit` → uncharged; else usable), and its slot, stats and condition rows from another id of the same item page that has a row (`pageBaseId`, 5.5) (§6.3). | 248 ids on equipment pages are such ids. Among them are the "(l) (broken)" and "(l) (mangled)" Void pieces 33464 to 33494, which would otherwise count as usable and escape the set rule, and the ids a bank really holds for Graceful pieces and the Max cape (`equipment.json` has only their worn ids), which must stay wearable. |
+| D27 | A `FILL_STAT` candidate is never an id that an alternative of the same slot's wiki list resolves to, and never a piece of a set that is off (§8.5). | The fill sentence starts "Not on the wiki's list for this setup". An item that is on the list but was passed over there would make that sentence false, and a set piece could be worn without its set. |
+| D28 | The label hint ignores the phrase "Akkha's shadow" (§8.4). The phrases to ignore are one constant in `weapons.js`. | On the saved data the hint fires on 21 of 435 tables. One of them is the Tombs of Amascut table with the style "Akkha's shadow" (a monster), where the `shadow` rule would produce the false note "The wiki wrote this setup for Akkha's shadow. None was found in your synced bank." |
+| D29 | `bosses.list()` returns a `BossListView` (5.13), whose `rows` are the `ReadinessResult`s of §16.7 with catalogue fields added, next to the bank state, the missing datasets and an error count. | The view needs the bank state and the missing datasets once, not per row, and must be able to say that a row could not be built. |
+| D30 | The dry run of task 19 reads a cache seeded from the saved data and is offline unless `--probe` is given. `--probe` makes at most three requests, for the request forms of §20.2 that were never run, and only after the user agreed (Q4). | The saved data already holds everything a full download would fetch (about 17 requests and 9 MB). The rule on wiki access asks for saved data instead of new requests. |
+| D31 | The account cache of the engines is keyed by a digest of the section values and manual entries the engines read, plus the bank's capture time and source, not by the account revision. | While the player is logged in with the exporter every 20-second sync cycle raises the revision, because the snapshot time changes even when no value does. A revision key would rebuild all 71 rows every cycle. |
+| D32 | Unresolved wiki names are not written to a log file in stage 2a (§6.5 asks for a log). They are kept in `Activity.unresolved`, listed with their first page by `check-parsers.mjs` and counted by the dry run. | The list a person needs to extend the group table is the one the parser check prints. A log file in the user's profile is stage 4. |
+| D33 | The six wiki API loaders use an HTTP client of their own with `maxConcurrent: 1`. Prices and the calculator files keep the shared client. | §3 says serial requests. The shared client runs two at a time, and the app asks for every dataset at start. |
+| D34 | Where the catalogue has no sentence that is true for a case, no reason is emitted for it. Tasks 11 and 12 each have a decision table with one line per such case. | Rule 19: no sentence is composed, and a catalogue sentence is not bent to a case it does not describe. The cases are question Q3. |
+| D35 | The tests use a fourth, small bank `edge` and one synthetic gear table besides the three banks and twelve pages of §18. | No golden page lists a Black mask, a Dharok's piece or a Shayzien (5) piece, and none of the three banks holds a broken item, so invariants 7, 8 and 9 would pass without testing anything for them. |
+| D36 | The variant strip orders: plain table variants in wiki order, then special-purpose ones, then those with a failed requirement, then wiki examples (§16.2 names the two middle groups; the place of examples is this plan's). | §16.2 puts failed-requirement and special-purpose variants last. Examples have no ranks to choose from and come after everything that has. |
+
+### 3.1 Questions for the user
+
+These need the user's word. Each has a default that is safe without an answer; the task named builds the default and its report repeats the question.
+
+| # | Question | Default built until answered | Task |
+| --- | --- | --- | --- |
+| Q1 | The catalogue's `BANK_AGE` sentence is "Bank data: {source}, {age} old." For a bank read from Quest Helper the age is the time since the app first saw the value, not the bank's age. May the catalogue get a second sentence for file-dated sources, for example "Bank data: {source}, last changed {age} ago."? | D25: no `BANK_AGE` note for a file-dated source; the panel shows the stage 1 freshness chip of the bank. With a yes, task 2 adds the sentence as a variant chosen by `FILE_DATED_SOURCES`, `BANK_AGE` is emitted for every source and the chip is dropped from the panel. | 2, 11, 17 |
+| Q2 | May an access item that was not found (a hammer, a rope, a key) lock a boss at all, and should the sentence for an item say "not found in your synced bank" instead of the catalogue's "Missing: {text}."? | D24 and the amendment as written: a not-found item is `unmet` and locks the boss only when bank, inventory and worn items are all known; the sentence is `REQ_MISSING`. | 2, 15 |
+| Q3 | Four cases have no catalogue sentence that fits exactly (decision tables of tasks 11 and 12): a crystal piece passed over although the set is complete, because the bow is not the weapon; a condition from the condition table that is unmet and has no wiki note; a Rune pouch cell satisfied by a Divine rune pouch; a class member made of two potions. Is the handling in those tables acceptable, or should the catalogue grow? | The tables: no reason for the first two, the `INV_DOSE` sentence for the third, the amendment's own member name "Super attack with Super strength" as `chosen` for the fourth. | 11, 12 |
+| Q4 | May task 19 send up to three requests to `oldschool.runescape.wiki` to try the two request forms §20.2 lists as never run (the revision check without content, and `infobox_monster` with `attribute`)? | No request is made. The dry run stays offline, and the report says that the two forms remain unverified. | 19 |
 
 ---
 
@@ -137,9 +168,9 @@ Reviewers: these are deliberate. Each names the section it refines.
 | M | `src/shared/account.js` | `storage` section source; `manual` gains `unusable`, `variantChoice`, `slayerVariant`. |
 | M | `src/shared/format.js` | `formatDuration`, `formatSeconds`, `formatDay` for reason sentences. |
 | C | `src/shared/sources.js` | Labels of the sync sources (moved out of the freshness chip so reasons can use them). |
-| M | `src/shared/items/owned.js` | `ownedCounts(account)`; storage as a location of the stage 1 pool. |
-| C | `src/shared/items/wikiIndex.js` | Normalises `infobox_item` rows, builds the item index, resolves group tables, `resolveName()`. |
-| C | `src/shared/items/ownership.js` | Set expansion, variant class, `createOwnership()` with `find(ref)`. |
+| M | `src/shared/items/owned.js` | `ownedCounts(account)`, `poolComplete(account)`; storage as a location of the stage 1 pool. |
+| C | `src/shared/items/wikiIndex.js` | Normalises `infobox_item` rows, builds the item index (with lookups by equipment name and by alias, and the class of an id without an equipment row), resolves group tables, `resolveName()`. |
+| C | `src/shared/items/ownership.js` | Set expansion, variant class, `createOwnership()` with `find(ref)`, `poolComplete` and `counts`. |
 | C | `src/shared/requirements/evaluate.js` | The requirement model of base §9.1: `evaluateReq`, `describeReq`, quest and diary name matching. |
 | C | `src/shared/setup/reasons.js` | The reason catalogue of §9: `reason()`, `reasonSentence()`, `checkReason()`. |
 | C | `src/shared/setup/wikitext.js` | Comment stripping, balanced template scan, parameters, heading path, tabber position, plain text. |
@@ -154,7 +185,8 @@ Reviewers: these are deliberate. Each names the section it refines.
 | C | `src/shared/setup/select.js` | The slot walk of §8.3: `selectSlots()`. |
 | C | `src/shared/setup/inventory.js` | Annotates a wiki inventory (§10.2–10.4): `annotateInventory()`, `supplyGaps()`. |
 | C | `src/shared/setup/recommended.js` | The Recommended view model (§8.7). |
-| C | `src/shared/setup/buildSetup.js` | `createSetupContext()`, `summariseVariants()`, `buildSetup()`, `checkSetup()` (§8.3 step 10, §18.3). |
+| C | `src/shared/setup/context.js` | `createSetupContext()` and `reqContext()`: the per-account context and the requirement context every setup function shares. |
+| C | `src/shared/setup/buildSetup.js` | `summariseVariants()`, `defaultVariantId()`, `readinessVariantId()`, `buildSetup()`, `checkSetup()` (§8.3 step 10, §18.3). |
 | C | `src/shared/bosses/monsters.js` | Normalises `infobox_monster` rows and cleans Slayer categories (§11.1). |
 | C | `src/shared/bosses/bossPage.js` | Parses the Requirements column of the page `Boss`. |
 | C | `src/shared/bosses/ladder.js` | Parses `Guide:Bossing Ladder`: tier, recommended levels, quest gates. |
@@ -175,8 +207,8 @@ Reviewers: these are deliberate. Each names the section it refines.
 
 | | File | Responsibility |
 | --- | --- | --- |
-| M | `src/main/wiki/index.js` | Six new dataset definitions; `load(http, { previous })`. |
-| C | `src/main/wiki/api.js` | Bucket queries with paging; page-content and revision-check requests with batching and redirects. |
+| M | `src/main/wiki/index.js` | Six new dataset definitions; `load(http, { previous })`; the serial client for the wiki API loaders (D33). |
+| C | `src/main/wiki/api.js` | Bucket queries with paging; page-content and revision-check requests with batching and redirects; `loadFirstValid` (moved here from `index.js`). |
 | C | `src/main/wiki/gearTables.js` | Loader of `gear-tables`. |
 | C | `src/main/wiki/itemIndex.js` | Loader of `item-index`. |
 | C | `src/main/wiki/monsters.js` | Loader of `monsters`, with the fallback of D15. |
@@ -185,10 +217,10 @@ Reviewers: these are deliberate. Each names the section it refines.
 | M | `src/main/sync/runeliteConfig.js` | The four new Slayer fields as `null`. |
 | M | `src/main/sync/accountStore.js` | `cleanManual`, `revive` and `absorb` know the three new manual fields. |
 | M | `src/main/settings.js` | `setupMode`, `slayerAutoOpen`. |
-| M | `src/main/engines.js` | `bosses()`, `setup()`, `chooseVariant()`, `warm()`, `selfCheck()`, with caches and yields. |
+| M | `src/main/engines.js` | The `storage` section as a source of the Bank view (task 1). `bosses()`, `setup()`, `chooseVariant()`, `warm()`, `selfCheck()`, with caches and yields (task 16). |
 | M | `src/main/ipc.js` | Channels `bossesList`, `setupGet`, `setupChoose`. |
-| M | `src/main/index.js` | Hands `settings` and `tables` to the engines; warms them; seeded smoke run. |
-| M | `src/main/smoke.js` | `hold(promise)` and the seed folder of a smoke run. |
+| M | `src/main/index.js` | Hands `settings` and `tables` to the engines; the serial wiki client; warms the engines; seeded smoke run; the request stand-in of a smoke run. |
+| M | `src/main/smoke.js` | `hold(promise)`, the seed folder of a smoke run, and the rule for what a smoke run does with an outbound request. |
 | M | `src/preload.js` | `bosses.list`, `setup.get`, `setup.choose`. |
 
 ### 4.3 `src/renderer`
@@ -203,7 +235,7 @@ Reviewers: these are deliberate. Each names the section it refines.
 | M | `src/renderer/views/index.js` | Registers the Bosses view. |
 | M | `src/renderer/views/settings.js` | The setup-mode entry; labels of the new datasets. |
 | M | `src/renderer/views/account.js` | The collection-log sentence of §13.6. |
-| M | `src/renderer/views/bank.js` | The location label "Storage". |
+| M | `src/renderer/views/bank.js` | The location label "Storage" and the freshness chip of the storage section. |
 | M | `src/renderer/loader.js` | `view.load(api, state)`. |
 | M | `src/renderer/index.js` | Calls `view.smoke(ctx)` in a smoke run. |
 | C | `src/renderer/styles/setup.css` | Styles of the setup panel and the inventory grid. |
@@ -217,12 +249,13 @@ Reviewers: these are deliberate. Each names the section it refines.
 | C | `scripts/fixtures/cut-setup-fixtures.mjs` | Cuts every file under `test/fixtures/setup/` from the saved data. |
 | C | `scripts/fixtures/setup-extra-names.json` | Item names the fixture slices must contain besides those on the golden pages. |
 | C | `scripts/data/validate-curated.mjs` | Validates the six item tables against the full saved data. |
+| C | `scripts/data/seed-cache.mjs` | Writes a dataset cache folder from the saved data through the shared normalisers (for the dry run). |
 | C | `scripts/data/build-item-sets.mjs` | Builds `item-sets.json` from the saved `Item set` page. |
 | C | `scripts/data/build-boss-keys.mjs` | Proposes and validates `boss-keys.json` against the full saved data. |
 | C | `scripts/data/check-parsers.mjs` | The parser check of §18.3 over all 155 pages. |
-| C | `scripts/smoke-profile.mjs` | Builds the seeded smoke profile from the test fixtures. |
+| C | `scripts/smoke-profile.mjs` | Builds the seeded smoke profile from the test fixtures, with the cache writer of `seed-cache.mjs`. |
 | M | `scripts/smoke.mjs` | Runs the fresh and the seeded pass. |
-| C | `scripts/dry-run.mjs` | Real-data dry run that prints counts only. |
+| C | `scripts/dry-run.mjs` | Dry run over the full saved data, offline, that prints counts only; the optional probe of D30. |
 
 ### 4.5 `test`
 
@@ -230,7 +263,7 @@ Reviewers: these are deliberate. Each names the section it refines.
 | --- | --- | --- |
 | C | `test/fixtures/setup/pages/*.json` (12) | Golden page wikitext. |
 | C | `test/fixtures/setup/bucket-rows.json` | Bucket rows of the 12 pages. |
-| C | `test/fixtures/setup/weapon-lists.json` | Weapon and `2h` cells of all 435 tables that have one, reduced to item tokens and separators. |
+| C | `test/fixtures/setup/weapon-lists.json` | Weapon and `2h` cells of all 435 tables that have one, reduced to item tokens and separators, with each table's style and (from task 7) tab label. |
 | C | `test/fixtures/setup/item-rows.json`, `equipment.json`, `aliases.json`, `mapping.json`, `latest.json`, `monster-rows.json`, `boss.wiki.txt`, `ladder.wiki.txt`, `money-making.json`, `combat-achievements.json`, `quests.json`, `banks.json`, `README.md` | Slices and sources. |
 | C | `test/shared/setup/data.js` | Loads the fixtures and builds memoised dataset values, index, pages, activities and contexts for the tests. |
 | C | `test/shared/setup/*.test.js`, `test/shared/items/wikiIndex.test.js`, `ownership.test.js`, `test/shared/requirements/evaluate.test.js`, `test/shared/bosses/*.test.js`, `test/shared/data/curated.test.js`, `bossKeys.test.js` | One test file per new shared module, plus `golden.test.js` and `invariants.test.js`. |
@@ -287,6 +320,12 @@ export function ownedCounts(account) // → Map<itemId, qty>
 
 // buildOwnedPool(account, index, opts): storage items are counted with location 'storage'.
 // `complete` still means bank + inventory + equipment are all known.
+
+export function poolComplete(account) // → boolean: bank, inventory and equipment each have an item list
+// The same rule buildOwnedPool uses for `complete`, without needing an item index.
+
+// src/main/engines.js — BankView.sources also lists { section: 'storage', source, at } when the account
+// has a storage section. Storage does not count towards `complete`.
 ```
 
 ### 5.2 Formatting and sources (task 2)
@@ -315,7 +354,11 @@ export function reason(code, params = {}, sourceUrl) // → Reason
 //   TypeError when a required param is missing, null, '' or an empty array, or when a param is not listed for the code.
 //   severity comes from the catalogue, except MISSING_REQUIRED: 'block' for strength 'required', else 'warn'.
 export function reasonSentence(reason, { now }) // → string, never markup
-export function checkReason(reason) // → [string] problems; [] when the reason is well formed and its sentence has no '{'
+//   Fills the code's sentence in one pass over the sentence's own placeholders. A parameter value is
+//   inserted as it is and never scanned again, so a brace inside wiki text stays a brace.
+export function checkReason(reason) // → [string] problems; [] when the reason is well formed and every
+//   placeholder of its sentence has a value. It looks at the code's placeholders, not at braces in the
+//   finished sentence: three real gear cells carry a stray '{' or '}' as leftover wiki text.
 export const PROVENANCE_LABELS // { WIKI: 'Wiki', RULE: 'Rule', ESTIMATE: 'Estimate', ACCOUNT: 'Your account' }
 ```
 
@@ -332,15 +375,15 @@ Parameters per code. Sentences are the ones of §9, word for word. A list parame
 | `KEEP_EMPTY` | why | weapon | why `twoHanded` \| `noneFound` \| `notNeeded` \| `nothingUseful` \| `wikiNone`; `twoHanded` and `notNeeded` need weapon |
 | `WIKI_EQUIVALENT` | ownedName, wikiName | | |
 | `WIKI_EQUAL_ALT` | others[] | | |
-| `ALTERNATIVE` | item, kind, row, of | | kind `twoHanded` \| `oneHanded` \| `notLabel` → "two-handed", "one-handed with a shield", "not what this setup is written for" |
+| `ALTERNATIVE` | item, kind, row, of | | kind `twoHanded` \| `oneHanded` \| `notLabel` → "two-handed", "one-handed with a shield", "not what this setup is written for". `row` and `of` are the row and the highest row number of the list the item stands in (`weapon` or `twoHanded`), not of the merged order |
 | `TWO_HANDED_CHOICE` | other, rule | | rule `shieldFound` \| `noShieldFound` |
 | `EFFECT` | effectText | | |
-| `NOTE_WIKI` | text | | |
+| `NOTE_WIKI` | text | | text is the wiki's own note or remark; never emitted for a condition that has none |
 | `OTHER_CANDIDATES` | items[] | | |
 | `NOT_FOUND` | item | | |
 | `SKIP_CANT_WEAR` | item, requirement, have | | |
 | `SKIP_NOT_ON_TASK` | item, state | task | state `other` (needs task) \| `none` \| `unknown` |
-| `SKIP_CONDITION` | item, text | | |
+| `SKIP_CONDITION` | item, text | | text is the wiki's own note or remark; never emitted for a condition that has none (task 11, decision table) |
 | `SKIP_SET_INCOMPLETE` | item, set, missing[] | | |
 | `SKIP_SET_NOT_USED` | item, set | | |
 | `SKIP_BROKEN`, `SKIP_MARKED_UNUSABLE` | item | | |
@@ -350,13 +393,13 @@ Parameters per code. Sentences are the ones of §9, word for word. A list parame
 | `VARIANT_UNCHARGED`, `VARIANT_DEGRADED` | item, version | | |
 | `LOW_QTY` | item, qty | | |
 | `AMMO_TIER_UNVERIFIED` | ammo, weapon | | |
-| `VARIANT_DEFAULT` | filled, listed | | |
+| `VARIANT_DEFAULT` | filled, listed | | numbers; emitted only with a known bank (D22) |
 | `VARIANT_USER`, `MULTI_STYLE`, `ON_TASK_UNKNOWN`, `WEAR_NOT_CHECKED`, `BANK_UNKNOWN`, `CROSSCHECK_MISMATCH`, `INV_SWITCH`, `INV_GENERIC`, `EXPERIENCE_NONE`, `SLAYER_LAG` | | | |
 | `VARIANT_GENERIC` | task | | |
 | `VARIANT_REQUIRES` | requirement, status | | status `unmet` \| `unknown` |
 | `LABEL_MISMATCH` | label | | |
 | `ON_TASK` | task | | |
-| `BANK_AGE` | source, at | | source is a section source; the sentence shows `sourceLabel(source)` and `formatDuration(now - at)` |
+| `BANK_AGE` | source, at | | source is a section source; the sentence shows `sourceLabel(source)` and `formatDuration(now - at)`. `reason()` throws a `RangeError` for a source of `FILE_DATED_SOURCES` (D25) until Q1 is answered with a yes |
 | `MISSING_REQUIRED` | against, anyOf[], strength | | |
 | `DOES_NOT_STACK` | a, b | | |
 | `TASK_ATTRIBUTE` | attr | | |
@@ -364,8 +407,8 @@ Parameters per code. Sentences are the ones of §9, word for word. A list parame
 | `SLAYER_UNKNOWN_TASK` | name | | |
 | `PAGE_STALE` | at | | shown as `formatDay(at)` |
 | `INV_WIKI`, `INV_PARTIAL` | have, need | | numbers; 0 is a valid `have` |
-| `INV_DOSE` | wikiItem, found | | |
-| `INV_SUB_CLASS` | wikiItem, chosen, clsText | | |
+| `INV_DOSE` | wikiItem, found | | also the sentence of a Rune pouch cell satisfied by a Divine rune pouch (task 12, decision table) |
+| `INV_SUB_CLASS` | wikiItem, chosen, clsText | | chosen is an item name, or "Super attack with Super strength" for the two-potion member |
 | `INV_PLACEHOLDER` | clsText, chosen | | |
 | `INV_PLACEHOLDER_NONE` | clsText | | |
 | `INV_SWITCH_MISSING` | item | | |
@@ -415,8 +458,10 @@ A number 0 and the boolean `false` count as present. Provenance and severity are
 
 export function evaluateReq(req, ctx)
 // → { status: 'met'|'unmet'|'unknown', missing: [Req], have: number|null, xpGap: number|null }
-// ctx: { account, counts: Map<itemId, qty>|null, kcOf: (bossKey) => number|null, onTaskFor: (monsters) => true|false|'unknown' }
-//   counts is null when the account has no bank section.
+// ctx (ReqContext): { account, counts: Map<itemId, qty>, complete: boolean,
+//                     kcOf: (bossKey) => number|null, onTaskFor: (monsters) => true|false|'unknown' }
+//   counts is ownedCounts(account) after set expansion; an empty Map when no container is known.
+//   complete is poolComplete(account): bank, inventory and worn items are all known (D24).
 //   missing lists the leaf requirements that are not met (unmet and unknown), in order.
 //   have is the account's level for a single skill or combat requirement, else null.
 //   xpGap is the xp still needed over the unmet skill leaves whose xp is known, else null.
@@ -450,12 +495,24 @@ export function buildWikiItemIndex({ itemRows, equipment, aliases, mapping }) //
 //   row(id)                   → ItemRow-like { id, page, name, anchor, isDefault, tradeable, dose: int|null } | null
 //   idsOfName(name)           → [int] every id of every row with that item_name (case-insensitive)
 //   idsOfPage(page)           → [int] every id of every row of that page (case-insensitive)
+//   equipmentIdsOfName(name)  → [int] every equipment.json id whose row has that name, whatever its version
+//                               (case-sensitive, as the curated tables write equipment names); [] when none
+//   aliasesOf(id)             → [int] every id the alias map sends to this id, directly or through a chain
 //   family(id)                → [int] idsOfPage(page of id) plus every id the alias map sends, directly or
 //                               through a chain, to one of them; [id] for an id the index does not know
 //   displayId(page)           → int|null the first id of the page's default_version row, else of its first row
 //   dose(id)                  → int|null
 //   equipmentRow(id)          → the id's own equipment.json row, or null. Aliases are not followed.
-//   equipmentFor(id)          → the own row, else the row of the alias base, else null
+//   equipmentFor(id)          → the own row, else the row of the alias base, else equipmentFor(pageBaseId(id))
+//                               (D26), else null
+//   pageBaseId(id)            → int|null: only for an id with neither an own row nor an alias. Among the other
+//                               ids of its item page that have an own row or an alias, taken in the order
+//                               "default version first, then by sub": the first whose versionClass is usable,
+//                               else the first. null when the page has none, and for every other id.
+//   versionClass(id)          → 'usable'|'degraded'|'uncharged'|'broken': variantClass of the own row when
+//                               the id has one; else, by the anchor of the id's item-index row (D26): the
+//                               whole word "broken" or "mangled", in any case → broken; Inactive, Uncharged,
+//                               Empty, Unlit → uncharged; anything else, and an id the index does not know → usable
 //   nameOf(id)                → item_name, else equipment name, else mapping name, else 'Item <id>'
 //   imageOf(id)               → equipment image, else mapping icon, else null
 //   isTradeable(id)           → boolean|null
@@ -487,6 +544,8 @@ export function createOwnership({ account, index, sets }) // → Ownership (hold
 //   qty(id)                   → int, after set expansion; 0 when not held
 //   total(ids)                → int, sum over ids
 //   marked(id)                → boolean: the id or one of its family is in manual.unusable
+//   poolComplete: boolean     bank, inventory and worn items are all known (5.1)
+//   counts: Map<id, qty>      the counts after set expansion (also the `counts` of the ReqContext, 5.4)
 //   find(ref)                 → Found | null
 //   weapons()                 → [id] held ids whose equipmentFor row has slot 'weapon'
 //   inSlot(slot)              → [id] held ids whose equipmentFor row has that slot
@@ -494,10 +553,12 @@ export function createOwnership({ account, index, sets }) // → Ownership (hold
 // Found { ownedId, bankId, qty, cls, version, marked, viaSet: int|null }
 //   ownedId   the id of ref.itemIds that is held
 //   bankId    the id that is really in a container: ownedId, or the set item id when viaSet is set
-//   cls       variantClass of ownedId's own equipment row ('usable' when it has none)
-//   version   that row's version string, '' when none
-// find picks, among the held ids of ref.itemIds: usable before degraded before uncharged before broken,
-// then the higher qty, then the lower id.
+//   cls       index.versionClass(ownedId)
+//   version   the own row's version string; for an id without an own row its item-index anchor; '' when none
+//   marked    the id or one of its family is in manual.unusable
+// find picks, among the held ids of ref.itemIds, in this order: an unmarked id before a marked one;
+// then usable before degraded before uncharged before broken; then an id with an own equipment row or
+// an alias before one with neither; then the higher qty; then the lower id.
 ```
 
 ### 5.6 Curated tables (tasks 5 and 14)
@@ -574,7 +635,9 @@ export function validateItemConditions(table, { equipment, aliases })
 export function validateVariantRules(table, { questNames })
 export function validatePoweredStaffOrder(table, { equipment })
 export function validateConsumableClasses(table, { index })
-export function validateItemSets(table, { index })
+export function validateItemSets(table, { index, complete })
+// complete: true (the script, full data) → every set and every piece must resolve. false (fixtures) → only
+// the sets whose set item the given index holds are checked, and each of those in full; shapes are always checked.
 export function validateBossKeys(table, { hiscoresNames, gearPages, monsterRows, bossPageNames, ladderNames,
                                           caMonsters, moneyMakingPages, slayerBossTaskNames, complete })
 // complete: true checks every reference; false (fixtures) checks only references that the given slices contain,
@@ -657,20 +720,26 @@ export function parsePage(entry) // → ParsedPage
 // src/shared/setup/conditions.js
 // Condition as §4, each with source: 'table'|'footnote'|'annotation'|'label' and an optional sourceUrl.
 export function buildConditionIndex(itemConditions, index) // → ConditionIndex (holds Maps)
-// ConditionIndex { rowsOf(itemId) → [{ id, condition, effect }],
+// The item names of rows and sets are equipment.json names. They become ids through
+// index.equipmentIdsOfName, and through index.aliasesOf where a row says withAliases.
+// ConditionIndex { rowsOf(itemId) → [{ id, condition, effect }]   the rows of the id itself; for an id with
+//                                     neither an own equipment row nor an alias, the rows of index.pageBaseId(id) (D26)
 //                  sets: { [setId]: { label, pieces: [{ slot, ids: [int] } | { slot: 'head', byClass: { melee, ranged, magic: [int] } }],
 //                                     withWeapon: [int] } },
-//                  setOf(itemId) → setId|null,
+//                  setOf(itemId) → setId|null,           by the same rule as rowsOf
 //                  isTaskHeadgear(itemId) → boolean      rows 1 and 2
 //                  isSalve(itemId) → boolean }           row 3
 export function conditionsFromText(text, source, env) // → [Condition]; one condition per text (§7.3)
 // env: { namesOnTable: (lowerCaseName) → ItemRef|null, category: string|null, categories: [string],
 //        resolve: (name) → ItemRef }
+// A condition made here carries `text`, the note or remark it came from. A condition taken from the
+// condition table (source 'table') or from a label rule (source 'label') has no `text`.
 export function setStatus(set, ownership, combatClass)
 // → { complete: boolean, missing: [string], bySlot: { [slot]: Found } }
-export function evaluateCondition(cond, ctx) // → 'met'|'unmet'|'unknown'
-// ctx: { reqCtx (5.4), onTask: true|false|'unknown', ownership, sets: { [setId]: setStatus result },
-//        weapon: { id, row } | null, wikiListed: boolean, monsters: [MonsterRow], variant, wilderness: boolean }
+export function evaluateCondition(cond, ctx, call, state) // → 'met'|'unmet'|'unknown'
+// ctx: SetupContext, call: SetupCall (both in 5.10); the same pair every function of 5.9 to 5.12 takes.
+// state: { sets: { [setId]: setStatus result }, weapon: { id, row }|null, wikiListed: boolean }
+//   what the slot walk knows at this moment. wikiListed: the item stands in a wiki list of call.variant.
 ```
 
 ```js
@@ -692,16 +761,20 @@ export function weaponFacts(row) // → { cls: 'melee'|'ranged'|'magic', twoHand
 export function ammoKindOf(row)         // → AmmoKind | 'blessing' | 'other'
 export function ammoFits(ammoRow, weaponRow) // → boolean
 export function gearClass(row)          // → 'melee'|'ranged'|'magic'|null, by the row's offensive bonuses
+export const LABEL_HINT_IGNORE // ["akkha's shadow"]: phrases taken out of a label before its words are read (D28)
 export function labelHint(variant, weaponRows) // → { label: string, test: (row) => boolean } | null   (§8.4)
 
 // src/shared/setup/fill.js
 export function buildWeaponOrder(tables, resolveIds) // → WeaponOrder (holds a Map)
 // tables: [{ weapon: [cellHtml], twoHanded: [cellHtml] }] for every gear table; resolveIds(wikiName) → [int]
 // WeaponOrder { compare(aId, bId) → { shared: int, aAbove: int, bAbove: int } }
+// A weapon's position in a list is its best (row, tier) over all parts of the cells (D21).
+export function resolveStaffOrder(poweredStaffOrder, index) // → { order: [[int]], wildernessFirst: [int] }
+// Names are equipment.json names, resolved with index.equipmentIdsOfName.
 export function weaponIndex(row, ammoRangedStr) // → number, the I of §8.5
 export function fillWeapon(rows, env)
 // → { row, basis: 'wikiOrder'|'index'|'magicOrder', params, others: [row] } | null
-// env: { order: WeaponOrder, staffOrder (resolved), bestAmmoStr: (weaponRow) → int, wilderness: boolean }
+// env: { order: WeaponOrder, staffOrder (from resolveStaffOrder), bestAmmoStr: (weaponRow) → int, wilderness: boolean }
 export function fillSlot(slot, rows, env)
 // → { row, metric: string, value: int } | null      env: { cls, weaponRow }
 
@@ -716,9 +789,40 @@ export function orderVariants(summaries) // → the same summaries, best default
 
 ### 5.10 Selection, inventory, setup (tasks 11 and 12)
 
+The two arguments every function below takes (and `evaluateCondition` of 5.9 and `buildReadiness` of 5.12):
+
+```js
+// SetupContext — per account and dataset state; holds Maps; main process only. Made by createSetupContext.
+// { account, index, groups, conditionIndex, classIndex, weaponOrder, staffOrder, sets (resolved item sets),
+//   prices: { [id]: { high, low } }|null, monsters: [MonsterRow],
+//   ownership,                              createOwnership (5.5): bankKnown, poolComplete, counts, find, …
+//   monstersOf(activity) → [MonsterRow] }   the rows that activity.monsters names
+//
+// SetupCall — per activity or per variant; a plain object the caller builds for each call.
+// { activity: Activity|null,                null only for buildReadiness of a boss that has no activity
+//   variant: Variant|null,                  the variant the call is about; null where a function walks all of them
+//   taskCtx: { onTask: true|false|'unknown', taskName: string|null, category: string|null },
+//                                           category: the Slayer category of the account's task when the
+//                                           match was made through one, else null (bossOnTask, 5.12)
+//   kcOf: (bossKey) → number|null,          kill count by boss key (killCount of 5.12 over the catalogue)
+//   wilderness: boolean,                    always false in stage 2a
+//   summaries?: [VariantSummary] }          when the caller has them already; buildSetup makes them otherwise
+
+// src/shared/setup/context.js   (task 9; a module of its own, so that conditions.js, select.js, inventory.js
+//                                and readiness.js can use it without importing buildSetup.js, which imports them)
+export function createSetupContext(input) // → SetupContext
+// input: { account, index, groups, conditionIndex, classIndex, weaponOrder, staffOrder, sets,
+//          prices: { [id]: { high, low } }|null, monsters: [MonsterRow] (every row of the dataset, or []) }
+// It adds ownership and monstersOf. It is built once per account-data digest and dataset state (5.13).
+// classIndex, weaponOrder and staffOrder may be null until the tasks that build them (12 and 10) are done.
+export function reqContext(ctx, call) // → ReqContext (5.4)
+// { account: ctx.account, counts: ctx.ownership.counts, complete: ctx.ownership.poolComplete,
+//   kcOf: call.kcOf, onTaskFor: () => call.taskCtx.onTask }
+```
+
 ```js
 // src/shared/setup/select.js
-export function selectSlots(variant, ctx, { explain }) // → Selection
+export function selectSlots(ctx, call, { explain }) // → Selection, for call.variant
 // Selection { slots: { [wornSlot]: SlotBank }, special: [{ ref, owned, ownedId }], twoHanded: boolean,
 //             notes: [Reason], weaponRow: int|null, weaponFill: boolean, usedSets: [setId] }
 // With explain false, SlotBank carries pick and reason only; skipped, details, warnings, switches and
@@ -731,32 +835,29 @@ export function buildClassIndex(consumableClasses, index) // → ClassIndex (hol
 // ClassIndex { classOf(itemId) → classId|null, members(classId) → [{ ids: [int], pages: [string], all: boolean }],
 //              text(classId) → string, placeholder(templateName) → classId|null,
 //              fallbacks(classId) → [{ to, warn, onlyIds: [int]|null }], unblighted(page) → page|null }
-export function annotateInventory(grid, variant, ctx, mode) // → InventoryResult (§4)
-export function supplyGaps(variant, ctx) // → [Reason]  SUPPLY_MISSING reasons for readiness (§13.3)
+export function annotateInventory(grid, ctx, call, { mode, special }) // → InventoryResult
+// special: Selection.special of the same variant (bank mode), or [] — the special-attack weapons that get lines.
+export function supplyGaps(ctx, call) // → [Reason]  SUPPLY_MISSING reasons for readiness (§13.3), for call.variant
 
 // src/shared/setup/recommended.js
-export function recommendedSlots(variant, ctx) // → { [gearSlot]: SlotRecommended } (§4)
+export function recommendedSlots(ctx, call) // → { [gearSlot]: SlotRecommended }, for call.variant
 ```
 
 ```js
 // src/shared/setup/buildSetup.js
-export function createSetupContext(input) // → SetupContext (holds Maps; main process only)
-// input: { account, index, groups, conditionIndex, classIndex, weaponOrder, staffOrder, sets (resolved item sets),
-//          prices: { [id]: { high, low } }|null, monsters: [MonsterRow] (every row of the dataset, or []) }
-// SetupContext adds: ownership, reqCtx, and monstersOf(activity) → the rows that activity.monsters names.
-// It is built once per account revision and dataset revision.
-
-export function summariseVariants(activity, ctx, taskCtx) // → [VariantSummary], in wiki order
-// taskCtx: { onTask: true|false|'unknown', taskName: string|null }
-// VariantSummary { id, kind: 'table'|'example', label, tabLabel, style, special: boolean,
+export function summariseVariants(ctx, call) // → [VariantSummary], in wiki order; call.variant is not read
+// VariantSummary { id, page, kind: 'table'|'example', label, tabLabel, style, special: boolean,
 //                  requires: [{ text, status: 'met'|'unmet'|'unknown' }],
 //                  coverage: number|null, filled: int|null, listed: int|null,
 //                  weapon: { name, wikiRow: int|null } | null, isDefault: boolean }
+// page is the title of the wiki page the variant stands on (an activity can span two pages).
 // coverage, filled, listed and weapon are null for kind 'example' and when the bank is unknown.
 
 export function defaultVariantId(activity, summaries, account) // → { variantId, by: 'default'|'user' } | null
-export function buildSetup(activity, variantId, mode, ctx, taskCtx) // → SetupResult
-export function checkSetup(result, ctx) // → [string] violations of §8.3 step 10 and §18.3; [] when sound
+export function readinessVariantId(summaries) // → variantId|null: the first table variant of orderVariants
+export function buildSetup(ctx, call, mode) // → SetupResult, for call.variant
+export function checkSetup(result, ctx, call) // → [string] violations of §8.3 step 10 and §18.3; [] when sound
+// call.variant gives the combat class the Void helm rule needs.
 ```
 
 Shapes that cross IPC (they refine §4; names not listed are as in §4):
@@ -766,7 +867,7 @@ Shapes that cross IPC (they refine §4; names not listed are as in §4):
 // SetupResult {
 //   activityId, variantId, mode: 'bank'|'recommended',
 //   context: { onTask: true|false|'unknown', taskName: string|null, bankKnown: boolean, bankAt: ms|null, bankSource: string|null },
-//   variantReason: Reason,
+//   variantReason: Reason|null,          VARIANT_USER, VARIANT_DEFAULT, or null when neither is true (D22)
 //   slots: { [slot]: SlotBank } | { [gearSlot]: SlotRecommended },   {} for a variant of kind 'example' and for bank mode with an unknown bank
 //   special: [{ ref: RefView, owned: boolean, ownedId: int|null }],
 //   loadouts: [{ label, source, worn: { [slot]: { ref: RefView, owned: boolean, ownedId: int|null, qty: int|null } } }],
@@ -775,6 +876,12 @@ Shapes that cross IPC (they refine §4; names not listed are as in §4):
 // }
 // SlotBank {
 //   pick: { itemId, name, image, ownedId, ownedVariant, wikiRow: int|null, wikiTier: int|null, rows: int|null } | null,
+//     itemId        the display id of the found item's page (icon and price); ownedId when the index has no page for it
+//     name, image   index.nameOf(ownedId), index.imageOf(itemId)
+//     ownedId       Found.ownedId: the held id that satisfies the wiki name ("I can't use this" marks this id)
+//     ownedVariant  Found.cls: 'usable' | 'degraded' | 'uncharged' (a broken copy is never picked)
+//     wikiRow, wikiTier   the row and tier of the picked alternative; null for a FILL_STAT pick
+//     rows          the highest row number of the list the pick came from (the `of` of WIKI_RANK); null for a fill
 //   reason: Reason, details: [Reason], warnings: [Reason],
 //   skipped: [{ ref: RefView, reason: Reason }],          at most three
 //   switches: [{ ref: RefView, owned: boolean }],
@@ -789,21 +896,28 @@ Shapes that cross IPC (they refine §4; names not listed are as in §4):
 // }
 // InventoryResult {
 //   label, source: 'wiki',
+//   annotated: boolean,                  false when the bank is unknown or the item index is partial (D23)
+//   why: 'bankUnknown'|'noItemIndex'|null,   why it is not annotated; null when it is
 //   cells: [ { raw, ref: RefView|null, cls: string|null, qty: int|null, noted: boolean,
-//              need: int, have: int, status, chosen: RefView|null, reason: Reason,
+//              need: int|null, have: int|null, status: Status|null, chosen: RefView|null, reason: Reason|null,
 //              warning: Reason|null } | null ],      length 28
 //   overflow: [same cell shape],
 //   lines: [{ ref: RefView|null, clsText: string|null, need: int, have: int, status, reason: Reason }],
-//   runePouch: { runes: [{ ref: RefView, need: int, have: int }], pouchFound: 'rune'|'divine'|false, reason: Reason } | null
+//   runePouch: { runes: [{ ref: RefView, need: int, have: int|null }], pouchFound: 'rune'|'divine'|false|null, reason: Reason } | null
 // }
-// status: 'owned'|'partial'|'otherDose'|'substitute'|'placeholder'|'missing'|'unresolved'
+// Status: 'owned'|'partial'|'otherDose'|'substitute'|'placeholder'|'missing'|'unresolved'
+// With annotated false: every cell has need, have, status, chosen, reason and warning null; lines is [];
+// rune pouch runes keep need and have have null; pouchFound is null; the INV_RUNES reason stays (it is a wiki fact).
 ```
 
 ### 5.11 Datasets (task 8)
 
 ```js
 // src/main/wiki/index.js
-// A definition is { ttlMs, load(http, { previous }) }. previous is the value of the last good copy, or null.
+// A definition is { ttlMs, load(http, { previous }), client?: 'wiki' }. previous is the value of the last
+// good copy, or null. createDatasets({ http, wikiHttp = http, … }) hands a definition with client 'wiki'
+// the wikiHttp client; src/main/index.js builds that client with maxConcurrent: 1 (D33). The six new
+// definitions have client 'wiki'; the four of stage 1 do not.
 // New names and ttl:
 //   'gear-tables'          24 h
 //   'item-index'           7 d
@@ -824,6 +938,9 @@ export function pagesUrl(titles, { content })                  // → URL of one
 export async function fetchPages(http, titles, { content })
 // → Map<requestedTitle, { title, revid: int|null, timestamp: string|null, content: string|null, missing: boolean }>
 // Batches of 50, one request after another. Maps `normalized` and `redirects` back to the requested title.
+export async function loadFirstValid(http, urls, validate)
+// Moved here unchanged from src/main/wiki/index.js, which now imports it. The monsters loader needs it too,
+// and importing it from index.js would make index.js and monsters.js import each other.
 ```
 
 Dataset values:
@@ -870,7 +987,9 @@ export function parseLadder(wikitext)
 //      quests: [string] }]
 
 // src/shared/bosses/onTask.js
-export function bossOnTask(entry, slayerValue) // → { onTask: true|false|'unknown', taskName: string|null }   (§11.4)
+export function bossOnTask(entry, slayerValue)
+// → { onTask: true|false|'unknown', taskName: string|null, category: string|null }   (§11.4)
+// This is the taskCtx of a SetupCall. category is set when the match was made through a Slayer category.
 
 // src/shared/bosses/catalogue.js
 export function buildCatalogue({ bossKeys, pages, monsters, bossPage, ladder, moneyMaking, combatAchievements, env })
@@ -886,8 +1005,10 @@ export function buildCatalogue({ bossKeys, pages, monsters, bossPage, ladder, mo
 //             caTasks: [{ name, tier }], guide: { gpPerHour, page }|null }
 
 // src/shared/bosses/readiness.js
-export function buildReadiness(entry, ctx, summaries) // → ReadinessResult (§4)
-// ctx: SetupContext plus { taskCtx }. summaries: summariseVariants(entry.activity, …) or null.
+export function killCount(entry, account) // → number|null: the higher of the hiscores activity and the RuneLite count
+export function buildReadiness(entry, ctx, call, summaries) // → ReadinessResult (§4)
+// ctx, call: the pair of 5.10; call.activity is entry.activity (null for a boss without one) and
+// call.variant is null. summaries: summariseVariants(ctx, call) or null when the entry has no activity.
 export function sortReadiness(rows) // → rows ordered by state, tier, name (§13.4)
 // ReadinessResult.hard items: { req, status, reason }. soft items: { skill, have, recommended, status: 'met'|'short'|'unknown' }.
 // ReadinessResult.gear: { variantId, variant (label), coverage, filled, listed, weapon: { name, wikiRow }|null, gaps: [Reason] } | null
@@ -902,6 +1023,10 @@ export function sortReadiness(rows) // → rows ordered by state, tier, name (§
 export function createEngines({ datasets, store, settings, tables, yieldImpl })
 // yieldImpl: () → Promise, resolves on a later turn of the event loop (default: a setImmediate promise)
 // → { bank, bosses, setup, chooseVariant, warm, selfCheck }
+export function accountDataKey(account) // → string: a digest of what the engines read from an account (D31)
+// Over, in a fixed order: the id; the values (never the `at`) of the sections skills, quests, diaries, ca,
+// slayer, activities, rlKillcount, rlPersonalBest, bank, inventory, equipment and storage; the whole of
+// `manual`; and the bank section's `at` and `source`. A new revision with the same data gives the same key.
 
 // bosses(accountId) → BossListView | null (no such account)
 // BossListView {
@@ -910,9 +1035,10 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl })
 //   missing: [datasetName],            datasets with no copy at all
 //   dataAt: { [datasetName]: ms|null },
 //   rows: [BossRow],                   sorted by sortReadiness
-//   errors: int                        bosses left out because building their row threw
+//   errors: int                        bosses left out because building their row threw; the view says so
 // }
 // BossRow = ReadinessResult plus { key, name, wikiPage, strategyPage, activityId, hasSetup: boolean }
+// This shape refines the `ReadinessResult[]` of §16.7 (D29).
 
 // setup(accountId, { activityId, variantId, onTask }) → SetupView | null (no such account or activity)
 // SetupView {
@@ -920,17 +1046,21 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl })
 //   activity: { id, kind, title, pages: [{ title, role, revid, checkedAt, stale }] },
 //   mode,
 //   variants: [VariantSummary],        wiki order
-//   chosen: { variantId, by: 'default'|'user' } | null,
+//   chosen: { variantId, by: 'default'|'user'|'asked' } | null,   'asked': the caller named a variant that is
+//                                      neither the stored choice nor the default
 //   result: SetupResult | null,        null when a dataset the setup needs is missing
 //   extras: [InventoryResult],         "Other wiki setups on this page"
 //   unusable: [itemId],                account.manual.unusable
-//   missing: [datasetName]
+//   missing: [datasetName]             datasets with no copy at all; 'item-index' here means result's
+//                                      inventories are not annotated (D23)
 // }
 
 // chooseVariant(accountId, activityId, variantId) → Promise<boolean>   true when the activity has the variant and
 //                                                                      manual.variantChoice[activityId] was stored
 // warm() → Promise     builds the dataset-only caches in the background; never rejects
-// selfCheck(accountId) → Promise<[string]>   builds every setup of every boss in both modes and returns checkSetup problems
+// selfCheck(accountId) → Promise<[string]>   builds the list and every setup of every boss in both modes.
+//   Returns one line per checkSetup problem, one per boss whose row could not be built, and one per setup
+//   whose build threw (activity id, variant id, mode and the error message). [] means all of it is sound.
 ```
 
 ```js
@@ -969,6 +1099,9 @@ export function inventoryGrid(inventory, now) // → markup: 4 by 7 grid in wiki
 // src/renderer/components/setupPanel.js
 export function setupPanel(view, state)       // → markup for one SetupView
 // state: { now, expanded?: { [slot]: boolean }, inventoryTab?: int, onTask?: boolean }
+//   This is the panel's own state shape. A hosting view derives it from its view state; it never
+//   passes its view state through (the Bosses view keeps onTask as a map, see below).
+export function stripOrder(variants)          // → the same summaries in the order of the strip (D36)
 export function slotRow(slot, slotResult, state) // → markup of one slot row, bank mode; id 'setup-slot-<slot>'
 // Actions and inputs the panel's markup names (the hosting view defines them):
 //   data-action: 'setup-mode' (data-mode), 'setup-variant' (data-variant), 'setup-toggle' (data-slot),
@@ -978,13 +1111,17 @@ export function slotRow(slot, slotResult, state) // → markup of one slot row, 
 ```js
 // src/renderer/views/bosses.js
 export function filterRows(rows, filter) // → rows; filter: { state?: string, tier?: string, noKills?: boolean }
+export function panelState(state)        // → { now, expanded, inventoryTab, onTask: state.onTask?.[state.open] === true }
 export default {
   id: 'bosses', title: 'Bosses', reloadOn: ['data-status'],
   load(api, state),
   // → { list: BossListView|null, setup: SetupView|null }   setup is loaded only while state.open is set
   render(data, state),
-  // state: { now, open?: bossKey, variant?: { [bossKey]: variantId }, onTask?: { [bossKey]: true },
+  // state: { now, accountId?: string|null, open?: bossKey, onTask?: { [bossKey]: true },
   //          expanded?, inventoryTab?, filter?: { state, tier, noKills } }
+  //   accountId is the account the fields open, onTask, expanded and inventoryTab belong to. load() clears
+  //   those four when the list comes back for another account. There is no remembered variant in the view
+  //   state: the stored choice (manual.variantChoice) is what selects the variant.
   actions: { 'open-boss', 'close-boss', 'setup-mode', 'setup-variant', 'setup-toggle', 'setup-unusable',
              'setup-inventory', 'setup-on-task' },
   inputs: { 'boss-state', 'boss-tier', 'boss-no-kills' },
@@ -1003,34 +1140,37 @@ The failure modes most likely to bite a user of this stage. Each is pinned to th
 
 | # | Failure | Task | Test that must exist |
 | --- | --- | --- | --- |
-| R1 | A Slayer helmet or Black mask is picked while the account is not on a matching task, including the 66 entries the wiki leaves unmarked. | 11 | `select: Zulrah off task skips the Slayer helmet (i) in row 1 and picks it on a Zulrah task`; invariant 7 in `invariants.test.js` |
+| R1 | A Slayer helmet or Black mask is picked while the account is not on a matching task, including the 66 entries the wiki leaves unmarked; or the "I am on a Slayer task" switch of one account is still on for the next. | 11, 18 | `select: Zulrah off task skips the Slayer helmet (i) in row 1 and picks it on a Zulrah task`; invariant 7 in `invariants.test.js`, also on the synthetic table with a Black mask; `bosses view: an account switch clears the on-task switch and the open boss` |
 | R2 | A two-handed weapon is picked together with a shield. | 11 | invariant 2; `select: a two-handed pick empties the shield slot` |
 | R3 | An unresolved wiki name counts as found. | 4, 11 | `resolveName: a name that matches nothing is kind text with no ids`; `select: a text ref is never a candidate` |
-| R4 | A broken copy is picked, or an uncharged copy is picked without a warning. | 4, 11 | `ownership: a broken Dharok's platebody is found as broken, read before aliasing`; `select: an uncharged pick carries VARIANT_UNCHARGED`; invariant 9 |
+| R4 | A broken copy is picked, or an uncharged copy is picked without a warning. | 4, 11 | `ownership: a broken Dharok's platebody is found as broken, read before aliasing`; `ownership: a locked and broken Void piece without an equipment row is found as broken`; `select: an uncharged pick carries VARIANT_UNCHARGED`; invariant 9, with the `edge` bank on K'ril Tsutsaroth |
 | R5 | A wiki page changed shape: tables and bucket rows no longer line up. | 7, 8 | `parsePage: mismatched counts give bucketMismatch and bucket-only tables`; `gear-tables: a page that stops aligning keeps its last good pair and is marked stale` |
-| R6 | The bank is unknown and the app shows empty slots as if nothing was found. | 12, 15, 18 | `buildSetup: no bank section gives BANK_UNKNOWN, no slots, and Recommended still builds`; `readiness: unknown bank gives gear null and no gear caution`; `bosses view: bank unknown shows the switch to Recommended` |
-| R7 | Equipment or item-index data is missing on a first offline start. | 4, 16, 18 | `index: built without item rows it is partial and resolves equipment names`; `engines: bosses() without gear-tables lists every boss with hasSetup false and names the missing datasets`; fresh smoke pass |
+| R6 | The bank is unknown and the app shows empty slots, "not found" marks or a Grand Exchange price as if nothing was found. | 11, 12, 15, 17, 18 | `buildSetup: no bank section gives BANK_UNKNOWN, no slots, and Recommended still builds`; `buildSetup: no bank section — no inventory cell has a status, a reason or a price, in both modes`; `buildSetup: no bank section gives no variant reason`; `readiness: unknown bank gives gear null and no gear caution`; `inventoryGrid: an inventory that is not annotated shows no status mark`; `bosses view: bank unknown shows the switch to Recommended` |
+| R7 | Equipment or item-index data is missing on a first offline start, and potions the account has look missing because their pages do not resolve. | 4, 12, 16, 18 | `index: built without item rows it is partial and resolves equipment names`; `inventory: with a partial index nothing is annotated and supplyGaps is empty`; `engines: without item-index no supply caution and no inventory status`; `engines: bosses() without gear-tables lists every boss with hasSetup false and names the missing datasets`; fresh smoke pass |
 | R8 | A hostile string from wiki text reaches the page unescaped. | 6, 17, 18 | `plainText: tags in a footnote do not survive as tags`; `setupPanel: hostile note, label, item name and raw cell are escaped`; `bosses view: hostile boss name and requirement text are escaped` |
 | R9 | A boss with no gear table breaks the list or the detail. | 15, 16, 18 | `catalogue: Bryophyta has activity null`; `engines: setup() for a boss without activity answers result null`; `bosses view: a row without a setup has no setup button` |
 | R10 | An inventory that cannot be paired is attached to a gear table anyway. | 7 | `parsePage: Dagannoth Kings — four inventories whose labels match no table go to extras`; `parsePage: an unpaired inventory is never attached` |
 | R11 | Ammunition does not fit the weapon, or a blowpipe is picked for a crossbow setup. | 10, 11 | `labelHint: Vorkath "Ranged (crossbow)"`; `golden: Vorkath mid bank picks Rune crossbow, Anti-dragon shield, Ruby bolts (e)`; invariant 3 |
-| R12 | A Void, crystal, Dharok or Shayzien piece is picked without its full set. | 9, 11 | `setStatus: void without a helm of the variant's class is incomplete`; invariant 8 |
+| R12 | A Void, crystal, Dharok or Shayzien piece is picked without its full set, as a wiki pick or as a fill. | 9, 11 | `setStatus: void without a helm of the variant's class is incomplete`; `select: a piece of a set that is off is never a fill`; invariant 8, also on the synthetic table with the `edge` bank |
 | R13 | The list says "ready" with gear while the detail shows a `FILL_STAT` weapon (list and detail disagree). | 11, 15 | `summariseVariants and buildSetup pick the same items`; `readiness: GEAR_GAP when the default variant's weapon is a fill` |
 | R14 | An item in the wrong slot list (Dragon dart in an ammo list, Eye of Ayak in a shield list) is worn there. | 9, 11 | `activity: Inferno — the dart in the ammo list has slotOk false`; `golden: Doom of Mokhaiotl — wrong-slot items are never picked` |
-| R15 | A sentence is composed outside the catalogue, or shows an unfilled `{param}`. | 2, 11, 12 | `reasons: every code renders without braces`; invariants 5 and 6; `no source file contains "you do not own"` |
+| R15 | A sentence is composed outside the catalogue, shows an unfilled `{param}`, or is a catalogue sentence used for a case it is not true for. | 2, 11, 12 | `reasons: every code renders with every placeholder filled`; `reasons: a brace in a parameter value is not a fault`; invariants 5 and 6; `select: a fill is never an item of the slot's wiki list`; `select: a table condition without a note gives no SKIP_CONDITION`; `no source file contains "you do not own"` |
 | R16 | A quest the account has under another spelling is reported as missing. | 2 | `findQuestState: "Desert Treasure II" matches "Desert Treasure II - The Fallen Empire"`; `evaluateReq: a quest the section does not list is unknown, not unmet` |
-| R17 | A hiscores boss has no catalogue row, so it silently vanishes from the list. | 14 | `boss-keys: every hiscores activity from "Abyssal Sire" on has exactly one row` |
-| R18 | Selection for 71 bosses freezes the window. | 16, 19 | `engines: bosses() yields between bosses`; `engines: a second call with the same revisions rebuilds nothing`; dry-run budget |
+| R17 | A hiscores boss has no catalogue row, or its row throws while it is built, so it silently vanishes from the list. | 14, 16, 18, 19 | `boss-keys: every hiscores activity from "Abyssal Sire" on has exactly one row`; `engines: a boss whose row throws is left out and counted`; `engines: selfCheck reports a boss whose row throws and a setup whose build throws`; `bosses view: says how many bosses could not be shown`; the seeded smoke pass and the dry run fail when `errors` is above 0 |
+| R18 | Selection for 71 bosses freezes the window, or is redone every 20 seconds while nothing changed. | 16, 19 | `engines: bosses() yields between bosses`; `engines: a second call with the same data rebuilds nothing`; `engines: a new account revision with the same data rebuilds nothing`; `engines: calls made at the same time share one build`; dry-run budgets |
 | R19 | A stale wiki price or a missing price is shown as 0, or a set total is shown. | 12, 17 | `recommended: an item without a price has price null, never 0`; `setupPanel: Recommended shows no total` |
-| R20 | The user's variant choice or "I can't use this" mark is lost or leaks to another account. | 1, 16 | `accountStore: setManual keeps variantChoice per account`; `engines: chooseVariant merges into the stored map` |
+| R20 | The user's variant choice or "I can't use this" mark is lost or leaks to another account. | 1, 16, 18 | `accountStore: setManual keeps variantChoice per account`; `engines: chooseVariant merges into the stored map`; `bosses view: load never sends a remembered variant`; `bosses view: an account switch clears the on-task switch and the open boss` |
+| R21 | A requirement is reported as missing from partial knowledge of what the account holds (only the bank at the last logout is known). | 2, 15 | `evaluateReq: an item that is not found is unknown unless bank, inventory and worn items are all known`; `readiness: an access item that is not found does not lock a boss while the inventory is unknown` |
+| R22 | A sentence states an age the data does not have (a Quest Helper bank called "3 h old"). | 2, 11, 17 | `reasons: BANK_AGE refuses a file-dated source`; `buildSetup: a Quest Helper bank gives no BANK_AGE note`; `setupPanel: a file-dated bank shows the freshness chip instead of BANK_AGE` |
+| R23 | A smoke run or the dry run talks to the wiki. | 19 | `smoke: a wiki image request is answered inside the app and any other outbound request is a problem`; the seeded pass reports zero outbound requests; `dry run: is offline unless --probe is given` |
 
 ---
 
 ## 7. Tasks
 
-Nineteen tasks, in an order where each needs only earlier ones. The rule "one sitting, at most about eight source files, no mix of data curation and logic" decided the cuts; that is why there are more than sixteen. Tasks 9 to 12 build closely on each other, and so do 13 to 15.
+One preparation step (task 0, which changes nothing in the repository) and nineteen tasks, in an order where each needs only earlier ones. The rule "one sitting, at most about eight source files, no mix of data curation and logic" decided the cuts; that is why there are more than sixteen. Tasks 9 to 12 build closely on each other, and so do 13 to 15.
 
-Every task ends with the same three checks, not repeated below:
+Every task from 1 on ends with the same three checks, not repeated below:
 
 ```
 npm test            → every test file passes; the count only rises
@@ -1040,16 +1180,43 @@ git status --short  → clean after the commit
 
 `npm run package` is run in tasks 16, 18 and 19, where the bundle changes shape.
 
-In the test lists, **mid**, **early** and **late** are the three banks of §18.2 (`test/fixtures/setup/banks.json`), and a page name is the golden page of that title.
+In the test lists, **mid**, **early** and **late** are the three banks of §18.2 and **edge** is the small fourth bank of task 3 (all in `test/fixtures/setup/banks.json`), and a page name is the golden page of that title.
+
+---
+
+### Task 0 — Keep the saved data (preparation, no commit)
+
+The saved data of section 2 lies in a session scratchpad under `Temp`. Seven later tasks depend on it and none may fetch it again, so it is copied once, before anything else.
+
+**Steps**
+1. Choose a folder outside the repository and outside every `Temp` folder, for example `E:\Koding\gearscape-saved-2a` (next to the repository, not inside it). This folder is `SAVED` from now on.
+2. Copy exactly these paths from the scratchpad root of section 2 into it, keeping each relative path. Copy nothing else: the scratchpad also holds folders of other sessions' work that this plan does not need and that were not checked for account data.
+   - `review-opus2-b41c/data/`: `recpages_0.json` to `recpages_3.json`, `items_0.json` to `items_3.json`, `mon_all.json`, `fixture-banks.json`, `rl_task_names.json`, `rl_Task.java`, `ade_SlayerBuilder.java`
+   - `review-opus2-b41c/scripts/`: `lib.mjs`, `r2_parse.mjs`, `r2_model.mjs`, `r2_variant.mjs`, `r2_cells.mjs`, `r2_notes.mjs`, `an_inv.mjs`, `an_pair.mjs`, `r3_banks.mjs`
+   - `critic-9c41/receq.json`, `critic-9c41/ade/SCHEMA.md`
+   - `wiki-research-7f3a/bq/recequip_all.json`, `wiki-research-7f3a/bq/monster_vorkath.json`
+   - `wiki-research-7f3a/dl/tools_equipment.json`, `tools_equipment_aliases.json`, `tools_monsters.json`
+   - `wiki-research-7f3a/v2/mapping.json`, `wiki-research-7f3a/v2/latest.json`
+   - `progress-research-7k2/boss.wiki`, `bossing_ladder.wiki`, `mmg1.json`, `mmg2.json`, `ca_0.json`, `ca_500.json`, `quest_bucket.json`
+   - `plan-2a/data/itemsets_0.json`
+   - `rl-research-7f3a/ChatCommandsPlugin.java`
+3. Check the copy: every path above exists in `SAVED`, and the byte size of each file equals that of its source. The whole copy is about 20 MB.
+4. Nothing under the user's home `.runelite` directory is read, and no request is made.
+
+**Acceptance.** The check of step 3 passes. `git status --short` in the repository is still clean. The report states the absolute path of `SAVED`; every later task report repeats it.
+
+**If a source path is already gone.** Stop and report which one. Do not fetch it again. The user decides whether that single file may be fetched.
+
+**Commit.** None. Nothing in the repository changes.
 
 ---
 
 ### Task 1 — Stage 1 extensions (§17)
 
 **Files**
-- Modify: `src/shared/account.js`, `src/main/sync/exporter.js`, `src/main/sync/runeliteConfig.js`, `src/main/sync/accountStore.js`, `src/main/settings.js`, `src/shared/items/owned.js`, `src/renderer/views/account.js`, `src/renderer/views/bank.js`
+- Modify: `src/shared/account.js`, `src/main/sync/exporter.js`, `src/main/sync/runeliteConfig.js`, `src/main/sync/accountStore.js`, `src/main/settings.js`, `src/shared/items/owned.js`, `src/main/engines.js` (`containerSources` only), `src/renderer/views/account.js`, `src/renderer/views/bank.js`
 - Fixture: `test/fixtures/exporter-logged-in.json` (add the fields below, with invented values)
-- Test: `test/shared/account.test.js`, `test/main/sync/exporter.test.js`, `test/main/sync/runeliteConfig.test.js`, `test/main/sync/accountStore.test.js`, `test/main/sync/hiscores.test.js`, `test/main/settings.test.js`, `test/shared/items/owned.test.js`, `test/renderer/views/account.test.js`, `test/renderer/views/bank.test.js`, `test/renderer/views/samples.js`, `test/main/ipc.test.js` (the `SETTINGS` constant)
+- Test: `test/shared/account.test.js`, `test/main/sync/exporter.test.js`, `test/main/sync/runeliteConfig.test.js`, `test/main/sync/accountStore.test.js`, `test/main/sync/hiscores.test.js`, `test/main/settings.test.js`, `test/shared/items/owned.test.js`, `test/main/engines.test.js`, `test/renderer/views/account.test.js`, `test/renderer/views/bank.test.js`, `test/renderer/views/samples.js`, `test/main/ipc.test.js` (the `SETTINGS` constant)
 
 **Interfaces**
 - Consumes: nothing new.
@@ -1063,7 +1230,7 @@ In the test lists, **mid**, **early** and **late** are the three banks of §18.2
 5. (§17.3) `emptyAccount` creates the three new manual fields. `cleanManual` accepts them with the limits of 5.1 and drops anything malformed without touching what is stored; a patch replaces a whole field, as it does today. `revive` fills the fields a stored file lacks. `absorb` unions `unusable` and lets the hash account's entries win in the two maps.
 6. (§17.3) `DEFAULT_SETTINGS` gains `setupMode: 'bank'` (valid: `'bank'`, `'recommended'`) and `slayerAutoOpen: true` (valid: a boolean).
 7. (§17.4) `ownedCounts(account)` as in 5.1.
-8. (§17.5) `buildOwnedPool` reads the `storage` section as a fourth location, `'storage'`. `complete` is unchanged. The Bank view labels the location "Storage".
+8. (§17.5) `buildOwnedPool` reads the `storage` section as a fourth location, `'storage'`. `complete` is unchanged, and `poolComplete(account)` gives the same answer without an item index. `containerSources` in `src/main/engines.js` lists the storage section after the three containers when the account has one, so `BankView.sources` carries its source and capture time; storage takes no part in `complete`. The Bank view labels the location "Storage" and the source chip "Storage" (`CONTAINER_LABELS`), so the chip row shows where the storage items came from and how old they are. The notices are unchanged: they are about bank, inventory and worn gear only.
 9. (§17.6, §13.6) `parseHiscores` already keeps every ranked activity by name; a test pins that `Collections Logged` is kept. The Account view shows, in the kill-count card and only when that activity is known, the line "Collections logged: N" and under it the sentence "The items in your collection log are not available from RuneLite files or the hiscores; only the total is shown."
 10. The dataset changes of §17.6 are task 8.
 
@@ -1088,9 +1255,12 @@ In the test lists, **mid**, **early** and **late** are the three banks of §18.2
 - `owned: ownedCounts counts a manual id as one only when no section holds it`.
 - `owned: ownedCounts skips entries without a positive id and quantity` and `… is empty for an account without sections`.
 - `owned: the pool lists a storage item with the location storage and stays complete`.
+- `owned: poolComplete needs bank, inventory and worn items and ignores storage` — all three → `true`; bank only → `false`; bank and storage → `false`.
+- `engines: the bank view names the storage section as a source` — an account with bank and storage sections → `sources` has both with their `source` and `at`; `complete` is as without storage.
 - `hiscores: keeps Collections Logged when ranked` (build the row inline if the fixture's is unranked).
 - `account view: shows the collection-log total with its sentence` and `… says nothing about the collection log when the activity is unknown`.
 - `bank view: tags an item kept in storage`.
+- `bank view: shows the freshness chip of the storage section, labelled "Storage"` and `… a storage section does not hide the "Bank unknown" notice` (sources with storage only).
 
 **Acceptance.** The three checks. `grep -rn "slayerAutoOpen" src` finds only `src/main/settings.js`.
 
@@ -1106,14 +1276,16 @@ In the test lists, **mid**, **early** and **late** are the three banks of §18.2
 - Test: `test/shared/setup/reasons.test.js`, `test/shared/requirements/evaluate.test.js`, `test/shared/sources.test.js`, `test/shared/format.test.js`
 
 **Interfaces**
-- Consumes: `SKILL_KEYS`, `xpForLevel` (`src/shared/skills.js`), `combatLevel` (`src/shared/combat.js`), `sectionValue` (`src/shared/account.js`), `formatGp`, `formatNumber`.
+- Consumes: `SKILL_KEYS`, `xpForLevel` (`src/shared/skills.js`), `combatLevel` (`src/shared/combat.js`), `sectionValue`, `FILE_DATED_SOURCES` (`src/shared/account.js`), `formatGp`, `formatNumber`.
 - Produces: contracts 5.2, 5.3, 5.4.
+- Questions for the user this task touches: Q1 (`BANK_AGE`) and Q2 (item requirements). The task builds the defaults and its report repeats both questions.
 
 **Behaviour — reasons (§9)**
 1. The catalogue holds every code of §9.1 to §9.8, including those only later stages emit. Provenance and severity are the table columns. `FILL_DPS` is listed but `reason('FILL_DPS')` throws.
 2. Sentences are copied from §9 word for word, including the typographic quotes “ ” in `SKIP_CONDITION`, `INV_UNRESOLVED` and `SLAYER_UNKNOWN_TASK`. Variants are chosen by the parameter named in 5.3 (`basis`, `why`, `strength`, `state`, `rule`, `kind`, `status`, `found`) and by the presence of optional parameters (`betterNotFound`, `price`, `pb`, `have`).
-3. `reasonSentence` fills parameters as plain text. It formats: lists with ", "; `BANK_AGE.at` as `formatDuration(now - at)` and `source` as `sourceLabel(source)`; `PAGE_STALE.at` with `formatDay`; `INV_MISSING.price` and `GP_GUIDE.gp` with `formatGp`; `EXPERIENCE.kc` with `formatNumber` and `pb` with `formatSeconds`. It never escapes and never returns markup: escaping is the `html` tag's job.
-4. `checkReason` reports: unknown code, missing required parameter, unlisted parameter, provenance or severity that differs from the catalogue, a sentence that still contains `{` or `}`, a sentence that contains "you do not own" or "you don't own".
+3. `reasonSentence` fills parameters as plain text, in one pass over the placeholders of the code's own sentence; a value that was inserted is never scanned again. It formats: lists with ", "; `BANK_AGE.at` as `formatDuration(now - at)` and `source` as `sourceLabel(source)`; `PAGE_STALE.at` with `formatDay`; `INV_MISSING.price` and `GP_GUIDE.gp` with `formatGp`; `EXPERIENCE.kc` with `formatNumber` and `pb` with `formatSeconds`. It never escapes and never returns markup: escaping is the `html` tag's job.
+4. `checkReason` reports: unknown code, missing required parameter, unlisted parameter, provenance or severity that differs from the catalogue, a placeholder of the code's sentence that has no value, a sentence that contains "you do not own" or "you don't own". It does not look for braces in the finished sentence: wiki text may hold one (three saved gear cells carry a stray brace; task 6 drops those, but a footnote or a remark can hold another), and such a brace is text, not an unfilled parameter.
+4a. (D25, Q1) `reason('BANK_AGE', { source, at })` throws a `RangeError` when `source` is one of `FILE_DATED_SOURCES` (`src/shared/account.js`). The sentence "… {age} old" is true only for a source that dates its data by capture. If the user answers Q1 with a yes, this rule is replaced by a second sentence variant chosen by `FILE_DATED_SOURCES`, and the tests of this point change with it. Two other places follow the answer, both marked D25: the `BANK_AGE` note of task 11 (then emitted for every source) and the freshness chip of task 17 (then dropped from the panel).
 5. `formatDuration`: under 60 s `<1 min`; under 60 min `N min`; under 24 h `N h`; else `N d`; floors. A negative age is `<1 min`.
 
 **Behaviour — requirements (base §9.1, D10, D16)**
@@ -1123,8 +1295,8 @@ In the test lists, **mid**, **early** and **late** are the three banks of §18.2
    - `quest`: `findQuestState`. `completed` is met by `FINISHED`; `started` by `IN_PROGRESS` or `FINISHED`. A state found and lower → `unmet`. No state found → `unknown`.
    - `diary`: `findDiary`, then the tier's boolean. Area not found → `unknown`.
    - `kc`: `ctx.kcOf(boss)`; `null` → `unknown`.
-   - `item`: `ctx.counts` `null` → `unknown`; any id with a quantity above 0 → `met`; else `unmet`. A requirement whose `anyOf` is empty → `unknown`.
-   - `gp`: coins (995) plus 1,000 per platinum token (13204) from `ctx.counts`.
+   - `item` (D24): any id of `anyOf` with a quantity above 0 in `ctx.counts` → `met`, whichever container it was seen in. None found: `unmet` when `ctx.complete` (bank, inventory and worn items are all known), else `unknown`. A requirement whose `anyOf` is empty → `unknown`. Finding is positive knowledge and needs no complete pool; not finding says something only when every container was looked at.
+   - `gp` (D24): coins (995) plus 1,000 per platinum token (13204) from `ctx.counts`. Enough → `met`. Not enough: `unmet` when `ctx.complete`, else `unknown`.
    - `unlock`: `account.manual.unlocks[id]`: `true` → `met`, `false` → `unmet`, absent → `unknown`.
    - `slayerTask`: `ctx.onTaskFor(monsters)`: `true` → `met`, `false` → `unmet`, `'unknown'` → `unknown`.
    - `manual`: `account.manual.unlocks['manual:' + text]` by the `unlock` rule.
@@ -1136,21 +1308,23 @@ In the test lists, **mid**, **early** and **late** are the three banks of §18.2
 **Tests to write first — reasons**
 - `reasons: the catalogue has exactly the codes of §9` — pin the sorted list of codes (count them from §9; the test holds the list).
 - `reasons: every code has a provenance and a severity from the allowed sets`.
-- `reasons: every code renders without braces` — an `it.each` with one row per sentence variant of §9, each row `[code, params, expected sentence]`, expected strings typed from §9. It must include at least:
+- `reasons: every code renders with every placeholder filled` — an `it.each` with one row per sentence variant of §9, each row `[code, params, expected sentence]`, expected strings typed from §9; for each row `checkReason` returns `[]`. It must include at least:
   - `WIKI_TOP`, `{}` → `The wiki's first choice for this slot.`
   - `WIKI_RANK`, `{ row: 3, of: 5, tier: 2, betterNotFound: ['Torva full helm', 'Neitiznot faceguard'] }` → `Wiki choice 3 of 5 for this slot. Not found in your synced bank: Torva full helm, Neitiznot faceguard. It is preference 2 within that row.`
   - `WIKI_RANK`, `{ row: 2, of: 5, tier: 1 }` → `Wiki choice 2 of 5 for this slot.`
   - `KEEP_EMPTY`, `{ why: 'twoHanded', weapon: 'Toxic blowpipe' }` → `Empty: Toxic blowpipe is two-handed.`
   - `SKIP_NOT_ON_TASK` in its three states.
-  - `BANK_AGE`, `{ source: 'questhelper', at: NOW - 3 h }` with `now: NOW` → `Bank data: Quest Helper (last logout), 3 h old.`
+  - `BANK_AGE`, `{ source: 'exporter', at: NOW - 3 h }` with `now: NOW` → `Bank data: Account Data Exporter, 3 h old.` (No row pins the sentence for `questhelper`: see the next two tests.)
   - `INV_MISSING`, `{ item: 'Shark', price: 1250000 }` → `Shark was not found in your synced bank. Grand Exchange price: about 1.25M.` and without a price the first sentence alone.
   - `EXPERIENCE`, `{ kc: 212, pb: 139.2 }` → `Kill count 212. Best time 2:19.2.`
   - `MISSING_REQUIRED` in both strengths, `REQ_MISSING` with and without `have`, `KIT_ITEM` for both values of `found`.
 - `reasons: reason() rejects an unknown code, a missing parameter, an empty list and an unlisted parameter`.
 - `reasons: reason('FILL_DPS') throws`.
+- `reasons: BANK_AGE refuses a file-dated source` — `reason('BANK_AGE', { source: 'questhelper', at })` and `{ source: 'runelite', at }` throw a `RangeError`; `exporter` does not. The test iterates over `FILE_DATED_SOURCES`.
 - `reasons: MISSING_REQUIRED blocks only when required`.
 - `reasons: a parameter is inserted as plain text` — `NOTE_WIKI` with the `HOSTILE` string of `samples.js` → the sentence contains the string unchanged.
-- `reasons: checkReason accepts what reason() builds and reports a tampered reason`.
+- `reasons: a brace in a parameter value is not a fault` — `NOTE_WIKI { text: 'or: }' }`, `SKIP_CONDITION { item: 'Echo boots', text: '{' }` and `NOTE_WIKI { text: 'see {item}' }` → the sentences hold the text unchanged and `checkReason` returns `[]`.
+- `reasons: checkReason accepts what reason() builds and reports a tampered reason` — among the tampered ones: a required parameter deleted after `reason()` built it → the problem names the placeholder.
 - `reasons: no sentence says "you do not own"` — over every row of the table above.
 - `format: formatDuration`, `formatSeconds` (`75 → '1:15'`, `139.2 → '2:19.2'`, `3725 → '62:05'`), `formatDay` (`Date.UTC(2026, 9, 13) → '2026-10-13'`), each with a dash for `null`.
 - `sources: sourceLabel` — the four known sources, an unknown string, a non-string.
@@ -1162,7 +1336,9 @@ In the test lists, **mid**, **early** and **late** are the three banks of §18.2
 - `evaluateReq: a quest the section does not list is unknown, not unmet`.
 - `findQuestState: "Desert Treasure II" matches "Desert Treasure II - The Fallen Empire"`; `… "Ides of milk" matches "The Ides of Milk"`; `… two candidates with the same prefix give null`; `… falls back to manual.quests`.
 - `evaluateReq: diary by area and tier; "Kourend and Kebos" matches "Kourend & Kebos"`.
-- `evaluateReq: item is unknown without a bank, met when any id is held, unmet otherwise`.
+- `evaluateReq: an item that is held is met, whatever else is known` — bank only, the id in the bank → `met`; no bank, the id in the inventory → `met`.
+- `evaluateReq: an item that is not found is unknown unless bank, inventory and worn items are all known` — bank only (`complete: false`) → `unknown`; all three known (`complete: true`) → `unmet`; no container at all → `unknown`; an empty `anyOf` → `unknown`.
+- `evaluateReq: gp follows the same rule` — enough coins → `met`; short with `complete: true` → `unmet`; short with `complete: false` → `unknown`; a platinum token counts 1,000.
 - `evaluateReq: kc and slayerTask use the callbacks; null and 'unknown' are unknown`.
 - `evaluateReq: manual is unknown until the user ticked it`.
 - `evaluateReq: ca and qp are unknown`.
@@ -1184,12 +1360,14 @@ In the test lists, **mid**, **early** and **late** are the three banks of §18.2
 - Test: `test/shared/setup/fixtures.test.js`
 
 **Interfaces**
-- Consumes: the saved data of section 2.
+- Consumes: the saved data of section 2, from the stable copy of task 0.
 - Produces:
 
 ```js
 // scripts/data/saved.mjs
-export function savedRoot(argv)   // → the value after --saved; throws with a usage line when absent
+export function savedRoot(argv)   // → the value after --saved; throws with a usage line when absent and when the
+                                  //   path contains ".runelite". Prints one warning line when a folder of the path
+                                  //   is named Temp or tmp: the stable copy of task 0 is meant, not the scratchpad.
 export function loadSaved(root)
 // → { pages: Map<title, { title, timestamp, content }>,          155 pages
 //     bucketRows: [{ page_name, page_name_sub, json }],          477, from critic-9c41/receq.json
@@ -1202,13 +1380,14 @@ export function loadSaved(root)
 export const GOLDEN            // the 12 page titles of §18.1
 export function rawPage(title) // → { title, revid, timestamp, content }
 export function rawBucketRows(title)   // → raw rows; all 53 without an argument
-export function weaponLists()  // → [{ page_name, style, weapon: [cell], '2h': [cell] }]
+export function weaponLists()  // → [{ page_name, style, weapon: [cell], '2h': [cell] }]; from task 7 on also tabLabel: string|null
 export function rawItemRows(), equipment(), aliases(), rawMapping(), rawLatest(), rawMonsterRows()
 export function bossWikitext(), ladderWikitext(), rawMoneyMaking(), rawCombatAchievements(), questNames()
-export function bank(name)     // → [{ id, qty }] for 'early' | 'mid' | 'late'
-export function accountWith({ bank, inventory, equipment, skills, quests, slayer, ca, activities, manual })
+export function bank(name)     // → [{ id, qty }] for 'early' | 'mid' | 'late' | 'edge'
+export function accountWith({ bank, inventory, equipment, skills, quests, slayer, ca, activities, manual }, { bankSource } = {})
 // → an Account named 'Test Main' with the given section values (a missing key = a missing section),
-//   every section dated FIXTURE_NOW - 3 h with source 'exporter'
+//   every section dated FIXTURE_NOW - 3 h with source 'exporter'; bankSource: 'questhelper' gives the bank that source.
+//   A test that needs a complete owned pool passes inventory: [] and equipment: [] next to the bank.
 export const FIXTURE_NOW       // Date.UTC(2026, 9, 13, 12, 0, 0)
 ```
 
@@ -1216,7 +1395,7 @@ export const FIXTURE_NOW       // Date.UTC(2026, 9, 13, 12, 0, 0)
 1. `saved.mjs` is the only file that knows the paths of section 2. It reads; it never writes.
 2. Golden pages: the 12 titles of §18.1. Each is written whole to `test/fixtures/setup/pages/<slug>.json` as `{ title, revid: null, timestamp, content }`, where slug is the title in lower case with every run of characters outside `a-z0-9` turned into `-`.
 3. `bucket-rows.json`: the raw bucket rows of the 12 pages, in bucket order, one row per line.
-4. `weapon-lists.json`: one entry per bucket row that has a `weapon` or `2h` list (435), `{ page_name, style, weapon, "2h" }`. Each cell is reduced: every item token is kept as `[[File:<F>|link=<L>]]`, the text between tokens is kept, strip markers and all tags except `<br>` are removed. The reduction must not change which names a cell holds or how they are separated; task 6 adds the test that proves it.
+4. `weapon-lists.json`: one entry per bucket row that has a `weapon` or `2h` list (435), `{ page_name, style, weapon, "2h" }`. Each cell is reduced: every item token is kept as `[[File:<F>|link=<L>]]`, the text between tokens is kept, strip markers and all tags except `<br>` are removed. The reduction must not change which names a cell holds or how they are separated; task 6 adds the test that proves it. Task 7, which brings the page parser, adds each table's `tabLabel` to its entry: the label hint of task 10 reads the tab label as well as the style, and 8 of the 20 tables it fires on are found through the tab label alone.
 5. Names to keep. Collected in lower case with `_` as a space and a `#anchor` cut off:
    a. every `link=` target and every plain `[[Target|` link in the bucket cells of the 12 pages;
    b. every `link=` target of `weapon-lists.json`;
@@ -1226,7 +1405,15 @@ export const FIXTURE_NOW       // Date.UTC(2026, 9, 13, 12, 0, 0)
 7. `equipment.json`: every `equipment.json` row whose id is in a kept item row or a bank, and every row that shares its `name` with one of those (so all versions of an item are present). `aliases.json`: every alias whose key or target is a kept equipment id; a target that has a row is added to `equipment.json`.
 8. `mapping.json` and `latest.json`: the rows of the kept ids, in the API's shape (`latest.json` is `{ "data": { … } }`).
 9. `monster-rows.json`: the raw `infobox_monster` rows of the pages in a constant `MONSTER_PAGES` of the cutter: Vorkath, Zulrah, K'ril Tsutsaroth, Dagannoth Prime, Dagannoth Rex, Dagannoth Supreme, TzKal-Zuk, TzTok-Jad, Doom of Mokhaiotl, Sol Heredit, Yama, Great Olm, Bryophyta, Obor, Dusk, Dawn, Kraken, Cave kraken, Abyssal Sire, Abyssal demon, Blue dragon, Gargoyle. The saved bucket has no `attribute` field, so the cutter adds `attribute` to each row from `tools_monsters.json` by name and version, and the README says so.
-10. `boss.wiki.txt` and `ladder.wiki.txt`: whole. `money-making.json`: rows reduced to `{ page_name, value }`, all 642. `combat-achievements.json`: all 655 rows reduced to `{ name, tier, monster, id }`. `quests.json`: the 232 quest names. `banks.json`: the three banks as saved.
+10. `boss.wiki.txt` and `ladder.wiki.txt`: whole. `money-making.json`: rows reduced to `{ page_name, value }`, all 642. `combat-achievements.json`: all 655 rows reduced to `{ name, tier, monster, id }`. `quests.json`: the 232 quest names. `banks.json`: the three banks as saved, and the fourth bank `edge` of rule 10a.
+10a. (D35) The bank `edge` exists so that the invariants about task headgear, sets and broken items are tested on something. It is a constant `EDGE_BANK` of the cutter, written as `equipment.json` name and version (or as an id where the item has no equipment row); the cutter turns each line into an id through the saved `equipment.json` and fails on a line that does not resolve to exactly one id. The ids in brackets were read from the saved data on 2026-10-13 and are what the cutter must arrive at:
+    - Black mask (i), version "(10)" [11774] — task headgear that is not a Slayer helmet;
+    - Dharok's helm, version "Undamaged" [4716] and Dharok's platebody, version "0" [4896] — an incomplete Dharok set with one broken piece;
+    - Shayzien helm (5) [13379], Shayzien body (5) [13381], Shayzien greaves (5) [13380] — three of the five pieces;
+    - Karil's leathertop, version "0" [4944] — a broken copy of an item the K'ril Tsutsaroth tables list;
+    - by id 33480, "Elite void top (l) (broken)" — a broken copy that has no equipment row and no alias (D26);
+    - Abyssal whip [4151], Rune kiteshield [1201], Shark 50 [385], Prayer potion(4) 5 [2434], Coins 100,000 [995].
+    Every quantity not given is 1. The names go into `setup-extra-names.json` and the id 33480 into its `ids`, so the slices hold their rows.
 11. `README.md`: what each file is, the fetch dates (page timestamps; buckets 2026-10-12 and 2026-10-13), "Content from the OSRS Wiki, CC BY-NC-SA 3.0", the command that re-cuts, and the note of rule 9.
 12. The cutter is deterministic: rows in a stable order, running it twice changes no byte. It prints one line of counts per file and the total size.
 13. No fixture names a real player. The account builder uses "Test Main".
@@ -1256,9 +1443,11 @@ export const FIXTURE_NOW       // Date.UTC(2026, 9, 13, 12, 0, 0)
 - `fixtures: weapon lists cover 435 tables`.
 - `fixtures: the anchor items are present` — ids 4151 "Abyssal whip", 385 "Shark", 2434 "Prayer potion(4)" in `item-rows.json`.
 - `fixtures: every bank item has an item row or an equipment row`.
-- `fixtures: the three banks have the sizes of the saved file` — pin the three item counts read from `banks.json`.
-- `fixtures: the folder stays under 2.5 MB`.
-- `data.js: accountWith leaves out the sections it was not given`.
+- `fixtures: the three banks have the sizes of the saved file` — 49, 77 and 86 items for early, mid and late (counted in the saved file on 2026-10-13).
+- `fixtures: the edge bank holds the thirteen ids of rule 10a` — pin the ids; the bank holds no Slayer helmet, no fourth Shayzien piece and no undamaged Dharok's platebody.
+- The test `fixtures: every bank item has an item row or an equipment row` covers `edge` too; a further assertion pins that id 33480 has an item row, no equipment row and no alias.
+- `fixtures: the folder stays under 3 MB` (D18; the measured size after this task is about 2.2 MB — the task report states the real figure).
+- `data.js: accountWith leaves out the sections it was not given` and `… gives the bank the source it was asked for`.
 
 **Acceptance.** `node scripts/fixtures/cut-setup-fixtures.mjs --saved "<SAVED>"` prints its counts and exits 0; a second run leaves `git status` unchanged. The three checks.
 
@@ -1282,8 +1471,9 @@ export const FIXTURE_NOW       // Date.UTC(2026, 9, 13, 12, 0, 0)
 2. (§6.1) An id claimed by more than one row goes to the row with `isDefault`, else to the first by `sub`; each such id counts once in `collisions`.
 3. (§6.1) `idsOfName` and `idsOfPage` are one-to-many on purpose and compare in lower case. A dose row is one whose `anchor` matches `^\d+ dose$`; `dose(id)` is that number.
 4. (§6.2 step 4) `family(id)`: every id of the id's page, plus every id that the alias map sends to one of those, directly or through a chain of at most 8 hops.
-5. (§3.3 failure) Without `itemRows` the index is `partial`: names come from `equipment.json` (every version of a name) and from the mapping; a "page" is then a name.
-6. (§6.3) `equipmentRow(id)` never follows an alias. `equipmentFor(id)` does. Variant class is read with `equipmentRow`.
+5. (§3.3 failure) Without `itemRows` the index is `partial`: names come from `equipment.json` (every version of a name) and from the mapping; a "page" is then a name. A partial index is good enough to resolve gear names that are equipment names. It is not good enough for inventories: an item page such as "Prayer potion", "Super restore" or "Anti-venom+" resolves to no id, because the mapping only has the dosed names. Every consumer that works with item pages therefore checks `index.partial` first: inventories are not annotated and `supplyGaps` is empty (D23, tasks 12, 15 and 16).
+6. (§6.3) `equipmentRow(id)` never follows an alias. `equipmentFor(id)` does, and for an id that has neither an own row nor an alias it answers with the row of `pageBaseId(id)` (D26): another id of the same item page that has a row or an alias, a usable one before any other, the default version before the rest. The page's default id is not enough as a rule: the default of the page "Graceful hood" is the inventory id 11850, which is itself the id without a row. Variant class is read with `versionClass(id)`: from the id's own row when it has one, else from its item-index anchor.
+6a. (finding 17) `equipmentIdsOfName(name)` and `aliasesOf(id)` exist because the curated tables are written with `equipment.json` names: condition rows, sets and the powered-staff order are resolved through them, never through `idsOfName`, which looks at wiki item names.
 7. (§6.4) `resolveGroups`: `members` → every equipment id whose name equals a member, whatever its version; `rule` → every row whose name ends with `nameEndsWith` and whose version is in `versions`; `bySlot` → the list for the table slot, and for a slot the group has no list for, no ids. Each of a group's `names` is a key, in lower case, with its `#anchor` when it has one. A member that matches no row, and a rule that matches none, are `problems`.
 8. (§6.2) `resolveName`:
    1. Normalise: `_` to space, trim, collapse spaces. Split off `#anchor`.
@@ -1294,8 +1484,9 @@ export const FIXTURE_NOW       // Date.UTC(2026, 9, 13, 12, 0, 0)
    6. `slotOk`: `true` for `tableSlot` `null` and `'special'`; otherwise `true` when at least one of `itemIds` has an `equipmentFor` row whose slot is the table slot (`'twoHanded'` counts as `'weapon'`). A `text` ref has `slotOk: false`.
    Wiki names are never compared with `equipment.json` names.
 9. (D11) `resolveItemSets` resolves the set name with `idsOfName` and each piece to `displayId` of its page; a set or piece that does not resolve leaves the set out. `expandItemSets` adds, for every held set item, its quantity to each piece and records `viaSet`.
-10. (§6.3) `variantClass`: version `Broken` or `0` → `broken`; `Uncharged`, `Empty`, `Inactive`, `Unlit` → `uncharged`; `25`, `50`, `75`, `100` → `degraded`; anything else, `Locked` and `''` included, and a missing row → `usable`.
-11. (§6.3) `createOwnership`: `bankKnown` is true only when the account has a bank section. Counts are `ownedCounts` after set expansion. `find(ref)` follows the order of 5.5 and returns `null` when nothing of `ref.itemIds` is held. `marked(id)` is true when the id or any id of its family is in `manual.unusable`; a marked item is still returned by `find`, with `marked: true`, so the caller can say why it was passed over.
+10. (§6.3) `variantClass(row)`: version `Broken` or `0` → `broken`; `Uncharged`, `Empty`, `Inactive`, `Unlit` → `uncharged`; `25`, `50`, `75`, `100` → `degraded`; anything else, `Locked` and `''` included, and a missing row → `usable`.
+10a. (D26) `index.versionClass(id)` is what selection uses. With an own equipment row it is `variantClass` of that row. Without one it reads the anchor of the id's item-index row: the whole word "broken" or "mangled" in any case → `broken`; `Inactive`, `Uncharged`, `Empty`, `Unlit` → `uncharged`; else `usable`. On the saved data 248 ids on equipment pages have neither a row nor an alias. Two kinds matter: the "(l) (broken)" and "(l) (mangled)" versions (Void pieces 33464 to 33494, Fighter torso 33520 and 33522, Infernal cape 33500 and 33502), which must be broken; and the ids a bank really holds for items whose only equipment row is the worn id (Graceful hood 11850 against the row 11851, Max cape 13280 against 13342, Boots of lightness 88 against 89), which must stay usable and wearable. That is why such an id is not simply treated as not wearable.
+11. (§6.3) `createOwnership`: `bankKnown` is true only when the account has a bank section. `poolComplete` is `poolComplete(account)`. `counts` are `ownedCounts` after set expansion. `find(ref)` follows the order of 5.5 (an unmarked id first, then the class, then an id with a row or an alias, then quantity, then the lower id) and returns `null` when nothing of `ref.itemIds` is held. `marked(id)` is true when the id or any id of its family is in `manual.unusable`. A marked item is returned by `find` with `marked: true` only when no unmarked id of the ref is held, so the caller can say why it was passed over; a group with one marked member is still found through another member.
 
 **Tests to write first**
 - `normaliseItemRows: drops non-numeric ids and rows without an id` — inline rows with `N/A`, `hist22722`, two ids, no id → counts.
@@ -1306,6 +1497,11 @@ export const FIXTURE_NOW       // Date.UTC(2026, 9, 13, 12, 0, 0)
 - `index: collisions keep the default version` — inline.
 - `index: built without item rows it is partial and resolves equipment names` — `partial === true`, `idsOfName('abyssal whip')` contains 4151.
 - `index: equipmentRow does not follow aliases, equipmentFor does` — id 4896 (Dharok's platebody, version `0`, aliased to 4720): `equipmentRow(4896).version === '0'`.
+- `index: an id without a row or an alias takes slot and stats from its page` — id 33480 (Elite void top (l) (broken)): `equipmentRow(33480) === null`, `equipmentFor(33480).slot === 'body'`, `pageBaseId(33480) === 13072`; `pageBaseId(4151) === null`.
+- `index: the page base is found when the page's default id is the one without a row` — Graceful hood: `pageBaseId(11850) === 11851`, `equipmentFor(11850).slot === 'head'`, `versionClass(11850) === 'usable'` (add "Graceful hood" to `setup-extra-names.json` if the slice lacks the page).
+- `index: versionClass reads the own row, else the anchor` — 4896 → `broken` (row version `0`); 33480 → `broken` (anchor "Locked and broken"); an inline id with the anchor "Inventory" and no row → `usable`; an inline id with the anchor "Inactive" and no row → `uncharged`; an id the index does not know → `usable`.
+- `index: equipmentIdsOfName gives every version of an equipment name` — "Dharok's platebody" → the six ids 4720, 4892 to 4896; "Ring of suffering (ri)" (a wiki name, not an equipment name) → `[]`.
+- `index: aliasesOf follows chains` — inline: `30 → 20`, `20 → 10` → `aliasesOf(10)` holds 20 and 30.
 - `resolveGroups: members take every version of a name`; `… a rule takes rows by ending and version`; `… bySlot answers per table slot` (body list in a body slot, nothing in a ring slot); `… an unknown member is a problem`.
 - `resolveName: the three names of §6.2 resolve by id` — "Ring of suffering (ri)" contains 20657; "Ranging cape(t)" contains 9757; "Dragon dagger(p++)" contains 5698.
 - `resolveName: underscores and case do not matter` — `abyssal_whip` → 4151.
@@ -1317,8 +1513,12 @@ export const FIXTURE_NOW       // Date.UTC(2026, 9, 13, 12, 0, 0)
 - `ownership: finds a held item` — mid bank, ref of "Abyssal whip" → `ownedId 4151`, `cls 'usable'`.
 - `ownership: a broken Dharok's platebody is found as broken, read before aliasing` — bank `[{ id: 4896, qty: 1 }]` → `cls 'broken'`, `version '0'`.
 - `ownership: an empty blowpipe is uncharged` — id 12924.
-- `ownership: prefers usable over uncharged over broken, then the higher quantity, then the lower id`.
+- `ownership: prefers usable over uncharged over broken, then an id with a row, then the higher quantity, then the lower id`.
+- `ownership: a locked and broken Void piece without an equipment row is found as broken` — the `edge` bank, ref of "Elite void top" → `ownedId 33480`, `cls 'broken'`, `version 'Locked and broken'`.
+- `ownership: a usable copy with a row wins over a copy without one` — bank `[{ id: 13072 }, { id: 33480 }]` → `ownedId 13072`.
 - `ownership: a marked item is found with marked true` — `manual.unusable: [4151]`.
+- `ownership: an unmarked member of a group wins over a marked one` — a hand-made ref whose `itemIds` are two different items of the mid bank, the first marked and held in the higher quantity → the second is found, `marked false`; with both marked the first is found, `marked true`.
+- `ownership: poolComplete and counts are exposed` — bank only → `poolComplete false`; the three containers → `true`; `counts` holds the pieces of a held set item.
 - `ownership: a Grand Exchange set counts as its pieces` — bank `[{ id: 12877, qty: 1 }]`, ref of "Dharok's helm" → `viaSet 12877`, `bankId 12877`.
 - `ownership: the bank is unknown without a bank section, even with an inventory`.
 - `ownership: weapons() and inSlot() list held ids by slot` — mid bank: `weapons()` contains 4151 and 12926.
@@ -1358,13 +1558,14 @@ Data curation. No selection logic.
    - variant rules: words are non-empty and lower case; an enabled rule's quest is in `questNames`.
    - staff order: every name has an equipment row of category `Powered Staff`.
    - classes: ids unique; every page has at least one id in the index; every placeholder and fallback points at a class; `onlyMembers` are pages of the target class.
-   - item sets: the set and every piece resolve.
-6. `validate-curated.mjs --saved <dir>` builds the index from the full saved data, runs the six validators, prints each problem on its own line and `N problems` last, and exits non-zero when N is above 0. It then prints, for information, the wiki names in the 477 gear tables that resolve neither to an item nor to a group, with their mention counts and first page (§6.5).
+   - item sets: with `complete: true` the set and every piece of every row resolve. With `complete: false` only the rows whose set item the given index holds are checked, each of them in full (a set item in the slice with a piece missing from it is a problem); a row whose set item the slice lacks is skipped. Shapes are checked for every row either way.
+6. `validate-curated.mjs --saved <dir>` builds the index from the full saved data, runs the six validators (`validateItemSets` with `complete: true`), prints each problem on its own line and `N problems` last, and exits non-zero when N is above 0. It prints nothing about gear-table names: listing the wiki names that resolve to nothing needs the cell parser of task 6 and is done by `check-parsers.mjs` in task 7.
 7. A rule of `variant-rules.json` whose quest the saved quest list lacks is set to `enabled: false` by hand, with a comment in the commit message.
-8. Append to `setup-extra-names.json` every name the six tables use, re-run the cutter, and commit the grown slices.
+8. Append to `setup-extra-names.json` every name that `wiki-groups.json`, `item-conditions.json`, `powered-staff-order.json` and `consumable-classes.json` use. Of `item-sets.json` append only the sets the tests name: Dharok's armour set (already there from task 3) with its four pieces, and one further set of the implementer's choice with its pieces. The table has about 130 sets with 560 distinct piece names; putting all of them into the slices would add about 0.3 MB for nothing a test reads. Re-run the cutter and commit the grown slices.
 
 **Tests to write first**
-- `curated: every table is sound against the fixture slices` — each of the six validators returns `[]` for the real table and the fixture data.
+- `curated: every table is sound against the fixture slices` — each of the six validators returns `[]` for the real table and the fixture data; `validateItemSets` runs with `complete: false`.
+- `curated: validateItemSets checks only the sets the slice holds unless complete` — the real table with the fixture index: `complete: false` → `[]`; `complete: true` → at least one problem, naming a set the slice lacks; an inline row whose set item is in the slice and one piece is not → a problem with `complete: false` too.
 - `curated: each validator reports a planted fault` — one inline bad table per validator: a member "Ancient blesing"; a spelling in two groups; a seventh set id; a staff of category `Staff`; a class page "Mantra ray"; a fallback to a class that does not exist; an item set with an unknown piece; an enabled rule for a quest that is not in the list.
 - `curated: wiki-groups has the 29 rows of §6.4` — pin the count and the `names` of five rows (God blessing, Blessed chaps, God capes#Imbuing, Barrows equipment, Cape of Accomplishment (t)).
 - `curated: the six blessings are the members of God blessing`.
@@ -1382,7 +1583,7 @@ node scripts/data/build-item-sets.mjs --saved "<SAVED>"     → "N sets written,
 node scripts/data/validate-curated.mjs --saved "<SAVED>"    → "0 problems", exit code 0
 node scripts/fixtures/cut-setup-fixtures.mjs --saved "<SAVED>"
 ```
-Then the three checks. The report lists the unresolved wiki names the validator printed.
+Then the three checks. The report states the size of `test/fixtures/setup/` after the re-cut.
 
 **Commit.** `data: add the curated item tables and their validator`
 
@@ -1409,7 +1610,7 @@ Then the three checks. The report lists the unresolved wiki names the validator 
 6. Item token: `[[File:F|…|link=L]]`, optionally inside `<span class="plink-template">…</span>`, optionally followed by `[[L|text]]`. `wikiName` is L with `_` as space, trimmed; `file` is F.
 7. Text between tokens: each strip marker (`'"`UNIQ--…-QINU`"'`) becomes one footnote placeholder; `<br>` in any spelling (`<br>`, `<br/>`, `<br />`, `</br>`) becomes a line break; other tags are removed; entities decoded; quote marks removed.
 8. Annotations: parenthesised groups (one level of nesting allowed) and the bare tags `POH`, `POH*`, `STASH`, `Shop`, `skip`, `Situational`, `no autocast` belong to the item before them and are removed before the separator is read.
-9. Separator between two tokens, in this precedence: contains `+` or `&` or the word "and" or "with" → new part; else contains `>` → new tier; else → another alternative. Words left over become an annotation of the item before and never act as a separator.
+9. Separator between two tokens, in this precedence: contains `+` or `&` or the word "and" or "with" → new part; else contains `>` → new tier; else → another alternative. Words left over become an annotation of the item before and never act as a separator. A leftover without any letter or digit (a stray `{`, `}`, `(`, `*` or `:`) is dropped and is not an annotation. Three saved cells have such a stray brace: "/ {" between two items on `Maniacal monkey/Strategies`, and "(or: … }" twice on `Galvek Speed-Trialist`. A brace that does stand inside a kept remark or a footnote stays as the wiki wrote it; task 2 makes sure it is never mistaken for an unfilled parameter.
 10. Edges: text before the first token is `lead`; text after the last token (after its annotations and placeholders are taken) is one more annotation of the last item. A trailing plain link without a picture is one more alternative named by the link target.
 11. A cell without a token: `[[File:X]]` followed by a plain link `[[Target|…]]` is one alternative named Target with `file` X. Otherwise the cell has `parts: []` and `text` set to its plain text.
 12. `marks` of an alternative is the number of placeholders between it and the next token or the end.
@@ -1441,11 +1642,20 @@ Then the three checks. The report lists the unresolved wiki names the validator 
 - `gearCell: a bare line break makes equal alternatives` — the K'ril Tsutsaroth cell with only `<br>` between two items.
 - `gearCell: "/</br>" is one separator` — Vorkath "Melee" head row 1 → Torva full helm and Slayer helmet (i) in one tier.
 - `gearCell: annotations are taken before the separator` — `A (on task) / B POH` → A has `['on task']`, B has `['POH']`, one tier.
+- `gearCell: a stray brace is dropped` — `A / { B` → one tier with A and B and no annotation; `A / B (or: C}` (the shape of the Galvek Speed-Trialist legs row 2) → one tier with A, B and C, and no annotation that is only punctuation.
 - `gearCell: lead text` — `Crush defence [[File…link=A]]` → `lead 'Crush defence'`.
 - `gearCell: text after the last item is its annotation` — "Atlatl dart / Ruby dragon bolts (e) + dragon bolts" → one part, two alternatives, the second with the annotation `+ dragon bolts`.
 - `gearCell: a trailing plain link is one more alternative` — `…link=Rada's blessing 3]] /[[Rada's blessing 2|2]]`.
 - `gearCell: a cell with a picture and a plain link is one alternative`; `… "See Ranged" is a text cell`; `… a text cell starting with "None" keeps its text`.
-- `gearCell: Fortis Colosseum — the cells that mix separators` — over the page's six bucket rows, count the cells that use at least two of `+`, `>`, `/` and the multi-part cells per table; pin both (§18.1 gives 21 mixed cells and 16 to 17 multi-part cells per table; a difference of more than 2 is a stop-and-report).
+- `gearCell: Fortis Colosseum — the cells that mix separators` — over the page's six bucket rows (styles Ranged, Mage, Budget, Melee, GM time, High efficiency, in that order), pin these counts, which were measured on the saved rows with the reference parser on 2026-10-13:
+  - cells with more than one part, per table, outside the `special` list: 16, 17, 5, 4, 11, 13; with `special` included: 17, 18, 6, 5, 12, 14. (§18.1's "16–17 multi-part cells per table" describes the first two tables only.)
+  - cells whose separators are of at least two of the three kinds part, tier and alternative: 21 outside `special` (the figure §18.1 cites), 23 with it.
+  A count that differs from these is a stop-and-report: the fixture is frozen, so there is no tolerance.
+- `gearCell: Fortis Colosseum — three real mixed cells, in full` — the whole structure (parts, tiers, alternatives, in order) of:
+  - table "Ranged", weapon row 3: four parts — `[Abyssal tentacle / Noxious halberd]`, `[Sanguinesti staff / Trident of the Swamp]`, `[Bow of Faerdhinen]`, `[Eclipse atlatl]` (the last two are joined by `&`), each part one tier; the Noxious halberd has one footnote mark;
+  - table "GM time", body row 1: two parts — part 1 with the tiers `[Oathplate chest]` then `[Torva platebody]`, part 2 `[Masori body (f)]`;
+  - table "Mage", weapon row 2 (a `+` with no space before the next item): three parts — `[Tumeken's shadow]`, `[Soulreaper axe / Blade of Saeldor]`, `[Toxic blowpipe]`.
+  A wrong precedence then fails on the golden page itself, not only on the synthetic cells above.
 - `gearCell: counts on the 53 fixture rows` — every cell parses without throwing, and the totals of multi-part, multi-tier and multi-alternative cells are pinned to the numbers the implementer counts once with `r2_parse.mjs` on the same 53 rows (comment the command used).
 - `gearCell: the reduced weapon lists parse like the full cells` — for the 12 golden pages, `parseBucketCell` of each `weapon-lists.json` cell gives the same parts, tiers and names as the cell of `bucket-rows.json`.
 - `footnotes: the seven constructs are read in order`; `… a named reuse takes the definition from anywhere on the page`; `… an undefined name gives no note`.
@@ -1469,8 +1679,8 @@ Then the three checks. The report lists the unresolved wiki names the validator 
 
 **Files**
 - Create: `src/shared/setup/page.js`, `scripts/data/check-parsers.mjs`
-- Modify: `test/shared/setup/data.js` (adds `pageEntry(title)` — a gear-tables page entry built from the raw fixtures with `aligned: true`, `stale: false`, `checkedAt: FIXTURE_NOW` — and `parsedPage(title)`)
-- Test: `test/shared/setup/page.test.js`
+- Modify: `test/shared/setup/data.js` (adds `pageEntry(title)` — a gear-tables page entry built from the raw fixtures with `aligned: true`, `stale: false`, `checkedAt: FIXTURE_NOW` — and `parsedPage(title)`); `scripts/fixtures/cut-setup-fixtures.mjs` (each entry of `weapon-lists.json` gains `tabLabel`: the tab label `parsePage` gives the table on its saved page, `null` outside a tab), then re-cut
+- Test: `test/shared/setup/page.test.js`, `test/shared/setup/fixtures.test.js` (the weapon lists carry a `tabLabel` key; pin it for the two Vorkath entries: `Ranged` and `Melee`)
 
 **Interfaces**
 - Consumes: contract 5.7 (task 6).
@@ -1481,7 +1691,8 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 **Behaviour**
 1. (§17.6) `normaliseGearBucketRows`: `json` is parsed; a row whose `json` does not parse or has no `Recommended Equipment` object is dropped and counted. `style` is the row's `style` or `''`. Rows keep bucket order per page; `order` is the pages in order of first appearance.
 2. (§5.1 step 1) `alignTables`: on stripped text, list the `{{Recommended equipment}}` templates in document order. `ok` when their number equals the number of tables and each template's `style` parameter equals the table's `style` after `[[`, `]]` are removed and both are trimmed. `reason` says which check failed.
-3. (§5.1 step 2) Rows. For each slot of a table, the wiki rows are the numbers N of the template's non-empty parameters `<slot><N>` in ascending order (`2h<N>` for `twoHanded`). The k-th bucket cell of the slot gets the k-th such number. If the two counts differ for a slot, that slot's cells get rows 1, 2, 3 … and no footnotes. Ignored parameters: `style`, `align`, `hidecol4`, `hidecol5`, `rows`, `bucket`, `buttons`, and a slot key without a number.
+3. (§5.1 step 2) Rows. The template shows as many rows as its `rows` parameter says, 5 when it has none or the value is not a whole number above 0. For each slot of a table, the wiki rows are the numbers N, **not above that row count**, of the template's non-empty parameters `<slot><N>`, in ascending order (`2h<N>` for `twoHanded`). The k-th bucket cell of the slot gets the k-th such number. A parameter above the row count is one the wiki does not show and the bucket does not hold; it is ignored. Only if the two counts still differ for a slot do that slot's cells get rows 1, 2, 3 … and no footnotes. Ignored parameters: `style`, `align`, `hidecol4`, `hidecol5`, `bucket`, `buttons`, and a slot key without a number.
+   Measured on the saved data: 32 slots in 26 tables on 22 pages have such a hidden parameter (a sixth, once a seventh, in a table without `rows`), among them three golden pages: K'ril Tsutsaroth "Ranged" (body and legs), Dagannoth Kings "Magic (Rex only)" (weapon) and Chambers of Xeric "Melee", "Tekton" and "Vespula" (weapon). With the row count applied, the parameter numbers and the bucket cells agree in all 4,384 slots of the 477 tables. Without it those 32 slots would fall back to rows 1, 2, 3 and lose their footnotes. Four tables carry a `rows` parameter: 6 in K'ril Tsutsaroth "Melee Tank", Moons of Peril "Eclipse Clone phase" and The Bane of Demons "Magic"; 4 in The Hueycoatl "Tail".
 4. (§5.1 step 9) Footnotes are read from the wikitext parameter of the same template, slot and row and attached with `attachFootnotes`, using the page-wide named map.
 5. (§5.6) A table's `tabLabel` is the label of the innermost tab that contains its template, else `null`; `style` is its plain-text style or `null` when empty; `headingPath` is the path at its start. `label` is the tab label, else the style, else the innermost heading, else `Setup n` (n counts tables from 1). `id` is `<title>#g<index>` with the table's index on the page from 0.
 6. (§5.5) Example loadouts. An `{{Equipment}}` and an `{{Inventory}}` form one loadout (`source: 'Equipment'`) when they are in the same tab of the same tabber, or both outside tabs under the same heading path, and fewer than 200 characters lie between the end of the first and the start of the second. A `{{Loadout}}` is a loadout by itself (`source: 'Loadout'`).
@@ -1497,7 +1708,9 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 11. (§5.1 step 1, §3.1) When the entry has `aligned: false` or `content: null`, or `alignTables` fails, the page is built from the bucket rows alone: one table variant per bucket row with rows 1, 2, 3 …, `label` = the style or `Setup n`, `tabLabel: null`, `headingPath: []`, no notes, no inventories, no loadouts; no example variants; `extras: []`; `crossCheck: 'bucketMismatch'`. Otherwise `crossCheck: 'ok'`.
 12. `parsePage` never throws on a page: a template it cannot read is left out.
 
-`check-parsers.mjs --saved <dir>` (§18.3): builds page entries for all 155 saved pages, runs `parsePage`, resolves every name with the index of task 4 and the groups of task 5, and prints a table "measured / expected / within 5%" for: pages aligned (155), gear cells (14,951), multi-part (235), multi-tier (481), multi-alternative (2,981), inventories (342), inventories attached by rule 1 to 4 and unpaired (211, 8, 28, 13, 82), and the share of item mentions that stay text (under 1%). It exits non-zero when a line is outside its bound.
+`check-parsers.mjs --saved <dir>` (§18.3): builds page entries for all 155 saved pages, runs `parsePage`, resolves every name with the index of task 4 and the groups of task 5, and prints a table "measured / expected / bound / ok" for: pages aligned (155), gear cells (14,951), multi-part (235), multi-tier (481), multi-alternative (2,981), inventories (342), inventories attached by rule 1 to 4 and unpaired (211, 8, 28, 13, 82), slots whose rows fell back to 1, 2, 3 (expected 0), and the share of item mentions that stay text (under 1%). The bound of a count is 5% of the expected figure when that figure is 60 or more, and plus or minus 3 when it is below 60: 5% of 8 or of 13 is less than one, which would demand equality with a measurement script that finds tabs in another way. "Slots that fell back" has the bound 0 to 3. It exits non-zero when a line is outside its bound.
+
+After the table it prints, for information (§6.5, D32), every wiki name of the 477 gear tables that resolved neither to an item nor to a group, with its mention count and the first page it stands on, most frequent first. These are wiki names, not account data. The task report carries the list, so a person can extend `wiki-groups.json`.
 
 **Tests to write first**
 - `normaliseGearBucketRows: groups rows by page in bucket order and drops a row without tables`.
@@ -1505,7 +1718,10 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 - `alignTables: a missing template fails with a reason` — Vorkath content with its second template removed.
 - `parsePage: Vorkath` — two table variants with ids `Vorkath/Strategies#g0`, `#g1`; `#g0` has `tabLabel 'Ranged'`, `style 'Ranged (crossbow)'`, `label 'Ranged'`; `#g1` is `Melee`. The inventory in the tab "Ranged (crossbow)" is attached to `#g0` through the style (rule 2) and the one in the tab "Melee" to `#g1`. The group in the tab "Ranged (blowpipe)" is attached to no table. Each attached inventory has a rune pouch. `{{Cheap food}}` and `{{Cheap prayer}}` cells are class cells.
 - `parsePage: Zulrah` — four table variants labelled Magic, Ranged, Melee, Magic (Diary kill), none with an inventory; five example variants `#l0` to `#l4` labelled Max Magic & Ranged, Void Mage and Ranged, Magic Only, Ranged Only, Melee Only, each with one loadout that has 28 inventory cells and a rune pouch; `extras` is empty.
-- `parsePage: K'ril Tsutsaroth` — five table variants labelled Ranged, Solo Melee, Melee Tank, Melee, Magic; "Melee Tank" has a cell with `row: 6`; each variant has exactly one inventory with a rune pouch.
+- `parsePage: K'ril Tsutsaroth` — five table variants labelled Ranged, Solo Melee, Melee Tank, Melee, Magic; "Melee Tank" (`rows=6`) has a cell with `row: 6`; each variant has exactly one inventory with a rune pouch.
+- `parsePage: a hidden sixth parameter does not drop the footnotes` — K'ril Tsutsaroth "Ranged" (`#g0`): its template has `body6` and `legs6` and no `rows` parameter, and the bucket holds five body and five legs cells. The body and legs lists have five cells with the rows 1 to 5, no cell has `row: 6`, and the row-3 alternatives Crystal body and Crystal legs each carry one note, the one defined under the name `bowfa`.
+- `parsePage: a rows parameter below five hides the rows above it` — a synthetic page: `rows=4`, parameters `head1` to `head5`, four bucket cells → rows 1 to 4, with their footnotes.
+- `parsePage: a real mismatch still falls back to rows 1, 2, 3 without footnotes` — a synthetic page: parameters `head1`, `head2`, `head4` and two bucket cells.
 - `parsePage: Dagannoth Kings — four inventories whose labels match no table go to extras` — the first table has `tabLabel 'Tribrid (Solo)'` and `style 'Tribrid (All Kings)'`; no table variant has an inventory or a loadout; the four groups (tabs Max Tribrid Setup, Mid-Level Tribrid Setup, Rex safespot setup, Early Ironman Rex safespot setup) are all present as example variants or extras.
 - `parsePage: Slayer task/Trolls — two tables with the same style get different ids and labels` — `#g1` and `#g4` both have `style 'Magic'`; labels `Magic (Low level)` and `Magic`.
 - `parsePage: Chambers of Xeric` — 15 table variants; the first three have tab labels Melee, Ranged, Magic; the other twelve have `tabLabel null` and their style as label (Tekton, Vespula, Crystals, Melee Vanguard, …); no table variant has an inventory; the five untabbed inventories are all present as example variants or extras; the inventory with a key 29 has one `overflow` cell.
@@ -1525,7 +1741,7 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 - `parsePage: stale and revid pass through`.
 - `parsePage: the 12 golden pages parse without throwing and give as many table variants as bucket rows`.
 
-**Acceptance.** `node scripts/data/check-parsers.mjs --saved "<SAVED>"` prints its table and ends with `OK`. Paste the table into the report. The three checks.
+**Acceptance.** `node scripts/data/check-parsers.mjs --saved "<SAVED>"` prints its table and ends with `OK`. Paste the table and the list of unresolved names into the report. The cutter was re-run and the weapon lists carry tab labels. The three checks.
 
 **Commit.** `feat: parse wiki gear pages into variants with paired inventories`
 
@@ -1535,7 +1751,7 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 
 **Files**
 - Create: `src/main/wiki/api.js`, `src/main/wiki/gearTables.js`, `src/main/wiki/itemIndex.js`, `src/main/wiki/monsters.js`, `src/main/wiki/bossSources.js`, `src/shared/bosses/monsters.js`
-- Modify: `src/main/wiki/index.js`, `src/renderer/views/settings.js` (labels of the new datasets)
+- Modify: `src/main/wiki/index.js` (definitions, `previous`, the `wikiHttp` client, `loadFirstValid` moved out), `src/main/index.js` (builds the serial wiki client and hands it to `createDatasets`), `src/renderer/views/settings.js` (labels of the new datasets)
 - Test: `test/main/wiki/api.test.js`, `gearTables.test.js`, `itemIndex.test.js`, `monsters.test.js`, `bossSources.test.js`, `test/main/wiki/index.test.js`, `test/shared/bosses/monsters.test.js`, `test/renderer/views/settings.test.js`, `test/renderer/views/samples.js` (`datasets()`)
 
 **Interfaces**
@@ -1543,7 +1759,9 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 - Produces: contract 5.11. Each loader is exported as `load<Name>(http, { previous }, limits = DEFAULT_LIMITS)`, and its `DEFAULT_LIMITS` is exported, so tests can run it on slices.
 
 **Behaviour**
-1. (D2) `download()` in the registry calls `defs[name].load(http, { previous: state.entry ? state.entry.value : null })`. Nothing else in the registry changes; the four stage 1 loaders ignore the argument.
+1. (D2) `download()` in the registry calls `defs[name].load(client, { previous: state.entry ? state.entry.value : null })`, where `client` is `wikiHttp` for a definition with `client: 'wiki'` and `http` otherwise. Nothing else in the registry changes; the four stage 1 loaders ignore the second argument.
+1a. (D33, §3 "serial requests") `createDatasets` takes an optional `wikiHttp` (default: `http`). `src/main/index.js` builds it as `createHttp({ fetchImpl, userAgent: agent, maxConcurrent: 1 })` and passes it. The six new definitions carry `client: 'wiki'`, so all their requests to `oldschool.runescape.wiki` go out one after another even though the app asks for every dataset at start. The shared client (two at a time) keeps serving prices and the calculator files, and the `monsters.json` fallback of D15, which goes to another host, uses the client its loader was given.
+1b. (finding 17) `loadFirstValid` moves from `src/main/wiki/index.js` to `src/main/wiki/api.js` without a change of behaviour; `index.js` imports it from there, and so does `monsters.js`. `index.js` imports the loaders, so a loader must never import `index.js`.
 2. `api.js`. `bucketUrl(query)` is `WIKI_API + '?action=bucket&format=json&formatversion=2&query=' + encodeURIComponent(query)`. `bucketAll` asks offset 0, pageSize, 2·pageSize … one request after another, stops at the first page shorter than `pageSize`, and throws after `maxPages` full pages, on an `error` field (HTTP 200 with an error counts as failure, base §6) and on an answer without a `bucket` array. `pagesUrl` builds the request of §3.1 with `rvprop=content|timestamp|ids` or `rvprop=ids|timestamp`, `rvslots=main`, `redirects=1`, `formatversion=2`, titles joined with `%7C`. `fetchPages` sends at most 50 titles per request, one request after another, maps `normalized` and `redirects` back to the requested titles, marks `missing` pages, and throws on an answer with a `continue` key.
 3. `gear-tables` (§3.1, §17.6, D1):
    1. One bucket request: `bucket('recommended_equipment').select('page_name','page_name_sub','json').limit(5000)` through `bucketAll`. Normalise. Fail when there are fewer than 300 tables, fewer than 100 pages, or more than 5% of the rows were dropped.
@@ -1554,7 +1772,7 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
    6. Fail when fewer than 100 pages are aligned (a stale pair counts).
    A normal day is 1 + 4 requests plus the content of changed pages.
 4. `item-index` (§3.3): `bucketAll` with the select list of §3.3 and page size 5,000. `normaliseItemRows`. Fail when fewer than 15,000 rows or fewer than 15,000 distinct ids remain, or when one of the ids 4151, 385, 2434 is missing or does not carry the name Abyssal whip, Shark, Prayer potion(4).
-5. `monsters` (§3.5, §11.1, D15): one bucket request with the select list of §3.5. If it fails with an `error` field, repeat it without `attribute`, then load `monsters.json` from the calculator's CDN, else from its GitHub mirror (the `loadFirstValid` pattern of `index.js`), and fill attributes with `mergeAttributes`; if that file cannot be had either, every row keeps `attributes: null` and `attributesFrom` is `null`. Fail when fewer than 3,000 rows or fewer than 100 categories remain.
+5. `monsters` (§3.5, §11.1, D15): one bucket request with the select list of §3.5. If it fails with an `error` field, repeat it without `attribute`, then load `monsters.json` from the calculator's CDN, else from its GitHub mirror (with `loadFirstValid` of `api.js`), and fill attributes with `mergeAttributes`; if that file cannot be had either, every row keeps `attributes: null` and `attributesFrom` is `null`. Fail when fewer than 3,000 rows or fewer than 100 categories remain.
 6. `normaliseMonsterRows`: ids digits only; `categories` from `slayer_category` with `No` and `None` dropped, everything from the first strip marker on cut off, trimmed, empties dropped; `assignedBy` lower-cased, `konar quo maten` → `konar`, and only the master names that occur in the saved bucket kept (turael, spria, mazchna, vannaka, chaeldar, konar, nieve, steve, duradel, krystilia, mortimer — check the list against `mon_all.json`); `attributes` the lower-cased `attribute` values, or `null` when the row has no such field. The dataset's `categories` are the distinct values, sorted without regard to case.
 7. `mergeAttributes(rows, dpsCalcMonsters)`: a row gets the `attributes` of the calculator monster with the same `name` and a `version` equal to the part of `sub` after `#` (or `''`); with no such monster, of the first one with the same name; else it stays `null`.
 8. `boss-pages` (base §6): one request for the titles `Boss` and `Guide:Bossing Ladder` with content. Fail when the Boss text lacks `==List of bosses==` or has fewer than 40 table rows (`\n|-`), or when the ladder text has fewer than six level-2 headings containing "tier". Task 13 replaces these two checks with the parsers.
@@ -1566,7 +1784,11 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 
 **Tests to write first** (every loader runs against a fake `http` whose `getJson` answers from a table of URL → answer and records the URLs)
 - `registry: a loader receives the last good value as previous` — `null` on the first load, the first value on the second.
-- `registry: the ten datasets and their refresh intervals` — pin names and ttl.
+- `registry: a definition with client 'wiki' gets the wiki client, the others the shared one` — two fake clients; and without `wikiHttp` both kinds get `http`.
+- `registry: the six wiki datasets never have two requests in flight` — a real `createHttp` with `maxConcurrent: 1` over a fake `fetch` that counts overlapping calls, all six loaders started at once on small fixture answers → the highest overlap is 1.
+- `registry: the ten datasets and their refresh intervals` — pin names, ttl and which six carry `client: 'wiki'`.
+- `api: loadFirstValid takes the first answer that validates and names the hosts that failed` (the stage 1 tests of that function move with it and keep passing).
+- `shell: no file under src/main/wiki imports ./index.js` — added to `test/main/wiki/index.test.js` as a scan of the folder's import lines.
 - `api: bucketUrl encodes the query`.
 - `api: bucketAll stops at the first short page` — pages of 5000, 5000, 1900 → three requests with offsets 0, 5000, 10000 and 11,900 rows.
 - `api: bucketAll fails on an error field, on a missing bucket array and after maxPages`.
@@ -1605,16 +1827,16 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 ### Task 9 — Conditions, weapon facts and activity assembly
 
 **Files**
-- Create: `src/shared/setup/conditions.js`, `src/shared/setup/weapons.js` (without `labelHint`, which is task 10), `src/shared/setup/activity.js`
-- Modify: `test/shared/setup/data.js` (adds `groups()`, `conditionIndex()`, `monsterRows()`, `activity(title)` — an activity of kind `boss` built from one golden page)
-- Test: `test/shared/setup/conditions.test.js`, `test/shared/setup/weapons.test.js`, `test/shared/setup/activity.test.js`
+- Create: `src/shared/setup/conditions.js`, `src/shared/setup/context.js`, `src/shared/setup/weapons.js` (without `labelHint`, which is task 10), `src/shared/setup/activity.js`
+- Modify: `test/shared/setup/data.js` (adds `groups()`, `conditionIndex()`, `monsterRows()`, `activity(title)` — an activity of kind `boss` built from one golden page; `syntheticActivity(slots, { style, tabLabel })`: an activity with one table variant built through `buildActivity` from a hand-written parsed page, where `slots` maps a gear slot to rows of wiki names, each row written like a cell: `"A / B > C + D"`; `contextFor(account)`: a SetupContext over the fixtures, with whatever of class index, weapon order and staff order exists at that task; and `callFor(activity, variant, { onTask, category, taskName })`: a SetupCall whose `kcOf` answers `null`)
+- Test: `test/shared/setup/conditions.test.js`, `test/shared/setup/context.test.js`, `test/shared/setup/weapons.test.js`, `test/shared/setup/activity.test.js`
 
 **Interfaces**
 - Consumes: contracts 5.4, 5.5, 5.6, 5.8.
-- Produces: contract 5.9 for `conditions.js`, `activity.js`, and `weaponFacts`, `ammoKindOf`, `ammoFits`, `gearClass` of `weapons.js`.
+- Produces: contract 5.9 for `conditions.js`, `activity.js`, and `weaponFacts`, `ammoKindOf`, `ammoFits`, `gearClass` of `weapons.js`; `createSetupContext` and `reqContext` of 5.10 (`context.js`). The context is created here, before selection exists, because `evaluateCondition` already takes the pair `(ctx, call)`; until tasks 10 and 12 it is built with `weaponOrder`, `staffOrder` and `classIndex` `null`.
 
 **Behaviour — condition index and sets (§7.1, §7.2)**
-1. `buildConditionIndex`: a row's ids are every equipment id whose name is in `items`, whatever its version; with `withAliases`, also every id whose alias chain ends at one of them. `rowsOf(id)` answers for the id itself, not for its family. Sets are resolved the same way; `setOf(id)` names the set an id is a piece of.
+1. `buildConditionIndex`: a row's ids are every equipment id whose name is in `items`, whatever its version (`index.equipmentIdsOfName`); with `withAliases`, also every id whose alias chain ends at one of them (`index.aliasesOf`). The names are `equipment.json` names and are never looked up with `idsOfName`. `rowsOf(id)` answers for the id itself, not for its family, with one exception (D26): an id that has neither an own equipment row nor an alias answers with the rows of `index.pageBaseId(id)`, so that "Elite void top (l) (broken)" (33480) is a Void piece like the Elite void top. Sets are resolved the same way; `setOf(id)` names the set an id is a piece of, by the same rule.
 2. `setStatus(set, ownership, combatClass)`: a piece group is satisfied by a found item that is not broken and not marked unusable; an uncharged one counts. The helm group of `void` uses the list of the variant's class (`melee`, `ranged`, `magic`) and every helm for `mixed` and `null`. `missing` holds the first name of each unsatisfied group. `complete` is false when the bank is unknown.
 
 **Behaviour — conditions from text (§7.3)**
@@ -1627,16 +1849,16 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
    6. "if using X", "only with X", "only when using X", "only if bringing X", where X runs to the next full stop, comma or the end: X is an item on the same table (`env.namesOnTable`) → `withWeapon` with its ids; X contains "twisted bow" or "blowpipe" → that item's ids; "crossbow" → `category: ['Crossbow']`; "bow" → `category: ['Bow']`; "one-handed" or "1-handed" → `hands: 1`; "two-handed" → `hands: 2`; otherwise fall through;
    7. "Elite Kourend" → `{ t: 'diary', area: 'Kourend & Kebos', tier: 'elite' }`;
    8. anything else → `{ t: 'text', text }`.
-   Each carries its `source` and, for rows 1 to 7, the `text` it came from (needed by `SKIP_CONDITION`).
+   Each carries its `source` (`footnote` or `annotation`) and the `text` it came from, whichever row matched. `SKIP_CONDITION` and `NOTE_WIKI` quote that text. A condition from the condition table (source `table`) or from a label rule (source `label`) has no `text`, and no sentence that quotes a wiki note is ever made from it (task 11, decision table).
 
 **Behaviour — evaluation (§7.4)**
-4. `evaluateCondition`:
-   - `onTask`: `ctx.onTask` `true` → `met`; `false` → `unmet`; `'unknown'` → `unknown`.
-   - `setComplete`: bank unknown → `unknown`; else `ctx.sets[set].complete`.
-   - `withWeapon`: no weapon picked → `unknown`; else `met` when the weapon's id is in `anyOf` (by family), or its row's category is in `category`, or its hands equal `hands`; else `unmet`.
-   - `targetAttribute`: `ctx.wikiListed` → `met`; no monster rows, or a row with `attributes: null` → `unknown`; every row has it → `met`; none has it → `unmet`; some → `unknown`.
-   - `location: wilderness`: `met` when `ctx.wikiListed`, or `ctx.wilderness`, or the variant's own weapon lists hold an item of condition row 8; else `unmet`.
-   - `quest`, `skill`, `diary`, `unlock`: the status of `evaluateReq` with `ctx.reqCtx`.
+4. `evaluateCondition(cond, ctx, call, state)` (the pair of 5.10, and the walk's own state):
+   - `onTask`: `call.taskCtx.onTask` `'unknown'` → `unknown`; `false` → `unmet`. `true` → `met`, except when the condition names a `category`, `call.taskCtx.category` is known, and the two differ after lower-casing and dropping a final "s" on either side: then `unmet` (a note "Only on a Wyrm slayer task" is not met by a Blue dragons task). When either of the two is not known the answer stays `met`: the boss's own task match is then all there is.
+   - `setComplete`: bank unknown → `unknown`; else `state.sets[set].complete`.
+   - `withWeapon`: no weapon picked (`state.weapon` is `null`) → `unknown`; else `met` when the weapon's id is in `anyOf` (by family), or its row's category is in `category`, or its hands equal `hands`; else `unmet`.
+   - `targetAttribute`: `state.wikiListed` → `met`; `ctx.monstersOf(call.activity)` empty, or a row with `attributes: null` → `unknown`; every row has it → `met`; none has it → `unmet`; some → `unknown`.
+   - `location: wilderness`: `met` when `state.wikiListed`, or `call.wilderness`, or the weapon lists of `call.variant` hold an item of condition row 8; else `unmet`.
+   - `quest`, `skill`, `diary`, `unlock`: the status of `evaluateReq` with `reqContext(ctx, call)`.
    - `any`, `all`, `not`: three-valued, as in task 2 (`not` swaps `met` and `unmet`).
    - `text`: `unknown`.
 
@@ -1647,7 +1869,7 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 
 **Behaviour — activity (§4, §5.1 steps 10 to 12, §8.2)**
 8. `buildActivity` resolves every gear alternative with `resolveName(index, groups, wikiName, slot)` and every inventory, rune and worn-loadout name with slot `null`.
-9. An alternative's `conditions` are: one condition per note and per annotation (rule 3), plus the condition of every condition-table row that applies to every id of `ref.itemIds` (source `table`). Two `onTask` conditions collapse into one. Conditions that depend on which copy is held are read at selection time from `rowsOf(ownedId)`.
+9. An alternative's `conditions` are: one condition per note and per annotation (rule 3), plus the condition of every condition-table row that applies to every id of `ref.itemIds` (source `table`). Two `onTask` conditions collapse into one, and the one that has a `text` is kept. These are the alternative's **own** conditions: they hold whichever copy is held, so selection can judge them before it looks anything up in the bank (task 11). Conditions that depend on which copy is held (a row that covers only some ids of the ref) are read at selection time from `rowsOf(ownedId)`.
 10. `combatClass`: the classes of the row-1 alternatives of the `weapon` and `twoHanded` lists that resolve to weapons (`weaponFacts` of the display id's row). One class → that class; several → `mixed`; none → `null`. An example variant takes the class of its loadout's worn weapon, else `null`.
 11. `multiStyle`: three or more cells of the worn-slot lists (all lists except `special`) have more than one part.
 12. `special`: the tab label or the style contains one of `variantRules.specialWords` as a whole word, without regard to case.
@@ -1658,13 +1880,22 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 **Tests to write first**
 - `conditionIndex: Slayer helmet (i) is task headgear in every version` — ids 11865 and 26674; `… a recolour reaches the row through its alias` (inline alias).
 - `conditionIndex: Salve amulet(ei) is a salve; Void ranger helm is a void piece; Crystal helm a crystal piece`.
+- `conditionIndex: rows and sets are resolved by equipment name` — every item name of the real table gives at least one id through `equipmentIdsOfName`; a planted wiki-only spelling ("Ring of suffering (ri)") gives none.
+- `conditionIndex: an id without a row or an alias has the rows of its page` — `rowsOf(33480)` holds condition row 4 and `setOf(33480) === 'void'`.
+- `conditionsFromText: a condition from a note carries the note's text, whichever row matched` — "Only on a slayer task" → `onTask` with that `text`; "Set to crush" → `text` condition with it.
 - `conditionsFromText` — one case per row: "Only on a slayer task" and "(on task)" and "task only" → `onTask`; "Only on a Wyrm slayer task" with `env.categories` holding `Wyrms` → `category 'Wyrms'`; "Requires full Void Knight equipment" → void; "Only with full crystal" → crystal with the bow; "full Dharok" ; "full Shayzien"; "if using a crossbow" → category Crossbow; "only with Twisted bow" → its ids; "only if bringing a two-handed weapon" → `hands 2`; "Elite Kourend" → diary; "Set to crush" → `text`.
 - `conditionsFromText: the first matching row wins` — "full void, only on task" → `onTask`.
 - `setStatus: the late bank has void for every class`; `… void without a helm of the variant's class is incomplete` — late bank without id 11664: `ranged` → incomplete with `missing ['Void ranger helm']`, `melee` → complete, `mixed` → complete.
 - `setStatus: a broken piece does not count` — the melee helm replaced by id 20481.
 - `setStatus: an inactive crystal piece counts` — id 23973.
 - `setStatus: is incomplete while the bank is unknown`.
+- `setStatus: the edge bank has no complete set` — `dharok`: incomplete, the broken platebody (4896) does not count, `missing` names Dharok's platebody, Dharok's platelegs and Dharok's greataxe; `shayzien5`: incomplete, `missing` names the boots and the gloves; `void`: incomplete, and the locked and broken Elite void top (33480) does not count as a top.
 - `evaluateCondition` — one case per cell of the §7.4 table, among them: `onTask` with `'unknown'` → `unknown`; `withWeapon` before a weapon is picked → `unknown`; `targetAttribute` for a wiki-listed item → `met`, for Vorkath's rows and `undead` → `met`, for rows with `attributes: null` → `unknown`; `location` → never `unknown`; `text` → `unknown`.
+- `evaluateCondition: an onTask condition with a category needs the task's category to match when both are known` — condition category `Wyrms`: task context `{ onTask: true, category: 'Blue Dragons' }` → `unmet`; `{ onTask: true, category: 'Wyrms' }` and `'wyrm'` → `met`; `{ onTask: true, category: null }` → `met`; a condition without a category and any task category → `met`.
+- `evaluateCondition: takes the pair of 5.10` — the task context comes from `call.taskCtx`, the monsters from `ctx.monstersOf(call.activity)`, requirements through `reqContext(ctx, call)`; nothing is read from a third place.
+- `context: createSetupContext adds ownership and monstersOf` — the mid account: `ctx.ownership.bankKnown`, `ctx.monstersOf(activity('Vorkath/Strategies'))` gives Vorkath's rows; an activity without monsters gives `[]`.
+- `context: reqContext hands on the pool's completeness and the call's lookups` — bank only → `complete false`; bank, inventory and equipment → `true`; `kcOf` and `onTaskFor` are the call's.
+- `context: imports nothing from buildSetup.js or select.js` — a scan of the import lines of `context.js` and `conditions.js`.
 - `weaponFacts` — Abyssal whip: melee, one-handed, takes nothing. Toxic blowpipe: ranged, two-handed, takes nothing. Rune crossbow: takes `bolt`. Magic shortbow (i): takes `arrow`. Dharok's greataxe: melee, two-handed. Trident of the seas: magic. A Karil's crossbow row (inline): `boltRack`.
 - `ammoKindOf` — Ruby bolts (e) `bolt`; Rune arrow `arrow`; Holy blessing `blessing`; Bolt rack (inline) `boltRack`.
 - `gearClass` — Barrows gloves and Ava's accumulator and Occult necklace give melee, ranged, magic; Rune boots give `null` or melee as their bonuses say (pin from the row).
@@ -1672,7 +1903,9 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 - `activity: Inferno — the dart in the ammo list has slotOk false` and the group name in the same cell is `kind 'group'`.
 - `activity: Doom of Mokhaiotl` — "Eye of Ayak" in a shield list has `slotOk false`; "Autocast#Arceuus_spellbook" is `kind 'text'`.
 - `activity: Free-to-play Melee training — Rune god armour resolves by slot` — its ids in the body list and in the legs list differ.
-- `activity: Fortis Colosseum — multiStyle is set` on the tables the amendment names (16 to 17 multi-part cells each); `… "GM time" is special`.
+- `activity: Fortis Colosseum — multiStyle is set` on all six tables (they have 16, 17, 5, 4, 11 and 13 multi-part cells outside `special`, task 6; the threshold is three); `… "GM time" is special`.
+- `activity: own conditions are those that hold for every id of the ref` — Vorkath `#g1`, head row 1: the alternative Slayer helmet (i) has one `onTask` condition; a synthetic ref that resolves to a Void piece and a non-Void item has no `setComplete` condition of its own.
+- `activity: syntheticActivity builds a table variant from written rows` — `{ head: ['Black mask (i) / Shayzien helm (5)'], body: ["Dharok's platebody > Karil's leathertop"] }` → one variant whose head row 1 has two alternatives in one tier, the first with an `onTask` condition, the second with `setComplete` `shayzien5`.
 - `activity: Zulrah — "Magic (Diary kill)" is special and the other three are not`.
 - `activity: a label with "Barrage" requires Desert Treasure I`; `… a disabled rule adds nothing`.
 - `activity: inventory cells are resolved` — Vorkath `#g0`: a `{{Cheap food}}` cell is `kind 'class'`, `cls 'food'`; an item cell has ids; a synthetic cell "Cannonballs" is `unresolved`.
@@ -1697,13 +1930,13 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 - Produces: `labelHint`, contract 5.9 for `fill.js` and `coverage.js`.
 
 **Behaviour — label hint (§8.4)**
-1. The label words are the lower-case words (`[a-z']+`) of the tab label and the style.
+1. The label words are the lower-case words (`[a-z']+`) of the tab label and the style, read after every phrase of `LABEL_HINT_IGNORE` has been taken out of both (D28). The list holds one phrase, "akkha's shadow": Akkha's Shadow is a monster of the Tombs of Amascut, and the table with that style lists Tumeken's shadow, so the `shadow` rule would call the setup "written for Akkha's shadow" for every account without that staff.
 2. A rule of the §8.4 table matches when its word is among the label words: `crossbow` → category Crossbow; `blowpipe` → name contains "blowpipe"; `bow`, `tbow` or `bowfa` and no word `crossbow` → category Bow; `atlatl` → name contains "atlatl"; `chin`, `chinchompa` → category Chinchompas; `scythe` → category Scythe; `shadow` → Tumeken's shadow; `bulwark` → name contains "bulwark"; `dharok` → Dharok's greataxe. Last rule: for each weapon named in the variant's weapon lists, the first word of its name when it has six letters or more and is among the label words → that weapon.
 3. `test(row)` is true when any matching rule accepts the row. `label` is the style when a matching word came from it, else the tab label.
 4. The hint is `null` when no rule matches, and when no weapon of the variant's `weapon` and `twoHanded` lists passes `test`.
 
 **Behaviour — FILL_STAT (§8.5, D19)**
-5. `buildWeaponOrder`: each `weapon` list and each `twoHanded` list of each table is one list. A weapon's position in a list is its best (row, tier) over the first parts of the cells. A weapon is identified by the smallest id of its resolved ids; groups and names that resolve to nothing are skipped. For two weapons in one list, `shared` goes up by one and the one with the lower (row, tier) goes up in `above`; equal positions add to `shared` only. `compare(a, b)` answers for any two ids by their identities and gives zeros for an unknown pair.
+5. `buildWeaponOrder`: each `weapon` list and each `twoHanded` list of each table is one list. A weapon's position in a list is its best (row, tier) over **all parts** of the cells (D21): this is the amendment's method, the one that gives its five powered-staff counts exactly. (Selection walks the first part of a cell; the count does not, because a staff that the wiki lists as the second part of a switch cell is still placed by the wiki in that row.) A weapon is identified by the smallest id of its resolved ids; groups and names that resolve to nothing are skipped. For two weapons in one list, `shared` goes up by one and the one with the lower (row, tier) goes up in `above`; equal positions add to `shared` only. `compare(a, b)` answers for any two ids by their identities and gives zeros for an unknown pair.
 6. `weaponIndex(row, ammoRangedStr)`: `I = (S + 64) × √(A + 64) / T`. Melee: A is the highest of stab, slash, crush; S the strength bonus; T the speed. Ranged: A the ranged attack; S the ranged strength plus `ammoRangedStr`; T the speed minus 1. T below 1 counts as 1.
 7. (D19) `env.bestAmmoStr(weaponRow)`: for a weapon that takes ammunition, the highest ranged strength among found ammo-slot items of that kind; for a weapon whose name contains "blowpipe", the highest ranged strength among found items whose name ends with " dart"; otherwise 0.
 8. `fillWeapon(rows, env)`, rows being the found candidates the caller already filtered:
@@ -1722,8 +1955,36 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 - `labelHint: "bow" does not match when the label says crossbow`.
 - `labelHint: the first long word of a listed weapon` — a synthetic variant labelled "Scythe" listing Scythe of vitur.
 - `labelHint: is null when no listed weapon matches` — a label "Crossbow" over a list without crossbows; `… is null for "Melee"`.
+- `labelHint: "Akkha's shadow" gives no hint` — the Tombs of Amascut entry of `weapon-lists.json` with that style → `null`, although its list holds Tumeken's shadow; a label "Tumeken's shadow" over the same list still gives a hint that accepts only that staff.
+- `labelHint: fires on exactly these tables` — for every entry of `weapon-lists.json`, a variant made of its `tabLabel`, `style` and lists; the test holds the list of entries (`page_name`, tab label, style) for which the hint is not `null`. Measured on the saved data with a reference script on 2026-10-13, the hint fires on 21 of the 435 tables before the ignore list and on these 20 after it:
+
+  | Page | Tab label | Style |
+  | --- | --- | --- |
+  | Pay-to-play Prayer training | Dinh's bulwark | Dinh's bulwark |
+  | Slayer training | Melee (Hallowfell) | Melee |
+  | Hunter training | Dinh's bulwark (low-risk) | Dinh's bulwark |
+  | TzHaar Fight Cave/Strategies | Ranged (Atlatl) | Ranged (Atlatl) |
+  | King Black Dragon/Strategies | Twisted Bow / Bowfa | Ranged |
+  | King Black Dragon/Strategies | Crossbow & shield | Crossbow |
+  | Kree'arra/Strategies | Tumeken's Shadow | Magic |
+  | Kree'arra/Strategies | Tbow / Bowfa | Tbow / Bowfa |
+  | Abyssal Sire/Strategies | Magic - Tumeken's Shadow | Phase 2 Magic |
+  | Maniacal monkey/Strategies | Melee | Melee with Hallowfell |
+  | Giant Mole/Strategies | Melee (Dharok's) | Dharok's |
+  | Vorkath/Strategies | Ranged | Ranged (crossbow) |
+  | Sarachnis/Strategies | Magic (Tumeken's shadow) | Magic |
+  | Slayer task/Dust devils | Melee (Hallowfell) | Melee |
+  | Slayer task/Jellies | Ranged (Venator bow) | Ranged |
+  | Adamant dragon/Strategies | Magic - Tumeken's Shadow | Magic - Tumeken's Shadow |
+  | The Leviathan/Strategies | Mage (Tumeken's shadow) | Magic |
+  | Gemstone Crab/Strategies | Dharok's | Melee (Dharok's) |
+  | Gemstone Crab/Strategies | Atlatl | Ranged (Atlatl) |
+  | Chaos Temple (church)/Strategies | Dinh's bulwark | Dinh's bulwark |
+
+  The reference script matched names against `equipment.json` names, not through the item index, so the implementation may differ by an entry. Every difference from this table is named in the task report with the rule that caused it, and the list the test pins is the one a person has looked at: a new entry is a table where a false `LABEL_MISMATCH` could appear.
 - `weaponIndex: the ten figures of §8.5` — rounded to one decimal: Abyssal whip 441.0; Osmumten's fang 434.2; Zamorakian hasta 424.2; Dragon scimitar 372.0; Dharok's greataxe 312.0; Dragon dagger 265.1; Granite maul 246.0; Toxic blowpipe with 26 (rune dart) 533.2; Magic shortbow (i) with 55 (amethyst arrow) 467.7; Rune crossbow with 100 (broad bolts) 407.0. Add the names to `setup-extra-names.json` and re-cut if a row is missing.
-- `weaponOrder: reproduces the powered-staff counts of §8.5` — Tumeken's shadow above Eye of Ayak 25 to 3; Eye of Ayak above Sanguinesti staff 42 to 0; Sanguinesti staff above Trident of the swamp 32 to 0; Trident of the swamp above Trident of the seas 24 to 1; Trident of the seas above Warped sceptre 15 to 0. Each count may differ from the cited one by at most 3 and the direction must hold; otherwise stop and report (constraint 27).
+- `weaponOrder: reproduces the powered-staff counts of §8.5` — pinned exactly, on the frozen `weapon-lists.json`: Tumeken's shadow above Eye of Ayak 25 to 3 (41 shared lists); Eye of Ayak above Sanguinesti staff 42 to 0 (45 shared); Sanguinesti staff above Trident of the swamp 32 to 0 (46 shared); Trident of the swamp above Trident of the seas 24 to 1 (26 shared); Trident of the seas above Warped sceptre 15 to 0 (15 shared). These are the amendment's own figures, and they were reproduced on the 477 saved bucket rows on 2026-10-13 by counting all parts of a cell. No tolerance applies to the fixture. A tolerance of 3 per count, with the direction unchanged, applies only to the same check in the dry run, which runs on whatever copy of the data it is given (task 19). If the fixture does not give these figures, stop and report (constraint 27).
+- `weaponOrder: counts a weapon that stands in a later part of a cell` — a synthetic list whose row 1 is "A + B" and whose row 2 is "C": B is above C once. (With first parts only, the five counts above come out as 24 to 2, 37 to 0, 30 to 0, 23 to 1 and 14 to 0.)
 - `weaponOrder: an unknown pair shares nothing`.
 - `fillWeapon: one candidate is chosen by the index`.
 - `fillWeapon: the wiki order decides between weapons that share three lists` — pin `compare` for Abyssal whip and Dragon scimitar from the fixture, and the basis that follows.
@@ -1749,34 +2010,52 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 
 **Files**
 - Create: `src/shared/setup/select.js`, `src/shared/setup/buildSetup.js`
-- Modify: `test/shared/setup/data.js` (adds `contextFor(account)` and `setupFor(title, variantLabel, bankName, { onTask, mode })`)
+- Modify: `test/shared/setup/data.js` (`contextFor(account)` now passes the weapon order and the staff order of task 10; adds `setupFor(title, variantLabel, bankName, { onTask, mode })`)
 - Test: `test/shared/setup/select.test.js`, `test/shared/setup/buildSetup.test.js`, `test/shared/setup/golden.test.js`, `test/shared/setup/invariants.test.js`
 
 **Interfaces**
-- Consumes: everything of 5.3 to 5.9.
-- Produces: `selectSlots`, `createSetupContext`, `summariseVariants`, `defaultVariantId`, `buildSetup` for mode `bank` (slots, special, notes, blockers; `inventories: []` and `loadouts: []` until task 12), `checkSetup` for the worn-gear rules. Until task 12 `createSetupContext` is called with `classIndex: null` and mode `recommended` throws a `RangeError`.
+- Consumes: everything of 5.3 to 5.9, and `createSetupContext` and `reqContext` of task 9.
+- Produces: `selectSlots`, `summariseVariants`, `defaultVariantId`, `readinessVariantId`, `buildSetup` for mode `bank` (slots, special, notes, blockers; `inventories: []` and `loadouts: []` until task 12), `checkSetup` for the worn-gear rules. Until task 12 `createSetupContext` is called with `classIndex: null` and mode `recommended` throws a `RangeError`.
+- Every function takes the pair `(ctx, call)` of 5.10. The variant is `call.variant`, the task context `call.taskCtx`, the activity's monsters `ctx.monstersOf(call.activity)`. No function of this task has another way to learn any of them.
+- Questions for the user this task touches: Q1 (`BANK_AGE`) and Q3 (the decision table below). The task builds the defaults and its report repeats both.
 
 **Behaviour** (§8.3; the step numbers are the amendment's)
 
-*Judging one alternative.* A function judges an alternative of a slot list in this order and stops at the first that applies:
+*Judging one alternative.* A function judges an alternative of a slot list in this order and stops at the first that applies. The order is the amendment's (§8.3 step 4.3): a condition that fails is said before "not found", so that an account off task reads why the Slayer helmet is left out and not that it was not found.
 1. The ref is `text` or has `slotOk: false` → not a candidate; nothing is recorded.
-2. `ownership.find(ref)` is `null` → `NOT_FOUND { item }`.
-3. `found.marked` → `SKIP_MARKED_UNUSABLE`.
-4. `found.cls === 'broken'` → `SKIP_BROKEN`.
-5. The conditions are the alternative's own plus those of `rowsOf(found.ownedId)`:
+2. The alternative's **own** conditions (task 9 rule 9: from its notes, its remarks, and the table rows that hold for every id of the ref), judged before anything is looked up in the bank:
    - `onTask` that is `unmet` or `unknown` → `SKIP_NOT_ON_TASK` with state `other` and the task's name when the account has another task, `none` when it has none, `unknown` when the Slayer section is missing (§7.4);
-   - `setComplete`: by the set decision below → `SKIP_SET_INCOMPLETE { item, set, missing }` or `SKIP_SET_NOT_USED { item, set }`;
-   - any other `unmet` → `SKIP_CONDITION { item, text }` with the note's text;
-   - any other `unknown` keeps the alternative, and the pick later gets `NOTE_WIKI` with the text.
-6. Weapon lists only: the label hint is on and rejects the found item's row → `SKIP_LABEL { item, label }`.
-7. The ammo list only: see step 7.
-`item` is always the wiki name. No wear-requirement row exists in this stage, so `SKIP_CANT_WEAR` is never emitted.
+   - `setComplete`: by the set decision below → `SKIP_SET_INCOMPLETE { item, set, missing }` or `SKIP_SET_NOT_USED { item, set }`, or the crystal line of the decision table;
+   - any other `unmet` → by the decision table: `SKIP_CONDITION { item, text }` when the condition has a `text`, otherwise passed over without a record;
+   - any other `unknown` keeps the alternative, and the pick later gets `NOTE_WIKI` with the text when the condition has one.
+3. `ownership.find(ref)` is `null` → `NOT_FOUND { item }`.
+4. `found.marked` → `SKIP_MARKED_UNUSABLE`.
+5. `found.cls === 'broken'` → `SKIP_BROKEN`.
+6. The copy's conditions: the rows of `rowsOf(found.ownedId)` that are not already among the alternative's own, judged by the rules of step 2.
+7. Weapon lists only: the label hint is on and rejects the found item's row → `SKIP_LABEL { item, label }`.
+8. The ammo list only: see step 7 of the amendment below.
+`item` is always the wiki name. No wear-requirement row exists in this stage, so `SKIP_CANT_WEAR` is never emitted. An alternative "passes the bank checks" when steps 3 to 5 let it through.
+
+*Decision table: which sentence for which case (finding 18, D34, Q3).* One line per case that the steps above leave open. Where no catalogue sentence is true for a case, none is emitted.
+
+| Case | What is emitted |
+| --- | --- |
+| An unmet condition that came from a wiki note or remark (it has a `text`): `withWeapon` from "only with a crossbow", the Elite Kourend diary, an `onTask` with a category that does not match | `SKIP_CONDITION { item, text }` with the note's own text; for `onTask`, `SKIP_NOT_ON_TASK` |
+| An unmet condition from the condition table that has no `text` and is neither `onTask` nor `setComplete` (`targetAttribute`, `location`) | Nothing: the item is not a candidate and gets no `skipped` entry. By §7.4 both are `met` for every item the wiki lists in this variant, so this only happens to fill candidates, which never get a line anyway. `SKIP_CONDITION` would quote a wiki note that does not exist. |
+| A crystal piece while the crystal set is complete but the picked weapon is not one of its `withWeapon` items | When the alternative carries the wiki's crystal footnote (a `text`): `SKIP_CONDITION { item, text }` with it. When it does not: passed over without a record. Neither `SKIP_SET_INCOMPLETE` (nothing is missing) nor `SKIP_SET_NOT_USED` (it speaks of filling fewer slots) is true here. |
+| A piece of a set that is complete and was tried, and the coverage was not higher with it | `SKIP_SET_NOT_USED { item, set }` |
+| A piece of a set that is incomplete | `SKIP_SET_INCOMPLETE { item, set, missing }`; `missing` are the names `setStatus` gives |
+| A condition that is `unknown` and has a `text` | The alternative stays; a pick gets `NOTE_WIKI { text }`. `NOTE_WIKI` is emitted once per note, so a note that is also a condition is not said twice. |
+| A condition that is `unknown` and has no `text` | The alternative stays; no line. |
+| `row` and `of` of `WIKI_RANK`, `AMMO_FOR_WEAPON` and `ALTERNATIVE` for a weapon, where two lists are merged | The row of the item in the list it stands in (`weapon` or `twoHanded`) and the highest row number of that same list. The merged order has no row numbers of its own. |
+| `variantReason` with an unknown bank, for an example variant, or for a variant that is neither stored nor the default | `null` (D22) |
+| `BANK_AGE` for a bank from a file-dated source | Not emitted (D25, Q1) |
 
 *Walking a list.* Rows ascending; in a cell the first part only; tiers in order; alternatives as written. The first alternative that passes is the pick. The first three that were passed over with a reason go to `skipped`; `betterNotFound` of `WIKI_RANK` holds the names of the first two of them whose reason is `NOT_FOUND`. A pick in row 1 and tier 1 gets `WIKI_TOP`, otherwise `WIKI_RANK { row, of, tier, betterNotFound }` where `of` is the highest row number of the list.
 
 *Step 1.* A pick whose found item's name differs from the wiki name without regard to case, or that was found through a set item, gets the detail `WIKI_EQUIVALENT { ownedName, wikiName }`; `ownedName` is the set's name when `viaSet` is set.
 
-*Step 2 — sets.* A set is mentioned when an alternative of the variant's worn lists has an id of the set. Statuses come from `setStatus` with the variant's class. An incomplete set is off. A complete set can be on only when every piece group of the set has an alternative in the variant's lists. Start with every set off and compute the coverage. Then for `void`, `crystal`, `dharok`, `shayzien5` in this order, each complete and mentioned set is tried on, on top of the sets already kept: with a set on, in every slot where a piece of it is listed, the pick is the best-placed listed piece that passes rules 1 to 4 of the judging function, with the reason `SET_PIECE { set }`; the `crystal` set stays on only when the weapon picked with it is one of its `withWeapon` items. The set is kept on when the coverage is higher than without it; a tie leaves it off.
+*Step 2 — sets.* A set is mentioned when an alternative of the variant's worn lists has an id of the set. Statuses come from `setStatus` with the variant's class. An incomplete set is off. A complete set can be on only when every piece group of the set has an alternative in the variant's lists. Start with every set off and compute the coverage. Then for `void`, `crystal`, `dharok`, `shayzien5` in this order, each complete and mentioned set is tried on, on top of the sets already kept: with a set on, in every slot where a piece of it is listed, the pick is the best-placed listed piece that is a candidate (step 1 of the judging function) and passes the bank checks (steps 3 to 5), with the reason `SET_PIECE { set }`; the `crystal` set stays on only when the weapon picked with it is one of its `withWeapon` items. The set is kept on when the coverage is higher than without it; a tie leaves it off. A set that is off stays off for the whole setup: its pieces are passed over in the wiki lists by the decision table, and they are never fill candidates (steps 5 and 8, D27).
 
 *Step 3.* Not built in this stage (D6).
 
@@ -1787,15 +2066,18 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 4. Let `one` be the first passing alternative whose found item is one-handed and `two` the first whose found item is two-handed (the item decides, not the list). If only one exists, it is the pick. If both exist and their (row, tier) differ, the lower wins. If they are equal, `one` wins when the shield list has an alternative that passes the judging function, else `two`; the pick gets the detail `TWO_HANDED_CHOICE { other, rule }`.
 5. `alternative`: the best passing weapon the label hint rejected, with `ALTERNATIVE { item, kind: 'notLabel', row, of }`; if there is none, the loser of `one` and `two`, with kind `twoHanded` or `oneHanded`.
 
-*Step 5 — no listed weapon.* Candidates are the ids of `ownership.weapons()` that are not broken, not marked, pass the conditions of `rowsOf(id)` (a set piece only when its set is complete), and whose class equals the variant's class (every class for `mixed` and `null`). With a hint, only rows the hint accepts compete when at least one does. `fillWeapon` picks; the reason is `FILL_STAT` with the basis and params it returns, plus `OTHER_CANDIDATES { items }` when it names others. No candidate → `KEEP_EMPTY { why: 'noneFound' }`.
+*Step 5 — no listed weapon.* Candidates are the ids of `ownership.weapons()` that are not broken, not marked, pass the conditions of `rowsOf(id)`, and whose class equals the variant's class (every class for `mixed` and `null`). Two kinds of ids are never candidates (D27):
+- an id that any alternative of the variant's `weapon` or `twoHanded` list resolves to (`ref.itemIds`). Such an item is on the wiki's list and was passed over there for a stated reason; picking it again as a fill would say "Not on the wiki's list for this setup" about an item that is on it;
+- a piece of a set that is off (incomplete, or complete and not kept in step 2).
+With a hint, only rows the hint accepts compete when at least one does. `fillWeapon` picks; the reason is `FILL_STAT` with the basis and params it returns, plus `OTHER_CANDIDATES { items }` when it names others. No candidate → `KEEP_EMPTY { why: 'noneFound' }`.
 
 *Label mismatch (§8.4).* When a hint is on and neither step 4 nor step 5 found a weapon the hint accepts, the hint is dropped, the note `LABEL_MISMATCH { label }` is added, and steps 4 and 5 run again without it.
 
 *Step 6.* A two-handed pick gives the shield `KEEP_EMPTY { why: 'twoHanded', weapon }`.
 
 *Step 7 — ammunition.*
-- The weapon takes a kind: walk the ammo list. A blessing is passed over without a record. An alternative of another kind gets `SKIP_AMMO_KIND { item, weapon }`. The pick's reason is `AMMO_FOR_WEAPON { weapon, row, of }`. Nothing listed passes → the found ammo-slot item of that kind with the highest ranged strength, reason `FILL_STAT { basis: 'slotStat', metric: 'ranged strength', value }`. Nothing → `KEEP_EMPTY { why: 'noneFound' }`.
-- The weapon takes none, or there is no weapon: only blessings are candidates; every other alternative gets `SKIP_AMMO_KIND` when there is a weapon. The pick's reason is `WIKI_TOP` or `WIKI_RANK`. Nothing listed passes → `fillSlot` over the found blessings. Nothing → `KEEP_EMPTY { why: 'notNeeded', weapon }`, or `noneFound` without a weapon.
+- The weapon takes a kind: walk the ammo list. A blessing is passed over without a record. An alternative of another kind gets `SKIP_AMMO_KIND { item, weapon }`. The pick's reason is `AMMO_FOR_WEAPON { weapon, row, of }`. Nothing listed passes → the found ammo-slot item of that kind with the highest ranged strength that no alternative of the ammo list resolves to (D27), reason `FILL_STAT { basis: 'slotStat', metric: 'ranged strength', value }`. Nothing → `KEEP_EMPTY { why: 'noneFound' }`.
+- The weapon takes none, or there is no weapon: only blessings are candidates; every other alternative gets `SKIP_AMMO_KIND` when there is a weapon. The pick's reason is `WIKI_TOP` or `WIKI_RANK`. Nothing listed passes → `fillSlot` over the found blessings that no alternative of the ammo list resolves to. Nothing → `KEEP_EMPTY { why: 'notNeeded', weapon }`, or `noneFound` without a weapon.
 - Warnings on an ammunition pick that is not a blessing: `LOW_QTY { item, qty }` under 100; `AMMO_TIER_UNVERIFIED { ammo, weapon }` when the ammunition is a fill, when the weapon is a fill, or when the ammunition's row number is lower than the weapon's.
 - Other parts of the picked cell go to `switches`.
 
@@ -1803,7 +2085,7 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 - The shield is skipped when the weapon is two-handed.
 - The worn part of a cell is its first part; in a `multiStyle` variant it is the first part that has a passing alternative whose `gearClass` equals the picked weapon's class, else the first part. For every other part of the picked cell, `switches` gets its first found alternative, or its first alternative with `owned: false`.
 - A text cell that starts with "None", reached before any alternative passed, ends the walk with `KEEP_EMPTY { why: 'wikiNone' }`.
-- No pick → `fillSlot` over `ownership.inSlot(slot)` minus broken, marked and condition-failing ids, with the variant's class (the weapon's class for `mixed` and `null`). A result → `FILL_STAT { basis: 'slotStat', metric, value }`; `null` → `KEEP_EMPTY { why: 'nothingUseful' }`. A slot the table has no list for is handled the same way.
+- No pick → `fillSlot` over `ownership.inSlot(slot)` minus broken, marked and condition-failing ids, minus every id that an alternative of this slot's wiki list resolves to, in any part of any cell, and minus every piece of a set that is off (D27), with the variant's class (the weapon's class for `mixed` and `null`). A result → `FILL_STAT { basis: 'slotStat', metric, value }`; `null` → `KEEP_EMPTY { why: 'nothingUseful' }`. A slot the table has no list for is handled the same way; there nothing is on a list, so only the set rule takes ids away.
 
 *Step 9.* Every alternative of the `special` list that is found goes to `special` as `{ ref, owned: true, ownedId }`.
 
@@ -1812,40 +2094,63 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 *`explain: false`.* The same walk; `skipped`, `details`, `warnings`, `switches` and `alternative` are not filled. The picks must be the same.
 
 *Setup level (§8.8, §16.6).*
-- `variantReason`: `VARIANT_USER` when the stored choice selected the variant, else `VARIANT_DEFAULT { filled, listed }`.
-- `notes`, in this order: `VARIANT_REQUIRES { requirement, status }` per `requires` condition that is `unmet` or `unknown` (`requirement` is `describeReq`); `ON_TASK { task }` when `onTask` is `true`, or `ON_TASK_UNKNOWN` when it is `'unknown'`, each only when the variant's lists hold task headgear; `MULTI_STYLE`; `LABEL_MISMATCH`; `DOES_NOT_STACK { a, b }` when a salve and task headgear are both picked; `WEAR_NOT_CHECKED`; `BANK_AGE { source, at }`; `CROSSCHECK_MISMATCH` for a variant with `crossCheck: 'bucketMismatch'`; `PAGE_STALE { at }` when the variant's page is stale.
-- `blockers`: `BANK_UNKNOWN` when the bank is unknown. Then `slots` is `{}`, `special` is `[]`, and `notes` holds what does not depend on the bank.
+- `variantReason` (D22), decided by `buildSetup` itself from the account and the summaries (`call.summaries`, or its own `summariseVariants`):
+  - the id stored in `account.manual.variantChoice[activity.id]` is this variant → `VARIANT_USER`;
+  - else the bank is known and this variant is the first of `orderVariants` → `VARIANT_DEFAULT { filled, listed }` with the numbers of its summary (a table variant always has them when the bank is known);
+  - else `null`: the bank is unknown (the first variant is then only the first in wiki order, and "fits your synced bank best" would be false), or the variant is an example, or it was asked for by id and is neither stored nor the default.
+- `notes`, in this order, which is the order of §16.6 and is written in this one place; the panel shows `notes` as given and does not sort them:
+  1. `VARIANT_REQUIRES { requirement, status }` per `requires` condition that is `unmet` or `unknown` (`requirement` is `describeReq`); it stands with the variant reason;
+  2. `ON_TASK { task }` when `onTask` is `true`, or `ON_TASK_UNKNOWN` when it is `'unknown'`, each only when the variant's lists hold task headgear;
+  3. `WEAR_NOT_CHECKED` (bank mode);
+  4. `MULTI_STYLE`;
+  5. `LABEL_MISMATCH { label }`;
+  6. `DOES_NOT_STACK { a, b }` when a salve and task headgear are both picked;
+  7. `BANK_AGE { source, at }` when the bank is known and its source is not one of `FILE_DATED_SOURCES` (D25); for a file-dated source nothing is emitted here and `context.bankSource` and `context.bankAt` let the panel show the freshness chip;
+  8. `CROSSCHECK_MISMATCH` for a variant with `crossCheck: 'bucketMismatch'`;
+  9. `PAGE_STALE { at }` when the variant's page is stale.
+- `blockers`: `BANK_UNKNOWN` when the bank is unknown. Then `slots` is `{}`, `special` is `[]`, `variantReason` is `null`, and `notes` holds what does not depend on the bank (1, 2, 4, 8 and 9 of the list above).
 
-*Default variant (§8.2).* `summariseVariants` runs `selectSlots(…, { explain: false })` for every table variant and fills coverage, filled, listed and the weapon (`wikiRow` `null` for a fill). `isDefault` marks the first of `orderVariants`. `defaultVariantId`: the id stored in `account.manual.variantChoice[activity.id]` when the activity still has it (`by: 'user'`); else the first of `orderVariants` (`by: 'default'`); an activity without variants → `null`.
+*Default variant (§8.2).* `summariseVariants(ctx, call)` runs `selectSlots(ctx, { ...call, variant }, { explain: false })` for every table variant and fills coverage, filled, listed and the weapon (`wikiRow` `null` for a fill); every summary carries the `page` of its variant. `isDefault` marks the first of `orderVariants`. `defaultVariantId`: the id stored in `account.manual.variantChoice[activity.id]` when the activity still has it (`by: 'user'`); else the first of `orderVariants` (`by: 'default'`); an activity without variants → `null`. `readinessVariantId(summaries)` is the first table variant of `orderVariants`, whatever is stored: the boss list judges gear by a variant that has ranks, never by an example (task 15).
 
-*Step 10 — `checkSetup(result, ctx)`* returns one line per violation:
+*Pick fields (5.10).* `itemId` is the display id of the found item's page, `ownedId` the held id, `ownedVariant` the class of the found copy, `wikiRow` and `wikiTier` the place of the picked alternative and `rows` the highest row number of its list; the last three are `null` for a fill.
+
+*Step 10 — `checkSetup(result, ctx, call)`* returns one line per violation. It reads the variant and its combat class from `call.variant`.
 1. a picked `ownedId` whose `bankId` is not held;
 2. a shield pick together with a two-handed weapon pick;
 3. an ammo pick that is neither a blessing nor of the kind the weapon takes;
 4. an item with quantity 1 picked in two slots;
 5. a slot without exactly one primary reason; any reason for which `checkReason` reports a problem;
-6. a sentence (through `reasonSentence`) that contains "you do not own", "you don't own" or a brace;
+6. a sentence (through `reasonSentence`) that contains "you do not own" or "you don't own", or a reason with an unfilled placeholder (`checkReason`; a brace that came in with wiki text is not a fault);
 7. task headgear picked while `context.onTask` is not `true`;
-8. a set piece picked while its set is not complete;
-9. a pick whose variant class is `broken`.
+8. a set piece picked while its set is not complete for the variant's combat class (the Void helm rule), as a wiki pick or as a fill;
+9. a pick whose variant class is `broken`;
+9a. a `FILL_STAT` pick whose id an alternative of the same slot's wiki list resolves to (D27);
+9b. a `VARIANT_DEFAULT` reason while `context.bankKnown` is `false`, and a `BANK_AGE` note for a file-dated source.
 
 **Tests to write first — `select.test.js`**
 - `select: a text ref is never a candidate` and `… a wrong-slot ref is never a candidate`.
 - `select: the first found alternative by row, tier and written order is picked` — a synthetic three-row list.
 - `select: WIKI_RANK names at most two better items that were not found` and `… skipped holds at most three`.
 - `select: a marked item is passed over with SKIP_MARKED_UNUSABLE`.
-- `select: a broken copy is passed over with SKIP_BROKEN` — bank holding only id 4896 for a list with Dharok's platebody.
+- `select: a broken copy is passed over with SKIP_BROKEN` — a bank holding only id 4944 (Karil's leathertop, version `0`) for a list with Karil's leathertop. (Not a Dharok's piece: its set condition is judged before the bank is looked at and would answer first.)
 - `select: an uncharged pick carries VARIANT_UNCHARGED` — id 12924 for a list with Toxic blowpipe.
 - `select: a group pick names the found member` — "God blessing" with Holy blessing held → pick name `Holy blessing`, detail `WIKI_EQUIVALENT`.
 - `select: a pick found through a set item says so` — bank `[12877]`, list with Dharok's helm, set complete and kept.
 - `select: Zulrah off task skips the Slayer helmet (i) in row 1 and picks it on a Zulrah task` — mid bank; off task the head pick is another item and `skipped[0]` is `SKIP_NOT_ON_TASK` with state `none`; on task the pick is Slayer helmet (i) with `WIKI_TOP`.
 - `select: an unknown task skips task headgear with state unknown`.
+- `select: a failed condition is said before "not found"` — Zulrah, early bank (no Slayer helmet), off task: the head slot's `skipped[0]` is `SKIP_NOT_ON_TASK` for Slayer helmet (i), no `skipped` entry says `NOT_FOUND` for it, and the pick's `betterNotFound` does not name it.
+- `select: a note that names another task's category skips the item` — a synthetic head row "X" with the note "Only on a Wyrm slayer task", task context `{ onTask: true, category: 'Blue Dragons', taskName: 'Blue Dragons' }` → `SKIP_NOT_ON_TASK` with state `other`; with category `Wyrms` the item is picked.
+- `select: a table condition without a note gives no SKIP_CONDITION` — no reason of any setup built in this file has the code `SKIP_CONDITION` or `NOTE_WIKI` with a `text` that is not the text of a note or remark of the alternative it stands on (checked over the golden variants with the mid and late banks).
 - `select: a two-handed pick empties the shield slot`.
 - `select: equal row — one-handed wins with a listed shield, two-handed without` — two synthetic banks; the pick carries `TWO_HANDED_CHOICE` with the matching rule and the other weapon is the `alternative`.
 - `select: the lower row wins between a one-handed and a two-handed weapon and the loser is the alternative`.
 - `select: the label hint passes a better weapon over with SKIP_LABEL and offers it as the alternative`.
 - `select: LABEL_MISMATCH drops the hint` — a crossbow variant, a bank with a blowpipe and no crossbow → the blowpipe is picked and the note is present.
 - `select: no listed weapon gives a FILL_STAT weapon with OTHER_CANDIDATES`.
+- `select: a fill is never an item of the slot's wiki list` — a synthetic variant whose body list holds one item with the remark "(only if using a crossbow)", a bank that holds that item and a whip: the body item is passed over with `SKIP_CONDITION`, and the body slot is then filled by another found body item or kept empty, never by a `FILL_STAT` pick of the listed item. The same for a weapon: a listed weapon passed over by a condition never comes back from step 5.
+- `select: a piece of a set that is off is never a fill` — the late bank (Void complete) and a synthetic ranged variant that lists a Void top low in the body list and has no hands list: the set is tried and not kept, and the hands slot is not filled with Void knight gloves. With the `edge` bank (three Shayzien (5) pieces): a variant without a head list does not get the Shayzien helm (5) as a fill.
+- `select: the row and "of" of a weapon reason are those of its own list` — a synthetic variant with a three-row `weapon` list and a five-row `twoHanded` list: a two-handed pick from row 4 has `WIKI_RANK { row: 4, of: 5 }` and `pick.rows 5`; the one-handed loser from row 2 is the alternative with `ALTERNATIVE { row: 2, of: 3 }`.
+- `select: the pick names the held id and the page's display id` — a bank that holds the uncharged blowpipe 12924: `pick.ownedId 12924`, `pick.itemId` the display id of the page "Toxic blowpipe", `pick.ownedVariant 'uncharged'`; a fill pick has `wikiRow`, `wikiTier` and `rows` `null`.
 - `select: no weapon at all gives KEEP_EMPTY noneFound`.
 - `select: ammunition must fit the weapon` — crossbow picked: arrows get `SKIP_AMMO_KIND`, bolts are picked with `AMMO_FOR_WEAPON`.
 - `select: a weapon without ammunition takes a blessing, and KEEP_EMPTY notNeeded without one`.
@@ -1856,18 +2161,25 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 - `select: an unlisted slot is filled by FILL_STAT or kept empty with nothingUseful`.
 - `select: an incomplete set's pieces are skipped with the missing pieces named`.
 - `select: a complete set is kept only when it raises the coverage` — two synthetic variants, one each way; the pieces carry `SET_PIECE` or `SKIP_SET_NOT_USED`.
-- `select: the crystal set needs the bow`.
+- `select: the crystal set needs the bow` — the late bank with a weapon list that has no crystal weapon: the crystal pieces are not picked. On a piece that carries the wiki's footnote (K'ril Tsutsaroth "Ranged", body row 3, note `bowfa`) the skip reason is `SKIP_CONDITION` with that note's text; on a synthetic piece without a footnote there is no `skipped` entry for it. In neither case is the reason `SKIP_SET_INCOMPLETE` or `SKIP_SET_NOT_USED`.
 - `select: explain false gives the same picks` — every golden table variant, mid bank.
+- `select: takes the pair of 5.10` — the same variant with two calls that differ only in `taskCtx` gives different head picks; nothing but `ctx` and `call` is passed.
 
 **Tests to write first — `buildSetup.test.js`**
-- `buildSetup: the notes come in the order of §16.6`.
+- `buildSetup: the notes come in the order of §16.6` — a synthetic setup that has all nine: `VARIANT_REQUIRES`, `ON_TASK`, `WEAR_NOT_CHECKED`, `MULTI_STYLE`, `LABEL_MISMATCH`, `DOES_NOT_STACK`, `BANK_AGE`, `CROSSCHECK_MISMATCH`, `PAGE_STALE`, in exactly that order.
 - `buildSetup: ON_TASK and ON_TASK_UNKNOWN appear only when the lists hold task headgear`.
 - `buildSetup: DOES_NOT_STACK when a salve and a Slayer helmet are both picked` — Vorkath "Melee", late bank, on task, if both are picked there; else a synthetic variant.
 - `buildSetup: no bank section gives BANK_UNKNOWN, no slots` (the Recommended half of R6 is task 12).
+- `buildSetup: the variant reason is VARIANT_USER for the stored choice and VARIANT_DEFAULT for the default` — Zulrah, mid bank: without a stored choice the default variant has `VARIANT_DEFAULT` with the `filled` and `listed` of its summary; with a stored choice that variant has `VARIANT_USER`.
+- `buildSetup: a variant that is neither stored nor the default has no variant reason` — Zulrah, mid bank, a non-default variant asked for by id → `variantReason === null`.
+- `buildSetup: no bank section gives no variant reason` — for the first variant in wiki order and for every other; no reason of the result has the code `VARIANT_DEFAULT`.
+- `buildSetup: a Quest Helper bank gives no BANK_AGE note` — `accountWith(…, { bankSource: 'questhelper' })`: `notes` has no `BANK_AGE`, `context.bankSource === 'questhelper'` and `context.bankAt` is the section's time; with the exporter as the source the note is there.
 - `buildSetup: a stale page adds PAGE_STALE; a bucket-only variant adds CROSSCHECK_MISMATCH`.
 - `buildSetup: a variant with an unmet requirement says so`.
 - `summariseVariants and buildSetup pick the same items` — weapon name and `filled` agree for every golden table variant and the three banks.
+- `summariseVariants: every summary names the page of its variant` — an activity built over two golden pages (`data.js` passes two pages to `buildActivity`): the summaries of each page's variants carry that page's title.
 - `defaultVariantId: the stored choice wins while the variant exists, and is ignored when it does not`.
+- `readinessVariantId: is the best table variant even when an example variant is stored` — Zulrah with `variantChoice` pointing at `#l3` → the id of the table variant "Ranged"; an activity with example variants only → `null`.
 - `buildSetup: building twice gives the same result` (§18.3 invariant 11).
 
 **Tests to write first — `golden.test.js`** (§18.1; mid bank unless stated)
@@ -1883,12 +2195,19 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 - `golden: Free-to-play Melee training — a Rune god armour piece is picked through the group` — early bank plus one god platebody, if the early bank has none.
 
 **Tests to write first — `invariants.test.js`** (§18.3)
-- For every golden page, every table variant, each of the three banks and `onTask` in `true`, `false`, `'unknown'`: `checkSetup` returns `[]`. One `it` per page so a failure names the page.
+- For every golden page, every table variant, each of the four banks (early, mid, late, edge) and `onTask` in `true`, `false`, `'unknown'`: `checkSetup` returns `[]`. One `it` per page so a failure names the page.
 - `invariants: a Slayer helmet or Black mask is picked only on task` and `… a set piece only with its set` — asserted directly on the results as well, not only through `checkSetup`.
-- `invariants: checkSetup reports a planted violation` — one tampered result per rule 1 to 9.
+- `invariants: the edge bank on a table that lists what the golden pages do not` (D35) — a `syntheticActivity` whose head list is "Black mask (i) / Shayzien helm (5)" then "Dharok's helm", whose body list is "Dharok's platebody" then "Shayzien body (5)" then "Karil's leathertop" then "Elite void top", and whose legs list is "Shayzien greaves (5)", with the `edge` bank:
+  - off task and with an unknown task the Black mask (i) is not picked and is skipped with `SKIP_NOT_ON_TASK`; on task it is the head pick (invariant 7 for the Black mask);
+  - no Shayzien (5) piece and no Dharok's piece is picked in any slot, as a wiki pick or as a fill, in any of the three task states; each is skipped with `SKIP_SET_INCOMPLETE` naming the missing pieces (invariant 8 for the two sets no golden page lists);
+  - the broken Dharok's platebody (4896), the broken Karil's leathertop (4944) and the locked and broken Elite void top (33480) are never picked (invariant 9). The Karil's leathertop is skipped with `SKIP_BROKEN`; the other two are skipped with `SKIP_SET_INCOMPLETE`, because a set condition is judged before the bank is looked at. The body slot ends as `KEEP_EMPTY` or as a fill of a found body item that is on none of these lists;
+  - `checkSetup` returns `[]` for all of it.
+- `invariants: the edge bank on K'ril Tsutsaroth` — in every variant and task state no pick has `ownedVariant 'broken'` and no pick has the id 4944 or 33480, although both stand for items those tables list.
+- `invariants: the tests above are not vacuous` — the synthetic table's lists do resolve Black mask (i), the Shayzien pieces and the Dharok's pieces to ids the `edge` bank holds (asserted before the invariants are).
+- `invariants: checkSetup reports a planted violation` — one tampered result per rule 1 to 9b.
 - `invariants: no source file contains "you do not own" or "you don't own"` — reads every file under `src/`.
 
-**Acceptance.** The three checks. The report states the Zulrah and K'ril coverages and the Void decision for the late bank.
+**Acceptance.** The three checks. The report states the Zulrah and K'ril coverages and the Void decision for the late bank, and repeats Q1 and Q3.
 
 **Commit.** `feat: pick gear from the synced bank with one reason per slot`
 
@@ -1903,30 +2222,45 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 
 **Interfaces**
 - Consumes: tasks 4, 5, 9, 11; `midPrice` (`src/shared/prices.js`).
-- Produces: `buildClassIndex`, `annotateInventory`, `supplyGaps`, `recommendedSlots`; `buildSetup` complete for both modes and for example variants; `checkSetup` with the inventory rule.
+- Produces: `buildClassIndex`, `annotateInventory`, `supplyGaps`, `recommendedSlots`; `buildSetup` complete for both modes and for example variants; `checkSetup` with the inventory rule. All of them take the pair `(ctx, call)` of 5.10; `annotateInventory` also takes the `special` list of the selection, which it cannot work out itself.
+- Question for the user this task touches: Q3 (the decision table below). The task builds the default and its report repeats the question.
 
 **Behaviour — class index (§10.4)**
 1. A member's ids are the union of `idsOfPage` over its pages. A member with `all: true` is found only when every page has a held id. `classOf(itemId)` is the class whose member has the id's page. `unblighted(page)`: for a page that starts with the table's `blightedPrefix`, the rest with its first letter in upper case, when the index has that page.
 
 **Behaviour — annotating (§10.1 to §10.3)**
+1a. (D23) **When nothing may be said.** `annotateInventory(grid, ctx, call, { mode, special })` first asks two questions. Is the bank unknown (`ctx.ownership.bankKnown` is `false`)? Is the item index partial (`ctx.index.partial`)? If either is so, in either mode, the inventory is returned with `annotated: false` and `why: 'bankUnknown'` (it wins when both hold) or `'noItemIndex'`: every cell keeps `raw`, `ref`, `cls`, `qty` and `noted` and has `need`, `have`, `status`, `chosen`, `reason` and `warning` `null`; `overflow` cells the same; `lines` is `[]`; the rune pouch keeps each rune's `need`, has `have: null` and `pouchFound: null`, and keeps `INV_RUNES`, which states only what the wiki puts in the pouch. No rule below runs. Nothing is marked "not found", no `INV_MISSING` with a Grand Exchange price and no `INV_PLACEHOLDER_NONE` is produced: an account whose bank was never synced has not been looked at, and with a partial index a potion page cannot be matched to what the bank holds. The grid is shown as the wiki wrote it.
 2. `need` and `have`. Cells with the same wiki name are one group. `need` is the number of cells of the group, or the sum of the amounts when the cells are stacks. `have` is `ownership.total(ref.exactIds)`. `have` never exceeds what is held.
 3. Each cell gets one status and one reason, by the first rule that applies:
    1. `kind: 'unresolved'` → `unresolved`, `INV_UNRESOLVED { raw }`.
    2. A class placeholder → `placeholder`. `chosen` is the first found member in the class's order (for `{{MinPrice}}`, the first found of its items as written). Reason `INV_PLACEHOLDER { clsText, chosen }` or `INV_PLACEHOLDER_NONE { clsText }`. `clsText` is the class's text; for `{{MinPrice}}`, its item names joined with " or ".
-   3. The item is equipment (`index.equipmentFor(ref.displayId)` exists) → a gear switch. Found → `owned`, `INV_SWITCH`. Not found and the item is in the variant's `special` list → the first found item of that list is `chosen`, status `substitute`, reason `INV_SWITCH`. Otherwise `missing`, `INV_SWITCH_MISSING { item }`.
-   4. A cell naming Rune pouch is `owned` when a Rune pouch or a Divine rune pouch is held. A cell naming Divine rune pouch with only a Rune pouch held is `partial`, `INV_PARTIAL { have: 0, need }`.
+   3. The item is equipment (`index.equipmentFor(ref.displayId)` exists) → a gear switch. Found → `owned`, `INV_SWITCH`. Not found, **`bank` mode**, and the item is in the variant's `special` list → the first found item of that list is `chosen`, status `substitute`, reason `INV_SWITCH`. Otherwise, and always in `recommended` mode, `missing`, `INV_SWITCH_MISSING { item }` (§10.2: the Recommended view never substitutes).
+   4. A cell naming Rune pouch: with a Rune pouch held → `owned`, `INV_WIKI { have, need }`; with only a Divine rune pouch held → `owned`, `INV_DOSE { wikiItem: 'Rune pouch', found: 'Divine rune pouch' }` (decision table). A cell naming Divine rune pouch with only a Rune pouch held is `partial`, `INV_PARTIAL { have: 0, need }`.
    5. `have ≥ need` → `owned`, `INV_WIKI { have, need }`.
    6. The name is a dose and the potions of all doses of its page together reach `need` → `otherDose`, `INV_DOSE { wikiItem, found }`, `found` being the name of the held dose with the largest quantity.
    7. Something of the page family is held → `partial`, `INV_PARTIAL { have, need }`, where `have` counts the whole family.
    8. `bank` mode only. Nothing of the family is held and: the item's class has another found member → that member; else a fallback of the class has a found member allowed by `onlyMembers` → that member, with the cell's `warning` set to the fallback's `warn` reason (`INV_NEEDS_SHIELD { chosen }`); else `unblighted(page)` is held → it. Status `substitute`, `chosen` set, reason `INV_SUB_CLASS { wikiItem, chosen, clsText }` with the text of the chosen item's class.
    9. Otherwise `missing`, `INV_MISSING { item, price }`, the price being `midPrice` of the display id when prices are known.
    Cooked karambwan and Saradomin brew are in no class and therefore end at rule 9.
-4. `lines`: one per group in order of first appearance, with the group's `need`, `have`, status and reason; then one line with `INV_SWITCH` for each item of `Selection.special` that the grid does not already name.
+4. `lines`: one per group in order of first appearance, with the group's `need`, `have`, status and reason; then one line with `INV_SWITCH` for each item of the `special` argument (the `Selection.special` of the same variant; `[]` in `recommended` mode) that the grid does not already name.
 5. `runePouch`: each rune with `need` (its amount, else 1) and `have`; `pouchFound` is `'divine'`, `'rune'` or `false`; reason `INV_RUNES { runes }` with the rune names.
 6. A noted cell keeps `noted: true`; noted and unnoted quantities count the same. `overflow` cells are annotated like the others. The grid keeps its 28 cells in wiki order.
-7. In `recommended` mode rule 8 is skipped.
-8. With an unknown bank every item cell is annotated with `have: 0` and the status its rule gives; the setup's `BANK_UNKNOWN` is what tells the reader why.
-9. `supplyGaps(variant, ctx)` (§13.3): empty when the bank is unknown. For the variant's first wiki inventory and each of the classes `superAntifire`, `antifire`, `antivenom`, `antipoison`: when a cell names a member of the class and neither the class nor an allowed fallback has a found member → `SUPPLY_MISSING { clsText }`. Independently of any inventory: no member of `food` found → `SUPPLY_MISSING` for food; the same for `prayerRestore`.
+7. In `recommended` mode rule 8 and the special-list replacement of rule 3 are skipped; such cells are `missing`.
+8. With an unknown bank, or with a partial item index, rule 1a applies and none of rules 2 to 7 runs.
+9. `supplyGaps(ctx, call)` (§13.3), for `call.variant`: empty when the bank is unknown, and empty when the item index is partial (D23). For the variant's first wiki inventory and each of the classes `superAntifire`, `antifire`, `antivenom`, `antipoison`: when a cell names a member of the class and neither the class nor an allowed fallback has a found member → `SUPPLY_MISSING { clsText }`. Independently of any inventory: no member of `food` found → `SUPPLY_MISSING` for food; the same for `prayerRestore`.
+
+*Decision table: which sentence for which cell (finding 18, D34, Q3).*
+
+| Case | Status and reason |
+| --- | --- |
+| A Rune pouch cell, a Rune pouch held | `owned`, `INV_WIKI { have, need }` |
+| A Rune pouch cell, only a Divine rune pouch held | `owned` (§10.3: it satisfies the cell), `INV_DOSE { wikiItem: 'Rune pouch', found: 'Divine rune pouch' }`. The sentence "The wiki lists Rune pouch. Found in your synced bank as Divine rune pouch." is true as it stands; `INV_WIKI` would count a pouch that is not the one named. |
+| A Divine rune pouch cell, only a Rune pouch held | `partial`, `INV_PARTIAL { have: 0, need }` |
+| A substitute or placeholder whose first found member is the two-potion member "Super attack with Super strength" (both potions held) | `chosen` (the picture) is the first of the two, Super attack. The reason's `chosen` text is the member's name as §10.4 writes it, "Super attack with Super strength". The cell stays one cell; the app does not plan a second slot. |
+| A gear switch that was not found, `recommended` mode | `missing`, `INV_SWITCH_MISSING { item }`; never `substitute` |
+| A gear switch that was not found, `bank` mode, the item is in the `special` list and another item of that list is found | `substitute`, `chosen` that item, `INV_SWITCH` |
+| Any cell while the bank is unknown or the item index is partial | No status and no reason (rule 1a) |
+| A cell whose item is in no class and is not found | `missing`, `INV_MISSING { item, price }`; `price` only when prices are known and the item has one |
 
 **Behaviour — Recommended (§8.7)**
 10. `recommendedSlots` returns every list of the table, `twoHanded` and `special` included, row by row as parsed: `lead`, `text`, parts, tiers, alternatives.
@@ -1935,10 +2269,10 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 13. Nothing is summed. No field holds a total.
 
 **Behaviour — `buildSetup` complete**
-14. `inventories`: every wiki inventory of the variant, annotated, in page order. `loadouts`: every example loadout of the variant with an owned mark per worn item.
-15. Mode `recommended`: `slots` from `recommendedSlots`; `special: []`; `notes`: `ON_TASK` or `ON_TASK_UNKNOWN` (same rule), `MULTI_STYLE`, `BANK_AGE` or, with an unknown bank, `BANK_UNKNOWN` as a note, `CROSSCHECK_MISMATCH`, `PAGE_STALE`; `blockers: []`. `variantReason` as in bank mode.
-16. A variant of kind `example`: `slots: {}` in both modes, its loadout in `loadouts`, its inventory in `inventories`.
-17. `checkSetup` adds rule 10: every inventory has 28 cells, and no cell's or line's `have` exceeds `ownership.total` of its ids.
+14. `inventories`: every wiki inventory of the variant, in page order, each through `annotateInventory(grid, ctx, call, { mode, special })` with the `special` of the same selection in bank mode and `[]` otherwise; with an unknown bank or a partial index they come back not annotated (rule 1a). `loadouts`: every example loadout of the variant with an owned mark per worn item; with an unknown bank no item is marked.
+15. Mode `recommended`: `slots` from `recommendedSlots(ctx, call)`; `special: []`; `notes`, in the order of task 11: `VARIANT_REQUIRES`, `ON_TASK` or `ON_TASK_UNKNOWN` (same rule), `MULTI_STYLE`, `BANK_AGE` by the rule of task 11 (D25) or, with an unknown bank, `BANK_UNKNOWN` as a note in its place, `CROSSCHECK_MISMATCH`, `PAGE_STALE`; `blockers: []`. `variantReason` by the rule of task 11: `null` with an unknown bank.
+16. A variant of kind `example`: `slots: {}` in both modes, its loadout in `loadouts`, its inventory in `inventories`, and `variantReason` `VARIANT_USER` when it is the stored choice, else `null` (an example has no coverage to be "best" by).
+17. `checkSetup` adds rule 10: every inventory has 28 cells; in an annotated inventory no cell's or line's `have` exceeds `ownership.total` of its ids, and in `recommended` mode no cell has the status `substitute`; in an inventory that is not annotated no cell has a status, a reason or a `have`, and `lines` is empty; and an inventory is annotated exactly when the bank is known and the index is not partial.
 
 **Tests to write first — `inventory.test.js`**
 - `classIndex: classOf finds a potion of any dose`; `… a member that needs two potions is found only with both`; `… unblighted("Blighted manta ray") is "Manta ray"`.
@@ -1954,8 +2288,12 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 - `inventory: an anti-venom is replaced only by Antidote++` — with Antidote++(4) held → substitute; with only Superantipoison held → `missing`.
 - `inventory: a blighted item is replaced by its plain version, never the reverse`.
 - `inventory: Cooked karambwan and Saradomin brew are never substituted`.
-- `inventory: a gear switch is found, replaced from the special list, or missing`.
-- `inventory: a Divine rune pouch satisfies a Rune pouch cell; a Rune pouch only partly satisfies a Divine one`.
+- `inventory: a gear switch is found, replaced from the special list, or missing` (bank mode).
+- `inventory: Recommended mode does not replace a gear switch from the special list` — the same cell and bank as the replaced case above, mode `recommended` → `missing`, `INV_SWITCH_MISSING`, no `chosen`.
+- `inventory: a Divine rune pouch satisfies a Rune pouch cell; a Rune pouch only partly satisfies a Divine one` — late bank (Divine rune pouch), a Rune pouch cell → `owned` with `INV_DOSE { wikiItem: 'Rune pouch', found: 'Divine rune pouch' }`; mid bank (Rune pouch), a Rune pouch cell → `owned` with `INV_WIKI`; mid bank, a Divine rune pouch cell → `partial`, `INV_PARTIAL { have: 0, need: 1 }`.
+- `inventory: the two-potion member is named as the amendment names it` — a Super combat potion(4) cell, a bank with Super attack(4) and Super strength(4) and no combat potion: `substitute`, the picture is Super attack, the reason's `chosen` is `Super attack with Super strength`; with only one of the two held the member is not chosen.
+- `inventory: with an unknown bank nothing is annotated` — Vorkath `#g0`'s inventory, the mid account without its bank section, both modes: `annotated false`, `why 'bankUnknown'`; all 28 cells have `status`, `reason`, `have`, `need`, `chosen` and `warning` `null`; `lines` is `[]`; no reason anywhere in the result has a code that starts with `INV_` except the rune pouch's `INV_RUNES`; no price appears; the cells still carry `raw`, `qty` and `noted` in wiki order.
+- `inventory: with a partial index nothing is annotated and supplyGaps is empty` — a context built with an index made without item rows, the mid bank (40 Prayer potion(4), 200 Shark): `annotated false`, `why 'noItemIndex'`, no cell status; `supplyGaps` returns `[]`, not "a prayer restore".
 - `inventory: rune pouch runes carry have and need` and `… pouchFound`.
 - `inventory: an unresolved cell is shown as written`.
 - `inventory: a missing item carries its price when prices are known and none when they are not`.
@@ -1976,14 +2314,17 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 
 **Tests to write first — additions**
 - `buildSetup: no bank section gives BANK_UNKNOWN, no slots, and Recommended still builds` — mid account without its bank section: bank mode has the blocker and `{}`; recommended mode has all rows, no tick, and `BANK_UNKNOWN` among its notes.
+- `buildSetup: no bank section — no inventory cell has a status, a reason or a price, in both modes` (R6) — the same account, Vorkath `#g0` and Yama's variants: every inventory has `annotated false`; no cell and no overflow cell carries a `status`; no reason of the whole result has the code `INV_MISSING`, `INV_PLACEHOLDER_NONE`, `INV_SWITCH_MISSING` or `INV_PARTIAL`; no loadout item is marked owned; `checkSetup` returns `[]`.
+- `buildSetup: no bank section gives no variant reason in Recommended mode either`.
 - `buildSetup: no slayer section gives ON_TASK_UNKNOWN and skips the Slayer helmet` (§18.2).
-- `buildSetup: an example variant shows its loadout with owned marks in both modes` — Zulrah `#l3` "Ranged Only".
+- `buildSetup: an example variant shows its loadout with owned marks in both modes` — Zulrah `#l3` "Ranged Only"; its `variantReason` is `null` unless it is the stored choice, then `VARIANT_USER`.
+- `buildSetup: an example variant with an unknown bank builds without throwing` — Zulrah `#l3`, the account without its bank section, both modes (this is the case that threw when `VARIANT_DEFAULT` was built with `null` numbers).
 - `golden: Vorkath — the inventory pairs through the style and its placeholders are class cells` — `#g0` has one inventory; its `{{Cheap food}}` and `{{Cheap prayer}}` cells are `placeholder`.
 - `golden: Zulrah — table variants have no inventory, the five loadouts have one`.
 - `golden: Yama — every variant's inventories are annotated without loss`.
-- `invariants`: rule 10 for every golden page, variant and bank; `… Recommended rows equal the parsed table and show no total` for every golden table variant.
+- `invariants`: rule 10 for every golden page, variant and each of the four banks; `… Recommended rows equal the parsed table and show no total` for every golden table variant; `… every golden page, every variant, both modes, without a bank section: checkSetup returns []`.
 
-**Acceptance.** The three checks.
+**Acceptance.** The three checks. The report repeats Q3 with the two inventory lines of the decision table.
 
 **Commit.** `feat: annotate wiki inventories and add the Recommended setup`
 
@@ -2149,7 +2490,8 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 
 **Interfaces**
 - Consumes: tasks 2, 4, 9, 11, 12, 13, 14.
-- Produces: `buildCatalogue`, `bossOnTask`, `buildReadiness`, `sortReadiness` (contract 5.12).
+- Produces: `buildCatalogue`, `bossOnTask`, `killCount`, `buildReadiness`, `sortReadiness` (contract 5.12). `buildReadiness(entry, ctx, call, summaries)` takes the pair of 5.10: `call.taskCtx` is the entry's own `bossOnTask`, `call.kcOf` looks a boss key up in the catalogue and answers with `killCount`.
+- Question for the user this task touches: Q2 (may a not-found access item lock a boss). The task builds the default and its report repeats the question.
 
 **Behaviour — catalogue (§13.1, §13.6, §13.7)**
 1. One `BossEntry` per row of `boss-keys.json`, in table order.
@@ -2168,14 +2510,15 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 8. `bossOnTask(entry, slayer)`: no Slayer section → `'unknown'`. No task → `false`. Otherwise `true` when
    - the section's `bossName`, or its `task`, equals the entry's `slayerTaskName` or `name` after trimming, lower-casing, collapsing spaces and dropping a leading "the "; or
    - its `task`, normalised the same way, equals one of the entry's `categories`, with or without a final "s" on either side.
-   `taskName` is the entry's name in the first case and the category in the second. Otherwise `false`, with the account's task as `taskName`.
+   `taskName` is the entry's name in the first case and the category in the second. Otherwise `false`, with the account's task as `taskName`. `category` is the matched category in the second case and `null` in every other; `evaluateCondition` compares it with the category a wiki note names (task 9 rule 4).
 
 **Behaviour — readiness (§13.2 to §13.5)**
-9. Each hard requirement is evaluated with `evaluateReq`; `onTaskFor` answers with the entry's own `bossOnTask`; `kcOf` with rule 13. `met` → `REQ_MET { text }` in `positives`; `unmet` → `REQ_MISSING { text, have }` in `blockers` (`have` for a single level); `unknown` → `REQ_UNKNOWN { text }` in `unknowns`. `text` is `describeReq`.
+9. Each hard requirement is evaluated with `evaluateReq` and `reqContext(ctx, call)`: `onTaskFor` answers with the entry's own `bossOnTask` (`call.taskCtx.onTask`), `kcOf` is `call.kcOf`, `counts` and `complete` come from the ownership of the context. `met` → `REQ_MET { text }` in `positives`; `unmet` → `REQ_MISSING { text, have }` in `blockers` (`have` for a single level); `unknown` → `REQ_UNKNOWN { text }` in `unknowns`. `text` is `describeReq`.
+9a. (D24, Q2) An item requirement therefore locks a boss only when the item was not found **and** bank, inventory and worn items are all known. With the bank alone (the zero-install mode: Quest Helper's bank at the last logout) a hammer, a rope or a grapple that was not found gives `REQ_UNKNOWN` ("Not known: Hammer or Dragon warhammer or Elder maul.") and the state `unknown`, never `locked`: the item may be in the inventory the app cannot see. An item that was found is `REQ_MET` whatever else is known.
 10. `state`: `locked` when a hard requirement is `unmet`; else `unknown` when one is `unknown` or `hard` is `null` (then `unknowns` holds `REQ_UNKNOWN { text: "the wiki's requirements for this boss" }`); else `caution` when `cautions` is not empty; else `ready`.
 11. `soft`: every level of every block, with `have` and status `met`, `short` or `unknown`. A block is satisfied when one of its alternatives has every level `met`. For an unsatisfied block, the alternative with the fewest `short` levels (the first on a tie) gives one `STAT_SHORT { skill, have, recommended }` per short level; levels whose status is `unknown` give nothing. `STAT_OK { n }` joins `positives` when there is at least one block and every block is satisfied; n is the number of levels in the satisfying alternatives.
-12. Gear, only with a known bank and an activity that has table variants: the variant of `defaultVariantId` gives `gear`. Its weapon is a wiki pick → `GEAR_OK { filled, listed, weapon, row }` in `positives`. Its weapon is a fill or missing → `GEAR_GAP { variant }` in `cautions` and in `gear.gaps`. `supplyGaps` of that variant go to `supplies` and `cautions`. With an unknown bank `gear` is `null`, `supplies` is `[]`, and `unknowns` gets `BANK_UNKNOWN`; this does not change the state.
-13. Experience: `kc` is the higher of `activities[entry.hiscores]` and `rlKillcount[entry.rlKey]`, `null` when neither exists; `pb` is `rlPersonalBest[entry.rlKey]` or `null`. `experience.reason` is `EXPERIENCE { kc, pb }` when `kc` is above 0 (also in `positives`), else `EXPERIENCE_NONE`.
+12. Gear, only with a known bank and an activity that has table variants. The variant that gives `gear` is the stored choice (`defaultVariantId` with `by: 'user'`) when that is a table variant; in every other case, also when the stored choice is an example variant, it is `readinessVariantId(summaries)`, the first table variant of `orderVariants`. An example variant has no ranks, no coverage and no weapon row, so it can say nothing about gear and would always read as a gap. Its weapon is a wiki pick → `GEAR_OK { filled, listed, weapon, row }` in `positives`. Its weapon is a fill or missing → `GEAR_GAP { variant }` in `cautions` and in `gear.gaps`. `supplyGaps(ctx, { ...call, variant })` of that variant go to `supplies` and `cautions`; they are empty with a partial item index (D23), so a missing `item-index` never turns a boss to `caution`. With an unknown bank `gear` is `null`, `supplies` is `[]`, and `unknowns` gets `BANK_UNKNOWN`; this does not change the state.
+13. Experience: `killCount(entry, account)` is the higher of `activities[entry.hiscores]` and `rlKillcount[entry.rlKey]`, `null` when neither exists; it is `kc`, and it is what `call.kcOf` answers with for the entry's key. `pb` is `rlPersonalBest[entry.rlKey]` or `null`. `experience.reason` is `EXPERIENCE { kc, pb }` when `kc` is above 0 (also in `positives`), else `EXPERIENCE_NONE`.
 14. Combat Achievements: when the account's `ca` section has task lists and the entry has `caTasks`, join by task name and tier without regard to case; `experience.ca = { done, total }`, and `CA_PROGRESS` joins `positives` when `done` is at least 1. Otherwise `ca` is `null`.
 15. `guide`: the entry's guide with `reason: GP_GUIDE { gp, page }`. It takes no part in state or order.
 16. `stateReason`: the first of `blockers`, then `unknowns`, then `cautions` that led to the state; for `ready`, the first positive, and `EXPERIENCE_NONE` when there is none.
@@ -2195,19 +2538,25 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 - `onTask: unknown without a Slayer section; false without a task`.
 - `onTask: a boss name in either field` — `{ task: 'Boss', bossName: 'Vorkath' }` and `{ task: 'Vorkath', bossName: null }` → `true` for Vorkath, `false` for Zulrah.
 - `onTask: "The " is ignored` — `bossName: 'The Abyssal Sire'`.
-- `onTask: a category of the boss's own rows counts` — task "Blue dragons" → `true` for Vorkath with `taskName 'Blue Dragons'`; task "Abyssal demons" → `true` for Abyssal Sire.
+- `onTask: a category of the boss's own rows counts` — task "Blue dragons" → `true` for Vorkath with `taskName 'Blue Dragons'` and `category 'Blue Dragons'`; task "Abyssal demons" → `true` for Abyssal Sire.
+- `onTask: a match by the boss's name has no category` — `{ task: 'Boss', bossName: 'Vorkath' }` → `category null`; `unknown` and `false` answers have `category null` too.
 - `onTask: another task is false`.
 - `readiness: locked by a missing quest` — Vorkath without Dragon Slayer II → `locked`, `stateReason` `REQ_MISSING { text: 'Dragon Slayer II' }`.
 - `readiness: unknown when the quest section is missing`.
 - `readiness: a level blocker names the account's level` — Kraken with Slayer 80 → `REQ_MISSING { text: 'Slayer 87', have: 80 }`.
 - `readiness: an active Slayer task is a blocker while the task does not match` — Kraken off task.
+- `readiness: an access item that is not found does not lock a boss while the inventory is unknown` (R21) — General Graardor, Strength 70, an account with a bank section only that holds no hammer: the requirement "Hammer or Dragon warhammer or Elder maul" is `unknown`, `unknowns` holds `REQ_UNKNOWN` with that text, `blockers` is empty and the state is `unknown`, not `locked`. The same account with `inventory: []` and `equipment: []` (all three known): `REQ_MISSING` and `locked`. With a hammer in the bank alone: `REQ_MET`, whatever else is known. (Add "Hammer", "Dragon warhammer" and "Elder maul" to `setup-extra-names.json` if the slices lack them.)
+- `readiness: a first-time item follows the same rule` — Commander Zilyana, no kills, no rope found, bank only → the `any[kc, item Rope]` group is `unknown`; with one kill it is `met`.
 - `readiness: caution for a short recommended level` — one `STAT_SHORT` per short level of the chosen alternative.
 - `readiness: an alternative that is met satisfies its block` — Giant Mole with Magic 60 and Attack 40 → no `STAT_SHORT`.
 - `readiness: STAT_OK counts the levels`.
 - `readiness: GEAR_OK names the weapon and its wiki row` — Vorkath, mid bank: weapon Rune crossbow, row 5.
 - `readiness: GEAR_GAP when the default variant's weapon is a fill` — K'ril Tsutsaroth, mid bank: `GEAR_GAP { variant: 'Melee' }`, state `caution` when the hard requirements are met.
+- `readiness: a stored choice that is an example variant does not decide the gear` — Zulrah, mid bank, `variantChoice` pointing at the loadout variant `#l3`: `gear.variantId` is the table variant "Ranged", and there is `GEAR_OK` or `GEAR_GAP` as for an account without a stored choice; a stored choice that is a table variant does decide it.
 - `readiness: SUPPLY_MISSING for food when none is found`.
+- `readiness: with a partial item index there is no supply caution` — the mid bank and a context whose index was built without item rows: `supplies` is `[]` and `cautions` has no `SUPPLY_MISSING`.
 - `readiness: unknown bank gives gear null and no gear caution` — `unknowns` holds `BANK_UNKNOWN`, `cautions` has no `GEAR_GAP` or `SUPPLY_MISSING`.
+- `readiness: takes the pair of 5.10` — the kill count of a `kc` requirement comes from `call.kcOf`, the task match from `call.taskCtx`; `killCount` gives the higher of the two sources.
 - `readiness: kill count is the higher of the two sources; best time comes from RuneLite`.
 - `readiness: no kills recorded` — `EXPERIENCE_NONE`, `kc null`.
 - `readiness: Combat Achievements are joined by name and tier`; `… are null without the task list`.
@@ -2217,7 +2566,7 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 - `sortReadiness: state, then tier, then name`.
 - `readiness: the result is plain JSON and has no DPS or kill-time field`.
 
-**Acceptance.** The three checks.
+**Acceptance.** The three checks. The report repeats Q2 and lists the bosses of the catalogue whose hard requirements hold an item, so the user sees what the answer would change.
 
 **Commit.** `feat: assemble the boss catalogue and work out readiness`
 
@@ -2236,14 +2585,16 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 **Behaviour**
 1. `createEngines({ datasets, store, settings, tables, yieldImpl })`. `bank()` keeps its behaviour and its tests.
 2. **Dataset-only cache.** Keyed by the fetch times of `equipment`, `aliases`, `mapping`, `item-index`, `gear-tables`, `monsters`, `boss-pages`, `money-making`, `combat-achievements`. It holds the item index, the group index, the condition index, the class index, the resolved item sets, the staff order, the weapon order and the catalogue. Parsed pages are memoised by title and by the `gear-tables` fetch time, so a new item index does not re-parse wikitext. Building it calls `yieldImpl()` before the weapon order and after every boss.
-3. **Account cache.** One entry, for the last account asked about, keyed by account id, account revision and the dataset-only key. It holds the setup context, each boss's task context, variant summaries and readiness row, the finished list view, and the `SetupResult`s already built, keyed by activity id, variant id, mode, `onTask` and the `prices` fetch time.
-4. `bosses(accountId)`: asks the registry for every dataset it needs (as `bank()` does, so a stale copy is used at once and a refresh arrives as `data-status`). `missing` names those with no copy. For every boss, with `yieldImpl()` between bosses: task context from `bossOnTask`; `summariseVariants` when the entry has an activity; `buildReadiness`. Rows are sorted. `mode` is `settings.get().setupMode`. A boss whose row throws is logged with its key and the error message, left out, and counted in `errors`.
+3. **Account cache.** One entry, for the last account asked about, keyed by `accountDataKey(account)` (5.13, D31) and the dataset-only key. It holds the setup context, each boss's task context, variant summaries and readiness row, the finished list view, and the `SetupResult`s already built, keyed by activity id, variant id, mode, `onTask` and the `prices` fetch time.
+   The key is not the account revision. While the player is logged in with the exporter, the sync cycle (every 20 seconds) stores the skills, quests, diaries, ca and slayer sections again under the new snapshot time, and that raises the revision although no value changed (`applyPartial` treats a newer `at` from the same source as a change; that is right for the freshness chips and stays as it is). A revision key would rebuild all 71 rows three times a minute. The digest covers the values the engines read, the manual entries, and the bank's capture time and source, which the list and the setups show. It is a SHA-256 of the JSON text of those parts in a fixed order, made with `node:crypto` (`engines.js` is main-process code and is not bundled into the preload). `accountDataKey` is memoised per account object (a `WeakMap`): the store hands out the same object until the account changes, so the digest is worked out once per revision.
+3a. **One build at a time.** The dataset-only build and the account build each keep the promise of the build in flight together with its key. A call that needs a build whose key equals that of the one in flight awaits the same promise; `bosses()`, `setup()`, `selfCheck()` and `warm()` arriving together therefore start one dataset-only build and one account build, not four. A finished or failed build clears its slot; a failed build is not cached.
+4. `bosses(accountId)`: asks the registry for every dataset it needs (as `bank()` does, so a stale copy is used at once and a refresh arrives as `data-status`). `missing` names those with no copy. For every boss, with `yieldImpl()` between bosses: the SetupCall with the task context from `bossOnTask` and a `kcOf` over the catalogue; `summariseVariants(ctx, call)` when the entry has an activity; `buildReadiness(entry, ctx, call, summaries)`. Rows are sorted. `mode` is `settings.get().setupMode`. A boss whose row throws is logged with its key and the error message, left out, and counted in `errors`; the messages are kept next to the view for `selfCheck`. `errors` is part of the view, and the Bosses view says how many bosses it could not show (task 18): a row that vanishes without a word is the failure R17.
 5. The list never builds a full `SetupResult`.
-6. `setup(accountId, { activityId, variantId, onTask })`: the boss with that key, else `null`. `onTask: true` makes the task context `{ onTask: true, taskName: <boss name> }`; otherwise it is the boss's own. The variant is `variantId` when the activity has it, else `defaultVariantId`. `result` is `buildSetup` in the settings' mode, and `null` when the entry has no activity or `equipment` is missing. `extras` are the activity's unpaired inventories, annotated in the same mode.
+6. `setup(accountId, { activityId, variantId, onTask })`: the boss with that key, else `null`. `onTask: true` makes the task context `{ onTask: true, taskName: <boss name>, category: null }`; otherwise it is the boss's own. The variant is `variantId` when the activity has it, else `defaultVariantId`. `chosen.by` is `'user'` when the variant is the stored choice, `'default'` when it is the first of `orderVariants`, and `'asked'` when the caller named another one. `result` is `buildSetup(ctx, call, mode)` in the settings' mode, with the summaries already at hand in `call.summaries`, and `null` when the entry has no activity or `equipment` is missing. `extras` are the activity's unpaired inventories, through `annotateInventory` in the same mode; like every inventory they are not annotated with an unknown bank or a partial index. A `buildSetup` that throws is not caught here: the call rejects, the view shows its error state, and `selfCheck` is what reports it.
 7. `chooseVariant(accountId, activityId, variantId)`: when the activity has the variant, `store.setManual(accountId, { variantChoice: { ...current, [activityId]: variantId } })` and `true`; otherwise `false`.
 8. `warm()`: builds the dataset-only cache in the background. It never rejects; a failure is logged by message.
-9. `selfCheck(accountId)`: for every boss with an activity, every variant and both modes, `buildSetup` then `checkSetup`; returns the violations, each prefixed with the activity id and variant id; yields between bosses.
-10. Degraded starts. Without `item-index` the index is partial and setups are still built. Without `gear-tables` or `equipment` every row has `hasSetup: false`. Without `boss-pages` every row's state is `unknown`. Without `prices` no price is shown. None of these throws.
+9. `selfCheck(accountId)`: builds the list; then, for every boss with an activity, every variant and both modes, `buildSetup` then `checkSetup(result, ctx, call)`; yields between bosses. It returns one line per violation, prefixed with the activity id and variant id; one line `<boss key>: the row could not be built: <message>` per boss the list left out; and one line `<activity id> <variant id> <mode>: the setup could not be built: <message>` per `buildSetup` that threw (each build is wrapped, so one failure does not hide the others). An empty list means: 71 rows, no error, every setup built and sound.
+10. Degraded starts. Without `item-index` the index is partial: gear setups are still built from equipment names, but no inventory is annotated, `supplyGaps` is empty so no boss gets a supply caution from it, and `missing` names `item-index` in both views (D23, §3.3 "Failure"). Without `gear-tables` or `equipment` every row has `hasSetup: false`. Without `boss-pages` every row's state is `unknown`. Without `prices` no price is shown. None of these throws.
 11. Everything the engines return is plain JSON: `structuredClone` succeeds and nothing is lost.
 12. IPC: the three channels of 5.13 with their argument checks. `bossesList` and `setupGet` answer `null` without an active account; `setupChoose` answers `false`.
 13. Preload: `bosses.list`, `setup.get`, `setup.choose` as in 5.13.
@@ -2252,8 +2603,11 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 **Tests to write first — `engines.test.js`** (datasets come from a real `createDatasets` whose definitions return fixture values built with the shared normalisers, as the file already does for the Bank view)
 - `engines: bosses() lists all 71 bosses` — the golden bosses (vorkath, zulrah, kril-tsutsaroth, dagannoth-prime, dagannoth-rex, dagannoth-supreme, tzkal-zuk, chambers-of-xeric, doom-of-mokhaiotl, sol-heredit, yama) have `hasSetup: true`.
 - `engines: bosses() yields between bosses` — the `yieldImpl` spy is called at least 71 times on a cold call.
-- `engines: a second call with the same revisions rebuilds nothing` — spies on `buildCatalogue`, `parsePage` and `summariseVariants` count no further call; the same view object is returned.
-- `engines: a new account revision keeps the catalogue and redoes the readiness`.
+- `engines: a second call with the same data rebuilds nothing` — spies on `buildCatalogue`, `parsePage` and `summariseVariants` count no further call; the same view object is returned.
+- `engines: a new account revision with the same data rebuilds nothing` — the account is stored again with the same section values and a newer `at` on skills, quests and slayer (what a sync cycle of a logged-in player does); its revision is higher; `bosses()` returns the same view object and `summariseVariants` is not called again.
+- `accountDataKey: follows the values, not the times` — equal for two accounts that differ only in the `at` of skills, quests, diaries, ca, slayer or in `revision` and `updatedAt`; different when a skill level, a bank quantity, `manual.unusable`, `manual.variantChoice`, the bank's `at` or the bank's `source` differs.
+- `engines: a change of data keeps the catalogue and redoes the readiness` — a new bank quantity.
+- `engines: calls made at the same time share one build` — `bosses()`, `setup()` and `warm()` started together on a cold engine: `buildCatalogue` is called once and `summariseVariants` once per boss with an activity.
 - `engines: a new dataset copy rebuilds the catalogue` and `… new prices rebuild neither`.
 - `engines: bosses() never builds a full setup` — spy on `buildSetup`.
 - `engines: setup() builds the one setup that was asked for, once`.
@@ -2263,10 +2617,14 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 - `engines: setup() for a boss without activity answers result null`; `… for an unknown activity answers null`.
 - `engines: bosses() without gear-tables lists every boss with hasSetup false and names the missing datasets`.
 - `engines: without item-index the golden bosses still have setups`.
+- `engines: without item-index no supply caution and no inventory status` — the mid account, every dataset but `item-index`: no row of `bosses()` has a `SUPPLY_MISSING` reason and no row is `caution` because of supplies; `missing` holds `item-index`; `setup()` for Vorkath has inventories with `annotated false` and `why 'noItemIndex'`, and its `missing` holds `item-index`.
 - `engines: without boss-pages every state is unknown`.
-- `engines: a boss whose row throws is left out and counted`.
+- `engines: a boss whose row throws is left out and counted` — a `tables.bossKeys` row doctored so that building it throws: 70 rows, `errors 1`.
+- `engines: selfCheck reports a boss whose row throws and a setup whose build throws` — the same doctored table → a line that names the boss key; a spy that makes `buildSetup` throw for one variant → a line that names the activity, the variant and the mode, and the other setups are still checked.
+- `engines: setup() says how the variant was chosen` — `chosen.by` is `default`, `user` after `chooseVariant`, and `asked` for a variant id that is neither; for `asked` the result's `variantReason` is `null`.
+- `engines: setup() for an account without a bank section does not throw` — every golden boss, every variant (example variants included), both modes.
 - `engines: chooseVariant merges into the stored map` and `… refuses a variant the activity does not have`.
-- `engines: selfCheck reports nothing for the three banks`.
+- `engines: selfCheck reports nothing for the four banks`.
 - `engines: what bosses() and setup() return survives structuredClone unchanged`.
 - `engines: warm() never rejects`.
 
@@ -2289,22 +2647,26 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 
 **Files**
 - Create: `src/renderer/components/reasonLine.js`, `src/renderer/components/inventoryGrid.js`, `src/renderer/components/setupPanel.js`, `src/renderer/styles/setup.css`
-- Modify: `test/renderer/views/samples.js` (adds `setupView(kind)` and `bossList()`, built with `test/shared/setup/data.js` from the fixtures: kinds `bank`, `recommended`, `bankUnknown`, `example`, `noData`, `hostile`)
+- Modify: `test/renderer/views/samples.js` (adds `setupView(kind)` and `bossList()`, built with `test/shared/setup/data.js` from the fixtures: kinds `bank`, `recommended`, `bankUnknown`, `bankUnknownRecommended`, `fileDatedBank`, `noItemIndex`, `example`, `asked` (a variant that is neither stored nor the default), `noData`, `hostile`)
 - Test: `test/renderer/components/reasonLine.test.js`, `inventoryGrid.test.js`, `setupPanel.test.js`
 
 `setup.css` is imported by `setupPanel.js`. Because of the dead-style rule (constraint 16) the components and their stylesheet are written together; a class is added to the stylesheet only when the markup uses it.
 
 **Interfaces**
-- Consumes: `reasonSentence`, `PROVENANCE_LABELS`, `formatGp`, `formatDay`, `itemIcon`, `html`; the shapes of 5.10 and 5.13.
-- Produces: contract 5.14 for the three components.
+- Consumes: `reasonSentence`, `PROVENANCE_LABELS`, `formatGp`, `formatDay`, `itemIcon`, `freshnessChip`, `FILE_DATED_SOURCES`, `html`; the shapes of 5.10 and 5.13.
+- Produces: contract 5.14 for the three components, and `stripOrder`.
 
 **Behaviour** (§16)
 1. `reasonLine`: one block with the sentence from `reasonSentence(reason, { now })`, a class for the severity, and a small tag with `PROVENANCE_LABELS[provenance]`.
 2. `setupPanel(view, state)` lays out, top to bottom:
    1. the mode switch (§16.1): two buttons "From my bank" and "Recommended (wiki)", `data-action="setup-mode"` with `data-mode`, the active one marked with `aria-pressed="true"`;
-   2. the variant strip (§16.2): one button per variant in wiki order, `data-action="setup-variant"` with `data-variant`; it shows the label, the style when it differs from the label, "N of M slots" when coverage is known, and the marks "default", "special purpose", "needs <requirement text>" for an unmet requirement, "wiki example" for kind `example`; the chosen one is marked;
+   2. the variant strip (§16.2, D36): one button per variant in the order of `stripOrder(view.variants)`, `data-action="setup-variant"` with `data-variant`; it shows the label, the style when it differs from the label, "N of M slots" when coverage is known, and the marks "default", "special purpose", "needs <requirement text>" for an unmet requirement, "wiki example" for kind `example`; the chosen one is marked. `stripOrder` keeps the wiki order inside each of four groups and puts the groups in this order: table variants that are neither special-purpose nor have an unmet requirement; special-purpose table variants; table variants with an unmet requirement (a variant that is both special-purpose and failing stands here); wiki examples. An `unknown` requirement does not move a variant. The mark "default" follows `isDefault` and only says which variant opens when the user has chosen none;
    3. the blockers; in bank mode with `BANK_UNKNOWN`, a button "Show the wiki's recommendation" (`setup-mode`, mode `recommended`);
-   4. the notes in the order of §16.6: the variant reason and `VARIANT_REQUIRES`; `ON_TASK` or `ON_TASK_UNKNOWN`, and next to it, whenever `context.onTask` is not `true` or `state.onTask` is set, the switch "I am on a Slayer task for this boss" (`data-action="setup-on-task"`, pressed when `state.onTask`); `WEAR_NOT_CHECKED`; `MULTI_STYLE` and `LABEL_MISMATCH`; `DOES_NOT_STACK`; `BANK_AGE`; then `PAGE_STALE` or `CROSSCHECK_MISMATCH` when present, else the source line "From the wiki page {page}, tab {label}, read {date}" as a button that opens the page (`open-external`, URL `https://oldschool.runescape.wiki/w/` plus the title with spaces as underscores, percent-encoded);
+   3a. when `view.missing` is not empty and there is a result: the notice "Some wiki data is not downloaded yet: <labels>. Parts of this setup are shown as the wiki writes them." (the dataset labels of the Settings view);
+   4. the variant reason when it is not `null` (D22: with an unknown bank, for most example variants and for a variant that was asked for by id there is none, and the panel shows no line in its place); then `result.notes` **in the order they come in**, which is the order of §16.6 that task 11 writes down once: `VARIANT_REQUIRES`, `ON_TASK` or `ON_TASK_UNKNOWN`, `WEAR_NOT_CHECKED`, `MULTI_STYLE`, `LABEL_MISMATCH`, `DOES_NOT_STACK`, `BANK_AGE`, `CROSSCHECK_MISMATCH`, `PAGE_STALE`. The panel sorts nothing; it adds three things at fixed places:
+      - the switch "I am on a Slayer task for this boss" (`data-action="setup-on-task"`, pressed when `state.onTask === true`) next to the `ON_TASK` or `ON_TASK_UNKNOWN` line, or at that place when neither is there, whenever `context.onTask` is not `true` or `state.onTask` is `true`;
+      - (D25) when `context.bankKnown` and `context.bankSource` is one of `FILE_DATED_SOURCES`: the stage 1 `freshnessChip({ label: 'Bank', source, at }, now)` at the place where `BANK_AGE` would stand. The chip words the time as "changed … ago", which is what is known for such a source;
+      - the source line "From the wiki page {page}, tab {label}, read {date}" as the last line, as a button that opens the page (`open-external`, URL `https://oldschool.runescape.wiki/w/` plus the title with spaces as underscores, percent-encoded), unless the notes hold `PAGE_STALE` or `CROSSCHECK_MISMATCH`, which then stand in its place. `page` is the `page` of the chosen variant's summary and `date` the `checkedAt` of that page in `view.activity.pages`, so an activity that spans two pages names the right one;
    5. the slots;
    6. "Carry": the `special` items (bank mode);
    7. the example loadouts of the variant, one item per slot with its tick;
@@ -2313,15 +2675,17 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 3. Bank slots (§16.3): the 11 worn slots in the order of `WORN_SLOTS`. A row shows the icon, the item name or "Empty", the primary reason, and every warning. A button (`setup-toggle`, `data-slot`) expands it; expanded it shows, in this order, the details, the passed-over items with their reasons (at most three), the alternative, the switch items, and, when there is a pick, the button "I can't use this" (`setup-unusable`, `data-item` the pick's `ownedId`). The row's element has the id `setup-slot-<slot>`.
 4. Recommended slots (§16.4): for every list of the table, each row with its lead text, parts, tiers and alternatives laid out as on the wiki ("+" between parts, ">" between tiers, "/" between alternatives). An alternative shows its icon and wiki name, a tick when owned (with the found member's name when it differs), for an item that is not owned its price ("about 1.25M") or "untradeable" when `tradeable` is `false` and nothing when neither is known, every note in full, and each condition as "text: yes", "text: no" or "text: not known". The row of `firstOwned` is highlighted. Nothing is summed.
 5. `inventoryGrid` (§16.5): 28 cells in wiki order, four across for orientation `v` and seven across for `h`; an empty cell is an empty box. A cell shows the icon of `chosen` when set, else of its own item, a status mark with a class per status and a text alternative (found, partly found, other dose, substitute, placeholder, not found, not matched), a "noted" mark, the stack amount, and its reason sentence as the title. Under the grid: the overflow cells; one line per entry of `lines` with "have / need" and the reason sentence; each cell warning once; the rune pouch runes with have and need, the pouch that was found, and the `INV_RUNES` sentence.
+5a. (D23) An inventory with `annotated: false` is drawn as the wiki wrote it: the same grid with icons, stack amounts and "noted" marks, and no status mark, no status class, no title sentence and no price on any cell; no lines under it; the rune pouch runes with their wiki amounts only and no "found" wording. Above the grid stands one line by `why`: for `bankUnknown` nothing more than the setup's `BANK_UNKNOWN` (it is already shown); for `noItemIndex` the UI notice "Item names are not downloaded yet, so this inventory is shown as the wiki writes it." Neither states anything about the account.
 6. `view.result` is `null`: the panel shows the mode switch and the notice "Setup data from the OSRS Wiki is not available yet. Check the connection, then use Refresh data under Settings.", followed by the labels of `view.missing`.
 7. Every value goes through `html`. The components import no clock and change neither argument.
 
 **Tests to write first**
 - `reasonLine: shows the sentence, the provenance and the severity` — `WIKI_RANK` → "Wiki choice 2 of 5 for this slot." with the tag "Wiki".
 - `reasonLine: a parameter with markup is escaped` — `NOTE_WIKI` with `HOSTILE` → `HOSTILE_ESCAPED` in the output and no `<img`.
-- `reasonLine: BANK_AGE follows now` — the same reason rendered with two values of `now` differs.
+- `reasonLine: BANK_AGE follows now` — the same reason (source `exporter`) rendered with two values of `now` differs.
 - `inventoryGrid: 28 cells in wiki order` — the k-th cell box holds the k-th cell's item.
 - `inventoryGrid: every status has its mark and its text alternative`.
+- `inventoryGrid: an inventory that is not annotated shows no status mark` (R6) — the `bankUnknown` and the `noItemIndex` samples: 28 boxes in wiki order with icons and amounts; no status class, none of the seven status texts ("not found" among them), no "have / need" line, no price and no "found" wording anywhere; the `noItemIndex` one carries the notice about item names, the `bankUnknown` one does not.
 - `inventoryGrid: a substitute shows the chosen item's icon and the reason names both`.
 - `inventoryGrid: the lines show have and need`; `… a warning is shown once`; `… rune pouch runes and the pouch`; `… overflow cells follow the grid`; `… an unresolved cell shows the wiki's text, escaped`.
 - `setupPanel (bank): eleven slot rows in slot order` — Vorkath "Ranged", mid bank.
@@ -2332,9 +2696,15 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 - `setupPanel (bank): "Carry" lists the special-attack weapons`.
 - `setupPanel: the mode switch marks the current mode`.
 - `setupPanel: the variant strip marks default, special purpose, a failed requirement and wiki examples`.
+- `stripOrder: plain variants, then special-purpose, then failed requirement, then examples, each in wiki order` — summaries in the wiki order [special A, plain B, failing C, example D, plain E, special and failing F] → B, E, A, C, F, D; a variant with an `unknown` requirement keeps its place among the plain ones; the input array is not changed.
+- `setupPanel: the strip follows stripOrder` — Zulrah: Magic, Ranged, Melee, then "Magic (Diary kill)" (special purpose), then the five loadout examples.
 - `setupPanel: bank unknown shows BANK_UNKNOWN and the button to the wiki's recommendation`.
-- `setupPanel: the on-task switch appears while the account is not on task`.
-- `setupPanel: the source line opens the wiki page` — its URL passes `isAllowedExternal`; `… PAGE_STALE replaces the source line`.
+- `setupPanel: no variant line when there is no variant reason` — the `bankUnknown`, `bankUnknownRecommended` and `asked` samples: the markup holds neither "Shown first because" nor "You chose this setup"; the `bank` sample holds the first.
+- `setupPanel: the notes are shown in the order they come in` — a result whose notes are in the §16.6 order renders them in that order; the same notes reversed render reversed (the panel does not sort).
+- `setupPanel: a file-dated bank shows the freshness chip instead of BANK_AGE` (R22) — the `fileDatedBank` sample (Quest Helper): the markup has the chip with "changed" and no "old."; the `bank` sample (exporter) has the `BANK_AGE` sentence and no bank chip.
+- `setupPanel: missing datasets are named above a setup that was still built` — the `noItemIndex` sample names "Item names".
+- `setupPanel: the on-task switch appears while the account is not on task` and `… is pressed only for state.onTask === true` — an object or a string as `state.onTask` does not press it.
+- `setupPanel: the source line opens the wiki page` — its URL passes `isAllowedExternal`; `… PAGE_STALE replaces the source line`; `… names the page of the chosen variant` — a view whose activity has two pages and whose chosen variant stands on the second.
 - `setupPanel (recommended): ticks equal the owned alternatives`; `… the first owned row is highlighted`; `… a price for a missing item, "untradeable" for one without`; `… conditions show their status`.
 - `setupPanel: Recommended shows no total` — the markup has no "total", "sum" or "set price".
 - `setupPanel: an example variant shows its loadout and inventory`.
@@ -2364,18 +2734,21 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 **Behaviour**
 1. (D13) `loader.js` calls `view.load(api, state)`. `renderer/index.js`, in a smoke run, after each view is on screen, awaits `view.smoke(getContext)` when the view defines it, `getContext` being the function that returns the current handler context.
 2. The registry is Account, Bank, Bosses, Settings.
-3. `load(api, state)`: `list = await api.bosses.list()`. While `state.open` is set, `setup = await api.setup.get('boss:' + state.open, state.variant?.[state.open] ?? null, { onTask: state.onTask?.[state.open] === true })`; else `null`.
-4. `render`, with no account (`list` is `null`): the empty state of the Bank view's kind, with a button to Account. With `list.missing` not empty: a notice "Some wiki data is not downloaded yet: <labels>. Rows may be incomplete. Check the connection, then use Refresh data under Settings."
+3. `load(api, state)`:
+   1. `list = await api.bosses.list()`.
+   2. **Account guard** (finding 6). The view state lives for the whole session and belongs to no account, so `load` ties it to one: when `state.accountId` differs from `list?.accountId ?? null`, it deletes `state.open`, `state.onTask`, `state.expanded` and `state.inventoryTab` and then sets `state.accountId` to the list's account id (`null` without an account). This happens before anything is asked for a setup, so the next account never gets the previous account's open boss, and never its "I am on a Slayer task" override, which would put a Slayer helmet into the setup of an account that is off task. `state.filter` is kept: it is not account data. `render` stays pure; only `load` and the action handlers change the state.
+   3. While `state.open` is set, `setup = await api.setup.get('boss:' + state.open, null, { onTask: state.onTask?.[state.open] === true })`; else `null`. The variant argument is always `null`: the view remembers no variant. The stored choice of the account (`manual.variantChoice`, written by `setup.choose`) selects it, so a choice can neither be lost nor reach another account through the view state.
+4. `render`, with no account (`list` is `null`): the empty state of the Bank view's kind, with a button to Account. With `list.missing` not empty: a notice "Some wiki data is not downloaded yet: <labels>. Rows may be incomplete. Check the connection, then use Refresh data under Settings." With `list.errors` above 0: a notice "N bosses could not be shown because of an error in GearScape. The other rows are not affected." (singular "1 boss could not be shown …"), above the list and in the detail. Both notices are UI text about the app's own data and state no fact about the account.
 5. The list (§13.4), while no boss is open:
    - filters: a select for the state (All, Ready, Caution, Not known, Locked), a select for the ladder tier, a checkbox "No kills recorded"; `data-input` `boss-state`, `boss-tier`, `boss-no-kills`. A change replaces the inside of `#boss-list` only.
    - rows in the order the main process sent. `ready` and `caution` rows are shown expanded: name, state, tier, the kill-count line (`experience.reason`), the Combat Achievement line, the guide line, then positives, cautions and unknowns as reason lines, and the recommended levels with the account's levels. `unknown` and `locked` rows follow under the heading "Not yet", collapsed to name, state and the `stateReason` sentence.
    - a row with `hasSetup` has a button "Setup" (`data-action="open-boss"`, `data-boss` the key); every row has a button that opens its wiki page (`open-external`).
    - the state is worded Ready, Caution, Not known, Locked.
-6. The detail, while `state.open` names a row of the list: a button "All bosses" (`close-boss`), the boss's name and state, its four reason lists in full, the experience, Combat Achievement and guide lines, and `setupPanel(data.setup, state)`. A boss without a setup shows the line "The wiki has no gear table for this boss." in place of the panel. A `state.open` that names no row is treated as not set.
+6. The detail, while `state.open` names a row of the list: a button "All bosses" (`close-boss`), the boss's name and state, its four reason lists in full, the experience, Combat Achievement and guide lines, and `setupPanel(data.setup, panelState(state))`. `panelState` derives the panel's state: `{ now, expanded, inventoryTab, onTask: state.onTask?.[state.open] === true }`. The view state itself is never handed to the panel: its `onTask` is a map by boss key, and a map is truthy, so the panel's switch would show pressed for every boss as soon as one was toggled. A boss without a setup shows the line "The wiki has no gear table for this boss." in place of the panel. A `state.open` that names no row is treated as not set. The panel is drawn only when `data.setup.accountId` equals `data.list.accountId`.
 7. Actions:
    - `open-boss`: sets `state.open`, clears `state.expanded` and `state.inventoryTab`, reloads. `close-boss`: unsets `state.open`, reloads.
    - `setup-mode`: `api.settings.set({ setupMode })`, then reloads.
-   - `setup-variant`: remembers the variant in `state.variant[open]`, calls `api.setup.choose('boss:' + open, variantId)`, clears `state.expanded` and `state.inventoryTab`, reloads.
+   - `setup-variant`: calls `api.setup.choose('boss:' + open, variantId)`, clears `state.expanded` and `state.inventoryTab`, reloads. Nothing about the variant is kept in the view state.
    - `setup-toggle`: flips `state.expanded[slot]`, reloads.
    - `setup-unusable`: `api.account.setManual({ unusable: [...data.setup.unusable, id] })` without a duplicate, then reloads.
    - `setup-inventory`: sets `state.inventoryTab`, reloads. `setup-on-task`: flips `state.onTask[open]`, reloads.
@@ -2387,7 +2760,12 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 **Tests to write first — `bosses.test.js`**
 - `bosses view: is the view the contract describes` — id, title, `reloadOn`, the eight actions, the three inputs, `smoke`.
 - `bosses view: load asks for the list only while no boss is open`.
-- `bosses view: load asks for the open boss's setup with the remembered variant and on-task switch`.
+- `bosses view: load asks for the open boss's setup with the on-task switch of that boss` — state `{ accountId: 'a1', open: 'vorkath', onTask: { vorkath: true } }` and a list of account `a1` → `api.setup.get('boss:vorkath', null, { onTask: true })`; with `onTask: { zulrah: true }` → `{ onTask: false }`.
+- `bosses view: load never sends a remembered variant` (R20) — the second argument of `api.setup.get` is `null` in every case, also for a state that still carries a `variant` field from an older build.
+- `bosses view: an account switch clears the on-task switch and the open boss` (R1, R20) — state `{ accountId: 'a1', open: 'vorkath', onTask: { vorkath: true }, expanded: { weapon: true }, inventoryTab: 1, filter: { state: 'ready' } }`, the list comes back for account `a2`: `api.setup.get` is not called, the state has no `open`, `onTask`, `expanded` or `inventoryTab`, `state.accountId` is `a2`, and `filter` is unchanged. A list for `a1` again changes nothing. A list of `null` (no account) clears the four fields too.
+- `bosses view: the first load adopts the account` — an empty state and a list of account `a1` → `state.accountId === 'a1'`; a boss opened after that (the `open-boss` action, then a reload) stays open and its setup is asked for. A state `{ open: 'vorkath' }` that has no `accountId` is cleared like any other mismatch.
+- `bosses view: the panel gets a derived state` — `panelState({ now, open: 'zulrah', onTask: { vorkath: true }, expanded: { head: true }, inventoryTab: 2 })` is `{ now, expanded: { head: true }, inventoryTab: 2, onTask: false }`; in the rendered detail of Zulrah the on-task switch is not pressed although the map holds an entry for Vorkath.
+- `bosses view: says how many bosses could not be shown` (R17) — a list with `errors: 2` shows "2 bosses could not be shown"; `errors: 1` the singular; `errors: 0` no such notice.
 - `bosses view: no account`; `… missing datasets are named`.
 - `bosses view: ready and caution rows are expanded, the others stand under "Not yet"` — a list with one row of each state, in the order ready, caution, unknown, locked.
 - `bosses view: a row shows its reasons as sentences` — a `caution` row with `STAT_SHORT` shows "Slayer 80; the wiki's ladder recommends 87." (as its params say).
@@ -2400,14 +2778,14 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 - `bosses view: bank unknown shows the switch to Recommended` — the detail with the `bankUnknown` sample.
 - `bosses view: an open key that is not in the list falls back to the list`.
 - `bosses view: open-boss and close-boss change the state and reload`.
-- `bosses view: setup-mode stores the mode`; `… setup-variant stores the choice under boss:<key>`; `… setup-unusable appends the id once`; `… setup-on-task flips the switch for the open boss only`; `… setup-toggle and setup-inventory change the state`.
+- `bosses view: setup-mode stores the mode`; `… setup-variant stores the choice under boss:<key> and keeps nothing in the state`; `… setup-unusable appends the id once`; `… setup-on-task flips the switch for the open boss only`; `… setup-toggle and setup-inventory change the state`.
 - `bosses view: smoke opens one setup in both modes` — a fake context whose `reload` re-renders: `api.settings.set` is called with `recommended` and with `bank`, and `state.open` is unset at the end.
 - `bosses view: smoke does nothing without a setup row`.
 - `bosses view: hostile boss name and requirement text are escaped`.
 
 **Tests to write first — the rest**
 - `loader: load receives the view's state`.
-- `view registry: lists Account, Bank, Bosses and Settings`; `SAMPLES.bosses` gets the fresh-install sample `{ list: null, setup: null }`, a list, a list with missing datasets, and one detail per `setupView` kind; `STATES` gets `{ open: 'vorkath' }`, `{ open: 'vorkath', expanded: { weapon: true }, inventoryTab: 1, onTask: { vorkath: true } }` and `{ filter: { state: 'locked', tier: 'Elite', noKills: true } }`. The shape test accepts an optional `smoke` function. All existing registry tests then run for the Bosses view: every action and input used and defined, links allowed, images from the wiki only, pure in `state.now`, no image on a fresh install.
+- `view registry: lists Account, Bank, Bosses and Settings`; `SAMPLES.bosses` gets the fresh-install sample `{ list: null, setup: null }`, a list, a list with missing datasets, and one detail per `setupView` kind; `STATES` gets `{ open: 'vorkath' }`, `{ open: 'vorkath', expanded: { weapon: true }, inventoryTab: 1, onTask: { vorkath: true } }`, `{ open: 'zulrah', onTask: { vorkath: true } }` and `{ filter: { state: 'locked', tier: 'Elite', noKills: true } }` (`render` takes these as they are; the account guard is `load`'s). The shape test accepts an optional `smoke` function. All existing registry tests then run for the Bosses view: every action and input used and defined, links allowed, images from the wiki only, pure in `state.now`, no image on a fresh install.
 - `settings view: shows the setup mode and stores a new choice`.
 - `settings view: counts the items marked as not usable and clears the marks`; `… shows no count without an active account`.
 
@@ -2420,43 +2798,83 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 ### Task 19 — Stage verification
 
 **Files**
-- Create: `scripts/smoke-profile.mjs`, `scripts/dry-run.mjs`
+- Create: `scripts/smoke-profile.mjs`, `scripts/data/seed-cache.mjs`, `scripts/dry-run.mjs`
 - Modify: `scripts/smoke.mjs`, `src/main/index.js`, `src/main/smoke.js`
 - Test: `test/main/smoke.test.js`, `test/scripts/smokeProfile.test.js`, `test/scripts/dryRunReport.test.js`
 
 **Interfaces**
 - Consumes: everything.
+- Question for the user this task touches: Q4 (the probe). Without a yes in the chat the task makes no request at all.
 - Produces:
 
 ```js
-// src/main/smoke.js — createSmokeCheck() gains
-//   hold(promise)   the verdict waits until the promise has settled (the timeout still applies);
-//                   a rejection is recorded as a problem
+// src/main/smoke.js — pure, no electron import
+// createSmokeCheck() gains
+//   hold(promise)    the verdict waits until the promise has settled (the timeout still applies);
+//                    a rejection is recorded as a problem
+//   request(url)     → 'image' | 'local' | 'outbound', by smokeRequestRule; counts the 'image' answers and
+//                    records an 'outbound' one as the problem "outbound request to <host>" (the host only)
+//   expectImages(kind)   'none' | 'some': checked when the verdict is given. 'none' and at least one image
+//                    request → problem; 'some' and no image request → problem "no item icon was asked for"
+// The result of onDone gains counts: { images: int, outbound: int }; smokeReport prints them after SMOKE OK.
 // SMOKE_TIMEOUT_MS becomes 30000.
 export function smokeSeedDir(env)   // → env.GEARSCAPE_SMOKE_SEED when it is a non-empty string, else null
+export const SMOKE_PIXEL_PNG        // base64 of a 1 by 1 transparent PNG, written out in the source
+export function smokeRequestRule(url)
+// → 'image'     https://oldschool.runescape.wiki/images/…   answered inside the app with the pixel
+//   'local'     file:, data:, blob:, about:, devtools: and chrome-extension: URLs, and http:, https:, ws:
+//               and wss: URLs whose host is localhost, 127.0.0.1 or [::1] (the page itself and, under
+//               `electron-forge start`, its dev server)
+//   'outbound'  everything else, and every URL that does not parse
+
+// scripts/data/seed-cache.mjs
+export function datasetValues(raw, { slices = false } = {})   // → { [datasetName]: value } for all ten datasets
+// raw: what loadSaved(root) returns, or the same shape built from the test fixtures. Every value goes
+// through the same normaliser, parser or validator the dataset's loader uses, so a seeded cache holds
+// exactly what a download would have stored. gear-tables pairs each page with its bucket rows through
+// alignTables; monsters gets its attributes from the calculator rows (attributesFrom 'dpsCalc').
+// slices: true (fixtures): the minimum row counts of the loaders are not applied, and mapping and prices
+// are built directly in the shapes parseMapping and parseLatest return, because the slices are below
+// those parsers' limits (test/main/engines.test.js already does the same).
+export async function writeDatasetCache(dir, values, fetchedAt)   // → [name]; one <name>.json per dataset
 
 // scripts/smoke-profile.mjs
 export async function buildSmokeProfile(dir)   // → { accountId, datasets: [name] }
-// Writes wiki-cache/<name>.json for all ten datasets from test/fixtures (through the shared normalisers,
+// Writes wiki-cache/<name>.json for all ten datasets from test/fixtures (datasetValues and writeDatasetCache,
 // fetchedAt = now), accounts/<id>.json for the account "Test Main" with the mid bank, skills, quests and a
 // Slayer section without a task, and settings.json with selectedAccountId set to that account.
 
 // scripts/dry-run.mjs
 export function dryRunReport(stats)   // → [string] lines of the form "<label>: <number>"
+export function dryRunVerdict(stats)  // → [string] why the run fails (rule 5, last point); [] when it passes
+export function dryRunArgs(argv)      // → { saved, cache, bank, account, probe }; throws on a bad argument
 ```
 
 **Behaviour**
-1. Seeded smoke run (D14). `src/main/index.js`, in a smoke run with `smokeSeedDir(process.env)` set: after the throwaway profile is emptied, the seed folder is copied into it. After the services are built it holds the verdict on one promise that (a) runs a sync cycle, (b) fails with "the seeded run has no active account" when there is none, (c) fails with "the seeded run shows no boss with a setup" when `engines.bosses()` has no row with `hasSetup`, and (d) adds every line of `engines.selfCheck()` as a problem. An unseeded smoke run behaves as before.
+1. **No smoke run talks to the network** (D14, finding 7). Until now a smoke run only switched off the services' `fetch`; pictures are different, because the page itself asks for them. The seeded profile has a bank and setups, so the Bank view and the setup panel render item icons from `https://oldschool.runescape.wiki/images/`. Left alone, every `npm run smoke` would send dozens of picture requests to the wiki, and offline the failed loads would be logged as console errors and fail the run. So, in a smoke run only, `src/main/index.js` installs a stand-in on the default session before the window is created:
+   - every request the page makes is classified with `smokeCheck.request(url)`;
+   - an `'image'` request is answered inside the app with the 1 by 1 PNG of `SMOKE_PIXEL_PNG`, content type `image/png`, without touching the network;
+   - a `'local'` request passes;
+   - an `'outbound'` request is cancelled and is a problem of the run.
+   The mechanism, in this order of preference. (A) `session.defaultSession.protocol.handle('https', …)`: the handler answers wiki image URLs with a `Response` holding the pixel, forwards a local `https:` URL (if there ever is one) with `net.fetch(request, { bypassCustomProtocolHandlers: true })`, and answers everything else with a network error; the URL the page sees stays the wiki's, so the unchanged Content Security Policy is exercised exactly as in production. Requests of other schemes that are not local (`http:`, `ws:`, `wss:`) are cancelled with `session.defaultSession.webRequest.onBeforeRequest`. (B) Only if (A) turns out not to see the page's image requests in Electron 44: `webRequest.onBeforeRequest` alone, which redirects a wiki image URL to `data:image/png;base64,` plus the pixel (the policy's `img-src` already allows `data:`) and cancels outbound requests. Neither touches a request or response header (`onBeforeSendHeaders` and `onHeadersReceived` stay forbidden by `test/shell.test.js`), neither changes the policy, and neither is installed outside a smoke run. The report says which one was used and why.
+   The run proves the stand-in works instead of assuming it: the fresh pass calls `smokeCheck.expectImages('none')` (a fresh install shows no picture, as `test/renderer/views/index.test.js` already demands of the markup) and the seeded pass `expectImages('some')`. If the stand-in did not see the icons, the seeded pass would count none and fail with "no item icon was asked for", instead of quietly loading them from the wiki. Both passes fail on any outbound request. Both verdict lines print the two counts, and `outbound` is 0 in both.
+1a. Seeded smoke run (D14). `src/main/index.js`, in a smoke run with `smokeSeedDir(process.env)` set: after the throwaway profile is emptied, the seed folder is copied into it. After the services are built it holds the verdict on one promise that (a) runs a sync cycle, (b) fails with "the seeded run has no active account" when there is none, (c) fails with "the seeded run shows no boss with a setup" when `engines.bosses()` has no row with `hasSetup`, (d) fails with "N bosses could not be built" when the list's `errors` is above 0, or when rows plus errors are not 71, and (e) adds every line of `engines.selfCheck()` as a problem, which covers a boss whose row threw and a setup whose build threw (finding 12). An unseeded smoke run behaves as before, apart from the stand-in of rule 1.
 2. `scripts/smoke.mjs` runs two passes and prints each verdict with its name: `[fresh]`, as today, and `[seeded]`, with a profile from `buildSmokeProfile` in the system temp folder passed as `GEARSCAPE_SMOKE_SEED`. Both passes always run. The last line is `SMOKE OK` when both passed, else `SMOKE FAIL: …`; the exit code follows it.
 3. In the seeded pass the renderer opens every view; the Bosses view's `smoke` opens one setup in bank mode and in Recommended mode (task 18). Any console error fails the pass, as before.
-4. `buildSmokeProfile` imports nothing from vitest. `test/shared/setup/data.js` must stay importable under plain Node for it. `mapping` and `prices` are written in the shapes `parseMapping` and `parseLatest` return, built directly, because the slices are below those parsers' row limits (`test/main/engines.test.js` already does the same).
-5. `scripts/dry-run.mjs [--cache <dir>] [--offline] [--bank early|mid|late] [--account <file>]`:
-   - Datasets come from a real `createDatasets` over `createCache(<dir>)` (default: `gearscape-dry-run-cache` in the system temp folder) and `createHttp` with Node's `fetch`, one request at a time, User-Agent `GearScape/2.0 (OSRS account helper; dev)`. With `--offline` the fetch always fails, so only cached copies are used. A first run with an empty cache makes about 18 requests; within a day a second run makes none.
-   - The account is a synthetic bank (`--bank`, default `mid`) or an account snapshot file in the app's own format (`--account`). The script refuses a path that contains `.runelite`, and it reads no other file of the user.
-   - It runs `engines.bosses()`, `engines.setup()` for every boss, variant and mode, and `engines.selfCheck()`, with a `yieldImpl` that measures the time between yields.
-   - It prints counts only, through `dryRunReport`: per dataset the row or page count and the age in hours; pages aligned, stale and bucket-only; bosses in the catalogue; bosses with a setup; variants; rows per readiness state; setups built; reasons per code; wiki names that stayed text; invariant violations; milliseconds for the dataset-only build, the cold list, the warm list, the slowest setup and the longest stretch between two yields.
+4. `buildSmokeProfile` imports nothing from vitest. `test/shared/setup/data.js` must stay importable under plain Node for it. It builds the ten dataset values with `datasetValues(raw, { slices: true })` from the fixtures and writes them with `writeDatasetCache`, the same two functions the dry run uses on the full saved data.
+5. `scripts/dry-run.mjs --saved <dir> [--cache <dir>] [--bank early|mid|late|edge] [--account <file>] [--probe]` (D30, finding 8). **The dry run is offline.** Everything a full download would fetch (about 17 requests and 9 MB) is already in the saved data, and the rule on wiki access asks for saved data instead of new requests.
+   - Seeding. It writes a dataset cache into `--cache` (default: a folder `gearscape-dry-run-cache` in the system temp folder, emptied first) with `datasetValues(loadSaved(saved))` and `writeDatasetCache`, `fetchedAt` = now. This runs the full saved data through the real normalisers and validators with their real limits; a value that a loader would have refused stops the run with the validator's message.
+   - Datasets come from a real `createDatasets` over `createCache(<dir>)` and a `createHttp` whose fetch always throws "the dry run is offline". Every dataset is fresh, so nothing is asked for; if anything is, it fails and the report's line `requests attempted` is above 0, which fails the run.
+   - The account is a synthetic bank (`--bank`, default `mid`, read from `test/fixtures/setup/banks.json`) or an account snapshot file in the app's own format (`--account`). The script refuses a path that contains `.runelite`, and it reads no other file of the user.
+   - It runs `engines.bosses()`, `engines.setup()` for every boss, variant and mode, and `engines.selfCheck()`, with a `yieldImpl` that measures the time between yields. Then it stores the same account again with the same section values and a newer `at` on skills, quests and slayer (what a 20-second sync cycle of a logged-in player does) and asks for the list once more.
+   - It prints counts only, through `dryRunReport`: per dataset the row or page count; pages aligned, stale and bucket-only; bosses in the catalogue; bosses with a setup; bosses left out by an error; variants; rows per readiness state; setups built; setups whose build threw; reasons per code; inventories annotated and not annotated; wiki names that stayed text (the count; `check-parsers.mjs` lists the names); the five powered-staff counts of §8.5 as the weapon order gives them on this data; invariant violations; requests attempted; milliseconds for the dataset-only build, the cold list, the warm list, the list after "new revision, same data", the slowest setup and the longest stretch between two yields.
    - It never prints an account name, an account id, an item name or a quantity from the account.
-   - It exits non-zero when there is an invariant violation, when the catalogue has fewer than 71 bosses, or when a budget is exceeded: longest stretch between yields 50 ms, cold list 2,000 ms, warm list 50 ms, slowest setup 100 ms.
+   - It exits non-zero when: `selfCheck` returns any line (an invariant violation, a boss left out, a setup that threw); the list's `errors` is above 0; the catalogue has fewer than 71 bosses or the list fewer than 71 rows; a powered-staff count differs from the amendment's by more than 3 or its direction is reversed; a request was attempted; or a budget is exceeded: longest stretch between yields 50 ms, cold list 2,000 ms, warm list 50 ms, the list after "new revision, same data" 50 ms (it must come from the cache, D31), slowest setup 100 ms.
+5a. `--probe` (Q4) is a separate, optional step and is run **only after the user has said yes in the chat**. Without `--probe` the script contains no path that reaches the network. With it, after the offline run, it sends at most three requests to `oldschool.runescape.wiki`, one after another, through `createHttp` with Node's `fetch`, `maxConcurrent: 1` and the User-Agent `GearScape/2.0 (OSRS account helper; dev)`, for the two request forms §20.2 lists as never run:
+   1. the revision check of §3.1 without content (`rvprop=ids|timestamp`) for the first 50 titles of the saved page list, one request. Expected: every title answered, each with a `revid`, no `continue` key;
+   2. the `infobox_monster` request of §3.5 with `attribute` selected, one request. Expected: no `error` field, at least 3,000 rows, rows carry `attribute`;
+   3. only if request 2 answers with an `error` field: nothing is sent to replace it. The form without `attribute` is the one already saved, and the loader's fallback is covered by a unit test. The third request is a reserve for one retry of request 1 or 2 after a network error, never a loop.
+   It prints, per request, the form, the outcome and counts (titles, rows, bytes), and whether the open point of §20.2 is now verified. It writes nothing into any cache and nothing into the repository. The task report names every request made. If the user says no, or does not answer, no request is made and the report says that the two forms remain unverified; the loaders already handle both outcomes (task 8).
 6. Verification run, in this order. Each line's result goes into the task report.
 
 ```
@@ -2464,26 +2882,38 @@ npm test                                                      → all files pass
 node scripts/data/validate-curated.mjs --saved "<SAVED>"      → 0 problems
 node scripts/data/build-boss-keys.mjs --saved "<SAVED>"       → 71 rows, 0 problems, 0 rows need a decision
 node scripts/data/check-parsers.mjs --saved "<SAVED>"         → OK
-npm run smoke                                                 → [fresh] SMOKE OK, [seeded] SMOKE OK, SMOKE OK
+npm run smoke                                                 → [fresh] SMOKE OK (images 0, outbound 0), [seeded] SMOKE OK (images above 0, outbound 0), SMOKE OK
 npm run package                                               → exit code 0
-node scripts/dry-run.mjs --bank mid                           → counts; exit code 0   (the one run that uses the network)
-node scripts/dry-run.mjs --bank late --offline                → counts; exit code 0
+node scripts/dry-run.mjs --saved "<SAVED>" --bank mid         → counts; requests attempted: 0; exit code 0
+node scripts/dry-run.mjs --saved "<SAVED>" --bank late        → counts; requests attempted: 0; exit code 0
+node scripts/dry-run.mjs --saved "<SAVED>" --bank edge        → counts; requests attempted: 0; exit code 0
+node scripts/dry-run.mjs --saved "<SAVED>" --probe            → only after the user's yes to Q4; at most three requests, each named in the report
 grep -rniE "you do not own|you don't own" src                 → no match
 grep -rn "shared/data/index.js" src                           → src/main/index.js only
 git status --short                                            → clean after the commit
 ```
+
+Both smoke passes and the three dry runs make zero network requests. The probe line is the only line of this plan that can make one.
 
 7. The report then goes through §19 "Stage 2a" line by line and names, for each line, the file or test that delivers it; and through §18.1, naming the test for each of the twelve pages. A line without one is a gap: fix it in this task when it is small, else report it.
 
 **Tests to write first**
 - `smoke: hold delays the verdict until the promise settles` and `… a rejected hold is a problem` and `… the timeout still ends a run whose hold never settles`.
 - `smoke: SMOKE_TIMEOUT_MS is 30000`; `smokeSeedDir: reads the variable, null when unset or empty`.
+- `smokeRequestRule` — `https://oldschool.runescape.wiki/images/Abyssal_whip.png` → `image`; `https://oldschool.runescape.wiki/api.php?action=query` → `outbound` (the wiki's API is not an image); `https://prices.runescape.wiki/api/v1/osrs/latest`, `https://tools.runescape.wiki/x.png`, `https://example.org/` and `ws://example.org/` → `outbound`; `http://localhost:3000/main_window`, `ws://localhost:3000/ws`, `http://127.0.0.1:9000/`, `file:///C:/app/index.html`, `data:image/png;base64,AAAA`, `devtools://devtools/x` → `local`; `not a url` → `outbound`; a host that merely contains the wiki's name (`https://oldschool.runescape.wiki.example.org/images/x.png`) → `outbound`.
+- `smoke: a wiki image request is answered inside the app and any other outbound request is a problem` (R23) — `request()` with three image URLs and one local URL → no problem, `counts.images === 3`; one outbound URL → the problem "outbound request to example.org", which names the host and not the path, and `counts.outbound === 1`.
+- `smoke: expectImages` — `'none'` with one image request → a problem; `'some'` with none → the problem "no item icon was asked for"; `'some'` with one and `'none'` with none → no problem.
+- `smoke: SMOKE_PIXEL_PNG is a PNG of one pixel` — decoded from base64 it starts with the PNG signature and its header says 1 by 1.
+- `smoke: the report prints the counts` — `SMOKE OK (images 12, outbound 0)`.
+- `seed cache: builds the ten dataset values from the fixtures` — `datasetValues(fixtureRaw, { slices: true })` has the ten names; the gear-tables pages are `aligned: true`; `writeDatasetCache` writes one `{ fetchedAt, value }` file per dataset.
 - `smoke profile: writes the ten datasets, one account and the settings` — into a temp folder; every cache file is `{ fetchedAt, value }`; the account is "Test Main" with a bank section; `settings.json` selects it.
-- `smoke profile: the engines find a boss with a setup in it` — `createCache` and `createDatasets` over the written folder, with a fetch that fails, then `createEngines(...).bosses(id)` has a row with `hasSetup`.
+- `smoke profile: the engines find a boss with a setup in it` — `createCache` and `createDatasets` over the written folder, with a fetch that fails, then `createEngines(...).bosses(id)` has a row with `hasSetup`, `errors === 0`, and `selfCheck(id)` returns `[]`.
 - `dry run: the report has only labels and numbers` — every line matches `/^[A-Za-z][A-Za-z0-9 ._()-]*: -?\d+(\.\d+)?$/`.
-- `dry run: refuses an account path inside .runelite` — the exported argument check.
+- `dry run: refuses an account path inside .runelite` — `dryRunArgs`.
+- `dry run: is offline unless --probe is given` (R23) — `dryRunArgs(['--saved', 'x'])` has `probe: false`; `--saved` is required; the module's offline fetch always throws; a scan of `scripts/dry-run.mjs` finds the word `fetch` used with the network only inside the function that `--probe` runs.
+- `dry run: the report carries what makes the run fail` — stats with `errors 1`, with a setup that threw, with a request attempted, with a reversed staff pair and with the "new revision, same data" list at 300 ms each give a verdict of failure through the exported `dryRunVerdict(stats)`; clean stats pass.
 
-**Acceptance.** Every line of rule 6 gives the result written next to it. The report holds the dry-run counts, the §19 walk and the §18.1 walk.
+**Acceptance.** Every line of rule 6 gives the result written next to it, the probe line only with the user's yes. The report holds the dry-run counts, the two smoke verdict lines with their counts, which of the two stand-in mechanisms is in use, the answer to Q4 and the requests it led to (or "none"), the §19 walk and the §18.1 walk.
 
 **Commit.** `test: verify stage 2a with a seeded smoke run and a dry run`
 
@@ -2498,7 +2928,7 @@ What stage 2a deliberately leaves out, so a review does not report it as missing
 - Step 3 of §8.3: required and protective items, and the reasons `REQUIRED`, `MISSING_REQUIRED`, `SKIP_TWO_HANDED`, `INV_REQUIRED`, `INV_AUTOFINISH` (D6). The readiness caution `MISSING_REQUIRED` of §13.3 follows with them.
 - The generic checklist (§10.5) and `INV_GENERIC` (D7). A boss variant without a wiki inventory shows no inventory.
 - Slayer task pages (§3.2), task normalisation, tiers, the generic setup from `Slayer training`, `VARIANT_GENERIC`, `TASK_ATTRIBUTE`, `SLAYER_UNKNOWN_TASK`.
-- Master and location: `WILDERNESS_TASK`, the "preferred within 0.10" rule of §11.6, `ctx.wilderness` (it is always `false` in 2a).
+- Master and location: `WILDERNESS_TASK`, the "preferred within 0.10" rule of §11.6, `call.wilderness` (it is always `false` in 2a).
 - The Slayer view, the Dashboard, the task-change banner, the `slayer-task-changed` event, the `slayerAutoOpen` setting's UI (the setting itself is stored from task 1), `account.manual.slayerVariant`'s use.
 - Matching a task name to a boss's Slayer category through the alias table. In 2a `bossOnTask` matches the boss's name, its boss-task name and its own categories.
 
@@ -2519,7 +2949,8 @@ What stage 2a deliberately leaves out, so a review does not report it as missing
 - The quantity "(x2)" of an item requirement on the `Boss` page, which 2a does not check.
 - Bane-weapon sentences (§20.2): none ships until a row is validated against its item page.
 - Charge counts, dart types in a blowpipe and which ammunition a bow can fire (§6.3, §8.6): the app makes no statement; `AMMO_TIER_UNVERIFIED` says so.
-- Logging unresolved wiki names and unknown task names to a file. In 2a they are counted by the validator, the parser check and the dry run.
+- Writing unresolved wiki names and unknown task names to a log file in the user's profile (§6.5 asks for a log; D32). In 2a every activity keeps its names in `Activity.unresolved`, `check-parsers.mjs` lists them with their mention count and first page (task 7, and again in task 19), and the dry run counts them.
+- A second `BANK_AGE` sentence, a "not found" wording for item requirements, and sentences for the cases of the two decision tables, if the user asks for them (Q1 to Q3).
 
 ---
 
@@ -2559,9 +2990,52 @@ Where each line of §19 "Stage 2a" and each part of §18 lands.
 | §18.1 Free-to-play Melee training | tasks 7 (style with a link), 9 (group by slot), 11 |
 | §18.1 K'ril Tsutsaroth | tasks 6 (line break), 7 (sixth row), 11 (default "Melee", fill weapon) |
 | §18.1 Yama | tasks 7 (two tables in one tab; 13 inventories), 12 |
-| §18.2 the three banks, no bank, no Slayer section | tasks 3 (fixtures), 11, 12 |
-| §18.3 invariants 1 to 9, 11 | task 11 |
+| §18.2 the three banks, no bank, no Slayer section | tasks 3 (fixtures), 11, 12; the fourth bank `edge` and the synthetic table of D35 in tasks 3, 9 and 11 |
+| §18.3 invariants 1 to 9, 11 | task 11; invariants 7, 8 and 9 also on the synthetic table, where the golden pages list nothing they could fail on |
 | §18.3 invariant 10 and the Recommended checks | task 12 |
 | §18.3 parser check on 155 pages | task 7 (`check-parsers.mjs`), run again in 19 |
 | §18.4 upgrade sanity test | stage 3b |
 | §21 pinned melee and ranged orderings | task 10 |
+
+---
+
+## 10. Review notes
+
+An independent review raised 26 findings against the first version of this plan. Each was checked against the amendment, the stage 1 code and the saved data. None was rejected as a whole. One part of one finding was rejected, one fix was narrowed, and two findings carry a part only the user can decide; the three lines under "Not applied as proposed" say why. Counts quoted here were measured on the saved data on 2026-10-13.
+
+**Not applied as proposed**
+
+- **Finding 21, second fix ("treat an id without any equipment row as not wearable") — rejected in that form.** 248 ids on equipment pages have neither a row nor an alias, and among them are the ids a bank really holds for Graceful pieces, the Max cape and Boots of lightness (`equipment.json` has only their worn ids: Graceful hood 11851, not 11850). Making those not wearable would hide items the account has. The plan does what the finding is after in another way (D26): such an id takes its class from its item-index version, so the "(l) (broken)" and "(l) (mangled)" Void ids are broken, and it takes its slot and condition rows from its page, so the set rule reaches it. The first fix of the finding (an unmarked copy first in `find`) is applied as proposed.
+- **Finding 11 (copy the saved-data root) — applied, but not the whole root.** Task 0 copies only the files section 2 lists. The scratchpad root also holds folders of other sessions' work that this plan does not use and that were not checked for account data, and rule 2 forbids copying such data.
+- **Findings 5 and 9, the parts that need the user — not decided here.** Whether a not-found access item may lock a boss at all, whether item requirements need "not found in your synced bank" wording, and whether the catalogue gets a second `BANK_AGE` sentence are changes to the amendment's catalogue, which this plan may not make on its own. They are questions Q1 and Q2 of section 3.1, each with a default that states nothing false (D24, D25).
+
+**Applied**
+
+| # | Finding | Checked how | Where it landed |
+| --- | --- | --- | --- |
+| 1 | The weapon order over first parts misses the amendment's counts | Recounted: first parts give 24-2, 37-0, 30-0, 23-1, 14-0; all parts give the amendment's 25-3, 42-0, 32-0, 24-1, 15-0 exactly | D21; task 10 behaviour 5 and its test, pinned exactly |
+| 2 | `variantReason` throws or lies with an unknown bank, for examples and for a variant asked for by id | Contract 5.3 against 5.10: `reason()` rejects `null` parameters | D22; 5.10; task 11 "Setup level"; tasks 12, 16, 17 tests |
+| 3 | An unknown bank marks 28 inventory cells "not found" | Task 12 behaviour 8 against §1 principle 3 | D23; 5.10 `InventoryResult`; task 12 rule 1a; R6; task 17 rule 5a |
+| 4 | A partial item index makes every supply look missing | §3.3 "Failure"; the mapping has only dosed names | D23; task 4 behaviour 5; task 12 rule 1a and 9; task 15 rule 12; task 16 rule 10; R7 |
+| 5 | An item requirement is `unmet` from the bank alone | `owned.js`: `complete` needs bank, inventory and worn items | D24; 5.4; task 2 rule 6; task 15 rule 9a; R21; Q2 |
+| 6 | View state leaks between accounts; the panel gets the on-task map | `renderer/index.js`: `viewStates` lives per view for the session | 5.14; task 18 rules 3, 6 and 7; R1, R20 |
+| 7 | The seeded smoke pass asks the wiki for icons | `main/index.js` switches off only the services' fetch; the fix was not run here either, so task 19 names a second mechanism and makes the run prove whichever is used | D14; task 19 rule 1; R23 |
+| 8 | The dry run downloads about 17 requests and 9 MB again | Plan task 19 against the rule on wiki access | D30; constraint 3; task 19 rules 5 and 5a; Q4 |
+| 9 | `BANK_AGE` calls a Quest Helper bank "3 h old" | `freshnessChip.js` and `FILE_DATED_SOURCES` say why stage 1 words it "changed" | D25; 5.3; task 2 rule 4a; task 11 notes; task 17; R22; Q1 |
+| 10 | The Fortis Colosseum counts do not match the test | Recounted: 16, 17, 5, 4, 11, 13 multi-part cells outside `special` (17, 18, 6, 5, 12, 14 with it); mixed cells 21 outside `special`, 23 with it | Task 6 tests, with three real cells pinned in full; task 9 `multiStyle` test |
+| 11 | All fixtures and checks depend on one session scratchpad under `Temp` | Section 2; the folder is a session scratchpad | Task 0; section 2; constraint 26 (only the listed files are copied, see above) |
+| 12 | A boss whose row throws vanishes with every gate green | Plan tasks 16, 18 and 19 | 5.13; task 16 rules 4 and 9; task 18 rule 4; task 19 rules 1a and 5; R17 |
+| 13 | "Not found" is said before a failed condition | §8.3 step 4.3 lists the condition first | Task 11 "Judging one alternative" and the test `select: a failed condition is said before "not found"`; the `SKIP_BROKEN` test moved from a Dharok's piece to Karil's leathertop, because a set condition now answers before the bank is looked at |
+| 14 | A hidden sixth parameter drops footnotes | Recounted: 32 slots, 26 tables, 22 pages, three golden pages; with the row count applied all 4,384 slots agree | Task 7 behaviour 3 and three tests; `check-parsers.mjs` gains the line "slots that fell back" |
+| 15 | The variant strip keeps plain wiki order | §16.2 | D36; `stripOrder`; task 17 rule 2.2 |
+| 16 | The `ctx` argument differs from function to function | Contract 5.9 to 5.12 | D4; `SetupContext` and `SetupCall` in 5.10; every signature of 5.9 to 5.12; `special` added to `annotateInventory` |
+| 17 | No lookup by equipment name; `loadFirstValid` would be a circular import | Contract 5.5 against 5.9; `wiki/index.js` | `equipmentIdsOfName`, `aliasesOf`, `resolveStaffOrder`; `loadFirstValid` in `api.js` (task 8 rule 1b) |
+| 18 | Reasons without a defined parameter source | §9 against tasks 11 and 12 | The two decision tables; D34; Q3 |
+| 19 | `page`, the pick fields, `checkSetup`'s variant and the list shape are undefined | Contract 5.10 and 5.13 against §4 and §16.7 | `VariantSummary.page`; the pick fields in 5.10; `checkSetup(result, ctx, call)`; D29 |
+| 20 | A fill can be an item that is on the wiki's list | Task 11 steps 5 and 8 against the `FILL_STAT` sentence | D27; task 11 steps 2, 5, 7 and 8; `checkSetup` rule 9a |
+| 21 | `find` skips a group with one marked member; ids without a row count as usable | The saved item index and `equipment.json` | 5.5 `find` order; D26 (see above for the part not taken) |
+| 22 | Four small rule gaps | §10.2, §13, §16.6, §7.3 | (a) task 12 rule 3.3 and 7; (b) `readinessVariantId`, task 15 rule 12; (c) the note order written once in task 11; (d) `taskCtx.category`, task 9 rule 4 |
+| 23 | The account cache is rebuilt every 20 seconds | `applyPartial` and the exporter adapter: a newer snapshot time is a change | D31; `accountDataKey`; task 16 rules 3 and 3a; the dry-run budget "new revision, same data" |
+| 24 | The fixture folder passes 2.5 MB; a 5% bound on a count of 8 means equality | Estimated on the saved data: about 2.2 MB after task 3, about 0.3 MB more with all item sets | D18; `validateItemSets` with `complete`; task 5 rule 8; the 3 MB pin; the bound of plus or minus 3 in `check-parsers.mjs` |
+| 25 | Vacuous invariants; the hint on "Akkha's shadow"; `checkReason` and stray braces | No golden page lists a Black mask, a Dharok's or a Shayzien (5) piece; the hint fires on 21 of 435 tables; three saved cells carry a brace | (a) D35, the bank `edge` and the synthetic table; (b) D28, the pinned list of 20 tables, `tabLabel` in `weapon-lists.json`; (c) `checkReason` looks at placeholders, and task 6 drops a leftover that is only punctuation |
+| 26 | Storage has no chip; the unresolved-name listing came too early; the log is deferred silently; loaders run two at a time | `engines.js` `containerSources`; task order; §6.5; `http.js` | (a) task 1 rule 8; (b) task 7 `check-parsers.mjs`; (c) D32 and section 8; (d) D33, task 8 rule 1a |
