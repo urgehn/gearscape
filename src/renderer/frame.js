@@ -129,8 +129,11 @@ export function accountChip(account, sync) {
   </button>`;
 }
 
+// What the content area shows while a view waits for its data: blocks in the place of the
+// parts of a view, laid out as a view is, so nothing moves when the view takes their place.
+// The blocks say nothing; what is loading is said to a screen reader.
 export function loadingState(title) {
-  return html`<div class="loading-state"><div class="loading-spinner"></div><div>Loading ${title}\u2026</div></div>`;
+  return html`<div class="loading-state" role="status" aria-busy="true" aria-label="Loading ${title}\u2026"><div class="skeleton skeleton-head"></div><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card-tall"></div><div class="skeleton skeleton-card"></div></div>`;
 }
 
 function messageOf(error) {

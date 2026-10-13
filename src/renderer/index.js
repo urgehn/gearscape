@@ -20,8 +20,13 @@ import {
   viewById,
 } from './frame.js';
 import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
+import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createMotion } from './motion.js';
 import { createStore } from './store.js';
 import { VIEWS } from './views/index.js';
+// The look and the motion come last: they build on the stylesheets the frame and the views
+// bring along above, and a rule of theirs has to win over a rule of the same weight there.
+import './styles/theme.css';
+import './styles/motion.css';
 
 const api = window.gearscape;
 
@@ -40,10 +45,23 @@ const store = createStore({ view: null, sync: null, account: null, busy: false }
 
 const viewStates = new Map(); // view id -> that view's own UI state, kept for the session
 
+// Which writes into the content area animate (see motion.js): the view a navigation brings
+// comes in, the control a click acted on answers, and nothing else moves. The two marks are
+// attributes, which styles/motion.css reads.
+const motion = createMotion({
+  setEnter: (on) => page.content.toggleAttribute(ENTER_ATTRIBUTE, on),
+  setActed(selector) {
+    for (const element of page.content.querySelectorAll(`[${ACTED_ATTRIBUTE}]`)) element.removeAttribute(ACTED_ATTRIBUTE);
+    if (selector === null) return;
+    for (const element of page.content.querySelectorAll(selector)) element.setAttribute(ACTED_ATTRIBUTE, '');
+  },
+});
+
 // The one place where markup enters the page. The writer hands it markup that
 // went through toString(), which escapes whatever is not the result of the
 // html tag, and leaves out what an element already holds.
 const writer = createWriter((element, markup) => {
+  if (page.content.contains(element)) motion.writing();
   element.innerHTML = markup;
 });
 const setHtml = (element, safe, force = false) => writer.write(element, safe, force);
@@ -51,14 +69,16 @@ const setHtml = (element, safe, force = false) => writer.write(element, safe, fo
 // Loads the views and keeps the one on screen up to date (see loader.js).
 const loader = createLoader({
   api,
-  show: (safe, force) => writeKeepingPlace(writer, page.content, document, safe, force),
+  // `force` is set for a navigation and for a reload a handler asked for: the user's doing.
+  show: (safe, force) => motion.arriving(() => writeKeepingPlace(writer, page.content, document, safe, force), force),
   showLoading(view) {
+    motion.navigated();
     setHtml(page.content, loadingState(view.title), true);
     page.content.scrollTop = 0;
   },
   showError(view, error) {
     console.error(`View "${view.id}" failed:`, error);
-    setHtml(page.content, errorState(view.title, error), true);
+    motion.arriving(() => setHtml(page.content, errorState(view.title, error), true));
   },
 });
 
@@ -158,12 +178,14 @@ const closest = (event, selector) => (event.target instanceof Element ? event.ta
 document.addEventListener('click', (event) => {
   const element = closest(event, '[data-action]');
   if (element === null || element.disabled) return;
+  if (page.content.contains(element)) motion.clicked(element.dataset);
   dispatch('actions', element.dataset.action, (handler, ctx) => handler(ctx, element.dataset, event));
 });
 
 document.addEventListener('input', (event) => {
   const element = closest(event, '[data-input]');
   if (element === null) return;
+  motion.typed();
   const value = element.type === 'checkbox' ? element.checked : element.value;
   dispatch('inputs', element.dataset.input, (handler, ctx) => handler(ctx, value, element));
 });

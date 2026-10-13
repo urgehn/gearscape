@@ -1,0 +1,176 @@
+/* The motion layer: everything in the app that moves, and nothing else. renderer/index.js
+   imports this file last.
+
+   The rules of the layer:
+   - Only opacity and transform are animated (and a filter nowhere): never a property that
+     moves the layout, and no colour. What changes colour under the pointer changes at once, or
+     is a layer of its own whose opacity changes.
+   - The durations are the four of theme.css, 120 to 320 ms, with its easings. The two loops
+     (the light on a loading block, the dot of an account that is online) are slower.
+   - A view comes in only when the user went to it: its parts are animated under
+     #content[data-enter], a mark renderer/motion.js sets for the one write that ends a
+     navigation and takes away before any other. A view that is written again because its data
+     changed, or in part while the user types, carries no mark and simply appears.
+   - A control answers the click that changed it under [data-acted], set the same way.
+   - With "reduce motion" set in the system nothing moves at all. */
+
+/* === UNDER THE POINTER AND UNDER A PRESS === */
+
+/* The stylesheets of the frame and the views fade colours on these. Here they change at once;
+   what is left to animate is the press. */
+.nav-link,
+.sidebar-profile,
+.btn,
+.setup-seg { transition: transform var(--dur-1) var(--ease-press); }
+
+.input-full { transition: none; }
+
+.nav-link:active,
+.sidebar-profile:active { transform: scale(0.985); }
+
+.btn:active,
+.setup-seg:active { transform: translateY(1px) scale(0.975); }
+
+/* Rows and tiles rise a pixel under the pointer, and the layer that holds their lighter edge
+   and deeper shadow (theme.css) fades in. */
+.boss-row,
+.gear-slot,
+.stat-box,
+.skill-item-full,
+.account-row,
+.setup-slot,
+.setup-variant { transition: transform var(--dur-2) var(--ease-out); }
+
+.boss-row:hover,
+.gear-slot:hover,
+.stat-box:hover,
+.skill-item-full:hover,
+.account-row:hover,
+.setup-slot:hover,
+.setup-variant:hover { transform: translateY(-1px); }
+
+.setup-variant:active { transform: translateY(0) scale(0.985); }
+
+.boss-row::after,
+.gear-slot::after,
+.stat-box::after,
+.skill-item-full::after,
+.account-row::after,
+.setup-slot::after,
+.setup-variant::after,
+.card::after,
+.profile-header-card::after,
+.setup-seg::after,
+.setup-variant::before { transition: opacity var(--dur-2) var(--ease-out); }
+
+/* === THE MARK OF THE ACTIVE VIEW ===
+   The bar belongs to the list, which stays while its entries are written anew, so it slides
+   from the entry that was active to the one that is. */
+.nav-links::before { transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-2) var(--ease-out); }
+
+/* === AN ACCOUNT THAT IS ONLINE ===
+   A ring that widens from the dot and fades: the one thing that moves without being asked. */
+@keyframes online-pulse {
+  0% { opacity: 0.5; transform: scale(1); }
+  70% { opacity: 0; transform: scale(2.8); }
+  100% { opacity: 0; transform: scale(2.8); }
+}
+
+.sp-others::after { animation: online-pulse 2600ms var(--ease-out) infinite; }
+
+/* === WHILE A VIEW LOADS ===
+   The blocks stay out of sight for a moment, so a view that arrives at once is never preceded
+   by a flash of them; then a light runs over them until the view is there. */
+@keyframes loading-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes loading-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+.loading-state { animation: loading-in var(--dur-3) var(--ease-out) 150ms both; }
+.skeleton::after { animation: loading-sweep 1500ms var(--ease-in-out) 150ms infinite; }
+
+/* === A VIEW COMING IN ===
+   Its parts fade in and rise a few pixels, one after the other. The place of a part among
+   its siblings is its turn; past --enter-steps every part comes with the last, so a list of
+   any length is in after the same time. */
+@keyframes enter-rise {
+  from { opacity: 0; transform: translateY(var(--enter-rise)); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes enter-pop {
+  from { opacity: 0; transform: scale(0.955); }
+  to { opacity: 1; transform: none; }
+}
+
+/* What a view is made of: the parts of its column, or the one thing it shows instead. */
+#content[data-enter] > :not(.stack),
+#content[data-enter] > .stack > * {
+  animation: enter-rise var(--dur-3) var(--ease-out) both;
+  animation-delay: calc(min(sibling-index() - 1, var(--enter-steps)) * var(--enter-step));
+}
+
+/* A list is no part that comes in as one: its rows do, after what stands above them. */
+#content[data-enter] > .stack > .boss-list,
+#content[data-enter] > .stack > #bank-slots { animation: none; }
+
+#content[data-enter] .boss-list > *,
+#content[data-enter] #bank-slots > * {
+  animation: enter-rise var(--dur-3) var(--ease-out) both;
+  animation-delay: calc(var(--enter-base) + min(sibling-index() - 1, var(--enter-steps)) * var(--enter-step));
+}
+
+/* The tiles of a grid and the rows of a setup follow inside the card that holds them. */
+#content[data-enter] .skill-grid-full > *,
+#content[data-enter] .stats-grid > *,
+#content[data-enter] .gear-layout > *,
+#content[data-enter] .account-list > *,
+#content[data-enter] .setup-strip > *,
+#content[data-enter] .setup-slots > *,
+#content[data-enter] .setup-rec > * {
+  animation: enter-pop var(--dur-3) var(--ease-out) both;
+  animation-delay: calc(var(--enter-base) + min(sibling-index() - 1, var(--enter-tile-steps)) * var(--enter-tile-step));
+}
+
+/* === A CONTROL THAT WAS JUST USED ===
+   The glow of a position that was chosen grows out of it, what it switched fades in below
+   it, and a row that was opened lets its details down. */
+@keyframes acted-glow {
+  from { opacity: 0; transform: scale(0.86); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes acted-open {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes acted-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.setup-seg[data-acted][aria-pressed="true"]::after,
+.setup-variant[data-acted][aria-pressed="true"]::before { animation: acted-glow var(--dur-4) var(--ease-out) both; }
+
+.setup-modes:has([data-acted]) ~ *,
+.setup-strip:has([data-acted]) ~ *,
+.setup-tabs:has([data-acted]) ~ *,
+.boss-tools:has([data-acted]) ~ .boss-list > * { animation: acted-fade var(--dur-3) var(--ease-out) both; }
+
+.setup-slot:has(> .setup-slot-main [data-acted][aria-expanded="true"]) > .setup-slot-more { animation: acted-open var(--dur-3) var(--ease-out) both; }
+
+/* === REDUCE MOTION === */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,769 @@
+// When the page moves. A view is written into the page whenever its data changes and in part
+// while the user types; it may come in with an animation only when the user went to it. These
+// tests hold that rule in three places: the state machine that marks the page
+// (renderer/motion.js), that machine behind the real loader and writer as renderer/index.js
+// wires them, and the stylesheet that animates only what is marked (styles/motion.css).
+import { describe, expect, it, vi } from 'vitest';
+import { html, toString } from '../../src/renderer/html.js';
+import { RELOAD_DELAY_MS, createLoader, createWriter } from '../../src/renderer/loader.js';
+import { ACTED_ATTRIBUTE, ACTED_MAX_AGE_MS, ENTER_ATTRIBUTE, MARK_MS, actedSelector, createMotion } from '../../src/renderer/motion.js';
+import {
+  ALL_SHEETS,
+  BASE_SHEETS,
+  LAYER_SHEETS,
+  milliseconds,
+  readSheet,
+  readSource,
+  rendererSources,
+  resolve,
+  sheetRules,
+  tokens,
+  valueIn,
+} from './styles.js';
+
+// A page as far as the marks go: whether the content area is marked as entering, and which
+// selector the acted mark was last set for. `calls` is everything the machine asked for.
+function fakePage() {
+  const page = { enter: false, acted: null, calls: [] };
+  page.setEnter = (on) => {
+    page.enter = on;
+    page.calls.push(on ? 'enter on' : 'enter off');
+  };
+  page.setActed = (selector) => {
+    page.acted = selector;
+    page.calls.push(selector === null ? 'acted off' : `acted ${selector}`);
+  };
+  return page;
+}
+
+// A machine on a fake page with a clock and timers of its own.
+function setup() {
+  const page = fakePage();
+  const timers = new Map();
+  let nextTimer = 1;
+  let time = 1000;
+  const motion = createMotion({
+    setEnter: page.setEnter,
+    setActed: page.setActed,
+    now: () => time,
+    setTimeoutImpl(run, ms) {
+      const id = nextTimer;
+      nextTimer += 1;
+      timers.set(id, { run, at: time + ms });
+      return id;
+    },
+    clearTimeoutImpl: (id) => timers.delete(id),
+  });
+  // Lets `ms` pass and runs the timers that fall due.
+  const pass = (ms) => {
+    time += ms;
+    for (const [id, timer] of [...timers]) {
+      if (timer.at <= time && timers.delete(id)) timer.run();
+    }
+  };
+  // A write as the writer does it: the machine is told, then the markup is put.
+  const write = () => motion.writing();
+  return { page, motion, timers, pass, write };
+}
+
+describe('createMotion: a view comes in', () => {
+  it('marks the write that ends a navigation, and not the loading state before it', () => {
+    const { page, motion, write } = setup();
+
+    motion.navigated();
+    write(); // the loading state
+    expect(page.enter).toBe(false);
+
+    expect(motion.arriving(write, true)).toBe('enter');
+    expect(page.enter).toBe(true);
+    expect(motion.marks()).toEqual({ enter: true, acted: false });
+  });
+
+  it('sets the mark before the markup is put, so the new elements start under it', () => {
+    const { page, motion } = setup();
+    const seen = [];
+
+    motion.navigated();
+    motion.arriving(() => {
+      motion.writing();
+      seen.push(page.enter);
+    }, true);
+
+    expect(seen).toEqual([true]);
+  });
+
+  it('does not mark a view that is shown without a navigation', () => {
+    const { page, motion, write } = setup();
+
+    // The view is rendered again because its data changed, by a reload behind the scenes or
+    // one a handler asked for.
+    expect(motion.arriving(write, false)).toBeNull();
+    expect(motion.arriving(write, true)).toBeNull();
+
+    expect(page.enter).toBe(false);
+    expect(page.calls).toEqual([]);
+  });
+
+  it('marks once per navigation: the next write of the same view is not its arrival', () => {
+    const { page, motion, write } = setup();
+    motion.navigated();
+    write();
+    motion.arriving(write, true);
+
+    expect(motion.arriving(write, false)).toBeNull();
+
+    // The write replaced the elements, which would start their animation anew: the mark is gone.
+    expect(page.enter).toBe(false);
+    expect(motion.arriving(write, true)).toBeNull();
+    expect(page.enter).toBe(false);
+  });
+
+  it('leaves a view alone that comes in while a reload finds nothing to write', () => {
+    const { page, motion, write } = setup();
+    motion.navigated();
+    write();
+    motion.arriving(write, true);
+
+    // The page already holds the markup, so the writer puts nothing and the machine is not told.
+    expect(motion.arriving(() => {}, false)).toBeNull();
+
+    expect(page.enter).toBe(true);
+  });
+
+  it('takes the mark away before a part of the view is patched', () => {
+    const { page, motion, write } = setup();
+    motion.navigated();
+    write();
+    motion.arriving(write, true);
+
+    write(); // ctx.patch: the list under a search box
+
+    expect(page.enter).toBe(false);
+    expect(page.calls.at(-1)).toBe('enter off');
+  });
+
+  it('takes the mark away once the animations are over', () => {
+    const { page, motion, timers, pass, write } = setup();
+    motion.navigated();
+    write();
+    motion.arriving(write, true);
+
+    pass(MARK_MS - 1);
+    expect(page.enter).toBe(true);
+    pass(1);
+    expect(page.enter).toBe(false);
+    expect(timers.size).toBe(0);
+    // Taken away once, whatever is written afterwards.
+    write();
+    expect(page.calls.filter((call) => call === 'enter off')).toHaveLength(1);
+  });
+
+  it('starts the time anew for a navigation that follows at once', () => {
+    const { page, motion, timers, pass, write } = setup();
+    motion.navigated();
+    write();
+    motion.arriving(write, true);
+    pass(MARK_MS - 100);
+
+    motion.navigated();
+    write();
+    expect(page.enter).toBe(false);
+    motion.arriving(write, true);
+
+    expect(timers.size).toBe(1);
+    pass(MARK_MS - 100);
+    expect(page.enter).toBe(true);
+    pass(100);
+    expect(page.enter).toBe(false);
+  });
+
+  it('marks the one view that arrives when navigations overtake each other', () => {
+    const { page, motion, write } = setup();
+
+    motion.navigated();
+    write();
+    motion.navigated();
+    write();
+    expect(motion.arriving(write, true)).toBe('enter');
+
+    expect(page.calls.filter((call) => call === 'enter on')).toHaveLength(1);
+  });
+
+  it('marks the error that is shown in place of the view a navigation loaded', () => {
+    const { page, motion, write } = setup();
+    motion.navigated();
+    write();
+
+    expect(motion.arriving(write)).toBe('enter');
+    expect(page.enter).toBe(true);
+    // The view that a later reload brings is not the arrival any more.
+    expect(motion.arriving(write, false)).toBeNull();
+    expect(page.enter).toBe(false);
+  });
+
+  it('does not take a later write for the arrival when the arrival wrote nothing', () => {
+    const { page, motion, write } = setup();
+    motion.navigated();
+    write();
+
+    expect(motion.arriving(() => {}, true)).toBeNull();
+    write(); // a patch
+
+    expect(page.enter).toBe(false);
+    expect(page.calls).not.toContain('enter on');
+  });
+
+  it('forgets the navigation when the write throws', () => {
+    const { page, motion, write } = setup();
+    motion.navigated();
+    write();
+
+    expect(() =>
+      motion.arriving(() => {
+        throw new Error('the view could not be written');
+      }, true),
+    ).toThrow('the view could not be written');
+    motion.arriving(write, false);
+
+    expect(page.enter).toBe(false);
+  });
+});
+
+describe('createMotion: a control answers', () => {
+  const TAB = { action: 'setup-mode', mode: 'recommended' };
+  const SELECTOR = '[data-action="setup-mode"][data-mode="recommended"]';
+
+  it('marks the control a click acted on once a handler has shown the view again', () => {
+    const { page, motion, write } = setup();
+
+    motion.clicked(TAB);
+    expect(page.acted).toBeNull();
+    expect(motion.arriving(write, true)).toBe('acted');
+
+    expect(page.acted).toBe(SELECTOR);
+    expect(page.enter).toBe(false);
+    expect(motion.marks()).toEqual({ enter: false, acted: true });
+  });
+
+  it('marks after the markup is put: the control is one of the new elements', () => {
+    const { page, motion } = setup();
+    const order = [];
+    motion.clicked(TAB);
+
+    motion.arriving(() => {
+      motion.writing();
+      order.push(`put ${page.acted}`);
+    }, true);
+
+    expect(order).toEqual(['put null']);
+    expect(page.acted).toBe(SELECTOR);
+  });
+
+  it('keeps the click for its own view when a reload behind the scenes comes first', () => {
+    const { page, motion, write } = setup();
+    motion.clicked(TAB);
+
+    expect(motion.arriving(write, false)).toBeNull();
+    expect(page.acted).toBeNull();
+
+    expect(motion.arriving(write, true)).toBe('acted');
+    expect(page.acted).toBe(SELECTOR);
+  });
+
+  it('marks once: the next view is nobody\'s doing', () => {
+    const { page, motion, write } = setup();
+    motion.clicked(TAB);
+    motion.arriving(write, true);
+
+    expect(motion.arriving(write, true)).toBeNull();
+
+    // And the write took the mark away, as the control was written anew.
+    expect(page.acted).toBeNull();
+  });
+
+  it('takes the mark away before anything else is written, and once the animations are over', () => {
+    const first = setup();
+    first.motion.clicked(TAB);
+    first.motion.arriving(first.write, true);
+    first.write(); // a patch while the user types
+    expect(first.page.acted).toBeNull();
+    expect(first.page.calls.at(-1)).toBe('acted off');
+
+    const second = setup();
+    second.motion.clicked(TAB);
+    second.motion.arriving(second.write, true);
+    second.pass(MARK_MS - 1);
+    expect(second.page.acted).toBe(SELECTOR);
+    second.pass(1);
+    expect(second.page.acted).toBeNull();
+  });
+
+  it('forgets a click that typing, a navigation or time came after', () => {
+    const typed = setup();
+    typed.motion.clicked(TAB);
+    typed.motion.typed();
+    expect(typed.motion.arriving(typed.write, true)).toBeNull();
+
+    const navigated = setup();
+    navigated.motion.clicked({ action: 'open-boss', boss: 'vorkath' });
+    navigated.motion.navigated();
+    navigated.write();
+    expect(navigated.motion.arriving(navigated.write, true)).toBe('enter');
+    expect(navigated.page.acted).toBeNull();
+    // Nor is it left over for the view after that.
+    expect(navigated.motion.arriving(navigated.write, true)).toBeNull();
+
+    const late = setup();
+    late.motion.clicked(TAB);
+    late.pass(ACTED_MAX_AGE_MS + 1);
+    expect(late.motion.arriving(late.write, true)).toBeNull();
+    expect(late.page.calls).toEqual([]);
+
+    const inTime = setup();
+    inTime.motion.clicked(TAB);
+    inTime.pass(ACTED_MAX_AGE_MS);
+    expect(inTime.motion.arriving(inTime.write, true)).toBe('acted');
+  });
+
+  it('remembers the last click only, and nothing for what names no action', () => {
+    const { page, motion, write } = setup();
+
+    motion.clicked(TAB);
+    motion.clicked({ action: 'setup-toggle', slot: 'weapon' });
+    motion.arriving(write, true);
+    expect(page.acted).toBe('[data-action="setup-toggle"][data-slot="weapon"]');
+
+    motion.clicked(TAB);
+    motion.clicked({ view: 'bank' });
+    expect(motion.arriving(write, true)).toBeNull();
+  });
+});
+
+describe('actedSelector', () => {
+  it('names every data attribute of the control, the action first', () => {
+    expect(actedSelector({ action: 'setup-toggle', slot: 'weapon' })).toBe('[data-action="setup-toggle"][data-slot="weapon"]');
+    expect(actedSelector({ sort: 'tier', action: 'boss-sort' })).toBe('[data-action="boss-sort"][data-sort="tier"]');
+    expect(actedSelector({ action: 'close-boss' })).toBe('[data-action="close-boss"]');
+    // In one order whatever order the attributes stand in.
+    expect(actedSelector({ zeta: '1', action: 'x', alpha: '2' })).toBe(actedSelector({ alpha: '2', action: 'x', zeta: '1' }));
+  });
+
+  it('writes a dataset key as the attribute it stands for', () => {
+    expect(actedSelector({ action: 'x', inventoryTab: '2' })).toBe('[data-action="x"][data-inventory-tab="2"]');
+  });
+
+  it('keeps a value inside its quotes, whatever it holds', () => {
+    expect(actedSelector({ action: 'setup-variant', variant: 'Vorkath/Strategies#g1' })).toBe('[data-action="setup-variant"][data-variant="Vorkath/Strategies#g1"]');
+    expect(actedSelector({ action: 'x', variant: 'a"] , body [x="' })).toBe('[data-action="x"][data-variant="a\\"] , body [x=\\""]');
+    expect(actedSelector({ action: 'x', variant: 'back\\slash' })).toBe('[data-action="x"][data-variant="back\\\\slash"]');
+    expect(actedSelector({ action: 'x', variant: 'two\nlines' })).toBe('[data-action="x"][data-variant="two\\a lines"]');
+    expect(actedSelector({ action: 'x', empty: '' })).toBe('[data-action="x"][data-empty=""]');
+  });
+
+  it('is null for what names no action or cannot be written as attributes', () => {
+    for (const dataset of [null, undefined, 'setup-mode', 7, {}, { view: 'bank' }, { action: '' }, { action: 7 }]) expect(actedSelector(dataset)).toBeNull();
+    expect(actedSelector({ action: 'x', 'bad key': '1' })).toBeNull();
+    expect(actedSelector({ action: 'x', 'a]b': '1' })).toBeNull();
+  });
+});
+
+// The loader and the writer of the app with the machine between them, wired as
+// renderer/index.js wires them. The content area and a part of it are stand-ins that record
+// every markup put into them with the marks the page carried at that moment.
+function wired({ api = {} } = {}) {
+  const page = fakePage();
+  const content = { name: 'content', markup: '' };
+  const part = { name: 'part', markup: '' };
+  const outside = { name: 'nav', markup: '' };
+  const inContent = (element) => element === content || element === part;
+  const puts = [];
+  const timers = [];
+
+  const motion = createMotion({ setEnter: page.setEnter, setActed: page.setActed, setTimeoutImpl: () => 0, clearTimeoutImpl: () => {} });
+  const writer = createWriter((element, markup) => {
+    if (inContent(element)) motion.writing();
+    element.markup = markup;
+    puts.push({ into: element.name, markup, entering: page.enter });
+  });
+  const loader = createLoader({
+    api,
+    show: (safe, force) => motion.arriving(() => writer.write(content, safe, force), force),
+    showLoading() {
+      motion.navigated();
+      writer.write(content, html`<p>loading</p>`, true);
+    },
+    showError: (_view, error) => motion.arriving(() => writer.write(content, html`<p>${error.message}</p>`, true)),
+    now: () => 1,
+    setTimeoutImpl: (run, ms) => timers.push({ run, ms }),
+  });
+  // What ctx.patch does: one part of the view is written anew.
+  const patch = (safe) => {
+    writer.write(part, safe, true);
+    writer.forget(content);
+  };
+  const runTimers = async () => {
+    for (const timer of timers.splice(0)) timer.run();
+    await loader.reload(); // joins the reload the timer started
+  };
+  return { page, motion, writer, loader, content, outside, puts, patch, timers, runTimers };
+}
+
+// A view whose markup is whatever `data.text` holds.
+const viewOf = (data) => ({
+  id: 'bosses',
+  title: 'Bosses',
+  load: vi.fn(async () => ({ ...data })),
+  render: (loaded) => html`<p>${loaded.text}</p>`,
+});
+
+describe('the loader, the writer and the marks together', () => {
+  it('a navigation comes in; the loading state before it does not', async () => {
+    const { page, loader, puts } = wired();
+
+    await loader.navigate(viewOf({ text: 'list' }), {});
+
+    expect(puts).toEqual([
+      { into: 'content', markup: '<p>loading</p>', entering: false },
+      { into: 'content', markup: '<p>list</p>', entering: true },
+    ]);
+    expect(page.enter).toBe(true);
+  });
+
+  it('a reload behind the scenes that finds the same view writes nothing and disturbs nothing', async () => {
+    const { page, loader, puts } = wired();
+    await loader.navigate(viewOf({ text: 'list' }), {});
+
+    await loader.reload();
+
+    // The view is still coming in, on the elements it came in with.
+    expect(puts).toHaveLength(2);
+    expect(page.enter).toBe(true);
+  });
+
+  it('a reload behind the scenes that brings new data writes the view without the mark', async () => {
+    const { page, loader, puts } = wired();
+    const data = { text: 'list' };
+    await loader.navigate(viewOf(data), {});
+
+    data.text = 'list with a new kill count';
+    await loader.reload();
+
+    expect(puts.at(-1)).toEqual({ into: 'content', markup: '<p>list with a new kill count</p>', entering: false });
+    expect(page.enter).toBe(false);
+  });
+
+  it('the reload an event of the main process asks for is one of those', async () => {
+    const { page, loader, puts, timers, runTimers } = wired();
+    const data = { text: 'list' };
+    await loader.navigate(viewOf(data), {});
+
+    // 'sync-status', 'data-status' and 'account-changed' all end in reloadSoon().
+    data.text = 'list, synced';
+    loader.reloadSoon();
+    loader.reloadSoon();
+    expect(timers).toEqual([{ run: expect.any(Function), ms: RELOAD_DELAY_MS }]);
+    await runTimers();
+
+    expect(puts.at(-1)).toEqual({ into: 'content', markup: '<p>list, synced</p>', entering: false });
+    expect(page.enter).toBe(false);
+    expect(page.calls.filter((call) => call === 'enter on')).toHaveLength(1);
+  });
+
+  it('twenty reloads behind the scenes never mark the view again', async () => {
+    const { page, loader, puts } = wired();
+    const data = { text: 'list 0' };
+    await loader.navigate(viewOf(data), {});
+
+    for (let cycle = 1; cycle <= 20; cycle += 1) {
+      data.text = `list ${cycle}`;
+      await loader.reload();
+    }
+
+    expect(puts).toHaveLength(22);
+    expect(puts.slice(2).every((put) => put.entering === false)).toBe(true);
+    expect(page.calls.filter((call) => call === 'enter on')).toHaveLength(1);
+  });
+
+  it('a reload a handler asks for writes the view without the enter mark', async () => {
+    const { page, loader, puts } = wired();
+    await loader.navigate(viewOf({ text: 'list' }), {});
+
+    await loader.reload(true);
+
+    expect(puts.at(-1)).toEqual({ into: 'content', markup: '<p>list</p>', entering: false });
+    expect(page.enter).toBe(false);
+  });
+
+  it('a patch while typing writes a part of the view without the mark, however soon it comes', async () => {
+    const { page, loader, puts, patch } = wired();
+    await loader.navigate(viewOf({ text: 'list' }), {});
+    expect(page.enter).toBe(true);
+
+    patch(html`<li>one row</li>`);
+    patch(html`<li>another row</li>`);
+
+    expect(puts.slice(2)).toEqual([
+      { into: 'part', markup: '<li>one row</li>', entering: false },
+      { into: 'part', markup: '<li>another row</li>', entering: false },
+    ]);
+    // And the reload that follows a patch, which always writes, does not bring the mark back.
+    await loader.reload();
+    expect(puts.at(-1)).toEqual({ into: 'content', markup: '<p>list</p>', entering: false });
+  });
+
+  it('a write outside the content area leaves the view that is coming in alone', async () => {
+    const { page, loader, writer, outside } = wired();
+    await loader.navigate(viewOf({ text: 'list' }), {});
+
+    // The frame: the navigation, the account chip.
+    writer.write(outside, html`<li>Bosses</li>`);
+
+    expect(page.enter).toBe(true);
+  });
+
+  it('every navigation comes in, also to the view that is on screen (a boss is opened)', async () => {
+    const { loader, puts } = wired();
+    const view = viewOf({ text: 'list' });
+
+    await loader.navigate(view, {});
+    await loader.navigate(view, {});
+
+    expect(puts.map((put) => put.entering)).toEqual([false, true, false, true]);
+  });
+
+  it('a view that fails to load shows its error in the place of the arrival', async () => {
+    const { page, loader, puts } = wired();
+    const view = { id: 'bosses', title: 'Bosses', load: vi.fn(async () => Promise.reject(new Error('no list'))), render: () => html`<p>never</p>` };
+
+    await loader.navigate(view, {});
+
+    expect(puts.at(-1)).toEqual({ into: 'content', markup: '<p>no list</p>', entering: true });
+    view.load.mockResolvedValue({});
+    view.render = () => html`<p>list</p>`;
+    await loader.reload();
+    expect(puts.at(-1)).toEqual({ into: 'content', markup: '<p>list</p>', entering: false });
+    expect(page.enter).toBe(false);
+  });
+
+  it('the control a click acted on is marked by the reload its handler asks for, and by no other', async () => {
+    const { page, motion, loader } = wired();
+    const data = { text: 'setup from my bank' };
+    await loader.navigate(viewOf(data), {});
+
+    motion.clicked({ action: 'setup-mode', mode: 'recommended' });
+    data.text = 'setup, synced';
+    await loader.reload();
+    expect(page.acted).toBeNull();
+
+    data.text = 'setup as the wiki recommends it';
+    await loader.reload(true);
+    expect(page.acted).toBe('[data-action="setup-mode"][data-mode="recommended"]');
+    expect(page.enter).toBe(false);
+
+    data.text = 'setup, synced again';
+    await loader.reload();
+    expect(page.acted).toBeNull();
+  });
+
+  it('toString of what is written is what the page gets', () => {
+    expect(toString(html`<p>${'<list>'}</p>`)).toBe('<p>&lt;list&gt;</p>');
+  });
+});
+
+// Every animation and transition the stylesheets declare, with the rule it stands in.
+const declared = (sheets, property) =>
+  sheets.flatMap((sheet) =>
+    sheetRules(sheet)
+      .filter((rule) => rule.keyframes === null && valueIn(rule, property) !== undefined)
+      .map((rule) => ({ sheet, selectors: rule.selectors, value: valueIn(rule, property), media: rule.media })),
+  );
+const keyframes = (sheets) => sheets.flatMap((sheet) => sheetRules(sheet).filter((rule) => rule.keyframes !== null).map((rule) => ({ sheet, ...rule })));
+const animationName = (value) => value.split(/\s+/)[0];
+
+describe('styles/motion.css', () => {
+  const TOKENS = tokens();
+  const ms = (name) => milliseconds(TOKENS.get(name));
+
+  it('is the one stylesheet that animates', () => {
+    expect(declared(ALL_SHEETS, 'animation').map((entry) => entry.sheet).filter((sheet) => sheet !== 'motion.css')).toEqual([]);
+    expect(keyframes(ALL_SHEETS).map((entry) => entry.sheet).filter((sheet) => sheet !== 'motion.css')).toEqual([]);
+    for (const property of ['animation-name', 'animation-duration', 'animation-iteration-count']) expect(declared(ALL_SHEETS, property)).toEqual([]);
+    expect(declared(LAYER_SHEETS, 'animation').length).toBeGreaterThan(5);
+  });
+
+  it('lets a view come in only under the enter mark of the content area', () => {
+    const entering = declared(['motion.css'], 'animation').filter((entry) => animationName(entry.value).startsWith('enter-'));
+
+    expect(ENTER_ATTRIBUTE).toBe('data-enter');
+    expect(entering.length).toBeGreaterThanOrEqual(3);
+    for (const { selectors, value } of entering) {
+      for (const selector of selectors) expect(selector.startsWith(`#content[${ENTER_ATTRIBUTE}] `), `${selector} { animation: ${value} }`).toBe(true);
+    }
+    // And nothing else under that mark animates by another name.
+    for (const { selectors, value } of declared(['motion.css'], 'animation')) {
+      if (selectors.some((selector) => selector.includes(ENTER_ATTRIBUTE)) && value !== 'none') expect(animationName(value)).toMatch(/^enter-/);
+    }
+  });
+
+  it('lets a control answer only under the acted mark', () => {
+    const answering = declared(['motion.css'], 'animation').filter((entry) => animationName(entry.value).startsWith('acted-'));
+
+    expect(ACTED_ATTRIBUTE).toBe('data-acted');
+    expect(answering.length).toBeGreaterThanOrEqual(3);
+    for (const { selectors, value } of answering) {
+      for (const selector of selectors) expect(selector.includes(`[${ACTED_ATTRIBUTE}]`), `${selector} { animation: ${value} }`).toBe(true);
+    }
+  });
+
+  it('animates nothing else but the loading blocks and the dot of an account that is online', () => {
+    const others = declared(['motion.css'], 'animation').filter((entry) => entry.media === null && entry.value !== 'none' && !/^(enter|acted)-/.test(animationName(entry.value)));
+
+    expect(others.map((entry) => [animationName(entry.value), entry.selectors])).toEqual([
+      ['online-pulse', ['.sp-others::after']],
+      ['loading-in', ['.loading-state']],
+      ['loading-sweep', ['.skeleton::after']],
+    ]);
+    // The loading state is only ever written by a navigation (renderer/index.js, showLoading).
+    expect(readSource('src/renderer/index.js').match(/loadingState\(/g)).toHaveLength(1);
+  });
+
+  it('uses every keyframes block it defines, and defines every one it uses', () => {
+    const defined = [...new Set(keyframes(['motion.css']).map((entry) => entry.keyframes))];
+    const used = [...new Set(declared(['motion.css'], 'animation').map((entry) => animationName(entry.value)).filter((name) => name !== 'none'))];
+
+    expect(defined.toSorted()).toEqual(used.toSorted());
+  });
+
+  it('animates opacity and transform only', () => {
+    for (const step of keyframes(['motion.css'])) {
+      expect(step.declarations.map(([property]) => property).filter((property) => !['opacity', 'transform'].includes(property)), `@keyframes ${step.keyframes}`).toEqual([]);
+    }
+
+    const transitions = declared(LAYER_SHEETS, 'transition');
+    expect(transitions.length).toBeGreaterThan(3);
+    for (const { selectors, value } of transitions) {
+      if (value === 'none' || value === 'none !important') continue;
+      const properties = value.split(/,(?![^(]*\))/).map((part) => part.trim().split(/\s+/)[0]);
+      expect(properties.filter((property) => !['opacity', 'transform'].includes(property)), selectors.join(', ')).toEqual([]);
+    }
+    for (const property of ['transition-property', 'transition-duration', 'will-change']) expect(declared(ALL_SHEETS, property)).toEqual([]);
+  });
+
+  // The stylesheets of the frame and the views fade colours on a few elements. Each of those
+  // rules is answered in motion.css by a rule for the same element, which comes later and wins.
+  it('replaces every transition the other stylesheets declare', () => {
+    const replaced = new Set(declared(['motion.css'], 'transition').flatMap((entry) => entry.selectors));
+    const older = declared(BASE_SHEETS, 'transition').flatMap((entry) => entry.selectors);
+
+    expect(older.length).toBeGreaterThan(0);
+    expect(older.filter((selector) => !replaced.has(selector))).toEqual([]);
+    expect(declared(['theme.css'], 'transition')).toEqual([]);
+  });
+
+  it('keeps every duration between 120 and 320 ms, on the tokens of theme.css', () => {
+    const durations = ['--dur-1', '--dur-2', '--dur-3', '--dur-4'].map(ms);
+    expect(durations).toEqual(durations.toSorted((a, b) => a - b));
+    expect(Math.min(...durations)).toBeGreaterThanOrEqual(120);
+    expect(Math.max(...durations)).toBeLessThanOrEqual(320);
+
+    const timed = [...declared(['motion.css'], 'transition'), ...declared(['motion.css'], 'animation')].filter((entry) => !entry.value.startsWith('none'));
+    for (const { selectors, value } of timed) {
+      // The two loops are slower by nature; everything else names a token and no number.
+      if (/ infinite$/.test(value)) continue;
+      const literal = value.replace(/var\([^)]*\)/g, '').match(/\b[\d.]+m?s\b/g) ?? [];
+      const delayOnly = animationName(value) === 'loading-in' ? ['150ms'] : [];
+      expect(literal, `${selectors.join(', ')} { ${value} }`).toEqual(delayOnly);
+      expect(value).toMatch(/var\(--dur-[1-4]\)/);
+      expect(value).toMatch(/var\(--ease-[a-z-]+\)/);
+    }
+    for (const name of ['--ease-out', '--ease-in-out', '--ease-press']) expect(TOKENS.get(name)).toMatch(/^cubic-bezier\(/);
+  });
+
+  it('caps the stagger: the last part of a view starts within 300 ms and is in before the mark goes', () => {
+    const rows = ms('--enter-base') + Number(TOKENS.get('--enter-steps')) * ms('--enter-step');
+    const tiles = ms('--enter-base') + Number(TOKENS.get('--enter-tile-steps')) * ms('--enter-tile-step');
+
+    expect(rows).toBeGreaterThan(0);
+    expect(rows).toBeLessThanOrEqual(300);
+    expect(tiles).toBeLessThanOrEqual(300);
+    // Every delay of a part is its place among its siblings, capped by min().
+    const delays = declared(['motion.css'], 'animation-delay');
+    expect(delays.length).toBeGreaterThanOrEqual(3);
+    for (const { value } of delays) expect(value).toMatch(/min\(sibling-index\(\) - 1, var\(--enter-(?:tile-)?steps\)\) \* var\(--enter-(?:tile-)?step\)/);
+
+    const longest = Math.max(rows, tiles) + ms('--dur-4');
+    expect(longest).toBeLessThan(MARK_MS);
+    expect(parseFloat(TOKENS.get('--enter-rise'))).toBeLessThanOrEqual(12);
+  });
+
+  it('moves nothing when the system asks for reduced motion', () => {
+    const reduced = sheetRules('motion.css').filter((rule) => rule.media !== null);
+
+    expect(reduced).toHaveLength(1);
+    expect(reduced[0].media).toBe('@media (prefers-reduced-motion: reduce)');
+    expect(reduced[0].selectors).toEqual(['*', '*::before', '*::after']);
+    expect(reduced[0].declarations).toEqual([
+      ['animation', 'none !important'],
+      ['transition', 'none !important'],
+    ]);
+    // It is the last rule of the last stylesheet, so nothing comes after it to win over it.
+    expect(sheetRules('motion.css').at(-1).media).toBe('@media (prefers-reduced-motion: reduce)');
+    expect(ALL_SHEETS.at(-1)).toBe('motion.css');
+  });
+
+  it('resolves every token it times with', () => {
+    for (const { value } of [...declared(['motion.css'], 'transition'), ...declared(['motion.css'], 'animation'), ...declared(['motion.css'], 'animation-delay')]) {
+      expect(resolve(value, TOKENS)).not.toContain('var(');
+    }
+  });
+});
+
+describe('renderer/index.js', () => {
+  const code = readSource('src/renderer/index.js')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
+
+  it('tells the machine about every write into the content area before the markup is put', () => {
+    expect(code).toMatch(/createWriter\(\(element, markup\) => \{\s*if \(page\.content\.contains\(element\)\) motion\.writing\(\);\s*element\.innerHTML = markup;\s*\}\)/);
+  });
+
+  it('counts a navigation from its loading state and shows every view through the machine', () => {
+    expect(code).toMatch(/showLoading\(view\) \{\s*motion\.navigated\(\);/);
+    expect(code).toMatch(/show: \(safe, force\) => motion\.arriving\(\(\) => writeKeepingPlace\(writer, page\.content, document, safe, force\), force\)/);
+    expect(code).toMatch(/motion\.arriving\(\(\) => setHtml\(page\.content, errorState\(view\.title, error\), true\)\)/);
+    // Nothing else starts a navigation or an arrival.
+    expect(code.match(/motion\.navigated\(/g)).toHaveLength(1);
+    expect(code.match(/motion\.arriving\(/g)).toHaveLength(2);
+  });
+
+  it('sets the two marks as the attributes the stylesheet reads', () => {
+    expect(code).toMatch(/setEnter: \(on\) => page\.content\.toggleAttribute\(ENTER_ATTRIBUTE, on\)/);
+    expect(code).toContain('element.setAttribute(ACTED_ATTRIBUTE, \'\')');
+    expect(code).toContain('element.removeAttribute(ACTED_ATTRIBUTE)');
+    expect(readSheet('motion.css')).toContain(`#content[${ENTER_ATTRIBUTE}]`);
+    expect(readSheet('motion.css')).toContain(`[${ACTED_ATTRIBUTE}]`);
+  });
+
+  it('remembers a click on a control of the view and forgets it when the user types', () => {
+    expect(code).toMatch(/if \(page\.content\.contains\(element\)\) motion\.clicked\(element\.dataset\);/);
+    expect(code.match(/motion\.clicked\(/g)).toHaveLength(1);
+    expect(code.match(/motion\.typed\(\)/g)).toHaveLength(1);
+  });
+
+  it('loads the look and the motion after every other stylesheet, the motion last', () => {
+    const imports = [...code.matchAll(/^import\s+(?:[^'"]*?\sfrom\s+)?['"]([^'"]+)['"]/gm)].map((match) => match[1]);
+
+    expect(imports.at(0)).toBe('./styles/app.css');
+    expect(imports.slice(-3)).toEqual(['./views/index.js', './styles/theme.css', './styles/motion.css']);
+    // No view and no component brings them along, which would load them earlier.
+    const importers = rendererSources().filter(([, text]) => LAYER_SHEETS.some((sheet) => new RegExp(`import\\s+['"][./]+/styles/${sheet.replace('.', '\\.')}['"]`).test(text)));
+    expect(importers.map(([file]) => file)).toEqual(['src/renderer/index.js']);
+  });
+
+  it('loads every stylesheet that is there', () => {
+    const loaded = new Set(rendererSources().flatMap(([, text]) => [...text.matchAll(/import\s+['"][./]+\/styles\/([\w-]+\.css)['"]/g)].map((match) => match[1])));
+
+    expect(BASE_SHEETS[0]).toBe('app.css');
+    expect([...loaded].toSorted()).toEqual(ALL_SHEETS.toSorted());
+  });
+});

@@ -368,6 +368,19 @@ describe('loadingState', () => {
   it('names the view that is loading', () => {
     expect(toString(loadingState('Bank'))).toContain('Loading Bank\u2026');
   });
+
+  it('shows blocks in the place of a view and says what is loading to a screen reader only', () => {
+    const state = toString(loadingState('Bank'));
+
+    expect(state).toMatch(/^<div class="loading-state" role="status" aria-busy="true" aria-label="Loading Bank\u2026">/);
+    expect(state.match(/<div class="skeleton skeleton-[a-z-]+"><\/div>/g)).toHaveLength(4);
+    // Nothing to read in it: the words are the label.
+    expect(state.replace(/<[^>]*>/g, '')).toBe('');
+  });
+
+  it('escapes the title', () => {
+    expect(toString(loadingState(HOSTILE))).not.toContain('<img');
+  });
 });
 
 describe('errorState', () => {

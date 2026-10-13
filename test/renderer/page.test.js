@@ -168,8 +168,11 @@ describe('stylesheets', () => {
     expect([...new Set(dead)]).toEqual([]);
   });
 
-  it('use no colour or size token that app.css does not define', () => {
-    const defined = new Set([...read('src/renderer/styles/app.css').matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1]));
+  // The tokens live in two places: the base palette and the sizes of the frame in app.css,
+  // and what the look and the motion are built from in theme.css.
+  it('use no colour or size token that neither app.css nor theme.css defines', () => {
+    const tokenFiles = ['src/renderer/styles/app.css', 'src/renderer/styles/theme.css'];
+    const defined = new Set(tokenFiles.flatMap((file) => [...read(file).matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1])));
     const missing = [];
     for (const file of styleFiles) {
       for (const [, token] of read(file).matchAll(/var\((--[\w-]+)/g)) {

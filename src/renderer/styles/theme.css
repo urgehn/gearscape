@@ -1,0 +1,1137 @@
+/* The visual layer: the tokens the look of the app is built from, and that look itself, on
+   top of the layout the other stylesheets give. renderer/index.js imports this file after
+   every stylesheet a view brings along, so a rule here wins over a rule of the same weight
+   there. What moves, and when, is in motion.css.
+
+   The identity is the logo's: a near-black ground, steel greys, one warm gold accent and
+   crisp geometric shapes. Depth comes from layered dark surfaces with thin borders and a
+   faint light from above. Only the accent glows: the active view, the primary button, the
+   chosen tab and the item a setup picked. */
+
+/* === TOKENS === */
+:root {
+  /* Colours of the base palette (app.css) that were too dark to read. Text keeps a contrast
+     of at least 4.5 to 1 on every surface it stands on; a test holds the pairs. The muted text
+     was 2.3 to 1 on a card; the secondary text moves up a little with it, so the two stay
+     apart; the purple was 3.7 to 1 on its own badge. */
+  --text-muted: #8090b0;
+  --text-secondary: #98a7c4;
+  --purple-light: #b993f0;
+
+  /* Surfaces, from the frame up to what is raised. */
+  --surface-frame: var(--bg-darkest);
+  --surface-page: var(--bg-dark);
+  --surface-raised: var(--bg-mid);
+  --surface-card: var(--bg-card);
+  --surface-sunken: var(--bg-input);
+  /* The light from above on a raised surface, and along its upper edge. */
+  --sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.032), rgba(255, 255, 255, 0) 46%);
+  --edge-light: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+
+  /* Lines. */
+  --line: var(--border);
+  --line-strong: var(--border-light);
+  --line-faint: rgba(138, 154, 184, 0.14);
+  --hairline: linear-gradient(90deg, rgba(138, 154, 184, 0), rgba(138, 154, 184, 0.3) 14%, rgba(138, 154, 184, 0.3) 86%, rgba(138, 154, 184, 0));
+  --hairline-gold: linear-gradient(90deg, rgba(232, 186, 80, 0.7), rgba(200, 155, 60, 0.16) 42%, rgba(200, 155, 60, 0) 82%);
+
+  /* The accent and its soft and glowing forms. */
+  --accent: var(--gold);
+  --accent-bright: var(--gold-light);
+  --accent-soft: rgba(200, 155, 60, 0.13);
+  --accent-faint: rgba(200, 155, 60, 0.06);
+  --accent-line: rgba(214, 168, 68, 0.6);
+  --accent-glow: 0 0 0 1px rgba(232, 186, 80, 0.2), 0 0 14px rgba(232, 170, 60, 0.2);
+  --accent-glow-strong: 0 0 0 1px rgba(232, 186, 80, 0.35), 0 0 20px rgba(232, 170, 60, 0.32);
+
+  /* What the four states of a boss are shown in, always next to the word. */
+  --state-ready: var(--green-light);
+  --state-caution: var(--orange-light);
+  --state-locked: #ff8080;
+  --state-unknown: var(--text-secondary);
+
+  /* Radii get smaller as elements do: cards, rows and controls, tags, marks. */
+  --radius-sm: 4px;
+  --radius-xs: 3px;
+  --radius-pill: 100px;
+
+  /* Shadows. */
+  --shadow-rest: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --shadow-lift: 0 10px 24px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.3);
+
+  /* Motion: four durations and one set of easings for everything that moves. */
+  --dur-1: 120ms;
+  --dur-2: 180ms;
+  --dur-3: 240ms;
+  --dur-4: 320ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-press: cubic-bezier(0.3, 0, 0.4, 1);
+  /* A view coming in: how far its parts rise, and the stagger between them. A part waits
+     --enter-base, then --enter-step for each part before it, for at most --enter-steps. The
+     tiles of a grid are many and small, so their steps are shorter. In either case the last
+     part starts no later than 300 ms after the first. */
+  --enter-rise: 8px;
+  --enter-base: 40ms;
+  --enter-step: 20ms;
+  --enter-steps: 10;
+  --enter-tile-step: 8ms;
+  --enter-tile-steps: 24;
+
+  /* Type: the system's own fonts. */
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-display: 'Segoe UI Variable Display', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --label-tracking: 0.09em;
+
+  /* The height of one entry of the navigation, which the mark of the active one moves by. */
+  --nav-item-h: 38px;
+}
+
+/* === BASE === */
+html, body {
+  font-family: var(--font-ui);
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgba(200, 155, 60, 0.38);
+  color: var(--text-white);
+}
+
+/* Keyboard focus: a ring that stands clear of the element on every surface. */
+:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+/* === SCROLLBARS === */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* A thumb four pixels wide in a track of ten, so it is thin to look at and easy to grab. */
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--gold-dim);
+  background-clip: padding-box;
+}
+
+/* === FRAME === */
+#app { background: var(--surface-frame); }
+
+/* The sidebar and the content are parted by a line that starts in the accent at the logo. */
+#sidebar {
+  position: relative;
+  border-right-color: transparent;
+  background: linear-gradient(180deg, #0d1016, var(--surface-frame) 34%);
+}
+
+#sidebar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(232, 186, 80, 0.5), var(--line) 24%, var(--line) 76%, rgba(42, 51, 72, 0));
+  pointer-events: none;
+}
+
+/* The line under the logo keeps its pixel (see app.css) and takes a gradient instead. */
+.sidebar-logo {
+  position: relative;
+  border-bottom-color: transparent;
+}
+
+.sidebar-logo::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--hairline-gold);
+}
+
+.nav-section-label {
+  padding-top: 16px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
+.nav-links { position: relative; }
+
+.nav-link {
+  position: relative;
+  height: var(--nav-item-h);
+  padding-top: 0;
+  padding-bottom: 0;
+  border-left-color: transparent;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.nav-link:hover { background: rgba(138, 154, 184, 0.07); }
+
+/* A small square on its corner in front of each entry; the active one is filled. */
+.nav-link::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  margin-right: 12px;
+  border: 1px solid var(--text-muted);
+  transform: rotate(45deg);
+}
+
+.nav-link.active::before {
+  border-color: var(--accent-bright);
+  background: var(--accent-bright);
+}
+
+/* The mark of the active entry is one bar that belongs to the list and moves along it (see
+   motion.css); the entry itself keeps a wash of the accent that fades towards the content. */
+.nav-link.active {
+  border-left-color: transparent;
+  background: linear-gradient(90deg, var(--accent-soft), rgba(200, 155, 60, 0) 88%);
+  color: var(--accent-bright);
+  font-weight: 600;
+}
+
+.nav-links::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 0;
+  width: 3px;
+  height: calc(var(--nav-item-h) - 14px);
+  border-radius: 0 2px 2px 0;
+  background: var(--accent-bright);
+  box-shadow: 0 0 12px rgba(232, 170, 60, 0.7), 0 0 2px rgba(232, 186, 80, 0.9);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.nav-links:has(.nav-link.active)::before { opacity: 1; }
+
+/* The bar stands at the entry that is active: so many entries down the list. */
+.nav-links:has(> li:nth-child(2) > .active)::before { transform: translateY(var(--nav-item-h)); }
+.nav-links:has(> li:nth-child(3) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 2)); }
+.nav-links:has(> li:nth-child(4) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 3)); }
+.nav-links:has(> li:nth-child(5) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 4)); }
+.nav-links:has(> li:nth-child(6) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 5)); }
+.nav-links:has(> li:nth-child(7) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 6)); }
+.nav-links:has(> li:nth-child(8) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 7)); }
+.nav-links:has(> li:nth-child(9) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 8)); }
+.nav-links:has(> li:nth-child(10) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 9)); }
+/* A longer navigation than that marks its entry by the wash alone. */
+.nav-links:has(> li:nth-child(n + 11) > .active)::before { opacity: 0; }
+
+.sidebar-profile {
+  position: relative;
+  border-top-color: transparent;
+  background: linear-gradient(180deg, rgba(22, 27, 36, 0.9), var(--surface-frame));
+}
+
+.sidebar-profile::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--hairline);
+}
+
+.sidebar-profile:hover { background: linear-gradient(180deg, #1a2030, #10141b); }
+
+/* The avatars are hexagons, as the frame of the logo is: an outer one in the accent and, a
+   line inside it, one in the colour of the surface. The letter stands on both. */
+.sp-avatar,
+.profile-avatar-big {
+  position: relative;
+  isolation: isolate;
+  border: none;
+  border-radius: 0;
+  background: linear-gradient(160deg, var(--gold-light), var(--gold-dim));
+  clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%);
+}
+
+.sp-avatar::before,
+.profile-avatar-big::before {
+  content: '';
+  position: absolute;
+  inset: 1.5px;
+  z-index: -1;
+  background: linear-gradient(180deg, #232b40, #131824);
+  clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%);
+}
+
+.profile-avatar-big::before { inset: 2px; }
+
+.sp-avatar { width: 36px; height: 36px; }
+.profile-avatar-big { width: 64px; height: 64px; }
+
+.sp-level { font-variant-numeric: tabular-nums; }
+
+/* Other accounts that are logged in right now: a dot and the words. The dot is the one thing
+   in the app that moves by itself (motion.css). */
+.sp-others {
+  position: relative;
+  padding-left: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-others::before,
+.sp-others::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 1px;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--state-ready);
+}
+
+.sp-others::after { opacity: 0; }
+
+.sp-mode {
+  padding: 1px 7px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 9.5px;
+}
+
+#main {
+  background:
+    radial-gradient(900px 380px at 8% -12%, rgba(200, 155, 60, 0.06), rgba(200, 155, 60, 0) 64%),
+    radial-gradient(760px 460px at 104% -6%, rgba(74, 122, 204, 0.055), rgba(74, 122, 204, 0) 62%),
+    var(--surface-page);
+}
+
+#topbar {
+  position: relative;
+  border-bottom-color: transparent;
+  background: linear-gradient(180deg, #0d1016, var(--surface-frame));
+}
+
+#topbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--hairline-gold);
+}
+
+/* The title of the view, behind a small mark in the shape of the logo's frame. */
+.page-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  letter-spacing: 0.01em;
+}
+
+.page-breadcrumb::before {
+  content: '';
+  width: 9px;
+  height: 10px;
+  flex-shrink: 0;
+  background: var(--accent);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+
+/* The sync status: a dot for its tone in front of its words. */
+.sync-status {
+  position: relative;
+  padding-left: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-status::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.sync-status[data-tone="ok"]::before { background: var(--state-ready); }
+.sync-status[data-tone="warn"]::before { background: var(--state-caution); }
+.sync-status[data-tone="busy"]::before { background: var(--accent-bright); }
+.sync-status:empty { display: none; }
+
+/* The room of the scrollbar is kept whether or not there is one, so a list that gets shorter
+   under a search does not move what stands above it. */
+#content {
+  padding: 24px 18px 36px 28px;
+  scrollbar-gutter: stable;
+}
+
+#footer {
+  position: relative;
+  border-top-color: transparent;
+  background: var(--surface-frame);
+  letter-spacing: 0.04em;
+}
+
+#footer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--hairline);
+}
+
+/* === SECTION LABELS ===
+   Small, upper case, spaced and muted: what names a part of the page without competing with it. */
+.stat-label,
+.slot-title,
+.boss-not-yet,
+.boss-group-title,
+.boss-sort-label,
+.setup-sub,
+.setup-slot-name,
+.setup-item-slot,
+.data-table th {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* A heading over a group of rows runs out in a line. */
+.boss-not-yet,
+.slot-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.boss-not-yet::after,
+.slot-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(138, 154, 184, 0.3), rgba(138, 154, 184, 0));
+}
+
+.boss-not-yet { margin-top: 14px; }
+.boss-count + .boss-not-yet { margin-top: 0; }
+
+/* === CARDS === */
+.card,
+.profile-header-card {
+  position: relative;
+  border-color: var(--line);
+  background: var(--sheen), var(--surface-card);
+  box-shadow: var(--edge-light), var(--shadow-rest);
+}
+
+/* The edge of a card catches the accent at its upper left corner and a little steel at its
+   lower right: a ring one pixel wide, cut out of a gradient. */
+.card::before,
+.profile-header-card::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, rgba(232, 186, 80, 0.75), rgba(214, 168, 68, 0) 16%, rgba(138, 154, 184, 0) 84%, rgba(138, 154, 184, 0.45));
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+.card-header { margin-bottom: 14px; }
+
+/* A card's title stands behind a short bar in the accent. */
+.card-title {
+  position: relative;
+  padding-left: 13px;
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.card-title::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 3px;
+  height: 13px;
+  margin-top: -6.5px;
+  border-radius: 1.5px;
+  background: linear-gradient(180deg, var(--accent-bright), var(--accent));
+}
+
+.card-sub { padding-left: 13px; line-height: 1.45; }
+.card-note { line-height: 1.5; }
+
+/* === RAISED SURFACES: rows, tiles and boxes inside the page or a card === */
+.boss-row,
+.gear-slot,
+.stat-box,
+.skill-item-full,
+.account-row,
+.setup-slot,
+.setup-item,
+.setup-variant,
+.rec-list {
+  position: relative;
+  border-color: var(--line);
+  background: var(--sheen), var(--surface-raised);
+  box-shadow: var(--edge-light);
+}
+
+.boss-row-full {
+  background: var(--sheen), var(--surface-card);
+  box-shadow: var(--edge-light), var(--shadow-rest);
+}
+
+/* What a row or a tile shows under the pointer: a lighter edge and a deeper shadow. The
+   layer is always there and only its opacity changes (motion.css). */
+.boss-row::after,
+.gear-slot::after,
+.stat-box::after,
+.skill-item-full::after,
+.account-row::after,
+.setup-slot::after,
+.setup-variant::after,
+.card::after,
+.profile-header-card::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--line-strong);
+  border-radius: inherit;
+  box-shadow: var(--shadow-lift);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A card is too large to be lifted: its edge lights up and nothing more. */
+.card::after,
+.profile-header-card::after { box-shadow: none; }
+
+.boss-row:hover::after,
+.gear-slot:hover::after,
+.stat-box:hover::after,
+.skill-item-full:hover::after,
+.account-row:hover::after,
+.setup-slot:hover::after,
+.setup-variant:hover::after,
+.card:hover::after,
+.profile-header-card:hover::after { opacity: 1; }
+
+/* Under the pointer a row or a tile stands above its neighbours, so its shadow falls on them. */
+.boss-row:hover,
+.gear-slot:hover,
+.stat-box:hover,
+.skill-item-full:hover,
+.account-row:hover,
+.setup-slot:hover,
+.setup-variant:hover { z-index: 1; }
+
+.gear-slot:hover { border-color: var(--line); }
+
+/* === BUTTONS === */
+.btn {
+  position: relative;
+  border-color: var(--line-strong);
+  background: linear-gradient(180deg, #232b42, #1a2030);
+  box-shadow: var(--edge-light), var(--shadow-rest);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.btn:hover {
+  border-color: var(--accent-line);
+  background: linear-gradient(180deg, #283150, #1d2438);
+  color: var(--accent-bright);
+}
+
+.btn:active { background: linear-gradient(180deg, #1a2030, #1d2438); }
+.btn-sm { border-radius: var(--radius-sm); }
+
+.btn-primary {
+  border-color: var(--accent-bright);
+  background: linear-gradient(180deg, #ecc15c, var(--accent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), var(--accent-glow);
+  color: #1a1200;
+}
+
+.btn-primary:hover {
+  border-color: #f4d079;
+  background: linear-gradient(180deg, #f4cd6c, #d6a845);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), var(--accent-glow-strong);
+  color: #0f0c00;
+}
+
+.btn-primary:active { background: linear-gradient(180deg, var(--accent), #d6a845); }
+
+.link {
+  color: var(--blue-light);
+  text-decoration-color: rgba(106, 154, 224, 0.45);
+  text-underline-offset: 2px;
+}
+
+.link:hover {
+  color: var(--accent-bright);
+  text-decoration-color: currentColor;
+}
+
+/* === FORM FIELDS === */
+.input-full {
+  border-color: var(--line);
+  background-color: var(--surface-sunken);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.input-full:hover { border-color: var(--line-strong); }
+
+.input-full:focus,
+.input-full:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4), 0 0 0 3px var(--accent-soft);
+}
+
+/* A search field: a lens in front of the text, and a cross to empty it. */
+input[type="search"].input-full {
+  padding-left: 38px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%237c8bab' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.6'/%3E%3Cpath d='M10.6 10.6 14 14'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 13px 50%;
+}
+
+input[type="search"].input-full::-webkit-search-cancel-button {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-left: 8px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%238a9ab8' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M4.5 4.5l7 7M11.5 4.5l-7 7'/%3E%3C/svg%3E") center no-repeat;
+  cursor: pointer;
+}
+
+/* A select: the field of the app with an arrow of its own. */
+select.input-full {
+  appearance: none;
+  padding-right: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6' fill='none' stroke='%238a9ab8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  cursor: pointer;
+}
+
+select.input-full option {
+  background: var(--surface-card);
+  color: var(--text-primary);
+}
+
+/* Check boxes and radio buttons, drawn in the colours of the app. */
+input[type="checkbox"],
+input[type="radio"] {
+  appearance: none;
+  position: relative;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+  vertical-align: -3px;
+  cursor: pointer;
+}
+
+input[type="radio"] { border-radius: 50%; }
+
+input[type="checkbox"]:hover,
+input[type="radio"]:hover { border-color: var(--accent-line); }
+
+input[type="checkbox"]:checked,
+input[type="radio"]:checked {
+  border-color: var(--accent-bright);
+  background: var(--accent);
+}
+
+input[type="checkbox"]:checked::after {
+  content: '';
+  position: absolute;
+  top: 1.5px;
+  left: 4.5px;
+  width: 4px;
+  height: 8px;
+  border: solid #1a1200;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+input[type="radio"]:checked::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: #1a1200;
+}
+
+input[type="checkbox"]:disabled,
+input[type="radio"]:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* === SWITCHES AND TABS ===
+   A group of positions stands in a sunken track; the one in effect is raised out of it in
+   the accent. A position that stands alone (the on-task switch) is a button with a border. */
+.setup-modes,
+.setup-tabs,
+.boss-sort {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.boss-sort { align-self: center; }
+.boss-sort-label { margin: 0 6px 0 9px; }
+
+.setup-seg {
+  position: relative;
+  border-color: var(--line-strong);
+  background: var(--sheen), var(--surface-raised);
+  font-weight: 500;
+}
+
+.setup-modes > .setup-seg,
+.setup-tabs > .setup-seg,
+.boss-sort > .setup-seg {
+  padding: 5px 13px;
+  border-color: transparent;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.setup-seg:hover {
+  border-color: var(--line-strong);
+  color: var(--text-white);
+}
+
+.setup-modes > .setup-seg:hover,
+.setup-tabs > .setup-seg:hover,
+.boss-sort > .setup-seg:hover {
+  border-color: transparent;
+  background: rgba(138, 154, 184, 0.09);
+}
+
+.setup-seg[aria-pressed="true"],
+.setup-modes > .setup-seg[aria-pressed="true"],
+.setup-tabs > .setup-seg[aria-pressed="true"],
+.boss-sort > .setup-seg[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  background: linear-gradient(180deg, rgba(232, 186, 80, 0.2), rgba(200, 155, 60, 0.1));
+  color: var(--accent-bright);
+  font-weight: 600;
+}
+
+/* The glow of the position in effect is a layer of its own, so it can fade in (motion.css). */
+.setup-seg::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: var(--accent-glow);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.setup-seg[aria-pressed="true"]::after { opacity: 1; }
+
+/* === BADGES AND CHIPS === */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  font-size: 10.5px;
+  letter-spacing: 0.03em;
+}
+
+.badge-red { color: var(--state-locked); }
+/* The accent on its own tint needs its brighter form to read. */
+.badge-gold { color: var(--accent-bright); }
+
+/* The state of a boss: a dot and the word. Not known is a ring, so that the four are told
+   apart by more than their colour. */
+.boss-name + .badge::before,
+.boss-title + .badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.boss-name + .badge-muted::before,
+.boss-title + .badge-muted::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+/* The ladder tier is no state: an outline without a fill. */
+.badge-blue {
+  border-color: rgba(106, 154, 224, 0.4);
+  background: transparent;
+}
+
+/* Where a piece of data came from and how old it is, behind a dot that says whether it is
+   older than a day. */
+.chip {
+  padding: 2px 10px 2px 8px;
+  border-color: var(--line);
+  background: rgba(22, 27, 36, 0.8);
+  font-variant-numeric: tabular-nums;
+}
+
+.chip::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--state-ready);
+}
+
+.chip-old::before { background: var(--state-caution); }
+.chip-age { color: var(--text-secondary); }
+
+.tag,
+.reason-tag,
+.rec-cond,
+.path {
+  border-color: var(--line-faint);
+  border-radius: var(--radius-xs);
+}
+
+/* Where a sentence comes from is said quietly: it must not outweigh the sentence. The tag has
+   no fill, because the muted text would not read on one. */
+.reason-tag {
+  background: transparent;
+  letter-spacing: 0.02em;
+}
+
+.reason-block { color: var(--state-locked); }
+.form-error { color: var(--state-locked); }
+.inv-missing .inv-mark { color: var(--state-locked); }
+
+/* === NOTES === */
+.note-box {
+  border-color: rgba(200, 155, 60, 0.32);
+  border-left: 2px solid var(--accent);
+  background: linear-gradient(90deg, rgba(200, 155, 60, 0.1), rgba(200, 155, 60, 0.03));
+}
+
+/* === STAT BOXES, TABLES, NUMBERS === */
+.stat-val {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.stat-sub { font-variant-numeric: tabular-nums; }
+
+.skill-level-sm,
+.slot-count,
+.gs-price,
+.gs-qty,
+.boss-count,
+.profile-combat,
+.rec-price,
+.inv-amount,
+.data-table td { font-variant-numeric: tabular-nums; }
+
+.skill-name-sm {
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+}
+
+.skill-level-sm { font-size: 14px; }
+
+.slot-count {
+  padding: 0 8px;
+  border-color: var(--line);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+}
+
+.data-table th {
+  padding: 8px 10px;
+  border-bottom-color: var(--line);
+}
+
+/* The head of a long table stays in sight while its rows scroll under it. */
+.table-scroll .data-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #171c29;
+}
+
+.data-table td { border-bottom-color: var(--line-faint); }
+.data-table tbody tr:hover td { background: rgba(138, 154, 184, 0.06); }
+
+.table-scroll {
+  border-color: var(--line);
+  background: rgba(15, 17, 23, 0.35);
+}
+
+/* A status of a dataset: a dot and the word. */
+.data-table td.status-ok::before,
+.data-table td.status-missing::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+}
+
+/* === ACCOUNT === */
+.profile-header-card { padding: 22px 24px; }
+
+.profile-name-big {
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+}
+
+.profile-total .stat-val {
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+.profile-total .stat-label { margin-top: 2px; }
+
+.skill-item-full { padding: 8px 6px 7px; }
+
+/* === BANK === */
+.gs-item { font-size: 13px; }
+.gear-slot { padding: 8px 11px; }
+
+/* === BOSSES === */
+.boss-name { letter-spacing: 0.005em; }
+
+.boss-row-full .boss-name {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 600;
+}
+
+.boss-title {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+}
+
+.boss-count { color: var(--text-secondary); }
+
+.boss-level {
+  padding: 1px 9px;
+  border-color: var(--line);
+  background: rgba(15, 17, 23, 0.45);
+}
+
+.boss-level-met { border-color: rgba(92, 186, 110, 0.45); }
+.boss-level-short { border-color: rgba(232, 146, 60, 0.6); }
+.boss-block + .boss-block { border-left-color: var(--line); }
+
+/* The four lists of a boss stand apart by a line each. */
+.boss-readiness { gap: 14px; }
+
+.boss-group + .boss-group,
+.boss-group + .boss-levels {
+  padding-top: 14px;
+  border-top: 1px solid var(--line-faint);
+}
+
+.boss-group { gap: 6px; }
+
+/* === SETUP === */
+.setup-variant { border-radius: var(--radius); }
+
+.setup-variant[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  background: linear-gradient(180deg, rgba(232, 186, 80, 0.16), rgba(200, 155, 60, 0.05)), var(--surface-raised);
+}
+
+/* The glow of the setup that is chosen, as a layer of its own (motion.css lets it grow). */
+.setup-variant::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: var(--accent-glow);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.setup-variant[aria-pressed="true"]::before { opacity: 1; }
+
+.setup-variant[aria-pressed="true"] .setup-variant-label { color: var(--accent-bright); }
+.setup-variant:hover { border-color: var(--line); }
+.setup-variant[aria-pressed="true"]:hover { border-color: var(--accent-line); }
+
+.setup-blockers {
+  border-color: rgba(255, 128, 128, 0.3);
+  border-left: 2px solid var(--state-locked);
+  background: linear-gradient(90deg, rgba(204, 51, 51, 0.12), rgba(204, 51, 51, 0.04));
+}
+
+.setup-slot { padding: 9px 12px; }
+.setup-slot-name { flex-basis: 104px; }
+.setup-slot-item { font-size: 13.5px; color: var(--text-white); }
+.setup-slot-empty { color: var(--text-muted); }
+.setup-slot-more { border-top-color: var(--line-faint); }
+
+/* The item a setup picked for a slot stands out by a little light of the accent. */
+.setup-slot-main > img.item-icon { filter: drop-shadow(0 0 5px rgba(232, 170, 60, 0.42)); }
+
+.rec-list { padding: 12px 14px; }
+
+.rec-row-first {
+  outline: none;
+  background: linear-gradient(90deg, rgba(74, 156, 90, 0.2), rgba(74, 156, 90, 0.05));
+  box-shadow: inset 2px 0 0 var(--state-ready);
+}
+
+.rec-sep { color: var(--accent); }
+
+/* An inventory slot: filled ones are raised, empty ones sunken. */
+.inv-cell {
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--sheen), var(--surface-raised);
+  box-shadow: var(--edge-light);
+}
+
+.inv-cell-empty {
+  border-color: var(--line-faint);
+  background: var(--surface-sunken);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.inv-warn { border-color: rgba(232, 146, 60, 0.7); }
+.inv-amount { font-size: 9.5px; }
+
+.item-icon-none {
+  border-color: var(--line-faint);
+  border-radius: var(--radius-xs);
+}
+
+/* === SETTINGS === */
+.setting-sub { border-top-color: var(--line-faint); }
+
+.path {
+  background: var(--surface-sunken);
+  font-family: 'Cascadia Mono', Consolas, 'Courier New', monospace;
+}
+
+/* === EMPTY AND LOADING STATES === */
+.empty-state { gap: 10px; }
+
+/* An outline in the shape of the logo's frame over what is not there. */
+.empty-state::before {
+  content: '';
+  width: 34px;
+  height: 38px;
+  margin-bottom: 6px;
+  background: linear-gradient(180deg, var(--line-strong), var(--line));
+  clip-path: polygon(evenodd, 50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%, 50% 0, 50% 6%, 6% 28%, 6% 72%, 50% 94%, 94% 72%, 94% 28%, 50% 6%);
+}
+
+.empty-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--text-primary);
+}
+
+.empty-desc { color: var(--text-secondary); }
+
+/* While a view waits for its data: blocks in the place of its parts, laid out as a view is,
+   so that nothing moves when the view takes their place. */
+.loading-state {
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 16px;
+  padding: 0;
+}
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+}
+
+.skeleton-head { height: 44px; border-radius: var(--radius); }
+
+/* A card to come: a bar where its title will be and three where its lines will be. */
+.skeleton-card,
+.skeleton-card-tall {
+  height: 132px;
+  background:
+    linear-gradient(var(--line-faint), var(--line-faint)) 20px 22px / 148px 12px no-repeat,
+    linear-gradient(var(--line-faint), var(--line-faint)) 20px 58px / 58% 8px no-repeat,
+    linear-gradient(var(--line-faint), var(--line-faint)) 20px 80px / 44% 8px no-repeat,
+    linear-gradient(var(--line-faint), var(--line-faint)) 20px 102px / 51% 8px no-repeat,
+    var(--surface-card);
+}
+
+.skeleton-card-tall { height: 208px; }
+
+/* The light that runs over a block (motion.css moves it). */
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, rgba(138, 154, 184, 0) 30%, rgba(138, 154, 184, 0.13) 50%, rgba(138, 154, 184, 0) 70%);
+  transform: translateX(-100%);
+}
