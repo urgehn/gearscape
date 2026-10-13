@@ -1,0 +1,91 @@
+// App settings: one small JSON file in userData. Values are checked on the way
+// in, from disk and from the renderer alike, so the rest of the app can rely on
+// their types. Call load() once at startup, before the first set(): set() saves
+// the settings held in memory and would otherwise replace the stored file with
+// the defaults plus the patch.
+
+import { readJson, writeJsonAtomic } from './jsonFile.js';
+
+export const DEFAULT_SETTINGS = Object.freeze({
+  runeliteDir: null, // null = the default .runelite folder in the user's home directory
+  selectedAccountId: null, // account picked by hand; null = auto-detect
+  defaultAccountId: null, // account to show when nothing is detected
+  lastActiveAccountId: null,
+  assumePotions: true,
+});
+
+const KEYS = Object.keys(DEFAULT_SETTINGS);
+
+const isStringOrNull = (value) => value === null || typeof value === 'string';
+const isBoolean = (value) => typeof value === 'boolean';
+
+// Whether `value` is the full path of a folder on a local drive, by the rules
+// of `platform` (a process.platform value). The sync cycle opens files under
+// the RuneLite folder every 20 seconds, and that setting comes from the page
+// and from a file anyone can edit. So two kinds of path are refused:
+//  - a relative one, which would be read against wherever the app was started;
+//  - one that starts with two separators: on Windows a UNC path
+//    (\\server\share, //server/share) or a device path (\\?\..., \\.\...),
+//    which would make the main process open a network share or a device.
+// On Windows that leaves a drive letter, a colon and a separator; elsewhere a
+// path that starts with one slash. This looks at the text only: it does not
+// ask the disk, so a drive letter that is mapped to a share passes.
+export function isLocalAbsolutePath(value, platform = process.platform) {
+  if (typeof value !== 'string' || value.includes('\0')) return false;
+  if (/^[\\/]{2}/.test(value)) return false;
+  return platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(value) : value.startsWith('/');
+}
+
+// The known keys of `input` that hold a valid value. Walking the known keys,
+// not the input's, is what keeps unknown keys out.
+function validEntries(input, validators) {
+  const entries = {};
+  if (input === null || typeof input !== 'object') return entries;
+  for (const [key, isValid] of Object.entries(validators)) {
+    if (Object.hasOwn(input, key) && isValid(input[key])) entries[key] = input[key];
+  }
+  return entries;
+}
+
+/**
+ * Creates the settings store for `file`.
+ * load() reads the file over the defaults; a missing or corrupt file gives the defaults.
+ * get() returns the current settings (the defaults before load()).
+ * set(patch) applies the valid part of the patch, saves, and resolves to the new settings.
+ * A value that is not valid is left out, from the file and from a patch alike: that
+ * setting stays what it was. For runeliteDir, valid is null or isLocalAbsolutePath().
+ * Every call returns a fresh object, so callers can never change the store by accident.
+ * `platform` is for tests; it decides what counts as a local path.
+ */
+export function createSettings(file, { platform = process.platform } = {}) {
+  const validators = {
+    runeliteDir: (value) => value === null || isLocalAbsolutePath(value, platform),
+    selectedAccountId: isStringOrNull,
+    defaultAccountId: isStringOrNull,
+    lastActiveAccountId: isStringOrNull,
+    assumePotions: isBoolean,
+  };
+  let current = { ...DEFAULT_SETTINGS };
+
+  return {
+    async load() {
+      current = { ...DEFAULT_SETTINGS, ...validEntries(await readJson(file), validators) };
+      return { ...current };
+    },
+
+    get() {
+      return { ...current };
+    },
+
+    async set(patch) {
+      const next = { ...current, ...validEntries(patch, validators) };
+      if (KEYS.every((key) => next[key] === current[key])) return { ...current };
+      // Memory first: a second set() issued before this one is saved builds on
+      // it, and when the disk is not writable the change still applies for this
+      // session while the caller gets the rejection.
+      current = next;
+      await writeJsonAtomic(file, next);
+      return { ...next };
+    },
+  };
+}

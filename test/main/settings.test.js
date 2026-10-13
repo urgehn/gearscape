@@ -1,0 +1,355 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DEFAULT_SETTINGS, createSettings, isLocalAbsolutePath } from '../../src/main/settings.js';
+
+// The folders in these tests are Windows paths. Whether a path is the full path of a local
+// folder depends on the system, so the stores that are given one are told which system it is.
+const WINDOWS = { platform: 'win32' };
+const POSIX = { platform: 'linux' };
+
+const DEFAULTS = {
+  runeliteDir: null,
+  selectedAccountId: null,
+  defaultAccountId: null,
+  lastActiveAccountId: null,
+  assumePotions: true,
+};
+
+let dir;
+let file;
+
+beforeEach(async () => {
+  dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gearscape-settings-'));
+  file = path.join(dir, 'settings.json');
+});
+
+afterEach(async () => {
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+async function readFromDisk() {
+  return JSON.parse(await fs.readFile(file, 'utf8'));
+}
+
+describe('DEFAULT_SETTINGS', () => {
+  it('holds the documented defaults and cannot be changed', () => {
+    expect(DEFAULT_SETTINGS).toEqual(DEFAULTS);
+    expect(Object.isFrozen(DEFAULT_SETTINGS)).toBe(true);
+  });
+});
+
+describe('createSettings().get', () => {
+  it('returns the defaults before load() and does not read the file', async () => {
+    await fs.writeFile(file, JSON.stringify({ assumePotions: false }));
+    expect(createSettings(file).get()).toEqual(DEFAULTS);
+  });
+
+  it('returns a copy, so changing it does not change the settings', () => {
+    const settings = createSettings(file);
+    const copy = settings.get();
+    copy.assumePotions = false;
+    copy.runeliteDir = 'D:\\elsewhere';
+    expect(settings.get()).toEqual(DEFAULTS);
+    expect(DEFAULT_SETTINGS).toEqual(DEFAULTS);
+  });
+});
+
+describe('createSettings().load', () => {
+  it('yields the defaults when the file does not exist', async () => {
+    const settings = createSettings(file);
+    await expect(settings.load()).resolves.toEqual(DEFAULTS);
+    expect(settings.get()).toEqual(DEFAULTS);
+  });
+
+  it('merges the file over the defaults', async () => {
+    await fs.writeFile(file, JSON.stringify({ runeliteDir: 'D:\\Games\\runelite', assumePotions: false }));
+    const settings = createSettings(file, WINDOWS);
+    const expected = { ...DEFAULTS, runeliteDir: 'D:\\Games\\runelite', assumePotions: false };
+    await expect(settings.load()).resolves.toEqual(expected);
+    expect(settings.get()).toEqual(expected);
+  });
+
+  it('drops unknown keys and values of the wrong type', async () => {
+    await fs.writeFile(
+      file,
+      JSON.stringify({
+        runeliteDir: 42,
+        selectedAccountId: ['1122334455667788'],
+        defaultAccountId: 'rsn:test main',
+        lastActiveAccountId: { id: '1122334455667788' },
+        assumePotions: 'yes',
+        theme: 'dark',
+      }),
+    );
+    const settings = createSettings(file);
+    await expect(settings.load()).resolves.toEqual({ ...DEFAULTS, defaultAccountId: 'rsn:test main' });
+  });
+
+  it('yields the defaults for a truncated file', async () => {
+    const whole = JSON.stringify({ ...DEFAULTS, defaultAccountId: '1122334455667788', assumePotions: false });
+    await fs.writeFile(file, whole.slice(0, Math.floor(whole.length / 2)));
+    const settings = createSettings(file);
+    await expect(settings.load()).resolves.toEqual(DEFAULTS);
+    expect(settings.get()).toEqual(DEFAULTS);
+  });
+
+  it.each([
+    ['an array', '["assumePotions", false]'],
+    ['a string', '"assumePotions"'],
+    ['a number', '7'],
+    ['JSON null', 'null'],
+  ])('yields the defaults when the file holds %s', async (_label, content) => {
+    await fs.writeFile(file, content);
+    await expect(createSettings(file).load()).resolves.toEqual(DEFAULTS);
+  });
+
+  // The file can be edited by hand, and a version before this rule may have stored anything.
+  it('drops a stored RuneLite folder that is not the full path of a local folder, and keeps the rest', async () => {
+    await fs.writeFile(file, JSON.stringify({ runeliteDir: '\\\\fileserver\\share\\runelite', assumePotions: false }));
+    await expect(createSettings(file, WINDOWS).load()).resolves.toEqual({ ...DEFAULTS, assumePotions: false });
+  });
+});
+
+describe('createSettings().set', () => {
+  it('returns the new settings and makes them visible through get()', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    const patch = { selectedAccountId: '1122334455667788', assumePotions: false };
+    const expected = { ...DEFAULTS, ...patch };
+    await expect(settings.set(patch)).resolves.toEqual(expected);
+    expect(settings.get()).toEqual(expected);
+  });
+
+  it('persists every setting, so the next start loads the same values', async () => {
+    const first = createSettings(file, WINDOWS);
+    await first.load();
+    const patch = { runeliteDir: 'D:\\Games\\runelite', lastActiveAccountId: 'rsn:iron tester' };
+    await first.set(patch);
+
+    const expected = { ...DEFAULTS, ...patch };
+    expect(await readFromDisk()).toEqual(expected);
+    await expect(createSettings(file, WINDOWS).load()).resolves.toEqual(expected);
+  });
+
+  it('writes atomically: only the settings file remains', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    await settings.set({ assumePotions: false });
+    expect(await fs.readdir(dir)).toEqual(['settings.json']);
+  });
+
+  it('accepts null to clear a value', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    await settings.set({ selectedAccountId: '1122334455667788' });
+    await expect(settings.set({ selectedAccountId: null })).resolves.toEqual(DEFAULTS);
+    expect(await readFromDisk()).toEqual(DEFAULTS);
+  });
+
+  it('ignores unknown keys and wrong types but applies the valid part of a patch', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    const result = await settings.set({
+      runeliteDir: 42,
+      selectedAccountId: 1122334455667788,
+      defaultAccountId: undefined,
+      lastActiveAccountId: 'rsn:test main',
+      assumePotions: 0,
+      theme: 'dark',
+    });
+    const expected = { ...DEFAULTS, lastActiveAccountId: 'rsn:test main' };
+    expect(result).toEqual(expected);
+    expect(await readFromDisk()).toEqual(expected);
+  });
+
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['a string', 'assumePotions'],
+    ['a number', 7],
+    ['an array', [['assumePotions', false]]],
+  ])('ignores a patch that is %s', async (_label, patch) => {
+    const settings = createSettings(file);
+    await settings.load();
+    await expect(settings.set(patch)).resolves.toEqual(DEFAULTS);
+  });
+
+  it('cannot be used to reach the object prototype', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    // JSON.parse, unlike an object literal, creates "__proto__" as an ordinary own key.
+    const patch = JSON.parse(
+      '{ "__proto__": { "polluted": true }, "constructor": "x", "assumePotions": false }',
+    );
+    const result = await settings.set(patch);
+    expect(result).toEqual({ ...DEFAULTS, assumePotions: false });
+    expect(Object.keys(result).sort()).toEqual(Object.keys(DEFAULTS).sort());
+    expect({}.polluted).toBeUndefined();
+  });
+
+  it('never mutates an object returned by an earlier get() or set()', async () => {
+    const settings = createSettings(file, WINDOWS);
+    await settings.load();
+    const before = settings.get();
+    const afterFirst = await settings.set({ assumePotions: false });
+    await settings.set({ runeliteDir: 'D:\\Games\\runelite' });
+
+    expect(before).toEqual(DEFAULTS);
+    expect(afterFirst).toEqual({ ...DEFAULTS, assumePotions: false });
+    expect(DEFAULT_SETTINGS).toEqual(DEFAULTS);
+  });
+
+  it('does not write when the patch changes nothing', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    await settings.set({ assumePotions: true });
+    await settings.set({ theme: 'dark' });
+    await settings.set({});
+    expect(await fs.readdir(dir)).toEqual([]);
+  });
+
+  it('merges calls made without waiting for each other', async () => {
+    const settings = createSettings(file, WINDOWS);
+    await settings.load();
+    await Promise.all([
+      settings.set({ runeliteDir: 'D:\\Games\\runelite' }),
+      settings.set({ defaultAccountId: '1122334455667788' }),
+      settings.set({ assumePotions: false }),
+    ]);
+    const expected = {
+      ...DEFAULTS,
+      runeliteDir: 'D:\\Games\\runelite',
+      defaultAccountId: '1122334455667788',
+      assumePotions: false,
+    };
+    expect(settings.get()).toEqual(expected);
+    expect(await readFromDisk()).toEqual(expected);
+  });
+
+  it('rejects when the file cannot be written and keeps the change for this session', async () => {
+    // A regular file where the parent directory should be makes every write fail.
+    const blocker = path.join(dir, 'not-a-directory');
+    await fs.writeFile(blocker, 'x');
+    const settings = createSettings(path.join(blocker, 'settings.json'));
+
+    await expect(settings.set({ assumePotions: false })).rejects.toThrow();
+
+    expect(settings.get()).toEqual({ ...DEFAULTS, assumePotions: false });
+  });
+});
+
+// The sync cycle opens files under runeliteDir every 20 seconds. The value comes from the page
+// and from a file anyone can edit, so only the full path of a folder on a local drive is taken:
+// a relative path would be read against wherever the app was started, and a UNC or device path
+// would make the main process open a network share.
+describe('the RuneLite folder', () => {
+  const REFUSED_ON_WINDOWS = [
+    ['a relative path', 'runelite'],
+    ['a path relative to the current folder', '.\\runelite'],
+    ['a path that climbs out of the current folder', '..\\..\\runelite'],
+    ['a path on the current drive without its letter', '\\Users\\tester\\.runelite'],
+    ['a drive letter without a folder', 'D:'],
+    ['a path relative to the current folder of a drive', 'D:runelite'],
+    ['a UNC path', '\\\\fileserver\\share\\runelite'],
+    ['a UNC path written with slashes', '//fileserver/share/runelite'],
+    ['a UNC path with mixed separators', '\\/fileserver/share'],
+    ['a UNC path by address', '\\\\192.0.2.7\\c$\\runelite'],
+    ['a long-path prefix', '\\\\?\\D:\\Games\\runelite'],
+    ['a long-path prefix for a share', '\\\\?\\UNC\\fileserver\\share'],
+    ['a device path', '\\\\.\\pipe\\runelite'],
+    ['a file URL', 'file:///D:/Games/runelite'],
+    ['a POSIX path', '/home/tester/.runelite'],
+    ['an empty string', ''],
+    ['a path with a NUL character', 'D:\\Games\\rune\0lite'],
+  ];
+  const REFUSED_ON_POSIX = [
+    ['a relative path', 'runelite'],
+    ['a path relative to the current folder', './runelite'],
+    ['a path relative to the home folder', '~/.runelite'],
+    ['a path that starts with two slashes', '//fileserver/share/runelite'],
+    ['a path that starts with two backslashes', '\\\\fileserver\\share'],
+    ['a Windows path', 'D:\\Games\\runelite'],
+    ['an empty string', ''],
+    ['a path with a NUL character', '/home/tester/rune\0lite'],
+  ];
+
+  it.each([
+    ['a folder on a drive', 'D:\\Games\\runelite'],
+    ['the default place', 'C:\\Users\\tester\\.runelite'],
+    ['a path written with slashes', 'd:/Games/runelite'],
+    ['the top folder of a drive', 'E:\\'],
+    ['a path with a space and a doubled separator further in', 'D:\\My Games\\\\runelite'],
+  ])('takes %s on Windows', (_label, value) => {
+    expect(isLocalAbsolutePath(value, 'win32')).toBe(true);
+  });
+
+  it.each(REFUSED_ON_WINDOWS)('refuses %s on Windows', (_label, value) => {
+    expect(isLocalAbsolutePath(value, 'win32')).toBe(false);
+  });
+
+  it.each([
+    ['a folder under the home folder', '/home/tester/.runelite'],
+    ['a folder on a Mac', '/Users/tester/.runelite'],
+    ['the top folder', '/'],
+  ])('takes %s on other systems', (_label, value) => {
+    expect(isLocalAbsolutePath(value, 'linux')).toBe(true);
+    expect(isLocalAbsolutePath(value, 'darwin')).toBe(true);
+  });
+
+  it.each(REFUSED_ON_POSIX)('refuses %s on other systems', (_label, value) => {
+    expect(isLocalAbsolutePath(value, 'linux')).toBe(false);
+    expect(isLocalAbsolutePath(value, 'darwin')).toBe(false);
+  });
+
+  it.each([[null], [undefined], [42], [['D:\\Games']], [{ path: 'D:\\Games' }]])('refuses %j, which is no string', (value) => {
+    expect(isLocalAbsolutePath(value, 'win32')).toBe(false);
+    expect(isLocalAbsolutePath(value, 'linux')).toBe(false);
+  });
+
+  it('goes by the system the app runs on when it is not told one', () => {
+    const here = path.resolve(dir);
+    expect(isLocalAbsolutePath(here)).toBe(isLocalAbsolutePath(here, process.platform));
+    expect(isLocalAbsolutePath(here)).toBe(true); // the temp folder of this machine
+    expect(isLocalAbsolutePath('runelite')).toBe(false);
+  });
+
+  it('stores the full path of a local folder, and null to go back to the default', async () => {
+    const settings = createSettings(file, WINDOWS);
+    await settings.load();
+
+    expect((await settings.set({ runeliteDir: 'D:\\Games\\runelite' })).runeliteDir).toBe('D:\\Games\\runelite');
+    expect((await readFromDisk()).runeliteDir).toBe('D:\\Games\\runelite');
+    expect((await settings.set({ runeliteDir: null })).runeliteDir).toBeNull();
+  });
+
+  it.each(REFUSED_ON_WINDOWS)('leaves the folder as it is when set() is given %s on Windows', async (_label, value) => {
+    const settings = createSettings(file, WINDOWS);
+    await settings.load();
+    await settings.set({ runeliteDir: 'D:\\Games\\runelite' });
+
+    const answer = await settings.set({ runeliteDir: value, assumePotions: false });
+
+    // The rest of the patch is applied; the folder is what it was.
+    expect(answer).toEqual({ ...DEFAULTS, runeliteDir: 'D:\\Games\\runelite', assumePotions: false });
+    expect(await readFromDisk()).toEqual(answer);
+  });
+
+  it.each(REFUSED_ON_POSIX)('leaves the folder as it is when set() is given %s on another system', async (_label, value) => {
+    const settings = createSettings(file, POSIX);
+    await settings.load();
+    await settings.set({ runeliteDir: '/home/tester/.runelite' });
+
+    expect((await settings.set({ runeliteDir: value })).runeliteDir).toBe('/home/tester/.runelite');
+    expect((await readFromDisk()).runeliteDir).toBe('/home/tester/.runelite');
+  });
+
+  it('does not touch the disk for a refused folder alone', async () => {
+    const settings = createSettings(file, WINDOWS);
+    await settings.load();
+
+    await expect(settings.set({ runeliteDir: '\\\\fileserver\\share\\runelite' })).resolves.toEqual(DEFAULTS);
+    expect(await fs.readdir(dir)).toEqual([]);
+  });
+});
