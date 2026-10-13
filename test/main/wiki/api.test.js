@@ -100,6 +100,47 @@ describe('api', () => {
     expect(await bucketAll(tableHttp({ [bucketUrl(select(5000, 0))]: { bucket: [] } }), select)).toEqual([]);
   });
 
+  it('bucketAll asks once more after a short page of a round length, which may be a cap of the server', async () => {
+    // The server answered 500 rows where 5000 were asked for. That is the end of a bucket of 500
+    // rows, or a server that caps a page at 500. One more request at that offset tells them apart.
+    const capped = tableHttp({
+      [bucketUrl(select(5000, 0))]: { bucket: rowsOf(500) },
+      [bucketUrl(select(5000, 500))]: { bucket: rowsOf(155, 500) },
+    });
+    const rows = await bucketAll(capped, select);
+    // 500 + 155
+    expect(rows).toHaveLength(655);
+    expect(rows[654]).toEqual({ page_name: 'Page 654' });
+    expect(capped.urls).toEqual([0, 500].map((offset) => bucketUrl(select(5000, offset))));
+
+    // A cap of 500 on a bucket of 1000 rows: 500, 500, and an empty answer that ends it.
+    const twice = tableHttp({
+      [bucketUrl(select(5000, 0))]: { bucket: rowsOf(500) },
+      [bucketUrl(select(5000, 500))]: { bucket: rowsOf(500, 500) },
+      [bucketUrl(select(5000, 1000))]: { bucket: [] },
+    });
+    expect(await bucketAll(twice, select)).toHaveLength(1000);
+    expect(twice.urls).toHaveLength(3);
+
+    // A bucket that really ends at 1000 rows costs one request more, which comes back empty.
+    const whole = tableHttp({ [bucketUrl(select(5000, 0))]: { bucket: rowsOf(1000) }, [bucketUrl(select(5000, 1000))]: { bucket: [] } });
+    expect(await bucketAll(whole, select)).toHaveLength(1000);
+    expect(whole.urls).toHaveLength(2);
+
+    // Any other short page is the end: 499 and 501 rows are asked for once.
+    for (const count of [499, 501, 1250]) {
+      const plain = tableHttp({ [bucketUrl(select(5000, 0))]: { bucket: rowsOf(count) } });
+      expect(await bucketAll(plain, select)).toHaveLength(count);
+      expect(plain.urls).toHaveLength(1);
+    }
+
+    // A capped bucket that does not end within maxPages requests fails; it is never cut short.
+    const endless = tableHttp(Object.fromEntries([0, 500, 1000].map((offset) => [bucketUrl(select(5000, offset)), { bucket: rowsOf(500, offset) }])));
+    const error = await failure(bucketAll(endless, select, { maxPages: 3 }));
+    expect(error).toBeInstanceOf(WikiError);
+    expect(error.message).toBe('oldschool.runescape.wiki: the bucket did not end within 3 requests of 5000 rows');
+  });
+
   it('bucketAll asks for one page after the other, never two at a time', async () => {
     let finishFirst;
     const http = {
@@ -137,7 +178,7 @@ describe('api', () => {
     const full = tableHttp(Object.fromEntries([0, 2, 4].map((offset) => [bucketUrl(select(2, offset)), { bucket: rowsOf(2, offset) }])));
     const endless = await failure(bucketAll(full, select, { pageSize: 2, maxPages: 3 }));
     expect(endless.kind).toBe('invalid');
-    expect(endless.message).toBe('oldschool.runescape.wiki: the bucket has more than 3 pages of 2 rows');
+    expect(endless.message).toBe('oldschool.runescape.wiki: the bucket did not end within 3 requests of 2 rows');
     expect(full.urls).toHaveLength(3);
   });
 

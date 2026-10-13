@@ -10,15 +10,17 @@ export const BOSS_PAGE_TITLES = Object.freeze({ boss: 'Boss', ladder: 'Guide:Bos
 
 // The live Boss page has 95 rows that name a boss, 57 of them with requirement lines, and the
 // ladder 71 rows in six tiers; the buckets hold 642 guides and 655 tasks. Far fewer means a
-// page that changed shape or a broken answer.
+// page that changed shape or a broken answer. The two bucket minimums stand close to today's
+// counts and above 500, so that an answer the server cut to a page of 500 rows fails instead of
+// giving guide rates and "x of y" task counts that are silently wrong.
 export const DEFAULT_LIMITS = Object.freeze({
   pageSize: 5000,
   minBossRows: 40,
   minRequirementRows: 30,
   minLadderTiers: 6,
   minLadderRows: 50,
-  minGuides: 300,
-  minTasks: 500,
+  minGuides: 580,
+  minTasks: 620,
 });
 
 const GUIDES = bucketSelect('money_making_guide', ['page_name', 'value']);

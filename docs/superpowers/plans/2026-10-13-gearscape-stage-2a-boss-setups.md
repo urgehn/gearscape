@@ -1486,9 +1486,11 @@ export function bucketSelect(bucket, fields)
 // → select(limit, offset): "bucket('<bucket>').select('<f1>','<f2>').limit(<limit>).run()", with
 // ".offset(<offset>)" before ".run()" from the second page on. All six loaders build their query with it.
 export async function bucketAll(http, select, { pageSize = 5000, maxPages = 8 } = {})
-// select: (limit, offset) → the bucket query string. Requests pages one after another until a page is
-// shorter than pageSize. → raw rows. Throws WikiError 'refused' for an answer with an `error` field,
-// 'invalid' for an answer without a `bucket` array and after maxPages full pages.
+// select: (limit, offset) → the bucket query string. Requests pages one after another, each from the row
+// after the last one received, until a page is shorter than pageSize. A short page whose length is a
+// positive multiple of 500 may be a page the server capped: the next rows are asked for once more, and an
+// empty answer is then the end. → raw rows. Throws WikiError 'refused' for an answer with an `error` field,
+// 'invalid' for an answer without a `bucket` array and when maxPages requests did not reach the end.
 export function pagesUrl(titles, { content, continuation = null })   // → URL of one action=query request, at most 50 titles
 // RangeError for no title and for more than 50. rvprop is content|timestamp|ids or ids|timestamp; the
 // bars of rvprop and between the titles are written %7C. continuation: the `continue` object of a cut-off
@@ -1531,7 +1533,7 @@ export async function loadMonsters(http, context, limits = DEFAULT_LIMITS)
 // src/main/wiki/bossSources.js
 export const BOSS_PAGE_TITLES // { boss: 'Boss', ladder: 'Guide:Bossing Ladder' }
 export const DEFAULT_LIMITS   // { pageSize: 5000, minBossRows: 40, minRequirementRows: 30, minLadderTiers: 6, minLadderRows: 50,
-                              //   minGuides: 300, minTasks: 500 }
+                              //   minGuides: 580, minTasks: 620 }   (642 and 655 today; above a page of 500)
 export async function loadBossPages(http, context, limits = DEFAULT_LIMITS)
 // Since task 13 the two pages are checked by reading them with parseBossPage() and parseLadder(): the load fails
 // (WikiError 'invalid') when fewer than minBossRows rows of the Boss page name a boss, fewer than minRequirementRows

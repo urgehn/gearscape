@@ -163,8 +163,11 @@ describe('money-making', () => {
   });
 
   it('fails with too few guides and on an error field', async () => {
-    const few = fakeWiki({ buckets: { money_making_guide: rawMoneyMaking().slice(0, 299) } });
-    expect((await failure(loadMoneyMaking(few.http, { previous: null }))).message).toBe('oldschool.runescape.wiki sent 299 money making guides, expected at least 300');
+    // 642 guides today. A server that cut the answer to 500 rows must not pass.
+    const few = fakeWiki({ buckets: { money_making_guide: rawMoneyMaking().slice(0, 579) } });
+    expect((await failure(loadMoneyMaking(few.http, { previous: null }))).message).toBe('oldschool.runescape.wiki sent 579 money making guides, expected at least 580');
+    const cut = fakeWiki({ buckets: { money_making_guide: rawMoneyMaking().slice(0, 501) } });
+    expect((await failure(loadMoneyMaking(cut.http, { previous: null }))).message).toBe('oldschool.runescape.wiki sent 501 money making guides, expected at least 580');
 
     expect((await failure(loadMoneyMaking(fakeWiki().http, { previous: null }))).message).toBe('oldschool.runescape.wiki refused the bucket query');
   });
@@ -202,8 +205,9 @@ describe('combat-achievements', () => {
   });
 
   it('fails with too few tasks and on an error field', async () => {
-    const few = fakeWiki({ buckets: { combat_achievement: rawCombatAchievements().slice(0, 499) } });
-    expect((await failure(loadCombatAchievements(few.http, { previous: null }))).message).toBe('oldschool.runescape.wiki sent 499 Combat Achievement tasks, expected at least 500');
+    // 655 tasks today.
+    const few = fakeWiki({ buckets: { combat_achievement: rawCombatAchievements().slice(0, 619) } });
+    expect((await failure(loadCombatAchievements(few.http, { previous: null }))).message).toBe('oldschool.runescape.wiki sent 619 Combat Achievement tasks, expected at least 620');
 
     expect((await failure(loadCombatAchievements(fakeWiki().http, { previous: null }))).message).toBe('oldschool.runescape.wiki refused the bucket query');
   });
@@ -212,15 +216,15 @@ describe('combat-achievements', () => {
 describe('boss sources', () => {
   it('DEFAULT_LIMITS are the ones of this plan', () => {
     // 40 rows of the Boss page that name a boss and 30 with requirement lines, six tiers and 50
-    // rows of the ladder, 300 guides, 500 tasks.
+    // rows of the ladder, 580 of the 642 guides, 620 of the 655 tasks: an answer cut to 500 rows fails.
     expect(DEFAULT_LIMITS).toEqual({
       pageSize: 5000,
       minBossRows: 40,
       minRequirementRows: 30,
       minLadderTiers: 6,
       minLadderRows: 50,
-      minGuides: 300,
-      minTasks: 500,
+      minGuides: 580,
+      minTasks: 620,
     });
     expect(Object.isFrozen(DEFAULT_LIMITS)).toBe(true);
   });

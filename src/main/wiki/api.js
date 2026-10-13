@@ -58,19 +58,27 @@ export function bucketSelect(bucket, fields) {
   return (limit, offset) => `bucket('${bucket}').select(${list}).limit(${limit})${offset > 0 ? `.offset(${offset})` : ''}.run()`;
 }
 
-// select: (limit, offset) → the bucket query. Asks for page after page until one is shorter
-// than pageSize. → the raw rows of all pages. Throws a WikiError for an answer with an error
-// field or without rows, and when maxPages full pages have not reached the end of the bucket.
+// A server that caps a page below what was asked for answers a round number of rows: the
+// wiki's API has paged at 500 before. A short page of such a length is not taken as the end.
+const ROUND_CAP = 500;
+
+// select: (limit, offset) → the bucket query. Asks for page after page, each from the row
+// after the last one received, until one is shorter than pageSize. A short page whose length
+// is a multiple of 500 may be a page the server capped, so the next rows are asked for once
+// more: an empty answer is then the end. → the raw rows of all pages. Throws a WikiError for
+// an answer with an error field or without rows, and when maxPages requests have not reached
+// the end of the bucket; a bucket is never returned cut short.
 export async function bucketAll(http, select, { pageSize = 5000, maxPages = 8 } = {}) {
   const rows = [];
   for (let page = 0; page < maxPages; page += 1) {
-    const answer = await http.getJson(bucketUrl(select(pageSize, page * pageSize)));
+    const answer = await http.getJson(bucketUrl(select(pageSize, rows.length)));
     if (isObject(answer) && answer.error !== undefined) throw new WikiError(`${WIKI_HOST} refused the bucket query`, 'refused');
     if (!isObject(answer) || !Array.isArray(answer.bucket)) throw new WikiError(`${WIKI_HOST} sent a bucket answer without rows`);
     rows.push(...answer.bucket);
-    if (answer.bucket.length < pageSize) return rows;
+    const got = answer.bucket.length;
+    if (got < pageSize && (got === 0 || got % ROUND_CAP !== 0)) return rows;
   }
-  throw new WikiError(`${WIKI_HOST}: the bucket has more than ${maxPages} pages of ${pageSize} rows`);
+  throw new WikiError(`${WIKI_HOST}: the bucket did not end within ${maxPages} requests of ${pageSize} rows`);
 }
 
 // The request of amendment 3.1 for at most 50 titles: the newest revision of each page, with
