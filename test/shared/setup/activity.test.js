@@ -436,6 +436,26 @@ describe('activity', () => {
     expect(second).toEqual({ row: 2, parts: [], lead: null, text: 'None' });
   });
 
+  it('a table without a weapon list takes its class from the gear it does list', () => {
+    const classOf = (slots) => syntheticActivity(slots).variants[0].combatClass;
+
+    // Row 1 of every list is melee gear: the armour table of the Moons of Peril.
+    expect(classOf({ head: ['Torva full helm', 'Ancestral hat'], body: ['Torva platebody'], legs: ['Torva platelegs'], hands: ['Ferocious gloves'] })).toBe('melee');
+    expect(classOf({ head: ['Masori mask (f)'], body: ['Masori body (f)'], legs: ['Masori chaps (f)'] })).toBe('ranged');
+    // More than half of what has a class must agree, and at least three items: three against
+    // one is a class, two against one is too little to tell, and one each is none.
+    expect(classOf({ head: ['Torva full helm'], body: ['Torva platebody'], hands: ['Ferocious gloves'], legs: ['Ancestral robe bottom'] })).toBe('melee');
+    expect(classOf({ head: ['Torva full helm'], body: ['Torva platebody'], legs: ['Ancestral robe bottom'] })).toBeNull();
+    expect(classOf({ head: ['Torva full helm'], body: ['Masori body (f)'], legs: ['Ancestral robe bottom'] })).toBeNull();
+    expect(classOf({ head: ['Torva full helm'] })).toBeNull();
+    // Only the first row and its first alternatives count: what stands below is a fallback.
+    expect(classOf({ head: ['Ancestral hat', 'Torva full helm'], body: ['Ancestral robe top', 'Torva platebody'], legs: ['Ancestral robe bottom', 'Torva platelegs'] })).toBe('magic');
+    // The ammunition and the special-attack weapons say nothing about it.
+    expect(classOf({ ammo: ['Dragon arrow'], special: ['Dragon claws'] })).toBeNull();
+    // A weapon list decides as before, whatever the armour is.
+    expect(classOf({ weapon: ['Toxic blowpipe'], head: ['Torva full helm'], body: ['Torva platebody'], legs: ['Torva platelegs'] })).toBe('ranged');
+  });
+
   it('Zulrah — "Magic (Diary kill)" is special and the other three are not', () => {
     const tablesOf = activity('Zulrah/Strategies').variants.filter((variant) => variant.kind === 'table');
 

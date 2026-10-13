@@ -9,7 +9,7 @@
 // is the caller's business.
 
 import { parseBucketCell } from './gearCell.js';
-import { ammoKindOf, weaponFacts } from './weapons.js';
+import { ammoKindOf, isUsableWeapon, weaponFacts } from './weapons.js';
 
 // Two weapons must share this many lists before the wiki's order between them counts.
 const MIN_SHARED_LISTS = 3;
@@ -225,9 +225,11 @@ const isPhysical = (row) => weaponFacts(row).cls !== 'magic';
 // env: { order: WeaponOrder, staffOrder: from resolveStaffOrder(), bestAmmoStr: from
 //        bestAmmoStrOf(), wilderness: boolean }
 // → the rows that compete, best first: the melee and ranged weapons when there is one, else
-// all of them as magic weapons. Each row once.
+// all of them as magic weapons. Each row once. A weapon-slot item that is no weapon to fight
+// with (isUsableWeapon) does not compete: the index divides by the speed, and a greegree with
+// its speed of -1 would stand above a Ghrazi rapier.
 export function rankWeapons(rows, env) {
-  const given = distinct(rows);
+  const given = distinct(rows).filter(isUsableWeapon);
   const physical = given.filter(isPhysical);
   return physical.length > 0 ? rankPhysical(physical, env ?? {}) : rankMagic(given, env ?? {});
 }

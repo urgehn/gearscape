@@ -585,6 +585,10 @@ describe('invariants', () => {
     })).toEqual(some(/^head: Dharok's helm fills the slot although this setup cannot use it/));
     expect(crossbow((result) => { result.slots.head.reason = reason('FILL_STAT', { basis: 'slotStat', metric: 'defence', value: 74 }); }))
       .toEqual(some(/^head: "defence" is no bonus a fill is worn for/));
+    // 9d. A weapon fill that says the table lists no weapon, on a table that lists five.
+    expect(crossbow((result) => {
+      result.slots.weapon.reason = reason('FILL_STAT', { basis: 'index', cls: 'ranged', a: 90, s: 0, t: 5, noList: true });
+    })).toEqual(some(/^weapon: the fill says the table lists no weapon, and it lists one/));
     // 9b. "Fits your synced bank best" of a bank that is not known, and a note about the bank
     // that names another source than the bank came from.
     expect(crossbow((result) => { result.context.bankKnown = false; })).toEqual(some(/^variant reason: VARIANT_DEFAULT while the bank is not known/));

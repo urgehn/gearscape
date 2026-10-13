@@ -399,7 +399,7 @@ Parameters per code. Sentences are the ones of §9, word for word. A list parame
 | --- | --- | --- | --- |
 | `WIKI_TOP` | | | |
 | `WIKI_RANK` | row, of, tier | betterNotFound[] | tier above 1 appends the preference sentence |
-| `FILL_STAT` | basis | other, lists, cls, a, s, t, metric, value | basis `wikiOrder` needs other, lists; `index` needs cls, a, s, t; `magicOrder` needs none; `slotStat` needs metric, value. The `slotStat` sentence (Q5): "… Highest {metric} among the items found in your synced bank that this setup can use ({value})."; with metric `magic damage` the value is followed by "%" |
+| `FILL_STAT` | basis | other, lists, cls, a, s, t, metric, value, noList | noList `true` (R2 of section 11) on the weapon of a table that has no `weapon` and no `twoHanded` list: the weapon sentences then begin "The wiki lists no weapon for this setup."; it is left out everywhere else. basis `wikiOrder` needs other, lists; `index` needs cls, a, s, t; `magicOrder` needs none; `slotStat` needs metric, value. The `slotStat` sentence (Q5): "… Highest {metric} among the items found in your synced bank that this setup can use ({value})."; with metric `magic damage` the value is followed by "%" |
 | `REQUIRED` | against, strength | | strength `required` \| `strong` \| `recommended` |
 | `SET_PIECE` | set | | |
 | `AMMO_FOR_WEAPON` | weapon, row, of | | |
@@ -1049,6 +1049,9 @@ export function buildActivity(spec, env) // → Activity (§4), plain JSON
 //   rune      { wikiName, qty } + ref        worn item of a loadout   { wikiName, anchor, qty } + ref
 // An inventory, a rune pouch and a loadout that several variants share on the page are one object in the
 // Activity too (built once), and a loadout's inventory is the object that also stands in `inventories`.
+// Variant.combatClass of a table WITHOUT a weapon list (R2 of section 11; two boss tables): the class that
+//   more than half of the items its worn lists name first (row 1, first part, first tier; not `special`, not
+//   `ammo`) are worn for by gearClass(), when at least three of them agree; else null.
 // Variant.combatClass of a table (F2 of section 11): the class of the weapons that the FIRST PART of the row-1
 //   cells of `weapon` and `twoHanded` name ('mixed' for several classes); only when no first part names a
 //   weapon, that of all their parts; null when none does. What stands behind a "+" is a switch.
@@ -1064,6 +1067,11 @@ export function weaponFacts(row) // → { cls: 'melee'|'ranged'|'magic', twoHand
 // under Bow. A bow that makes its own arrows (name starts with Bow of Faerdhinen, Crystal bow, Craw's bow or
 // Webweaver bow) takes nothing. The Venator bow is not one of them: the wiki writes arrows for it wherever a
 // gear table names it (F8 of section 11). A row that is none: melee, one-handed, takes nothing.
+export function isUsableWeapon(row)     // → boolean   (R2 of section 11)
+// Whether a weapon-slot row is a weapon to fight with: speed is a number of at least 2 (real weapons have
+// 3 to 9, greegrees and crates 0 or -1) AND an attack or strength bonus of its own class is above zero
+// (melee: stab, slash or crush, or str; ranged: ranged or ranged_str; magic: magic or magic_str). false for
+// a row that is none. rankWeapons and fillCandidates('weapon') leave every other row out.
 export function ammoKindOf(row)         // → AmmoKind | 'blessing' | 'other'
 export function ammoFits(ammoRow, weaponRow) // → boolean
 export function gearClass(row)          // → 'melee'|'ranged'|'magic'|null, by the row's offensive bonuses
@@ -1113,7 +1121,8 @@ export function bestAmmoStrOf(ownership, index) // → (weaponRow) → int: the 
 // synced container, whatever the state of the copy.
 export function rankWeapons(rows, env) // → [row], best first
 // The rows that compete, each once: the melee and ranged rows when there is one, else all rows as magic
-// weapons. fillWeapon answers with its first row and the two after it.
+// weapons. Only rows that isUsableWeapon() accepts compete (R2). fillWeapon answers with its first row and
+// the two after it.
 export function fillWeapon(rows, env)
 // → { row, basis: 'wikiOrder'|'index'|'magicOrder', params, others: [row] } | null
 // rows: equipment.json rows; a row given twice competes once; null without a row.
@@ -1242,7 +1251,10 @@ export function fillCandidates(ctx, call, slot, weapon = null, known = {}) // �
 // own wiki lists stands for (any part of any cell), no piece of a set, and no row of the condition table
 // against it (evaluated with wikiListed false; task headgear needs onTask 'met'). weapon: { id, row } of
 // the weapon in hand, or null. known: { listed?: Set<int>, sets?: { [setId]: setStatus } }, what the caller
-// has worked out already. Each row once, with the first held id of it. Empty for a skilling activity.
+// has worked out already. Each row once, with the first held id of it. Empty for a skilling activity. For the
+// slot 'weapon' only rows that isUsableWeapon() accepts (R2).
+// A weapon slot that stays empty is KEEP_EMPTY 'noneFound' when no weapon-slot item is held (and for a
+// skilling activity), else 'nothingUseful' (R2): a greegree, or a listed weapon that was passed over, was found.
 // selectSlots fills from it; checkSetup rule 9c holds every fill against it.
 // With explain false, SlotBank carries pick and reason only; skipped, details, warnings and switches are
 // [] and alternative is null. Everything else of the Selection is the same for both values of explain.
@@ -1315,7 +1327,7 @@ export function checkSetup(result, ctx, call) // → [string] violations of §8.
 // "inventory 1, slot 9: …", "inventory 1 lines: …", "loadout <label>: …"). The rules of the picks (1 to 9a,
 // and 9c: a FILL_STAT of basis slotStat is worn by an item of fillCandidates(), states the pick's own
 // value of the bonus it names, and no other of those items, for ammunition of the pick's kind, has more
-// of it) are asked of a bank-mode
+// of it; and 9d: a weapon FILL_STAT carries noList exactly when the table has no weapon list) are asked of a bank-mode
 // result only. Rule 4 counts the carried special-attack weapons with the worn slots (F4). A result of Recommended mode is checked for its lists instead ("slots:
 // …", "<list>: …"): they are the lists and rows of the wiki's table, a tick stands only on a held id, and a
 // price only on an alternative that is not ticked, with a known bank, and above 0. Both modes are checked

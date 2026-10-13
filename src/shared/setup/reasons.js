@@ -38,6 +38,10 @@ const plus = (sentence, param, extra) => (params) => (has(params[param]) ? sente
 const counted = (count, one, many) => (count === 1 ? one : many);
 
 const NOT_ON_LIST = "Not on the wiki's list for this setup.";
+const NO_WEAPON_LIST = 'The wiki lists no weapon for this setup.';
+// How the sentence of a weapon fill begins: a table without any weapon list has no list the
+// weapon could be missing from.
+const unlisted = (params) => (params.noList === true ? NO_WEAPON_LIST : NOT_ON_LIST);
 const NONE_FOUND = 'None was found in your synced bank.';
 
 // code: [provenance, severity, required parameters, optional parameters, sentence].
@@ -51,11 +55,12 @@ const CATALOGUE = {
     'Wiki choice {row} of {of} for this slot.' +
     (has(params.betterNotFound) ? ' Not found in your synced bank: {betterNotFound}.' : '') +
     (params.tier > 1 ? ' It is preference {tier} within that row.' : '')],
-  FILL_STAT: ['ESTIMATE', 'info', 'basis', 'other lists cls a s t metric value', by('basis', {
-    wikiOrder: `${NOT_ON_LIST} Chosen because the wiki places it above {other} on {lists} other pages' weapon lists.`,
-    index: (params) => `${NOT_ON_LIST} Estimated as the strongest {cls} weapon found in your synced bank` +
+  // noList: true for the weapon of a table that has no weapon list at all.
+  FILL_STAT: ['ESTIMATE', 'info', 'basis', 'other lists cls a s t metric value noList', by('basis', {
+    wikiOrder: (params) => `${unlisted(params)} Chosen because the wiki places it above {other} on {lists} other pages' weapon lists.`,
+    index: (params) => `${unlisted(params)} Estimated as the strongest {cls} weapon found in your synced bank` +
       ` (attack bonus {a}, strength bonus {s}, speed {t} ${counted(params.t, 'tick', 'ticks')}).`,
-    magicOrder: `${NOT_ON_LIST} Chosen by GearScape's fixed order of magic weapons.`,
+    magicOrder: (params) => `${unlisted(params)} Chosen by GearScape's fixed order of magic weapons.`,
     // Said of the items that may fill the slot, not of the whole bank: a piece of a set, task
     // headgear off task and an item of the slot's own wiki list can have more. Magic damage is
     // a percentage.

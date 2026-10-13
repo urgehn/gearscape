@@ -384,6 +384,15 @@ export function checkSetup(result, ctx, call) {
     }
   }
 
+  // 9d. A weapon fill says that the table lists no weapon exactly when it lists none.
+  const weaponWhy = slots.weapon?.reason;
+  if (weaponWhy?.code === 'FILL_STAT') {
+    const listsWeapon = ['weapon', 'twoHanded'].some((list) => listOf(variant?.gear?.slots?.[list]).length > 0);
+    if ((weaponWhy.params?.noList === true) === listsWeapon) {
+      fault('weapon', listsWeapon ? 'the fill says the table lists no weapon, and it lists one' : 'the fill speaks of the wiki\'s list, and the table lists no weapon');
+    }
+  }
+
   // 9b. Nothing is said to fit a bank that is not known, and the note about the bank names
   // the source the bank came from: the source decides how its time is worded.
   const has = (test) => reasons.some(([, entry]) => test(entry));

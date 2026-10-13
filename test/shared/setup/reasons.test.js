@@ -164,6 +164,17 @@ const SENTENCES = [
     { basis: 'slotStat', metric: 'magic damage', value: 0.5 },
     "Not on the wiki's list for this setup. Highest magic damage among the items found in your synced bank that this setup can use (0.5%).",
   ],
+  // A table without any weapon list: the first sentence says that, not that the weapon is off a list.
+  [
+    'FILL_STAT',
+    { basis: 'index', cls: 'melee', a: 100, s: 93, t: 4, noList: true },
+    'The wiki lists no weapon for this setup. Estimated as the strongest melee weapon found in your synced bank (attack bonus 100, strength bonus 93, speed 4 ticks).',
+  ],
+  [
+    'FILL_STAT',
+    { basis: 'magicOrder', noList: true },
+    "The wiki lists no weapon for this setup. Chosen by GearScape's fixed order of magic weapons.",
+  ],
   ['REQUIRED', { against: 'Vorkath', strength: 'required' }, 'Required against Vorkath.'],
   ['REQUIRED', { against: 'Vorkath', strength: 'strong' }, 'Strongly recommended against Vorkath.'],
   ['REQUIRED', { against: 'Vorkath', strength: 'recommended' }, 'Recommended against Vorkath.'],
@@ -558,7 +569,7 @@ describe('reasons: the catalogue', () => {
     // Contract 5.3 of the stage 2a plan. Every parameter not named here is required.
     const optional = {
       WIKI_RANK: ['betterNotFound'],
-      FILL_STAT: ['other', 'lists', 'cls', 'a', 's', 't', 'metric', 'value'],
+      FILL_STAT: ['other', 'lists', 'cls', 'a', 's', 't', 'metric', 'value', 'noList'],
       KEEP_EMPTY: ['weapon'],
       SKIP_NOT_ON_TASK: ['task'],
       INV_MISSING: ['price'],

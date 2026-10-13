@@ -192,10 +192,12 @@ describe('select', () => {
     // The mark is no "not found".
     expect(weapon.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1 }));
 
-    // And the marked item does not come back as a fill.
+    // And the marked item does not come back as a fill. It was found, so the slot is not
+    // empty for nothing having been found: nothing found would help in it.
     const alone = select(table, holding([ABYSSAL_WHIP], marked)).slots.weapon;
     expect(alone.pick).toBeNull();
-    expect(alone.reason).toEqual(reason('KEEP_EMPTY', { why: 'noneFound' }));
+    expect(alone.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
+    expect(reasonSentence(alone.reason)).toBe('Empty: nothing found in your synced bank would help in this slot.');
     const unlisted = select(syntheticActivity({ head: ['Helm of Neitiznot'] }), holding([ABYSSAL_WHIP], marked)).slots.weapon;
     expect(unlisted.pick).toBeNull();
   });
@@ -752,7 +754,8 @@ describe('select', () => {
     expect(skips(weapon)).toEqual([['Twisted bow', 'NOT_FOUND'], ['Bow of Faerdhinen', 'SKIP_CONDITION']]);
     expect(weapon.skipped[1].reason.params.text).toBe('With full crystal armour and Bow of Faerdhinen');
     expect(weapon.pick).toBeNull();
-    expect(weapon.reason).toEqual(reason('KEEP_EMPTY', { why: 'noneFound' }));
+    // The bow was found and passed over, so "nothing for this slot was found" would be false.
+    expect(weapon.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
     // A bow the list does not name fills the slot.
     expect(select(bows, holding([BOW_OF_FAERDHINEN, 12788])).slots.weapon.pick).toMatchObject({ ownedId: 12788, wikiRow: null });
   });
@@ -1018,6 +1021,47 @@ describe('select', () => {
     // Bolts are no arrows: stronger bolts in the bank change nothing for a bow.
     const withBolts = select(bow, holding([MAGIC_SHORTBOW_I, arrows(RUNE_ARROW), arrows(RUBY_BOLTS_E)])).slots.ammo;
     expect(withBolts.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged strength', value: 49 }));
+  });
+
+  it('a table without a weapon list gets the best weapon found of its class, and says that it lists none (R2)', () => {
+    // The armour table of the Moons of Peril: melee armour in every worn list, and no weapon
+    // list at all. A bank with a Ghrazi rapier, a Dragon hunter lance, a Bow of Faerdhinen and
+    // three greegrees.
+    const armour = syntheticActivity({
+      head: ['Torva full helm'], neck: ['Amulet of torture'], cape: ['Infernal cape'], body: ['Torva platebody'], legs: ['Torva platelegs'],
+      shield: ['Avernic defender'], hands: ['Ferocious gloves'], feet: ['Primordial boots'], ring: ['Ultor ring'],
+    });
+    const [variant] = armour.variants;
+    expect(Object.keys(variant.gear.slots)).not.toContain('weapon');
+    expect(variant.combatClass).toBe('melee');
+    const GHRAZI_RAPIER = 22324;
+    const DRAGON_HUNTER_LANCE = 22978;
+    const GREEGREES = [4024, 4025, 19525];
+    const { weapon } = select(armour, holding([...GREEGREES, GHRAZI_RAPIER, DRAGON_HUNTER_LANCE, BOW_OF_FAERDHINEN])).slots;
+
+    // The wiki's own weapon lists place the lance above the rapier, so the lance it is.
+    expect(weapon.pick).toMatchObject({ ownedId: DRAGON_HUNTER_LANCE, name: 'Dragon hunter lance', wikiRow: null });
+    expect(weapon.reason).toMatchObject({ code: 'FILL_STAT', params: { basis: 'wikiOrder', other: 'Ghrazi rapier', noList: true } });
+    expect(reasonSentence(weapon.reason)).toMatch(/^The wiki lists no weapon for this setup\. Chosen because the wiki places it above Ghrazi rapier /);
+    expect(reasonSentence(weapon.reason)).not.toContain("Not on the wiki's list");
+    // The other candidate is a weapon of the class too: the rapier, and no greegree and no bow.
+    expect(detail(weapon, 'OTHER_CANDIDATES')).toEqual(reason('OTHER_CANDIDATES', { items: ['Ghrazi rapier'] }));
+    expect(weapon.skipped).toEqual([]);
+
+    // Greegrees alone: nothing found would help, and the slot stays empty. It is not said that
+    // nothing for the slot was found: a greegree is worn there.
+    const greegrees = select(armour, holding(GREEGREES)).slots.weapon;
+    expect(greegrees.pick).toBeNull();
+    expect(greegrees.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
+    // No weapon-slot item at all: nothing for the slot was found.
+    expect(select(armour, holding([HELM_OF_NEITIZNOT])).slots.weapon.reason).toEqual(reason('KEEP_EMPTY', { why: 'noneFound' }));
+
+    // A table that does list weapons keeps the sentence about the list.
+    const listed = syntheticActivity({ weapon: ['Scythe of Vitur'], body: ['Torva platebody'] });
+    const fill = select(listed, holding([...GREEGREES, GHRAZI_RAPIER])).slots.weapon;
+    expect(fill.pick).toMatchObject({ ownedId: GHRAZI_RAPIER });
+    expect(fill.reason.params.noList).toBeUndefined();
+    expect(reasonSentence(fill.reason)).toMatch(/^Not on the wiki's list for this setup\. /);
   });
 
   it('a "None" row keeps the slot empty with wikiNone', () => {
@@ -1358,6 +1402,7 @@ describe('select', () => {
     // Off task there is no effect to speak of, and a setup of no class is told nothing.
     const untasked = select(zulrah, ofBank('mid'), { onTask: false }, variantNamed(zulrah, 'Ranged')).slots.head;
     expect(detail(untasked, 'EFFECT')).toBeUndefined();
+    // One helm is too little to give a table without a weapon list a class.
     const classless = syntheticActivity({ head: ['Slayer helmet (i)'] });
     expect(classless.variants[0].combatClass).toBeNull();
     expect(detail(select(classless, ofBank('mid'), ON_ZULRAH).slots.head, 'EFFECT')).toBeUndefined();

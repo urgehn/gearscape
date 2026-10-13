@@ -337,6 +337,30 @@ describe('fillWeapon', () => {
     expect(fillWeapon([null, undefined], bare())).toBeNull();
   });
 
+  it('never fills with a weapon-slot item that is no weapon', () => {
+    // By the bare index a greegree (speed -1, no bonus) is 64 × √64 / 1 = 512: above the Ghrazi
+    // rapier (503) and the Dragon hunter lance. It is no weapon, and does not compete.
+    const greegree = named('Ninja monkey greegree (medium)');
+    const kruk = named('Kruk monkey greegree');
+    const rapier = named('Ghrazi rapier');
+    const lance = named('Dragon hunter lance');
+    expect(weaponIndex(rapier, 0)).toBeGreaterThan(weaponIndex(lance, 0));
+
+    // Without the wiki's order the index alone decides between the two that are weapons.
+    const byIndex = bare({ order: null });
+    const result = fillWeapon([greegree, kruk, rapier, lance], byIndex);
+    expect(result.row).toBe(rapier);
+    expect(result.others).toEqual([lance]);
+    expect(names(rankWeapons([greegree, lance, kruk, rapier], byIndex))).toEqual(['Ghrazi rapier', 'Dragon hunter lance']);
+    // With it, they are still the only two that compete.
+    expect(names(rankWeapons([greegree, lance, kruk, rapier], bare())).sort()).toEqual(['Dragon hunter lance', 'Ghrazi rapier']);
+    // Nothing but greegrees: no weapon at all.
+    expect(fillWeapon([greegree, kruk], bare())).toBeNull();
+    expect(rankWeapons([greegree, kruk], bare())).toEqual([]);
+    // The inactive Bow of Faerdhinen has no bonus left and is none either.
+    expect(fillWeapon([row(25862)], bare())).toBeNull();
+  });
+
   it('the wiki order decides between weapons that share three lists', () => {
     const whip = row(ABYSSAL_WHIP);
     const scimitar = row(DRAGON_SCIMITAR);

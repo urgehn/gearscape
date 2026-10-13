@@ -10,6 +10,7 @@ import {
   ammoFits,
   ammoKindOf,
   gearClass,
+  isUsableWeapon,
   labelClass,
   labelHint,
   listedWeaponRows,
@@ -142,6 +143,53 @@ describe('weaponFacts', () => {
     expect(weaponFacts(undefined)).toEqual({ cls: 'melee', twoHanded: false, takes: null });
     // Two-handed only when the row says so.
     expect(weaponFacts({ name: 'Test', isTwoHanded: 'yes' }).twoHanded).toBe(false);
+  });
+});
+
+describe('isUsableWeapon', () => {
+  const named = (name, version) => {
+    const found = equipment().find((entry) => entry.name === name && (version === undefined || entry.version === version));
+    if (!found) throw new Error(`the equipment slice has no row named ${name}`);
+    return found;
+  };
+
+  it('a weapon to fight with has an attack speed and a bonus of its class', () => {
+    for (const id of [ABYSSAL_WHIP, TOXIC_BLOWPIPE, RUNE_CROSSBOW, MAGIC_SHORTBOW_I, DHAROKS_GREATAXE, TRIDENT_OF_THE_SEAS, ANCIENT_STAFF, HEAVY_BALLISTA, ECLIPSE_ATLATL]) {
+      expect(isUsableWeapon(row(id)), row(id).name).toBe(true);
+    }
+    // A dart has no attack bonus of its own; its ranged strength makes it a weapon.
+    expect(named('Rune dart', 'Unpoisoned')).toMatchObject({ speed: 3, offensive: { ranged: 0 }, bonuses: { ranged_str: 26 } });
+    expect(isUsableWeapon(named('Rune dart', 'Unpoisoned'))).toBe(true);
+  });
+
+  it('a greegree is worn in the weapon slot and is no weapon', () => {
+    // equipment.json gives the greegrees a speed of -1 and no bonus at all. The index divides by
+    // the speed, so without this rule a greegree would outrank a Ghrazi rapier.
+    for (const name of ['Ninja monkey greegree (medium)', 'Ninja monkey greegree (small)', 'Kruk monkey greegree', 'Gorilla greegree']) {
+      expect(named(name)).toMatchObject({ slot: 'weapon', speed: -1 });
+      expect(isUsableWeapon(named(name)), name).toBe(false);
+    }
+  });
+
+  it('asks for both: a speed without a bonus is none, and a bonus without a speed is none', () => {
+    // The inactive Bow of Faerdhinen keeps its speed and has no bonus left.
+    expect(named('Bow of Faerdhinen', 'Inactive')).toMatchObject({ speed: 5, offensive: { ranged: 0 }, bonuses: { ranged_str: 0 } });
+    expect(isUsableWeapon(named('Bow of Faerdhinen', 'Inactive'))).toBe(false);
+    expect(isUsableWeapon(named('Bow of Faerdhinen', 'Charged'))).toBe(true);
+
+    const whip = row(ABYSSAL_WHIP);
+    expect(isUsableWeapon({ ...whip, speed: 0 })).toBe(false);
+    expect(isUsableWeapon({ ...whip, speed: -1 })).toBe(false);
+    expect(isUsableWeapon({ ...whip, speed: 1 })).toBe(false);
+    expect(isUsableWeapon({ ...whip, speed: 2 })).toBe(true);
+    expect(isUsableWeapon({ ...whip, speed: undefined })).toBe(false);
+    // The bonus must be one of the weapon's own class: a melee weapon with magic attack alone is none.
+    const none = { stab: 0, slash: 0, crush: 0, magic: 0, ranged: 0 };
+    expect(isUsableWeapon({ ...whip, offensive: { ...none, magic: 5 }, bonuses: { str: 0, ranged_str: 0, magic_str: 0, prayer: 0 } })).toBe(false);
+    expect(isUsableWeapon({ ...whip, offensive: none, bonuses: { str: 1, ranged_str: 0, magic_str: 0, prayer: 0 } })).toBe(true);
+    expect(isUsableWeapon({ ...whip, offensive: none, bonuses: { str: 0, ranged_str: 0, magic_str: 0, prayer: 5 } })).toBe(false);
+    expect(isUsableWeapon(null)).toBe(false);
+    expect(isUsableWeapon(undefined)).toBe(false);
   });
 });
 

@@ -10,7 +10,7 @@
 
 import { resolveName } from '../items/wikiIndex.js';
 import { conditionsFromText } from './conditions.js';
-import { weaponFacts } from './weapons.js';
+import { gearClass, weaponFacts } from './weapons.js';
 
 // The two lists of a gear table a weapon is picked from.
 const WEAPON_LISTS = ['weapon', 'twoHanded'];
@@ -18,6 +18,8 @@ const WEAPON_LISTS = ['weapon', 'twoHanded'];
 const CARRIED_LIST = 'special';
 // A table with this many cells of several parts is written for switching between styles.
 const MULTI_STYLE_CELLS = 3;
+// A table without a weapon list has a class when this many of its first items agree on one.
+const MIN_CLASS_VOTES = 3;
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
@@ -205,11 +207,33 @@ export function buildActivity(spec, env) {
       ?? classOf(refsOf(firstRow.flatMap((cell) => cell.parts)));
   }
 
+  // The class of a table that has no weapon list at all (the armour table of the Moons of
+  // Peril): the one that more than half of the items its worn lists name first are worn for,
+  // and at least three of them. What is carried, and what is fired, says nothing about it.
+  // null where the gear does not agree (a table for switching between styles) or too little
+  // of it has a class: one helm is no setup.
+  function gearTableClass(lists) {
+    const votes = new Map();
+    for (const [slot, cells] of lists) {
+      if (slot === CARRIED_LIST || slot === 'ammo') continue;
+      const first = cells.find((cell) => cell.row === 1) ?? cells[0];
+      for (const alt of first?.parts[0]?.tiers[0]?.alts ?? []) {
+        const row = alt.ref.displayId === null ? null : index.equipmentFor(alt.ref.displayId);
+        const cls = row === null ? null : gearClass(row);
+        if (cls !== null) votes.set(cls, (votes.get(cls) ?? 0) + 1);
+      }
+    }
+    const all = [...votes.values()].reduce((sum, count) => sum + count, 0);
+    const [winner] = [...votes].sort((a, b) => b[1] - a[1]);
+    return winner && winner[1] >= MIN_CLASS_VOTES && winner[1] * 2 > all ? winner[0] : null;
+  }
+
   function variantOf(parsed, page, role) {
     const gear = parsed.gear === null ? null : gearOf(parsed.gear);
     const loadouts = parsed.loadouts.map(loadoutOf);
     const lists = gear === null ? [] : Object.entries(gear.slots);
     const firstRow = WEAPON_LISTS.flatMap((slot) => (gear?.slots[slot] ?? []).filter((cell) => cell.row === 1));
+    const listsWeapon = WEAPON_LISTS.some((slot) => (gear?.slots[slot] ?? []).length > 0);
     const worn = lists.filter(([slot]) => slot !== CARRIED_LIST).flatMap(([, cells]) => cells);
     const labels = [parsed.tabLabel, parsed.style];
 
@@ -224,7 +248,7 @@ export function buildActivity(spec, env) {
       headingPath: [...parsed.headingPath],
       source: role === 'generic' ? 'wikiGeneric' : 'wiki',
       // An example loadout has no rows: its class is that of the weapon it wears.
-      combatClass: gear === null ? classOf([loadouts[0]?.worn.weapon?.ref]) : tableClass(firstRow),
+      combatClass: gear === null ? classOf([loadouts[0]?.worn.weapon?.ref]) : listsWeapon ? tableClass(firstRow) : gearTableClass(lists),
       multiStyle: worn.filter((cell) => cell.parts.length > 1).length >= MULTI_STYLE_CELLS,
       special: hasWord(variantRules?.specialWords, labels),
       requires: listOf(variantRules?.requires)

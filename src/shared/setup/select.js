@@ -14,7 +14,7 @@ import { coverageOf } from './coverage.js';
 import { bestAmmoStrOf, fillSlot, fillWeapon } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
 import { reason } from './reasons.js';
-import { ammoKindOf, gearClass, labelClass, labelHint, listedWeaponRows, weaponFacts } from './weapons.js';
+import { ammoKindOf, gearClass, isUsableWeapon, labelClass, labelHint, listedWeaponRows, weaponFacts } from './weapons.js';
 
 // How many passed-over items a slot keeps, and how many of them a WIKI_RANK sentence names.
 const SKIPPED_SHOWN = 3;
@@ -66,8 +66,9 @@ function listedIdsOf(variant, slot) {
 // leave it open. These are "the items … that this setup can use" of the FILL_STAT sentence:
 // a whole copy the account did not mark; no item the slot's own wiki list names (it was passed
 // over there for a stated reason); no piece of a set (a set is worn from the lists or not at
-// all); and no row of the condition table against it, where task headgear needs a task that
-// is known. Each row once, with the first id that is held of it. None for a skilling activity.
+// all); no row of the condition table against it, where task headgear needs a task that is
+// known; and, in the weapon slot, a weapon to fight with (isUsableWeapon). Each row once, with
+// the first id that is held of it. None for a skilling activity.
 export function fillCandidates(ctx, call, slot, weapon = null, known = {}) {
   const { index, ownership, conditionIndex } = ctx;
   const held = new Map();
@@ -85,6 +86,8 @@ export function fillCandidates(ctx, call, slot, weapon = null, known = {}) {
   for (const id of ownership.inSlot(slot)) {
     if (listed.has(id) || !usable(id)) continue;
     const row = index.equipmentFor(id);
+    // The weapon slot also holds greegrees, crates and flags: no weapon, no fill.
+    if (slot === 'weapon' && !isUsableWeapon(row)) continue;
     if (!held.has(row)) held.set(row, id);
   }
   return held;
@@ -480,11 +483,19 @@ function createWalk(ctx, call) {
       bestAmmoStr: bestAmmoStrOf(ownership, index),
       wilderness: call.wilderness === true,
     });
-    if (!filled) return { slot: emptySlot('noneFound', passed, state, explain), found: null, row: null, wikiRow: null, fill: false, mismatch };
+    if (!filled) {
+      // "Nothing for this slot was found" is true of a bank without a weapon-slot item. Where one
+      // is held that is no weapon here (a greegree, a weapon of another class), nothing found
+      // would help. A skilling table lists tools: of those, none was found.
+      const why = noFill || ownership.inSlot('weapon').length === 0 ? 'noneFound' : 'nothingUseful';
+      return { slot: emptySlot(why, passed, state, explain), found: null, row: null, wikiRow: null, fill: false, mismatch };
+    }
 
     const found = heldCopy(heldOf.get(filled.row));
     const details = filled.others.length > 0 ? [reason('OTHER_CANDIDATES', { items: filled.others.map((row) => row.name) })] : [];
-    const primary = reason('FILL_STAT', { basis: filled.basis, ...filled.params });
+    // A table without any weapon list: the sentence says that it lists none.
+    const noList = WEAPON_LISTS.every((list) => (lists[list] ?? []).length === 0);
+    const primary = reason('FILL_STAT', { basis: filled.basis, ...filled.params, ...(noList ? { noList: true } : {}) });
     const slot = slotOf({ found, reason: primary, passed, state, explain, details, alternative });
     return { slot, found, row: filled.row, wikiRow: null, fill: true, mismatch };
   }

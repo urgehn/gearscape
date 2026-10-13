@@ -52,6 +52,26 @@ export function weaponFacts(row) {
   return { cls: classOf(row), twoHanded: row?.isTwoHanded === true, takes: takes(row) };
 }
 
+// The fewest ticks an attack takes. equipment.json gives every weapon a speed of 3 to 9; the
+// weapon-slot items that are none (greegrees, crates, flags, toys) have 0 or -1.
+const MIN_ATTACK_TICKS = 2;
+
+// row: the equipment.json row of a weapon-slot item.
+// → whether it is a weapon to fight with: it has an attack speed, and an attack or a strength
+// bonus above zero of its own class (stab, slash or crush and strength for melee; ranged attack
+// and ranged strength; magic attack and magic damage). The weapon slot also holds 617 rows that
+// are none: greegrees, tools without a bonus, crates, banners, flowers, and the inactive and
+// worn-out versions of real weapons, whose bonuses are gone. On the equipment data the two
+// tests agree: every row without a speed is also without a bonus. A fill is never one of them.
+export function isUsableWeapon(row) {
+  if (row === null || typeof row !== 'object') return false;
+  if (!(typeof row.speed === 'number' && row.speed >= MIN_ATTACK_TICKS)) return false;
+  const cls = classOf(row);
+  if (cls === 'ranged') return num(row.offensive?.ranged) > 0 || num(row.bonuses?.ranged_str) > 0;
+  if (cls === 'magic') return num(row.offensive?.magic) > 0 || num(row.bonuses?.magic_str) > 0;
+  return bestMelee(row) > 0 || num(row.bonuses?.str) > 0;
+}
+
 // row: the equipment.json row of an ammo-slot item. → AmmoKind | 'blessing' | 'other'
 export function ammoKindOf(row) {
   const name = lowerName(row);
