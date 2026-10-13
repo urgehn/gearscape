@@ -1,0 +1,184 @@
+// Coverage (amendment 8.2): how well a variant's wiki lists are filled from the bank, and the
+// order of the variants of an activity that follows from it. Picks and summaries are written
+// by hand here; selection, which makes the real ones, is tested on its own.
+import { describe, expect, it } from 'vitest';
+import { Q_FILL, SPECIAL_PENALTY, WEIGHTS, coverageOf, orderVariants, q } from '../../../src/shared/setup/coverage.js';
+
+const WORN = ['weapon', 'shield', 'head', 'cape', 'neck', 'ammo', 'body', 'legs', 'hands', 'feet', 'ring'];
+
+const wiki = (wikiRow, wikiTier = 1) => ({ wikiRow, wikiTier });
+const FILL = { wikiRow: null, wikiTier: null };
+
+// A summary as summariseVariants() makes it, with what orderVariants() reads.
+const summary = (id, fields = {}) => ({
+  id,
+  kind: 'table',
+  special: false,
+  requires: [],
+  coverage: 0.5,
+  filled: 5,
+  listed: 11,
+  weapon: { name: 'Abyssal whip', wikiRow: 1 },
+  ...fields,
+});
+const ids = (summaries) => summaries.map((entry) => entry.id);
+
+describe('coverage', () => {
+  it('q', () => {
+    expect(q(1, 1)).toBe(1);
+    expect(q(2, 1)).toBe(0.8);
+    expect(q(1, 2)).toBe(0.95);
+    expect(q(5, 1)).toBe(0.2);
+    // Never below a tenth: a found item of the list is worth more than a fill.
+    expect(q(6, 1)).toBe(0.1);
+    expect(q(5, 3)).toBe(0.1);
+    expect(q(9, 9)).toBe(0.1);
+    expect(q(3, 2)).toBe(0.55);
+  });
+
+  it('the constants of 8.2', () => {
+    expect(WEIGHTS).toEqual({ weapon: 3, head: 1, body: 1, legs: 1, neck: 1, cape: 1, hands: 1, shield: 1, feet: 0.75, ring: 0.75, ammo: 0.5 });
+    expect(Object.isFrozen(WEIGHTS)).toBe(true);
+    expect(Object.keys(WEIGHTS).sort()).toEqual([...WORN].sort());
+    // 3 + 7 × 1 + 2 × 0.75 + 0.5
+    expect(Object.values(WEIGHTS).reduce((sum, weight) => sum + weight, 0)).toBe(12);
+    expect(Q_FILL).toBe(0.05);
+    expect(SPECIAL_PENALTY).toBe(0.15);
+    expect(Q_FILL).toBeLessThan(q(99, 99));
+  });
+
+  it('a worked example', () => {
+    // Eleven listed slots, weapon at row 2 and head at row 1, the rest empty:
+    // (3 × 0.8 + 1 × 1) / 12 = 3.4 / 12 = 0.2833
+    const result = coverageOf({ weapon: wiki(2), head: wiki(1) }, WORN, false);
+
+    expect(result.coverage).toBeCloseTo(3.4 / 12, 12);
+    expect(result.coverage.toFixed(4)).toBe('0.2833');
+    expect(result.filled).toBe(2);
+    expect(result.listed).toBe(11);
+    // An empty slot may also be written out.
+    expect(coverageOf({ weapon: wiki(2), head: wiki(1), shield: null, ring: undefined }, WORN, false)).toEqual(result);
+  });
+
+  it('a two-handed weapon leaves the shield out', () => {
+    // The same picks: 3.4 / (12 − 1), ten slots.
+    const result = coverageOf({ weapon: wiki(2), head: wiki(1) }, WORN, true);
+
+    expect(result.coverage).toBeCloseTo(3.4 / 11, 12);
+    expect(result.filled).toBe(2);
+    expect(result.listed).toBe(10);
+    // A shield pick that is still there does not count either.
+    expect(coverageOf({ weapon: wiki(2), head: wiki(1), shield: wiki(1) }, WORN, true)).toEqual(result);
+  });
+
+  it('a fill counts 0.05 and is not filled', () => {
+    // weapon: fill, 3 × 0.05; hands: fill, 1 × 0.05; head: row 1. Over weapon, hands, head: 5.
+    const result = coverageOf({ weapon: FILL, hands: FILL, head: wiki(1) }, ['weapon', 'hands', 'head'], false);
+
+    expect(result.coverage).toBeCloseTo((0.15 + 0.05 + 1) / 5, 12);
+    expect(result.filled).toBe(1);
+    expect(result.listed).toBe(3);
+  });
+
+  it('counts the tier of a pick', () => {
+    // head: row 2, tier 3 → 1 − 0.2 − 0.1 = 0.7; feet: row 1 → 0.75 × 1. Over 1 + 0.75.
+    const result = coverageOf({ head: wiki(2, 3), feet: wiki(1) }, ['head', 'feet'], false);
+
+    expect(result.coverage).toBeCloseTo((0.7 + 0.75) / 1.75, 12);
+    expect(result.filled).toBe(2);
+  });
+
+  it('counts only the slots the table lists', () => {
+    // A pick in a slot without a list (a fill there) is not counted, and neither is `special`.
+    const result = coverageOf({ weapon: wiki(1), ring: FILL, special: wiki(1) }, ['weapon', 'special'], false);
+
+    expect(result).toEqual({ coverage: 1, filled: 1, listed: 1 });
+    // A table with a two-handed list has a weapon list, however the caller names it.
+    expect(coverageOf({ weapon: wiki(1) }, ['weapon', 'twoHanded'], false)).toEqual({ coverage: 1, filled: 1, listed: 1 });
+    expect(coverageOf({ weapon: wiki(1) }, ['twoHanded', 'head'], false)).toEqual({ coverage: 0.75, filled: 1, listed: 2 });
+    // A slot named twice counts once.
+    expect(coverageOf({ head: wiki(1) }, ['head', 'head'], false)).toEqual({ coverage: 1, filled: 1, listed: 1 });
+  });
+
+  it('no listed slot is coverage 0', () => {
+    expect(coverageOf({ weapon: wiki(1) }, [], false)).toEqual({ coverage: 0, filled: 0, listed: 0 });
+    expect(coverageOf({}, ['shield'], true)).toEqual({ coverage: 0, filled: 0, listed: 0 });
+    expect(coverageOf(null, null, false)).toEqual({ coverage: 0, filled: 0, listed: 0 });
+    expect(coverageOf({}, WORN, false)).toEqual({ coverage: 0, filled: 0, listed: 11 });
+  });
+});
+
+describe('orderVariants', () => {
+  it('a special variant loses 0.15', () => {
+    // 0.60 − 0.15 = 0.45 is below 0.50, and 0.70 − 0.15 = 0.55 is above it.
+    const plain = summary('plain', { coverage: 0.5 });
+    const speedrun = summary('speedrun', { coverage: 0.6, special: true });
+    const flinch = summary('flinch', { coverage: 0.7, special: true });
+
+    expect(ids(orderVariants([speedrun, plain]))).toEqual(['plain', 'speedrun']);
+    expect(ids(orderVariants([plain, flinch]))).toEqual(['flinch', 'plain']);
+    expect(ids(orderVariants([speedrun, flinch, plain]))).toEqual(['flinch', 'plain', 'speedrun']);
+  });
+
+  it('an unmet requirement sorts last, an unknown one does not', () => {
+    const best = summary('best', { coverage: 0.9, requires: [{ text: 'Desert Treasure I', status: 'unmet' }] });
+    const unknown = summary('unknown', { coverage: 0.8, requires: [{ text: 'Desert Treasure I', status: 'unknown' }] });
+    const met = summary('met', { coverage: 0.7, requires: [{ text: 'Desert Treasure I', status: 'met' }] });
+    const worst = summary('worst', { coverage: 0.1 });
+
+    expect(ids(orderVariants([best, worst, met, unknown]))).toEqual(['unknown', 'met', 'worst', 'best']);
+    // One unmet requirement among several is enough, and such variants are ordered like the others.
+    const half = summary('half', { coverage: 0.95, requires: [{ text: 'a', status: 'met' }, { text: 'b', status: 'unmet' }] });
+    expect(ids(orderVariants([best, half, worst]))).toEqual(['worst', 'half', 'best']);
+  });
+
+  it('ties go to the better weapon row, then to wiki order', () => {
+    const third = summary('row 3', { weapon: { name: 'Dragon scimitar', wikiRow: 3 } });
+    const first = summary('row 1', { weapon: { name: 'Abyssal whip', wikiRow: 1 } });
+    const fill = summary('fill', { weapon: { name: 'Rune scimitar', wikiRow: null } });
+    const none = summary('none', { weapon: null });
+    const alsoFirst = summary('also row 1', { weapon: { name: 'Ghrazi rapier', wikiRow: 1 } });
+
+    // All five have coverage 0.5. A fill and no weapon come after every wiki row, in wiki order.
+    expect(ids(orderVariants([fill, third, none, first, alsoFirst]))).toEqual(['row 1', 'also row 1', 'row 3', 'fill', 'none']);
+    expect(ids(orderVariants([none, alsoFirst, fill, first, third]))).toEqual(['also row 1', 'row 1', 'row 3', 'none', 'fill']);
+    // Coverage is asked first: a better weapon row does not make up for it.
+    expect(ids(orderVariants([first, summary('fuller', { coverage: 0.51, weapon: { name: 'Rune scimitar', wikiRow: 5 } })]))).toEqual(['fuller', 'row 1']);
+  });
+
+  it('example variants come last', () => {
+    const example = (id) => ({ id, kind: 'example', special: false, requires: [], coverage: null, filled: null, listed: null, weapon: null });
+    const table = summary('table', { coverage: 0 });
+    const locked = summary('locked', { requires: [{ text: 'x', status: 'unmet' }] });
+
+    // After every table, also one with an unmet requirement, and in wiki order among themselves.
+    expect(ids(orderVariants([example('e1'), locked, example('e2'), table]))).toEqual(['table', 'locked', 'e1', 'e2']);
+    expect(ids(orderVariants([example('e2'), example('e1')]))).toEqual(['e2', 'e1']);
+  });
+
+  it('without coverage the wiki order holds', () => {
+    // The bank is unknown: no coverage, no weapon.
+    const unknown = (id, fields) => summary(id, { coverage: null, filled: null, listed: null, weapon: null, ...fields });
+    const a = unknown('a');
+    const b = unknown('b', { special: true });
+    const c = unknown('c', { requires: [{ text: 'x', status: 'unmet' }] });
+    const d = unknown('d');
+    const e = unknown('e', { requires: [{ text: 'x', status: 'unknown' }] });
+
+    // Not unmet first, not special first, then as the wiki has them.
+    expect(ids(orderVariants([a, b, c, d, e]))).toEqual(['a', 'd', 'e', 'b', 'c']);
+    expect(ids(orderVariants([d, a]))).toEqual(['d', 'a']);
+  });
+
+  it('gives a new list of the same summaries', () => {
+    const given = [summary('low', { coverage: 0.1 }), summary('high', { coverage: 0.9 })];
+    const ordered = orderVariants(given);
+
+    expect(ordered).not.toBe(given);
+    expect(ids(given)).toEqual(['low', 'high']);
+    expect(ordered[0]).toBe(given[1]);
+    expect(ordered[1]).toBe(given[0]);
+    expect(orderVariants([])).toEqual([]);
+    expect(orderVariants(null)).toEqual([]);
+  });
+});

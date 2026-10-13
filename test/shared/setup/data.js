@@ -11,11 +11,12 @@ import { fileURLToPath } from 'node:url';
 import { SECTION_SOURCES, applyPartial, emptyAccount } from '../../../src/shared/account.js';
 import { monsterVersion, normaliseMonsterRows } from '../../../src/shared/bosses/monsters.js';
 import { createOwnership, resolveItemSets } from '../../../src/shared/items/ownership.js';
-import { buildWikiItemIndex, normaliseItemRows, resolveGroups } from '../../../src/shared/items/wikiIndex.js';
+import { buildWikiItemIndex, normaliseItemRows, resolveGroups, resolveName } from '../../../src/shared/items/wikiIndex.js';
 import { priceOrNull } from '../../../src/shared/prices.js';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
 import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
 import { createSetupContext } from '../../../src/shared/setup/context.js';
+import { buildWeaponOrder, resolveStaffOrder } from '../../../src/shared/setup/fill.js';
 import { normaliseGearBucketRows, parsePage } from '../../../src/shared/setup/page.js';
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/setup');
@@ -162,6 +163,23 @@ export const tables = () => once('tables', () => deepFreeze(Object.fromEntries(
 // The group table and the condition table, resolved against the fixture slices.
 export const groups = () => once('groups', () => resolveGroups(tables().wikiGroups, equipment()));
 export const conditionIndex = () => once('condition index', () => buildConditionIndex(tables().itemConditions, index()));
+
+// The ids a name of a weapon list stands for when it names one item; none for a group and for
+// a name that is no item. This is what buildWeaponOrder() asks of its resolver.
+export const weaponIds = (wikiName) => {
+  const ref = resolveName(index(), groups(), wikiName, 'weapon');
+  return ref.kind === 'item' ? ref.itemIds : [];
+};
+
+// The lists of weapon-lists.json as buildWeaponOrder() takes them.
+export const weaponTables = () => once('weapon tables', () => deepFreeze(
+  weaponLists().map((list) => ({ weapon: list.weapon, twoHanded: list['2h'] })),
+));
+
+// The wiki's own order of weapons, counted over the weapon lists of every gear table of the wiki.
+export const weaponOrder = () => once('weapon order', () => buildWeaponOrder(weaponTables(), weaponIds));
+// The curated order of magic weapons, as ids of the equipment slice.
+export const staffOrder = () => once('staff order', () => deepFreeze(resolveStaffOrder(tables().poweredStaffOrder, index())));
 
 const monsterData = () => once('monsters', () => deepFreeze(normaliseMonsterRows(rawMonsterRows())));
 // → [MonsterRow]: the rows of the monsters dataset. The slice gives every row its attributes.

@@ -127,7 +127,7 @@ Reviewers: these are deliberate. Each names the section it refines.
 | D18 | Fixture files hold wiki answers in the shape the API returned them. Golden page wikitext is stored whole. Everything else is cut to the rows the tests need. | §18.1 says "stored as fetched". Measured after task 3, the folder is 2.27 MB (pages 0.65, bucket rows 0.32, weapon lists 0.18, item rows 0.29, equipment 0.39, prices 0.19, the rest 0.25; units of 1,000,000 bytes). The size test allows 3 MB. |
 | D19 | In the weapon index of §8.5, a blowpipe's S includes the ranged strength of the best dart found in the synced bank. | The rule text says "0 when the weapon takes none", but the figure the amendment verified, "Toxic blowpipe with rune darts 533", only comes out with the dart's 26 added (without it the index is 407). The plan follows the verified figure. |
 | D20 | A row of `boss-keys.json` names its ladder row by the row's label when the label is what tells two rows apart (The Corrupted Gauntlet, Tombs of Amascut: Expert Mode), else by the link target. | Several ladder rows share one link target. |
-| D21 | In the pairwise weapon count of §8.5 a weapon's position in a list is its best (row, tier) over **all parts** of the cells. | Measured on the 477 saved bucket rows: all parts give exactly the amendment's five powered-staff counts (25 to 3, 42 to 0, 32 to 0, 24 to 1, 15 to 0); first parts only give 24 to 2, 37 to 0, 30 to 0, 23 to 1, 14 to 0. |
+| D21 | In the pairwise weapon count of §8.5 a weapon's position in a list is its best (row, tier) over **all parts** of the cells. | Measured on the 477 saved bucket rows, counting the pictures of a cell as the amendment did: all parts give exactly the amendment's five powered-staff counts (25 to 3, 42 to 0, 32 to 0, 24 to 1, 15 to 0); first parts only give 24 to 2, 37 to 0, 30 to 0, 23 to 1, 14 to 0. The app's cell parser also reads an alternative that is named by a plain link (task 6 rule 10), and three weapon cells name the Trident of the Swamp that way next to the Trident of the Seas; the order the app builds therefore has 35 to 0 where the amendment has 32 to 0, and the four other counts as the amendment has them (task 10). |
 | D22 | `SetupResult.variantReason` may be `null` (§4 and §8.8 say "always one of the two"). `VARIANT_USER` when the stored choice is this variant; `VARIANT_DEFAULT` only when the bank is known and the variant is the first of `orderVariants`; otherwise no line. | With an unknown bank and for an example variant there is no `filled` and `listed`, and "fits your synced bank best" would be false. The same holds for a variant asked for by id that is neither stored nor the default. |
 | D23 | An inventory is not annotated at all when the bank is unknown, or when the item index is partial (no `item-index` copy): cells keep the wiki's text, and have no status, no reason, no have count and no price. `supplyGaps` is empty in both cases (§10.2, §3.3 "Failure", §1 principle 3). | Marking 28 cells "not found" for an account whose bank was never synced turns unknown into no. With a partial index class pages such as "Prayer potion" resolve to no id, so every supply would look missing. |
 | D24 | An `item` or `gp` requirement that is not found is `unmet` only when bank, inventory and worn items are all known (the `complete` flag of the owned pool); otherwise it is `unknown` (base §9.1, §13.3). | In the zero-install mode only the bank at the last logout is known. A hammer or rope carried at logout would lock General Graardor or Kalphite Queen with "Missing: …", which asserts absence from partial knowledge. Whether a not-found item may lock a boss at all is question Q2. |
@@ -979,30 +979,75 @@ export function ammoKindOf(row)         // → AmmoKind | 'blessing' | 'other'
 export function ammoFits(ammoRow, weaponRow) // → boolean
 export function gearClass(row)          // → 'melee'|'ranged'|'magic'|null, by the row's offensive bonuses
 // magic = offensive.magic + 10 × bonuses.magic_str, the field as equipment.json holds it (50 for 5%).
-export const LABEL_HINT_IGNORE // ["akkha's shadow"]: phrases taken out of a label before its words are read (D28)
+export const LABEL_HINT_IGNORE // ["akkha's shadow"], frozen: phrases taken out of a label before its words are read (D28)
+export function listedWeaponRows(variant, index) // → [equipment.json row]
+// The rows of the weapons that the `weapon` and `twoHanded` lists of a Variant name: for every alternative
+// whose ref is an item or a group with slotOk, index.equipmentFor(id) of each id of ref.itemIds that is worn
+// as a weapon, each row once, in the order of the lists. [] for a variant without a gear table. It is the
+// second argument of labelHint; selection (task 11) calls it, so that the app and the pinned tables agree.
 export function labelHint(variant, weaponRows) // → { label: string, test: (row) => boolean } | null   (§8.4)
+// variant: only tabLabel and style are read. weaponRows: from listedWeaponRows(variant, index).
+// The words of the table of §8.4 are whole words ("Chinchompas" is not the word chinchompa). The rule of the
+// first word reads the names of weaponRows (equipment.json names) and accepts every row of that name; a word
+// counts from six letters on, apostrophes not counted ("dharok's" has seven, "dinh's" five). A typographic
+// apostrophe in a label is read as a plain one. test(row) is false for a row that is none. label is the
+// variant's style or tabLabel as it was given. null also when weaponRows is no list or empty.
 
 // src/shared/setup/fill.js
 export function buildWeaponOrder(tables, resolveIds) // → WeaponOrder (holds a Map)
-// tables: [{ weapon: [cellHtml], twoHanded: [cellHtml] }] for every gear table; resolveIds(wikiName) → [int]
+// tables: [{ weapon: [cellHtml], twoHanded: [cellHtml] }] for every gear table: the bucket's `weapon` and `2h`
+//   lists. A list that is missing or is no list is none.
+// resolveIds(wikiName) → [int]: the ids of a name that is ONE item; [] for a group and for a name that is no
+//   item, which are then no weapon of the order. The app (task 16) and the tests give it
+//   (name) => { const ref = resolveName(index, groups, name, 'weapon'); return ref.kind === 'item' ? ref.itemIds : []; }
 // WeaponOrder { compare(aId, bId) → { shared: int, aAbove: int, bAbove: int } }
-// A weapon's position in a list is its best (row, tier) over all parts of the cells (D21).
+// A weapon's position in a list is its best (row, tier) over all parts of the cells (D21). Every alternative
+// that parseBucketCell reads counts, also one that is named by a plain link. A weapon is known by the smallest
+// id of its name; compare answers for every id of the name, and gives zeros for an id that no list names and
+// for a weapon with itself. An id that two names claim goes with the smaller weapon.
 export function resolveStaffOrder(poweredStaffOrder, index) // → { order: [[int]], wildernessFirst: [int] }
-// Names are equipment.json names, resolved with index.equipmentIdsOfName.
-export function weaponIndex(row, ammoRangedStr) // → number, the I of §8.5
+// Names are equipment.json names, resolved with index.equipmentIdsOfName; every id that index.aliasesOf sends
+// to one of them is added (an ornamented trident ranks with the plain one). Ids ascending. A place whose names
+// resolve to nothing stays in `order` as []; a table that is none gives { order: [], wildernessFirst: [] }.
+export function weaponIndex(row, ammoRangedStr) // → number, the I of §8.5; 0 for a row that is none
+// ammoRangedStr counts for a ranged weapon only. A below −64 counts as −64. A magic weapon is worked out like a
+// melee weapon; nothing ranks magic weapons by the index.
+export function bestAmmoStrOf(ownership, index) // → (weaponRow) → int: the env.bestAmmoStr of fillWeapon (D19)
+// For a weapon that takes ammunition: the highest ranged strength among the found ammo-slot items of that
+// kind. For a weapon whose name contains "blowpipe": among the found weapon-slot items whose name ends with
+// " dart" (the Atlatl dart is an ammo-slot item and no dart for a blowpipe). Else 0. "Found" is held in a
+// synced container, whatever the state of the copy.
+export function rankWeapons(rows, env) // → [row], best first
+// The rows that compete, each once: the melee and ranged rows when there is one, else all rows as magic
+// weapons. fillWeapon answers with its first row and the two after it.
 export function fillWeapon(rows, env)
 // → { row, basis: 'wikiOrder'|'index'|'magicOrder', params, others: [row] } | null
-// env: { order: WeaponOrder, staffOrder (from resolveStaffOrder), bestAmmoStr: (weaponRow) → int, wilderness: boolean }
+// rows: equipment.json rows; a row given twice competes once; null without a row.
+// env: { order: WeaponOrder|null, staffOrder (from resolveStaffOrder)|null, bestAmmoStr: (weaponRow) → int,
+//        wilderness: boolean }
+// params are those of the FILL_STAT reason: wikiOrder { other: the name of the next row, lists }; index
+// { cls, a, s, t }, the terms of the pick's index (s with the ammunition, t one tick less for a ranged
+// weapon); magicOrder {}. Of several rows of wildernessFirst the one with the higher magic attack comes first.
 export function fillSlot(slot, rows, env)
-// → { row, metric: string, value: int } | null      env: { cls, weaponRow }
+// → { row, metric: string, value: number } | null
+// env: { cls: 'melee'|'ranged'|'magic'|null, weaponRow: row|null }
+// Only rows whose `slot` is the slot asked for compete. A cls that is none of the three ('mixed', null)
+// compares prayer and the defence bonuses. Without weaponRow a melee row counts by its own best attack type.
+// `value` is the bonus as the game shows it: magic damage in percent (equipment.json holds it in tenths of a
+// percent, so 50 is given as 5), every other bonus as the row holds it.
 
 // src/shared/setup/coverage.js
-export const WEIGHTS         // { weapon: 3, head: 1, body: 1, legs: 1, neck: 1, cape: 1, hands: 1, shield: 1, feet: 0.75, ring: 0.75, ammo: 0.5 }
+export const WEIGHTS         // { weapon: 3, head: 1, body: 1, legs: 1, neck: 1, cape: 1, hands: 1, shield: 1, feet: 0.75, ring: 0.75, ammo: 0.5 }, frozen
 export const Q_FILL = 0.05
 export const SPECIAL_PENALTY = 0.15
-export function q(row, tier) // → max(0.1, 1 − 0.2·(row − 1) − 0.05·(tier − 1))
+export function q(row, tier) // → max(0.1, 1 − 0.2·(row − 1) − 0.05·(tier − 1)), worked out in hundredths: q(5, 1) is 0.2
 export function coverageOf(picks, listedSlots, twoHanded) // → { coverage, filled, listed }
-export function orderVariants(summaries) // → the same summaries, best default first (§8.2)
+// picks: { [wornSlot]: { wikiRow: int|null, wikiTier: int|null } | null }: the `pick` of each SlotBank (5.10).
+//   wikiRow null is a FILL_STAT pick; null or a missing key is an empty slot.
+// listedSlots: the slots the table has a list for. `twoHanded` is read as `weapon`, a slot named twice counts
+//   once, and a name without a weight (`special`) is not counted. A pick in a slot that is not listed is not
+//   counted either.
+export function orderVariants(summaries) // → a new array of the same summary objects, best default first (§8.2)
 ```
 
 ### 5.10 Selection, inventory, setup (tasks 11 and 12)
@@ -2285,32 +2330,32 @@ Added while building, for the rules this task made narrower or found (each fails
 
 **Files**
 - Create: `src/shared/setup/fill.js`, `src/shared/setup/coverage.js`
-- Modify: `src/shared/setup/weapons.js` (adds `labelHint`), `test/shared/setup/data.js` (adds `weaponOrder()`, `staffOrder()`)
+- Modify: `src/shared/setup/weapons.js` (adds `labelHint`, `listedWeaponRows`, `LABEL_HINT_IGNORE`), `test/shared/setup/data.js` (adds `weaponOrder()`, `staffOrder()`, and what the order is built from: `weaponTables()`, the lists of `weapon-lists.json` as `buildWeaponOrder` takes them, and `weaponIds(wikiName)`, its resolver)
 - Test: `test/shared/setup/weapons.test.js`, `test/shared/setup/fill.test.js`, `test/shared/setup/coverage.test.js`
 
 **Interfaces**
-- Consumes: `weaponFacts`, `parseBucketCell`, `resolveName`, `tables.poweredStaffOrder`, `weapon-lists.json`.
-- Produces: `labelHint`, contract 5.9 for `fill.js` and `coverage.js`.
+- Consumes: `weaponFacts`, `ammoKindOf`, `parseBucketCell`, `resolveName`, `createOwnership`, `tables.poweredStaffOrder`, `weapon-lists.json`.
+- Produces: `labelHint`, `listedWeaponRows`, contract 5.9 for `fill.js` (with `bestAmmoStrOf` and `rankWeapons`, which the first version of the contract did not name) and `coverage.js`.
 
 **Behaviour — label hint (§8.4)**
 1. The label words are the lower-case words (`[a-z']+`) of the tab label and the style, read after every phrase of `LABEL_HINT_IGNORE` has been taken out of both (D28). The list holds one phrase, "akkha's shadow": Akkha's Shadow is a monster of the Tombs of Amascut, and the table with that style lists Tumeken's shadow, so the `shadow` rule would call the setup "written for Akkha's shadow" for every account without that staff.
-2. A rule of the §8.4 table matches when its word is among the label words: `crossbow` → category Crossbow; `blowpipe` → name contains "blowpipe"; `bow`, `tbow` or `bowfa` and no word `crossbow` → category Bow; `atlatl` → name contains "atlatl"; `chin`, `chinchompa` → category Chinchompas; `scythe` → category Scythe; `shadow` → Tumeken's shadow; `bulwark` → name contains "bulwark"; `dharok` → Dharok's greataxe. Last rule: for each weapon named in the variant's weapon lists, the first word of its name when it has six letters or more and is among the label words → that weapon.
+2. A rule of the §8.4 table matches when its word is among the label words: `crossbow` → category Crossbow; `blowpipe` → name contains "blowpipe"; `bow`, `tbow` or `bowfa` and no word `crossbow` → category Bow; `atlatl` → name contains "atlatl"; `chin`, `chinchompa` → category Chinchompas; `scythe` → category Scythe; `shadow` → Tumeken's shadow; `bulwark` → name contains "bulwark"; `dharok` → Dharok's greataxe. Last rule: for each weapon named in the variant's weapon lists, the first word of its name when it has six letters or more and is among the label words → that weapon. The words are whole words, so the label "Chinchompas" (one table, on Kree'arra/Strategies, which lists nothing but chinchompas) is not the word `chinchompa`. Letters are counted without the apostrophe. "That weapon" is every row of `weaponRows` that has the weapon's `equipment.json` name, whatever its version.
 3. `test(row)` is true when any matching rule accepts the row. `label` is the style when a matching word came from it, else the tab label.
-4. The hint is `null` when no rule matches, and when no weapon of the variant's `weapon` and `twoHanded` lists passes `test`.
+4. The hint is `null` when no rule matches, and when no weapon of the variant's `weapon` and `twoHanded` lists passes `test`. Those weapons are the `weaponRows` the caller passes: `listedWeaponRows(variant, index)`, the equipment rows of every id of every alternative of the two lists that is an item or a group with `slotOk`.
 
 **Behaviour — FILL_STAT (§8.5, D19)**
-5. `buildWeaponOrder`: each `weapon` list and each `twoHanded` list of each table is one list. A weapon's position in a list is its best (row, tier) over **all parts** of the cells (D21): this is the amendment's method, the one that gives its five powered-staff counts exactly. (Selection walks the first part of a cell; the count does not, because a staff that the wiki lists as the second part of a switch cell is still placed by the wiki in that row.) A weapon is identified by the smallest id of its resolved ids; groups and names that resolve to nothing are skipped. For two weapons in one list, `shared` goes up by one and the one with the lower (row, tier) goes up in `above`; equal positions add to `shared` only. `compare(a, b)` answers for any two ids by their identities and gives zeros for an unknown pair.
+5. `buildWeaponOrder`: each `weapon` list and each `twoHanded` list of each table is one list. A weapon's position in a list is its best (row, tier) over **all parts** of the cells (D21): this is the amendment's method. (Selection walks the first part of a cell; the count does not, because a staff that the wiki lists as the second part of a switch cell is still placed by the wiki in that row.) Every alternative that `parseBucketCell` reads counts, also one that is named by a plain link (task 6 rule 10); the amendment's own count read the pictures of a cell only, which is why one of its five figures is 3 lower than the app's (see the test). A weapon is identified by the smallest id of its resolved ids; groups and names that resolve to nothing are skipped (the resolver answers `[]` for them). For two weapons in one list, `shared` goes up by one and the one with the lower (row, tier) goes up in `above`; equal positions add to `shared` only. `compare(a, b)` answers for any two ids by their identities and gives zeros for an unknown pair.
 6. `weaponIndex(row, ammoRangedStr)`: `I = (S + 64) × √(A + 64) / T`. Melee: A is the highest of stab, slash, crush; S the strength bonus; T the speed. Ranged: A the ranged attack; S the ranged strength plus `ammoRangedStr`; T the speed minus 1. T below 1 counts as 1.
-7. (D19) `env.bestAmmoStr(weaponRow)`: for a weapon that takes ammunition, the highest ranged strength among found ammo-slot items of that kind; for a weapon whose name contains "blowpipe", the highest ranged strength among found items whose name ends with " dart"; otherwise 0.
+7. (D19) `env.bestAmmoStr(weaponRow)`, made by `bestAmmoStrOf(ownership, index)`: for a weapon that takes ammunition, the highest ranged strength among found ammo-slot items of that kind; for a weapon whose name contains "blowpipe", the highest ranged strength among found weapon-slot items whose name ends with " dart" (a dart is a thrown weapon; the Atlatl dart is an ammo-slot item and is not one); otherwise 0.
 8. `fillWeapon(rows, env)`, rows being the found candidates the caller already filtered:
    - If any row is melee or ranged, only those compete. A beats B when `compare` says they share at least three lists and A is above B more often than B above A; when they share fewer than three lists or are level, A beats B when its index is higher. The winner is the row that beats the most others; ties go to the higher index, then the lower id. `basis` is `wikiOrder` when the winner beats the runner-up through the list count (params `other` = the runner-up's name, `lists` = how often the winner is above it) and `index` otherwise (params `cls`, `a`, `s`, `t` of the winner). With one candidate the basis is `index`.
-   - Otherwise the rows are magic weapons: first those of `wildernessFirst` when `env.wilderness`; then by rank in the powered-staff order; then other rows of category Powered Staff by magic attack; then the rest by magic damage, then magic attack; ties to the lower id. `basis` is `magicOrder`.
-   - `others` are the next two rows by the same ranking.
-9. `fillSlot(slot, rows, env)` compares rows by, for `env.cls` melee: strength bonus, the attack bonus of the picked weapon's best melee type, prayer, the sum of the defence bonuses; ranged: ranged strength, ranged attack, prayer, defences; magic: magic damage, magic attack, prayer, defences; no class: prayer, defences. It returns `null` when the best row has no value above 0 in any of them. `metric` names the first component in which the best row is above 0 ("strength bonus", "ranged strength", "magic damage", "attack bonus", "ranged attack", "magic attack", "prayer bonus", "defence"), `value` its value.
+   - Otherwise the rows are magic weapons: first those of `wildernessFirst` when `env.wilderness` (the higher magic attack first); then by rank in the powered-staff order; then other rows of category Powered Staff by magic attack; then the rest by magic damage, then magic attack; ties to the lower id. `basis` is `magicOrder`.
+   - `others` are the next two rows by the same ranking. `rankWeapons(rows, env)` gives the whole ranking; `fillWeapon` is its head.
+9. `fillSlot(slot, rows, env)` compares the rows that are worn in `slot` by, for `env.cls` melee: strength bonus, the attack bonus of the picked weapon's best melee type (each row's own best type when no weapon is picked), prayer, the sum of the defence bonuses; ranged: ranged strength, ranged attack, prayer, defences; magic: magic damage, magic attack, prayer, defences; no class: prayer, defences. Ties go to the lower id. It returns `null` when the best row has no value above 0 in any of them. `metric` names the first component in which the best row is above 0 ("strength bonus", "ranged strength", "magic damage", "attack bonus", "ranged attack", "magic attack", "prayer bonus", "defence"), `value` its value as the game shows it: `equipment.json` holds magic damage in tenths of a percent, so an Occult necklace's 50 is given as 5.
 
 **Behaviour — coverage (§8.2)**
 10. `q`, `WEIGHTS`, `Q_FILL`, `SPECIAL_PENALTY` as in 5.9; these four are the only place the numbers stand.
-11. `coverageOf(picks, listedSlots, twoHanded)`: `listedSlots` are the worn slots the table has a list for (`weapon` when it has a `weapon` or a `twoHanded` list); `shield` is left out when `twoHanded`. `coverage = Σ w·value / Σ w`, where a wiki pick's value is `q(row, tier)`, a fill pick's is `Q_FILL`, an empty slot's is 0. `filled` counts wiki picks; `listed` the slots counted. No listed slot → coverage 0.
+11. `coverageOf(picks, listedSlots, twoHanded)`: `picks` is `{ [wornSlot]: pick | null }` with the `pick` of each `SlotBank` (`wikiRow` `null` for a fill). `listedSlots` are the worn slots the table has a list for (`weapon` when it has a `weapon` or a `twoHanded` list; the name `twoHanded` is read as `weapon`); `shield` is left out when `twoHanded`. `coverage = Σ w·value / Σ w`, where a wiki pick's value is `q(row, tier)`, a fill pick's is `Q_FILL`, an empty slot's is 0. `filled` counts wiki picks; `listed` the slots counted. No listed slot → coverage 0.
 12. `orderVariants(summaries)` sorts the summaries of kind `table`: those with a requirement that is `unmet` after all others; then by `coverage − SPECIAL_PENALTY·special` descending; then by the weapon's wiki row ascending (a fill or no weapon last); then by wiki order. Summaries of kind `example` follow in wiki order. With `coverage: null` everywhere (bank unknown) the order is: requirement not unmet first, not special first, wiki order.
 
 **Tests to write first**
@@ -2345,13 +2390,15 @@ Added while building, for the rules this task made narrower or found (each fails
   | Chaos Temple (church)/Strategies | Dinh's bulwark | Dinh's bulwark |
 
   The reference script matched names against `equipment.json` names, not through the item index, so the implementation may differ by an entry. Every difference from this table is named in the task report with the rule that caused it, and the list the test pins is the one a person has looked at: a new entry is a table where a false `LABEL_MISMATCH` could appear.
+
+  Measured with the implementation in task 10 (names through the item index, rows from `listedWeaponRows`): the same 20 tables, no difference. On 18 of them every listed weapon is one the label asks for, so the hint changes nothing there. It rejects a listed weapon on two: Hunter training "Dinh's bulwark (low-risk)" (Magic shortbow) and Vorkath/Strategies "Ranged (crossbow)" (Toxic blowpipe, Bow of Faerdhinen).
 - `weaponIndex: the ten figures of §8.5` — rounded to one decimal: Abyssal whip 441.0; Osmumten's fang 434.2; Zamorakian hasta 424.2; Dragon scimitar 372.0; Dharok's greataxe 312.0; Dragon dagger 265.1; Granite maul 246.0; Toxic blowpipe with 26 (rune dart) 533.2; Magic shortbow (i) with 55 (amethyst arrow) 467.7; Rune crossbow with 100 (broad bolts) 407.0. Add the names to `setup-extra-names.json` and re-cut if a row is missing.
-- `weaponOrder: reproduces the powered-staff counts of §8.5` — pinned exactly, on the frozen `weapon-lists.json`: Tumeken's shadow above Eye of Ayak 25 to 3 (41 shared lists); Eye of Ayak above Sanguinesti staff 42 to 0 (45 shared); Sanguinesti staff above Trident of the swamp 32 to 0 (46 shared); Trident of the swamp above Trident of the seas 24 to 1 (26 shared); Trident of the seas above Warped sceptre 15 to 0 (15 shared). These are the amendment's own figures, and they were reproduced on the 477 saved bucket rows on 2026-10-13 by counting all parts of a cell. No tolerance applies to the fixture. A tolerance of 3 per count, with the direction unchanged, applies only to the same check in the dry run, which runs on whatever copy of the data it is given (task 19). If the fixture does not give these figures, stop and report (constraint 27).
+- `weaponOrder: reproduces the powered-staff counts of §8.5` — pinned exactly, on the frozen `weapon-lists.json`, in two readings. (a) Counting the pictures of a cell, as the amendment did (the test takes the plain links out of the cells): Tumeken's shadow above Eye of Ayak 25 to 3 (41 shared lists); Eye of Ayak above Sanguinesti staff 42 to 0 (45 shared); Sanguinesti staff above Trident of the swamp 32 to 0 (46 shared); Trident of the swamp above Trident of the seas 24 to 1 (26 shared); Trident of the seas above Warped sceptre 15 to 0 (15 shared). These are the amendment's own figures. (b) The order the app builds (`weaponOrder()`), which reads every alternative of `parseBucketCell`: 25 to 3 (41), 42 to 0 (45), **35 to 0 (49)**, 24 to 1 (**29**), 15 to 0 (15). The difference is three cells that name the Trident of the Swamp by a plain link next to the Trident of the Seas (`…Trident of the Seas]]/[[Trident of the Swamp|swamp]]`: row 4 of Rune dragon "Magic", row 3 of Adamant dragon "Magic", row 4 of Frost dragon "Magic"); each of the three lists places a Sanguinesti staff above the two tridents (a row above on the first two pages, a tier earlier in the same row on the third), and in each the two tridents stand in the same tier. Measured in task 10; the first version of this line expected (a) from the app's order, which held only for the reference tokenizer (it lost such links, task 6). No tolerance applies to the fixture. In the dry run (task 19), which runs on whatever copy of the data it is given, the figures to compare with are those of (b), with a tolerance of 3 per count and the direction unchanged.
 - `weaponOrder: counts a weapon that stands in a later part of a cell` — a synthetic list whose row 1 is "A + B" and whose row 2 is "C": B is above C once. (With first parts only, the five counts above come out as 24 to 2, 37 to 0, 30 to 0, 23 to 1 and 14 to 0.)
 - `weaponOrder: an unknown pair shares nothing`.
 - `fillWeapon: one candidate is chosen by the index`.
 - `fillWeapon: the wiki order decides between weapons that share three lists` — pin `compare` for Abyssal whip and Dragon scimitar from the fixture, and the basis that follows.
-- `fillWeapon: the ranking of the mid bank's weapons` and `… of the late bank's weapons` — pin the full order of the found melee and ranged weapons of each bank as the function gives it, with the pair counts that decided it in comments. These two lists are judgement material (§21): put them in the task report.
+- `fillWeapon: the ranking of the mid bank's weapons` and `… of the late bank's weapons` — pin the full order of the found melee and ranged weapons of each bank as the function gives it, with the pair counts that decided it in comments. These two lists are judgement material (§21): put them in the task report. As measured in task 10 (the tests also pin the order within each combat class, which is what selection asks for). Mid, all nine: Toxic blowpipe, Magic shortbow (i), Abyssal whip, Rune crossbow, Dragon scimitar, Rune dart, Dharok's greataxe, Dragon dagger, Granite maul; ranged only: Toxic blowpipe, Rune crossbow, Magic shortbow (i), Rune dart. Late, all seventeen: Bow of Faerdhinen, Dragon hunter crossbow, Bandos godsword, Scythe of Vitur, Dragon hunter lance, Ghrazi rapier, Voidwaker, Toxic blowpipe, Twisted bow, Osmumten's fang, Abyssal whip, Emberlight, Dragon claws, Dragon warhammer, Arclight, Dragon pickaxe, Crystal axe; ranged only: Twisted bow, Toxic blowpipe, Dragon hunter crossbow, Bow of Faerdhinen; melee only: Bandos godsword, Scythe of Vitur, Dragon hunter lance, Ghrazi rapier, Osmumten's fang, Voidwaker, Emberlight, Abyssal whip, Dragon claws, Dragon warhammer, Arclight, Dragon pickaxe, Crystal axe. Two results a person should look at: over both classes the Bow of Faerdhinen comes first although every other ranged weapon beats it on the wiki's lists (its index beats all thirteen melee weapons), and among the melee weapons the Bandos godsword comes before the Scythe of Vitur (the wiki's weapon lists do not name the godsword, so only its index speaks, and both beat eleven others).
 - `fillWeapon: magic weapons compete only when no melee or ranged weapon is found` and `… follow the powered-staff order` — Tumeken's shadow before Sanguinesti staff before Trident of the seas.
 - `fillWeapon: a Wilderness sceptre comes first only when env.wilderness`.
 - `fillWeapon: others are the next two`.
@@ -2423,7 +2470,7 @@ Added while building, for the rules this task made narrower or found (each fails
 *Step 3.* Not built in this stage (D6).
 
 *Step 4 — weapon.*
-1. Compute the label hint from the variant and the rows of its weapon candidates.
+1. Compute the label hint from the variant and the rows of its weapon candidates: `labelHint(variant, listedWeaponRows(variant, ctx.index))` (task 10, contract 5.9).
 2. Merge the `weapon` and `twoHanded` lists: by row, then tier, then written order; at equal row and tier a `weapon` entry comes first.
 3. Walk the merged order with the judging function.
 4. Let `one` be the first passing alternative whose found item is one-handed and `two` the first whose found item is two-handed (the item decides, not the list). If only one exists, it is the pick. If both exist and their (row, tier) differ, the lower wins. If they are equal, `one` wins when the shield list has an alternative that passes the judging function, else `two`; the pick gets the detail `TWO_HANDED_CHOICE { other, rule }`.
@@ -2432,7 +2479,7 @@ Added while building, for the rules this task made narrower or found (each fails
 *Step 5 — no listed weapon.* Candidates are the ids of `ownership.weapons()` that are not broken, not marked, pass the conditions of `rowsOf(id)`, and whose class equals the variant's class (every class for `mixed` and `null`). Two kinds of ids are never candidates (D27):
 - an id that any alternative of the variant's `weapon` or `twoHanded` list resolves to (`ref.itemIds`). Such an item is on the wiki's list and was passed over there for a stated reason; picking it again as a fill would say "Not on the wiki's list for this setup" about an item that is on it;
 - a piece of a set that is off (incomplete, or complete and not kept in step 2).
-With a hint, only rows the hint accepts compete when at least one does. `fillWeapon` picks; the reason is `FILL_STAT` with the basis and params it returns, plus `OTHER_CANDIDATES { items }` when it names others. No candidate → `KEEP_EMPTY { why: 'noneFound' }`.
+With a hint, only rows the hint accepts compete when at least one does. `fillWeapon` picks, with `env = { order: ctx.weaponOrder, staffOrder: ctx.staffOrder, bestAmmoStr: bestAmmoStrOf(ctx.ownership, ctx.index), wilderness: call.wilderness }` (task 10); the reason is `FILL_STAT` with the basis and params it returns, plus `OTHER_CANDIDATES { items }` when it names others. No candidate → `KEEP_EMPTY { why: 'noneFound' }`.
 
 *Label mismatch (§8.4).* When a hint is on and neither step 4 nor step 5 found a weapon the hint accepts, the hint is dropped, the note `LABEL_MISMATCH { label }` is added, and steps 4 and 5 run again without it.
 
@@ -3376,7 +3423,7 @@ An independent review raised 26 findings against the first version of this plan.
 
 | # | Finding | Checked how | Where it landed |
 | --- | --- | --- | --- |
-| 1 | The weapon order over first parts misses the amendment's counts | Recounted: first parts give 24-2, 37-0, 30-0, 23-1, 14-0; all parts give the amendment's 25-3, 42-0, 32-0, 24-1, 15-0 exactly | D21; task 10 behaviour 5 and its test, pinned exactly |
+| 1 | The weapon order over first parts misses the amendment's counts | Recounted: first parts give 24-2, 37-0, 30-0, 23-1, 14-0; all parts give the amendment's 25-3, 42-0, 32-0, 24-1, 15-0 exactly (when the pictures of a cell are counted; the app's parser reads three plain links more and gives 35-0 for the third, see task 10) | D21; task 10 behaviour 5 and its test, pinned exactly in both readings |
 | 2 | `variantReason` throws or lies with an unknown bank, for examples and for a variant asked for by id | Contract 5.3 against 5.10: `reason()` rejects `null` parameters | D22; 5.10; task 11 "Setup level"; tasks 12, 16, 17 tests |
 | 3 | An unknown bank marks 28 inventory cells "not found" | Task 12 behaviour 8 against §1 principle 3 | D23; 5.10 `InventoryResult`; task 12 rule 1a; R6; task 17 rule 5a |
 | 4 | A partial item index makes every supply look missing | §3.3 "Failure"; the mapping has only dosed names | D23; task 4 behaviour 5; task 12 rule 1a and 9; task 15 rule 12; task 16 rule 10; R7 |

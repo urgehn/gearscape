@@ -2,6 +2,8 @@
 // a weapon, whether it takes both hands, which ammunition it fires, and the class of any piece
 // of gear by its offensive bonuses. A row that is missing answers like a weapon nothing is
 // known about: melee, one hand, no ammunition.
+//
+// And the label hint (8.4): what the label of a setup says about the weapon it is written for.
 
 const RANGED_CATEGORIES = new Set(['Bow', 'Crossbow', 'Thrown', 'Chinchompas', 'Salamander']);
 const STAFF_CATEGORIES = new Set(['Staff', 'Powered Staff', 'Bladed Staff']);
@@ -79,4 +81,98 @@ export function gearClass(row) {
   ];
   const [cls, score] = scores.reduce((best, entry) => (entry[1] > best[1] ? entry : best));
   return score > 0 ? cls : null;
+}
+
+// Phrases taken out of a label before its words are read. Akkha's Shadow is a monster of the
+// Tombs of Amascut; the table with that style lists Tumeken's shadow, and the `shadow` rule
+// would take the setup for one that was written for that staff.
+export const LABEL_HINT_IGNORE = Object.freeze(["akkha's shadow"]);
+
+// The table of 8.4: a word of the label, and the weapons a label with that word asks for.
+const inCategory = (category) => (row) => row.category === category;
+const nameHas = (part) => (row) => lowerName(row).includes(part);
+const isNamed = (name) => (row) => lowerName(row) === name;
+const HINT_RULES = [
+  { words: ['crossbow'], accepts: inCategory('Crossbow') },
+  { words: ['blowpipe'], accepts: nameHas('blowpipe') },
+  // "Ranged (crossbow)" is no bow setup: the word crossbow switches this rule off.
+  { words: ['bow', 'tbow', 'bowfa'], unless: 'crossbow', accepts: inCategory('Bow') },
+  { words: ['atlatl'], accepts: nameHas('atlatl') },
+  { words: ['chin', 'chinchompa'], accepts: inCategory('Chinchompas') },
+  { words: ['scythe'], accepts: inCategory('Scythe') },
+  { words: ['shadow'], accepts: isNamed("tumeken's shadow") },
+  { words: ['bulwark'], accepts: nameHas('bulwark') },
+  { words: ['dharok'], accepts: isNamed("dharok's greataxe") },
+];
+// The first word of a listed weapon's name is a hint of its own from this many letters on
+// ("Scythe", "Hallowfell", "Dharok's"); "Toxic" and "Magic" are too short to be one.
+const NAME_WORD_LETTERS = 6;
+
+const WORD = /[a-z']+/g;
+const letters = (word) => word.replaceAll("'", '').length;
+
+// The words of a label, in lower case, without the phrases that mean something else. The wiki
+// writes an apostrophe either way.
+function labelWords(label) {
+  if (typeof label !== 'string') return [];
+  let text = label.toLowerCase().replaceAll('\u2019', "'");
+  for (const phrase of LABEL_HINT_IGNORE) text = text.replaceAll(phrase, ' ');
+  return text.match(WORD) ?? [];
+}
+
+// The equipment rows of the weapons that the `weapon` and `twoHanded` lists of a variant name:
+// for every alternative that is an item or a group of that slot, the row of each of its ids,
+// each row once, in the order of the lists. This is what labelHint() is given.
+// variant: a Variant of an Activity (its alternatives carry `ref`). index: the wiki item index.
+export function listedWeaponRows(variant, index) {
+  const rows = new Map();
+  for (const slot of ['weapon', 'twoHanded']) {
+    const cells = variant?.gear?.slots?.[slot];
+    for (const cell of Array.isArray(cells) ? cells : []) {
+      for (const { ref } of cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts))) {
+        if (!ref || ref.kind === 'text' || !ref.slotOk) continue;
+        for (const id of ref.itemIds) {
+          const row = index.equipmentFor(id);
+          if (row?.slot === 'weapon' && !rows.has(row.id)) rows.set(row.id, row);
+        }
+      }
+    }
+  }
+  return [...rows.values()];
+}
+
+// Amendment 8.4. variant: { tabLabel, style }. weaponRows: the equipment rows of the weapons
+// its weapon lists name, from listedWeaponRows().
+// → { label, test(row) → boolean }, or null. `test` says whether a weapon is one the label
+// asks for: a rule of the table whose word is in the tab label or the style accepts it, or its
+// name is that of a listed weapon whose first word is in them. `label` is the style when one
+// of those words came from it, else the tab label. null when no word of the labels says
+// anything about a weapon, and when none of the listed weapons is one the label asks for: the
+// hint then has nothing to choose among.
+export function labelHint(variant, weaponRows) {
+  const rows = (Array.isArray(weaponRows) ? weaponRows : []).filter((row) => row !== null && typeof row === 'object');
+  const tabWords = new Set(labelWords(variant?.tabLabel));
+  const styleWords = new Set(labelWords(variant?.style));
+  const inLabels = (word) => tabWords.has(word) || styleWords.has(word);
+
+  const accepting = [];
+  let fromStyle = false;
+  const add = (words, accepts) => {
+    accepting.push(accepts);
+    fromStyle ||= words.some((word) => styleWords.has(word));
+  };
+
+  for (const rule of HINT_RULES) {
+    const words = rule.words.filter(inLabels);
+    if (words.length > 0 && !(rule.unless && inLabels(rule.unless))) add(words, rule.accepts);
+  }
+  for (const name of new Set(rows.map(lowerName))) {
+    const [word = ''] = name.match(WORD) ?? [];
+    if (letters(word) >= NAME_WORD_LETTERS && inLabels(word)) add([word], isNamed(name));
+  }
+  if (accepting.length === 0) return null;
+
+  const test = (row) => row !== null && typeof row === 'object' && accepting.some((accepts) => accepts(row));
+  if (!rows.some(test)) return null;
+  return { label: fromStyle ? variant.style : variant.tabLabel, test };
 }

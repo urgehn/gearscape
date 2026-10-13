@@ -1,9 +1,21 @@
 // Weapon facts (amendment 8.5 and 8.6): the combat class of a weapon, whether it takes both
-// hands, which ammunition it fires, and the class of any piece of gear by its bonuses. The
+// hands, which ammunition it fires, and the class of any piece of gear by its bonuses. And the
+// label hint (8.4): what the label of a setup says about the weapon it is written for. The
 // rows are those of the equipment slice; a row no slice holds is written inline.
 import { describe, expect, it } from 'vitest';
-import { ammoFits, ammoKindOf, gearClass, weaponFacts } from '../../../src/shared/setup/weapons.js';
-import { equipment } from './data.js';
+import { resolveName } from '../../../src/shared/items/wikiIndex.js';
+import { parseBucketCell } from '../../../src/shared/setup/gearCell.js';
+import {
+  LABEL_HINT_IGNORE,
+  ammoFits,
+  ammoKindOf,
+  gearClass,
+  labelHint,
+  listedWeaponRows,
+  weaponFacts,
+} from '../../../src/shared/setup/weapons.js';
+import { plainText } from '../../../src/shared/setup/wikitext.js';
+import { activity, equipment, groups, index, syntheticActivity, weaponLists } from './data.js';
 
 // The row of an id, or of a name with one version.
 const row = (id) => {
@@ -200,5 +212,272 @@ describe('gearClass', () => {
     expect(gearClass({ offensive: { stab: 10, slash: 2, crush: 1, ranged: 13 }, bonuses: { str: 4 } })).toBe('melee');
     expect(gearClass({ offensive: { stab: 10, ranged: 13 }, bonuses: { str: 2, ranged_str: 0 } })).toBe('ranged');
     expect(gearClass({ offensive: { stab: 10 }, bonuses: { str: 2, ranged_str: 13 } })).toBe('ranged');
+  });
+});
+
+const DRAGON_HUNTER_CROSSBOW = 21012;
+const ARMADYL_CROSSBOW = 11785;
+const BOW_OF_FAERDHINEN = 25865;
+const TWISTED_BOW = 20997;
+const SCYTHE_OF_VITUR = 22325;
+const TUMEKENS_SHADOW = 27275;
+const EYE_OF_AYAK = 31113;
+const OSMUMTENS_FANG = 26219;
+
+// The one table variant of a hand-written gear table with these weapon rows and labels.
+const written = (weapon, labels) => syntheticActivity({ weapon }, labels).variants[0];
+// The hint of a variant, asked the way selection asks it.
+const hintOf = (variant) => labelHint(variant, listedWeaponRows(variant, index()));
+
+// A variant made of one entry of weapon-lists.json: its labels, and its two lists with every
+// name resolved the way buildActivity() resolves the names of a gear table.
+function listVariant(entry) {
+  const cellsOf = (cells, slot) => cells.map((cellHtml, i) => ({
+    row: i + 1,
+    parts: parseBucketCell(cellHtml).parts.map((part) => ({
+      tiers: part.tiers.map((tier) => ({
+        alts: tier.alts.map((alt) => ({ wikiName: alt.wikiName, ref: resolveName(index(), groups(), alt.wikiName, slot) })),
+      })),
+    })),
+  }));
+  return {
+    tabLabel: entry.tabLabel,
+    // The bucket's style still holds a wiki link on eight tables; a variant has it as plain text.
+    style: plainText(entry.style ?? '') || null,
+    gear: { slots: { weapon: cellsOf(entry.weapon, 'weapon'), twoHanded: cellsOf(entry['2h'], 'twoHanded') } },
+  };
+}
+
+describe('listedWeaponRows', () => {
+  const vorkath = () => activity('Vorkath/Strategies').variants.find((variant) => variant.style === 'Ranged (crossbow)');
+
+  it('gives the equipment rows of the weapons the two weapon lists name, each once', () => {
+    const rows = listedWeaponRows(vorkath(), index());
+
+    // The list: Dragon hunter crossbow, Toxic blowpipe, Bow of Faerdhinen, Armadyl crossbow /
+    // Dragon crossbow, Rune crossbow. Every version of each is a row: the blowpipe charged and
+    // empty, the bow charged and inactive.
+    expect([...new Set(rows.map((entry) => entry.name))].sort()).toEqual([
+      'Armadyl crossbow',
+      'Bow of Faerdhinen',
+      'Dragon crossbow',
+      'Dragon hunter crossbow',
+      'Rune crossbow',
+      'Toxic blowpipe',
+    ]);
+    expect(new Set(rows.map((entry) => entry.id)).size).toBe(rows.length);
+    for (const entry of rows) {
+      expect(entry.slot).toBe('weapon');
+      expect(index().equipmentRow(entry.id)).toBe(entry);
+    }
+    expect(rows.map((entry) => entry.id)).toContain(TOXIC_BLOWPIPE);
+    expect(rows.map((entry) => entry.id)).toContain(12924); // the empty blowpipe
+  });
+
+  it('reads the weapon list and the two-handed list', () => {
+    const variant = syntheticActivity({ weapon: ['Abyssal whip'], twoHanded: ['Scythe of vitur'] }).variants[0];
+    const ids = listedWeaponRows(variant, index()).map((entry) => entry.id);
+
+    expect(ids).toContain(ABYSSAL_WHIP);
+    expect(ids).toContain(SCYTHE_OF_VITUR);
+  });
+
+  it('leaves out a name that is no item and an item that is no weapon', () => {
+    // "Powered staff" is no item and no group, and the ward is worn as a shield.
+    const variant = written(['Powered staff', 'Dragonfire ward', 'Abyssal whip + Rune crossbow']);
+
+    expect(listedWeaponRows(variant, index()).map((entry) => entry.id)).toEqual([ABYSSAL_WHIP, RUNE_CROSSBOW]);
+  });
+
+  it('is empty for a variant without a gear table', () => {
+    expect(listedWeaponRows({ gear: null }, index())).toEqual([]);
+    expect(listedWeaponRows(null, index())).toEqual([]);
+    expect(listedWeaponRows({ gear: { slots: {} } }, index())).toEqual([]);
+  });
+});
+
+describe('labelHint', () => {
+  it('Vorkath "Ranged (crossbow)"', () => {
+    const variant = activity('Vorkath/Strategies').variants.find((entry) => entry.style === 'Ranged (crossbow)');
+    expect(variant.tabLabel).toBe('Ranged');
+    const hint = hintOf(variant);
+
+    expect(hint).not.toBeNull();
+    // The word came from the style, not from the tab label "Ranged".
+    expect(hint.label).toBe('Ranged (crossbow)');
+    expect(hint.test(row(RUNE_CROSSBOW))).toBe(true);
+    expect(hint.test(row(DRAGON_HUNTER_CROSSBOW))).toBe(true);
+    expect(hint.test(row(ARMADYL_CROSSBOW))).toBe(true);
+    expect(hint.test(row(TOXIC_BLOWPIPE))).toBe(false);
+    expect(hint.test(row(BOW_OF_FAERDHINEN))).toBe(false);
+    // The other Vorkath table, "Melee", says nothing about a weapon.
+    const melee = activity('Vorkath/Strategies').variants.find((entry) => entry.style === 'Melee');
+    expect(hintOf(melee)).toBeNull();
+  });
+
+  it('"bow" does not match when the label says crossbow', () => {
+    const weapons = ['Twisted bow', 'Rune crossbow', 'Toxic blowpipe'];
+
+    const crossbow = hintOf(written(weapons, { style: 'Ranged (crossbow)' }));
+    expect(crossbow.test(row(RUNE_CROSSBOW))).toBe(true);
+    expect(crossbow.test(row(TWISTED_BOW))).toBe(false);
+
+    const bow = hintOf(written(weapons, { style: 'Ranged (bow)' }));
+    expect(bow.test(row(TWISTED_BOW))).toBe(true);
+    expect(bow.test(row(RUNE_CROSSBOW))).toBe(false);
+    expect(bow.test(row(TOXIC_BLOWPIPE))).toBe(false);
+
+    // A label that says both is a crossbow label: the word "crossbow" switches the bow rule off.
+    const both = hintOf(written(weapons, { tabLabel: 'Bow', style: 'Crossbow' }));
+    expect(both.test(row(RUNE_CROSSBOW))).toBe(true);
+    expect(both.test(row(TWISTED_BOW))).toBe(false);
+
+    // "Tbow" and "Bowfa" are words of the bow rule.
+    for (const style of ['Tbow', 'Bowfa', 'TBOW / BOWFA']) {
+      const hint = hintOf(written(weapons, { style }));
+      expect(hint.test(row(TWISTED_BOW)), style).toBe(true);
+      expect(hint.test(row(BOW_OF_FAERDHINEN)), style).toBe(true);
+      expect(hint.test(row(RUNE_CROSSBOW)), style).toBe(false);
+    }
+  });
+
+  it('the first long word of a listed weapon', () => {
+    const hint = hintOf(written(['Scythe of vitur', 'Abyssal whip'], { tabLabel: 'Scythe' }));
+
+    expect(hint.label).toBe('Scythe');
+    expect(hint.test(row(SCYTHE_OF_VITUR))).toBe(true);
+    expect(hint.test(row(ABYSSAL_WHIP))).toBe(false);
+
+    // No rule of the table knows the word "osmumten's": only the weapon's own name does.
+    const fang = hintOf(written(["Osmumten's fang", 'Abyssal whip'], { style: "Melee (Osmumten's)" }));
+    expect(fang.label).toBe("Melee (Osmumten's)");
+    expect(fang.test(row(OSMUMTENS_FANG))).toBe(true);
+    expect(fang.test(row(ABYSSAL_WHIP))).toBe(false);
+
+    // Six letters or more: "Toxic" and "Magic" are no hint, or every magic setup would ask for
+    // a Magic shortbow.
+    expect(hintOf(written(['Toxic blowpipe', 'Rune crossbow'], { style: 'Toxic' }))).toBeNull();
+    expect(hintOf(written(['Magic shortbow (i)', 'Rune crossbow'], { style: 'Magic' }))).toBeNull();
+    // Only the first word of the name counts.
+    expect(hintOf(written(['Abyssal whip', 'Dragon scimitar'], { style: 'Scimitar' }))).toBeNull();
+    expect(hintOf(written(['Abyssal whip', 'Dragon scimitar'], { style: 'Abyssal' })).test(row(ABYSSAL_WHIP))).toBe(true);
+  });
+
+  it('is null when no listed weapon matches', () => {
+    expect(hintOf(written(['Abyssal whip', 'Toxic blowpipe'], { style: 'Crossbow' }))).toBeNull();
+    expect(hintOf(written(['Abyssal whip'], { tabLabel: 'Shadow' }))).toBeNull();
+    // A matching weapon the caller knows of is enough, whatever the lists hold.
+    expect(labelHint({ style: 'Crossbow' }, [row(RUNE_CROSSBOW)])).not.toBeNull();
+    expect(labelHint({ style: 'Crossbow' }, [])).toBeNull();
+    expect(labelHint({ style: 'Crossbow' }, null)).toBeNull();
+  });
+
+  it('is null for "Melee"', () => {
+    expect(hintOf(written(['Abyssal whip', 'Dragon scimitar'], { tabLabel: 'Melee', style: 'Melee' }))).toBeNull();
+    expect(hintOf(written(['Abyssal whip'], {}))).toBeNull();
+    expect(labelHint(null, [row(ABYSSAL_WHIP)])).toBeNull();
+    expect(labelHint({}, [row(ABYSSAL_WHIP)])).toBeNull();
+  });
+
+  it('the label is the style when a matching word came from it, else the tab label', () => {
+    const weapons = ['Rune crossbow', 'Toxic blowpipe'];
+
+    expect(hintOf(written(weapons, { tabLabel: 'Crossbow', style: 'Ranged' })).label).toBe('Crossbow');
+    expect(hintOf(written(weapons, { tabLabel: 'Ranged', style: 'Crossbow' })).label).toBe('Crossbow');
+    expect(hintOf(written(weapons, { tabLabel: 'Crossbow & shield', style: 'Crossbow' })).label).toBe('Crossbow');
+    expect(hintOf(written(weapons, { tabLabel: 'Blowpipe', style: 'Crossbow' })).label).toBe('Crossbow');
+    expect(hintOf(written(weapons, { tabLabel: 'Blowpipe', style: null })).label).toBe('Blowpipe');
+  });
+
+  it('accepts what any matching rule accepts', () => {
+    const hint = hintOf(written(['Rune crossbow', 'Toxic blowpipe', 'Twisted bow'], { tabLabel: 'Blowpipe', style: 'Crossbow' }));
+
+    expect(hint.test(row(RUNE_CROSSBOW))).toBe(true);
+    expect(hint.test(row(TOXIC_BLOWPIPE))).toBe(true);
+    expect(hint.test(row(TWISTED_BOW))).toBe(false);
+    expect(hint.test(null)).toBe(false);
+    expect(hint.test({})).toBe(false);
+  });
+
+  it('knows the words of the table of 8.4', () => {
+    // The names of the listed weapons a label asks for, or null when it gives no hint.
+    const accepted = (style, weapons) => {
+      const variant = written(weapons, { style });
+      const hint = hintOf(variant);
+      if (hint === null) return null;
+      return [...new Set(listedWeaponRows(variant, index()).filter(hint.test).map((entry) => entry.name))].sort();
+    };
+    const others = ['Abyssal whip', 'Rune crossbow'];
+
+    expect(accepted('Ranged (Blowpipe)', ['Toxic blowpipe', ...others])).toEqual(['Toxic blowpipe']);
+    // The calculator files the atlatl under Bow; its name is what the rule reads.
+    expect(accepted('Ranged (Atlatl)', ['Eclipse atlatl', 'Twisted bow', ...others])).toEqual(['Eclipse atlatl']);
+    expect(accepted('Chin', ['Black chinchompa', ...others])).toEqual(['Black chinchompa']);
+    expect(accepted('Chinchompa', ['Black chinchompa', ...others])).toEqual(['Black chinchompa']);
+    expect(accepted('Melee (scythe)', ['Scythe of vitur', ...others])).toEqual(['Scythe of Vitur']);
+    expect(accepted('Shadow', ["Tumeken's shadow", ...others])).toEqual(["Tumeken's shadow"]);
+    expect(accepted('Bulwark', ["Dinh's bulwark", ...others])).toEqual(["Dinh's bulwark"]);
+    // Every state of repair of the greataxe is the greataxe.
+    expect(accepted('Dharok', ["Dharok's greataxe", ...others])).toEqual(["Dharok's greataxe"]);
+    // The words are whole words: "bowl" is no bow and "shadowy" no shadow.
+    expect(accepted('Bowl', ['Twisted bow', ...others])).toBeNull();
+    expect(accepted('Shadowy', ["Tumeken's shadow", ...others])).toBeNull();
+  });
+
+  it('"Akkha\'s shadow" gives no hint', () => {
+    const entry = weaponLists().find((list) => list.style === "Akkha's shadow");
+    expect(entry.page_name).toBe('Tombs of Amascut/Strategies');
+    expect(LABEL_HINT_IGNORE).toEqual(["akkha's shadow"]);
+    expect(Object.isFrozen(LABEL_HINT_IGNORE)).toBe(true);
+
+    // Akkha's Shadow is a monster. The list holds Tumeken's shadow in row 1.
+    const variant = listVariant(entry);
+    const rows = listedWeaponRows(variant, index());
+    expect(rows.map((listed) => listed.id)).toContain(TUMEKENS_SHADOW);
+    expect(labelHint(variant, rows)).toBeNull();
+    // The wiki also writes the apostrophe as a typographic one, and in capitals.
+    expect(labelHint({ ...variant, style: 'Akkha\u2019s Shadow' }, rows)).toBeNull();
+
+    // A label that names the staff still asks for it.
+    const staff = labelHint({ ...variant, style: "Tumeken's shadow" }, rows);
+    expect(staff.label).toBe("Tumeken's shadow");
+    expect(rows.filter(staff.test).map((listed) => listed.name)).toEqual(["Tumeken's shadow", "Tumeken's shadow"]);
+    expect(staff.test(row(EYE_OF_AYAK))).toBe(false);
+    // What is left of a label next to the phrase is still read.
+    const withBow = labelHint({ ...variant, style: "Akkha's shadow (bowfa)" }, rows);
+    expect(withBow.test(row(BOW_OF_FAERDHINEN))).toBe(true);
+    expect(withBow.test(row(TUMEKENS_SHADOW))).toBe(false);
+  });
+
+  it('fires on exactly these tables', () => {
+    // Every gear table of the wiki that has a weapon list, in the order of the bucket. A table
+    // that is not here gets no SKIP_LABEL and no LABEL_MISMATCH; one that is here can.
+    const firing = weaponLists()
+      .map((entry) => [entry, listVariant(entry)])
+      .filter(([, variant]) => hintOf(variant) !== null)
+      .map(([entry, variant]) => [entry.page_name, variant.tabLabel, variant.style]);
+
+    expect(firing).toEqual([
+      ['Pay-to-play Prayer training', "Dinh's bulwark", "Dinh's bulwark"],
+      ['Slayer training', 'Melee (Hallowfell)', 'Melee'],
+      ['Hunter training', "Dinh's bulwark (low-risk)", "Dinh's bulwark"],
+      ['TzHaar Fight Cave/Strategies', 'Ranged (Atlatl)', 'Ranged (Atlatl)'],
+      ['King Black Dragon/Strategies', 'Twisted Bow / Bowfa', 'Ranged'],
+      ['King Black Dragon/Strategies', 'Crossbow & shield', 'Crossbow'],
+      ["Kree'arra/Strategies", "Tumeken's Shadow", 'Magic'],
+      ["Kree'arra/Strategies", 'Tbow / Bowfa', 'Tbow / Bowfa'],
+      ['Abyssal Sire/Strategies', "Magic - Tumeken's Shadow", 'Phase 2 Magic'],
+      ['Maniacal monkey/Strategies', 'Melee', 'Melee with Hallowfell'],
+      ['Giant Mole/Strategies', "Melee (Dharok's)", "Dharok's"],
+      ['Vorkath/Strategies', 'Ranged', 'Ranged (crossbow)'],
+      ['Sarachnis/Strategies', "Magic (Tumeken's shadow)", 'Magic'],
+      ['Slayer task/Dust devils', 'Melee (Hallowfell)', 'Melee'],
+      ['Slayer task/Jellies', 'Ranged (Venator bow)', 'Ranged'],
+      ['Adamant dragon/Strategies', "Magic - Tumeken's Shadow", "Magic - Tumeken's Shadow"],
+      ['The Leviathan/Strategies', "Mage (Tumeken's shadow)", 'Magic'],
+      ['Gemstone Crab/Strategies', "Dharok's", "Melee (Dharok's)"],
+      ['Gemstone Crab/Strategies', 'Atlatl', 'Ranged (Atlatl)'],
+      ['Chaos Temple (church)/Strategies', "Dinh's bulwark", "Dinh's bulwark"],
+    ]);
   });
 });
