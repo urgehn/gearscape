@@ -6,6 +6,7 @@ import {
   groupRows,
   matchesSearch,
   normaliseSearch,
+  searchRank,
   searchRows,
   sortName,
   sortRows,
@@ -340,6 +341,86 @@ describe('sortRows', () => {
     const rows = [row('zulrah', undefined), row('vorkath', 'Vorkath'), row('araxxor', '')];
 
     expect(sortRows(rows, 'name').map((entry) => entry.key)).toEqual(['araxxor', 'vorkath', 'zulrah']);
+  });
+});
+
+describe('searchRank', () => {
+  const sire = row('abyssal-sire', 'Abyssal Sire');
+  const zuk = row('tzkal-zuk', 'TzKal-Zuk');
+  const zilyana = row('commander-zilyana', 'Commander Zilyana');
+
+  it('is 0 where the search begins a word of the name, 1 where it only stands inside one', () => {
+    for (const query of ['a', 'aby', 'abyssal', 'si', 'sire', 'abyssal s', 's a']) expect(searchRank(sire, query), query).toBe(0);
+    for (const query of ['sa', 'byss', 'ire', 'ssal sire']) expect(searchRank(sire, query), query).toBe(1);
+    // Every word typed has to begin something: one that does not makes the row a find inside a word.
+    expect(searchRank(sire, 'abyssal ire')).toBe(1);
+  });
+
+  it('takes the name without its punctuation, and a short name, for a beginning too', () => {
+    for (const query of ['tz', 'zuk', 'tzkal-zuk', 'tzkalz', 'inferno', 'inf']) expect(searchRank(zuk, query), query).toBe(0);
+    for (const query of ['kal', 'uk']) expect(searchRank(zuk, query), query).toBe(1);
+    for (const query of ['sara', 'god w', 'gwd', 'zil']) expect(searchRank(zilyana, query), query).toBe(0);
+    // "the" in front of a name is no part of the search, as in matchesSearch.
+    expect(searchRank(row('the-leviathan', 'The Leviathan'), 'the lev')).toBe(0);
+    expect(searchRank(row('the-leviathan', 'The Leviathan'), 'lev')).toBe(0);
+  });
+
+  it('is 0 for every row while nothing is searched for', () => {
+    for (const query of ['', '   ', undefined, null, "'", 7]) {
+      expect(searchRank(sire, query)).toBe(0);
+      expect(searchRank(null, query)).toBe(0);
+    }
+    expect(searchRank(null, 'a')).toBe(1);
+  });
+});
+
+describe('sortRows under a search', () => {
+  const ranked = (query, sort = 'name') => names(sortRows(searchRows(ROWS, query), sort, query));
+
+  it('puts the names the search begins a word of first, each run A to Z', () => {
+    // Without the rank Abyssal Sire ("aby-ssa-l") stood in front of every boss that begins with Sa.
+    expect(found('sa').indexOf('Abyssal Sire')).toBe(0);
+
+    const sa = ranked('sa');
+    expect(sa.toSorted()).toEqual(found('sa').toSorted());
+    expect(sa.slice(0, 2)).toEqual(['Commander Zilyana', 'Sarachnis']);
+    const [first, rest] = [sa.filter((name) => searchRank(ROWS.find((entry) => entry.name === name), 'sa') === 0), sa.filter((name) => searchRank(ROWS.find((entry) => entry.name === name), 'sa') === 1)];
+    expect(sa).toEqual([...first, ...rest]);
+    expect(rest).toContain('Abyssal Sire');
+    expect(first).toEqual(names(sortRows(ROWS.filter((entry) => first.includes(entry.name)), 'name')));
+    expect(rest).toEqual(names(sortRows(ROWS.filter((entry) => rest.includes(entry.name)), 'name')));
+  });
+
+  it('leads the first letters typed to the names that begin with them', () => {
+    expect(ranked('ka')).toEqual(['Kalphite Queen', 'TzKal-Zuk', 'Vorkath']);
+    // A word of the name, or of a short name: Zilyana, Zammy (K'ril) and Zuk begin with Z too.
+    expect(ranked('z')).toEqual(['Commander Zilyana', "K'ril Tsutsaroth", 'TzKal-Zuk', 'Zalcano', 'Zulrah', 'Crazy Archaeologist', 'Skotizo', 'TzTok-Jad']);
+    expect(ranked('corp')).toEqual(['Corporeal Beast', 'Scorpia']);
+    // "ar": Barrows Chests stood third, in front of the two Archaeologists and Arma.
+    expect(found('ar')[2]).toBe('Barrows Chests');
+    expect(ranked('ar').slice(0, 6)).toEqual(['Araxxor', 'Artio', 'Crazy Archaeologist', 'Deranged Archaeologist', "Kree'arra", 'Barrows Chests']);
+  });
+
+  it('keeps the groups of the other orders, and ranks inside each of them', () => {
+    const rows = [
+      row('a', 'Mid Karo', { tier: 'Easy' }),
+      row('b', 'Karo', { tier: 'Hard' }),
+      row('c', 'Askar', { tier: 'Easy' }),
+      row('d', 'Kara', { tier: 'Easy' }),
+    ];
+
+    expect(names(sortRows(rows, 'name', 'ka'))).toEqual(['Kara', 'Karo', 'Mid Karo', 'Askar']);
+    expect(names(sortRows(rows, 'tier', 'ka'))).toEqual(['Kara', 'Mid Karo', 'Askar', 'Karo']);
+    expect(groupRows(sortRows(rows, 'tier', 'ka'), 'tier').map((group) => [group.heading, names(group.rows)])).toEqual([
+      ['Easy', ['Kara', 'Mid Karo', 'Askar']],
+      ['Hard', ['Karo']],
+    ]);
+  });
+
+  it('is the plain order while nothing is searched for', () => {
+    for (const sort of BOSS_SORTS) {
+      for (const query of ['', '  ', undefined, "'"]) expect(sortRows(ROWS, sort, query), `${sort} "${query}"`).toEqual(sortRows(ROWS, sort));
+    }
   });
 });
 

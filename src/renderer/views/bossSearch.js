@@ -130,6 +130,24 @@ export function searchRows(rows, query) {
   return listOf(rows).filter((row) => finds(row, words));
 }
 
+// Whether every word typed begins something: a word of the name, the name read without its
+// punctuation ("tzkalz"), or a word of a short name. A search that only stands in the middle
+// of a word ("sa" in Abyssal Sire) finds its row too, but it is not what was being typed.
+function begins(row, words) {
+  if (!isRecord(row)) return false;
+  const starts = [...fold(row.name, ' ').split(' '), fold(row.name, ''), ...aliasWordsOf(row.key)];
+  return words.every((word) => starts.some((start) => start.startsWith(word)));
+}
+
+// row: a row of a BossListView. query: what was typed.
+// → 0 for a row the search stands at the beginning of a word of, and for any row while nothing
+// is searched for; 1 for a row it only finds in the middle of a word. sortRows() puts the rows
+// of rank 0 first, so the first letters typed lead to the names that begin with them.
+export function searchRank(row, query) {
+  const words = wordsOf(query);
+  return words.length === 0 || begins(row, words) ? 0 : 1;
+}
+
 // → the name as the list is sorted by it: as a search reads it, without a leading "the".
 export function sortName(name) {
   const text = normaliseSearch(name);
@@ -151,18 +169,23 @@ const statePlace = (row) => placeIn(STATE_ORDER, STATE_ORDER.includes(row?.state
 // A row without a name is sorted by its key.
 const nameKey = (row) => sortName(row?.name) || normaliseSearch(typeof row?.key === 'string' ? row.key.replaceAll('-', ' ') : '');
 
-// rows: the rows of a BossListView. sort: one of BOSS_SORTS.
+// rows: the rows of a BossListView. sort: one of BOSS_SORTS. query: what is searched for, if
+// anything.
 // → a new list of the same rows:
 //   'name'   A to Z, without regard to case or punctuation and without a leading "The"
 //   'tier'   by ladder tier, Easy to Grandmaster, a boss without a tier last; A to Z inside a tier
 //   'state'  by readiness: ready, caution, locked, not known; A to Z inside a state
-// Rows that sort alike keep the order they were given in.
-export function sortRows(rows, sort) {
+// Under a search, "A to Z" is in two runs: first the rows the search begins a word of, then
+// those it only finds in the middle of one (searchRank). Rows that sort alike keep the order
+// they were given in.
+export function sortRows(rows, sort, query = '') {
   const order = bossSortOf(sort);
   const place = order === 'tier' ? tierPlace : order === 'state' ? statePlace : () => 0;
+  const words = wordsOf(query);
+  const rank = words.length === 0 ? () => 0 : (row) => (begins(row, words) ? 0 : 1);
   return listOf(rows)
-    .map((row) => ({ row, place: place(row), name: nameKey(row) }))
-    .sort((a, b) => a.place - b.place || collator.compare(a.name, b.name))
+    .map((row) => ({ row, place: place(row), rank: rank(row), name: nameKey(row) }))
+    .sort((a, b) => a.place - b.place || a.rank - b.rank || collator.compare(a.name, b.name))
     .map(({ row }) => row);
 }
 
