@@ -1,0 +1,248 @@
+// Activity assembly (amendment 4, 5.1 steps 10 to 12, and 8.2). An Activity is one thing the
+// user can ask a setup for. buildActivity() makes it from the parsed wiki pages that describe
+// it: every wiki name is resolved to the item ids that satisfy it, every alternative of a gear
+// list gets the conditions under which it applies, and every variant learns its combat class
+// and what its label says about it. The result is plain data: it is cached, compared and sent
+// to the renderer inside view models.
+//
+// What a parsed page holds is kept as it is (rows, parts, tiers, notes, remarks, the 28 slots
+// of an inventory); buildActivity adds to it and writes into nothing it is given.
+
+import { resolveName } from '../items/wikiIndex.js';
+import { conditionsFromText } from './conditions.js';
+import { weaponFacts } from './weapons.js';
+
+// The two lists of a gear table a weapon is picked from.
+const WEAPON_LISTS = ['weapon', 'twoHanded'];
+// The list of special-attack weapons: they are carried, not worn.
+const CARRIED_LIST = 'special';
+// A table with this many cells of several parts is written for switching between styles.
+const MULTI_STYLE_CELLS = 3;
+
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isText = (value) => typeof value === 'string' && value.trim() !== '';
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const byNumber = (a, b) => a - b;
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const altsOf = (cells) => cells.flatMap((cell) => cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts)));
+
+// Whether one of the words is a whole word of one of the texts, in any case.
+function hasWord(wordList, texts) {
+  const given = listOf(wordList).filter(isText);
+  if (given.length === 0) return false;
+  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${given.map(escaped).join('|')})(?![\\p{L}\\p{N}])`, 'iu');
+  return texts.some((text) => isText(text) && pattern.test(text));
+}
+
+// Two task conditions on one item say the same thing: one is kept, and of two the one that
+// carries the wiki's own words, and then the one that names a category.
+function collapseTask(conditions) {
+  const tasks = conditions.filter((condition) => condition.t === 'onTask');
+  if (tasks.length < 2) return conditions;
+  const rank = (condition) => (isText(condition.text) ? 0 : 2) + (isText(condition.category) ? 0 : 1);
+  const kept = tasks.reduce((best, condition) => (rank(condition) < rank(best) ? condition : best));
+  return conditions.filter((condition) => condition.t !== 'onTask' || condition === kept);
+}
+
+// spec: { id, kind, title, pages: [{ page: ParsedPage, role: 'strategy'|'generic' }],
+//         monsters: [{ name, version, page? }], slayer: { category, taskNames }|null }
+// env:  { index, groups, conditionIndex, variantRules, categories: [string] }
+//   index: the wiki item index. groups: the group table, or null. conditionIndex: from
+//   buildConditionIndex(). variantRules: the curated label rules. categories: every Slayer
+//   category of the monster data.
+// → Activity {
+//     id, kind, title,
+//     wikiPages: [{ title, role, revid, fetchedAt, stale }],
+//     slayer, monsters,
+//     variants: [Variant],     of all pages, in page order
+//     extras: [InventoryGrid], inventories that fit no gear table
+//     unresolved: [string]     the wiki names of the gear tables that are no item and no group
+//   }
+// Variant: the parsed variant, with source: 'wiki'|'wikiGeneric', combatClass, multiStyle,
+// special, requires: [Condition] and crossCheck. Each alternative of a gear cell has
+// ref: ItemRef and conditions: [Condition]. Each cell of an inventory has ref: ItemRef|null and
+// clsMembers: [itemId]; each rune of a pouch and each worn item of a loadout has ref.
+export function buildActivity(spec, env) {
+  const { index, groups = null, conditionIndex = null, variantRules = null, categories = [] } = env ?? {};
+  const category = isText(spec.slayer?.category) ? spec.slayer.category : null;
+  const setIds = Object.keys(conditionIndex?.sets ?? {});
+  const resolve = (name, slot) => resolveName(index, groups, name, slot);
+  const unresolved = [];
+
+  // The equipment row an item is shown by, when it is a weapon.
+  function weaponRow(ref) {
+    const row = isObject(ref) && ref.displayId !== null ? index.equipmentFor(ref.displayId) : null;
+    return row?.slot === 'weapon' ? row : null;
+  }
+
+  // The conditions of one alternative that hold whichever copy of the item is held: one per
+  // footnote and per remark, and the rows of the condition table that name every id of the
+  // ref. An id that cannot be worn at all (the copy an item has in Last Man Standing carries
+  // the item's name) takes no row away. A row that names only some of the ids is read when a
+  // copy is found, from the copy.
+  function ownConditions(alt, ref, tableEnv) {
+    const wearable = conditionIndex === null ? [] : ref.itemIds.filter((id) => index.equipmentFor(id) !== null);
+    const everyId = (test) => wearable.length > 0 && wearable.every(test);
+    const item = {
+      taskHeadgear: everyId((id) => conditionIndex.isTaskHeadgear(id)),
+      sets: setIds.filter((set) => everyId((id) => conditionIndex.setOf(id) === set || conditionIndex.setWeaponOf(id) === set)),
+    };
+    const textEnv = { ...tableEnv, item };
+    const rows = wearable.length === 0
+      ? []
+      : conditionIndex.rowsOf(wearable[0]).filter((row) => everyId((id) => conditionIndex.rowsOf(id).some((other) => other.id === row.id)));
+
+    return collapseTask([
+      ...alt.notes.flatMap((note) => conditionsFromText(note.text, 'footnote', textEnv)),
+      ...alt.annotations.flatMap((remark) => conditionsFromText(remark, 'annotation', textEnv)),
+      ...rows.map((row) => ({ ...row.condition })),
+    ]);
+  }
+
+  function gearOf(parsedGear) {
+    // First every name, then the conditions: a note may speak of a weapon of the same table.
+    const slots = {};
+    for (const [slot, cells] of Object.entries(parsedGear.slots)) {
+      slots[slot] = cells.map((cell) => ({
+        row: cell.row,
+        parts: cell.parts.map((part) => ({
+          tiers: part.tiers.map((tier) => ({
+            alts: tier.alts.map((alt) => ({
+              wikiName: alt.wikiName,
+              file: alt.file,
+              annotations: [...alt.annotations],
+              notes: alt.notes.map((note) => ({ ...note })),
+              ref: resolve(alt.wikiName, slot),
+            })),
+          })),
+        })),
+        lead: cell.lead,
+        text: cell.text,
+      }));
+    }
+
+    const weapons = new Map();
+    for (const { ref } of WEAPON_LISTS.flatMap((slot) => altsOf(slots[slot] ?? []))) {
+      const key = ref.wikiName.toLowerCase();
+      if (ref.kind !== 'text' && ref.slotOk && !weapons.has(key)) weapons.set(key, ref);
+    }
+    const tableEnv = {
+      namesOnTable: (name) => weapons.get(name) ?? null,
+      category,
+      categories,
+      resolve: (name) => resolve(name, 'weapon'),
+    };
+    for (const alt of Object.values(slots).flatMap(altsOf)) {
+      alt.conditions = ownConditions(alt, alt.ref, tableEnv);
+      if (alt.ref.kind === 'text' && !unresolved.includes(alt.ref.wikiName)) unresolved.push(alt.ref.wikiName);
+    }
+    return { slots };
+  }
+
+  // One slot of an inventory. A name that is no item is unresolved: it is shown as written and
+  // never counts as found. A {{MinPrice}} cell stands for any of the items it lists; the
+  // members of a named class ("any cheap food") come from the class table, later.
+  function invCellOf(cell) {
+    if (cell === null) return null;
+    const built = { ...cell, clsNames: [...cell.clsNames], ref: null, clsMembers: [] };
+    if (cell.kind === 'item') {
+      built.ref = resolve(cell.wikiName, null);
+      if (built.ref.kind === 'text') built.kind = 'unresolved';
+    } else if (cell.kind === 'class' && cell.cls === null) {
+      built.clsMembers = [...new Set(cell.clsNames.flatMap((name) => resolve(name, null).itemIds))].sort(byNumber);
+    }
+    return built;
+  }
+
+  // A page holds one object for an inventory that several tables share, and for the inventory
+  // of a loadout that also stands by itself. The activity keeps that: each is built once.
+  const shared = new Map();
+  const once = (parsed, build) => {
+    if (!shared.has(parsed)) shared.set(parsed, build(parsed));
+    return shared.get(parsed);
+  };
+
+  const pouchOf = (pouch) => (pouch === null ? null : once(pouch, () => ({
+    runes: pouch.runes.map((rune) => ({ ...rune, ref: resolve(rune.wikiName, null) })),
+    divine: pouch.divine,
+  })));
+  const inventoryOf = (inventory) => once(inventory, () => ({
+    label: inventory.label,
+    headingPath: [...inventory.headingPath],
+    orient: inventory.orient,
+    cells: inventory.cells.map(invCellOf),
+    overflow: inventory.overflow.map(invCellOf),
+    runePouch: pouchOf(inventory.runePouch),
+    source: inventory.source,
+  }));
+  const loadoutOf = (loadout) => once(loadout, () => ({
+    label: loadout.label,
+    source: loadout.source,
+    worn: Object.fromEntries(Object.entries(loadout.worn).map(([slot, item]) => [slot, { ...item, ref: resolve(item.wikiName, null) }])),
+    inventory: loadout.inventory === null ? null : inventoryOf(loadout.inventory),
+    runePouch: pouchOf(loadout.runePouch),
+  }));
+
+  // The class of a table is that of the weapons its first row names. Names that are no weapon
+  // say nothing; weapons of several classes make the table a mixed one.
+  function classOf(refs) {
+    const classes = [...new Set(refs.map(weaponRow).filter((row) => row !== null).map((row) => weaponFacts(row).cls))];
+    if (classes.length === 0) return null;
+    return classes.length === 1 ? classes[0] : 'mixed';
+  }
+
+  function variantOf(parsed, page, role) {
+    const gear = parsed.gear === null ? null : gearOf(parsed.gear);
+    const loadouts = parsed.loadouts.map(loadoutOf);
+    const lists = gear === null ? [] : Object.entries(gear.slots);
+    const firstRow = WEAPON_LISTS.flatMap((slot) => altsOf((gear?.slots[slot] ?? []).filter((cell) => cell.row === 1)));
+    const worn = lists.filter(([slot]) => slot !== CARRIED_LIST).flatMap(([, cells]) => cells);
+    const labels = [parsed.tabLabel, parsed.style];
+
+    return {
+      id: parsed.id,
+      page: parsed.page,
+      order: parsed.order,
+      kind: parsed.kind,
+      label: parsed.label,
+      tabLabel: parsed.tabLabel,
+      style: parsed.style,
+      headingPath: [...parsed.headingPath],
+      source: role === 'generic' ? 'wikiGeneric' : 'wiki',
+      // An example loadout has no rows: its class is that of the weapon it wears.
+      combatClass: gear === null ? classOf([loadouts[0]?.worn.weapon?.ref]) : classOf(firstRow.map((alt) => alt.ref)),
+      multiStyle: worn.filter((cell) => cell.parts.length > 1).length >= MULTI_STYLE_CELLS,
+      special: hasWord(variantRules?.specialWords, labels),
+      requires: listOf(variantRules?.requires)
+        .filter((rule) => rule?.enabled === true && isObject(rule.requires) && hasWord(rule.words, labels))
+        .map((rule) => {
+          const [sourceUrl] = [rule.source].flat().filter(isText);
+          return { ...rule.requires, source: 'label', ...(sourceUrl ? { sourceUrl } : {}) };
+        }),
+      gear,
+      loadouts,
+      inventories: parsed.inventories.map(inventoryOf),
+      crossCheck: page.crossCheck,
+    };
+  }
+
+  const pages = listOf(spec.pages).filter((entry) => isObject(entry?.page));
+  return {
+    id: spec.id,
+    kind: spec.kind,
+    title: spec.title,
+    wikiPages: pages.map(({ page, role }) => ({
+      title: page.title,
+      role: role ?? 'strategy',
+      revid: page.revid ?? null,
+      fetchedAt: page.checkedAt ?? null,
+      stale: page.stale === true,
+    })),
+    slayer: isObject(spec.slayer) ? { ...spec.slayer, taskNames: [...listOf(spec.slayer.taskNames)] } : null,
+    monsters: listOf(spec.monsters).filter(isObject).map((monster) => ({ ...monster })),
+    variants: pages.flatMap(({ page, role }) => listOf(page.variants).map((variant) => variantOf(variant, page, role))),
+    extras: pages.flatMap(({ page }) => listOf(page.extras).map(inventoryOf)),
+    unresolved,
+  };
+}

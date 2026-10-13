@@ -1,0 +1,400 @@
+// Conditions (amendment 7): when an item of a wiki gear list applies. They come from two
+// places. The condition table names items that carry a condition wherever the wiki lists them:
+// a Slayer helmet works on a task, a Void piece with its full set. And the wiki's own notes and
+// remarks next to an item are read into a condition where they plainly state one; every other
+// note stays text, which is shown and never evaluated.
+//
+// Condition, each with source: 'table'|'footnote'|'annotation'|'label', an optional sourceUrl,
+// and, when it was read from a note or a remark, the `text` it came from:
+//   { t: 'onTask', category? } | { t: 'setComplete', set } | { t: 'targetAttribute', attr }
+//   { t: 'withWeapon', anyOf?: [itemId], category?: [string], hands?: 1|2 }
+//   { t: 'location', area } | { t: 'diary', area, tier } | { t: 'quest', quest }
+//   { t: 'skill', skill, level } | { t: 'unlock', id }
+//   { t: 'any'|'all', of: [Condition] } | { t: 'not', of: Condition } | { t: 'text', text }
+//
+// A condition can take an item out of a setup, with a stated reason. So a note is read into
+// one only where it says so of the item it stands on; in doubt it stays text.
+
+import { evaluateReq } from '../requirements/evaluate.js';
+import { reqContext } from './context.js';
+
+// The rows of the condition table that other code asks for by what they are.
+const TASK_HEADGEAR_ROWS = [1, 2];
+const SALVE_ROW = 3;
+// The combat classes the helm of the Void set comes in.
+const SET_CLASSES = ['melee', 'ranged', 'magic'];
+// The bows the wiki means by "full crystal": the set only pays off with one of them.
+const CRYSTAL_BOWS = ['Bow of Faerdhinen', 'Crystal bow'];
+
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isText = (value) => typeof value === 'string' && value.trim() !== '';
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const lower = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+const byNumber = (a, b) => a - b;
+const own = (record, key) => (isObject(record) && typeof key === 'string' && Object.hasOwn(record, key) ? record[key] : undefined);
+
+function deepFreeze(value) {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    Object.values(value).forEach(deepFreeze);
+  }
+  return value;
+}
+
+// itemConditions: the curated table { rows, sets }. index: the wiki item index.
+// The item names of the table are equipment.json names. They become ids through
+// index.equipmentIdsOfName, whatever the version, and where a row says withAliases also through
+// the alias file, so that a recoloured Slayer helmet is a Slayer helmet.
+// → ConditionIndex {
+//     rowsOf(itemId)         → [{ id, condition, effect }], the rows that name the id
+//     sets                   { [setId]: { label, pieces, withWeapon: [itemId] } }; a piece is
+//                            { slot, names: [string], ids: [itemId] }, and the helm of the Void set
+//                            { slot: 'head', names: { melee, ranged, magic }, byClass: { melee, ranged, magic } }
+//     setOf(itemId)          → the set the id is a piece of, or null
+//     setWeaponOf(itemId)    → the set the id is the weapon of (a bow of the crystal set), or null
+//     isTaskHeadgear(itemId) → rows 1 and 2
+//     isSalve(itemId)        → row 3
+//   }
+// Every lookup answers for the id itself, not for its item family, with one exception: an id
+// that has neither an equipment row nor an alias answers as the copy of its item page that has
+// one, so that a locked and broken Void top is a Void top. The index holds Maps and stays in
+// the main process; what it answers with is frozen.
+export function buildConditionIndex(itemConditions, index) {
+  const tableRows = listOf(itemConditions?.rows).filter(isObject);
+  const tableSets = isObject(itemConditions?.sets) ? itemConditions.sets : {};
+
+  function idsOfNames(names, withAliases) {
+    const named = listOf(names).filter(isText).flatMap((name) => index.equipmentIdsOfName(name));
+    const ids = new Set(named);
+    if (withAliases) named.flatMap((id) => index.aliasesOf(id)).forEach((id) => ids.add(id));
+    return [...ids].sort(byNumber);
+  }
+
+  // The id whose rows an id answers with.
+  const standsFor = (id) => (index.hasRowOrAlias(id) ? id : index.pageBaseId(id) ?? id);
+
+  // The ids with the copies of their item pages that answer as one of them. A set is looked
+  // for in a bank by these, so the copy a bank really holds is found, and found as what it is.
+  function withPageCopies(ids) {
+    const all = new Set(ids);
+    for (const id of ids) {
+      for (const copy of index.family(id)) {
+        if (!all.has(copy) && !index.hasRowOrAlias(copy) && ids.includes(index.pageBaseId(copy))) all.add(copy);
+      }
+    }
+    return [...all].sort(byNumber);
+  }
+
+  const rowsById = new Map();
+  for (const row of tableRows) {
+    if (!isObject(row.condition)) continue;
+    const [sourceUrl] = [row.source].flat().filter(isText);
+    const entry = deepFreeze({
+      id: row.id,
+      condition: { ...row.condition, source: 'table', ...(sourceUrl ? { sourceUrl } : {}) },
+      effect: isObject(row.effect) ? { ...row.effect } : null,
+    });
+    for (const id of idsOfNames(row.items, row.withAliases === true)) {
+      if (rowsById.has(id)) rowsById.get(id).push(entry);
+      else rowsById.set(id, [entry]);
+    }
+  }
+
+  // A set has no word on aliases of its own: its pieces are the items of the row that asks
+  // for the set, and they count as that row says.
+  const countsAliases = (setId) =>
+    tableRows.some((row) => row.withAliases === true && row.condition?.t === 'setComplete' && row.condition.set === setId);
+
+  const sets = new Map();
+  const setOfId = new Map();
+  const weaponOfId = new Map();
+  for (const [setId, set] of Object.entries(tableSets)) {
+    if (!isObject(set)) continue;
+    const aliases = countsAliases(setId);
+    const group = (names) => withPageCopies(idsOfNames(names, aliases));
+    const perClass = (read) => Object.fromEntries(SET_CLASSES.map((cls) => [cls, read(cls)]));
+
+    const pieces = listOf(set.pieces).filter(isObject).map((piece) => (isObject(piece.byClass)
+      ? {
+        slot: piece.slot,
+        names: perClass((cls) => listOf(piece.byClass[cls]).filter(isText)),
+        byClass: perClass((cls) => group(piece.byClass[cls])),
+      }
+      : { slot: piece.slot, names: listOf(piece.anyOf).filter(isText), ids: group(piece.anyOf) }));
+    const withWeapon = idsOfNames(set.withWeapon, aliases);
+
+    sets.set(setId, { label: isText(set.label) ? set.label : setId, pieces, withWeapon });
+    for (const id of pieces.flatMap((piece) => piece.ids ?? Object.values(piece.byClass).flat())) {
+      if (!setOfId.has(id)) setOfId.set(id, setId);
+    }
+    for (const id of withWeapon) if (!weaponOfId.has(id)) weaponOfId.set(id, setId);
+  }
+
+  const rowsOf = (id) => [...(rowsById.get(standsFor(id)) ?? [])];
+
+  return {
+    rowsOf,
+    sets: deepFreeze(Object.fromEntries(sets)),
+    setOf: (id) => setOfId.get(standsFor(id)) ?? null,
+    setWeaponOf: (id) => weaponOfId.get(standsFor(id)) ?? null,
+    isTaskHeadgear: (id) => rowsOf(id).some((row) => TASK_HEADGEAR_ROWS.includes(row.id)),
+    isSalve: (id) => rowsOf(id).some((row) => row.id === SALVE_ROW),
+  };
+}
+
+// A pattern for one of several phrases as whole words, in any case.
+const words = (phrases, flags = 'iu') => new RegExp(`(?<![\\p{L}\\p{N}])(?:${phrases})(?![\\p{L}\\p{N}])`, flags);
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const TASK = words('tasks?');
+const TASK_WORDS = words('on|while|when|if|only|assigned');
+const SET_PHRASES = [
+  ['void', words('full void|full elite void|full void knight equipment|full set of void')],
+  ['crystal', words('full crystal|full set of crystal armour|crystal set')],
+  ['dharok', words('full dharok')],
+  ['shayzien5', words('full tier-5 shayzien|full shayzien')],
+];
+const USING = words('if using|only with|only when using|only if bringing', 'giu');
+const ELITE_KOUREND = words('elite kourend');
+// Between the alternatives of a list: a comma, a slash, the word "or".
+const BETWEEN_ALTERNATIVES = /,|\/|(?<![\p{L}\p{N}])or(?![\p{L}\p{N}])/iu;
+// A remark that begins with one of the signs that separate items is the rest of its cell
+// ("/ None if using a two-handed weapon"), not a word about the item before it.
+const STARTS_WITH_SIGN = /^\s*[/+>&]/;
+// "Bosses" is a Slayer category of every boss and says nothing about which monster is meant.
+const NO_MONSTER = 'bosses';
+
+// The one Slayer category a text names, also without its final "s"; null when it names none
+// or more than one. A text that names several ("on a blue dragon, zombie, or Vorkath slayer
+// task") lists the tasks of the monster itself, and asks for no single one of them. A longer
+// category is looked for first and taken out, so that "Fossil Island Wyverns" is not also
+// "Wyverns".
+function categoryNamed(text, categories) {
+  const longestFirst = listOf(categories)
+    .filter((category) => isText(category) && lower(category) !== NO_MONSTER)
+    .sort((a, b) => b.length - a.length);
+  const named = [];
+  let rest = text;
+  for (const category of longestFirst) {
+    const pattern = words(`${escaped(category.trim().replace(/s$/i, ''))}s?`, 'giu');
+    if (!pattern.test(rest)) continue;
+    named.push(category);
+    rest = rest.replace(pattern, ' / ');
+  }
+  return named.length === 1 ? named[0] : null;
+}
+
+const hasIds = (ref) => isObject(ref) && ref.kind !== 'text' && listOf(ref.itemIds).length > 0;
+
+// One alternative of a list of weapons, as a part of a withWeapon condition; null when the
+// words name no weapon.
+function weaponNamed(phrase, env) {
+  const name = phrase.replace(/^(?:an?|the)\s+/i, '').trim();
+  const key = name.toLowerCase();
+  if (key === '') return null;
+
+  const listed = typeof env.namesOnTable === 'function' ? env.namesOnTable(key) : null;
+  if (hasIds(listed)) return { anyOf: listed.itemIds };
+  if (/^crossbows?$/.test(key)) return { category: 'Crossbow' };
+  if (/^bows?$/.test(key)) return { category: 'Bow' };
+  const hands = /^(one|1|two|2)-handed(?: weapons?)?$/.exec(key);
+  if (hands) return { hands: hands[1] === 'one' || hands[1] === '1' ? 1 : 2 };
+
+  // Any other weapon by its name. `resolve` reads a name as a weapon, so slotOk says whether
+  // it is one: "if using the Serpentine helm" names no weapon. A single word is not looked up:
+  // "a staff", "a scythe" and "a harpoon" are kinds of weapons in a note, and each is also the
+  // name of one plain item.
+  const blowpipe = /^blowpipes?$/.test(key);
+  if (typeof env.resolve !== 'function' || !(blowpipe || /\s/.test(name))) return null;
+  const ref = env.resolve(blowpipe ? 'Toxic blowpipe' : name);
+  return hasIds(ref) && ref.slotOk === true ? { anyOf: ref.itemIds } : null;
+}
+
+// "if using X", where X runs to the next full stop and is a list of weapons: every one of
+// them counts. X that holds anything that is no weapon ("a toxic blowpipe or Dizana's quiver")
+// cannot be read as "one of these weapons", and gives nothing.
+function weaponCondition(text, env) {
+  for (const match of text.matchAll(USING)) {
+    const rest = text.slice(match.index + match[0].length);
+    const named = rest.slice(0, `${rest}.`.indexOf('.')).split(BETWEEN_ALTERNATIVES).map((part) => part.trim()).filter((part) => part !== '');
+    const weapons = named.map((part) => weaponNamed(part, env));
+    if (weapons.length === 0 || weapons.includes(null)) continue;
+
+    const anyOf = [...new Set(weapons.flatMap((weapon) => weapon.anyOf ?? []))].sort(byNumber);
+    const category = [...new Set(weapons.flatMap((weapon) => weapon.category ?? []))];
+    const hands = [...new Set(weapons.flatMap((weapon) => weapon.hands ?? []))];
+    // One-handed or two-handed is every weapon.
+    if (hands.length > 1) continue;
+    return {
+      t: 'withWeapon',
+      ...(anyOf.length > 0 ? { anyOf } : {}),
+      ...(category.length > 0 ? { category } : {}),
+      ...(hands.length === 1 ? { hands: hands[0] } : {}),
+    };
+  }
+  return null;
+}
+
+function crystalCondition(env) {
+  const set = { t: 'setComplete', set: 'crystal' };
+  const bows = typeof env.resolve === 'function' ? CRYSTAL_BOWS.map((name) => env.resolve(name)).filter(hasIds) : [];
+  if (bows.length === 0) return set;
+  return { t: 'all', of: [set, { t: 'withWeapon', anyOf: [...new Set(bows.flatMap((ref) => ref.itemIds))].sort(byNumber) }] };
+}
+
+// The condition a text states, by the first row of amendment 7.3 that matches.
+function readText(text, env) {
+  // What the condition table says of the item the text stands on. A text about a Slayer task
+  // makes a task condition only for task headgear, and a text about a set only for an item of
+  // that set: the wiki puts one footnote on several items ("Only on a blue dragon … task" on
+  // the Slayer helmet and on the amulets beside it), and compares items in its notes
+  // ("Blowpipe outperforms full crystal …"). Without `item` every row may match.
+  const item = isObject(env.item) ? env.item : null;
+  if (STARTS_WITH_SIGN.test(text)) return { t: 'text' };
+
+  if ((item === null || item.taskHeadgear === true) && TASK.test(text) && TASK_WORDS.test(text)) {
+    const category = categoryNamed(text, env.categories) ?? (isText(env.category) ? env.category : null);
+    return category === null ? { t: 'onTask' } : { t: 'onTask', category };
+  }
+  for (const [set, phrase] of SET_PHRASES) {
+    if (!phrase.test(text) || (item !== null && !listOf(item.sets).includes(set))) continue;
+    return set === 'crystal' ? crystalCondition(env) : { t: 'setComplete', set };
+  }
+  const weapon = weaponCondition(text, env);
+  if (weapon) return weapon;
+  if (ELITE_KOUREND.test(text)) return { t: 'diary', area: 'Kourend & Kebos', tier: 'elite' };
+  return { t: 'text' };
+}
+
+// text: one footnote or one inline remark of an item. source: 'footnote' | 'annotation'.
+// env: { namesOnTable(lowerCaseName) → ItemRef|null   a weapon the same table lists
+//        category: string|null                         the Slayer category of the activity
+//        categories: [string]                          every Slayer category of the monster data
+//        resolve(name) → ItemRef                       a name read as a weapon
+//        item?: { taskHeadgear: boolean, sets: [setId] } }   what the item the text stands on is
+// → [Condition]: one condition, or none for a text that is none. The condition carries its
+// `source` and the `text` it came from, whichever row matched.
+export function conditionsFromText(text, source, env) {
+  if (!isText(text)) return [];
+  return [{ ...readText(text, isObject(env) ? env : {}), source, text }];
+}
+
+// set: one entry of ConditionIndex.sets. ownership: from createOwnership(). combatClass: the
+// class of the variant; the helm of the Void set must be the one of that class, and any helm
+// counts for 'mixed' and null.
+// → { complete, missing: [string], bySlot: { [slot]: Found } }
+// A piece group is satisfied by a found copy that is neither broken nor marked as unusable; an
+// uncharged one counts. `missing` names each unsatisfied group by its first item. While the
+// bank is unknown the set is not complete, and nothing is called missing.
+export function setStatus(set, ownership, combatClass) {
+  const status = { complete: false, missing: [], bySlot: {} };
+  const pieces = listOf(set?.pieces);
+  if (!ownership || pieces.length === 0) return status;
+
+  const bankKnown = ownership.bankKnown === true;
+  const classes = SET_CLASSES.includes(combatClass) ? [combatClass] : SET_CLASSES;
+  let satisfied = 0;
+  for (const piece of pieces) {
+    const ids = piece.byClass ? classes.flatMap((cls) => piece.byClass[cls]) : piece.ids;
+    const names = piece.byClass ? classes.flatMap((cls) => piece.names[cls]) : piece.names;
+    const found = ownership.find({ itemIds: ids });
+    if (found && !found.marked && found.cls !== 'broken') {
+      status.bySlot[piece.slot] = found;
+      satisfied += 1;
+    } else if (bankKnown && names.length > 0) {
+      status.missing.push(names[0]);
+    }
+  }
+  status.complete = bankKnown && satisfied === pieces.length;
+  return status;
+}
+
+const categoryKey = (category) => lower(category).replace(/s$/, '');
+
+function onTask(cond, call) {
+  const answer = call?.taskCtx?.onTask;
+  if (answer === false) return 'unmet';
+  if (answer !== true) return 'unknown';
+  // A note may name the task it means ("Only on a Wyrm slayer task"). When the account's task
+  // was matched through a category too, the two must be the same one. When either is not
+  // known, the match of the activity itself is all there is.
+  const wanted = categoryKey(cond.category);
+  const matched = categoryKey(call.taskCtx.category);
+  return wanted !== '' && matched !== '' && wanted !== matched ? 'unmet' : 'met';
+}
+
+function setComplete(cond, ctx, call, state) {
+  if (ctx?.ownership?.bankKnown !== true) return 'unknown';
+  let status = own(state?.sets, cond.set);
+  if (!status) {
+    const set = own(ctx.conditionIndex?.sets, cond.set);
+    if (!set) return 'unknown';
+    status = setStatus(set, ctx.ownership, call?.variant?.combatClass ?? null);
+  }
+  return status.complete === true ? 'met' : 'unmet';
+}
+
+function withWeapon(cond, ctx, state) {
+  const weapon = state?.weapon;
+  if (!weapon) return 'unknown';
+  // By family: an empty blowpipe is a blowpipe.
+  const family = typeof ctx?.index?.family === 'function' ? ctx.index.family(weapon.id) : [];
+  const byId = listOf(cond.anyOf).some((id) => id === weapon.id || family.includes(id));
+  const byCategory = isText(weapon.row?.category) && listOf(cond.category).includes(weapon.row.category);
+  const byHands = cond.hands === (weapon.row?.isTwoHanded === true ? 2 : 1);
+  return byId || byCategory || byHands ? 'met' : 'unmet';
+}
+
+function targetAttribute(cond, ctx, call, state) {
+  // The wiki lists the item for this very setup: it knows what is fought there.
+  if (state?.wikiListed === true) return 'met';
+  const attr = lower(cond.attr);
+  const rows = typeof ctx?.monstersOf === 'function' ? listOf(ctx.monstersOf(call?.activity)) : [];
+  if (attr === '' || rows.length === 0 || rows.some((row) => !Array.isArray(row?.attributes))) return 'unknown';
+  const having = rows.filter((row) => row.attributes.some((value) => lower(value) === attr)).length;
+  if (having === rows.length) return 'met';
+  return having === 0 ? 'unmet' : 'unknown';
+}
+
+const altsOf = (cells) => listOf(cells).flatMap((cell) => listOf(cell?.parts).flatMap((part) => listOf(part?.tiers).flatMap((tier) => listOf(tier?.alts))));
+
+function location(cond, ctx, call, state) {
+  const area = lower(cond.area);
+  if (area !== 'wilderness') return 'unknown';
+  if (state?.wikiListed === true || call?.wilderness === true) return 'met';
+  // A setup whose own weapon lists hold a Wilderness weapon is written for the Wilderness.
+  const rowsOf = ctx?.conditionIndex?.rowsOf;
+  if (typeof rowsOf !== 'function') return 'unmet';
+  const forArea = (id) => rowsOf(id).some((row) => row.condition.t === 'location' && lower(row.condition.area) === area);
+  const slots = call?.variant?.gear?.slots;
+  const weapons = [...altsOf(slots?.weapon), ...altsOf(slots?.twoHanded)];
+  return weapons.some((alt) => listOf(alt?.ref?.itemIds).some(forArea)) ? 'met' : 'unmet';
+}
+
+// The answers of several conditions as one: the first of `order` that is among them.
+const firstOf = (order, answers, none) => order.find((answer) => answers.includes(answer)) ?? none;
+
+// cond: a Condition. ctx: the SetupContext. call: the SetupCall (the pair of context.js).
+// state: what the slot walk knows at this moment,
+//   { sets: { [setId]: setStatus result }, weapon: { id, row }|null, wikiListed: boolean }
+//   wikiListed: the item stands in a wiki list of call.variant.
+// → 'met' | 'unmet' | 'unknown' (amendment 7.4). Unknown where the data cannot say: the Slayer
+// section is missing, the bank is unknown, no weapon is picked yet, the monsters' attributes are
+// not known. A text condition is never evaluated.
+export function evaluateCondition(cond, ctx, call, state) {
+  switch (cond?.t) {
+    case 'onTask': return onTask(cond, call);
+    case 'setComplete': return setComplete(cond, ctx, call, state);
+    case 'withWeapon': return withWeapon(cond, ctx, state);
+    case 'targetAttribute': return targetAttribute(cond, ctx, call, state);
+    case 'location': return location(cond, ctx, call, state);
+    case 'quest':
+    case 'skill':
+    case 'diary':
+    case 'unlock': return evaluateReq(cond, reqContext(ctx, call)).status;
+    case 'all': return firstOf(['unmet', 'unknown'], listOf(cond.of).map((part) => evaluateCondition(part, ctx, call, state)), 'met');
+    case 'any': return firstOf(['met', 'unknown'], listOf(cond.of).map((part) => evaluateCondition(part, ctx, call, state)), 'unmet');
+    case 'not': return { met: 'unmet', unmet: 'met', unknown: 'unknown' }[evaluateCondition(cond.of, ctx, call, state)];
+    default: return 'unknown';
+  }
+}

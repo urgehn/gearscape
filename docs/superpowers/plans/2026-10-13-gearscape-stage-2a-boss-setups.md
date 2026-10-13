@@ -883,48 +883,102 @@ export function reportLines(measured)        // → [{ label, measured, expected
 ```js
 // src/shared/setup/conditions.js
 // Condition as §4, each with source: 'table'|'footnote'|'annotation'|'label' and an optional sourceUrl.
+//   A setComplete condition is { t: 'setComplete', set }: it carries no `pieces` (§4 lists them); the pieces
+//   are in ConditionIndex.sets. A condition of the table has the sourceUrl of its row (the first of a list).
 export function buildConditionIndex(itemConditions, index) // → ConditionIndex (holds Maps)
 // The item names of rows and sets are equipment.json names. They become ids through
-// index.equipmentIdsOfName, and through index.aliasesOf where a row says withAliases.
+// index.equipmentIdsOfName, and through index.aliasesOf where a row says withAliases. A set's names count
+// with aliases when the row that asks for the set says withAliases (void, crystal).
 // ConditionIndex { rowsOf(itemId) → [{ id, condition, effect }]   the rows of the id itself; for an id with
-//                                     neither an own equipment row nor an alias, the rows of index.pageBaseId(id) (D26)
-//                  sets: { [setId]: { label, pieces: [{ slot, ids: [int] } | { slot: 'head', byClass: { melee, ranged, magic: [int] } }],
-//                                     withWeapon: [int] } },
-//                  setOf(itemId) → setId|null,           by the same rule as rowsOf
+//                                     neither an own equipment row nor an alias, the rows of index.pageBaseId(id) (D26).
+//                                     A new array of frozen entries; condition has source 'table'.
+//                  sets: { [setId]: { label, pieces: [{ slot, names: [string], ids: [int] }
+//                                                     | { slot: 'head', names: { melee, ranged, magic: [string] },
+//                                                         byClass: { melee, ranged, magic: [int] } }],
+//                                     withWeapon: [int] } },         frozen; in the order of the table
+//                    names: the equipment names of the group, as the table writes them (setStatus names a
+//                    missing group by the first). ids: ascending; besides the ids of the names (and their
+//                    aliases) every copy of their item pages that has neither a row nor an alias and whose
+//                    pageBaseId is one of them (D26), so that the copy a bank really holds is found, and found
+//                    as broken when it is. withWeapon: ascending, without such copies.
+//                  setOf(itemId) → setId|null,           the set the id is a piece of, by the same rule as rowsOf
+//                  setWeaponOf(itemId) → setId|null,     the set the id is the weapon of (a bow of the crystal set)
 //                  isTaskHeadgear(itemId) → boolean      rows 1 and 2
 //                  isSalve(itemId) → boolean }           row 3
-export function conditionsFromText(text, source, env) // → [Condition]; one condition per text (§7.3)
+// A table that is no object, a row without a condition and a set that is no object are left out; nothing throws.
+export function conditionsFromText(text, source, env) // → [Condition]; one condition per text (§7.3), [] for a
+                                                      //   text that is no text or is blank
 // env: { namesOnTable: (lowerCaseName) → ItemRef|null, category: string|null, categories: [string],
-//        resolve: (name) → ItemRef }
+//        resolve: (name) → ItemRef, item?: { taskHeadgear: boolean, sets: [setId] } }
+//   namesOnTable: a weapon the same table lists (buildActivity answers for the names of the `weapon` and
+//     `twoHanded` lists that are items or groups with slotOk; a helm of the same table is no weapon).
+//   resolve: a name read as a weapon. buildActivity resolves with the slot 'weapon', so `slotOk` says whether
+//     the name is one; conditionsFromText takes a name only when it is, and asks only for names of more
+//     than one word and for "Toxic blowpipe".
+//   item: what the condition table says of the item the text stands on. With it, a text about a Slayer task
+//     gives onTask only when taskHeadgear is true, and a text about a set gives its condition only when
+//     `sets` holds that set; such a text then goes on to the rows after it. Without `item` every row may match.
+//   Any member may be missing: a lookup that is missing finds nothing.
 // A condition made here carries `text`, the note or remark it came from. A condition taken from the
 // condition table (source 'table') or from a label rule (source 'label') has no `text`.
+// Key order: t, the fields of the type, source, text. An onTask condition has `category` only when one is known.
 export function setStatus(set, ownership, combatClass)
 // → { complete: boolean, missing: [string], bySlot: { [slot]: Found } }
+//   set: one entry of ConditionIndex.sets. bySlot holds the satisfying copy of each satisfied group. While the
+//   bank is unknown, complete is false and missing is [] (nothing is called missing in a bank that was not
+//   looked at). A set that is none gives { complete: false, missing: [], bySlot: {} }.
 export function evaluateCondition(cond, ctx, call, state) // → 'met'|'unmet'|'unknown'
 // ctx: SetupContext, call: SetupCall (both in 5.10); the same pair every function of 5.9 to 5.12 takes.
 // state: { sets: { [setId]: setStatus result }, weapon: { id, row }|null, wikiListed: boolean }
 //   what the slot walk knows at this moment. wikiListed: the item stands in a wiki list of call.variant.
+//   state may be missing (no weapon, not listed). A setComplete whose set is not in state.sets is worked out
+//   with setStatus(ctx.conditionIndex.sets[set], ctx.ownership, call.variant?.combatClass); a set the table
+//   does not have is 'unknown'. A location other than 'wilderness', a `not` without `of`, a condition of an
+//   unknown type and a condition that is none are 'unknown'; an empty `all` is 'met', an empty `any` 'unmet'.
+//   A call without taskCtx answers onTask with 'unknown'.
 ```
 
 ```js
 // src/shared/setup/activity.js
 export function buildActivity(spec, env) // → Activity (§4), plain JSON
-// spec: { id, kind, title, pages: [{ page: ParsedPage, role: 'strategy'|'generic' }], monsters: [{ name, version }],
+// spec: { id, kind, title, pages: [{ page: ParsedPage, role: 'strategy'|'generic' }],
+//         monsters: [{ name, version, page? }],   page: the monster's wiki page. Give it: 133 pairs of name and
+//                                                 version stand on more than one page ("King Black Dragon" and
+//                                                 its copy in the PvM Arena), and ctx.monstersOf tells them
+//                                                 apart by it.
 //         slayer: { category: string|null, taskNames: [string] }|null }
 // env:  { index, groups, conditionIndex, variantRules, categories: [string] }
-// Every GearAlt gets ref: ItemRef and conditions: [Condition]. Every Variant gets combatClass, multiStyle,
-// special, requires and crossCheck. Every InvCell gets ref; a {{MinPrice}} cell also clsMembers.
+//       groups, conditionIndex and variantRules may be null: then no name is a group, no item has a condition
+//       of the table (and no note is read as a task or set condition), and no label is special or requires anything.
+// Activity { id, kind, title, wikiPages: [{ title, role, revid, fetchedAt, stale }], slayer (a copy, or null),
+//            monsters (copies), variants, extras, unresolved }
+// Everything a parsed page holds is kept under its own name, and copied: nothing in an Activity is an object of
+// the page it was built from. Added to it:
+//   GearAlt   { wikiName, file, annotations, notes } + ref: ItemRef, conditions: [Condition]
+//   Variant   the ParsedVariant (id, page, order, kind: 'table'|'example', label, tabLabel, style, headingPath,
+//             gear, loadouts, inventories) + source: 'wiki'|'wikiGeneric' (the role of its page), combatClass,
+//             multiStyle, special, requires: [Condition with source 'label' and the rule's sourceUrl], crossCheck
+//   InvCell   { raw, kind, wikiName, anchor, noted, qty, cls, clsNames } + ref: ItemRef|null, clsMembers: [int]
+//             kind 'unresolved' with a ref of kind 'text' for a name that is no item; ref null for a class cell
+//             and for a cell the parser could not read. clsMembers: ascending, for a {{MinPrice}} cell only.
+//   rune      { wikiName, qty } + ref        worn item of a loadout   { wikiName, anchor, qty } + ref
+// An inventory, a rune pouch and a loadout that several variants share on the page are one object in the
+// Activity too (built once), and a loadout's inventory is the object that also stands in `inventories`.
 // Activity.extras holds the unpaired inventories. Variant also keeps kind: 'table'|'example' and order.
-// Activity.unresolved: [string] lists the wiki names of its gear tables that stayed text.
+// Activity.unresolved: [string] lists the wiki names of its gear tables that stayed text, each once, in page order.
 ```
 
 ```js
 // src/shared/setup/weapons.js
 export function weaponFacts(row) // → { cls: 'melee'|'ranged'|'magic', twoHanded: boolean, takes: AmmoKind|null }
 // AmmoKind: 'arrow' | 'bolt' | 'boltRack' | 'javelin' | 'atlatlDart'
+// `takes` asks the name before the category: equipment.json files the ballistas under Crossbow and the atlatl
+// under Bow. A bow that makes its own arrows (name starts with Bow of Faerdhinen, Crystal bow, Craw's bow or
+// Webweaver bow) takes nothing. A row that is none: melee, one-handed, takes nothing.
 export function ammoKindOf(row)         // → AmmoKind | 'blessing' | 'other'
 export function ammoFits(ammoRow, weaponRow) // → boolean
 export function gearClass(row)          // → 'melee'|'ranged'|'magic'|null, by the row's offensive bonuses
+// magic = offensive.magic + 10 × bonuses.magic_str, the field as equipment.json holds it (50 for 5%).
 export const LABEL_HINT_IGNORE // ["akkha's shadow"]: phrases taken out of a label before its words are read (D28)
 export function labelHint(variant, weaponRows) // → { label: string, test: (row) => boolean } | null   (§8.4)
 
@@ -979,9 +1033,16 @@ export function createSetupContext(input) // → SetupContext
 //          prices: { [id]: { high, low } }|null, monsters: [MonsterRow] (every row of the dataset, or []) }
 // It adds ownership and monstersOf. It is built once per account-data digest and dataset state (5.13).
 // classIndex, weaponOrder and staffOrder may be null until the tasks that build them (12 and 10) are done.
+// account, groups, conditionIndex, sets and prices may be null or left out (null in the context); monsters
+// that are no list are []. The context has exactly the twelve keys of SetupContext.
+// monstersOf(activity): the rows of ctx.monsters that an entry of activity.monsters names, each once, in
+// the order of the dataset; [] for an activity that is none or names no monster. An entry { name, version,
+// page? } names a row by its page when it has one, else by its name, and by monsterVersion(row) (5.11)
+// unless it has no version, which asks for every version.
 export function reqContext(ctx, call) // → ReqContext (5.4)
 // { account: ctx.account, counts: ctx.ownership.counts, complete: ctx.ownership.poolComplete,
 //   kcOf: call.kcOf, onTaskFor: () => call.taskCtx.onTask }
+// A call without kcOf answers null, and one without taskCtx 'unknown'.
 ```
 
 ```js
@@ -1193,6 +1254,9 @@ export function normaliseMonsterRows(rawBucketRows) // → { rows: [MonsterRow],
 export function mergeAttributes(rows, dpsCalcMonsters) // → new rows with attributes filled by name and version
 // A row whose name the calculator does not have is returned as it is. A calculator monster without a name
 // or without an `attributes` list is ignored; one without a `version` has the version ''.
+export const monsterVersion // (row) → string: the part of row.sub after the '#' ("Post-quest"), '' for a
+// monster with one version. Added in task 9: an Activity names its monsters by { name, version, page }, and
+// whoever builds that list (task 15) and whoever reads it (ctx.monstersOf) must cut the version the same way.
 ```
 
 ### 5.12 Boss catalogue and readiness (tasks 13 to 15)
@@ -2108,53 +2172,65 @@ After the table it prints, for information (§6.5, D32), every wiki name of the 
 
 **Files**
 - Create: `src/shared/setup/conditions.js`, `src/shared/setup/context.js`, `src/shared/setup/weapons.js` (without `labelHint`, which is task 10), `src/shared/setup/activity.js`
-- Modify: `test/shared/setup/data.js` (adds `groups()`, `conditionIndex()`, `monsterRows()`, `activity(title)` — an activity of kind `boss` built from one golden page; `syntheticActivity(slots, { style, tabLabel })`: an activity with one table variant built through `buildActivity` from a hand-written parsed page, where `slots` maps a gear slot to rows of wiki names, each row written like a cell: `"A / B > C + D"`; `contextFor(account)`: a SetupContext over the fixtures, with whatever of class index, weapon order and staff order exists at that task; and `callFor(activity, variant, { onTask, category, taskName })`: a SetupCall whose `kcOf` answers `null`)
+- Modify: `src/shared/bosses/monsters.js` (exports `monsterVersion`, 5.11); `test/shared/setup/data.js` (adds `groups()`, `conditionIndex()`, `monsterRows()`, `activity(title)` — an activity of kind `boss` built from one golden page; `syntheticActivity(slots, { style, tabLabel })`: an activity with one table variant built through `buildActivity` from a hand-written parsed page, where `slots` maps a gear slot to rows of wiki names, each row written like a cell: `"A / B > C + D"`; `contextFor(account)`: a SetupContext over the fixtures, with whatever of class index, weapon order and staff order exists at that task; and `callFor(activity, variant, { onTask, category, taskName })`: a SetupCall whose `kcOf` answers `null`)
 - Test: `test/shared/setup/conditions.test.js`, `test/shared/setup/context.test.js`, `test/shared/setup/weapons.test.js`, `test/shared/setup/activity.test.js`
+
+**The helpers of `data.js` as built** (later tasks use them):
+- `tables()` → the six curated tables read from `src/shared/data` (frozen); `groups()`, `conditionIndex()`, `monsterRows()`, `slayerCategories()`, `prices()` (`{ [id]: { high, low } }`), `activityEnv()` → the `env` of `buildActivity` over the slices.
+- `activity(title)` → frozen; id `boss:<slug of the title without "/Strategies">`; its monsters are the rows of the monster slice whose page is that subject, as `{ name, version, page }` (two for Vorkath, none for One-defence pure).
+- `syntheticPage(slots, { style, tabLabel })` → a new, unfrozen ParsedPage "Synthetic" with one table variant `Synthetic#g0`; a test adds inventories or loadouts to it before it calls `buildActivity`. `syntheticActivity(slots, { style, tabLabel }, env = activityEnv())` → the frozen Activity `boss:synthetic` built from it, with no monsters. A row is written like a cell: `" + "` starts a part, `" > "` a tier, `" / "` an alternative (the signs between spaces); behind a name `[text]` is a footnote and `{text}` a remark; a row `"text: None"` is a cell without an item. Row k of a list is wiki row k + 1.
+- `contextFor(account, more = {})` → `createSetupContext` over the slices, with the inline Dharok set of `itemSets()`; `more` replaces fields of the input (other monsters, a weapon order). `callFor(activity, variant, { onTask = false, category = null, taskName = null })`.
 
 **Interfaces**
 - Consumes: contracts 5.4, 5.5, 5.6, 5.8.
 - Produces: contract 5.9 for `conditions.js`, `activity.js`, and `weaponFacts`, `ammoKindOf`, `ammoFits`, `gearClass` of `weapons.js`; `createSetupContext` and `reqContext` of 5.10 (`context.js`). The context is created here, before selection exists, because `evaluateCondition` already takes the pair `(ctx, call)`; until tasks 10 and 12 it is built with `weaponOrder`, `staffOrder` and `classIndex` `null`.
 
 **Behaviour — condition index and sets (§7.1, §7.2)**
-1. `buildConditionIndex`: a row's ids are every equipment id whose name is in `items`, whatever its version (`index.equipmentIdsOfName`); with `withAliases`, also every id whose alias chain ends at one of them (`index.aliasesOf`). The names are `equipment.json` names and are never looked up with `idsOfName`. `rowsOf(id)` answers for the id itself, not for its family, with one exception (D26): an id that has neither an own equipment row nor an alias answers with the rows of `index.pageBaseId(id)`, so that "Elite void top (l) (broken)" (33480) is a Void piece like the Elite void top. Sets are resolved the same way; `setOf(id)` names the set an id is a piece of, by the same rule.
-2. `setStatus(set, ownership, combatClass)`: a piece group is satisfied by a found item that is not broken and not marked unusable; an uncharged one counts. The helm group of `void` uses the list of the variant's class (`melee`, `ranged`, `magic`) and every helm for `mixed` and `null`. `missing` holds the first name of each unsatisfied group. `complete` is false when the bank is unknown.
+1. `buildConditionIndex`: a row's ids are every equipment id whose name is in `items`, whatever its version (`index.equipmentIdsOfName`); with `withAliases`, also every id whose alias chain ends at one of them (`index.aliasesOf`). The names are `equipment.json` names and are never looked up with `idsOfName`. `rowsOf(id)` answers for the id itself, not for its family, with one exception (D26): an id that has neither an own equipment row nor an alias answers with the rows of `index.pageBaseId(id)`, so that "Elite void top (l) (broken)" (33480) is a Void piece like the Elite void top. Sets are resolved the same way, with aliases when the row that asks for the set says `withAliases` (5.6); `setOf(id)` names the set an id is a piece of, by the same rule, and `setWeaponOf(id)` the set whose weapon it is. As built: the ids of a piece group also hold the copies of their item pages that have neither a row nor an alias (33476, 33478, 33480 and 33482 in the body group of `void`), because `setStatus` looks a group up in the bank by its ids: the edge bank's 33480 is then found, as broken, instead of not being seen at all.
+2. `setStatus(set, ownership, combatClass)`: a piece group is satisfied by a found item that is not broken and not marked unusable; an uncharged one counts. The helm group of `void` uses the list of the variant's class (`melee`, `ranged`, `magic`) and every helm for `mixed` and `null`. `missing` holds the first name of each unsatisfied group. `complete` is false when the bank is unknown, and `missing` is then empty: nothing is called missing in a bank that was not looked at.
 
 **Behaviour — conditions from text (§7.3)**
 3. `conditionsFromText` returns exactly one condition per note or annotation, by the first matching row, matching whole words without regard to case:
-   1. the word "task" together with one of on, while, when, if, only, assigned; or "task only" → `{ t: 'onTask' }`, with `category` set to the Slayer category the text names (the longest category of `env.categories` that occurs in the text, also without its final "s"), else to `env.category`, else left out;
+   0. (added) a text that begins with one of the signs `/`, `+`, `>`, `&` stays `text`: it is the rest of its cell written in words ("/ None if using a two-handed weapon" on an Unholy book, "/ See Melee"; 21 of the 3,320 notes and remarks of the saved tables), not a word about the item before it;
+   1. the word "task" (or "tasks") together with one of on, while, when, if, only, assigned; or "task only" → `{ t: 'onTask' }`, with `category` set to the one Slayer category the text names (a category of `env.categories` that occurs in the text, also without its final "s"; a longer category is looked for first and taken out, and "Bosses" is no monster), else to `env.category`, else left out. A text that names **several** categories names none ("Only on a blue dragon, zombie, or Vorkath slayer task" lists the tasks of Vorkath itself; with only the longest one kept, an account on a Zombies task would be told its task does not match);
    2. "full void", "full elite void", "full Void Knight equipment", "full set of Void" → `setComplete` `void`;
-   3. "full crystal", "full set of crystal armour", "crystal set" → `all` of `setComplete` `crystal` and `withWeapon` with the ids of Bow of faerdhinen and Crystal bow;
+   3. "full crystal", "full set of crystal armour", "crystal set" → `all` of `setComplete` `crystal` and `withWeapon` with the ids of Bow of faerdhinen and Crystal bow (`env.resolve`; the set alone when neither resolves);
    4. "full Dharok" → `setComplete` `dharok`;
    5. "full tier-5 Shayzien", "full Shayzien" → `setComplete` `shayzien5`;
-   6. "if using X", "only with X", "only when using X", "only if bringing X", where X runs to the next full stop, comma or the end: X is an item on the same table (`env.namesOnTable`) → `withWeapon` with its ids; X contains "twisted bow" or "blowpipe" → that item's ids; "crossbow" → `category: ['Crossbow']`; "bow" → `category: ['Bow']`; "one-handed" or "1-handed" → `hands: 1`; "two-handed" → `hands: 2`; otherwise fall through;
+   6. "if using X", "only with X", "only when using X", "only if bringing X", where X runs to the next full stop or the end and is read as a **list of alternatives** separated by commas, slashes and the word "or". Each alternative, without a leading "a", "an" or "the", must be a weapon: a name of the same table's weapon lists (`env.namesOnTable`) → its ids; "crossbow(s)" → `category: ['Crossbow']`; "bow(s)" → `category: ['Bow']`; "one-handed" or "1-handed" (weapon) → `hands: 1`; "two-handed" or "2-handed" (weapon) → `hands: 2`; "blowpipe" → the ids of Toxic blowpipe; any other name of more than one word that `env.resolve` reads as a weapon (`slotOk`) → its ids (a single word is not looked up: "a staff", "a scythe" and "a harpoon" are kinds of weapons in a note, and each is also the name of one plain item). The condition is one `withWeapon` with the union of the ids and of the categories, and `hands` when one number of hands is named. When an alternative is no weapon, or both numbers of hands are named, the row does not match and the text falls through;
    7. "Elite Kourend" → `{ t: 'diary', area: 'Kourend & Kebos', tier: 'elite' }`;
    8. anything else → `{ t: 'text', text }`.
    Each carries its `source` (`footnote` or `annotation`) and the `text` it came from, whichever row matched. `SKIP_CONDITION` and `NOTE_WIKI` quote that text. A condition from the condition table (source `table`) or from a label rule (source `label`) has no `text`, and no sentence that quotes a wiki note is ever made from it (task 11, decision table).
 
+   *Why rows 1 to 6 are narrower than §7.3 writes them (measured on the 155 saved pages with the full item data, 2026-10-13).* A condition that is `unmet` takes an item out of a setup with a stated reason, so a note is read into one only where it says so of the item it stands on; in doubt it stays `text`, which is shown and never evaluated.
+   - **Rows 1 to 5 look at the item (`env.item`).** Row 1 matches only on task headgear (condition rows 1 and 2), rows 2 to 5 only on an item of that set (a piece, or a bow of the crystal set). `buildActivity` says what the item is; a caller that does not (the unit tests of this function) gets the plain reading of the words. The words of row 1 match 179 notes and remarks; 149 stand on a Slayer helmet or Black mask and 30 (13 distinct texts) on another item. Of those 13 texts five state a task condition for their item (a Bracelet of slaughter "on task", an Eye of Ayak "While on slayer task") and eight do not: "Downgrade to an amulet of glory if bringing a Slayer helmet (i) on task." on an amulet, the Vorkath footnote of the Slayer helmet (i), which the wiki also puts on Salve amulet (e) and Amulet of torture, and two that say the opposite ("With bloodmoon set effect, when fighting off-task" on a Blood Moon helm, "With set effect, off-task. On a slayer task, …" on a Dual macuahuitl). Read plainly, each of the eight would give `SKIP_NOT_ON_TASK` ("only works on a Slayer task") for an item that works without one. The five that are lost stay wiki notes on their items; none of them stands on a boss page. The words of rows 2 to 5 match 213 notes; 4 (3 distinct texts) stand on an item outside the set: "Quiver or Crystal set" on an Unholy blessing (K'ril Tsutsaroth), "With full void in all styles" on a Twisted bow, and "Blowpipe outperforms full crystal + bow of Faerdhinen setup only with …" on a Toxic blowpipe.
+   - **Row 6 reads the whole list.** With X cut at the first comma and searched for one keyword, "Only when using bow of Faerdhinen, toxic blowpipe, or Dizana's quiver" (a blessing at the Alchemical Hydra) asked for a bow and skipped the blessing for an account with a blowpipe, and "if using twisted bow or magic shortbow (i)" asked for a Twisted bow. Read as a list, 171 notes and remarks become a `withWeapon` condition (51 distinct texts, every one checked by eye) and 185 that hold the words stay `text` ("If using a slash weapon", "If using the Serpentine helm, antipoisons are not needed …", "If using Voidwaker/Claws").
+   - Not derived, on purpose: "off-task" and "if not using …" (no row matches them), "if using a 1H weapon" (4 remarks on defenders; the shield is left out with a two-handed weapon anyway).
+
 **Behaviour — evaluation (§7.4)**
 4. `evaluateCondition(cond, ctx, call, state)` (the pair of 5.10, and the walk's own state):
    - `onTask`: `call.taskCtx.onTask` `'unknown'` → `unknown`; `false` → `unmet`. `true` → `met`, except when the condition names a `category`, `call.taskCtx.category` is known, and the two differ after lower-casing and dropping a final "s" on either side: then `unmet` (a note "Only on a Wyrm slayer task" is not met by a Blue dragons task). When either of the two is not known the answer stays `met`: the boss's own task match is then all there is.
-   - `setComplete`: bank unknown → `unknown`; else `state.sets[set].complete`.
+   - `setComplete`: bank unknown → `unknown`; else `state.sets[set].complete`. When the state holds no status for the set (a caller outside the slot walk, such as the Recommended view), it is worked out with `setStatus` for the class of `call.variant`; a set the table does not have → `unknown`.
    - `withWeapon`: no weapon picked (`state.weapon` is `null`) → `unknown`; else `met` when the weapon's id is in `anyOf` (by family), or its row's category is in `category`, or its hands equal `hands`; else `unmet`.
    - `targetAttribute`: `state.wikiListed` → `met`; `ctx.monstersOf(call.activity)` empty, or a row with `attributes: null` → `unknown`; every row has it → `met`; none has it → `unmet`; some → `unknown`.
-   - `location: wilderness`: `met` when `state.wikiListed`, or `call.wilderness`, or the weapon lists of `call.variant` hold an item of condition row 8; else `unmet`.
+   - `location: wilderness`: `met` when `state.wikiListed`, or `call.wilderness`, or the weapon lists of `call.variant` (`weapon` and `twoHanded`, not `special`) hold an item of condition row 8; else `unmet`. Any other area → `unknown` (the table has none).
    - `quest`, `skill`, `diary`, `unlock`: the status of `evaluateReq` with `reqContext(ctx, call)`.
    - `any`, `all`, `not`: three-valued, as in task 2 (`not` swaps `met` and `unmet`).
    - `text`: `unknown`.
 
 **Behaviour — weapon facts (§8.5, §8.6)**
-5. `weaponFacts(row)`: `cls` is `ranged` for the categories Bow, Crossbow, Thrown, Chinchompas, Salamander; `magic` for Staff, Powered Staff, Bladed Staff when the magic attack bonus is above 0 and at least a quarter of the highest of stab, slash, crush; else `melee`. `twoHanded` is `row.isTwoHanded === true`. `takes`: category Bow → `arrow`; category Crossbow → `bolt`, or `boltRack` when the name starts with "Karil's crossbow"; name contains "ballista" → `javelin`; name contains "atlatl" → `atlatlDart`; else `null`.
+5. `weaponFacts(row)`: `cls` is `ranged` for the categories Bow, Crossbow, Thrown, Chinchompas, Salamander; `magic` for Staff, Powered Staff, Bladed Staff when the magic attack bonus is above 0 and at least a quarter of the highest of stab, slash, crush; else `melee`. `twoHanded` is `row.isTwoHanded === true`. `takes`, by the first that applies (the name before the category, because `equipment.json` files Light and Heavy ballista under Crossbow and Eclipse atlatl under Bow): name contains "ballista" → `javelin`; name contains "atlatl" → `atlatlDart`; name starts with "Bow of Faerdhinen", "Crystal bow", "Craw's bow" or "Webweaver bow" → `null`; category Bow → `arrow`; category Crossbow → `bolt`, or `boltRack` when the name starts with "Karil's crossbow"; else `null`. The four bows make their own arrows and leave the ammo slot free; §8.6 does not except them, and with "category Bow → arrow" an account with a Bow of Faerdhinen would be given arrows as "Ammunition for Bow of Faerdhinen". The wiki's own notes are the source: a blessing "If using Craw's bow/Webweaver bow/Bow of Faerdhinen" (`Venenatis/Strategies`) and "Only if bringing a bow of Faerdhinen, toxic blowpipe, or crystal bow." (`Tombs of Amascut/Strategies`). The list is one constant in `weapons.js`.
 6. `ammoKindOf(row)` for an ammo-slot row, by its name in lower case: contains "blessing" → `blessing`; equals "bolt rack" → `boltRack`; contains "bolt" → `bolt`; contains "arrow" → `arrow`; contains "javelin" → `javelin`; equals "atlatl dart" → `atlatlDart`; else `other`. `ammoFits(ammoRow, weaponRow)` is `weaponFacts(weaponRow).takes === ammoKindOf(ammoRow)`.
-7. `gearClass(row)`: the largest of melee = highest of stab, slash, crush attack plus strength bonus; ranged = ranged attack plus ranged strength; magic = magic attack plus ten times magic damage. `null` when the largest is 0 or less; on a tie, the first of melee, ranged, magic.
+7. `gearClass(row)`: the largest of melee = highest of stab, slash, crush attack plus strength bonus; ranged = ranged attack plus ranged strength; magic = magic attack plus ten times magic damage (`bonuses.magic_str` as the file holds it: 50 for the Occult necklace's 5%). `null` when the largest is 0 or less; on a tie, the first of melee, ranged, magic.
 
 **Behaviour — activity (§4, §5.1 steps 10 to 12, §8.2)**
 8. `buildActivity` resolves every gear alternative with `resolveName(index, groups, wikiName, slot)` and every inventory, rune and worn-loadout name with slot `null`.
-9. An alternative's `conditions` are: one condition per note and per annotation (rule 3), plus the condition of every condition-table row that applies to every id of `ref.itemIds` (source `table`). Two `onTask` conditions collapse into one, and the one that has a `text` is kept. These are the alternative's **own** conditions: they hold whichever copy is held, so selection can judge them before it looks anything up in the bank (task 11). Conditions that depend on which copy is held (a row that covers only some ids of the ref) are read at selection time from `rowsOf(ownedId)`.
+9. An alternative's `conditions` are: one condition per note and per annotation (rule 3; the notes first, then the annotations), plus the condition of every condition-table row that applies to every **wearable** id of `ref.itemIds` (source `table`, with the row's `sourceUrl`). An id is wearable when `index.equipmentFor(id)` gives a row. The other ids take no row away: "Dharok's platebody" is also the item name of the Last Man Standing copy 25515, which stands on a page of its own, has no equipment row and can be in no bank; with "every id" the four Dharok's names and the three crystal names would have no set condition of their own (209 alternatives of the saved tables), and a broken Dharok's piece would be reported as broken before its set is judged. The same ids decide `env.item` of rule 3: `taskHeadgear` when every wearable id is task headgear, and a set when every wearable id is a piece or the weapon of it. Two or more `onTask` conditions collapse into one: the one that has a `text` is kept (of several with a text, one that names a `category`, else the first), at its own place in the list. These are the alternative's **own** conditions: they hold whichever copy is held, so selection can judge them before it looks anything up in the bank (task 11). Conditions that depend on which copy is held (a row that covers only some ids of the ref) are read at selection time from `rowsOf(ownedId)`. A note and a table row that both give `setComplete` for one set both stay (the Void ranger helm of Vorkath has two): only task conditions collapse.
 10. `combatClass`: the classes of the row-1 alternatives of the `weapon` and `twoHanded` lists that resolve to weapons (`weaponFacts` of the display id's row). One class → that class; several → `mixed`; none → `null`. An example variant takes the class of its loadout's worn weapon, else `null`.
 11. `multiStyle`: three or more cells of the worn-slot lists (all lists except `special`) have more than one part.
 12. `special`: the tab label or the style contains one of `variantRules.specialWords` as a whole word, without regard to case.
 13. `requires`: for every enabled rule of `variantRules.requires` one of whose words is a whole word of the tab label or the style, its requirement as a condition with `source: 'label'`.
-14. An inventory cell of kind `item` whose name resolves to `text` becomes `kind: 'unresolved'`. A `{{MinPrice}}` cell's `clsMembers` is the union of the ids of its names; a cell of a named class keeps `clsMembers: []` (the class index fills it in task 12).
+14. An inventory cell of kind `item` whose name resolves to `text` becomes `kind: 'unresolved'` and keeps that text ref (its `wikiName` is what the wiki wrote); a cell the parser already called unresolved has `ref: null`. A `{{MinPrice}}` cell's `clsMembers` is the union of the ids of its names, ascending; a cell of a named class keeps `clsMembers: []` (the class index fills it in task 12). On the saved pages 8,001 of the 8,012 item cells resolve; the 11 that do not are "Coins 10000" (6), "Adamant bar" (3), "Cannonball" and "Dwarven rock cake (cool)". No unresolved cell has an anchor that would resolve instead.
 15. The activity has `wikiPages` (`title`, `role`, `revid`, `fetchedAt` = `checkedAt`, `stale`), the variants of all its pages in page order, `extras`, and `unresolved`: the distinct wiki names of its gear tables that stayed `text`. It is plain JSON: no `Map`, no `Set`, no function.
 
 **Tests to write first**
@@ -2190,7 +2266,14 @@ After the table it prints, for information (§6.5, D32), every wiki name of the 
 - `activity: a label with "Barrage" requires Desert Treasure I`; `… a disabled rule adds nothing`.
 - `activity: inventory cells are resolved` — Vorkath `#g0`: a `{{Cheap food}}` cell is `kind 'class'`, `cls 'food'`; an item cell has ids; a synthetic cell "Cannonballs" is `unresolved`.
 - `activity: is plain JSON` — `JSON.parse(JSON.stringify(a))` equals `a`.
-- `activity: the names that stay text on the 12 pages` — pin the list (it must be short and contain no real item; see §6.5).
+- `activity: the names that stay text on the 12 pages` — pin the list (it must be short and contain no real item; see §6.5). As built: "Autocast#Arceuus spellbook" and "Powered staff" on Doom of Mokhaiotl, "Gnome hat" on One-defence pure.
+
+Added while building, for the rules this task made narrower or found (each fails when its rule is taken out):
+- `conditionsFromText: "<text>" is a task condition only on task headgear` (the eight texts of rule 3); `… a text that names several categories names none`; `… a set is read only on an item of that set, when the caller can say`; `… reads a list of weapons as alternatives`; `… a single word is a weapon only when the table lists it`; `… "<text>" stays text` (thirteen texts, among them "/ None if using a two-handed weapon" and "Only when using bow of Faerdhinen, toxic blowpipe, or Dizana's quiver").
+- `conditionIndex: holds every set with the ids of its piece groups`; `… gives the helm of the Void set one list per combat class`; `setStatus: a piece marked as unusable does not count`.
+- `weaponFacts: a ballista takes javelins and an atlatl takes atlatl darts, whatever their category`; `… a bow that makes its own arrows takes nothing`.
+- `activity: an id that cannot be worn does not take a condition away`; `… a note about a task is a condition only on task headgear` (Vorkath "Melee", the neck list); `… a note about a set is a condition only on an item of that set`; `… a note names the weapon an item is meant for`; `… a remark and the condition table collapse into one task condition`; `… the combat class comes from row 1 of the weapon lists`; `… example loadouts are resolved, and share their inventory with the variant`; `… holds the variants of all its pages in page order`; `… builds the same activity twice and changes nothing it is given`; `… builds a page that was read from the bucket alone` (R5: the conditions of the table still stand); `… builds with an item index that knows no item page` (R7).
+- `context: monstersOf tells a monster from its copy on another page`.
 
 **Acceptance.** The three checks.
 
@@ -2419,7 +2502,7 @@ With a hint, only rows the hint accepts compete when at least one does. `fillWea
 - `select: Zulrah off task skips the Slayer helmet (i) in row 1 and picks it on a Zulrah task` — mid bank; off task the head pick is another item and `skipped[0]` is `SKIP_NOT_ON_TASK` with state `none`; on task the pick is Slayer helmet (i) with `WIKI_TOP`.
 - `select: an unknown task skips task headgear with state unknown`.
 - `select: a failed condition is said before "not found"` — Zulrah, early bank (no Slayer helmet), off task: the head slot's `skipped[0]` is `SKIP_NOT_ON_TASK` for Slayer helmet (i), no `skipped` entry says `NOT_FOUND` for it, and the pick's `betterNotFound` does not name it.
-- `select: a note that names another task's category skips the item` — a synthetic head row "X" with the note "Only on a Wyrm slayer task", task context `{ onTask: true, category: 'Blue Dragons', taskName: 'Blue Dragons' }` → `SKIP_NOT_ON_TASK` with state `other`; with category `Wyrms` the item is picked.
+- `select: a note that names another task's category skips the item` — a synthetic head row "X" with the note "Only on a Wyrm slayer task", task context `{ onTask: true, category: 'Blue Dragons', taskName: 'Blue Dragons' }` → `SKIP_NOT_ON_TASK` with state `other`; with category `Wyrms` the item is picked. (Task 9: X must be task headgear, for example `"Slayer helmet (i) [Only on a Wyrm slayer task]"`, because a note is read as a task condition only there; and the category must be one of `env.categories`: the monster slice has no Wyrms, so pass `{ ...activityEnv(), categories: [...slayerCategories(), 'Wyrms'] }` as the third argument of `syntheticActivity`, or use a category of the slice.)
 - `select: a table condition without a note gives no SKIP_CONDITION` — no reason of any setup built in this file has the code `SKIP_CONDITION` or `NOTE_WIKI` with a `text` that is not the text of a note or remark of the alternative it stands on (checked over the golden variants with the mid and late banks).
 - `select: a two-handed pick empties the shield slot`.
 - `select: equal row — one-handed wins with a listed shield, two-handed without` — two synthetic banks; the pick carries `TWO_HANDED_CHOICE` with the matching rule and the other weapon is the `alternative`.
@@ -2775,7 +2858,7 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 
 **Behaviour — catalogue (§13.1, §13.6, §13.7)**
 1. One `BossEntry` per row of `boss-keys.json`, in table order.
-2. `activity`: `buildActivity` over the parsed pages of `strategyPage` and `morePages` that `pages(title)` returns, id `boss:<key>`, kind `boss`, title the row's name, role `strategy`. No such page, or no variant on them → `null`.
+2. `activity`: `buildActivity` over the parsed pages of `strategyPage` and `morePages` that `pages(title)` returns, id `boss:<key>`, kind `boss`, title the row's name, role `strategy`. No such page, or no variant on them → `null`. The `monsters` of the spec are the entry's monster rows as `{ name: row.name, version: monsterVersion(row), page: row.page }` (task 9: `ctx.monstersOf` finds a row by page and version; without the page the copy "King Black Dragon (PvM Arena)" would count as the King Black Dragon).
 3. `monsters`: the monster rows the table names. `categories`: their distinct Slayer categories without "Bosses", compared without regard to case.
 4. `tier` and `soft` (D20): from the ladder row whose label equals the table's `ladder` without regard to case, else the first row whose names contain it. None → `null` and `[]`.
 5. `hard`, when the `boss-pages` data is present: `hardOverride` if set; otherwise, in this order,

@@ -105,6 +105,10 @@ export function normaliseMonsterRows(rawBucketRows) {
 // The version of a row: the part of its `sub` after the #, '' for a monster with one version.
 const versionOf = (sub) => (sub.includes('#') ? sub.slice(sub.indexOf('#') + 1) : '');
 
+// → the version of a MonsterRow ("Post-quest" for the row "Vorkath#Post-quest"), '' when the
+// monster has one version. An activity names its monsters by page, name and this version.
+export const monsterVersion = (row) => (typeof row?.sub === 'string' ? versionOf(row.sub) : '');
+
 // dpsCalcMonsters: the monsters of the DPS calculator's monsters.json, [{ name, version, attributes }].
 // → new rows. A row gets the attributes of the calculator's monster with its name and version;
 // when the calculator has that name under other versions only, of the first of them. A row

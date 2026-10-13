@@ -9,11 +9,18 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SECTION_SOURCES, applyPartial, emptyAccount } from '../../../src/shared/account.js';
+import { monsterVersion, normaliseMonsterRows } from '../../../src/shared/bosses/monsters.js';
 import { createOwnership, resolveItemSets } from '../../../src/shared/items/ownership.js';
-import { buildWikiItemIndex, normaliseItemRows } from '../../../src/shared/items/wikiIndex.js';
+import { buildWikiItemIndex, normaliseItemRows, resolveGroups } from '../../../src/shared/items/wikiIndex.js';
+import { priceOrNull } from '../../../src/shared/prices.js';
+import { buildActivity } from '../../../src/shared/setup/activity.js';
+import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
+import { createSetupContext } from '../../../src/shared/setup/context.js';
 import { normaliseGearBucketRows, parsePage } from '../../../src/shared/setup/page.js';
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/setup');
+// The curated tables of the app. They are read from their files, as a script reads them.
+const TABLES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../src/shared/data');
 const HOUR_MS = 60 * 60 * 1000;
 
 // The "now" of every test that measures an age. The fixture account was synced three hours earlier.
@@ -137,6 +144,172 @@ export const itemSets = () => once('item sets', () => resolveItemSets(ITEM_SETS,
 
 // What the account holds, looked up through index() and itemSets().
 export const ownershipOf = (account) => createOwnership({ account, index: index(), sets: itemSets() });
+
+const TABLE_FILES = {
+  wikiGroups: 'wiki-groups.json',
+  itemConditions: 'item-conditions.json',
+  variantRules: 'variant-rules.json',
+  poweredStaffOrder: 'powered-staff-order.json',
+  consumableClasses: 'consumable-classes.json',
+  itemSets: 'item-sets.json',
+};
+
+// The curated tables under the names src/shared/data/index.js gives them.
+export const tables = () => once('tables', () => deepFreeze(Object.fromEntries(
+  Object.entries(TABLE_FILES).map(([name, file]) => [name, JSON.parse(readFileSync(path.join(TABLES_DIR, file), 'utf8'))]),
+)));
+
+// The group table and the condition table, resolved against the fixture slices.
+export const groups = () => once('groups', () => resolveGroups(tables().wikiGroups, equipment()));
+export const conditionIndex = () => once('condition index', () => buildConditionIndex(tables().itemConditions, index()));
+
+const monsterData = () => once('monsters', () => deepFreeze(normaliseMonsterRows(rawMonsterRows())));
+// → [MonsterRow]: the rows of the monsters dataset. The slice gives every row its attributes.
+export const monsterRows = () => monsterData().rows;
+// The Slayer categories of those rows, as the dataset lists them.
+export const slayerCategories = () => monsterData().categories;
+
+// The prices as the app's dataset holds them: { [id]: { high, low } }, each side a positive
+// number or null, without the items that have neither side.
+export const prices = () => once('prices', () => deepFreeze(Object.fromEntries(
+  Object.entries(rawLatest().data)
+    .map(([id, entry]) => [id, { high: priceOrNull(entry.high), low: priceOrNull(entry.low) }])
+    .filter(([, price]) => price.high !== null || price.low !== null),
+)));
+
+// What buildActivity() needs besides the pages: the lookups over the fixture slices.
+export const activityEnv = () => ({
+  index: index(),
+  groups: groups(),
+  conditionIndex: conditionIndex(),
+  variantRules: tables().variantRules,
+  categories: slayerCategories(),
+});
+
+// The boss a golden page is about: its title without "/Strategies".
+const subjectOf = (title) => title.replace(/\/Strategies$/, '');
+
+// An activity of kind `boss` built from one golden page. Its monsters are the rows the monster
+// slice has for the page's subject: two for Vorkath, none for a page that is about no single
+// monster (Fortis Colosseum, One-defence pure).
+export const activity = (title) => once(`activity of ${golden(title)}`, () => {
+  const subject = subjectOf(title);
+  const monsters = monsterRows()
+    .filter((row) => row.page === subject)
+    .map((row) => ({ name: row.name, version: monsterVersion(row), page: row.page }));
+  const spec = {
+    id: `boss:${pageSlug(subject)}`,
+    kind: 'boss',
+    title: subject,
+    pages: [{ page: parsedPage(title), role: 'strategy' }],
+    monsters,
+    slayer: null,
+  };
+  return deepFreeze(buildActivity(spec, activityEnv()));
+});
+
+// One alternative as a test writes it: a wiki name, with [a footnote] and {a remark} behind it.
+function writtenAlt(written) {
+  return {
+    wikiName: written.replace(/\[[^\]]*\]|\{[^}]*\}/g, ' ').replace(/\s+/g, ' ').trim(),
+    file: null,
+    annotations: [...written.matchAll(/\{([^}]*)\}/g)].map((match) => match[1]),
+    notes: [...written.matchAll(/\[([^\]]*)\]/g)].map((match) => ({ text: match[1], name: null })),
+  };
+}
+
+// One row of a gear list as a test writes it, read into a parsed cell. "A / B > C + D" is two
+// parts ("+"); the first has two tiers (">"), and its first tier two alternatives ("/"). The
+// signs stand between spaces, and a sign inside a footnote or a remark separates nothing.
+// "text: None" is a cell without an item.
+function writtenCell(written, row) {
+  if (written.startsWith('text:')) return { row, parts: [], lead: null, text: written.slice('text:'.length).trim() };
+
+  const parts = [{ tiers: [{ alts: [] }] }];
+  let from = 0;
+  const add = (to) => parts.at(-1).tiers.at(-1).alts.push(writtenAlt(written.slice(from, to)));
+  for (const match of written.matchAll(/\[[^\]]*\]|\{[^}]*\}| ([+>/]) /g)) {
+    const sign = match[1];
+    if (sign === undefined) continue;
+    add(match.index);
+    from = match.index + match[0].length;
+    if (sign === '+') parts.push({ tiers: [{ alts: [] }] });
+    if (sign === '>') parts.at(-1).tiers.push({ alts: [] });
+  }
+  add(written.length);
+  return { row, parts, lead: null, text: null };
+}
+
+// A parsed page with one gear table, written by hand. slots: { [gearSlot]: [row] }, each row
+// written as writtenCell() reads it; row k of a list is wiki row k + 1. A new, unfrozen page on
+// every call, so a test can add an inventory or a loadout before it builds an activity.
+export function syntheticPage(slots, { style = null, tabLabel = null } = {}) {
+  const title = 'Synthetic';
+  const gearSlots = Object.fromEntries(
+    Object.entries(slots).map(([slot, rows]) => [slot, rows.map((written, i) => writtenCell(written, i + 1))]),
+  );
+  return {
+    title,
+    revid: 1,
+    timestamp: '2026-10-13T08:00:00Z',
+    checkedAt: FIXTURE_NOW,
+    stale: false,
+    crossCheck: 'ok',
+    variants: [{
+      id: `${title}#g0`,
+      page: title,
+      order: 0,
+      kind: 'table',
+      label: tabLabel ?? style ?? 'Setup 1',
+      tabLabel,
+      style,
+      headingPath: [],
+      gear: { slots: gearSlots },
+      loadouts: [],
+      inventories: [],
+    }],
+    extras: [],
+  };
+}
+
+// → Activity with one table variant, built through buildActivity() from syntheticPage(). It is
+// about no monster and has the id "boss:synthetic".
+export function syntheticActivity(slots, options, env = activityEnv()) {
+  const spec = {
+    id: 'boss:synthetic',
+    kind: 'boss',
+    title: 'Synthetic',
+    pages: [{ page: syntheticPage(slots, options), role: 'strategy' }],
+    monsters: [],
+    slayer: null,
+  };
+  return deepFreeze(buildActivity(spec, env));
+}
+
+// → SetupContext for an account, over the fixture slices and the real curated tables. The class
+// index, the weapon order and the staff order are null until the tasks that build them. `more`
+// replaces fields of the input, for a test that needs other monsters or no prices.
+export function contextFor(account, more = {}) {
+  return createSetupContext({
+    account,
+    index: index(),
+    groups: groups(),
+    conditionIndex: conditionIndex(),
+    classIndex: null,
+    weaponOrder: null,
+    staffOrder: null,
+    sets: itemSets(),
+    prices: prices(),
+    monsters: monsterRows(),
+    ...more,
+  });
+}
+
+// → SetupCall for one variant of an activity. Without options the account is on no task. No
+// boss has a kill count here, and nothing is in the Wilderness.
+export function callFor(anActivity, variant, { onTask = false, category = null, taskName = null } = {}) {
+  return { activity: anActivity, variant, taskCtx: { onTask, taskName, category }, kcOf: () => null, wilderness: false };
+}
 
 // → [{ id, qty }] of the bank 'early', 'mid', 'late' or 'edge'.
 export function bank(name) {
