@@ -183,9 +183,9 @@ These need the user's word. Each has a default that is safe without an answer; t
 | C | `src/shared/setup/fill.js` | `FILL_STAT` (§8.5): wiki pairwise order, the index, magic order, slot metrics. |
 | C | `src/shared/setup/coverage.js` | The constants of §8.2 in one file: `q`, weights, coverage, default-variant order. |
 | C | `src/shared/setup/select.js` | The slot walk of §8.3: `selectSlots()`. |
-| C | `src/shared/setup/inventory.js` | Annotates a wiki inventory (§10.2–10.4): `annotateInventory()`, `supplyGaps()`. |
-| C | `src/shared/setup/recommended.js` | The Recommended view model (§8.7). |
-| C | `src/shared/setup/context.js` | `createSetupContext()` and `reqContext()`: the per-account context and the requirement context every setup function shares. |
+| C | `src/shared/setup/inventory.js` | The classes of consumables and what is said of a wiki inventory (§10.2–10.4): `buildClassIndex()`, `annotateInventory()`, `supplyGaps()`, `checkInventory()`. |
+| C | `src/shared/setup/recommended.js` | The Recommended view model (§8.7): `recommendedSlots()`; and the example loadouts with their owned marks, which both modes show: `exampleLoadouts()`. |
+| C | `src/shared/setup/context.js` | `createSetupContext()` and `reqContext()`: the per-account context and the requirement context every setup function shares. `refView()` and `namedId()`: a wiki name as every view model carries it, and the item the name itself names. |
 | C | `src/shared/setup/buildSetup.js` | `summariseVariants()`, `defaultVariantId()`, `readinessVariantId()`, `buildSetup()`, `checkSetup()` (§8.3 step 10, §18.3). |
 | C | `src/shared/bosses/monsters.js` | Normalises `infobox_monster` rows and cleans Slayer categories (§11.1). |
 | C | `src/shared/bosses/bossPage.js` | Parses the Requirements column of the page `Boss`. |
@@ -1092,6 +1092,14 @@ export function reqContext(ctx, call) // → ReqContext (5.4)
 // { account: ctx.account, counts: ctx.ownership.counts, complete: ctx.ownership.poolComplete,
 //   kcOf: call.kcOf, onTaskFor: () => call.taskCtx.onTask }
 // A call without kcOf answers null, and one without taskCtx 'unknown'.
+export function refView(index, ref) // → RefView { wikiName, kind, id, image }   (task 12)
+// A wiki name as every view model carries it: id is ref.displayId, image index.imageOf(id), both null for a
+// name that is no item. select.js, inventory.js and recommended.js all make their RefViews with it.
+export function namedId(ref) // → int|null   (task 12)
+// The id of the item a wiki name itself names: ref.exactIds[0], else ref.displayId; null for a name that is
+// no item and for a ref that is none. For the name of a page it is the display id; for a name that spells
+// out a version ("Prayer potion(3)", "Ring of suffering (ri)") it is that version, while the name is still
+// shown by its page. Every price and every `tradeable` of 5.10 is read by this id.
 ```
 
 ```js
@@ -1116,13 +1124,35 @@ export function selectSlots(ctx, call, { explain = true } = {}) // → Selection
 export function buildClassIndex(consumableClasses, index) // → ClassIndex (holds Maps)
 // ClassIndex { classOf(itemId) → classId|null, members(classId) → [{ ids: [int], pages: [string], all: boolean }],
 //              text(classId) → string, placeholder(templateName) → classId|null,
-//              fallbacks(classId) → [{ to, warn, onlyIds: [int]|null }], unblighted(page) → page|null }
-export function annotateInventory(grid, ctx, call, { mode, special }) // → InventoryResult
+//              fallbacks(classId) → [{ to, warn: reason code|null, onlyIds: [int]|null }], unblighted(page) → page|null,
+//              firstFound(classId, ownership, onlyIds = null) → { name, page, id, have } | null }
+// classOf: of several classes that hold the id (a Sanfew serum is in prayerRestore and in antipoison) the
+// one listed first. members: copies; ids in page order, each page beginning with the id it is shown by.
+// text: '' for a class the table does not have. firstFound: the first member, in the order of the class, of
+// which something is held; a member with all: true needs every one of its pages, and `have` is then what
+// is held of the page held least. name is the member as §10.4 writes it (its pages joined with " with "),
+// page its first page, id the display id of that page. With onlyIds only a member whose ids are all among
+// them counts. A table that is none gives an index without classes. Built on a partial item index the
+// members have no ids and nothing is ever found.
+export function annotateInventory(grid, ctx, call, { mode = 'bank', special = [] } = {}) // → InventoryResult
 // special: Selection.special of the same variant (bank mode), or [] — the special-attack weapons that get lines.
+// It is read in bank mode only. call.variant may be null (an inventory that belongs to no variant): nothing
+// is then on a special list. A ctx.classIndex of null is read as a table without classes: a class
+// placeholder is then 'unresolved', and no consumable is replaced.
 export function supplyGaps(ctx, call) // → [Reason]  SUPPLY_MISSING reasons for readiness (§13.3), for call.variant
+// In this order: superAntifire, antifire, antivenom, antipoison (each only when a cell of the variant's first
+// inventory names a member), then food, prayerRestore. [] with an unknown bank, with a partial index and
+// without a class table. call.variant may be null: then food and prayerRestore alone are looked for.
+export function checkInventory(result, grid, ctx, call, mode) // → [string]: rule 10 of §18.3 for one inventory
+// result: the InventoryResult; grid: the InventoryGrid it was made from. A line begins with the place it is
+// about: "grid: …", "slot 3: …", "overflow 1: …", "line 2: …", "lines: …", "rune pouch: …". checkSetup calls it
+// for every inventory and puts "inventory <n>, " in front.
 
 // src/shared/setup/recommended.js
-export function recommendedSlots(ctx, call) // → { [gearSlot]: SlotRecommended }, for call.variant
+export function recommendedSlots(ctx, call) // → { [gearSlot]: SlotRecommended }, for call.variant; {} without a gear table
+export function exampleLoadouts(ctx, call)  // → SetupResult.loadouts, for call.variant; [] for a variant without one
+// The worn items of every example loadout of the variant, each with an owned mark by the rule of the ticks of
+// recommendedSlots; no mark while the bank is unknown. buildSetup uses it in both modes.
 ```
 
 ```js
@@ -1142,12 +1172,17 @@ export function defaultVariantId(activity, summaries, account) // → { variantI
 // account may be null. Without summaries the first variant of the activity is the default.
 export function readinessVariantId(summaries) // → variantId|null: the first table variant of orderVariants
 export function buildSetup(ctx, call, mode) // → SetupResult, for call.variant
-// mode 'bank' only until task 12; any other mode throws a RangeError. A variant of kind 'example' has
-// slots {} and special [] in bank mode (task 12 adds its loadouts).
+// mode 'bank' or 'recommended'; any other value throws a RangeError. A variant of kind 'example' has
+// slots {} and special [] in both modes; its loadout is in `loadouts` and its inventory in `inventories`.
 export function checkSetup(result, ctx, call) // → [string] violations of §8.3 step 10 and §18.3; [] when sound
-// call.variant gives the lists and the combat class the Void helm rule needs. A line starts with the
-// place it is about ("ring: …", "weapon skipped: …", "notes: …", "variant reason: …"). A result without
-// slots (unknown bank, example variant) is checked for its reasons only.
+// call.variant gives the lists, the inventories and the combat class the Void helm rule needs. A line starts
+// with the place it is about ("ring: …", "weapon skipped: …", "notes: …", "variant reason: …",
+// "inventory 1, slot 9: …", "inventory 1 lines: …", "loadout <label>: …"). The rules of the picks (1 to 9a)
+// are asked of a bank-mode result only. A result of Recommended mode is checked for its lists instead ("slots:
+// …", "<list>: …"): they are the lists and rows of the wiki's table, a tick stands only on a held id, and a
+// price only on an alternative that is not ticked, with a known bank, and above 0. Both modes are checked
+// for their reasons (those of the inventories included), for rule 10 through checkInventory, and for the
+// marks of their loadouts, which may stand only on a held id.
 ```
 
 Shapes that cross IPC (they refine §4; names not listed are as in §4):
@@ -1187,20 +1222,34 @@ Shapes that cross IPC (they refine §4; names not listed are as in §4):
 //                                         notes: [string], conditions: [{ text, status: 'met'|'unmet'|'unknown'|null }] }] }] }] }],
 //   firstOwned: { row, tier } | null
 // }
+//   owned, ownedId   false and null while the bank is unknown, and for a name that is no equipment
+//   price       midPrice of namedId(ref) for an alternative of kind 'item' of which nothing was found, with a
+//               known bank; null otherwise (a found item, a group, no price data, an unknown bank). Never 0.
+//   tradeable   index.isTradeable(namedId(ref)); null when not known
+//   notes       the footnotes and the inline remarks of the alternative, each text once
+//   status      null for a condition that hangs on the weapon in hand (withWeapon), which Recommended does
+//               not choose; for an `all` or `any` that holds one, null only when nothing else decides
 // InventoryResult {
 //   label, source: 'wiki',
+//   orient: 'v'|'h',                     how the wiki lays the grid out: four across, or seven
 //   annotated: boolean,                  false when the bank is unknown or the item index is partial (D23)
 //   why: 'bankUnknown'|'noItemIndex'|null,   why it is not annotated; null when it is
-//   cells: [ { raw, ref: RefView|null, cls: string|null, qty: int|null, noted: boolean,
+//   cells: [ { raw, ref: RefView|null, cls: string|null, clsText: string|null, qty: int|null, noted: boolean,
 //              need: int|null, have: int|null, status: Status|null, chosen: RefView|null, reason: Reason|null,
 //              warning: Reason|null } | null ],      length 28
 //   overflow: [same cell shape],
-//   lines: [{ ref: RefView|null, clsText: string|null, need: int, have: int, status, reason: Reason }],
+//   lines: [{ ref: RefView|null, clsText: string|null, need: int, have: int|null, status, reason: Reason }],
 //   runePouch: { runes: [{ ref: RefView, need: int, have: int|null }], pouchFound: 'rune'|'divine'|false|null, reason: Reason } | null
 // }
 // Status: 'owned'|'partial'|'otherDose'|'substitute'|'placeholder'|'missing'|'unresolved'
 // With annotated false: every cell has need, have, status, chosen, reason and warning null; lines is [];
 // rune pouch runes keep need and have have null; pouchFound is null; the INV_RUNES reason stays (it is a wiki fact).
+// clsText: the words of a class placeholder ("any good food"; for {{MinPrice}} its items joined with " or "),
+// also on a cell that is not annotated, so that the grid can name it; null for every other cell and for a
+// class the table does not have. `have` of a cell, a line or a rune is null for what could not be matched to
+// an item (status 'unresolved'): it was not looked for. chosen of a class member is the RefView of the
+// member's first page ({ wikiName: page, kind: 'item', id, image }). Cells of one group share their reason
+// and chosen objects; lines carry copies of the RefViews of the special-attack weapons.
 ```
 
 ### 5.11 Datasets (task 8)
@@ -2659,37 +2708,37 @@ With a hint, only rows the hint accepts compete when at least one does. `fillWea
 
 **Files**
 - Create: `src/shared/setup/inventory.js`, `src/shared/setup/recommended.js`
-- Modify: `src/shared/setup/buildSetup.js`, `test/shared/setup/data.js` (adds `classIndex()`)
-- Test: `test/shared/setup/inventory.test.js`, `test/shared/setup/recommended.test.js`, `test/shared/setup/buildSetup.test.js`, `test/shared/setup/golden.test.js`, `test/shared/setup/invariants.test.js`
+- Modify: `src/shared/setup/buildSetup.js`, `src/shared/setup/context.js` (adds `refView`, `namedId`), `src/shared/setup/select.js` (makes its RefViews with `refView` of `context.js`; nothing else), `test/shared/setup/data.js` (adds `classIndex()`; `contextFor` passes it)
+- Test: `test/shared/setup/inventory.test.js`, `test/shared/setup/recommended.test.js`, `test/shared/setup/buildSetup.test.js`, `test/shared/setup/golden.test.js`, `test/shared/setup/invariants.test.js`, `test/shared/setup/context.test.js`
 
 **Interfaces**
 - Consumes: tasks 4, 5, 9, 11; `midPrice` (`src/shared/prices.js`).
-- Produces: `buildClassIndex`, `annotateInventory`, `supplyGaps`, `recommendedSlots`; `buildSetup` complete for both modes and for example variants; `checkSetup` with the inventory rule. All of them take the pair `(ctx, call)` of 5.10; `annotateInventory` also takes the `special` list of the selection, which it cannot work out itself.
+- Produces: `buildClassIndex`, `annotateInventory`, `supplyGaps`, `checkInventory`, `recommendedSlots`, `exampleLoadouts`, `refView`, `namedId`; `buildSetup` complete for both modes and for example variants; `checkSetup` with the inventory rule and the rules of the Recommended lists. All of them take the pair `(ctx, call)` of 5.10; `annotateInventory` also takes the `special` list of the selection, which it cannot work out itself.
 - Question for the user this task touches: Q3 (the decision table below). The task builds the default and its report repeats the question.
 
 **Behaviour — class index (§10.4)**
-1. A member's ids are the union of `idsOfPage` over its pages. A member with `all: true` is found only when every page has a held id. `classOf(itemId)` is the class whose member has the id's page. `unblighted(page)`: for a page that starts with the table's `blightedPrefix`, the rest with its first letter in upper case, when the index has that page.
+1. A member's ids are the union of `idsOfPage` over its pages. A member with `all: true` is found only when every page has a held id. `classOf(itemId)` is the class whose member has the id's page; where two classes have it (Sanfew serum: `prayerRestore` and `antipoison`), the one the table lists first. `unblighted(page)`: for a page that starts with the table's `blightedPrefix` (in any case), the rest with its first letter in upper case, when the index has that page. `firstFound(classId, ownership, onlyIds)` is the one place where "the first found member in the class's order" is worked out: it answers `{ name, page, id, have }` (5.10), and with `onlyIds` it reads only the members a fallback allows.
 
 **Behaviour — annotating (§10.1 to §10.3)**
 1a. (D23) **When nothing may be said.** `annotateInventory(grid, ctx, call, { mode, special })` first asks two questions. Is the bank unknown (`ctx.ownership.bankKnown` is `false`)? Is the item index partial (`ctx.index.partial`)? If either is so, in either mode, the inventory is returned with `annotated: false` and `why: 'bankUnknown'` (it wins when both hold) or `'noItemIndex'`: every cell keeps `raw`, `ref`, `cls`, `qty` and `noted` and has `need`, `have`, `status`, `chosen`, `reason` and `warning` `null`; `overflow` cells the same; `lines` is `[]`; the rune pouch keeps each rune's `need`, has `have: null` and `pouchFound: null`, and keeps `INV_RUNES`, which states only what the wiki puts in the pouch. No rule below runs. Nothing is marked "not found", no `INV_MISSING` with a Grand Exchange price and no `INV_PLACEHOLDER_NONE` is produced: an account whose bank was never synced has not been looked at, and with a partial index a potion page cannot be matched to what the bank holds. The grid is shown as the wiki wrote it.
-2. `need` and `have`. Cells with the same wiki name are one group. `need` is the number of cells of the group, or the sum of the amounts when the cells are stacks. `have` is `ownership.total(ref.exactIds)`. `have` never exceeds what is held.
+2. `need` and `have`. Cells with the same wiki name (in any case) are one group; so are the cells of one class placeholder. `need` is the sum over the cells of the group of the stack amount, or 1 for a cell without one. `have` is what is held of what the status speaks of: of the exact name (`ownership.total(ref.exactIds)`) for `owned` by rule 5; of every version of the item (`ownership.total(ref.itemIds)`) for a gear switch, for `otherDose` and for `partial`; of the chosen member for a placeholder; 0 for `substitute` and `missing`; and `null` for `unresolved`, which was not looked for. `have` never exceeds what is held.
 3. Each cell gets one status and one reason, by the first rule that applies:
-   1. `kind: 'unresolved'` → `unresolved`, `INV_UNRESOLVED { raw }`.
-   2. A class placeholder → `placeholder`. `chosen` is the first found member in the class's order (for `{{MinPrice}}`, the first found of its items as written). Reason `INV_PLACEHOLDER { clsText, chosen }` or `INV_PLACEHOLDER_NONE { clsText }`. `clsText` is the class's text; for `{{MinPrice}}`, its item names joined with " or ".
-   3. The item is equipment (`index.equipmentFor(ref.displayId)` exists) → a gear switch. Found → `owned`, `INV_SWITCH`. Not found, **`bank` mode**, and the item is in the variant's `special` list → the first found item of that list is `chosen`, status `substitute`, reason `INV_SWITCH`. Otherwise, and always in `recommended` mode, `missing`, `INV_SWITCH_MISSING { item }` (§10.2: the Recommended view never substitutes).
-   4. A cell naming Rune pouch: with a Rune pouch held → `owned`, `INV_WIKI { have, need }`; with only a Divine rune pouch held → `owned`, `INV_DOSE { wikiItem: 'Rune pouch', found: 'Divine rune pouch' }` (decision table). A cell naming Divine rune pouch with only a Rune pouch held is `partial`, `INV_PARTIAL { have: 0, need }`.
+   1. `kind: 'unresolved'` → `unresolved`, `INV_UNRESOLVED { raw }`, `have: null`.
+   2. A class placeholder → `placeholder`. `chosen` is the first found member in the class's order (for `{{MinPrice}}`, the first of its items, as written, of which any version is held). Reason `INV_PLACEHOLDER { clsText, chosen }` or `INV_PLACEHOLDER_NONE { clsText }`. `clsText` is the class's text; for `{{MinPrice}}`, its item names joined with " or ". A placeholder of a class the class table does not have is `unresolved` with `INV_UNRESOLVED { raw }`: there are no words for it.
+   3. The item is equipment (`index.equipmentFor(ref.displayId)` exists) → a gear switch. It is found when any version of it is held (`ownership.total(ref.itemIds)`). Held in the number the cells ask for → `owned`, `INV_SWITCH`. Held, but fewer than a stack asks for (200 of `Dragon dart\500`) → `partial`, `INV_PARTIAL { have, need }`: §10.2 calls a cell owned only with `have ≥ need`. Not found, **`bank` mode**, the item is in the variant's `special` list (an alternative of that list shares an id with it) and the `special` argument is not empty → its first entry is `chosen`, status `substitute`, reason `INV_SWITCH`. Otherwise, and always in `recommended` mode, `missing`, `INV_SWITCH_MISSING { item }` (§10.2: the Recommended view never substitutes).
+   4. A cell naming Rune pouch (its item page is "Rune pouch"), nothing of that page held and a Divine rune pouch held → `owned`, `INV_DOSE { wikiItem: 'Rune pouch', found: 'Divine rune pouch' }` (decision table); with a Rune pouch held the rules below answer (`owned`, `INV_WIKI { have, need }`). A cell naming Divine rune pouch with only a Rune pouch held is `partial`, `INV_PARTIAL { have: 0, need }`.
    5. `have ≥ need` → `owned`, `INV_WIKI { have, need }`.
-   6. The name is a dose and the potions of all doses of its page together reach `need` → `otherDose`, `INV_DOSE { wikiItem, found }`, `found` being the name of the held dose with the largest quantity.
+   6. The exact name is short of `need` and every version of the item together reaches it → `INV_DOSE { wikiItem, found }`, `found` being the name of the held version, other than the one the wiki names, with the largest quantity (of two the one the page lists first). The status is `otherDose` when the name is a dose, and `owned` for any other version of the page ("Rune pouch (l)" for a Rune pouch cell): rule 7 would call that "only 1 found" of 1 needed.
    7. Something of the page family is held → `partial`, `INV_PARTIAL { have, need }`, where `have` counts the whole family.
-   8. `bank` mode only. Nothing of the family is held and: the item's class has another found member → that member; else a fallback of the class has a found member allowed by `onlyMembers` → that member, with the cell's `warning` set to the fallback's `warn` reason (`INV_NEEDS_SHIELD { chosen }`); else `unblighted(page)` is held → it. Status `substitute`, `chosen` set, reason `INV_SUB_CLASS { wikiItem, chosen, clsText }` with the text of the chosen item's class.
-   9. Otherwise `missing`, `INV_MISSING { item, price }`, the price being `midPrice` of the display id when prices are known.
+   8. `bank` mode only. Nothing of the family is held and: the item's class has another found member → that member; else a fallback of the class has a found member allowed by `onlyMembers` → that member, with the cell's `warning` set to the fallback's `warn` reason (`INV_NEEDS_SHIELD { chosen }`); else `unblighted(page)` is held and is itself in a class → it. Status `substitute`, `chosen` set, reason `INV_SUB_CLASS { wikiItem, chosen, clsText }` with the text of the chosen item's class. `chosen` in the reason is the member's name (its page; "Super attack with Super strength" for the two-potion member), never the name of a dose.
+   9. Otherwise `missing`, `INV_MISSING { item, price }`, the price being `midPrice` of `namedId(ref)` (5.10) when prices are known: the price of the item the cell names (the two-dose potion for `Extended super antifire(2)`), not of the page's default version, because the sentence gives it as the price of that item.
    Cooked karambwan and Saradomin brew are in no class and therefore end at rule 9.
-4. `lines`: one per group in order of first appearance, with the group's `need`, `have`, status and reason; then one line with `INV_SWITCH` for each item of the `special` argument (the `Selection.special` of the same variant; `[]` in `recommended` mode) that the grid does not already name.
-5. `runePouch`: each rune with `need` (its amount, else 1) and `have`; `pouchFound` is `'divine'`, `'rune'` or `false`; reason `INV_RUNES { runes }` with the rune names.
+4. `lines`: one per group in order of first appearance, with the group's `need`, `have`, status and reason; then, in `bank` mode, one line `{ need: 1, have: what is held of the found id, status: 'owned', INV_SWITCH }` for each item of the `special` argument (the `Selection.special` of the same variant) that no cell of the grid names by its wiki name or holds the found id of. In `recommended` mode the argument is not read.
+5. `runePouch`: each rune with `need` (its amount, else 1) and `have` (`null` for a rune name that is no item); `pouchFound` is `'divine'` when a Divine rune pouch is held, else `'rune'`, else `false`; reason `INV_RUNES { runes }` with the rune names. A pouch that names no rune is `null`.
 6. A noted cell keeps `noted: true`; noted and unnoted quantities count the same. `overflow` cells are annotated like the others. The grid keeps its 28 cells in wiki order.
 7. In `recommended` mode rule 8 and the special-list replacement of rule 3 are skipped; such cells are `missing`.
 8. With an unknown bank, or with a partial item index, rule 1a applies and none of rules 2 to 7 runs.
-9. `supplyGaps(ctx, call)` (§13.3), for `call.variant`: empty when the bank is unknown, and empty when the item index is partial (D23). For the variant's first wiki inventory and each of the classes `superAntifire`, `antifire`, `antivenom`, `antipoison`: when a cell names a member of the class and neither the class nor an allowed fallback has a found member → `SUPPLY_MISSING { clsText }`. Independently of any inventory: no member of `food` found → `SUPPLY_MISSING` for food; the same for `prayerRestore`.
+9. `supplyGaps(ctx, call)` (§13.3), for `call.variant`: empty when the bank is unknown, and empty when the item index is partial (D23). For the variant's first wiki inventory and each of the classes `superAntifire`, `antifire`, `antivenom`, `antipoison`, in this order: when a cell names a member of the class (it shares an id with one; a Sanfew serum cell names a member of `antipoison`) and neither the class nor an allowed fallback has a found member → `SUPPLY_MISSING { clsText }`. Then, independently of any inventory: no member of `food` found → `SUPPLY_MISSING` for food; the same for `prayerRestore`.
 
 *Decision table: which sentence for which cell (finding 18, D34, Q3).*
 
@@ -2701,23 +2750,34 @@ With a hint, only rows the hint accepts compete when at least one does. `fillWea
 | A substitute or placeholder whose first found member is the two-potion member "Super attack with Super strength" (both potions held) | `chosen` (the picture) is the first of the two, Super attack. The reason's `chosen` text is the member's name as §10.4 writes it, "Super attack with Super strength". The cell stays one cell; the app does not plan a second slot. |
 | A gear switch that was not found, `recommended` mode | `missing`, `INV_SWITCH_MISSING { item }`; never `substitute` |
 | A gear switch that was not found, `bank` mode, the item is in the `special` list and another item of that list is found | `substitute`, `chosen` that item, `INV_SWITCH` |
+| A gear switch of which fewer are held than its stack asks for | `partial`, `INV_PARTIAL { have, need }` |
+| A cell whose item is held under another name of the same page that is no dose ("Rune pouch (l)") | `owned`, `INV_DOSE { wikiItem, found }` |
+| A class placeholder whose class the table does not have | `unresolved`, `INV_UNRESOLVED { raw }` |
+| A blighted item whose plain version is held but is in no class | `missing`, `INV_MISSING`: `INV_SUB_CLASS` needs the class the item is the best of |
 | Any cell while the bank is unknown or the item index is partial | No status and no reason (rule 1a) |
 | A cell whose item is in no class and is not found | `missing`, `INV_MISSING { item, price }`; `price` only when prices are known and the item has one |
 
 **Behaviour — Recommended (§8.7)**
 10. `recommendedSlots` returns every list of the table, `twoHanded` and `special` included, row by row as parsed: `lead`, `text`, parts, tiers, alternatives.
-11. An alternative is `owned` when `ownership.find(ref)` finds something and the ref resolves to at least one equipment row (§6.5: names that are no equipment are never ticked). `ownedName` is the found item's name when it differs from the wiki name. `price` is `midPrice` of the display id for an alternative that is not owned, is of kind `item` and has a price; else `null`. `tradeable` is `index.isTradeable(displayId)`. `notes` are the note texts in full. `conditions` lists the alternative's conditions other than `text`, each with a short text ("on task", "full Void set", "with the listed weapon", else `describeReq`) and its status.
-12. `firstOwned` is the first (row, tier) of the first parts that has an owned alternative with `slotOk`.
+11. An alternative is `owned` when the bank is known, `ownership.find(ref)` finds something and the ref resolves to at least one equipment row (§6.5: names that are no equipment are never ticked). `ownedName` is the found item's name (the set item's, when it was found through one) when it differs from the wiki name without regard to case. `price` is `midPrice` of `namedId(ref)` (5.10) for an alternative of kind `item` of which nothing was found, with a known bank, when it has a price; else `null`. So a found item that gets no tick ("Trouver parchment") has no price either, and with an unknown bank no alternative has one (R6: a price stands on what was not found, and nothing was looked for). `tradeable` is `index.isTradeable(namedId(ref))`. Price and `tradeable` are those of the version the wiki's name names, not of the page's default version: "Ring of suffering (ri)" is the untradeable imbued ring. `notes` are the footnotes and the inline remarks in full, each text once. `conditions` lists the alternative's conditions other than `text`, each with a short text and its status; two conditions with the same text (a footnote and the row of the condition table) are one line. The texts: "on task"; "full <set label> set" ("full Void Knight set"); "with the listed weapon"; "against <attribute> monsters"; "in the <Area>"; the parts of an `all` joined with " and ", of an `any` with " or "; else `describeReq`. The status is `evaluateCondition` with `wikiListed: true` and no weapon, except that a `withWeapon` condition has the status `null`: nothing is chosen in this view. An `all` or `any` that holds one is `null` only when its other parts do not decide (the crystal note with the armour complete).
+12. `firstOwned` is the first (row, tier) of the first parts that has an owned alternative with `slotOk`: the lowest row, and in it the first tier.
 13. Nothing is summed. No field holds a total.
 
 **Behaviour — `buildSetup` complete**
-14. `inventories`: every wiki inventory of the variant, in page order, each through `annotateInventory(grid, ctx, call, { mode, special })` with the `special` of the same selection in bank mode and `[]` otherwise; with an unknown bank or a partial index they come back not annotated (rule 1a). `loadouts`: every example loadout of the variant with an owned mark per worn item; with an unknown bank no item is marked.
+14. `inventories`: every wiki inventory of the variant, in page order, each through `annotateInventory(grid, ctx, call, { mode, special })` with the `special` of the same selection in bank mode and `[]` otherwise; with an unknown bank or a partial index they come back not annotated (rule 1a). `loadouts`: `exampleLoadouts(ctx, call)`, every example loadout of the variant with an owned mark per worn item by the rule of the ticks of rule 11; with an unknown bank no item is marked. A loadout's own inventory is one of the variant's inventories and is shown there.
 15. Mode `recommended`: `slots` from `recommendedSlots(ctx, call)`; `special: []`; `notes`, in the order of task 11: `VARIANT_REQUIRES`, `ON_TASK` or `ON_TASK_UNKNOWN` (same rule), `MULTI_STYLE`, `BANK_AGE` by the rule of task 11 (D25) or, with an unknown bank, `BANK_UNKNOWN` as a note in its place, `CROSSCHECK_MISMATCH`, `PAGE_STALE`; `blockers: []`. `variantReason` by the rule of task 11: `null` with an unknown bank.
 16. A variant of kind `example`: `slots: {}` in both modes, its loadout in `loadouts`, its inventory in `inventories`, and `variantReason` `VARIANT_USER` when it is the stored choice, else `null` (an example has no coverage to be "best" by).
-17. `checkSetup` adds rule 10: every inventory has 28 cells; in an annotated inventory no cell's or line's `have` exceeds `ownership.total` of its ids, and in `recommended` mode no cell has the status `substitute`; in an inventory that is not annotated no cell has a status, a reason or a `have`, and `lines` is empty; and an inventory is annotated exactly when the bank is known and the index is not partial.
+17. `checkSetup` adds rule 10, through `checkInventory` for each inventory: the result has as many inventories as the variant; every inventory has 28 cells, each the wiki's cell of that slot; in an annotated inventory every cell has a status, no cell's, line's or rune's `have` exceeds `ownership.total` of its ids (every version of the item; for a Rune pouch cell also the divine pouch; for a placeholder the members of its class), and in `recommended` mode no cell has the status `substitute`; in an inventory that is not annotated no cell has a status, a reason or a count, `lines` is empty and the pouch says nothing of what was found; and an inventory is annotated exactly when the bank is known and the index is not partial. The reasons of the inventories are checked like every other reason. A loadout item is marked only when its id is held. The rules of the picks (1 to 9a) are asked of a bank-mode result only; a Recommended result is checked for its lists (5.10).
+
+*Open points found while building (for the user or the plan owner; nothing was changed for them).*
+- `INV_SUB_CLASS` reads badly with the class texts of §10.4, which carry an article or "any": “Manta ray was not found in your synced bank. Shark is the best any good food found there.”, “… Ranging potion is the best a Ranged boost found there.” Both the sentence and the texts are the amendment's; the texts fit `INV_PLACEHOLDER` and `SUPPLY_MISSING`.
+- In Recommended mode `ON_TASK_UNKNOWN` says “… so task-only items are left out”, and `ON_TASK` “… are included”, while the Recommended lists leave nothing out: the Slayer helmet row is shown and ticked, with the condition "on task" and its status. Rule 15 keeps the notes, as §16.6 puts the on-task switch next to them in both modes.
+- A found gear switch whose only held copy is broken or marked "I can't use this" is `owned` with `INV_SWITCH`; the catalogue has no inventory sentence for either.
+- `SUPPLY_MISSING` for food and for a prayer restore is emitted whatever the variant packs (rule 9, §13.3), also for a variant that has no wiki inventory at all (the gear tables of Zulrah), where its sentence still begins “The wiki's inventory has …”.
+- The icon of a dose cell (`RefView.id`) is that of the page's default version: a `Prayer potion(3)` cell shows the four-dose potion, while its price is that of the three-dose one.
 
 **Tests to write first — `inventory.test.js`**
-- `classIndex: classOf finds a potion of any dose`; `… a member that needs two potions is found only with both`; `… unblighted("Blighted manta ray") is "Manta ray"`.
+- `classIndex: classOf finds a potion of any dose`; `… a member that needs two potions is found only with both` (through `firstFound`); `… unblighted("Blighted manta ray") is "Manta ray"`; `… answers with the texts, placeholders and fallbacks of the table`; `… knows nothing of a class the table does not have, and is empty without a table`; `… built on an index without item pages its members have no ids`.
 - `inventory: counts cells of the same item together` — three cells of Shark with 200 held → `need 3`, `have 200`, `owned`.
 - `inventory: a stack cell needs its amount` — `Death rune\1000` with 600 held → `partial`, `INV_PARTIAL { have: 600, need: 1000 }`.
 - `inventory: another dose satisfies a dose cell` — `Prayer potion(4)` twice, held: 0 of (4) and 7 of (3) → `otherDose`, `found 'Prayer potion(3)'`.
@@ -2728,7 +2788,7 @@ With a hint, only rows the hint accepts compete when at least one does. `fillWea
 - `inventory: a missing consumable is replaced by the best found member of its class` — a Manta ray cell with the mid bank → `substitute`, `chosen` Shark, `INV_SUB_CLASS`.
 - `inventory: a super antifire is replaced by an antifire with the shield warning` — an Extended super antifire(4) cell with the mid bank → `chosen` Extended antifire, `warning` `INV_NEEDS_SHIELD`.
 - `inventory: an anti-venom is replaced only by Antidote++` — with Antidote++(4) held → substitute; with only Superantipoison held → `missing`.
-- `inventory: a blighted item is replaced by its plain version, never the reverse`.
+- `inventory: a blighted item is replaced by its plain version, never the reverse` — the item slice has no blighted item; the test adds one row ("Blighted manta ray") to an index of its own.
 - `inventory: Cooked karambwan and Saradomin brew are never substituted`.
 - `inventory: a gear switch is found, replaced from the special list, or missing` (bank mode).
 - `inventory: Recommended mode does not replace a gear switch from the special list` — the same cell and bank as the replaced case above, mode `recommended` → `missing`, `INV_SWITCH_MISSING`, no `chosen`.
@@ -2742,7 +2802,9 @@ With a hint, only rows the hint accepts compete when at least one does. `fillWea
 - `inventory: Recommended mode does not substitute`.
 - `inventory: an overflow cell is annotated and the grid keeps 28 cells`.
 - `inventory: found special-attack weapons are added as lines, not as cells`.
-- `supplyGaps: nothing for an unknown bank`; `… food and prayer restore are named when none is found`; `… an antifire cell with no antifire and no super antifire is named`; `… an anti-venom cell is covered by Antidote++`.
+- Further: `inventory: a noted cell keeps its mark and counts like any other`; `… a stack of a gear switch that is held in part is partly found`; `… another version of the item on the same page is named, not called a part`; `… says nothing of a class the table does not have`; `… annotates the inventory of Vorkath for the mid bank` (every status of the 28 slots, the eleven lines, the pouch); `… annotates an inventory that belongs to no variant`.
+- `checkInventory: finds nothing on an inventory as it was annotated`; `… reports a planted violation` (one per rule of rule 17).
+- `supplyGaps: nothing for an unknown bank`; `… food and prayer restore are named when none is found`; `… an antifire cell with no antifire and no super antifire is named`; `… an anti-venom cell is covered by Antidote++`; `… reads the first inventory of the variant, in the order of the classes`.
 
 **Tests to write first — `recommended.test.js`**
 - `recommended: the rows equal the parsed table` — Vorkath `#g0`: every slot, row, part, tier and wiki name in the same order.
@@ -2753,6 +2815,7 @@ With a hint, only rows the hint accepts compete when at least one does. `fillWea
 - `recommended: conditions carry their status` — Slayer helmet (i) off task → "on task", `unmet`.
 - `recommended: firstOwned points at the first row with a found item`.
 - `recommended: no field of the result is a total` — no key named like total, sum or cost anywhere in the result.
+- Further: `recommended: the rows equal the parsed table on every golden page` (454 lists of 53 tables); `… nothing is ticked while the bank is unknown`; `… a condition on the weapon in hand has no answer, because nothing is chosen`; `… is plain data and the same on a second run`; `exampleLoadouts: marks the worn items of an example loadout that are found`; `… lists every loadout of a variant, and none for a variant without one`.
 
 **Tests to write first — additions**
 - `buildSetup: no bank section gives BANK_UNKNOWN, no slots, and Recommended still builds` — mid account without its bank section: bank mode has the blocker and `{}`; recommended mode has all rows, no tick, and `BANK_UNKNOWN` among its notes.
@@ -2761,10 +2824,11 @@ With a hint, only rows the hint accepts compete when at least one does. `fillWea
 - `buildSetup: no slayer section gives ON_TASK_UNKNOWN and skips the Slayer helmet` (§18.2).
 - `buildSetup: an example variant shows its loadout with owned marks in both modes` — Zulrah `#l3` "Ranged Only"; its `variantReason` is `null` unless it is the stored choice, then `VARIANT_USER`.
 - `buildSetup: an example variant with an unknown bank builds without throwing` — Zulrah `#l3`, the account without its bank section, both modes (this is the case that threw when `VARIANT_DEFAULT` was built with `null` numbers).
+- Further: `buildSetup: the notes of Recommended mode come in the order of §16.6`; `… bank mode replaces in the inventory, Recommended does not`; `… throws for a mode it does not have` (replaces task 11's test of the mode that was not built yet); `context: refView shows a wiki name by its page, namedId says which item the name itself names`.
 - `golden: Vorkath — the inventory pairs through the style and its placeholders are class cells` — `#g0` has one inventory; its `{{Cheap food}}` and `{{Cheap prayer}}` cells are `placeholder`.
 - `golden: Zulrah — table variants have no inventory, the five loadouts have one`.
 - `golden: Yama — every variant's inventories are annotated without loss`.
-- `invariants`: rule 10 for every golden page, variant and each of the four banks; `… Recommended rows equal the parsed table and show no total` for every golden table variant; `… every golden page, every variant, both modes, without a bank section: checkSetup returns []`.
+- `invariants`: rule 10 for every golden page, variant and each of the four banks (`invariants: inventories keep 28 cells in wiki order and no count exceeds the bank`: 49 of the 83 variants have an inventory; four banks, both modes); `… Recommended rows equal the parsed table and show no total` for every golden table variant (53 tables, four banks); `… every golden page, every variant, both modes, without a bank section: checkSetup returns []`; and in `… checkSetup reports a planted violation` one planted fault per rule of rule 17 and of the Recommended lists.
 
 **Acceptance.** The three checks. The report repeats Q3 with the two inventory lines of the decision table.
 
@@ -3115,8 +3179,8 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
    8. the inventory: when there are several, one tab button per inventory (`setup-inventory`, `data-index`), and the grid of `state.inventoryTab` (0 when unset or out of range);
    9. "Other wiki setups on this page": every entry of `view.extras` as a grid under its label.
 3. Bank slots (§16.3): the 11 worn slots in the order of `WORN_SLOTS`. A row shows the icon, the item name or "Empty", the primary reason, and every warning. A button (`setup-toggle`, `data-slot`) expands it; expanded it shows, in this order, the details, the passed-over items with their reasons (at most three), the alternative, the switch items, and, when there is a pick, the button "I can't use this" (`setup-unusable`, `data-item` the pick's `ownedId`). The row's element has the id `setup-slot-<slot>`.
-4. Recommended slots (§16.4): for every list of the table, each row with its lead text, parts, tiers and alternatives laid out as on the wiki ("+" between parts, ">" between tiers, "/" between alternatives). An alternative shows its icon and wiki name, a tick when owned (with the found member's name when it differs), for an item that is not owned its price ("about 1.25M") or "untradeable" when `tradeable` is `false` and nothing when neither is known, every note in full, and each condition as "text: yes", "text: no" or "text: not known". The row of `firstOwned` is highlighted. Nothing is summed.
-5. `inventoryGrid` (§16.5): 28 cells in wiki order, four across for orientation `v` and seven across for `h`; an empty cell is an empty box. A cell shows the icon of `chosen` when set, else of its own item, a status mark with a class per status and a text alternative (found, partly found, other dose, substitute, placeholder, not found, not matched), a "noted" mark, the stack amount, and its reason sentence as the title. Under the grid: the overflow cells; one line per entry of `lines` with "have / need" and the reason sentence; each cell warning once; the rune pouch runes with have and need, the pouch that was found, and the `INV_RUNES` sentence.
+4. Recommended slots (§16.4): for every list of the table, each row with its lead text, parts, tiers and alternatives laid out as on the wiki ("+" between parts, ">" between tiers, "/" between alternatives). An alternative shows its icon and wiki name, a tick when owned (with the found member's name when it differs), for an item that is not owned its price ("about 1.25M") or "untradeable" when `tradeable` is `false` and nothing when neither is known, every note in full, and each condition as "text: yes", "text: no" or "text: not known" (and the text alone for a status of `null`, which a condition on the weapon in hand has: 5.10). The row of `firstOwned` is highlighted. Nothing is summed.
+5. `inventoryGrid` (§16.5): 28 cells in wiki order, four across for orientation `v` and seven across for `h` (`InventoryResult.orient`); an empty cell is an empty box. A class placeholder has no item of its own: without a `chosen` it is shown by its `clsText`, and a cell without `ref` and `clsText` by its `raw`. A `have` of `null` (status `unresolved`) is shown as unknown, never as 0. A cell shows the icon of `chosen` when set, else of its own item, a status mark with a class per status and a text alternative (found, partly found, other dose, substitute, placeholder, not found, not matched), a "noted" mark, the stack amount, and its reason sentence as the title. Under the grid: the overflow cells; one line per entry of `lines` with "have / need" and the reason sentence; each cell warning once; the rune pouch runes with have and need, the pouch that was found, and the `INV_RUNES` sentence.
 5a. (D23) An inventory with `annotated: false` is drawn as the wiki wrote it: the same grid with icons, stack amounts and "noted" marks, and no status mark, no status class, no title sentence and no price on any cell; no lines under it; the rune pouch runes with their wiki amounts only and no "found" wording. Above the grid stands one line by `why`: for `bankUnknown` nothing more than the setup's `BANK_UNKNOWN` (it is already shown); for `noItemIndex` the UI notice "Item names are not downloaded yet, so this inventory is shown as the wiki writes it." Neither states anything about the account.
 6. `view.result` is `null`: the panel shows the mode switch and the notice "Setup data from the OSRS Wiki is not available yet. Check the connection, then use Refresh data under Settings.", followed by the labels of `view.missing`.
 7. Every value goes through `html`. The components import no clock and change neither argument.

@@ -1,7 +1,8 @@
-// The golden pages of amendment 18.1 in bank mode: what the three banks of 18.2 wear on real
-// wiki tables. Every number pinned here is worked out from the fixture in the comment beside
-// it: the rows are those of the page as cut, the weights and the rank quality those of 8.2
-// (weapon 3; head, neck, cape, body, legs, hands, shield 1; feet, ring 0.75; ammo 0.5;
+// The golden pages of amendment 18.1: what the three banks of 18.2 wear on real wiki tables in
+// bank mode, and what is said of the inventories the wiki shows next to them. Every number
+// pinned here is worked out from the fixture in the comment beside it: the rows are those of
+// the page as cut, the weights and the rank quality those of 8.2 (weapon 3; head, neck, cape,
+// body, legs, hands, shield 1; feet, ring 0.75; ammo 0.5;
 // q = 1 − 0.2·(row − 1) − 0.05·(tier − 1), a fill 0.05).
 import { describe, expect, it } from 'vitest';
 import { buildSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
@@ -422,5 +423,119 @@ describe('golden', () => {
     // In the head list the same name stands for the helms: a platebody is none of them.
     expect(blessed.head.pick).toMatchObject({ name: 'Rune full helm', wikiRow: 1 });
     expect(blessed.head.skipped.map((entry) => entry.reason)).toEqual([reason('NOT_FOUND', { item: 'Rune god armour' })]);
+  });
+
+  it('Vorkath — the inventory pairs through the style and its placeholders are class cells', () => {
+    const vorkath = activity('Vorkath/Strategies');
+    const [ranged, melee, blowpipe] = vorkath.variants;
+    // The gear table stands in the tab "Ranged" and has the style "Ranged (crossbow)". The
+    // inventories stand in a tabber of their own, whose tabs are named like the styles.
+    expect(ranged).toMatchObject({ id: 'Vorkath/Strategies#g0', tabLabel: 'Ranged', style: 'Ranged (crossbow)' });
+    expect(vorkath.variants.map((variant) => variant.inventories.map((inventory) => inventory.label))).toEqual([['Ranged (crossbow)'], ['Melee'], ['Ranged (blowpipe)']]);
+    expect(blowpipe).toMatchObject({ kind: 'example', gear: null });
+    expect(new Set([ranged, melee, blowpipe].map((variant) => variant.inventories[0])).size).toBe(3);
+
+    const [inventory, ...others] = setupFor('Vorkath/Strategies', 'Ranged', 'mid').inventories;
+    expect(others).toEqual([]);
+    expect(inventory).toMatchObject({ label: 'Ranged (crossbow)', source: 'wiki', annotated: true });
+    // Slots 6 to 8 are {{Cheap prayer}} and slots 10 to 14 {{Cheap food}}.
+    const classCells = (shown) => shown.cells.map((cell, i) => (cell.cls === null ? null : [i + 1, cell.raw, cell.cls, cell.status])).filter(Boolean);
+    expect(classCells(inventory)).toEqual([
+      [6, '{{Cheap prayer}}', 'prayerRestore', 'placeholder'],
+      [7, '{{Cheap prayer}}', 'prayerRestore', 'placeholder'],
+      [8, '{{Cheap prayer}}', 'prayerRestore', 'placeholder'],
+      [10, '{{Cheap food}}', 'food', 'placeholder'],
+      [11, '{{Cheap food}}', 'food', 'placeholder'],
+      [12, '{{Cheap food}}', 'food', 'placeholder'],
+      [13, '{{Cheap food}}', 'food', 'placeholder'],
+      [14, '{{Cheap food}}', 'food', 'placeholder'],
+    ]);
+    // Three prayer cells and five food cells: the mid bank holds 10 Super restore(4) and 200 sharks.
+    expect(inventory.cells[5]).toMatchObject({ need: 3, have: 10, reason: reason('INV_PLACEHOLDER', { clsText: 'a prayer restore', chosen: 'Super restore' }) });
+    expect(inventory.cells[9]).toMatchObject({ need: 5, have: 200, reason: reason('INV_PLACEHOLDER', { clsText: 'any good food', chosen: 'Shark' }) });
+    // The early bank: 6 Prayer potion(3), and 60 swordfish, which stand before its lobsters.
+    const early = setupFor('Vorkath/Strategies', 'Ranged', 'early').inventories[0];
+    expect(early.cells[5]).toMatchObject({ have: 6, chosen: { wikiName: 'Prayer potion' } });
+    expect(early.cells[9]).toMatchObject({ have: 60, chosen: { wikiName: 'Swordfish' } });
+    // The late bank: 150 Super restore(4), and 300 manta rays before its 400 anglerfish.
+    const late = setupFor('Vorkath/Strategies', 'Ranged', 'late').inventories[0];
+    expect(late.cells[5]).toMatchObject({ have: 150, chosen: { wikiName: 'Super restore' } });
+    expect(late.cells[9]).toMatchObject({ have: 300, chosen: { wikiName: 'Manta ray' } });
+    // Recommended reads a placeholder in the same way.
+    expect(classCells(setupFor('Vorkath/Strategies', 'Ranged', 'mid', { mode: 'recommended' }).inventories[0])).toEqual(classCells(inventory));
+  });
+
+  it('Zulrah — table variants have no inventory, the five loadouts have one', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const tables = tablesOf('Zulrah/Strategies');
+    const examples = zulrah.variants.filter((variant) => variant.kind === 'example');
+    expect([tables.length, examples.length]).toEqual([4, 5]);
+    const ctx = contextFor(ofBank('late'));
+
+    for (const mode of ['bank', 'recommended']) {
+      // The page has no {{Inventory}} at all: a gear table has nothing packed next to it.
+      for (const variant of tables) {
+        const result = buildSetup(ctx, callFor(zulrah, variant), mode);
+        expect(result.inventories, `${variant.label} ${mode}`).toEqual([]);
+        expect(result.loadouts, `${variant.label} ${mode}`).toEqual([]);
+      }
+      // Each {{Loadout}} is an example with what it wears, what it packs and its runes.
+      const shown = examples.map((variant) => buildSetup(ctx, callFor(zulrah, variant), mode));
+      for (const result of shown) {
+        expect(result.slots, `${result.variantId} ${mode}`).toEqual({});
+        expect(result.loadouts, `${result.variantId} ${mode}`).toHaveLength(1);
+        expect(result.inventories, `${result.variantId} ${mode}`).toHaveLength(1);
+        expect(result.inventories[0], `${result.variantId} ${mode}`).toMatchObject({ label: result.loadouts[0].label, source: 'wiki', annotated: true });
+        expect(result.inventories[0].cells, `${result.variantId} ${mode}`).toHaveLength(28);
+        expect(result.loadouts[0].source, `${result.variantId} ${mode}`).toBe('Loadout');
+      }
+      // The loadouts name 3, 2, 2, 4 and 4 runes; a fourth rune asks for the divine pouch,
+      // which the late bank holds.
+      expect(shown.map((result) => result.inventories[0].runePouch.runes.length), mode).toEqual([3, 2, 2, 4, 4]);
+      expect(shown.map((result) => result.inventories[0].runePouch.pouchFound), mode).toEqual(['divine', 'divine', 'divine', 'divine', 'divine']);
+    }
+    // The variant is named by its tab, the loadout by its own name.
+    expect(examples[3].label).toBe('Ranged Only');
+    expect(buildSetup(ctx, callFor(zulrah, examples[3]), 'bank').loadouts[0].label).toBe('Zulrah (ranged)');
+  });
+
+  it("Yama — every variant's inventories are annotated without loss", () => {
+    const yama = activity('Yama/Strategies');
+    // Thirteen inventories for three tables: one that the two tables of the tab "Melee" share,
+    // none for "Mage", one with each of the eleven example loadouts, and one that fits nothing.
+    expect(yama.variants.map((variant) => variant.inventories.length)).toEqual([1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    expect(yama.variants[0].inventories[0]).toBe(yama.variants[1].inventories[0]);
+    expect(new Set(yama.variants.flatMap((variant) => variant.inventories)).size + yama.extras.length).toBe(13);
+
+    let cells = 0;
+    for (const bankName of BANKS) {
+      const ctx = contextFor(ofBank(bankName));
+      for (const variant of yama.variants) {
+        for (const mode of ['bank', 'recommended']) {
+          const result = buildSetup(ctx, callFor(yama, variant), mode);
+          const where = `${variant.id} (${bankName}, ${mode})`;
+          expect(result.inventories, where).toHaveLength(variant.inventories.length);
+
+          result.inventories.forEach((inventory, i) => {
+            const grid = variant.inventories[i];
+            const written = [...grid.cells, ...grid.overflow].filter(Boolean);
+            const shown = [...inventory.cells, ...inventory.overflow].filter(Boolean);
+            expect(inventory, where).toMatchObject({ label: grid.label, annotated: true, why: null });
+            // The 28 slots as the wiki packed them, empty slots included.
+            expect(inventory.cells, where).toHaveLength(28);
+            expect(inventory.cells.map((cell) => cell?.raw ?? null), where).toEqual(grid.cells.map((cell) => cell?.raw ?? null));
+            expect(inventory.overflow.map((cell) => cell.raw), where).toEqual(grid.overflow.map((cell) => cell.raw));
+            // Every cell has its answer, and the lines count each cell once: a stack by its amount.
+            for (const cell of shown) expect(cell.status !== null && cell.reason !== null, `${where}: ${cell.raw}`).toBe(true);
+            const carried = mode === 'bank' ? inventory.lines.filter((line) => !shown.some((cell) => cell.ref?.wikiName === line.ref?.wikiName && cell.clsText === line.clsText)).length : 0;
+            const counted = inventory.lines.reduce((sum, line) => sum + line.need, 0) - carried;
+            expect(counted, where).toBe(written.reduce((sum, cell) => sum + (cell.qty ?? 1), 0));
+            cells += shown.length;
+          });
+        }
+      }
+    }
+    // Thirteen inventories of 20 to 28 packed slots, three banks, two modes.
+    expect(cells).toBeGreaterThan(13 * 20 * 3 * 2);
   });
 });

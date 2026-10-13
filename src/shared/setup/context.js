@@ -8,7 +8,8 @@
 //                wilderness, summaries? }
 //
 // This is a module of its own so that the modules which read the context need not import the
-// one that builds a whole setup, which imports them.
+// one that builds a whole setup, which imports them. For the same reason it holds the two
+// readings of a wiki name that every view model shares: refView() and namedId().
 
 import { monsterVersion } from '../bosses/monsters.js';
 import { createOwnership } from '../items/ownership.js';
@@ -60,6 +61,25 @@ export function createSetupContext(input) {
       return named.length === 0 ? [] : rows.filter((row) => named.some((monster) => isNamed(row, monster)));
     },
   };
+}
+
+// index: the wiki item index. ref: an ItemRef. → RefView { wikiName, kind, id, image }: a wiki
+// name as a view model carries it. `id` is the item the name is shown by (the display id of
+// its page), and null, like `image`, for a name that is no item.
+export function refView(index, ref) {
+  return {
+    wikiName: ref.wikiName,
+    kind: ref.kind,
+    id: ref.displayId,
+    image: ref.displayId === null ? null : index.imageOf(ref.displayId),
+  };
+}
+
+// → the id of the item a wiki name itself names, null for a name that is no item. A name that
+// spells out a version ("Prayer potion(3)", "Ring of suffering (ri)") names that version, while
+// the name is shown by its page. What is said of the item's price is said of this id.
+export function namedId(ref) {
+  return ref?.exactIds?.[0] ?? ref?.displayId ?? null;
 }
 
 // → ReqContext for evaluateReq(): the account and what it holds from the context, the kill

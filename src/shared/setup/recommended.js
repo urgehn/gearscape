@@ -1,0 +1,133 @@
+// The Recommended view (amendment 8.7): the lists of one wiki gear table as the wiki wrote
+// them, row by row. Nothing is chosen here. Each item gets a tick when the synced bank holds
+// it, the price of that one item when it does not, the wiki's notes in full, and the answer to
+// each condition the wiki or the condition table puts on it. No price is added to another: the
+// first row of every slot costs more than almost any account will spend at once.
+//
+// The example loadouts of a variant are marked in the same way, and are shown in both modes.
+
+import { midPrice } from '../prices.js';
+import { describeReq } from '../requirements/evaluate.js';
+import { evaluateCondition } from './conditions.js';
+import { namedId, refView } from './context.js';
+
+const isText = (value) => typeof value === 'string' && value.trim() !== '';
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// Whether the synced bank holds an item the wiki names. → { found: Found|null, owned: boolean }
+// Only what can be worn gets a tick: a name that is an item but no equipment ("Trouver
+// parchment") is shown as written. Nothing is found while the bank is unknown.
+function lookUp(ctx, ref) {
+  const { index, ownership } = ctx;
+  const found = ownership.bankKnown === true && ref.kind !== 'text' ? ownership.find(ref) : null;
+  return { found, owned: found !== null && ref.itemIds.some((id) => index.equipmentFor(id) !== null) };
+}
+
+// ctx, call: the pair of context.js; the lists are those of call.variant.
+// → { [gearSlot]: SlotRecommended }: every list of the gear table, `twoHanded` and `special`
+// included, in the order of the table; {} for a variant without a gear table.
+//   SlotRecommended { rows: [{ row, text, lead, parts: [{ tiers: [{ alts: [Alt] }] }] }], firstOwned: { row, tier }|null }
+//   Alt { ref: RefView, owned, ownedId, ownedName, price, tradeable, notes: [string],
+//         conditions: [{ text, status: 'met'|'unmet'|'unknown'|null }] }
+//   ownedName   the name of the held item where it is not the wiki's (a member of a group)
+//   price       of an item of which nothing was found; null for a found one, for a group, for
+//               an item without a price and while the bank is unknown
+//   tradeable   of the item the wiki's name itself names; null when not known
+//   conditions  each with a short label and its answer; null for a condition on the weapon in
+//               hand, which this view does not choose
+//   firstOwned  the first row, and its tier, whose first part holds a found item that can be
+//               worn in the slot
+export function recommendedSlots(ctx, call) {
+  const { index, ownership } = ctx;
+  const bankKnown = ownership.bankKnown === true;
+  const sets = ctx.conditionIndex?.sets ?? {};
+  // The wiki lists the item for this very setup, and no weapon is in hand.
+  const state = { weapon: null, wikiListed: true };
+
+  function conditionText(condition) {
+    const parts = () => listOf(condition.of).map(conditionText);
+    switch (condition.t) {
+      case 'onTask': return 'on task';
+      case 'setComplete': return `full ${sets[condition.set]?.label ?? condition.set} set`;
+      case 'withWeapon': return 'with the listed weapon';
+      case 'targetAttribute': return `against ${condition.attr} monsters`;
+      case 'location': return `in the ${capital(String(condition.area))}`;
+      case 'all': return parts().join(' and ');
+      case 'any': return parts().join(' or ');
+      default: return describeReq(condition);
+    }
+  }
+
+  // The answer of a condition where no weapon is chosen: what hangs on the weapon alone has
+  // none, and is left open only when nothing else decides.
+  function statusOf(condition) {
+    if (condition.t === 'withWeapon') return null;
+    if (condition.t !== 'all' && condition.t !== 'any') return evaluateCondition(condition, ctx, call, state);
+    const answers = listOf(condition.of).map(statusOf);
+    const [decides, otherwise] = condition.t === 'all' ? ['unmet', 'met'] : ['met', 'unmet'];
+    if (answers.includes(decides)) return decides;
+    if (answers.includes('unknown')) return 'unknown';
+    return answers.includes(null) ? null : otherwise;
+  }
+
+  // A condition that a note and the condition table both state is one line.
+  function conditionsOf(alt) {
+    const shown = [];
+    for (const condition of alt.conditions) {
+      if (condition.t === 'text') continue;
+      const text = conditionText(condition);
+      if (!shown.some((entry) => entry.text === text)) shown.push({ text, status: statusOf(condition) });
+    }
+    return shown;
+  }
+
+  function altView(alt) {
+    const { ref } = alt;
+    const { found, owned } = lookUp(ctx, ref);
+    // A set item is named as what the bank holds.
+    const heldName = owned ? index.nameOf(found.viaSet ?? found.ownedId) : null;
+    const named = namedId(ref);
+    return {
+      ref: refView(index, ref),
+      owned,
+      ownedId: owned ? found.ownedId : null,
+      ownedName: owned && !sameName(heldName, ref.wikiName) ? heldName : null,
+      price: bankKnown && found === null && ref.kind === 'item' ? midPrice(ctx.prices?.[named]) : null,
+      tradeable: named === null ? null : index.isTradeable(named),
+      notes: [...new Set([...alt.notes.map((note) => note.text), ...alt.annotations].filter(isText))],
+      conditions: conditionsOf(alt),
+    };
+  }
+
+  function slotView(cells) {
+    let firstOwned = null;
+    const rows = cells.map((cell) => {
+      const parts = cell.parts.map((part) => ({ tiers: part.tiers.map((tier) => ({ alts: tier.alts.map(altView) })) }));
+      // The first part is what is worn; further parts are switches.
+      const tier = (cell.parts[0]?.tiers ?? []).findIndex((entry, t) => entry.alts.some((alt, a) => alt.ref.slotOk === true && parts[0].tiers[t].alts[a].owned));
+      const earlier = firstOwned !== null && firstOwned.row <= cell.row;
+      if (tier !== -1 && !earlier) firstOwned = { row: cell.row, tier: tier + 1 };
+      return { row: cell.row, text: cell.text, lead: cell.lead, parts };
+    });
+    return { rows, firstOwned };
+  }
+
+  return Object.fromEntries(Object.entries(call?.variant?.gear?.slots ?? {}).map(([list, cells]) => [list, slotView(cells)]));
+}
+
+// ctx, call: the pair of context.js. → the example loadouts of call.variant as the wiki wrote
+// them: [{ label, source, worn: { [slot]: { ref: RefView, owned, ownedId, qty } } }]. An example
+// has no ranks to choose from: each worn item only gets a tick when the synced bank holds it,
+// and none while the bank is unknown.
+export function exampleLoadouts(ctx, call) {
+  return listOf(call?.variant?.loadouts).map((loadout) => ({
+    label: loadout.label,
+    source: loadout.source,
+    worn: Object.fromEntries(Object.entries(loadout.worn).map(([slot, item]) => {
+      const { found, owned } = lookUp(ctx, item.ref);
+      return [slot, { ref: refView(ctx.index, item.ref), owned, ownedId: owned ? found.ownedId : null, qty: item.qty ?? null }];
+    })),
+  }));
+}

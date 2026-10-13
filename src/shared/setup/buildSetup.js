@@ -1,10 +1,14 @@
-// The setup of one variant as a view model (amendment 8.2, 8.8 and 16.6), and what is needed
-// around it: a summary of every variant of an activity for the variant strip and the boss
-// list, the variant that is shown first, and the check that a finished setup breaks none of
-// the rules of 8.3 step 10 and 18.3.
+// The setup of one variant as a view model (amendment 8.2, 8.7, 8.8 and 16.6), and what is
+// needed around it: a summary of every variant of an activity for the variant strip and the
+// boss list, the variant that is shown first, and the check that a finished setup breaks none
+// of the rules of 8.3 step 10 and 18.3.
 //
-// The summaries and the setup come from the same slot walk (select.js), once without and once
-// with its explanations, so a list and the detail behind it cannot disagree.
+// A setup has two modes. "From my bank" picks one item per slot from the synced bank, with a
+// reason; "Recommended" shows the wiki's lists as written, with a tick on what is found. Both
+// carry the wiki's inventories and example loadouts of the variant.
+//
+// The summaries and the bank setup come from the same slot walk (select.js), once without and
+// once with its explanations, so a list and the detail behind it cannot disagree.
 
 import { FILE_DATED_SOURCES } from '../account.js';
 import { ownedCounts } from '../items/owned.js';
@@ -12,10 +16,13 @@ import { describeReq } from '../requirements/evaluate.js';
 import { evaluateCondition, setStatus } from './conditions.js';
 import { coverageOf, orderVariants } from './coverage.js';
 import { WORN_SLOTS } from './gearCell.js';
+import { annotateInventory, checkInventory } from './inventory.js';
 import { checkReason, reason, reasonSentence } from './reasons.js';
+import { exampleLoadouts, recommendedSlots } from './recommended.js';
 import { selectSlots } from './select.js';
 import { ammoKindOf, weaponFacts } from './weapons.js';
 
+const MODES = ['bank', 'recommended'];
 // The codes that say why a slot holds what it holds. A slot has exactly one of them.
 const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'FILL_STAT', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY'];
 // A sentence that tells the user what they have or lack, which a synced bank cannot know.
@@ -117,8 +124,10 @@ function variantReasonOf(ctx, call) {
 }
 
 // The notes above the slots, in the order the panel shows them (16.6). This is the one place
-// that order is written; the panel shows the list as it is.
-function notesOf(ctx, call, selection) {
+// that order is written; the panel shows the list as it is. selection: of bank mode; null
+// where nothing was picked, which is in Recommended mode, for an example loadout and while the
+// bank is unknown.
+function notesOf(ctx, call, mode, selection) {
   const { activity, variant } = call;
   const { ownership, conditionIndex } = ctx;
   const task = call.taskCtx ?? {};
@@ -137,7 +146,8 @@ function notesOf(ctx, call, selection) {
   if (taskOnly && task.onTask === true && taskName !== undefined) notes.push(reason('ON_TASK', { task: taskName }));
   if (taskOnly && task.onTask !== true && task.onTask !== false) notes.push(reason('ON_TASK_UNKNOWN'));
 
-  if (bankKnown) notes.push(reason('WEAR_NOT_CHECKED'));
+  // Recommended picks nothing to wear, so it has nothing to say of wearing it.
+  if (bankKnown && mode === 'bank') notes.push(reason('WEAR_NOT_CHECKED'));
   if (variant.multiStyle === true) notes.push(reason('MULTI_STYLE'));
 
   if (selection) {
@@ -153,6 +163,9 @@ function notesOf(ctx, call, selection) {
   if (bankKnown && bankAt !== null && isText(bankSource) && !FILE_DATED_SOURCES.includes(bankSource)) {
     notes.push(reason('BANK_AGE', { source: bankSource, at: bankAt }));
   }
+  // In bank mode an unknown bank stops the setup, and is a blocker. Recommended still shows
+  // the wiki's lists: there it is the reason why nothing is ticked.
+  if (!bankKnown && mode === 'recommended') notes.push(reason('BANK_UNKNOWN'));
   if (variant.crossCheck === 'bucketMismatch') notes.push(reason('CROSSCHECK_MISMATCH'));
   const page = listOf(activity.wikiPages).find((entry) => entry.title === variant.page);
   if (page?.stale === true && Number.isFinite(page.fetchedAt)) notes.push(reason('PAGE_STALE', { at: page.fetchedAt }));
@@ -160,25 +173,28 @@ function notesOf(ctx, call, selection) {
 }
 
 // ctx: the SetupContext. call: the SetupCall; the setup is that of call.variant.
-// mode: 'bank'. The mode 'recommended' is not built yet and throws a RangeError, like any other.
+// mode: 'bank' | 'recommended'; any other throws a RangeError.
 // → SetupResult {
 //     activityId, variantId, mode,
 //     context: { onTask, taskName, bankKnown, bankAt, bankSource },
 //     variantReason: Reason|null,
-//     slots: { [wornSlot]: SlotBank },   {} for an example loadout and while the bank is unknown
-//     special: [{ ref, owned, ownedId }],
-//     loadouts: [], inventories: [],     filled with the inventory advice
-//     blockers: [Reason],                BANK_UNKNOWN
-//     notes: [Reason]                    in the order they are shown
+//     slots: in bank mode { [wornSlot]: SlotBank }, and {} while the bank is unknown;
+//            in Recommended { [gearSlot]: SlotRecommended }; {} in both for an example loadout
+//     special: [{ ref, owned, ownedId }],   the found special-attack weapons; [] in Recommended
+//     loadouts: [{ label, source, worn }],  the example loadouts of the variant, found items marked
+//     inventories: [InventoryResult],       its wiki inventories, in page order
+//     blockers: [Reason],                   BANK_UNKNOWN, in bank mode
+//     notes: [Reason]                       in the order they are shown
 //   }
 // The result is plain data. Building it twice from the same context and call gives the same.
 export function buildSetup(ctx, call, mode) {
-  if (mode !== 'bank') throw new RangeError(`buildSetup: the mode ${JSON.stringify(mode)} is not built`);
+  if (!MODES.includes(mode)) throw new RangeError(`buildSetup: there is no mode ${JSON.stringify(mode)}`);
   const { activity, variant } = call;
   const { ownership } = ctx;
   const task = call.taskCtx ?? {};
   const bankKnown = ownership.bankKnown === true;
-  const selection = bankKnown && variant.kind === 'table' ? selectSlots(ctx, call, { explain: true }) : null;
+  const selection = mode === 'bank' && bankKnown && variant.kind === 'table' ? selectSlots(ctx, call, { explain: true }) : null;
+  const special = selection?.special ?? [];
 
   return {
     activityId: activity.id,
@@ -192,12 +208,12 @@ export function buildSetup(ctx, call, mode) {
       bankSource: ownership.bankSource,
     },
     variantReason: variantReasonOf(ctx, call),
-    slots: selection?.slots ?? {},
-    special: selection?.special ?? [],
-    loadouts: [],
-    inventories: [],
-    blockers: bankKnown ? [] : [reason('BANK_UNKNOWN')],
-    notes: notesOf(ctx, call, selection),
+    slots: mode === 'recommended' ? recommendedSlots(ctx, call) : selection?.slots ?? {},
+    special,
+    loadouts: exampleLoadouts(ctx, call),
+    inventories: listOf(variant.inventories).map((grid) => annotateInventory(grid, ctx, call, { mode, special })),
+    blockers: bankKnown || mode !== 'bank' ? [] : [reason('BANK_UNKNOWN')],
+    notes: notesOf(ctx, call, mode, selection),
   };
 }
 
@@ -217,11 +233,40 @@ function reasonsOf(result) {
     listOf(slot.skipped).forEach((entry) => add(`${name} skipped`, entry.reason));
     add(`${name} alternative`, slot.alternative?.reason);
   }
+  listOf(result.inventories).forEach((inventory, i) => {
+    const where = `inventory ${i + 1}`;
+    for (const cell of [...listOf(inventory.cells), ...listOf(inventory.overflow)]) {
+      add(where, cell?.reason);
+      add(where, cell?.warning);
+    }
+    listOf(inventory.lines).forEach((line) => add(`${where} lines`, line.reason));
+    add(`${where} rune pouch`, inventory.runePouch?.reason);
+  });
   return placed;
 }
 
-// result: a SetupResult of bank mode. ctx, call: what it was built from; call.variant gives the
-// lists and the combat class the helm of the Void set must match.
+// The rules of the Recommended lists (18.3): they are the lists of the wiki's table, a tick
+// stands only on what is held, and a price only on what was not found.
+function checkRecommended(result, ctx, variant, fault) {
+  const { ownership } = ctx;
+  const bankKnown = ownership.bankKnown === true;
+  const lists = variant?.gear?.slots ?? {};
+  const shown = result.slots ?? {};
+  if (Object.keys(shown).join() !== Object.keys(lists).join()) fault('slots', "the lists are not those of the wiki's table");
+
+  for (const [list, slot] of Object.entries(shown)) {
+    const rows = listOf(slot.rows);
+    if (rows.length !== listOf(lists[list]).length) fault(list, "the rows are not those of the wiki's list");
+    for (const alt of rows.flatMap((row) => row.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts)))) {
+      const name = alt.ref.wikiName;
+      if (alt.owned && !(bankKnown && ownership.qty(alt.ownedId) > 0)) fault(list, `${name} is ticked and is not held`);
+      if (alt.price !== null && (alt.owned || !bankKnown || !(alt.price > 0))) fault(list, `${name} has a price it should not have`);
+    }
+  }
+}
+
+// result: a SetupResult. ctx, call: what it was built from; call.variant gives the lists, the
+// inventories and the combat class the helm of the Void set must match.
 // → [string]: one line per broken rule of 8.3 step 10 and 18.3, each beginning with the place
 // it is about; [] for a sound setup. A line here is a bug in the selection, never something to
 // show the user.
@@ -230,7 +275,9 @@ export function checkSetup(result, ctx, call) {
   const { variant } = call;
   const problems = [];
   const fault = (where, what) => problems.push(`${where}: ${what}`);
-  const slots = result.slots ?? {};
+  // Rules 1 to 9a are about the picks of bank mode. Recommended has rows, and no pick.
+  const slots = result.mode === 'recommended' ? {} : result.slots ?? {};
+  if (result.mode === 'recommended') checkRecommended(result, ctx, variant, fault);
   const picked = Object.entries(slots)
     .filter(([, slot]) => slot.pick !== null && slot.pick !== undefined)
     .map(([name, slot]) => [name, slot.pick]);
@@ -315,6 +362,22 @@ export function checkSetup(result, ctx, call) {
   }
   if (has((entry) => entry.code === 'BANK_AGE' && FILE_DATED_SOURCES.includes(entry.params?.source))) {
     fault('notes', 'BANK_AGE for a bank from a file-dated source');
+  }
+
+  // 10. Every wiki inventory of the variant: 28 slots in wiki order, and no count above what
+  // is held. A worn item of an example loadout is marked only when it is held.
+  const grids = listOf(variant?.inventories);
+  const inventories = listOf(result.inventories);
+  if (inventories.length !== grids.length) fault('inventories', `${inventories.length} inventories, the variant has ${grids.length}`);
+  inventories.slice(0, grids.length).forEach((inventory, i) => {
+    problems.push(...checkInventory(inventory, grids[i], ctx, call, result.mode).map((problem) => `inventory ${i + 1}, ${problem}`));
+  });
+  for (const loadout of listOf(result.loadouts)) {
+    for (const [name, item] of Object.entries(loadout.worn ?? {})) {
+      if (item.owned && !(ownership.bankKnown === true && ownership.qty(item.ownedId) > 0)) {
+        fault(`loadout ${loadout.label}`, `${item.ref.wikiName} (${name}) is marked and is not held`);
+      }
+    }
   }
 
   return problems;

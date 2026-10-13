@@ -1,15 +1,18 @@
 // The setup context: what every setup function shares for one account and one state of the
-// datasets, and the requirement context that is made from it for one call.
+// datasets, the requirement context that is made from it for one call, and the two readings of
+// a wiki name that every view model shares.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { createSetupContext, reqContext } from '../../../src/shared/setup/context.js';
+import { resolveName } from '../../../src/shared/items/wikiIndex.js';
+import { createSetupContext, namedId, refView, reqContext } from '../../../src/shared/setup/context.js';
 import {
   accountWith,
   activity,
   bank,
   callFor,
+  classIndex,
   conditionIndex,
   contextFor,
   groups,
@@ -57,12 +60,12 @@ describe('context', () => {
     expect(ctx.monsters).toBe(monsterRows());
     expect(ctx.weaponOrder).toBe(weaponOrder());
     expect(ctx.staffOrder).toBe(staffOrder());
-    // Not built before the inventory advice.
-    expect(ctx.classIndex).toBeNull();
-    // What is not given is null: the orders too.
+    expect(ctx.classIndex).toBe(classIndex());
+    // What is not given is null: the orders and the classes too.
     const bare = createSetupContext({ account, index: index() });
     expect(bare.weaponOrder).toBeNull();
     expect(bare.staffOrder).toBeNull();
+    expect(bare.classIndex).toBeNull();
     expect(Object.keys(ctx).sort()).toEqual([
       'account', 'classIndex', 'conditionIndex', 'groups', 'index', 'monsters', 'monstersOf', 'ownership',
       'prices', 'sets', 'staffOrder', 'weaponOrder',
@@ -129,6 +132,31 @@ describe('context', () => {
     // A call that lacks a part says "not known", never "no".
     expect(reqContext(ctx, {}).onTaskFor([])).toBe('unknown');
     expect(reqContext(ctx, undefined).kcOf('vorkath')).toBeNull();
+  });
+
+  it('refView shows a wiki name by its page, namedId says which item the name itself names', () => {
+    const read = (name, slot = null) => resolveName(index(), groups(), name, slot);
+
+    // A dose is shown by the potion's page (the four-dose potion, 2434); the name names 139.
+    const threeDose = read('Prayer potion(3)');
+    expect(refView(index(), threeDose)).toEqual({ wikiName: 'Prayer potion(3)', kind: 'item', id: 2434, image: index().imageOf(2434) });
+    expect(Object.keys(refView(index(), threeDose))).toEqual(['wikiName', 'kind', 'id', 'image']);
+    expect(namedId(threeDose)).toBe(139);
+    // The name of a page names the version the page is shown by.
+    expect(namedId(read('Prayer potion'))).toBe(2434);
+    expect(refView(index(), read('Prayer potion')).id).toBe(2434);
+    // The wiki's "(ri)" is the imbued, charged ring 20657, on the page of the ring 19710.
+    expect(refView(index(), read('Ring of suffering (ri)')).id).toBe(19710);
+    expect(namedId(read('Ring of suffering (ri)'))).toBe(20657);
+    // A group is shown by, and named as, its first member.
+    const blessing = read('God blessing', 'ammo');
+    expect(blessing.kind).toBe('group');
+    expect(refView(index(), blessing)).toMatchObject({ wikiName: 'God blessing', kind: 'group', id: blessing.itemIds[0] });
+    expect(namedId(blessing)).toBe(blessing.itemIds[0]);
+    // A name that is no item has no id and no picture.
+    expect(refView(index(), read('Gnome hat'))).toEqual({ wikiName: 'Gnome hat', kind: 'text', id: null, image: null });
+    expect(namedId(read('Gnome hat'))).toBeNull();
+    expect(namedId(null)).toBeNull();
   });
 
   it('imports nothing from buildSetup.js or select.js', () => {

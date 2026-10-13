@@ -1,7 +1,7 @@
-// The invariants of amendment 18.3 and 8.3 step 10 for bank mode: whatever the page, the
-// variant, the bank and the task, a setup breaks none of them. checkSetup() is the check the
-// app runs on itself; here it runs over every gear table of the golden pages, and each rule
-// is shown to bite on a setup that was tampered with.
+// The invariants of amendment 18.3 and 8.3 step 10: whatever the page, the variant, the bank,
+// the task and the mode, a setup breaks none of them. checkSetup() is the check the app runs
+// on itself; here it runs over every variant of the golden pages, and each rule is shown to
+// bite on a setup that was tampered with.
 //
 // No golden page lists a Black mask, a Dharok's piece or a tier-5 Shayzien piece, and none of
 // the three banks of the amendment holds a broken item. The fourth bank, `edge`, and one table
@@ -20,6 +20,7 @@ import {
   activity,
   bank,
   callFor,
+  classIndex,
   conditionIndex,
   contextFor,
   index,
@@ -71,6 +72,32 @@ function setupsOf(anActivity, key = anActivity.id, banks = BANKS) {
   return built.get(key);
 }
 const goldenSetups = () => GOLDEN.flatMap((title) => setupsOf(activity(title)));
+
+// Every setup of one golden page off task: each variant, gear table or example, each bank,
+// both modes. → [{ ctx, call, result, mode, bankName, where }]
+function bothModes(title) {
+  const key = `${title}, both modes`;
+  if (!built.has(key)) {
+    const anActivity = activity(title);
+    const setups = [];
+    for (const bankName of BANKS) {
+      const ctx = contextOf(bankName);
+      const summaries = summariseVariants(ctx, callFor(anActivity, null));
+      for (const variant of anActivity.variants) {
+        for (const mode of ['bank', 'recommended']) {
+          const call = { ...callFor(anActivity, variant), summaries };
+          setups.push({ ctx, call, mode, bankName, result: buildSetup(ctx, call, mode), where: `${variant.id}, ${bankName} bank, ${mode}` });
+        }
+      }
+    }
+    built.set(key, setups);
+  }
+  return built.get(key);
+}
+const altsIn = (cells) => cells.flatMap((cell) => cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts)));
+const keysIn = (value) => (value === null || typeof value !== 'object'
+  ? []
+  : [...(Array.isArray(value) ? [] : Object.keys(value)), ...Object.values(value).flatMap(keysIn)]);
 const picksOf = (result) => WORN_SLOTS.map((slot) => [slot, result.slots[slot].pick]).filter(([, pick]) => pick !== null);
 const skippedOf = (slot) => slot.skipped.map((entry) => [entry.ref.wikiName, entry.reason.code]);
 
@@ -97,6 +124,131 @@ describe('invariants', () => {
       }
     });
   }
+
+  it('inventories keep 28 cells in wiki order and no count exceeds the bank', () => {
+    // What is held of the ids a cell may count, worked out here from the bank alone: every
+    // version of the item; for a placeholder every member of its class; and for a Rune pouch
+    // cell also the divine pouch, which does all a plain one does.
+    const divine = index().idsOfPage('Divine rune pouch');
+    const heldFor = (cell, bankName) => {
+      const ids = cell.kind === 'class'
+        ? classIndex().members(cell.cls).flatMap((member) => member.ids)
+        : [...(cell.ref?.itemIds ?? []), ...(cell.raw.startsWith('Rune pouch') ? divine : [])];
+      return bank(bankName).filter((item) => ids.includes(item.id)).reduce((sum, item) => sum + item.qty, 0);
+    };
+    const sameName = (a, b) => (a?.wikiName ?? '').toLowerCase() === (b?.wikiName ?? '').toLowerCase();
+
+    let inventories = 0;
+    let counted = 0;
+    let unmatched = 0;
+    for (const title of GOLDEN) {
+      for (const { ctx, call, mode, bankName, result, where } of bothModes(title)) {
+        const grids = call.variant.inventories;
+        expect(result.inventories, where).toHaveLength(grids.length);
+        result.inventories.forEach((inventory, i) => {
+          const grid = grids[i];
+          expect(inventory.annotated, where).toBe(true);
+          expect(inventory.cells, where).toHaveLength(28);
+          expect(inventory.cells.map((cell) => cell?.raw ?? null), where).toEqual(grid.cells.map((cell) => cell?.raw ?? null));
+          expect(inventory.overflow.map((cell) => cell.raw), where).toEqual(grid.overflow.map((cell) => cell.raw));
+
+          [...grid.cells, ...grid.overflow].forEach((cell, at) => {
+            if (cell === null) return;
+            const shown = at < 28 ? inventory.cells[at] : inventory.overflow[at - 28];
+            // Only what could not be matched to an item goes without a count.
+            expect(shown.have === null, `${where}, slot ${at + 1}: ${cell.raw}`).toBe(cell.kind === 'unresolved');
+            if (shown.have === null) {
+              unmatched += 1;
+            } else {
+              expect(shown.have, `${where}, slot ${at + 1}: ${cell.raw}`).toBeLessThanOrEqual(heldFor(cell, bankName));
+              counted += 1;
+            }
+            // A cell and its line say the same.
+            const line = inventory.lines.find((entry) => sameName(entry.ref, shown.ref) && entry.clsText === shown.clsText && entry.status === shown.status);
+            expect(line, `${where}, slot ${at + 1}: ${cell.raw}`).toMatchObject({ need: shown.need, have: shown.have });
+            if (mode === 'recommended') expect(shown.status, `${where}, slot ${at + 1}`).not.toBe('substitute');
+          });
+          inventories += 1;
+        });
+        expect(checkSetup(result, ctx, call), where).toEqual([]);
+      }
+    }
+    // 49 of the 83 variants of the golden pages have an inventory, each one (Fortis Colosseum 6,
+    // Dagannoth Kings 4, Inferno 4, Chambers of Xeric 5, Doom of Mokhaiotl 2, Zulrah 5, Vorkath 3,
+    // Trolls 2, K'ril Tsutsaroth 5, Yama 13); four banks, two modes.
+    expect(inventories).toBe(49 * 4 * 2);
+    expect(counted).toBeGreaterThan(10000);
+    // The one name of these inventories that is no item, "Dwarven rock cake (cool)", stands in one slot.
+    expect(unmatched).toBe(4 * 2);
+  });
+
+  it('Recommended rows equal the parsed table and show no total', () => {
+    let tables = 0;
+    let ticks = 0;
+    for (const title of GOLDEN) {
+      for (const { ctx, call, mode, result, where } of bothModes(title)) {
+        if (mode !== 'recommended' || call.variant.kind !== 'table') continue;
+        const lists = call.variant.gear.slots;
+        expect(Object.keys(result.slots), where).toEqual(Object.keys(lists));
+
+        for (const [list, cells] of Object.entries(lists)) {
+          const { rows } = result.slots[list];
+          expect(rows.map((row) => [row.row, row.text, row.lead]), `${where}, ${list}`).toEqual(cells.map((cell) => [cell.row, cell.text, cell.lead]));
+          const shown = altsIn(rows);
+          const written = altsIn(cells);
+          expect(shown.map((alt) => alt.ref.wikiName), `${where}, ${list}`).toEqual(written.map((alt) => alt.ref.wikiName));
+          // A tick exactly on what is found and can be worn.
+          written.forEach((alt, i) => {
+            const found = alt.ref.kind === 'text' ? null : ctx.ownership.find(alt.ref);
+            const worn = alt.ref.itemIds.some((id) => index().equipmentFor(id) !== null);
+            expect(shown[i].owned, `${where}, ${list}: ${alt.ref.wikiName}`).toBe(found !== null && worn);
+            // A price is of one item that was not found, and is never nothing.
+            if (shown[i].price !== null) {
+              expect(found, `${where}, ${list}: ${alt.ref.wikiName}`).toBeNull();
+              expect(shown[i].price, `${where}, ${list}: ${alt.ref.wikiName}`).toBeGreaterThan(0);
+            }
+            ticks += Number(shown[i].owned);
+          });
+        }
+        for (const key of new Set(keysIn(result))) expect(key, where).not.toMatch(/total|sum|cost/i);
+        expect(result.special, where).toEqual([]);
+        tables += 1;
+      }
+    }
+    // 53 gear tables, four banks.
+    expect(tables).toBe(212);
+    expect(ticks).toBeGreaterThan(500);
+  });
+
+  it('every golden page, every variant, both modes, without a bank section: checkSetup returns []', () => {
+    // No section at all, and an account whose inventory and worn items are known while its bank is not.
+    const accounts = [accountWith({}), accountWith({ inventory: bank('late'), equipment: bank('mid').slice(0, 11) })];
+    let setups = 0;
+    for (const account of accounts) {
+      const ctx = contextFor(account);
+      expect(ctx.ownership.bankKnown).toBe(false);
+      for (const title of GOLDEN) {
+        const anActivity = activity(title);
+        for (const variant of anActivity.variants) {
+          for (const mode of ['bank', 'recommended']) {
+            for (const onTask of [false, 'unknown']) {
+              const call = callFor(anActivity, variant, taskOf(anActivity, onTask));
+              const result = buildSetup(ctx, call, mode);
+              const where = `${variant.id}, ${mode}, onTask ${onTask}`;
+
+              expect(checkSetup(result, ctx, call), where).toEqual([]);
+              expect(result.variantReason, where).toBeNull();
+              expect(result.inventories.every((inventory) => inventory.annotated === false && inventory.lines.length === 0), where).toBe(true);
+              expect(result.blockers.map((entry) => entry.code), where).toEqual(mode === 'bank' ? ['BANK_UNKNOWN'] : []);
+              setups += 1;
+            }
+          }
+        }
+      }
+    }
+    // 83 variants, two modes, two states of the task, two accounts.
+    expect(setups).toBe(83 * 2 * 2 * 2);
+  });
 
   it('a Slayer helmet or Black mask is picked only on task', () => {
     let onTask = 0;
@@ -272,10 +424,10 @@ describe('invariants', () => {
   it('checkSetup reports a planted violation', () => {
     const vorkath = activity('Vorkath/Strategies');
     const zulrah = activity('Zulrah/Strategies');
-    const from = (anActivity, label, holder, onTask = false) => {
+    const from = (anActivity, label, holder, onTask = false, mode = 'bank') => {
       const ctx = typeof holder === 'string' ? contextOf(holder) : holder;
       const call = callFor(anActivity, variantNamed(anActivity, label), taskOf(anActivity, onTask));
-      const result = buildSetup(ctx, call, 'bank');
+      const result = buildSetup(ctx, call, mode);
       expect(checkSetup(result, ctx, call)).toEqual([]);
       // → the lines checkSetup has for the result after `tamper` changed a copy of it.
       return (tamper) => {
@@ -347,6 +499,36 @@ describe('invariants', () => {
     expect(crossbow((result) => {
       result.notes.push({ code: 'BANK_AGE', params: { source: 'questhelper', at: 1 }, provenance: 'ACCOUNT', severity: 'info' });
     })).toEqual(some(/^notes: BANK_AGE for a bank from a file-dated source/));
+    // 10. The inventory of Vorkath "Ranged": a slot too few, a count above the 80 karambwans of
+    // the mid bank, an inventory that is left out, and a reason that is not sound.
+    expect(crossbow((result) => { result.inventories[0].cells.pop(); })).toEqual(some(/^inventory 1, grid: 27 cells, the wiki's grid has 28/));
+    expect(crossbow((result) => { result.inventories[0].cells[8].have = 81; })).toEqual(some(/^inventory 1, slot 9: have is 81, and 80 are held/));
+    expect(crossbow((result) => { result.inventories[0].lines[6].have = 81; })).toEqual(some(/^inventory 1, line 7: have is 81, and 80 are held/));
+    expect(crossbow((result) => { result.inventories[0].cells.reverse(); })).toEqual(some(/^inventory 1, slot 1: the cell is not the wiki's/));
+    expect(crossbow((result) => { result.inventories = []; })).toEqual(some(/^inventories: 0 inventories, the variant has 1/));
+    expect(crossbow((result) => { result.inventories[0].annotated = false; })).toEqual(some(/^inventory 1, grid: annotated is false, and should be true/));
+    expect(crossbow((result) => { result.inventories[0].cells[25].reason = { ...result.inventories[0].cells[25].reason, code: 'NO_SUCH_CODE' }; }))
+      .toEqual(some(/^inventory 1: unknown code NO_SUCH_CODE/));
+    expect(crossbow((result) => { result.inventories[0].lines[0].reason = reason('NOTE_WIKI', { text: 'You do not own these bolts.' }); }))
+      .toEqual(some(/^inventory 1 lines: the sentence of NOTE_WIKI says what the user owns/));
+    // A worn item of the example loadout that is marked without being held: 21012 is the Dragon hunter crossbow.
+    expect(crossbow((result) => { Object.assign(result.loadouts[0].worn.weapon, { owned: true, ownedId: 21012 }); }))
+      .toEqual(some(/^loadout Ranged \(crossbow\): Dragon hunter crossbow \(weapon\) is marked and is not held/));
+
+    // Recommended mode: no substitute in an inventory; the lists and rows of the wiki's table;
+    // a tick only on what is held; a price only on what was not found.
+    const wiki = from(vorkath, 'Ranged', 'mid', false, 'recommended');
+    const firstAlt = (result, list) => result.slots[list].rows[0].parts[0].tiers[0].alts[0];
+    expect(wiki((result) => { result.inventories[0].cells[1].status = 'substitute'; })).toEqual(some(/^inventory 1, slot 2: a substitute in Recommended mode/));
+    expect(wiki((result) => { delete result.slots.special; })).toEqual(some(/^slots: the lists are not those of the wiki's table/));
+    expect(wiki((result) => { result.slots.weapon.rows.pop(); })).toEqual(some(/^weapon: the rows are not those of the wiki's list/));
+    expect(wiki((result) => { Object.assign(firstAlt(result, 'weapon'), { owned: true, ownedId: 21012 }); }))
+      .toEqual(some(/^weapon: Dragon hunter crossbow is ticked and is not held/));
+    // Row 1 of the neck list is the Salve amulet(ei), which the mid bank holds.
+    expect(wiki((result) => { firstAlt(result, 'neck').price = 5; })).toEqual(some(/^neck: Salve amulet\(ei\) has a price it should not have/));
+    expect(wiki((result) => { firstAlt(result, 'weapon').price = 0; })).toEqual(some(/^weapon: Dragon hunter crossbow has a price it should not have/));
+    // A setup of Recommended has rows and no picks: the rules of the picks are not asked of it.
+    expect(wiki(() => {})).toEqual([]);
   });
 
   it('checkSetup has nothing to say of a setup without slots', () => {
@@ -356,10 +538,12 @@ describe('invariants', () => {
       const call = callFor(zulrah, variant, { onTask: 'unknown' });
       expect(checkSetup(buildSetup(unknown, call, 'bank'), unknown, call), variant.id).toEqual([]);
     }
-    // An example loadout with a known bank has no slots either.
+    // An example loadout with a known bank has no slots either, in either mode.
     const example = zulrah.variants.find((variant) => variant.kind === 'example');
     const call = callFor(zulrah, example);
-    expect(checkSetup(buildSetup(contextOf('mid'), call, 'bank'), contextOf('mid'), call)).toEqual([]);
+    for (const mode of ['bank', 'recommended']) {
+      expect(checkSetup(buildSetup(contextOf('mid'), call, mode), contextOf('mid'), call), mode).toEqual([]);
+    }
   });
 
   it('no source file contains "you do not own" or "you don\'t own"', () => {

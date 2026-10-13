@@ -1,11 +1,12 @@
-// The setup of bank mode as a view model (amendment 8.2, 8.8 and 16.6): the summaries the
-// variant strip and the boss list are made from, the default variant, and what stands above
-// the slots of one setup: the variant reason, the notes in their order, the blocker of an
-// unknown bank.
+// The setup of one variant as a view model (amendment 8.2, 8.7, 8.8 and 16.6): the summaries
+// the variant strip and the boss list are made from, the default variant, and what one setup
+// holds in each of its two modes: the variant reason, the notes in their order, the blocker of
+// an unknown bank, the wiki's inventories and example loadouts.
 import { describe, expect, it } from 'vitest';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
 import {
   buildSetup,
+  checkSetup,
   defaultVariantId,
   readinessVariantId,
   summariseVariants,
@@ -55,20 +56,31 @@ const activityOf = (pages, id = 'boss:synthetic') => buildActivity({
   monsters: [],
   slayer: null,
 }, activityEnv());
-const setup = (anActivity, account, task, variant = anActivity.variants[0]) =>
-  buildSetup(contextFor(account), callFor(anActivity, variant, task), 'bank');
+const setup = (anActivity, account, task, variant = anActivity.variants[0], mode = 'bank') =>
+  buildSetup(contextFor(account), callFor(anActivity, variant, task), mode);
+const recommended = (anActivity, account, task, variant) => setup(anActivity, account, task, variant, 'recommended');
+// Every reason of a result, in either mode: the slots of Recommended carry none.
 const everyReason = (result) => [
   result.variantReason,
   ...result.blockers,
   ...result.notes,
   ...Object.values(result.slots).flatMap((slot) => [
     slot.reason,
-    ...slot.details,
-    ...slot.warnings,
-    ...slot.skipped.map((entry) => entry.reason),
+    ...(slot.details ?? []),
+    ...(slot.warnings ?? []),
+    ...(slot.skipped ?? []).map((entry) => entry.reason),
     slot.alternative?.reason,
   ]),
+  ...result.inventories.flatMap((inventory) => [
+    ...[...inventory.cells, ...inventory.overflow].flatMap((cell) => [cell?.reason, cell?.warning]),
+    ...inventory.lines.map((line) => line.reason),
+    inventory.runePouch?.reason,
+  ]),
 ].filter(Boolean);
+const cellsOf = (result) => result.inventories.flatMap((inventory) => [...inventory.cells, ...inventory.overflow]).filter(Boolean);
+// Every alternative of the lists of a Recommended setup.
+const shownAlts = (result) => Object.values(result.slots).flatMap((slot) => slot.rows.flatMap((row) => row.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts))));
+const listedNames = (cells) => cells.flatMap((cell) => cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts.map((alt) => alt.ref.wikiName))));
 
 // One table that gives every note there is. Its label asks for the Ancient Magicks ("Barrage")
 // and for a crossbow; it lists task headgear and a salve, each as the first part of a cell of two;
@@ -123,23 +135,60 @@ describe('buildSetup', () => {
       variantId: 'Vorkath/Strategies#g0',
       mode: 'bank',
       context: { onTask: false, taskName: null, bankKnown: true, bankAt: SYNCED_AT, bankSource: 'exporter' },
-      // Filled by the inventory task.
-      loadouts: [],
-      inventories: [],
       blockers: [],
     });
     expect(Object.keys(result.slots)).toEqual([...WORN_SLOTS]);
     expect(result.special.map((entry) => entry.ref.wikiName)).toEqual(['Toxic blowpipe']);
+    // The example setup and the inventory the wiki shows in the same tab.
+    expect(result.loadouts.map((loadout) => [loadout.label, loadout.source])).toEqual([['Ranged (crossbow)', 'Equipment']]);
+    expect(result.inventories.map((inventory) => [inventory.label, inventory.source, inventory.annotated, inventory.cells.length]))
+      .toEqual([['Ranged (crossbow)', 'wiki', true, 28]]);
     // Plain data: it crosses to the renderer as it is.
     expect(JSON.parse(JSON.stringify(result))).toEqual(result);
+
+    // Recommended has the same fields. Its slots are the lists of the table, and it carries nothing.
+    const wiki = setupFor('Vorkath/Strategies', 'Ranged', 'mid', { mode: 'recommended' });
+    expect(Object.keys(wiki)).toEqual(Object.keys(result));
+    expect(wiki).toMatchObject({ variantId: 'Vorkath/Strategies#g0', mode: 'recommended', context: result.context, special: [], blockers: [] });
+    expect(Object.keys(wiki.slots)).toEqual(Object.keys(activity('Vorkath/Strategies').variants[0].gear.slots));
+    expect(wiki.loadouts).toEqual(result.loadouts);
+    expect(JSON.parse(JSON.stringify(wiki))).toEqual(wiki);
   });
 
-  it('throws for a mode it does not build yet', () => {
+  it('throws for a mode it does not have', () => {
     const zulrah = activity('Zulrah/Strategies');
     const call = callFor(zulrah, zulrah.variants[0]);
 
-    expect(() => buildSetup(contextFor(ofBank('mid')), call, 'recommended')).toThrow(RangeError);
-    expect(() => buildSetup(contextFor(ofBank('mid')), call, 'best')).toThrow(RangeError);
+    for (const mode of ['best', 'Bank', '', undefined, null]) {
+      expect(() => buildSetup(contextFor(ofBank('mid')), call, mode), String(mode)).toThrow(RangeError);
+    }
+  });
+
+  it('the notes of Recommended mode come in the order of §16.6', () => {
+    const table = everyNote();
+    const result = recommended(table, holding(EVERY_NOTE_BANK), ON_TASK);
+
+    // Nothing is picked: no word on wearing, on the label's weapon or on what does not stack.
+    expect(result.notes).toEqual([
+      reason('VARIANT_REQUIRES', { requirement: 'Desert Treasure I', status: 'unknown' }, 'https://oldschool.runescape.wiki/w/Desert_Treasure_I'),
+      reason('ON_TASK', { task: 'Synthetic boss' }),
+      reason('MULTI_STYLE'),
+      reason('BANK_AGE', { source: 'exporter', at: SYNCED_AT }),
+      reason('CROSSCHECK_MISMATCH'),
+      reason('PAGE_STALE', { at: FIXTURE_NOW }),
+    ]);
+    expect(result.blockers).toEqual([]);
+    expect(result.special).toEqual([]);
+    // The lists as the table has them, with a tick on each of the six items of the bank.
+    expect(Object.keys(result.slots)).toEqual(['weapon', 'head', 'neck']);
+    expect(shownAlts(result).map((alt) => [alt.ref.wikiName, alt.owned])).toEqual([
+      ['Rune crossbow', false], ['Abyssal whip', true], ['Toxic blowpipe', true],
+      ['Slayer helmet (i)', true], ['Helm of Neitiznot', true],
+      ['Salve amulet(ei)', true], ['Amulet of fury', true],
+    ]);
+    // A bank read from Quest Helper's file has no age in either mode.
+    const fromFile = buildSetup(contextFor(accountWith({ bank: bank('mid') }, { bankSource: 'questhelper' })), callFor(table, table.variants[0]), 'recommended');
+    expect(codes(fromFile.notes)).toEqual(['VARIANT_REQUIRES', 'MULTI_STYLE', 'CROSSCHECK_MISMATCH', 'PAGE_STALE']);
   });
 
   it('ON_TASK and ON_TASK_UNKNOWN appear only when the lists hold task headgear', () => {
@@ -183,7 +232,7 @@ describe('buildSetup', () => {
     expect(codes(offTask.notes)).not.toContain('DOES_NOT_STACK');
   });
 
-  it('no bank section gives BANK_UNKNOWN, no slots', () => {
+  it('no bank section gives BANK_UNKNOWN, no slots, and Recommended still builds', () => {
     const table = everyNote();
     // Worn items and an inventory are known; the bank is not.
     const account = accountWith({ equipment: [{ id: TOXIC_BLOWPIPE, qty: 1 }], inventory: [{ id: SLAYER_HELMET_I, qty: 1 }] });
@@ -200,6 +249,199 @@ describe('buildSetup', () => {
     const none = setupFor('Zulrah/Strategies', 'Ranged', 'mid');
     expect(none.blockers).toEqual([]);
     expect(setup(activity('Zulrah/Strategies'), accountWith({}), { onTask: false }).blockers).toEqual([reason('BANK_UNKNOWN')]);
+
+    // Recommended needs no bank: it is not stopped, and says in its notes why nothing is ticked.
+    const wiki = recommended(table, account, ON_TASK);
+    expect(wiki.blockers).toEqual([]);
+    expect(codes(wiki.notes)).toEqual(['VARIANT_REQUIRES', 'ON_TASK', 'MULTI_STYLE', 'BANK_UNKNOWN', 'CROSSCHECK_MISMATCH', 'PAGE_STALE']);
+    expect(wiki.variantReason).toBeNull();
+    expect(wiki.context).toEqual(result.context);
+    // All rows of the table, and no tick: not on the blowpipe that is worn either.
+    expect(shownAlts(wiki).map((alt) => alt.ref.wikiName)).toEqual([
+      'Rune crossbow', 'Abyssal whip', 'Toxic blowpipe', 'Slayer helmet (i)', 'Helm of Neitiznot', 'Salve amulet(ei)', 'Amulet of fury',
+    ]);
+    expect(shownAlts(wiki).every((alt) => alt.owned === false && alt.ownedId === null && alt.price === null)).toBe(true);
+
+    // The mid account without its bank section, on a wiki table.
+    const vorkath = activity('Vorkath/Strategies');
+    const [ranged] = vorkath.variants;
+    const bankless = recommended(vorkath, accountWith({}), { onTask: false });
+    expect(Object.keys(bankless.slots)).toEqual(Object.keys(ranged.gear.slots));
+    for (const [list, cells] of Object.entries(ranged.gear.slots)) {
+      expect(listedNames(bankless.slots[list].rows), list).toEqual(listedNames(cells));
+      expect(bankless.slots[list].firstOwned, list).toBeNull();
+    }
+    expect(shownAlts(bankless).some((alt) => alt.owned)).toBe(false);
+    expect(bankless.notes).toEqual([reason('BANK_UNKNOWN')]);
+    const stopped = setup(vorkath, accountWith({}), { onTask: false });
+    expect(stopped.slots).toEqual({});
+    expect(stopped).toMatchObject({ blockers: [reason('BANK_UNKNOWN')], notes: [] });
+  });
+
+  it('no bank section — no inventory cell has a status, a reason or a price, in both modes', () => {
+    const vorkath = activity('Vorkath/Strategies');
+    const yama = activity('Yama/Strategies');
+    const variants = [[vorkath, vorkath.variants[0]], ...yama.variants.map((variant) => [yama, variant])];
+    // No section at all, and an account whose inventory holds the mid bank while its bank is not known.
+    const accounts = [accountWith({}), accountWith({ inventory: bank('mid'), equipment: [{ id: TOXIC_BLOWPIPE, qty: 1 }] })];
+    const said = ['INV_MISSING', 'INV_PLACEHOLDER_NONE', 'INV_SWITCH_MISSING', 'INV_PARTIAL'];
+    let inventories = 0;
+
+    for (const account of accounts) {
+      const ctx = contextFor(account);
+      for (const [anActivity, variant] of variants) {
+        for (const mode of ['bank', 'recommended']) {
+          const call = callFor(anActivity, variant);
+          const result = buildSetup(ctx, call, mode);
+          const where = `${variant.id}, ${mode}`;
+
+          expect(result.inventories, where).toHaveLength(variant.inventories.length);
+          for (const inventory of result.inventories) {
+            expect(inventory, where).toMatchObject({ annotated: false, why: 'bankUnknown', lines: [] });
+            expect(inventory.cells, where).toHaveLength(28);
+            inventories += 1;
+          }
+          for (const cell of cellsOf(result)) {
+            expect([cell.status, cell.reason, cell.warning, cell.have, cell.need, cell.chosen], `${where}: ${cell.raw}`).toEqual([null, null, null, null, null, null]);
+          }
+          const reasons = codes(everyReason(result));
+          for (const code of said) expect(reasons, where).not.toContain(code);
+          // Of the inventory reasons only the runes the wiki puts in the pouch are left.
+          expect(reasons.filter((code) => code.startsWith('INV_')).every((code) => code === 'INV_RUNES'), where).toBe(true);
+          // No price anywhere: not in an inventory, and not on a row of Recommended.
+          expect(JSON.stringify(result.inventories), where).not.toMatch(/price/i);
+          if (mode === 'recommended') expect(shownAlts(result).every((alt) => alt.price === null && alt.owned === false), where).toBe(true);
+          expect(result.loadouts.flatMap((loadout) => Object.values(loadout.worn)).some((item) => item.owned || item.ownedId !== null), where).toBe(false);
+          expect(checkSetup(result, ctx, call), where).toEqual([]);
+        }
+      }
+    }
+    // Vorkath "Ranged" has one inventory; of Yama's fourteen variants thirteen have one.
+    expect(inventories).toBe(2 * 2 * 14);
+  });
+
+  it('no bank section gives no variant reason in Recommended mode either', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const stored = accountWith({ manual: { variantChoice: { 'boss:zulrah': zulrah.variants[1].id } } });
+
+    for (const account of [accountWith({}), stored]) {
+      for (const variant of zulrah.variants) {
+        const result = recommended(zulrah, account, { onTask: false }, variant);
+        expect(result.variantReason, variant.id).toBeNull();
+        expect(codes(everyReason(result)), variant.id).not.toContain('VARIANT_DEFAULT');
+      }
+    }
+    // With a bank the rule is that of bank mode: the best fit, or the account's own choice.
+    const ranged = variantNamed(zulrah, 'Ranged');
+    expect(recommended(zulrah, ofBank('mid'), { onTask: false }, ranged).variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 7, listed: 10 }));
+    expect(recommended(zulrah, ofBank('mid'), { onTask: false }, variantNamed(zulrah, 'Magic')).variantReason).toBeNull();
+    const chose = ofBank('mid', { manual: { variantChoice: { 'boss:zulrah': variantNamed(zulrah, 'Magic').id } } });
+    expect(recommended(zulrah, chose, { onTask: false }, variantNamed(zulrah, 'Magic')).variantReason).toEqual(reason('VARIANT_USER'));
+  });
+
+  it('no slayer section gives ON_TASK_UNKNOWN and skips the Slayer helmet', () => {
+    // The mid bank and no Slayer data: whether the account is on a task is not known.
+    const account = ofBank('mid');
+    const vorkath = activity('Vorkath/Strategies');
+    const melee = variantNamed(vorkath, 'Melee');
+    const task = { onTask: 'unknown' };
+
+    const result = setup(vorkath, account, task, melee);
+    expect(result.context).toMatchObject({ onTask: 'unknown', taskName: null });
+    expect(result.notes).toContainEqual(reason('ON_TASK_UNKNOWN'));
+    expect(codes(result.notes)).not.toContain('ON_TASK');
+    // Row 1 is "Torva full helm / Slayer helmet (i)". The bank holds the helmet, and it is left out.
+    expect(result.slots.head.pick).toMatchObject({ name: 'Helm of Neitiznot', wikiRow: 4 });
+    expect(result.slots.head.skipped.map((entry) => entry.reason)).toContainEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'unknown' }));
+    expect(Object.values(result.slots).some((slot) => slot.pick?.ownedId === SLAYER_HELMET_I)).toBe(false);
+
+    // Recommended chooses nothing: the helmet is ticked, with the answer that is not known.
+    const wiki = recommended(vorkath, account, task, melee);
+    expect(wiki.notes).toContainEqual(reason('ON_TASK_UNKNOWN'));
+    const helmet = shownAlts(wiki).find((alt) => alt.ref.wikiName === 'Slayer helmet (i)');
+    expect(helmet).toMatchObject({ owned: true, ownedId: SLAYER_HELMET_I, conditions: [{ text: 'on task', status: 'unknown' }] });
+    // A table that lists no task headgear says nothing of the task.
+    expect(codes(setup(vorkath, account, task).notes)).not.toContain('ON_TASK_UNKNOWN');
+    expect(codes(recommended(vorkath, account, task).notes)).not.toContain('ON_TASK_UNKNOWN');
+  });
+
+  it('bank mode replaces in the inventory, Recommended does not', () => {
+    // Vorkath "Ranged" packs a Zaryte crossbow, which is on the table's special list. The mid
+    // bank holds the Toxic blowpipe of that list, and sharks where the wiki says "cheap food".
+    const picked = setupFor('Vorkath/Strategies', 'Ranged', 'mid').inventories[0];
+    const wiki = setupFor('Vorkath/Strategies', 'Ranged', 'mid', { mode: 'recommended' }).inventories[0];
+
+    expect(picked.cells[4]).toMatchObject({ raw: 'Zaryte crossbow', status: 'substitute', chosen: { wikiName: 'Toxic blowpipe' }, reason: reason('INV_SWITCH') });
+    expect(wiki.cells[4]).toMatchObject({ raw: 'Zaryte crossbow', status: 'missing', chosen: null, reason: reason('INV_SWITCH_MISSING', { item: 'Zaryte crossbow' }) });
+    expect(picked.cells.filter((cell) => cell.status === 'substitute')).toHaveLength(4);
+    expect(wiki.cells.filter((cell) => cell.status === 'substitute')).toHaveLength(0);
+    // The found special-attack weapon is a line of its own in bank mode only.
+    expect(picked.lines.at(-1)).toMatchObject({ ref: { wikiName: 'Toxic blowpipe' }, status: 'owned', reason: reason('INV_SWITCH') });
+    expect(wiki.lines.map((line) => line.ref?.wikiName)).not.toContain('Toxic blowpipe');
+    // What is found is the same in both: eleven karambwans of 80, and a class cell names its member.
+    expect(wiki.cells[8]).toEqual(picked.cells[8]);
+    expect(wiki.cells[9]).toEqual(picked.cells[9]);
+    expect(wiki.cells[9]).toMatchObject({ raw: '{{Cheap food}}', status: 'placeholder', chosen: { wikiName: 'Shark' } });
+  });
+
+  it('an example variant shows its loadout with owned marks in both modes', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const example = zulrah.variants.find((variant) => variant.id === 'Zulrah/Strategies#l3');
+    expect(example).toMatchObject({ kind: 'example', label: 'Ranged Only', gear: null });
+    const late = ofBank('late');
+    const chosen = ofBank('late', { manual: { variantChoice: { 'boss:zulrah': example.id } } });
+
+    for (const mode of ['bank', 'recommended']) {
+      const ctx = contextFor(late);
+      const call = callFor(zulrah, example);
+      const result = buildSetup(ctx, call, mode);
+
+      // No ranks to choose from: no slots in either mode, and nothing to be the default by.
+      expect(result, mode).toMatchObject({ variantId: example.id, mode, special: [], blockers: [], variantReason: null });
+      expect(result.slots, mode).toEqual({});
+      expect(result.loadouts.map((loadout) => [loadout.label, loadout.source]), mode).toEqual([['Zulrah (ranged)', 'Loadout']]);
+      // The late bank holds the crystal armour with its bow, an Ava's assembler, Rada's blessing 4
+      // and the ring; no Necklace of rupture, Barrows gloves or Saradomin d'hide boots.
+      expect(Object.entries(result.loadouts[0].worn).map(([slot, item]) => [slot, item.owned]), mode).toEqual([
+        ['head', true], ['cape', true], ['neck', false], ['ammo', true], ['weapon', true],
+        ['body', true], ['legs', true], ['hands', false], ['feet', false], ['ring', true],
+      ]);
+      expect(result.inventories.map((inventory) => [inventory.label, inventory.annotated, inventory.cells.length]), mode).toEqual([['Zulrah (ranged)', true, 28]]);
+      // The wiki assumes a divine rune pouch, and the late bank holds one.
+      expect(result.inventories[0].runePouch, mode).toMatchObject({ pouchFound: 'divine' });
+      expect(result.inventories[0].runePouch.runes.map((rune) => rune.ref.wikiName), mode).toEqual(['Fire rune', 'Blood rune', 'Cosmic rune', 'Soul rune']);
+      expect(codes(result.notes), mode).toEqual(mode === 'bank' ? ['WEAR_NOT_CHECKED', 'BANK_AGE'] : ['BANK_AGE']);
+      expect(checkSetup(result, ctx, call), mode).toEqual([]);
+
+      // The account's own choice is said of an example as of any other variant.
+      expect(buildSetup(contextFor(chosen), call, mode).variantReason, mode).toEqual(reason('VARIANT_USER'));
+    }
+  });
+
+  it('an example variant with an unknown bank builds without throwing', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const example = zulrah.variants.find((variant) => variant.id === 'Zulrah/Strategies#l3');
+    // No bank; in the second account the example is the stored choice as well.
+    const accounts = [accountWith({}), accountWith({ manual: { variantChoice: { 'boss:zulrah': example.id } } })];
+
+    for (const account of accounts) {
+      for (const mode of ['bank', 'recommended']) {
+        const ctx = contextFor(account);
+        const call = callFor(zulrah, example);
+        const result = buildSetup(ctx, call, mode);
+
+        expect(result, mode).toMatchObject({ special: [], variantReason: null });
+        expect(result.slots, mode).toEqual({});
+        expect(result.blockers, mode).toEqual(mode === 'bank' ? [reason('BANK_UNKNOWN')] : []);
+        expect(result.notes, mode).toEqual(mode === 'bank' ? [] : [reason('BANK_UNKNOWN')]);
+        // The wiki's loadout and inventory are shown as written.
+        expect(Object.keys(result.loadouts[0].worn), mode).toEqual(['head', 'cape', 'neck', 'ammo', 'weapon', 'body', 'legs', 'hands', 'feet', 'ring']);
+        expect(Object.values(result.loadouts[0].worn).some((item) => item.owned), mode).toBe(false);
+        expect(result.inventories[0], mode).toMatchObject({ annotated: false, why: 'bankUnknown' });
+        expect(result.inventories[0].cells.map((cell) => cell.raw), mode).toEqual(example.inventories[0].cells.map((cell) => cell.raw));
+        expect(checkSetup(result, ctx, call), mode).toEqual([]);
+      }
+    }
   });
 
   it('the variant reason is VARIANT_USER for the stored choice and VARIANT_DEFAULT for the default', () => {
@@ -325,7 +567,9 @@ describe('buildSetup', () => {
     expect(setup(table, account, ON_TASK)).toEqual(setup(table, account, ON_TASK));
     for (const [title, label] of [['Vorkath/Strategies', 'Ranged'], ['Zulrah/Strategies', 'Melee'], ["K'ril Tsutsaroth/Strategies", 'Melee']]) {
       for (const bankName of ['early', 'mid', 'late', 'edge']) {
-        expect(setupFor(title, label, bankName), `${title} ${bankName}`).toEqual(setupFor(title, label, bankName));
+        for (const mode of ['bank', 'recommended']) {
+          expect(setupFor(title, label, bankName, { mode }), `${title} ${bankName} ${mode}`).toEqual(setupFor(title, label, bankName, { mode }));
+        }
       }
     }
     // The activity is frozen: building wrote into nothing it was given.

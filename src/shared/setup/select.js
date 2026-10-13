@@ -9,6 +9,7 @@
 // Reason of the catalogue.
 
 import { evaluateCondition, setStatus } from './conditions.js';
+import { refView as refViewOf } from './context.js';
 import { coverageOf } from './coverage.js';
 import { bestAmmoStrOf, fillSlot, fillWeapon } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
@@ -74,12 +75,7 @@ function createWalk(ctx, call) {
     return groups.get(setId);
   }
 
-  const refView = (ref) => ({
-    wikiName: ref.wikiName,
-    kind: ref.kind,
-    id: ref.displayId,
-    image: ref.displayId === null ? null : index.imageOf(ref.displayId),
-  });
+  const refView = (ref) => refViewOf(index, ref);
 
   // The cells of a list, rows ascending, and the highest row number of the list.
   const cellsOf = (list) => [...(lists[list] ?? [])].sort((a, b) => a.row - b.row);

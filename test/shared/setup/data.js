@@ -18,6 +18,7 @@ import { buildSetup } from '../../../src/shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
 import { createSetupContext } from '../../../src/shared/setup/context.js';
 import { buildWeaponOrder, resolveStaffOrder } from '../../../src/shared/setup/fill.js';
+import { buildClassIndex } from '../../../src/shared/setup/inventory.js';
 import { normaliseGearBucketRows, parsePage } from '../../../src/shared/setup/page.js';
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/setup');
@@ -182,6 +183,9 @@ export const weaponOrder = () => once('weapon order', () => buildWeaponOrder(wea
 // The curated order of magic weapons, as ids of the equipment slice.
 export const staffOrder = () => once('staff order', () => deepFreeze(resolveStaffOrder(tables().poweredStaffOrder, index())));
 
+// The consumable classes of the curated table, over the item pages of the item slice.
+export const classIndex = () => once('class index', () => buildClassIndex(tables().consumableClasses, index()));
+
 const monsterData = () => once('monsters', () => deepFreeze(normaliseMonsterRows(rawMonsterRows())));
 // → [MonsterRow]: the rows of the monsters dataset. The slice gives every row its attributes.
 export const monsterRows = () => monsterData().rows;
@@ -305,16 +309,15 @@ export function syntheticActivity(slots, options, env = activityEnv()) {
   return deepFreeze(buildActivity(spec, env));
 }
 
-// → SetupContext for an account, over the fixture slices and the real curated tables. The class
-// index is null until the task that builds it. `more` replaces fields of the input, for a test
-// that needs other monsters or no prices.
+// → SetupContext for an account, over the fixture slices and the real curated tables. `more`
+// replaces fields of the input, for a test that needs other monsters, another index or no prices.
 export function contextFor(account, more = {}) {
   return createSetupContext({
     account,
     index: index(),
     groups: groups(),
     conditionIndex: conditionIndex(),
-    classIndex: null,
+    classIndex: classIndex(),
     weaponOrder: weaponOrder(),
     staffOrder: staffOrder(),
     sets: itemSets(),
