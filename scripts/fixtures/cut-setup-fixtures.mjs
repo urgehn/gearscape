@@ -1,0 +1,484 @@
+// Cuts every file under test/fixtures/setup/ from the saved wiki data of stage 2a (plan
+// section 2): twelve gear-table pages whole, their bucket rows, the weapon lists of every gear
+// table, and the slices of the item, equipment, price and monster data that those name. The
+// fixtures are committed; run this only to re-cut them, for example after adding a name to
+// setup-extra-names.json:
+//
+//   node scripts/fixtures/cut-setup-fixtures.mjs --saved <dir> [--out <dir>]
+//
+// <dir> is the stable copy of the saved data (scripts/data/saved.mjs knows its layout); --out
+// defaults to test/fixtures/setup. Nothing is fetched. The cut is deterministic: rows keep the
+// order of the saved data, and a second run changes no byte.
+
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadSaved, savedRoot } from '../data/saved.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_OUT = path.resolve(HERE, '../../test/fixtures/setup');
+const EXTRA_NAMES_FILE = path.join(HERE, 'setup-extra-names.json');
+
+// The golden pages of amendment section 18.1, in its order.
+const GOLDEN = [
+  'Fortis Colosseum/Strategies',
+  'Dagannoth Kings/Strategies',
+  'Inferno/Strategies',
+  'Chambers of Xeric/Strategies',
+  'Doom of Mokhaiotl/Strategies',
+  'Zulrah/Strategies',
+  'Vorkath/Strategies',
+  'Slayer task/Trolls',
+  'One-defence pure',
+  'Free-to-play Melee training',
+  "K'ril Tsutsaroth/Strategies",
+  'Yama/Strategies',
+];
+
+// Monster pages whose rows the tests of the boss catalogue, the conditions and Slayer read.
+const MONSTER_PAGES = [
+  'Vorkath', 'Zulrah', "K'ril Tsutsaroth", 'Dagannoth Prime', 'Dagannoth Rex', 'Dagannoth Supreme',
+  'TzKal-Zuk', 'TzTok-Jad', 'Doom of Mokhaiotl', 'Sol Heredit', 'Yama', 'Great Olm', 'Bryophyta', 'Obor',
+  'Dusk', 'Dawn', 'Kraken', 'Cave kraken', 'Abyssal Sire', 'Abyssal demon', 'Blue dragon', 'Gargoyle',
+];
+
+// The fourth bank. It is not an account: it holds what no golden page lists and none of the three
+// saved banks holds, so that the rules about task headgear, sets and broken items are tested on
+// something. A line names an equipment.json row by name and version, or gives the id of an item
+// that has no equipment row together with the item name that id must carry.
+const EDGE_BANK = {
+  describe: 'Edge cases, not an account: task headgear that is not a Slayer helmet, incomplete Dharok and Shayzien (5) sets, broken copies.',
+  lines: [
+    { name: 'Black mask (i)', version: '(10)' }, // 11774: task headgear that is not a Slayer helmet
+    { name: "Dharok's helm", version: 'Undamaged' }, // 4716
+    { name: "Dharok's platebody", version: '0' }, // 4896: the broken copy, so the set has one whole piece
+    { name: 'Shayzien helm (5)' }, // 13379
+    { name: 'Shayzien body (5)' }, // 13381
+    { name: 'Shayzien greaves (5)' }, // 13380: three of the five pieces
+    { name: "Karil's leathertop", version: '0' }, // 4944: a broken copy of an item the K'ril Tsutsaroth tables list
+    { id: 33480, item: 'Elite void top (l) (broken)' }, // a broken copy with no equipment row and no alias
+    { name: 'Abyssal whip' }, // 4151
+    { name: 'Rune kiteshield' }, // 1201
+    { id: 385, item: 'Shark', qty: 50 },
+    { id: 2434, item: 'Prayer potion(4)', qty: 5 },
+    { id: 995, item: 'Coins', qty: 100000 },
+  ],
+};
+
+// When the saved answers were fetched, by the dates of the saved files.
+const FETCHED = {
+  pages: '2026-10-13',
+  gearBucket: '2026-10-12',
+  itemAndMonsterBuckets: '2026-10-13',
+  rest: '2026-10-12',
+};
+
+// The file name of a golden page: its title in lower case, every run of other characters a dash.
+export const pageSlug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+// The form item names are collected and compared in: lower case, '_' as a space, no '#anchor'.
+const nameKey = (name) => name.split('#')[0].replaceAll('_', ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+
+// --- Bucket cells ---------------------------------------------------------------------------
+
+// An item token of a bucket cell (amendment 5.1 step 3): a picture with a link target, inside
+// an optional plink wrapper.
+const TOKEN = /(?:<span class="plinkp?-template">)?\[\[File:([^\]|]*)(?:\|[^\]|]*)*?\|link=([^\]|]*)(?:\|[^\]|]*)*\]\](?:<\/span>)?/g;
+const PLAIN_LINK = /\[\[(?!File:)([^\]|]*)(?:\|[^\]]*)?\]\]/gi;
+const STRIP_MARKER = /'"`UNIQ--[\w-]*?-QINU`"'/g;
+// A tag. Quoted attribute values are read as a whole, so a '>' inside one does not end the tag.
+const TAG = /<\/?[a-z][a-z0-9]*(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+const LINE_BREAK = /^<\/?br\s*\/?>$/i;
+
+const sameTarget = (a, b) => a.replaceAll('_', ' ').trim() === b.replaceAll('_', ' ').trim();
+const textBetween = (text) => text.replace(STRIP_MARKER, '').replace(TAG, (tag) => (LINE_BREAK.test(tag) ? tag : ''));
+
+// A bucket cell cut down to what says which items it lists and how they are separated: each
+// item token becomes [[File:F|link=L]], and the text between the tokens stays without strip
+// markers and without tags other than line breaks. The plain link that repeats a token's target
+// right after it is part of the token and goes; any other link stays, because a link without a
+// picture can be an alternative of its own (amendment 5.1 step 7).
+export function reduceCell(cell) {
+  let reduced = '';
+  let from = 0;
+  for (const token of cell.matchAll(TOKEN)) {
+    const [whole, file, link] = token;
+    reduced += `${textBetween(cell.slice(from, token.index))}[[File:${file}|link=${link}]]`;
+    from = token.index + whole.length;
+    const follower = /^\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/.exec(cell.slice(from));
+    if (follower && sameTarget(follower[1], link)) from += follower[0].length;
+  }
+  return reduced + textBetween(cell.slice(from));
+}
+
+const cellsOf = (bucketRow) => Object.values(JSON.parse(bucketRow.json)['Recommended Equipment'] ?? {}).flat();
+
+// What a bucket cell links to: the targets of its item tokens, and those of its plain links.
+const tokenTargets = (cell) => [...cell.matchAll(/\|link=([^\]|]*)/g)].map((match) => match[1]);
+const plainTargets = (cell) => [...cell.matchAll(PLAIN_LINK)].map((match) => match[1]);
+
+// --- Wikitext templates ---------------------------------------------------------------------
+
+// The index after the '}}' that closes the template opening at `start`, or -1 when it never closes.
+function templateEnd(text, start) {
+  let depth = 0;
+  for (let i = start; i < text.length - 1; i += 1) {
+    const pair = text.slice(i, i + 2);
+    if (pair === '{{') {
+      depth += 1;
+      i += 1;
+    } else if (pair === '}}') {
+      depth -= 1;
+      i += 1;
+      if (depth === 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+// The parameters of every call of one of `names` in `text`, as { named, value }. Parameters are
+// split at '|' outside nested templates and links; one is named when a '=' stands before any of those.
+function templateParams(text, names) {
+  const opening = new RegExp(`\\{\\{\\s*(?:${names.map((name) => name.replace(' ', '[ _]')).join('|')})\\s*(?=\\||\\}\\})`, 'gi');
+  const params = [];
+  for (const match of text.matchAll(opening)) {
+    const end = templateEnd(text, match.index);
+    if (end === -1) continue;
+    const inner = text.slice(match.index + match[0].length, end - 2);
+    let depth = 0;
+    let piece = '';
+    const pieces = [];
+    for (let i = 0; i < inner.length; i += 1) {
+      const pair = inner.slice(i, i + 2);
+      if (pair === '{{' || pair === '[[' || pair === '}}' || pair === ']]') {
+        depth += pair === '{{' || pair === '[[' ? 1 : -1;
+        piece += pair;
+        i += 1;
+      } else if (inner[i] === '|' && depth === 0) {
+        pieces.push(piece);
+        piece = '';
+      } else {
+        piece += inner[i];
+      }
+    }
+    pieces.push(piece);
+    // The first piece is what stands between the template name and the first '|': nothing.
+    for (const raw of pieces.slice(1)) {
+      const equals = raw.indexOf('=');
+      const nested = raw.search(/\{\{|\[\[/);
+      const named = equals !== -1 && (nested === -1 || equals < nested);
+      params.push({ named, value: (named ? raw.slice(equals + 1) : raw).trim() });
+    }
+  }
+  return params;
+}
+
+// Every item name the inventory, worn-gear, rune-pouch and loadout templates of a page give: each
+// parameter value up to its first ';' or '\' (amendment 5.2), and the items a {{MinPrice}} in a
+// value chooses between. Layout values such as "left" come along and match no item.
+function pageNames(wikitext) {
+  const text = wikitext.replace(/<!--[\s\S]*?(?:-->|$)/g, '');
+  const names = [];
+  for (const { value } of templateParams(text, ['Inventory', 'Equipment', 'Rune pouch', 'Loadout'])) {
+    names.push(value.split(/[;\\]/)[0]);
+    for (const choice of templateParams(value, ['MinPrice'])) {
+      if (!choice.named) names.push(choice.value.split(/[;\\]/)[0]);
+    }
+  }
+  return names;
+}
+
+// --- The cut --------------------------------------------------------------------------------
+
+const numericIds = (row) => (row.item_id ?? []).filter((id) => /^\d+$/.test(id)).map(Number);
+
+// One line of the edge bank as a bank item. A line written as name and version must lead to
+// exactly one equipment.json id; recolours and re-imbues that the alias file sends to another
+// row of the same name and version do not count (Black mask (i) has three rows per charge).
+function edgeItem(line, saved) {
+  const qty = line.qty ?? 1;
+  if (line.id !== undefined) {
+    if (saved.equipment.some((row) => row.id === line.id)) {
+      throw new Error(`edge bank: ${line.id} has an equipment row; write the line as its name and version`);
+    }
+    const named = saved.itemRows.some((row) => row.item_name === line.item && numericIds(row).includes(line.id));
+    if (!named) throw new Error(`edge bank: no item row gives the id ${line.id} the name "${line.item}"`);
+    return { id: line.id, qty, name: line.item };
+  }
+  const rows = saved.equipment.filter((row) => row.name === line.name && (line.version === undefined || row.version === line.version));
+  const ids = new Set(rows.map((row) => row.id));
+  const bases = rows.filter((row) => !ids.has(saved.aliases[row.id]));
+  const label = line.version === undefined ? line.name : `${line.name}#${line.version}`;
+  if (bases.length !== 1) {
+    throw new Error(`edge bank: "${label}" resolves to ${bases.length} ids (${bases.map((row) => row.id).join(', ')}), not to one`);
+  }
+  return { id: bases[0].id, qty, name: label };
+}
+
+// A monster row with the attributes the DPS calculator lists for it: by name and version, else
+// by name alone. The saved bucket was fetched without the field. A monster the calculator does
+// not have keeps no field, which the app reads as "not known".
+function withAttribute(row, dpsMonsters) {
+  const cut = row.page_name_sub.indexOf('#');
+  const version = cut === -1 ? '' : row.page_name_sub.slice(cut + 1);
+  const sameName = dpsMonsters.filter((monster) => monster.name === row.name);
+  const monster = sameName.find((candidate) => candidate.version === version) ?? sameName[0];
+  return monster ? { ...row, attribute: [...monster.attributes] } : row;
+}
+
+function cut(saved, extra) {
+  // Pages and their bucket rows.
+  const pages = GOLDEN.map((title) => {
+    const page = saved.pages.get(title);
+    if (!page) throw new Error(`the saved data has no page "${title}"`);
+    return { title, revid: null, timestamp: page.timestamp, content: page.content };
+  });
+  const bucketRows = saved.bucketRows.filter((row) => GOLDEN.includes(row.page_name));
+
+  const weaponLists = saved.bucketRows.flatMap((row) => {
+    const table = JSON.parse(row.json);
+    const slots = table['Recommended Equipment'] ?? {};
+    if (!slots.weapon && !slots['2h']) return [];
+    return [{
+      page_name: row.page_name,
+      // Some rows have no style and a few an empty one; both are "no style".
+      style: typeof table.style === 'string' && table.style.trim() !== '' ? table.style : null,
+      weapon: (slots.weapon ?? []).map(reduceCell),
+      '2h': (slots['2h'] ?? []).map(reduceCell),
+    }];
+  });
+
+  // Banks.
+  const edge = EDGE_BANK.lines.map((line) => edgeItem(line, saved));
+  const banks = { ...saved.banks, edge: { describe: EDGE_BANK.describe, items: edge } };
+  const bankIds = new Set(Object.values(banks).flatMap((bank) => bank.items.map((item) => item.id)));
+
+  // A name or id of the extra list that the saved data does not know is a typing mistake: it
+  // would add nothing, and the test that asked for it would fail far from here.
+  const knownNames = new Set(saved.itemRows.flatMap((row) => [nameKey(row.item_name ?? ''), nameKey(row.page_name)]));
+  const knownIds = new Set(saved.itemRows.flatMap(numericIds));
+  const unknown = [
+    ...extra.names.filter((name) => !knownNames.has(nameKey(name))).map((name) => `"${name}"`),
+    ...extra.ids.filter((id) => !knownIds.has(id)),
+  ];
+  if (unknown.length > 0) throw new Error(`setup-extra-names.json: no item row carries ${unknown.join(', ')}`);
+
+  // Names to keep, then the item pages that carry one of them.
+  const names = new Set([
+    ...bucketRows.flatMap(cellsOf).flatMap((cell) => [...tokenTargets(cell), ...plainTargets(cell)]),
+    ...weaponLists.flatMap((list) => [...list.weapon, ...list['2h']]).flatMap(tokenTargets),
+    ...pages.flatMap((page) => pageNames(page.content)),
+    ...extra.names,
+  ].map(nameKey));
+  names.delete('');
+  const wantedIds = new Set([...bankIds, ...extra.ids]);
+  const holdsWanted = (row) => numericIds(row).some((id) => wantedIds.has(id));
+  const keptPages = new Set(
+    saved.itemRows
+      .filter((row) => names.has(nameKey(row.item_name ?? '')) || names.has(nameKey(row.page_name)) || holdsWanted(row))
+      .map((row) => row.page_name),
+  );
+  // Whole pages: every version of an item is on its page, and the index reads a page as a whole.
+  const itemRows = saved.itemRows.filter((row) => keptPages.has(row.page_name));
+  const itemIds = new Set([...itemRows.flatMap(numericIds), ...wantedIds]);
+
+  // Equipment: the rows of those ids and every other version of the same name. The row an alias
+  // of a kept row points at joins them, with its versions.
+  const rowById = new Map(saved.equipment.map((row) => [row.id, row]));
+  const idsByName = new Map();
+  for (const row of saved.equipment) idsByName.set(row.name, [...(idsByName.get(row.name) ?? []), row.id]);
+  const equipmentIds = new Set();
+  const queue = [...itemIds];
+  while (queue.length > 0) {
+    const id = queue.pop();
+    if (equipmentIds.has(id) || !rowById.has(id)) continue;
+    equipmentIds.add(id);
+    queue.push(...idsByName.get(rowById.get(id).name));
+    if (Object.hasOwn(saved.aliases, id)) queue.push(saved.aliases[id]);
+  }
+  const equipment = saved.equipment.filter((row) => equipmentIds.has(row.id));
+  // An alias is kept when either end is a kept row. Most alias keys have a row of their own in
+  // the full file (a recolour, a trimmed piece); that row is not kept for the alias alone.
+  const aliases = Object.entries(saved.aliases)
+    .map(([key, target]) => [Number(key), target])
+    .filter(([key, target]) => equipmentIds.has(key) || equipmentIds.has(target))
+    .sort((a, b) => a[0] - b[0]);
+
+  // Prices of the kept ids.
+  const pricedIds = new Set([...itemIds, ...equipmentIds]);
+  const mapping = saved.mapping.filter((row) => pricedIds.has(row.id));
+  const latest = Object.entries(saved.latest.data).filter(([id]) => pricedIds.has(Number(id)));
+
+  const monsterRows = saved.monsterRows
+    .filter((row) => MONSTER_PAGES.includes(row.page_name))
+    .map((row) => withAttribute(row, saved.dpsMonsters));
+  const missingMonsters = MONSTER_PAGES.filter((page) => !monsterRows.some((row) => row.page_name === page));
+  if (missingMonsters.length > 0) throw new Error(`the saved data has no monster rows for ${missingMonsters.join(', ')}`);
+
+  return {
+    pages,
+    bucketRows,
+    weaponLists,
+    itemRows,
+    equipment,
+    aliases,
+    mapping,
+    latest,
+    monsterRows,
+    bossWikitext: saved.bossWikitext,
+    ladderWikitext: saved.ladderWikitext,
+    moneyMaking: saved.moneyMaking.map(({ page_name, value }) => ({ page_name, value })),
+    combatAchievements: saved.combatAchievements.map(({ name, tier, monster, id }) => ({ name, tier, monster, id })),
+    quests: saved.quests,
+    banks,
+  };
+}
+
+// --- Files ----------------------------------------------------------------------------------
+
+const rowsPerLine = (rows) => `[\n${rows.map((row) => `  ${JSON.stringify(row)}`).join(',\n')}\n]\n`;
+const entriesPerLine = (entries, indent) => entries.map(([key, value]) => `${indent}${JSON.stringify(String(key))}: ${JSON.stringify(value)}`).join(',\n');
+
+function banksFile(banks) {
+  const bank = ([name, { describe, items }]) =>
+    `  ${JSON.stringify(name)}: {\n    "describe": ${JSON.stringify(describe)},\n    "items": [\n${items.map((item) => `      ${JSON.stringify(item)}`).join(',\n')}\n    ]\n  }`;
+  return `{\n${Object.entries(banks).map(bank).join(',\n')}\n}\n`;
+}
+
+function readme(data) {
+  const pageLines = data.pages.map((page) => `| ${page.title} | \`pages/${pageSlug(page.title)}.json\` | ${page.timestamp} |`);
+  return `# Setup Advisor fixtures
+
+Content from the OSRS Wiki (https://oldschool.runescape.wiki), CC BY-NC-SA 3.0, and from its
+real-time prices API and DPS calculator. Every file here is cut from answers that were saved on
+${FETCHED.gearBucket} and ${FETCHED.pages} (the dates below are those of the saved files); no test fetches
+anything. Rows are in the shape the API returned them. Do not edit a file by hand. To cut them
+again from the saved copy, which lies outside the repository:
+
+    node scripts/fixtures/cut-setup-fixtures.mjs --saved "<the folder of the saved data>"
+
+The cut is deterministic: a second run changes no byte. Item names that the slices must hold
+besides those the pages name are listed in \`scripts/fixtures/setup-extra-names.json\`; add a name
+there and cut again when a test needs an item the slices lack.
+
+## Golden pages
+
+The wikitext of twelve gear-table pages, whole, as \`{ title, revid, timestamp, content }\`. They
+were fetched on ${FETCHED.pages} without revision ids, so \`revid\` is \`null\`; \`timestamp\` is the time of
+the revision that was fetched.
+
+| Page | File | Revision |
+| --- | --- | --- |
+${pageLines.join('\n')}
+
+## The other files
+
+| File | What it is |
+| --- | --- |
+| \`bucket-rows.json\` | The ${data.bucketRows.length} raw \`recommended_equipment\` bucket rows of the twelve pages, in the order of the bucket (fetched ${FETCHED.gearBucket}). The k-th row of a page is its k-th gear table. |
+| \`weapon-lists.json\` | The \`weapon\` and \`2h\` cells of all ${data.weaponLists.length} gear tables of the wiki that have one, in the order of the bucket, with the table's page and \`style\` (\`null\` when the row has none or an empty one). The cells are reduced; see below. |
+| \`item-rows.json\` | ${data.itemRows.length} raw \`infobox_item\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}): every item page that carries a name which a cell of the two files above, an inventory, worn-gear, rune-pouch or loadout template of the twelve pages, or the extra list gives, and every page with an id that a bank holds. Pages are whole. |
+| \`equipment.json\`, \`aliases.json\` | ${data.equipment.length} rows of the DPS calculator's \`equipment.json\` and ${data.aliases.length} entries of \`equipment_aliases.json\` (fetched ${FETCHED.rest}): the rows of the ids in \`item-rows.json\`, every other version of the same name, and every alias with one end among those rows. Most alias keys (recolours, trimmed pieces) have a row of their own in the full file; that row is not here unless its name was kept. |
+| \`mapping.json\`, \`latest.json\` | The real-time prices API's \`mapping\` (${data.mapping.length} rows) and \`latest\` (${data.latest.length} prices) for the ids in \`item-rows.json\` and \`equipment.json\`, in the API's shapes (fetched ${FETCHED.rest}). |
+| \`monster-rows.json\` | ${data.monsterRows.length} raw \`infobox_monster\` bucket rows of ${MONSTER_PAGES.length} monster pages (fetched ${FETCHED.itemAndMonsterBuckets}). See the note below. |
+| \`boss.wiki.txt\`, \`ladder.wiki.txt\` | The wikitext of the pages \`Boss\` and \`Guide:Bossing Ladder\`, whole (fetched ${FETCHED.rest}). |
+| \`money-making.json\` | All ${data.moneyMaking.length} rows of the \`money_making_guide\` bucket, reduced to \`{ page_name, value }\` (fetched ${FETCHED.rest}). |
+| \`combat-achievements.json\` | All ${data.combatAchievements.length} rows of the \`combat_achievement\` bucket, reduced to \`{ name, tier, monster, id }\` (fetched ${FETCHED.rest}). |
+| \`quests.json\` | The ${data.quests.length} quest names of the wiki's quest bucket (fetched ${FETCHED.rest}). |
+| \`banks.json\` | Four invented banks, no real account: \`early\`, \`mid\` and \`late\` (amendment section 18.2) and \`edge\`, a handful of items for the rules about task headgear, incomplete sets and broken copies. Each is \`{ describe, items: [{ id, qty, name }] }\`. |
+
+## Reduced weapon cells
+
+A cell of \`weapon-lists.json\` is the bucket cell cut down to what says which items it lists and
+how they are separated. Each item token is \`[[File:F|link=L]]\`: its plink wrapper is gone, and so
+is the plain link \`[[L|text]]\` that repeats its target right after it. The text between tokens is
+kept as written, without strip markers and without tags other than line breaks (\`<br>\`, \`<br/>\`,
+\`<br />\`, \`</br>\`). A plain link that names something else stays where it stood.
+
+Picture-only tokens stand side by side on the wiki, so a reduced cell can hold two tokens with
+nothing between them, for example \`[[File:Occult necklace.png|link=Occult necklace]][[File:Tormented bracelet.png|link=Tormented bracelet]]\`.
+They are two items. The second is never the link text of the first.
+
+## Monster attributes
+
+The saved \`infobox_monster\` answer was fetched without the field \`attribute\`. The cutter adds
+it to each row from the DPS calculator's \`monsters.json\`: the attributes of the monster with the
+same name and version, else of the first monster with the same name; an empty list where the
+calculator lists the monster without any. A row whose monster the calculator does not have gets
+no \`attribute\` field at all. The field is therefore not what the bucket answered, only what it
+is expected to answer.
+`;
+}
+
+function write(outDir, data) {
+  const files = [
+    ...data.pages.map((page) => [`pages/${pageSlug(page.title)}.json`, `${JSON.stringify(page, null, 2)}\n`]),
+    ['bucket-rows.json', rowsPerLine(data.bucketRows)],
+    ['weapon-lists.json', rowsPerLine(data.weaponLists)],
+    ['item-rows.json', rowsPerLine(data.itemRows)],
+    ['equipment.json', rowsPerLine(data.equipment)],
+    ['aliases.json', `{\n${entriesPerLine(data.aliases, '  ')}\n}\n`],
+    ['mapping.json', rowsPerLine(data.mapping)],
+    ['latest.json', `{\n  "data": {\n${entriesPerLine(data.latest, '    ')}\n  }\n}\n`],
+    ['monster-rows.json', rowsPerLine(data.monsterRows)],
+    ['boss.wiki.txt', data.bossWikitext],
+    ['ladder.wiki.txt', data.ladderWikitext],
+    ['money-making.json', rowsPerLine(data.moneyMaking)],
+    ['combat-achievements.json', rowsPerLine(data.combatAchievements)],
+    ['quests.json', rowsPerLine(data.quests)],
+    ['banks.json', banksFile(data.banks)],
+    ['README.md', readme(data)],
+  ];
+  mkdirSync(path.join(outDir, 'pages'), { recursive: true });
+  let total = 0;
+  for (const [name, content] of files) {
+    writeFileSync(path.join(outDir, name), content);
+    total += Buffer.byteLength(content);
+  }
+  return { files: files.length, bytes: total, sizeOf: (name) => Buffer.byteLength(files.find(([file]) => file === name)[1]) };
+}
+
+function main(argv) {
+  const root = savedRoot(argv);
+  const outAt = argv.indexOf('--out');
+  const outDir = outAt === -1 ? DEFAULT_OUT : path.resolve(argv[outAt + 1] ?? '');
+  const extra = JSON.parse(readFileSync(EXTRA_NAMES_FILE, 'utf8'));
+
+  const data = cut(loadSaved(root), extra);
+  const written = write(outDir, data);
+
+  // Sizes in units of 1000, as the size limit of test/shared/setup/fixtures.test.js counts.
+  const kb = (bytes) => `${Math.round(bytes / 1000)} kB`;
+  const pageBytes = data.pages.reduce((sum, page) => sum + written.sizeOf(`pages/${pageSlug(page.title)}.json`), 0);
+  console.log(`pages/*.json              ${data.pages.length} pages, ${kb(pageBytes)}`);
+  for (const [name, count] of [
+    ['bucket-rows.json', `${data.bucketRows.length} rows`],
+    ['weapon-lists.json', `${data.weaponLists.length} tables`],
+    ['item-rows.json', `${data.itemRows.length} rows`],
+    ['equipment.json', `${data.equipment.length} rows`],
+    ['aliases.json', `${data.aliases.length} entries`],
+    ['mapping.json', `${data.mapping.length} rows`],
+    ['latest.json', `${data.latest.length} prices`],
+    ['monster-rows.json', `${data.monsterRows.length} rows`],
+    ['boss.wiki.txt', `${data.bossWikitext.length} characters`],
+    ['ladder.wiki.txt', `${data.ladderWikitext.length} characters`],
+    ['money-making.json', `${data.moneyMaking.length} rows`],
+    ['combat-achievements.json', `${data.combatAchievements.length} rows`],
+    ['quests.json', `${data.quests.length} names`],
+    ['banks.json', Object.entries(data.banks).map(([bank, { items }]) => `${bank} ${items.length}`).join(', ')],
+    ['README.md', 'written'],
+  ]) {
+    console.log(`${name.padEnd(25)} ${count}, ${kb(written.sizeOf(name))}`);
+  }
+  console.log(`${written.files} files, ${(written.bytes / 1_000_000).toFixed(2)} MB → ${outDir}`);
+}
+
+// Only when run as a script: the tests import the two helpers above without cutting anything.
+if (process.argv[1] && path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

@@ -1,0 +1,575 @@
+{{Guide|RealEvanem}}This guide is a high level, generic overview of PVM progression in Old School RuneScape. There are a plethora of bosses and activities you will encounter during your adventure and it can be difficult to determine when you're capable of doing each of them at different stages in your account. This page is a reference to the general difficulty of bosses and encounters based on your relative stats, skill level, and equipment available. Although some bosses can be completed with a lower combat level or gear than is listed, especially by experienced players, encountering these bosses for the first time will be much easier by following the progression.
+
+== {{Plinkp|Combat Achievements - easy tier icon}} Easy tier ==
+From tutorial island, your primary goal should be to begin questing. Your combat will primarily revolve general training or around quest bosses, most of whom are easily dealt with magic attacks. 
+{{Checklist|title=Easy tier|
+* [[Free-to-play]] quests are a great introduction to questing, navigating the world, and experiencing basic combat mechanics and bossing.
+* If looking for something to fight very early on: 
+** [[Chicken|Chickens]], [[Cow|Cows]], and [[Goblin|Goblins]] in [[Lumbridge]] for basic combat and experience
+** [[Chaos druid|Chaos druids]] and [[Hill Giant|Hill Giants]] in [[Edgeville Dungeon]] for stronger monsters with better loot
+** Safespot various [[Chromatic dragon|chromatic dragons]] with water spells for magic experience and valuable loot. 
+* Complete {{SCP|Quest}} [[Pay-to-play melee training#General training notes|Quests that award combat experience]] to get a powerful head start
+* Reach Level {{SCP|Attack|40}}, {{SCP|Strength|40}}, and {{SCP|Defence|40}} for [[Rune equipment]]. Get a [[Rune scimitar]].
+* Complete {{SCP|Quest}} [[Dragon Slayer I]] for the [[Anti-dragon shield]]
+* Complete {{SCP|Quest}} [[The Lost Tribe]] for the [[Dorgeshuun crossbow]] as well as {{SCP|Quest}} [[Animal Magnetism]] for [[Ava's device|Ava's devices]]
+* Reach level {{SCP|Prayer|43}} for [[overheads]] as soon as possible. They are incredibly beneficial for the majority of questing and bossing.
+** This will cost approximately {{Coins|{{GEP|Dragon bones|50000/(72*7)}}}} in [[Dragon bones]] if used at the [[Chaos Temple (hut)|Wilderness Chaos altar]] from level 1 Prayer. 
+** If instead using another player's [[Gilded altar]] in their [[Player-owned house]], it will cost approximately {{Coins|{{GEP|Dragon bones|50000/(72*3.5)}}}} in dragon bones. 
+}}
+Most bosses in this category require very few skills and/or quests to do. Access to overhead prayers will trivialize or greatly reduce damage taken. 
+{| class="wikitable lighttable"
+|+Easy Bosses
+!Boss
+!Skill Recommendations / Requirements
+!Mechanics
+!Rewards
+|-
+|{{Plink|Brutus|pic=Beef}}
+|{{SCP|Hitpoints|20+}}{{SCP|Quest}} [[The Ides of Milk]]
+|Special attacks
+|{{Plink|Mooleta}}
+{{Plink|Bottomless milk bucket}}
+|-
+|{{Plink|Wintertodt|pic=Bruma torch}}
+|{{SCP|Firemaking|50}} and {{SCP|Woodcutting|35}}
+|Positioning, Managing "hitpoints"
+|{{Plink|Reward Cart|pic=Burnt page|txt=Wintertodt rewards}}
+{{Plink|Tome of Fire}}
+|-
+|{{Plink|Tempoross|pic=Spirit angler headband}}
+|{{SCP|Fishing|35}}
+|Environmental hazards
+|{{Plink|Reward pool|pic=Soaked page|txt=Tempoross rewards}}
+{{Plink|Tome of Water}}
+|-
+|{{Plink|Barrows|pic=Spade}}
+|{{SCP|Magic|35}} for [[Wind Bolt]]
+{{SCP|Prayer|43+}}{{SCP|Quest}} [[Priest in Peril]]
+|Overhead prayers, Navigating a dungeon
+|{{Plink|Barrows equipment|pic=Dharok's helm}}
+|-
+|{{Plink|Obor|pic=Hill giant club}} &
+{{Plink|Bryophyta|pic=Bryophyta's staff}}
+|{{SCP|Attack|40}}, {{SCP|Strength|40}}, and {{SCP|Defence|40}}{{SCP|Prayer|43+}} 
+{{Plink|Giant key}} & {{Plink|Mossy key}}
+|Managing hitpoints, Minions
+|{{Plink|Hill giant club}}{{Plink|Bryophyta's essence}}
+|-
+|{{Plink|Deranged archaeologist|pic=Steel ring}}
+|{{SCP|Magic|50}} for [[Iban Blast]]
+{{SCP|Prayer|40+}}
+
+{{SCP|Quest}} [[Bone Voyage]]
+|Recognizing dangerous attacks
+|{{Plink|Steel ring}}
+|-
+|{{Plink|Scurrius|pic=Cheese}}
+|{{SCP|Attack|40}}, {{SCP|Strength|40}}, and {{SCP|Defence|40}} 
+or {{SCP|Ranged|40}}, or {{SCP|Magic|40}}
+
+{{SCP|Prayer|43+}}
+|Minions, Prayer switches, Movement
+|{{Plink|Scurrius' spine}}
+|}
+
+== {{Plinkp|Combat Achievements - medium tier icon}} Medium tier ==
+Continue training your account, completing higher level quests, and unlocking more powerful early-game equipment.
+{{Checklist|title=Medium tier|
+* Reach Level {{SCP|Attack|65}}, {{SCP|Strength|65}}, and {{SCP|Defence|60}} for the [[Dragon defender]] and [[Dragon equipment]]
+* Reach level {{SCP|Ranged|61}} for a [[Rune crossbow]]
+* Complete {{SCP|Quest}} [[Monkey Madness I]] for the [[Dragon scimitar]]
+* Complete {{SCP|Quest}} [[Heroes' Quest]] for the [[Dragon mace]]
+* Complete {{SCP|Quest}} [[Underground Pass]] for [[Iban's staff]]
+* Complete {{SCP|Quest}} [[Desert Treasure I]] for access to [[Ancient Magicks]]
+* Complete {{SCP|Quest}} [[The Fremennik Isles]] for the [[Helm of Neitiznot]]
+* Complete {{SCP|Quest}} [[Recipe for Disaster]] for [[Barrows gloves]]
+}}
+Bosses in this category may have multiple mechanics the player can get familiar with without being too punishing. 
+{| class="wikitable lighttable"
+|+Medium Bosses
+!Boss
+!Skill Recommendations / Requirements
+!Mechanics
+!Rewards
+|-
+|{{Plink|Shellbane Gryphon|pic=Gull (pet)}}
+|{{SCP|Attack|65+}}, {{SCP|Strength|65+}} and {{SCP|Slayer|51}}
+{{SCP|Quest}} [[Troubled Tortugans]]
+|Movement, Special attacks
+|{{Plink|Belle's folly}}
+|-
+|{{Plink|Barbarian Assault|pic=Pet Penance Queen}}
+|{{SCP|Attack|40}}, {{SCP|Strength|40}}, and {{SCP|Defence|40}} 
+|Combat styles, Using items, Team communication
+|{{Plink|Fighter torso}}
+|-
+|{{Plink|Amoxliatl|pic=Moxi}}
+|{{SCP|Attack|60+}}, {{SCP|Strength|60+}}
+{{SCP|Quest}} [[The Heart of Darkness]]
+|Movement, Special attacks
+|{{Plink|Glacial temotli}}
+{{Plink|Pendant of Ates}}
+|-
+|{{Plink|The Hueycoatl|pic=Huberte}}
+|{{SCP|Attack|60+}}, {{SCP|Strength|60+}}
+{{SCP|Quest}} [[Children of the Sun]]
+|Movement, Prayer switches
+|{{Plink|Dragon hunter wand}}
+{{Plink|Hueycoatl hide}}
+
+{{Plink|Tome of Earth}}
+|-
+|{{Plink|Hespori|pic=Hespori seed 1}}
+|{{SCP|Attack|60+}}, {{SCP|Strength|60+}}
+{{SCP|Farming|65}}
+|Special attacks, Phases
+|{{Plink|Anima seed|pic=Attas seed 5|txt=Anima seeds}}
+{{Plink|Bottomless compost bucket}}
+|-
+|{{Plink|Giant Mole|pic=Mole claw}}
+|{{SCP|Attack|60+}}, {{SCP|Strength|60+}}, or {{SCP|Magic|60+}}
+|Safespotting
+|{{Plink|Mole skin}}
+{{Plink|Mole claw}}
+
+{{Plink|Immaculate mole skin}}
+|-
+|{{Plink|Crazy archaeologist|pic=Fedora}} & 
+{{Plink|Chaos Fanatic|pic=Ancient staff}}
+|{{SCP|Magic|50+}} ,  {{SCP|Ranged|65+}}
+|Recognizing dangerous attacks, Wilderness
+|{{Plink|Malediction shard 1}} & {{Plink|Malediction shard 2}} 
+{{Plink|Odium shard 1}} & {{Plink|Odium shard 2}}
+|-
+|{{Plink|Kraken|pic=Pet Kraken}}
+|{{SCP|Magic|75+}} and {{SCP|Slayer|87+}}
+|Managing hitpoints
+|{{Plink|Trident of the Seas}}
+{{Plink|Kraken tentacle}}
+|-
+|{{Plink|Sarachnis|pic=Sraracha}}
+|{{SCP|Attack|60+}}, {{SCP|Strength|60+}}, and {{SCP|Defence|60+}}
+|Minions, Prayer switches
+|{{Plink|Sarachnis cudgel}}
+{{Plink|Giant egg sac}}
+
+{{Plink|Pristine spider silk}}
+|-
+|{{Plink|King Black Dragon|pic=Prince Black Dragon}}
+|{{SCP|Attack|65+}}, {{SCP|Strength|65+}}, or {{SCP|Ranged|65+}}
+|Dragonfire, Wilderness
+|{{Plink|Dragon bones}}
+{{Plink|Black dragonhide}}
+|-
+|{{Plink|Zalcano|pic=Smolcano}}
+|{{SCP|Quest}} [[Song of the Elves]]
+|Positioning, Environmental hazards
+|{{Plink|Crystal tool seed}}{{Plink|Zalcano shard}}
+|-
+|{{Plink|Thermonuclear smoke devil|pic=Pet Smoke Devil}}
+|{{SCP|Attack|85+}}, {{SCP|Strength|85+}}, and {{SCP|Slayer|93}}
+|Managing hitpoints, Flinching / Redemption
+|{{Plink|Occult necklace}}
+{{Plink|Smoke battlestaff}}
+|-
+|{{Plink|The Mimic|pic=Casket}}
+|{{SCP|Attack|70+}}, {{SCP|Strength|70+}}, or {{SCP|Ranged|70+}}
+|Kiting, Minions
+|{{Plink|Reward casket (elite)}}
+{{Plink|Reward casket (master)}}
+
+{{Plink|Ring of 3rd Age}}
+|-
+|{{Plink|Royal Titans|pic=Twinflame staff}}
+|{{SCP|Attack|70+}}, {{SCP|Strength|70+}}, {{SCP|Defence|70+}}, {{SCP|Ranged|70+}}, and {{SCP|Magic|75+}}
+|Tribrid combat, Environmental hazards, minions
+|{{Plink|Twinflame staff|txt=Elemental crown pieces}}
+{{Plink|Deadeye prayer scroll|txt=Prayer upgrades}}
+|-
+|{{Plink|Moons of Peril|pic=Eclipse Moon helm}}
+|{{SCP|Attack|70+}}, {{SCP|Strength|70+}}, and {{SCP|Defence|70+}}
+{{SCP|Quest}} [[Perilous Moons]]
+|Attack patterns, Positioning
+|{{Plink|Blood Moon armour|pic=Dual macuahuitl}}
+
+{{Plink|Blue Moon armour|pic=Blue Moon spear}}
+
+{{Plink|Eclipse Moon armour|pic=Eclipse atlatl}}
+|-
+|{{Plink|Mad Angel|pic=Aggy}}
+|{{SCP|Attack|65+}}, {{SCP|Strength|65+}}{{SCP|Quest}} [[Fallen From Grace]]
+|Special attacks, Prayer switches, Positioning
+|{{Plink|Hallowfell}}
+{{Plink|Granite dust}}
+|-
+|{{Plinkp|Godsword blade}} [[God Wars Dungeon]] bosses (Teams)
+|{{SCP|Attack|70+}}, {{SCP|Strength|70+}}, {{SCP|Ranged|70+}}, {{SCP|Defence|70+}},  {{SCP|Hitpoints|70+}}and {{SCP|Agility|70+}}
+|Inventory management, Aggression
+|{{Plinkp|Armadyl crossbow}} {{Plinkp|Bandos chestplate}} {{Plinkp|Armadyl chestplate}} {{Plinkp|Zamorakian spear}} [[God Wars Dungeon]] uniques
+|}
+
+== {{Plinkp|Combat Achievements - hard tier icon}} Hard tier ==
+Reach higher combat levels, train slayer to begin unlocking bosses and quests, start completing difficult quests with better rewards. Unlock more advanced equipment,
+{{Checklist|title=Hard tier|
+* Complete the {{SCP|Minigame}} [[TzHaar Fight Cave|Fight caves]] for your [[Fire cape]]
+* Collect [[Ancient shard|ancient shards]] to create [[Arclight]]
+* Complete {{SCP|Quest}} [[The Final Dawn]] for the [[Arkan blade]]
+* Complete {{SCP|Quest}} [[A Kingdom Divided]] for [[Thrall|Thralls]]
+* Complete {{SCP|Quest}} [[Song of the Elves]] for access to [[Prifddinas]]
+* Complete {{SCP|Quest}} [[Monkey Madness II]]
+* Complete {{SCP|Quest}} [[Sins of the Father]]
+* Complete {{SCP|Quest}} [[While Guthix Sleeps]]
+* Unlock [[Deadeye]] and [[Mystic vigour]] from the [[Royal titans]]
+}}
+Bosses will begin to require solid execution of multiple mechanics to be successful. Many are increasingly difficult with stats below 70 or have much higher requirements. 
+{| class="wikitable lighttable"
+|+Hard Bosses
+!Boss
+!Skill Recommendations / Requirements
+!Mechanics
+!Rewards
+|-
+|{{Plink|Scorpia|pic=Scorpia's offspring}}
+|{{SCP|Magic|79+}}
+|Multi-combat Wilderness, Freezing, Kiting
+|{{plink|Odium shard 3}}
+{{plink|Malediction shard 3}}
+
+{{plink|Dragon 2h sword}}
+|-
+|{{Plink|Chaos Elemental|pic=Pet chaos elemental}}
+|{{SCP|Attack|70+}} and {{SCP|Strength|70+}}
+|Multi-combat Wilderness, Flinching
+|{{plink|Dragon pickaxe}}
+{{plink|Dragon 2h sword}}
+|-
+|{{Plink|Vet'ion|pic=Vet'ion Jr.|txt=Vet'ion and Calvar'ion}}
+|{{SCP|Attack|70+}} and {{SCP|Strength|70+}}
+|Multi-combat Wilderness, Positioning, Minions
+|{{plink|Voidwaker blade}} 
+{{plink|Dragon pickaxe}}
+|-
+|{{Plink|Venenatis|pic=Venenatis spiderling|txt=Venenatis and Spindel}}
+|{{SCP|Attack|70+}} and {{SCP|Strength|70+}}
+|Multi-combat Wilderness, Attack patterns, Minions
+|{{plink|Voidwaker gem}} 
+{{plink|Dragon pickaxe}}
+|-
+|{{Plink|Callisto|pic=Callisto cub|txt=Callisto and Artio}}
+|{{SCP|Ranged|70+}} and {{SCP|Magic|79+}}
+|Multi-combat Wilderness, Prayer switches, Freezing, Avoiding hazards
+|{{plink|Voidwaker hilt}} 
+{{plink|Dragon pickaxe}}
+|-
+|{{Plink|Dagannoth Kings|pic=Pet Dagannoth Supreme}}
+|{{SCP|Attack|70+}}, {{SCP|Strength|70+}}, {{SCP|Ranged|70+}}, and {{SCP|Magic|60+}}
+|Tribrid combat styles, Extended encounters, Positioning
+|{{Plink|Berserker ring}}
+{{Plink|Archers ring}}
+
+{{Plink|Seers ring}}
+
+{{Plink|Dragon axe}}
+|-
+|{{Plink|Grotesque Guardians|pic=Noon}}
+|{{SCP|Attack|70+}}, {{SCP|Strength|70+}}, {{SCP|Defence|70+}}, {{SCP|Ranged|70+}}, {{SCP|Slayer|75}}{{SCP|Quest}} [[Priest in Peril]]
+|Hybrid combat styles, Dodging special mechanics
+|{{Plink|Granite dust}}
+{{Plink|Granite hammer}}
+
+{{Plink|Black tourmaline core}}
+|-
+|{{Plink|Skotizo|pic=Skotos}}
+|{{SCP|Attack|75+}}, {{SCP|Strength|75+}}, {{SCP|Defence|70+}}, and a{{Plink|Dark totem}}
+|Environmental mechanics, Minions
+|{{Plink|Ancient shard}}
+|-
+|{{Plink|TzTok-Jad|pic=TzRek-Jad}}
+|{{SCP|Ranged|70+}} and {{SCP|Defence|70+}}
+|Wave-based encounter, Supply management, Prayer switches, Minions
+|{{Plink|Fire cape}}
+|-
+|{{Plink|Demonic gorilla|pic=Zenyte shard|txt=Demonic gorillas}}
+|{{SCP|Attack|75+}}, {{SCP|Strength|75+}}, {{SCP|Defence|70+}}, {{SCP|Ranged|70+}} {{SCP|Quest}} [[Monkey Madness II]]
+|Hybrid combat, Prayer switches
+|{{Plink|Zenyte shard}}{{Plink|Heavy ballista|txt=Ballista components}}
+|-
+|{{Plink|Tormented Demon|pic=Burning claws|txt=Tormented Demon}}
+|{{SCP|Attack|75+}}, {{SCP|Strength|75+}}, {{SCP|Defence|70+}}, {{SCP|Ranged|70+}}, or {{SCP|Magic|82+}}{{SCP|Quest}} [[While Guthix Sleeps]]
+|Hybrid combat, Prayer switches
+|{{Plink|Tormented synapse}}
+{{Plink|Burning claw}}
+|-
+|{{Plink|The Gauntlet|pic=Crystalline Hunllef icon}}
+|{{SCP|Attack|70+}}, {{SCP|Strength|70+}}, {{SCP|Defence|70+}}, {{SCP|Ranged|70+}}, {{SCP|Magic|75+}}{{SCP|Quest}} [[Song of the Elves]]
+|Hybrid combat, Prayer switches, Movement
+|{{Plink|Crystal weapon seed}}
+{{Plink|Crystal armour seed}}
+|-
+|{{Plink|Abyssal Sire|pic=Abyssal orphan}}
+|{{SCP|Attack|85+}}, {{SCP|Strength|85+}}, {{SCP|Defence|80+}},  {{SCP|Magic|76+}}, and {{SCP|Slayer|85}}
+|Hybrid combat styles, Phase mechanics, Minions, Enrage
+|{{Plink|Unsired}}
+{{Plink|Abyssal bludgeon}}
+|-
+|{{Plink|Cerberus|pic=Hellpuppy}}
+|{{SCP|Attack|90+}}, {{SCP|Strength|90+}}, {{SCP|Defence|85+}}, and {{SCP|Slayer|91}}
+|Prayer switches, Prayer drain
+|{{plink|Primordial crystal}}
+{{plink|Eternal crystal}}
+
+{{plink|Pegasian crystal}}
+
+{{plink|Smouldering stone}}
+|-
+|{{Plink|Araxxor|pic=Nid}}
+|{{SCP|Attack|90+}}, {{SCP|Strength|90+}}, {{SCP|Defence|85+}}, and {{SCP|Slayer|92}}
+|Attack patterns, Minions, Dodging special attacks, Enrage
+|{{plink|Araxyte fang}}
+{{plink|Noxious halberd|txt=Noxious halberd components}}
+|-
+|{{Plink|Alchemical Hydra|pic=Ikkle Hydra (serpentine)}}
+|{{SCP|Ranged|90+}} and {{SCP|Slayer|95}}
+|Prayer switches, Attack patterns, Positioning
+|{{plink|Hydra's claw}}
+{{plink|Hydra leather}}
+|-
+|{{Plink|Corporeal Beast|pic=Pet Corporeal Critter}}
+|{{SCP|Attack|85+}} and {{SCP|Strength|85+}} 
+|Defence reduction, Hitpoints management
+|{{Plink|Spirit shield}}
+{{Plink|Holy elixir}}
+{{Plink|Spirit shields|pic=Elysian sigil|txt=Spirit sigils}}
+|-
+|{{Plink|Kalphite Queen|pic=Kalphite Princess}}
+|{{SCP|Attack|70+}}, {{SCP|Strength|70+}}, {{SCP|Defence|70+}}, and {{SCP|Ranged|70+}}
+|Managing hitpoints, Flinching, Minions
+|{{Plink|Dragon chainbody}}
+{{Plink|Dragon pickaxe}}
+|-
+|{{Plink|Commander Zilyana|pic=Pet Zilyana}} (Solo)
+|{{SCP|Ranged|85+}}, {{SCP|Defence|70+}}, and {{SCP|Agility|70+}}
+|Kiting, Minions, Extended encounters
+|{{Plink|Armadyl crossbow}}
+{{Plink|Saradomin hilt}}
+|-
+|{{Plink|K'ril Tsutsaroth|pic=Pet K'ril Tsutsaroth}} (Solo)
+|{{SCP|Attack|85+}} and {{SCP|Strength|85+}} OR {{SCP|Ranged|85+}}, {{SCP|Defence|80+}}
+|Attack cycles, Kiting, Minions, Extended encounters
+|{{Plink|Zamorakian hasta}}{{Plink|Staff of the Dead}}
+{{Plink|Zamorak hilt}}
+|}
+
+== {{Plinkp|Combat Achievements - elite tier icon}} Elite tier ==
+Your combat stats should be above 80 and you should have access to multiple higher end pieces of equipment and begin completing the last of the remaining [[Quests/Grandmaster|Grandmaster quests]]. 
+{{Checklist|title=Elite tier|
+* Complete {{SCP|Quest}} [[Dragon Slayer II]] to earn your [[Ava's assembler]] from [[Vorkath]]
+* Complete {{SCP|Quest}} [[Desert Treasure II - The Fallen Empire|Desert Treasure II]]
+* Complete {{SCP|Quest}} [[Beneath Cursed Sands]] to access the [[Tombs of Amascut]]
+* Complete {{SCP|Quest}} [[Blood moon rises]] to access the [[Maggot king]]
+* Purchase [[Rigour]] and [[Augury]]}}
+These bosses have high combat levels, require strong equipment, and can quickly defeat you if you fail their combat mechanics.
+{| class="wikitable lighttable"
+|+Elite Bosses
+!Boss
+!Skill Recommendations / Requirements
+!Mechanics
+!Rewards
+|-
+|{{Plink|Zulrah|pic=Pet Snakeling}}
+|{{SCP|Ranged|75+}}, {{SCP|Defence|70+}}, {{SCP|Magic|75+}}{{SCP|Quest}} [[Regicide]]
+|Hybrid combat styles, Advanced attack patterns, Minions, Prayer switches
+|{{Plink|Zulrah's scales}}
+{{Plink|Tanzanite fang}}
+
+{{Plink|Magic fang}}
+
+{{Plink|Serpentine visage}}
+|-
+|{{Plink|Vorkath|pic=Vorki}}
+|{{SCP|Ranged|80+}}, {{SCP|Defence|75+}}{{SCP|Quest}} [[Dragon Slayer II]]
+|Mitigating dragonfire, Dodging special attacks
+|{{Plink|Superior dragon bones}}
+{{Plink|Vorkath's head}}
+
+{{Plink|Skeletal visage}}
+
+{{Plink|Dragonbone necklace}}
+|-
+|{{Plink|Phantom Muspah|pic=Muphin (shielded)}}
+|{{SCP|Ranged|80+}}, {{SCP|Defence|70+}}, {{SCP|Magic|75+}}{{SCP|Quest}} [[Secrets of the North]]
+|Hybrid combat styles, Prayer switches, Prayer attacks, Positioning
+|{{Plink|Ancient essence}}
+{{Plink|Ancient icon}}
+
+{{Plink|Venator shard}}
+|-
+|{{Plink|Duke Sucellus|pic=Baron}}
+|{{SCP|Attack|75+}}, {{SCP|Strength|75+}}, {{SCP|Defence|70+}}{{SCP|Quest}} [[Desert Treasure II - The Fallen Empire|Desert Treasure II]]
+|Attack cycles, Environmental hazards
+|{{Plink|Magus ring}}
+{{Plink|Eye of the Duke}}
+|-
+|{{Plink|Maggot King|pic=Maggot marquess}}
+|{{SCP|Magic|85+}} or {{SCP|Ranged|85+}},{{SCP|Attack|85+}}, {{SCP|Strength|85+}}, {{SCP|Defence|75+}}{{SCP|Quest}} [[The Blood Moon Rises]]
+|Hybrid combat styles, Prayer switching, Positioning, Punish mechanics
+|{{Plink|Crimson kisten}}
+{{Plink|Elder venator fang}}
+|-
+|{{Plink|Kree'arra|pic=Pet Kree'arra}} (Solo)
+|{{SCP|Ranged|85+}} and {{SCP|Defence|80+}}
+|Attack cycles, managing hitpoints, Minions, Extended encounters
+|{{Plink|Armadyl armour|pic=Armadyl chestplate}}
+{{Plink|Armadyl hilt}}
+|-
+|{{Plink|General Graardor|pic=Pet General Graardor}} (Solo)
+|{{SCP|Attack|85+}} and {{SCP|Strength|85+}} OR {{SCP|Ranged|80+}}, {{SCP|Defence|80+}}
+|Attack cycles, Kiting, Minions, Extended encounters
+|{{Plink|Bandos armour|pic=Bandos chestplate}}
+{{Plink|Bandos hilt}}
+|-
+|{{Plink|The Gauntlet|pic=Gauntlet cape|txt=The Corrupted Gauntlet}}
+|{{SCP|Attack|85+}}, {{SCP|Strength|85+}}, {{SCP|Defence|75+}}, {{SCP|Ranged|85+}}, {{SCP|Magic|85+}}{{SCP|Quest}} [[Song of the Elves]]
+|Hybrid combat, Prayer switches, Movement
+|{{Plink|Enhanced crystal weapon seed}}
+{{Plink|Crystal armour seed|txt=Crystal armour and weapon seeds}}
+|-
+|{{Plink|The Whisperer|pic=Wisp}}
+|{{SCP|Magic|80+}}{{SCP|Quest}} [[Desert Treasure II - The Fallen Empire|Desert Treasure II]]
+|Positioning, Prayer switches, Enrage mechanics
+|{{Plink|Bellator ring}}
+{{Plink|Siren's staff}}
+|-
+|{{Plink|The Leviathan|pic=Lil'viathan}}
+|{{SCP|Ranged|80+}}{{SCP|Quest}} [[Desert Treasure II - The Fallen Empire|Desert Treasure II]]
+|Advanced movement, Rapid Prayer switches, Enrage mechanics
+|{{Plink|Venator ring}}
+{{Plink|Leviathan's lure}}
+|-
+|{{Plink|Vardorvis|pic=Butch}}
+|{{SCP|Attack|85+}}, {{SCP|Strength|85+}}, {{SCP|Defence|80+}}{{SCP|Quest}} [[Desert Treasure II - The Fallen Empire|Desert Treasure II]]
+|Advanced movement, Prayer switches, Enrage mechanics
+|{{Plink|Ultor ring}}
+{{Plink|Executioner's axe head}}
+|-
+|{{Plink|Nex|pic=Nexling}} (Small teams)
+|{{SCP|Attack|90+}} and  {{SCP|Strength|90+}}, or {{SCP|Ranged|90+}}, {{SCP|Magic|80+}}{{SCP|Quest}} [[The Frozen Door]]
+|Hybrid combat styles, Attack patterns, Minions, Prayer switches, Positioning
+|{{Plink|Torva armour|pic=Torva full helm}}
+{{Plink|Nihil horn}}
+
+{{Plink|Zaryte vambraces}}
+|-
+|{{Plink|Yama|pic=Yami}}
+|{{SCP|Attack|90+}}, {{SCP|Strength|90+}}, {{SCP|Defence|85+}}, {{SCP|Magic|90+}}{{Plink|Purging staff}}{{SCP|Quest}} [[A Kingdom Divided]]
+|Hybrid combat styles, Phase patterns, Prayer switches, Positioning
+|{{Plink|Oathplate armour|pic=Oathplate helm}}
+{{Plink|Soulflame horn}}
+|}
+
+== {{Plinkp|Combat Achievements - master tier icon}} Master tier ==
+Your combat stats should be at or above 90. Powerful gear is highly recommended.
+
+Most bosses and encounters are long and punishing. Failure to execute mechanics will often lead to instant death.
+{| class="wikitable lighttable"
+|+Master Bosses
+!Boss
+!Skill Recommendations / Requirements
+!Mechanics
+!Rewards
+|-
+|{{Plink|Tombs of Amascut|pic=Tumeken's guardian}} (300+ Raid level)
+|{{SCP|Attack|85+}}, {{SCP|Strength|85+}}, {{SCP|Defence|80+}}, {{SCP|Ranged|90+}}, {{SCP|Magic|90+}}{{SCP|Quest}} [[Beneath Cursed Sands]]
+|Tribrid combat styles, Prayer switches, Advanced movement, Extended encounters
+Enrage mechanics
+|{{Plinkp|Tumeken's shadow}}{{Plinkp|Masori body}}{{Plinkp|Osmumten's fang}}{{Plink|Chest (Tombs of Amascut)|pic=Lightbearer|txt=Raids 3 Uniques}}
+|-
+|{{Plink|Chambers of Xeric|pic=Olmlet}}
+|{{SCP|Attack|85+}}, {{SCP|Strength|85+}}, {{SCP|Defence|80+}}, {{SCP|Ranged|85+}}, and {{SCP|Magic|85+}}
+|Tribrid combat styles, Prayer switches, Advanced movement, Extended encounters
+|{{Plinkp|Twisted bow}}{{Plinkp|Ancestral robe top}}{{Plinkp|Dragon claws}}{{Plink|Ancient chest|pic=Dexterous prayer scroll|txt=Raids 1 Uniques}}
+|-
+|{{Plink|The Nightmare|pic=Little Nightmare}} and
+[[Phosani's Nightmare]]
+|{{SCP|Attack|90+}}, {{SCP|Strength|90+}}, {{SCP|Magic|90+}}{{SCP|Quest}} [[Priest in Peril]]
+|Hybrid combat styles, Phase patterns, Minions, Prayer switches / shuffles
+Positioning
+|{{Plink|Inquisitor's armour set|pic=Inquisitor's great helm|txt=Inquisitor's equipment}}
+{{Plink|Nightmare staff}}
+
+{{Plink|Eldritch orb|txt=Nightmare staff orbs}}
+|-
+|{{Plink|Demonic Brutus|pic=Beef}}
+|{{SCP|Attack|80+}}, {{SCP|Strength|80+}}, {{SCP|Defence|80+}}, and {{Plink|Abyssal potato}}{{SCP|Quest}} [[Desert Treasure II - The Fallen Empire]], {{SCP|Quest}} [[Ides of milk]]
+|Rapid Prayer switches, Advanced movement, Enrage mechanics
+|{{Plink|Brutus slippers}}
+|-
+|{{Plink|Doom of Mokhaiotl|pic=Dom}}
+|{{SCP|Ranged|90+}}, {{SCP|Magic|90+}}{{SCP|Quest}} [[The Final Dawn]]
+|Rapid Prayer switches, Minions, Advanced movement, Enrage mechanics
+Extended encounter
+|{{Plink|Avernic treads}}
+{{Plink|Eye of Ayak}}
+
+{{Plink|Mokhaiotl cloth}}
+|-
+|{{Plink|Theatre of Blood|pic=Lil' Zik}}
+|{{SCP|Attack|95+}}, {{SCP|Strength|95+}}, {{SCP|Defence|85+}} {{SCP|Ranged|90+}}, {{SCP|Magic|94+}}{{SCP|Quest}} [[Priest in Peril]]
+|Tribrid combat styles, Prayer switches, Dodging special attacks, Attack cycles
+Minions, Enrage mechanics, Extended combat encounters
+|{{Plinkp|Scythe of Vitur}}{{Plinkp|Justiciar chestguard}}{{Plinkp|Sanguinesti staff}}{{Plink|Chest (Theatre of Blood)|pic=Avernic defender hilt|txt=Raids 2 Uniques}}
+|-
+|{{Plink|Sol Heredit|pic=Smol Heredit}}
+|{{SCP|Attack|90+}}, {{SCP|Strength|90+}}, {{SCP|Defence|90+}}, {{SCP|Ranged|90+}}{{SCP|Quest}} [[Children of the Sun]]
+|Extended wave based encounter, Advanced prayer switches, Attack cycles, Advanced movement
+Supply management, Enrage mechanics
+|{{Plink|Dizana's quiver}}
+|-
+|{{Plink|TzKal-Zuk|pic=TzRek-Zuk}}
+|{{SCP|Ranged|95+}}, {{SCP|Defence|90+}}, {{SCP|Magic|94+}}, and {{Plink|Fire cape}}
+|Extended wave based encounter, Prayer switches, Attack cycles, Supply management
+Enrage mechanics
+|{{Plink|Infernal cape}}
+|}
+
+== {{Plinkp|Combat Achievements - grandmaster tier icon}} Grandmaster Tier ==
+After mastering the bosses and their mechanics, these aspirational achievements offer cosmetic rewards for those looking to go above and beyond. Often only done after achieving best in slot equipment and reaching max combat levels.
+{| class="wikitable lighttable"
+|+Grandmaster
+!Boss
+!Skill Recommendations / Requirements
+!Mechanics
+!Rewards
+|-
+|{{Plink|Chambers of Xeric/Challenge Mode|pic=Twisted ancestral robe top|txt=Challenge Mode Chambers of Xeric}}
+|{{SCP|Attack|90+}}, {{SCP|Strength|95+}}, {{SCP|Defence|90+}}, {{SCP|Ranged|95+}}, and {{SCP|Magic|95+}}
+|Tribrid combat styles, Prayer switches, Advanced movement, Extended encounters
+|{{Plink|Twisted ancestral colour kit}}, {{Plink|Metamorphic dust}}, {{Plink|Ancient chest|pic=Twisted bow|txt=Raids 1 Uniques}}
+|-
+|{{Plink|Tombs of Amascut|pic=Osmumten's fang (or)}}(500+ Raid level)
+|{{SCP|Attack|90+}}, {{SCP|Strength|95+}}, {{SCP|Defence|90+}}, {{SCP|Ranged|95+}}, and {{SCP|Magic|95+}}
+|Tribrid combat styles, Prayer switches, Advanced movement, Extended encounters
+Enrage mechanics
+|{{Plink|Cursed phalanx}}, {{Plink|Chest (Tombs of Amascut)|pic=Tumeken's shadow|txt=Raids 3 Uniques}}
+|-
+|{{Plink|Theatre of Blood/Hard Mode|pic=Sanguine Scythe of Vitur|txt=Hard Mode Theatre of Blood}}
+|{{SCP|Attack|95+}}, {{SCP|Strength|95+}}, {{SCP|Defence|85+}} {{SCP|Ranged|90+}}, {{SCP|Magic|94+}}{{SCP|Quest}} [[Priest in Peril]]
+|Tribrid combat styles, Prayer switches, Dodging special attacks, Attack cycles
+Minions, Enrage mechanics, Extended combat encounters
+|{{Plink|Holy ornament kit}}, {{Plink|Sanguine ornament kit}},  {{Plink|Sanguine dust}}, {{Plink|Chest (Theatre of Blood)|pic=Scythe of Vitur|txt=Raids 2 Uniques}}
+|-
+|{{Plink|Yama#Contracts|pic=Contract of Bloodied Blows|txt=Yama's Contracts}}
+|{{SCP|Attack|95+}}, {{SCP|Strength|95+}}, {{SCP|Defence|85+}} {{SCP|Magic|95+}}{{SCP|Quest}} [[A Kingdom Divided]]
+|Advanced movement, Rapid Prayer switches, Enrage mechanics, Advanced positioning
+|{{Plink|Purifying sigil}} to create{{Plink|Radiant oathplate armour|pic=Radiant oathplate helm}}
+|-
+|{{Plink|Awakener's orb|txt=Awakened Desert Treasure II Bosses}}
+|{{SCP|Attack|95+}}, {{SCP|Strength|95+}}, {{SCP|Defence|90+}}, {{SCP|Ranged|95+}}, and {{SCP|Magic|95+}}{{SCP|Quest}} [[Desert Treasure II - The Fallen Empire|Desert Treasure II]]
+|Advanced movement, Rapid Prayer switches, Enrage mechanics, Advanced positioning
+|{{Plink|Ancient blood ornament kit}} to create{{Plink|Sanguine torva armour|pic=Sanguine torva full helm}}
+|-
+|{{Plink|Grandmaster Combat Achievements|pic=Tzkal slayer helmet}}
+|{{SCP|Attack|95+}}, {{SCP|Strength|95+}}, {{SCP|Defence|90+}}, {{SCP|Ranged|95+}}, and {{SCP|Magic|95+}}
+|Mastery of all bosses and mechanics
+|{{Plink|Tzkal slayer helmet}}, {{Plink|Ghommal's hilt 6}}
+|}

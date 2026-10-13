@@ -1,0 +1,71 @@
+# Setup Advisor fixtures
+
+Content from the OSRS Wiki (https://oldschool.runescape.wiki), CC BY-NC-SA 3.0, and from its
+real-time prices API and DPS calculator. Every file here is cut from answers that were saved on
+2026-10-12 and 2026-10-13 (the dates below are those of the saved files); no test fetches
+anything. Rows are in the shape the API returned them. Do not edit a file by hand. To cut them
+again from the saved copy, which lies outside the repository:
+
+    node scripts/fixtures/cut-setup-fixtures.mjs --saved "<the folder of the saved data>"
+
+The cut is deterministic: a second run changes no byte. Item names that the slices must hold
+besides those the pages name are listed in `scripts/fixtures/setup-extra-names.json`; add a name
+there and cut again when a test needs an item the slices lack.
+
+## Golden pages
+
+The wikitext of twelve gear-table pages, whole, as `{ title, revid, timestamp, content }`. They
+were fetched on 2026-10-13 without revision ids, so `revid` is `null`; `timestamp` is the time of
+the revision that was fetched.
+
+| Page | File | Revision |
+| --- | --- | --- |
+| Fortis Colosseum/Strategies | `pages/fortis-colosseum-strategies.json` | 2026-10-11T02:54:38Z |
+| Dagannoth Kings/Strategies | `pages/dagannoth-kings-strategies.json` | 2026-10-02T15:48:03Z |
+| Inferno/Strategies | `pages/inferno-strategies.json` | 2026-10-10T08:27:34Z |
+| Chambers of Xeric/Strategies | `pages/chambers-of-xeric-strategies.json` | 2026-09-28T13:59:58Z |
+| Doom of Mokhaiotl/Strategies | `pages/doom-of-mokhaiotl-strategies.json` | 2026-10-01T18:39:12Z |
+| Zulrah/Strategies | `pages/zulrah-strategies.json` | 2026-09-27T06:14:48Z |
+| Vorkath/Strategies | `pages/vorkath-strategies.json` | 2026-10-08T15:09:45Z |
+| Slayer task/Trolls | `pages/slayer-task-trolls.json` | 2026-10-11T14:04:38Z |
+| One-defence pure | `pages/one-defence-pure.json` | 2026-10-05T20:25:49Z |
+| Free-to-play Melee training | `pages/free-to-play-melee-training.json` | 2026-08-07T01:30:53Z |
+| K'ril Tsutsaroth/Strategies | `pages/k-ril-tsutsaroth-strategies.json` | 2026-09-24T01:10:38Z |
+| Yama/Strategies | `pages/yama-strategies.json` | 2026-10-02T18:04:53Z |
+
+## The other files
+
+| File | What it is |
+| --- | --- |
+| `bucket-rows.json` | The 53 raw `recommended_equipment` bucket rows of the twelve pages, in the order of the bucket (fetched 2026-10-12). The k-th row of a page is its k-th gear table. |
+| `weapon-lists.json` | The `weapon` and `2h` cells of all 435 gear tables of the wiki that have one, in the order of the bucket, with the table's page and `style` (`null` when the row has none or an empty one). The cells are reduced; see below. |
+| `item-rows.json` | 1567 raw `infobox_item` bucket rows (fetched 2026-10-13): every item page that carries a name which a cell of the two files above, an inventory, worn-gear, rune-pouch or loadout template of the twelve pages, or the extra list gives, and every page with an id that a bank holds. Pages are whole. |
+| `equipment.json`, `aliases.json` | 1098 rows of the DPS calculator's `equipment.json` and 646 entries of `equipment_aliases.json` (fetched 2026-10-12): the rows of the ids in `item-rows.json`, every other version of the same name, and every alias with one end among those rows. Most alias keys (recolours, trimmed pieces) have a row of their own in the full file; that row is not here unless its name was kept. |
+| `mapping.json`, `latest.json` | The real-time prices API's `mapping` (711 rows) and `latest` (709 prices) for the ids in `item-rows.json` and `equipment.json`, in the API's shapes (fetched 2026-10-12). |
+| `monster-rows.json` | 74 raw `infobox_monster` bucket rows of 22 monster pages (fetched 2026-10-13). See the note below. |
+| `boss.wiki.txt`, `ladder.wiki.txt` | The wikitext of the pages `Boss` and `Guide:Bossing Ladder`, whole (fetched 2026-10-12). |
+| `money-making.json` | All 642 rows of the `money_making_guide` bucket, reduced to `{ page_name, value }` (fetched 2026-10-12). |
+| `combat-achievements.json` | All 655 rows of the `combat_achievement` bucket, reduced to `{ name, tier, monster, id }` (fetched 2026-10-12). |
+| `quests.json` | The 232 quest names of the wiki's quest bucket (fetched 2026-10-12). |
+| `banks.json` | Four invented banks, no real account: `early`, `mid` and `late` (amendment section 18.2) and `edge`, a handful of items for the rules about task headgear, incomplete sets and broken copies. Each is `{ describe, items: [{ id, qty, name }] }`. |
+
+## Reduced weapon cells
+
+A cell of `weapon-lists.json` is the bucket cell cut down to what says which items it lists and
+how they are separated. Each item token is `[[File:F|link=L]]`: its plink wrapper is gone, and so
+is the plain link `[[L|text]]` that repeats its target right after it. The text between tokens is
+kept as written, without strip markers and without tags other than line breaks (`<br>`, `<br/>`,
+`<br />`, `</br>`). A plain link that names something else stays where it stood.
+
+Picture-only tokens stand side by side on the wiki, so a reduced cell can hold two tokens with
+nothing between them, for example `[[File:Occult necklace.png|link=Occult necklace]][[File:Tormented bracelet.png|link=Tormented bracelet]]`.
+They are two items. The second is never the link text of the first.
+
+## Monster attributes
+
+The saved `infobox_monster` answer was fetched without the field `attribute`. The cutter adds
+it to each row from the DPS calculator's `monsters.json`: the attributes of the monster with the
+same name and version, else of the first monster with the same name; an empty list where the
+calculator lists the monster without any. A row whose monster the calculator does not have gets
+no `attribute` field at all. The field is therefore not what the bucket answered, only what it
+is expected to answer.

@@ -87,7 +87,7 @@ The copy is not part of the repository and nothing in the repository depends on 
 | Prices | `wiki-research-7f3a/v2/mapping.json`, `wiki-research-7f3a/v2/latest.json` | As the stage 1 datasets. |
 | Page `Boss` | `progress-research-7k2/boss.wiki` | Wikitext. |
 | Page `Guide:Bossing Ladder` | `progress-research-7k2/bossing_ladder.wiki` | Wikitext. |
-| `money_making_guide` bucket, 642 rows | `progress-research-7k2/mmg1.json`, `mmg2.json` | `{ bucket: [{ page_name, value, json }] }`; `value` is a string of digits. |
+| `money_making_guide` bucket, 642 rows | `progress-research-7k2/mmg1.json`, `mmg2.json` | `{ bucket: [{ page_name, value, json }] }`; `value` is a decimal number in a string (247 of the 642 have a fraction, 37 are below zero). |
 | `combat_achievement` bucket, 655 rows | `progress-research-7k2/ca_0.json`, `ca_500.json` | `{ bucket: [{ page_name, id, name, tier, monster, type, task }] }` |
 | Quest names, 232 | `progress-research-7k2/quest_bucket.json` | `{ bucket: [{ page_name, … }] }` |
 | Page `Item set` (Grand Exchange sets) | `plan-2a/data/itemsets_0.json` | MediaWiki answer with `revid`. Rows look like `\|{{plinkt\|Dharok's armour set}}` followed by a cell holding `{{GEP\|Dharok's helm}}+{{GEP\|Dharok's platebody}}+…`. |
@@ -124,7 +124,7 @@ Reviewers: these are deliberate. Each names the section it refines.
 | D15 | When the `infobox_monster` request fails with `attribute` selected, the loader repeats it without the field and fills attributes from `monsters.json` by monster name and version, inside the same loader (§20.2). There is no separate `monsters.json` dataset in 2a. | The fallback is an open point of §20.2 that must work; a second dataset would exist only for it. |
 | D16 | `ca` and `qp` requirements evaluate to `unknown` in 2a. | No stage 2a data source says whether a Combat Achievement tier's reward is claimed, or how many quest points the account has. |
 | D17 | No `engines-ready` event (base §3). The Bosses view reloads on `account-changed` and `data-status`, as the Bank view does. | The call answers when the work is done; an event would add a second path to the same state. |
-| D18 | Fixture files hold wiki answers in the shape the API returned them. Golden page wikitext is stored whole. Everything else is cut to the rows the tests need. | §18.1 says "stored as fetched". Measured on the saved data, the folder is about 2.2 MB after task 3 (pages 0.64, bucket rows 0.31, weapon lists 0.17, item rows 0.27, equipment 0.37, prices 0.18, the rest 0.25). The size test allows 3 MB. |
+| D18 | Fixture files hold wiki answers in the shape the API returned them. Golden page wikitext is stored whole. Everything else is cut to the rows the tests need. | §18.1 says "stored as fetched". Measured after task 3, the folder is 2.27 MB (pages 0.65, bucket rows 0.32, weapon lists 0.18, item rows 0.29, equipment 0.39, prices 0.19, the rest 0.25; units of 1,000,000 bytes). The size test allows 3 MB. |
 | D19 | In the weapon index of §8.5, a blowpipe's S includes the ranged strength of the best dart found in the synced bank. | The rule text says "0 when the weapon takes none", but the figure the amendment verified, "Toxic blowpipe with rune darts 533", only comes out with the dart's 26 added (without it the index is 407). The plan follows the verified figure. |
 | D20 | A row of `boss-keys.json` names its ladder row by the row's label when the label is what tells two rows apart (The Corrupted Gauntlet, Tombs of Amascut: Expert Mode), else by the link target. | Several ladder rows share one link target. |
 | D21 | In the pairwise weapon count of §8.5 a weapon's position in a list is its best (row, tier) over **all parts** of the cells. | Measured on the 477 saved bucket rows: all parts give exactly the amendment's five powered-staff counts (25 to 3, 42 to 0, 32 to 0, 24 to 1, 15 to 0); first parts only give 24 to 2, 37 to 0, 30 to 0, 23 to 1, 14 to 0. |
@@ -1412,18 +1412,44 @@ export function loadSaved(root)
 //     bossWikitext, ladderWikitext, moneyMaking, combatAchievements, quests: [string],
 //     banks, itemSetPage: { title, revid, content } }
 // Throws an Error naming the path when a file is missing.
+// Everything is as saved: itemRows, monsterRows, moneyMaking and combatAchievements are raw bucket rows
+// (several saved answers joined), equipment and mapping the arrays of the two files, aliases { [id]: baseId },
+// latest the API answer { data: { [id]: { high, highTime, low, lowTime } } }, dpsMonsters the rows of the
+// calculator's monsters.json, banks the three saved banks { early, mid, late: { describe, items } }
+// (the bank `edge` is added by the cutter and exists only in the fixtures).
+
+// scripts/fixtures/cut-setup-fixtures.mjs   (runs only when started as a script; importing it cuts nothing)
+export const pageSlug          // (title) → the file name of a golden page without ".json"
+export function reduceCell(cellHtml)   // → the reduced cell of weapon-lists.json (rule 4)
 
 // test/shared/setup/data.js   (later tasks add builders to this file; names listed in each task)
+// What comes straight from a fixture file is deep-frozen and is the same object on every call: a test
+// (or a function under test) that tries to change it throws a TypeError. accountWith builds a new,
+// unfrozen account on every call.
 export const GOLDEN            // the 12 page titles of §18.1
-export function rawPage(title) // → { title, revid, timestamp, content }
-export function rawBucketRows(title)   // → raw rows; all 53 without an argument
-export function weaponLists()  // → [{ page_name, style, weapon: [cell], '2h': [cell] }]; from task 7 on also tabLabel: string|null
+export function rawPage(title) // → { title, revid, timestamp, content }; throws for a title that is not in GOLDEN
+export function rawBucketRows(title)   // → raw rows; all 53 without an argument; throws for a title that is not in GOLDEN
+export function weaponLists()  // → [{ page_name, style: string|null, weapon: [cell], '2h': [cell] }] in bucket order;
+                               //   from task 7 on also tabLabel: string|null.
+                               //   style is the bucket row's own (8 hold a wiki link such as "[[Melee]] gear"), null for
+                               //   the 20 tables whose row has none or an empty one. A list the row lacks is [].
+                               //   In 8 cells two item tokens stand side by side with nothing between them
+                               //   ("…link=Occult necklace]][[File:Tormented bracelet.png|link=…]]", Yama "Void flares"):
+                               //   they are two items; a [[File: link is never the link text of the token before it.
 export function rawItemRows(), equipment(), aliases(), rawMapping(), rawLatest(), rawMonsterRows()
 export function bossWikitext(), ladderWikitext(), rawMoneyMaking(), rawCombatAchievements(), questNames()
-export function bank(name)     // → [{ id, qty }] for 'early' | 'mid' | 'late' | 'edge'
+// rawMapping() is the API's array, rawLatest() the API's { data: { … } }. The two wikitexts are returned with LF line ends.
+export function bank(name)     // → [{ id, qty }] for 'early' | 'mid' | 'late' | 'edge'; throws for another name
 export function accountWith({ bank, inventory, equipment, skills, quests, slayer, ca, activities, manual }, { bankSource } = {})
-// → an Account named 'Test Main' with the given section values (a missing key = a missing section),
-//   every section dated FIXTURE_NOW - 3 h with source 'exporter'; bankSource: 'questhelper' gives the bank that source.
+// → an Account named 'Test Main' (id 'rsn:test main', mode 'main') with the given section values (a missing
+//   key, undefined or null = a missing section). bank, inventory, equipment (and storage) are given as item
+//   lists [{ id, qty }] and stored as { items }; every other section as its value. Every section is dated
+//   FIXTURE_NOW - 3 h with source 'exporter', except a section the account model does not let the exporter
+//   write, which gets its own source: activities 'hiscores' (rlKillcount and rlPersonalBest 'runelite').
+//   bankSource: 'questhelper' gives the bank that source; a source the model does not allow throws.
+//   Any section name of SECTION_SOURCES is accepted (diaries, storage, … too); any other key throws a TypeError.
+//   manual is merged into the empty manual entries. The account is built through applyPartial, so it is one
+//   the app could have stored (revision 1, updatedAt = the section time).
 //   A test that needs a complete owned pool passes inventory: [] and equipment: [] next to the bank.
 export const FIXTURE_NOW       // Date.UTC(2026, 9, 13, 12, 0, 0)
 ```
@@ -1432,27 +1458,27 @@ export const FIXTURE_NOW       // Date.UTC(2026, 9, 13, 12, 0, 0)
 1. `saved.mjs` is the only file that knows the paths of section 2. It reads; it never writes.
 2. Golden pages: the 12 titles of §18.1. Each is written whole to `test/fixtures/setup/pages/<slug>.json` as `{ title, revid: null, timestamp, content }`, where slug is the title in lower case with every run of characters outside `a-z0-9` turned into `-`.
 3. `bucket-rows.json`: the raw bucket rows of the 12 pages, in bucket order, one row per line.
-4. `weapon-lists.json`: one entry per bucket row that has a `weapon` or `2h` list (435), `{ page_name, style, weapon, "2h" }`. Each cell is reduced: every item token is kept as `[[File:<F>|link=<L>]]`, the text between tokens is kept, strip markers and all tags except `<br>` are removed. The reduction must not change which names a cell holds or how they are separated; task 6 adds the test that proves it. Task 7, which brings the page parser, adds each table's `tabLabel` to its entry: the label hint of task 10 reads the tab label as well as the style, and 8 of the 20 tables it fires on are found through the tab label alone.
+4. `weapon-lists.json`: one entry per bucket row that has a `weapon` or `2h` list (435), `{ page_name, style, weapon, "2h" }`. `style` is the row's own, `null` when the row has none or an empty one (20 entries); a list the row lacks is `[]`. Each cell is reduced: every item token is kept as `[[File:<F>|link=<L>]]`, the text between tokens is kept, strip markers and all tags except `<br>` (in any of its four spellings) are removed. The plain link right after a token is dropped only when its target is the token's own (`_` as a space, trimmed); any other plain link stays, also right after a token (`…link=Dragon mace]][[Mace]]s`, 5 cells). Picture-only tokens stand side by side on the wiki, so 8 reduced cells hold two tokens with nothing between them; one is on a golden page (Yama, "Void flares"). The reduction must not change which names a cell holds or how they are separated; task 6 adds the test that proves it. (Checked in task 3 on all 1,665 weapon and `2h` cells with a tokenizer that takes a plain link as part of a token only when it repeats the token's target: no cell differs. The reference tokenizer of `r2_parse.mjs` differs on exactly the 8 side-by-side cells, because it takes any `[[…]]` after a token as that token's link text, a `[[File:` link included; the parser of task 6 must not.) Task 7, which brings the page parser, adds each table's `tabLabel` to its entry: the label hint of task 10 reads the tab label as well as the style, and 8 of the 20 tables it fires on are found through the tab label alone.
 5. Names to keep. Collected in lower case with `_` as a space and a `#anchor` cut off:
    a. every `link=` target and every plain `[[Target|` link in the bucket cells of the 12 pages;
    b. every `link=` target of `weapon-lists.json`;
    c. in the wikitext of the 12 pages, every parameter value of `{{Inventory}}`, `{{Equipment}}`, `{{Rune pouch}}` and `{{Loadout}}`, cut at the first `;` or `\`, and every positional value of a `{{MinPrice}}` inside them;
-   d. the names in `scripts/fixtures/setup-extra-names.json` (`{ "names": [...], "ids": [...] }`). Task 3 fills it with: Abyssal whip, Shark, Coins, Knife, Prayer potion, Super restore, Sanfew serum, Manta ray, Tuna potato, Anglerfish, Dark crab, Bluefin, Ring of suffering (ri), Ranging cape(t), Dragon dagger(p++), Trouver parchment, Dharok's armour set, Rune pouch, Divine rune pouch. Later tasks append and re-run the cutter.
-6. `item-rows.json`: every raw `infobox_item` row whose `item_name` or `page_name` is a kept name, every other row of the same `page_name`, and every row that holds a bank id or an id of the extra list. Raw shape, one row per line.
-7. `equipment.json`: every `equipment.json` row whose id is in a kept item row or a bank, and every row that shares its `name` with one of those (so all versions of an item are present). `aliases.json`: every alias whose key or target is a kept equipment id; a target that has a row is added to `equipment.json`.
-8. `mapping.json` and `latest.json`: the rows of the kept ids, in the API's shape (`latest.json` is `{ "data": { … } }`).
-9. `monster-rows.json`: the raw `infobox_monster` rows of the pages in a constant `MONSTER_PAGES` of the cutter: Vorkath, Zulrah, K'ril Tsutsaroth, Dagannoth Prime, Dagannoth Rex, Dagannoth Supreme, TzKal-Zuk, TzTok-Jad, Doom of Mokhaiotl, Sol Heredit, Yama, Great Olm, Bryophyta, Obor, Dusk, Dawn, Kraken, Cave kraken, Abyssal Sire, Abyssal demon, Blue dragon, Gargoyle. The saved bucket has no `attribute` field, so the cutter adds `attribute` to each row from `tools_monsters.json` by name and version, and the README says so.
+   d. the names in `scripts/fixtures/setup-extra-names.json` (`{ "names": [...], "ids": [...] }`). Task 3 fills it with: Abyssal whip, Shark, Coins, Knife, Prayer potion, Super restore, Sanfew serum, Manta ray, Tuna potato, Anglerfish, Dark crab, Bluefin, Ring of suffering (ri), Ranging cape(t), Dragon dagger(p++), Trouver parchment, Dharok's armour set, Rune pouch, Divine rune pouch, and the names of rule 10a. Later tasks append and re-run the cutter. A name is an `infobox_item` item name or page name, not an `equipment.json` name; the cutter fails on one that no saved item row carries.
+6. `item-rows.json`: every raw `infobox_item` row whose `item_name` or `page_name` is a kept name, every row that holds a bank id or an id of the extra list, and every other row of the `page_name` of any of those: pages are whole, also the page of a bank id (the item index reads a page as a whole: `family`, `displayId`, doses). Raw shape, one row per line, in the order of the bucket. The cutter fails on a name or id of the extra list that no saved item row carries (a typing mistake would otherwise add nothing, silently).
+7. `equipment.json`: every `equipment.json` row whose id is in a kept item row or a bank, and every row that shares its `name` with one of those (so all versions of an item are present). `aliases.json`: every alias whose key or target is a kept equipment id; a target that has a row is added to `equipment.json`, with the rows that share its name (none had to be added on the saved data). 839 of the 846 alias keys have a row of their own in the full file (recolours, trimmed pieces); such a row is not kept for the alias alone, so in the slice an alias key can lack the row it has in the app. A test that needs such a row adds its name to the extra list.
+8. `mapping.json` and `latest.json`: the rows of the ids of the kept item rows, the banks, the extra list and the kept equipment rows, in the API's shape (`latest.json` is `{ "data": { … } }`). Alias keys that are in none of those have no price row.
+9. `monster-rows.json`: the raw `infobox_monster` rows of the pages in a constant `MONSTER_PAGES` of the cutter: Vorkath, Zulrah, K'ril Tsutsaroth, Dagannoth Prime, Dagannoth Rex, Dagannoth Supreme, TzKal-Zuk, TzTok-Jad, Doom of Mokhaiotl, Sol Heredit, Yama, Great Olm, Bryophyta, Obor, Dusk, Dawn, Kraken, Cave kraken, Abyssal Sire, Abyssal demon, Blue dragon, Gargoyle. The saved bucket has no `attribute` field, so the cutter adds `attribute` to each row from `tools_monsters.json` by name and version (the part of `page_name_sub` after `#`), else from the first calculator monster of that name, and the README says so. The field is `[]` where the calculator lists the monster without attributes (Zulrah, the Dagannoth Kings, …), and it is absent on the 20 of the 74 rows whose monster the calculator does not have (Whirlpool, "Doom of Mokhaiotl (Shielded)" and "(Burrowed)", "Great Olm (Left claw)" and "(Right claw)").
 10. `boss.wiki.txt` and `ladder.wiki.txt`: whole. `money-making.json`: rows reduced to `{ page_name, value }`, all 642. `combat-achievements.json`: all 655 rows reduced to `{ name, tier, monster, id }`. `quests.json`: the 232 quest names. `banks.json`: the three banks as saved, and the fourth bank `edge` of rule 10a.
-10a. (D35) The bank `edge` exists so that the invariants about task headgear, sets and broken items are tested on something. It is a constant `EDGE_BANK` of the cutter, written as `equipment.json` name and version (or as an id where the item has no equipment row); the cutter turns each line into an id through the saved `equipment.json` and fails on a line that does not resolve to exactly one id. The ids in brackets were read from the saved data on 2026-10-13 and are what the cutter must arrive at:
+10a. (D35) The bank `edge` exists so that the invariants about task headgear, sets and broken items are tested on something. It is a constant `EDGE_BANK` of the cutter, written as `equipment.json` name and version (or as an id where the item has no equipment row); the cutter turns each line into an id through the saved `equipment.json` and fails on a line that does not resolve to exactly one id. A row that `equipment_aliases.json` sends to another row of the same name and version does not count: "Black mask (i)", version "(10)", has three rows (11774, and 25266 and 26771, which the alias file both sends to 11774); 15 name-and-version pairs of the saved file have more than one row. A line written as an id must have no equipment row and must carry the stated item name in the saved item rows. The ids in brackets were read from the saved data on 2026-10-13 and are what the cutter must arrive at:
     - Black mask (i), version "(10)" [11774] — task headgear that is not a Slayer helmet;
     - Dharok's helm, version "Undamaged" [4716] and Dharok's platebody, version "0" [4896] — an incomplete Dharok set with one broken piece;
     - Shayzien helm (5) [13379], Shayzien body (5) [13381], Shayzien greaves (5) [13380] — three of the five pieces;
     - Karil's leathertop, version "0" [4944] — a broken copy of an item the K'ril Tsutsaroth tables list;
     - by id 33480, "Elite void top (l) (broken)" — a broken copy that has no equipment row and no alias (D26);
     - Abyssal whip [4151], Rune kiteshield [1201], Shark 50 [385], Prayer potion(4) 5 [2434], Coins 100,000 [995].
-    Every quantity not given is 1. The names go into `setup-extra-names.json` and the id 33480 into its `ids`, so the slices hold their rows.
-11. `README.md`: what each file is, the fetch dates (page timestamps; buckets 2026-10-12 and 2026-10-13), "Content from the OSRS Wiki, CC BY-NC-SA 3.0", the command that re-cuts, and the note of rule 9.
-12. The cutter is deterministic: rows in a stable order, running it twice changes no byte. It prints one line of counts per file and the total size.
+    Every quantity not given is 1. The names go into `setup-extra-names.json` and the id 33480 into its `ids`, so the slices hold their rows. Task 3 also lists Elite void top, Shayzien gloves (5) and Shayzien boots (5) there: the two pieces the bank lacks must be known for the set to be called incomplete (task 9).
+11. `README.md`: what each file is, the fetch dates (page timestamps; buckets 2026-10-12 and 2026-10-13), "Content from the OSRS Wiki, CC BY-NC-SA 3.0", the command that re-cuts, and the note of rule 9. The cutter writes it, with the row counts of the cut, so a re-cut keeps it true; it is not edited by hand.
+12. The cutter is deterministic: rows in a stable order (that of the saved data), running it twice changes no byte. It prints one line of counts per file and the total size, in units of 1000 bytes as the size test counts. `--out <dir>` writes to another folder than `test/fixtures/setup`.
 13. No fixture names a real player. The account builder uses "Test Main".
 14. `test/shared/setup/data.js` stays importable under plain Node, because the smoke-profile script of task 19 uses it: it reads fixtures and curated tables with `readFileSync`, imports no JSON file and nothing from vitest, and builds every value lazily and once.
 
@@ -1483,7 +1509,7 @@ export const FIXTURE_NOW       // Date.UTC(2026, 9, 13, 12, 0, 0)
 - `fixtures: the three banks have the sizes of the saved file` — 49, 77 and 86 items for early, mid and late (counted in the saved file on 2026-10-13).
 - `fixtures: the edge bank holds the thirteen ids of rule 10a` — pin the ids; the bank holds no Slayer helmet, no fourth Shayzien piece and no undamaged Dharok's platebody.
 - The test `fixtures: every bank item has an item row or an equipment row` covers `edge` too; a further assertion pins that id 33480 has an item row, no equipment row and no alias.
-- `fixtures: the folder stays under 3 MB` (D18; the measured size after this task is about 2.2 MB — the task report states the real figure).
+- `fixtures: the folder stays under 3 MB` (D18; 3,000,000 bytes. Measured after this task: 2,267,675 bytes in 27 files).
 - `data.js: accountWith leaves out the sections it was not given` and `… gives the bank the source it was asked for`.
 
 **Acceptance.** `node scripts/fixtures/cut-setup-fixtures.mjs --saved "<SAVED>"` prints its counts and exits 0; a second run leaves `git status` unchanged. The three checks.
