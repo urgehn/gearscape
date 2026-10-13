@@ -230,11 +230,12 @@ These need the user's word. Each has a default that is safe without an answer; t
 | --- | --- | --- |
 | C | `src/renderer/components/reasonLine.js` | One reason as a line: sentence, provenance tag, severity. |
 | C | `src/renderer/components/inventoryGrid.js` | The 4 by 7 grid, the aggregated lines, the rune pouch. |
-| C | `src/renderer/components/setupPanel.js` | Mode switch, variant strip, setup notes, slot rows in both modes, carry list, other wiki setups. |
+| C | `src/renderer/components/setupPanel.js` | Mode switch, variant strip, setup notes, slot rows in both modes, carry list, other wiki setups; the address of a wiki page (`wikiPageUrl`). |
+| C | `src/renderer/datasetLabels.js` | The wiki datasets by the names the app shows for them (`datasetLabel`): the Settings table and the "not downloaded yet" notices. Added in task 17; the labels were a constant of the Settings view. |
 | M | `src/renderer/components/freshnessChip.js` | Takes `sourceLabel` from `src/shared/sources.js`. |
 | C | `src/renderer/views/bosses.js` | Boss list with filters; boss detail with readiness and the setup panel. |
 | M | `src/renderer/views/index.js` | Registers the Bosses view. |
-| M | `src/renderer/views/settings.js` | The setup-mode entry; labels of the new datasets. |
+| M | `src/renderer/views/settings.js` | The setup-mode entry; labels of the new datasets (from task 17 on through `datasetLabel` of `src/renderer/datasetLabels.js`). |
 | M | `src/renderer/views/account.js` | The collection-log sentence of §13.6. |
 | M | `src/renderer/views/bank.js` | The location label "Storage" and the freshness chip of the storage section. |
 | M | `src/renderer/loader.js` | `view.load(api, state)`. |
@@ -270,7 +271,7 @@ These need the user's word. Each has a default that is safe without an answer; t
 | C | `test/shared/setup/*.test.js`, `test/shared/items/wikiIndex.test.js`, `ownership.test.js`, `test/shared/requirements/evaluate.test.js`, `test/shared/bosses/*.test.js`, `test/shared/data/curated.test.js`, `bossKeys.test.js` | One test file per new shared module, plus `golden.test.js` and `invariants.test.js`. |
 | C | `test/main/wiki/api.test.js`, `gearTables.test.js`, `itemIndex.test.js`, `monsters.test.js`, `bossSources.test.js` | Loaders with a fake `http`. |
 | C | `test/main/wiki/fakeWiki.js` | The fake `http` of the loader tests: holds bucket rows and pages, reads a request URL the way the wiki would and answers in the shapes of the saved answers. |
-| C | `test/renderer/components/reasonLine.test.js`, `inventoryGrid.test.js`, `setupPanel.test.js`, `test/renderer/views/bosses.test.js` | Components and the view. |
+| C | `test/renderer/components/reasonLine.test.js`, `inventoryGrid.test.js`, `setupPanel.test.js`, `test/renderer/datasetLabels.test.js`, `test/renderer/views/bosses.test.js` | Components, the dataset labels and the view. |
 | C | `test/scripts/checkParsers.test.js`, `test/scripts/smokeProfile.test.js`, `test/scripts/dryRunReport.test.js` | The parser check (task 7), the seeded smoke profile and the dry-run report. |
 | M | Existing tests of every modified file, `test/renderer/views/samples.js`, `test/renderer/views/index.test.js`, `test/preload.test.js`, `test/main/ipc.test.js`, `test/main/engines.test.js` | Updated contracts. |
 
@@ -1714,20 +1715,50 @@ export function accountDataKey(account) // → string: a digest of what the engi
 // src/renderer/components/reasonLine.js
 export function reasonLine(reason, now)      // → markup: sentence, provenance tag, severity class
 export function reasonList(reasons, now)     // → markup, '' for an empty list
+export function reasonText(reason, now)      // → string: the sentence as plain text (a title, a label)   (task 17)
+// As built in task 17. reasonLine is
+//   <div class="reason reason-<info|warn|block>"><span class="reason-text">…</span><span class="reason-tag">Wiki</span></div>
+// and '' for a reason that is none or that the catalogue has no sentence for (reasonText is '' for it): no
+// sentence is made up in the renderer, and one bad reason does not take the view down; checkSetup in the main
+// process is where such a reason is reported. A severity that is none of the three reads as info; a
+// provenance without a label has no tag. reasonList is <div class="reason-list">…</div>, '' when no reason of
+// the list has a sentence. `now` is what BANK_AGE measures against; without one the age shows as the unknown
+// dash. All three import setup.css themselves.
 
 // src/renderer/components/inventoryGrid.js
 export function inventoryGrid(inventory, now) // → markup: 4 by 7 grid in wiki order, overflow, lines, rune pouch
+// As built in task 17: '' for an inventory that is none. A cell box is
+//   <div class="inv-cell [inv-<status>] [inv-warn]" title="…">; an empty slot <div class="inv-cell inv-cell-empty">.
+// Status classes: inv-owned, inv-partial, inv-other-dose, inv-substitute, inv-placeholder, inv-missing,
+// inv-unresolved; the mark is <span class="inv-mark" role="img" aria-label="found|partly found|other dose|
+// substitute|placeholder|not found|not matched">. inv-warn: the cell's reason has severity warn. The title is
+// the reason sentence, and the name of what the cell shows when it has none (a cell that is not annotated).
+// A cell shows the icon of `chosen`, else of its own item; the name as text when there is no picture; `raw`
+// for a name that is no item (ref.kind 'text') and for a cell without ref and clsText. The inventory's label
+// is not drawn by the grid: the panel writes it. The rune pouch row uses the same marks ("Rune pouch" or
+// "Divine rune pouch" with found, "Rune pouch" with not found); with annotated false the runes show the
+// wiki's amount alone and there is no pouch row.
 
 // src/renderer/components/setupPanel.js
-export function setupPanel(view, state)       // → markup for one SetupView
+export function setupPanel(view, state)       // → markup for one SetupView; '' for a view that is none
 // state: { now, expanded?: { [slot]: boolean }, inventoryTab?: int, onTask?: boolean }
 //   This is the panel's own state shape. A hosting view derives it from its view state; it never
 //   passes its view state through (the Bosses view keeps onTask as a map, see below).
-export function stripOrder(variants)          // → the same summaries in the order of the strip (D36)
-export function slotRow(slot, slotResult, state) // → markup of one slot row, bank mode; id 'setup-slot-<slot>'
+export function stripOrder(variants)          // → the same summaries in the order of the strip (D36), a new list
+export function slotRow(slot, slotResult, state) // → markup of one slot row, bank mode; id 'setup-slot-<slot>'; '' without a slotResult
+export function wikiPageUrl(title)            // → 'https://oldschool.runescape.wiki/w/<title>' | null   (task 17)
+//   Spaces become underscores, every part of the path is percent-encoded and the slashes between the parts
+//   stay ("Vorkath/Strategies" → …/w/Vorkath/Strategies). null for a title that is no text. Task 18 uses it
+//   for the wiki button of a boss row.
 // Actions and inputs the panel's markup names (the hosting view defines them):
 //   data-action: 'setup-mode' (data-mode), 'setup-variant' (data-variant), 'setup-toggle' (data-slot),
 //                'setup-unusable' (data-item), 'setup-inventory' (data-index), 'setup-on-task', 'open-external'
+// As built in task 17: the shape of the slots follows result.mode, the pressed mode button view.mode. A row
+// expands only for expanded[slot] === true and the on-task switch is pressed only for state.onTask === true.
+// The source line leaves out ", read {date}" when the page of the chosen variant has no checkedAt.
+
+// src/renderer/datasetLabels.js   (task 17)
+export function datasetLabel(name)            // → the label of a dataset ("Item names"); the name itself without one
 ```
 
 ```js
@@ -3446,15 +3477,21 @@ Written in task 16 besides these. `accountDataKey`: the order of the keys of a v
 ### Task 17 — Setup panel components
 
 **Files**
-- Create: `src/renderer/components/reasonLine.js`, `src/renderer/components/inventoryGrid.js`, `src/renderer/components/setupPanel.js`, `src/renderer/styles/setup.css`
-- Modify: `test/renderer/views/samples.js` (adds `setupView(kind)` and `bossList()`, built with `test/shared/setup/data.js` from the fixtures: kinds `bank`, `recommended`, `bankUnknown`, `bankUnknownRecommended`, `fileDatedBank`, `noItemIndex`, `example`, `asked` (a variant that is neither stored nor the default), `noData`, `hostile`)
-- Test: `test/renderer/components/reasonLine.test.js`, `inventoryGrid.test.js`, `setupPanel.test.js`
+- Create: `src/renderer/components/reasonLine.js`, `src/renderer/components/inventoryGrid.js`, `src/renderer/components/setupPanel.js`, `src/renderer/styles/setup.css`, `src/renderer/datasetLabels.js` (the dataset labels, which the panel and the Settings view both show)
+- Modify: `src/renderer/views/settings.js` (takes its dataset labels from `datasetLabels.js`; nothing it shows changes), `test/renderer/views/samples.js` (adds `setupView(kind)` and `bossList()`, built with `test/shared/setup/data.js` from the fixtures: kinds `bank`, `recommended`, `bankUnknown`, `bankUnknownRecommended`, `fileDatedBank`, `noItemIndex`, `example`, `asked` (a variant that is neither stored nor the default), `noData`, `hostile`)
+- Test: `test/renderer/components/reasonLine.test.js`, `inventoryGrid.test.js`, `setupPanel.test.js`, `test/renderer/datasetLabels.test.js`
 
-`setup.css` is imported by `setupPanel.js`. Because of the dead-style rule (constraint 16) the components and their stylesheet are written together; a class is added to the stylesheet only when the markup uses it.
+`setup.css` is imported by `setupPanel.js`, and by `reasonLine.js` and `inventoryGrid.js` as well, so each component brings its own styles when a view uses it alone. Because of the dead-style rule (constraint 16) the components and their stylesheet are written together; a class is added to the stylesheet only when the markup uses it.
 
 **Interfaces**
-- Consumes: `reasonSentence`, `PROVENANCE_LABELS`, `formatGp`, `formatDay`, `itemIcon`, `freshnessChip`, `FILE_DATED_SOURCES`, `html`; the shapes of 5.10 and 5.13.
-- Produces: contract 5.14 for the three components, and `stripOrder`.
+- Consumes: `reasonSentence`, `PROVENANCE_LABELS`, `formatGp`, `formatDay`, `formatNumber`, `WORN_SLOTS`, `itemIcon`, `freshnessChip`, `FILE_DATED_SOURCES`, `html`; the shapes of 5.10 and 5.13.
+- Produces: contract 5.14 for the three components, `stripOrder`, `reasonText`, `wikiPageUrl` and `datasetLabel`.
+
+**As built in task 17 — the samples** (`test/renderer/views/samples.js`; every call returns a fresh copy a test may change)
+- `setupView(kind)` → SetupView of Vorkath, put together as `engines.setup()` does, for the bank `mid` and an account on an Abyssal demons task (so `context.onTask` is `false`): `bank` and `recommended` (the default variant "Ranged"), `bankUnknown` and `bankUnknownRecommended` (no bank section), `fileDatedBank` (the bank from Quest Helper), `noItemIndex` (everything built on a partial item index, `missing: ['item-index']`), `example` ("Ranged (blowpipe)", `by: 'asked'`), `asked` ("Melee", `by: 'asked'`), `noData` (`result: null`, the ten setup datasets missing), `hostile` (the `bank` view with `HOSTILE` as a variant label, the page title, a wiki note, a `LABEL_MISMATCH` label, a passed-over wiki name, the name of a pick, the name and the image of a carried item, the labels of the loadout and the inventory, and the raw text of an unresolved cell). `SETUP_KINDS` lists the ten names.
+- `setupViewFor(bossKey, { bank = 'mid', bankSource = 'exporter', variant = null, mode = 'bank', onTask = false, choice = null })` → SetupView of any boss of the fixture catalogue that has a setup. `bank: null` is an account without a bank section; `variant` and `choice` are variant labels (the variant asked for, the stored choice); `onTask: true` is the panel's switch as the main process applies it, `'unknown'` an account without a Slayer section.
+- `bossList(overrides = {})` → BossListView of all 71 bosses for an account with the bank `mid`, an empty inventory, nothing worn, every skill and three kill counts: 16 rows `ready`, 5 `caution`, 35 `unknown`, 15 `locked`; the eleven bosses the fixtures hold a wiki page for have `hasSetup: true`.
+- The sample account has the id of the other samples; its sections are dated `NOW - 3 h` and its wiki pages were read at that time, so every age is measured against the `NOW` of `samples.js`.
 
 **Behaviour** (§16)
 1. `reasonLine`: one block with the sentence from `reasonSentence(reason, { now })`, a class for the severity, and a small tag with `PROVENANCE_LABELS[provenance]`.
@@ -3510,9 +3547,18 @@ Written in task 16 besides these. `accountDataKey`: the order of the keys of a v
 - `setupPanel: an example variant shows its loadout and inventory`.
 - `setupPanel: several inventories get tabs and the chosen one is drawn`.
 - `setupPanel: without a result it says the data is missing and lists the datasets`.
-- `setupPanel: hostile note, label, item name and raw cell are escaped` — the `hostile` sample has the `HOSTILE` string as a note text, a variant label, a wiki name, an unresolved cell's raw text and a page title; the markup holds no `<img` that is not an item icon and no `onerror`.
+- `setupPanel: hostile note, label, item name and raw cell are escaped` — the `hostile` sample has the `HOSTILE` string as a note text, a variant label, a wiki name, an unresolved cell's raw text and a page title; the markup holds no `<img` that is not an item icon and no tag with a handler attribute. (As built: the escaped text itself still reads `onerror=alert(1)`, as text and inside the percent-encoded image address, so "no `onerror`" is checked on the tags with their attribute values taken out.)
 - `setupPanel: names only the actions of 5.14` and `… loads images from the wiki only`.
 - `setupPanel: renders from its arguments alone` — frozen arguments; two clock times, one `now` → equal markup.
+
+Written in task 17 besides these (all in the three test files): `reasonLine` tags and classes per provenance and severity, a reason without a sentence, `reasonList`, `reasonText`; `inventoryGrid` orientation, an empty slot, a status it does not know, the warn mark, a placeholder without a found member, an item without a picture, stack and noted marks, a count that is not known, each pouch state, a rune that is no item, hostile text, nothing to click, an inventory that is none; `wikiPageUrl`; `stripOrder` with examples and with input that is no list; `setupPanel` real details and switch items, `slotRow` by itself, `expanded` values that are not `true`, the default mark while another variant is on screen, no coverage with an unknown bank, Recommended with an unknown bank, the chip before a page note and none with an unknown bank, the switch behind `VARIANT_REQUIRES`, `CROSSCHECK_MISMATCH` in place of the source line, the source line without a day, the amount of a worn stack, one inventory and none, the other wiki setups, a view that is none, hostile text in the Recommended lists, what every button carries, the lists of the table in order, a list without a label, the wiki's row numbers, the name of the found member, an item that is found and untradeable, notes in full, the signs between parts, tiers and alternatives, a row without an item, a price that is 0 or no number, and Recommended without a substitute.
+
+**Open points found in task 17**
+- **For task 18, the registry test.** `test/renderer/views/index.test.js` checks every sample of a view with `/\son[a-z]+\s*=/i` over the whole markup ("writes no script, style or handler attribute"). The `hostile` sample renders `HOSTILE` escaped, and the escaped text still contains ` onerror=alert(1)`, so that sample cannot be one of `SAMPLES.bosses` unless the check is narrowed to tags. Task 18 keeps `hostile` for its own escaping test and leaves it out of the registry samples (its test line was edited).
+- **Nothing imports the three components yet.** They are in no bundle of the app until the Bosses view of task 18 imports `setupPanel.js`; `npm run smoke` after task 17 only proves that the Settings view still builds with `datasetLabels.js`. Task 18's `npm run package` is the first build of the app that contains them (they import `src/shared/setup/gearCell.js`, and with it `wikitext.js`, for `WORN_SLOTS`). Checked in task 17 outside the repository: `setupPanel.js` bundled by webpack with the rules of `webpack.renderer.config.js` gives no error and no warning (68 kB minified, with the stylesheets and the shared modules it imports).
+- **The panel shows no icon for a passed-over item or for the alternative**, only their reason lines, whose sentences name the item. `skipped[].ref` and `alternative.pick` are there if a later task wants the pictures.
+- **A cell's title is its sentence alone** (§16.5). A sentence such as "11 needed, 80 found in your synced bank." does not name the item; the line under the grid does. Prefixing the name would compose a sentence (constraint 19), so it was left.
+- **Display, from tasks 4 and 11, unchanged:** a wiki name is shown with its `#anchor` ("God capes#Imbuing") wherever the view model carries it, and a dose cell shows the picture of the page's default version.
 
 **Acceptance.** The three checks.
 
@@ -3528,7 +3574,7 @@ Written in task 16 besides these. `accountDataKey`: the order of the keys of a v
 - Test: `test/renderer/views/bosses.test.js`, `test/renderer/views/index.test.js`, `test/renderer/views/settings.test.js`, `test/renderer/loader.test.js`, `test/renderer/views/samples.js`
 
 **Interfaces**
-- Consumes: contracts 5.13, 5.14; `setupPanel`, `reasonLine`, `reasonList`.
+- Consumes: contracts 5.13, 5.14; `setupPanel`, `reasonLine`, `reasonList`, `wikiPageUrl` (the wiki button of a row), `datasetLabel` (the missing-datasets notice).
 - Produces: the Bosses view; `view.load(api, state)`; `view.smoke`.
 
 **Behaviour**
@@ -3585,7 +3631,7 @@ Written in task 16 besides these. `accountDataKey`: the order of the keys of a v
 
 **Tests to write first — the rest**
 - `loader: load receives the view's state`.
-- `view registry: lists Account, Bank, Bosses and Settings`; `SAMPLES.bosses` gets the fresh-install sample `{ list: null, setup: null }`, a list, a list with missing datasets, and one detail per `setupView` kind; `STATES` gets `{ open: 'vorkath' }`, `{ open: 'vorkath', expanded: { weapon: true }, inventoryTab: 1, onTask: { vorkath: true } }`, `{ open: 'zulrah', onTask: { vorkath: true } }` and `{ filter: { state: 'locked', tier: 'Elite', noKills: true } }` (`render` takes these as they are; the account guard is `load`'s). The shape test accepts an optional `smoke` function. All existing registry tests then run for the Bosses view: every action and input used and defined, links allowed, images from the wiki only, pure in `state.now`, no image on a fresh install.
+- `view registry: lists Account, Bank, Bosses and Settings`; `SAMPLES.bosses` gets the fresh-install sample `{ list: null, setup: null }`, a list, a list with missing datasets, and one detail per `setupView` kind except `hostile` (`SETUP_KINDS` of `samples.js` lists the kinds; the escaped text of the `hostile` sample still contains ` onerror=`, which the registry's check for handler attributes would take for one, and that sample has the escaping test of its own); `STATES` gets `{ open: 'vorkath' }`, `{ open: 'vorkath', expanded: { weapon: true }, inventoryTab: 1, onTask: { vorkath: true } }`, `{ open: 'zulrah', onTask: { vorkath: true } }` and `{ filter: { state: 'locked', tier: 'Elite', noKills: true } }` (`render` takes these as they are; the account guard is `load`'s). The shape test accepts an optional `smoke` function. All existing registry tests then run for the Bosses view: every action and input used and defined, links allowed, images from the wiki only, pure in `state.now`, no image on a fresh install.
 - `settings view: shows the setup mode and stores a new choice`.
 - `settings view: counts the items marked as not usable and clears the marks`; `… shows no count without an active account`.
 

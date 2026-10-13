@@ -5,6 +5,7 @@ import '../styles/blocks.css';
 import '../styles/settings.css';
 import pkg from '../../../package.json';
 import { formatAge } from '../../shared/format.js';
+import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
 import { addAccount, addForm, rsnInput } from './addAccount.js';
 
@@ -30,20 +31,6 @@ const LOCAL_PROVIDERS = { runelite: 'RuneLite settings', exporter: 'Account Data
 // folder on a local drive: not a relative path and not a network share.
 const DIR_REFUSED_TEXT = 'Enter the full path of a folder on this computer';
 
-const DATASET_LABELS = {
-  mapping: 'Item list',
-  prices: 'Grand Exchange prices',
-  equipment: 'Equipment',
-  aliases: 'Item variants',
-  'gear-tables': 'Wiki gear tables',
-  'item-index': 'Item names',
-  monsters: 'Monsters',
-  'boss-pages': 'Boss requirements',
-  'money-making': 'Money making guides',
-  'combat-achievements': 'Combat Achievements',
-};
-
-const labelOf = (labels, key) => (Object.hasOwn(labels, key) ? labels[key] : String(key));
 const nameOf = (accounts, id) => {
   const account = accounts.find((candidate) => candidate.id === id);
   return account ? account.rsn || account.id : id;
@@ -189,7 +176,7 @@ function dataSection(datasets, state) {
       <thead><tr><th>Dataset</th><th>Downloaded</th><th>Status</th></tr></thead>
       <tbody>${datasets.map(
         (dataset) =>
-          html`<tr><td>${labelOf(DATASET_LABELS, dataset.name)}</td><td>${formatAge(dataset.fetchedAt, state.now)}</td>${datasetStatus(dataset)}</tr>`,
+          html`<tr><td>${datasetLabel(dataset.name)}</td><td>${formatAge(dataset.fetchedAt, state.now)}</td>${datasetStatus(dataset)}</tr>`,
       )}</tbody>
     </table>`;
 }

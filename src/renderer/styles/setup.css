@@ -1,0 +1,375 @@
+/* Setup Advisor: the reason lines, the setup panel and the inventory grid. */
+
+/* === REASON LINES === */
+.reason {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.reason-text { min-width: 0; overflow-wrap: anywhere; }
+.reason-warn { color: var(--orange-light); }
+.reason-block { color: #ff8080; font-weight: 600; }
+
+/* Where the fact comes from: the wiki, a rule, an estimate, the account. */
+.reason-tag {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.reason-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* === PANEL === */
+.setup-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.setup-modes,
+.setup-tabs,
+.setup-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* One position of a switch. The pressed one is the one in effect. */
+.setup-seg {
+  padding: 6px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color var(--transition), color var(--transition);
+}
+
+.setup-seg:hover { border-color: var(--gold-dim); color: var(--text-primary); }
+
+.setup-seg[aria-pressed="true"] {
+  border-color: var(--gold);
+  background: rgba(200, 155, 60, 0.12);
+  color: var(--gold);
+  font-weight: 600;
+}
+
+/* === VARIANT STRIP === */
+.setup-variant {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  max-width: 260px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-mid);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--transition);
+}
+
+.setup-variant:hover { border-color: var(--border-light); }
+.setup-variant[aria-pressed="true"] { border-color: var(--gold); background: rgba(200, 155, 60, 0.08); }
+
+.setup-variant-label { font-size: 13px; font-weight: 600; color: var(--text-white); }
+.setup-variant-style, .setup-variant-cover { font-size: 11px; color: var(--text-secondary); }
+
+/* === BLOCKERS AND NOTES === */
+.setup-blockers,
+.setup-notes,
+.setup-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.setup-blockers {
+  padding: 10px 12px;
+  border: 1px solid var(--red-dim);
+  border-radius: var(--radius);
+  background: rgba(204, 51, 51, 0.08);
+}
+
+.setup-sub { font-size: 12px; font-weight: 700; color: var(--text-secondary); }
+.setup-label { font-size: 12.5px; color: var(--text-secondary); }
+
+/* === SLOT ROWS (FROM MY BANK) === */
+.setup-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.setup-slot {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-mid);
+}
+
+.setup-slot-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.setup-slot-name {
+  flex: 0 0 96px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.setup-slot-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.setup-slot-item { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.setup-slot-empty { font-weight: 400; color: var(--text-muted); }
+
+.setup-slot-more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* === ITEM LISTS: carry, switch items, example loadouts === */
+.setup-items {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.setup-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-mid);
+  font-size: 12.5px;
+}
+
+.setup-item-slot {
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.setup-item-name { color: var(--text-primary); }
+.setup-item-qty { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+/* Found in the synced bank. */
+.tick { color: var(--green-light); font-weight: 700; }
+
+/* === WIKI LISTS (RECOMMENDED) === */
+.setup-rec {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  gap: 12px;
+}
+
+.rec-list {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-mid);
+}
+
+/* The number of a row is the wiki's own, so the list keeps its markers. */
+.rec-rows {
+  margin: 8px 0 0 24px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.rec-row { padding: 4px 6px; border-radius: var(--radius); }
+.rec-row + .rec-row { margin-top: 4px; }
+
+/* The first row of which something was found. */
+.rec-row-first { background: rgba(74, 156, 90, 0.12); outline: 1px solid var(--green-dim); }
+
+.rec-text { color: var(--text-secondary); }
+
+/* What stands between the items of a row sits level with their icons, whatever hangs
+   below an item (its notes and conditions). */
+.rec-lead,
+.rec-sep {
+  display: inline-block;
+  line-height: 32px;
+  vertical-align: top;
+}
+
+.rec-lead { margin-right: 6px; color: var(--text-secondary); }
+.rec-sep { margin: 0 6px; font-weight: 700; color: var(--gold); }
+
+/* One alternative: its icon and name on a line, its notes and conditions below them. It is
+   as wide as its longest line, so the next alternative stays beside it where there is room. */
+.rec-alt {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+
+.rec-alt .item-icon { display: inline-block; vertical-align: middle; }
+.rec-alt .tick, .rec-name, .rec-as, .rec-price { margin-left: 6px; }
+
+.rec-name { color: var(--text-primary); }
+.rec-alt-owned .rec-name { font-weight: 600; color: var(--text-white); }
+.rec-as { color: var(--green-light); }
+.rec-price { color: var(--gold); }
+
+/* A wiki note is shown in full, on a line of its own. */
+.rec-note { display: block; font-size: 11.5px; color: var(--text-secondary); }
+
+.rec-cond {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.rec-note + .rec-cond { margin-left: 0; }
+
+/* === INVENTORY === */
+.inv {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+/* The wiki's grid: four across, or seven where the wiki lays it on its side. */
+.inv-grid { display: grid; gap: 4px; }
+.inv-grid-v { grid-template-columns: repeat(4, 52px); }
+.inv-grid-h { grid-template-columns: repeat(7, 52px); }
+
+.inv-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.inv-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 48px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-mid);
+}
+
+.inv-cell-empty { border-style: dashed; background: var(--bg-input); }
+
+/* A cell whose sentence is a warning. */
+.inv-warn { border-color: var(--orange); }
+
+/* The name of what has no picture, and the words of a placeholder. */
+.inv-text {
+  max-height: 100%;
+  padding: 0 2px;
+  overflow: hidden;
+  font-size: 9px;
+  line-height: 1.15;
+  color: var(--text-secondary);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.inv-mark { font-size: 11px; font-weight: 700; line-height: 1; }
+.inv-cell .inv-mark { position: absolute; right: 2px; bottom: 1px; }
+
+.inv-amount {
+  position: absolute;
+  top: 1px;
+  left: 2px;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--gold-light);
+}
+
+.inv-noted {
+  position: absolute;
+  bottom: 1px;
+  left: 2px;
+  font-size: 8px;
+  color: var(--text-secondary);
+}
+
+/* A mark takes the colour of the status of what it stands on. */
+.inv-owned .inv-mark, .inv-other-dose .inv-mark { color: var(--green-light); }
+.inv-partial .inv-mark { color: var(--orange-light); }
+.inv-substitute .inv-mark, .inv-placeholder .inv-mark { color: var(--blue-light); }
+.inv-missing .inv-mark { color: #ff8080; }
+.inv-unresolved .inv-mark { color: var(--text-muted); }
+
+.inv-lines,
+.inv-runes {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.inv-line,
+.inv-rune,
+.inv-pouch-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.inv-rune { align-items: center; }
+
+/* The sentence of a line stays next to its item and wraps inside its own share of the row. */
+.inv-line .reason { flex: 1 1 320px; }
+.inv-name { font-weight: 500; color: var(--text-primary); }
+.inv-count { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+.inv-overflow,
+.inv-warnings,
+.inv-pouch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

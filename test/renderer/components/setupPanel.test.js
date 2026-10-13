@@ -1,0 +1,1004 @@
+import { describe, expect, it, vi } from 'vitest';
+import { isAllowedExternal } from '../../../src/main/ipc.js';
+import { setupPanel, slotRow, stripOrder, wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
+import { escapeHtml, toString } from '../../../src/renderer/html.js';
+import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
+import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, SETUP_KINDS, count, setupView, setupViewFor } from '../views/samples.js';
+
+const IMAGES = 'https://oldschool.runescape.wiki/images/';
+const WIKI = 'https://oldschool.runescape.wiki/w/';
+// The actions contract 5.14 gives the panel. The hosting view defines them.
+const ACTIONS = ['setup-mode', 'setup-variant', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-on-task', 'open-external'];
+const NO_DATA =
+  'Setup data from the OSRS Wiki is not available yet. Check the connection, then use Refresh data under Settings.';
+const NO_ITEM_NAMES = 'Item names are not downloaded yet, so this inventory is shown as the wiki writes it.';
+const ON_TASK_SWITCH = 'I am on a Slayer task for this boss';
+const TO_RECOMMENDED = 'Show the wiki&#39;s recommendation';
+const CANT_USE = 'I can&#39;t use this';
+
+const draw = (view, state = {}) => toString(setupPanel(view, { now: NOW, ...state }));
+const sentence = (given, now = NOW) => escapeHtml(reasonSentence(given, { now }));
+const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
+// What an attribute value says once the page has read it.
+const unescaped = (text) => text.replaceAll('&#39;', "'").replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+
+// The slot rows of bank mode, each from its slot name on: `weapon">...`.
+function slotRows(markup) {
+  const from = markup.indexOf('<div class="setup-slots">');
+  if (from === -1) return [];
+  const to = markup.indexOf('<div class="setup-block">', from);
+  return markup.slice(from, to === -1 ? undefined : to).split('<div class="setup-slot" id="setup-slot-').slice(1);
+}
+const rowOf = (markup, slot) => slotRows(markup).find((row) => row.startsWith(`${slot}"`));
+
+// The buttons of the variant strip, each from behind its class to its end.
+const stripButtons = (markup) =>
+  markup.split('<button type="button" class="setup-variant"').slice(1).map((button) => button.slice(0, button.indexOf('</button>')));
+const stripLabels = (markup) => stripButtons(markup).map((button) => button.match(/<span class="setup-variant-label">([^<]*)<\/span>/)[1]);
+
+// The lists of Recommended mode, each from behind its opening tag on.
+const recLists = (markup) => markup.split('<section class="rec-list">').slice(1).map((list) => list.slice(0, list.indexOf('</section>')));
+const recListOf = (markup, title) => recLists(markup).find((list) => list.startsWith(`<h4 class="setup-sub">${title}</h4>`));
+const altsOf = (slots) => Object.values(slots).flatMap((slot) => slot.rows.flatMap((row) => row.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts))));
+
+// The block under one heading: Carry, the example loadouts, the inventory, the other setups.
+function blockOf(markup, heading) {
+  const block = markup.split('<div class="setup-block">').slice(1).find((part) => part.startsWith(`<div class="setup-sub">${heading}`));
+  return block ?? null;
+}
+
+function deepFreeze(value) {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    Object.values(value).forEach(deepFreeze);
+  }
+  return value;
+}
+
+const item = (wikiName, id = 1) => ({ wikiName, kind: 'item', id, image: `${wikiName}.png` });
+
+// One alternative of a Recommended row, as the main process sends it.
+function alt(wikiName, overrides = {}) {
+  return { ref: item(wikiName), owned: false, ownedId: null, ownedName: null, price: null, tradeable: null, notes: [], conditions: [], ...overrides };
+}
+
+// The nine setup-level notes, in the order of amendment 16.6.
+const ALL_NOTES = () => [
+  reason('VARIANT_REQUIRES', { requirement: 'Song of the Elves', status: 'unmet' }),
+  reason('ON_TASK', { task: 'Vorkath' }),
+  reason('WEAR_NOT_CHECKED'),
+  reason('MULTI_STYLE'),
+  reason('LABEL_MISMATCH', { label: 'Twisted bow' }),
+  reason('DOES_NOT_STACK', { a: 'Salve amulet(ei)', b: 'Slayer helmet (i)' }),
+  reason('BANK_AGE', { source: 'exporter', at: NOW - 3 * HOUR }),
+  reason('CROSSCHECK_MISMATCH'),
+  reason('PAGE_STALE', { at: NOW - 9 * DAY }),
+];
+
+// A summary of the variant strip, as stripOrder reads it.
+const summary = (id, overrides = {}) => ({
+  id, page: 'Page', kind: 'table', label: id, tabLabel: id, style: null, special: false, requires: [],
+  coverage: null, filled: null, listed: null, weapon: null, isDefault: false, ...overrides,
+});
+
+describe('stripOrder', () => {
+  const unmet = [{ text: 'Song of the Elves', status: 'unmet' }];
+
+  it('plain variants, then special-purpose, then failed requirement, then examples, each in wiki order', () => {
+    const variants = deepFreeze([
+      summary('A', { special: true }),
+      summary('B'),
+      summary('C', { requires: unmet }),
+      summary('D', { kind: 'example' }),
+      summary('E'),
+      summary('F', { special: true, requires: unmet }),
+    ]);
+    const ordered = stripOrder(variants);
+
+    expect(ordered.map((variant) => variant.id)).toEqual(['B', 'E', 'A', 'C', 'F', 'D']);
+    // The same summaries in a new list; the list it was given is as it was.
+    expect(ordered).not.toBe(variants);
+    expect(ordered[0]).toBe(variants[1]);
+    expect(variants.map((variant) => variant.id)).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
+  });
+
+  it('a variant with an unknown requirement keeps its place among the plain ones', () => {
+    const unknown = [{ text: 'Song of the Elves', status: 'unknown' }];
+    const ordered = stripOrder([summary('A', { special: true }), summary('B'), summary('C', { requires: unknown }), summary('D')]);
+
+    expect(ordered.map((variant) => variant.id)).toEqual(['B', 'C', 'D', 'A']);
+  });
+
+  it('puts an example last whatever else is said of it', () => {
+    const ordered = stripOrder([
+      summary('A', { kind: 'example', special: true }),
+      summary('B', { kind: 'example', requires: unmet }),
+      summary('C', { requires: [{ text: 'A', status: 'met' }, ...unmet] }),
+      summary('D', { special: true }),
+    ]);
+
+    expect(ordered.map((variant) => variant.id)).toEqual(['D', 'C', 'A', 'B']);
+  });
+
+  it.each([[null], [undefined], ['variants'], [{}]])('is empty for %j', (variants) => {
+    expect(stripOrder(variants)).toEqual([]);
+  });
+});
+
+describe('wikiPageUrl', () => {
+  it('is the address of the page, with underscores for spaces', () => {
+    expect(wikiPageUrl('Vorkath/Strategies')).toBe(`${WIKI}Vorkath/Strategies`);
+    expect(wikiPageUrl('Chambers of Xeric/Challenge Mode/Strategies')).toBe(`${WIKI}Chambers_of_Xeric/Challenge_Mode/Strategies`);
+    expect(wikiPageUrl("K'ril Tsutsaroth/Strategies")).toBe(`${WIKI}K'ril_Tsutsaroth/Strategies`);
+  });
+
+  it('encodes what could end the path or leave the wiki', () => {
+    expect(wikiPageUrl('Guide:Bossing Ladder?action=edit#top')).toBe(`${WIKI}Guide%3ABossing_Ladder%3Faction%3Dedit%23top`);
+    expect(wikiPageUrl(HOSTILE)).toBe(`${WIKI}%22%3E%3Cimg_src%3Dx_onerror%3Dalert(1)%3E`);
+    for (const title of ['Vorkath/Strategies', HOSTILE, '//evil.example/x', '../../x', '@evil.example', 'a\\b']) {
+      expect(isAllowedExternal(wikiPageUrl(title)), title).toBe(true);
+      expect(new URL(wikiPageUrl(title)).hostname).toBe('oldschool.runescape.wiki');
+    }
+  });
+
+  it.each([[null], [undefined], [''], [42]])('is null for %j', (title) => {
+    expect(wikiPageUrl(title)).toBeNull();
+  });
+});
+
+describe('setupPanel (bank)', () => {
+  it('eleven slot rows in slot order', () => {
+    const markup = draw(setupView('bank'));
+    const rows = slotRows(markup);
+
+    expect(rows.map((row) => row.slice(0, row.indexOf('"')))).toEqual([...WORN_SLOTS]);
+    // The picks of the bank `mid` for Vorkath "Ranged".
+    expect(rowOf(markup, 'weapon')).toContain('<div class="setup-slot-name">Weapon</div>');
+    expect(rowOf(markup, 'weapon')).toContain(`<img class="item-icon" src="${IMAGES}Rune_crossbow.png" alt="Rune crossbow"`);
+    expect(rowOf(markup, 'weapon')).toContain('<div class="setup-slot-item">Rune crossbow</div>');
+    expect(rowOf(markup, 'shield')).toContain('<div class="setup-slot-item">Anti-dragon shield</div>');
+    expect(rowOf(markup, 'ammo')).toContain('<div class="setup-slot-name">Ammunition</div>');
+    expect(rowOf(markup, 'ammo')).toContain('<div class="setup-slot-item">Ruby bolts (e)</div>');
+  });
+
+  it('each row shows exactly one primary reason sentence', () => {
+    const view = setupView('bank');
+    const markup = draw(view);
+
+    for (const slot of WORN_SLOTS) {
+      const row = rowOf(markup, slot);
+      const { reason: primary, warnings } = view.result.slots[slot];
+
+      expect(count(row, sentence(primary)), slot).toBe(1);
+      // Nothing else is on a row that is not expanded but its warnings.
+      expect(count(row, '<div class="reason '), slot).toBe(1 + warnings.length);
+      for (const warning of warnings) expect(row.indexOf(sentence(warning)), slot).toBeGreaterThan(row.indexOf(sentence(primary)));
+    }
+    // Three of them word for word, as the sample's own reasons say them: the Rune crossbow stands
+    // in row 5 of the weapon list, the Salve amulet(ei) in the only row of the neck list, and the
+    // Helm of Neitiznot (its five defences: 31 + 29 + 34 + 3 + 30 = 127) on no row of the head list.
+    expect(rowOf(markup, 'weapon')).toContain(
+      'Wiki choice 5 of 5 for this slot. Not found in your synced bank: Dragon hunter crossbow, Bow of Faerdhinen.',
+    );
+    expect(rowOf(markup, 'neck')).toContain('The wiki&#39;s first choice for this slot.');
+    expect(rowOf(markup, 'head')).toContain('Not on the wiki&#39;s list for this setup. Highest defence found in your synced bank (127).');
+  });
+
+  it('warnings are visible without expanding', () => {
+    const view = setupView('bank');
+    const row = rowOf(draw(view), 'ammo');
+
+    expect(view.result.slots.ammo.warnings.map((warning) => warning.code)).toEqual(['AMMO_TIER_UNVERIFIED']);
+    expect(row).toContain(
+      '<div class="reason reason-warn"><span class="reason-text">GearScape has not checked that Rune crossbow can fire Ruby bolts (e).</span>',
+    );
+    // Its details are not: they are behind the button.
+    expect(row).not.toContain('Wiki note:');
+    expect(row).toContain('data-action="setup-toggle" data-slot="ammo" aria-expanded="false"');
+    expect(row).not.toContain('setup-slot-more');
+  });
+
+  it(`an expanded row shows details, at most three passed-over items, the alternative and the "I can't use this" button`, () => {
+    const view = setupView('bank');
+    const { weapon } = view.result.slots;
+    weapon.details = [reason('NOTE_WIKI', { text: 'Bring a second weapon.' })];
+    weapon.switches = [{ ref: item('Dragon dart', 11230), owned: false }, { ref: item('Toxic blowpipe', 12926), owned: true }];
+    // Five were passed over; the main process sends three, and the row shows no more than that.
+    weapon.skipped.push(
+      { ref: item('Armadyl crossbow'), reason: reason('NOT_FOUND', { item: 'Armadyl crossbow' }) },
+      { ref: item('Dragon crossbow'), reason: reason('NOT_FOUND', { item: 'Dragon crossbow' }) },
+    );
+    const markup = draw(view, { expanded: { weapon: true } });
+    const row = rowOf(markup, 'weapon');
+    const at = (text) => row.indexOf(text);
+
+    expect(row).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true"');
+    // In this order: details, passed over, the alternative, switch items, the button.
+    expect(at('Wiki note: Bring a second weapon.')).toBeGreaterThan(at('<div class="setup-slot-more">'));
+    expect(at('Dragon hunter crossbow: not found in your synced bank.')).toBeGreaterThan(at('Wiki note: Bring a second weapon.'));
+    expect(at('Toxic blowpipe: the wiki wrote this setup for Ranged (crossbow).')).toBeGreaterThan(at('Dragon hunter crossbow: not found in your synced bank.'));
+    expect(at('Bow of Faerdhinen: not found in your synced bank.')).toBeGreaterThan(at('Toxic blowpipe: the wiki wrote this setup for Ranged (crossbow).'));
+    expect(at('Alternative: Toxic blowpipe (not what this setup is written for), wiki choice 2 of 5.')).toBeGreaterThan(at('Bow of Faerdhinen: not found in your synced bank.'));
+    expect(at('<span class="setup-item-name">Dragon dart</span>')).toBeGreaterThan(at('Alternative: Toxic blowpipe'));
+    expect(at('data-action="setup-unusable"')).toBeGreaterThan(at('<span class="setup-item-name">Dragon dart</span>'));
+    expect(row).not.toContain('Armadyl crossbow');
+    expect(row).not.toContain('Dragon crossbow:');
+
+    // The button marks the copy that was found, by its id.
+    expect(row).toContain(`<button type="button" class="btn btn-sm" data-action="setup-unusable" data-item="9185">${CANT_USE}</button>`);
+    // A switch item that was found carries a tick, one that was not carries none.
+    expect(row).toMatch(/<span class="setup-item-name">Toxic blowpipe<\/span><span class="tick" role="img" aria-label="found">/);
+    expect(row).not.toMatch(/<span class="setup-item-name">Dragon dart<\/span><span class="tick"/);
+
+    // The other rows stay as they were.
+    expect(count(markup, '<div class="setup-slot-more">')).toBe(1);
+    expect(count(markup, 'data-action="setup-unusable"')).toBe(1);
+  });
+
+  it('shows the real details and switch items of a pick', () => {
+    const row = rowOf(draw(setupView('bank'), { expanded: { ammo: true } }), 'ammo');
+
+    expect(row).toContain('Wiki note: Use until 250-300 HP (33-40%).');
+    expect(row).toContain('Ruby dragon bolts (e): not found in your synced bank.');
+    expect(row).toContain('<span class="setup-item-name">Diamond bolts (e)</span><span class="tick" role="img" aria-label="found">');
+    expect(row).toContain('data-action="setup-unusable" data-item="9242"');
+  });
+
+  it(`an empty slot has no "I can't use this" button`, () => {
+    // Tumeken's shadow is two-handed, so the bank `late` wears no shield at Zulrah.
+    const view = setupViewFor('zulrah', { bank: 'late' });
+    const markup = draw(view, { expanded: { weapon: true, shield: true } });
+    const shield = rowOf(markup, 'shield');
+
+    expect(view.result.slots.shield.pick).toBeNull();
+    expect(shield).toContain('<div class="setup-slot-item setup-slot-empty">Empty</div>');
+    expect(shield).toContain('Empty: Tumeken&#39;s shadow is two-handed.');
+    expect(shield).toContain('aria-expanded="true"');
+    expect(shield).not.toContain('setup-unusable');
+    expect(shield).not.toContain('<img');
+    expect(rowOf(markup, 'weapon')).toContain('data-action="setup-unusable"');
+  });
+
+  it('"Carry" lists the special-attack weapons', () => {
+    const view = setupView('bank');
+    const carry = blockOf(draw(view), 'Carry');
+
+    expect(view.result.special.map((entry) => entry.ref.wikiName)).toEqual(['Toxic blowpipe']);
+    expect(carry).toContain(`<img class="item-icon" src="${IMAGES}Toxic_blowpipe.png" alt="Toxic blowpipe"`);
+    expect(carry).toContain('<span class="setup-item-name">Toxic blowpipe</span>');
+    // Nothing is carried where nothing was picked.
+    expect(blockOf(draw(setupView('recommended')), 'Carry')).toBeNull();
+    expect(blockOf(draw(setupView('asked')), 'Carry')).toBeNull();
+    // Recommended picks nothing, whatever the result holds.
+    const recommended = setupView('recommended');
+    recommended.result.special = view.result.special;
+    expect(blockOf(draw(recommended), 'Carry')).toBeNull();
+  });
+
+  it('draws one row by itself', () => {
+    const { weapon } = setupView('bank').result.slots;
+    const row = toString(slotRow('weapon', weapon, { now: NOW }));
+
+    expect(row).toMatch(/^<div class="setup-slot" id="setup-slot-weapon">/);
+    expect(row).toContain('Rune crossbow');
+    expect(row).not.toContain('setup-slot-more');
+    expect(toString(slotRow('weapon', weapon, { now: NOW, expanded: { weapon: true } }))).toContain('setup-slot-more');
+    expect(toString(slotRow('weapon', null, { now: NOW }))).toBe('');
+  });
+
+  it.each([[{ weapon: 'true' }], [{ weapon: 1 }], ['weapon'], [null]])('expands a row only for expanded[slot] === true: %j', (expanded) => {
+    expect(draw(setupView('bank'), { expanded })).not.toContain('setup-slot-more');
+  });
+});
+
+describe('setupPanel', () => {
+  it('the mode switch marks the current mode', () => {
+    const pressed = (kind) => [...draw(setupView(kind)).matchAll(
+      /<button type="button" class="setup-seg" data-action="setup-mode" data-mode="(bank|recommended)" aria-pressed="(true|false)">([^<]*)<\/button>/g,
+    )].map(([, mode, isPressed, label]) => [mode, isPressed, label]);
+
+    expect(pressed('bank')).toEqual([['bank', 'true', 'From my bank'], ['recommended', 'false', 'Recommended (wiki)']]);
+    expect(pressed('recommended')).toEqual([['bank', 'false', 'From my bank'], ['recommended', 'true', 'Recommended (wiki)']]);
+    // The mode switch is there when nothing else is.
+    expect(pressed('noData')).toEqual([['bank', 'true', 'From my bank'], ['recommended', 'false', 'Recommended (wiki)']]);
+  });
+
+  it('the variant strip marks default, special purpose, a failed requirement and wiki examples', () => {
+    const view = setupView('bank');
+    const [ranged, melee, blowpipe] = view.variants;
+    melee.special = true;
+    view.variants.push({
+      ...structuredClone(melee),
+      id: 'Vorkath/Strategies#g9',
+      label: 'Crystal',
+      style: 'Crystal',
+      special: false,
+      requires: [{ text: 'Song of the Elves', status: 'unmet' }, { text: 'the Hard Desert Diary', status: 'unknown' }, { text: 'Slayer 80', status: 'met' }],
+    });
+    const buttons = Object.fromEntries(stripButtons(draw(view)).map((button) => [button.match(/data-variant="([^"]*)"/)[1], button]));
+    const marks = (button) => [...button.matchAll(/<span class="badge badge-[a-z]+">([^<]*)<\/span>/g)].map((match) => match[1]);
+
+    expect(Object.keys(buttons)).toHaveLength(4);
+    expect(marks(buttons[ranged.id])).toEqual(['default']);
+    expect(marks(buttons[melee.id])).toEqual(['special purpose']);
+    // Only what the account is known to lack: not what is met, and not what is not known.
+    expect(marks(buttons['Vorkath/Strategies#g9'])).toEqual(['needs Song of the Elves']);
+    expect(marks(buttons[blowpipe.id])).toEqual(['wiki example']);
+
+    // The label, the style where it says more than the label, and the coverage where it is known.
+    expect(buttons[ranged.id]).toContain('<span class="setup-variant-label">Ranged</span><span class="setup-variant-style">Ranged (crossbow)</span>');
+    // 8 of the 11 slots the table lists are filled from its lists; head, feet and ring are fills.
+    expect(ranged).toMatchObject({ filled: 8, listed: 11 });
+    expect(buttons[ranged.id]).toContain('<span class="setup-variant-cover">8 of 11 slots</span>');
+    expect(buttons[melee.id]).toContain('<span class="setup-variant-label">Melee</span>');
+    expect(buttons[melee.id]).not.toContain('setup-variant-style');
+    expect(buttons[blowpipe.id]).not.toContain('slots');
+
+    // The one on screen is marked, and every button names its variant.
+    expect(buttons[ranged.id]).toMatch(/^ data-action="setup-variant" data-variant="Vorkath\/Strategies#g0" aria-pressed="true">/);
+    expect(buttons[melee.id]).toMatch(/^ data-action="setup-variant" data-variant="Vorkath\/Strategies#g1" aria-pressed="false">/);
+  });
+
+  it('marks as default the variant that opens by itself, also while another one is on screen', () => {
+    const buttons = stripButtons(draw(setupView('asked')));
+
+    expect(buttons[0]).toContain('aria-pressed="false"');
+    expect(buttons[0]).toContain('>default</span>');
+    expect(buttons[1]).toContain('aria-pressed="true"');
+    expect(buttons[1]).not.toContain('default');
+  });
+
+  it('shows no coverage while the bank is unknown', () => {
+    for (const button of stripButtons(draw(setupView('bankUnknown')))) expect(button).not.toContain('slots');
+  });
+
+  it('the strip follows stripOrder', () => {
+    const view = setupViewFor('zulrah');
+    const expected = [
+      'Magic', 'Ranged', 'Melee',
+      'Magic (Diary kill)',
+      'Max Magic &amp; Ranged', 'Void Mage and Ranged', 'Magic Only', 'Ranged Only', 'Melee Only',
+    ];
+
+    expect(stripLabels(draw(view))).toEqual(expected);
+    expect(stripButtons(draw(view))[3]).toContain('>special purpose</span>');
+
+    // The wiki's order turned around: the groups stay where they are, each in the new order.
+    view.variants.reverse();
+    expect(stripLabels(draw(view))).toEqual([
+      'Melee', 'Ranged', 'Magic',
+      'Magic (Diary kill)',
+      'Melee Only', 'Ranged Only', 'Magic Only', 'Void Mage and Ranged', 'Max Magic &amp; Ranged',
+    ]);
+    expect(stripLabels(draw(view))).toEqual(stripOrder(view.variants).map((variant) => escapeHtml(variant.label)));
+  });
+
+  it('bank unknown shows BANK_UNKNOWN and the button to the wiki\'s recommendation', () => {
+    const markup = draw(setupView('bankUnknown'));
+
+    expect(markup).toContain(
+      '<div class="reason reason-block"><span class="reason-text">Your bank is not known. Open your bank once in RuneLite.</span>',
+    );
+    expect(markup).toContain(`<button type="button" class="btn btn-sm" data-action="setup-mode" data-mode="recommended">${TO_RECOMMENDED}</button>`);
+    // R6: no slot is shown as empty, nothing as not found, and nothing has a price.
+    expect(slotRows(markup)).toEqual([]);
+    expect(markup).not.toContain('Empty');
+    expect(markup).not.toMatch(/not found|synced bank|about \d/i);
+    expect(markup).not.toMatch(/class="tick"|inv-mark/);
+    // The wiki's example and its inventory are still shown, as the wiki writes them.
+    expect(blockOf(markup, 'Wiki example')).toContain('Dragon hunter crossbow');
+    expect(count(blockOf(markup, 'Inventory'), '<div class="inv-cell')).toBe(28);
+  });
+
+  it('in Recommended an unknown bank is a note, and nothing is ticked or priced', () => {
+    const markup = draw(setupView('bankUnknownRecommended'));
+
+    expect(markup).toContain('Your bank is not known. Open your bank once in RuneLite.');
+    expect(markup).not.toContain(TO_RECOMMENDED);
+    // The twelve lists of the table: eleven worn slots and the special-attack weapons.
+    expect(recLists(markup)).toHaveLength(12);
+    expect(markup).not.toMatch(/rec-alt-owned|class="tick"|inv-mark|rec-row-first/);
+    expect(markup).not.toMatch(/about \d/);
+  });
+
+  it('no variant line when there is no variant reason', () => {
+    for (const kind of ['bankUnknown', 'bankUnknownRecommended', 'asked', 'example']) {
+      const markup = draw(setupView(kind));
+
+      expect(markup, kind).not.toContain('Shown first because');
+      expect(markup, kind).not.toContain('You chose this setup');
+    }
+    expect(draw(setupView('bank'))).toContain(
+      'Shown first because it fits your synced bank best: 8 of 11 slots are filled from the wiki&#39;s list.',
+    );
+    // The stored choice has a line of its own.
+    expect(draw(setupViewFor('vorkath', { choice: 'Melee' }))).toContain('You chose this setup last time.');
+  });
+
+  it('the notes are shown in the order they come in', () => {
+    const drawWith = (notes) => {
+      const view = setupView('bank');
+      view.result.notes = notes;
+      return draw(view, { onTask: true });
+    };
+    // Where each note of the order of 16.6 stands in a piece of markup.
+    const places = (markup) => ALL_NOTES().map((note) => markup.indexOf(sentence(note)));
+    const ascending = (list) => list.every((value, i) => value !== -1 && (i === 0 || list[i - 1] < value));
+
+    const inOrder = drawWith(ALL_NOTES());
+    expect(ascending(places(inOrder))).toBe(true);
+    // The variant reason stands before them, whatever they are.
+    expect(inOrder.indexOf('Shown first because')).toBeLessThan(places(inOrder)[0]);
+
+    // The panel sorts nothing: the same notes the other way round are shown the other way round.
+    const reversed = drawWith(ALL_NOTES().reverse());
+    expect(ascending(places(reversed).reverse())).toBe(true);
+    expect(reversed.indexOf('Shown first because')).toBeLessThan(Math.min(...places(reversed)));
+  });
+
+  it('a file-dated bank shows the freshness chip instead of BANK_AGE', () => {
+    const fileDated = draw(setupView('fileDatedBank'));
+    const captured = draw(setupView('bank'));
+    const chip =
+      '<span class="chip"><span class="chip-label">Bank</span><span class="chip-source">Quest Helper (last logout)</span>' +
+      '<span class="chip-age">changed 3 h ago</span></span>';
+
+    expect(fileDated).toContain(chip);
+    expect(fileDated).not.toContain('old.');
+    expect(fileDated).not.toContain('Bank data:');
+    // It stands where the age would: behind the other notes, before the source line.
+    expect(fileDated.indexOf(chip)).toBeGreaterThan(fileDated.indexOf('Level and quest requirements for wearing'));
+    expect(fileDated.indexOf(chip)).toBeLessThan(fileDated.indexOf('From the wiki page'));
+
+    expect(captured).toContain('Bank data: Account Data Exporter, 3 h old.');
+    expect(captured).not.toContain('class="chip');
+
+    // The chip measures against the time it is given.
+    expect(draw(setupView('fileDatedBank'), { now: NOW + 2 * DAY })).toContain('<span class="chip-age">changed 2 d ago</span>');
+  });
+
+  it('puts the chip before a note about the wiki page, and shows none while the bank is unknown', () => {
+    const view = setupView('fileDatedBank');
+    view.result.notes.push(reason('CROSSCHECK_MISMATCH'));
+    const markup = draw(view);
+
+    expect(markup.indexOf('class="chip"')).toBeLessThan(markup.indexOf('The wiki page changed while it was being read.'));
+    expect(markup.indexOf('class="chip"')).toBeGreaterThan(markup.indexOf('Level and quest requirements'));
+
+    const unknown = setupView('bankUnknown');
+    unknown.result.context.bankSource = 'questhelper';
+    expect(draw(unknown)).not.toContain('class="chip');
+  });
+
+  it('missing datasets are named above a setup that was still built', () => {
+    const markup = draw(setupView('noItemIndex'));
+    const notice = '<div class="note-box">Some wiki data is not downloaded yet: Item names. Parts of this setup are shown as the wiki writes them.</div>';
+
+    expect(markup).toContain(notice);
+    expect(markup.indexOf(notice)).toBeLessThan(markup.indexOf('<div class="setup-slots">'));
+    expect(slotRows(markup)).toHaveLength(11);
+    // The inventory says why it carries no marks.
+    expect(markup).toContain(NO_ITEM_NAMES);
+    expect(draw(setupView('bank'))).not.toContain('not downloaded yet');
+
+    // Every missing dataset by the name the Settings view gives it; one without a name by its own.
+    const several = setupView('bank');
+    several.missing = ['item-index', 'prices', 'slayer-tasks'];
+    expect(draw(several)).toContain('Some wiki data is not downloaded yet: Item names, Grand Exchange prices, slayer-tasks. Parts of');
+  });
+
+  it('the on-task switch appears while the account is not on task', () => {
+    const button = (pressed) => `<button type="button" class="setup-seg" data-action="setup-on-task" aria-pressed="${pressed}">${ON_TASK_SWITCH}</button>`;
+
+    // On another task: no line about the task, and the switch at the place of one.
+    const off = draw(setupView('bank'));
+    expect(off).toContain(button('false'));
+    expect(off.indexOf(button('false'))).toBeGreaterThan(off.indexOf('Shown first because'));
+    expect(off.indexOf(button('false'))).toBeLessThan(off.indexOf('Level and quest requirements'));
+
+    // Task not known: the switch stands next to the line that says so.
+    const unknown = draw(setupViewFor('zulrah', { onTask: 'unknown' }));
+    const line = 'Your Slayer task is not known, so task-only items are left out.';
+    expect(unknown.indexOf(button('false'))).toBeGreaterThan(unknown.indexOf(line));
+    expect(unknown.indexOf(button('false'))).toBeLessThan(unknown.indexOf('Level and quest requirements'));
+
+    // Switched on: it stays, pressed, next to the line that says what it did.
+    const on = draw(setupViewFor('zulrah', { onTask: true }), { onTask: true });
+    expect(on.indexOf(button('true'))).toBeGreaterThan(on.indexOf('You are on a Zulrah task, so task-only items are included.'));
+    expect(on.indexOf(button('true'))).toBeLessThan(on.indexOf('Level and quest requirements'));
+
+    // On a task of its own the account needs no switch.
+    expect(draw(setupViewFor('zulrah', { onTask: true }))).not.toContain('setup-on-task');
+    expect(count(off, 'setup-on-task')).toBe(1);
+  });
+
+  it('puts the switch behind what the setup needs when no line speaks of the task', () => {
+    const view = setupView('bank');
+    view.result.notes.unshift(reason('VARIANT_REQUIRES', { requirement: 'Song of the Elves', status: 'unmet' }));
+    const markup = draw(view);
+
+    expect(markup.indexOf('setup-on-task')).toBeGreaterThan(markup.indexOf('This setup needs Song of the Elves'));
+    expect(markup.indexOf('setup-on-task')).toBeLessThan(markup.indexOf('Level and quest requirements'));
+  });
+
+  it.each([[{ vorkath: true }], ['true'], [1], [[]], [false], [undefined]])('the on-task switch is pressed only for state.onTask === true: %j', (onTask) => {
+    const markup = draw(setupView('bank'), { onTask });
+
+    expect(markup).toContain('data-action="setup-on-task" aria-pressed="false"');
+    expect(markup).not.toContain('data-action="setup-on-task" aria-pressed="true"');
+  });
+
+  it('the source line opens the wiki page', () => {
+    const markup = draw(setupView('bank'));
+    // The page of the samples was read three hours before NOW: 2026-10-12, 15:00 UTC.
+    const line = `<button type="button" class="link" data-action="open-external" data-url="${WIKI}Vorkath/Strategies">` +
+      'From the wiki page Vorkath/Strategies, tab Ranged, read 2026-10-12</button>';
+
+    expect(markup).toContain(line);
+    expect(attributes(markup, 'data-url')).toEqual([`${WIKI}Vorkath/Strategies`]);
+    expect(isAllowedExternal(`${WIKI}Vorkath/Strategies`)).toBe(true);
+    // It is the last of the lines above the slots.
+    expect(markup.indexOf(line)).toBeGreaterThan(markup.indexOf('Bank data: Account Data Exporter, 3 h old.'));
+    expect(markup.indexOf(line)).toBeLessThan(markup.indexOf('<div class="setup-slots">'));
+
+    // A title with an apostrophe: the address the page reads from the attribute is the wiki's.
+    const [kril] = attributes(draw(setupViewFor('kril-tsutsaroth')), 'data-url');
+    expect(unescaped(kril)).toBe(`${WIKI}K'ril_Tsutsaroth/Strategies`);
+    expect(isAllowedExternal(unescaped(kril))).toBe(true);
+  });
+
+  it.each([
+    // Nine days before NOW (2026-10-12, 18:00 UTC) is 2026-10-03.
+    ['PAGE_STALE', reason('PAGE_STALE', { at: NOW - 9 * DAY }), 'Wiki page last read 2026-10-03.'],
+    ['CROSSCHECK_MISMATCH', reason('CROSSCHECK_MISMATCH'), 'The wiki page changed while it was being read.'],
+  ])('%s replaces the source line', (_code, note, text) => {
+    const view = setupView('bank');
+    view.result.notes.push(note);
+    const markup = draw(view);
+
+    expect(markup).toContain(text);
+    expect(markup).not.toContain('From the wiki page');
+    expect(markup).not.toContain('open-external');
+  });
+
+  it('the source line names the page of the chosen variant', () => {
+    // An activity that spans two pages; the variant on screen stands on the second, which was
+    // read two days before NOW: 2026-10-10.
+    const view = setupView('bank');
+    view.activity.pages = [
+      { title: 'Chambers of Xeric/Strategies', role: 'strategy', revid: 1, checkedAt: NOW - 3 * HOUR, stale: false },
+      { title: 'Chambers of Xeric/Challenge Mode/Strategies', role: 'strategy', revid: 2, checkedAt: NOW - 2 * DAY, stale: false },
+    ];
+    view.variants[0].page = 'Chambers of Xeric/Challenge Mode/Strategies';
+    view.variants[1].page = 'Chambers of Xeric/Strategies';
+    const markup = draw(view);
+
+    expect(markup).toContain(
+      `data-url="${WIKI}Chambers_of_Xeric/Challenge_Mode/Strategies">From the wiki page Chambers of Xeric/Challenge Mode/Strategies, tab Ranged, read 2026-10-10</button>`,
+    );
+    expect(markup).not.toContain('read 2026-10-12');
+  });
+
+  it('leaves the day out of the source line when the page has none', () => {
+    const view = setupView('bank');
+    view.activity.pages[0].checkedAt = null;
+    const unread = draw(view);
+    view.activity.pages = [];
+    const unlisted = draw(view);
+
+    for (const markup of [unread, unlisted]) {
+      expect(markup).toContain('>From the wiki page Vorkath/Strategies, tab Ranged</button>');
+      expect(markup).not.toContain('read ');
+    }
+  });
+
+  it('an example variant shows its loadout and inventory', () => {
+    const view = setupView('example');
+    const markup = draw(view);
+    const loadout = blockOf(markup, 'Wiki example: Ranged (blowpipe)');
+
+    expect(view.result.slots).toEqual({});
+    expect(markup).not.toContain('<div class="setup-slots">');
+    expect(markup).not.toContain('<div class="setup-rec">');
+    // One item per slot, with the slot it is worn in and a tick where it was found.
+    expect(count(loadout, '<li class="setup-item">')).toBe(Object.keys(view.result.loadouts[0].worn).length);
+    expect(loadout).toContain('<span class="setup-item-slot">Head</span>');
+    expect(loadout).toContain('<span class="setup-item-name">Ancient coif</span></li>');
+    expect(loadout).toContain('<span class="setup-item-name">Salve amulet(ei)</span><span class="tick" role="img" aria-label="found">');
+    expect(count(loadout, 'class="tick"')).toBe(Object.values(view.result.loadouts[0].worn).filter((worn) => worn.owned).length);
+    // And the wiki's inventory for it.
+    const inventory = blockOf(markup, 'Inventory');
+    expect(inventory).toContain('<div class="setup-label">Ranged (blowpipe)</div>');
+    expect(count(inventory, '<div class="inv-cell')).toBe(28);
+    expect(inventory).toContain('alt="Bandos godsword"');
+  });
+
+  it('shows the amount of a worn stack', () => {
+    const view = setupView('example');
+    view.result.loadouts[0].worn.ammo.qty = 5000;
+
+    expect(blockOf(draw(view), 'Wiki example')).toMatch(/<span class="setup-item-name">Rada&#39;s blessing 4<\/span><span class="setup-item-qty">5,000<\/span>/);
+  });
+
+  it('several inventories get tabs and the chosen one is drawn', () => {
+    const view = setupView('bank');
+    const second = structuredClone(view.result.inventories[0]);
+    second.label = 'With a cannon';
+    second.cells[0] = { ...second.cells[8], raw: 'Cannonball', ref: item('Cannonball', 2) };
+    view.result.inventories.push(second);
+    const tabs = (markup) => [...markup.matchAll(
+      /<button type="button" class="setup-seg" data-action="setup-inventory" data-index="(\d+)" aria-pressed="(true|false)">([^<]*)<\/button>/g,
+    )].map(([, index, pressed, label]) => [index, pressed, label]);
+
+    const first = draw(view);
+    expect(tabs(first)).toEqual([['0', 'true', 'Ranged (crossbow)'], ['1', 'false', 'With a cannon']]);
+    expect(count(first, '<div class="inv-grid')).toBe(1);
+    expect(first).toContain('alt="Diamond dragon bolts (e)"');
+    expect(first).not.toContain('alt="Cannonball"');
+
+    const other = draw(view, { inventoryTab: 1 });
+    expect(tabs(other)).toEqual([['0', 'false', 'Ranged (crossbow)'], ['1', 'true', 'With a cannon']]);
+    expect(count(other, '<div class="inv-grid')).toBe(1);
+    expect(other).toContain('alt="Cannonball"');
+
+    // A tab the setup does not have is the first.
+    for (const inventoryTab of [2, -1, 1.5, '1', null]) expect(draw(view, { inventoryTab }), String(inventoryTab)).toBe(first);
+  });
+
+  it('one inventory needs no tabs, and a setup without one has no inventory block', () => {
+    const markup = draw(setupView('bank'));
+    expect(markup).not.toContain('setup-inventory');
+    expect(blockOf(markup, 'Inventory')).toContain('<div class="setup-label">Ranged (crossbow)</div>');
+
+    // The Zulrah gear tables have no inventory on the wiki.
+    expect(blockOf(draw(setupViewFor('zulrah')), 'Inventory')).toBeNull();
+  });
+
+  it('lists the other wiki setups of the page under their labels', () => {
+    const view = setupViewFor('yama');
+    const others = blockOf(draw(view), 'Other wiki setups on this page');
+
+    expect(view.extras.map((extra) => extra.label)).toEqual(['Oathplate/Harmony']);
+    expect(others).toContain('<div class="setup-label">Oathplate/Harmony</div>');
+    expect(count(others, '<div class="inv-grid')).toBe(1);
+    expect(blockOf(draw(setupView('bank')), 'Other wiki setups on this page')).toBeNull();
+  });
+
+  it('without a result it says the data is missing and lists the datasets', () => {
+    const markup = draw(setupView('noData'));
+
+    expect(markup).toContain(NO_DATA);
+    expect(markup).toContain(
+      'Not downloaded yet: Equipment, Item variants, Item list, Item names, Wiki gear tables, Monsters, Boss requirements, ' +
+        'Money making guides, Combat Achievements, Grand Exchange prices.',
+    );
+    expect(count(markup, 'data-action="setup-mode"')).toBe(2);
+    expect(markup).not.toMatch(/setup-strip|setup-slots|setup-notes|setup-block|<img/);
+
+    // With nothing named as missing only the notice is shown.
+    const view = setupView('noData');
+    view.missing = [];
+    expect(draw(view)).toContain(NO_DATA);
+    expect(draw(view)).not.toContain('Not downloaded yet');
+  });
+
+  it.each([[null], [undefined], ['view']])('is empty for a view of %j', (view) => {
+    expect(draw(view)).toBe('');
+  });
+
+  it('hostile note, label, item name and raw cell are escaped', () => {
+    const markup = draw(setupView('hostile'), { expanded: { weapon: true } });
+
+    // A wiki note, a variant label, a wiki name, a cell that matches no item, the page title.
+    expect(markup).toContain(`Wiki note: ${HOSTILE_ESCAPED}`);
+    expect(markup).toContain(`<span class="setup-variant-label">${HOSTILE_ESCAPED}</span>`);
+    expect(markup).toContain(`${HOSTILE_ESCAPED}: not found in your synced bank.`);
+    expect(markup).toContain(`<span class="inv-text">${HOSTILE_ESCAPED}</span>`);
+    expect(markup).toContain(`From the wiki page ${HOSTILE_ESCAPED}, tab Ranged`);
+    // And the name of a pick, a note above the slots, the labels of a loadout and an inventory.
+    expect(markup).toContain(`<div class="setup-slot-item">${HOSTILE_ESCAPED}</div>`);
+    expect(markup).toContain(`The wiki wrote this setup for ${HOSTILE_ESCAPED}.`);
+    expect(markup).toContain(`Wiki example: ${HOSTILE_ESCAPED}`);
+    expect(markup).toContain(`<div class="setup-label">${HOSTILE_ESCAPED}</div>`);
+    expect(attributes(markup, 'data-url')).toEqual([`${WIKI}%22%3E%3Cimg_src%3Dx_onerror%3Dalert(1)%3E`]);
+
+    expect(markup).not.toContain(HOSTILE);
+    expectNoForeignTag(markup);
+  });
+
+  it('escapes hostile text in the Recommended lists', () => {
+    const view = setupView('recommended');
+    const [row] = view.result.slots.head.rows;
+    row.lead = HOSTILE;
+    row.parts[0].tiers[0].alts[0] = alt(HOSTILE, {
+      ref: { wikiName: HOSTILE, kind: 'item', id: 1, image: HOSTILE },
+      owned: true,
+      ownedName: HOSTILE,
+      notes: [HOSTILE],
+      conditions: [{ text: HOSTILE, status: 'unmet' }],
+    });
+    view.result.slots.neck.rows[0] = { row: 1, text: HOSTILE, lead: null, parts: [] };
+    const markup = draw(view);
+
+    expect(count(markup, HOSTILE_ESCAPED)).toBeGreaterThanOrEqual(7);
+    expect(markup).toContain(`<span class="rec-lead">${HOSTILE_ESCAPED}</span>`);
+    expect(markup).toContain(`<span class="rec-text">${HOSTILE_ESCAPED}</span>`);
+    expect(markup).toContain(`<span class="rec-cond">${HOSTILE_ESCAPED}: no</span>`);
+    expect(markup).not.toContain(HOSTILE);
+    expectNoForeignTag(markup);
+  });
+
+  it('names only the actions of 5.14', () => {
+    const named = everyMarkup().flatMap((markup) => attributes(markup, 'data-action'));
+
+    expect([...new Set(named)].filter((name) => !ACTIONS.includes(name))).toEqual([]);
+    // And it uses each of them somewhere.
+    expect(ACTIONS.filter((name) => !named.includes(name))).toEqual([]);
+    for (const markup of everyMarkup()) {
+      expect(markup).not.toMatch(/data-input|data-enter/);
+      expect(markup).not.toMatch(/<script|<style|\sstyle="|javascript:|<a\s|target="_blank"/i);
+    }
+  });
+
+  it('gives every button what its action needs', () => {
+    for (const markup of everyMarkup()) {
+      for (const [tag] of markup.matchAll(/<button\b[^>]*>/g)) {
+        const action = tag.match(/data-action="([^"]*)"/)?.[1];
+        expect(tag).toContain('type="button"');
+        if (action === 'setup-mode') expect(tag).toMatch(/data-mode="(?:bank|recommended)"/);
+        if (action === 'setup-variant') expect(tag).toMatch(/data-variant="[^"]+"/);
+        if (action === 'setup-toggle') expect(tag).toMatch(/data-slot="[a-z]+"/);
+        if (action === 'setup-unusable') expect(tag).toMatch(/data-item="\d+"/);
+        if (action === 'setup-inventory') expect(tag).toMatch(/data-index="\d+"/);
+        if (action === 'open-external') expect(isAllowedExternal(unescaped(tag.match(/data-url="([^"]*)"/)[1]))).toBe(true);
+      }
+    }
+  });
+
+  it('loads images from the wiki only', () => {
+    const sources = everyMarkup().flatMap((markup) => attributes(markup, 'src'));
+
+    expect(sources.length).toBeGreaterThan(100);
+    expect(sources.filter((src) => !src.startsWith(IMAGES))).toEqual([]);
+  });
+
+  it('renders from its arguments alone', () => {
+    const states = [{}, { expanded: { weapon: true, ammo: true }, inventoryTab: 1, onTask: true }];
+    vi.useFakeTimers();
+    try {
+      for (const kind of SETUP_KINDS) {
+        for (const state of states) {
+          vi.setSystemTime(NOW);
+          const first = toString(setupPanel(deepFreeze(setupView(kind)), deepFreeze({ now: NOW, ...structuredClone(state) })));
+          vi.setSystemTime(NOW + 3 * DAY + 7 * HOUR);
+          const later = toString(setupPanel(deepFreeze(setupView(kind)), deepFreeze({ now: NOW, ...structuredClone(state) })));
+
+          expect(later, kind).toBe(first);
+        }
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    // An age follows the time it is given.
+    expect(draw(setupView('bank'), { now: NOW + 2 * DAY })).toContain('Bank data: Account Data Exporter, 2 d old.');
+  });
+});
+
+describe('setupPanel (recommended)', () => {
+  it('shows every list of the table, in the order of the table', () => {
+    const view = setupView('recommended');
+    const titles = recLists(draw(view)).map((list) => list.match(/^<h4 class="setup-sub">([^<]*)<\/h4>/)[1]);
+
+    expect(Object.keys(view.result.slots)).toEqual(['head', 'neck', 'cape', 'body', 'legs', 'weapon', 'shield', 'ammo', 'hands', 'feet', 'ring', 'special']);
+    expect(titles).toEqual(['Head', 'Neck', 'Cape', 'Body', 'Legs', 'Weapon', 'Shield', 'Ammunition', 'Hands', 'Feet', 'Ring', 'Special attack']);
+    // Nothing is picked here, so nothing can be expanded or marked as not usable.
+    expect(draw(view)).not.toMatch(/setup-toggle|setup-unusable|setup-slots/);
+  });
+
+  it('names a list it has no label for by its key', () => {
+    const view = setupView('recommended');
+    view.result.slots = { twoHanded: view.result.slots.weapon, pocket: view.result.slots.ring };
+
+    expect(recLists(draw(view)).map((list) => list.match(/^<h4 class="setup-sub">([^<]*)<\/h4>/)[1])).toEqual(['Two-handed weapon', 'pocket']);
+  });
+
+  it('shows every row of a list with the number the wiki gives it', () => {
+    const view = setupView('recommended');
+    // The wiki numbers rows, and a list can skip a number.
+    view.result.slots.hands.rows[1].row = 5;
+    const markup = draw(view);
+
+    expect([...recListOf(markup, 'Body').matchAll(/<li class="rec-row[^"]*" value="(\d+)">/g)].map((match) => match[1])).toEqual(['1', '2', '3', '4', '5']);
+    expect([...recListOf(markup, 'Hands').matchAll(/<li class="rec-row[^"]*" value="(\d+)">/g)].map((match) => match[1])).toEqual(['1', '5']);
+  });
+
+  it('ticks equal the owned alternatives', () => {
+    const view = setupView('recommended');
+    const markup = draw(view);
+    const all = altsOf(view.result.slots);
+    const owned = all.filter((entry) => entry.owned);
+    const lists = recLists(markup).join('\n');
+
+    expect(owned.length).toBeGreaterThan(5);
+    expect(count(lists, '<span class="rec-alt')).toBe(all.length);
+    expect(count(lists, '<span class="rec-alt rec-alt-owned">')).toBe(owned.length);
+    expect(count(lists, '<span class="tick" role="img" aria-label="found">')).toBe(owned.length);
+    // Each tick stands behind the name of what was found.
+    for (const entry of owned) {
+      expect(lists).toContain(`<span class="rec-name">${escapeHtml(entry.ref.wikiName)}</span><span class="tick" role="img" aria-label="found">`);
+    }
+    expect(lists).toContain('<span class="rec-name">Rune crossbow</span><span class="tick"');
+    expect(lists).not.toContain('<span class="rec-name">Dragon hunter crossbow</span><span class="tick"');
+  });
+
+  it('names the found item where it is not the one the wiki names', () => {
+    const view = setupView('recommended');
+    view.result.slots.body.rows[0].parts[0].tiers[0].alts[0] = alt('Barrows platebody', { ref: { ...item('Barrows platebody'), kind: 'group' }, owned: true, ownedId: 4720, ownedName: "Dharok's platebody" });
+
+    expect(recListOf(draw(view), 'Body')).toContain(
+      '<span class="rec-name">Barrows platebody</span><span class="tick" role="img" aria-label="found">&#10003;</span><span class="rec-as">Dharok&#39;s platebody</span>',
+    );
+  });
+
+  it('the first owned row is highlighted', () => {
+    const view = setupView('recommended');
+    const markup = draw(view);
+    const highlighted = (title) => [...recListOf(markup, title).matchAll(/<li class="rec-row rec-row-first" value="(\d+)">/g)].map((match) => Number(match[1]));
+
+    expect(view.result.slots.body.firstOwned).toEqual({ row: 4, tier: 1 });
+    expect(highlighted('Body')).toEqual([4]);
+    expect(highlighted('Weapon')).toEqual([2]);
+    expect(highlighted('Neck')).toEqual([1]);
+    // Nothing of the head list was found.
+    expect(view.result.slots.head.firstOwned).toBeNull();
+    expect(highlighted('Head')).toEqual([]);
+    expect(count(markup, 'rec-row-first')).toBe(Object.values(view.result.slots).filter((slot) => slot.firstOwned !== null).length);
+  });
+
+  it('a price for a missing item, "untradeable" for one without', () => {
+    const view = setupView('recommended');
+    const head = recListOf(draw(view), 'Head');
+    const body = recListOf(draw(view), 'Body');
+    const [mask, voidHelm] = view.result.slots.head.rows[0].parts[0].tiers[0].alts;
+
+    expect(mask).toMatchObject({ ref: { wikiName: 'Masori mask (f)' }, owned: false, price: 17656014.5 });
+    expect(voidHelm).toMatchObject({ ref: { wikiName: 'Void ranger helm' }, owned: false, price: null, tradeable: false });
+    // 17,656,014.5 gp in three significant digits.
+    expect(head).toContain('<span class="rec-name">Masori mask (f)</span><span class="rec-price">about 17.7M</span>');
+    expect(head).toContain('<span class="rec-name">Void ranger helm</span><span class="rec-price">untradeable</span>');
+    // A group has no price of its own, and what was found needs none.
+    expect(head).toMatch(/<span class="rec-name">Blessed coif<\/span><\/span>/);
+    expect(body).toMatch(/<span class="rec-name">Karil&#39;s leathertop<\/span><span class="tick"[^>]*>&#10003;<\/span><\/span>/);
+    // Never 0, and never a dash where a price is not known.
+    expect(draw(view)).not.toMatch(new RegExp(`about 0|about ${String.fromCharCode(0x2014)}`));
+  });
+
+  // R19: a price that is missing is not a price of nothing.
+  it.each([[0], [null], [undefined], [Number.NaN], [-5], ['1250000']])('shows no price for a price of %j', (price) => {
+    const view = setupView('recommended');
+    view.result.slots.cape.rows = [{ row: 1, text: null, lead: null, parts: [{ tiers: [{ alts: [alt('Fire cape', { price }), alt('Infernal cape', { price, tradeable: false })] }] }] }];
+    const cape = recListOf(draw(view), 'Cape');
+
+    expect(cape).toMatch(/<span class="rec-name">Fire cape<\/span><\/span>/);
+    expect(cape).toContain('<span class="rec-name">Infernal cape</span><span class="rec-price">untradeable</span>');
+    expect(cape).not.toContain('about');
+  });
+
+  it('says nothing of an item that was found, even when it cannot be traded', () => {
+    const view = setupView('recommended');
+    const [salve] = view.result.slots.neck.rows[0].parts[0].tiers[0].alts;
+
+    expect(salve).toMatchObject({ ref: { wikiName: 'Salve amulet(ei)' }, owned: true, tradeable: false });
+    expect(recListOf(draw(view), 'Neck')).not.toContain('untradeable');
+  });
+
+  it('conditions show their status', () => {
+    const view = setupView('recommended');
+    view.result.slots.ring.rows[0].parts[0].tiers[0].alts[0].conditions = [
+      { text: 'on task', status: 'unknown' },
+      { text: 'with the listed weapon', status: null },
+    ];
+    const markup = draw(view);
+
+    expect(recListOf(markup, 'Head')).toContain('<span class="rec-cond">full Void Knight set: no</span>');
+    expect(recListOf(markup, 'Neck')).toContain('<span class="rec-cond">against undead monsters: yes</span>');
+    expect(recListOf(markup, 'Ring')).toContain('<span class="rec-cond">on task: not known</span><span class="rec-cond">with the listed weapon</span>');
+  });
+
+  it('shows every wiki note in full', () => {
+    const markup = draw(setupView('recommended'));
+
+    expect(recListOf(markup, 'Head')).toContain('<span class="rec-note">Only use with the full set of Void knight armour.</span>');
+    expect(recListOf(markup, 'Weapon')).toContain(
+      '<span class="rec-note">Only with crystal armour.</span><span class="rec-note">Loses some anti-fire protection. You must pray protect from magic.</span>' +
+        '<span class="rec-note">Cannot safely attack during the acid phase</span>',
+    );
+  });
+
+  it('lays a row out as the wiki does: "+" between parts, ">" between tiers, "/" between alternatives', () => {
+    const view = setupView('recommended');
+    view.result.slots.cape.rows = [{
+      row: 1,
+      text: null,
+      lead: 'Any of',
+      parts: [
+        { tiers: [{ alts: [alt('A'), alt('B')] }, { alts: [alt('C')] }] },
+        { tiers: [{ alts: [alt('D')] }] },
+      ],
+    }];
+    const row = recListOf(draw(view), 'Cape');
+    const order = [...row.matchAll(/<span class="rec-(?:name|sep|lead)">([^<]*)<\/span>/g)].map((match) => match[1]);
+
+    expect(order).toEqual(['Any of', 'A', '/', 'B', '&gt;', 'C', '+', 'D']);
+    // The real ammunition list: bolts to switch between.
+    const ammo = recListOf(draw(setupView('recommended')), 'Ammunition');
+    expect([...ammo.matchAll(/<span class="rec-(?:name|sep)">([^<]*)<\/span>/g)].map((match) => match[1])).toEqual([
+      'Ruby dragon bolts (e)', '+', 'Diamond dragon bolts (e)', 'Ruby bolts (e)', '+', 'Diamond bolts (e)',
+    ]);
+  });
+
+  it('shows a row without an item as the wiki writes it', () => {
+    const view = setupView('recommended');
+    view.result.slots.shield.rows.push({ row: 3, text: 'None', lead: null, parts: [] });
+    const shield = recListOf(draw(view), 'Shield');
+
+    expect(shield).toContain('<li class="rec-row" value="3"><span class="rec-text">None</span></li>');
+  });
+
+  it('Recommended shows no total', () => {
+    for (const kind of ['recommended', 'bankUnknownRecommended']) {
+      const markup = draw(setupView(kind));
+
+      expect(markup, kind).not.toMatch(/total|sum|set price/i);
+    }
+  });
+
+  it('shows the example loadouts and the inventory of the variant, without a substitute', () => {
+    const view = setupView('recommended');
+    const markup = draw(view);
+
+    expect(blockOf(markup, 'Wiki example: Ranged (crossbow)')).toContain('<span class="setup-item-name">Dragon hunter crossbow</span>');
+    expect(count(blockOf(markup, 'Inventory'), '<div class="inv-cell')).toBe(28);
+    expect(view.result.inventories[0].cells.some((entry) => entry.status === 'substitute')).toBe(false);
+    expect(markup).not.toContain('inv-substitute');
+  });
+});
+
+// Every `<img` of a piece of markup is an item icon of the wiki, and no tag carries a handler.
+function expectNoForeignTag(markup) {
+  for (const [tag] of markup.matchAll(/<img\b[^>]*>/g)) {
+    expect(tag).toMatch(/^<img class="item-icon" src="https:\/\/oldschool\.runescape\.wiki\/images\/[^"]*" alt="[^"]*" width="36" height="32" loading="lazy">$/);
+  }
+  for (const [tag] of markup.matchAll(/<[a-z][^>]*>/g)) {
+    // Without the values: a handler would stand between them, as an attribute of its own.
+    expect(tag.replace(/"[^"]*"/g, '""')).not.toMatch(/\son[a-z]+\s*=/i);
+  }
+}
+
+// The panel for every sample, in every state that brings another part of it on screen.
+let drawn = null;
+function everyMarkup() {
+  drawn ??= drawEverything();
+  return drawn;
+}
+
+function drawEverything() {
+  const states = [
+    {},
+    { expanded: Object.fromEntries(WORN_SLOTS.map((slot) => [slot, true])), onTask: true },
+    { inventoryTab: 1 },
+  ];
+  const twoInventories = setupView('bank');
+  twoInventories.result.inventories.push(structuredClone(twoInventories.result.inventories[0]));
+  const views = [
+    ...SETUP_KINDS.map((kind) => setupView(kind)),
+    twoInventories,
+    setupViewFor('zulrah', { onTask: 'unknown' }),
+    setupViewFor('zulrah', { onTask: true, bank: 'late' }),
+    setupViewFor('yama'),
+    setupViewFor('kril-tsutsaroth', { bank: 'edge' }),
+    setupViewFor('zulrah', { mode: 'recommended', bank: 'late' }),
+  ];
+  return views.flatMap((view) => states.map((state) => draw(view, state)));
+}

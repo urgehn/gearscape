@@ -1,0 +1,20 @@
+// The wiki datasets by the names the app shows for them: in the table of the Settings view,
+// and wherever a view says that a dataset has not been downloaded yet.
+
+const DATASET_LABELS = {
+  mapping: 'Item list',
+  prices: 'Grand Exchange prices',
+  equipment: 'Equipment',
+  aliases: 'Item variants',
+  'gear-tables': 'Wiki gear tables',
+  'item-index': 'Item names',
+  monsters: 'Monsters',
+  'boss-pages': 'Boss requirements',
+  'money-making': 'Money making guides',
+  'combat-achievements': 'Combat Achievements',
+};
+
+// → the label of a dataset; a dataset without one is shown by its own name.
+export function datasetLabel(name) {
+  return Object.hasOwn(DATASET_LABELS, name) ? DATASET_LABELS[name] : String(name);
+}

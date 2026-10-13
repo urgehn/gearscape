@@ -1,0 +1,347 @@
+// Setup panel: one setup of an activity, as the main process sends it (a SetupView). From top
+// to bottom: the switch between "From my bank" and "Recommended (wiki)", the strip of the
+// wiki's setups, what stops the setup, the notes above the slots, the slots, what to carry,
+// the wiki's example loadouts, the inventory, and the other inventories of the wiki page.
+//
+// The panel only lays out. Every sentence about the account is a reason of the catalogue;
+// what the panel writes itself are headings, labels of controls and notices about the app's
+// own data. Its buttons name actions that the hosting view defines.
+import '../styles/blocks.css';
+import '../styles/setup.css';
+import { FILE_DATED_SOURCES } from '../../shared/account.js';
+import { formatDay, formatGp, formatNumber } from '../../shared/format.js';
+import { WORN_SLOTS } from '../../shared/setup/gearCell.js';
+import { datasetLabel } from '../datasetLabels.js';
+import { html } from '../html.js';
+import { freshnessChip } from './freshnessChip.js';
+import { inventoryGrid } from './inventoryGrid.js';
+import { itemIcon } from './itemIcon.js';
+import { reasonLine, reasonList } from './reasonLine.js';
+
+const WIKI_PAGES = 'https://oldschool.runescape.wiki/w/';
+
+const MODES = [['bank', 'From my bank'], ['recommended', 'Recommended (wiki)']];
+
+// The lists of a gear table and the slots an item is worn in, as headings.
+const SLOT_LABELS = {
+  weapon: 'Weapon',
+  twoHanded: 'Two-handed weapon',
+  shield: 'Shield',
+  head: 'Head',
+  cape: 'Cape',
+  neck: 'Neck',
+  ammo: 'Ammunition',
+  body: 'Body',
+  legs: 'Legs',
+  hands: 'Hands',
+  feet: 'Feet',
+  ring: 'Ring',
+  special: 'Special attack',
+};
+
+const NO_DATA_TEXT =
+  'Setup data from the OSRS Wiki is not available yet. Check the connection, then use Refresh data under Settings.';
+const TO_RECOMMENDED = "Show the wiki's recommendation";
+const ON_TASK_SWITCH = 'I am on a Slayer task for this boss';
+const CANT_USE = "I can't use this";
+
+// A row shows at most this many of the items that were passed over (amendment 16.3).
+const SKIPPED_SHOWN = 3;
+// The notes that speak of the wiki page. They stand last and take the place of the source line.
+const PAGE_NOTES = ['CROSSCHECK_MISMATCH', 'PAGE_STALE'];
+const TASK_NOTES = ['ON_TASK', 'ON_TASK_UNKNOWN'];
+// How the answer of a condition is worded. A condition without an answer is shown by its text.
+const CONDITION_ANSWERS = { met: 'yes', unmet: 'no', unknown: 'not known' };
+
+const TICK = html`<span class="tick" role="img" aria-label="found">&#10003;</span>`;
+// Holds the place of an icon in a slot that is empty.
+const NO_ICON = html`<span class="item-icon item-icon-none"></span>`;
+
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const isRecord = (value) => value !== null && typeof value === 'object';
+const isText = (value) => typeof value === 'string' && value !== '';
+const pressed = (yes) => (yes ? 'true' : 'false');
+const slotLabel = (slot) => (Object.hasOwn(SLOT_LABELS, slot) ? SLOT_LABELS[slot] : String(slot));
+const iconOf = (ref) => itemIcon({ name: ref?.wikiName, image: ref?.image });
+
+// → the address of a wiki page: its title with underscores for spaces, each part of the path
+// percent-encoded; null for a title that is none. Whatever the title holds, the address stays
+// on the wiki.
+export function wikiPageUrl(title) {
+  if (!isText(title)) return null;
+  return WIKI_PAGES + title.replaceAll(' ', '_').split('/').map(encodeURIComponent).join('/');
+}
+
+// The place of a variant in the strip (D36): gear tables, then special-purpose ones, then
+// those the account is known not to meet a requirement of, then the wiki's examples. A
+// requirement that is not known moves nothing.
+function stripGroup(variant) {
+  if (variant?.kind === 'example') return 3;
+  if (listOf(variant?.requires).some((entry) => entry?.status === 'unmet')) return 2;
+  return variant?.special === true ? 1 : 0;
+}
+
+// variants: [VariantSummary] in wiki order. → the same summaries in the order of the strip,
+// as a new list; inside a group the wiki's order stays.
+export function stripOrder(variants) {
+  const summaries = listOf(variants);
+  return [0, 1, 2, 3].flatMap((group) => summaries.filter((variant) => stripGroup(variant) === group));
+}
+
+function modeSwitch(current) {
+  return html`<div class="setup-modes" role="group" aria-label="Setup mode">${MODES.map(
+    ([mode, label]) =>
+      html`<button type="button" class="setup-seg" data-action="setup-mode" data-mode="${mode}" aria-pressed="${pressed(mode === current)}">${label}</button>`,
+  )}</div>`;
+}
+
+function variantButton(variant, chosenId) {
+  const { label, style } = variant;
+  // The style only where it says more than the label does.
+  const styled = isText(style) && style.toLowerCase() !== String(label).toLowerCase();
+  const covered = Number.isInteger(variant.filled) && Number.isInteger(variant.listed);
+  return html`<button type="button" class="setup-variant" data-action="setup-variant" data-variant="${variant.id}" aria-pressed="${pressed(variant.id === chosenId)}"><span class="setup-variant-label">${label}</span>${
+    styled ? html`<span class="setup-variant-style">${style}</span>` : ''
+  }${covered ? html`<span class="setup-variant-cover">${variant.filled} of ${variant.listed} slots</span>` : ''}${
+    // "default" is the variant that opens while the user has chosen none.
+    variant.isDefault === true ? html`<span class="badge badge-gold">default</span>` : ''
+  }${variant.special === true ? html`<span class="badge badge-purple">special purpose</span>` : ''}${
+    listOf(variant.requires)
+      .filter((entry) => entry?.status === 'unmet')
+      .map((entry) => html`<span class="badge badge-orange">needs ${entry.text}</span>`)
+  }${variant.kind === 'example' ? html`<span class="badge badge-muted">wiki example</span>` : ''}</button>`;
+}
+
+function variantStrip(view) {
+  const variants = stripOrder(view.variants).filter(isRecord);
+  if (variants.length === 0) return '';
+  return html`<div class="setup-strip" role="group" aria-label="Wiki setups">${variants.map((variant) => variantButton(variant, view.chosen?.variantId))}</div>`;
+}
+
+// What stops the setup. With an unknown bank, the way to the view that needs none.
+function blockersOf(result, now) {
+  const blockers = listOf(result.blockers);
+  if (blockers.length === 0) return '';
+  const bankUnknown = result.mode === 'bank' && blockers.some((entry) => entry?.code === 'BANK_UNKNOWN');
+  return html`<div class="setup-blockers">${blockers.map((entry) => reasonLine(entry, now))}${
+    bankUnknown
+      ? html`<button type="button" class="btn btn-sm" data-action="setup-mode" data-mode="recommended">${TO_RECOMMENDED}</button>`
+      : ''
+  }</div>`;
+}
+
+// "From the wiki page …": the page the chosen variant stands on, and the day it was last read.
+function sourceLine(view) {
+  const summary = listOf(view.variants).find((variant) => variant?.id === view.chosen?.variantId);
+  const url = wikiPageUrl(summary?.page);
+  if (url === null) return '';
+  const page = listOf(view.activity?.pages).find((entry) => entry?.title === summary.page);
+  return html`<button type="button" class="link" data-action="open-external" data-url="${url}">From the wiki page ${summary.page}, tab ${summary.label}${
+    Number.isFinite(page?.checkedAt) ? `, read ${formatDay(page.checkedAt)}` : ''
+  }</button>`;
+}
+
+// The lines above the slots (amendment 16.6): the reason of the variant, then the notes in
+// the order the main process sends them. Nothing is sorted here. Three things are added at
+// fixed places: the on-task switch, the freshness chip of a bank that has no time of
+// capture, and the source line.
+function notesOf(view, state) {
+  const { result } = view;
+  const { now } = state;
+  const context = isRecord(result.context) ? result.context : {};
+  const notes = listOf(result.notes);
+  const codes = notes.map((note) => note?.code);
+
+  // Next to the line about the task; without one, where it would stand: behind what the
+  // setup needs. An account that is on a task of its own has nothing to switch.
+  const taskAt = codes.findIndex((code) => TASK_NOTES.includes(code));
+  const afterNeeds = codes.findIndex((code) => code !== 'VARIANT_REQUIRES');
+  const switchAt = taskAt !== -1 ? taskAt + 1 : afterNeeds === -1 ? notes.length : afterNeeds;
+  const switchedOn = state.onTask === true;
+  const taskSwitch = context.onTask !== true || switchedOn
+    ? html`<button type="button" class="setup-seg" data-action="setup-on-task" aria-pressed="${pressed(switchedOn)}">${ON_TASK_SWITCH}</button>`
+    : '';
+
+  // Where BANK_AGE would stand. For a file-dated bank the time is when the value last
+  // changed, which is how the chip words it; the catalogue's sentence would call it an age.
+  const pageAt = codes.findIndex((code) => PAGE_NOTES.includes(code));
+  const chipAt = pageAt === -1 ? notes.length : pageAt;
+  const chip = context.bankKnown === true && FILE_DATED_SOURCES.includes(context.bankSource)
+    ? freshnessChip({ label: 'Bank', source: context.bankSource, at: context.bankAt }, now)
+    : '';
+
+  const lines = [];
+  for (let i = 0; i <= notes.length; i += 1) {
+    if (i === switchAt) lines.push(taskSwitch);
+    if (i === chipAt) lines.push(chip);
+    if (i < notes.length) lines.push(reasonLine(notes[i], now));
+  }
+  return html`<div class="setup-notes">${reasonLine(result.variantReason, now)}${lines}${pageAt === -1 ? sourceLine(view) : ''}</div>`;
+}
+
+// One item of a list under the slots: the slot it is worn in (where that is said), its icon
+// and wiki name, the amount of a stack, and a tick when it was found.
+function itemLine(ref, { slot = null, qty = null, owned = false } = {}) {
+  return html`<li class="setup-item">${slot === null ? '' : html`<span class="setup-item-slot">${slotLabel(slot)}</span>`}${iconOf(ref)}<span class="setup-item-name">${
+    ref?.wikiName ?? ''
+  }</span>${Number.isInteger(qty) ? html`<span class="setup-item-qty">${formatNumber(qty)}</span>` : ''}${owned === true ? TICK : ''}</li>`;
+}
+
+// What an expanded row shows, in the order of amendment 16.3.
+function slotMore(slotResult, now) {
+  const { pick, alternative } = slotResult;
+  const skipped = listOf(slotResult.skipped).slice(0, SKIPPED_SHOWN);
+  const switches = listOf(slotResult.switches);
+  return html`<div class="setup-slot-more">${reasonList(slotResult.details, now)}${
+    skipped.length === 0 ? '' : html`<div class="setup-sub">Passed over</div>${skipped.map((entry) => reasonLine(entry?.reason, now))}`
+  }${isRecord(alternative) ? html`<div class="setup-sub">Alternative</div>${reasonLine(alternative.reason, now)}` : ''}${
+    switches.length === 0
+      ? ''
+      : html`<div class="setup-sub">Switch items</div><ul class="setup-items">${switches.map((entry) => itemLine(entry?.ref, { owned: entry?.owned }))}</ul>`
+  }${
+    // Marks the copy that was found, so the next setup is built without it.
+    isRecord(pick) && Number.isInteger(pick.ownedId)
+      ? html`<button type="button" class="btn btn-sm" data-action="setup-unusable" data-item="${pick.ownedId}">${CANT_USE}</button>`
+      : ''
+  }</div>`;
+}
+
+// slot: a worn slot. slotResult: its SlotBank. state: the panel's state; read are now and
+// expanded. → markup of one row of bank mode, with the id 'setup-slot-<slot>': the icon, the
+// item or "Empty", the one reason why, and every warning. Expanded, what is behind the choice.
+export function slotRow(slot, slotResult, state) {
+  if (!isRecord(slotResult)) return '';
+  const { now, expanded } = isRecord(state) ? state : {};
+  const { pick } = slotResult;
+  const open = isRecord(expanded) && Object.hasOwn(expanded, slot) && expanded[slot] === true;
+  return html`<div class="setup-slot" id="setup-slot-${slot}"><div class="setup-slot-main"><div class="setup-slot-name">${slotLabel(slot)}</div>${
+    isRecord(pick) ? itemIcon(pick) : NO_ICON
+  }<div class="setup-slot-body">${
+    isRecord(pick) ? html`<div class="setup-slot-item">${pick.name}</div>` : html`<div class="setup-slot-item setup-slot-empty">Empty</div>`
+  }${reasonLine(slotResult.reason, now)}${listOf(slotResult.warnings).map((warning) => reasonLine(warning, now))}</div><button type="button" class="btn btn-sm" data-action="setup-toggle" data-slot="${slot}" aria-expanded="${pressed(open)}">${
+    open ? 'Hide' : 'Details'
+  }</button></div>${open ? slotMore(slotResult, now) : ''}</div>`;
+}
+
+const separator = (sign) => html`<span class="rec-sep">${sign}</span>`;
+const joined = (items, sign) => items.flatMap((entry, i) => (i === 0 ? [entry] : [separator(sign), entry]));
+
+function conditionText(condition) {
+  const answer = Object.hasOwn(CONDITION_ANSWERS, condition?.status) ? CONDITION_ANSWERS[condition.status] : null;
+  return answer === null ? condition?.text ?? '' : `${condition.text}: ${answer}`;
+}
+
+// One alternative of a wiki row: icon and wiki name; a tick when it was found, with the name
+// of what was found where that is another; for one that was not found its price, or that it
+// cannot be traded; every wiki note in full; and the answer to each condition.
+function alternative(alt) {
+  const owned = alt?.owned === true;
+  // A price that is not known is not shown at all, never as 0.
+  const priced = Number.isFinite(alt?.price) && alt.price > 0;
+  const price = owned ? '' : priced ? `about ${formatGp(alt.price)}` : alt?.tradeable === false ? 'untradeable' : '';
+  return html`<span class="rec-alt${owned ? ' rec-alt-owned' : ''}">${iconOf(alt?.ref)}<span class="rec-name">${alt?.ref?.wikiName ?? ''}</span>${
+    owned ? html`${TICK}${isText(alt.ownedName) ? html`<span class="rec-as">${alt.ownedName}</span>` : ''}` : ''
+  }${price === '' ? '' : html`<span class="rec-price">${price}</span>`}${listOf(alt?.notes).map((note) => html`<span class="rec-note">${note}</span>`)}${
+    listOf(alt?.conditions).map((condition) => html`<span class="rec-cond">${conditionText(condition)}</span>`)
+  }</span>`;
+}
+
+// One list of the wiki's gear table, as the wiki writes it: "+" between what is used
+// together, ">" between what is preferred, "/" between what is equal. Nothing is added up.
+function recommendedList(slot, list) {
+  const first = list?.firstOwned?.row ?? null;
+  return html`<section class="rec-list"><h4 class="setup-sub">${slotLabel(slot)}</h4><ol class="rec-rows">${listOf(list?.rows).map((row) => {
+    const parts = listOf(row?.parts).map((part) => joined(listOf(part?.tiers).map((tier) => joined(listOf(tier?.alts).map(alternative), '/')), '>'));
+    return html`<li class="rec-row${first !== null && row?.row === first ? ' rec-row-first' : ''}" value="${row?.row}">${
+      isText(row?.lead) ? html`<span class="rec-lead">${row.lead}</span>` : ''
+    }${parts.length === 0 ? html`<span class="rec-text">${row?.text ?? ''}</span>` : joined(parts, '+')}</li>`;
+  })}</ol></section>`;
+}
+
+// The slots of a result: the rows of bank mode in slot order, or the wiki's lists in the
+// order of the table. Nothing for an example loadout, and in bank mode with an unknown bank.
+function slotsOf(result, state) {
+  const slots = isRecord(result.slots) ? result.slots : {};
+  if (result.mode === 'recommended') {
+    const lists = Object.entries(slots);
+    return lists.length === 0 ? '' : html`<div class="setup-rec">${lists.map(([slot, list]) => recommendedList(slot, list))}</div>`;
+  }
+  const worn = WORN_SLOTS.filter((slot) => Object.hasOwn(slots, slot));
+  return worn.length === 0 ? '' : html`<div class="setup-slots">${worn.map((slot) => slotRow(slot, slots[slot], state))}</div>`;
+}
+
+const block = (title, content) => html`<div class="setup-block"><div class="setup-sub">${title}</div>${content}</div>`;
+
+// The special-attack weapons that were found: carried, not worn.
+function carryBlock(result) {
+  const special = listOf(result.special);
+  if (result.mode !== 'bank' || special.length === 0) return '';
+  return block('Carry', html`<ul class="setup-items">${special.map((entry) => itemLine(entry?.ref, { owned: entry?.owned }))}</ul>`);
+}
+
+function loadoutBlock(loadout) {
+  const worn = isRecord(loadout?.worn) ? loadout.worn : {};
+  // In slot order; a slot the app has no place for comes after them.
+  const slots = [...WORN_SLOTS.filter((slot) => Object.hasOwn(worn, slot)), ...Object.keys(worn).filter((slot) => !WORN_SLOTS.includes(slot))];
+  return block(
+    `Wiki example: ${loadout?.label ?? ''}`,
+    html`<ul class="setup-items">${slots.map((slot) => itemLine(worn[slot]?.ref, { slot, qty: worn[slot]?.qty, owned: worn[slot]?.owned }))}</ul>`,
+  );
+}
+
+// The wiki inventories of the variant: the first, with a tab for each when it has several.
+function inventoryBlock(inventories, state) {
+  if (inventories.length === 0) return '';
+  const { inventoryTab } = state;
+  const tab = Number.isInteger(inventoryTab) && inventoryTab >= 0 && inventoryTab < inventories.length ? inventoryTab : 0;
+  return block('Inventory', html`${
+    inventories.length > 1
+      ? html`<div class="setup-tabs">${inventories.map(
+          (inventory, i) =>
+            html`<button type="button" class="setup-seg" data-action="setup-inventory" data-index="${i}" aria-pressed="${pressed(i === tab)}">${inventory?.label ?? ''}</button>`,
+        )}</div>`
+      : html`<div class="setup-label">${inventories[0]?.label ?? ''}</div>`
+  }${inventoryGrid(inventories[tab], state.now)}`);
+}
+
+function extrasBlock(extras, now) {
+  if (extras.length === 0) return '';
+  return block(
+    'Other wiki setups on this page',
+    extras.map((extra) => html`<div class="setup-label">${extra?.label ?? ''}</div>${inventoryGrid(extra, now)}`),
+  );
+}
+
+// view: a SetupView. state: { now, expanded?: { [slot]: boolean }, inventoryTab?: int,
+// onTask?: boolean }: the panel's own state, which the hosting view derives from its own.
+// → markup; nothing for a view that is none.
+export function setupPanel(view, state) {
+  if (!isRecord(view)) return '';
+  const panelState = isRecord(state) ? state : {};
+  const { now } = panelState;
+  const { result } = view;
+  const missing = listOf(view.missing).map(datasetLabel).join(', ');
+
+  if (!isRecord(result)) {
+    return html`<div class="setup-panel">${modeSwitch(view.mode)}<div class="note-box">${NO_DATA_TEXT}${
+      missing === '' ? '' : ` Not downloaded yet: ${missing}.`
+    }</div></div>`;
+  }
+
+  return html`<div class="setup-panel">
+    ${modeSwitch(view.mode)}
+    ${variantStrip(view)}
+    ${blockersOf(result, now)}
+    ${
+      missing === ''
+        ? ''
+        : html`<div class="note-box">Some wiki data is not downloaded yet: ${missing}. Parts of this setup are shown as the wiki writes them.</div>`
+    }
+    ${notesOf(view, panelState)}
+    ${slotsOf(result, panelState)}
+    ${carryBlock(result)}
+    ${listOf(result.loadouts).map(loadoutBlock)}
+    ${inventoryBlock(listOf(result.inventories), panelState)}
+    ${extrasBlock(listOf(view.extras), now)}
+  </div>`;
+}
