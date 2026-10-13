@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { createHttp } from '../../../src/main/http.js';
+import { WikiError } from '../../../src/main/wiki/api.js';
 import { DEFAULT_LIMITS as BOSS_LIMITS, loadBossPages, loadCombatAchievements, loadMoneyMaking } from '../../../src/main/wiki/bossSources.js';
 import { EQUIPMENT_URLS } from '../../../src/main/wiki/equipment.js';
 import { DEFAULT_LIMITS as GEAR_LIMITS, loadGearTables } from '../../../src/main/wiki/gearTables.js';
@@ -221,6 +222,142 @@ describe('createDatasets: get', () => {
     expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 + MINUTE });
   });
 
+  it('doubles the pause after every failure in a row', async () => {
+    // A dataset of the wiki's API: up to nine requests and several megabytes for one try.
+    const load = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const { datasets, clock } = setup({ defs: { big: { ttlMs: DAY, load } } });
+    const at = async (minutes) => {
+      clock.now = T0 + minutes * MINUTE;
+      await datasets.get('big');
+      await settle();
+      return load.mock.calls.length;
+    };
+
+    expect(await at(0)).toBe(1);
+    // One minute after the first failure, two after the second, four after the third, eight
+    // after the fourth: tries at 0, 1, 3, 7 and 15 minutes.
+    expect(await at(1) - 0).toBe(2);
+    expect(await at(2.99)).toBe(2);
+    expect(await at(3)).toBe(3);
+    expect(await at(6.99)).toBe(3);
+    expect(await at(7)).toBe(4);
+    expect(await at(14.99)).toBe(4);
+    expect(await at(15)).toBe(5);
+  });
+
+  it('a view that asks every 20 seconds starts 4 downloads in ten minutes, not 10', async () => {
+    const load = vi.fn(async () => {
+      throw new Error('Could not reach oldschool.runescape.wiki');
+    });
+    const { datasets, clock } = setup({ defs: { big: { ttlMs: DAY, load } } });
+
+    // The sync polls every 20 s, and every account-changed event makes the views ask again.
+    for (let second = 0; second <= 600; second += 20) {
+      clock.now = T0 + second * 1000;
+      await datasets.get('big');
+      await settle();
+    }
+    // At 0, 1, 3 and 7 minutes. With a pause of one minute each time it would be 10.
+    expect(load).toHaveBeenCalledTimes(4);
+
+    // And over a whole day of the app standing open: the pauses grow to four hours and stay
+    // there. 0, 1, 3, 7, 15, 31, 63, 127 minutes (8 tries), then every 240 minutes.
+    for (let second = 620; second <= 24 * 3600; second += 20) {
+      clock.now = T0 + second * 1000;
+      await datasets.get('big');
+      await settle();
+    }
+    // 127 + 240·k minutes below 1440: k = 0 … 5, so 8 + 5 = 13 tries.
+    expect(load).toHaveBeenCalledTimes(13);
+  });
+
+  it('waits an hour after an answer the wiki gave and the loader refused', async () => {
+    // Asking again cannot change such an answer: a renamed item anchor, a count under its
+    // minimum, an error field. The loader has by then downloaded everything once.
+    for (const kind of ['invalid', 'refused']) {
+      const load = vi.fn(async () => {
+        throw new WikiError('oldschool.runescape.wiki sent too few rows', kind);
+      });
+      const { datasets, clock } = setup({ defs: { big: { ttlMs: DAY, load } } });
+      for (let second = 0; second < 3600; second += 20) {
+        clock.now = T0 + second * 1000;
+        await datasets.get('big');
+        await settle();
+      }
+      expect(load, kind).toHaveBeenCalledTimes(1);
+      expect(datasets.status()[0].error, kind).toBe('oldschool.runescape.wiki sent too few rows');
+
+      clock.now = T0 + 60 * MINUTE;
+      await datasets.get('big');
+      await settle();
+      expect(load, kind).toHaveBeenCalledTimes(2);
+      // The next pause is the longer of the two rules: still an hour (the doubling gives 2 minutes).
+      clock.now = T0 + 119 * MINUTE;
+      await datasets.get('big');
+      await settle();
+      expect(load, kind).toHaveBeenCalledTimes(2);
+      clock.now = T0 + 120 * MINUTE;
+      await datasets.get('big');
+      await settle();
+      expect(load, kind).toHaveBeenCalledTimes(3);
+    }
+  });
+
+  it('starts the pauses again at one minute after a download that worked', async () => {
+    const load = vi.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce('big-1')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue('big-2');
+    const { datasets, clock } = setup({ defs: { big: { ttlMs: 10 * MINUTE, load } } });
+    const at = async (minutes) => {
+      clock.now = T0 + minutes * MINUTE;
+      const entry = await datasets.get('big');
+      await settle();
+      return [load.mock.calls.length, entry?.value ?? null];
+    };
+
+    expect(await at(0)).toEqual([1, null]);
+    expect(await at(1)).toEqual([2, null]);
+    // Two minutes after the second failure the third try works.
+    expect(await at(3)).toEqual([3, 'big-1']);
+    // Ten minutes later the copy is past its ttl; the refresh fails, and the next try comes
+    // after one minute, not after four.
+    expect(await at(13)).toEqual([4, 'big-1']);
+    expect(await at(13.99)).toEqual([4, 'big-1']);
+    expect((await at(14))[0]).toBe(5);
+    expect(await at(14.01)).toEqual([5, 'big-2']);
+  });
+
+  it('never pauses longer than four hours, nor longer than a copy of the dataset stays fresh', async () => {
+    const failing = () => vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const defs = { big: { ttlMs: 7 * DAY, load: failing() }, prices: { ttlMs: 5 * MINUTE, load: failing() } };
+    const { datasets, clock } = setup({ defs });
+    const triedAt = { big: [], prices: [] };
+    // Asked every 20 seconds for three days.
+    for (let second = 0; second <= 3 * 24 * 3600; second += 20) {
+      clock.now = T0 + second * 1000;
+      for (const name of ['big', 'prices']) {
+        const before = defs[name].load.mock.calls.length;
+        await datasets.get(name);
+        if (defs[name].load.mock.calls.length > before) triedAt[name].push(second / 60);
+      }
+    }
+    const gaps = (times) => times.slice(1).map((time, i) => time - times[i]);
+
+    // 1, 2, 4, … 128 minutes, then four hours each time.
+    expect(gaps(triedAt.big).slice(0, 8)).toEqual([1, 2, 4, 8, 16, 32, 64, 128]);
+    expect(new Set(gaps(triedAt.big).slice(8))).toEqual(new Set([240]));
+    // The prices are fresh for five minutes: 1, 2, 4, then every five minutes.
+    expect(gaps(triedAt.prices).slice(0, 3)).toEqual([1, 2, 4]);
+    expect(new Set(gaps(triedAt.prices).slice(3))).toEqual(new Set([5]));
+  });
+
   it('shares one load between concurrent calls', async () => {
     let release;
     const load = vi.fn(() => new Promise((resolve) => {
@@ -316,6 +453,30 @@ describe('createDatasets: refresh', () => {
     await datasets.refresh('alpha');
     expect(defs.alpha.load).toHaveBeenCalledTimes(2);
     expect(datasets.status()[0]).toEqual({ name: 'alpha', fetchedAt: T0, ttlMs: 1000, error: null, stale: false });
+  });
+
+  it('is the way past a long pause: "Refresh data" tries at once, also after a refused answer', async () => {
+    const load = vi.fn()
+      .mockRejectedValueOnce(new WikiError('oldschool.runescape.wiki sent too few rows', 'invalid'))
+      .mockRejectedValueOnce(new WikiError('oldschool.runescape.wiki sent too few rows', 'invalid'))
+      .mockResolvedValue('big-new');
+    const { datasets, clock } = setup({ defs: { big: { ttlMs: DAY, load } } });
+    await datasets.get('big');
+    clock.now = T0 + 5 * MINUTE;
+    await datasets.get('big');
+    expect(load).toHaveBeenCalledTimes(1);
+
+    // The user presses the button: a try, whatever the pause. It fails again, and get() goes
+    // on waiting, an hour from this failure.
+    await datasets.refresh('big');
+    expect(load).toHaveBeenCalledTimes(2);
+    clock.now = T0 + 64 * MINUTE;
+    await datasets.get('big');
+    expect(load).toHaveBeenCalledTimes(2);
+    // Pressed once more, it works; nothing is paused after that.
+    await datasets.refresh('big');
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(datasets.status()[0]).toMatchObject({ fetchedAt: T0 + 64 * MINUTE, error: null });
   });
 
   it('joins a download that get() has already started', async () => {

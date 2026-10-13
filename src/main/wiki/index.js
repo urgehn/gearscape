@@ -7,7 +7,7 @@
 // the last good copy, or null. A definition with client 'wiki' asks the wiki's own API and is
 // handed the client that sends one request at a time.
 
-import { loadFirstValid } from './api.js';
+import { WikiError, loadFirstValid } from './api.js';
 import { loadBossPages, loadCombatAchievements, loadMoneyMaking } from './bossSources.js';
 import { EQUIPMENT_URLS, validateAliases, validateEquipment } from './equipment.js';
 import { loadGearTables } from './gearTables.js';
@@ -16,13 +16,38 @@ import { loadMonsters } from './monsters.js';
 import { PRICES_BASE, parseLatest, parseMapping } from './prices.js';
 
 const MINUTE_MS = 60 * 1000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
 
 // After a failed download, get() answers with what it has (the last good copy,
-// or null) for this long before it tries again. Without it an offline app
+// or null) for a while before it tries again. Without that an offline app
 // would start a download every time a view asks for data, and a view with no
-// copy to show would wait for each of them. refresh() ignores it.
+// copy to show would wait for each of them. refresh() ignores the pause.
+//
+// The pause is one minute after the first failure and doubles with every
+// failure in a row, up to four hours: views ask on every account event, which
+// with RuneLite running is three times a minute, and one try of a wiki dataset
+// is up to nine requests and several megabytes. It is never longer than a copy
+// of the dataset stays fresh, so the prices are tried every five minutes at
+// the least.
 const RETRY_AFTER_MS = MINUTE_MS;
+const MAX_RETRY_AFTER_MS = 4 * HOUR_MS;
+// An answer that arrived and was refused (too few rows, a page that does not
+// line up, an error field) is the same answer a minute later: such a failure
+// waits an hour at the least.
+const REJECTED_RETRY_AFTER_MS = HOUR_MS;
+
+// How long get() waits after the n-th failure in a row before it tries again.
+function pauseAfter(failures, ttlMs, rejected) {
+  const longest = Math.max(RETRY_AFTER_MS, Math.min(MAX_RETRY_AFTER_MS, ttlMs));
+  // Doubled in steps, so that a count of a thousand failures is no overflow.
+  let pause = RETRY_AFTER_MS;
+  for (let n = 1; n < failures && pause < longest; n += 1) pause *= 2;
+  return Math.max(Math.min(pause, longest), rejected ? REJECTED_RETRY_AFTER_MS : 0);
+}
+
+// The wiki answered and the answer cannot be used: asking again will not change it.
+const isRejected = (err) => err instanceof WikiError && (err.kind === 'invalid' || err.kind === 'refused');
 
 const messageOf = (err) => (err instanceof Error ? err.message : String(err));
 
@@ -59,10 +84,12 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
   // entry:    the newest good copy this session knows, { value, fetchedAt } or null
   // error:    message of the last failed attempt, cleared by a success
   // failedAt: when that attempt failed, for the retry pause
+  // failures: how many attempts failed in a row; a success sets it back to 0
+  // pauseMs:  how long get() waits after failedAt before it tries again
   // primed:   promise of the one read of the disk cache
   // loading:  promise of the download in flight, shared by concurrent callers
   const states = new Map(
-    names.map((name) => [name, { entry: null, error: null, failedAt: null, primed: null, loading: null }]),
+    names.map((name) => [name, { entry: null, error: null, failedAt: null, failures: 0, pauseMs: 0, primed: null, loading: null }]),
   );
 
   function stateOf(name) {
@@ -130,6 +157,8 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
     } catch (err) {
       state.error = messageOf(err);
       state.failedAt = now();
+      state.failures += 1;
+      state.pauseMs = pauseAfter(state.failures, defs[name].ttlMs, isRejected(err));
       announce();
       return;
     }
@@ -138,6 +167,8 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
     state.entry = { value, fetchedAt };
     state.error = null;
     state.failedAt = null;
+    state.failures = 0;
+    state.pauseMs = 0;
     try {
       await cache.set(name, value, fetchedAt);
     } catch (err) {
@@ -157,7 +188,7 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
   function isPausedAfterFailure(state) {
     if (state.failedAt === null) return false;
     const since = now() - state.failedAt;
-    return since >= 0 && since < RETRY_AFTER_MS;
+    return since >= 0 && since < state.pauseMs;
   }
 
   async function get(name) {

@@ -74,14 +74,19 @@ export async function bucketAll(http, select, { pageSize = 5000, maxPages = 8 } 
 }
 
 // The request of amendment 3.1 for at most 50 titles: the newest revision of each page, with
-// its text (content: true) or with its id and time only.
-export function pagesUrl(titles, { content }) {
+// its text (content: true) or with its id and time only. continuation: the `continue` object
+// of an answer the wiki cut off; its keys are sent along and ask for the rest of that answer.
+export function pagesUrl(titles, { content, continuation = null }) {
   if (titles.length === 0 || titles.length > TITLES_PER_REQUEST) {
     throw new RangeError(`pagesUrl: 1 to ${TITLES_PER_REQUEST} titles, got ${titles.length}`);
   }
   const props = content ? ['content', 'timestamp', 'ids'] : ['ids', 'timestamp'];
+  const more = Object.entries(isObject(continuation) ? continuation : {})
+    .filter(([, value]) => typeof value === 'string' || typeof value === 'number')
+    .map(([key, value]) => `&${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+    .join('');
   return `${WIKI_API}?action=query&prop=revisions&rvprop=${props.join('%7C')}&rvslots=main&redirects=1`
-    + `&format=json&formatversion=2&titles=${titles.map(encodeURIComponent).join('%7C')}`;
+    + `&format=json&formatversion=2&titles=${titles.map(encodeURIComponent).join('%7C')}${more}`;
 }
 
 // One page of an answer as the loaders read it. Without a page it is a missing one.
@@ -105,25 +110,41 @@ function pageOf(page, askedTitle) {
 // which differs from the one asked for after a redirect. `missing` is true for a page the wiki
 // does not have or does not mention. revid is null when the answer gives none; content is null
 // unless it was asked for and given. 50 titles per request, one request after another.
-// Throws a WikiError for an error answer, for one without pages, and for one that holds only
-// a part of the pages (a `continue` key).
+// An answer that grows too large is cut off by the wiki: the pages that did not fit come
+// without a revision, and a `continue` key says how to ask for the rest. That is followed, one
+// request after the other, until the answer is whole; at most one more request per title of
+// the batch, so an answer that never becomes whole ends the call.
+// Throws a WikiError for an error answer, for one without pages, and for one that stays cut off.
 export async function fetchPages(http, titles, { content }) {
   const asked = [...new Set(titles)];
   const result = new Map();
   for (let from = 0; from < asked.length; from += TITLES_PER_REQUEST) {
     const batch = asked.slice(from, from + TITLES_PER_REQUEST);
-    const answer = await http.getJson(pagesUrl(batch, { content }));
-    if (isObject(answer) && answer.error !== undefined) throw new WikiError(`${WIKI_HOST} refused the page request`, 'refused');
-    if (!isObject(answer) || !Array.isArray(answer.query?.pages)) throw new WikiError(`${WIKI_HOST} sent a page answer without pages`);
-    if (answer.continue !== undefined) throw new WikiError(`${WIKI_HOST} sent only a part of the pages asked for`);
-
-    const { pages, normalized, redirects } = answer.query;
-    const byTitle = new Map(pages.filter(isObject).map((page) => [page.title, page]));
+    const byTitle = new Map();
     // The wiki first tidies a title ("item_sets" is "Item sets"), then follows its redirect.
     const renamed = new Map();
-    for (const step of [...(Array.isArray(normalized) ? normalized : []), ...(Array.isArray(redirects) ? redirects : [])]) {
-      if (isObject(step) && typeof step.from === 'string' && typeof step.to === 'string') renamed.set(step.from, step.to);
+
+    let continuation = null;
+    for (let request = 0; ; request += 1) {
+      const answer = await http.getJson(pagesUrl(batch, { content, continuation }));
+      if (isObject(answer) && answer.error !== undefined) throw new WikiError(`${WIKI_HOST} refused the page request`, 'refused');
+      if (!isObject(answer) || !Array.isArray(answer.query?.pages)) throw new WikiError(`${WIKI_HOST} sent a page answer without pages`);
+
+      const { pages, normalized, redirects } = answer.query;
+      for (const page of pages.filter(isObject)) {
+        // A page is listed in every part of a cut-off answer, and has its revision in one.
+        const held = byTitle.get(page.title);
+        if (!held || (!Array.isArray(held.revisions) && Array.isArray(page.revisions))) byTitle.set(page.title, page);
+      }
+      for (const step of [...(Array.isArray(normalized) ? normalized : []), ...(Array.isArray(redirects) ? redirects : [])]) {
+        if (isObject(step) && typeof step.from === 'string' && typeof step.to === 'string') renamed.set(step.from, step.to);
+      }
+
+      if (answer.continue === undefined) break;
+      if (!isObject(answer.continue) || request >= batch.length) throw new WikiError(`${WIKI_HOST} sent only a part of the pages asked for`);
+      continuation = answer.continue;
     }
+
     for (const title of batch) {
       let own = title;
       for (let hop = 0; hop < MAX_HOPS && renamed.has(own); hop += 1) own = renamed.get(own);

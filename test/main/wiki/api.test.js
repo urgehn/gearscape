@@ -276,7 +276,7 @@ describe('api', () => {
     expect(pages.get('A').missing).toBe(true);
   });
 
-  it('fetchPages marks a missing page and fails on a continue key', async () => {
+  it('fetchPages marks a missing page', async () => {
     const wiki = fakeWiki({ pages: [page('Boss')] });
 
     const pages = await fetchPages(wiki.http, ['Grand Exchange item sets', 'Boss'], { content: true });
@@ -288,12 +288,90 @@ describe('api', () => {
     expect((await fetchPages(silent, ['Boss', 'Special:Search'], { content: true })).get('Special:Search')).toEqual({
       title: 'Special:Search', revid: null, timestamp: null, content: null, missing: true,
     });
+  });
 
-    const partial = { ...wiki.answer(pagesUrl(['Boss'], { content: true })), continue: { rvcontinue: '42799|15346704', continue: '||' } };
-    const cut = await failure(fetchPages(tableHttp({ [pagesUrl(['Boss'], { content: true })]: partial }), ['Boss'], { content: true }));
+  it('pagesUrl carries what a cut-off answer says to continue with', () => {
+    const plain = pagesUrl(['Boss', 'Zulrah'], { content: true });
+
+    expect(pagesUrl(['Boss', 'Zulrah'], { content: true, continuation: null })).toBe(plain);
+    expect(pagesUrl(['Boss', 'Zulrah'], { content: true, continuation: {} })).toBe(plain);
+    // The wiki's own keys and values, written so that they arrive as they were sent.
+    const next = pagesUrl(['Boss', 'Zulrah'], { content: true, continuation: { rvcontinue: '42799|15346704', continue: '||' } });
+    expect(next).toBe(`${plain}&rvcontinue=42799%7C15346704&continue=%7C%7C`);
+    expect(new URL(next).searchParams.get('rvcontinue')).toBe('42799|15346704');
+    expect(new URL(next).searchParams.get('continue')).toBe('||');
+    expect(new URL(next).searchParams.get('titles')).toBe('Boss|Zulrah');
+  });
+
+  it('fetchPages follows a continue key until the answer is whole', async () => {
+    // The wiki cuts an answer that grows too large: the pages it could not fit come without a
+    // revision, and `continue` says how to ask for the rest. Three pages in three answers.
+    const titles = ['Boss', 'Zulrah', 'Vorkath'];
+    const wiki = fakeWiki({ pages: titles.map((title, i) => page(title, 100 + i)) });
+    const whole = wiki.answer(pagesUrl(titles, { content: true }));
+    const only = (kept) => whole.query.pages.map((entry) => (kept.includes(entry.title) ? entry : { pageid: entry.pageid, ns: 0, title: entry.title }));
+    const first = { continue: { rvcontinue: '1001|101', continue: '||' }, query: { pages: only(['Boss']) } };
+    const second = { continue: { rvcontinue: '1002|102', continue: '||' }, query: { pages: only(['Zulrah']) } };
+    const third = { batchcomplete: true, query: { pages: only(['Vorkath']) } };
+    const http = tableHttp({
+      [pagesUrl(titles, { content: true })]: first,
+      [pagesUrl(titles, { content: true, continuation: first.continue })]: second,
+      [pagesUrl(titles, { content: true, continuation: second.continue })]: third,
+    });
+
+    const pages = await fetchPages(http, titles, { content: true });
+
+    expect(http.urls).toHaveLength(3);
+    expect([...pages.keys()]).toEqual(titles);
+    for (const [i, title] of titles.entries()) {
+      expect(pages.get(title)).toEqual({ title, revid: 100 + i, timestamp: '2026-10-08T15:09:45Z', content: `text of ${title}`, missing: false });
+    }
+    // One request after the other: the second is asked for only when the first has answered.
+    expect(http.getJson.mock.invocationCallOrder).toEqual([...http.getJson.mock.invocationCallOrder].sort((a, b) => a - b));
+  });
+
+  it('fetchPages keeps redirects and missing pages across a continued answer', async () => {
+    const titles = ['Old name', 'Gone', 'Boss'];
+    const first = {
+      continue: { rvcontinue: '7|8', continue: '||' },
+      query: {
+        redirects: [{ from: 'Old name', to: 'New name' }],
+        pages: [{ ns: 0, title: 'Gone', missing: true }, { pageid: 1, ns: 0, title: 'New name', revisions: [{ revid: 5, timestamp: 't', slots: { main: { content: 'new' } } }] }, { pageid: 2, ns: 0, title: 'Boss' }],
+      },
+    };
+    const second = {
+      batchcomplete: true,
+      query: { pages: [{ ns: 0, title: 'Gone', missing: true }, { pageid: 1, ns: 0, title: 'New name' }, { pageid: 2, ns: 0, title: 'Boss', revisions: [{ revid: 6, timestamp: 'u', slots: { main: { content: 'boss' } } }] }] },
+    };
+    const http = tableHttp({
+      [pagesUrl(titles, { content: true })]: first,
+      [pagesUrl(titles, { content: true, continuation: first.continue })]: second,
+    });
+
+    const pages = await fetchPages(http, titles, { content: true });
+
+    expect(pages.get('Old name')).toEqual({ title: 'New name', revid: 5, timestamp: 't', content: 'new', missing: false });
+    expect(pages.get('Gone')).toMatchObject({ missing: true });
+    expect(pages.get('Boss')).toEqual({ title: 'Boss', revid: 6, timestamp: 'u', content: 'boss', missing: false });
+  });
+
+  it('fetchPages gives up on an answer that never becomes whole', async () => {
+    // A `continue` that leads nowhere: the same cut-off answer again and again. No more
+    // requests than the batch has titles are spent on it.
+    const titles = ['Boss', 'Zulrah'];
+    const stuck = { continue: { rvcontinue: '1|1', continue: '||' }, query: { pages: [{ pageid: 1, ns: 0, title: 'Boss' }, { pageid: 2, ns: 0, title: 'Zulrah' }] } };
+    const http = { getJson: vi.fn(async () => stuck) };
+
+    const cut = await failure(fetchPages(http, titles, { content: true }));
+
     expect(cut).toBeInstanceOf(WikiError);
     expect(cut.kind).toBe('invalid');
     expect(cut.message).toBe('oldschool.runescape.wiki sent only a part of the pages asked for');
+    // The first request and one more for each title.
+    expect(http.getJson).toHaveBeenCalledTimes(3);
+    // A `continue` that is no object says nothing to continue with.
+    const odd = { ...stuck, continue: 'yes' };
+    expect((await failure(fetchPages({ getJson: vi.fn(async () => odd) }, titles, { content: true }))).message).toBe(cut.message);
   });
 
   it('fetchPages fails on an error answer and on an answer without pages', async () => {
