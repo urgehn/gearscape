@@ -48,6 +48,7 @@ const without = (items, ...ids) => items.filter((item) => !ids.includes(item.id)
 
 const reqMet = (text) => reason('REQ_MET', { text });
 const reqMissing = (text, have) => reason('REQ_MISSING', { text, have });
+const reqNotFound = (text) => reason('REQ_NOT_FOUND', { text });
 const reqUnknown = (text) => reason('REQ_UNKNOWN', { text });
 
 // What Vorkath asks: the quest; and what the ladder recommends: Ranged 80 and Defence 75.
@@ -167,9 +168,13 @@ describe('readiness', () => {
     expect(bankOnly.state).toBe('unknown');
     expect(reasonSentence(bankOnly.stateReason)).toBe(`Not known: ${text}.`);
 
-    // Bank, inventory and worn items all known: now it is missing.
+    // Bank, inventory and worn items all known: now it is said, as what the app can say of an
+    // item, that it was not found. "Missing" would claim more than a synced bank shows.
     const allKnown = readinessFor('general-graardor', accountWith({ skills, bank: bank('mid'), inventory: [], equipment: [] }));
-    expect(allKnown.blockers).toEqual([reqMissing(text)]);
+    expect(allKnown.blockers).toEqual([reqNotFound(text)]);
+    expect(allKnown.stateReason).toEqual(reqNotFound(text));
+    expect(reasonSentence(allKnown.stateReason)).toBe('Hammer or Dragon warhammer or Elder maul: not found in your synced bank.');
+    expect(allKnown.hard.map((item) => item.reason.code)).toEqual(['REQ_MET', 'REQ_NOT_FOUND']);
     expect(allKnown.state).toBe('locked');
 
     // Found is found, whatever else is known.
@@ -206,9 +211,48 @@ describe('readiness', () => {
     // Everything known, no rope: still not known while the kill count is not. A count of 0 settles it.
     const allKnown = { skills, bank: bank('mid'), inventory: [], equipment: [] };
     expect(readinessFor('commander-zilyana', accountWith(allKnown)).unknowns).toEqual([reqUnknown(text)]);
+    // A kill is no item: a requirement that can be met another way than by an item is missing.
     const none = readinessFor('commander-zilyana', accountWith({ ...allKnown, rlKillcount: { 'commander zilyana': 0 } }));
     expect(none.blockers).toEqual([reqMissing(text)]);
+    expect(reasonSentence(none.stateReason)).toBe('Missing: 1 kill or Rope.');
     expect(none.state).toBe('locked');
+  });
+
+  it('says "not found in your synced bank" of items and coins, and "Missing" of everything else', () => {
+    const boss = entry('vorkath');
+    const hard = [
+      { t: 'item', anyOf: [HAMMER], names: ['Hammer'] },
+      { t: 'gp', amount: 100000000 },
+      { t: 'all', of: [{ t: 'item', anyOf: [HAMMER], names: ['Hammer'] }, { t: 'item', anyOf: [ROPE], names: ['Rope'] }] },
+      { t: 'any', of: [{ t: 'item', anyOf: [HAMMER], names: ['Hammer'] }, { t: 'skill', skill: 'agility', level: 99 }] },
+      { t: 'skill', skill: 'slayer', level: 99 },
+    ];
+    // Everything is known and the bank holds neither a hammer, a rope nor that many coins.
+    const account = accountWith({ skills: levels({ slayer: 50, agility: 50 }), bank: [{ id: 4151, qty: 1 }], inventory: [], equipment: [] });
+    const ctx = contextFor(account);
+    const row = buildReadiness({ ...boss, hard }, ctx, readinessCall(boss, account), null);
+
+    expect(row.blockers.map((entry) => reasonSentence(entry))).toEqual([
+      'Hammer: not found in your synced bank.',
+      '100M gp: not found in your synced bank.',
+      'Hammer and Rope: not found in your synced bank.',
+      'Missing: Hammer or Agility 99.',
+      'Missing: Slayer 99. You have 50.',
+    ]);
+    expect(row.blockers.map((entry) => [entry.code, entry.severity, entry.provenance])).toEqual([
+      ['REQ_NOT_FOUND', 'block', 'ACCOUNT'],
+      ['REQ_NOT_FOUND', 'block', 'ACCOUNT'],
+      ['REQ_NOT_FOUND', 'block', 'ACCOUNT'],
+      ['REQ_MISSING', 'block', 'ACCOUNT'],
+      ['REQ_MISSING', 'block', 'ACCOUNT'],
+    ]);
+    expect(row.state).toBe('locked');
+
+    // With the bank alone nothing is said to be absent: not known, as before.
+    const bankOnly = accountWith({ skills: levels({ slayer: 50, agility: 50 }), bank: [{ id: 4151, qty: 1 }] });
+    const unsure = buildReadiness({ ...boss, hard: hard.slice(0, 3) }, contextFor(bankOnly), readinessCall(boss, bankOnly), null);
+    expect(unsure.blockers).toEqual([]);
+    expect(unsure.unknowns.map((entry) => entry.code)).toEqual(['REQ_UNKNOWN', 'REQ_UNKNOWN', 'REQ_UNKNOWN']);
   });
 
   it('caution for a short recommended level', () => {

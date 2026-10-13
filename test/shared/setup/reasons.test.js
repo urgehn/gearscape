@@ -86,6 +86,7 @@ const CATALOGUE = [
   // 9.7 Readiness reasons
   'REQ_MET ACCOUNT info',
   'REQ_MISSING ACCOUNT block',
+  'REQ_NOT_FOUND ACCOUNT block',
   'REQ_UNKNOWN ACCOUNT warn',
   'STAT_OK ACCOUNT info',
   'STAT_SHORT ACCOUNT warn',
@@ -423,6 +424,11 @@ const SENTENCES = [
   ['REQ_MET', { text: 'Dragon Slayer II' }, 'Met: Dragon Slayer II.'],
   ['REQ_MISSING', { text: 'Dragon Slayer II' }, 'Missing: Dragon Slayer II.'],
   ['REQ_MISSING', { text: 'Slayer 85', have: 77 }, 'Missing: Slayer 85. You have 77.'],
+  [
+    'REQ_NOT_FOUND',
+    { text: 'Hammer or Dragon warhammer or Elder maul' },
+    'Hammer or Dragon warhammer or Elder maul: not found in your synced bank.',
+  ],
   ['REQ_UNKNOWN', { text: 'Hammer or Dragon warhammer' }, 'Not known: Hammer or Dragon warhammer.'],
   ['STAT_OK', { n: 5 }, "All 5 levels the wiki's ladder recommends are met."],
   ['STAT_OK', { n: 2 }, "All 2 levels the wiki's ladder recommends are met."],
@@ -512,8 +518,8 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    expect(codes).toHaveLength(86);
-    expect(new Set(codes).size).toBe(86);
+    expect(codes).toHaveLength(87);
+    expect(new Set(codes).size).toBe(87);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 

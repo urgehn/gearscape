@@ -225,7 +225,8 @@ function textOf(req) {
   }
 }
 
-// The words a requirement is named with: the {text} of REQ_MET, REQ_MISSING and REQ_UNKNOWN.
+// The words a requirement is named with: the {text} of REQ_MET, REQ_MISSING, REQ_NOT_FOUND and
+// REQ_UNKNOWN.
 // Never empty, because a sentence cannot be filled with nothing.
 export function describeReq(req) {
   const text = textOf(req);

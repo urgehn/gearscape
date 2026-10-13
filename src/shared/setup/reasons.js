@@ -183,6 +183,8 @@ const CATALOGUE = {
   // 9.7 Readiness reasons (boss list)
   REQ_MET: ['ACCOUNT', 'info', 'text', '', 'Met: {text}.'],
   REQ_MISSING: ['ACCOUNT', 'block', 'text', 'have', plus('Missing: {text}.', 'have', ' You have {have}.')],
+  // An item or an amount of coins that was looked for in every synced container and not found.
+  REQ_NOT_FOUND: ['ACCOUNT', 'block', 'text', '', '{text}: not found in your synced bank.'],
   REQ_UNKNOWN: ['ACCOUNT', 'warn', 'text', '', 'Not known: {text}.'],
   STAT_OK: ['ACCOUNT', 'info', 'n', '', (params) => (params.n === 1
     ? "The {n} level the wiki's ladder recommends is met."

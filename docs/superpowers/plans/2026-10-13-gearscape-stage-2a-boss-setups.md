@@ -363,7 +363,7 @@ export function formatDay(ms)       // → 'YYYY-MM-DD' in UTC; dash for a non-n
 // Reason { code, params, provenance: 'WIKI'|'RULE'|'ESTIMATE'|'ACCOUNT', severity: 'info'|'warn'|'block', sourceUrl? }
 
 export const REASON_CODES   // frozen { [code]: { provenance, severity, required: [param], optional: [param] } }
-//   86 codes. MISSING_REQUIRED is listed with severity 'block'. FILL_DPS is listed with no parameters.
+//   87 codes after Q2 (REQ_NOT_FOUND). MISSING_REQUIRED is listed with severity 'block'. FILL_DPS is listed with no parameters.
 export function reason(code, params = {}, sourceUrl) // → Reason
 //   RangeError for a code that is not in the catalogue, and for FILL_DPS (reserved for stage 2b).
 //   TypeError when a required param is missing, null, '' or an empty array, or when a param is not listed for the code.
@@ -449,7 +449,8 @@ Parameters per code. Sentences are the ones of §9, word for word. A list parame
 | `INV_NEEDS_SHIELD` | chosen | | |
 | `INV_UNRESOLVED` | raw | | |
 | `REQ_MET`, `REQ_UNKNOWN` | text | | |
-| `REQ_MISSING` | text | have | |
+| `REQ_MISSING` | text | have | a requirement that is not met and is no item and no coins, or can be met another way as well ("1 kill or Rope") |
+| `REQ_NOT_FOUND` | text | | Q2: an `item` or `gp` requirement, or an `all` or `any` of nothing but those, that is `unmet`: "{text}: not found in your synced bank." Severity block. It is `unmet` only with bank, inventory and worn items all known (D24) |
 | `STAT_OK` | n | | |
 | `STAT_SHORT` | skill, have, recommended | | |
 | `GEAR_OK` | filled, listed, weapon, row | | |
@@ -504,7 +505,7 @@ export function evaluateReq(req, ctx)
 //   requirement of an unknown `t` and a missing `kcOf` or `onTaskFor` all give 'unknown'. `complete`
 //   counts only when it is exactly true.
 
-export function describeReq(req) // → string, the {text} of REQ_MET, REQ_MISSING and REQ_UNKNOWN
+export function describeReq(req) // → string, the {text} of REQ_MET, REQ_MISSING, REQ_NOT_FOUND and REQ_UNKNOWN
 //   skill → 'Slayer 85'; combat → 'Combat level 70'; qp → '32 quest points', and '1 quest point' for 1
 //   quest completed (or without a state) → the quest name; started → '<name> (started)'
 //   diary → '<Tier> <area> Diary' (a trailing " Diary" of the area is not repeated); ca → '<tier> Combat Achievements'

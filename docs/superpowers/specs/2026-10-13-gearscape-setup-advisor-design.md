@@ -737,6 +737,7 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 | --- | --- | --- | --- | --- |
 | `REQ_MET` | text | ACCOUNT | info | "Met: {text}." |
 | `REQ_MISSING` | text, have? | ACCOUNT | block | "Missing: {text}." For a level, append: " You have {have}." |
+| `REQ_NOT_FOUND` | text | ACCOUNT | block | "{text}: not found in your synced bank." For a requirement that only an item or an amount of coins can meet, when bank, inventory and worn items are all known and hold none of it. While one of the three is not known the requirement is `REQ_UNKNOWN`. |
 | `REQ_UNKNOWN` | text | ACCOUNT | warn | "Not known: {text}." |
 | `STAT_OK` | n | ACCOUNT | info | "All {n} levels the wiki's ladder recommends are met." For one level: "The 1 level the wiki's ladder recommends is met." |
 | `STAT_SHORT` | skill, have, recommended | ACCOUNT | warn | "{skill} {have}; the wiki's ladder recommends {recommended}." |

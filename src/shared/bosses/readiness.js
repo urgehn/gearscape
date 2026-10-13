@@ -46,13 +46,24 @@ export function killCount(entry, account) {
   return counts.length > 0 ? Math.max(...counts) : null;
 }
 
-// The hard requirements, each with its answer and the sentence for it.
+// Whether a requirement is met by something that is looked for in the synced containers and by
+// nothing else: an item, an amount of coins, or several of those. What the app can say of such
+// a requirement that is not met is that it was not found there.
+function isLookedFor(req) {
+  if (req?.t === 'item' || req?.t === 'gp') return true;
+  return (req?.t === 'all' || req?.t === 'any') && listOf(req.of).length > 0 && listOf(req.of).every(isLookedFor);
+}
+
+// The hard requirements, each with its answer and the sentence for it. An item or coins that
+// are not there are "not found in your synced bank", and only when bank, inventory and worn
+// items are all known (the evaluator answers "not known" before that); any other requirement
+// that is not met is "Missing".
 function hardOf(entry, reqCtx) {
   return listOf(entry.hard).map((req) => {
     const { status, have } = evaluateReq(req, reqCtx);
     const text = describeReq(req);
     if (status === 'met') return { req, status, reason: reason('REQ_MET', { text }) };
-    if (status === 'unmet') return { req, status, reason: reason('REQ_MISSING', { text, have }) };
+    if (status === 'unmet') return { req, status, reason: isLookedFor(req) ? reason('REQ_NOT_FOUND', { text }) : reason('REQ_MISSING', { text, have }) };
     return { req, status: 'unknown', reason: reason('REQ_UNKNOWN', { text }) };
   });
 }

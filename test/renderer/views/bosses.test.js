@@ -36,6 +36,8 @@ const MET = reason('REQ_MET', { text: 'Hitpoints 70' });
 const SHORT = reason('STAT_SHORT', { skill: 'Slayer', have: 80, recommended: 87 });
 const NOT_KNOWN = reason('REQ_UNKNOWN', { text: 'Dragon Slayer II' });
 const MISSING = reason('REQ_MISSING', { text: 'Spade' });
+// What the list says of an item that is in none of the synced containers.
+const NOT_FOUND = reason('REQ_NOT_FOUND', { text: 'Spade' });
 const NO_KILLS = reason('EXPERIENCE_NONE');
 
 // What leads to each state, in the list the main process puts it in.
@@ -718,7 +720,10 @@ describe('bosses view', () => {
       expect(markup).not.toContain('setup-panel');
       // Not the notice about data that has not arrived: nothing is missing.
       expect(markup).not.toContain(NO_SETUP_DATA);
-      expect(sentencesIn(markup)).toContain(sentence(MISSING));
+      // The Giant Mole asks for a spade; bank, inventory and worn items are known and hold none.
+      expect(sentencesIn(markup)).toContain('Spade: not found in your synced bank.');
+      expect(sentencesIn(markup)).toContain(sentence(NOT_FOUND));
+      expect(sentencesIn(markup)).not.toContain(sentence(MISSING));
     });
 
     it('does not say that the wiki has no gear table while the gear tables are not downloaded', () => {
