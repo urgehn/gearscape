@@ -51,8 +51,9 @@ function setsAsked(condition) {
 // ctx: the SetupContext. call: the SetupCall; the walk is for call.variant.
 // → { run(modes, explain), decideSets() }. `modes` says of every set of the condition table
 // how it stands: 'on' (worn), 'incomplete', 'notUsed' (complete, tried, and the lists were
-// covered no better with it) or 'off' (complete, but not wearable from these lists: they do
-// not hold all its pieces, or the weapon in hand is not the one the set needs).
+// covered no better with it), 'noWeapon' (complete and wearable from these lists, but the
+// weapon in hand is not the one the set needs) or 'off' (complete, but not wearable from these
+// lists: they do not hold all its pieces).
 function createWalk(ctx, call) {
   const { index, ownership, conditionIndex } = ctx;
   const { variant } = call;
@@ -140,12 +141,23 @@ function createWalk(ctx, call) {
       : reason('SKIP_NOT_ON_TASK', { item, state: 'other', task: name });
   }
 
+  // The sentence for an item that a condition passes over and that no reason of its own
+  // covers: the wiki's note, quoted, where the condition was read from one; else the rule of the
+  // row of the condition table that puts the condition on one of the ids. null without either.
+  function becauseOf(condition, ids, item) {
+    if (isText(condition.text)) return reason('SKIP_CONDITION', { item, text: condition.text });
+    if (condition.source !== 'table') return null;
+    const wanted = JSON.stringify(condition);
+    const row = ids.flatMap((id) => rowsOf(id)).find((each) => isText(each.rule) && JSON.stringify(each.condition) === wanted);
+    return row ? reason('SKIP_RULE', { item, rule: row.rule }, row.condition.sourceUrl) : null;
+  }
+
   // Whether one of the conditions takes an item of a wiki list out of the setup.
   // conditions: of an alternative, or of the rows of a held copy. ids: the ids the conditions
   //   are about. item: the name the reason gives it.
   // → null when none does, else { reason }: the sentence for it, or null where the catalogue
-  // has none that is true (a condition of the table has no note to quote; a complete set that
-  // these lists cannot hold in full is not "incomplete" and was not tried).
+  // has none that is true (a complete set that these lists cannot hold in full is not
+  // "incomplete" and was not tried).
   function failing(conditions, ids, item, state) {
     const evalState = { sets: statuses, weapon: state.weapon, wikiListed: true };
     const answer = (condition) => evaluateCondition(condition, ctx, call, evalState);
@@ -163,12 +175,14 @@ function createWalk(ctx, call) {
       if (mode === 'on') continue;
       if (mode === 'incomplete') return { reason: reason('SKIP_SET_INCOMPLETE', { item, set: sets[setId].label, missing: statuses[setId].missing }) };
       if (mode === 'notUsed') return { reason: reason('SKIP_SET_NOT_USED', { item, set: sets[setId].label }) };
+      // The set is whole and the lists hold it, but it only pays off with its own weapon.
+      if (mode === 'noWeapon') return { reason: becauseOf(condition, ids, item) };
       if (mode === 'off') offSet = true;
       open.push(condition);
     }
     for (const condition of open) {
       if (answer(condition) !== 'unmet') continue;
-      return { reason: isText(condition.text) ? reason('SKIP_CONDITION', { item, text: condition.text }) : null };
+      return { reason: becauseOf(condition, ids, item) };
     }
     return offSet ? { reason: null } : null;
   }
@@ -592,18 +606,24 @@ function createWalk(ctx, call) {
     return special;
   }
 
-  // One walk over all slots. → { selection, coverage, valid }; valid: every set that is on is
-  // worn whole, from the lists, with the weapon it needs.
+  // One walk over all slots. → { selection, coverage, valid, wrongWeapon }; valid: every set
+  // that is on is worn whole, from the lists, with the weapon it needs. wrongWeapon: the sets
+  // that are on and worn whole, but not with their weapon.
   function run(modes, explain) {
     const state = { modes, weapon: null };
     const on = Object.keys(sets).filter((setId) => modes[setId] === 'on');
     const forced = new Map(on.flatMap((setId) => groupsOf(setId).map((group) => [group.slot, { setId, ids: group.ids }])));
     let valid = true;
+    const pieceMissing = new Set();
+    const wrongWeapon = [];
 
     const setPiece = (slot) => {
       const { setId, ids } = forced.get(slot);
       const hit = forcedPiece(slot, ids);
-      if (!hit) valid = false;
+      if (!hit) {
+        valid = false;
+        pieceMissing.add(setId);
+      }
       return hit ? { hit, primary: reason('SET_PIECE', { set: sets[setId].label }) } : null;
     };
 
@@ -627,7 +647,10 @@ function createWalk(ctx, call) {
     for (const setId of on) {
       const needs = sets[setId].withWeapon;
       const inHand = weapon.found ? index.family(weapon.found.ownedId) : [];
-      if (needs.length > 0 && !inHand.some((id) => needs.includes(id))) valid = false;
+      if (needs.length > 0 && !inHand.some((id) => needs.includes(id))) {
+        valid = false;
+        wrongWeapon.push(setId);
+      }
     }
 
     for (const slot of WORN_SLOTS) {
@@ -651,7 +674,12 @@ function createWalk(ctx, call) {
       weaponFill: weapon.fill,
       usedSets: on,
     };
-    return { selection, coverage: coverageOf(picks, Object.keys(lists), twoHanded).coverage, valid };
+    return {
+      selection,
+      coverage: coverageOf(picks, Object.keys(lists), twoHanded).coverage,
+      valid,
+      wrongWeapon: wrongWeapon.filter((setId) => !pieceMissing.has(setId)),
+    };
   }
 
   // Whether the variant's lists hold a piece for every slot of the set: only then can it be
@@ -675,7 +703,11 @@ function createWalk(ctx, call) {
       if (!statuses[setId].complete || !listsHold(setId) || slotsOf(setId).some((slot) => taken.includes(slot))) continue;
       kept ??= run(modes, false);
       const trial = run({ ...modes, [setId]: 'on' }, false);
-      if (!trial.valid) continue;
+      if (!trial.valid) {
+        // Wearable from these lists, but not with the weapon in hand: that can be said.
+        if (trial.wrongWeapon.includes(setId)) modes[setId] = 'noWeapon';
+        continue;
+      }
       if (trial.coverage - kept.coverage > SAME_COVERAGE) {
         modes[setId] = 'on';
         kept = trial;

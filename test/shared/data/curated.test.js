@@ -256,6 +256,20 @@ describe('curated', () => {
     ]);
   });
 
+  it('every condition row says its rule in one sentence', () => {
+    // What is shown when the row passes an item over and the wiki wrote no note of its own.
+    expect(itemConditions.rows.map((row) => [row.id, row.rule])).toEqual([
+      [1, 'A Slayer helmet only gives its bonus on a Slayer task.'],
+      [2, 'A Black mask only gives its bonus on a Slayer task.'],
+      [3, 'A Salve amulet only gives its bonus against undead monsters.'],
+      [4, 'Void Knight equipment only gives its set bonus when the gloves, a top, a robe and a helm are all worn.'],
+      [5, 'Crystal armour only adds its bonus with the Bow of Faerdhinen or a crystal bow.'],
+      [6, "Dharok's equipment only gives its set effect when all four pieces are worn."],
+      [7, 'Shayzien armour (5) only gives its protection when all five pieces are worn.'],
+      [8, 'This weapon only gives its bonus in the Wilderness.'],
+    ]);
+  });
+
   it('rows 1 and 2 carry the two effect sentences, every other row none', () => {
     const effect = {
       melee: 'On your Slayer task this gives 16.67% accuracy and damage with melee.',
@@ -713,6 +727,16 @@ describe('validateItemConditions', () => {
       'row 7: the alias file sends 900000 to "Shayzien helm (5)", so the row must say withAliases',
     ]);
     expect(validateItemConditions(itemConditions, { equipment: equipment(), aliases: null })).toEqual([]);
+  });
+
+  it('wants a rule on every row: one sentence that ends with a full stop', () => {
+    const problem = ['row 5: the rule must be one sentence that ends with a full stop'];
+
+    expect(check.conditions(conditionRow(5, { rule: undefined }))).toEqual(problem);
+    expect(check.conditions(conditionRow(5, { rule: '' }))).toEqual(problem);
+    expect(check.conditions(conditionRow(5, { rule: 'Crystal armour needs a crystal bow' }))).toEqual(problem);
+    expect(check.conditions(conditionRow(5, { rule: ['Crystal armour needs a crystal bow.'] }))).toEqual(problem);
+    expect(check.conditions(conditionRow(5, { rule: 'Crystal armour needs a crystal bow.' }))).toEqual([]);
   });
 
   it('wants an effect to be null or the two sentences', () => {

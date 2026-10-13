@@ -46,7 +46,8 @@ function deepFreeze(value) {
 // index.equipmentIdsOfName, whatever the version, and where a row says withAliases also through
 // the alias file, so that a recoloured Slayer helmet is a Slayer helmet.
 // → ConditionIndex {
-//     rowsOf(itemId)         → [{ id, condition, effect }], the rows that name the id
+//     rowsOf(itemId)         → [{ id, rule, condition, effect }], the rows that name the id; rule is the
+//                            row's own sentence about when the item applies, null for a row without one
 //     sets                   { [setId]: { label, pieces, withWeapon: [itemId] } }; a piece is
 //                            { slot, names: [string], ids: [itemId] }, and the helm of the Void set
 //                            { slot: 'head', names: { melee, ranged, magic }, byClass: { melee, ranged, magic } }
@@ -91,6 +92,7 @@ export function buildConditionIndex(itemConditions, index) {
     const [sourceUrl] = [row.source].flat().filter(isText);
     const entry = deepFreeze({
       id: row.id,
+      rule: isText(row.rule) ? row.rule.trim() : null,
       condition: { ...row.condition, source: 'table', ...(sourceUrl ? { sourceUrl } : {}) },
       effect: isObject(row.effect) ? { ...row.effect } : null,
     });

@@ -1171,17 +1171,45 @@ describe('select', () => {
     expect(bow.slots.ammo.reason).toEqual(reason('KEEP_EMPTY', { why: 'notNeeded', weapon: 'Bow of Faerdhinen' }));
 
     // A table that lists the armour without a footnote, and no crystal weapon. The late bank
-    // holds the armour and the bow; the bow is not on the list, and the armour is passed over
-    // without a sentence, because none of the catalogue is true of it.
+    // holds the armour and the bow; the bow is not on the list. The wiki wrote no note that
+    // could be quoted, so the armour is passed over with the rule of its row of the condition
+    // table, marked as a rule and with the page the rule was read on.
+    const rule = 'Crystal armour only adds its bonus with the Bow of Faerdhinen or a crystal bow.';
     const plain = syntheticActivity({ weapon: ['Twisted bow'], head: ['Crystal helm'], body: ['Crystal body'], legs: ['Crystal legs'] });
     const late = select(plain, ofBank('late'));
     expect(late.usedSets).toEqual([]);
     expect(late.slots.weapon.pick).toMatchObject({ ownedId: TWISTED_BOW });
-    for (const slot of ['head', 'body', 'legs']) {
-      expect(late.slots[slot].skipped, slot).toEqual([]);
+    for (const [slot, item] of [['head', 'Crystal helm'], ['body', 'Crystal body'], ['legs', 'Crystal legs']]) {
+      expect(late.slots[slot].skipped, slot).toEqual([{
+        ref: expect.objectContaining({ wikiName: item, kind: 'item' }),
+        reason: reason('SKIP_RULE', { item, rule }, 'https://oldschool.runescape.wiki/w/Crystal_armour'),
+      }]);
+      expect(reasonSentence(late.slots[slot].skipped[0].reason), slot).toBe(`${item}: ${rule}`);
+      expect(late.slots[slot].skipped[0].reason.provenance, slot).toBe('RULE');
       expect(conditionIndex().setOf(late.slots[slot].pick?.ownedId ?? 0), slot).toBeNull();
       expect(late.slots[slot].reason.code, slot).toBe('FILL_STAT');
     }
+
+    // The same when a crystal bow is listed and a weapon of a row above it is found: the bow is
+    // not the weapon in hand, and the rule says why the armour is left out.
+    const both = syntheticActivity({ weapon: ['Twisted bow', 'Bow of Faerdhinen'], head: ['Crystal helm'], body: ['Crystal body'], legs: ['Crystal legs'] });
+    const twistedFirst = select(both, ofBank('late'));
+    expect(twistedFirst.slots.weapon.pick).toMatchObject({ ownedId: TWISTED_BOW, wikiRow: 1 });
+    expect(skips(twistedFirst.slots.body)).toEqual([['Crystal body', 'SKIP_RULE']]);
+    // With the bow as the best listed weapon found, the set is worn and nothing is passed over.
+    const bowOnly = select(both, holding([CRYSTAL_HELM, CRYSTAL_BODY, CRYSTAL_LEGS, BOW_OF_FAERDHINEN]));
+    expect(bowOnly.usedSets).toEqual(['crystal']);
+    expect(bowOnly.slots.body.skipped).toEqual([]);
+  });
+
+  it('a piece of a complete set that the lists cannot hold in full is passed over without a sentence', () => {
+    // The mid bank holds all four Dharok's pieces. The table lists the body by itself: the set
+    // cannot be worn from these lists, and no sentence of the catalogue says that.
+    const table = syntheticActivity({ weapon: ['Abyssal whip'], body: ["Dharok's platebody", 'Rune platebody'] });
+    const body = select(table, holding([ABYSSAL_WHIP, DHAROKS_HELM, DHAROKS_PLATEBODY, DHAROKS_PLATELEGS, DHAROKS_GREATAXE, RUNE_PLATEBODY])).slots.body;
+
+    expect(body.pick).toMatchObject({ ownedId: RUNE_PLATEBODY, wikiRow: 2 });
+    expect(body.skipped).toEqual([]);
   });
 
   it('a member of a group that fails its own condition gives way to another member', () => {

@@ -45,6 +45,7 @@ describe('conditionIndex', () => {
     }
     expect(conditionIndex().rowsOf(11865)).toEqual([{
       id: 1,
+      rule: 'A Slayer helmet only gives its bonus on a Slayer task.',
       condition: { t: 'onTask', source: 'table', sourceUrl: `${WIKI}Slayer_helmet` },
       effect: {
         melee: 'On your Slayer task this gives 16.67% accuracy and damage with melee.',
@@ -87,6 +88,7 @@ describe('conditionIndex', () => {
     for (const id of [4081, 10588, 12017, 12018, 26782]) expect(conditionIndex().isSalve(id), String(id)).toBe(true);
     expect(conditionIndex().rowsOf(26782)).toEqual([{
       id: 3,
+      rule: 'A Salve amulet only gives its bonus against undead monsters.',
       condition: { t: 'targetAttribute', attr: 'undead', source: 'table', sourceUrl: `${WIKI}Salve_amulet` },
       effect: null,
     }]);
@@ -95,6 +97,7 @@ describe('conditionIndex', () => {
     expect(conditionIndex().setOf(11664)).toBe('void');
     expect(conditionIndex().rowsOf(11664)).toEqual([{
       id: 4,
+      rule: 'Void Knight equipment only gives its set bonus when the gloves, a top, a robe and a helm are all worn.',
       condition: { t: 'setComplete', set: 'void', source: 'table', sourceUrl: `${WIKI}Void_Knight_equipment` },
       effect: null,
     }]);

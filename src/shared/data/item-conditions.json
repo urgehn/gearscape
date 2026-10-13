@@ -5,6 +5,7 @@
       "id": 1,
       "items": ["Slayer helmet", "Slayer helmet (i)"],
       "withAliases": true,
+      "rule": "A Slayer helmet only gives its bonus on a Slayer task.",
       "condition": { "t": "onTask" },
       "effect": {
         "melee": "On your Slayer task this gives 16.67% accuracy and damage with melee.",
@@ -16,6 +17,7 @@
       "id": 2,
       "items": ["Black mask", "Black mask (i)"],
       "withAliases": true,
+      "rule": "A Black mask only gives its bonus on a Slayer task.",
       "condition": { "t": "onTask" },
       "effect": {
         "melee": "On your Slayer task this gives 16.67% accuracy and damage with melee.",
@@ -27,6 +29,7 @@
       "id": 3,
       "items": ["Salve amulet", "Salve amulet (e)", "Salve amulet(i)", "Salve amulet(ei)"],
       "withAliases": false,
+      "rule": "A Salve amulet only gives its bonus against undead monsters.",
       "condition": { "t": "targetAttribute", "attr": "undead" },
       "effect": null,
       "source": "https://oldschool.runescape.wiki/w/Salve_amulet"
@@ -35,6 +38,7 @@
       "id": 4,
       "items": ["Void knight top", "Void knight robe", "Void knight gloves", "Void melee helm", "Void ranger helm", "Void mage helm", "Elite void top", "Elite void robe"],
       "withAliases": true,
+      "rule": "Void Knight equipment only gives its set bonus when the gloves, a top, a robe and a helm are all worn.",
       "condition": { "t": "setComplete", "set": "void" },
       "effect": null,
       "source": "https://oldschool.runescape.wiki/w/Void_Knight_equipment"
@@ -43,6 +47,7 @@
       "id": 5,
       "items": ["Crystal helm", "Crystal body", "Crystal legs"],
       "withAliases": true,
+      "rule": "Crystal armour only adds its bonus with the Bow of Faerdhinen or a crystal bow.",
       "condition": { "t": "setComplete", "set": "crystal" },
       "effect": null,
       "source": ["https://oldschool.runescape.wiki/w/Crystal_armour", "https://oldschool.runescape.wiki/w/General_Graardor/Strategies"]
@@ -51,6 +56,7 @@
       "id": 6,
       "items": ["Dharok's helm", "Dharok's platebody", "Dharok's platelegs", "Dharok's greataxe"],
       "withAliases": false,
+      "rule": "Dharok's equipment only gives its set effect when all four pieces are worn.",
       "condition": { "t": "setComplete", "set": "dharok" },
       "effect": null,
       "source": ["https://oldschool.runescape.wiki/w/Dharok_the_Wretched's_equipment", "https://oldschool.runescape.wiki/w/Nightmare_Zone/Strategies"]
@@ -59,6 +65,7 @@
       "id": 7,
       "items": ["Shayzien helm (5)", "Shayzien body (5)", "Shayzien greaves (5)", "Shayzien boots (5)", "Shayzien gloves (5)"],
       "withAliases": false,
+      "rule": "Shayzien armour (5) only gives its protection when all five pieces are worn.",
       "condition": { "t": "setComplete", "set": "shayzien5" },
       "effect": null,
       "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Lizardman_shaman/Strategies"]
@@ -67,6 +74,7 @@
       "id": 8,
       "items": ["Craw's bow", "Webweaver bow", "Viggora's chainmace", "Ursine chainmace", "Thammaron's sceptre", "Accursed sceptre"],
       "withAliases": false,
+      "rule": "This weapon only gives its bonus in the Wilderness.",
       "condition": { "t": "location", "area": "wilderness" },
       "effect": null,
       "source": [

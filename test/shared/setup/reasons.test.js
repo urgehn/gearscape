@@ -43,6 +43,7 @@ const CATALOGUE = [
   'SKIP_TWO_HANDED RULE info',
   'SKIP_LABEL WIKI info',
   'SKIP_AMMO_KIND RULE info',
+  'SKIP_RULE RULE info',
   // 9.4 Warnings on a picked item
   'VARIANT_UNCHARGED ACCOUNT warn',
   'VARIANT_DEGRADED ACCOUNT warn',
@@ -267,6 +268,11 @@ const SENTENCES = [
     'Toxic blowpipe: the wiki wrote this setup for Ranged (crossbow).',
   ],
   ['SKIP_AMMO_KIND', { item: 'Amethyst arrow', weapon: 'Rune crossbow' }, 'Amethyst arrow: Rune crossbow cannot use it.'],
+  [
+    'SKIP_RULE',
+    { item: 'Crystal helm', rule: 'Crystal armour only adds its bonus with the Bow of Faerdhinen or a crystal bow.' },
+    'Crystal helm: Crystal armour only adds its bonus with the Bow of Faerdhinen or a crystal bow.',
+  ],
   // 9.4
   [
     'VARIANT_UNCHARGED',
@@ -518,8 +524,8 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    expect(codes).toHaveLength(87);
-    expect(new Set(codes).size).toBe(87);
+    expect(codes).toHaveLength(88);
+    expect(new Set(codes).size).toBe(88);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 

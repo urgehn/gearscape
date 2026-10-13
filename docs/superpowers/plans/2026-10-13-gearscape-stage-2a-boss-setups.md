@@ -363,7 +363,7 @@ export function formatDay(ms)       // → 'YYYY-MM-DD' in UTC; dash for a non-n
 // Reason { code, params, provenance: 'WIKI'|'RULE'|'ESTIMATE'|'ACCOUNT', severity: 'info'|'warn'|'block', sourceUrl? }
 
 export const REASON_CODES   // frozen { [code]: { provenance, severity, required: [param], optional: [param] } }
-//   87 codes after Q2 (REQ_NOT_FOUND). MISSING_REQUIRED is listed with severity 'block'. FILL_DPS is listed with no parameters.
+//   88 codes after Q2 (REQ_NOT_FOUND) and Q3 (SKIP_RULE). MISSING_REQUIRED is listed with severity 'block'. FILL_DPS is listed with no parameters.
 export function reason(code, params = {}, sourceUrl) // → Reason
 //   RangeError for a code that is not in the catalogue, and for FILL_DPS (reserved for stage 2b).
 //   TypeError when a required param is missing, null, '' or an empty array, or when a param is not listed for the code.
@@ -421,6 +421,7 @@ Parameters per code. Sentences are the ones of §9, word for word. A list parame
 | `SKIP_TWO_HANDED` | item, shield, against | | |
 | `SKIP_LABEL` | item, label | | |
 | `SKIP_AMMO_KIND` | item, weapon | | |
+| `SKIP_RULE` | item, rule | | Q3: rule is the `rule` text of a row of `item-conditions.json`; the reason carries that row's first source as `sourceUrl`. Emitted for an item that a condition of the table passes over, where the condition has no wiki note (`text`) to quote |
 | `VARIANT_UNCHARGED`, `VARIANT_DEGRADED` | item, version | | |
 | `LOW_QTY` | item, qty | | |
 | `AMMO_TIER_UNVERIFIED` | ammo, weapon | | |
@@ -661,6 +662,8 @@ Every file has `generatedAt` (a date string) and every row a `source` (a wiki UR
 // item-conditions.json
 // { generatedAt,
 //   rows: [{ id: int, items: [string], withAliases: boolean,
+//            rule: string,                             one sentence, ending with a full stop: the row's rule as it
+//                                                      is shown by SKIP_RULE (Q3); the validator asks for it
 //            condition: Condition (without `source`),
 //            effect: { melee?: string, rangedMagicImbued?: string }|null, source }],
 //   sets: { [setId]: { label: string,
@@ -965,7 +968,8 @@ export function buildConditionIndex(itemConditions, index) // → ConditionIndex
 // The item names of rows and sets are equipment.json names. They become ids through
 // index.equipmentIdsOfName, and through index.aliasesOf where a row says withAliases. A set's names count
 // with aliases when the row that asks for the set says withAliases (void, crystal).
-// ConditionIndex { rowsOf(itemId) → [{ id, condition, effect }]   the rows of the id itself; for an id with
+// ConditionIndex { rowsOf(itemId) → [{ id, rule, condition, effect }]   rule: the row's sentence (Q3), null
+//                                     without one. The rows of the id itself; for an id with
 //                                     neither an own equipment row nor an alias, the rows of index.pageBaseId(id) (D26).
 //                                     A new array of frozen entries; condition has source 'table'.
 //                  sets: { [setId]: { label, pieces: [{ slot, names: [string], ids: [int] }

@@ -111,6 +111,9 @@ const CATALOGUE = {
     '{item}: two-handed, and {shield} is needed against {against}.'],
   SKIP_LABEL: ['WIKI', 'info', 'item label', '', '{item}: the wiki wrote this setup for {label}.'],
   SKIP_AMMO_KIND: ['RULE', 'info', 'item weapon', '', '{item}: {weapon} cannot use it.'],
+  // `rule` is the sentence of a row of the condition table, for an item that row passes over
+  // where the wiki wrote no note of its own that could be quoted.
+  SKIP_RULE: ['RULE', 'info', 'item rule', '', '{item}: {rule}'],
 
   // 9.4 Warnings on a picked item
   VARIANT_UNCHARGED: ['ACCOUNT', 'warn', 'item version', '', 'Your {item} is {version}. Make it ready before use.'],

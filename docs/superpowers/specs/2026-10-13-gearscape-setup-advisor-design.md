@@ -431,6 +431,19 @@ These names resolve to no equipment and are shown as written, never as found: Tr
 | 7 | Shayzien helm (5), Shayzien body (5), Shayzien greaves (5), Shayzien boots (5), Shayzien gloves (5) | `setComplete: shayzien5` | None. | `Slayer equipment`; footnote on `Lizardman shaman/Strategies` |
 | 8 | Craw's bow, Webweaver bow, Viggora's chainmace, Ursine chainmace, Thammaron's sceptre, Accursed sceptre | `location: wilderness` | None. | Item pages (not verified, see §20.2) |
 
+Each row also carries one sentence that states its rule. It is shown, with the provenance RULE and the row's source page, when the row passes an item over and the wiki wrote no note of its own that could be quoted (`SKIP_RULE`, §9.3):
+
+| # | Rule text |
+| --- | --- |
+| 1 | A Slayer helmet only gives its bonus on a Slayer task. |
+| 2 | A Black mask only gives its bonus on a Slayer task. |
+| 3 | A Salve amulet only gives its bonus against undead monsters. |
+| 4 | Void Knight equipment only gives its set bonus when the gloves, a top, a robe and a helm are all worn. |
+| 5 | Crystal armour only adds its bonus with the Bow of Faerdhinen or a crystal bow. |
+| 6 | Dharok's equipment only gives its set effect when all four pieces are worn. |
+| 7 | Shayzien armour (5) only gives its protection when all five pieces are worn. |
+| 8 | This weapon only gives its bonus in the Wilderness. |
+
 Why rows 1 and 2 are needed: 154 of the 330 tables on `/Strategies` pages list a Slayer helmet or Black mask in the head slot, 149 of them in row 1. Of the 180 such entries, 55 carry a footnote, 59 an inline remark such as "(on task)", and 66 carry no marking at all; 48 tables have at least one unmarked entry. Without the rule a bank setup for a boss would put the Slayer helmet first for a player who is not on task.
 
 The percentages in rows 1 and 2 were read on the wiki on 2026-10-13. The salve percentages for the (e) and (ei) versions were not, so row 3 shows none.
@@ -678,6 +691,7 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 | `SKIP_TWO_HANDED` | item, shield, against | RULE | info | "{item}: two-handed, and {shield} is needed against {against}." |
 | `SKIP_LABEL` | item, label | WIKI | info | "{item}: the wiki wrote this setup for {label}." |
 | `SKIP_AMMO_KIND` | item, weapon | RULE | info | "{item}: {weapon} cannot use it." |
+| `SKIP_RULE` | item, rule | RULE | info | "{item}: {rule}" where `rule` is the rule text of the condition-table row (§7.1) that passes the item over, for example "Crystal helm: Crystal armour only adds its bonus with the Bow of Faerdhinen or a crystal bow." Used only where the wiki wrote no note for the item (a note is quoted with `SKIP_CONDITION`) and no other skip reason says more (`SKIP_NOT_ON_TASK`, `SKIP_SET_INCOMPLETE`, `SKIP_SET_NOT_USED`). A piece of a complete set that the variant's lists cannot hold in full is passed over without a sentence. |
 
 ### 9.4 Warnings on a picked item
 

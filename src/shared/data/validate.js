@@ -237,6 +237,8 @@ export function validateItemConditions(table, { equipment, aliases }) {
     }
 
     conditionProblems(row.condition, sets).forEach(say);
+    // What is shown when the row passes an item over and the wiki wrote no note that could be quoted.
+    if (!isText(row.rule) || !row.rule.trim().endsWith('.')) say('the rule must be one sentence that ends with a full stop');
     if (!isEffect(row.effect)) say('the effect must be null or hold the sentences melee and rangedMagicImbued');
 
     for (const id of setsAskedFor(row.condition)) askedBy.get(id)?.push(...items.map((name) => ({ row: row.id, name })));
