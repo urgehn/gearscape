@@ -488,7 +488,7 @@ describe('select', () => {
     expect(weapon.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1 }));
     expect(weapon.skipped).toEqual([{
       ref: expect.objectContaining({ wikiName: 'Toxic blowpipe' }),
-      reason: reason('SKIP_LABEL', { item: 'Toxic blowpipe', label: 'Ranged (crossbow)' }),
+      reason: reason('SKIP_LABEL', { item: 'Toxic blowpipe', label: 'a crossbow' }),
     }]);
     expect(weapon.alternative).toEqual({
       pick: expect.objectContaining({ ownedId: TOXIC_BLOWPIPE, wikiRow: 1, rows: 2 }),
@@ -509,7 +509,8 @@ describe('select', () => {
     expect(weapon.reason).toEqual(reason('WIKI_TOP'));
     expect(weapon.skipped).toEqual([]);
     expect(weapon.alternative).toBeNull();
-    expect(selection.notes).toEqual([reason('LABEL_MISMATCH', { label: 'Ranged (crossbow)' })]);
+    expect(selection.notes).toEqual([reason('LABEL_MISMATCH', { label: 'a crossbow' })]);
+    expect(reasonSentence(selection.notes[0])).toBe('The wiki wrote this setup for a crossbow. None was found in your synced bank.');
 
     // A crossbow the list does not name is what the label asks for: it fills the slot, the
     // hint stays, and the blowpipe is the alternative.

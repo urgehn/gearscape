@@ -84,7 +84,7 @@ const STATUSES = [
     have: 0,
     status: 'substitute',
     chosen: item('Shark', 385),
-    reason: reason('INV_SUB_CLASS', { wikiItem: 'Manta ray', chosen: 'Shark', clsText: 'any good food' }),
+    reason: reason('INV_SUB_CLASS', { wikiItem: 'Manta ray', chosen: 'Shark', clsText: 'food' }),
   })],
   ['placeholder', 'inv-placeholder', 'placeholder', cell({
     raw: '{{Cheap food}}',
@@ -231,7 +231,7 @@ describe('inventoryGrid', () => {
     expect(box).toContain(`<img class="item-icon" src="${IMAGES}Ranging_potion(4).png" alt="Ranging potion"`);
     expect(box).not.toContain('Divine_ranging_potion');
     expect(box).toContain(
-      'title="Divine ranging potion(3) was not found in your synced bank. Ranging potion is the best a Ranged boost found there."',
+      'title="Divine ranging potion(3) was not found in your synced bank. Ranging potion is the best Ranged boost found there."',
     );
   });
 

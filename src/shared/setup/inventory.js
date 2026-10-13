@@ -53,7 +53,7 @@ export function buildClassIndex(consumableClasses, index) {
       const byPage = pages.map((page) => index.idsOfPage(page));
       return { ids: [...new Set(byPage.flat())], pages, all: member.all === true, byPage };
     }).filter((member) => member.pages.length > 0);
-    classes.set(entry.id, { text: isText(entry.text) ? entry.text : '', members });
+    classes.set(entry.id, { text: isText(entry.text) ? entry.text : '', noun: isText(entry.noun) ? entry.noun : '', members });
     for (const id of members.flatMap((member) => member.ids)) {
       if (!classOfId.has(id)) classOfId.set(id, entry.id);
     }
@@ -74,6 +74,7 @@ export function buildClassIndex(consumableClasses, index) {
     classOf: (itemId) => classOfId.get(itemId) ?? null,
     members: (classId) => (classes.get(classId)?.members ?? []).map(({ ids, pages, all }) => ({ ids: [...ids], pages: [...pages], all })),
     text: (classId) => classes.get(classId)?.text ?? '',
+    noun: (classId) => classes.get(classId)?.noun ?? '',
     placeholder(templateName) {
       const classId = typeof templateName === 'string' && Object.hasOwn(placeholders, templateName) ? placeholders[templateName] : null;
       return classes.has(classId) ? classId : null;
@@ -238,22 +239,23 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
 
   // What may stand in for a consumable of which nothing is held: another member of its class;
   // else a member of a class the table lets stand in for it; else, for a blighted item, the
-  // item of the same name. → { name, page, id, have, clsText, warn } | null
+  // item of the same name. → { name, page, id, have, clsText, warn } | null. clsText is the
+  // noun of the class the stand-in is the best of ("food"), as INV_SUB_CLASS says it.
   function substituteFor(ref) {
     const cls = [ref.displayId, ...ref.itemIds].map((id) => classIndex.classOf(id)).find((found) => found !== null) ?? null;
     if (cls !== null) {
       const own = classIndex.firstFound(cls, ownership);
-      if (own) return { ...own, clsText: classIndex.text(cls), warn: null };
+      if (own) return { ...own, clsText: classIndex.noun(cls), warn: null };
       for (const fallback of classIndex.fallbacks(cls)) {
         const other = classIndex.firstFound(fallback.to, ownership, fallback.onlyIds);
-        if (other) return { ...other, clsText: classIndex.text(fallback.to), warn: fallback.warn };
+        if (other) return { ...other, clsText: classIndex.noun(fallback.to), warn: fallback.warn };
       }
     }
     const plain = classIndex.unblighted(pageOf(ref, index) ?? ref.wikiName);
     if (plain === null || heldOf(plain) === 0) return null;
     // The sentence names the class the item is the best of: without a class there is none.
     const plainClass = classIndex.classOf(index.displayId(plain));
-    return plainClass === null ? null : { name: plain, page: plain, id: index.displayId(plain), have: heldOf(plain), clsText: classIndex.text(plainClass), warn: null };
+    return plainClass === null ? null : { name: plain, page: plain, id: index.displayId(plain), have: heldOf(plain), clsText: classIndex.noun(plainClass), warn: null };
   }
 
   const onSpecialList = (ref) => altsOf(call?.variant?.gear?.slots?.special).some((alt) => alt.ref.itemIds.some((id) => ref.itemIds.includes(id)));

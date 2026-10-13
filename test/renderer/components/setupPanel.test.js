@@ -233,8 +233,8 @@ describe('setupPanel (bank)', () => {
     // In this order: details, passed over, the alternative, switch items, the button.
     expect(at('Wiki note: Bring a second weapon.')).toBeGreaterThan(at('<div class="setup-slot-more">'));
     expect(at('Dragon hunter crossbow: not found in your synced bank.')).toBeGreaterThan(at('Wiki note: Bring a second weapon.'));
-    expect(at('Toxic blowpipe: the wiki wrote this setup for Ranged (crossbow).')).toBeGreaterThan(at('Dragon hunter crossbow: not found in your synced bank.'));
-    expect(at('Bow of Faerdhinen: not found in your synced bank.')).toBeGreaterThan(at('Toxic blowpipe: the wiki wrote this setup for Ranged (crossbow).'));
+    expect(at('Toxic blowpipe: the wiki wrote this setup for a crossbow.')).toBeGreaterThan(at('Dragon hunter crossbow: not found in your synced bank.'));
+    expect(at('Bow of Faerdhinen: not found in your synced bank.')).toBeGreaterThan(at('Toxic blowpipe: the wiki wrote this setup for a crossbow.'));
     expect(at('Alternative: Toxic blowpipe (not what this setup is written for), wiki choice 2 of 5.')).toBeGreaterThan(at('Bow of Faerdhinen: not found in your synced bank.'));
     expect(at('<span class="setup-item-name">Dragon dart</span>')).toBeGreaterThan(at('Alternative: Toxic blowpipe'));
     expect(at('data-action="setup-unusable"')).toBeGreaterThan(at('<span class="setup-item-name">Dragon dart</span>'));

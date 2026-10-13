@@ -375,6 +375,8 @@ describe('labelHint', () => {
     expect(hint).not.toBeNull();
     // The word came from the style, not from the tab label "Ranged".
     expect(hint.label).toBe('Ranged (crossbow)');
+    // What a sentence says the setup was written for: the weapon, in words.
+    expect(hint.weapon).toBe('a crossbow');
     expect(hint.test(row(RUNE_CROSSBOW))).toBe(true);
     expect(hint.test(row(DRAGON_HUNTER_CROSSBOW))).toBe(true);
     expect(hint.test(row(ARMADYL_CROSSBOW))).toBe(true);
@@ -415,12 +417,15 @@ describe('labelHint', () => {
     const hint = hintOf(written(['Scythe of vitur', 'Abyssal whip'], { tabLabel: 'Scythe' }));
 
     expect(hint.label).toBe('Scythe');
+    // The rule for the word "scythe" already takes the listed scythe: it is said once.
+    expect(hint.weapon).toBe('a scythe');
     expect(hint.test(row(SCYTHE_OF_VITUR))).toBe(true);
     expect(hint.test(row(ABYSSAL_WHIP))).toBe(false);
 
     // No rule of the table knows the word "osmumten's": only the weapon's own name does.
     const fang = hintOf(written(["Osmumten's fang", 'Abyssal whip'], { style: "Melee (Osmumten's)" }));
     expect(fang.label).toBe("Melee (Osmumten's)");
+    expect(fang.weapon).toBe("Osmumten's fang");
     expect(fang.test(row(OSMUMTENS_FANG))).toBe(true);
     expect(fang.test(row(ABYSSAL_WHIP))).toBe(false);
 
@@ -457,6 +462,20 @@ describe('labelHint', () => {
     expect(hintOf(written(weapons, { tabLabel: 'Crossbow & shield', style: 'Crossbow' })).label).toBe('Crossbow');
     expect(hintOf(written(weapons, { tabLabel: 'Blowpipe', style: 'Crossbow' })).label).toBe('Crossbow');
     expect(hintOf(written(weapons, { tabLabel: 'Blowpipe', style: null })).label).toBe('Blowpipe');
+  });
+
+  it('says the weapon the label asks for in words', () => {
+    const weapons = ['Rune crossbow', 'Toxic blowpipe'];
+    const atlatl = { id: 1, name: 'Eclipse atlatl', slot: 'weapon', category: 'Thrown' };
+    const bulwark = { id: 2, name: "Dinh's bulwark", slot: 'weapon', category: 'Bulwark' };
+
+    expect(hintOf(written(weapons, { tabLabel: 'Ranged', style: 'Ranged (crossbow)' })).weapon).toBe('a crossbow');
+    expect(hintOf(written(weapons, { tabLabel: 'Blowpipe', style: null })).weapon).toBe('a blowpipe');
+    // Two words, two weapons, in the order of the table of 8.4.
+    expect(hintOf(written(weapons, { tabLabel: 'Blowpipe', style: 'Crossbow' })).weapon).toBe('a crossbow or a blowpipe');
+    expect(labelHint({ tabLabel: 'Ranged', style: 'Ranged (Atlatl)' }, [atlatl]).weapon).toBe('an atlatl');
+    expect(labelHint({ tabLabel: 'Bulwark', style: null }, [bulwark]).weapon).toBe("Dinh's bulwark");
+    expect(hintOf(written(['Twisted bow', 'Rune crossbow'], { style: 'Ranged (Tbow)' })).weapon).toBe('a bow');
   });
 
   it('accepts what any matching rule accepts', () => {
@@ -511,6 +530,7 @@ describe('labelHint', () => {
     // A label that names the staff still asks for it.
     const staff = labelHint({ ...variant, style: "Tumeken's shadow" }, rows);
     expect(staff.label).toBe("Tumeken's shadow");
+    expect(staff.weapon).toBe("Tumeken's shadow");
     expect(rows.filter(staff.test).map((listed) => listed.name)).toEqual(["Tumeken's shadow", "Tumeken's shadow"]);
     expect(staff.test(row(EYE_OF_AYAK))).toBe(false);
     // What is left of a label next to the phrase is still read.

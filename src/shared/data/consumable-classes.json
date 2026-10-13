@@ -4,6 +4,7 @@
     {
       "id": "food",
       "text": "any good food",
+      "noun": "food",
       "members": [
         { "pages": ["Manta ray"] },
         { "pages": ["Dark crab"] },
@@ -35,6 +36,7 @@
     {
       "id": "prayerRestore",
       "text": "a prayer restore",
+      "noun": "prayer restore",
       "members": [
         { "pages": ["Super restore"] },
         { "pages": ["Prayer potion"] },
@@ -50,6 +52,7 @@
     {
       "id": "meleeBoost",
       "text": "a melee boost",
+      "noun": "melee boost",
       "members": [
         { "pages": ["Divine super combat potion"] },
         { "pages": ["Super combat potion"] },
@@ -67,6 +70,7 @@
     {
       "id": "rangedBoost",
       "text": "a Ranged boost",
+      "noun": "Ranged boost",
       "members": [
         { "pages": ["Divine ranging potion"] },
         { "pages": ["Divine bastion potion"] },
@@ -83,6 +87,7 @@
     {
       "id": "magicBoost",
       "text": "a Magic boost",
+      "noun": "Magic boost",
       "members": [
         { "pages": ["Saturated heart"] },
         { "pages": ["Imbued heart"] },
@@ -105,6 +110,7 @@
     {
       "id": "superAntifire",
       "text": "dragonfire immunity",
+      "noun": "dragonfire immunity",
       "members": [
         { "pages": ["Extended super antifire"] },
         { "pages": ["Super antifire potion"] }
@@ -117,6 +123,7 @@
     {
       "id": "antifire",
       "text": "an antifire potion",
+      "noun": "antifire potion",
       "members": [
         { "pages": ["Extended antifire"] },
         { "pages": ["Antifire potion"] }
@@ -129,6 +136,7 @@
     {
       "id": "antivenom",
       "text": "venom protection",
+      "noun": "venom protection",
       "members": [
         { "pages": ["Extended anti-venom+"] },
         { "pages": ["Anti-venom+"] },
@@ -143,6 +151,7 @@
     {
       "id": "antipoison",
       "text": "poison protection",
+      "noun": "poison protection",
       "members": [
         { "pages": ["Antidote++"] },
         { "pages": ["Antidote+"] },
@@ -161,6 +170,7 @@
     {
       "id": "stamina",
       "text": "run energy",
+      "noun": "run energy potion",
       "members": [
         { "pages": ["Stamina potion"] },
         { "pages": ["Super energy"] },

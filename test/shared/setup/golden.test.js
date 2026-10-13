@@ -53,7 +53,7 @@ describe('golden', () => {
     expect(weapon.reason).toEqual(reason('WIKI_RANK', { row: 5, of: 5, tier: 1, betterNotFound: ['Dragon hunter crossbow', 'Bow of Faerdhinen'] }));
     expect(weapon.skipped.map((entry) => entry.reason)).toEqual([
       reason('NOT_FOUND', { item: 'Dragon hunter crossbow' }),
-      reason('SKIP_LABEL', { item: 'Toxic blowpipe', label: 'Ranged (crossbow)' }),
+      reason('SKIP_LABEL', { item: 'Toxic blowpipe', label: 'a crossbow' }),
       reason('NOT_FOUND', { item: 'Bow of Faerdhinen' }),
     ]);
     expect(weapon.alternative).toEqual({

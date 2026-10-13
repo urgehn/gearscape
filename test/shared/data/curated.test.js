@@ -222,7 +222,9 @@ describe('curated', () => {
     // Members in the order of the table: Ancient, Holy, Honourable, Peaceful, Unholy, War.
     expect(groups.lookup('God blessings').ids('ammo')).toEqual([20235, 20220, 20229, 20226, 20223, 20232]);
     expect(groups.lookup("blessed d'hide body").name).toBe('Blessed body');
-    expect(groups.lookup('God_capes#Imbuing').name).toBe('God capes#Imbuing');
+    // A group is shown by its first spelling that is no link with an #anchor.
+    expect(groups.lookup('God_capes#Imbuing').name).toBe('Imbued god cape');
+    for (const group of wikiGroups.groups) expect(groups.lookup(group.names[0]).name, group.names[0]).not.toContain('#');
     expect(groups.lookup('God capes').name).toBe('God capes');
     expect(groups.lookup('Barrows equipment').slotDependent).toBe(true);
     // 9757 is the trimmed Ranging cape, 9756 the untrimmed one.
@@ -436,6 +438,21 @@ describe('curated', () => {
       ['antivenom', 'venom protection'],
       ['antipoison', 'poison protection'],
       ['stamina', 'run energy'],
+    ]);
+  });
+
+  it('every class has a noun without an article, for the sentence "… is the best {noun} found there"', () => {
+    expect(consumableClasses.classes.map((entry) => [entry.id, entry.noun])).toEqual([
+      ['food', 'food'],
+      ['prayerRestore', 'prayer restore'],
+      ['meleeBoost', 'melee boost'],
+      ['rangedBoost', 'Ranged boost'],
+      ['magicBoost', 'Magic boost'],
+      ['superAntifire', 'dragonfire immunity'],
+      ['antifire', 'antifire potion'],
+      ['antivenom', 'venom protection'],
+      ['antipoison', 'poison protection'],
+      ['stamina', 'run energy potion'],
     ]);
   });
 
@@ -931,6 +948,11 @@ describe('validateConsumableClasses', () => {
     expect(withOneMore({ ...food })).toEqual(['class "food": the id is used twice']);
     expect(withOneMore({ ...food, id: '' })).toEqual(['class 11: needs an id and a text']);
     expect(withOneMore({ ...food, id: 'snacks', text: '' })).toEqual(['class 11: needs an id and a text']);
+    // The noun stands behind "the best": it carries no article.
+    for (const noun of [undefined, '', 'a snack', 'an apple', 'any good food', 'the food', 'Any food']) {
+      expect(withOneMore({ ...food, id: 'snacks', noun }), String(noun)).toEqual(['class "snacks": the noun must be text without an article']);
+    }
+    expect(withOneMore({ ...food, id: 'snacks', noun: 'antifire potion' })).toEqual([]);
     expect(check.classes(withClasses({ classes: {} }))[0]).toBe('classes must be a list');
   });
 

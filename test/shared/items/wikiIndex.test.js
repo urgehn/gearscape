@@ -635,7 +635,12 @@ describe('resolveName', () => {
     );
 
     const imbued = ref('God capes#Imbuing', 'cape', groups);
-    expect(imbued).toMatchObject({ wikiName: 'God capes#Imbuing', kind: 'group', slotOk: true });
+    // The link with its anchor finds the group; it is shown by the group's first spelling that is no such link.
+    expect(imbued).toMatchObject({ wikiName: 'Imbued god cape', kind: 'group', slotOk: true });
+    expect(groups.lookup('God capes#Imbuing').name).toBe('Imbued god cape');
+    // A spelling without an anchor is shown as written.
+    expect(ref('Imbued god cape', 'cape', groups).wikiName).toBe('Imbued god cape');
+    expect(ref('God cape', 'cape', groups).wikiName).toBe('God cape');
     expect(imbued.itemIds).toEqual([21791, 24236, 24248]);
     expect(imbued.exactIds).toEqual(imbued.itemIds);
     expect(imbued.displayId).toBe(21791);

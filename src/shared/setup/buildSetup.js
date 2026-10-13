@@ -114,8 +114,9 @@ export function readinessVariantId(summaries) {
 
 // Why this variant is the one shown first: VARIANT_USER when the account chose it,
 // VARIANT_DEFAULT when it is the gear table that fits the bank best. Nothing where neither is
-// true: with an unknown bank the first variant is only the first on the wiki, and a variant
-// that was asked for by its id is not the one shown first.
+// true: with an unknown bank the first variant is only the first on the wiki, a variant that
+// was asked for by its id is not the one shown first, and a table of which the bank fills no
+// slot from the wiki's lists fits it no better than any other ("0 of 11 slots are filled").
 function variantReasonOf(ctx, call) {
   const { activity, variant } = call;
   if (ctx.ownership.bankKnown !== true) return null;
@@ -124,7 +125,7 @@ function variantReasonOf(ctx, call) {
   if (shown?.variantId !== variant.id) return null;
   if (shown.by === 'user') return reason('VARIANT_USER');
   const summary = summaries.find((entry) => entry.id === variant.id);
-  if (!Number.isInteger(summary?.filled) || !Number.isInteger(summary.listed)) return null;
+  if (!Number.isInteger(summary?.filled) || !Number.isInteger(summary.listed) || summary.filled === 0) return null;
   return reason('VARIANT_DEFAULT', { filled: summary.filled, listed: summary.listed });
 }
 

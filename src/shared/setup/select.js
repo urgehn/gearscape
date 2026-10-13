@@ -262,7 +262,7 @@ function createWalk(ctx, call) {
       // What a copy's own row says is true of the copy, not of every item of the wiki's name.
       const copy = failing(copyConditions(alt, ownedId), [ownedId], index.nameOf(ownedId), state);
       if (!copy) {
-        if (hint && !hint.test(index.equipmentFor(ownedId))) return { ok: false, reason: reason('SKIP_LABEL', { item, label: hint.label }), found };
+        if (hint && !hint.test(index.equipmentFor(ownedId))) return { ok: false, reason: reason('SKIP_LABEL', { item, label: hint.weapon }), found };
         return { ok: true, found };
       }
       first ??= passedOver(copy.reason);
@@ -456,7 +456,7 @@ function createWalk(ctx, call) {
       const asked = hint ? candidates.filter(([row]) => hint.test(row)) : candidates;
       if (hint && asked.length === 0) {
         // Nothing the label asks for is found, on the list or off it: the label says nothing here.
-        mismatch = hint.label;
+        mismatch = hint.weapon;
         hint = null;
         listed = listedWeapon(state, null);
       } else {

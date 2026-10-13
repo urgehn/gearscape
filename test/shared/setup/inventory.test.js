@@ -379,7 +379,7 @@ describe('inventory', () => {
       have: 0,
       status: 'substitute',
       chosen: itemView('Shark', SHARK),
-      reason: reason('INV_SUB_CLASS', { wikiItem: 'Manta ray', chosen: 'Shark', clsText: 'any good food' }),
+      reason: reason('INV_SUB_CLASS', { wikiItem: 'Manta ray', chosen: 'Shark', clsText: 'food' }),
       warning: null,
     });
     // A part of the item itself comes before any other item: two of five are two of five.
@@ -393,7 +393,7 @@ describe('inventory', () => {
     expect(cell).toMatchObject({
       status: 'substitute',
       chosen: itemView('Extended antifire', EXTENDED_ANTIFIRE_4),
-      reason: reason('INV_SUB_CLASS', { wikiItem: 'Extended super antifire(4)', chosen: 'Extended antifire', clsText: 'an antifire potion' }),
+      reason: reason('INV_SUB_CLASS', { wikiItem: 'Extended super antifire(4)', chosen: 'Extended antifire', clsText: 'antifire potion' }),
       warning: reason('INV_NEEDS_SHIELD', { chosen: 'Extended antifire' }),
     });
     expect(reasonSentence(cell.warning)).toBe('Extended antifire gives full dragonfire protection only together with an anti-dragon shield or dragonfire shield.');
@@ -445,7 +445,7 @@ describe('inventory', () => {
       have: 0,
       status: 'substitute',
       chosen: { wikiName: 'Manta ray', kind: 'item', id: MANTA_RAY },
-      reason: reason('INV_SUB_CLASS', { wikiItem: 'Blighted manta ray', chosen: 'Manta ray', clsText: 'any good food' }),
+      reason: reason('INV_SUB_CLASS', { wikiItem: 'Blighted manta ray', chosen: 'Manta ray', clsText: 'food' }),
       warning: null,
     });
     // Only the item of the same name: a shark is not what the wiki's Wilderness food stands for.
@@ -572,7 +572,7 @@ describe('inventory', () => {
       status: 'substitute',
       // The picture is the first of the two potions.
       chosen: itemView('Super attack', SUPER_ATTACK_4),
-      reason: reason('INV_SUB_CLASS', { wikiItem: 'Super combat potion(4)', chosen: 'Super attack with Super strength', clsText: 'a melee boost' }),
+      reason: reason('INV_SUB_CLASS', { wikiItem: 'Super combat potion(4)', chosen: 'Super attack with Super strength', clsText: 'melee boost' }),
       warning: null,
     });
     // One of the two is no member.

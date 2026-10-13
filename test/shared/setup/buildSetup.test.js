@@ -116,7 +116,7 @@ describe('buildSetup', () => {
       reason('ON_TASK', { task: 'Synthetic boss' }),
       reason('WEAR_NOT_CHECKED'),
       reason('MULTI_STYLE'),
-      reason('LABEL_MISMATCH', { label: 'Barrage (crossbow)' }),
+      reason('LABEL_MISMATCH', { label: 'a crossbow' }),
       reason('DOES_NOT_STACK', { a: 'Salve amulet(ei)', b: 'Slayer helmet (i)' }),
       reason('BANK_AGE', { source: 'exporter', at: SYNCED_AT }),
       reason('CROSSCHECK_MISMATCH'),
@@ -462,6 +462,15 @@ describe('buildSetup', () => {
     expect(byDefault.variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 7, listed: 10 }));
     // The same with the summaries handed in.
     expect(buildSetup(ctx, { ...callFor(zulrah, ranged), summaries }, 'bank').variantReason).toEqual(byDefault.variantReason);
+
+    // A bank that fills no slot of any table from the wiki's lists fits none of them best: the
+    // table that opens is only the first on the wiki, and no sentence says "0 of 10 slots".
+    const bare = contextFor(holding([]));
+    const bareSummaries = summariseVariants(bare, callFor(zulrah, null));
+    const first = orderVariants(bareSummaries).find((entry) => entry.kind === 'table');
+    expect(first).toMatchObject({ filled: 0, isDefault: true });
+    const opened = buildSetup(bare, callFor(zulrah, zulrah.variants.find((variant) => variant.id === first.id)), 'bank');
+    expect(opened.variantReason).toBeNull();
 
     const chosen = ofBank('mid', { manual: { variantChoice: { 'boss:zulrah': magic.id } } });
     expect(setup(zulrah, chosen, { onTask: false }, magic).variantReason).toEqual(reason('VARIANT_USER'));

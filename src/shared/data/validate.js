@@ -433,6 +433,8 @@ export function validateConsumableClasses(table, { index }) {
       return;
     }
     if (!isSource(entry.source)) say(NO_SOURCE);
+    // The noun stands behind "the best" in INV_SUB_CLASS ("Shark is the best food found there").
+    if (!isText(entry.noun) || /^(a|an|any|the)\s/i.test(entry.noun.trim())) say('the noun must be text without an article');
 
     const members = Array.isArray(entry.members) ? entry.members : [];
     const isMember = (member) => isObject(member) && isTextList(member.pages) && (member.all === undefined || member.all === true);

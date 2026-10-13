@@ -389,7 +389,10 @@ export function resolveGroups(wikiGroups, equipment, itemEquivalents) {
       ids = () => members;
     }
 
-    const entry = { name: label, slotDependent: Boolean(group.bySlot), ids: (tableSlot) => [...ids(tableSlot)] };
+    // A group is shown by a spelling that reads as a name: "Imbued god cape", not the link
+    // "God capes#Imbuing" that the gear tables use for it.
+    const name = spellings.find((spelling) => !spelling.includes('#')) ?? label;
+    const entry = { name, slotDependent: Boolean(group.bySlot), ids: (tableSlot) => [...ids(tableSlot)] };
     for (const spelling of spellings) {
       const key = lower(splitName(spelling).full);
       if (!groups.has(key)) groups.set(key, entry);
@@ -419,8 +422,8 @@ function wornIn(index, ids, tableSlot) {
 // is 'text' and has no ids: it is shown as written and never counts as found.
 export function resolveName(index, groups, wikiName, tableSlot) {
   const { name, anchor, full } = splitName(wikiName);
-  const ref = (kind, itemIds, exactIds, displayId, alsoIds = []) => ({
-    wikiName: full,
+  const ref = (kind, itemIds, exactIds, displayId, alsoIds = [], shown = full) => ({
+    wikiName: shown,
     kind,
     itemIds,
     exactIds,
@@ -432,7 +435,8 @@ export function resolveName(index, groups, wikiName, tableSlot) {
   const group = (anchor === null ? null : groups?.lookup(full)) ?? groups?.lookup(name) ?? null;
   if (group) {
     const ids = group.ids(tableSlot);
-    return ref('group', ids, [...ids], ids[0] ?? null);
+    // A link with an #anchor is shown by the group's name; any other spelling as it is written.
+    return ref('group', ids, [...ids], ids[0] ?? null, [], anchor === null ? full : group.name);
   }
 
   let exactIds = index.idsOfName(name);

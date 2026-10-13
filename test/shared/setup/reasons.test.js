@@ -294,8 +294,8 @@ const SENTENCES = [
   ],
   [
     'SKIP_LABEL',
-    { item: 'Toxic blowpipe', label: 'Ranged (crossbow)' },
-    'Toxic blowpipe: the wiki wrote this setup for Ranged (crossbow).',
+    { item: 'Toxic blowpipe', label: 'a crossbow' },
+    'Toxic blowpipe: the wiki wrote this setup for a crossbow.',
   ],
   ['SKIP_AMMO_KIND', { item: 'Amethyst arrow', weapon: 'Rune crossbow' }, 'Amethyst arrow: Rune crossbow cannot use it.'],
   [
@@ -350,8 +350,8 @@ const SENTENCES = [
   ],
   [
     'LABEL_MISMATCH',
-    { label: 'Ranged (crossbow)' },
-    'The wiki wrote this setup for Ranged (crossbow). None was found in your synced bank.',
+    { label: 'a crossbow' },
+    'The wiki wrote this setup for a crossbow. None was found in your synced bank.',
   ],
   [
     'MULTI_STYLE',

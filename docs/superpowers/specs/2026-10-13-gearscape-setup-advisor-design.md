@@ -408,7 +408,7 @@ Result on the 19,366 item mentions in the gear tables, measured with a reference
 
 The Barrows rows are a judgement: the wiki pictures show Torag's and Verac's pieces, so the four melee brothers are taken as the meaning. Every other row lists items with identical stats or a plain numbered series.
 
-In the Recommended view a group is shown under its wiki name with the pictured member's icon. In "My bank" mode the pick is the found member, with the detail `WIKI_EQUIVALENT`.
+In the Recommended view a group is shown under its wiki name with the pictured member's icon. Where the gear table links a group by a page section ("God capes#Imbuing"), the name shown, in both views and in every sentence, is the group's first spelling that is no such link ("Imbued god cape"). In "My bank" mode the pick is the found member, with the detail `WIKI_EQUIVALENT`.
 
 ### 6.5 Names shown as text
 
@@ -601,6 +601,7 @@ The weapon list of a variant can mix weapon types while the label says which one
 - The hint applies only when at least one candidate of the variant's weapon lists matches it.
 - With a hint, step 4 of §8.3 skips non-matching candidates with `SKIP_LABEL`, and step 5 lets only matching found weapons compete. The best found non-matching weapon is still shown as `alternative`.
 - If neither step finds a matching weapon, the hint is dropped, the setup carries the note `LABEL_MISMATCH`, and steps 4 and 5 run again without it.
+- Both sentences name the weapon the label asks for, in words, and not the label: "a crossbow", "a blowpipe", "a bow", "an atlatl", "chinchompas", "a scythe", "Tumeken's shadow", "Dinh's bulwark", "Dharok's greataxe", and for the rule of the first word the weapon's own name ("Osmumten's fang"). Two matched words give "a crossbow or a blowpipe". The label itself read badly in front of "None was found": "The wiki wrote this setup for Ranged (Atlatl). None was found in your synced bank."
 
 With the hint the Vorkath example gives Rune crossbow (row 5), Anti-dragon shield (row 2) and Ruby bolts (e) (row 2), with the blowpipe as the alternative.
 
@@ -727,7 +728,7 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 | `SKIP_BROKEN` | item | ACCOUNT | info | "{item}: the copy in your synced bank is broken. Repair it to use it." |
 | `SKIP_MARKED_UNUSABLE` | item | ACCOUNT | info | "{item}: you marked it as something you cannot use." |
 | `SKIP_TWO_HANDED` | item, shield, against | RULE | info | "{item}: two-handed, and {shield} is needed against {against}." |
-| `SKIP_LABEL` | item, label | WIKI | info | "{item}: the wiki wrote this setup for {label}." |
+| `SKIP_LABEL` | item, label | WIKI | info | "{item}: the wiki wrote this setup for {label}." `label` is the weapon the label asks for, in words (§8.4): "Toxic blowpipe: the wiki wrote this setup for a crossbow." |
 | `SKIP_AMMO_KIND` | item, weapon | RULE | info | "{item}: {weapon} cannot use it." |
 | `SKIP_RULE` | item, rule | RULE | info | "{item}: {rule}" where `rule` is the rule text of the condition-table row (§7.1) that passes the item over, for example "Crystal helm: Crystal armour only adds its bonus with the Bow of Faerdhinen or a crystal bow." Used only where the wiki wrote no note for the item (a note is quoted with `SKIP_CONDITION`) and no other skip reason says more (`SKIP_NOT_ON_TASK`, `SKIP_SET_INCOMPLETE`, `SKIP_SET_NOT_USED`). A piece of a complete set that the variant's lists cannot hold in full is passed over without a sentence. |
 
@@ -744,11 +745,11 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 
 | Code | Params | Provenance | Severity | Sentence |
 | --- | --- | --- | --- | --- |
-| `VARIANT_DEFAULT` | filled, listed | RULE | info | "Shown first because it fits your synced bank best: {filled} of {listed} slots are filled from the wiki's list." With one slot filled: "1 of {listed} slots is filled from the wiki's list." |
+| `VARIANT_DEFAULT` | filled, listed | RULE | info | "Shown first because it fits your synced bank best: {filled} of {listed} slots are filled from the wiki's list." With one slot filled: "1 of {listed} slots is filled from the wiki's list." Not emitted when no slot is filled: a table of which the bank fills nothing fits it no better than another, and the setup then carries no variant reason. |
 | `VARIANT_USER` | — | ACCOUNT | info | "You chose this setup last time." |
 | `VARIANT_GENERIC` | task | WIKI | info | "The wiki has no gear table for {task}. This is the wiki's general Slayer setup." |
 | `VARIANT_REQUIRES` | requirement, status | RULE | warn | `unmet`: "This setup needs {requirement}, which your account does not have." `unknown`: "This setup needs {requirement}. GearScape does not know whether your account has it." |
-| `LABEL_MISMATCH` | label | WIKI | warn | "The wiki wrote this setup for {label}. None was found in your synced bank." |
+| `LABEL_MISMATCH` | label | WIKI | warn | "The wiki wrote this setup for {label}. None was found in your synced bank." `label` as for `SKIP_LABEL`: "The wiki wrote this setup for an atlatl. None was found in your synced bank." |
 | `MULTI_STYLE` | — | WIKI | info | "The wiki wrote this setup for switching between styles. Switch items are listed under each slot." |
 | `ON_TASK` | task | ACCOUNT | info | "You are on a {task} task, so task-only items are included." |
 | `ON_TASK_UNKNOWN` | — | ACCOUNT | warn | "Your Slayer task is not known, so task-only items are left out." |
@@ -770,7 +771,7 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 | `INV_WIKI` | have, need | ACCOUNT | info | "{need} needed, {have} found in your synced bank." |
 | `INV_PARTIAL` | have, need | ACCOUNT | warn | "{need} needed, only {have} found in your synced bank." |
 | `INV_DOSE` | wikiItem, found | ACCOUNT | info | "The wiki lists {wikiItem}. Found in your synced bank as {found}." |
-| `INV_SUB_CLASS` | wikiItem, chosen, clsText | RULE | info | "{wikiItem} was not found in your synced bank. {chosen} is the best {clsText} found there." |
+| `INV_SUB_CLASS` | wikiItem, chosen, clsText | RULE | info | "{wikiItem} was not found in your synced bank. {chosen} is the best {clsText} found there." `clsText` is here the class's noun without an article (§10.4): "Shark is the best food found there." |
 | `INV_PLACEHOLDER` | clsText, chosen | WIKI | info | "The wiki says {clsText}. {chosen} was found in your synced bank." |
 | `INV_PLACEHOLDER_NONE` | clsText | WIKI | warn | "The wiki says {clsText}. None was found in your synced bank." |
 | `INV_SWITCH` | — | WIKI | info | "Gear switch from the wiki setup." |
@@ -851,20 +852,20 @@ In `recommended` mode the `substitute` status is not used; such cells are `missi
 
 ### 10.4 Substitution classes
 
-`consumable-classes.json`. Each class has an ordered member list; "first found" in §10.2 follows this order. Members are item pages; any dose of a potion counts. The effect column is what the item's wiki page said on 2026-10-13 and is the reason for the order.
+`consumable-classes.json`. Each class has an ordered member list; "first found" in §10.2 follows this order. Each class has two texts: the `text` a placeholder cell and the boss list show ("The wiki says any good food."), and a `noun` without an article for the one sentence that puts it behind "the best" (`INV_SUB_CLASS`). Members are item pages; any dose of a potion counts. The effect column is what the item's wiki page said on 2026-10-13 and is the reason for the order.
 
-| Class (text shown) | Members in order | Effect read on the wiki | Source pages |
+| Class (text shown; noun) | Members in order | Effect read on the wiki | Source pages |
 | --- | --- | --- | --- |
-| `food` ("any good food") | Manta ray, Dark crab, Tuna potato, Bluefin, Anglerfish, Sea turtle, Shark, Monkfish, Potato with cheese, Swordfish, Lobster | Heals 22, 22, 22, 22 (and 5 Prayer), 3–22 by Hitpoints level (can go above the maximum), 21, 20, 16, 16, 14, 12 | Each item page; `Template:Cheap food` |
-| `prayerRestore` ("a prayer restore") | Super restore, Prayer potion, Sanfew serum | Restores all lowered stats including Prayer; 7 + 25% of the Prayer level per dose; 4 + 30% of every stat per dose | Each item page; `Template:Cheap prayer` |
-| `meleeBoost` ("a melee boost") | Divine super combat potion, Super combat potion, Super attack with Super strength, Combat potion | Attack, Strength and Defence +5 + 15%, held for 5 minutes; the same without the hold; +5 + 15% each to one stat; Attack and Strength +3 + 10% | Each item page |
-| `rangedBoost` ("a Ranged boost") | Divine ranging potion, Divine bastion potion, Ranging potion, Bastion potion | Ranged +4 + 10% in all four; the divine ones hold it for 5 minutes; the bastion ones add Defence | Each item page |
-| `magicBoost` ("a Magic boost") | Saturated heart, Imbued heart, Forgotten brew, Divine battlemage potion, Divine magic potion, Battlemage potion, Magic potion | +4 + 10%; +1 + 10%; +3 + 8% (and lowers melee stats); +4 in the last four | Each item page |
-| `superAntifire` ("dragonfire immunity") | Extended super antifire, Super antifire potion | Full immunity for 6 minutes per dose; for 3 minutes | Each item page |
-| `antifire` ("an antifire potion") | Extended antifire, Antifire potion | Full immunity only with an anti-dragon or dragonfire shield, for 12 minutes; for 6 minutes | Each item page |
-| `antivenom` ("venom protection") | Extended anti-venom+, Anti-venom+, Anti-venom | Venom immunity about 6.3 minutes; about 3.6 minutes; 36–54 seconds | Each item page |
-| `antipoison` ("poison protection") | Antidote++, Antidote+, Superantipoison, Antipoison, Sanfew serum | Poison immunity 12, 9, 6 and 1.5 minutes; 6 minutes | Each item page |
-| `stamina` ("run energy") | Stamina potion, Super energy, Energy potion | Restores 20% and reduces drain by 70% for 2 minutes; restores 15% (Energy potion) | Each item page |
+| `food` ("any good food"; noun "food") | Manta ray, Dark crab, Tuna potato, Bluefin, Anglerfish, Sea turtle, Shark, Monkfish, Potato with cheese, Swordfish, Lobster | Heals 22, 22, 22, 22 (and 5 Prayer), 3–22 by Hitpoints level (can go above the maximum), 21, 20, 16, 16, 14, 12 | Each item page; `Template:Cheap food` |
+| `prayerRestore` ("a prayer restore"; noun "prayer restore") | Super restore, Prayer potion, Sanfew serum | Restores all lowered stats including Prayer; 7 + 25% of the Prayer level per dose; 4 + 30% of every stat per dose | Each item page; `Template:Cheap prayer` |
+| `meleeBoost` ("a melee boost"; noun "melee boost") | Divine super combat potion, Super combat potion, Super attack with Super strength, Combat potion | Attack, Strength and Defence +5 + 15%, held for 5 minutes; the same without the hold; +5 + 15% each to one stat; Attack and Strength +3 + 10% | Each item page |
+| `rangedBoost` ("a Ranged boost"; noun "Ranged boost") | Divine ranging potion, Divine bastion potion, Ranging potion, Bastion potion | Ranged +4 + 10% in all four; the divine ones hold it for 5 minutes; the bastion ones add Defence | Each item page |
+| `magicBoost` ("a Magic boost"; noun "Magic boost") | Saturated heart, Imbued heart, Forgotten brew, Divine battlemage potion, Divine magic potion, Battlemage potion, Magic potion | +4 + 10%; +1 + 10%; +3 + 8% (and lowers melee stats); +4 in the last four | Each item page |
+| `superAntifire` ("dragonfire immunity"; noun "dragonfire immunity") | Extended super antifire, Super antifire potion | Full immunity for 6 minutes per dose; for 3 minutes | Each item page |
+| `antifire` ("an antifire potion"; noun "antifire potion") | Extended antifire, Antifire potion | Full immunity only with an anti-dragon or dragonfire shield, for 12 minutes; for 6 minutes | Each item page |
+| `antivenom` ("venom protection"; noun "venom protection") | Extended anti-venom+, Anti-venom+, Anti-venom | Venom immunity about 6.3 minutes; about 3.6 minutes; 36–54 seconds | Each item page |
+| `antipoison` ("poison protection"; noun "poison protection") | Antidote++, Antidote+, Superantipoison, Antipoison, Sanfew serum | Poison immunity 12, 9, 6 and 1.5 minutes; 6 minutes | Each item page |
+| `stamina` ("run energy"; noun "run energy potion") | Stamina potion, Super energy, Energy potion | Restores 20% and reduces drain by 70% for 2 minutes; restores 15% (Energy potion) | Each item page |
 
 Rules that go with the table:
 

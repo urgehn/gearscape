@@ -113,17 +113,18 @@ export const LABEL_HINT_IGNORE = Object.freeze(["akkha's shadow"]);
 const inCategory = (category) => (row) => row.category === category;
 const nameHas = (part) => (row) => lowerName(row).includes(part);
 const isNamed = (name) => (row) => lowerName(row) === name;
+// `text` is the weapon in words, as a sentence says what the setup was written for.
 const HINT_RULES = [
-  { words: ['crossbow'], accepts: inCategory('Crossbow') },
-  { words: ['blowpipe'], accepts: nameHas('blowpipe') },
+  { words: ['crossbow'], text: 'a crossbow', accepts: inCategory('Crossbow') },
+  { words: ['blowpipe'], text: 'a blowpipe', accepts: nameHas('blowpipe') },
   // "Ranged (crossbow)" is no bow setup: the word crossbow switches this rule off.
-  { words: ['bow', 'tbow', 'bowfa'], unless: 'crossbow', accepts: inCategory('Bow') },
-  { words: ['atlatl'], accepts: nameHas('atlatl') },
-  { words: ['chin', 'chinchompa'], accepts: inCategory('Chinchompas') },
-  { words: ['scythe'], accepts: inCategory('Scythe') },
-  { words: ['shadow'], accepts: isNamed("tumeken's shadow") },
-  { words: ['bulwark'], accepts: nameHas('bulwark') },
-  { words: ['dharok'], accepts: isNamed("dharok's greataxe") },
+  { words: ['bow', 'tbow', 'bowfa'], text: 'a bow', unless: 'crossbow', accepts: inCategory('Bow') },
+  { words: ['atlatl'], text: 'an atlatl', accepts: nameHas('atlatl') },
+  { words: ['chin', 'chinchompa'], text: 'chinchompas', accepts: inCategory('Chinchompas') },
+  { words: ['scythe'], text: 'a scythe', accepts: inCategory('Scythe') },
+  { words: ['shadow'], text: "Tumeken's shadow", accepts: isNamed("tumeken's shadow") },
+  { words: ['bulwark'], text: "Dinh's bulwark", accepts: nameHas('bulwark') },
+  { words: ['dharok'], text: "Dharok's greataxe", accepts: isNamed("dharok's greataxe") },
 ];
 // The first word of a listed weapon's name is a hint of its own from this many letters on
 // ("Scythe", "Hallowfell", "Dharok's"); "Toxic" and "Magic" are too short to be one.
@@ -183,10 +184,13 @@ export function listedWeaponRows(variant, index) {
 
 // Amendment 8.4. variant: { tabLabel, style }. weaponRows: the equipment rows of the weapons
 // its weapon lists name, from listedWeaponRows().
-// → { label, test(row) → boolean }, or null. `test` says whether a weapon is one the label
-// asks for: a rule of the table whose word is in the tab label or the style accepts it, or its
-// name is that of a listed weapon whose first word is in them. `label` is the style when one
-// of those words came from it, else the tab label. null when no word of the labels says
+// → { label, weapon, test(row) → boolean }, or null. `test` says whether a weapon is one the
+// label asks for: a rule of the table whose word is in the tab label or the style accepts it,
+// or its name is that of a listed weapon whose first word is in them. `label` is the style
+// when one of those words came from it, else the tab label. `weapon` is what the label asks
+// for, in words ("a crossbow", "an atlatl", "Osmumten's fang", "a crossbow or a blowpipe"): it
+// is what SKIP_LABEL and LABEL_MISMATCH say the setup was written for, where the label itself
+// ("Ranged (Atlatl)") would be followed by "None was found". null when no word of the labels says
 // anything about a weapon, and when none of the listed weapons is one the label asks for: the
 // hint then has nothing to choose among.
 export function labelHint(variant, weaponRows) {
@@ -196,23 +200,30 @@ export function labelHint(variant, weaponRows) {
   const inLabels = (word) => tabWords.has(word) || styleWords.has(word);
 
   const accepting = [];
+  const texts = [];
   let fromStyle = false;
-  const add = (words, accepts) => {
+  const add = (words, accepts, text) => {
     accepting.push(accepts);
+    if (text !== null && !texts.some((said) => said.toLowerCase() === text.toLowerCase())) texts.push(text);
     fromStyle ||= words.some((word) => styleWords.has(word));
   };
 
   for (const rule of HINT_RULES) {
     const words = rule.words.filter(inLabels);
-    if (words.length > 0 && !(rule.unless && inLabels(rule.unless))) add(words, rule.accepts);
+    if (words.length > 0 && !(rule.unless && inLabels(rule.unless))) add(words, rule.accepts, rule.text);
   }
+  const byRule = [...accepting];
   for (const name of new Set(rows.map(lowerName))) {
     const [word = ''] = name.match(WORD) ?? [];
-    if (letters(word) >= NAME_WORD_LETTERS && inLabels(word)) add([word], isNamed(name));
+    if (letters(word) < NAME_WORD_LETTERS || !inLabels(word)) continue;
+    // A weapon that a rule's word already takes ("a scythe") is not named a second time.
+    const listed = rows.find((row) => lowerName(row) === name);
+    add([word], isNamed(name), byRule.some((accepts) => accepts(listed)) ? null : listed.name);
   }
   if (accepting.length === 0) return null;
 
   const test = (row) => row !== null && typeof row === 'object' && accepting.some((accepts) => accepts(row));
   if (!rows.some(test)) return null;
-  return { label: fromStyle ? variant.style : variant.tabLabel, test };
+  const weapon = texts.length < 2 ? texts[0] : `${texts.slice(0, -1).join(', ')} or ${texts.at(-1)}`;
+  return { label: fromStyle ? variant.style : variant.tabLabel, weapon, test };
 }

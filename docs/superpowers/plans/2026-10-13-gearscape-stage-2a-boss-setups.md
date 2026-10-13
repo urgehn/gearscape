@@ -421,17 +421,17 @@ Parameters per code. Sentences are the ones of §9, word for word. A list parame
 | `SKIP_SET_NOT_USED` | item, set | | |
 | `SKIP_BROKEN`, `SKIP_MARKED_UNUSABLE` | item | | |
 | `SKIP_TWO_HANDED` | item, shield, against | | |
-| `SKIP_LABEL` | item, label | | |
+| `SKIP_LABEL` | item, label | | label is `labelHint().weapon`: the weapon the label asks for, in words ("a crossbow"), never the label text |
 | `SKIP_AMMO_KIND` | item, weapon | | |
 | `SKIP_RULE` | item, rule | | Q3: rule is the `rule` text of a row of `item-conditions.json`; the reason carries that row's first source as `sourceUrl`. Emitted for an item that a condition of the table passes over, where the condition has no wiki note (`text`) to quote |
 | `VARIANT_UNCHARGED`, `VARIANT_DEGRADED` | item, version | | |
 | `LOW_QTY` | item, qty | | |
 | `AMMO_TIER_UNVERIFIED` | ammo, weapon | | |
-| `VARIANT_DEFAULT` | filled, listed | | numbers; emitted only with a known bank (D22) |
+| `VARIANT_DEFAULT` | filled, listed | | numbers; emitted only with a known bank (D22) and only when filled is above 0 |
 | `VARIANT_USER`, `MULTI_STYLE`, `ON_TASK_UNKNOWN`, `WEAR_NOT_CHECKED`, `BANK_UNKNOWN`, `CROSSCHECK_MISMATCH`, `INV_SWITCH`, `INV_GENERIC`, `EXPERIENCE_NONE`, `SLAYER_LAG` | | | |
 | `VARIANT_GENERIC` | task | | |
 | `VARIANT_REQUIRES` | requirement, status | | status `unmet` \| `unknown` |
-| `LABEL_MISMATCH` | label | | |
+| `LABEL_MISMATCH` | label | | label as for `SKIP_LABEL` |
 | `ON_TASK` | task | | |
 | `BANK_AGE` | source, at | | source is a section source; the sentence shows `sourceLabel(source)` and `formatDuration(now - at)`. The source chooses the sentence (Q1): "…, {age} old." for a source that dates its data by capture, "…, last changed {age} ago." for one of `FILE_DATED_SOURCES`. No source is refused |
 | `MISSING_REQUIRED` | against, anyOf[], strength | | |
@@ -442,7 +442,7 @@ Parameters per code. Sentences are the ones of §9, word for word. A list parame
 | `PAGE_STALE` | at | | shown as `formatDay(at)` |
 | `INV_WIKI`, `INV_PARTIAL` | have, need | | numbers; 0 is a valid `have` |
 | `INV_DOSE` | wikiItem, found | | also the sentence of a Rune pouch cell satisfied by a Divine rune pouch (task 12, decision table), and of a Divine rune pouch cell for which only a Rune pouch was found: status `partial`, `have` the plain pouches held (§11, finding 12) |
-| `INV_SUB_CLASS` | wikiItem, chosen, clsText | | chosen is an item name, or "Super attack with Super strength" for the two-potion member |
+| `INV_SUB_CLASS` | wikiItem, chosen, clsText | | chosen is an item name, or "Super attack with Super strength" for the two-potion member; clsText is the class's `noun` ("food"), not its `text` ("any good food") |
 | `INV_PLACEHOLDER` | clsText, chosen | | |
 | `INV_PLACEHOLDER_NONE` | clsText | | |
 | `INV_SWITCH_MISSING` | item | | |
@@ -594,6 +594,8 @@ export function resolveGroups(wikiGroups, equipment, itemEquivalents) // → Gro
 //                                    this name; [] for a name without a row. Ignores case and the #anchor.
 //              problems: [string] }   a member name with no equipment row, a rule that matches nothing, an
 //                                    equivalent with no equipment row
+//   (`name`: the first spelling that has no #anchor, else the first spelling. resolveName gives a group
+//   that was linked with an #anchor this name as its wikiName: "God capes#Imbuing" is shown "Imbued god cape".)
 //   lookup ignores case, takes '_' as a space and reads a name with its #anchor as one key; `name` is the
 //   group's first spelling. ids: members in the order of the table, each name's ids ascending; a rule's ids
 //   ascending; bySlot: the list of the table slot, [] for a gear slot it has no list for, and every list
@@ -706,7 +708,10 @@ Every file has `generatedAt` (a date string) and every row a `source` (a wiki UR
 
 // consumable-classes.json
 // { generatedAt,
-//   classes: [{ id, text, members: [{ pages: [string], all?: true }], source }],   pages are item pages
+//   classes: [{ id, text, noun, members: [{ pages: [string], all?: true }], source }],   pages are item pages
+//     text: as a placeholder and the boss list show the class ("any good food"); noun: the same without an
+//     article ("food"), for INV_SUB_CLASS. The validator asks for both and refuses a noun that starts with
+//     a, an, any or the. ClassIndex has text(classId) and noun(classId).
 //   placeholders: { 'Cheap food': 'food', 'Cheap prayer': 'prayerRestore' },
 //   fallbacks: [{ from, to, warn?: 'INV_NEEDS_SHIELD', onlyMembers?: [string] }],
 //   blightedPrefix: 'Blighted ' }
@@ -1106,7 +1111,12 @@ export function listedWeaponRows(variant, index) // → [equipment.json row]
 // whose ref is an item or a group with slotOk, index.equipmentFor(id) of each id of ref.itemIds that is worn
 // as a weapon, each row once, in the order of the lists. [] for a variant without a gear table. It is the
 // second argument of labelHint; selection (task 11) calls it, so that the app and the pinned tables agree.
-export function labelHint(variant, weaponRows) // → { label: string, test: (row) => boolean } | null   (§8.4)
+export function labelHint(variant, weaponRows) // → { label: string, weapon: string, test: (row) => boolean } | null   (§8.4)
+// weapon: what the label asks for, in words, as SKIP_LABEL and LABEL_MISMATCH say it: the text of each rule
+// whose word matched, in the order of the table ("a crossbow", "a blowpipe", "a bow", "an atlatl",
+// "chinchompas", "a scythe", "Tumeken's shadow", "Dinh's bulwark", "Dharok's greataxe"), then the name of each
+// listed weapon whose first word matched and which no matched rule accepts; one text as it is, more joined
+// with ", " and a last " or ".
 // variant: only tabLabel and style are read. weaponRows: from listedWeaponRows(variant, index).
 // The words of the table of §8.4 are whole words ("Chinchompas" is not the word chinchompa). The rule of the
 // first word reads the names of weaponRows (equipment.json names) and accepts every row of that name; a word
