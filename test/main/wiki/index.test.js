@@ -837,7 +837,10 @@ describe('shell', () => {
   it('src/main/index.js hands the registry a wiki client that sends one request at a time', () => {
     const main = readFileSync(path.join(WIKI_DIR, '../index.js'), 'utf8');
 
-    expect(main).toMatch(/\bwikiHttp:\s*createHttp\(\{\s*fetchImpl,\s*userAgent:\s*agent,\s*maxConcurrent:\s*1\s*\}\)/);
+    // One request at a time, and a minute for each: the gear tables are 2.7 MB in one answer, and the
+    // 20 seconds of the shared client would end every try on a slow connection.
+    expect(main).toMatch(/\bconst WIKI_API_TIMEOUT_MS = 60000;/);
+    expect(main).toMatch(/\bwikiHttp:\s*createHttp\(\{\s*fetchImpl,\s*userAgent:\s*agent,\s*timeoutMs:\s*WIKI_API_TIMEOUT_MS,\s*maxConcurrent:\s*1\s*\}\)/);
     // Prices and the calculator files keep the shared client.
     expect(main).toMatch(/\bhttp:\s*createHttp\(\{\s*fetchImpl,\s*userAgent:\s*agent\s*\}\)/);
   });
