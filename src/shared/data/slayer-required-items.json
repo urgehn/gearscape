@@ -1,0 +1,506 @@
+{
+  "generatedAt": "2026-10-14",
+  "rows": [
+    {
+      "id": 1,
+      "categories": ["Banshees"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "head", "anyOf": [{ "item": "Slayer helmet (i)" }, { "item": "Slayer helmet" }, { "item": "Earmuffs" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Banshee"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 2,
+      "categories": ["Aberrant Spectres"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "head", "anyOf": [{ "item": "Slayer helmet (i)" }, { "item": "Slayer helmet" }, { "item": "Nose peg" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Aberrant_spectre"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 3,
+      "categories": ["Dust Devils"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "head", "anyOf": [{ "item": "Slayer helmet (i)" }, { "item": "Slayer helmet" }, { "item": "Facemask" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Dust_devil"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 4,
+      "categories": ["Smoke Devils"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "head", "anyOf": [{ "item": "Slayer helmet (i)" }, { "item": "Slayer helmet" }, { "item": "Facemask" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": "https://oldschool.runescape.wiki/w/Smoke_devil",
+      "checked": "lead"
+    },
+    {
+      "id": 5,
+      "categories": ["Wall Beasts"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "head", "anyOf": [{ "item": "Slayer helmet (i)" }, { "item": "Slayer helmet" }, { "item": "Spiny helmet" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Wall_beast"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 6,
+      "categories": ["Sourhogs"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [
+        {
+          "kind": "head",
+          "anyOf": [
+            { "item": "Slayer helmet (i)", "when": { "t": "quest", "quest": "A Porcine of Interest", "state": "completed" } },
+            { "item": "Slayer helmet", "when": { "t": "quest", "quest": "A Porcine of Interest", "state": "completed" } },
+            { "item": "Reinforced goggles" }
+          ]
+        }
+      ],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Sourhog"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 7,
+      "categories": ["Basilisks"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "shield", "anyOf": [{ "item": "Mirror shield" }, { "item": "V's shield" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": [
+        "https://oldschool.runescape.wiki/w/Slayer_equipment",
+        "https://oldschool.runescape.wiki/w/Basilisk",
+        "https://oldschool.runescape.wiki/w/Basilisk_Knight"
+      ],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 8,
+      "categories": ["Cockatrice"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "strong",
+      "ways": [{ "kind": "shield", "anyOf": [{ "item": "Mirror shield" }, { "item": "V's shield" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Cockatrice"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 9,
+      "categories": ["Cave Horrors"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "recommended",
+      "ways": [{ "kind": "neck", "anyOf": [{ "item": "Witchwood icon" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Cave_horror"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 10,
+      "categories": ["Cave Horrors"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "inventory", "anyOf": [{ "text": "a light source", "find": "light source" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": "https://oldschool.runescape.wiki/w/Cave_horror",
+      "checked": "lead"
+    },
+    {
+      "id": 11,
+      "categories": ["Killerwatts"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "recommended",
+      "ways": [{ "kind": "feet", "anyOf": [{ "item": "Insulated boots" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Killerwatt"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 12,
+      "categories": ["Fever Spiders"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "hands", "anyOf": [{ "item": "Slayer gloves" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Fever_spider"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 13,
+      "categories": ["Drakes", "Hydras"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": "the heat of the Karuulm Slayer Dungeon",
+      "strength": "required",
+      "ways": [{ "kind": "feet", "anyOf": [{ "item": "Boots of Brimstone" }, { "item": "Granite boots" }, { "item": "Boots of stone" }] }],
+      "exempt": { "t": "diary", "area": "Kourend & Kebos", "tier": "elite" },
+      "autoKill": null,
+      "source": [
+        "https://oldschool.runescape.wiki/w/Drake",
+        "https://oldschool.runescape.wiki/w/Hydra",
+        "https://oldschool.runescape.wiki/w/Karuulm_Slayer_Dungeon"
+      ],
+      "checked": "lead"
+    },
+    {
+      "id": 14,
+      "categories": ["Wyrms"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": "Karuulm Slayer Dungeon",
+      "against": "the heat of the Karuulm Slayer Dungeon",
+      "strength": "required",
+      "ways": [{ "kind": "feet", "anyOf": [{ "item": "Boots of Brimstone" }, { "item": "Granite boots" }, { "item": "Boots of stone" }] }],
+      "exempt": { "t": "diary", "area": "Kourend & Kebos", "tier": "elite" },
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Wyrm", "https://oldschool.runescape.wiki/w/Karuulm_Slayer_Dungeon"],
+      "checked": "lead"
+    },
+    {
+      "id": 15,
+      "categories": ["Harpie Bug Swarms"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "shield", "anyOf": [{ "item": "Bug lantern", "version": "Lit" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Harpie_Bug_Swarm"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 16,
+      "categories": ["Lizardmen"],
+      "monsters": ["Lizardman shaman"],
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "recommended",
+      "ways": [{ "kind": "set", "set": "shayzien5" }],
+      "exempt": null,
+      "autoKill": null,
+      "source": "https://oldschool.runescape.wiki/w/Slayer_equipment",
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 17,
+      "categories": ["Gryphons"],
+      "monsters": ["Dire gryphon", "Shellbane gryphon"],
+      "bossTasks": ["The Shellbane Gryphon"],
+      "place": null,
+      "against": null,
+      "strength": "strong",
+      "ways": [{ "kind": "cape", "anyOf": [{ "item": "Tortugan shield" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Slayer_task/Gryphons"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 18,
+      "categories": ["Turoth", "Kurask"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [
+        {
+          "kind": "weapon",
+          "byClass": {
+            "melee": [{ "item": "Leaf-bladed battleaxe" }, { "item": "Leaf-bladed sword" }, { "item": "Leaf-bladed spear" }],
+            "ranged": {
+              "categories": ["Bow", "Crossbow"],
+              "ammo": [{ "item": "Amethyst broad bolts" }, { "item": "Broad bolts" }, { "item": "Broad arrows" }]
+            },
+            "magic": [
+              { "item": "Slayer's staff (e)" },
+              { "item": "Toxic staff of the dead" },
+              { "item": "Staff of the Dead" },
+              { "item": "Staff of Light" },
+              { "item": "Staff of Balance" },
+              { "item": "Slayer's staff" }
+            ]
+          }
+        }
+      ],
+      "exempt": null,
+      "autoKill": null,
+      "source": [
+        "https://oldschool.runescape.wiki/w/Slayer_equipment",
+        "https://oldschool.runescape.wiki/w/Turoth",
+        "https://oldschool.runescape.wiki/w/Kurask",
+        "https://oldschool.runescape.wiki/w/Magic_Dart"
+      ],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 19,
+      "categories": ["Vampyres"],
+      "monsters": ["Vyrewatch", "Vyrewatch Sentinel"],
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [
+        {
+          "kind": "weapon",
+          "anyOf": [
+            { "item": "Blisterwood flail" },
+            { "item": "Blisterwood sickle" },
+            { "item": "Ivandis flail" },
+            { "item": "Hallowed flail" },
+            { "item": "Sunspear" }
+          ]
+        }
+      ],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Vyrewatch_Sentinel", "https://oldschool.runescape.wiki/w/Vyrewatch"],
+      "checked": "lead"
+    },
+    {
+      "id": 20,
+      "categories": ["Rockslugs"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "inventory", "anyOf": [{ "item": "Bag of salt" }] }],
+      "exempt": null,
+      "autoKill": "rockslugs",
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Rockslug"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 21,
+      "categories": ["Lizards"],
+      "monsters": ["Desert Lizard"],
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "inventory", "anyOf": [{ "item": "Ice cooler" }] }],
+      "exempt": null,
+      "autoKill": "desertLizards",
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Desert_Lizard"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 22,
+      "categories": ["Mutated Zygomites"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "inventory", "anyOf": [{ "item": "Fungicide spray", "except": ["Fungicide spray 0"] }] }],
+      "exempt": null,
+      "autoKill": "zygomites",
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Zygomite"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 23,
+      "categories": ["Gargoyles"],
+      "monsters": null,
+      "bossTasks": ["The Grotesque Guardians"],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "inventory", "anyOf": [{ "item": "Rock hammer" }, { "item": "Granite hammer" }, { "item": "Rock thrownhammer" }] }],
+      "exempt": null,
+      "autoKill": "gargoyles",
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Gargoyle"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 24,
+      "categories": ["Mogres"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "inventory", "anyOf": [{ "item": "Fishing explosive" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Mogre"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 25,
+      "categories": ["Molanisks"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "inventory", "anyOf": [{ "item": "Slayer bell" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Molanisk"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 26,
+      "categories": ["Warped Creatures"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "inventory", "anyOf": [{ "item": "Crystal chime" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Warped_Terrorbird"],
+      "checked": "slayerEquipment"
+    },
+    {
+      "id": 27,
+      "categories": ["Skeletal Wyverns", "Fossil Island Wyverns"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "strong",
+      "ways": [
+        {
+          "kind": "shield",
+          "anyOf": [
+            { "item": "Dragonfire shield" },
+            { "item": "Dragonfire ward" },
+            { "item": "Ancient wyvern shield" },
+            { "item": "Elemental shield" },
+            { "item": "Mind shield" }
+          ]
+        }
+      ],
+      "exempt": null,
+      "autoKill": null,
+      "source": [
+        "https://oldschool.runescape.wiki/w/Skeletal_Wyvern",
+        "https://oldschool.runescape.wiki/w/Spitting_Wyvern",
+        "https://oldschool.runescape.wiki/w/Ancient_wyvern_shield"
+      ],
+      "checked": "lead"
+    },
+    {
+      "id": 28,
+      "categories": ["Black Dragons", "Blue Dragons", "Red Dragons", "Green Dragons", "Metal Dragons", "Lava Dragons", "Frost Dragons"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": "dragonfire",
+      "strength": "recommended",
+      "ways": [
+        {
+          "kind": "shield",
+          "anyOf": [{ "item": "Dragonfire shield" }, { "item": "Dragonfire ward" }, { "item": "Ancient wyvern shield" }, { "item": "Anti-dragon shield" }]
+        },
+        { "kind": "inventory", "anyOf": [{ "cls": "superAntifire" }, { "cls": "antifire" }] }
+      ],
+      "exempt": null,
+      "autoKill": null,
+      "source": [
+        "https://oldschool.runescape.wiki/w/Slayer_task/Black_dragons",
+        "https://oldschool.runescape.wiki/w/Slayer_task/Blue_dragons",
+        "https://oldschool.runescape.wiki/w/Slayer_task/Red_dragons",
+        "https://oldschool.runescape.wiki/w/Slayer_task/Metal_dragons",
+        "https://oldschool.runescape.wiki/w/Green_dragon/Strategies",
+        "https://oldschool.runescape.wiki/w/Lava_dragon/Strategies",
+        "https://oldschool.runescape.wiki/w/Frost_dragon/Strategies"
+      ],
+      "checked": "unverified"
+    },
+    {
+      "id": 29,
+      "categories": ["Cave Bugs", "Cave Slimes"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "required",
+      "ways": [{ "kind": "inventory", "anyOf": [{ "text": "a light source", "find": "light source" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": "https://oldschool.runescape.wiki/w/Cave_bug",
+      "checked": "lead"
+    },
+    {
+      "id": 30,
+      "categories": ["Cave Bugs", "Cave Slimes"],
+      "monsters": null,
+      "bossTasks": [],
+      "place": null,
+      "against": null,
+      "strength": "recommended",
+      "ways": [{ "kind": "inventory", "anyOf": [{ "item": "Rope" }] }],
+      "exempt": null,
+      "autoKill": null,
+      "source": ["https://oldschool.runescape.wiki/w/Cave_bug", "https://oldschool.runescape.wiki/w/Lumbridge_Swamp_Caves"],
+      "checked": "lead"
+    }
+  ]
+}

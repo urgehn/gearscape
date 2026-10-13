@@ -1018,40 +1018,54 @@ Category membership is read from the boss's own rows, not from every row of its 
 
 ### 11.5 Required and protective items
 
-`slayer-required-items.json`. A row applies to a Slayer category and, where the category is mixed, only to the named monsters. `kind` is a worn slot, `set`, `weapon` or `inventory`; one row can be satisfied in two ways (a shield or a potion). Strength is `required`, `strong` or `recommended` and selects the sentence of `REQUIRED` and `MISSING_REQUIRED`. Each row was checked against the named wiki page on 2026-10-13, except where the last column says otherwise.
+`slayer-required-items.json`, thirty rows. A row applies to one or more Slayer categories and, where a category is mixed, only to the named monsters; two rows apply to a boss task as well. `kind` is a worn slot (`head`, `neck`, `cape`, `shield`, `hands`, `feet`), `set`, `weapon` or `inventory`; one row can be satisfied in two ways (a shield or a potion). Strength is `required`, `strong` or `recommended` and selects the sentence of `REQUIRED`, `MISSING_REQUIRED` and `REQUIRED_NOTE`.
 
-| Applies to | Kind | Any of | Strength and exemption | Wiki page that states it |
-| --- | --- | --- | --- | --- |
-| Banshees | head | Earmuffs; Slayer helmet; Slayer helmet (i) | required | Banshee |
-| Aberrant Spectres | head | Nose peg; Slayer helmet; Slayer helmet (i) | required | Aberrant spectre |
-| Dust Devils | head | Facemask; Slayer helmet; Slayer helmet (i) | required | Dust devil |
-| Smoke Devils | head | Facemask; Slayer helmet; Slayer helmet (i) | required | Smoke devil |
-| Wall Beasts | head | Spiny helmet; Slayer helmet; Slayer helmet (i) | required | Wall beast |
-| Sourhogs | head | Reinforced goggles; Slayer helmet or Slayer helmet (i) only when the quest A Porcine of Interest is complete | required | Sourhog |
-| Basilisks (all monsters, including Basilisk Knight) | shield | Mirror shield; V's shield | required | Basilisk; Basilisk Knight |
-| Cockatrice | shield | Mirror shield; V's shield | strong | Cockatrice |
-| Cave Horrors | neck | Witchwood icon | recommended; the page accepts Protect from Melee instead | Cave horror |
-| Cave Horrors | inventory | A light source | required | Cave horror |
-| Killerwatts | feet | Insulated boots | recommended | Killerwatt |
-| Fever Spiders | hands | Slayer gloves | required | Fever spider |
-| Wyrms, Drakes, Hydras | feet | Boots of stone; Boots of brimstone; Granite boots | required; exempt with the elite Kourend & Kebos Diary; for Wyrms, only in the Karuulm Slayer Dungeon | Karuulm Slayer Dungeon; Wyrm; Drake; Hydra |
-| Harpie Bug Swarms | shield | Bug lantern (version Lit) | required | Harpie Bug Swarm |
-| Lizardmen: Lizardman shaman only | set | Shayzien helm (5), body (5), greaves (5), boots (5), gloves (5) | recommended | Slayer equipment |
-| Gryphons | shield | Tortugan shield | strong | Slayer equipment (its own row; the monster page's lead does not mention it) |
-| Turoth, Kurask | weapon | Leaf-bladed spear; Leaf-bladed sword; Leaf-bladed battleaxe; a bow or crossbow with Broad arrows, Broad bolts or Amethyst broad bolts; Magic Dart with Slayer's staff, Slayer's staff (e), Staff of the dead, Toxic staff of the dead, Staff of light or Staff of balance | required | Kurask; Turoth; Magic Dart |
-| Vampyres: Vyrewatch and Vyrewatch Sentinel only | weapon | Ivandis flail; Blisterwood flail; Blisterwood sickle; Hallowed flail; Sunspear | required | Vyrewatch Sentinel |
-| Rockslugs | inventory | Bag of salt | required; `autoKill.rockslugs` | Rockslug |
-| Lizards: Desert Lizard only | inventory | Ice cooler | required; `autoKill.desertLizards` | Desert Lizard |
-| Mutated Zygomites | inventory | Fungicide spray 1 to Fungicide spray 10 | required; `autoKill.zygomites` | Zygomite |
-| Gargoyles, and the boss task The Grotesque Guardians | inventory | Rock hammer; Rock thrownhammer; Granite hammer | required; `autoKill.gargoyles` | Gargoyle |
-| Mogres | inventory | Fishing explosive | required | Mogre |
-| Molanisks | inventory | Slayer bell | required | Slayer equipment |
-| Warped Creatures | inventory | Crystal chime | required | Warped Terrorbird |
-| Skeletal Wyverns, Fossil Island Wyverns, Frost Dragons | shield | Elemental shield; Mind shield; Dragonfire shield; Dragonfire ward; Ancient wyvern shield | strong | Skeletal Wyvern; Spitting Wyvern; Ancient wyvern shield |
-| Black Dragons, Blue Dragons, Red Dragons, Green Dragons, Metal Dragons, Lava Dragons | shield or inventory | Anti-dragon shield; Dragonfire shield; Dragonfire ward; Ancient wyvern shield; or a member of `superAntifire` or `antifire` | recommended | Dragonfire (the list of categories is not checked per monster) |
-| Cave Bugs, Cave Slimes | inventory | A light source; Rope | required | Cave bug |
+"Any of" stands in the order the app prefers. In a head row the Slayer helmets stand first: the account is on the task whenever such a row applies, and the helmet protects and carries the task bonus. A worn item and a weapon are written as `equipment.json` spells them ("Boots of Brimstone", "Staff of the Dead", "Staff of Light", "Staff of Balance"), an inventory item as its item name, else as its item page.
 
-The "light source" entries are reminders. The list of items that count as a light source was not compiled, so the app shows the line as text and makes no found or not-found claim for it.
+`checked` says where a row can be read on pages saved on 2026-10-13, by the method of the dev script at the end of this section. `slayerEquipment`: a row of the table on the page `Slayer equipment` names an item of the row and links a monster of the row, or its category. `lead`: the lead section of a monster page of the row names an item of the row. `unverified`: neither. A row that is `unverified` is never `required`.
+
+| # | Applies to | Kind | Any of | Strength and exemption | `checked` | Read on |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Banshees | head | Slayer helmet (i); Slayer helmet; Earmuffs | required | slayerEquipment | the Earmuffs row links Banshee |
+| 2 | Aberrant Spectres | head | Slayer helmet (i); Slayer helmet; Nose peg | required | slayerEquipment | the Nose peg row links Aberrant spectre |
+| 3 | Dust Devils | head | Slayer helmet (i); Slayer helmet; Facemask | required | slayerEquipment | the Facemask row links Dust devil |
+| 4 | Smoke Devils | head | Slayer helmet (i); Slayer helmet; Facemask | required | lead | Smoke devil: "A slayer helmet, slayer helmet (i), or a facemask is required to kill these." (the Facemask row of the table links no smoke devil) |
+| 5 | Wall Beasts | head | Slayer helmet (i); Slayer helmet; Spiny helmet | required | slayerEquipment | the Spiny helmet row links Wall beast |
+| 6 | Sourhogs | head | Slayer helmet (i) and Slayer helmet, each only when the quest A Porcine of Interest is complete; Reinforced goggles | required | slayerEquipment | the Reinforced goggles row links Sourhog |
+| 7 | Basilisks (all monsters, including Basilisk Knight) | shield | Mirror shield; V's shield | required | slayerEquipment | the Mirror shield row links Basilisk |
+| 8 | Cockatrice | shield | Mirror shield; V's shield | strong | slayerEquipment | the Mirror shield row links Cockatrice; the lead says "highly recommended" |
+| 9 | Cave Horrors | neck | Witchwood icon | recommended; the lead accepts Protect from Melee instead | slayerEquipment | the Witchwood icon row links Cave horror |
+| 10 | Cave Horrors | inventory | A light source (a reminder) | required | lead | Cave horror: "and a light source (unless a fire of eternal light is lit)" |
+| 11 | Killerwatts | feet | Insulated boots | recommended | slayerEquipment | the Insulated boots row links Killerwatt |
+| 12 | Fever Spiders | hands | Slayer gloves | required | slayerEquipment | the Slayer gloves row links Fever spider |
+| 13 | Drakes, Hydras | feet | Boots of Brimstone; Granite boots; Boots of stone | required; exempt with the elite Kourend & Kebos Diary | lead | Drake and Hydra: "must wear boots of stone, boots of brimstone, or granite boots" (the three table rows link the dungeon, not the monsters) |
+| 14 | Wyrms | feet | Boots of Brimstone; Granite boots; Boots of stone | required; exempt with the elite Kourend & Kebos Diary; only in the Karuulm Slayer Dungeon | lead | Wyrm: the same sentence, for the wyrms in the Karuulm Slayer Dungeon |
+| 15 | Harpie Bug Swarms | shield | Bug lantern (version Lit) | required | slayerEquipment | the row "Lit bug lantern" links Harpie Bug Swarm |
+| 16 | Lizardmen: Lizardman shaman only | set | Shayzien helm (5), body (5), greaves (5), boots (5), gloves (5) | recommended | slayerEquipment | the row "Shayzien armour", pictured by Shayzien body (5), links lizardman shaman |
+| 17 | Gryphons: Dire gryphon and Shellbane gryphon only; and the boss task The Shellbane Gryphon | cape | Tortugan shield | strong | slayerEquipment | the Tortugan shield row links Dire gryphon and Shellbane gryphon |
+| 18 | Turoth, Kurask | weapon, by the combat class of the table | Melee: Leaf-bladed battleaxe; Leaf-bladed sword; Leaf-bladed spear. Ranged: a bow or crossbow (the equipment categories Bow and Crossbow) with Amethyst broad bolts, Broad bolts or Broad arrows. Magic (Magic Dart): Slayer's staff (e); Toxic staff of the dead; Staff of the Dead; Staff of Light; Staff of Balance; Slayer's staff | required | slayerEquipment | the Leaf-bladed spear row links Turoth and Kurask |
+| 19 | Vampyres: Vyrewatch and Vyrewatch Sentinel only | weapon, every combat class | Blisterwood flail; Blisterwood sickle; Ivandis flail; Hallowed flail; Sunspear | required | lead | Vyrewatch Sentinel: "can only be harmed with the Sunspear, Hallowed flail, Blisterwood sickle, Ivandis flail, Blisterwood flail"; the lead of Vyrewatch names three of them |
+| 20 | Rockslugs | inventory | Bag of salt | required; `autoKill.rockslugs` | slayerEquipment | the Bag of salt row links "Rock slug" |
+| 21 | Lizards: Desert Lizard only | inventory | Ice cooler | required; `autoKill.desertLizards` | slayerEquipment | the Ice cooler row links "Desert lizard" |
+| 22 | Mutated Zygomites | inventory | The item page Fungicide spray without Fungicide spray 0, the empty sprayer | required; `autoKill.zygomites` | slayerEquipment | the Fungicide spray row links "Mutated Zygomite" |
+| 23 | Gargoyles, and the boss task The Grotesque Guardians | inventory | Rock hammer; Granite hammer; Rock thrownhammer | required; `autoKill.gargoyles` | slayerEquipment | the Rock hammer row links Gargoyle |
+| 24 | Mogres | inventory | Fishing explosive | required | slayerEquipment | the Fishing explosive row links Mogre |
+| 25 | Molanisks | inventory | Slayer bell | required | slayerEquipment | the Slayer bell row links Molanisk |
+| 26 | Warped Creatures | inventory | Crystal chime | required | slayerEquipment | the Crystal chime row links Warped Terrorbird and Warped Tortoise |
+| 27 | Skeletal Wyverns, Fossil Island Wyverns | shield | Dragonfire shield; Dragonfire ward; Ancient wyvern shield; Elemental shield; Mind shield | strong | lead | Skeletal Wyvern and Spitting Wyvern name the five shields against the icy breath |
+| 28 | Black Dragons, Blue Dragons, Red Dragons, Green Dragons, Metal Dragons, Lava Dragons, Frost Dragons | shield or inventory | Dragonfire shield; Dragonfire ward; Ancient wyvern shield; Anti-dragon shield; or a member of `superAntifire` or `antifire` | recommended | unverified | no lead of one of these dragons is saved; see below |
+| 29 | Cave Bugs, Cave Slimes | inventory | A light source (a reminder) | required | lead | Cave bug: "requiring a light source and a rope to enter" |
+| 30 | Cave Bugs, Cave Slimes | inventory | Rope | recommended | lead | Cave bug names the rope; Lumbridge Swamp Caves: "After one rope has been used, further ropes are not required" |
+
+Notes on the rows:
+
+- **Light sources** (rows 10 and 29) are reminders. The list of items that count as a light source was not compiled, so the app shows the line as text and makes no found or not-found claim for it. A reminder stands alone in its row, which is `required` and limited to no monster and no place; the dev script looks for its words ("light source") in the lead.
+- **The Tortugan shield** (row 17) is worn in the cape slot (`equipment.json` id 31398), and only the Dire gryphon and the Shellbane gryphon ask for it: `Slayer task/Gryphons` says "Bringing the tortugan shield is not necessary for normal gryphons".
+- **Frost Dragons** stand in the dragonfire row (28) and not with the wyverns (27): `Frost dragon/Strategies` says "Unlike wyverns, their icy dragonbreath is fully negated by normal means of dragonfire protection". An Anti-dragon shield therefore counts against a frost dragon, and an Elemental shield does not.
+- **Row 28** is the one row the script cannot check. Its seven categories were read by hand on the saved task pages of Black, Blue, Red and Metal dragons and on the saved pages `Green dragon/Strategies`, `Lava dragon/Strategies` and `Frost dragon/Strategies`; the row names those seven pages as its source and stays `recommended`.
+- **Fungicide spray** (row 22): the item page has eleven items, "Fungicide spray 0" to "Fungicide spray 10". The empty sprayer finishes nothing off and does not count.
+- **The Bug lantern** (row 15) counts only lit: the unlit lantern is another version of the same `equipment.json` name.
+- **What a sentence names.** "Against …" is the monster or the category a row was matched by. Rows 13 and 14 ("the heat of the Karuulm Slayer Dungeon") and row 28 ("dragonfire") have a wording of their own.
 
 How the rows are used:
 
@@ -1060,7 +1074,7 @@ How the rows are used:
 - **Weapon rows** restrict step 4. For Turoth and Kurask the generic variant's class decides which part of the row applies: melee, the leaf-bladed weapons; ranged, any found bow or crossbow by `FILL_STAT` with broad ammunition required in the ammo slot; magic, one of the Magic Dart staves.
 - **Inventory rows** enter §10.3.
 - **Mixed categories.** While the user has not picked a monster, a row limited to named monsters is shown as a conditional line ("If you kill Desert Lizards: Ice cooler") and does not create a blocker.
-- A dev script validates the table: for every row whose item appears in the `Slayer equipment` table, that table row must link the monster; rows it cannot check there are listed for manual review with their page.
+- **Validation.** `validateSlayerRequired()` checks the table against the item, equipment and monster data: every worn item and weapon is an `equipment.json` row of exactly that name, worn in the slot of its way; every entry resolves to an item; no two rows decide the same slot for one category; an `unverified` row is not `required`. The dev script `scripts/data/validate-slayer.mjs` then holds every row against the saved wiki pages. The page `Slayer equipment` is trusted only while it has one table of at least 35 rows whose Earmuffs row links Banshee (§3.4). A row counts as `slayerEquipment` when a row of that table names one of its items (a version by the name the table gives it, "Lit bug lantern"; a set by the piece the table row is pictured by) and the last cell of that table row links a monster of the row or, for a row that is not limited to monsters, its category, with case, spaces and a final "s" ignored ("Rock slug" is Rockslug). Else it counts as `lead` when the saved lead of one of its monster pages holds the name of one of its items, or the words of its reminder. Else it is `unverified`. The script fails when a row's `checked` is not what it finds, and when a `required` row is found on neither; the rows found on neither are listed for a person, with the pages they name. (The table row cannot be asked to link the monster wherever the table holds the item: the Facemask row links the Dust devil and not the Smoke devil, and the row of the helmets links no monster at all.) Measured on the saved data: 21 rows on `Slayer equipment`, 8 on a lead, 1 unverified (row 28).
 
 ### 11.6 Master, location, unlocks
 
@@ -1571,7 +1585,7 @@ Measured on 2026-10-13 with single, serial requests (23 in total to `oldschool.r
 | Which ammunition a given bow or crossbow can fire. | `AMMO_TIER_UNVERIFIED`. |
 | Condition row 8 (Wilderness weapons) and the bane weapons (rows 9 to 14) were not read on their pages. | The rows carry `validated: false` (§7.1). Such a row only removes candidates and never adds a claim: no `SKIP_RULE`, no `EFFECT`. No bane sentence ships until a row is validated against its item page: `scripts/data/fetch-3a.mjs` saves the 32 pages (the weapons of rows 8 to 14, the four Salve amulets, Artio and Calvar'ion) once the user has agreed to the request, and `validate-curated.mjs` then holds every validated row of this kind, row 3 among them, against a quote of each page. Until then the script names the rows that are not validated. |
 | Salve amulet percentages for the (e) and (ei) versions. | Row 3 shows no percentage. |
-| The Tortugan shield's strength, the dragonfire category list, and the list of light sources. | Strength `strong` rather than `required`; `recommended`; reminder text without a found claim. |
+| The Tortugan shield's strength, the dragonfire category list, and the list of light sources. | The Tortugan shield: strength `strong` rather than `required`, and only for the Dire gryphon and the Shellbane gryphon, the two monsters its row of `Slayer equipment` links (`Slayer task/Gryphons`: "not necessary for normal gryphons"). The dragonfire row (28): `recommended` and `checked: unverified`. No lead of one of its seven categories is saved; they were read by hand on four task pages and three strategy pages, which the row names, and the validation script lists the row under "needs a person". The validator refuses a row that is `unverified` and `required`. Light sources: reminder text without a found claim, checked by its words in the lead of the monster. |
 | Whether an auto-finish unlock removes the need to carry the item. | The item stays listed; `INV_AUTOFINISH` only states the unlock. |
 | Equality of Combat Achievement task ids between the exporter and the wiki. | Join by name and tier. |
 | Lead-text extraction for wear requirements was not tried. | Rows are used only after review; candidates without a row are hidden. |

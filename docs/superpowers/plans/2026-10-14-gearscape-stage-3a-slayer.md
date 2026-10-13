@@ -168,7 +168,7 @@ Each has a default that is safe without an answer; the task named builds the def
 | C | `src/shared/slayer/taskName.js` | The task as the account holds it (`currentTask`), its key, and what it is: a boss task, a wiki category, a boss task without its boss, an unknown name, or a name that cannot be judged without the monster data (`resolveTask`). | 4 |
 | C | `src/shared/slayer/change.js` | What two moments of the task say about a change (`taskMoment`, `taskChange`). | 12 |
 | C | `src/shared/slayer/catalogue.js` | Per wiki category: task page, tier, activity, the bosses and special monsters that can be chosen (and which of them is the task's own table), monsters, the attribute all of them share (`createSlayerCatalogue`). | 6 |
-| C | `src/shared/setup/required.js` | The required-items table as ids (`buildRequiredIndex`) and the rows that apply to one call, each with what was found and the one reason it gives (`requiredFor`, `againstOf`). | 8 |
+| C | `src/shared/setup/required.js` | The required-items table as ids (`buildRequiredIndex`, `entryIds`; created in task 7, whose validator and tests read a row through them) and the rows that apply to one call, each with what was found and the one reason it gives (`requiredFor`, `againstOf`). | 7, 8 |
 | M | `src/shared/setup/reasons.js` | `ON_TASK` forms (2); `REQUIRED_NOTE`, the forms and endings of `MISSING_REQUIRED` (8); `INV_CLASS_FOUND`, `INV_CLASS_NONE` (9); `SLAYER_TASK_CHANGED` form (12). | 2, 8, 9, 12 |
 | M | `src/shared/setup/conditions.js` | `targetAttribute` on a generic variant (D11); `validated` on the rows of the index. | 3 |
 | M | `src/shared/setup/select.js` | Fills pass over a weapon whose attribute is not met (3). Step 3 of §8.3: locked slots (worn rows, the set row, the shield of the row with two ways), weapon rows, `SKIP_TWO_HANDED` (8). | 3, 8 |
@@ -244,8 +244,8 @@ Each has a default that is safe without an answer; the task named builds the def
 | --- | --- | --- | --- |
 | C | `test/fixtures/slayer/*` | Task list, task pages, categories, task names, `Slayer equipment`, leads, calculator monsters, README. | 1 |
 | M | `test/fixtures/setup/*` | Five more golden pages and what they name. | 1 |
-| M | `test/shared/setup/data.js` | Loaders and memoised builders for the Slayer fixtures (`slayerPageEntry`, `slayerParsedPage` from task 3); `tables()` holds `slayerTaskAliases` from task 4. | 1, 3, 4, 6 |
-| C | `test/shared/slayer/taskName.test.js`, `change.test.js`, `catalogue.test.js`, `test/shared/setup/required.test.js`, `test/shared/setup/slayerSetup.test.js`, `test/shared/data/slayerTables.test.js` | One file per new shared module; `slayerSetup.test.js` holds the setups of whole tasks. | 4, 6, 7, 8, 9, 12 |
+| M | `test/shared/setup/data.js` | Loaders and memoised builders for the Slayer fixtures (`slayerPageEntry`, `slayerParsedPage` from task 3); `tables()` holds `slayerTaskAliases` from task 4 and `slayerRequiredItems` from task 7. | 1, 3, 4, 6, 7 |
+| C | `test/shared/slayer/taskName.test.js`, `change.test.js`, `catalogue.test.js`, `test/shared/setup/required.test.js`, `test/shared/setup/slayerSetup.test.js`, `test/shared/data/slayerTables.test.js` | One file per new shared module (`required.test.js` exists from task 7 on, with the tests of `buildRequiredIndex` and `entryIds`); `slayerSetup.test.js` holds the setups of whole tasks. | 4, 6, 7, 8, 9, 12 |
 | C | `test/main/wiki/slayerTasks.test.js`, `test/main/slayerWatch.test.js` | The loader with the fake wiki; the watcher. | 5, 12 |
 | C | `test/renderer/views/slayer.test.js`, `dashboard.test.js`, `test/renderer/components/taskCard.test.js` | The two views and the card. | 13, 14 |
 | C | `test/scripts/validateSlayer.test.js`, `test/scripts/fetch3a.test.js` | The two scripts. | 3, 4, 7 |
@@ -369,7 +369,7 @@ export function validateSlayerAliases(table, { categories = null, taskPageTitles
 // position N: `, `page row at position N: ` or `the task name "<name>" `.
 
 // scripts/data/validate-slayer.mjs (task 4; tasks 6 and 7 add to it)
-export function readSlayerTables(dir)   // → { slayerTaskAliases, bossKeys }, read from their files
+export function readSlayerTables(dir)   // → { slayerTaskAliases, bossKeys, slayerRequiredItems } (the last from task 7), read from their files
 export function slayerData(saved)       // loadSaved() → { categories, taskPageTitles, taskNames: { runelite, exporter } }
 export function nameReport(tables, { categories, taskNames })
 // → { lines: [string], counts: [string] }, through resolveTask() with the tables. lines: one per name that
@@ -378,11 +378,42 @@ export function nameReport(tables, { categories, taskNames })
 // counts: '152 RuneLite names: 36 boss tasks, 111 categories, 5 aliases' and '131 exporter names: 3 boss
 // tasks, 1 Boss, 112 categories, 15 aliases'; "N Boss" and "N unknown" stand only where N is above 0.
 export function slayerProblems(tables, { categories, taskPageTitles, taskNames }, { complete = true } = {})
-// → [string], each problem with its file ('slayer-task-aliases.json: …'). main() prints the lines, the
-// counts, the problems and "N problems", and exits with 1 on a problem.
+// → [string], each problem of the alias table with its file ('slayer-task-aliases.json: …'). main() prints
+// the lines, the counts, the problems and "N problems", and exits with 1 on a problem.
+// The second half (task 7): the table of required items against the saved wiki pages.
+export function slayerEquipmentRows(wikitext)
+// → [{ items: [string], pics: [string], links: [string] }], one per row of the table of the page "Slayer
+// equipment": the items its plinkt and plinkp templates name, the items they picture them by (pic=), the
+// pages its last cell links. null when the page is not trusted: anything but one table of at least 35
+// rows whose Earmuffs row links Banshee.
+export function checkedOn(row, { tableRows, leads, monsterRows, sets })
+// row: a RequiredRow. tableRows: from slayerEquipmentRows(). leads: Map<title, wikitext>. monsterRows:
+// [MonsterRow]. sets: the `sets` of item-conditions.json. → the first that holds:
+//   { checked: 'slayerEquipment', page: 'Slayer equipment', item, link }   item: what the table calls the row
+//   { checked: 'lead', page, item, quote }     item: the name or the words found, quote: their sentence
+//   { checked: 'unverified', page: null, item: null }
+// A lead is read as plain text: the infobox and what a comment hides do not count.
+export function requiredData(saved, tables, items = savedData(saved))
+// → { categories, monsterRows, index, equipment, questNames, classIndex, equipmentPage, leads }: what the
+// table is checked against, from loadSaved(). equipmentPage: the wikitext of "Slayer equipment" or null;
+// leads: Map<title, wikitext>, a redirected title under both names.
+export function requiredProblems(tables, data, { complete = true } = {})
+// → [string]: what validateSlayerRequired() reports, each as 'slayer-required-items.json: …'. tables holds
+// slayerRequiredItems, itemConditions (its sets and their slots) and bossKeys; data is requiredData().
+export function requiredReport(tables, { equipmentPage, leads, monsterRows })
+// → { lines: [string], total: string|null, needsPerson: [string], problems: [string] }. lines: one per row,
+// 'row 1: Slayer equipment: the row of Earmuffs links Banshee' / 'row 4: the lead of Smoke devil: "…"' /
+// 'row 28: neither the page Slayer equipment nor a saved lead'. total: '21 on Slayer equipment, 8 on a
+// lead, 1 unverified'. needsPerson: the rows found on neither, with strength, categories and sources.
+// problems: 'slayer-required-items.json: row N: checked says lead, the wiki pages say unverified', and
+// for a required row found on neither '… row N: is required, and neither Slayer equipment nor a saved
+// lead states it'. A page that is not trusted is the one problem ('Slayer equipment: the saved page is
+// not trusted: …'), with no lines and total null. main() prints the lines, the total and the rows under
+// "needs a person:" behind the tiers, and both lists of problems with the others.
 // scripts/dry-run.mjs builds its tables from readTables() and readBossKeys(): the alias table is not among
 // them until task 11 adds it (readSlayerTables().slayerTaskAliases).
-export function validateSlayerRequired(table, { categories, monsterRows = null, index, equipment, classIndex, setIds, bossTaskNames, questNames = null, complete = false })
+// src/shared/data/validate.js (task 7; task 8 adds the last check)
+export function validateSlayerRequired(table, { categories = null, monsterRows = null, index, equipment, classIndex, setIds = [], setSlots = null, bossTaskNames = [], questNames = null, complete = false } = {})
 // monsterRows: [MonsterRow], or null (then monster pages are not checked). Reports: a row without a way or
 // with more than two; two ways that are not one shield way and one inventory way; an entry that resolves
 // to no id (buildRequiredIndex); a worn or weapon entry whose `item` is not the name of an equipment row,
@@ -395,6 +426,27 @@ export function validateSlayerRequired(table, { categories, monsterRows = null, 
 // 'unverified'; an `against` that is an empty string; an id used twice; two rows that lock the same slot
 // for the same category, unless both are limited to monsters and share none; a category that has both a
 // weapon row and a row that can lock the shield (task 8 rule 6).
+// As built (task 7; the last check of the list above is left to task 8):
+// - An entry resolves through entryIds() of setup/required.js (5.7), the function buildRequiredIndex() reads
+//   an entry with, so the check cannot drift from the app. A worn item and a weapon are first held against
+//   `equipment` (name, version, slot); a weapon is worn in the weapon slot and the ammunition of `ranged`
+//   in the ammo slot; a category of `ranged` must be the category of a weapon of the equipment data.
+// - setSlots: { [setId]: [slot] }, the slots of the pieces of each set, or null. With it a set row decides
+//   those slots as well, so a worn row for one of them in the same category is reported; without it a set
+//   row meets only another set row. A row with two ways decides the shield. One row decides the weapon.
+//   Rows that share a boss task are held against each other like rows that share a category. Messages:
+//   'rows 1 and 31: both lock the head slot for the category "Banshees"', '… both lock a set for …',
+//   '… for the boss task "The Shellbane Gryphon"'.
+// - Two ways must stand as [shield way, inventory way]: the sentences name the shields first.
+// - A category is checked as validateSlayerAliases() checks one: another spelling than the data's is
+//   reported either way, a category or a monster page the data lacks only with `complete`, and nothing
+//   while `categories` (or `monsterRows`) is null. A category named twice in one row is reported.
+// - Every field of a row must be written out (null where it does not apply). `exempt` and `when` are
+//   requirements of base 9.1 (a quest with its state), and a quest must be one of `questNames` when
+//   those are given. `version` belongs to a worn item or a weapon, `except` to an inventory item, a class
+//   and a reminder to an inventory way; a reminder needs `text` and `find`.
+// - Messages begin 'row N: ' ('row at position K: ' for a row without a usable id), an entry's with
+//   'row N: the <kind> way: '; a problem of two rows begins 'rows N and M: '.
 export function validateItemConditions(table, { equipment, aliases, pages = null })
 // pages: Map<title, wikitext> of saved item pages, or null (then evidence is not checked). With pages: a
 // row with validated true and a targetAttribute or location condition must have, for every item page it
@@ -734,6 +786,25 @@ export function buildRequiredIndex(table, { index, classIndex, conditionIndex })
 // conditionIndex.sets. A row with an entry that resolves to nothing is kept without that entry and named
 // in `problems`; a row left with no entry in some way is dropped and named.
 // RequiredIndex { rows: [ResolvedRow], problems: [string] }
+// As built in task 7 (the validator and the tests of the table read a row through it):
+// export function buildRequiredIndex(table, { index, classIndex = null, conditionIndex = null })
+// ResolvedRow { id, categories, monsters: [string]|null, bossTasks, place, against, strength,
+//               exempt: Req|null, autoKill: string|null, ways: [ResolvedWay] }    no `source`, no `checked`
+// ResolvedWay { kind: 'head'|'neck'|'cape'|'shield'|'hands'|'feet'|'inventory', anyOf: [ResolvedEntry] }
+//             { kind: 'set', set, pieces: [{ slot, name, ids }] }      the pieces of the set, in its order
+//             { kind: 'weapon', anyOf: [ResolvedEntry] }
+//             { kind: 'weapon', byClass: { melee?: [ResolvedEntry], magic?: [ResolvedEntry],
+//                                          ranged?: { categories: [string], ammo: [ResolvedEntry] } } }
+// ResolvedEntry { name, ids: [int], version: string|null, when: Req|null, cls: classId|null, reminder: boolean }
+//   name: what a sentence calls the entry (5.2): 'Bug lantern (Lit)', a class by its `text`, a reminder by
+//   its text. A reminder has ids [] and is kept; `find` is not carried. Entries stand in table order.
+// problems: 'row N: "<name>" resolves to no item'; 'row N: dropped, its <kind> way has no entry left';
+//   'row N: dropped, the condition table has no set "<id>"'. One class of a weapon row left without a
+//   weapon or without ammunition drops the row. A table that is missing answers { rows: [], problems: [] }.
+//   The answer is frozen and shares nothing with the table.
+export function entryIds(entry, kind, { index, classIndex = null }) // → [int]
+// The ids of one entry of the table, by the rules above. kind: the kind of the way it stands in; anything
+// but 'inventory' reads `item` as an equipment name. [] for a reminder and for what is no entry.
 
 export function requiredFor(ctx, call) // → Required
 // Which rows apply to call.activity, how each stands for the account of ctx, and the one reason each
@@ -1432,14 +1503,14 @@ Without the `slayer-tasks` dataset (D25) 14 of the 16 T1 entries are still found
 ### Task 7 — The table of required and protective items
 
 **Files**
-- Create: `src/shared/data/slayer-required-items.json`
+- Create: `src/shared/data/slayer-required-items.json`, `src/shared/setup/required.js` (`buildRequiredIndex` and `entryIds` alone; task 8 adds the rest)
 - Modify: `src/shared/data/index.js`, `src/shared/data/validate.js`, `scripts/data/validate-slayer.mjs`
 - Amendment: §11.5 (the rows as split below; the column "checked"; the Tortugan shield as a cape for the Dire gryphon and the Shellbane gryphon; Frost Dragons in the dragonfire row, D33; the names as `equipment.json` spells them; Fungicide spray without its empty version), §20.2 (the row "The Tortugan shield's strength, the dragonfire category list, and the list of light sources")
-- Test: `test/shared/data/slayerTables.test.js`, `test/scripts/validateSlayer.test.js`
+- Test: `test/shared/data/slayerTables.test.js`, `test/scripts/validateSlayer.test.js`, `test/shared/setup/required.test.js` (new: `buildRequiredIndex`, `entryIds`)
 
 **Interfaces**
 - Consumes: the saved page `Slayer equipment` and the saved leads (task 1); `wikiTables()` (2a 5.12).
-- Produces: 5.2 (`slayer-required-items.json`, `validateSlayerRequired`).
+- Produces: 5.2 (`slayer-required-items.json`, `validateSlayerRequired`, the second half of `validate-slayer.mjs`); of 5.7 `buildRequiredIndex` and `entryIds`.
 
 **Behaviour**
 1. (§11.5) Thirty rows. The table of §11.5 is the source; where one of its lines holds two things, it becomes two rows. The strength and the `checked` value of every row are final here: each was read for this plan on the saved page the last column names, by the method of rule 5. The script of rule 5 must find the same; a row for which it finds something else stops the task.
@@ -1513,6 +1584,14 @@ node scripts/data/validate-slayer.mjs --saved E:\Koding\gearscape-saved-2a   →
 ```
 The report lists the unverified row and every row whose strength or `checked` value the script found different from the table of rule 1, with the sentence of the page.
 
+**As built.**
+- The script found every row where the table of rule 1 says: 21 on `Slayer equipment`, 8 on a lead, 1 unverified (row 28), 0 problems. Row 19 is found on the lead of Vyrewatch, the first of its two monsters ("such as the Ivandis flail, blisterwood weaponry, hallowed flail and sunspear"); the lead of the Vyrewatch Sentinel, which rule 1 quotes, names all five.
+- `buildRequiredIndex()` and `entryIds()` were built here and not in task 8: the validator must resolve an entry as the app does, and the test of the Bug lantern and the Fungicide spray reads the index. `src/shared/setup/required.js` and `test/shared/setup/required.test.js` therefore exist; task 8 adds `requiredFor()` and `againstOf()` to them. `ResolvedRow` is written out in 5.7.
+- `validateSlayerRequired()` takes one option more than first planned, `setSlots`, and does not yet hold the check of task 8 rule 6. What it reports beyond the list of 5.2 stands there under "As built".
+- A lead is searched as plain text (`plainText()` over `stripInert()`), so an item named in the infobox alone does not count, and a class entry (the potions of row 28) is not looked for in a lead.
+- "The table says so in its `source` note" (rule 1) is said in §11.5 of the amendment, above its table: a row's `source` is a list of wiki pages and can hold no note.
+- `test/shared/setup/data.js`: `tables()` holds `slayerRequiredItems`.
+
 **Commit.** `data: add the table of required and protective Slayer items`
 
 ---
@@ -1520,10 +1599,9 @@ The report lists the unverified row and every row whose strength or `checked` va
 ### Task 8 — Required items in the selection
 
 **Files**
-- Create: `src/shared/setup/required.js`
-- Modify: `src/shared/setup/reasons.js`, `src/shared/setup/context.js`, `src/shared/setup/select.js`, `src/shared/setup/buildSetup.js`, `src/shared/bosses/readiness.js`, `src/shared/data/validate.js` (one more check, rule 6), `src/main/engines.js` (the required index in the context)
+- Modify: `src/shared/setup/required.js` (created in task 7 with `buildRequiredIndex` and `entryIds`; this task adds `requiredFor` and `againstOf`), `src/shared/setup/reasons.js`, `src/shared/setup/context.js`, `src/shared/setup/select.js`, `src/shared/setup/buildSetup.js`, `src/shared/bosses/readiness.js`, `src/shared/data/validate.js` (one more check, rule 6), `src/main/engines.js` (the required index in the context)
 - Amendment: §8.3 step 3 (it runs before step 2; D28, D29, D13), §9.1 (`REQUIRED`), §9.5 (`MISSING_REQUIRED`, `REQUIRED_NOTE`), §11.5 "How the rows are used", §18.3 (invariant 7 as rule 5 below words it; the new rules 12 to 14, 17 and 18)
-- Test: `test/shared/setup/required.test.js` (new), `test/shared/setup/reasons.test.js`, `test/shared/setup/select.test.js`, `test/shared/setup/buildSetup.test.js`, `test/shared/setup/slayerSetup.test.js` (new), `test/shared/setup/invariants.test.js`, `test/shared/bosses/readiness.test.js`, `test/shared/data/slayerTables.test.js`, `test/main/engines.test.js`
+- Test: `test/shared/setup/required.test.js` (from task 7), `test/shared/setup/reasons.test.js`, `test/shared/setup/select.test.js`, `test/shared/setup/buildSetup.test.js`, `test/shared/setup/slayerSetup.test.js` (new), `test/shared/setup/invariants.test.js`, `test/shared/bosses/readiness.test.js`, `test/shared/data/slayerTables.test.js`, `test/main/engines.test.js`
 
 **Interfaces**
 - Consumes: the table of task 7, `Activity.categories` and `Activity.slayer.taskNames` (task 6), `ConditionIndex.sets`.

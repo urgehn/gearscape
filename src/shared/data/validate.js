@@ -4,15 +4,18 @@
 // scripts/data/validate-curated.mjs (build-boss-keys.mjs for the boss table, validate-slayer.mjs
 // for the Slayer tables) against the whole saved wiki data. The app does not run them.
 //
-// A name in a table is an equipment.json name, written exactly as that file writes it. Four
+// A name in a table is an equipment.json name, written exactly as that file writes it. Five
 // tables hold wiki names: the names of the equivalents table are the item names the wiki's
 // gear lists link (which are equipment names too), consumable classes list item pages, item sets list item names,
-// the boss table points at wiki pages, monster rows and rows of other wiki tables, and the alias
-// table of Slayer tasks at Slayer categories of the monster data and at task pages.
+// the boss table points at wiki pages, monster rows and rows of other wiki tables, the alias
+// table of Slayer tasks at Slayer categories of the monster data and at task pages, and the
+// table of required Slayer items at those categories, at monster pages and, for what is
+// carried, at item names and item pages.
 
 import { resolveItemSets } from '../items/ownership.js';
 import { resolveGroups } from '../items/wikiIndex.js';
 import { REASON_CODES } from '../setup/reasons.js';
+import { entryIds } from '../setup/required.js';
 import { plainText } from '../setup/wikitext.js';
 import { SKILL_KEYS } from '../skills.js';
 import { taskKey } from '../slayer/taskName.js';
@@ -920,6 +923,257 @@ export function validateSlayerAliases(table, { categories = null, taskPageTitles
     unresolved.add(key);
     problems.push(`the task name "${name}" is no boss task and no category, and has no row`);
   }
+
+  return problems;
+}
+
+// --- slayer-required-items.json ---------------------------------------------------------------
+
+const REQUIRED_STRENGTHS = ['required', 'strong', 'recommended'];
+const REQUIRED_CHECKS = ['slayerEquipment', 'lead', 'unverified'];
+// The unlocks of the account's Slayer section that finish a monster off without its item.
+const AUTO_KILL_KEYS = ['desertLizards', 'gargoyles', 'rockslugs', 'zygomites'];
+// The slots a way can name: an item of the row is worn there.
+const WORN_WAYS = ['head', 'neck', 'cape', 'shield', 'hands', 'feet'];
+const WEAPON_CLASSES = ['melee', 'magic', 'ranged'];
+const ENTRY_KINDS = ['item', 'cls', 'text'];
+
+// "a, b or c" and "a, b and c".
+const oneOf = (words, joiner) => `${words.slice(0, -1).join(', ')} ${joiner} ${words.at(-1)}`;
+
+// Every quest a requirement asks for, wherever in it.
+function questsAskedFor(req) {
+  if (!isObject(req)) return [];
+  if (req.t === 'quest') return [req.quest];
+  return (Array.isArray(req.of) ? req.of : []).flatMap(questsAskedFor);
+}
+
+// The lists of entries a way holds, each with where its items are worn: the slot of a worn
+// way, the weapon slot, the ammunition slot for what a bow or a crossbow fires, and
+// 'inventory' for what is carried.
+function entryLists(way) {
+  if (way.kind !== 'weapon') return [{ list: way.anyOf, slot: way.kind }];
+  if (way.anyOf !== undefined) return [{ list: way.anyOf, slot: 'weapon' }];
+  const byClass = isObject(way.byClass) ? way.byClass : {};
+  return [
+    ...['melee', 'magic'].filter((cls) => byClass[cls] !== undefined).map((cls) => ({ list: byClass[cls], slot: 'weapon' })),
+    ...(byClass.ranged !== undefined ? [{ list: byClass.ranged?.ammo, slot: 'ammo' }] : []),
+  ];
+}
+
+// table: { generatedAt, rows: [RequiredRow] } (amendment 11.5). A row says what the monsters of
+// its categories ask of a setup, in one way or, for a shield or a potion, in two.
+// categories: the cleaned Slayer categories of the monster data, or null. monsterRows:
+// [MonsterRow], or null: then no monster page is checked. index: the wiki item index.
+// equipment: the rows of equipment.json. classIndex: the classes of consumables. setIds: the
+// sets of the condition table. setSlots: { [setId]: [slot] }, the slots of their pieces, or
+// null: then a set row meets only another set row. bossTaskNames: the boss-task names of the
+// boss table. questNames: the quests of the wiki, or null. complete: the categories and the
+// monster rows are whole, so a name they lack is a problem; false (a slice) → it is skipped.
+// A category or a page that is there is checked either way.
+export function validateSlayerRequired(table, {
+  categories = null,
+  monsterRows = null,
+  index,
+  equipment,
+  classIndex,
+  setIds = [],
+  setSlots = null,
+  bossTaskNames = [],
+  questNames = null,
+  complete = false,
+} = {}) {
+  if (!isObject(table)) return [NOT_A_TABLE];
+  const problems = dateProblems(table);
+  if (!Array.isArray(table.rows)) return [...problems, 'rows must be a list'];
+
+  const gear = rowsByName(equipment);
+  const weaponCategories = new Set((Array.isArray(equipment) ? equipment : []).filter((row) => row?.slot === 'weapon').map((row) => row.category));
+  const known = Array.isArray(categories) ? new Map(categories.filter(isText).map((category) => [category.toLowerCase(), category])) : null;
+  const quests = Array.isArray(questNames) ? new Set(questNames) : null;
+  const bossTasks = new Set(Array.isArray(bossTaskNames) ? bossTaskNames : []);
+  const sets = Array.isArray(setIds) ? setIds : [];
+  // The categories each monster page carries, in lower case; null while no rows are given.
+  const carriedBy = Array.isArray(monsterRows) ? new Map() : null;
+  for (const monster of monsterRows ?? []) {
+    if (!isText(monster?.page)) continue;
+    if (!carriedBy.has(monster.page)) carriedBy.set(monster.page, new Set());
+    for (const category of Array.isArray(monster.categories) ? monster.categories : []) carriedBy.get(monster.page).add(String(category).toLowerCase());
+  }
+
+  const categoryProblem = (category) => {
+    if (BOSS_TASK_KEYS.includes(taskKey(category))) return `"${category}" is no category a task leads to`;
+    if (known === null) return null;
+    const spelled = known.get(category.toLowerCase());
+    if (spelled === undefined) return complete ? `the monster data has no category "${category}"` : null;
+    return spelled === category ? null : `the monster data spells the category "${spelled}"`;
+  };
+  const reqProblems = (req) => {
+    const shape = reqProblem(req, new Set());
+    if (shape) return [shape];
+    return quests === null ? [] : questsAskedFor(req).filter((quest) => !quests.has(quest)).map((quest) => `the quest "${quest}" is not in the quest list`);
+  };
+
+  // Why an entry cannot stand in a list whose items are worn in `slot` ('inventory': carried).
+  function entryProblems(entry, slot) {
+    const kinds = isObject(entry) ? ENTRY_KINDS.filter((kind) => entry[kind] !== undefined) : [];
+    if (kinds.length !== 1) return [`an entry needs exactly one of ${oneOf(ENTRY_KINDS, 'and')}`];
+    const carried = slot === 'inventory';
+    if (kinds[0] === 'text') {
+      if (!carried) return ['a reminder stands in an inventory way only'];
+      return isText(entry.text) && isText(entry.find) ? [] : ['a reminder needs a text and the words to find it by'];
+    }
+    if (kinds[0] === 'cls') {
+      if (!carried) return ['a class stands in an inventory way only'];
+      return entryIds(entry, slot, { index, classIndex }).length > 0 ? [] : [`"${entry.cls}" is no class of consumables with a member`];
+    }
+    if (!isText(entry.item)) return ['item must be a name'];
+
+    const name = entry.item;
+    const found = entry.when === undefined ? [] : reqProblems(entry.when).map((problem) => `"${name}": when: ${problem}`);
+    if (carried) {
+      if (entry.version !== undefined) found.push(`"${name}": a version belongs to a worn item or a weapon`);
+      // The entry as its name alone reads; the names of `except` are taken from that.
+      const all = entryIds({ item: name }, slot, { index, classIndex });
+      if (all.length === 0) return [...found, `"${name}" resolves to no item`];
+      if (entry.except === undefined) return found;
+      if (!isTextList(entry.except)) return [...found, `"${name}": except must be a list of item names`];
+      const strangers = entry.except.filter((excepted) => !index.idsOfName(excepted).some((id) => all.includes(id)));
+      if (strangers.length > 0) return [...found, ...strangers.map((excepted) => `"${excepted}" is no item of "${name}"`)];
+      return entryIds(entry, slot, { index, classIndex }).length > 0 ? found : [...found, `the names of except leave "${name}" without an item`];
+    }
+
+    if (entry.except !== undefined) found.push(`"${name}": except belongs to an inventory entry`);
+    const rows = gear.get(name);
+    if (!rows) return [...found, `"${name}" has no equipment row`];
+    const versions = entry.version === undefined ? rows : rows.filter((row) => row.version === entry.version);
+    if (versions.length === 0) return [...found, `"${name}" has no version "${entry.version}"`];
+    if (!versions.some((row) => row.slot === slot)) return [...found, `"${name}" is worn in the ${versions[0].slot} slot, not in ${slot}`];
+    // The equipment data has the row; the index the app resolves the entry with must have it too.
+    return entryIds(entry, slot, { index, classIndex }).length > 0 ? found : [...found, `"${name}" resolves to no item`];
+  }
+
+  const seen = new Set();
+  const deciding = []; // what each row with sound ways decides: { id, slots, categories, bossTasks, monsters }
+  table.rows.forEach((row, at) => {
+    const where = isObject(row) && isWhole(row.id, 1) ? `row ${row.id}` : `row at position ${at + 1}`;
+    const say = (problem) => problems.push(`${where}: ${problem}`);
+    if (!isObject(row)) {
+      say('is not an object');
+      return;
+    }
+
+    if (!isWhole(row.id, 1)) say('the id must be a whole number above 0');
+    else if (seen.has(row.id)) say('the id is used twice');
+    seen.add(row.id);
+
+    const named = isTextList(row.categories) ? row.categories : [];
+    if (named.length === 0) say('categories must be a list of Slayer categories');
+    named.map(categoryProblem).filter(Boolean).forEach(say);
+    if (repeated(named) !== undefined) say(`names the category "${repeated(named)}" twice`);
+
+    // A row is limited to monster pages of its own categories.
+    if (row.monsters !== null && !isTextList(row.monsters)) {
+      say('monsters must be null or a list of monster pages');
+    } else {
+      for (const page of carriedBy === null ? [] : row.monsters ?? []) {
+        const carried = carriedBy.get(page);
+        if (!carried) {
+          if (complete) say(`the monster data has no page "${page}"`);
+        } else if (!named.some((category) => carried.has(category.toLowerCase()))) {
+          say(`no row of the page "${page}" carries a category of the row`);
+        }
+      }
+    }
+    if (!isNames(row.bossTasks)) say('bossTasks must be a list of boss-task names');
+    else row.bossTasks.filter((task) => !bossTasks.has(task)).forEach((task) => say(`"${task}" is no boss task of the boss table`));
+
+    if (row.place !== null && !isText(row.place)) say('place must be null or the name of a place');
+    if (row.against !== null && !isText(row.against)) say('against must be null or the words a sentence names it by');
+    if (!REQUIRED_STRENGTHS.includes(row.strength)) say(`the strength must be ${oneOf(REQUIRED_STRENGTHS, 'or')}`);
+    if (row.autoKill !== null && !AUTO_KILL_KEYS.includes(row.autoKill)) say(`autoKill must be null or one of ${AUTO_KILL_KEYS.join(', ')}`);
+    if (!REQUIRED_CHECKS.includes(row.checked)) {
+      say(`checked must be ${oneOf(REQUIRED_CHECKS, 'or')}`);
+    } else if (row.checked === 'unverified' && row.strength === 'required') {
+      // What no page was found to state is not said to be needed (amendment 20.2).
+      say('a row that is unverified cannot be required; write it as strong');
+    }
+    if (row.exempt !== null) reqProblems(row.exempt).forEach((problem) => say(`exempt: ${problem}`));
+    if (!isSource(row.source)) say(NO_SOURCE);
+
+    const ways = Array.isArray(row.ways) && row.ways.every(isObject) ? row.ways : [];
+    if (ways.length < 1 || ways.length > 2) {
+      say('ways must be a list of one or two ways');
+      return;
+    }
+    // Either way meets such a row, and its sentences name the shields first.
+    if (ways.length === 2 && (ways[0].kind !== 'shield' || ways[1].kind !== 'inventory')) say('two ways must be a shield way and then an inventory way');
+
+    for (const way of ways) {
+      const sayOf = (problem) => say(`the ${way.kind} way: ${problem}`);
+      if (way.kind === 'set') {
+        if (!sets.includes(way.set)) say(`the condition table has no set "${way.set}"`);
+        continue;
+      }
+      if (way.kind !== 'weapon' && way.kind !== 'inventory' && !WORN_WAYS.includes(way.kind)) {
+        say(`"${way.kind}" is no kind of way`);
+        continue;
+      }
+      if (way.kind === 'weapon') {
+        if ((way.anyOf === undefined) === (way.byClass === undefined)) {
+          sayOf('needs exactly one of anyOf and byClass');
+          continue;
+        }
+        const classes = way.anyOf !== undefined ? WEAPON_CLASSES : isObject(way.byClass) ? Object.keys(way.byClass) : [];
+        if (classes.length === 0 || classes.some((cls) => !WEAPON_CLASSES.includes(cls))) {
+          sayOf(`byClass takes weapons for ${oneOf(WEAPON_CLASSES, 'and')}`);
+          continue;
+        }
+        if (way.byClass?.ranged !== undefined) {
+          // Any bow or crossbow fires the row's ammunition; the row names them by their category.
+          const fired = way.byClass.ranged?.categories;
+          if (!isTextList(fired)) sayOf('ranged needs the categories of its weapons');
+          else fired.filter((category) => !weaponCategories.has(category)).forEach((category) => sayOf(`no weapon of the equipment data has the category "${category}"`));
+        }
+      }
+      for (const { list, slot } of entryLists(way)) {
+        if (!Array.isArray(list) || list.length === 0) sayOf('needs a list of entries');
+        else list.flatMap((entry) => entryProblems(entry, slot)).forEach(sayOf);
+      }
+    }
+
+    // A reminder is a line of its own: the app can say nothing of it but that it is needed.
+    const carried = ways.filter((way) => way.kind === 'inventory').flatMap((way) => (Array.isArray(way.anyOf) ? way.anyOf : []));
+    if (carried.some((entry) => isObject(entry) && entry.text !== undefined)) {
+      if (ways.length > 1 || carried.length > 1) say('a reminder stands alone: one way with one entry');
+      if (row.strength !== 'required') say('a row with a reminder is required');
+      if (row.monsters !== null || row.place !== null) say('a row with a reminder is not limited to monsters or a place');
+    }
+
+    // What the row decides in a setup: the slot of a worn way (the shield, for a row with two
+    // ways), a set with the slots of its pieces, the weapon.
+    const slots = ways.flatMap((way) => {
+      if (way.kind === 'set') return ['set', ...(isObject(setSlots) && Array.isArray(setSlots[way.set]) ? setSlots[way.set] : [])];
+      return way.kind === 'weapon' || WORN_WAYS.includes(way.kind) ? [way.kind] : [];
+    });
+    deciding.push({ id: row.id, slots, categories: named, bossTasks: isNames(row.bossTasks) ? row.bossTasks : [], monsters: isTextList(row.monsters) ? row.monsters : null });
+  });
+
+  // One row decides a slot for a category, or for a boss task: the app takes the first and
+  // would pass the second over in silence. Two rows limited to monsters that share none are
+  // rows for two fights.
+  deciding.forEach((first, at) => {
+    for (const second of deciding.slice(at + 1)) {
+      if (first.monsters !== null && second.monsters !== null && !first.monsters.some((page) => second.monsters.includes(page))) continue;
+      const category = first.categories.find((one) => second.categories.some((other) => other.toLowerCase() === one.toLowerCase()));
+      const bossTask = first.bossTasks.find((task) => second.bossTasks.includes(task));
+      if (category === undefined && bossTask === undefined) continue;
+      const shared = category !== undefined ? `the category "${category}"` : `the boss task "${bossTask}"`;
+      for (const slot of first.slots.filter((one) => second.slots.includes(one))) {
+        problems.push(`rows ${first.id} and ${second.id}: both lock ${slot === 'set' ? 'a set' : `the ${slot} slot`} for ${shared}`);
+      }
+    }
+  });
 
   return problems;
 }

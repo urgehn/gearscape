@@ -235,6 +235,7 @@ const TABLE_FILES = {
   consumableClasses: 'consumable-classes.json',
   itemSets: 'item-sets.json',
   slayerTaskAliases: 'slayer-task-aliases.json',
+  slayerRequiredItems: 'slayer-required-items.json',
 };
 
 // The curated tables under the names src/shared/data/index.js gives them.

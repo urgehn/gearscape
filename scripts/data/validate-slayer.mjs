@@ -18,6 +18,16 @@
 // entries with a choice, and the entries with a shared attribute together with where the
 // attributes were read ("bucket" once the monster rows are saved with them, else "calculator").
 //
+// Then the table of required items (slayer-required-items.json) is held against the wiki. Each
+// row says where it was checked, and the script looks for it there (amendment 11.5): on the
+// saved page "Slayer equipment", whose table must name an item of the row in a line that links
+// a monster of the row or its category; else in the saved lead of one of the row's monsters,
+// which must hold the name of one of its items; else nowhere. It prints one line per row with
+// what it found and where, how many rows it found on each, and under "needs a person" the rows
+// it found nowhere, with the pages they name. A row that says another place than the script
+// finds is a problem, and so is a required row that is found nowhere. The page is trusted only
+// while it has one table of at least 35 rows whose Earmuffs row links Banshee.
+//
 // Last come the problems, each on its own line, and "N problems". The script exits with 1 when
 // there is one. Nothing is fetched and nothing is written.
 
@@ -26,10 +36,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildCatalogue } from '../../src/shared/bosses/catalogue.js';
 import { mergeAttributes, normaliseMonsterRows } from '../../src/shared/bosses/monsters.js';
-import { validateSlayerAliases } from '../../src/shared/data/validate.js';
+import { wikiTables } from '../../src/shared/bosses/wikiTable.js';
+import { validateSlayerAliases, validateSlayerRequired } from '../../src/shared/data/validate.js';
 import { resolveGroups } from '../../src/shared/items/wikiIndex.js';
 import { buildConditionIndex } from '../../src/shared/setup/conditions.js';
+import { buildClassIndex } from '../../src/shared/setup/inventory.js';
 import { parsePage } from '../../src/shared/setup/page.js';
+import { findTemplates, plainText, stripInert, topLevel } from '../../src/shared/setup/wikitext.js';
 import { createSlayerCatalogue } from '../../src/shared/slayer/catalogue.js';
 import { buildTaskLookups, currentTask, resolveTask, taskKey } from '../../src/shared/slayer/taskName.js';
 import { pageEntries } from './check-parsers.mjs';
@@ -42,12 +55,21 @@ const DATA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const FILES = {
   slayerTaskAliases: 'slayer-task-aliases.json',
   bossKeys: 'boss-keys.json',
+  slayerRequiredItems: 'slayer-required-items.json',
 };
 // The two lists of task names, as the count lines call them.
 const LISTS = [['runelite', 'RuneLite'], ['exporter', 'exporter']];
 
-// → { slayerTaskAliases, bossKeys }: the tables a task name is read with, as a script gets
-// them: read from their files.
+// The wiki page whose table lists the equipment of the Slayer skill, and what it must hold to
+// be trusted (amendment 3.4).
+const EQUIPMENT_PAGE = 'Slayer equipment';
+const MIN_TABLE_ROWS = 35;
+const TRUSTED_BY = { item: 'Earmuffs', link: 'Banshee' };
+// The templates the table names an item with; `pic` is the item it is pictured by.
+const ITEM_TEMPLATES = ['plinkt', 'plinkp'];
+
+// → { slayerTaskAliases, bossKeys, slayerRequiredItems }: the Slayer tables and the boss table a
+// task name is read with, as a script gets them: read from their files.
 export function readSlayerTables(dir = DATA_DIR) {
   return Object.fromEntries(
     Object.entries(FILES).map(([name, file]) => [name, JSON.parse(readFileSync(path.join(dir, file), 'utf8'))]),
@@ -112,7 +134,8 @@ export function nameReport(tables, { categories, taskNames }) {
   return { lines: [...needing.values()].map((entry) => `${entry.name} → ${entry.to}${entry.in.join(', ')})`), counts };
 }
 
-// → every problem of the Slayer tables, each with the file it is in.
+// → every problem of the alias table, each with the file it is in; requiredProblems() and
+// requiredReport() have those of the table of required items.
 // complete says whether the categories and the task pages are whole, so that a name one of
 // them lacks is a problem; a slice of the data lacks some.
 export function slayerProblems(tables, { categories, taskPageTitles, taskNames }, { complete = true } = {}) {
@@ -223,17 +246,211 @@ export function tierReport(catalogue, attributes) {
   return { lines, totals, problems };
 }
 
+// A name as a link of the table and a monster or a category of a row are compared: without
+// regard to case, spaces and a final "s". "Rock slug" is the monster Rockslug, "Mutated
+// Zygomite" the category Mutated Zygomites.
+const linkKey = (name) => name.toLowerCase().replace(/[\s_]+/g, '').replace(/s$/, '');
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+// wikitext: the page "Slayer equipment". → its table, one entry per table row:
+// [{ items: [string], pics: [string], links: [string] }], the items its item templates name,
+// the items those templates picture them by, and the pages its last cell links. null when the
+// page is not to be trusted: anything but one table of at least 35 rows whose Earmuffs row
+// links Banshee.
+export function slayerEquipmentRows(wikitext) {
+  const tables = wikiTables(stripInert(wikitext)).filter((table) => table.rows.length >= MIN_TABLE_ROWS);
+  if (tables.length !== 1) return null;
+
+  const rows = tables[0].rows.map((cells) => {
+    const named = cells.flatMap((cell) => findTemplates(cell, ITEM_TEMPLATES));
+    return {
+      items: named.map((template) => template.positional[0]).filter((item) => typeof item === 'string' && item !== ''),
+      pics: named.map((template) => template.named.pic).filter((pic) => typeof pic === 'string' && pic !== ''),
+      links: topLevel(cells.at(-1) ?? '').filter((piece) => piece.kind === 'link').map((piece) => piece.target),
+    };
+  });
+  const trusted = rows.some((row) => row.items.some((item) => sameName(item, TRUSTED_BY.item)) && row.links.some((link) => linkKey(link) === linkKey(TRUSTED_BY.link)));
+  return trusted ? rows : null;
+}
+
+// A row is read as far as it is one: what is wrong with a row is for the validator to say, and
+// the check of the wiki pages must not stop at it.
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const textsOf = (value) => listOf(value).filter((entry) => typeof entry === 'string');
+const waysOf = (row) => listOf(row?.ways).filter((way) => way !== null && typeof way === 'object');
+const entriesOf = (list) => listOf(list).filter((entry) => entry !== null && typeof entry === 'object');
+
+// The entries of a row that name an item: of every way, and for a weapon row of every class
+// and of its ammunition. A class and a reminder name none.
+function itemEntries(row) {
+  const lists = waysOf(row).flatMap((way) => [way.anyOf, way.byClass?.melee, way.byClass?.ranged?.ammo, way.byClass?.magic]);
+  return lists.flatMap(entriesOf).filter((entry) => typeof entry.item === 'string');
+}
+
+// The item names of the pieces of the sets a row asks for. sets: the sets of the condition table.
+function pieceNames(row, sets) {
+  const pieces = waysOf(row).filter((way) => way.kind === 'set').flatMap((way) => listOf(sets?.[way.set]?.pieces));
+  return pieces.flatMap((piece) => textsOf(piece?.anyOf ?? Object.values(piece?.byClass ?? {}).flat()));
+}
+
+// The sentence of a text that holds the position `at`.
+function sentenceAt(text, at) {
+  const from = text.lastIndexOf('. ', at);
+  const to = text.indexOf('. ', at);
+  return text.slice(from === -1 ? 0 : from + 2, to === -1 ? text.length : to + 1).trim();
+}
+
+// row: a row of the required-items table. tableRows: from slayerEquipmentRows(). leads:
+// Map<page title, wikitext> of the saved lead sections. monsterRows: [MonsterRow]. sets: the
+// sets of the condition table. → where the wiki states the row, the first that holds:
+//   { checked: 'slayerEquipment', page: 'Slayer equipment', item, link }   a table row names an
+//       item of the row, or pictures a piece of its set, and its last cell links a monster of
+//       the row; item: that item as the table names it (for a set, the name the table gives the
+//       row it pictures the piece in), link: the link as written
+//   { checked: 'lead', page, item, quote }   the lead of a monster page of the row holds the
+//       name of an item of the row, or the words of its reminder; quote: the sentence
+//   { checked: 'unverified', page: null, item: null }
+// An item of the row is the `item` of an entry, also behind its version ("Lit bug lantern"). A
+// monster of the row is one of its `monsters`; for a row without them, a monster page of one of
+// its categories, and on the table also the category itself.
+export function checkedOn(row, { tableRows, leads, monsterRows, sets }) {
+  const categories = textsOf(row?.categories);
+  const limitedTo = Array.isArray(row?.monsters) ? textsOf(row.monsters) : null;
+  const pagesOf = (category) => monsterRows.filter((monster) => textsOf(monster?.categories).some((own) => sameName(own, category))).map((monster) => monster.page);
+  const pages = [...new Set(limitedTo ?? categories.flatMap(pagesOf))];
+
+  const entries = itemEntries(row);
+  const names = entries.flatMap((entry) => [entry.item, ...(typeof entry.version === 'string' ? [`${entry.version} ${entry.item}`] : [])]);
+  const pieces = pieceNames(row, sets);
+  const monsters = new Set([...pages, ...(limitedTo ? [] : categories)].map(linkKey));
+  for (const tableRow of tableRows) {
+    const item = tableRow.items.find((own) => names.some((name) => sameName(own, name)));
+    const pictured = tableRow.pics.some((pic) => pieces.some((piece) => sameName(pic, piece)));
+    const link = tableRow.links.find((target) => monsters.has(linkKey(target)));
+    if ((item !== undefined || pictured) && link !== undefined) return { checked: 'slayerEquipment', page: EQUIPMENT_PAGE, item: item ?? tableRow.items[0], link };
+  }
+
+  // What a reader of the lead sees: the infobox and what a comment hides are no part of it.
+  const reminders = waysOf(row).flatMap((way) => entriesOf(way.anyOf)).map((entry) => entry.find).filter((find) => typeof find === 'string' && find.trim() !== '');
+  const words = [...entries.map((entry) => entry.item), ...pieces, ...reminders];
+  for (const page of pages.filter((title) => typeof leads.get(title) === 'string')) {
+    const text = plainText(stripInert(leads.get(page)));
+    const found = words.map((word) => ({ word, at: text.toLowerCase().indexOf(word.toLowerCase()) })).find(({ at }) => at !== -1);
+    if (found) return { checked: 'lead', page, item: found.word, quote: sentenceAt(text, found.at) };
+  }
+  return { checked: 'unverified', page: null, item: null };
+}
+
+const CHECKED = [['slayerEquipment', 'on Slayer equipment'], ['lead', 'on a lead'], ['unverified', 'unverified']];
+
+// tables: the curated tables; slayerRequiredItems and the sets of itemConditions are read.
+// data: { equipmentPage: the wikitext of "Slayer equipment" or null, leads, monsterRows }.
+// → { lines, total, needsPerson, problems }
+// lines: one per row, what was found and where: 'row 1: Slayer equipment: the row of Earmuffs
+// links Banshee' / 'row 4: the lead of Smoke devil: "A slayer helmet, …"' / 'row 28: neither
+// the page Slayer equipment nor a saved lead'.
+// total: '21 on Slayer equipment, 8 on a lead, 1 unverified'.
+// needsPerson: one line per row found on neither, with its strength, its categories and the
+// pages it names: no script can check it.
+// problems, each with the file: a row whose `checked` is not what was found, and a required
+// row that was found on neither. A page that is not trusted is the one problem, and nothing
+// else is said: { lines: [], total: null, needsPerson: [] }.
+export function requiredReport(tables, { equipmentPage, leads, monsterRows }) {
+  const tableRows = slayerEquipmentRows(equipmentPage);
+  if (tableRows === null) {
+    const trust = `it must hold one table of at least ${MIN_TABLE_ROWS} rows whose ${TRUSTED_BY.item} row links ${TRUSTED_BY.link}`;
+    return { lines: [], total: null, needsPerson: [], problems: [`${EQUIPMENT_PAGE}: the saved page is not trusted: ${trust}`] };
+  }
+
+  const sources = { tableRows, leads, monsterRows, sets: tables.itemConditions?.sets ?? {} };
+  const rows = listOf(tables.slayerRequiredItems?.rows).filter((row) => row !== null && typeof row === 'object');
+  const found = rows.map((row) => ({ row, on: checkedOn(row, sources) }));
+  const lines = found.map(({ row, on }) => {
+    if (on.checked === 'slayerEquipment') return `row ${row.id}: ${on.page}: the row of ${on.item} links ${on.link}`;
+    if (on.checked === 'lead') return `row ${row.id}: the lead of ${on.page}: "${on.quote}"`;
+    return `row ${row.id}: neither the page ${EQUIPMENT_PAGE} nor a saved lead`;
+  });
+  const nowhere = found.filter(({ on }) => on.checked === 'unverified').map(({ row }) => row);
+  const problems = found.flatMap(({ row, on }) => [
+    ...(row.checked === on.checked ? [] : [`row ${row.id}: checked says ${row.checked}, the wiki pages say ${on.checked}`]),
+    ...(on.checked === 'unverified' && row.strength === 'required' ? [`row ${row.id}: is required, and neither ${EQUIPMENT_PAGE} nor a saved lead states it`] : []),
+  ]);
+
+  return {
+    lines,
+    total: CHECKED.map(([checked, label]) => `${found.filter(({ on }) => on.checked === checked).length} ${label}`).join(', '),
+    needsPerson: nowhere.map((row) => `row ${row.id} (${row.strength}; ${textsOf(row.categories).join(', ')}): ${textsOf([row.source].flat()).join(', ')}`),
+    problems: problems.map((problem) => `${FILES.slayerRequiredItems}: ${problem}`),
+  };
+}
+
+// saved: from loadSaved(). tables: the curated tables under the names of src/shared/data/index.js.
+// items: { equipment, index, questNames }; left out, they are read from the saved data.
+// → { categories, monsterRows, index, equipment, questNames, classIndex, equipmentPage, leads }:
+// what the table of required items is checked against. monsterRows through the normaliser of
+// the app; equipmentPage: the wikitext of "Slayer equipment", null when it is not saved; leads:
+// Map<title, wikitext> of the saved lead sections, a page that was asked for under another
+// title under both.
+export function requiredData(saved, tables, items = savedData(saved)) {
+  const { rows, categories } = normaliseMonsterRows(saved.monsterRows);
+  const leads = new Map([...saved.leadPages].map(([title, page]) => [title, page.content]));
+  for (const { from, to } of saved.leadRedirects ?? []) {
+    if (leads.has(to) && !leads.has(from)) leads.set(from, leads.get(to));
+  }
+  return {
+    categories,
+    monsterRows: rows,
+    index: items.index,
+    equipment: items.equipment,
+    questNames: items.questNames ?? null,
+    classIndex: buildClassIndex(tables.consumableClasses, items.index),
+    equipmentPage: saved.sourcePages.get(EQUIPMENT_PAGE)?.content ?? null,
+    leads,
+  };
+}
+
+// tables: the curated tables. data: from requiredData(). → every problem validateSlayerRequired()
+// finds in the table of required items, each with the file. The sets, with the slots of their
+// pieces, are those of the condition table, the boss tasks those of the boss table.
+// complete says whether the categories and the monster rows are whole.
+export function requiredProblems(tables, data, { complete = true } = {}) {
+  const sets = Object.entries(tables.itemConditions?.sets ?? {});
+  const slotsOf = (pieces) => (Array.isArray(pieces) ? pieces : []).map((piece) => piece?.slot).filter((slot) => typeof slot === 'string');
+  return validateSlayerRequired(tables.slayerRequiredItems, {
+    categories: data.categories,
+    monsterRows: data.monsterRows,
+    index: data.index,
+    equipment: data.equipment,
+    classIndex: data.classIndex,
+    setIds: sets.map(([id]) => id),
+    setSlots: Object.fromEntries(sets.map(([id, set]) => [id, slotsOf(set?.pieces)])),
+    bossTaskNames: bossTaskNames(tables.bossKeys),
+    questNames: data.questNames,
+    complete,
+  }).map((problem) => `${FILES.slayerRequiredItems}: ${problem}`);
+}
+
 function main(argv) {
   const tables = readSlayerTables();
+  const curated = { ...readTables(), ...tables };
   const saved = loadSaved(savedRoot(argv));
   const data = slayerData(saved);
+  const items = savedData(saved);
 
   const { lines, counts } = nameReport(tables, data);
   for (const line of [...lines, ...counts]) console.log(line);
-  const { catalogue, attributes } = savedCatalogue(saved, { ...readTables(), ...tables });
+  const { catalogue, attributes } = savedCatalogue(saved, curated, items);
   const tiers = tierReport(catalogue, attributes);
   for (const line of [...tiers.lines, ...tiers.totals]) console.log(line);
-  const problems = [...slayerProblems(tables, data), ...tiers.problems];
+
+  const required = requiredData(saved, curated, items);
+  const report = requiredReport(curated, required);
+  for (const line of report.lines) console.log(line);
+  if (report.total !== null) console.log(report.total);
+  if (report.needsPerson.length > 0) console.log('needs a person:');
+  for (const line of report.needsPerson) console.log(`  ${line}`);
+
+  const problems = [...slayerProblems(tables, data), ...tiers.problems, ...requiredProblems(curated, required), ...report.problems];
   for (const problem of problems) console.log(problem);
   console.log(`${problems.length} problems`);
   if (problems.length > 0) process.exitCode = 1;

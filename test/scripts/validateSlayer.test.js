@@ -1,9 +1,22 @@
-// scripts/data/validate-slayer.mjs: the curated Slayer tables against the wiki data, and the
-// tiers the Slayer catalogue works out from it. The script runs over the whole saved data; here
-// its functions run over the Slayer fixtures, which hold the 118 categories, the 85 task pages
-// and both lists of task names whole, and the monster rows and gear pages of some categories.
+// scripts/data/validate-slayer.mjs: the curated Slayer tables against the wiki data, the tiers
+// the Slayer catalogue works out from it, and where each row of the required-items table can be
+// read on the wiki. The script runs over the whole saved data; here its functions run over the
+// Slayer fixtures, which hold the 118 categories, the 85 task pages and both lists of task names
+// whole, the page "Slayer equipment", the leads of fourteen monster pages, and the monster rows
+// and gear pages of some categories.
 import { describe, expect, it } from 'vitest';
-import { nameReport, readSlayerTables, savedCatalogue, slayerProblems, tierReport } from '../../scripts/data/validate-slayer.mjs';
+import {
+  checkedOn,
+  nameReport,
+  readSlayerTables,
+  requiredData,
+  requiredProblems,
+  requiredReport,
+  savedCatalogue,
+  slayerEquipmentRows,
+  slayerProblems,
+  tierReport,
+} from '../../scripts/data/validate-slayer.mjs';
 import { tables } from '../../src/shared/data/index.js';
 import { createSlayerCatalogue } from '../../src/shared/slayer/catalogue.js';
 import {
@@ -12,9 +25,13 @@ import {
   activityEnv,
   calcMonsters,
   categories,
+  classIndex,
   equipment,
   index,
+  leadPages,
+  monsterRows,
   pageAs,
+  questNames,
   rawBucketRows,
   rawMonsterRows,
   rawPage,
@@ -22,6 +39,7 @@ import {
   slayerCatalogue,
   slayerCatalogueInput,
   slayerCategories,
+  slayerEquipmentPage,
   slayerPages,
   slayerRawPage,
   taskList,
@@ -35,9 +53,10 @@ describe('validate-slayer', () => {
   it('reads the tables from their files, as the app holds them', () => {
     const read = readSlayerTables();
 
-    expect(Object.keys(read)).toEqual(['slayerTaskAliases', 'bossKeys']);
+    expect(Object.keys(read)).toEqual(['slayerTaskAliases', 'bossKeys', 'slayerRequiredItems']);
     expect(read.slayerTaskAliases).toEqual(tables.slayerTaskAliases);
     expect(read.bossKeys).toEqual(tables.bossKeys);
+    expect(read.slayerRequiredItems).toEqual(tables.slayerRequiredItems);
   });
 
   it('validate-slayer: every task name of the two saved lists resolves', () => {
@@ -238,5 +257,293 @@ describe('validate-slayer: the tiers', () => {
     const neither = savedCatalogue(fixtureSaved({ dpsMonsters: null }), curated(), itemData());
     expect(neither.attributes).toBe('not known');
     expect(tierReport(neither.catalogue, neither.attributes).totals.at(-1)).toBe('with a shared attribute: 0 (not known)');
+  });
+});
+
+describe('validate-slayer: the required items', () => {
+  const PAGE = 'Slayer equipment';
+  // The curated tables the check reads, as the app holds them.
+  const curated = () => ({ ...tables, ...readSlayerTables() });
+  const rowOf = (id) => tables.slayerRequiredItems.rows.find((row) => row.id === id);
+  // The tables with other rows in the table of required items.
+  const withRows = (...rows) => ({ ...curated(), slayerRequiredItems: { ...tables.slayerRequiredItems, rows } });
+
+  const leads = () => new Map(leadPages().map((page) => [page.title, page.content]));
+  // What a row is looked for in: the table of the page, the leads, the monster rows, the sets.
+  const sources = (more = {}) => ({
+    tableRows: slayerEquipmentRows(slayerEquipmentPage().content),
+    leads: leads(),
+    monsterRows: monsterRows(),
+    sets: tables.itemConditions.sets,
+    ...more,
+  });
+  // The same as the report takes it: the page itself instead of its rows.
+  const data = (more = {}) => ({ equipmentPage: slayerEquipmentPage().content, leads: leads(), monsterRows: monsterRows(), ...more });
+  // The fixture rows hold no monster of the Smoke Devils; this is the page of the one the lead is about.
+  const withSmokeDevil = () => [...monsterRows(), { page: 'Smoke devil', categories: ['Smoke Devils'] }];
+  const tableRow = (item) => sources().tableRows.find((row) => row.items.includes(item));
+  const onTable = (item, link) => ({ checked: 'slayerEquipment', page: PAGE, item, link });
+  const NOWHERE = { checked: 'unverified', page: null, item: null };
+
+  // The fixtures in the shape loadSaved() hands the saved data over in, as far as the check of
+  // the required items reads it.
+  const saved = (more = {}) => ({
+    monsterRows: rawMonsterRows(),
+    sourcePages: new Map([[PAGE, slayerEquipmentPage()]]),
+    leadPages: new Map(leadPages().map((page) => [page.title, page])),
+    leadRedirects: [],
+    ...more,
+  });
+  const items = () => ({ equipment: equipment(), index: index(), questNames: questNames() });
+
+  it('validate-slayer: the Earmuffs row is checked on Slayer equipment, which links Banshee', () => {
+    const rows = slayerEquipmentRows(slayerEquipmentPage().content);
+
+    // The page has one table, of 41 rows.
+    expect(rows).toHaveLength(41);
+    expect(tableRow('Earmuffs')).toEqual({ items: ['Earmuffs'], pics: [], links: ['Banshee'] });
+    // The row of the helmets links what they are made of, and no monster.
+    expect(rows.find((row) => row.items.includes('Slayer helmet (i)'))).toEqual({
+      items: ['Slayer helmet', 'Slayer helmet (i)'],
+      pics: [],
+      links: ['spiny helmet', 'facemask', 'earmuffs', 'nosepeg', 'black mask', 'enchanted gem', 'Crafting', 'reinforced goggles', 'A Porcine of Interest', 'rune full helm'],
+    });
+    expect(checkedOn(rowOf(1), sources())).toEqual(onTable('Earmuffs', 'Banshee'));
+    // Row by row, a link of the last cell alone counts: the Mirror shield is for two monsters.
+    expect(tableRow('Mirror shield').links).toEqual(['Basilisk', 'Cockatrice']);
+    expect(checkedOn(rowOf(7), sources())).toEqual(onTable('Mirror shield', 'Basilisk'));
+    expect(checkedOn(rowOf(8), sources())).toEqual(onTable('Mirror shield', 'Cockatrice'));
+    expect(checkedOn(rowOf(18), sources())).toEqual(onTable('Leaf-bladed spear', 'Turoth'));
+  });
+
+  it('validate-slayer: "Rock slug" in the table is the monster Rockslug, "Mutated Zygomite" the category Mutated Zygomites', () => {
+    expect(tableRow('Bag of salt').links).toEqual(['Rock slug']);
+    expect(checkedOn(rowOf(20), sources())).toEqual(onTable('Bag of salt', 'Rock slug'));
+    // By the monster alone, for a row that is limited to it; and by the category alone, without
+    // a monster row.
+    expect(checkedOn({ ...rowOf(20), monsters: ['Rockslug'] }, sources())).toEqual(onTable('Bag of salt', 'Rock slug'));
+    expect(checkedOn(rowOf(20), sources({ monsterRows: [] }))).toEqual(onTable('Bag of salt', 'Rock slug'));
+    expect(checkedOn({ ...rowOf(20), monsters: ['Giant rockslug'] }, sources())).toEqual(NOWHERE);
+
+    // The monsters of the category are the pages Zygomite and Ancient Zygomite, which the
+    // fixture rows do not hold: the link is the category in the singular.
+    expect(tableRow('Fungicide spray').links).toEqual(['Mutated Zygomite']);
+    expect(checkedOn(rowOf(22), sources())).toEqual(onTable('Fungicide spray', 'Mutated Zygomite'));
+    expect(checkedOn(rowOf(21), sources())).toEqual(onTable('Ice cooler', 'Desert lizard'));
+    // A final "s" is all that is bridged.
+    expect(checkedOn({ ...rowOf(22), categories: ['Zygomites'] }, sources())).toEqual(NOWHERE);
+  });
+
+  it('validate-slayer: the Bug lantern is found under the name of its lit version, the Shayzien set by the picture of its table row', () => {
+    expect(tableRow('Lit bug lantern')).toEqual({ items: ['Lit bug lantern'], pics: [], links: ['Harpie Bug Swarm', 'Firemaking'] });
+    expect(checkedOn(rowOf(15), sources())).toEqual(onTable('Lit bug lantern', 'Harpie Bug Swarm'));
+    // An unlit lantern is another row's item.
+    const unlit = { ...rowOf(15), ways: [{ kind: 'shield', anyOf: [{ item: 'Bug lantern', version: 'Unlit' }] }] };
+    expect(checkedOn(unlit, sources())).toEqual(NOWHERE);
+
+    // The table names the armour as a whole and shows one piece of it.
+    expect(tableRow('Shayzien armour')).toEqual({ items: ['Shayzien armour'], pics: ['Shayzien body (5)'], links: ['lizardman shaman', 'Defence', 'steel armour', 'black armour'] });
+    expect(checkedOn(rowOf(16), sources())).toEqual(onTable('Shayzien armour', 'lizardman shaman'));
+    expect(checkedOn({ ...rowOf(16), ways: [{ kind: 'set', set: 'dharok' }] }, sources())).toEqual(NOWHERE);
+  });
+
+  it('validate-slayer: the Tortugan shield row links the Dire gryphon and the Shellbane gryphon, the two monsters of its row', () => {
+    expect(tableRow('Tortugan shield')).toEqual({ items: ['Tortugan shield'], pics: [], links: ['Dire gryphon', 'Shellbane gryphon'] });
+    expect(rowOf(17).monsters).toEqual(['Dire gryphon', 'Shellbane gryphon']);
+    expect(checkedOn(rowOf(17), sources())).toEqual(onTable('Tortugan shield', 'Dire gryphon'));
+    expect(checkedOn({ ...rowOf(17), monsters: ['Shellbane gryphon'] }, sources())).toEqual(onTable('Tortugan shield', 'Shellbane gryphon'));
+    // The table does not link the gryphon a normal task is about.
+    expect(checkedOn({ ...rowOf(17), monsters: ['Gryphon'] }, sources())).toEqual(NOWHERE);
+    expect(checkedOn({ ...rowOf(17), monsters: null }, sources())).toEqual(onTable('Tortugan shield', 'Dire gryphon'));
+  });
+
+  it('validate-slayer: a reminder is checked by its words in the lead', () => {
+    const sentence = 'Killing them requires the completion of Cabin Fever, level 58 Slayer, a witchwood icon or protect from melee, and a light source (unless a fire of eternal light is lit).';
+
+    expect(checkedOn(rowOf(10), sources())).toEqual({ checked: 'lead', page: 'Cave horror', item: 'light source', quote: sentence });
+    // Words the lead does not hold: the row is found nowhere, and a required row cannot stay so.
+    const doctored = { ...rowOf(10), ways: [{ kind: 'inventory', anyOf: [{ text: 'a light source', find: 'bullseye lantern' }] }] };
+    expect(checkedOn(doctored, sources())).toEqual(NOWHERE);
+    expect(requiredReport(withRows(doctored), data()).problems).toEqual([
+      'slayer-required-items.json: row 10: checked says lead, the wiki pages say unverified',
+      'slayer-required-items.json: row 10: is required, and neither Slayer equipment nor a saved lead states it',
+    ]);
+    expect(requiredProblems(withRows({ ...doctored, checked: 'unverified' }), requiredData(saved(), curated(), items()), { complete: false })).toEqual([
+      'slayer-required-items.json: row 10: a row that is unverified cannot be required; write it as strong',
+    ]);
+    // The words count in any case, and only in what a reader of the lead sees.
+    const shouted = { ...rowOf(10), ways: [{ kind: 'inventory', anyOf: [{ text: 'a light source', find: 'LIGHT SOURCE' }] }] };
+    expect(checkedOn(shouted, sources())).toMatchObject({ checked: 'lead', page: 'Cave horror' });
+    const hidden = new Map([['Cave horror', '{{Infobox Monster|name=Cave horror|examine=It hates a light source.}}\nA horror. <!-- light source -->']]);
+    expect(checkedOn(rowOf(10), sources({ leads: hidden }))).toEqual(NOWHERE);
+  });
+
+  it('validate-slayer: a row marked as checked on Slayer equipment, whose item the table lists for another monster, is refused', () => {
+    // Earmuffs for Trolls: the table has the item, and links the Banshee.
+    const trolls = { ...rowOf(1), id: 31, categories: ['Trolls'], strength: 'recommended', ways: [{ kind: 'head', anyOf: [{ item: 'Earmuffs' }] }] };
+
+    expect(trolls.checked).toBe('slayerEquipment');
+    expect(checkedOn(trolls, sources())).toEqual(NOWHERE);
+    expect(requiredReport(withRows(trolls), data()).problems).toEqual(['slayer-required-items.json: row 31: checked says slayerEquipment, the wiki pages say unverified']);
+    // The other way round: a monster the table links, for an item it names in another row.
+    const noses = { ...rowOf(1), ways: [{ kind: 'head', anyOf: [{ item: 'Nose peg' }] }] };
+    expect(checkedOn(noses, sources({ leads: new Map() }))).toEqual(NOWHERE);
+  });
+
+  it('validate-slayer: a row whose item the table lists for another monster is checked on the lead of its own', () => {
+    const lead = { checked: 'lead', page: 'Smoke devil', item: 'Slayer helmet (i)', quote: 'A slayer helmet, slayer helmet (i), or a facemask is required to kill these.' };
+
+    expect(tableRow('Facemask').links).toEqual(['Smoke Dungeon', 'Dust devil']);
+    expect(checkedOn(rowOf(3), sources())).toEqual(onTable('Facemask', 'Dust devil'));
+    expect(checkedOn(rowOf(4), sources({ monsterRows: withSmokeDevil() }))).toEqual(lead);
+    // The table comes first: a row it holds is not looked for in a lead.
+    expect(checkedOn(rowOf(1), sources())).toEqual(onTable('Earmuffs', 'Banshee'));
+    const banshee = { checked: 'lead', page: 'Banshee', item: 'Slayer helmet', quote: expect.stringContaining('Players must wear earmuffs or a Slayer helmet while fighting them') };
+    expect(checkedOn(rowOf(1), sources({ tableRows: [] }))).toEqual(banshee);
+    // A lead is that of a monster of the row: of its monsters, else of the pages of its categories.
+    expect(checkedOn(rowOf(13), sources())).toMatchObject({ checked: 'lead', page: 'Hydra', item: 'Boots of Brimstone' });
+    expect(checkedOn({ ...rowOf(13), monsters: ['Alchemical Hydra'] }, sources())).toEqual(NOWHERE);
+    expect(checkedOn(rowOf(4), sources())).toEqual(NOWHERE);
+
+    const report = requiredReport(withRows(rowOf(4)), data({ monsterRows: withSmokeDevil() }));
+    expect(report.lines).toEqual(['row 4: the lead of Smoke devil: "A slayer helmet, slayer helmet (i), or a facemask is required to kill these."']);
+    expect(report.problems).toEqual([]);
+    // Marked as read on the table, it is refused: the Facemask row links no smoke devil.
+    expect(requiredReport(withRows({ ...rowOf(4), checked: 'slayerEquipment' }), data({ monsterRows: withSmokeDevil() })).problems).toEqual([
+      'slayer-required-items.json: row 4: checked says slayerEquipment, the wiki pages say lead',
+    ]);
+  });
+
+  it('validate-slayer: a row neither source holds must be marked unverified', () => {
+    expect(checkedOn(rowOf(28), sources())).toEqual(NOWHERE);
+
+    const report = requiredReport(withRows(rowOf(28)), data());
+    expect(report.lines).toEqual(['row 28: neither the page Slayer equipment nor a saved lead']);
+    expect(report.total).toBe('0 on Slayer equipment, 0 on a lead, 1 unverified');
+    expect(report.problems).toEqual([]);
+    // A person reads it, on the pages the row names.
+    expect(report.needsPerson).toEqual([
+      `row 28 (recommended; Black Dragons, Blue Dragons, Red Dragons, Green Dragons, Metal Dragons, Lava Dragons, Frost Dragons): ${rowOf(28).source.join(', ')}`,
+    ]);
+    expect(requiredReport(withRows({ ...rowOf(28), checked: 'lead' }), data()).problems).toEqual([
+      'slayer-required-items.json: row 28: checked says lead, the wiki pages say unverified',
+    ]);
+  });
+
+  it('validate-slayer: a page Slayer equipment with fewer than 35 table rows, or whose Earmuffs row does not link Banshee, is not trusted', () => {
+    const page = slayerEquipmentPage().content;
+    // The table as its pieces: what stands before the header row, the header row, the 41 rows.
+    const pieces = page.split('\n|-\n');
+    const cutTo = (rows) => `${pieces.slice(0, rows + 2).join('\n|-\n')}\n|}`;
+    const NOT_TRUSTED = 'Slayer equipment: the saved page is not trusted: it must hold one table of at least 35 rows whose Earmuffs row links Banshee';
+
+    expect(pieces).toHaveLength(43);
+    expect(slayerEquipmentRows(cutTo(35))).toHaveLength(35);
+    expect(slayerEquipmentRows(cutTo(34))).toBeNull();
+    expect(slayerEquipmentRows(page.replace('Protecting against [[Banshee]]s', 'Protecting against [[Troll]]s'))).toBeNull();
+    expect(slayerEquipmentRows(page.replace('{{plinkt|Earmuffs}}', '{{plinkt|Ear plugs}}'))).toBeNull();
+    // One table: with two of that size the page is another page than the one that was read.
+    expect(slayerEquipmentRows(`${page}\n${page}`)).toBeNull();
+    for (const none of [null, undefined, '', 'No table here.', 7]) expect(slayerEquipmentRows(none), String(none)).toBeNull();
+
+    // The check then stops, with that as its one problem.
+    for (const equipmentPage of [cutTo(34), null]) {
+      expect(requiredReport(curated(), data({ equipmentPage }))).toEqual({ lines: [], total: null, needsPerson: [], problems: [NOT_TRUSTED] });
+    }
+  });
+
+  it('prints one line per row with what it found and the page it found it on', () => {
+    const report = requiredReport(withRows(rowOf(1), rowOf(10), rowOf(16), rowOf(20), rowOf(28)), data());
+
+    expect(report.lines).toEqual([
+      'row 1: Slayer equipment: the row of Earmuffs links Banshee',
+      'row 10: the lead of Cave horror: "Killing them requires the completion of Cabin Fever, level 58 Slayer, a witchwood icon or protect from melee, and a light source (unless a fire of eternal light is lit)."',
+      'row 16: Slayer equipment: the row of Shayzien armour links lizardman shaman',
+      'row 20: Slayer equipment: the row of Bag of salt links Rock slug',
+      'row 28: neither the page Slayer equipment nor a saved lead',
+    ]);
+    // 1, 16 and 20; 10; 28.
+    expect(report.total).toBe('3 on Slayer equipment, 1 on a lead, 1 unverified');
+    expect(report.needsPerson).toHaveLength(1);
+    expect(report.problems).toEqual([]);
+  });
+
+  it('reads a row that is malformed as far as it goes, and leaves what is wrong with it to the validator', () => {
+    const broken = [
+      { id: 31, checked: 'unverified', strength: 'strong' },
+      { id: 32, categories: ['Banshees'], monsters: 'Banshee', ways: [null, { kind: 'head', anyOf: [null, 'Earmuffs', { item: 7 }, { item: 'Earmuffs' }] }], checked: 'slayerEquipment' },
+      { id: 33, categories: 'Lizardmen', ways: [{ kind: 'set', set: 'shayzien9' }, { kind: 'weapon', byClass: 'melee' }], checked: 'lead', source: [7, 'https://oldschool.runescape.wiki/w/Lizardman'] },
+    ];
+    const report = requiredReport(withRows(null, ...broken), data());
+
+    expect(report.lines).toEqual([
+      'row 31: neither the page Slayer equipment nor a saved lead',
+      'row 32: Slayer equipment: the row of Earmuffs links Banshee',
+      'row 33: neither the page Slayer equipment nor a saved lead',
+    ]);
+    expect(report.needsPerson).toEqual(['row 31 (strong; ): ', 'row 33 (undefined; ): https://oldschool.runescape.wiki/w/Lizardman']);
+    expect(report.problems).toEqual(['slayer-required-items.json: row 33: checked says lead, the wiki pages say unverified']);
+    for (const none of [null, {}, { rows: 'rows' }]) {
+      expect(requiredReport({ ...curated(), slayerRequiredItems: none }, data())).toEqual({ lines: [], total: '0 on Slayer equipment, 0 on a lead, 0 unverified', needsPerson: [], problems: [] });
+    }
+  });
+
+  it('finds every row of the shipped table whose monsters the fixtures hold where the table says it was checked', () => {
+    // The fixture monster rows lack the pages of five categories whose rows were read on a lead
+    // (Smoke Devils, Wyrms, Vampyres, Cave Bugs and Cave Slimes), and the fixture leads those of
+    // the wyverns; row 26 was read on the table by the pages of the Warped Creatures.
+    const beyond = [4, 14, 19, 26, 27, 29, 30];
+    const within = tables.slayerRequiredItems.rows.filter((row) => !beyond.includes(row.id));
+
+    // 30 - 7 = 23.
+    expect(within).toHaveLength(23);
+    for (const row of within) expect(checkedOn(row, sources()).checked, `row ${row.id}`).toBe(row.checked);
+    for (const id of beyond) expect(checkedOn(rowOf(id), sources()), `row ${id}`).toEqual(NOWHERE);
+    expect(requiredReport(withRows(...within), data()).problems).toEqual([]);
+    // 20 of the 21 rows read on the table, 2 of the 8 read on a lead (10 and 13), and row 28.
+    expect(requiredReport(withRows(...within), data()).total).toBe('20 on Slayer equipment, 2 on a lead, 1 unverified');
+  });
+
+  it('takes what the table is checked against from the saved data', () => {
+    const read = requiredData(saved(), curated(), items());
+
+    expect(Object.keys(read)).toEqual(['categories', 'monsterRows', 'index', 'equipment', 'questNames', 'classIndex', 'equipmentPage', 'leads']);
+    expect(read.categories).toEqual(slayerCategories());
+    expect(read.monsterRows).toEqual(monsterRows());
+    expect(read.index).toBe(index());
+    expect(read.equipment).toBe(equipment());
+    expect(read.questNames).toBe(questNames());
+    expect(read.classIndex.members('antifire')).toEqual(classIndex().members('antifire'));
+    expect(read.equipmentPage).toBe(slayerEquipmentPage().content);
+    expect([...read.leads]).toEqual(leadPages().map((page) => [page.title, page.content]));
+    // Without the page the check has nothing to trust.
+    expect(requiredData(saved({ sourcePages: new Map() }), curated(), items()).equipmentPage).toBeNull();
+    // A lead that was asked for under another title is found under both.
+    const redirected = requiredData(saved({ leadRedirects: [{ from: 'Cave Horror', to: 'Cave horror' }, { from: 'Nothing', to: 'Nowhere' }] }), curated(), items());
+    expect(redirected.leads.get('Cave Horror')).toBe(redirected.leads.get('Cave horror'));
+    expect(redirected.leads.has('Nothing')).toBe(false);
+  });
+
+  it('checks the table with the validator of the app, and names the file', () => {
+    const read = requiredData(saved(), curated(), items());
+
+    expect(requiredProblems(curated(), read, { complete: false })).toEqual([]);
+    const doctored = withRows(...tables.slayerRequiredItems.rows.map((row) => (row.id === 13 ? { ...row, ways: [{ kind: 'feet', anyOf: [{ item: 'Boots of brimstone' }] }] } : row)));
+    expect(requiredProblems(doctored, read, { complete: false })).toEqual(['slayer-required-items.json: row 13: the feet way: "Boots of brimstone" has no equipment row']);
+    // The sets and their slots are those of the condition table, the boss tasks those of the boss table.
+    const second = { ...rowOf(16), id: 31, monsters: null, ways: [{ kind: 'feet', anyOf: [{ item: 'Insulated boots' }] }] };
+    expect(requiredProblems(withRows(...tables.slayerRequiredItems.rows, second), read, { complete: false })).toEqual([
+      'slayer-required-items.json: rows 16 and 31: both lock the feet slot for the category "Lizardmen"',
+    ]);
+    expect(requiredProblems(withRows({ ...rowOf(23), bossTasks: ['Grotesque Guardians'] }), read, { complete: false })).toEqual([
+      'slayer-required-items.json: row 23: "Grotesque Guardians" is no boss task of the boss table',
+    ]);
+    // The fixture rows are a slice: said to be whole, they lack the two pages of the Vampyres
+    // row, and the categories of the rows no fixture monster carries.
+    expect(requiredProblems(curated(), { ...read, categories: categories() })).toEqual([
+      'slayer-required-items.json: row 19: the monster data has no page "Vyrewatch"',
+      'slayer-required-items.json: row 19: the monster data has no page "Vyrewatch Sentinel"',
+    ]);
+    expect(requiredProblems(curated(), read)).toContain('slayer-required-items.json: row 2: the monster data has no category "Aberrant Spectres"');
   });
 });
