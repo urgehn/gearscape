@@ -8,6 +8,7 @@ import {
   navList,
   othersOnline,
   reloadsOn,
+  sidebarLogo,
   syncStatus,
   viewById,
 } from '../../src/renderer/frame.js';
@@ -214,6 +215,43 @@ describe('navList', () => {
     const nav = toString(navList([{ id: HOSTILE, title: HOSTILE }], null));
 
     expect(nav).not.toContain('<img');
+  });
+});
+
+describe('sidebarLogo', () => {
+  // The addresses are whatever the bundler gives renderer/index.js for the two files.
+  const logo = (mark = '../assets/logo-mark.png', wordmark = '../assets/logo-wordmark.png') =>
+    toString(sidebarLogo({ mark, wordmark }));
+  const imagesOf = (markup) => markup.match(/<img [^>]*>/g) ?? [];
+
+  it('is the emblem followed by the wordmark, and nothing else', () => {
+    const images = imagesOf(logo());
+
+    expect(images).toHaveLength(2);
+    expect(images.join('')).toBe(logo());
+    expect(images[0]).toContain('class="logo-mark" src="../assets/logo-mark.png"');
+    expect(images[1]).toContain('class="logo-wordmark" src="../assets/logo-wordmark.png"');
+  });
+
+  it('gives both images their size in the markup, so nothing moves when they arrive', () => {
+    const [mark, wordmark] = imagesOf(logo());
+
+    expect(mark).toContain('width="40" height="40"');
+    expect(wordmark).toContain('width="98" height="24"');
+  });
+
+  it('names the app once: the wordmark carries the alt text, the emblem is decoration', () => {
+    const [mark, wordmark] = imagesOf(logo());
+
+    expect(mark).toContain('alt=""');
+    expect(wordmark).toContain('alt="GearScape"');
+  });
+
+  it('escapes the addresses of the images', () => {
+    const hostile = logo(HOSTILE, HOSTILE);
+
+    expect(hostile).not.toContain('<img src=x');
+    expect(hostile.split('src="&quot;&gt;&lt;img src=x onerror=alert(1)&gt;"')).toHaveLength(3);
   });
 });
 

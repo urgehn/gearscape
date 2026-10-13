@@ -1,7 +1,7 @@
-// The frame around the views: sidebar navigation, account chip, topbar status,
-// and the loading and error states of the content area. Everything here is a
-// pure function from data to markup, text or a lookup result, so it runs and
-// is tested without a DOM. renderer/index.js connects it to the page.
+// The frame around the views: sidebar logo, navigation, account chip, topbar
+// status, and the loading and error states of the content area. Everything
+// here is a pure function from data to markup, text or a lookup result, so it
+// runs and is tested without a DOM. renderer/index.js connects it to the page.
 
 import { formatAge } from '../shared/format.js';
 import { emptyState } from './components/emptyState.js';
@@ -69,6 +69,16 @@ export function syncStatus(sync, now, busy = false) {
   if (latest > 0) return { text: `Synced ${formatAge(latest, now)}`, tone: 'ok' };
   if (!sync.runelite?.exists) return { text: 'RuneLite not found', tone: 'idle' };
   return { text: 'Not synced yet', tone: 'idle' };
+}
+
+// The logo at the head of the sidebar: the emblem and, next to it, the name of
+// the app as an image. images: { mark, wordmark }, the addresses the bundler
+// gives renderer/index.js for the two files. Both sizes are written into the
+// markup (the wordmark file is 392 by 96 pixels, shown 24 high), so the box is
+// laid out before the images have arrived. The wordmark carries the name; the
+// emblem is decoration, so a screen reader says "GearScape" once.
+export function sidebarLogo(images) {
+  return html`<img class="logo-mark" src="${images.mark}" alt="" width="40" height="40"><img class="logo-wordmark" src="${images.wordmark}" alt="GearScape" width="98" height="24">`;
 }
 
 export function navList(views, activeId) {

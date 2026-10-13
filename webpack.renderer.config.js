@@ -9,6 +9,14 @@ module.exports = {
         test: /\.css$/,
         use: [{ loader: 'style-loader' }, { loader: 'css-loader' }],
       },
+      {
+        // The logo images. 'asset/resource' copies each file into the build and
+        // makes its import the address of the copy; plain 'asset' would turn a
+        // small image into a data: URI inside the script instead.
+        test: /\.png$/,
+        type: 'asset/resource',
+        generator: { filename: 'assets/[name][ext]' },
+      },
     ],
   },
 };

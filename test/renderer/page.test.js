@@ -1,7 +1,8 @@
 // Pins what holds the page together but only shows when the app runs: that
 // index.html has the elements renderer/index.js looks up, and the rules every
 // renderer module follows (one place writes markup into the page, no inline
-// handlers, no access to anything but renderer and shared code, no dead styles).
+// handlers, no access to anything but renderer code, shared code and the
+// bundled images, no dead styles).
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +37,7 @@ describe('index.html', () => {
   it('has every element renderer/index.js looks up by id', () => {
     const ids = [...read('src/renderer/index.js').matchAll(/getElementById\('([^']+)'\)/g)].map((match) => match[1]);
 
-    expect(ids).toEqual(expect.arrayContaining(['nav', 'account-chip', 'page-title', 'sync-status', 'refresh', 'content']));
+    expect(ids).toEqual(expect.arrayContaining(['logo', 'nav', 'account-chip', 'page-title', 'sync-status', 'refresh', 'content']));
     for (const id of ids) {
       expect(indexHtml.split(`id="${id}"`).length - 1, `id="${id}"`).toBe(1);
     }
@@ -52,7 +53,14 @@ describe('index.html', () => {
 
   it('opens with the app name', () => {
     expect(indexHtml).toContain('<title>GearScape</title>');
-    expect(indexHtml).toContain('<div class="logo-title">GearScape</div>');
+  });
+
+  // webpack adds its script tag to this file and leaves the rest as it is. It
+  // does not follow an image named in it, so a logo written here would point
+  // at a file the built app does not have.
+  it('leaves the logo to the renderer, which gets the images from the bundler', () => {
+    expect(indexHtml).toContain('<div class="sidebar-logo" id="logo"></div>');
+    expect(indexHtml).not.toMatch(/<img\b/i);
   });
 });
 
@@ -86,7 +94,10 @@ describe('renderer modules', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('import only renderer code, shared code, styles and package.json', () => {
+  // The images in assets/ are the one thing outside src/ the page is built
+  // from. What an image import gives is up to the bundler, and it needs the
+  // file to be there, so only index.js has one: no test loads that module.
+  it('import only renderer code, shared code, styles and package.json, and images in index.js alone', () => {
     const offenders = [];
     for (const file of rendererFiles) {
       const imports = [...codeOf(file).matchAll(/(?:^|\n)\s*import\s+(?:[^'"]*?\sfrom\s+)?['"]([^'"]+)['"]/g)];
@@ -94,8 +105,9 @@ describe('renderer modules', () => {
         const target = specifier.startsWith('.')
           ? path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier))
           : specifier;
+        const image = file === 'src/renderer/index.js' && /^assets\/[\w-]+\.png$/.test(target);
         const allowed =
-          target.startsWith('src/renderer/') || target.startsWith('src/shared/') || target === 'package.json';
+          target.startsWith('src/renderer/') || target.startsWith('src/shared/') || target === 'package.json' || image;
         if (!allowed) offenders.push(`${file} imports ${specifier}`);
       }
       expect(codeOf(file), file).not.toMatch(/\brequire\s*\(|\bimport\s*\(/);

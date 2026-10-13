@@ -8,8 +8,12 @@ import { rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { app, BrowserWindow, ipcMain, Menu, net, session, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, net, session, shell } from 'electron';
 import squirrelStartup from 'electron-squirrel-startup';
+// The bundler copies the two icon files next to the main bundle; each import
+// is the file name of the copy.
+import iconIco from '../../assets/icon.ico';
+import iconPng from '../../assets/icon.png';
 import { createCache } from './cache.js';
 import { createEngines } from './engines.js';
 import { createHttp, userAgent } from './http.js';
@@ -23,6 +27,12 @@ import { DATASETS, createDatasets } from './wiki/index.js';
 
 // Spec 5.1: one hiscores request at a time, each given 15 seconds.
 const HISCORES_TIMEOUT_MS = 15000;
+
+// What the title bar and the taskbar show for the window. Windows gets the
+// .ico: it holds an image for every size Windows asks for, and the small ones
+// are the emblem alone. The .png is the whole logo, 512 pixels wide, and is
+// what Linux takes. __dirname is the folder of the main bundle.
+const WINDOW_ICON = path.join(__dirname, process.platform === 'win32' ? iconIco : iconPng);
 
 let mainWindow = null;
 let smokeCheck = null;
@@ -163,6 +173,11 @@ async function createServices() {
 }
 
 function createWindow() {
+  // A file that is not there gives an empty image and no error, so the window
+  // would go without its icon and nobody would be told. A smoke run reports it.
+  const icon = nativeImage.createFromPath(WINDOW_ICON);
+  if (smokeCheck && icon.isEmpty()) smokeCheck.problem(`window icon could not be read: ${WINDOW_ICON}`);
+
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -170,6 +185,7 @@ function createWindow() {
     minHeight: 700,
     backgroundColor: '#0f1117',
     title: 'GearScape',
+    icon,
     webPreferences: {
       preload: MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY,
       contextIsolation: true,

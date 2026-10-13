@@ -4,6 +4,10 @@
 // only file that writes markup into the page and the only one that listens
 // for events.
 import './styles/app.css';
+// The bundler copies the two images into the build; each import is the address
+// of the copy, as the page has to ask for it.
+import logoMark from '../../assets/logo-mark.png';
+import logoWordmark from '../../assets/logo-wordmark.png';
 import {
   accountChip,
   errorState,
@@ -11,6 +15,7 @@ import {
   loadingState,
   navList,
   reloadsOn,
+  sidebarLogo,
   syncStatus,
   viewById,
 } from './frame.js';
@@ -21,6 +26,7 @@ import { VIEWS } from './views/index.js';
 const api = window.gearscape;
 
 const page = {
+  logo: document.getElementById('logo'),
   nav: document.getElementById('nav'),
   chip: document.getElementById('account-chip'),
   title: document.getElementById('page-title'),
@@ -183,6 +189,8 @@ document.addEventListener(
 );
 
 async function start() {
+  // The logo never changes, so it is written once and not with the frame.
+  setHtml(page.logo, sidebarLogo({ mark: logoMark, wordmark: logoWordmark }));
   store.subscribe(renderFrame);
   renderFrame(store.get());
 
@@ -211,6 +219,12 @@ async function start() {
   // throws logs an error, and any error fails the run.
   if (api.smoke) {
     for (const view of VIEWS.slice(1)) await navigate(view.id);
+    // It also waits for the logo. A bundled image that does not arrive (a
+    // wrong address, a policy that refuses it) is hidden without a word by the
+    // listener above, so it is reported here.
+    for (const image of page.logo.querySelectorAll('img')) {
+      await image.decode().catch(() => console.error(`The image ${image.src} did not load`));
+    }
   }
 }
 

@@ -11,12 +11,18 @@ const CONTENT_SECURITY_POLICY =
 module.exports = {
   packagerConfig: {
     asar: true,
+    // Without an extension: the packager adds the one its platform needs,
+    // .ico on Windows, and writes that icon into the executable.
+    icon: './assets/icon',
   },
   rebuildConfig: {},
   makers: [
     {
       name: '@electron-forge/maker-squirrel',
-      config: {},
+      config: {
+        // The icon of the installer, Setup.exe.
+        setupIcon: './assets/icon.ico',
+      },
     },
     {
       name: '@electron-forge/maker-zip',

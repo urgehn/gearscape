@@ -80,30 +80,33 @@ button, input, select { font: inherit; }
   overflow: hidden;
 }
 
+/* The two logo images are written by renderer/index.js. The box has its full
+   height before they arrive, so nothing under it moves: 72 pixels and the
+   line below, which puts both images on whole pixels. */
 .sidebar-logo {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 18px 16px 14px;
+  height: 73px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--border);
 }
 
-.logo-rs {
-  font-size: 22px;
-  line-height: 1;
+.logo-mark,
+.logo-wordmark {
+  flex-shrink: 0;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
-.logo-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--gold);
-  letter-spacing: 0.03em;
+.logo-mark {
+  width: 40px;
+  height: 40px;
 }
 
-.logo-sub {
-  font-size: 10px;
-  color: var(--text-muted);
-  margin-top: 1px;
+.logo-wordmark {
+  width: 98px;
+  height: 24px;
 }
 
 .nav-section-label {
