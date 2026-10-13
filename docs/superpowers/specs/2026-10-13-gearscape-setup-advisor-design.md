@@ -1498,8 +1498,8 @@ Measured on 2026-10-13 with single, serial requests (23 in total to `oldschool.r
 
 | Open point | Behaviour required |
 | --- | --- |
-| The revision-check request (`rvprop=ids\|timestamp` without content) was not run in that form. | If a response lacks `revid`, treat every page as changed and fetch content. |
-| The full `infobox_monster` request with the `attribute` field was not run (the field exists in the bucket definition and was selected in a smaller query on 2026-10-12). | If the request returns an `error`, repeat it without `attribute` and read attributes from `monsters.json` by monster name. |
+| The revision-check request (`rvprop=ids\|timestamp` without content) was not run in that form. **Run on 2026-10-13 and verified:** 50 titles asked in one request, 50 answered, each with a revision id, no `continue` key, 7,377 bytes. | If a response lacks `revid`, treat every page as changed and fetch content. The fallback stays in the code; it was not needed. |
+| The full `infobox_monster` request with the `attribute` field was not run (the field exists in the bucket definition and was selected in a smaller query on 2026-10-12). **Run on 2026-10-13 and verified:** one page of 5,000 asked, no `error`, 3,275 rows in 675,416 bytes; 943 rows carry attributes, none carries an empty list, and 2,332 come without the field. A monster without attributes is therefore a row without the field, which is how `normaliseMonsterRows` already reads an answer that carries the field on any row. | If the request returns an `error`, repeat it without `attribute` and read attributes from `monsters.json` by monster name. The fallback stays in the code; it was not needed. |
 | The order of bucket rows has no stated guarantee. | Step 1 of §5.1 checks count and `style` order on every refresh and degrades the page on mismatch. |
 | The exporter's task name for a boss task ("Boss") comes from reading its source. | §11.2 accepts a boss name in either field. |
 | Whether sub-task names (bronze dragons, sand crabs) ever arrive as the task name. | Alias rows exist; an unseen name costs nothing. |
