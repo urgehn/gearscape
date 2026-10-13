@@ -2,7 +2,7 @@
 // order of the variants of an activity that follows from it. Picks and summaries are written
 // by hand here; selection, which makes the real ones, is tested on its own.
 import { describe, expect, it } from 'vitest';
-import { Q_FILL, SPECIAL_PENALTY, WEIGHTS, coverageOf, orderVariants, q } from '../../../src/shared/setup/coverage.js';
+import { MIN_FULL_SLOTS, Q_FILL, SPECIAL_PENALTY, WEIGHTS, coverageOf, isPartialTable, orderVariants, q } from '../../../src/shared/setup/coverage.js';
 
 const WORN = ['weapon', 'shield', 'head', 'cape', 'neck', 'ammo', 'body', 'legs', 'hands', 'feet', 'ring'];
 
@@ -108,7 +108,54 @@ describe('coverage', () => {
   });
 });
 
+describe('isPartialTable', () => {
+  it('a table that lists few slots, or no body or no legs, is a part of a setup', () => {
+    expect(MIN_FULL_SLOTS).toBe(6);
+    // The weapon of one room of a raid ("Tekton", "Maiden (0 defence)").
+    expect(isPartialTable(['weapon'])).toBe(true);
+    expect(isPartialTable(['weapon', 'twoHanded', 'special'])).toBe(true);
+    expect(isPartialTable(['weapon', 'shield'])).toBe(true);
+    // Five worn slots, body and legs among them.
+    expect(isPartialTable(['weapon', 'head', 'body', 'legs', 'hands'])).toBe(true);
+    // Six, without legs; and without a body.
+    expect(isPartialTable(['weapon', 'head', 'body', 'neck', 'hands', 'feet'])).toBe(true);
+    expect(isPartialTable(['weapon', 'head', 'legs', 'neck', 'hands', 'feet'])).toBe(true);
+    expect(isPartialTable([])).toBe(true);
+    expect(isPartialTable(null)).toBe(true);
+  });
+
+  it('a table that lists most slots is a whole setup', () => {
+    expect(isPartialTable(WORN)).toBe(false);
+    // Tempoross: head, body, legs, weapon, shield, feet.
+    expect(isPartialTable(['head', 'body', 'legs', 'weapon', 'shield', 'feet'])).toBe(false);
+    // The two weapon lists are one slot, and `special` is none: six worn slots all the same.
+    expect(isPartialTable(['twoHanded', 'special', 'head', 'body', 'legs', 'hands', 'feet'])).toBe(false);
+    // A table without any weapon list ("Moons of Peril armour") is still a whole set of armour.
+    expect(isPartialTable(WORN.filter((slot) => slot !== 'weapon'))).toBe(false);
+  });
+});
+
 describe('orderVariants', () => {
+  it('a table that lists only a part of a setup comes after every full table', () => {
+    // "Tekton" lists one weapon, and the bank holds it: 1 of 1, coverage 1.
+    const tekton = summary('tekton', { partial: true, coverage: 1, filled: 1, listed: 1 });
+    const olm = summary('olm', { partial: true, coverage: 0.8, filled: 1, listed: 1 });
+    const melee = summary('melee', { partial: false, coverage: 0.4 });
+    const speedrun = summary('speedrun', { partial: false, coverage: 0.2, special: true });
+    const locked = summary('locked', { partial: false, coverage: 0.9, requires: [{ text: 'Desert Treasure I', status: 'unmet' }] });
+
+    expect(ids(orderVariants([tekton, olm, melee]))).toEqual(['melee', 'tekton', 'olm']);
+    // Also after a special-purpose table and after one with an unmet requirement: a whole
+    // setup with a warning says more than one weapon.
+    expect(ids(orderVariants([tekton, speedrun, olm, locked, melee]))).toEqual(['melee', 'speedrun', 'locked', 'tekton', 'olm']);
+    // Among themselves they are ordered like any others, and they stand before the examples.
+    const example = { id: 'example', kind: 'example', special: false, partial: false, requires: [], coverage: null, filled: null, listed: null, weapon: null };
+    expect(ids(orderVariants([example, olm, tekton]))).toEqual(['tekton', 'olm', 'example']);
+    // With an unknown bank no summary has a coverage: the first full table of the wiki.
+    const unknown = (id, partial) => summary(id, { partial, coverage: null, filled: null, listed: null, weapon: null });
+    expect(ids(orderVariants([unknown('room 1', true), unknown('room 2', true), unknown('full', false)]))).toEqual(['full', 'room 1', 'room 2']);
+  });
+
   it('a special variant loses 0.15', () => {
     // 0.60 − 0.15 = 0.45 is below 0.50, and 0.70 − 0.15 = 0.55 is above it.
     const plain = summary('plain', { coverage: 0.5 });

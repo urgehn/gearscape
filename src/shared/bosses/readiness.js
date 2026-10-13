@@ -109,7 +109,8 @@ function holdsListedWeapon(variant, ownership) {
 // The gear of the variant the list judges by (amendment 13.3), and what of the wiki's supplies
 // for it was not found. The variant is the gear table the account chose for the boss, else the
 // table that fits the bank best. An example loadout has no ranks, no coverage and no weapon
-// row: it can say nothing about gear, so a stored choice that is one does not decide.
+// row: it can say nothing about gear, so a stored choice that is one does not decide. Neither
+// does a table that lists only a part of a setup, while the boss has a whole one.
 // A weapon from the wiki's list is said to be one; a weapon that is not, or none, is a gap
 // when none of the listed weapons was found. Where one was found and passed over (broken,
 // marked, listed for a set the account lacks) neither sentence is true, and none is given.
@@ -119,8 +120,14 @@ function gearOf(entry, ctx, call, summaries) {
   if (ctx.ownership.bankKnown !== true || !isObject(activity)) return null;
   const all = Array.isArray(summaries) ? summaries : summariseVariants(ctx, call);
   const tables = all.filter((summary) => summary.kind === 'table');
+  // A table that lists only a part of a setup (one weapon for one room of a raid) decides as
+  // little as an example does while the boss has a whole setup.
+  const hasWhole = tables.some((summary) => summary.partial !== true);
+  const decides = (summary) => !(hasWhole && summary.partial === true);
   const chosen = defaultVariantId(activity, all, ctx.account);
-  const wanted = chosen?.by === 'user' && tables.some((summary) => summary.id === chosen.variantId) ? chosen.variantId : readinessVariantId(all);
+  const wanted = chosen?.by === 'user' && tables.some((summary) => summary.id === chosen.variantId && decides(summary))
+    ? chosen.variantId
+    : readinessVariantId(all);
   const summary = tables.find((candidate) => candidate.id === wanted);
   const variant = listOf(activity.variants).find((candidate) => candidate.id === wanted);
   if (!summary || !variant) return null;

@@ -78,10 +78,12 @@ export function wikiPageUrl(title) {
 }
 
 // The place of a variant in the strip (D36): gear tables, then special-purpose ones, then
-// those the account is known not to meet a requirement of, then the wiki's examples. A
-// requirement that is not known moves nothing.
+// those the account is known not to meet a requirement of, then the tables that list only a
+// part of a setup, then the wiki's examples. A requirement that is not known moves nothing.
+const STRIP_GROUPS = [0, 1, 2, 3, 4];
 function stripGroup(variant) {
-  if (variant?.kind === 'example') return 3;
+  if (variant?.kind === 'example') return 4;
+  if (variant?.partial === true) return 3;
   if (listOf(variant?.requires).some((entry) => entry?.status === 'unmet')) return 2;
   return variant?.special === true ? 1 : 0;
 }
@@ -90,7 +92,7 @@ function stripGroup(variant) {
 // as a new list; inside a group the wiki's order stays.
 export function stripOrder(variants) {
   const summaries = listOf(variants);
-  return [0, 1, 2, 3].flatMap((group) => summaries.filter((variant) => stripGroup(variant) === group));
+  return STRIP_GROUPS.flatMap((group) => summaries.filter((variant) => stripGroup(variant) === group));
 }
 
 function modeSwitch(current) {
@@ -111,6 +113,9 @@ function variantButton(variant, chosenId) {
     // "default" is the variant that opens while the user has chosen none.
     variant.isDefault === true ? html`<span class="badge badge-gold">default</span>` : ''
   }${variant.special === true ? html`<span class="badge badge-purple">special purpose</span>` : ''}${
+    // A table that lists one weapon for one room of a raid, not what to wear.
+    variant.partial === true ? html`<span class="badge badge-muted">part of a setup</span>` : ''
+  }${
     listOf(variant.requires)
       .filter((entry) => entry?.status === 'unmet')
       .map((entry) => html`<span class="badge badge-orange">needs ${entry.text}</span>`)

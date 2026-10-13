@@ -14,7 +14,7 @@ import { FILE_DATED_SOURCES } from '../account.js';
 import { ownedCounts } from '../items/owned.js';
 import { describeReq } from '../requirements/evaluate.js';
 import { evaluateCondition, setStatus } from './conditions.js';
-import { coverageOf, orderVariants } from './coverage.js';
+import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
 import { WORN_SLOTS } from './gearCell.js';
 import { annotateInventory, checkInventory } from './inventory.js';
 import { checkReason, reason, reasonSentence } from './reasons.js';
@@ -48,8 +48,10 @@ const storedChoice = (account, activity) => own(account?.manual?.variantChoice, 
 
 // ctx: the SetupContext. call: the SetupCall; call.variant is not read.
 // → [VariantSummary], one per variant of call.activity, in wiki order:
-//   { id, page, kind, label, tabLabel, style, special, requires: [{ text, status }],
+//   { id, page, kind, label, tabLabel, style, special, partial, requires: [{ text, status }],
 //     coverage, filled, listed, weapon: { name, wikiRow }|null, isDefault }
+// partial: the gear table lists only a part of a setup (isPartialTable); false for an example
+// loadout. It is a fact of the table, and is known whatever the bank is.
 // coverage, filled, listed and weapon are null for an example loadout, which has no ranks, and
 // for every variant while the bank is unknown. weapon.wikiRow is null for a weapon the wiki's
 // list does not name. isDefault marks the one variant orderVariants() puts first.
@@ -65,6 +67,7 @@ export function summariseVariants(ctx, call) {
       tabLabel: variant.tabLabel,
       style: variant.style,
       special: variant.special === true,
+      partial: variant.kind === 'table' && isPartialTable(Object.keys(variant.gear?.slots ?? {})),
       requires: requirementsOf(ctx, forVariant).map(({ text, status }) => ({ text, status })),
       coverage: null,
       filled: null,
@@ -102,7 +105,9 @@ export function defaultVariantId(activity, summaries, account) {
 }
 
 // → the id of the variant the boss list judges gear by: the best gear table, whatever the
-// account stored. An example loadout has no ranks to judge by. null without a gear table.
+// account stored. That is a whole setup while the activity has one: orderVariants() puts a
+// table that lists only a part of a setup after all of them. An example loadout has no ranks
+// to judge by. null without a gear table.
 export function readinessVariantId(summaries) {
   return orderVariants(summaries).find((summary) => summary.kind === 'table')?.id ?? null;
 }

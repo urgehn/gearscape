@@ -21,6 +21,11 @@ export const Q_FILL = 0.05;
 // What a variant with a special-purpose label (a diary, a speedrun, a pure) loses.
 export const SPECIAL_PENALTY = 0.15;
 
+// A table that lists fewer worn slots than this, or no body or no legs, is a part of a setup:
+// on the raid pages the wiki gives the weapon for each room in a table of its own. Among the
+// gear tables of the boss pages, 57 list one or two slots and every other one six or more.
+export const MIN_FULL_SLOTS = 6;
+
 // A pick from the wiki's list loses this many hundredths per row and per tier below the first,
 // and never counts less than the floor.
 const ROW_STEP = 20;
@@ -35,6 +40,16 @@ export function q(row, tier) {
 
 // The two weapon lists of a gear table fill one slot.
 const wornSlot = (listed) => (listed === 'twoHanded' ? 'weapon' : listed);
+
+// listedSlots: the slots a gear table has a list for (`twoHanded` is the slot `weapon`, and
+// `special` is none). → whether the table lists only a part of a setup: fewer than
+// MIN_FULL_SLOTS worn slots, or no body, or no legs. Such a table is covered in full as soon as
+// its one weapon is found, which says nothing about the rest of the gear: it does not compete
+// with a whole setup for the default variant, and the boss list does not judge gear by it.
+export function isPartialTable(listedSlots) {
+  const slots = new Set((Array.isArray(listedSlots) ? listedSlots : []).map(wornSlot).filter((slot) => Object.hasOwn(WEIGHTS, slot)));
+  return slots.size < MIN_FULL_SLOTS || !slots.has('body') || !slots.has('legs');
+}
 
 // picks: { [wornSlot]: { wikiRow, wikiTier } | null }, the pick of each slot. wikiRow is null
 //   for a FILL_STAT pick, and a slot without a pick is null or left out.
@@ -67,12 +82,15 @@ const score = (summary) => (summary.coverage ?? 0) - (summary.special ? SPECIAL_
 // A weapon from the wiki's list by its row; a fill and no weapon after every row.
 const weaponRow = (summary) => (Number.isInteger(summary.weapon?.wikiRow) ? summary.weapon.wikiRow : Infinity);
 
+const isPartial = (summary) => summary.partial === true;
+
 // summaries: [VariantSummary] in wiki order.
-// → a new list of the same summaries, the best default first. Table variants: those with an
-// unmet requirement after all others; then by coverage, less the penalty of a special-purpose
-// label; then the better weapon row; then wiki order. Example variants have no ranks to choose
-// from and follow in wiki order. With an unknown bank no summary has a coverage or a weapon,
-// and what is left is: not unmet, not special, wiki order.
+// → a new list of the same summaries, the best default first. Table variants: those that list
+// only a part of a setup after every whole one; then those with an unmet requirement after
+// the others; then by coverage, less the penalty of a special-purpose label; then the better
+// weapon row; then wiki order. Example variants have no ranks to choose from and follow in
+// wiki order. With an unknown bank no summary has a coverage or a weapon, and what is left is:
+// a whole setup, not unmet, not special, wiki order.
 export function orderVariants(summaries) {
   const given = (Array.isArray(summaries) ? summaries : []).filter((summary) => summary !== null && typeof summary === 'object');
   const place = new Map(given.map((summary, i) => [summary, i]));
@@ -80,7 +98,8 @@ export function orderVariants(summaries) {
   const examples = given.filter((summary) => summary.kind === 'example');
 
   tables.sort((a, b) =>
-    Number(isUnmet(a)) - Number(isUnmet(b))
+    Number(isPartial(a)) - Number(isPartial(b))
+    || Number(isUnmet(a)) - Number(isUnmet(b))
     || score(b) - score(a)
     // Two rows that are both Infinity must compare as equal, not as NaN.
     || (weaponRow(a) === weaponRow(b) ? 0 : weaponRow(a) - weaponRow(b))

@@ -281,6 +281,57 @@ describe('golden', () => {
     expect(summaries.every((summary) => summary.weapon.wikiRow === null)).toBe(true);
   });
 
+  it('Chambers of Xeric — the default variant is a whole setup for every bank', () => {
+    const title = 'Chambers of Xeric/Strategies';
+    const defaultOf = (bankName) => {
+      const summaries = summariesFor(title, ofBank(bankName));
+      const [first] = orderVariants(summaries);
+      return { first, summaries };
+    };
+    // The page has three tabs with a whole setup (Melee, Ranged, Magic) and twelve tables that
+    // list one weapon each, for one room of the raid ("Tekton", "Mage Vanguard", ...). A table
+    // of one slot is covered in full as soon as its one weapon is found, and a whole setup never
+    // is: such tables do not compete for the default.
+    const tables = tablesOf(title);
+    expect(tables.map((variant) => variant.label).slice(0, 3)).toEqual(['Melee', 'Ranged', 'Magic']);
+    expect(tables.slice(3).map((variant) => Object.keys(variant.gear.slots).join())).toEqual(tables.slice(3).map(() => 'weapon'));
+
+    // Early bank (rune gear): no item of any list is found, every slot is a fill or empty.
+    // "Ranged": the Magic shortbow takes both hands, so the shield is not counted (11 of 12);
+    // every other slot but the ring is a fill: (11 − 0.75) · 0.05 = 0.5125 of 11 = 0.0466.
+    // "Melee" and "Magic": 12, less the ammunition and the ring: 10.75 · 0.05 of 12 = 0.0448.
+    const early = defaultOf('early');
+    expect(early.first).toMatchObject({ label: 'Ranged', partial: false, isDefault: true, filled: 0, listed: 10, weapon: { name: 'Magic shortbow', wikiRow: null } });
+    expect(early.first.coverage).toBeCloseTo(0.5125 / 11, 10);
+    // "Tekton" lists a weapon the bank lacks (a fill, 0.05) and comes after all three.
+    expect(orderVariants(early.summaries).slice(0, 3).map((summary) => summary.label)).toEqual(['Ranged', 'Melee', 'Magic']);
+    expect(Math.max(...early.summaries.filter((summary) => summary.partial).map((summary) => summary.coverage))).toBeGreaterThan(early.first.coverage);
+
+    // Mid bank, "Melee": weapon Abyssal whip, row 5 (3 · 0.2) + shield Dragon defender, row 2
+    // (0.8) + head Helm of Neitiznot, row 5 (0.2) + cape Fire cape, row 2 (0.8) + neck Amulet of
+    // fury, row 3 (0.6) + body Fighter torso, row 2 (0.8) + hands Barrows gloves, row 2 (0.8)
+    // + feet Dragon boots, row 4 (0.75 · 0.4) + fills in legs (0.05), ammo (0.5 · 0.05) and
+    // ring (0.75 · 0.05) = 5.0125 of 12.
+    const mid = defaultOf('mid');
+    expect(mid.first).toMatchObject({ label: 'Melee', partial: false, isDefault: true, filled: 8, listed: 11, weapon: { name: 'Abyssal whip', wikiRow: 5 } });
+    expect(mid.first.coverage).toBeCloseTo(5.0125 / 12, 10);
+    // "Mage Vanguard" lists the bank's trident in row 1: 1 of 1, and no default.
+    expect(mid.summaries.find((summary) => summary.label === 'Mage Vanguard')).toMatchObject({ partial: true, filled: 1, listed: 1, coverage: 1, isDefault: false });
+    expect(setupFor(title, 'Melee', 'mid').variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 8, listed: 11 }));
+    expect(setupFor(title, 'Mage Vanguard', 'mid').variantReason).toBeNull();
+
+    // Late bank, "Ranged": weapon Twisted bow, row 1 (3) + head, body, legs and hands row 1 (4)
+    // + cape Ava's assembler, row 2 (0.8) + neck Necklace of anguish, row 2 (0.8) + ammo Dragon
+    // arrow, row 2 (0.5 · 0.8) + feet Pegasian boots, row 2 (0.75 · 0.8) + ring Venator ring,
+    // row 1 (0.75) = 10.35 of 11; the bow takes both hands.
+    const late = defaultOf('late');
+    expect(late.first).toMatchObject({ label: 'Ranged', partial: false, isDefault: true, filled: 10, listed: 10, weapon: { name: 'Twisted bow', wikiRow: 1 } });
+    expect(late.first.coverage).toBeCloseTo(10.35 / 11, 10);
+    expect(late.summaries.find((summary) => summary.label === 'Tekton')).toMatchObject({ partial: true, filled: 1, listed: 1, coverage: 1, isDefault: false });
+
+    for (const { summaries } of [early, mid, late]) expect(summaries.filter((summary) => summary.isDefault)).toHaveLength(1);
+  });
+
   it('Doom of Mokhaiotl — wrong-slot items are never picked', () => {
     const title = 'Doom of Mokhaiotl/Strategies';
     const variants = tablesOf(title);

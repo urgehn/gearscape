@@ -588,8 +588,10 @@ describe('summariseVariants', () => {
     ]);
     const [, ranged, , diary, example] = summaries;
     expect(Object.keys(ranged)).toEqual([
-      'id', 'page', 'kind', 'label', 'tabLabel', 'style', 'special', 'requires', 'coverage', 'filled', 'listed', 'weapon', 'isDefault',
+      'id', 'page', 'kind', 'label', 'tabLabel', 'style', 'special', 'partial', 'requires', 'coverage', 'filled', 'listed', 'weapon', 'isDefault',
     ]);
+    // Every tab of the page lists a whole setup.
+    expect(summaries.map((summary) => summary.partial)).toEqual(summaries.map(() => false));
     expect(ranged).toMatchObject({
       id: 'Zulrah/Strategies#g1',
       page: 'Zulrah/Strategies',
@@ -651,6 +653,27 @@ describe('summariseVariants', () => {
     expect(compared).toBe(159);
   });
 
+  it('marks a table that lists only a part of a setup, whatever the bank holds', () => {
+    const raid = activity('Chambers of Xeric/Strategies');
+    const tables = raid.variants.filter((variant) => variant.kind === 'table');
+    const slotsOf = (variant) => Object.keys(variant.gear.slots);
+    // Three tabs list a whole setup; the twelve tables after them one weapon list each, for one
+    // room of the raid.
+    expect(tables.map((variant) => slotsOf(variant).length > 2)).toEqual([true, true, true, ...tables.slice(3).map(() => false)]);
+    expect(tables.slice(3).every((variant) => slotsOf(variant).join() === 'weapon')).toBe(true);
+    expect(tables.slice(0, 3).map((variant) => variant.label)).toEqual(['Melee', 'Ranged', 'Magic']);
+
+    for (const account of [ofBank('early'), ofBank('late'), accountWith({})]) {
+      const summaries = summariseVariants(contextFor(account), callFor(raid, null));
+      const byId = new Map(summaries.map((summary) => [summary.id, summary]));
+      expect(tables.map((variant) => byId.get(variant.id).partial)).toEqual([false, false, false, ...tables.slice(3).map(() => true)]);
+      // An example loadout has no lists: it is no part of anything.
+      expect(summaries.filter((summary) => summary.kind === 'example').every((summary) => summary.partial === false)).toBe(true);
+      // The one default is a whole setup, with a known bank and without one.
+      expect(summaries.filter((summary) => summary.isDefault).map((summary) => summary.partial)).toEqual([false]);
+    }
+  });
+
   it('every summary names the page of its variant', () => {
     const two = activityOf([parsedPage('Vorkath/Strategies'), parsedPage('Zulrah/Strategies')]);
     const summaries = summariseVariants(contextFor(ofBank('mid')), callFor(two, null));
@@ -707,5 +730,23 @@ describe('readinessVariantId', () => {
     expect(readinessVariantId(examples)).toBeNull();
     expect(readinessVariantId([])).toBeNull();
     expect(readinessVariantId(null)).toBeNull();
+  });
+
+  it('is a whole setup while the activity has one, whatever a one-weapon table covers', () => {
+    const raid = activity('Chambers of Xeric/Strategies');
+    for (const bankName of ['early', 'mid', 'late']) {
+      const summaries = summariseVariants(contextFor(ofBank(bankName)), callFor(raid, null));
+      const judged = summaries.find((summary) => summary.id === readinessVariantId(summaries));
+      // Some one-weapon table is covered at least as well as every whole setup: its one slot
+      // is a fill at worst, like the weapon of a whole setup.
+      const best = Math.max(...summaries.filter((summary) => summary.partial).map((summary) => summary.coverage));
+      expect(best, bankName).toBeGreaterThanOrEqual(judged.coverage);
+      expect(judged, bankName).toMatchObject({ kind: 'table', partial: false });
+    }
+    // Only where every table is a part of a setup, the best of them is judged.
+    const weaponOnly = syntheticActivity({ weapon: ['Abyssal whip'] });
+    const [only] = summariseVariants(contextFor(holding([ABYSSAL_WHIP])), callFor(weaponOnly, null));
+    expect(only).toMatchObject({ partial: true, filled: 1, listed: 1, isDefault: true });
+    expect(readinessVariantId([only])).toBe(only.id);
   });
 });

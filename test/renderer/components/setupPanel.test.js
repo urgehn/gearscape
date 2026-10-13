@@ -103,6 +103,20 @@ describe('stripOrder', () => {
     expect(variants.map((variant) => variant.id)).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
   });
 
+  it('a table that lists only a part of a setup comes after every whole table and before the examples', () => {
+    const ordered = stripOrder([
+      summary('Tekton', { partial: true }),
+      summary('Melee'),
+      summary('Example', { kind: 'example' }),
+      summary('Olm', { partial: true, special: true }),
+      summary('Barrage', { requires: unmet }),
+      summary('Speedrun', { special: true }),
+      summary('Ranged', { partial: false }),
+    ]);
+
+    expect(ordered.map((variant) => variant.id)).toEqual(['Melee', 'Ranged', 'Speedrun', 'Barrage', 'Tekton', 'Olm', 'Example']);
+  });
+
   it('a variant with an unknown requirement keeps its place among the plain ones', () => {
     const unknown = [{ text: 'Song of the Elves', status: 'unknown' }];
     const ordered = stripOrder([summary('A', { special: true }), summary('B'), summary('C', { requires: unknown }), summary('D')]);
@@ -325,6 +339,13 @@ describe('setupPanel', () => {
     // Only what the account is known to lack: not what is met, and not what is not known.
     expect(marks(buttons['Vorkath/Strategies#g9'])).toEqual(['needs Song of the Elves']);
     expect(marks(buttons[blowpipe.id])).toEqual(['wiki example']);
+
+    // A table that lists one weapon for one part of the fight is marked as a part of a setup.
+    view.variants.push({ ...structuredClone(melee), id: 'Vorkath/Strategies#g8', label: 'Acid phase', style: null, special: false, partial: true, filled: 1, listed: 1 });
+    const withPart = stripButtons(draw(view));
+    expect(marks(withPart.find((button) => button.includes('data-variant="Vorkath/Strategies#g8"')))).toEqual(['part of a setup']);
+    expect(withPart.filter((button) => button.includes('>part of a setup</span>'))).toHaveLength(1);
+    view.variants.pop();
 
     // The label, the style where it says more than the label, and the coverage where it is known.
     expect(buttons[ranged.id]).toContain('<span class="setup-variant-label">Ranged</span><span class="setup-variant-style">Ranged (crossbow)</span>');

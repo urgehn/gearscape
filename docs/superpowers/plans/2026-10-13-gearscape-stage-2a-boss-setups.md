@@ -142,7 +142,7 @@ Reviewers: these are deliberate. Each names the section it refines.
 | D33 | The six wiki API loaders use an HTTP client of their own with `maxConcurrent: 1`. Prices and the calculator files keep the shared client. | §3 says serial requests. The shared client runs two at a time, and the app asks for every dataset at start. |
 | D34 | Where the catalogue has no sentence that is true for a case, no reason is emitted for it. Tasks 11 and 12 each have a decision table with one line per such case. | Rule 19: no sentence is composed, and a catalogue sentence is not bent to a case it does not describe. The cases are question Q3. |
 | D35 | The tests use a fourth, small bank `edge` and one synthetic gear table besides the three banks and twelve pages of §18. | No golden page lists a Black mask, a Dharok's piece or a Shayzien (5) piece, and none of the three banks holds a broken item, so invariants 7, 8 and 9 would pass without testing anything for them. |
-| D36 | The variant strip orders: plain table variants in wiki order, then special-purpose ones, then those with a failed requirement, then wiki examples (§16.2 names the two middle groups; the place of examples is this plan's). | §16.2 puts failed-requirement and special-purpose variants last. Examples have no ranks to choose from and come after everything that has. |
+| D36 | The variant strip orders: plain table variants in wiki order, then special-purpose ones, then those with a failed requirement, then the tables that list only a part of a setup (F1 of section 11), then wiki examples (§16.2 names the special-purpose and failed-requirement groups; the place of the other two is this plan's). | §16.2 puts failed-requirement and special-purpose variants last. Examples have no ranks to choose from and come after everything that has. |
 
 ### 3.1 Questions for the user
 
@@ -1113,6 +1113,10 @@ export function fillSlot(slot, rows, env)
 export const WEIGHTS         // { weapon: 3, head: 1, body: 1, legs: 1, neck: 1, cape: 1, hands: 1, shield: 1, feet: 0.75, ring: 0.75, ammo: 0.5 }, frozen
 export const Q_FILL = 0.05
 export const SPECIAL_PENALTY = 0.15
+export const MIN_FULL_SLOTS = 6   // F1 of section 11
+export function isPartialTable(listedSlots) // → boolean: the table lists only a part of a setup (F1)
+// listedSlots as for coverageOf. true when it names fewer than MIN_FULL_SLOTS worn slots, or no body, or no
+// legs (`twoHanded` is the slot `weapon`, `special` is none); true for a list that is none.
 export function q(row, tier) // → max(0.1, 1 − 0.2·(row − 1) − 0.05·(tier − 1)), worked out in hundredths: q(5, 1) is 0.2
 export function coverageOf(picks, listedSlots, twoHanded) // → { coverage, filled, listed }
 // picks: { [wornSlot]: { wikiRow: int|null, wikiTier: int|null } | null }: the `pick` of each SlotBank (5.10).
@@ -1121,6 +1125,8 @@ export function coverageOf(picks, listedSlots, twoHanded) // → { coverage, fil
 //   once, and a name without a weight (`special`) is not counted. A pick in a slot that is not listed is not
 //   counted either.
 export function orderVariants(summaries) // → a new array of the same summary objects, best default first (§8.2)
+// Tables: those with `partial: true` after every other table (F1); then those with an unmet requirement
+// after the others; then coverage less the special penalty; then the weapon row; then wiki order. Examples last.
 ```
 
 ### 5.10 Selection, inventory, setup (tasks 11 and 12)
@@ -1228,6 +1234,8 @@ export function exampleLoadouts(ctx, call)  // → SetupResult.loadouts, for cal
 // src/shared/setup/buildSetup.js
 export function summariseVariants(ctx, call) // → [VariantSummary], in wiki order; call.variant is not read
 // VariantSummary { id, page, kind: 'table'|'example', label, tabLabel, style, special: boolean,
+//                  partial: boolean,     isPartialTable() of the variant's gear lists; false for an example.
+//                                        It is a fact of the table and is set whatever the bank is (F1).
 //                  requires: [{ text, status: 'met'|'unmet'|'unknown' }],
 //                  coverage: number|null, filled: int|null, listed: int|null,
 //                  weapon: { name, wikiRow: int|null } | null, isDefault: boolean }
@@ -1239,7 +1247,8 @@ export function summariseVariants(ctx, call) // → [VariantSummary], in wiki or
 
 export function defaultVariantId(activity, summaries, account) // → { variantId, by: 'default'|'user' } | null
 // account may be null. Without summaries the first variant of the activity is the default.
-export function readinessVariantId(summaries) // → variantId|null: the first table variant of orderVariants
+export function readinessVariantId(summaries) // → variantId|null: the first table variant of orderVariants,
+                                              //   which is a whole setup while the activity has one (F1)
 export function buildSetup(ctx, call, mode) // → SetupResult, for call.variant
 // mode 'bank' or 'recommended'; any other value throws a RangeError. A variant of kind 'example' has
 // slots {} and special [] in both modes; its loadout is in `loadouts` and its inventory in `inventories`.
@@ -1576,7 +1585,9 @@ export function sortReadiness(rows) // → a new list of the same rows ordered b
 //   level of every alternative of every block, in ladder order. block and alt (from 0) say which block and which
 //   alternative of it the level belongs to (added in task 15: without them a view could not show "or").
 // ReadinessResult.gear: { variantId, variant (label), coverage, filled, listed, weapon: { name, wikiRow }|null, gaps: [Reason] } | null
-//   null with an unknown bank and for an entry without a table variant. gaps is [GEAR_GAP] or []; the same
+//   null with an unknown bank and for an entry without a table variant. The variant is the stored choice when
+//   that is a table that decides, else readinessVariantId(); a table with `partial: true` does not decide
+//   while the entry has a table that is whole (F1). gaps is [GEAR_GAP] or []; the same
 //   reason stands in cautions. GEAR_OK: the weapon has a row of the wiki's list. GEAR_GAP: it has none (a fill,
 //   or no weapon) AND no weapon the lists offer as the weapon of the setup was found (the first part of each
 //   weapon cell; ownership.find, so a broken or marked copy is found). A fill beside a found, passed-over
@@ -1748,6 +1759,7 @@ export function setupPanel(view, state)       // → markup for one SetupView; '
 //   This is the panel's own state shape. A hosting view derives it from its view state; it never
 //   passes its view state through (the Bosses view keeps onTask as a map, see below).
 export function stripOrder(variants)          // → the same summaries in the order of the strip (D36), a new list
+//   A summary with `partial: true` carries the badge "part of a setup" (F1).
 export function slotRow(slot, slotResult, state) // → markup of one slot row, bank mode; id 'setup-slot-<slot>'; '' without a slotResult
 export function wikiPageUrl(title)            // → 'https://oldschool.runescape.wiki/w/<title>' | null   (task 17)
 //   Spaces become underscores, every part of the path is percent-encoded and the slashes between the parts
@@ -4048,3 +4060,13 @@ An independent review raised 26 findings against the first version of this plan.
 | 24 | The fixture folder passes 2.5 MB; a 5% bound on a count of 8 means equality | Estimated on the saved data: about 2.2 MB after task 3, about 0.3 MB more with all item sets | D18; `validateItemSets` with `complete`; task 5 rule 8; the 3 MB pin; the bound of plus or minus 3 in `check-parsers.mjs` |
 | 25 | Vacuous invariants; the hint on "Akkha's shadow"; `checkReason` and stray braces | No golden page lists a Black mask, a Dharok's or a Shayzien (5) piece; the hint fires on 21 of 435 tables; three saved cells carry a brace | (a) D35, the bank `edge` and the synthetic table; (b) D28, the pinned list of 20 tables, `tabLabel` in `weapon-lists.json`; (c) `checkReason` looks at placeholders, and task 6 drops a leftover that is only punctuation |
 | 26 | Storage has no chip; the unresolved-name listing came too early; the log is deferred silently; loaders run two at a time | `engines.js` `containerSources`; task order; §6.5; `http.js` | (a) task 1 rule 8; (b) task 7 `check-parsers.mjs`; (c) D32 and section 8; (d) D33, task 8 rule 1a |
+
+---
+
+## 11. Fixes after the review of the built stage
+
+A review of the finished stage, run over the whole saved data with the three banks, raised ten findings (one blocker, nine major). Each was reproduced on the saved data before it was changed, and each fix has a test that failed before it. Where a fix changes a rule of a task in section 7, the rule here is the one in force; section 5 is updated to match. Counts are measured on the saved data with the fixture banks.
+
+| # | Finding | What is in force now | Where |
+| --- | --- | --- | --- |
+| F1 | A table of one slot is covered in full as soon as its one weapon is found, so on every raid page the setup opened on a single-room weapon table and the boss list judged gear by it ("1 of 1 slots filled from the wiki's list"). | A gear table that lists fewer than 6 worn slots, or no body, or no legs, is a part of a setup (`isPartialTable`; of the boss pages' gear tables 57 list one or two slots and every other one six or more). `VariantSummary.partial` says so. `orderVariants` puts such tables after every other table, so neither the default variant nor `readinessVariantId` is one while the activity has a whole setup; in the boss list a stored choice that is such a table decides as little as an example does. The strip shows them after the failed-requirement group with the badge "part of a setup" (D36). This replaces rule 12 of task 10 and the first sentence of rule 12 of task 15. | `coverage.js`, `buildSetup.js`, `readiness.js`, `setupPanel.js`; 5.9, 5.10, 5.12, 5.14 |

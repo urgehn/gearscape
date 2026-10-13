@@ -412,6 +412,48 @@ describe('readiness', () => {
     expect(zulrah({ 'boss:vorkath': 'Zulrah/Strategies#g3' }).row.gear).toEqual(byDefault.gear);
   });
 
+  it('GEAR_OK is never built from a one-slot table while a whole setup exists', () => {
+    const raid = entry('chambers-of-xeric');
+    const tables = raid.activity.variants.filter((variant) => variant.kind === 'table');
+    const whole = tables.filter((variant) => Object.keys(variant.gear.slots).length > 2).map((variant) => variant.id);
+    const tekton = tables.find((variant) => variant.label === 'Tekton');
+    expect(whole).toHaveLength(3);
+    expect(Object.keys(tekton.gear.slots)).toEqual(['weapon']);
+    const rowFor = (bankName, manual = {}) => readinessFor('chambers-of-xeric', accountWith({ bank: bank(bankName), manual }));
+
+    for (const bankName of ['early', 'mid', 'late']) {
+      const row = rowFor(bankName);
+      expect(whole, bankName).toContain(row.gear.variantId);
+      expect(row.gear.listed, bankName).toBeGreaterThanOrEqual(10);
+      for (const one of row.positives.filter((positive) => positive.code === 'GEAR_OK')) expect(one.params.listed, bankName).toBeGreaterThanOrEqual(10);
+    }
+    // The tables of golden.test.js: "Melee" with the whip of row 5, "Ranged" with the Twisted bow.
+    expect(rowFor('mid').positives).toContainEqual(reason('GEAR_OK', { filled: 8, listed: 11, weapon: 'Abyssal whip', row: 5 }));
+    expect(rowFor('late').positives).toContainEqual(reason('GEAR_OK', { filled: 10, listed: 10, weapon: 'Twisted bow', row: 1 }));
+    // No listed weapon of a whole setup is found in the early bank: a gap, and no "1 of 1 slots".
+    expect(rowFor('early').gear).toMatchObject({ variant: 'Ranged', weapon: { name: 'Magic shortbow', wikiRow: null }, gaps: [reason('GEAR_GAP', { variant: 'Ranged' })] });
+
+    // A stored choice that is a one-weapon table opens that table in the panel, and says as
+    // little about the gear for the raid as an example loadout does.
+    const chosen = rowFor('late', { variantChoice: { 'boss:chambers-of-xeric': tekton.id } });
+    expect(chosen.gear).toEqual(rowFor('late').gear);
+    // A stored choice that is a whole setup still decides.
+    const magic = rowFor('late', { variantChoice: { 'boss:chambers-of-xeric': whole[2] } });
+    expect(magic.gear).toMatchObject({ variantId: whole[2], variant: 'Magic', weapon: { name: "Tumeken's shadow", wikiRow: 1 } });
+
+    // Over the whole catalogue: wherever a boss has a whole setup, the judged table is one.
+    let judged = 0;
+    for (const boss of catalogue().bosses.filter((one) => one.activity !== null)) {
+      const account = accountWith({ bank: bank('mid') });
+      const summaries = summariseVariants(contextFor(account), readinessCall(boss, account));
+      const row = readinessFor(boss.key, account);
+      if (!summaries.some((summary) => summary.kind === 'table' && !summary.partial)) continue;
+      expect(summaries.find((summary) => summary.id === row.gear.variantId), boss.key).toMatchObject({ kind: 'table', partial: false });
+      judged += 1;
+    }
+    expect(judged).toBeGreaterThan(5);
+  });
+
   it('SUPPLY_MISSING for food when none is found', () => {
     const food = reason('SUPPLY_MISSING', { clsText: 'any good food' });
     // The mid bank's only food of the class is its sharks.
