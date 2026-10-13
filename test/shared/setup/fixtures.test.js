@@ -19,6 +19,7 @@ import {
   bossWikitext,
   equipment,
   ladderWikitext,
+  parsedPage,
   questNames,
   rawBucketRows,
   rawCombatAchievements,
@@ -119,15 +120,31 @@ describe('fixtures', () => {
 
     expect(lists).toHaveLength(435);
     for (const list of lists) {
-      expect(Object.keys(list)).toEqual(['page_name', 'style', 'weapon', '2h']);
+      expect(Object.keys(list)).toEqual(['page_name', 'style', 'tabLabel', 'weapon', '2h']);
       expect(list.page_name).toBeTypeOf('string');
       expect(list.style === null || (typeof list.style === 'string' && list.style !== ''), list.page_name).toBe(true);
+      expect(list.tabLabel === null || (typeof list.tabLabel === 'string' && list.tabLabel !== ''), list.page_name).toBe(true);
       expect(Array.isArray(list.weapon) && Array.isArray(list['2h']), list.page_name).toBe(true);
       expect(list.weapon.length + list['2h'].length, list.page_name).toBeGreaterThan(0);
     }
     // A table the wiki gives no style, or an empty one, is null here; a list it lacks is empty.
     expect(lists.filter((list) => list.style === null)).toHaveLength(20);
     expect(lists.filter((list) => list.weapon.length === 0)).toHaveLength(6);
+  });
+
+  it('the weapon lists carry the tab label of their table', () => {
+    // The label parsePage() gives the table on its saved page; null for a table outside a tab.
+    const vorkath = weaponLists().filter((list) => list.page_name === 'Vorkath/Strategies');
+
+    expect(vorkath.map((list) => [list.style, list.tabLabel])).toEqual([['Ranged (crossbow)', 'Ranged'], ['Melee', 'Melee']]);
+    // Counted in the re-cut file on 2026-10-13: 85 of the 435 tables stand outside a tab.
+    expect(weaponLists().filter((list) => list.tabLabel === null)).toHaveLength(85);
+    // On the golden pages the labels are the ones the page parser gives its table variants.
+    for (const title of GOLDEN) {
+      const withWeapons = parsedPage(title).variants.filter((variant) => variant.gear?.slots.weapon || variant.gear?.slots.twoHanded);
+      const lists = weaponLists().filter((list) => list.page_name === title);
+      expect(lists.map((list) => list.tabLabel), title).toEqual(withWeapons.map((variant) => variant.tabLabel));
+    }
   });
 
   it('a reduced cell can hold two item tokens with nothing between them', () => {

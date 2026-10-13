@@ -13,6 +13,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parsePage } from '../../src/shared/setup/page.js';
+import { pageEntries } from '../data/check-parsers.mjs';
 import { loadSaved, savedRoot } from '../data/saved.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -226,6 +228,21 @@ function withAttribute(row, dpsMonsters) {
   return monster ? { ...row, attribute: [...monster.attributes] } : row;
 }
 
+// → Map<title, [tabLabel]>: for every saved gear page the tab label of each of its gear tables,
+// in page order, as the page parser of the app reads it; null for a table outside a tab. The
+// k-th table of a page is its k-th bucket row, which holds only when every row is a table and
+// every page lines up with its rows.
+function tabLabels(saved) {
+  const entries = pageEntries(saved);
+  const tables = entries.reduce((sum, entry) => sum + entry.tables.length, 0);
+  if (tables !== saved.bucketRows.length) throw new Error(`${saved.bucketRows.length - tables} saved bucket rows hold no gear table`);
+  return new Map(entries.map((entry) => {
+    const page = parsePage(entry);
+    if (page.crossCheck !== 'ok') throw new Error(`the saved page "${entry.title}" does not line up with its bucket rows`);
+    return [entry.title, page.variants.filter((variant) => variant.kind === 'table').map((variant) => variant.tabLabel)];
+  }));
+}
+
 function cut(saved, extra) {
   // Pages and their bucket rows.
   const pages = GOLDEN.map((title) => {
@@ -235,14 +252,19 @@ function cut(saved, extra) {
   });
   const bucketRows = saved.bucketRows.filter((row) => GOLDEN.includes(row.page_name));
 
+  const labels = tabLabels(saved);
+  const tablesSeen = new Map();
   const weaponLists = saved.bucketRows.flatMap((row) => {
     const table = JSON.parse(row.json);
     const slots = table['Recommended Equipment'] ?? {};
+    const place = tablesSeen.get(row.page_name) ?? 0;
+    tablesSeen.set(row.page_name, place + 1);
     if (!slots.weapon && !slots['2h']) return [];
     return [{
       page_name: row.page_name,
       // Some rows have no style and a few an empty one; both are "no style".
       style: typeof table.style === 'string' && table.style.trim() !== '' ? table.style : null,
+      tabLabel: labels.get(row.page_name)[place],
       weapon: (slots.weapon ?? []).map(reduceCell),
       '2h': (slots['2h'] ?? []).map(reduceCell),
     }];
@@ -376,7 +398,7 @@ ${pageLines.join('\n')}
 | File | What it is |
 | --- | --- |
 | \`bucket-rows.json\` | The ${data.bucketRows.length} raw \`recommended_equipment\` bucket rows of the twelve pages, in the order of the bucket (fetched ${FETCHED.gearBucket}). The k-th row of a page is its k-th gear table. |
-| \`weapon-lists.json\` | The \`weapon\` and \`2h\` cells of all ${data.weaponLists.length} gear tables of the wiki that have one, in the order of the bucket, with the table's page and \`style\` (\`null\` when the row has none or an empty one). The cells are reduced; see below. |
+| \`weapon-lists.json\` | The \`weapon\` and \`2h\` cells of all ${data.weaponLists.length} gear tables of the wiki that have one, in the order of the bucket, with the table's page, its \`style\` (\`null\` when the row has none or an empty one) and its \`tabLabel\`: the label of the tab the table stands in on its page, as the page parser of the app reads it from the saved wikitext (\`null\` outside a tab). The cells are reduced; see below. |
 | \`item-rows.json\` | ${data.itemRows.length} raw \`infobox_item\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}): every item page that carries a name which a cell of the two files above, an inventory, worn-gear, rune-pouch or loadout template of the twelve pages, or the extra list gives, and every page with an id that a bank holds. Pages are whole. |
 | \`equipment.json\`, \`aliases.json\` | ${data.equipment.length} rows of the DPS calculator's \`equipment.json\` and ${data.aliases.length} entries of \`equipment_aliases.json\` (fetched ${FETCHED.rest}): the rows of the ids in \`item-rows.json\`, every other version of the same name, and every alias with one end among those rows. Most alias keys (recolours, trimmed pieces) have a row of their own in the full file; that row is not here unless its name was kept. |
 | \`mapping.json\`, \`latest.json\` | The real-time prices API's \`mapping\` (${data.mapping.length} rows) and \`latest\` (${data.latest.length} prices) for the ids in \`item-rows.json\` and \`equipment.json\`, in the API's shapes (fetched ${FETCHED.rest}). |

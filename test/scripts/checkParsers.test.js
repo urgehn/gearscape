@@ -1,0 +1,133 @@
+// The parser check of scripts/data/check-parsers.mjs. The script itself runs over the saved
+// wiki data, which no test reads; here its counting and its bounds are run on the twelve
+// golden pages and on made-up figures.
+import { describe, expect, it } from 'vitest';
+import { boundOf, measure, pageEntries, reportLines } from '../../scripts/data/check-parsers.mjs';
+import { readTables } from '../../scripts/data/validate-curated.mjs';
+import { resolveGroups, resolveName } from '../../src/shared/items/wikiIndex.js';
+import { GOLDEN, equipment, index, pageEntry, rawBucketRows, rawPage } from '../shared/setup/data.js';
+
+// The saved data as loadSaved() hands it over, with the golden pages only.
+const saved = () => ({
+  pages: new Map(GOLDEN.map((title) => [title, rawPage(title)])),
+  bucketRows: rawBucketRows(),
+});
+const resolver = () => {
+  const groups = resolveGroups(readTables().wikiGroups, equipment());
+  return (wikiName, slot) => resolveName(index(), groups, wikiName, slot);
+};
+
+// What the amendment counted on the 155 saved pages: a measurement that matches every figure.
+const AS_EXPECTED = {
+  pages: 155, aligned: 155, cells: 14951, multiPart: 235, multiTier: 481, multiAlt: 2981,
+  inventories: 342, rule1: 211, rule2: 8, rule3: 28, rule4: 13, unpaired: 82, fellBack: 0, mentions: 19000, textMentions: 40,
+};
+const outside = (measured) => reportLines(measured).filter((line) => !line.ok).map((line) => line.label);
+
+describe('check-parsers', () => {
+  it('a count may differ by 5% from 60 on, and by 3 below that', () => {
+    expect(boundOf(60)).toEqual({ low: 57, high: 63, text: '5%' });
+    expect(boundOf(59)).toEqual({ low: 56, high: 62, text: '±3' });
+    // 5% of 8 would be less than one item.
+    expect(boundOf(8)).toEqual({ low: 5, high: 11, text: '±3' });
+    expect(boundOf(2)).toEqual({ low: 0, high: 5, text: '±3' });
+  });
+
+  it('builds one page entry per page of the bucket, in bucket order', () => {
+    const entries = pageEntries(saved());
+
+    expect(entries.map((entry) => entry.title)).toEqual([...new Set(rawBucketRows().map((row) => row.page_name))]);
+    expect(entries.every((entry) => entry.aligned && !entry.stale)).toBe(true);
+    const vorkath = entries.find((entry) => entry.title === 'Vorkath/Strategies');
+    expect(vorkath).toEqual({ ...pageEntry('Vorkath/Strategies'), checkedAt: null });
+
+    // A page the bucket names and the saved pages lack is built from the bucket alone.
+    const { pages, bucketRows } = saved();
+    pages.delete('Vorkath/Strategies');
+    const bare = pageEntries({ pages, bucketRows }).find((entry) => entry.title === 'Vorkath/Strategies');
+    expect(bare).toMatchObject({ content: null, timestamp: null, aligned: false });
+    expect(bare.tables).toHaveLength(2);
+  });
+
+  it('counts the golden pages', () => {
+    const measured = measure(GOLDEN.map(pageEntry), resolver());
+
+    expect(measured).toMatchObject({
+      pages: 12,
+      aligned: 12,
+      // One table per bucket row; the cell counts are those of the gear-cell tests on the same 53 rows.
+      tables: 53,
+      cells: 1477,
+      textCells: 2,
+      multiPart: 140,
+      multiTier: 46,
+      multiAlt: 396,
+      // {{Inventory}} templates per page, in the order of GOLDEN: 6 + 4 + 4 + 5 + 2 + 0 + 3 + 2 + 0 + 0 + 5 + 13.
+      inventories: 44,
+      // Same tab: Fortis Colosseum 6, K'ril Tsutsaroth 5, Trolls 2.
+      rule1: 13,
+      // Same label: Vorkath 2, Inferno 2, Yama 1.
+      rule2: 5,
+      rule3: 0,
+      rule4: 0,
+      // Dagannoth Kings 4, Inferno 2, Chambers of Xeric 5, Doom of Mokhaiotl 2, Vorkath 1, Yama 12.
+      unpaired: 26,
+      fellBack: 0,
+      // Vorkath 1, Zulrah 5, Dagannoth Kings 4, Chambers of Xeric 5, Inferno 2, Doom of Mokhaiotl 2, Yama 11.
+      examples: 30,
+      // The second inventory of the Yama tab "Oathplate/Harmony".
+      extras: 1,
+    });
+    // Three names of the golden pages are neither an item nor a group: a spellbook and a kind
+    // of weapon in the shield list of Doom of Mokhaiotl "clearing Demonic larvae" (rows 2 and
+    // 3), and in the head list of One-defence pure "Magic" (row 3) a hat that is no item name.
+    expect(measured.unresolved).toEqual([
+      { name: 'Autocast#Arceuus spellbook', count: 1, page: 'Doom of Mokhaiotl/Strategies' },
+      { name: 'Powered staff', count: 1, page: 'Doom of Mokhaiotl/Strategies' },
+      { name: 'Gnome hat', count: 1, page: 'One-defence pure' },
+    ]);
+    expect(measured.textMentions).toBe(3);
+    expect(measured.mentions).toBeGreaterThan(measured.cells);
+  });
+
+  it('lists the names that stay text most frequent first, each with its first page', () => {
+    const none = (wikiName) => ({ kind: wikiName.startsWith('Void') ? 'text' : 'item' });
+    const { unresolved, textMentions } = measure([pageEntry('Vorkath/Strategies'), pageEntry('Yama/Strategies')], none);
+
+    expect(unresolved.map((line) => line.count)).toEqual([...unresolved.map((line) => line.count)].sort((a, b) => b - a));
+    expect(unresolved.every((line) => line.name.startsWith('Void'))).toBe(true);
+    expect(unresolved.reduce((sum, line) => sum + line.count, 0)).toBe(textMentions);
+    expect(unresolved.find((line) => line.name === 'Void ranger helm').page).toBe('Vorkath/Strategies');
+  });
+
+  it('a page that does not line up is not aligned and its inventories are not counted', () => {
+    const entry = { ...pageEntry('Vorkath/Strategies'), aligned: false };
+    const measured = measure([entry], resolver());
+
+    expect(measured).toMatchObject({ pages: 1, aligned: 0, tables: 2, inventories: 0, unpaired: 0, examples: 0 });
+    expect(outside({ ...AS_EXPECTED, aligned: 154 })).toEqual(['pages aligned']);
+  });
+
+  it('every figure inside its bound is ok', () => {
+    const lines = reportLines(AS_EXPECTED);
+
+    expect(lines).toHaveLength(13);
+    expect(lines.every((line) => line.ok)).toBe(true);
+    expect(lines.map((line) => line.bound)).toEqual([
+      'every page', '5%', '5%', '5%', '5%', '5%', '5%', '±3', '±3', '±3', '5%', '0 to 3', 'under 1%',
+    ]);
+    // The 2,996 alternatives the cell parser finds, against the amendment's 2,981.
+    expect(outside({ ...AS_EXPECTED, multiAlt: 2996 })).toEqual([]);
+    expect(outside({ ...AS_EXPECTED, rule2: 11, rule3: 25, fellBack: 3 })).toEqual([]);
+  });
+
+  it('a figure outside its bound is named', () => {
+    expect(outside({ ...AS_EXPECTED, multiPart: 250 })).toEqual(['cells with more than one part']);
+    expect(outside({ ...AS_EXPECTED, rule2: 12 })).toEqual(['inventories attached by rule 2 (same label)']);
+    expect(outside({ ...AS_EXPECTED, rule4: 9 })).toEqual(['inventories attached by rule 4 (same heading)']);
+    expect(outside({ ...AS_EXPECTED, fellBack: 4 })).toEqual(['slots whose rows fell back to 1, 2, 3']);
+    // One in a hundred is not under 1%.
+    expect(outside({ ...AS_EXPECTED, mentions: 1000, textMentions: 10 })).toEqual(['item mentions that stay text']);
+    expect(outside({ ...AS_EXPECTED, mentions: 1000, textMentions: 9 })).toEqual([]);
+  });
+});

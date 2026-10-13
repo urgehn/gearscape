@@ -269,7 +269,7 @@ These need the user's word. Each has a default that is safe without an answer; t
 | C | `test/shared/setup/*.test.js`, `test/shared/items/wikiIndex.test.js`, `ownership.test.js`, `test/shared/requirements/evaluate.test.js`, `test/shared/bosses/*.test.js`, `test/shared/data/curated.test.js`, `bossKeys.test.js` | One test file per new shared module, plus `golden.test.js` and `invariants.test.js`. |
 | C | `test/main/wiki/api.test.js`, `gearTables.test.js`, `itemIndex.test.js`, `monsters.test.js`, `bossSources.test.js` | Loaders with a fake `http`. |
 | C | `test/renderer/components/reasonLine.test.js`, `inventoryGrid.test.js`, `setupPanel.test.js`, `test/renderer/views/bosses.test.js` | Components and the view. |
-| C | `test/scripts/smokeProfile.test.js`, `test/scripts/dryRunReport.test.js` | The seeded smoke profile and the dry-run report. |
+| C | `test/scripts/checkParsers.test.js`, `test/scripts/smokeProfile.test.js`, `test/scripts/dryRunReport.test.js` | The parser check (task 7), the seeded smoke profile and the dry-run report. |
 | M | Existing tests of every modified file, `test/renderer/views/samples.js`, `test/renderer/views/index.test.js`, `test/preload.test.js`, `test/main/ipc.test.js`, `test/main/engines.test.js` | Updated contracts. |
 
 ---
@@ -814,22 +814,67 @@ export function parseLoadout(template)     // → { label: string|null, worn, in
 // src/shared/setup/page.js
 export function normaliseGearBucketRows(rawBucketRows)
 // → { byPage: { [title]: [{ style: string, slots: { [bucketSlot]: [cellHtml] } }] }, order: [title], dropped: int }
+//   A row is dropped and counted when it is no object, has no page_name, its json does not parse (a json
+//   that already is an object is taken as it is) or has no "Recommended Equipment" object. slots holds only
+//   the keys of BUCKET_SLOTS that have at least one cell; a cell that is no text is ''. Read the pages
+//   through `order`: the keys of byPage come in another order when a title is a whole number.
 
 export function alignTables(content, tables)
-// → { ok: boolean, reason: string|null, templates: [Template] }   §5.1 step 1 on stripped text
+// → { ok: boolean, reason: string|null, templates: [Template] }   §5.1 step 1
+//   content is the wikitext as downloaded; it is stripped here, and the templates carry positions in the
+//   stripped text. reason is a line for a log, never shown to the user: 'the page has no wikitext' (content
+//   is no text), 'the page has 1 gear table, the bucket has 2', or 'gear table 2 has the style "Ranged" on
+//   the page and "Magic" in the bucket'. tables that are no list count as none.
 
 export function parsePage(entry) // → ParsedPage
 // entry: one page of the gear-tables dataset (5.11): { title, revid, timestamp, content, tables, checkedAt, stale, aligned }
 // ParsedPage { title, revid, timestamp, checkedAt, stale, crossCheck: 'ok'|'bucketMismatch',
 //              variants: [ParsedVariant], extras: [ParsedInventory] }
+//   revid, timestamp and checkedAt are null when the entry does not give them; stale is true only for
+//   `stale: true`. The page is built from the bucket alone for `aligned: false` (a missing `aligned` is not
+//   false), for a content that is no text, and when alignTables fails. Never throws, whatever the entry is.
 // ParsedVariant { id, page, order: int, kind: 'table'|'example',
 //                 label, tabLabel: string|null, style: string|null, headingPath: [string],
 //                 gear: { slots: { [gearSlot]: [ParsedGearCell] } } | null,
 //                 loadouts: [ParsedLoadout], inventories: [ParsedInventory] }
 //   id: '<title>#g<table index>' for a gear table, '<title>#l<n>' for an unpaired example loadout.
+//   label, tabLabel, style and the titles of headingPath are plain text. tabLabel is null also for a tab
+//   without a label. label falls back to 'Setup <order + 1>'. gear.slots holds the slots the table has, in
+//   the order of GEAR_SLOTS. Two tables of one tab hold the same inventory and loadout objects, and a
+//   loadout's inventory is the object that also stands in `inventories`.
 // ParsedGearCell { row: int, parts, lead, text }        alts: { wikiName, file, annotations, notes: [{ text, name }] }
+//   An alternative has no `marks`: the count of placeholders is only used to place the notes.
 // ParsedInventory { label, headingPath, orient, cells, overflow, runePouch: object|null, source: 'Inventory'|'Loadout' }
+//   label: the tab label, else the heading path joined with ' › ', else 'Inventory <n>' (n counts the
+//   {{Inventory}} templates of the page from 1); for the inventory of a {{Loadout}} the label of its loadout.
+//   runePouch is { runes: [{ wikiName, qty }], divine } or null; a pouch that names no rune is null.
 // ParsedLoadout { label, source: 'Equipment'|'Loadout', worn, inventory: ParsedInventory|null, runePouch: object|null }
+//   label: the loadoutname of a {{Loadout}}, else the tab label, else the heading path joined with ' › ',
+//   else 'Loadout <n>' (n counts the loadouts of the page from 1). runePouch is the pouch of its inventory
+//   (the same value). inventory is null for an {{Equipment}} without an {{Inventory}} next to it, and for a
+//   {{Loadout}} that names no inventory item. An {{Equipment}} that names no item, and a {{Loadout}} that
+//   names nothing at all, is left out.
+
+export function inspectPage(entry)
+// → { page: ParsedPage, fellBack: [{ id, slot }], pairing: [{ label, rule: 1|2|3|4|null }] }
+//   parsePage(entry) is inspectPage(entry).page. The other two are what the parser check counts and are
+//   empty for a page built from the bucket alone. fellBack: the gear slots (variant id, gearSlot) whose rows
+//   are 1, 2, 3 … because the template's parameters and the bucket cells differ in number. pairing: one line
+//   per {{Inventory}} template, with the inventory's label and the rule of §5.7 that attached it, null when
+//   none did. Used by scripts and tests, not by the app.
+```
+
+```js
+// scripts/data/check-parsers.mjs   (runs only when started as a script)
+export function boundOf(expected)            // → { low, high, text }: 5% either way from 60 on ('5%'), else 3 ('±3')
+export function pageEntries(saved)           // saved: loadSaved() → one gear-tables page entry per page the bucket
+                                             //   names, in bucket order, with aligned as alignTables says, revid and
+                                             //   checkedAt null, stale false. The cutter builds its pages with it too.
+export function measure(entries, resolve)    // resolve: (wikiName, gearSlot) → ItemRef. → { pages, aligned, tables,
+                                             //   cells, textCells, multiPart, multiTier, multiAlt, inventories, rule1,
+                                             //   rule2, rule3, rule4, unpaired, fellBack, examples, extras, mentions,
+                                             //   textMentions, unresolved: [{ name, count, page }] most frequent first }
+export function reportLines(measured)        // → [{ label, measured, expected, bound, ok }], the 13 lines of the check
 ```
 
 ### 5.9 Conditions, activity, weapons, fill (tasks 9 and 10)
@@ -1511,10 +1556,15 @@ export function reduceCell(cellHtml)   // → the reduced cell of weapon-lists.j
 export const GOLDEN            // the 12 page titles of §18.1
 export function rawPage(title) // → { title, revid, timestamp, content }; throws for a title that is not in GOLDEN
 export function rawBucketRows(title)   // → raw rows; all 53 without an argument; throws for a title that is not in GOLDEN
-export function weaponLists()  // → [{ page_name, style: string|null, weapon: [cell], '2h': [cell] }] in bucket order;
-                               //   from task 7 on also tabLabel: string|null.
+export function weaponLists()  // → [{ page_name, style: string|null, tabLabel: string|null, weapon: [cell], '2h': [cell] }]
+                               //   in bucket order (tabLabel since task 7).
                                //   style is the bucket row's own (8 hold a wiki link such as "[[Melee]] gear"), null for
                                //   the 20 tables whose row has none or an empty one. A list the row lacks is [].
+                               //   tabLabel is the ParsedVariant.tabLabel that parsePage gives the table on its saved
+                               //   page: plain text, null for the 85 tables that stand outside a tab.
+export function pageEntry(title)    // → the gear-tables page entry of a golden page (5.11), frozen: the raw page with its
+                                    //   normalised bucket tables, aligned true, stale false, checkedAt FIXTURE_NOW (task 7)
+export function parsedPage(title)   // → parsePage(pageEntry(title)), frozen and the same object on every call (task 7)
                                //   In 8 cells two item tokens stand side by side with nothing between them
                                //   ("…link=Occult necklace]][[File:Tormented bracelet.png|link=…]]", Yama "Void flares"):
                                //   they are two items; a [[File: link is never the link text of the token before it.
@@ -1540,7 +1590,7 @@ export const FIXTURE_NOW       // Date.UTC(2026, 9, 13, 12, 0, 0)
 1. `saved.mjs` is the only file that knows the paths of section 2. It reads; it never writes.
 2. Golden pages: the 12 titles of §18.1. Each is written whole to `test/fixtures/setup/pages/<slug>.json` as `{ title, revid: null, timestamp, content }`, where slug is the title in lower case with every run of characters outside `a-z0-9` turned into `-`.
 3. `bucket-rows.json`: the raw bucket rows of the 12 pages, in bucket order, one row per line.
-4. `weapon-lists.json`: one entry per bucket row that has a `weapon` or `2h` list (435), `{ page_name, style, weapon, "2h" }`. `style` is the row's own, `null` when the row has none or an empty one (20 entries); a list the row lacks is `[]`. Each cell is reduced: every item token is kept as `[[File:<F>|link=<L>]]`, the text between tokens is kept, strip markers and all tags except `<br>` (in any of its four spellings) are removed. The plain link right after a token is dropped only when its target is the token's own (`_` as a space, trimmed); any other plain link stays, also right after a token (`…link=Dragon mace]][[Mace]]s`, 5 cells). Picture-only tokens stand side by side on the wiki, so 8 reduced cells hold two tokens with nothing between them; one is on a golden page (Yama, "Void flares"). The reduction must not change which names a cell holds or how they are separated; task 6 adds the test that proves it. (Checked in task 3 on all 1,665 weapon and `2h` cells with a tokenizer that takes a plain link as part of a token only when it repeats the token's target: no cell differs. The reference tokenizer of `r2_parse.mjs` differs on exactly the 8 side-by-side cells, because it takes any `[[…]]` after a token as that token's link text, a `[[File:` link included; the parser of task 6 must not.) Task 7, which brings the page parser, adds each table's `tabLabel` to its entry: the label hint of task 10 reads the tab label as well as the style, and 8 of the 20 tables it fires on are found through the tab label alone.
+4. `weapon-lists.json`: one entry per bucket row that has a `weapon` or `2h` list (435), `{ page_name, style, weapon, "2h" }`. `style` is the row's own, `null` when the row has none or an empty one (20 entries); a list the row lacks is `[]`. Each cell is reduced: every item token is kept as `[[File:<F>|link=<L>]]`, the text between tokens is kept, strip markers and all tags except `<br>` (in any of its four spellings) are removed. The plain link right after a token is dropped only when its target is the token's own (`_` as a space, trimmed); any other plain link stays, also right after a token (`…link=Dragon mace]][[Mace]]s`, 5 cells). Picture-only tokens stand side by side on the wiki, so 8 reduced cells hold two tokens with nothing between them; one is on a golden page (Yama, "Void flares"). The reduction must not change which names a cell holds or how they are separated; task 6 adds the test that proves it. (Checked in task 3 on all 1,665 weapon and `2h` cells with a tokenizer that takes a plain link as part of a token only when it repeats the token's target: no cell differs. The reference tokenizer of `r2_parse.mjs` differs on exactly the 8 side-by-side cells, because it takes any `[[…]]` after a token as that token's link text, a `[[File:` link included; the parser of task 6 must not.) Task 7, which brings the page parser, adds each table's `tabLabel` to its entry, between `style` and `weapon`: the label hint of task 10 reads the tab label as well as the style, and 8 of the 20 tables it fires on are found through the tab label alone. The cutter reads the label by running `parsePage` over all 155 saved pages (the entries of `pageEntries()` in `check-parsers.mjs`) and fails when a saved bucket row holds no table or a saved page does not line up with its rows.
 5. Names to keep. Collected in lower case with `_` as a space and a `#anchor` cut off:
    a. every `link=` target and every plain `[[Target|` link in the bucket cells of the 12 pages;
    b. every `link=` target of `weapon-lists.json`;
@@ -1829,12 +1879,12 @@ Measured with these parsers on the saved data (for the check of task 7): 14,951 
 
 **Files**
 - Create: `src/shared/setup/page.js`, `scripts/data/check-parsers.mjs`
-- Modify: `test/shared/setup/data.js` (adds `pageEntry(title)` — a gear-tables page entry built from the raw fixtures with `aligned: true`, `stale: false`, `checkedAt: FIXTURE_NOW` — and `parsedPage(title)`); `scripts/fixtures/cut-setup-fixtures.mjs` (each entry of `weapon-lists.json` gains `tabLabel`: the tab label `parsePage` gives the table on its saved page, `null` outside a tab), then re-cut
-- Test: `test/shared/setup/page.test.js`, `test/shared/setup/fixtures.test.js` (the weapon lists carry a `tabLabel` key; pin it for the two Vorkath entries: `Ranged` and `Melee`)
+- Modify: `test/shared/setup/data.js` (adds `pageEntry(title)` — a gear-tables page entry built from the raw fixtures with `aligned: true`, `stale: false`, `checkedAt: FIXTURE_NOW` — and `parsedPage(title)`); `scripts/fixtures/cut-setup-fixtures.mjs` (each entry of `weapon-lists.json` gains `tabLabel`: the tab label `parsePage` gives the table on its saved page, `null` outside a tab), then re-cut (only `weapon-lists.json` and the `README.md` the cutter writes change)
+- Test: `test/shared/setup/page.test.js`, `test/shared/setup/fixtures.test.js` (the weapon lists carry a `tabLabel` key; pin it for the two Vorkath entries: `Ranged` and `Melee`), `test/scripts/checkParsers.test.js` (the counting and the bounds of the parser check, on the twelve golden pages and on made-up figures)
 
 **Interfaces**
 - Consumes: contract 5.7 (task 6).
-- Produces: contract 5.8.
+- Produces: contract 5.8 (`inspectPage` and the exports of `check-parsers.mjs` were added to it while building).
 
 In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: variants of `kind: 'example'` (an unpaired group that has worn items) and `ParsedPage.extras` (unpaired inventories without worn items). §18.1's "end up in extras" means "attached to no gear table".
 
@@ -1844,21 +1894,28 @@ In this plan the amendment's `Activity.extras` (§4, §5.7) is two things: varia
 3. (§5.1 step 2) Rows. The template shows as many rows as its `rows` parameter says, 5 when it has none or the value is not a whole number above 0. For each slot of a table, the wiki rows are the numbers N, **not above that row count**, of the template's non-empty parameters `<slot><N>`, in ascending order (`2h<N>` for `twoHanded`). The k-th bucket cell of the slot gets the k-th such number. A parameter above the row count is one the wiki does not show and the bucket does not hold; it is ignored. Only if the two counts still differ for a slot do that slot's cells get rows 1, 2, 3 … and no footnotes. Ignored parameters: `style`, `align`, `hidecol4`, `hidecol5`, `bucket`, `buttons`, and a slot key without a number.
    Measured on the saved data: 32 slots in 26 tables on 22 pages have such a hidden parameter (a sixth, once a seventh, in a table without `rows`), among them three golden pages: K'ril Tsutsaroth "Ranged" (body and legs), Dagannoth Kings "Magic (Rex only)" (weapon) and Chambers of Xeric "Melee", "Tekton" and "Vespula" (weapon). With the row count applied, the parameter numbers and the bucket cells agree in all 4,384 slots of the 477 tables. Without it those 32 slots would fall back to rows 1, 2, 3 and lose their footnotes. Four tables carry a `rows` parameter: 6 in K'ril Tsutsaroth "Melee Tank", Moons of Peril "Eclipse Clone phase" and The Bane of Demons "Magic"; 4 in The Hueycoatl "Tail".
 4. (§5.1 step 9) Footnotes are read from the wikitext parameter of the same template, slot and row and attached with `attachFootnotes`, using the page-wide named map.
-5. (§5.6) A table's `tabLabel` is the label of the innermost tab that contains its template, else `null`; `style` is its plain-text style or `null` when empty; `headingPath` is the path at its start. `label` is the tab label, else the style, else the innermost heading, else `Setup n` (n counts tables from 1). `id` is `<title>#g<index>` with the table's index on the page from 0.
+5. (§5.6) A table's `tabLabel` is the label of the innermost tab that contains its template, as plain text, else `null` (also for a tab without a label); `style` is its plain-text style or `null` when empty; `headingPath` is the path at its start. `label` is the tab label, else the style, else the innermost heading, else `Setup n` (n counts tables from 1). `id` is `<title>#g<index>` with the table's index on the page from 0.
 6. (§5.5) Example loadouts. An `{{Equipment}}` and an `{{Inventory}}` form one loadout (`source: 'Equipment'`) when they are in the same tab of the same tabber, or both outside tabs under the same heading path, and fewer than 200 characters lie between the end of the first and the start of the second. A `{{Loadout}}` is a loadout by itself (`source: 'Loadout'`).
+   Made precise while building. The templates of one place (a tab, or a heading path outside tabs) are read in page order as chains: a template belongs to the chain of the one before it when fewer than 200 characters lie between them. Inside a chain a worn set takes the inventory directly behind it, else the one directly in front of it, and an inventory belongs to one worn set at most. **A chain that is n worn sets (n at least 2) followed by exactly n inventories is a wiki table with a row of worn sets above the row of their inventories: the k-th worn set goes with the k-th inventory.** Five saved pages are laid out so (Chambers of Xeric/Strategies with five columns, its Challenge Mode page with two, Theatre of Blood/Strategies with four, Theatre of Blood/Hard Mode with three, Tombs of Amascut/Strategies with five). Read by distance alone, the last worn set of the row ("Max") would form a loadout with the first inventory of the next row ("Minimum") and the other four of each would stand alone. An `{{Equipment}}` without an inventory is a loadout with `inventory: null` (13 of the 76 example variants of the saved pages); one that names no item is left out, and so is a `{{Loadout}}` that names nothing.
 7. (§5.3) A `{{Rune pouch}}` belongs to the inventory in the same tab; outside tabs, to the nearest inventory under the same heading path. With several inventories in the tab it goes to the nearest one before it, else the nearest after it.
+   Made precise while building. "Nearest" is the same in both cases: the nearest inventory of the pouch's place before it, else the nearest after it (on the saved pages this is always also the nearest by distance). An inventory keeps the first pouch it gets, a pouch that names no rune is none, and a pouch with no `{{Inventory}}` in its place belongs to nothing. **A place that holds n inventories (n at least 2) and behind all of them exactly n pouches is the same kind of wiki table: the k-th pouch goes to the k-th inventory** (Tombs of Amascut/Strategies, five; Chambers of Xeric/Challenge Mode/Strategies, two). Without this all five pouches of Tombs of Amascut would fall on the fifth inventory. Measured: all 188 pouches of the saved pages are attached, each to an inventory of its own.
 8. (§5.7) Pairing, for each inventory and each loadout, by the first rule that matches at least one gear table:
    1. it is in the same tab of the same tabber as a gear table;
    2. its tab label equals the tab label or the style of a gear table, after lower-casing and removing everything but letters and digits;
    3. it is in no tab and the page has exactly one gear table;
    4. it is in no tab and its heading path equals a gear table's.
    It attaches to every gear table that matched under that rule (two tables in one tab share the tab's inventories). An attached inventory goes to `variant.inventories` in page order; an attached loadout goes to `variant.loadouts`, and its inventory also to `variant.inventories`.
-9. (§5.7 rule 5) Unpaired. A loadout that matched no table becomes a variant of `kind: 'example'`, `gear: null`, id `<title>#l<n>` (n counts such variants from 0 in page order), label = its tab label, else its heading path joined with " › ", else `Setup n`; its `loadouts` holds the loadout and its `inventories` the loadout's inventory. An inventory that matched no table and belongs to no loadout goes to `extras`, with label = tab label, else heading path joined with " › ", else `Inventory n`. An unpaired item is never attached to a gear table.
+   A loadout is paired as one unit, by the place of its `{{Equipment}}` (its inventory stands in the same tab or under the same headings by rule 6). Rule 2 needs a tab label that is not empty; the style it is compared with is the plain-text style. Rules 3 and 4 hold for a unit outside every tab only; in rule 4 the gear table may itself stand in a tab, and two empty heading paths are equal. Measured on the saved pages, the five outcomes are exactly the amendment's: 211, 8, 28, 13 and 82 of the 342 inventories.
+   Open point, left as the amendment defines it: a heading path is every heading above a position (§5.6), also a heading that stands inside a tab (75 of the 155 saved pages have one). The 13 inventories of rule 4 stand on four pages (Volcanic Mine 1, Theatre of Blood/Strategies 4, Theatre of Blood/Hard Mode 3, Tombs of Amascut/Strategies 5). On Theatre of Blood/Strategies the heading "Scythe considerations" stands inside the tab "Melee", so the four untabbed loadouts behind the tabber share their heading path with the tables of the tabs "Mage" and "Range" only and are attached to those two of the five tabbed tables. If a heading inside a tab counted only inside that tab, the five outcomes would stay 211, 8, 28, 13 and 82 and those four loadouts would go to all five tabbed tables; nothing else would change on the saved pages.
+9. (§5.7 rule 5) Unpaired. A loadout that matched no table becomes a variant of `kind: 'example'`, `gear: null`, id `<title>#l<n>` (n counts such variants from 0 in page order), label = its tab label, else its heading path joined with " › ", else `Setup n` (n is its place in the list of variants, from 1, so it continues the count of the tables); its `loadouts` holds the loadout and its `inventories` the loadout's inventory. An inventory that matched no table and belongs to no loadout goes to `extras`, with label = tab label, else heading path joined with " › ", else `Inventory n`. An unpaired item is never attached to a gear table. Every inventory and every loadout carries a label by the same rule, attached or not (contract 5.8); a `{{Loadout}}` keeps its `loadoutname` as its own label while the variant made of it is named by its tab.
 10. `variants` are the table variants in page order followed by the example variants in page order; `order` is the position in that list.
 11. (§5.1 step 1, §3.1) When the entry has `aligned: false` or `content: null`, or `alignTables` fails, the page is built from the bucket rows alone: one table variant per bucket row with rows 1, 2, 3 …, `label` = the style or `Setup n`, `tabLabel: null`, `headingPath: []`, no notes, no inventories, no loadouts; no example variants; `extras: []`; `crossCheck: 'bucketMismatch'`. Otherwise `crossCheck: 'ok'`.
-12. `parsePage` never throws on a page: a template it cannot read is left out.
+12. `parsePage` never throws on a page: a template it cannot read is left out. It never throws on an entry either: an entry that is no object gives an empty page with `crossCheck: 'bucketMismatch'`, and a table without readable cells is still a variant, because the page has that table.
+13. `inspectPage(entry)` returns the same page together with the slots whose rows fell back and, per `{{Inventory}}`, the pairing rule that attached it. The parser check and the tests read those; the app calls `parsePage`.
 
-`check-parsers.mjs --saved <dir>` (§18.3): builds page entries for all 155 saved pages, runs `parsePage`, resolves every name with the index of task 4 and the groups of task 5, and prints a table "measured / expected / bound / ok" for: pages aligned (155), gear cells (14,951), multi-part (235), multi-tier (481), multi-alternative (2,981), inventories (342), inventories attached by rule 1 to 4 and unpaired (211, 8, 28, 13, 82), slots whose rows fell back to 1, 2, 3 (expected 0), and the share of item mentions that stay text (under 1%). The bound of a count is 5% of the expected figure when that figure is 60 or more, and plus or minus 3 when it is below 60: 5% of 8 or of 13 is less than one, which would demand equality with a measurement script that finds tabs in another way. "Slots that fell back" has the bound 0 to 3. It exits non-zero when a line is outside its bound.
+`check-parsers.mjs --saved <dir>` (§18.3): builds page entries for all 155 saved pages, runs `parsePage` (through `inspectPage`), resolves every name with the index of task 4 and the groups of task 5, and prints a table "measured / expected / bound / ok" for: pages aligned (155), gear cells (14,951), multi-part (235), multi-tier (481), multi-alternative (2,981), inventories (342), inventories attached by rule 1 to 4 and unpaired (211, 8, 28, 13, 82), slots whose rows fell back to 1, 2, 3 (expected 0), and the share of item mentions that stay text (under 1%). The bound of a count is 5% of the expected figure when that figure is 60 or more, and plus or minus 3 when it is below 60: 5% of 8 or of 13 is less than one, which would demand equality with a measurement script that finds tabs in another way. "Slots that fell back" has the bound 0 to 3. "Pages aligned" is compared with the number of pages the bucket names and has no slack: every page must line up. It exits non-zero when a line is outside its bound, and its last line is `OK` or `FAILED: …`.
+
+Measured with it on the saved data on 2026-10-13: 155 of 155 pages aligned; 14,951 cells, 235 multi-part, 481 multi-tier, 2,996 multi-alternative (the 15 above the amendment's figure are the plain-link alternatives of task 6); 342 inventories, attached 211, 8, 28 and 13, unpaired 82; no slot fell back; 43 of 19,435 item mentions (0.22%) stay text, under 28 names. For information it also prints the number of gear tables (477), text cells (65), example variants (76) and extras (24).
 
 After the table it prints, for information (§6.5, D32), every wiki name of the 477 gear tables that resolved neither to an item nor to a group, with its mention count and the first page it stands on, most frequent first. These are wiki names, not account data. The task report carries the list, so a person can extend `wiki-groups.json`.
 
@@ -1875,6 +1932,7 @@ After the table it prints, for information (§6.5, D32), every wiki name of the 
 - `parsePage: Dagannoth Kings — four inventories whose labels match no table go to extras` — the first table has `tabLabel 'Tribrid (Solo)'` and `style 'Tribrid (All Kings)'`; no table variant has an inventory or a loadout; the four groups (tabs Max Tribrid Setup, Mid-Level Tribrid Setup, Rex safespot setup, Early Ironman Rex safespot setup) are all present as example variants or extras.
 - `parsePage: Slayer task/Trolls — two tables with the same style get different ids and labels` — `#g1` and `#g4` both have `style 'Magic'`; labels `Magic (Low level)` and `Magic`.
 - `parsePage: Chambers of Xeric` — 15 table variants; the first three have tab labels Melee, Ranged, Magic; the other twelve have `tabLabel null` and their style as label (Tekton, Vespula, Crystals, Melee Vanguard, …); no table variant has an inventory; the five untabbed inventories are all present as example variants or extras; the two inventories with a 29th parameter (the first and the fifth; it is empty in both, see task 6) have 28 cells and an empty `overflow`.
+- `parsePage: Chambers of Xeric — a row of worn sets above a row of inventories pairs them in order` — five example variants `#l0` to `#l4`, each one loadout whose worn head and first inventory cell are those of the same column (Helm of Neitiznot with Dragon crossbow, …, Torva full helm with Twisted bow); `extras` is empty.
 - `parsePage: Chambers of Xeric — footnotes attach to the right item` — find the special cell "Bandos godsword + Elder maul > Dragon warhammer"; pin, from the wikitext parameter, which of the three items carries which note.
 - `parsePage: Inferno` — the inventory in the tab "On Task" is attached to the table with tab "On-Task" (rule 2); "Mage tank" to the Mage tank table; "Max Twisted bow" and "Bowfa" to none.
 - `parsePage: Doom of Mokhaiotl` — three table variants, each with a `twoHanded` list; two unpaired groups.
@@ -1887,7 +1945,13 @@ After the table it prints, for information (§6.5, D32), every wiki name of the 
 - `parsePage: an entry without wikitext is built from the bucket alone`.
 - `parsePage: a single table takes an untabbed inventory` (rule 3) and `… an untabbed inventory under a table's heading is attached to it` (rule 4) — two small synthetic pages.
 - `parsePage: an unpaired inventory is never attached` — a synthetic page: two tabbed tables and an inventory under another heading → `extras`.
-- `parsePage: a rune pouch goes to the inventory of its tab`.
+- `parsePage: a rune pouch goes to the inventory of its tab`; `… a row of inventories above a row of rune pouches pairs them in order`; `… outside tabs a rune pouch goes to an inventory under the same headings only`.
+- `parsePage: a worn set and an inventory form one loadout only when they stand close together in one place` (199 and 200 characters; another heading; the inventory first) and `… an inventory belongs to one worn set at most, and the one before it comes first`.
+- `parsePage: the first rule that finds a table decides, and it alone` — one synthetic page on which rule 1, rule 2 and rule 4 each attach one inventory.
+- `parsePage: a rows parameter that is no whole number above 0 means five rows`; `… an empty parameter is no row, and a slot key without a number is ignored`; `… a text cell keeps its row and its text`.
+- `parsePage: no parsed label, name or note holds markup`; `… hostile text in a tab label, a style, a heading or a loadout name comes out as text`; `… never throws on a page it cannot read`; `… a variant has the fields of the contract and no other`; `… parsing the same entry twice gives the same page, and the entry is not changed`.
+- `inspectPage: gives the page of parsePage with what the parser check counts`.
+- `check-parsers: counts the golden pages` — 53 tables, 1,477 cells, 44 inventories of which 13 by rule 1, 5 by rule 2 and 26 unpaired, 30 example variants, 1 extra, and the three names that stay text (Autocast#Arceuus spellbook, Powered staff, Gnome hat); `… a count may differ by 5% from 60 on, and by 3 below that`; `… a figure outside its bound is named`.
 - `parsePage: stale and revid pass through`.
 - `parsePage: the 12 golden pages parse without throwing and give as many table variants as bucket rows`.
 

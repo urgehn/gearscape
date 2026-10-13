@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { SECTION_SOURCES, applyPartial, emptyAccount } from '../../../src/shared/account.js';
 import { createOwnership, resolveItemSets } from '../../../src/shared/items/ownership.js';
 import { buildWikiItemIndex, normaliseItemRows } from '../../../src/shared/items/wikiIndex.js';
+import { normaliseGearBucketRows, parsePage } from '../../../src/shared/setup/page.js';
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/setup');
 const HOUR_MS = 60 * 60 * 1000;
@@ -75,8 +76,21 @@ export function rawBucketRows(title) {
   return once(`bucket-rows of ${golden(title)}`, () => Object.freeze(rows.filter((row) => row.page_name === title)));
 }
 
-// → [{ page_name, style: string|null, weapon: [cell], '2h': [cell] }] for every gear table of the wiki
-// that has a weapon list. The cells are reduced; see the README of the fixtures.
+// One page of the gear-tables dataset as the app holds it after a good download: the wikitext
+// with the bucket tables it was checked against, last checked at FIXTURE_NOW.
+export function pageEntry(title) {
+  return once(`page entry of ${golden(title)}`, () => {
+    const { revid, timestamp, content } = rawPage(title);
+    const tables = normaliseGearBucketRows(rawBucketRows(title)).byPage[title];
+    return deepFreeze({ title, revid, timestamp, content, tables, checkedAt: FIXTURE_NOW, stale: false, aligned: true });
+  });
+}
+
+// → ParsedPage of a golden page: its gear tables as variants, with their inventories and loadouts.
+export const parsedPage = (title) => once(`parsed page of ${golden(title)}`, () => deepFreeze(parsePage(pageEntry(title))));
+
+// → [{ page_name, style: string|null, tabLabel: string|null, weapon: [cell], '2h': [cell] }] for every
+// gear table of the wiki that has a weapon list. The cells are reduced; see the README of the fixtures.
 export const weaponLists = () => fixture('weapon-lists.json');
 
 export const rawItemRows = () => fixture('item-rows.json');
