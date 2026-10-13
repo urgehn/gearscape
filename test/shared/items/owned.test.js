@@ -1,0 +1,479 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { buildItemIndex } from '../../../src/shared/items/index.js';
+import { COINS, PLATINUM_TOKEN, buildOwnedPool } from '../../../src/shared/items/owned.js';
+import { midPrice } from '../../../src/shared/prices.js';
+
+const fixture = (name) => JSON.parse(readFileSync(new URL(`../../fixtures/${name}`, import.meta.url), 'utf8'));
+const equipment = fixture('equipment-slice.json');
+const index = buildItemIndex(equipment, fixture('equipment-aliases-slice.json'));
+// The two price datasets in the shapes the app hands over: prices as
+// parseLatest() returns them, the mapping keyed by id.
+// The slice has far fewer rows than parseLatest() accepts, so its entries are cut down
+// here to the shape parseLatest() returns.
+const prices = Object.fromEntries(
+  Object.entries(fixture('latest-slice.json').data).map(([id, { high, low }]) => [id, { high, low }]),
+);
+const mapping = Object.fromEntries(fixture('mapping-slice.json').map((row) => [row.id, row]));
+const data = { mapping, prices };
+
+// Expected prices are read from the fixture, so re-cutting it keeps the tests green.
+const priceOf = (id) => midPrice(prices[id]);
+
+const AT = 1_800_000_000_000;
+const section = (items) => ({ value: { items }, at: AT, source: 'exporter' });
+
+function account({ bank, inventory, equipment: worn, manual = [] } = {}) {
+  const sections = {};
+  if (bank) sections.bank = section(bank);
+  if (inventory) sections.inventory = section(inventory);
+  if (worn) sections.equipment = section(worn);
+  return {
+    id: '4081562397412265031',
+    rsn: 'Test Main',
+    mode: 'main',
+    modeSource: null,
+    sections,
+    manual: { owned: manual, unlocks: {}, quests: {} },
+    revision: 1,
+    updatedAt: AT,
+  };
+}
+
+const familyOf = (pool, key) => pool.families.find((family) => family.key === key);
+
+describe('the fixtures', () => {
+  it('keep the traps the pool has to handle', () => {
+    // Charged variants are not Grand Exchange items; the uncharged ones are.
+    expect(mapping[22325]).toBeUndefined();
+    expect(mapping[22486].name).toBe('Scythe of Vitur (uncharged)');
+    expect(prices[22325]).toBeUndefined();
+    expect(prices[22486]).toBeDefined();
+    expect(prices[12926]).toBeUndefined();
+    expect(prices[12924]).toBeDefined();
+    // A bank placeholder and a noted item are in neither dataset.
+    for (const id of [14032, 4152]) {
+      expect(index.byId.has(id)).toBe(false);
+      expect(mapping[id]).toBeUndefined();
+    }
+    // A Shark is tradeable but is not equipment.
+    expect(mapping[385].name).toBe('Shark');
+    expect(index.byId.has(385)).toBe(false);
+  });
+
+  it('use the item ids for coins and platinum tokens', () => {
+    expect(COINS).toBe(995);
+    expect(PLATINUM_TOKEN).toBe(13204);
+  });
+});
+
+describe('buildOwnedPool', () => {
+  it('groups a bank into families sorted by name', () => {
+    const pool = buildOwnedPool(account({
+      bank: [{ id: 11212, qty: 5000 }, { id: 11832, qty: 1 }, { id: 4151, qty: 1 }, { id: 12006, qty: 1 }],
+    }), index, data);
+
+    expect(pool.families.map((family) => family.key)).toEqual(['abyssal tentacle', 'abyssal whip', 'bandos chestplate', 'dragon arrow']);
+    expect(familyOf(pool, 'abyssal whip')).toEqual({
+      key: 'abyssal whip',
+      name: 'Abyssal whip',
+      slot: 'weapon',
+      qty: 1,
+      image: 'Abyssal whip.png',
+      ownedIds: [4151],
+      weaker: false,
+      bestName: 'Abyssal whip',
+      locations: ['bank'],
+      price: priceOf(4151),
+    });
+    expect(familyOf(pool, 'dragon arrow')).toMatchObject({ slot: 'ammo', qty: 5000, price: priceOf(11212) });
+  });
+
+  // Review Focus 3: dirty bank contents.
+  it('skips dirty bank contents, counts what is not gear, and does not throw', () => {
+    const bank = [
+      { id: 4151, qty: 1 }, // the one real piece of gear
+      { id: 14032, qty: 1 }, // bank placeholder
+      { id: 4152, qty: 30 }, // noted Abyssal whip
+      { id: 385, qty: 200 }, // Shark: tradeable, not equipment
+      { id: 987654, qty: 1 }, // id nothing knows
+      { id: 4587, qty: 0 }, // zero quantity: not owned
+      { id: 0, qty: 0 }, // the pair that ends a Quest Helper bank list
+      { id: -1, qty: 0 }, // empty container slot
+      { id: '11832', qty: 1 }, // string id
+      { id: 11834, qty: '1' }, // string quantity
+      { id: 6737, qty: -2 },
+      { id: 13239, qty: 1.5 },
+      { id: Number.NaN, qty: 1 },
+      { id: 19553 },
+      { qty: 4 },
+      null,
+      undefined,
+      'junk',
+      42,
+      [4151, 1],
+      { id: COINS, qty: 1_500_000 },
+      { id: PLATINUM_TOKEN, qty: 250 },
+    ];
+
+    let pool;
+    expect(() => {
+      pool = buildOwnedPool(account({ bank }), index, data);
+    }).not.toThrow();
+
+    expect(pool.families.map((family) => family.key)).toEqual(['abyssal whip']);
+    expect(familyOf(pool, 'abyssal whip').qty).toBe(1);
+    // Placeholder, noted whip, Shark and the unknown id. Coins and tokens are not in this count.
+    expect(pool.notGear).toEqual({ count: 4 });
+    expect(pool.gp).toBe(1_500_000 + 250 * 1000);
+  });
+
+  it('counts an id that is not gear once, however many containers hold it', () => {
+    const pool = buildOwnedPool(account({
+      bank: [{ id: 385, qty: 500 }],
+      inventory: [{ id: 385, qty: 1 }, { id: 385, qty: 1 }, { id: 4152, qty: 5 }],
+    }), index, data);
+
+    expect(pool.notGear).toEqual({ count: 2 });
+    expect(pool.families).toEqual([]);
+  });
+
+  it.each([
+    ['no account', null],
+    ['an undefined account', undefined],
+    ['an empty object', {}],
+    ['sections: null', { sections: null }],
+    ['a null section', { sections: { bank: null } }],
+    ['a section without a value', { sections: { bank: { value: null, at: AT, source: 'exporter' } } }],
+    ['items that are not a list', { sections: { bank: section('4151,1') } }],
+    ['manual: null', { sections: {}, manual: null }],
+    ['manual.owned that is not a list', { sections: {}, manual: { owned: '4151' } }],
+  ])('returns an empty pool for %s', (_label, broken) => {
+    expect(buildOwnedPool(broken, index, data)).toEqual({
+      gp: null,
+      complete: false,
+      families: [],
+      notGear: { count: 0 },
+      pricesKnown: true,
+      unpriced: { count: 0 },
+      totalValue: null,
+    });
+  });
+
+  describe('gp', () => {
+    it('adds coins and platinum tokens at 1,000 each from every container', () => {
+      const pool = buildOwnedPool(account({
+        bank: [{ id: COINS, qty: 1_000_000 }, { id: PLATINUM_TOKEN, qty: 10 }],
+        inventory: [{ id: COINS, qty: 5_000 }],
+        equipment: [],
+      }), index, data);
+
+      expect(pool.gp).toBe(1_015_000);
+      expect(pool.notGear.count).toBe(0);
+      expect(pool.families).toEqual([]);
+      expect(pool.totalValue).toBe(1_015_000);
+    });
+
+    it('is 0 when a container is known and holds no coins', () => {
+      expect(buildOwnedPool(account({ bank: [{ id: 4151, qty: 1 }] }), index, data).gp).toBe(0);
+      expect(buildOwnedPool(account({ inventory: [] }), index, data).gp).toBe(0);
+    });
+
+    it('is null when no container is known', () => {
+      expect(buildOwnedPool(account({ manual: [4151] }), index, data).gp).toBeNull();
+    });
+  });
+
+  describe('complete', () => {
+    const whip = [{ id: 4151, qty: 1 }];
+
+    it('is true when bank, inventory and equipment are all known', () => {
+      expect(buildOwnedPool(account({ bank: whip, inventory: [], equipment: [] }), index, data).complete).toBe(true);
+    });
+
+    it('is false when the equipment section is missing', () => {
+      expect(buildOwnedPool(account({ bank: whip, inventory: [] }), index, data).complete).toBe(false);
+    });
+
+    it('is false when a section is present but carries no item list', () => {
+      const broken = account({ bank: whip, inventory: [] });
+      broken.sections.equipment = { value: {}, at: AT, source: 'exporter' };
+      expect(buildOwnedPool(broken, index, data).complete).toBe(false);
+    });
+  });
+
+  describe('variants', () => {
+    it('flags an uncharged scythe as weaker and names the version worth having', () => {
+      const pool = buildOwnedPool(account({ bank: [{ id: 22486, qty: 1 }] }), index, data);
+
+      expect(familyOf(pool, 'scythe of vitur')).toEqual({
+        key: 'scythe of vitur',
+        name: 'Scythe of Vitur',
+        slot: 'weapon',
+        qty: 1,
+        image: 'Scythe of Vitur (uncharged).png',
+        ownedIds: [22486],
+        weaker: true,
+        bestName: 'Scythe of Vitur (Charged)',
+        locations: ['bank'],
+        price: priceOf(22486),
+      });
+    });
+
+    it('does not flag the charged scythe', () => {
+      const scythe = familyOf(buildOwnedPool(account({ bank: [{ id: 22325, qty: 1 }] }), index, data), 'scythe of vitur');
+
+      expect(scythe).toMatchObject({ weaker: false, bestName: 'Scythe of Vitur', image: 'Scythe of Vitur.png', ownedIds: [22325] });
+    });
+
+    it('judges by the best variant owned when several are', () => {
+      const scythe = familyOf(buildOwnedPool(account({
+        bank: [{ id: 22486, qty: 1 }],
+        equipment: [{ id: 22325, qty: 1 }],
+      }), index, data), 'scythe of vitur');
+
+      expect(scythe).toMatchObject({ qty: 2, ownedIds: [22325, 22486], weaker: false, image: 'Scythe of Vitur.png', locations: ['bank', 'equipment'] });
+    });
+
+    it('flags an empty blowpipe, an inactive crystal helm and a broken greataxe', () => {
+      const pool = buildOwnedPool(account({
+        bank: [{ id: 12924, qty: 1 }, { id: 23973, qty: 1 }, { id: 4890, qty: 1 }],
+      }), index, data);
+
+      expect(familyOf(pool, 'toxic blowpipe')).toMatchObject({ weaker: true, bestName: 'Toxic blowpipe (Charged)' });
+      expect(familyOf(pool, 'crystal helm')).toMatchObject({ weaker: true, bestName: 'Crystal helm (Active)', image: 'Crystal helm (inactive).png' });
+      expect(familyOf(pool, "dharok's greataxe")).toMatchObject({ weaker: true, bestName: "Dharok's greataxe (Undamaged)" });
+    });
+
+    it('does not flag a variant with the same stats as the best', () => {
+      const pool = buildOwnedPool(account({ bank: [{ id: 20463, qty: 1 }, { id: 4886, qty: 1 }] }), index, data);
+
+      expect(familyOf(pool, 'dragon defender')).toMatchObject({ weaker: false, bestName: 'Dragon defender', ownedIds: [20463] });
+      expect(familyOf(pool, "dharok's greataxe")).toMatchObject({ weaker: false, bestName: "Dharok's greataxe" });
+    });
+
+    it('adds no version to bestName when the best row has none', () => {
+      const blades = buildItemIndex([
+        { id: 1, name: 'Test blade', version: '', slot: 'weapon', image: 'Test blade.png', offensive: { slash: 10 } },
+        { id: 2, name: 'Test blade', version: 'Broken', slot: 'weapon', image: 'Test blade (broken).png', offensive: { slash: 0 } },
+      ], {});
+      const pool = buildOwnedPool(account({ bank: [{ id: 2, qty: 1 }] }), blades, data);
+
+      expect(pool.families[0]).toMatchObject({ weaker: true, bestName: 'Test blade', image: 'Test blade (broken).png' });
+    });
+  });
+
+  describe('aliases', () => {
+    it('counts a recolour as owning the base item', () => {
+      const pool = buildOwnedPool(account({ bank: [{ id: 26484, qty: 1 }] }), index, data);
+
+      expect(pool.families).toEqual([{
+        key: 'abyssal tentacle',
+        name: 'Abyssal tentacle',
+        slot: 'weapon',
+        qty: 1,
+        image: 'Abyssal tentacle (or).png',
+        ownedIds: [26484],
+        weaker: false,
+        bestName: 'Abyssal tentacle',
+        locations: ['bank'],
+        price: null,
+      }]);
+      expect(pool.notGear.count).toBe(0);
+    });
+
+    it('merges a base item and its alias into one family', () => {
+      const pool = buildOwnedPool(account({ bank: [{ id: 1127, qty: 2 }, { id: 2615, qty: 1 }] }), index, data);
+
+      expect(pool.families).toHaveLength(1);
+      expect(pool.families[0]).toMatchObject({ key: 'rune platebody', qty: 3, ownedIds: [1127, 2615], image: 'Rune platebody.png' });
+    });
+
+    it('follows an alias of an alias', () => {
+      const pool = buildOwnedPool(account({ bank: [{ id: 25376, qty: 1 }] }), index, data);
+
+      expect(pool.families[0]).toMatchObject({ key: 'dragon pickaxe', ownedIds: [25376], weaker: false });
+    });
+
+    it('accepts an alias that has no equipment row of its own', () => {
+      const pool = buildOwnedPool(account({ bank: [{ id: 26710, qty: 1 }] }), index, data);
+
+      expect(pool.families[0]).toMatchObject({ key: 'dragon warhammer', ownedIds: [26710], weaker: false, image: 'Dragon warhammer.png', price: priceOf(13576) });
+    });
+
+    it('still flags an aliased variant whose own stats are weaker', () => {
+      // Crystal helm (Hefin), inactive: an alias of the inactive Crystal helm.
+      const pool = buildOwnedPool(account({ bank: [{ id: 27707, qty: 1 }] }), index, data);
+
+      expect(pool.families[0]).toMatchObject({ key: 'crystal helm', weaker: true, bestName: 'Crystal helm (Active)' });
+    });
+  });
+
+  describe('manual entries', () => {
+    it('make a family owned when no container is known', () => {
+      const pool = buildOwnedPool(account({ manual: [4151] }), index, data);
+
+      expect(pool.gp).toBeNull();
+      expect(pool.complete).toBe(false);
+      expect(pool.families).toEqual([{
+        key: 'abyssal whip',
+        name: 'Abyssal whip',
+        slot: 'weapon',
+        qty: 1,
+        image: 'Abyssal whip.png',
+        ownedIds: [4151],
+        weaker: false,
+        bestName: 'Abyssal whip',
+        locations: ['manual'],
+        price: priceOf(4151),
+      }]);
+      // No container is known, so the GP is unknown and a total would leave it out.
+      expect(pool.totalValue).toBeNull();
+    });
+
+    it('do not add to the count of a family a container already holds', () => {
+      const pool = buildOwnedPool(account({ bank: [{ id: 22486, qty: 1 }], manual: [22486, 22325] }), index, data);
+
+      expect(familyOf(pool, 'scythe of vitur')).toMatchObject({ qty: 1, ownedIds: [22325, 22486], weaker: false, locations: ['bank', 'manual'] });
+    });
+
+    it('count one per family, skip junk, and send unknown ids to the not-gear count', () => {
+      const pool = buildOwnedPool(account({ manual: [4151, 4151, '4587', null, 1.5, -3, COINS, PLATINUM_TOKEN, 14032, 22325, 22486] }), index, data);
+
+      expect(pool.families.map((family) => [family.key, family.qty])).toEqual([['abyssal whip', 1], ['scythe of vitur', 1]]);
+      expect(pool.notGear).toEqual({ count: 1 });
+      expect(pool.gp).toBeNull();
+    });
+  });
+
+  it('lists locations in the order bank, inventory, equipment, manual and sums the quantities', () => {
+    const pool = buildOwnedPool(account({
+      equipment: [{ id: 4151, qty: 1 }],
+      inventory: [{ id: 4151, qty: 1 }, { id: 4151, qty: 1 }],
+      bank: [{ id: 4151, qty: 3 }],
+      manual: [4151],
+    }), index, data);
+
+    // 3 in the bank, 2 carried, 1 worn; the manual entry adds none.
+    expect(familyOf(pool, 'abyssal whip')).toMatchObject({ qty: 6, locations: ['bank', 'inventory', 'equipment', 'manual'], ownedIds: [4151] });
+  });
+
+  describe('price', () => {
+    it('falls back through the family when the owned id is not tradeable', () => {
+      const pool = buildOwnedPool(account({ bank: [{ id: 22325, qty: 1 }, { id: 12926, qty: 1 }, { id: 25376, qty: 1 }] }), index, data);
+
+      // Charged scythe and blowpipe are sold uncharged; the recoloured pickaxe is valued as a Dragon pickaxe.
+      expect(familyOf(pool, 'scythe of vitur').price).toBe(priceOf(22486));
+      expect(familyOf(pool, 'toxic blowpipe').price).toBe(priceOf(12924));
+      expect(familyOf(pool, 'dragon pickaxe').price).toBe(priceOf(11920));
+    });
+
+    it('prefers the price of the id that is owned', () => {
+      const pool = buildOwnedPool(account({ bank: [{ id: 4890, qty: 1 }, { id: 2615, qty: 1 }] }), index, data);
+
+      expect(familyOf(pool, "dharok's greataxe").price).toBe(priceOf(4890));
+      expect(familyOf(pool, 'rune platebody').price).toBe(priceOf(2615));
+      expect(priceOf(4890)).not.toBe(priceOf(4718));
+      expect(priceOf(2615)).not.toBe(priceOf(1127));
+    });
+
+    it('tries the best row of the family before the other rows', () => {
+      const blades = buildItemIndex([
+        { id: 1, name: 'Test blade', version: 'Broken', slot: 'weapon', offensive: { slash: 0 } },
+        { id: 2, name: 'Test blade', version: 'Normal', slot: 'weapon', offensive: { slash: 10 } },
+        { id: 3, name: 'Test blade', version: 'Locked', slot: 'weapon', offensive: { slash: 10 } },
+      ], {});
+      const pool = buildOwnedPool(account({ bank: [{ id: 3, qty: 1 }] }), blades, { prices: { 1: { high: 10, low: 10 }, 2: { high: 100, low: 100 } } });
+
+      expect(pool.families[0].price).toBe(100);
+    });
+
+    it('uses the one side of a price that exists', () => {
+      const pool = buildOwnedPool(account({ bank: [{ id: 4151, qty: 1 }] }), index, { prices: { 4151: { high: null, low: 700_000 } } });
+
+      expect(pool.families[0].price).toBe(700_000);
+    });
+
+    it('is null for a family nobody trades and when the price data is unavailable', () => {
+      const bank = [{ id: 7462, qty: 1 }, { id: 4151, qty: 1 }];
+
+      expect(familyOf(buildOwnedPool(account({ bank }), index, data), 'barrows gloves').price).toBeNull();
+      for (const noPrices of [{ mapping: null, prices: null }, {}, undefined]) {
+        const pool = buildOwnedPool(account({ bank }), index, noPrices);
+        expect(pool.families.map((family) => family.price)).toEqual([null, null]);
+      }
+    });
+  });
+
+  describe('totalValue', () => {
+    const cheap = { prices: { 4151: { high: 800_000, low: 700_000 }, 11212: { high: 2_000, low: null } } };
+
+    it('is gp plus price times quantity for every priced family', () => {
+      const pool = buildOwnedPool(account({
+        bank: [{ id: COINS, qty: 2_000_000 }, { id: 4151, qty: 2 }, { id: 7462, qty: 1 }],
+        inventory: [{ id: 11212, qty: 1_000 }, { id: PLATINUM_TOKEN, qty: 3 }],
+      }), index, cheap);
+
+      expect(pool.gp).toBe(2_003_000);
+      // 2,003,000 gp + 2 whips at 750,000 + 1,000 arrows at 2,000; the gloves have no price.
+      expect(pool.totalValue).toBe(2_003_000 + 2 * 750_000 + 1_000 * 2_000);
+      expect(pool.pricesKnown).toBe(true);
+      expect(pool.unpriced).toEqual({ count: 1 });
+    });
+
+    // Unknown is not zero: with no container known the GP is unknown, and a sum without it
+    // would pass for what the account is worth.
+    it('is null when gp is unknown, also when a family has a price', () => {
+      const pool = buildOwnedPool(account({ manual: [4151, 7462] }), index, cheap);
+
+      expect(pool.gp).toBeNull();
+      expect(familyOf(pool, 'abyssal whip').price).toBe(750_000);
+      expect(pool.totalValue).toBeNull();
+      expect(pool.unpriced).toEqual({ count: 1 });
+    });
+
+    // Without the price dataset every family would count as 0 and the total would be the GP alone.
+    it('is null when the price data is unavailable, and every family counts as unpriced', () => {
+      const bank = [{ id: COINS, qty: 1_250_000 }, { id: 4151, qty: 1 }, { id: 7462, qty: 1 }];
+
+      for (const noPrices of [{ mapping, prices: null }, { mapping: null, prices: null }, {}, undefined]) {
+        const pool = buildOwnedPool(account({ bank }), index, noPrices);
+        expect(pool.gp).toBe(1_250_000);
+        expect(pool.totalValue).toBeNull();
+        expect(pool.pricesKnown).toBe(false);
+        expect(pool.unpriced).toEqual({ count: 2 });
+      }
+    });
+
+    it('is a number when the price data is there but empty: nothing is traded, which is known', () => {
+      const pool = buildOwnedPool(account({ bank: [{ id: COINS, qty: 500 }, { id: 4151, qty: 1 }] }), index, { prices: {} });
+
+      expect(pool.totalValue).toBe(500);
+      expect(pool.pricesKnown).toBe(true);
+      expect(pool.unpriced).toEqual({ count: 1 });
+    });
+
+    it('equals gp when nothing owned has a price, and says how many families it leaves out', () => {
+      const pool = buildOwnedPool(account({ bank: [{ id: COINS, qty: 123_456 }, { id: 7462, qty: 1 }] }), index, cheap);
+
+      expect(pool.totalValue).toBe(123_456);
+      expect(pool.unpriced).toEqual({ count: 1 });
+    });
+
+    it('counts a family as unpriced once, however many of it are owned', () => {
+      const pool = buildOwnedPool(account({
+        bank: [{ id: 4151, qty: 2 }, { id: 7462, qty: 3 }],
+        equipment: [{ id: 7462, qty: 1 }],
+      }), index, cheap);
+
+      expect(pool.unpriced).toEqual({ count: 1 });
+      expect(pool.totalValue).toBe(2 * 750_000);
+    });
+
+    it('leaves nothing out when every family has a price', () => {
+      const pool = buildOwnedPool(account({ bank: [{ id: 4151, qty: 1 }, { id: 11212, qty: 10 }] }), index, cheap);
+
+      expect(pool.unpriced).toEqual({ count: 0 });
+    });
+  });
+});

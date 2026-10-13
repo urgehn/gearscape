@@ -1,0 +1,23 @@
+[
+  {"examine":"I'd better be careful eating this.","id":385,"members":true,"lowalch":68,"limit":10000,"value":170,"highalch":102,"icon":"Shark.png","name":"Shark"},
+  {"examine":"Provides excellent protection.","id":1127,"members":false,"lowalch":26000,"limit":70,"value":65000,"highalch":39000,"icon":"Rune platebody.png","name":"Rune platebody"},
+  {"examine":"Rune platebody with gold trim.","id":2615,"members":false,"lowalch":26000,"limit":8,"value":65000,"highalch":39000,"icon":"Rune platebody (g).png","name":"Rune platebody (g)"},
+  {"examine":"A weapon from the Abyss.","id":4151,"members":true,"lowalch":48000,"limit":70,"value":120001,"highalch":72000,"icon":"Abyssal whip.png","name":"Abyssal whip"},
+  {"examine":"A vicious, curved sword.","id":4587,"members":true,"lowalch":40000,"limit":70,"value":100000,"highalch":60000,"icon":"Dragon scimitar.png","name":"Dragon scimitar"},
+  {"examine":"Dharok the Wretched's greataxe.","id":4718,"members":true,"lowalch":83200,"limit":15,"value":208000,"highalch":124800,"icon":"Dharok's greataxe.png","name":"Dharok's greataxe"},
+  {"examine":"Dharok the Wretched's greataxe.","id":4890,"members":true,"lowalch":83200,"limit":15,"value":208000,"highalch":124800,"icon":"Dharok's greataxe 0.png","name":"Dharok's greataxe 0"},
+  {"examine":"A ring reputed to bring out a berserk fury in its wearer.","id":6737,"members":true,"lowalch":4000,"limit":8,"value":10000,"highalch":6000,"icon":"Berserker ring.png","name":"Berserker ring"},
+  {"examine":"An arrow made using a dragon's talon.","id":11212,"members":true,"lowalch":320,"limit":11000,"value":800,"highalch":480,"icon":"Dragon arrow 5.png","name":"Dragon arrow"},
+  {"examine":"Venomous-looking arrows.","id":11227,"members":true,"lowalch":320,"limit":11000,"value":800,"highalch":480,"icon":"Dragon arrow(p) 5.png","name":"Dragon arrow(p)"},
+  {"examine":"A sturdy chestplate.","id":11832,"members":true,"lowalch":116004,"limit":8,"value":290010,"highalch":174006,"icon":"Bandos chestplate.png","name":"Bandos chestplate"},
+  {"examine":"A sturdy pair of tassets.","id":11834,"members":true,"lowalch":115964,"limit":8,"value":289910,"highalch":173946,"icon":"Bandos tassets.png","name":"Bandos tassets"},
+  {"examine":"If rocks could feel fear, they'd fear this.","id":11920,"members":true,"lowalch":39180,"limit":40,"value":97950,"highalch":58770,"icon":"Dragon pickaxe.png","name":"Dragon pickaxe"},
+  {"examine":"A smokey evil embodies this amulet.","id":12002,"members":true,"lowalch":18000,"limit":8,"value":45000,"highalch":27000,"icon":"Occult necklace.png","name":"Occult necklace"},
+  {"examine":"Fires darts while coating them with venom.","id":12924,"members":true,"lowalch":48000,"limit":8,"value":120000,"highalch":72000,"icon":"Toxic blowpipe (empty).png","name":"Toxic blowpipe (empty)"},
+  {"examine":"Needs to be charged with Zulrah's scales.","id":12929,"members":true,"lowalch":44000,"limit":8,"value":110000,"highalch":66000,"icon":"Serpentine helm (uncharged).png","name":"Serpentine helm (uncharged)"},
+  {"examine":"A pair of upgraded dragon boots.","id":13239,"members":true,"lowalch":30000,"limit":15,"value":75000,"highalch":45000,"icon":"Primordial boots.png","name":"Primordial boots"},
+  {"examine":"Spikey, close combat weapon.","id":13576,"members":true,"lowalch":48000,"limit":8,"value":120000,"highalch":72000,"icon":"Dragon warhammer.png","name":"Dragon warhammer"},
+  {"examine":"A deep sense of torture burns within this powerful amulet.","id":19553,"members":true,"lowalch":80800,"limit":8,"value":202000,"highalch":121200,"icon":"Amulet of torture.png","name":"Amulet of torture"},
+  {"examine":"A mystical bow carved from the twisted remains of the Great Olm.","id":20997,"members":true,"lowalch":1600000,"limit":8,"value":4000000,"highalch":2400000,"icon":"Twisted bow.png","name":"Twisted bow"},
+  {"examine":"A powerful scythe. It is currently uncharged.","id":22486,"members":true,"lowalch":1600000,"limit":8,"value":4000000,"highalch":2400000,"icon":"Scythe of Vitur (uncharged).png","name":"Scythe of Vitur (uncharged)"}
+]
