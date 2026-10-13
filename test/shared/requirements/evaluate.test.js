@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ownedCounts, poolComplete } from '../../../src/shared/items/owned.js';
-import { describeReq, evaluateReq, findDiary, findQuestState } from '../../../src/shared/requirements/evaluate.js';
+import { describeReq, evaluateReq, findDiary, findQuestState, sameQuest } from '../../../src/shared/requirements/evaluate.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { SKILL_KEYS, xpForLevel } from '../../../src/shared/skills.js';
 
@@ -449,6 +449,23 @@ describe('findQuestState', () => {
 
     expect(findQuestState(odd, 'Dragon Slayer II')).toBeNull();
     expect(findQuestState(odd, 'Sins of the Father')).toBeNull();
+  });
+});
+
+describe('sameQuest', () => {
+  it('compares two names as findQuestState does', () => {
+    expect(sameQuest('Dragon Slayer II', ' dragon  slayer ii ')).toBe(true);
+    expect(sameQuest('Ides of milk', 'The Ides of Milk')).toBe(true);
+    // The short form of a long name, whichever side writes it.
+    expect(sameQuest('Desert Treasure II', 'Desert Treasure II - The Fallen Empire')).toBe(true);
+    expect(sameQuest('Desert Treasure II - The Fallen Empire', 'Desert Treasure II')).toBe(true);
+
+    expect(sameQuest('Desert Treasure', 'Desert Treasure II')).toBe(false);
+    expect(sameQuest('Dragon Slayer I', 'Dragon Slayer II')).toBe(false);
+    // Nothing is no quest, and not the same as nothing.
+    expect(sameQuest('', '')).toBe(false);
+    expect(sameQuest(null, undefined)).toBe(false);
+    expect(sameQuest('Regicide', 7)).toBe(false);
   });
 });
 

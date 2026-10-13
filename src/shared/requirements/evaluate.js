@@ -39,6 +39,15 @@ const tidy = (text) => text.toLowerCase().replace(/\s+/g, ' ').trim();
 const questKey = (name) => (typeof name === 'string' ? tidy(name).replace(/^the /, '') : '');
 const diaryKey = (area) => (typeof area === 'string' ? tidy(area.replace(/&/g, ' and ')).replace(/ diary$/, '') : '');
 
+// Whether two names are one quest, as two wiki pages may write it: equal without regard to
+// case, spaces and a leading "The", or one the short form of the other ("Desert Treasure II"
+// for "Desert Treasure II - The Fallen Empire"). A name that is none is no quest.
+export function sameQuest(a, b) {
+  const [one, other] = [questKey(a), questKey(b)];
+  if (one === '' || other === '') return false;
+  return one === other || one.startsWith(`${other} - `) || other.startsWith(`${one} - `);
+}
+
 // The state of the quest `wanted` (a questKey) in one name-to-state record. The wiki shortens
 // some names ("Desert Treasure II" for "Desert Treasure II - The Fallen Empire"), so a single
 // quest named "<wanted> - …" also counts. Two such quests are a guess, and nothing is returned.

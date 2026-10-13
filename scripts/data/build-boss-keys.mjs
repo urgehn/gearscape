@@ -19,6 +19,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseBossPage } from '../../src/shared/bosses/bossPage.js';
+import { pageHard } from '../../src/shared/bosses/catalogue.js';
 import { parseLadder } from '../../src/shared/bosses/ladder.js';
 import { normaliseMonsterRows } from '../../src/shared/bosses/monsters.js';
 import { bossActivities, bossKey, validateBossKeys } from '../../src/shared/data/validate.js';
@@ -171,29 +172,13 @@ function proposalLines(hiscoresName, proposal) {
 
 // --- check ------------------------------------------------------------------------------------
 
-// → the requirements the page Boss gives a row, as the catalogue will hold them: those of the
-// page's rows that carry one of the row's bossPageNames, each once, the boss's own key where
-// the page says "first time only", and every item with its ids. An item name that is no item
-// of the index ("Light source") becomes a requirement the app cannot check.
-export function pageHard(row, bossRows, index) {
-  const fill = (req) => {
-    if (req.t === 'all' || req.t === 'any') return { ...req, of: req.of.map(fill) };
-    if (req.t === 'kc' && req.boss === '$self') return { ...req, boss: row.key };
-    if (req.t !== 'item') return req;
-    const ids = distinct(req.names.flatMap((name) => {
-      const named = index.idsOfName(name);
-      return named.length > 0 ? named : index.idsOfPage(name);
-    }));
-    return ids.length > 0 ? { ...req, anyOf: ids } : { t: 'manual', text: req.names.join(' or ') };
-  };
-
-  const hard = new Map();
-  for (const entry of bossRows) {
-    if (!entry.names.some((name) => row.bossPageNames.includes(name))) continue;
-    for (const req of entry.hard.map(fill)) hard.set(JSON.stringify(req), req);
-  }
-  return [...hard.values()];
-}
+// pageHard(row, bossRows, index) → the requirements the page Boss gives a row, as the catalogue
+// holds them: those of the page's rows that carry one of the row's bossPageNames, each once,
+// the boss's own key where the page says "first time only", and every item with its ids. An
+// item name that is no item of the index ("Light source") becomes a requirement the app cannot
+// check. It is the catalogue's own function, so the script and the app cannot read the page
+// in two ways.
+export { pageHard };
 
 // The item requirements of a requirement list, wherever in it they stand.
 function itemsOf(reqs) {

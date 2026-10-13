@@ -152,7 +152,7 @@ These need the user's word. Each has a default that is safe without an answer; t
 | --- | --- | --- | --- |
 | Q1 | The catalogue's `BANK_AGE` sentence is "Bank data: {source}, {age} old." For a bank read from Quest Helper the age is the time since the app first saw the value, not the bank's age. May the catalogue get a second sentence for file-dated sources, for example "Bank data: {source}, last changed {age} ago."? | D25: no `BANK_AGE` note for a file-dated source; the panel shows the stage 1 freshness chip of the bank. With a yes, task 2 adds the sentence as a variant chosen by `FILE_DATED_SOURCES`, `BANK_AGE` is emitted for every source and the chip is dropped from the panel. | 2, 11, 17 |
 | Q2 | May an access item that was not found (a hammer, a rope, a key) lock a boss at all, and should the sentence for an item say "not found in your synced bank" instead of the catalogue's "Missing: {text}."? | D24 and the amendment as written: a not-found item is `unmet` and locks the boss only when bank, inventory and worn items are all known; the sentence is `REQ_MISSING`. | 2, 15 |
-| Q3 | Five cases have no catalogue sentence that fits exactly (decision tables of tasks 11 and 12): a crystal piece passed over although the set is complete, because the bow is not the weapon; a condition from the condition table that is unmet and has no wiki note; a piece of a complete set that the variant's lists do not hold in full, so that the set cannot be worn from them (found in task 11: the mid bank's Dharok's platebody on a table that lists "Barrows platebody" and no greataxe); a Rune pouch cell satisfied by a Divine rune pouch; a class member made of two potions. Is the handling in those tables acceptable, or should the catalogue grow? | The tables: no reason for the first three, the `INV_DOSE` sentence for the fourth, the amendment's own member name "Super attack with Super strength" as `chosen` for the fifth. | 11, 12 |
+| Q3 | Six cases have no catalogue sentence that fits exactly (decision tables of tasks 11 and 12, and rule 12 of task 15): a crystal piece passed over although the set is complete, because the bow is not the weapon; a condition from the condition table that is unmet and has no wiki note; a piece of a complete set that the variant's lists do not hold in full, so that the set cannot be worn from them (found in task 11: the mid bank's Dharok's platebody on a table that lists "Barrows platebody" and no greataxe); a Rune pouch cell satisfied by a Divine rune pouch; a class member made of two potions; and, in the boss list, a variant whose weapon is a fill although a weapon of its wiki list was found and passed over (broken, marked "I can't use this", listed for a set the account lacks), where "None of the wiki's weapons for {variant} was found in your synced bank" is false. Is the handling in those tables acceptable, or should the catalogue grow? | The tables: no reason for the first three, the `INV_DOSE` sentence for the fourth, the amendment's own member name "Super attack with Super strength" as `chosen` for the fifth, and for the sixth neither `GEAR_OK` nor `GEAR_GAP` (the row's `gear.weapon.wikiRow` is `null`, and the setup panel says why the weapon was passed over). | 11, 12, 15 |
 | Q4 | May task 19 send up to three requests to `oldschool.runescape.wiki` to try the two request forms §20.2 lists as never run (the revision check without content, and `infobox_monster` with `attribute`)? | No request is made. The dry run stays offline, and the report says that the two forms remain unverified. | 19 |
 
 ---
@@ -171,7 +171,7 @@ These need the user's word. Each has a default that is safe without an answer; t
 | M | `src/shared/items/owned.js` | `ownedCounts(account)`, `poolComplete(account)`; storage as a location of the stage 1 pool. |
 | C | `src/shared/items/wikiIndex.js` | Normalises `infobox_item` rows, builds the item index (with lookups by equipment name and by alias, and the class of an id without an equipment row), resolves group tables, `resolveName()`. |
 | C | `src/shared/items/ownership.js` | Set expansion, variant class, `createOwnership()` with `find(ref)`, `poolComplete` and `counts`. |
-| C | `src/shared/requirements/evaluate.js` | The requirement model of base §9.1: `evaluateReq`, `describeReq`, quest and diary name matching. |
+| C | `src/shared/requirements/evaluate.js` | The requirement model of base §9.1: `evaluateReq`, `describeReq`, quest and diary name matching (`sameQuest`, task 15). |
 | C | `src/shared/setup/reasons.js` | The reason catalogue of §9: `reason()`, `reasonSentence()`, `checkReason()`. |
 | C | `src/shared/setup/wikitext.js` | Comment stripping, balanced template scan, parameters, heading path, tabber position, the cut of a text into its top-level templates, links and words (`topLevel`, task 13), plain text. |
 | C | `src/shared/setup/gearCell.js` | Bucket gear-cell grammar (§5.1 steps 3–8) and footnotes (step 9). |
@@ -191,7 +191,7 @@ These need the user's word. Each has a default that is safe without an answer; t
 | C | `src/shared/bosses/wikiTable.js` | Reads the tables of a wiki page by column (`wikiTables`), for the two parsers below. Added in task 13. |
 | C | `src/shared/bosses/bossPage.js` | Parses the Requirements column of the page `Boss`; reads the icon template `{{SCP}}` (`scpOf`). |
 | C | `src/shared/bosses/ladder.js` | Parses `Guide:Bossing Ladder`: tier, recommended levels, quest gates; the order of the tiers (`LADDER_TIERS`). |
-| C | `src/shared/bosses/catalogue.js` | Joins `boss-keys.json` with the datasets into `BossEntry` rows (§13.1, §13.6, §13.7). |
+| C | `src/shared/bosses/catalogue.js` | Joins `boss-keys.json` with the datasets into `BossEntry` rows (§13.1, §13.6, §13.7): `buildCatalogue()`; and what the page `Boss` asks of a row: `pageHard()`. |
 | C | `src/shared/bosses/onTask.js` | `bossOnTask()` (§11.4). |
 | C | `src/shared/bosses/readiness.js` | `buildReadiness()`, `sortReadiness()` (§13.2–13.5). |
 | C | `src/shared/data/index.js` | Imports the seven JSON tables and exports them as one `tables` object. |
@@ -515,6 +515,11 @@ export function describeReq(req) // → string, the {text} of REQ_MET, REQ_MISSI
 
 export function findQuestState(account, questName) // → 'NOT_STARTED'|'IN_PROGRESS'|'FINISHED'|null
 export function findDiary(account, area)           // → { easy, medium, hard, elite }|null
+export function sameQuest(a, b)                    // → boolean   (added in task 15)
+//   Whether two names are one quest, by the normalisation findQuestState uses: equal without regard to case,
+//   spaces and a leading "The", or one the short form of the other ("Desert Treasure II" and "Desert Treasure
+//   II - The Fallen Empire"). false when either is no text or is empty. The catalogue compares the ladder's
+//   quests with those of the page Boss by it.
 ```
 
 ### 5.5 Item index, groups, ownership (task 4)
@@ -782,10 +787,10 @@ export function rlKeyProblems(table, pluginSource)  // → [string]: rows whose 
 export function proposeRow(hiscoresName, data)
 // → { key, rlKey, rlKeyVerified, strategyPages: [title], monsters: [{ page, subs: [sub] }], bossPageNames: [name],
 //     ladder: [{ name, label, tier }], caMonsters: [value], moneyMaking: [page] }: the candidates of rule 5
-export function pageHard(row, bossRows, index)
-// → [Req]: what the page Boss asks of a row, each requirement once, '$self' as the row's key, items with their ids
-//   (idsOfName, else idsOfPage); an item name that resolves to nothing as { t: 'manual', text: name }. Task 15
-//   builds the same list in the catalogue; the script can then take it from there.
+export { pageHard }   // (row, bossRows, index) → [Req]. Since task 15 this is the function of
+//   src/shared/bosses/catalogue.js (5.12), re-exported: the script and the app read the page with one function.
+//   What the page Boss asks of a row, each requirement once, '$self' as the row's key, items with their ids
+//   (idsOfName, else idsOfPage); an item name that resolves to nothing as { t: 'manual', text: name }.
 export function checkTable(table, data, { complete = true } = {})
 // → { lines: [string], problems: [string], decisions: int, unverified: [key], summary: string }
 //   lines: one per row, '<key>: <requirements of the page Boss>', with '   [replaced by the hardOverride: …]' or
@@ -1497,30 +1502,94 @@ export function parseLadder(wikitext)
 export function bossOnTask(entry, slayerValue)
 // → { onTask: true|false|'unknown', taskName: string|null, category: string|null }   (§11.4)
 // This is the taskCtx of a SetupCall. category is set when the match was made through a Slayer category.
+// entry: a BossEntry; name, slayerTaskName and categories are read (an entry that is none matches nothing).
+// slayerValue: the value of the account's slayer section, null without one. As built in task 15:
+//   'unknown'  no Slayer section; and a task named "Boss" or "Bosses" whose boss the section does not name
+//              (bossName null): the account is on a boss task, and it may be for this boss.
+//   false      no task (task and bossName both empty): taskName null. Another task: taskName is the boss of a
+//              boss task (bossName) when there is one, else the task, with single spaces.
+//   true       bossName or task equals slayerTaskName or name (trimmed, lower case, single spaces, without a
+//              leading "the "): taskName is entry.name, category null. Asked first.
+//   true       task equals a category of the entry, with or without a final "s" on either side: taskName
+//              and category are the category as the entry spells it. bossName is never read as a category.
 
 // src/shared/bosses/catalogue.js
-export function buildCatalogue({ bossKeys, pages, monsters, bossPage, ladder, moneyMaking, combatAchievements, env })
+export function buildCatalogue({ bossKeys, pages = null, monsters = null, bossPage = null, ladder = null,
+                                 moneyMaking = null, combatAchievements = null, env = null } = {})
 // pages: (title) → ParsedPage|null. monsters: MonsterRow[]|null. bossPage / ladder: parser outputs or null.
-// moneyMaking: { [page]: number }|null. combatAchievements: [{ name, tier, monster }]|null. env: as buildActivity.
-// → { bosses: [BossEntry], problems: [string] }
-// BossEntry { key, name, hiscores, rlKey, wikiPage, strategyPage,
-//             activity: Activity|null,                    null when no page of the boss has a gear table or a loadout
+// moneyMaking: { [page]: number }|null. combatAchievements: [{ name, tier, monster }]|null (the `tasks` of the
+// dataset value). env: as buildActivity. Each of the six is null (or left out) when its dataset is missing.
+// → { bosses: [BossEntry], problems: [string] }   plain data; nothing that is passed in is changed
+// BossEntry { key, name, hiscores, rlKey, wikiPage, strategyPage,   exactly these 15 fields, in this order
+//             activity: Activity|null,                    null when no page of the boss has a gear table or a loadout,
+//                                                         and without gear tables or without env.index
 //             monsters: [MonsterRow], categories: [string] (without 'Bosses'), slayerTaskName,
 //             tier: string|null,
 //             hard: [Req]|null,                           null when the boss-pages dataset is missing
 //             soft: [[[{ skill, level }]]],               ladder levelGroups; [] when it has none
 //             caTasks: [{ name, tier }], guide: { gpPerHour, page }|null }
+// As built in task 15:
+//   monsters    the rows of the dataset themselves (not copies), in the order of the dataset; a row is the
+//               boss's when row.page === page && (subs === null || subs.includes(row.sub)).
+//   categories  each once in its first spelling, compared without regard to case.
+//   activity    id `boss:<key>`, kind 'boss', title the row's name, every page with role 'strategy', slayer null,
+//               monsters [{ name, version: monsterVersion(row), page }] of the entry's rows. A page that pages()
+//               does not return is left out; the others still make the activity.
+//   tier, soft  of the ladder row whose label equals the table's `ladder`, else of the first row that links
+//               to it, both without regard to case. soft is a copy.
+//   hard        null unless bossPage AND ladder are given, also for a row with a hardOverride. Else the
+//               hardOverride (a copy, nothing added to it); else pageHard(), then { t: 'quest', quest,
+//               state: 'completed' } for each quest of the ladder row that no requirement names (sameQuest of
+//               5.4; a quest inside an `any` of the page counts as named), then { t: 'skill', skill: 'slayer',
+//               level } for the highest slayerLevel above 1 of the entry's rows unless a top-level Slayer
+//               requirement of at least that level is there (one inside an `any` is no requirement of its own).
+//   caTasks     in the order of the bucket; [] without the dataset. guide: null without the dataset.
+//   problems    one line 'row "<key>": …' per reference a dataset at hand does not hold, per row in this
+//               order: 'the gear tables have no page "<title>"', 'no gear table and no loadout on "<title>"',
+//               'the monster data has no row of the page "<page>"' / '… no row "<sub>"', 'the page Boss has no
+//               row for "<name>"', 'the page Boss names "<name>", which is no item of the item index', 'the
+//               ladder has no row "<ladder>"', 'no Combat Achievement has the monster "<value>"', 'the money
+//               making guides have no page "<page>"'. A missing dataset gives no line. For a log, never for
+//               the user. On the whole saved data the one line is Sarachnis's "Slash weapon".
+//   A table that is none, and a row that is no object or has no key, give no entry; nothing throws.
+export function pageHard(row, bossRows, index)
+// → [Req]: what the page Boss asks of a row of boss-keys.json (5.6, where build-boss-keys.mjs re-exports it).
+//   The requirements of the page's rows that carry one of row.bossPageNames, each once; '$self' becomes
+//   row.key; an item gets the ids of every item of its name (index.idsOfName), else of the item page of that
+//   name (index.idsOfPage); a name that is neither becomes { t: 'manual', text }. index may be null: every
+//   item is then manual. The parser's rows are not changed.
 
 // src/shared/bosses/readiness.js
 export function killCount(entry, account) // → number|null: the higher of the hiscores activity and the RuneLite count
+// activities[entry.hiscores] and rlKillcount[entry.rlKey], own entries only; null when neither is a number.
 export function buildReadiness(entry, ctx, call, summaries) // → ReadinessResult (§4)
 // ctx, call: the pair of 5.10; call.activity is entry.activity (null for a boss without one) and
-// call.variant is null. summaries: summariseVariants(ctx, call) or null when the entry has no activity.
-export function sortReadiness(rows) // → rows ordered by state, tier, name (§13.4)
-// ReadinessResult.hard items: { req, status, reason }. soft items: { skill, have, recommended, status: 'met'|'short'|'unknown' }.
+// call.variant is null. summaries: summariseVariants(ctx, call) or null when the entry has no activity; when
+// the entry has one and none are given, buildReadiness makes them itself.
+export function sortReadiness(rows) // → a new list of the same rows ordered by state, tier, name (§13.4)
+// name: row.name (the engines add it, 5.13), else row.bossKey; compared in lower case by code unit. A state
+// or a tier that is none of the known ones comes last in its place; an entry that is no object is left out.
+// ReadinessResult has exactly the 14 fields of §4, in that order.
+// ReadinessResult.hard items: { req, status, reason }; req is the entry's own requirement object. [] when entry.hard is null.
+// soft items: { skill, have: int|null, recommended, status: 'met'|'short'|'unknown', block: int, alt: int }, one per
+//   level of every alternative of every block, in ladder order. block and alt (from 0) say which block and which
+//   alternative of it the level belongs to (added in task 15: without them a view could not show "or").
 // ReadinessResult.gear: { variantId, variant (label), coverage, filled, listed, weapon: { name, wikiRow }|null, gaps: [Reason] } | null
+//   null with an unknown bank and for an entry without a table variant. gaps is [GEAR_GAP] or []; the same
+//   reason stands in cautions. GEAR_OK: the weapon has a row of the wiki's list. GEAR_GAP: it has none (a fill,
+//   or no weapon) AND no weapon the lists offer as the weapon of the setup was found (the first part of each
+//   weapon cell; ownership.find, so a broken or marked copy is found). A fill beside a found, passed-over
+//   listed weapon gets neither line (task 15 rule 12, Q3): weapon.wikiRow is null and gaps is [].
+//   supplies: the supplyGaps of that variant; [] where gear is null.
 // ReadinessResult.experience: { kc: number|null, pb: number|null, ca: { done, total }|null, reason: Reason }
+//   reason: EXPERIENCE for a kc above 0, else EXPERIENCE_NONE (also for a known kc of 0). pb is given
+//   whatever kc is. ca: total is the number of the entry's tasks; null without tasks of the entry, and unless
+//   every tier the entry has a task in has a task list in the account's `ca` section (task 15: with the list
+//   of one tier only, what is done in the others is not known, and "2 of 11" would count them as not done).
 // ReadinessResult.guide: { gpPerHour, page, reason: Reason } | null
+// Order of the lists: positives REQ_MET…, STAT_OK, GEAR_OK, EXPERIENCE, CA_PROGRESS; cautions STAT_SHORT…,
+//   GEAR_GAP, SUPPLY_MISSING…; unknowns REQ_UNKNOWN…, BANK_UNKNOWN. BANK_UNKNOWN is in unknowns whenever the
+//   bank is unknown, also for a boss without a setup; it never makes the state `unknown`.
 ```
 
 ### 5.13 Engines, IPC, preload (task 16)
@@ -2370,7 +2439,7 @@ After the table it prints, for information (§6.5, D32), every wiki name of the 
 - `gear-tables: a page that left the bucket leaves the value`.
 - `gear-tables: an error field, too few tables or too few aligned pages fail the load` — with small `limits`.
 - `gear-tables: DEFAULT_LIMITS are the ones of this plan` — 300 tables, 100 pages, 5%, 100 aligned.
-- `item-index: pages until a short page and normalises` — fixture rows split over three fake pages with `limits.pageSize` 700 (the slice has 1,790 rows since task 5: 700 + 700 + 390).
+- `item-index: pages until a short page and normalises` — fixture rows split over three fake pages with `limits.pageSize` 700 (the slice has 1,805 rows since task 15: 700 + 700 + 405; it had 1,790 after task 5).
 - `item-index: fails without the anchors, with too few rows, on an error field`; `… DEFAULT_LIMITS are the ones of §3.3`.
 - `monsters: cleans categories` — `["Vampyres'"`UNIQ--ref-0000-QINU`"'"]` → `['Vampyres']`; `['No']` → `[]`; two categories kept.
 - `monsters: keeps known masters in lower case` — `['Mortimer', 'mortimer', 'Konar quo Maten', 'None']` → `['mortimer', 'konar']` without duplicates.
@@ -3127,12 +3196,13 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 
 **Files**
 - Create: `src/shared/bosses/catalogue.js`, `src/shared/bosses/onTask.js`, `src/shared/bosses/readiness.js`
-- Modify: `test/shared/setup/data.js` (adds `catalogue()`, `entry(key)`, `readinessFor(key, account)`); `scripts/fixtures/setup-extra-names.json` gains the item names of the Boss page's requirement lines (Giant key, Mossy key, Brittle key, Mith grapple, Rope, Spade, Hammer, Pet rock, Rune thrownaxe, Knife, Aranea boots, Dark totem and the rest), after which the fixtures are re-cut
-- Test: `test/shared/bosses/catalogue.test.js`, `test/shared/bosses/onTask.test.js`, `test/shared/bosses/readiness.test.js`
+- Modify: `test/shared/setup/data.js` (adds `catalogue()`, `entry(key)`, `readinessFor(key, account, more = {})`, and, not in the first plan, `catalogueInput()`, what `buildCatalogue` takes over the fixtures, and `readinessCall(boss, account, bosses)`, the SetupCall of a row as the app builds it); `scripts/fixtures/setup-extra-names.json` gains the item names of the Boss page's requirement lines (Giant key, Mossy key, Brittle key, Mith grapple, Rope, Spade, Hammer, Pet rock, Rune thrownaxe, Knife, Aranea boots, Dark totem and the rest), after which the fixtures are re-cut
+- Modify, not in the first plan: `src/shared/requirements/evaluate.js` (`sameQuest`, 5.4); `scripts/data/build-boss-keys.mjs` (its `pageHard` is now the catalogue's, re-exported); `test/main/wiki/itemIndex.test.js` and `test/main/wiki/index.test.js` (the row counts of the re-cut item slice)
+- Test: `test/shared/bosses/catalogue.test.js`, `test/shared/bosses/onTask.test.js`, `test/shared/bosses/readiness.test.js`; `test/shared/requirements/evaluate.test.js` (`sameQuest`)
 
 **Interfaces**
 - Consumes: tasks 2, 4, 9, 11, 12, 13, 14.
-- Produces: `buildCatalogue`, `bossOnTask`, `killCount`, `buildReadiness`, `sortReadiness` (contract 5.12). `buildReadiness(entry, ctx, call, summaries)` takes the pair of 5.10: `call.taskCtx` is the entry's own `bossOnTask`, `call.kcOf` looks a boss key up in the catalogue and answers with `killCount`.
+- Produces: `buildCatalogue`, `pageHard`, `bossOnTask`, `killCount`, `buildReadiness`, `sortReadiness` (contract 5.12) and `sameQuest` (5.4). `buildReadiness(entry, ctx, call, summaries)` takes the pair of 5.10: `call.taskCtx` is the entry's own `bossOnTask`, `call.kcOf` looks a boss key up in the catalogue and answers with `killCount`.
 - Question for the user this task touches: Q2 (may a not-found access item lock a boss). The task builds the default and its report repeats the question.
 
 **Behaviour — catalogue (§13.1, §13.6, §13.7)**
@@ -3152,7 +3222,8 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 8. `bossOnTask(entry, slayer)`: no Slayer section → `'unknown'`. No task → `false`. Otherwise `true` when
    - the section's `bossName`, or its `task`, equals the entry's `slayerTaskName` or `name` after trimming, lower-casing, collapsing spaces and dropping a leading "the "; or
    - its `task`, normalised the same way, equals one of the entry's `categories`, with or without a final "s" on either side.
-   `taskName` is the entry's name in the first case and the category in the second. Otherwise `false`, with the account's task as `taskName`. `category` is the matched category in the second case and `null` in every other; `evaluateCondition` compares it with the category a wiki note names (task 9 rule 4).
+   `taskName` is the entry's name in the first case and the category in the second. Otherwise `false`, with the account's task as `taskName`: the boss of a boss task (`bossName`) when the section names one, else the task ("Your task is Vorkath", not "Your task is Boss"). `category` is the matched category in the second case and `null` in every other; `evaluateCondition` compares it with the category a wiki note names (task 9 rule 4).
+   Added in task 15: a task named "Boss" or "Bosses" without a `bossName` is `'unknown'`, not `false`. The exporter writes the task of a boss task as "Boss" and the boss beside it; when it could not name the boss, the task may be for this boss, and `false` would take the Slayer helmet out of that boss's setup and lock a boss that asks for its task.
 
 **Behaviour — readiness (§13.2 to §13.5)**
 9. Each hard requirement is evaluated with `evaluateReq` and `reqContext(ctx, call)`: `onTaskFor` answers with the entry's own `bossOnTask` (`call.taskCtx.onTask`), `kcOf` is `call.kcOf`, `counts` and `complete` come from the ownership of the context. `met` → `REQ_MET { text }` in `positives`; `unmet` → `REQ_MISSING { text, have }` in `blockers` (`have` for a single level); `unknown` → `REQ_UNKNOWN { text }` in `unknowns`. `text` is `describeReq`.
@@ -3160,8 +3231,9 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 10. `state`: `locked` when a hard requirement is `unmet`; else `unknown` when one is `unknown` or `hard` is `null` (then `unknowns` holds `REQ_UNKNOWN { text: "the wiki's requirements for this boss" }`); else `caution` when `cautions` is not empty; else `ready`.
 11. `soft`: every level of every block, with `have` and status `met`, `short` or `unknown`. A block is satisfied when one of its alternatives has every level `met`. For an unsatisfied block, the alternative with the fewest `short` levels (the first on a tie) gives one `STAT_SHORT { skill, have, recommended }` per short level; levels whose status is `unknown` give nothing. `STAT_OK { n }` joins `positives` when there is at least one block and every block is satisfied; n is the number of levels in the satisfying alternatives.
 12. Gear, only with a known bank and an activity that has table variants. The variant that gives `gear` is the stored choice (`defaultVariantId` with `by: 'user'`) when that is a table variant; in every other case, also when the stored choice is an example variant, it is `readinessVariantId(summaries)`, the first table variant of `orderVariants`. An example variant has no ranks, no coverage and no weapon row, so it can say nothing about gear and would always read as a gap. Its weapon is a wiki pick → `GEAR_OK { filled, listed, weapon, row }` in `positives`. Its weapon is a fill or missing → `GEAR_GAP { variant }` in `cautions` and in `gear.gaps`. `supplyGaps(ctx, { ...call, variant })` of that variant go to `supplies` and `cautions`; they are empty with a partial item index (D23), so a missing `item-index` never turns a boss to `caution`. With an unknown bank `gear` is `null`, `supplies` is `[]`, and `unknowns` gets `BANK_UNKNOWN`; this does not change the state.
+    Changed in task 15 (D34, Q3): `GEAR_GAP` is emitted only when its sentence is true, which is when the bank holds none of the weapons the variant's lists offer as the weapon of the setup: the alternatives of the first part of the cells of `weapon` and `twoHanded` whose ref is an item or a group with `slotOk`, looked up with `ownership.find` (a broken or marked copy is found). The other parts of a cell are switches and do not count: a found blowpipe that the wiki lists beside a crossbow leaves the gap (measured on the whole saved data with the four banks: 2 of 143 gaps are such rows, Nex "Ranged" and Fortis Colosseum "Budget" with the mid bank; no row lost its `GEAR_GAP`). Where the weapon is a fill although a listed weapon was found and passed over, the row has neither `GEAR_OK` nor `GEAR_GAP`, `gear.gaps` is `[]` and `gear.weapon.wikiRow` is `null`; such a row can be `ready`. A boss without a table variant (no activity, or example loadouts only) has `gear: null` and `supplies: []` also with a known bank: `SUPPLY_MISSING` speaks of "the wiki's inventory", and there is none.
 13. Experience: `killCount(entry, account)` is the higher of `activities[entry.hiscores]` and `rlKillcount[entry.rlKey]`, `null` when neither exists; it is `kc`, and it is what `call.kcOf` answers with for the entry's key. `pb` is `rlPersonalBest[entry.rlKey]` or `null`. `experience.reason` is `EXPERIENCE { kc, pb }` when `kc` is above 0 (also in `positives`), else `EXPERIENCE_NONE`.
-14. Combat Achievements: when the account's `ca` section has task lists and the entry has `caTasks`, join by task name and tier without regard to case; `experience.ca = { done, total }`, and `CA_PROGRESS` joins `positives` when `done` is at least 1. Otherwise `ca` is `null`.
+14. Combat Achievements: when the account's `ca` section has task lists and the entry has `caTasks`, join by task name and tier without regard to case; `experience.ca = { done, total }`, and `CA_PROGRESS` joins `positives` when `done` is at least 1. Otherwise `ca` is `null`. As built: the lists must cover every tier the entry has a task in; with the list of the Elite tier only, what the account did of Vorkath's Master and Grandmaster tasks is not known, and no count is given (constraint 17). `total` is the number of the entry's tasks.
 15. `guide`: the entry's guide with `reason: GP_GUIDE { gp, page }`. It takes no part in state or order.
 16. `stateReason`: the first of `blockers`, then `unknowns`, then `cautions` that led to the state; for `ready`, the first positive, and `EXPERIENCE_NONE` when there is none.
 17. `sortReadiness`: by state (`ready`, `caution`, `unknown`, `locked`), then tier (Easy, Medium, Hard, Elite, Master, Grandmaster, none last), then name.
@@ -3207,6 +3279,28 @@ The report lists every `hardOverride` with its reason and every row with `rlKeyV
 - `readiness: hard null gives unknown`.
 - `sortReadiness: state, then tier, then name`.
 - `readiness: the result is plain JSON and has no DPS or kill-time field`.
+
+Written in task 15 besides these. `catalogue`: the columns carried over, the activity's monsters against `ctx.monstersOf` (with the Kraken's `subs`), the eleven bosses the golden pages give a setup, an activity over two pages, a page without a variant, an item by name and by page, a monster without a Slayer level, the ladder's quests (case, "The", short names, a quest inside an `any`), requirements asked once, the ladder row by label and by link target, a row without a ladder row, the guide, the problem lines, a table that is none, plain data and determinism. `onTask`: "Bosses" is no category, a boss task that names no boss, an entry without its lists. `readiness`: a level that is not known, `GEAR_GAP` without any weapon, no gear line where a listed weapon was found and passed over, a boss without a setup, summaries made on demand, and one sweep over all 71 bosses for four kinds of account (every reason passes `checkReason`, the state follows from the lists, the reason of the state is one of the row's). `sortReadiness`: names without regard to case and unknown states and tiers, and the fixture catalogue's rows. `evaluate.test.js`: `sameQuest`.
+
+**As built in task 15** (the exact signatures are in contracts 5.4, 5.6 and 5.12)
+- Fixtures: 16 names appended to `setup-extra-names.json` (Spade, Pet rock, Rune thrownaxe, Aranea boots, Rope, Mith grapple, Hammer, Dragon warhammer, Elder maul, Giant key, Mossy key, Brittle key, Mimic, Hespori seed, Dark totem, Fire cape; Knife was there). "Light source" and "Slash weapon" are no item names and cannot go in. The re-cut slices have 1,805 item rows (1,758 with a numeric id, 1,757 ids), 1,260 equipment rows, 696 aliases, 868 mapping rows and 866 prices; the folder is 2.42 MB. The pinned counts of `test/main/wiki/itemIndex.test.js` and `index.test.js` follow. The monster slice is unchanged: it has no row for General Graardor, Commander Zilyana or the Giant Mole, whose tests need none.
+- The fixture catalogue (`catalogue()` of the test data) is the real table over the twelve golden pages and the monster slice: 11 bosses have an activity, and `problems` has 113 lines, all but one about a gear page or a monster page the slices lack. Over the whole saved data the catalogue has 67 activities (all but Bryophyta, Obor and the two Gauntlets) and one problem line (Sarachnis's "Slash weapon"); it builds in about 0.16 s and a list of 71 rows in about 0.05 s.
+- An item of the page Boss is every item of its name, as rule 5 says, so a copy on another page counts: "Rope" is five ids (954 and the quest, Last Man Standing and animation copies), "Mith grapple" two (9419 and the unfinished 9418), "Fire cape" 6570 and 10566, "Elder maul" 21003 and 21205.
+- `pageHard` moved into `catalogue.js`; `build-boss-keys.mjs` re-exports it (task 14 asked for this), and its acceptance line still prints "71 rows, 0 problems, 0 rows need a decision".
+- Rule 5, "not already present": a quest counts as present wherever in the list it stands, also as one way of an `any`; a Slayer level counts only as a requirement of its own (top level).
+- Rule 7: the lines are listed in contract 5.12. An item name that is no item is a line too.
+- Rule 11: a soft item also carries `block` and `alt`. An alternative whose levels are not known has no short level, so it is "the alternative with the fewest": with a skills section that lacks a skill nothing is said of that block.
+- Rule 13: a kill count of 0 (RuneLite can hold one) is `EXPERIENCE_NONE` with `kc: 0`; `pb` is given whenever RuneLite has one.
+- Rule 16: for `unknown` the reason is the first `REQ_UNKNOWN`; `BANK_UNKNOWN` stands behind them in `unknowns` and is never the reason of a state.
+
+**Open points found in task 15.**
+- Q2, the bosses whose hard requirements hold an item (whole saved data): Bryophyta (1 kill or Mossy key), Commander Zilyana (1 kill or Rope), the three Dagannoth Kings (Another player, or Pet rock and Rune thrownaxe, or Agility 85), General Graardor (Hammer or Dragon warhammer or Elder maul), Giant Mole (Spade), Grotesque Guardians (1 kill or Brittle key), Hespori (Hespori seed), Kalphite Queen (Rope or Hard Desert Diary), Kree'arra (Mith grapple), Mimic (the item Mimic), Obor (1 kill or Giant key), Sarachnis (Slash weapon or Knife or Aranea boots), Skotizo (Dark totem), TzKal-Zuk (1 kill or Fire cape). With the default (D24) six of them can read `locked` for an account whose bank, inventory and worn items are all known: General Graardor, Giant Mole, Hespori, Kree'arra, Mimic and Skotizo. The five "1 kill or …" rows are `unknown` while the item is not found and no kill is recorded, because "no kills recorded" is not "no kills" (only a RuneLite count of 0 would make them `locked`); the Dagannoth Kings and Sarachnis hold a part the app cannot check and are never `locked` by it; the Kalphite Queen is `locked` only when the diary is known to be undone as well.
+- The variant the list judges by is the first table of `orderVariants` (task 10), and on raid pages that is a table of one slot: Chambers of Xeric "Mage Vanguard" or "Tekton", Theatre of Blood "Maiden (0 defence)", Tombs of Amascut "Core (Phase 2)" or "Zebak", Araxxor "Araxyte weapon", Lunar Chests "Blue Moon weapon". Its coverage is 1 as soon as its one weapon is found, so the row reads "1 of 1 slots filled from the wiki's list, including the weapon (…)". True, and of little use. The fix belongs in the default-variant rule of §8.2 (a table of very few slots should not win on coverage alone), not here: the list must judge by the variant the panel opens (R13).
+- For the same reason a table whose weapon is a fill can be judged although another table of the boss has a listed weapon: Vorkath with the mid bank on a Blue dragons task is judged by "Melee" (coverage 0.44, the whip fills) and gets `GEAR_GAP`, while "Ranged" (0.43) has the Rune crossbow of row 5. Off task it is "Ranged".
+- `STAT_OK` with one level reads "All 1 levels the wiki's ladder recommends are met." (Scorpia; the Giant Mole by Magic alone). The sentence is the catalogue's.
+- Amoxliatl asks for Slayer 48, from its monster rows alone (task 14's note); the page Boss and the ladder do not state it. It is the only boss whose Slayer requirement comes from the rows only: on the other eight the page states the same level.
+- `bossOnTask` knows no alias table (stage 3a, section 8): a task meets a category when the two differ by case and a final "s" at most. "Kalphites" meets "Kalphite" and "Aviansies" meets Kree'arra's "Aviansie"; "Brutal black dragons" does not meet the King Black Dragon's "Black Dragons".
+- A task set by hand in the panel ("I am on a Slayer task", D12) does not reach the list: the list's task match is `bossOnTask` alone, so a boss that asks for its Slayer task can read `locked` in the list while its panel shows the helmet. Task 16 decides whether the switch should reach `bosses.list`.
 
 **Acceptance.** The three checks. The report repeats Q2 and lists the bosses of the catalogue whose hard requirements hold an item, so the user sees what the answer would change.
 

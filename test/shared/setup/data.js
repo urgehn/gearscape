@@ -8,15 +8,18 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SECTION_SOURCES, applyPartial, emptyAccount } from '../../../src/shared/account.js';
+import { SECTION_SOURCES, applyPartial, emptyAccount, sectionValue } from '../../../src/shared/account.js';
 import { parseBossPage } from '../../../src/shared/bosses/bossPage.js';
+import { buildCatalogue } from '../../../src/shared/bosses/catalogue.js';
 import { parseLadder } from '../../../src/shared/bosses/ladder.js';
 import { monsterVersion, normaliseMonsterRows } from '../../../src/shared/bosses/monsters.js';
+import { bossOnTask } from '../../../src/shared/bosses/onTask.js';
+import { buildReadiness, killCount } from '../../../src/shared/bosses/readiness.js';
 import { createOwnership, resolveItemSets } from '../../../src/shared/items/ownership.js';
 import { buildWikiItemIndex, normaliseItemRows, resolveGroups, resolveName } from '../../../src/shared/items/wikiIndex.js';
 import { priceOrNull } from '../../../src/shared/prices.js';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
-import { buildSetup } from '../../../src/shared/setup/buildSetup.js';
+import { buildSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
 import { createSetupContext } from '../../../src/shared/setup/context.js';
 import { buildWeaponOrder, resolveStaffOrder } from '../../../src/shared/setup/fill.js';
@@ -357,6 +360,55 @@ export function setupFor(title, variantLabel, bankName, { onTask = false, mode =
   const task = { onTask, taskName: onTask === true ? anActivity.title : null };
   const call = callFor(anActivity, variantNamed(anActivity, variantLabel), task);
   return buildSetup(contextFor(accountWith({ bank: bank(bankName) })), call, mode);
+}
+
+// What buildCatalogue() takes, over the fixtures: the real boss table, the twelve golden pages
+// as the gear tables (every other strategy page is a page the data does not hold), the monster
+// slice, and the Boss page, the ladder, the guides and the Combat Achievements whole. A test
+// replaces a field to build the catalogue of other data.
+export const catalogueInput = () => ({
+  bossKeys: tables().bossKeys,
+  pages: (title) => (GOLDEN.includes(title) ? parsedPage(title) : null),
+  monsters: monsterRows(),
+  bossPage: bossRows(),
+  ladder: ladderRows(),
+  moneyMaking: once('money making', () => deepFreeze(Object.fromEntries(rawMoneyMaking().map((row) => [row.page_name, Number(row.value)])))),
+  combatAchievements: once('combat achievements', () => deepFreeze(rawCombatAchievements().map(({ name, tier, monster }) => ({ name, tier, monster })))),
+  env: activityEnv(),
+});
+
+// → { bosses: [BossEntry], problems: [string] }: the boss catalogue over the fixtures.
+export const catalogue = () => once('catalogue', () => deepFreeze(buildCatalogue(catalogueInput())));
+
+// The catalogue entry of one boss, by its key ("vorkath", "kril-tsutsaroth").
+export function entry(key) {
+  const boss = catalogue().bosses.find((candidate) => candidate.key === key);
+  if (!boss) throw new Error(`the catalogue has no boss "${key}"`);
+  return boss;
+}
+
+// → SetupCall for the readiness of one catalogue entry, as the app builds it: the task match is
+// the entry's own, and a kill count is looked up in `bosses` by boss key.
+export function readinessCall(boss, account, bosses = catalogue().bosses) {
+  return {
+    activity: boss.activity,
+    variant: null,
+    taskCtx: bossOnTask(boss, sectionValue(account, 'slayer')),
+    kcOf: (key) => {
+      const other = bosses.find((candidate) => candidate.key === key);
+      return other ? killCount(other, account) : null;
+    },
+    wilderness: false,
+  };
+}
+
+// → ReadinessResult of one boss of the catalogue for an account. `more` replaces fields of the
+// context, as in contextFor().
+export function readinessFor(key, account, more = {}) {
+  const boss = entry(key);
+  const ctx = contextFor(account, more);
+  const call = readinessCall(boss, account);
+  return buildReadiness(boss, ctx, call, boss.activity ? summariseVariants(ctx, call) : null);
 }
 
 // → [{ id, qty }] of the bank 'early', 'mid', 'late' or 'edge'.
