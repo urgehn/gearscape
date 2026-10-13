@@ -1,0 +1,162 @@
+// Pins the parts of the app shell that otherwise only fail at build or run
+// time when they drift apart: package metadata, the bundler entry points, the
+// Content Security Policy, which source folder may import what, and the
+// security settings of the window.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const fromRoot = (file) => path.join(root, file);
+
+const POLICY =
+  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data: https://oldschool.runescape.wiki https://tools.runescape.wiki; connect-src 'self'";
+
+const forgeConfig = require(fromRoot('forge.config.js'));
+const webpackPlugin = forgeConfig.plugins.find((plugin) => plugin.name === '@electron-forge/plugin-webpack');
+const indexHtml = readFileSync(fromRoot('src/index.html'), 'utf8');
+
+// Every .js file under a source folder, as repo-relative paths with forward slashes.
+function sourceFiles(dir) {
+  if (!existsSync(fromRoot(dir))) return [];
+  return readdirSync(fromRoot(dir), { recursive: true })
+    .map((name) => `${dir}/${String(name).replaceAll('\\', '/')}`)
+    .filter((file) => file.endsWith('.js'));
+}
+
+// A file's code without comments, so that a comment naming a forbidden API is not a finding.
+function codeOf(file) {
+  return readFileSync(fromRoot(file), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+}
+
+describe('package metadata', () => {
+  it('names the app GearScape 2.0.0', () => {
+    const pkg = require(fromRoot('package.json'));
+
+    expect(pkg.name).toBe('gearscape');
+    expect(pkg.productName).toBe('GearScape');
+    expect(pkg.version).toBe('2.0.0');
+    expect(pkg.main).toBe('.webpack/main');
+  });
+});
+
+describe('bundler entry points', () => {
+  it('point at files that exist', () => {
+    const mainEntry = require(fromRoot(webpackPlugin.config.mainConfig)).entry;
+    const [entryPoint] = webpackPlugin.config.renderer.entryPoints;
+
+    expect(mainEntry).toBe('./src/main/index.js');
+    expect(entryPoint.html).toBe('./src/index.html');
+    expect(entryPoint.js).toBe('./src/renderer/index.js');
+    expect(entryPoint.preload.js).toBe('./src/preload.js');
+    for (const file of [mainEntry, entryPoint.html, entryPoint.js, entryPoint.preload.js]) {
+      expect(existsSync(fromRoot(file)), file).toBe(true);
+    }
+  });
+});
+
+describe('Content Security Policy', () => {
+  it('is set once in index.html, exactly as the production policy', () => {
+    const metas = [...indexHtml.matchAll(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]*)"\s*\/?>/g)];
+
+    expect(metas).toHaveLength(1);
+    expect(metas[0][1]).toBe(POLICY);
+  });
+
+  it('is the same policy on the dev server', () => {
+    expect(webpackPlugin.config.devContentSecurityPolicy).toBe(POLICY);
+  });
+
+  it('is not undermined by a renderer build that needs eval', () => {
+    const { devtool } = require(fromRoot(webpackPlugin.config.renderer.config));
+
+    expect(devtool).toBe('source-map');
+  });
+
+  it('is not undermined by index.html itself', () => {
+    // webpack injects the one script tag; anything written here would be
+    // inline (blocked) or remote (never allowed).
+    expect(indexHtml).not.toMatch(/<script/i);
+    expect(indexHtml).not.toMatch(/\son[a-z]+\s*=/i);
+    expect(indexHtml).not.toMatch(/(?:src|href)\s*=\s*["']?(?:https?:)?\/\//i);
+  });
+});
+
+// What a file imports: the specifier of every import, re-export, dynamic import and require.
+function importsOf(file) {
+  const pattern =
+    /\bfrom\s*['"]([^'"]+)['"]|\bimport\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]|\brequire\(\s*['"]([^'"]+)['"]/g;
+  return [...codeOf(file).matchAll(pattern)].map((match) => match[1] ?? match[2] ?? match[3] ?? match[4]);
+}
+
+describe('source layers', () => {
+  // Every other module gets what it needs from electron as an argument, so it
+  // runs under plain Node in the tests.
+  const ELECTRON_FILES = ['src/main/index.js', 'src/preload.js'];
+
+  it('import electron only in src/main/index.js and src/preload.js', () => {
+    const importsElectron = (file) => importsOf(file).some((name) => name === 'electron' || name.startsWith('electron/'));
+    const offenders = sourceFiles('src').filter((file) => !ELECTRON_FILES.includes(file) && importsElectron(file));
+
+    for (const file of ELECTRON_FILES) {
+      expect(existsSync(fromRoot(file)), file).toBe(true);
+      // Also shows that the check above can find an electron import at all.
+      expect(importsElectron(file), file).toBe(true);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  // src/shared is the pure layer main and renderer both build on. A file there
+  // that imported a main module would pull it into the page bundle.
+  it('keep src/shared free of imports from outside src/shared', () => {
+    const offenders = sourceFiles('src/shared').flatMap((file) =>
+      importsOf(file)
+        .filter((name) => !name.startsWith('.') || !path.posix.join(path.posix.dirname(file), name).startsWith('src/shared/'))
+        .map((name) => `${file} imports ${name}`),
+    );
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('never rewrite request or response headers', () => {
+    const rewritesHeaders = /onBeforeSendHeaders|onHeadersReceived/;
+    const offenders = sourceFiles('src/main').filter((file) => rewritesHeaders.test(codeOf(file)));
+
+    expect(offenders).toEqual([]);
+  });
+});
+
+// Spec section 10. None of these fails a build or a unit test when it is lost,
+// so the source of the main entry is read for them.
+describe('window security in src/main/index.js', () => {
+  // Read by each test, so that a missing file fails these tests and not the loading of this file.
+  const main = () => codeOf('src/main/index.js');
+
+  it.each([
+    ['runs the page in a sandbox', /\bsandbox:\s*true\b/],
+    ['isolates the page from the preload', /\bcontextIsolation:\s*true\b/],
+    ['gives the page no Node integration', /\bnodeIntegration:\s*false\b/],
+    ['loads the bundled preload', /\bpreload:\s*MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY\b/],
+    ['refuses every new window', /\.setWindowOpenHandler\(\s*\(\)\s*=>\s*\(\{\s*action:\s*'deny'\s*\}\)\s*\)/],
+    ['stops navigation away from the app page', /\.on\(\s*'will-navigate',[\s\S]{0,120}?if\s*\(!isAppEntry\(event\.url\)\)\s*event\.preventDefault\(\)/],
+    ['refuses every permission request', /\.setPermissionRequestHandler\(\s*\(_webContents,\s*_permission,\s*callback\)\s*=>\s*callback\(false\)\s*\)/],
+    ['allows a single running copy', /!app\.requestSingleInstanceLock\(\)/],
+    ['sets the User-Agent before any request', /\bapp\.userAgentFallback\s*=/],
+  ])('%s', (_label, pattern) => {
+    expect(main()).toMatch(pattern);
+  });
+
+  it('switches none of the protections off', () => {
+    const code = main();
+
+    expect(code).not.toMatch(/\b(?:sandbox|contextIsolation|webSecurity):\s*false\b/);
+    expect(code).not.toMatch(/\b(?:nodeIntegration|nodeIntegrationInWorker|allowRunningInsecureContent|webviewTag):\s*true\b/);
+    expect(code).not.toMatch(/\benableRemoteModule\b/);
+  });
+});

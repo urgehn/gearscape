@@ -1,6 +1,13 @@
 const { FusesPlugin } = require('@electron-forge/plugin-fuses');
 const { FuseV1Options, FuseVersion } = require('@electron/fuses');
 
+// The same policy as the <meta> tag in src/index.html. The packaged app gets
+// it from that tag; the dev server also sends it as a header, replacing
+// Forge's looser default, so development runs under the production policy.
+const CONTENT_SECURITY_POLICY =
+  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data: https://oldschool.runescape.wiki https://tools.runescape.wiki; connect-src 'self'";
+
 module.exports = {
   packagerConfig: {
     asar: true,
@@ -26,19 +33,16 @@ module.exports = {
   ],
   plugins: [
     {
-      name: '@electron-forge/plugin-auto-unpack-natives',
-      config: {},
-    },
-    {
       name: '@electron-forge/plugin-webpack',
       config: {
         mainConfig: './webpack.main.config.js',
+        devContentSecurityPolicy: CONTENT_SECURITY_POLICY,
         renderer: {
           config: './webpack.renderer.config.js',
           entryPoints: [
             {
               html: './src/index.html',
-              js: './src/renderer.js',
+              js: './src/renderer/index.js',
               name: 'main_window',
               preload: {
                 js: './src/preload.js',

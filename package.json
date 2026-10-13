@@ -1,16 +1,16 @@
 {
-  "name": "gearscape-electron",
-  "productName": "gearscape-electron",
-  "version": "1.0.0",
-  "description": "My Electron application description",
+  "name": "gearscape",
+  "productName": "GearScape",
+  "version": "2.0.0",
+  "description": "OSRS account progress helper",
   "main": ".webpack/main",
   "private": true,
   "scripts": {
     "start": "electron-forge start",
     "package": "electron-forge package",
     "make": "electron-forge make",
-    "publish": "electron-forge publish",
-    "lint": "echo \"No linting configured\""
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs"
   },
   "keywords": [],
   "author": "sondreholmen",
@@ -21,15 +21,13 @@
     "@electron-forge/maker-rpm": "^7.11.2",
     "@electron-forge/maker-squirrel": "^7.11.2",
     "@electron-forge/maker-zip": "^7.11.2",
-    "@electron-forge/plugin-auto-unpack-natives": "^7.11.2",
     "@electron-forge/plugin-fuses": "^7.11.2",
     "@electron-forge/plugin-webpack": "^7.11.2",
     "@electron/fuses": "^1.8.0",
-    "@vercel/webpack-asset-relocator-loader": "^1.7.3",
     "css-loader": "^6.11.0",
-    "electron": "42.4.1",
-    "node-loader": "^2.1.0",
-    "style-loader": "^3.3.4"
+    "electron": "^44.0.0",
+    "style-loader": "^3.3.4",
+    "vitest": "^5.0.4"
   },
   "dependencies": {
     "electron-squirrel-startup": "^1.0.1"

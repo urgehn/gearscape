@@ -1,13 +1,14 @@
-const rules = require('./webpack.rules');
-
-rules.push({
-  test: /\.css$/,
-  use: [{ loader: 'style-loader' }, { loader: 'css-loader' }],
-});
-
 module.exports = {
-  // Put your normal webpack config below here
+  // Forge's development default is 'eval-source-map', which needs 'unsafe-eval'.
+  // A separate source map file works under the production Content Security
+  // Policy, so development runs with exactly the policy the packaged app has.
+  devtool: 'source-map',
   module: {
-    rules,
+    rules: [
+      {
+        test: /\.css$/,
+        use: [{ loader: 'style-loader' }, { loader: 'css-loader' }],
+      },
+    ],
   },
 };

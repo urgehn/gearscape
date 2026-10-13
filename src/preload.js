@@ -1,5 +1,7 @@
-const { contextBridge, ipcRenderer } = require('electron');
+// Preload: the only bridge between the sandboxed renderer and the main process.
+// It exposes named calls, never ipcRenderer itself.
+import { contextBridge, ipcRenderer } from 'electron';
 
-contextBridge.exposeInMainWorld('osrsAPI', {
-  getHiscores: (username) => ipcRenderer.invoke('osrs-hiscores', username),
+contextBridge.exposeInMainWorld('gearscape', {
+  ready: () => ipcRenderer.send('gs:ready'),
 });
