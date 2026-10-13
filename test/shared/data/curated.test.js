@@ -464,10 +464,13 @@ describe('curated', () => {
 });
 
 describe('tables', () => {
-  it('has the six item tables, the ones the files hold', () => {
-    expect(Object.keys(tables)).toEqual(['wikiGroups', 'itemConditions', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets']);
+  it('has the boss table and the six item tables, the ones the files hold', () => {
+    // The boss table has tests of its own (bossKeys.test.js) and a script of its own.
+    const { bossKeys, ...itemTables } = tables;
+    expect(bossKeys.rows).toHaveLength(71);
+    expect(Object.keys(itemTables)).toEqual(['wikiGroups', 'itemConditions', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets']);
     // readTables is how a script gets them: with readFileSync, from the same six files.
-    expect(readTables()).toEqual(tables);
+    expect(readTables()).toEqual(itemTables);
   });
 });
 

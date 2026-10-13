@@ -1,14 +1,17 @@
 // Checks for the curated tables of this folder. Each validator takes one table and the data
 // its names must exist in, and answers with the problems it finds, one sentence each; an empty
-// list means the table is sound. The tests run them against the fixture slices and
-// scripts/data/validate-curated.mjs against the whole saved wiki data. The app does not run them.
+// list means the table is sound. The tests run them against the fixture slices, and
+// scripts/data/validate-curated.mjs (build-boss-keys.mjs for the boss table) against the whole
+// saved wiki data. The app does not run them.
 //
-// A name in a table is an equipment.json name, written exactly as that file writes it. Two
-// tables hold wiki names: consumable classes list item pages, item sets list item names.
+// A name in a table is an equipment.json name, written exactly as that file writes it. Three
+// tables hold wiki names: consumable classes list item pages, item sets list item names, and
+// the boss table points at wiki pages, monster rows and rows of other wiki tables.
 
 import { resolveItemSets } from '../items/ownership.js';
 import { resolveGroups } from '../items/wikiIndex.js';
 import { REASON_CODES } from '../setup/reasons.js';
+import { SKILL_KEYS } from '../skills.js';
 
 const DATE = /^\d{4}-\d\d-\d\d$/;
 // A page of the wiki by its title. No query: a source is a page a person can open and read.
@@ -468,4 +471,252 @@ export function validateItemSets(table, { index, complete = false }) {
   });
 
   return problems;
+}
+
+// --- boss-keys.json ---------------------------------------------------------------------------
+
+// The official hiscores list their activities in one order: points, clues and minigames first,
+// then the bosses by name. The first boss is where the boss activities begin.
+const FIRST_BOSS = 'Abyssal Sire';
+
+const BOSS_ROW_FIELDS = [
+  'key', 'name', 'hiscores', 'rlKey', 'rlKeyVerified', 'wikiPage', 'strategyPage', 'morePages', 'monsters', 'bossPageNames',
+  'ladder', 'slayerTaskName', 'caMonsters', 'moneyMaking', 'hardOverride', 'source',
+];
+const DIARY_TIERS = ['easy', 'medium', 'hard', 'elite'];
+const QUEST_STATES = ['started', 'completed'];
+
+const isNames = (value) => Array.isArray(value) && value.every(isText);
+const isWhole = (value, low, high = Infinity) => Number.isInteger(value) && value >= low && value <= high;
+
+// hiscoresNames: every activity name of the official hiscores, in their order.
+// → the boss activities among them, or null when the list does not hold the first boss.
+export function bossActivities(hiscoresNames) {
+  const names = Array.isArray(hiscoresNames) ? hiscoresNames : [];
+  return names.includes(FIRST_BOSS) ? names.slice(names.indexOf(FIRST_BOSS)) : null;
+}
+
+// → the key of a boss: its hiscores name in lower case, without apostrophes, every other run of
+// characters outside a-z and 0-9 as one hyphen ("K'ril Tsutsaroth" → "kril-tsutsaroth").
+export function bossKey(hiscoresName) {
+  if (typeof hiscoresName !== 'string') return '';
+  return hiscoresName.toLowerCase().replaceAll("'", '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+// Why a requirement of the model (base 9.1) is not well formed, or null. keys: the keys of the
+// table's rows. An override is used as it stands, so nothing in it may wait to be filled in:
+// an item needs its ids and a kill count the key of its boss.
+function reqProblem(req, keys) {
+  if (!isObject(req)) return 'a requirement is an object';
+  switch (req.t) {
+    case 'skill':
+      return SKILL_KEYS.includes(req.skill) && isWhole(req.level, 1, 99) ? null : 'a skill requirement names a skill and a level of 1 to 99';
+    case 'combat':
+      return isWhole(req.level, 3, 126) ? null : 'a combat requirement has a level of 3 to 126';
+    case 'qp':
+      return isWhole(req.points, 1) ? null : 'a quest-point requirement has a whole number of points';
+    case 'quest':
+      return isText(req.quest) && QUEST_STATES.includes(req.state) ? null : 'a quest requirement names its quest, started or completed';
+    case 'diary':
+      return isText(req.area) && DIARY_TIERS.includes(req.tier) ? null : 'a diary requirement names an area and the tier easy, medium, hard or elite';
+    case 'ca':
+      return isText(req.tier) ? null : 'a Combat Achievement requirement names a tier';
+    case 'kc':
+      return keys.has(req.boss) && isWhole(req.n, 1) ? null : 'a kill requirement names the key of a row and a number of kills';
+    case 'item': {
+      const ids = Array.isArray(req.anyOf) && req.anyOf.length > 0 && req.anyOf.every((id) => isWhole(id, 0));
+      return ids && isTextList(req.names) ? null : 'an item requirement lists item ids and the names of the items';
+    }
+    case 'gp':
+      return typeof req.amount === 'number' && Number.isFinite(req.amount) && req.amount > 0 ? null : 'a gp requirement has an amount above 0';
+    case 'unlock':
+      return isText(req.id) ? null : 'an unlock requirement has an id';
+    case 'slayerTask':
+      return isTextList(req.monsters) ? null : 'a Slayer-task requirement lists its monsters';
+    case 'manual':
+      return isText(req.text) ? null : 'a manual requirement has a text';
+    case 'all':
+    case 'any': {
+      if (!Array.isArray(req.of) || req.of.length === 0) return `the requirement ${req.t} needs a list of requirements`;
+      return req.of.map((part) => reqProblem(part, keys)).find(Boolean) ?? null;
+    }
+    default:
+      return `"${req.t}" is no requirement type`;
+  }
+}
+
+// The first name a list holds twice, or undefined.
+const repeated = (names) => names.find((name, at) => names.indexOf(name) !== at);
+
+// hiscoresNames: every activity name of the official hiscores, in their order; the bosses are
+// those bossActivities() gives. slayerBossTaskNames: the boss tasks of the Slayer skill.
+// The other lists are what a row may point at: gearPages (titles of the pages with a gear
+// table), monsterRows ([{ page, sub }]), bossPageNames (link targets of the page Boss),
+// ladderNames (link targets and labels of the Bossing Ladder's rows), caMonsters (the monsters
+// the Combat Achievements name) and moneyMakingPages. A list that is not given (null) is not
+// checked against. complete: the given lists are whole, so a name one of them lacks is a
+// problem; false (the fixture slices) → such a name is skipped, and of a monster page the
+// rows do hold every named row must still exist. Keys, the coverage of the hiscores, the
+// boss tasks and all shapes are checked in full either way.
+export function validateBossKeys(table, {
+  hiscoresNames,
+  gearPages = null,
+  monsterRows = null,
+  bossPageNames = null,
+  ladderNames = null,
+  caMonsters = null,
+  moneyMakingPages = null,
+  slayerBossTaskNames,
+  complete = false,
+} = {}) {
+  if (!isObject(table)) return [NOT_A_TABLE];
+  const dated = dateProblems(table);
+  if (!Array.isArray(table.rows)) return [...dated, 'rows must be a list'];
+
+  const setOf = (names) => (Array.isArray(names) ? new Set(names) : null);
+  const known = {
+    gearPages: setOf(gearPages),
+    bossPageNames: setOf(bossPageNames),
+    ladderNames: setOf(ladderNames),
+    caMonsters: setOf(caMonsters),
+    moneyMakingPages: setOf(moneyMakingPages),
+  };
+  // A name is a problem when its list is given, lacks the name, and is said to be whole.
+  const lacks = (list, name) => complete && known[list] !== null && !known[list].has(name);
+  const subsOfPage = Array.isArray(monsterRows) ? new Map() : null;
+  for (const monster of monsterRows ?? []) {
+    if (!isText(monster?.page)) continue;
+    if (!subsOfPage.has(monster.page)) subsOfPage.set(monster.page, new Set());
+    subsOfPage.get(monster.page).add(monster.sub);
+  }
+
+  const bosses = bossActivities(hiscoresNames);
+  const rows = table.rows.filter(isObject);
+  const keys = new Set(rows.map((row) => row.key).filter(isText));
+
+  const covered = [];
+  if (bosses === null) {
+    covered.push(`rows: the hiscores names hold no "${FIRST_BOSS}", so the boss activities are not known`);
+  } else {
+    for (const boss of bosses) {
+      const count = rows.filter((row) => row.hiscores === boss).length;
+      if (count === 0) covered.push(`rows: the hiscores activity "${boss}" has no row`);
+      if (count > 1) covered.push(`rows: the hiscores activity "${boss}" has ${count} rows`);
+    }
+  }
+
+  const problems = [];
+  const seenKeys = new Set();
+  const seenRlKeys = new Set();
+  table.rows.forEach((row, at) => {
+    const where = isText(row?.key) ? `row "${row.key}"` : `row at position ${at + 1}`;
+    const say = (problem) => problems.push(`${where}: ${problem}`);
+    if (!isObject(row)) {
+      say('is not an object');
+      return;
+    }
+
+    for (const field of ['name', 'hiscores', 'wikiPage']) {
+      if (!isText(row[field])) say(`${field} must be text`);
+    }
+    if (isText(row.hiscores)) {
+      if (bosses !== null && !bosses.includes(row.hiscores)) say(`"${row.hiscores}" is no boss activity of the hiscores`);
+      if (row.key !== bossKey(row.hiscores)) say(`the key of "${row.hiscores}" is "${bossKey(row.hiscores)}"`);
+    }
+    if (isText(row.key)) {
+      if (seenKeys.has(row.key)) say('the key is used twice');
+      seenKeys.add(row.key);
+    }
+
+    // The pages whose gear tables are the boss's setups.
+    const hasStrategy = isText(row.strategyPage);
+    if (!hasStrategy && row.strategyPage !== null) say('strategyPage must be a page title or null');
+    if (!isNames(row.morePages)) {
+      say('morePages must be a list of page titles');
+    } else if (row.strategyPage === null && row.morePages.length > 0) {
+      say('a row without a strategy page has no further pages');
+    } else if (row.morePages.includes(row.strategyPage)) {
+      say('morePages names the strategy page again');
+    } else if (repeated(row.morePages) !== undefined) {
+      say(`morePages names "${repeated(row.morePages)}" twice`);
+    }
+    for (const page of [...(hasStrategy ? [row.strategyPage] : []), ...(isNames(row.morePages) ? row.morePages : [])]) {
+      if (lacks('gearPages', page)) say(`"${page}" is no page with a gear table`);
+    }
+
+    // The monster rows that are the boss.
+    const isMonster = (monster) => isObject(monster) && isText(monster.page) && (monster.subs === null || isTextList(monster.subs));
+    if (!Array.isArray(row.monsters) || !row.monsters.every(isMonster)) {
+      say('monsters must be a list of { page, subs }, subs a list of monster rows or null');
+    } else {
+      const pages = row.monsters.map((monster) => monster.page);
+      if (repeated(pages) !== undefined) say(`monsters names the page "${repeated(pages)}" twice`);
+      for (const { page, subs } of subsOfPage === null ? [] : row.monsters) {
+        const held = subsOfPage.get(page);
+        if (!held) {
+          if (complete) say(`the page "${page}" has no monster row`);
+          continue;
+        }
+        // A page the rows do hold is held whole, so a row it lacks is a slip in the table.
+        for (const sub of subs ?? []) {
+          if (!held.has(sub)) say(`"${sub}" is no monster row of the page "${page}"`);
+        }
+      }
+    }
+
+    const listed = (field, what, list, miss) => {
+      if (!isNames(row[field])) {
+        say(`${field} must be a list of ${what}`);
+        return;
+      }
+      if (repeated(row[field]) !== undefined) say(`${field} names "${repeated(row[field])}" twice`);
+      for (const name of row[field]) {
+        if (lacks(list, name)) say(`"${name}" is ${miss}`);
+      }
+    };
+    listed('bossPageNames', 'names', 'bossPageNames', 'no name on the page Boss');
+    if (row.ladder !== null && !isText(row.ladder)) say('ladder must be a name or null');
+    else if (row.ladder !== null && lacks('ladderNames', row.ladder)) say(`"${row.ladder}" is no row of the Bossing Ladder`);
+
+    if (row.slayerTaskName !== null && !isText(row.slayerTaskName)) {
+      say('slayerTaskName must be a name or null');
+    } else if (row.slayerTaskName !== null && !(slayerBossTaskNames ?? []).includes(row.slayerTaskName)) {
+      say(`"${row.slayerTaskName}" is no boss task of the Slayer skill`);
+    }
+
+    listed('caMonsters', 'names', 'caMonsters', 'no monster of the Combat Achievements');
+    listed('moneyMaking', 'page names', 'moneyMakingPages', 'no money making guide');
+
+    // RuneLite keeps a kill count under a lower-case name, and its settings take no colon in a key.
+    if (!isLowerWord(row.rlKey) || row.rlKey.includes(':')) {
+      say('rlKey must be lower-case text without a colon');
+    } else {
+      if (seenRlKeys.has(row.rlKey)) say(`the rlKey "${row.rlKey}" is also that of another row`);
+      seenRlKeys.add(row.rlKey);
+    }
+    if (typeof row.rlKeyVerified !== 'boolean') say('rlKeyVerified must be true or false');
+
+    if (row.hardOverride !== null) {
+      if (!Array.isArray(row.hardOverride) || row.hardOverride.length === 0) {
+        say('hardOverride must be null or a list of requirements');
+      } else {
+        for (const req of row.hardOverride) {
+          const problem = reqProblem(req, keys);
+          if (problem) say(`hardOverride: ${problem}`);
+        }
+      }
+    }
+    if (!isSource(row.source)) say(NO_SOURCE);
+
+    for (const field of Object.keys(row)) {
+      if (!BOSS_ROW_FIELDS.includes(field)) say(`"${field}" is no field of a row`);
+    }
+  });
+
+  const tasks = Array.isArray(slayerBossTaskNames) ? slayerBossTaskNames : [];
+  const unassigned = tasks
+    .filter((task) => !rows.some((row) => row.slayerTaskName === task))
+    .map((task) => `rows: the boss task "${task}" is on no row`);
+
+  return [...dated, ...covered, ...problems, ...unassigned];
 }

@@ -687,24 +687,31 @@ Every file has `generatedAt` (a date string) and every row a `source` (a wiki UR
 // Written by build-item-sets.mjs: sorted by set name, generatedAt the day of the page revision it was read from.
 
 // boss-keys.json
-// { generatedAt, rows: [ BossKeyRow ] }
-// BossKeyRow {
-//   key,                       '[a-z0-9-]+', unique
-//   name,                      display name
+// { generatedAt, rows: [ BossKeyRow ] }      71 rows, in the order of the hiscores
+// BossKeyRow {                 every row has exactly these 16 fields (the file writes them in this order)
+//   key,                       '[a-z0-9-]+', unique: bossKey(hiscores)
+//   name,                      display name: the hiscores name, except "Kree'arra" (the hiscores write "Kree'Arra")
 //   hiscores,                  the activity name of the official hiscores, exactly
-//   rlKey,                     RuneLite killcount key, lower case
-//   rlKeyVerified: boolean,    false when the key could not be read from ChatCommandsPlugin.java
+//   rlKey,                     RuneLite killcount key, lower case, without a colon, unique
+//   rlKeyVerified: boolean,    false when the key could not be read from ChatCommandsPlugin.java (23 rows)
 //   wikiPage,                  the boss's wiki page
 //   strategyPage: string|null, the page whose gear tables are the boss's setups; null when the wiki has none
 //   morePages: [string],       further pages with gear tables for the same boss, in display order
-//   monsters: [{ page, subs: [string]|null }],   infobox_monster rows; subs null = every row of the page
-//   bossPageNames: [string],   link targets of the boss's row(s) on the page Boss; [] when it has none
-//   ladder: string|null,       its row on Guide:Bossing Ladder: the row's label, or the link target (D20)
-//   slayerTaskName: string|null,   the boss-task name of §11.2
-//   caMonsters: [string],      `monster` values of the combat_achievement bucket
-//   moneyMaking: [string],     page names of the money_making_guide bucket
-//   hardOverride: [Req]|null,  replaces the page-derived hard requirements (D9)
-//   source }
+//   monsters: [{ page, subs: [string]|null }],   infobox_monster rows; subs null = every row of the page.
+//                              A subs entry is a MonsterRow.sub, the page with its version ("Kraken#Kraken").
+//                              Two rows have subs: Kraken (without the Whirlpool) and The Hueycoatl (without
+//                              its body and tail). [] for the six raids, Tempoross and Wintertodt.
+//   bossPageNames: [string],   link targets of the boss's row(s) on the page Boss; [] when it has none (the raids)
+//   ladder: string|null,       its row on Guide:Bossing Ladder: the row's label, or the link target (D20).
+//                              Written exactly as the ladder writes it. No row has null today.
+//   slayerTaskName: string|null,   the boss-task name of §11.2 (36 names on 38 rows)
+//   caMonsters: [string],      `monster` values of the combat_achievement bucket; none stands on two rows
+//   moneyMaking: [string],     page names of the money_making_guide bucket, in full ("Money making guide/…")
+//   hardOverride: [Req]|null,  replaces the page-derived hard requirements (D9). Used as it stands: an item
+//                              carries its ids, a kc the key of a row. Three rows have one: brutus, giant-mole,
+//                              tombs-of-amascut-expert-mode.
+//   source }                   the URL of wikiPage; a list that starts with it on a row with a hardOverride,
+//                              followed by the pages the decision was read from
 ```
 
 ```js
@@ -726,6 +733,29 @@ export function validateItemSets(table, { index, complete = false })
 // complete: true (the script, full data) → every set and every piece must resolve. false (fixtures) → only
 // the sets whose set item the given index holds are checked, and each of those in full; shapes are always checked.
 
+// The boss table (task 14)
+export function bossActivities(hiscoresNames) // → the names from "Abyssal Sire" on, the boss activities; null
+                                              //   when the list does not hold "Abyssal Sire"
+export function bossKey(hiscoresName)         // → the key of rule 2 of task 14 ("K'ril Tsutsaroth" → "kril-tsutsaroth");
+                                              //   '' for anything that is no text
+export function validateBossKeys(table, { hiscoresNames, gearPages = null, monsterRows = null, bossPageNames = null,
+                                          ladderNames = null, caMonsters = null, moneyMakingPages = null,
+                                          slayerBossTaskNames, complete = false } = {})
+// hiscoresNames: EVERY activity name of the hiscores, in their order; the validator cuts the bosses out with
+//   bossActivities(). slayerBossTaskNames: the 36 names of §11.2. gearPages: page titles. monsterRows:
+//   [{ page, sub }] (MonsterRows). bossPageNames: the link targets of the page Boss. ladderNames: the link targets
+//   AND the labels of the ladder's rows. caMonsters / moneyMakingPages: the bucket's `monster` values and page names.
+// A list that is null or left out is not checked against, whatever `complete` says (as `aliases: null` above).
+// complete: true → the given lists are whole and every reference must be in them. false (fixtures) → a
+//   reference a given list lacks is skipped; of a monster page the rows do hold, every named sub must exist.
+//   Keys, hiscores coverage, boss tasks and shapes are checked in full either way.
+// Beyond rule 7 of task 14 it reports: a field a row lacks and a field that is none of the 16; a row for an
+//   activity that is no boss; an rlKey with a colon or used by two rows; a strategy page repeated in morePages;
+//   a page or a name listed twice in one list. A hardOverride entry must be a whole Req of 5.4: an item with ids
+//   and names, a quest with its state, a kc with the key of a row of the table (never '$self').
+// Problems come in this order: generatedAt, coverage ("rows: the hiscores activity "X" has no row"), the rows
+//   in table order ('row "<key>": …', 'row at position N: …' for a row without a key), unassigned boss tasks.
+
 // scripts/data/validate-curated.mjs   (runs only when started as a script)
 export function readTables(dir)   // → { wikiGroups, itemConditions, variantRules, poweredStaffOrder, consumableClasses,
                                   //     itemSets } read with readFileSync; dir defaults to src/shared/data
@@ -737,10 +767,32 @@ export function curatedProblems(tables, { equipment, aliases, questNames, index 
 // scripts/data/build-item-sets.mjs    (runs only when started as a script)
 export function itemSetRows(wikitext)      // → [{ set, pieces }] in page order: the rows of the section "Sets"
 export function buildItemSets(page, index) // page: { title, timestamp, content } → { table, skipped: [{ set, pieces }] }
-export function validateBossKeys(table, { hiscoresNames, gearPages, monsterRows, bossPageNames, ladderNames,
-                                          caMonsters, moneyMakingPages, slayerBossTaskNames, complete })
-// complete: true checks every reference; false (fixtures) checks only references that the given slices contain,
-// and still checks keys, hiscores coverage and shapes in full.
+
+// scripts/data/build-boss-keys.mjs    (runs only when started as a script; task 14)
+// `data` below is the wiki data through the app's parsers: { hiscores: { activities: [{ name }] }, gearPages: [title],
+//   monsterRows: [MonsterRow], bossRows: parseBossPage(), ladderRows: parseLadder(), combatAchievements: [{ monster }],
+//   moneyMaking: [{ page_name }], index: the wiki item index, pluginSource: the text of ChatCommandsPlugin.java|null,
+//   rlTaskNames: [string]|null }. The script builds it from loadSaved() and test/fixtures/hiscores-main.json.
+export const BOSS_TASK_NAMES               // the 36 boss-task names of §11.2, frozen
+export function readBossKeys(file)         // → the table read with readFileSync; file defaults to src/shared/data/boss-keys.json
+export function referenceLists(data)       // → { hiscoresNames, gearPages, monsterRows, bossPageNames, ladderNames, caMonsters,
+                                           //     moneyMakingPages, slayerBossTaskNames }: what validateBossKeys takes
+export function rlKeyOf(pluginSource, hiscoresName) // → { rlKey, rlKeyVerified }; throws when the source has no longBossName
+export function rlKeyProblems(table, pluginSource)  // → [string]: rows whose rlKey / rlKeyVerified differ from rlKeyOf
+export function proposeRow(hiscoresName, data)
+// → { key, rlKey, rlKeyVerified, strategyPages: [title], monsters: [{ page, subs: [sub] }], bossPageNames: [name],
+//     ladder: [{ name, label, tier }], caMonsters: [value], moneyMaking: [page] }: the candidates of rule 5
+export function pageHard(row, bossRows, index)
+// → [Req]: what the page Boss asks of a row, each requirement once, '$self' as the row's key, items with their ids
+//   (idsOfName, else idsOfPage); an item name that resolves to nothing as { t: 'manual', text: name }. Task 15
+//   builds the same list in the catalogue; the script can then take it from there.
+export function checkTable(table, data, { complete = true } = {})
+// → { lines: [string], problems: [string], decisions: int, unverified: [key], summary: string }
+//   lines: one per row, '<key>: <requirements of the page Boss>', with '   [replaced by the hardOverride: …]' or
+//   '   <- needs a decision' behind it. problems: those of validateBossKeys, then what only the script can check:
+//   rlKey against pluginSource, BOSS_TASK_NAMES against rlTaskNames, the item ids of an override against the
+//   index, and the row's own page (its first source is the URL of wikiPage; with complete, some monster, Boss-page
+//   row, ladder row or gear page is named like wikiPage). summary: 'N rows, P problems, D rows need a decision'.
 ```
 
 ### 5.7 Wikitext and cell parsers (task 6)
@@ -1828,8 +1880,10 @@ export function loadSaved(root)
 //     bucketRows: [{ page_name, page_name_sub, json }],          477, from critic-9c41/receq.json
 //     itemRows, monsterRows, equipment, aliases, mapping, latest, dpsMonsters,
 //     bossWikitext, ladderWikitext, moneyMaking, combatAchievements, quests: [string],
-//     banks, itemSetPage: { title, revid, timestamp, content } }   (timestamp added in task 5: the revision
+//     banks, itemSetPage: { title, revid, timestamp, content },    (timestamp added in task 5: the revision
 //                                                                    time is the generatedAt of item-sets.json)
+//     chatCommandsSource: string,   the text of rl-research-7f3a/ChatCommandsPlugin.java   (added in task 14)
+//     rlTaskNames: [string] }       the 152 names of review-opus2-b41c/data/rl_task_names.json (added in task 14)
 // Throws an Error naming the path when a file is missing.
 // Everything is as saved: itemRows, monsterRows, moneyMaking and combatAchievements are raw bucket rows
 // (several saved answers joined), equipment and mapping the arrays of the two files, aliases { [id]: baseId },
@@ -2965,12 +3019,12 @@ Data curation. The only logic is the validator.
 
 **Files**
 - Create: `src/shared/data/boss-keys.json`, `scripts/data/build-boss-keys.mjs`
-- Modify: `src/shared/data/index.js` (adds `bossKeys`), `src/shared/data/validate.js` (adds `validateBossKeys`)
-- Test: `test/shared/data/bossKeys.test.js`
+- Modify: `src/shared/data/index.js` (adds `bossKeys`), `src/shared/data/validate.js` (adds `validateBossKeys`, `bossKey`, `bossActivities`); not in the first plan: `scripts/data/saved.mjs` (`loadSaved` also reads RuneLite's `ChatCommandsPlugin.java` and its task names), `test/shared/setup/data.js` (`tables()` also reads `boss-keys.json`)
+- Test: `test/shared/data/bossKeys.test.js`; `test/shared/data/curated.test.js` (its test of `tables` now expects the boss table beside the six item tables)
 
 **Interfaces**
-- Consumes: `parseBossPage`, `parseLadder` (task 13); `normaliseMonsterRows` (task 8); `loadSaved` (task 3); `test/fixtures/hiscores-main.json`.
-- Produces: `boss-keys.json` and `validateBossKeys` (contract 5.6).
+- Consumes: `parseBossPage`, `parseLadder` (task 13); `normaliseMonsterRows` (task 8); `describeReq` (task 2); `normaliseGearBucketRows` (task 7); `savedData` (task 5); `loadSaved` (task 3); `test/fixtures/hiscores-main.json`.
+- Produces: `boss-keys.json`, `validateBossKeys`, `bossKey`, `bossActivities` and the exports of `build-boss-keys.mjs` (contract 5.6).
 
 **Behaviour**
 1. The catalogue has one row for each of the 71 boss activities of the official hiscores: the entries of `test/fixtures/hiscores-main.json` from "Abyssal Sire" to "Zulrah". The 20 entries before them (Grid Points to Collections Logged) are not bosses and get no row.
@@ -3023,6 +3077,28 @@ Data curation. The only logic is the validator.
    9. `hardOverride` is `null` or a list of well-formed requirements; `source` is a wiki URL.
    With `complete: false`, rules 3, 4, 5 and 7 skip references the given slices do not contain.
 
+**As built in task 14** (the exact signatures are in contract 5.6)
+- Rule 4, what was decided where the plan gave an example only:
+  - `name` is the hiscores name on 70 rows and "Kree'arra" on one (the hiscores write "Kree'Arra", unlike the game, the wiki and the Slayer task).
+  - `wikiPage` differs from the hiscores name on 14 rows; besides those of rule 4: Crazy archaeologist, Deranged archaeologist, Kree'arra, The Mimic, The Nightmare, Shellbane gryphon, Royal Titans, Thermonuclear smoke devil, `Chambers of Xeric/Challenge Mode`, `Theatre of Blood/Hard Mode`, and `Tombs of Amascut` for Expert Mode.
+  - `monsters`: Lunar Chests → Blood Moon, Blue Moon and Eclipse Moon; The Royal Titans → Branda the Fire Queen and Eldric the Ice King; Zalcano has monster rows and names them; the six raids, Tempoross and Wintertodt → `[]`. `subs` is set on two rows: Kraken → `["Kraken#Kraken"]` (the page also holds the Whirlpool) and The Hueycoatl → its `Normal`, `Shielded` and `Defeated` rows (the page also holds its body and tail, which the calculator lists without attributes). On every other page all rows are the boss (quest, awakened and phase versions included).
+  - `bossPageNames`: Lunar Chests → the three Moons; The Gauntlet → `Crystalline Hunllef`; The Corrupted Gauntlet → `Corrupted Hunllef`; Deranged Archaeologist → `Deranged Archaeologist` (the page Boss writes it with a capital A, the ladder without). The six raids → `[]`: the page lists a raid's bosses under a heading, has no row for the raid, and those rows have no requirements.
+  - `ladder`: no row is `null`. Shellbane Gryphon → `Shellbane Gryphon` (the ladder's spelling); Phosani's Nightmare → its own link target in the row it shares with The Nightmare.
+  - `caMonsters`: also Kree'Arra → `Kree'arra`. 600 of the 655 tasks are joined; the 23 monsters on no row are no hiscores boss (among them `Theatre of Blood: Entry Mode`, `Tombs of Amascut: Entry Mode` and `TzHaar-Ket-Rak's Challenges`).
+  - `moneyMaking`: 59 rows have at least one guide. Judgements: all three Tombs of Amascut guides are for a raid level of 300 or more and stand on the Expert Mode row, none on the plain row; Sol Heredit has "(Wave 12)" and not "(Wave 1)"; Yama has "Killing Yama (solo)" and not the four contract guides (the ladder treats Yama's Contracts as a row of its own); The Royal Titans have the two "Looting …" guides; Lunar Chests have "Moons of Peril" and "Killing Blood Moon"; the Dagannoth "Solo tribrid" guide stands on all three kings.
+  - `rlKey`: `rlKeyOf()` reads it from the plugin's source. A hiscores name that `longBossName` is asked with gives the name it answers ("The Gauntlet" → `gauntlet`, "Lunar Chests" → `lunar chest`, the three names with a colon); a name it answers with, or that the kill message is renamed to, stands for itself (48 rows verified). The 23 others (Araxxor, Artio, Brutus, Bryophyta, Callisto, Chaos Fanatic, Hespori, Kraken, Mad Angel, Maggot King, Mimic, Nex, Obor, Sarachnis, Scorpia, Scurrius, Shellbane Gryphon, Skotizo, Spindel, The Royal Titans, Yama, Zalcano, Zulrah) appear nowhere in the file: `rlKeyVerified: false`.
+  - `hardOverride`: the two expected rows and one more. Brutus → `[{ t: 'quest', quest: 'The Ides of Milk', state: 'completed' }]`, sources the pages Brutus, Boss and Guide:Bossing Ladder. Giant Mole → `[{ t: 'item', anyOf: [952], names: ['Spade'] }]`, sources Giant Mole and Boss. **Not flagged by the script, decided in task 14:** Tombs of Amascut: Expert Mode → `[{ t: 'quest', quest: 'Beneath Cursed Sands', state: 'completed' }]`, sources Tombs of Amascut and Guide:Bossing Ladder. The raid has no row on the page Boss, and of its two ladder rows only "300+ Raid level" names the quest that opens the raid; the row "500+ Raid level", which D20 gives to Expert Mode, names none. Without the override Expert Mode would ask for nothing and could read as ready next to a locked "Tombs of Amascut". Rule 6 cannot flag this: it sees what a page says, not what it leaves out.
+  - `source`: the URL of `wikiPage`; on the three rows with an override a list that starts with it.
+- Rule 5: without the plugin's source `proposeRow` proposes the hiscores name in lower case as the key, not verified.
+- Rule 6: "page-derived" is what the page `Boss` gives (`pageHard`); the ladder's quests and the Slayer level of the monster rows are added by the catalogue of task 15 and can never be `manual`. Besides `validateBossKeys` the script checks what needs the saved data: every `rlKey` against `rlKeyOf`, the 36 boss-task names against RuneLite's 152 task names, the item ids of an override against the item index, and each row's own page. It prints the keys of the rows with `rlKeyVerified: false` before the closing line.
+- Rule 7: `hiscoresNames` is the whole list of activity names; the validator cuts the bosses out. A list that is `null` is not checked against at all, so a test can check the sources the fixtures hold whole with `complete: true` and leave the monster rows out. The fixtures hold the Boss page, the ladder, the Combat Achievements and the guides whole, and 152 of the 155 gear pages (those of `weapon-lists.json`), which include every page the table names.
+
+**Open points found in task 14.**
+- Tombs of Amascut: the ladder has two rows, "300+ Raid level" (Master) and "500+ Raid level" (Grandmaster). D20 gives the first to the plain activity and the second to Expert Mode. In the game Expert Mode begins at raid level 300 (this is game knowledge, not read from the saved data; the saved guides agree in so far as "Tombs of Amascut (Expert)" exists beside two guides for raid levels 450 and 545), so both ladder rows describe Expert Mode: the plain row's tier and recommended levels are those of a harder raid than the activity it stands for. Left as D20 says; the alternative is `ladder: null` on the plain row and the "300+" label on the Expert Mode row.
+- Artio, Calvar'ion and Spindel have `slayerTaskName: null` as rule 4 says. The saved page `Spindel/Strategies` says "If on a Venenatis or spider Slayer task", so a Venenatis boss task counts for Spindel in the game (and presumably Callisto for Artio, Vet'ion for Calvar'ion). `bossOnTask` of task 15 will answer `false` for them on such a boss task; a task of their category (Spiders, Bears, Skeletons) is found. Putting the stronger form's task name on these rows makes two rows carry one task name, with the weaker form first in table order (Spindel stands before Venenatis); whoever maps a task name to a boss (stage 3a) must then prefer the row whose name is the task's.
+- Doom of Mokhaiotl: 14 of its 23 monster rows are the forms "(Shielded)" and "(Burrowed)", which the calculator does not list, so their attributes are unknown when attributes come from the calculator; `subs` cannot leave them out, because they share their versions ("Delve 2") with the boss's own rows. `evaluateCondition` then answers `unknown` for a `targetAttribute` condition on that boss. A `names` filter beside `subs` would fix it; it needs a contract change.
+- For task 15: `monsters` are matched as `row.page === page && (subs === null || subs.includes(row.sub))`. The Barrows brothers carry only the category "Bosses", so Barrows Chests has no category. Amoxliatl's rows carry Slayer level 48 (their category is Lesser Nagua), which rule 5 of task 15 will add as a requirement although neither the page Boss nor the ladder states it.
+
 **Tests to write first** (fixtures; `complete: false`)
 - `boss-keys: every hiscores activity from "Abyssal Sire" on has exactly one row` — 71 rows; the 20 earlier activities have none.
 - `boss-keys: keys are unique slugs of the hiscores names`.
@@ -3034,6 +3110,8 @@ Data curation. The only logic is the validator.
 - `boss-keys: the Vorkath row` — pin the whole row.
 - `boss-keys: every row has a source on oldschool.runescape.wiki`.
 - `validateBossKeys: reports a missing boss, a duplicate key, a key that is not the slug, an unknown strategy page, an unknown monster row and an unassigned boss-task name` — one planted fault each.
+
+Written in task 14 besides these, in the same file: `boss-keys` pins of every column (the strategy pages of rule 3, names and wiki pages, monsters, ladder rows with their tiers, Combat Achievement monsters, guides, RuneLite keys, the three overrides) and `every reference into a source the fixtures hold whole is followed`; `validateBossKeys` on a table of three rows (each rule, each shape, each kind of requirement in an override, `complete` and a list that is not given); `build-boss-keys` (`rlKeyOf` and `rlKeyProblems` on a cut of the plugin's source, `referenceLists`, `proposeRow`, `pageHard`, `checkTable`).
 
 **Acceptance.**
 ```

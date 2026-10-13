@@ -12,6 +12,7 @@ const REVIEW = 'review-opus2-b41c/data';
 const TOOLS = 'wiki-research-7f3a/dl';
 const PRICES = 'wiki-research-7f3a/v2';
 const PROGRESS = 'progress-research-7k2';
+const RUNELITE = 'rl-research-7f3a';
 
 const USAGE = 'usage: node <script> --saved <dir>   (<dir> is the stable copy of the saved wiki data, plan section 2)';
 
@@ -94,5 +95,9 @@ export function loadSaved(root) {
     quests: bucket(`${PROGRESS}/quest_bucket.json`).map((row) => row.page_name),
     banks: json(`${REVIEW}/fixture-banks.json`),
     itemSetPage,
+    // Two files of RuneLite's own source: the plugin that names the kill counts it stores, and
+    // the task names of its Slayer plugin.
+    chatCommandsSource: text(`${RUNELITE}/ChatCommandsPlugin.java`),
+    rlTaskNames: json(`${REVIEW}/rl_task_names.json`),
   };
 }

@@ -154,6 +154,7 @@ export const itemSets = () => once('item sets', () => resolveItemSets(ITEM_SETS,
 export const ownershipOf = (account) => createOwnership({ account, index: index(), sets: itemSets() });
 
 const TABLE_FILES = {
+  bossKeys: 'boss-keys.json',
   wikiGroups: 'wiki-groups.json',
   itemConditions: 'item-conditions.json',
   variantRules: 'variant-rules.json',
