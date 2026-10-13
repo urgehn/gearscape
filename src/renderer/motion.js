@@ -54,6 +54,19 @@ export function createDrawn({ requestFrame, setTimeoutImpl = setTimeout, clearTi
     });
 }
 
+// loader: what createLoader() gave. drawn: what createDrawn() gave.
+// Makes the loader's navigate() and reload() keep their promise only once the page has drawn
+// what they showed, and gives the loader back. Every step of a smoke run ends in one of the
+// two (a view is opened, a handler shows its view again), so this one place makes each step
+// wait: neither the steps nor the handler context know of it.
+export function holdUntilDrawn(loader, drawn) {
+  for (const name of ['navigate', 'reload']) {
+    const run = loader[name];
+    loader[name] = (...args) => run(...args).then(drawn);
+  }
+  return loader;
+}
+
 const ATTRIBUTE_NAME = /^data-[a-z][a-z0-9-]*$/;
 
 // 'inventoryTab' → 'data-inventory-tab', as the DOM names the attribute of a dataset key.

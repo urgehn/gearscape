@@ -15,6 +15,7 @@ import {
   actedSelector,
   createDrawn,
   createMotion,
+  holdUntilDrawn,
 } from '../../src/renderer/motion.js';
 import {
   ALL_SHEETS,
@@ -450,6 +451,95 @@ describe('createDrawn', () => {
   });
 });
 
+describe('holdUntilDrawn', () => {
+  // A loader as far as this goes, and a drawn() the test keeps by hand.
+  function setupHeld() {
+    const calls = [];
+    const loader = {
+      navigate: vi.fn(async (view, state) => calls.push(['navigate', view, state])),
+      reload: vi.fn(async (force) => calls.push(['reload', force])),
+      reloadSoon: vi.fn(),
+      shown: vi.fn(() => 'shown'),
+    };
+    const waiting = [];
+    const drawn = vi.fn(() => new Promise((resolve) => waiting.push(resolve)));
+    return { calls, loader, original: { ...loader }, waiting, drawn };
+  }
+  const settled = async (promise) => {
+    let done = false;
+    promise.then(() => {
+      done = true;
+    });
+    for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+    return done;
+  };
+
+  it('keeps a navigation and a reload only once the page has drawn what they showed', async () => {
+    const { calls, loader, waiting, drawn } = setupHeld();
+
+    expect(holdUntilDrawn(loader, drawn)).toBe(loader);
+    const view = { id: 'bosses' };
+    const state = { open: 'vorkath' };
+    const navigation = loader.navigate(view, state);
+
+    // The view is shown, and the page is waited for only after that.
+    expect(await settled(navigation)).toBe(false);
+    expect(calls).toEqual([['navigate', view, state]]);
+    expect(drawn).toHaveBeenCalledTimes(1);
+    waiting.shift()();
+    expect(await settled(navigation)).toBe(true);
+
+    const reload = loader.reload(true);
+    expect(await settled(reload)).toBe(false);
+    expect(calls.at(-1)).toEqual(['reload', true]);
+    waiting.shift()();
+    expect(await settled(reload)).toBe(true);
+    expect(drawn).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves the rest of the loader as it is', () => {
+    const { loader, original, drawn } = setupHeld();
+
+    holdUntilDrawn(loader, drawn);
+
+    expect(loader.reloadSoon).toBe(original.reloadSoon);
+    expect(loader.shown).toBe(original.shown);
+    expect(loader.shown()).toBe('shown');
+    expect(drawn).not.toHaveBeenCalled();
+  });
+
+  it('passes on a load that failed, without waiting for the page', async () => {
+    const { loader, drawn } = setupHeld();
+    loader.reload = vi.fn(async () => Promise.reject(new Error('the view could not be loaded')));
+
+    holdUntilDrawn(loader, drawn);
+
+    await expect(loader.reload()).rejects.toThrow('the view could not be loaded');
+    expect(drawn).not.toHaveBeenCalled();
+  });
+
+  // Every step of a view's smoke run ends in a reload or a navigation of the real loader, so
+  // holding those two holds every step, whatever the handler context looks like.
+  it('holds the real loader: a reload a handler asks for waits for the page', async () => {
+    const waiting = [];
+    const drawn = vi.fn(() => new Promise((resolve) => waiting.push(resolve)));
+    const { loader, puts } = wired();
+    holdUntilDrawn(loader, drawn);
+
+    const navigation = loader.navigate(viewOf({ text: 'list' }), {});
+    expect(await settled(navigation)).toBe(false);
+    // The view is on screen while the run waits for it to be drawn.
+    expect(puts.at(-1)).toEqual({ into: 'content', markup: '<p>list</p>', entering: true });
+    waiting.shift()();
+    expect(await settled(navigation)).toBe(true);
+
+    const reload = loader.reload(true);
+    expect(await settled(reload)).toBe(false);
+    waiting.shift()();
+    expect(await settled(reload)).toBe(true);
+  });
+});
+
 // The loader and the writer of the app with the machine between them, wired as
 // renderer/index.js wires them. The content area and a part of it are stand-ins that record
 // every markup put into them with the marks the page carried at that moment.
@@ -831,14 +921,9 @@ describe('renderer/index.js', () => {
 
   // The steps of a smoke run follow each other within milliseconds. A view that was never drawn
   // asked for none of its pictures, so the run would fail on "no item icon was asked for" by chance.
-  it('lets a smoke run move on only once the page has drawn what it shows', () => {
-    expect(code).toMatch(/const drawn = createDrawn\(\{ requestFrame: \(run\) => requestAnimationFrame\(run\) \}\);/);
-    expect(code).toMatch(/navigate: \(id\) => ctx\.navigate\(id\)\.then\(drawn\), reload: \(\) => ctx\.reload\(\)\.then\(drawn\)/);
-    expect(code).toMatch(/async function smokeSteps\(view\) \{\s*try \{\s*await drawn\(\);\s*await view\?\.smoke\?\.\(smokeContext\);/);
-    // Outside a smoke run nothing waits for a frame.
-    expect(code.match(/drawn\(\)|\.then\(drawn\)/g)).toHaveLength(3);
-    expect(code.match(/smokeSteps\(/g)).toHaveLength(3);
-    expect(code).toMatch(/if \(api\.smoke\) \{\s*await smokeSteps\(VIEWS\[0\]\);/);
+  it('holds the loader until the page has drawn, in a smoke run only', () => {
+    expect(code).toMatch(/if \(api\.smoke\) holdUntilDrawn\(loader, createDrawn\(\{ requestFrame: \(run\) => requestAnimationFrame\(run\) \}\)\);/);
+    expect(code.match(/holdUntilDrawn\(|createDrawn\(/g)).toHaveLength(2);
   });
 
   it('loads the look and the motion after every other stylesheet, the motion last', () => {
