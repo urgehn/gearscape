@@ -1182,7 +1182,8 @@ export function namedId(ref) // → int|null   (task 12)
 // The id of the item a wiki name itself names: ref.exactIds[0], else ref.displayId; null for a name that is
 // no item and for a ref that is none. For the name of a page it is the display id; for a name that spells
 // out a version ("Prayer potion(3)", "Ring of suffering (ri)") it is that version, while the name is still
-// shown by its page. Every price and every `tradeable` of 5.10 is read by this id.
+// shown by its page. Every price of 5.10 is read by this id first; in the Recommended lists the other
+// versions of its item page are asked where it has none (F5 of section 11).
 ```
 
 ```js
@@ -1317,9 +1318,13 @@ Shapes that cross IPC (they refine §4; names not listed are as in §4):
 //   firstOwned: { row, tier } | null
 // }
 //   owned, ownedId   false and null while the bank is unknown, and for a name that is no equipment
-//   price       midPrice of namedId(ref) for an alternative of kind 'item' of which nothing was found, with a
-//               known bank; null otherwise (a found item, a group, no price data, an unknown bank). Never 0.
-//   tradeable   index.isTradeable(namedId(ref)); null when not known
+//   price       for an alternative of kind 'item' of which nothing was found, with a known bank: midPrice of
+//               namedId(ref); where that id has no price, the lowest midPrice among the versions of its item
+//               page that are tradeable (the uncharged, inactive or empty version of an item that takes
+//               charges: F5 of section 11). null otherwise (a found item, a group, no price data, an unknown
+//               bank). Never 0.
+//   tradeable   for an item: true when a version of its item page is tradeable, false when none is, null
+//               when that is not known for all of them. For a group: index.isTradeable(namedId(ref)).
 //   notes       the footnotes and the inline remarks of the alternative, each text once
 //   status      null for a condition that hangs on the weapon in hand (withWeapon), which Recommended does
 //               not choose; for an `all` or `any` that holds one, null only when nothing else decides
@@ -4090,3 +4095,4 @@ A review of the finished stage, run over the whole saved data with the three ban
 | F2 | Row 1 of a weapon list that names weapons of two classes (a switch behind "+", or "/ Venator bow (for souls)") made the table "mixed"; every class then competed for the weapon fill, the best ranged weapon won whatever the tab was called, and the other fills followed it (The Whisperer "Magic": Toxic blowpipe; Zulrah "Melee": Toxic blowpipe). | `combatClass` is the class of the first part of the row-1 weapon cells, and of their other parts only where no first part names a weapon. Over the 67 bosses with a setup that settles 14 of the 20 tables that were mixed or without a class (Zulrah "Melee" is melee, the Dagannoth Kings tribrid table melee, the Inferno tables ranged). Where the class stays mixed or null, `labelClass()` reads it from the tab label and the style: only weapons of that class compete for the fill while one is found (§8.3 step 5), and the open slots are filled for it. It is no label hint: it passes no listed weapon over and gives no `LABEL_MISMATCH`. This refines rule 5 of task 9 and step 5 of task 11. | `activity.js`, `weapons.js`, `select.js`; 5.9 |
 | F3 | A found weapon that the wiki writes in a later part of a weapon cell could be neither picked (the walk read first parts only) nor filled (every part counts as listed), so a weaker, unlisted weapon was worn with "Not on the wiki's list", and the boss list said "None of the wiki's weapons for Budget was found" with the listed blowpipe in the bank (Sol Heredit "Budget", Nex "Ranged"). | Where no weapon of a first part is accepted, the later parts of the weapon cells are walked in row, tier, list and written order before any fill, and a weapon found there is the wiki's pick (`WIKI_TOP` or `WIKI_RANK`); the other parts of its cell are its switches. `GEAR_GAP` needs that the lists name a weapon and that none was found in any part; a table without any weapon list gets no gear line about the weapon. A weapon passed over in several rows is listed once. With the mid bank the weapon of 9 boss variants changes from a fill to a listed one. This replaces the third bullet of task 15's report ("a switch does not count") and step 4.2 of task 11 for the case named. | `select.js`, `readiness.js`; 5.10, 5.12 |
 | F4 | The weapon in hand was also listed under "Carry", and got an inventory line "Gear switch from the wiki setup", whenever the special-attack list named it and the bank held one copy (Zulrah "Ranged": weapon Toxic blowpipe and Carry: Toxic blowpipe; 18 variants with the mid bank, 17 with the late one). It could also stand in for a missing switch of the wiki's inventory while being worn. | `Selection.special` holds a special-attack weapon only when a copy of it is held beyond what is worn (step 10 of §8.3: one item in one place); a second copy, or another version of the item, is still carried. The panel's "Carry" block and the inventory lines follow from that list. `checkSetup` rule 4 counts the carried weapons with the worn slots. | `select.js`, `buildSetup.js`; 5.10 |
+| F5 | Recommended mode printed "untradeable" for an item whose named id is the charged version, although the uncharged version of the same page is traded and has a price: Tumeken's shadow, Scythe of Vitur, Bow of Faerdhinen, Toxic blowpipe and 25 more names, in 657 places with the mid bank. | The price of an item that was not found is that of the id its name names and, where that id has none, the lowest price among the tradeable versions of its item page. `tradeable` is false only when no version of the page can be traded. Recolours and ornamented copies that the alias file sends to the page are not asked: on the saved data every one of the 29 names is settled by a version of its own page. The Abyssal tentacle, the Salve amulet(ei) and the like stay untradeable. | `recommended.js`; 5.10 |

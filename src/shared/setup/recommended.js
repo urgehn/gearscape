@@ -25,6 +25,31 @@ function lookUp(ctx, ref) {
   return { found, owned: found !== null && ref.itemIds.some((id) => index.equipmentFor(id) !== null) };
 }
 
+// What an item costs, and whether it can be traded at all. ref: an ItemRef.
+// → { price: number|null, tradeable: boolean|null }
+// The wiki names a weapon that takes charges by its charged version ("Tumeken's shadow",
+// "Toxic blowpipe"), which nobody can trade; what is bought is the uncharged, inactive or empty
+// version of the same item page. So the item the name itself names is asked first, and where
+// that has no price, the versions of its page that are traded: the cheapest of them. An item
+// is untradeable only when no version of its page can be traded. A group has no one price,
+// and is answered for by the item it is shown by.
+function tradeOf(ctx, ref) {
+  const { index, prices } = ctx;
+  const named = namedId(ref);
+  if (named === null) return { price: null, tradeable: null };
+  if (ref.kind !== 'item') return { price: null, tradeable: index.isTradeable(named) };
+
+  const page = index.row(named)?.page;
+  const versions = [...new Set([named, ...(page === undefined ? [] : index.idsOfPage(page))])];
+  const traded = versions.filter((id) => index.isTradeable(id) === true);
+  const tradeable = traded.length > 0 ? true : versions.every((id) => index.isTradeable(id) === false) ? false : null;
+
+  const own = midPrice(prices?.[named]);
+  if (own !== null) return { price: own, tradeable };
+  const others = traded.map((id) => midPrice(prices?.[id])).filter((price) => price !== null);
+  return { price: others.length > 0 ? Math.min(...others) : null, tradeable };
+}
+
 // ctx, call: the pair of context.js; the lists are those of call.variant.
 // → { [gearSlot]: SlotRecommended }: every list of the gear table, `twoHanded` and `special`
 // included, in the order of the table; {} for a variant without a gear table.
@@ -32,9 +57,11 @@ function lookUp(ctx, ref) {
 //   Alt { ref: RefView, owned, ownedId, ownedName, price, tradeable, notes: [string],
 //         conditions: [{ text, status: 'met'|'unmet'|'unknown'|null }] }
 //   ownedName   the name of the held item where it is not the wiki's (a member of a group)
-//   price       of an item of which nothing was found; null for a found one, for a group, for
-//               an item without a price and while the bank is unknown
-//   tradeable   of the item the wiki's name itself names; null when not known
+//   price       of an item of which nothing was found: its own, else that of the cheapest traded
+//               version of its item page; null for a found one, for a group, for an item without
+//               a price and while the bank is unknown
+//   tradeable   whether a version of the item's page can be traded (for a group: the item it is
+//               shown by); null when not known
 //   conditions  each with a short label and its answer; null for a condition on the weapon in
 //               hand, which this view does not choose
 //   firstOwned  the first row, and its tier, whose first part holds a found item that can be
@@ -88,14 +115,14 @@ export function recommendedSlots(ctx, call) {
     const { found, owned } = lookUp(ctx, ref);
     // A set item is named as what the bank holds.
     const heldName = owned ? index.nameOf(found.viaSet ?? found.ownedId) : null;
-    const named = namedId(ref);
+    const trade = tradeOf(ctx, ref);
     return {
       ref: refView(index, ref),
       owned,
       ownedId: owned ? found.ownedId : null,
       ownedName: owned && !sameName(heldName, ref.wikiName) ? heldName : null,
-      price: bankKnown && found === null && ref.kind === 'item' ? midPrice(ctx.prices?.[named]) : null,
-      tradeable: named === null ? null : index.isTradeable(named),
+      price: bankKnown && found === null ? trade.price : null,
+      tradeable: trade.tradeable,
       notes: [...new Set([...alt.notes.map((note) => note.text), ...alt.annotations].filter(isText))],
       conditions: conditionsOf(alt),
     };

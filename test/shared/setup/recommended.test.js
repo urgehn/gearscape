@@ -251,6 +251,62 @@ describe('recommended', () => {
     expect(altNamed(slots.ring, 'Ring of suffering (ri)')).toMatchObject({ price: null, tradeable: false });
   });
 
+  it('an item that takes charges is priced by the version of its page that is traded', () => {
+    // Zulrah "Magic", row 1: Tumeken's shadow. The name is that of the charged staff, which
+    // nobody can trade; what is bought is "Tumeken's shadow (uncharged)" of the same page.
+    const [CHARGED, UNCHARGED] = [27275, 27277];
+    expect(index().idsOfPage("Tumeken's shadow")).toEqual([CHARGED, UNCHARGED]);
+    expect([index().isTradeable(CHARGED), index().isTradeable(UNCHARGED)]).toEqual([false, true]);
+    expect(prices()[CHARGED]).toBeUndefined();
+
+    const shadow = altNamed(slotsOf('Zulrah/Strategies', 'Magic', ofBank('mid')).weapon, "Tumeken's shadow");
+    // latest.json: the uncharged staff was last bought at 784,000,000 and sold at 780,100,000.
+    expect(shadow).toMatchObject({ owned: false, price: 782050000, tradeable: true });
+    expect(shadow.price).toBe(midPrice(prices()[UNCHARGED]));
+    // The name is still shown by its own page and picture.
+    expect(shadow.ref).toMatchObject({ wikiName: "Tumeken's shadow", id: CHARGED });
+
+    // The late bank holds the staff: a found item has no price, as before.
+    expect(altNamed(slotsOf('Zulrah/Strategies', 'Magic', ofBank('late')).weapon, "Tumeken's shadow")).toMatchObject({ owned: true, price: null, tradeable: true });
+    // Without price data there is no price; that a version is traded is still known.
+    const zulrah = activity('Zulrah/Strategies');
+    const unpriced = recommendedSlots(contextFor(ofBank('mid'), { prices: null }), callFor(zulrah, variantNamed(zulrah, 'Magic')));
+    expect(altNamed(unpriced.weapon, "Tumeken's shadow")).toMatchObject({ price: null, tradeable: true });
+
+    // Of several traded versions the cheapest. "Trident of the Seas" names the partly charged
+    // staff (11907); the page also has the full one (886,746 and 868,530) and the "Uncharged
+    // trident" (41,758 and 39,101).
+    const trident = altNamed(slotsOf('Zulrah/Strategies', 'Magic (Diary kill)', ofBank('early')).weapon, 'Trident of the Seas');
+    expect(trident).toMatchObject({ owned: false, price: 40429.5, tradeable: true });
+    expect(trident.price).toBe(midPrice(prices()[11908]));
+
+    // An item of which no version is traded stays what it is: the Abyssal tentacle of K'ril
+    // Tsutsaroth "Melee", and the Salve amulet(ei) and Slayer helmet (i) of Vorkath.
+    const tentacle = altNamed(slotsOf("K'ril Tsutsaroth/Strategies", 'Melee', ofBank('mid')).weapon, 'Abyssal tentacle');
+    expect(tentacle).toMatchObject({ owned: false, price: null, tradeable: false });
+    expect(altNamed(slotsOf('Vorkath/Strategies', 'Ranged', ofBank('early')).neck, 'Salve amulet(ei)')).toMatchObject({ price: null, tradeable: false });
+    expect(altNamed(slotsOf('Vorkath/Strategies', 'Melee', ofBank('early')).head, 'Slayer helmet (i)')).toMatchObject({ price: null, tradeable: false });
+
+    // Over all golden pages: nothing is called untradeable while a version of its page has a price.
+    let charged = 0;
+    for (const title of GOLDEN) {
+      const anActivity = activity(title);
+      for (const variant of anActivity.variants.filter((entry) => entry.kind === 'table')) {
+        const slots = recommendedSlots(contextFor(ofBank('early')), callFor(anActivity, variant));
+        for (const alt of altsOf(Object.values(slots).flatMap((slot) => slot.rows))) {
+          if (alt.ref.kind !== 'item' || alt.owned) continue;
+          const page = index().row(alt.ref.id)?.page;
+          const traded = index().idsOfPage(page).filter((id) => index().isTradeable(id) === true && midPrice(prices()[id]) !== null);
+          if (traded.length === 0) continue;
+          expect(alt.price, `${variant.id}: ${alt.ref.wikiName}`).toBeGreaterThan(0);
+          expect(alt.tradeable, `${variant.id}: ${alt.ref.wikiName}`).toBe(true);
+          if (index().isTradeable(alt.ref.id) === false) charged += 1;
+        }
+      }
+    }
+    expect(charged).toBeGreaterThan(50);
+  });
+
   it('conditions carry their status', () => {
     const helmet = (task) => altNamed(slotsOf('Vorkath/Strategies', 'Melee', ofBank('mid'), task).head, 'Slayer helmet (i)');
 
