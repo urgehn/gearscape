@@ -93,6 +93,25 @@ describe('weaponFacts', () => {
     expect(ammoFits(equipment().find((entry) => entry.name === 'Rune arrow'), named('Bow of Faerdhinen')[0])).toBe(false);
   });
 
+  it('the Venator bow fires arrows', () => {
+    // It is not one of the bows that make their own. The wiki's gear tables write arrows for
+    // it wherever they name it: "Dragon arrow (if using a venator bow)" on Fortis Colosseum,
+    // "Any arrow (if using Venator bow)" at The Whisperer, Amethyst arrows in row 1 of "Ranged
+    // (Venator bow)" for Jellies. A blessing is written for the blowpipe beside it.
+    const VENATOR_BOW = 27610;
+    expect(row(VENATOR_BOW)).toMatchObject({ name: 'Venator bow', category: 'Bow' });
+    expect(weaponFacts(row(VENATOR_BOW))).toEqual({ cls: 'ranged', twoHanded: true, takes: 'arrow' });
+    for (const entry of equipment().filter((each) => each.name === 'Venator bow')) expect(weaponFacts(entry).takes, entry.version).toBe('arrow');
+    expect(ammoFits(equipment().find((entry) => entry.name === 'Dragon arrow'), row(VENATOR_BOW))).toBe(true);
+
+    const budget = activity('Fortis Colosseum/Strategies').variants.find((variant) => variant.label === 'Budget');
+    const ammo = budget.gear.slots.ammo.flatMap((cell) => cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts)));
+    expect(ammo.map((alt) => [alt.wikiName, alt.annotations])).toEqual([
+      ['Dragon arrow', ['if using a venator bow']],
+      ["Rada's blessing 4", ['if using a toxic blowpipe']],
+    ]);
+  });
+
   it('a staff is magic when its magic attack is at least a quarter of its best melee attack', () => {
     // Ancient staff: magic 15, crush 40. Iban's staff (u): magic 10, crush 40, which is exactly a quarter.
     expect(weaponFacts(row(ANCIENT_STAFF)).cls).toBe('magic');

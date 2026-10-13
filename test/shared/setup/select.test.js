@@ -630,6 +630,50 @@ describe('select', () => {
     expect(slots.ring.pick).toMatchObject({ name: 'Seers ring' });
   });
 
+  it('The Whisperer — the blessing is worn with a staff, and arrows with the Venator bow', () => {
+    // The ammunition list of the wiki's table, as the bucket holds its two cells: "Rada's
+    // blessing 4 / Any arrow (if using Venator bow)", then "God blessing / Rada's blessing 3 /
+    // Rada's blessing 2". The bracket speaks of the arrows: the blessing is the first choice
+    // for the staves of the weapon list, and the Venator bow of row 1 fires arrows.
+    const pictured = (name) => `<span class="plink-template">[[File:${name}.png|link=${name}]]</span>[[${name}]]`;
+    const ammo = [
+      `${pictured("Rada's blessing 4")} / <br>Any [[arrow]] (if using Venator bow)`,
+      `${pictured('God blessing')} / ${pictured("Rada's blessing 3")} / ${pictured("Rada's blessing 2")}`,
+    ];
+    const table = weaponListActivity('The Whisperer/Strategies', undefined, { ammo });
+    const [first] = altsOf(table.variants[0].gear.slots.ammo);
+    expect(first).toMatchObject({ wikiName: "Rada's blessing 4", annotations: ['/ Any arrow (if using Venator bow)'] });
+    // What begins with a sign is the rest of the cell: it is shown, and is no condition.
+    expect(first.conditions).toEqual([{ t: 'text', source: 'annotation', text: '/ Any arrow (if using Venator bow)' }]);
+    const [RADAS_BLESSING_4] = index().equipmentIdsOfName("Rada's blessing 4");
+    const [VENATOR_BOW, TUMEKENS_SHADOW] = [27610, 27275];
+
+    // The late bank wears Tumeken's shadow and holds the blessing: the wiki's first choice.
+    const late = select(table, ofBank('late')).slots;
+    expect(late.weapon.pick).toMatchObject({ ownedId: TUMEKENS_SHADOW, wikiRow: 1 });
+    expect(late.ammo.pick).toMatchObject({ ownedId: RADAS_BLESSING_4, wikiRow: 1 });
+    expect(late.ammo.reason).toEqual(reason('WIKI_TOP'));
+    expect(late.ammo.details).toContainEqual(reason('NOTE_WIKI', { text: '/ Any arrow (if using Venator bow)' }));
+    // The mid bank, a trident in hand: the blessing of row 1 is not found, and that is all
+    // that is said of it. Its Holy blessing is a God blessing of row 2.
+    const mid = select(table, ofBank('mid')).slots.ammo;
+    expect(skips(mid)).toEqual([["Rada's blessing 4", 'NOT_FOUND']]);
+    expect(mid.pick).toMatchObject({ ownedId: HOLY_BLESSING, wikiRow: 2 });
+
+    // With the Venator bow and no staff: the bow is a weapon of row 1, and it fires arrows
+    // (Fortis Colosseum: "Dragon arrow (if using a venator bow)"). The blessing gives way
+    // without a word; the arrows the wiki leaves open ("any arrow") are the best found.
+    const bow = select(table, holding([VENATOR_BOW, RADAS_BLESSING_4, { id: DRAGON_ARROW, qty: 500 }])).slots;
+    expect(index().equipmentFor(VENATOR_BOW)).toMatchObject({ name: 'Venator bow', category: 'Bow' });
+    expect(bow.weapon.pick).toMatchObject({ ownedId: VENATOR_BOW, wikiRow: 1 });
+    expect(bow.ammo.pick).toMatchObject({ ownedId: DRAGON_ARROW, wikiRow: null });
+    expect(bow.ammo.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged strength', value: 60 }));
+    expect(bow.ammo.warnings).toEqual([reason('AMMO_TIER_UNVERIFIED', { ammo: 'Dragon arrow', weapon: 'Venator bow' })]);
+    expect(bow.ammo.skipped).toEqual([]);
+    // Without arrows in the bank the slot is empty; the blessing is no ammunition for a bow.
+    expect(select(table, holding([VENATOR_BOW, RADAS_BLESSING_4])).slots.ammo).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'noneFound' }) });
+  });
+
   it('a label that names a class restricts the fill only while a weapon of that class is found', () => {
     // Row 1 names a staff and a bow as equals: the table has no class of its own.
     const rows = { weapon: ["Tumeken's shadow / Twisted bow"] };

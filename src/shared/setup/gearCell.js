@@ -146,6 +146,14 @@ function standsLikeItem(textBefore) {
   return /[/,]/.test(signs) || !signs.includes(BREAK);
 }
 
+// Whether the running text behind an item has begun another alternative that is no item: a
+// sign that separates, and words behind it ("/ Any arrow"). A remark in brackets that follows
+// speaks of those words ("/ Any arrow (if using Venator bow)"), not of the item before them.
+function beginsOtherAlternative(running) {
+  const text = running.replaceAll(BREAK, ' ').trimStart();
+  return /^[/+&>]/.test(text) && hasWord(text);
+}
+
 const newAlt = (wikiName, file) => ({ wikiName, file, annotations: [], marks: 0, notes: [] });
 
 // cellHtml: one cell of the bucket.
@@ -190,7 +198,11 @@ export function parseBucketCell(cellHtml) {
       owner.marks += countNotes(piece[0]);
 
       if (piece[2] === undefined) {
-        if (piece[0] !== NOTE) say(piece[1] ?? piece[0]);
+        if (piece[0] === NOTE) continue;
+        // A bracket behind words that are another alternative stays with those words. Its
+        // footnote was counted above and is not kept twice.
+        if (piece[1] !== undefined && beginsOtherAlternative(running)) running += piece[0].replaceAll(NOTE, '');
+        else say(piece[1] ?? piece[0]);
         continue;
       }
       const link = behind.links[Number(piece[2])];

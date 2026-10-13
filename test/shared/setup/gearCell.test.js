@@ -258,6 +258,29 @@ describe('gearCell', () => {
     expect(altOf(after, 'A')).toMatchObject({ annotations: ['on stab', 'or better'], marks: 2 });
   });
 
+  it('a remark in brackets behind words that begin another alternative belongs to those words', () => {
+    // The Whisperer, ammo row 1, as the bucket holds it: "Rada's blessing 4 / Any arrow (if
+    // using Venator bow)". "Any arrow" is no item; the bracket says when the arrows are worn,
+    // not when the blessing is.
+    const whisperer = parseBucketCell(`${plink("Rada's blessing 4")} / <br>Any [[arrow]] (if using Venator bow)`);
+    expect(names(whisperer)).toEqual([[["Rada's blessing 4"]]]);
+    expect(altOf(whisperer, "Rada's blessing 4").annotations).toEqual(['/ Any arrow (if using Venator bow)']);
+
+    // A bracket that stands behind the item itself is a remark on the item, as before.
+    const own = parseBucketCell(`${item('A')} (on stab) / Any other sword (if cheaper)`);
+    expect(altOf(own, 'A').annotations).toEqual(['on stab', '/ Any other sword (if cheaper)']);
+    // Only a sign begins another alternative. "or better" is a word about the item, and the
+    // bracket behind it too.
+    expect(altOf(parseBucketCell(`${item('A')} or better (on stab)`), 'A').annotations).toEqual(['on stab', 'or better']);
+    // Between two items the signs at the ends of the words are the separators and are cut
+    // off; the bracket stays with the words it follows.
+    const between = parseBucketCell(`${item('A')} / any other sword (if cheaper) / ${item('B')}`);
+    expect(names(between)).toEqual([[['A', 'B']]]);
+    expect(alts(between).map((alt) => alt.annotations)).toEqual([['any other sword (if cheaper)'], []]);
+    // A footnote placeholder inside such a bracket is still counted for the item.
+    expect(altOf(parseBucketCell(`${item('A')} / Any arrow (cheap${MARK})`), 'A')).toMatchObject({ annotations: ['/ Any arrow (cheap)'], marks: 1 });
+  });
+
   it('words between two items are a remark on the first and separate nothing', () => {
     const cell = parseBucketCell(`${item('Toxic blowpipe')} using ${item('Amethyst dart')} or better / ${item('Dragon dart')}`);
 
