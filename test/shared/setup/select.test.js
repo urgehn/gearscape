@@ -1,0 +1,1115 @@
+// The slot walk of bank mode (amendment 8.3): which item of the synced bank is worn in each
+// slot, the one reason it was picked for, and why the items the wiki ranks above it were passed
+// over. Most rules run on gear tables written by hand, so that one test shows one rule; the
+// golden pages show the rules on real tables.
+import { describe, expect, it } from 'vitest';
+import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { selectSlots } from '../../../src/shared/setup/select.js';
+import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
+import {
+  GOLDEN,
+  accountWith,
+  activity,
+  activityEnv,
+  bank,
+  callFor,
+  conditionIndex,
+  contextFor,
+  index,
+  slayerCategories,
+  syntheticActivity,
+  variantNamed,
+} from './data.js';
+
+const ABYSSAL_WHIP = 4151;
+const GRANITE_MAUL = 4153;
+const DRAGON_SCIMITAR = 4587;
+const DHAROKS_HELM = 4716;
+const DHAROKS_GREATAXE = 4718;
+const DHAROKS_PLATEBODY = 4720;
+const DHAROKS_PLATELEGS = 4722;
+const KARILS_LEATHERTOP = 4736;
+const TORAGS_PLATEBODY = 4749;
+const KARILS_LEATHERTOP_BROKEN = 4944;
+const DRAGON_DAGGER_PP = 5698;
+const BERSERKER_RING = 6737;
+const VOID_KNIGHT_GLOVES = 8842;
+const RUNE_CROSSBOW = 9185;
+const RUBY_BOLTS_E = 9242;
+const DIAMOND_BOLTS_E = 9243;
+const FIGHTER_TORSO = 10551;
+const HELM_OF_NEITIZNOT = 10828;
+const BANDOS_CHESTPLATE = 11832;
+const DRAGON_ARROW = 11212;
+const TOXIC_BLOWPIPE_EMPTY = 12924;
+const TOXIC_BLOWPIPE = 12926;
+const DRAGON_DEFENDER = 12954;
+const DHAROKS_ARMOUR_SET = 12877;
+const SHAYZIEN_HELM_5 = 13379;
+const HOLY_BLESSING = 20220;
+const TWISTED_BOW = 20997;
+const CRYSTAL_HELM = 23971;
+const CRYSTAL_BODY = 23975;
+const CRYSTAL_LEGS = 23979;
+const BOW_OF_FAERDHINEN = 25865;
+const TORVA_FULL_HELM = 26382;
+// The Slayer helmet (i) of the mid and late banks is the copy imbued at Emir's Arena.
+const SLAYER_HELMET_I = 26674;
+const BLACK_DHIDE_BODY = 2503;
+const RUNE_PLATEBODY = 1127;
+const RUNE_KITESHIELD = 1201;
+const RUNE_ARROW = 892;
+const DRAGON_PLATELEGS = 4087;
+const KARILS_LEATHERSKIRT = 4738;
+const ZARYTE_VAMBRACES = 26235;
+
+// An account whose bank holds these: an id is one of the item, { id, qty } a stack.
+const holding = (held, more = {}) => contextFor(accountWith({
+  bank: held.map((entry) => (typeof entry === 'number' ? { id: entry, qty: 1 } : entry)),
+  ...more,
+}));
+const ofBank = (name) => contextFor(accountWith({ bank: bank(name) }));
+// The selection for the one variant of a table written by hand, or for a variant of a page.
+const select = (anActivity, ctx, task, variant = anActivity.variants[0]) =>
+  selectSlots(ctx, callFor(anActivity, variant, task), { explain: true });
+const codes = (reasons) => reasons.map((entry) => entry.code);
+const skips = (slot) => slot.skipped.map(({ ref, reason: why }) => [ref.wikiName, why.code]);
+const detail = (slot, code) => slot.details.find((entry) => entry.code === code);
+const altsOf = (cells) => (cells ?? []).flatMap((cell) => cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts)));
+// The lists a worn slot is picked from.
+const listsOf = (variant, slot) => (slot === 'weapon' ? ['weapon', 'twoHanded'] : [slot]).flatMap((list) => variant.gear.slots[list] ?? []);
+const tableVariants = (title) => activity(title).variants.filter((variant) => variant.kind === 'table');
+
+const ON_ZULRAH = { onTask: true, taskName: 'Zulrah' };
+const SLAYER_HELMET_PAGE = 'https://oldschool.runescape.wiki/w/Slayer_helmet';
+
+describe('select', () => {
+  it('a text ref is never a candidate', () => {
+    const table = syntheticActivity({ head: ['No such helm', 'Helm of Neitiznot'], special: ['No such weapon'] });
+    expect(table.variants[0].gear.slots.head[0].parts[0].tiers[0].alts[0].ref).toMatchObject({ kind: 'text', itemIds: [] });
+
+    const selection = select(table, holding([HELM_OF_NEITIZNOT]));
+    const { head } = selection.slots;
+
+    expect(head.pick).toMatchObject({ ownedId: HELM_OF_NEITIZNOT, wikiRow: 2, wikiTier: 1, rows: 2 });
+    // Nothing is said of a name that is no item: it was not looked for.
+    expect(head.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1 }));
+    expect(head.skipped).toEqual([]);
+    expect(selection.special).toEqual([]);
+  });
+
+  it('a wrong-slot ref is never a candidate', () => {
+    // A whip in a head list. The account holds it, and it is still not worn on the head.
+    const table = syntheticActivity({ head: ['Abyssal whip', 'Helm of Neitiznot'] });
+    expect(table.variants[0].gear.slots.head[0].parts[0].tiers[0].alts[0].ref).toMatchObject({ kind: 'item', slotOk: false });
+
+    const { head, weapon } = select(table, holding([ABYSSAL_WHIP, HELM_OF_NEITIZNOT])).slots;
+
+    expect(head.pick).toMatchObject({ ownedId: HELM_OF_NEITIZNOT, wikiRow: 2 });
+    expect(head.skipped).toEqual([]);
+    // The table has no weapon list; the whip is worn as what it is.
+    expect(weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: null });
+  });
+
+  it('the first found alternative by row, tier and written order is picked', () => {
+    const table = syntheticActivity({
+      body: ['Torva platebody / Bandos chestplate', "Fighter torso > Karil's leathertop / Black d'hide body", 'Rune platebody'],
+    });
+    const body = (...held) => select(table, holding(held)).slots.body;
+    const notFound = ['Torva platebody', 'Bandos chestplate'];
+
+    // Row 1: the second of two equal alternatives.
+    expect(body(BANDOS_CHESTPLATE, FIGHTER_TORSO)).toMatchObject({
+      pick: { ownedId: BANDOS_CHESTPLATE, name: 'Bandos chestplate', wikiRow: 1, wikiTier: 1, rows: 3 },
+      reason: reason('WIKI_TOP'),
+    });
+    // Row 2, first tier.
+    expect(body(FIGHTER_TORSO, KARILS_LEATHERTOP)).toMatchObject({
+      pick: { ownedId: FIGHTER_TORSO, wikiRow: 2, wikiTier: 1, rows: 3 },
+      reason: reason('WIKI_RANK', { row: 2, of: 3, tier: 1, betterNotFound: notFound }),
+    });
+    // Row 2, second tier: of its two alternatives the one written first.
+    expect(body(BLACK_DHIDE_BODY, KARILS_LEATHERTOP, RUNE_PLATEBODY).pick).toMatchObject({ ownedId: KARILS_LEATHERTOP, wikiRow: 2, wikiTier: 2 });
+    const second = body(BLACK_DHIDE_BODY, RUNE_PLATEBODY);
+    expect(second.pick).toMatchObject({ ownedId: BLACK_DHIDE_BODY, wikiRow: 2, wikiTier: 2, rows: 3 });
+    expect(second.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 3, tier: 2, betterNotFound: notFound }));
+    expect(reasonSentence(second.reason)).toBe(
+      'Wiki choice 2 of 3 for this slot. Not found in your synced bank: Torva platebody, Bandos chestplate.' +
+      ' It is preference 2 within that row.',
+    );
+    // Row 3.
+    expect(body(RUNE_PLATEBODY)).toMatchObject({
+      pick: { ownedId: RUNE_PLATEBODY, wikiRow: 3, wikiTier: 1, rows: 3 },
+      reason: reason('WIKI_RANK', { row: 3, of: 3, tier: 1, betterNotFound: notFound }),
+    });
+  });
+
+  it('WIKI_RANK names at most two better items that were not found', () => {
+    const table = syntheticActivity({
+      head: ['Torva full helm', 'Rune full helm', "Ahrim's hood", 'Proselyte sallet', 'Helm of Neitiznot'],
+    });
+
+    const plain = select(table, holding([HELM_OF_NEITIZNOT])).slots.head;
+    expect(plain.reason).toEqual(reason('WIKI_RANK', { row: 5, of: 5, tier: 1, betterNotFound: ['Torva full helm', 'Rune full helm'] }));
+
+    // Only what was not found is named there. The helm the account marked is in the bank.
+    const marked = select(table, holding([TORVA_FULL_HELM, HELM_OF_NEITIZNOT], { manual: { unusable: [TORVA_FULL_HELM] } })).slots.head;
+    expect(skips(marked)).toEqual([
+      ['Torva full helm', 'SKIP_MARKED_UNUSABLE'],
+      ['Rune full helm', 'NOT_FOUND'],
+      ["Ahrim's hood", 'NOT_FOUND'],
+    ]);
+    expect(marked.reason.params.betterNotFound).toEqual(['Rune full helm', "Ahrim's hood"]);
+  });
+
+  it('skipped holds at most three', () => {
+    const table = syntheticActivity({
+      head: ['Torva full helm', 'Rune full helm', "Ahrim's hood", 'Proselyte sallet', 'Helm of Neitiznot'],
+    });
+    const { head } = select(table, holding([HELM_OF_NEITIZNOT])).slots;
+
+    // Four items stand above the pick; the first three are kept, each with its sentence.
+    expect(head.skipped).toEqual([
+      { ref: { wikiName: 'Torva full helm', kind: 'item', id: TORVA_FULL_HELM, image: index().imageOf(TORVA_FULL_HELM) }, reason: reason('NOT_FOUND', { item: 'Torva full helm' }) },
+      { ref: { wikiName: 'Rune full helm', kind: 'item', id: 1163, image: index().imageOf(1163) }, reason: reason('NOT_FOUND', { item: 'Rune full helm' }) },
+      { ref: { wikiName: "Ahrim's hood", kind: 'item', id: 4708, image: index().imageOf(4708) }, reason: reason('NOT_FOUND', { item: "Ahrim's hood" }) },
+    ]);
+    expect(index().imageOf(TORVA_FULL_HELM)).toEqual(expect.any(String));
+    // Also when nothing of the list is found.
+    expect(select(table, holding([])).slots.head.skipped).toHaveLength(3);
+  });
+
+  it('a marked item is passed over with SKIP_MARKED_UNUSABLE', () => {
+    const table = syntheticActivity({ weapon: ['Abyssal whip', 'Dragon scimitar'] });
+    const marked = { manual: { unusable: [ABYSSAL_WHIP] } };
+
+    const { weapon } = select(table, holding([ABYSSAL_WHIP, DRAGON_SCIMITAR], marked)).slots;
+    expect(weapon.pick).toMatchObject({ ownedId: DRAGON_SCIMITAR, wikiRow: 2 });
+    expect(weapon.skipped).toEqual([{ ref: expect.objectContaining({ wikiName: 'Abyssal whip' }), reason: reason('SKIP_MARKED_UNUSABLE', { item: 'Abyssal whip' }) }]);
+    // The mark is no "not found".
+    expect(weapon.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1 }));
+
+    // And the marked item does not come back as a fill.
+    const alone = select(table, holding([ABYSSAL_WHIP], marked)).slots.weapon;
+    expect(alone.pick).toBeNull();
+    expect(alone.reason).toEqual(reason('KEEP_EMPTY', { why: 'noneFound' }));
+    const unlisted = select(syntheticActivity({ head: ['Helm of Neitiznot'] }), holding([ABYSSAL_WHIP], marked)).slots.weapon;
+    expect(unlisted.pick).toBeNull();
+  });
+
+  it('a broken copy is passed over with SKIP_BROKEN', () => {
+    // 4944 is Karil's leathertop with the version "0".
+    expect(index().versionClass(KARILS_LEATHERTOP_BROKEN)).toBe('broken');
+    const table = syntheticActivity({ body: ["Karil's leathertop"] });
+
+    const { body } = select(table, holding([KARILS_LEATHERTOP_BROKEN])).slots;
+    expect(body.pick).toBeNull();
+    expect(body.skipped).toEqual([{ ref: expect.objectContaining({ wikiName: "Karil's leathertop" }), reason: reason('SKIP_BROKEN', { item: "Karil's leathertop" }) }]);
+    expect(body.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
+
+    // A whole copy next to the broken one is the one that counts.
+    const both = select(table, holding([KARILS_LEATHERTOP_BROKEN, KARILS_LEATHERTOP])).slots.body;
+    expect(both.pick).toMatchObject({ ownedId: KARILS_LEATHERTOP, ownedVariant: 'usable' });
+  });
+
+  it('an uncharged pick carries VARIANT_UNCHARGED', () => {
+    const table = syntheticActivity({ weapon: ['Toxic blowpipe'] });
+
+    const { weapon } = select(table, holding([TOXIC_BLOWPIPE_EMPTY])).slots;
+    expect(weapon.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE_EMPTY, ownedVariant: 'uncharged', name: 'Toxic blowpipe (empty)' });
+    expect(weapon.reason).toEqual(reason('WIKI_TOP'));
+    expect(weapon.warnings).toEqual([reason('VARIANT_UNCHARGED', { item: 'Toxic blowpipe (empty)', version: 'Empty' })]);
+
+    // The charged one carries no warning, and is the one picked when both are held.
+    const both = select(table, holding([TOXIC_BLOWPIPE_EMPTY, TOXIC_BLOWPIPE])).slots.weapon;
+    expect(both.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE, ownedVariant: 'usable' });
+    expect(both.warnings).toEqual([]);
+  });
+
+  it('a degraded pick carries VARIANT_DEGRADED', () => {
+    // 4940 is Karil's leathertop with 100 charges left.
+    const { body } = select(syntheticActivity({ body: ["Karil's leathertop"] }), holding([4940])).slots;
+
+    expect(body.pick).toMatchObject({ ownedId: 4940, ownedVariant: 'degraded' });
+    expect(body.warnings).toEqual([reason('VARIANT_DEGRADED', { item: index().nameOf(4940), version: '100' })]);
+  });
+
+  it('a group pick names the found member', () => {
+    const table = syntheticActivity({ weapon: ['Abyssal whip'], ammo: ['God blessing'] });
+
+    const { ammo } = select(table, holding([ABYSSAL_WHIP, HOLY_BLESSING])).slots;
+    expect(ammo.pick).toMatchObject({ ownedId: HOLY_BLESSING, itemId: HOLY_BLESSING, name: 'Holy blessing', wikiRow: 1, wikiTier: 1, rows: 1 });
+    expect(ammo.reason).toEqual(reason('WIKI_TOP'));
+    expect(ammo.details).toEqual([reason('WIKI_EQUIVALENT', { ownedName: 'Holy blessing', wikiName: 'God blessing' })]);
+  });
+
+  it('a pick found through a set item says so', () => {
+    // 12877 is Dharok's armour set, the Grand Exchange item that holds the four pieces.
+    const table = syntheticActivity({
+      weapon: ["Dharok's greataxe"],
+      head: ["Dharok's helm"],
+      body: ["Dharok's platebody"],
+      legs: ["Dharok's platelegs"],
+    });
+    const selection = select(table, holding([DHAROKS_ARMOUR_SET]));
+    const { head, weapon, shield } = selection.slots;
+
+    // The set is complete and nothing else is found: with it four slots are filled from the list.
+    expect(selection.usedSets).toEqual(['dharok']);
+    expect(head.pick).toMatchObject({ ownedId: DHAROKS_HELM, name: "Dharok's helm", wikiRow: 1 });
+    expect(head.reason).toEqual(reason('SET_PIECE', { set: 'Dharok' }));
+    expect(head.details).toEqual([reason('WIKI_EQUIVALENT', { ownedName: "Dharok's armour set", wikiName: "Dharok's helm" })]);
+    expect(weapon.pick).toMatchObject({ ownedId: DHAROKS_GREATAXE });
+    expect(weapon.reason).toEqual(reason('SET_PIECE', { set: 'Dharok' }));
+    expect(shield.reason).toEqual(reason('KEEP_EMPTY', { why: 'twoHanded', weapon: "Dharok's greataxe" }));
+  });
+
+  it('Zulrah off task skips the Slayer helmet (i) in row 1 and picks it on a Zulrah task', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const ctx = ofBank('mid');
+
+    // Row 1 of the head list in the three tabs that list it.
+    for (const label of ['Magic', 'Ranged', 'Melee']) {
+      const variant = variantNamed(zulrah, label);
+      const offTask = select(zulrah, ctx, { onTask: false }, variant).slots.head;
+      const onTask = select(zulrah, ctx, ON_ZULRAH, variant).slots.head;
+
+      expect(offTask.skipped[0], label).toEqual({
+        ref: { wikiName: 'Slayer helmet (i)', kind: 'item', id: 11865, image: index().imageOf(11865) },
+        reason: reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'none' }),
+      });
+      expect(offTask.pick, label).not.toBeNull();
+      expect(conditionIndex().isTaskHeadgear(offTask.pick.ownedId), label).toBe(false);
+
+      expect(onTask.pick, label).toMatchObject({ ownedId: SLAYER_HELMET_I, name: 'Slayer helmet (i)', wikiRow: 1, wikiTier: 1 });
+      expect(onTask.reason, label).toEqual(reason('WIKI_TOP'));
+      expect(onTask.skipped, label).toEqual([]);
+    }
+    // Off task the Magic tab wears the hood of row 3 instead.
+    expect(select(zulrah, ctx, { onTask: false }, variantNamed(zulrah, 'Magic')).slots.head.pick).toMatchObject({ name: "Ahrim's hood", wikiRow: 3 });
+    // With another task the sentence names it.
+    const other = select(zulrah, ctx, { onTask: false, taskName: 'Abyssal demons' }, variantNamed(zulrah, 'Ranged')).slots.head;
+    expect(other.skipped[0].reason).toEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'other', task: 'Abyssal demons' }));
+  });
+
+  it('an unknown task skips task headgear with state unknown', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const { head } = select(zulrah, ofBank('mid'), { onTask: 'unknown' }, variantNamed(zulrah, 'Ranged')).slots;
+
+    expect(head.skipped[0].reason).toEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'unknown' }));
+    expect(reasonSentence(head.skipped[0].reason)).toBe('Slayer helmet (i): only works on a matching Slayer task. Your task is not known.');
+    expect(head.pick?.ownedId).not.toBe(SLAYER_HELMET_I);
+  });
+
+  it('a failed condition is said before "not found"', () => {
+    // The early bank holds no Slayer helmet. Off task that is not what keeps it off the head.
+    const zulrah = activity('Zulrah/Strategies');
+    const ctx = ofBank('early');
+    expect(ctx.ownership.find({ itemIds: [11865, SLAYER_HELMET_I] })).toBeNull();
+
+    for (const label of ['Magic', 'Ranged', 'Melee']) {
+      const { head } = select(zulrah, ctx, { onTask: false }, variantNamed(zulrah, label)).slots;
+
+      expect(head.skipped[0].reason, label).toEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'none' }));
+      const saidOfHelmet = head.skipped.filter((entry) => entry.ref.wikiName === 'Slayer helmet (i)').map((entry) => entry.reason.code);
+      expect(saidOfHelmet, label).toEqual(['SKIP_NOT_ON_TASK']);
+      expect(head.reason.params.betterNotFound ?? [], label).not.toContain('Slayer helmet (i)');
+    }
+    // On task the helmet is looked for, and then it is not found.
+    const onTask = select(zulrah, ctx, ON_ZULRAH, variantNamed(zulrah, 'Ranged')).slots.head;
+    expect(onTask.skipped[0].reason).toEqual(reason('NOT_FOUND', { item: 'Slayer helmet (i)' }));
+  });
+
+  it("a note that names another task's category skips the item", () => {
+    // The monster slice has no Wyrms; the note must name a category the monster data has.
+    const env = { ...activityEnv(), categories: [...slayerCategories(), 'Wyrms'] };
+    const table = syntheticActivity({ head: ['Slayer helmet (i) [Only on a Wyrm slayer task]', 'Helm of Neitiznot'] }, {}, env);
+    expect(table.variants[0].gear.slots.head[0].parts[0].tiers[0].alts[0].conditions).toEqual([
+      { t: 'onTask', category: 'Wyrms', source: 'footnote', text: 'Only on a Wyrm slayer task' },
+    ]);
+    const ctx = holding([SLAYER_HELMET_I, HELM_OF_NEITIZNOT]);
+
+    const blueDragons = select(table, ctx, { onTask: true, category: 'Blue Dragons', taskName: 'Blue Dragons' }).slots.head;
+    expect(blueDragons.pick).toMatchObject({ ownedId: HELM_OF_NEITIZNOT, wikiRow: 2 });
+    expect(blueDragons.skipped[0].reason).toEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'other', task: 'Blue Dragons' }));
+
+    const wyrms = select(table, ctx, { onTask: true, category: 'Wyrms', taskName: 'Wyrms' }).slots.head;
+    expect(wyrms.pick).toMatchObject({ ownedId: SLAYER_HELMET_I, wikiRow: 1 });
+    expect(wyrms.details).toContainEqual(reason('NOTE_WIKI', { text: 'Only on a Wyrm slayer task' }));
+  });
+
+  it('a table condition without a note gives no SKIP_CONDITION', () => {
+    // Every SKIP_CONDITION and every NOTE_WIKI quotes a note or a remark the wiki wrote on the
+    // very item it stands on. A condition of the condition table has no words to quote.
+    let quoted = 0;
+    const contexts = { mid: ofBank('mid'), late: ofBank('late') };
+    for (const title of GOLDEN) {
+      for (const variant of tableVariants(title)) {
+        for (const bankName of ['mid', 'late']) {
+          const { slots } = select(activity(title), contexts[bankName], { onTask: false }, variant);
+          for (const slot of WORN_SLOTS) {
+            const alts = altsOf(listsOf(variant, slot));
+            const wordsOn = (wikiName) => alts
+              .filter((alt) => alt.ref.wikiName === wikiName)
+              .flatMap((alt) => [...alt.notes.map((note) => note.text), ...alt.annotations]);
+            const where = `${variant.id} ${slot} (${bankName})`;
+
+            for (const { ref, reason: why } of slots[slot].skipped) {
+              if (why.code !== 'SKIP_CONDITION') continue;
+              expect(wordsOn(ref.wikiName), where).toContain(why.params.text);
+              quoted += 1;
+            }
+            const notes = slots[slot].details.filter((entry) => entry.code === 'NOTE_WIKI');
+            if (notes.length === 0) continue;
+            const said = alts.flatMap((alt) => [...alt.notes.map((note) => note.text), ...alt.annotations]);
+            for (const note of notes) expect(said, where).toContain(note.params.text);
+            quoted += notes.length;
+          }
+        }
+      }
+    }
+    expect(quoted).toBeGreaterThan(20);
+
+    // The Salve amulet's condition (undead targets) comes from the table and has no note. Where
+    // it fails, the amulet is no candidate and no sentence is made for it.
+    // 26782 is the Salve amulet(ei) of the mid bank; Zulrah is not undead.
+    const atZulrah = { ...syntheticActivity({ weapon: ['Abyssal whip'] }), monsters: [{ name: 'Zulrah', page: 'Zulrah' }] };
+    const selection = select(atZulrah, holding([ABYSSAL_WHIP, 26782]));
+    expect(contextFor(accountWith({})).monstersOf(atZulrah).length).toBeGreaterThan(0);
+    expect(selection.slots.neck.pick).toBeNull();
+    expect(selection.slots.neck.skipped).toEqual([]);
+  });
+
+  it('a condition that cannot be judged keeps the item and shows the note', () => {
+    const text = 'Requires the Elite Kourend diary';
+    const table = syntheticActivity({ feet: [`Boots of stone [${text}]`, 'Dragon boots'] });
+    expect(table.variants[0].gear.slots.feet[0].parts[0].tiers[0].alts[0].conditions).toEqual([
+      { t: 'diary', area: 'Kourend & Kebos', tier: 'elite', source: 'footnote', text },
+    ]);
+    // 23037 are the Boots of stone, 11840 the Dragon boots.
+    const feet = (diaries) => select(table, holding([23037, 11840], { diaries })).slots.feet;
+    const kourend = (elite) => ({ 'Kourend & Kebos': { easy: true, medium: true, hard: true, elite } });
+
+    // No diary section: not known. The boots stay, and the wiki's own words are shown with them.
+    const unknown = feet(undefined);
+    expect(unknown.pick).toMatchObject({ ownedId: 23037, wikiRow: 1 });
+    expect(unknown.details).toEqual([reason('NOTE_WIKI', { text })]);
+    expect(feet(kourend(true)).pick).toMatchObject({ ownedId: 23037, wikiRow: 1 });
+    // Known not to hold: the note is quoted as the reason the boots are passed over.
+    const unmet = feet(kourend(false));
+    expect(unmet.pick).toMatchObject({ ownedId: 11840, wikiRow: 2 });
+    expect(unmet.skipped.map((entry) => entry.reason)).toEqual([reason('SKIP_CONDITION', { item: 'Boots of stone', text })]);
+  });
+
+  it('a two-handed pick empties the shield slot', () => {
+    const table = syntheticActivity({ weapon: ['Toxic blowpipe'], shield: ['Dragon defender'] });
+    const selection = select(table, holding([TOXIC_BLOWPIPE, DRAGON_DEFENDER]));
+
+    expect(selection.twoHanded).toBe(true);
+    expect(selection.slots.weapon.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE });
+    expect(selection.slots.shield).toEqual({
+      pick: null,
+      reason: reason('KEEP_EMPTY', { why: 'twoHanded', weapon: 'Toxic blowpipe' }),
+      details: [],
+      warnings: [],
+      skipped: [],
+      switches: [],
+      alternative: null,
+    });
+    // Also for a two-handed weapon that fills the slot, and for a shield no list names.
+    const filled = select(syntheticActivity({ shield: ['Dragon defender'] }), holding([GRANITE_MAUL, DRAGON_DEFENDER, RUNE_KITESHIELD]));
+    expect(filled.slots.weapon.pick).toMatchObject({ ownedId: GRANITE_MAUL, wikiRow: null });
+    expect(filled.slots.shield.reason).toEqual(reason('KEEP_EMPTY', { why: 'twoHanded', weapon: 'Granite maul' }));
+    expect(filled.twoHanded).toBe(true);
+  });
+
+  it('equal row — one-handed wins with a listed shield, two-handed without', () => {
+    // Parallel lists, as on One-defence pure: both weapons stand in row 1 of their list.
+    const table = syntheticActivity({ weapon: ['Abyssal whip'], twoHanded: ['Granite maul'], shield: ['Dragon defender'] });
+
+    const withShield = select(table, holding([ABYSSAL_WHIP, GRANITE_MAUL, DRAGON_DEFENDER])).slots;
+    expect(withShield.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 1 });
+    expect(withShield.weapon.reason).toEqual(reason('WIKI_TOP'));
+    expect(withShield.weapon.details).toEqual([reason('TWO_HANDED_CHOICE', { other: 'Granite maul', rule: 'shieldFound' })]);
+    expect(withShield.weapon.alternative).toEqual({
+      pick: expect.objectContaining({ ownedId: GRANITE_MAUL, name: 'Granite maul', wikiRow: 1, wikiTier: 1, rows: 1 }),
+      reason: reason('ALTERNATIVE', { item: 'Granite maul', kind: 'twoHanded', row: 1, of: 1 }),
+    });
+    expect(withShield.shield.pick).toMatchObject({ ownedId: DRAGON_DEFENDER });
+
+    // A shield the list does not name does not count: the rule speaks of a listed shield.
+    const without = select(table, holding([ABYSSAL_WHIP, GRANITE_MAUL, RUNE_KITESHIELD])).slots;
+    expect(without.weapon.pick).toMatchObject({ ownedId: GRANITE_MAUL, wikiRow: 1 });
+    expect(without.weapon.details).toEqual([reason('TWO_HANDED_CHOICE', { other: 'Abyssal whip', rule: 'noShieldFound' })]);
+    expect(without.weapon.alternative).toEqual({
+      pick: expect.objectContaining({ ownedId: ABYSSAL_WHIP, wikiRow: 1 }),
+      reason: reason('ALTERNATIVE', { item: 'Abyssal whip', kind: 'oneHanded', row: 1, of: 1 }),
+    });
+    expect(without.shield.reason).toEqual(reason('KEEP_EMPTY', { why: 'twoHanded', weapon: 'Granite maul' }));
+
+    // The same in one list that mixes the two kinds in one tier.
+    const mixed = syntheticActivity({ weapon: ['Granite maul / Abyssal whip'], shield: ['Dragon defender'] });
+    expect(select(mixed, holding([ABYSSAL_WHIP, GRANITE_MAUL, DRAGON_DEFENDER])).slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP });
+    expect(select(mixed, holding([ABYSSAL_WHIP, GRANITE_MAUL])).slots.weapon.pick).toMatchObject({ ownedId: GRANITE_MAUL });
+  });
+
+  it('the lower row wins between a one-handed and a two-handed weapon and the loser is the alternative', () => {
+    const table = syntheticActivity({ weapon: ['Granite maul', 'Abyssal whip'], shield: ['Dragon defender'] });
+    const { weapon, shield } = select(table, holding([ABYSSAL_WHIP, GRANITE_MAUL, DRAGON_DEFENDER])).slots;
+
+    // The shield does not decide here: the maul stands a row above the whip.
+    expect(weapon.pick).toMatchObject({ ownedId: GRANITE_MAUL, wikiRow: 1 });
+    expect(weapon.details).toEqual([]);
+    expect(weapon.alternative).toEqual({
+      pick: expect.objectContaining({ ownedId: ABYSSAL_WHIP, wikiRow: 2, rows: 2 }),
+      reason: reason('ALTERNATIVE', { item: 'Abyssal whip', kind: 'oneHanded', row: 2, of: 2 }),
+    });
+    expect(shield.pick).toBeNull();
+
+    const other = syntheticActivity({ weapon: ['Abyssal whip', 'Granite maul'] });
+    const turned = select(other, holding([ABYSSAL_WHIP, GRANITE_MAUL])).slots.weapon;
+    expect(turned.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 1 });
+    expect(turned.alternative.reason).toEqual(reason('ALTERNATIVE', { item: 'Granite maul', kind: 'twoHanded', row: 2, of: 2 }));
+    // One kind only: nothing lost, no alternative.
+    expect(select(other, holding([ABYSSAL_WHIP])).slots.weapon.alternative).toBeNull();
+  });
+
+  it('the label hint passes a better weapon over with SKIP_LABEL and offers it as the alternative', () => {
+    const table = syntheticActivity({ weapon: ['Toxic blowpipe', 'Rune crossbow'] }, { style: 'Ranged (crossbow)' });
+    const selection = select(table, holding([TOXIC_BLOWPIPE, RUNE_CROSSBOW]));
+    const { weapon } = selection.slots;
+
+    expect(weapon.pick).toMatchObject({ ownedId: RUNE_CROSSBOW, wikiRow: 2 });
+    expect(weapon.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1 }));
+    expect(weapon.skipped).toEqual([{
+      ref: expect.objectContaining({ wikiName: 'Toxic blowpipe' }),
+      reason: reason('SKIP_LABEL', { item: 'Toxic blowpipe', label: 'Ranged (crossbow)' }),
+    }]);
+    expect(weapon.alternative).toEqual({
+      pick: expect.objectContaining({ ownedId: TOXIC_BLOWPIPE, wikiRow: 1, rows: 2 }),
+      reason: reason('ALTERNATIVE', { item: 'Toxic blowpipe', kind: 'notLabel', row: 1, of: 2 }),
+    });
+    expect(selection.notes).toEqual([]);
+    // The crossbow is worn with a shield hand free.
+    expect(selection.twoHanded).toBe(false);
+  });
+
+  it('LABEL_MISMATCH drops the hint', () => {
+    const table = syntheticActivity({ weapon: ['Toxic blowpipe', 'Rune crossbow'] }, { style: 'Ranged (crossbow)' });
+    // A whip is no crossbow either, and no ranged weapon: it changes nothing.
+    const selection = select(table, holding([TOXIC_BLOWPIPE, ABYSSAL_WHIP]));
+    const { weapon } = selection.slots;
+
+    expect(weapon.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE, wikiRow: 1 });
+    expect(weapon.reason).toEqual(reason('WIKI_TOP'));
+    expect(weapon.skipped).toEqual([]);
+    expect(weapon.alternative).toBeNull();
+    expect(selection.notes).toEqual([reason('LABEL_MISMATCH', { label: 'Ranged (crossbow)' })]);
+
+    // A crossbow the list does not name is what the label asks for: it fills the slot, the
+    // hint stays, and the blowpipe is the alternative.
+    const filled = select(table, holding([TOXIC_BLOWPIPE, 21902]));
+    expect(filled.slots.weapon.pick).toMatchObject({ ownedId: 21902, name: 'Dragon crossbow', wikiRow: null });
+    expect(filled.slots.weapon.reason.code).toBe('FILL_STAT');
+    expect(filled.slots.weapon.alternative.reason).toEqual(reason('ALTERNATIVE', { item: 'Toxic blowpipe', kind: 'notLabel', row: 1, of: 2 }));
+    expect(filled.notes).toEqual([]);
+  });
+
+  it('no listed weapon gives a FILL_STAT weapon with OTHER_CANDIDATES', () => {
+    // A melee table that names none of the mid bank's weapons. Its melee weapons compete, less
+    // the greataxe of the Dharok set, which is not worn without its set: whip, scimitar, dagger,
+    // maul, in the order of fill.test.js. The whip stands above the scimitar on 17 lists.
+    const table = syntheticActivity({ weapon: ['Emberlight'] });
+    expect(table.variants[0].combatClass).toBe('melee');
+    const selection = select(table, ofBank('mid'));
+    const { weapon } = selection.slots;
+
+    expect(weapon.pick).toEqual({
+      itemId: ABYSSAL_WHIP,
+      name: 'Abyssal whip',
+      image: index().imageOf(ABYSSAL_WHIP),
+      ownedId: ABYSSAL_WHIP,
+      ownedVariant: 'usable',
+      wikiRow: null,
+      wikiTier: null,
+      rows: null,
+    });
+    expect(weapon.reason).toEqual(reason('FILL_STAT', { basis: 'wikiOrder', other: 'Dragon scimitar', lists: 17 }));
+    expect(weapon.details).toEqual([reason('OTHER_CANDIDATES', { items: ['Dragon scimitar', 'Dragon dagger'] })]);
+    expect(weapon.skipped).toEqual([{ ref: expect.objectContaining({ wikiName: 'Emberlight' }), reason: reason('NOT_FOUND', { item: 'Emberlight' }) }]);
+    expect(selection.weaponFill).toBe(true);
+    expect(selection.weaponRow).toBeNull();
+
+    // One candidate: by the index, and no others to name.
+    const alone = select(table, holding([DRAGON_DAGGER_PP])).slots.weapon;
+    expect(alone.pick).toMatchObject({ ownedId: DRAGON_DAGGER_PP, name: 'Dragon dagger(p++)' });
+    expect(alone.reason).toMatchObject({ code: 'FILL_STAT', params: { basis: 'index', cls: 'melee' } });
+    expect(alone.details).toEqual([]);
+    // A ranged table lets no melee weapon fill the slot, and a table of no class every weapon.
+    expect(select(syntheticActivity({ weapon: ['Twisted bow'] }), holding([ABYSSAL_WHIP])).slots.weapon.pick).toBeNull();
+    expect(select(syntheticActivity({ head: ['Helm of Neitiznot'] }), holding([ABYSSAL_WHIP])).slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP });
+  });
+
+  it("a fill is never an item of the slot's wiki list", () => {
+    const table = syntheticActivity({ weapon: ['Abyssal whip'], body: ["Karil's leathertop {only if using a crossbow}"] });
+    const top = table.variants[0].gear.slots.body[0].parts[0].tiers[0].alts[0];
+    expect(top.conditions).toEqual([{ t: 'withWeapon', category: ['Crossbow'], source: 'annotation', text: 'only if using a crossbow' }]);
+
+    const said = reason('SKIP_CONDITION', { item: "Karil's leathertop", text: 'only if using a crossbow' });
+    expect(reasonSentence(said)).toBe(
+      "Karil's leathertop: the wiki lists it with the note \u201conly if using a crossbow\u201d, which does not apply to this setup.",
+    );
+    // The leathertop is the only body the account holds: the slot stays empty.
+    const alone = select(table, holding([ABYSSAL_WHIP, KARILS_LEATHERTOP])).slots.body;
+    expect(alone.skipped).toEqual([{ ref: expect.objectContaining({ wikiName: "Karil's leathertop" }), reason: said }]);
+    expect(alone.pick).toBeNull();
+    expect(alone.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
+    // With another body the fill is that one.
+    const other = select(table, holding([ABYSSAL_WHIP, KARILS_LEATHERTOP, RUNE_PLATEBODY])).slots.body;
+    expect(other.pick).toMatchObject({ ownedId: RUNE_PLATEBODY, wikiRow: null });
+    expect(other.reason.code).toBe('FILL_STAT');
+    // With a crossbow the note applies and the leathertop is the wiki's pick.
+    const crossbow = syntheticActivity({ weapon: ['Rune crossbow'], body: ["Karil's leathertop {only if using a crossbow}"] });
+    expect(select(crossbow, holding([RUNE_CROSSBOW, KARILS_LEATHERTOP])).slots.body.pick).toMatchObject({ ownedId: KARILS_LEATHERTOP, wikiRow: 1 });
+
+    // The same for a weapon. The wiki lists the bow with the note of the crystal set; without
+    // the armour it is passed over, and it does not come back as the best ranged weapon found.
+    const bows = syntheticActivity({ weapon: ['Twisted bow', 'Bow of Faerdhinen [With full crystal armour and Bow of Faerdhinen]'] });
+    const { weapon } = select(bows, holding([BOW_OF_FAERDHINEN])).slots;
+    expect(skips(weapon)).toEqual([['Twisted bow', 'NOT_FOUND'], ['Bow of Faerdhinen', 'SKIP_CONDITION']]);
+    expect(weapon.skipped[1].reason.params.text).toBe('With full crystal armour and Bow of Faerdhinen');
+    expect(weapon.pick).toBeNull();
+    expect(weapon.reason).toEqual(reason('KEEP_EMPTY', { why: 'noneFound' }));
+    // A bow the list does not name fills the slot.
+    expect(select(bows, holding([BOW_OF_FAERDHINEN, 12788])).slots.weapon.pick).toMatchObject({ ownedId: 12788, wikiRow: null });
+  });
+
+  it('a piece of a set that is off is never a fill', () => {
+    // The late bank holds the whole Void set. The table lists its top below the Masori body and
+    // has no hands list, so the set cannot be worn from the wiki's lists and stays off.
+    const ranged = syntheticActivity({ weapon: ['Twisted bow'], body: ['Masori body (f)', 'Elite void top'] });
+    const late = select(ranged, ofBank('late'));
+
+    expect(late.usedSets).toEqual([]);
+    expect(late.slots.body.pick).toMatchObject({ name: 'Masori body (f)', wikiRow: 1 });
+    // Of the gloves the bank holds, the Zaryte vambraces have the highest ranged strength (2).
+    expect(late.slots.hands.pick).toMatchObject({ ownedId: ZARYTE_VAMBRACES, wikiRow: null });
+    expect(late.slots.hands.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged strength', value: 2 }));
+    for (const slot of WORN_SLOTS) expect(conditionIndex().setOf(late.slots[slot].pick?.ownedId ?? 0), slot).toBeNull();
+    // With nothing but the set in the bank the slots stay empty.
+    const onlyVoid = select(ranged, holding([VOID_KNIGHT_GLOVES, 13072, 13073, 11664, TWISTED_BOW]));
+    expect(onlyVoid.slots.hands.pick).toBeNull();
+    expect(onlyVoid.slots.hands.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
+    expect(onlyVoid.slots.head.pick).toBeNull();
+    expect(onlyVoid.slots.legs.pick).toBeNull();
+    expect(onlyVoid.slots.body.pick).toBeNull();
+
+    // The edge bank holds three of the five tier-5 Shayzien pieces, and no other helm it may wear.
+    const noHead = syntheticActivity({ weapon: ['Abyssal whip'], body: ['Rune platebody'] });
+    const edge = select(noHead, ofBank('edge'));
+    expect(ofBank('edge').ownership.qty(SHAYZIEN_HELM_5)).toBe(1);
+    expect(edge.slots.head.pick).toBeNull();
+    expect(edge.slots.head.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
+    expect(edge.slots.legs.pick).toBeNull();
+    expect(edge.slots.body.pick).toBeNull();
+  });
+
+  it('the row and "of" of a weapon reason are those of its own list', () => {
+    // Three one-handed rows and five two-handed rows. The maul stands in row 2 of its list and
+    // the scimitar in row 3 of the other: the maul wins, and each is counted in its own list.
+    const table = syntheticActivity({
+      weapon: ['Emberlight', "Osmumten's fang", 'Dragon scimitar'],
+      twoHanded: ['Scythe of Vitur', 'Granite maul', 'Twisted bow', 'Toxic blowpipe', 'Rune 2h sword'],
+    });
+    const selection = select(table, holding([DRAGON_SCIMITAR, GRANITE_MAUL]));
+    const { weapon } = selection.slots;
+
+    expect(weapon.pick).toMatchObject({ ownedId: GRANITE_MAUL, wikiRow: 2, wikiTier: 1, rows: 5 });
+    // The two rows above it, in the merged order: Emberlight and the Scythe of row 1.
+    expect(weapon.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 5, tier: 1, betterNotFound: ['Emberlight', 'Scythe of Vitur'] }));
+    expect(skips(weapon)).toEqual([['Emberlight', 'NOT_FOUND'], ['Scythe of Vitur', 'NOT_FOUND'], ["Osmumten's fang", 'NOT_FOUND']]);
+    expect(weapon.alternative).toEqual({
+      pick: expect.objectContaining({ ownedId: DRAGON_SCIMITAR, wikiRow: 3, rows: 3 }),
+      reason: reason('ALTERNATIVE', { item: 'Dragon scimitar', kind: 'oneHanded', row: 3, of: 3 }),
+    });
+    expect(selection.weaponRow).toBe(2);
+    expect(selection.weaponFill).toBe(false);
+
+    // A two-handed pick from row 4 of the five.
+    const low = select(table, holding([TOXIC_BLOWPIPE])).slots.weapon;
+    expect(low.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE, wikiRow: 4, rows: 5 });
+    expect(low.reason).toMatchObject({ code: 'WIKI_RANK', params: { row: 4, of: 5 } });
+    // Ammunition names the weapon's list too: here there is no ammo list.
+    expect(low.alternative).toBeNull();
+  });
+
+  it("the pick names the held id and the page's display id", () => {
+    // The page "Toxic blowpipe" is shown by its charged version, 12926.
+    expect(index().displayId('Toxic blowpipe')).toBe(TOXIC_BLOWPIPE);
+    const listed = select(syntheticActivity({ weapon: ['Toxic blowpipe'] }), holding([TOXIC_BLOWPIPE_EMPTY])).slots.weapon;
+
+    expect(listed.pick).toEqual({
+      itemId: TOXIC_BLOWPIPE,
+      name: 'Toxic blowpipe (empty)',
+      image: index().imageOf(TOXIC_BLOWPIPE),
+      ownedId: TOXIC_BLOWPIPE_EMPTY,
+      ownedVariant: 'uncharged',
+      wikiRow: 1,
+      wikiTier: 1,
+      rows: 1,
+    });
+
+    // A fill has no place on a list.
+    const fill = select(syntheticActivity({ weapon: ['Twisted bow'] }), holding([TOXIC_BLOWPIPE_EMPTY])).slots.weapon;
+    expect(fill.reason.code).toBe('FILL_STAT');
+    expect(fill.pick).toMatchObject({ itemId: TOXIC_BLOWPIPE, ownedId: TOXIC_BLOWPIPE_EMPTY, ownedVariant: 'uncharged', wikiRow: null, wikiTier: null, rows: null });
+    expect(fill.warnings).toEqual([reason('VARIANT_UNCHARGED', { item: 'Toxic blowpipe (empty)', version: 'Empty' })]);
+  });
+
+  it('no weapon at all gives KEEP_EMPTY noneFound', () => {
+    const table = syntheticActivity({ weapon: ['Abyssal whip'], shield: ['Dragon defender'], ammo: ['God blessing'] });
+    const selection = select(table, holding([DRAGON_DEFENDER, HELM_OF_NEITIZNOT]));
+
+    expect(selection.slots.weapon).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'noneFound' }), alternative: null });
+    expect(selection.twoHanded).toBe(false);
+    expect(selection.weaponRow).toBeNull();
+    expect(selection.weaponFill).toBe(false);
+    // The shield is worn all the same, and without a weapon no blessing is "not needed".
+    expect(selection.slots.shield.pick).toMatchObject({ ownedId: DRAGON_DEFENDER });
+    expect(selection.slots.ammo.reason).toEqual(reason('KEEP_EMPTY', { why: 'noneFound' }));
+  });
+
+  it('ammunition must fit the weapon', () => {
+    const table = syntheticActivity({ weapon: ['Rune crossbow'], ammo: ['Rune arrow', 'God blessing', 'Ruby bolts (e)'] });
+    const arrows = { id: RUNE_ARROW, qty: 2000 };
+    const bolts = { id: RUBY_BOLTS_E, qty: 2000 };
+
+    const { ammo } = select(table, holding([RUNE_CROSSBOW, arrows, bolts, HOLY_BLESSING])).slots;
+    expect(ammo.pick).toMatchObject({ ownedId: RUBY_BOLTS_E, name: 'Ruby bolts (e)', wikiRow: 3, rows: 3 });
+    expect(ammo.reason).toEqual(reason('AMMO_FOR_WEAPON', { weapon: 'Rune crossbow', row: 3, of: 3 }));
+    // The arrows are said to be of no use; the blessing is passed over without a word.
+    expect(ammo.skipped).toEqual([{ ref: expect.objectContaining({ wikiName: 'Rune arrow' }), reason: reason('SKIP_AMMO_KIND', { item: 'Rune arrow', weapon: 'Rune crossbow' }) }]);
+    expect(ammo.warnings).toEqual([]);
+
+    // The kind is a fact of the item, not of the bank: arrows that are not found are no better.
+    const noArrows = select(table, holding([RUNE_CROSSBOW, bolts])).slots.ammo;
+    expect(skips(noArrows)).toEqual([['Rune arrow', 'SKIP_AMMO_KIND']]);
+
+    // Nothing listed fits: the best bolts found fill the slot, by ranged strength.
+    const filled = select(syntheticActivity({ weapon: ['Rune crossbow'], ammo: ['Rune arrow'] }), holding([RUNE_CROSSBOW, arrows, bolts, { id: DIAMOND_BOLTS_E, qty: 2000 }])).slots.ammo;
+    expect(filled.pick).toMatchObject({ ownedId: DIAMOND_BOLTS_E, wikiRow: null });
+    // Diamond bolts (e) have ranged strength 105, Ruby bolts (e) 103.
+    expect(filled.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged strength', value: 105 }));
+    expect(filled.warnings).toEqual([reason('AMMO_TIER_UNVERIFIED', { ammo: 'Diamond bolts (e)', weapon: 'Rune crossbow' })]);
+    // Nothing of the kind at all.
+    const none = select(table, holding([RUNE_CROSSBOW, arrows, HOLY_BLESSING])).slots.ammo;
+    expect(none.pick).toBeNull();
+    expect(none.reason).toEqual(reason('KEEP_EMPTY', { why: 'noneFound' }));
+  });
+
+  it('a weapon without ammunition takes a blessing, and KEEP_EMPTY notNeeded without one', () => {
+    const table = syntheticActivity({ weapon: ['Abyssal whip'], ammo: ['Rune arrow', 'God blessing'] });
+    const arrows = { id: RUNE_ARROW, qty: 2000 };
+
+    const { ammo } = select(table, holding([ABYSSAL_WHIP, arrows, HOLY_BLESSING])).slots;
+    expect(ammo.pick).toMatchObject({ ownedId: HOLY_BLESSING, wikiRow: 2 });
+    expect(ammo.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1 }));
+    expect(ammo.skipped).toEqual([{ ref: expect.objectContaining({ wikiName: 'Rune arrow' }), reason: reason('SKIP_AMMO_KIND', { item: 'Rune arrow', weapon: 'Abyssal whip' }) }]);
+    expect(ammo.warnings).toEqual([]);
+
+    const without = select(table, holding([ABYSSAL_WHIP, arrows])).slots.ammo;
+    expect(without.pick).toBeNull();
+    expect(without.reason).toEqual(reason('KEEP_EMPTY', { why: 'notNeeded', weapon: 'Abyssal whip' }));
+    expect(reasonSentence(without.reason)).toBe('Empty: Abyssal whip needs no ammunition, and no blessing was found in your synced bank.');
+
+    // A blessing the list does not name fills the slot, by its prayer bonus.
+    const unlisted = select(syntheticActivity({ weapon: ['Abyssal whip'], ammo: ['Rune arrow'] }), holding([ABYSSAL_WHIP, arrows, HOLY_BLESSING])).slots.ammo;
+    expect(unlisted.pick).toMatchObject({ ownedId: HOLY_BLESSING, wikiRow: null });
+    expect(unlisted.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'prayer bonus', value: 1 }));
+    expect(unlisted.warnings).toEqual([]);
+  });
+
+  it('LOW_QTY under 100', () => {
+    const table = syntheticActivity({ weapon: ['Rune crossbow'], ammo: ['Ruby bolts (e)'] });
+    const ammoWith = (qty) => select(table, holding([RUNE_CROSSBOW, { id: RUBY_BOLTS_E, qty }])).slots.ammo;
+
+    expect(ammoWith(99).warnings).toEqual([reason('LOW_QTY', { item: 'Ruby bolts (e)', qty: 99 })]);
+    expect(reasonSentence(ammoWith(99).warnings[0])).toBe('Only 99 Ruby bolts (e) found in your synced bank.');
+    expect(ammoWith(100).warnings).toEqual([]);
+    // One blessing is all there is to a blessing.
+    const blessing = select(syntheticActivity({ weapon: ['Abyssal whip'], ammo: ['God blessing'] }), holding([ABYSSAL_WHIP, HOLY_BLESSING])).slots.ammo;
+    expect(blessing.warnings).toEqual([]);
+  });
+
+  it('AMMO_TIER_UNVERIFIED when the ammunition is listed above the weapon', () => {
+    const table = syntheticActivity({ weapon: ['Dragon hunter crossbow', 'Rune crossbow'], ammo: ['Ruby dragon bolts (e)', 'Ruby bolts (e)'] });
+    const bolts = (id) => ({ id, qty: 2000 });
+    const warning = (ammo) => reason('AMMO_TIER_UNVERIFIED', { ammo, weapon: 'Rune crossbow' });
+
+    // The weapon of row 2 with the bolts of row 1: the wiki wrote those for the crossbow above.
+    expect(select(table, holding([RUNE_CROSSBOW, bolts(21944)])).slots.ammo.warnings).toEqual([warning('Ruby dragon bolts (e)')]);
+    // Row 2 with row 2.
+    expect(select(table, holding([RUNE_CROSSBOW, bolts(RUBY_BOLTS_E)])).slots.ammo.warnings).toEqual([]);
+    // A weapon the list does not name: nothing says the listed bolts are its bolts.
+    const fill = select(syntheticActivity({ weapon: ['Dragon hunter crossbow'], ammo: ['Ruby bolts (e)'] }), holding([RUNE_CROSSBOW, bolts(RUBY_BOLTS_E)])).slots;
+    expect(fill.weapon.reason.code).toBe('FILL_STAT');
+    expect(fill.ammo.reason).toEqual(reason('AMMO_FOR_WEAPON', { weapon: 'Rune crossbow', row: 1, of: 1 }));
+    expect(fill.ammo.warnings).toEqual([warning('Ruby bolts (e)')]);
+  });
+
+  it('the second part of an ammo cell is a switch', () => {
+    const table = syntheticActivity({ weapon: ['Rune crossbow'], ammo: ['Ruby bolts (e) + Diamond bolts (e) + Ruby dragon bolts (e) / Diamond dragon bolts (e)'] });
+    const { ammo } = select(table, holding([RUNE_CROSSBOW, { id: RUBY_BOLTS_E, qty: 2000 }, { id: DIAMOND_BOLTS_E, qty: 2000 }])).slots;
+
+    expect(ammo.pick).toMatchObject({ ownedId: RUBY_BOLTS_E, wikiRow: 1 });
+    // A found switch is named; of a part with nothing found, the item written first.
+    expect(ammo.switches).toEqual([
+      { ref: { wikiName: 'Diamond bolts (e)', kind: 'item', id: DIAMOND_BOLTS_E, image: index().imageOf(DIAMOND_BOLTS_E) }, owned: true },
+      { ref: { wikiName: 'Ruby dragon bolts (e)', kind: 'item', id: 21944, image: index().imageOf(21944) }, owned: false },
+    ]);
+  });
+
+  it("a multi-style cell wears the part of the weapon's class and lists the others as switches", () => {
+    const table = syntheticActivity({
+      weapon: ['Toxic blowpipe + Abyssal whip'],
+      head: ["Helm of Neitiznot + Karil's coif"],
+      body: ["Fighter torso + Karil's leathertop"],
+      legs: ["Dragon platelegs + Karil's leatherskirt"],
+    });
+    expect(table.variants[0]).toMatchObject({ multiStyle: true, combatClass: 'mixed' });
+    const { weapon, head, body, legs } = select(table, ofBank('mid')).slots;
+    const named = (slot) => slot.switches.map((entry) => [entry.ref.wikiName, entry.owned]);
+
+    // The blowpipe is a ranged weapon. Where a part holds ranged gear that is found, it is worn.
+    expect(weapon.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE });
+    expect(named(weapon)).toEqual([['Abyssal whip', true]]);
+    expect(body.pick).toMatchObject({ ownedId: KARILS_LEATHERTOP, wikiRow: 1 });
+    expect(named(body)).toEqual([['Fighter torso', true]]);
+    expect(legs.pick).toMatchObject({ ownedId: KARILS_LEATHERSKIRT, wikiRow: 1 });
+    expect(named(legs)).toEqual([['Dragon platelegs', true]]);
+    // The bank has no Karil's coif: the first part is worn, and the coif is the switch not found.
+    expect(head.pick).toMatchObject({ ownedId: HELM_OF_NEITIZNOT, wikiRow: 1 });
+    expect(named(head)).toEqual([["Karil's coif", false]]);
+
+    // A table that is not written for switching wears the first part whatever its class.
+    const plain = syntheticActivity({ weapon: ['Toxic blowpipe'], body: ["Fighter torso + Karil's leathertop"] });
+    expect(plain.variants[0].multiStyle).toBe(false);
+    const worn = select(plain, ofBank('mid')).slots.body;
+    expect(worn.pick).toMatchObject({ ownedId: FIGHTER_TORSO });
+    expect(named(worn)).toEqual([["Karil's leathertop", true]]);
+  });
+
+  it('a "None" row keeps the slot empty with wikiNone', () => {
+    const table = syntheticActivity({ weapon: ['Abyssal whip'], shield: ['Dragonfire shield', 'text: None', 'Rune kiteshield'] });
+
+    const { shield } = select(table, holding([ABYSSAL_WHIP, RUNE_KITESHIELD])).slots;
+    expect(shield.pick).toBeNull();
+    expect(shield.reason).toEqual(reason('KEEP_EMPTY', { why: 'wikiNone' }));
+    expect(skips(shield)).toEqual([['Dragonfire shield', 'NOT_FOUND']]);
+    // An item found above the row is worn.
+    expect(select(table, holding([ABYSSAL_WHIP, 11283])).slots.shield.pick).toMatchObject({ ownedId: 11283, wikiRow: 1 });
+    // Any other text is no row to stop at.
+    const words = syntheticActivity({ weapon: ['Abyssal whip'], shield: ['text: Any defender', 'Rune kiteshield'] });
+    expect(select(words, holding([ABYSSAL_WHIP, RUNE_KITESHIELD])).slots.shield.pick).toMatchObject({ ownedId: RUNE_KITESHIELD, wikiRow: 2 });
+    // "None if using a two-handed weapon" (five shield lists of the wiki say so) leaves nothing
+    // empty for the whip, which takes one hand: the walk goes on.
+    const conditional = syntheticActivity({ weapon: ['Abyssal whip'], shield: ['Dragonfire shield', 'text: None if using a two-handed weapon', 'Rune kiteshield'] });
+    expect(select(conditional, holding([ABYSSAL_WHIP, RUNE_KITESHIELD])).slots.shield.pick).toMatchObject({ ownedId: RUNE_KITESHIELD, wikiRow: 3 });
+    expect(select(syntheticActivity({ shield: ['text: none.'] }), holding([ABYSSAL_WHIP, RUNE_KITESHIELD])).slots.shield.reason).toEqual(reason('KEEP_EMPTY', { why: 'wikiNone' }));
+  });
+
+  it('an unlisted slot is filled by FILL_STAT or kept empty with nothingUseful', () => {
+    const table = syntheticActivity({ weapon: ['Abyssal whip'] });
+    const { slots } = select(table, ofBank('mid'));
+
+    // Of the five rings of the mid bank the Berserker ring alone has a strength bonus (4).
+    expect(slots.ring.pick).toMatchObject({ ownedId: BERSERKER_RING, name: 'Berserker ring', wikiRow: null, wikiTier: null, rows: null });
+    expect(slots.ring.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'strength bonus', value: 4 }));
+    expect(reasonSentence(slots.ring.reason)).toBe("Not on the wiki's list for this setup. Highest strength bonus found in your synced bank (4).");
+    expect(slots.ring.skipped).toEqual([]);
+    // The Dharok's pieces of the bank fill nothing, and off task the Slayer helmet does not either.
+    for (const slot of WORN_SLOTS) {
+      const id = slots[slot].pick?.ownedId ?? 0;
+      expect(conditionIndex().setOf(id), slot).toBeNull();
+      expect(conditionIndex().isTaskHeadgear(id), slot).toBe(false);
+    }
+    expect(slots.head.pick).toMatchObject({ ownedId: HELM_OF_NEITIZNOT });
+
+    const bare = select(table, holding([ABYSSAL_WHIP])).slots;
+    for (const slot of WORN_SLOTS.filter((name) => !['weapon', 'ammo'].includes(name))) {
+      expect(bare[slot], slot).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'nothingUseful' }) });
+    }
+    // A ring without a bonus helps nobody. 2550 is the Ring of recoil.
+    expect(select(table, holding([ABYSSAL_WHIP, 2550])).slots.ring.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
+  });
+
+  it("an incomplete set's pieces are skipped with the missing pieces named", () => {
+    // Vorkath "Ranged", head row 1: Masori mask (f) / Void ranger helm. The mid bank has no Void.
+    const vorkath = activity('Vorkath/Strategies');
+    const { head } = select(vorkath, ofBank('mid'), { onTask: false }, variantNamed(vorkath, 'Ranged')).slots;
+    const missing = ['Void knight gloves', 'Void knight top', 'Void knight robe', 'Void ranger helm'];
+
+    expect(skips(head).slice(0, 2)).toEqual([['Masori mask (f)', 'NOT_FOUND'], ['Void ranger helm', 'SKIP_SET_INCOMPLETE']]);
+    expect(head.skipped[1].reason).toEqual(reason('SKIP_SET_INCOMPLETE', { item: 'Void ranger helm', set: 'Void Knight', missing }));
+    expect(reasonSentence(head.skipped[1].reason)).toBe(
+      'Void ranger helm: only useful with the full Void Knight set. Not found in your synced bank:' +
+      ' Void knight gloves, Void knight top, Void knight robe, Void ranger helm.',
+    );
+
+    // A helm alone is no set, and it is not worn for its own bonuses either.
+    const table = syntheticActivity({ head: ["Dharok's helm"] });
+    const alone = select(table, holding([DHAROKS_HELM])).slots.head;
+    expect(alone.pick).toBeNull();
+    expect(alone.skipped[0].reason).toEqual(reason('SKIP_SET_INCOMPLETE', {
+      item: "Dharok's helm",
+      set: 'Dharok',
+      missing: ["Dharok's platebody", "Dharok's platelegs", "Dharok's greataxe"],
+    }));
+  });
+
+  it('a complete set is kept only when it raises the coverage', () => {
+    const dharok = [DHAROKS_HELM, DHAROKS_PLATEBODY, DHAROKS_PLATELEGS, DHAROKS_GREATAXE];
+    const others = [ABYSSAL_WHIP, HELM_OF_NEITIZNOT, FIGHTER_TORSO, DRAGON_PLATELEGS];
+    const setPiece = reason('SET_PIECE', { set: 'Dharok' });
+
+    // The set stands a row above everything else that is found. Without it: the weapon of row 2
+    // (3 × 0.8) and three slots of row 2 (3 × 0.8), 4.8 of 6. With it: 6 of 6.
+    const above = syntheticActivity({
+      weapon: ["Dharok's greataxe", 'Abyssal whip'],
+      head: ["Dharok's helm", 'Helm of Neitiznot'],
+      body: ["Dharok's platebody", 'Fighter torso'],
+      legs: ["Dharok's platelegs", 'Dragon platelegs'],
+    });
+    const kept = select(above, holding([...dharok, ...others]));
+    expect(kept.usedSets).toEqual(['dharok']);
+    for (const slot of ['weapon', 'head', 'body', 'legs']) {
+      expect(kept.slots[slot].reason, slot).toEqual(setPiece);
+      expect(kept.slots[slot].pick.wikiRow, slot).toBe(1);
+    }
+    expect(reasonSentence(setPiece)).toBe('Part of the Dharok set, which was found complete in your synced bank.');
+    expect(kept.slots.head.pick.ownedId).toBe(DHAROKS_HELM);
+    expect(kept.twoHanded).toBe(true);
+
+    // The set as an equal alternative of what is found anyway: 6 of 6 either way. A tie leaves
+    // the set off, and its pieces are passed over where the walk meets them.
+    const level = syntheticActivity({
+      weapon: ["Dharok's greataxe / Abyssal whip"],
+      head: ["Dharok's helm / Helm of Neitiznot"],
+      body: ["Dharok's platebody / Fighter torso"],
+      legs: ["Dharok's platelegs / Dragon platelegs"],
+    });
+    const left = select(level, holding([...dharok, ...others]));
+    const notUsed = (item) => reason('SKIP_SET_NOT_USED', { item, set: 'Dharok' });
+    expect(left.usedSets).toEqual([]);
+    expect(left.slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 1 });
+    expect(left.slots.weapon.skipped.map((entry) => entry.reason)).toEqual([notUsed("Dharok's greataxe")]);
+    expect(left.slots.head.pick).toMatchObject({ ownedId: HELM_OF_NEITIZNOT, wikiRow: 1 });
+    expect(left.slots.head.skipped.map((entry) => entry.reason)).toEqual([notUsed("Dharok's helm")]);
+    expect(left.slots.body.pick).toMatchObject({ ownedId: FIGHTER_TORSO });
+    expect(left.slots.legs.pick).toMatchObject({ ownedId: DRAGON_PLATELEGS });
+    expect(reasonSentence(notUsed("Dharok's helm"))).toBe("Dharok's helm: the Dharok set fills fewer slots from the wiki's list than the items chosen here.");
+
+    // A set the lists do not hold in full cannot be worn from them: the three pieces that are
+    // listed are passed over, and nothing is said that was not worked out.
+    const partly = syntheticActivity({
+      weapon: ['Abyssal whip'],
+      head: ["Dharok's helm", 'Helm of Neitiznot'],
+      body: ["Dharok's platebody", 'Fighter torso'],
+      legs: ["Dharok's platelegs", 'Dragon platelegs'],
+    });
+    const off = select(partly, holding([...dharok, ...others]));
+    expect(off.usedSets).toEqual([]);
+    expect(off.slots.head.pick).toMatchObject({ ownedId: HELM_OF_NEITIZNOT, wikiRow: 2 });
+    expect(off.slots.head.skipped).toEqual([]);
+    expect(off.slots.head.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1 }));
+  });
+
+  it('the crystal set needs the bow', () => {
+    const crystal = [CRYSTAL_HELM, CRYSTAL_BODY, CRYSTAL_LEGS];
+    const kril = activity("K'ril Tsutsaroth/Strategies");
+    const ranged = variantNamed(kril, 'Ranged');
+    const note = 'With Bow of Faerdhinen and full crystal armour';
+    expect(altsOf(ranged.gear.slots.body.filter((cell) => cell.row === 3)).map((alt) => [alt.ref.wikiName, alt.notes.map((entry) => entry.text)]))
+      .toEqual([['Crystal body', [note]]]);
+
+    // The whole armour and a Twisted bow, which the weapon list ranks above the crystal bow. The
+    // wiki's footnote names the bow, and that is what does not apply.
+    const twisted = select(kril, holding([...crystal, TWISTED_BOW, { id: DRAGON_ARROW, qty: 2000 }]), { onTask: false }, ranged);
+    expect(twisted.usedSets).toEqual([]);
+    expect(twisted.slots.weapon.pick).toMatchObject({ ownedId: TWISTED_BOW, wikiRow: 2 });
+    expect(skips(twisted.slots.body)).toEqual([['Masori body (f)', 'NOT_FOUND'], ['Armadyl chestplate', 'NOT_FOUND'], ['Crystal body', 'SKIP_CONDITION']]);
+    expect(twisted.slots.body.skipped[2].reason).toEqual(reason('SKIP_CONDITION', { item: 'Crystal body', text: note }));
+    for (const slot of ['head', 'body', 'legs']) {
+      expect(conditionIndex().setOf(twisted.slots[slot].pick?.ownedId ?? 0), slot).toBeNull();
+      expect(codes(twisted.slots[slot].skipped.map((entry) => entry.reason)), slot).not.toContain('SKIP_SET_INCOMPLETE');
+      expect(codes(twisted.slots[slot].skipped.map((entry) => entry.reason)), slot).not.toContain('SKIP_SET_NOT_USED');
+    }
+
+    // With the bow the set is worn: three slots of rows 4, 3 and 3 instead of none.
+    const bow = select(kril, holding([...crystal, BOW_OF_FAERDHINEN]), { onTask: false }, ranged);
+    expect(bow.usedSets).toEqual(['crystal']);
+    expect(bow.slots.weapon.pick).toMatchObject({ ownedId: BOW_OF_FAERDHINEN, wikiRow: 3 });
+    expect(bow.slots.head).toMatchObject({ pick: { ownedId: CRYSTAL_HELM, wikiRow: 4 }, reason: reason('SET_PIECE', { set: 'crystal armour' }) });
+    expect(bow.slots.body).toMatchObject({ pick: { ownedId: CRYSTAL_BODY, wikiRow: 3 }, reason: reason('SET_PIECE', { set: 'crystal armour' }) });
+    expect(bow.slots.legs).toMatchObject({ pick: { ownedId: CRYSTAL_LEGS, wikiRow: 3 }, reason: reason('SET_PIECE', { set: 'crystal armour' }) });
+    // The bow makes its own arrows: the ammo slot is free for a blessing.
+    expect(bow.slots.ammo.reason).toEqual(reason('KEEP_EMPTY', { why: 'notNeeded', weapon: 'Bow of Faerdhinen' }));
+
+    // A table that lists the armour without a footnote, and no crystal weapon. The late bank
+    // holds the armour and the bow; the bow is not on the list, and the armour is passed over
+    // without a sentence, because none of the catalogue is true of it.
+    const plain = syntheticActivity({ weapon: ['Twisted bow'], head: ['Crystal helm'], body: ['Crystal body'], legs: ['Crystal legs'] });
+    const late = select(plain, ofBank('late'));
+    expect(late.usedSets).toEqual([]);
+    expect(late.slots.weapon.pick).toMatchObject({ ownedId: TWISTED_BOW });
+    for (const slot of ['head', 'body', 'legs']) {
+      expect(late.slots[slot].skipped, slot).toEqual([]);
+      expect(conditionIndex().setOf(late.slots[slot].pick?.ownedId ?? 0), slot).toBeNull();
+      expect(late.slots[slot].reason.code, slot).toBe('FILL_STAT');
+    }
+  });
+
+  it('a member of a group that fails its own condition gives way to another member', () => {
+    // "Barrows platebody" is any of four. A Dharok's platebody is worn with its set only.
+    const table = syntheticActivity({ weapon: ['Abyssal whip'], body: ['Barrows platebody', 'Rune platebody'] });
+    expect(table.variants[0].gear.slots.body[0].parts[0].tiers[0].alts[0].ref.kind).toBe('group');
+    expect(table.variants[0].gear.slots.body[0].parts[0].tiers[0].alts[0].conditions).toEqual([]);
+
+    const both = select(table, holding([ABYSSAL_WHIP, DHAROKS_PLATEBODY, TORAGS_PLATEBODY, RUNE_PLATEBODY])).slots.body;
+    expect(both.pick).toMatchObject({ ownedId: TORAGS_PLATEBODY, name: "Torag's platebody", wikiRow: 1 });
+    expect(both.skipped).toEqual([]);
+
+    // The Dharok's platebody alone: what is said is said of the copy, not of every Barrows body.
+    const alone = select(table, holding([ABYSSAL_WHIP, DHAROKS_PLATEBODY, RUNE_PLATEBODY])).slots.body;
+    expect(alone.pick).toMatchObject({ ownedId: RUNE_PLATEBODY, wikiRow: 2 });
+    expect(alone.skipped).toEqual([{
+      ref: expect.objectContaining({ wikiName: 'Barrows platebody', kind: 'group' }),
+      reason: reason('SKIP_SET_INCOMPLETE', { item: "Dharok's platebody", set: 'Dharok', missing: ["Dharok's helm", "Dharok's platelegs", "Dharok's greataxe"] }),
+    }]);
+    // It is passed over, so the row below is not called a choice "not found".
+    expect(alone.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1 }));
+  });
+
+  it('every found special-attack weapon is carried', () => {
+    const vorkath = activity('Vorkath/Strategies');
+    // "Ranged": Zaryte crossbow, Toxic blowpipe, Armadyl crossbow. The mid bank has the blowpipe.
+    const mid = select(vorkath, ofBank('mid'), { onTask: false }, variantNamed(vorkath, 'Ranged'));
+    expect(mid.special).toEqual([
+      { ref: { wikiName: 'Toxic blowpipe', kind: 'item', id: TOXIC_BLOWPIPE, image: index().imageOf(TOXIC_BLOWPIPE) }, owned: true, ownedId: TOXIC_BLOWPIPE },
+    ]);
+    // "Melee" with the late bank: Voidwaker, Dragon claws, Bandos godsword, Dragon warhammer.
+    const late = select(vorkath, ofBank('late'), { onTask: false }, variantNamed(vorkath, 'Melee'));
+    expect(late.special.map((entry) => entry.ref.wikiName)).toEqual(['Voidwaker', 'Dragon claws', 'Bandos godsword', 'Dragon warhammer']);
+    expect(late.special.every((entry) => entry.owned === true && ofBank('late').ownership.qty(entry.ownedId) > 0)).toBe(true);
+    // A table without the list, and a broken or marked copy.
+    expect(select(syntheticActivity({ weapon: ['Abyssal whip'] }), ofBank('mid')).special).toEqual([]);
+    const carried = syntheticActivity({ special: ["Dharok's greataxe", 'Granite maul'] });
+    expect(select(carried, holding([4890, GRANITE_MAUL], { manual: { unusable: [GRANITE_MAUL] } })).special).toEqual([]);
+  });
+
+  it('says what the wiki says of the pick: equal alternatives, notes and the effect', () => {
+    const vorkath = activity('Vorkath/Strategies');
+    const melee = variantNamed(vorkath, 'Melee');
+    const text = melee.gear.slots.head[0].parts[0].tiers[0].alts[1].notes[0].text;
+
+    const { head } = select(vorkath, ofBank('mid'), { onTask: true, taskName: 'Vorkath' }, melee).slots;
+    expect(head.pick).toMatchObject({ ownedId: SLAYER_HELMET_I, wikiRow: 1 });
+    expect(head.details).toEqual([
+      reason('WIKI_EQUAL_ALT', { others: ['Torva full helm'] }),
+      // The sentence of the condition table's row, with the page it was read on.
+      reason('EFFECT', { effectText: 'On your Slayer task this gives 16.67% accuracy and damage with melee.' }, SLAYER_HELMET_PAGE),
+      reason('NOTE_WIKI', { text }),
+    ]);
+    // A ranged setup gets the sentence of the imbued helmet.
+    const zulrah = activity('Zulrah/Strategies');
+    const ranged = select(zulrah, ofBank('mid'), ON_ZULRAH, variantNamed(zulrah, 'Ranged')).slots.head;
+    expect(detail(ranged, 'EFFECT')).toEqual(reason('EFFECT', { effectText: 'On your Slayer task this gives 15% accuracy and damage with Ranged and Magic.' }, SLAYER_HELMET_PAGE));
+    // Off task there is no effect to speak of, and a setup of no class is told nothing.
+    const untasked = select(zulrah, ofBank('mid'), { onTask: false }, variantNamed(zulrah, 'Ranged')).slots.head;
+    expect(detail(untasked, 'EFFECT')).toBeUndefined();
+    const classless = syntheticActivity({ head: ['Slayer helmet (i)'] });
+    expect(classless.variants[0].combatClass).toBeNull();
+    expect(detail(select(classless, ofBank('mid'), ON_ZULRAH).slots.head, 'EFFECT')).toBeUndefined();
+    // A note that is also a remark of the same words is said once.
+    const twice = syntheticActivity({ head: ['Helm of Neitiznot [Good defence] {Good defence}'] });
+    expect(select(twice, holding([HELM_OF_NEITIZNOT])).slots.head.details).toEqual([reason('NOTE_WIKI', { text: 'Good defence' })]);
+  });
+
+  it('explain false gives the same picks', () => {
+    const ctx = ofBank('mid');
+    let compared = 0;
+    for (const title of GOLDEN) {
+      for (const variant of tableVariants(title)) {
+        const call = callFor(activity(title), variant, { onTask: false });
+        const full = selectSlots(ctx, call, { explain: true });
+        const lean = selectSlots(ctx, call, { explain: false });
+
+        expect(Object.keys(lean.slots), variant.id).toEqual(Object.keys(full.slots));
+        for (const slot of WORN_SLOTS) {
+          expect(lean.slots[slot], `${variant.id} ${slot}`).toEqual({
+            pick: full.slots[slot].pick,
+            reason: full.slots[slot].reason,
+            details: [],
+            warnings: [],
+            skipped: [],
+            switches: [],
+            alternative: null,
+          });
+        }
+        const { slots: fullSlots, ...fullRest } = full;
+        const { slots: leanSlots, ...leanRest } = lean;
+        expect(leanRest, variant.id).toEqual(fullRest);
+        compared += 1;
+      }
+    }
+    // The twelve pages have 53 gear tables.
+    expect(compared).toBe(53);
+  });
+
+  it('gives every worn slot one entry, whatever the table lists', () => {
+    const shapeOf = (selection) => {
+      expect(Object.keys(selection)).toEqual(['slots', 'special', 'twoHanded', 'notes', 'weaponRow', 'weaponFill', 'usedSets']);
+      expect(Object.keys(selection.slots)).toEqual([...WORN_SLOTS]);
+      for (const slot of WORN_SLOTS) {
+        expect(Object.keys(selection.slots[slot]), slot).toEqual(['pick', 'reason', 'details', 'warnings', 'skipped', 'switches', 'alternative']);
+      }
+    };
+    shapeOf(select(syntheticActivity({ head: ['Helm of Neitiznot'] }), holding([])));
+    const zulrah = activity('Zulrah/Strategies');
+    shapeOf(select(zulrah, ofBank('late'), ON_ZULRAH, variantNamed(zulrah, 'Melee')));
+    // An example loadout has no lists: every slot is then filled from what is found, or empty.
+    const example = zulrah.variants.find((variant) => variant.kind === 'example');
+    const loose = select(zulrah, ofBank('mid'), { onTask: false }, example);
+    shapeOf(loose);
+    expect(loose.slots.weapon.pick.wikiRow).toBeNull();
+    // An account without a bank section, an account that is none, and a call without a task:
+    // the walk answers for what little is known and throws nothing. (buildSetup() does not
+    // ask it while the bank is unknown.)
+    const worn = contextFor(accountWith({ equipment: [{ id: CRYSTAL_HELM, qty: 1 }, { id: ABYSSAL_WHIP, qty: 1 }] }));
+    const unknown = select(zulrah, worn, { onTask: 'unknown' }, variantNamed(zulrah, 'Ranged'));
+    shapeOf(unknown);
+    // Nothing is called missing in a bank that was not looked at: the helm is passed over in silence.
+    expect(unknown.slots.head.skipped.map((entry) => entry.reason.code)).not.toContain('SKIP_SET_INCOMPLETE');
+    expect(unknown.slots.head.pick?.ownedId).not.toBe(CRYSTAL_HELM);
+    shapeOf(select(zulrah, contextFor(null), undefined, variantNamed(zulrah, 'Ranged')));
+    shapeOf(selectSlots(contextFor(null), { activity: zulrah, variant: variantNamed(zulrah, 'Melee') }, { explain: false }));
+  });
+
+  it('takes the pair of 5.10', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const ctx = ofBank('mid');
+    const variant = variantNamed(zulrah, 'Magic');
+    const offTask = callFor(zulrah, variant, { onTask: false });
+    const onTask = { ...offTask, taskCtx: { onTask: true, taskName: 'Zulrah', category: null } };
+
+    // The two calls differ in the task alone, and nothing but the context and the call goes in
+    // (the third argument is the option that leaves the explanations out).
+    expect(selectSlots.length).toBe(2);
+    expect(selectSlots(ctx, offTask, { explain: true }).slots.head.pick.name).toBe("Ahrim's hood");
+    expect(selectSlots(ctx, onTask, { explain: true }).slots.head.pick.name).toBe('Slayer helmet (i)');
+    // Neither the activity nor the context is written into: both are used again here, and the
+    // activity is frozen.
+    expect(Object.isFrozen(zulrah)).toBe(true);
+    expect(selectSlots(ctx, offTask, { explain: true })).toEqual(selectSlots(ctx, offTask, { explain: true }));
+  });
+});

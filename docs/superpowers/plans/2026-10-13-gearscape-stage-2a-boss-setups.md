@@ -128,7 +128,7 @@ Reviewers: these are deliberate. Each names the section it refines.
 | D19 | In the weapon index of §8.5, a blowpipe's S includes the ranged strength of the best dart found in the synced bank. | The rule text says "0 when the weapon takes none", but the figure the amendment verified, "Toxic blowpipe with rune darts 533", only comes out with the dart's 26 added (without it the index is 407). The plan follows the verified figure. |
 | D20 | A row of `boss-keys.json` names its ladder row by the row's label when the label is what tells two rows apart (The Corrupted Gauntlet, Tombs of Amascut: Expert Mode), else by the link target. | Several ladder rows share one link target. |
 | D21 | In the pairwise weapon count of §8.5 a weapon's position in a list is its best (row, tier) over **all parts** of the cells. | Measured on the 477 saved bucket rows, counting the pictures of a cell as the amendment did: all parts give exactly the amendment's five powered-staff counts (25 to 3, 42 to 0, 32 to 0, 24 to 1, 15 to 0); first parts only give 24 to 2, 37 to 0, 30 to 0, 23 to 1, 14 to 0. The app's cell parser also reads an alternative that is named by a plain link (task 6 rule 10), and three weapon cells name the Trident of the Swamp that way next to the Trident of the Seas; the order the app builds therefore has 35 to 0 where the amendment has 32 to 0, and the four other counts as the amendment has them (task 10). |
-| D22 | `SetupResult.variantReason` may be `null` (§4 and §8.8 say "always one of the two"). `VARIANT_USER` when the stored choice is this variant; `VARIANT_DEFAULT` only when the bank is known and the variant is the first of `orderVariants`; otherwise no line. | With an unknown bank and for an example variant there is no `filled` and `listed`, and "fits your synced bank best" would be false. The same holds for a variant asked for by id that is neither stored nor the default. |
+| D22 | `SetupResult.variantReason` may be `null` (§4 and §8.8 say "always one of the two"). With a known bank: `VARIANT_USER` when the stored choice is this variant; `VARIANT_DEFAULT` when no stored choice names a variant of the activity and this variant is the first of `orderVariants`; otherwise no line. With an unknown bank: no line. | With an unknown bank and for an example variant there is no `filled` and `listed`, and "fits your synced bank best" would be false. The same holds for a variant asked for by id that is neither stored nor the default, and "Shown first" is false of the best fit while the account's own choice is the one shown first. |
 | D23 | An inventory is not annotated at all when the bank is unknown, or when the item index is partial (no `item-index` copy): cells keep the wiki's text, and have no status, no reason, no have count and no price. `supplyGaps` is empty in both cases (§10.2, §3.3 "Failure", §1 principle 3). | Marking 28 cells "not found" for an account whose bank was never synced turns unknown into no. With a partial index class pages such as "Prayer potion" resolve to no id, so every supply would look missing. |
 | D24 | An `item` or `gp` requirement that is not found is `unmet` only when bank, inventory and worn items are all known (the `complete` flag of the owned pool); otherwise it is `unknown` (base §9.1, §13.3). | In the zero-install mode only the bank at the last logout is known. A hammer or rope carried at logout would lock General Graardor or Kalphite Queen with "Missing: …", which asserts absence from partial knowledge. Whether a not-found item may lock a boss at all is question Q2. |
 | D25 | `BANK_AGE` is emitted only when the bank comes from a source that dates its data by capture (`exporter`). For a file-dated source (`questhelper`) no `BANK_AGE` note is emitted and the panel shows the stage 1 freshness chip of the bank instead, which words the time as "changed … ago" (§9.5, §8.8). | For a file-dated source `at` is when the app first saw the value, not when the bank was captured, so "3 h old" can describe a bank that is a week old. Stage 1 words it "changed" for that reason. A second catalogue sentence is question Q1. |
@@ -152,7 +152,7 @@ These need the user's word. Each has a default that is safe without an answer; t
 | --- | --- | --- | --- |
 | Q1 | The catalogue's `BANK_AGE` sentence is "Bank data: {source}, {age} old." For a bank read from Quest Helper the age is the time since the app first saw the value, not the bank's age. May the catalogue get a second sentence for file-dated sources, for example "Bank data: {source}, last changed {age} ago."? | D25: no `BANK_AGE` note for a file-dated source; the panel shows the stage 1 freshness chip of the bank. With a yes, task 2 adds the sentence as a variant chosen by `FILE_DATED_SOURCES`, `BANK_AGE` is emitted for every source and the chip is dropped from the panel. | 2, 11, 17 |
 | Q2 | May an access item that was not found (a hammer, a rope, a key) lock a boss at all, and should the sentence for an item say "not found in your synced bank" instead of the catalogue's "Missing: {text}."? | D24 and the amendment as written: a not-found item is `unmet` and locks the boss only when bank, inventory and worn items are all known; the sentence is `REQ_MISSING`. | 2, 15 |
-| Q3 | Four cases have no catalogue sentence that fits exactly (decision tables of tasks 11 and 12): a crystal piece passed over although the set is complete, because the bow is not the weapon; a condition from the condition table that is unmet and has no wiki note; a Rune pouch cell satisfied by a Divine rune pouch; a class member made of two potions. Is the handling in those tables acceptable, or should the catalogue grow? | The tables: no reason for the first two, the `INV_DOSE` sentence for the third, the amendment's own member name "Super attack with Super strength" as `chosen` for the fourth. | 11, 12 |
+| Q3 | Five cases have no catalogue sentence that fits exactly (decision tables of tasks 11 and 12): a crystal piece passed over although the set is complete, because the bow is not the weapon; a condition from the condition table that is unmet and has no wiki note; a piece of a complete set that the variant's lists do not hold in full, so that the set cannot be worn from them (found in task 11: the mid bank's Dharok's platebody on a table that lists "Barrows platebody" and no greataxe); a Rune pouch cell satisfied by a Divine rune pouch; a class member made of two potions. Is the handling in those tables acceptable, or should the catalogue grow? | The tables: no reason for the first three, the `INV_DOSE` sentence for the fourth, the amendment's own member name "Super attack with Super strength" as `chosen` for the fifth. | 11, 12 |
 | Q4 | May task 19 send up to three requests to `oldschool.runescape.wiki` to try the two request forms §20.2 lists as never run (the revision check without content, and `infobox_monster` with `attribute`)? | No request is made. The dry run stays offline, and the report says that the two forms remain unverified. | 19 |
 
 ---
@@ -1035,6 +1035,10 @@ export function fillSlot(slot, rows, env)
 // compares prayer and the defence bonuses. Without weaponRow a melee row counts by its own best attack type.
 // `value` is the bonus as the game shows it: magic damage in percent (equipment.json holds it in tenths of a
 // percent, so 50 is given as 5), every other bonus as the row holds it.
+// `metric` is a bonus no competing row has more of (the sentence says "Highest … found"): the first such
+// bonus above zero of the best row; when the best row leads in none (it stands first only for having no
+// penalty), the first bonus any row has above zero, and `row` is then the row with the most of it (changed
+// in task 11). null when the best row has no bonus above zero.
 
 // src/shared/setup/coverage.js
 export const WEIGHTS         // { weapon: 3, head: 1, body: 1, legs: 1, neck: 1, cape: 1, hands: 1, shield: 1, feet: 0.75, ring: 0.75, ammo: 0.5 }, frozen
@@ -1092,11 +1096,19 @@ export function reqContext(ctx, call) // → ReqContext (5.4)
 
 ```js
 // src/shared/setup/select.js
-export function selectSlots(ctx, call, { explain }) // → Selection, for call.variant
-// Selection { slots: { [wornSlot]: SlotBank }, special: [{ ref, owned, ownedId }], twoHanded: boolean,
+export function selectSlots(ctx, call, { explain = true } = {}) // → Selection, for call.variant
+// Selection { slots: { [wornSlot]: SlotBank }, special: [{ ref: RefView, owned: true, ownedId }], twoHanded: boolean,
 //             notes: [Reason], weaponRow: int|null, weaponFill: boolean, usedSets: [setId] }
-// With explain false, SlotBank carries pick and reason only; skipped, details, warnings, switches and
-// alternative are empty. The picks are identical for both values of explain.
+//   slots     one SlotBank for each of the eleven WORN_SLOTS, in that order, whatever the table lists
+//   special   the alternatives of the `special` list that are found whole and not marked, each wiki name
+//             once, in list order; in the shape of SetupResult.special (ref is a RefView)
+//   notes     [LABEL_MISMATCH] or []
+//   weaponRow the wiki row of the weapon pick; null for a fill and without a weapon
+//   usedSets  the sets that are worn, in the order of the condition table
+// With explain false, SlotBank carries pick and reason only; skipped, details, warnings and switches are
+// [] and alternative is null. Everything else of the Selection is the same for both values of explain.
+// A variant without a gear table lists nothing: every slot is then a fill or empty. With an unknown bank
+// the walk answers for what the other sections hold and calls no set incomplete; buildSetup does not ask it.
 ```
 
 ```js
@@ -1123,11 +1135,19 @@ export function summariseVariants(ctx, call) // → [VariantSummary], in wiki or
 // page is the title of the wiki page the variant stands on (an activity can span two pages).
 // coverage, filled, listed and weapon are null for kind 'example' and when the bank is unknown.
 
+// requires: one entry per `requires` condition of the variant, text from describeReq. isDefault marks the
+// first of orderVariants, whatever the account stored (also an example, when the activity has no table).
+
 export function defaultVariantId(activity, summaries, account) // → { variantId, by: 'default'|'user' } | null
+// account may be null. Without summaries the first variant of the activity is the default.
 export function readinessVariantId(summaries) // → variantId|null: the first table variant of orderVariants
 export function buildSetup(ctx, call, mode) // → SetupResult, for call.variant
+// mode 'bank' only until task 12; any other mode throws a RangeError. A variant of kind 'example' has
+// slots {} and special [] in bank mode (task 12 adds its loadouts).
 export function checkSetup(result, ctx, call) // → [string] violations of §8.3 step 10 and §18.3; [] when sound
-// call.variant gives the combat class the Void helm rule needs.
+// call.variant gives the lists and the combat class the Void helm rule needs. A line starts with the
+// place it is about ("ring: …", "weapon skipped: …", "notes: …", "variant reason: …"). A result without
+// slots (unknown bank, example variant) is checked for its reasons only.
 ```
 
 Shapes that cross IPC (they refine §4; names not listed are as in §4):
@@ -1153,6 +1173,9 @@ Shapes that cross IPC (they refine §4; names not listed are as in §4):
 //     wikiRow, wikiTier   the row and tier of the picked alternative; null for a FILL_STAT pick
 //     rows          the highest row number of the list the pick came from (the `of` of WIKI_RANK); null for a fill
 //   reason: Reason, details: [Reason], warnings: [Reason],
+//     details, in this order: WIKI_EQUIVALENT, WIKI_EQUAL_ALT, TWO_HANDED_CHOICE or OTHER_CANDIDATES,
+//     EFFECT, NOTE_WIKI. warnings: VARIANT_UNCHARGED or VARIANT_DEGRADED, LOW_QTY, AMMO_TIER_UNVERIFIED.
+//     EFFECT and VARIANT_REQUIRES carry the sourceUrl of the curated row they come from.
 //   skipped: [{ ref: RefView, reason: Reason }],          at most three
 //   switches: [{ ref: RefView, owned: boolean }],
 //   alternative: { pick, reason: Reason } | null
@@ -2351,7 +2374,7 @@ Added while building, for the rules this task made narrower or found (each fails
    - If any row is melee or ranged, only those compete. A beats B when `compare` says they share at least three lists and A is above B more often than B above A; when they share fewer than three lists or are level, A beats B when its index is higher. The winner is the row that beats the most others; ties go to the higher index, then the lower id. `basis` is `wikiOrder` when the winner beats the runner-up through the list count (params `other` = the runner-up's name, `lists` = how often the winner is above it) and `index` otherwise (params `cls`, `a`, `s`, `t` of the winner). With one candidate the basis is `index`.
    - Otherwise the rows are magic weapons: first those of `wildernessFirst` when `env.wilderness` (the higher magic attack first); then by rank in the powered-staff order; then other rows of category Powered Staff by magic attack; then the rest by magic damage, then magic attack; ties to the lower id. `basis` is `magicOrder`.
    - `others` are the next two rows by the same ranking. `rankWeapons(rows, env)` gives the whole ranking; `fillWeapon` is its head.
-9. `fillSlot(slot, rows, env)` compares the rows that are worn in `slot` by, for `env.cls` melee: strength bonus, the attack bonus of the picked weapon's best melee type (each row's own best type when no weapon is picked), prayer, the sum of the defence bonuses; ranged: ranged strength, ranged attack, prayer, defences; magic: magic damage, magic attack, prayer, defences; no class: prayer, defences. Ties go to the lower id. It returns `null` when the best row has no value above 0 in any of them. `metric` names the first component in which the best row is above 0 ("strength bonus", "ranged strength", "magic damage", "attack bonus", "ranged attack", "magic attack", "prayer bonus", "defence"), `value` its value as the game shows it: `equipment.json` holds magic damage in tenths of a percent, so an Occult necklace's 50 is given as 5.
+9. `fillSlot(slot, rows, env)` compares the rows that are worn in `slot` by, for `env.cls` melee: strength bonus, the attack bonus of the picked weapon's best melee type (each row's own best type when no weapon is picked), prayer, the sum of the defence bonuses; ranged: ranged strength, ranged attack, prayer, defences; magic: magic damage, magic attack, prayer, defences; no class: prayer, defences. Ties go to the lower id. It returns `null` when the best row has no value above 0 in any of them. `metric` names a component ("strength bonus", "ranged strength", "magic damage", "attack bonus", "ranged attack", "magic attack", "prayer bonus", "defence") in which no competing row has more than the row returned, because the sentence made of it says "Highest … found in your synced bank": the first component in which the best row is above 0 and leads; when it leads in none (it stands first only for having no penalty: a Mirror shield before a Rune kiteshield with ranged attack −3), the first component in which any row is above 0, and the row returned is then the one with the most of it (added in task 11; before, the metric was the best row's first value above 0, which made "Highest prayer bonus (3)" of a Helm of Neitiznot next to a Proselyte sallet with 4). `value` is its value as the game shows it: `equipment.json` holds magic damage in tenths of a percent, so an Occult necklace's 50 is given as 5.
 
 **Behaviour — coverage (§8.2)**
 10. `q`, `WEIGHTS`, `Q_FILL`, `SPECIAL_PENALTY` as in 5.9; these four are the only place the numbers stand.
@@ -2420,7 +2443,8 @@ Added while building, for the rules this task made narrower or found (each fails
 
 **Files**
 - Create: `src/shared/setup/select.js`, `src/shared/setup/buildSetup.js`
-- Modify: `test/shared/setup/data.js` (`contextFor(account)` now passes the weapon order and the staff order of task 10; adds `setupFor(title, variantLabel, bankName, { onTask, mode })`)
+- Modify: `test/shared/setup/data.js` (`contextFor(account)` now passes the weapon order and the staff order of task 10; adds `variantNamed(activity, label)`, the first variant with that label, and `setupFor(title, variantLabel, bankName, { onTask = false, mode = 'bank' } = {})`, the `SetupResult` of one variant of a golden page for one of the four banks, the task named after the activity when `onTask` is `true`), `test/shared/setup/context.test.js` (the two orders are no longer `null` in `contextFor`)
+- Modify (outside the first list of this task, found while building it): `src/shared/setup/fill.js` and `test/shared/setup/fill.test.js`: `fillSlot` names a bonus the row leads in (task 10 rule 9, contract 5.9). The sentence of `FILL_STAT` says "Highest … found in your synced bank", and with the metric of task 10 it said so of a helm that another found helm beat.
 - Test: `test/shared/setup/select.test.js`, `test/shared/setup/buildSetup.test.js`, `test/shared/setup/golden.test.js`, `test/shared/setup/invariants.test.js`
 
 **Interfaces**
@@ -2433,18 +2457,19 @@ Added while building, for the rules this task made narrower or found (each fails
 
 *Judging one alternative.* A function judges an alternative of a slot list in this order and stops at the first that applies. The order is the amendment's (§8.3 step 4.3): a condition that fails is said before "not found", so that an account off task reads why the Slayer helmet is left out and not that it was not found.
 1. The ref is `text` or has `slotOk: false` → not a candidate; nothing is recorded.
+1a. The ammo list only: what the weapon fires (step 7 below) is judged here, before the conditions and before the bank. It is a fact of the item and not of the bank, so an arrow in a crossbow's list gets `SKIP_AMMO_KIND` whether it is found or not, and never `NOT_FOUND`.
 2. The alternative's **own** conditions (task 9 rule 9: from its notes, its remarks, and the table rows that hold for every id of the ref), judged before anything is looked up in the bank:
    - `onTask` that is `unmet` or `unknown` → `SKIP_NOT_ON_TASK` with state `other` and the task's name when the account has another task, `none` when it has none, `unknown` when the Slayer section is missing (§7.4);
-   - `setComplete`: by the set decision below → `SKIP_SET_INCOMPLETE { item, set, missing }` or `SKIP_SET_NOT_USED { item, set }`, or the crystal line of the decision table;
+   - `setComplete` (alone, or as a part of the `all` that the crystal footnote is read into) on an item that is a **piece** of that set (`conditionIndex.setOf`): by the set decision below → `SKIP_SET_INCOMPLETE { item, set, missing }` or `SKIP_SET_NOT_USED { item, set }`, or the lines of the decision table for a complete set that is off. On an item that is no piece of the set (the Bow of Faerdhinen carries the crystal footnote) it is judged like any other condition;
    - any other `unmet` → by the decision table: `SKIP_CONDITION { item, text }` when the condition has a `text`, otherwise passed over without a record;
    - any other `unknown` keeps the alternative, and the pick later gets `NOTE_WIKI` with the text when the condition has one.
 3. `ownership.find(ref)` is `null` → `NOT_FOUND { item }`.
 4. `found.marked` → `SKIP_MARKED_UNUSABLE`.
 5. `found.cls === 'broken'` → `SKIP_BROKEN`.
-6. The copy's conditions: the rows of `rowsOf(found.ownedId)` that are not already among the alternative's own, judged by the rules of step 2.
+6. The copy's conditions: the rows of `rowsOf(found.ownedId)` that are not already among the alternative's own, judged by the rules of step 2, with the name of the found copy as `item`. When they take the copy out, `ownership.find` is asked again without that id and steps 3 to 6 run for the next held copy: a wiki name can stand for several items ("Barrows platebody" found as a Dharok's platebody and as a Torag's platebody). When no copy is left, the alternative is passed over with the reason of the first copy.
 7. Weapon lists only: the label hint is on and rejects the found item's row → `SKIP_LABEL { item, label }`.
-8. The ammo list only: see step 7 of the amendment below.
-`item` is always the wiki name. No wear-requirement row exists in this stage, so `SKIP_CANT_WEAR` is never emitted. An alternative "passes the bank checks" when steps 3 to 5 let it through.
+8. (The ammo list: see 1a.)
+`item` is the wiki name, except in step 6: a condition of the copy is true of the copy, not of every item the wiki's name stands for ("Barrows platebody: only useful with the full Dharok set" would be false). No wear-requirement row exists in this stage, so `SKIP_CANT_WEAR` is never emitted. An alternative "passes the bank checks" when steps 3 to 5 let it through.
 
 *Decision table: which sentence for which case (finding 18, D34, Q3).* One line per case that the steps above leave open. Where no catalogue sentence is true for a case, none is emitted.
 
@@ -2454,18 +2479,23 @@ Added while building, for the rules this task made narrower or found (each fails
 | An unmet condition from the condition table that has no `text` and is neither `onTask` nor `setComplete` (`targetAttribute`, `location`) | Nothing: the item is not a candidate and gets no `skipped` entry. By §7.4 both are `met` for every item the wiki lists in this variant, so this only happens to fill candidates, which never get a line anyway. `SKIP_CONDITION` would quote a wiki note that does not exist. |
 | A crystal piece while the crystal set is complete but the picked weapon is not one of its `withWeapon` items | When the alternative carries the wiki's crystal footnote (a `text`): `SKIP_CONDITION { item, text }` with it. When it does not: passed over without a record. Neither `SKIP_SET_INCOMPLETE` (nothing is missing) nor `SKIP_SET_NOT_USED` (it speaks of filling fewer slots) is true here. |
 | A piece of a set that is complete and was tried, and the coverage was not higher with it | `SKIP_SET_NOT_USED { item, set }` |
+| A piece of a set that is complete but was not tried, because it cannot be worn from the variant's lists: they do not hold a piece for every slot of the set, a set that is kept already fills one of its slots, or a listed piece of it is not found whole | When a wiki note on the alternative is unmet: `SKIP_CONDITION { item, text }`. Otherwise passed over without a record. Nothing is missing and nothing was compared, so neither `SKIP_SET_INCOMPLETE` nor `SKIP_SET_NOT_USED` is true. (Added in task 11; a fifth case for Q3.) |
+| The Bow of Faerdhinen, or a Crystal bow, listed with the crystal footnote while the armour is not complete | `SKIP_CONDITION { item, text }` with the footnote. The bow is no piece of the set, and "only useful with the full set" is not said of a weapon. With the armour complete the footnote's `withWeapon` half is `unknown` while no weapon is picked, and the bow stays. |
+| A condition that a held copy carries and its alternative does not (a Dharok's platebody found for the group "Barrows platebody") | By the lines above, with the copy's name as `item`; the `ref` of the `skipped` entry is the alternative's. Another held copy of the same name is tried first (judging step 6). |
 | A piece of a set that is incomplete | `SKIP_SET_INCOMPLETE { item, set, missing }`; `missing` are the names `setStatus` gives |
 | A condition that is `unknown` and has a `text` | The alternative stays; a pick gets `NOTE_WIKI { text }`. `NOTE_WIKI` is emitted once per note, so a note that is also a condition is not said twice. |
 | A condition that is `unknown` and has no `text` | The alternative stays; no line. |
 | `row` and `of` of `WIKI_RANK`, `AMMO_FOR_WEAPON` and `ALTERNATIVE` for a weapon, where two lists are merged | The row of the item in the list it stands in (`weapon` or `twoHanded`) and the highest row number of that same list. The merged order has no row numbers of its own. |
-| `variantReason` with an unknown bank, for an example variant, or for a variant that is neither stored nor the default | `null` (D22) |
+| `variantReason` with an unknown bank, for an example variant that is not the stored choice, for a variant that is neither stored nor the default, and for the best fit while the stored choice is the variant shown first | `null` (D22) |
+| `FILL_STAT { basis: 'slotStat' }` for an item that another found item of the slot beats in the bonus named | Not emitted: `fillSlot` names a bonus the item leads in, or returns the item that leads (task 10 rule 9 as changed here). The bonus is the highest among the items that may fill the slot; an item that is left out as a piece of a set, as task headgear off task or as an item of the slot's own wiki list can have more of it. |
+| A text cell that says "None" with a condition ("None if using a two-handed weapon") | No stop: the walk goes on. `wikiNone` ("the wiki leaves this slot empty for this setup") is said only of a cell that is "None" and nothing else; the shield of a two-handed weapon is settled before its list is read. |
 | `BANK_AGE` for a bank from a file-dated source | Not emitted (D25, Q1) |
 
-*Walking a list.* Rows ascending; in a cell the first part only; tiers in order; alternatives as written. The first alternative that passes is the pick. The first three that were passed over with a reason go to `skipped`; `betterNotFound` of `WIKI_RANK` holds the names of the first two of them whose reason is `NOT_FOUND`. A pick in row 1 and tier 1 gets `WIKI_TOP`, otherwise `WIKI_RANK { row, of, tier, betterNotFound }` where `of` is the highest row number of the list.
+*Walking a list.* Rows ascending (by row number: a list can have the rows 1, 2 and 5; `rows` and `of` are the highest row number); in a cell the first part only; tiers in order; alternatives as written. The first alternative that passes is the pick. The first three that were passed over with a reason go to `skipped`, also when the slot ends as a fill or empty; `betterNotFound` of `WIKI_RANK` holds the names of the first two of them whose reason is `NOT_FOUND`. A pick in row 1 and tier 1 gets `WIKI_TOP`, otherwise `WIKI_RANK { row, of, tier, betterNotFound }` where `of` is the highest row number of the list.
 
 *Step 1.* A pick whose found item's name differs from the wiki name without regard to case, or that was found through a set item, gets the detail `WIKI_EQUIVALENT { ownedName, wikiName }`; `ownedName` is the set's name when `viaSet` is set.
 
-*Step 2 — sets.* A set is mentioned when an alternative of the variant's worn lists has an id of the set. Statuses come from `setStatus` with the variant's class. An incomplete set is off. A complete set can be on only when every piece group of the set has an alternative in the variant's lists. Start with every set off and compute the coverage. Then for `void`, `crystal`, `dharok`, `shayzien5` in this order, each complete and mentioned set is tried on, on top of the sets already kept: with a set on, in every slot where a piece of it is listed, the pick is the best-placed listed piece that is a candidate (step 1 of the judging function) and passes the bank checks (steps 3 to 5), with the reason `SET_PIECE { set }`; the `crystal` set stays on only when the weapon picked with it is one of its `withWeapon` items. The set is kept on when the coverage is higher than without it; a tie leaves it off. A set that is off stays off for the whole setup: its pieces are passed over in the wiki lists by the decision table, and they are never fill candidates (steps 5 and 8, D27).
+*Step 2 — sets.* A set is mentioned when an alternative of the variant's worn lists has an id of the set. Statuses come from `setStatus` with the variant's class. An incomplete set is off. A complete set can be on only when every piece group of the set has an alternative in the variant's lists. Start with every set off and compute the coverage. Then for `void`, `crystal`, `dharok`, `shayzien5` in this order, each complete and mentioned set is tried on, on top of the sets already kept: with a set on, in every slot where a piece of it is listed, the pick is the best-placed listed piece that is a candidate (step 1 of the judging function) and passes the bank checks (steps 3 to 5), with the reason `SET_PIECE { set }`, wherever the piece stands in its cell (the other parts of that cell are its switches); the `crystal` set stays on only when the weapon picked with it is one of its `withWeapon` items (or of their item family: an inactive bow is a bow). A trial in which a slot of the set gets no piece, or the crystal set not its bow, is void: the set stays off as one that cannot be worn from these lists (decision table). A set is not tried when a set that is kept already fills one of its slots. The set is kept on when the coverage is higher than without it; a tie leaves it off. A set that is off stays off for the whole setup: its pieces are passed over in the wiki lists by the decision table, and they are never fill candidates (steps 5 and 8, D27).
 
 *Step 3.* Not built in this stage (D6).
 
@@ -2474,7 +2504,8 @@ Added while building, for the rules this task made narrower or found (each fails
 2. Merge the `weapon` and `twoHanded` lists: by row, then tier, then written order; at equal row and tier a `weapon` entry comes first.
 3. Walk the merged order with the judging function.
 4. Let `one` be the first passing alternative whose found item is one-handed and `two` the first whose found item is two-handed (the item decides, not the list). If only one exists, it is the pick. If both exist and their (row, tier) differ, the lower wins. If they are equal, `one` wins when the shield list has an alternative that passes the judging function, else `two`; the pick gets the detail `TWO_HANDED_CHOICE { other, rule }`.
-5. `alternative`: the best passing weapon the label hint rejected, with `ALTERNATIVE { item, kind: 'notLabel', row, of }`; if there is none, the loser of `one` and `two`, with kind `twoHanded` or `oneHanded`.
+5. `alternative`: the best passing weapon the label hint rejected, with `ALTERNATIVE { item, kind: 'notLabel', row, of }`; if there is none, the loser of `one` and `two`, with kind `twoHanded` or `oneHanded`. `item` and the `other` of `TWO_HANDED_CHOICE` are wiki names.
+6. The walk goes on behind the first passing alternative, to find the best weapon of the other kind and the best one the hint rejected. `skipped` holds only what stands before the first passing alternative of the merged order. The other parts of the picked weapon cell go to `switches`.
 
 *Step 5 — no listed weapon.* Candidates are the ids of `ownership.weapons()` that are not broken, not marked, pass the conditions of `rowsOf(id)`, and whose class equals the variant's class (every class for `mixed` and `null`). Two kinds of ids are never candidates (D27):
 - an id that any alternative of the variant's `weapon` or `twoHanded` list resolves to (`ref.itemIds`). Such an item is on the wiki's list and was passed over there for a stated reason; picking it again as a fill would say "Not on the wiki's list for this setup" about an item that is on it;
@@ -2486,32 +2517,32 @@ With a hint, only rows the hint accepts compete when at least one does. `fillWea
 *Step 6.* A two-handed pick gives the shield `KEEP_EMPTY { why: 'twoHanded', weapon }`.
 
 *Step 7 — ammunition.*
-- The weapon takes a kind: walk the ammo list. A blessing is passed over without a record. An alternative of another kind gets `SKIP_AMMO_KIND { item, weapon }`. The pick's reason is `AMMO_FOR_WEAPON { weapon, row, of }`. Nothing listed passes → the found ammo-slot item of that kind with the highest ranged strength that no alternative of the ammo list resolves to (D27), reason `FILL_STAT { basis: 'slotStat', metric: 'ranged strength', value }`. Nothing → `KEEP_EMPTY { why: 'noneFound' }`.
+- The weapon takes a kind: walk the ammo list. A blessing is passed over without a record. An alternative of another kind gets `SKIP_AMMO_KIND { item, weapon }`, found or not (judging step 1a). The kind of an alternative is that of its ammo-slot equipment row, by `ammoKindOf`. `weapon` is the name of the picked copy. The pick's reason is `AMMO_FOR_WEAPON { weapon, row, of }`. Nothing listed passes → the found ammo-slot item of that kind with the highest ranged strength that no alternative of the ammo list resolves to (D27), reason `FILL_STAT { basis: 'slotStat', metric: 'ranged strength', value }`. Nothing → `KEEP_EMPTY { why: 'noneFound' }`.
 - The weapon takes none, or there is no weapon: only blessings are candidates; every other alternative gets `SKIP_AMMO_KIND` when there is a weapon. The pick's reason is `WIKI_TOP` or `WIKI_RANK`. Nothing listed passes → `fillSlot` over the found blessings that no alternative of the ammo list resolves to. Nothing → `KEEP_EMPTY { why: 'notNeeded', weapon }`, or `noneFound` without a weapon.
 - Warnings on an ammunition pick that is not a blessing: `LOW_QTY { item, qty }` under 100; `AMMO_TIER_UNVERIFIED { ammo, weapon }` when the ammunition is a fill, when the weapon is a fill, or when the ammunition's row number is lower than the weapon's.
 - Other parts of the picked cell go to `switches`.
 
 *Step 8 — head, neck, cape, body, legs, hands, feet, ring, shield.*
 - The shield is skipped when the weapon is two-handed.
-- The worn part of a cell is its first part; in a `multiStyle` variant it is the first part that has a passing alternative whose `gearClass` equals the picked weapon's class, else the first part. For every other part of the picked cell, `switches` gets its first found alternative, or its first alternative with `owned: false`.
-- A text cell that starts with "None", reached before any alternative passed, ends the walk with `KEEP_EMPTY { why: 'wikiNone' }`.
+- The worn part of a cell is its first part; in a `multiStyle` variant it is the first part that has a passing alternative whose `gearClass` equals the picked weapon's class, else the first part. For every other part of the picked cell, `switches` gets its first found alternative, or its first alternative with `owned: false`. A switch is carried, not worn in this slot: an alternative counts as found when the bank holds a whole, unmarked copy, whatever slot the item is worn in (the dart next to a blessing in an ammo cell).
+- A text cell that is "None" (any case, a full stop allowed), reached before any alternative passed, ends the walk with `KEEP_EMPTY { why: 'wikiNone' }`. The same holds for the ammo list. A text cell that starts with "None" and goes on ("None if using a two-handed weapon", five shield lists of the saved data) is no stop (decision table).
 - No pick → `fillSlot` over `ownership.inSlot(slot)` minus broken, marked and condition-failing ids, minus every id that an alternative of this slot's wiki list resolves to, in any part of any cell, and minus every piece of a set that is off (D27), with the variant's class (the weapon's class for `mixed` and `null`). A result → `FILL_STAT { basis: 'slotStat', metric, value }`; `null` → `KEEP_EMPTY { why: 'nothingUseful' }`. A slot the table has no list for is handled the same way; there nothing is on a list, so only the set rule takes ids away.
 
-*Step 9.* Every alternative of the `special` list that is found goes to `special` as `{ ref, owned: true, ownedId }`.
+*Step 9.* Every alternative of the `special` list (every part of every cell) that is found whole and is not marked goes to `special` as `{ ref: RefView, owned: true, ownedId }`, each wiki name once, in list order.
 
-*Details and warnings on every pick (§8.8).* `WIKI_EQUAL_ALT { others }` when the pick's tier has other alternatives; `EFFECT { effectText }` when a row of `rowsOf(ownedId)` has an effect and its condition is met — the `melee` text for a melee variant, the `rangedMagicImbued` text for a ranged or magic variant when the found item's name contains "(i)", none otherwise; `NOTE_WIKI { text }` once per note and once per `text` condition; `VARIANT_UNCHARGED { item, version }` for class `uncharged`; `VARIANT_DEGRADED { item, version }` for `degraded`.
+*Details and warnings on every pick (§8.8).* `WIKI_EQUAL_ALT { others }` when the pick's tier has other alternatives; `EFFECT { effectText }` when a row of `rowsOf(ownedId)` has an effect and its condition is met — the `melee` text for a melee variant, the `rangedMagicImbued` text for a ranged or magic variant when the found item's name contains "(i)", none otherwise (also none for a variant of class `mixed` or `null`); the reason carries the row's `sourceUrl`; `NOTE_WIKI { text }` once per note and once per `text` condition; `VARIANT_UNCHARGED { item, version }` for class `uncharged`; `VARIANT_DEGRADED { item, version }` for `degraded`.
 
 *`explain: false`.* The same walk; `skipped`, `details`, `warnings`, `switches` and `alternative` are not filled. The picks must be the same.
 
 *Setup level (§8.8, §16.6).*
 - `variantReason` (D22), decided by `buildSetup` itself from the account and the summaries (`call.summaries`, or its own `summariseVariants`):
-  - the id stored in `account.manual.variantChoice[activity.id]` is this variant → `VARIANT_USER`;
-  - else the bank is known and this variant is the first of `orderVariants` → `VARIANT_DEFAULT { filled, listed }` with the numbers of its summary (a table variant always has them when the bank is known);
-  - else `null`: the bank is unknown (the first variant is then only the first in wiki order, and "fits your synced bank best" would be false), or the variant is an example, or it was asked for by id and is neither stored nor the default.
+  - the bank is unknown → `null` (the first variant is then only the first in wiki order, and "fits your synced bank best" would be false);
+  - else the variant is the one `defaultVariantId` gives: `by: 'user'` → `VARIANT_USER`; `by: 'default'` and the variant is a table → `VARIANT_DEFAULT { filled, listed }` with the numbers of its summary (a table variant always has them when the bank is known);
+  - else `null`: the variant was asked for by id and is not the one shown first. This includes the best fit while the account's stored choice is another variant: "Shown first because …" would be false of it.
 - `notes`, in this order, which is the order of §16.6 and is written in this one place; the panel shows `notes` as given and does not sort them:
-  1. `VARIANT_REQUIRES { requirement, status }` per `requires` condition that is `unmet` or `unknown` (`requirement` is `describeReq`); it stands with the variant reason;
-  2. `ON_TASK { task }` when `onTask` is `true`, or `ON_TASK_UNKNOWN` when it is `'unknown'`, each only when the variant's lists hold task headgear;
-  3. `WEAR_NOT_CHECKED` (bank mode);
+  1. `VARIANT_REQUIRES { requirement, status }` per `requires` condition that is `unmet` or `unknown` (`requirement` is `describeReq`; the reason carries the `sourceUrl` of the label rule); it stands with the variant reason;
+  2. `ON_TASK { task }` when `onTask` is `true`, or `ON_TASK_UNKNOWN` when it is `'unknown'`, each only when the variant's lists hold task headgear; `task` is the task's name, else its category, else the activity's title (a task set by hand has no name);
+  3. `WEAR_NOT_CHECKED` (bank mode, with a known bank);
   4. `MULTI_STYLE`;
   5. `LABEL_MISMATCH { label }`;
   6. `DOES_NOT_STACK { a, b }` when a salve and task headgear are both picked;
@@ -2559,7 +2590,7 @@ With a hint, only rows the hint accepts compete when at least one does. `fillWea
 - `select: no listed weapon gives a FILL_STAT weapon with OTHER_CANDIDATES`.
 - `select: a fill is never an item of the slot's wiki list` — a synthetic variant whose body list holds one item with the remark "(only if using a crossbow)", a bank that holds that item and a whip: the body item is passed over with `SKIP_CONDITION`, and the body slot is then filled by another found body item or kept empty, never by a `FILL_STAT` pick of the listed item. The same for a weapon: a listed weapon passed over by a condition never comes back from step 5.
 - `select: a piece of a set that is off is never a fill` — the late bank (Void complete) and a synthetic ranged variant that lists a Void top low in the body list and has no hands list: the set is tried and not kept, and the hands slot is not filled with Void knight gloves. With the `edge` bank (three Shayzien (5) pieces): a variant without a head list does not get the Shayzien helm (5) as a fill.
-- `select: the row and "of" of a weapon reason are those of its own list` — a synthetic variant with a three-row `weapon` list and a five-row `twoHanded` list: a two-handed pick from row 4 has `WIKI_RANK { row: 4, of: 5 }` and `pick.rows 5`; the one-handed loser from row 2 is the alternative with `ALTERNATIVE { row: 2, of: 3 }`.
+- `select: the row and "of" of a weapon reason are those of its own list` — a synthetic variant with a three-row `weapon` list and a five-row `twoHanded` list: a two-handed pick from row 2 has `WIKI_RANK { row: 2, of: 5 }` and `pick.rows 5`; the one-handed loser from row 3 is the alternative with `ALTERNATIVE { row: 3, of: 3 }`. A bank with only the two-handed weapon of row 4 gives `WIKI_RANK { row: 4, of: 5 }`. (The first draft of this line had the two-handed pick in row 4 and the one-handed loser in row 2; by step 4.4 the lower row wins, so that loser would have been the pick.)
 - `select: the pick names the held id and the page's display id` — a bank that holds the uncharged blowpipe 12924: `pick.ownedId 12924`, `pick.itemId` the display id of the page "Toxic blowpipe", `pick.ownedVariant 'uncharged'`; a fill pick has `wikiRow`, `wikiTier` and `rows` `null`.
 - `select: no weapon at all gives KEEP_EMPTY noneFound`.
 - `select: ammunition must fit the weapon` — crossbow picked: arrows get `SKIP_AMMO_KIND`, bolts are picked with `AMMO_FOR_WEAPON`.
@@ -2574,6 +2605,7 @@ With a hint, only rows the hint accepts compete when at least one does. `fillWea
 - `select: the crystal set needs the bow` — the late bank with a weapon list that has no crystal weapon: the crystal pieces are not picked. On a piece that carries the wiki's footnote (K'ril Tsutsaroth "Ranged", body row 3, note `bowfa`) the skip reason is `SKIP_CONDITION` with that note's text; on a synthetic piece without a footnote there is no `skipped` entry for it. In neither case is the reason `SKIP_SET_INCOMPLETE` or `SKIP_SET_NOT_USED`.
 - `select: explain false gives the same picks` — every golden table variant, mid bank.
 - `select: takes the pair of 5.10` — the same variant with two calls that differ only in `taskCtx` gives different head picks; nothing but `ctx` and `call` is passed.
+- Added while building: `select: a degraded pick carries VARIANT_DEGRADED`; `… a condition that cannot be judged keeps the item and shows the note`; `… a member of a group that fails its own condition gives way to another member`; `… every found special-attack weapon is carried`; `… says what the wiki says of the pick: equal alternatives, notes and the effect`; `… gives every worn slot one entry, whatever the table lists`; in `buildSetup.test.js`: `is the SetupResult of the contract`, `throws for a mode it does not build yet`, `summariseVariants: summarises every variant in wiki order`, `… counts nothing while the bank is unknown`; in `invariants.test.js`: `checkSetup has nothing to say of a setup without slots`; in `fill.test.js`: `fillSlot: names a metric the row leads in`.
 
 **Tests to write first — `buildSetup.test.js`**
 - `buildSetup: the notes come in the order of §16.6` — a synthetic setup that has all nine: `VARIANT_REQUIRES`, `ON_TASK`, `WEAR_NOT_CHECKED`, `MULTI_STYLE`, `LABEL_MISMATCH`, `DOES_NOT_STACK`, `BANK_AGE`, `CROSSCHECK_MISMATCH`, `PAGE_STALE`, in exactly that order.
@@ -2594,10 +2626,10 @@ With a hint, only rows the hint accepts compete when at least one does. `fillWea
 
 **Tests to write first — `golden.test.js`** (§18.1; mid bank unless stated)
 - `golden: Vorkath mid bank picks Rune crossbow, Anti-dragon shield, Ruby bolts (e)` — variant "Ranged": weapon Rune crossbow at wiki row 5, shield Anti-dragon shield at row 2, ammunition Ruby bolts (e) at row 2, `alternative` Toxic blowpipe with kind `notLabel`.
-- `golden: Vorkath late bank decides the Void set` — the set decision runs for `void` (head, body, legs and hands list its pieces); pin which way it went and the coverage of both walks in a comment.
+- `golden: Vorkath late bank decides the Void set` — the set decision runs for `void` (head, body, legs and hands list its pieces); pin which way it went and the coverage of both walks in a comment. (Measured: 11.65 of 12 = 0.971 either way, because the late bank also holds the item written before each Void piece in the same cell; a tie leaves the set off. Without the Masori mask (f) the walk without the set has 10.7 of 12 and the set is worn.)
 - `golden: Vorkath "Melee" — Torva full helm and Slayer helmet (i) are equal alternatives in row 1`.
-- `golden: Zulrah — the default variant is "Ranged"` — coverage asserted to two decimals after working it out from the picks; it must lie within 0.05 of 0.61 (§20.1), else stop and report.
-- `golden: K'ril Tsutsaroth — the default variant is "Melee", 8 of 11 slots, the weapon is a FILL_STAT pick` — coverage within 0.05 of 0.42; no listed weapon is found in any of the five variants.
+- `golden: Zulrah — the default variant is "Ranged"` — coverage asserted to two decimals after working it out from the picks; it must lie within 0.05 of 0.61 (§20.1), else stop and report. (Measured: 6.5125 of 11 = 0.592, 7 of 10 slots. The amendment's 0.61 comes out when a fill counts nothing and the Amethyst arrows of ammo row 2 are counted for the blowpipe, which fires none: 6.4 + 0.35 of 11.)
+- `golden: K'ril Tsutsaroth — the default variant is "Melee", 8 of 11 slots, the weapon is a FILL_STAT pick` — coverage within 0.05 of 0.42; no listed weapon is found in any of the five variants. (Measured: 5.2625 of 12 = 0.4385; the amendment's 0.42 comes out for the same picks when a fill counts nothing, 5.05 of 12.)
 - `golden: Doom of Mokhaiotl — wrong-slot items are never picked` — all three banks, all three variants.
 - `golden: Inferno — the dart in the ammo list is never the ammunition`.
 - `golden: Fortis Colosseum — MULTI_STYLE is noted and switches are listed`.
@@ -2606,11 +2638,11 @@ With a hint, only rows the hint accepts compete when at least one does. `fillWea
 
 **Tests to write first — `invariants.test.js`** (§18.3)
 - For every golden page, every table variant, each of the four banks (early, mid, late, edge) and `onTask` in `true`, `false`, `'unknown'`: `checkSetup` returns `[]`. One `it` per page so a failure names the page.
-- `invariants: a Slayer helmet or Black mask is picked only on task` and `… a set piece only with its set` — asserted directly on the results as well, not only through `checkSetup`.
+- `invariants: a Slayer helmet or Black mask is picked only on task` and `… a set piece only with its set` — asserted directly on the results as well, not only through `checkSetup`. With the four banks no set is worn on any golden page (the late bank holds, next to each set, the items the tables rank as high or higher), so the second test also runs the golden tables for the late bank without its Masori armour, Zaryte vambraces, Twisted bow, Toxic blowpipe and Dragon hunter crossbow: there the Void set and the crystal armour are worn.
 - `invariants: the edge bank on a table that lists what the golden pages do not` (D35) — a `syntheticActivity` whose head list is "Black mask (i) / Shayzien helm (5)" then "Dharok's helm", whose body list is "Dharok's platebody" then "Shayzien body (5)" then "Karil's leathertop" then "Elite void top", and whose legs list is "Shayzien greaves (5)", with the `edge` bank:
   - off task and with an unknown task the Black mask (i) is not picked and is skipped with `SKIP_NOT_ON_TASK`; on task it is the head pick (invariant 7 for the Black mask);
   - no Shayzien (5) piece and no Dharok's piece is picked in any slot, as a wiki pick or as a fill, in any of the three task states; each is skipped with `SKIP_SET_INCOMPLETE` naming the missing pieces (invariant 8 for the two sets no golden page lists);
-  - the broken Dharok's platebody (4896), the broken Karil's leathertop (4944) and the locked and broken Elite void top (33480) are never picked (invariant 9). The Karil's leathertop is skipped with `SKIP_BROKEN`; the other two are skipped with `SKIP_SET_INCOMPLETE`, because a set condition is judged before the bank is looked at. The body slot ends as `KEEP_EMPTY` or as a fill of a found body item that is on none of these lists;
+  - the broken Dharok's platebody (4896), the broken Karil's leathertop (4944) and the locked and broken Elite void top (33480) are never picked (invariant 9). The Karil's leathertop is skipped with `SKIP_BROKEN`; the other two are skipped with `SKIP_SET_INCOMPLETE`, because a set condition is judged before the bank is looked at. The Elite void top is the fourth item passed over in the body list and a slot keeps three, so its reason is asserted on a second table that lists it first. The body slot ends as `KEEP_EMPTY` or as a fill of a found body item that is on none of these lists;
   - `checkSetup` returns `[]` for all of it.
 - `invariants: the edge bank on K'ril Tsutsaroth` — in every variant and task state no pick has `ownedVariant 'broken'` and no pick has the id 4944 or 33480, although both stand for items those tables list.
 - `invariants: the tests above are not vacuous` — the synthetic table's lists do resolve Black mask (i), the Shayzien pieces and the Dharok's pieces to ids the `edge` bank holds (asserted before the invariants are).

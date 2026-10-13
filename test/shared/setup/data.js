@@ -14,6 +14,7 @@ import { createOwnership, resolveItemSets } from '../../../src/shared/items/owne
 import { buildWikiItemIndex, normaliseItemRows, resolveGroups, resolveName } from '../../../src/shared/items/wikiIndex.js';
 import { priceOrNull } from '../../../src/shared/prices.js';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
+import { buildSetup } from '../../../src/shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
 import { createSetupContext } from '../../../src/shared/setup/context.js';
 import { buildWeaponOrder, resolveStaffOrder } from '../../../src/shared/setup/fill.js';
@@ -305,8 +306,8 @@ export function syntheticActivity(slots, options, env = activityEnv()) {
 }
 
 // → SetupContext for an account, over the fixture slices and the real curated tables. The class
-// index, the weapon order and the staff order are null until the tasks that build them. `more`
-// replaces fields of the input, for a test that needs other monsters or no prices.
+// index is null until the task that builds it. `more` replaces fields of the input, for a test
+// that needs other monsters or no prices.
 export function contextFor(account, more = {}) {
   return createSetupContext({
     account,
@@ -314,8 +315,8 @@ export function contextFor(account, more = {}) {
     groups: groups(),
     conditionIndex: conditionIndex(),
     classIndex: null,
-    weaponOrder: null,
-    staffOrder: null,
+    weaponOrder: weaponOrder(),
+    staffOrder: staffOrder(),
     sets: itemSets(),
     prices: prices(),
     monsters: monsterRows(),
@@ -327,6 +328,26 @@ export function contextFor(account, more = {}) {
 // boss has a kill count here, and nothing is in the Wilderness.
 export function callFor(anActivity, variant, { onTask = false, category = null, taskName = null } = {}) {
   return { activity: anActivity, variant, taskCtx: { onTask, taskName, category }, kcOf: () => null, wilderness: false };
+}
+
+// The variant of an activity that carries a label; of several with one label, the first.
+export function variantNamed(anActivity, label) {
+  const variant = anActivity.variants.find((entry) => entry.label === label);
+  if (!variant) {
+    const labels = anActivity.variants.map((entry) => entry.label).join(', ');
+    throw new Error(`"${anActivity.title}" has no variant "${label}"; it has ${labels}`);
+  }
+  return variant;
+}
+
+// → SetupResult of one variant of a golden page, for an account that holds one of the four
+// banks and nothing else. onTask: true, false or 'unknown'; a task is named after the activity.
+// The variants of the page are summarised on the way, as buildSetup() does without summaries.
+export function setupFor(title, variantLabel, bankName, { onTask = false, mode = 'bank' } = {}) {
+  const anActivity = activity(title);
+  const task = { onTask, taskName: onTask === true ? anActivity.title : null };
+  const call = callFor(anActivity, variantNamed(anActivity, variantLabel), task);
+  return buildSetup(contextFor(accountWith({ bank: bank(bankName) })), call, mode);
 }
 
 // → [{ id, qty }] of the bank 'early', 'mid', 'late' or 'edge'.

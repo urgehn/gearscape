@@ -1,0 +1,467 @@
+// The setup of bank mode as a view model (amendment 8.2, 8.8 and 16.6): the summaries the
+// variant strip and the boss list are made from, the default variant, and what stands above
+// the slots of one setup: the variant reason, the notes in their order, the blocker of an
+// unknown bank.
+import { describe, expect, it } from 'vitest';
+import { buildActivity } from '../../../src/shared/setup/activity.js';
+import {
+  buildSetup,
+  defaultVariantId,
+  readinessVariantId,
+  summariseVariants,
+} from '../../../src/shared/setup/buildSetup.js';
+import { orderVariants } from '../../../src/shared/setup/coverage.js';
+import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
+import { parsePage } from '../../../src/shared/setup/page.js';
+import { reason } from '../../../src/shared/setup/reasons.js';
+import {
+  FIXTURE_NOW,
+  GOLDEN,
+  accountWith,
+  activity,
+  activityEnv,
+  bank,
+  callFor,
+  contextFor,
+  pageEntry,
+  parsedPage,
+  setupFor,
+  syntheticActivity,
+  syntheticPage,
+  variantNamed,
+} from './data.js';
+
+const HOUR_MS = 60 * 60 * 1000;
+// Every section of a fixture account is dated three hours before the fixture's "now".
+const SYNCED_AT = FIXTURE_NOW - 3 * HOUR_MS;
+
+const ABYSSAL_WHIP = 4151;
+const AMULET_OF_FURY = 6585;
+const HELM_OF_NEITIZNOT = 10828;
+const TOXIC_BLOWPIPE = 12926;
+// The copies the mid and late banks hold.
+const SLAYER_HELMET_I = 26674;
+const SALVE_AMULET_EI = 26782;
+
+const codes = (reasons) => reasons.map((entry) => entry.code);
+const holding = (held, more = {}) => accountWith({ bank: held.map((id) => ({ id, qty: 1 })), ...more });
+const ofBank = (name, more = {}) => accountWith({ bank: bank(name), ...more });
+// An activity over parsed pages, golden or written by hand.
+const activityOf = (pages, id = 'boss:synthetic') => buildActivity({
+  id,
+  kind: 'boss',
+  title: 'Synthetic',
+  pages: pages.map((page) => ({ page, role: 'strategy' })),
+  monsters: [],
+  slayer: null,
+}, activityEnv());
+const setup = (anActivity, account, task, variant = anActivity.variants[0]) =>
+  buildSetup(contextFor(account), callFor(anActivity, variant, task), 'bank');
+const everyReason = (result) => [
+  result.variantReason,
+  ...result.blockers,
+  ...result.notes,
+  ...Object.values(result.slots).flatMap((slot) => [
+    slot.reason,
+    ...slot.details,
+    ...slot.warnings,
+    ...slot.skipped.map((entry) => entry.reason),
+    slot.alternative?.reason,
+  ]),
+].filter(Boolean);
+
+// One table that gives every note there is. Its label asks for the Ancient Magicks ("Barrage")
+// and for a crossbow; it lists task headgear and a salve, each as the first part of a cell of two;
+// its page changed while it was read, and the copy is an old one.
+function everyNote() {
+  const page = syntheticPage({
+    weapon: ['Rune crossbow + Abyssal whip', 'Toxic blowpipe'],
+    head: ['Slayer helmet (i) + Helm of Neitiznot'],
+    neck: ['Salve amulet(ei) + Amulet of fury'],
+  }, { style: 'Barrage (crossbow)' });
+  page.crossCheck = 'bucketMismatch';
+  page.stale = true;
+  return activityOf([page]);
+}
+const EVERY_NOTE_BANK = [TOXIC_BLOWPIPE, ABYSSAL_WHIP, SLAYER_HELMET_I, HELM_OF_NEITIZNOT, SALVE_AMULET_EI, AMULET_OF_FURY];
+const ON_TASK = { onTask: true, taskName: 'Synthetic boss' };
+
+describe('buildSetup', () => {
+  it('the notes come in the order of §16.6', () => {
+    const table = everyNote();
+    expect(table.variants[0]).toMatchObject({ multiStyle: true, crossCheck: 'bucketMismatch' });
+    expect(table.wikiPages[0]).toMatchObject({ stale: true, fetchedAt: FIXTURE_NOW });
+
+    const result = setup(table, holding(EVERY_NOTE_BANK), ON_TASK);
+
+    // The account has no crossbow: the blowpipe of row 2 is worn, and the label is dropped.
+    expect(result.slots.weapon.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE, wikiRow: 2 });
+    expect(result.slots.head.pick).toMatchObject({ ownedId: SLAYER_HELMET_I });
+    expect(result.slots.neck.pick).toMatchObject({ ownedId: SALVE_AMULET_EI });
+    expect(result.notes).toEqual([
+      reason('VARIANT_REQUIRES', { requirement: 'Desert Treasure I', status: 'unknown' }, 'https://oldschool.runescape.wiki/w/Desert_Treasure_I'),
+      reason('ON_TASK', { task: 'Synthetic boss' }),
+      reason('WEAR_NOT_CHECKED'),
+      reason('MULTI_STYLE'),
+      reason('LABEL_MISMATCH', { label: 'Barrage (crossbow)' }),
+      reason('DOES_NOT_STACK', { a: 'Salve amulet(ei)', b: 'Slayer helmet (i)' }),
+      reason('BANK_AGE', { source: 'exporter', at: SYNCED_AT }),
+      reason('CROSSCHECK_MISMATCH'),
+      reason('PAGE_STALE', { at: FIXTURE_NOW }),
+    ]);
+    expect(result.blockers).toEqual([]);
+  });
+
+  it('is the SetupResult of the contract', () => {
+    const result = setupFor('Vorkath/Strategies', 'Ranged', 'mid');
+
+    expect(Object.keys(result)).toEqual([
+      'activityId', 'variantId', 'mode', 'context', 'variantReason', 'slots', 'special', 'loadouts', 'inventories', 'blockers', 'notes',
+    ]);
+    expect(result).toMatchObject({
+      activityId: 'boss:vorkath',
+      variantId: 'Vorkath/Strategies#g0',
+      mode: 'bank',
+      context: { onTask: false, taskName: null, bankKnown: true, bankAt: SYNCED_AT, bankSource: 'exporter' },
+      // Filled by the inventory task.
+      loadouts: [],
+      inventories: [],
+      blockers: [],
+    });
+    expect(Object.keys(result.slots)).toEqual([...WORN_SLOTS]);
+    expect(result.special.map((entry) => entry.ref.wikiName)).toEqual(['Toxic blowpipe']);
+    // Plain data: it crosses to the renderer as it is.
+    expect(JSON.parse(JSON.stringify(result))).toEqual(result);
+  });
+
+  it('throws for a mode it does not build yet', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const call = callFor(zulrah, zulrah.variants[0]);
+
+    expect(() => buildSetup(contextFor(ofBank('mid')), call, 'recommended')).toThrow(RangeError);
+    expect(() => buildSetup(contextFor(ofBank('mid')), call, 'best')).toThrow(RangeError);
+  });
+
+  it('ON_TASK and ON_TASK_UNKNOWN appear only when the lists hold task headgear', () => {
+    const withHelmet = syntheticActivity({ weapon: ['Abyssal whip'], head: ['Slayer helmet (i)', 'Helm of Neitiznot'] });
+    const without = syntheticActivity({ weapon: ['Abyssal whip'], head: ['Helm of Neitiznot'] });
+    const account = holding([ABYSSAL_WHIP, SLAYER_HELMET_I, HELM_OF_NEITIZNOT]);
+    const taskNotes = (table, task) => setup(table, account, task).notes.filter((note) => note.code.startsWith('ON_TASK'));
+
+    expect(taskNotes(withHelmet, ON_TASK)).toEqual([reason('ON_TASK', { task: 'Synthetic boss' })]);
+    expect(taskNotes(withHelmet, { onTask: 'unknown' })).toEqual([reason('ON_TASK_UNKNOWN')]);
+    expect(taskNotes(withHelmet, { onTask: false })).toEqual([]);
+    expect(taskNotes(without, ON_TASK)).toEqual([]);
+    expect(taskNotes(without, { onTask: 'unknown' })).toEqual([]);
+    // A task set by hand has no name: the activity gives it.
+    expect(taskNotes(withHelmet, { onTask: true })).toEqual([reason('ON_TASK', { task: 'Synthetic' })]);
+
+    // On the wiki: Vorkath lists the helmet for melee and not for the crossbow.
+    expect(codes(setupFor('Vorkath/Strategies', 'Melee', 'mid', { onTask: true }).notes)).toContain('ON_TASK');
+    expect(codes(setupFor('Vorkath/Strategies', 'Ranged', 'mid', { onTask: true }).notes)).not.toContain('ON_TASK');
+    expect(codes(setupFor('Vorkath/Strategies', 'Melee', 'mid', { onTask: 'unknown' }).notes)).toContain('ON_TASK_UNKNOWN');
+    expect(codes(setupFor('Vorkath/Strategies', 'Ranged', 'mid', { onTask: 'unknown' }).notes)).not.toContain('ON_TASK_UNKNOWN');
+  });
+
+  it('DOES_NOT_STACK when a salve and a Slayer helmet are both picked', () => {
+    // Vorkath "Melee" with the late bank picks the Torva full helm and the Amulet of torture,
+    // on task too, so the two never meet there. A table that lists both alone:
+    const late = setupFor('Vorkath/Strategies', 'Melee', 'late', { onTask: true });
+    expect(late.slots.head.pick.name).toBe('Torva full helm');
+    expect(codes(late.notes)).not.toContain('DOES_NOT_STACK');
+
+    const table = syntheticActivity({ weapon: ['Abyssal whip'], head: ['Slayer helmet (i)'], neck: ['Salve amulet(ei)'] });
+    const account = holding([ABYSSAL_WHIP, SLAYER_HELMET_I, SALVE_AMULET_EI]);
+
+    const onTask = setup(table, account, ON_TASK);
+    expect(onTask.slots.head.pick).toMatchObject({ ownedId: SLAYER_HELMET_I });
+    expect(onTask.slots.neck.pick).toMatchObject({ ownedId: SALVE_AMULET_EI });
+    expect(onTask.notes).toContainEqual(reason('DOES_NOT_STACK', { a: 'Salve amulet(ei)', b: 'Slayer helmet (i)' }));
+    // Off task the helmet is not worn, and there is nothing that does not stack.
+    const offTask = setup(table, account, { onTask: false });
+    expect(offTask.slots.head.pick).toBeNull();
+    expect(codes(offTask.notes)).not.toContain('DOES_NOT_STACK');
+  });
+
+  it('no bank section gives BANK_UNKNOWN, no slots', () => {
+    const table = everyNote();
+    // Worn items and an inventory are known; the bank is not.
+    const account = accountWith({ equipment: [{ id: TOXIC_BLOWPIPE, qty: 1 }], inventory: [{ id: SLAYER_HELMET_I, qty: 1 }] });
+    const result = setup(table, account, ON_TASK);
+
+    expect(result.blockers).toEqual([reason('BANK_UNKNOWN')]);
+    expect(result.slots).toEqual({});
+    expect(result.special).toEqual([]);
+    expect(result.variantReason).toBeNull();
+    expect(result.context).toEqual({ onTask: true, taskName: 'Synthetic boss', bankKnown: false, bankAt: null, bankSource: null });
+    // What does not hang on the bank is still said.
+    expect(codes(result.notes)).toEqual(['VARIANT_REQUIRES', 'ON_TASK', 'MULTI_STYLE', 'CROSSCHECK_MISMATCH', 'PAGE_STALE']);
+
+    const none = setupFor('Zulrah/Strategies', 'Ranged', 'mid');
+    expect(none.blockers).toEqual([]);
+    expect(setup(activity('Zulrah/Strategies'), accountWith({}), { onTask: false }).blockers).toEqual([reason('BANK_UNKNOWN')]);
+  });
+
+  it('the variant reason is VARIANT_USER for the stored choice and VARIANT_DEFAULT for the default', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const ranged = variantNamed(zulrah, 'Ranged');
+    const magic = variantNamed(zulrah, 'Magic');
+
+    const account = ofBank('mid');
+    const ctx = contextFor(account);
+    const summaries = summariseVariants(ctx, callFor(zulrah, null));
+    const summary = summaries.find((entry) => entry.id === ranged.id);
+    expect(orderVariants(summaries)[0]).toBe(summary);
+    // 7 of the 10 lists of the tab are filled from the wiki's list (golden.test.js works it out).
+    expect(summary).toMatchObject({ filled: 7, listed: 10, isDefault: true });
+
+    const byDefault = buildSetup(ctx, callFor(zulrah, ranged), 'bank');
+    expect(byDefault.variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 7, listed: 10 }));
+    // The same with the summaries handed in.
+    expect(buildSetup(ctx, { ...callFor(zulrah, ranged), summaries }, 'bank').variantReason).toEqual(byDefault.variantReason);
+
+    const chosen = ofBank('mid', { manual: { variantChoice: { 'boss:zulrah': magic.id } } });
+    expect(setup(zulrah, chosen, { onTask: false }, magic).variantReason).toEqual(reason('VARIANT_USER'));
+    // "Ranged" still fits the bank best, but it is no longer the tab that is shown first.
+    expect(setup(zulrah, chosen, { onTask: false }, ranged).variantReason).toBeNull();
+    // A stored tab the wiki no longer has is no choice: the best fit is shown first again.
+    const gone = ofBank('mid', { manual: { variantChoice: { 'boss:zulrah': 'Zulrah/Strategies#g9' } } });
+    expect(setup(zulrah, gone, { onTask: false }, ranged).variantReason).toEqual(byDefault.variantReason);
+    // A choice stored for another activity is none for this one.
+    const elsewhere = ofBank('mid', { manual: { variantChoice: { 'boss:vorkath': magic.id } } });
+    expect(setup(zulrah, elsewhere, { onTask: false }, magic).variantReason).toBeNull();
+  });
+
+  it('a variant that is neither stored nor the default has no variant reason', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const account = ofBank('mid');
+
+    for (const label of ['Magic', 'Melee', 'Magic (Diary kill)']) {
+      expect(setup(zulrah, account, { onTask: false }, variantNamed(zulrah, label)).variantReason, label).toBeNull();
+    }
+    // An example loadout has no ranks to be the default by.
+    const example = zulrah.variants.find((variant) => variant.kind === 'example');
+    const shown = setup(zulrah, account, { onTask: false }, example);
+    expect(shown.variantReason).toBeNull();
+    expect(shown.slots).toEqual({});
+    expect(shown.blockers).toEqual([]);
+    // Unless the account chose it.
+    const chosen = ofBank('mid', { manual: { variantChoice: { 'boss:zulrah': example.id } } });
+    expect(setup(zulrah, chosen, { onTask: false }, example).variantReason).toEqual(reason('VARIANT_USER'));
+  });
+
+  it('no bank section gives no variant reason', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const stored = accountWith({ manual: { variantChoice: { 'boss:zulrah': zulrah.variants[1].id } } });
+
+    for (const account of [accountWith({}), stored]) {
+      for (const variant of zulrah.variants) {
+        const result = setup(zulrah, account, { onTask: false }, variant);
+        expect(result.variantReason, variant.id).toBeNull();
+        expect(codes(everyReason(result)), variant.id).not.toContain('VARIANT_DEFAULT');
+      }
+    }
+  });
+
+  it('a Quest Helper bank gives no BANK_AGE note', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const ranged = variantNamed(zulrah, 'Ranged');
+
+    const fromQuestHelper = setup(zulrah, accountWith({ bank: bank('mid') }, { bankSource: 'questhelper' }), { onTask: false }, ranged);
+    expect(codes(fromQuestHelper.notes)).not.toContain('BANK_AGE');
+    expect(fromQuestHelper.context).toMatchObject({ bankKnown: true, bankSource: 'questhelper', bankAt: SYNCED_AT });
+    // The bank is known all the same: the setup is picked from it.
+    expect(fromQuestHelper.slots.weapon.pick).toMatchObject({ name: 'Toxic blowpipe' });
+    expect(fromQuestHelper.blockers).toEqual([]);
+
+    const fromExporter = setup(zulrah, ofBank('mid'), { onTask: false }, ranged);
+    expect(fromExporter.notes).toContainEqual(reason('BANK_AGE', { source: 'exporter', at: SYNCED_AT }));
+    expect(fromExporter.context).toMatchObject({ bankSource: 'exporter', bankAt: SYNCED_AT });
+  });
+
+  it('a stale page adds PAGE_STALE; a bucket-only variant adds CROSSCHECK_MISMATCH', () => {
+    const entry = pageEntry('Vorkath/Strategies');
+    const stale = activityOf([parsePage({ ...entry, stale: true })], 'boss:vorkath');
+    const bucketOnly = activityOf([parsePage({ ...entry, aligned: false })], 'boss:vorkath');
+    expect(bucketOnly.variants[0].crossCheck).toBe('bucketMismatch');
+    const account = ofBank('mid');
+    const last = (anActivity) => setup(anActivity, account, { onTask: false }).notes.slice(-2);
+
+    expect(last(stale)).toEqual([reason('BANK_AGE', { source: 'exporter', at: SYNCED_AT }), reason('PAGE_STALE', { at: FIXTURE_NOW })]);
+    expect(last(bucketOnly)).toEqual([reason('BANK_AGE', { source: 'exporter', at: SYNCED_AT }), reason('CROSSCHECK_MISMATCH')]);
+    expect(codes(setupFor('Vorkath/Strategies', 'Ranged', 'mid').notes)).toEqual(['WEAR_NOT_CHECKED', 'BANK_AGE']);
+
+    // The page a variant stands on decides, not another page of the same activity.
+    const two = activityOf([parsedPage('Zulrah/Strategies'), parsePage({ ...entry, stale: true })]);
+    expect(codes(setup(two, account, { onTask: false }, two.variants[0]).notes)).not.toContain('PAGE_STALE');
+    expect(codes(setup(two, account, { onTask: false }, two.variants.find((variant) => variant.page === 'Vorkath/Strategies')).notes)).toContain('PAGE_STALE');
+  });
+
+  it('a variant with an unmet requirement says so', () => {
+    const table = syntheticActivity({ weapon: ['Ancient staff'] }, { tabLabel: 'Ice Barrage' });
+    const held = [{ id: 4675, qty: 1 }];
+    const url = 'https://oldschool.runescape.wiki/w/Desert_Treasure_I';
+    const needs = (status) => reason('VARIANT_REQUIRES', { requirement: 'Desert Treasure I', status }, url);
+    const notesFor = (quests) => setup(table, accountWith({ bank: held, quests }), { onTask: false }).notes;
+
+    expect(notesFor({ 'Desert Treasure I': 'NOT_STARTED' })[0]).toEqual(needs('unmet'));
+    expect(notesFor({ 'Desert Treasure I': 'IN_PROGRESS' })[0]).toEqual(needs('unmet'));
+    // No quest section, or one that does not list the quest: not known, and said as that.
+    expect(notesFor(undefined)[0]).toEqual(needs('unknown'));
+    expect(notesFor({})[0]).toEqual(needs('unknown'));
+    expect(codes(notesFor({ 'Desert Treasure I': 'FINISHED' }))).not.toContain('VARIANT_REQUIRES');
+
+    // The summary carries the same answer, for the strip above the setup.
+    const summaryFor = (quests) => summariseVariants(contextFor(accountWith({ bank: held, quests })), callFor(table, null))[0];
+    expect(summaryFor({ 'Desert Treasure I': 'NOT_STARTED' }).requires).toEqual([{ text: 'Desert Treasure I', status: 'unmet' }]);
+    expect(summaryFor(undefined).requires).toEqual([{ text: 'Desert Treasure I', status: 'unknown' }]);
+    expect(summaryFor({ 'Desert Treasure I': 'FINISHED' }).requires).toEqual([{ text: 'Desert Treasure I', status: 'met' }]);
+  });
+
+  it('building twice gives the same result', () => {
+    const table = everyNote();
+    const account = holding(EVERY_NOTE_BANK);
+
+    expect(setup(table, account, ON_TASK)).toEqual(setup(table, account, ON_TASK));
+    for (const [title, label] of [['Vorkath/Strategies', 'Ranged'], ['Zulrah/Strategies', 'Melee'], ["K'ril Tsutsaroth/Strategies", 'Melee']]) {
+      for (const bankName of ['early', 'mid', 'late', 'edge']) {
+        expect(setupFor(title, label, bankName), `${title} ${bankName}`).toEqual(setupFor(title, label, bankName));
+      }
+    }
+    // The activity is frozen: building wrote into nothing it was given.
+    expect(Object.isFrozen(activity('Vorkath/Strategies').variants[0].gear.slots.head[0])).toBe(true);
+  });
+});
+
+describe('summariseVariants', () => {
+  it('summarises every variant in wiki order', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const summaries = summariseVariants(contextFor(ofBank('mid')), callFor(zulrah, null));
+
+    expect(summaries.map((summary) => summary.id)).toEqual(zulrah.variants.map((variant) => variant.id));
+    expect(summaries.map((summary) => summary.label)).toEqual([
+      'Magic', 'Ranged', 'Melee', 'Magic (Diary kill)', ...zulrah.variants.slice(4).map((variant) => variant.label),
+    ]);
+    const [, ranged, , diary, example] = summaries;
+    expect(Object.keys(ranged)).toEqual([
+      'id', 'page', 'kind', 'label', 'tabLabel', 'style', 'special', 'requires', 'coverage', 'filled', 'listed', 'weapon', 'isDefault',
+    ]);
+    expect(ranged).toMatchObject({
+      id: 'Zulrah/Strategies#g1',
+      page: 'Zulrah/Strategies',
+      kind: 'table',
+      label: 'Ranged',
+      tabLabel: 'Ranged',
+      style: 'Ranged',
+      special: false,
+      requires: [],
+      filled: 7,
+      listed: 10,
+      weapon: { name: 'Toxic blowpipe', wikiRow: 1 },
+      isDefault: true,
+    });
+    expect(diary).toMatchObject({ kind: 'table', special: true, isDefault: false });
+    // An example loadout has no ranks: nothing is counted for it.
+    expect(example).toMatchObject({ kind: 'example', coverage: null, filled: null, listed: null, weapon: null, isDefault: false });
+    expect(summaries.filter((summary) => summary.isDefault)).toHaveLength(1);
+    // The weapon of a variant that lists none of the bank's is a fill, and is named as one.
+    expect(summaries[0].weapon).toEqual({ name: 'Trident of the Seas (full)', wikiRow: null });
+  });
+
+  it('counts nothing while the bank is unknown', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const summaries = summariseVariants(contextFor(accountWith({})), callFor(zulrah, null));
+
+    for (const summary of summaries) {
+      expect(summary, summary.id).toMatchObject({ coverage: null, filled: null, listed: null, weapon: null });
+    }
+    // Wiki order is all there is: the first tab that is no special-purpose one.
+    expect(summaries.map((summary) => summary.isDefault)).toEqual([true, ...summaries.slice(1).map(() => false)]);
+    expect(summariseVariants(contextFor(accountWith({})), callFor(syntheticActivity({}), null))).toHaveLength(1);
+  });
+
+  it('summariseVariants and buildSetup pick the same items', () => {
+    let compared = 0;
+    for (const bankName of ['early', 'mid', 'late']) {
+      const ctx = contextFor(ofBank(bankName));
+      for (const title of GOLDEN) {
+        const anActivity = activity(title);
+        const summaries = summariseVariants(ctx, callFor(anActivity, null));
+        for (const variant of anActivity.variants.filter((entry) => entry.kind === 'table')) {
+          const summary = summaries.find((entry) => entry.id === variant.id);
+          const result = buildSetup(ctx, { ...callFor(anActivity, variant), summaries }, 'bank');
+          const where = `${variant.id} (${bankName})`;
+          const weapon = result.slots.weapon.pick;
+          const lists = Object.keys(variant.gear.slots).map((list) => (list === 'twoHanded' ? 'weapon' : list));
+          const fromWiki = WORN_SLOTS.filter((slot) => lists.includes(slot) && Number.isInteger(result.slots[slot].pick?.wikiRow));
+
+          expect(summary.weapon, where).toEqual(weapon === null ? null : { name: weapon.name, wikiRow: weapon.wikiRow });
+          expect(summary.filled, where).toBe(fromWiki.length);
+          expect(summary.coverage, where).toBeGreaterThanOrEqual(0);
+          expect(summary.coverage, where).toBeLessThanOrEqual(1);
+          compared += 1;
+        }
+      }
+    }
+    // 53 gear tables, three banks.
+    expect(compared).toBe(159);
+  });
+
+  it('every summary names the page of its variant', () => {
+    const two = activityOf([parsedPage('Vorkath/Strategies'), parsedPage('Zulrah/Strategies')]);
+    const summaries = summariseVariants(contextFor(ofBank('mid')), callFor(two, null));
+
+    expect(summaries.map((summary) => summary.page)).toEqual([
+      ...activity('Vorkath/Strategies').variants.map(() => 'Vorkath/Strategies'),
+      ...activity('Zulrah/Strategies').variants.map(() => 'Zulrah/Strategies'),
+    ]);
+    expect(summaries.map((summary) => summary.page)).toEqual(two.variants.map((variant) => variant.page));
+    expect(new Set(summaries.map((summary) => summary.page)).size).toBe(2);
+    // One default over both pages.
+    expect(summaries.filter((summary) => summary.isDefault)).toHaveLength(1);
+  });
+});
+
+describe('defaultVariantId', () => {
+  it('the stored choice wins while the variant exists, and is ignored when it does not', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const ranged = variantNamed(zulrah, 'Ranged');
+    const melee = variantNamed(zulrah, 'Melee');
+    const summaries = summariseVariants(contextFor(ofBank('mid')), callFor(zulrah, null));
+    const storing = (variantId) => ofBank('mid', { manual: { variantChoice: { 'boss:zulrah': variantId } } });
+
+    expect(defaultVariantId(zulrah, summaries, ofBank('mid'))).toEqual({ variantId: ranged.id, by: 'default' });
+    expect(defaultVariantId(zulrah, summaries, storing(melee.id))).toEqual({ variantId: melee.id, by: 'user' });
+    // The wiki dropped the tab the account once chose.
+    expect(defaultVariantId(zulrah, summaries, storing('Zulrah/Strategies#g9'))).toEqual({ variantId: ranged.id, by: 'default' });
+    // A choice made for another activity, and no account at all.
+    expect(defaultVariantId(zulrah, summaries, ofBank('mid', { manual: { variantChoice: { 'boss:vorkath': melee.id } } })))
+      .toEqual({ variantId: ranged.id, by: 'default' });
+    expect(defaultVariantId(zulrah, summaries, null)).toEqual({ variantId: ranged.id, by: 'default' });
+
+    const empty = activityOf([]);
+    expect(empty.variants).toEqual([]);
+    expect(defaultVariantId(empty, [], ofBank('mid'))).toBeNull();
+    expect(defaultVariantId(empty, [], storing(melee.id))).toBeNull();
+  });
+});
+
+describe('readinessVariantId', () => {
+  it('is the best table variant even when an example variant is stored', () => {
+    const zulrah = activity('Zulrah/Strategies');
+    const stored = 'Zulrah/Strategies#l3';
+    expect(zulrah.variants.find((variant) => variant.id === stored)).toMatchObject({ kind: 'example' });
+    const account = ofBank('mid', { manual: { variantChoice: { 'boss:zulrah': stored } } });
+    const summaries = summariseVariants(contextFor(account), callFor(zulrah, null));
+
+    expect(defaultVariantId(zulrah, summaries, account)).toEqual({ variantId: stored, by: 'user' });
+    expect(readinessVariantId(summaries)).toBe(variantNamed(zulrah, 'Ranged').id);
+
+    // Example loadouts only: nothing to judge gear by.
+    const examples = summaries.filter((summary) => summary.kind === 'example');
+    expect(examples.length).toBeGreaterThan(0);
+    expect(readinessVariantId(examples)).toBeNull();
+    expect(readinessVariantId([])).toBeNull();
+    expect(readinessVariantId(null)).toBeNull();
+  });
+});

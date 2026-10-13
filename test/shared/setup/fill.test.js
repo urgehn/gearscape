@@ -711,6 +711,35 @@ describe('fillSlot', () => {
     );
   });
 
+  it('names a metric the row leads in', () => {
+    // The sentence says "highest … found in your synced bank": the bonus named is one no other
+    // row here has more of.
+    // Helm of Neitiznot: ranged attack 0, prayer 3, defences 127. Proselyte sallet: ranged attack
+    // −3, prayer 4, defences 74. For a ranged setup the helm without the penalty stands first,
+    // but its prayer bonus is not the highest found. It leads in the defences.
+    const ranged = { cls: 'ranged', weaponRow: row(RUNE_CROSSBOW) };
+    const helms = [named('Proselyte sallet'), named('Helm of Neitiznot')];
+
+    expect(fillSlot('head', helms, ranged)).toEqual({ row: named('Helm of Neitiznot'), metric: 'defence', value: 127 });
+    // Alone, its prayer bonus is the highest there is.
+    expect(fillSlot('head', [named('Helm of Neitiznot')], ranged)).toEqual({ row: named('Helm of Neitiznot'), metric: 'prayer bonus', value: 3 });
+    // Level with another row is still the highest.
+    const level = [inline(1, {}, { prayer: 3 }), inline(2, {}, { prayer: 3 })];
+    expect(fillSlot('hands', level, { cls: 'ranged', weaponRow: null })).toMatchObject({ row: level[0], metric: 'prayer bonus', value: 3 });
+
+    // A row can stand first for having no penalty and lead in nothing it has. Then the first
+    // bonus any row has above zero is named, and the row with the most of it is worn: the early
+    // bank's shields for a ranged setup are the Rune kiteshield (ranged attack −3, defences 183),
+    // the Anti-dragon shield (34) and the Mirror shield (45).
+    const shields = [named('Mirror shield'), named('Anti-dragon shield'), named('Rune kiteshield')];
+    expect(shields.map((shield) => shield.offensive.ranged)).toEqual([0, 0, -3]);
+    expect(fillSlot('shield', shields, ranged)).toEqual({ row: named('Rune kiteshield'), metric: 'defence', value: 183 });
+    expect(fillSlot('shield', shields.slice(0, 2), ranged)).toEqual({ row: named('Mirror shield'), metric: 'defence', value: 45 });
+    const plain = inline(1, {}, { prayer: 3 }, { stab: 5 });
+    const penalised = inline(2, { ranged: -3 }, { prayer: 4 }, { stab: 9 });
+    expect(fillSlot('hands', [plain, penalised], { cls: 'ranged', weaponRow: null })).toEqual({ row: penalised, metric: 'prayer bonus', value: 4 });
+  });
+
   it('compares only what is worn in the slot', () => {
     const rows = [gloves('Ferocious gloves'), named('Amulet of fury'), gloves('Barrows gloves')];
 

@@ -280,23 +280,37 @@ function components(cls, weaponRow) {
 // slot: a worn slot. rows: the equipment rows of the found items that may fill it; a row worn
 //   in another slot does not compete.
 // env: { cls: 'melee'|'ranged'|'magic'|null, weaponRow: the row of the picked weapon, or null }
-// → { row, metric, value }: the best row, the first of its bonuses that is above zero and that
-// bonus as the game shows it (magic damage in percent), or null when the best row has no bonus
-// above zero: nothing found would help in the slot. Ties go to the lower id.
+// → { row, metric, value }: the row to wear, the bonus it is worn for and that bonus as the
+// game shows it (magic damage in percent); null when the best row has no bonus above zero:
+// nothing found would help in the slot. Ties go to the lower id.
+// The sentence made of the answer says "highest … found", so the bonus named is one that no
+// other row here has more of. That is the first such bonus of the best row. A row can stand
+// first only for having no penalty (a shield without bonuses before a kiteshield that lowers
+// the ranged attack) and lead in nothing; then the first bonus any row has above zero is
+// named, and the row with the most of it is the one to wear.
 export function fillSlot(slot, rows, env) {
   const compared = components(env?.cls, env?.weaponRow);
   const values = new Map(distinct(rows).filter((row) => row.slot === slot).map((row) => [row, compared.map(([, valueOf]) => valueOf(row))]));
   if (values.size === 0) return null;
 
-  const [best] = [...values.keys()].sort((a, b) => {
+  const ranked = [...values.keys()].sort((a, b) => {
     const [va, vb] = [values.get(a), values.get(b)];
     const at = va.findIndex((value, i) => value !== vb[i]);
     return at === -1 ? a.id - b.id : vb[at] - va[at];
   });
-  const at = values.get(best).findIndex((value) => value > 0);
-  if (at === -1) return null;
+  const [best] = ranked;
+  if (!values.get(best).some((value) => value > 0)) return null;
+
+  const most = compared.map((_, i) => Math.max(...ranked.map((row) => values.get(row)[i])));
+  const leads = (row, i) => values.get(row)[i] > 0 && values.get(row)[i] === most[i];
+  let row = best;
+  let at = compared.findIndex((_, i) => leads(best, i));
+  if (at === -1) {
+    at = most.findIndex((value) => value > 0);
+    row = ranked.find((each) => leads(each, at));
+  }
 
   const [metric] = compared[at];
-  const value = values.get(best)[at];
-  return { row: best, metric, value: metric === 'magic damage' ? value / MAGIC_DAMAGE_UNIT : value };
+  const value = values.get(row)[at];
+  return { row, metric, value: metric === 'magic damage' ? value / MAGIC_DAMAGE_UNIT : value };
 }

@@ -17,6 +17,8 @@ import {
   itemSets,
   monsterRows,
   prices,
+  staffOrder,
+  weaponOrder,
 } from './data.js';
 
 const SETUP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../src/shared/setup');
@@ -53,10 +55,14 @@ describe('context', () => {
     expect(ctx.sets).toBe(itemSets());
     expect(ctx.prices).toBe(prices());
     expect(ctx.monsters).toBe(monsterRows());
-    // Not built before tasks 10 and 12.
+    expect(ctx.weaponOrder).toBe(weaponOrder());
+    expect(ctx.staffOrder).toBe(staffOrder());
+    // Not built before the inventory advice.
     expect(ctx.classIndex).toBeNull();
-    expect(ctx.weaponOrder).toBeNull();
-    expect(ctx.staffOrder).toBeNull();
+    // What is not given is null: the orders too.
+    const bare = createSetupContext({ account, index: index() });
+    expect(bare.weaponOrder).toBeNull();
+    expect(bare.staffOrder).toBeNull();
     expect(Object.keys(ctx).sort()).toEqual([
       'account', 'classIndex', 'conditionIndex', 'groups', 'index', 'monsters', 'monstersOf', 'ownership',
       'prices', 'sets', 'staffOrder', 'weaponOrder',
