@@ -268,6 +268,7 @@ These need the user's word. Each has a default that is safe without an answer; t
 | C | `test/shared/setup/data.js` | Loads the fixtures and builds memoised dataset values, index, pages, activities and contexts for the tests. |
 | C | `test/shared/setup/*.test.js`, `test/shared/items/wikiIndex.test.js`, `ownership.test.js`, `test/shared/requirements/evaluate.test.js`, `test/shared/bosses/*.test.js`, `test/shared/data/curated.test.js`, `bossKeys.test.js` | One test file per new shared module, plus `golden.test.js` and `invariants.test.js`. |
 | C | `test/main/wiki/api.test.js`, `gearTables.test.js`, `itemIndex.test.js`, `monsters.test.js`, `bossSources.test.js` | Loaders with a fake `http`. |
+| C | `test/main/wiki/fakeWiki.js` | The fake `http` of the loader tests: holds bucket rows and pages, reads a request URL the way the wiki would and answers in the shapes of the saved answers. |
 | C | `test/renderer/components/reasonLine.test.js`, `inventoryGrid.test.js`, `setupPanel.test.js`, `test/renderer/views/bosses.test.js` | Components and the view. |
 | C | `test/scripts/checkParsers.test.js`, `test/scripts/smokeProfile.test.js`, `test/scripts/dryRunReport.test.js` | The parser check (task 7), the seeded smoke profile and the dry-run report. |
 | M | Existing tests of every modified file, `test/renderer/views/samples.js`, `test/renderer/views/index.test.js`, `test/preload.test.js`, `test/main/ipc.test.js`, `test/main/engines.test.js` | Updated contracts. |
@@ -1081,6 +1082,9 @@ Shapes that cross IPC (they refine §4; names not listed are as in §4):
 // good copy, or null. createDatasets({ http, wikiHttp = http, … }) hands a definition with client 'wiki'
 // the wikiHttp client; src/main/index.js builds that client with maxConcurrent: 1 (D33). The six new
 // definitions have client 'wiki'; the four of stage 1 do not.
+// previous is the value get() answers with at that moment: the copy of this session or of the disk cache,
+// also one past its ttl, and after a failed load still the last good one. It is the object the engines
+// hold, so a loader never writes into it.
 // New names and ttl:
 //   'gear-tables'          24 h
 //   'item-index'           7 d
@@ -1092,18 +1096,62 @@ Shapes that cross IPC (they refine §4; names not listed are as in §4):
 
 ```js
 // src/main/wiki/api.js
+export const WIKI_HOST = 'oldschool.runescape.wiki'
 export const WIKI_API = 'https://oldschool.runescape.wiki/api.php'
+export class WikiError extends Error                           // { name: 'WikiError', kind: 'refused'|'invalid' }
+// The wiki answered, but the answer cannot be used. 'refused': it carries an `error` field (the wiki sends
+// that with HTTP 200). 'invalid': it does not hold what was asked for, or too little of it; the loaders
+// throw this kind for their own checks. The message names the host and never repeats text the wiki sent.
+// A request that fails on the way is the HttpError of src/main/http.js, passed through unchanged.
 export function bucketUrl(query)                               // → URL of one action=bucket request
+export function bucketSelect(bucket, fields)
+// → select(limit, offset): "bucket('<bucket>').select('<f1>','<f2>').limit(<limit>).run()", with
+// ".offset(<offset>)" before ".run()" from the second page on. All six loaders build their query with it.
 export async function bucketAll(http, select, { pageSize = 5000, maxPages = 8 } = {})
 // select: (limit, offset) → the bucket query string. Requests pages one after another until a page is
-// shorter than pageSize. Throws when an answer has an `error` field or no `bucket` array. → raw rows.
+// shorter than pageSize. → raw rows. Throws WikiError 'refused' for an answer with an `error` field,
+// 'invalid' for an answer without a `bucket` array and after maxPages full pages.
 export function pagesUrl(titles, { content })                  // → URL of one action=query request, at most 50 titles
+// RangeError for no title and for more than 50. rvprop is content|timestamp|ids or ids|timestamp; the
+// bars of rvprop and between the titles are written %7C.
 export async function fetchPages(http, titles, { content })
 // → Map<requestedTitle, { title, revid: int|null, timestamp: string|null, content: string|null, missing: boolean }>
-// Batches of 50, one request after another. Maps `normalized` and `redirects` back to the requested title.
+// An entry for every title asked for, in that order (a title given twice is asked for once). Batches of 50,
+// one request after another. Maps `normalized` and `redirects` back to the requested title; `title` is the
+// page's own title. missing: the wiki flags the page missing or invalid, or does not mention it. A page
+// without a revision in the answer is not missing: its revid, timestamp and content are null. content is
+// null unless it was asked for and given. Throws WikiError 'refused' for an answer with an `error` field,
+// 'invalid' for an answer without `query.pages` and for one with a `continue` key.
 export async function loadFirstValid(http, urls, validate)
 // Moved here unchanged from src/main/wiki/index.js, which now imports it. The monsters loader needs it too,
 // and importing it from index.js would make index.js and monsters.js import each other.
+```
+
+```js
+// The loaders. Each is load<Name>(http, { previous }, limits = DEFAULT_LIMITS) and each file exports its
+// DEFAULT_LIMITS (frozen). Only loadGearTables reads `previous`. Every DEFAULT_LIMITS has pageSize: 5000,
+// the page size of its bucket requests, so a bucket that outgrows one answer is paged.
+// src/main/wiki/gearTables.js
+export const DEFAULT_LIMITS   // { pageSize: 5000, minTables: 300, minPages: 100, maxDroppedShare: 0.05, minAligned: 100 }
+export async function loadGearTables(http, { previous = null, now = Date.now() } = {}, limits = DEFAULT_LIMITS)
+// now: the checkedAt of the pairs checked in this load. The registry does not pass it; tests do.
+export function buildGearTables({ byPage, order }, fetched, previous, now)   // → the dataset value
+// The pure half of the loader: pairs every page of normaliseGearBucketRows() with its text. fetched:
+// Map<title, { revid, timestamp, content }> of the pages asked for with content; a page that is not in it
+// takes the text of its pair in `previous` (the last good value, or null). Changes nothing it is given.
+// src/main/wiki/itemIndex.js
+export const DEFAULT_LIMITS   // { pageSize: 5000, minRows: 15000, minIds: 15000 }
+export async function loadItemIndex(http, context, limits = DEFAULT_LIMITS)
+// src/main/wiki/monsters.js
+export const MONSTERS_URLS    // the calculator's monsters.json: its CDN, then its GitHub mirror
+export const DEFAULT_LIMITS   // { pageSize: 5000, minRows: 3000, minCategories: 100, minCalcMonsters: 1000 }
+export async function loadMonsters(http, context, limits = DEFAULT_LIMITS)
+// src/main/wiki/bossSources.js
+export const BOSS_PAGE_TITLES // { boss: 'Boss', ladder: 'Guide:Bossing Ladder' }
+export const DEFAULT_LIMITS   // { pageSize: 5000, minBossRows: 40, minLadderTiers: 6, minGuides: 300, minTasks: 500 }
+export async function loadBossPages(http, context, limits = DEFAULT_LIMITS)
+export async function loadMoneyMaking(http, context, limits = DEFAULT_LIMITS)
+export async function loadCombatAchievements(http, context, limits = DEFAULT_LIMITS)
 ```
 
 Dataset values:
@@ -1114,23 +1162,37 @@ Dataset values:
 //                       tables: [{ style, slots: { [bucketSlot]: [cellHtml] } }],
 //                       checkedAt: ms, stale: boolean, aligned: boolean } },
 //   order: [title] }
+//   title is the bucket's page name, also for a page the wiki reaches through a redirect. Read the pages
+//   through `order`.
 //   aligned true:  content and tables passed alignTables() together.
-//   stale true:    a newer revision or newer bucket rows exist that did not align; this is the last good pair.
-//   aligned false: content is null and tables are the newest bucket rows.
+//   stale true:    a newer revision or newer bucket rows exist that did not align, or the wiki no longer has
+//                  the page; this is the last good pair exactly as it was stored (its revid, its tables, and
+//                  the checkedAt of the load that last found it good). It is still aligned: true.
+//   aligned false: content is null and tables are the newest bucket rows; revid and timestamp are those of
+//                  the revision that did not align, null when the wiki has no such page.
 
 // 'item-index'            { rows: [ItemRow], stats: { raw, noId, nonNumeric } }                       (5.5)
 // 'monsters'              { rows: [MonsterRow], categories: [string], attributesFrom: 'bucket'|'dpsCalc'|null }
 //   MonsterRow { page, sub, name, ids: [int], combatLevel: int|null, slayerLevel: int|null, slayerXp: number|null,
 //                categories: [string], assignedBy: [string], attributes: [string]|null, isDefault: boolean }
+//   attributesFrom 'bucket':  no row has attributes null; a monster without attributes has [].
+//   attributesFrom 'dpsCalc': a row whose name the calculator does not have has attributes null.
+//   attributesFrom null:      every row has attributes null.
 // 'boss-pages'            { boss: { revid, timestamp, content }, ladder: { revid, timestamp, content } }
 // 'money-making'          { [pageName]: number }          gp per hour, the bucket's `value`
-// 'combat-achievements'   { tasks: [{ name, tier, monster }] }
+// 'combat-achievements'   { tasks: [{ name, tier, monster: string|null }] }   in the order of the bucket
 ```
 
 ```js
 // src/shared/bosses/monsters.js
 export function normaliseMonsterRows(rawBucketRows) // → { rows: [MonsterRow], categories: [string] }   (§11.1)
-export function mergeAttributes(rows, dpsCalcMonsters) // → rows with attributes filled by name and version
+// A row that is no object or has no page_name is left out; a row without a numeric id is kept with ids [].
+// sub falls back to the page, name is plain text and falls back to the page. Attributes: the Bucket API
+// leaves a field without a value out of a row, so when ANY row of the answer carries `attribute`, a row
+// without it has [] (a monster without attributes), and when no row carries it every row has null.
+export function mergeAttributes(rows, dpsCalcMonsters) // → new rows with attributes filled by name and version
+// A row whose name the calculator does not have is returned as it is. A calculator monster without a name
+// or without an `attributes` list is ignored; one without a `version` has the version ''.
 ```
 
 ### 5.12 Boss catalogue and readiness (tasks 13 to 15)
@@ -1966,7 +2028,7 @@ After the table it prints, for information (§6.5, D32), every wiki name of the 
 **Files**
 - Create: `src/main/wiki/api.js`, `src/main/wiki/gearTables.js`, `src/main/wiki/itemIndex.js`, `src/main/wiki/monsters.js`, `src/main/wiki/bossSources.js`, `src/shared/bosses/monsters.js`
 - Modify: `src/main/wiki/index.js` (definitions, `previous`, the `wikiHttp` client, `loadFirstValid` moved out), `src/main/index.js` (builds the serial wiki client and hands it to `createDatasets`), `src/renderer/views/settings.js` (labels of the new datasets)
-- Test: `test/main/wiki/api.test.js`, `gearTables.test.js`, `itemIndex.test.js`, `monsters.test.js`, `bossSources.test.js`, `test/main/wiki/index.test.js`, `test/shared/bosses/monsters.test.js`, `test/renderer/views/settings.test.js`, `test/renderer/views/samples.js` (`datasets()`)
+- Test: `test/main/wiki/api.test.js`, `gearTables.test.js`, `itemIndex.test.js`, `monsters.test.js`, `bossSources.test.js`, `test/main/wiki/index.test.js`, `test/shared/bosses/monsters.test.js`, `test/renderer/views/settings.test.js`, `test/renderer/views/samples.js` (`datasets()`), and the helper `test/main/wiki/fakeWiki.js` (`fakeWiki({ buckets, pages, redirects, refuse, revids, others })` → `{ http, urls, answer(url), bucketQueries(), pageRequests() }`)
 
 **Interfaces**
 - Consumes: `normaliseGearBucketRows`, `alignTables` (task 7); `normaliseItemRows` (task 4); `createHttp` (`getJson`).
@@ -1977,18 +2039,22 @@ After the table it prints, for information (§6.5, D32), every wiki name of the 
 1a. (D33, §3 "serial requests") `createDatasets` takes an optional `wikiHttp` (default: `http`). `src/main/index.js` builds it as `createHttp({ fetchImpl, userAgent: agent, maxConcurrent: 1 })` and passes it. The six new definitions carry `client: 'wiki'`, so all their requests to `oldschool.runescape.wiki` go out one after another even though the app asks for every dataset at start. The shared client (two at a time) keeps serving prices and the calculator files, and the `monsters.json` fallback of D15, which goes to another host, uses the client its loader was given.
 1b. (finding 17) `loadFirstValid` moves from `src/main/wiki/index.js` to `src/main/wiki/api.js` without a change of behaviour; `index.js` imports it from there, and so does `monsters.js`. `index.js` imports the loaders, so a loader must never import `index.js`.
 2. `api.js`. `bucketUrl(query)` is `WIKI_API + '?action=bucket&format=json&formatversion=2&query=' + encodeURIComponent(query)`. `bucketAll` asks offset 0, pageSize, 2·pageSize … one request after another, stops at the first page shorter than `pageSize`, and throws after `maxPages` full pages, on an `error` field (HTTP 200 with an error counts as failure, base §6) and on an answer without a `bucket` array. `pagesUrl` builds the request of §3.1 with `rvprop=content|timestamp|ids` or `rvprop=ids|timestamp`, `rvslots=main`, `redirects=1`, `formatversion=2`, titles joined with `%7C`. `fetchPages` sends at most 50 titles per request, one request after another, maps `normalized` and `redirects` back to the requested titles, marks `missing` pages, and throws on an answer with a `continue` key.
+   Added while building: every loader writes its query with `bucketSelect(bucket, fields)`, which leaves `.offset(…)` out of the first page. The first request of each bucket is then the form the amendment gives for `recommended_equipment` (§17.6) and `infobox_monster` (§3.5); for `infobox_item` §3.3 writes `.offset(0)` on the first page, which is the same query. Every loader pages (`limits.pageSize`, 5,000), so a bucket that outgrows one answer is still read whole. What `api.js` throws for an answer it cannot use is a `WikiError` with `kind` `'refused'` (an `error` field) or `'invalid'`; the monsters loader tells the two apart by it.
 3. `gear-tables` (§3.1, §17.6, D1):
    1. One bucket request: `bucket('recommended_equipment').select('page_name','page_name_sub','json').limit(5000)` through `bucketAll`. Normalise. Fail when there are fewer than 300 tables, fewer than 100 pages, or more than 5% of the rows were dropped.
    2. Without `previous`: fetch content for every title.
-   3. With `previous`: fetch revisions without content for every title. A page needs new content when it has no previous entry, when the previous entry has `content: null`, when either `revid` is `null` (§20.2), or when the two differ. Fetch content for those pages only.
-   4. For each page take the newest content at hand (new, else previous) and the new tables, and run `alignTables`. Aligned → store the pair with `aligned: true`, `stale: false`, `checkedAt: now`. Not aligned, or the page is missing from the answer: if the previous entry was aligned, keep the previous entry as it is with `stale: true`; otherwise store `content: null`, the new tables, `aligned: false`, `stale: false`.
+   3. With `previous`: fetch revisions without content for every title that has a pair in it (an entry with `aligned: true`, a text and tables; a stale pair is one). A page needs new content when it has no such pair (no previous entry, or one with `content: null`), when either `revid` is `null` (§20.2), or when the two differ. Fetch content for those pages only. A page without a pair has no revision to compare, so it is not part of the revision check; on a normal day every page has a pair and the check covers them all. A `previous` that cannot be read (a damaged cache file) holds no pair and the load is a first load.
+   4. For each page take the newest content at hand (new, else previous) and the new tables, and run `alignTables`. Aligned → store the pair with `aligned: true`, `stale: false`, `checkedAt: now`. Not aligned, or the page is missing from the answer: if the previous entry was aligned, keep the previous entry as it is with `stale: true`; otherwise store `content: null`, the new tables, `aligned: false`, `stale: false`, with the `revid` and `timestamp` of the revision that did not align (`null` when the wiki has no such page). `now` is the loader's `{ previous, now = Date.now() }`; the registry passes `previous` only.
    5. Pages that are no longer in the bucket leave the value.
    6. Fail when fewer than 100 pages are aligned (a stale pair counts).
    A normal day is 1 + 4 requests plus the content of changed pages.
 4. `item-index` (§3.3): `bucketAll` with the select list of §3.3 and page size 5,000. `normaliseItemRows`. Fail when fewer than 15,000 rows or fewer than 15,000 distinct ids remain, or when one of the ids 4151, 385, 2434 is missing or does not carry the name Abyssal whip, Shark, Prayer potion(4).
 5. `monsters` (§3.5, §11.1, D15): one bucket request with the select list of §3.5. If it fails with an `error` field, repeat it without `attribute`, then load `monsters.json` from the calculator's CDN, else from its GitHub mirror (with `loadFirstValid` of `api.js`), and fill attributes with `mergeAttributes`; if that file cannot be had either, every row keeps `attributes: null` and `attributesFrom` is `null`. Fail when fewer than 3,000 rows or fewer than 100 categories remain.
-6. `normaliseMonsterRows`: ids digits only; `categories` from `slayer_category` with `No` and `None` dropped, everything from the first strip marker on cut off, trimmed, empties dropped; `assignedBy` lower-cased, `konar quo maten` → `konar`, and only the master names that occur in the saved bucket kept (turael, spria, mazchna, vannaka, chaeldar, konar, nieve, steve, duradel, krystilia, mortimer — check the list against `mon_all.json`); `attributes` the lower-cased `attribute` values, or `null` when the row has no such field. The dataset's `categories` are the distinct values, sorted without regard to case.
-7. `mergeAttributes(rows, dpsCalcMonsters)`: a row gets the `attributes` of the calculator monster with the same `name` and a `version` equal to the part of `sub` after `#` (or `''`); with no such monster, of the first one with the same name; else it stays `null`.
+   Added while building: the calculator file is also asked for when the request with `attribute` succeeds but no row of the answer carries the field (without a second bucket request); such an answer says nothing about attributes. Any failure other than an `error` field (a timeout, an HTTP error) fails the load and is not tried again without the field. A calculator file with fewer than `limits.minCalcMonsters` (1,000; the saved file has 2,860) monsters counts as not had.
+6. `normaliseMonsterRows`: ids digits only; `categories` from `slayer_category` with `No` and `None` dropped, everything from the first strip marker on cut off, trimmed, empties dropped; `assignedBy` lower-cased, `konar quo maten` → `konar`, and only the master names that occur in the saved bucket kept (turael, spria, mazchna, vannaka, chaeldar, konar, nieve, steve, duradel, krystilia, mortimer, kuradal); `attributes` the lower-cased `attribute` values. The dataset's `categories` are the distinct values, sorted without regard to case.
+   Checked against `mon_all.json`: the bucket names twelve masters, not eleven. `kuradal` stands on six rows (Verac the Defiled, the four Tormented Demon rows, Spindel) and is kept; the junk values are `None` and `No`. A row without a numeric id (114 of 3,275: 7 without the field, 107 with values such as `removed` and `hist3272` only) is kept with `ids: []`, because its page, name and Slayer fields still stand. A name is plain text (two saved names carry a `<sup>…sic…</sup>` note). On the saved bucket: 3,275 rows, 118 categories, 1,472 rows with a category after cleaning, 146 with more than one.
+   A row without the `attribute` field: the saved answers show that the Bucket API never sends an empty list or a null (none in 22,000 saved rows; a row without Slayer categories simply has no `slayer_category` key). So a monster without attributes arrives without the field. `attributes` is therefore `[]` for such a row when any row of the answer carries the field, and `null` on every row when none does. Read as "no field means unknown", every monster without attributes (Zulrah, the Dagannoth Kings and most others) would have stayed unknown for the app whenever the bucket delivers the field.
+7. `mergeAttributes(rows, dpsCalcMonsters)`: a row gets the `attributes` of the calculator monster with the same `name` and a `version` equal to the part of `sub` after `#` (or `''`); with no such monster, of the first one with the same name; else it stays as it is (`null` in the loader's fallback). On the saved data 2,254 rows match by name and version, 598 by name only and 423 not at all.
 8. `boss-pages` (base §6): one request for the titles `Boss` and `Guide:Bossing Ladder` with content. Fail when the Boss text lacks `==List of bosses==` or has fewer than 40 table rows (`\n|-`), or when the ladder text has fewer than six level-2 headings containing "tier". Task 13 replaces these two checks with the parsers.
 9. `money-making`: `bucketAll` over `bucket('money_making_guide').select('page_name','value')`; `value` to a number; rows without a finite number dropped; fail under 300 rows.
 10. `combat-achievements`: `bucketAll` over `bucket('combat_achievement').select('name','tier','monster','id')`; rows need a string `name` and `tier`; fail under 500 rows.
@@ -2020,7 +2086,7 @@ After the table it prints, for information (§6.5, D32), every wiki name of the 
 - `gear-tables: a page that left the bucket leaves the value`.
 - `gear-tables: an error field, too few tables or too few aligned pages fail the load` — with small `limits`.
 - `gear-tables: DEFAULT_LIMITS are the ones of this plan` — 300 tables, 100 pages, 5%, 100 aligned.
-- `item-index: pages until a short page and normalises` — fixture rows split over two fake pages with `limits.pageSize` 700.
+- `item-index: pages until a short page and normalises` — fixture rows split over three fake pages with `limits.pageSize` 700 (the slice has 1,790 rows since task 5: 700 + 700 + 390).
 - `item-index: fails without the anchors, with too few rows, on an error field`; `… DEFAULT_LIMITS are the ones of §3.3`.
 - `monsters: cleans categories` — `["Vampyres'"`UNIQ--ref-0000-QINU`"'"]` → `['Vampyres']`; `['No']` → `[]`; two categories kept.
 - `monsters: keeps known masters in lower case` — `['Mortimer', 'mortimer', 'Konar quo Maten', 'None']` → `['mortimer', 'konar']` without duplicates.

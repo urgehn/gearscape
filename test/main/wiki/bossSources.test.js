@@ -1,0 +1,187 @@
+// The loaders of the three datasets the boss list is built from: the pages "Boss" and
+// "Guide:Bossing Ladder", the money making guides and the Combat Achievement tasks. They run
+// against a fake wiki holding the fixtures, which are the whole pages and the whole buckets.
+import { describe, expect, it } from 'vitest';
+import { bucketUrl, pagesUrl } from '../../../src/main/wiki/api.js';
+import {
+  BOSS_PAGE_TITLES,
+  DEFAULT_LIMITS,
+  loadBossPages,
+  loadCombatAchievements,
+  loadMoneyMaking,
+} from '../../../src/main/wiki/bossSources.js';
+import { bossWikitext, ladderWikitext, rawCombatAchievements, rawMoneyMaking } from '../../shared/setup/data.js';
+import { fakeWiki } from './fakeWiki.js';
+
+const BOSS = { title: 'Boss', revid: 15350001, timestamp: '2026-10-11T08:00:00Z' };
+const LADDER = { title: 'Guide:Bossing Ladder', revid: 15350002, timestamp: '2026-10-09T19:30:00Z' };
+const bossPages = ({ boss = bossWikitext(), ladder = ladderWikitext() } = {}) => [
+  ...(boss === null ? [] : [{ ...BOSS, content: boss }]),
+  ...(ladder === null ? [] : [{ ...LADDER, content: ladder }]),
+];
+
+async function failure(promise) {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error('expected the load to fail');
+}
+
+const bossFailure = async (texts) => (await failure(loadBossPages(fakeWiki({ pages: bossPages(texts) }).http, { previous: null }))).message;
+
+describe('boss-pages', () => {
+  it('one request for both titles', async () => {
+    const wiki = fakeWiki({ pages: bossPages() });
+
+    const value = await loadBossPages(wiki.http, { previous: null });
+
+    expect(BOSS_PAGE_TITLES).toEqual({ boss: 'Boss', ladder: 'Guide:Bossing Ladder' });
+    expect(wiki.urls).toEqual([pagesUrl(['Boss', 'Guide:Bossing Ladder'], { content: true })]);
+    expect(value).toEqual({
+      boss: { revid: 15350001, timestamp: '2026-10-11T08:00:00Z', content: bossWikitext() },
+      ladder: { revid: 15350002, timestamp: '2026-10-09T19:30:00Z', content: ladderWikitext() },
+    });
+  });
+
+  it('a Boss page without its tables fails', async () => {
+    expect(await bossFailure({ boss: 'The list moved to another page.' })).toBe('oldschool.runescape.wiki: the page Boss has no list of bosses');
+    // The heading alone is not the list: the fixture page has 97 table rows, this one has 2.
+    expect(await bossFailure({ boss: '==List of bosses==\n{|\n|-\n|Vorkath\n|-\n|Zulrah\n|}' })).toBe(
+      'oldschool.runescape.wiki: the page Boss has 2 table rows, expected at least 40',
+    );
+    expect(await bossFailure({ boss: null })).toBe('oldschool.runescape.wiki has no text for the page Boss');
+  });
+
+  it('a ladder page without its six tiers fails', async () => {
+    // Five of the six headings left: the Grandmaster tier is written "Grandmaster Tier".
+    const fiveTiers = ladderWikitext().replace(/^==[^=\n]*Grandmaster Tier[^=\n]*==$/m, '== Grandmasters ==');
+    expect(fiveTiers).not.toBe(ladderWikitext());
+
+    expect(await bossFailure({ ladder: fiveTiers })).toBe('oldschool.runescape.wiki: the page Guide:Bossing Ladder has 5 tiers, expected at least 6');
+    expect(await bossFailure({ ladder: null })).toBe('oldschool.runescape.wiki has no text for the page Guide:Bossing Ladder');
+  });
+
+  it('takes a heading written with spaces, and counts only level-2 headings as tiers', async () => {
+    const boss = bossWikitext().replace('==List of bosses==', '== List of bosses ==');
+    const ladder = `${ladderWikitext()}\n=== A tier of its own ===\n`;
+
+    const value = await loadBossPages(fakeWiki({ pages: bossPages({ boss, ladder }) }).http, { previous: null });
+    expect(value.boss.content).toBe(boss);
+
+    const deeper = ladderWikitext().replace(/^== ([^=\n]*Easy tier) ==$/m, '=== $1 ===');
+    expect(deeper).not.toBe(ladderWikitext());
+    expect(await bossFailure({ ladder: deeper })).toBe('oldschool.runescape.wiki: the page Guide:Bossing Ladder has 5 tiers, expected at least 6');
+  });
+});
+
+describe('money-making', () => {
+  const QUERY = "bucket('money_making_guide').select('page_name','value').limit(5000).run()";
+
+  it('values are numbers and bad rows are dropped', async () => {
+    const rows = [
+      ...rawMoneyMaking(),
+      { page_name: 'Money making guide/No value' },
+      { page_name: 'Money making guide/Empty value', value: '' },
+      { page_name: 'Money making guide/Words', value: 'about a million' },
+      { page_name: 'Money making guide/Endless', value: 'Infinity' },
+      { value: '5000' },
+      { page_name: 'Money making guide/A loss', value: '-1250.5' },
+      { page_name: 'Money making guide/A number', value: 4200 },
+    ];
+    const wiki = fakeWiki({ buckets: { money_making_guide: rows } });
+
+    const value = await loadMoneyMaking(wiki.http, { previous: null });
+
+    expect(wiki.urls).toEqual([bucketUrl(QUERY)]);
+    // All 642 rows of the fixture carry a number, and two of the seven rows added here do.
+    expect(Object.keys(value)).toHaveLength(644);
+    expect(value['Money making guide/Crafting nature runes through the Abyss']).toBe(625569);
+    expect(value['Money making guide/Killing green dragons']).toBe(933641.24265787);
+    expect(value['Money making guide/A loss']).toBe(-1250.5);
+    expect(value['Money making guide/A number']).toBe(4200);
+    // No number is not a profit of nothing.
+    for (const dropped of ['No value', 'Empty value', 'Words', 'Endless']) expect(Object.hasOwn(value, `Money making guide/${dropped}`)).toBe(false);
+    expect(Object.values(value).every((gp) => typeof gp === 'number' && Number.isFinite(gp))).toBe(true);
+  });
+
+  it('keeps the first value of a page the bucket lists twice, also of a page named like a property of every object', async () => {
+    const rows = [
+      { page_name: 'Money making guide/Twice', value: '100' },
+      { page_name: 'Money making guide/Twice', value: '900' },
+      { page_name: '__proto__', value: '7' },
+      { page_name: 'constructor', value: '8' },
+    ];
+
+    const value = await loadMoneyMaking(fakeWiki({ buckets: { money_making_guide: rows } }).http, { previous: null }, { ...DEFAULT_LIMITS, minGuides: 3 });
+
+    expect(Object.entries(value)).toEqual([['Money making guide/Twice', 100], ['__proto__', 7], ['constructor', 8]]);
+  });
+
+  it('fails with too few guides and on an error field', async () => {
+    const few = fakeWiki({ buckets: { money_making_guide: rawMoneyMaking().slice(0, 299) } });
+    expect((await failure(loadMoneyMaking(few.http, { previous: null }))).message).toBe('oldschool.runescape.wiki sent 299 money making guides, expected at least 300');
+
+    expect((await failure(loadMoneyMaking(fakeWiki().http, { previous: null }))).message).toBe('oldschool.runescape.wiki refused the bucket query');
+  });
+});
+
+describe('combat-achievements', () => {
+  const QUERY = "bucket('combat_achievement').select('name','tier','monster','id').limit(5000).run()";
+
+  it('rows are reduced to name, tier, monster', async () => {
+    const rows = [
+      ...rawCombatAchievements(),
+      { name: 'No tier', monster: 'Vorkath', id: 900 },
+      { tier: 'Easy', monster: 'Vorkath', id: 901 },
+      { name: 7, tier: 'Easy', monster: 'Vorkath', id: 902 },
+      { name: '', tier: 'Easy', monster: 'Vorkath', id: 903 },
+      { name: 'No monster', tier: 'Master', id: 904 },
+      { name: ' Padded ', tier: ' Elite ', monster: ' Zulrah ', id: 905 },
+    ];
+    const wiki = fakeWiki({ buckets: { combat_achievement: rows } });
+
+    const value = await loadCombatAchievements(wiki.http, { previous: null });
+
+    expect(wiki.urls).toEqual([bucketUrl(QUERY)]);
+    expect(Object.keys(value)).toEqual(['tasks']);
+    // All 655 rows of the fixture have a name and a tier, and two of the six rows added here do.
+    expect(value.tasks).toHaveLength(657);
+    expect(value.tasks[0]).toEqual({ name: 'Noxious Foe', tier: 'Easy', monster: 'Aberrant Spectre' });
+    expect(value.tasks[654]).toEqual({ name: 'The Pen Is Mightier', tier: 'Elite', monster: 'Mad Angel' });
+    // A task without a monster is kept; what it is about is then not known.
+    expect(value.tasks.slice(655)).toEqual([
+      { name: 'No monster', tier: 'Master', monster: null },
+      { name: 'Padded', tier: 'Elite', monster: 'Zulrah' },
+    ]);
+    expect(value.tasks.filter((task) => task.monster === 'Vorkath')).toHaveLength(11);
+  });
+
+  it('fails with too few tasks and on an error field', async () => {
+    const few = fakeWiki({ buckets: { combat_achievement: rawCombatAchievements().slice(0, 499) } });
+    expect((await failure(loadCombatAchievements(few.http, { previous: null }))).message).toBe('oldschool.runescape.wiki sent 499 Combat Achievement tasks, expected at least 500');
+
+    expect((await failure(loadCombatAchievements(fakeWiki().http, { previous: null }))).message).toBe('oldschool.runescape.wiki refused the bucket query');
+  });
+});
+
+describe('boss sources', () => {
+  it('DEFAULT_LIMITS are the ones of this plan', () => {
+    // 40 rows of the Boss page, six tiers of the ladder, 300 guides, 500 tasks.
+    expect(DEFAULT_LIMITS).toEqual({ pageSize: 5000, minBossRows: 40, minLadderTiers: 6, minGuides: 300, minTasks: 500 });
+  });
+
+  it('page through a bucket that outgrew one request', async () => {
+    const wiki = fakeWiki({ buckets: { combat_achievement: rawCombatAchievements() } });
+
+    const value = await loadCombatAchievements(wiki.http, { previous: null }, { ...DEFAULT_LIMITS, pageSize: 500 });
+
+    // 655 rows in pages of 500: 500 + 155.
+    expect(wiki.bucketQueries()).toEqual([
+      "bucket('combat_achievement').select('name','tier','monster','id').limit(500).run()",
+      "bucket('combat_achievement').select('name','tier','monster','id').limit(500).offset(500).run()",
+    ]);
+    expect(value.tasks).toHaveLength(655);
+  });
+});

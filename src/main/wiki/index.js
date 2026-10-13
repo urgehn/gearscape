@@ -2,8 +2,17 @@
 // the one place that chooses between the cached copy and a new download.
 // A failed or invalid download never replaces the last good copy, and a caller
 // never waits for the network while a copy is at hand.
+//
+// A definition is { ttlMs, load(http, { previous }), client? }. `previous` is the value of
+// the last good copy, or null. A definition with client 'wiki' asks the wiki's own API and is
+// handed the client that sends one request at a time.
 
+import { loadFirstValid } from './api.js';
+import { loadBossPages, loadCombatAchievements, loadMoneyMaking } from './bossSources.js';
 import { EQUIPMENT_URLS, validateAliases, validateEquipment } from './equipment.js';
+import { loadGearTables } from './gearTables.js';
+import { loadItemIndex } from './itemIndex.js';
+import { loadMonsters } from './monsters.js';
 import { PRICES_BASE, parseLatest, parseMapping } from './prices.js';
 
 const MINUTE_MS = 60 * 1000;
@@ -15,29 +24,7 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
 // copy to show would wait for each of them. refresh() ignores it.
 const RETRY_AFTER_MS = MINUTE_MS;
 
-const GITHUB_RAW = 'https://raw.githubusercontent.com/';
-
 const messageOf = (err) => (err instanceof Error ? err.message : String(err));
-
-// Tries each URL in order and returns the first response that validates.
-// A response that fails validation counts as a failed URL, so a broken CDN
-// file still falls through to the mirror.
-async function loadFirstValid(http, urls, validate) {
-  const failures = [];
-  for (const url of urls) {
-    try {
-      // GitHub raw serves JSON as text/plain, so only that host skips the content-type check.
-      const json = await http.getJson(url, { anyContentType: url.startsWith(GITHUB_RAW) });
-      return validate(json);
-    } catch (err) {
-      // HTTP errors already name their host; validation errors do not.
-      const host = new URL(url).host;
-      const message = messageOf(err);
-      failures.push(message.includes(host) ? message : `${host}: ${message}`);
-    }
-  }
-  throw new Error(failures.join('; '));
-}
 
 export const DATASETS = {
   mapping: {
@@ -57,9 +44,17 @@ export const DATASETS = {
     ttlMs: DAY_MS,
     load: (http) => loadFirstValid(http, EQUIPMENT_URLS.aliases, validateAliases),
   },
+  'gear-tables': { ttlMs: DAY_MS, client: 'wiki', load: loadGearTables },
+  // The whole infobox_item bucket: four requests, and item names change rarely.
+  'item-index': { ttlMs: 7 * DAY_MS, client: 'wiki', load: loadItemIndex },
+  monsters: { ttlMs: DAY_MS, client: 'wiki', load: loadMonsters },
+  'boss-pages': { ttlMs: DAY_MS, client: 'wiki', load: loadBossPages },
+  'money-making': { ttlMs: DAY_MS, client: 'wiki', load: loadMoneyMaking },
+  'combat-achievements': { ttlMs: DAY_MS, client: 'wiki', load: loadCombatAchievements },
 };
 
-export function createDatasets({ http, cache, now = Date.now, defs = DATASETS, emit = () => {} }) {
+// http serves every dataset; wikiHttp, when given, serves those with client 'wiki' instead.
+export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, defs = DATASETS, emit = () => {} }) {
   const names = Object.keys(defs);
   // entry:    the newest good copy this session knows, { value, fetchedAt } or null
   // error:    message of the last failed attempt, cleared by a success
@@ -129,7 +124,9 @@ export function createDatasets({ http, cache, now = Date.now, defs = DATASETS, e
   async function download(name, state) {
     let value;
     try {
-      value = await defs[name].load(http);
+      const client = defs[name].client === 'wiki' ? wikiHttp : http;
+      // The last good value lets a loader fetch only what changed since.
+      value = await defs[name].load(client, { previous: state.entry ? state.entry.value : null });
     } catch (err) {
       state.error = messageOf(err);
       state.failedAt = now();

@@ -211,13 +211,29 @@ export const appSettings = (overrides = {}) => ({
   ...overrides,
 });
 
-// The status of the four datasets, each within its refresh interval.
+// The status of the ten datasets, in the order of the registry, each within its refresh
+// interval. The item names are fetched once a week and were fetched two days ago.
 export const datasets = () => [
   { name: 'mapping', fetchedAt: NOW - 3 * HOUR, ttlMs: DAY, error: null, stale: false },
   { name: 'prices', fetchedAt: NOW - 2 * MINUTE, ttlMs: 5 * MINUTE, error: null, stale: false },
   { name: 'equipment', fetchedAt: NOW - 3 * HOUR, ttlMs: DAY, error: null, stale: false },
   { name: 'aliases', fetchedAt: NOW - 3 * HOUR, ttlMs: DAY, error: null, stale: false },
+  { name: 'gear-tables', fetchedAt: NOW - 3 * HOUR, ttlMs: DAY, error: null, stale: false },
+  { name: 'item-index', fetchedAt: NOW - 2 * DAY, ttlMs: 7 * DAY, error: null, stale: false },
+  { name: 'monsters', fetchedAt: NOW - 3 * HOUR, ttlMs: DAY, error: null, stale: false },
+  { name: 'boss-pages', fetchedAt: NOW - 3 * HOUR, ttlMs: DAY, error: null, stale: false },
+  { name: 'money-making', fetchedAt: NOW - 3 * HOUR, ttlMs: DAY, error: null, stale: false },
+  { name: 'combat-achievements', fetchedAt: NOW - 3 * HOUR, ttlMs: DAY, error: null, stale: false },
 ];
+
+// What a dataset reports when nothing can be reached. The four that do not come from the
+// wiki's own API name their hosts; the calculator's files are tried at the CDN and at its mirror.
+const OFFLINE_ERROR = {
+  mapping: 'Could not reach prices.runescape.wiki',
+  prices: 'Could not reach prices.runescape.wiki',
+  equipment: 'Could not reach tools.runescape.wiki; Could not reach raw.githubusercontent.com',
+  aliases: 'Could not reach tools.runescape.wiki; Could not reach raw.githubusercontent.com',
+};
 
 // What the Settings view loads.
 export function settingsData(overrides = {}) {
@@ -246,11 +262,11 @@ export const FRESH_INSTALL = () => ({
     settings: appSettings({ lastActiveAccountId: null }),
     sync: nothingFound(),
     accounts: [],
-    datasets: ['mapping', 'prices', 'equipment', 'aliases'].map((name) => ({
+    datasets: datasets().map(({ name, ttlMs }) => ({
       name,
       fetchedAt: null,
-      ttlMs: DAY,
-      error: 'Could not reach prices.runescape.wiki',
+      ttlMs,
+      error: OFFLINE_ERROR[name] ?? 'Could not reach oldschool.runescape.wiki',
       stale: false,
     })),
   },

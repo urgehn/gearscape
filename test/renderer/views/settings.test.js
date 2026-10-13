@@ -65,6 +65,22 @@ describe('settings view', () => {
 
     expect(await settingsView.load(api)).toEqual(data);
   });
+
+  it('lists the six new datasets by their labels', () => {
+    const names = ['gear-tables', 'item-index', 'monsters', 'boss-pages', 'money-making', 'combat-achievements'];
+    const markup = card(render(settingsData({ datasets: datasets().filter((entry) => names.includes(entry.name)) })), 'Wiki data');
+
+    expect([...markup.matchAll(/<tr><td>([^<]*)<\/td>/g)].map((match) => match[1])).toEqual([
+      'Wiki gear tables',
+      'Item names',
+      'Monsters',
+      'Boss requirements',
+      'Money making guides',
+      'Combat Achievements',
+    ]);
+    // No dataset of the registry is shown by its internal name.
+    for (const name of names) expect(markup).not.toContain(`>${name}<`);
+  });
 });
 
 describe('the Account section', () => {
@@ -329,12 +345,23 @@ describe('the RuneLite section', () => {
 describe('the Wiki data section', () => {
   const rows = (markup) => [...card(markup, 'Wiki data').matchAll(/<tr><td>([^<]*)<\/td><td>([^<]*)<\/td><td class="([^"]*)">([^<]*)<\/td><\/tr>/g)].map((m) => m.slice(1));
 
+  // The six datasets of the wiki's own API, as they stand under the four of the prices and the calculator.
+  const WIKI_ROWS = [
+    ['Wiki gear tables', '3 h ago', 'status-ok', 'OK'],
+    ['Item names', '2 d ago', 'status-ok', 'OK'],
+    ['Monsters', '3 h ago', 'status-ok', 'OK'],
+    ['Boss requirements', '3 h ago', 'status-ok', 'OK'],
+    ['Money making guides', '3 h ago', 'status-ok', 'OK'],
+    ['Combat Achievements', '3 h ago', 'status-ok', 'OK'],
+  ];
+
   it('lists each dataset with its age and status', () => {
     expect(rows(render(settingsData()))).toEqual([
       ['Item list', '3 h ago', 'status-ok', 'OK'],
       ['Grand Exchange prices', '2 min ago', 'status-ok', 'OK'],
       ['Equipment', '3 h ago', 'status-ok', 'OK'],
       ['Item variants', '3 h ago', 'status-ok', 'OK'],
+      ...WIKI_ROWS,
     ]);
   });
 
@@ -361,6 +388,7 @@ describe('the Wiki data section', () => {
       ['Grand Exchange prices', '50 min ago', 'text-muted', 'Older than its refresh interval'],
       ['Equipment', '3 h ago', 'status-ok', 'OK'],
       ['Item variants', '3 h ago', 'status-ok', 'OK'],
+      ...WIKI_ROWS,
     ]);
   });
 
@@ -378,9 +406,9 @@ describe('the Wiki data section', () => {
   });
 
   it('shows a dataset it has no label for by its name', () => {
-    const extra = [{ name: 'monsters', fetchedAt: NOW, ttlMs: 1, error: null, stale: false }];
+    const extra = [{ name: 'slayer-tasks', fetchedAt: NOW, ttlMs: 1, error: null, stale: false }];
 
-    expect(rows(render(settingsData({ datasets: extra })))[0][0]).toBe('monsters');
+    expect(rows(render(settingsData({ datasets: extra })))[0][0]).toBe('slayer-tasks');
   });
 
   it('has a Refresh data button, switched off while a refresh runs', () => {

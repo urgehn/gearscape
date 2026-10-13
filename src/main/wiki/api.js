@@ -1,0 +1,134 @@
+// Requests to the wiki's own API: bucket queries, paged, and page revisions in batches with
+// redirects mapped back to the titles asked for. Requests of one call go out one after
+// another. An answer that arrives but cannot be used is a WikiError; its message names the
+// host and never repeats text the wiki sent. loadFirstValid, for a file that has a mirror,
+// lives here too so that the registry and the loaders can both use it.
+
+export const WIKI_HOST = 'oldschool.runescape.wiki';
+export const WIKI_API = `https://${WIKI_HOST}/api.php`;
+
+const GITHUB_RAW = 'https://raw.githubusercontent.com/';
+// The most titles the wiki takes in one request.
+const TITLES_PER_REQUEST = 50;
+// A title is followed through this many renames and redirects, so a circle cannot hang a load.
+const MAX_HOPS = 5;
+
+const messageOf = (err) => (err instanceof Error ? err.message : String(err));
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+// kind 'refused': the wiki answered with an error field (it does so with HTTP 200).
+// kind 'invalid': the answer does not hold what was asked for, or too little of it.
+export class WikiError extends Error {
+  constructor(message, kind = 'invalid') {
+    super(message);
+    this.name = 'WikiError';
+    this.kind = kind;
+  }
+}
+
+// Tries each URL in order and returns the first response that validates.
+// A response that fails validation counts as a failed URL, so a broken CDN
+// file still falls through to the mirror.
+export async function loadFirstValid(http, urls, validate) {
+  const failures = [];
+  for (const url of urls) {
+    try {
+      // GitHub raw serves JSON as text/plain, so only that host skips the content-type check.
+      const json = await http.getJson(url, { anyContentType: url.startsWith(GITHUB_RAW) });
+      return validate(json);
+    } catch (err) {
+      // HTTP errors already name their host; validation errors do not.
+      const host = new URL(url).host;
+      const message = messageOf(err);
+      failures.push(message.includes(host) ? message : `${host}: ${message}`);
+    }
+  }
+  throw new Error(failures.join('; '));
+}
+
+export function bucketUrl(query) {
+  return `${WIKI_API}?action=bucket&format=json&formatversion=2&query=${encodeURIComponent(query)}`;
+}
+
+// → select(limit, offset): the query for one page of a bucket with these fields. The first
+// page is asked for without an offset, which is the request the amendment gives for a bucket
+// that fits one answer.
+export function bucketSelect(bucket, fields) {
+  const list = fields.map((field) => `'${field}'`).join(',');
+  return (limit, offset) => `bucket('${bucket}').select(${list}).limit(${limit})${offset > 0 ? `.offset(${offset})` : ''}.run()`;
+}
+
+// select: (limit, offset) → the bucket query. Asks for page after page until one is shorter
+// than pageSize. → the raw rows of all pages. Throws a WikiError for an answer with an error
+// field or without rows, and when maxPages full pages have not reached the end of the bucket.
+export async function bucketAll(http, select, { pageSize = 5000, maxPages = 8 } = {}) {
+  const rows = [];
+  for (let page = 0; page < maxPages; page += 1) {
+    const answer = await http.getJson(bucketUrl(select(pageSize, page * pageSize)));
+    if (isObject(answer) && answer.error !== undefined) throw new WikiError(`${WIKI_HOST} refused the bucket query`, 'refused');
+    if (!isObject(answer) || !Array.isArray(answer.bucket)) throw new WikiError(`${WIKI_HOST} sent a bucket answer without rows`);
+    rows.push(...answer.bucket);
+    if (answer.bucket.length < pageSize) return rows;
+  }
+  throw new WikiError(`${WIKI_HOST}: the bucket has more than ${maxPages} pages of ${pageSize} rows`);
+}
+
+// The request of amendment 3.1 for at most 50 titles: the newest revision of each page, with
+// its text (content: true) or with its id and time only.
+export function pagesUrl(titles, { content }) {
+  if (titles.length === 0 || titles.length > TITLES_PER_REQUEST) {
+    throw new RangeError(`pagesUrl: 1 to ${TITLES_PER_REQUEST} titles, got ${titles.length}`);
+  }
+  const props = content ? ['content', 'timestamp', 'ids'] : ['ids', 'timestamp'];
+  return `${WIKI_API}?action=query&prop=revisions&rvprop=${props.join('%7C')}&rvslots=main&redirects=1`
+    + `&format=json&formatversion=2&titles=${titles.map(encodeURIComponent).join('%7C')}`;
+}
+
+// One page of an answer as the loaders read it. Without a page it is a missing one.
+function pageOf(page, askedTitle) {
+  if (!isObject(page) || page.missing === true || page.invalid === true) {
+    return { title: askedTitle, revid: null, timestamp: null, content: null, missing: true };
+  }
+  const revision = Array.isArray(page.revisions) && isObject(page.revisions[0]) ? page.revisions[0] : {};
+  const text = revision.slots?.main?.content;
+  return {
+    title: page.title,
+    revid: Number.isInteger(revision.revid) ? revision.revid : null,
+    timestamp: typeof revision.timestamp === 'string' ? revision.timestamp : null,
+    content: typeof text === 'string' ? text : null,
+    missing: false,
+  };
+}
+
+// → Map<askedTitle, { title, revid: int|null, timestamp: string|null, content: string|null, missing }>
+// with an entry for every title asked for, in that order. `title` is the page's own title,
+// which differs from the one asked for after a redirect. `missing` is true for a page the wiki
+// does not have or does not mention. revid is null when the answer gives none; content is null
+// unless it was asked for and given. 50 titles per request, one request after another.
+// Throws a WikiError for an error answer, for one without pages, and for one that holds only
+// a part of the pages (a `continue` key).
+export async function fetchPages(http, titles, { content }) {
+  const asked = [...new Set(titles)];
+  const result = new Map();
+  for (let from = 0; from < asked.length; from += TITLES_PER_REQUEST) {
+    const batch = asked.slice(from, from + TITLES_PER_REQUEST);
+    const answer = await http.getJson(pagesUrl(batch, { content }));
+    if (isObject(answer) && answer.error !== undefined) throw new WikiError(`${WIKI_HOST} refused the page request`, 'refused');
+    if (!isObject(answer) || !Array.isArray(answer.query?.pages)) throw new WikiError(`${WIKI_HOST} sent a page answer without pages`);
+    if (answer.continue !== undefined) throw new WikiError(`${WIKI_HOST} sent only a part of the pages asked for`);
+
+    const { pages, normalized, redirects } = answer.query;
+    const byTitle = new Map(pages.filter(isObject).map((page) => [page.title, page]));
+    // The wiki first tidies a title ("item_sets" is "Item sets"), then follows its redirect.
+    const renamed = new Map();
+    for (const step of [...(Array.isArray(normalized) ? normalized : []), ...(Array.isArray(redirects) ? redirects : [])]) {
+      if (isObject(step) && typeof step.from === 'string' && typeof step.to === 'string') renamed.set(step.from, step.to);
+    }
+    for (const title of batch) {
+      let own = title;
+      for (let hop = 0; hop < MAX_HOPS && renamed.has(own); hop += 1) own = renamed.get(own);
+      result.set(title, pageOf(byTitle.get(own), title));
+    }
+  }
+  return result;
+}

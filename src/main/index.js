@@ -136,6 +136,9 @@ async function createServices() {
 
   const datasets = createDatasets({
     http: createHttp({ fetchImpl, userAgent: agent }),
+    // The wiki's own API is asked one request at a time. The app asks for every dataset at
+    // start, and through the shared client two of those requests would be under way at once.
+    wikiHttp: createHttp({ fetchImpl, userAgent: agent, maxConcurrent: 1 }),
     // Not 'cache': Chromium keeps its own 'Cache' folder in userData, and on
     // Windows and macOS that would be the same folder.
     cache: createCache(path.join(userData, 'wiki-cache')),

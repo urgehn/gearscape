@@ -1,0 +1,360 @@
+// The requests to the wiki's own API: bucket queries with paging, page requests in batches of
+// 50 with redirects mapped back, and loadFirstValid for a file that has a mirror. Each case
+// runs against a fake http whose getJson answers from a table of URL → answer.
+import { describe, expect, it, vi } from 'vitest';
+import {
+  WIKI_API,
+  WikiError,
+  bucketAll,
+  bucketSelect,
+  bucketUrl,
+  fetchPages,
+  loadFirstValid,
+  pagesUrl,
+} from '../../../src/main/wiki/api.js';
+import { fakeWiki } from './fakeWiki.js';
+
+const API = 'https://oldschool.runescape.wiki/api.php';
+
+// Answers each URL from the table and records the URLs in the order they were asked for.
+function tableHttp(table) {
+  const urls = [];
+  return {
+    urls,
+    getJson: vi.fn(async (url) => {
+      urls.push(url);
+      if (!Object.hasOwn(table, url)) throw new Error(`no answer in the table for ${url}`);
+      return table[url];
+    }),
+  };
+}
+
+// Resolves with the error a promise rejects with, and fails the test when it does not reject.
+async function failure(promise) {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error('expected the call to fail');
+}
+
+const rowsOf = (count, from = 0) => Array.from({ length: count }, (_, i) => ({ page_name: `Page ${from + i}` }));
+const select = (limit, offset) => `bucket('infobox_item').select('page_name').limit(${limit}).offset(${offset}).run()`;
+
+// Bucket requests.
+describe('api', () => {
+  it('WIKI_API is the API of the Old School wiki', () => {
+    expect(WIKI_API).toBe(API);
+  });
+
+  it('bucketUrl encodes the query', () => {
+    const query = "bucket('infobox_item').select('page_name','item_id').limit(5000).offset(0).run()";
+
+    expect(bucketUrl(query)).toBe(
+      `${API}?action=bucket&format=json&formatversion=2&query=bucket('infobox_item').select('page_name'%2C'item_id').limit(5000).offset(0).run()`,
+    );
+    // Signs that would end the parameter or change its value arrive as written.
+    const awkward = "bucket('x').where('page_name','Law & Order #1 + 50%').run()";
+    expect(bucketUrl(awkward)).not.toMatch(/[&#+ ]Order|#1/);
+    expect(new URL(bucketUrl(awkward)).searchParams.get('query')).toBe(awkward);
+  });
+
+  it('bucketSelect writes the request of the amendment, and an offset from the second page on', () => {
+    const monsters = bucketSelect('infobox_monster', [
+      'page_name', 'page_name_sub', 'name', 'slayer_category', 'slayer_level', 'slayer_experience', 'assigned_by', 'default_version', 'id', 'combat_level', 'attribute',
+    ]);
+
+    // Amendment 3.5, word for word.
+    expect(monsters(5000, 0)).toBe(
+      "bucket('infobox_monster').select('page_name','page_name_sub','name','slayer_category','slayer_level','slayer_experience','assigned_by','default_version','id','combat_level','attribute').limit(5000).run()",
+    );
+    expect(bucketSelect('recommended_equipment', ['page_name', 'page_name_sub', 'json'])(5000, 5000)).toBe(
+      "bucket('recommended_equipment').select('page_name','page_name_sub','json').limit(5000).offset(5000).run()",
+    );
+  });
+
+  it('bucketAll stops at the first short page', async () => {
+    const http = tableHttp({
+      [bucketUrl(select(5000, 0))]: { bucket: rowsOf(5000) },
+      [bucketUrl(select(5000, 5000))]: { bucket: rowsOf(5000, 5000) },
+      [bucketUrl(select(5000, 10000))]: { bucket: rowsOf(1900, 10000) },
+    });
+    const asked = vi.fn(select);
+
+    const rows = await bucketAll(http, asked);
+
+    expect(asked.mock.calls).toEqual([[5000, 0], [5000, 5000], [5000, 10000]]);
+    expect(http.urls).toEqual([0, 5000, 10000].map((offset) => bucketUrl(select(5000, offset))));
+    // 5000 + 5000 + 1900
+    expect(rows).toHaveLength(11900);
+    expect(rows[0]).toEqual({ page_name: 'Page 0' });
+    expect(rows[11899]).toEqual({ page_name: 'Page 11899' });
+  });
+
+  it('bucketAll asks once when the first page is short, and takes an empty bucket as no rows', async () => {
+    const http = tableHttp({ [bucketUrl(select(700, 0))]: { bucket: rowsOf(699) } });
+    expect(await bucketAll(http, select, { pageSize: 700 })).toHaveLength(699);
+    expect(http.urls).toHaveLength(1);
+
+    expect(await bucketAll(tableHttp({ [bucketUrl(select(5000, 0))]: { bucket: [] } }), select)).toEqual([]);
+  });
+
+  it('bucketAll asks for one page after the other, never two at a time', async () => {
+    let finishFirst;
+    const http = {
+      getJson: vi.fn()
+        .mockImplementationOnce(() => new Promise((resolve) => {
+          finishFirst = () => resolve({ bucket: rowsOf(2) });
+        }))
+        .mockResolvedValueOnce({ bucket: rowsOf(1, 2) }),
+    };
+
+    const loading = bucketAll(http, select, { pageSize: 2 });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(http.getJson).toHaveBeenCalledTimes(1);
+
+    finishFirst();
+    expect(await loading).toHaveLength(3);
+    expect(http.getJson).toHaveBeenCalledTimes(2);
+  });
+
+  it('bucketAll fails on an error field, on a missing bucket array and after maxPages', async () => {
+    // The Bucket API answers a failed query with HTTP 200 and an error field.
+    const refused = await failure(bucketAll(tableHttp({ [bucketUrl(select(5000, 0))]: { error: "attempt to index global 'Bucket' (a nil value)" } }), select));
+    expect(refused).toBeInstanceOf(WikiError);
+    expect(refused.kind).toBe('refused');
+    expect(refused.message).toBe('oldschool.runescape.wiki refused the bucket query');
+
+    for (const answer of [{}, { bucket: 'rows' }, { bucket: null }, null, 'text', []]) {
+      const shapeless = await failure(bucketAll(tableHttp({ [bucketUrl(select(5000, 0))]: answer }), select));
+      expect(shapeless).toBeInstanceOf(WikiError);
+      expect(shapeless.kind).toBe('invalid');
+      expect(shapeless.message).toBe('oldschool.runescape.wiki sent a bucket answer without rows');
+    }
+
+    // Three full pages with maxPages 3: the bucket has more rows than the loader was built for.
+    const full = tableHttp(Object.fromEntries([0, 2, 4].map((offset) => [bucketUrl(select(2, offset)), { bucket: rowsOf(2, offset) }])));
+    const endless = await failure(bucketAll(full, select, { pageSize: 2, maxPages: 3 }));
+    expect(endless.kind).toBe('invalid');
+    expect(endless.message).toBe('oldschool.runescape.wiki: the bucket has more than 3 pages of 2 rows');
+    expect(full.urls).toHaveLength(3);
+  });
+
+  it('bucketAll lets a failed request through as it is', async () => {
+    const unreachable = new Error('Could not reach oldschool.runescape.wiki');
+    const http = { getJson: vi.fn().mockRejectedValue(unreachable) };
+
+    expect(await failure(bucketAll(http, select))).toBe(unreachable);
+  });
+});
+
+// Page requests.
+describe('api', () => {
+  const page = (title, revid = 10) => ({ title, revid, timestamp: '2026-10-08T15:09:45Z', content: `text of ${title}` });
+
+  it('pagesUrl asks for content or for revisions only', () => {
+    const titles = ['Vorkath/Strategies', "K'ril Tsutsaroth/Strategies", 'Guide:Bossing Ladder'];
+    const joined = "Vorkath%2FStrategies%7CK'ril%20Tsutsaroth%2FStrategies%7CGuide%3ABossing%20Ladder";
+
+    expect(pagesUrl(titles, { content: true })).toBe(
+      `${API}?action=query&prop=revisions&rvprop=content%7Ctimestamp%7Cids&rvslots=main&redirects=1&format=json&formatversion=2&titles=${joined}`,
+    );
+    expect(pagesUrl(titles, { content: false })).toBe(
+      `${API}?action=query&prop=revisions&rvprop=ids%7Ctimestamp&rvslots=main&redirects=1&format=json&formatversion=2&titles=${joined}`,
+    );
+    // What the wiki reads from it is the request of amendment 3.1.
+    const params = new URL(pagesUrl(titles, { content: true })).searchParams;
+    expect(params.get('rvprop')).toBe('content|timestamp|ids');
+    expect(params.get('titles')).toBe("Vorkath/Strategies|K'ril Tsutsaroth/Strategies|Guide:Bossing Ladder");
+  });
+
+  it('pagesUrl takes 1 to 50 titles', () => {
+    const titles = Array.from({ length: 51 }, (_, i) => `Page ${i}`);
+
+    expect(() => pagesUrl(titles, { content: true })).toThrow(RangeError);
+    expect(() => pagesUrl([], { content: true })).toThrow(RangeError);
+    expect(new URL(pagesUrl(titles.slice(0, 50), { content: false })).searchParams.get('titles').split('|')).toHaveLength(50);
+  });
+
+  it('fetchPages sends 50 titles per request, in order', async () => {
+    const titles = Array.from({ length: 120 }, (_, i) => `Page ${i}`);
+    const wiki = fakeWiki({ pages: titles.map((title, i) => page(title, 500 + i)) });
+
+    const pages = await fetchPages(wiki.http, titles, { content: true });
+
+    // 120 titles: 50 + 50 + 20
+    expect(wiki.pageRequests().map((request) => request.titles)).toEqual([titles.slice(0, 50), titles.slice(50, 100), titles.slice(100)]);
+    expect(wiki.urls).toEqual([0, 50, 100].map((from) => pagesUrl(titles.slice(from, from + 50), { content: true })));
+    expect([...pages.keys()]).toEqual(titles);
+    expect(pages.get('Page 119')).toEqual({ title: 'Page 119', revid: 619, timestamp: '2026-10-08T15:09:45Z', content: 'text of Page 119', missing: false });
+  });
+
+  it('fetchPages asks for one batch after the other, never two at a time', async () => {
+    const titles = Array.from({ length: 60 }, (_, i) => `Page ${i}`);
+    const wiki = fakeWiki({ pages: titles.map((title) => page(title)) });
+    let finishFirst;
+    const http = {
+      getJson: vi.fn()
+        .mockImplementationOnce((url) => new Promise((resolve) => {
+          finishFirst = () => resolve(wiki.answer(url));
+        }))
+        .mockImplementation(async (url) => wiki.answer(url)),
+    };
+
+    const loading = fetchPages(http, titles, { content: false });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(http.getJson).toHaveBeenCalledTimes(1);
+
+    finishFirst();
+    expect((await loading).size).toBe(60);
+    expect(http.getJson).toHaveBeenCalledTimes(2);
+  });
+
+  it('fetchPages reads the revision id, the time and the content, and no content when none was asked for', async () => {
+    const wiki = fakeWiki({ pages: [page('Boss', 15346704)] });
+
+    expect((await fetchPages(wiki.http, ['Boss'], { content: true })).get('Boss')).toEqual({
+      title: 'Boss', revid: 15346704, timestamp: '2026-10-08T15:09:45Z', content: 'text of Boss', missing: false,
+    });
+    expect((await fetchPages(wiki.http, ['Boss'], { content: false })).get('Boss')).toEqual({
+      title: 'Boss', revid: 15346704, timestamp: '2026-10-08T15:09:45Z', content: null, missing: false,
+    });
+    expect(wiki.pageRequests().map((request) => request.content)).toEqual([true, false]);
+  });
+
+  // Amendment 20.2: the request without content was never run; an answer may lack the id.
+  it('fetchPages gives revid null for an answer without one', async () => {
+    const wiki = fakeWiki({ pages: [page('Boss')], revids: false });
+
+    expect((await fetchPages(wiki.http, ['Boss'], { content: false })).get('Boss')).toEqual({
+      title: 'Boss', revid: null, timestamp: '2026-10-08T15:09:45Z', content: null, missing: false,
+    });
+    // A page the wiki lists without any revision is known to exist and nothing more.
+    const bare = tableHttp({ [pagesUrl(['Boss'], { content: false })]: { query: { pages: [{ pageid: 7, ns: 0, title: 'Boss' }] } } });
+    expect((await fetchPages(bare, ['Boss'], { content: false })).get('Boss')).toEqual({ title: 'Boss', revid: null, timestamp: null, content: null, missing: false });
+  });
+
+  it('fetchPages maps a redirect back to the requested title', async () => {
+    const wiki = fakeWiki({
+      pages: [page('Pay-to-play Melee training', 77), page('Boss', 78)],
+      redirects: { 'Pay-to-play melee training': 'Pay-to-play Melee training' },
+    });
+
+    const pages = await fetchPages(wiki.http, ['Pay-to-play melee training', 'Boss'], { content: true });
+
+    expect([...pages.keys()]).toEqual(['Pay-to-play melee training', 'Boss']);
+    expect(pages.get('Pay-to-play melee training')).toEqual({
+      title: 'Pay-to-play Melee training', revid: 77, timestamp: '2026-10-08T15:09:45Z', content: 'text of Pay-to-play Melee training', missing: false,
+    });
+    expect(pages.has('Pay-to-play Melee training')).toBe(false);
+  });
+
+  it('fetchPages follows a normalised title and then its redirect', async () => {
+    const answer = {
+      batchcomplete: true,
+      query: {
+        normalized: [{ fromencoded: false, from: 'item_sets', to: 'Item sets' }],
+        redirects: [{ from: 'Item sets', to: 'Item set' }],
+        pages: [{ pageid: 42799, ns: 0, title: 'Item set', revisions: [{ revid: 15346704, parentid: 15296141, timestamp: '2026-09-16T17:04:31Z' }] }],
+      },
+    };
+    const http = tableHttp({ [pagesUrl(['item_sets', 'Item set'], { content: false })]: answer });
+
+    const pages = await fetchPages(http, ['item_sets', 'Item set'], { content: false });
+
+    const expected = { title: 'Item set', revid: 15346704, timestamp: '2026-09-16T17:04:31Z', content: null, missing: false };
+    expect(pages.get('item_sets')).toEqual(expected);
+    expect(pages.get('Item set')).toEqual(expected);
+  });
+
+  it('fetchPages does not follow redirects in a circle', async () => {
+    const answer = { query: { redirects: [{ from: 'A', to: 'B' }, { from: 'B', to: 'A' }], pages: [] } };
+
+    const pages = await fetchPages(tableHttp({ [pagesUrl(['A'], { content: false })]: answer }), ['A'], { content: false });
+
+    expect(pages.get('A').missing).toBe(true);
+  });
+
+  it('fetchPages marks a missing page and fails on a continue key', async () => {
+    const wiki = fakeWiki({ pages: [page('Boss')] });
+
+    const pages = await fetchPages(wiki.http, ['Grand Exchange item sets', 'Boss'], { content: true });
+    expect(pages.get('Grand Exchange item sets')).toEqual({ title: 'Grand Exchange item sets', revid: null, timestamp: null, content: null, missing: true });
+    expect(pages.get('Boss').missing).toBe(false);
+
+    // A title the answer does not mention at all is missing too.
+    const silent = tableHttp({ [pagesUrl(['Boss', 'Special:Search'], { content: true })]: wiki.answer(pagesUrl(['Boss'], { content: true })) });
+    expect((await fetchPages(silent, ['Boss', 'Special:Search'], { content: true })).get('Special:Search')).toEqual({
+      title: 'Special:Search', revid: null, timestamp: null, content: null, missing: true,
+    });
+
+    const partial = { ...wiki.answer(pagesUrl(['Boss'], { content: true })), continue: { rvcontinue: '42799|15346704', continue: '||' } };
+    const cut = await failure(fetchPages(tableHttp({ [pagesUrl(['Boss'], { content: true })]: partial }), ['Boss'], { content: true }));
+    expect(cut).toBeInstanceOf(WikiError);
+    expect(cut.kind).toBe('invalid');
+    expect(cut.message).toBe('oldschool.runescape.wiki sent only a part of the pages asked for');
+  });
+
+  it('fetchPages fails on an error answer and on an answer without pages', async () => {
+    const url = pagesUrl(['Boss'], { content: true });
+
+    const refused = await failure(fetchPages(tableHttp({ [url]: { error: { code: 'toomanyvalues', info: 'Too many values supplied for parameter "titles".' } } }), ['Boss'], { content: true }));
+    expect(refused.kind).toBe('refused');
+    expect(refused.message).toBe('oldschool.runescape.wiki refused the page request');
+
+    for (const answer of [{}, { query: {} }, { query: { pages: {} } }, null, []]) {
+      const shapeless = await failure(fetchPages(tableHttp({ [url]: answer }), ['Boss'], { content: true }));
+      expect(shapeless.kind).toBe('invalid');
+      expect(shapeless.message).toBe('oldschool.runescape.wiki sent a page answer without pages');
+    }
+  });
+
+  it('fetchPages asks for a title once and for nothing when there are no titles', async () => {
+    const wiki = fakeWiki({ pages: [page('Boss')] });
+
+    expect([...(await fetchPages(wiki.http, ['Boss', 'Boss'], { content: false })).keys()]).toEqual(['Boss']);
+    expect(wiki.pageRequests()).toEqual([{ content: false, titles: ['Boss'] }]);
+
+    expect((await fetchPages(wiki.http, [], { content: true })).size).toBe(0);
+    expect(wiki.urls).toHaveLength(1);
+  });
+});
+
+// A file with a mirror.
+describe('api', () => {
+  const CDN = 'https://tools.runescape.wiki/osrs-dps/cdn/json/monsters.json';
+  const MIRROR = 'https://raw.githubusercontent.com/weirdgloop/osrs-dps-calc/main/cdn/json/monsters.json';
+  const atLeastTwo = (json) => {
+    if (!Array.isArray(json) || json.length < 2) throw new Error('monsters: too few rows');
+    return json;
+  };
+
+  it('loadFirstValid takes the first answer that validates and names the hosts that failed', async () => {
+    const rows = [{ name: 'Vorkath' }, { name: 'Zulrah' }];
+
+    const first = { getJson: vi.fn(async () => rows) };
+    expect(await loadFirstValid(first, [CDN, MIRROR], atLeastTwo)).toBe(rows);
+    expect(first.getJson).toHaveBeenCalledExactlyOnceWith(CDN, { anyContentType: false });
+
+    // An answer that does not validate counts as a failed URL; GitHub raw serves JSON as text/plain.
+    const second = { getJson: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce(rows) };
+    expect(await loadFirstValid(second, [CDN, MIRROR], atLeastTwo)).toBe(rows);
+    expect(second.getJson).toHaveBeenNthCalledWith(2, MIRROR, { anyContentType: true });
+
+    // An HTTP error names its host already; a validation error gets the host added.
+    const none = { getJson: vi.fn().mockRejectedValueOnce(new Error('tools.runescape.wiki answered HTTP 503')).mockResolvedValueOnce([]) };
+    await expect(loadFirstValid(none, [CDN, MIRROR], atLeastTwo)).rejects.toHaveProperty(
+      'message',
+      'tools.runescape.wiki answered HTTP 503; raw.githubusercontent.com: monsters: too few rows',
+    );
+  });
+
+  it('loadFirstValid returns what the validator returns and reports a failure that is not an Error', async () => {
+    const http = { getJson: vi.fn(async () => ({ rows: 3 })) };
+    expect(await loadFirstValid(http, [CDN], (json) => json.rows)).toBe(3);
+
+    const broken = { getJson: vi.fn().mockRejectedValue('boom') };
+    await expect(loadFirstValid(broken, [CDN], atLeastTwo)).rejects.toHaveProperty('message', 'tools.runescape.wiki: boom');
+  });
+});

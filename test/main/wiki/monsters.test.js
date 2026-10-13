@@ -1,0 +1,156 @@
+// The loader of the monsters dataset: the infobox_monster bucket in one request with the
+// monsters' attributes, and the way round a wiki that will not deliver that field: the same
+// request without it, and the attributes from the DPS calculator's monsters.json instead.
+import { describe, expect, it } from 'vitest';
+import { bucketUrl } from '../../../src/main/wiki/api.js';
+import { DEFAULT_LIMITS, MONSTERS_URLS, loadMonsters } from '../../../src/main/wiki/monsters.js';
+import { normaliseMonsterRows } from '../../../src/shared/bosses/monsters.js';
+import { rawMonsterRows } from '../../shared/setup/data.js';
+import { fakeWiki } from './fakeWiki.js';
+
+const FIELDS = "'page_name','page_name_sub','name','slayer_category','slayer_level','slayer_experience','assigned_by','default_version','id','combat_level'";
+// Amendment 3.5, word for word, and the same request without the field.
+const WITH_ATTRIBUTE = bucketUrl(`bucket('infobox_monster').select(${FIELDS},'attribute').limit(5000).run()`);
+const WITHOUT_ATTRIBUTE = bucketUrl(`bucket('infobox_monster').select(${FIELDS}).limit(5000).run()`);
+const [CDN, MIRROR] = MONSTERS_URLS;
+
+// The fixture: 74 rows with 11 Slayer categories.
+const SMALL = { ...DEFAULT_LIMITS, minRows: 74, minCategories: 11, minCalcMonsters: 3 };
+
+// A few monsters in the shape of the calculator's file.
+const CALCULATOR = [
+  { id: 8058, name: 'Vorkath', version: 'Dragon Slayer II', attributes: ['dragon', 'undead'] },
+  { id: 8059, name: 'Vorkath', version: 'Post-quest', attributes: ['dragon', 'undead', 'fiery'] },
+  { id: 2042, name: 'Zulrah', version: 'Serpentine', attributes: [] },
+  { id: 415, name: 'Abyssal demon', version: 'Standard', attributes: ['demon'] },
+];
+
+const withoutAttribute = () => rawMonsterRows().map(({ attribute, ...row }) => row);
+const wikiWith = (options = {}) => fakeWiki({ buckets: { infobox_monster: rawMonsterRows() }, ...options });
+const vorkath = (value) => value.rows.filter((row) => row.page === 'Vorkath').map((row) => [row.sub, row.attributes]);
+const attributesOf = (value, sub) => value.rows.find((row) => row.sub === sub).attributes;
+
+async function failure(promise) {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error('expected the load to fail');
+}
+
+describe('monsters', () => {
+  it('reads attributes from the bucket', async () => {
+    const wiki = wikiWith();
+
+    const value = await loadMonsters(wiki.http, { previous: null }, SMALL);
+
+    expect(wiki.urls).toEqual([WITH_ATTRIBUTE]);
+    expect(value.attributesFrom).toBe('bucket');
+    expect(vorkath(value)).toEqual([
+      ['Vorkath#Dragon Slayer II', ['dragon', 'undead', 'fiery']],
+      ['Vorkath#Post-quest', ['dragon', 'undead', 'fiery']],
+    ]);
+    expect(value).toEqual({ ...normaliseMonsterRows(rawMonsterRows()), attributesFrom: 'bucket' });
+    expect(value.rows).toHaveLength(74);
+    expect(value.categories).toHaveLength(11);
+    // A row the bucket delivers without the field is a monster without attributes.
+    expect(attributesOf(value, 'Kraken#Whirlpool')).toEqual([]);
+  });
+
+  it('falls back to the calculator file when the bucket refuses the field', async () => {
+    const wiki = wikiWith({ refuse: ['attribute'], others: { [CDN]: CALCULATOR } });
+
+    const value = await loadMonsters(wiki.http, { previous: null }, SMALL);
+
+    expect(wiki.urls).toEqual([WITH_ATTRIBUTE, WITHOUT_ATTRIBUTE, CDN]);
+    expect(value.attributesFrom).toBe('dpsCalc');
+    expect(vorkath(value)).toEqual([
+      ['Vorkath#Dragon Slayer II', ['dragon', 'undead']],
+      ['Vorkath#Post-quest', ['dragon', 'undead', 'fiery']],
+    ]);
+    // By name alone where the calculator has no such version; unknown where it has no such monster.
+    expect(attributesOf(value, 'Abyssal demon#Catacombs of Kourend')).toEqual(['demon']);
+    expect(attributesOf(value, 'Zulrah#Tanzanite')).toEqual([]);
+    expect(attributesOf(value, 'Kraken#Whirlpool')).toBeNull();
+    // Everything else is the bucket's.
+    expect(value.rows.map(({ attributes, ...row }) => row)).toEqual(normaliseMonsterRows(withoutAttribute()).rows.map(({ attributes, ...row }) => row));
+    expect(value.categories).toHaveLength(11);
+  });
+
+  it('takes the calculator file from its mirror when the CDN fails', async () => {
+    const wiki = wikiWith({ refuse: ['attribute'], others: { [CDN]: new Error('tools.runescape.wiki answered HTTP 503'), [MIRROR]: CALCULATOR } });
+
+    const value = await loadMonsters(wiki.http, { previous: null }, SMALL);
+
+    expect(wiki.urls).toEqual([WITH_ATTRIBUTE, WITHOUT_ATTRIBUTE, CDN, MIRROR]);
+    expect(value.attributesFrom).toBe('dpsCalc');
+    expect(attributesOf(value, 'Vorkath#Post-quest')).toEqual(['dragon', 'undead', 'fiery']);
+  });
+
+  it('keeps attributes null when the calculator file fails too', async () => {
+    const down = { [CDN]: new Error('Could not reach tools.runescape.wiki'), [MIRROR]: new Error('Could not reach raw.githubusercontent.com') };
+    // A file with too few monsters is as good as none.
+    const short = { [CDN]: CALCULATOR.slice(0, 2), [MIRROR]: { monsters: CALCULATOR } };
+
+    for (const others of [down, short]) {
+      const wiki = wikiWith({ refuse: ['attribute'], others });
+      const value = await loadMonsters(wiki.http, { previous: null }, SMALL);
+
+      expect(wiki.urls).toEqual([WITH_ATTRIBUTE, WITHOUT_ATTRIBUTE, CDN, MIRROR]);
+      expect(value.attributesFrom).toBeNull();
+      expect(value.rows).toHaveLength(74);
+      expect(value.rows.every((row) => row.attributes === null)).toBe(true);
+      expect(value.categories).toHaveLength(11);
+    }
+  });
+
+  // The bucket leaves an empty field out of a row, so an answer in which no row carries the
+  // field says nothing about attributes at all.
+  it('asks the calculator file when the bucket takes the field but no row carries it', async () => {
+    const wiki = fakeWiki({ buckets: { infobox_monster: withoutAttribute() }, others: { [CDN]: CALCULATOR } });
+
+    const value = await loadMonsters(wiki.http, { previous: null }, SMALL);
+
+    expect(wiki.urls).toEqual([WITH_ATTRIBUTE, CDN]);
+    expect(value.attributesFrom).toBe('dpsCalc');
+    expect(attributesOf(value, 'Vorkath#Post-quest')).toEqual(['dragon', 'undead', 'fiery']);
+    expect(attributesOf(value, 'Kraken#Whirlpool')).toBeNull();
+  });
+
+  it('does not try again without the field after any other failure', async () => {
+    const unreachable = new Error('Could not reach oldschool.runescape.wiki');
+    const asked = [];
+    const http = {
+      getJson: async (url) => {
+        asked.push(url);
+        throw unreachable;
+      },
+    };
+
+    expect(await failure(loadMonsters(http, { previous: null }, SMALL))).toBe(unreachable);
+    expect(asked).toEqual([WITH_ATTRIBUTE]);
+
+    // A bucket that refuses the request without the field as well is a failed load.
+    const broken = fakeWiki();
+    expect((await failure(loadMonsters(broken.http, { previous: null }, SMALL))).message).toBe('oldschool.runescape.wiki refused the bucket query');
+    expect(broken.urls).toEqual([WITH_ATTRIBUTE, WITHOUT_ATTRIBUTE]);
+  });
+
+  it('fails with too few rows or too few categories', async () => {
+    const fewRows = await failure(loadMonsters(wikiWith().http, { previous: null }, { ...SMALL, minRows: 75 }));
+    expect(fewRows.message).toBe('oldschool.runescape.wiki sent 74 monster rows, expected at least 75');
+
+    const fewCategories = await failure(loadMonsters(wikiWith().http, { previous: null }, { ...SMALL, minCategories: 12 }));
+    expect(fewCategories.message).toBe('oldschool.runescape.wiki sent 11 Slayer categories, expected at least 12');
+  });
+
+  it('DEFAULT_LIMITS are the ones of §3.5, and the calculator file is asked for at its CDN first', () => {
+    // At least 3,000 rows and 100 Slayer categories; the live calculator file has about 2,900 monsters.
+    expect(DEFAULT_LIMITS).toEqual({ pageSize: 5000, minRows: 3000, minCategories: 100, minCalcMonsters: 1000 });
+    expect(MONSTERS_URLS).toEqual([
+      'https://tools.runescape.wiki/osrs-dps/cdn/json/monsters.json',
+      'https://raw.githubusercontent.com/weirdgloop/osrs-dps-calc/main/cdn/json/monsters.json',
+    ]);
+  });
+});

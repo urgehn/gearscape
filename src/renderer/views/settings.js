@@ -35,6 +35,12 @@ const DATASET_LABELS = {
   prices: 'Grand Exchange prices',
   equipment: 'Equipment',
   aliases: 'Item variants',
+  'gear-tables': 'Wiki gear tables',
+  'item-index': 'Item names',
+  monsters: 'Monsters',
+  'boss-pages': 'Boss requirements',
+  'money-making': 'Money making guides',
+  'combat-achievements': 'Combat Achievements',
 };
 
 const labelOf = (labels, key) => (Object.hasOwn(labels, key) ? labels[key] : String(key));

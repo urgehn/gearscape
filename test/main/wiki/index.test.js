@@ -1,11 +1,35 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { createHttp } from '../../../src/main/http.js';
+import { DEFAULT_LIMITS as BOSS_LIMITS, loadBossPages, loadCombatAchievements, loadMoneyMaking } from '../../../src/main/wiki/bossSources.js';
 import { EQUIPMENT_URLS } from '../../../src/main/wiki/equipment.js';
+import { DEFAULT_LIMITS as GEAR_LIMITS, loadGearTables } from '../../../src/main/wiki/gearTables.js';
 import { DATASETS, createDatasets } from '../../../src/main/wiki/index.js';
+import { DEFAULT_LIMITS as ITEM_LIMITS, loadItemIndex } from '../../../src/main/wiki/itemIndex.js';
+import { DEFAULT_LIMITS as MONSTER_LIMITS, loadMonsters } from '../../../src/main/wiki/monsters.js';
 import { PRICES_BASE } from '../../../src/main/wiki/prices.js';
+import {
+  GOLDEN,
+  bossWikitext,
+  ladderWikitext,
+  rawBucketRows,
+  rawCombatAchievements,
+  rawItemRows,
+  rawMoneyMaking,
+  rawMonsterRows,
+  rawPage,
+} from '../../shared/setup/data.js';
+import { fakeWiki } from './fakeWiki.js';
 
 const T0 = 1_800_000_000_000;
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
+
+const WIKI_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../src/main/wiki');
+// The six datasets that come from the wiki's own API, in the order of the registry.
+const WIKI_NAMES = ['gear-tables', 'item-index', 'monsters', 'boss-pages', 'money-making', 'combat-achievements'];
 
 // Same shape as createCache() in src/main/cache.js, kept in memory.
 function fakeCache(initial = {}) {
@@ -19,7 +43,7 @@ function fakeCache(initial = {}) {
   };
 }
 
-function setup({ cached = {}, cache = fakeCache(cached), defs } = {}) {
+function setup({ cached = {}, cache = fakeCache(cached), defs, wikiHttp } = {}) {
   const clock = { now: T0 };
   const http = { getJson: vi.fn() };
   const emit = vi.fn();
@@ -27,8 +51,8 @@ function setup({ cached = {}, cache = fakeCache(cached), defs } = {}) {
     alpha: { ttlMs: 1000, load: vi.fn(async () => 'alpha-new') },
     beta: { ttlMs: 5000, load: vi.fn(async () => 'beta-new') },
   };
-  const datasets = createDatasets({ http, cache, now: () => clock.now, defs: useDefs, emit });
-  return { clock, http, cache, emit, defs: useDefs, datasets };
+  const datasets = createDatasets({ http, wikiHttp, cache, now: () => clock.now, defs: useDefs, emit });
+  return { clock, http, wikiHttp, cache, emit, defs: useDefs, datasets };
 }
 
 // createDatasets() starts reading the disk cache at once; this lets that finish. It also lets a
@@ -57,7 +81,7 @@ describe('createDatasets: get', () => {
     const { datasets, defs, cache, http } = setup();
 
     expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 });
-    expect(defs.alpha.load).toHaveBeenCalledExactlyOnceWith(http);
+    expect(defs.alpha.load).toHaveBeenCalledExactlyOnceWith(http, { previous: null });
     expect(cache.set).toHaveBeenCalledExactlyOnceWith('alpha', 'alpha-new', T0);
   });
 
@@ -454,7 +478,207 @@ describe('createDatasets: status and events', () => {
       { name: 'prices', fetchedAt: null, ttlMs: 5 * MINUTE, error: null, stale: false },
       { name: 'equipment', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
       { name: 'aliases', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
+      { name: 'gear-tables', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
+      { name: 'item-index', fetchedAt: null, ttlMs: 7 * DAY, error: null, stale: false },
+      { name: 'monsters', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
+      { name: 'boss-pages', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
+      { name: 'money-making', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
+      { name: 'combat-achievements', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
     ]);
+  });
+});
+
+describe('registry', () => {
+  it('a loader receives the last good value as previous', async () => {
+    const load = vi.fn().mockResolvedValueOnce('first').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce('third').mockResolvedValueOnce('fourth');
+    const { datasets, http } = setup({ defs: { alpha: { ttlMs: 1000, load } } });
+
+    for (let turn = 0; turn < 4; turn += 1) await datasets.refresh('alpha');
+
+    expect(load.mock.calls).toEqual([
+      [http, { previous: null }],
+      [http, { previous: 'first' }],
+      // The second load failed: the last good value is still the first.
+      [http, { previous: 'first' }],
+      [http, { previous: 'third' }],
+    ]);
+  });
+
+  it('a loader receives the copy of the disk cache as previous, also one that is past its ttl', async () => {
+    const { datasets, defs, http } = setup({ cached: { alpha: { value: 'alpha-old', fetchedAt: T0 - 5000 } } });
+
+    await datasets.get('alpha');
+    await settle();
+
+    expect(defs.alpha.load).toHaveBeenCalledExactlyOnceWith(http, { previous: 'alpha-old' });
+  });
+
+  it("a definition with client 'wiki' gets the wiki client, the others the shared one", async () => {
+    const defs = () => ({
+      alpha: { ttlMs: 1000, load: vi.fn(async () => 'alpha-new') },
+      gamma: { ttlMs: 1000, client: 'wiki', load: vi.fn(async () => 'gamma-new') },
+    });
+
+    const two = setup({ defs: defs(), wikiHttp: { getJson: vi.fn() } });
+    await two.datasets.refresh();
+    expect(two.wikiHttp).not.toBe(two.http);
+    expect(two.defs.alpha.load).toHaveBeenCalledExactlyOnceWith(two.http, { previous: null });
+    expect(two.defs.gamma.load).toHaveBeenCalledExactlyOnceWith(two.wikiHttp, { previous: null });
+
+    // Without a wiki client both kinds get the shared one.
+    const one = setup({ defs: defs() });
+    await one.datasets.refresh();
+    expect(one.defs.alpha.load).toHaveBeenCalledExactlyOnceWith(one.http, { previous: null });
+    expect(one.defs.gamma.load).toHaveBeenCalledExactlyOnceWith(one.http, { previous: null });
+  });
+
+  // The app asks for every dataset at start, and the wiki's API is to be asked one request at
+  // a time. The two tests below start the six real loaders at once over the fixtures, with
+  // limits that fit them: the twelve golden pages with their 53 bucket rows, the item slice
+  // (1744 rows, 1743 ids) and the monster slice (74 rows, 11 categories). The Boss pages, the
+  // money making guides and the Combat Achievements are whole.
+  const LOADERS = {
+    'gear-tables': (http, context) => loadGearTables(http, context, { ...GEAR_LIMITS, minTables: 53, minPages: 12, minAligned: 12 }),
+    'item-index': (http, context) => loadItemIndex(http, context, { ...ITEM_LIMITS, minRows: 1744, minIds: 1743 }),
+    monsters: (http, context) => loadMonsters(http, context, { ...MONSTER_LIMITS, minRows: 74, minCategories: 11 }),
+    'boss-pages': (http, context) => loadBossPages(http, context, BOSS_LIMITS),
+    'money-making': (http, context) => loadMoneyMaking(http, context, BOSS_LIMITS),
+    'combat-achievements': (http, context) => loadCombatAchievements(http, context, BOSS_LIMITS),
+  };
+  const fixtureWiki = () => fakeWiki({
+    buckets: {
+      recommended_equipment: rawBucketRows(),
+      infobox_item: rawItemRows(),
+      infobox_monster: rawMonsterRows(),
+      money_making_guide: rawMoneyMaking(),
+      combat_achievement: rawCombatAchievements(),
+    },
+    pages: [
+      ...GOLDEN.map((title, i) => ({ ...rawPage(title), revid: 500 + i })),
+      { title: 'Boss', revid: 601, timestamp: '2026-10-11T08:00:00Z', content: bossWikitext() },
+      { title: 'Guide:Bossing Ladder', revid: 602, timestamp: '2026-10-09T19:30:00Z', content: ladderWikitext() },
+    ],
+  });
+
+  // A fetch that answers from the fake wiki after a moment and counts the calls that overlap.
+  function countingFetch(wiki) {
+    const seen = { inFlight: 0, most: 0 };
+    const fetchImpl = async (url) => {
+      seen.inFlight += 1;
+      seen.most = Math.max(seen.most, seen.inFlight);
+      await settle();
+      const body = JSON.stringify(wiki.answer(url));
+      seen.inFlight -= 1;
+      return { ok: true, status: 200, headers: { get: () => 'application/json; charset=utf-8' }, text: async () => body };
+    };
+    return { seen, fetchImpl };
+  }
+
+  async function loadAll(maxConcurrent) {
+    const wiki = fixtureWiki();
+    const { seen, fetchImpl } = countingFetch(wiki);
+    const shared = { getJson: vi.fn() };
+    const datasets = createDatasets({
+      http: shared,
+      wikiHttp: createHttp({ fetchImpl, userAgent: 'GearScape/2.0.0 (OSRS account helper)', maxConcurrent }),
+      cache: fakeCache(),
+      now: () => T0,
+      defs: Object.fromEntries(WIKI_NAMES.map((name) => [name, { ...DATASETS[name], load: LOADERS[name] }])),
+    });
+    // All six at once, as the app asks for them at start.
+    const entries = await Promise.all(WIKI_NAMES.map((name) => datasets.get(name)));
+    return { wiki, seen, shared, datasets, values: Object.fromEntries(WIKI_NAMES.map((name, i) => [name, entries[i]?.value ?? null])) };
+  }
+
+  it('the six wiki datasets never have two requests in flight', async () => {
+    const { wiki, seen, shared, datasets, values } = await loadAll(1);
+
+    expect(seen.most).toBe(1);
+    expect(shared.getJson).not.toHaveBeenCalled();
+    expect(datasets.status().map((entry) => [entry.name, entry.error])).toEqual(WIKI_NAMES.map((name) => [name, null]));
+    // The gear bucket and its twelve pages are two requests; each other dataset is one.
+    expect(wiki.urls).toHaveLength(7);
+    expect(wiki.urls.every((url) => url.startsWith('https://oldschool.runescape.wiki/api.php?'))).toBe(true);
+
+    expect(values['gear-tables'].order).toHaveLength(12);
+    expect(Object.values(values['gear-tables'].pages).every((page) => page.aligned)).toBe(true);
+    expect(values['item-index'].rows).toHaveLength(1744);
+    expect(values.monsters.attributesFrom).toBe('bucket');
+    expect(Object.keys(values['boss-pages'])).toEqual(['boss', 'ladder']);
+    expect(Object.keys(values['money-making'])).toHaveLength(642);
+    expect(values['combat-achievements'].tasks).toHaveLength(655);
+  });
+
+  // The same start through a client that sends two at a time, as the shared one does: the
+  // count above is able to see an overlap.
+  it('would have two requests in flight through a client that allows two', async () => {
+    const { seen } = await loadAll(2);
+
+    expect(seen.most).toBe(2);
+  });
+
+  it('the ten datasets and their refresh intervals', () => {
+    expect(Object.entries(DATASETS).map(([name, def]) => [name, def.ttlMs, def.client ?? 'shared'])).toEqual([
+      ['mapping', DAY, 'shared'],
+      ['prices', 5 * MINUTE, 'shared'],
+      ['equipment', DAY, 'shared'],
+      ['aliases', DAY, 'shared'],
+      ['gear-tables', DAY, 'wiki'],
+      ['item-index', 7 * DAY, 'wiki'],
+      ['monsters', DAY, 'wiki'],
+      ['boss-pages', DAY, 'wiki'],
+      ['money-making', DAY, 'wiki'],
+      ['combat-achievements', DAY, 'wiki'],
+    ]);
+    expect(Object.keys(DATASETS).filter((name) => DATASETS[name].client === 'wiki')).toEqual(WIKI_NAMES);
+    for (const def of Object.values(DATASETS)) expect(def.load).toBeTypeOf('function');
+  });
+
+  it('the wiki datasets load through the client they are handed, with the limits of their loaders', async () => {
+    // An empty wiki refuses every bucket and has no page: each loader fails at its first request.
+    const wiki = fakeWiki();
+    const shared = { getJson: vi.fn() };
+    const datasets = createDatasets({ http: shared, wikiHttp: wiki.http, cache: fakeCache(), now: () => T0 });
+
+    await Promise.all(WIKI_NAMES.map((name) => datasets.refresh(name)));
+
+    expect(shared.getJson).not.toHaveBeenCalled();
+    expect(datasets.status().filter((entry) => WIKI_NAMES.includes(entry.name)).map((entry) => [entry.name, entry.error])).toEqual([
+      ['gear-tables', 'oldschool.runescape.wiki refused the bucket query'],
+      ['item-index', 'oldschool.runescape.wiki refused the bucket query'],
+      ['monsters', 'oldschool.runescape.wiki refused the bucket query'],
+      ['boss-pages', 'oldschool.runescape.wiki has no text for the page Boss'],
+      ['money-making', 'oldschool.runescape.wiki refused the bucket query'],
+      ['combat-achievements', 'oldschool.runescape.wiki refused the bucket query'],
+    ]);
+  });
+});
+
+describe('shell', () => {
+  // The registry imports every loader. A loader that imported the registry back would close a
+  // circle, in which one of the two sees the other half-built.
+  it('no file under src/main/wiki imports ./index.js', () => {
+    const files = readdirSync(WIKI_DIR).filter((name) => name.endsWith('.js')).sort();
+    const specifiers = (file) => [...readFileSync(path.join(WIKI_DIR, file), 'utf8').matchAll(/\b(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((match) => match[1]);
+    const reachesIndex = (specifier) => specifier.startsWith('.')
+      && [WIKI_DIR, path.join(WIKI_DIR, 'index'), path.join(WIKI_DIR, 'index.js')].includes(path.resolve(WIKI_DIR, specifier));
+
+    expect(files).toEqual(['api.js', 'bossSources.js', 'equipment.js', 'gearTables.js', 'index.js', 'itemIndex.js', 'monsters.js', 'prices.js']);
+    // The scan finds imports, and knows every way of writing the registry's path.
+    expect(specifiers('index.js')).toContain('./api.js');
+    expect(['./index.js', './index', '.', './', '../wiki/index.js', '../wiki'].every(reachesIndex)).toBe(true);
+    expect(reachesIndex('./itemIndex.js')).toBe(false);
+    expect(files.flatMap((file) => specifiers(file).filter(reachesIndex).map((specifier) => `${file} imports ${specifier}`))).toEqual([]);
+  });
+
+  // Only a smoke run starts src/main/index.js, and a smoke run has no network: nothing else
+  // would notice the wiki datasets going back to the client that sends two requests at a time.
+  it('src/main/index.js hands the registry a wiki client that sends one request at a time', () => {
+    const main = readFileSync(path.join(WIKI_DIR, '../index.js'), 'utf8');
+
+    expect(main).toMatch(/\bwikiHttp:\s*createHttp\(\{\s*fetchImpl,\s*userAgent:\s*agent,\s*maxConcurrent:\s*1\s*\}\)/);
+    // Prices and the calculator files keep the shared client.
+    expect(main).toMatch(/\bhttp:\s*createHttp\(\{\s*fetchImpl,\s*userAgent:\s*agent\s*\}\)/);
   });
 });
 
@@ -571,11 +795,4 @@ describe('DATASETS', () => {
     expect(http.getJson).toHaveBeenNthCalledWith(2, aliasesMirror, { anyContentType: true });
   });
 
-  it('refreshes prices every five minutes and everything else daily', () => {
-    expect(Object.keys(DATASETS)).toEqual(['mapping', 'prices', 'equipment', 'aliases']);
-    expect(DATASETS.mapping.ttlMs).toBe(DAY);
-    expect(DATASETS.prices.ttlMs).toBe(5 * MINUTE);
-    expect(DATASETS.equipment.ttlMs).toBe(DAY);
-    expect(DATASETS.aliases.ttlMs).toBe(DAY);
-  });
 });
