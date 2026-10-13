@@ -134,8 +134,8 @@ Resolved in this order:
 1. Manual selection, if the user picked one.
 2. Account Data Exporter `latest.json` with `gameState` logged in and a timestamp under two minutes old.
 3. RuneLite window title `RuneLite - <RSN>` (Windows only, polled every 30 seconds).
-4. The last active account.
-5. The default account from settings. On first run the user picks it from the list.
+4. The default account from settings. On first run the user picks it from the list.
+5. The last active account, when no default is set.
 
 When several RuneLite clients are logged in, the app keeps the current account if it is one of them, otherwise takes the most recently detected, and shows a chip listing the others. Switching accounts loads the stored snapshot immediately and then refreshes it.
 
