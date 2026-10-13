@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SECTION_SOURCES, applyPartial, emptyAccount } from '../../../src/shared/account.js';
+import { createOwnership, resolveItemSets } from '../../../src/shared/items/ownership.js';
+import { buildWikiItemIndex, normaliseItemRows } from '../../../src/shared/items/wikiIndex.js';
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/setup');
 const HOUR_MS = 60 * 60 * 1000;
@@ -88,6 +90,39 @@ export const ladderWikitext = () => wikitext('ladder.wiki.txt');
 export const rawMoneyMaking = () => fixture('money-making.json');
 export const rawCombatAchievements = () => fixture('combat-achievements.json');
 export const questNames = () => fixture('quests.json');
+
+// The price mapping as the app's dataset holds it: { [id]: { id, name, icon, members, limit, highalch } }.
+export const mapping = () => once('mapping', () => deepFreeze(Object.fromEntries(rawMapping().map((row) => [row.id, {
+  id: row.id,
+  name: row.name,
+  icon: row.icon ?? null,
+  members: row.members ?? null,
+  limit: row.limit ?? null,
+  highalch: row.highalch ?? null,
+}]))));
+
+// → [ItemRow]: the rows of the item-index dataset, normalised from the raw bucket rows.
+export const itemRows = () => once('item rows', () => deepFreeze(normaliseItemRows(rawItemRows()).rows));
+
+// The wiki item index over the four slices. It is complete for the slices, not partial.
+export const index = () => once('index', () => buildWikiItemIndex({
+  itemRows: itemRows(),
+  equipment: equipment(),
+  aliases: aliases(),
+  mapping: mapping(),
+}));
+
+// The one Grand Exchange set whose set item and four pieces the slices hold, in the shape of
+// the curated table of sets.
+const ITEM_SETS = deepFreeze({
+  sets: [{ set: "Dharok's armour set", pieces: ["Dharok's helm", "Dharok's platebody", "Dharok's platelegs", "Dharok's greataxe"] }],
+});
+
+// → Map<setItemId, [pieceId]>, resolved against index().
+export const itemSets = () => once('item sets', () => resolveItemSets(ITEM_SETS, index()));
+
+// What the account holds, looked up through index() and itemSets().
+export const ownershipOf = (account) => createOwnership({ account, index: index(), sets: itemSets() });
 
 // → [{ id, qty }] of the bank 'early', 'mid', 'late' or 'edge'.
 export function bank(name) {

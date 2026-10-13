@@ -132,7 +132,7 @@ Reviewers: these are deliberate. Each names the section it refines.
 | D23 | An inventory is not annotated at all when the bank is unknown, or when the item index is partial (no `item-index` copy): cells keep the wiki's text, and have no status, no reason, no have count and no price. `supplyGaps` is empty in both cases (§10.2, §3.3 "Failure", §1 principle 3). | Marking 28 cells "not found" for an account whose bank was never synced turns unknown into no. With a partial index class pages such as "Prayer potion" resolve to no id, so every supply would look missing. |
 | D24 | An `item` or `gp` requirement that is not found is `unmet` only when bank, inventory and worn items are all known (the `complete` flag of the owned pool); otherwise it is `unknown` (base §9.1, §13.3). | In the zero-install mode only the bank at the last logout is known. A hammer or rope carried at logout would lock General Graardor or Kalphite Queen with "Missing: …", which asserts absence from partial knowledge. Whether a not-found item may lock a boss at all is question Q2. |
 | D25 | `BANK_AGE` is emitted only when the bank comes from a source that dates its data by capture (`exporter`). For a file-dated source (`questhelper`) no `BANK_AGE` note is emitted and the panel shows the stage 1 freshness chip of the bank instead, which words the time as "changed … ago" (§9.5, §8.8). | For a file-dated source `at` is when the app first saw the value, not when the bank was captured, so "3 h old" can describe a bank that is a week old. Stage 1 words it "changed" for that reason. A second catalogue sentence is question Q1. |
-| D26 | An id that has neither an own `equipment.json` row nor an alias takes its variant class from its item-index version (`Locked and broken`, `Locked and mangled`, `Broken` → broken; `Inactive`, `Uncharged`, `Empty`, `Unlit` → uncharged; else usable), and its slot, stats and condition rows from another id of the same item page that has a row (`pageBaseId`, 5.5) (§6.3). | 248 ids on equipment pages are such ids. Among them are the "(l) (broken)" and "(l) (mangled)" Void pieces 33464 to 33494, which would otherwise count as usable and escape the set rule, and the ids a bank really holds for Graceful pieces and the Max cape (`equipment.json` has only their worn ids), which must stay wearable. |
+| D26 | An id that has neither an own `equipment.json` row nor an alias takes its variant class from its item-index version (`Locked and broken`, `Locked and mangled`, `Broken`, `Damaged` → broken; `Inactive`, `Uncharged`, `Empty`, `Unlit`, `Locked + Uncharged` → uncharged; else usable; the exact rule, by whole words, is in 5.5), and its slot, stats and condition rows from another id of the same item page that has a row (`pageBaseId`, 5.5) (§6.3). | 248 ids on equipment pages are such ids. Among them are the "(l) (broken)" and "(l) (mangled)" Void pieces 33464 to 33494, which would otherwise count as usable and escape the set rule, and the ids a bank really holds for Graceful pieces and the Max cape (`equipment.json` has only their worn ids), which must stay wearable. |
 | D27 | A `FILL_STAT` candidate is never an id that an alternative of the same slot's wiki list resolves to, and never a piece of a set that is off (§8.5). | The fill sentence starts "Not on the wiki's list for this setup". An item that is on the list but was passed over there would make that sentence false, and a set piece could be worn without its set. |
 | D28 | The label hint ignores the phrase "Akkha's shadow" (§8.4). The phrases to ignore are one constant in `weapons.js`. | On the saved data the hint fires on 21 of 435 tables. One of them is the Tombs of Amascut table with the style "Akkha's shadow" (a monster), where the `shadow` rule would produce the false note "The wiki wrote this setup for Akkha's shadow. None was found in your synced bank." |
 | D29 | `bosses.list()` returns a `BossListView` (5.13), whose `rows` are the `ReadinessResult`s of §16.7 with catalogue fields added, next to the bank state, the missing datasets and an error count. | The view needs the bank state and the missing datasets once, not per row, and must be able to say that a row could not be built. |
@@ -521,71 +521,107 @@ export function findDiary(account, area)           // → { easy, medium, hard, 
 // src/shared/items/wikiIndex.js
 export function normaliseItemRows(rawBucketRows)
 // → { rows: [ItemRow], stats: { raw: int, noId: int, nonNumeric: int } }
-// ItemRow { page, sub, name, ids: [int], anchor: string|null, isDefault: boolean, tradeable: boolean|null }
+// ItemRow { page, sub, name: string|null, ids: [int], anchor: string|null, isDefault: boolean, tradeable: boolean|null }
+//   name is null for a row without item_name (144 of the rows that are kept from the saved bucket).
+//   noId counts every row left without a numeric id: 1,237 of the 16,900 saved rows (the 89 without an
+//   item_id field that §6.1 names, and 1,148 whose values are all non-numeric); 15,663 rows remain.
+//   A row that is no object or has no page_name is dropped and counted in `raw` only.
 
 export function buildWikiItemIndex({ itemRows, equipment, aliases, mapping }) // → WikiItemIndex (holds Maps; main process only)
 // itemRows: ItemRow[] or null. equipment: rows of equipment.json or null. aliases: { [id]: baseId } or null.
-// mapping: { [id]: { name, icon, … } } or null.
+// mapping: { [id]: { name, icon, … } } or null. Every list the index answers with is a new array.
 // WikiItemIndex {
-//   partial: boolean          true when built without itemRows: names then come from equipment.json and the mapping
+//   partial: boolean          true when built without itemRows: names then come from equipment.json and the mapping.
+//                             An equipment name is then a page with every version of it, shown by a usable
+//                             version; a mapping name finds its id; anchors and doses are unknown; isTradeable
+//                             is true for an id of the mapping, else null. Such an index knows no item page
+//                             ("Prayer potion" resolves to nothing), so it is unfit for inventories (D23).
 //   collisions: int           ids claimed by more than one row
 //   row(id)                   → ItemRow-like { id, page, name, anchor, isDefault, tradeable, dose: int|null } | null
-//   idsOfName(name)           → [int] every id of every row with that item_name (case-insensitive)
-//   idsOfPage(page)           → [int] every id of every row of that page (case-insensitive)
+//   idsOfName(name)           → [int] every id of every row with that item_name (case-insensitive). The rows of
+//                               the page of that name come first, else those of the shortest page name (a quest
+//                               or minigame copy adds a bracket: "Prayer potion (Last Man Standing)"); within a
+//                               page as idsOfPage
+//   idsOfPage(page)           → [int] every id of every row of that page (case-insensitive): the default version
+//                               first, then by sub, then by lowest id
 //   equipmentIdsOfName(name)  → [int] every equipment.json id whose row has that name, whatever its version
-//                               (case-sensitive, as the curated tables write equipment names); [] when none
-//   aliasesOf(id)             → [int] every id the alias map sends to this id, directly or through a chain
+//                               (case-sensitive, as the curated tables write equipment names); ascending; [] when none
+//   aliasesOf(id)             → [int] every id the alias map sends to this id, directly or through a chain; ascending
 //   family(id)                → [int] idsOfPage(page of id) plus every id the alias map sends, directly or
 //                               through a chain, to one of them; [id] for an id the index does not know
-//   displayId(page)           → int|null the first id of the page's default_version row, else of its first row
+//   displayId(page)           → int|null the first id of idsOfPage(page): of the page's default_version row (12
+//                               pages of the saved bucket have several: the first by sub, then the lowest id),
+//                               else of its first row by sub
 //   dose(id)                  → int|null
 //   equipmentRow(id)          → the id's own equipment.json row, or null. Aliases are not followed.
 //   equipmentFor(id)          → the own row, else the row of the alias base, else equipmentFor(pageBaseId(id))
 //                               (D26), else null
+//   hasRowOrAlias(id)         → boolean: the id has an own equipment.json row or an alias (added in task 4:
+//                               find's third criterion and the D26 rule of conditions.js ask exactly this)
 //   pageBaseId(id)            → int|null: only for an id with neither an own row nor an alias. Among the other
-//                               ids of its item page that have an own row or an alias, taken in the order
-//                               "default version first, then by sub": the first whose versionClass is usable,
-//                               else the first. null when the page has none, and for every other id.
+//                               ids of its item page that lead to an equipment row (an own row, or an alias
+//                               whose chain ends at a row), taken in the order of idsOfPage: the first whose
+//                               versionClass is usable, else the first. null when the page has none, and for
+//                               every other id. (248 ids of the saved data have a page base.)
 //   versionClass(id)          → 'usable'|'degraded'|'uncharged'|'broken': variantClass of the own row when
-//                               the id has one; else, by the anchor of the id's item-index row (D26): the
-//                               whole word "broken" or "mangled", in any case → broken; Inactive, Uncharged,
-//                               Empty, Unlit → uncharged; anything else, and an id the index does not know → usable
+//                               the id has one; else, by the anchor of the id's item-index row (D26), as whole
+//                               words in any case: "broken", "mangled" or "damaged" → broken; "inactive",
+//                               "uncharged", "empty" or "unlit" → uncharged; anything else, and an id the index
+//                               does not know → usable. The alias map is never followed for the class.
 //   nameOf(id)                → item_name, else equipment name, else mapping name, else 'Item <id>'
-//   imageOf(id)               → equipment image, else mapping icon, else null
+//   imageOf(id)               → equipment image, else mapping icon, else the image of equipmentFor(id), else null
 //   isTradeable(id)           → boolean|null
 // }
+export function variantClass(equipmentRow) // defined here (versionClass needs it); ownership.js re-exports it
 
 export function resolveGroups(wikiGroups, equipment) // → GroupIndex
 // GroupIndex { lookup(name) → { name, slotDependent: boolean, ids(tableSlot) → [int] } | null,
 //              problems: [string] }   a member name with no equipment row, a rule that matches nothing
+//   lookup ignores case, takes '_' as a space and reads a name with its #anchor as one key; `name` is the
+//   group's first spelling. ids: members in the order of the table, each name's ids ascending; a rule's ids
+//   ascending; bySlot: the list of the table slot, [] for a gear slot it has no list for, and every list
+//   (ascending) where no slot is asked (tableSlot null or 'special').
 
-export function resolveName(index, groups, wikiName, tableSlot) // → ItemRef (§6.2)
+export function resolveName(index, groups, wikiName, tableSlot) // → ItemRef (§6.2)   groups may be null
 // ItemRef { wikiName, kind: 'item'|'group'|'text', itemIds: [int], exactIds: [int], displayId: int|null, slotOk: boolean }
+//   wikiName the name as given, tidied ('_' as a space, single spaces), with its #anchor when it has one
 //   itemIds  every id that satisfies the name: the page family of every matched row, plus aliases; the members of a group
 //   exactIds the ids of the rows the name itself matched, before the family is added (the 4-dose ids for
 //            "Prayer potion(4)"; every dose for "Prayer potion"); equal to itemIds for a group
+//   displayId the display id of the page of exactIds[0] (the page default: "Ranging cape(t)" is shown by
+//            9756, "Dragon dagger(p++)" by 1215); the first id of a group; null for text
+//   slotOk   a text ref is false in every gear slot, and true where no slot is asked
 // tableSlot: a gear slot ('twoHanded' counts as 'weapon', 'special' accepts any slot) or null for an
-// inventory cell, where slotOk is always true.
+// inventory cell, where slotOk is always true. An anchor narrows a page match only (step 3 of §6.2).
 ```
 
 ```js
 // src/shared/items/ownership.js
 export function resolveItemSets(itemSets, index) // → Map<setItemId, [pieceId]>   unknown names are left out
+//   itemSets: the table of 5.6, or null. The set item is every id of idsOfName(set). A piece is displayId of
+//   the page of that name, else the first id of idsOfName (the two potion sets list a dose, "Super attack(4)",
+//   which is an item name and no page). A set with no piece, with a piece that does not resolve, or that
+//   would hold itself is left out. All 132 sets of the saved Item set page resolve this way.
 export function expandItemSets(counts, sets)     // → { counts: Map<id, qty>, viaSet: Map<pieceId, setItemId> }
+//   counts is a new Map; the one given is not changed. viaSet names the set item only for a piece that is not
+//   held on its own; when two held sets have the same piece, the first of `sets`.
 export function variantClass(equipmentRow)       // → 'usable'|'degraded'|'uncharged'|'broken' (§6.3 table)
+//   re-exported from wikiIndex.js, where it is defined
 
 export function createOwnership({ account, index, sets }) // → Ownership (holds Maps; main process only)
+// account may be null and sets may be left out (no set then counts as its pieces).
 // Ownership {
 //   bankKnown: boolean        the account has a bank section
-//   bankAt: ms|null, bankSource: string|null
+//   bankAt: ms|null, bankSource: string|null    both null without a bank section
 //   qty(id)                   → int, after set expansion; 0 when not held
-//   total(ids)                → int, sum over ids
+//   total(ids)                → int, sum over ids, each id once
 //   marked(id)                → boolean: the id or one of its family is in manual.unusable
 //   poolComplete: boolean     bank, inventory and worn items are all known (5.1)
 //   counts: Map<id, qty>      the counts after set expansion (also the `counts` of the ReqContext, 5.4)
 //   find(ref)                 → Found | null
-//   weapons()                 → [id] held ids whose equipmentFor row has slot 'weapon'
-//   inSlot(slot)              → [id] held ids whose equipmentFor row has that slot
+//   weapons()                 → [id] held ids whose equipmentFor row has slot 'weapon', ascending
+//   inSlot(slot)              → [id] held ids whose equipmentFor row has that slot, ascending (the pieces of
+//                               a held set item and ids worn through their page base are among them)
 // }
 // Found { ownedId, bankId, qty, cls, version, marked, viaSet: int|null }
 //   ownedId   the id of ref.itemIds that is held
@@ -1522,7 +1558,7 @@ export const FIXTURE_NOW       // Date.UTC(2026, 9, 13, 12, 0, 0)
 
 **Files**
 - Create: `src/shared/items/wikiIndex.js`, `src/shared/items/ownership.js`
-- Modify: `test/shared/setup/data.js` (adds `itemRows()`, `index()`, `ownershipOf(account)`)
+- Modify: `test/shared/setup/data.js` (adds `itemRows()`, `index()`, `ownershipOf(account)`, and with them `mapping()` — the price mapping as the dataset holds it, `{ [id]: { id, name, icon, members, limit, highalch } }` — and `itemSets()` — `resolveItemSets` over the one set the slices hold, Dharok's armour set with its four pieces, until a later task reads `item-sets.json`)
 - Test: `test/shared/items/wikiIndex.test.js`, `test/shared/items/ownership.test.js`
 
 **Interfaces**
@@ -1530,25 +1566,26 @@ export const FIXTURE_NOW       // Date.UTC(2026, 9, 13, 12, 0, 0)
 - Produces: contract 5.5.
 
 **Behaviour**
-1. (§6.1) `normaliseItemRows`: `item_id` values that are not all digits are dropped and counted in `nonNumeric`; a row left without an id is dropped and counted in `noId`; all ids of a row are kept. `anchor` is `version_anchor` or `null`; `isDefault` is `default_version === true`; `tradeable` is the boolean or `null`.
-2. (§6.1) An id claimed by more than one row goes to the row with `isDefault`, else to the first by `sub`; each such id counts once in `collisions`.
-3. (§6.1) `idsOfName` and `idsOfPage` are one-to-many on purpose and compare in lower case. A dose row is one whose `anchor` matches `^\d+ dose$`; `dose(id)` is that number.
+1. (§6.1) `normaliseItemRows`: `item_id` values that are not all digits are dropped and counted in `nonNumeric`; a row left without an id is dropped and counted in `noId`; all ids of a row are kept. `anchor` is `version_anchor` or `null`; `isDefault` is `default_version === true`; `tradeable` is the boolean or `null`; `name` is `item_name` or `null`. On the saved bucket: 1,152 values are not numeric and 1,237 rows are left without an id (the 89 of §6.1 have no `item_id` at all, 1,148 more hold only values such as `N/A`), so 15,663 rows with 16,043 distinct ids remain.
+2. (§6.1) An id claimed by more than one row goes to the row with `isDefault`, else to the first by `sub`, else to the one with the lowest first id; each such id counts once in `collisions` (13 on the saved bucket). The same order (default version, `sub`, lowest id) is the order of a page's rows: 12 pages have several default rows and 71 `sub` values stand on several rows (an imbued item has one row per place it was imbued at).
+3. (§6.1) `idsOfName` and `idsOfPage` are one-to-many on purpose and compare in lower case. Of the rows that carry one item name, those of the page of that name come first, else those of the shortest page name: 697 names stand on several pages, and the copy an item has in a quest or minigame adds a bracket to the page name ("Prayer potion (Last Man Standing)", "Coins (Shilo Village)"). The first id is what a name is shown by. A dose row is one whose `anchor` matches `^\d+ dose$`; `dose(id)` is that number.
 4. (§6.2 step 4) `family(id)`: every id of the id's page, plus every id that the alias map sends to one of those, directly or through a chain of at most 8 hops.
 5. (§3.3 failure) Without `itemRows` the index is `partial`: names come from `equipment.json` (every version of a name) and from the mapping; a "page" is then a name. A partial index is good enough to resolve gear names that are equipment names. It is not good enough for inventories: an item page such as "Prayer potion", "Super restore" or "Anti-venom+" resolves to no id, because the mapping only has the dosed names. Every consumer that works with item pages therefore checks `index.partial` first: inventories are not annotated and `supplyGaps` is empty (D23, tasks 12, 15 and 16).
-6. (§6.3) `equipmentRow(id)` never follows an alias. `equipmentFor(id)` does, and for an id that has neither an own row nor an alias it answers with the row of `pageBaseId(id)` (D26): another id of the same item page that has a row or an alias, a usable one before any other, the default version before the rest. The page's default id is not enough as a rule: the default of the page "Graceful hood" is the inventory id 11850, which is itself the id without a row. Variant class is read with `versionClass(id)`: from the id's own row when it has one, else from its item-index anchor.
+6. (§6.3) `equipmentRow(id)` never follows an alias. `equipmentFor(id)` does, and for an id that has neither an own row nor an alias it answers with the row of `pageBaseId(id)` (D26): another id of the same item page that leads to an equipment row (an own row, or an alias whose chain ends at a row), a usable one before any other, the default version before the rest. An id whose alias points at an id without a row is no base: the three ids of the page "Centurion cuirass" are such a page and stay without a row. The page's default id is not enough as a rule: the default of the page "Graceful hood" is the inventory id 11850, which is itself the id without a row. Variant class is read with `versionClass(id)`: from the id's own row when it has one, else from its item-index anchor. `hasRowOrAlias(id)` says which of the two cases an id is. `imageOf(id)` falls back to the picture of `equipmentFor(id)`, so 11850 is shown with the picture of the hood.
 6a. (finding 17) `equipmentIdsOfName(name)` and `aliasesOf(id)` exist because the curated tables are written with `equipment.json` names: condition rows, sets and the powered-staff order are resolved through them, never through `idsOfName`, which looks at wiki item names.
-7. (§6.4) `resolveGroups`: `members` → every equipment id whose name equals a member, whatever its version; `rule` → every row whose name ends with `nameEndsWith` and whose version is in `versions`; `bySlot` → the list for the table slot, and for a slot the group has no list for, no ids. Each of a group's `names` is a key, in lower case, with its `#anchor` when it has one. A member that matches no row, and a rule that matches none, are `problems`.
+7. (§6.4) `resolveGroups`: `members` → every equipment id whose name equals a member, whatever its version; `rule` → every row whose name ends with `nameEndsWith` and whose version is in `versions`; `bySlot` → the list for the table slot, and for a slot the group has no list for, no ids; where no slot is asked (`null`, an inventory cell, and `'special'`) the name stands for every list. Each of a group's `names` is a key, in lower case, with its `#anchor` when it has one; the first spelling is the group's `name`, and of two groups with the same spelling the first keeps it (the validator of task 5 reports that). A member that matches no row, and a rule that matches none, are `problems`.
 8. (§6.2) `resolveName`:
    1. Normalise: `_` to space, trim, collapse spaces. Split off `#anchor`.
    2. Look the name with its anchor up in the groups, then without. A hit returns `kind: 'group'` with `ids(tableSlot)`; `displayId` is the first id.
    3. Otherwise `idsOfName`; if empty, `idsOfPage`. With an anchor and a page match, keep only rows whose `anchor` equals it (case-insensitive), if any do. These are `exactIds`.
    4. `itemIds` is the union of `family(id)` over `exactIds`.
-   5. Any id → `kind: 'item'`, `displayId` the display id of the first matched row's page. None → `kind: 'text'`, `itemIds: []`, `displayId: null`.
-   6. `slotOk`: `true` for `tableSlot` `null` and `'special'`; otherwise `true` when at least one of `itemIds` has an `equipmentFor` row whose slot is the table slot (`'twoHanded'` counts as `'weapon'`). A `text` ref has `slotOk: false`.
-   Wiki names are never compared with `equipment.json` names.
-9. (D11) `resolveItemSets` resolves the set name with `idsOfName` and each piece to `displayId` of its page; a set or piece that does not resolve leaves the set out. `expandItemSets` adds, for every held set item, its quantity to each piece and records `viaSet`.
+   5. Any id → `kind: 'item'`, `displayId` the display id of the first matched row's page (the page of `exactIds[0]`). None → `kind: 'text'`, `itemIds: []`, `displayId: null`.
+   6. `slotOk`: `true` for `tableSlot` `null` and `'special'`; otherwise `true` when at least one of `itemIds` has an `equipmentFor` row whose slot is the table slot (`'twoHanded'` counts as `'weapon'`). A `text` ref has no ids, so it has `slotOk: false` in every gear slot.
+   Wiki names are never compared with `equipment.json` names. `wikiName` of the ref is the name as given after step 1, with its anchor.
+   Measured on the saved gear tables without a group table, over every `link=` target of the cells (19,372: the 19,366 mentions of §6.2 and six links to the skill Defence): 18,333 resolve to an item in the right slot (the figure of §6.2), 41 to an item in the wrong slot (the 33 of §6.2, and Trouver parchment 7 and Vorkath's head 1, which are items but no equipment), 998 stay text (the group names, the other names of §6.5 and the six Defence links).
+9. (D11) `resolveItemSets` resolves the set name with `idsOfName` and each piece to `displayId` of its page, else to the first id of `idsOfName` (the Combat potion set and the Super potion set list a dose, which is an item name and no page); a set or piece that does not resolve leaves the set out. `expandItemSets` adds, for every held set item, its quantity to each piece and records `viaSet` for a piece that is not also held on its own.
 10. (§6.3) `variantClass(row)`: version `Broken` or `0` → `broken`; `Uncharged`, `Empty`, `Inactive`, `Unlit` → `uncharged`; `25`, `50`, `75`, `100` → `degraded`; anything else, `Locked` and `''` included, and a missing row → `usable`.
-10a. (D26) `index.versionClass(id)` is what selection uses. With an own equipment row it is `variantClass` of that row. Without one it reads the anchor of the id's item-index row: the whole word "broken" or "mangled" in any case → `broken`; `Inactive`, `Uncharged`, `Empty`, `Unlit` → `uncharged`; else `usable`. On the saved data 248 ids on equipment pages have neither a row nor an alias. Two kinds matter: the "(l) (broken)" and "(l) (mangled)" versions (Void pieces 33464 to 33494, Fighter torso 33520 and 33522, Infernal cape 33500 and 33502), which must be broken; and the ids a bank really holds for items whose only equipment row is the worn id (Graceful hood 11850 against the row 11851, Max cape 13280 against 13342, Boots of lightness 88 against 89), which must stay usable and wearable. That is why such an id is not simply treated as not wearable.
+10a. (D26) `index.versionClass(id)` is what selection uses. With an own equipment row it is `variantClass` of that row. Without one it reads the anchor of the id's item-index row, as whole words in any case: "broken", "mangled" or "damaged" → `broken`; "inactive", "uncharged", "empty" or "unlit" → `uncharged`; else `usable`. ("Damaged" was added in task 4 for the three damaged Torva pieces 26376, 26378 and 26380, which cannot be worn before they are repaired and have no equipment row; whole words for the second list, for "Locked + Uncharged" of Dizana's quiver 28949. "Unbroken" and "Undamaged" are no match.) On the saved data 248 ids on equipment pages have neither a row nor an alias: 174 come out usable, 32 uncharged and 42 broken. Two kinds matter: the "(l) (broken)" and "(l) (mangled)" versions (Void pieces 33464 to 33494, Fighter torso 33520 and 33522, Infernal cape 33500 and 33502), which must be broken; and the ids a bank really holds for items whose only equipment row is the worn id (Graceful hood 11850 against the row 11851, Max cape 13280 against 13342, Boots of lightness 88 against 89), which must stay usable and wearable. That is why such an id is not simply treated as not wearable.
 11. (§6.3) `createOwnership`: `bankKnown` is true only when the account has a bank section. `poolComplete` is `poolComplete(account)`. `counts` are `ownedCounts` after set expansion. `find(ref)` follows the order of 5.5 (an unmarked id first, then the class, then an id with a row or an alias, then quantity, then the lower id) and returns `null` when nothing of `ref.itemIds` is held. `marked(id)` is true when the id or any id of its family is in `manual.unusable`. A marked item is returned by `find` with `marked: true` only when no unmarked id of the ref is held, so the caller can say why it was passed over; a group with one marked member is still found through another member.
 
 **Tests to write first**
