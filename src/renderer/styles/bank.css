@@ -1,0 +1,75 @@
+/* Bank view: the gear grid. */
+
+.slot-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.slot-count {
+  padding: 0 7px;
+  border-radius: 100px;
+  background: var(--bg-mid);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  letter-spacing: 0;
+}
+
+.gear-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 8px;
+}
+
+.gear-slot {
+  background: var(--bg-mid);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  transition: border-color var(--transition);
+}
+
+.gear-slot:hover { border-color: var(--border-light); }
+
+.gs-body { flex: 1; min-width: 0; }
+
+.gs-item {
+  font-size: 12.5px;
+  color: var(--text-primary);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gs-qty { color: var(--text-secondary); font-weight: 400; }
+
+.gs-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 11px;
+}
+
+.gs-price { color: var(--gold); font-weight: 600; }
+.gs-price-none { color: var(--text-muted); font-weight: 400; }
+
+/* Where the item is: bank, inventory, worn. */
+.tag {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--text-secondary);
+}

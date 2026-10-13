@@ -1,0 +1,314 @@
+// Settings view: which account the app shows, where RuneLite is, how fresh the
+// wiki data is, and what the app is. Every change goes to the main process,
+// which stores it; the view then shows what the main process answers.
+import '../styles/blocks.css';
+import '../styles/settings.css';
+import pkg from '../../../package.json';
+import { formatAge } from '../../shared/format.js';
+import { html } from '../html.js';
+import { addAccount, addForm, rsnInput } from './addAccount.js';
+
+const WIKI_URL = 'https://oldschool.runescape.wiki/';
+const PLUGIN_HUB_URL = 'https://runelite.net/plugin-hub';
+
+// Why the active account is the one shown (SyncState.reason), in words.
+const REASONS = {
+  manual: 'chosen by hand',
+  exporter: 'logged in to RuneLite',
+  window: 'logged in to RuneLite',
+  last: 'the account that was active last',
+  default: 'the default account',
+};
+
+const EXPORTER_HINT =
+  'Account Data Exporter not found. It adds worn and carried items, quests, diaries and combat achievements. ' +
+  'To install it, open the Plugin Hub in RuneLite, search for Account Data Exporter, install it and log in once.';
+
+const LOCAL_PROVIDERS = { runelite: 'RuneLite settings', exporter: 'Account Data Exporter' };
+
+// Shown when the main process did not take the typed folder. It takes only the full path of a
+// folder on a local drive: not a relative path and not a network share.
+const DIR_REFUSED_TEXT = 'Enter the full path of a folder on this computer';
+
+const DATASET_LABELS = {
+  mapping: 'Item list',
+  prices: 'Grand Exchange prices',
+  equipment: 'Equipment',
+  aliases: 'Item variants',
+};
+
+const labelOf = (labels, key) => (Object.hasOwn(labels, key) ? labels[key] : String(key));
+const nameOf = (accounts, id) => {
+  const account = accounts.find((candidate) => candidate.id === id);
+  return account ? account.rsn || account.id : id;
+};
+
+// The account "Always use" stands for: the one pinned in the settings, else
+// the one on screen, else the first known one. null while no account is known.
+export function pinChoice({ settings, sync, accounts }) {
+  const known = (id) => typeof id === 'string' && accounts.some((account) => account.id === id);
+  if (known(settings.selectedAccountId)) return settings.selectedAccountId;
+  if (known(sync.activeId)) return sync.activeId;
+  return accounts.length > 0 ? accounts[0].id : null;
+}
+
+function accountOptions(accounts, selectedId) {
+  return accounts.map(
+    (account) => html`<option value="${account.id}"${account.id === selectedId ? html` selected` : ''}>${account.rsn || account.id}</option>`,
+  );
+}
+
+// What stands under the add form after a name was added: whether that account is the one shown
+// now (one added while no account was shown is), or how to get it shown.
+function addedNote(state, sync) {
+  if (!state.added) return '';
+  return html`<span class="form-ok">Added ${state.added.rsn}. ${
+    sync.activeId === state.added.id
+      ? 'It is the account shown now.'
+      : 'To show it, choose it under Always use or as the default account.'
+  }</span>`;
+}
+
+function accountSection({ settings, sync, accounts }, state) {
+  const pinned = settings.selectedAccountId !== null;
+  const none = accounts.length === 0;
+  const choice = pinChoice({ settings, sync, accounts });
+  const online = Array.isArray(sync.online) ? sync.online : [];
+  return html`<section class="card">
+    <div class="card-header"><div class="card-title">Account</div></div>
+    <div class="setting-line">Showing: ${
+      sync.activeId === null
+        ? html`<span class="text-muted">no account</span>`
+        : html`<strong>${nameOf(accounts, sync.activeId)}</strong>${
+            Object.hasOwn(REASONS, sync.reason) ? html` <span class="text-muted">(${REASONS[sync.reason]})</span>` : ''
+          }`
+    }</div>
+    <div class="option-row">
+      <label class="option"><input type="radio" name="account-choice" data-action="follow-runelite"${
+        pinned ? '' : html` checked`
+      }> Follow the account logged in to RuneLite</label>
+    </div>
+    <div class="option-row">
+      <label class="option"><input type="radio" name="account-choice" data-action="always-use"${pinned ? html` checked` : ''}${
+        none ? html` disabled` : ''
+      }> Always use</label>
+      <select class="input-full input-inline" data-input="selected-account" aria-label="Account to always use"${none ? html` disabled` : ''}>${
+        none ? html`<option value="">No accounts known yet</option>` : accountOptions(accounts, choice)
+      }</select>
+    </div>
+    <div class="setting-line">${
+      online.length === 0
+        ? html`<span class="text-muted">Nobody is logged in to RuneLite right now.</span>`
+        : html`Logged in to RuneLite now: ${online.map((id, i) => html`${i > 0 ? ', ' : ''}<strong>${nameOf(accounts, id)}</strong>`)}`
+    }</div>
+    <div class="option-row">
+      <label class="option" for="default-account">Default account</label>
+      <select class="input-full input-inline" id="default-account" data-input="default-account"${none ? html` disabled` : ''}>
+        <option value="">None</option>${accountOptions(accounts, settings.defaultAccountId)}
+      </select>
+      <span class="text-muted">Used when no account is logged in</span>
+    </div>
+    <div class="setting-line setting-sub">Add account by name</div>
+    <div class="setting-line text-muted">Looks the name up on the official hiscores. For an account that RuneLite on this computer does not know.</div>
+    ${addForm(state, addedNote(state, sync))}
+  </section>`;
+}
+
+function statusLine(ok, text) {
+  return html`<li class="${ok ? 'status-ok' : 'status-missing'}">${text}</li>`;
+}
+
+function runeliteSection({ settings, sync }, state) {
+  const runelite = sync.runelite ?? {};
+  // What the two local providers ran into in their last cycle, if anything.
+  const errors = Object.entries(LOCAL_PROVIDERS)
+    .map(([key, label]) => [label, sync.providers?.[key]?.error])
+    .filter(([, error]) => typeof error === 'string' && error !== '');
+  return html`<section class="card">
+    <div class="card-header"><div class="card-title">RuneLite</div></div>
+    <div class="setting-line">Folder: ${
+      runelite.dir ? html`<code class="path">${runelite.dir}</code>` : html`<span class="text-muted">not set</span>`
+    } <span class="text-muted">${settings.runeliteDir === null ? '(default)' : '(set by hand)'}</span></div>
+    <ul class="status-list">
+      ${statusLine(runelite.exists === true, runelite.exists === true ? 'RuneLite folder found' : 'RuneLite folder not found')}
+      ${statusLine(
+        runelite.hasProfiles === true,
+        runelite.hasProfiles === true ? 'Account profiles found' : 'No account profiles found. Log in to the game through RuneLite once.',
+      )}
+      ${
+        runelite.hasExporter === true
+          ? statusLine(true, 'Account Data Exporter found')
+          : statusLine(
+              false,
+              html`${EXPORTER_HINT}
+                <button type="button" class="link" data-action="open-external" data-url="${PLUGIN_HUB_URL}">Plugin Hub</button>`,
+            )
+      }
+      ${errors.map(([label, error]) => statusLine(false, `${label}: ${error}`))}
+    </ul>
+    <div class="form-row">
+      <input type="text" class="input-full" data-input="runelite-dir" data-enter="save-runelite-dir"
+        placeholder="Path of another RuneLite folder" aria-label="RuneLite folder" autocomplete="off" spellcheck="false"
+        value="${state.dirDraft ?? settings.runeliteDir ?? ''}">
+      <button type="button" class="btn btn-primary" data-action="save-runelite-dir">Save</button>
+      <button type="button" class="btn" data-action="default-runelite-dir">Use default</button>
+    </div>
+    ${state.dirRefused ? html`<div class="form-message"><span class="form-error" role="alert">${DIR_REFUSED_TEXT}</span></div>` : ''}
+  </section>`;
+}
+
+// `stale`: the copy in use is past its refresh interval. The main process answers a view with
+// such a copy at once and fetches a new one meanwhile, so it must not read as "OK" here.
+function datasetStatus(dataset) {
+  const stale = dataset.stale === true;
+  if (typeof dataset.error === 'string' && dataset.error !== '') {
+    return html`<td class="status-missing">${dataset.error}${stale ? ' \u00b7 older than its refresh interval' : ''}</td>`;
+  }
+  if (dataset.fetchedAt === null) return html`<td class="text-muted">Not downloaded yet</td>`;
+  return stale ? html`<td class="text-muted">Older than its refresh interval</td>` : html`<td class="status-ok">OK</td>`;
+}
+
+// The inside of the data card. Replaced as a whole while a refresh runs.
+function dataSection(datasets, state) {
+  return html`<div class="card-header">
+      <div>
+        <div class="card-title">Wiki data</div>
+        <div class="card-sub">Item and price data the app downloads from the OSRS Wiki.</div>
+      </div>
+      <button type="button" class="btn btn-sm" data-action="refresh-data"${state.refreshing ? html` disabled` : ''}>${
+        state.refreshing ? 'Refreshing\u2026' : 'Refresh data'
+      }</button>
+    </div>
+    <table class="data-table">
+      <thead><tr><th>Dataset</th><th>Downloaded</th><th>Status</th></tr></thead>
+      <tbody>${datasets.map(
+        (dataset) =>
+          html`<tr><td>${labelOf(DATASET_LABELS, dataset.name)}</td><td>${formatAge(dataset.fetchedAt, state.now)}</td>${datasetStatus(dataset)}</tr>`,
+      )}</tbody>
+    </table>`;
+}
+
+function aboutSection() {
+  return html`<section class="card">
+    <div class="card-header"><div class="card-title">About</div></div>
+    <div class="setting-line">GearScape ${pkg.version}</div>
+    <div class="setting-line">
+      Data from the OSRS Wiki, CC BY-NC-SA 3.0.
+      <button type="button" class="link" data-action="open-external" data-url="${WIKI_URL}">oldschool.runescape.wiki</button>
+    </div>
+  </section>`;
+}
+
+// Sends a settings change to the main process and shows what it answers. The
+// view is rendered anew even when saving failed: the main process keeps a
+// change for the session when the file cannot be written.
+async function saveSettings(ctx, patch) {
+  try {
+    await ctx.api.settings.set(patch);
+  } finally {
+    await ctx.reload();
+  }
+}
+
+export default {
+  id: 'settings',
+  title: 'Settings',
+  // Shows what sync found (RuneLite folder, who is online) and the state of the datasets.
+  reloadOn: ['sync-status', 'data-status'],
+
+  // Resolves to { settings: Settings, sync: SyncState, accounts: AccountSummary[], datasets: DatasetStatus[] }.
+  async load(api) {
+    const [settings, sync, accounts, datasets] = await Promise.all([
+      api.settings.get(),
+      api.accounts.state(),
+      api.accounts.list(),
+      api.data.status(),
+    ]);
+    return { settings, sync, accounts, datasets };
+  },
+
+  // state: { now, dirDraft?, dirRefused?, refreshing?, rsn?, adding?, addError?, added? }
+  render(data, state) {
+    return html`<div class="stack">
+      ${accountSection(data, state)}
+      ${runeliteSection(data, state)}
+      <section class="card" id="settings-data">${dataSection(data.datasets, state)}</section>
+      ${aboutSection()}
+    </div>`;
+  },
+
+  actions: {
+    // Adds an account by its name. It then stands in both account lists of this card; which
+    // account is shown stays what the user set there.
+    'add-account': addAccount,
+
+    async 'follow-runelite'(ctx) {
+      await ctx.api.accounts.select(null);
+      await ctx.reload();
+    },
+
+    // Pins the account the select next to the radio button shows.
+    async 'always-use'(ctx) {
+      const id = pinChoice(ctx.data);
+      if (id !== null) await ctx.api.accounts.select(id);
+      await ctx.reload();
+    },
+
+    // An empty field means the default folder, as "Use default" does. The main process takes only
+    // the full path of a folder on this computer and answers any other text with the settings as
+    // they were, so the answer is where the view learns that a folder was refused.
+    async 'save-runelite-dir'(ctx) {
+      const { state } = ctx;
+      const typed = (state.dirDraft ?? ctx.data.settings.runeliteDir ?? '').trim();
+      const wanted = typed === '' ? null : typed;
+      state.dirRefused = false;
+      try {
+        const saved = await ctx.api.settings.set({ runeliteDir: wanted });
+        state.dirRefused = saved !== null && typeof saved === 'object' && saved.runeliteDir !== wanted;
+      } finally {
+        // A refused folder stays in the field to be corrected. Otherwise the draft goes and the
+        // field shows the stored folder again, also when the file could not be saved.
+        if (!state.dirRefused) delete state.dirDraft;
+        await ctx.reload();
+      }
+    },
+
+    'default-runelite-dir'(ctx) {
+      delete ctx.state.dirDraft;
+      ctx.state.dirRefused = false;
+      return saveSettings(ctx, { runeliteDir: null });
+    },
+
+    async 'refresh-data'(ctx) {
+      const { state } = ctx;
+      if (state.refreshing) return;
+      state.refreshing = true;
+      ctx.patch('#settings-data', dataSection(ctx.data.datasets, state));
+      try {
+        await ctx.api.data.refresh();
+      } finally {
+        state.refreshing = false;
+        await ctx.reload();
+      }
+    },
+  },
+
+  inputs: {
+    // Choosing an account in the select pins it.
+    async 'selected-account'(ctx, value) {
+      if (value === '') return;
+      await ctx.api.accounts.select(value);
+      await ctx.reload();
+    },
+
+    'default-account'(ctx, value) {
+      return saveSettings(ctx, { defaultAccountId: value === '' ? null : value });
+    },
+
+    'runelite-dir'(ctx, value) {
+      ctx.state.dirDraft = value;
+    },
+
+    rsn: rsnInput,
+  },
+};

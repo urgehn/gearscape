@@ -1,0 +1,421 @@
+import { describe, expect, it, vi } from 'vitest';
+import { toString } from '../../../src/renderer/html.js';
+import bank, { filterSlots } from '../../../src/renderer/views/bank.js';
+import { HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, bankView, bankViewWithoutPrices, count, fakeContext, family, slots } from './samples.js';
+
+const DASH = '\u2014';
+const WORN_NOTICE = 'Worn and carried items are unknown. Install the Account Data Exporter plugin in RuneLite to include them.';
+const BANK_UNKNOWN = 'Open your bank once in RuneLite, then log out or install Account Data Exporter.';
+const NO_PRICES_NOTICE =
+  'Prices from the OSRS Wiki are not available yet, so no item has a price and there is no total value. ' +
+  'Check the connection, then use Refresh data under Settings.';
+// The two headings of the sum: the first only for a sum that leaves nothing out.
+const TOTAL = 'Total value';
+const PARTIAL = 'Value of known items';
+
+const render = (view, state = {}) => toString(bank.render(view, { now: NOW, ...state }));
+// The item cards of a piece of markup, each as its own string.
+const cards = (markup) => markup.split('<div class="gear-slot">').slice(1);
+const slotTitles = (markup) => [...markup.matchAll(/<h3 class="slot-title">([^<]*) <span class="slot-count">(\d+)<\/span><\/h3>/g)].map((m) => [m[1], Number(m[2])]);
+const stat = (markup, label) => {
+  const match = markup.match(new RegExp(`<div class="stat-label">${label}</div>\\s*<div class="stat-val">([^<]*)</div>\\s*(?:<div class="stat-sub">([^<]*)</div>)?`));
+  return match ? [match[1], match[2]] : null;
+};
+
+describe('bank view', () => {
+  it('is the view the contract describes', () => {
+    expect(bank.id).toBe('bank');
+    expect(bank.title).toBe('Bank');
+    expect(bank.render).toBeTypeOf('function');
+    expect(bank.actions).toEqual({});
+    expect(Object.keys(bank.inputs)).toEqual(['filter']);
+  });
+
+  it('is rendered again when the wiki datasets change', () => {
+    expect(bank.reloadOn).toEqual(['data-status']);
+  });
+
+  it('loads the bank view of the active account', async () => {
+    const view = bankView();
+    const api = { bank: { get: vi.fn(async () => view) } };
+
+    expect(await bank.load(api)).toBe(view);
+    expect(api.bank.get).toHaveBeenCalledWith();
+  });
+});
+
+describe('render', () => {
+  it('shows GP, the value and the item counts', () => {
+    const markup = render(bankView({ unpricedCount: 0 }));
+
+    expect(stat(markup, 'GP')).toEqual(['12.4M', 'coins and platinum tokens']);
+    expect(stat(markup, TOTAL)).toEqual(['1.25B', 'GP plus gear at wiki prices']);
+    expect(stat(markup, 'Gear items')).toEqual(['4', '412 items are not gear']);
+    expect(markup).toContain('title="12,400,000 gp"');
+    expect(markup).toContain('title="1,250,000,000 gp"');
+  });
+
+  it('says how many items the sum leaves out because they have no price', () => {
+    const note = (unpricedCount) => stat(render(bankView({ unpricedCount })), unpricedCount > 0 ? PARTIAL : TOTAL)[1];
+
+    expect(note(0)).toBe('GP plus gear at wiki prices');
+    expect(note(1)).toBe('GP plus gear at wiki prices. 1 item without a price not included');
+    expect(note(1234)).toBe('GP plus gear at wiki prices. 1,234 items without a price not included');
+  });
+
+  // A sum that leaves something out is not what the account is worth. Under "Total value" it
+  // would read as that, however clearly a notice further down says what is missing.
+  describe('the heading of the sum', () => {
+    const bankOnly = { complete: false, sources: [{ section: 'bank', source: 'questhelper', at: NOW - HOUR }] };
+    const noBank = {
+      complete: false,
+      sources: [
+        { section: 'inventory', source: 'exporter', at: NOW },
+        { section: 'equipment', source: 'exporter', at: NOW },
+      ],
+    };
+    const headings = (markup) => [count(markup, `<div class="stat-label">${TOTAL}</div>`), count(markup, `<div class="stat-label">${PARTIAL}</div>`)];
+
+    it('is "Total value" when every container is known and every item has a price', () => {
+      const markup = render(bankView({ unpricedCount: 0 }));
+
+      expect(headings(markup)).toEqual([1, 0]);
+      expect(stat(markup, TOTAL)[0]).toBe('1.25B');
+    });
+
+    it.each([
+      ['an item has no price', { unpricedCount: 1 }, 'GP plus gear at wiki prices. 1 item without a price not included', null],
+      ['worn and carried items are unknown', { ...bankOnly, unpricedCount: 0 }, 'GP plus gear at wiki prices', WORN_NOTICE],
+      ['the bank is unknown', { ...noBank, unpricedCount: 0 }, 'GP plus gear at wiki prices', `<strong>Bank unknown.</strong> ${BANK_UNKNOWN}`],
+      ['a container is unknown and an item has no price', { ...bankOnly, unpricedCount: 2 }, 'GP plus gear at wiki prices. 2 items without a price not included', WORN_NOTICE],
+    ])('is "Value of known items" when %s, and the view says what is missing', (_case, overrides, note, notice) => {
+      const markup = render(bankView(overrides));
+
+      expect(headings(markup)).toEqual([0, 1]);
+      expect(stat(markup, PARTIAL)).toEqual(['1.25B', note]);
+      if (notice !== null) expect(markup).toContain(`<div class="note-box">${notice}</div>`);
+    });
+
+    it('follows complete and unpricedCount also while there is no number to show', () => {
+      // No item data: nothing is known to be without a price, and all containers are known.
+      const noData = { totalValue: null, notGearCount: null, unpricedCount: null, slots: slots(), dataAt: null };
+      expect(headings(render(bankView(noData)))).toEqual([1, 0]);
+      expect(headings(render(bankView({ ...noData, ...bankOnly })))).toEqual([0, 1]);
+      // No price data: every item is without a price.
+      expect(headings(render(bankViewWithoutPrices()))).toEqual([0, 1]);
+    });
+  });
+
+  it('says "1 item is not gear" for one', () => {
+    expect(stat(render(bankView({ notGearCount: 1 })), 'Gear items')[1]).toBe('1 item is not gear');
+    expect(stat(render(bankView({ notGearCount: 0 })), 'Gear items')[1]).toBe('0 items are not gear');
+  });
+
+  it('shows a chip with source and age for each container that is known', () => {
+    const markup = render(bankView());
+
+    expect(markup).toContain(
+      '<div class="chip-row"><span class="chip"><span class="chip-label">Bank</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">3 h ago</span></span>' +
+        '<span class="chip"><span class="chip-label">Inventory</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">2 min ago</span></span>' +
+        '<span class="chip"><span class="chip-label">Worn gear</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">2 min ago</span></span></div>',
+    );
+  });
+
+  it('says that a Quest Helper bank is the bank as of the last logout', () => {
+    const view = bankView({ complete: false, sources: [{ section: 'bank', source: 'questhelper', at: NOW - 30 * HOUR }] });
+
+    expect(render(view)).toContain(
+      '<span class="chip chip-old"><span class="chip-label">Bank</span><span class="chip-source">Quest Helper (last logout)</span><span class="chip-age">changed 1 d ago</span></span>',
+    );
+  });
+
+  it('lists the slots that hold gear, in the order given, and hides the empty ones', () => {
+    expect(slotTitles(render(bankView()))).toEqual([['Weapons', 3], ['Head', 1]]);
+  });
+
+  it('names a slot it has no label for by its key', () => {
+    const view = bankView({ slots: [...slots(), { slot: 'quiver', items: [family({ slot: 'quiver' })] }] });
+
+    expect(slotTitles(render(view))).toEqual([['quiver', 1]]);
+  });
+
+  it('shows icon, name and price of an item', () => {
+    const [scythe] = cards(render(bankView()));
+
+    expect(scythe).toContain('src="https://oldschool.runescape.wiki/images/Scythe_of_Vitur_(uncharged).png" alt="Scythe of Vitur"');
+    expect(scythe).toContain('<div class="gs-item">Scythe of Vitur</div>');
+    expect(scythe).toContain('<span class="gs-price" title="1,100,000,000 gp each">1.1B</span>');
+  });
+
+  it('shows the quantity only when there is more than one', () => {
+    const [scythe, whip] = cards(render(bankView()));
+
+    expect(whip).toContain('<div class="gs-item">Abyssal whip <span class="gs-qty">\u00d7 2</span></div>');
+    expect(scythe).not.toContain('gs-qty');
+  });
+
+  it('marks an item whose owned version is a weaker one and names the best version', () => {
+    const [scythe, whip] = cards(render(bankView()));
+
+    expect(scythe).toContain('<span class="badge badge-orange" title="Best version: Scythe of Vitur (Charged)">needs charges or repair</span>');
+    expect(whip).not.toContain('needs charges or repair');
+  });
+
+  it('tags an item with every place it is in', () => {
+    const [scythe, whip, , helm] = cards(render(bankView()));
+
+    expect(scythe).toContain('<span class="tag">Bank</span>');
+    expect(whip).toContain('<span class="tag">Bank</span><span class="tag">Worn</span>');
+    expect(helm).toContain('<span class="tag">Inventory</span>');
+    expect(cards(render(bankView({ slots: slots({ ring: [family({ locations: ['manual'] })] }) })))[0]).toContain(
+      '<span class="tag">Added by hand</span>',
+    );
+  });
+
+  it('has a search box that carries the filter typed so far', () => {
+    expect(render(bankView())).toMatch(/<input type="search"[^>]*data-input="filter"[^>]*value="">/);
+    expect(render(bankView(), { filter: 'Whip "x"' })).toMatch(/<input type="search"[^>]*data-input="filter"[^>]*value="Whip &quot;x&quot;">/);
+  });
+
+  it('lists only the gear that matches the filter', () => {
+    const markup = render(bankView(), { filter: 'WHIP' });
+
+    expect(slotTitles(markup)).toEqual([['Weapons', 1]]);
+    expect(cards(markup)).toHaveLength(1);
+    expect(cards(markup)[0]).toContain('Abyssal whip');
+  });
+
+  it('says so when no gear matches the filter', () => {
+    const markup = render(bankView(), { filter: '<b>godsword' });
+
+    expect(markup).toContain('<div class="empty-title">No gear matches</div>');
+    expect(markup).toContain('Nothing owned has &quot;&lt;b&gt;godsword&quot; in its name.');
+    expect(cards(markup)).toHaveLength(0);
+  });
+
+  it('says so when the account owns no gear at all', () => {
+    const markup = render(bankView({ slots: slots(), notGearCount: 30 }));
+
+    expect(markup).toContain('<div class="empty-title">No gear found</div>');
+    expect(stat(markup, 'Gear items')).toEqual(['0', '30 items are not gear']);
+  });
+
+  it('carries no inline event handler', () => {
+    expect(render(bankView())).not.toMatch(/\son[a-z]+\s*=/i);
+  });
+});
+
+describe('render when something is unknown', () => {
+  it('has an empty state while there is no account', () => {
+    const markup = render(null);
+
+    expect(markup).toContain('<div class="empty-title">No account</div>');
+    expect(markup).toContain('<button type="button" class="btn" data-action="nav" data-view="account">Go to Account</button>');
+    expect(markup).not.toContain('data-input="filter"');
+  });
+
+  it('says "Bank unknown" when no container is known at all', () => {
+    const markup = render(bankView({ gp: null, totalValue: null, complete: false, notGearCount: 0, sources: [], slots: slots() }));
+
+    expect(markup).toBe(`<div class="empty-state"><div class="empty-title">Bank unknown</div><div class="empty-desc">${BANK_UNKNOWN}</div></div>`);
+  });
+
+  it('says that worn and carried items are unknown when only the bank is known', () => {
+    const view = bankView({ complete: false, sources: [{ section: 'bank', source: 'questhelper', at: NOW - HOUR }] });
+    const markup = render(view);
+
+    expect(markup).toContain(`<div class="note-box">${WORN_NOTICE}</div>`);
+    expect(markup).not.toContain('Bank unknown');
+    expect(cards(markup)).toHaveLength(4);
+  });
+
+  it('has no such notice when all three containers are known', () => {
+    expect(render(bankView())).not.toContain('Worn and carried items are unknown');
+  });
+
+  it('says "Bank unknown" and still lists what is worn and carried when only the bank is missing', () => {
+    const view = bankView({
+      complete: false,
+      sources: [
+        { section: 'inventory', source: 'exporter', at: NOW },
+        { section: 'equipment', source: 'exporter', at: NOW },
+      ],
+    });
+    const markup = render(view);
+
+    expect(markup).toContain(`<div class="note-box"><strong>Bank unknown.</strong> ${BANK_UNKNOWN}</div>`);
+    expect(markup).not.toContain('Worn and carried items are unknown');
+    expect(cards(markup)).toHaveLength(4);
+  });
+
+  it('says that item data is missing instead of showing an empty bank', () => {
+    const view = bankView({ totalValue: null, notGearCount: null, unpricedCount: null, slots: slots(), dataAt: null });
+    const markup = render(view);
+
+    expect(markup).toContain('Item data from the OSRS Wiki is not available yet, so gear cannot be listed.');
+    expect(markup).not.toContain('No gear found');
+    expect(stat(markup, 'GP')[0]).toBe('12.4M');
+    expect(stat(markup, TOTAL)).toEqual([DASH, 'Item data not available yet']);
+    expect(stat(markup, 'Gear items')).toEqual([DASH, 'How many items are not gear is not known']);
+    // One notice is enough: without item data there is nothing to put a price on.
+    expect(render({ ...view, pricesAt: null })).not.toContain(NO_PRICES_NOTICE);
+    expect(count(render({ ...view, pricesAt: null }), 'class="note-box"')).toBe(1);
+  });
+
+  // Global Constraint "Unknown is not zero". GP alone as the value would say that the gear is
+  // worth nothing.
+  it('says that prices are missing instead of passing the GP off as the value', () => {
+    const markup = render(bankViewWithoutPrices());
+
+    expect(stat(markup, 'GP')).toEqual(['12.4M', 'coins and platinum tokens']);
+    expect(stat(markup, PARTIAL)).toEqual([DASH, 'Prices not available yet']);
+    expect(markup).not.toContain(`<div class="stat-label">${TOTAL}</div>`);
+    expect(markup).not.toContain('GP plus gear at wiki prices');
+    expect(markup).toContain(`<div class="note-box">${NO_PRICES_NOTICE}</div>`);
+    expect(markup).not.toContain('Item data from the OSRS Wiki');
+    // The gear is still listed, each item without a price.
+    expect(cards(markup)).toHaveLength(4);
+    expect(count(markup, '<span class="gs-price gs-price-none">no price</span>')).toBe(4);
+    expect(stat(markup, 'Gear items')).toEqual(['4', '412 items are not gear']);
+  });
+
+  it('has no notice about prices while they are there', () => {
+    expect(render(bankView())).not.toContain('Prices from the OSRS Wiki');
+    expect(render(bankView())).not.toContain('Prices not available yet');
+  });
+
+  it('shows a dash for GP that is not known, never 0', () => {
+    const markup = render(bankView({ gp: null, totalValue: null }));
+
+    expect(stat(markup, 'GP')[0]).toBe(DASH);
+    expect(stat(markup, PARTIAL)[0]).toBe(DASH);
+    expect(markup).not.toMatch(/<div class="stat-val">0<\/div>/);
+  });
+
+  it('says "no price" for an item the wiki has no price for', () => {
+    const scimitar = cards(render(bankView()))[2];
+
+    expect(scimitar).toContain('<span class="gs-price gs-price-none">no price</span>');
+    expect(scimitar).not.toMatch(/gs-price[^>]*>0</);
+  });
+
+  it('shows an empty box instead of an icon for an item without an image', () => {
+    const [card] = cards(render(bankView({ slots: slots({ weapon: [family({ image: null })] }) })));
+
+    expect(card).toContain('<span class="item-icon item-icon-none" role="img" aria-label="Abyssal whip"></span>');
+    expect(card).not.toContain('<img');
+  });
+});
+
+describe('render with hostile data', () => {
+  it('escapes names, best names, sources, slots and locations', () => {
+    const hostile = family({ name: HOSTILE, image: HOSTILE, weaker: true, bestName: HOSTILE, locations: [HOSTILE], slot: HOSTILE });
+    const view = bankView({
+      sources: [{ section: HOSTILE, source: HOSTILE, at: NOW }],
+      slots: [{ slot: HOSTILE, items: [hostile] }],
+    });
+
+    const markup = render(view);
+
+    expect(markup).not.toContain('<img src=x');
+    // The one image is the item icon; its file name is URL-encoded, not just escaped.
+    expect(count(markup, '<img')).toBe(1);
+    expect(markup).toContain('src="https://oldschool.runescape.wiki/images/%22%3E%3Cimg_src%3Dx_onerror%3Dalert(1)%3E"');
+    // Chip label, chip source, slot title, icon alt, item name, best name, location tag.
+    expect(count(markup, HOSTILE_ESCAPED)).toBe(7);
+  });
+});
+
+describe('filterSlots', () => {
+  const all = slots({
+    weapon: [family(), family({ key: 'dragon scimitar', name: 'Dragon scimitar' })],
+    head: [family({ key: 'dragon med helm', name: 'Dragon med helm', slot: 'head' })],
+    ring: [family({ key: 'berserker ring', name: 'Berserker ring', slot: 'ring' })],
+  });
+  const names = (result) => result.map(({ slot, items }) => [slot, items.map((item) => item.name)]);
+
+  it('keeps the items whose name contains the query, whatever the case', () => {
+    expect(names(filterSlots(all, 'DRAGON'))).toEqual([
+      ['weapon', ['Dragon scimitar']],
+      ['head', ['Dragon med helm']],
+    ]);
+    expect(names(filterSlots(all, 'ser'))).toEqual([['ring', ['Berserker ring']]]);
+  });
+
+  it('ignores spaces around the query', () => {
+    expect(names(filterSlots(all, '  whip '))).toEqual([['weapon', ['Abyssal whip']]]);
+  });
+
+  it.each([[''], ['   '], [undefined], [null], [42]])('keeps every item and drops the empty slots for the query %j', (query) => {
+    expect(names(filterSlots(all, query))).toEqual([
+      ['weapon', ['Abyssal whip', 'Dragon scimitar']],
+      ['head', ['Dragon med helm']],
+      ['ring', ['Berserker ring']],
+    ]);
+  });
+
+  it('gives no slot when nothing matches', () => {
+    expect(filterSlots(all, 'godsword')).toEqual([]);
+  });
+
+  it('matches the name only, not the slot or the best name', () => {
+    expect(filterSlots(all, 'weapon')).toEqual([]);
+  });
+
+  it('leaves its input as it was and gives the same answer again', () => {
+    const before = JSON.stringify(all);
+
+    const first = filterSlots(all, 'dragon');
+    const second = filterSlots(all, 'dragon');
+
+    expect(JSON.stringify(all)).toBe(before);
+    expect(second).toEqual(first);
+    expect(first[0].items).not.toBe(all[0].items);
+  });
+});
+
+describe('the filter input', () => {
+  it('keeps the query in the view state and replaces only the list', () => {
+    const ctx = fakeContext(vi, { data: bankView() });
+
+    bank.inputs.filter(ctx, 'serp');
+
+    expect(ctx.state.filter).toBe('serp');
+    expect(ctx.patch).toHaveBeenCalledTimes(1);
+    const [selector, safe] = ctx.patch.mock.calls[0];
+    expect(selector).toBe('#bank-slots');
+    expect(slotTitles(toString(safe))).toEqual([['Head', 1]]);
+    expect(toString(safe)).not.toContain('<input');
+    expect(ctx.reload).not.toHaveBeenCalled();
+  });
+
+  it('patches the element the view rendered the list into', () => {
+    expect(render(bankView())).toContain('<div class="stack" id="bank-slots">');
+  });
+
+  it('shows the same list as a full render with that filter', () => {
+    const ctx = fakeContext(vi, { data: bankView() });
+
+    bank.inputs.filter(ctx, 'whip');
+    const patched = toString(ctx.patch.mock.calls[0][1]);
+
+    expect(render(bankView(), { filter: 'whip' })).toContain(`<div class="stack" id="bank-slots">${patched}</div>`);
+  });
+
+  it('says so when nothing matches', () => {
+    const ctx = fakeContext(vi, { data: bankView() });
+
+    bank.inputs.filter(ctx, 'godsword');
+
+    expect(toString(ctx.patch.mock.calls[0][1])).toContain('No gear matches');
+  });
+
+  it('does nothing but remember the query while there is no bank view', () => {
+    const ctx = fakeContext(vi, { data: null });
+
+    bank.inputs.filter(ctx, 'whip');
+
+    expect(ctx.state.filter).toBe('whip');
+    expect(ctx.patch).not.toHaveBeenCalled();
+  });
+});

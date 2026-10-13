@@ -1,4 +1,7 @@
 // View registry: every view of the app, in the order the sidebar lists them.
 // The first one is the view the app opens with.
+import account from './account.js';
+import bank from './bank.js';
+import settings from './settings.js';
 
-export const VIEWS = [];
+export const VIEWS = [account, bank, settings];

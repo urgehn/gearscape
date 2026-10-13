@@ -1,0 +1,66 @@
+/* Settings view. */
+
+.setting-line {
+  font-size: 13px;
+  color: var(--text-primary);
+  line-height: 1.6;
+  margin-bottom: 10px;
+}
+
+.setting-line:last-child { margin-bottom: 0; }
+
+.setting-line strong { color: var(--text-white); }
+
+/* A heading inside a card, above a second group of controls. */
+.setting-sub {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.setting-sub + .setting-line { margin-top: -6px; }
+
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.option input { accent-color: var(--gold); }
+
+.path {
+  padding: 1px 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.status-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* The bullet hangs in the margin, so a line that wraps stays aligned with its text. */
+.status-list li { position: relative; padding-left: 14px; }
+.status-list li::before { content: '\2022'; position: absolute; left: 0; }

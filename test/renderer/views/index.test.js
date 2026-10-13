@@ -1,0 +1,215 @@
+// The registry and what all views have in common: the shape the contract
+// gives a view module, and that every handler and link their markup names
+// exists. A name in the markup without a handler would be a dead button.
+import { describe, expect, it, vi } from 'vitest';
+import { isAllowedExternal } from '../../../src/main/ipc.js';
+import { toString } from '../../../src/renderer/html.js';
+import { VIEWS } from '../../../src/renderer/views/index.js';
+import {
+  DAY,
+  FRESH_INSTALL,
+  HOUR,
+  KNOWN_ACCOUNTS,
+  NOW,
+  accountAnswer,
+  bankView,
+  bankViewWithoutPrices,
+  datasets,
+  settingsData,
+  slots,
+  syncState,
+  syncWithHiscores,
+  testAccount,
+} from './samples.js';
+
+// The handlers renderer/index.js provides for every view.
+const GLOBAL_ACTIONS = ['nav', 'reload', 'refresh', 'open-external'];
+const EVENTS = ['account-changed', 'sync-status', 'data-status'];
+
+// For each view: data sets that between them bring every part of its markup on screen.
+const SAMPLES = {
+  account: [
+    FRESH_INSTALL().account,
+    { active: null, known: KNOWN_ACCOUNTS(), sync: syncState({ activeId: null, reason: 'none' }) },
+    { active: accountAnswer(), known: [], sync: syncState() },
+    // An account with nothing synced, for each thing sync can say about its hiscores lookup.
+    { active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), known: [], sync: syncState() },
+    { active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), known: [], sync: syncWithHiscores({ at: null, error: null }) },
+    { active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), known: [], sync: syncWithHiscores({ at: null, error: 'Could not reach secure.runescape.com' }) },
+    { active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), known: [], sync: syncWithHiscores({ at: null, error: 'not found on hiscores' }) },
+  ],
+  bank: [
+    FRESH_INSTALL().bank,
+    bankView(),
+    bankView({ unpricedCount: 0 }),
+    bankView({ complete: false, sources: [], slots: slots() }),
+    bankView({ totalValue: null, notGearCount: null, unpricedCount: null, slots: slots(), dataAt: null, pricesAt: null }),
+    bankViewWithoutPrices(),
+  ],
+  settings: [
+    FRESH_INSTALL().settings,
+    settingsData(),
+    settingsData({ sync: syncState({ online: ['rsn:iron tester'], runelite: { dir: 'C:\\x', exists: true, hasProfiles: true, hasExporter: true } }) }),
+    // Prices past their refresh interval, once with a failed refresh on top.
+    settingsData({ datasets: datasets().map((entry) => (entry.name === 'prices' ? { ...entry, fetchedAt: NOW - HOUR, stale: true } : entry)) }),
+    settingsData({ datasets: datasets().map((entry) => ({ ...entry, fetchedAt: NOW - 2 * DAY, error: 'Could not reach prices.runescape.wiki', stale: true })) }),
+  ],
+};
+
+const STATES = [
+  {},
+  { filter: 'no such item', rsn: 'Iron Tester', addError: 'network', dirDraft: 'D:\\x', refreshing: true },
+  { dirDraft: 'runelite', dirRefused: true },
+  { adding: 'Iron Tester', added: { id: 'rsn:iron tester', rsn: 'Iron Tester' } },
+  { added: { id: 'rsn:iron tester', rsn: 'Iron Tester' } },
+];
+
+function deepFreeze(value) {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    Object.values(value).forEach(deepFreeze);
+  }
+  return value;
+}
+
+const markupOf = (view) =>
+  SAMPLES[view.id].flatMap((data) => STATES.map((state) => toString(view.render(data, { now: NOW, ...state }))));
+const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
+
+describe('view registry', () => {
+  it('lists Account, Bank and Settings, in sidebar order', () => {
+    expect(VIEWS.map((view) => [view.id, view.title])).toEqual([
+      ['account', 'Account'],
+      ['bank', 'Bank'],
+      ['settings', 'Settings'],
+    ]);
+  });
+
+  it('has a set of samples for every view', () => {
+    expect(Object.keys(SAMPLES)).toEqual(VIEWS.map((view) => view.id));
+  });
+});
+
+describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) => {
+  it('has the shape of a view module', () => {
+    expect(view.id).toMatch(/^[a-z]+$/);
+    expect(view.title).toBeTypeOf('string');
+    expect(view.load).toBeTypeOf('function');
+    expect(view.render).toBeTypeOf('function');
+    for (const table of [view.actions, view.inputs]) {
+      expect(Object.getPrototypeOf(table)).toBe(Object.prototype);
+      for (const handler of Object.values(table)) expect(handler).toBeTypeOf('function');
+    }
+    for (const event of view.reloadOn ?? []) expect(EVENTS).toContain(event);
+  });
+
+  it('does not take the name of a global action for an action of its own', () => {
+    expect(Object.keys(view.actions).filter((name) => GLOBAL_ACTIONS.includes(name))).toEqual([]);
+  });
+
+  it('renders every sample without throwing and gives markup built with html', () => {
+    for (const data of SAMPLES[view.id]) {
+      const safe = view.render(data, { now: NOW });
+      // A plain string would be escaped as a whole by toString.
+      expect(typeof safe).toBe('object');
+      expect(toString(safe)).toMatch(/^</);
+    }
+  });
+
+  // render() is a pure function of its two arguments. Every age on screen is measured against
+  // state.now, so the clock of the machine must not show up in the markup: a view that read it
+  // would render differently three days later.
+  it('renders from its arguments alone, whatever the clock says', () => {
+    vi.useFakeTimers();
+    try {
+      for (const data of SAMPLES[view.id]) {
+        for (const state of STATES) {
+          vi.setSystemTime(NOW);
+          const first = toString(view.render(data, { now: NOW, ...state }));
+          vi.setSystemTime(NOW + 3 * DAY + 7 * HOUR);
+          const later = toString(view.render(data, { now: NOW, ...state }));
+
+          expect(later).toBe(first);
+        }
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('measures every age against state.now', () => {
+    const aged = SAMPLES[view.id].filter((data) => / ago</.test(toString(view.render(data, { now: NOW }))));
+
+    expect(aged.length).toBeGreaterThan(0);
+    for (const data of aged) {
+      expect(toString(view.render(data, { now: NOW + 3 * DAY + 7 * HOUR }))).not.toBe(toString(view.render(data, { now: NOW })));
+    }
+  });
+
+  it('does not change the data or the state it is given', () => {
+    for (const data of SAMPLES[view.id]) {
+      for (const state of STATES) {
+        expect(() => view.render(deepFreeze(structuredClone(data)), deepFreeze({ now: NOW, ...structuredClone(state) }))).not.toThrow();
+      }
+    }
+  });
+
+  it('names only actions that exist', () => {
+    const known = [...Object.keys(view.actions), ...GLOBAL_ACTIONS];
+    const named = markupOf(view).flatMap((markup) => [...attributes(markup, 'data-action'), ...attributes(markup, 'data-enter')]);
+
+    expect(named.length).toBeGreaterThan(0);
+    expect([...new Set(named)].filter((name) => !known.includes(name))).toEqual([]);
+  });
+
+  it('names only inputs that exist', () => {
+    const named = markupOf(view).flatMap((markup) => attributes(markup, 'data-input'));
+
+    expect([...new Set(named)].filter((name) => !Object.hasOwn(view.inputs, name))).toEqual([]);
+  });
+
+  it('uses every action and input it defines', () => {
+    const markup = markupOf(view).join('\n');
+    const unused = [
+      ...Object.keys(view.actions).filter((name) => !markup.includes(`data-action="${name}"`)),
+      ...Object.keys(view.inputs).filter((name) => !markup.includes(`data-input="${name}"`)),
+    ];
+
+    expect(unused).toEqual([]);
+  });
+
+  it('navigates only to views that exist', () => {
+    const targets = markupOf(view).flatMap((markup) => attributes(markup, 'data-view'));
+
+    expect([...new Set(targets)].filter((id) => !VIEWS.some((candidate) => candidate.id === id))).toEqual([]);
+  });
+
+  it('links only to sites the main process agrees to open', () => {
+    const urls = markupOf(view).flatMap((markup) => attributes(markup, 'data-url'));
+
+    expect([...new Set(urls)].filter((url) => !isAllowedExternal(url))).toEqual([]);
+    for (const markup of markupOf(view)) expect(markup).not.toMatch(/<a\s[^>]*href|target="_blank"/);
+  });
+
+  it('writes no script, style or handler attribute into its markup', () => {
+    for (const markup of markupOf(view)) {
+      expect(markup).not.toMatch(/<script|<style|\sstyle="|\son[a-z]+\s*=|javascript:/i);
+    }
+  });
+
+  it('loads images from the wiki only', () => {
+    const sources = markupOf(view).flatMap((markup) => attributes(markup, 'src'));
+
+    expect(sources.filter((src) => !src.startsWith('https://oldschool.runescape.wiki/images/'))).toEqual([]);
+  });
+});
+
+describe('a first start without RuneLite and without a connection', () => {
+  // A smoke run shows exactly this, and any image request it made would fail.
+  it.each(VIEWS.map((view) => [view.id, view]))('shows the %s view without asking the wiki for an image', (id, view) => {
+    const markup = toString(view.render(FRESH_INSTALL()[id], { now: NOW }));
+
+    expect(markup).not.toContain('<img');
+    expect(markup.length).toBeGreaterThan(100);
+  });
+});
