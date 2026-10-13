@@ -39,6 +39,11 @@ import { DATASETS, createDatasets } from './wiki/index.js';
 // Spec 5.1: one hiscores request at a time, each given 15 seconds.
 const HISCORES_TIMEOUT_MS = 15000;
 
+// The answers of the wiki's API are large: the gear tables are 2.7 MB in one answer and a batch
+// of pages 1.1 to 1.5 MB. With the 20 seconds every other request gets, a connection below
+// about 135 kB/s would time out on every try and the setups would never arrive.
+const WIKI_API_TIMEOUT_MS = 60000;
+
 // What the title bar and the taskbar show for the window. Windows gets the
 // .ico: it holds an image for every size Windows asks for, and the small ones
 // are the emblem alone. The .png is the whole logo, 512 pixels wide, and is
@@ -189,7 +194,7 @@ async function createServices() {
     http: createHttp({ fetchImpl, userAgent: agent }),
     // The wiki's own API is asked one request at a time. The app asks for every dataset at
     // start, and through the shared client two of those requests would be under way at once.
-    wikiHttp: createHttp({ fetchImpl, userAgent: agent, maxConcurrent: 1 }),
+    wikiHttp: createHttp({ fetchImpl, userAgent: agent, timeoutMs: WIKI_API_TIMEOUT_MS, maxConcurrent: 1 }),
     // Not 'cache': Chromium keeps its own 'Cache' folder in userData, and on
     // Windows and macOS that would be the same folder.
     cache: createCache(path.join(userData, 'wiki-cache')),
