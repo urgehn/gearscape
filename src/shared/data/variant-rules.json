@@ -1,0 +1,12 @@
+{
+  "generatedAt": "2026-10-13",
+  "specialWords": ["diary", "speed", "speedrun", "gm", "grandmaster", "flinch", "flinching", "safespot", "pure", "smuggle"],
+  "requires": [
+    {
+      "words": ["barrage", "burst", "ancient"],
+      "requires": { "t": "quest", "quest": "Desert Treasure I", "state": "completed" },
+      "enabled": true,
+      "source": "https://oldschool.runescape.wiki/w/Desert_Treasure_I"
+    }
+  ]
+}

@@ -1,0 +1,164 @@
+{
+  "generatedAt": "2026-10-13",
+  "groups": [
+    {
+      "names": ["God blessing", "God blessings"],
+      "members": ["Ancient blessing", "Holy blessing", "Honourable blessing", "Peaceful blessing", "Unholy blessing", "War blessing"],
+      "source": "https://oldschool.runescape.wiki/w/God_blessing"
+    },
+    {
+      "names": ["Blessing"],
+      "members": ["Ancient blessing", "Holy blessing", "Honourable blessing", "Peaceful blessing", "Unholy blessing", "War blessing", "Rada's blessing 1", "Rada's blessing 2", "Rada's blessing 3", "Rada's blessing 4"],
+      "source": "https://oldschool.runescape.wiki/w/Blessing"
+    },
+    {
+      "names": ["Rada's blessing"],
+      "members": ["Rada's blessing 1", "Rada's blessing 2", "Rada's blessing 3", "Rada's blessing 4"],
+      "source": "https://oldschool.runescape.wiki/w/Rada's_blessing"
+    },
+    {
+      "names": ["Blessed chaps", "Blessed d'hide chaps", "Blessed dragonhide chaps"],
+      "members": ["Ancient chaps", "Armadyl chaps", "Bandos chaps", "Guthix chaps", "Saradomin chaps", "Zamorak chaps"],
+      "source": "https://oldschool.runescape.wiki/w/Blessed_chaps"
+    },
+    {
+      "names": ["Blessed body", "Blessed d'hide body", "Blessed dragonhide body"],
+      "members": ["Ancient d'hide body", "Armadyl d'hide body", "Bandos d'hide body", "Guthix d'hide body", "Saradomin d'hide body", "Zamorak d'hide body"],
+      "source": "https://oldschool.runescape.wiki/w/Blessed_body"
+    },
+    {
+      "names": ["Blessed boots", "Blessed d'hide boots"],
+      "members": ["Ancient d'hide boots", "Armadyl d'hide boots", "Bandos d'hide boots", "Guthix d'hide boots", "Saradomin d'hide boots", "Zamorak d'hide boots"],
+      "source": "https://oldschool.runescape.wiki/w/Blessed_boots"
+    },
+    {
+      "names": ["Blessed coif", "Blessed d'hide coif"],
+      "members": ["Ancient coif", "Armadyl coif", "Bandos coif", "Guthix coif", "Saradomin coif", "Zamorak coif"],
+      "source": "https://oldschool.runescape.wiki/w/Blessed_coif"
+    },
+    {
+      "names": ["Blessed vambraces", "Blessed bracers"],
+      "members": ["Ancient bracers", "Armadyl bracers", "Bandos bracers", "Guthix bracers", "Saradomin bracers", "Zamorak bracers"],
+      "source": "https://oldschool.runescape.wiki/w/Blessed_vambraces"
+    },
+    {
+      "names": ["Blessed shield"],
+      "members": ["Ancient d'hide shield", "Armadyl d'hide shield", "Bandos d'hide shield", "Guthix d'hide shield", "Saradomin d'hide shield", "Zamorak d'hide shield"],
+      "source": "https://oldschool.runescape.wiki/w/Blessed_shield"
+    },
+    {
+      "names": ["God capes#Imbuing", "Imbued god cape", "Imbued god capes"],
+      "members": ["Imbued Guthix cape", "Imbued Saradomin cape", "Imbued Zamorak cape"],
+      "source": "https://oldschool.runescape.wiki/w/God_capes#Imbuing"
+    },
+    {
+      "names": ["God capes", "God cape"],
+      "members": ["Guthix cape", "Saradomin cape", "Zamorak cape"],
+      "source": "https://oldschool.runescape.wiki/w/God_capes"
+    },
+    {
+      "names": ["Mitre"],
+      "members": ["Ancient mitre", "Armadyl mitre", "Bandos mitre", "Guthix mitre", "Saradomin mitre", "Zamorak mitre"],
+      "source": "https://oldschool.runescape.wiki/w/Mitre"
+    },
+    {
+      "names": ["Vestment cloak"],
+      "members": ["Ancient cloak", "Armadyl cloak", "Bandos cloak", "Guthix cloak", "Saradomin cloak", "Zamorak cloak"],
+      "source": "https://oldschool.runescape.wiki/w/Vestment_cloak"
+    },
+    {
+      "names": ["Stole"],
+      "members": ["Ancient stole", "Armadyl stole", "Bandos stole", "Guthix stole", "Saradomin stole", "Zamorak stole"],
+      "source": "https://oldschool.runescape.wiki/w/Stole"
+    },
+    {
+      "names": ["Vestment robe top"],
+      "members": ["Ancient robe top", "Armadyl robe top", "Bandos robe top", "Guthix robe top", "Saradomin robe top", "Zamorak robe top"],
+      "source": "https://oldschool.runescape.wiki/w/Vestment_robe_top"
+    },
+    {
+      "names": ["Vestment robe legs"],
+      "members": ["Ancient robe legs", "Armadyl robe legs", "Bandos robe legs", "Guthix robe legs", "Saradomin robe legs", "Zamorak robe legs"],
+      "source": "https://oldschool.runescape.wiki/w/Vestment_robe_legs"
+    },
+    {
+      "names": ["Crozier"],
+      "members": ["Ancient crozier", "Armadyl crozier", "Bandos crozier", "Guthix crozier", "Saradomin crozier", "Zamorak crozier"],
+      "source": "https://oldschool.runescape.wiki/w/Crozier"
+    },
+    {
+      "names": ["Halo", "Halos"],
+      "members": ["Ancient halo", "Armadyl halo", "Bandos halo", "Brassica halo", "Guthix halo", "Saradomin halo", "Seren halo", "Zamorak halo"],
+      "source": "https://oldschool.runescape.wiki/w/Halo"
+    },
+    {
+      "names": ["God book"],
+      "members": ["Holy book", "Unholy book", "Book of Balance", "Book of War", "Book of Law", "Book of Darkness"],
+      "source": "https://oldschool.runescape.wiki/w/God_book"
+    },
+    {
+      "names": ["Godsword"],
+      "members": ["Ancient godsword", "Armadyl godsword", "Bandos godsword", "Saradomin godsword", "Zamorak godsword"],
+      "source": "https://oldschool.runescape.wiki/w/Godsword"
+    },
+    {
+      "names": ["Ardougne cloak"],
+      "members": ["Ardougne cloak 1", "Ardougne cloak 2", "Ardougne cloak 3", "Ardougne cloak 4"],
+      "source": "https://oldschool.runescape.wiki/w/Ardougne_cloak"
+    },
+    {
+      "names": ["Explorer's ring"],
+      "members": ["Explorer's ring 1", "Explorer's ring 2", "Explorer's ring 3", "Explorer's ring 4"],
+      "source": "https://oldschool.runescape.wiki/w/Explorer's_ring"
+    },
+    {
+      "names": ["Varrock armour"],
+      "members": ["Varrock armour 1", "Varrock armour 2", "Varrock armour 3", "Varrock armour 4"],
+      "source": "https://oldschool.runescape.wiki/w/Varrock_armour"
+    },
+    {
+      "names": ["Cape of Accomplishment (t)"],
+      "rule": { "nameEndsWith": " cape", "versions": ["Trimmed"] },
+      "source": "https://oldschool.runescape.wiki/w/Cape_of_Accomplishment_(t)"
+    },
+    {
+      "names": ["Cape of Accomplishment", "Cape of accomplishment"],
+      "rule": { "nameEndsWith": " cape", "versions": ["Trimmed", "Untrimmed"] },
+      "source": "https://oldschool.runescape.wiki/w/Cape_of_Accomplishment"
+    },
+    {
+      "names": ["Barrows equipment"],
+      "bySlot": {
+        "head": ["Dharok's helm", "Guthan's helm", "Torag's helm", "Verac's helm"],
+        "body": ["Dharok's platebody", "Guthan's platebody", "Torag's platebody", "Verac's brassard"],
+        "legs": ["Dharok's platelegs", "Guthan's chainskirt", "Torag's platelegs", "Verac's plateskirt"]
+      },
+      "source": "https://oldschool.runescape.wiki/w/Barrows_equipment"
+    },
+    {
+      "names": ["Barrows body", "Barrows platebody", "Barrows chestplate", "Barrows top"],
+      "members": ["Dharok's platebody", "Guthan's platebody", "Torag's platebody", "Verac's brassard"],
+      "source": "https://oldschool.runescape.wiki/w/Barrows_body"
+    },
+    {
+      "names": ["Barrows legs", "Barrows platelegs"],
+      "members": ["Dharok's platelegs", "Guthan's chainskirt", "Torag's platelegs", "Verac's plateskirt"],
+      "source": "https://oldschool.runescape.wiki/w/Barrows_legs"
+    },
+    {
+      "names": ["Barrows helm"],
+      "members": ["Dharok's helm", "Guthan's helm", "Torag's helm", "Verac's helm"],
+      "source": "https://oldschool.runescape.wiki/w/Barrows_helm"
+    },
+    {
+      "names": ["Rune god armour"],
+      "bySlot": {
+        "head": ["Ancient full helm", "Armadyl full helm", "Bandos full helm", "Guthix full helm", "Saradomin full helm", "Zamorak full helm"],
+        "body": ["Ancient platebody", "Armadyl platebody", "Bandos platebody", "Guthix platebody", "Saradomin platebody", "Zamorak platebody"],
+        "legs": ["Ancient platelegs", "Armadyl platelegs", "Bandos platelegs", "Guthix platelegs", "Saradomin platelegs", "Zamorak platelegs"],
+        "shield": ["Ancient kiteshield", "Armadyl kiteshield", "Bandos kiteshield", "Guthix kiteshield", "Saradomin kiteshield", "Zamorak kiteshield"]
+      },
+      "source": "https://oldschool.runescape.wiki/w/Rune_god_armour"
+    }
+  ]
+}

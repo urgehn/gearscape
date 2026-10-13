@@ -93,6 +93,6 @@ export function loadSaved(root) {
     combatAchievements: bucket(`${PROGRESS}/ca_0.json`, `${PROGRESS}/ca_500.json`),
     quests: bucket(`${PROGRESS}/quest_bucket.json`).map((row) => row.page_name),
     banks: json(`${REVIEW}/fixture-banks.json`),
-    itemSetPage: { title: itemSetPage.title, revid: itemSetPage.revid, content: itemSetPage.content },
+    itemSetPage,
   };
 }

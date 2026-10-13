@@ -1,0 +1,970 @@
+// The curated item tables under src/shared/data, their validators and the two scripts that
+// build and check them. The tables are typed from the amendment (sections 6.4, 7.1, 7.2, 8.2,
+// 8.5 and 10.4); what is pinned here is what those sections say, so a slip of the hand in a
+// table fails here. The validators run against the fixture slices in these tests;
+// scripts/data/validate-curated.mjs runs the same ones against the whole saved wiki data.
+import { describe, expect, it } from 'vitest';
+import { buildItemSets, itemSetRows } from '../../../scripts/data/build-item-sets.mjs';
+import { curatedProblems, readTables } from '../../../scripts/data/validate-curated.mjs';
+import { tables } from '../../../src/shared/data/index.js';
+import {
+  validateConsumableClasses,
+  validateItemConditions,
+  validateItemSets,
+  validatePoweredStaffOrder,
+  validateVariantRules,
+  validateWikiGroups,
+} from '../../../src/shared/data/validate.js';
+import { resolveItemSets } from '../../../src/shared/items/ownership.js';
+import { resolveGroups } from '../../../src/shared/items/wikiIndex.js';
+import { aliases, equipment, index, questNames } from '../setup/data.js';
+
+const WIKI = 'https://oldschool.runescape.wiki/w/';
+const SOURCE = `${WIKI}Test_page`;
+const GODS = ['Ancient', 'Armadyl', 'Bandos', 'Guthix', 'Saradomin', 'Zamorak'];
+
+const { wikiGroups, itemConditions, variantRules, poweredStaffOrder, consumableClasses, itemSets } = tables;
+
+const groupNamed = (name) => wikiGroups.groups.find((group) => group.names[0] === name);
+const classOf = (id) => consumableClasses.classes.find((entry) => entry.id === id);
+const pagesOf = (id) => classOf(id).members.map((member) => member.pages);
+
+// The validators over the fixture slices, each with the data it reads.
+const check = {
+  groups: (table) => validateWikiGroups(table, { equipment: equipment() }),
+  conditions: (table) => validateItemConditions(table, { equipment: equipment(), aliases: aliases() }),
+  rules: (table) => validateVariantRules(table, { questNames: questNames() }),
+  staves: (table) => validatePoweredStaffOrder(table, { equipment: equipment() }),
+  classes: (table) => validateConsumableClasses(table, { index: index() }),
+  sets: (table, complete = false) => validateItemSets(table, { index: index(), complete }),
+};
+
+// A copy of a real table with some of its fields replaced.
+const groupsOf = (...groups) => ({ ...wikiGroups, groups });
+const conditionRow = (id, change) => ({
+  ...itemConditions,
+  rows: itemConditions.rows.map((row) => (row.id === id ? { ...row, ...change } : row)),
+});
+const conditionSet = (id, change) => ({ ...itemConditions, sets: { ...itemConditions.sets, [id]: { ...itemConditions.sets[id], ...change } } });
+const setsOf = (...sets) => ({ ...itemSets, sets });
+
+describe('curated', () => {
+  it('every table is sound against the fixture slices', () => {
+    expect(check.groups(wikiGroups)).toEqual([]);
+    expect(check.conditions(itemConditions)).toEqual([]);
+    expect(check.rules(variantRules)).toEqual([]);
+    expect(check.staves(poweredStaffOrder)).toEqual([]);
+    expect(check.classes(consumableClasses)).toEqual([]);
+    expect(check.sets(itemSets, false)).toEqual([]);
+  });
+
+  it('validateItemSets checks only the sets the slice holds unless complete', () => {
+    // The slices hold the set items of two sets, with every piece of both.
+    const held = itemSets.sets.filter((row) => index().idsOfName(row.set).length > 0).map((row) => row.set);
+    expect(held).toEqual(["Dharok's armour set", 'Super potion set']);
+
+    expect(check.sets(itemSets, false)).toEqual([]);
+
+    const complete = check.sets(itemSets, true);
+    // One problem for each of the other sets: its set item is not in the slices.
+    expect(complete).toHaveLength(itemSets.sets.length - 2);
+    expect(complete).toContain('set "Bronze set (lg)": no item has this name');
+    expect(complete.join('\n')).not.toMatch(/Dharok's armour set|Super potion set/);
+
+    // A set item the slices hold is checked in full, complete or not.
+    expect(index().idsOfName('Bronze platelegs')).toEqual([]);
+    const half = setsOf({ set: "Dharok's armour set", pieces: ["Dharok's helm", 'Bronze platelegs'] });
+    const problem = 'set "Dharok\'s armour set": the piece "Bronze platelegs" resolves to no item';
+    expect(check.sets(half, false)).toEqual([problem]);
+    expect(check.sets(half, true)).toEqual([problem]);
+  });
+
+  it.each([
+    [
+      'a member "Ancient blesing"',
+      () => check.groups(groupsOf({ names: ['God blessing'], members: ['Holy blessing', 'Ancient blesing'], source: SOURCE })),
+      ['group "God blessing": member "Ancient blesing" has no equipment row'],
+    ],
+    [
+      'a spelling in two groups',
+      () => check.groups(groupsOf(
+        { names: ['Blessed chaps', "Blessed d'hide chaps"], members: ['Ancient chaps'], source: SOURCE },
+        { names: ['Chaps', "blessed d'hide_chaps"], members: ['Ancient chaps'], source: SOURCE },
+      )),
+      ['group "Chaps": the spelling "blessed d\'hide_chaps" is also a spelling of the group "Blessed chaps"'],
+    ],
+    [
+      'a fifth set id',
+      () => check.conditions({ ...itemConditions, sets: { ...itemConditions.sets, guthan: itemConditions.sets.dharok } }),
+      ['sets: the set ids must be exactly void, crystal, dharok, shayzien5'],
+    ],
+    [
+      'a staff of category Staff',
+      () => check.staves({ ...poweredStaffOrder, order: [["Tumeken's shadow"], ['Ancient staff']] }),
+      ['"Ancient staff" is not a Powered Staff (its category is Staff)'],
+    ],
+    [
+      'a class page "Mantra ray"',
+      () => check.classes({
+        ...consumableClasses,
+        classes: [{ ...classOf('food'), members: [{ pages: ['Mantra ray'] }, { pages: ['Shark'] }] }, ...consumableClasses.classes.slice(1)],
+      }),
+      ['class "food": no item page "Mantra ray"'],
+    ],
+    [
+      'a fallback to a class that does not exist',
+      () => check.classes({ ...consumableClasses, fallbacks: [{ from: 'antifire', to: 'hyperAntifire' }] }),
+      ['fallback antifire → hyperAntifire: "hyperAntifire" is no class'],
+    ],
+    [
+      'an item set with an unknown piece',
+      () => check.sets(setsOf({ set: "Dharok's armour set", pieces: ["Dharok's helm", "Dharok's teapot"] })),
+      ['set "Dharok\'s armour set": the piece "Dharok\'s teapot" resolves to no item'],
+    ],
+    [
+      'an enabled rule for a quest that is not in the list',
+      () => check.rules({
+        ...variantRules,
+        requires: [{ ...variantRules.requires[0], requires: { t: 'quest', quest: 'Desert Treasure 1', state: 'completed' } }],
+      }),
+      ['rule 1: the quest "Desert Treasure 1" is not in the quest list, so the rule must be disabled'],
+    ],
+  ])('each validator reports a planted fault: %s', (_fault, validate, problems) => {
+    expect(validate()).toEqual(problems);
+  });
+
+  it('wiki-groups has the 30 rows of §6.4', () => {
+    expect(wikiGroups.groups).toHaveLength(30);
+    expect(groupNamed('God blessing').names).toEqual(['God blessing', 'God blessings']);
+    expect(groupNamed('Blessed chaps').names).toEqual(['Blessed chaps', "Blessed d'hide chaps", 'Blessed dragonhide chaps']);
+    expect(groupNamed('God capes#Imbuing').names).toEqual(['God capes#Imbuing', 'Imbued god cape', 'Imbued god capes']);
+    expect(groupNamed('Barrows equipment').names).toEqual(['Barrows equipment']);
+    expect(groupNamed('Cape of Accomplishment (t)').names).toEqual(['Cape of Accomplishment (t)']);
+    // Every spelling the amendment lists, counted row by row: 2+1+1+3+3+2+2+2+1+3+2 = 22 for the
+    // first eleven rows, 6 for Mitre to Crozier, 2+1+1 = 4 for Halo, God book and Godsword, 3 for
+    // the numbered series, 1+2 = 3 for the two capes, 1+4+2+1 = 8 for Barrows, 1 for Rune god
+    // armour: 22+6+4+3+3+8+1 = 47.
+    expect(wikiGroups.groups.flatMap((group) => group.names)).toHaveLength(47);
+  });
+
+  it('the six blessings are the members of God blessing', () => {
+    const blessings = ['Ancient blessing', 'Holy blessing', 'Honourable blessing', 'Peaceful blessing', 'Unholy blessing', 'War blessing'];
+    const rada = ["Rada's blessing 1", "Rada's blessing 2", "Rada's blessing 3", "Rada's blessing 4"];
+
+    expect(groupNamed('God blessing').members).toEqual(blessings);
+    expect(groupNamed('Blessing').members).toEqual([...blessings, ...rada]);
+    expect(groupNamed("Rada's blessing").members).toEqual(rada);
+  });
+
+  it('"six gods" is written out as Ancient, Armadyl, Bandos, Guthix, Saradomin, Zamorak', () => {
+    const suffixes = {
+      'Blessed chaps': 'chaps',
+      'Blessed body': "d'hide body",
+      'Blessed boots': "d'hide boots",
+      'Blessed coif': 'coif',
+      'Blessed vambraces': 'bracers',
+      'Blessed shield': "d'hide shield",
+      Mitre: 'mitre',
+      'Vestment cloak': 'cloak',
+      Stole: 'stole',
+      'Vestment robe top': 'robe top',
+      'Vestment robe legs': 'robe legs',
+      Crozier: 'crozier',
+    };
+    for (const [name, suffix] of Object.entries(suffixes)) {
+      expect(groupNamed(name).members, name).toEqual(GODS.map((god) => `${god} ${suffix}`));
+    }
+    // Guthix has no godsword; Brassica and Seren have a halo.
+    expect(groupNamed('Godsword').members).toEqual([
+      'Ancient godsword', 'Armadyl godsword', 'Bandos godsword', 'Saradomin godsword', 'Zamorak godsword',
+    ]);
+    expect(groupNamed('Halo').members).toEqual([
+      'Ancient halo', 'Armadyl halo', 'Bandos halo', 'Brassica halo', 'Guthix halo', 'Saradomin halo', 'Seren halo', 'Zamorak halo',
+    ]);
+    expect(groupNamed('God book').members).toEqual(['Holy book', 'Unholy book', 'Book of Balance', 'Book of War', 'Book of Law', 'Book of Darkness']);
+    expect(groupNamed('God capes').members).toEqual(['Guthix cape', 'Saradomin cape', 'Zamorak cape']);
+    expect(groupNamed('God capes#Imbuing').members).toEqual(['Imbued Guthix cape', 'Imbued Saradomin cape', 'Imbued Zamorak cape']);
+  });
+
+  it('the two Cape of Accomplishment rows are rules, Barrows equipment and Rune god armour go by slot', () => {
+    expect(groupNamed('Cape of Accomplishment (t)').rule).toEqual({ nameEndsWith: ' cape', versions: ['Trimmed'] });
+    expect(groupNamed('Cape of Accomplishment').rule).toEqual({ nameEndsWith: ' cape', versions: ['Trimmed', 'Untrimmed'] });
+    expect(groupNamed('Cape of Accomplishment').names).toEqual(['Cape of Accomplishment', 'Cape of accomplishment']);
+
+    const barrows = groupNamed('Barrows equipment').bySlot;
+    expect(barrows).toEqual({
+      head: ["Dharok's helm", "Guthan's helm", "Torag's helm", "Verac's helm"],
+      body: ["Dharok's platebody", "Guthan's platebody", "Torag's platebody", "Verac's brassard"],
+      legs: ["Dharok's platelegs", "Guthan's chainskirt", "Torag's platelegs", "Verac's plateskirt"],
+    });
+    // The three plain Barrows rows are the same lists under other names.
+    expect(groupNamed('Barrows body').members).toEqual(barrows.body);
+    expect(groupNamed('Barrows legs').members).toEqual(barrows.legs);
+    expect(groupNamed('Barrows helm').members).toEqual(barrows.head);
+
+    expect(groupNamed('Rune god armour').bySlot).toEqual({
+      head: GODS.map((god) => `${god} full helm`),
+      body: GODS.map((god) => `${god} platebody`),
+      legs: GODS.map((god) => `${god} platelegs`),
+      shield: GODS.map((god) => `${god} kiteshield`),
+    });
+    expect(wikiGroups.groups.filter((group) => group.rule).length).toBe(2);
+    expect(wikiGroups.groups.filter((group) => group.bySlot).length).toBe(2);
+  });
+
+  it('the group table resolves against the slices', () => {
+    const groups = resolveGroups(wikiGroups, equipment());
+
+    expect(groups.problems).toEqual([]);
+    // Members in the order of the table: Ancient, Holy, Honourable, Peaceful, Unholy, War.
+    expect(groups.lookup('God blessings').ids('ammo')).toEqual([20235, 20220, 20229, 20226, 20223, 20232]);
+    expect(groups.lookup("blessed d'hide body").name).toBe('Blessed body');
+    expect(groups.lookup('God_capes#Imbuing').name).toBe('God capes#Imbuing');
+    expect(groups.lookup('God capes').name).toBe('God capes');
+    expect(groups.lookup('Barrows equipment').slotDependent).toBe(true);
+    // 9757 is the trimmed Ranging cape, 9756 the untrimmed one.
+    expect(groups.lookup('Cape of Accomplishment (t)').ids('cape')).toContain(9757);
+    expect(groups.lookup('Cape of Accomplishment (t)').ids('cape')).not.toContain(9756);
+    expect(groups.lookup('Cape of accomplishment').ids('cape')).toEqual(expect.arrayContaining([9756, 9757]));
+  });
+
+  it('the condition rows are rows 1 to 8 of §7.1', () => {
+    expect(itemConditions.rows.map((row) => [row.id, row.items, row.condition])).toEqual([
+      [1, ['Slayer helmet', 'Slayer helmet (i)'], { t: 'onTask' }],
+      [2, ['Black mask', 'Black mask (i)'], { t: 'onTask' }],
+      [3, ['Salve amulet', 'Salve amulet (e)', 'Salve amulet(i)', 'Salve amulet(ei)'], { t: 'targetAttribute', attr: 'undead' }],
+      [
+        4,
+        [
+          'Void knight top', 'Void knight robe', 'Void knight gloves', 'Void melee helm', 'Void ranger helm', 'Void mage helm',
+          'Elite void top', 'Elite void robe',
+        ],
+        { t: 'setComplete', set: 'void' },
+      ],
+      [5, ['Crystal helm', 'Crystal body', 'Crystal legs'], { t: 'setComplete', set: 'crystal' }],
+      [6, ["Dharok's helm", "Dharok's platebody", "Dharok's platelegs", "Dharok's greataxe"], { t: 'setComplete', set: 'dharok' }],
+      [
+        7,
+        ['Shayzien helm (5)', 'Shayzien body (5)', 'Shayzien greaves (5)', 'Shayzien boots (5)', 'Shayzien gloves (5)'],
+        { t: 'setComplete', set: 'shayzien5' },
+      ],
+      [
+        8,
+        ["Craw's bow", 'Webweaver bow', "Viggora's chainmace", 'Ursine chainmace', "Thammaron's sceptre", 'Accursed sceptre'],
+        { t: 'location', area: 'wilderness' },
+      ],
+    ]);
+  });
+
+  it('rows 1 and 2 carry the two effect sentences, every other row none', () => {
+    const effect = {
+      melee: 'On your Slayer task this gives 16.67% accuracy and damage with melee.',
+      rangedMagicImbued: 'On your Slayer task this gives 15% accuracy and damage with Ranged and Magic.',
+    };
+
+    expect(itemConditions.rows.map((row) => row.effect)).toEqual([effect, effect, null, null, null, null, null, null]);
+  });
+
+  it('a row says withAliases where the alias file has recolours of its items', () => {
+    // Rows 1 and 2 as the plan says; rows 4 and 5 because the alias file sends the ornamented
+    // Void pieces and the recoloured crystal armour to their items (the validator insists).
+    expect(itemConditions.rows.filter((row) => row.withAliases).map((row) => row.id)).toEqual([1, 2, 4, 5]);
+    expect(itemConditions.rows.every((row) => typeof row.withAliases === 'boolean')).toBe(true);
+  });
+
+  it('the void set needs gloves, a top, a robe and a helm by class', () => {
+    expect(itemConditions.sets.void.pieces).toEqual([
+      { slot: 'hands', anyOf: ['Void knight gloves'] },
+      { slot: 'body', anyOf: ['Void knight top', 'Elite void top'] },
+      { slot: 'legs', anyOf: ['Void knight robe', 'Elite void robe'] },
+      { slot: 'head', byClass: { melee: ['Void melee helm'], ranged: ['Void ranger helm'], magic: ['Void mage helm'] } },
+    ]);
+    expect(itemConditions.sets.void.withWeapon).toBeUndefined();
+  });
+
+  it('the other three sets are those of §7.2', () => {
+    const { crystal, dharok, shayzien5 } = itemConditions.sets;
+
+    expect(Object.keys(itemConditions.sets)).toEqual(['void', 'crystal', 'dharok', 'shayzien5']);
+    expect(crystal.pieces).toEqual([
+      { slot: 'head', anyOf: ['Crystal helm'] },
+      { slot: 'body', anyOf: ['Crystal body'] },
+      { slot: 'legs', anyOf: ['Crystal legs'] },
+    ]);
+    // equipment.json writes the bow with a capital F.
+    expect(crystal.withWeapon).toEqual(['Bow of Faerdhinen', 'Crystal bow']);
+    expect(dharok.pieces).toEqual([
+      { slot: 'head', anyOf: ["Dharok's helm"] },
+      { slot: 'body', anyOf: ["Dharok's platebody"] },
+      { slot: 'legs', anyOf: ["Dharok's platelegs"] },
+      { slot: 'weapon', anyOf: ["Dharok's greataxe"] },
+    ]);
+    expect(shayzien5.pieces).toEqual([
+      { slot: 'head', anyOf: ['Shayzien helm (5)'] },
+      { slot: 'body', anyOf: ['Shayzien body (5)'] },
+      { slot: 'legs', anyOf: ['Shayzien greaves (5)'] },
+      { slot: 'feet', anyOf: ['Shayzien boots (5)'] },
+      { slot: 'hands', anyOf: ['Shayzien gloves (5)'] },
+    ]);
+    // A label stands in "Part of the {set} set, …" and "… the full {set} set."
+    expect(Object.values(itemConditions.sets).map((set) => set.label)).toEqual(['Void Knight', 'crystal armour', 'Dharok', 'tier-5 Shayzien']);
+  });
+
+  it('the special words are the ten of §8.2', () => {
+    expect(variantRules.specialWords).toEqual([
+      'diary', 'speed', 'speedrun', 'gm', 'grandmaster', 'flinch', 'flinching', 'safespot', 'pure', 'smuggle',
+    ]);
+  });
+
+  it('the one label rule asks for Desert Treasure I and is enabled', () => {
+    expect(variantRules.requires).toHaveLength(1);
+    expect(variantRules.requires[0]).toMatchObject({
+      words: ['barrage', 'burst', 'ancient'],
+      requires: { t: 'quest', quest: 'Desert Treasure I', state: 'completed' },
+      enabled: true,
+    });
+    expect(questNames()).toContain('Desert Treasure I');
+  });
+
+  it('the powered-staff order is the one of §8.5', () => {
+    expect(poweredStaffOrder.order).toEqual([
+      ["Tumeken's shadow"],
+      ['Eye of Ayak'],
+      ['Sanguinesti staff', 'Holy sanguinesti staff'],
+      ['Trident of the Swamp', 'Trident of the Swamp (e)'],
+      ['Trident of the Seas', 'Trident of the Seas (e)'],
+      ['Warped sceptre'],
+    ]);
+    expect(poweredStaffOrder.wildernessFirst).toEqual(["Thammaron's sceptre", 'Accursed sceptre']);
+  });
+
+  it('the ten classes are those of §10.4, in its order', () => {
+    expect(consumableClasses.classes.map((entry) => [entry.id, entry.text])).toEqual([
+      ['food', 'any good food'],
+      ['prayerRestore', 'a prayer restore'],
+      ['meleeBoost', 'a melee boost'],
+      ['rangedBoost', 'a Ranged boost'],
+      ['magicBoost', 'a Magic boost'],
+      ['superAntifire', 'dragonfire immunity'],
+      ['antifire', 'an antifire potion'],
+      ['antivenom', 'venom protection'],
+      ['antipoison', 'poison protection'],
+      ['stamina', 'run energy'],
+    ]);
+  });
+
+  it('the food order is the one of §10.4', () => {
+    expect(pagesOf('food')).toEqual([
+      ['Manta ray'], ['Dark crab'], ['Tuna potato'], ['Bluefin'], ['Anglerfish'], ['Sea turtle'],
+      ['Shark'], ['Monkfish'], ['Potato with cheese'], ['Swordfish'], ['Lobster'],
+    ]);
+  });
+
+  it('prayerRestore is Super restore, Prayer potion, Sanfew serum', () => {
+    expect(pagesOf('prayerRestore')).toEqual([['Super restore'], ['Prayer potion'], ['Sanfew serum']]);
+  });
+
+  it('the other classes list their members in the order of §10.4', () => {
+    expect(classOf('meleeBoost').members).toEqual([
+      { pages: ['Divine super combat potion'] },
+      { pages: ['Super combat potion'] },
+      // One member that needs both potions.
+      { pages: ['Super attack', 'Super strength'], all: true },
+      { pages: ['Combat potion'] },
+    ]);
+    expect(pagesOf('rangedBoost')).toEqual([['Divine ranging potion'], ['Divine bastion potion'], ['Ranging potion'], ['Bastion potion']]);
+    expect(pagesOf('magicBoost')).toEqual([
+      ['Saturated heart'], ['Imbued heart'], ['Forgotten brew'],
+      ['Divine battlemage potion'], ['Divine magic potion'], ['Battlemage potion'], ['Magic potion'],
+    ]);
+    expect(pagesOf('superAntifire')).toEqual([['Extended super antifire'], ['Super antifire potion']]);
+    expect(pagesOf('antifire')).toEqual([['Extended antifire'], ['Antifire potion']]);
+    expect(pagesOf('antivenom')).toEqual([['Extended anti-venom+'], ['Anti-venom+'], ['Anti-venom']]);
+    expect(pagesOf('antipoison')).toEqual([['Antidote++'], ['Antidote+'], ['Superantipoison'], ['Antipoison'], ['Sanfew serum']]);
+    expect(pagesOf('stamina')).toEqual([['Stamina potion'], ['Super energy'], ['Energy potion']]);
+    // Only the two-potion member says `all`.
+    expect(consumableClasses.classes.flatMap((entry) => entry.members).filter((member) => member.all !== undefined)).toHaveLength(1);
+  });
+
+  it('placeholders, fallbacks and the blighted prefix are the rules of §10.4', () => {
+    expect(consumableClasses.placeholders).toEqual({ 'Cheap food': 'food', 'Cheap prayer': 'prayerRestore' });
+    expect(consumableClasses.fallbacks).toEqual([
+      { from: 'superAntifire', to: 'antifire', warn: 'INV_NEEDS_SHIELD' },
+      { from: 'antifire', to: 'superAntifire' },
+      { from: 'antivenom', to: 'antipoison', onlyMembers: ['Antidote++'] },
+    ]);
+    expect(consumableClasses.blightedPrefix).toBe('Blighted ');
+  });
+
+  it("item-sets contains Dharok's armour set with its four pieces", () => {
+    expect(itemSets.sets.find((row) => row.set === "Dharok's armour set")).toEqual({
+      set: "Dharok's armour set",
+      pieces: ["Dharok's helm", "Dharok's platebody", "Dharok's platelegs", "Dharok's greataxe"],
+    });
+  });
+
+  it('item-sets is the Item set page of 16 September 2026, sorted by set name', () => {
+    const names = itemSets.sets.map((row) => row.set);
+
+    expect(itemSets.generatedAt).toBe('2026-09-16');
+    expect(itemSets.source).toBe(`${WIKI}Item_set`);
+    // The saved page has 132 rows under "Sets"; build-item-sets.mjs skipped none of them.
+    expect(names).toHaveLength(132);
+    expect(names).toEqual([...names].sort());
+    expect(new Set(names).size).toBe(names.length);
+    for (const row of itemSets.sets) {
+      expect(row.pieces.length, row.set).toBeGreaterThanOrEqual(3);
+      expect(row.pieces, row.set).not.toContain(row.set);
+    }
+  });
+
+  it('the two sets of the slices resolve to their pieces', () => {
+    const sets = resolveItemSets(itemSets, index());
+
+    // Dharok's armour set, then the Super potion set, whose pieces are four-dose potions.
+    expect([...sets]).toEqual([
+      [12877, [4716, 4720, 4722, 4718]],
+      [13066, [2436, 2440, 2442]],
+    ]);
+  });
+
+  it('every row has a source on oldschool.runescape.wiki', () => {
+    const sources = [
+      ...wikiGroups.groups.map((group) => group.source),
+      ...itemConditions.rows.map((row) => row.source),
+      ...Object.values(itemConditions.sets).map((set) => set.source),
+      ...variantRules.requires.map((rule) => rule.source),
+      poweredStaffOrder.source,
+      ...consumableClasses.classes.map((entry) => entry.source),
+      itemSets.source,
+    ];
+
+    // 30 groups, 8 rows, 4 sets, 1 rule, the staff order, 10 classes, the item sets.
+    expect(sources).toHaveLength(55);
+    for (const source of sources) {
+      const urls = Array.isArray(source) ? source : [source];
+      expect(urls.length).toBeGreaterThan(0);
+      for (const url of urls) {
+        expect(url).toMatch(/^https:\/\/oldschool\.runescape\.wiki\/w\/[^\s?]+$/);
+        expect(new URL(url).hostname).toBe('oldschool.runescape.wiki');
+      }
+    }
+    // A group's source is the page its first spelling links to.
+    expect(groupNamed("Rada's blessing").source).toBe(`${WIKI}Rada's_blessing`);
+    expect(groupNamed('God capes#Imbuing').source).toBe(`${WIKI}God_capes#Imbuing`);
+    expect(classOf('food').source).toContain(`${WIKI}Template:Cheap_food`);
+    expect(classOf('antipoison').source).toContain(`${WIKI}Antidote++`);
+  });
+
+  it('every table says when it was written', () => {
+    for (const [name, table] of Object.entries(tables)) {
+      expect(table.generatedAt, name).toMatch(/^\d{4}-\d\d-\d\d$/);
+    }
+  });
+});
+
+describe('tables', () => {
+  it('has the six item tables, the ones the files hold', () => {
+    expect(Object.keys(tables)).toEqual(['wikiGroups', 'itemConditions', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets']);
+    // readTables is how a script gets them: with readFileSync, from the same six files.
+    expect(readTables()).toEqual(tables);
+  });
+});
+
+describe('validators', () => {
+  it('report a table or a row that is no object instead of throwing', () => {
+    for (const validate of Object.values(check)) {
+      expect(validate(null)).toEqual(['the table is not an object']);
+      expect(validate([])).toEqual(['the table is not an object']);
+      expect(validate('table')).toEqual(['the table is not an object']);
+    }
+    expect(check.groups(groupsOf(null, 7))).toEqual(['group 1: names must be a list of spellings', 'group 2: names must be a list of spellings']);
+    expect(check.conditions({ ...itemConditions, rows: [...itemConditions.rows, null] })).toEqual([
+      'rows: the row ids must be 1 to 8, each once',
+      'row at position 9: is not an object',
+    ]);
+    expect(check.conditions({ ...itemConditions, sets: null })[0]).toBe('row 4: the table has no set "void"');
+    expect(check.conditions({ ...itemConditions, sets: null })).toContain('sets: the set ids must be exactly void, crystal, dharok, shayzien5');
+    expect(check.rules({ ...variantRules, requires: [null] })).toEqual(['rule 1: is not an object']);
+    expect(check.staves({ ...poweredStaffOrder, order: [null], wildernessFirst: [null] })).toEqual([
+      'order must be a list of ranks, each a list of equipment names',
+      'wildernessFirst must be a list of equipment names',
+    ]);
+    expect(check.classes({ ...consumableClasses, classes: [null], placeholders: {}, fallbacks: [null] })).toEqual([
+      'class 1: needs an id and a text',
+      'fallback 1: needs from and to',
+    ]);
+    expect(check.sets(setsOf(null, 'Dharok'))).toEqual([
+      'set 1: needs a set name and a list of piece names',
+      'set 2: needs a set name and a list of piece names',
+    ]);
+  });
+
+  it('report an empty table by its date and its missing lists', () => {
+    expect(check.groups({})).toEqual(['generatedAt is not a date (YYYY-MM-DD)', 'groups must be a list']);
+    expect(check.conditions({})).toEqual(['generatedAt is not a date (YYYY-MM-DD)', 'rows must be a list']);
+    expect(check.rules({})).toEqual([
+      'generatedAt is not a date (YYYY-MM-DD)',
+      'specialWords must be a list of words',
+      'requires must be a list of rules',
+    ]);
+    expect(check.staves({})).toEqual([
+      'generatedAt is not a date (YYYY-MM-DD)',
+      'the source is not a page of oldschool.runescape.wiki',
+      'order must be a list of ranks, each a list of equipment names',
+      'wildernessFirst must be a list of equipment names',
+    ]);
+    expect(check.classes({})).toEqual(['generatedAt is not a date (YYYY-MM-DD)', 'classes must be a list']);
+    expect(check.sets({})).toEqual([
+      'generatedAt is not a date (YYYY-MM-DD)',
+      'the source is not a page of oldschool.runescape.wiki',
+      'sets must be a list',
+    ]);
+  });
+});
+
+describe('validateWikiGroups', () => {
+  const group = (change) => groupsOf({ names: ['God blessing'], members: ['Holy blessing'], source: SOURCE, ...change });
+
+  it('wants exactly one of members, rule and bySlot', () => {
+    const problem = ['group "God blessing": needs exactly one of members, rule and bySlot'];
+
+    expect(check.groups(group({ members: undefined }))).toEqual(problem);
+    expect(check.groups(group({ rule: { nameEndsWith: ' cape', versions: ['Trimmed'] } }))).toEqual(problem);
+    expect(check.groups(group({ bySlot: { head: ["Dharok's helm"] } }))).toEqual(problem);
+  });
+
+  it('takes bySlot lists for head, body, legs and shield only', () => {
+    const problem = ['group "God blessing": bySlot takes lists of equipment names for head, body, legs and shield only'];
+
+    expect(check.groups(group({ members: undefined, bySlot: { head: ["Dharok's helm"], shield: ['Rune kiteshield'] } }))).toEqual([]);
+    expect(check.groups(group({ members: undefined, bySlot: { feet: ['Rune boots'] } }))).toEqual(problem);
+    expect(check.groups(group({ members: undefined, bySlot: {} }))).toEqual(problem);
+    expect(check.groups(group({ members: undefined, bySlot: { head: [] } }))).toEqual(problem);
+  });
+
+  it('reports a rule that is malformed or matches no row', () => {
+    const rule = (value) => check.groups(group({ members: undefined, rule: value }));
+
+    expect(rule({ nameEndsWith: ' cape', versions: ['Trimmed'] })).toEqual([]);
+    expect(rule({ nameEndsWith: ' cape', versions: ['Gilded'] })).toEqual(['group "God blessing": the rule matches no equipment row']);
+    expect(rule({ nameEndsWith: ' cape' })).toEqual(['group "God blessing": the rule needs nameEndsWith and a list of versions']);
+    expect(rule({ versions: ['Trimmed'] })).toEqual(['group "God blessing": the rule needs nameEndsWith and a list of versions']);
+  });
+
+  it('reports members that are no list of names, and names that are no list of spellings', () => {
+    expect(check.groups(group({ members: [] }))).toEqual(['group "God blessing": members must be a list of equipment names']);
+    expect(check.groups(group({ members: ['Holy blessing', 7] }))).toEqual(['group "God blessing": members must be a list of equipment names']);
+    expect(check.groups(group({ names: [] }))).toEqual(['group 1: names must be a list of spellings']);
+    expect(check.groups(groupsOf(null))).toEqual(['group 1: names must be a list of spellings']);
+  });
+
+  it('lets one group spell a name twice, in two cases', () => {
+    // "Cape of Accomplishment" and "Cape of accomplishment" are both seen on the wiki.
+    expect(check.groups(group({ names: ['God blessing', 'God Blessing'] }))).toEqual([]);
+  });
+
+  it('reports a missing date, a missing list and a source that is no wiki page', () => {
+    expect(check.groups({ ...wikiGroups, generatedAt: 'yesterday' })).toEqual(['generatedAt is not a date (YYYY-MM-DD)']);
+    expect(check.groups({ generatedAt: '2026-10-13' })).toEqual(['groups must be a list']);
+    expect(check.groups(null)).toEqual(['the table is not an object']);
+    const noPages = [
+      undefined,
+      '',
+      [],
+      'https://example.com/w/God_blessing',
+      'http://oldschool.runescape.wiki/w/God_blessing',
+      `${WIKI}God_blessing?action=edit`,
+      [SOURCE, 'God blessing'],
+    ];
+    for (const source of noPages) {
+      const problems = check.groups(group({ source }));
+      expect(problems, String(source)).toEqual(['group "God blessing": the source is not a page of oldschool.runescape.wiki']);
+    }
+    expect(check.groups(group({ source: [SOURCE, `${WIKI}God_blessing`] }))).toEqual([]);
+  });
+});
+
+describe('validateItemConditions', () => {
+  it('wants the row ids 1 to 8, each once', () => {
+    const problem = ['rows: the row ids must be 1 to 8, each once'];
+
+    expect(check.conditions({ ...itemConditions, rows: itemConditions.rows.slice(0, 7) })).toEqual(problem);
+    expect(check.conditions(conditionRow(8, { id: 7 }))).toEqual(problem);
+    expect(check.conditions(conditionRow(8, { id: 9 }))).toEqual(problem);
+    expect(check.conditions({ ...itemConditions, rows: null })).toEqual(['rows must be a list']);
+  });
+
+  it('reports an item without an equipment row', () => {
+    // The wiki writes "Salve amulet (i)"; equipment.json has no space before the bracket.
+    expect(check.conditions(conditionRow(3, { items: ['Salve amulet', 'Salve amulet (i)'] }))).toEqual([
+      'row 3: "Salve amulet (i)" has no equipment row',
+    ]);
+    expect(check.conditions(conditionRow(3, { items: [] }))).toEqual(['row 3: items must be a list of equipment names']);
+  });
+
+  it('reports a condition that is no condition of the model', () => {
+    const condition = (value) => check.conditions(conditionRow(3, { condition: value }));
+
+    expect(condition({ t: 'undead' })).toEqual(['row 3: "undead" is no condition type']);
+    expect(condition(null)).toEqual(['row 3: the condition is not an object']);
+    expect(condition({ t: 'targetAttribute' })).toEqual(['row 3: the condition targetAttribute needs attr']);
+    expect(condition({ t: 'skill', skill: 'slayer', level: '75' })).toEqual(['row 3: the condition skill needs level']);
+    expect(condition({ t: 'all', of: [{ t: 'onTask' }, { t: 'quest' }] })).toEqual(['row 3: the condition quest needs quest']);
+    expect(condition({ t: 'any', of: [] })).toEqual(['row 3: the condition any needs a list of conditions']);
+    expect(condition({ t: 'not', of: { t: 'location' } })).toEqual(['row 3: the condition location needs area']);
+    // The table is the source of its conditions; a row does not repeat that.
+    expect(condition({ t: 'onTask', source: 'table' })).toEqual(['row 3: a condition of the table carries no source']);
+  });
+
+  it('accepts every condition type of the model', () => {
+    const all = {
+      t: 'all',
+      of: [
+        { t: 'onTask', category: 'Dragons' },
+        { t: 'withWeapon', hands: 2 },
+        { t: 'targetAttribute', attr: 'undead' },
+        { t: 'location', area: 'wilderness' },
+        { t: 'diary', area: 'Kourend & Kebos', tier: 'elite' },
+        { t: 'quest', quest: 'Desert Treasure I' },
+        { t: 'skill', skill: 'slayer', level: 75 },
+        { t: 'unlock', id: 'slayerHelmet' },
+        { t: 'text', text: 'Set to crush' },
+        { t: 'not', of: { t: 'any', of: [{ t: 'onTask' }] } },
+      ],
+    };
+
+    expect(check.conditions(conditionRow(3, { condition: all }))).toEqual([]);
+  });
+
+  it('ties a setComplete row to its set: the same names on both sides', () => {
+    expect(check.conditions(conditionRow(6, { condition: { t: 'setComplete', set: 'guthan' } }))).toEqual([
+      'row 6: the table has no set "guthan"',
+      'set "dharok": "Dharok\'s helm" is in no row with the condition setComplete dharok',
+      'set "dharok": "Dharok\'s platebody" is in no row with the condition setComplete dharok',
+      'set "dharok": "Dharok\'s platelegs" is in no row with the condition setComplete dharok',
+      'set "dharok": "Dharok\'s greataxe" is in no row with the condition setComplete dharok',
+    ]);
+    // A piece the row does not name would be worn without the set being asked for.
+    expect(check.conditions(conditionRow(7, { items: itemConditions.rows[6].items.slice(0, 4) }))).toEqual([
+      'set "shayzien5": "Shayzien gloves (5)" is in no row with the condition setComplete shayzien5',
+    ]);
+    expect(check.conditions(conditionRow(6, { items: [...itemConditions.rows[5].items, "Guthan's helm"] }))).toEqual([
+      'row 6: "Guthan\'s helm" is no piece of the set "dharok"',
+    ]);
+  });
+
+  it('reports a set piece that is unknown or worn in another slot', () => {
+    const pieces = itemConditions.sets.crystal.pieces;
+
+    expect(check.conditions(conditionSet('crystal', { pieces: [{ slot: 'head', anyOf: ['Crystal helmet'] }, ...pieces] }))).toEqual([
+      'set "crystal": "Crystal helmet" has no equipment row',
+      'set "crystal": "Crystal helmet" is in no row with the condition setComplete crystal',
+    ]);
+    expect(check.conditions(conditionSet('crystal', { pieces: [{ slot: 'body', anyOf: ['Crystal helm'] }, ...pieces.slice(1)] }))).toEqual([
+      'set "crystal": "Crystal helm" is worn in the head slot, not in body',
+    ]);
+    expect(check.conditions(conditionSet('crystal', { pieces: [{ slot: 'head' }, ...pieces] }))).toEqual([
+      'set "crystal": a piece needs a slot and exactly one of anyOf and byClass',
+    ]);
+    expect(check.conditions(conditionSet('crystal', { pieces: [] }))[0]).toBe('set "crystal": pieces must be a list');
+    expect(check.conditions(conditionSet('crystal', { label: '' }))).toEqual(['set "crystal": needs a label']);
+  });
+
+  it('wants byClass on a head piece, with a list for each combat class', () => {
+    const [gloves, top, robe, helm] = itemConditions.sets.void.pieces;
+    const withHelm = (piece) => check.conditions(conditionSet('void', { pieces: [gloves, top, robe, piece] }));
+    const problem = ['set "void": byClass belongs to a head piece and takes a list of names for melee, ranged and magic'];
+
+    expect(withHelm(helm)).toEqual([]);
+    expect(withHelm({ slot: 'head', byClass: { melee: ['Void melee helm'], ranged: ['Void ranger helm'] } })[0]).toBe(problem[0]);
+    expect(withHelm({ slot: 'head', byClass: { ...helm.byClass, mixed: ['Void mage helm'] } })).toEqual(problem);
+    expect(check.conditions(conditionSet('void', { pieces: [gloves, top, robe, helm, { slot: 'feet', byClass: helm.byClass }] }))).toEqual(problem);
+  });
+
+  it('reports a withWeapon name that is unknown or no weapon', () => {
+    expect(check.conditions(conditionSet('crystal', { withWeapon: ['Bow of faerdhinen', 'Crystal bow'] }))).toEqual([
+      'set "crystal": "Bow of faerdhinen" has no equipment row',
+    ]);
+    expect(check.conditions(conditionSet('crystal', { withWeapon: ['Crystal helm'] }))).toEqual([
+      'set "crystal": "Crystal helm" is worn in the head slot, not in weapon',
+    ]);
+    expect(check.conditions(conditionSet('crystal', { withWeapon: [] }))).toEqual(['set "crystal": withWeapon must be a list of equipment names']);
+  });
+
+  it('insists on withAliases where the alias file sends other ids to an item of the row', () => {
+    // 27705 is the Hefin recolour of the active Crystal helm (23971).
+    expect(aliases()[27705]).toBe(23971);
+    expect(check.conditions(conditionRow(5, { withAliases: false }))).toEqual([
+      'row 5: the alias file sends 27705 to "Crystal helm", so the row must say withAliases',
+    ]);
+    expect(check.conditions(conditionRow(5, { withAliases: 'yes' }))).toEqual(['row 5: withAliases must be true or false']);
+    // The charges of a Black mask are aliases of each other, all under the row's own names.
+    expect(check.conditions(conditionRow(6, { withAliases: true }))).toEqual([]);
+  });
+
+  it('follows a chain of aliases to the row', () => {
+    const chained = { ...aliases(), 900001: 900000, 900000: 13379 };
+
+    expect(validateItemConditions(itemConditions, { equipment: equipment(), aliases: chained })).toEqual([
+      'row 7: the alias file sends 900000 to "Shayzien helm (5)", so the row must say withAliases',
+    ]);
+    expect(validateItemConditions(itemConditions, { equipment: equipment(), aliases: null })).toEqual([]);
+  });
+
+  it('wants an effect to be null or the two sentences', () => {
+    const problem = ['row 1: the effect must be null or hold the sentences melee and rangedMagicImbued'];
+
+    expect(check.conditions(conditionRow(1, { effect: { melee: 'Text.' } }))).toEqual([]);
+    expect(check.conditions(conditionRow(1, { effect: {} }))).toEqual(problem);
+    expect(check.conditions(conditionRow(1, { effect: { melee: 'Text.', magic: 'Text.' } }))).toEqual(problem);
+    expect(check.conditions(conditionRow(1, { effect: 'Text.' }))).toEqual(problem);
+    expect(check.conditions(conditionRow(1, { effect: undefined }))).toEqual(problem);
+  });
+});
+
+describe('validateVariantRules', () => {
+  const rule = (change) => ({ ...variantRules, requires: [{ ...variantRules.requires[0], ...change }] });
+
+  it('wants words that are non-empty and lower case', () => {
+    expect(check.rules({ ...variantRules, specialWords: ['diary', 'GM', ''] })).toEqual([
+      'specialWords: "GM" is not a lower-case word',
+      'specialWords: "" is not a lower-case word',
+    ]);
+    expect(check.rules({ ...variantRules, specialWords: 'diary' })).toEqual(['specialWords must be a list of words']);
+    expect(check.rules(rule({ words: ['Barrage'] }))).toEqual(['rule 1: "Barrage" is not a lower-case word']);
+    expect(check.rules(rule({ words: [] }))).toEqual(['rule 1: words must be a list of words']);
+  });
+
+  it('lets a disabled rule name a quest the list lacks', () => {
+    const unknown = { requires: { t: 'quest', quest: 'Desert Treasure 1', state: 'completed' } };
+
+    expect(check.rules(rule({ ...unknown, enabled: false }))).toEqual([]);
+    expect(check.rules(rule({ ...unknown, enabled: 'no' }))).toEqual(['rule 1: enabled must be true or false']);
+    // Without a quest list nothing says the quest exists.
+    expect(validateVariantRules(variantRules, { questNames: null })).toEqual([
+      'rule 1: the quest "Desert Treasure I" is not in the quest list, so the rule must be disabled',
+    ]);
+  });
+
+  it('wants a requirement and a source on every rule', () => {
+    expect(check.rules(rule({ requires: null }))).toEqual(['rule 1: requires must be a requirement']);
+    expect(check.rules(rule({ requires: { t: 'quest' } }))).toEqual(['rule 1: a quest requirement names its quest']);
+    expect(check.rules(rule({ requires: { t: 'skill', skill: 'magic', level: 70 } }))).toEqual([]);
+    expect(check.rules(rule({ source: 'the wiki' }))).toEqual(['rule 1: the source is not a page of oldschool.runescape.wiki']);
+    expect(check.rules({ ...variantRules, requires: undefined })).toEqual(['requires must be a list of rules']);
+  });
+});
+
+describe('validatePoweredStaffOrder', () => {
+  it('reports a name without an equipment row and a name that stands twice', () => {
+    // The item page is "Trident of the seas"; equipment.json writes "Trident of the Seas".
+    expect(check.staves({ ...poweredStaffOrder, order: [['Trident of the seas']] })).toEqual(['"Trident of the seas" has no equipment row']);
+    expect(check.staves({ ...poweredStaffOrder, wildernessFirst: ["Thammaron's sceptre", 'Warped sceptre'] })).toEqual([
+      '"Warped sceptre" stands in the order twice',
+    ]);
+  });
+
+  it('wants ranks of names, a list of Wilderness staves and a source', () => {
+    const noRanks = ['order must be a list of ranks, each a list of equipment names'];
+
+    expect(check.staves({ ...poweredStaffOrder, order: ["Tumeken's shadow"] })).toEqual(noRanks);
+    expect(check.staves({ ...poweredStaffOrder, order: [] })).toEqual(noRanks);
+    expect(check.staves({ ...poweredStaffOrder, wildernessFirst: undefined })).toEqual(['wildernessFirst must be a list of equipment names']);
+    expect(check.staves({ ...poweredStaffOrder, wildernessFirst: [] })).toEqual([]);
+    expect(check.staves({ ...poweredStaffOrder, source: undefined })).toEqual(['the source is not a page of oldschool.runescape.wiki']);
+  });
+});
+
+describe('validateConsumableClasses', () => {
+  const withClasses = (change) => ({ ...consumableClasses, ...change });
+  const food = classOf('food');
+
+  it('wants class ids that are unique', () => {
+    const withOneMore = (entry) => check.classes(withClasses({ classes: [...consumableClasses.classes, entry] }));
+
+    expect(withOneMore({ ...food })).toEqual(['class "food": the id is used twice']);
+    expect(withOneMore({ ...food, id: '' })).toEqual(['class 11: needs an id and a text']);
+    expect(withOneMore({ ...food, id: 'snacks', text: '' })).toEqual(['class 11: needs an id and a text']);
+    expect(check.classes(withClasses({ classes: {} }))[0]).toBe('classes must be a list');
+  });
+
+  it('wants members that name item pages', () => {
+    const members = (value) => check.classes(withClasses({ classes: [{ ...food, members: value }, ...consumableClasses.classes.slice(1)] }));
+    const problem = ['class "food": members must be a list of { pages }, with all: true where every page is needed'];
+
+    expect(members([{ pages: ['Shark'] }])).toEqual([]);
+    expect(members([])).toEqual(problem);
+    expect(members([{ pages: [] }])).toEqual(problem);
+    expect(members(['Shark'])).toEqual(problem);
+    expect(members([{ pages: ['Shark'], all: false }])).toEqual(problem);
+    // A dose is an item name, not a page.
+    expect(index().idsOfName('Prayer potion(4)')).not.toEqual([]);
+    expect(members([{ pages: ['Prayer potion(4)'] }])).toEqual(['class "food": no item page "Prayer potion(4)"']);
+  });
+
+  it('wants placeholders and fallbacks that point at classes', () => {
+    expect(check.classes(withClasses({ placeholders: { 'Cheap food': 'snacks' } }))).toEqual(['placeholder "Cheap food": "snacks" is no class']);
+    expect(check.classes(withClasses({ placeholders: null }))).toEqual(['placeholders must map a wiki template to a class']);
+    expect(check.classes(withClasses({ fallbacks: [{ from: 'antidote', to: 'antipoison' }] }))).toEqual([
+      'fallback antidote → antipoison: "antidote" is no class',
+    ]);
+    expect(check.classes(withClasses({ fallbacks: [{ from: 'antifire' }] }))).toEqual(['fallback 1: needs from and to']);
+    expect(check.classes(withClasses({ fallbacks: null }))).toEqual(['fallbacks must be a list']);
+  });
+
+  it('wants onlyMembers to be pages of the class the fallback leads to', () => {
+    const fallback = (change) => check.classes(withClasses({ fallbacks: [{ from: 'antivenom', to: 'antipoison', ...change }] }));
+
+    expect(fallback({ onlyMembers: ['Antidote++', 'Sanfew serum'] })).toEqual([]);
+    expect(fallback({ onlyMembers: ['Anti-venom'] })).toEqual(['fallback antivenom → antipoison: "Anti-venom" is no page of the class antipoison']);
+    expect(fallback({ onlyMembers: [] })).toEqual(['fallback antivenom → antipoison: onlyMembers must be a list of pages']);
+  });
+
+  it('wants a warning to be a code of the reason catalogue', () => {
+    const fallback = (warn) => check.classes(withClasses({ fallbacks: [{ from: 'superAntifire', to: 'antifire', warn }] }));
+
+    expect(fallback('INV_NEEDS_SHIELD')).toEqual([]);
+    expect(fallback('INV_NEEDS_A_SHIELD')).toEqual(['fallback superAntifire → antifire: "INV_NEEDS_A_SHIELD" is no reason code']);
+  });
+
+  it('wants a blighted prefix', () => {
+    expect(check.classes(withClasses({ blightedPrefix: '' }))).toEqual(['blightedPrefix must be text']);
+    expect(check.classes(withClasses({ blightedPrefix: undefined }))).toEqual(['blightedPrefix must be text']);
+  });
+});
+
+describe('validateItemSets', () => {
+  it('checks the shape of every row, whether the slice holds its set or not', () => {
+    expect(check.sets(setsOf({ set: 'Bronze set (lg)', pieces: [] }))).toEqual(['set 1: needs a set name and a list of piece names']);
+    expect(check.sets(setsOf({ pieces: ['Bronze platelegs'] }))).toEqual(['set 1: needs a set name and a list of piece names']);
+    expect(check.sets(setsOf({ set: 'Bronze set (lg)', pieces: ['Bronze platelegs', 'Bronze set (lg)'] }))).toEqual([
+      'set "Bronze set (lg)": lists itself as a piece',
+    ]);
+    expect(check.sets(setsOf(itemSets.sets[0], itemSets.sets[0]))).toEqual([`set "${itemSets.sets[0].set}": listed twice`]);
+    expect(check.sets({ ...itemSets, sets: undefined })).toEqual(['sets must be a list']);
+  });
+
+  it('wants a date and a source on the table', () => {
+    expect(check.sets({ ...itemSets, generatedAt: undefined })).toEqual(['generatedAt is not a date (YYYY-MM-DD)']);
+    expect(check.sets({ ...itemSets, source: 'Item set' })).toEqual(['the source is not a page of oldschool.runescape.wiki']);
+  });
+
+  it('takes a piece that is a dose by its item name, as resolveItemSets does', () => {
+    expect(check.sets(setsOf({ set: 'Super potion set', pieces: ['Super attack(4)', 'Super strength(4)', 'Super defence(4)'] }), true)).toEqual([]);
+    expect(check.sets(setsOf({ set: 'Super potion set', pieces: ['Super attack(5)'] }), true)).toEqual([
+      'set "Super potion set": the piece "Super attack(5)" resolves to no item',
+    ]);
+  });
+});
+
+describe('validate-curated', () => {
+  const data = () => ({ equipment: equipment(), aliases: aliases(), questNames: questNames(), index: index() });
+
+  it('runs the six validators and says which file a problem is in', () => {
+    expect(curatedProblems(tables, data(), { complete: false })).toEqual([]);
+
+    const broken = {
+      ...tables,
+      wikiGroups: groupsOf({ names: ['God blessing'], members: ['Ancient blesing'], source: SOURCE }),
+      poweredStaffOrder: { ...poweredStaffOrder, order: [['Ancient staff']] },
+    };
+    expect(curatedProblems(broken, data(), { complete: false })).toEqual([
+      'wiki-groups.json: group "God blessing": member "Ancient blesing" has no equipment row',
+      'powered-staff-order.json: "Ancient staff" is not a Powered Staff (its category is Staff)',
+    ]);
+  });
+
+  it('asks for every set to resolve unless told otherwise', () => {
+    // The fixture slices hold two of the 132 sets, so the full check finds 130 that do not resolve.
+    expect(curatedProblems(tables, data())).toHaveLength(130);
+    expect(curatedProblems(tables, data())[0]).toMatch(/^item-sets\.json: set ".*": no item has this name$/);
+  });
+});
+
+describe('build-item-sets', () => {
+  const row = (set, ...priced) => [
+    '|-',
+    `|{{plinkt|${set}}}`,
+    `|{{Coins|{{#vardefineecho:set|{{GEP|${priced[0]}}}}}}}`,
+    `|{{Coins|{{#vardefineecho:pieces|{{#expr:${priced.slice(1).map((piece) => `{{GEP|${piece}}}`).join('+')}}}}}}}`,
+    '|{{Coins|{{#var:set}}-{{#var:pieces}}}}',
+  ].join('\n');
+  const DHAROK = ["Dharok's helm", "Dharok's platebody", "Dharok's platelegs", "Dharok's greataxe"];
+  const POTIONS = ['Super attack(4)', 'Super strength(4)', 'Super defence(4)'];
+  const PAGE = [
+    "'''Item sets''' are used in the [[Grand Exchange]].",
+    '==Limitations==',
+    '*{{plinkt|Not a set}} costs {{GEP|Not a piece}}.',
+    '== Sets ==',
+    '===Barrows equipment===',
+    '{| class="wikitable sortable"',
+    '! colspan="2" |Item set',
+    '!Components',
+    row("Dharok's armour set", "Dharok's armour set", ...DHAROK),
+    '|}',
+    '',
+    '===Others===',
+    '{| class="wikitable sortable"',
+    '!Set',
+    row('Super potion set', 'Super potion set', ...POTIONS),
+    // A set item the index knows with a piece it does not, and a piece it knows in an unknown set.
+    row("Dharok's armour set", "Dharok's armour set", "Dharok's helm", "Dharok's teapot"),
+    row('Whip set', 'Whip set', 'Abyssal whip'),
+    '|}',
+    '==Money Making==',
+    '{| class="wikitable"',
+    // Below "Sets" the page lists sets again, by profit; the price here is that of another item.
+    row('Combat potion set', "Dharok's armour set", 'Attack potion(4)'),
+    '|}',
+    '==Changes==',
+  ].join('\n');
+
+  it('reads the table rows between the heading Sets and the next heading of its level', () => {
+    expect(itemSetRows(PAGE)).toEqual([
+      { set: "Dharok's armour set", pieces: DHAROK },
+      { set: 'Super potion set', pieces: POTIONS },
+      { set: "Dharok's armour set", pieces: ["Dharok's helm", "Dharok's teapot"] },
+      { set: 'Whip set', pieces: ['Abyssal whip'] },
+    ]);
+  });
+
+  it('a piece is every priced item of the row other than the set, each once', () => {
+    const text = `==Sets==\n{|\n${row('Twin set', 'Twin set', 'Left sock', 'Right sock', 'Left sock', 'Twin set')}\n|}`;
+
+    expect(itemSetRows(text)).toEqual([{ set: 'Twin set', pieces: ['Left sock', 'Right sock'] }]);
+  });
+
+  it('reads nothing from a page without the section', () => {
+    expect(itemSetRows('==Money Making==\n{|\n|-\n|{{plinkt|Combat potion set}}\n|{{GEP|Attack potion(4)}}\n|}')).toEqual([]);
+    expect(itemSetRows('')).toEqual([]);
+  });
+
+  it('writes the sets that resolve, sorted by name, and hands back the rows it skipped', () => {
+    const page = { title: 'Item set', revid: 15346704, timestamp: '2026-09-16T17:04:31Z', content: PAGE };
+    const { table, skipped } = buildItemSets(page, index());
+
+    expect(table).toEqual({
+      generatedAt: '2026-09-16',
+      source: `${WIKI}Item_set`,
+      sets: [
+        { set: "Dharok's armour set", pieces: DHAROK },
+        { set: 'Super potion set', pieces: POTIONS },
+      ],
+    });
+    // A row is skipped whole: half a set would count pieces the set item does not hold.
+    expect(skipped).toEqual([
+      { set: "Dharok's armour set", pieces: ["Dharok's helm", "Dharok's teapot"] },
+      { set: 'Whip set', pieces: ['Abyssal whip'] },
+    ]);
+    expect(validateItemSets(table, { index: index(), complete: true })).toEqual([]);
+  });
+
+  it('sorts by code unit, so the file does not depend on the machine it was built on', () => {
+    const rows = [row('Super potion set', 'Super potion set', ...POTIONS), row("Dharok's armour set", "Dharok's armour set", ...DHAROK)];
+    const text = `==Sets==\n{|\n${rows.join('\n')}\n|}`;
+    const { table } = buildItemSets({ title: 'Item set', timestamp: '2026-09-16T17:04:31Z', content: text }, index());
+
+    expect(table.sets.map((entry) => entry.set)).toEqual(["Dharok's armour set", 'Super potion set']);
+  });
+});

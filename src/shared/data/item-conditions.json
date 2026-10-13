@@ -1,0 +1,125 @@
+{
+  "generatedAt": "2026-10-13",
+  "rows": [
+    {
+      "id": 1,
+      "items": ["Slayer helmet", "Slayer helmet (i)"],
+      "withAliases": true,
+      "condition": { "t": "onTask" },
+      "effect": {
+        "melee": "On your Slayer task this gives 16.67% accuracy and damage with melee.",
+        "rangedMagicImbued": "On your Slayer task this gives 15% accuracy and damage with Ranged and Magic."
+      },
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_helmet", "https://oldschool.runescape.wiki/w/Slayer_equipment"]
+    },
+    {
+      "id": 2,
+      "items": ["Black mask", "Black mask (i)"],
+      "withAliases": true,
+      "condition": { "t": "onTask" },
+      "effect": {
+        "melee": "On your Slayer task this gives 16.67% accuracy and damage with melee.",
+        "rangedMagicImbued": "On your Slayer task this gives 15% accuracy and damage with Ranged and Magic."
+      },
+      "source": "https://oldschool.runescape.wiki/w/Black_mask"
+    },
+    {
+      "id": 3,
+      "items": ["Salve amulet", "Salve amulet (e)", "Salve amulet(i)", "Salve amulet(ei)"],
+      "withAliases": false,
+      "condition": { "t": "targetAttribute", "attr": "undead" },
+      "effect": null,
+      "source": "https://oldschool.runescape.wiki/w/Salve_amulet"
+    },
+    {
+      "id": 4,
+      "items": ["Void knight top", "Void knight robe", "Void knight gloves", "Void melee helm", "Void ranger helm", "Void mage helm", "Elite void top", "Elite void robe"],
+      "withAliases": true,
+      "condition": { "t": "setComplete", "set": "void" },
+      "effect": null,
+      "source": "https://oldschool.runescape.wiki/w/Void_Knight_equipment"
+    },
+    {
+      "id": 5,
+      "items": ["Crystal helm", "Crystal body", "Crystal legs"],
+      "withAliases": true,
+      "condition": { "t": "setComplete", "set": "crystal" },
+      "effect": null,
+      "source": ["https://oldschool.runescape.wiki/w/Crystal_armour", "https://oldschool.runescape.wiki/w/General_Graardor/Strategies"]
+    },
+    {
+      "id": 6,
+      "items": ["Dharok's helm", "Dharok's platebody", "Dharok's platelegs", "Dharok's greataxe"],
+      "withAliases": false,
+      "condition": { "t": "setComplete", "set": "dharok" },
+      "effect": null,
+      "source": ["https://oldschool.runescape.wiki/w/Dharok_the_Wretched's_equipment", "https://oldschool.runescape.wiki/w/Nightmare_Zone/Strategies"]
+    },
+    {
+      "id": 7,
+      "items": ["Shayzien helm (5)", "Shayzien body (5)", "Shayzien greaves (5)", "Shayzien boots (5)", "Shayzien gloves (5)"],
+      "withAliases": false,
+      "condition": { "t": "setComplete", "set": "shayzien5" },
+      "effect": null,
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Lizardman_shaman/Strategies"]
+    },
+    {
+      "id": 8,
+      "items": ["Craw's bow", "Webweaver bow", "Viggora's chainmace", "Ursine chainmace", "Thammaron's sceptre", "Accursed sceptre"],
+      "withAliases": false,
+      "condition": { "t": "location", "area": "wilderness" },
+      "effect": null,
+      "source": [
+        "https://oldschool.runescape.wiki/w/Craw's_bow",
+        "https://oldschool.runescape.wiki/w/Webweaver_bow",
+        "https://oldschool.runescape.wiki/w/Viggora's_chainmace",
+        "https://oldschool.runescape.wiki/w/Ursine_chainmace",
+        "https://oldschool.runescape.wiki/w/Thammaron's_sceptre",
+        "https://oldschool.runescape.wiki/w/Accursed_sceptre"
+      ]
+    }
+  ],
+  "sets": {
+    "void": {
+      "label": "Void Knight",
+      "pieces": [
+        { "slot": "hands", "anyOf": ["Void knight gloves"] },
+        { "slot": "body", "anyOf": ["Void knight top", "Elite void top"] },
+        { "slot": "legs", "anyOf": ["Void knight robe", "Elite void robe"] },
+        { "slot": "head", "byClass": { "melee": ["Void melee helm"], "ranged": ["Void ranger helm"], "magic": ["Void mage helm"] } }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Void_Knight_equipment"
+    },
+    "crystal": {
+      "label": "crystal armour",
+      "pieces": [
+        { "slot": "head", "anyOf": ["Crystal helm"] },
+        { "slot": "body", "anyOf": ["Crystal body"] },
+        { "slot": "legs", "anyOf": ["Crystal legs"] }
+      ],
+      "withWeapon": ["Bow of Faerdhinen", "Crystal bow"],
+      "source": ["https://oldschool.runescape.wiki/w/Crystal_armour", "https://oldschool.runescape.wiki/w/General_Graardor/Strategies"]
+    },
+    "dharok": {
+      "label": "Dharok",
+      "pieces": [
+        { "slot": "head", "anyOf": ["Dharok's helm"] },
+        { "slot": "body", "anyOf": ["Dharok's platebody"] },
+        { "slot": "legs", "anyOf": ["Dharok's platelegs"] },
+        { "slot": "weapon", "anyOf": ["Dharok's greataxe"] }
+      ],
+      "source": ["https://oldschool.runescape.wiki/w/Dharok_the_Wretched's_equipment", "https://oldschool.runescape.wiki/w/Nightmare_Zone/Strategies"]
+    },
+    "shayzien5": {
+      "label": "tier-5 Shayzien",
+      "pieces": [
+        { "slot": "head", "anyOf": ["Shayzien helm (5)"] },
+        { "slot": "body", "anyOf": ["Shayzien body (5)"] },
+        { "slot": "legs", "anyOf": ["Shayzien greaves (5)"] },
+        { "slot": "feet", "anyOf": ["Shayzien boots (5)"] },
+        { "slot": "hands", "anyOf": ["Shayzien gloves (5)"] }
+      ],
+      "source": ["https://oldschool.runescape.wiki/w/Slayer_equipment", "https://oldschool.runescape.wiki/w/Lizardman_shaman/Strategies"]
+    }
+  }
+}

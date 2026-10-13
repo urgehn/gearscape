@@ -1,0 +1,183 @@
+{
+  "generatedAt": "2026-10-13",
+  "classes": [
+    {
+      "id": "food",
+      "text": "any good food",
+      "members": [
+        { "pages": ["Manta ray"] },
+        { "pages": ["Dark crab"] },
+        { "pages": ["Tuna potato"] },
+        { "pages": ["Bluefin"] },
+        { "pages": ["Anglerfish"] },
+        { "pages": ["Sea turtle"] },
+        { "pages": ["Shark"] },
+        { "pages": ["Monkfish"] },
+        { "pages": ["Potato with cheese"] },
+        { "pages": ["Swordfish"] },
+        { "pages": ["Lobster"] }
+      ],
+      "source": [
+        "https://oldschool.runescape.wiki/w/Manta_ray",
+        "https://oldschool.runescape.wiki/w/Dark_crab",
+        "https://oldschool.runescape.wiki/w/Tuna_potato",
+        "https://oldschool.runescape.wiki/w/Bluefin",
+        "https://oldschool.runescape.wiki/w/Anglerfish",
+        "https://oldschool.runescape.wiki/w/Sea_turtle",
+        "https://oldschool.runescape.wiki/w/Shark",
+        "https://oldschool.runescape.wiki/w/Monkfish",
+        "https://oldschool.runescape.wiki/w/Potato_with_cheese",
+        "https://oldschool.runescape.wiki/w/Swordfish",
+        "https://oldschool.runescape.wiki/w/Lobster",
+        "https://oldschool.runescape.wiki/w/Template:Cheap_food"
+      ]
+    },
+    {
+      "id": "prayerRestore",
+      "text": "a prayer restore",
+      "members": [
+        { "pages": ["Super restore"] },
+        { "pages": ["Prayer potion"] },
+        { "pages": ["Sanfew serum"] }
+      ],
+      "source": [
+        "https://oldschool.runescape.wiki/w/Super_restore",
+        "https://oldschool.runescape.wiki/w/Prayer_potion",
+        "https://oldschool.runescape.wiki/w/Sanfew_serum",
+        "https://oldschool.runescape.wiki/w/Template:Cheap_prayer"
+      ]
+    },
+    {
+      "id": "meleeBoost",
+      "text": "a melee boost",
+      "members": [
+        { "pages": ["Divine super combat potion"] },
+        { "pages": ["Super combat potion"] },
+        { "pages": ["Super attack", "Super strength"], "all": true },
+        { "pages": ["Combat potion"] }
+      ],
+      "source": [
+        "https://oldschool.runescape.wiki/w/Divine_super_combat_potion",
+        "https://oldschool.runescape.wiki/w/Super_combat_potion",
+        "https://oldschool.runescape.wiki/w/Super_attack",
+        "https://oldschool.runescape.wiki/w/Super_strength",
+        "https://oldschool.runescape.wiki/w/Combat_potion"
+      ]
+    },
+    {
+      "id": "rangedBoost",
+      "text": "a Ranged boost",
+      "members": [
+        { "pages": ["Divine ranging potion"] },
+        { "pages": ["Divine bastion potion"] },
+        { "pages": ["Ranging potion"] },
+        { "pages": ["Bastion potion"] }
+      ],
+      "source": [
+        "https://oldschool.runescape.wiki/w/Divine_ranging_potion",
+        "https://oldschool.runescape.wiki/w/Divine_bastion_potion",
+        "https://oldschool.runescape.wiki/w/Ranging_potion",
+        "https://oldschool.runescape.wiki/w/Bastion_potion"
+      ]
+    },
+    {
+      "id": "magicBoost",
+      "text": "a Magic boost",
+      "members": [
+        { "pages": ["Saturated heart"] },
+        { "pages": ["Imbued heart"] },
+        { "pages": ["Forgotten brew"] },
+        { "pages": ["Divine battlemage potion"] },
+        { "pages": ["Divine magic potion"] },
+        { "pages": ["Battlemage potion"] },
+        { "pages": ["Magic potion"] }
+      ],
+      "source": [
+        "https://oldschool.runescape.wiki/w/Saturated_heart",
+        "https://oldschool.runescape.wiki/w/Imbued_heart",
+        "https://oldschool.runescape.wiki/w/Forgotten_brew",
+        "https://oldschool.runescape.wiki/w/Divine_battlemage_potion",
+        "https://oldschool.runescape.wiki/w/Divine_magic_potion",
+        "https://oldschool.runescape.wiki/w/Battlemage_potion",
+        "https://oldschool.runescape.wiki/w/Magic_potion"
+      ]
+    },
+    {
+      "id": "superAntifire",
+      "text": "dragonfire immunity",
+      "members": [
+        { "pages": ["Extended super antifire"] },
+        { "pages": ["Super antifire potion"] }
+      ],
+      "source": [
+        "https://oldschool.runescape.wiki/w/Extended_super_antifire",
+        "https://oldschool.runescape.wiki/w/Super_antifire_potion"
+      ]
+    },
+    {
+      "id": "antifire",
+      "text": "an antifire potion",
+      "members": [
+        { "pages": ["Extended antifire"] },
+        { "pages": ["Antifire potion"] }
+      ],
+      "source": [
+        "https://oldschool.runescape.wiki/w/Extended_antifire",
+        "https://oldschool.runescape.wiki/w/Antifire_potion"
+      ]
+    },
+    {
+      "id": "antivenom",
+      "text": "venom protection",
+      "members": [
+        { "pages": ["Extended anti-venom+"] },
+        { "pages": ["Anti-venom+"] },
+        { "pages": ["Anti-venom"] }
+      ],
+      "source": [
+        "https://oldschool.runescape.wiki/w/Extended_anti-venom+",
+        "https://oldschool.runescape.wiki/w/Anti-venom+",
+        "https://oldschool.runescape.wiki/w/Anti-venom"
+      ]
+    },
+    {
+      "id": "antipoison",
+      "text": "poison protection",
+      "members": [
+        { "pages": ["Antidote++"] },
+        { "pages": ["Antidote+"] },
+        { "pages": ["Superantipoison"] },
+        { "pages": ["Antipoison"] },
+        { "pages": ["Sanfew serum"] }
+      ],
+      "source": [
+        "https://oldschool.runescape.wiki/w/Antidote++",
+        "https://oldschool.runescape.wiki/w/Antidote+",
+        "https://oldschool.runescape.wiki/w/Superantipoison",
+        "https://oldschool.runescape.wiki/w/Antipoison",
+        "https://oldschool.runescape.wiki/w/Sanfew_serum"
+      ]
+    },
+    {
+      "id": "stamina",
+      "text": "run energy",
+      "members": [
+        { "pages": ["Stamina potion"] },
+        { "pages": ["Super energy"] },
+        { "pages": ["Energy potion"] }
+      ],
+      "source": [
+        "https://oldschool.runescape.wiki/w/Stamina_potion",
+        "https://oldschool.runescape.wiki/w/Super_energy",
+        "https://oldschool.runescape.wiki/w/Energy_potion"
+      ]
+    }
+  ],
+  "placeholders": { "Cheap food": "food", "Cheap prayer": "prayerRestore" },
+  "fallbacks": [
+    { "from": "superAntifire", "to": "antifire", "warn": "INV_NEEDS_SHIELD" },
+    { "from": "antifire", "to": "superAntifire" },
+    { "from": "antivenom", "to": "antipoison", "onlyMembers": ["Antidote++"] }
+  ],
+  "blightedPrefix": "Blighted "
+}

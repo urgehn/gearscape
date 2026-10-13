@@ -658,6 +658,12 @@ Every file has `generatedAt` (a date string) and every row a `source` (a wiki UR
 //                               | { slot: 'head', byClass: { melee: [string], ranged: [string], magic: [string] } }],
 //                      withWeapon?: [string], source } } }
 // setId: 'void' | 'crystal' | 'dharok' | 'shayzien5'
+// A row's condition is { t: 'onTask' }, { t: 'targetAttribute', attr }, { t: 'setComplete', set: setId } (the
+// pieces and the bow are in `sets`) or { t: 'location', area }. withAliases is true on rows 1, 2, 4 and 5:
+// the ids the alias file sends to the row's items (Slayer helmet recolours, "Void knight top (or)", "Crystal
+// helm (Hefin)", …) carry the row too. A set has no such flag: its piece names are the names of its row, so
+// whoever resolves a set resolves its pieces as that row says (with aliases for void and crystal).
+// label is the {set} of SET_PIECE and SKIP_SET_*: 'Void Knight', 'crystal armour', 'Dharok', 'tier-5 Shayzien'.
 
 // variant-rules.json
 // { generatedAt,
@@ -676,6 +682,7 @@ Every file has `generatedAt` (a date string) and every row a `source` (a wiki UR
 
 // item-sets.json
 // { generatedAt, source, sets: [{ set: string, pieces: [string] }] }     item names as on the Item set page
+// Written by build-item-sets.mjs: sorted by set name, generatedAt the day of the page revision it was read from.
 
 // boss-keys.json
 // { generatedAt, rows: [ BossKeyRow ] }
@@ -703,14 +710,31 @@ Every file has `generatedAt` (a date string) and every row a `source` (a wiki UR
 export const tables // { bossKeys, wikiGroups, itemConditions, variantRules, poweredStaffOrder, consumableClasses, itemSets }
 
 // src/shared/data/validate.js — each returns [string] problems, [] when the table is sound
+// A problem is a sentence that starts with the row it is about. Every validator also checks generatedAt and
+// every source. A table that is no object gives ['the table is not an object']; a malformed table or row is
+// reported, never thrown on.
 export function validateWikiGroups(table, { equipment })
 export function validateItemConditions(table, { equipment, aliases })
+// aliases: { [id]: baseId } or null. A row with withAliases false must have no item that the alias file sends
+// another name's id to (directly or through a chain); with null nothing is checked there.
 export function validateVariantRules(table, { questNames })
 export function validatePoweredStaffOrder(table, { equipment })
 export function validateConsumableClasses(table, { index })
-export function validateItemSets(table, { index, complete })
+export function validateItemSets(table, { index, complete = false })
 // complete: true (the script, full data) → every set and every piece must resolve. false (fixtures) → only
 // the sets whose set item the given index holds are checked, and each of those in full; shapes are always checked.
+
+// scripts/data/validate-curated.mjs   (runs only when started as a script)
+export function readTables(dir)   // → { wikiGroups, itemConditions, variantRules, poweredStaffOrder, consumableClasses,
+                                  //     itemSets } read with readFileSync; dir defaults to src/shared/data
+export function savedData(saved)  // → { equipment, aliases, questNames, index } from loadSaved(), through the
+                                  //   parsers of the app (validateEquipment, validateAliases, parseMapping)
+export function curatedProblems(tables, { equipment, aliases, questNames, index }, { complete = true } = {})
+// → [string]: the problems of the six validators, each as '<file>: <problem>'
+
+// scripts/data/build-item-sets.mjs    (runs only when started as a script)
+export function itemSetRows(wikitext)      // → [{ set, pieces }] in page order: the rows of the section "Sets"
+export function buildItemSets(page, index) // page: { title, timestamp, content } → { table, skipped: [{ set, pieces }] }
 export function validateBossKeys(table, { hiscoresNames, gearPages, monsterRows, bossPageNames, ladderNames,
                                           caMonsters, moneyMakingPages, slayerBossTaskNames, complete })
 // complete: true checks every reference; false (fixtures) checks only references that the given slices contain,
@@ -1446,7 +1470,8 @@ export function loadSaved(root)
 //     bucketRows: [{ page_name, page_name_sub, json }],          477, from critic-9c41/receq.json
 //     itemRows, monsterRows, equipment, aliases, mapping, latest, dpsMonsters,
 //     bossWikitext, ladderWikitext, moneyMaking, combatAchievements, quests: [string],
-//     banks, itemSetPage: { title, revid, content } }
+//     banks, itemSetPage: { title, revid, timestamp, content } }   (timestamp added in task 5: the revision
+//                                                                    time is the generatedAt of item-sets.json)
 // Throws an Error naming the path when a file is missing.
 // Everything is as saved: itemRows, monsterRows, moneyMaking and combatAchievements are raw bucket rows
 // (several saved answers joined), equipment and mapping the arrays of the two files, aliases { [id]: baseId },
@@ -1644,30 +1669,30 @@ Data curation. No selection logic.
 
 **Behaviour**
 1. Rows are typed from the amendment's tables, nothing added:
-   - `wiki-groups.json`: the 29 rows of §6.4, with every spelling in `names`. "Six gods" is written out as Ancient, Armadyl, Bandos, Guthix, Saradomin, Zamorak. The two Cape of Accomplishment rows use `rule` (`nameEndsWith: " cape"`, versions `["Trimmed"]` and `["Trimmed", "Untrimmed"]`). "Barrows equipment" and "Rune god armour" use `bySlot`.
-   - `item-conditions.json`: rows 1 to 8 of §7.1 and the four sets of §7.2. Rows 1 and 2 have `withAliases: true` and the effect texts `melee: "On your Slayer task this gives 16.67% accuracy and damage with melee."` and `rangedMagicImbued: "On your Slayer task this gives 15% accuracy and damage with Ranged and Magic."`. Every other row has `effect: null`. The `void` set's helm piece uses `byClass`; `crystal` has `withWeapon: ["Bow of faerdhinen", "Crystal bow"]`.
+   - `wiki-groups.json`: the 30 rows of §6.4 (the table has 30 rows, with 47 spellings in all), with every spelling in `names`. "Six gods" is written out as Ancient, Armadyl, Bandos, Guthix, Saradomin, Zamorak. The two Cape of Accomplishment rows use `rule` (`nameEndsWith: " cape"`, versions `["Trimmed"]` and `["Trimmed", "Untrimmed"]`). "Barrows equipment" and "Rune god armour" use `bySlot`. A row's `source` is the page its first spelling links to.
+   - `item-conditions.json`: rows 1 to 8 of §7.1 and the four sets of §7.2. Rows 1 and 2 have the effect texts `melee: "On your Slayer task this gives 16.67% accuracy and damage with melee."` and `rangedMagicImbued: "On your Slayer task this gives 15% accuracy and damage with Ranged and Magic."`. Every other row has `effect: null`. Rows 1, 2, 4 and 5 have `withAliases: true`: 1 and 2 as §7.1 says, 4 and 5 because the alias file sends the 16 ornamented Void pieces ("Void knight top (or)", …) and the 48 recoloured crystal pieces ("Crystal helm (Hefin)", …) to their items, and without the flag such a copy would carry no set condition (R12). No alias leads from another name to an item of rows 3, 6, 7 and 8; the validator checks this (rule 5). The conditions are `{ t: 'onTask' }` (1, 2), `{ t: 'targetAttribute', attr: 'undead' }` (3), `{ t: 'setComplete', set: <setId> }` (4 to 7; the bow of row 5 is the set's `withWeapon`) and `{ t: 'location', area: 'wilderness' }` (8). The `void` set's helm piece uses `byClass`; `crystal` has `withWeapon: ["Bow of Faerdhinen", "Crystal bow"]`. The set labels stand in "Part of the {set} set, …" and "… the full {set} set.": `Void Knight`, `crystal armour`, `Dharok`, `tier-5 Shayzien`.
    - `variant-rules.json`: the ten special words of §8.2 in lower case; one `requires` rule with the words barrage, burst, ancient and `{ t: 'quest', quest: 'Desert Treasure I', state: 'completed' }`.
    - `powered-staff-order.json`: the six ranks of §8.5; `wildernessFirst`: Thammaron's sceptre, Accursed sceptre.
    - `consumable-classes.json`: the ten classes of §10.4 in the order given, members in the order given. "Super attack with Super strength" is `{ pages: ["Super attack", "Super strength"], all: true }`. `fallbacks`: `superAntifire → antifire` with `warn: 'INV_NEEDS_SHIELD'`; `antifire → superAntifire`; `antivenom → antipoison` with `onlyMembers: ["Antidote++"]`.
-2. Names are the names the data uses. Where the amendment's spelling differs from `equipment.json` or the item page (for example "Trident of the Seas" is `Trident of the seas`), the data's spelling goes into the file. The validator is what finds these.
-3. Every row's `source` is `https://oldschool.runescape.wiki/w/<Page_with_underscores>` of the page the amendment names.
-4. `build-item-sets.mjs --saved <dir>` reads the saved `Item set` page. Between the heading `==Sets==` and the next level-2 heading, a table row's set is its first `{{plinkt|X}}` and its pieces are every `{{GEP|Y}}` of the row other than X. A row whose set or any piece does not resolve through the full item index is skipped and printed. Output is sorted by set name; `generatedAt` is the page's revision date.
-5. `validate.js` (pure):
-   - groups: no spelling appears in two groups (case-insensitive); exactly one of `members`, `rule`, `bySlot`; every member has an equipment row; a rule matches at least one row; `bySlot` keys are among head, body, legs, shield.
-   - conditions: row ids are 1 to 8, unique; every item has an equipment row; condition shapes are valid; the set ids are exactly `void`, `crystal`, `dharok`, `shayzien5`; every piece name and `withWeapon` name has an equipment row.
-   - variant rules: words are non-empty and lower case; an enabled rule's quest is in `questNames`.
-   - staff order: every name has an equipment row of category `Powered Staff`.
-   - classes: ids unique; every page has at least one id in the index; every placeholder and fallback points at a class; `onlyMembers` are pages of the target class.
-   - item sets: with `complete: true` the set and every piece of every row resolve. With `complete: false` only the rows whose set item the given index holds are checked, each of them in full (a set item in the slice with a piece missing from it is a problem); a row whose set item the slice lacks is skipped. Shapes are checked for every row either way.
-6. `validate-curated.mjs --saved <dir>` builds the index from the full saved data, runs the six validators (`validateItemSets` with `complete: true`), prints each problem on its own line and `N problems` last, and exits non-zero when N is above 0. It prints nothing about gear-table names: listing the wiki names that resolve to nothing needs the cell parser of task 6 and is done by `check-parsers.mjs` in task 7.
+2. Names are the names the data uses. Where the amendment's spelling differs from `equipment.json` or the item page, the data's spelling goes into the file. The validator is what finds these. Measured in task 5: one name differed, "Bow of faerdhinen" (`equipment.json` writes `Bow of Faerdhinen`). The staff order is written as `equipment.json` has it, `Trident of the Seas` and `Trident of the Swamp`; the item pages are "Trident of the seas" and "Trident of the swamp", which are not equipment names.
+3. Every row's `source` is `https://oldschool.runescape.wiki/w/<Page_with_underscores>` of the page the amendment names; a row that names several pages has a list. Where the amendment names no page, the source is a page the saved wikitext links or holds: rows 5 and 6 and their sets have the set's page first and a page whose gear cells carry the footnote second (`Crystal armour` with `General Graardor/Strategies`; `Dharok the Wretched's equipment` with `Nightmare Zone/Strategies`), row 8 the six item pages, a consumable class its member pages (and `Template:Cheap food` or `Template:Cheap prayer`), the staff order `Template:Recommended equipment`, whose tables its counts were taken from.
+4. `build-item-sets.mjs --saved <dir> [--out <file>]` reads the saved `Item set` page. Between the heading `==Sets==` and the next level-2 heading, a table row's set is its first `{{plinkt|X}}` and its pieces are every `{{GEP|Y}}` of the row other than X, each once. A row whose set or any piece does not resolve through the full item index (by `resolveItemSets`, so a written row is one the app can use), and a second row for a set already taken, is skipped and printed. Output is sorted by set name (by code unit), one set per line; `generatedAt` is the day of the page's revision. Fewer than 100 sets is an error and nothing is written. Measured on the saved page (revision of 2026-09-16): 132 sets written, 0 rows skipped, 428 distinct piece names.
+5. `validate.js` (pure). Every validator also checks that `generatedAt` is a date (`YYYY-MM-DD`) and that every `source` is a page of `https://oldschool.runescape.wiki/w/`, or a non-empty list of such pages, without a query. A problem is one sentence that starts with the row it is about (`group "God blessing": …`, `row 4: …`, `set "void": …`, `rule 1: …`, `class "food": …`, `fallback antifire → superAntifire: …`, `set "Dharok's armour set": …`).
+   - groups: no spelling appears in two groups (case-insensitive, `_` as a space; one group may spell its name in two cases, as "Cape of Accomplishment" and "Cape of accomplishment"); exactly one of `members`, `rule`, `bySlot`; every member has an equipment row; a rule matches at least one row; `bySlot` keys are among head, body, legs, shield. Members and rules are looked up with `resolveGroups`, whose problems are passed on.
+   - conditions: row ids are 1 to 8, unique; every item has an equipment row; condition shapes are valid (the types of §4, each with the fields it cannot do without, no `source`, and a `setComplete` names a set of the table); `effect` is `null` or holds `melee` and/or `rangedMagicImbued`; the set ids are exactly `void`, `crystal`, `dharok`, `shayzien5`; every piece name and `withWeapon` name has an equipment row, a piece's names are worn in the piece's slot and a `withWeapon` name is a weapon; `byClass` stands on a head piece with a list for each of melee, ranged, magic. Added in task 5: a row with `withAliases: false` must have no item that the alias file (directly or through a chain) sends another name's id to; and a `setComplete` row and its set hold the same names (a piece no row names would be worn without the set being asked for).
+   - variant rules: words are non-empty and lower case; an enabled rule's quest is in `questNames` (exact name; a missing list holds no quest).
+   - staff order: every name has an equipment row of category `Powered Staff`; no name stands in it twice.
+   - classes: ids unique; every page has at least one id in the index (`idsOfPage`; a dose name is no page); every placeholder and fallback points at a class; `onlyMembers` are pages of the target class; a `warn` is a code of the reason catalogue; a member's `all` is `true` or absent.
+   - item sets: with `complete: true` the set and every piece of every row resolve. With `complete: false` only the rows whose set item the given index holds are checked, each of them in full (a set item in the slice with a piece missing from it is a problem); a row whose set item the slice lacks is skipped. Shapes are checked for every row either way: a set name and a list of piece names, no set twice, no set among its own pieces. A piece resolves when `resolveItemSets` keeps the set made of that piece alone.
+6. `validate-curated.mjs --saved <dir>` builds the index from the full saved data, runs the six validators (`validateItemSets` with `complete: true`), prints each problem on its own line, with the file it is in before it, and `N problems` last, and exits non-zero when N is above 0. It prints nothing about gear-table names: listing the wiki names that resolve to nothing needs the cell parser of task 6 and is done by `check-parsers.mjs` in task 7. It exports `readTables()`, `savedData(saved)` and `curatedProblems(tables, data, { complete })` (5.6); `build-item-sets.mjs` takes the index from `savedData`.
 7. A rule of `variant-rules.json` whose quest the saved quest list lacks is set to `enabled: false` by hand, with a comment in the commit message.
-8. Append to `setup-extra-names.json` every name that `wiki-groups.json`, `item-conditions.json`, `powered-staff-order.json` and `consumable-classes.json` use. Of `item-sets.json` append only the sets the tests name: Dharok's armour set (already there from task 3) with its four pieces, and one further set of the implementer's choice with its pieces. The table has about 130 sets with 560 distinct piece names; putting all of them into the slices would add about 0.3 MB for nothing a test reads. Re-run the cutter and commit the grown slices.
+8. Append to `setup-extra-names.json` every name that `wiki-groups.json`, `item-conditions.json`, `powered-staff-order.json` and `consumable-classes.json` use. Of `item-sets.json` append only the sets the tests name: Dharok's armour set (already there from task 3) with its four pieces, and one further set of the implementer's choice with its pieces. The table has 132 sets with 428 distinct piece names; putting all of them into the slices would add about 0.3 MB for nothing a test reads. Re-run the cutter and commit the grown slices. Done in task 5: 227 names appended (every equipment name the tables use is also an item name or a page name of the saved item rows, so each went in as written); the further set is the Super potion set (13066), whose pieces are doses and so go through the item-name step of `resolveItemSets`. The two rule groups name no item; the slices hold the Ranging cape for them. The slices grew to 1,790 item rows, 1,259 equipment rows, 696 aliases, 864 mapping rows and 862 prices; the folder is 2,405,982 bytes (2.41 MB) in 27 files. `test/shared/setup/data.js` is not changed: its `itemSets()` stays the inline Dharok set (a test of task 4 pins it); `item-sets.json` resolved over the slices gives two sets.
 
 **Tests to write first**
 - `curated: every table is sound against the fixture slices` — each of the six validators returns `[]` for the real table and the fixture data; `validateItemSets` runs with `complete: false`.
 - `curated: validateItemSets checks only the sets the slice holds unless complete` — the real table with the fixture index: `complete: false` → `[]`; `complete: true` → at least one problem, naming a set the slice lacks; an inline row whose set item is in the slice and one piece is not → a problem with `complete: false` too.
-- `curated: each validator reports a planted fault` — one inline bad table per validator: a member "Ancient blesing"; a spelling in two groups; a seventh set id; a staff of category `Staff`; a class page "Mantra ray"; a fallback to a class that does not exist; an item set with an unknown piece; an enabled rule for a quest that is not in the list.
-- `curated: wiki-groups has the 29 rows of §6.4` — pin the count and the `names` of five rows (God blessing, Blessed chaps, God capes#Imbuing, Barrows equipment, Cape of Accomplishment (t)).
+- `curated: each validator reports a planted fault` — one inline bad table per validator: a member "Ancient blesing"; a spelling in two groups; a fifth set id; a staff of category `Staff`; a class page "Mantra ray"; a fallback to a class that does not exist; an item set with an unknown piece; an enabled rule for a quest that is not in the list.
+- `curated: wiki-groups has the 30 rows of §6.4` — pin the count and the `names` of five rows (God blessing, Blessed chaps, God capes#Imbuing, Barrows equipment, Cape of Accomplishment (t)).
 - `curated: the six blessings are the members of God blessing`.
 - `curated: the food order is the one of §10.4` — the eleven pages in order.
 - `curated: prayerRestore is Super restore, Prayer potion, Sanfew serum`.
