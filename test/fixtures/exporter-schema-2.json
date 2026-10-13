@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "2.0.0",
+  "exportVersion": "1.4.0",
+  "timestamp": 1791828060000,
+  "account": { "name": "Test Main", "type": "normal" },
+  "gameState": "LOGGED_IN",
+  "containers": {
+    "bank": { "state": "live", "seenAt": 1791828060000, "stacks": [[995, 1250000], [4151, 1]] }
+  }
+}

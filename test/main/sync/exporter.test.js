@@ -1,0 +1,579 @@
+import { readFileSync } from 'node:fs';
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  exporterDir,
+  parseExporterSnapshot,
+  readExporterSnapshots,
+} from '../../../src/main/sync/exporter.js';
+
+// A fresh copy per call, so a test can change one field without touching the other tests.
+function fixture(name) {
+  return JSON.parse(readFileSync(new URL(`../../fixtures/${name}.json`, import.meta.url), 'utf8'));
+}
+
+const INVALID = { ok: false, error: 'invalid' };
+
+describe('exporterDir', () => {
+  it('is the account-data-exporter folder inside the RuneLite directory', () => {
+    const runeliteDir = path.join('C:', 'Users', 'tester', '.runelite');
+    expect(exporterDir(runeliteDir)).toBe(path.join(runeliteDir, 'account-data-exporter'));
+  });
+});
+
+describe('parseExporterSnapshot: envelope', () => {
+  it('accepts a semver schema with major 1', () => {
+    const result = parseExporterSnapshot(fixture('exporter-logged-in'));
+    expect(result.ok).toBe(true);
+    expect(result.rsn).toBe('Test Main');
+    expect(result.loggedIn).toBe(true);
+    expect(result.timestamp).toBe(1791828000000);
+    expect(Object.keys(result).sort()).toEqual(['loggedIn', 'ok', 'partial', 'rsn', 'timestamp']);
+  });
+
+  // Review Focus 2: files written before the plugin moved to semver carry the integer 1.
+  it('accepts the integer schema version 1', () => {
+    const result = parseExporterSnapshot(fixture('exporter-int-schema'));
+    expect(result.ok).toBe(true);
+    expect(result.rsn).toBe('Test Main');
+    expect(result.timestamp).toBe(1791741600000);
+    expect(Object.keys(result.partial.sections)).toEqual(['skills']);
+  });
+
+  it.each(['1', '1.0.0', '1.12.4', '1.4.0-beta.1'])('accepts schema version %j', (schemaVersion) => {
+    const result = parseExporterSnapshot({ ...fixture('exporter-int-schema'), schemaVersion });
+    expect(result.ok).toBe(true);
+  });
+
+  // Review Focus 2: a breaking schema is refused before any other field is trusted. The fixture has
+  // no top-level rsn at all, so reading it as version 1 would report "invalid" instead.
+  it('refuses schema major 2 and reports the version', () => {
+    expect(parseExporterSnapshot(fixture('exporter-schema-2'))).toEqual({
+      ok: false,
+      error: 'schema',
+      schemaVersion: '2.0.0',
+    });
+  });
+
+  it.each([2, 0, '0.9.0', '10.0.0', '3.1.0-rc.1'])('refuses schema version %j', (schemaVersion) => {
+    const result = parseExporterSnapshot({ ...fixture('exporter-logged-in'), schemaVersion });
+    expect(result).toEqual({ ok: false, error: 'schema', schemaVersion });
+  });
+
+  it.each([
+    ['null', null],
+    ['an array', []],
+    ['a string', '{"schemaVersion":1}'],
+    ['a number', 1],
+    ['an empty object', {}],
+  ])('reports %s as invalid', (_label, json) => {
+    expect(parseExporterSnapshot(json)).toEqual(INVALID);
+  });
+
+  it.each([
+    ['a missing schemaVersion', { schemaVersion: undefined }],
+    ['a schemaVersion that is not a version', { schemaVersion: 'latest' }],
+    ['a fractional schemaVersion number', { schemaVersion: 1.3 }],
+    ['a missing rsn', { rsn: undefined }],
+    ['an empty rsn', { rsn: '   ' }],
+    ['an rsn that is not a string', { rsn: 12345 }],
+    ['a missing timestamp', { timestamp: undefined }],
+    ['a timestamp string', { timestamp: '2026-10-12T18:00:00.000Z' }],
+    ['a zero timestamp', { timestamp: 0 }],
+  ])('reports %s as invalid', (_label, patch) => {
+    expect(parseExporterSnapshot({ ...fixture('exporter-logged-in'), ...patch })).toEqual(INVALID);
+  });
+
+  it('is logged in only when gameState is LOGGED_IN', () => {
+    const base = fixture('exporter-logged-in');
+    expect(parseExporterSnapshot({ ...base, gameState: 'LOGIN_SCREEN' }).loggedIn).toBe(false);
+    expect(parseExporterSnapshot({ ...base, gameState: 'HOPPING' }).loggedIn).toBe(false);
+    expect(parseExporterSnapshot({ ...base, gameState: undefined }).loggedIn).toBe(false);
+  });
+
+  // Review Focus 2: data belongs to the account named in the file, spelled exactly as the file has it.
+  it('puts the rsn from the file into the partial exactly as written', () => {
+    const other = parseExporterSnapshot(fixture('exporter-bank-unloaded'));
+    expect(other.rsn).toBe('Iron Tester');
+    expect(other.partial.rsn).toBe('Iron Tester');
+
+    const nbsp = parseExporterSnapshot({ ...fixture('exporter-bank-unloaded'), rsn: 'Iron\u00a0Tester' });
+    expect(nbsp.rsn).toBe('Iron\u00a0Tester');
+    expect(nbsp.partial.rsn).toBe('Iron\u00a0Tester');
+  });
+
+  it('never claims an account hash, which the plugin does not export', () => {
+    expect('accountHash' in parseExporterSnapshot(fixture('exporter-logged-in')).partial).toBe(false);
+  });
+});
+
+describe('parseExporterSnapshot: account mode', () => {
+  it.each([
+    ['normal', 'main'],
+    ['ironman', 'ironman'],
+    ['hardcore_ironman', 'hardcore'],
+    ['ultimate_ironman', 'ultimate'],
+    ['group_ironman', 'group'],
+    ['hardcore_group_ironman', 'group'],
+    ['unranked_group_ironman', 'group'],
+  ])('maps accountTypeName %s to mode %s', (accountTypeName, mode) => {
+    const { partial } = parseExporterSnapshot({ ...fixture('exporter-logged-in'), accountTypeName });
+    expect(partial.mode).toBe(mode);
+    expect(partial.modeSource).toBe('exporter');
+  });
+
+  it.each([[''], ['seasonal'], ['constructor'], [undefined], [3]])(
+    'sets no mode for accountTypeName %j',
+    (accountTypeName) => {
+      const { partial } = parseExporterSnapshot({ ...fixture('exporter-logged-in'), accountTypeName });
+      expect('mode' in partial).toBe(false);
+      expect('modeSource' in partial).toBe(false);
+    },
+  );
+});
+
+describe('parseExporterSnapshot: sections', () => {
+  const TIMESTAMP = 1791828000000;
+  const sectionsOf = (json) => parseExporterSnapshot(json).partial.sections;
+
+  it('produces every section the file carries, all with source exporter', () => {
+    const sections = sectionsOf(fixture('exporter-logged-in'));
+    expect(Object.keys(sections).sort()).toEqual([
+      'bank',
+      'ca',
+      'diaries',
+      'equipment',
+      'inventory',
+      'quests',
+      'skills',
+      'slayer',
+    ]);
+    expect(Object.values(sections).every((section) => section.source === 'exporter')).toBe(true);
+  });
+
+  it('stamps everything except containers with the snapshot timestamp', () => {
+    const sections = sectionsOf(fixture('exporter-logged-in'));
+    for (const name of ['skills', 'quests', 'diaries', 'ca', 'slayer']) {
+      expect(sections[name].at, name).toBe(TIMESTAMP);
+    }
+  });
+
+  it('reads skills under lower-case keys with xp and no rank', () => {
+    const { value } = sectionsOf(fixture('exporter-logged-in')).skills;
+    expect(Object.keys(value)).toHaveLength(24);
+    expect(value.attack).toEqual({ level: 82, xp: 2514336, rank: null });
+    expect(value.runecraft).toEqual({ level: 9, xp: 1012, rank: null });
+    // Level 1 is a real level here: the game client told the plugin so.
+    expect(value.sailing).toEqual({ level: 1, xp: 0, rank: null });
+    expect('overall' in value).toBe(false);
+    expect('boostedLevel' in value.prayer).toBe(false);
+  });
+
+  it('ignores a pseudo Overall entry and entries without a usable level', () => {
+    const json = fixture('exporter-int-schema');
+    json.skills.Overall = { level: 164, boostedLevel: 164, xp: 4900000 };
+    json.skills.Magic = { level: 0, boostedLevel: 0, xp: 0 };
+    json.skills.Prayer = { boostedLevel: 43 };
+    json.skills.Ranged = 70;
+    json.skills.Slayer = { level: 55, boostedLevel: 55 };
+    expect(sectionsOf(json).skills.value).toEqual({
+      attack: { level: 81, xp: 2200000, rank: null },
+      hitpoints: { level: 83, xp: 2700000, rank: null },
+      slayer: { level: 55, xp: null, rank: null },
+    });
+  });
+
+  it('produces no skills section from an empty or malformed skills block', () => {
+    const base = fixture('exporter-int-schema');
+    expect('skills' in sectionsOf({ ...base, skills: {} })).toBe(false);
+    expect('skills' in sectionsOf({ ...base, skills: [] })).toBe(false);
+    expect('skills' in sectionsOf({ ...base, skills: 'none' })).toBe(false);
+  });
+
+  it('reads the bank as id and qty pairs captured at lastSeenTimestamp', () => {
+    const { bank } = sectionsOf(fixture('exporter-logged-in'));
+    expect(bank).toEqual({
+      value: {
+        items: [
+          { id: 995, qty: 1250000 },
+          { id: 13204, qty: 35 },
+          { id: 4151, qty: 1 },
+          { id: 11840, qty: 1 },
+          { id: 385, qty: 200 },
+          { id: 2434, qty: 40 },
+        ],
+      },
+      at: 1791827958000,
+      source: 'exporter',
+    });
+    expect(bank.at).not.toBe(TIMESTAMP);
+  });
+
+  it('merges stacks of the same item, which the inventory holds in separate slots', () => {
+    const { inventory } = sectionsOf(fixture('exporter-logged-in'));
+    expect(inventory.value).toEqual({
+      items: [
+        { id: 379, qty: 2 },
+        { id: 772, qty: 1 },
+        { id: 995, qty: 10502 },
+      ],
+    });
+    expect(inventory.at).toBe(TIMESTAMP);
+  });
+
+  it('reads worn equipment', () => {
+    const { equipment } = sectionsOf(fixture('exporter-logged-in'));
+    expect(equipment.value.items.map((item) => item.id)).toEqual([10828, 1712, 4587, 1127, 12954, 1079, 7462]);
+    expect(equipment.value.items.every((item) => item.qty === 1)).toBe(true);
+  });
+
+  it('skips item rows without a positive id and a positive quantity', () => {
+    const json = fixture('exporter-logged-in');
+    json.bank.items = [
+      { slot: 0, id: 4151, name: 'Abyssal whip', quantity: 1 },
+      { slot: 1, id: 0, quantity: 5 },
+      { slot: 2, id: -1, quantity: 1 },
+      { slot: 3, id: 4587, quantity: 0 },
+      { slot: 4, id: 1127, quantity: -3 },
+      { slot: 5, id: '995', quantity: 100 },
+      { slot: 6, id: 995, quantity: '100' },
+      { slot: 7, id: 385 },
+      null,
+      { slot: 9, id: 995, name: 'Coins', quantity: 77 },
+    ];
+    expect(sectionsOf(json).bank.value).toEqual({
+      items: [
+        { id: 4151, qty: 1 },
+        { id: 995, qty: 77 },
+      ],
+    });
+  });
+
+  // Review Focus 2: until the bank is opened the plugin writes loaded: false with no items. That
+  // must not become an empty bank, or it would wipe a bank known from Quest Helper.
+  it('produces no bank section while the bank is not loaded', () => {
+    const json = fixture('exporter-bank-unloaded');
+    expect(json.bank).toMatchObject({ loaded: false, lastSeenTimestamp: 0, items: [] });
+
+    const sections = sectionsOf(json);
+    expect('bank' in sections).toBe(false);
+    expect(Object.keys(sections).sort()).toEqual(['equipment', 'inventory', 'skills', 'slayer']);
+  });
+
+  it('dates a container served from the plugin cache by when it was last seen', () => {
+    const { inventory, equipment } = sectionsOf(fixture('exporter-bank-unloaded'));
+    expect(inventory.at).toBe(1791820800000);
+    expect(inventory.value).toEqual({
+      items: [
+        { id: 1351, qty: 1 },
+        { id: 995, qty: 1150 },
+      ],
+    });
+    expect(equipment.at).toBe(1791824400000);
+  });
+
+  it.each([
+    ['loaded is false although items are present', { loaded: false }],
+    ['loaded is not the boolean true', { loaded: 'true' }],
+    ['lastSeenTimestamp is 0', { lastSeenTimestamp: 0 }],
+    ['lastSeenTimestamp is missing', { lastSeenTimestamp: undefined }],
+    ['items is not a list', { items: { 995: 1250000 } }],
+  ])('produces no bank section when %s', (_label, patch) => {
+    const json = fixture('exporter-logged-in');
+    json.bank = { ...json.bank, ...patch };
+    const sections = sectionsOf(json);
+    expect('bank' in sections).toBe(false);
+    expect('inventory' in sections).toBe(true);
+  });
+
+  it('keeps a loaded container that is empty, because carrying nothing is a known state', () => {
+    const json = fixture('exporter-logged-in');
+    json.inventory = { ...json.inventory, items: [] };
+    expect(sectionsOf(json).inventory.value).toEqual({ items: [] });
+  });
+
+  it('reads quest states by quest name and skips states it does not know', () => {
+    expect(sectionsOf(fixture('exporter-logged-in')).quests.value).toEqual({
+      "Cook's Assistant": 'FINISHED',
+      'Dragon Slayer I': 'FINISHED',
+      'Monkey Madness I': 'IN_PROGRESS',
+      'Desert Treasure I': 'NOT_STARTED',
+    });
+  });
+
+  it('produces no quests section when no entry has a known state', () => {
+    const json = fixture('exporter-logged-in');
+    json.quests.entries = json.quests.entries.map((entry) => ({ ...entry, state: 'UNKNOWN' }));
+    expect('quests' in sectionsOf(json)).toBe(false);
+  });
+
+  it('reads diary tiers as booleans per region name', () => {
+    expect(sectionsOf(fixture('exporter-logged-in')).diaries.value).toEqual({
+      Ardougne: { easy: true, medium: true, hard: false, elite: false },
+      'Lumbridge & Draynor': { easy: true, medium: true, hard: true, elite: false },
+      Wilderness: { easy: false, medium: false, hard: false, elite: false },
+    });
+  });
+
+  it('skips a diary region that does not state all four tiers', () => {
+    const json = fixture('exporter-logged-in');
+    delete json.achievementDiaries.regions[0].elite;
+    json.achievementDiaries.regions[1].hard = { value: 1 };
+    expect(sectionsOf(json).diaries.value).toEqual({
+      Wilderness: { easy: false, medium: false, hard: false, elite: false },
+    });
+
+    delete json.achievementDiaries.regions[2].easy;
+    expect('diaries' in sectionsOf(json)).toBe(false);
+  });
+
+  it('reads combat achievement tier totals and drops the task lists', () => {
+    expect(sectionsOf(fixture('exporter-logged-in')).ca.value).toEqual({
+      tiers: [
+        { name: 'Easy', completed: 33, total: 41 },
+        { name: 'Medium', completed: 12, total: 60 },
+        { name: 'Hard', completed: 3, total: 85 },
+        { name: 'Elite', completed: 0, total: 162 },
+        { name: 'Master', completed: 0, total: 168 },
+        { name: 'Grandmaster', completed: 0, total: 121 },
+      ],
+    });
+  });
+
+  it('skips combat achievement tiers without a name and whole-number totals', () => {
+    const json = fixture('exporter-logged-in');
+    json.combatAchievements.tiers = [
+      { name: 'Easy', completed: 33, total: 41 },
+      { completed: 12, total: 60 },
+      { name: 'Hard', completed: '3', total: 85 },
+      { name: 'Elite', completed: 0 },
+      null,
+    ];
+    expect(sectionsOf(json).ca.value).toEqual({ tiers: [{ name: 'Easy', completed: 33, total: 41 }] });
+
+    json.combatAchievements.tiers = [{ name: 'Easy', completed: -1, total: 41 }];
+    expect('ca' in sectionsOf(json)).toBe(false);
+  });
+
+  it('reads the current slayer task', () => {
+    expect(sectionsOf(fixture('exporter-logged-in')).slayer.value).toEqual({
+      task: 'Abyssal demons',
+      amount: 87,
+      initialAmount: 150,
+      location: 'Catacombs of Kourend',
+      points: 221,
+      streak: 154,
+    });
+  });
+
+  // The plugin keeps the name of the finished task in the file; hasTask is what says it is over.
+  it('reports no task when hasTask is false, keeping points and streak', () => {
+    const json = fixture('exporter-bank-unloaded');
+    expect(json.slayer.currentTask).toMatchObject({ hasTask: false, name: 'Trolls', initialAmount: 60 });
+    expect(sectionsOf(json).slayer.value).toEqual({
+      task: null,
+      amount: null,
+      initialAmount: null,
+      location: null,
+      points: 0,
+      streak: 3,
+    });
+  });
+
+  it('treats an absent or null area name as no location', () => {
+    const json = fixture('exporter-logged-in');
+    json.slayer.currentTask.areaName = null;
+    expect(sectionsOf(json).slayer.value.location).toBeNull();
+    delete json.slayer.currentTask.areaName;
+    expect(sectionsOf(json).slayer.value).toMatchObject({ task: 'Abyssal demons', amount: 87, location: null });
+  });
+
+  it('produces no slayer section when the file does not say whether there is a task', () => {
+    const json = fixture('exporter-logged-in');
+    delete json.slayer.currentTask.hasTask;
+    expect('slayer' in sectionsOf(json)).toBe(false);
+    delete json.slayer.currentTask;
+    expect('slayer' in sectionsOf(json)).toBe(false);
+  });
+
+  // The plugin omits the key of a section that is switched off in its settings.
+  it.each([
+    ['skills', 'skills'],
+    ['inventory', 'inventory'],
+    ['equipment', 'equipment'],
+    ['bank', 'bank'],
+    ['quests', 'quests'],
+    ['achievementDiaries', 'diaries'],
+    ['combatAchievements', 'ca'],
+    ['slayer', 'slayer'],
+  ])('produces no section when the file has no %s key', (key, section) => {
+    const json = fixture('exporter-logged-in');
+    delete json[key];
+    const sections = sectionsOf(json);
+    expect(section in sections).toBe(false);
+    expect(Object.keys(sections)).toHaveLength(7);
+  });
+
+  it('treats a null section like a missing one', () => {
+    const json = { ...fixture('exporter-logged-in'), bank: null, quests: null, slayer: null };
+    expect(Object.keys(sectionsOf(json)).sort()).toEqual(['ca', 'diaries', 'equipment', 'inventory', 'skills']);
+  });
+});
+
+describe('readExporterSnapshots', () => {
+  let runeliteDir;
+  let dir;
+
+  // The plugin writes minified JSON, so the files in the temp folder are minified too.
+  const put = (name, json) => writeFile(path.join(dir, name), JSON.stringify(json));
+
+  beforeEach(async () => {
+    runeliteDir = await mkdtemp(path.join(os.tmpdir(), 'gearscape-exporter-'));
+    dir = exporterDir(runeliteDir);
+    await mkdir(dir);
+  });
+
+  afterEach(async () => {
+    await rm(runeliteDir, { recursive: true, force: true });
+  });
+
+  it('returns nothing when the exporter folder does not exist', async () => {
+    await rm(dir, { recursive: true });
+    expect(await readExporterSnapshots(runeliteDir)).toEqual({ snapshots: [], schemaError: null });
+    expect(await readExporterSnapshots(path.join(runeliteDir, 'missing'))).toEqual({
+      snapshots: [],
+      schemaError: null,
+    });
+    expect(await readExporterSnapshots(null)).toEqual({ snapshots: [], schemaError: null });
+  });
+
+  it('returns nothing for an empty folder', async () => {
+    expect(await readExporterSnapshots(runeliteDir)).toEqual({ snapshots: [], schemaError: null });
+  });
+
+  it('returns latest.json and its per-account copy as one snapshot', async () => {
+    await put('latest.json', fixture('exporter-logged-in'));
+    await put('Test Main.json', fixture('exporter-logged-in'));
+
+    const { snapshots, schemaError } = await readExporterSnapshots(runeliteDir);
+    expect(schemaError).toBeNull();
+    expect(snapshots).toEqual([parseExporterSnapshot(fixture('exporter-logged-in'))]);
+  });
+
+  it('returns one snapshot per account, newest first', async () => {
+    await put('Iron Tester.json', fixture('exporter-bank-unloaded'));
+    await put('Test Main.json', fixture('exporter-logged-in'));
+    await put('latest.json', fixture('exporter-logged-in'));
+
+    const { snapshots } = await readExporterSnapshots(runeliteDir);
+    expect(snapshots.map((snapshot) => [snapshot.rsn, snapshot.timestamp])).toEqual([
+      ['Test Main', 1791828000000],
+      ['Iron Tester', 1791824400000],
+    ]);
+  });
+
+  it('keeps the newest snapshot of an account, whatever the files are called', async () => {
+    await put('latest.json', fixture('exporter-int-schema'));
+    await put('Test Main.json', fixture('exporter-logged-in'));
+    let { snapshots } = await readExporterSnapshots(runeliteDir);
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0].timestamp).toBe(1791828000000);
+    expect(Object.keys(snapshots[0].partial.sections)).toContain('bank');
+
+    await put('latest.json', fixture('exporter-logged-in'));
+    await put('Test Main.json', fixture('exporter-int-schema'));
+    ({ snapshots } = await readExporterSnapshots(runeliteDir));
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0].timestamp).toBe(1791828000000);
+  });
+
+  it('treats different spellings of one name as the same account', async () => {
+    // Three files, three spellings: a plain space, lower case with an underscore, and the
+    // non-breaking space RuneLite uses (which the plugin turns into "_" in the file name).
+    await put('Test Main.json', fixture('exporter-int-schema'));
+    await put('renamed.json', { ...fixture('exporter-int-schema'), rsn: 'test_main', timestamp: 1791741500000 });
+    await put('Test_Main.json', { ...fixture('exporter-logged-in'), rsn: 'Test\u00a0Main' });
+
+    const { snapshots } = await readExporterSnapshots(runeliteDir);
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0].rsn).toBe('Test\u00a0Main');
+    expect(snapshots[0].timestamp).toBe(1791828000000);
+  });
+
+  // Review Focus 2: the account is the one named inside the file, never the one in the file name.
+  it('takes the account from the file content, not from the file name', async () => {
+    await put('Test Main.json', fixture('exporter-bank-unloaded'));
+
+    const { snapshots } = await readExporterSnapshots(runeliteDir);
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0].rsn).toBe('Iron Tester');
+    expect(snapshots[0].partial.rsn).toBe('Iron Tester');
+    expect(snapshots[0].partial.mode).toBe('ironman');
+  });
+
+  it('ignores a truncated JSON file and still returns the readable ones', async () => {
+    const text = JSON.stringify(fixture('exporter-logged-in'));
+    await writeFile(path.join(dir, 'latest.json'), text.slice(0, Math.floor(text.length / 2)));
+    await put('Iron Tester.json', fixture('exporter-bank-unloaded'));
+
+    const { snapshots, schemaError } = await readExporterSnapshots(runeliteDir);
+    expect(schemaError).toBeNull();
+    expect(snapshots.map((snapshot) => snapshot.rsn)).toEqual(['Iron Tester']);
+  });
+
+  it('ignores empty files and JSON that is not a snapshot', async () => {
+    await writeFile(path.join(dir, 'latest.json'), '');
+    await put('list.json', [1, 2, 3]);
+    await put('other-tool.json', { version: 4, rsn: 'Test Main' });
+    expect(await readExporterSnapshots(runeliteDir)).toEqual({ snapshots: [], schemaError: null });
+  });
+
+  it('reads only .json files and skips directories', async () => {
+    const newer = { ...fixture('exporter-logged-in'), timestamp: 1791828999000 };
+    await put('latest.json.tmp', newer);
+    await put('notes.txt', newer);
+    await mkdir(path.join(dir, 'backup.json'));
+    await put('Test Main.json', fixture('exporter-logged-in'));
+    await put('Iron Tester.JSON', fixture('exporter-bank-unloaded'));
+
+    const { snapshots } = await readExporterSnapshots(runeliteDir);
+    expect(snapshots.map((snapshot) => [snapshot.rsn, snapshot.timestamp])).toEqual([
+      ['Test Main', 1791828000000],
+      ['Iron Tester', 1791824400000],
+    ]);
+  });
+
+  // Review Focus 2: schema major 2 disables the adapter with a message the UI can show.
+  it('reports an unsupported schema and returns no data from that file', async () => {
+    await put('latest.json', fixture('exporter-schema-2'));
+
+    expect(await readExporterSnapshots(runeliteDir)).toEqual({
+      snapshots: [],
+      schemaError: 'Account Data Exporter schema 2.0.0 is not supported',
+    });
+  });
+
+  it('still returns older schema 1 files of other accounts next to the schema error', async () => {
+    await put('latest.json', fixture('exporter-schema-2'));
+    await put('Iron Tester.json', fixture('exporter-bank-unloaded'));
+
+    const { snapshots, schemaError } = await readExporterSnapshots(runeliteDir);
+    expect(schemaError).toBe('Account Data Exporter schema 2.0.0 is not supported');
+    expect(snapshots.map((snapshot) => snapshot.rsn)).toEqual(['Iron Tester']);
+  });
+
+  it('leaves the folder exactly as it found it', async () => {
+    await put('latest.json', fixture('exporter-logged-in'));
+    await put('Test Main.json', fixture('exporter-logged-in'));
+    const before = await stat(path.join(dir, 'latest.json'));
+
+    await readExporterSnapshots(runeliteDir);
+
+    expect((await readdir(dir)).sort()).toEqual(['Test Main.json', 'latest.json']);
+    const after = await stat(path.join(dir, 'latest.json'));
+    expect(after.mtimeMs).toBe(before.mtimeMs);
+    expect(after.size).toBe(before.size);
+  });
+});
