@@ -4,7 +4,7 @@
 // service gets what it needs from here as an argument. Started with --smoke the
 // app checks its own health, prints one verdict line and exits (see ./smoke.js).
 import { execFile } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { cpSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -22,7 +22,15 @@ import { createEngines } from './engines.js';
 import { createHttp, userAgent } from './http.js';
 import { eventChannel, registerIpc } from './ipc.js';
 import { createSettings } from './settings.js';
-import { READY_CHANNEL, createSmokeCheck, isSmokeRun, smokeReport } from './smoke.js';
+import {
+  READY_CHANNEL,
+  SMOKE_PIXEL_PNG,
+  createSmokeCheck,
+  isSmokeRun,
+  seededRunProblems,
+  smokeReport,
+  smokeSeedDir,
+} from './smoke.js';
 import { createAccountStore } from './sync/accountStore.js';
 import { createSync } from './sync/index.js';
 import { detectRuneliteWindows } from './sync/windowTitle.js';
@@ -60,6 +68,24 @@ if (isSmokeRun(process.argv, process.env)) {
   });
   process.on('uncaughtException', (error) => smokeCheck.problem(`main: ${error.stack || error}`));
   process.on('unhandledRejection', (reason) => smokeCheck.problem(`main: unhandled rejection: ${reason}`));
+
+  // A seeded run starts on a profile that holds datasets, an account and settings (see
+  // scripts/smoke-profile.mjs), so its views have something to show. Such a profile shows
+  // item icons; an empty one shows no picture of the wiki at all.
+  const seed = smokeSeedDir(process.env);
+  if (seed !== null) {
+    try {
+      cpSync(seed, smokeProfile, { recursive: true });
+    } catch (error) {
+      smokeCheck.problem(`the seeded profile could not be copied: ${error.code ?? error.message}`);
+    }
+  }
+  smokeCheck.expectImages(seed === null ? 'none' : 'some');
+
+  // A window that opens behind another one is not painted, and a picture in it is never
+  // decoded: the renderer would wait for its logo until the run times out. Whether the window
+  // is covered depends on what else is on the screen, which must not decide the verdict.
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 }
 
 // One honest User-Agent for every request the app makes, set before any window exists.
@@ -113,6 +139,28 @@ function outsideWorld() {
     fetchImpl: (url, init) => net.fetch(url, { ...init, credentials: 'omit' }),
     detectWindows: () => detectRuneliteWindows({ execFileImpl: execFileAsync, platform: process.platform }),
   };
+}
+
+// In a smoke run no request of the page leaves the machine. The services are cut off above;
+// this covers what the page asks for by itself, which is the pictures of items and skills.
+// A wiki image is answered here with a picture of one pixel, under the wiki's own address,
+// so the page and its Content Security Policy see what they see in production. Anything
+// else that is not the page's own is refused, and the smoke check counts it as a problem.
+function answerRequestsInside() {
+  const pixel = Buffer.from(SMOKE_PIXEL_PNG, 'base64');
+  const { protocol, webRequest } = session.defaultSession;
+
+  protocol.handle('https', (request) => {
+    const kind = smokeCheck.request(request.url);
+    if (kind === 'image') return new Response(pixel, { headers: { 'content-type': 'image/png' } });
+    if (kind === 'local') return net.fetch(request, { bypassCustomProtocolHandlers: true });
+    return Response.error();
+  });
+  // The schemes the handler above does not see. The dev server of `electron-forge start`
+  // is asked over http and ws on this machine, which passes.
+  webRequest.onBeforeRequest({ urls: ['http://*/*', 'ws://*/*', 'wss://*/*'] }, (details, callback) => {
+    callback({ cancel: smokeCheck.request(details.url) === 'outbound' });
+  });
 }
 
 // Local state that cannot be read must not keep the app from starting: it
@@ -227,6 +275,14 @@ async function onReady() {
 
   // The handlers are registered before the window exists, so the page's first call is answered.
   services = await createServices();
+  if (smokeCheck) {
+    answerRequestsInside();
+    // On a seeded profile the verdict also waits for the boss list and every setup of the
+    // seeded account to be built and checked here, next to what the renderer shows of them.
+    if (smokeSeedDir(process.env) !== null) {
+      smokeCheck.hold(seededRunProblems(services).then((problems) => problems.forEach(smokeCheck.problem)));
+    }
+  }
   createWindow();
   // Runs one cycle now and then one every 20 seconds.
   services.sync.start();

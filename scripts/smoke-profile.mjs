@@ -1,0 +1,105 @@
+// Builds the profile of the seeded smoke pass (scripts/smoke.mjs): a userData folder that
+// holds a dataset cache, one account and settings that select it, all made from the test
+// fixtures. Started on a copy of it, the app shows a bank, a boss list and setups without
+// asking anyone for anything. No real account is involved: the account is "Test Main" with
+// one of the synthetic banks of the fixtures.
+//
+//   node scripts/smoke-profile.mjs <dir>     writes the profile into <dir>
+//
+// The datasets are written by the functions the dry run seeds its cache with
+// (scripts/data/seed-cache.mjs), the account by the app's account store and the settings by
+// its settings store, so every file has the shape the app itself would have left.
+
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createSettings } from '../src/main/settings.js';
+import { createAccountStore } from '../src/main/sync/accountStore.js';
+import { SKILL_KEYS, xpForLevel } from '../src/shared/skills.js';
+import * as fx from '../test/shared/setup/data.js';
+import { datasetValues, writeDatasetCache } from './data/seed-cache.mjs';
+
+// The levels each bank was put together for, as its description in banks.json states them.
+// `base` is every skill the description does not name. The bank `edge` is a set of edge cases
+// and no account; it gets the levels of the mid bank.
+const MID_LEVELS = { base: 70, attack: 80, strength: 80, defence: 80, hitpoints: 80, ranged: 85, magic: 80, prayer: 70, slayer: 80 };
+const LEVELS = {
+  early: { base: 50, attack: 60, strength: 60, defence: 60, hitpoints: 60, ranged: 60, magic: 55, prayer: 43, slayer: 30 },
+  mid: MID_LEVELS,
+  late: { base: 99 },
+  edge: MID_LEVELS,
+};
+
+// One quest is left open, so that the boss list has rows a requirement locks.
+const OPEN_QUEST = 'Desert Treasure II - The Fallen Empire';
+
+// The fixtures in the shape scripts/data/saved.mjs hands the saved data over in: what
+// datasetValues() takes. The fixtures hold no file of the calculator's monsters.
+export function fixtureRaw() {
+  return {
+    pages: new Map(fx.GOLDEN.map((title) => [title, fx.rawPage(title)])),
+    bucketRows: fx.rawBucketRows(),
+    itemRows: fx.rawItemRows(),
+    monsterRows: fx.rawMonsterRows(),
+    equipment: fx.equipment(),
+    aliases: fx.aliases(),
+    mapping: fx.rawMapping(),
+    latest: fx.rawLatest(),
+    dpsMonsters: null,
+    bossWikitext: fx.bossWikitext(),
+    ladderWikitext: fx.ladderWikitext(),
+    moneyMaking: fx.rawMoneyMaking(),
+    combatAchievements: fx.rawCombatAchievements(),
+  };
+}
+
+// → what one sync of the Account Data Exporter would hand the account store for the account
+// "Test Main": the bank 'early', 'mid', 'late' or 'edge', the levels that bank stands for,
+// every quest of the fixtures finished but one, and a Slayer section without a task. Every
+// section is dated `at`.
+export function testAccount(bankName, at) {
+  const { base, ...named } = LEVELS[bankName] ?? {};
+  if (base === undefined) throw new Error(`no bank "${bankName}"; the banks are ${Object.keys(LEVELS).join(', ')}`);
+
+  const levelOf = (skill) => named[skill] ?? base;
+  const values = {
+    bank: { items: fx.bank(bankName).map(({ id, qty }) => ({ id, qty })) },
+    skills: Object.fromEntries(SKILL_KEYS.map((skill) => [skill, { level: levelOf(skill), xp: xpForLevel(levelOf(skill)), rank: null }])),
+    quests: Object.fromEntries(fx.questNames().map((name) => [name, name === OPEN_QUEST ? 'NOT_STARTED' : 'FINISHED'])),
+    slayer: {
+      task: null, amount: null, initialAmount: null, location: null, points: 0, streak: 0, bossName: null, master: null, unlocks: {}, autoKill: {},
+    },
+  };
+  return {
+    rsn: 'Test Main',
+    mode: 'main',
+    modeSource: 'exporter',
+    sections: Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value, at, source: 'exporter' }])),
+  };
+}
+
+// Writes the profile into `dir`: wiki-cache/<name>.json for the ten datasets, fetched now;
+// accounts/<id>.json for "Test Main" with the mid bank; settings.json with that account
+// selected. → { accountId, datasets: [name] }
+export async function buildSmokeProfile(dir) {
+  const now = Date.now();
+  const values = await datasetValues(fixtureRaw(), { slices: true, now });
+  const datasets = await writeDatasetCache(path.join(dir, 'wiki-cache'), values, now);
+
+  const { account } = await createAccountStore(path.join(dir, 'accounts')).apply(testAccount('mid', now));
+  await createSettings(path.join(dir, 'settings.json')).set({ selectedAccountId: account.id });
+  return { accountId: account.id, datasets };
+}
+
+async function main([dir]) {
+  if (typeof dir !== 'string' || dir === '' || dir.startsWith('--')) throw new Error('usage: node scripts/smoke-profile.mjs <dir>');
+  const { datasets } = await buildSmokeProfile(dir);
+  console.log(`smoke profile written to ${dir}: ${datasets.length} datasets, one account, settings`);
+}
+
+// Only when run as a script: scripts/smoke.mjs, the dry run and the tests import the functions above.
+if (process.argv[1] && path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}

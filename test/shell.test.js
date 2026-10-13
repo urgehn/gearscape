@@ -160,3 +160,47 @@ describe('window security in src/main/index.js', () => {
     expect(code).not.toMatch(/\benableRemoteModule\b/);
   });
 });
+
+// A smoke run answers the page's requests itself and starts Chromium with a switch of its own.
+// Either of the two in a normal run would change what the app does for its user, so the source
+// of the main entry is read for where they stand.
+describe('what only a smoke run does in src/main/index.js', () => {
+  const main = () => codeOf('src/main/index.js');
+  // The text of a block that starts with `opening` and ends with a closing brace at the start of a line.
+  const blockOf = (code, opening) => {
+    const from = code.indexOf(opening);
+    expect(from, opening).toBeGreaterThan(-1);
+    return code.slice(from, code.indexOf('\n}\n', from));
+  };
+  const count = (text, pattern) => (text.match(pattern) ?? []).length;
+
+  it('stands in for the network in one function, which is called for a smoke run only', () => {
+    const code = main();
+    const standIn = blockOf(code, 'function answerRequestsInside() {');
+
+    // Nothing outside that function handles a scheme or looks at a request.
+    expect(count(standIn, /\bprotocol\.handle\(/g)).toBe(1);
+    expect(count(standIn, /\.onBeforeRequest\(/g)).toBe(1);
+    expect(count(code, /\bprotocol\b[\s\S]{0,3}\.handle\(|\.(?:handle|interceptBufferProtocol|registerSchemesAsPrivileged)\(/g)).toBe(1);
+    expect(count(code, /\bwebRequest\.\w+\(/g)).toBe(1);
+    // Defined once and called once, under the smoke check.
+    expect(count(code, /\banswerRequestsInside\(/g)).toBe(2);
+    expect(code).toMatch(/if \(smokeCheck\) \{\s*answerRequestsInside\(\);/);
+    // What it does with a request is decided by the smoke check, for every request it sees.
+    expect(count(standIn, /smokeCheck\.request\(/g)).toBe(2);
+    // The one request it lets through to the network stack is one the rule calls local.
+    expect(count(standIn, /\bnet\.fetch\(/g)).toBe(1);
+    expect(standIn).toMatch(/if \(kind === 'local'\) return net\.fetch\(/);
+  });
+
+  it('adds a Chromium switch in the smoke block only', () => {
+    const code = main();
+    const smokeBlock = blockOf(code, 'if (isSmokeRun(process.argv, process.env)) {');
+
+    expect(count(smokeBlock, /\bappendSwitch\(/g)).toBe(1);
+    expect(count(code, /\bappendSwitch\(|\bappendArgument\(/g)).toBe(1);
+    // The seed folder is copied into the throwaway profile of the run, never into a real one.
+    expect(count(smokeBlock, /\bcpSync\(seed, smokeProfile\b/g)).toBe(1);
+    expect(count(code, /\bcpSync\(/g)).toBe(1);
+  });
+});

@@ -221,7 +221,7 @@ These need the user's word. Each has a default that is safe without an answer; t
 | M | `src/main/engines.js` | The `storage` section as a source of the Bank view (task 1). `bosses()`, `setup()`, `chooseVariant()`, `warm()`, `selfCheck()`, with caches and yields (task 16). |
 | M | `src/main/ipc.js` | Channels `bossesList`, `setupGet`, `setupChoose`. |
 | M | `src/main/index.js` | Hands `settings` and `tables` to the engines; the serial wiki client; warms the engines; seeded smoke run; the request stand-in of a smoke run. |
-| M | `src/main/smoke.js` | `hold(promise)`, the seed folder of a smoke run, and the rule for what a smoke run does with an outbound request. |
+| M | `src/main/smoke.js` | `hold(promise)`, the seed folder of a smoke run, the rule for what a smoke run does with an outbound request, and what a run on the seeded profile must show (`seededRunProblems`). |
 | M | `src/preload.js` | `bosses.list`, `setup.get`, `setup.choose`. |
 
 ### 4.3 `src/renderer`
@@ -251,7 +251,7 @@ These need the user's word. Each has a default that is safe without an answer; t
 | C | `scripts/fixtures/cut-setup-fixtures.mjs` | Cuts every file under `test/fixtures/setup/` from the saved data. |
 | C | `scripts/fixtures/setup-extra-names.json` | Item names the fixture slices must contain besides those on the golden pages. |
 | C | `scripts/data/validate-curated.mjs` | Validates the six item tables against the full saved data. |
-| C | `scripts/data/seed-cache.mjs` | Writes a dataset cache folder from the saved data through the shared normalisers (for the dry run). |
+| C | `scripts/data/seed-cache.mjs` | Writes a dataset cache folder from the saved data through the app's own dataset loaders, which it hands a client that answers from that data (for the dry run and the smoke profile). |
 | C | `scripts/data/build-item-sets.mjs` | Builds `item-sets.json` from the saved `Item set` page. |
 | C | `scripts/data/build-boss-keys.mjs` | Proposes and validates `boss-keys.json` against the full saved data. |
 | C | `scripts/data/check-parsers.mjs` | The parser check of §18.3 over all 155 pages. |
@@ -3703,7 +3703,7 @@ Written in task 18 besides the tests above (the names above stand in `describe` 
 **Files**
 - Create: `scripts/smoke-profile.mjs`, `scripts/data/seed-cache.mjs`, `scripts/dry-run.mjs`
 - Modify: `scripts/smoke.mjs`, `src/main/index.js`, `src/main/smoke.js`
-- Test: `test/main/smoke.test.js`, `test/scripts/smokeProfile.test.js`, `test/scripts/dryRunReport.test.js`
+- Test: `test/main/smoke.test.js`, `test/scripts/smokeProfile.test.js`, `test/scripts/dryRunReport.test.js`, and (added in task 19) two tests in `test/shell.test.js`
 
 **Interfaces**
 - Consumes: everything.
@@ -3721,6 +3721,20 @@ Written in task 18 besides the tests above (the names above stand in `describe` 
 //                    request → problem; 'some' and no image request → problem "no item icon was asked for"
 // The result of onDone gains counts: { images: int, outbound: int }; smokeReport prints them after SMOKE OK.
 // SMOKE_TIMEOUT_MS becomes 30000.
+// As built in task 19:
+//   hold(value)      a value that is no promise counts as settled; a hold that settles before the renderer is
+//                    ready ends nothing; the verdict is given when the settle period is over AND no hold is
+//                    open. A rejection is the problem <error message>. When the timeout ends a run after the
+//                    renderer was ready, the problem reads "the checks of the main process did not finish
+//                    within <n> ms" (before: "renderer did not send gs:ready within <n> ms", as it was).
+//   request(url)     counts every outbound request and names each host once ("outbound request to <host>",
+//                    "… to an address that cannot be read" for a URL that does not parse). After the verdict
+//                    it still classifies, and counts nothing.
+//   expectImages(kind)   RangeError for any other kind. Checked last, also when the run times out. 'none'
+//                    with n image requests is the problem "<n> wiki image(s) was/were asked for where none
+//                    is shown".
+//   smokeReport      "SMOKE OK (images <n>, outbound <m>)"; "SMOKE OK" alone for a result without counts.
+//                    A SMOKE FAIL line is as before and prints no counts.
 export function smokeSeedDir(env)   // → env.GEARSCAPE_SMOKE_SEED when it is a non-empty string, else null
 export const SMOKE_PIXEL_PNG        // base64 of a 1 by 1 transparent PNG, written out in the source
 export function smokeRequestRule(url)
@@ -3729,28 +3743,83 @@ export function smokeRequestRule(url)
 //               and wss: URLs whose host is localhost, 127.0.0.1 or [::1] (the page itself and, under
 //               `electron-forge start`, its dev server)
 //   'outbound'  everything else, and every URL that does not parse
+// As built: the wiki under another port, over http, or with a path that leaves /images/ ("/images/../api.php")
+// is outbound; so is anything that is no text.
+export const SMOKE_BOSS_COUNT       // 71: the bosses of the hiscores, each of which a seeded run must account for   (task 19)
+export async function seededRunProblems({ sync, engines })   // → [string]; [] for a sound run   (task 19)
+// Rule 1a (a) to (e) as one function, so that it is tested: sync.refresh(); "the seeded run has no active
+// account"; "the seeded run has no boss list for its account" (engines.bosses answered null); "the seeded run
+// shows no boss with a setup"; "<n> boss(es) could not be built" for errors above 0; "the boss list accounts
+// for <n> of 71 bosses" when rows plus errors are not 71; then every line of engines.selfCheck(). Rejects
+// when a service does; src/main/index.js holds the verdict on it, so a rejection is a problem of the run.
 
 // scripts/data/seed-cache.mjs
-export function datasetValues(raw, { slices = false } = {})   // → { [datasetName]: value } for all ten datasets
-// raw: what loadSaved(root) returns, or the same shape built from the test fixtures. Every value goes
-// through the same normaliser, parser or validator the dataset's loader uses, so a seeded cache holds
-// exactly what a download would have stored. gear-tables pairs each page with its bucket rows through
-// alignTables; monsters gets its attributes from the calculator rows (attributesFrom 'dpsCalc').
-// slices: true (fixtures): the minimum row counts of the loaders are not applied, and mapping and prices
-// are built directly in the shapes parseMapping and parseLatest return, because the slices are below
-// those parsers' limits (test/main/engines.test.js already does the same).
+export async function datasetValues(raw, { slices = false, now = Date.now() } = {})
+// → Promise<{ [datasetName]: value }> for all ten datasets, in the order of the registry.
+// CHANGED in task 19: it is async, and takes `now` (the checkedAt of the gear pages).
+// raw: what loadSaved(root) returns, or the same shape built from the test fixtures (fixtureRaw() below).
+// As built: every value is made by the dataset's own loader, the definition of DATASETS, which is handed a
+// client that answers each request from `raw` in the shape the wiki answers in (bucket answers paged by
+// limit and offset, page answers with or without text, the calculator and price files under their first
+// address). So a value passes every check of its loader, with the loader's own limits, and is exactly what
+// a download would have stored; a value a loader refuses rejects with the loader's message. monsters gets
+// its attributes as the loader decides: from the calculator rows (attributesFrom 'dpsCalc') for the saved
+// bucket, which has no `attribute` field; 'bucket' for the fixture rows, which carry the field; null when
+// the bucket has none and raw.dpsMonsters is null. A request `raw` has no answer for fails that dataset.
+// slices: true (fixtures): the six wiki loaders run with every `min…` limit set to 0 (what they ask besides
+// a count stays: the three item ids of the item index, the share of unreadable gear rows), and equipment,
+// aliases, mapping and prices are taken directly in the shapes their parsers return, because those parsers
+// have minimum counts of their own (test/main/engines.test.js already does the same).
 export async function writeDatasetCache(dir, values, fetchedAt)   // → [name]; one <name>.json per dataset
+// As a script: node scripts/data/seed-cache.mjs --saved <dir> --out <dir>
 
 // scripts/smoke-profile.mjs
-export async function buildSmokeProfile(dir)   // → { accountId, datasets: [name] }
+export function fixtureRaw()                   // → the fixtures in the shape of loadSaved(); dpsMonsters null   (task 19)
+export function testAccount(bankName, at)      // → what one sync hands the account store   (task 19)
+// { rsn: 'Test Main', mode: 'main', modeSource: 'exporter', sections: { bank, skills, quests, slayer } }, every
+// section from the exporter at `at`: the bank 'early'|'mid'|'late'|'edge' (throws for another name), the
+// levels the bank's description in banks.json names (every other skill 50, 70, 99; edge as mid), every
+// quest of quests.json FINISHED but "Desert Treasure II - The Fallen Empire" (NOT_STARTED, so the list has
+// locked rows), and a Slayer section without a task. The dry run builds its synthetic account from it.
+export async function buildSmokeProfile(dir)   // → { accountId: 'rsn:test main', datasets: [name] }
 // Writes wiki-cache/<name>.json for all ten datasets from test/fixtures (datasetValues and writeDatasetCache,
 // fetchedAt = now), accounts/<id>.json for the account "Test Main" with the mid bank, skills, quests and a
 // Slayer section without a task, and settings.json with selectedAccountId set to that account.
+// As built: the account is written by the app's account store and the settings by its settings store.
+// As a script: node scripts/smoke-profile.mjs <dir>
+
+// scripts/smoke.mjs   (task 19; it runs only when started as a script)
+export function passVerdict(line)     // → the verdict a line of the app's output stands for, or null
+export function smokeSummary(passes)  // passes: [{ name, verdict }] → "SMOKE OK", or "SMOKE FAIL: [seeded] …; …"
 
 // scripts/dry-run.mjs
-export function dryRunReport(stats)   // → [string] lines of the form "<label>: <number>"
+export function dryRunReport(stats)   // → [string] lines of the form "<label>: <number>"; -1 for a figure that is not known
 export function dryRunVerdict(stats)  // → [string] why the run fails (rule 5, last point); [] when it passes
 export function dryRunArgs(argv)      // → { saved, cache, bank, account, probe }; throws on a bad argument
+// As built in task 19: bank is null when --account is given (giving both throws); cache defaults to
+// <system temp>/gearscape-dry-run-cache, and only that default folder is emptied before it is written.
+export const BUDGETS_MS               // { longestStretch: 50, coldList: 2000, warmList: 50, resyncList: 50, slowestSetup: 100 }
+export const STAFF_PAIRS              // the five neighbours of §8.5: [{ first, second, above, below }], the amendment's counts
+export const PROBE_USER_AGENT         // 'GearScape/2.0 (OSRS account helper; dev)'
+export function offlineNetwork()      // → { fetchImpl, attempted() }: every request rejects "the dry run is offline" and is counted
+export function syntheticAccount(bankName, at)   // → Account "Test Main" (id 'rsn:test main') from testAccount(); in memory only
+export async function measureDryRun({ cache, account, tables })   // → { stats, problems: [line of selfCheck] }
+// The run itself over a cache that is already seeded; the test runs it over the fixtures. stats:
+//   { datasets: { [name]: int|null }, pages: { aligned, stale, bucketOnly }, bosses: { catalogue, problems,
+//     rows, withSetup, errors }, states: { ready, caution, unknown, locked }, variants, setups: { built, threw },
+//     inventories: { annotated, notAnnotated }, reasons: { [code]: int }, textNames, staff: [{ above, below }] × 5,
+//     violations, requests, ms: { datasetBuild, coldList, warmList, resyncList, slowestSetup, longestStretch } }
+// pages: the three add up (a stale pair is counted as stale, not as aligned). bosses.catalogue, bosses.problems,
+// textNames (distinct names of every Activity.unresolved, D32) and staff come from a second build of the
+// catalogue and the weapon order with the shared modules, apart from the engines. The longest stretch is
+// measured over warm(), bosses() and selfCheck(), from the start of the call to its first yield, between
+// yields, and to its end; a setup does not yield and has its own budget. The datasets are read once before
+// anything is timed, as the app reads its cache at start.
+export async function runProbe({ titles, fetchImpl = fetch, log = console.log })
+// → { requests, revisionCheck: { verified, outcome, titles, withRevid, bytes },
+//     monsters: { verified, outcome, rows, withAttribute, emptyAttribute, bytes } }
+// Rule 5a. outcome: 'answered' | 'refused' | 'invalid' | 'failed on the way' | 'failed'. The only place of
+// the script that names the network's fetch; main() calls it under `if (args.probe)` and nowhere else.
 ```
 
 **Behaviour**
@@ -3815,6 +3884,43 @@ Both smoke passes and the three dry runs make zero network requests. The probe l
 - `dry run: refuses an account path inside .runelite` — `dryRunArgs`.
 - `dry run: is offline unless --probe is given` (R23) — `dryRunArgs(['--saved', 'x'])` has `probe: false`; `--saved` is required; the module's offline fetch always throws; a scan of `scripts/dry-run.mjs` finds the word `fetch` used with the network only inside the function that `--probe` runs.
 - `dry run: the report carries what makes the run fail` — stats with `errors 1`, with a setup that threw, with a request attempted, with a reversed staff pair and with the "new revision, same data" list at 300 ms each give a verdict of failure through the exported `dryRunVerdict(stats)`; clean stats pass.
+
+**Further tests written in task 19.** `smoke`: a hold that settles before the renderer is ready; several holds and a value that is no promise; every outbound request counted and each host named once; nothing counted after the verdict; `expectImages` checked at a timeout and refusing an unknown kind. `seededRunProblems` (eight tests, one per line of rule 1a). `seed cache`: one cache file per dataset, read back by the app's cache; the loaders' limits apply unless the data are slices; a slice a loader cannot read; a dataset the data hold nothing of; monster attributes from the calculator rows and without them; no network. `testAccount` (two). `smoke script`: `passVerdict` and `smokeSummary` (three). `dry run`: an unknown figure is -1; reasons sorted and labels kept inside what a line may hold; every argument and every bad one; the 71 bosses; the staff tolerance; each budget; the synthetic account; `measures a seeded cache without a request` (the whole run over the fixtures in a temp folder); `counts a request the datasets try, and the verdict fails on it`. `dry run probe` (six, against a stand-in for fetch): two requests under the dev User-Agent, the same monster query as the loader, an error answer, a revision without an id, one retry and never a fourth request, no titles. `test/shell.test.js`: the stand-in stands in one function that is called for a smoke run only; the Chromium switch and the copy of the seed folder stand in the smoke block only.
+
+**As built in task 19.**
+- **The stand-in is mechanism (A)**, and it works in Electron 44: `session.defaultSession.protocol.handle('https', …)` sees every `https:` request of the page. The seeded pass counted 53 image requests, all answered with the pixel under the wiki's own address, so the unchanged Content Security Policy is what let them through. `webRequest.onBeforeRequest` is installed beside it with the filter `http://*/*`, `ws://*/*`, `wss://*/*` and cancels what the rule calls outbound; `https:` never reaches it, so every request is classified once. (B) was not needed and is not in the code. Both stand in `answerRequestsInside()` of `src/main/index.js`, which is called under `if (smokeCheck)` and nowhere else (pinned by `test/shell.test.js`).
+- The outbound path was proven outside the repository as well, with a scratch Electron script that installs the same two hooks, loads a page asking for a wiki image, the wiki's API, an `https:` and an `http:` picture, a `fetch`, a `ws:` and a `wss:` socket on a host that does not exist, and runs behind a proxy address nothing listens on: the wiki image loaded as 1 by 1, the six others failed in the page, and the check counted images 1, outbound 6.
+- **The smoke run no longer depends on what covers the window.** Tasks 1 to 18 reported `SMOKE FAIL: renderer did not send gs:ready within 15000 ms` in the development environment: the window opened behind another one, Chromium stopped painting it, and the renderer's wait for its logo never ended. In a smoke run the main process now adds the Chromium switch `disable-backgrounding-occluded-windows` before the app is ready. `npm run smoke` gives `SMOKE OK` here without any extra argument. A control run with that one line taken out gave `SMOKE FAIL: renderer did not send gs:ready within 30000 ms` on the same machine a minute later, so it is the switch and not the longer timeout that settles it.
+- `seededRunProblems()` (in the Produces block above) holds rule 1a; `src/main/index.js` holds the verdict on it and adds each line as a problem. A seed folder that cannot be copied is the problem "the seeded profile could not be copied: <code>". A fresh run expects no image, a seeded one some (`expectImages`), set where the seed folder is read.
+- `scripts/smoke.mjs` gives the fresh pass `GEARSCAPE_SMOKE_SEED=''`, builds the seeded profile in a temp folder of its own (`gearscape-smoke-seed-…`) and removes it afterwards. A profile that cannot be built is the verdict of the seeded pass ("SMOKE FAIL: the seeded profile could not be built: …"); the fresh pass has run by then.
+- The dry run keeps its account in memory (a stand-in store with `get` and `setManual`), so an account given with `--account` is never copied anywhere. Lines of the self check are printed (as `violation: …`) only for a synthetic bank, because a line can name an item.
+
+**Results of the verification run (rule 6), 2026-10-13, SAVED = `E:\Koding\gearscape-saved-2a`.**
+
+| Line | Result |
+| --- | --- |
+| `npm test` | 84 files, 3,537 tests, all pass (82 files and 3,447 tests before this task) |
+| `validate-curated.mjs` | 0 problems |
+| `build-boss-keys.mjs` | 71 rows, 0 problems, 0 rows need a decision (23 RuneLite keys not read from the plugin source, as task 14 reported) |
+| `check-parsers.mjs` | OK: 13 of 13 figures inside their bound (155 of 155 pages aligned, 14,951 cells, 235 / 481 / 2,996 multi-part / -tier / -alternative, 342 inventories as 211, 8, 28, 13 and 82 unpaired, 0 slots fell back, 43 of 19,435 mentions stay text under 28 names) |
+| `npm run smoke` | `[fresh] SMOKE OK (images 0, outbound 0)`, `[seeded] SMOKE OK (images 53, outbound 0)`, `SMOKE OK` |
+| `npm run package` | exit code 0 |
+| `dry-run.mjs --bank mid` | OK, exit code 0; requests attempted 0 |
+| `dry-run.mjs --bank late` | OK, exit code 0; requests attempted 0 |
+| `dry-run.mjs --bank edge` | OK, exit code 0; requests attempted 0 (`--bank early` as well) |
+| `dry-run.mjs --probe` | **not run**: Q4 has no answer from the user. No request was made; the two request forms of §20.2 remain unverified |
+| `grep "you do not own"` | no match |
+| `grep "shared/data/index.js" src` | `src/main/index.js` only |
+
+Dry-run counts, the same for every bank unless a bank is named: datasets mapping 4,663, prices 4,540, equipment 5,436, aliases 846, gear-tables 155 pages, item-index 15,663, monsters 3,275, boss-pages 2, money-making 642, combat-achievements 655; pages aligned 155, stale 0, bucket-only 0; bosses in the catalogue 71, with a setup 67, left out by an error 0; catalogue references without a target 1 (Sarachnis's "Slash weapon"); variants 319; setups built 638, thrown 0; inventories annotated 488, not annotated 0; wiki names of the boss activities that stayed text 19; powered staff 25 to 3, 42 to 0, 35 to 0, 24 to 1, 15 to 0 (the app's reading, D21); invariant violations 0. Rows ready / caution / unknown / locked: early 2 / 41 / 10 / 18, mid 16 / 29 / 14 / 12, late 43 / 5 / 11 / 12, edge 5 / 39 / 15 / 12. Times on the development machine over two rounds of runs (ms): dataset-only build 382 to 400, cold list 50 to 79, warm list under 0.1, list after "new revision, same data" 0.2 to 0.4, slowest setup 1.6 to 3.1, longest stretch between two yields 35.4 to 37.1 (budget 50).
+
+**Open points found in task 19.**
+- Q4 is unanswered, so the revision check without content and `infobox_monster` with `attribute` were still never sent to the wiki. The loaders handle both outcomes (task 8). `node scripts/dry-run.mjs --saved "<SAVED>" --probe` is the one command that tries them, after the user's yes.
+- The longest stretch without a yield is 36 to 37 ms on the development machine against a budget of 50 (one boss on a cold process and the weapon order, as task 16 found). A slower machine can exceed it; the dry run then fails on that line, and the fix is in `conditions.js` or `fill.js`, not in the engines.
+- The dry run builds the catalogue a second time with the shared modules, to count the bosses, the catalogue's `problems` lines and `Activity.unresolved` (D32); the engines expose none of the three. Its wiring repeats that of `buildShared` in `src/main/engines.js` and must follow it when that changes.
+- A smoke run starts Chromium with `disable-backgrounding-occluded-windows`, a normal run does not. What a covered window does to the app outside a smoke run (it is not painted until it is uncovered) is Chromium's normal behaviour and is left alone.
+- The seeded profile gives its account no hiscores section, so the sync cycle of the seeded pass tries the hiscores once and is refused by the switched-off network of a smoke run; the sync status then carries that error. It is no console error and no outbound request (the services' `fetch` is a stand-in that throws before anything is sent).
+- `scripts/smoke.mjs` and `scripts/dry-run.mjs` import `test/shared/setup/data.js` (through `scripts/smoke-profile.mjs`), as rule 4 intends for the profile; the dry run takes its synthetic bank from there too.
 
 **Acceptance.** Every line of rule 6 gives the result written next to it, the probe line only with the user's yes. The report holds the dry-run counts, the two smoke verdict lines with their counts, which of the two stand-in mechanisms is in use, the answer to Q4 and the requests it led to (or "none"), the §19 walk and the §18.1 walk.
 
