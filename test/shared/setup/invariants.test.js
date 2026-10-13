@@ -200,13 +200,15 @@ describe('invariants', () => {
 
   it('inventories keep 28 cells in wiki order and no count exceeds the bank', () => {
     // What is held of the ids a cell may count, worked out here from the bank alone: every
-    // version of the item; for a placeholder every member of its class; and for a Rune pouch
-    // cell also the divine pouch, which does all a plain one does.
+    // version of the item; for a placeholder every member of its class; for a Rune pouch
+    // cell also the divine pouch, which does all a plain one does; and for a Divine rune pouch
+    // cell the plain pouch, which is counted and named while the cell stays "partly found".
     const divine = index().idsOfPage('Divine rune pouch');
+    const plain = index().idsOfPage('Rune pouch');
     const heldFor = (cell, bankName) => {
       const ids = cell.kind === 'class'
         ? classIndex().members(cell.cls).flatMap((member) => member.ids)
-        : [...(cell.ref?.itemIds ?? []), ...(cell.raw.startsWith('Rune pouch') ? divine : [])];
+        : [...(cell.ref?.itemIds ?? []), ...(cell.raw.startsWith('Rune pouch') ? divine : cell.raw.startsWith('Divine rune pouch') ? plain : [])];
       return bank(bankName).filter((item) => ids.includes(item.id)).reduce((sum, item) => sum + item.qty, 0);
     };
     const sameName = (a, b) => (a?.wikiName ?? '').toLowerCase() === (b?.wikiName ?? '').toLowerCase();

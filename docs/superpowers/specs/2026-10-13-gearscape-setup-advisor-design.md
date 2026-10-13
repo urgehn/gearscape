@@ -834,6 +834,7 @@ Cells naming the same item are counted together: `need` is the number of cells w
 | `owned` | The exact item (same dose) is found with `have ≥ need`. | `INV_WIKI` |
 | `otherDose` | The exact dose is short, but all doses of the same page together reach `need` potions. A dose-less wiki name is satisfied by any dose. | `INV_DOSE` |
 | `partial` | Something of the page family is found, but less than `need`. | `INV_PARTIAL` |
+| `partial` | The wiki lists a Divine rune pouch and only a Rune pouch is found: it holds three runes where the wiki packs four. `have` is the number of plain pouches. | `INV_DOSE` |
 | `substitute` | Nothing of the page family is found, the item belongs to a class of §10.4, and another member of that class is found. `chosen` is the first found member in the class's order. `bank` mode only. | `INV_SUB_CLASS` |
 | `placeholder` | The cell is a class placeholder (`{{Cheap food}}`, `{{Cheap prayer}}`, `{{MinPrice}}`). `chosen` is the first found member in the class's order, if any. | `INV_PLACEHOLDER` or `INV_PLACEHOLDER_NONE` |
 | `missing` | None of the above. | `INV_MISSING` |

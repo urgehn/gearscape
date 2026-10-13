@@ -441,7 +441,7 @@ Parameters per code. Sentences are the ones of §9, word for word. A list parame
 | `SLAYER_UNKNOWN_TASK` | name | | |
 | `PAGE_STALE` | at | | shown as `formatDay(at)` |
 | `INV_WIKI`, `INV_PARTIAL` | have, need | | numbers; 0 is a valid `have` |
-| `INV_DOSE` | wikiItem, found | | also the sentence of a Rune pouch cell satisfied by a Divine rune pouch (task 12, decision table) |
+| `INV_DOSE` | wikiItem, found | | also the sentence of a Rune pouch cell satisfied by a Divine rune pouch (task 12, decision table), and of a Divine rune pouch cell for which only a Rune pouch was found: status `partial`, `have` the plain pouches held (§11, finding 12) |
 | `INV_SUB_CLASS` | wikiItem, chosen, clsText | | chosen is an item name, or "Super attack with Super strength" for the two-potion member |
 | `INV_PLACEHOLDER` | clsText, chosen | | |
 | `INV_PLACEHOLDER_NONE` | clsText | | |

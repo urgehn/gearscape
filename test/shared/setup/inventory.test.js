@@ -541,7 +541,11 @@ describe('inventory', () => {
     expect(reasonSentence(divineForRune.reason)).toBe('The wiki lists Rune pouch. Found in your synced bank as Divine rune pouch.');
 
     expect(cellOf('Rune pouch', ofBank('mid'))).toMatchObject({ have: 1, status: 'owned', reason: reason('INV_WIKI', { have: 1, need: 1 }) });
-    expect(cellOf('Divine rune pouch', ofBank('mid'))).toMatchObject({ have: 0, status: 'partial', reason: reason('INV_PARTIAL', { have: 0, need: 1 }) });
+    // The plain pouch that was found is counted and named: never "only 0 found" beside the mark "partly found".
+    const runeForDivine = cellOf('Divine rune pouch', ofBank('mid'));
+    expect(runeForDivine).toMatchObject({ need: 1, have: 1, status: 'partial', reason: reason('INV_DOSE', { wikiItem: 'Divine rune pouch', found: 'Rune pouch' }) });
+    expect(reasonSentence(runeForDivine.reason)).toBe('The wiki lists Divine rune pouch. Found in your synced bank as Rune pouch.');
+    expect(runeForDivine.warning).toBeNull();
     expect(cellOf('Divine rune pouch', ofBank('late'))).toMatchObject({ have: 1, status: 'owned', reason: reason('INV_WIKI', { have: 1, need: 1 }) });
     // Both held: the pouch the wiki names is the one that counts.
     expect(cellOf('Rune pouch', holding([[RUNE_POUCH], [DIVINE_RUNE_POUCH]]))).toMatchObject({ status: 'owned', reason: reason('INV_WIKI', { have: 1, need: 1 }) });

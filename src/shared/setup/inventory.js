@@ -131,13 +131,14 @@ function groupKey(cell) {
   return `raw:${cell.raw}`;
 }
 
-// The ids a cell may count as held: every version of its item, for a Rune pouch also the
-// divine one, and for a placeholder every member of its class.
+// The ids a cell may count as held: every version of its item, for a pouch also the other
+// pouch, and for a placeholder every member of its class.
 function countedIds(cell, ctx) {
   if (cell.kind === 'class') return cell.cls === null ? cell.clsMembers : classesOf(ctx).members(cell.cls).flatMap((member) => member.ids);
   if (cell.kind !== 'item') return [];
-  const divine = isPage(cell.ref, ctx.index, RUNE_POUCH) ? ctx.index.idsOfPage(DIVINE_RUNE_POUCH) : [];
-  return [...cell.ref.itemIds, ...divine];
+  const other = isPage(cell.ref, ctx.index, RUNE_POUCH) ? ctx.index.idsOfPage(DIVINE_RUNE_POUCH)
+    : isPage(cell.ref, ctx.index, DIVINE_RUNE_POUCH) ? ctx.index.idsOfPage(RUNE_POUCH) : [];
+  return [...cell.ref.itemIds, ...other];
 }
 
 // grid: one InventoryGrid of an Activity. ctx, call: the pair of context.js; call.variant is the
@@ -279,9 +280,11 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
       const found = reason('INV_DOSE', { wikiItem: name, found: index.nameOf(heldMost(index.idsOfPage(DIVINE_RUNE_POUCH))) });
       return divine >= need ? said('owned', divine, found) : said('partial', divine, reason('INV_PARTIAL', { have: divine, need }));
     }
-    // A plain pouch holds three runes where the wiki packs four.
+    // A plain pouch holds three runes where the wiki packs four: it is found, named and
+    // counted, and the cell stays "partly found" however many are held.
     if (family === 0 && isPage(ref, index, DIVINE_RUNE_POUCH) && heldOf(RUNE_POUCH) > 0) {
-      return said('partial', 0, reason('INV_PARTIAL', { have: 0, need }));
+      const found = reason('INV_DOSE', { wikiItem: name, found: index.nameOf(heldMost(index.idsOfPage(RUNE_POUCH))) });
+      return said('partial', heldOf(RUNE_POUCH), found);
     }
 
     if (exact >= need) return said('owned', exact, reason('INV_WIKI', { have: exact, need }));
