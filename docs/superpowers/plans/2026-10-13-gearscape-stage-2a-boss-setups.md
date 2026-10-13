@@ -745,16 +745,20 @@ export function validateBossKeys(table, { hiscoresNames, gearPages, monsterRows,
 
 ```js
 // src/shared/setup/wikitext.js
-export function stripInert(text)   // → text without <!-- … --> and without the contents of <nowiki> and <pre>
-export function findTemplates(text, names)   // names: string | [string]; → [Template] in document order
+export function stripInert(text)   // → text without <!-- … --> (an unclosed comment runs to the end) and without
+                                   //   <nowiki> and <pre> elements; '' for anything that is no text
+export function findTemplates(text, names)   // names: string | [string]; → [Template] in document order, nested ones included
 // Template { name, start, end, source, named: { [key]: string }, positional: [string] }
 //   name is the matched entry of `names`. Name matching ignores the case of the first letter and treats '_' as ' '.
-//   A parameter is named when a '=' stands before any '{{' or '[['; keys and values are trimmed.
+//   A parameter is named when a '=' stands before any '{{' or '[['; keys and values are trimmed; the last value of a key wins.
 //   positional keeps empty strings, so its index + 1 is the slot number.
 export function headingPathAt(text, index)   // → [string], outermost first, links reduced to their label
-export function tabAt(text, index)           // → { tabber: int, tab: int, label: string } | null (innermost tabber)
-export function plainText(wikitext)          // → links become their label, templates and quote marks removed,
-                                             //   tags removed, entities decoded, spaces collapsed
+export function tabAt(text, index)           // → { tabber: int, tab: int, label: string } | null (innermost tabber);
+                                             //   tabber and tab count from 0; label is '' for a tab that has none
+export function plainText(wikitext)          // → links become their label (a picture its alt text or nothing, a link to
+                                             //   another site its label), templates and quote marks removed, tags removed
+                                             //   (also what looks like a tag after decoding), entities decoded once, spaces
+                                             //   collapsed. The result is text, never markup; '' for anything that is no text
 ```
 
 ```js
@@ -762,15 +766,23 @@ export function plainText(wikitext)          // → links become their label, te
 export const BUCKET_SLOTS // ['head','neck','cape','body','legs','weapon','2h','shield','ammo','hands','feet','ring','special']
 export const GEAR_SLOTS   // the same with '2h' named 'twoHanded'
 export const WORN_SLOTS   // ['weapon','shield','head','cape','neck','ammo','body','legs','hands','feet','ring']
+// All three are frozen.
 
 export function parseBucketCell(cellHtml) // → GearCellParts
 // GearCellParts { parts: [{ tiers: [{ alts: [GearAltRaw] }] }], lead: string|null, text: string|null }
 // GearAltRaw { wikiName, file: string|null, annotations: [string], marks: int, notes: [] }
-//   A cell without any item has parts [] and text set. marks counts the footnote placeholders after the item.
+//   A cell without any item has parts [] and text set ('' for an empty cell or a value that is no text); every
+//   other cell has text null. wikiName has '_' as ' '. file is null for an alternative named by a plain link.
+//   marks counts the footnote placeholders that belong to the item: those after it and, for the first item of
+//   the cell, also those before it. Every string is plain text: no tag, no link, no strip marker.
 
-export function namedFootnotes(pageText)             // → Map<name, text> of every named definition on the page
-export function cellFootnotes(wikitextCell, named)   // → [{ text, name: string|null }] in order
-export function attachFootnotes(cell, notes)         // → a new GearCellParts with notes filled per §5.1 step 9
+export function namedFootnotes(pageText)             // → Map<name, text> of every named definition on the page;
+                                                     //   the first definition of a name counts; names are case-sensitive
+export function cellFootnotes(wikitextCell, named)   // → [{ text, name: string|null }] in order. A footnote inside another
+                                                     //   one is not listed. text is '' for a note that holds only templates.
+export function attachFootnotes(cell, notes)         // → a new GearCellParts with notes [{ text, name }] filled per §5.1 step 9.
+                                                     //   marks is kept. A note with text '' is counted and then left out.
+                                                     //   A text cell has no item, so its notes are dropped.
 ```
 
 ```js
@@ -778,13 +790,22 @@ export function attachFootnotes(cell, notes)         // → a new GearCellParts 
 export function parseInvCell(raw)
 // → { raw, kind: 'item'|'class'|'unresolved', wikiName: string|null, anchor: string|null,
 //     noted: boolean, qty: int|null, cls: string|null, clsNames: [string] } | null for an empty value
-//   cls is 'food' or 'prayerRestore' for the two placeholders, null for {{MinPrice}} (clsNames then holds its items).
+//   raw is the value as written, trimmed. cls is 'food' or 'prayerRestore' for the two placeholders, null for
+//   {{MinPrice}} (clsNames then holds its items). kind is 'unresolved', with wikiName null, for any other template,
+//   for a template that is not the whole cell, for a {{MinPrice}} without items and for a value that names nothing.
+//   qty is null when the cell gives no amount or one that is no whole number ("1,000" is 1000).
 export function parseInventory(template)   // → { orient: 'v'|'h', cells: [InvCellRaw|null] (length 28), overflow: [InvCellRaw] }
+//   Unnamed and numbered parameters are read together: the k-th unnamed one is slot k, `N=` is slot N. Where both
+//   name a slot, the numbered one is taken unless it is empty. overflow is in slot order.
 export function parseRunePouch(template)   // → { runes: [{ wikiName, qty: int|null }], divine: boolean }
 export function parseEquipment(template)   // → { worn: { [slot]: { wikiName, anchor: string|null, qty: int|null } } }
-export function parseLoadout(template)     // → { label: string|null, worn, inventory, runePouch: object|null }
+export function parseLoadout(template)     // → { label: string|null, worn, inventory: { orient, cells, overflow },
+                                           //     runePouch: { runes, divine } | null (no rune named) }
 // Worn slots are head, cape, neck, ammo, ammo2, weapon, body, legs, shield, hands, feet, ring
-// (torso → body, gloves → hands, boots → feet).
+// (torso → body, gloves → hands, boots → feet). A slot the wiki leaves empty, or fills with a template, is left
+// out of worn. qty is read for ammo, ammo2 and weapon only.
+// Every parser takes a Template of findTemplates(). None throws: undefined or a malformed template gives the
+// empty result.
 ```
 
 ### 5.8 Pages (task 7)
@@ -1728,26 +1749,30 @@ Then the three checks. The report states the size of `test/fixtures/setup/` afte
 1. `stripInert` removes `<!-- … -->` (an unclosed comment runs to the end) and the contents of `<nowiki>…</nowiki>` and `<pre>…</pre>`. Every other function expects stripped text.
 2. `findTemplates` scans for `{{` followed by the name and then `|` or `}}`, and finds the end by counting `{{` and `}}`. An opening that never closes is skipped, never thrown on (`{{{plink|Guardian boots}}` exists on a real page). Parameters are split at `|` outside nested `{{ }}` and `[[ ]]`.
 3. `headingPathAt` uses lines of the form `==Title==` (2 to 6 equals signs); a heading of level n replaces every open heading of level n or deeper. Titles are reduced with `plainText`.
-4. `tabAt`: the innermost `<tabber …>` that opens before the index and closes after it. Tabs are split by lines containing `|-|`; a tab's label is the text before its first `=`, trimmed. `tabber` is the count of `<tabber` openings before this one; `tab` the tab's position.
-5. `plainText`: `[[A|B]]` → B, `[[A]]` → A, templates removed, `''` and `'''` removed, tags removed, `&amp; &gt; &lt; &nbsp; &quot;` and numeric entities decoded, spaces collapsed, trimmed.
+4. `tabAt`: the innermost `<tabber …>` that opens before the index and closes after it. Tabs are split by lines containing `|-|`; a tab's label is the text before its first `=`, trimmed, `''` when the tab has no `=`. `tabber` is the count of `<tabber` openings before this one; `tab` the tab's position, from 0. A `|-|` line inside a tabber nested in this one does not split this one's tabs. (No saved page nests a `<tabber>`: 145 openings on the 155 pages, none inside another.)
+5. `plainText`: `[[A|B]]` → B, `[[A]]` → A, templates removed, `''` and `'''` removed, tags removed, `&amp; &gt; &lt; &nbsp; &quot;` and numeric entities decoded, spaces collapsed, trimmed. Made precise while building: a picture link `[[File:…]]` is its `alt=` text, else nothing; a link to another site `[https://… label]` is its label (4 footnotes hold one); an entity is decoded once; what looks like a tag after decoding is removed as well, so the result never holds a tag; braces that do not pair up stay. Templates inside a footnote are removed with the rest (36 on the saved pages: `{{GEP}}`, `{{Coins}}`, `{{NoCoins}}` and one `{{plink}}`), so a price or an item written that way is missing from the note's text.
 
 **Behaviour — gear cells (§5.1 steps 3 to 9)**
-6. Item token: `[[File:F|…|link=L]]`, optionally inside `<span class="plink-template">…</span>`, optionally followed by `[[L|text]]`. `wikiName` is L with `_` as space, trimmed; `file` is F.
-7. Text between tokens: each strip marker (`'"`UNIQ--…-QINU`"'`) becomes one footnote placeholder; `<br>` in any spelling (`<br>`, `<br/>`, `<br />`, `</br>`) becomes a line break; other tags are removed; entities decoded; quote marks removed.
-8. Annotations: parenthesised groups (one level of nesting allowed) and the bare tags `POH`, `POH*`, `STASH`, `Shop`, `skip`, `Situational`, `no autocast` belong to the item before them and are removed before the separator is read.
-9. Separator between two tokens, in this precedence: contains `+` or `&` or the word "and" or "with" → new part; else contains `>` → new tier; else → another alternative. Words left over become an annotation of the item before and never act as a separator. A leftover without any letter or digit (a stray `{`, `}`, `(`, `*` or `:`) is dropped and is not an annotation. Three saved cells have such a stray brace: "/ {" between two items on `Maniacal monkey/Strategies`, and "(or: … }" twice on `Galvek Speed-Trialist`. A brace that does stand inside a kept remark or a footnote stays as the wiki wrote it; task 2 makes sure it is never mistaken for an unfilled parameter.
-10. Edges: text before the first token is `lead`; text after the last token (after its annotations and placeholders are taken) is one more annotation of the last item. A trailing plain link without a picture is one more alternative named by the link target.
-11. A cell without a token: `[[File:X]]` followed by a plain link `[[Target|…]]` is one alternative named Target with `file` X. Otherwise the cell has `parts: []` and `text` set to its plain text.
-12. `marks` of an alternative is the number of placeholders between it and the next token or the end.
-13. Footnote constructs, in order of appearance in a wikitext cell: `{{efn|…}}`, `{{efn|name=X|…}}`, `{{efn|name=X}}`, `{{refn|…}}`, `{{NamedRef|X}}`, `<ref …>…</ref>`, `<ref name=X />`. `namedFootnotes` maps every name defined anywhere on the page to its text. A reuse of an undefined name yields no note. Note text goes through `plainText`.
-14. `attachFootnotes`: when the number of notes equals the number of placeholders in the cell, the k-th note goes to the item before the k-th placeholder. Otherwise every note goes to the cell's first item.
+6. Item token: `[[File:F|…|link=L]]` with `link=` as its last parameter, optionally inside `<span class="plink-template">…</span>` (or `plinkp-template`, the picture-only form), optionally followed by `[[L|text]]`. `wikiName` is L with `_` as space, trimmed; `file` is F. A picture whose `link=` is not its last parameter is the skill icon of `{{SCP}}` (6 cells) and no item; inside a remark it reads as its alt text ("Defence 20").
+7. Text between tokens: each strip marker (`'"`UNIQ--…-QINU`"'`, in the bucket between two DEL characters) becomes one footnote placeholder; `<br>` in any spelling (`<br>`, `<br/>`, `<br />`, `</br>`) becomes a line break; other tags are removed; entities decoded; quote marks removed.
+8. Annotations: parenthesised groups (one level of nesting allowed) and the bare tags `POH`, `STASH`, `Shop`, `skip`, `Situational`, `no autocast`, each with or without a `*` behind it (`POH*`, `STASH*` and `Shop*` occur), belong to the item before them and are removed before the separator is read. A bracket inside a link (`[[Clue scroll (hard)]]`) is part of the link and no group.
+9. Separator between two tokens, in this precedence: contains `+` or `&` or the word "and" or "with" → new part; else contains `>` → new tier; else → another alternative. Words left over become an annotation of the item before and never act as a separator: the text as the wiki wrote it, without the separating signs at its two ends ("or better /" → `or better`, "Stab or slash defence" stays whole). A leftover without any letter or digit (a stray `{`, `}`, `(`, `*` or `:`), or with nothing but separating words in it, is dropped and is not an annotation. Three saved cells have such a stray brace: "/ {" between two items on `Maniacal monkey/Strategies`, and "(or: … }" twice on `Galvek Speed-Trialist`. A brace that does stand inside a kept remark or a footnote stays as the wiki wrote it; task 2 makes sure it is never mistaken for an unfilled parameter. Half of a bracket pair that goes around items ("Any cape with stats (A, B, etc.)") belongs to the list and is cut from the lead and from the remark next to it (`etc.`).
+   The word "using" is not a separator, as §5.1 step 6 says: in 8 saved cells (Scurrius/Strategies five, Xamphur two, Nightmare Zone/Strategies one; for example "Toxic blowpipe using Amethyst dart / Dragon dart" in the weapon list of Scurrius "Ranged (high level)") the items on its two sides come out as equal alternatives, the first with the annotation `using`. Whether "using" should start a part, as "with" does, is an open point of task 6's report: it would make three cells of that Scurrius table multi-part and so set `multiStyle` on a table that has one style.
+10. Edges: text before the first token is `lead`; text after the last token (after its annotations and placeholders are taken) is one more annotation of the last item, kept as written ("+ dragon bolts"). A plain link without a picture is one more alternative named by the link target, with `file: null`, wherever it stands like an item: behind an item or another such link with nothing but `/`, a comma or the word "or" between them, or directly behind it on the same line. That is the trailing `/[[Rada's blessing 2|2]]` of §5.1 step 7, and also the same construct in front of a further item (`…/[[Trident of the Swamp|swamp]] > …`) and the label behind a row of pictures (`[[Mitre|Mitres]]`). A link that names an item already in the tier is the label of that item's picture and adds nothing; this is how the text link of `{{plink}}` is read. A link behind words ("for [[Toxic blowpipe]]") or alone on its own line is part of the remark.
+11. A cell without a token: `[[File:X]]` (a picture without any link) followed by a plain link `[[Target|…]]` is one alternative named Target with `file` X; two such pairs in a cell are two alternatives. Otherwise the cell has `parts: []` and `text` set to its plain text. 9 of the 74 token-less saved cells are of the first kind, 65 are text cells.
+12. `marks` of an alternative is the number of placeholders between it and the next token or the end. A placeholder before the first item counts for the first item (none on the saved data).
+13. Footnote constructs, in order of appearance in a wikitext cell: `{{efn|…}}`, `{{efn|name=X|…}}`, `{{efn|name=X}}`, `{{refn|…}}`, `{{NamedRef|X}}`, `<ref …>…</ref>`, `<ref name=X />`. `namedFootnotes` maps every name defined anywhere on the page to its text; the first definition of a name counts, and names are case-sensitive. A reuse of an undefined name yields no note. Note text goes through `plainText`. A name is read with or without quotes and with spaces around the `=` (`<ref name = parch>`, `{{NamedRef|name="Point Divisor"}}`); a footnote inside another footnote belongs to that one and is not listed for the cell.
+14. `attachFootnotes`: when the number of notes equals the number of placeholders in the cell, the k-th note goes to the item before the k-th placeholder. Otherwise every note goes to the cell's first item. A note whose text is empty (it held only templates) is counted for this and then left out.
+    Measured on the saved data with the row rule of task 7: 2,038 cells carry a footnote, and in all 2,038 the notes and the placeholders are equal in number (2,454 notes).
 
 **Behaviour — inventory family (§5.2 to §5.5)**
-15. `parseInvCell`: grammar `Name[;Page#Anchor][;n][\amount]`, `;n` and `\amount` in either order; `_` is a space. `{{Cheap food}}` → `kind 'class'`, `cls 'food'`; `{{Cheap prayer}}` → `cls 'prayerRestore'`; `{{MinPrice|…}}` → `kind 'class'`, `cls null`, `clsNames` its positional values (named parameters such as `format` and `link` ignored); any other template → `kind 'unresolved'`. A plain link `[[X]]` is the name X. An empty or blank value is `null`.
-16. `parseInventory`: `orient` is `'h'` when the parameter says `h`, else `'v'`. Slots are the keys 1 to 28, positional or numbered. Keys `<N>link` are ignored. A key above 28 with an empty value is dropped; with a value it goes to `overflow`. The function never throws on a template.
+15. `parseInvCell`: grammar `Name[;Page#Anchor][;n][\amount]`, `;n` and `\amount` in either order; `_` is a space. `{{Cheap food}}` → `kind 'class'`, `cls 'food'`; `{{Cheap prayer}}` → `cls 'prayerRestore'`; `{{MinPrice|…}}` → `kind 'class'`, `cls null`, `clsNames` its positional values (named parameters such as `format` and `link` ignored); any other template → `kind 'unresolved'`. A plain link `[[X]]` is the name X. An empty or blank value is `null`. An amount is digits, with or without thousands commas; anything else gives `qty: null`.
+16. `parseInventory`: `orient` is `'h'` when the parameter says `h`, else `'v'`. Slots are the keys 1 to 28, positional or numbered. Nine saved inventories use both forms in one template (`|Item|Item|…|25 = Coins|28 = Rune pouch`): the k-th unnamed parameter is slot k and `N=` is slot N; where both name a slot the numbered one is taken unless it is empty. Keys `<N>link` are ignored. A key above 28 with an empty value is dropped; with a value it goes to `overflow`, in slot order. The function never throws on a template.
 17. `parseRunePouch`: up to four entries `Rune name[\amount]`, positional or `1=` to `4=`; `divine` is true when a fourth is given.
-18. `parseEquipment`: the twelve slots with `torso`, `gloves`, `boots` renamed; `;g` dropped; `ammoquantity`, `ammo2quantity`, `weaponquantity` become `qty`.
-19. `parseLoadout`: worn slots as `parseEquipment`; 28 inventory cells positional or numbered; `rune1` to `rune4`; `spell1` to `spell5` ignored; `loadoutname` is the label.
+18. `parseEquipment`: the twelve slots with `torso`, `gloves`, `boots` renamed; `;g` dropped; `ammoquantity`, `ammo2quantity`, `weaponquantity` become `qty`. A slot without a value, or with a template in it, is left out.
+19. `parseLoadout`: worn slots as `parseEquipment`; 28 inventory cells positional or numbered; `rune1` to `rune4`; `spell1` to `spell5` ignored; `loadoutname` is the label, as plain text. `runePouch` is `null` when no rune is named.
+
+Measured with these parsers on the saved data (for the check of task 7): 14,951 gear cells, 235 with more than one part, 481 with more than one tier and 2,996 with more than one alternative (§5.1 says 2,981; the 15 more are the plain-link alternatives of rule 10 and the pairs of rule 11), 65 text cells; 342 inventories with 8,581 non-empty cells, of which 483 `{{Cheap food}}`, 161 `{{Cheap prayer}}`, 17 `{{MinPrice}}` and none unresolved; 4 inventories with overflow (10 cells); 188 rune pouches, 106 of them divine; 164 `{{Equipment}}`; 5 `{{Loadout}}`.
 
 **Tests to write first** (cells are written with tokens of the form `[[File:x.png|link=Name]]`; "names" below means the `wikiName`s)
 - `wikitext: stripInert removes comments, nowiki and pre`.
@@ -1763,7 +1788,7 @@ Then the three checks. The report states the size of `test/fixtures/setup/` afte
 - `gearCell: ">" makes tiers inside a part` — "Oathplate chest > Torva platebody + Masori body (f)" → part 1 with tiers `[Oathplate chest]`, `[Torva platebody]`; part 2 `[Masori body (f)]`.
 - `gearCell: "Bandos godsword + Elder maul > Dragon warhammer"` → part 1 `[Bandos godsword]`; part 2 tiers `[Elder maul]`, `[Dragon warhammer]`.
 - `gearCell: "&amp;", "and" and "with" start a part; "&gt;" starts a tier; "or" and a comma are alternatives`.
-- `gearCell: "+" without a space before it` — the Dagannoth Kings cell that has it (find it in `bucket-rows.json`).
+- `gearCell: "+" without a space before it` — Dagannoth Kings "Tribrid (All Kings)", weapon row 1: "Scythe of Vitur +</br>Eye of Ayak +</br>Twisted bow", where the sign stands directly before the line break and the next item → three parts. Row 5 of the same list (a "/" with a space on one side only, and one with none) is pinned as well.
 - `gearCell: a bare line break makes equal alternatives` — the K'ril Tsutsaroth cell with only `<br>` between two items.
 - `gearCell: "/</br>" is one separator` — Vorkath "Melee" head row 1 → Torva full helm and Slayer helmet (i) in one tier.
 - `gearCell: annotations are taken before the separator` — `A (on task) / B POH` → A has `['on task']`, B has `['POH']`, one tier.
@@ -1781,14 +1806,14 @@ Then the three checks. The report states the size of `test/fixtures/setup/` afte
   - table "GM time", body row 1: two parts — part 1 with the tiers `[Oathplate chest]` then `[Torva platebody]`, part 2 `[Masori body (f)]`;
   - table "Mage", weapon row 2 (a `+` with no space before the next item): three parts — `[Tumeken's shadow]`, `[Soulreaper axe / Blade of Saeldor]`, `[Toxic blowpipe]`.
   A wrong precedence then fails on the golden page itself, not only on the synthetic cells above.
-- `gearCell: counts on the 53 fixture rows` — every cell parses without throwing, and the totals of multi-part, multi-tier and multi-alternative cells are pinned to the numbers the implementer counts once with `r2_parse.mjs` on the same 53 rows (comment the command used).
+- `gearCell: counts on the 53 fixture rows` — every cell parses without throwing, and the totals of multi-part, multi-tier and multi-alternative cells are pinned to the numbers the implementer counts once with `r2_parse.mjs` on the same 53 rows (comment the command used). Counted on 2026-10-13: 1,477 cells, 2 text cells, 140 multi-part, 46 multi-tier, 396 multi-alternative; `parseBucketCell` gives the same three totals.
 - `gearCell: the reduced weapon lists parse like the full cells` — for the 12 golden pages, `parseBucketCell` of each `weapon-lists.json` cell gives the same parts, tiers and names as the cell of `bucket-rows.json`.
 - `footnotes: the seven constructs are read in order`; `… a named reuse takes the definition from anywhere on the page`; `… an undefined name gives no note`.
 - `attachFootnotes: the k-th note goes to the item before the k-th placeholder`; `… all notes go to the first item when the counts differ`.
 - `invCell: the four real cells of §5.2` — `Extended anti-venom+`; `Death rune\1000` → qty 1000; `Superior dragon bones\500;n` → qty 500, noted; `Dragon dagger(p++);Dragon dagger#Poison++` → name `Dragon dagger(p++)`, anchor `Dragon dagger#Poison++`.
 - `invCell: ";n" and "\amount" in either order`; `… underscores`; `… {{Cheap food}} and {{Cheap prayer}} are class cells`; `… {{MinPrice|format=item|link=n|A|B}} lists A and B`; `… another template is unresolved`; `… [[X]] is X`; `… a blank value is null`.
 - `inventory: positional and numbered forms give the same 28 cells`.
-- `inventory: a key 29 with a value goes to overflow and nothing throws` — the first `{{Inventory}}` of Chambers of Xeric/Strategies.
+- `inventory: a key 29 with a value goes to overflow and nothing throws` — the first `{{Inventory}}` of Chambers of Xeric/Strategies has a 29th parameter, but an empty one (the template ends with `|` and a line break before `}}`; so does the fifth): it parses into 28 cells and no overflow cell. No golden page has a 29th parameter with a value; the saved pages that do are Phantom Muspah/Strategies (twice), Chaos Temple (church)/Strategies and Pay-to-play Prayer training, so the overflow itself is tested on inline templates of their shapes.
 - `inventory: "5link" is ignored`; `… orient h`.
 - `runePouch: three runes, and a fourth makes it divine`; `… amounts`.
 - `equipment: torso, gloves and boots are renamed; ";g" is dropped; ammoquantity is read`.
@@ -1849,7 +1874,7 @@ After the table it prints, for information (§6.5, D32), every wiki name of the 
 - `parsePage: a real mismatch still falls back to rows 1, 2, 3 without footnotes` — a synthetic page: parameters `head1`, `head2`, `head4` and two bucket cells.
 - `parsePage: Dagannoth Kings — four inventories whose labels match no table go to extras` — the first table has `tabLabel 'Tribrid (Solo)'` and `style 'Tribrid (All Kings)'`; no table variant has an inventory or a loadout; the four groups (tabs Max Tribrid Setup, Mid-Level Tribrid Setup, Rex safespot setup, Early Ironman Rex safespot setup) are all present as example variants or extras.
 - `parsePage: Slayer task/Trolls — two tables with the same style get different ids and labels` — `#g1` and `#g4` both have `style 'Magic'`; labels `Magic (Low level)` and `Magic`.
-- `parsePage: Chambers of Xeric` — 15 table variants; the first three have tab labels Melee, Ranged, Magic; the other twelve have `tabLabel null` and their style as label (Tekton, Vespula, Crystals, Melee Vanguard, …); no table variant has an inventory; the five untabbed inventories are all present as example variants or extras; the inventory with a key 29 has one `overflow` cell.
+- `parsePage: Chambers of Xeric` — 15 table variants; the first three have tab labels Melee, Ranged, Magic; the other twelve have `tabLabel null` and their style as label (Tekton, Vespula, Crystals, Melee Vanguard, …); no table variant has an inventory; the five untabbed inventories are all present as example variants or extras; the two inventories with a 29th parameter (the first and the fifth; it is empty in both, see task 6) have 28 cells and an empty `overflow`.
 - `parsePage: Chambers of Xeric — footnotes attach to the right item` — find the special cell "Bandos godsword + Elder maul > Dragon warhammer"; pin, from the wikitext parameter, which of the three items carries which note.
 - `parsePage: Inferno` — the inventory in the tab "On Task" is attached to the table with tab "On-Task" (rule 2); "Mage tank" to the Mage tank table; "Max Twisted bow" and "Bowfa" to none.
 - `parsePage: Doom of Mokhaiotl` — three table variants, each with a `twoHanded` list; two unpaired groups.

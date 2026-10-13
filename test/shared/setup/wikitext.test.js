@@ -1,0 +1,251 @@
+// The wikitext tools the page and cell parsers stand on: what the wiki does not render is
+// removed, templates are found by a balanced scan, a position knows its headings and its tab,
+// and markup is reduced to the text a reader sees.
+import { describe, expect, it } from 'vitest';
+import { findTemplates, headingPathAt, plainText, stripInert, tabAt } from '../../../src/shared/setup/wikitext.js';
+import { GOLDEN, rawPage } from './data.js';
+
+describe('wikitext', () => {
+  it('stripInert removes comments, nowiki and pre', () => {
+    expect(stripInert('a<!-- {{Inventory|x}} -->b')).toBe('ab');
+    expect(stripInert('a<!--\nover\nlines\n-->b')).toBe('ab');
+    expect(stripInert('a<nowiki>{{Inventory|x}}</nowiki>b')).toBe('ab');
+    expect(stripInert('a<pre style="x">\n{{Inventory|x}}\n</pre>b')).toBe('ab');
+    expect(stripInert('a<NOWIKI>x</NoWiki>b')).toBe('ab');
+  });
+
+  it('stripInert: an unclosed comment runs to the end', () => {
+    expect(stripInert('a<!-- b {{Inventory|x}}')).toBe('a');
+  });
+
+  it('stripInert: a self-closed nowiki holds nothing and swallows nothing', () => {
+    expect(stripInert('a<nowiki/>b {{Inventory|x}} c</nowiki>d')).toBe('a<nowiki/>b {{Inventory|x}} c</nowiki>d');
+    expect(stripInert('a<nowiki />b<nowiki>c</nowiki>d')).toBe('a<nowiki />bd');
+  });
+
+  it('stripInert: what opens first wins, and an unclosed nowiki is text', () => {
+    // The nowiki tag inside the comment opens nothing.
+    expect(stripInert('a<!-- <nowiki> -->b</nowiki>c')).toBe('ab</nowiki>c');
+    expect(stripInert('a<nowiki><!-- x</nowiki>b-->c')).toBe('ab-->c');
+    expect(stripInert('a<nowiki>b')).toBe('a<nowiki>b');
+  });
+
+  it('stripInert keeps a commented-out parameter from replacing the real one', () => {
+    // One-defence pure: an old ammo list stands in a comment inside the second gear table.
+    const { content } = rawPage('One-defence pure');
+    const ammo4 = (text) => findTemplates(text, 'Recommended equipment')[1].named.ammo4;
+
+    expect(content).toContain('<!-- |ammo1 = ');
+    expect(ammo4(stripInert(content))).toBe('{{plink|Rune arrow}} /</br>{{plink|Atlatl dart}}');
+    // Read as written, the copy in the comment would be the last one and win.
+    expect(ammo4(content)).toBe('{{plink|Atlatl dart}} -->');
+  });
+
+  it('stripInert gives an empty text for anything that is no text', () => {
+    expect([undefined, null, 5, {}].map(stripInert)).toEqual(['', '', '', '']);
+  });
+
+  it('findTemplates finds nested templates and survives an unbalanced opening', () => {
+    const text = 'a {{{plink|Guardian boots}} b {{Inventory|x}}';
+
+    expect(findTemplates(text, 'Inventory')).toEqual([
+      { name: 'Inventory', start: 30, end: 45, source: '{{Inventory|x}}', named: {}, positional: ['x'] },
+    ]);
+    // The typo leaves one brace over; the template behind it is still read.
+    expect(findTemplates(text, 'plink').map((template) => template.source)).toEqual(['{{plink|Guardian boots}}']);
+
+    // A wanted template inside another one is found as well, in document order: the first
+    // stands behind "{{Inventory|1=" (14 characters), the second 30 further on, behind
+    // "{{Cheap food}}|2={{MinPrice|A|", the third behind the second, "}}}} " and its own length.
+    const nested = findTemplates('{{Inventory|1={{Cheap food}}|2={{MinPrice|A|{{Cheap food}}}}}} {{Cheap food}}', ['Inventory', 'Cheap food']);
+    expect(nested.map((template) => [template.name, template.start])).toEqual([
+      ['Inventory', 0],
+      ['Cheap food', 14],
+      ['Cheap food', 44],
+      ['Cheap food', 63],
+    ]);
+    expect(nested[0].named).toEqual({ 1: '{{Cheap food}}', 2: '{{MinPrice|A|{{Cheap food}}}}' });
+
+    // An opening that never closes is no template, and hides none that follows.
+    expect(findTemplates('{{Inventory|a {{Inventory|b}}', 'Inventory').map((template) => template.source)).toEqual(['{{Inventory|b}}']);
+    expect(findTemplates('{{Inventory|a', 'Inventory')).toEqual([]);
+  });
+
+  it('template names ignore first-letter case and underscores', () => {
+    const text = '{{recommended_equipment|style=Melee}} {{Recommended equipment\n|style = Ranged\n}} {{ Recommended  equipment }} {{Recommended Equipment|x}}';
+    const found = findTemplates(text, 'Recommended equipment');
+
+    // Only the first letter is free: "Recommended Equipment" is another template.
+    expect(found.map((template) => template.named)).toEqual([{ style: 'Melee' }, { style: 'Ranged' }, {}]);
+    expect(found.every((template) => template.name === 'Recommended equipment')).toBe(true);
+    expect(findTemplates('{{Efn|a}}{{efn|b}}{{NamedRef|c}}', ['efn', 'namedRef']).map((template) => template.name)).toEqual(['efn', 'efn', 'namedRef']);
+    // A longer name that starts the same is not a match.
+    expect(findTemplates('{{Inventory/doc|x}} {{Inventory2}}', 'Inventory')).toEqual([]);
+  });
+
+  it("a value with '=' inside a link or template stays positional", () => {
+    const [template] = findTemplates('{{Inventory|[[A|b=c]]|{{plink|X|txt=y}}|3 = z|key=[[A|b=c]]|| last }}', 'Inventory');
+
+    expect(template.positional).toEqual(['[[A|b=c]]', '{{plink|X|txt=y}}', '', 'last']);
+    expect(template.named).toEqual({ 3: 'z', key: '[[A|b=c]]' });
+  });
+
+  it('findTemplates: positional keeps empty values, and the last value of a name wins', () => {
+    const [template] = findTemplates('{{Inventory|A||C|1=X|1=Y|}}', 'Inventory');
+
+    expect(template.positional).toEqual(['A', '', 'C', '']);
+    expect(template.named).toEqual({ 1: 'Y' });
+    expect(findTemplates(undefined, 'Inventory')).toEqual([]);
+  });
+
+  it('findTemplates reads the gear tables of every golden page', () => {
+    // One {{Recommended equipment}} per bucket row; see TEMPLATE_COUNTS in fixtures.test.js.
+    const counts = GOLDEN.map((title) => findTemplates(stripInert(rawPage(title).content), 'Recommended equipment').length);
+
+    expect(counts).toEqual([6, 3, 3, 15, 3, 4, 2, 5, 3, 1, 5, 3]);
+  });
+
+  it('headingPathAt', () => {
+    const text = [
+      'intro',
+      '==Equipment==',
+      'a',
+      '===[[Melee]] setup===',
+      'b',
+      '==== Budget ====',
+      'c',
+      "==''Inventory''==",
+      'd',
+    ].join('\n');
+
+    expect(headingPathAt(text, text.indexOf('intro'))).toEqual([]);
+    expect(headingPathAt(text, text.indexOf('a\n'))).toEqual(['Equipment']);
+    // A level-3 heading under a level-2 one, with its link reduced to the label.
+    expect(headingPathAt(text, text.indexOf('b\n'))).toEqual(['Equipment', 'Melee setup']);
+    expect(headingPathAt(text, text.indexOf('c\n'))).toEqual(['Equipment', 'Melee setup', 'Budget']);
+    // A new level-2 heading closes everything below it.
+    expect(headingPathAt(text, text.length)).toEqual(['Inventory']);
+  });
+
+  it('headingPathAt: a level-1 line and a line with other text are no headings', () => {
+    const text = '=Top=\n==Real==\nx == y ==\n|style==Melee==\nend';
+
+    expect(headingPathAt(text, text.length)).toEqual(['Real']);
+  });
+
+  const TABBED = [
+    'before {{A}}',
+    '<tabber>',
+    'Ranged (crossbow)=',
+    '{{B}}',
+    '|-|',
+    'Melee=',
+    '{{C|x=1}}',
+    '<tabber>',
+    'Inner one={{D}}',
+    '|-|Inner two=',
+    '{{E}}',
+    '</tabber>',
+    '{{F}}',
+    '|-|',
+    ' Magic =',
+    '{{G}}',
+    '</tabber>',
+    'between {{H}}',
+    '<tabber class="x">',
+    'Solo={{I}}',
+    '</tabber>',
+  ].join('\n');
+  const tabOf = (name) => tabAt(TABBED, TABBED.indexOf(`{{${name}`));
+
+  it('tabAt gives the label of the innermost tab', () => {
+    expect(tabOf('B')).toEqual({ tabber: 0, tab: 0, label: 'Ranged (crossbow)' });
+    // The '=' of a parameter is not the tab's first one.
+    expect(tabOf('C')).toEqual({ tabber: 0, tab: 1, label: 'Melee' });
+    expect(tabOf('D')).toEqual({ tabber: 1, tab: 0, label: 'Inner one' });
+    expect(tabOf('E')).toEqual({ tabber: 1, tab: 1, label: 'Inner two' });
+    // Behind the inner tabber the outer tab goes on: the inner separator did not end it.
+    expect(tabOf('F')).toEqual({ tabber: 0, tab: 1, label: 'Melee' });
+    expect(tabOf('G')).toEqual({ tabber: 0, tab: 2, label: 'Magic' });
+    expect(tabOf('I')).toEqual({ tabber: 2, tab: 0, label: 'Solo' });
+  });
+
+  it('tabAt is null outside a tabber', () => {
+    expect(tabOf('A')).toBeNull();
+    expect(tabOf('H')).toBeNull();
+    expect(tabAt('no tabs here', 3)).toBeNull();
+    // An opening that never closes is no tabber.
+    expect(tabAt('<tabber>\nA=\n{{X}}', 14)).toBeNull();
+    expect(tabAt(undefined, 0)).toBeNull();
+  });
+
+  it('tabAt: a tab without a label has an empty one', () => {
+    expect(tabAt('<tabber>\n{{X}}\n|-|\nB=\n{{Y}}\n</tabber>', 10)).toEqual({ tabber: 0, tab: 0, label: '' });
+  });
+
+  it('tabAt reads the two tabs of the Vorkath gear tables', () => {
+    const text = stripInert(rawPage('Vorkath/Strategies').content);
+    const tables = findTemplates(text, 'Recommended equipment');
+
+    // Amendment 5.6: the tab is "Ranged", the style of its table "Ranged (crossbow)".
+    expect(tables.map((table) => [tabAt(text, table.start).label, table.named.style])).toEqual([
+      ['Ranged', 'Ranged (crossbow)'],
+      ['Melee', 'Melee'],
+    ]);
+    expect(tables.map((table) => tabAt(text, table.start).tab)).toEqual([0, 1]);
+    expect(headingPathAt(text, tables[0].start).at(-1)).toBe('Equipment');
+  });
+});
+
+describe('plainText', () => {
+  it('links, templates, quotes and entities', () => {
+    expect(plainText('[[Slayer task|task]] only')).toBe('task only');
+    expect(plainText('if using [[Toxic blowpipe]]')).toBe('if using Toxic blowpipe');
+    // Letters that follow a link belong to its label.
+    expect(plainText('400 [[Castle wars ticket]]s')).toBe('400 Castle wars tickets');
+    expect(plainText('See [[#Ranged|Ranged]] or [[:Category:Bosses]]')).toBe('See Ranged or Category:Bosses');
+    expect(plainText('Needs {{SCP|Slayer|75}} first{{efn|x {{plink|Y}} z}}.')).toBe('Needs first.');
+    expect(plainText("'''Warning:''' ''always'' skulled, the player's risk")).toBe("Warning: always skulled, the player's risk");
+    expect(plainText('Fire &amp; ice &gt; 5 &lt; 9&nbsp;&quot;x&quot; &#91;UK&#93; &#x5B;US&#x5d;')).toBe('Fire & ice > 5 < 9 "x" [UK] [US]');
+    expect(plainText('  a\n\n b\t c<br/>d</br>e  ')).toBe('a b c d e');
+  });
+
+  it('an entity is decoded once, and one it does not know stays', () => {
+    expect(plainText('&amp;lt;b&amp;gt; &ndash; &#0; &bogus;')).toBe('&lt;b&gt; &ndash; &#0; &bogus;');
+    // Names every object has are no entities either.
+    expect(plainText('&constructor; &toString; &__proto__;')).toBe('&constructor; &toString; &__proto__;');
+  });
+
+  it('a link to another site is its label', () => {
+    expect(plainText('see the [https://tools.runescape.wiki/osrs-dps/ DPS calculator] or [//example.org] [1]')).toBe('see the DPS calculator or [1]');
+  });
+
+  it('a picture is its alt text, else nothing', () => {
+    expect(plainText('a [[File:Defence icon.png|link=Defence|alt=Defence]] 20')).toBe('a Defence 20');
+    expect(plainText('a [[File:X.png|20px]] b [[Image:Y.png]] c')).toBe('a b c');
+    // The link in the caption goes with its picture.
+    expect(plainText('a [[File:X.png|thumb|A [[Vorkath|blue dragon]]]] b')).toBe('a b');
+  });
+
+  it('braces that do not pair up stay as the wiki wrote them', () => {
+    expect(plainText('(or: Blessed body}')).toBe('(or: Blessed body}');
+    expect(plainText('a {{ b {{x}} c')).toBe('a {{ b c');
+    expect(plainText('{{{plink|Guardian boots}} left')).toBe('left');
+  });
+
+  it('tags in a footnote do not survive as tags', () => {
+    expect(plainText('<script>alert(1)</script>x')).toBe('alert(1)x');
+    expect(plainText('<small>(40 [[Defence]])</small> 1<sup class="x">st</sup> floor')).toBe('(40 Defence) 1st floor');
+    // Two halves that only meet once the tag between them is gone, however deep.
+    expect(plainText('<scr<script>ipt>alert(1)</scr</script>ipt>')).not.toMatch(/</);
+    expect(plainText('<s<s<s<s<b>cript>cript>cript>cript>x')).toBe('x');
+    // Nor does one that was written with entities.
+    expect(plainText('&lt;img src=x onerror=alert(1)&gt;y &#60;b&#62;z')).toBe('y z');
+    // A sign that opens no tag is text.
+    expect(plainText('5 < 9 and a<b')).toBe('5 < 9 and a<b');
+  });
+
+  it('gives an empty text for anything that is no text', () => {
+    expect([undefined, null, 7, ['a']].map(plainText)).toEqual(['', '', '', '']);
+  });
+});
