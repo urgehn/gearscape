@@ -14,6 +14,9 @@ import squirrelStartup from 'electron-squirrel-startup';
 // is the file name of the copy.
 import iconIco from '../../assets/icon.ico';
 import iconPng from '../../assets/icon.png';
+// The curated tables of the Setup Advisor. This is the one place the app imports them; the
+// engines get them as an argument.
+import { tables } from '../shared/data/index.js';
 import { createCache } from './cache.js';
 import { createEngines } from './engines.js';
 import { createHttp, userAgent } from './http.js';
@@ -36,7 +39,7 @@ const WINDOW_ICON = path.join(__dirname, process.platform === 'win32' ? iconIco 
 
 let mainWindow = null;
 let smokeCheck = null;
-let services = null; // { sync, datasets } once the app is ready
+let services = null; // { sync, datasets, engines } once the app is ready
 
 if (isSmokeRun(process.argv, process.env)) {
   // A smoke run gets a throwaway profile: it must not touch the real one, and
@@ -153,7 +156,7 @@ async function createServices() {
     detectWindows,
     emit: sendToWindow,
   });
-  const engines = createEngines({ datasets, store });
+  const engines = createEngines({ datasets, store, settings, tables });
 
   // Sync announces a switch to another account. New data for the account on
   // screen is announced here, under the same event, so views reload on both.
@@ -172,7 +175,7 @@ async function createServices() {
     openExternal: (url) => shell.openExternal(url),
   });
 
-  return { sync, datasets };
+  return { sync, datasets, engines };
 }
 
 function createWindow() {
@@ -229,7 +232,10 @@ async function onReady() {
   services.sync.start();
   // The wiki data is fetched in the background so the first view does not
   // wait for it. Offline each get() gives the cached copy or null.
-  for (const name of Object.keys(DATASETS)) services.datasets.get(name).catch(() => {});
+  const requests = Object.keys(DATASETS).map((name) => services.datasets.get(name).catch(() => {}));
+  // Once every dataset has answered, what the boss list needs of them is built ahead of the
+  // first look at it. Not awaited: warm() works in the background and never rejects.
+  Promise.all(requests).then(() => services.engines.warm());
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

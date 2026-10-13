@@ -58,13 +58,15 @@ describe('window.gearscape', () => {
       sync: ['refresh'],
       data: ['refresh', 'status'],
       bank: ['get'],
+      bosses: ['list'],
+      setup: ['choose', 'get'],
       settings: ['get', 'set'],
       openExternal: 'function',
       on: 'function',
       ready: 'function',
       smoke: 'boolean',
     });
-    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.settings]) {
+    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.settings]) {
       for (const call of Object.values(group)) expect(call).toBeTypeOf('function');
     }
   });
@@ -77,6 +79,7 @@ describe('window.gearscape', () => {
     ['data.status', () => api.data.status('stray'), CHANNELS.dataStatus],
     ['data.refresh', () => api.data.refresh('stray'), CHANNELS.dataRefresh],
     ['bank.get', () => api.bank.get('stray'), CHANNELS.bankGet],
+    ['bosses.list', () => api.bosses.list('stray'), CHANNELS.bossesList],
     ['settings.get', () => api.settings.get('stray'), CHANNELS.settingsGet],
   ])('%s invokes its channel without arguments', async (_name, call, channel) => {
     expect(await call()).toBe(`answer to ${channel}`);
@@ -93,6 +96,46 @@ describe('window.gearscape', () => {
   ])('%s invokes its channel with its one argument (%#)', async (_name, call, channel, argument) => {
     expect(await call(argument, 'stray')).toBe(`answer to ${channel}`);
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([[channel, argument]]);
+  });
+
+  it('bosses.list sends no argument', async () => {
+    await api.bosses.list({ state: 'ready' }, 'stray');
+
+    expect(electron.ipcRenderer.invoke.mock.calls).toEqual([[CHANNELS.bossesList]]);
+  });
+
+  // The handler takes one argument, so the preload packs the three of setup.get into one object.
+  it('setup.get packs its arguments', async () => {
+    expect(await api.setup.get('boss:vorkath')).toBe(`answer to ${CHANNELS.setupGet}`);
+    await api.setup.get('boss:vorkath', 'Vorkath/Strategies#g1', { onTask: true });
+
+    expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+      [CHANNELS.setupGet, { activityId: 'boss:vorkath', variantId: null, onTask: false }],
+      [CHANNELS.setupGet, { activityId: 'boss:vorkath', variantId: 'Vorkath/Strategies#g1', onTask: true }],
+    ]);
+  });
+
+  it.each([
+    ['no options', undefined],
+    ['null', null],
+    ['options without the switch', {}],
+    ['a switch that is a text', { onTask: 'true' }],
+    ['a switch that is a number', { onTask: 1 }],
+    ['a switch that is off', { onTask: false }],
+  ])('setup.get sends onTask false for %s', async (_what, options) => {
+    await api.setup.get('boss:zulrah', undefined, options, 'stray');
+
+    expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+      [CHANNELS.setupGet, { activityId: 'boss:zulrah', variantId: null, onTask: false }],
+    ]);
+  });
+
+  it('setup.choose packs its two arguments', async () => {
+    expect(await api.setup.choose('boss:vorkath', 'Vorkath/Strategies#g1', 'stray')).toBe(`answer to ${CHANNELS.setupChoose}`);
+
+    expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+      [CHANNELS.setupChoose, { activityId: 'boss:vorkath', variantId: 'Vorkath/Strategies#g1' }],
+    ]);
   });
 
   it('ready tells the main process the first render is done', () => {

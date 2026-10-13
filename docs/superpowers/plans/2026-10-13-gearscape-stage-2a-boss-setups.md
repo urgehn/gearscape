@@ -135,7 +135,7 @@ Reviewers: these are deliberate. Each names the section it refines.
 | D26 | An id that has neither an own `equipment.json` row nor an alias takes its variant class from its item-index version (`Locked and broken`, `Locked and mangled`, `Broken`, `Damaged` → broken; `Inactive`, `Uncharged`, `Empty`, `Unlit`, `Locked + Uncharged` → uncharged; else usable; the exact rule, by whole words, is in 5.5), and its slot, stats and condition rows from another id of the same item page that has a row (`pageBaseId`, 5.5) (§6.3). | 248 ids on equipment pages are such ids. Among them are the "(l) (broken)" and "(l) (mangled)" Void pieces 33464 to 33494, which would otherwise count as usable and escape the set rule, and the ids a bank really holds for Graceful pieces and the Max cape (`equipment.json` has only their worn ids), which must stay wearable. |
 | D27 | A `FILL_STAT` candidate is never an id that an alternative of the same slot's wiki list resolves to, and never a piece of a set that is off (§8.5). | The fill sentence starts "Not on the wiki's list for this setup". An item that is on the list but was passed over there would make that sentence false, and a set piece could be worn without its set. |
 | D28 | The label hint ignores the phrase "Akkha's shadow" (§8.4). The phrases to ignore are one constant in `weapons.js`. | On the saved data the hint fires on 21 of 435 tables. One of them is the Tombs of Amascut table with the style "Akkha's shadow" (a monster), where the `shadow` rule would produce the false note "The wiki wrote this setup for Akkha's shadow. None was found in your synced bank." |
-| D29 | `bosses.list()` returns a `BossListView` (5.13), whose `rows` are the `ReadinessResult`s of §16.7 with catalogue fields added, next to the bank state, the missing datasets and an error count. | The view needs the bank state and the missing datasets once, not per row, and must be able to say that a row could not be built. |
+| D29 | `bosses.list()` returns a `BossListView` (5.13), whose `rows` are the `ReadinessResult`s of §16.7 with catalogue fields added, next to the bank state, the missing datasets and an error count (the rows of the boss table that are not in the list). | The view needs the bank state and the missing datasets once, not per row, and must be able to say that a row could not be built. |
 | D30 | The dry run of task 19 reads a cache seeded from the saved data and is offline unless `--probe` is given. `--probe` makes at most three requests, for the request forms of §20.2 that were never run, and only after the user agreed (Q4). | The saved data already holds everything a full download would fetch (about 17 requests and 9 MB). The rule on wiki access asks for saved data instead of new requests. |
 | D31 | The account cache of the engines is keyed by a digest of the section values and manual entries the engines read, plus the bank's capture time and source, not by the account revision. | While the player is logged in with the exporter every 20-second sync cycle raises the revision, because the snapshot time changes even when no value does. A revision key would rebuild all 71 rows every cycle. |
 | D32 | Unresolved wiki names are not written to a log file in stage 2a (§6.5 asks for a log). They are kept in `Activity.unresolved`, listed with their first page by `check-parsers.mjs` and counted by the dry run. | The list a person needs to extend the group table is the one the parser check prints. A log file in the user's profile is stage 4. |
@@ -1598,23 +1598,39 @@ export function sortReadiness(rows) // → a new list of the same rows ordered b
 // src/main/engines.js
 export function createEngines({ datasets, store, settings, tables, yieldImpl })
 // yieldImpl: () → Promise, resolves on a later turn of the event loop (default: a setImmediate promise)
+// tables: the object of src/shared/data/index.js; one that is null or left out is read as tables without rows
 // → { bank, bosses, setup, chooseVariant, warm, selfCheck }
 export function accountDataKey(account) // → string: a digest of what the engines read from an account (D31)
-// Over, in a fixed order: the id; the values (never the `at`) of the sections skills, quests, diaries, ca,
-// slayer, activities, rlKillcount, rlPersonalBest, bank, inventory, equipment and storage; the whole of
-// `manual`; and the bank section's `at` and `source`. A new revision with the same data gives the same key.
+// 64 hex characters (SHA-256). Over, in a fixed order: the id; the values (never the `at`) of the sections
+// skills, quests, diaries, ca, slayer, activities, rlKillcount, rlPersonalBest, bank, inventory, equipment and
+// storage; the whole of `manual`; and the bank section's `at` and `source`. A new revision with the same data
+// gives the same key. The keys of every object are sorted before they are written, so two values with the same
+// content give the same key whatever order their keys came in; the order of a list counts. A missing section and
+// an empty one differ. Anything that is no account gives the key of an account without anything.
+
+// As built in task 16: the two kinds of dataset the engines read.
+//   list datasets (9):  equipment, aliases, mapping, item-index, gear-tables, monsters, boss-pages,
+//                       money-making, combat-achievements, in this order. Their fetch times are the key of the
+//                       dataset-only build. bosses(), chooseVariant() and warm() ask the registry for these.
+//   setup datasets (10): the nine and prices. setup() and selfCheck() ask for these.
 
 // bosses(accountId) → BossListView | null (no such account)
 // BossListView {
 //   accountId, mode: 'bank'|'recommended',
 //   bank: { known: boolean, at: ms|null, source: string|null },
-//   missing: [datasetName],            datasets with no copy at all
-//   dataAt: { [datasetName]: ms|null },
+//   missing: [datasetName],            the list datasets with no copy at all, in the order above (never prices)
+//   dataAt: { [datasetName]: ms|null },   the fetch time of each of the nine list datasets
 //   rows: [BossRow],                   sorted by sortReadiness
-//   errors: int                        bosses left out because building their row threw; the view says so
+//   errors: int                        rows of the boss table that are not in `rows`: building the boss threw
+//                                      (its catalogue entry or its readiness), or the table row names no boss;
+//                                      rows.length + errors is the number of rows of the table. The view says so.
 // }
-// BossRow = ReadinessResult plus { key, name, wikiPage, strategyPage, activityId, hasSetup: boolean }
-// This shape refines the `ReadinessResult[]` of §16.7 (D29).
+// BossRow = ReadinessResult plus { key, name, wikiPage, strategyPage, activityId, hasSetup: boolean }, in that order
+//   activityId is `boss:<key>` for every row, also for one without a setup.
+// This shape refines the `ReadinessResult[]` of §16.7 (D29). Every row is judged by the account's own Slayer
+// task (bossOnTask): the on-task switch of a setup panel does not reach the list. The same view object is
+// answered until the account data, a list dataset or the mode changes; a new mode gives a new view object over
+// the same `rows` array.
 
 // setup(accountId, { activityId, variantId, onTask }) → SetupView | null (no such account or activity)
 // SetupView {
@@ -1626,17 +1642,45 @@ export function accountDataKey(account) // → string: a digest of what the engi
 //                                      neither the stored choice nor the default
 //   result: SetupResult | null,        null when a dataset the setup needs is missing
 //   extras: [InventoryResult],         "Other wiki setups on this page"
-//   unusable: [itemId],                account.manual.unusable
-//   missing: [datasetName]             datasets with no copy at all; 'item-index' here means result's
-//                                      inventories are not annotated (D23)
+//   unusable: [itemId],                account.manual.unusable (a copy)
+//   missing: [datasetName]             the setup datasets with no copy at all, list datasets first, prices last;
+//                                      'item-index' here means result's inventories are not annotated (D23)
 // }
+// As built in task 16:
+//   A boss without an activity (the wiki has no gear table for it, or gear-tables or equipment has no copy):
+//     activity { id: 'boss:<key>', kind: 'boss', title: <boss name>, pages: [] }, variants [], chosen null,
+//     result null, extras []. null is answered only for an id that is no `boss:<key>` of the table.
+//   The variant: variantId when the activity has it; else the stored choice when the activity has it; else the
+//     default. by: 'user' when the variant is the stored choice (also when it was asked for by id), else
+//     'default' when it is the first of orderVariants (its summary has isDefault), else 'asked'.
+//   onTask true counts only while the account's own task context for the boss is not `true`: an account that is
+//     on a task for the boss keeps that context (it may hold the Slayer category the match was made through),
+//     and the same result is answered for both values of onTask. Where it counts, the task context is
+//     { onTask: true, taskName: <boss name>, category: null }, and `variants` are the summaries of THAT task
+//     context (made on first use and kept), because on a task other items are picked and the coverage, the
+//     default variant and the VARIANT_DEFAULT figures change with them. Without it `variants` are the summaries
+//     the list was built with.
+//   result and extras are built once per boss, variant, mode, effective switch and prices fetch time and kept
+//     until the account data, a list dataset or the prices change; every other field is put together per call.
+//   A setup or an extra inventory that throws rejects the call, and nothing of it is kept. For a boss that the
+//     list left out (errors) the call rejects with "<boss key>: the row could not be built: <message>".
 
 // chooseVariant(accountId, activityId, variantId) → Promise<boolean>   true when the activity has the variant and
 //                                                                      manual.variantChoice[activityId] was stored
-// warm() → Promise     builds the dataset-only caches in the background; never rejects
-// selfCheck(accountId) → Promise<[string]>   builds the list and every setup of every boss in both modes.
-//   Returns one line per checkSetup problem, one per boss whose row could not be built, and one per setup
-//   whose build threw (activity id, variant id, mode and the error message). [] means all of it is sound.
+// false for an account the store does not hold and for a boss without an activity. A choice that is stored
+// already is not written again (true). After the write the stored account is read: false when the store did
+// not keep the choice (it refuses a map of more than 500 entries as a whole, 5.1).
+// warm() → Promise     builds the dataset-only caches in the background; never rejects (a failure is logged)
+// selfCheck(accountId) → Promise<[string]>   builds the list and every setup of every boss in both modes, with
+//   the account's own task context. [] means all of it is sound. The lines:
+//     "<boss key>: the row could not be built: <message>"                        per boss the list left out
+//                 (the key is "row <n>" for a table row without a key: "… the table row names no boss")
+//     "<activity id> <variant id> <mode>: <problem of checkSetup>"               per broken rule
+//     "<activity id> <variant id> <mode>: the setup could not be built: <message>"   per buildSetup that threw
+//     "<activity id> <variant id> <mode>: the setup could not be checked: <message>" per checkSetup that threw
+//     "<activity id> other setups <mode>: inventory <n>, <problem of checkInventory>"  for the extras, and
+//     "<activity id> other setups <mode>: the setup could not be built: <message>"     when annotating one threw
+//     "the account is not in the store"                                           for an unknown account
 ```
 
 ```js
@@ -1645,7 +1689,9 @@ export function accountDataKey(account) // → string: a digest of what the engi
 //   setupGet:    'gs:setup:get'        { activityId, variantId: string|null, onTask: boolean }  → SetupView | null
 //   setupChoose: 'gs:setup:choose'     { activityId, variantId }                                → true | false
 // Argument checks: activityId is a string matching /^boss:[a-z0-9-]{1,80}$/; variantId is null or a
-// string of 1..200 characters; onTask is a boolean. Anything else throws a TypeError naming the channel.
+// string of 1..200 characters (a string for setupChoose); onTask is a boolean. Anything else throws a
+// TypeError naming the channel ("gs:setup:get: expected the id of a boss activity"). The argument is checked
+// before the active account is looked at, and only the named fields are passed on to the engines.
 // No new event.
 
 // src/preload.js — window.gearscape gains
@@ -3321,15 +3367,17 @@ Written in task 15 besides these. `catalogue`: the columns carried over, the act
 **Behaviour**
 1. `createEngines({ datasets, store, settings, tables, yieldImpl })`. `bank()` keeps its behaviour and its tests.
 2. **Dataset-only cache.** Keyed by the fetch times of `equipment`, `aliases`, `mapping`, `item-index`, `gear-tables`, `monsters`, `boss-pages`, `money-making`, `combat-achievements`. It holds the item index, the group index, the condition index, the class index, the resolved item sets, the staff order, the weapon order and the catalogue. Parsed pages are memoised by title and by the `gear-tables` fetch time, so a new item index does not re-parse wikitext. Building it calls `yieldImpl()` before the weapon order and after every boss.
+   As built: the catalogue is built one row of the boss table at a time, `buildCatalogue({ …, bossKeys: { rows: [row] } })`, so that a row that throws costs that boss alone (rule 4, R17) and the loop can yield after it. `buildCatalogue` therefore runs once per row: 71 calls are one build of the catalogue. A row that gives no entry (no object, no key) is counted as a boss that could not be built, under the name `row <n>`. A page is parsed when the first boss that stands on it is built (the three Dagannoth Kings share one parse), and only pages of bosses are parsed. The build yields after the lookups, after the weapon order, after the Boss page and the ladder are parsed, and after every boss. `prices` is in no key of this cache.
 3. **Account cache.** One entry, for the last account asked about, keyed by `accountDataKey(account)` (5.13, D31) and the dataset-only key. It holds the setup context, each boss's task context, variant summaries and readiness row, the finished list view, and the `SetupResult`s already built, keyed by activity id, variant id, mode, `onTask` and the `prices` fetch time.
+   As built: the setup context of the cache holds no prices; `setup()` and `selfCheck()` work with a copy of it that carries the prices of their own call, so new prices rebuild neither the catalogue nor a row. The kept `SetupResult`s (and the annotated extras of a boss, kept the same way) are those of one `prices` fetch time and are dropped together when a newer one arrives. `onTask` in their key is the switch as it counts (rule 6). The summaries of a boss with the task switched on are made when a setup first asks for them and kept beside the list's.
    The key is not the account revision. While the player is logged in with the exporter, the sync cycle (every 20 seconds) stores the skills, quests, diaries, ca and slayer sections again under the new snapshot time, and that raises the revision although no value changed (`applyPartial` treats a newer `at` from the same source as a change; that is right for the freshness chips and stays as it is). A revision key would rebuild all 71 rows three times a minute. The digest covers the values the engines read, the manual entries, and the bank's capture time and source, which the list and the setups show. It is a SHA-256 of the JSON text of those parts in a fixed order, made with `node:crypto` (`engines.js` is main-process code and is not bundled into the preload). `accountDataKey` is memoised per account object (a `WeakMap`): the store hands out the same object until the account changes, so the digest is worked out once per revision.
 3a. **One build at a time.** The dataset-only build and the account build each keep the promise of the build in flight together with its key. A call that needs a build whose key equals that of the one in flight awaits the same promise; `bosses()`, `setup()`, `selfCheck()` and `warm()` arriving together therefore start one dataset-only build and one account build, not four. A finished or failed build clears its slot; a failed build is not cached.
-4. `bosses(accountId)`: asks the registry for every dataset it needs (as `bank()` does, so a stale copy is used at once and a refresh arrives as `data-status`). `missing` names those with no copy. For every boss, with `yieldImpl()` between bosses: the SetupCall with the task context from `bossOnTask` and a `kcOf` over the catalogue; `summariseVariants(ctx, call)` when the entry has an activity; `buildReadiness(entry, ctx, call, summaries)`. Rows are sorted. `mode` is `settings.get().setupMode`. A boss whose row throws is logged with its key and the error message, left out, and counted in `errors`; the messages are kept next to the view for `selfCheck`. `errors` is part of the view, and the Bosses view says how many bosses it could not show (task 18): a row that vanishes without a word is the failure R17.
+4. `bosses(accountId)`: asks the registry for every dataset it needs (as `bank()` does, so a stale copy is used at once and a refresh arrives as `data-status`). `missing` names those with no copy. As built these are the nine list datasets of 5.13; `prices` is not among them (the list shows no price), so missing prices are named by `setup()` only. For every boss, with `yieldImpl()` between bosses: the SetupCall with the task context from `bossOnTask` and a `kcOf` over the catalogue; `summariseVariants(ctx, call)` when the entry has an activity; `buildReadiness(entry, ctx, call, summaries)`. Rows are sorted. `mode` is `settings.get().setupMode`. A boss whose row throws is logged with its key and the error message, left out, and counted in `errors`; the messages are kept next to the view for `selfCheck`. `errors` is part of the view, and the Bosses view says how many bosses it could not show (task 18): a row that vanishes without a word is the failure R17. As built, a boss can fail in the dataset-only build (its catalogue entry) or in the account build (its summaries or its readiness); both are logged once per build as `Could not build the boss row <key>: <message>` and both count. The list is the list of the account's own Slayer task: the on-task switch of a panel is view state and does not reach it (5.13 gives `bossesList` no argument).
 5. The list never builds a full `SetupResult`.
-6. `setup(accountId, { activityId, variantId, onTask })`: the boss with that key, else `null`. `onTask: true` makes the task context `{ onTask: true, taskName: <boss name>, category: null }`; otherwise it is the boss's own. The variant is `variantId` when the activity has it, else `defaultVariantId`. `chosen.by` is `'user'` when the variant is the stored choice, `'default'` when it is the first of `orderVariants`, and `'asked'` when the caller named another one. `result` is `buildSetup(ctx, call, mode)` in the settings' mode, with the summaries already at hand in `call.summaries`, and `null` when the entry has no activity or `equipment` is missing. `extras` are the activity's unpaired inventories, through `annotateInventory` in the same mode; like every inventory they are not annotated with an unknown bank or a partial index. A `buildSetup` that throws is not caught here: the call rejects, the view shows its error state, and `selfCheck` is what reports it.
-7. `chooseVariant(accountId, activityId, variantId)`: when the activity has the variant, `store.setManual(accountId, { variantChoice: { ...current, [activityId]: variantId } })` and `true`; otherwise `false`.
+6. `setup(accountId, { activityId, variantId, onTask })`: the boss with that key, else `null`. `onTask: true` makes the task context `{ onTask: true, taskName: <boss name>, category: null }`; otherwise it is the boss's own. As built, the switch counts only while the boss's own task context is not already `true`: an account on a Blue dragons task keeps `{ onTask: true, taskName: 'Blue Dragons', category: 'Blue Dragons' }` for Vorkath, which says more than the switch would (a note that names another category is judged against it). Where the switch counts, `variants` and `call.summaries` are the summaries of the switched-on task context, not the list's: on a task other items are picked, so the coverage of every variant, the default variant and the figures of `VARIANT_DEFAULT` change (R13 for the panel). The variant is `variantId` when the activity has it, else `defaultVariantId`. `chosen.by` is `'user'` when the variant is the stored choice, `'default'` when it is the first of `orderVariants`, and `'asked'` when the caller named another one. `result` is `buildSetup(ctx, call, mode)` in the settings' mode, with the summaries already at hand in `call.summaries`, and `null` when the entry has no activity or `equipment` is missing. `extras` are the activity's unpaired inventories, through `annotateInventory` in the same mode; like every inventory they are not annotated with an unknown bank or a partial index. A `buildSetup` that throws is not caught here: the call rejects, the view shows its error state, and `selfCheck` is what reports it. For a boss the list left out (rule 4) the call rejects with `<boss key>: the row could not be built: <message>`; it does not answer `null`, which would read as "no such activity".
+7. `chooseVariant(accountId, activityId, variantId)`: when the activity has the variant, `store.setManual(accountId, { variantChoice: { ...current, [activityId]: variantId } })` and `true`; otherwise `false`. As built: `current` is read from the store after the wait for the catalogue, a choice that is stored already is not written again, and the answer is `true` only when the account the store hands back holds the choice (the store refuses a map of more than 500 entries as a whole, task 1).
 8. `warm()`: builds the dataset-only cache in the background. It never rejects; a failure is logged by message.
-9. `selfCheck(accountId)`: builds the list; then, for every boss with an activity, every variant and both modes, `buildSetup` then `checkSetup(result, ctx, call)`; yields between bosses. It returns one line per violation, prefixed with the activity id and variant id; one line `<boss key>: the row could not be built: <message>` per boss the list left out; and one line `<activity id> <variant id> <mode>: the setup could not be built: <message>` per `buildSetup` that threw (each build is wrapped, so one failure does not hide the others). An empty list means: 71 rows, no error, every setup built and sound.
+9. `selfCheck(accountId)`: builds the list; then, for every boss with an activity, every variant and both modes, `buildSetup` then `checkSetup(result, ctx, call)`; yields between bosses. It returns one line per violation, prefixed with the activity id and variant id; one line `<boss key>: the row could not be built: <message>` per boss the list left out; and one line `<activity id> <variant id> <mode>: the setup could not be built: <message>` per `buildSetup` that threw (each build is wrapped, so one failure does not hide the others). An empty list means: 71 rows, no error, every setup built and sound. As built: the lines of a broken rule are prefixed `<activity id> <variant id> <mode>: `; a `checkSetup` that throws gives `… the setup could not be checked: <message>`; the inventories of a boss's pages that fit no gear table (`extras`) are annotated and run through `checkInventory` in both modes under `<activity id> other setups <mode>`; it yields after every variant, not only between bosses (Chambers of Xeric has 20 variants); an unknown account gives the one line `the account is not in the store`. The setups it builds are those of the account's own task context and are not kept.
 10. Degraded starts. Without `item-index` the index is partial: gear setups are still built from equipment names, but no inventory is annotated, `supplyGaps` is empty so no boss gets a supply caution from it, and `missing` names `item-index` in both views (D23, §3.3 "Failure"). Without `gear-tables` or `equipment` every row has `hasSetup: false`. Without `boss-pages` every row's state is `unknown`. Without `prices` no price is shown. None of these throws.
 11. Everything the engines return is plain JSON: `structuredClone` succeeds and nothing is lost.
 12. IPC: the three channels of 5.13 with their argument checks. `bossesList` and `setupGet` answer `null` without an active account; `setupChoose` answers `false`.
@@ -3338,12 +3386,12 @@ Written in task 15 besides these. `catalogue`: the columns carried over, the act
 
 **Tests to write first — `engines.test.js`** (datasets come from a real `createDatasets` whose definitions return fixture values built with the shared normalisers, as the file already does for the Bank view)
 - `engines: bosses() lists all 71 bosses` — the golden bosses (vorkath, zulrah, kril-tsutsaroth, dagannoth-prime, dagannoth-rex, dagannoth-supreme, tzkal-zuk, chambers-of-xeric, doom-of-mokhaiotl, sol-heredit, yama) have `hasSetup: true`.
-- `engines: bosses() yields between bosses` — the `yieldImpl` spy is called at least 71 times on a cold call.
+- `engines: bosses() yields between bosses` — the `yieldImpl` spy is called at least 71 times on a cold call (as built: at least 142, once per boss in each of the two builds), and not at all for a list that is at hand.
 - `engines: a second call with the same data rebuilds nothing` — spies on `buildCatalogue`, `parsePage` and `summariseVariants` count no further call; the same view object is returned.
 - `engines: a new account revision with the same data rebuilds nothing` — the account is stored again with the same section values and a newer `at` on skills, quests and slayer (what a sync cycle of a logged-in player does); its revision is higher; `bosses()` returns the same view object and `summariseVariants` is not called again.
 - `accountDataKey: follows the values, not the times` — equal for two accounts that differ only in the `at` of skills, quests, diaries, ca, slayer or in `revision` and `updatedAt`; different when a skill level, a bank quantity, `manual.unusable`, `manual.variantChoice`, the bank's `at` or the bank's `source` differs.
 - `engines: a change of data keeps the catalogue and redoes the readiness` — a new bank quantity.
-- `engines: calls made at the same time share one build` — `bosses()`, `setup()` and `warm()` started together on a cold engine: `buildCatalogue` is called once and `summariseVariants` once per boss with an activity.
+- `engines: calls made at the same time share one build` — `bosses()`, `setup()`, `selfCheck()` and `warm()` started together on a cold engine: `buildCatalogue` is called once per row of the boss table (71 calls, which is one build of the catalogue: rule 2), `parsePage` once per boss page (9 in the fixtures) and `summariseVariants` once per boss with an activity (11).
 - `engines: a new dataset copy rebuilds the catalogue` and `… new prices rebuild neither`.
 - `engines: bosses() never builds a full setup` — spy on `buildSetup`.
 - `engines: setup() builds the one setup that was asked for, once`.
@@ -3372,6 +3420,22 @@ Written in task 15 besides these. `catalogue`: the columns carried over, the act
 - `preload: the shape of window.gearscape` — adds `bosses: ['list']`, `setup: ['choose', 'get']`.
 - `preload: setup.get packs its arguments` — `get('boss:vorkath')` → `{ activityId: 'boss:vorkath', variantId: null, onTask: false }`; `get('boss:vorkath', 'Vorkath/Strategies#g1', { onTask: true })` → those values.
 - `preload: setup.choose packs its two arguments`; `preload: bosses.list sends no argument`.
+
+Written in task 16 besides these. `accountDataKey`: the order of the keys of a value, a missing against an empty section, what is no account. `engines`: an account the store does not hold; the default `yieldImpl`; one account at a time and never the list of another; a new item index that parses no page again; new prices that rebuild the setup which shows them; the mode in the list without a rebuild; a setup that rejects and is tried again; the account's own task kept under the switch; the extras (Yama's page has one); the marked items; a start without equipment, without any dataset and without prices; a boss whose readiness throws; a table row that names no boss; the lines of `checkSetup` with their prefix; a setup that cannot be checked; the extras in `selfCheck`; an account on a boss task and one with a Quest Helper bank; `warm()` building what the first list then needs; `bank()` next to the list; and `chooseVariant` through the real account store in a temp folder (the choice on disk, and a full map that the store refuses). The spies wrap `buildCatalogue`, `parsePage`, `summariseVariants`, `buildSetup`, `checkSetup` and `annotateInventory`. IPC: the longest ids the contract allows, and that `setup:get` passes on only the three named fields.
+
+**As built in task 16** (the exact shapes are in contract 5.13)
+- The fixtures give 11 bosses a setup, on 9 pages, with 88 variants; a cold list is 71 calls of `buildCatalogue`, 9 of `parsePage` and 11 of `summariseVariants`.
+- Measured on the whole saved data (scratch script outside the repository, plain Node 24, synthetic banks): the dataset-only build takes about 0.4 s with a longest stretch between two yields of about 36 ms. That stretch is one boss, Amoxliatl (Artio takes 27 ms): the first notes about a Slayer task are read against the 100-odd Slayer categories there (`conditionsFromText`), which costs that much once per process and under 12 ms for any boss afterwards. The lookups before the first yield take 16 to 21 ms and the weapon order, one call, 21 to 30 ms; a cold list about 60 ms with a longest stretch of 9 ms; a list that is at hand and a list after a new revision with the same data under 1 ms; the slowest of 1,276 setup views (67 bosses, 319 variants, both modes, switch off and on) 4.4 ms; `selfCheck` about 0.2 s with a longest stretch of 2.5 ms and no line for the four banks, for an account without a bank and for a start without `item-index`. A list is about 120 kB as JSON and the largest setup view about 113 kB.
+- The `problems` lines of `buildCatalogue` (references of the boss table that a dataset at hand does not hold) are not logged by the engines: with the fixtures there are 113 of them and on the whole saved data one. `build-boss-keys.mjs` is where a person reads them.
+- `npm run package` exits 0: webpack bundles `src/shared/data/index.js` with its seven JSON files into the main bundle (the point tasks 5 and 14 left open), and the preload bundle holds the channel names only (3 kB, no `node:crypto`).
+
+**Open points found in task 16.**
+- The on-task switch does not reach the list (task 15's open point, decided here as the contract has it): a boss that asks for its Slayer task can read `locked` in the list while its panel is switched on. Passing the switch would give `bossesList` an argument and make the account cache hang on view state.
+- The longest stretches without a yield are single calls into the shared modules, against the 50 ms budget of task 19: one boss on a cold process (about 36 ms, see above) and the weapon order (21 to 30 ms; `buildWeaponOrder` takes all tables at once). Neither can be split from the engines; a slower machine than this one may need the category matching of `conditions.js` or the weapon order made cheaper.
+- On a first start with a connection the first `bosses()` waits until every list dataset has answered, because the registry lets a caller with no copy wait for the download (about 17 requests through the serial wiki client). The view shows its loading state for that long; `warm()` then builds from the same copies.
+- A variant choice or an "I can't use this" mark changes `manual`, and with it the account key: all 71 rows are built again (about 60 ms). Both do change what the list says (the variant the gear is judged by, what counts as usable).
+- A build that a newer one has overtaken (another copy of a dataset arrived while it ran) runs to its end, because the call that started it waits for its answer; its result is then replaced. When several datasets are refreshed within a second or two while the Bosses view is open, the view asks after each `data-status` and up to nine dataset-only builds of 0.4 s each can follow one another. They yield, so the window stays responsive; nothing is built while no view asks.
+- The kept setups of one prices fetch time are not bounded otherwise: a user who opens every variant of every boss in both modes holds about 640 results until the next prices arrive (five minutes).
 
 **Acceptance.** The three checks, and `npm run package` exits 0.
 

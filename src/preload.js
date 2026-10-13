@@ -34,6 +34,16 @@ contextBridge.exposeInMainWorld('gearscape', {
   bank: {
     get: call(CHANNELS.bankGet),
   },
+  bosses: {
+    list: call(CHANNELS.bossesList),
+  },
+  setup: {
+    // A handler takes one argument, so the arguments are packed into one object. `options` is
+    // { onTask: true } while the switch "I am on a Slayer task for this boss" is on.
+    get: (activityId, variantId, options) =>
+      ipcRenderer.invoke(CHANNELS.setupGet, { activityId, variantId: variantId ?? null, onTask: options?.onTask === true }),
+    choose: (activityId, variantId) => ipcRenderer.invoke(CHANNELS.setupChoose, { activityId, variantId }),
+  },
   settings: {
     get: call(CHANNELS.settingsGet),
     set: callWith(CHANNELS.settingsSet),

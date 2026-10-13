@@ -23,6 +23,9 @@ export const CHANNELS = Object.freeze({
   dataStatus: 'gs:data:status',
   dataRefresh: 'gs:data:refresh',
   bankGet: 'gs:bank:get',
+  bossesList: 'gs:bosses:list',
+  setupGet: 'gs:setup:get',
+  setupChoose: 'gs:setup:choose',
   settingsGet: 'gs:settings:get',
   settingsSet: 'gs:settings:set',
   openExternal: 'gs:openExternal',
@@ -83,6 +86,14 @@ function check(ok, channel, expected) {
   if (!ok) throw new TypeError(`${channel}: expected ${expected}`);
 }
 
+// A setup is asked for by the id of its activity (`boss:` and the key of a row of the boss
+// table) and the id of one of its variants (a wiki page title with the place of the table on
+// it). Both come from the page, so both have a form and a length they must keep.
+const ACTIVITY_ID = /^boss:[a-z0-9-]{1,80}$/;
+const MAX_VARIANT_ID = 200;
+const isActivityId = (value) => isString(value) && ACTIVITY_ID.test(value);
+const isVariantId = (value) => isString(value) && value.length >= 1 && value.length <= MAX_VARIANT_ID;
+
 // Levels worked out from the skills section. Unknown stays unknown: a skill
 // that is not in the section is never counted as level 1.
 function deriveLevels(account) {
@@ -142,6 +153,32 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
     [CHANNELS.bankGet]() {
       const id = activeId();
       return id === null ? null : engines.bank(id);
+    },
+
+    [CHANNELS.bossesList]() {
+      const id = activeId();
+      return id === null ? null : engines.bosses(id);
+    },
+
+    [CHANNELS.setupGet](asked) {
+      const channel = CHANNELS.setupGet;
+      check(isPlainObject(asked), channel, 'an object');
+      const { activityId, variantId, onTask } = asked;
+      check(isActivityId(activityId), channel, 'the id of a boss activity');
+      check(variantId === null || isVariantId(variantId), channel, 'a variant id or null');
+      check(typeof onTask === 'boolean', channel, 'onTask as true or false');
+      const id = activeId();
+      return id === null ? null : engines.setup(id, { activityId, variantId, onTask });
+    },
+
+    [CHANNELS.setupChoose](asked) {
+      const channel = CHANNELS.setupChoose;
+      check(isPlainObject(asked), channel, 'an object');
+      const { activityId, variantId } = asked;
+      check(isActivityId(activityId), channel, 'the id of a boss activity');
+      check(isVariantId(variantId), channel, 'a variant id');
+      const id = activeId();
+      return id === null ? false : engines.chooseVariant(id, activityId, variantId);
     },
 
     [CHANNELS.settingsGet]: () => settings.get(),

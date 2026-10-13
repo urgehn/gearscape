@@ -1,14 +1,51 @@
 import { readFileSync } from 'node:fs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SLOT_ORDER, createEngines } from '../../src/main/engines.js';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SLOT_ORDER, accountDataKey, createEngines } from '../../src/main/engines.js';
+import { DEFAULT_SETTINGS } from '../../src/main/settings.js';
+import { createAccountStore } from '../../src/main/sync/accountStore.js';
 import { createDatasets } from '../../src/main/wiki/index.js';
+import { buildCatalogue } from '../../src/shared/bosses/catalogue.js';
+import { sortReadiness } from '../../src/shared/bosses/readiness.js';
 import { buildItemIndex } from '../../src/shared/items/index.js';
 import { midPrice } from '../../src/shared/prices.js';
+import { buildSetup, checkSetup, summariseVariants } from '../../src/shared/setup/buildSetup.js';
+import { annotateInventory } from '../../src/shared/setup/inventory.js';
+import { parsePage } from '../../src/shared/setup/page.js';
+import { reason } from '../../src/shared/setup/reasons.js';
+import { xpForLevel } from '../../src/shared/skills.js';
+import * as fx from '../shared/setup/data.js';
 
 // The real index builder, wrapped so the tests can count how often it runs.
 vi.mock('../../src/shared/items/index.js', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, buildItemIndex: vi.fn(actual.buildItemIndex) };
+});
+
+// The same for what the boss list and the setups are built with: the catalogue, the page
+// parser, the variant summaries, the whole setup with its check, and the inventories.
+vi.mock('../../src/shared/bosses/catalogue.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, buildCatalogue: vi.fn(actual.buildCatalogue) };
+});
+vi.mock('../../src/shared/setup/page.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, parsePage: vi.fn(actual.parsePage) };
+});
+vi.mock('../../src/shared/setup/buildSetup.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    summariseVariants: vi.fn(actual.summariseVariants),
+    buildSetup: vi.fn(actual.buildSetup),
+    checkSetup: vi.fn(actual.checkSetup),
+  };
+});
+vi.mock('../../src/shared/setup/inventory.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, annotateInventory: vi.fn(actual.annotateInventory) };
 });
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8'));
@@ -79,9 +116,16 @@ function fakeDatasets(overrides = {}) {
   return { data, get: vi.fn(async (name) => data[name] ?? null) };
 }
 
+// Stands in for the account store: get(id), and setManual(id, patch) as the store merges it.
 function fakeStore(...accounts) {
   const byId = new Map(accounts.map((entry) => [entry.id, entry]));
-  return { byId, get: (id) => byId.get(id) ?? null };
+  const setManual = vi.fn(async (id, patch) => {
+    const stored = byId.get(id);
+    if (!stored) return null;
+    byId.set(id, { ...stored, manual: { ...stored.manual, ...patch }, revision: stored.revision + 1 });
+    return byId.get(id);
+  });
+  return { byId, get: (id) => byId.get(id) ?? null, setManual };
 }
 
 function setup({ accounts = [account({ bank: BANK, inventory: INVENTORY, worn: WORN })], data } = {}) {
@@ -94,6 +138,10 @@ const namesIn = (view, slot) => view.slots.find((entry) => entry.slot === slot).
 
 beforeEach(() => {
   vi.mocked(buildItemIndex).mockClear();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('SLOT_ORDER', () => {
@@ -521,5 +569,1061 @@ describe('with the real dataset registry', () => {
     const second = await engines.bank(ID);
     expect(second).not.toBe(first);
     expect(second).toMatchObject({ pricesAt: now, totalValue: 3 * 750 });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The boss list and the setups. The datasets come from the real registry. Its definitions hand
+// out values built from the fixtures of the Setup Advisor with the shared normalisers: the
+// twelve golden pages as the gear tables, the slices of the item and the monster data, and the
+// Boss page, the ladder, the guides and the Combat Achievements whole.
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DATA_AT = fx.FIXTURE_NOW - 60 * 60 * 1000;
+const ALL_DATASETS = [
+  'equipment', 'aliases', 'mapping', 'prices', 'item-index', 'gear-tables', 'monsters', 'boss-pages', 'money-making', 'combat-achievements',
+];
+// What the boss list is built from: everything but the prices, which only a setup shows.
+const LIST_DATASETS = ALL_DATASETS.filter((name) => name !== 'prices');
+const BOSS_COUNT = 71;
+// The bosses whose strategy page is one of the golden pages.
+const GOLDEN_BOSSES = [
+  'chambers-of-xeric', 'dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme', 'doom-of-mokhaiotl', 'kril-tsutsaroth',
+  'sol-heredit', 'tzkal-zuk', 'vorkath', 'yama', 'zulrah',
+];
+// Those 11 bosses stand on 9 pages: the three Dagannoth Kings share one.
+const GOLDEN_BOSS_PAGES = 9;
+const READINESS_FIELDS = [
+  'bossKey', 'state', 'stateReason', 'tier', 'hard', 'soft', 'gear', 'supplies', 'experience', 'guide',
+  'positives', 'blockers', 'cautions', 'unknowns',
+];
+const MODES = ['bank', 'recommended'];
+
+const VORKATH = 'boss:vorkath';
+const VORKATH_RANGED = 'Vorkath/Strategies#g0';
+const VORKATH_MELEE = 'Vorkath/Strategies#g1';
+const VORKATH_EXAMPLE = 'Vorkath/Strategies#l0';
+const ZULRAH_RANGED = 'Zulrah/Strategies#g1';
+const ABYSSAL_WHIP = 4151;
+
+// The functions the spies above wrap, for a test that lets one of them fail for one boss.
+const realSetups = await vi.importActual('../../src/shared/setup/buildSetup.js');
+const realInventory = await vi.importActual('../../src/shared/setup/inventory.js');
+
+let fixtureValues = null;
+// → { [datasetName]: value }: what a download of each of the ten datasets would have stored.
+function datasetValues() {
+  fixtureValues ??= {
+    equipment: fx.equipment(),
+    aliases: fx.aliases(),
+    mapping: fx.mapping(),
+    prices: fx.prices(),
+    'item-index': { rows: fx.itemRows(), stats: { raw: fx.rawItemRows().length, noId: 0, nonNumeric: 0 } },
+    'gear-tables': { pages: Object.fromEntries(fx.GOLDEN.map((title) => [title, fx.pageEntry(title)])), order: [...fx.GOLDEN] },
+    monsters: { rows: fx.monsterRows(), categories: fx.slayerCategories(), attributesFrom: 'bucket' },
+    'boss-pages': {
+      boss: { revid: 1, timestamp: '2026-10-12T08:00:00Z', content: fx.bossWikitext() },
+      ladder: { revid: 2, timestamp: '2026-10-12T08:00:00Z', content: fx.ladderWikitext() },
+    },
+    'money-making': Object.fromEntries(fx.rawMoneyMaking().map((row) => [row.page_name, Number(row.value)])),
+    'combat-achievements': { tasks: fx.rawCombatAchievements().map(({ name, tier, monster }) => ({ name, tier, monster })) },
+  };
+  return fixtureValues;
+}
+
+// The real registry over those values. A dataset named in `without` cannot be downloaded and
+// has no copy, as on a first start without a connection.
+function registry(without) {
+  const clock = { now: DATA_AT };
+  const held = Object.fromEntries(Object.entries(datasetValues()).filter(([name]) => !without.includes(name)));
+  const defs = Object.fromEntries(ALL_DATASETS.map((name) => [name, {
+    ttlMs: DAY_MS,
+    load: async () => {
+      if (!Object.hasOwn(held, name)) throw new Error(`Could not reach the wiki for ${name}`);
+      return held[name];
+    },
+  }]));
+  const datasets = createDatasets({ http: {}, cache: { get: async () => null, set: async () => {} }, now: () => clock.now, defs });
+  return {
+    datasets,
+    // A new download of one dataset: its value, or a new one, under a later fetch time.
+    async renew(name, value = held[name]) {
+      held[name] = value;
+      clock.now += 60_000;
+      await datasets.refresh(name);
+    },
+  };
+}
+
+const levels = (given) => Object.fromEntries(Object.entries(given).map(([skill, level]) => [skill, { level, xp: xpForLevel(level), rank: null }]));
+// A Slayer section: a task (null for none), and the boss of a boss task.
+const slayerTask = (task, bossName = null) => ({
+  task, amount: task === null ? 0 : 100, initialAmount: task === null ? 0 : 150, location: null, points: 0, streak: 0, bossName, master: null, unlocks: null, autoKill: null,
+});
+// An account that holds one of the four fixture banks, and whatever else a test gives it.
+const holding = (bankName, more = {}) => fx.accountWith({ bank: fx.bank(bankName), ...more });
+
+// The same account one sync cycle later, as the exporter of a logged-in player leaves it: the
+// named sections stored again with equal values under a newer time, and a higher revision.
+function resynced(account, names, later = 20_000) {
+  const sections = { ...account.sections };
+  for (const name of names) sections[name] = { ...sections[name], value: structuredClone(sections[name].value), at: sections[name].at + later };
+  return { ...account, sections, revision: account.revision + 1, updatedAt: account.updatedAt + later };
+}
+
+// Engines over the fixture datasets, for one account in a store. `without`: datasets that have
+// no copy. `store`: another store than the stand-in, already holding the account.
+function world({ account = holding('mid'), without = [], mode = 'bank', tables = fx.tables(), store = fakeStore(account) } = {}) {
+  const { datasets, renew } = registry(without);
+  const settings = { mode, get: () => ({ ...DEFAULT_SETTINGS, setupMode: settings.mode }) };
+  const yieldImpl = vi.fn(() => Promise.resolve());
+  const engines = createEngines({ datasets, store, settings, tables, yieldImpl });
+  return { engines, datasets, renew, store, settings, yieldImpl, id: account.id };
+}
+
+// The boss table with one row that cannot be read: building that boss throws.
+function tablesWithFaulty(key) {
+  const tables = fx.tables();
+  const rows = tables.bossKeys.rows.map((row) => (row.key !== key ? row : Object.defineProperty({ ...row }, 'strategyPage', {
+    enumerable: true,
+    get() {
+      throw new Error('planted fault');
+    },
+  })));
+  return { ...tables, bossKeys: { ...tables.bossKeys, rows } };
+}
+
+// How often the catalogue, a page, the summaries of a boss and a whole setup were built.
+const built = () => ({
+  catalogue: vi.mocked(buildCatalogue).mock.calls.length,
+  pages: vi.mocked(parsePage).mock.calls.length,
+  summaries: vi.mocked(summariseVariants).mock.calls.length,
+  setups: vi.mocked(buildSetup).mock.calls.length,
+});
+// One cold list: the catalogue row by row, each boss page once, summaries for the bosses that have a setup.
+const COLD_LIST = { catalogue: BOSS_COUNT, pages: GOLDEN_BOSS_PAGES, summaries: GOLDEN_BOSSES.length, setups: 0 };
+
+const ask = (activityId, variantId = null, onTask = false) => ({ activityId, variantId, onTask });
+const rowOf = (view, key) => view.rows.find((row) => row.key === key);
+// Every reason a row of the list holds, wherever it stands.
+const reasonsOf = (row) => [
+  row.stateReason,
+  ...row.hard.map((item) => item.reason),
+  ...(row.gear?.gaps ?? []),
+  ...row.supplies,
+  ...row.positives,
+  ...row.blockers,
+  ...row.cautions,
+  ...row.unknowns,
+];
+const saysSupplyMissing = (row) => reasonsOf(row).some((entry) => entry.code === 'SUPPLY_MISSING');
+// Every alternative of a Recommended setup.
+const altsOf = (result) => Object.values(result.slots)
+  .flatMap((slot) => slot.rows.flatMap((row) => row.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts))));
+const sorted = (list) => [...list].sort();
+
+describe('accountDataKey', () => {
+  const synced = () => holding('mid', {
+    skills: levels({ ranged: 80, defence: 75 }),
+    quests: { 'Dragon Slayer II': 'FINISHED' },
+    diaries: { Desert: { hard: true } },
+    ca: { tiers: [{ name: 'Easy', completed: 3, total: 33 }] },
+    slayer: slayerTask('Blue dragons'),
+    inventory: [{ id: 385, qty: 4 }],
+    manual: { unusable: [ABYSSAL_WHIP], variantChoice: { [VORKATH]: VORKATH_MELEE } },
+  });
+  // The account with one thing replaced: a section value, or a field of a section.
+  const withSection = (account, name, change) => ({ ...account, sections: { ...account.sections, [name]: { ...account.sections[name], ...change } } });
+
+  it('follows the values, not the times', () => {
+    const account = synced();
+    const key = accountDataKey(account);
+
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    // What a sync cycle changes while the player is logged in and nothing happens.
+    for (const name of ['skills', 'quests', 'diaries', 'ca', 'slayer']) {
+      expect(accountDataKey(resynced(account, [name])), name).toBe(key);
+    }
+    expect(accountDataKey(resynced(account, ['skills', 'quests', 'diaries', 'ca', 'slayer', 'inventory']))).toBe(key);
+    expect(accountDataKey({ ...account, revision: 99, updatedAt: account.updatedAt + DAY_MS })).toBe(key);
+
+    const bankItems = account.sections.bank.value.items;
+    const differing = {
+      'a skill level': withSection(account, 'skills', { value: levels({ ranged: 81, defence: 75 }) }),
+      'a bank quantity': withSection(account, 'bank', { value: { items: bankItems.map((item, i) => (i === 0 ? { ...item, qty: item.qty + 1 } : item)) } }),
+      'the marked items': { ...account, manual: { ...account.manual, unusable: [] } },
+      'the chosen variant': { ...account, manual: { ...account.manual, variantChoice: { [VORKATH]: VORKATH_RANGED } } },
+      "the bank's time": withSection(account, 'bank', { at: account.sections.bank.at + 1 }),
+      "the bank's source": withSection(account, 'bank', { source: 'questhelper' }),
+      'the Slayer task': withSection(account, 'slayer', { value: slayerTask('Zombies') }),
+      'a quest': withSection(account, 'quests', { value: { 'Dragon Slayer II': 'IN_PROGRESS' } }),
+      'the account': { ...account, id: 'rsn:iron tester' },
+    };
+    for (const [what, other] of Object.entries(differing)) expect(accountDataKey(other), what).not.toBe(key);
+    expect(new Set(Object.values(differing).map(accountDataKey)).size).toBe(Object.keys(differing).length);
+  });
+
+  it('is the same for a value whose keys come in another order', () => {
+    const account = synced();
+    const skills = account.sections.skills.value;
+    const reversed = Object.fromEntries(Object.entries(skills).reverse().map(([skill, { level, xp, rank }]) => [skill, { rank, xp, level }]));
+
+    expect(Object.keys(reversed)).not.toEqual(Object.keys(skills));
+    expect(accountDataKey(withSection(account, 'skills', { value: reversed }))).toBe(accountDataKey(account));
+  });
+
+  it('tells a missing section from an empty one', () => {
+    const none = fx.accountWith({});
+    const empty = fx.accountWith({ bank: [] });
+
+    expect(accountDataKey(none)).not.toBe(accountDataKey(empty));
+    expect(accountDataKey(none)).toBe(accountDataKey(fx.accountWith({})));
+  });
+
+  it('answers for anything, also for what is no account', () => {
+    expect(accountDataKey(null)).toMatch(/^[0-9a-f]{64}$/);
+    expect(accountDataKey(undefined)).toBe(accountDataKey(null));
+    expect(accountDataKey({ id: 'rsn:bare' })).not.toBe(accountDataKey(null));
+  });
+});
+
+describe('engines', () => {
+  beforeEach(() => {
+    // Read the fixtures before the counting starts: data.js builds some of them with the
+    // functions that are counted here.
+    datasetValues();
+    fx.tables();
+    for (const spy of [buildCatalogue, parsePage, summariseVariants, buildSetup, checkSetup, annotateInventory]) vi.mocked(spy).mockReset();
+  });
+
+  it('bosses() lists all 71 bosses', async () => {
+    const account = holding('mid');
+    const { engines, id } = world({ account });
+
+    const view = await engines.bosses(id);
+
+    expect(Object.keys(view)).toEqual(['accountId', 'mode', 'bank', 'missing', 'dataAt', 'rows', 'errors']);
+    expect(view).toMatchObject({ accountId: id, mode: 'bank', missing: [], errors: 0 });
+    expect(view.bank).toEqual({ known: true, at: account.sections.bank.at, source: 'exporter' });
+    expect(view.dataAt).toEqual(Object.fromEntries(LIST_DATASETS.map((name) => [name, DATA_AT])));
+    expect(view.rows).toHaveLength(BOSS_COUNT);
+    expect(sorted(view.rows.map((row) => row.key))).toEqual(sorted(fx.tables().bossKeys.rows.map((row) => row.key)));
+    expect(sorted(view.rows.filter((row) => row.hasSetup).map((row) => row.key))).toEqual(GOLDEN_BOSSES);
+    expect(view.rows).toEqual(sortReadiness(view.rows));
+
+    for (const row of view.rows) {
+      expect(Object.keys(row), row.key).toEqual([...READINESS_FIELDS, 'key', 'name', 'wikiPage', 'strategyPage', 'activityId', 'hasSetup']);
+      expect(row, row.key).toMatchObject({ bossKey: row.key, activityId: `boss:${row.key}` });
+      // The form in which the IPC channels take the id of an activity.
+      expect(row.activityId, row.key).toMatch(/^boss:[a-z0-9-]{1,80}$/);
+    }
+    expect(rowOf(view, 'vorkath')).toMatchObject({ name: 'Vorkath', wikiPage: 'Vorkath', strategyPage: 'Vorkath/Strategies', tier: 'Elite', hasSetup: true });
+    expect(rowOf(view, 'vorkath').gear).toMatchObject({ variantId: VORKATH_RANGED, variant: 'Ranged' });
+    // The wiki has no gear table for Bryophyta.
+    expect(rowOf(view, 'bryophyta')).toMatchObject({ name: 'Bryophyta', hasSetup: false, gear: null, supplies: [] });
+  });
+
+  it('bosses(), setup() and selfCheck() know no account the store does not hold', async () => {
+    const { engines, datasets } = world();
+    const asked = vi.spyOn(datasets, 'get');
+
+    expect(await engines.bosses('rsn:nobody')).toBeNull();
+    expect(await engines.setup('rsn:nobody', ask(VORKATH))).toBeNull();
+    expect(await engines.chooseVariant('rsn:nobody', VORKATH, VORKATH_MELEE)).toBe(false);
+    // Never an empty list: that would say every setup of the account is sound.
+    expect(await engines.selfCheck('rsn:nobody')).toEqual(['the account is not in the store']);
+    expect(asked).not.toHaveBeenCalled();
+    expect(built()).toEqual({ catalogue: 0, pages: 0, summaries: 0, setups: 0 });
+  });
+
+  it('bosses() yields between bosses', async () => {
+    const { engines, id, yieldImpl } = world();
+
+    await engines.bosses(id);
+
+    // Once after every boss while the catalogue is built, and again while the rows are.
+    expect(yieldImpl.mock.calls.length).toBeGreaterThanOrEqual(2 * BOSS_COUNT);
+
+    // A list that is at hand is handed over at once.
+    yieldImpl.mockClear();
+    await engines.bosses(id);
+    expect(yieldImpl).not.toHaveBeenCalled();
+  });
+
+  it('yields to the event loop by itself when it is given no yieldImpl', async () => {
+    const account = holding('mid');
+    const turns = vi.spyOn(globalThis, 'setImmediate');
+    const engines = createEngines({
+      datasets: registry([]).datasets,
+      store: fakeStore(account),
+      settings: { get: () => ({ ...DEFAULT_SETTINGS }) },
+      tables: fx.tables(),
+    });
+
+    expect((await engines.bosses(account.id)).rows).toHaveLength(BOSS_COUNT);
+    expect(turns.mock.calls.length).toBeGreaterThanOrEqual(BOSS_COUNT);
+  });
+
+  it('a second call with the same data rebuilds nothing', async () => {
+    const { engines, id } = world();
+
+    const first = await engines.bosses(id);
+    expect(built()).toEqual(COLD_LIST);
+
+    expect(await engines.bosses(id)).toBe(first);
+    expect(built()).toEqual(COLD_LIST);
+  });
+
+  it('a new account revision with the same data rebuilds nothing', async () => {
+    const account = holding('mid', {
+      skills: levels({ ranged: 80, defence: 75 }),
+      quests: { 'Dragon Slayer II': 'FINISHED' },
+      slayer: slayerTask('Blue dragons'),
+    });
+    const { engines, store, id } = world({ account });
+    const first = await engines.bosses(id);
+
+    // What a sync cycle of a logged-in player does, every 20 seconds.
+    const later = resynced(account, ['skills', 'quests', 'slayer']);
+    store.byId.set(id, later);
+
+    expect(later.revision).toBeGreaterThan(account.revision);
+    expect(later.sections.skills.value).not.toBe(account.sections.skills.value);
+    expect(await engines.bosses(id)).toBe(first);
+    expect(built()).toEqual(COLD_LIST);
+    // The setup of that account comes from the same build.
+    await engines.setup(id, ask(VORKATH));
+    expect(built()).toEqual({ ...COLD_LIST, setups: 1 });
+  });
+
+  it('a change of data keeps the catalogue and redoes the readiness', async () => {
+    const account = holding('mid');
+    const { engines, store, id } = world({ account });
+    const first = await engines.bosses(id);
+
+    // A new bank quantity.
+    const items = account.sections.bank.value.items.map((item, i) => (i === 0 ? { ...item, qty: item.qty + 1 } : item));
+    store.byId.set(id, { ...account, sections: { ...account.sections, bank: { ...account.sections.bank, value: { items } } }, revision: 2 });
+    const second = await engines.bosses(id);
+
+    expect(second).not.toBe(first);
+    expect(second.rows).toHaveLength(BOSS_COUNT);
+    expect(built()).toEqual({ ...COLD_LIST, summaries: 2 * GOLDEN_BOSSES.length });
+  });
+
+  it('keeps one account at a time and never serves one account the list of another', async () => {
+    const main = holding('mid');
+    const iron = { ...holding('early'), id: 'rsn:iron tester', rsn: 'Iron Tester' };
+    const { engines } = world({ store: fakeStore(main, iron) });
+
+    const mainView = await engines.bosses(main.id);
+    const ironView = await engines.bosses(iron.id);
+
+    expect(mainView.accountId).toBe(main.id);
+    expect(ironView.accountId).toBe(iron.id);
+    expect(rowOf(ironView, 'vorkath').gear).not.toEqual(rowOf(mainView, 'vorkath').gear);
+    // The catalogue is the same for both; the rows are built for each.
+    expect(built()).toEqual({ ...COLD_LIST, summaries: 2 * GOLDEN_BOSSES.length });
+  });
+
+  it('calls made at the same time share one build', async () => {
+    const { engines, id } = world();
+
+    const [list, view, lines] = await Promise.all([
+      engines.bosses(id),
+      engines.setup(id, ask(VORKATH)),
+      engines.selfCheck(id),
+      engines.warm(),
+    ]);
+
+    expect(list.rows).toHaveLength(BOSS_COUNT);
+    expect(view.result.activityId).toBe(VORKATH);
+    expect(lines).toEqual([]);
+    // One catalogue (a call for each of its 71 rows) and one set of summaries, not four.
+    expect(built()).toMatchObject({ catalogue: BOSS_COUNT, pages: GOLDEN_BOSS_PAGES, summaries: GOLDEN_BOSSES.length });
+    expect(await engines.bosses(id)).toBe(list);
+  });
+
+  it('a new dataset copy rebuilds the catalogue', async () => {
+    const { engines, id, renew } = world();
+    const first = await engines.bosses(id);
+
+    await renew('gear-tables');
+    const second = await engines.bosses(id);
+
+    expect(second).not.toBe(first);
+    expect(second.dataAt['gear-tables']).toBeGreaterThan(first.dataAt['gear-tables']);
+    expect(second.rows).toEqual(first.rows);
+    expect(built()).toEqual({ catalogue: 2 * BOSS_COUNT, pages: 2 * GOLDEN_BOSS_PAGES, summaries: 2 * GOLDEN_BOSSES.length, setups: 0 });
+  });
+
+  it('a new item index rebuilds the catalogue without parsing the pages again', async () => {
+    const { engines, id, renew } = world();
+    await engines.bosses(id);
+
+    await renew('item-index');
+    await engines.bosses(id);
+
+    expect(built()).toEqual({ catalogue: 2 * BOSS_COUNT, pages: GOLDEN_BOSS_PAGES, summaries: 2 * GOLDEN_BOSSES.length, setups: 0 });
+  });
+
+  it('new prices rebuild neither', async () => {
+    const { engines, id, renew } = world();
+    const first = await engines.bosses(id);
+
+    await renew('prices');
+
+    expect(await engines.bosses(id)).toBe(first);
+    expect(built()).toEqual(COLD_LIST);
+  });
+
+  it('new prices rebuild the setup that shows them', async () => {
+    const { engines, id, renew } = world({ mode: 'recommended' });
+    const first = await engines.setup(id, ask(VORKATH));
+
+    await renew('prices', { ...datasetValues().prices });
+    const second = await engines.setup(id, ask(VORKATH));
+
+    expect(second.result).not.toBe(first.result);
+    expect(second.result).toEqual(first.result);
+    expect(built()).toEqual({ ...COLD_LIST, setups: 2 });
+  });
+
+  it('bosses() never builds a full setup', async () => {
+    const { engines, id } = world();
+
+    await engines.bosses(id);
+
+    expect(buildSetup).not.toHaveBeenCalled();
+  });
+
+  it('bosses() gives the mode of the settings and builds nothing again when it changes', async () => {
+    const { engines, id, settings } = world();
+    const inBankMode = await engines.bosses(id);
+
+    settings.mode = 'recommended';
+    const recommended = await engines.bosses(id);
+
+    expect(inBankMode.mode).toBe('bank');
+    expect(recommended.mode).toBe('recommended');
+    expect(recommended.rows).toBe(inBankMode.rows);
+    expect(await engines.bosses(id)).toBe(recommended);
+    expect(built()).toEqual(COLD_LIST);
+  });
+
+  it('setup() builds the one setup that was asked for, once', async () => {
+    const { engines, id } = world();
+
+    const first = await engines.setup(id, ask(VORKATH));
+    const second = await engines.setup(id, ask(VORKATH));
+
+    expect(buildSetup).toHaveBeenCalledTimes(1);
+    expect(second.result).toBe(first.result);
+    expect(second).toEqual(first);
+
+    expect(Object.keys(first)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'unusable', 'missing']);
+    expect(first).toMatchObject({ accountId: id, mode: 'bank', extras: [], unusable: [], missing: [] });
+    expect(first.activity).toEqual({
+      id: VORKATH,
+      kind: 'boss',
+      title: 'Vorkath',
+      pages: [{ title: 'Vorkath/Strategies', role: 'strategy', revid: null, checkedAt: fx.FIXTURE_NOW, stale: false }],
+    });
+    expect(first.variants.map((variant) => variant.id)).toEqual([VORKATH_RANGED, VORKATH_MELEE, VORKATH_EXAMPLE]);
+    expect(first.chosen).toEqual({ variantId: VORKATH_RANGED, by: 'default' });
+    expect(first.result).toMatchObject({ activityId: VORKATH, variantId: VORKATH_RANGED, mode: 'bank', blockers: [] });
+    expect(first.result.slots.weapon.pick).toMatchObject({ name: 'Rune crossbow' });
+
+    // The list and the setup come from one build of the account.
+    await engines.bosses(id);
+    expect(built()).toEqual({ ...COLD_LIST, setups: 1 });
+  });
+
+  it('setup() rejects when the setup cannot be built, and tries again the next time', async () => {
+    const { engines, id } = world();
+    vi.mocked(buildSetup).mockImplementationOnce(() => {
+      throw new Error('planted fault');
+    });
+
+    await expect(engines.setup(id, ask(VORKATH))).rejects.toThrow('planted fault');
+
+    expect((await engines.setup(id, ask(VORKATH))).result.variantId).toBe(VORKATH_RANGED);
+    expect(buildSetup).toHaveBeenCalledTimes(2);
+  });
+
+  it('setup() uses the mode of the settings', async () => {
+    const { engines, id, settings } = world();
+    const inBankMode = await engines.setup(id, ask(VORKATH));
+
+    settings.mode = 'recommended';
+    const recommended = await engines.setup(id, ask(VORKATH));
+
+    expect(inBankMode).toMatchObject({ mode: 'bank', result: { mode: 'bank' } });
+    expect(recommended).toMatchObject({ mode: 'recommended', result: { mode: 'recommended', variantId: VORKATH_RANGED } });
+    expect(inBankMode.result.slots.weapon).toHaveProperty('pick');
+    expect(recommended.result.slots.weapon).toHaveProperty('rows');
+    expect(recommended.variants).toBe(inBankMode.variants);
+
+    // Each mode is built once.
+    settings.mode = 'bank';
+    expect((await engines.setup(id, ask(VORKATH))).result).toBe(inBankMode.result);
+    expect(buildSetup).toHaveBeenCalledTimes(2);
+  });
+
+  it('setup() takes the stored variant choice, and the default when the choice names no variant', async () => {
+    const chose = holding('mid', { manual: { variantChoice: { [VORKATH]: VORKATH_MELEE } } });
+    const choseGone = holding('mid', { manual: { variantChoice: { [VORKATH]: 'Vorkath/Strategies#g9' } } });
+
+    const stored = await world({ account: chose }).engines.setup(chose.id, ask(VORKATH));
+    const fallen = await world({ account: choseGone }).engines.setup(choseGone.id, ask(VORKATH));
+
+    expect(stored.chosen).toEqual({ variantId: VORKATH_MELEE, by: 'user' });
+    expect(stored.result).toMatchObject({ variantId: VORKATH_MELEE, variantReason: reason('VARIANT_USER') });
+    // The strip still marks the variant that would open without a choice.
+    expect(stored.variants.find((variant) => variant.isDefault).id).toBe(VORKATH_RANGED);
+    expect(fallen.chosen).toEqual({ variantId: VORKATH_RANGED, by: 'default' });
+    expect(fallen.result).toMatchObject({ variantId: VORKATH_RANGED, variantReason: { code: 'VARIANT_DEFAULT' } });
+  });
+
+  it('setup() says how the variant was chosen', async () => {
+    const { engines, id } = world();
+
+    const byDefault = await engines.setup(id, ask(VORKATH));
+    expect(byDefault.chosen).toEqual({ variantId: VORKATH_RANGED, by: 'default' });
+    expect(byDefault.result.variantReason).toMatchObject({ code: 'VARIANT_DEFAULT' });
+    // The default, asked for by its id, is still the default.
+    expect((await engines.setup(id, ask(VORKATH, VORKATH_RANGED))).chosen).toEqual({ variantId: VORKATH_RANGED, by: 'default' });
+
+    expect(await engines.chooseVariant(id, VORKATH, VORKATH_MELEE)).toBe(true);
+    const byUser = await engines.setup(id, ask(VORKATH));
+    expect(byUser.chosen).toEqual({ variantId: VORKATH_MELEE, by: 'user' });
+    expect(byUser.result.variantReason).toEqual(reason('VARIANT_USER'));
+    expect((await engines.setup(id, ask(VORKATH, VORKATH_MELEE))).chosen).toEqual({ variantId: VORKATH_MELEE, by: 'user' });
+
+    // Neither the stored choice nor the default: nothing says why it is shown.
+    const asked = await engines.setup(id, ask(VORKATH, VORKATH_EXAMPLE));
+    expect(asked.chosen).toEqual({ variantId: VORKATH_EXAMPLE, by: 'asked' });
+    expect(asked.result).toMatchObject({ variantId: VORKATH_EXAMPLE, variantReason: null });
+
+    // The default while another variant is the stored choice: it is not the one shown first.
+    const defaultAsked = await engines.setup(id, ask(VORKATH, VORKATH_RANGED));
+    expect(defaultAsked.chosen).toEqual({ variantId: VORKATH_RANGED, by: 'default' });
+    expect(defaultAsked.result.variantReason).toBeNull();
+
+    // A variant id the activity does not have is no request for a variant.
+    expect((await engines.setup(id, ask(VORKATH, 'Vorkath/Strategies#g9'))).chosen).toEqual({ variantId: VORKATH_MELEE, by: 'user' });
+  });
+
+  it('setup() with onTask true includes the Slayer helmet', async () => {
+    const { engines, id } = world({ account: holding('mid', { slayer: slayerTask(null) }) });
+
+    const off = await engines.setup(id, ask('boss:zulrah', ZULRAH_RANGED, false));
+    const on = await engines.setup(id, ask('boss:zulrah', ZULRAH_RANGED, true));
+
+    expect(off.result.context).toMatchObject({ onTask: false, taskName: null });
+    expect(off.result.slots.head.pick?.name).not.toBe('Slayer helmet (i)');
+    expect(off.result.slots.head.skipped[0].reason).toEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'none' }));
+    expect(on.result.context).toMatchObject({ onTask: true, taskName: 'Zulrah' });
+    expect(on.result.slots.head.pick).toMatchObject({ name: 'Slayer helmet (i)', wikiRow: 1, wikiTier: 1 });
+    expect(on.result.notes).toContainEqual(reason('ON_TASK', { task: 'Zulrah' }));
+
+    // The variant strip is that of the task as well: its figures are those of the setup shown.
+    const ranged = (view) => view.variants.find((variant) => variant.id === ZULRAH_RANGED);
+    expect(ranged(on).coverage).toBeGreaterThan(ranged(off).coverage);
+    expect(off.variants).toEqual(realSetups.summariseVariants(vi.mocked(buildSetup).mock.calls[0][0], vi.mocked(buildSetup).mock.calls[0][1]));
+    expect(on.variants).toEqual(realSetups.summariseVariants(vi.mocked(buildSetup).mock.calls[1][0], vi.mocked(buildSetup).mock.calls[1][1]));
+    // The list does not know the switch: it is the list of the account's own task.
+    expect(rowOf(await engines.bosses(id), 'zulrah').gear.coverage).toBe(off.variants.find((variant) => variant.isDefault).coverage);
+  });
+
+  it('setup() keeps the account\'s own task when it is on one for the boss', async () => {
+    const { engines, id } = world({ account: holding('mid', { slayer: slayerTask('Blue dragons') }) });
+
+    const own = await engines.setup(id, ask(VORKATH, VORKATH_MELEE, false));
+    const switched = await engines.setup(id, ask(VORKATH, VORKATH_MELEE, true));
+
+    // The task was matched through a Slayer category, which the switch would not know.
+    expect(own.result.context).toMatchObject({ onTask: true, taskName: 'Blue Dragons' });
+    expect(vi.mocked(buildSetup).mock.calls[0][1].taskCtx).toEqual({ onTask: true, taskName: 'Blue Dragons', category: 'Blue Dragons' });
+    expect(switched.result).toBe(own.result);
+    expect(buildSetup).toHaveBeenCalledTimes(1);
+  });
+
+  it('setup() for a boss without activity answers result null', async () => {
+    const { engines, id } = world({ account: holding('mid', { manual: { unusable: [ABYSSAL_WHIP] } }) });
+
+    const view = await engines.setup(id, ask('boss:bryophyta'));
+
+    expect(view).toEqual({
+      accountId: id,
+      activity: { id: 'boss:bryophyta', kind: 'boss', title: 'Bryophyta', pages: [] },
+      mode: 'bank',
+      variants: [],
+      chosen: null,
+      result: null,
+      extras: [],
+      unusable: [ABYSSAL_WHIP],
+      missing: [],
+    });
+    expect(buildSetup).not.toHaveBeenCalled();
+  });
+
+  it('setup() for an unknown activity answers null', async () => {
+    const { engines, id } = world();
+
+    expect(await engines.setup(id, ask('boss:nobody'))).toBeNull();
+    expect(await engines.setup(id, ask('slayer:vorkath'))).toBeNull();
+    expect(await engines.setup(id, ask('vorkath'))).toBeNull();
+    expect(await engines.setup(id, ask(null))).toBeNull();
+    expect(await engines.setup(id)).toBeNull();
+  });
+
+  it('setup() gives the inventories of the page that fit no gear table as extras', async () => {
+    const { engines, id, settings } = world();
+
+    const inBankMode = await engines.setup(id, ask('boss:yama'));
+    settings.mode = 'recommended';
+    const recommended = await engines.setup(id, ask('boss:yama'));
+
+    expect(inBankMode.extras).toHaveLength(1);
+    expect(inBankMode.extras[0]).toMatchObject({ source: 'wiki', annotated: true, why: null });
+    expect(inBankMode.extras[0].cells).toHaveLength(28);
+    expect(inBankMode.extras[0].cells.filter(Boolean).every((cell) => cell.status !== null)).toBe(true);
+    // Recommended replaces nothing.
+    expect(recommended.extras[0].cells.filter(Boolean).some((cell) => cell.status === 'substitute')).toBe(false);
+    expect((await engines.setup(id, ask('boss:yama'))).extras).toBe(recommended.extras);
+  });
+
+  it('setup() names the items the account marked as not usable', async () => {
+    const account = holding('mid', { manual: { unusable: [ABYSSAL_WHIP, 9185] } }); // the whip and the Rune crossbow
+    const { engines, id } = world({ account });
+
+    const view = await engines.setup(id, ask(VORKATH, VORKATH_RANGED));
+
+    expect(view.unusable).toEqual([ABYSSAL_WHIP, 9185]);
+    expect(view.unusable).not.toBe(account.manual.unusable);
+    expect(view.result.slots.weapon.pick?.name).not.toBe('Rune crossbow');
+  });
+
+  it('bosses() without gear-tables lists every boss with hasSetup false and names the missing datasets', async () => {
+    const { engines, id } = world({ without: ['gear-tables'] });
+
+    const view = await engines.bosses(id);
+
+    expect(view.missing).toEqual(['gear-tables']);
+    expect(view.dataAt).toMatchObject({ 'gear-tables': null, equipment: DATA_AT });
+    expect(view.rows).toHaveLength(BOSS_COUNT);
+    expect(view.errors).toBe(0);
+    expect(view.rows.filter((row) => row.hasSetup)).toEqual([]);
+    expect(view.rows.every((row) => row.gear === null && row.supplies.length === 0)).toBe(true);
+    // What the Boss page asks is still known.
+    expect(rowOf(view, 'vorkath').hard).toHaveLength(1);
+    expect(await engines.setup(id, ask(VORKATH))).toMatchObject({ result: null, variants: [], chosen: null, missing: ['gear-tables'] });
+    expect(parsePage).not.toHaveBeenCalled();
+  });
+
+  it('bosses() without equipment lists every boss with hasSetup false', async () => {
+    const { engines, id } = world({ without: ['equipment', 'aliases'] });
+
+    const view = await engines.bosses(id);
+
+    expect(view.missing).toEqual(['equipment', 'aliases']);
+    expect(view.rows).toHaveLength(BOSS_COUNT);
+    expect(view.rows.filter((row) => row.hasSetup)).toEqual([]);
+    expect(await engines.setup(id, ask(VORKATH))).toMatchObject({ result: null, missing: ['equipment', 'aliases'] });
+    expect(await engines.chooseVariant(id, VORKATH, VORKATH_MELEE)).toBe(false);
+  });
+
+  it('bosses() on a first start without a connection lists every boss as not known', async () => {
+    const { engines, id } = world({ without: ALL_DATASETS });
+
+    const view = await engines.bosses(id);
+
+    expect(view.missing).toEqual(LIST_DATASETS);
+    expect(Object.values(view.dataAt)).toEqual(LIST_DATASETS.map(() => null));
+    expect(view.rows).toHaveLength(BOSS_COUNT);
+    expect(view.errors).toBe(0);
+    expect(view.rows.every((row) => row.state === 'unknown' && !row.hasSetup && row.tier === null && row.guide === null)).toBe(true);
+    expect(await engines.setup(id, ask(VORKATH))).toMatchObject({ result: null, missing: [...LIST_DATASETS, 'prices'] });
+    expect(await engines.selfCheck(id)).toEqual([]);
+  });
+
+  it('without item-index the golden bosses still have setups', async () => {
+    const { engines, id } = world({ without: ['item-index'] });
+
+    const view = await engines.bosses(id);
+    const vorkath = await engines.setup(id, ask(VORKATH));
+
+    expect(sorted(view.rows.filter((row) => row.hasSetup).map((row) => row.key))).toEqual(GOLDEN_BOSSES);
+    expect(view.errors).toBe(0);
+    // Gear is known by its equipment name.
+    expect(rowOf(view, 'vorkath').gear).toMatchObject({ variantId: VORKATH_RANGED, weapon: { name: 'Rune crossbow' } });
+    expect(vorkath.result.slots.weapon.pick).toMatchObject({ name: 'Rune crossbow' });
+    expect(await engines.selfCheck(id)).toEqual([]);
+  });
+
+  it('without item-index no supply caution and no inventory status', async () => {
+    // A bank without food. With the item names at hand every boss that has a gear table says so.
+    const bare = fx.accountWith({ bank: [{ id: ABYSSAL_WHIP, qty: 1 }] });
+    const complete = await world({ account: bare }).engines.bosses(bare.id);
+    expect(sorted(complete.rows.filter(saysSupplyMissing).map((row) => row.key))).toEqual(GOLDEN_BOSSES);
+
+    for (const account of [holding('mid'), bare]) {
+      const { engines, id } = world({ account, without: ['item-index'] });
+      const list = await engines.bosses(id);
+      const view = await engines.setup(id, ask(VORKATH));
+
+      expect(list.missing).toEqual(['item-index']);
+      expect(list.rows).toHaveLength(BOSS_COUNT);
+      expect(list.rows.filter(saysSupplyMissing)).toEqual([]);
+      expect(list.rows.every((row) => row.supplies.length === 0)).toBe(true);
+      // No row is a caution because of supplies: every caution names a level or the weapon.
+      expect([...new Set(list.rows.flatMap((row) => row.cautions.map((entry) => entry.code)))].every((code) => ['STAT_SHORT', 'GEAR_GAP'].includes(code))).toBe(true);
+
+      expect(view.missing).toEqual(['item-index']);
+      expect(view.result.inventories).toHaveLength(1);
+      for (const inventory of view.result.inventories) {
+        expect(inventory).toMatchObject({ annotated: false, why: 'noItemIndex', lines: [] });
+        expect(inventory.cells.filter(Boolean).every((cell) => cell.status === null && cell.reason === null && cell.have === null && cell.need === null)).toBe(true);
+      }
+    }
+  });
+
+  it('without boss-pages every state is unknown', async () => {
+    const { engines, id } = world({ without: ['boss-pages'] });
+
+    const view = await engines.bosses(id);
+
+    expect(view.missing).toEqual(['boss-pages']);
+    expect(view.rows).toHaveLength(BOSS_COUNT);
+    expect(view.rows.every((row) => row.state === 'unknown' && row.stateReason.code === 'REQ_UNKNOWN' && row.hard.length === 0)).toBe(true);
+    // The setups do not hang on those two pages.
+    expect(sorted(view.rows.filter((row) => row.hasSetup).map((row) => row.key))).toEqual(GOLDEN_BOSSES);
+  });
+
+  it('without prices a setup shows no price, and the list is not held up', async () => {
+    const { engines, id } = world({ without: ['prices'], mode: 'recommended' });
+
+    const list = await engines.bosses(id);
+    const view = await engines.setup(id, ask(VORKATH));
+
+    expect(list.missing).toEqual([]);
+    expect(list.dataAt).not.toHaveProperty('prices');
+    expect(view.missing).toEqual(['prices']);
+    expect(altsOf(view.result).length).toBeGreaterThan(20);
+    expect(altsOf(view.result).filter((alt) => alt.price !== null)).toEqual([]);
+    // With prices the same setup has some.
+    const priced = world({ mode: 'recommended' });
+    expect(altsOf((await priced.engines.setup(priced.id, ask(VORKATH))).result).some((alt) => alt.price > 0)).toBe(true);
+  });
+
+  it('a boss whose row throws is left out and counted', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { engines, id } = world({ tables: tablesWithFaulty('vorkath') });
+
+    const view = await engines.bosses(id);
+
+    expect(view.rows).toHaveLength(BOSS_COUNT - 1);
+    expect(view.errors).toBe(1);
+    expect(rowOf(view, 'vorkath')).toBeUndefined();
+    expect(sorted(view.rows.filter((row) => row.hasSetup).map((row) => row.key))).toEqual(GOLDEN_BOSSES.filter((key) => key !== 'vorkath'));
+    // Said once, with the boss and the message.
+    expect(logged.mock.calls.map((args) => args.join(' '))).toEqual(['Could not build the boss row vorkath: planted fault']);
+    // The boss is not "no such activity": asking for its setup fails with the same message.
+    await expect(engines.setup(id, ask(VORKATH))).rejects.toThrow('vorkath: the row could not be built: planted fault');
+    expect(await engines.chooseVariant(id, VORKATH, VORKATH_MELEE)).toBe(false);
+  });
+
+  it('a boss whose readiness throws is left out and counted as well', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(summariseVariants).mockImplementation((ctx, call) => {
+      if (call.activity.id === 'boss:zulrah') throw new Error('planted fault');
+      return realSetups.summariseVariants(ctx, call);
+    });
+    const { engines, id } = world();
+
+    const view = await engines.bosses(id);
+
+    expect(view.rows).toHaveLength(BOSS_COUNT - 1);
+    expect(view.errors).toBe(1);
+    expect(rowOf(view, 'zulrah')).toBeUndefined();
+    expect(logged).toHaveBeenCalledExactlyOnceWith('Could not build the boss row zulrah:', 'planted fault');
+    expect(await engines.selfCheck(id)).toEqual(['zulrah: the row could not be built: planted fault']);
+    await expect(engines.setup(id, ask('boss:zulrah'))).rejects.toThrow('planted fault');
+  });
+
+  it('a table row that names no boss is counted, not dropped in silence', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const tables = fx.tables();
+    const rows = tables.bossKeys.rows.map((row, i) => (i === 2 ? { ...row, key: '' } : i === 5 ? null : row));
+    const { engines, id } = world({ tables: { ...tables, bossKeys: { ...tables.bossKeys, rows } } });
+
+    const view = await engines.bosses(id);
+
+    expect(view.rows).toHaveLength(BOSS_COUNT - 2);
+    expect(view.errors).toBe(2);
+    expect(await engines.selfCheck(id)).toEqual([
+      'row 3: the row could not be built: the table row names no boss',
+      'row 6: the row could not be built: the table row names no boss',
+    ]);
+    expect(logged).toHaveBeenCalledTimes(2);
+  });
+
+  it('selfCheck reports a boss whose row throws and a setup whose build throws', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const faulty = world({ tables: tablesWithFaulty('vorkath') });
+
+    expect(await faulty.engines.selfCheck(faulty.id)).toEqual(['vorkath: the row could not be built: planted fault']);
+
+    // One setup that cannot be built: it is named, and every other setup is still checked.
+    vi.mocked(buildSetup).mockReset();
+    vi.mocked(buildSetup).mockImplementation((ctx, call, mode) => {
+      if (call.variant.id === ZULRAH_RANGED && mode === 'recommended') throw new Error('planted fault');
+      return realSetups.buildSetup(ctx, call, mode);
+    });
+    const { engines, id } = world();
+
+    expect(await engines.selfCheck(id)).toEqual([`boss:zulrah ${ZULRAH_RANGED} recommended: the setup could not be built: planted fault`]);
+    // 20 + 3 × 7 + 5 + 5 + 6 + 5 + 3 + 14 + 9 = 88 variants on the eleven bosses, each in both modes.
+    expect(buildSetup).toHaveBeenCalledTimes(2 * 88);
+  });
+
+  it('selfCheck reports what checkSetup finds, with the activity, the variant and the mode', async () => {
+    // A setup that names an item the bank does not hold.
+    vi.mocked(buildSetup).mockImplementation((ctx, call, mode) => {
+      const result = realSetups.buildSetup(ctx, call, mode);
+      if (call.variant.id !== VORKATH_RANGED || mode !== 'bank') return result;
+      return { ...result, slots: { ...result.slots, ring: { ...result.slots.weapon, pick: { ...result.slots.weapon.pick, ownedId: 1 } } } };
+    });
+    const { engines, id } = world();
+
+    const lines = await engines.selfCheck(id);
+
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.every((line) => line.startsWith(`${VORKATH} ${VORKATH_RANGED} bank: `))).toBe(true);
+    expect(lines).toContain(`${VORKATH} ${VORKATH_RANGED} bank: ring: the picked id 1 is in no synced container`);
+  });
+
+  it('selfCheck names a setup that cannot be checked, and goes on', async () => {
+    vi.mocked(checkSetup).mockImplementation((result, ctx, call) => {
+      if (result.variantId === VORKATH_MELEE && result.mode === 'bank') throw new Error('planted fault');
+      return realSetups.checkSetup(result, ctx, call);
+    });
+    const { engines, id } = world();
+
+    expect(await engines.selfCheck(id)).toEqual([`${VORKATH} ${VORKATH_MELEE} bank: the setup could not be checked: planted fault`]);
+    expect(checkSetup).toHaveBeenCalledTimes(2 * 88);
+  });
+
+  it('selfCheck also builds the inventories that belong to no variant', async () => {
+    // Only such an inventory is annotated for a call without a variant.
+    vi.mocked(annotateInventory).mockImplementation((grid, ctx, call, options) => {
+      if (call.variant === null && options.mode === 'recommended') throw new Error('planted fault');
+      return realInventory.annotateInventory(grid, ctx, call, options);
+    });
+    const { engines, id, settings } = world();
+
+    // Of the eleven bosses only Yama's page has one.
+    expect(await engines.selfCheck(id)).toEqual(['boss:yama other setups recommended: the setup could not be built: planted fault']);
+    settings.mode = 'recommended';
+    await expect(engines.setup(id, ask('boss:yama'))).rejects.toThrow('planted fault');
+    settings.mode = 'bank';
+    expect((await engines.setup(id, ask('boss:yama'))).extras).toHaveLength(1);
+  });
+
+  it('setup() for an account without a bank section does not throw', async () => {
+    const account = fx.accountWith({ skills: levels({ ranged: 80 }) });
+    const { engines, id, settings } = world({ account });
+    const list = await engines.bosses(id);
+    let setups = 0;
+
+    expect(list.bank).toEqual({ known: false, at: null, source: null });
+    expect(list.rows).toHaveLength(BOSS_COUNT);
+    expect(list.rows.every((row) => row.gear === null && row.unknowns.some((entry) => entry.code === 'BANK_UNKNOWN'))).toBe(true);
+
+    for (const key of GOLDEN_BOSSES) {
+      const { variants } = await engines.setup(id, ask(`boss:${key}`));
+      for (const mode of MODES) {
+        settings.mode = mode;
+        for (const variant of variants) {
+          const view = await engines.setup(id, ask(`boss:${key}`, variant.id));
+          const where = `${key} ${variant.id} ${mode}`;
+          setups += 1;
+
+          // A variant id is a page title and a place on the page: far below what a channel takes.
+          expect(variant.id.length, where).toBeLessThanOrEqual(200);
+          expect(view.chosen.variantId, where).toBe(variant.id);
+          expect(view.result, where).toMatchObject({ variantId: variant.id, mode, variantReason: null, special: [] });
+          expect(view.result.context, where).toMatchObject({ bankKnown: false, bankAt: null, bankSource: null });
+          expect(view.result.blockers, where).toEqual(mode === 'bank' ? [reason('BANK_UNKNOWN')] : []);
+          if (mode === 'bank') expect(view.result.slots, where).toEqual({});
+          for (const inventory of [...view.result.inventories, ...view.extras]) {
+            expect(inventory, where).toMatchObject({ annotated: false, why: 'bankUnknown', lines: [] });
+          }
+        }
+      }
+    }
+    expect(setups).toBe(2 * 88);
+    expect(await engines.selfCheck(id)).toEqual([]);
+  });
+
+  it('chooseVariant merges into the stored map', async () => {
+    const account = holding('mid', { manual: { unusable: [ABYSSAL_WHIP], variantChoice: { 'boss:zulrah': ZULRAH_RANGED } } });
+    const { engines, store, id } = world({ account });
+
+    expect(await engines.chooseVariant(id, VORKATH, VORKATH_MELEE)).toBe(true);
+
+    expect(store.setManual.mock.calls).toEqual([[id, { variantChoice: { 'boss:zulrah': ZULRAH_RANGED, [VORKATH]: VORKATH_MELEE } }]]);
+    expect(store.get(id).manual).toMatchObject({ unusable: [ABYSSAL_WHIP], variantChoice: { 'boss:zulrah': ZULRAH_RANGED, [VORKATH]: VORKATH_MELEE } });
+    // A second choice builds on the first, and a choice that is stored already is not stored again.
+    expect(await engines.chooseVariant(id, VORKATH, VORKATH_EXAMPLE)).toBe(true);
+    expect(await engines.chooseVariant(id, VORKATH, VORKATH_EXAMPLE)).toBe(true);
+    expect(store.setManual).toHaveBeenCalledTimes(2);
+    expect(store.get(id).manual.variantChoice).toEqual({ 'boss:zulrah': ZULRAH_RANGED, [VORKATH]: VORKATH_EXAMPLE });
+    // The account object the store handed out before is left as it was.
+    expect(account.manual.variantChoice).toEqual({ 'boss:zulrah': ZULRAH_RANGED });
+  });
+
+  it('chooseVariant refuses a variant the activity does not have', async () => {
+    const { engines, store, id } = world();
+    const before = store.get(id);
+
+    expect(await engines.chooseVariant(id, VORKATH, 'Vorkath/Strategies#g9')).toBe(false);
+    expect(await engines.chooseVariant(id, VORKATH, ZULRAH_RANGED)).toBe(false);
+    expect(await engines.chooseVariant(id, 'boss:bryophyta', VORKATH_MELEE)).toBe(false);
+    expect(await engines.chooseVariant(id, 'boss:nobody', VORKATH_MELEE)).toBe(false);
+    expect(await engines.chooseVariant(id, VORKATH, null)).toBe(false);
+    expect(await engines.chooseVariant(id, null, VORKATH_MELEE)).toBe(false);
+
+    expect(store.setManual).not.toHaveBeenCalled();
+    expect(store.get(id)).toBe(before);
+  });
+
+  it.each(['early', 'mid', 'late', 'edge'])('selfCheck reports nothing for the four banks: %s', async (bankName) => {
+    const { engines, id } = world({ account: holding(bankName) });
+
+    expect(await engines.selfCheck(id)).toEqual([]);
+    expect((await engines.bosses(id)).errors).toBe(0);
+    expect(buildSetup).toHaveBeenCalledTimes(2 * 88);
+  });
+
+  it('selfCheck reports nothing for an account on a boss task and for one with a Quest Helper bank', async () => {
+    const onTask = world({ account: holding('late', { slayer: slayerTask('Boss', 'Zulrah'), inventory: [], equipment: [] }) });
+    const fileDated = world({ account: fx.accountWith({ bank: fx.bank('mid') }, { bankSource: 'questhelper' }) });
+
+    expect(await onTask.engines.selfCheck(onTask.id)).toEqual([]);
+    expect(await fileDated.engines.selfCheck(fileDated.id)).toEqual([]);
+  });
+
+  it('what bosses() and setup() return survives structuredClone unchanged', async () => {
+    const withBank = world({ account: holding('mid', { skills: levels({ ranged: 80, defence: 75 }), slayer: slayerTask('Blue dragons') }) });
+    const withoutBank = world({ account: fx.accountWith({ skills: levels({ ranged: 80 }) }) });
+    const views = [];
+
+    for (const { engines, id, settings } of [withBank, withoutBank]) {
+      views.push(await engines.bosses(id));
+      for (const mode of MODES) {
+        settings.mode = mode;
+        for (const asked of [ask(VORKATH), ask(VORKATH, VORKATH_EXAMPLE), ask('boss:zulrah', null, true), ask('boss:yama'), ask('boss:bryophyta')]) {
+          views.push(await engines.setup(id, asked));
+        }
+      }
+    }
+
+    expect(views).toHaveLength(2 * 11);
+    for (const view of views) {
+      // What crosses IPC is a structured clone; what is plain JSON also survives a file.
+      expect(structuredClone(view)).toStrictEqual(view);
+      expect(JSON.parse(JSON.stringify(view))).toStrictEqual(view);
+    }
+  });
+
+  it('warm() never rejects', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const store = fakeStore(holding('mid'));
+    const settings = { get: () => ({ ...DEFAULT_SETTINGS }) };
+    const broken = createEngines({
+      datasets: { get: async () => {
+        throw new Error('the cache folder is gone');
+      } },
+      store,
+      settings,
+      tables: fx.tables(),
+    });
+    const noTables = createEngines({ datasets: registry([]).datasets, store, settings, tables: null });
+
+    await expect(broken.warm()).resolves.toBeUndefined();
+    await expect(noTables.warm()).resolves.toBeUndefined();
+
+    expect(logged.mock.calls).toEqual([['Could not prepare the boss data:', 'the cache folder is gone']]);
+  });
+
+  it('warm() builds what the first list then needs', async () => {
+    const { engines, id } = world();
+
+    await engines.warm();
+    expect(built()).toEqual({ catalogue: BOSS_COUNT, pages: GOLDEN_BOSS_PAGES, summaries: 0, setups: 0 });
+
+    expect((await engines.bosses(id)).rows).toHaveLength(BOSS_COUNT);
+    expect(built()).toEqual(COLD_LIST);
+  });
+
+  it('bank() still gives the Bank view next to the boss list', async () => {
+    const { engines, id } = world();
+
+    await engines.bosses(id);
+    const view = await engines.bank(id);
+
+    expect(view.accountId).toBe(id);
+    expect(view.slots.map((entry) => entry.slot)).toEqual(SLOT_ORDER);
+  });
+});
+
+// The variant choice goes through the real account store, which checks a manual patch before
+// it keeps it.
+describe('engines with the account store', () => {
+  let dir;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), 'gearscape-engines-'));
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  async function stored() {
+    const store = createAccountStore(dir);
+    const { account } = await store.apply({ rsn: 'Test Main', mode: 'main', modeSource: 'exporter', sections: holding('mid').sections });
+    return { store, account };
+  }
+
+  it('chooseVariant stores the choice in the account, next to what is there', async () => {
+    const { store, account } = await stored();
+    await store.setManual(account.id, { unusable: [ABYSSAL_WHIP], variantChoice: { 'boss:zulrah': ZULRAH_RANGED } });
+    const { engines, id } = world({ account, store });
+
+    expect(await engines.chooseVariant(id, VORKATH, VORKATH_MELEE)).toBe(true);
+
+    expect(store.get(id).manual).toMatchObject({ unusable: [ABYSSAL_WHIP], variantChoice: { 'boss:zulrah': ZULRAH_RANGED, [VORKATH]: VORKATH_MELEE } });
+    expect((await engines.setup(id, ask(VORKATH))).chosen).toEqual({ variantId: VORKATH_MELEE, by: 'user' });
+    // And it is on disk: a store that reads the folder again has it.
+    const reread = createAccountStore(dir);
+    await reread.load();
+    expect(reread.get(id).manual.variantChoice).toEqual({ 'boss:zulrah': ZULRAH_RANGED, [VORKATH]: VORKATH_MELEE });
+  });
+
+  it('chooseVariant answers false when the store does not keep the choice', async () => {
+    const { store, account } = await stored();
+    // A map that is full: the store refuses one with a further entry as a whole.
+    const full = Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`slayer:category ${i}`, 'generic']));
+    await store.setManual(account.id, { variantChoice: full });
+    const { engines, id } = world({ account, store });
+    const before = store.get(id);
+
+    expect(await engines.chooseVariant(id, VORKATH, VORKATH_MELEE)).toBe(false);
+
+    expect(store.get(id)).toBe(before);
+    expect((await engines.setup(id, ask(VORKATH))).chosen).toEqual({ variantId: VORKATH_RANGED, by: 'default' });
   });
 });
