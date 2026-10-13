@@ -7,10 +7,14 @@ How the app looks and what in it moves, and the rules that keep both from gettin
 The look follows the logo: a near-black ground, steel greys, one warm gold accent and crisp geometric shapes. The avatars, the mark in front of the page title and the mark of an empty state are hexagons, as the frame of the logo is.
 
 - **Depth** comes from layered dark surfaces with borders of one pixel and a faint light from above on what is raised (`--sheen`, `--edge-light`). The edge of a card catches the accent at its upper left corner.
-- **Glow** belongs to the accent, in four places and no others: the bar of the active view in the navigation, the primary button, the position of a switch that is in effect (mode, inventory tab, order of the boss list, chosen wiki setup), and the item a setup picked for a slot.
+- **Glow** belongs to the accent, in three places and no others: the bar of the active view in the navigation, the primary button, and the position of a switch that is in effect (mode, inventory tab, order of the boss list, chosen wiki setup). Nothing glows behind a picture: the item icons are pixel art with hard outlines, and a light behind every one of them marked none.
+- **Only a control answers the pointer.** A button, a position of a switch, an entry of the navigation, a field and a wiki setup of a boss (which is a button) change under it. A row, a tile or a card that cannot be clicked stays as it is: one that rose under the pointer read as "click me", and nothing happened. The one exception is the tint of a row of a long table, which helps the eye across it.
 - **Regions** are parted by gradient hairlines, not by full-width borders.
-- **Type** is the system's own: `Segoe UI Variable`, then `Segoe UI`, then `system-ui`. Labels of sections are small, upper case, letter-spaced and muted. Counts, levels and prices use tabular digits, so they keep their width when they change.
+- **Type** is the system's own: `Segoe UI Variable`, then `Segoe UI`, then `system-ui`. Labels of sections are small, upper case, letter-spaced and muted. Counts, levels and prices use tabular digits, so they keep their width when they change. Nothing that is read is smaller than 11 px (`--text-min`).
+- **Text** has three grey levels under the primary cream: muted, secondary and primary. Muted is the dimmest that still reads (5 to 1 on a card); secondary stands a visible step above it (1.6 to 1 between the two).
 - **State** is never told by colour alone. The state of a boss is a dot and the word (a ring for "Not known"); a freshness chip has a dot that says whether its data is older than a day, next to the age in words; the status of a dataset is a dot and the word.
+- **The edge of a control** that is nothing but its edge, an empty check box or radio button, keeps 3 to 1 on every surface (`--line-control`). A field has the stronger of the two lines, and the lighter one under the pointer.
+- **Keyboard focus** is a ring of two pixels in the bright accent, two pixels clear of the element. A position of a switch that stands in a track has it inside itself: the track leaves three pixels around a position, so a ring outside lay on the position beside it.
 
 ## 2. Tokens
 
@@ -19,27 +23,31 @@ The look follows the logo: a near-black ground, steel greys, one warm gold accen
 | Group | Tokens |
 | --- | --- |
 | Surfaces | `--surface-frame`, `--surface-page`, `--surface-raised`, `--surface-card`, `--surface-sunken`, `--sheen`, `--edge-light` |
-| Lines | `--line`, `--line-strong`, `--line-faint`, `--hairline`, `--hairline-gold` |
+| Lines | `--line`, `--line-strong`, `--line-control`, `--line-faint`, `--hairline`, `--hairline-gold` |
 | Accent | `--accent`, `--accent-bright`, `--accent-soft`, `--accent-line`, `--accent-glow`, `--accent-glow-strong` |
 | States | `--state-ready`, `--state-caution`, `--state-locked`, `--state-unknown` |
 | Radii | `--radius-lg` (cards), `--radius` (rows, controls), `--radius-sm`, `--radius-xs` (tags, marks), `--radius-pill` |
 | Shadows | `--shadow-rest`, `--shadow-lift` |
-| Motion | `--dur-1` to `--dur-4` (120, 180, 240, 320 ms), `--ease-out`, `--ease-in-out`, `--ease-press`, and the stagger of a view that comes in (`--enter-*`) |
-| Type | `--font-ui`, `--font-display`, `--label-tracking` |
+| Motion | `--dur-1` to `--dur-4` (120, 180, 240, 320 ms), `--ease-out`, `--ease-in-out`, `--ease-press`, the stagger of a view that comes in (`--enter-*`), `--loading-delay` |
+| Type | `--font-ui`, `--font-display`, `--label-tracking`, `--text-min` |
+| Layout | `--gutter-top`, `--gutter-left`, `--gutter-right` (the room around the content), `--control-h`, `--bar-pad`, `--bar-gap`, `--bar-below` (a bar of controls above a list) |
 
-Three colours of the base palette are corrected there because text in them did not reach a contrast of 4.5 to 1: `--text-muted` (it was 2.3 to 1 on a card), `--text-secondary` (moved up a little so it stays apart from the muted text) and `--purple-light`. `test/renderer/theme.test.js` measures every text colour on every surface, also where the light from above lies on it, and the text of badges, notes and buttons on their own grounds.
+Three colours of the base palette are set anew there, for every view, because text in them did not reach a contrast of 4.5 to 1: `--text-muted` (it was 2.3 to 1 on a card), `--text-secondary` (moved up with it and a step further, so the two stay apart) and `--purple-light`. `theme.css` also draws every check box, radio button and select in the colours of the app. A view that is added later gets all of this without asking for it.
+
+`test/renderer/theme.test.js` measures every text colour on every surface, also where the light from above lies on it, the text of badges, notes and buttons on their own grounds, the edge of an empty check box, and that no font size ends up under 11 px.
 
 ## 3. What moves
 
-Only `opacity` and `transform` are ever animated: no property that moves the layout and no colour. What changes colour under the pointer changes at once, or is a layer of its own whose opacity changes. Durations are the four tokens, 120 to 320 ms. With "reduce motion" set in the system nothing moves and content simply appears.
+What moves is `opacity` and `transform`, and never a property that moves the layout. A control also fades its colours (text, ground, edge, glow) over 120 ms when the pointer or the focus changes them: colour moves nothing, and a colour that snaps reads harder than one that settles. Durations are the four tokens, 120 to 320 ms.
 
-- **A view comes in.** Its parts fade in and rise 8 px, one after the other; the rows of a list and the tiles of a grid follow inside it. The place of a part among its siblings is its turn, capped (`min(sibling-index() - 1, …)`), so the last part of a list of any length starts within 300 ms of the first.
-- **Under the pointer** a row or a tile rises one pixel and a layer with a lighter edge and a deeper shadow fades in. A card is too large to be lifted: its edge lights up.
-- **A press** moves a button down a pixel.
+- **A view comes in.** Its parts fade in and rise 8 px, one after the other; the rows of a list follow inside it. The place of a part among its siblings is its turn, capped (`min(sibling-index() - 1, …)`), so the last part of a list of any length starts within 300 ms of the first. The tiles of a grid and the rows of a setup come with the card they stand in, as a ripple of at most 100 ms that is over before the card below them is in: a view arrives from its top down.
+- **A press** moves a button down a pixel. A wiki setup of a boss rises a pixel under the pointer, and a layer with a lighter edge and a deeper shadow fades in.
 - **The active view** is marked by one bar that belongs to the navigation list and slides from the entry that was active to the one that is.
 - **A control that was just used** answers: the glow of a position that was chosen grows out of it and what it switched fades in below it; a slot row that was opened lets its details down. Closing a row is immediate: its details are no longer in the page, and nothing that is not there can be animated without animating the layout.
-- **While a view loads** it shows blocks in the place of its parts, with a light that runs over them. They stay out of sight for the first 150 ms, so a view that arrives at once is never preceded by a flash of them.
-- **An account that is online** has a dot with a ring that widens and fades. It is the one thing that moves without being asked.
+- **While a view loads** it shows blocks in the place of its parts, with a light that runs over them. They stay out of sight for the first 280 ms (`--loading-delay`), so a view that is merely not instant is never preceded by a flash of them.
+- **An account that is online** has a dot with a ring that widens and fades three times when the line appears or its number changes; after that the dot is still. The app stands beside a game: nothing in it moves for long without being asked, and the light on a loading block is the only loop.
+
+**Reduced motion.** Windows reports "reduce motion" whenever *Settings › Accessibility › Visual effects › Animation effects* is off, which many players switch off for speed and not because movement troubles them. So what is taken away is movement: nothing rises, slides, grows or is pressed, nothing comes in one after the other, and nothing loops. What only fades keeps doing so, briefly: a view that was gone to fades in as one piece, what a control switched fades in, and the colours of a control fade. The loading blocks keep their wait and are then simply there.
 
 ## 4. When a view may come in
 
@@ -54,17 +62,53 @@ The rule is one state machine, `createMotion` in `src/renderer/motion.js`, betwe
 
 `motion.css` declares every enter animation under `#content[data-enter]` and nowhere else. The control a click acted on is handled the same way with `data-acted`: it is set after the view a handler shows again is written, on the control that carries the same `data-` attributes as the one that was clicked, and never by a reload behind the scenes.
 
-Tests hold the rule in three places (`test/renderer/motion.test.js`): the state machine itself; the machine behind the real loader and writer, wired as `renderer/index.js` wires them (twenty reloads behind the scenes never mark the view; a patch right after a navigation takes the mark away); and the stylesheet (every `enter-…` animation stands under `#content[data-enter]`, every `acted-…` animation under `[data-acted]`, and the only others are the loading blocks and the online dot).
+Tests hold the rule in three places (`test/renderer/motion.test.js`): the state machine itself; the machine behind the real loader and writer, wired as `renderer/index.js` wires them (twenty reloads behind the scenes never mark the view; a patch right after a navigation takes the mark away); and the stylesheet (every `enter-…` animation stands under `#content[data-enter]`, every `acted-…` animation under `[data-acted]`, the only others are the loading blocks and the online dot, and only the light on a loading block loops).
 
 ## 5. Smoke runs
 
 The steps of a smoke run follow each other within a few milliseconds, faster than the screen is drawn. A view that was never drawn has asked for none of its pictures (they are loaded lazily, when a frame finds them near the viewport) and run none of its animations. While nothing in the page moved, the browser happened to draw a frame right after every write, and a run on the seeded profile always saw its item icons. With animations under way frames come at the pace of the screen, and the same run asked for anything between 0 and 58 pictures: it failed on "no item icon was asked for" by chance.
 
-So a smoke run counts a view as shown once the page has drawn it: `renderer/index.js` waits for the second frame after each navigation and after each reload a smoke step asks for (`createDrawn` in `motion.js`), or for 250 ms where no frame comes. A run on the seeded profile then asks for the same pictures every time. Nothing outside a smoke run waits for a frame.
+So a smoke run counts a view as shown once the page has drawn it. In a smoke run, and in no other, `renderer/index.js` holds the two calls of the loader that show a view, `navigate` and `reload`, until the second frame after them, or for 250 ms where no frame comes (`holdUntilDrawn` and `createDrawn` in `motion.js`). Every step of a smoke run ends in one of the two, so that one line makes each step wait; the steps themselves, the handler context and `smokeSteps` know nothing of it. A run on the seeded profile then asks for the same pictures every time.
 
 ## 6. Adding a view or a stylesheet
 
+**How a new view joins the look.** `theme.css` gives the look to the classes that exist; a class it has never heard of stays as flat as its own stylesheet makes it. A new view gets the look in one of two ways:
+
+- It is built from what is there: a `.stack` of `.card`s with `.card-header` and `.card-title`, `.stat-box`es in a `.stats-grid`, `.badge`s, `.chip`s, `.btn`, `.input-full`, `.note-box`, `.data-table`, the heading that runs out in a line (`.slot-title`), the rows of the boss list (`.boss-row` with `.boss-head` and `.boss-name`), the reason lines. Nothing more is needed, and this is the first choice.
+- It has classes of its own. A new raised surface (a row, a tile, a box inside the page or a card) is added to the list under "RAISED SURFACES" in `theme.css`; a new label of a section to the list under "SECTION LABELS"; a new track of a switch to the list under "SWITCHES AND TABS", with its inset focus ring.
+
+**How it joins the motion.**
+
 - A view that returns a `.stack` of cards comes in without doing anything.
 - A list whose rows should come in one by one, or a grid whose tiles should, is named in `motion.css` next to the ones that are there (`.boss-list`, `.gear-layout`, …). A list that is a direct part of the view's column is also named among those that do not come in as one piece.
-- A new stylesheet declares no `animation`, no `@keyframes` and no `transition` of its own: `motion.css` is the one file that animates, and a test fails for a transition it does not replace. New tokens go into the `:root` block of `theme.css`.
 - A control that should answer a click needs nothing but its `data-action`: the selector that finds it again is made from its `data-` attributes.
+
+**What a stylesheet may declare.** Tests hold these for every stylesheet in `src/renderer/styles`, also one that is added later:
+
+- No `animation` and no `@keyframes` outside `motion.css`. Animations start by themselves, and they are held to the two marks only while one file declares them all.
+- A `transition` names what it fades, and that is a colour (`color`, `background-color`, `border-color`, `box-shadow`), `opacity` or `transform`. A stylesheet of a view may fade the colours of its own controls. `transition: all`, a size or a position is refused, unless a rule for the same selector in a stylesheet that is loaded later answers it.
+- New tokens go into the `:root` block of `theme.css`, and every token there is in use.
+- No font size under 11 px; no `filter`; nothing remote.
+
+A bar of controls that should stay in sight above a list follows the bar of the boss list (`.boss-bar` in `boss-tools.css` and under "BOSSES" in `theme.css`): `position: sticky` with `top: calc(-1 * var(--gutter-top))`, an opaque ground from edge to edge of the content area, and `scroll-margin-top` on the list, which `ctx.patch(selector, markup, true)` reads to show a list that was written anew from its first row.
+
+## 7. Merge notes
+
+This branch (`ui/boss-search-and-motion`) is merged into a branch that keeps changing. What to know when the two meet:
+
+**What it changes in files that were there.** New files carry almost all of it (`theme.css`, `motion.css`, `boss-tools.css`, `motion.js`, `shortcuts.js`, `views/bossSearch.js` and their tests). In existing files:
+
+- `src/renderer/index.js`: the imports of `motion.js`, `shortcuts.js` and the two stylesheets (the stylesheets last); `createMotion`; one line in the writer (`motion.writing()` before `innerHTML`); `show`, `showLoading` and `showError` of the loader go through the machine; one line after the loader for smoke runs (`holdUntilDrawn`); `patch` takes a third argument; `focus` is new in the handler context; one line each in the click and the input listener; a second `keydown` listener for the search keys. `smokeSteps`, `start` and `navigate` are as they were.
+- `src/renderer/views/bosses.js`: `load()` and `smoke()` are as they were; the order and the search are added around them at the end of the file (`loadWithOrder`, `smokeWithSearch`), and the two new actions and the new input stand after the ones that were there. The list has a bar (`.boss-bar`) around the search, the order switch and the filters, whose own lines are unchanged. `shortRow` passes the ladder tier to `rowHead`. `bossRows`, `listView` and `render` take the order.
+- `src/renderer/frame.js`: `loadingState` returns blocks instead of a spinner. `src/renderer/styles/app.css`: the spinner is gone. `src/main/settings.js`: the setting `bossSort`.
+
+**What the tests no longer pin in `renderer/index.js`.** The source of that file is read for three things only: that `motion.writing()` stands before `innerHTML` in the writer, that each entry point of the machine is still called, and that `theme.css` and `motion.css` are its last two imports. Everything else is held by behaviour (the loader and the writer behind the machine) and by the smoke run. So these have to be kept by hand when the file is merged:
+
+- `motion.navigated()` is called in `showLoading`, before the loading state is written, and nowhere else.
+- Every view and every error is put on screen through `motion.arriving(...)`: `show` passes on `force`, `showError` passes nothing.
+- The loading state is written by a navigation only. A banner or any other element that is written outside `#content` is not the machine's business; one inside it is, and goes through the writer like everything else.
+- A step that is added to the smoke run needs no waiting of its own as long as it ends in `navigate()` or `ctx.reload()`.
+
+**The new views.** Dashboard and Slayer are added by the stage that follows. Built from the classes that are there they come out themed; their own classes (the task card, the rows of the ready bosses, the banner in `index.html`) need the lists of section 6. One pass over the two views after the merge is planned for that: the raised-surface and label lists, an enter list for the ready bosses, and the banner, which stands outside `#content` and needs the look of a note.
+
+**The order of the ready bosses on the Dashboard.** The plan says "in the order of the list". That is the order the main process sends the rows in (§13.4 of the Setup Advisor design: by state, then ladder tier from Easy to Grandmaster, then name), so the ready bosses stand easiest first. It is not the order of `bossSort`: that setting belongs to the list of the Bosses view, where the user chose it, and a short list of what to fight next reads best from the easiest up. Should the Dashboard follow the Bosses view after all, `sortRows(rows, bossSortOf(settings.bossSort))` of `views/bossSearch.js` gives that order.
