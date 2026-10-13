@@ -1,6 +1,7 @@
 // The loaders of the three datasets the boss list is built from: the pages "Boss" and
 // "Guide:Bossing Ladder", the money making guides and the Combat Achievement tasks. They run
 // against a fake wiki holding the fixtures, which are the whole pages and the whole buckets.
+// The two pages are checked by reading them with the parsers the app reads them with.
 import { describe, expect, it } from 'vitest';
 import { bucketUrl, pagesUrl } from '../../../src/main/wiki/api.js';
 import {
@@ -46,10 +47,12 @@ describe('boss-pages', () => {
   });
 
   it('a Boss page without its tables fails', async () => {
-    expect(await bossFailure({ boss: 'The list moved to another page.' })).toBe('oldschool.runescape.wiki: the page Boss has no list of bosses');
-    // The heading alone is not the list: the fixture page has 97 table rows, this one has 2.
-    expect(await bossFailure({ boss: '==List of bosses==\n{|\n|-\n|Vorkath\n|-\n|Zulrah\n|}' })).toBe(
-      'oldschool.runescape.wiki: the page Boss has 2 table rows, expected at least 40',
+    expect(await bossFailure({ boss: 'The list moved to another page.' })).toBe(
+      'oldschool.runescape.wiki: the page Boss has 0 rows that name a boss, expected at least 40',
+    );
+    // A table alone is not the list: the fixture page has 95 rows that name a boss, this one has 2.
+    expect(await bossFailure({ boss: '==List of bosses==\n{|\n|-\n|[[Vorkath]]\n|-\n|[[Zulrah]]\n|}' })).toBe(
+      'oldschool.runescape.wiki: the page Boss has 2 rows that name a boss, expected at least 40',
     );
     expect(await bossFailure({ boss: null })).toBe('oldschool.runescape.wiki has no text for the page Boss');
   });
@@ -73,6 +76,46 @@ describe('boss-pages', () => {
     const deeper = ladderWikitext().replace(/^== ([^=\n]*Easy tier) ==$/m, '=== $1 ===');
     expect(deeper).not.toBe(ladderWikitext());
     expect(await bossFailure({ ladder: deeper })).toBe('oldschool.runescape.wiki: the page Guide:Bossing Ladder has 5 tiers, expected at least 6');
+  });
+
+  it('a page the parsers cannot read fails the load', async () => {
+    // The Requirements column under another name: the rows are still there, their lines are not.
+    const renamed = bossWikitext().replaceAll('\n!Requirements\n', '\n!Needed\n');
+    expect(renamed).not.toBe(bossWikitext());
+    expect(await bossFailure({ boss: renamed })).toBe('oldschool.runescape.wiki: the page Boss has 0 rows with requirements, expected at least 30');
+
+    // The tables written as lists: no row at all.
+    const listed = bossWikitext().replaceAll('\n{|', '\n').replaceAll('\n|-', '\n*');
+    expect(await bossFailure({ boss: listed })).toBe('oldschool.runescape.wiki: the page Boss has 0 rows that name a boss, expected at least 40');
+
+    // The ladder cut off behind its Hard tier: three tiers.
+    const [upTo] = ladderWikitext().split(/^== [^=\n]*Elite tier ==$/m);
+    expect(upTo).not.toBe(ladderWikitext());
+    expect(await bossFailure({ ladder: upTo })).toBe('oldschool.runescape.wiki: the page Guide:Bossing Ladder has 3 tiers, expected at least 6');
+
+    // Six tiers, each with its first row only: 6 rows.
+    const firstRows = ladderWikitext().replace(/\n\{\|[\s\S]*?\n\|\}/g, (table) => `${table.split('\n|-').slice(0, 2).join('\n|-')}\n|}`);
+    expect(await bossFailure({ ladder: firstRows })).toBe('oldschool.runescape.wiki: the page Guide:Bossing Ladder has 6 rows, expected at least 50');
+  });
+
+  it('the limits decide what is too little', async () => {
+    const load = (limits) => loadBossPages(fakeWiki({ pages: bossPages() }).http, { previous: null }, { ...DEFAULT_LIMITS, ...limits });
+
+    // The fixture pages: 95 rows of the Boss page name a boss and 57 have requirement lines; the
+    // ladder has 71 rows in six tiers. Each limit passes at that figure and fails one above it.
+    await expect(load({ minBossRows: 95, minRequirementRows: 57, minLadderTiers: 6, minLadderRows: 71 })).resolves.toMatchObject({ boss: { revid: 15350001 } });
+    expect((await failure(load({ minBossRows: 96 }))).message).toBe('oldschool.runescape.wiki: the page Boss has 95 rows that name a boss, expected at least 96');
+    expect((await failure(load({ minRequirementRows: 58 }))).message).toBe('oldschool.runescape.wiki: the page Boss has 57 rows with requirements, expected at least 58');
+    expect((await failure(load({ minLadderTiers: 7 }))).message).toBe('oldschool.runescape.wiki: the page Guide:Bossing Ladder has 6 tiers, expected at least 7');
+    expect((await failure(load({ minLadderRows: 72 }))).message).toBe('oldschool.runescape.wiki: the page Guide:Bossing Ladder has 71 rows, expected at least 72');
+  });
+
+  it('a failed check is a WikiError of the kind invalid and repeats no text of the page', async () => {
+    const boss = '<script>alert(1)</script>\n{|\n|[[Evil <b>boss</b>]]\n|-\n|[[Its twin]]\n|}';
+    const error = await failure(loadBossPages(fakeWiki({ pages: bossPages({ boss }) }).http, { previous: null }));
+
+    expect(error).toMatchObject({ name: 'WikiError', kind: 'invalid' });
+    expect(error.message).toBe('oldschool.runescape.wiki: the page Boss has 2 rows that name a boss, expected at least 40');
   });
 });
 
@@ -168,8 +211,18 @@ describe('combat-achievements', () => {
 
 describe('boss sources', () => {
   it('DEFAULT_LIMITS are the ones of this plan', () => {
-    // 40 rows of the Boss page, six tiers of the ladder, 300 guides, 500 tasks.
-    expect(DEFAULT_LIMITS).toEqual({ pageSize: 5000, minBossRows: 40, minLadderTiers: 6, minGuides: 300, minTasks: 500 });
+    // 40 rows of the Boss page that name a boss and 30 with requirement lines, six tiers and 50
+    // rows of the ladder, 300 guides, 500 tasks.
+    expect(DEFAULT_LIMITS).toEqual({
+      pageSize: 5000,
+      minBossRows: 40,
+      minRequirementRows: 30,
+      minLadderTiers: 6,
+      minLadderRows: 50,
+      minGuides: 300,
+      minTasks: 500,
+    });
+    expect(Object.isFrozen(DEFAULT_LIMITS)).toBe(true);
   });
 
   it('page through a bucket that outgrew one request', async () => {

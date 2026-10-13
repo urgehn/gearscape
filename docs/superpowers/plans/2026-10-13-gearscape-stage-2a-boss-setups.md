@@ -114,7 +114,7 @@ Reviewers: these are deliberate. Each names the section it refines.
 | D5 | The list uses `summariseVariants()`, which runs the same slot walk as `buildSetup()` without collecting explanations. Full `SetupResult`s are built only by `setup.get`. | The list and the detail can then never disagree, and the list stays cheap. |
 | D6 | Step 3 of §8.3 (required and protective items) is not built in stage 2a, because `slayer-required-items.json` belongs to stage 3a (§19). No `REQUIRED`, `MISSING_REQUIRED`, `SKIP_TWO_HANDED`, `INV_REQUIRED` or `INV_AUTOFINISH` reason is emitted before 3a. | The table does not exist yet. The reason catalogue already contains the codes. |
 | D7 | The generic checklist (§10.5) is stage 3a (§19). A boss variant without a wiki inventory has `inventory: null` and the panel shows no inventory block. | §19. |
-| D8 | Combat-level lines of the `Boss` page that carry the footnote "Combat level requirements can be ignored by Slayer masters" are not hard requirements and are dropped by the parser. | The footnote says they are waived on request. A dropped line can never lock a boss wrongly. |
+| D8 | Combat-level lines of the `Boss` page that carry the footnote "Combat level requirements can be ignored by Slayer masters" are not hard requirements and are dropped by the parser. As built in task 13 (rule 6), a combat level with any footnote is dropped: six of the seven on the page carry that footnote; the seventh, the Alchemical Hydra's 75, carries a footnote that says which master assigns the task, and is dropped with them although it is that master's own requirement and is not waived (open point of task 13). | The footnote says they are waived on request. A dropped line can never lock a boss wrongly. |
 | D9 | A requirement line of the `Boss` page that the grammar of task 13 does not recognise becomes `{ t: 'manual', text }`, which evaluates to `unknown`. `boss-keys.json` may replace a boss's page-derived list with a curated `hardOverride`, with its source URL. | "Another player, or Pet rock and Rune thrownaxe, or 85 Agility" is not worth a parser. Unknown stays unknown unless a person decided. |
 | D10 | Quest names are matched without a curated alias table: case-insensitive, a leading "The " ignored, and a wanted name `X` also matches the one account quest named `X - …`. No match is `unknown`, never `unmet`. | "Desert Treasure II" on the wiki is "Desert Treasure II - The Fallen Empire" in the exporter. |
 | D11 | Grand Exchange set items in the bank count as their pieces (base §7). The pick then carries `WIKI_EQUIVALENT` with the set's name as `ownedName`. | The catalogue has no sentence for "unpack this set"; `WIKI_EQUIVALENT` states exactly what was found. |
@@ -173,7 +173,7 @@ These need the user's word. Each has a default that is safe without an answer; t
 | C | `src/shared/items/ownership.js` | Set expansion, variant class, `createOwnership()` with `find(ref)`, `poolComplete` and `counts`. |
 | C | `src/shared/requirements/evaluate.js` | The requirement model of base §9.1: `evaluateReq`, `describeReq`, quest and diary name matching. |
 | C | `src/shared/setup/reasons.js` | The reason catalogue of §9: `reason()`, `reasonSentence()`, `checkReason()`. |
-| C | `src/shared/setup/wikitext.js` | Comment stripping, balanced template scan, parameters, heading path, tabber position, plain text. |
+| C | `src/shared/setup/wikitext.js` | Comment stripping, balanced template scan, parameters, heading path, tabber position, the cut of a text into its top-level templates, links and words (`topLevel`, task 13), plain text. |
 | C | `src/shared/setup/gearCell.js` | Bucket gear-cell grammar (§5.1 steps 3–8) and footnotes (step 9). |
 | C | `src/shared/setup/invTemplates.js` | `{{Inventory}}`, `{{Rune pouch}}`, `{{Equipment}}`, `{{Loadout}}` (§5.2–5.5). |
 | C | `src/shared/setup/page.js` | Bucket-row normalisation, alignment (§5.1 steps 1–2), tabs and labels (§5.6), pairing (§5.7): `parsePage()`. |
@@ -188,8 +188,9 @@ These need the user's word. Each has a default that is safe without an answer; t
 | C | `src/shared/setup/context.js` | `createSetupContext()` and `reqContext()`: the per-account context and the requirement context every setup function shares. `refView()` and `namedId()`: a wiki name as every view model carries it, and the item the name itself names. |
 | C | `src/shared/setup/buildSetup.js` | `summariseVariants()`, `defaultVariantId()`, `readinessVariantId()`, `buildSetup()`, `checkSetup()` (§8.3 step 10, §18.3). |
 | C | `src/shared/bosses/monsters.js` | Normalises `infobox_monster` rows and cleans Slayer categories (§11.1). |
-| C | `src/shared/bosses/bossPage.js` | Parses the Requirements column of the page `Boss`. |
-| C | `src/shared/bosses/ladder.js` | Parses `Guide:Bossing Ladder`: tier, recommended levels, quest gates. |
+| C | `src/shared/bosses/wikiTable.js` | Reads the tables of a wiki page by column (`wikiTables`), for the two parsers below. Added in task 13. |
+| C | `src/shared/bosses/bossPage.js` | Parses the Requirements column of the page `Boss`; reads the icon template `{{SCP}}` (`scpOf`). |
+| C | `src/shared/bosses/ladder.js` | Parses `Guide:Bossing Ladder`: tier, recommended levels, quest gates; the order of the tiers (`LADDER_TIERS`). |
 | C | `src/shared/bosses/catalogue.js` | Joins `boss-keys.json` with the datasets into `BossEntry` rows (§13.1, §13.6, §13.7). |
 | C | `src/shared/bosses/onTask.js` | `bossOnTask()` (§11.4). |
 | C | `src/shared/bosses/readiness.js` | `buildReadiness()`, `sortReadiness()` (§13.2–13.5). |
@@ -760,6 +761,16 @@ export function plainText(wikitext)          // → links become their label (a 
                                              //   another site its label), templates and quote marks removed, tags removed
                                              //   (also what looks like a tag after decoding), entities decoded once, spaces
                                              //   collapsed. The result is text, never markup; '' for anything that is no text
+export function topLevel(text)               // → the text cut into what stands side by side in it, in order and without a gap
+// Added in task 13 (the two boss page parsers and the table reader match a cell by its pieces):
+//   { kind: 'template', start, end, source, name, named, positional }   name as written, '_' as ' ', trimmed ("SCP", "plink", "Plink")
+//   { kind: 'link', start, end, source, target, label }   [[target|label]]: target without a leading ':' and with '_' as ' ',
+//                                                          an #anchor kept; label as written, the target when the link has none
+//   { kind: 'file', start, end, source, target }           a picture ([[File:…]], [[Image:…]]), the links of its caption inside it
+//   { kind: 'text', start, end, source }                   everything between them
+// What stands inside a template or a link is part of that piece and no piece of its own. An opening that never closes is
+// text, and so are two braces that open no template name ("{{{plink|…}}" is "{" and a template). named and positional are
+// those of findTemplates(). [] for an empty text and for anything that is no text.
 ```
 
 ```js
@@ -1326,8 +1337,13 @@ export const DEFAULT_LIMITS   // { pageSize: 5000, minRows: 3000, minCategories:
 export async function loadMonsters(http, context, limits = DEFAULT_LIMITS)
 // src/main/wiki/bossSources.js
 export const BOSS_PAGE_TITLES // { boss: 'Boss', ladder: 'Guide:Bossing Ladder' }
-export const DEFAULT_LIMITS   // { pageSize: 5000, minBossRows: 40, minLadderTiers: 6, minGuides: 300, minTasks: 500 }
+export const DEFAULT_LIMITS   // { pageSize: 5000, minBossRows: 40, minRequirementRows: 30, minLadderTiers: 6, minLadderRows: 50,
+                              //   minGuides: 300, minTasks: 500 }
 export async function loadBossPages(http, context, limits = DEFAULT_LIMITS)
+// Since task 13 the two pages are checked by reading them with parseBossPage() and parseLadder(): the load fails
+// (WikiError 'invalid') when fewer than minBossRows rows of the Boss page name a boss, fewer than minRequirementRows
+// have requirement lines, the ladder rows stand in fewer than minLadderTiers tiers, or the ladder has fewer than
+// minLadderRows rows. The fixture pages give 95, 57, 6 and 71. The value itself is unchanged (the two wikitexts).
 export async function loadMoneyMaking(http, context, limits = DEFAULT_LIMITS)
 export async function loadCombatAchievements(http, context, limits = DEFAULT_LIMITS)
 ```
@@ -1379,18 +1395,51 @@ export const monsterVersion // (row) → string: the part of row.sub after the '
 ### 5.12 Boss catalogue and readiness (tasks 13 to 15)
 
 ```js
+// src/shared/bosses/wikiTable.js   (added in task 13: the table reader of the two parsers below)
+export function wikiTables(text)
+// → [{ start, headers: [string], rows: [[string]] }] for every {| … |} of the text, in order. start: where the
+// line of "{|" begins (for headingPathAt). headers and every row are indexed by column: a cell that spans columns
+// stands in each of them, a cell that spans rows in each of those rows, and a column without a cell holds ''.
+// A cell is its wikitext without attributes, trimmed; lines that start with neither a bar nor an exclamation
+// mark continue it. headers is the first row that has cells when it holds header cells only, else [].
+// A row separator opens a row also when no cell follows: a separator directly before the table end gives a row
+// []. Separators before the first cell open none. [] for a text without a table and for anything that is no text.
+// Not read: a table inside a table.
+
 // src/shared/bosses/bossPage.js
 export function parseBossPage(wikitext)
-// → [{ names: [string], section: string, lines: [string], hard: [Req] }]
+// → [{ names: [string], section: string, lines: [string], hard: [Req] }], one per row of every table, in page order
+// names: the link targets of the first cell (a picture is no link). [] for a row without cells: the page has two,
+//   the row separators that stand directly before a table end.
+// section: the headings above the table joined with " > " ("List of bosses > Instanced bosses").
+// lines: the lines of the Requirements cell as a reader sees them, as plain text: an item by its name, a level as
+//   "Ranged 70", footnotes removed, the joining word kept ("Rope (x2) or"). A line the wiki lists but `hard` drops
+//   (a waived combat level) is in it. [] for a cell that is empty or {{NA}} and in a table without the column.
+// hard: the requirements that all have to hold. Lines joined by "and" alone are entries of their own; lines joined
+//   by "or" are one { t: 'any', of } whose parts are single requirements or { t: 'all', of }.
 // Item requirements come as { t: 'item', anyOf: [], names } and a first-time item as
 // { t: 'any', of: [{ t: 'kc', boss: '$self', n: 1 }, item] }; the catalogue fills ids and the boss key.
 // Only tables that have a Requirements column yield rows with lines; other tables yield rows with lines [].
+// Every string is plain text. Never throws; [] for a text without a table and for anything that is no text.
+export function scpOf(piece)
+// piece: one piece of topLevel(). The icon template both pages write a level with: {{SCP|Ranged|70|link=yes}} and
+// {{SCP|Ranged|70+}} → { what: 'ranged', level: 70 }; the bare icon {{SCP|Quest}} → { what: 'quest', level: null };
+// null for any other piece. what is in lower case and is not checked to be a skill. ladder.js reads levels with it.
 
 // src/shared/bosses/ladder.js
+export const LADDER_TIERS   // ['Easy', 'Medium', 'Hard', 'Elite', 'Master', 'Grandmaster'], frozen: the order of §13.4
 export function parseLadder(wikitext)
 // → [{ tier: 'Easy'|'Medium'|'Hard'|'Elite'|'Master'|'Grandmaster', names: [string], label: string,
 //      levelGroups: [[[{ skill, level }]]],     blocks → alternatives → levels
 //      quests: [string] }]
+// One per row of every table that stands under a level-2 heading naming a tier, in page order.
+// names: what the {{Plink}}s and the plain links of the first cell name, in the order of the cell and as written
+//   ("Yama#Contracts", "Chambers of Xeric/Challenge Mode"). label: what the first Plink shows (`txt`), else the
+//   names joined with " & "; the words behind the last template or link are appended ("K'ril Tsutsaroth (Solo)",
+//   "God Wars Dungeon bosses (Teams)"). Two rows link to The Gauntlet and two to Tombs of Amascut; their labels differ.
+// levelGroups: every block is recommended and one alternative of a block is enough; skill is a SKILL_KEYS key and
+//   level is 1 to 99; [] for a row without a level. quests: link targets in full, each once.
+// Every string is plain text. Never throws; [] for a text without a table and for anything that is no text.
 
 // src/shared/bosses/onTask.js
 export function bossOnTask(entry, slayerValue)
@@ -2839,38 +2888,41 @@ With a hint, only rows the hint accepts compete when at least one does. `fillWea
 ### Task 13 — Boss page and Bossing Ladder parsers
 
 **Files**
-- Create: `src/shared/bosses/bossPage.js`, `src/shared/bosses/ladder.js`
-- Modify: `src/main/wiki/bossSources.js` (the `boss-pages` loader validates with the two parsers), `test/shared/setup/data.js` (adds `bossRows()`, `ladderRows()`)
-- Test: `test/shared/bosses/bossPage.test.js`, `test/shared/bosses/ladder.test.js`, `test/main/wiki/bossSources.test.js`
+- Create: `src/shared/bosses/bossPage.js`, `src/shared/bosses/ladder.js`, `src/shared/bosses/wikiTable.js` (the table reader both parsers stand on; not in the first plan)
+- Modify: `src/main/wiki/bossSources.js` (the `boss-pages` loader validates with the two parsers), `src/shared/setup/wikitext.js` (adds `topLevel`; not in the first plan), `test/shared/setup/data.js` (adds `bossRows()`, `ladderRows()`)
+- Test: `test/shared/bosses/bossPage.test.js`, `test/shared/bosses/ladder.test.js`, `test/shared/bosses/wikiTable.test.js`, `test/shared/setup/wikitext.test.js` (the `topLevel` cases), `test/main/wiki/bossSources.test.js`
 
 **Interfaces**
-- Consumes: `stripInert`, `findTemplates`, `plainText`, `headingPathAt` (task 6); `SKILLS` (`src/shared/skills.js`).
-- Produces: `parseBossPage`, `parseLadder` (contract 5.12).
+- Consumes: `stripInert`, `plainText`, `headingPathAt` (task 6); `SKILL_KEYS` (`src/shared/skills.js`).
+- Produces: `parseBossPage`, `scpOf`, `parseLadder`, `LADDER_TIERS`, `wikiTables` (contract 5.12); `topLevel` (contract 5.7).
+
+**Behaviour — tables (both pages)**
+0. `wikiTables(text)` reads every table. A cell is a template, a link, a picture or words standing side by side; `topLevel()` cuts a text into these pieces, and both parsers match a cell by its pieces instead of by a pattern over the raw text, so a bar, a line break or an "or" inside a template or a link separates nothing.
 
 **Behaviour — `Boss` page (§13.1, D8, D9)**
-1. Tables run from a line starting `{|` to a line starting `|}`. Header cells are the lines starting `!`; the first header spans two columns (name and picture), so a data row has one cell more than there are headers. Rows are separated by lines starting `|-`. A cell is a line starting `|`; following lines that start with neither `|` nor `!` continue it. A leading `style="…"|` is cut off a cell.
-2. A row's `names` are the link targets of its first cell (`[[Brutus]] &<br/>[[Demonic Brutus]]` gives two). `section` is the heading path joined with " > ".
-3. A table without a header "Requirements" gives rows with `lines: []` and `hard: []`.
-4. The requirements cell is split into lines at `<br>` in any spelling. Empty lines and `{{NA}}` are dropped.
-5. Each line ends with a connector or none: ", or" and "or" → `or`; "and" → `and`. The connector is cut off before the line is read.
+1. Tables run from a line starting `{|` to a line starting `|}`. Header cells are the lines starting `!`; the first header spans two columns (name and picture), so a data row has one cell more than there are headers. Rows are separated by lines starting `|-`. A cell is a line starting `|`; following lines that start with neither `|` nor `!` continue it. A leading `style="…"|` is cut off a cell. Made precise in task 13: cells are found by column, so `colspan` and `rowspan` are honoured (the first header stands above two columns; the two wardens of the Tombs of Amascut share one cell); several cells on one line (`a || b`, `A !! B`) are read; a caption line (`|+`) is no cell; a row separator opens a row also when no cell follows. Two separators of the page stand directly before a table end (behind Yama and behind Vardorvis), which is why the page has 97 rows of which 95 name a boss.
+2. A row's `names` are the link targets of its first cell (`[[Brutus]] &<br/>[[Demonic Brutus]]` gives two). `section` is the heading path joined with " > ". A picture is no link. A target is kept as written, an `#anchor` included.
+3. A table without a header "Requirements" gives rows with `lines: []` and `hard: []`. The header is compared as plain text without regard to case.
+4. The requirements cell is split into lines at `<br>` in any spelling (`</br>` too), outside templates and links. Empty lines (also a line of markup that shows a reader nothing and names nothing, such as `&nbsp;`), lines that hold a footnote alone, and `{{NA}}` are dropped. `lines` holds each remaining line as a reader sees it, as plain text: an item by its name (or its `txt`), a level as "Ranged 70", footnotes removed, the connector kept ("Rope (x2) or"). 57 rows of the page have lines.
+5. Each line ends with a connector or none: ", or" and "or" → `or`; "and" → `and`. The connector is cut off before the line is read. A connector is a whole word ("Full armor" ends with none). The same word at the start of a line ("or {{plink|Knife}}", or on a line of its own) joins that line to the line before; without this such a line would become a `manual` requirement of its own and the boss would ask for both. The page itself writes connectors at line ends only.
 6. A line becomes one requirement:
-   - `{{SCP|Quest}} [[Q]]` (the word in any case) → `{ t: 'quest', quest: Q, state: 'completed' }`; with "(partially)" after the link, `state: 'started'`. Several such on one line joined by "or" → `any`.
-   - `{{SCP|diary}} [[Page|Label]]` → `{ t: 'diary', area, tier }` with the tier from the label's first word (easy, medium, hard, elite) and the area from the link target without " Diary"; unreadable → `manual`.
-   - `{{SCP|Combat|N…}}` followed by a footnote → dropped (D8). Without a footnote → `{ t: 'combat', level: N }`.
-   - `{{SCP|<Skill>|N…}}` for a skill name → `{ t: 'skill', skill, level: N }`.
-   - `{{plink|X…}}` → `{ t: 'item', anyOf: [], names: [X] }`. "(x2)" is ignored. With "(first time only)" → `{ t: 'any', of: [{ t: 'kc', boss: '$self', n: 1 }, item] }`.
-   - `[[A]] or [[B]] Slayer task`, `[[A]] Slayer task` → `{ t: 'slayerTask', monsters: [A, B] }`.
-   - Anything else, including a line with a bracketed remark other than the three above → `{ t: 'manual', text }` with the line's plain text.
+   - `{{SCP|Quest}} [[Q]]` (the word in any case) → `{ t: 'quest', quest: Q, state: 'completed' }`; with "(partially)" after the link, `state: 'started'`. Several such on one line joined by "or" → `any`. Q is the link target, not its label.
+   - `{{SCP|diary}} [[Page|Label]]` → `{ t: 'diary', area, tier }` with the tier from the label's first word (easy, medium, hard, elite; in lower case) and the area from the link target without " Diary"; unreadable → `manual`.
+   - `{{SCP|Combat|N…}}` followed by a footnote → dropped (D8). Without a footnote → `{ t: 'combat', level: N }`. Any footnote counts (the Alchemical Hydra's says who assigns the task), written as `{{efn}}` or as a `<ref>` tag. N is 3 to 126.
+   - `{{SCP|<Skill>|N…}}` for a skill name → `{ t: 'skill', skill, level: N }`. N is 1 to 99, written `N` or `N+`; the template is the whole line.
+   - `{{plink|X…}}` → `{ t: 'item', anyOf: [], names: [X] }`. "(x2)" is ignored. With "(first time only)" → `{ t: 'any', of: [{ t: 'kc', boss: '$self', n: 1 }, item] }`. X is the first parameter (the page), not `txt` or `pic`: "Light source", "Slash weapon".
+   - `[[A]] or [[B]] Slayer task`, `[[A]] Slayer task` → `{ t: 'slayerTask', monsters: [A, B] }`. Any number of links, separated by "or" or a comma; the monsters are the link targets as written ("spider").
+   - Anything else, including a line with a bracketed remark other than the three above → `{ t: 'manual', text }` with the line's plain text. The text is the line as `lines` has it, without its connector; a template the grammar does not know is named with its parameters ("Coins 100000"), and a line that shows a reader nothing is named by what it is written with, so the text is never empty.
    Footnotes on other lines are removed before reading.
-7. Lines are combined with `and` binding tighter than `or`; a line without a connector ends its group. `hard` is the list of groups in order: a group of one line is that requirement, otherwise an `any` whose parts are single requirements or `all`s.
+7. Lines are combined with `and` binding tighter than `or`; a line without a connector ends its group. `hard` is the list of groups in order: a group of one line is that requirement, otherwise an `any` whose parts are single requirements or `all`s. Made precise in task 13: a group joined by "and" alone gives its lines as entries of their own (no `any` of one part, no `all` at the top, where everything has to hold anyway); the connector of the last line of a cell joins nothing; and a waived combat level that stands in a group falls away next to "and", while a way of an "or" group that consists of waived lines alone settles the group, which then asks for nothing (one way in can always be had by asking the Slayer master). No line of the page is such a case.
 
 **Behaviour — `Guide:Bossing Ladder` (§13.1)**
-8. A level-2 heading containing "tier" sets the tier: Easy, Medium, Hard, Elite, Master, Grandmaster. Rows of the tables under it belong to it.
-9. A row's `names` are the first positional parameter of every `{{Plink|…}}` in its first cell and every plain link target there. `label` is the first Plink's `txt` parameter, else the names joined with " & "; plain text after the last template (such as "(Solo)") is appended.
-10. The second cell is split into blocks at blank lines. In a block, the whole word "or" in any case, outside templates, separates alternatives. An alternative's levels are its `{{SCP|<Skill>|N}}` and `{{SCP|<Skill>|N+}}` entries for skill names. Alternatives and blocks without a level are dropped. `quests` are the link targets after each `{{SCP|Quest}}` in the cell.
+8. A level-2 heading containing "tier" sets the tier: Easy, Medium, Hard, Elite, Master, Grandmaster. Rows of the tables under it belong to it. The heading is read as plain text and must hold the word "tier" and the name of a tier as a whole word ("Grandmaster Tier" is not the Master tier). A table under a level-2 heading that names no tier, or under none, yields no rows; a deeper heading changes nothing.
+9. A row's `names` are the first positional parameter of every `{{Plink|…}}` in its first cell and every plain link target there. `label` is the first Plink's `txt` parameter, else the names joined with " & "; plain text after the last template (such as "(Solo)") is appended. Made precise in task 13: the names stand in the order of the cell and as written ("Yama#Contracts"); `{{Plinkp}}` (a picture alone) and a picture name nothing; the appended words are those behind the last template **or link** ("God Wars Dungeon bosses (Teams)", whose first cell holds a picture template, a plain link and words). A row without cells has `names: []` and `label: ''`.
+10. The second cell is split into blocks at blank lines. In a block, the whole word "or" in any case, outside templates, separates alternatives. An alternative's levels are its `{{SCP|<Skill>|N}}` and `{{SCP|<Skill>|N+}}` entries for skill names. Alternatives and blocks without a level are dropped. `quests` are the link targets after each `{{SCP|Quest}}` in the cell. Made precise in task 13: an "or" inside a link separates nothing either; a level is 1 to 99; a quest is the link that stands directly behind the icon (white space between), and each quest is listed once. Measured on the page: 230 levels, and Zalcano is the only row without one.
 
 **Behaviour — loader**
-11. `boss-pages` fails when `parseBossPage` gives fewer than 40 rows with a name or fewer than 30 rows with requirement lines, or when `parseLadder` gives fewer than six tiers or fewer than 50 rows. These replace the two text checks of task 8.
+11. `boss-pages` fails when `parseBossPage` gives fewer than 40 rows with a name or fewer than 30 rows with requirement lines, or when `parseLadder` gives fewer than six tiers or fewer than 50 rows. These replace the two text checks of task 8. The limits are `minBossRows`, `minRequirementRows`, `minLadderTiers`, `minLadderRows` of `DEFAULT_LIMITS`; the fixture pages give 95, 57, 6 and 71. A failure is a `WikiError` of kind `invalid` whose message holds the host, the page title and two counts ("oldschool.runescape.wiki: the page Boss has 0 rows with requirements, expected at least 30").
 
 **Tests to write first** (fixtures `boss.wiki.txt` and `ladder.wiki.txt`, whole pages)
 - `bossPage: reads 97 rows in 12 tables` — rows per table in page order: 25, 9, 14, 5, 3, 8, 5, 3, 6, 6, 6, 7.
@@ -2894,6 +2946,12 @@ With a hint, only rows the hint accepts compete when at least one does. `fillWea
 - `ladder: a quest link target is kept in full` — Duke Sucellus → `Desert Treasure II - The Fallen Empire`.
 - `ladder: a row without levels has no level groups` — Zalcano, quests `[Song of the Elves]`.
 - `boss-pages: a page the parsers cannot read fails the load`.
+
+Written in task 13 besides these: `wikiTables` (spans, attributes, cells on one line, captions, separators, every row of both pages has a cell for every column); `topLevel` (in `wikitext.test.js`); `bossPage: one line` and `bossPage: lines of one cell` (each branch of rules 4 to 7 on a one-row page); the counts 95 and 57; that only the Dagannoth Kings and Brutus hold a `manual` requirement; `ladder: labels the 71 rows`; `ladder: tiers` and `ladder: one row`; and for the loader each of the four limits at its figure and one above it.
+
+**Open points found in task 13.**
+- Rule 6 drops the Alchemical Hydra's combat level 75 with the six waived ones, because it carries a footnote too. That footnote says Konar is the only master who assigns Hydras; 75 is what Konar asks of every player and is not waived. Nothing is locked wrongly by the drop, but a requirement the wiki states is not shown. Keeping it would mean reading the footnote's words (`cellFootnotes` of task 6 resolves a footnote by its name), which makes the drop of the other six depend on the wiki's wording.
+- For tasks 14 and 15: the page's requirement items are named as the page links them, and two of those names are no single item ("Light source", "Slash weapon"). Eight ladder rows are no hiscores activity of their own (Barbarian Assault, God Wars Dungeon bosses (Teams), Demonic gorillas, Tormented Demon, Demonic Brutus, Yama's Contracts, Awakened Desert Treasure II Bosses, Grandmaster Combat Achievements). The ladder links one quest in lower case ("Ides of milk"); the name matching of task 2 finds "The Ides of Milk".
 
 **Acceptance.** The three checks.
 

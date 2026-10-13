@@ -1,6 +1,7 @@
 // Wikitext tools for the page and cell parsers (amendment section 5, opening and 5.6): removal
 // of the parts the wiki does not render, a balanced template scan with parameters, the heading
-// path and the tab a position lies in, and the reduction of markup to plain text.
+// path and the tab a position lies in, the cut of a text into the templates, links and words
+// that stand side by side in it, and the reduction of markup to plain text.
 //
 // stripInert() comes first. Every other function expects text that went through it, so a
 // template name inside a comment is never taken for a template.
@@ -21,13 +22,14 @@ function templateKey(name) {
 }
 
 // → the index after the '}}' that closes the '{{' at `start`, or -1 when it never closes.
-function closeOf(text, start) {
+// With '[' and ']' it is the ']]' that closes a '[['.
+function closeOf(text, start, open = '{', close = '}') {
   let depth = 0;
   for (let i = start; i < text.length - 1; i += 1) {
-    if (text[i] === '{' && text[i + 1] === '{') {
+    if (text[i] === open && text[i + 1] === open) {
       depth += 1;
       i += 1;
-    } else if (text[i] === '}' && text[i + 1] === '}') {
+    } else if (text[i] === close && text[i + 1] === close) {
       depth -= 1;
       i += 1;
       if (depth === 0) return i + 1;
@@ -99,6 +101,54 @@ export function findTemplates(text, names) {
     found.push({ name, start, end, source, ...readParameters(pieces) });
   }
   return found;
+}
+
+// A link as a piece of topLevel(): its target without a leading colon and with '_' as a space.
+// A picture is a piece of its own kind; it links to no page.
+function linkPiece(inner) {
+  const parts = splitTopLevel(inner);
+  const target = parts[0].replace(/[_\s]+/g, ' ').trim().replace(/^:\s*/, '');
+  if (/^(?:file|image)\s*:/i.test(target)) return { kind: 'file', target };
+  return { kind: 'link', target, label: (parts.length > 1 ? parts.at(-1).trim() : '') || target };
+}
+
+// → the text cut into what stands side by side in it, in order and without a gap:
+//   { kind: 'template', start, end, source, name, named, positional }   name as written, tidied
+//   { kind: 'link', start, end, source, target, label }                 [[target|label]], the label as written
+//   { kind: 'file', start, end, source, target }                        a picture, its caption inside
+//   { kind: 'text', start, end, source }                                everything between them
+// What stands inside a template or a link is part of that piece. An opening that never closes
+// is text. [] for an empty text and for anything that is no text.
+export function topLevel(text) {
+  const pieces = [];
+  if (typeof text !== 'string') return pieces;
+  let from = 0;
+  const textUpTo = (end) => {
+    if (end > from) pieces.push({ kind: 'text', start: from, end, source: text.slice(from, end) });
+  };
+
+  for (let start = 0; start < text.length - 1; start += 1) {
+    const template = text.startsWith('{{', start);
+    if (!template && !text.startsWith('[[', start)) continue;
+    // Two braces that open no template name ("{{{plink|…}}") are text; the next two may open one.
+    const head = template ? TEMPLATE_HEAD.exec(text.slice(start, start + 200)) : null;
+    const end = !template ? closeOf(text, start, '[', ']') : head ? closeOf(text, start) : -1;
+    if (end < 0) continue;
+
+    const source = text.slice(start, end);
+    textUpTo(start);
+    if (template) {
+      const [, ...parameters] = splitTopLevel(source.slice(2, -2));
+      pieces.push({ kind: 'template', start, end, source, name: head[1].replace(/[_\s]+/g, ' ').trim(), ...readParameters(parameters) });
+    } else {
+      const { kind, ...link } = linkPiece(source.slice(2, -2));
+      pieces.push({ kind, start, end, source, ...link });
+    }
+    from = end;
+    start = end - 1;
+  }
+  textUpTo(text.length);
+  return pieces;
 }
 
 const HEADING = /^(={2,6})[ \t]*(.+?)[ \t]*\1[ \t]*$/gm;

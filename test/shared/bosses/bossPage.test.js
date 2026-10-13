@@ -1,0 +1,394 @@
+// The Requirements column of the wiki page "Boss" (amendment 13.1): which rows the page has,
+// how a requirement line is read, and how "or" and "and" at the end of a line join lines.
+// Page cases run on test/fixtures/setup/boss.wiki.txt, the whole page.
+import { describe, expect, it } from 'vitest';
+import { parseBossPage, scpOf } from '../../../src/shared/bosses/bossPage.js';
+import { topLevel } from '../../../src/shared/setup/wikitext.js';
+import { bossRows } from '../setup/data.js';
+
+const skill = (name, level) => ({ t: 'skill', skill: name, level });
+const quest = (name, state = 'completed') => ({ t: 'quest', quest: name, state });
+const item = (name) => ({ t: 'item', anyOf: [], names: [name] });
+const firstTime = (name) => ({ t: 'any', of: [{ t: 'kc', boss: '$self', n: 1 }, item(name)] });
+const any = (...of) => ({ t: 'any', of });
+const all = (...of) => ({ t: 'all', of });
+const manual = (text) => ({ t: 'manual', text });
+const slayerTask = (...monsters) => ({ t: 'slayerTask', monsters });
+const diary = (area, tier) => ({ t: 'diary', area, tier });
+
+// The one row of the page that names a boss.
+function row(name) {
+  const rows = bossRows().filter((entry) => entry.names.includes(name));
+  if (rows.length !== 1) throw new Error(`${rows.length} rows of the Boss page name "${name}"`);
+  return rows[0];
+}
+const hard = (name) => row(name).hard;
+
+// A page with one table of one boss, whose requirements cell is written as given.
+const pageWith = (cell, header = 'Requirements') => [
+  '==List of bosses==',
+  '{| class="wikitable"',
+  '!colspan=2 |Boss',
+  `!${header}`,
+  '|-',
+  '|[[Test boss]]',
+  '|[[File:Test boss.png|center]]',
+  `|${cell}`,
+  '|}',
+].join('\n');
+const read = (cell) => parseBossPage(pageWith(cell))[0];
+const hardOf = (cell) => read(cell).hard;
+
+// Every requirement of a list, those inside `any` and `all` included.
+const flat = (reqs) => reqs.flatMap((req) => (req.t === 'any' || req.t === 'all' ? [req, ...flat(req.of)] : [req]));
+
+describe('bossPage', () => {
+  it('reads 97 rows in 12 tables', () => {
+    const rows = bossRows();
+    const sections = [...new Set(rows.map((entry) => entry.section))];
+
+    expect(rows).toHaveLength(97);
+    // Each table stands under a heading of its own.
+    expect(sections).toEqual([
+      'List of bosses > World bosses',
+      'List of bosses > World bosses > Wilderness bosses',
+      'List of bosses > Instanced bosses',
+      'List of bosses > Instanced bosses > The Forgotten Four',
+      'List of bosses > Instanced bosses > Sporadic bosses',
+      'List of bosses > Slayer bosses',
+      'List of bosses > Minigame bosses',
+      'List of bosses > Skilling bosses',
+      'List of bosses > Raids > Chambers of Xeric',
+      'List of bosses > Raids > Theatre of Blood',
+      'List of bosses > Raids > Tombs of Amascut',
+      'Event bosses',
+    ]);
+    expect(sections.map((section) => rows.filter((entry) => entry.section === section).length)).toEqual([25, 9, 14, 5, 3, 8, 5, 3, 6, 6, 6, 7]);
+    expect(Object.keys(rows[0])).toEqual(['names', 'section', 'lines', 'hard']);
+  });
+
+  it('a row separator directly before a table end gives a row that names nothing', () => {
+    const nameless = bossRows().filter((entry) => entry.names.length === 0);
+
+    // Behind Yama (the 14th row of the instanced bosses) and behind Vardorvis (the 5th of the Forgotten Four).
+    expect(nameless).toEqual([
+      { names: [], section: 'List of bosses > Instanced bosses', lines: [], hard: [] },
+      { names: [], section: 'List of bosses > Instanced bosses > The Forgotten Four', lines: [], hard: [] },
+    ]);
+    expect(bossRows()[47]).toBe(nameless[0]);
+    expect(bossRows()[52]).toBe(nameless[1]);
+  });
+
+  it('names are the link targets of the first cell', () => {
+    expect(bossRows().slice(0, 8).map((entry) => entry.names)).toEqual([
+      ['Ahrim the Blighted'], ['Karil the Tainted'], ['Dharok the Wretched'], ['Guthan the Infested'],
+      ['Torag the Corrupted'], ['Verac the Defiled'], ['Gemstone Crab'], ['Scurrius'],
+    ]);
+    // Two bosses in one row, joined by "&" over a line break or by "and".
+    expect(row("Calvar'ion").names).toEqual(["Calvar'ion", "Vet'ion"]);
+    expect(row('The Nightmare').names).toEqual(['The Nightmare', "Phosani's Nightmare"]);
+    expect(row('Santa Claus').names).toEqual(['Santa Claus', 'Anti-Santa']);
+    // The picture in the second cell names nobody.
+    expect(bossRows().flatMap((entry) => entry.names).filter((name) => /^(file|image):|\.png$/i.test(name))).toEqual([]);
+    // 95 rows name a boss and six of them name two: the three pairs of the Wilderness, Brutus,
+    // The Nightmare and the two Santas.
+    expect(bossRows().flatMap((entry) => entry.names)).toHaveLength(101);
+  });
+
+  it('tables without a Requirements column give no lines', () => {
+    const without = [
+      'List of bosses > World bosses > Wilderness bosses',
+      'List of bosses > Raids > Chambers of Xeric',
+      'List of bosses > Raids > Theatre of Blood',
+      'List of bosses > Raids > Tombs of Amascut',
+      'Event bosses',
+    ];
+
+    for (const name of ['Callisto', 'Chaos Fanatic', 'King Black Dragon', 'Great Olm', 'Verzik Vitur', "Elidinis' Warden", 'Durial321']) {
+      expect(row(name), name).toMatchObject({ lines: [], hard: [] });
+      expect(without, name).toContain(row(name).section);
+    }
+    // 9 + 6 + 6 + 6 + 7 rows stand in those five tables.
+    expect(bossRows().filter((entry) => without.includes(entry.section))).toHaveLength(34);
+    expect(bossRows().filter((entry) => without.includes(entry.section) && entry.lines.length + entry.hard.length > 0)).toEqual([]);
+  });
+
+  it('a quest', () => {
+    expect(hard('Vorkath')).toEqual([quest('Dragon Slayer II')]);
+    expect(hard('Zulrah')).toEqual([quest('Regicide')]);
+    // The icon template is also written {{SCP|quest}}.
+    expect(hard('Crystalline Hunllef')).toEqual([quest('Song of the Elves')]);
+    expect(hard('Duke Sucellus')).toEqual([quest('Desert Treasure II - The Fallen Empire')]);
+  });
+
+  it('levels and items', () => {
+    expect(hard("Kree'arra")).toEqual([skill('ranged', 70), item('Mith grapple')]);
+    expect(hard("K'ril Tsutsaroth")).toEqual([skill('hitpoints', 70)]);
+    expect(hard('Tempoross')).toEqual([skill('fishing', 35)]);
+    // The item is named by the page the picture links to, not by the picture.
+    expect(hard('Giant Mole')).toEqual([item('Light source'), item('Spade')]);
+  });
+
+  it('a styled cell and a first-time item', () => {
+    expect(row('Commander Zilyana')).toMatchObject({
+      lines: ['Agility 70', 'Rope (x2) (first time only)'],
+      hard: [skill('agility', 70), firstTime('Rope')],
+    });
+    expect(hard('Obor')).toEqual([firstTime('Giant key')]);
+    expect(hard('TzKal-Zuk')).toEqual([firstTime('Fire cape')]);
+  });
+
+  it('"or" chains', () => {
+    expect(hard('General Graardor')).toEqual([skill('strength', 70), any(item('Hammer'), item('Dragon warhammer'), item('Elder maul'))]);
+    expect(hard('Kalphite Queen')).toEqual([any(item('Rope'), diary('Desert', 'hard'))]);
+    expect(hard('Sarachnis')).toEqual([any(item('Slash weapon'), item('Knife'), item('Aranea boots'))]);
+  });
+
+  it('"and" binds tighter than "or"', () => {
+    const expected = [any(manual('Another player'), all(item('Pet rock'), item('Rune thrownaxe')), skill('agility', 85))];
+
+    expect(row('Dagannoth Rex')).toMatchObject({
+      lines: ['Another player, or', 'Pet rock and', 'Rune thrownaxe, or', 'Agility 85'],
+      hard: expected,
+    });
+    expect(hard('Dagannoth Supreme')).toEqual(expected);
+    expect(hard('Dagannoth Prime')).toEqual(expected);
+  });
+
+  it('a combat level with the waiver footnote is dropped', () => {
+    expect(hard('Abyssal Sire')).toEqual([
+      skill('slayer', 85),
+      any(quest('Enter the Abyss'), quest('Fairytale II - Cure a Queen', 'started')),
+      slayerTask('Abyssal demon', 'Abyssal Sire'),
+    ]);
+    // The line is still one of the lines the wiki lists; its footnote and that of the quest are not.
+    expect(row('Abyssal Sire').lines).toEqual([
+      'Slayer 85',
+      'Combat 85',
+      'Enter the Abyss or Fairytale II - Cure a Queen (partially)',
+      'Abyssal demon or Abyssal Sire Slayer task',
+    ]);
+    // Seven Slayer bosses carry a combat level, each with a footnote: none is a requirement.
+    expect(bossRows().filter((entry) => entry.lines.some((line) => /^Combat \d+$/.test(line)))).toHaveLength(7);
+    expect(flat(bossRows().flatMap((entry) => entry.hard)).filter((req) => req.t === 'combat')).toEqual([]);
+  });
+
+  it('Slayer bosses', () => {
+    expect(hard('Kraken')).toEqual([skill('slayer', 87), skill('magic', 50), slayerTask('Cave kraken', 'Kraken')]);
+    expect(hard('Grotesque Guardians')).toEqual([
+      skill('slayer', 75),
+      quest('Priest in Peril'),
+      firstTime('Brittle key'),
+      slayerTask('Gargoyle', 'Grotesque Guardians'),
+    ]);
+    expect(hard('Shellbane gryphon')).toEqual([skill('slayer', 51), quest('Troubled Tortugans'), slayerTask('Gryphon')]);
+    // The monsters are named as the page writes them, "spider" in lower case.
+    expect(hard('Araxxor')).toEqual([skill('slayer', 92), quest('Priest in Peril'), slayerTask('Araxyte', 'spider')]);
+    // Its combat level carries another footnote (who assigns the task); it is dropped all the same.
+    expect(hard('Alchemical Hydra')).toEqual([skill('slayer', 95), slayerTask('Hydra', 'Alchemical Hydra')]);
+  });
+
+  it('an unknown remark is manual', () => {
+    expect(row('Brutus').names).toEqual(['Brutus', 'Demonic Brutus']);
+    expect(hard('Brutus')).toEqual([quest('The Ides of Milk'), manual('Desert Treasure II (demonic)')]);
+  });
+
+  it('{{NA}} means none', () => {
+    for (const name of ['Scurrius', 'Corporeal Beast', 'Royal Titans', 'TzTok-Jad']) expect(row(name), name).toMatchObject({ lines: [], hard: [] });
+  });
+
+  it('a footnote on another line is removed before reading', () => {
+    expect(row('Hespori')).toMatchObject({ lines: ['Hespori seed', 'Farming 65'], hard: [item('Hespori seed'), skill('farming', 65)] });
+  });
+
+  it('counts 95 rows with a name and 57 with requirement lines', () => {
+    const rows = bossRows();
+    const withColumn = rows.filter((entry) => !/Wilderness|Raids|Event/.test(entry.section));
+
+    // 97 rows, two of them the separators before a table end.
+    expect(rows.filter((entry) => entry.names.length > 0)).toHaveLength(95);
+    // The seven tables with the column hold 25 + 14 + 5 + 3 + 8 + 5 + 3 = 63 rows. Without lines
+    // are the two nameless rows and the four whose cell is {{NA}}: Scurrius, Corporeal Beast,
+    // Royal Titans and TzTok-Jad. 63 - 6 = 57.
+    expect(withColumn).toHaveLength(63);
+    expect(rows.filter((entry) => entry.lines.length > 0)).toHaveLength(57);
+    expect(withColumn.filter((entry) => entry.lines.length === 0).map((entry) => entry.names[0] ?? null)).toEqual([
+      'Scurrius', 'Corporeal Beast', 'Royal Titans', null, null, 'TzTok-Jad',
+    ]);
+  });
+
+  it('only the Dagannoth Kings and Brutus hold a requirement the grammar cannot read', () => {
+    const manuals = bossRows().filter((entry) => flat(entry.hard).some((req) => req.t === 'manual'));
+
+    expect(manuals.map((entry) => entry.names[0])).toEqual(['Dagannoth Supreme', 'Dagannoth Rex', 'Dagannoth Prime', 'Brutus']);
+    expect(new Set(flat(bossRows().flatMap((entry) => entry.hard)).map((req) => req.t))).toEqual(
+      new Set(['quest', 'item', 'any', 'manual', 'all', 'skill', 'diary', 'kc', 'slayerTask']),
+    );
+  });
+
+  it('no string of a row holds markup', () => {
+    const strings = (value) => (typeof value === 'string' ? [value] : value !== null && typeof value === 'object' ? Object.values(value).flatMap(strings) : []);
+    const all97 = strings(bossRows());
+
+    expect(all97.length).toBeGreaterThan(400);
+    expect(all97.filter((text) => /\[\[|\]\]|\{\{|\}\}|<|\n/.test(text) || text !== text.trim() || text === '')).toEqual([]);
+    // A section joins its headings with " > "; no other string holds that sign.
+    expect(all97.filter((text) => text.includes('>')).every((text) => text.startsWith('List of bosses > '))).toBe(true);
+  });
+
+  it('reads the same rows twice, and none for a text without a table or for no text', () => {
+    expect(parseBossPage(pageWith('{{plink|Spade}}'))).toEqual(parseBossPage(pageWith('{{plink|Spade}}')));
+    expect(read('{{plink|Spade}}')).toEqual({ names: ['Test boss'], section: 'List of bosses', lines: ['Spade'], hard: [item('Spade')] });
+    expect(['', 'The list moved to another page.', undefined, null, 7].map(parseBossPage)).toEqual([[], [], [], [], []]);
+  });
+});
+
+describe('bossPage: one line', () => {
+  it('a combat level without a footnote is a requirement, with one it is not', () => {
+    expect(hardOf('{{SCP|Combat|75|link=yes}}')).toEqual([{ t: 'combat', level: 75 }]);
+    expect(hardOf('{{SCP|Combat|75|link=yes}}{{efn|name=ignore-combat}}')).toEqual([]);
+    expect(hardOf('{{SCP|Combat|75}}<ref>Can be ignored.</ref>')).toEqual([]);
+    expect(hardOf('{{SCP|Combat|75}}<ref name="ignore" />')).toEqual([]);
+    expect(read('{{SCP|Combat|75}}<ref>Can be ignored.</ref>').lines).toEqual(['Combat 75']);
+  });
+
+  it('a level is a whole number, with or without "+"', () => {
+    expect(hardOf('{{SCP|Agility|70+}}')).toEqual([skill('agility', 70)]);
+    expect(hardOf('{{SCP|Runecraft|1}}')).toEqual([skill('runecraft', 1)]);
+    // Not a level, not a skill, or more than the level on the line.
+    expect(hardOf('{{SCP|Agility|high}}')).toEqual([manual('SCP Agility high')]);
+    expect(hardOf('{{SCP|Total|1500}}')).toEqual([manual('Total 1500')]);
+    expect(hardOf('{{SCP|Magic|35}} for [[Wind Bolt]]')).toEqual([manual('Magic 35 for Wind Bolt')]);
+  });
+
+  it('a quest started far enough, and a quest with any other remark', () => {
+    expect(hardOf('{{SCP|Quest}} [[Fairytale II - Cure a Queen|Fairytale II]] (partially)')).toEqual([quest('Fairytale II - Cure a Queen', 'started')]);
+    expect(hardOf('{{SCP|Quest}} [[A]] or {{SCP|Quest}} [[B]] or {{SCP|Quest}} [[C]] (partially)')).toEqual([
+      any(quest('A'), quest('B'), quest('C', 'started')),
+    ]);
+    expect(hardOf('{{SCP|Quest}} [[A]] (after the cutscene)')).toEqual([manual('A (after the cutscene)')]);
+    // One of the two is no quest line, so the line is not read as two.
+    expect(hardOf('{{SCP|Quest}} [[A]] or 50 [[quest points]]')).toEqual([manual('A or 50 quest points')]);
+  });
+
+  it('a diary is read from the label, else it is manual', () => {
+    expect(hardOf('{{SCP|diary}} [[Kourend & Kebos Diary|Elite Kourend & Kebos Diary]]')).toEqual([diary('Kourend & Kebos', 'elite')]);
+    expect(hardOf('{{SCP|Diary}} [[Wilderness Diary|medium Wilderness Diary]]')).toEqual([diary('Wilderness', 'medium')]);
+    // No label, so no tier in front.
+    expect(hardOf('{{SCP|diary}} [[Wilderness Hard Diary]]')).toEqual([manual('Wilderness Hard Diary')]);
+    expect(hardOf('{{SCP|diary}} [[Desert Diary|Hard Desert Diary]] (for the shortcut)')).toEqual([manual('Hard Desert Diary (for the shortcut)')]);
+  });
+
+  it('an item takes "(x2)" and "(first time only)" and no other remark', () => {
+    expect(hardOf('{{plink|Rope}} (x2)')).toEqual([item('Rope')]);
+    expect(hardOf('{{Plink|Rope|pic=Rope (x2)|txt=Ropes}}')).toEqual([item('Rope')]);
+    expect(hardOf('{{plink|Rope}} (first time only) (x2)')).toEqual([firstTime('Rope')]);
+    expect(hardOf("{{plink|Slepey tablet}} (Phosani's only)")).toEqual([manual("Slepey tablet (Phosani's only)")]);
+    expect(hardOf('{{plink|Rope}} or {{plink|Knife}}')).toEqual([manual('Rope or Knife')]);
+  });
+
+  it('a Slayer task names one monster or several', () => {
+    expect(hardOf('[[Gryphon]] Slayer task')).toEqual([slayerTask('Gryphon')]);
+    expect(hardOf('[[Hellhound|Hellhounds]], [[Cerberus]] or [[Boss Slayer|boss]] slayer task')).toEqual([slayerTask('Hellhound', 'Cerberus', 'Boss Slayer')]);
+    expect(hardOf('[[Gryphon]] Slayer task (from [[Steve]])')).toEqual([manual('Gryphon Slayer task (from Steve)')]);
+    expect(hardOf('A Slayer task')).toEqual([manual('A Slayer task')]);
+  });
+
+  it('anything else is manual, in the words a reader sees', () => {
+    expect(hardOf('Level 3 [[Agility]] shortcut')).toEqual([manual('Level 3 Agility shortcut')]);
+    expect(hardOf('{{Coins|100000}}')).toEqual([manual('Coins 100000')]);
+    // A line that shows a reader nothing still asks for something: it is named by what it is written with.
+    expect(hardOf('{{SCP|Quest}}')).toEqual([manual('SCP Quest')]);
+    expect(hardOf('<script>alert(1)</script> [[x|<b>y</b>]]')).toEqual([manual('alert(1) y')]);
+  });
+
+  it('what is in a comment is not read', () => {
+    expect(hardOf('{{plink|Spade}}<!-- <br/>{{plink|Old key}} -->')).toEqual([item('Spade')]);
+  });
+});
+
+describe('bossPage: lines of one cell', () => {
+  it('a line break is written in several ways', () => {
+    expect(hardOf('{{plink|A}}<br>{{plink|B}}<BR />{{plink|C}}<br/>{{plink|D}}<br clear="all">{{plink|E}}</br>{{plink|F}}')).toEqual(
+      ['A', 'B', 'C', 'D', 'E', 'F'].map(item),
+    );
+  });
+
+  it('a line break inside a footnote cuts no line', () => {
+    expect(read('{{plink|A}}{{efn|One line.<br/>Another.}}<br/>{{plink|B}}')).toMatchObject({ lines: ['A', 'B'], hard: [item('A'), item('B')] });
+  });
+
+  it('empty lines and footnotes alone are no lines', () => {
+    expect(read('<br/> <br/>{{efn|A remark.}}<br/>{{plink|A}}<br/>')).toMatchObject({ lines: ['A'], hard: [item('A')] });
+    // Markup that shows a reader nothing is an empty line as well, also next to a joining word.
+    expect(read("&nbsp;<br/><small></small><br/>{{plink|A}}<br/>'''' or<br/>{{plink|B}}")).toMatchObject({
+      lines: ['A', 'or', 'B'],
+      hard: [any(item('A'), item('B'))],
+    });
+    expect(read('')).toMatchObject({ lines: [], hard: [] });
+    expect(read('{{NA}}{{efn|Nothing is needed.}}')).toMatchObject({ lines: [], hard: [] });
+  });
+
+  it('lines joined by "and" alone are requirements of their own', () => {
+    expect(hardOf('{{plink|A}} and<br/>{{plink|B}}, and<br/>{{SCP|Agility|70}}')).toEqual([item('A'), item('B'), skill('agility', 70)]);
+  });
+
+  it('a group ends with the first line that joins nothing', () => {
+    expect(hardOf('{{plink|A}} or<br/>{{plink|B}}<br/>{{plink|C}} OR<br/>{{plink|D}} and<br/>{{plink|E}}')).toEqual([
+      any(item('A'), item('B')),
+      any(item('C'), all(item('D'), item('E'))),
+    ]);
+  });
+
+  it('a word at the end of the last line joins nothing', () => {
+    expect(hardOf('{{plink|A}} or')).toEqual([item('A')]);
+    expect(hardOf('{{plink|A}} or<br/>{{plink|B}} or<br/>')).toEqual([any(item('A'), item('B'))]);
+  });
+
+  it('a word that only ends like one joins nothing', () => {
+    expect(hardOf('Full armor<br/>{{plink|A}}')).toEqual([manual('Full armor'), item('A')]);
+    expect(hardOf('A helping hand<br/>{{plink|A}}')).toEqual([manual('A helping hand'), item('A')]);
+  });
+
+  it('a joining word at the start of a line joins it to the line before', () => {
+    expect(read('{{plink|A}}<br/>or {{plink|B}}<br/>Or, {{SCP|Agility|70}}')).toMatchObject({
+      lines: ['A', 'or B', 'Or, Agility 70'],
+      hard: [any(item('A'), item('B'), skill('agility', 70))],
+    });
+    expect(hardOf('{{plink|A}}<br/>and {{plink|B}}<br/>or{{plink|C}}')).toEqual([any(all(item('A'), item('B')), item('C'))]);
+    // On a line of its own, and written at the end of one line and at the start of the next.
+    expect(read('{{plink|A}}<br/>or<br/>{{plink|B}}')).toMatchObject({ lines: ['A', 'or', 'B'], hard: [any(item('A'), item('B'))] });
+    expect(hardOf('{{plink|A}} or<br/>or {{plink|B}}')).toEqual([any(item('A'), item('B'))]);
+    // The first line has no line before it, and "Orb" is no joining word.
+    expect(hardOf('or {{plink|A}}')).toEqual([item('A')]);
+    expect(hardOf('{{plink|A}}<br/>Orb of light')).toEqual([item('A'), manual('Orb of light')]);
+  });
+
+  it('a way that asks for nothing settles its group', () => {
+    // The combat level can be waived, so either way in asks for nothing that could lock the boss.
+    expect(hardOf('{{SCP|Combat|60}}{{efn|name=ignore-combat}} or<br/>{{plink|A}}')).toEqual([]);
+    // Next to "and" the waived line just falls away.
+    expect(hardOf('{{SCP|Combat|60}}{{efn|name=ignore-combat}} and<br/>{{plink|A}} or<br/>{{plink|B}}')).toEqual([any(item('A'), item('B'))]);
+  });
+
+  it('the Requirements column is found by its header, however that is written', () => {
+    expect(parseBossPage(pageWith('{{plink|A}}', " '''requirements''' "))[0].hard).toEqual([item('A')]);
+    expect(parseBossPage(pageWith('{{plink|A}}', 'Collection log'))[0]).toMatchObject({ lines: [], hard: [] });
+  });
+});
+
+describe('scpOf', () => {
+  const of = (text) => scpOf(topLevel(text)[0]);
+
+  it('reads what the icon stands for and the level behind it', () => {
+    expect(of('{{SCP|Ranged|70|link=yes}}')).toEqual({ what: 'ranged', level: 70 });
+    expect(of('{{SCP|Slayer|87+}}')).toEqual({ what: 'slayer', level: 87 });
+    expect(of('{{SCP|Quest}}')).toEqual({ what: 'quest', level: null });
+    expect(of('{{SCP|Magic|link=yes}}')).toEqual({ what: 'magic', level: null });
+    expect(of('{{SCP|Agility|1,000}}')).toEqual({ what: 'agility', level: null });
+  });
+
+  it('is null for anything else', () => {
+    expect([of('{{plink|Rope}}'), of('[[Ranged]]'), of('Ranged 70'), scpOf(undefined), scpOf(null)]).toEqual([null, null, null, null, null]);
+  });
+});

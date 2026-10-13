@@ -2,13 +2,24 @@
 // (base spec 6): the wikitext of the pages "Boss" and "Guide:Bossing Ladder", the gp per hour
 // of the money making guides, and the Combat Achievement tasks. Each is one request today.
 
+import { parseBossPage } from '../../shared/bosses/bossPage.js';
+import { parseLadder } from '../../shared/bosses/ladder.js';
 import { WIKI_HOST, WikiError, bucketAll, bucketSelect, fetchPages } from './api.js';
 
 export const BOSS_PAGE_TITLES = Object.freeze({ boss: 'Boss', ladder: 'Guide:Bossing Ladder' });
 
-// The live Boss page has 97 table rows and the ladder six tiers; the buckets hold 642 guides
-// and 655 tasks. Far fewer means a page that changed shape or a broken answer.
-export const DEFAULT_LIMITS = Object.freeze({ pageSize: 5000, minBossRows: 40, minLadderTiers: 6, minGuides: 300, minTasks: 500 });
+// The live Boss page has 95 rows that name a boss, 57 of them with requirement lines, and the
+// ladder 71 rows in six tiers; the buckets hold 642 guides and 655 tasks. Far fewer means a
+// page that changed shape or a broken answer.
+export const DEFAULT_LIMITS = Object.freeze({
+  pageSize: 5000,
+  minBossRows: 40,
+  minRequirementRows: 30,
+  minLadderTiers: 6,
+  minLadderRows: 50,
+  minGuides: 300,
+  minTasks: 500,
+});
 
 const GUIDES = bucketSelect('money_making_guide', ['page_name', 'value']);
 const TASKS = bucketSelect('combat_achievement', ['name', 'tier', 'monster', 'id']);
@@ -16,18 +27,20 @@ const TASKS = bucketSelect('combat_achievement', ['name', 'tier', 'monster', 'id
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
-// Whether the two texts still look like the pages the parsers were written for.
+// Whether the two texts are still pages the parsers can read: each is read with the parser
+// the app reads it with, and what comes out is counted. The messages hold counts only.
 function checkBossPages({ boss, ladder }, limits) {
-  if (!/^==\s*List of bosses\s*==\s*$/m.test(boss)) throw new WikiError(`${WIKI_HOST}: the page ${BOSS_PAGE_TITLES.boss} has no list of bosses`);
-  const rows = boss.split('\n|-').length - 1;
-  if (rows < limits.minBossRows) {
-    throw new WikiError(`${WIKI_HOST}: the page ${BOSS_PAGE_TITLES.boss} has ${rows} table rows, expected at least ${limits.minBossRows}`);
-  }
-  // A heading of the second level whose text names a tier.
-  const tiers = [...ladder.matchAll(/^==[^=\n][^\n]*==[ \t]*$/gm)].filter(([heading]) => /tier/i.test(heading)).length;
-  if (tiers < limits.minLadderTiers) {
-    throw new WikiError(`${WIKI_HOST}: the page ${BOSS_PAGE_TITLES.ladder} has ${tiers} tiers, expected at least ${limits.minLadderTiers}`);
-  }
+  const need = (page, count, what, least) => {
+    if (count < least) throw new WikiError(`${WIKI_HOST}: the page ${page} has ${count} ${what}, expected at least ${least}`);
+  };
+
+  const bossRows = parseBossPage(boss);
+  need(BOSS_PAGE_TITLES.boss, bossRows.filter((row) => row.names.length > 0).length, 'rows that name a boss', limits.minBossRows);
+  need(BOSS_PAGE_TITLES.boss, bossRows.filter((row) => row.lines.length > 0).length, 'rows with requirements', limits.minRequirementRows);
+
+  const ladderRows = parseLadder(ladder);
+  need(BOSS_PAGE_TITLES.ladder, new Set(ladderRows.map((row) => row.tier)).size, 'tiers', limits.minLadderTiers);
+  need(BOSS_PAGE_TITLES.ladder, ladderRows.length, 'rows', limits.minLadderRows);
 }
 
 // → { boss: { revid, timestamp, content }, ladder: { revid, timestamp, content } }

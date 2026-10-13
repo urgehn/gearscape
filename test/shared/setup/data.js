@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SECTION_SOURCES, applyPartial, emptyAccount } from '../../../src/shared/account.js';
+import { parseBossPage } from '../../../src/shared/bosses/bossPage.js';
+import { parseLadder } from '../../../src/shared/bosses/ladder.js';
 import { monsterVersion, normaliseMonsterRows } from '../../../src/shared/bosses/monsters.js';
 import { createOwnership, resolveItemSets } from '../../../src/shared/items/ownership.js';
 import { buildWikiItemIndex, normaliseItemRows, resolveGroups, resolveName } from '../../../src/shared/items/wikiIndex.js';
@@ -111,6 +113,9 @@ export const rawLatest = () => fixture('latest.json');
 export const rawMonsterRows = () => fixture('monster-rows.json');
 export const bossWikitext = () => wikitext('boss.wiki.txt');
 export const ladderWikitext = () => wikitext('ladder.wiki.txt');
+// The rows the two parsers read from those pages: 97 of the page "Boss", 71 of the ladder.
+export const bossRows = () => once('boss rows', () => deepFreeze(parseBossPage(bossWikitext())));
+export const ladderRows = () => once('ladder rows', () => deepFreeze(parseLadder(ladderWikitext())));
 export const rawMoneyMaking = () => fixture('money-making.json');
 export const rawCombatAchievements = () => fixture('combat-achievements.json');
 export const questNames = () => fixture('quests.json');

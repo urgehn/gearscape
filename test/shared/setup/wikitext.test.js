@@ -1,8 +1,9 @@
 // The wikitext tools the page and cell parsers stand on: what the wiki does not render is
 // removed, templates are found by a balanced scan, a position knows its headings and its tab,
-// and markup is reduced to the text a reader sees.
+// a text is cut into the templates, links and words that stand side by side in it, and markup
+// is reduced to the text a reader sees.
 import { describe, expect, it } from 'vitest';
-import { findTemplates, headingPathAt, plainText, stripInert, tabAt } from '../../../src/shared/setup/wikitext.js';
+import { findTemplates, headingPathAt, plainText, stripInert, tabAt, topLevel } from '../../../src/shared/setup/wikitext.js';
 import { GOLDEN, rawPage } from './data.js';
 
 describe('wikitext', () => {
@@ -247,5 +248,72 @@ describe('plainText', () => {
 
   it('gives an empty text for anything that is no text', () => {
     expect([undefined, null, 7, ['a']].map(plainText)).toEqual(['', '', '', '']);
+  });
+});
+
+describe('topLevel', () => {
+  const kinds = (text) => topLevel(text).map((piece) => piece.kind);
+
+  it('cuts a text into templates, links and the text between them', () => {
+    const text = 'a {{plink|Rope|pic=Rope (x2)}} or [[Desert Diary|Hard Desert Diary]] b';
+
+    expect(topLevel(text)).toEqual([
+      { kind: 'text', start: 0, end: 2, source: 'a ' },
+      { kind: 'template', start: 2, end: 30, source: '{{plink|Rope|pic=Rope (x2)}}', name: 'plink', named: { pic: 'Rope (x2)' }, positional: ['Rope'] },
+      { kind: 'text', start: 30, end: 34, source: ' or ' },
+      { kind: 'link', start: 34, end: 68, source: '[[Desert Diary|Hard Desert Diary]]', target: 'Desert Diary', label: 'Hard Desert Diary' },
+      { kind: 'text', start: 68, end: 70, source: ' b' },
+    ]);
+  });
+
+  it('the pieces cover the text without a gap', () => {
+    for (const title of GOLDEN) {
+      const content = stripInert(rawPage(title).content);
+      const pieces = topLevel(content);
+
+      expect(pieces.map((piece) => piece.source).join(''), title).toBe(content);
+      expect(pieces.every((piece) => content.slice(piece.start, piece.end) === piece.source), title).toBe(true);
+    }
+  });
+
+  it('a link without a label is labelled by its target, and an underscore is a space', () => {
+    expect(topLevel('[[Gemstone_Crab]]')).toEqual([
+      { kind: 'link', start: 0, end: 17, source: '[[Gemstone_Crab]]', target: 'Gemstone Crab', label: 'Gemstone Crab' },
+    ]);
+    expect(topLevel('[[:Category:Bosses|]]')[0]).toMatchObject({ target: 'Category:Bosses', label: 'Category:Bosses' });
+    expect(topLevel('[[Yama#Contracts|the contracts]]')[0]).toMatchObject({ target: 'Yama#Contracts', label: 'the contracts' });
+  });
+
+  it('a picture is a piece of its own kind, with the links of its caption inside it', () => {
+    const pieces = topLevel('[[File:Culinaromancer.png|thumb|right|The [[Culinaromancer]]|150px]] [[Image:Y.png]] [[Dragonfire]]');
+
+    expect(pieces.map((piece) => [piece.kind, piece.target ?? null])).toEqual([
+      ['file', 'File:Culinaromancer.png'], ['text', null], ['file', 'Image:Y.png'], ['text', null], ['link', 'Dragonfire'],
+    ]);
+    expect(Object.keys(pieces[0])).toEqual(['kind', 'start', 'end', 'source', 'target']);
+  });
+
+  it('what stands inside a template or a link is no piece of its own', () => {
+    expect(kinds('{{efn|The [[ring of 3rd age]] is listed {{plink|x}} elsewhere.}}')).toEqual(['template']);
+    expect(kinds('[[A|{{b}} c]]')).toEqual(['link']);
+    // The bar of the inner link separates no parameter of the template.
+    expect(topLevel('{{efn|see [[A|B]]|name=x}}')[0]).toMatchObject({ positional: ['see [[A|B]]'], named: { name: 'x' } });
+  });
+
+  it('a template name is given as written, tidied', () => {
+    expect(topLevel('{{ Rune_pouch |Fire rune}}{{SCP|Quest}}{{NA}}').map((piece) => piece.name)).toEqual(['Rune pouch', 'SCP', 'NA']);
+  });
+
+  it('an opening that never closes is text', () => {
+    expect(topLevel('a {{b [[c')).toEqual([{ kind: 'text', start: 0, end: 9, source: 'a {{b [[c' }]);
+    expect(kinds('a [[b {{c}} d')).toEqual(['text', 'template', 'text']);
+    // One brace too many, as on a real page: the template behind it is still read.
+    expect(topLevel('{{{plink|Guardian boots}} left').map((piece) => [piece.kind, piece.source])).toEqual([
+      ['text', '{'], ['template', '{{plink|Guardian boots}}'], ['text', ' left'],
+    ]);
+  });
+
+  it('gives no piece for an empty text and for anything that is no text', () => {
+    expect(['', undefined, null, 7, ['a']].map(topLevel)).toEqual([[], [], [], [], []]);
   });
 });
