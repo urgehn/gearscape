@@ -1149,6 +1149,91 @@ describe('engines', () => {
     expect(buildSetup).toHaveBeenCalledTimes(1);
   });
 
+  // The task context the list built a boss with: what bossOnTask() answered for it.
+  const taskCtxOf = (activityId) => vi.mocked(summariseVariants).mock.calls.find(([, call]) => call.activity.id === activityId)[1].taskCtx;
+
+  it('engines: the boss list judges a boss on task when the task reaches it through an alias', async () => {
+    // A row the alias table does not have, typed for this test: "frost wyrms" are Blue Dragons.
+    const shipped = fx.tables();
+    const row = { task: 'frost wyrms', category: 'Blue Dragons', basis: 'monsterCategory', source: 'https://oldschool.runescape.wiki/w/Test_page' };
+    const doctored = { ...shipped, slayerTaskAliases: { ...shipped.slayerTaskAliases, categories: [...shipped.slayerTaskAliases.categories, row] } };
+    const frostWyrms = () => holding('mid', { slayer: slayerTask('Frost wyrms') });
+
+    const aliased = world({ account: frostWyrms(), tables: doctored });
+    const viaAlias = rowOf(await aliased.engines.bosses(aliased.id), 'vorkath');
+    expect(taskCtxOf(VORKATH)).toEqual({ onTask: true, taskName: 'Blue Dragons', category: 'Blue Dragons' });
+    // A boss whose rows carry no such category is on another task, under the name the account holds.
+    expect(taskCtxOf('boss:zulrah')).toEqual({ onTask: false, taskName: 'Frost wyrms', category: null });
+    // The setup behind the row wears what only works on task: the "Melee" table lists the
+    // helmet in its first row.
+    const onTask = await aliased.engines.setup(aliased.id, ask(VORKATH, VORKATH_MELEE));
+    expect(onTask.result.context).toMatchObject({ onTask: true, taskName: 'Blue Dragons' });
+    expect(onTask.result.slots.head.pick).toMatchObject({ name: 'Slayer helmet (i)', wikiRow: 1 });
+
+    // The row is the one of an account whose task is named Blue dragons.
+    vi.mocked(summariseVariants).mockClear();
+    const named = world({ account: holding('mid', { slayer: slayerTask('Blue dragons') }) });
+    expect(viaAlias).toEqual(rowOf(await named.engines.bosses(named.id), 'vorkath'));
+
+    // With the shipped table the name matches nothing, and the helmet is passed over.
+    vi.mocked(summariseVariants).mockClear();
+    const plain = world({ account: frostWyrms() });
+    await plain.engines.bosses(plain.id);
+    expect(taskCtxOf(VORKATH)).toEqual({ onTask: false, taskName: 'Frost wyrms', category: null });
+    const offTask = await plain.engines.setup(plain.id, ask(VORKATH, VORKATH_MELEE));
+    expect(offTask.result.context).toMatchObject({ onTask: false, taskName: 'Frost wyrms' });
+    expect(offTask.result.slots.head.pick?.name).not.toBe('Slayer helmet (i)');
+    expect(offTask.result.slots.head.skipped.map((entry) => entry.ref.wikiName)).toContain('Slayer helmet (i)');
+    const melee = (view) => view.variants.find((variant) => variant.id === VORKATH_MELEE);
+    // The strip of variants counts the helmet as well: the same table fits the bank better on task.
+    expect(melee(onTask).coverage).toBeGreaterThan(melee(offTask).coverage);
+  });
+
+  it('engines: the shipped alias table and the boss table reach the task of every boss', async () => {
+    // "Kalphites" is the game's name of the category Kalphite; no boss of the fixtures with a
+    // setup carries it, so every boss built here is on another task, under the game's name.
+    const kalphites = world({ account: holding('mid', { slayer: slayerTask('Kalphites') }) });
+    await kalphites.engines.bosses(kalphites.id);
+    expect(taskCtxOf(VORKATH)).toEqual({ onTask: false, taskName: 'Kalphites', category: null });
+
+    // The exporter's boss task and RuneLite's are one task.
+    for (const section of [slayerTask('Boss', 'Dagannoth Kings'), slayerTask('Dagannoth Kings')]) {
+      vi.mocked(summariseVariants).mockClear();
+      const kings = world({ account: holding('mid', { slayer: section }) });
+      await kings.engines.bosses(kings.id);
+      for (const key of ['dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme']) {
+        expect(taskCtxOf(`boss:${key}`), key).toMatchObject({ onTask: true, category: null });
+      }
+      expect(taskCtxOf(VORKATH)).toEqual({ onTask: false, taskName: 'Dagannoth Kings', category: null });
+    }
+  });
+
+  it('engines: a boss name beside another task does not put that boss on task', async () => {
+    // The exporter can leave the boss of an earlier boss task in its file.
+    const { engines, id } = world({ account: holding('mid', { slayer: slayerTask('Blue dragons', 'Zulrah') }) });
+
+    await engines.bosses(id);
+
+    expect(taskCtxOf('boss:zulrah')).toEqual({ onTask: false, taskName: 'Blue dragons', category: null });
+    expect(taskCtxOf(VORKATH)).toEqual({ onTask: true, taskName: 'Blue Dragons', category: 'Blue Dragons' });
+  });
+
+  it('engines: without monsters a boss task still counts, and any other task is not known for a boss', async () => {
+    const bossTask = world({ account: holding('mid', { slayer: slayerTask('Boss', 'Vorkath') }), without: ['monsters'] });
+    await bossTask.engines.bosses(bossTask.id);
+    expect(taskCtxOf(VORKATH)).toEqual({ onTask: true, taskName: 'Vorkath', category: null });
+    expect(taskCtxOf('boss:zulrah')).toEqual({ onTask: false, taskName: 'Vorkath', category: null });
+
+    // Whether "Blue dragons" is a category of Vorkath's rows cannot be told: it is not "another task".
+    vi.mocked(summariseVariants).mockClear();
+    const other = world({ account: holding('mid', { slayer: slayerTask('Blue dragons') }), without: ['monsters'] });
+    const view = await other.engines.bosses(other.id);
+    expect(view.missing).toEqual(['monsters']);
+    expect(taskCtxOf(VORKATH)).toEqual({ onTask: 'unknown', taskName: null, category: null });
+    expect(taskCtxOf('boss:zulrah')).toEqual({ onTask: 'unknown', taskName: null, category: null });
+    expect(view.errors).toBe(0);
+  });
+
   it('setup() for a boss without activity answers result null', async () => {
     const { engines, id } = world({ account: holding('mid', { manual: { unusable: [ABYSSAL_WHIP] } }) });
 

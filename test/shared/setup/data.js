@@ -233,6 +233,7 @@ const TABLE_FILES = {
   poweredStaffOrder: 'powered-staff-order.json',
   consumableClasses: 'consumable-classes.json',
   itemSets: 'item-sets.json',
+  slayerTaskAliases: 'slayer-task-aliases.json',
 };
 
 // The curated tables under the names src/shared/data/index.js gives them.

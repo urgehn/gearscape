@@ -27,6 +27,7 @@ import { createSetupContext } from '../shared/setup/context.js';
 import { buildWeaponOrder, resolveStaffOrder } from '../shared/setup/fill.js';
 import { buildClassIndex, checkInventory } from '../shared/setup/inventory.js';
 import { parsePage } from '../shared/setup/page.js';
+import { buildTaskLookups } from '../shared/slayer/taskName.js';
 
 // The slot names of equipment.json, in the order the gear grid shows them.
 export const SLOT_ORDER = Object.freeze([
@@ -172,7 +173,7 @@ function weaponListsOf(gearTables) {
 }
 
 // datasets: the dataset registry. store: the account store. settings: the settings store.
-// tables: the curated tables (boss table, wiki groups, item conditions and the rest), handed in
+// tables: the curated tables (boss table, wiki groups, item conditions, task aliases and the rest), handed in
 // by the main entry, which is the one module that imports them. yieldImpl: () → a promise
 // that resolves on a later turn of the event loop.
 // → { bank, bosses, setup, chooseVariant, warm, selfCheck }
@@ -277,7 +278,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // bosses. A dataset that has no copy is null in `data`; what it would have said is left out
   // (no setups without gear tables or equipment data, no requirements without the Boss page),
   // never guessed, and nothing here throws for it.
-  // → { index, groups, conditionIndex, classIndex, sets, staffOrder, weaponOrder, monsters,
+  // → { index, groups, conditionIndex, classIndex, sets, staffOrder, weaponOrder, monsters, taskLookups,
   //     bosses: Map<bossKey, BossEntry>, failed: [{ key, message }] }
   async function buildShared(data) {
     const valueOf = (name) => data[name]?.value ?? null;
@@ -343,7 +344,15 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       await yieldImpl();
     }
 
-    return { ...lookups, weaponOrder, monsters: listOf(monsters?.rows), bosses, failed };
+    // How a Slayer task is read: as a boss task of the boss table, or through the alias table as
+    // a category of the monster data. Without that dataset the boss tasks are all that is known.
+    const taskLookups = buildTaskLookups({
+      bossKeys: curated.bossKeys,
+      categories: listOf(monsters?.categories),
+      aliases: curated.slayerTaskAliases ?? null,
+    });
+
+    return { ...lookups, weaponOrder, monsters: listOf(monsters?.rows), taskLookups, bosses, failed };
   }
 
   // What hangs on the account as well: its setup context and, for every boss, the task
@@ -363,7 +372,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     const failed = [...shared.failed];
     for (const entry of shared.bosses.values()) {
       try {
-        const call = { activity: entry.activity, variant: null, taskCtx: bossOnTask(entry, slayer), kcOf, wilderness: false };
+        const call = { activity: entry.activity, variant: null, taskCtx: bossOnTask(entry, slayer, shared.taskLookups), kcOf, wilderness: false };
         const summaries = entry.activity ? summariseVariants(ctx, call) : null;
         rows.push({
           ...buildReadiness(entry, ctx, call, summaries),

@@ -218,9 +218,9 @@ describe('boss-keys', () => {
       expect(bossKeys.rows.some((row) => row.slayerTaskName === task), task).toBe(true);
     }
 
-    // 36 names on 38 rows: the three Dagannoth Kings share theirs.
+    // 36 names on 39 rows: the three Dagannoth Kings share theirs, and Spindel carries that of Venenatis.
     const assigned = bossKeys.rows.filter((row) => row.slayerTaskName !== null);
-    expect(assigned).toHaveLength(38);
+    expect(assigned).toHaveLength(39);
     for (const row of assigned) expect(BOSS_TASKS, row.hiscores).toContain(row.slayerTaskName);
 
     expect(Object.fromEntries(
@@ -241,13 +241,38 @@ describe('boss-keys', () => {
     });
     // The other names are the boss's own, with or without "The ".
     for (const row of assigned) {
-      if (['Kraken', 'Barrows Chests', 'Crazy Archaeologist', 'Dagannoth Prime', 'Dagannoth Rex', 'Dagannoth Supreme'].includes(row.hiscores)) continue;
+      if (['Kraken', 'Barrows Chests', 'Crazy Archaeologist', 'Dagannoth Prime', 'Dagannoth Rex', 'Dagannoth Supreme', 'Spindel'].includes(row.hiscores)) continue;
       expect(row.slayerTaskName.replace(/^The /, '').toLowerCase(), row.hiscores).toBe(row.hiscores.replace(/^The /, '').toLowerCase());
     }
-    // A boss the task list does not name has none: the three Wilderness bosses' weaker forms among them.
-    for (const hiscores of ['Artio', "Calvar'ion", 'Spindel', 'Nex', 'Corporeal Beast', 'Chambers of Xeric']) {
+    // A boss the task list does not name has none. Artio and Calvar'ion, the weaker forms of
+    // Callisto and Vet'ion, stay without one until their wiki pages are saved and say that the
+    // task counts for them (stage 3a plan, question Q1).
+    for (const hiscores of ['Artio', "Calvar'ion", 'Nex', 'Corporeal Beast', 'Chambers of Xeric']) {
       expect(rowOf(hiscores).slayerTaskName, hiscores).toBeNull();
     }
+  });
+
+  it('boss-keys: Spindel carries the boss task of Venenatis, and each of the 36 names stands on a row', () => {
+    // Its own strategy page lists the Slayer helmet "If on a Venenatis or spider Slayer task".
+    expect(rowOf('Spindel')).toMatchObject({ slayerTaskName: 'Venenatis', strategyPage: 'Spindel/Strategies' });
+    expect(rowOf('Venenatis').slayerTaskName).toBe('Venenatis');
+
+    // A name may stand on several rows: only these two do.
+    const rowsOf = (task) => bossKeys.rows.filter((row) => row.slayerTaskName === task).map((row) => row.hiscores);
+    const shared = BOSS_TASKS.filter((task) => rowsOf(task).length > 1);
+    expect(Object.fromEntries(shared.map((task) => [task, rowsOf(task)]))).toEqual({
+      'Dagannoth Kings': ['Dagannoth Prime', 'Dagannoth Rex', 'Dagannoth Supreme'],
+      Venenatis: ['Spindel', 'Venenatis'],
+    });
+    for (const task of BOSS_TASKS) expect(rowsOf(task).length, task).toBeGreaterThanOrEqual(1);
+
+    // The validator takes the table as it is, and still misses a name that is on no row.
+    expect(check(bossKeys)).toEqual([]);
+    expect(check(withRow('Spindel', { slayerTaskName: null }))).toEqual([]);
+    expect(check({ ...bossKeys, rows: bossKeys.rows.map((row) => (row.slayerTaskName === 'Venenatis' ? { ...row, slayerTaskName: null } : row)) })).toEqual([
+      'rows: the boss task "Venenatis" is on no row',
+    ]);
+    expect(check(withRow('Spindel', { slayerTaskName: 'Spiders' }))).toEqual(['row "spindel": "Spiders" is no boss task of the Slayer skill']);
   });
 
   it('the Vorkath row', () => {
@@ -308,10 +333,12 @@ describe('boss-keys', () => {
       expect(urls[0], row.key).toBe(`${WIKI}${row.wikiPage.replaceAll(' ', '_')}`);
     }
     expect(bossKeys.generatedAt).toMatch(/^\d{4}-\d\d-\d\d$/);
-    // A row with a decision in it also names the pages the decision was read from.
+    // A row with a decision in it also names the pages the decision was read from: Spindel's
+    // boss-task name stands on its strategy page.
     expect(bossKeys.rows.filter((row) => Array.isArray(row.source)).map((row) => row.key)).toEqual([
-      'brutus', 'giant-mole', 'tombs-of-amascut-expert-mode',
+      'brutus', 'giant-mole', 'spindel', 'tombs-of-amascut-expert-mode',
     ]);
+    expect(rowOf('Spindel').source).toEqual([`${WIKI}Spindel`, `${WIKI}Spindel/Strategies`]);
   });
 
   it('a name is the hiscores name, and the wiki page the boss\'s own', () => {

@@ -244,11 +244,11 @@ Each has a default that is safe without an answer; the task named builds the def
 | --- | --- | --- | --- |
 | C | `test/fixtures/slayer/*` | Task list, task pages, categories, task names, `Slayer equipment`, leads, calculator monsters, README. | 1 |
 | M | `test/fixtures/setup/*` | Five more golden pages and what they name. | 1 |
-| M | `test/shared/setup/data.js` | Loaders and memoised builders for the Slayer fixtures (`slayerPageEntry`, `slayerParsedPage` from task 3). | 1, 3, 6 |
+| M | `test/shared/setup/data.js` | Loaders and memoised builders for the Slayer fixtures (`slayerPageEntry`, `slayerParsedPage` from task 3); `tables()` holds `slayerTaskAliases` from task 4. | 1, 3, 4, 6 |
 | C | `test/shared/slayer/taskName.test.js`, `change.test.js`, `catalogue.test.js`, `test/shared/setup/required.test.js`, `test/shared/setup/slayerSetup.test.js`, `test/shared/data/slayerTables.test.js` | One file per new shared module; `slayerSetup.test.js` holds the setups of whole tasks. | 4, 6, 7, 8, 9, 12 |
 | C | `test/main/wiki/slayerTasks.test.js`, `test/main/slayerWatch.test.js` | The loader with the fake wiki; the watcher. | 5, 12 |
 | C | `test/renderer/views/slayer.test.js`, `dashboard.test.js`, `test/renderer/components/taskCard.test.js` | The two views and the card. | 13, 14 |
-| C | `test/scripts/validateSlayer.test.js`, `test/scripts/fetch3a.test.js` | The two scripts. | 3, 7 |
+| C | `test/scripts/validateSlayer.test.js`, `test/scripts/fetch3a.test.js` | The two scripts. | 3, 4, 7 |
 | M | Existing tests of every modified file; `test/renderer/views/samples.js`, `test/renderer/views/index.test.js`, `test/preload.test.js`, `test/main/ipc.test.js`, `test/main/engines.test.js`, `test/main/sync/index.test.js`, `test/scripts/dryRunReport.test.js`, `test/scripts/smokeProfile.test.js`, `test/main/smoke.test.js` | Updated contracts. | all |
 
 ---
@@ -279,7 +279,7 @@ Only what is new or changed. Everything else is section 5 of the 2a plan as its 
 //                  basis: 'spelling' | 'monsterCategory', source }],
 //   pages: [{ category: string, page: string ('Slayer task/Suqah'), source }] }
 // 15 category rows and 8 page rows, as §11.2 lists them. A task that equals a category without regard
-// to case has no row: it would never be read.
+// to case has no row: it needs none, and a row is read before the categories, so it would overrule one.
 
 // slayer-required-items.json   (§11.5)
 // { generatedAt, rows: [ RequiredRow ] }
@@ -353,12 +353,35 @@ Only what is new or changed. Everything else is section 5 of the 2a plan as its 
 export const tables   // gains slayerTaskAliases, slayerRequiredItems
 
 // src/shared/data/validate.js — each returns [string] problems
-export function validateSlayerAliases(table, { categories, taskPageTitles = null, taskNames = null, bossTaskNames = [], complete = false })
+export function validateSlayerAliases(table, { categories = null, taskPageTitles = null, taskNames = null, bossTaskNames = [], complete = false } = {})
 // categories: the cleaned categories of the monster data. taskPageTitles: the titles of the task pages.
 // taskNames: every task name that must resolve (the 152 and the 131). Reports: a task that is not in
 // taskKey() form or stands twice; a task that is a category already; a category or a page the data does
 // not have (with complete; skipped for a list that is null); with taskNames, every name that is neither a
 // boss-task name, nor "boss", nor a category, nor a row.
+// As built it also reports, whatever `complete` is: a task that is a boss task ("boss", "bosses" or one of
+// bossTaskNames; the resolver would never read the row); the category "Bosses" on either kind of row
+// (D32); a category the data has under another spelling; a page that is not under "Slayer task/" or is
+// named like its category (found without a row); a category with two page rows; a basis that is neither
+// 'spelling' nor 'monsterCategory'; a source that is no wiki page; a row that lacks its two names; a
+// missing date or list. A task name is reported once, under its first spelling, and none is judged while
+// `categories` is null. Messages begin `task "<task>": `, `page of "<category>": `, `category row at
+// position N: `, `page row at position N: ` or `the task name "<name>" `.
+
+// scripts/data/validate-slayer.mjs (task 4; tasks 6 and 7 add to it)
+export function readSlayerTables(dir)   // → { slayerTaskAliases, bossKeys }, read from their files
+export function slayerData(saved)       // loadSaved() → { categories, taskPageTitles, taskNames: { runelite, exporter } }
+export function nameReport(tables, { categories, taskNames })
+// → { lines: [string], counts: [string] }, through resolveTask() with the tables. lines: one per name that
+// is reached through a row or resolves to nothing, in the order the lists first hold it:
+// 'Kalphites → Kalphite   (spelling; RuneLite, exporter)' / 'Frost wyrms → nothing: it needs a row   (RuneLite)'.
+// counts: '152 RuneLite names: 36 boss tasks, 111 categories, 5 aliases' and '131 exporter names: 3 boss
+// tasks, 1 Boss, 112 categories, 15 aliases'; "N Boss" and "N unknown" stand only where N is above 0.
+export function slayerProblems(tables, { categories, taskPageTitles, taskNames }, { complete = true } = {})
+// → [string], each problem with its file ('slayer-task-aliases.json: …'). main() prints the lines, the
+// counts, the problems and "N problems", and exits with 1 on a problem.
+// scripts/dry-run.mjs builds its tables from readTables() and readBossKeys(): the alias table is not among
+// them until task 11 adds it (readSlayerTables().slayerTaskAliases).
 export function validateSlayerRequired(table, { categories, monsterRows = null, index, equipment, classIndex, setIds, bossTaskNames, questNames = null, complete = false })
 // monsterRows: [MonsterRow], or null (then monster pages are not checked). Reports: a row without a way or
 // with more than two; two ways that are not one shield way and one inventory way; an entry that resolves
@@ -455,9 +478,17 @@ export function currentTask(slayerValue) // → TaskState
 //   name: the bossName where there is one, else the task, tidied. key: taskKey(name).
 //   bossUnnamed: the task is "Boss" or "Bosses" and there is no bossName (§11.7); name is then the task.
 //   master, location: tidied, null when empty.
-export function buildTaskLookups({ bossKeys, categories, aliases }) // → TaskLookups (holds Maps; main process only)
+//   As built: `task` is the section's task name, tidied, and null when the section has none (a boss name
+//   alone). amount, initialAmount, points and streak are whole numbers from 0, else null. A value that is
+//   no object is 'noSection'. The keys of a 'task' state stand in the order given above.
+export function buildTaskLookups({ bossKeys = null, categories = [], aliases = null } = {}) // → TaskLookups (holds Maps; main process only)
 // bossKeys: the table. categories: the cleaned categories of the monster data, or [] without it.
 // aliases: the table of 5.2, or null.
+// TaskLookups { bosses: Map<taskKey, { taskName, bossKeys: [key] }>,   by taskKey(slayerTaskName) and by
+//                                                                      taskKey(name) of every row
+//               aliases: Map<taskKey, category>,      only rows whose category the data has, in its spelling
+//               categories: Map<taskKey, category>,   without "Bosses"
+//               hasCategories: boolean }
 export function resolveTask(taskState, lookups) // → ResolvedTask
 // ResolvedTask { kind: 'none' }                                  no section, or no task
 //              { kind: 'bossUnnamed' }
@@ -473,6 +504,11 @@ export function resolveTask(taskState, lookups) // → ResolvedTask
 // left out (D32); else unknown. A boss-task key is compared without the leading "the".
 // With categories [] (no monster data) a name that is no boss task is 'noData', also where an alias row
 // names it.
+// As built: a boss's own name where it is no boss-task name ("Kraken", "Dagannoth Rex", "Spindel") is the
+// boss task of its row, with that row first in bossKeys; for a row without a boss-task name ("Zalcano")
+// taskName is the boss's name and bossKeys the row alone. A boss name the table does not have is
+// 'unknown' with and without monster data (it is a boss, so no category could be it). An alias row whose
+// category the monster data lacks is not followed. bossKeys is a new array on every call.
 
 // src/shared/slayer/change.js
 export function taskMoment(slayerSection) // → { known: boolean, key: string|null, name: string|null, amount: int|null, canLag: boolean }
@@ -495,6 +531,12 @@ export function bossOnTask(entry, slayerValue, lookups = null)
 // it). 'bossUnnamed', 'noData' and no section: 'unknown' (a task that cannot be judged is not "another
 // task"). Everything else: false, with the task's name. Without lookups it answers as in stage 2a but for
 // the change of D31.
+// As built the section is read by currentTask() on both paths, so a second thing holds with and without
+// lookups: a name beside an amount of 0 is no task ({ onTask: false, taskName: null }). "The task's name"
+// of a false answer is TaskState.name, the task as the account holds it ("venenatis" for a boss name
+// written so), not the table's spelling. With lookups a final "s" is no longer bridged ("Blue dragon" is
+// an unknown name); the alias table covers the names of the game. entry.key is read: an entry without
+// one is on no boss task when lookups are given.
 ```
 
 ### 5.5 Dataset `slayer-tasks` (task 5)
@@ -1183,6 +1225,8 @@ The report lists every weapon fill that changed, per bank (with the late bank Lu
 node scripts/data/validate-slayer.mjs --saved E:\Koding\gearscape-saved-2a   → the two count lines above, 0 problems
 node scripts/data/build-boss-keys.mjs --saved E:\Koding\gearscape-saved-2a   → 0 problems
 ```
+
+**As built (2026-10-14).** Both count lines came out as written. Q1 is unanswered: the pages `Artio` and `Calvar'ion` are not saved, so the two rows keep `slayerTaskName: null` (a Callisto or a Vet'ion task opens Callisto or Vet'ion alone; §20.2 names it as open). Spindel's row names its strategy page as a second source. `validateBossKeys` needed no change: it already took a name on several rows and asked for each of the 36. The engines hand `shared.taskLookups` to `bossOnTask()`; `src/main/index.js` passes the whole `tables` object, so the alias table reaches them without a change there, and `tables()` of `test/shared/setup/data.js` holds it too. What section 5 says "as built" under 5.2 and 5.4 are the points where the code goes beyond the contract. Of the engines test: with the mid bank the row of Vorkath is judged by "Ranged" on task and off, and that table does not list the Slayer helmet (i), so the row's own gear line is the same either way; the test reads the task context the row was built with, the head pick of the "Melee" setup (the helmet, row 1) and the coverage of "Melee" in the strip of variants, which is higher on task. Not touched, and inconsistent with D31 until someone decides: the Slayer card of the Account view (stage 1, `src/renderer/views/account.js`) still shows the section's boss name as the task beside any task name.
 
 **Commit.** `feat: read a Slayer task as a boss task, a wiki category or an unknown name`
 

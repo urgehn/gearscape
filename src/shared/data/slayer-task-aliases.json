@@ -1,0 +1,30 @@
+{
+  "generatedAt": "2026-10-14",
+  "categories": [
+    { "task": "aquanites", "category": "Aquanite", "basis": "spelling", "source": "https://oldschool.runescape.wiki/w/Aquanite" },
+    { "task": "aviansies", "category": "Aviansie", "basis": "spelling", "source": "https://oldschool.runescape.wiki/w/Aviansie" },
+    { "task": "kalphites", "category": "Kalphite", "basis": "spelling", "source": "https://oldschool.runescape.wiki/w/Kalphite_Worker" },
+    { "task": "custodian stalkers", "category": "Custodian Stalker", "basis": "spelling", "source": "https://oldschool.runescape.wiki/w/Mature_custodian_stalker" },
+    { "task": "fleshcrawlers", "category": "Flesh Crawlers", "basis": "spelling", "source": "https://oldschool.runescape.wiki/w/Flesh_Crawler" },
+    { "task": "bronze dragons", "category": "Metal Dragons", "basis": "monsterCategory", "source": "https://oldschool.runescape.wiki/w/Bronze_dragon" },
+    { "task": "iron dragons", "category": "Metal Dragons", "basis": "monsterCategory", "source": "https://oldschool.runescape.wiki/w/Iron_dragon" },
+    { "task": "steel dragons", "category": "Metal Dragons", "basis": "monsterCategory", "source": "https://oldschool.runescape.wiki/w/Steel_dragon" },
+    { "task": "mithril dragons", "category": "Metal Dragons", "basis": "monsterCategory", "source": "https://oldschool.runescape.wiki/w/Mithril_dragon" },
+    { "task": "adamant dragons", "category": "Metal Dragons", "basis": "monsterCategory", "source": "https://oldschool.runescape.wiki/w/Adamant_dragon" },
+    { "task": "rune dragons", "category": "Metal Dragons", "basis": "monsterCategory", "source": "https://oldschool.runescape.wiki/w/Rune_dragon" },
+    { "task": "brutal black dragons", "category": "Black Dragons", "basis": "monsterCategory", "source": "https://oldschool.runescape.wiki/w/Brutal_black_dragon" },
+    { "task": "temple spiders", "category": "Spiders", "basis": "monsterCategory", "source": "https://oldschool.runescape.wiki/w/Temple_Spider" },
+    { "task": "sulphur lizards", "category": "Lizards", "basis": "monsterCategory", "source": "https://oldschool.runescape.wiki/w/Sulphur_Lizard" },
+    { "task": "sand crabs", "category": "Crabs", "basis": "monsterCategory", "source": "https://oldschool.runescape.wiki/w/Sand_Crab" }
+  ],
+  "pages": [
+    { "category": "Suqahs", "page": "Slayer task/Suqah", "source": "https://oldschool.runescape.wiki/w/Slayer_task/Suqah" },
+    { "category": "Aquanite", "page": "Slayer task/Aquanites", "source": "https://oldschool.runescape.wiki/w/Slayer_task/Aquanites" },
+    { "category": "Kalphite", "page": "Slayer task/Kalphites", "source": "https://oldschool.runescape.wiki/w/Slayer_task/Kalphites" },
+    { "category": "Cave Kraken", "page": "Slayer task/Cave krakens", "source": "https://oldschool.runescape.wiki/w/Slayer_task/Cave_krakens" },
+    { "category": "Pirates", "page": "Slayer task/Pirate", "source": "https://oldschool.runescape.wiki/w/Slayer_task/Pirate" },
+    { "category": "Lesser Demons", "page": "Slayer task/Lesser demon", "source": "https://oldschool.runescape.wiki/w/Slayer_task/Lesser_demon" },
+    { "category": "Mutated Zygomites", "page": "Slayer task/Zygomites", "source": "https://oldschool.runescape.wiki/w/Slayer_task/Zygomites" },
+    { "category": "Wall Beasts", "page": "Slayer task/Wall beast", "source": "https://oldschool.runescape.wiki/w/Slayer_task/Wall_beast" }
+  ]
+}

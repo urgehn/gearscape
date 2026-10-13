@@ -677,9 +677,11 @@ describe('curated', () => {
 
 describe('tables', () => {
   it('has the boss table and the six item tables, the ones the files hold', () => {
-    // The boss table has tests of its own (bossKeys.test.js) and a script of its own.
-    const { bossKeys, ...itemTables } = tables;
+    // The boss table has tests of its own (bossKeys.test.js) and a script of its own, and so
+    // have the Slayer tables (slayerTables.test.js, validate-slayer.mjs).
+    const { bossKeys, slayerTaskAliases, ...itemTables } = tables;
     expect(bossKeys.rows).toHaveLength(71);
+    expect([slayerTaskAliases.categories.length, slayerTaskAliases.pages.length]).toEqual([15, 8]);
     expect(Object.keys(itemTables)).toEqual([
       'wikiGroups', 'itemConditions', 'itemEquivalents', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets',
     ]);

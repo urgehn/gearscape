@@ -1,12 +1,17 @@
 // Whether the account's Slayer task counts for a boss (amendment 11.4): a boss task for that
 // boss, or a task for a Slayer category of the boss's own monster rows. The answer is the task
 // context every setup of the boss is built with. Entries are those of the fixture catalogue.
+//
+// The first block asks without task lookups, as stage 2a did: names are compared as they
+// stand. The second asks with them, as the engines do: the task is resolved first, through the
+// boss table, the alias table and the 118 categories of the whole monster data.
 import { describe, expect, it } from 'vitest';
 import { bossOnTask } from '../../../src/shared/bosses/onTask.js';
-import { entry } from '../setup/data.js';
+import { buildTaskLookups } from '../../../src/shared/slayer/taskName.js';
+import { categories, entry, tables } from '../setup/data.js';
 
 // A Slayer section as the sync stores it: a task, and the boss of a boss task.
-const slayer = (task, bossName = null) => ({
+const slayer = (task, bossName = null, more = {}) => ({
   task,
   amount: 120,
   initialAmount: 150,
@@ -17,10 +22,19 @@ const slayer = (task, bossName = null) => ({
   master: null,
   unlocks: null,
   autoKill: null,
+  ...more,
 });
 
 const UNKNOWN = { onTask: 'unknown', taskName: null, category: null };
 const NO_TASK = { onTask: false, taskName: null, category: null };
+
+const lookups = () => buildTaskLookups({ bossKeys: tables().bossKeys, categories: categories(), aliases: tables().slayerTaskAliases });
+// As the engines build them while the monsters dataset has no copy.
+const withoutMonsters = () => buildTaskLookups({ bossKeys: tables().bossKeys, categories: [], aliases: tables().slayerTaskAliases });
+// Bosses whose monster rows the fixtures do not hold, with the categories the wiki gives them.
+const kingBlackDragon = () => ({ ...entry('king-black-dragon'), categories: ['Black Dragons'] });
+const venenatis = () => ({ ...entry('venenatis'), categories: ['Spiders'] });
+const spindel = () => ({ ...entry('spindel'), categories: ['Spiders'] });
 
 describe('onTask', () => {
   it('unknown without a Slayer section; false without a task', () => {
@@ -120,5 +134,129 @@ describe('onTask', () => {
     expect(bossOnTask(bare, slayer('Vorkath'))).toEqual({ onTask: true, taskName: 'Vorkath', category: null });
     expect(bossOnTask(bare, slayer('Blue dragons')).onTask).toBe(false);
     expect(bossOnTask(null, slayer('Blue dragons'))).toEqual({ onTask: false, taskName: 'Blue dragons', category: null });
+  });
+
+  it('a name left beside an amount of 0 is no task', () => {
+    // The task is read as the Slayer view reads it: finished is finished for every boss.
+    expect(bossOnTask(entry('vorkath'), slayer('Vorkath', null, { amount: 0 }))).toEqual(NO_TASK);
+    expect(bossOnTask(entry('vorkath'), slayer('Boss', 'Vorkath', { amount: 0 }), lookups())).toEqual(NO_TASK);
+    // An amount that is not known ends nothing.
+    expect(bossOnTask(entry('vorkath'), slayer('Vorkath', null, { amount: null })).onTask).toBe(true);
+  });
+});
+
+describe('onTask through the task model', () => {
+  const on = (boss, section) => bossOnTask(boss, section, lookups());
+
+  it('bossOnTask: a Kalphites task counts for a boss whose rows carry Kalphite', () => {
+    expect(entry('kalphite-queen').categories).toEqual(['Kalphite']);
+    expect(on(entry('kalphite-queen'), slayer('Kalphites'))).toEqual({ onTask: true, taskName: 'Kalphite', category: 'Kalphite' });
+    // The category's own name does as well, and the task counts for no other boss.
+    expect(on(entry('kalphite-queen'), slayer('kalphite'))).toEqual({ onTask: true, taskName: 'Kalphite', category: 'Kalphite' });
+    expect(on(entry('vorkath'), slayer('Kalphites'))).toEqual({ onTask: false, taskName: 'Kalphites', category: null });
+    // Her own boss task is a match by name, without a category.
+    expect(on(entry('kalphite-queen'), slayer('The Kalphite Queen'))).toEqual({ onTask: true, taskName: 'Kalphite Queen', category: null });
+  });
+
+  it('bossOnTask: a task that reaches the category through an alias counts', () => {
+    expect(on(kingBlackDragon(), slayer('Brutal black dragons'))).toEqual({ onTask: true, taskName: 'Black Dragons', category: 'Black Dragons' });
+    expect(on(kingBlackDragon(), slayer('Black dragons')).category).toBe('Black Dragons');
+    expect(on(kingBlackDragon(), slayer('Bronze dragons'))).toEqual({ onTask: false, taskName: 'Bronze dragons', category: null });
+    // The entry spells its category; the task's spelling does not count.
+    expect(on({ key: 'kreearra', name: "Kree'arra", categories: ['aviansie'] }, slayer('Aviansies'))).toEqual({ onTask: true, taskName: 'aviansie', category: 'aviansie' });
+    // Without lookups only a final "s" is bridged.
+    expect(bossOnTask(kingBlackDragon(), slayer('Brutal black dragons')).onTask).toBe(false);
+  });
+
+  it('bossOnTask: a category of the boss\'s own rows counts as before', () => {
+    expect(on(entry('vorkath'), slayer('Blue dragons'))).toEqual({ onTask: true, taskName: 'Blue Dragons', category: 'Blue Dragons' });
+    expect(on(entry('vorkath'), slayer(' ZOMBIES '))).toEqual({ onTask: true, taskName: 'Zombies', category: 'Zombies' });
+    expect(on(entry('kraken'), slayer('Cave kraken')).category).toBe('Cave Kraken');
+    // The name is asked first: the Kraken's task name is not read as its category.
+    expect(on(entry('kraken'), slayer('The Cave Kraken Boss'))).toEqual({ onTask: true, taskName: 'Kraken', category: null });
+    expect(on(entry('abyssal-sire'), slayer('Abyssal demons')).category).toBe('Abyssal Demons');
+    // A name that is no category is no task for anyone; nothing of it is bent.
+    expect(on(entry('vorkath'), slayer('Blue dragon'))).toEqual({ onTask: false, taskName: 'Blue dragon', category: null });
+    expect(on(entry('vorkath'), slayer('Frost wyrms'))).toEqual({ onTask: false, taskName: 'Frost wyrms', category: null });
+  });
+
+  it('bossOnTask: a Venenatis task counts for Spindel and for Venenatis', () => {
+    for (const section of [slayer('Venenatis'), slayer('Boss', 'Venenatis'), slayer('Bosses', ' venenatis ')]) {
+      expect(on(venenatis(), section)).toEqual({ onTask: true, taskName: 'Venenatis', category: null });
+      expect(on(spindel(), section)).toEqual({ onTask: true, taskName: 'Spindel', category: null });
+      expect(on(entry('zulrah'), section).onTask).toBe(false);
+    }
+    // For another boss the task is named as the account holds it.
+    expect(on(entry('zulrah'), slayer('Boss', 'Venenatis'))).toEqual({ onTask: false, taskName: 'Venenatis', category: null });
+    expect(on(entry('zulrah'), slayer('Bosses', ' venenatis '))).toEqual({ onTask: false, taskName: 'venenatis', category: null });
+    // A Spiders task counts for both through their rows.
+    expect(on(spindel(), slayer('Temple spiders'))).toEqual({ onTask: true, taskName: 'Spiders', category: 'Spiders' });
+    // One task name stands on three rows.
+    for (const key of ['dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme']) {
+      expect(on(entry(key), slayer('Boss', 'Dagannoth Kings')).onTask, key).toBe(true);
+      expect(on(entry(key), slayer('Dagannoth')).category, key).toBe('Dagannoth');
+    }
+  });
+
+  it('bossOnTask: "Boss" without a boss is unknown for every boss', () => {
+    for (const key of ['vorkath', 'zulrah', 'zalcano', 'kraken']) {
+      expect(on(entry(key), slayer('Boss')), key).toEqual(UNKNOWN);
+      expect(on(entry(key), slayer(' bosses ', '  ')), key).toEqual(UNKNOWN);
+    }
+    // No section is not known, no task is none: with lookups as without.
+    expect(on(entry('vorkath'), null)).toEqual(UNKNOWN);
+    expect(on(entry('vorkath'), slayer(null))).toEqual(NO_TASK);
+  });
+
+  it('bossOnTask: a boss the table does not have is another task, under its name', () => {
+    expect(on(entry('vorkath'), slayer('Boss', 'Some New Boss'))).toEqual({ onTask: false, taskName: 'Some New Boss', category: null });
+    // The boss named beside "Boss" says which boss; it is no category.
+    expect(on(entry('vorkath'), slayer('Boss', 'Blue dragons'))).toEqual({ onTask: false, taskName: 'Blue dragons', category: null });
+    expect(on(entry('vorkath'), slayer('Bosses', 'Zulrah'))).toEqual({ onTask: false, taskName: 'Zulrah', category: null });
+  });
+
+  it('bossOnTask: without lookups it answers as in stage 2a', () => {
+    // Names as they stand, a final "s" bridged, and no alias table.
+    expect(bossOnTask(entry('vorkath'), slayer('Blue dragon')).category).toBe('Blue Dragons');
+    expect(bossOnTask(entry('kalphite-queen'), slayer('Kalphites')).category).toBe('Kalphite');
+    expect(bossOnTask(entry('vorkath'), slayer('Boss', 'Vorkath'))).toEqual({ onTask: true, taskName: 'Vorkath', category: null });
+    expect(bossOnTask(entry('zulrah'), slayer('Vorkath'))).toEqual({ onTask: false, taskName: 'Vorkath', category: null });
+    expect(bossOnTask(entry('vorkath'), slayer('Boss'))).toEqual(UNKNOWN);
+    // null is "no lookups", and so is leaving them out.
+    expect(bossOnTask(entry('vorkath'), slayer('Blue dragon'), null)).toEqual(bossOnTask(entry('vorkath'), slayer('Blue dragon')));
+    // Without them Spindel is still on a Venenatis task: the table gives it the name.
+    expect(bossOnTask(entry('spindel'), slayer('Venenatis'))).toEqual({ onTask: true, taskName: 'Spindel', category: null });
+  });
+
+  it('bossOnTask: a boss name beside another task does not count, with lookups and without', () => {
+    for (const given of [lookups(), null]) {
+      const ask = (boss, section) => bossOnTask(boss, section, given);
+
+      expect(ask(entry('zulrah'), slayer('Trolls', 'Zulrah'))).toEqual({ onTask: false, taskName: 'Trolls', category: null });
+      // Vorkath is on task through its category, and the boss beside the task is not.
+      expect(ask(entry('vorkath'), slayer('Blue Dragons', 'Zulrah'))).toEqual({ onTask: true, taskName: 'Blue Dragons', category: 'Blue Dragons' });
+      expect(ask(entry('zulrah'), slayer('Blue Dragons', 'Zulrah'))).toEqual({ onTask: false, taskName: 'Blue Dragons', category: null });
+      expect(ask(entry('vorkath'), slayer('Trolls', 'Vorkath'))).toEqual({ onTask: false, taskName: 'Trolls', category: null });
+      // Beside "Boss", "Bosses" and no task name it is the task.
+      for (const task of ['Boss', 'Bosses', null]) {
+        expect(ask(entry('zulrah'), slayer(task, 'Zulrah')), String(task)).toEqual({ onTask: true, taskName: 'Zulrah', category: null });
+      }
+    }
+  });
+
+  it('bossOnTask: without monster data a boss task still counts, and any other task is not known', () => {
+    const bare = (boss, section) => bossOnTask(boss, section, withoutMonsters());
+
+    expect(bare(entry('vorkath'), slayer('Vorkath'))).toEqual({ onTask: true, taskName: 'Vorkath', category: null });
+    expect(bare(entry('zulrah'), slayer('Boss', 'Vorkath'))).toEqual({ onTask: false, taskName: 'Vorkath', category: null });
+    // It may be a task for this boss: what the name is cannot be told.
+    for (const task of ['Blue dragons', 'Kalphites', 'Frost wyrms']) expect(bare(entry('vorkath'), slayer(task)), task).toEqual(UNKNOWN);
+    expect(bare(entry('vorkath'), slayer(null))).toEqual(NO_TASK);
+  });
+
+  it('reads an entry that lacks its key and its lists', () => {
+    expect(on({ name: 'Vorkath' }, slayer('Vorkath'))).toEqual({ onTask: false, taskName: 'Vorkath', category: null });
+    expect(on(null, slayer('Blue dragons'))).toEqual({ onTask: false, taskName: 'Blue dragons', category: null });
+    expect(on({ key: 'vorkath', name: 'Vorkath' }, slayer('Blue dragons')).onTask).toBe(false);
   });
 });

@@ -1,7 +1,8 @@
 // The curated tables of the Setup Advisor as one object. A table is data a person typed from
 // the wiki (or, for item-sets.json, a script built from one wiki page), and each of its rows
 // names the page it was read from. validate.js in this folder holds the checks they must pass.
-// bossKeys has one row for each boss of the official hiscores; the seven others are about items.
+// bossKeys has one row for each boss of the official hiscores, slayerTaskAliases leads a Slayer
+// task name to its wiki category and a category to its task page; the seven others are about items.
 //
 // In the app only src/main/index.js imports this file. Pure modules take the table they need
 // as an argument and scripts read the JSON files themselves, so both run without a bundler.
@@ -11,7 +12,10 @@ import itemConditions from './item-conditions.json';
 import itemEquivalents from './item-equivalents.json';
 import itemSets from './item-sets.json';
 import poweredStaffOrder from './powered-staff-order.json';
+import slayerTaskAliases from './slayer-task-aliases.json';
 import variantRules from './variant-rules.json';
 import wikiGroups from './wiki-groups.json';
 
-export const tables = { bossKeys, wikiGroups, itemConditions, itemEquivalents, variantRules, poweredStaffOrder, consumableClasses, itemSets };
+export const tables = {
+  bossKeys, wikiGroups, itemConditions, itemEquivalents, variantRules, poweredStaffOrder, consumableClasses, itemSets, slayerTaskAliases,
+};

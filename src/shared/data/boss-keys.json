@@ -956,12 +956,12 @@
       "monsters": [{ "page": "Spindel", "subs": null }],
       "bossPageNames": ["Spindel"],
       "ladder": "Venenatis",
-      "slayerTaskName": null,
+      "slayerTaskName": "Venenatis",
       "caMonsters": [],
       "moneyMaking": ["Money making guide/Killing Spindel"],
       "skilling": false,
       "hardOverride": null,
-      "source": "https://oldschool.runescape.wiki/w/Spindel"
+      "source": ["https://oldschool.runescape.wiki/w/Spindel", "https://oldschool.runescape.wiki/w/Spindel/Strategies"]
     },
     {
       "key": "tempoross",

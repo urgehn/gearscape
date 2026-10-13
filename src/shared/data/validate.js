@@ -1,19 +1,21 @@
 // Checks for the curated tables of this folder. Each validator takes one table and the data
 // its names must exist in, and answers with the problems it finds, one sentence each; an empty
 // list means the table is sound. The tests run them against the fixture slices, and
-// scripts/data/validate-curated.mjs (build-boss-keys.mjs for the boss table) against the whole
-// saved wiki data. The app does not run them.
+// scripts/data/validate-curated.mjs (build-boss-keys.mjs for the boss table, validate-slayer.mjs
+// for the Slayer tables) against the whole saved wiki data. The app does not run them.
 //
 // A name in a table is an equipment.json name, written exactly as that file writes it. Four
 // tables hold wiki names: the names of the equivalents table are the item names the wiki's
-// gear lists link (which are equipment names too), consumable classes list item pages, item sets list item names, and
-// the boss table points at wiki pages, monster rows and rows of other wiki tables.
+// gear lists link (which are equipment names too), consumable classes list item pages, item sets list item names,
+// the boss table points at wiki pages, monster rows and rows of other wiki tables, and the alias
+// table of Slayer tasks at Slayer categories of the monster data and at task pages.
 
 import { resolveItemSets } from '../items/ownership.js';
 import { resolveGroups } from '../items/wikiIndex.js';
 import { REASON_CODES } from '../setup/reasons.js';
 import { plainText } from '../setup/wikitext.js';
 import { SKILL_KEYS } from '../skills.js';
+import { taskKey } from '../slayer/taskName.js';
 
 const DATE = /^\d{4}-\d\d-\d\d$/;
 // A page of the wiki by its title. No query: a source is a page a person can open and read.
@@ -821,4 +823,103 @@ export function validateBossKeys(table, {
     .map((task) => `rows: the boss task "${task}" is on no row`);
 
   return [...dated, ...covered, ...problems, ...unassigned];
+}
+
+// --- slayer-task-aliases.json -----------------------------------------------------------------
+
+const ALIAS_BASES = ['spelling', 'monsterCategory'];
+const TASK_PAGE_PREFIX = 'Slayer task/';
+// The name of a boss task whose boss stands beside it, and the value the monster data gives
+// every boss: neither is a category a task leads to.
+const BOSS_TASK_KEYS = ['boss', 'bosses'];
+
+// table: { generatedAt, categories: [{ task, category, basis, source }], pages: [{ category,
+// page, source }] } (amendment 11.2). A category row leads a task name, written as taskKey()
+// gives it, to the wiki category of its monsters; a page row leads a category to its page
+// under "Slayer task/" where the two names differ.
+// categories: the cleaned Slayer categories of the monster data. taskPageTitles: the titles of
+// the wiki's task pages. A list that is not given (null) is not checked against. taskNames:
+// every task name that must resolve (RuneLite's and the exporter's), or null.
+// bossTaskNames: the boss-task names of the boss table. complete: the lists are whole, so a
+// category or a page one of them lacks is a problem; false (a slice) → it is skipped. A
+// category that is there under another spelling, and a row that is not needed or would never
+// be read, are reported either way.
+export function validateSlayerAliases(table, { categories = null, taskPageTitles = null, taskNames = null, bossTaskNames = [], complete = false } = {}) {
+  if (!isObject(table)) return [NOT_A_TABLE];
+  const problems = dateProblems(table);
+  if (!Array.isArray(table.categories)) problems.push('categories must be a list');
+  if (!Array.isArray(table.pages)) problems.push('pages must be a list');
+
+  // The categories by their key; null while the monster data is not given.
+  const known = Array.isArray(categories) ? new Map(categories.filter(isText).map((category) => [taskKey(category), category])) : null;
+  const titles = Array.isArray(taskPageTitles) ? new Set(taskPageTitles) : null;
+  const bossTasks = new Set([...BOSS_TASK_KEYS, ...(Array.isArray(bossTaskNames) ? bossTaskNames : []).map(taskKey)]);
+  const isCategory = (key) => known !== null && known.has(key) && !BOSS_TASK_KEYS.includes(key);
+
+  // Why a row's category is none the row can lead to, or null.
+  const categoryProblem = (category) => {
+    if (BOSS_TASK_KEYS.includes(taskKey(category))) return `"${category}" is no category a task leads to`;
+    if (known === null) return null;
+    const spelled = known.get(taskKey(category));
+    if (spelled === undefined) return complete ? `the monster data has no category "${category}"` : null;
+    return spelled === category ? null : `the monster data spells the category "${spelled}"`;
+  };
+
+  const tasks = new Set();
+  (Array.isArray(table.categories) ? table.categories : []).forEach((row, at) => {
+    if (!isObject(row) || !isText(row.task) || !isText(row.category)) {
+      problems.push(`category row at position ${at + 1}: needs a task and a category`);
+      return;
+    }
+    const say = (problem) => problems.push(`task "${row.task}": ${problem}`);
+    const key = taskKey(row.task);
+    if (row.task !== key) say('the task must be lower case with single spaces and without a leading "the"');
+    if (tasks.has(key)) say('the task stands twice');
+    tasks.add(key);
+    // The resolver asks the boss table first, so a row for a boss task is never read. It reads
+    // a row before the categories, so a row for a name that is a category would overrule it.
+    if (bossTasks.has(key)) say('is a boss task, so the row would never be read');
+    else if (isCategory(key)) say('is a category of the monster data already and needs no row');
+
+    const problem = categoryProblem(row.category);
+    if (problem) say(problem);
+    if (!ALIAS_BASES.includes(row.basis)) say(`the basis must be ${ALIAS_BASES.join(' or ')}`);
+    if (!isSource(row.source)) say(NO_SOURCE);
+  });
+
+  const paged = new Set();
+  (Array.isArray(table.pages) ? table.pages : []).forEach((row, at) => {
+    if (!isObject(row) || !isText(row.category) || !isText(row.page)) {
+      problems.push(`page row at position ${at + 1}: needs a category and a page`);
+      return;
+    }
+    const say = (problem) => problems.push(`page of "${row.category}": ${problem}`);
+    const key = taskKey(row.category);
+    if (paged.has(key)) say('the category has two rows');
+    paged.add(key);
+
+    const problem = categoryProblem(row.category);
+    if (problem) say(problem);
+    if (!row.page.startsWith(TASK_PAGE_PREFIX) || row.page.length === TASK_PAGE_PREFIX.length) {
+      say(`the page must be a page under "${TASK_PAGE_PREFIX}"`);
+    } else if (row.page.slice(TASK_PAGE_PREFIX.length).toLowerCase() === row.category.toLowerCase()) {
+      // A task page is found by its name behind the slash (amendment 11.2); a row is for the others.
+      say('the page is named like the category and is found without a row');
+    } else if (complete && titles !== null && !titles.has(row.page)) {
+      say(`the wiki has no page "${row.page}"`);
+    }
+    if (!isSource(row.source)) say(NO_SOURCE);
+  });
+
+  // Every name the game can give a task must be one the app can read. Without the categories
+  // that cannot be judged.
+  const unresolved = new Set();
+  for (const name of known !== null && Array.isArray(taskNames) ? taskNames.filter(isText) : []) {
+    const key = taskKey(name);
+    if (bossTasks.has(key) || isCategory(key) || tasks.has(key) || unresolved.has(key)) continue;
+    unresolved.add(key);
+    problems.push(`the task name "${name}" is no boss task and no category, and has no row`);
+  }
+
+  return problems;
 }

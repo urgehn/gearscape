@@ -924,11 +924,11 @@ The category list is the set of `slayer_category` values in `infobox_monster` (�
 
 Input: `slayer.task` and `slayer.bossName` of the active account (§17.1). The RuneLite config and the exporter both take the name from the game's own task table, and RuneLite matches it in lower case.
 
-1. Trim, collapse spaces, lower-case.
-2. **Boss task.** If `bossName` is set, or the name is "boss" or "bosses", or the name is in the boss-task list below: route to the boss advisor (§11.4).
-3. **Alias.** Look the name up in `slayer-task-aliases.json`.
-4. **Category.** Otherwise match it case-insensitively against the category list. 111 of the 116 non-boss names in RuneLite's task list match this way.
-5. **No match.** Tier T4 (§11.7).
+1. Trim, collapse spaces, lower-case. A leading "the " does not count ("The Abyssal Sire" is "Abyssal Sire"), and a name is cut to 80 characters. A name beside an amount of 0 is no task: both sources clear the name when a task ends, and the rule guards against one that was left.
+2. **Boss task.** If the name is "boss" or "bosses", or there is no name, the task is the boss that `bossName` names; without a `bossName` it is a boss task whose boss is not known (§11.7). Otherwise, if the name is in the boss-task list below, or is a boss's own name: route to the boss advisor (§11.4). `bossName` is read only beside "boss", "bosses" or no name, and beside any other task it is ignored. The exporter fills it from a varbit of its own whenever that is above 0, whatever the task is, and whether the game clears that varbit when a boss task ends is not verified (§20.2); read beside another task, the boss of a task long finished would open on every later one. A boss name that is no row of the boss table is an unknown task under that name (T4); it is not looked up as a category.
+3. **Alias.** Look the name up in `slayer-task-aliases.json`. A row is followed only to a category the monster data has.
+4. **Category.** Otherwise match it case-insensitively against the category list. 111 of the 116 non-boss names in RuneLite's task list match this way. The value "Bosses" is never matched: the task of that name is a boss task (step 2).
+5. **No match.** Tier T4 (§11.7). Without the monster data a name that is no boss task is not T4: what it is cannot be told (§11.7).
 
 `slayer-task-aliases.json`:
 
@@ -960,7 +960,7 @@ Boss-task names and the strategy page each maps to. Rule: strip a leading "The "
 | The Thermonuclear Smoke Devil | Thermonuclear smoke devil/Strategies |
 | The Shellbane Gryphon | Shellbane gryphon/Strategies |
 
-The other 28 names map by the rule alone: The Abyssal Sire, The Alchemical Hydra, Araxxor, Callisto, Cerberus, The Chaos Elemental, The Chaos Fanatic, Dagannoth Kings, Duke Sucellus, General Graardor, The Giant Mole, The Grotesque Guardians, The Kalphite Queen, The King Black Dragon, Kree'arra, K'ril Tsutsaroth, The Maggot King, The Phantom Muspah, Sarachnis, Scorpia, The Leviathan, The Whisperer, Vardorvis, Venenatis, Vet'ion, Vorkath, Commander Zilyana, Zulrah. All 36 have a strategy page with gear tables. `boss-keys.json` gains a `slayerTaskName` column holding these names.
+The other 28 names map by the rule alone: The Abyssal Sire, The Alchemical Hydra, Araxxor, Callisto, Cerberus, The Chaos Elemental, The Chaos Fanatic, Dagannoth Kings, Duke Sucellus, General Graardor, The Giant Mole, The Grotesque Guardians, The Kalphite Queen, The King Black Dragon, Kree'arra, K'ril Tsutsaroth, The Maggot King, The Phantom Muspah, Sarachnis, Scorpia, The Leviathan, The Whisperer, Vardorvis, Venenatis, Vet'ion, Vorkath, Commander Zilyana, Zulrah. All 36 have a strategy page with gear tables. `boss-keys.json` gains a `slayerTaskName` column holding these names. A name can stand on more than one row: "Dagannoth Kings" on the three kings, and "Venenatis" on Venenatis and on Spindel, whose strategy page lists the Slayer helmet "If on a Venenatis or spider Slayer task". A task then counts for every row that carries its name, and opens the row whose own name is the task's. Artio and Calvar'ion carry no name until their pages are saved and say the same of a Callisto and a Vet'ion task (§20.2).
 
 `Slayer task/<X>` pages are found by comparing the category, case-insensitively, with the page's `{{Infobox Slayer}}` `name` and with the page name after the slash. 75 of the 85 pages match that way. Eight need a page alias from category to page: Suqahs → Suqah; Aquanite → Aquanites; Kalphite → Kalphites; Cave Kraken → Cave krakens; Pirates → Pirate; Lesser Demons → Lesser demon; Mutated Zygomites → Zygomites; Wall Beasts → Wall beast. The pages `Slayer task/Dragons` and `Slayer task/Giants` are stubs without an infobox and are ignored.
 
@@ -989,9 +989,11 @@ A boss task opens the boss's own activity (`boss:<key>`) with `onTask: true`. Th
 
 For any boss activity, `onTask` is:
 
-- `true` when the account has an active task and either its boss name maps to this boss, or its category equals, case-insensitively, a `slayer_category` (other than "Bosses") of the `infobox_monster` rows named by the boss's `boss-keys.json` entry. Vorkath's own rows carry "Blue Dragons", so a Blue dragons task counts for Vorkath;
+- `true` when the account has an active task and either it is a boss task whose name stands on this boss's row of `boss-keys.json` (a Venenatis task counts for Venenatis and for Spindel), or its category, which is the name itself or the category an alias row leads to, equals, case-insensitively, a `slayer_category` (other than "Bosses") of the `infobox_monster` rows named by the boss's `boss-keys.json` entry. Vorkath's own rows carry "Blue Dragons", so a Blue dragons task counts for Vorkath, and a Brutal black dragons task for the King Black Dragon;
 - `false` when a task is known and neither holds, or the account has no task;
-- `'unknown'` when the `slayer` section is missing.
+- `'unknown'` when the `slayer` section is missing, when the task is "Boss" without a boss name, and when the task is no boss task while the monster data is missing: it may be a task for this boss.
+
+The boss name of the section counts only beside the task "Boss" or "Bosses" (§11.2 step 2): a section with the task "Blue Dragons" and the boss name "Vorkath" is a Blue dragons task, for Vorkath as for every other boss.
 
 Category membership is read from the boss's own rows, not from every row of its page, because one page can hold several monsters.
 
@@ -1050,10 +1052,11 @@ How the rows are used:
 
 ### 11.7 Unknown and missing tasks
 
-- **No task** (`task` is null): the Slayer view shows points, streak and "No current task".
+- **No task** (`task` is null, or the amount left is 0): the Slayer view shows points, streak and "No current task".
 - **Slayer section missing:** "Slayer data not synced", with the hint that the task appears after RuneLite has written its config or the exporter is installed.
 - **T4:** as in §11.3. The raw name is logged so the alias table can be extended.
 - **"Boss" without a boss name** (an exporter file read before the game tables were available): the view shows "Boss task; the boss is not known yet" and no setup.
+- **A task read without monster data** (the `monsters` dataset has no copy): a boss task still opens its boss. Any other name cannot be told from an unknown one, because the categories come from that dataset. It is not T4: the view shows the task with the notice for missing wiki data, no tier and no setup, and nothing is logged. "GearScape has no data for the task" and a log line for the alias table would blame the name for a download that is missing.
 
 ### 11.8 Bringing the setup up automatically
 
@@ -1538,7 +1541,9 @@ Measured on 2026-10-13 with single, serial requests (23 in total to `oldschool.r
 | The revision-check request (`rvprop=ids\|timestamp` without content) was not run in that form. **Run on 2026-10-13 and verified:** 50 titles asked in one request, 50 answered, each with a revision id, no `continue` key, 7,377 bytes. | If a response lacks `revid`, treat every page as changed and fetch content. The fallback stays in the code; it was not needed. |
 | The full `infobox_monster` request with the `attribute` field was not run (the field exists in the bucket definition and was selected in a smaller query on 2026-10-12). **Run on 2026-10-13 and verified:** one page of 5,000 asked, no `error`, 3,275 rows in 675,416 bytes; 943 rows carry attributes, none carries an empty list, and 2,332 come without the field. A monster without attributes is therefore a row without the field, which is how `normaliseMonsterRows` already reads an answer that carries the field on any row. | If the request returns an `error`, repeat it without `attribute` and read attributes from `monsters.json` by monster name. The fallback stays in the code; it was not needed. |
 | The order of bucket rows has no stated guarantee. | Step 1 of §5.1 checks count and `style` order on every refresh and degrades the page on mismatch. |
-| The exporter's task name for a boss task ("Boss") comes from reading its source. | §11.2 accepts a boss name in either field. |
+| The exporter's task name for a boss task ("Boss") comes from reading its source. | §11.2 accepts the boss as the task's own name, and in `bossName` beside the task "Boss" or "Bosses". |
+| Whether the game clears the varbit `SLAYER_TARGET_BOSSID` when a boss task ends. The exporter writes the boss whenever that varbit is above 0, whatever the task id is; RuneLite's own plugin reads it only for the task id 98, which the exporter's table names "Boss". | `bossName` is read only beside the task "Boss" or "Bosses", or beside no task name (§11.2 step 2). Beside any other task it is ignored, so a boss left over from an earlier task opens nothing and hides no new task. |
+| Whether a Callisto task counts for Artio and a Vet'ion task for Calvar'ion. Their strategy pages do not say so; the pages `Artio` and `Calvar'ion` are not saved. | Neither row of `boss-keys.json` carries a boss-task name, so such a task opens Callisto or Vet'ion alone. `scripts/data/fetch-3a.mjs` saves the two pages once the user has agreed to the request. |
 | Whether sub-task names (bronze dragons, sand crabs) ever arrive as the task name. | Alias rows exist; an unseen name costs nothing. |
 | `FILL_STAT` was checked on 18 weapons. | Provenance `ESTIMATE`, the next two candidates always listed, golden test on the 18 orderings. |
 | The label hint was checked by hand on Vorkath only. | Golden test on Vorkath; `LABEL_MISMATCH` when no found weapon matches. |
