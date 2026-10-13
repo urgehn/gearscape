@@ -1,0 +1,436 @@
+// Bosses view: every boss of the hiscores with whether the active account is ready for it and
+// why, and, for one boss at a time, its setup. The main process sends the finished view models
+// (a BossListView and a SetupView); this file lays them out, filters the list and keeps which
+// boss is open. Every sentence about the account is a reason of the catalogue; what the view
+// writes itself are headings, labels of controls and notices about the app's own data.
+import '../styles/blocks.css';
+import '../styles/bosses.css';
+import { LADDER_TIERS } from '../../shared/bosses/ladder.js';
+import { formatNumber } from '../../shared/format.js';
+import { WORN_SLOTS } from '../../shared/setup/gearCell.js';
+import { reason } from '../../shared/setup/reasons.js';
+import { SKILLS } from '../../shared/skills.js';
+import { emptyState } from '../components/emptyState.js';
+import { freshnessChip } from '../components/freshnessChip.js';
+import { reasonLine, reasonList } from '../components/reasonLine.js';
+import { SETUP_MODES, setupPanel, wikiPageUrl } from '../components/setupPanel.js';
+import { datasetLabel } from '../datasetLabels.js';
+import { html } from '../html.js';
+
+// The four states in the order of the list: [state, how it is worded, the class of its badge].
+const STATES = [
+  ['ready', 'Ready', 'badge-green'],
+  ['caution', 'Caution', 'badge-orange'],
+  ['unknown', 'Not known', 'badge-muted'],
+  ['locked', 'Locked', 'badge-red'],
+];
+// The states whose rows are shown in full. The others stand collapsed under "Not yet".
+const FULL_STATES = ['ready', 'caution'];
+
+// Written out in full: the stylesheet check looks for each class name in the source.
+const LEVEL_CLASSES = { met: 'boss-level-met', short: 'boss-level-short', unknown: 'boss-level-unknown' };
+const SKILL_NAMES = new Map(SKILLS.map(({ key, name }) => [key, name]));
+
+// What load() ties to the account the list came back for. The filter is not account data.
+const ACCOUNT_FIELDS = ['open', 'onTask', 'expanded', 'inventoryTab'];
+// The kill count and the Combat Achievements stand on lines of their own, so a row does not
+// say them a second time among its positives.
+const SAID_ABOVE = ['EXPERIENCE', 'CA_PROGRESS'];
+// Without one of these two the main process builds no setup, whatever the wiki has.
+const SETUP_SOURCES = ['gear-tables', 'equipment'];
+
+const NO_ACCOUNT_TEXT = 'The bosses an account is ready for are listed here once an account is detected or added.';
+const NO_GEAR_TABLE = 'The wiki has no gear table for this boss.';
+const SETUP_FAILED = 'The setup of this boss could not be shown because of an error in GearScape. The rest of the page is not affected.';
+
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isText = (value) => typeof value === 'string' && value !== '';
+const isDigits = (value) => typeof value === 'string' && /^\d+$/.test(value);
+
+// A filter as the view keeps it: { state, tier, noKills }, with '' for "All". A value that
+// none of the options has is no filter, which is also what the select then shows.
+function filterOf(filter) {
+  const given = isRecord(filter) ? filter : {};
+  return {
+    state: STATES.some(([state]) => state === given.state) ? given.state : '',
+    tier: LADDER_TIERS.includes(given.tier) ? given.tier : '',
+    noKills: given.noKills === true,
+  };
+}
+
+const hasKills = (row) => Number.isFinite(row?.experience?.kc) && row.experience.kc > 0;
+
+// rows: the rows of a BossListView. filter: { state?, tier?, noKills? }.
+// → the rows the filters leave, in the order given, as a new list. "No kills recorded" keeps a
+// row whose kill count is 0 and one whose count is not known.
+export function filterRows(rows, filter) {
+  const { state, tier, noKills } = filterOf(filter);
+  return listOf(rows).filter(
+    (row) => (state === '' || row?.state === state) && (tier === '' || row?.tier === tier) && (!noKills || !hasKills(row)),
+  );
+}
+
+// The row of the list a boss key names, null when it names none.
+function rowOf(list, key) {
+  if (!isText(key)) return null;
+  return listOf(list?.rows).find((row) => isRecord(row) && row.key === key) ?? null;
+}
+
+// Whether the switch "I am on a Slayer task for this boss" is on for one boss. The view state
+// keeps the switches as a map by boss key, so that the switch of one boss says nothing about
+// the next one that is opened.
+function onTaskFor(state, key) {
+  const { onTask } = state;
+  return isRecord(onTask) && isText(key) && Object.hasOwn(onTask, key) && onTask[key] === true;
+}
+
+// state: the view state. → the state of the setup panel: { now, expanded, inventoryTab, onTask }.
+// The view state itself is never handed to the panel: its `onTask` is a map, and a map would
+// read as "on" for every boss.
+export function panelState(state) {
+  return { now: state.now, expanded: state.expanded, inventoryTab: state.inventoryTab, onTask: onTaskFor(state, state.open) };
+}
+
+// A state that is none of the four is not known.
+function stateBadge(state) {
+  const [, label, className] = STATES.find(([known]) => known === state) ?? STATES.find(([known]) => known === 'unknown');
+  return html`<span class="badge ${className}">${label}</span>`;
+}
+
+const tierBadge = (tier) => (isText(tier) ? html`<span class="badge badge-blue">${tier}</span>` : '');
+
+function wikiButton(title) {
+  const url = wikiPageUrl(title);
+  return url === null ? '' : html`<button type="button" class="btn btn-sm" data-action="open-external" data-url="${url}">Wiki</button>`;
+}
+
+// What the app says about its own data above the list and above a boss: which wiki datasets
+// have not arrived, and how many rows of the boss table could not be built.
+function notices(list) {
+  const missing = listOf(list.missing).map(datasetLabel).join(', ');
+  const errors = Number.isInteger(list.errors) && list.errors > 0 ? list.errors : 0;
+  return html`${
+    missing === ''
+      ? ''
+      : html`<div class="note-box">Some wiki data is not downloaded yet: ${missing}. Rows may be incomplete. Check the connection, then use Refresh data under Settings.</div>`
+  }${
+    errors === 0
+      ? ''
+      : html`<div class="note-box">${errors === 1 ? '1 boss' : `${formatNumber(errors)} bosses`} could not be shown because of an error in GearScape. The other rows are not affected.</div>`
+  }`;
+}
+
+// Where the bank the rows are judged by came from, and how old it is. Nothing for a bank that
+// was never synced: the rows say that themselves.
+function bankChip(bank, now) {
+  if (bank?.known !== true) return '';
+  return html`<div class="chip-row">${freshnessChip({ label: 'Bank', source: bank.source, at: bank.at }, now)}</div>`;
+}
+
+// The line CA_PROGRESS of a boss. The main process sends the two counts and puts the line among
+// the positives once a task is done; the view shows it whenever the counts are known
+// (amendment 13.6), so it is made from the counts here.
+function caReason(ca) {
+  if (!isRecord(ca) || !Number.isInteger(ca.done) || !Number.isInteger(ca.total)) return null;
+  return reason('CA_PROGRESS', { done: ca.done, total: ca.total });
+}
+
+// The lines about the boss itself: the kill count, the Combat Achievements done there, and the
+// rate of the wiki's money making guide with the way to that guide.
+function bossLines(row, now) {
+  const guide = isRecord(row.guide) ? row.guide : null;
+  const rate = guide === null ? '' : reasonLine(guide.reason, now);
+  const url = guide === null ? null : wikiPageUrl(guide.page);
+  return html`<div class="boss-lines">${reasonLine(row.experience?.reason, now)}${reasonLine(caReason(row.experience?.ca), now)}${
+    rate === ''
+      ? ''
+      : html`<div class="boss-guide">${rate}${
+          url === null ? '' : html`<button type="button" class="link" data-action="open-external" data-url="${url}">Wiki guide</button>`
+        }</div>`
+  }</div>`;
+}
+
+const positivesOf = (row) => listOf(row.positives).filter((entry) => !SAID_ABOVE.includes(entry?.code));
+
+function level(item) {
+  const className = Object.hasOwn(LEVEL_CLASSES, item.status) ? LEVEL_CLASSES[item.status] : LEVEL_CLASSES.unknown;
+  // A level that is not known is shown as a dash, never as 0.
+  return html`<span class="boss-level ${className}">${SKILL_NAMES.get(item.skill) ?? item.skill} ${formatNumber(item.have)} / ${formatNumber(item.recommended)}</span>`;
+}
+
+// What stands between two levels that go together, and between two alternatives.
+const AND = html`<span class="boss-and">+</span>`;
+const OR = html`<span class="boss-or">or</span>`;
+const joined = (items, sign) => items.flatMap((entry, i) => (i === 0 ? [entry] : [sign, entry]));
+
+// The levels the wiki's ladder recommends, next to those of the account. Every block is
+// recommended; inside a block one alternative is enough, and an alternative is all of its
+// levels together: "Attack + Strength or Magic".
+function levels(soft) {
+  const items = listOf(soft).filter(isRecord);
+  if (items.length === 0) return '';
+  const blocks = [...Map.groupBy(items, (item) => item.block).values()].map((block) => [...Map.groupBy(block, (item) => item.alt).values()]);
+  return html`<div class="boss-levels"><span class="boss-levels-title">Recommended levels (yours / recommended)</span>${blocks.map(
+    (alternatives) =>
+      html`<span class="boss-block">${joined(alternatives.map((alternative) => html`<span class="boss-alt">${joined(alternative.map(level), AND)}</span>`), OR)}</span>`,
+  )}</div>`;
+}
+
+function rowHead(row, tier) {
+  return html`<div class="boss-head"><span class="boss-name">${row.name}</span>${stateBadge(row.state)}${tier}<span class="boss-actions">${
+    row.hasSetup === true ? html`<button type="button" class="btn btn-sm" data-action="open-boss" data-boss="${row.key}">Setup</button>` : ''
+  }${wikiButton(row.wikiPage)}</span></div>`;
+}
+
+// A row that is ready or needs care, in full: what speaks for the boss, what to mind and what
+// is not known, and the recommended levels.
+function fullRow(row, now) {
+  return html`<section class="boss-row boss-row-full">${rowHead(row, tierBadge(row.tier))}${bossLines(row, now)}${reasonList(positivesOf(row), now)}${
+    reasonList(row.cautions, now)
+  }${reasonList(row.unknowns, now)}${levels(row.soft)}</section>`;
+}
+
+// A row that is locked or not known, collapsed to the one reason that led to its state.
+function shortRow(row, now) {
+  return html`<section class="boss-row">${rowHead(row, '')}${reasonLine(row.stateReason, now)}</section>`;
+}
+
+// The inside of the list. This is the part a filter replaces.
+function bossRows(list, state) {
+  const all = listOf(list.rows).filter(isRecord);
+  if (all.length === 0) return emptyState('No bosses', 'The list of bosses is empty.');
+  const shown = filterRows(all, state.filter);
+  if (shown.length === 0) return emptyState('No boss matches', 'No boss of the list matches the filters above.');
+  const full = shown.filter((row) => FULL_STATES.includes(row.state));
+  const rest = shown.filter((row) => !FULL_STATES.includes(row.state));
+  return html`${full.map((row) => fullRow(row, state.now))}${
+    rest.length === 0 ? '' : html`<h3 class="boss-not-yet">Not yet</h3>${rest.map((row) => shortRow(row, state.now))}`
+  }`;
+}
+
+function filterSelect(input, label, chosen, entries) {
+  return html`<label class="boss-filter">${label}<select class="input-full input-inline" data-input="${input}"><option value=""${
+    chosen === '' ? html` selected` : ''
+  }>All</option>${entries.map(([value, text]) => html`<option value="${value}"${value === chosen ? html` selected` : ''}>${text}</option>`)}</select></label>`;
+}
+
+function listView(list, state) {
+  const filter = filterOf(state.filter);
+  return html`<div class="stack">
+    ${notices(list)}
+    ${bankChip(list.bank, state.now)}
+    <div class="boss-filters">
+      ${filterSelect('boss-state', 'State', filter.state, STATES)}
+      ${filterSelect('boss-tier', 'Ladder tier', filter.tier, LADDER_TIERS.map((tier) => [tier, tier]))}
+      <label class="boss-filter"><input type="checkbox" data-input="boss-no-kills"${filter.noKills ? html` checked` : ''}> No kills recorded</label>
+    </div>
+    <div class="boss-list" id="boss-list">${bossRows(list, state)}</div>
+  </div>`;
+}
+
+function reasonGroup(title, reasons, now) {
+  const lines = reasonList(reasons, now);
+  return lines === '' ? '' : html`<div class="boss-group"><div class="boss-group-title">${title}</div>${lines}</div>`;
+}
+
+// What stands in the place of the setup of the open boss: the panel, the line that the wiki
+// has no gear table, the line that the setup could not be built, or nothing while the setup
+// that arrived is not this boss's.
+function setupOf(row, data, state) {
+  const { list, setup } = data;
+  // The answer for another account, or for the boss that was open a moment ago, is not shown.
+  const mine = isRecord(setup) && setup.accountId === list.accountId && setup.activity?.id === row.activityId;
+  // While the gear tables or the equipment data have not arrived no boss has a setup, and
+  // that says nothing about the wiki. The panel then names what is missing.
+  const dataMissing = listOf(list.missing).some((name) => SETUP_SOURCES.includes(name));
+  if (row.hasSetup !== true && !dataMissing) return html`<div class="note-box">${NO_GEAR_TABLE}</div>`;
+  if (data.setupFailed === true) return html`<div class="note-box">${SETUP_FAILED}</div>`;
+  return mine ? setupPanel(setup, panelState(state)) : '';
+}
+
+// One boss: its state, the four lists of reasons in full (what stops the account, what is not
+// known, what to mind, what speaks for it) and its setup.
+function detail(row, data, state) {
+  const { now } = state;
+  const setup = setupOf(row, data, state);
+  return html`<div class="stack">
+    ${notices(data.list)}
+    <div class="boss-detail-head"><button type="button" class="btn btn-sm" data-action="close-boss">All bosses</button><h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${tierBadge(row.tier)}${wikiButton(row.wikiPage)}</div>
+    ${bankChip(data.list.bank, now)}
+    <section class="card boss-readiness">${bossLines(row, now)}${reasonGroup('Blockers', row.blockers, now)}${reasonGroup('Not known', row.unknowns, now)}${
+      reasonGroup('Cautions', row.cautions, now)
+    }${reasonGroup('Positives', positivesOf(row), now)}${levels(row.soft)}</section>
+    ${setup === '' ? '' : html`<section class="card"><div class="card-header"><div class="card-title">Setup</div></div>${setup}</section>`}
+  </div>`;
+}
+
+// One of the three filters changed. Only the list is replaced, so the control keeps the focus.
+function setFilter(ctx, change) {
+  ctx.state.filter = filterOf({ ...filterOf(ctx.state.filter), ...change });
+  if (isRecord(ctx.data?.list)) ctx.patch('#boss-list', bossRows(ctx.data.list, ctx.state));
+}
+
+// The row of the boss that is open in the view a handler was called from, null when none is.
+const openRow = (ctx) => rowOf(ctx.data?.list, ctx.state.open);
+
+function forgetSetupState(state) {
+  delete state.expanded;
+  delete state.inventoryTab;
+}
+
+const view = {
+  id: 'bosses',
+  title: 'Bosses',
+  // The rows are built from the wiki datasets, so they change when those arrive.
+  reloadOn: ['data-status'],
+
+  // Resolves to { list: BossListView|null, setup: SetupView|null, setupFailed: boolean }. list
+  // is null while no account is active; setup is asked for only while a boss of the list is
+  // open; setupFailed says that asking for it threw.
+  async load(api, state) {
+    const list = await api.bosses.list();
+    // The view state lives for the session and belongs to no account, so it is tied to one
+    // here: what was open, expanded or switched on for one account is gone before anything is
+    // asked for the next. Above all the on-task switch, which would put a Slayer helmet into
+    // the setup of an account that is off task.
+    const accountId = list?.accountId ?? null;
+    if (state.accountId !== accountId) {
+      for (const field of ACCOUNT_FIELDS) delete state[field];
+      state.accountId = accountId;
+    }
+    const open = rowOf(list, state.open);
+    if (open === null) return { list, setup: null, setupFailed: false };
+    try {
+      // No variant is ever sent: the choice the account stored selects it, so it can neither
+      // be lost nor reach another account through the view state.
+      const setup = await api.setup.get(`boss:${open.key}`, null, { onTask: onTaskFor(state, open.key) });
+      return { list, setup, setupFailed: false };
+    } catch (error) {
+      // A setup that cannot be built must not take the list with it: the boss stays open,
+      // so a load that failed as a whole would fail again on every try, until the app is
+      // closed. The boss is shown without its setup and says so; the error is in the log.
+      console.error(`The setup of the boss "${open.key}" could not be loaded:`, error);
+      return { list, setup: null, setupFailed: true };
+    }
+  },
+
+  // state: { now, accountId?, open?: bossKey, onTask?: { [bossKey]: true }, expanded?,
+  //          inventoryTab?, filter?: { state, tier, noKills } }
+  // An `open` that names no row of the list is treated as not set.
+  render(data, state) {
+    const list = data?.list ?? null;
+    if (!isRecord(list)) {
+      return emptyState(
+        'No account',
+        NO_ACCOUNT_TEXT,
+        html`<button type="button" class="btn" data-action="nav" data-view="account">Go to Account</button>`,
+      );
+    }
+    const open = rowOf(list, state.open);
+    return open === null ? listView(list, state) : detail(open, { list, setup: data.setup ?? null, setupFailed: data.setupFailed }, state);
+  },
+
+  actions: {
+    // Opens a boss of the list on screen. What was expanded belonged to another setup. The
+    // view is shown through navigate, which starts it from its top: a reload keeps the scroll
+    // position, and a boss opened from far down the list would come up somewhere in its middle.
+    'open-boss'(ctx, dataset) {
+      if (rowOf(ctx.data?.list, dataset.boss) === null) return undefined;
+      ctx.state.open = dataset.boss;
+      forgetSetupState(ctx.state);
+      return ctx.navigate(view.id);
+    },
+
+    'close-boss'(ctx) {
+      delete ctx.state.open;
+      return ctx.reload();
+    },
+
+    // The mode is a setting of the app: it holds for every setup and every account. The view
+    // is shown again even when saving failed, as the main process keeps the change for the session.
+    async 'setup-mode'(ctx, dataset) {
+      if (!SETUP_MODES.some(([mode]) => mode === dataset.mode)) return;
+      try {
+        await ctx.api.settings.set({ setupMode: dataset.mode });
+      } finally {
+        await ctx.reload();
+      }
+    },
+
+    // Stores the variant as the account's choice for the boss. Nothing of it is kept here.
+    async 'setup-variant'(ctx, dataset) {
+      const open = openRow(ctx);
+      if (open === null || !isText(dataset.variant)) return;
+      try {
+        await ctx.api.setup.choose(`boss:${open.key}`, dataset.variant);
+      } finally {
+        forgetSetupState(ctx.state);
+        await ctx.reload();
+      }
+    },
+
+    'setup-toggle'(ctx, dataset) {
+      const { state } = ctx;
+      if (!WORN_SLOTS.includes(dataset.slot)) return undefined;
+      const expanded = isRecord(state.expanded) ? state.expanded : {};
+      state.expanded = { ...expanded, [dataset.slot]: expanded[dataset.slot] !== true };
+      return ctx.reload();
+    },
+
+    // "I can't use this": adds the item to the marks of the account, unless it is marked already.
+    async 'setup-unusable'(ctx, dataset) {
+      const setup = ctx.data?.setup;
+      if (!isDigits(dataset.item) || !isRecord(setup)) return;
+      const id = Number(dataset.item);
+      const unusable = listOf(setup.unusable);
+      try {
+        if (!unusable.includes(id)) await ctx.api.account.setManual({ unusable: [...unusable, id] });
+      } finally {
+        await ctx.reload();
+      }
+    },
+
+    'setup-inventory'(ctx, dataset) {
+      if (!isDigits(dataset.index)) return undefined;
+      ctx.state.inventoryTab = Number(dataset.index);
+      return ctx.reload();
+    },
+
+    // Flips the switch of the boss that is open, and of no other.
+    'setup-on-task'(ctx) {
+      const { state } = ctx;
+      const open = openRow(ctx);
+      if (open === null) return undefined;
+      const { [open.key]: on, ...others } = isRecord(state.onTask) ? state.onTask : {};
+      state.onTask = on === true ? others : { ...others, [open.key]: true };
+      return ctx.reload();
+    },
+  },
+
+  inputs: {
+    'boss-state': (ctx, value) => setFilter(ctx, { state: value }),
+    'boss-tier': (ctx, value) => setFilter(ctx, { tier: value }),
+    'boss-no-kills': (ctx, value) => setFilter(ctx, { noKills: value === true }),
+  },
+
+  // What a smoke run does once the view is on screen: it opens the first boss that has a
+  // setup, shows the setup from the bank with the weapon row expanded and as the wiki
+  // recommends it, and goes back to the list. getContext() gives the handler context of the
+  // moment; it is read again after every step, because every step loads the view anew.
+  async smoke(getContext) {
+    const first = listOf(getContext().data?.list?.rows).find((row) => row?.hasSetup === true);
+    if (!first) return;
+    const steps = [
+      ['open-boss', { boss: first.key }],
+      ['setup-mode', { mode: 'bank' }],
+      ['setup-toggle', { slot: 'weapon' }],
+      ['setup-mode', { mode: 'recommended' }],
+      ['setup-mode', { mode: 'bank' }],
+      ['close-boss', {}],
+    ];
+    for (const [action, dataset] of steps) await view.actions[action](getContext(), dataset);
+  },
+};
+
+export default view;

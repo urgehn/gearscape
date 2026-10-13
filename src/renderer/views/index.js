@@ -2,6 +2,7 @@
 // The first one is the view the app opens with.
 import account from './account.js';
 import bank from './bank.js';
+import bosses from './bosses.js';
 import settings from './settings.js';
 
-export const VIEWS = [account, bank, settings];
+export const VIEWS = [account, bank, bosses, settings];

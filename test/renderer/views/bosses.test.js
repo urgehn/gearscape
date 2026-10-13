@@ -1,0 +1,1147 @@
+import { describe, expect, it, vi } from 'vitest';
+import { isAllowedExternal } from '../../../src/main/ipc.js';
+import { wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
+import { escapeHtml, toString } from '../../../src/renderer/html.js';
+import bosses, { filterRows, panelState } from '../../../src/renderer/views/bosses.js';
+import { formatNumber } from '../../../src/shared/format.js';
+import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { HOSTILE, HOSTILE_ESCAPED, NOW, bossList, count, fakeContext, setupView, setupViewFor } from './samples.js';
+
+// The id of the sample account, which the sample list and the sample setups are built for.
+const ACCOUNT = '-1234567890123456789';
+const NO_GEAR_TABLE = 'The wiki has no gear table for this boss.';
+const NO_SETUP_DATA = 'Setup data from the OSRS Wiki is not available yet.';
+const TO_RECOMMENDED = 'Show the wiki&#39;s recommendation';
+const DASH = formatNumber(null);
+
+const render = (data, state = {}) => toString(bosses.render(data, { now: NOW, ...state }));
+const sentence = (given) => escapeHtml(reasonSentence(given, { now: NOW }));
+const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
+
+// The rows of the list, each from behind its opening tag to its end: the ones shown in full
+// and the ones collapsed to a line.
+const cut = (markup, opening) => markup.split(opening).slice(1).map((part) => part.slice(0, part.indexOf('</section>')));
+const fullRows = (markup) => cut(markup, '<section class="boss-row boss-row-full">');
+const shortRows = (markup) => cut(markup, '<section class="boss-row">');
+const nameIn = (row) => row.match(/<span class="boss-name">([^<]*)<\/span>/)[1];
+const badgesIn = (row) => [...row.matchAll(/<span class="badge [a-z-]+">([^<]*)<\/span>/g)].map((match) => match[1]);
+// The sentences of a piece of markup, in the order they stand in.
+const sentencesIn = (markup) => [...markup.matchAll(/<span class="reason-text">([^<]*)<\/span>/g)].map((match) => match[1]);
+const options = (markup, input) => {
+  const select = markup.match(new RegExp(`<select[^>]*data-input="${input}"[^>]*>([\\s\\S]*?)</select>`))[1];
+  return [...select.matchAll(/<option value="([^"]*)"( selected)?>([^<]*)<\/option>/g)].map((match) => [match[1], match[3], match[2] !== undefined]);
+};
+
+const MET = reason('REQ_MET', { text: 'Hitpoints 70' });
+const SHORT = reason('STAT_SHORT', { skill: 'Slayer', have: 80, recommended: 87 });
+const NOT_KNOWN = reason('REQ_UNKNOWN', { text: 'Dragon Slayer II' });
+const MISSING = reason('REQ_MISSING', { text: 'Spade' });
+const NO_KILLS = reason('EXPERIENCE_NONE');
+
+// What leads to each state, in the list the main process puts it in.
+const BY_STATE = {
+  ready: { stateReason: MET, positives: [MET] },
+  caution: { stateReason: SHORT, positives: [MET], cautions: [SHORT] },
+  unknown: { stateReason: NOT_KNOWN, unknowns: [NOT_KNOWN] },
+  locked: { stateReason: MISSING, blockers: [MISSING] },
+};
+
+// One row of the list as the main process sends it. Nothing is known of the boss but its state.
+function bossRow(key, state, overrides = {}) {
+  const name = overrides.name ?? key;
+  return {
+    bossKey: key,
+    state,
+    tier: 'Hard',
+    hard: [],
+    soft: [],
+    gear: null,
+    supplies: [],
+    experience: { kc: null, pb: null, ca: null, reason: NO_KILLS },
+    guide: null,
+    positives: [],
+    blockers: [],
+    cautions: [],
+    unknowns: [],
+    ...BY_STATE[state],
+    key,
+    name,
+    wikiPage: name,
+    strategyPage: `${name}/Strategies`,
+    activityId: `boss:${key}`,
+    hasSetup: false,
+    ...overrides,
+  };
+}
+
+const kills = (kc, pb = null) => ({ kc, pb, ca: null, reason: kc > 0 ? reason('EXPERIENCE', { kc, pb }) : NO_KILLS });
+
+// One row of each state, in the order the main process sorts them.
+const fourRows = () => [
+  bossRow('ready-boss', 'ready', { name: 'Ready Boss' }),
+  bossRow('caution-boss', 'caution', { name: 'Caution Boss' }),
+  bossRow('unknown-boss', 'unknown', { name: 'Unknown Boss' }),
+  bossRow('locked-boss', 'locked', { name: 'Locked Boss' }),
+];
+
+const listWith = (rows, overrides = {}) => bossList({ rows, ...overrides });
+
+// The sample list with one of its rows replaced.
+function listWithRow(key, change) {
+  const list = bossList();
+  return { ...list, rows: list.rows.map((row) => (row.key === key ? change(row) : row)) };
+}
+
+// What the main process answers for a boss the wiki has no gear table for.
+const withoutSetup = (key, title, missing = []) => ({
+  accountId: ACCOUNT,
+  activity: { id: `boss:${key}`, kind: 'boss', title, pages: [] },
+  mode: 'bank',
+  variants: [],
+  chosen: null,
+  result: null,
+  extras: [],
+  unusable: [],
+  missing,
+});
+
+// window.gearscape as far as the view uses it. setup.get answers with `setup`, or with what
+// `setup` returns for the mode the settings hold at that moment.
+function fakeApi(list, setup = null) {
+  const settings = { setupMode: 'bank' };
+  return {
+    bosses: { list: vi.fn(async () => list) },
+    setup: {
+      get: vi.fn(async () => (typeof setup === 'function' ? setup(settings.setupMode) : setup)),
+      choose: vi.fn(async () => true),
+    },
+    settings: {
+      set: vi.fn(async (patch) => Object.assign(settings, patch)),
+    },
+    account: { setManual: vi.fn(async () => null) },
+  };
+}
+
+describe('bosses view', () => {
+  it('is the view the contract describes', () => {
+    expect(bosses.id).toBe('bosses');
+    expect(bosses.title).toBe('Bosses');
+    expect(bosses.reloadOn).toEqual(['data-status']);
+    expect(bosses.load).toBeTypeOf('function');
+    expect(bosses.render).toBeTypeOf('function');
+    expect(Object.keys(bosses.actions)).toEqual([
+      'open-boss',
+      'close-boss',
+      'setup-mode',
+      'setup-variant',
+      'setup-toggle',
+      'setup-unusable',
+      'setup-inventory',
+      'setup-on-task',
+    ]);
+    expect(Object.keys(bosses.inputs)).toEqual(['boss-state', 'boss-tier', 'boss-no-kills']);
+    expect(bosses.smoke).toBeTypeOf('function');
+  });
+
+  describe('load', () => {
+    it('load asks for the list only while no boss is open', async () => {
+      const list = bossList();
+      const api = fakeApi(list);
+
+      expect(await bosses.load(api, { accountId: ACCOUNT })).toEqual({ list, setup: null, setupFailed: false });
+
+      expect(api.bosses.list).toHaveBeenCalledExactlyOnceWith();
+      expect(api.setup.get).not.toHaveBeenCalled();
+    });
+
+    it("load asks for the open boss's setup with the on-task switch of that boss", async () => {
+      const list = bossList({ accountId: 'a1' });
+      const setup = { ...setupView('bank'), accountId: 'a1' };
+      const api = fakeApi(list, setup);
+
+      const data = await bosses.load(api, { accountId: 'a1', open: 'vorkath', onTask: { vorkath: true } });
+
+      expect(api.setup.get.mock.calls).toEqual([['boss:vorkath', null, { onTask: true }]]);
+      expect(data.list).toBe(list);
+      expect(data.setup).toBe(setup);
+      expect(data.setupFailed).toBe(false);
+
+      // The switch of another boss says nothing about this one.
+      await bosses.load(api, { accountId: 'a1', open: 'vorkath', onTask: { zulrah: true } });
+      await bosses.load(api, { accountId: 'a1', open: 'vorkath' });
+      // A map is not a switch: only `true` under the boss's own key is.
+      await bosses.load(api, { accountId: 'a1', open: 'vorkath', onTask: { vorkath: 'yes' } });
+      await bosses.load(api, { accountId: 'a1', open: 'vorkath', onTask: true });
+
+      expect(api.setup.get.mock.calls.slice(1)).toEqual([
+        ['boss:vorkath', null, { onTask: false }],
+        ['boss:vorkath', null, { onTask: false }],
+        ['boss:vorkath', null, { onTask: false }],
+        ['boss:vorkath', null, { onTask: false }],
+      ]);
+    });
+
+    it('load never sends a remembered variant', async () => {
+      const api = fakeApi(bossList({ accountId: 'a1' }), setupView('bank'));
+      const states = [
+        { accountId: 'a1', open: 'vorkath' },
+        // A state that still carries the field of an older build.
+        { accountId: 'a1', open: 'vorkath', variant: 'Vorkath/Strategies#g1' },
+        { accountId: 'a1', open: 'vorkath', variant: { vorkath: 'Vorkath/Strategies#g1' }, onTask: { vorkath: true } },
+        { accountId: 'a1', open: 'zulrah', variant: 'Zulrah/Strategies#g0', expanded: { weapon: true }, inventoryTab: 1 },
+      ];
+
+      for (const state of states) await bosses.load(api, state);
+
+      expect(api.setup.get).toHaveBeenCalledTimes(4);
+      expect(api.setup.get.mock.calls.map((call) => call[1])).toEqual([null, null, null, null]);
+    });
+
+    it('load asks for no setup when the open boss is not in the list', async () => {
+      const api = fakeApi(bossList({ accountId: 'a1' }), setupView('bank'));
+
+      const data = await bosses.load(api, { accountId: 'a1', open: 'no-such-boss' });
+
+      expect(api.setup.get).not.toHaveBeenCalled();
+      expect(data.setup).toBeNull();
+    });
+
+    // The boss stays open in the view state. A load that failed as a whole would fail again on
+    // every try, and the list could not be reached until the app is closed.
+    it('load keeps the list when the setup of the open boss cannot be built', async () => {
+      const list = bossList({ accountId: 'a1' });
+      const api = fakeApi(list);
+      const failure = new Error('boss:vorkath: the setup could not be built');
+      api.setup.get.mockRejectedValue(failure);
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const state = { accountId: 'a1', open: 'vorkath' };
+
+      try {
+        expect(await bosses.load(api, state)).toEqual({ list, setup: null, setupFailed: true });
+
+        // Said in the log, where a smoke run finds it.
+        expect(logged.mock.calls).toEqual([['The setup of the boss "vorkath" could not be loaded:', failure]]);
+        // The boss is still the one that is open.
+        expect(state).toEqual({ accountId: 'a1', open: 'vorkath' });
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it('load fails as a whole when the list cannot be loaded', async () => {
+      const api = fakeApi(null);
+      api.bosses.list.mockRejectedValue(new Error('the boss list could not be built'));
+      const state = { accountId: 'a1', open: 'vorkath', onTask: { vorkath: true } };
+
+      await expect(bosses.load(api, state)).rejects.toThrow('the boss list could not be built');
+
+      // Nothing is known about the account, so nothing of the state is touched.
+      expect(state).toEqual({ accountId: 'a1', open: 'vorkath', onTask: { vorkath: true } });
+      expect(api.setup.get).not.toHaveBeenCalled();
+    });
+
+    it('an account switch clears the on-task switch and the open boss', async () => {
+      const state = {
+        accountId: 'a1',
+        open: 'vorkath',
+        onTask: { vorkath: true },
+        expanded: { weapon: true },
+        inventoryTab: 1,
+        filter: { state: 'ready' },
+      };
+      const api = fakeApi(bossList({ accountId: 'a2' }), setupView('bank'));
+
+      const data = await bosses.load(api, state);
+
+      // Nothing was asked with the open boss or the switch of the account before.
+      expect(api.setup.get).not.toHaveBeenCalled();
+      expect(data.setup).toBeNull();
+      expect(state).toEqual({ accountId: 'a2', filter: { state: 'ready' } });
+      for (const field of ['open', 'onTask', 'expanded', 'inventoryTab']) expect(Object.hasOwn(state, field), field).toBe(false);
+
+      // A list for the first account again changes nothing: its switch is not brought back.
+      await bosses.load(fakeApi(bossList({ accountId: 'a1' })), state);
+      expect(state).toEqual({ accountId: 'a1', filter: { state: 'ready' } });
+    });
+
+    it('a list for the same account keeps the open boss and its switch', async () => {
+      const state = { accountId: 'a1', open: 'vorkath', onTask: { vorkath: true }, expanded: { weapon: true }, inventoryTab: 1 };
+      const before = structuredClone(state);
+
+      await bosses.load(fakeApi(bossList({ accountId: 'a1' }), setupView('bank')), state);
+
+      expect(state).toEqual(before);
+    });
+
+    it('a list of no account clears the four fields too', async () => {
+      const state = { accountId: 'a1', open: 'vorkath', onTask: { vorkath: true }, expanded: { weapon: true }, inventoryTab: 1, filter: { tier: 'Elite' } };
+      const api = fakeApi(null);
+
+      expect(await bosses.load(api, state)).toEqual({ list: null, setup: null, setupFailed: false });
+
+      expect(api.setup.get).not.toHaveBeenCalled();
+      expect(state).toEqual({ accountId: null, filter: { tier: 'Elite' } });
+    });
+
+    it('the first load adopts the account', async () => {
+      const list = bossList({ accountId: 'a1' });
+      const api = fakeApi(list, setupView('bank'));
+      const state = {};
+
+      const data = await bosses.load(api, state);
+      expect(state).toEqual({ accountId: 'a1' });
+
+      // A boss opened after that stays open, and its setup is asked for.
+      const ctx = fakeContext(vi, { api, state, data });
+      ctx.navigate = vi.fn(() => bosses.load(api, ctx.state));
+      await bosses.actions['open-boss'](ctx, { boss: 'vorkath' });
+
+      expect(ctx.navigate).toHaveBeenCalledTimes(1);
+      expect(ctx.state.open).toBe('vorkath');
+      expect(ctx.state.accountId).toBe('a1');
+      expect(api.setup.get.mock.calls).toEqual([['boss:vorkath', null, { onTask: false }]]);
+    });
+
+    it('a state without an account is cleared like any other mismatch', async () => {
+      const api = fakeApi(bossList({ accountId: 'a1' }), setupView('bank'));
+      const state = { open: 'vorkath', onTask: { vorkath: true } };
+
+      await bosses.load(api, state);
+
+      expect(api.setup.get).not.toHaveBeenCalled();
+      expect(state).toEqual({ accountId: 'a1' });
+    });
+  });
+
+  it('the panel gets a derived state', () => {
+    const state = { now: NOW, accountId: 'a1', open: 'zulrah', onTask: { vorkath: true }, expanded: { head: true }, inventoryTab: 2, filter: { state: 'ready' } };
+
+    // Exactly the panel's own fields: the map of switches is not handed on.
+    expect(panelState(state)).toStrictEqual({ now: NOW, expanded: { head: true }, inventoryTab: 2, onTask: false });
+    expect(panelState({ ...state, open: 'vorkath' }).onTask).toBe(true);
+    expect(panelState({ now: NOW, open: 'vorkath', onTask: { vorkath: 'yes' } }).onTask).toBe(false);
+    expect(panelState({ now: NOW, open: 'vorkath', onTask: true }).onTask).toBe(false);
+    expect(panelState({ now: NOW, open: 'constructor', onTask: {} }).onTask).toBe(false);
+
+    // Zulrah is open and the map holds an entry for Vorkath: Zulrah's switch is not pressed.
+    const zulrah = render({ list: bossList(), setup: setupViewFor('zulrah') }, { open: 'zulrah', onTask: { vorkath: true } });
+    expect(zulrah).toContain('data-action="setup-on-task" aria-pressed="false">');
+    expect(zulrah).not.toContain('data-action="setup-on-task" aria-pressed="true">');
+
+    const vorkath = render({ list: bossList(), setup: setupViewFor('vorkath', { onTask: true }) }, { open: 'vorkath', onTask: { vorkath: true } });
+    expect(vorkath).toContain('data-action="setup-on-task" aria-pressed="true">');
+  });
+
+  it('says how many bosses could not be shown', () => {
+    const notice = (errors) => render({ list: bossList({ errors }), setup: null });
+
+    expect(notice(2)).toContain(
+      '<div class="note-box">2 bosses could not be shown because of an error in GearScape. The other rows are not affected.</div>',
+    );
+    expect(notice(1)).toContain(
+      '<div class="note-box">1 boss could not be shown because of an error in GearScape. The other rows are not affected.</div>',
+    );
+    expect(notice(0)).not.toContain('could not be shown');
+    // The detail says it as well: the boss looked for may be one of them.
+    expect(render({ list: bossList({ errors: 2 }), setup: setupView('bank') }, { open: 'vorkath' })).toContain('2 bosses could not be shown');
+  });
+
+  it('no account', () => {
+    const markup = render({ list: null, setup: null });
+
+    expect(markup).toContain('<div class="empty-title">No account</div>');
+    expect(markup).toContain('<button type="button" class="btn" data-action="nav" data-view="account">Go to Account</button>');
+    expect(markup).not.toContain('boss-list');
+    // An open boss of the state changes nothing while there is no list.
+    expect(render({ list: null, setup: null }, { open: 'vorkath' })).toBe(markup);
+  });
+
+  it('missing datasets are named', () => {
+    const markup = render({ list: bossList({ missing: ['gear-tables', 'boss-pages'] }), setup: null });
+
+    expect(markup).toContain(
+      '<div class="note-box">Some wiki data is not downloaded yet: Wiki gear tables, Boss requirements. Rows may be incomplete. ' +
+        'Check the connection, then use Refresh data under Settings.</div>',
+    );
+    expect(render({ list: bossList(), setup: null })).not.toContain('not downloaded yet');
+  });
+
+  it('shows where the bank the list is judged by came from and how old it is', () => {
+    const chip =
+      '<div class="chip-row"><span class="chip"><span class="chip-label">Bank</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">3 h ago</span></span></div>';
+
+    expect(render({ list: bossList(), setup: null })).toContain(chip);
+    expect(render({ list: bossList(), setup: setupView('bank') }, { open: 'vorkath' })).toContain(chip);
+    // A bank that was never synced has no source and no age to show.
+    const unknown = render({ list: bossList({ bank: { known: false, at: null, source: null } }), setup: null });
+    expect(unknown).not.toContain('chip-row');
+    expect(unknown).not.toContain('never');
+  });
+
+  describe('the list', () => {
+    it('ready and caution rows are expanded, the others stand under "Not yet"', () => {
+      const markup = render({ list: listWith(fourRows()), setup: null });
+
+      expect(fullRows(markup).map(nameIn)).toEqual(['Ready Boss', 'Caution Boss']);
+      expect(shortRows(markup).map(nameIn)).toEqual(['Unknown Boss', 'Locked Boss']);
+      // One heading, between the two groups.
+      expect(count(markup, '>Not yet</h3>')).toBe(1);
+      expect(markup.indexOf('>Not yet</h3>')).toBeGreaterThan(markup.indexOf('Caution Boss'));
+      expect(markup.indexOf('>Not yet</h3>')).toBeLessThan(markup.indexOf('Unknown Boss'));
+
+      // A row in full: the state in words, the tier, the kill-count line and its lists.
+      expect(fullRows(markup).map(badgesIn)).toEqual([['Ready', 'Hard'], ['Caution', 'Hard']]);
+      expect(fullRows(markup).map(sentencesIn)).toEqual([
+        [sentence(NO_KILLS), sentence(MET)],
+        [sentence(NO_KILLS), sentence(MET), sentence(SHORT)],
+      ]);
+      // A collapsed row: the name, the state and the one sentence that led to it.
+      expect(shortRows(markup).map(badgesIn)).toEqual([['Not known'], ['Locked']]);
+      expect(shortRows(markup).map(sentencesIn)).toEqual([[sentence(NOT_KNOWN)], [sentence(MISSING)]]);
+    });
+
+    it('keeps the order the main process sent inside each group', () => {
+      const list = bossList();
+      const markup = render({ list, setup: null });
+      const names = (states) => list.rows.filter((row) => states.includes(row.state)).map((row) => escapeHtml(row.name));
+
+      // 16 ready and 5 caution rows of the sample are shown in full, 35 and 15 collapsed.
+      expect(fullRows(markup).map(nameIn)).toEqual(names(['ready', 'caution']));
+      expect(shortRows(markup).map(nameIn)).toEqual(names(['unknown', 'locked']));
+      expect(fullRows(markup)).toHaveLength(21);
+      expect(shortRows(markup)).toHaveLength(50);
+    });
+
+    it('has no "Not yet" heading while every row is ready or caution', () => {
+      const markup = render({ list: listWith(fourRows().slice(0, 2)), setup: null });
+
+      expect(fullRows(markup)).toHaveLength(2);
+      expect(markup).not.toContain('Not yet');
+    });
+
+    it('shows a row whose state it does not know collapsed, as not known', () => {
+      const markup = render({ list: listWith([bossRow('odd', 'ready', { name: 'Odd Boss', state: 'almost' })]), setup: null });
+
+      expect(fullRows(markup)).toEqual([]);
+      expect(shortRows(markup).map(badgesIn)).toEqual([['Not known']]);
+    });
+
+    it('a row shows its reasons as sentences', () => {
+      const [row] = fullRows(render({ list: listWith([bossRow('caution-boss', 'caution')]), setup: null }));
+
+      expect(row).toContain(
+        '<div class="reason reason-warn"><span class="reason-text">Slayer 80; the wiki&#39;s ladder recommends 87.</span><span class="reason-tag">Your account</span></div>',
+      );
+      expect(row).toContain('<span class="reason-text">Met: Hitpoints 70.</span>');
+    });
+
+    it('a row in full shows positives, then cautions, then what is not known', () => {
+      const bankUnknown = reason('BANK_UNKNOWN');
+      const gap = reason('GEAR_GAP', { variant: 'Melee' });
+      const row = bossRow('caution-boss', 'caution', { cautions: [SHORT, gap], unknowns: [bankUnknown] });
+
+      const [markup] = fullRows(render({ list: listWith([row]), setup: null }));
+
+      expect(sentencesIn(markup)).toEqual([sentence(NO_KILLS), sentence(MET), sentence(SHORT), sentence(gap), sentence(bankUnknown)]);
+    });
+
+    it('shows the kill count, the Combat Achievements and the guide rate of a row in full', () => {
+      const guide = { gpPerHour: 4184510.7, page: 'Money making guide/Killing Vorkath (Dragon hunter lance)' };
+      const row = bossRow('ready-boss', 'ready', {
+        experience: { ...kills(310, 75), ca: { done: 0, total: 11 } },
+        guide: { ...guide, reason: reason('GP_GUIDE', { gp: guide.gpPerHour, page: guide.page }) },
+      });
+
+      const [markup] = fullRows(render({ list: listWith([row]), setup: null }));
+
+      expect(sentencesIn(markup).slice(0, 3)).toEqual([
+        'Kill count 310. Best time 1:15.',
+        // Shown for a boss whose task lists are known, also while none is done.
+        'Combat Achievements here: 0 of 11.',
+        'Wiki guide rate: 4.18M gp per hour with the guide&#39;s own setup.',
+      ]);
+      // The guide's rate comes with the way to the guide.
+      expect(markup).toContain(
+        'data-action="open-external" data-url="https://oldschool.runescape.wiki/w/Money_making_guide/Killing_Vorkath_(Dragon_hunter_lance)">Wiki guide</button>',
+      );
+    });
+
+    it('says nothing of Combat Achievements or a guide the row does not have', () => {
+      const [markup] = fullRows(render({ list: listWith([bossRow('ready-boss', 'ready')]), setup: null }));
+
+      expect(markup).not.toContain('Combat Achievements');
+      expect(markup).not.toContain('Wiki guide');
+      expect(sentencesIn(markup)).toEqual([sentence(NO_KILLS), sentence(MET)]);
+    });
+
+    it('says each thing once: the kill count and the Combat Achievements are not repeated among the positives', () => {
+      const experience = reason('EXPERIENCE', { kc: 310 });
+      const progress = reason('CA_PROGRESS', { done: 2, total: 11 });
+      const row = bossRow('ready-boss', 'ready', {
+        experience: { kc: 310, pb: null, ca: { done: 2, total: 11 }, reason: experience },
+        positives: [MET, experience, progress],
+      });
+
+      const [markup] = fullRows(render({ list: listWith([row]), setup: null }));
+
+      expect(sentencesIn(markup)).toEqual([sentence(experience), sentence(progress), sentence(MET)]);
+    });
+
+    it('shows the recommended levels with the levels of the account', () => {
+      const soft = [
+        { skill: 'attack', have: 82, recommended: 85, status: 'short', block: 0, alt: 0 },
+        { skill: 'strength', have: 85, recommended: 85, status: 'met', block: 0, alt: 0 },
+        { skill: 'ranged', have: null, recommended: 85, status: 'unknown', block: 0, alt: 1 },
+        { skill: 'prayer', have: 70, recommended: 43, status: 'met', block: 1, alt: 0 },
+      ];
+
+      const [markup] = fullRows(render({ list: listWith([bossRow('caution-boss', 'caution', { soft })]), setup: null }));
+
+      expect(markup).toContain(
+        '<div class="boss-levels"><span class="boss-levels-title">Recommended levels (yours / recommended)</span>' +
+          // The first block: Attack together with Strength, or Ranged.
+          '<span class="boss-block"><span class="boss-alt"><span class="boss-level boss-level-short">Attack 82 / 85</span><span class="boss-and">+</span>' +
+          '<span class="boss-level boss-level-met">Strength 85 / 85</span></span><span class="boss-or">or</span>' +
+          // A level that is not known is a dash, never 0.
+          `<span class="boss-alt"><span class="boss-level boss-level-unknown">Ranged ${DASH} / 85</span></span></span>` +
+          '<span class="boss-block"><span class="boss-alt"><span class="boss-level boss-level-met">Prayer 70 / 43</span></span></span></div>',
+      );
+      expect(markup).not.toContain('Ranged 0');
+    });
+
+    it('shows no levels for a boss the ladder recommends none for, and none in a collapsed row', () => {
+      const soft = [{ skill: 'attack', have: 82, recommended: 85, status: 'short', block: 0, alt: 0 }];
+      const markup = render({ list: listWith([bossRow('ready-boss', 'ready'), bossRow('locked-boss', 'locked', { soft })]), setup: null });
+
+      expect(markup).not.toContain('Recommended levels');
+    });
+
+    it('a row without a setup has no setup button', () => {
+      const rows = [bossRow('vorkath', 'ready', { name: 'Vorkath', hasSetup: true }), bossRow('giant-mole', 'ready', { name: 'Giant Mole' }),
+        bossRow('zulrah', 'locked', { name: 'Zulrah', hasSetup: true }), bossRow('obor', 'unknown', { name: 'Obor' })];
+      const markup = render({ list: listWith(rows), setup: null });
+      const setupButton = (key) => `<button type="button" class="btn btn-sm" data-action="open-boss" data-boss="${key}">Setup</button>`;
+
+      expect(fullRows(markup)[0]).toContain(setupButton('vorkath'));
+      expect(fullRows(markup)[1]).not.toContain('open-boss');
+      expect(shortRows(markup)[0]).toContain(setupButton('zulrah'));
+      expect(shortRows(markup)[1]).not.toContain('open-boss');
+
+      // In the sample the eleven bosses the fixtures hold a wiki page for have one.
+      const list = bossList();
+      expect(attributes(render({ list, setup: null }), 'data-boss')).toEqual(list.rows.filter((row) => row.hasSetup).map((row) => row.key));
+      expect(list.rows.filter((row) => row.hasSetup)).toHaveLength(11);
+    });
+
+    it('every row opens its wiki page through open-external', () => {
+      const list = bossList();
+      const markup = render({ list, setup: null });
+      const rows = [...fullRows(markup), ...shortRows(markup)];
+      const shown = [...list.rows.filter((row) => ['ready', 'caution'].includes(row.state)), ...list.rows.filter((row) => !['ready', 'caution'].includes(row.state))];
+
+      expect(rows).toHaveLength(71);
+      rows.forEach((row, i) => {
+        expect(row, shown[i].key).toContain(
+          `<button type="button" class="btn btn-sm" data-action="open-external" data-url="${escapeHtml(wikiPageUrl(shown[i].wikiPage))}">Wiki</button>`,
+        );
+      });
+      expect(wikiPageUrl(list.rows.find((row) => row.key === 'kril-tsutsaroth').wikiPage)).toBe("https://oldschool.runescape.wiki/w/K'ril_Tsutsaroth");
+      for (const url of attributes(markup, 'data-url')) expect(isAllowedExternal(url.replaceAll('&#39;', "'")), url).toBe(true);
+      expect(markup).not.toMatch(/<a\s/);
+    });
+
+    it('has the three filters, set as the state says', () => {
+      const plain = render({ list: bossList(), setup: null });
+
+      expect(options(plain, 'boss-state')).toEqual([
+        ['', 'All', true],
+        ['ready', 'Ready', false],
+        ['caution', 'Caution', false],
+        ['unknown', 'Not known', false],
+        ['locked', 'Locked', false],
+      ]);
+      expect(options(plain, 'boss-tier')).toEqual([
+        ['', 'All', true],
+        ['Easy', 'Easy', false],
+        ['Medium', 'Medium', false],
+        ['Hard', 'Hard', false],
+        ['Elite', 'Elite', false],
+        ['Master', 'Master', false],
+        ['Grandmaster', 'Grandmaster', false],
+      ]);
+      expect(plain).toContain('<input type="checkbox" data-input="boss-no-kills"> No kills recorded</label>');
+
+      const set = render({ list: bossList(), setup: null }, { filter: { state: 'locked', tier: 'Elite', noKills: true } });
+      expect(options(set, 'boss-state').filter((option) => option[2])).toEqual([['locked', 'Locked', true]]);
+      expect(options(set, 'boss-tier').filter((option) => option[2])).toEqual([['Elite', 'Elite', true]]);
+      expect(set).toContain('<input type="checkbox" data-input="boss-no-kills" checked> No kills recorded</label>');
+    });
+
+    it('shows the rows the filters leave', () => {
+      const list = bossList();
+      const markup = render({ list, setup: null }, { filter: { state: 'locked', tier: 'Elite', noKills: true } });
+
+      // Of the 15 locked rows of the sample two are of the Elite tier, General Graardor (no
+      // hammer found) and Kree'arra (no Mith grapple found), and the sample account has a kill
+      // count at Zulrah, Vorkath and the Giant Mole only. They come in the order of the list.
+      expect(list.rows.filter((row) => row.state === 'locked' && row.tier === 'Elite').map((row) => row.key)).toEqual(['general-graardor', 'kreearra']);
+      expect(fullRows(markup)).toEqual([]);
+      expect(shortRows(markup).map(nameIn)).toEqual(['General Graardor', 'Kree&#39;arra']);
+      expect(count(markup, '>Not yet</h3>')).toBe(1);
+    });
+
+    it('says so when no boss matches the filters, and when the list is empty', () => {
+      const none = render({ list: listWith(fourRows()), setup: null }, { filter: { state: 'ready', tier: 'Easy' } });
+      expect(none).toContain('<div class="empty-title">No boss matches</div>');
+      expect(none).not.toContain('boss-row');
+
+      const empty = render({ list: listWith([], { errors: 71 }), setup: null });
+      expect(empty).toContain('<div class="empty-title">No bosses</div>');
+      expect(empty).toContain('71 bosses could not be shown');
+    });
+
+    it('a filter replaces the list only', () => {
+      const list = listWith(fourRows());
+      const ctx = fakeContext(vi, { data: { list, setup: null } });
+
+      bosses.inputs['boss-state'](ctx, 'locked');
+
+      expect(ctx.reload).not.toHaveBeenCalled();
+      expect(ctx.patch).toHaveBeenCalledTimes(1);
+      const [selector, safe] = ctx.patch.mock.calls[0];
+      expect(selector).toBe('#boss-list');
+      expect(shortRows(toString(safe)).map(nameIn)).toEqual(['Locked Boss']);
+      expect(toString(safe)).not.toContain('Ready Boss');
+      expect(ctx.state.filter).toEqual({ state: 'locked', tier: '', noKills: false });
+      // What is patched is the inside of the element the view renders with that id.
+      expect(render({ list, setup: null }, { filter: ctx.state.filter })).toContain(`<div class="boss-list" id="boss-list">${toString(safe)}</div>`);
+    });
+
+    it('each filter keeps what the others are set to', () => {
+      const ctx = fakeContext(vi, { data: { list: bossList(), setup: null }, state: { filter: { state: 'locked' } } });
+
+      bosses.inputs['boss-tier'](ctx, 'Elite');
+      expect(ctx.state.filter).toEqual({ state: 'locked', tier: 'Elite', noKills: false });
+      bosses.inputs['boss-no-kills'](ctx, true);
+      expect(ctx.state.filter).toEqual({ state: 'locked', tier: 'Elite', noKills: true });
+      bosses.inputs['boss-state'](ctx, '');
+      expect(ctx.state.filter).toEqual({ state: '', tier: 'Elite', noKills: true });
+      bosses.inputs['boss-no-kills'](ctx, false);
+      expect(ctx.state.filter).toEqual({ state: '', tier: 'Elite', noKills: false });
+
+      expect(ctx.patch).toHaveBeenCalledTimes(4);
+      expect(ctx.patch.mock.calls.every(([selector]) => selector === '#boss-list')).toBe(true);
+      expect(ctx.reload).not.toHaveBeenCalled();
+    });
+
+    it('a filter set before the list has arrived is kept and patches nothing', () => {
+      const ctx = fakeContext(vi, { data: null });
+
+      bosses.inputs['boss-state'](ctx, 'ready');
+
+      expect(ctx.state.filter).toEqual({ state: 'ready', tier: '', noKills: false });
+      expect(ctx.patch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the detail', () => {
+    it('the detail shows the four lists and the setup panel', () => {
+      const bankUnknown = reason('BANK_UNKNOWN');
+      const experience = reason('EXPERIENCE', { kc: 310 });
+      const list = listWithRow('vorkath', (row) => ({
+        ...row,
+        state: 'locked',
+        stateReason: MISSING,
+        blockers: [MISSING],
+        unknowns: [NOT_KNOWN, bankUnknown],
+        cautions: [SHORT],
+        positives: [MET, experience],
+      }));
+
+      const markup = render({ list, setup: setupView('bank') }, { open: 'vorkath' });
+      const readiness = markup.slice(0, markup.indexOf('<div class="setup-panel">'));
+
+      expect(markup).toContain('<button type="button" class="btn btn-sm" data-action="close-boss">All bosses</button>');
+      expect(readiness).toContain('<h2 class="boss-title">Vorkath</h2><span class="badge badge-red">Locked</span><span class="badge badge-blue">Elite</span>');
+      expect(readiness).toContain('data-action="open-external" data-url="https://oldschool.runescape.wiki/w/Vorkath">Wiki</button>');
+      // The lines about the boss, then the four lists in full, each under its heading.
+      expect([...readiness.matchAll(/<div class="boss-group-title">([^<]*)<\/div>/g)].map((match) => match[1])).toEqual([
+        'Blockers',
+        'Not known',
+        'Cautions',
+        'Positives',
+      ]);
+      expect(sentencesIn(readiness)).toEqual([
+        sentence(experience),
+        'Wiki guide rate: 4.18M gp per hour with the guide&#39;s own setup.',
+        sentence(MISSING),
+        sentence(NOT_KNOWN),
+        sentence(bankUnknown),
+        sentence(SHORT),
+        sentence(MET),
+      ]);
+      expect(readiness).toContain('<span class="boss-level boss-level-met">Ranged 86 / 80</span>');
+      // The setup of the boss, in the panel.
+      expect(count(markup, '<div class="setup-panel">')).toBe(1);
+      expect(markup).toContain('id="setup-slot-weapon"');
+      // The list is not on screen with it.
+      expect(markup).not.toContain('boss-list');
+      expect(markup).not.toContain('data-input=');
+      expect(markup).not.toContain('boss-row');
+    });
+
+    it('leaves out the heading of a list that is empty', () => {
+      const list = listWith([bossRow('ready-boss', 'ready', { name: 'Ready Boss' })]);
+
+      const markup = render({ list, setup: withoutSetup('ready-boss', 'Ready Boss') }, { open: 'ready-boss' });
+
+      expect([...markup.matchAll(/<div class="boss-group-title">([^<]*)<\/div>/g)].map((match) => match[1])).toEqual(['Positives']);
+    });
+
+    it('hands the panel the rows that are expanded and the inventory that is chosen', () => {
+      const data = { list: bossList(), setup: setupView('bank') };
+
+      const closed = render(data, { open: 'vorkath' });
+      const open = render(data, { open: 'vorkath', expanded: { weapon: true } });
+
+      expect(closed).not.toContain('data-action="setup-unusable"');
+      expect(open).toContain('data-action="setup-unusable"');
+      expect(open).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true">Hide</button>');
+    });
+
+    it('a boss without a gear table says so', () => {
+      const list = bossList();
+      const markup = render({ list, setup: withoutSetup('giant-mole', 'Giant Mole') }, { open: 'giant-mole' });
+
+      expect(markup).toContain('<h2 class="boss-title">Giant Mole</h2>');
+      expect(markup).toContain(`<div class="note-box">${NO_GEAR_TABLE}</div>`);
+      expect(markup).not.toContain('setup-panel');
+      // Not the notice about data that has not arrived: nothing is missing.
+      expect(markup).not.toContain(NO_SETUP_DATA);
+      expect(sentencesIn(markup)).toContain(sentence(MISSING));
+    });
+
+    it('does not say that the wiki has no gear table while the gear tables are not downloaded', () => {
+      const missing = ['gear-tables', 'prices'];
+      const list = bossList({ missing: ['gear-tables'] });
+      list.rows = list.rows.map((row) => ({ ...row, hasSetup: false }));
+
+      const markup = render({ list, setup: withoutSetup('vorkath', 'Vorkath', missing) }, { open: 'vorkath' });
+
+      expect(markup).not.toContain(NO_GEAR_TABLE);
+      expect(markup).toContain(`${NO_SETUP_DATA} Check the connection, then use Refresh data under Settings. Not downloaded yet: Wiki gear tables, Grand Exchange prices.`);
+      expect(markup).toContain('Some wiki data is not downloaded yet: Wiki gear tables.');
+    });
+
+    it('bank unknown shows the switch to Recommended', () => {
+      const bankUnknown = reason('BANK_UNKNOWN');
+      const row = bossRow('vorkath', 'unknown', { name: 'Vorkath', hasSetup: true, unknowns: [NOT_KNOWN, bankUnknown] });
+      const list = listWith([row], { bank: { known: false, at: null, source: null } });
+
+      const markup = render({ list, setup: setupView('bankUnknown') }, { open: 'vorkath' });
+
+      expect(count(markup, '<div class="setup-panel">')).toBe(1);
+      expect(markup).toContain(`<button type="button" class="btn btn-sm" data-action="setup-mode" data-mode="recommended">${TO_RECOMMENDED}</button>`);
+      // Said by the row and by the setup; nothing is shown as if the bank had been looked at.
+      expect(count(markup, sentence(bankUnknown))).toBe(2);
+      expect(markup).not.toContain('id="setup-slot-');
+      expect(markup).not.toContain('not found');
+      expect(markup).not.toContain('chip-row');
+    });
+
+    it("draws the panel only for a setup of the list's account", () => {
+      const list = bossList();
+      const other = { ...setupView('bank'), accountId: 'rsn:iron tester' };
+
+      const markup = render({ list, setup: other }, { open: 'vorkath' });
+
+      expect(markup).toContain('<h2 class="boss-title">Vorkath</h2>');
+      expect(markup).not.toContain('setup-panel');
+      expect(markup).not.toContain(NO_GEAR_TABLE);
+    });
+
+    it('draws the panel only for a setup of the boss that is open', () => {
+      const markup = render({ list: bossList(), setup: setupView('bank') }, { open: 'zulrah' });
+
+      expect(markup).toContain('<h2 class="boss-title">Zulrah</h2>');
+      expect(markup).not.toContain('setup-panel');
+    });
+
+    it('says so when the setup of the boss could not be built', () => {
+      const markup = render({ list: bossList(), setup: null, setupFailed: true }, { open: 'vorkath' });
+
+      expect(markup).toContain(
+        '<div class="note-box">The setup of this boss could not be shown because of an error in GearScape. The rest of the page is not affected.</div>',
+      );
+      // The boss itself is on screen, and so is the way back to the list.
+      expect(markup).toContain('<h2 class="boss-title">Vorkath</h2>');
+      expect(markup).toContain('data-action="close-boss"');
+      expect(sentencesIn(markup)).toContain(sentence(NOT_KNOWN));
+      expect(markup).not.toContain('setup-panel');
+      // The list says nothing of it.
+      expect(render({ list: bossList(), setup: null, setupFailed: true })).toBe(render({ list: bossList(), setup: null }));
+    });
+
+    it('shows the boss without a panel while its setup has not arrived', () => {
+      const markup = render({ list: bossList(), setup: null }, { open: 'vorkath' });
+
+      expect(markup).toContain('<h2 class="boss-title">Vorkath</h2>');
+      expect(markup).not.toContain('setup-panel');
+      expect(markup).not.toContain(NO_GEAR_TABLE);
+    });
+
+    it('an open key that is not in the list falls back to the list', () => {
+      const data = { list: bossList(), setup: setupView('bank') };
+      const list = render(data);
+
+      expect(render(data, { open: 'no-such-boss' })).toBe(list);
+      expect(render(data, { open: 'constructor' })).toBe(list);
+      expect(render(data, { open: { key: 'vorkath' } })).toBe(list);
+      expect(list).toContain('id="boss-list"');
+      expect(list).not.toContain('setup-panel');
+    });
+  });
+
+  describe('actions', () => {
+    const shown = (state = {}, setup = setupView('bank')) => fakeContext(vi, { api: fakeApi(bossList(), setup), state, data: { list: bossList(), setup } });
+
+    it('open-boss and close-boss change the state and reload', async () => {
+      const ctx = shown({ expanded: { weapon: true }, inventoryTab: 1, onTask: { zulrah: true }, filter: { state: 'ready' } });
+
+      await bosses.actions['open-boss'](ctx, { boss: 'vorkath' });
+
+      // The rows that were expanded and the inventory that was chosen belonged to another setup.
+      expect(ctx.state).toEqual({ now: NOW, open: 'vorkath', onTask: { zulrah: true }, filter: { state: 'ready' } });
+      // Loaded anew through navigate, which shows the view from its top: the boss is not
+      // opened at the place the list was scrolled to.
+      expect(ctx.navigate).toHaveBeenCalledExactlyOnceWith('bosses');
+      expect(ctx.reload).not.toHaveBeenCalled();
+
+      await bosses.actions['close-boss'](ctx, {});
+
+      expect(Object.hasOwn(ctx.state, 'open')).toBe(false);
+      expect(ctx.state.onTask).toEqual({ zulrah: true });
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      expect(ctx.navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('open-boss opens only a boss of the list on screen', async () => {
+      const ctx = shown();
+      const early = fakeContext(vi, { data: null });
+
+      await bosses.actions['open-boss'](ctx, { boss: 'no-such-boss' });
+      await bosses.actions['open-boss'](ctx, {});
+      // Before the list has arrived there is no boss to open.
+      await bosses.actions['open-boss'](early, { boss: 'vorkath' });
+
+      expect(Object.hasOwn(ctx.state, 'open')).toBe(false);
+      expect(Object.hasOwn(early.state, 'open')).toBe(false);
+      for (const context of [ctx, early]) {
+        expect(context.navigate).not.toHaveBeenCalled();
+        expect(context.reload).not.toHaveBeenCalled();
+      }
+    });
+
+    it('setup-mode stores the mode', async () => {
+      const ctx = shown({ open: 'vorkath' });
+
+      await bosses.actions['setup-mode'](ctx, { mode: 'recommended' });
+
+      expect(ctx.api.settings.set.mock.calls).toEqual([[{ setupMode: 'recommended' }]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      // The mode is a setting of the app, not a part of the view state.
+      expect(ctx.state).toEqual({ now: NOW, open: 'vorkath' });
+
+      await bosses.actions['setup-mode'](ctx, { mode: 'bank' });
+      expect(ctx.api.settings.set.mock.calls[1]).toEqual([{ setupMode: 'bank' }]);
+    });
+
+    it('setup-mode stores nothing for a mode the app does not have', async () => {
+      const ctx = shown({ open: 'vorkath' });
+
+      await bosses.actions['setup-mode'](ctx, { mode: 'cheapest' });
+      await bosses.actions['setup-mode'](ctx, {});
+
+      expect(ctx.api.settings.set).not.toHaveBeenCalled();
+      expect(ctx.reload).not.toHaveBeenCalled();
+    });
+
+    it('setup-mode shows the view again and passes the error on when the setting could not be saved', async () => {
+      const ctx = shown({ open: 'vorkath' });
+      ctx.api.settings.set.mockRejectedValue(new Error('the settings file could not be written'));
+
+      await expect(bosses.actions['setup-mode'](ctx, { mode: 'recommended' })).rejects.toThrow('the settings file could not be written');
+
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('setup-variant stores the choice under boss:<key> and keeps nothing in the state', async () => {
+      const ctx = shown({ open: 'vorkath', expanded: { weapon: true }, inventoryTab: 1, onTask: { vorkath: true } });
+
+      await bosses.actions['setup-variant'](ctx, { variant: 'Vorkath/Strategies#g1' });
+
+      expect(ctx.api.setup.choose.mock.calls).toEqual([['boss:vorkath', 'Vorkath/Strategies#g1']]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      // The choice lives with the account. The view remembers no variant, and the rows that
+      // were expanded belonged to the setup before.
+      expect(ctx.state).toEqual({ now: NOW, open: 'vorkath', onTask: { vorkath: true } });
+      expect(JSON.stringify(ctx.state)).not.toContain('Strategies');
+    });
+
+    it('setup-variant does nothing without an open boss or without a variant', async () => {
+      const closed = shown();
+      const open = shown({ open: 'vorkath' });
+
+      await bosses.actions['setup-variant'](closed, { variant: 'Vorkath/Strategies#g1' });
+      await bosses.actions['setup-variant'](open, {});
+      await bosses.actions['setup-variant'](open, { variant: '' });
+
+      expect(closed.api.setup.choose).not.toHaveBeenCalled();
+      expect(open.api.setup.choose).not.toHaveBeenCalled();
+      expect(closed.reload).not.toHaveBeenCalled();
+      expect(open.reload).not.toHaveBeenCalled();
+    });
+
+    it('setup-unusable appends the id once', async () => {
+      const setup = { ...setupView('bank'), unusable: [4151, 11785] };
+      const ctx = shown({ open: 'vorkath' }, setup);
+
+      await bosses.actions['setup-unusable'](ctx, { item: '9185' });
+
+      expect(ctx.api.account.setManual.mock.calls).toEqual([[{ unusable: [4151, 11785, 9185] }]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      // The list the main process sent is not changed.
+      expect(setup.unusable).toEqual([4151, 11785]);
+
+      // An item that is marked already is not marked again.
+      await bosses.actions['setup-unusable'](ctx, { item: '4151' });
+      expect(ctx.api.account.setManual).toHaveBeenCalledTimes(1);
+      expect(ctx.reload).toHaveBeenCalledTimes(2);
+    });
+
+    it('setup-unusable marks nothing for what is no item id, or without a setup', async () => {
+      const ctx = shown({ open: 'vorkath' });
+      const noSetup = fakeContext(vi, { api: fakeApi(bossList()), state: { open: 'vorkath' }, data: { list: bossList(), setup: null } });
+
+      for (const item of ['', 'weapon', '-1', '1.5', undefined]) await bosses.actions['setup-unusable'](ctx, { item });
+      await bosses.actions['setup-unusable'](noSetup, { item: '9185' });
+
+      expect(ctx.api.account.setManual).not.toHaveBeenCalled();
+      expect(noSetup.api.account.setManual).not.toHaveBeenCalled();
+    });
+
+    it('setup-on-task flips the switch for the open boss only', async () => {
+      const ctx = shown({ open: 'vorkath', onTask: { zulrah: true } });
+
+      await bosses.actions['setup-on-task'](ctx, {});
+      expect(ctx.state.onTask).toEqual({ zulrah: true, vorkath: true });
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+
+      await bosses.actions['setup-on-task'](ctx, {});
+      expect(ctx.state.onTask).toEqual({ zulrah: true });
+      expect(ctx.reload).toHaveBeenCalledTimes(2);
+
+      // Without an open boss there is no switch to flip.
+      const closed = shown({ onTask: { zulrah: true } });
+      await bosses.actions['setup-on-task'](closed, {});
+      expect(closed.state.onTask).toEqual({ zulrah: true });
+      expect(closed.reload).not.toHaveBeenCalled();
+    });
+
+    it('setup-on-task starts the map when the state has none', async () => {
+      const ctx = shown({ open: 'vorkath' });
+
+      await bosses.actions['setup-on-task'](ctx, {});
+
+      expect(ctx.state.onTask).toEqual({ vorkath: true });
+    });
+
+    it('setup-toggle and setup-inventory change the state', async () => {
+      const ctx = shown({ open: 'vorkath' });
+
+      await bosses.actions['setup-toggle'](ctx, { slot: 'weapon' });
+      expect(ctx.state.expanded).toEqual({ weapon: true });
+      await bosses.actions['setup-toggle'](ctx, { slot: 'head' });
+      expect(ctx.state.expanded).toEqual({ weapon: true, head: true });
+      await bosses.actions['setup-toggle'](ctx, { slot: 'weapon' });
+      expect(ctx.state.expanded).toEqual({ weapon: false, head: true });
+      expect(ctx.reload).toHaveBeenCalledTimes(3);
+
+      await bosses.actions['setup-inventory'](ctx, { index: '1' });
+      expect(ctx.state.inventoryTab).toBe(1);
+      expect(ctx.reload).toHaveBeenCalledTimes(4);
+    });
+
+    it('setup-toggle and setup-inventory take only a worn slot and a whole number', async () => {
+      const ctx = shown({ open: 'vorkath', expanded: { weapon: true }, inventoryTab: 1 });
+
+      for (const slot of ['__proto__', 'constructor', 'twoHanded', '', undefined]) await bosses.actions['setup-toggle'](ctx, { slot });
+      for (const index of ['', 'second', '-1', '1.5', undefined]) await bosses.actions['setup-inventory'](ctx, { index });
+
+      expect(ctx.state.expanded).toEqual({ weapon: true });
+      expect(ctx.state.inventoryTab).toBe(1);
+      expect(ctx.reload).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('smoke', () => {
+    // A context as renderer/index.js hands it out: reload and navigate both load the view
+    // again and render it. `reload` counts both.
+    function live(api) {
+      const on = { state: { now: NOW }, data: null };
+      const markups = [];
+      const reload = vi.fn(async () => {
+        on.data = await bosses.load(api, on.state);
+        markups.push(toString(bosses.render(on.data, on.state)));
+      });
+      const navigate = (id) => (id === 'bosses' ? reload() : Promise.reject(new Error(`the smoke steps left the view for "${id}"`)));
+      const getContext = vi.fn(() => ({ api, state: on.state, data: on.data, navigate, reload, patch: vi.fn() }));
+      return { on, markups, reload, getContext };
+    }
+
+    it('smoke opens one setup in both modes', async () => {
+      const list = bossList();
+      // The first row with a setup, in the order of the list.
+      const first = list.rows.find((row) => row.hasSetup);
+      const api = fakeApi(list, (mode) => setupViewFor(first.key, { mode }));
+      const { on, markups, reload, getContext } = live(api);
+      await reload();
+
+      await bosses.smoke(getContext);
+
+      expect(first.key).toBe('kril-tsutsaroth');
+      expect(api.settings.set.mock.calls).toEqual([[{ setupMode: 'bank' }], [{ setupMode: 'recommended' }], [{ setupMode: 'bank' }]]);
+      expect(api.setup.get.mock.calls.every((call) => call[0] === 'boss:kril-tsutsaroth' && call[1] === null)).toBe(true);
+      // Open, bank mode, the weapon row expanded, Recommended, bank mode again, closed.
+      expect(reload).toHaveBeenCalledTimes(7);
+      expect(markups[1]).toContain('<h2 class="boss-title">K&#39;ril Tsutsaroth</h2>');
+      expect(markups[2]).toContain('id="setup-slot-weapon"');
+      expect(markups[3]).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true">');
+      expect(markups[4]).toContain('<div class="setup-rec">');
+      expect(markups[5]).toContain('id="setup-slot-weapon"');
+      expect(markups[6]).toContain('id="boss-list"');
+      expect(Object.hasOwn(on.state, 'open')).toBe(false);
+      // The context is read again after every reload: the data of a step is that of the step before.
+      expect(getContext.mock.calls.length).toBeGreaterThanOrEqual(7);
+    });
+
+    it('smoke does nothing without a setup row', async () => {
+      const list = bossList();
+      list.rows = list.rows.map((row) => ({ ...row, hasSetup: false }));
+      const api = fakeApi(list);
+      const { on, reload, getContext } = live(api);
+      await reload();
+
+      await bosses.smoke(getContext);
+
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(api.settings.set).not.toHaveBeenCalled();
+      expect(api.setup.get).not.toHaveBeenCalled();
+      expect(on.state).toEqual({ now: NOW, accountId: ACCOUNT });
+    });
+
+    it('smoke does nothing without an account', async () => {
+      const api = fakeApi(null);
+      const { reload, getContext } = live(api);
+      await reload();
+
+      await bosses.smoke(getContext);
+
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(api.settings.set).not.toHaveBeenCalled();
+    });
+  });
+
+  it('hostile boss name and requirement text are escaped', () => {
+    const page = `Money making guide/${HOSTILE}`;
+    const row = bossRow('hostile', 'caution', {
+      name: HOSTILE,
+      wikiPage: HOSTILE,
+      tier: HOSTILE,
+      hasSetup: true,
+      stateReason: reason('REQ_MISSING', { text: HOSTILE }),
+      positives: [reason('REQ_MET', { text: HOSTILE })],
+      cautions: [reason('GEAR_GAP', { variant: HOSTILE })],
+      unknowns: [reason('REQ_UNKNOWN', { text: HOSTILE })],
+      blockers: [reason('REQ_MISSING', { text: HOSTILE })],
+      soft: [{ skill: HOSTILE, have: 1, recommended: 2, status: HOSTILE, block: 0, alt: 0 }],
+      guide: { gpPerHour: 1000, page, reason: reason('GP_GUIDE', { gp: 1000, page }) },
+    });
+    const collapsed = bossRow('hostile-too', 'locked', { name: HOSTILE, wikiPage: HOSTILE, stateReason: reason('REQ_MISSING', { text: HOSTILE }) });
+    const list = listWith([row, collapsed], { missing: [HOSTILE] });
+
+    const markups = [render({ list, setup: null }), render({ list, setup: null }, { open: 'hostile' })];
+
+    for (const markup of markups) {
+      expect(markup).not.toContain(HOSTILE);
+      expect(markup).not.toContain('<img');
+      expect(count(markup, HOSTILE_ESCAPED)).toBeGreaterThanOrEqual(7);
+      // No tag carries a handler: what reads "onerror=" is text, or part of an address.
+      for (const tag of markup.match(/<[a-z][^>]*>/g)) expect(tag.replace(/"[^"]*"/g, '""')).not.toMatch(/\son[a-z]+\s*=/i);
+      for (const url of attributes(markup, 'data-url')) expect(isAllowedExternal(url), url).toBe(true);
+    }
+    // The name, the wiki name of the page and the requirement of the collapsed row.
+    expect(shortRows(markups[0])[0]).toContain(`<span class="boss-name">${HOSTILE_ESCAPED}</span>`);
+    expect(shortRows(markups[0])[0]).toContain(`Missing: ${HOSTILE_ESCAPED}.`);
+    expect(markups[1]).toContain(`<h2 class="boss-title">${HOSTILE_ESCAPED}</h2>`);
+  });
+
+  it('renders from its arguments alone and changes neither', () => {
+    const freeze = (value) => {
+      if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+        Object.freeze(value);
+        Object.values(value).forEach(freeze);
+      }
+      return value;
+    };
+    const data = freeze({ list: bossList(), setup: setupView('bank') });
+    const state = freeze({ now: NOW, accountId: ACCOUNT, open: 'vorkath', expanded: { weapon: true }, onTask: { vorkath: true }, filter: { state: 'ready' } });
+
+    expect(toString(bosses.render(data, state))).toBe(toString(bosses.render(data, state)));
+    expect(() => bosses.render(data, freeze({ now: NOW, filter: { noKills: true } }))).not.toThrow();
+  });
+});
+
+describe('filterRows', () => {
+  const rows = [
+    bossRow('a', 'ready', { tier: 'Easy', experience: kills(5) }),
+    bossRow('b', 'caution', { tier: 'Elite' }),
+    bossRow('c', 'unknown', { tier: 'Elite', experience: kills(0) }),
+    bossRow('d', 'locked', { tier: 'Easy', experience: kills(12) }),
+    bossRow('e', 'ready', { tier: null }),
+  ];
+  const keys = (filter) => filterRows(rows, filter).map((row) => row.key);
+
+  it('by state, by tier, by no kills, and combined', () => {
+    expect(keys({ state: 'ready' })).toEqual(['a', 'e']);
+    expect(keys({ state: 'locked' })).toEqual(['d']);
+    expect(keys({ tier: 'Elite' })).toEqual(['b', 'c']);
+    // "No kills recorded" is a count that is not known as well as a count of 0.
+    expect(keys({ noKills: true })).toEqual(['b', 'c', 'e']);
+    expect(keys({ state: 'ready', noKills: true })).toEqual(['e']);
+    expect(keys({ state: 'ready', tier: 'Easy' })).toEqual(['a']);
+    expect(keys({ state: 'unknown', tier: 'Elite', noKills: true })).toEqual(['c']);
+    expect(keys({ state: 'caution', tier: 'Easy' })).toEqual([]);
+  });
+
+  it('keeps every row, in the order given, while nothing is set', () => {
+    expect(keys({})).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(keys({ state: '', tier: '', noKills: false })).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(keys(undefined)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(keys(null)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    // The search text of another view is no filter of this one.
+    expect(keys('no such item')).toEqual(['a', 'b', 'c', 'd', 'e']);
+    // The rows themselves, in a new list.
+    expect(filterRows(rows, {})).not.toBe(rows);
+    expect(filterRows(rows, {})[0]).toBe(rows[0]);
+  });
+
+  it('takes a value none of its options has for no filter, as the selects show it', () => {
+    expect(keys({ state: 'almost', tier: 'Legendary', noKills: 'yes' })).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('has nothing to filter in what is no list', () => {
+    expect(filterRows(null, { state: 'ready' })).toEqual([]);
+    expect(filterRows(undefined, {})).toEqual([]);
+  });
+});

@@ -11,11 +11,15 @@ import {
   HOUR,
   KNOWN_ACCOUNTS,
   NOW,
+  SETUP_KINDS,
   accountAnswer,
   bankView,
   bankViewWithoutPrices,
+  bossList,
   datasets,
   settingsData,
+  setupView,
+  setupViewFor,
   slots,
   syncState,
   syncWithHiscores,
@@ -25,6 +29,16 @@ import {
 // The handlers renderer/index.js provides for every view.
 const GLOBAL_ACTIONS = ['nav', 'reload', 'refresh', 'open-external'];
 const EVENTS = ['account-changed', 'sync-status', 'data-status'];
+
+// The bank setup of Vorkath with a second wiki inventory, so that the tabs of the panel are on
+// screen. No setup of the fixtures has two.
+function withTwoInventories() {
+  const view = setupView('bank');
+  const second = structuredClone(view.result.inventories[0]);
+  second.label = 'With a cannon';
+  view.result.inventories.push(second);
+  return view;
+}
 
 // For each view: data sets that between them bring every part of its markup on screen.
 const SAMPLES = {
@@ -46,6 +60,18 @@ const SAMPLES = {
     bankView({ totalValue: null, notGearCount: null, unpricedCount: null, slots: slots(), dataAt: null, pricesAt: null }),
     bankViewWithoutPrices(),
   ],
+  // The list is on screen while no boss is open; the states below open Vorkath and Zulrah.
+  bosses: [
+    FRESH_INSTALL().bosses,
+    { list: bossList(), setup: null },
+    { list: bossList({ missing: ['gear-tables', 'item-index'], errors: 2 }), setup: null },
+    // One detail per setup the panel can show. The sample `hostile` is not among them: its
+    // escaped text still reads " onerror=", which the check for handler attributes below would
+    // take for one. The Bosses view and the panel each have an escaping test of their own.
+    ...SETUP_KINDS.filter((kind) => kind !== 'hostile').map((kind) => ({ list: bossList(), setup: setupView(kind) })),
+    { list: bossList(), setup: withTwoInventories() },
+    { list: bossList(), setup: setupViewFor('zulrah') },
+  ],
   settings: [
     FRESH_INSTALL().settings,
     settingsData(),
@@ -62,6 +88,13 @@ const STATES = [
   { dirDraft: 'runelite', dirRefused: true },
   { adding: 'Iron Tester', added: { id: 'rsn:iron tester', rsn: 'Iron Tester' } },
   { added: { id: 'rsn:iron tester', rsn: 'Iron Tester' } },
+  // The Bosses view: a boss that is open, with and without rows expanded, another inventory
+  // chosen and the on-task switch on; a boss that is open while the switch of another is on;
+  // and the three filters of the list. render() takes these as they are.
+  { open: 'vorkath' },
+  { open: 'vorkath', expanded: { weapon: true }, inventoryTab: 1, onTask: { vorkath: true } },
+  { open: 'zulrah', onTask: { vorkath: true } },
+  { filter: { state: 'locked', tier: 'Elite', noKills: true } },
 ];
 
 function deepFreeze(value) {
@@ -77,10 +110,12 @@ const markupOf = (view) =>
 const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
 
 describe('view registry', () => {
-  it('lists Account, Bank and Settings, in sidebar order', () => {
+  it('lists Account, Bank, Bosses and Settings', () => {
+    // The order of the sidebar.
     expect(VIEWS.map((view) => [view.id, view.title])).toEqual([
       ['account', 'Account'],
       ['bank', 'Bank'],
+      ['bosses', 'Bosses'],
       ['settings', 'Settings'],
     ]);
   });
@@ -101,6 +136,8 @@ describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) =
       for (const handler of Object.values(table)) expect(handler).toBeTypeOf('function');
     }
     for (const event of view.reloadOn ?? []) expect(EVENTS).toContain(event);
+    // What a smoke run does in the view once it is on screen. A view may have none.
+    if (view.smoke !== undefined) expect(view.smoke).toBeTypeOf('function');
   });
 
   it('does not take the name of a global action for an action of its own', () => {

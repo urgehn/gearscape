@@ -248,9 +248,9 @@ const OFFLINE_ERROR = {
   aliases: 'Could not reach tools.runescape.wiki; Could not reach raw.githubusercontent.com',
 };
 
-// What the Settings view loads.
+// What the Settings view loads. The account shown has marked two items as not usable.
 export function settingsData(overrides = {}) {
-  return { settings: appSettings(), sync: syncState(), accounts: KNOWN_ACCOUNTS(), datasets: datasets(), ...overrides };
+  return { settings: appSettings(), sync: syncState(), accounts: KNOWN_ACCOUNTS(), datasets: datasets(), unusableCount: 2, ...overrides };
 }
 
 // The SyncState of a first start: no RuneLite, no account, nothing fetched.
@@ -271,6 +271,7 @@ const nothingFound = () =>
 export const FRESH_INSTALL = () => ({
   account: { active: null, known: [], sync: nothingFound() },
   bank: null,
+  bosses: { list: null, setup: null },
   settings: {
     settings: appSettings({ lastActiveAccountId: null }),
     sync: nothingFound(),
@@ -282,6 +283,7 @@ export const FRESH_INSTALL = () => ({
       error: OFFLINE_ERROR[name] ?? 'Could not reach oldschool.runescape.wiki',
       stale: false,
     })),
+    unusableCount: null,
   },
 });
 

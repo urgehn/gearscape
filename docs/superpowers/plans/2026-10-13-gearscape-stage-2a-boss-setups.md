@@ -230,16 +230,16 @@ These need the user's word. Each has a default that is safe without an answer; t
 | --- | --- | --- |
 | C | `src/renderer/components/reasonLine.js` | One reason as a line: sentence, provenance tag, severity. |
 | C | `src/renderer/components/inventoryGrid.js` | The 4 by 7 grid, the aggregated lines, the rune pouch. |
-| C | `src/renderer/components/setupPanel.js` | Mode switch, variant strip, setup notes, slot rows in both modes, carry list, other wiki setups; the address of a wiki page (`wikiPageUrl`). |
+| C | `src/renderer/components/setupPanel.js` | Mode switch, variant strip, setup notes, slot rows in both modes, carry list, other wiki setups; the address of a wiki page (`wikiPageUrl`); the two modes with their labels (`SETUP_MODES`, exported in task 18 for the Settings card). |
 | C | `src/renderer/datasetLabels.js` | The wiki datasets by the names the app shows for them (`datasetLabel`): the Settings table and the "not downloaded yet" notices. Added in task 17; the labels were a constant of the Settings view. |
 | M | `src/renderer/components/freshnessChip.js` | Takes `sourceLabel` from `src/shared/sources.js`. |
-| C | `src/renderer/views/bosses.js` | Boss list with filters; boss detail with readiness and the setup panel. |
+| C | `src/renderer/views/bosses.js` | Boss list with filters; boss detail with readiness and the setup panel; ties its view state to the account the list came back for. |
 | M | `src/renderer/views/index.js` | Registers the Bosses view. |
 | M | `src/renderer/views/settings.js` | The setup-mode entry; labels of the new datasets (from task 17 on through `datasetLabel` of `src/renderer/datasetLabels.js`). |
 | M | `src/renderer/views/account.js` | The collection-log sentence of §13.6. |
 | M | `src/renderer/views/bank.js` | The location label "Storage" and the freshness chip of the storage section. |
 | M | `src/renderer/loader.js` | `view.load(api, state)`. |
-| M | `src/renderer/index.js` | Calls `view.smoke(ctx)` in a smoke run. |
+| M | `src/renderer/index.js` | In a smoke run, lets every view that defines `smoke(getContext)` take its steps once it is on screen. |
 | C | `src/renderer/styles/setup.css` | Styles of the setup panel and the inventory grid. |
 | C | `src/renderer/styles/bosses.css` | Styles of the boss list and detail. |
 
@@ -1708,6 +1708,9 @@ export function accountDataKey(account) // → string: a digest of what the engi
 // src/renderer/loader.js — view.load(api, state) : the view's own state is the second argument.
 // src/renderer/index.js  — in a smoke run, after a view is on screen: await view.smoke?.(getContext),
 //                           where getContext() returns the current handler context { api, state, data, navigate, reload, patch }.
+//                           As built in task 18: also for the first view; steps that throw are logged as
+//                           'The smoke steps of the view "<id>" failed:' (a console error, which fails the
+//                           run) and the next view still gets its turn.
 
 // View module shape (unchanged, plus one optional member):
 //   { id, title, reloadOn?, load(api, state), render(data, state), actions, inputs, smoke?(getContext) }
@@ -1750,6 +1753,9 @@ export function wikiPageUrl(title)            // → 'https://oldschool.runescap
 //   Spaces become underscores, every part of the path is percent-encoded and the slashes between the parts
 //   stay ("Vorkath/Strategies" → …/w/Vorkath/Strategies). null for a title that is no text. Task 18 uses it
 //   for the wiki button of a boss row.
+export const SETUP_MODES                      // [['bank', 'From my bank'], ['recommended', 'Recommended (wiki)']], frozen   (task 18)
+//   The two positions of the mode switch, [mode, label], in the order they are shown. The Settings card
+//   offers the same two, and the Bosses view takes no other mode from a click.
 // Actions and inputs the panel's markup names (the hosting view defines them):
 //   data-action: 'setup-mode' (data-mode), 'setup-variant' (data-variant), 'setup-toggle' (data-slot),
 //                'setup-unusable' (data-item), 'setup-inventory' (data-index), 'setup-on-task', 'open-external'
@@ -1764,25 +1770,49 @@ export function datasetLabel(name)            // → the label of a dataset ("It
 ```js
 // src/renderer/views/bosses.js
 export function filterRows(rows, filter) // → rows; filter: { state?: string, tier?: string, noKills?: boolean }
+// As built in task 18: a new list of the same rows in the order given; [] for rows that are no list. A
+// filter that is no object filters nothing. state is one of ready|caution|unknown|locked and tier one of
+// LADDER_TIERS; '' and any other value are "All" (which is what the select then shows). noKills counts only
+// as `true`, and keeps a row whose experience.kc is 0 and one whose kc is not known (§13.5).
 export function panelState(state)        // → { now, expanded, inventoryTab, onTask: state.onTask?.[state.open] === true }
+// As built: exactly these four fields; onTask is true only for an own entry `true` under the open boss's key.
 export default {
   id: 'bosses', title: 'Bosses', reloadOn: ['data-status'],
   load(api, state),
-  // → { list: BossListView|null, setup: SetupView|null }   setup is loaded only while state.open is set
+  // → { list: BossListView|null, setup: SetupView|null, setupFailed: boolean }
+  // As built in task 18: setup is asked for only while state.open names a row of the list that came back
+  //   (a key that names none asks for nothing; the state keeps it). setupFailed (added) is true when
+  //   api.setup.get threw: load then still resolves, with setup null, and logs
+  //   'The setup of the boss "<key>" could not be loaded:' with the error. The boss stays open in the view
+  //   state, so a load that rejected would reject again on every try and the list could not be reached until
+  //   the app is closed. A list that cannot be loaded rejects the load, and nothing of the state is touched.
   render(data, state),
   // state: { now, accountId?: string|null, open?: bossKey, onTask?: { [bossKey]: true },
   //          expanded?, inventoryTab?, filter?: { state, tier, noKills } }
   //   accountId is the account the fields open, onTask, expanded and inventoryTab belong to. load() clears
   //   those four when the list comes back for another account. There is no remembered variant in the view
   //   state: the stored choice (manual.variantChoice) is what selects the variant.
+  //   filter is kept as { state, tier, noKills } with '' for "All" (the input handlers write it so).
+  // As built in task 18, in the detail: the panel is drawn only for a setup whose accountId is the list's
+  //   AND whose activity.id is the open row's activityId (the answer for the boss that was open a moment
+  //   ago is not shown under another name). A row without a setup shows "The wiki has no gear table for this
+  //   boss." only while neither gear-tables nor equipment is among list.missing; while one of them is, the
+  //   panel is drawn instead, which names the missing data. With setupFailed the place of the panel says
+  //   that the setup could not be shown because of an error in GearScape.
   actions: { 'open-boss', 'close-boss', 'setup-mode', 'setup-variant', 'setup-toggle', 'setup-unusable',
              'setup-inventory', 'setup-on-task' },
+  // As built: every handler does nothing for a dataset it cannot use (a boss that is not in the list on
+  //   screen, a mode that is not in SETUP_MODES, a slot that is no worn slot, an item or index that is no
+  //   whole number, no open boss). 'open-boss' shows the view through ctx.navigate('bosses') instead of
+  //   ctx.reload(): navigate starts the view from its top, a reload keeps the scroll position of the list.
   inputs: { 'boss-state', 'boss-tier', 'boss-no-kills' },
   smoke(getContext),
 };
 
 // src/renderer/views/settings.js — gains the actions 'setup-mode-bank', 'setup-mode-recommended' and
 // 'clear-unusable'; its load() result gains unusableCount: int|null (null without an active account).
+// As built in task 18: load() also calls api.account.get(); unusableCount is the length of
+// account.manual.unusable, and null as well for an account whose marks are no list.
 ```
 
 ---
@@ -3570,7 +3600,7 @@ Written in task 17 besides these (all in the three test files): `reasonLine` tag
 
 **Files**
 - Create: `src/renderer/views/bosses.js`, `src/renderer/styles/bosses.css`
-- Modify: `src/renderer/views/index.js`, `src/renderer/views/settings.js`, `src/renderer/loader.js`, `src/renderer/index.js`
+- Modify: `src/renderer/views/index.js`, `src/renderer/views/settings.js`, `src/renderer/loader.js`, `src/renderer/index.js`, `src/renderer/components/setupPanel.js` (as built: it exports `SETUP_MODES`, the two modes with their labels, which the Settings card and the Bosses view read; nothing the panel shows changes)
 - Test: `test/renderer/views/bosses.test.js`, `test/renderer/views/index.test.js`, `test/renderer/views/settings.test.js`, `test/renderer/loader.test.js`, `test/renderer/views/samples.js`
 
 **Interfaces**
@@ -3634,6 +3664,33 @@ Written in task 17 besides these (all in the three test files): `reasonLine` tag
 - `view registry: lists Account, Bank, Bosses and Settings`; `SAMPLES.bosses` gets the fresh-install sample `{ list: null, setup: null }`, a list, a list with missing datasets, and one detail per `setupView` kind except `hostile` (`SETUP_KINDS` of `samples.js` lists the kinds; the escaped text of the `hostile` sample still contains ` onerror=`, which the registry's check for handler attributes would take for one, and that sample has the escaping test of its own); `STATES` gets `{ open: 'vorkath' }`, `{ open: 'vorkath', expanded: { weapon: true }, inventoryTab: 1, onTask: { vorkath: true } }`, `{ open: 'zulrah', onTask: { vorkath: true } }` and `{ filter: { state: 'locked', tier: 'Elite', noKills: true } }` (`render` takes these as they are; the account guard is `load`'s). The shape test accepts an optional `smoke` function. All existing registry tests then run for the Bosses view: every action and input used and defined, links allowed, images from the wiki only, pure in `state.now`, no image on a fresh install.
 - `settings view: shows the setup mode and stores a new choice`.
 - `settings view: counts the items marked as not usable and clears the marks`; `… shows no count without an active account`.
+
+**As built in task 18** (where it differs from, or adds to, the rules above; contract 5.14 says the same)
+- **`load` and a setup that throws** (added to rule 3). `api.setup.get` is asked only while `state.open` names a row of the list that came back. When it throws, `load` still resolves, with `setup: null` and `setupFailed: true`, and logs `The setup of the boss "<key>" could not be loaded:` with the error; the detail then shows "The setup of this boss could not be shown because of an error in GearScape. The rest of the page is not affected." in the place of the panel. Reason: the boss stays open in the view state, so a load that rejected would reject again on every reload and on every return to the view, and the list could not be reached until the app is closed. The console error fails a smoke run, as it should.
+- **`open-boss` navigates** (rule 7 said "reloads"). It calls `ctx.navigate('bosses')`: `loader.navigate` shows the view from its top, while a reload keeps the scroll position, and a boss opened from far down a list of 71 rows would come up somewhere in its middle. Every other action reloads as the rule says. `open-boss` opens only a boss of the list on screen.
+- **The detail draws the panel for the open boss's own setup only** (rule 6): `data.setup.accountId` equals `data.list.accountId` and `data.setup.activity.id` equals the row's `activityId`. Without the second test the setup of the boss that was open a moment ago could stand under the next boss's name for one render.
+- **"The wiki has no gear table for this boss."** (rule 6) is shown for a row without a setup only while neither `gear-tables` nor `equipment` is among `list.missing`. While one of them has not arrived no boss has a setup, which says nothing about the wiki; the panel is then drawn with the answer of `setup.get` (`result: null`), and names the missing data.
+- **Each sentence once** (rules 5 and 6 said the lists "in full" next to the experience and Combat Achievement lines). The kill count and the Combat Achievements stand on lines of their own above the lists, so `EXPERIENCE` and `CA_PROGRESS` are left out of the positives that follow: otherwise "Kill count 310." stood twice in one row.
+- **The Combat Achievement line** is made in the view from `experience.ca` with `reason('CA_PROGRESS', { done, total })`, whenever the two counts are whole numbers. The main process puts that reason among the positives only once a task is done; §13.6 shows the line whenever the counts are known, also "0 of 11".
+- **The guide line** is the `GP_GUIDE` sentence followed by a link button "Wiki guide" that opens `guide.page` (`open-external`).
+- **A bank chip above the list and above a boss**: the stage 1 `freshnessChip({ label: 'Bank', source, at }, now)` from `list.bank`, while the bank is known. The rows are judged by that bank, and every value the app shows from sync carries its source and age. It is also what makes the registry test "measures every age against state.now" bite for the list, which that test renders without an open boss.
+- **Rows.** A row in full: name, state, tier, buttons; the kill-count, Combat Achievement and guide lines; positives, cautions, unknowns; the recommended levels. A collapsed row: name, state, buttons, the `stateReason` sentence (no tier, as rule 5 says). A state that is none of the four is shown collapsed and worded "Not known". An empty list says "No bosses", and filters that leave nothing "No boss matches".
+- **The detail** shows the four lists under the headings "Blockers", "Not known", "Cautions", "Positives", in that order (the order §13.2 gives the state reason); a list that is empty has no heading.
+- **Recommended levels** are drawn as "Recommended levels (yours / recommended)" followed by one chip per level, "Ranged 86 / 80", coloured by `status`; a level that is not known is a dash, never 0. Inside an alternative the chips are joined by "+", the alternatives of a block by "or", and a line keeps two blocks apart (`soft[].block` and `.alt` of task 15).
+- **Filters.** Both selects have "All" as their first option; the labels are "State", "Ladder tier" and "No kills recorded". The view state keeps the filter as `{ state, tier, noKills }` with `''` for "All"; a value none of the options has is no filter.
+- **Settings.** The card "Setups" stands between "RuneLite" and "Wiki data". Its two radio buttons are those of `SETUP_MODES`; a stored mode that is neither checks none. The count is shown with a count of 0 as well (then without the button). The sub-title of the "Wiki data" card, which still spoke of item and price data only (open point of task 8), is now "What the app downloads from the OSRS Wiki."
+- **`renderer/index.js`** runs `view.smoke` for the first view as well, and logs steps that throw instead of ending the start with them, so the other views are still opened.
+- **Samples.** `FRESH_INSTALL().bosses` is `{ list: null, setup: null }` and its `settings.unusableCount` is `null`; `settingsData()` has `unusableCount: 2`. `SAMPLES.bosses` of `index.test.js` holds, besides the samples named above, the bank setup of Vorkath with a second inventory (no fixture setup has two, and the tabs carry `setup-inventory`) and the setup of Zulrah (for the state that has Zulrah open); its list with missing datasets also has `errors: 2`.
+
+Written in task 18 besides the tests above (the names above stand in `describe` blocks: `bosses view`, with `load`, `the list`, `the detail`, `actions` and `smoke` inside it, `filterRows`, `createLoader`, and `settings view` › `the Setups section`): `load` for a key that is not in the list, a failing `setup.get`, a failing list, the same account again, a state without an account; the bank chip; the order inside each group, no "Not yet" heading without collapsed rows, a state the view does not know, the order of the lists in a row, the three lines of a boss and none without data, each sentence once, the levels with alternatives and an unknown level, no levels in a collapsed row, the options of the filters and the rows they leave, no match and an empty list, each filter keeping the others, a filter before the list has arrived; an empty list's heading left out, the panel's state reaching the panel, no "no gear table" while the gear tables are missing, the panel only for the list's account and for the open boss, a setup that could not be built, a boss whose setup has not arrived; `open-boss` for a boss that is not on screen, `setup-mode` for a mode the app does not have and when saving fails, `setup-variant` without a boss or a variant, `setup-unusable` for what is no item id, `setup-on-task` without a map, `setup-toggle` and `setup-inventory` for values they do not take; `smoke` without an account; `render` on frozen arguments; `filterRows` with nothing set, with values no option has, and with no list; the Settings card's place, a mode it does not know, a failing `setManual`, an account whose marks cannot be read.
+
+**Open points found in task 18**
+- **"All bosses" does not bring the list back where it was left.** The view is rewritten at the scroll position of the page it replaces (`writeKeepingPlace`), and a view has no access to that position. `open-boss` gets round it with `navigate`; for the way back the position of the list would have to be remembered by `renderer/index.js`.
+- **A boss without a setup cannot be opened.** The "Setup" button is the only way into the detail (rule 5), so a locked or not-known boss without a gear table shows the one sentence of its `stateReason` and its other reasons cannot be reached. On the whole saved data these are Bryophyta, Obor and the two Gauntlets; on a first start without a connection it is every boss. A "Details" button on such rows would be one line and one test.
+- **Marks and choices go to the account that is active when the call arrives** (contract 5.13: `account.setManual` and `setup.choose` name no account). A click on "I can't use this" in the moment between a switch of the account and the reload that follows it (150 ms and the load) would write the mark list of the account on screen into the next account. The view cannot close that gap; an account id in the two calls would.
+- **A choice the store refuses is not said.** When `setup.choose` answers `false` (the store keeps at most 500 choices, 5.1) the view shows the stored variant again and nothing else.
+- **For task 19, the seeded smoke pass.** The Bosses view's `smoke` opens the first row of the list that has `hasSetup` (list order, so a ready or caution boss before the others), through `navigate`; it stores the mode `bank`, `recommended` and `bank` in the profile of the run. A setup that throws is a console error of the renderer, 'The setup of the boss "<key>" could not be loaded:', and steps that throw are 'The smoke steps of the view "bosses" failed:'.
+- **The setups were not looked at inside the running app.** The manual look of the acceptance was made offline (the app was started on the profile of `scripts/dev-profile.mjs` behind a proxy address nothing listens on, so that it could not download the datasets: constraint 3), and without gear tables no boss has a setup. The setup panel inside the Bosses view was looked at as static pages with the app's stylesheets and without pictures. The seeded pass of task 19 is the first run of the app with a setup on screen.
 
 **Acceptance.** The three checks, and `npm run package` exits 0. `npm start`, with the profile of `scripts/dev-profile.mjs`, shows the Bosses entry in the sidebar (a manual look, reported in one sentence).
 

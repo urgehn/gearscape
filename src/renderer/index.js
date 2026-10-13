@@ -188,6 +188,19 @@ document.addEventListener(
   true,
 );
 
+// What a view does in a smoke run once it is on screen (view.smoke; most views
+// have none). It gets `context` itself, not one context: each of its steps
+// loads the view anew, so it asks for the context of the moment before each.
+// Steps that throw are logged, which fails the run, and the next view still
+// gets its turn.
+async function smokeSteps(view) {
+  try {
+    await view?.smoke?.(context);
+  } catch (error) {
+    console.error(`The smoke steps of the view "${view.id}" failed:`, error);
+  }
+}
+
 async function start() {
   // The logo never changes, so it is written once and not with the frame.
   setHtml(page.logo, sidebarLogo({ mark: logoMark, wordmark: logoWordmark }));
@@ -215,10 +228,15 @@ async function start() {
   ]);
   if (VIEWS.length > 0) await navigate(VIEWS[0].id);
 
-  // A smoke run opens every other view once as well. One whose load or render
-  // throws logs an error, and any error fails the run.
+  // A smoke run opens every other view once as well, and each view that has
+  // steps of its own for such a run takes them while it is on screen. A view
+  // whose load or render throws logs an error, and any error fails the run.
   if (api.smoke) {
-    for (const view of VIEWS.slice(1)) await navigate(view.id);
+    await smokeSteps(VIEWS[0]);
+    for (const view of VIEWS.slice(1)) {
+      await navigate(view.id);
+      await smokeSteps(view);
+    }
     // It also waits for the logo. A bundled image that does not arrive (a
     // wrong address, a policy that refuses it) is hidden without a word by the
     // listener above, so it is reported here.

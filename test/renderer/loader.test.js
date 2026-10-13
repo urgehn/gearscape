@@ -262,7 +262,7 @@ describe('createLoader', () => {
 
     const done = loader.navigate(bank, state);
     expect(log).toEqual([['loading', 'bank']]);
-    expect(bank.load).toHaveBeenCalledExactlyOnceWith(api);
+    expect(bank.load).toHaveBeenCalledExactlyOnceWith(api, state);
     expect(loader.shown()).toEqual({ view: bank, data: null, state });
 
     bank.loads[0].resolve('gear');
@@ -273,6 +273,34 @@ describe('createLoader', () => {
     expect(bank.render).toHaveBeenCalledExactlyOnceWith('gear', state);
     expect(state).toEqual({ filter: 'whip', now: NOW });
     expect(loader.shown()).toEqual({ view: bank, data: 'gear', state });
+  });
+
+  // What a view loads can depend on its own state: the Bosses view asks for the setup of the
+  // boss that is open.
+  it("load receives the view's state", async () => {
+    const { api, loader } = setup();
+    const state = { open: 'vorkath' };
+    const seen = [];
+    const bosses = {
+      id: 'bosses',
+      load: vi.fn(async (_api, given) => {
+        seen.push({ ...given });
+        // What load() writes into the state is there when the view is rendered.
+        given.accountId = 'a1';
+        return given.open;
+      }),
+      render: vi.fn((data, given) => `${data}:${given.accountId}`),
+    };
+
+    await loader.navigate(bosses, state);
+    state.open = 'zulrah';
+    await loader.reload();
+
+    expect(bosses.load.mock.calls.map(([first, second]) => [first === api, second === state])).toEqual([[true, true], [true, true]]);
+    // The first load ran before the first render: the state had no time yet.
+    expect(seen).toEqual([{ open: 'vorkath' }, { open: 'zulrah', accountId: 'a1', now: NOW }]);
+    expect(bosses.render.mock.calls.map(([data]) => data)).toEqual(['vorkath', 'zulrah']);
+    expect(bosses.render.mock.results.map((result) => result.value)).toEqual(['vorkath:a1', 'zulrah:a1']);
   });
 
   it('hands the view the time of each render, so ages are measured against the moment of the load', async () => {

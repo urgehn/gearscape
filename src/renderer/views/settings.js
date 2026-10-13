@@ -1,10 +1,12 @@
-// Settings view: which account the app shows, where RuneLite is, how fresh the
-// wiki data is, and what the app is. Every change goes to the main process,
-// which stores it; the view then shows what the main process answers.
+// Settings view: which account the app shows, where RuneLite is, how setups are
+// shown, how fresh the wiki data is, and what the app is. Every change goes to
+// the main process, which stores it; the view then shows what the main process
+// answers.
 import '../styles/blocks.css';
 import '../styles/settings.css';
 import pkg from '../../../package.json';
-import { formatAge } from '../../shared/format.js';
+import { formatAge, formatNumber } from '../../shared/format.js';
+import { SETUP_MODES } from '../components/setupPanel.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
 import { addAccount, addForm, rsnInput } from './addAccount.js';
@@ -150,6 +152,29 @@ function runeliteSection({ settings, sync }, state) {
   </section>`;
 }
 
+// How every setup is shown (amendment 16.1): the switch of a setup panel, as a setting. Below
+// it, for the account on screen, how many items carry the mark "I can't use this" of a setup,
+// and the way to take the marks back. unusableCount is null while no account is shown.
+function setupSection({ settings, unusableCount }) {
+  return html`<section class="card">
+    <div class="card-header"><div class="card-title">Setups</div></div>
+    ${SETUP_MODES.map(
+      ([mode, label]) =>
+        html`<div class="option-row"><label class="option"><input type="radio" name="setup-mode" data-action="setup-mode-${mode}"${
+          settings.setupMode === mode ? html` checked` : ''
+        }> ${label}</label></div>`,
+    )}
+    <div class="setting-line text-muted">Used for every setup the app shows.</div>
+    ${
+      Number.isInteger(unusableCount)
+        ? html`<div class="setting-line">Items marked as not usable: ${formatNumber(unusableCount)}${
+            unusableCount > 0 ? html` <button type="button" class="btn btn-sm" data-action="clear-unusable">Clear the marks</button>` : ''
+          }</div>`
+        : ''
+    }
+  </section>`;
+}
+
 // `stale`: the copy in use is past its refresh interval. The main process answers a view with
 // such a copy at once and fetches a new one meanwhile, so it must not read as "OK" here.
 function datasetStatus(dataset) {
@@ -166,7 +191,7 @@ function dataSection(datasets, state) {
   return html`<div class="card-header">
       <div>
         <div class="card-title">Wiki data</div>
-        <div class="card-sub">Item and price data the app downloads from the OSRS Wiki.</div>
+        <div class="card-sub">What the app downloads from the OSRS Wiki.</div>
       </div>
       <button type="button" class="btn btn-sm" data-action="refresh-data"${state.refreshing ? html` disabled` : ''}>${
         state.refreshing ? 'Refreshing\u2026' : 'Refresh data'
@@ -209,15 +234,19 @@ export default {
   // Shows what sync found (RuneLite folder, who is online) and the state of the datasets.
   reloadOn: ['sync-status', 'data-status'],
 
-  // Resolves to { settings: Settings, sync: SyncState, accounts: AccountSummary[], datasets: DatasetStatus[] }.
+  // Resolves to { settings: Settings, sync: SyncState, accounts: AccountSummary[], datasets: DatasetStatus[],
+  // unusableCount: int|null }. unusableCount is the number of items the account on screen has
+  // marked as not usable; null while no account is shown, or when its marks cannot be read.
   async load(api) {
-    const [settings, sync, accounts, datasets] = await Promise.all([
+    const [settings, sync, accounts, datasets, active] = await Promise.all([
       api.settings.get(),
       api.accounts.state(),
       api.accounts.list(),
       api.data.status(),
+      api.account.get(),
     ]);
-    return { settings, sync, accounts, datasets };
+    const unusable = active?.account?.manual?.unusable;
+    return { settings, sync, accounts, datasets, unusableCount: Array.isArray(unusable) ? unusable.length : null };
   },
 
   // state: { now, dirDraft?, dirRefused?, refreshing?, rsn?, adding?, addError?, added? }
@@ -225,6 +254,7 @@ export default {
     return html`<div class="stack">
       ${accountSection(data, state)}
       ${runeliteSection(data, state)}
+      ${setupSection(data)}
       <section class="card" id="settings-data">${dataSection(data.datasets, state)}</section>
       ${aboutSection()}
     </div>`;
@@ -281,6 +311,19 @@ export default {
         await ctx.api.data.refresh();
       } finally {
         state.refreshing = false;
+        await ctx.reload();
+      }
+    },
+
+    'setup-mode-bank': (ctx) => saveSettings(ctx, { setupMode: 'bank' }),
+
+    'setup-mode-recommended': (ctx) => saveSettings(ctx, { setupMode: 'recommended' }),
+
+    // Takes back every "I can't use this" of the account on screen.
+    async 'clear-unusable'(ctx) {
+      try {
+        await ctx.api.account.setManual({ unusable: [] });
+      } finally {
         await ctx.reload();
       }
     },

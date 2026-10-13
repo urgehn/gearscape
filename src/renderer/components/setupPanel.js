@@ -20,7 +20,12 @@ import { reasonLine, reasonList } from './reasonLine.js';
 
 const WIKI_PAGES = 'https://oldschool.runescape.wiki/w/';
 
-const MODES = [['bank', 'From my bank'], ['recommended', 'Recommended (wiki)']];
+// The two positions of the mode switch, [mode, label], in the order they are shown. The
+// Settings view offers the same two.
+export const SETUP_MODES = Object.freeze([
+  Object.freeze(['bank', 'From my bank']),
+  Object.freeze(['recommended', 'Recommended (wiki)']),
+]);
 
 // The lists of a gear table and the slots an item is worn in, as headings.
 const SLOT_LABELS = {
@@ -89,7 +94,7 @@ export function stripOrder(variants) {
 }
 
 function modeSwitch(current) {
-  return html`<div class="setup-modes" role="group" aria-label="Setup mode">${MODES.map(
+  return html`<div class="setup-modes" role="group" aria-label="Setup mode">${SETUP_MODES.map(
     ([mode, label]) =>
       html`<button type="button" class="setup-seg" data-action="setup-mode" data-mode="${mode}" aria-pressed="${pressed(mode === current)}">${label}</button>`,
   )}</div>`;

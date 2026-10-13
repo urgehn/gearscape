@@ -58,7 +58,7 @@ export function writeKeepingPlace(writer, content, doc, safe, force = false) {
 }
 
 // Loads a view's data, renders it, and keeps the view on screen up to date.
-//   api                     handed to view.load()
+//   api                     handed to view.load(), together with the view's state
 //   show(safe, force)       puts a rendered view on screen
 //   showLoading(view)       a navigation began: puts the loading state on screen
 //   showError(view, error)  the load or the render of `view` threw
@@ -78,7 +78,9 @@ export function createLoader({ api, show, showLoading, showError, now = Date.now
     for (;;) {
       rerun = null;
       try {
-        const data = await view.load(api);
+        // The view's own state comes along: what a view loads can depend on it
+        // (the boss that is open), and a view may tie its state to what it loaded.
+        const data = await view.load(api, state);
         if (mine !== ticket) return;
         // render() itself stays pure: the time comes in with the state.
         state.now = now();

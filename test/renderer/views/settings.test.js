@@ -11,6 +11,7 @@ import {
   KNOWN_ACCOUNTS,
   MINUTE,
   NOW,
+  accountAnswer,
   appSettings,
   count,
   datasets,
@@ -18,6 +19,7 @@ import {
   settingsData,
   summary,
   syncState,
+  testAccount,
 } from './samples.js';
 
 const { version } = createRequire(import.meta.url)('../../../package.json');
@@ -34,6 +36,8 @@ const card = (markup, title) => {
 const radio = (markup, action) => markup.match(new RegExp(`<input type="radio" name="account-choice" data-action="${action}"([^>]*)>`))[1];
 const select = (markup, input) => markup.match(new RegExp(`<select[^>]*data-input="${input}"([^>]*)>([\\s\\S]*?)</select>`));
 const options = (markup, input) => [...select(markup, input)[2].matchAll(/<option value="([^"]*)"( selected)?>([^<]*)<\/option>/g)].map((m) => [m[1], m[3], m[2] !== undefined]);
+// What account.get answers for an account that has marked these items as not usable.
+const answerWithMarks = (unusable) => accountAnswer(testAccount({ manual: { ...testAccount().manual, unusable } }));
 
 describe('settings view', () => {
   it('is the view the contract describes', () => {
@@ -47,6 +51,9 @@ describe('settings view', () => {
       'save-runelite-dir',
       'default-runelite-dir',
       'refresh-data',
+      'setup-mode-bank',
+      'setup-mode-recommended',
+      'clear-unusable',
     ]);
     expect(Object.keys(settingsView.inputs)).toEqual(['selected-account', 'default-account', 'runelite-dir', 'rsn']);
   });
@@ -55,15 +62,113 @@ describe('settings view', () => {
     expect(settingsView.reloadOn).toEqual(['sync-status', 'data-status']);
   });
 
-  it('loads the settings, the sync state, the known accounts and the dataset status', async () => {
+  it('loads the settings, the sync state, the known accounts, the dataset status and the number of marks', async () => {
     const data = settingsData();
     const api = {
       settings: { get: vi.fn(async () => data.settings) },
       accounts: { state: vi.fn(async () => data.sync), list: vi.fn(async () => data.accounts) },
       data: { status: vi.fn(async () => data.datasets) },
+      account: { get: vi.fn(async () => answerWithMarks([4151, 11785])) },
     };
 
     expect(await settingsView.load(api)).toEqual(data);
+    expect(data.unusableCount).toBe(2);
+    expect(api.account.get).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  describe('the Setups section', () => {
+    const modeRadio = (markup, mode) => markup.match(new RegExp(`<input type="radio" name="setup-mode" data-action="setup-mode-${mode}"([^>]*)>`))[1];
+    const api = (answer = answerWithMarks([])) => ({
+      settings: { get: vi.fn(async () => appSettings()), set: vi.fn(async (patch) => appSettings(patch)) },
+      accounts: { state: vi.fn(async () => syncState()), list: vi.fn(async () => KNOWN_ACCOUNTS()) },
+      data: { status: vi.fn(async () => datasets()) },
+      account: { get: vi.fn(async () => answer), setManual: vi.fn(async () => answer?.account ?? null) },
+    });
+
+    it('shows the setup mode and stores a new choice', async () => {
+      const fromBank = card(render(settingsData()), 'Setups');
+
+      expect(modeRadio(fromBank, 'bank')).toBe(' checked');
+      expect(modeRadio(fromBank, 'recommended')).toBe('');
+      expect(fromBank).toContain('> From my bank</label>');
+      expect(fromBank).toContain('> Recommended (wiki)</label>');
+      expect(fromBank).toContain('Used for every setup the app shows.');
+
+      const recommended = card(render(settingsData({ settings: appSettings({ setupMode: 'recommended' }) })), 'Setups');
+      expect(modeRadio(recommended, 'bank')).toBe('');
+      expect(modeRadio(recommended, 'recommended')).toBe(' checked');
+
+      const ctx = fakeContext(vi, { api: api(), data: settingsData() });
+      await settingsView.actions['setup-mode-recommended'](ctx);
+      expect(ctx.api.settings.set.mock.calls).toEqual([[{ setupMode: 'recommended' }]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+
+      await settingsView.actions['setup-mode-bank'](ctx);
+      expect(ctx.api.settings.set.mock.calls[1]).toEqual([{ setupMode: 'bank' }]);
+      expect(ctx.reload).toHaveBeenCalledTimes(2);
+    });
+
+    it('checks neither choice for a stored mode it does not know', () => {
+      const markup = card(render(settingsData({ settings: appSettings({ setupMode: 'cheapest' }) })), 'Setups');
+
+      expect(modeRadio(markup, 'bank')).toBe('');
+      expect(modeRadio(markup, 'recommended')).toBe('');
+    });
+
+    it('stands between the RuneLite folder and the wiki data', () => {
+      const markup = render(settingsData());
+      const at = (title) => markup.indexOf(`<div class="card-title">${title}</div>`);
+
+      expect(at('RuneLite')).toBeLessThan(at('Setups'));
+      expect(at('Setups')).toBeLessThan(at('Wiki data'));
+    });
+
+    it('counts the items marked as not usable and clears the marks', async () => {
+      const marked = card(render(settingsData({ unusableCount: 3 })), 'Setups');
+      expect(marked).toContain('Items marked as not usable: 3');
+      expect(marked).toContain('<button type="button" class="btn btn-sm" data-action="clear-unusable">Clear the marks</button>');
+
+      // Nothing is marked: the count is shown, and there is nothing to clear.
+      const none = card(render(settingsData({ unusableCount: 0 })), 'Setups');
+      expect(none).toContain('Items marked as not usable: 0');
+      expect(none).not.toContain('clear-unusable');
+
+      // The count is that of the account on screen.
+      expect((await settingsView.load(api(answerWithMarks([4151, 11785, 9185])))).unusableCount).toBe(3);
+      expect((await settingsView.load(api(answerWithMarks([])))).unusableCount).toBe(0);
+
+      const ctx = fakeContext(vi, { api: api(answerWithMarks([4151])), data: settingsData({ unusableCount: 1 }) });
+      await settingsView.actions['clear-unusable'](ctx);
+      expect(ctx.api.account.setManual.mock.calls).toEqual([[{ unusable: [] }]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the view again and passes the error on when the marks could not be cleared', async () => {
+      const ctx = fakeContext(vi, { api: api(), data: settingsData() });
+      ctx.api.account.setManual.mockRejectedValue(new Error('the account file could not be written'));
+
+      await expect(settingsView.actions['clear-unusable'](ctx)).rejects.toThrow('the account file could not be written');
+
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows no count without an active account', async () => {
+      expect((await settingsView.load(api(null))).unusableCount).toBeNull();
+
+      const markup = card(render(settingsData({ unusableCount: null })), 'Setups');
+      expect(markup).not.toContain('Items marked');
+      expect(markup).not.toContain('clear-unusable');
+      // The mode is a setting of the app and stays.
+      expect(modeRadio(markup, 'bank')).toBe(' checked');
+      // A first start shows it the same way.
+      expect(card(render(FRESH_INSTALL().settings), 'Setups')).not.toContain('Items marked');
+    });
+
+    it('shows no count for an account whose marks cannot be read', async () => {
+      const answer = accountAnswer(testAccount({ manual: { owned: [] } }));
+
+      expect((await settingsView.load(api(answer))).unusableCount).toBeNull();
+    });
   });
 
   it('lists the six new datasets by their labels', () => {
@@ -505,6 +610,7 @@ describe('adding an account', () => {
       },
       settings: { get: vi.fn(async () => data.settings), set: vi.fn() },
       data: { status: vi.fn(async () => data.datasets) },
+      account: { get: vi.fn(async () => answerWithMarks([])) },
     };
     const ctx = fakeContext(vi, { api, state: { rsn: ' Iron Tester ' }, data });
     // What the page does on reload: load the view again and render it with the same state.
