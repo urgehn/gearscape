@@ -1,0 +1,379 @@
+// The reason catalogue of the Setup Advisor (amendment section 9): every sentence the advisor
+// shows, the parameters it takes, where its fact comes from and how serious it is.
+// A Reason is plain data built by reason(); reasonSentence() turns it into text. No other module
+// composes a sentence, and no sentence says what the user owns: only what was found in the
+// synced bank.
+
+import { FILE_DATED_SOURCES } from '../account.js';
+import { formatDay, formatDuration, formatGp, formatNumber, formatSeconds } from '../format.js';
+import { sourceLabel } from '../sources.js';
+
+export const PROVENANCE_LABELS = Object.freeze({
+  WIKI: 'Wiki',
+  RULE: 'Rule',
+  ESTIMATE: 'Estimate',
+  ACCOUNT: 'Your account',
+});
+
+// Whether a parameter carries something to show. The number 0 and the boolean false do.
+const has = (value) =>
+  value !== undefined && value !== null && value !== '' && !(Array.isArray(value) && value.length === 0);
+
+// A sentence chosen by the value of one parameter. `sentences` maps each allowed value to its
+// sentence; a list of pairs is used where the values are not text.
+function by(selector, sentences) {
+  const pairs = Array.isArray(sentences) ? sentences : Object.entries(sentences);
+  const choose = (params) => pairs.find(([value]) => value === params[selector])?.[1] ?? null;
+  return Object.assign(choose, { selector });
+}
+
+// A sentence that grows by a second one when an optional parameter has a value.
+const plus = (sentence, param, extra) => (params) => (has(params[param]) ? sentence + extra : sentence);
+
+const NOT_ON_LIST = "Not on the wiki's list for this setup.";
+const NONE_FOUND = 'None was found in your synced bank.';
+
+// code: [provenance, severity, required parameters, optional parameters, sentence].
+// The sentences are those of the amendment, word for word. A sentence is text with {placeholders},
+// or a function of the parameters that returns such text, or null when no value of its selector
+// fits. Parameters that are not placeholders choose the sentence or travel with the reason.
+const CATALOGUE = {
+  // 9.1 Primary pick reasons (one per slot)
+  WIKI_TOP: ['WIKI', 'info', '', '', "The wiki's first choice for this slot."],
+  WIKI_RANK: ['WIKI', 'info', 'row of tier', 'betterNotFound', (params) =>
+    'Wiki choice {row} of {of} for this slot.' +
+    (has(params.betterNotFound) ? ' Not found in your synced bank: {betterNotFound}.' : '') +
+    (params.tier > 1 ? ' It is preference {tier} within that row.' : '')],
+  FILL_STAT: ['ESTIMATE', 'info', 'basis', 'other lists cls a s t metric value', by('basis', {
+    wikiOrder: `${NOT_ON_LIST} Chosen because the wiki places it above {other} on {lists} other pages' weapon lists.`,
+    index: `${NOT_ON_LIST} Estimated as the strongest {cls} weapon found in your synced bank` +
+      ' (attack bonus {a}, strength bonus {s}, speed {t} ticks).',
+    magicOrder: `${NOT_ON_LIST} Chosen by GearScape's fixed order of magic weapons.`,
+    slotStat: `${NOT_ON_LIST} Highest {metric} found in your synced bank ({value}).`,
+  })],
+  REQUIRED: ['RULE', 'info', 'against strength', '', by('strength', {
+    required: 'Required against {against}.',
+    strong: 'Strongly recommended against {against}.',
+    recommended: 'Recommended against {against}.',
+  })],
+  SET_PIECE: ['WIKI', 'info', 'set', '', 'Part of the {set} set, which was found complete in your synced bank.'],
+  AMMO_FOR_WEAPON: ['WIKI', 'info', 'weapon row of', '', 'Ammunition for {weapon}. Wiki choice {row} of {of}.'],
+  KEEP_EMPTY: ['RULE', 'info', 'why', 'weapon', by('why', {
+    twoHanded: 'Empty: {weapon} is two-handed.',
+    noneFound: 'Empty: nothing for this slot was found in your synced bank.',
+    notNeeded: 'Empty: {weapon} needs no ammunition, and no blessing was found in your synced bank.',
+    nothingUseful: 'Empty: nothing found in your synced bank would help in this slot.',
+    wikiNone: 'Empty: the wiki leaves this slot empty for this setup.',
+  })],
+  // Reserved for stage 2b: listed, but it has no sentence and reason() refuses it.
+  FILL_DPS: ['ESTIMATE', 'info', '', '', null],
+
+  // 9.2 Details (zero or more per slot)
+  WIKI_EQUIVALENT: ['RULE', 'info', 'ownedName wikiName', '', "Your {ownedName} counts as the wiki's {wikiName}."],
+  WIKI_EQUAL_ALT: ['WIKI', 'info', 'others', '', 'The wiki lists it as equal to {others}.'],
+  ALTERNATIVE: ['WIKI', 'info', 'item kind row of', '', by('kind', {
+    twoHanded: 'Alternative: {item} (two-handed), wiki choice {row} of {of}.',
+    oneHanded: 'Alternative: {item} (one-handed with a shield), wiki choice {row} of {of}.',
+    notLabel: 'Alternative: {item} (not what this setup is written for), wiki choice {row} of {of}.',
+  })],
+  TWO_HANDED_CHOICE: ['RULE', 'info', 'other rule', '', by('rule', {
+    shieldFound: 'Chosen over the two-handed {other} because a listed shield was found in your synced bank.',
+    noShieldFound: 'Chosen over the one-handed {other} because no listed shield was found in your synced bank.',
+  })],
+  EFFECT: ['WIKI', 'info', 'effectText', '', '{effectText}'],
+  NOTE_WIKI: ['WIKI', 'info', 'text', '', 'Wiki note: {text}'],
+  OTHER_CANDIDATES: ['ESTIMATE', 'info', 'items', '', 'Next by the same estimate: {items}.'],
+
+  // 9.3 Skip reasons (attached to passed-over items)
+  NOT_FOUND: ['ACCOUNT', 'info', 'item', '', '{item}: not found in your synced bank.'],
+  SKIP_CANT_WEAR: ['ACCOUNT', 'info', 'item requirement have', '', '{item}: needs {requirement}. You have {have}.'],
+  SKIP_NOT_ON_TASK: ['ACCOUNT', 'info', 'item state', 'task', by('state', {
+    other: '{item}: only works on a matching Slayer task. Your task is {task}.',
+    none: '{item}: only works on a Slayer task. You have none.',
+    unknown: '{item}: only works on a matching Slayer task. Your task is not known.',
+  })],
+  SKIP_CONDITION: ['WIKI', 'info', 'item text', '',
+    '{item}: the wiki lists it with the note \u201c{text}\u201d, which does not apply to this setup.'],
+  SKIP_SET_INCOMPLETE: ['ACCOUNT', 'info', 'item set missing', '',
+    '{item}: only useful with the full {set} set. Not found in your synced bank: {missing}.'],
+  SKIP_SET_NOT_USED: ['RULE', 'info', 'item set', '',
+    "{item}: the {set} set fills fewer slots from the wiki's list than the items chosen here."],
+  SKIP_BROKEN: ['ACCOUNT', 'info', 'item', '', '{item}: the copy in your synced bank is broken. Repair it to use it.'],
+  SKIP_MARKED_UNUSABLE: ['ACCOUNT', 'info', 'item', '', '{item}: you marked it as something you cannot use.'],
+  SKIP_TWO_HANDED: ['RULE', 'info', 'item shield against', '',
+    '{item}: two-handed, and {shield} is needed against {against}.'],
+  SKIP_LABEL: ['WIKI', 'info', 'item label', '', '{item}: the wiki wrote this setup for {label}.'],
+  SKIP_AMMO_KIND: ['RULE', 'info', 'item weapon', '', '{item}: {weapon} cannot use it.'],
+
+  // 9.4 Warnings on a picked item
+  VARIANT_UNCHARGED: ['ACCOUNT', 'warn', 'item version', '', 'Your {item} is {version}. Make it ready before use.'],
+  VARIANT_DEGRADED: ['ACCOUNT', 'warn', 'item version', '', 'Your {item} is degraded ({version}).'],
+  LOW_QTY: ['ACCOUNT', 'warn', 'item qty', '', 'Only {qty} {item} found in your synced bank.'],
+  AMMO_TIER_UNVERIFIED: ['RULE', 'warn', 'ammo weapon', '', 'GearScape has not checked that {weapon} can fire {ammo}.'],
+
+  // 9.5 Setup-level notes and blockers
+  VARIANT_DEFAULT: ['RULE', 'info', 'filled listed', '',
+    "Shown first because it fits your synced bank best: {filled} of {listed} slots are filled from the wiki's list."],
+  VARIANT_USER: ['ACCOUNT', 'info', '', '', 'You chose this setup last time.'],
+  VARIANT_GENERIC: ['WIKI', 'info', 'task', '',
+    "The wiki has no gear table for {task}. This is the wiki's general Slayer setup."],
+  VARIANT_REQUIRES: ['RULE', 'warn', 'requirement status', '', by('status', {
+    unmet: 'This setup needs {requirement}, which your account does not have.',
+    unknown: 'This setup needs {requirement}. GearScape does not know whether your account has it.',
+  })],
+  LABEL_MISMATCH: ['WIKI', 'warn', 'label', '', `The wiki wrote this setup for {label}. ${NONE_FOUND}`],
+  MULTI_STYLE: ['WIKI', 'info', '', '',
+    'The wiki wrote this setup for switching between styles. Switch items are listed under each slot.'],
+  ON_TASK: ['ACCOUNT', 'info', 'task', '', 'You are on a {task} task, so task-only items are included.'],
+  ON_TASK_UNKNOWN: ['ACCOUNT', 'warn', '', '', 'Your Slayer task is not known, so task-only items are left out.'],
+  WEAR_NOT_CHECKED: ['RULE', 'info', '', '',
+    'Level and quest requirements for wearing these items are not checked unless a line says so.'],
+  // `at` is shown as the time that has passed since, which is the bank's age only for a source
+  // that dates its data by capture: reason() refuses the others.
+  BANK_AGE: ['ACCOUNT', 'info', 'source at', '', 'Bank data: {source}, {at} old.'],
+  BANK_UNKNOWN: ['ACCOUNT', 'block', '', '', 'Your bank is not known. Open your bank once in RuneLite.'],
+  // Blocks only for the strength "required"; see severityOf().
+  MISSING_REQUIRED: ['RULE', 'block', 'against anyOf strength', '', by('strength', {
+    required: `Needed against {against}: one of {anyOf}. ${NONE_FOUND}`,
+    strong: `Recommended against {against}: one of {anyOf}. ${NONE_FOUND}`,
+    recommended: `Recommended against {against}: one of {anyOf}. ${NONE_FOUND}`,
+  })],
+  DOES_NOT_STACK: ['RULE', 'info', 'a b', '', '{a} and {b} do not stack. Only one of the two bonuses applies.'],
+  TASK_ATTRIBUTE: ['WIKI', 'info', 'attr', '', 'Every monster on this task is {attr}.'],
+  WILDERNESS_TASK: ['ACCOUNT', 'warn', 'master', '', '{master} assigned this task, so it must be done in the Wilderness.'],
+  SLAYER_UNKNOWN_TASK: ['RULE', 'warn', 'name', '',
+    "GearScape has no data for the task \u201c{name}\u201d. This is the wiki's general Slayer setup."],
+  CROSSCHECK_MISMATCH: ['RULE', 'warn', '', '',
+    'The wiki page changed while it was being read. Tabs, notes and inventories are missing until the next refresh.'],
+  PAGE_STALE: ['RULE', 'info', 'at', '', 'Wiki page last read {at}.'],
+
+  // 9.6 Inventory reasons
+  INV_WIKI: ['ACCOUNT', 'info', 'have need', '', '{need} needed, {have} found in your synced bank.'],
+  INV_PARTIAL: ['ACCOUNT', 'warn', 'have need', '', '{need} needed, only {have} found in your synced bank.'],
+  INV_DOSE: ['ACCOUNT', 'info', 'wikiItem found', '', 'The wiki lists {wikiItem}. Found in your synced bank as {found}.'],
+  INV_SUB_CLASS: ['RULE', 'info', 'wikiItem chosen clsText', '',
+    '{wikiItem} was not found in your synced bank. {chosen} is the best {clsText} found there.'],
+  INV_PLACEHOLDER: ['WIKI', 'info', 'clsText chosen', '',
+    'The wiki says {clsText}. {chosen} was found in your synced bank.'],
+  INV_PLACEHOLDER_NONE: ['WIKI', 'warn', 'clsText', '', `The wiki says {clsText}. ${NONE_FOUND}`],
+  INV_SWITCH: ['WIKI', 'info', '', '', 'Gear switch from the wiki setup.'],
+  INV_SWITCH_MISSING: ['ACCOUNT', 'info', 'item', '',
+    'Gear switch from the wiki setup. {item} was not found in your synced bank.'],
+  INV_REQUIRED: ['RULE', 'info', 'against', '', 'Needed for {against}.'],
+  INV_AUTOFINISH: ['ACCOUNT', 'info', 'against', '', 'Your account has the auto-finish unlock for {against}.'],
+  INV_RUNES: ['WIKI', 'info', 'runes', '', 'Runes the wiki puts in the rune pouch: {runes}.'],
+  INV_MISSING: ['ACCOUNT', 'warn', 'item', 'price',
+    plus('{item} was not found in your synced bank.', 'price', ' Grand Exchange price: about {price}.')],
+  INV_NEEDS_SHIELD: ['WIKI', 'warn', 'chosen', '',
+    '{chosen} gives full dragonfire protection only together with an anti-dragon shield or dragonfire shield.'],
+  INV_UNRESOLVED: ['RULE', 'info', 'raw', '', 'The wiki lists \u201c{raw}\u201d. GearScape could not match it to an item.'],
+  INV_GENERIC: ['RULE', 'info', '', '', "GearScape's default list. It is not from the wiki."],
+
+  // 9.7 Readiness reasons (boss list)
+  REQ_MET: ['ACCOUNT', 'info', 'text', '', 'Met: {text}.'],
+  REQ_MISSING: ['ACCOUNT', 'block', 'text', 'have', plus('Missing: {text}.', 'have', ' You have {have}.')],
+  REQ_UNKNOWN: ['ACCOUNT', 'warn', 'text', '', 'Not known: {text}.'],
+  STAT_OK: ['ACCOUNT', 'info', 'n', '', "All {n} levels the wiki's ladder recommends are met."],
+  STAT_SHORT: ['ACCOUNT', 'warn', 'skill have recommended', '',
+    "{skill} {have}; the wiki's ladder recommends {recommended}."],
+  GEAR_OK: ['ACCOUNT', 'info', 'filled listed weapon row', '',
+    "{filled} of {listed} slots filled from the wiki's list, including the weapon ({weapon}, wiki choice {row})."],
+  GEAR_GAP: ['ACCOUNT', 'warn', 'variant', '', "None of the wiki's weapons for {variant} was found in your synced bank."],
+  SUPPLY_MISSING: ['ACCOUNT', 'warn', 'clsText', '', `The wiki's inventory has {clsText}. ${NONE_FOUND}`],
+  EXPERIENCE: ['ACCOUNT', 'info', 'kc', 'pb', plus('Kill count {kc}.', 'pb', ' Best time {pb}.')],
+  EXPERIENCE_NONE: ['ACCOUNT', 'info', '', '', 'No kills recorded.'],
+  CA_PROGRESS: ['ACCOUNT', 'info', 'done total', '', 'Combat Achievements here: {done} of {total}.'],
+  // `page` names the guide the rate is from; the sentence does not show it.
+  GP_GUIDE: ['WIKI', 'info', 'gp page', '', "Wiki guide rate: {gp} gp per hour with the guide's own setup."],
+
+  // 9.8 Slayer, skilling and upgrade lines
+  SLAYER_TASK_CHANGED: ['ACCOUNT', 'info', 'amount task', '', 'New Slayer task: {amount} {task}.'],
+  SLAYER_TASK_DONE: ['ACCOUNT', 'info', 'task', '', 'Slayer task finished: {task}.'],
+  SLAYER_LAG: ['RULE', 'info', '', '',
+    'Without the Account Data Exporter plugin a new task can show up to five minutes late.'],
+  KIT_TOOL_BEST: ['ACCOUNT', 'info', 'kind tool level', '',
+    'Best {kind} found in your synced bank that you can use: {tool} (level {level}).'],
+  KIT_TOOL_NEXT: ['WIKI', 'info', 'tool level have', '', 'Next: {tool} at level {level}. You have {have}.'],
+  KIT_TOOL_NONE: ['ACCOUNT', 'warn', 'kind', '', 'No {kind} was found in your synced bank.'],
+  KIT_OUTFIT: ['ACCOUNT', 'info', 'set found total', '', '{set}: {found} of {total} pieces found in your synced bank.'],
+  KIT_ITEM: ['ACCOUNT', 'info', 'item found', '', by('found', [
+    [true, '{item}: found in your synced bank.'],
+    [false, '{item}: not found in your synced bank.'],
+  ])],
+  GUIDE_COVERAGE: ['WIKI', 'info', 'page withSetups methods', '',
+    'The wiki guide {page} describes {methods} methods and gives a setup for {withSetups} of them.'],
+  GUIDE_NONE: ['WIKI', 'info', 'page', '', 'The wiki guide {page} gives no gear or inventory setups.'],
+  UPGRADE_IMPROVES: ['WIKI', 'info', 'n examples', '',
+    "Higher on the wiki's list than your current pick at {n} activities, for example {examples}."],
+};
+
+const words = (text) => Object.freeze(text === '' ? [] : text.split(' '));
+
+export const REASON_CODES = Object.freeze(
+  Object.fromEntries(
+    Object.entries(CATALOGUE).map(([code, [provenance, severity, required, optional]]) => [
+      code,
+      Object.freeze({ provenance, severity, required: words(required), optional: words(optional) }),
+    ]),
+  ),
+);
+
+const SENTENCES = Object.fromEntries(Object.entries(CATALOGUE).map(([code, row]) => [code, row[4]]));
+
+// Parameters that are numbers and are shown through a formatter instead of as they are.
+const NUMBER_FORMATS = {
+  // Without a time to measure against the age is not known; it is never taken to be zero.
+  BANK_AGE: { at: (at, now) => formatDuration(typeof now === 'number' ? now - at : null) },
+  PAGE_STALE: { at: formatDay },
+  INV_MISSING: { price: formatGp },
+  GP_GUIDE: { gp: formatGp },
+  EXPERIENCE: { kc: formatNumber, pb: formatSeconds },
+};
+
+// A sentence that tells the user what they have or lack, which a synced bank cannot know.
+const SAYS_OWN = /you (?:do not|don['\u2019]t) own/i;
+
+const PLACEHOLDER = /\{([A-Za-z0-9]+)\}/g;
+
+const isCode = (code) => typeof code === 'string' && Object.hasOwn(REASON_CODES, code);
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isText = (value) => typeof value === 'string' && value !== '';
+
+// What a parameter may hold: text, a number, yes or no, or a list of texts and numbers. Anything
+// else could not be shown, and would not survive the trip to the renderer.
+function isValue(value) {
+  const shown = (part) => isText(part) || Number.isFinite(part);
+  return Array.isArray(value) ? value.every(shown) : shown(value) || typeof value === 'boolean';
+}
+
+function severityOf(code, params) {
+  if (code === 'MISSING_REQUIRED' && params?.strength !== 'required') return 'warn';
+  return REASON_CODES[code].severity;
+}
+
+// The sentence of a code for these parameters, placeholders still in it; null when there is none.
+function templateOf(code, params) {
+  const sentence = SENTENCES[code];
+  return typeof sentence === 'function' ? sentence(params) : sentence;
+}
+
+// Everything that is wrong with the parameters of a code, as [error class, message] pairs.
+// reason() throws the first; checkReason() lists them all. Sharing the rules keeps the two from
+// drifting apart.
+function* faults(code, params) {
+  const { required, optional } = REASON_CODES[code];
+  const sentence = SENTENCES[code];
+  if (sentence === null) {
+    yield [RangeError, `${code} is reserved for stage 2b and has no sentence yet`];
+    return;
+  }
+  if (!isRecord(params)) {
+    yield [TypeError, `${code}: params must be an object`];
+    return;
+  }
+  for (const [name, value] of Object.entries(params)) {
+    if (!required.includes(name) && !optional.includes(name)) {
+      yield [TypeError, `${code}: unlisted parameter "${name}"`];
+    } else if (has(value) && !isValue(value)) {
+      yield [TypeError, `${code}: parameter "${name}" holds a value that cannot be shown`];
+    } else if (has(value) && NUMBER_FORMATS[code]?.[name] && typeof value !== 'number') {
+      yield [TypeError, `${code}: parameter "${name}" must be a number`];
+    }
+  }
+  for (const name of required) {
+    if (!has(params[name])) yield [TypeError, `${code}: missing required parameter "${name}"`];
+  }
+  if (code === 'BANK_AGE' && FILE_DATED_SOURCES.includes(params.source)) {
+    // For such a source `at` is when the app first saw the value, not when the bank was captured.
+    yield [RangeError, `BANK_AGE cannot state the age of a bank from the file-dated source "${params.source}"`];
+  }
+  const template = templateOf(code, params);
+  if (template === null) {
+    const { selector } = sentence;
+    // A selector that is missing altogether was reported above.
+    if (has(params[selector])) {
+      yield [RangeError, `${code}: no sentence for ${selector} ${JSON.stringify(params[selector])}`];
+    }
+    return;
+  }
+  // Looks at the sentence's own placeholders, never at braces in a value: wiki text may hold one.
+  for (const [, name] of template.matchAll(PLACEHOLDER)) {
+    if (!has(params[name])) yield [TypeError, `${code}: placeholder {${name}} has no value`];
+  }
+}
+
+function show(code, name, value, now) {
+  if (code === 'BANK_AGE' && name === 'source') return sourceLabel(value);
+  const format = NUMBER_FORMATS[code]?.[name];
+  if (format) return format(value, now);
+  return Array.isArray(value) ? value.join(', ') : String(value);
+}
+
+// One pass over the sentence's own placeholders. What is put in is never looked at again, so a
+// brace or a "$1" that came in with wiki text stays what it is.
+function fill(code, template, params, now) {
+  return template.replace(PLACEHOLDER, (_match, name) => {
+    if (!has(params[name])) throw new TypeError(`${code}: placeholder {${name}} has no value`);
+    return show(code, name, params[name], now);
+  });
+}
+
+// Builds a Reason: { code, params, provenance, severity, sourceUrl? }. Throws a RangeError for a
+// code that is not in the catalogue, for FILL_DPS, for a selector value no sentence exists for and
+// for BANK_AGE with a file-dated source; a TypeError for parameters that are missing, unlisted
+// or not showable. An optional parameter without a value is left out of the result.
+export function reason(code, params = {}, sourceUrl) {
+  if (!isCode(code)) throw new RangeError(`Unknown reason code: ${String(code)}`);
+  for (const [ErrorClass, message] of faults(code, params)) throw new ErrorClass(message);
+  if (sourceUrl !== undefined && sourceUrl !== null && !isText(sourceUrl)) {
+    throw new TypeError(`${code}: sourceUrl must be text`);
+  }
+
+  const { provenance, required, optional } = REASON_CODES[code];
+  // Copied in catalogue order, so that the same facts always give the same object.
+  const kept = {};
+  for (const name of [...required, ...optional]) {
+    const value = params[name];
+    if (has(value)) kept[name] = Array.isArray(value) ? [...value] : value;
+  }
+  const built = { code, params: kept, provenance, severity: severityOf(code, kept) };
+  if (sourceUrl) built.sourceUrl = sourceUrl;
+  return built;
+}
+
+// The sentence of a reason as plain text, never markup: escaping is the html tag's job. `now`
+// (epoch milliseconds) is what BANK_AGE measures the age against. Throws instead of returning a
+// sentence with a hole in it.
+export function reasonSentence(reason, { now } = {}) {
+  const code = reason?.code;
+  if (!isCode(code)) throw new RangeError(`Unknown reason code: ${String(code)}`);
+  const params = isRecord(reason.params) ? reason.params : {};
+  const template = templateOf(code, params);
+  if (template === null) throw new RangeError(`${code} has no sentence for these parameters`);
+  return fill(code, template, params, now);
+}
+
+// What is wrong with a reason, as a list of problems; empty for a reason that is well formed and
+// whose sentence has a value for every placeholder.
+export function checkReason(reason) {
+  if (!isRecord(reason)) return ['not a reason'];
+  const { code, params } = reason;
+  if (!isCode(code)) return [`unknown code ${String(code)}`];
+
+  const problems = [...faults(code, params)].map(([, message]) => message);
+  const { provenance } = REASON_CODES[code];
+  if (reason.provenance !== provenance) {
+    problems.push(`${code}: provenance is ${String(reason.provenance)}, the catalogue says ${provenance}`);
+  }
+  const severity = severityOf(code, params);
+  if (reason.severity !== severity) {
+    problems.push(`${code}: severity is ${String(reason.severity)}, the catalogue says ${severity}`);
+  }
+  if (reason.sourceUrl !== undefined && !isText(reason.sourceUrl)) {
+    problems.push(`${code}: sourceUrl is not text`);
+  }
+  if (problems.length === 0 && SAYS_OWN.test(fill(code, templateOf(code, params), params, 0))) {
+    problems.push(`${code}: the sentence says what the user owns, not what was found in the synced bank`);
+  }
+  return problems;
+}

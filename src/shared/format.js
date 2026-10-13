@@ -1,4 +1,4 @@
-// Display formatting for numbers, GP amounts and data ages.
+// Display formatting for numbers, GP amounts, data ages, kill times and days.
 // A value the app does not know is shown as a dash, never as 0.
 
 const UNKNOWN = '\u2014'; // em dash
@@ -60,14 +60,41 @@ function scaleTo(whole, size) {
   return Math.round(whole / (size / factor)) / factor;
 }
 
+// A length of time in its largest whole unit: "<1 min", "12 min", "3 h", "2 d".
+export function formatDuration(ms) {
+  if (!isKnownNumber(ms)) return UNKNOWN;
+  // Also covers a negative length: a capture time slightly ahead of this machine's clock.
+  if (ms < MINUTE_MS) return '<1 min';
+  if (ms < HOUR_MS) return `${Math.floor(ms / MINUTE_MS)} min`;
+  if (ms < DAY_MS) return `${Math.floor(ms / HOUR_MS)} h`;
+  return `${Math.floor(ms / DAY_MS)} d`;
+}
+
 // `at` and `now` are epoch milliseconds. Without a usable `now` the system clock is read, so
 // that a forgotten argument can never make old data look fresh.
 export function formatAge(at, now) {
   if (!isKnownNumber(at) || at === 0) return 'never';
-  const age = (isKnownNumber(now) ? now : Date.now()) - at;
-  // Also covers a capture time slightly ahead of this machine's clock.
-  if (age < MINUTE_MS) return '<1 min ago';
-  if (age < HOUR_MS) return `${Math.floor(age / MINUTE_MS)} min ago`;
-  if (age < DAY_MS) return `${Math.floor(age / HOUR_MS)} h ago`;
-  return `${Math.floor(age / DAY_MS)} d ago`;
+  return `${formatDuration((isKnownNumber(now) ? now : Date.now()) - at)} ago`;
+}
+
+const twoDigits = (n) => String(n).padStart(2, '0');
+
+// A time in seconds as minutes and seconds, the way the game shows a kill time: "1:15", and
+// "2:19.2" when the value has a fraction. Minutes are not turned into hours.
+export function formatSeconds(seconds) {
+  if (!isKnownNumber(seconds) || seconds < 0) return UNKNOWN;
+  // Whole tenths, so that 59.96 becomes 1:00 and not 0:60.
+  const tenths = Math.round(seconds * 10);
+  const whole = Math.floor(tenths / 10);
+  const fraction = tenths % 10;
+  return `${Math.floor(whole / 60)}:${twoDigits(whole % 60)}${fraction ? `.${fraction}` : ''}`;
+}
+
+// The UTC day of an epoch-millisecond time as YYYY-MM-DD.
+export function formatDay(ms) {
+  if (!isKnownNumber(ms)) return UNKNOWN;
+  const date = new Date(ms);
+  if (Number.isNaN(date.getTime())) return UNKNOWN; // beyond the range a Date can hold
+  const year = String(date.getUTCFullYear()).padStart(4, '0');
+  return `${year}-${twoDigits(date.getUTCMonth() + 1)}-${twoDigits(date.getUTCDate())}`;
 }

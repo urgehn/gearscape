@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { formatNumber, formatGp, formatAge } from '../../src/shared/format.js';
+import { formatNumber, formatGp, formatAge, formatDuration, formatSeconds, formatDay } from '../../src/shared/format.js';
 
 const DASH = '\u2014';
 
@@ -129,4 +129,97 @@ describe('formatAge', () => {
     vi.setSystemTime(NOW);
     expect(formatAge(NOW - 3 * HOUR, now)).toBe('3 h ago');
   });
+});
+
+describe('formatDuration', () => {
+  const SECOND = 1000;
+  const MINUTE = 60 * SECOND;
+  const HOUR = 60 * MINUTE;
+  const DAY = 24 * HOUR;
+
+  it.each([
+    [0, '<1 min'],
+    [59 * SECOND + 999, '<1 min'],
+    [MINUTE, '1 min'],
+    [12 * MINUTE + 59 * SECOND, '12 min'],
+    [59 * MINUTE + 59 * SECOND, '59 min'],
+    [HOUR, '1 h'],
+    [3 * HOUR, '3 h'],
+    [23 * HOUR + 59 * MINUTE, '23 h'],
+    [DAY, '1 d'],
+    [2 * DAY + 23 * HOUR, '2 d'],
+    [400 * DAY, '400 d'],
+  ])('%i ms reads %s', (ms, text) => {
+    expect(formatDuration(ms)).toBe(text);
+  });
+
+  it('reads a negative length as under a minute', () => {
+    expect(formatDuration(-5 * MINUTE)).toBe('<1 min');
+  });
+
+  it.each([[null], [undefined], [Number.NaN], [Number.POSITIVE_INFINITY], ['60000']])(
+    'shows a dash for %s because unknown is not zero',
+    (value) => {
+      expect(formatDuration(value)).toBe(DASH);
+    },
+  );
+
+  it('is the length formatAge puts in front of "ago"', () => {
+    const now = 1_760_000_000_000;
+
+    for (const age of [0, 5 * MINUTE, 3 * HOUR, 2 * DAY]) {
+      expect(formatAge(now - age, now)).toBe(`${formatDuration(age)} ago`);
+    }
+  });
+});
+
+describe('formatSeconds', () => {
+  it.each([
+    [0, '0:00'],
+    [9, '0:09'],
+    [75, '1:15'],
+    [139.2, '2:19.2'],
+    [3725, '62:05'],
+    [600, '10:00'],
+    [0.6, '0:00.6'],
+  ])('%d s reads %s', (seconds, text) => {
+    expect(formatSeconds(seconds)).toBe(text);
+  });
+
+  it('shows one decimal, and only when the value has a fraction', () => {
+    expect(formatSeconds(139)).toBe('2:19');
+    expect(formatSeconds(139.25)).toBe('2:19.3');
+    expect(formatSeconds(75.04)).toBe('1:15');
+  });
+
+  it('carries a fraction that rounds up into the next minute', () => {
+    expect(formatSeconds(59.96)).toBe('1:00');
+    expect(formatSeconds(119.99)).toBe('2:00');
+  });
+
+  it.each([[null], [undefined], [Number.NaN], [Number.POSITIVE_INFINITY], ['75'], [-1]])(
+    'shows a dash for %s because unknown is not zero',
+    (value) => {
+      expect(formatSeconds(value)).toBe(DASH);
+    },
+  );
+});
+
+describe('formatDay', () => {
+  it('gives the day as YYYY-MM-DD', () => {
+    expect(formatDay(Date.UTC(2026, 9, 13))).toBe('2026-10-13');
+    expect(formatDay(Date.UTC(2026, 0, 5, 12, 30))).toBe('2026-01-05');
+  });
+
+  it('reads the day in UTC, whatever the time zone of the machine', () => {
+    expect(formatDay(Date.UTC(2026, 9, 13, 23, 59, 59))).toBe('2026-10-13');
+    expect(formatDay(Date.UTC(2026, 9, 14, 0, 0, 0))).toBe('2026-10-14');
+  });
+
+  it.each([[null], [undefined], [Number.NaN], [Number.POSITIVE_INFINITY], ['2026-10-13'], [9e15]])(
+    'shows a dash for %s because unknown is not a date',
+    (value) => {
+      expect(formatDay(value)).toBe(DASH);
+    },
+  );
 });

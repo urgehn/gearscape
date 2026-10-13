@@ -1,0 +1,880 @@
+import { describe, expect, it } from 'vitest';
+import { FILE_DATED_SOURCES } from '../../../src/shared/account.js';
+import {
+  PROVENANCE_LABELS,
+  REASON_CODES,
+  checkReason,
+  reason,
+  reasonSentence,
+} from '../../../src/shared/setup/reasons.js';
+import { HOSTILE } from '../../renderer/views/samples.js';
+
+const NOW = Date.UTC(2026, 9, 13, 12, 0, 0);
+const HOUR = 60 * 60 * 1000;
+
+// The catalogue of the amendment, sections 9.1 to 9.8 in their order: code, provenance, severity.
+const CATALOGUE = [
+  // 9.1 Primary pick reasons
+  'WIKI_TOP WIKI info',
+  'WIKI_RANK WIKI info',
+  'FILL_STAT ESTIMATE info',
+  'REQUIRED RULE info',
+  'SET_PIECE WIKI info',
+  'AMMO_FOR_WEAPON WIKI info',
+  'KEEP_EMPTY RULE info',
+  'FILL_DPS ESTIMATE info',
+  // 9.2 Details
+  'WIKI_EQUIVALENT RULE info',
+  'WIKI_EQUAL_ALT WIKI info',
+  'ALTERNATIVE WIKI info',
+  'TWO_HANDED_CHOICE RULE info',
+  'EFFECT WIKI info',
+  'NOTE_WIKI WIKI info',
+  'OTHER_CANDIDATES ESTIMATE info',
+  // 9.3 Skip reasons
+  'NOT_FOUND ACCOUNT info',
+  'SKIP_CANT_WEAR ACCOUNT info',
+  'SKIP_NOT_ON_TASK ACCOUNT info',
+  'SKIP_CONDITION WIKI info',
+  'SKIP_SET_INCOMPLETE ACCOUNT info',
+  'SKIP_SET_NOT_USED RULE info',
+  'SKIP_BROKEN ACCOUNT info',
+  'SKIP_MARKED_UNUSABLE ACCOUNT info',
+  'SKIP_TWO_HANDED RULE info',
+  'SKIP_LABEL WIKI info',
+  'SKIP_AMMO_KIND RULE info',
+  // 9.4 Warnings on a picked item
+  'VARIANT_UNCHARGED ACCOUNT warn',
+  'VARIANT_DEGRADED ACCOUNT warn',
+  'LOW_QTY ACCOUNT warn',
+  'AMMO_TIER_UNVERIFIED RULE warn',
+  // 9.5 Setup-level notes and blockers
+  'VARIANT_DEFAULT RULE info',
+  'VARIANT_USER ACCOUNT info',
+  'VARIANT_GENERIC WIKI info',
+  'VARIANT_REQUIRES RULE warn',
+  'LABEL_MISMATCH WIKI warn',
+  'MULTI_STYLE WIKI info',
+  'ON_TASK ACCOUNT info',
+  'ON_TASK_UNKNOWN ACCOUNT warn',
+  'WEAR_NOT_CHECKED RULE info',
+  'BANK_AGE ACCOUNT info',
+  'BANK_UNKNOWN ACCOUNT block',
+  'MISSING_REQUIRED RULE block', // block for strength "required", warn otherwise
+  'DOES_NOT_STACK RULE info',
+  'TASK_ATTRIBUTE WIKI info',
+  'WILDERNESS_TASK ACCOUNT warn',
+  'SLAYER_UNKNOWN_TASK RULE warn',
+  'CROSSCHECK_MISMATCH RULE warn',
+  'PAGE_STALE RULE info',
+  // 9.6 Inventory reasons
+  'INV_WIKI ACCOUNT info',
+  'INV_PARTIAL ACCOUNT warn',
+  'INV_DOSE ACCOUNT info',
+  'INV_SUB_CLASS RULE info',
+  'INV_PLACEHOLDER WIKI info',
+  'INV_PLACEHOLDER_NONE WIKI warn',
+  'INV_SWITCH WIKI info',
+  'INV_SWITCH_MISSING ACCOUNT info',
+  'INV_REQUIRED RULE info',
+  'INV_AUTOFINISH ACCOUNT info',
+  'INV_RUNES WIKI info',
+  'INV_MISSING ACCOUNT warn',
+  'INV_NEEDS_SHIELD WIKI warn',
+  'INV_UNRESOLVED RULE info',
+  'INV_GENERIC RULE info',
+  // 9.7 Readiness reasons
+  'REQ_MET ACCOUNT info',
+  'REQ_MISSING ACCOUNT block',
+  'REQ_UNKNOWN ACCOUNT warn',
+  'STAT_OK ACCOUNT info',
+  'STAT_SHORT ACCOUNT warn',
+  'GEAR_OK ACCOUNT info',
+  'GEAR_GAP ACCOUNT warn',
+  'SUPPLY_MISSING ACCOUNT warn',
+  'EXPERIENCE ACCOUNT info',
+  'EXPERIENCE_NONE ACCOUNT info',
+  'CA_PROGRESS ACCOUNT info',
+  'GP_GUIDE WIKI info',
+  // 9.8 Slayer, skilling and upgrade lines
+  'SLAYER_TASK_CHANGED ACCOUNT info',
+  'SLAYER_TASK_DONE ACCOUNT info',
+  'SLAYER_LAG RULE info',
+  'KIT_TOOL_BEST ACCOUNT info',
+  'KIT_TOOL_NEXT WIKI info',
+  'KIT_TOOL_NONE ACCOUNT warn',
+  'KIT_OUTFIT ACCOUNT info',
+  'KIT_ITEM ACCOUNT info',
+  'GUIDE_COVERAGE WIKI info',
+  'GUIDE_NONE WIKI info',
+  'UPGRADE_IMPROVES WIKI info',
+].map((line) => line.split(' '));
+
+// One row per sentence variant of section 9: code, parameters, the sentence typed from the amendment.
+const SENTENCES = [
+  // 9.1
+  ['WIKI_TOP', {}, "The wiki's first choice for this slot."],
+  [
+    'WIKI_RANK',
+    { row: 3, of: 5, tier: 2, betterNotFound: ['Torva full helm', 'Neitiznot faceguard'] },
+    'Wiki choice 3 of 5 for this slot. Not found in your synced bank: Torva full helm, Neitiznot faceguard. It is preference 2 within that row.',
+  ],
+  ['WIKI_RANK', { row: 2, of: 5, tier: 1 }, 'Wiki choice 2 of 5 for this slot.'],
+  [
+    'WIKI_RANK',
+    { row: 2, of: 4, tier: 1, betterNotFound: ['Amulet of rancour'] },
+    'Wiki choice 2 of 4 for this slot. Not found in your synced bank: Amulet of rancour.',
+  ],
+  ['WIKI_RANK', { row: 1, of: 4, tier: 3 }, 'Wiki choice 1 of 4 for this slot. It is preference 3 within that row.'],
+  [
+    'FILL_STAT',
+    { basis: 'wikiOrder', other: 'Dragon scimitar', lists: 12 },
+    "Not on the wiki's list for this setup. Chosen because the wiki places it above Dragon scimitar on 12 other pages' weapon lists.",
+  ],
+  [
+    'FILL_STAT',
+    { basis: 'index', cls: 'ranged', a: 60, s: 46, t: 2 },
+    "Not on the wiki's list for this setup. Estimated as the strongest ranged weapon found in your synced bank (attack bonus 60, strength bonus 46, speed 2 ticks).",
+  ],
+  [
+    'FILL_STAT',
+    { basis: 'magicOrder' },
+    "Not on the wiki's list for this setup. Chosen by GearScape's fixed order of magic weapons.",
+  ],
+  [
+    'FILL_STAT',
+    { basis: 'slotStat', metric: 'prayer bonus', value: 0 },
+    "Not on the wiki's list for this setup. Highest prayer bonus found in your synced bank (0).",
+  ],
+  ['REQUIRED', { against: 'Vorkath', strength: 'required' }, 'Required against Vorkath.'],
+  ['REQUIRED', { against: 'Vorkath', strength: 'strong' }, 'Strongly recommended against Vorkath.'],
+  ['REQUIRED', { against: 'Vorkath', strength: 'recommended' }, 'Recommended against Vorkath.'],
+  ['SET_PIECE', { set: 'Void Knight' }, 'Part of the Void Knight set, which was found complete in your synced bank.'],
+  ['AMMO_FOR_WEAPON', { weapon: 'Rune crossbow', row: 2, of: 4 }, 'Ammunition for Rune crossbow. Wiki choice 2 of 4.'],
+  ['KEEP_EMPTY', { why: 'twoHanded', weapon: 'Toxic blowpipe' }, 'Empty: Toxic blowpipe is two-handed.'],
+  ['KEEP_EMPTY', { why: 'noneFound' }, 'Empty: nothing for this slot was found in your synced bank.'],
+  [
+    'KEEP_EMPTY',
+    { why: 'notNeeded', weapon: 'Trident of the swamp' },
+    'Empty: Trident of the swamp needs no ammunition, and no blessing was found in your synced bank.',
+  ],
+  ['KEEP_EMPTY', { why: 'nothingUseful' }, 'Empty: nothing found in your synced bank would help in this slot.'],
+  ['KEEP_EMPTY', { why: 'wikiNone' }, 'Empty: the wiki leaves this slot empty for this setup.'],
+  // 9.2
+  [
+    'WIKI_EQUIVALENT',
+    { ownedName: 'Slayer helmet (i)', wikiName: 'Slayer helmet' },
+    "Your Slayer helmet (i) counts as the wiki's Slayer helmet.",
+  ],
+  [
+    'WIKI_EQUAL_ALT',
+    { others: ['Bandos tassets', 'Torva platelegs'] },
+    'The wiki lists it as equal to Bandos tassets, Torva platelegs.',
+  ],
+  [
+    'ALTERNATIVE',
+    { item: 'Toxic blowpipe', kind: 'twoHanded', row: 2, of: 5 },
+    'Alternative: Toxic blowpipe (two-handed), wiki choice 2 of 5.',
+  ],
+  [
+    'ALTERNATIVE',
+    { item: 'Abyssal whip', kind: 'oneHanded', row: 4, of: 6 },
+    'Alternative: Abyssal whip (one-handed with a shield), wiki choice 4 of 6.',
+  ],
+  [
+    'ALTERNATIVE',
+    { item: 'Toxic blowpipe', kind: 'notLabel', row: 1, of: 5 },
+    'Alternative: Toxic blowpipe (not what this setup is written for), wiki choice 1 of 5.',
+  ],
+  [
+    'TWO_HANDED_CHOICE',
+    { other: 'Dragon hunter lance', rule: 'shieldFound' },
+    'Chosen over the two-handed Dragon hunter lance because a listed shield was found in your synced bank.',
+  ],
+  [
+    'TWO_HANDED_CHOICE',
+    { other: 'Abyssal whip', rule: 'noShieldFound' },
+    'Chosen over the one-handed Abyssal whip because no listed shield was found in your synced bank.',
+  ],
+  [
+    'EFFECT',
+    { effectText: 'On your Slayer task this gives 16.67% accuracy and damage with melee.' },
+    'On your Slayer task this gives 16.67% accuracy and damage with melee.',
+  ],
+  ['NOTE_WIKI', { text: 'Only for the special attack' }, 'Wiki note: Only for the special attack'],
+  [
+    'OTHER_CANDIDATES',
+    { items: ['Abyssal whip', 'Dragon scimitar'] },
+    'Next by the same estimate: Abyssal whip, Dragon scimitar.',
+  ],
+  // 9.3
+  ['NOT_FOUND', { item: 'Torva full helm' }, 'Torva full helm: not found in your synced bank.'],
+  [
+    'SKIP_CANT_WEAR',
+    { item: 'Armadyl chestplate', requirement: 'Ranged 70', have: 65 },
+    'Armadyl chestplate: needs Ranged 70. You have 65.',
+  ],
+  [
+    'SKIP_NOT_ON_TASK',
+    { item: 'Slayer helmet (i)', state: 'other', task: 'Abyssal demons' },
+    'Slayer helmet (i): only works on a matching Slayer task. Your task is Abyssal demons.',
+  ],
+  [
+    'SKIP_NOT_ON_TASK',
+    { item: 'Slayer helmet (i)', state: 'none' },
+    'Slayer helmet (i): only works on a Slayer task. You have none.',
+  ],
+  [
+    'SKIP_NOT_ON_TASK',
+    { item: 'Slayer helmet (i)', state: 'unknown' },
+    'Slayer helmet (i): only works on a matching Slayer task. Your task is not known.',
+  ],
+  [
+    'SKIP_CONDITION',
+    { item: 'Salve amulet (ei)', text: 'Only against undead' },
+    'Salve amulet (ei): the wiki lists it with the note \u201cOnly against undead\u201d, which does not apply to this setup.',
+  ],
+  [
+    'SKIP_SET_INCOMPLETE',
+    { item: 'Void knight top', set: 'Void Knight', missing: ['Void knight gloves', 'Void ranger helm'] },
+    'Void knight top: only useful with the full Void Knight set. Not found in your synced bank: Void knight gloves, Void ranger helm.',
+  ],
+  [
+    'SKIP_SET_NOT_USED',
+    { item: 'Void knight top', set: 'Void Knight' },
+    "Void knight top: the Void Knight set fills fewer slots from the wiki's list than the items chosen here.",
+  ],
+  [
+    'SKIP_BROKEN',
+    { item: "Karil's leathertop" },
+    "Karil's leathertop: the copy in your synced bank is broken. Repair it to use it.",
+  ],
+  ['SKIP_MARKED_UNUSABLE', { item: 'Abyssal whip' }, 'Abyssal whip: you marked it as something you cannot use.'],
+  [
+    'SKIP_TWO_HANDED',
+    { item: 'Twisted bow', shield: 'Anti-dragon shield', against: 'Vorkath' },
+    'Twisted bow: two-handed, and Anti-dragon shield is needed against Vorkath.',
+  ],
+  [
+    'SKIP_LABEL',
+    { item: 'Toxic blowpipe', label: 'Ranged (crossbow)' },
+    'Toxic blowpipe: the wiki wrote this setup for Ranged (crossbow).',
+  ],
+  ['SKIP_AMMO_KIND', { item: 'Amethyst arrow', weapon: 'Rune crossbow' }, 'Amethyst arrow: Rune crossbow cannot use it.'],
+  // 9.4
+  [
+    'VARIANT_UNCHARGED',
+    { item: 'Trident of the swamp', version: 'Uncharged' },
+    'Your Trident of the swamp is Uncharged. Make it ready before use.',
+  ],
+  ['VARIANT_DEGRADED', { item: "Ahrim's robetop", version: '25' }, "Your Ahrim's robetop is degraded (25)."],
+  ['LOW_QTY', { item: 'Ruby bolts (e)', qty: 40 }, 'Only 40 Ruby bolts (e) found in your synced bank.'],
+  [
+    'AMMO_TIER_UNVERIFIED',
+    { ammo: 'Dragon bolts', weapon: 'Rune crossbow' },
+    'GearScape has not checked that Rune crossbow can fire Dragon bolts.',
+  ],
+  // 9.5
+  [
+    'VARIANT_DEFAULT',
+    { filled: 9, listed: 11 },
+    "Shown first because it fits your synced bank best: 9 of 11 slots are filled from the wiki's list.",
+  ],
+  ['VARIANT_USER', {}, 'You chose this setup last time.'],
+  [
+    'VARIANT_GENERIC',
+    { task: 'Rockslugs' },
+    "The wiki has no gear table for Rockslugs. This is the wiki's general Slayer setup.",
+  ],
+  [
+    'VARIANT_REQUIRES',
+    { requirement: 'Dragon Slayer II', status: 'unmet' },
+    'This setup needs Dragon Slayer II, which your account does not have.',
+  ],
+  [
+    'VARIANT_REQUIRES',
+    { requirement: 'Dragon Slayer II', status: 'unknown' },
+    'This setup needs Dragon Slayer II. GearScape does not know whether your account has it.',
+  ],
+  [
+    'LABEL_MISMATCH',
+    { label: 'Ranged (crossbow)' },
+    'The wiki wrote this setup for Ranged (crossbow). None was found in your synced bank.',
+  ],
+  [
+    'MULTI_STYLE',
+    {},
+    'The wiki wrote this setup for switching between styles. Switch items are listed under each slot.',
+  ],
+  ['ON_TASK', { task: 'Blue Dragons' }, 'You are on a Blue Dragons task, so task-only items are included.'],
+  ['ON_TASK_UNKNOWN', {}, 'Your Slayer task is not known, so task-only items are left out.'],
+  [
+    'WEAR_NOT_CHECKED',
+    {},
+    'Level and quest requirements for wearing these items are not checked unless a line says so.',
+  ],
+  ['BANK_AGE', { source: 'exporter', at: NOW - 3 * HOUR }, 'Bank data: Account Data Exporter, 3 h old.'],
+  ['BANK_UNKNOWN', {}, 'Your bank is not known. Open your bank once in RuneLite.'],
+  [
+    'MISSING_REQUIRED',
+    { against: 'Vorkath', anyOf: ['Anti-dragon shield', 'Dragonfire shield'], strength: 'required' },
+    'Needed against Vorkath: one of Anti-dragon shield, Dragonfire shield. None was found in your synced bank.',
+  ],
+  [
+    'MISSING_REQUIRED',
+    { against: 'Vorkath', anyOf: ['Salve amulet (ei)'], strength: 'strong' },
+    'Recommended against Vorkath: one of Salve amulet (ei). None was found in your synced bank.',
+  ],
+  [
+    'MISSING_REQUIRED',
+    { against: 'Vorkath', anyOf: ['Salve amulet (ei)'], strength: 'recommended' },
+    'Recommended against Vorkath: one of Salve amulet (ei). None was found in your synced bank.',
+  ],
+  [
+    'DOES_NOT_STACK',
+    { a: 'Salve amulet (ei)', b: 'Slayer helmet (i)' },
+    'Salve amulet (ei) and Slayer helmet (i) do not stack. Only one of the two bonuses applies.',
+  ],
+  ['TASK_ATTRIBUTE', { attr: 'undead' }, 'Every monster on this task is undead.'],
+  ['WILDERNESS_TASK', { master: 'Krystilia' }, 'Krystilia assigned this task, so it must be done in the Wilderness.'],
+  [
+    'SLAYER_UNKNOWN_TASK',
+    { name: 'Frost nagua' },
+    "GearScape has no data for the task \u201cFrost nagua\u201d. This is the wiki's general Slayer setup.",
+  ],
+  [
+    'CROSSCHECK_MISMATCH',
+    {},
+    'The wiki page changed while it was being read. Tabs, notes and inventories are missing until the next refresh.',
+  ],
+  ['PAGE_STALE', { at: Date.UTC(2026, 9, 1, 8, 30) }, 'Wiki page last read 2026-10-01.'],
+  // 9.6
+  ['INV_WIKI', { have: 4, need: 4 }, '4 needed, 4 found in your synced bank.'],
+  ['INV_PARTIAL', { have: 0, need: 3 }, '3 needed, only 0 found in your synced bank.'],
+  [
+    'INV_DOSE',
+    { wikiItem: 'Prayer potion(4)', found: 'Prayer potion(3)' },
+    'The wiki lists Prayer potion(4). Found in your synced bank as Prayer potion(3).',
+  ],
+  [
+    'INV_SUB_CLASS',
+    { wikiItem: 'Anglerfish', chosen: 'Shark', clsText: 'food' },
+    'Anglerfish was not found in your synced bank. Shark is the best food found there.',
+  ],
+  [
+    'INV_PLACEHOLDER',
+    { clsText: 'any cheap food', chosen: 'Lobster' },
+    'The wiki says any cheap food. Lobster was found in your synced bank.',
+  ],
+  [
+    'INV_PLACEHOLDER_NONE',
+    { clsText: 'any cheap food' },
+    'The wiki says any cheap food. None was found in your synced bank.',
+  ],
+  ['INV_SWITCH', {}, 'Gear switch from the wiki setup.'],
+  [
+    'INV_SWITCH_MISSING',
+    { item: 'Toxic blowpipe' },
+    'Gear switch from the wiki setup. Toxic blowpipe was not found in your synced bank.',
+  ],
+  ['INV_REQUIRED', { against: 'Rockslugs' }, 'Needed for Rockslugs.'],
+  ['INV_AUTOFINISH', { against: 'Rockslugs' }, 'Your account has the auto-finish unlock for Rockslugs.'],
+  [
+    'INV_RUNES',
+    { runes: ['Death rune', 'Blood rune', 'Water rune'] },
+    'Runes the wiki puts in the rune pouch: Death rune, Blood rune, Water rune.',
+  ],
+  [
+    'INV_MISSING',
+    { item: 'Shark', price: 1250000 },
+    'Shark was not found in your synced bank. Grand Exchange price: about 1.25M.',
+  ],
+  ['INV_MISSING', { item: 'Shark' }, 'Shark was not found in your synced bank.'],
+  [
+    'INV_NEEDS_SHIELD',
+    { chosen: 'Antifire potion(4)' },
+    'Antifire potion(4) gives full dragonfire protection only together with an anti-dragon shield or dragonfire shield.',
+  ],
+  [
+    'INV_UNRESOLVED',
+    { raw: 'Thralls runes' },
+    'The wiki lists \u201cThralls runes\u201d. GearScape could not match it to an item.',
+  ],
+  ['INV_GENERIC', {}, "GearScape's default list. It is not from the wiki."],
+  // 9.7
+  ['REQ_MET', { text: 'Dragon Slayer II' }, 'Met: Dragon Slayer II.'],
+  ['REQ_MISSING', { text: 'Dragon Slayer II' }, 'Missing: Dragon Slayer II.'],
+  ['REQ_MISSING', { text: 'Slayer 85', have: 77 }, 'Missing: Slayer 85. You have 77.'],
+  ['REQ_UNKNOWN', { text: 'Hammer or Dragon warhammer' }, 'Not known: Hammer or Dragon warhammer.'],
+  ['STAT_OK', { n: 5 }, "All 5 levels the wiki's ladder recommends are met."],
+  ['STAT_SHORT', { skill: 'Ranged', have: 70, recommended: 85 }, "Ranged 70; the wiki's ladder recommends 85."],
+  [
+    'GEAR_OK',
+    { filled: 9, listed: 11, weapon: 'Rune crossbow', row: 3 },
+    "9 of 11 slots filled from the wiki's list, including the weapon (Rune crossbow, wiki choice 3).",
+  ],
+  [
+    'GEAR_GAP',
+    { variant: 'Ranged (crossbow)' },
+    "None of the wiki's weapons for Ranged (crossbow) was found in your synced bank.",
+  ],
+  [
+    'SUPPLY_MISSING',
+    { clsText: 'antifire potions' },
+    "The wiki's inventory has antifire potions. None was found in your synced bank.",
+  ],
+  ['EXPERIENCE', { kc: 212, pb: 139.2 }, 'Kill count 212. Best time 2:19.2.'],
+  ['EXPERIENCE', { kc: 1204 }, 'Kill count 1,204.'],
+  ['EXPERIENCE_NONE', {}, 'No kills recorded.'],
+  ['CA_PROGRESS', { done: 4, total: 11 }, 'Combat Achievements here: 4 of 11.'],
+  [
+    'GP_GUIDE',
+    { gp: 3400000, page: 'Money making guide/Killing Vorkath' },
+    "Wiki guide rate: 3.4M gp per hour with the guide's own setup.",
+  ],
+  // 9.8
+  ['SLAYER_TASK_CHANGED', { amount: 140, task: 'Abyssal demons' }, 'New Slayer task: 140 Abyssal demons.'],
+  ['SLAYER_TASK_DONE', { task: 'Abyssal demons' }, 'Slayer task finished: Abyssal demons.'],
+  ['SLAYER_LAG', {}, 'Without the Account Data Exporter plugin a new task can show up to five minutes late.'],
+  [
+    'KIT_TOOL_BEST',
+    { kind: 'pickaxe', tool: 'Rune pickaxe', level: 41 },
+    'Best pickaxe found in your synced bank that you can use: Rune pickaxe (level 41).',
+  ],
+  ['KIT_TOOL_NEXT', { tool: 'Dragon pickaxe', level: 61, have: 55 }, 'Next: Dragon pickaxe at level 61. You have 55.'],
+  ['KIT_TOOL_NONE', { kind: 'pickaxe' }, 'No pickaxe was found in your synced bank.'],
+  [
+    'KIT_OUTFIT',
+    { set: 'Prospector kit', found: 2, total: 4 },
+    'Prospector kit: 2 of 4 pieces found in your synced bank.',
+  ],
+  ['KIT_ITEM', { item: 'Varrock armour 4', found: true }, 'Varrock armour 4: found in your synced bank.'],
+  ['KIT_ITEM', { item: 'Varrock armour 4', found: false }, 'Varrock armour 4: not found in your synced bank.'],
+  [
+    'GUIDE_COVERAGE',
+    { page: 'Mining training', withSetups: 3, methods: 12 },
+    'The wiki guide Mining training describes 12 methods and gives a setup for 3 of them.',
+  ],
+  ['GUIDE_NONE', { page: 'Firemaking training' }, 'The wiki guide Firemaking training gives no gear or inventory setups.'],
+  [
+    'UPGRADE_IMPROVES',
+    { n: 7, examples: ['Vorkath', 'Zulrah'] },
+    "Higher on the wiki's list than your current pick at 7 activities, for example Vorkath, Zulrah.",
+  ],
+];
+
+const sentenceOf = (code, params) => reasonSentence(reason(code, params), { now: NOW });
+const without = (object, key) => Object.fromEntries(Object.entries(object).filter(([name]) => name !== key));
+
+describe('reasons: the catalogue', () => {
+  it('the catalogue has exactly the codes of §9', () => {
+    const codes = CATALOGUE.map(([code]) => code);
+
+    expect(codes).toHaveLength(86);
+    expect(new Set(codes).size).toBe(86);
+    expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
+  });
+
+  it('every code has a provenance and a severity from the allowed sets', () => {
+    for (const [code, entry] of Object.entries(REASON_CODES)) {
+      expect(['WIKI', 'RULE', 'ESTIMATE', 'ACCOUNT'], code).toContain(entry.provenance);
+      expect(['info', 'warn', 'block'], code).toContain(entry.severity);
+      expect(Array.isArray(entry.required), code).toBe(true);
+      expect(Array.isArray(entry.optional), code).toBe(true);
+    }
+  });
+
+  it.each(CATALOGUE)('%s is %s, %s', (code, provenance, severity) => {
+    expect(REASON_CODES[code].provenance).toBe(provenance);
+    expect(REASON_CODES[code].severity).toBe(severity);
+  });
+
+  it('marks as optional only the parameters a sentence can do without', () => {
+    // Contract 5.3 of the stage 2a plan. Every parameter not named here is required.
+    const optional = {
+      WIKI_RANK: ['betterNotFound'],
+      FILL_STAT: ['other', 'lists', 'cls', 'a', 's', 't', 'metric', 'value'],
+      KEEP_EMPTY: ['weapon'],
+      SKIP_NOT_ON_TASK: ['task'],
+      INV_MISSING: ['price'],
+      REQ_MISSING: ['have'],
+      EXPERIENCE: ['pb'],
+    };
+
+    for (const [code, entry] of Object.entries(REASON_CODES)) {
+      expect([...entry.optional].sort(), code).toEqual([...(optional[code] ?? [])].sort());
+    }
+  });
+
+  it('lists no parameter twice for a code', () => {
+    for (const [code, { required, optional }] of Object.entries(REASON_CODES)) {
+      const all = [...required, ...optional];
+
+      expect(new Set(all).size, code).toBe(all.length);
+    }
+  });
+
+  it('cannot be changed', () => {
+    expect(Object.isFrozen(REASON_CODES)).toBe(true);
+    expect(Object.isFrozen(REASON_CODES.WIKI_RANK)).toBe(true);
+    expect(Object.isFrozen(REASON_CODES.WIKI_RANK.required)).toBe(true);
+    expect(Object.isFrozen(REASON_CODES.WIKI_RANK.optional)).toBe(true);
+  });
+
+  it('names the four provenances for the tag next to a sentence', () => {
+    expect(PROVENANCE_LABELS).toEqual({ WIKI: 'Wiki', RULE: 'Rule', ESTIMATE: 'Estimate', ACCOUNT: 'Your account' });
+    expect(Object.isFrozen(PROVENANCE_LABELS)).toBe(true);
+  });
+});
+
+describe('reasons: the sentence table of this test', () => {
+  it('has a row for every code that can be emitted', () => {
+    const emitted = Object.keys(REASON_CODES).filter((code) => code !== 'FILL_DPS');
+
+    expect([...new Set(SENTENCES.map(([code]) => code))].sort()).toEqual(emitted.sort());
+  });
+
+  it('uses every parameter the catalogue lists', () => {
+    for (const [code, { required, optional }] of Object.entries(REASON_CODES)) {
+      const used = new Set(SENTENCES.filter(([rowCode]) => rowCode === code).flatMap(([, params]) => Object.keys(params)));
+
+      expect([...used].sort(), code).toEqual([...required, ...optional].sort());
+    }
+  });
+});
+
+describe('reasons: reasonSentence', () => {
+  it.each(SENTENCES)('every code renders with every placeholder filled: %s %j', (code, params, sentence) => {
+    const built = reason(code, params);
+
+    expect(reasonSentence(built, { now: NOW })).toBe(sentence);
+    expect(checkReason(built)).toEqual([]);
+  });
+
+  it('no sentence shows a hole, an unknown or an object', () => {
+    for (const [code, params] of SENTENCES) {
+      expect(sentenceOf(code, params), code).not.toMatch(/\{[A-Za-z0-9]+\}|undefined|null|NaN|\[object/);
+    }
+  });
+
+  it('no sentence says "you do not own"', () => {
+    for (const [code, params] of SENTENCES) {
+      expect(sentenceOf(code, params), code).not.toMatch(/you (do not|don't|don\u2019t) own/i);
+    }
+  });
+
+  it('a parameter is inserted as plain text', () => {
+    expect(sentenceOf('NOTE_WIKI', { text: HOSTILE })).toBe(`Wiki note: ${HOSTILE}`);
+    expect(sentenceOf('NOT_FOUND', { item: '<b>Whip</b> & co' })).toBe('<b>Whip</b> & co: not found in your synced bank.');
+  });
+
+  it('a brace in a parameter value is not a fault', () => {
+    const cases = [
+      ['NOTE_WIKI', { text: 'or: }' }, 'Wiki note: or: }'],
+      [
+        'SKIP_CONDITION',
+        { item: 'Echo boots', text: '{' },
+        'Echo boots: the wiki lists it with the note \u201c{\u201d, which does not apply to this setup.',
+      ],
+      ['NOTE_WIKI', { text: 'see {item}' }, 'Wiki note: see {item}'],
+    ];
+
+    for (const [code, params, sentence] of cases) {
+      const built = reason(code, params);
+
+      expect(reasonSentence(built, { now: NOW })).toBe(sentence);
+      expect(checkReason(built)).toEqual([]);
+    }
+  });
+
+  it('never scans an inserted value again', () => {
+    // The first value names the second placeholder, and holds what a string replacement would expand.
+    expect(sentenceOf('SKIP_LABEL', { item: '{label} $& $1 $$', label: 'Melee' })).toBe(
+      '{label} $& $1 $$: the wiki wrote this setup for Melee.',
+    );
+    expect(sentenceOf('DOES_NOT_STACK', { a: '{b}', b: '{a}' })).toBe(
+      '{b} and {a} do not stack. Only one of the two bonuses applies.',
+    );
+  });
+
+  it('measures the age of the bank against the time it is given', () => {
+    const built = reason('BANK_AGE', { source: 'exporter', at: NOW - 3 * HOUR });
+
+    expect(reasonSentence(built, { now: NOW + 45 * HOUR })).toBe('Bank data: Account Data Exporter, 2 d old.');
+    expect(reasonSentence(built, { now: NOW - 3 * HOUR })).toBe('Bank data: Account Data Exporter, <1 min old.');
+  });
+
+  it('shows the age as unknown, not as zero, when it is given no time', () => {
+    const built = reason('BANK_AGE', { source: 'exporter', at: NOW - 3 * HOUR });
+
+    expect(reasonSentence(built, {})).toBe('Bank data: Account Data Exporter, \u2014 old.');
+    expect(reasonSentence(built)).toBe('Bank data: Account Data Exporter, \u2014 old.');
+    // null would count as 0 in a subtraction and make the bank look fresh.
+    expect(reasonSentence(built, { now: null })).toBe('Bank data: Account Data Exporter, \u2014 old.');
+    expect(reasonSentence(built, { now: String(NOW) })).toBe('Bank data: Account Data Exporter, \u2014 old.');
+  });
+
+  it('shows a source it has no label for as it is', () => {
+    expect(sentenceOf('BANK_AGE', { source: 'wikisync', at: NOW - HOUR })).toBe('Bank data: wikisync, 1 h old.');
+  });
+
+  it('treats zero and false as values', () => {
+    expect(sentenceOf('INV_PARTIAL', { have: 0, need: 3 })).toBe('3 needed, only 0 found in your synced bank.');
+    expect(sentenceOf('REQ_MISSING', { text: 'Slayer 85', have: 0 })).toBe('Missing: Slayer 85. You have 0.');
+    expect(sentenceOf('INV_MISSING', { item: 'Rope', price: 0 })).toBe(
+      'Rope was not found in your synced bank. Grand Exchange price: about 0.',
+    );
+    expect(sentenceOf('KIT_ITEM', { item: 'Rope', found: false })).toBe('Rope: not found in your synced bank.');
+  });
+
+  it('throws instead of showing a sentence with a hole in it', () => {
+    const built = reason('WIKI_RANK', { row: 2, of: 5, tier: 1 });
+    delete built.params.row;
+
+    expect(() => reasonSentence(built, { now: NOW })).toThrow(TypeError);
+    expect(() => reasonSentence({ code: 'NOPE', params: {} }, { now: NOW })).toThrow(RangeError);
+    expect(() => reasonSentence({ code: 'FILL_DPS', params: {} }, { now: NOW })).toThrow(RangeError);
+    expect(() => reasonSentence(null, { now: NOW })).toThrow(RangeError);
+  });
+});
+
+describe('reasons: reason()', () => {
+  it('builds a plain object with the provenance and severity of the catalogue', () => {
+    expect(reason('WIKI_RANK', { row: 2, of: 5, tier: 1 })).toEqual({
+      code: 'WIKI_RANK',
+      params: { row: 2, of: 5, tier: 1 },
+      provenance: 'WIKI',
+      severity: 'info',
+    });
+    expect(reason('BANK_UNKNOWN')).toEqual({ code: 'BANK_UNKNOWN', params: {}, provenance: 'ACCOUNT', severity: 'block' });
+  });
+
+  it('carries a source URL only when it is given one', () => {
+    const url = 'https://oldschool.runescape.wiki/w/Vorkath/Strategies';
+
+    expect(reason('NOTE_WIKI', { text: 'x' }, url).sourceUrl).toBe(url);
+    expect(Object.hasOwn(reason('NOTE_WIKI', { text: 'x' }), 'sourceUrl')).toBe(false);
+    expect(Object.hasOwn(reason('NOTE_WIKI', { text: 'x' }, null), 'sourceUrl')).toBe(false);
+    expect(() => reason('NOTE_WIKI', { text: 'x' }, 5)).toThrow(TypeError);
+  });
+
+  it('copies its parameters, so later changes to what the caller passed do not reach it', () => {
+    const others = ['Bandos tassets'];
+    const params = { others };
+    const built = reason('WIKI_EQUAL_ALT', params);
+
+    others.push('Torva platelegs');
+    params.others = ['x'];
+
+    expect(built.params).toEqual({ others: ['Bandos tassets'] });
+  });
+
+  it('gives the same result however the parameters are ordered', () => {
+    const a = reason('GEAR_OK', { filled: 9, listed: 11, weapon: 'Rune crossbow', row: 3 });
+    const b = reason('GEAR_OK', { row: 3, weapon: 'Rune crossbow', listed: 11, filled: 9 });
+
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  });
+
+  it('survives a trip through JSON unchanged', () => {
+    for (const [code, params] of SENTENCES) {
+      const built = reason(code, params);
+
+      expect(JSON.parse(JSON.stringify(built)), code).toEqual(built);
+    }
+  });
+
+  it('reason() rejects an unknown code, a missing parameter, an empty list and an unlisted parameter', () => {
+    expect(() => reason('NOPE')).toThrow(RangeError);
+    // A name every object has is not a code.
+    expect(() => reason('constructor')).toThrow(RangeError);
+    expect(() => reason(undefined)).toThrow(RangeError);
+
+    expect(() => reason('NOT_FOUND')).toThrow(TypeError);
+    expect(() => reason('NOT_FOUND', {})).toThrow(/item/);
+
+    expect(() => reason('WIKI_EQUAL_ALT', { others: [] })).toThrow(TypeError);
+
+    expect(() => reason('WIKI_TOP', { row: 1 })).toThrow(TypeError);
+    expect(() => reason('NOT_FOUND', { item: 'Whip', qty: 1 })).toThrow(/qty/);
+  });
+
+  it("reason('FILL_DPS') throws", () => {
+    expect(() => reason('FILL_DPS')).toThrow(RangeError);
+    expect(() => reason('FILL_DPS', {})).toThrow(/stage 2b/);
+  });
+
+  it('rejects a missing required parameter, for every code', () => {
+    for (const [code, params] of SENTENCES) {
+      for (const name of REASON_CODES[code].required) {
+        expect(() => reason(code, without(params, name)), `${code} without ${name}`).toThrow(TypeError);
+      }
+    }
+  });
+
+  it.each([[null], [undefined], [''], [[]]])('rejects a required parameter that is %j', (value) => {
+    expect(() => reason('NOT_FOUND', { item: value })).toThrow(TypeError);
+    expect(() => reason('WIKI_EQUAL_ALT', { others: value })).toThrow(TypeError);
+  });
+
+  it('rejects parameters that are not an object', () => {
+    expect(() => reason('WIKI_TOP', null)).toThrow(TypeError);
+    expect(() => reason('WIKI_TOP', ['x'])).toThrow(TypeError);
+    expect(() => reason('WIKI_TOP', 'x')).toThrow(TypeError);
+  });
+
+  it.each([
+    ['an object', { name: 'Whip' }],
+    ['a function', () => 'Whip'],
+    ['NaN', Number.NaN],
+    ['Infinity', Number.POSITIVE_INFINITY],
+    ['a Set', new Set(['Whip'])],
+    ['a list holding an object', [{ name: 'Whip' }]],
+    ['a list holding an empty name', ['Whip', '']],
+    ['a nested list', [['Whip']]],
+  ])('rejects a parameter value that is %s, because it could not be shown', (_label, value) => {
+    expect(() => reason('NOT_FOUND', { item: value })).toThrow(TypeError);
+  });
+
+  it('rejects a time, a price or a count that is not a number', () => {
+    expect(() => reason('BANK_AGE', { source: 'exporter', at: '2026-10-13' })).toThrow(TypeError);
+    expect(() => reason('PAGE_STALE', { at: '2026-10-13' })).toThrow(TypeError);
+    expect(() => reason('INV_MISSING', { item: 'Shark', price: '1.25M' })).toThrow(TypeError);
+    expect(() => reason('GP_GUIDE', { gp: '3.4M', page: 'x' })).toThrow(TypeError);
+    expect(() => reason('EXPERIENCE', { kc: '212' })).toThrow(TypeError);
+    expect(() => reason('EXPERIENCE', { kc: 212, pb: '2:19' })).toThrow(TypeError);
+  });
+
+  it('needs the parameters of the sentence the selector chooses', () => {
+    expect(() => reason('KEEP_EMPTY', { why: 'twoHanded' })).toThrow(TypeError);
+    expect(() => reason('KEEP_EMPTY', { why: 'notNeeded' })).toThrow(TypeError);
+    expect(() => reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet', state: 'other' })).toThrow(TypeError);
+    expect(() => reason('FILL_STAT', { basis: 'wikiOrder', other: 'Whip' })).toThrow(TypeError);
+    expect(() => reason('FILL_STAT', { basis: 'index', cls: 'melee', a: 82, s: 82 })).toThrow(TypeError);
+    expect(() => reason('FILL_STAT', { basis: 'slotStat', metric: 'prayer bonus' })).toThrow(TypeError);
+  });
+
+  it('rejects a selector value that chooses no sentence', () => {
+    expect(() => reason('KEEP_EMPTY', { why: 'because' })).toThrow(RangeError);
+    expect(() => reason('KEEP_EMPTY', { why: 'toString' })).toThrow(RangeError);
+    expect(() => reason('FILL_STAT', { basis: 'dps' })).toThrow(RangeError);
+    expect(() => reason('REQUIRED', { against: 'Vorkath', strength: 'optional' })).toThrow(RangeError);
+    expect(() => reason('MISSING_REQUIRED', { against: 'Vorkath', anyOf: ['x'], strength: 'optional' })).toThrow(RangeError);
+    expect(() => reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet', state: 'maybe' })).toThrow(RangeError);
+    expect(() => reason('TWO_HANDED_CHOICE', { other: 'Whip', rule: 'coin' })).toThrow(RangeError);
+    expect(() => reason('ALTERNATIVE', { item: 'Whip', kind: 'other', row: 1, of: 2 })).toThrow(RangeError);
+    expect(() => reason('VARIANT_REQUIRES', { requirement: 'x', status: 'met' })).toThrow(RangeError);
+    expect(() => reason('KIT_ITEM', { item: 'Rope', found: 'true' })).toThrow(RangeError);
+  });
+
+  it('leaves an optional parameter without a value out of the reason', () => {
+    expect(reason('EXPERIENCE', { kc: 212, pb: null }).params).toEqual({ kc: 212 });
+    expect(reason('REQ_MISSING', { text: 'Rope', have: undefined }).params).toEqual({ text: 'Rope' });
+    expect(reason('WIKI_RANK', { row: 2, of: 5, tier: 1, betterNotFound: [] }).params).toEqual({ row: 2, of: 5, tier: 1 });
+    expect(reason('KEEP_EMPTY', { why: 'noneFound', weapon: '' }).params).toEqual({ why: 'noneFound' });
+    expect(sentenceOf('EXPERIENCE', { kc: 212, pb: null })).toBe('Kill count 212.');
+  });
+
+  it('BANK_AGE refuses a file-dated source', () => {
+    expect(FILE_DATED_SOURCES).toContain('questhelper');
+    expect(FILE_DATED_SOURCES).toContain('runelite');
+    for (const source of FILE_DATED_SOURCES) {
+      expect(() => reason('BANK_AGE', { source, at: NOW - 3 * HOUR }), source).toThrow(RangeError);
+    }
+    expect(() => reason('BANK_AGE', { source: 'exporter', at: NOW - 3 * HOUR })).not.toThrow();
+  });
+
+  it('MISSING_REQUIRED blocks only when required', () => {
+    const params = { against: 'Vorkath', anyOf: ['Anti-dragon shield'] };
+
+    expect(reason('MISSING_REQUIRED', { ...params, strength: 'required' }).severity).toBe('block');
+    expect(reason('MISSING_REQUIRED', { ...params, strength: 'strong' }).severity).toBe('warn');
+    expect(reason('MISSING_REQUIRED', { ...params, strength: 'recommended' }).severity).toBe('warn');
+  });
+});
+
+describe('reasons: checkReason', () => {
+  const built = () => reason('WIKI_RANK', { row: 3, of: 5, tier: 2, betterNotFound: ['Torva full helm'] });
+
+  it('checkReason accepts what reason() builds and reports a tampered reason', () => {
+    for (const [code, params] of SENTENCES) {
+      expect(checkReason(reason(code, params)), code).toEqual([]);
+    }
+    expect(checkReason(reason('NOTE_WIKI', { text: 'x' }, 'https://oldschool.runescape.wiki/w/Vorkath'))).toEqual([]);
+
+    // A required parameter deleted after reason() built it: the problem names the placeholder.
+    const tampered = built();
+    delete tampered.params.row;
+    const problems = checkReason(tampered).join('\n');
+
+    expect(problems).toContain('{row}');
+    expect(problems).toMatch(/missing .*row/i);
+  });
+
+  it('reports a placeholder left without a value by a selector that changed', () => {
+    const tampered = reason('KEEP_EMPTY', { why: 'noneFound' });
+    tampered.params.why = 'twoHanded';
+
+    expect(checkReason(tampered).join('\n')).toContain('{weapon}');
+  });
+
+  it.each([
+    ['an unknown code', (r) => { r.code = 'NOPE'; }, /unknown code/i],
+    ['the reserved code', (r) => { r.code = 'FILL_DPS'; r.params = {}; r.provenance = 'ESTIMATE'; }, /FILL_DPS/],
+    ['an unlisted parameter', (r) => { r.params.extra = 1; }, /extra/],
+    ['a required parameter set to null', (r) => { r.params.of = null; }, /\{of\}/],
+    ['another provenance', (r) => { r.provenance = 'RULE'; }, /provenance/],
+    ['another severity', (r) => { r.severity = 'block'; }, /severity/],
+    ['a value that cannot be shown', (r) => { r.params.row = { n: 3 }; }, /row/],
+    ['missing parameters', (r) => { delete r.params; }, /param/i],
+    ['a source URL that is not text', (r) => { r.sourceUrl = 7; }, /sourceUrl/],
+  ])('reports %s', (_label, tamper, pattern) => {
+    const tampered = built();
+    tamper(tampered);
+
+    const problems = checkReason(tampered);
+
+    expect(problems.length).toBeGreaterThan(0);
+    expect(problems.join('\n')).toMatch(pattern);
+  });
+
+  it('reports a selector value that chooses no sentence', () => {
+    const tampered = reason('KEEP_EMPTY', { why: 'noneFound' });
+    tampered.params.why = 'because';
+
+    expect(checkReason(tampered).join('\n')).toMatch(/why/);
+  });
+
+  it('reports a MISSING_REQUIRED whose severity does not follow its strength', () => {
+    const tampered = reason('MISSING_REQUIRED', { against: 'Vorkath', anyOf: ['Anti-dragon shield'], strength: 'strong' });
+    tampered.severity = 'block';
+
+    expect(checkReason(tampered).join('\n')).toMatch(/severity/);
+  });
+
+  it('reports a BANK_AGE that names a file-dated source', () => {
+    const tampered = reason('BANK_AGE', { source: 'exporter', at: NOW });
+    tampered.params.source = 'questhelper';
+
+    expect(checkReason(tampered).join('\n')).toMatch(/questhelper/);
+  });
+
+  it('reports a sentence that says the user does not own something', () => {
+    const phrases = ['You do not own a Twisted bow', "if you don't own one", 'if you don\u2019t own one'];
+
+    for (const text of phrases) {
+      expect(checkReason(reason('NOTE_WIKI', { text })).join('\n'), text).toMatch(/own/);
+    }
+  });
+
+  it('reports something that is not a reason at all', () => {
+    for (const value of [null, undefined, 'WIKI_TOP', 7, []]) {
+      expect(checkReason(value).length, String(value)).toBeGreaterThan(0);
+    }
+  });
+
+  it('does not look for braces in the finished sentence', () => {
+    expect(checkReason(reason('INV_UNRESOLVED', { raw: '{{plink|Shark}' }))).toEqual([]);
+    expect(checkReason(reason('SKIP_CONDITION', { item: 'Echo boots', text: '}' }))).toEqual([]);
+  });
+});

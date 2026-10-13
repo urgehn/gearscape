@@ -4,21 +4,11 @@
 
 import { FILE_DATED_SOURCES, STALE_MS } from '../../shared/account.js';
 import { formatAge } from '../../shared/format.js';
+import { sourceLabel } from '../../shared/sources.js';
 import { html } from '../html.js';
 
-// The names the sync providers store in a section's `source`.
-const SOURCE_LABELS = {
-  exporter: 'Account Data Exporter',
-  hiscores: 'Hiscores',
-  // Quest Helper writes the bank when the player logs out, not while playing.
-  questhelper: 'Quest Helper (last logout)',
-  runelite: 'RuneLite',
-};
-
-export function sourceLabel(source) {
-  if (typeof source !== 'string' || source === '') return 'Unknown source';
-  return Object.hasOwn(SOURCE_LABELS, source) ? SOURCE_LABELS[source] : source;
-}
+// The labels live in the shared layer, where the reason sentences use them too.
+export { sourceLabel };
 
 // The age as the chip words it. Hiscores and the exporter date their data with the moment it was
 // captured. What RuneLite's profile file delivers has no capture time: its `at` is when the app

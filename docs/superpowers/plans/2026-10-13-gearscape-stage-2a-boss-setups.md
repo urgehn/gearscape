@@ -348,6 +348,8 @@ export function sourceLabel(source) // → string; 'Unknown source' for a non-st
 export function formatDuration(ms)  // → '<1 min' | '12 min' | '3 h' | '2 d'; UNKNOWN dash for a non-number
 export function formatSeconds(s)    // → '1:15' | '2:19.2' (one decimal only when the value has a fraction); dash for a non-number
 export function formatDay(ms)       // → 'YYYY-MM-DD' in UTC; dash for a non-number
+// formatSeconds rounds to tenths (59.96 → '1:00') and shows a dash for a negative value.
+// formatDay shows a dash for a time beyond what a Date can hold.
 ```
 
 ### 5.3 Reasons (task 2)
@@ -357,16 +359,33 @@ export function formatDay(ms)       // → 'YYYY-MM-DD' in UTC; dash for a non-n
 // Reason { code, params, provenance: 'WIKI'|'RULE'|'ESTIMATE'|'ACCOUNT', severity: 'info'|'warn'|'block', sourceUrl? }
 
 export const REASON_CODES   // frozen { [code]: { provenance, severity, required: [param], optional: [param] } }
+//   86 codes. MISSING_REQUIRED is listed with severity 'block'. FILL_DPS is listed with no parameters.
 export function reason(code, params = {}, sourceUrl) // → Reason
 //   RangeError for a code that is not in the catalogue, and for FILL_DPS (reserved for stage 2b).
 //   TypeError when a required param is missing, null, '' or an empty array, or when a param is not listed for the code.
 //   severity comes from the catalogue, except MISSING_REQUIRED: 'block' for strength 'required', else 'warn'.
-export function reasonSentence(reason, { now }) // → string, never markup
+//   Added in task 2 (what the lines above leave open):
+//   - RangeError for a selector value that chooses no sentence: basis, why, strength, state, rule, kind,
+//     status outside the values of the table below, and a `found` of KIT_ITEM that is not a boolean.
+//   - TypeError when a placeholder of the chosen sentence has no value (this is how "twoHanded needs
+//     weapon" and "wikiOrder needs other, lists" are enforced); when params is not an object; when a
+//     value is not text, a finite number, a boolean or a list of texts and finite numbers; when `at`,
+//     `price`, `gp`, `kc` or `pb` is not a number; when sourceUrl is given and is not a non-empty string.
+//   - An optional param that is undefined, null, '' or an empty array is accepted and left out of
+//     `params` (so `pb: null`, `have: undefined`, `betterNotFound: []` are fine). `params` is a copy, in
+//     catalogue order. `sourceUrl` is on the Reason only when one was given.
+export function reasonSentence(reason, { now } = {}) // → string, never markup
 //   Fills the code's sentence in one pass over the sentence's own placeholders. A parameter value is
 //   inserted as it is and never scanned again, so a brace inside wiki text stays a brace.
+//   It never returns a sentence with a hole: RangeError for an unknown code, for FILL_DPS and for a
+//   selector value without a sentence; TypeError for a placeholder without a value. Only BANK_AGE
+//   reads `now`; without a numeric `now` its age is shown as the UNKNOWN dash.
 export function checkReason(reason) // → [string] problems; [] when the reason is well formed and every
 //   placeholder of its sentence has a value. It looks at the code's placeholders, not at braces in the
 //   finished sentence: three real gear cells carry a stray '{' or '}' as leftover wiki text.
+//   It reports everything reason() would refuse (also BANK_AGE with a file-dated source), a provenance
+//   or severity that differs from the catalogue, a sourceUrl that is not text, and a finished sentence
+//   that contains "you do not own" or "you don't own" — also when the phrase came in with wiki text.
 export const PROVENANCE_LABELS // { WIKI: 'Wiki', RULE: 'Rule', ESTIMATE: 'Estimate', ACCOUNT: 'Your account' }
 ```
 
@@ -470,17 +489,27 @@ export function evaluateReq(req, ctx)
 //                     kcOf: (bossKey) => number|null, onTaskFor: (monsters) => true|false|'unknown' }
 //   counts is ownedCounts(account) after set expansion; an empty Map when no container is known.
 //   complete is poolComplete(account): bank, inventory and worn items are all known (D24).
-//   missing lists the leaf requirements that are not met (unmet and unknown), in order.
+//   missing lists the leaf requirements that are not met (unmet and unknown), in order; the
+//   requirement objects themselves, not copies. An `any` that is met lists nothing.
 //   have is the account's level for a single skill or combat requirement, else null.
-//   xpGap is the xp still needed over the unmet skill leaves whose xp is known, else null.
+//   xpGap is the xp still needed over the unmet skill leaves whose xp is known, else null: for a
+//   skill leaf xpForLevel(level) - xp; for `all` the sum over its parts; for an `any` that is not
+//   met the smallest gap among its parts.
+//   Added in task 2: a `quest` requirement without `state` asks for the finished quest (a Condition
+//   { t: 'quest', quest } of §4 can be passed as it is). A skill that is not a SKILL_KEYS key, a
+//   requirement of an unknown `t` and a missing `kcOf` or `onTaskFor` all give 'unknown'. `complete`
+//   counts only when it is exactly true.
 
 export function describeReq(req) // → string, the {text} of REQ_MET, REQ_MISSING and REQ_UNKNOWN
 //   skill → 'Slayer 85'; combat → 'Combat level 70'; qp → '32 quest points'
-//   quest completed → the quest name; started → '<name> (started)'
-//   diary → '<Tier> <area> Diary'; ca → '<tier> Combat Achievements'
-//   kc → '<n> kills'; item → names joined with ' or '; gp → '<formatGp> gp'
+//   quest completed (or without a state) → the quest name; started → '<name> (started)'
+//   diary → '<Tier> <area> Diary' (a trailing " Diary" of the area is not repeated); ca → '<tier> Combat Achievements'
+//   kc → '<n> kills', and '1 kill' for n = 1; item → names joined with ' or '; gp → '<formatGp> gp'
 //   unlock → the id; slayerTask → 'a Slayer task for <monsters joined with " or ">'; manual → its text
 //   all → parts joined with ' and '; any → parts joined with ' or '
+//   Never '' (reason() would refuse it): an item without names → 'item <id>' joined with ' or ', else
+//   'an item'; an empty all or any → 'nothing'; slayerTask without monsters → 'a Slayer task';
+//   anything else → 'an unknown requirement'.
 
 export function findQuestState(account, questName) // → 'NOT_STARTED'|'IN_PROGRESS'|'FINISHED'|null
 export function findDiary(account, area)           // → { easy, medium, hard, elite }|null
