@@ -7,6 +7,7 @@ import '../styles/blocks.css';
 import '../styles/account.css';
 import { formatNumber } from '../../shared/format.js';
 import { SKILL_KEYS } from '../../shared/skills.js';
+import { currentTask } from '../../shared/slayer/taskName.js';
 import { emptyState } from '../components/emptyState.js';
 import { freshnessChip } from '../components/freshnessChip.js';
 import { skillGrid } from '../components/skillGrid.js';
@@ -224,22 +225,27 @@ function killCountsCard(account, lookup, now) {
   </section>`;
 }
 
-// Only shown when the account has a slayer section at all.
+// Only shown when the account has a slayer section at all. The task is read as the Slayer view
+// reads it (currentTask, 3a plan D31): a boss name counts only beside the task "Boss" or "Bosses"
+// or beside no task name, and a name beside an amount of 0 is no task.
 function slayerCard(account, now) {
   const section = sectionOf(account, 'slayer');
   if (section === null) return '';
-  const { task, bossName, amount, initialAmount, location, points, streak } = section.value;
-  const hasTask = typeof task === 'string' && task !== '';
+  const { points, streak } = section.value ?? {};
+  const current = currentTask(section.value ?? {});
+  const hasTask = current.state === 'task';
+  const { amount, initialAmount, location } = hasTask ? current : {};
   const left = isCount(amount) ? formatNumber(amount) : formatNumber(null);
   // A boss task is the game's "Bosses" with the boss the player chose: the boss is the task,
   // and what the game calls it stands under it with the place.
-  const boss = hasTask && typeof bossName === 'string' && bossName !== '' ? bossName : null;
-  const under = [boss !== null && boss.toLowerCase() !== task.toLowerCase() ? task : null, hasTask && typeof location === 'string' && location !== '' ? location : null]
+  const task = hasTask ? current.task : null;
+  const boss = hasTask ? current.bossName : null;
+  const under = [boss !== null && task !== null && boss.toLowerCase() !== task.toLowerCase() ? task : null, hasTask && typeof location === 'string' && location !== '' ? location : null]
     .filter((text) => text !== null).join(' \u00b7 ');
   return html`<section class="card">
     <div class="card-header"><div class="card-title">Slayer</div>${chipFor(section, now)}</div>
     <div class="stats-grid">
-      ${statBox('Task', hasTask ? boss ?? task : 'No task', under)}
+      ${statBox('Task', hasTask ? current.name : 'No task', under)}
       ${statBox('Left', hasTask ? left : formatNumber(null), hasTask && isCount(initialAmount) ? `of ${formatNumber(initialAmount)}` : '')}
       ${statBox('Points', formatNumber(points))}
       ${statBox('Task streak', formatNumber(streak))}
