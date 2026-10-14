@@ -104,11 +104,14 @@ export function findTemplates(text, names) {
 }
 
 // A link as a piece of topLevel(): its target without a leading colon and with '_' as a space.
-// A picture is a piece of its own kind; it links to no page.
+// A picture is a piece of its own kind; it links to no page. The namespace is read before the
+// colon is taken off: "[[:File:X.png]]" is a link to the page of the file, as on the wiki, and
+// shows no picture.
 function linkPiece(inner) {
   const parts = splitTopLevel(inner);
-  const target = parts[0].replace(/[_\s]+/g, ' ').trim().replace(/^:\s*/, '');
-  if (/^(?:file|image)\s*:/i.test(target)) return { kind: 'file', target };
+  const written = parts[0].replace(/[_\s]+/g, ' ').trim();
+  if (/^(?:file|image)\s*:/i.test(written)) return { kind: 'file', target: written };
+  const target = written.replace(/^:\s*/, '');
   return { kind: 'link', target, label: (parts.length > 1 ? parts.at(-1).trim() : '') || target };
 }
 

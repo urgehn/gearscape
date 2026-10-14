@@ -294,6 +294,14 @@ describe('bossPage: the picture of a row', () => {
     expect(imageOf('|[[Gemstone Crab]]')).toEqual([[['Gemstone Crab'], 'Gemstone Crab.png']]);
   });
 
+  it('reads a picture under the old namespace "Image:" as well, in any case', () => {
+    const named = (link) => (text) => text.replace('[[File:Vorkath.png|center|190x190px]]', link);
+
+    expect(imageOf('|[[Vorkath]]', named('[[Image:Foo.png|center|190x190px]]'))).toEqual([[['Vorkath'], 'Foo.png']]);
+    expect(imageOf('|[[Vorkath]]', named('[[image: Foo_bar.png]]'))).toEqual([[['Vorkath'], 'Foo bar.png']]);
+    expect(imageOf('|[[Vorkath]]', named('[[FILE:Foo.png|150px]]'))).toEqual([[['Vorkath'], 'Foo.png']]);
+  });
+
   it('a Barrows brother has a row and a picture of his own', () => {
     expect(imageOf('|[[Ahrim the Blighted]]')).toEqual([[['Ahrim the Blighted'], 'Ahrim the Blighted.png']]);
     expect(imageOf('|[[Verac the Defiled]]')).toEqual([[['Verac the Defiled'], 'Verac the Defiled.png']]);
@@ -315,6 +323,10 @@ describe('bossPage: the picture of a row', () => {
     expect(imageOf('|[[Vorkath]]', empty)).toEqual([[['Vorkath'], null]]);
     // A picture cell with text only, and a table whose first header spans one column.
     expect(imageOf('|[[Vorkath]]', (text) => text.replace('[[File:Vorkath.png|center|190x190px]]', 'No picture yet'))).toEqual([[['Vorkath'], null]]);
+    // A leading colon makes it a link to the page of the file, which the wiki shows as text.
+    for (const link of ['[[:File:Vorkath.png|center|190x190px]]', '[[:File:Vorkath.png]]', '[[ :Image:Vorkath.png|the render]]']) {
+      expect(imageOf('|[[Vorkath]]', (text) => text.replace('[[File:Vorkath.png|center|190x190px]]', link)), link).toEqual([[['Vorkath'], null]]);
+    }
     const oneColumn = cutRow('|[[Vorkath]]').replace('!colspan=2 |Boss', '!Boss\n!Picture');
     expect(parseBossPage(oneColumn).map((entry) => entry.image)).toEqual([null]);
     // The separators before a table end name nobody and show nothing.

@@ -344,6 +344,14 @@ describe('topLevel', () => {
     expect(Object.keys(pieces[0])).toEqual(['kind', 'start', 'end', 'source', 'target']);
   });
 
+  it('a leading colon makes a picture a link to the page of its file, as on the wiki', () => {
+    expect(topLevel('[[:File:Vorkath.png|the picture]]')).toEqual([
+      { kind: 'link', start: 0, end: 33, source: '[[:File:Vorkath.png|the picture]]', target: 'File:Vorkath.png', label: 'the picture' },
+    ]);
+    expect(topLevel('[[ : Image:Vorkath.png]]')[0]).toMatchObject({ kind: 'link', target: 'Image:Vorkath.png', label: 'Image:Vorkath.png' });
+    expect(topLevel('[[image:Vorkath.png|50px]]')[0]).toMatchObject({ kind: 'file', target: 'image:Vorkath.png' });
+  });
+
   it('what stands inside a template or a link is no piece of its own', () => {
     expect(kinds('{{efn|The [[ring of 3rd age]] is listed {{plink|x}} elsewhere.}}')).toEqual(['template']);
     expect(kinds('[[A|{{b}} c]]')).toEqual(['link']);
