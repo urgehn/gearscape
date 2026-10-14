@@ -188,7 +188,7 @@ function wordsOf(variant) {
   const styled = isText(style) && style.toLowerCase() !== String(label).toLowerCase();
   return [
     styled ? style : null,
-    variant.isDefault === true ? 'default' : null,
+    variant.isDefault === true ? DEFAULT_WORD : null,
     variant.source === 'wikiGeneric' ? 'wiki general' : null,
     variant.special === true ? 'special purpose' : null,
     variant.partial === true ? 'part of a setup' : null,
@@ -200,18 +200,23 @@ function wordsOf(variant) {
 const needsOf = (variant) => listOf(variant.requires).filter((entry) => entry?.status === 'unmet').map((entry) => `needs ${entry.text}`);
 
 // One setup to pick: its name and how many of its slots the bank fills ("8/11"), what it needs
-// that the account does not have, and its quiet words under the pointer. In the list of "More
-// setups" the words stand beside the name. place: its place in the order of the strip, which
-// names its id: the id of a variant is no name an id can carry, and the place stays the same
-// whichever setup is chosen and whether the list is open.
+// that the account does not have, and its quiet words. In the row "default" stays in sight,
+// quietly, so the setup GearScape opens with is known also once another one is chosen, and the
+// other words are under the pointer; in the list of "More setups" all of them stand beside the
+// name. place: its place in the order of the strip, which names its id: the id of a variant is no
+// name an id can carry, and the place stays the same whichever setup is chosen and whether the
+// list is open.
+const DEFAULT_WORD = 'default';
 function pickButton(variant, chosenId, place, inList = false) {
   const covered = Number.isInteger(variant.filled) && Number.isInteger(variant.listed);
-  const words = wordsOf(variant).join(' · ');
+  const words = wordsOf(variant);
+  const marked = !inList && words.includes(DEFAULT_WORD);
+  const titled = inList ? '' : words.filter((word) => word !== DEFAULT_WORD).join(' · ');
   return html`<button type="button" class="setup-seg setup-pick" id="setup-pick-${place}" data-action="setup-variant" data-variant="${variant.id}" aria-pressed="${pressed(variant.id === chosenId)}"${
-    words === '' || inList ? '' : html` title="${words}"`
+    titled === '' ? '' : html` title="${titled}"`
   }><span class="setup-pick-label">${variant.label}</span>${covered ? html`<span class="setup-pick-cover">${variant.filled}/${variant.listed}</span>` : ''}${
     needsOf(variant).map((need) => html`<span class="setup-pick-need">${need}</span>`)
-  }${inList && words !== '' ? html`<span class="setup-pick-word">${words}</span>` : ''}</button>`;
+  }${marked ? html`<span class="setup-pick-default">${DEFAULT_WORD}</span>` : ''}${inList && words.length > 0 ? html`<span class="setup-pick-word">${words.join(' · ')}</span>` : ''}</button>`;
 }
 
 // The one row that picks the setup: `lead` first (the setups a Slayer task offers, which the

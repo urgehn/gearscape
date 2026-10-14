@@ -122,6 +122,13 @@
 .setup-pick-need { font-size: 11.5px; color: var(--orange-light); }
 .setup-pick-word { font-size: 11.5px; font-weight: 400; color: var(--text-secondary); }
 
+/* The setup GearScape opens with: a quiet word in its position, the last of it. */
+.setup-pick-default {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
 .setup-more-toggle { margin-left: 4px; }
 
 /* The rest of the setups of the page, below the row: each a position of its own with its quiet

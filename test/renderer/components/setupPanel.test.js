@@ -366,8 +366,9 @@ describe('setupPanel', () => {
     const buttons = Object.fromEntries(stripButtons(draw(view)).map((button) => [button.match(/data-variant="([^"]*)"/)[1], button]));
 
     expect(Object.keys(buttons)).toHaveLength(4);
-    // The style where it says more than the label, and "default", under the pointer.
-    expect(wordsOf(buttons[ranged.id])).toBe('Ranged (crossbow) · default');
+    // The style where it says more than the label under the pointer; "default" in sight.
+    expect(wordsOf(buttons[ranged.id])).toBe('Ranged (crossbow)');
+    expect(buttons[ranged.id].endsWith('<span class="setup-pick-cover">8/11</span><span class="setup-pick-default">default</span>')).toBe(true);
     expect(wordsOf(buttons[melee.id])).toBe('special purpose');
     expect(wordsOf(buttons[blowpipe.id])).toContain('wiki example');
     // Only what the account is known to lack: not what is met, and not what is not known.
@@ -423,13 +424,20 @@ describe('setupPanel', () => {
     expect(draw(plain)).not.toContain('More setups');
   });
 
-  it('marks as default the variant that opens by itself, also while another one is on screen', () => {
-    const buttons = stripButtons(draw(setupView('asked')));
+  it('marks as default the variant that opens by itself, in sight, also while another one is on screen', () => {
+    const DEFAULT = '<span class="setup-pick-default">default</span>';
+    const buttons = stripButtons(draw(setupView('asked'), { folds: {} }));
 
     expect(buttons[0]).toContain('aria-pressed="false"');
-    expect(wordsOf(buttons[0])).toContain('default');
+    expect(buttons[0]).toContain(DEFAULT);
+    expect(wordsOf(buttons[0])).not.toContain('default');
     expect(buttons[1]).toContain('aria-pressed="true"');
-    expect(wordsOf(buttons[1])).not.toContain('default');
+    expect(buttons[1]).not.toContain('default');
+    expect(count(stripButtons(draw(setupView('asked'), { folds: {} })).join(''), DEFAULT)).toBe(1);
+    // In the list of "More setups" the word stands among the others beside the name.
+    const zulrah = setupViewFor('zulrah');
+    const listed = draw(zulrah).slice(draw(zulrah).indexOf('<div class="setup-more-list"'));
+    expect(listed).not.toContain(DEFAULT);
   });
 
   it('shows no coverage while the bank is unknown', () => {
