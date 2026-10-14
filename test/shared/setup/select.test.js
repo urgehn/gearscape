@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
 import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { requiredFor } from '../../../src/shared/setup/required.js';
 import { fillCandidates, selectSlots } from '../../../src/shared/setup/select.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import {
@@ -1827,5 +1828,179 @@ describe('select', () => {
     // activity is frozen.
     expect(Object.isFrozen(zulrah)).toBe(true);
     expect(selectSlots(ctx, offTask, { explain: true })).toEqual(selectSlots(ctx, offTask, { explain: true }));
+  });
+});
+
+// Step 3 of 8.3: what a Slayer task asks for comes before every other pick. The rules run on
+// tables written by hand for one category; the setups of whole tasks are in slayerSetup.test.js.
+describe('select: the rows of required items', () => {
+  const EARMUFFS = 4166;
+  const MIRROR_SHIELD = 4156;
+  const IVANDIS_FLAIL = 22398;
+  const SUNSPEAR = 33722;
+
+  // One gear table written by hand, as the wiki's own table for a task of a category, or as
+  // the strategy page of one of its monsters.
+  const tableFor = (category, slots, { monster = null, role = 'taskPage' } = {}) => buildActivity({
+    id: monster === null ? `slayer:${category.toLowerCase()}` : 'monster:test',
+    kind: monster === null ? 'slayerTask' : 'monster',
+    title: monster ?? category,
+    pages: [{ page: syntheticPage(slots), role }],
+    monsters: monster === null ? [] : [{ name: monster, version: '', page: monster }],
+    categories: [category],
+    slayer: null,
+  }, activityEnv());
+  const required = (against, strength = 'required') => reason('REQUIRED', { against, strength });
+
+  it('a locked slot wears the item of its row whatever the list ranks above it, and records nothing as passed over', () => {
+    // Row 1: a Slayer helmet (i), a Slayer helmet or Earmuffs against Banshees.
+    const table = tableFor('Banshees', { head: ['Torva full helm', 'Helm of Neitiznot', 'Earmuffs'], weapon: ['Abyssal whip'] });
+    const { head, weapon } = select(table, holding([TORVA_FULL_HELM, HELM_OF_NEITIZNOT, EARMUFFS, ABYSSAL_WHIP])).slots;
+
+    // The two helms the wiki ranks above are held, and are not worn.
+    expect(head.pick).toMatchObject({ ownedId: EARMUFFS, wikiRow: 3, wikiTier: 1, rows: 3 });
+    expect(head.reason).toEqual(required('Banshees'));
+    expect(head.skipped).toEqual([]);
+    expect(head.alternative).toBeNull();
+    // The rest of the walk is untouched.
+    expect(weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 1 });
+    expect(weapon.reason).toEqual(reason('WIKI_TOP'));
+
+    // Of two found items of the row, the one the wiki's list places best; where the list names
+    // neither, the first in the row's order.
+    const both = holding([EARMUFFS, SLAYER_HELMET_I]);
+    expect(select(tableFor('Banshees', { head: ['Earmuffs', 'Slayer helmet (i)'] }), both).slots.head.pick).toMatchObject({ ownedId: EARMUFFS, wikiRow: 1 });
+    expect(select(tableFor('Banshees', { head: ['Helm of Neitiznot'] }), both).slots.head.pick).toMatchObject({ ownedId: SLAYER_HELMET_I, wikiRow: null, rows: null });
+    // In any part of a cell, and in a tier below the first.
+    const later = select(tableFor('Banshees', { head: ['Helm of Neitiznot > Torva full helm + Earmuffs'] }), holding([HELM_OF_NEITIZNOT, EARMUFFS])).slots.head;
+    expect(later.pick).toMatchObject({ ownedId: EARMUFFS, wikiRow: 1, wikiTier: 1 });
+    expect(later.reason).toEqual(required('Banshees'));
+    // A table without a head list.
+    expect(select(tableFor('Banshees', { weapon: ['Abyssal whip'] }), both).slots.head).toMatchObject({ pick: { ownedId: SLAYER_HELMET_I, wikiRow: null }, reason: required('Banshees') });
+  });
+
+  it('the answer of requiredFor() may be handed over, and is asked for when it is not', () => {
+    const table = tableFor('Banshees', { head: ['Helm of Neitiznot'], weapon: ['Abyssal whip'] });
+    const ctx = holding([HELM_OF_NEITIZNOT, EARMUFFS, ABYSSAL_WHIP]);
+    const call = callFor(table, table.variants[0]);
+
+    const asked = selectSlots(ctx, call, { explain: true });
+    expect(asked.slots.head.pick.ownedId).toBe(EARMUFFS);
+    expect(selectSlots(ctx, call, { explain: true, required: requiredFor(ctx, call) })).toEqual(asked);
+    expect(selectSlots(ctx, call, { explain: true, required: null })).toEqual(asked);
+    // The walk acts on the answer it is given: with none of the rows, nothing is locked.
+    const none = { rows: [], worn: {}, set: null, weapon: null, twoWay: null, inventory: [], missing: [] };
+    expect(selectSlots(ctx, call, { explain: true, required: none }).slots.head).toMatchObject({ pick: { ownedId: HELM_OF_NEITIZNOT, wikiRow: 1 }, reason: reason('WIKI_TOP') });
+    // A context without the table asks for nothing.
+    const bare = contextFor(accountWith({ bank: [HELM_OF_NEITIZNOT, EARMUFFS].map((id) => ({ id, qty: 1 })) }), { requiredIndex: null });
+    expect(selectSlots(bare, call, { explain: true }).slots.head.pick.ownedId).toBe(HELM_OF_NEITIZNOT);
+    // The walk reports nothing as missing itself: a selection has no blocker and no note of a row.
+    expect(Object.keys(asked)).toEqual(['slots', 'special', 'twoHanded', 'notes', 'weaponRow', 'weaponFill', 'usedSets']);
+    expect(selectSlots(holding([ABYSSAL_WHIP]), call, { explain: true }).notes).toEqual([]);
+  });
+
+  it('a set one of whose slots a row locks is not tried', () => {
+    // The mid bank holds Dharok's set, and this table lists its four pieces first.
+    const slots = {
+      head: ["Dharok's helm", 'Slayer helmet (i)'],
+      body: ["Dharok's platebody", 'Fighter torso'],
+      legs: ["Dharok's platelegs", 'Dragon platelegs'],
+      twoHanded: ["Dharok's greataxe"],
+      weapon: ['Abyssal whip'],
+    };
+    // On a task that asks for nothing the set is worn.
+    const free = select(tableFor('Trolls', slots), ofBank('mid'));
+    expect(free.usedSets).toEqual(['dharok']);
+    expect(['head', 'body', 'legs', 'weapon'].map((slot) => free.slots[slot].reason.code)).toEqual(['SET_PIECE', 'SET_PIECE', 'SET_PIECE', 'SET_PIECE']);
+
+    // Banshees: the head is the row's, so the set cannot be worn whole and is left off.
+    const locked = select(tableFor('Banshees', slots), ofBank('mid'));
+    expect(locked.usedSets).toEqual([]);
+    expect(locked.slots.head.pick).toMatchObject({ ownedId: SLAYER_HELMET_I, wikiRow: 2 });
+    expect(locked.slots.head.reason).toEqual(required('Banshees'));
+    expect(locked.slots.body.pick).toMatchObject({ ownedId: FIGHTER_TORSO, wikiRow: 2 });
+    expect(locked.slots.legs.pick).toMatchObject({ ownedId: DRAGON_PLATELEGS, wikiRow: 2 });
+    expect(locked.slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 1 });
+    // The pieces are passed over without a word: no sentence of the catalogue is true of them.
+    for (const slot of ['body', 'legs', 'weapon']) expect(skips(locked.slots[slot]), slot).toEqual([]);
+    for (const slot of WORN_SLOTS) expect(conditionIndex().setOf(locked.slots[slot].pick?.ownedId ?? 0), slot).toBeNull();
+  });
+
+  it('with the shield locked no weapon that takes both hands is worn: listed, of a set, or as a fill', () => {
+    // Row 7: a Mirror shield against Basilisks. The mid bank holds one.
+    const listed = tableFor('Basilisks', { twoHanded: ['Toxic blowpipe', "Dharok's greataxe"], weapon: ['Ghrazi rapier', 'Abyssal whip'], shield: ['Dragon defender'] });
+    const selection = select(listed, ofBank('mid'));
+
+    expect(selection.slots.shield.pick).toMatchObject({ ownedId: MIRROR_SHIELD, wikiRow: null });
+    expect(selection.slots.shield.reason).toEqual(required('Basilisks'));
+    expect(selection.slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 2 });
+    expect(selection.twoHanded).toBe(false);
+    // The blowpipe of row 1 is held, and is passed over for the shield, by its own name. (The
+    // greataxe stands in the row of the whip that is worn: what comes behind a pick is not listed.)
+    expect(skips(selection.slots.weapon)).toEqual([['Ghrazi rapier', 'NOT_FOUND'], ['Toxic blowpipe', 'SKIP_TWO_HANDED']]);
+    expect(reasonSentence(selection.slots.weapon.skipped[1].reason)).toBe('Toxic blowpipe: two-handed, and Mirror shield is needed against Basilisks.');
+    // No "alternative: two-handed" is offered next to a shield that must be worn.
+    expect(selection.slots.weapon.alternative).toBeNull();
+
+    // A set whose weapon takes both hands is not worn next to the locked shield.
+    const dharok = { head: ["Dharok's helm"], body: ["Dharok's platebody"], legs: ["Dharok's platelegs"], twoHanded: ["Dharok's greataxe"] };
+    expect(select(tableFor('Trolls', dharok), ofBank('mid')).usedSets).toEqual(['dharok']);
+    const noSet = select(tableFor('Basilisks', dharok), ofBank('mid'));
+    expect(noSet.usedSets).toEqual([]);
+    expect(noSet.slots.shield.pick.ownedId).toBe(MIRROR_SHIELD);
+    expect(noSet.slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: null });
+    expect(noSet.twoHanded).toBe(false);
+
+    // As a fill: the bank's only weapons take both hands, so the slot stays empty. The one that
+    // would have filled it, the melee weapon of a melee table, is named with why it is not worn.
+    const twoHandedOnly = holding([MIRROR_SHIELD, TOXIC_BLOWPIPE, GRANITE_MAUL, TWISTED_BOW]);
+    const empty = select(tableFor('Basilisks', { weapon: ['Ghrazi rapier'], body: ["Black d'hide body"] }), twoHandedOnly).slots;
+    expect(empty.weapon.pick).toBeNull();
+    expect(empty.weapon.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
+    expect(empty.shield.pick.ownedId).toBe(MIRROR_SHIELD);
+    expect(skips(empty.weapon)).toEqual([['Ghrazi rapier', 'NOT_FOUND'], ['Granite maul', 'SKIP_TWO_HANDED']]);
+    expect(empty.weapon.skipped[1]).toEqual({
+      ref: { wikiName: 'Granite maul', kind: 'item', id: GRANITE_MAUL, image: index().imageOf(GRANITE_MAUL) },
+      reason: reason('SKIP_TWO_HANDED', { item: 'Granite maul', shield: 'Mirror shield', against: 'Basilisks' }),
+    });
+    // On a table for every class all three would compete. A slot keeps three passed-over
+    // items: behind the two listed ones the best of the three takes the place that is left.
+    const mixed = select(tableFor('Basilisks', { weapon: ['Ghrazi rapier / Venator bow'] }), twoHandedOnly).slots.weapon;
+    expect(mixed.pick).toBeNull();
+    expect(skips(mixed)).toEqual([['Ghrazi rapier', 'NOT_FOUND'], ['Venator bow', 'NOT_FOUND'], ['Twisted bow', 'SKIP_TWO_HANDED']]);
+    // Without its explanations the walk picks the same.
+    expect(selectSlots(twoHandedOnly, callFor(listed, listed.variants[0]), { explain: false }).slots.weapon.pick).toBeNull();
+  });
+
+  it('a weapon row that names its weapons leaves only those in the weapon slot', () => {
+    // Row 19: only five weapons harm a Vyrewatch.
+    const vyrewatch = (slots) => tableFor('Vampyres', slots, { monster: 'Vyrewatch', role: 'strategy' });
+    const both = holding([ABYSSAL_WHIP, IVANDIS_FLAIL, DRAGON_DEFENDER]);
+
+    // The wiki lists a flail below a whip: the whip is passed over without a word, and the
+    // flail is worn for its place in the list.
+    const ranked = select(vyrewatch({ weapon: ['Abyssal whip', 'Ivandis flail'], shield: ['Dragon defender'] }), both).slots;
+    expect(ranked.weapon.pick).toMatchObject({ ownedId: IVANDIS_FLAIL, wikiRow: 2 });
+    expect(ranked.weapon.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1 }));
+    expect(ranked.weapon.skipped).toEqual([]);
+    expect(ranked.shield.pick.ownedId).toBe(DRAGON_DEFENDER);
+
+    // A list that names none of the five: the flail is worn as what the task asks for.
+    const unlisted = select(vyrewatch({ weapon: ['Abyssal whip', 'Dragon scimitar'] }), both).slots.weapon;
+    expect(unlisted.pick).toMatchObject({ ownedId: IVANDIS_FLAIL, wikiRow: null });
+    expect(unlisted.reason).toEqual(required('Vyrewatch'));
+    expect(unlisted.skipped).toEqual([]);
+    // Of two found, the first in the row's order: the Ivandis flail stands before the Sunspear.
+    expect(select(vyrewatch({ weapon: ['Abyssal whip'] }), holding([SUNSPEAR, IVANDIS_FLAIL, ABYSSAL_WHIP])).slots.weapon.pick.ownedId).toBe(IVANDIS_FLAIL);
+    // A listed weapon of the row that is not found is said to be that.
+    expect(skips(select(vyrewatch({ weapon: ['Blisterwood flail', 'Abyssal whip'] }), both).slots.weapon)).toEqual([['Blisterwood flail', 'NOT_FOUND']]);
+
+    // Nothing of the row found: the slot is picked as on any table. The setup reports the row.
+    const none = select(vyrewatch({ weapon: ['Abyssal whip', 'Ivandis flail'] }), holding([ABYSSAL_WHIP])).slots.weapon;
+    expect(none.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 1 });
+    expect(none.reason).toEqual(reason('WIKI_TOP'));
+    // On a task of the category the row waits for its monster, and restricts nothing.
+    const onTask = tableFor('Vampyres', { weapon: ['Abyssal whip', 'Ivandis flail'] });
+    expect(select(onTask, both).slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 1 });
   });
 });

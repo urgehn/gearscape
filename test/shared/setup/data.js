@@ -26,6 +26,7 @@ import { createSetupContext } from '../../../src/shared/setup/context.js';
 import { buildWeaponOrder, resolveStaffOrder } from '../../../src/shared/setup/fill.js';
 import { buildClassIndex } from '../../../src/shared/setup/inventory.js';
 import { normaliseGearBucketRows, parsePage } from '../../../src/shared/setup/page.js';
+import { buildRequiredIndex } from '../../../src/shared/setup/required.js';
 import { createSlayerCatalogue } from '../../../src/shared/slayer/catalogue.js';
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/setup');
@@ -270,6 +271,13 @@ export const staffOrder = () => once('staff order', () => deepFreeze(resolveStaf
 // The consumable classes of the curated table, over the item pages of the item slice.
 export const classIndex = () => once('class index', () => buildClassIndex(tables().consumableClasses, index()));
 
+// The table of required and protective Slayer items, as ids of the fixture slices.
+export const requiredIndex = () => once('required index', () => buildRequiredIndex(tables().slayerRequiredItems, {
+  index: index(),
+  classIndex: classIndex(),
+  conditionIndex: conditionIndex(),
+}));
+
 const monsterData = () => once('monsters', () => deepFreeze(normaliseMonsterRows(rawMonsterRows())));
 // Those rows as the app holds them when the bucket answered without the field `attribute` and
 // the calculator's monsters filled it in.
@@ -450,6 +458,7 @@ export function contextFor(account, more = {}) {
     groups: groups(),
     conditionIndex: conditionIndex(),
     classIndex: classIndex(),
+    requiredIndex: requiredIndex(),
     weaponOrder: weaponOrder(),
     staffOrder: staffOrder(),
     sets: itemSets(),
@@ -460,9 +469,11 @@ export function contextFor(account, more = {}) {
 }
 
 // → SetupCall for one variant of an activity. Without options the account is on no task. No
-// boss has a kill count here, and nothing is in the Wilderness.
-export function callFor(anActivity, variant, { onTask = false, category = null, taskName = null } = {}) {
-  return { activity: anActivity, variant, taskCtx: { onTask, taskName, category }, kcOf: () => null, wilderness: false };
+// boss has a kill count here, and nothing is in the Wilderness. task: the account's task as the
+// Slayer view hands it over ({ name, tier, master, location, unknownName }), monster: the
+// monster page picked there; both null where the setup is asked for without a task.
+export function callFor(anActivity, variant, { onTask = false, category = null, taskName = null, task = null, monster = null } = {}) {
+  return { activity: anActivity, variant, taskCtx: { onTask, taskName, category }, kcOf: () => null, wilderness: false, task, monster };
 }
 
 // The variant of an activity that carries a label; of several with one label, the first.
@@ -589,6 +600,43 @@ export function slayerEntry(category) {
   const found = slayerCatalogue().entry(category);
   if (!found) throw new Error(`the Slayer catalogue has no category "${category}"`);
   return found;
+}
+
+// The bosses of slayerBosses() that a row of the required-items table applies to.
+const REQUIRED_BOSSES = Object.freeze(['vorkath', 'alchemical-hydra', 'grotesque-guardians']);
+
+// The entry of slayerBosses() for one boss, by its key.
+export function slayerBoss(key) {
+  const boss = slayerBosses().bosses.find((candidate) => candidate.key === key);
+  if (!boss) throw new Error(`the boss catalogue of the Slayer fixtures has no boss "${key}"`);
+  return boss;
+}
+
+// → [Activity]: every activity of the Slayer fixtures a setup can be asked for: the task of each
+// of the 117 categories (31 of them with their monsters in the fixture rows; the others are
+// the general tables against no monster), the strategy page of the Basilisk Knight, and the
+// three bosses a row of the required-items table applies to (Vorkath, the Alchemical Hydra,
+// the Grotesque Guardians). 121 in all; every row of the table applies to one of them.
+export const slayerFixtureActivities = () => once('slayer fixture activities', () => Object.freeze([
+  ...slayerCatalogue().categories.map((category) => slayerEntry(category).activity),
+  slayerCatalogue().activity('monster:basilisk-knight').activity,
+  ...REQUIRED_BOSSES.map((key) => slayerBoss(key).activity),
+]));
+
+// → SetupCall for one variant of a Slayer activity as the Slayer view asks for it: the account
+// is on that task (onTask: false builds it for an account that is on none), with the task's
+// location and the monster picked there when given.
+export function taskCall(anActivity, variant, { onTask = true, monster = null, location = null } = {}) {
+  const task = onTask === true
+    ? { name: anActivity.title, tier: anActivity.slayer?.tier ?? 'boss', master: null, location, unknownName: null }
+    : null;
+  return callFor(anActivity, variant, {
+    onTask,
+    taskName: onTask === true ? anActivity.title : null,
+    category: onTask === true ? anActivity.slayer?.category ?? null : null,
+    task,
+    monster,
+  });
 }
 
 // → SetupCall for the readiness of one catalogue entry, as the app builds it: the task match is

@@ -527,6 +527,44 @@ describe('required items', () => {
     expect(checkRequired(withMore(extra({ categories: ['Rockslugs'], ways: inventory({ item: 'Rope' }) })))).toEqual([]);
   });
 
+  it('required items: a category with a weapon row and a row that can lock the shield is reported', () => {
+    // A locked shield leaves no hand for a two-handed weapon, and a weapon row may ask for one:
+    // the Leaf-bladed spear of row 18 takes both hands.
+    const mirror = [{ kind: 'shield', anyOf: [{ item: 'Mirror shield' }] }];
+    const weapon = [{ kind: 'weapon', anyOf: [{ item: 'Ivandis flail' }] }];
+    const twoWays = [{ kind: 'shield', anyOf: [{ item: 'Anti-dragon shield' }] }, { kind: 'inventory', anyOf: [{ cls: 'antifire' }] }];
+
+    // The shipped table has none: rows 18 and 19 share no category with rows 7, 8, 15, 27 and 28.
+    expect(checkRequired(slayerRequiredItems)).toEqual([]);
+    // A shield row for Turoth, next to its weapon row.
+    expect(checkRequired(withMore(extra({ categories: ['Turoth'], ways: mirror })))).toEqual([
+      'rows 18 and 31: a weapon row and a row that can lock the shield for the category "Turoth"',
+    ]);
+    // A weapon row for Basilisks, next to its shield row; and next to the row with two ways,
+    // which locks the shield as well.
+    expect(checkRequired(withMore(extra({ categories: ['Basilisks'], ways: weapon })))).toEqual([
+      'rows 7 and 31: a weapon row and a row that can lock the shield for the category "Basilisks"',
+    ]);
+    expect(checkRequired(withMore(extra({ categories: ['Blue Dragons'], ways: weapon })))).toEqual([
+      'rows 28 and 31: a weapon row and a row that can lock the shield for the category "Blue Dragons"',
+    ]);
+    expect(checkRequired(withMore(extra({ categories: ['Kurask'], ways: twoWays, strength: 'recommended' })))).toEqual([
+      'rows 18 and 31: a weapon row and a row that can lock the shield for the category "Kurask"',
+    ]);
+    // Through a boss task they share, too.
+    const onBoss = (ways, id) => extra({ id, categories: [id === 31 ? 'Trolls' : 'Ogres'], bossTasks: ['The Grotesque Guardians'], ways });
+    expect(checkRequired(withMore(onBoss(mirror, 31), onBoss(weapon, 32)))).toEqual([
+      'rows 31 and 32: a weapon row and a row that can lock the shield for the boss task "The Grotesque Guardians"',
+    ]);
+    // Another slot leaves the weapon alone; and rows for two fights of one category never meet.
+    expect(checkRequired(withMore(extra({ categories: ['Turoth'], ways: head('Earmuffs') })))).toEqual([]);
+    const vyrewatch = { categories: ['Vampyres'], monsters: ['Venator'], ways: mirror };
+    expect(checkRequired(withMore(extra(vyrewatch)))).toEqual([]);
+    expect(checkRequired(withMore(extra({ ...vyrewatch, monsters: null })))).toEqual([
+      'rows 19 and 31: a weapon row and a row that can lock the shield for the category "Vampyres"',
+    ]);
+  });
+
   it('required items: a strength, an autoKill key and a checked value outside the lists are reported', () => {
     expect(checkRequired(withRow(9, { strength: 'useful' }))).toEqual(['row 9: the strength must be required, strong or recommended']);
     expect(checkRequired(withRow(20, { autoKill: 'rockSlugs' }))).toEqual(['row 20: autoKill must be null or one of desertLizards, gargoyles, rockslugs, zygomites']);

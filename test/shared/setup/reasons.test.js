@@ -63,6 +63,7 @@ const CATALOGUE = [
   'BANK_AGE ACCOUNT info',
   'BANK_UNKNOWN ACCOUNT block',
   'MISSING_REQUIRED RULE block', // block for strength "required", warn otherwise
+  'REQUIRED_NOTE RULE info',
   'DOES_NOT_STACK RULE info',
   'TASK_ATTRIBUTE WIKI info',
   'WILDERNESS_TASK ACCOUNT warn',
@@ -386,18 +387,87 @@ const SENTENCES = [
   ['BANK_UNKNOWN', {}, 'Your bank is not known. Open your bank once in RuneLite.'],
   [
     'MISSING_REQUIRED',
-    { against: 'Vorkath', anyOf: ['Anti-dragon shield', 'Dragonfire shield'], strength: 'required' },
-    'Needed against Vorkath: one of Anti-dragon shield, Dragonfire shield. None was found in your synced bank.',
+    { against: 'Banshees', anyOf: ['Slayer helmet (i)', 'Slayer helmet', 'Earmuffs'], strength: 'required' },
+    'Needed against Banshees: one of Slayer helmet (i), Slayer helmet, Earmuffs. None was found in your synced bank.',
   ],
   [
     'MISSING_REQUIRED',
-    { against: 'Vorkath', anyOf: ['Salve amulet (ei)'], strength: 'strong' },
-    'Recommended against Vorkath: one of Salve amulet (ei). None was found in your synced bank.',
+    { against: 'Vorkath', anyOf: ['Anti-dragon shield', 'Dragonfire shield'], strength: 'strong' },
+    'Recommended against Vorkath: one of Anti-dragon shield, Dragonfire shield. None was found in your synced bank.',
+  ],
+  // One name: no "one of", and "It was not found".
+  [
+    'MISSING_REQUIRED',
+    { against: 'Rockslugs', anyOf: ['Bag of salt'], strength: 'required' },
+    'Needed against Rockslugs: Bag of salt. It was not found in your synced bank.',
   ],
   [
     'MISSING_REQUIRED',
-    { against: 'Vorkath', anyOf: ['Salve amulet (ei)'], strength: 'recommended' },
-    'Recommended against Vorkath: one of Salve amulet (ei). None was found in your synced bank.',
+    { against: 'Cave Horrors', anyOf: ['Witchwood icon'], strength: 'recommended' },
+    'Recommended against Cave Horrors: Witchwood icon. It was not found in your synced bank.',
+  ],
+  // Copies that are held and cannot be used: broken, marked, or ammunition without its weapon.
+  [
+    'MISSING_REQUIRED',
+    { against: 'Turoth', anyOf: ['Amethyst broad bolts', 'Broad bolts', 'Broad arrows'], strength: 'required', held: true },
+    'Needed against Turoth: one of Amethyst broad bolts, Broad bolts, Broad arrows. None that can be used was found in your synced bank.',
+  ],
+  [
+    'MISSING_REQUIRED',
+    { against: 'Harpie Bug Swarms', anyOf: ['Bug lantern (Lit)'], strength: 'required', held: true },
+    'Needed against Harpie Bug Swarms: Bug lantern (Lit). None that can be used was found in your synced bank.',
+  ],
+  // What the row does not ask of an account that has it.
+  [
+    'MISSING_REQUIRED',
+    {
+      against: 'the heat of the Karuulm Slayer Dungeon',
+      anyOf: ['Boots of Brimstone', 'Granite boots', 'Boots of stone'],
+      strength: 'required',
+      unless: 'Elite Kourend & Kebos Diary',
+    },
+    'Needed against the heat of the Karuulm Slayer Dungeon: one of Boots of Brimstone, Granite boots, Boots of stone.'
+      + ' None was found in your synced bank. Not needed with Elite Kourend & Kebos Diary.',
+  ],
+  // A set: every piece is asked for.
+  [
+    'MISSING_REQUIRED',
+    { against: 'Lizardman shaman', anyOf: ['Shayzien helm (5)', 'Shayzien body (5)'], strength: 'recommended', all: true },
+    'Recommended against Lizardman shaman: all of Shayzien helm (5), Shayzien body (5). Not all of them were found in your synced bank.',
+  ],
+  ['REQUIRED_NOTE', { against: 'Cave Horrors', anyOf: ['Witchwood icon'], strength: 'recommended', conditional: false }, 'Recommended against Cave Horrors: Witchwood icon.'],
+  [
+    'REQUIRED_NOTE',
+    { against: 'Banshees', anyOf: ['Slayer helmet (i)', 'Slayer helmet', 'Earmuffs'], strength: 'required', conditional: false },
+    'Needed against Banshees: one of Slayer helmet (i), Slayer helmet, Earmuffs.',
+  ],
+  ['REQUIRED_NOTE', { against: 'Dire gryphon', anyOf: ['Tortugan shield'], strength: 'strong', conditional: false }, 'Recommended against Dire gryphon: Tortugan shield.'],
+  ['REQUIRED_NOTE', { against: 'Desert Lizard', anyOf: ['Ice cooler'], strength: 'required', conditional: true }, 'If you fight Desert Lizard: Ice cooler is needed.'],
+  [
+    'REQUIRED_NOTE',
+    { against: 'Dire gryphon or Shellbane gryphon', anyOf: ['Tortugan shield'], strength: 'strong', conditional: true },
+    'If you fight Dire gryphon or Shellbane gryphon: Tortugan shield is recommended.',
+  ],
+  [
+    'REQUIRED_NOTE',
+    { against: 'Wyrms in the Karuulm Slayer Dungeon', anyOf: ['Boots of Brimstone', 'Granite boots', 'Boots of stone'], strength: 'required', conditional: true },
+    'If you fight Wyrms in the Karuulm Slayer Dungeon: one of Boots of Brimstone, Granite boots, Boots of stone is needed.',
+  ],
+  [
+    'REQUIRED_NOTE',
+    {
+      against: 'Lizardman shaman',
+      anyOf: ['Shayzien helm (5)', 'Shayzien body (5)', 'Shayzien greaves (5)', 'Shayzien boots (5)', 'Shayzien gloves (5)'],
+      strength: 'recommended',
+      conditional: true,
+      all: true,
+    },
+    'If you fight Lizardman shaman: all of Shayzien helm (5), Shayzien body (5), Shayzien greaves (5), Shayzien boots (5), Shayzien gloves (5) are recommended.',
+  ],
+  [
+    'REQUIRED_NOTE',
+    { against: 'Lizardman shaman', anyOf: ['Shayzien helm (5)', 'Shayzien body (5)'], strength: 'recommended', conditional: false, all: true },
+    'Recommended against Lizardman shaman: all of Shayzien helm (5), Shayzien body (5).',
   ],
   [
     'DOES_NOT_STACK',
@@ -568,8 +638,8 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    expect(codes).toHaveLength(89);
-    expect(new Set(codes).size).toBe(89);
+    expect(codes).toHaveLength(90);
+    expect(new Set(codes).size).toBe(90);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 
@@ -596,6 +666,8 @@ describe('reasons: the catalogue', () => {
       VARIANT_DEFAULT: ['weapon'],
       ON_TASK: ['mode'],
       ON_TASK_UNKNOWN: ['mode'],
+      MISSING_REQUIRED: ['unless', 'all', 'held'],
+      REQUIRED_NOTE: ['all'],
       SKIP_NOT_ON_TASK: ['task'],
       INV_MISSING: ['price'],
       REQ_MISSING: ['have'],
@@ -874,6 +946,7 @@ describe('reasons: reason()', () => {
     expect(() => reason('FILL_STAT', { basis: 'dps' })).toThrow(RangeError);
     expect(() => reason('REQUIRED', { against: 'Vorkath', strength: 'optional' })).toThrow(RangeError);
     expect(() => reason('MISSING_REQUIRED', { against: 'Vorkath', anyOf: ['x'], strength: 'optional' })).toThrow(RangeError);
+    expect(() => reason('REQUIRED_NOTE', { against: 'Vorkath', anyOf: ['x'], strength: 'optional', conditional: false })).toThrow(RangeError);
     expect(() => reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet', state: 'maybe' })).toThrow(RangeError);
     expect(() => reason('TWO_HANDED_CHOICE', { other: 'Whip', rule: 'coin' })).toThrow(RangeError);
     expect(() => reason('ALTERNATIVE', { item: 'Whip', kind: 'other', row: 1, of: 2 })).toThrow(RangeError);
@@ -940,6 +1013,76 @@ describe('reasons: reason()', () => {
     expect(reason('MISSING_REQUIRED', { ...params, strength: 'required' }).severity).toBe('block');
     expect(reason('MISSING_REQUIRED', { ...params, strength: 'strong' }).severity).toBe('warn');
     expect(reason('MISSING_REQUIRED', { ...params, strength: 'recommended' }).severity).toBe('warn');
+    // A copy that cannot be used and an exemption change the words, not how serious it is.
+    expect(reason('MISSING_REQUIRED', { ...params, strength: 'required', held: true, unless: 'Elite Kourend & Kebos Diary' }).severity).toBe('block');
+    expect(reason('MISSING_REQUIRED', { ...params, strength: 'recommended', all: true }).severity).toBe('warn');
+  });
+
+  it('reasons: REQUIRED_NOTE reads for one item and for several, plain and conditional, and with "all of" for a set', () => {
+    const set = ['Shayzien helm (5)', 'Shayzien body (5)', 'Shayzien greaves (5)', 'Shayzien boots (5)', 'Shayzien gloves (5)'];
+    const note = (params) => sentenceOf('REQUIRED_NOTE', params);
+
+    expect(note({ against: 'Cave Horrors', anyOf: ['Witchwood icon'], strength: 'recommended', conditional: false })).toBe('Recommended against Cave Horrors: Witchwood icon.');
+    expect(note({ against: 'Banshees', anyOf: ['Slayer helmet (i)', 'Slayer helmet', 'Earmuffs'], strength: 'required', conditional: false }))
+      .toBe('Needed against Banshees: one of Slayer helmet (i), Slayer helmet, Earmuffs.');
+    expect(note({ against: 'Desert Lizard', anyOf: ['Ice cooler'], strength: 'required', conditional: true })).toBe('If you fight Desert Lizard: Ice cooler is needed.');
+    expect(note({ against: 'Lizardman shaman', anyOf: set, strength: 'recommended', conditional: true, all: true }))
+      .toBe('If you fight Lizardman shaman: all of Shayzien helm (5), Shayzien body (5), Shayzien greaves (5), Shayzien boots (5), Shayzien gloves (5) are recommended.');
+    // "strong" is recommended in a note; only the reason of a locked slot says "strongly".
+    expect(note({ against: 'Cockatrice', anyOf: ['Mirror shield', "V's shield"], strength: 'strong', conditional: false }))
+      .toBe("Recommended against Cockatrice: one of Mirror shield, V's shield.");
+    expect(note({ against: 'Cockatrice', anyOf: ['Mirror shield', "V's shield"], strength: 'strong', conditional: true }))
+      .toBe("If you fight Cockatrice: one of Mirror shield, V's shield is recommended.");
+
+    // A note is a rule of the app and no warning: it says what is asked for, not what is missing.
+    const built = reason('REQUIRED_NOTE', { against: 'Banshees', anyOf: ['Earmuffs'], strength: 'required', conditional: false });
+    expect(built).toEqual({
+      code: 'REQUIRED_NOTE',
+      params: { against: 'Banshees', anyOf: ['Earmuffs'], strength: 'required', conditional: false },
+      provenance: 'RULE',
+      severity: 'info',
+    });
+    expect(checkReason(built)).toEqual([]);
+    // Whether the line is conditional must be said, with yes or no.
+    expect(() => reason('REQUIRED_NOTE', { against: 'Banshees', anyOf: ['Earmuffs'], strength: 'required' })).toThrow(TypeError);
+    expect(() => reason('REQUIRED_NOTE', { against: 'Banshees', anyOf: ['Earmuffs'], strength: 'required', conditional: 'no' })).toThrow(RangeError);
+    expect(() => reason('REQUIRED_NOTE', { against: 'Banshees', anyOf: [], strength: 'required', conditional: false })).toThrow(TypeError);
+    // `all` left out and `all: false` read the same.
+    expect(note({ against: 'Banshees', anyOf: ['Earmuffs'], strength: 'required', conditional: false, all: false })).toBe('Needed against Banshees: Earmuffs.');
+  });
+
+  it('reasons: MISSING_REQUIRED reads for one item, for copies that cannot be used, and ends with the exemption', () => {
+    const missing = (params) => sentenceOf('MISSING_REQUIRED', params);
+    const boots = { against: 'the heat of the Karuulm Slayer Dungeon', anyOf: ['Boots of Brimstone', 'Granite boots', 'Boots of stone'], strength: 'required' };
+
+    expect(missing({ against: 'Rockslugs', anyOf: ['Bag of salt'], strength: 'required' })).toBe('Needed against Rockslugs: Bag of salt. It was not found in your synced bank.');
+    expect(missing({ against: 'Rockslugs', anyOf: ['Bag of salt'], strength: 'required', held: true }))
+      .toBe('Needed against Rockslugs: Bag of salt. None that can be used was found in your synced bank.');
+    expect(missing({ against: 'Turoth', anyOf: ['Amethyst broad bolts', 'Broad bolts', 'Broad arrows'], strength: 'required', held: true }))
+      .toBe('Needed against Turoth: one of Amethyst broad bolts, Broad bolts, Broad arrows. None that can be used was found in your synced bank.');
+    expect(missing({ ...boots, unless: 'Elite Kourend & Kebos Diary' })).toBe(
+      'Needed against the heat of the Karuulm Slayer Dungeon: one of Boots of Brimstone, Granite boots, Boots of stone.'
+      + ' None was found in your synced bank. Not needed with Elite Kourend & Kebos Diary.',
+    );
+    expect(missing({ ...boots, held: true, unless: 'Elite Kourend & Kebos Diary' }))
+      .toMatch(/None that can be used was found in your synced bank\. Not needed with Elite Kourend & Kebos Diary\.$/);
+    expect(missing({ against: 'Lizardman shaman', anyOf: ['Shayzien helm (5)', 'Shayzien body (5)'], strength: 'recommended', all: true, unless: 'x' }))
+      .toBe('Recommended against Lizardman shaman: all of Shayzien helm (5), Shayzien body (5). Not all of them were found in your synced bank. Not needed with x.');
+
+    // "None that can be used" is said of copies, "not all of them" of a set. The two do not go together.
+    const both = { against: 'Lizardman shaman', anyOf: ['Shayzien helm (5)', 'Shayzien body (5)'], strength: 'recommended', all: true, held: true };
+    expect(() => reason('MISSING_REQUIRED', both)).toThrow(RangeError);
+    expect(() => reason('MISSING_REQUIRED', both)).toThrow('MISSING_REQUIRED: no sentence for held true');
+    const tampered = reason('MISSING_REQUIRED', { ...both, held: undefined });
+    tampered.params.held = true;
+    expect(checkReason(tampered)).toEqual(['MISSING_REQUIRED: no sentence for held true']);
+    expect(() => reasonSentence(tampered)).toThrow(RangeError);
+    // What holds nothing is left out, and the reason is the one without it.
+    expect(reason('MISSING_REQUIRED', { ...boots, unless: null, held: undefined })).toEqual(reason('MISSING_REQUIRED', boots));
+    // Neither sentence says what the user owns.
+    for (const params of [boots, { ...boots, held: true }, { ...both, held: undefined }]) {
+      expect(checkReason(reason('MISSING_REQUIRED', params))).toEqual([]);
+    }
   });
 });
 

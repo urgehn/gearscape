@@ -220,6 +220,11 @@ describe('setupPanel (bank)', () => {
     const { weapon } = view.result.slots;
     weapon.details = [reason('NOTE_WIKI', { text: 'Bring a second weapon.' })];
     weapon.switches = [{ ref: item('Dragon dart', 11230), owned: false }, { ref: item('Toxic blowpipe', 12926), owned: true }];
+    // The mid bank's Anti-dragon shield is locked in against Vorkath's dragonfire, so its
+    // blowpipe is passed over for taking both hands and is no alternative. One is written in
+    // here, as the main process sends it for a weapon the label does not ask for.
+    expect(weapon.alternative).toBeNull();
+    weapon.alternative = { pick: { ...weapon.pick, name: 'Dragon crossbow', wikiRow: 4 }, reason: reason('ALTERNATIVE', { item: 'Dragon crossbow', kind: 'notLabel', row: 4, of: 5 }) };
     // Five were passed over; the main process sends three, and the row shows no more than that.
     weapon.skipped.push(
       { ref: item('Armadyl crossbow'), reason: reason('NOT_FOUND', { item: 'Armadyl crossbow' }) },
@@ -233,10 +238,10 @@ describe('setupPanel (bank)', () => {
     // In this order: details, passed over, the alternative, switch items, the button.
     expect(at('Wiki note: Bring a second weapon.')).toBeGreaterThan(at('<div class="setup-slot-more">'));
     expect(at('Dragon hunter crossbow: not found in your synced bank.')).toBeGreaterThan(at('Wiki note: Bring a second weapon.'));
-    expect(at('Toxic blowpipe: the wiki wrote this setup for a crossbow.')).toBeGreaterThan(at('Dragon hunter crossbow: not found in your synced bank.'));
-    expect(at('Bow of Faerdhinen: not found in your synced bank.')).toBeGreaterThan(at('Toxic blowpipe: the wiki wrote this setup for a crossbow.'));
-    expect(at('Alternative: Toxic blowpipe (not what this setup is written for), wiki choice 2 of 5.')).toBeGreaterThan(at('Bow of Faerdhinen: not found in your synced bank.'));
-    expect(at('<span class="setup-item-name">Dragon dart</span>')).toBeGreaterThan(at('Alternative: Toxic blowpipe'));
+    expect(at('Toxic blowpipe: two-handed, and Anti-dragon shield is needed against dragonfire.')).toBeGreaterThan(at('Dragon hunter crossbow: not found in your synced bank.'));
+    expect(at('Bow of Faerdhinen: not found in your synced bank.')).toBeGreaterThan(at('Toxic blowpipe: two-handed, and Anti-dragon shield is needed against dragonfire.'));
+    expect(at('Alternative: Dragon crossbow (not what this setup is written for), wiki choice 4 of 5.')).toBeGreaterThan(at('Bow of Faerdhinen: not found in your synced bank.'));
+    expect(at('<span class="setup-item-name">Dragon dart</span>')).toBeGreaterThan(at('Alternative: Dragon crossbow'));
     expect(at('data-action="setup-unusable"')).toBeGreaterThan(at('<span class="setup-item-name">Dragon dart</span>'));
     expect(row).not.toContain('Armadyl crossbow');
     expect(row).not.toContain('Dragon crossbow:');
@@ -432,8 +437,11 @@ describe('setupPanel', () => {
       expect(markup, kind).not.toContain('Shown first because');
       expect(markup, kind).not.toContain('You chose this setup');
     }
+    // Vorkath's "Ranged" for the mid bank. It fills more of its lists than "Melee" does, whose
+    // shield slot holds the Anti-dragon shield that is locked in against dragonfire and that
+    // its own list does not name.
     expect(draw(setupView('bank'))).toContain(
-      'Shown first because Rune crossbow, a weapon the wiki lists for this setup, was found in your synced bank: 8 of 11 slots are filled from the wiki&#39;s list.',
+      'Shown first because it fits your synced bank best: 8 of 11 slots are filled from the wiki&#39;s list.',
     );
     // The stored choice has a line of its own.
     expect(draw(setupViewFor('vorkath', { choice: 'Melee' }))).toContain('You chose this setup last time.');

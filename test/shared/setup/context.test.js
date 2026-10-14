@@ -20,6 +20,7 @@ import {
   itemSets,
   monsterRows,
   prices,
+  requiredIndex,
   staffOrder,
   weaponOrder,
 } from './data.js';
@@ -61,14 +62,16 @@ describe('context', () => {
     expect(ctx.weaponOrder).toBe(weaponOrder());
     expect(ctx.staffOrder).toBe(staffOrder());
     expect(ctx.classIndex).toBe(classIndex());
-    // What is not given is null: the orders and the classes too.
+    expect(ctx.requiredIndex).toBe(requiredIndex());
+    // What is not given is null: the orders, the classes and the rows of required items too.
     const bare = createSetupContext({ account, index: index() });
     expect(bare.weaponOrder).toBeNull();
     expect(bare.staffOrder).toBeNull();
     expect(bare.classIndex).toBeNull();
+    expect(bare.requiredIndex).toBeNull();
     expect(Object.keys(ctx).sort()).toEqual([
       'account', 'classIndex', 'conditionIndex', 'groups', 'index', 'monsters', 'monstersOf', 'ownership',
-      'prices', 'sets', 'staffOrder', 'weaponOrder',
+      'prices', 'requiredIndex', 'sets', 'staffOrder', 'weaponOrder',
     ]);
   });
 

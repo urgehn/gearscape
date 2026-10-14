@@ -19,6 +19,7 @@ import { WORN_SLOTS } from './gearCell.js';
 import { annotateInventory, checkInventory } from './inventory.js';
 import { checkReason, reason, reasonSentence } from './reasons.js';
 import { exampleLoadouts, recommendedSlots } from './recommended.js';
+import { requiredFor } from './required.js';
 import { fillCandidates, selectSlots } from './select.js';
 import { ammoKindOf, weaponFacts } from './weapons.js';
 
@@ -49,9 +50,11 @@ const storedChoice = (account, activity) => own(account?.manual?.variantChoice, 
 // ctx: the SetupContext. call: the SetupCall; call.variant is not read.
 // → [VariantSummary], one per variant of call.activity, in wiki order:
 //   { id, page, kind, label, tabLabel, style, special, partial, requires: [{ text, status }],
-//     coverage, filled, listed, weapon: { name, wikiRow }|null, isDefault }
+//     missingRequired: [Reason], coverage, filled, listed, weapon: { name, wikiRow }|null, isDefault }
 // partial: the gear table lists only a part of a setup (isPartialTable); false for an example
 // loadout. It is a fact of the table, and is known whatever the bank is.
+// missingRequired: what the task asks of the setup and was not found, as requiredFor() reports
+// it for the variant: the blockers its setup shows. [] while the bank is unknown.
 // coverage, filled, listed and weapon are null for an example loadout, which has no ranks, and
 // for every variant while the bank is unknown. weapon.wikiRow is null for a weapon the wiki's
 // list does not name. isDefault marks the one variant orderVariants() puts first.
@@ -59,6 +62,8 @@ export function summariseVariants(ctx, call) {
   const bankKnown = ctx.ownership.bankKnown === true;
   const summaries = listOf(call?.activity?.variants).map((variant) => {
     const forVariant = { ...call, variant };
+    // Asked once, and handed to the walk: the summary and the setup behind it read one answer.
+    const required = requiredFor(ctx, forVariant);
     const summary = {
       id: variant.id,
       page: variant.page,
@@ -69,6 +74,7 @@ export function summariseVariants(ctx, call) {
       special: variant.special === true,
       partial: variant.kind === 'table' && isPartialTable(Object.keys(variant.gear?.slots ?? {})),
       requires: requirementsOf(ctx, forVariant).map(({ text, status }) => ({ text, status })),
+      missingRequired: required.missing,
       coverage: null,
       filled: null,
       listed: null,
@@ -77,7 +83,7 @@ export function summariseVariants(ctx, call) {
     };
     if (variant.kind !== 'table' || !bankKnown) return summary;
 
-    const { slots, twoHanded } = selectSlots(ctx, forVariant, { explain: false });
+    const { slots, twoHanded } = selectSlots(ctx, forVariant, { explain: false, required });
     const picks = Object.fromEntries(WORN_SLOTS.map((slot) => [slot, slots[slot].pick]));
     const weapon = slots.weapon.pick;
     return {
@@ -174,12 +180,39 @@ export function otherInventories(ctx, call, mode) {
   return [...loose, ...examples.flatMap((entry) => listOf(entry.inventories).map((grid) => annotate(grid, entry.label)))];
 }
 
-function notesOf(ctx, call, mode, selection) {
+// Whether a slot holds one of these items.
+const holds = (slots, slot, ids) => {
+  const pick = slots?.[slot]?.pick ?? null;
+  return pick !== null && ids.includes(pick.ownedId);
+};
+
+// The notes of the rows of required items that a setup shows (the decision table of plan
+// task 8), in table order. required: what requiredFor() answered. selection: of bank mode, or
+// null where nothing was picked.
+// A row that is missing is a blocker and has no note, and the note of an inventory row stands
+// on its line. A conditional row says what it would ask for. Of the others: where nothing was
+// picked the note says what is needed, since no slot does; where slots were picked, a locked
+// slot says it itself, and a row that left its slot or its set to the wiki's order says what it
+// recommends when the pick is another item. The note of the row with two ways stands on the
+// line of its potion where one was found.
+function requiredNotes(required, selection) {
+  const slots = selection?.slots ?? null;
+  return required.rows.filter((state) => {
+    if (state.note === null || state.kind === 'inventory') return false;
+    if (state.conditional) return true;
+    if (slots === null) return !(state.kind === 'twoWay' && state.potion !== null);
+    if (state.lock) return false;
+    if (state.kind === 'worn') return !holds(slots, state.slot, state.ids);
+    return state.kind === 'set' && state.row.ways[0].pieces.some((piece) => !holds(slots, piece.slot, piece.ids));
+  }).map((state) => state.note);
+}
+
+function notesOf(ctx, call, mode, selection, required) {
   const { activity, variant } = call;
   const { ownership, conditionIndex } = ctx;
   const task = call.taskCtx ?? {};
   const bankKnown = ownership.bankKnown === true;
-  const notes = [];
+  const notes = requiredNotes(required, selection);
 
   for (const { condition, text, status } of requirementsOf(ctx, call)) {
     if (status !== 'met') notes.push(reason('VARIANT_REQUIRES', { requirement: text, status }, condition.sourceUrl));
@@ -231,9 +264,13 @@ function notesOf(ctx, call, mode, selection) {
 //     special: [{ ref, owned, ownedId }],   the found special-attack weapons; [] in Recommended
 //     loadouts: [{ label, source, worn }],  the example loadouts of the variant, found items marked
 //     inventories: [InventoryResult],       its wiki inventories, in page order
-//     blockers: [Reason],                   BANK_UNKNOWN, in bank mode
-//     notes: [Reason]                       in the order they are shown
+//     blockers: [Reason],                   BANK_UNKNOWN, in bank mode; then, in both modes, what
+//                                           the task asks for and was not found (MISSING_REQUIRED)
+//     notes: [Reason]                       in the order they are shown: what the rows of required
+//                                           items ask for (REQUIRED_NOTE) first
 //   }
+// The rows of required items are asked for once (requiredFor) and the one answer is what the
+// slot walk locks by, what the blockers hold and what the notes say.
 // The result is plain data. Building it twice from the same context and call gives the same.
 export function buildSetup(ctx, call, mode) {
   if (!MODES.includes(mode)) throw new RangeError(`buildSetup: there is no mode ${JSON.stringify(mode)}`);
@@ -241,7 +278,8 @@ export function buildSetup(ctx, call, mode) {
   const { ownership } = ctx;
   const task = call.taskCtx ?? {};
   const bankKnown = ownership.bankKnown === true;
-  const selection = mode === 'bank' && bankKnown && variant.kind === 'table' ? selectSlots(ctx, call, { explain: true }) : null;
+  const required = requiredFor(ctx, call);
+  const selection = mode === 'bank' && bankKnown && variant.kind === 'table' ? selectSlots(ctx, call, { explain: true, required }) : null;
   const special = selection?.special ?? [];
 
   return {
@@ -260,8 +298,8 @@ export function buildSetup(ctx, call, mode) {
     special,
     loadouts: exampleLoadouts(ctx, call),
     inventories: listOf(variant.inventories).map((grid) => annotateInventory(grid, ctx, call, { mode, special })),
-    blockers: bankKnown || mode !== 'bank' ? [] : [reason('BANK_UNKNOWN')],
-    notes: notesOf(ctx, call, mode, selection),
+    blockers: [...(bankKnown || mode !== 'bank' ? [] : [reason('BANK_UNKNOWN')]), ...required.missing],
+    notes: notesOf(ctx, call, mode, selection, required),
   };
 }
 
@@ -385,9 +423,21 @@ export function checkSetup(result, ctx, call) {
     if (SAYS_OWN.test(sentence)) fault(where, `the sentence of ${entry.code} says what the user owns`);
   }
 
+  // 12 to 14, 17 and 18 hold the setup against the rows of required items (below). What they
+  // need is worked out here, because rule 7 reads it too.
+  const required = requiredFor(ctx, call);
+  // With picks the rows are held against the slots; without (Recommended, an unknown bank, an
+  // example loadout) against the blockers and the notes alone.
+  const picking = result.mode === 'bank' && ownership.bankKnown === true && Object.keys(slots).length > 0;
+  const pieceSlots = required.set === null ? [] : required.set.row.ways[0].pieces.map((piece) => piece.slot);
+  // The row that locks a slot, or null.
+  const lockOf = (slot) => [required.worn[slot], required.twoWay?.slot === slot ? required.twoWay : null, pieceSlots.includes(slot) ? required.set : null]
+    .find((state) => state?.lock === true) ?? null;
+
   for (const [name, pick] of picked) {
-    // 7. Task headgear only on a task.
-    if (conditionIndex?.isTaskHeadgear(pick.ownedId) && result.context?.onTask !== true) {
+    // 7. Task headgear only on a task, or where a row of required items locks it in: there it
+    // is worn for what it protects from.
+    if (conditionIndex?.isTaskHeadgear(pick.ownedId) && result.context?.onTask !== true && lockOf(name) === null) {
       fault(name, `${pick.name} is picked while the account is not known to be on a task`);
     }
     // 8. A piece of a set only with its set, for the class of the variant.
@@ -450,6 +500,97 @@ export function checkSetup(result, ctx, call) {
     } else if ((weaponWhy.params?.why === 'noneFound') === mainFound) {
       fault('weapon', `the sentence says ${weaponWhy.params?.why} of the listed main weapons, and ${mainFound ? 'one was found' : 'none was found'}`);
     }
+  }
+
+  // 12 to 14, 17 and 18. What a Slayer task asks of the setup (amendment 11.5): every row of
+  // required items is locked in, left to the wiki's order with a word about it, or reported as
+  // missing, and never two of the three. The blocker of a row with something to carry and of
+  // the row with two ways is held here as well; their lines are rules 15 and 19.
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // What the result says of a row: its reasons are found by what they name.
+  const namesOf = (state) => (state.missing ?? state.note)?.params.anyOf ?? [];
+  const saidOf = (state, list, code) => listOf(list).filter((entry) =>
+    entry?.code === code && entry.params?.against === state.against && same(entry.params?.anyOf, namesOf(state)));
+  const holdsOne = (slot, ids) => {
+    const pick = slots[slot]?.pick ?? null;
+    return pick !== null && pick !== undefined && ids.includes(pick.ownedId);
+  };
+  const isRequired = (slot) => slots[slot]?.reason?.code === 'REQUIRED';
+  const weaponAsked = required.weapon !== null && !required.weapon.conditional && required.weapon.found.length > 0 ? required.weapon : null;
+
+  for (const state of required.rows) {
+    const blockers = saidOf(state, result.blockers, 'MISSING_REQUIRED');
+    const notes = saidOf(state, result.notes, 'REQUIRED_NOTE');
+    const rule = { worn: 12, inventory: 15, weapon: 17, set: 18, twoWay: 19 }[state.kind];
+    const row = `rule ${rule}, the row against ${state.against}`;
+    // Missing is said once, among the blockers, and of no row of which something was found.
+    if (state.missing !== null && !(blockers.length === 1 && same(blockers[0], state.missing))) {
+      fault('blockers', `${row}: nothing of it was found, and its MISSING_REQUIRED does not stand once`);
+    } else if (state.missing === null && blockers.length > 0) {
+      fault('blockers', `${row}: a MISSING_REQUIRED stands, and the row is not missing`);
+    }
+
+    // Whether the row's note stands among the notes, by the decision table of plan task 8.
+    let noted = state.note !== null && state.kind !== 'inventory';
+    if (noted && !state.conditional && !picking) noted = !(state.kind === 'twoWay' && state.potion !== null);
+    if (noted && !state.conditional && picking) noted = false;
+    if (picking && !state.conditional) {
+      if (state.kind === 'worn' || state.kind === 'twoWay') {
+        // 12. A row that locks has its slot: an item of the row, for the row's reason.
+        if (state.lock && !(holdsOne(state.slot, state.ids) && isRequired(state.slot))) {
+          fault(state.slot, `${row} locks the slot, and it does not hold an item of the row with the reason REQUIRED`);
+        }
+        // A row that leaves the slot to the wiki's order says what it recommends when the pick is another item.
+        if (state.kind === 'worn' && !state.lock && state.note !== null) noted = !holdsOne(state.slot, state.ids);
+      } else if (state.kind === 'set') {
+        // 18. A set row that locks has every slot of the set.
+        const pieces = state.row.ways[0].pieces;
+        for (const piece of state.lock ? pieces : []) {
+          if (!(holdsOne(piece.slot, piece.ids) && isRequired(piece.slot))) {
+            fault(piece.slot, `${row} locks the set, and the slot does not hold its piece with the reason REQUIRED`);
+          }
+        }
+        if (!state.lock && state.note !== null) noted = pieces.some((piece) => !holdsOne(piece.slot, piece.ids));
+      } else if (state.kind === 'weapon') {
+        // 17. The weapon is one the row names, or one of its categories with ammunition of the
+        // row of the kind it fires; or the row is missing. Never both, never neither.
+        const spec = state.weapon;
+        const inHand = slots.weapon?.pick ?? null;
+        const named = inHand !== null && listOf(spec.ids).includes(inHand.ownedId);
+        const fires = inHand !== null && !named && listOf(spec.categories).includes(rowOf(inHand)?.category) ? weaponFacts(rowOf(inHand)).takes : null;
+        const fired = slots.ammo?.pick ?? null;
+        const loaded = fires !== null && fired !== null && listOf(spec.ammoIds).includes(fired.ownedId) && ammoKindOf(rowOf(fired)) === fires;
+        if ((named || loaded) === (blockers.length > 0)) {
+          // The ammunition is named where the row asks for some.
+          const worn = `${inHand?.name ?? 'no weapon'}${spec.ammoIds === null || fired === null ? '' : ` with ${fired.name}`}`;
+          fault('weapon', named || loaded
+            ? `${row}: the weapon is one of the row, and the row is reported as missing`
+            : `${row}: ${worn} is not what the row asks for, and the row is not reported as missing`);
+        }
+      }
+    }
+    if (noted !== (notes.length === 1)) {
+      fault('notes', `${row}: its REQUIRED_NOTE ${noted ? 'does not stand once' : 'stands, and the setup says it another way'}`);
+    } else if (noted && !same(notes[0], state.note)) {
+      fault('notes', `${row}: its REQUIRED_NOTE is not the one the row gives`);
+    }
+  }
+  // Nothing is said of a row the table does not apply to the setup.
+  const ofRows = (list, code, own) => listOf(list).filter((entry) => entry?.code === code && !required.rows.some((state) => same(entry, own(state))));
+  if (ofRows(result.blockers, 'MISSING_REQUIRED', (state) => state.missing).length > 0) fault('blockers', 'a MISSING_REQUIRED that no row of required items gives');
+  if (ofRows(result.notes, 'REQUIRED_NOTE', (state) => state.note).length > 0) fault('notes', 'a REQUIRED_NOTE that no row of required items gives');
+
+  // 13. REQUIRED stands only on a slot a row locks, or on the weapon and the ammunition a
+  // weapon row asks for, and it names what that row is against.
+  for (const name of Object.keys(slots).filter(isRequired)) {
+    const by = lockOf(name) ?? (weaponAsked !== null && (name === 'weapon' || (name === 'ammo' && weaponAsked.weapon.ammoIds !== null)) ? weaponAsked : null);
+    const said = slots[name].reason.params ?? {};
+    if (by === null) fault(name, 'rule 13: the reason REQUIRED stands on a slot no row of required items has');
+    else if (said.against !== by.against || said.strength !== by.row.strength) fault(name, `rule 13: REQUIRED names ${String(said.against)}, and the row is against ${by.against}`);
+  }
+  // 14. With the shield locked by a row the weapon takes one hand.
+  if (picking && lockOf('shield') !== null && weaponRow?.isTwoHanded === true) {
+    fault('weapon', `rule 14: ${weapon.name} is two-handed, and the row against ${lockOf('shield').against} locks the shield`);
   }
 
   // 9b. Nothing is said to fit a bank that is not known, and the note about the bank names

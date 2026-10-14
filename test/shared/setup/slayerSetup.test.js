@@ -1,0 +1,599 @@
+// The setups of whole Slayer tasks (amendment 11.5 with step 3 of 8.3): what a task asks of a
+// setup is locked into its slot, leaves only its own weapons in the weapon slot, or stands
+// among the blockers. Activities come from the Slayer catalogue over the fixtures and are worn
+// from the four fixture banks; a table is written by hand only where no fixture page has the
+// case. Every setup built here is also held against checkSetup().
+import { describe, expect, it } from 'vitest';
+import { buildActivity } from '../../../src/shared/setup/activity.js';
+import { buildSetup, checkSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
+import { coverageOf } from '../../../src/shared/setup/coverage.js';
+import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
+import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { requiredFor } from '../../../src/shared/setup/required.js';
+import { selectSlots } from '../../../src/shared/setup/select.js';
+import {
+  FIXTURE_NOW,
+  accountWith,
+  bank,
+  callFor,
+  conditionIndex,
+  contextFor,
+  slayerBoss,
+  slayerCatalogue,
+  slayerEntry,
+  slayerEnv,
+  slayerFixtureActivities,
+  syntheticPage,
+  taskCall,
+  variantNamed,
+} from './data.js';
+
+const BANKS = ['early', 'mid', 'late', 'edge'];
+
+const ABYSSAL_WHIP = 4151;
+const ANTI_DRAGON_SHIELD = 1540;
+const AVERNIC_DEFENDER = 22322;
+const BLACK_MASK_I = 11774;
+const BOOTS_OF_STONE = 23037;
+const BROAD_ARROWS = 4160;
+const BROAD_BOLTS = 11875;
+const DRAGON_DEFENDER = 12954;
+const EARMUFFS = 4166;
+const EXTENDED_ANTIFIRE_4 = 11951;
+const INFERNAL_CAPE = 21295;
+const LEAF_BLADED_BATTLEAXE = 20727;
+const LEAF_BLADED_SWORD = 11902;
+const MAGIC_SHORTBOW_I = 12788;
+const MIRROR_SHIELD = 4156;
+const RUNE_CROSSBOW = 9185;
+// The Slayer helmet (i) of the mid and late banks is the copy imbued at Emir's Arena.
+const SLAYER_HELMET_I = 26674;
+const TORTUGAN_SHIELD = 31398;
+const TOXIC_BLOWPIPE = 12926;
+// The five pieces of tier-5 Shayzien armour, by slot.
+const SHAYZIEN = { head: 13379, body: 13381, legs: 13380, feet: 13378, hands: 13377 };
+const SHAYZIEN_NAMES = ['Shayzien helm (5)', 'Shayzien body (5)', 'Shayzien greaves (5)', 'Shayzien boots (5)', 'Shayzien gloves (5)'];
+
+const HELMET_EFFECT = 'On your Slayer task this gives 16.67% accuracy and damage with melee.';
+const HEAT = 'the heat of the Karuulm Slayer Dungeon';
+const BOOTS = 'one of Boots of Brimstone, Granite boots, Boots of stone';
+const DRAGONFIRE = 'one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield, dragonfire immunity, an antifire potion';
+
+const ofBank = (name, more = {}) => contextFor(accountWith({ bank: bank(name), ...more }));
+// An account whose bank holds these: an id is one of the item, { id, qty } a stack.
+const holding = (held, more = {}) => contextFor(accountWith({
+  bank: held.map((entry) => (typeof entry === 'number' ? { id: entry, qty: 1 } : entry)),
+  ...more,
+}));
+const withMore = (name, ...more) => [...bank(name), ...more.map((entry) => (typeof entry === 'number' ? { id: entry, qty: 1 } : entry))];
+const without = (name, ...ids) => bank(name).filter((item) => !ids.includes(item.id));
+const task = (category) => slayerEntry(category).activity;
+const said = (reasons) => reasons.map((each) => reasonSentence(each, { now: FIXTURE_NOW }));
+const codes = (reasons) => reasons.map((each) => each.code);
+const skips = (slot) => slot.skipped.map(({ ref, reason: why }) => [ref.wikiName, why.code]);
+const effects = (slot) => said(slot.details.filter((each) => each.code === 'EFFECT'));
+const required = (against, strength = 'required') => reason('REQUIRED', { against, strength });
+const everyReason = (result) => WORN_SLOTS.flatMap((slot) => [result.slots[slot].reason, ...result.slots[slot].skipped.map((skip) => skip.reason)]);
+
+// The setup of one table of an activity. Without options the account is on that task, as the
+// Slayer view asks for it; every setup is sound by the app's own check.
+function setupOf(ctx, activity, label, { mode = 'bank', call = null, ...options } = {}) {
+  const asked = call ?? taskCall(activity, variantNamed(activity, label), options);
+  const result = buildSetup(ctx, asked, mode);
+  expect(checkSetup(result, ctx, asked), `${activity.id}, ${label}`).toEqual([]);
+  return result;
+}
+// The same for an account that is on another task than the one the setup is asked for.
+const onAnother = (ctx, activity, label) => setupOf(ctx, activity, label, {
+  call: callFor(activity, variantNamed(activity, label), { onTask: false, taskName: 'Kalphite', category: 'Kalphite' }),
+});
+
+// A task page with one gear table of its own, written by hand: a table the wiki wrote for the task.
+const ownTable = (category, slots, monsters = []) => buildActivity({
+  id: `slayer:${category.toLowerCase()}`,
+  kind: 'slayerTask',
+  title: category,
+  pages: [{ page: syntheticPage(slots), role: 'taskPage' }],
+  monsters,
+  categories: [category],
+  slayer: { category, taskNames: [], tier: 'T1', ownTable: false },
+}, slayerEnv());
+
+describe('slayer setup', () => {
+  it('slayer setup: on a Banshees task the mid bank wears the Slayer helmet (i) of row 1, as required', () => {
+    const result = setupOf(ofBank('mid'), task('Banshees'), 'Melee');
+    const { head } = result.slots;
+
+    expect(head.pick).toMatchObject({ ownedId: SLAYER_HELMET_I, name: 'Slayer helmet (i)', wikiRow: 1, wikiTier: 1, rows: 2 });
+    expect(head.reason).toEqual(required('Banshees'));
+    expect(said([head.reason])).toEqual(['Required against Banshees.']);
+    // On the task the helmet also gives its bonus, and that is said next to why it is worn.
+    expect(effects(head)).toEqual([HELMET_EFFECT]);
+    // Nothing was passed over: the row decided the slot.
+    expect(head.skipped).toEqual([]);
+    expect(result.blockers).toEqual([]);
+    // The slot says what is needed; no note repeats it.
+    expect(codes(result.notes)).not.toContain('REQUIRED_NOTE');
+  });
+
+  it('slayer setup: on a Banshees task the early bank wears its Earmuffs', () => {
+    // The wiki's head list holds two helmets, neither of which that bank has.
+    const banshees = task('Banshees');
+    expect(variantNamed(banshees, 'Melee').gear.slots.head.flatMap((cell) => cell.parts[0].tiers[0].alts.map((alt) => alt.ref.wikiName))).toEqual(['Slayer helmet (i)', 'Black mask (i)']);
+
+    const result = setupOf(ofBank('early'), banshees, 'Melee');
+
+    expect(result.slots.head.pick).toMatchObject({ ownedId: EARMUFFS, name: 'Earmuffs', wikiRow: null, wikiTier: null, rows: null });
+    expect(result.slots.head.reason).toEqual(required('Banshees'));
+    expect(effects(result.slots.head)).toEqual([]);
+    expect(result.blockers).toEqual([]);
+    // On every general table, whatever its class.
+    for (const variant of banshees.variants) {
+      expect(setupOf(ofBank('early'), banshees, variant.label).slots.head.pick.ownedId, variant.label).toBe(EARMUFFS);
+    }
+  });
+
+  it('slayer setup: on a Banshees task the edge bank has a blocker and still a head', () => {
+    // It holds a Black mask (i) and nothing of the row.
+    const result = setupOf(ofBank('edge'), task('Banshees'), 'Melee');
+
+    expect(said(result.blockers)).toEqual(['Needed against Banshees: one of Slayer helmet (i), Slayer helmet, Earmuffs. None was found in your synced bank.']);
+    expect(result.blockers[0]).toMatchObject({ code: 'MISSING_REQUIRED', severity: 'block', provenance: 'RULE' });
+    // The slot is left to the wiki's list: the Black mask (i) of its second row, for its own reason.
+    expect(result.slots.head.pick).toMatchObject({ ownedId: BLACK_MASK_I, wikiRow: 2 });
+    expect(result.slots.head.reason.code).toBe('WIKI_RANK');
+    expect(skips(result.slots.head)).toEqual([['Slayer helmet (i)', 'NOT_FOUND']]);
+    expect(codes(everyReason(result))).not.toContain('REQUIRED');
+  });
+
+  it('slayer setup: on a Trolls task nothing is required and the mid bank wears the Slayer helmet (i) as the wiki\'s first choice', () => {
+    const trolls = task('Trolls');
+    expect(requiredFor(ofBank('mid'), taskCall(trolls, variantNamed(trolls, 'Melee (Mountain trolls)'))).rows).toEqual([]);
+
+    const result = setupOf(ofBank('mid'), trolls, 'Melee (Mountain trolls)');
+
+    expect(result.slots.head.pick).toMatchObject({ ownedId: SLAYER_HELMET_I, wikiRow: 1, wikiTier: 1 });
+    expect(result.slots.head.reason).toEqual(reason('WIKI_TOP'));
+    expect(effects(result.slots.head)).toEqual([HELMET_EFFECT]);
+    expect(result.blockers).toEqual([]);
+    expect(codes(everyReason(result))).not.toContain('REQUIRED');
+  });
+
+  it('slayer setup: off task a Slayer helmet still protects', () => {
+    // The account is on a Kalphite task, and looks at the setup of Banshees.
+    const result = onAnother(ofBank('mid'), task('Banshees'), 'Melee');
+    const { head } = result.slots;
+
+    expect(result.context.onTask).toBe(false);
+    expect(head.pick).toMatchObject({ ownedId: SLAYER_HELMET_I, wikiRow: 1 });
+    expect(head.reason).toEqual(required('Banshees'));
+    // Worn for what it protects from: it gives no bonus off task, and none is claimed.
+    expect(effects(head)).toEqual([]);
+    expect(head.skipped).toEqual([]);
+
+    // On the Trolls page the same helmet is task headgear and nothing else.
+    const trolls = onAnother(ofBank('mid'), task('Trolls'), 'Melee (Mountain trolls)');
+    expect(trolls.slots.head.pick.ownedId).not.toBe(SLAYER_HELMET_I);
+    expect(trolls.slots.head.skipped[0]).toMatchObject({ ref: { wikiName: 'Slayer helmet (i)' } });
+    expect(said([trolls.slots.head.skipped[0].reason])).toEqual(['Slayer helmet (i): only works on a matching Slayer task. Your task is Kalphite.']);
+  });
+
+  it('slayer setup: a helmet the wiki lists with "(if on a Slayer task)" is locked in all the same', () => {
+    // As the Basilisk Knight's "Melee" table writes it.
+    const knight = slayerCatalogue().activity('monster:basilisk-knight').activity;
+    const written = variantNamed(knight, 'Melee').gear.slots.head[0].parts[0].tiers[0].alts[0];
+    expect(written).toMatchObject({ wikiName: 'Slayer helmet (i)', conditions: [{ t: 'onTask', text: 'if on a Slayer task' }] });
+
+    const banshees = ownTable('Banshees', { head: ['Slayer helmet (i) {if on a Slayer task}', 'Helm of Neitiznot'], weapon: ['Abyssal whip'] });
+    expect(banshees.variants[0]).toMatchObject({ source: 'wiki' });
+    // Read as the same condition, here with the category of the task it stands on.
+    expect(banshees.variants[0].gear.slots.head[0].parts[0].tiers[0].alts[0].conditions).toEqual([{ ...written.conditions[0], category: 'Banshees' }]);
+
+    const offTask = onAnother(ofBank('mid'), banshees, 'Setup 1');
+    expect(offTask.slots.head.pick).toMatchObject({ ownedId: SLAYER_HELMET_I, wikiRow: 1 });
+    expect(offTask.slots.head.reason).toEqual(required('Banshees'));
+    expect(effects(offTask.slots.head)).toEqual([]);
+    // The wiki's own words stay next to the item.
+    expect(said(offTask.slots.head.details)).toEqual(['Wiki note: if on a Slayer task']);
+
+    // On the task: the same pick, with the bonus.
+    const onTask = setupOf(ofBank('mid'), banshees, 'Setup 1');
+    expect(onTask.slots.head.reason).toEqual(required('Banshees'));
+    expect(effects(onTask.slots.head)).toEqual([HELMET_EFFECT]);
+  });
+
+  it('slayer setup: a Basilisks task locks the Mirror shield and passes over two-handed weapons', () => {
+    const basilisks = setupOf(ofBank('mid'), task('Basilisks'), 'Ranged');
+    const { weapon, shield } = basilisks.slots;
+
+    // The general "Ranged" table has no shield list.
+    expect(variantNamed(task('Basilisks'), 'Ranged').gear.slots.shield).toBeUndefined();
+    expect(shield.pick).toMatchObject({ ownedId: MIRROR_SHIELD, wikiRow: null });
+    expect(shield.reason).toEqual(required('Basilisks'));
+    // The two listed weapons that bank holds both take two hands.
+    expect(skips(weapon)).toEqual([['Venator bow', 'NOT_FOUND'], ['Toxic blowpipe', 'SKIP_TWO_HANDED'], ['Magic shortbow (i)', 'SKIP_TWO_HANDED']]);
+    expect(weapon.skipped[1].reason).toEqual(reason('SKIP_TWO_HANDED', { item: 'Toxic blowpipe', shield: 'Mirror shield', against: 'Basilisks' }));
+    expect(said([weapon.skipped[1].reason])).toEqual(['Toxic blowpipe: two-handed, and Mirror shield is needed against Basilisks.']);
+    // What is worn is the bank's one-handed ranged weapon, as a fill.
+    expect(weapon.pick).toMatchObject({ ownedId: RUNE_CROSSBOW, wikiRow: null });
+    expect(weapon.reason.code).toBe('FILL_STAT');
+    expect(basilisks.blockers).toEqual([]);
+
+    // Without the row, on the same table: a Rockslugs task asks for nothing that is worn.
+    const rockslugs = setupOf(ofBank('mid'), task('Rockslugs'), 'Ranged');
+    expect(rockslugs.slots.weapon.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE, wikiRow: 2 });
+    expect(rockslugs.slots.shield.pick).toBeNull();
+    expect(rockslugs.slots.shield.reason).toEqual(reason('KEEP_EMPTY', { why: 'twoHanded', weapon: 'Toxic blowpipe' }));
+    expect(codes(everyReason(rockslugs))).not.toContain('SKIP_TWO_HANDED');
+  });
+
+  it('slayer setup: with the shield locked a two-handed weapon that no list names is named under the slot', () => {
+    // The early bank at a Basilisks task: its bows take two hands, and neither is on the list.
+    const { weapon, shield } = setupOf(ofBank('early'), task('Basilisks'), 'Ranged').slots;
+
+    expect(shield.pick.ownedId).toBe(MIRROR_SHIELD);
+    expect(weapon.pick).toMatchObject({ name: 'Iron knife', wikiRow: null });
+    expect(weapon.reason).toMatchObject({ code: 'FILL_STAT', params: { basis: 'index', cls: 'ranged' } });
+    // A slot keeps three passed-over items, and the list names three weapons that were not
+    // found. The last place is kept for the best weapon the shield kept out: without it the
+    // knife would stand there as the strongest ranged weapon of a bank that holds a Magic shortbow.
+    expect(skips(weapon)).toEqual([['Venator bow', 'NOT_FOUND'], ['Toxic blowpipe', 'NOT_FOUND'], ['Magic shortbow', 'SKIP_TWO_HANDED']]);
+    expect(said([weapon.skipped[2].reason])).toEqual(['Magic shortbow: two-handed, and Mirror shield is needed against Basilisks.']);
+
+    // On a table with one listed weapon there is room for both bows, the better one first.
+    const table = ownTable('Basilisks', { weapon: ['Twisted bow'], body: ["Green d'hide body"] });
+    const own = setupOf(ofBank('early'), table, 'Setup 1').slots.weapon;
+    expect(own.pick).toMatchObject({ name: 'Iron knife' });
+    expect(skips(own)).toEqual([['Twisted bow', 'NOT_FOUND'], ['Magic shortbow', 'SKIP_TWO_HANDED'], ['Maple shortbow', 'SKIP_TWO_HANDED']]);
+    expect(said([own.skipped[1].reason])).toEqual(['Magic shortbow: two-handed, and Mirror shield is needed against Basilisks.']);
+  });
+
+  it('slayer setup: the Basilisk Knight\'s own table wears the Mirror shield of its second row, as required', () => {
+    const knight = slayerCatalogue().activity('monster:basilisk-knight').activity;
+    expect(knight.categories).toEqual(['Basilisks']);
+
+    const result = setupOf(ofBank('mid'), knight, 'Melee');
+
+    expect(result.slots.shield.pick).toMatchObject({ ownedId: MIRROR_SHIELD, wikiRow: 2, wikiTier: 1, rows: 2 });
+    expect(result.slots.shield.reason).toEqual(required('Basilisks'));
+    // No head row applies: the helmet of that table is the wiki's first choice, on task.
+    expect(result.slots.head.reason).toEqual(reason('WIKI_TOP'));
+    expect(result.blockers).toEqual([]);
+  });
+
+  it('slayer setup: a locked cape leaves the weapon walk alone', () => {
+    const ctx = holding(withMore('late', TORTUGAN_SHIELD));
+    const gryphons = setupOf(ctx, task('Gryphons'), 'Melee', { monster: 'Dire gryphon' });
+    const rockslugs = setupOf(ctx, task('Rockslugs'), 'Melee');
+
+    expect(gryphons.slots.cape.pick).toMatchObject({ ownedId: TORTUGAN_SHIELD, wikiRow: null });
+    expect(gryphons.slots.cape.reason).toEqual(required('Dire gryphon', 'strong'));
+    expect(said([gryphons.slots.cape.reason])).toEqual(['Strongly recommended against Dire gryphon.']);
+    // The weapon and the shield are those of the same table on a task that locks nothing.
+    expect(gryphons.slots.weapon).toEqual(rockslugs.slots.weapon);
+    expect(gryphons.slots.shield).toEqual(rockslugs.slots.shield);
+    expect(rockslugs.slots.cape.pick).toMatchObject({ ownedId: INFERNAL_CAPE, wikiRow: 1 });
+    expect(codes(everyReason(gryphons))).not.toContain('SKIP_TWO_HANDED');
+
+    // No monster picked: the cape is the walk's, and the note says when the shield is asked for.
+    const open = setupOf(ctx, task('Gryphons'), 'Melee');
+    expect(open.slots.cape).toEqual(rockslugs.slots.cape);
+    expect(said(open.notes)).toContain('If you fight Dire gryphon or Shellbane gryphon: Tortugan shield is recommended.');
+    expect(open.blockers).toEqual([]);
+    // A plain gryphon does not ask for it.
+    expect(setupOf(ctx, task('Gryphons'), 'Melee', { monster: 'Gryphon' }).slots.cape).toEqual(rockslugs.slots.cape);
+  });
+
+  it('slayer setup: a Hydras task wears the Boots of stone of the mid bank; with the elite diary nothing is locked', () => {
+    const hydras = task('Hydras');
+    const result = setupOf(ofBank('mid'), hydras, 'Melee');
+
+    expect(result.slots.feet.pick).toMatchObject({ ownedId: BOOTS_OF_STONE, wikiRow: null });
+    expect(result.slots.feet.reason).toEqual(required(HEAT));
+    expect(said([result.slots.feet.reason])).toEqual([`Required against ${HEAT}.`]);
+    expect(result.blockers).toEqual([]);
+
+    // An account that is known to have the diary wears what the wiki lists: the Dragon boots of row 3.
+    const elite = { diaries: { 'Kourend & Kebos': { easy: true, medium: true, hard: true, elite: true } } };
+    const free = setupOf(ofBank('mid', elite), hydras, 'Melee');
+    expect(free.slots.feet.pick).toMatchObject({ name: 'Dragon boots', wikiRow: 3 });
+    expect(free.slots.feet.reason.code).toBe('WIKI_RANK');
+    expect(free.blockers).toEqual([]);
+    expect(codes(free.notes)).not.toContain('REQUIRED_NOTE');
+    // Also without the boots: nothing is asked of it.
+    expect(setupOf(ofBank('early', elite), hydras, 'Melee').blockers).toEqual([]);
+  });
+
+  it('slayer setup: a Hydras task without the boots says that they are not needed with the elite diary', () => {
+    // The early bank, and no diaries section: whether the diary is done is not known.
+    const result = setupOf(ofBank('early'), task('Hydras'), 'Melee');
+
+    expect(said(result.blockers)).toEqual([`Needed against ${HEAT}: ${BOOTS}. None was found in your synced bank. Not needed with Elite Kourend & Kebos Diary.`]);
+    expect(result.blockers[0].severity).toBe('block');
+    // The feet are filled from the wiki's list as on any task.
+    expect(result.slots.feet.pick).toMatchObject({ name: 'Rune boots', wikiRow: 5 });
+    expect(result.slots.feet.reason.code).toBe('WIKI_RANK');
+  });
+
+  it('slayer setup: a Turoth task with the general melee table wears a leaf-bladed weapon or reports that none was found', () => {
+    const turoth = task('Turoth');
+    // No weapon of that list harms a Turoth.
+    const listed = ['weapon', 'twoHanded'].flatMap((list) => variantNamed(turoth, 'Melee').gear.slots[list] ?? [])
+      .flatMap((cell) => cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts.map((alt) => alt.ref.wikiName))));
+    expect(listed.filter((name) => name.startsWith('Leaf-bladed'))).toEqual([]);
+
+    const sword = setupOf(holding(withMore('mid', LEAF_BLADED_SWORD)), turoth, 'Melee');
+    expect(sword.slots.weapon.pick).toMatchObject({ ownedId: LEAF_BLADED_SWORD, wikiRow: null });
+    expect(sword.slots.weapon.reason).toEqual(required('Turoth'));
+    // The listed weapons are passed over without a word: the row says it once.
+    expect(sword.slots.weapon.skipped).toEqual([]);
+    expect(sword.blockers).toEqual([]);
+    expect(codes(sword.notes)).not.toContain('REQUIRED_NOTE');
+    // The sword takes one hand: the shield of the wiki's list is worn with it.
+    expect(sword.slots.shield.pick).toMatchObject({ ownedId: DRAGON_DEFENDER, wikiRow: 2 });
+
+    // The mid bank has none: the blocker, and the slots as on any task.
+    const none = setupOf(ofBank('mid'), turoth, 'Melee');
+    expect(said(none.blockers)).toEqual(['Needed against Turoth: one of Leaf-bladed battleaxe, Leaf-bladed sword, Leaf-bladed spear. None was found in your synced bank.']);
+    expect(none.slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 3 });
+    expect(none.slots.weapon).toEqual(setupOf(ofBank('mid'), task('Rockslugs'), 'Melee').slots.weapon);
+  });
+
+  it('slayer setup: a Turoth task with the general ranged table wears a weapon it has broad ammunition for', () => {
+    const turoth = task('Turoth');
+    const mid = setupOf(ofBank('mid'), turoth, 'Ranged');
+
+    // The Toxic blowpipe of row 2 is no bow or crossbow, and the Venator bow of row 1 and the
+    // Magic shortbow (i) of row 3 fire arrows, of which that bank has none that are broad: the
+    // three are passed over without a word. The one listed weapon that could fire its Broad
+    // bolts, the Hunters' sunlight crossbow, is not found.
+    expect(mid.slots.weapon.pick).toMatchObject({ ownedId: RUNE_CROSSBOW, wikiRow: null });
+    expect(mid.slots.weapon.reason.code).toBe('FILL_STAT');
+    expect(skips(mid.slots.weapon)).toEqual([["Hunters' sunlight crossbow", 'NOT_FOUND']]);
+    expect(mid.slots.ammo.pick).toMatchObject({ ownedId: BROAD_BOLTS, wikiRow: null });
+    expect(mid.slots.ammo.reason).toEqual(required('Turoth'));
+    expect(said(mid.slots.ammo.warnings)).toEqual(['GearScape has not checked that Rune crossbow can fire Broad bolts.']);
+    expect(mid.blockers).toEqual([]);
+
+    // With broad arrows the bow of the wiki's row 3 is worn, for its wiki reason.
+    const arrows = setupOf(holding(withMore('mid', { id: BROAD_ARROWS, qty: 2000 })), turoth, 'Ranged');
+    expect(arrows.slots.weapon.pick).toMatchObject({ ownedId: MAGIC_SHORTBOW_I, wikiRow: 3 });
+    expect(arrows.slots.weapon.reason.code).toBe('WIKI_RANK');
+    expect(arrows.slots.ammo.pick.ownedId).toBe(BROAD_ARROWS);
+    expect(arrows.slots.ammo.reason).toEqual(required('Turoth'));
+
+    // No broad ammunition: one blocker, and the slots are filled as on any task.
+    const noAmmo = setupOf(holding(without('mid', BROAD_BOLTS)), turoth, 'Ranged');
+    expect(said(noAmmo.blockers)).toEqual(['Needed against Turoth: one of Amethyst broad bolts, Broad bolts, Broad arrows. None was found in your synced bank.']);
+    const anyTask = setupOf(holding(without('mid', BROAD_BOLTS)), task('Rockslugs'), 'Ranged');
+    for (const slot of WORN_SLOTS) expect(noAmmo.slots[slot], slot).toEqual(anyTask.slots[slot]);
+    expect(noAmmo.slots.weapon.pick.ownedId).toBe(TOXIC_BLOWPIPE);
+
+    // Broad arrows and a crossbow alone: the ammunition is there, and nothing fires it.
+    const noBow = setupOf(holding([RUNE_CROSSBOW, { id: BROAD_ARROWS, qty: 2000 }]), turoth, 'Ranged');
+    expect(said(noBow.blockers)).toEqual(['Needed against Turoth: one of Amethyst broad bolts, Broad bolts, Broad arrows. None that can be used was found in your synced bank.']);
+    expect(noBow.slots.ammo.pick).toBeNull();
+  });
+
+  it('slayer setup: Kurask\'s own melee table keeps its wiki reasons', () => {
+    const kurask = task('Kurask');
+    expect(kurask.slayer.tier).toBe('T1');
+
+    const melee = setupOf(holding([LEAF_BLADED_BATTLEAXE, ABYSSAL_WHIP]), kurask, 'Melee');
+    expect(melee.slots.weapon.pick).toMatchObject({ ownedId: LEAF_BLADED_BATTLEAXE, wikiRow: 1 });
+    expect(melee.slots.weapon.reason).toEqual(reason('WIKI_TOP'));
+    expect(melee.blockers).toEqual([]);
+    // A whip is no weapon against a Kurask, though the bank holds one: it is never worn here.
+    expect(setupOf(holding([LEAF_BLADED_SWORD, ABYSSAL_WHIP]), kurask, 'Melee').slots.weapon.pick).toMatchObject({ ownedId: LEAF_BLADED_SWORD, wikiRow: 2 });
+
+    // Its "Range" table lists the broad ammunition itself: the pick has its row there.
+    const range = setupOf(ofBank('mid'), kurask, 'Range');
+    expect(range.slots.weapon.pick).toMatchObject({ ownedId: RUNE_CROSSBOW, wikiRow: 3 });
+    expect(range.slots.weapon.reason.code).toBe('WIKI_RANK');
+    expect(range.slots.ammo.pick).toMatchObject({ ownedId: BROAD_BOLTS, wikiRow: 2 });
+    expect(range.slots.ammo.reason).toEqual(required('Kurask'));
+  });
+
+  it('slayer setup: a Lizardmen task names the Shayzien set only as "if you fight"', () => {
+    const lizardmen = task('Lizardmen');
+    const set = Object.values(SHAYZIEN);
+    const wanted = `all of ${SHAYZIEN_NAMES.join(', ')}`;
+
+    // No monster picked: nothing is locked, complete set or not.
+    const open = setupOf(holding(withMore('mid', ...set)), lizardmen, 'Melee');
+    expect(open.notes[0]).toEqual(reason('REQUIRED_NOTE', { against: 'Lizardman shaman', anyOf: SHAYZIEN_NAMES, strength: 'recommended', conditional: true, all: true }));
+    expect(said([open.notes[0]])).toEqual([`If you fight Lizardman shaman: ${wanted} are recommended.`]);
+    expect(open.blockers).toEqual([]);
+    expect(codes(everyReason(open))).not.toContain('REQUIRED');
+    for (const slot of Object.keys(SHAYZIEN)) expect(conditionIndex().setOf(open.slots[slot].pick.ownedId), slot).toBeNull();
+
+    // The shaman picked and the set complete: the general table names no piece, so the five
+    // slots are the row's.
+    const worn = setupOf(holding(withMore('mid', ...set)), lizardmen, 'Melee', { monster: 'Lizardman shaman' });
+    for (const [slot, id] of Object.entries(SHAYZIEN)) {
+      expect(worn.slots[slot].pick, slot).toMatchObject({ ownedId: id, wikiRow: null });
+      expect(worn.slots[slot].reason, slot).toEqual(required('Lizardman shaman', 'recommended'));
+    }
+    expect(said([worn.slots.head.reason])).toEqual(['Recommended against Lizardman shaman.']);
+    expect(worn.blockers).toEqual([]);
+    expect(codes(worn.notes)).not.toContain('REQUIRED_NOTE');
+    // The slots the set has no piece for are picked as on any task.
+    expect(worn.slots.weapon).toEqual(open.slots.weapon);
+
+    // The edge bank holds three of the five: a warning, and no piece is worn.
+    const three = setupOf(ofBank('edge'), lizardmen, 'Melee', { monster: 'Lizardman shaman' });
+    expect(said(three.blockers)).toEqual([`Recommended against Lizardman shaman: ${wanted}. Not all of them were found in your synced bank.`]);
+    expect(three.blockers[0].severity).toBe('warn');
+    expect(codes(everyReason(three))).not.toContain('REQUIRED');
+    for (const slot of WORN_SLOTS) expect(set, slot).not.toContain(three.slots[slot].pick?.ownedId);
+  });
+
+  it('slayer setup: on a Blue dragons task the mid bank wears its Anti-dragon shield', () => {
+    const result = setupOf(ofBank('mid'), task('Blue Dragons'), 'Melee');
+    const { shield } = result.slots;
+
+    // The Dragonfire shield of the list's third row is not in that bank; its Dragon defender of
+    // row 2 is, and is not worn.
+    expect(shield.pick).toMatchObject({ ownedId: ANTI_DRAGON_SHIELD, name: 'Anti-dragon shield', wikiRow: null });
+    expect(shield.reason).toEqual(required('dragonfire', 'recommended'));
+    expect(said([shield.reason])).toEqual(['Recommended against dragonfire.']);
+    expect(WORN_SLOTS.map((slot) => result.slots[slot].pick?.ownedId)).not.toContain(DRAGON_DEFENDER);
+    expect(result.blockers).toEqual([]);
+    // The whip of row 3 takes one hand and is worn as on any task.
+    expect(result.slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 3 });
+  });
+
+  it('slayer setup: with dragonfire immunity in the bank a dragon task keeps the wiki\'s shield', () => {
+    const result = setupOf(ofBank('late'), task('Blue Dragons'), 'Melee');
+
+    expect(result.slots.shield.pick).toMatchObject({ ownedId: AVERNIC_DEFENDER, wikiRow: 1 });
+    expect(result.slots.shield.reason).toEqual(reason('WIKI_TOP'));
+    expect(result.blockers).toEqual([]);
+    expect(codes(everyReason(result))).not.toContain('REQUIRED');
+  });
+
+  it('slayer setup: an antifire potion without a shield blocks nothing, and nothing of either way is one warning', () => {
+    const dragons = task('Blue Dragons');
+    const potionOnly = setupOf(holding([{ id: EXTENDED_ANTIFIRE_4, qty: 4 }, ABYSSAL_WHIP, DRAGON_DEFENDER]), dragons, 'Melee');
+
+    expect(potionOnly.blockers).toEqual([]);
+    // The shield slot is the walk's.
+    expect(potionOnly.slots.shield.pick).toMatchObject({ ownedId: DRAGON_DEFENDER, wikiRow: 2 });
+    expect(potionOnly.slots.shield.reason.code).toBe('WIKI_RANK');
+
+    const edge = setupOf(ofBank('edge'), dragons, 'Melee');
+    expect(said(edge.blockers)).toEqual([`Recommended against dragonfire: ${DRAGONFIRE}. None was found in your synced bank.`]);
+    expect(edge.blockers[0].severity).toBe('warn');
+    expect(codes(everyReason(edge))).not.toContain('REQUIRED');
+  });
+
+  it('boss setup: Vorkath\'s "Melee" table locks the Anti-dragon shield of the mid bank and keeps the Avernic defender of the late bank', () => {
+    const vorkath = slayerBoss('vorkath').activity;
+    expect(vorkath.categories).toEqual(['Blue Dragons', 'Zombies']);
+    // Its shield list ranks a defender first and names no Anti-dragon shield.
+    expect(variantNamed(vorkath, 'Melee').gear.slots.shield.map((cell) => cell.parts[0].tiers[0].alts.map((alt) => alt.ref.wikiName))).toEqual([
+      ['Avernic defender'], ['Dragonfire shield', 'Dragon defender'],
+    ]);
+
+    const mid = setupOf(ofBank('mid'), vorkath, 'Melee');
+    expect(mid.slots.shield.pick).toMatchObject({ ownedId: ANTI_DRAGON_SHIELD, wikiRow: null });
+    expect(mid.slots.shield.reason).toEqual(required('dragonfire', 'recommended'));
+    expect(mid.blockers).toEqual([]);
+    // On "Ranged" the shield stands in the wiki's own list, and is worn with its row there.
+    const ranged = setupOf(ofBank('mid'), vorkath, 'Ranged');
+    expect(ranged.slots.shield.pick).toMatchObject({ ownedId: ANTI_DRAGON_SHIELD, wikiRow: 2 });
+    expect(ranged.slots.shield.reason).toEqual(required('dragonfire', 'recommended'));
+
+    const late = setupOf(ofBank('late'), vorkath, 'Melee');
+    expect(late.slots.shield.pick).toMatchObject({ ownedId: AVERNIC_DEFENDER, wikiRow: 1 });
+    expect(late.slots.shield.reason).toEqual(reason('WIKI_TOP'));
+    expect(late.blockers).toEqual([]);
+  });
+
+  it('boss setup: the Alchemical Hydra locks the feet', () => {
+    const hydra = slayerBoss('alchemical-hydra').activity;
+
+    for (const label of ['Ranged', 'Melee']) {
+      const mid = setupOf(ofBank('mid'), hydra, label);
+      expect(mid.slots.feet.pick, label).toMatchObject({ ownedId: BOOTS_OF_STONE, wikiRow: null });
+      expect(mid.slots.feet.reason, label).toEqual(required(HEAT));
+      expect(mid.blockers, label).toEqual([]);
+
+      const early = setupOf(ofBank('early'), hydra, label);
+      expect(said(early.blockers), label).toEqual([`Needed against ${HEAT}: ${BOOTS}. None was found in your synced bank. Not needed with Elite Kourend & Kebos Diary.`]);
+      expect(early.slots.feet.reason.code, label).not.toBe('REQUIRED');
+    }
+    // Off task the boots are needed all the same.
+    expect(setupOf(ofBank('mid'), hydra, 'Ranged', { onTask: false }).slots.feet.reason).toEqual(required(HEAT));
+  });
+
+  // Every variant of every Slayer fixture activity for one bank, on task: what the summary of
+  // a variant says against the setup behind it. → { tables, locked, missing, picks: [string],
+  // blockers: [string] }: how many gear tables were compared, how many slots hold an item for
+  // its row, how many rows the summaries report as missing, and one line per disagreement.
+  // Built once per bank; the tests below read it.
+  const runs = new Map();
+  function agreement(bankName) {
+    if (runs.has(bankName)) return runs.get(bankName);
+    const ctx = ofBank(bankName);
+    const run = { tables: 0, locked: 0, missing: 0, picks: [], blockers: [] };
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    for (const activity of slayerFixtureActivities()) {
+      const base = taskCall(activity, null);
+      const summaries = summariseVariants(ctx, base);
+      if (!same(summaries.map((summary) => summary.id), activity.variants.map((variant) => variant.id))) run.blockers.push(`${activity.id}: the summaries are not those of its variants`);
+      for (const variant of activity.variants) {
+        const where = `${activity.id}, ${variant.id}`;
+        const call = { ...base, variant, summaries };
+        const summary = summaries.find((each) => each.id === variant.id);
+        const result = buildSetup(ctx, call, 'bank');
+        // What is missing: the same reasons, in both modes.
+        if (!same(result.blockers, summary.missingRequired)) run.blockers.push(`${where}, bank`);
+        if (!same(buildSetup(ctx, call, 'recommended').blockers, summary.missingRequired)) run.blockers.push(`${where}, recommended`);
+        run.missing += summary.missingRequired.length;
+        if (variant.kind !== 'table') continue;
+
+        // The walk of a summary is the walk of the setup without its explanations.
+        const { slots } = result;
+        const walked = selectSlots(ctx, call, { explain: false });
+        const picked = (from) => WORN_SLOTS.map((slot) => [from[slot].pick?.ownedId ?? null, from[slot].reason.code]);
+        if (!same(picked(walked.slots), picked(slots))) run.picks.push(`${where}: the walk without explanations picks other items`);
+        // And what the summary says of it is what the setup holds.
+        const weapon = slots.weapon.pick;
+        if (!same(summary.weapon, weapon === null ? null : { name: weapon.name, wikiRow: weapon.wikiRow })) run.picks.push(`${where}: the summary names another weapon`);
+        const covered = coverageOf(Object.fromEntries(WORN_SLOTS.map((slot) => [slot, slots[slot].pick])), Object.keys(variant.gear.slots), walked.twoHanded);
+        if (!same({ coverage: summary.coverage, filled: summary.filled, listed: summary.listed }, covered)) run.picks.push(`${where}: the summary counts other slots`);
+        run.tables += 1;
+        run.locked += WORN_SLOTS.filter((slot) => slots[slot].reason.code === 'REQUIRED').length;
+      }
+    }
+    runs.set(bankName, run);
+    return run;
+  }
+
+  for (const bankName of BANKS) {
+    it(`summariseVariants and buildSetup pick the same items for every Slayer fixture activity (${bankName} bank)`, () => {
+      const run = agreement(bankName);
+
+      expect(run.picks).toEqual([]);
+      // 117 tasks, of which 115 have the five general tables, Trolls five tables of its own and
+      // Kurask three; the Basilisk Knight three; Vorkath, the Alchemical Hydra and the Grotesque
+      // Guardians two each (their other variants are example loadouts).
+      // 115 * 5 + 5 + 3 + 3 + 2 + 2 + 2 = 592 tables.
+      expect(run.tables).toBe(592);
+    });
+  }
+
+  it('summariseVariants and buildSetup pick the same items: the slots that hold an item for its row', () => {
+    // Per bank, by the rows:
+    //   dragonfire (row 28): 7 categories * 5 tables + Vorkath's 2, for the early and the mid bank   37 each
+    //   Banshees: the Earmuffs of the early bank, the helmet of the mid and the late bank            5 each
+    //   Wall Beasts: the Spiny helmet of the early bank, the helmet of the mid and the late bank     5 each
+    //   Aberrant Spectres, Dust Devils, Smoke Devils: the helmet of the mid and the late bank       15 each
+    //   Basilisks: the Mirror shield of the early and the mid bank, 5 tables and the Knight's 3      8 each
+    //   Cockatrice: the same shield                                                                  5 each
+    //   Hydras and Drakes: the Boots of stone of the mid bank, and on the Alchemical Hydra's 2      12
+    //   Skeletal Wyverns and Fossil Island Wyverns: the Dragonfire ward of the late bank            10
+    //   Turoth (2 ranged tables) and Kurask (1): the Broad bolts of the mid bank                     3
+    expect(Object.fromEntries(BANKS.map((bankName) => [bankName, agreement(bankName).locked]))).toEqual({
+      early: 37 + 5 + 5 + 8 + 5,
+      mid: 37 + 5 + 5 + 15 + 8 + 5 + 12 + 3,
+      late: 5 + 5 + 15 + 10,
+      edge: 0,
+    });
+  });
+
+  it('summariseVariants and buildSetup agree on what is missing', () => {
+    for (const bankName of BANKS) expect(agreement(bankName).blockers, bankName).toEqual([]);
+    // Not vacuous: the banks miss much of what the tasks ask for, the edge bank most.
+    const missing = Object.fromEntries(BANKS.map((bankName) => [bankName, agreement(bankName).missing]));
+    for (const bankName of BANKS) expect(missing[bankName], bankName).toBeGreaterThan(50);
+    expect(missing.edge).toBeGreaterThan(missing.mid);
+
+    // While the bank is unknown no summary calls anything missing.
+    const unknown = contextFor(accountWith({}));
+    for (const activity of slayerFixtureActivities()) {
+      expect(summariseVariants(unknown, taskCall(activity, null)).flatMap((summary) => summary.missingRequired), activity.id).toEqual([]);
+    }
+  });
+});

@@ -1172,6 +1172,12 @@ export function validateSlayerRequired(table, {
       for (const slot of first.slots.filter((one) => second.slots.includes(one))) {
         problems.push(`rows ${first.id} and ${second.id}: both lock ${slot === 'set' ? 'a set' : `the ${slot} slot`} for ${shared}`);
       }
+      // A locked shield leaves no hand for a two-handed weapon, and a weapon row may ask for
+      // one (a Leaf-bladed spear): the two together could ask for a setup that cannot be worn.
+      const asks = (row, slot) => row.slots.includes(slot);
+      if ((asks(first, 'weapon') && asks(second, 'shield')) || (asks(first, 'shield') && asks(second, 'weapon'))) {
+        problems.push(`rows ${first.id} and ${second.id}: a weapon row and a row that can lock the shield for ${shared}`);
+      }
     }
   });
 

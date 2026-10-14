@@ -27,8 +27,10 @@ import {
   pageEntry,
   parsedPage,
   setupFor,
+  slayerEntry,
   syntheticActivity,
   syntheticPage,
+  taskCall,
   variantNamed,
 } from './data.js';
 
@@ -643,6 +645,173 @@ describe('buildSetup', () => {
   });
 });
 
+// What a Slayer task asks of a setup (amendment 11.5), as the setup shows it: a blocker for
+// what was not found, a note for what is asked for where no slot says it. The slots themselves
+// are in slayerSetup.test.js.
+describe('buildSetup: the rows of required items', () => {
+  const INFERNAL_CAPE = 21295;
+  const TORTUGAN_SHIELD = 31398;
+  const WITCHWOOD_ICON = 8923;
+  const BANSHEES = 'Needed against Banshees: one of Slayer helmet (i), Slayer helmet, Earmuffs.';
+  const DRAGONFIRE = 'Recommended against dragonfire: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield, dragonfire immunity, an antifire potion.';
+
+  const task = (category) => slayerEntry(category).activity;
+  // The setup of one table of a task, for an account on that task; sound by the app's own check.
+  const of = (account, anActivity, label, { mode = 'bank', ...options } = {}) => {
+    const ctx = contextFor(account);
+    const call = taskCall(anActivity, variantNamed(anActivity, label), options);
+    const result = buildSetup(ctx, call, mode);
+    expect(checkSetup(result, ctx, call), `${anActivity.id}, ${label}, ${mode}`).toEqual([]);
+    return result;
+  };
+  const notesAbout = (result) => sentences(result.notes.filter((entry) => entry.code === 'REQUIRED_NOTE'));
+  // The strategy page of the Shellbane gryphon, written by hand: the cape list of the wiki's own table.
+  const gryphon = (cape) => buildActivity({
+    id: 'monster:shellbane-gryphon',
+    kind: 'monster',
+    title: 'Shellbane gryphon',
+    pages: [{ page: syntheticPage({ cape, weapon: ['Abyssal whip'] }), role: 'strategy' }],
+    monsters: [{ name: 'Shellbane gryphon', version: '', page: 'Shellbane gryphon' }],
+    categories: ['Gryphons'],
+    slayer: null,
+  }, activityEnv());
+
+  it('buildSetup: Recommended names what is needed where bank mode would lock a slot', () => {
+    // Recommended picks nothing, so no slot carries the reason: the note does.
+    const wiki = of(ofBank('early'), task('Banshees'), 'Melee', { mode: 'recommended' });
+    expect(wiki.notes[0]).toEqual(reason('REQUIRED_NOTE', { against: 'Banshees', anyOf: ['Slayer helmet (i)', 'Slayer helmet', 'Earmuffs'], strength: 'required', conditional: false }));
+    expect(notesAbout(wiki)).toEqual([BANSHEES]);
+    expect(wiki.blockers).toEqual([]);
+    // In bank mode the head slot says it, and the note is not repeated.
+    const worn = of(ofBank('early'), task('Banshees'), 'Melee');
+    expect(notesAbout(worn)).toEqual([]);
+    expect(worn.slots.head.reason).toEqual(reason('REQUIRED', { against: 'Banshees', strength: 'required' }));
+
+    // The edge bank holds nothing of the row: the blocker instead, in both modes.
+    for (const mode of ['bank', 'recommended']) {
+      const edge = of(ofBank('edge'), task('Banshees'), 'Melee', { mode });
+      expect(sentences(edge.blockers), mode).toEqual([`${BANSHEES} None was found in your synced bank.`]);
+      expect(notesAbout(edge), mode).toEqual([]);
+    }
+
+    // A weapon row and the set row are said the same way, before every other note.
+    const turoth = of(ofBank('mid'), task('Turoth'), 'Ranged', { mode: 'recommended' });
+    expect(codes(turoth.notes).slice(0, 2)).toEqual(['REQUIRED_NOTE', 'ON_TASK']);
+    expect(notesAbout(turoth)).toEqual(['Needed against Turoth: one of Amethyst broad bolts, Broad bolts, Broad arrows.']);
+    expect(notesAbout(of(ofBank('mid'), task('Turoth'), 'Ranged'))).toEqual([]);
+    const set = [13379, 13381, 13380, 13378, 13377];
+    const shaman = of(holding(set), task('Lizardmen'), 'Melee', { mode: 'recommended', monster: 'Lizardman shaman' });
+    expect(notesAbout(shaman)).toEqual([
+      'Recommended against Lizardman shaman: all of Shayzien helm (5), Shayzien body (5), Shayzien greaves (5), Shayzien boots (5), Shayzien gloves (5).',
+    ]);
+
+    // The row with two ways: the note stands here while no potion was found to carry it. The
+    // early bank has the shield alone; the mid and the late bank hold a potion.
+    expect(notesAbout(of(ofBank('early'), task('Blue Dragons'), 'Melee', { mode: 'recommended' }))).toEqual([DRAGONFIRE]);
+    expect(notesAbout(of(ofBank('mid'), task('Blue Dragons'), 'Melee', { mode: 'recommended' }))).toEqual([]);
+    expect(notesAbout(of(ofBank('late'), task('Blue Dragons'), 'Melee', { mode: 'recommended' }))).toEqual([]);
+    // Something to carry is no note: its line says it (and a blocker, when it was not found).
+    expect(notesAbout(of(ofBank('early'), task('Rockslugs'), 'Melee', { mode: 'recommended' }))).toEqual([]);
+  });
+
+  it("buildSetup: a row that leaves its slot to the wiki's list says what it recommends when the wiki's pick is another item", () => {
+    // The wiki's own table ranks the Tortugan shield third among the capes: its order decides.
+    const table = gryphon(['Infernal cape', 'Fire cape', 'Tortugan shield']);
+    const built = (held, anActivity = table) => {
+      const ctx = contextFor(holding(held));
+      const call = callFor(anActivity, anActivity.variants[0], { onTask: true, taskName: 'Shellbane gryphon' });
+      const result = buildSetup(ctx, call, 'bank');
+      expect(checkSetup(result, ctx, call)).toEqual([]);
+      return result;
+    };
+
+    const both = built([INFERNAL_CAPE, TORTUGAN_SHIELD, ABYSSAL_WHIP]);
+    expect(both.slots.cape.pick).toMatchObject({ ownedId: INFERNAL_CAPE, wikiRow: 1 });
+    expect(both.slots.cape.reason).toEqual(reason('WIKI_TOP'));
+    expect(notesAbout(both)).toEqual(['Recommended against Shellbane gryphon: Tortugan shield.']);
+    expect(both.notes[0].code).toBe('REQUIRED_NOTE');
+    expect(both.blockers).toEqual([]);
+
+    // The shield alone: the wiki's list wears it, for its place there, and nothing more is said.
+    const alone = built([TORTUGAN_SHIELD, ABYSSAL_WHIP]);
+    expect(alone.slots.cape.pick).toMatchObject({ ownedId: TORTUGAN_SHIELD, wikiRow: 3 });
+    expect(sentences([alone.slots.cape.reason])).toEqual(['Wiki choice 3 of 3 for this slot. Not found in your synced bank: Infernal cape, Fire cape.']);
+    expect(notesAbout(alone)).toEqual([]);
+    expect(alone.blockers).toEqual([]);
+
+    // A table that does not rank the shield: the row has the slot, and the slot says why.
+    const locked = built([INFERNAL_CAPE, TORTUGAN_SHIELD, ABYSSAL_WHIP], gryphon(['Infernal cape', 'Fire cape']));
+    expect(locked.slots.cape.pick).toMatchObject({ ownedId: TORTUGAN_SHIELD, wikiRow: null });
+    expect(sentences([locked.slots.cape.reason])).toEqual(['Strongly recommended against Shellbane gryphon.']);
+    expect(notesAbout(locked)).toEqual([]);
+  });
+
+  it('buildSetup: a row that waits for its monster is a note in both modes, and never a blocker', () => {
+    const gryphons = task('Gryphons');
+    const waiting = 'If you fight Dire gryphon or Shellbane gryphon: Tortugan shield is recommended.';
+
+    for (const mode of ['bank', 'recommended']) {
+      // Found or not: the row may not count, so nothing is locked and nothing is missing.
+      for (const account of [ofBank('late'), holding([TORTUGAN_SHIELD, ABYSSAL_WHIP]), accountWith({})]) {
+        const result = of(account, gryphons, 'Melee', { mode });
+        expect(notesAbout(result), mode).toEqual([waiting]);
+        expect(codes(result.blockers), mode).not.toContain('MISSING_REQUIRED');
+      }
+      // Picked and not found: the row counts, and is a warning.
+      const picked = of(ofBank('late'), gryphons, 'Melee', { mode, monster: 'Shellbane gryphon' });
+      expect(sentences(picked.blockers), mode).toEqual(['Recommended against Shellbane gryphon: Tortugan shield. It was not found in your synced bank.']);
+      expect(picked.blockers[0].severity).toBe('warn');
+      expect(notesAbout(picked), mode).toEqual([]);
+    }
+  });
+
+  it('buildSetup: with an unknown bank nothing is called missing', () => {
+    // No bank section; the inventory is synced and holds the Earmuffs, which decides nothing.
+    for (const account of [accountWith({}), accountWith({ inventory: [{ id: 4166, qty: 1 }] })]) {
+      const bankMode = of(account, task('Banshees'), 'Melee');
+      expect(bankMode.blockers).toEqual([reason('BANK_UNKNOWN')]);
+      expect(bankMode.slots).toEqual({});
+      // What is asked for is still said.
+      expect(notesAbout(bankMode)).toEqual([BANSHEES]);
+
+      const wiki = of(account, task('Banshees'), 'Melee', { mode: 'recommended' });
+      expect(wiki.blockers).toEqual([]);
+      expect(notesAbout(wiki)).toEqual([BANSHEES]);
+      expect(codes(wiki.notes)).toContain('BANK_UNKNOWN');
+
+      for (const mode of ['bank', 'recommended']) {
+        // Every kind of row: none is a blocker.
+        for (const category of ['Blue Dragons', 'Hydras', 'Turoth', 'Rockslugs', 'Cave Horrors', 'Gargoyles', 'Skeletal Wyverns']) {
+          const result = of(account, task(category), 'Melee', { mode });
+          expect(codes(result.blockers), `${category}, ${mode}`).toEqual(mode === 'bank' ? ['BANK_UNKNOWN'] : []);
+        }
+        expect(notesAbout(of(account, task('Blue Dragons'), 'Melee', { mode })), mode).toEqual([DRAGONFIRE]);
+        expect(notesAbout(of(account, task('Turoth'), 'Melee', { mode })), mode).toEqual(['Needed against Turoth: one of Leaf-bladed battleaxe, Leaf-bladed sword, Leaf-bladed spear.']);
+        // Something to carry has no note of its own, known bank or not.
+        expect(notesAbout(of(account, task('Rockslugs'), 'Melee', { mode })), mode).toEqual([]);
+      }
+    }
+  });
+
+  it('buildSetup: an example loadout picks nothing, so it says what is needed as a note', () => {
+    // The task page of Cave Horrors has example loadouts and no gear table.
+    const horrors = task('Cave Horrors');
+    const example = horrors.variants.find((variant) => variant.kind === 'example');
+    expect(example.label).toBe('Prayer Melee');
+
+    for (const mode of ['bank', 'recommended']) {
+      const withIcon = of(holding([WITCHWOOD_ICON]), horrors, example.label, { mode });
+      expect(withIcon.slots, mode).toEqual({});
+      expect(notesAbout(withIcon), mode).toEqual(['Recommended against Cave Horrors: Witchwood icon.']);
+      expect(withIcon.blockers, mode).toEqual([]);
+
+      const noIcon = of(ofBank('mid'), horrors, example.label, { mode });
+      expect(sentences(noIcon.blockers), mode).toEqual(['Recommended against Cave Horrors: Witchwood icon. It was not found in your synced bank.']);
+      expect(notesAbout(noIcon), mode).toEqual([]);
+    }
+  });
+});
+
 describe('summariseVariants', () => {
   it('summarises every variant in wiki order', () => {
     const zulrah = activity('Zulrah/Strategies');
@@ -654,8 +823,10 @@ describe('summariseVariants', () => {
     ]);
     const [, ranged, , diary, example] = summaries;
     expect(Object.keys(ranged)).toEqual([
-      'id', 'page', 'kind', 'label', 'tabLabel', 'style', 'special', 'partial', 'requires', 'coverage', 'filled', 'listed', 'weapon', 'isDefault',
+      'id', 'page', 'kind', 'label', 'tabLabel', 'style', 'special', 'partial', 'requires', 'missingRequired', 'coverage', 'filled', 'listed', 'weapon', 'isDefault',
     ]);
+    // No row of required items applies to Zulrah: nothing is asked for, so nothing is missing.
+    expect(summaries.map((summary) => summary.missingRequired)).toEqual(summaries.map(() => []));
     // Every tab of the page lists a whole setup.
     expect(summaries.map((summary) => summary.partial)).toEqual(summaries.map(() => false));
     expect(ranged).toMatchObject({

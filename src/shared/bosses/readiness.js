@@ -132,8 +132,11 @@ function listedWeapons(variant) {
 // sentence is true, and none is given; and none where the table lists no weapon at all.
 // The gear of a skilling boss is not judged: its tables list tools and outfits, of which the
 // catalogue's sentences about a weapon, food and prayer say nothing true.
-// → { gear, ok: Reason|null, supplies: [Reason] } | null without a known bank or a gear table,
-// and for a skilling boss.
+// What a Slayer task of the boss asks for and was not found (the rows of required items,
+// amendment 11.5) is read from the summary of the same variant, so the list and the setup
+// behind it name the same items.
+// → { gear, ok: Reason|null, missingRequired: [Reason], supplies: [Reason] } | null without a
+// known bank or a gear table, and for a skilling boss.
 function gearOf(entry, ctx, call, summaries) {
   const { activity } = entry;
   if (ctx.ownership.bankKnown !== true || !isObject(activity) || activity.skilling === true) return null;
@@ -172,6 +175,7 @@ function gearOf(entry, ctx, call, summaries) {
     ok: fromWiki
       ? reason('GEAR_OK', { filled: summary.filled, listed: summary.listed, weapon: summary.weapon.name, row: summary.weapon.wikiRow })
       : null,
+    missingRequired: listOf(summary.missingRequired),
     supplies: supplyGaps(ctx, { ...call, variant }),
   };
 }
@@ -235,7 +239,9 @@ export function buildReadiness(entry, ctx, call, summaries) {
     ...(ca !== null && ca.done > 0 ? [reason('CA_PROGRESS', ca)] : []),
   ];
   const blockers = having('unmet');
-  const cautions = [...short, ...(judged?.gear.gaps ?? []), ...(judged?.supplies ?? [])];
+  // A required item that was not found is something to mind, not a lock: the boss can be
+  // tried, and the setup says what is missing. It blocks in the setup alone.
+  const cautions = [...short, ...(judged?.gear.gaps ?? []), ...(judged?.missingRequired ?? []), ...(judged?.supplies ?? [])];
   // The requirements first: they lead to the state `unknown`, an unknown bank does not.
   const unknowns = [
     ...(Array.isArray(entry.hard) ? having('unknown') : [reason('REQ_UNKNOWN', { text: ALL_REQUIREMENTS })]),

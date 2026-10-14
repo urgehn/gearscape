@@ -49,6 +49,13 @@ function byMode(bank, recommended) {
 // A word that follows a count, in the form the count asks for: "1 slot", "11 slots".
 const counted = (count, one, many) => (count === 1 ? one : many);
 
+// A sentence that is refused for some parameters. `refused` names the parameter that is at
+// fault, or null when the parameters have a sentence, which `sentence` then gives.
+function refusing(refused, sentence) {
+  const choose = (params) => (refused(params) === null ? sentence(params) : null);
+  return Object.assign(choose, { selector: refused });
+}
+
 const NOT_ON_LIST = "Not on the wiki's list for this setup.";
 const NO_WEAPON_LIST = 'The wiki lists no weapon for this setup.';
 // How the sentence of a weapon fill begins: a table without any weapon list has no list the
@@ -56,6 +63,38 @@ const NO_WEAPON_LIST = 'The wiki lists no weapon for this setup.';
 const unlisted = (params) => (params.noList === true ? NO_WEAPON_LIST : NOT_ON_LIST);
 const NONE_FOUND = 'None was found in your synced bank.';
 const ON_SPECIAL_LIST = "On the wiki's special-attack list for this setup.";
+
+// What a row of the required-items table asks for (amendment 11.5), as the two reasons about
+// it word it. `strength` chooses "needed" or "recommended". `anyOf` holds the names of the
+// row's entries: one of them meets the row, so several are "one of" them; with `all` (a set)
+// every one is asked for.
+const STRENGTHS = ['required', 'strong', 'recommended'];
+const several = (params) => [params.anyOf].flat().length > 1;
+const asked = (params) => (params.all === true ? 'all of {anyOf}' : several(params) ? 'one of {anyOf}' : '{anyOf}');
+const needed = (params) => `${params.strength === 'required' ? 'Needed' : 'Recommended'} against {against}: ${asked(params)}.`;
+const noStrength = (params) => (STRENGTHS.includes(params.strength) ? null : 'strength');
+
+// What is asked for where nothing is missing: as a statement, or for a row that only counts
+// against some of the monsters, or in one place, as a condition ("If you fight …").
+const requiredNote = refusing(
+  (params) => noStrength(params) ?? (typeof params.conditional === 'boolean' ? null : 'conditional'),
+  (params) => (params.conditional
+    ? `If you fight {against}: ${asked(params)} ${params.all === true ? 'are' : 'is'} ${params.strength === 'required' ? 'needed' : 'recommended'}.`
+    : needed(params)),
+);
+
+// What is asked for and was not found. `held`: copies are in the bank and none can be used
+// (broken, marked, or ammunition without a weapon that fires it), which is said of copies and
+// not of the pieces of a set. `unless` names what frees an account from the row.
+const missingRequired = refusing(
+  (params) => noStrength(params) ?? (params.held === true && params.all === true ? 'held' : null),
+  (params) => {
+    const found = params.held === true ? 'None that can be used was found in your synced bank.'
+      : params.all === true ? 'Not all of them were found in your synced bank.'
+        : several(params) ? NONE_FOUND : 'It was not found in your synced bank.';
+    return `${needed(params)} ${found}${has(params.unless) ? ' Not needed with {unless}.' : ''}`;
+  },
+);
 
 // code: [provenance, severity, required parameters, optional parameters, sentence].
 // The sentences are those of the amendment, word for word. A sentence is text with {placeholders},
@@ -184,11 +223,9 @@ const CATALOGUE = {
     : 'Bank data: {source}, {at} old.')],
   BANK_UNKNOWN: ['ACCOUNT', 'block', '', '', 'Your bank is not known. Open your bank once in RuneLite.'],
   // Blocks only for the strength "required"; see severityOf().
-  MISSING_REQUIRED: ['RULE', 'block', 'against anyOf strength', '', by('strength', {
-    required: `Needed against {against}: one of {anyOf}. ${NONE_FOUND}`,
-    strong: `Recommended against {against}: one of {anyOf}. ${NONE_FOUND}`,
-    recommended: `Recommended against {against}: one of {anyOf}. ${NONE_FOUND}`,
-  })],
+  MISSING_REQUIRED: ['RULE', 'block', 'against anyOf strength', 'unless all held', missingRequired],
+  // The same row where nothing of it is missing, or where it is not known to apply.
+  REQUIRED_NOTE: ['RULE', 'info', 'against anyOf strength conditional', 'all', requiredNote],
   DOES_NOT_STACK: ['RULE', 'info', 'a b', '', '{a} and {b} do not stack. Only one of the two bonuses applies.'],
   TASK_ATTRIBUTE: ['WIKI', 'info', 'attr', '', 'Every monster on this task is {attr}.'],
   WILDERNESS_TASK: ['ACCOUNT', 'warn', 'master', '', '{master} assigned this task, so it must be done in the Wilderness.'],
@@ -345,7 +382,8 @@ function* faults(code, params) {
   }
   const template = templateOf(code, params);
   if (template === null) {
-    const { selector } = sentence;
+    // The parameter no sentence fits: named by the sentence, or worked out from the parameters.
+    const selector = typeof sentence.selector === 'function' ? sentence.selector(params) : sentence.selector;
     // A selector that is missing altogether was reported above.
     if (has(params[selector])) {
       yield [RangeError, `${code}: no sentence for ${selector} ${JSON.stringify(params[selector])}`];

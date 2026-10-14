@@ -7,13 +7,20 @@
 // once without any set and once more for each set that could be worn; a set is kept when the
 // wiki's lists are covered better with it. Nothing here writes a sentence: every fact is a
 // Reason of the catalogue.
+//
+// What a Slayer task asks of a setup comes first (step 3 of 8.3, amendment 11.5): a slot that a
+// row of the required-items table locks holds the row's item whatever the lists rank above
+// it, a weapon row leaves only its own weapons in the weapon slot, and a locked shield leaves
+// no two-handed weapon there. requiredFor() says which rows apply and what was found of each;
+// the walk acts on that answer and reports nothing as missing itself.
 
 import { evaluateCondition, setStatus } from './conditions.js';
 import { refView as refViewOf } from './context.js';
 import { coverageOf } from './coverage.js';
-import { bestAmmoStrOf, fillSlot, fillWeapon } from './fill.js';
+import { bestAmmoStrOf, fillSlot, fillWeapon, rankWeapons } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
 import { reason } from './reasons.js';
+import { requiredFor } from './required.js';
 import { ammoKindOf, gearClass, isUsableWeapon, labelClass, labelHint, listedWeaponRows, weaponFacts } from './weapons.js';
 
 // How many passed-over items a slot keeps, and how many of them a WIKI_RANK sentence names.
@@ -124,13 +131,14 @@ export function fillCandidates(ctx, call, slot, weapon = null, known = {}) {
   return fillPool(ctx, call, slot, weapon, known).held;
 }
 
-// ctx: the SetupContext. call: the SetupCall; the walk is for call.variant.
+// ctx: the SetupContext. call: the SetupCall; the walk is for call.variant. required: what
+// requiredFor(ctx, call) answered.
 // → { run(modes, explain), decideSets() }. `modes` says of every set of the condition table
 // how it stands: 'on' (worn), 'incomplete', 'notUsed' (complete, tried, and the lists were
 // covered no better with it), 'noWeapon' (complete and wearable from these lists, but the
 // weapon in hand is not the one the set needs) or 'off' (complete, but not wearable from these
-// lists: they do not hold all its pieces).
-function createWalk(ctx, call) {
+// lists: they do not hold all its pieces, or a row of required items has one of its slots).
+function createWalk(ctx, call, required) {
   const { index, ownership, conditionIndex } = ctx;
   const { variant } = call;
   const lists = variant?.gear?.slots ?? {};
@@ -199,6 +207,62 @@ function createWalk(ctx, call) {
     if (!listedIds.has(slot)) listedIds.set(slot, listedIdsOf(variant, slot));
     return listedIds.get(slot);
   }
+
+  // The copy a locked slot wears (amendment 8.3 step 3): of the found items of the row, the
+  // one the slot's wiki list places best, read over every part of its cells, with its row and
+  // tier; where the list names none of them, the first in the row's order, as an item no list
+  // names. What the list ranks above it is not passed over for a reason: the row has the slot.
+  // founds: [Found], not empty. → { entry, found }; entry is null for an item no list names.
+  function lockedPick(slot, founds) {
+    const entries = slot === 'weapon' ? weaponEntries('all') : entriesOf(slot, 'all').filter((entry) => !entry.none);
+    for (const entry of entries) {
+      if (!isCandidate(entry.alt.ref)) continue;
+      const found = founds.find((each) => entry.alt.ref.itemIds.includes(each.ownedId));
+      if (found) return { entry, found };
+    }
+    return { entry: null, found: founds[0] };
+  }
+
+  // What the rows of required items decide before anything is picked.
+  // locks: slot → { state, founds }: the row that has the slot and what it found for it, in the
+  //   row's order. A worn row locks its slot, the row with two ways the shield, a set row the
+  //   slot of each of its pieces.
+  // lockedSet: the set a row locks in. It is worn without a trial.
+  const locks = new Map();
+  for (const state of [...Object.values(required.worn), required.twoWay]) {
+    if (state?.lock === true && !locks.has(state.slot)) locks.set(state.slot, { state, founds: state.found });
+  }
+  const lockedSet = required.set?.lock === true ? required.set.row.ways[0].set : null;
+  if (lockedSet !== null) {
+    required.set.row.ways[0].pieces.forEach((piece, at) => {
+      if (!locks.has(piece.slot)) locks.set(piece.slot, { state: required.set, founds: [required.set.found[at]] });
+    });
+  }
+  const requiredReason = (state) => reason('REQUIRED', { against: state.against, strength: state.row.strength });
+
+  // With the shield locked a weapon that takes both hands cannot be worn. The reason names the
+  // copy that is worn in the shield slot, and what it is needed against.
+  const shieldLock = locks.get('shield') ?? null;
+  const shieldName = shieldLock === null ? null : index.nameOf(lockedPick('shield', shieldLock.founds).found.ownedId);
+  const takesBothHands = (id) => index.equipmentFor(id)?.isTwoHanded === true;
+
+  // weaponRule: the weapon row, where it leaves only its own weapons in the weapon slot: it
+  // counts for the fight and something of it was found. With nothing found the slots are picked
+  // as on any table, and the row is a blocker of the setup.
+  const weaponRule = required.weapon && !required.weapon.conditional && required.weapon.found.length > 0 ? required.weapon : null;
+  const ammoKindOfId = (id) => {
+    const row = index.equipmentFor(id);
+    return row === null ? null : ammoKindOf(row);
+  };
+  const firedKinds = new Set((weaponRule?.weapon.ammo ?? []).map((found) => ammoKindOfId(found.ownedId)));
+  // Whether an item is a weapon of the row: one it names, or a weapon of its categories that
+  // fires ammunition of the row that was found.
+  const namedByRule = (id) => weaponRule.weapon.ids?.includes(id) === true;
+  const admits = (id) => {
+    if (namedByRule(id)) return true;
+    const row = index.equipmentFor(id);
+    return row !== null && (weaponRule.weapon.categories ?? []).includes(row.category) && firedKinds.has(weaponFacts(row).takes);
+  };
 
   function taskSkip(item) {
     const task = call.taskCtx ?? {};
@@ -273,19 +337,25 @@ function createWalk(ctx, call) {
   // Judges one alternative of a wiki list (the order is the amendment's, 8.3 step 4.3): a
   // condition that fails is said before "not found", so that an account off task reads why
   // the Slayer helmet is left out, and not that it was not found.
+  // asWeapon: the alternative is judged as the weapon to wear. Then two things the task asks
+  // for count as well: under a weapon row a name that stands for no weapon of the row is passed
+  // over without a word, found or not (the row is said once, for the setup); and with the
+  // shield locked a copy that takes both hands is passed over with SKIP_TWO_HANDED.
   // → { ok: true, found } | { ok: false, reason: Reason|null, found? }
   // `found` on a refusal: the copy that passed everything but the label hint.
-  function judge(alt, state, hint = null) {
+  function judge(alt, state, hint = null, asWeapon = false) {
     const { ref } = alt;
     if (!isCandidate(ref)) return SILENT;
     const item = ref.wikiName;
+    const admitted = asWeapon && weaponRule ? ref.itemIds.filter(admits) : ref.itemIds;
+    if (admitted.length === 0) return SILENT;
 
     const own = failing(alt.conditions, ref.itemIds, item, state);
     if (own) return passedOver(own.reason);
 
     // A name can stand for several items. When the copy found first fails a condition of its
     // own, another held copy may still do; what is said in the end is said of the first.
-    let ids = ref.itemIds;
+    let ids = admitted;
     let first = null;
     for (;;) {
       const found = ownership.find({ itemIds: ids });
@@ -296,7 +366,10 @@ function createWalk(ctx, call) {
       }
       const { ownedId } = found;
       // What a copy's own row says is true of the copy, not of every item of the wiki's name.
-      const copy = failing(copyConditions(alt, ownedId), [ownedId], index.nameOf(ownedId), state);
+      const copy = failing(copyConditions(alt, ownedId), [ownedId], index.nameOf(ownedId), state)
+        ?? (asWeapon && shieldLock !== null && takesBothHands(ownedId)
+          ? { reason: reason('SKIP_TWO_HANDED', { item, shield: shieldName, against: shieldLock.state.against }) }
+          : null);
       if (!copy) {
         if (hint && !hint.test(index.equipmentFor(ownedId))) return { ok: false, reason: reason('SKIP_LABEL', { item, label: hint.weapon }), found };
         return { ok: true, found };
@@ -344,6 +417,22 @@ function createWalk(ctx, call) {
       if (why === null) return [];
       const itemId = shownId(id);
       return [{ view: { wikiName: name, kind: 'item', id: itemId, image: index.imageOf(itemId) }, reason: why }];
+    });
+  }
+
+  // The held weapons that would compete for the slot and take both hands while the shield is
+  // locked, as passed-over entries: the best of them first, so that the weapon the estimate
+  // would have chosen is the one that is named. out: [[equipment row, held id]], of weapons no
+  // list of the table names. env: what fillWeapon() ranks by.
+  function bothHandsSkips(out, env) {
+    const heldOf = new Map(out.filter(([, id]) => !idsListedFor('weapon').has(id)));
+    return rankWeapons([...heldOf.keys()], env).map((row) => {
+      const name = index.nameOf(heldOf.get(row));
+      const itemId = shownId(heldOf.get(row));
+      return {
+        view: { wikiName: name, kind: 'item', id: itemId, image: index.imageOf(itemId) },
+        reason: reason('SKIP_TWO_HANDED', { item: name, shield: shieldName, against: shieldLock.state.against }),
+      };
     });
   }
 
@@ -470,7 +559,7 @@ function createWalk(ctx, call) {
     for (const entries of [weaponEntries(), weaponEntries('later')]) {
       for (const entry of entries) {
         if (one && two && (!hint || labelled)) break;
-        const judged = judge(entry.alt, state, hint);
+        const judged = judge(entry.alt, state, hint, true);
         if (judged.ok) {
           const hit = { entry, found: judged.found, row: index.equipmentFor(judged.found.ownedId) };
           // The item decides, not the list it stands in.
@@ -513,18 +602,31 @@ function createWalk(ctx, call) {
     // Step 5: every held weapon of the setup's class that the lists do not name. A class that
     // only the label names restricts them while a weapon of that class is found. `keptOut`
     // follows the same cuts: the weapons that would compete here but for what is fought.
+    // Under a weapon row the weapons of the row that were found are all that competes.
     let candidates = null;
     let keptOut = [];
+    let bothHands = [];
     if (!listed.winner) {
-      const pool = fillPoolOf('weapon', state);
-      const ofClass = ([row]) => cls === null || weaponFacts(row).cls === cls;
-      const ofNamedClass = ([row]) => weaponFacts(row).cls === namedClass;
-      candidates = [...pool.held].filter(ofClass);
-      keptOut = [...pool.keptOut].filter(ofClass);
-      const ofLabel = namedClass === null ? [] : candidates.filter(ofNamedClass);
-      if (ofLabel.length > 0) {
-        candidates = ofLabel;
-        keptOut = keptOut.filter(ofNamedClass);
+      if (weaponRule) {
+        candidates = weaponRule.found.map((found) => [index.equipmentFor(found.ownedId), found.ownedId]);
+      } else {
+        const pool = fillPoolOf('weapon', state);
+        const ofClass = ([row]) => cls === null || weaponFacts(row).cls === cls;
+        const ofNamedClass = ([row]) => weaponFacts(row).cls === namedClass;
+        candidates = [...pool.held].filter(ofClass);
+        keptOut = [...pool.keptOut].filter(ofClass);
+        const ofLabel = namedClass === null ? [] : candidates.filter(ofNamedClass);
+        if (ofLabel.length > 0) {
+          candidates = ofLabel;
+          keptOut = keptOut.filter(ofNamedClass);
+        }
+      }
+      // A locked shield leaves no hand for a weapon that takes both: none of them competes,
+      // and those that would have are named under the slot, the best of them first.
+      if (shieldLock !== null) {
+        bothHands = candidates.filter(([row]) => row?.isTwoHanded === true);
+        candidates = candidates.filter(([row]) => row?.isTwoHanded !== true);
+        keptOut = keptOut.filter(([row]) => row?.isTwoHanded !== true);
       }
       const asked = hint ? candidates.filter(([row]) => hint.test(row)) : candidates;
       if (hint && asked.length === 0) {
@@ -535,13 +637,25 @@ function createWalk(ctx, call) {
       } else {
         candidates = asked;
         if (hint) keptOut = keptOut.filter(([row]) => hint.test(row));
+        if (hint) bothHands = bothHands.filter(([row]) => hint.test(row));
       }
     }
 
+    const fillEnv = {
+      order: ctx.weaponOrder,
+      staffOrder: ctx.staffOrder,
+      bestAmmoStr: bestAmmoStrOf(ownership, index),
+      wilderness: call.wilderness === true,
+    };
     const { winner, loser, choice, labelled } = listed;
-    // Where the slot is filled or stays empty, the weapons that the monsters alone kept out are
-    // named behind the listed ones that were passed over, while the slot has room for them.
-    const passed = winner || !explain ? listed.passed : [...listed.passed, ...keptOutSkips(keptOut)].slice(0, SKIPPED_SHOWN);
+    // Where the slot is filled or stays empty, the weapons that a locked shield and the
+    // monsters alone kept out are named behind the listed ones that were passed over, while
+    // the slot has room for them. One place is kept for the best weapon the shield kept out:
+    // the fill is then the strongest of what is left, and the row says so.
+    const outOfHand = winner || !explain ? [] : bothHandsSkips(bothHands, fillEnv);
+    const passed = winner || !explain
+      ? listed.passed
+      : [...listed.passed.slice(0, SKIPPED_SHOWN - Math.min(1, outOfHand.length)), ...outOfHand, ...keptOutSkips(keptOut)].slice(0, SKIPPED_SHOWN);
     const alternative = !explain ? null
       : labelled ? alternativeOf(labelled, 'notLabel')
         : loser ? alternativeOf(loser, loser.row?.isTwoHanded === true ? 'twoHanded' : 'oneHanded')
@@ -554,13 +668,27 @@ function createWalk(ctx, call) {
       return { slot, found: winner.found, row: winner.row, wikiRow: winner.entry.row, fill: false, mismatch, switched: winner.entry.part > 0 };
     }
 
+    // Under a weapon row, with no weapon of the lists worn: a weapon the row names is worn as
+    // what the task asks for, the first found in the row's order. A bow or a crossbow that
+    // fires the row's ammunition is one of many, and the best of those found is chosen as any
+    // fill is; one that a list names and passed over is worn all the same, as the row's.
+    if (weaponRule) {
+      const asRequired = ([row, id]) => {
+        const found = weaponRule.found.find((each) => each.ownedId === id);
+        const { entry } = lockedPick('weapon', [found]);
+        const others = passed.filter((skip) => skip.alt !== entry?.alt);
+        const slot = slotOf({ found, entry, reason: requiredReason(weaponRule), passed: others, state, explain, alternative });
+        return { slot, found, row, wikiRow: entry?.row ?? null, fill: false, mismatch };
+      };
+      const named = candidates.find(([, id]) => namedByRule(id));
+      if (named) return asRequired(named);
+      const unlisted = candidates.filter(([, id]) => !idsListedFor('weapon').has(id));
+      if (unlisted.length === 0 && candidates.length > 0) return asRequired(candidates[0]);
+      candidates = unlisted;
+    }
+
     const heldOf = new Map(candidates);
-    const filled = fillWeapon([...heldOf.keys()], {
-      order: ctx.weaponOrder,
-      staffOrder: ctx.staffOrder,
-      bestAmmoStr: bestAmmoStrOf(ownership, index),
-      wilderness: call.wilderness === true,
-    });
+    const filled = fillWeapon([...heldOf.keys()], fillEnv);
     if (!filled) {
       // "Nothing for this slot was found" is true of a bank without a weapon-slot item. Where one
       // is held that is no weapon here (a greegree, a weapon of another class), nothing found
@@ -626,6 +754,18 @@ function createWalk(ctx, call) {
         ...(unverified(wikiRow) ? [reason('AMMO_TIER_UNVERIFIED', { ammo: name, weapon: weaponName })] : []),
       ];
     };
+
+    // A weapon that a weapon row admits for what it fires wears the row's ammunition of that
+    // kind: the first found in the row's order, with its place in the wiki's list where that
+    // names it.
+    const ownedWeapon = weapon.found?.ownedId ?? null;
+    const asked = weaponRule && takes !== null && ownedWeapon !== null && !namedByRule(ownedWeapon) && admits(ownedWeapon)
+      ? weaponRule.weapon.ammo.find((found) => ammoKindOfId(found.ownedId) === takes) ?? null
+      : null;
+    if (asked !== null) {
+      const { entry } = lockedPick('ammo', [asked]);
+      return slotOf({ found: asked, entry, reason: requiredReason(weaponRule), state, explain, warnings: warningsOf(asked, entry?.row ?? null) });
+    }
 
     if (hit.entry) {
       const { row, rows } = hit.entry;
@@ -700,7 +840,15 @@ function createWalk(ctx, call) {
   function run(modes, explain) {
     const state = { modes, weapon: null };
     const on = Object.keys(sets).filter((setId) => modes[setId] === 'on');
-    const forced = new Map(on.flatMap((setId) => groupsOf(setId).map((group) => [group.slot, { setId, ids: group.ids }])));
+    // The slots of a set that a row of required items locks in are among the locked slots.
+    const forced = new Map(on.filter((setId) => setId !== lockedSet)
+      .flatMap((setId) => groupsOf(setId).map((group) => [group.slot, { setId, ids: group.ids }])));
+    // A locked slot wears the item of its row, whatever the lists rank above it.
+    const locked = (slot) => {
+      const lock = locks.get(slot);
+      const { entry, found } = lockedPick(slot, lock.founds);
+      return { slot: slotOf({ found, entry, reason: requiredReason(lock.state), state, explain }), found, entry };
+    };
     let valid = true;
     const pieceMissing = new Set();
     const wrongWeapon = [];
@@ -716,23 +864,21 @@ function createWalk(ctx, call) {
     };
 
     // The weapon first: the shield, the ammunition and some conditions hang on it.
-    const piece = forced.has('weapon') ? setPiece('weapon') : null;
-    const weapon = piece
-      ? {
-        slot: slotOf({ ...piece.hit, reason: piece.primary, state, explain }),
-        found: piece.hit.found,
-        row: index.equipmentFor(piece.hit.found.ownedId),
-        wikiRow: piece.hit.entry.row,
-        fill: false,
-        mismatch: null,
-      }
+    const ofRow = locks.has('weapon') ? locked('weapon') : null;
+    const piece = ofRow === null && forced.has('weapon') ? setPiece('weapon') : null;
+    const worn = ofRow ?? (piece ? { slot: slotOf({ ...piece.hit, reason: piece.primary, state, explain }), ...piece.hit } : null);
+    const weapon = worn
+      ? { slot: worn.slot, found: worn.found, row: index.equipmentFor(worn.found.ownedId), wikiRow: worn.entry?.row ?? null, fill: false, mismatch: null }
       : pickWeapon(state, explain);
     const slots = { weapon: weapon.slot };
     state.weapon = weapon.found ? { id: weapon.found.ownedId, row: weapon.row } : null;
     const twoHanded = weapon.row?.isTwoHanded === true;
+    // The weapon of a set that takes both hands cannot be worn next to a locked shield.
+    if (twoHanded && shieldLock !== null) valid = false;
 
-    // A set that only pays off with its own weapon (crystal armour with the crystal bow).
-    for (const setId of on) {
+    // A set that only pays off with its own weapon (crystal armour with the crystal bow). A
+    // set that a row locks in is worn for what it protects from, with any weapon.
+    for (const setId of on.filter((each) => each !== lockedSet)) {
       const needs = sets[setId].withWeapon;
       const inHand = weapon.found ? index.family(weapon.found.ownedId) : [];
       if (needs.length > 0 && !inHand.some((id) => needs.includes(id))) {
@@ -743,12 +889,16 @@ function createWalk(ctx, call) {
 
     for (const slot of WORN_SLOTS) {
       if (slot === 'weapon') continue;
+      if (locks.has(slot)) {
+        slots[slot] = locked(slot).slot;
+        continue;
+      }
       if (slot === 'shield' && twoHanded) {
         slots.shield = emptySlot('twoHanded', [], state, explain, index.nameOf(weapon.found.ownedId));
         continue;
       }
-      const worn = forced.has(slot) ? setPiece(slot) : null;
-      if (worn) slots[slot] = slotOf({ ...worn.hit, reason: worn.primary, state, explain });
+      const ofSet = forced.has(slot) ? setPiece(slot) : null;
+      if (ofSet) slots[slot] = slotOf({ ...ofSet.hit, reason: ofSet.primary, state, explain });
       else slots[slot] = slot === 'ammo' ? pickAmmo(state, weapon, explain) : pickWorn(slot, state, weapon, explain);
     }
 
@@ -779,15 +929,18 @@ function createWalk(ctx, call) {
 
   // Step 2. Starts with every set off; then each complete set, in the order of the table, is
   // tried on top of the sets already kept, and stays on when the lists are covered better
-  // with it. A tie leaves it off. → { modes, kept }; kept: the walk with those sets, without
-  // its explanations, when one was made on the way.
+  // with it. A tie leaves it off. A set that a row of required items locks in is on from the
+  // start, and a set one of whose slots a row has locked is not tried: it stays off.
+  // → { modes, kept }; kept: the walk with those sets, without its explanations, when one was
+  // made on the way.
   function decideSets() {
-    const modes = Object.fromEntries(Object.entries(statuses).map(([setId, status]) =>
-      [setId, !status.complete && status.missing.length > 0 ? 'incomplete' : 'off']));
+    const modeOf = (setId, status) => (setId === lockedSet ? 'on' : !status.complete && status.missing.length > 0 ? 'incomplete' : 'off');
+    const modes = Object.fromEntries(Object.entries(statuses).map(([setId, status]) => [setId, modeOf(setId, status)]));
     const slotsOf = (setId) => sets[setId].pieces.map((piece) => piece.slot);
     let kept = null;
     for (const setId of Object.keys(sets)) {
-      const taken = Object.keys(sets).filter((other) => modes[other] === 'on').flatMap(slotsOf);
+      if (setId === lockedSet) continue;
+      const taken = [...locks.keys(), ...Object.keys(sets).filter((other) => modes[other] === 'on').flatMap(slotsOf)];
       if (!statuses[setId].complete || !listsHold(setId) || slotsOf(setId).some((slot) => taken.includes(slot))) continue;
       kept ??= run(modes, false);
       const trial = run({ ...modes, [setId]: 'on' }, false);
@@ -817,20 +970,33 @@ function createWalk(ctx, call) {
 //     special: [{ ref: RefView, owned: true, ownedId }]   the found special-attack weapons
 //     twoHanded: boolean                the picked weapon takes both hands
 //     notes: [Reason]                   LABEL_MISMATCH, when the label's weapon was not found
-//     weaponRow: int|null               the wiki row of the weapon; null for a fill and for none
-//     weaponFill: boolean               the weapon is a FILL_STAT pick
+//     weaponRow: int|null               the wiki row of the weapon; null for a weapon no list names and for none
+//     weaponFill: boolean               the weapon is an estimate: a FILL_STAT or a SPECIAL_MAIN pick
 //     usedSets: [setId]                 the sets that are worn, in the order of the condition table
 //   }
 // SlotBank { pick, reason, details, warnings, skipped, switches, alternative }
 //   pick: { itemId, name, image, ownedId, ownedVariant, wikiRow, wikiTier, rows } | null
 //   skipped: [{ ref: RefView, reason }], at most three: the alternatives of the wiki's list that
 //     were passed over before the pick. Under a weapon that is a fill, or an empty weapon slot,
-//     they are followed by the held weapons that no list names and that are no fill here only
-//     because not every monster is known to be what they are strong against (SKIP_RULE, for a
-//     validated row of the condition table).
+//     they are followed by the held weapons that no list names and that are no fill here for one
+//     thing alone: they take both hands while a row of required items locks the shield
+//     (SKIP_TWO_HANDED), or not every monster is known to be what they are strong against
+//     (SKIP_RULE, for a validated row of the condition table).
 // A variant without a gear table lists nothing: every slot is then filled from what is found.
-export function selectSlots(ctx, call, { explain = true } = {}) {
-  const walk = createWalk(ctx, call);
+// required: what requiredFor(ctx, call) answered, from a caller that asked already; it is
+// asked for here otherwise. The walk takes from it the slots it locks and what a weapon row
+// leaves in the weapon slot (amendment 8.3 step 3):
+//   - A slot a row locks has the primary reason REQUIRED. Its pick has its wiki row and tier
+//     where the item stands in the slot's list, and null where no list names it.
+//   - With the shield locked a two-handed weapon is passed over with SKIP_TWO_HANDED.
+//   - Under a weapon row a listed weapon that is none of the row's is passed over without a
+//     word, and one that is keeps its wiki reason. Where none is worn, a weapon the row names
+//     is worn with REQUIRED, and a bow or a crossbow the row admits for its ammunition is
+//     chosen as a fill is (FILL_STAT). With such a bow or crossbow in hand, listed or not, the
+//     ammunition slot holds the row's ammunition, with REQUIRED.
+// No MISSING_REQUIRED and no REQUIRED_NOTE is made here: those are requiredFor()'s.
+export function selectSlots(ctx, call, { explain = true, required = null } = {}) {
+  const walk = createWalk(ctx, call, required ?? requiredFor(ctx, call));
   const { modes, kept } = walk.decideSets();
   // Whether a set was left off as "not used" or as "off" changes a sentence, not a pick.
   return explain !== true && kept ? kept.selection : walk.run(modes, explain === true).selection;

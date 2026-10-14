@@ -1234,6 +1234,45 @@ describe('engines', () => {
     expect(view.errors).toBe(0);
   });
 
+  it('engines: the boss list names a missing required item among the cautions of its boss', async () => {
+    // Vorkath's rows carry the category Blue Dragons, so the dragonfire row of the required
+    // items applies to the boss. The edge bank holds no shield against it and no antifire potion.
+    const dragonfire = reason('MISSING_REQUIRED', {
+      against: 'dragonfire',
+      anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield', 'dragonfire immunity', 'an antifire potion'],
+      strength: 'recommended',
+    });
+    const { engines, id } = world({ account: holding('edge') });
+
+    const row = rowOf(await engines.bosses(id), 'vorkath');
+    expect(row.cautions).toContainEqual(dragonfire);
+    expect(row.blockers).not.toContainEqual(dragonfire);
+    // The setup behind the row says the same, among its blockers and in the strip of its variants.
+    const view = await engines.setup(id, ask(VORKATH, row.gear.variantId));
+    expect(view.result.blockers).toEqual([dragonfire]);
+    for (const summary of view.variants) expect(summary.missingRequired, summary.id).toEqual([dragonfire]);
+    expect(await engines.selfCheck(id)).toEqual([]);
+
+    // The mid bank holds an Anti-dragon shield: nothing is missing, and the setup wears it.
+    const mid = world({ account: holding('mid') });
+    const sound = rowOf(await mid.engines.bosses(mid.id), 'vorkath');
+    expect(sound.cautions.map((entry) => entry.code)).not.toContain('MISSING_REQUIRED');
+    const melee = await mid.engines.setup(mid.id, ask(VORKATH, VORKATH_MELEE));
+    expect(melee.result.blockers).toEqual([]);
+    expect(melee.result.slots.shield).toMatchObject({
+      pick: { name: 'Anti-dragon shield', wikiRow: null },
+      reason: reason('REQUIRED', { against: 'dragonfire', strength: 'recommended' }),
+    });
+    expect(await mid.engines.selfCheck(mid.id)).toEqual([]);
+
+    // A table that is missing reads as a table without rows: nothing is asked for.
+    const { slayerRequiredItems, ...others } = fx.tables();
+    expect(slayerRequiredItems.rows).toHaveLength(30);
+    const bare = world({ account: holding('edge'), tables: others });
+    expect(rowOf(await bare.engines.bosses(bare.id), 'vorkath').cautions.map((entry) => entry.code)).not.toContain('MISSING_REQUIRED');
+    expect((await bare.engines.setup(bare.id, ask(VORKATH, VORKATH_MELEE))).result.blockers).toEqual([]);
+  });
+
   it('setup() for a boss without activity answers result null', async () => {
     const { engines, id } = world({ account: holding('mid', { manual: { unusable: [ABYSSAL_WHIP] } }) });
 

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { buildCatalogue } from '../../../src/shared/bosses/catalogue.js';
 import { buildReadiness, killCount, sortReadiness } from '../../../src/shared/bosses/readiness.js';
 import { buildWikiItemIndex } from '../../../src/shared/items/wikiIndex.js';
-import { summariseVariants } from '../../../src/shared/setup/buildSetup.js';
+import { buildSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { buildClassIndex } from '../../../src/shared/setup/inventory.js';
 import { checkReason, reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { xpForLevel } from '../../../src/shared/skills.js';
@@ -24,6 +24,8 @@ import {
   mapping,
   readinessCall,
   readinessFor,
+  slayerBoss,
+  slayerBosses,
   syntheticActivity,
   tables,
   weaponListPage,
@@ -604,15 +606,81 @@ describe('readiness', () => {
     // A protection the wiki's inventory packs. Vorkath's hold an Extended super antifire and
     // an Extended anti-venom+; the early bank holds no antifire of any kind and only an
     // Antipoison, which does not stand in for venom protection. It has lobsters and a prayer potion.
+    // Its Anti-dragon shield is locked in against dragonfire (row 28 of the required items) and
+    // stands in the shield list of "Ranged", so that is the table the gear is judged by.
     const early = vorkath({ bank: bank('early') });
     const variant = entry('vorkath').activity.variants.find((candidate) => candidate.id === early.gear.variantId);
+    expect(variant.label).toBe('Ranged');
     const packed = variant.inventories[0].cells.filter((cell) => cell !== null).map((cell) => cell.wikiName);
-    expect(packed).toEqual(expect.arrayContaining(['Extended super antifire(4)', 'Extended anti-venom+(4)']));
+    expect(packed).toEqual(expect.arrayContaining(['Extended super antifire(2)', 'Extended anti-venom+']));
     expect(early.supplies).toEqual([
       reason('SUPPLY_MISSING', { clsText: 'dragonfire immunity' }),
       reason('SUPPLY_MISSING', { clsText: 'venom protection' }),
     ]);
     expect(early.cautions.slice(-2)).toEqual(early.supplies);
+  });
+
+  it('readiness: a missing required item is a caution, not a lock', () => {
+    // The Alchemical Hydra is fought in the Karuulm Slayer Dungeon: boots against its heat are
+    // needed (row 13 of the required items). The account meets what the boss asks: Slayer 95,
+    // combat level 75 and a Hydras task.
+    const boss = slayerBoss('alchemical-hydra');
+    const able = {
+      skills: levels({ slayer: 95, ranged: 90, attack: 80, strength: 80, defence: 80, hitpoints: 80, magic: 80, prayer: 70 }),
+      slayer: slayer('Hydras'),
+    };
+    const rowOf = (more) => {
+      const account = accountWith({ ...able, ...more });
+      const ctx = contextFor(account);
+      const call = readinessCall(boss, account, slayerBosses().bosses);
+      const summaries = summariseVariants(ctx, call);
+      return { row: buildReadiness(boss, ctx, call, summaries), ctx, call, summaries };
+    };
+    const boots = reason('MISSING_REQUIRED', {
+      against: 'the heat of the Karuulm Slayer Dungeon',
+      anyOf: ['Boots of Brimstone', 'Granite boots', 'Boots of stone'],
+      strength: 'required',
+      unless: 'Elite Kourend & Kebos Diary',
+    });
+
+    // The early bank has no such boots.
+    const { row: early, ctx, call, summaries } = rowOf({ bank: bank('early') });
+    expect(codes(early.blockers)).toEqual([]);
+    expect(codes(early.unknowns)).toEqual([]);
+    // After the gap in the gear, where there is one.
+    expect(early.cautions).toEqual([reason('GEAR_GAP', { variant: early.gear.variant }), boots]);
+    expect(early.state).toBe('caution');
+    // In a setup the same reason blocks; in the list it is something to mind, and no lock.
+    expect(boots.severity).toBe('block');
+    expect(reasonSentence(boots)).toBe(
+      'Needed against the heat of the Karuulm Slayer Dungeon: one of Boots of Brimstone, Granite boots, Boots of stone.'
+      + ' None was found in your synced bank. Not needed with Elite Kourend & Kebos Diary.',
+    );
+    for (const one of reasonsOf(early)) expect(checkReason(one)).toEqual([]);
+    // The list and the setup behind it name the same item: the blocker of the variant judged.
+    const variant = boss.activity.variants.find((candidate) => candidate.id === early.gear.variantId);
+    expect(buildSetup(ctx, { ...call, variant, summaries }, 'bank').blockers).toEqual([boots]);
+
+    // The mid bank holds Boots of stone: nothing is missing, and the boss is ready.
+    const { row: mid } = rowOf({ bank: bank('mid') });
+    expect(codes(mid.cautions)).not.toContain('MISSING_REQUIRED');
+    expect(mid.state).toBe('ready');
+    // An account that is known to have the elite diary is asked for no boots.
+    const { row: exempt } = rowOf({ bank: bank('early'), diaries: { 'Kourend & Kebos': { easy: true, medium: true, hard: true, elite: true } } });
+    expect(exempt.cautions).toEqual([reason('GEAR_GAP', { variant: exempt.gear.variant })]);
+    // With an unknown bank nothing is called missing.
+    const { row: unknown } = rowOf({});
+    expect(codes(unknown.cautions)).toEqual([]);
+    expect(codes(unknown.unknowns)).toEqual(['BANK_UNKNOWN']);
+
+    // A row that is recommended and missing is a caution like any other: the edge bank at
+    // Vorkath has no protection from dragonfire.
+    const edge = readinessFor('vorkath', accountWith({ ...VORKATH_READY, bank: bank('edge') }));
+    const dragonfire = edge.cautions.find((one) => one.code === 'MISSING_REQUIRED');
+    expect(dragonfire).toMatchObject({ severity: 'warn', params: { against: 'dragonfire', strength: 'recommended' } });
+    expect(codes(edge.cautions).slice(0, 2)).toEqual(['GEAR_GAP', 'MISSING_REQUIRED']);
+    expect(edge.state).toBe('caution');
+    expect(codes(edge.blockers)).toEqual([]);
   });
 
   it('with a partial item index there is no supply caution', () => {

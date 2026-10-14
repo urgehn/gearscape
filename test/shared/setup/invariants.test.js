@@ -10,15 +10,18 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { buildActivity } from '../../../src/shared/setup/activity.js';
 import { buildSetup, checkSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { setStatus } from '../../../src/shared/setup/conditions.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
+import { requiredFor } from '../../../src/shared/setup/required.js';
 import { ammoKindOf } from '../../../src/shared/setup/weapons.js';
 import {
   GOLDEN,
   accountWith,
   activity,
+  activityEnv,
   bank,
   callFor,
   classIndex,
@@ -26,7 +29,13 @@ import {
   contextFor,
   index,
   monsterRows,
+  slayerCategories,
+  slayerEntry,
+  slayerFixtureActivities,
   syntheticActivity,
+  syntheticPage,
+  tables,
+  taskCall,
   variantNamed,
 } from './data.js';
 
@@ -715,6 +724,243 @@ describe('invariants', () => {
     for (const mode of ['bank', 'recommended']) {
       expect(checkSetup(buildSetup(contextOf('mid'), call, mode), contextOf('mid'), call), mode).toEqual([]);
     }
+  });
+
+  // Rules 12 to 14, 17 and 18 (plan task 8): what a Slayer task asks of a setup is locked in,
+  // left to the wiki's order with a word about it, or reported as missing. The four banks of the
+  // amendment meet few of the rows, so a fifth holds what the rows ask for.
+  const KIT = [
+    31398, // Tortugan shield
+    13379, 13381, 13380, 13378, 13377, // the five pieces of tier-5 Shayzien armour
+    11902, // Leaf-bladed sword
+    { id: 4160, qty: 2000 }, // Broad arrows
+    4170, // Slayer's staff
+    22398, // Ivandis flail
+    8923, // Witchwood icon
+    7159, // Insulated boots
+    4168, // Nose peg
+    7053, // Bug lantern, lit
+    { id: 6696, qty: 200 }, // Ice cooler
+    { id: 4161, qty: 200 }, // Bag of salt
+  ].map((entry) => (typeof entry === 'number' ? { id: entry, qty: 1 } : entry));
+  const kitContext = () => {
+    if (!contexts.has('kit')) contexts.set('kit', contextFor(accountWith({ bank: [...bank('mid'), ...KIT] })));
+    return contexts.get('kit');
+  };
+  // The monster a row of some task waits for: with it picked, the row counts.
+  const PICKED = [null, 'Desert Lizard', 'Lizardman shaman', 'Dire gryphon'];
+  // The activities the rules are run over: the task of every category a row of the table
+  // names, the task of every category whose monsters the fixture rows hold (most of which no
+  // row names), the Basilisk Knight's page and the three bosses. The other tasks of the
+  // fixtures are the same five general tables against no monster, with nothing asked of them.
+  const ruledActivities = () => {
+    const named = new Set([...tables().slayerRequiredItems.rows.flatMap((row) => row.categories), ...slayerCategories()]);
+    return slayerFixtureActivities().filter((anActivity) => anActivity.kind !== 'slayerTask' || named.has(anActivity.title));
+  };
+
+  // Every setup of those activities for one bank, each held against checkSetup(): on task in
+  // both modes and off task in bank mode (off task Recommended differs in the note about the
+  // task alone), and once more with each monster picked that a row of the task waits for.
+  // → { setups, problems: [string], seen }; seen counts the ways a row stood. Run once per bank.
+  function ruledRun(bankName) {
+    const key = `ruled run, ${bankName}`;
+    if (built.has(key)) return built.get(key);
+    const ctx = bankName === 'kit' ? kitContext() : contextOf(bankName);
+    const seen = { locked: 0, missing: 0, noted: 0, conditional: 0, weaponOfRow: 0, setWorn: 0, offTaskHelmet: 0 };
+    const problems = [];
+    let setups = 0;
+    for (const anActivity of ruledActivities()) {
+      // A monster is picked only where the task has it; any other pick counts as none.
+      const monsters = PICKED.filter((monster) => monster === null || anActivity.monsters.some((named) => named.page === monster));
+      for (const monster of monsters) {
+        for (const onTask of [true, false]) {
+          const base = taskCall(anActivity, null, { onTask, monster });
+          const summaries = summariseVariants(ctx, base);
+          for (const variant of anActivity.variants) {
+            for (const mode of onTask ? ['bank', 'recommended'] : ['bank']) {
+              const call = { ...base, variant, summaries };
+              const result = buildSetup(ctx, call, mode);
+              const where = `${anActivity.id}, ${variant.id}, ${mode}, onTask ${onTask}, ${monster ?? 'no monster'}`;
+              problems.push(...checkSetup(result, ctx, call).map((problem) => `${where}: ${problem}`));
+              setups += 1;
+
+              const required = requiredFor(ctx, call);
+              seen.missing += result.blockers.filter((entry) => entry.code === 'MISSING_REQUIRED').length;
+              seen.noted += result.notes.filter((entry) => entry.code === 'REQUIRED_NOTE').length;
+              seen.conditional += required.rows.filter((state) => state.conditional).length;
+              if (mode !== 'bank' || variant.kind !== 'table') continue;
+              const picks = picksOf(result);
+              seen.locked += picks.filter(([slot]) => result.slots[slot].reason.code === 'REQUIRED').length;
+              if (required.weapon?.found.length > 0 && !required.weapon.conditional) seen.weaponOfRow += 1;
+              if (required.set?.lock) seen.setWorn += 1;
+              // Invariant 7 as it reads now: task headgear off task only where a row locks it in.
+              for (const [slot, pick] of picks) {
+                if (!conditionIndex().isTaskHeadgear(pick.ownedId) || result.context.onTask === true) continue;
+                if (result.slots[slot].reason.code !== 'REQUIRED' || required.worn.head?.lock !== true) problems.push(`${where}: ${pick.name} is worn off task and no row locks it in`);
+                seen.offTaskHelmet += 1;
+              }
+            }
+          }
+        }
+      }
+    }
+    built.set(key, { setups, problems, seen });
+    return built.get(key);
+  }
+  const RULED_BANKS = [...BANKS, 'kit'];
+
+  for (const bankName of RULED_BANKS) {
+    it(`rules 12 to 14, 17 and 18 hold for every Slayer fixture activity, every variant and the ${bankName} bank`, () => {
+      const { setups, problems } = ruledRun(bankName);
+
+      expect(problems).toEqual([]);
+      expect(setups).toBeGreaterThan(800);
+    });
+  }
+
+  it('rules 12 to 14, 17 and 18: the runs above are not vacuous', () => {
+    // 38 categories that a row names and 31 with monsters in the fixture rows, 17 of them both
+    // (those of the fixture that no row names are the other 14); and the four that are no task.
+    expect(ruledActivities()).toHaveLength(38 + 14 + 4);
+
+    const seen = {};
+    for (const bankName of RULED_BANKS) {
+      for (const [what, count] of Object.entries(ruledRun(bankName).seen)) seen[what] = (seen[what] ?? 0) + count;
+    }
+    // The Shayzien set is locked in for the one bank that holds it, on the five general tables
+    // of the Lizardmen task with the shaman picked, on task and off: 5 * 2.
+    const { setWorn, ...others } = seen;
+    expect(setWorn).toBe(10);
+    // Every other way a row can stand was met many times.
+    for (const [what, count] of Object.entries(others)) expect(count, what).toBeGreaterThan(20);
+  });
+
+  it('checkSetup: each new rule fails on a doctored result', () => {
+    const task = (category) => slayerEntry(category).activity;
+    const some = (pattern) => expect.arrayContaining([expect.stringMatching(pattern)]);
+    const pickOf = (id, name) => ({ itemId: id, name, image: null, ownedId: id, ownedVariant: 'usable', wikiRow: null, wikiTier: null, rows: null });
+    // A sound setup of one table of a task; → the lines checkSetup has after `tamper` changed a copy of it.
+    const from = (ctx, anActivity, label, options = {}, mode = 'bank') => {
+      const call = taskCall(anActivity, variantNamed(anActivity, label), options);
+      const result = buildSetup(ctx, call, mode);
+      expect(checkSetup(result, ctx, call)).toEqual([]);
+      return (tamper) => {
+        const copy = structuredClone(result);
+        tamper(copy);
+        return checkSetup(copy, ctx, call);
+      };
+    };
+    const missingHelmet = reason('MISSING_REQUIRED', { against: 'Banshees', anyOf: ['Slayer helmet (i)', 'Slayer helmet', 'Earmuffs'], strength: 'required' });
+
+    // 12. The mid bank on a Banshees task wears its Slayer helmet (i) for the row.
+    const banshees = from(contextOf('mid'), task('Banshees'), 'Melee');
+    // The locked head replaced by another helm of that bank.
+    expect(banshees((result) => { result.slots.head.pick = pickOf(10828, 'Helm of Neitiznot'); }))
+      .toEqual(some(/^head: rule 12, the row against Banshees locks the slot, and it does not hold an item of the row with the reason REQUIRED/));
+    // The right helm, for another reason.
+    expect(banshees((result) => { result.slots.head.reason = reason('WIKI_TOP'); }))
+      .toEqual(some(/^head: rule 12, the row against Banshees locks the slot/));
+    // A blocker added for a row whose slot is locked.
+    expect(banshees((result) => { result.blockers.push(missingHelmet); }))
+      .toEqual(some(/^blockers: rule 12, the row against Banshees: a MISSING_REQUIRED stands, and the row is not missing/));
+    // Its note added, although the slot says it.
+    expect(banshees((result) => { result.notes.unshift(reason('REQUIRED_NOTE', { ...missingHelmet.params, conditional: false })); }))
+      .toEqual(some(/^notes: rule 12, the row against Banshees: its REQUIRED_NOTE stands, and the setup says it another way/));
+    // The edge bank holds nothing of the row: the blocker taken away, and said twice.
+    const noHelmet = from(contextOf('edge'), task('Banshees'), 'Melee');
+    expect(noHelmet((result) => { result.blockers = []; }))
+      .toEqual(some(/^blockers: rule 12, the row against Banshees: nothing of it was found, and its MISSING_REQUIRED does not stand once/));
+    expect(noHelmet((result) => { result.blockers.push(result.blockers[0]); })).toEqual(some(/^blockers: rule 12, the row against Banshees: nothing of it was found/));
+    // Reported in other words than the row's: with the ending for copies that cannot be used.
+    expect(noHelmet((result) => { result.blockers[0].params.held = true; })).toEqual(some(/^blockers: rule 12, the row against Banshees: nothing of it was found/));
+    // A row that left its slot to the wiki's list: the note taken away where the pick is another item.
+    const ranked = buildActivity({
+      id: 'monster:shellbane-gryphon',
+      kind: 'monster',
+      title: 'Shellbane gryphon',
+      pages: [{ page: syntheticPage({ cape: ['Infernal cape', 'Fire cape', 'Tortugan shield'], weapon: ['Abyssal whip'] }), role: 'strategy' }],
+      monsters: [{ name: 'Shellbane gryphon', version: '', page: 'Shellbane gryphon' }],
+      categories: ['Gryphons'],
+      slayer: null,
+    }, activityEnv());
+    const wikiOrder = from(contextFor(accountWith({ bank: [21295, 31398, ABYSSAL_WHIP].map((id) => ({ id, qty: 1 })) })), ranked, 'Setup 1');
+    expect(wikiOrder((result) => { result.notes = result.notes.filter((entry) => entry.code !== 'REQUIRED_NOTE'); }))
+      .toEqual(some(/^notes: rule 12, the row against Shellbane gryphon: its REQUIRED_NOTE does not stand once/));
+    // In Recommended mode nothing is picked: the note is all there is, and it must stand.
+    const wiki = from(contextOf('mid'), task('Banshees'), 'Melee', {}, 'recommended');
+    expect(wiki((result) => { result.notes.shift(); })).toEqual(some(/^notes: rule 12, the row against Banshees: its REQUIRED_NOTE does not stand once/));
+    expect(wiki((result) => { result.notes[0].params.conditional = true; })).toEqual(some(/^notes: rule 12, the row against Banshees: its REQUIRED_NOTE is not the one the row gives/));
+    // A blocker or a note of a row that the table does not apply to the setup.
+    expect(banshees((result) => { result.blockers.push(reason('MISSING_REQUIRED', { against: 'Trolls', anyOf: ['Earmuffs'], strength: 'required' })); }))
+      .toEqual(some(/^blockers: a MISSING_REQUIRED that no row of required items gives/));
+    expect(banshees((result) => { result.notes.push(reason('REQUIRED_NOTE', { against: 'Trolls', anyOf: ['Earmuffs'], strength: 'required', conditional: false })); }))
+      .toEqual(some(/^notes: a REQUIRED_NOTE that no row of required items gives/));
+
+    // 13. REQUIRED on a slot no row locks, and on the locked slot under another row's name.
+    expect(banshees((result) => { result.slots.ring.reason = reason('REQUIRED', { against: 'Banshees', strength: 'required' }); }))
+      .toEqual(some(/^ring: rule 13: the reason REQUIRED stands on a slot no row of required items has/));
+    expect(banshees((result) => { result.slots.head.reason = reason('REQUIRED', { against: 'Trolls', strength: 'required' }); }))
+      .toEqual(some(/^head: rule 13: REQUIRED names Trolls, and the row is against Banshees/));
+    // No slot carries one for a row that waits for its monster.
+    const waiting = from(kitContext(), task('Gryphons'), 'Melee');
+    expect(waiting((result) => {
+      result.slots.cape.pick = pickOf(31398, 'Tortugan shield');
+      result.slots.cape.reason = reason('REQUIRED', { against: 'Dire gryphon or Shellbane gryphon', strength: 'strong' });
+    })).toEqual(some(/^cape: rule 13: the reason REQUIRED stands on a slot no row of required items has/));
+
+    // 14. A two-handed weapon beside a locked shield: the mid bank's blowpipe on a Basilisks task.
+    const basilisks = from(contextOf('mid'), task('Basilisks'), 'Ranged');
+    expect(basilisks((result) => {
+      result.slots.weapon.pick = { ...pickOf(12926, 'Toxic blowpipe'), wikiRow: 2, wikiTier: 1, rows: 3 };
+      result.slots.weapon.reason = reason('WIKI_RANK', { row: 2, of: 3, tier: 1 });
+      result.slots.ammo = { ...result.slots.ammo, pick: null, reason: reason('KEEP_EMPTY', { why: 'noneFound' }), warnings: [] };
+    })).toEqual(some(/^weapon: rule 14: Toxic blowpipe is two-handed, and the row against Basilisks locks the shield/));
+
+    // 17. A Turoth task for a bank with a Leaf-bladed sword: the whip of the wiki's list worn
+    // in its place, and nothing said.
+    const turoth = from(kitContext(), task('Turoth'), 'Melee');
+    expect(turoth((result) => {
+      result.slots.weapon.pick = { ...pickOf(ABYSSAL_WHIP, 'Abyssal whip'), wikiRow: 3, wikiTier: 1, rows: 5 };
+      result.slots.weapon.reason = reason('WIKI_RANK', { row: 3, of: 5, tier: 1 });
+    })).toEqual(some(/^weapon: rule 17, the row against Turoth: Abyssal whip is not what the row asks for, and the row is not reported as missing/));
+    // The row reported as missing although its weapon is worn.
+    expect(turoth((result) => {
+      result.blockers.push(reason('MISSING_REQUIRED', { against: 'Turoth', anyOf: ['Leaf-bladed battleaxe', 'Leaf-bladed sword', 'Leaf-bladed spear'], strength: 'required' }));
+    })).toEqual(some(/^weapon: rule 17, the row against Turoth: the weapon is one of the row, and the row is reported as missing/));
+    // The Broad bolts of the mid bank replaced by its Ruby bolts (e).
+    const ranged = from(contextOf('mid'), task('Turoth'), 'Ranged');
+    expect(ranged((result) => {
+      result.slots.ammo.pick = pickOf(9242, 'Ruby bolts (e)');
+      result.slots.ammo.reason = reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged strength', value: 103 });
+    })).toEqual(some(/^weapon: rule 17, the row against Turoth: Rune crossbow with Ruby bolts \(e\) is not what the row asks for, and the row is not reported as missing/));
+    // The crossbow replaced by the blowpipe, which fires no broad ammunition.
+    expect(ranged((result) => { result.slots.weapon.pick = pickOf(12926, 'Toxic blowpipe'); }))
+      .toEqual(some(/^weapon: rule 17, the row against Turoth: Toxic blowpipe with Broad bolts is not what the row asks for/));
+
+    // 18. The Shayzien set locked in on a Lizardmen task with the shaman picked: one of its
+    // five slots replaced.
+    const shaman = from(kitContext(), task('Lizardmen'), 'Melee', { monster: 'Lizardman shaman' });
+    expect(shaman((result) => { result.slots.feet.pick = pickOf(11840, 'Dragon boots'); }))
+      .toEqual(some(/^feet: rule 18, the row against Lizardman shaman locks the set, and the slot does not hold its piece with the reason REQUIRED/));
+    expect(shaman((result) => { result.slots.hands.reason = reason('WIKI_TOP'); }))
+      .toEqual(some(/^hands: rule 18, the row against Lizardman shaman locks the set/));
+    // The edge bank holds three of the five: its warning taken away, and a piece worn for the row.
+    const incomplete = from(contextOf('edge'), task('Lizardmen'), 'Melee', { monster: 'Lizardman shaman' });
+    expect(incomplete((result) => { result.blockers = []; }))
+      .toEqual(some(/^blockers: rule 18, the row against Lizardman shaman: nothing of it was found, and its MISSING_REQUIRED does not stand once/));
+    expect(incomplete((result) => {
+      result.slots.head.pick = pickOf(SHAYZIEN_HELM_5, 'Shayzien helm (5)');
+      result.slots.head.reason = reason('REQUIRED', { against: 'Lizardman shaman', strength: 'recommended' });
+    })).toEqual(some(/^head: rule 13: the reason REQUIRED stands on a slot no row of required items has/));
+
+    // 7, as it reads now: task headgear off task where no row locks it in is still a fault.
+    const offTask = from(contextOf('mid'), task('Trolls'), 'Melee (Mountain trolls)', { onTask: false });
+    expect(offTask((result) => {
+      result.slots.head.pick = { ...pickOf(26674, 'Slayer helmet (i)'), wikiRow: 1, wikiTier: 1, rows: 5 };
+      result.slots.head.reason = reason('WIKI_TOP');
+    })).toEqual(some(/^head: Slayer helmet \(i\) is picked while the account is not known to be on a task/));
+    // On a Banshees task the same helmet is the row's, off task too.
+    expect(from(contextOf('mid'), task('Banshees'), 'Melee', { onTask: false })(() => {})).toEqual([]);
   });
 
   it('no source file contains "you do not own" or "you don\'t own"', () => {

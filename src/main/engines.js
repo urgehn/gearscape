@@ -27,6 +27,7 @@ import { createSetupContext } from '../shared/setup/context.js';
 import { buildWeaponOrder, resolveStaffOrder } from '../shared/setup/fill.js';
 import { buildClassIndex, checkInventory } from '../shared/setup/inventory.js';
 import { parsePage } from '../shared/setup/page.js';
+import { buildRequiredIndex } from '../shared/setup/required.js';
 import { buildTaskLookups } from '../shared/slayer/taskName.js';
 
 // The slot names of equipment.json, in the order the gear grid shows them.
@@ -278,7 +279,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // bosses. A dataset that has no copy is null in `data`; what it would have said is left out
   // (no setups without gear tables or equipment data, no requirements without the Boss page),
   // never guessed, and nothing here throws for it.
-  // → { index, groups, conditionIndex, classIndex, sets, staffOrder, weaponOrder, monsters, taskLookups,
+  // → { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, weaponOrder, monsters, taskLookups,
   //     bosses: Map<bossKey, BossEntry>, failed: [{ key, message }] }
   async function buildShared(data) {
     const valueOf = (name) => data[name]?.value ?? null;
@@ -297,11 +298,15 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     });
     const groups = resolveGroups(curated.wikiGroups, equipment, curated.itemEquivalents);
     const conditionIndex = buildConditionIndex(curated.itemConditions, index);
+    const classIndex = buildClassIndex(curated.consumableClasses, index);
     const lookups = {
       index,
       groups,
       conditionIndex,
-      classIndex: buildClassIndex(curated.consumableClasses, index),
+      classIndex,
+      // What a Slayer task asks of a setup, as item ids. A table that is missing reads as one
+      // without rows; a row whose items the data at hand does not hold is left out.
+      requiredIndex: buildRequiredIndex(curated.slayerRequiredItems ?? null, { index, classIndex, conditionIndex }),
       sets: resolveItemSets(curated.itemSets, index),
       staffOrder: resolveStaffOrder(curated.poweredStaffOrder, index),
     };
@@ -362,8 +367,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   //   call: the SetupCall of the boss without a variant; its task context is the account's own.
   //   onTaskSummaries: the summaries with the task switched on, made when a setup first asks.
   async function buildAccount({ account, shared }) {
-    const { index, groups, conditionIndex, classIndex, sets, staffOrder, weaponOrder, monsters } = shared;
-    const ctx = createSetupContext({ account, index, groups, conditionIndex, classIndex, weaponOrder, staffOrder, sets, prices: null, monsters });
+    const { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, weaponOrder, monsters } = shared;
+    const ctx = createSetupContext({ account, index, groups, conditionIndex, classIndex, requiredIndex, weaponOrder, staffOrder, sets, prices: null, monsters });
     const slayer = sectionValue(account, 'slayer');
     const kcOf = (key) => (shared.bosses.has(key) ? killCount(shared.bosses.get(key), account) : null);
 

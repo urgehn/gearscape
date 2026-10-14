@@ -480,7 +480,7 @@ export async function fetch3a({ root, yes, fetchImpl = fetch, log = console.log 
 
 ### 5.3 Reasons
 
-The sentences below are new or changed (Q2). Everything else is 2a 5.3. The catalogue has 92 codes after task 9.
+The sentences below are new or changed (Q2). Everything else is 2a 5.3. The catalogue has 90 codes after task 8 and 92 after task 9.
 
 | Code | Required | Optional | Provenance, severity | Sentence |
 | --- | --- | --- | --- | --- |
@@ -504,7 +504,8 @@ Used for the first time in this stage, unchanged: `REQUIRED`, `SKIP_TWO_HANDED`,
 
 - `REQUIRED` is a primary reason of a slot: `{ against, strength }` of the row.
 - `anyOf` of `MISSING_REQUIRED` and `REQUIRED_NOTE` holds the names of the row's entries in table order, each once (5.2 says how an entry is named). A row with two ways names the entries of both, the shields first. A weapon row names what it asks of the combat class of the variant: the weapons of that class, and for `ranged` the row's ammunition.
-- `held` (D29): something of the row is in the bank and nothing of it can be used. Every held copy is broken or marked "I can't use this"; or, for the `ranged` part of a weapon row, ammunition of the row is held and no bow or crossbow that fires it.
+- `held` (D29): something of the row is in the bank and nothing of it can be used. Every held copy is broken or marked "I can't use this"; or it is a copy of an entry whose `when` the account is not known to meet (a Slayer helmet against Sourhogs); or, for the `ranged` part of a weapon row, ammunition of the row is held and no bow or crossbow that fires it.
+- As built (task 8): a sentence that is refused for some parameters names the parameter at fault: `reason('MISSING_REQUIRED', { …, all: true, held: true })` throws the RangeError "MISSING_REQUIRED: no sentence for held true"; a `conditional` of `REQUIRED_NOTE` that is no boolean throws "REQUIRED_NOTE: no sentence for conditional …", and one that is left out a TypeError. `all: false` and `held: false` read like the parameter left out, but stay in `params`: build a reason for `toEqual` without them.
 - A reminder is never named in a sentence. Its line carries `INV_REQUIRED { against }` and nothing else, and it gives neither a `MISSING_REQUIRED` nor a `REQUIRED_NOTE`.
 - `against` is what `againstOf()` answers (5.7).
 - `TASK_ATTRIBUTE.attr` is one of "undead", "a demon", "a dragon", "a kalphite", "leafy" (`ATTRIBUTE_WORDS` of `slayer/catalogue.js`).
@@ -869,6 +870,29 @@ export function againstOf(row, { activity, monster = null, conditional = false }
 // one; else, for a row limited to monsters, the monster picked, or the first of them the activity names;
 // else the first of the row's categories the activity carries; else (matched by its boss task alone) the
 // row's first category.
+// As built (task 8):
+// export function againstOf(row, { activity = null, monster = null, conditional = false } = {})
+// RowState has one field more, and RowState.weapon one:
+//   ids: [int]      the items that are the row for this account: worn, the entries whose `when` is met
+//                   or absent; set, every piece; twoWay, the shields; weapon, the weapons named for the
+//                   class ([] for the ranged part); inventory, every entry. buildSetup() and checkSetup()
+//                   ask "is the pick an item of the row" of it.
+//   weapon.ammo: [Found]|null   the found ammunition of the row, in the row's order; null where the
+//                   class asks for none. The walk admits a bow or crossbow by it and wears the first of
+//                   the kind the weapon takes.
+// The keys of a RowState, in order: row, kind, slot, against, conditional, lock, found, ids, complete,
+// weapon, potion, state, item, reminder, held, missing, note.
+// - One row decides a slot. A second row that is not conditional and decides what an earlier one
+//   decides (a slot; a set or one of its slots; the weapon) is left out of the whole answer, `rows`
+//   included. A conditional row decides nothing and is always kept. `worn[slot]`, `set`, `weapon`
+//   and `twoWay` hold the row that is not conditional where there is one, else the first conditional.
+// - conditional by monsters, on a slayerTask activity: call.monster must be a monster of the row and
+//   a page the activity names among its monsters.
+// - A weapon row: where the variant's class is one the row has no part for, every part of the row is
+//   asked for, as where the class is not known. A row whose strength is none of the three is passed
+//   over; it could not be worded.
+// - The set row is judged with setStatus() over the set of ctx.conditionIndex, as the walk judges it.
+// - The reasons of a row are plain objects; summaries, blockers and notes hold the same objects.
 
 // SetupContext gains   requiredIndex: RequiredIndex|null
 // SetupCall gains
@@ -887,6 +911,20 @@ export function selectSlots(ctx, call, { explain = true, required = null } = {})
 // stage 2a.
 // A locked slot has the primary reason REQUIRED { against, strength }; its pick has wikiRow, wikiTier and
 // rows when the item stands in the slot's wiki list, else null (it then counts as a fill in the coverage).
+// As built (task 8):
+// - A skipped entry of the weapon slot may also be a held weapon on no list of the table with
+//   SKIP_TWO_HANDED { item, shield, against }: under a weapon that is a fill, or an empty weapon slot, a
+//   two-handed weapon that would have competed there while a row locks the shield; the best first (by
+//   rankWeapons()), before the SKIP_RULE entries of D12, within the slot's three entries, of which one
+//   is kept for the best of them (the listed weapons then take two).
+// - SKIP_TWO_HANDED is judged before the label hint (§8.3 step 4.3): a two-handed weapon the label
+//   does not ask for is passed over for the shield and is no "not what this setup is written for"
+//   alternative. `item` of a listed weapon is its wiki name, `shield` the name of the locked copy.
+// - A REQUIRED weapon or ammunition of a weapon row has its wiki row and tier when a list names it
+//   (Kurask's "Range" table lists Broad bolts: wikiRow 2). A bow or crossbow that is a fill under a
+//   weapon row is one no list names (rule 9a); one a list names and passed over is worn with REQUIRED.
+// - Selection.weaponFill is false for a REQUIRED weapon; Selection.usedSets holds the set a row locks.
+// - A set whose weapon piece takes both hands is not worn next to a locked shield (the trial is not valid).
 // A skipped entry of the weapon slot may now be a held weapon that is on no list of the table:
 // { ref: RefView of the item, reason: SKIP_RULE } (D12). As built (task 3): only under a weapon that is
 // a fill or an empty weapon slot; only a weapon that would compete there but for its targetAttribute
@@ -940,6 +978,15 @@ export function genericChecklist(ctx, call) // → Checklist   (§10.5 lines 2 t
 //                                  the page is shown below it (D15)
 // buildSetup() asks requiredFor() once and hands the answer to selectSlots() and requiredLines().
 // blockers: BANK_UNKNOWN (bank mode), then Required.missing, in both modes.
+// As built (task 8): VariantSummary.missingRequired stands on every summary, example loadouts too.
+// A REQUIRED_NOTE is among the notes by the table of task 8; where nothing is picked (Recommended,
+// an unknown bank, an example loadout in bank mode) it is shown for every worn, set and weapon row
+// that has one, and for the two-way row only while RowState.potion is null (task 9 puts it on the
+// potion's line). Until task 9 the note of an inventory row and of a two-way row with a potion is
+// shown nowhere. checkSetup lines of the new rules read "<place>: rule N, the row against X: …"
+// (place: a slot, "blockers" or "notes"); the blocker of an inventory row and of the two-way row is
+// held there already, under the rule numbers 15 and 19. buildReadiness() reads
+// VariantSummary.missingRequired of the variant it judges gear by.
 // notes, in this order: VARIANT_GENERIC or SLAYER_UNKNOWN_TASK; WILDERNESS_TASK; TASK_ATTRIBUTE; the
 //   REQUIRED_NOTEs the table of task 8 shows, in table order; then the order of stage 2a
 //   (VARIANT_REQUIRES…, ON_TASK or ON_TASK_UNKNOWN, WEAR_NOT_CHECKED, MULTI_STYLE, LABEL_MISMATCH,
@@ -1701,6 +1748,17 @@ The report lists the unverified row and every row whose strength or `checked` va
 - `engines: the boss list names a missing required item among the cautions of its boss`.
 
 **Acceptance.** The checks, and the four dry runs. The report lists, per bank, the bosses whose row gained a `MISSING_REQUIRED` and every boss whose pick changed through a row (the shield of the dragons' bosses through row 28 above all).
+
+**As built.**
+- What the contract gained is written into 5.3 and 5.7 under "As built (task 8)": `RowState.ids`, `RowState.weapon.ammo`, which row has a slot when two decide it, `SKIP_TWO_HANDED` on a held weapon no list names, and where a `REQUIRED_NOTE` is shown while nothing is picked.
+- `scripts/dry-run.mjs` hands the engines `readTables()` and the boss table, and `slayer-required-items.json` is not among them until task 11 reads it: the four dry runs therefore pass unchanged, with no row applied. The engines were measured once over the saved data with the table handed in: self check 0 lines for the four banks, the longest stretch between two yields 25 to 40 ms over two runs (the budget is 50), and the dry run's own verdict OK.
+- Measured that way, per bank (71 bosses, off task, every variant). Rows with a `MISSING_REQUIRED` among their cautions: early 4 (Shellbane Gryphon, Thermonuclear Smoke Devil, Alchemical Hydra, Grotesque Guardians), mid 1 (Shellbane Gryphon), late 2 (Shellbane Gryphon, Alchemical Hydra), edge 6 (those four, King Black Dragon and Vorkath). No boss changed state. Variants with a changed pick: early 7, mid 13, late 4, edge 0:
+  - row 28 (dragonfire): the Anti-dragon shield is worn for the row on all five tables of the King Black Dragon and both of Vorkath, for the early and the mid bank. Where it replaced another pick: mid, the Dragon defender of KBD "Melee", "Melee Gravestone method" and of Vorkath "Melee"; early, the Rune kiteshield of Vorkath "Melee". Where the weapon was a two-handed fill it changed with the shield: early, Magic shortbow to Iron knife on three KBD tables and on Vorkath "Ranged"; mid, Magic shortbow (i) to Rune crossbow on KBD "Twisted Bow / Bowfa". Early, Vorkath opens on "Ranged" instead of "Melee" (its shield now counts from the wiki's list there).
+  - row 4 (Smoke Devils): the Thermonuclear Smoke Devil's four tables wear the Slayer helmet (i) of the mid and the late bank off task, for what it protects from.
+  - row 13 (Karuulm): the Alchemical Hydra's two tables wear the Boots of stone of the mid bank.
+- With the shield locked and the weapon a fill, the sentence of the fill ("Estimated as the strongest ranged weapon found in your synced bank") is said of the one-handed weapons alone. The two-handed weapons that would have competed are named under the slot with `SKIP_TWO_HANDED`, and one of the slot's three places is kept for the best of them (early bank at Vorkath "Ranged": the Iron knife, and under it "Magic shortbow: two-handed, and Anti-dragon shield is needed against dragonfire."). The sentence of the fill itself is unchanged; whether it should say "that this setup can use", as the sentence of the other slots does, is a question of wording for the user (Q2).
+- Tests: the fixtures give every row of the table an activity (`slayerFixtureActivities()` of `test/shared/setup/data.js`: the 117 tasks, the Basilisk Knight's page, three bosses), so "every Slayer fixture activity" is 121 activities and not the 25 this plan counted. The rules 12 to 14, 17 and 18 run over the 56 of them that a row names or that have monsters in the fixture rows, with a fifth bank that holds what the rows ask for. `contextFor()` carries `requiredIndex`, `callFor()` takes `task` and `monster`, and `taskCall(activity, variant, { onTask, monster, location })` builds the call of the Slayer view.
+- Three tests of stage 2a changed with row 28 at Vorkath: the early bank's gear is judged by "Ranged" (`readiness.test.js`), and in `setupPanel.test.js` the mid bank's blowpipe is passed over as two-handed instead of by the label (no alternative line), and "Ranged" is shown first because it fits the bank best.
 
 **Commit.** `feat: lock required items into a setup and report the missing ones`
 
