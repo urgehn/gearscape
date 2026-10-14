@@ -325,6 +325,31 @@ describe('the edges of controls', () => {
   });
 });
 
+describe('the rail of a narrow window', () => {
+  const rail = () => sheetRules('app.css').filter((rule) => rule.media !== null && rule.media.includes('max-width: 1199px'));
+  // The value of a property for a selector inside the block of the rail, by its last rule that sets it.
+  const ruleOf = (selector) => ({ declarations: rail().filter((rule) => rule.selectors.includes(selector)).flatMap((rule) => rule.declarations) });
+
+  // An entry of the rail is its icon alone. Its words stay in the page for a screen reader and
+  // show beside it, under the pointer and under the keyboard focus: a title attribute was all
+  // there was, and the keyboard never shows one.
+  it('shows the words of an entry beside it under the pointer and the keyboard focus', () => {
+    expect(valueIn(ruleOf('.nav-text'), 'clip-path')).toBe('inset(50%)');
+    const card = ruleOf('.nav-link:is(:hover, :focus-visible) > .nav-text');
+    expect(valueIn(card, 'clip-path')).toBe('none');
+    // Fixed, by the entry it belongs to: the sidebar hides what runs out of it.
+    expect(valueIn(card, 'position')).toBe('fixed');
+    expect(valueIn(card, 'position-anchor')).toBe('--nav-entry');
+    expect(valueIn(ruleOf('.nav-link'), 'anchor-scope')).toBe('--nav-entry');
+  });
+
+  it('keeps the words of the account chip in the page, out of sight, so they name it', () => {
+    const info = ruleOf('.sp-info');
+    expect(valueIn(info, 'display')).toBeUndefined();
+    expect(valueIn(info, 'clip-path')).toBe('inset(50%)');
+  });
+});
+
 describe('the boss list', () => {
   it('gives a collapsed row the head of a row in full: same inset, the name in the same letters', () => {
     const inset = styleOf('.boss-row-full', 'padding').split(' ').at(-1);

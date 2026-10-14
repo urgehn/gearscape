@@ -128,14 +128,16 @@ export const FOOT_VIEWS = Object.freeze(['settings']);
 
 // A small line icon of each view, drawn in the colour of its entry (steel, and the accent where
 // it is the view on screen): a house, the bars of the game's Stats tab, a bank chest, a horned
-// skull, a Slayer helmet, a rising arrow of the Grand Exchange, a quest scroll, a pickaxe and the
-// game's wrench. Written in the source, never data; decoration, as the title stands beside it.
+// skull, a closed helm with the T of its visor and a crest (the Slayer helmet; a plain dome read
+// as the chest of the bank at 18 pixels), a rising arrow of the Grand Exchange, a quest scroll, a
+// pickaxe and the game's wrench. Written in the source, never data; decoration, as the title
+// stands beside it.
 const ICON_PATHS = {
   dashboard: '<path d="M2.75 8.25 9 3l6.25 5.25"/><path d="M4.5 7v8h9V7"/><path d="M7.5 15v-4.25h3V15"/>',
   account: '<path d="M2.5 15.5h13"/><path d="M4.75 15.5V9.5M9 15.5V4.5M13.25 15.5v-7.5" stroke-width="2.5"/>',
   bank: '<rect x="2.5" y="7" width="13" height="8.5" rx="1"/><path d="M2.5 7c0-2.2 1.8-4 4-4h5c2.2 0 4 1.8 4 4"/><path d="M2.5 10h13"/><path d="M8 9.25h2v2.5H8z"/>',
   bosses: '<path d="M9 4c-3.1 0-5.25 2.2-5.25 5.1 0 1.8.85 3.05 1.9 3.75v2.65h6.7v-2.65c1.05-.7 1.9-1.95 1.9-3.75C14.25 6.2 12.1 4 9 4z"/><path d="M4.6 6 2.75 2.75l3.1 1.4M13.4 6l1.85-3.25-3.1 1.4"/><circle cx="7" cy="9.5" r="1.1"/><circle cx="11" cy="9.5" r="1.1"/><path d="M8 15.5v-1.75M10 15.5v-1.75"/>',
-  slayer: '<path d="M3.5 11c0-4.2 2.4-7.75 5.5-7.75S14.5 6.8 14.5 11v4.25h-11z"/><path d="M3.5 11h11"/><path d="M7 11v4.25M11 11v4.25"/><path d="M9 3.25V1.75"/>',
+  slayer: '<path d="M4 15.5V9a5 5 0 0 1 10 0v6.5h-3.25l-.5-2.25h-2.5l-.5 2.25z"/><path d="M6.25 9.5h5.5M9 9.5v3.75"/><path d="M9 4V1.75"/>',
   upgrades: '<path d="M9 15.25V3.5"/><path d="M4.75 7.75 9 3.5l4.25 4.25"/><path d="M3 15.25h12"/>',
   quests: '<path d="M5 2.75h8.25v10.5a2 2 0 0 1-2 2H4.75"/><path d="M5 2.75a1.75 1.75 0 0 0-1.75 1.75v1.25H5"/><path d="M4.75 15.25a2 2 0 0 0 2-2V2.75"/><path d="M8.75 6.5h2.5M8.75 9.25h2.5"/>',
   skilling: '<path d="M3 6.5c3.3-3.6 8.7-3.6 12 0"/><path d="M9 4.25v11"/>',
@@ -149,12 +151,14 @@ export function navIcon(id) {
   return raw(`<svg class="nav-icon" viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`);
 }
 
-// One entry: the icon and the title. The title is also said under the pointer, where a narrow
-// window leaves the sidebar to the icons alone. Its id, 'nav-<view>', is how the keyboard focus
-// finds it again once the list was written anew for the view it opened.
+// One entry: the icon and the title. Where a narrow window leaves the sidebar to the icons alone,
+// the title stays in the page for a screen reader and shows beside the entry under the pointer
+// and the keyboard focus (app.css), not as a title attribute, which the keyboard never shows. Its
+// id, 'nav-<view>', is how the keyboard focus finds it again once the list was written anew for
+// the view it opened.
 function navEntry(view, activeId) {
   const active = view.id === activeId;
-  return html`<li><button type="button" class="nav-link${active ? ' active' : ''}" id="nav-${view.id}" data-action="nav" data-view="${view.id}" title="${view.title}"${
+  return html`<li><button type="button" class="nav-link${active ? ' active' : ''}" id="nav-${view.id}" data-action="nav" data-view="${view.id}"${
     active ? html` aria-current="page"` : ''
   }>${navIcon(view.id)}<span class="nav-text">${view.title}</span></button></li>`;
 }
@@ -184,7 +188,7 @@ export function navFoot(views, activeId) {
     .filter((view) => view !== undefined)
     .map((view) => {
       const active = view.id === activeId;
-      return html`<button type="button" class="nav-link nav-foot-link${active ? ' active' : ''}" id="nav-${view.id}" data-action="nav" data-view="${view.id}" title="${view.title}"${
+      return html`<button type="button" class="nav-link nav-foot-link${active ? ' active' : ''}" id="nav-${view.id}" data-action="nav" data-view="${view.id}"${
         active ? html` aria-current="page"` : ''
       }>${navIcon(view.id)}<span class="nav-text">${view.title}</span></button>`;
     })}`;
