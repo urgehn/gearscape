@@ -134,9 +134,17 @@ function listedWeapons(variant) {
 // catalogue's sentences about a weapon, food and prayer say nothing true.
 // What a Slayer task of the boss asks for and was not found (the rows of required items,
 // amendment 11.5) is read from the summary of the same variant, so the list and the setup
-// behind it name the same items.
+// behind it name the same items. The weapon carries the wiki file of its picture, for the list
+// to show it by.
 // → { gear, ok: Reason|null, missingRequired: [Reason], supplies: [Reason] } | null without a
 // known bank or a gear table, and for a skilling boss.
+// The wiki file of the picture of an item named `name`: that of the first item of the name, null
+// for a name that is no item's (the index then names no picture).
+function imageOfName(index, name) {
+  const [id] = [...(index?.idsOfName?.(name) ?? []), ...(index?.equipmentIdsOfName?.(name) ?? [])];
+  return id === undefined ? null : index.imageOf(id) ?? null;
+}
+
 function gearOf(entry, ctx, call, summaries) {
   const { activity } = entry;
   if (ctx.ownership.bankKnown !== true || !isObject(activity) || activity.skilling === true) return null;
@@ -169,7 +177,7 @@ function gearOf(entry, ctx, call, summaries) {
       coverage: summary.coverage,
       filled: summary.filled,
       listed: summary.listed,
-      weapon: summary.weapon === null ? null : { name: summary.weapon.name, wikiRow: summary.weapon.wikiRow },
+      weapon: summary.weapon === null ? null : { name: summary.weapon.name, wikiRow: summary.weapon.wikiRow, image: imageOfName(ctx.index, summary.weapon.name) },
       gaps,
     },
     ok: fromWiki
@@ -212,7 +220,7 @@ function guideOf(entry) {
 //     bossKey, state: 'ready'|'caution'|'unknown'|'locked', stateReason: Reason, tier,
 //     hard: [{ req, status, reason }],                       [] when entry.hard is null
 //     soft: [{ skill, have, recommended, status: 'met'|'short'|'unknown', block, alt }],
-//     gear: { variantId, variant, coverage, filled, listed, weapon: { name, wikiRow }|null, gaps: [Reason] } | null,
+//     gear: { variantId, variant, coverage, filled, listed, weapon: { name, wikiRow, image }|null, gaps: [Reason] } | null,
 //     supplies: [Reason],
 //     experience: { kc, pb, ca: { done, total }|null, reason: Reason },
 //     guide: { gpPerHour, page, reason: Reason } | null,

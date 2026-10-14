@@ -369,7 +369,8 @@ describe('readiness', () => {
       coverage: expect.closeTo(5.125 / 12, 10),
       filled: 8,
       listed: 11,
-      weapon: { name: 'Rune crossbow', wikiRow: 5 },
+      // With the wiki file of its picture, which the boss list shows the weapon by.
+      weapon: { name: 'Rune crossbow', wikiRow: 5, image: 'Rune crossbow.png' },
       gaps: [],
     });
     expect(reasonSentence(row.positives.at(-1))).toBe("8 of 11 slots filled from the wiki's list, including the weapon (Rune crossbow, wiki choice 5).");
