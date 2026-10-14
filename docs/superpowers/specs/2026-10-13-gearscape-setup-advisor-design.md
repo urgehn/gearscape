@@ -61,7 +61,7 @@ All requests go through `main/http.js` with the base spec's rules: the app's Use
 ### 3.2 Slayer task pages
 
 - **Page list request.** `/api.php?action=query&list=allpages&apnamespace=0&apprefix=Slayer%20task%2F&aplimit=500&apfilterredir=nonredirects&format=json&formatversion=2`. It returned 85 titles (about 5 KB).
-- **Content request.** Same as §3.1 for the titles not already in the gear-table list: 69 pages in 2 requests, about 0.5 MB.
+- **Content request.** Same as §3.1, for all 85 titles: 2 requests (50 titles each at most), about 0.75 MB. The 16 task pages the gear-table list holds are fetched again: a loader sees no other dataset (3a plan, D6). The first count, 69 pages and about 0.5 MB, left them out.
 - **Refresh.** Page list every 7 days; content by the revision check of §3.1.
 - **Validation.** At least 70 titles in the list. A page counts as a task page when it contains `{{Infobox Slayer}}` (83 of 85 did).
 - **Failure.** Keep the last good copy. Without any copy, Slayer tiers fall back as if the task had no task page (§11.3).
@@ -106,7 +106,7 @@ All requests go through `main/http.js` with the base spec's rules: the app's Use
 
 ### 3.7 Budget
 
-A full refresh of the sources added here is 13 requests and about 8.9 MB: 4 (gear pages) + 1 (Slayer task list) + 2 (Slayer task pages) + 4 (item index) + 1 (curated-source pages) + 1 (training guides). The `recommended_equipment` and `infobox_monster` requests are already counted in the base spec.
+A full refresh of the sources added here is 13 requests and about 9.1 MB (8.9 MB as first counted, and the 16 task pages of §3.2 that are fetched again): 4 (gear pages) + 1 (Slayer task list) + 2 (Slayer task pages) + 4 (item index) + 1 (curated-source pages) + 1 (training guides). The `recommended_equipment` and `infobox_monster` requests are already counted in the base spec.
 
 After the first run a normal day costs 6 revision-check requests with small responses (252 titles at 50 per request) plus content for the pages that changed. The item index adds 4 requests once a week.
 
