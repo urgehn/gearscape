@@ -14,7 +14,7 @@ import { createHttp } from '../../src/main/http.js';
 import { createSettings } from '../../src/main/settings.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
 import { DATASETS, createDatasets } from '../../src/main/wiki/index.js';
-import { sectionValue } from '../../src/shared/account.js';
+import { applyPartial, emptyAccount, sectionValue } from '../../src/shared/account.js';
 import { SKILL_KEYS } from '../../src/shared/skills.js';
 import * as fx from '../shared/setup/data.js';
 
@@ -191,6 +191,45 @@ describe('testAccount', () => {
     expect(testAccount('late', 1).sections.skills.value.slayer.level).toBe(99);
     expect(testAccount('edge', 1).sections.bank.value.items).toEqual(fx.bank('edge'));
     expect(() => testAccount('rich', 1)).toThrow('no bank "rich"');
+  });
+
+  it('smoke profile: testAccount takes a Slayer section, its source, a diaries section and quests to leave open; without them it answers as before', () => {
+    const plain = testAccount('mid', FETCHED_AT);
+    expect(testAccount('mid', FETCHED_AT, {})).toEqual(plain);
+    expect(testAccount('mid', FETCHED_AT, { slayer: null, slayerSource: 'exporter', diaries: undefined, openQuests: [] })).toEqual(plain);
+
+    // A task as the RuneLite config holds one: no boss, no master, and nothing known of the unlocks.
+    const task = {
+      task: 'Blue dragons', amount: 87, initialAmount: 130, location: null, points: 120, streak: 14, bossName: null, master: null, unlocks: null, autoKill: null,
+    };
+    const diaries = { 'Kourend & Kebos': { easy: true, medium: true, hard: true, elite: true } };
+    const partial = testAccount('mid', FETCHED_AT, { slayer: task, slayerSource: 'runelite', diaries, openQuests: ['A Porcine of Interest'] });
+
+    expect(Object.keys(partial.sections)).toEqual(['bank', 'skills', 'quests', 'slayer', 'diaries']);
+    expect(partial.sections.slayer).toEqual({ value: task, at: FETCHED_AT, source: 'runelite' });
+    expect(partial.sections.diaries).toEqual({ value: diaries, at: FETCHED_AT, source: 'exporter' });
+    // The quest of stage 2a stays open, and the one asked for is open besides.
+    const open = Object.entries(partial.sections.quests.value).filter(([, state]) => state !== 'FINISHED');
+    expect(open).toEqual([['A Porcine of Interest', 'NOT_STARTED'], ['Desert Treasure II - The Fallen Empire', 'NOT_STARTED']]);
+    expect(Object.keys(partial.sections.quests.value)).toEqual(Object.keys(plain.sections.quests.value));
+    // Nothing else moved.
+    for (const name of ['bank', 'skills']) expect(partial.sections[name]).toEqual(plain.sections[name]);
+    expect(partial).toMatchObject({ rsn: 'Test Main', mode: 'main', modeSource: 'exporter' });
+
+    // A quest the fixtures do not list is still a quest the account has not started.
+    const unlisted = testAccount('mid', FETCHED_AT, { openQuests: ['A Quest Of Tomorrow'] }).sections.quests.value;
+    expect(unlisted['A Quest Of Tomorrow']).toBe('NOT_STARTED');
+    expect(Object.keys(unlisted)).toHaveLength(Object.keys(plain.sections.quests.value).length + 1);
+
+    // The account model takes every section as it is given: a task from the RuneLite config on
+    // an account that has no other.
+    const { account } = applyPartial(emptyAccount('rsn:test main', 'Test Main'), partial, FETCHED_AT);
+    expect(sectionValue(account, 'slayer')).toEqual(task);
+    expect(account.sections.slayer.source).toBe('runelite');
+    expect(sectionValue(account, 'diaries')).toEqual(diaries);
+
+    // A source the account model would not store for the section is refused here.
+    expect(() => testAccount('mid', FETCHED_AT, { slayerSource: 'hiscores' })).toThrow('the Slayer section cannot come from "hiscores"');
   });
 });
 

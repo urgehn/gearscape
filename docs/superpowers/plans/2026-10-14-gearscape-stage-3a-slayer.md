@@ -236,7 +236,8 @@ Each has a default that is safe without an answer; the task named builds the def
 | C | `scripts/data/validate-slayer.mjs` | The alias table against the 152 and the 131 names; the tiers and the six categories of Q3; the required-items table against `Slayer equipment` and the saved leads. | 4, 6, 7 |
 | M | `scripts/data/seed-cache.mjs` | Answers the requests of `slayer-tasks` from the saved data. | 5 |
 | M | `scripts/smoke-profile.mjs` | The seeded account is on a Blue dragons task; the five Slayer gear pages are part of the profile. | 15 |
-| M | `scripts/dry-run.mjs` | The size of the new dataset (5); the Slayer pass over every task name, with its own check of the required items (11). | 5, 11 |
+| M | `scripts/dry-run.mjs` | The size of the new dataset (5); the Slayer pass over every task name (11). | 5, 11 |
+| C | `scripts/dry-run-required.mjs` | The dry run's own check of the required items, for both passes. As built it is a module of its own, whose three functions `scripts/dry-run.mjs` exports as well. | 11 |
 
 ### 4.5 `test`
 
@@ -410,8 +411,8 @@ export function requiredReport(tables, { equipmentPage, leads, monsterRows })
 // lead states it'. A page that is not trusted is the one problem ('Slayer equipment: the saved page is
 // not trusted: …'), with no lines and total null. main() prints the lines, the total and the rows under
 // "needs a person:" behind the tiers, and both lists of problems with the others.
-// scripts/dry-run.mjs builds its tables from readTables() and readBossKeys(): the alias table is not among
-// them until task 11 adds it (readSlayerTables().slayerTaskAliases).
+// scripts/dry-run.mjs builds its tables from readTables() and readBossKeys(); since task 11 also from
+// readSlayerTables(), so the alias table and the table of required items reach the engines of both passes.
 // src/shared/data/validate.js (task 7; task 8 adds the last check)
 export function validateSlayerRequired(table, { categories = null, monsterRows = null, index, equipment, classIndex, setIds = [], setSlots = null, bossTaskNames = [], questNames = null, complete = false } = {})
 // monsterRows: [MonsterRow], or null (then monster pages are not checked). Reports: a row without a way or
@@ -1222,15 +1223,57 @@ export function smokeTaskSection(step, at) // → { value, at, source: 'exporter
 // src/preload.js — window.gearscape.smokeStep(step) invokes it. Outside a seeded smoke run nothing
 // answers, and nothing calls it.
 
-// scripts/dry-run.mjs (task 11)
-export function slayerRuns({ runeliteNames, exporterNames, bossTaskNames, krystiliaCategories, monsterRows })
-// → [{ label, section: { value, source }, monster: string|null, expect }] : every run of the Slayer pass,
-//   in a fixed order. expect: { name, state: 'task' | 'bossUnnamed' }.
-export async function measureSlayerPass({ cache, tables, bankName, runs }) // → the numbers of the report
-export function requiredProblems({ view, run, account, data }) // → [string]
-//   The script's own check of the required items of one setup (task 11 rule 5). data: { table, classes,
-//   equipment, aliases, itemRows }, read from the JSON files and the saved data. It reads the bank and the
-//   account's sections itself and never calls requiredFor(), buildRequiredIndex() or the item index.
+// scripts/dry-run.mjs (task 11), as built
+export const SLAYER_BUDGETS_MS   // { slowestView: 50, slowestSetup: 100, kill: 50 }, frozen
+export function slayerRuns({ runeliteNames, exporterNames, bossTaskNames, krystiliaCategories, monsterRows, table })
+// table: slayer-required-items.json; the runs (f) to (i) are read from its rows. monsterRows: [MonsterRow];
+// the categories of (d) are the ones its rows carry, as the monsters dataset lists them, without "Bosses".
+// → [{ label, section: { value, source }, monster: string|null, diaries, openQuests: [string], expect }] :
+//   every run of the Slayer pass, in a fixed order. label: the kind of run, in the order (a) to (j):
+//   'runelite' | 'exporter' | 'bossForm' | 'category' | 'krystilia' | 'monster' | 'place' | 'exempt' |
+//   'openQuest' | 'leftOverBoss'. section.value: a whole Slayer section as the source writes one (the
+//   RuneLite config knows no boss, master or unlocks). diaries: the value of the diaries section, over
+//   the areas the table's exemptions name: no diary done but in an 'exempt' run. expect: { name, state:
+//   'task' | 'bossUnnamed' }; the name is the task's, and the boss beside it only where the task is "Boss".
+export function slayerRunInput(saved, tables, monsterRows)
+// → the argument of slayerRuns() over the saved data: saved.rlTaskNames, saved.exporterTaskNames, the
+//   boss-task names of tables.bossKeys (each once), the categories with a row Krystilia assigns, the rows
+//   and tables.slayerRequiredItems.
+export function syntheticAccount(bankName, at, more = undefined)
+// more: what testAccount() takes as its third argument. A new account on every call, built from an empty one.
+export async function measureSlayerPass({ cache, tables, bankName, runs })
+// → { stats, problems }. problems: one line per fault, for a log (a line names the run). stats:
+//   { runs, tiers: { boss, T1, T2, T3, T4, none }, wrongName, wrongShown, setups: { built, offTask, threw },
+//     bossFormsDiffer, violations, required: { applied, missing, notReported, notJudged }, noActivity,
+//     sharedAttribute, attributesFromBucket: 1|0|null, requests, ms: { slowestView, slowestSetup, kill } }
+//   tiers.boss also counts the bare "Boss" that came out as bossUnnamed, as the run expects; tiers.none
+//   is a task that should have a tier and has none. setups.threw counts every call into the engines
+//   that threw (a view, a setup, a self check). ms.kill is null when the kill did not reach the view
+//   (one less to kill) and the setup (built anew), or no setup was on screen.
+//   One instance of the engines serves the whole pass; every run has an account of its own under one id.
+// The three functions below live in scripts/dry-run-required.mjs, which imports nothing of the app but
+// sectionValue(); scripts/dry-run.mjs exports them as well.
+export function requiredCheckData(tables, values)
+// → data: { table, classes, sets, bossKeys, equipment, aliases, itemRows, monsterRows }: the tables
+//   slayerRequiredItems and consumableClasses, the sets of itemConditions and the boss table, and of the
+//   dataset values the equipment rows, the alias file, the rows of the item index and the monster rows.
+export function requiredCheck({ view, run = null, account, data })
+// → { applied, missing, notJudged, notReported, problems: [string] }: the script's own check of the
+//   required items of one setup (task 11 rule 5). run: of the Slayer pass, for the monster it picked;
+//   null in the boss pass. A line of problems begins "row <id>: ". It reads the bank (every item
+//   section, without the ids marked unusable), the quests, the diaries and the location of the task
+//   from the account's sections, works out from the id and title of view.activity, the boss table and
+//   the monster rows which rows apply, and never calls requiredFor(), buildRequiredIndex() or an item
+//   index. Besides rule 5: a setup that picks nothing (Recommended, an example loadout) is checked for
+//   its blockers, its lines and the REQUIRED_NOTE of every worn, set and weapon row that counts; a
+//   setup without a result or built for an unknown bank has no row to judge.
+export function requiredProblems({ view, run = null, account, data }) // → requiredCheck(…).problems
+// measureDryRun() runs the check over every setup of the boss pass: stats.required has the four counts,
+// and its lines stand among `problems`. dryRunReport(stats) prints them ("required rows applied",
+// "… reported missing", "… not reported", "weapon rows not judged") and, when stats.slayer holds the
+// stats of measureSlayerPass(), the lines of the Slayer pass, each beginning "slayer". dryRunVerdict(stats)
+// fails on stats.required.notReported and on every condition of task 11 rule 6 over stats.slayer.
+// With --account the Slayer pass is left out: it feeds accounts of its own with a synthetic bank.
 ```
 
 ### 5.9 Renderer (tasks 13 and 14)
@@ -2040,12 +2083,12 @@ The report lists the unverified row and every row whose strength or `checked` va
 The gate of this stage, built straight behind the engines (D36). Tasks 12 to 15 run it as one of their checks. A defect it finds in what tasks 4 to 10 built is fixed in this task, with a test in the test file of the module that had it, and named in the report.
 
 **Files**
-- Modify: `scripts/dry-run.mjs`, `scripts/smoke-profile.mjs` (`testAccount`)
+- Modify: `scripts/dry-run.mjs`, `scripts/smoke-profile.mjs` (`testAccount`); as built also create `scripts/dry-run-required.mjs` (the check of rule 5)
 - Test: `test/scripts/dryRunReport.test.js`, `test/scripts/smokeProfile.test.js`
 
 **Interfaces**
 - Consumes: `slayer()`, `setup()` and `selfCheck(accountId, { scope: 'task' })` of the engines (task 10); the saved name lists and tables through `loadSaved()` (task 1); `src/shared/data/slayer-required-items.json` and `consumable-classes.json`, read with `readFileSync`.
-- Produces: `slayerRuns`, `measureSlayerPass`, `requiredProblems` (5.8); `testAccount(bankName, at, { slayer = null, slayerSource = 'exporter', diaries = undefined, openQuests = [] } = {})`.
+- Produces: `slayerRuns`, `measureSlayerPass`, `requiredProblems` (5.8); `testAccount(bankName, at, { slayer = null, slayerSource = 'exporter', diaries = undefined, openQuests = [] } = {})`. As built also `slayerRunInput`, `requiredCheck`, `requiredCheckData` and `SLAYER_BUDGETS_MS` (5.8); `testAccount()` refuses a `slayerSource` the account model does not store for the section.
 
 **Behaviour**
 1. `testAccount()` takes what a run varies: the value and the source of the Slayer section (`null`: the section without a task, as today), a diaries section (left out when `undefined`, as today), and quests to leave open besides the one of stage 2a. Without the third argument it answers as before, so the smoke profile and the boss pass do not change.
@@ -2103,6 +2146,17 @@ node scripts/dry-run.mjs --saved E:\Koding\gearscape-saved-2a --bank late     �
 node scripts/dry-run.mjs --saved E:\Koding\gearscape-saved-2a --bank edge     → OK
 ```
 Each prints "slayer runs: 485", "slayer runs by tier T4: 0", "slayer runs by tier none: 0", "slayer runs shown under another name or state: 0", "slayer runs that show another activity than their own: 0", "slayer setups built off task: 0", "slayer boss tasks that differ between the two forms: 0", "slayer categories without an activity: 0", "slayer required rows not reported: 0", "slayer invariant violations: 0", "slayer categories with one shared attribute: 14" (on the calculator's data) and "requests attempted: 0". If the count of runs or of shared attributes differs, the task stops and reports. The report gives, per bank, the runs by tier, the setups built and the required rows applied and reported missing, and every defect of tasks 4 to 10 that the pass found and this task fixed.
+
+**As built.**
+- What the contract gained is written into 5.8 under "as built". The check of required items is a module of its own, `scripts/dry-run-required.mjs` (554 lines that would have made the dry run a file of 1,600): of the app it imports the reader of an account's sections and nothing else, which a test holds it to. `slayerRuns()` takes the table of required items besides what was planned, and a run carries `diaries` and `openQuests`; `slayerRunInput()` gathers its argument from the saved data; `measureSlayerPass()` answers `{ stats, problems }`; `requiredCheck()` gives the counts of the report next to the lines of `requiredProblems()`; `requiredCheckData()` builds `data`, which also holds the sets of the condition table, the boss table and the monster rows. A `SetupView` carries neither the categories nor the boss-task names of its activity, so the check works out itself which rows apply: from the id and the title of the activity, the boss table and the monster rows.
+- **One instance of the engines serves the whole pass** (rule 3 asks for engines "that have never seen another" account). What hangs on the datasets alone takes about 0.4 s to build over the saved data, so engines of its own for each of the 485 runs would cost over three minutes per bank; the whole dry run of a bank now takes under ten seconds. Every run still has an account of its own, built from an empty one, and all of them under the one id `rsn:test main`: what the engines keep from one account to the next (the digest of D9) is thereby part of what the pass tests, as in a session of the app in which the task changes. A run that showed the task or the setups of the run before fails by rule 6 (a) or (c).
+- The bare "Boss" has no tier in the view, by design. It is counted under `boss` when it comes out as `bossUnnamed`, as its run expects; "by tier none" is a task that should have a tier and has none, and stays a failure.
+- The check of required items also judges the setups that pick nothing (Recommended, an example loadout in bank mode), where rule 5 speaks of bank mode alone: the blockers and the lines as in bank mode, and for a worn, set or weapon row that counts its `REQUIRED_NOTE` among the notes (task 8 rule 7). An item marked "I can't use this" is not in the bank for the check.
+- The report has five lines more than rule 8 lists: the four counts of the check over the boss pass ("required rows applied", "required rows reported missing", "required rows not reported", "weapon rows not judged", without a prefix), and "slayer requests attempted" (the Slayer pass has a dataset registry of its own). With `--account` the Slayer pass is left out and no line begins "slayer": the pass feeds accounts of its own with a synthetic bank.
+- "A kill" is measured on an account of its own (a Blue dragons task, the bank, an inventory of two stacks). Its time counts only when the kill arrived: the second view shows one less to kill and the setup was built anew.
+- Measured over the saved data (attributes from the calculator's file), the same for each of the four banks but for what the bank holds: 485 runs (boss 76, T1 56, T2 131, T3 222, T4 0, none 0); 6,238 setups, none off task; 0 lines of the self check; 2,244 required rows applied, of which reported missing early 924, mid 690, late 758, edge 1,954; 0 not reported; 0 weapon rows not judged; 14 categories with one shared attribute; 0 requests. The slowest view took 13 to 19 ms, the slowest setup 5 to 17 ms, a kill 1.4 to 3 ms. Every row of the table applies to at least one setup of the pass, on a task, on a boss and on a monster's own page. The boss pass: 52 required rows applied, reported missing early 34, mid 10, late 14, edge 52, none not reported. With the table of required items now handed to the engines of the boss pass, its reason counts moved as task 8 measured them (`REQUIRED`, `MISSING_REQUIRED`, `REQUIRED_NOTE`, `INV_REQUIRED` and `SKIP_TWO_HANDED` appear); no row of the boss list changed its state for any bank.
+- **The pass found no defect** in what tasks 4 to 10 built. That it can find one was tried by hand with eight planted faults, each of which made the run fail on the right line: the quest of an entry ignored, an exemption ignored, a place ignored, a worn row that never locks, a potion warned of behind a locked shield, a weapon row that is never missing, a category task read as another task, a boss name read beside any task. An account that is stacked on the account of the run before makes `dry run: every run has an account of its own` fail with the name of the first task.
+- Tests: `fixtureRaw()` does not hold the five gear pages of the Slayer fixtures yet (task 15 adds them to the profile), so the tests of the pass seed their cache from `slayerRaw()` and `goldenRaw()` of `dryRunReport.test.js`, which name their pages themselves. `is offline unless --probe is given` now reads the script with CRLF line ends too.
 
 **Commit.** `test: run every Slayer task name through the engines`
 

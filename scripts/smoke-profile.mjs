@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSettings } from '../src/main/settings.js';
 import { createAccountStore } from '../src/main/sync/accountStore.js';
+import { SECTION_SOURCES } from '../src/shared/account.js';
 import { SKILL_KEYS, xpForLevel } from '../src/shared/skills.js';
 import * as fx from '../test/shared/setup/data.js';
 import { datasetValues, writeDatasetCache } from './data/seed-cache.mjs';
@@ -59,24 +60,36 @@ export function fixtureRaw() {
 // "Test Main": the bank 'early', 'mid', 'late' or 'edge', the levels that bank stands for,
 // every quest of the fixtures finished but one, and a Slayer section without a task. Every
 // section is dated `at`.
-export function testAccount(bankName, at) {
+// The third argument is what a run of the dry run varies (scripts/dry-run.mjs); without it the
+// account is the one above.
+//   slayer: the value of the Slayer section; null for the section without a task.
+//   slayerSource: where that section came from: 'exporter', or 'runelite' for a task as the
+//     RuneLite config holds one.
+//   diaries: the value of a diaries section; undefined for an account without one.
+//   openQuests: quests to leave open besides the one above; a name the fixtures do not list is
+//     added to the quests.
+export function testAccount(bankName, at, { slayer = null, slayerSource = 'exporter', diaries = undefined, openQuests = [] } = {}) {
   const { base, ...named } = LEVELS[bankName] ?? {};
   if (base === undefined) throw new Error(`no bank "${bankName}"; the banks are ${Object.keys(LEVELS).join(', ')}`);
+  if (!SECTION_SOURCES.slayer.includes(slayerSource)) throw new Error(`the Slayer section cannot come from "${slayerSource}"`);
 
   const levelOf = (skill) => named[skill] ?? base;
+  const open = new Set([OPEN_QUEST, ...openQuests]);
   const values = {
     bank: { items: fx.bank(bankName).map(({ id, qty }) => ({ id, qty })) },
     skills: Object.fromEntries(SKILL_KEYS.map((skill) => [skill, { level: levelOf(skill), xp: xpForLevel(levelOf(skill)), rank: null }])),
-    quests: Object.fromEntries(fx.questNames().map((name) => [name, name === OPEN_QUEST ? 'NOT_STARTED' : 'FINISHED'])),
-    slayer: {
+    quests: Object.fromEntries([...fx.questNames(), ...openQuests].map((name) => [name, open.has(name) ? 'NOT_STARTED' : 'FINISHED'])),
+    slayer: slayer ?? {
       task: null, amount: null, initialAmount: null, location: null, points: 0, streak: 0, bossName: null, master: null, unlocks: {}, autoKill: {},
     },
+    ...(diaries === undefined ? {} : { diaries }),
   };
+  const sourceOf = (name) => (name === 'slayer' ? slayerSource : 'exporter');
   return {
     rsn: 'Test Main',
     mode: 'main',
     modeSource: 'exporter',
-    sections: Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value, at, source: 'exporter' }])),
+    sections: Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value, at, source: sourceOf(name) }])),
   };
 }
 

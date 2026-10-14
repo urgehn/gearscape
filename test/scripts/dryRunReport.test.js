@@ -1,6 +1,8 @@
 // The dry run (scripts/dry-run.mjs): its arguments, its report, what makes it fail, and that it
 // stays offline. The run itself goes over the saved wiki data, which no test reads; here it is
 // run over the test fixtures in a temp folder, and the probe against a stand-in for fetch.
+// The fixtures hold the monsters of 21 Slayer categories, so most task names have no data
+// there: the tests of the Slayer pass pin counts and the rules of the verdict, not a green run.
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -11,23 +13,54 @@ import { datasetValues, writeDatasetCache } from '../../scripts/data/seed-cache.
 import {
   BUDGETS_MS,
   PROBE_USER_AGENT,
+  SLAYER_BUDGETS_MS,
   STAFF_PAIRS,
   dryRunArgs,
   dryRunReport,
   dryRunVerdict,
   measureDryRun,
+  measureSlayerPass,
   offlineNetwork,
+  requiredCheck,
+  requiredCheckData,
+  requiredProblems,
   runProbe,
+  slayerRunInput,
+  slayerRuns,
   syntheticAccount,
 } from '../../scripts/dry-run.mjs';
-import { fixtureRaw } from '../../scripts/smoke-profile.mjs';
+import { fixtureRaw, testAccount } from '../../scripts/smoke-profile.mjs';
 import { MONSTERS_URLS, loadMonsters } from '../../src/main/wiki/monsters.js';
-import { REASON_CODES } from '../../src/shared/setup/reasons.js';
+import { applyPartial, sectionValue } from '../../src/shared/account.js';
+import { buildItemIndex } from '../../src/shared/items/index.js';
+import { buildWikiItemIndex } from '../../src/shared/items/wikiIndex.js';
+import { REASON_CODES, reason } from '../../src/shared/setup/reasons.js';
+import { buildRequiredIndex, requiredFor } from '../../src/shared/setup/required.js';
 import * as fx from '../shared/setup/data.js';
 import { fakeWiki } from '../main/wiki/fakeWiki.js';
 
+// The app's own reading of the table of required items and its two item indexes, each wrapped
+// so that a test can see whether it was asked. They work as they do in the app.
+vi.mock('../../src/shared/setup/required.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, requiredFor: vi.fn(actual.requiredFor), buildRequiredIndex: vi.fn(actual.buildRequiredIndex) };
+});
+vi.mock('../../src/shared/items/wikiIndex.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, buildWikiItemIndex: vi.fn(actual.buildWikiItemIndex) };
+});
+vi.mock('../../src/shared/items/index.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, buildItemIndex: vi.fn(actual.buildItemIndex) };
+});
+
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../scripts/dry-run.mjs');
-const LINE = /^[A-Za-z][A-Za-z0-9 ._()-]*: -?\d+(\.\d+)?$/;
+// The module of the dry run that holds its check of required items.
+const REQUIRED_SCRIPT = path.resolve(path.dirname(SCRIPT), 'dry-run-required.mjs');
+// The code of a script without its comments: a word in a comment asks for nothing. Git may
+// check a file out with CRLF line ends; the source has none.
+const codeOf = (file) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+const LINE =/^[A-Za-z][A-Za-z0-9 ._()-]*: -?\d+(\.\d+)?$/;
 
 // The figures of a run that passes: the saved data as the amendment counted it, every boss
 // listed, nothing thrown, nothing asked for, every time inside its budget.
@@ -46,6 +79,7 @@ const clean = () => ({
   textNames: 28,
   staff: STAFF_PAIRS.map(({ above, below }) => ({ above, below })),
   violations: 0,
+  required: { applied: 52, missing: 10, notReported: 0, notJudged: 0 },
   requests: 0,
   ms: { datasetBuild: 400.2, coldList: 61.5, warmList: 0.4, resyncList: 0.3, slowestSetup: 4.4, longestStretch: 36 },
 });
@@ -54,6 +88,57 @@ const withChange = (change) => {
   change(stats);
   return stats;
 };
+
+// The figures of a Slayer pass that passes: every task name shown as itself with a setup, on
+// task, every required row reported, nothing asked for, every time inside its budget.
+const cleanSlayer = () => ({
+  runs: 485,
+  tiers: { boss: 76, T1: 56, T2: 131, T3: 222, T4: 0, none: 0 },
+  wrongName: 0,
+  wrongShown: 0,
+  setups: { built: 6238, offTask: 0, threw: 0 },
+  bossFormsDiffer: 0,
+  violations: 0,
+  required: { applied: 2244, missing: 690, notReported: 0, notJudged: 3 },
+  noActivity: 0,
+  sharedAttribute: 14,
+  attributesFromBucket: 0,
+  requests: 0,
+  ms: { slowestView: 14.1, slowestSetup: 6.5, kill: 1.5 },
+});
+// The figures of a whole run whose Slayer pass was changed in one place.
+const withSlayer = (change = () => {}) => {
+  const slayer = cleanSlayer();
+  change(slayer);
+  return { ...clean(), slayer };
+};
+
+// The fixtures as fixtureRaw() hands them over, with the five gear pages of the Slayer fixtures
+// among the gear tables: the wiki's general Slayer setup, without which no task but one with
+// tables of its own has a setup.
+const slayerRaw = () => ({
+  ...fixtureRaw(),
+  pages: new Map([...fx.GOLDEN.map((title) => [title, fx.rawPage(title)]), ...fx.SLAYER_GOLDEN.map((title) => [title, fx.slayerRawPage(title)])]),
+  bucketRows: [...fx.rawBucketRows(), ...fx.slayerBucketRows()],
+});
+// The same with the twelve golden pages alone: a wiki copy without the general Slayer setup.
+const goldenRaw = () => ({
+  ...fixtureRaw(),
+  pages: new Map(fx.GOLDEN.map((title) => [title, fx.rawPage(title)])),
+  bucketRows: fx.rawBucketRows(),
+});
+
+// What slayerRuns() takes, over the fixtures: the two name lists whole, the real boss table and
+// table of required items, and the monster rows of the fixtures.
+const runInput = () => slayerRunInput({ rlTaskNames: fx.taskNames().runelite, exporterTaskNames: fx.taskNames().exporter }, fx.tables(), fx.monsterRows());
+// One run of that list, by its kind and the name its view must show.
+function runOf(label, name) {
+  const run = slayerRuns(runInput()).find((candidate) => candidate.label === label && candidate.expect.name === name);
+  if (!run) throw new Error(`the fixtures give no ${label} run "${name}"`);
+  return run;
+}
+// What syntheticAccount() takes for a run.
+const fedBy = (run) => ({ slayer: run.section.value, slayerSource: run.section.source, diaries: run.diaries, openQuests: run.openQuests });
 
 describe('dry run', () => {
   let dir = null;
@@ -89,13 +174,102 @@ describe('dry run', () => {
     expect(lines).toContain('staff 2 (Eye of Ayak) above staff 1 (Tumekens shadow): 3');
     expect(lines).toContain('staff 5 (Trident of the Seas) above staff 6 (Warped sceptre): 15');
     expect(lines).toContain('invariant violations: 0');
+    expect(lines).toContain('required rows applied: 52');
+    expect(lines).toContain('required rows reported missing: 10');
+    expect(lines).toContain('required rows not reported: 0');
+    expect(lines).toContain('weapon rows not judged: 0');
     expect(lines).toContain('requests attempted: 0');
     expect(lines).toContain('ms dataset-only build: 400.2');
     expect(lines).toContain('ms list after a new revision with the same data: 0.3');
     expect(lines).toContain('ms longest stretch between two yields: 36');
     // 11 datasets, 3 page counts, 5 boss counts, 4 states, 1 variants, 2 setups, 3 reasons,
-    // 2 inventories, 1 names, 10 staff counts, 2 checks, 6 times.
-    expect(lines).toHaveLength(50);
+    // 2 inventories, 1 names, 10 staff counts, 2 checks, 4 of the required items, 6 times.
+    expect(lines).toHaveLength(54);
+    // Without a Slayer pass (an account file) the report has no line of one.
+    expect(lines.filter((line) => line.startsWith('slayer'))).toEqual([]);
+  });
+
+  it('dry run: the report of the Slayer pass has only labels and numbers', () => {
+    const lines = dryRunReport(withSlayer());
+
+    for (const line of lines) expect(line).toMatch(LINE);
+    // The lines of the boss pass stand as they did, and those of the Slayer pass behind them.
+    expect(lines.slice(0, 54)).toEqual(dryRunReport(clean()));
+    expect(lines.slice(54)).toEqual([
+      'slayer runs: 485',
+      'slayer runs by tier boss: 76',
+      'slayer runs by tier T1: 56',
+      'slayer runs by tier T2: 131',
+      'slayer runs by tier T3: 222',
+      'slayer runs by tier T4: 0',
+      'slayer runs by tier none: 0',
+      'slayer runs shown under another name or state: 0',
+      'slayer runs that show another activity than their own: 0',
+      'slayer setups built: 6238',
+      'slayer setups built off task: 0',
+      'slayer boss tasks that differ between the two forms: 0',
+      'slayer setups whose build threw: 0',
+      'slayer invariant violations: 0',
+      'slayer required rows applied: 2244',
+      'slayer required rows reported missing: 690',
+      'slayer required rows not reported: 0',
+      'slayer weapon rows not judged: 3',
+      'slayer categories without an activity: 0',
+      'slayer categories with one shared attribute: 14',
+      'slayer attributes from the bucket (1) or the calculator (0): 0',
+      'slayer requests attempted: 0',
+      'slayer ms slowest view: 14.1',
+      'slayer ms slowest setup: 6.5',
+      'slayer ms a kill: 1.5',
+    ]);
+
+    // What is not known is -1 here too: attributes that came from neither, a kill that was not timed.
+    const unknown = dryRunReport(withSlayer((slayer) => {
+      slayer.attributesFromBucket = null;
+      slayer.ms.kill = null;
+    }));
+    for (const line of unknown) expect(line).toMatch(LINE);
+    expect(unknown).toContain('slayer attributes from the bucket (1) or the calculator (0): -1');
+    expect(unknown).toContain('slayer ms a kill: -1');
+  });
+
+  it('dry run: the verdict fails on each of its conditions', () => {
+    expect(dryRunVerdict(withSlayer())).toEqual([]);
+
+    // One made-up result per condition, each a clean pass changed in one place.
+    const failing = [
+      [(slayer) => { slayer.wrongName = 1; }, 'the Slayer pass: 1 run was shown under another name or state'],
+      [(slayer) => { slayer.wrongShown = 2; }, 'the Slayer pass: 2 runs showed another activity than their own'],
+      [(slayer) => { slayer.setups.offTask = 1; }, 'the Slayer pass: 1 setup was built off task'],
+      [(slayer) => { slayer.bossFormsDiffer = 1; }, 'the Slayer pass: 1 boss task differs between the two forms'],
+      [(slayer) => { slayer.tiers.T4 = 1; }, 'the Slayer pass: 1 run has a task without data (T4)'],
+      [(slayer) => { slayer.tiers.none = 3; }, 'the Slayer pass: 3 runs have a task without a tier'],
+      [(slayer) => { slayer.noActivity = 1; }, 'the Slayer pass: 1 category has no activity'],
+      [(slayer) => { slayer.required.notReported = 1; }, 'the Slayer pass: 1 required row was not reported'],
+      [(slayer) => { slayer.requests = 1; }, 'the Slayer pass: 1 request was attempted'],
+      [(slayer) => { slayer.setups.threw = 1; }, 'the Slayer pass: 1 call into the engines threw'],
+      [(slayer) => { slayer.violations = 2; }, 'the Slayer pass: 2 invariant violations'],
+      [(slayer) => { slayer.ms.slowestView = 50.1; }, 'the Slayer pass: slowest view took 50.1 ms, the budget is 50'],
+      [(slayer) => { slayer.ms.slowestSetup = 101; }, 'the Slayer pass: slowest setup took 101 ms, the budget is 100'],
+      [(slayer) => { slayer.ms.kill = 64.25; }, 'the Slayer pass: a kill took 64.3 ms, the budget is 50'],
+      // A time that was not taken is not a time inside the budget.
+      [(slayer) => { slayer.ms.kill = null; }, 'the Slayer pass: a kill was not measured'],
+    ];
+    for (const [change, line] of failing) expect(dryRunVerdict(withSlayer(change)), line).toEqual([line]);
+
+    // The budgets, each at its own figure.
+    expect(SLAYER_BUDGETS_MS).toEqual({ slowestView: 50, slowestSetup: 100, kill: 50 });
+    for (const [key, budget] of Object.entries(SLAYER_BUDGETS_MS)) {
+      expect(dryRunVerdict(withSlayer((slayer) => { slayer.ms[key] = budget; })), key).toEqual([]);
+    }
+    // A figure that does not make a pass fail: what was counted, and what was passed.
+    expect(dryRunVerdict(withSlayer((slayer) => { slayer.required.missing = 2000; slayer.required.notJudged = 40; slayer.sharedAttribute = 0; }))).toEqual([]);
+
+    // The check of required items over the boss pass, and both passes at once.
+    expect(dryRunVerdict(withChange((stats) => { stats.required.notReported = 2; }))).toEqual(['2 required rows were not reported']);
+    const both = withSlayer((slayer) => { slayer.tiers.T4 = 1; });
+    both.violations = 1;
+    expect(dryRunVerdict(both)).toEqual(['the self check found 1 invariant violation', 'the Slayer pass: 1 run has a task without data (T4)']);
   });
 
   it('the report shows a figure that is not known as -1, never as a made-up count', () => {
@@ -163,7 +337,7 @@ describe('dry run', () => {
 
     // In the source, the network's own fetch is named in one place only: the function that
     // --probe runs. Comments are left out, as a word in a comment asks for nothing.
-    const code = readFileSync(SCRIPT, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    const code = codeOf(SCRIPT);
     const from = code.indexOf('export async function runProbe(');
     const to = code.indexOf('\n}\n', from);
     expect(from).toBeGreaterThan(-1);
@@ -173,8 +347,11 @@ describe('dry run', () => {
     // And nothing but the probe argument leads there.
     expect(code.match(/\brunProbe\(/g)).toHaveLength(2);
     expect(code).toMatch(/if \(args\.probe\) [^\n]*runProbe\(/);
-    // No other way out of the process either.
-    expect(code).not.toMatch(/\b(?:XMLHttpRequest|WebSocket|node:https?|node:net|node:dgram|child_process)\b/);
+    // No other way out of the process either, also not from the module that checks the required items.
+    for (const source of [code, codeOf(REQUIRED_SCRIPT)]) {
+      expect(source).not.toMatch(/\b(?:XMLHttpRequest|WebSocket|node:https?|node:net|node:dgram|child_process)\b/);
+    }
+    expect(codeOf(REQUIRED_SCRIPT)).not.toMatch(/\bfetch\b/);
   });
 
   it('the report carries what makes the run fail', () => {
@@ -256,6 +433,11 @@ describe('dry run', () => {
     expect(stats.staff).toHaveLength(5);
     for (const code of Object.keys(stats.reasons)) expect(Object.hasOwn(REASON_CODES, code), code).toBe(true);
     expect(stats.reasons.WIKI_RANK).toBeGreaterThan(0);
+    // The check of required items ran over every setup. Of the bosses with a setup here only
+    // Vorkath carries a category a row of the table names (Blue Dragons, the row against
+    // dragonfire): once per variant and mode. The mid bank holds a shield of that row.
+    expect(stats.required).toEqual({ applied: fx.entry('vorkath').activity.variants.length * 2, missing: 0, notReported: 0, notJudged: 0 });
+    expect(stats.required.applied).toBeGreaterThan(0);
     // Every time was taken. How long each was is the machine's business, not this test's.
     expect(Object.keys(stats.ms)).toEqual(['datasetBuild', 'coldList', 'warmList', 'resyncList', 'slowestSetup', 'longestStretch']);
     for (const value of Object.values(stats.ms)) expect(value).toBeGreaterThanOrEqual(0);
@@ -389,5 +571,606 @@ describe('dry run probe', () => {
 
     await expect(runProbe({ titles: [], fetchImpl, log: () => {} })).rejects.toThrow(/titles/);
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('dry run: the runs of the Slayer pass', () => {
+  it('dry run: slayerRuns lists every name of both lists, the boss names in both forms, every category, and the extra runs the table asks for', () => {
+    const runs = slayerRuns(runInput());
+    const labelled = (label) => runs.filter((run) => run.label === label);
+    const namesOf = (label) => labelled(label).map((run) => run.expect.name);
+
+    // In the order of the pass, kind by kind.
+    expect([...new Set(runs.map((run) => run.label))]).toEqual([
+      'runelite', 'exporter', 'bossForm', 'category', 'krystilia', 'monster', 'place', 'exempt', 'openQuest', 'leftOverBoss',
+    ]);
+    // 152 names of RuneLite's list and 131 of the exporter's (task-names.json);
+    // 36 boss-task names (the rows of boss-keys.json carry 36 different ones);
+    // 31 categories: the fixture monster rows carry 32, "Bosses" among them;
+    // 5 categories with a monster Krystilia assigns in the fixture rows;
+    // 6 picked monsters: the table limits the rows 16, 17, 19 and 21 to 1 + 2 + 2 + 1 monsters;
+    // 1 place (row 14, Wyrms); 3 exemptions (row 13: Drakes and Hydras, row 14: Wyrms);
+    // 1 quest left open (row 6, Sourhogs); 1 boss name left over.
+    // 152 + 131 + 36 + 31 + 5 + 6 + 1 + 3 + 1 + 1 = 367.
+    expect(Object.fromEntries(Object.entries(Object.groupBy(runs, (run) => run.label)).map(([label, group]) => [label, group.length]))).toEqual({
+      runelite: 152, exporter: 131, bossForm: 36, category: 31, krystilia: 5, monster: 6, place: 1, exempt: 3, openQuest: 1, leftOverBoss: 1,
+    });
+    expect(runs).toHaveLength(367);
+    // The same list on every call.
+    expect(slayerRuns(runInput())).toEqual(runs);
+
+    // The names as each list has them, each as its source writes a task.
+    expect(namesOf('runelite')).toEqual(fx.taskNames().runelite);
+    expect(namesOf('exporter')).toEqual(fx.taskNames().exporter);
+    expect(runOf('runelite', 'Abyssal demons')).toEqual({
+      label: 'runelite',
+      section: {
+        source: 'runelite',
+        value: { task: 'Abyssal demons', amount: 87, initialAmount: 130, location: null, points: 120, streak: 14, bossName: null, master: null, unlocks: null, autoKill: null },
+      },
+      monster: null,
+      diaries: { 'Kourend & Kebos': { easy: false, medium: false, hard: false, elite: false } },
+      openQuests: [],
+      expect: { name: 'Abyssal demons', state: 'task' },
+    });
+    expect(runOf('exporter', 'Abyssal Demons').section).toEqual({
+      source: 'exporter',
+      value: { task: 'Abyssal Demons', amount: 87, initialAmount: 130, location: null, points: 120, streak: 14, bossName: null, master: null, unlocks: {}, autoKill: {} },
+    });
+    // The bare "Boss" of the exporter is a boss task without its boss, and the only such run.
+    expect(runs.filter((run) => run.expect.state === 'bossUnnamed')).toEqual([runOf('exporter', 'Boss')]);
+    expect(runOf('exporter', 'Boss').section.value).toMatchObject({ task: 'Boss', bossName: null });
+
+    // The boss tasks once more as the exporter writes them: "Boss", with the boss beside it.
+    expect(namesOf('bossForm')).toEqual(runInput().bossTaskNames);
+    expect(namesOf('bossForm')).toContain('The Abyssal Sire');
+    for (const run of labelled('bossForm')) {
+      expect(run.section).toMatchObject({ source: 'exporter', value: { task: 'Boss', bossName: run.expect.name } });
+      expect(run.expect.state).toBe('task');
+    }
+    // Each has its RuneLite form among the 152, under the same name but for a leading "The".
+    const key = (name) => name.toLowerCase().replace(/^the /, '');
+    const runelite = new Set(namesOf('runelite').map(key));
+    expect(namesOf('bossForm').filter((name) => !runelite.has(key(name)))).toEqual([]);
+
+    // Every category of the monster rows as the monsters dataset lists them, but "Bosses".
+    expect(namesOf('category')).toEqual(fx.slayerCategories().filter((category) => category !== 'Bosses'));
+    expect(fx.slayerCategories()).toContain('Bosses');
+    expect(namesOf('krystilia')).toEqual(['Abyssal Demons', 'Ghosts', 'Greater Demons', 'Lava Dragons', 'Revenants']);
+    for (const run of labelled('krystilia')) expect(run.section.value).toMatchObject({ task: run.expect.name, master: 'Krystilia' });
+    for (const run of runs.filter((each) => each.label !== 'krystilia')) expect(run.section.value.master, run.label).toBeNull();
+
+    // What the table asks to vary. A run that picks a monster carries it, …
+    expect(labelled('monster').map((run) => [run.expect.name, run.monster])).toEqual([
+      ['Lizardmen', 'Lizardman shaman'],
+      ['Gryphons', 'Dire gryphon'],
+      ['Gryphons', 'Shellbane gryphon'],
+      ['Vampyres', 'Vyrewatch'],
+      ['Vampyres', 'Vyrewatch Sentinel'],
+      ['Lizards', 'Desert Lizard'],
+    ]);
+    for (const run of runs.filter((each) => each.label !== 'monster')) expect(run.monster, run.label).toBeNull();
+    // … a run for a place its location, …
+    expect(labelled('place').map((run) => [run.expect.name, run.section.value.location])).toEqual([['Wyrms', 'Karuulm Slayer Dungeon']]);
+    for (const run of runs.filter((each) => each.label !== 'place')) expect(run.section.value.location, run.label).toBeNull();
+    // … a run for an exemption the diaries that meet it, and every other run diaries of which none is done, …
+    const done = { 'Kourend & Kebos': { easy: true, medium: true, hard: true, elite: true } };
+    expect(labelled('exempt').map((run) => [run.expect.name, run.diaries])).toEqual([['Drakes', done], ['Hydras', done], ['Wyrms', done]]);
+    for (const run of runs.filter((each) => each.label !== 'exempt')) {
+      expect(run.diaries, run.label).toEqual({ 'Kourend & Kebos': { easy: false, medium: false, hard: false, elite: false } });
+    }
+    // … and a run for an entry that waits for a quest that quest, left open.
+    expect(labelled('openQuest').map((run) => [run.expect.name, run.openQuests])).toEqual([['Sourhogs', ['A Porcine of Interest']]]);
+    for (const run of runs.filter((each) => each.label !== 'openQuest')) expect(run.openQuests, run.label).toEqual([]);
+
+    // The last run: a boss name left beside another task. The task is what must be shown.
+    expect(runs.at(-1)).toMatchObject({
+      label: 'leftOverBoss',
+      section: { source: 'exporter', value: { task: 'Blue Dragons', bossName: 'Vorkath' } },
+      expect: { name: 'Blue Dragons', state: 'task' },
+    });
+  });
+
+  it('takes the lists of names, the boss-task names and the categories of Krystilia from the saved data and the tables', () => {
+    const input = runInput();
+
+    expect(Object.keys(input)).toEqual(['runeliteNames', 'exporterNames', 'bossTaskNames', 'krystiliaCategories', 'monsterRows', 'table']);
+    expect(input.runeliteNames).toHaveLength(152);
+    expect(input.exporterNames).toHaveLength(131);
+    // Three rows of the boss table carry "Dagannoth Kings" and two "Venenatis": each once.
+    expect(input.bossTaskNames).toHaveLength(36);
+    expect(input.bossTaskNames.filter((name) => name === 'Dagannoth Kings')).toHaveLength(1);
+    expect(input.krystiliaCategories).toEqual(['Abyssal Demons', 'Ghosts', 'Greater Demons', 'Lava Dragons', 'Revenants']);
+    expect(input.table).toBe(fx.tables().slayerRequiredItems);
+
+    // A table without rows asks for no extra run, and for no diary.
+    const bare = slayerRuns({ runeliteNames: ['Trolls'], exporterNames: [], bossTaskNames: [], krystiliaCategories: [], monsterRows: [], table: { rows: [] } });
+    expect(bare.map((run) => run.label)).toEqual(['runelite', 'leftOverBoss']);
+    expect(bare[0].diaries).toEqual({});
+  });
+});
+
+describe('dry run: the Slayer pass', () => {
+  let dir = null;
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    if (dir !== null) await rm(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  // A dataset cache seeded from the fixtures, in a temp folder.
+  async function seeded(raw = slayerRaw(), at = Date.now()) {
+    dir = await mkdtemp(path.join(os.tmpdir(), 'gearscape-dry-run-test-'));
+    await writeDatasetCache(dir, await datasetValues(raw, { slices: true }), at);
+    return dir;
+  }
+
+  it('dry run: every run has an account of its own', async () => {
+    // Two runs in a row: a task the exporter wrote, then another from the RuneLite config.
+    const runs = [runOf('category', 'Banshees'), runOf('runelite', 'Trolls')];
+
+    const { stats, problems } = await measureSlayerPass({ cache: await seeded(), tables: fx.tables(), bankName: 'mid', runs });
+
+    // The view of the second run shows the second task: Trolls has tables of its own (T1),
+    // Banshees the general ones and no boss (T3).
+    expect(problems).toEqual([]);
+    expect(stats.runs).toBe(2);
+    expect(stats.wrongName).toBe(0);
+    expect(stats.tiers).toEqual({ boss: 0, T1: 1, T2: 0, T3: 1, T4: 0, none: 0 });
+
+    // One account for both would show the first task twice: the account model keeps a fresh
+    // section of the exporter when the RuneLite config brings another.
+    const first = syntheticAccount('mid', fx.FIXTURE_NOW, fedBy(runs[0]));
+    const second = syntheticAccount('mid', fx.FIXTURE_NOW, fedBy(runs[1]));
+    expect(sectionValue(first, 'slayer').task).toBe('Banshees');
+    expect(sectionValue(second, 'slayer').task).toBe('Trolls');
+    expect(second.sections.slayer.source).toBe('runelite');
+    expect(second.revision).toBe(1);
+    const stacked = applyPartial(first, testAccount('mid', fx.FIXTURE_NOW, fedBy(runs[1])), fx.FIXTURE_NOW).account;
+    expect(sectionValue(stacked, 'slayer').task).toBe('Banshees');
+  });
+
+  it('runs the view, every setup in both modes, the self check and the check of required items for each run', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const runs = [
+      runOf('category', 'Blue Dragons'), // T2: the general tables, and Vorkath as a choice
+      runOf('exporter', 'Boss'), // a boss task without its boss: no activity
+      runOf('runelite', 'Vorkath'),
+      runOf('bossForm', 'Vorkath'),
+      runOf('runelite', 'Kurask'), // T1, with a weapon row
+      runOf('monster', 'Lizardmen'), // the Lizardman shaman picked: the Shayzien set counts
+      runOf('exempt', 'Hydras'),
+      runOf('runelite', 'Aviansies'), // its category is none of the fixture rows: a task without data
+    ];
+
+    const { stats, problems } = await measureSlayerPass({ cache: await seeded(), tables: fx.tables(), bankName: 'mid', runs });
+
+    expect(problems).toEqual([]);
+    expect(Object.keys(stats)).toEqual([
+      'runs', 'tiers', 'wrongName', 'wrongShown', 'setups', 'bossFormsDiffer', 'violations', 'required', 'noActivity', 'sharedAttribute',
+      'attributesFromBucket', 'requests', 'ms',
+    ]);
+    expect(stats.runs).toBe(8);
+    // "Boss" without a boss counts as the boss task it is, with the two forms of Vorkath. Blue
+    // Dragons and Hydras each offer a boss the fixtures hold a page of (T2); Lizardmen offers
+    // none here (T3), Kurask has tables of its own (T1).
+    expect(stats.tiers).toEqual({ boss: 3, T1: 1, T2: 2, T3: 1, T4: 1, none: 0 });
+    expect(stats).toMatchObject({ wrongName: 0, wrongShown: 0, bossFormsDiffer: 0, violations: 0, noActivity: 0, requests: 0 });
+    // Every setup with a result was built on task, and none threw.
+    expect(stats.setups.built).toBeGreaterThan(0);
+    expect(stats.setups).toMatchObject({ offTask: 0, threw: 0 });
+    // Rows of the table applied (dragonfire, the leaf-bladed weapons, the Shayzien set), some
+    // were reported missing, and each as the table asks.
+    expect(stats.required.applied).toBeGreaterThan(0);
+    expect(stats.required.missing).toBeGreaterThan(0);
+    expect(stats.required.notReported).toBe(0);
+    // Of the runs for a category, Blue Dragons: every monster of it is a dragon.
+    expect(stats.sharedAttribute).toBe(1);
+    // The fixture monster rows carry their attributes, as a bucket answer with the field does.
+    expect(stats.attributesFromBucket).toBe(1);
+    // Every time was taken. How long each was is the machine's business, not this test's.
+    expect(Object.keys(stats.ms)).toEqual(['slowestView', 'slowestSetup', 'kill']);
+    for (const value of Object.values(stats.ms)) expect(value).toBeGreaterThan(0);
+
+    // The verdict names the task without data and, on any machine, nothing else that was counted.
+    const verdict = dryRunVerdict({ ...clean(), slayer: stats });
+    expect(verdict.filter((line) => !/ took /.test(line))).toEqual(['the Slayer pass: 1 run has a task without data (T4)']);
+    for (const line of dryRunReport({ ...clean(), slayer: stats })) expect(line).toMatch(LINE);
+  });
+
+  it('builds the setups of a run that picked a monster with that monster', async () => {
+    // The row of the Shayzien set is limited to the Lizardman shaman. The edge bank holds three
+    // of the five pieces: with the monster picked the row is reported as missing, without it
+    // the row waits and nothing is missing.
+    const picked = await measureSlayerPass({ cache: await seeded(), tables: fx.tables(), bankName: 'edge', runs: [runOf('monster', 'Lizardmen')] });
+    const plain = await measureSlayerPass({ cache: dir, tables: fx.tables(), bankName: 'edge', runs: [runOf('category', 'Lizardmen')] });
+
+    expect(picked.problems).toEqual([]);
+    expect(plain.problems).toEqual([]);
+    expect(picked.stats.setups.built).toBe(plain.stats.setups.built);
+    expect(picked.stats.required.applied).toBe(plain.stats.required.applied);
+    expect(picked.stats.required.missing).toBe(picked.stats.required.applied);
+    expect(plain.stats.required.missing).toBe(0);
+  });
+
+  it('counts a boss task that the two forms show differently', async () => {
+    // Made to disagree: under the name of Vorkath, a run from the RuneLite config that is fed Zulrah.
+    const mislabelled = { ...runOf('runelite', 'Zulrah'), expect: { name: 'Vorkath', state: 'task' } };
+
+    const { stats, problems } = await measureSlayerPass({ cache: await seeded(), tables: fx.tables(), bankName: 'mid', runs: [mislabelled, runOf('bossForm', 'Vorkath')] });
+
+    expect(stats.bossFormsDiffer).toBe(1);
+    expect(stats.wrongName).toBe(1);
+    expect(problems).toContain('runelite "Vorkath": the view shows the state "task" and the name "Zulrah"');
+    expect(problems.some((line) => line.startsWith('boss task "vorkath": the two forms show ') && line.includes('boss:zulrah') && line.includes('boss:vorkath'))).toBe(true);
+    // A boss task with one form alone has nothing to differ from.
+    const alone = await measureSlayerPass({ cache: dir, tables: fx.tables(), bankName: 'mid', runs: [runOf('bossForm', 'Vorkath')] });
+    expect(alone.stats.bossFormsDiffer).toBe(0);
+  });
+
+  it('counts a category without a setup, a setup that threw and a request', async () => {
+    // Without the wiki's general Slayer tables a task without tables of its own has no setup.
+    const bare = await measureSlayerPass({ cache: await seeded(goldenRaw()), tables: fx.tables(), bankName: 'mid', runs: [runOf('category', 'Banshees'), runOf('runelite', 'Trolls')] });
+    expect(bare.stats.noActivity).toBe(1);
+    expect(bare.stats.setups.built).toBeGreaterThan(0);
+    expect(bare.problems).toEqual([
+      'category "Banshees": the category has no activity, or an activity without a setup',
+      // The task a kill is measured on has no setup here either.
+      'a kill: the account after the kill did not reach the view and the setup',
+    ]);
+    await rm(dir, { recursive: true, force: true });
+
+    // A boss whose row of the boss table cannot be read: its task has a view, and its setup throws.
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const tables = fx.tables();
+    const rows = tables.bossKeys.rows.map((row) => (row.key !== 'vorkath' ? row : Object.defineProperty({ ...row }, 'strategyPage', {
+      enumerable: true,
+      get() {
+        throw new Error('planted fault');
+      },
+    })));
+    const faulty = await measureSlayerPass({ cache: await seeded(), tables: { ...tables, bossKeys: { ...tables.bossKeys, rows } }, bankName: 'mid', runs: [runOf('runelite', 'Vorkath')] });
+    expect(faulty.stats.setups.built).toBe(0);
+    expect(faulty.stats.setups.threw).toBeGreaterThan(0);
+    expect(faulty.problems.some((line) => /^runelite "Vorkath": boss:vorkath as shown bank: threw: vorkath: the row could not be built: /.test(line))).toBe(true);
+    expect(dryRunVerdict({ ...clean(), slayer: faulty.stats }).some((line) => /^the Slayer pass: \d+ calls? into the engines threw$/.test(line))).toBe(true);
+    await rm(dir, { recursive: true, force: true });
+
+    // Prices that are a day old: the registry asks for new ones, and the pass counts it.
+    const stale = await measureSlayerPass({ cache: await seeded(slayerRaw(), Date.now() - 24 * 60 * 60 * 1000 - 1000), tables: fx.tables(), bankName: 'mid', runs: [runOf('runelite', 'Trolls')] });
+    expect(stale.stats.requests).toBeGreaterThan(0);
+    expect(dryRunVerdict({ ...clean(), slayer: stale.stats }).some((line) => /^the Slayer pass: \d+ requests? (was|were) attempted$/.test(line))).toBe(true);
+  });
+
+  it('says so when a kill could not be measured, and the verdict fails on it', async () => {
+    // Without the wiki's general Slayer tables a Blue dragons task has no setup to ask for again.
+    const { stats, problems } = await measureSlayerPass({ cache: await seeded(goldenRaw()), tables: fx.tables(), bankName: 'mid', runs: [] });
+
+    expect(stats.runs).toBe(0);
+    expect(stats.ms.kill).toBeNull();
+    expect(problems).toEqual(['a kill: the account after the kill did not reach the view and the setup']);
+    expect(dryRunVerdict({ ...clean(), slayer: stats })).toContain('the Slayer pass: a kill was not measured');
+  });
+});
+
+// The check of required items, on made-up views: each is sound first and then wrong in one
+// place. The table and the classes are the shipped ones, the item data the fixture slices; the
+// bank is made up for each case.
+describe('dry run: the check of required items', () => {
+  const VARIANT = 'Made up#g0';
+  // moreMonsters: monster rows made by hand, for a monster the fixture rows do not hold.
+  const dataWith = (moreMonsters = []) => requiredCheckData(fx.tables(), {
+    equipment: fx.equipment(),
+    aliases: fx.aliases(),
+    'item-index': { rows: fx.itemRows() },
+    monsters: { rows: [...fx.monsterRows(), ...moreMonsters] },
+  });
+  // One `data` for the cases that need no more: the check keeps its lookups per object.
+  const shared = dataWith();
+  const data = () => shared;
+
+  // The id of an equipment row by its name (and version), and of an item by its name.
+  const gear = (name, version) => fx.equipment().find((row) => row.name === name && (version === undefined || row.version === version)).id;
+  const item = (name) => fx.itemRows().find((row) => row.name === name).ids[0];
+  // "Test Main" holding one of each id, with the sections a case gives it besides.
+  const holding = (ids, more = {}) => fx.accountWith({ bank: ids.map((id) => ({ id, qty: 1 })), ...more });
+  const NO_DIARY = { 'Kourend & Kebos': { easy: false, medium: false, hard: false, elite: false } };
+
+  // A slot of bank mode that holds an id, with its primary reason.
+  const slot = (ownedId, code = 'WIKI_TOP') => ({ pick: { ownedId }, reason: { code } });
+  const locked = (ownedId) => slot(ownedId, 'REQUIRED');
+  const empty = () => ({ pick: null, reason: { code: 'KEEP_EMPTY' } });
+  const missing = (against, anyOf, more = {}) => reason('MISSING_REQUIRED', { against, anyOf, strength: 'required', ...more });
+  const noted = (against, anyOf, more = {}) => reason('REQUIRED_NOTE', { against, anyOf, strength: 'required', conditional: false, ...more });
+  // A line of "Required for this task".
+  const line = (rowId, status, reasons = [], id = null) => ({ rowId, against: 'x', ref: id === null ? null : { wikiName: 'x', kind: 'item', id, image: null }, text: null, have: null, status, conditional: false, reasons });
+
+  // A SetupView as the engines hand one out, cut to what the check reads. label: what the
+  // variant is called; source: 'wikiGeneric' for a table of the wiki's general Slayer setup.
+  function view(activity, { label = 'Melee', source = 'wikiGeneric', kind = 'table', mode = 'bank', onTask = true, slots = {}, blockers = [], notes = [], required = [] } = {}) {
+    return {
+      accountId: 'rsn:test main',
+      activity: { pages: [], ...activity },
+      mode,
+      variants: [{ id: VARIANT, kind, label, tabLabel: label, style: null, source }],
+      chosen: { variantId: VARIANT, by: 'default' },
+      result: { activityId: activity.id, variantId: VARIANT, mode, context: { onTask, taskName: activity.title, bankKnown: true, bankAt: 1, bankSource: 'exporter' }, slots, blockers, notes, required },
+    };
+  }
+  const task = (category) => ({ id: `slayer:${category.toLowerCase()}`, kind: 'slayerTask', title: category });
+  const check = (made, account, run = null) => requiredProblems({ view: made, run, account, data: data() });
+
+  const HELMETS = ['Slayer helmet (i)', 'Slayer helmet', 'Earmuffs'];
+  const LEAF_BLADED = ['Leaf-bladed battleaxe', 'Leaf-bladed sword', 'Leaf-bladed spear'];
+  const BROAD = ['Amethyst broad bolts', 'Broad bolts', 'Broad arrows'];
+  const DRAGONFIRE = ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield', 'dragonfire immunity', 'an antifire potion'];
+
+  it('dry run: the check of required items judges each kind of row', () => {
+    // A worn row: Banshees ask for a Slayer helmet or Earmuffs on the head.
+    const earmuffs = holding([gear('Earmuffs'), gear('Rune full helm')]);
+    expect(check(view(task('Banshees'), { slots: { head: locked(gear('Earmuffs')) } }), earmuffs)).toEqual([]);
+    expect(check(view(task('Banshees'), { slots: { head: locked(gear('Rune full helm')) } }), earmuffs)).toEqual([
+      'row 1: the head slot does not hold an item of the row as required',
+    ]);
+    expect(check(view(task('Banshees'), { slots: { head: slot(gear('Earmuffs')) } }), earmuffs)).toEqual([
+      'row 1: the head slot does not hold an item of the row as required',
+    ]);
+    // Nothing of the row in the bank: the blocker, and the head is the wiki's.
+    const bare = holding([gear('Rune full helm')]);
+    const reported = { blockers: [missing('Banshees', HELMETS)] };
+    expect(check(view(task('Banshees'), { slots: { head: slot(gear('Rune full helm')) }, ...reported }), bare)).toEqual([]);
+    expect(check(view(task('Banshees'), { slots: { head: slot(gear('Rune full helm')) } }), bare)).toEqual(['row 1: nothing of it counts, and no blocker says so']);
+    expect(check(view(task('Banshees'), { slots: { head: locked(gear('Earmuffs')) }, ...reported }), earmuffs)).toEqual([
+      'row 1: it is reported as missing, and the bank holds what it asks for',
+    ]);
+    // A recoloured Slayer helmet is a Slayer helmet (i): the alias file sends it there.
+    const recoloured = Number(Object.entries(fx.aliases()).find(([, base]) => base === gear('Slayer helmet (i)', ''))[0]);
+    expect(check(view(task('Banshees'), { slots: { head: locked(recoloured) } }), holding([recoloured]))).toEqual([]);
+    // Where nothing is picked, the note says what the slot would.
+    const recommended = { mode: 'recommended', slots: {} };
+    expect(check(view(task('Banshees'), { ...recommended, notes: [noted('Banshees', HELMETS)] }), earmuffs)).toEqual([]);
+    expect(check(view(task('Banshees'), recommended), earmuffs)).toEqual(['row 1: nothing is picked, and no note says what the row asks for']);
+    expect(check(view(task('Banshees'), { kind: 'example', slots: {} }), earmuffs)).toEqual(['row 1: nothing is picked, and no note says what the row asks for']);
+
+    // A row that is not required leaves a table of the wiki's own its order, and says so in a
+    // note when the wiki's pick is another item. A general table knows nothing of the task.
+    const shellbane = { id: 'boss:shellbane-gryphon', kind: 'boss', title: 'Shellbane Gryphon' };
+    const capes = holding([gear('Tortugan shield'), gear('Infernal cape', 'Normal')]);
+    const tortugan = noted('Shellbane gryphon', ['Tortugan shield'], { strength: 'strong' });
+    expect(check(view(shellbane, { source: 'wiki', slots: { cape: slot(gear('Infernal cape', 'Normal')) }, notes: [tortugan] }), capes)).toEqual([]);
+    expect(check(view(shellbane, { source: 'wiki', slots: { cape: slot(gear('Tortugan shield')) } }), capes)).toEqual([]);
+    expect(check(view(shellbane, { source: 'wiki', slots: { cape: slot(gear('Infernal cape', 'Normal')) } }), capes)).toEqual([
+      'row 17: the cape slot holds another item, and no note names the row',
+    ]);
+    expect(check(view(shellbane, { source: 'wikiGeneric', slots: { cape: slot(gear('Infernal cape', 'Normal')) }, notes: [tortugan] }), capes)).toEqual([
+      'row 17: the cape slot does not hold an item of the row as required',
+    ]);
+
+    // A row whose exemption is met: with the elite Kourend & Kebos diary the boots are not asked for.
+    const exempt = holding([gear('Boots of stone'), gear('Dragon boots')], { diaries: { 'Kourend & Kebos': { easy: true, medium: true, hard: true, elite: true } } });
+    expect(check(view(task('Hydras'), { slots: { feet: slot(gear('Dragon boots')) } }), exempt)).toEqual([]);
+    expect(check(view(task('Hydras'), { slots: { feet: locked(gear('Boots of stone')) } }), exempt)).toEqual([
+      'row 13: the account is exempt, and a slot is locked for the row',
+    ]);
+    expect(check(view(task('Hydras'), { slots: { feet: slot(gear('Dragon boots')) }, blockers: [missing('the heat of the Karuulm Slayer Dungeon', ['Boots of Brimstone', 'Granite boots', 'Boots of stone'])] }), exempt)).toEqual([
+      'row 13: the account is exempt, and a sentence names the row',
+    ]);
+    // Diaries that are not done, and diaries that were never synced, exempt no one.
+    for (const more of [{ diaries: NO_DIARY }, {}]) {
+      expect(check(view(task('Hydras'), { slots: { feet: slot(gear('Dragon boots')) } }), holding([gear('Boots of stone'), gear('Dragon boots')], more))).toEqual([
+        'row 13: the feet slot does not hold an item of the row as required',
+      ]);
+    }
+
+    // A conditional row: the Ice cooler is for the Desert Lizard, which no one picked.
+    const noCooler = holding([gear('Rune full helm')]);
+    const cooler = missing('Desert Lizard', ['Ice cooler']);
+    expect(check(view(task('Lizards'), { required: [line(21, 'missing')] }), noCooler)).toEqual([]);
+    expect(check(view(task('Lizards'), { required: [line(21, 'missing')], blockers: [cooler] }), noCooler)).toEqual([
+      'row 21: it is not known to count here, and it is reported as missing',
+    ]);
+    // With the monster picked the row counts, and what is missing must be said.
+    const picked = { monster: 'Desert Lizard' };
+    expect(check(view(task('Lizards'), { required: [line(21, 'missing')], blockers: [cooler] }), noCooler, picked)).toEqual([]);
+    expect(check(view(task('Lizards'), { required: [line(21, 'missing')] }), noCooler, picked)).toEqual(['row 21: nothing of it counts, and no blocker says so']);
+    // A monster of another task is no monster of this one.
+    expect(check(view(task('Lizards'), { required: [line(21, 'missing')], blockers: [cooler] }), noCooler, { monster: 'Vorkath' })).toEqual([
+      'row 21: it is not known to count here, and it is reported as missing',
+    ]);
+    // A place: the boots count for a Wyrms task in the Karuulm Slayer Dungeon, and for no other.
+    const wyrms = (location) => holding([gear('Boots of stone')], { diaries: NO_DIARY, slayer: { ...runOf('place', 'Wyrms').section.value, location } });
+    expect(check(view(task('Wyrms'), { slots: { feet: locked(gear('Boots of stone')) } }), wyrms('Karuulm Slayer Dungeon'))).toEqual([]);
+    expect(check(view(task('Wyrms'), { slots: { feet: locked(gear('Boots of stone')) } }), wyrms(null))).toEqual([
+      'row 14: it is not known to count here, and a slot is locked for it',
+    ]);
+
+    // An entry that counts only after a quest: a Slayer helmet against Sourhogs.
+    const helmet = gear('Slayer helmet (i)', '');
+    const sourhogs = (state) => holding([helmet], { quests: { 'A Porcine of Interest': state } });
+    const goggles = missing('Sourhogs', ['Slayer helmet (i)', 'Slayer helmet', 'Reinforced goggles'], { held: true });
+    expect(check(view(task('Sourhogs'), { slots: { head: empty() }, blockers: [goggles] }), sourhogs('NOT_STARTED'))).toEqual([]);
+    expect(check(view(task('Sourhogs'), { slots: { head: locked(helmet) } }), sourhogs('NOT_STARTED'))).toEqual([
+      'row 6: nothing of it counts, and no blocker says so',
+      'row 6: nothing of it counts, and the head slot is locked for it',
+    ]);
+    expect(check(view(task('Sourhogs'), { slots: { head: locked(helmet) } }), sourhogs('FINISHED'))).toEqual([]);
+    // A quest the account says nothing of is not a finished quest.
+    expect(check(view(task('Sourhogs'), { slots: { head: locked(helmet) } }), holding([helmet]))).toHaveLength(2);
+
+    // A named version: the Bug lantern counts only lit.
+    const lantern = missing('Harpie Bug Swarms', ['Bug lantern (Lit)']);
+    expect(check(view(task('Harpie Bug Swarms'), { slots: { shield: locked(gear('Bug lantern', 'Lit')) } }), holding([gear('Bug lantern', 'Lit')]))).toEqual([]);
+    expect(check(view(task('Harpie Bug Swarms'), { slots: { shield: empty() }, blockers: [lantern] }), holding([gear('Bug lantern', 'Unlit')]))).toEqual([]);
+    expect(check(view(task('Harpie Bug Swarms'), { slots: { shield: locked(gear('Bug lantern', 'Unlit')) } }), holding([gear('Bug lantern', 'Unlit')]))).toEqual([
+      'row 15: nothing of it counts, and no blocker says so',
+      'row 15: nothing of it counts, and the shield slot is locked for it',
+    ]);
+
+    // A weapon row, melee: only a leaf-bladed weapon harms a Turoth.
+    const whip = gear('Abyssal whip');
+    const sword = holding([gear('Leaf-bladed sword'), whip]);
+    expect(check(view(task('Turoth'), { slots: { weapon: locked(gear('Leaf-bladed sword')) } }), sword)).toEqual([]);
+    expect(check(view(task('Turoth'), { slots: { weapon: slot(whip) } }), sword)).toEqual(['row 18: a weapon of the row is in the bank, and the weapon is another']);
+    expect(check(view(task('Turoth'), { slots: { weapon: slot(whip) }, blockers: [missing('Turoth', LEAF_BLADED)] }), holding([whip]))).toEqual([]);
+    expect(check(view(task('Turoth'), { slots: { weapon: slot(whip) } }), holding([whip]))).toEqual(['row 18: nothing of it counts, and no blocker says so']);
+
+    // Ranged: a bow or a crossbow with broad ammunition that it fires.
+    const crossbow = gear('Rune crossbow');
+    const bolts = holding([crossbow, gear('Broad bolts'), gear('Ruby bolts (e)'), gear('Toxic blowpipe', 'Charged')]);
+    const ranged = { label: 'Ranged' };
+    expect(check(view(task('Turoth'), { ...ranged, slots: { weapon: slot(crossbow, 'FILL_STAT'), ammo: locked(gear('Broad bolts')) } }), bolts)).toEqual([]);
+    expect(check(view(task('Turoth'), { ...ranged, slots: { weapon: slot(crossbow, 'FILL_STAT'), ammo: slot(gear('Ruby bolts (e)')) } }), bolts)).toEqual([
+      'row 18: the ammunition is none of the row',
+    ]);
+    expect(check(view(task('Turoth'), { ...ranged, slots: { weapon: slot(gear('Toxic blowpipe', 'Charged')), ammo: locked(gear('Broad bolts')) } }), bolts)).toEqual([
+      "row 18: the weapon is of none of the row's categories",
+    ]);
+    // Broad arrows and a crossbow alone: nothing of the row can be fired.
+    const arrows = holding([crossbow, gear('Broad arrows')]);
+    const broad = missing('Turoth', BROAD, { held: true });
+    expect(check(view(task('Turoth'), { ...ranged, slots: { weapon: slot(crossbow, 'FILL_STAT'), ammo: empty() }, blockers: [broad] }), arrows)).toEqual([]);
+    expect(check(view(task('Turoth'), { ...ranged, slots: { weapon: slot(crossbow, 'FILL_STAT'), ammo: locked(gear('Broad arrows')) } }), arrows)).toEqual([
+      'row 18: nothing of it counts, and no blocker says so',
+    ]);
+    // A row for every class asks its weapons of every table, whatever the table is called. The
+    // fixture rows hold no Vyrewatch, so the monster row of the Sentinel is made by hand.
+    const flail = holding([gear('Blisterwood flail'), whip]);
+    const sentinel = { id: 'monster:vyrewatch-sentinel', kind: 'monster', title: 'Vyrewatch Sentinel' };
+    const withSentinel = dataWith([{ page: 'Vyrewatch Sentinel', sub: 'Vyrewatch Sentinel', name: 'Vyrewatch Sentinel', categories: ['Vampyres'] }]);
+    const atSentinel = (weapon) => requiredProblems({ view: view(sentinel, { label: 'Setup', source: 'wiki', slots: { weapon: slot(weapon) } }), account: flail, data: withSentinel });
+    expect(atSentinel(gear('Blisterwood flail'))).toEqual([]);
+    expect(atSentinel(whip)).toEqual(['row 19: a weapon of the row is in the bank, and the weapon is another']);
+    // On the task itself the row waits until one of its monsters is picked.
+    const vampyres = (run) => requiredProblems({ view: view(task('Vampyres'), { slots: { weapon: slot(whip) } }), run, account: flail, data: withSentinel });
+    expect(vampyres(null)).toEqual([]);
+    expect(vampyres({ monster: 'Vyrewatch Sentinel' })).toEqual(['row 19: a weapon of the row is in the bank, and the weapon is another']);
+
+    // The row with two ways: a shield or a potion against dragonfire.
+    const shield = gear('Anti-dragon shield');
+    const antifire = item('Extended antifire(4)');
+    const immunity = item('Extended super antifire(4)');
+    const note = noted('dragonfire', DRAGONFIRE, { strength: 'recommended' });
+    const needsShield = reason('INV_NEEDS_SHIELD', { chosen: 'Extended antifire' });
+    const both = holding([shield, antifire, gear('Dragon defender', 'Normal')]);
+    const dragons = task('Blue Dragons');
+    expect(check(view(dragons, { slots: { shield: locked(shield) }, required: [line(28, 'owned', [note], antifire)] }), both)).toEqual([]);
+    expect(check(view(dragons, { slots: { shield: locked(shield) }, required: [line(28, 'owned', [note, needsShield], antifire)] }), both)).toEqual([
+      'row 28: a shield of the row is in the bank, and a line says that a potion needs one',
+    ]);
+    expect(check(view(dragons, { slots: { shield: slot(gear('Dragon defender', 'Normal')) }, required: [line(28, 'owned', [note], antifire)] }), both)).toEqual([
+      'row 28: a shield of the row is in the bank, and the shield slot does not hold one as required',
+    ]);
+    // A potion alone needs a shield, and the line must say so; a potion of immunity needs none.
+    expect(check(view(dragons, { slots: { shield: empty() }, required: [line(28, 'owned', [note, needsShield], antifire)] }), holding([antifire]))).toEqual([]);
+    expect(check(view(dragons, { slots: { shield: empty() }, required: [line(28, 'owned', [note], antifire)] }), holding([antifire]))).toEqual([
+      'row 28: a potion that needs a shield is all the bank holds, and no line says so',
+    ]);
+    expect(check(view(dragons, { slots: { shield: slot(gear('Dragon defender', 'Normal')) }, required: [line(28, 'owned', [note], immunity)] }), holding([immunity, shield, gear('Dragon defender', 'Normal')]))).toEqual([]);
+    expect(check(view(dragons, { slots: { shield: slot(gear('Dragon defender', 'Normal')) } }), holding([immunity, gear('Dragon defender', 'Normal')]))).toEqual([
+      'row 28: a potion of immunity is in the bank, and no line shows one',
+    ]);
+    // Neither: one warning that names both ways.
+    const neither = reason('MISSING_REQUIRED', { against: 'dragonfire', anyOf: DRAGONFIRE, strength: 'recommended' });
+    expect(check(view(dragons, { slots: { shield: empty() }, blockers: [neither] }), holding([whip]))).toEqual([]);
+    expect(check(view(dragons, { slots: { shield: empty() } }), holding([whip]))).toEqual(['row 28: nothing of it counts, and no blocker says so']);
+    // The row reaches a boss through the category of its monsters.
+    const vorkath = { id: 'boss:vorkath', kind: 'boss', title: 'Vorkath' };
+    expect(check(view(vorkath, { source: 'wiki', slots: { shield: empty() } }), holding([whip]))).toEqual(['row 28: nothing of it counts, and no blocker says so']);
+
+    // Something to carry: Rockslugs need a Bag of salt.
+    const salt = missing('Rockslugs', ['Bag of salt']);
+    expect(check(view(task('Rockslugs'), { required: [line(20, 'owned')] }), holding([item('Bag of salt')]))).toEqual([]);
+    expect(check(view(task('Rockslugs'), { required: [line(20, 'missing')], blockers: [salt] }), holding([whip]))).toEqual([]);
+    expect(check(view(task('Rockslugs'), { required: [line(20, 'missing')] }), holding([whip]))).toEqual(['row 20: nothing of it counts, and no blocker says so']);
+    expect(check(view(task('Rockslugs'), { required: [line(20, 'missing')], blockers: [salt] }), holding([item('Bag of salt')]))).toEqual([
+      'row 20: it is reported as missing, and the bank holds what it asks for',
+      'row 20: it has no one line that says "owned"',
+    ]);
+    // The empty sprayer is no Fungicide spray.
+    const spray = missing('Mutated Zygomites', ['Fungicide spray']);
+    expect(check(view(task('Mutated Zygomites'), { required: [line(22, 'missing')], blockers: [spray] }), holding([item('Fungicide spray 0')]))).toEqual([]);
+    expect(check(view(task('Mutated Zygomites'), { required: [line(22, 'owned')] }), holding([item('Fungicide spray 7')]))).toEqual([]);
+    // A reminder names no item: one line, and never a status or a blocker. The rope beside it
+    // is an item like any other.
+    const rope = reason('MISSING_REQUIRED', { against: 'Cave Bugs', anyOf: ['Rope'], strength: 'recommended' });
+    expect(check(view(task('Cave Bugs'), { required: [line(29, null), line(30, 'missing')], blockers: [rope] }), holding([whip]))).toEqual([]);
+    expect(check(view(task('Cave Bugs'), { required: [line(29, 'missing'), line(30, 'missing')], blockers: [rope] }), holding([whip]))).toEqual([
+      'row 29: a reminder has one line, without a status',
+    ]);
+    // A row reaches a boss through its boss task too: the Grotesque Guardians need a rock hammer.
+    const guardians = { id: 'boss:grotesque-guardians', kind: 'boss', title: 'Grotesque Guardians' };
+    expect(check(view(guardians, { source: 'wiki', required: [line(23, 'owned')] }), holding([item('Rock hammer')]))).toEqual([]);
+    expect(check(view(guardians, { source: 'wiki' }), holding([item('Rock hammer')]))).toEqual(['row 23: it has no one line that says "owned"']);
+  });
+
+  it('counts the rows that apply, those reported missing and the weapon rows it could not judge', () => {
+    const whip = gear('Abyssal whip');
+    const turoth = (more) => requiredCheck({ view: view(task('Turoth'), more), account: holding([whip]), data: data() });
+
+    expect(turoth({ slots: { weapon: slot(whip) }, blockers: [missing('Turoth', LEAF_BLADED)] })).toEqual({ applied: 1, missing: 1, notJudged: 0, notReported: 0, problems: [] });
+    expect(turoth({ slots: { weapon: slot(whip) } })).toEqual({ applied: 1, missing: 0, notJudged: 0, notReported: 1, problems: ['row 18: nothing of it counts, and no blocker says so'] });
+    // A label that names no one combat class: the row applies, and is passed.
+    for (const label of ['Setup', 'Melee and Ranged', 'Arrangement']) {
+      expect(turoth({ label, slots: { weapon: slot(whip) } }), label).toEqual({ applied: 1, missing: 0, notJudged: 1, notReported: 0, problems: [] });
+    }
+    // "Range" and "Mage" name a class as "Ranged" and "Magic" do.
+    expect(turoth({ label: 'Range', slots: { weapon: slot(whip) } }).problems).toEqual(['row 18: nothing of it counts, and no blocker says so']);
+    expect(turoth({ label: 'Mage (Slayer Dart)', slots: { weapon: slot(whip) } }).notJudged).toBe(0);
+
+    // An account that is exempt has no row applied; a row that waits for its monster is applied.
+    const exempt = holding([whip], { diaries: { 'Kourend & Kebos': { easy: true, medium: true, hard: true, elite: true } } });
+    expect(requiredCheck({ view: view(task('Hydras'), { slots: { feet: empty() } }), account: exempt, data: data() })).toMatchObject({ applied: 0, notReported: 0 });
+    expect(requiredCheck({ view: view(task('Lizards'), { required: [line(21, 'missing')] }), account: holding([whip]), data: data() })).toMatchObject({ applied: 1, missing: 0 });
+    // Two rows of one task: a reminder and the rope.
+    expect(requiredCheck({ view: view(task('Cave Slimes'), { required: [line(29, null), line(30, 'owned')] }), account: holding([item('Rope')]), data: data() })).toMatchObject({ applied: 2, missing: 0, notReported: 0 });
+
+    // A task no row names, a task without data, a setup without a result and an unknown bank
+    // have nothing to judge.
+    const nothing = { applied: 0, missing: 0, notJudged: 0, notReported: 0, problems: [] };
+    expect(requiredCheck({ view: view(task('Trolls')), account: holding([whip]), data: data() })).toEqual(nothing);
+    expect(requiredCheck({ view: view({ id: 'slayer:unknown', kind: 'slayerTask', title: 'Unknown task' }), account: holding([whip]), data: data() })).toEqual(nothing);
+    expect(requiredCheck({ view: { ...view(task('Banshees')), result: null }, account: holding([whip]), data: data() })).toEqual(nothing);
+    const unknownBank = view(task('Banshees'));
+    unknownBank.result.context.bankKnown = false;
+    expect(requiredCheck({ view: unknownBank, account: fx.accountWith({}), data: data() })).toEqual(nothing);
+  });
+
+  it('dry run: the check of required items does not call requiredFor, buildRequiredIndex or the item index', () => {
+    // What the check is handed: the tables and the rows of the datasets, and nothing the app built.
+    const given = data();
+    expect(Object.keys(given)).toEqual(['table', 'classes', 'sets', 'bossKeys', 'equipment', 'aliases', 'itemRows', 'monsterRows']);
+    expect(given.table).toBe(fx.tables().slayerRequiredItems);
+    expect(given.classes).toBe(fx.tables().consumableClasses);
+    expect(given.sets).toBe(fx.tables().itemConditions.sets);
+    for (const value of Object.values(given)) expect(value instanceof Map || typeof value === 'function').toBe(false);
+
+    for (const spy of [requiredFor, buildRequiredIndex, buildWikiItemIndex, buildItemIndex]) vi.mocked(spy).mockClear();
+    // One setup per kind of row: worn, set, weapon (by its ammunition), two ways, to carry.
+    const pieces = fx.tables().itemConditions.sets.shayzien5.pieces;
+    const shayzien = { id: 'monster:lizardman-shaman', kind: 'monster', title: 'Lizardman shaman' };
+    const cases = [
+      [view(task('Banshees'), { slots: { head: locked(gear('Earmuffs')) } }), [gear('Earmuffs')]],
+      [view(shayzien, { slots: Object.fromEntries(pieces.map((piece) => [piece.slot, locked(gear(piece.anyOf[0]))])) }), pieces.map((piece) => gear(piece.anyOf[0]))],
+      [view(task('Kurask'), { label: 'Range', source: 'wiki', slots: { weapon: slot(gear('Rune crossbow')), ammo: locked(gear('Broad bolts')) } }), [gear('Rune crossbow'), gear('Broad bolts')]],
+      [view(task('Blue Dragons'), { slots: { shield: locked(gear('Anti-dragon shield')) } }), [gear('Anti-dragon shield')]],
+      [view(task('Rockslugs'), { required: [line(20, 'owned')] }), [item('Bag of salt')]],
+    ];
+    for (const [made, ids] of cases) {
+      expect(requiredCheck({ view: made, account: holding(ids), data: given }), made.activity.id).toMatchObject({ applied: 1, notReported: 0, problems: [] });
+    }
+
+    expect(requiredFor).not.toHaveBeenCalled();
+    expect(buildRequiredIndex).not.toHaveBeenCalled();
+    expect(buildWikiItemIndex).not.toHaveBeenCalled();
+    expect(buildItemIndex).not.toHaveBeenCalled();
+    // The module of the check cannot reach them either: of the app it imports the reader of an
+    // account's sections, and nothing else from anywhere.
+    expect([...codeOf(REQUIRED_SCRIPT).matchAll(/\bfrom '([^']+)'/g)].map(([, from]) => from)).toEqual(['../src/shared/account.js']);
+    expect(codeOf(REQUIRED_SCRIPT)).not.toMatch(/\bimport\(|\brequire\(/);
+
+    // The spies do see the app: the readiness of a boss asks what the table requires of each variant.
+    fx.readinessFor('vorkath', holding([gear('Anti-dragon shield')]));
+    expect(requiredFor).toHaveBeenCalled();
   });
 });
