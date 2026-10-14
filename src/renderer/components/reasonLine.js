@@ -2,6 +2,7 @@
 // reason catalogue; next to it stands where its fact comes from (the wiki, a rule of the app,
 // an estimate, the account), and its class says how serious it is.
 import '../styles/setup.css';
+import '../styles/provenance.css';
 import { PROVENANCE_LABELS, reasonSentence } from '../../shared/setup/reasons.js';
 import { html } from '../html.js';
 
@@ -38,5 +39,30 @@ export function reasonLine(reason, now) {
 // → markup: one line per reason, in the order given; nothing for a list without a sentence.
 export function reasonList(reasons, now) {
   const lines = (Array.isArray(reasons) ? reasons : []).map((reason) => reasonLine(reason, now)).filter((line) => line !== '');
+  return lines.length === 0 ? '' : html`<div class="reason-list">${lines}</div>`;
+}
+
+// === QUIET LINES ===
+// In a list a tag behind every sentence is noise. There the provenance is a small mark behind
+// the sentence, which names it under the pointer and to a screen reader; the tag in full is
+// kept for the page of one boss and for the full list of a setup.
+
+// Written out in full: the stylesheet check looks for each class name in the source.
+const PROVENANCE_CLASSES = { WIKI: 'reason-src-wiki', RULE: 'reason-src-rule', ESTIMATE: 'reason-src-estimate', ACCOUNT: 'reason-src-account' };
+
+// → markup: the sentence, the quiet mark of its provenance and the class of its severity;
+// nothing for a reason without a sentence. The sentence is the one reasonLine() shows.
+export function quietReasonLine(reason, now) {
+  const sentence = reasonText(reason, now);
+  if (sentence === '') return '';
+  const tag = own(PROVENANCE_LABELS, reason.provenance);
+  return html`<div class="reason reason-quiet ${own(SEVERITY_CLASSES, reason.severity) ?? SEVERITY_CLASSES.info}"><span class="reason-text">${sentence}</span>${
+    tag === null ? '' : html`<span class="reason-src ${PROVENANCE_CLASSES[reason.provenance]}" role="img" aria-label="${tag}" title="${tag}"></span>`
+  }</div>`;
+}
+
+// → markup: one quiet line per reason, in the order given; nothing for a list without a sentence.
+export function quietReasonList(reasons, now) {
+  const lines = (Array.isArray(reasons) ? reasons : []).map((reason) => quietReasonLine(reason, now)).filter((line) => line !== '');
   return lines.length === 0 ? '' : html`<div class="reason-list">${lines}</div>`;
 }

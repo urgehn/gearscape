@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { reasonLine, reasonList, reasonText } from '../../../src/renderer/components/reasonLine.js';
+import { quietReasonLine, quietReasonList, reasonLine, reasonList, reasonText } from '../../../src/renderer/components/reasonLine.js';
 import { toString } from '../../../src/renderer/html.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
 import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, count } from '../views/samples.js';
@@ -133,5 +133,50 @@ describe('reasonText', () => {
   it('is empty for a reason without a sentence', () => {
     expect(reasonText(null, NOW)).toBe('');
     expect(reasonText({ code: 'NO_SUCH_CODE' }, NOW)).toBe('');
+  });
+});
+
+describe('quietReasonLine', () => {
+  const quiet = (given, now = NOW) => toString(quietReasonLine(given, now));
+
+  it('shows the same sentence, with its source as a mark that names it', () => {
+    expect(quiet(reason('WIKI_RANK', { row: 2, of: 5, tier: 1 }))).toBe(
+      '<div class="reason reason-quiet reason-info"><span class="reason-text">Wiki choice 2 of 5 for this slot.</span>' +
+        '<span class="reason-src reason-src-wiki" role="img" aria-label="Wiki" title="Wiki"></span></div>',
+    );
+  });
+
+  it.each([
+    [reason('WIKI_TOP'), 'reason-src-wiki', 'Wiki'],
+    [reason('WEAR_NOT_CHECKED'), 'reason-src-rule', 'Rule'],
+    [reason('FILL_STAT', { basis: 'magicOrder' }), 'reason-src-estimate', 'Estimate'],
+    [reason('VARIANT_USER'), 'reason-src-account', 'Your account'],
+  ])('marks %j quietly, by the name its tag has', (given, className, label) => {
+    expect(quiet(given)).toContain(`<span class="reason-src ${className}" role="img" aria-label="${label}" title="${label}"></span>`);
+    expect(quiet(given)).not.toContain('reason-tag');
+  });
+
+  it('says what reasonLine says, word for word, with the class of the severity', () => {
+    for (const given of [reason('ON_TASK_UNKNOWN'), reason('BANK_UNKNOWN'), bankAge(), reason('NOTE_WIKI', { text: HOSTILE })]) {
+      const sentenceOf = (markup) => markup.match(/<span class="reason-text">([^<]*)<\/span>/)[1];
+      expect(sentenceOf(quiet(given))).toBe(sentenceOf(line(given)));
+      expect(quiet(given)).toContain(`reason-${given.severity}"`);
+    }
+    expect(quiet(reason('NOTE_WIKI', { text: HOSTILE }))).toContain(HOSTILE_ESCAPED);
+  });
+
+  it('is empty for a reason without a sentence', () => {
+    expect(quiet(null)).toBe('');
+    expect(quiet({ code: 'NO_SUCH_CODE' })).toBe('');
+  });
+});
+
+describe('quietReasonList', () => {
+  it('shows every reason as a quiet line, in the order given', () => {
+    const markup = toString(quietReasonList([reason('ON_TASK_UNKNOWN'), null, bankAge()], NOW));
+
+    expect(count(markup, '<div class="reason reason-quiet ')).toBe(2);
+    expect(markup).toMatch(/^<div class="reason-list">.*<\/div>$/);
+    expect(toString(quietReasonList([], NOW))).toBe('');
   });
 });

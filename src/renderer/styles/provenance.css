@@ -1,0 +1,25 @@
+/* Where a sentence comes from, said quietly (quietReasonLine in components/reasonLine.js): a
+   small mark behind the sentence, which names its source under the pointer and to a screen
+   reader. In a list a tag behind every sentence is noise; the tag in full stays on the page of
+   one boss and in the full list of a setup. The four are told apart by more than colour: the
+   estimate is a ring. */
+
+.reason-quiet { align-items: baseline; }
+
+.reason-src {
+  flex-shrink: 0;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.reason-src-wiki { background: var(--gold); }
+.reason-src-account { background: var(--blue-light); }
+.reason-src-rule { background: var(--text-muted); }
+
+.reason-src-estimate {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--text-secondary);
+}
