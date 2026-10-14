@@ -1236,3 +1236,33 @@ export function validateSlayerRequired(table, {
 
   return problems;
 }
+
+// --- travel-pages.json ------------------------------------------------------------------------
+
+// The lists of travel-pages.json (Getting there, plan 5.2 and D18), in the order of the file.
+const TRAVEL_LISTS = ['places', 'monsterPages', 'konarAreas'];
+// The most titles the dataset travel-pages may hold, the three lists together.
+const MAX_TRAVEL_TITLES = 1500;
+
+// table: travel-pages.json, { generatedAt, places, monsterPages, konarAreas }, written by
+// scripts/data/build-travel-pages.mjs. → the problems: three lists of non-empty titles, each
+// sorted and with each title once, at most 1,500 titles in all.
+export function validateTravelPages(table) {
+  if (!isObject(table)) return [NOT_A_TABLE];
+  const problems = dateProblems(table);
+  let total = 0;
+  for (const list of TRAVEL_LISTS) {
+    const titles = table[list];
+    if (!Array.isArray(titles)) {
+      problems.push(`${list} must be a list of titles`);
+      continue;
+    }
+    total += titles.length;
+    if (!titles.every(isText)) problems.push(`${list}: every title must be words`);
+    const twice = titles.filter((title, at) => titles.indexOf(title) !== at);
+    if (twice.length > 0) problems.push(`${list}: "${twice[0]}" stands twice`);
+    if (titles.some((title, at) => at > 0 && !(String(titles[at - 1]) < String(title)) && titles[at - 1] !== title)) problems.push(`${list} is not sorted`);
+  }
+  if (total > MAX_TRAVEL_TITLES) problems.push(`the lists hold ${total} titles, more than the ${MAX_TRAVEL_TITLES.toLocaleString('en-US')} the dataset may hold`);
+  return problems;
+}

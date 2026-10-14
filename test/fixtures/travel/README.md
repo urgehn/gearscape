@@ -1,17 +1,19 @@
 # Travel fixtures
 
-Content from the OSRS Wiki (https://oldschool.runescape.wiki), CC BY-NC-SA 3.0. Every file here
-is cut from answers that were saved on 2026-10-13; no test fetches anything. Do not edit a
-file by hand. To cut them again from the saved copy, which lies outside the repository:
+Content from the OSRS Wiki (https://oldschool.runescape.wiki), CC BY-NC-SA 3.0, except the pages
+written for the tests that this README names. Every page from the wiki is cut from answers that
+were saved; no test fetches anything. Do not edit a file by hand. To cut them again from the saved
+copy, which lies outside the repository:
 
     node scripts/fixtures/cut-travel-fixtures.mjs --saved "<the folder of the saved data>"
 
 The cut is deterministic: a second run changes no byte. As cut, with LF line ends, the folder
-holds 0.50 MB. `test/shared/travel/fixtures.test.js` keeps it under 0.70 MB.
+holds 0.57 MB. `test/shared/travel/fixtures.test.js` keeps it under 0.70 MB.
 
-**Nothing here is account data.** The files hold wiki pages and nothing else. None of it is from a
-player's RuneLite folder, and no file has a field for an account name, a bank or an inventory; a
-test checks that. The accounts of the tests are invented in the tests themselves.
+**Nothing here is account data.** The files hold wiki pages, pages written for the tests and
+bucket rows of spells, and nothing else. None of it is from a player's RuneLite folder, and no file
+has a field for an account name, a bank or an inventory; a test checks that. The accounts of the
+tests are invented in the tests themselves.
 
 `test/shared/travel/data.js` hands the pages to the tests as `{ title, revid, timestamp, content }`,
 frozen, together with the pages they read where those lie: the task pages of
@@ -57,3 +59,25 @@ answers `stage-3a/data/stpages_0.json` and `stpages_1.json` (fetched 2026-10-13,
 | Slayer task/Lizardmen | 2026-07-04T03:17:11Z | a table under the heading of each monster, map templates over many lines |
 | Slayer task/Kalphites | 2026-09-15T22:18:08Z | a map template over many lines with pin titles |
 | Slayer task/Pyrefiends | 2026-10-06T00:08:40Z | the Smoke Dungeon's "Must have started Desert Treasure I", "Requires either …", a partial completion |
+
+## place-pages.json
+
+3 place pages whose travel sections the tests read, in the same shape with revision ids: Test Dungeon, Test Cave, Test Tower.
+These are written for the tests under invented titles, in the shapes of the plan's section 2.2, because the answers of question Q1 of the Getting there plan are not saved (the user has not agreed to its requests yet). Nothing in them is copied from the wiki. Their links name real places and transports; the pages, their ids, revisions and times are made up (`scripts/fixtures/travel-stand-ins.mjs`). Once Q1 is answered, a new cut takes the saved pages instead: Taverley Dungeon, Fremennik Slayer Dungeon, Slayer Tower and the other places of the plan's task 2, behaviour 5.
+
+## monster-pages.json
+
+2 monster pages whose `{{LocLine}}` templates the tests read, in the same shape: Testmonster, Baby testmonster.
+These are written for the tests under invented titles, in the shapes of the plan's section 2.2, because the answers of question Q1 of the Getting there plan are not saved (the user has not agreed to its requests yet). Nothing in them is copied from the wiki. Their links name real places and transports; the pages, their ids, revisions and times are made up (`scripts/fixtures/travel-stand-ins.mjs`). Once Q1 is answered, a new cut takes the saved pages instead: the Cockatrice and the other monster pages of its category, Rockslug, Killerwatt, Baby blue dragon and Brutal blue dragon.
+
+## spells.json
+
+2 rows of the `infobox_spell` bucket in the fields R1 selects (`page_name`, `page_name_sub`, `spellbook`, `json`), in a bucket answer:
+rows written for the tests under invented titles, because the answers of question Q1 of the Getting there plan are not saved (the user has not agreed to its requests yet). Nothing in them is copied from the wiki; the books are values the wiki uses, and the shape of `json` is a guess (`scripts/fixtures/travel-stand-ins.mjs`). Once Q1 is answered, a new cut takes the saved rows instead: the rows of the spells the strategy fixtures name.
+
+## sources.json
+
+4 pages that say what a transport needs, in the same shape: Unlockable content, Test ring, Test transport system, Test slayer master.
+"Unlockable content" is the page as it was saved on 2026-10-12 (`getting-there/data/unlockable.wiki`, copied from the planning
+session's `progress-research-7k2/unlockable.wiki`), whole and without revision data: `revid` and `timestamp` are `null`.
+The others are pages written for the tests under invented titles, in the shapes of the plan's section 2.2, because the answers of question Q1 of the Getting there plan are not saved (the user has not agreed to its requests yet). Nothing in them is copied from the wiki. Their links name real places and transports; the pages, their ids, revisions and times are made up (`scripts/fixtures/travel-stand-ins.mjs`). Once Q1 is answered, a new cut takes the saved pages instead: Fairy rings, Spirit tree, Konar quo Maten, the Ring of shadows and the other sources of the plan's task 2, behaviour 5.

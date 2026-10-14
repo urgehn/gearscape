@@ -678,6 +678,12 @@ describe('saved.mjs', () => {
     ),
     'stage-3a/data/ade_slayer_task_names.properties': '# id -> display name\r\n# a second comment\n-1=The Maggot King\r\n\n98=Boss\n  \n7=Name = with a sign\n',
     'stage-3a/data/rl_SlayerPlugin.java': 'class SlayerPlugin {}\n',
+    // Getting there: the copies task 2 of its plan makes.
+    'getting-there/data/unlockable.wiki': '==Transportation==\n|[[Fairy rings]]\n',
+    'getting-there/data/bucket_defs.json': wikiAnswer([
+      wikiPage('Bucket:Infobox spell', '{"spellbook": {"type": "TEXT"}, "json": {"type": "TEXT", "index": false}}', { timestamp: '2025-08-15T16:09:20Z' }),
+      wikiPage('Bucket:Locline', '{"mapid": {"type": "INTEGER"}}', { timestamp: '2025-11-15T13:41:11Z' }),
+    ]),
   };
   // The two answers task 3 of the stage 3a plan saves once the user has agreed to its requests.
   const Q1_FILES = {
@@ -727,6 +733,8 @@ describe('saved.mjs', () => {
         taskPages: [SAVED_FILES['stage-3a/data/stpages_0.json'], SAVED_FILES['stage-3a/data/stpages_1.json']],
         sourcePages: SAVED_FILES['stage-3a/data/docs_0.json'],
         leadPages: SAVED_FILES['stage-3a/data/leads_0.json'],
+        travelSources: null,
+        travelPages: null,
       });
       // What stage 2a reads is read as before.
       expect(saved.rlTaskNames).toEqual(['Banshees']);
@@ -765,6 +773,78 @@ describe('saved.mjs', () => {
     // A file that is there and cannot be read as what it should be is an error, not "not saved".
     withSaved({ ...SAVED_FILES, 'stage-3a/data/mon_attr.json': '{ "bucket": ' }, (dir) => {
       expect(() => loadSaved(dir)).toThrow(/^saved data: .*mon_attr\.json is not valid JSON$/);
+    });
+  });
+
+  // The answers of question Q1 of the Getting there plan, once the user has agreed to its requests.
+  const TRAVEL_FILES = {
+    'getting-there/data/spells_0.json': { bucketQuery: 'q', bucket: [{ page_name: 'Test Teleport', page_name_sub: 'Test Teleport', spellbook: 'Standard', json: '{}' }] },
+    'getting-there/data/sources_0.json': wikiAnswer(
+      [wikiPage('Fairy ring', 'rings', { revid: 51, timestamp: '2026-10-15T08:00:00Z' }), wikiPage('Konar quo Maten', 'konar', { revid: 52, timestamp: '2026-10-15T08:00:00Z' })],
+      { redirects: [{ from: 'Fairy rings', to: 'Fairy ring' }] },
+    ),
+    'getting-there/data/pages_0.json': wikiAnswer([wikiPage('Test Dungeon', 'dungeon', { revid: 61, timestamp: '2026-10-15T08:01:00Z' }), { ns: 0, title: 'No such place', missing: true }]),
+    'getting-there/data/pages_1.json': wikiAnswer(
+      [wikiPage('Testmonster', 'monster', { revid: 62, timestamp: '2026-10-15T08:02:00Z' })],
+      { normalized: [{ from: 'testmonster', to: 'Testmonster' }] },
+    ),
+    'getting-there/data/requests.json': [{ request: 'R1', file: 'getting-there/data/spells_0.json', part: 1, url: 'u', titles: null, status: 200, bytes: 9, at: '2026-10-15T08:00:00.000Z' }],
+  };
+
+  it('saved: sourcePages stays the docs pages of 3a, and travelSources and travelPageTexts are null until saved', () => {
+    withSaved(SAVED_FILES, (dir) => {
+      const saved = loadSaved(dir);
+
+      // The copies of task 2: the page Unlockable content as text, the schemas by bucket.
+      expect(saved.unlockable).toBe('==Transportation==\n|[[Fairy rings]]\n');
+      expect([...saved.bucketDefs.keys()]).toEqual(['infobox_spell', 'locline']);
+      expect(saved.bucketDefs.get('infobox_spell')).toEqual({
+        title: 'Bucket:Infobox spell', timestamp: '2025-08-15T16:09:20Z', fields: { spellbook: { type: 'TEXT' }, json: { type: 'TEXT', index: false } },
+      });
+      // Nothing of Q1 is saved.
+      expect(saved.spellRows).toBeNull();
+      expect(saved.travelSources).toBeNull();
+      expect(saved.travelPageTexts).toBeNull();
+      expect(saved.travelRequests).toBeNull();
+      expect([...saved.sourcePages.keys()]).toEqual(['Slayer equipment', 'Axe']);
+    });
+    withSaved({ ...SAVED_FILES, ...TRAVEL_FILES }, (dir) => {
+      const saved = loadSaved(dir);
+
+      expect(saved.spellRows).toEqual(TRAVEL_FILES['getting-there/data/spells_0.json'].bucket);
+      // A page also under the title that led to it, as the item pages of 3a.
+      const ring = { title: 'Fairy ring', revid: 51, timestamp: '2026-10-15T08:00:00Z', content: 'rings' };
+      expect([...saved.travelSources]).toEqual([['Fairy ring', ring], ['Konar quo Maten', { ...ring, title: 'Konar quo Maten', revid: 52, content: 'konar' }], ['Fairy rings', ring]]);
+      // The pages of every file of R3 in one Map; a missing page is none.
+      expect([...saved.travelPageTexts.keys()]).toEqual(['Test Dungeon', 'Testmonster', 'testmonster']);
+      expect(saved.travelPageTexts.get('testmonster')).toEqual({ title: 'Testmonster', revid: 62, timestamp: '2026-10-15T08:02:00Z', content: 'monster' });
+      expect(saved.travelRequests).toEqual(TRAVEL_FILES['getting-there/data/requests.json']);
+      // The answers as they were fetched, for the cutter of the travel fixtures.
+      expect(saved.fetched.travelSources).toEqual(TRAVEL_FILES['getting-there/data/sources_0.json']);
+      expect(saved.fetched.travelPages).toEqual([TRAVEL_FILES['getting-there/data/pages_0.json'], TRAVEL_FILES['getting-there/data/pages_1.json']]);
+      // The docs pages of 3a are what they were.
+      expect([...saved.sourcePages.keys()]).toEqual(['Slayer equipment', 'Axe']);
+    });
+    // Files of R3 are read in the order of their number, pages_10 after pages_2.
+    const numbered = Object.fromEntries([0, 2, 10].map((n) => [`getting-there/data/pages_${n}.json`, wikiAnswer([wikiPage(`Place ${n}`, 'x', { revid: n, timestamp: '2026-10-15T08:00:00Z' })])]));
+    withSaved({ ...SAVED_FILES, ...numbered }, (dir) => {
+      expect([...loadSaved(dir).travelPageTexts.keys()]).toEqual(['Place 0', 'Place 2', 'Place 10']);
+    });
+  });
+
+  it('loadSaved names a file of Getting there that is missing or is not what it should be', () => {
+    for (const name of ['getting-there/data/unlockable.wiki', 'getting-there/data/bucket_defs.json']) {
+      const others = Object.fromEntries(Object.entries(SAVED_FILES).filter(([file]) => file !== name));
+      withSaved(others, (dir) => {
+        const file = path.basename(name).replaceAll('.', '\\.');
+        expect(() => loadSaved(dir), name).toThrow(new RegExp(`^saved data: .*${file} is missing$`));
+      });
+    }
+    withSaved({ ...SAVED_FILES, 'getting-there/data/requests.json': { requests: [] } }, (dir) => {
+      expect(() => loadSaved(dir)).toThrow(/^saved data: .*requests\.json is no list of requests$/);
+    });
+    withSaved({ ...SAVED_FILES, 'getting-there/data/bucket_defs.json': wikiAnswer([wikiPage('Bucket:Broken', '{ "a": ')]) }, (dir) => {
+      expect(() => loadSaved(dir)).toThrow(/^saved data: .*bucket_defs\.json: the schema of "Bucket:Broken" is not valid JSON$/);
     });
   });
 

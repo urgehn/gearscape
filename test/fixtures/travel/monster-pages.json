@@ -1,0 +1,9 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      {"pageid":900011,"ns":0,"title":"Testmonster","revisions":[{"revid":900111,"parentid":900110,"timestamp":"2026-10-15T00:00:00Z","slots":{"main":{"contentmodel":"wikitext","contentformat":"text/x-wiki","content":"{{Infobox Monster\n|name = Testmonster\n|combat = 80\n|slaylvl = 40\n|cat = Testmonsters\n}}\nA '''Testmonster''' is a monster written for the tests of GearScape.\n\n==Locations==\n{{LocTableHead}}\n{{LocLine\n|name = Testmonster\n|location = [[Test Dungeon]]\n|levels = 80\n|members = Yes\n|mapID = 0\n|plane = 0\n|x:2445,y:3425\n|x:2446,y:3426\n}}\n{{LocLine\n|name = Testmonster\n|location = [[Test Cave]] (lower level)\n|levels = 80\n|members = Yes\n|mapID = 0\n|plane = 0\n|x:2500,y:3500\n}}\n{{LocTableBottom}}\n\n==Drops==\nBones.\n"}}}]},
+      {"pageid":900012,"ns":0,"title":"Baby testmonster","revisions":[{"revid":900112,"parentid":900111,"timestamp":"2026-10-15T00:00:00Z","slots":{"main":{"contentmodel":"wikitext","contentformat":"text/x-wiki","content":"{{Infobox Monster\n|name = Baby testmonster\n|combat = 20\n|cat = Testmonsters\n}}\nA '''Baby testmonster''' is a small monster written for the tests of GearScape.\n\n==Locations==\n{{LocTableHead}}\n{{LocLine\n|name = Baby testmonster\n|location = [[Test Tower]]\n|levels = 20\n|members = Yes\n|mapID = 0\n|plane = 1\n|x:3200,y:3400\n}}\n{{LocLine\n|name = Baby testmonster\n|location = A field north of the tests\n|levels = 20\n|members = No\n|mapID = 0\n|plane = 0\n|x:3210,y:3480\n}}\n{{LocTableBottom}}\n"}}}]}
+    ]
+  }
+}

@@ -13,6 +13,7 @@ import {
   validateItemEquivalents,
   validateItemSets,
   validatePoweredStaffOrder,
+  validateTravelPages,
   validateVariantRules,
   validateWikiGroups,
 } from '../../../src/shared/data/validate.js';
@@ -699,8 +700,10 @@ describe('curated', () => {
 describe('tables', () => {
   it('has the boss table and the six item tables, the ones the files hold', () => {
     // The boss table has tests of its own (bossKeys.test.js) and a script of its own, and so
-    // have the Slayer tables (slayerTables.test.js, validate-slayer.mjs).
-    const { bossKeys, slayerTaskAliases, slayerRequiredItems, slayerCombatClasses, ...itemTables } = tables;
+    // have the Slayer tables (slayerTables.test.js, validate-slayer.mjs). The list of travel pages
+    // is generated (build-travel-pages.mjs) and checked below.
+    const { bossKeys, slayerTaskAliases, slayerRequiredItems, slayerCombatClasses, travelPages, ...itemTables } = tables;
+    expect(Object.keys(travelPages)).toEqual(['generatedAt', 'places', 'monsterPages', 'konarAreas']);
     expect(bossKeys.rows).toHaveLength(71);
     expect([slayerTaskAliases.categories.length, slayerTaskAliases.pages.length]).toEqual([15, 8]);
     expect(slayerRequiredItems.rows).toHaveLength(30);
@@ -1401,5 +1404,38 @@ describe('build-item-sets', () => {
     const { table } = buildItemSets({ title: 'Item set', timestamp: '2026-09-16T17:04:31Z', content: text }, index());
 
     expect(table.sets.map((entry) => entry.set)).toEqual(["Dharok's armour set", 'Super potion set']);
+  });
+});
+
+describe('validateTravelPages', () => {
+  const { travelPages } = tables;
+  const list = (change) => ({ generatedAt: '2026-10-15', places: ['Test Cave', 'Test Dungeon'], monsterPages: ['Testmonster'], konarAreas: [], ...change });
+
+  it('validate: travel-pages holds three lists of unique titles, at most 1,500', () => {
+    // The generated list: the places of the Boss page and of the task tables, the monster pages of
+    // the Slayer catalogue, and no area of Konar while her page is not saved (question Q1).
+    expect(validateTravelPages(travelPages)).toEqual([]);
+    expect(travelPages.places).toEqual(expect.arrayContaining(['Barrows', 'Taverley Dungeon', "Jormungand's Prison", 'Resource Area']));
+    expect(travelPages.monsterPages).toEqual(expect.arrayContaining(['Cockatrice', 'Baby blue dragon', 'Brutal blue dragon', 'Rockslug', 'Killerwatt']));
+    expect(travelPages.konarAreas).toEqual([]);
+    expect(travelPages.places.length + travelPages.monsterPages.length + travelPages.konarAreas.length).toBeLessThanOrEqual(1500);
+
+    expect(validateTravelPages(list())).toEqual([]);
+    expect(validateTravelPages(null)).toEqual(['the table is not an object']);
+    expect(validateTravelPages({})).toEqual([
+      'generatedAt is not a date (YYYY-MM-DD)',
+      'places must be a list of titles',
+      'monsterPages must be a list of titles',
+      'konarAreas must be a list of titles',
+    ]);
+    expect(validateTravelPages(list({ places: ['Test Cave', 'Test Cave'] }))).toEqual(['places: "Test Cave" stands twice']);
+    expect(validateTravelPages(list({ monsterPages: ['Testmonster', ' '] }))).toEqual(['monsterPages: every title must be words', 'monsterPages is not sorted']);
+    expect(validateTravelPages(list({ places: ['Test Dungeon', 'Test Cave'] }))).toEqual(['places is not sorted']);
+    // 1,500 in all, the three lists together.
+    const named = (prefix, count) => Array.from({ length: count }, (_, i) => `${prefix} ${String(i).padStart(4, '0')}`);
+    expect(validateTravelPages(list({ places: named('Place', 1000), monsterPages: named('Monster', 499), konarAreas: ['Area'] }))).toEqual([]);
+    expect(validateTravelPages(list({ places: named('Place', 1000), monsterPages: named('Monster', 500), konarAreas: ['Area'] }))).toEqual([
+      'the lists hold 1501 titles, more than the 1,500 the dataset may hold',
+    ]);
   });
 });

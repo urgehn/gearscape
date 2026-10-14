@@ -1,8 +1,9 @@
-// Cuts every file under test/fixtures/travel/ from the saved wiki data of stages 2a and 3a
-// (section 2 of each plan, and section 2 of the Getting there plan): sixteen gear-table pages
-// whole, whose sections about getting there and whose location lists the readers of
-// src/shared/travel are tested on, and five Slayer task pages whole, whose location tables they
-// are tested on. The fixtures are committed; run this only to re-cut them:
+// Cuts every file under test/fixtures/travel/ from the saved wiki data of stages 2a and 3a and of
+// Getting there (section 2 of each plan): sixteen gear-table pages whole, whose sections about
+// getting there and whose location lists the readers of src/shared/travel are tested on; five
+// Slayer task pages whole, whose location tables they are tested on; and the place pages, monster
+// pages, spells and source pages of question Q1 of the Getting there plan. The fixtures are
+// committed; run this only to re-cut them:
 //
 //   node scripts/fixtures/cut-travel-fixtures.mjs --saved <dir> [--out <dir>]
 //
@@ -10,14 +11,24 @@
 // defaults to test/fixtures/travel. Nothing is fetched. The cut is deterministic: pages keep the
 // order of the saved answers, and a second run changes no byte.
 //
+// Until the answers of Q1 are saved (the user has not agreed to its requests), the place pages,
+// the monster pages, the spells and every source page but "Unlockable content" are the pages of
+// travel-stand-ins.mjs, written for the tests under invented titles; the README says which.
+//
 // The task pages of test/fixtures/slayer/task-pages.json (Basilisks and Blue dragons among them),
 // the golden pages of test/fixtures/setup/pages and slayer/pages, and the page Boss of
 // test/fixtures/setup/boss.wiki.txt are read where they lie; they are not copied here.
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { normaliseMonsterRows } from '../../src/shared/bosses/monsters.js';
+import { isTaskMonster } from '../../src/shared/slayer/catalogue.js';
+import { parseLocationTables } from '../../src/shared/travel/places.js';
+import { parseWays, transportSection } from '../../src/shared/travel/sections.js';
+import { SPELL_QUERY } from '../data/fetch-getting-there.mjs';
 import { loadSaved, savedRoot } from '../data/saved.mjs';
 import { megabytes, withReadme, writeFiles } from './cut-setup-fixtures.mjs';
+import { MONSTER_PAGES, PLACE_PAGES, SOURCE_PAGES, SPELL_ROWS, STAND_IN_TIMESTAMP } from './travel-stand-ins.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_OUT = path.resolve(HERE, '../../test/fixtures/travel');
@@ -51,8 +62,22 @@ const TASK_PAGES = [
   ['Slayer task/Pyrefiends', 'the Smoke Dungeon\'s "Must have started Desert Treasure I", "Requires either …", a partial completion'],
 ];
 
+// The pages of Q1 the fixtures take once they are saved (plan task 2, behaviour 5). The places of
+// the Blue dragons task are added from its task page.
+const PLACE_TITLES = [
+  'Taverley Dungeon', 'Fremennik Slayer Dungeon', 'Slayer Tower', 'Catacombs of Kourend', 'Kalphite Lair', 'Karuulm Slayer Dungeon',
+  'God Wars Dungeon', 'Stronghold Slayer Cave', "Jormungand's Prison", 'Waterbirth Island Dungeon', 'Ungael',
+];
+const MONSTER_CATEGORY = 'Cockatrice';
+const MONSTER_TITLES = ['Rockslug', 'Killerwatt', 'Baby blue dragon', 'Brutal blue dragon'];
+const SOURCE_TITLES = [
+  'Fairy rings', 'Spirit tree', 'Gnome glider', 'Minigame Teleport', 'Konar quo Maten', 'Ring of shadows', "Drakan's medallion", "Xeric's talisman", "Rada's blessing",
+];
+// The saved page that stands first among the sources, whatever else is saved.
+const UNLOCKABLE = 'Unlockable content';
+
 // When the saved answers were fetched, by the dates of the saved files.
-const FETCHED = { gearPages: '2026-10-13', taskPages: '2026-10-13' };
+const FETCHED = { gearPages: '2026-10-13', taskPages: '2026-10-13', unlockable: '2026-10-12' };
 
 // The pages of fetched answers that carry one of `titles`, as the answers hold them and in their
 // order. A title the answers do not have, or have without text, stops the cut.
@@ -63,10 +88,71 @@ function pick(answers, titles, what) {
   return pages;
 }
 
-function cut(saved) {
+// As pick(), for titles the wiki may have normalised or redirected: each title is followed to its
+// page. → the pages in the order of the answers, each once.
+function pickVia(answers, titles, what) {
+  const hops = new Map(answers.flatMap((answer) => [...(answer.query.normalized ?? []), ...(answer.query.redirects ?? [])]).map(({ from, to }) => [from, to]));
+  const own = titles.map((title) => {
+    let at = title;
+    for (let hop = 0; hop < 5 && hops.has(at); hop += 1) at = hops.get(at);
+    return at;
+  });
+  return pick(answers, [...new Set(own)], what);
+}
+
+// A page in the shape of a fetched answer.
+const answerPage = ({ title, content }, i, { revid = null, timestamp = null } = {}) => ({
+  ...(revid === null ? {} : { pageid: 900001 + i }),
+  ns: 0,
+  title,
+  revisions: [{ ...(revid === null ? {} : { revid, parentid: revid - 1 }), ...(timestamp === null ? {} : { timestamp }), slots: { main: { contentmodel: 'wikitext', contentformat: 'text/x-wiki', content } } }],
+});
+const standIns = (pages, first) => pages.map((page, i) => answerPage(page, first + i, { revid: 900101 + first + i, timestamp: STAND_IN_TIMESTAMP }));
+
+// The link targets of the travel sections of pages, first letter in capitals.
+function travelLinks(pages) {
+  return new Set(pages.flatMap((page) => {
+    const section = transportSection(page.revisions[0].slots.main.content);
+    if (section === null) return [];
+    const { lead, ways } = parseWays(section.body);
+    return [...lead, ...ways].flatMap((way) => way.parts.flatMap((part) => part.refs))
+      .filter((ref) => ref.kind === 'link')
+      .map((ref) => `${ref.target[0].toUpperCase()}${ref.target.slice(1)}`);
+  }));
+}
+
+export function cut(saved) {
+  const strategyPages = pick(saved.fetched.gearPages, STRATEGY_PAGES.map(([title]) => title), 'gear-table page');
+  const taskPages = pick(saved.fetched.taskPages, TASK_PAGES.map(([title]) => title), 'task page');
+
+  // Q1, file by file: the saved answers where there are some, else the stand-ins.
+  const pagesSaved = saved.fetched.travelPages !== null;
+  let places = standIns(PLACE_PAGES, 0);
+  let monsters = standIns(MONSTER_PAGES, 10);
+  if (pagesSaved) {
+    const blue = saved.taskPages.get('Slayer task/Blue dragons')?.content ?? '';
+    const bluePlaces = parseLocationTables(blue).map((row) => row.page).filter((page) => typeof page === 'string');
+    places = pickVia(saved.fetched.travelPages, [...PLACE_TITLES, ...bluePlaces], 'place page');
+    const ofCategory = normaliseMonsterRows(saved.monsterRows).rows
+      .filter((row) => row.categories.some((category) => category.toLowerCase() === MONSTER_CATEGORY.toLowerCase()) && isTaskMonster(row))
+      .map((row) => row.page);
+    monsters = pickVia(saved.fetched.travelPages, [...new Set([...ofCategory, ...MONSTER_TITLES])], 'monster page');
+  }
+  const spellsSaved = saved.spellRows !== null;
+  const named = travelLinks(strategyPages);
+  const spells = { bucketQuery: SPELL_QUERY, bucket: spellsSaved ? saved.spellRows.filter((row) => named.has(row.page_name)) : [...SPELL_ROWS] };
+  const sourcesSaved = saved.fetched.travelSources !== null;
+  const unlockable = answerPage({ title: UNLOCKABLE, content: saved.unlockable }, 0);
+  const sources = [unlockable, ...(sourcesSaved ? pickVia([saved.fetched.travelSources], SOURCE_TITLES, 'source page') : standIns(SOURCE_PAGES, 20))];
+
   return {
-    strategyPages: { pages: pick(saved.fetched.gearPages, STRATEGY_PAGES.map(([title]) => title), 'gear-table page') },
-    taskPages: { pages: pick(saved.fetched.taskPages, TASK_PAGES.map(([title]) => title), 'task page') },
+    strategyPages: { pages: strategyPages },
+    taskPages: { pages: taskPages },
+    placePages: { pages: places },
+    monsterPages: { pages: monsters },
+    spells,
+    sourcePages: { pages: sources },
+    saved: { pages: pagesSaved, spells: spellsSaved, sources: sourcesSaved },
   };
 }
 
@@ -78,26 +164,38 @@ function answerFile(query) {
   return `{\n  "batchcomplete": true,\n  "query": {\n${lists.join(',\n')}\n  }\n}\n`;
 }
 
+// A bucket answer as a file: one row on a line.
+const bucketFile = ({ bucketQuery, bucket }) => `{\n  "bucketQuery": ${JSON.stringify(bucketQuery)},\n  "bucket": [\n${bucket.map((row) => `    ${JSON.stringify(row)}`).join(',\n')}\n  ]\n}\n`;
+
 const tableOf = (listed, pages) => listed.map(([title, why]) => {
   const page = pages.find((each) => each.title === title);
   return `| ${title} | ${page.revisions[0].timestamp} | ${why} |`;
 });
+const titlesOf = (pages) => pages.map((page) => page.title).join(', ');
+
+// The README's words for a file of Q1: what it holds, saved or invented.
+const WHY = 'because the answers of question Q1 of the Getting there plan are not saved (the user has not agreed to its requests yet). Nothing in them is copied from the wiki';
+const STAND_IN = `written for the tests under invented titles, in the shapes of the plan's section 2.2, ${WHY}. Their links name real places and transports; the pages, their ids, revisions and times are made up (\`scripts/fixtures/travel-stand-ins.mjs\`). Once Q1 is answered, a new cut takes the saved pages instead`;
+const STAND_IN_ROWS = `written for the tests under invented titles, ${WHY}; the books are values the wiki uses, and the shape of \`json\` is a guess (\`scripts/fixtures/travel-stand-ins.mjs\`). Once Q1 is answered, a new cut takes the saved rows instead`;
 
 function readme(data, size) {
+  const { saved } = data;
   return `# Travel fixtures
 
-Content from the OSRS Wiki (https://oldschool.runescape.wiki), CC BY-NC-SA 3.0. Every file here
-is cut from answers that were saved on ${FETCHED.gearPages}; no test fetches anything. Do not edit a
-file by hand. To cut them again from the saved copy, which lies outside the repository:
+Content from the OSRS Wiki (https://oldschool.runescape.wiki), CC BY-NC-SA 3.0, except the pages
+written for the tests that this README names. Every page from the wiki is cut from answers that
+were saved; no test fetches anything. Do not edit a file by hand. To cut them again from the saved
+copy, which lies outside the repository:
 
     node scripts/fixtures/cut-travel-fixtures.mjs --saved "<the folder of the saved data>"
 
 The cut is deterministic: a second run changes no byte. As cut, with LF line ends, the folder
 holds ${size}. \`test/shared/travel/fixtures.test.js\` keeps it under 0.70 MB.
 
-**Nothing here is account data.** The files hold wiki pages and nothing else. None of it is from a
-player's RuneLite folder, and no file has a field for an account name, a bank or an inventory; a
-test checks that. The accounts of the tests are invented in the tests themselves.
+**Nothing here is account data.** The files hold wiki pages, pages written for the tests and
+bucket rows of spells, and nothing else. None of it is from a player's RuneLite folder, and no file
+has a field for an account name, a bank or an inventory; a test checks that. The accounts of the
+tests are invented in the tests themselves.
 
 \`test/shared/travel/data.js\` hands the pages to the tests as \`{ title, revid, timestamp, content }\`,
 frozen, together with the pages they read where those lie: the task pages of
@@ -124,6 +222,28 @@ answers \`stage-3a/data/stpages_0.json\` and \`stpages_1.json\` (fetched ${FETCH
 | Page | Revision | What the tests read of it |
 | --- | --- | --- |
 ${tableOf(TASK_PAGES, data.taskPages.pages).join('\n')}
+
+## place-pages.json
+
+${data.placePages.pages.length} place pages whose travel sections the tests read, in the same shape with revision ids: ${titlesOf(data.placePages.pages)}.
+${saved.pages ? 'Cut from the saved answers `getting-there/data/pages_*.json` of R3, in their order.' : `These are ${STAND_IN}: Taverley Dungeon, Fremennik Slayer Dungeon, Slayer Tower and the other places of the plan's task 2, behaviour 5.`}
+
+## monster-pages.json
+
+${data.monsterPages.pages.length} monster pages whose \`{{LocLine}}\` templates the tests read, in the same shape: ${titlesOf(data.monsterPages.pages)}.
+${saved.pages ? 'Cut from the saved answers `getting-there/data/pages_*.json` of R3: the monster pages of the Cockatrice category, Rockslug, Killerwatt, Baby blue dragon and Brutal blue dragon.' : `These are ${STAND_IN}: the Cockatrice and the other monster pages of its category, Rockslug, Killerwatt, Baby blue dragon and Brutal blue dragon.`}
+
+## spells.json
+
+${data.spells.bucket.length} rows of the \`infobox_spell\` bucket in the fields R1 selects (\`page_name\`, \`page_name_sub\`, \`spellbook\`, \`json\`), in a bucket answer:
+${saved.spells ? 'the rows of the saved answer `getting-there/data/spells_0.json` whose page the travel sections of strategy-pages.json link.' : `rows ${STAND_IN_ROWS}: the rows of the spells the strategy fixtures name.`}
+
+## sources.json
+
+${data.sourcePages.pages.length} pages that say what a transport needs, in the same shape: ${titlesOf(data.sourcePages.pages)}.
+"Unlockable content" is the page as it was saved on ${FETCHED.unlockable} (\`getting-there/data/unlockable.wiki\`, copied from the planning
+session's \`progress-research-7k2/unlockable.wiki\`), whole and without revision data: \`revid\` and \`timestamp\` are \`null\`.
+${saved.sources ? 'The others are cut from the saved answer `getting-there/data/sources_0.json` of R2.' : `The others are pages ${STAND_IN}: Fairy rings, Spirit tree, Konar quo Maten, the Ring of shadows and the other sources of the plan's task 2, behaviour 5.`}
 `;
 }
 
@@ -131,6 +251,10 @@ function write(outDir, data) {
   const files = withReadme([
     ['strategy-pages.json', answerFile(data.strategyPages)],
     ['task-pages.json', answerFile(data.taskPages)],
+    ['place-pages.json', answerFile(data.placePages)],
+    ['monster-pages.json', answerFile(data.monsterPages)],
+    ['spells.json', bucketFile(data.spells)],
+    ['sources.json', answerFile(data.sourcePages)],
   ], (size) => readme(data, size));
   return writeFiles(outDir, files);
 }
@@ -145,8 +269,13 @@ function main(argv) {
 
   // Sizes in units of 1000, as the size limit of test/shared/travel/fixtures.test.js counts.
   const kb = (bytes) => `${Math.round(bytes / 1000)} kB`;
+  const from = (isSaved) => (isSaved ? 'saved' : 'stand-ins');
   console.log(`strategy-pages.json  ${data.strategyPages.pages.length} pages, ${kb(written.sizeOf('strategy-pages.json'))}`);
   console.log(`task-pages.json      ${data.taskPages.pages.length} pages, ${kb(written.sizeOf('task-pages.json'))}`);
+  console.log(`place-pages.json     ${data.placePages.pages.length} pages (${from(data.saved.pages)}), ${kb(written.sizeOf('place-pages.json'))}`);
+  console.log(`monster-pages.json   ${data.monsterPages.pages.length} pages (${from(data.saved.pages)}), ${kb(written.sizeOf('monster-pages.json'))}`);
+  console.log(`spells.json          ${data.spells.bucket.length} rows (${from(data.saved.spells)}), ${kb(written.sizeOf('spells.json'))}`);
+  console.log(`sources.json         ${data.sourcePages.pages.length} pages (Unlockable content saved, the rest ${from(data.saved.sources)}), ${kb(written.sizeOf('sources.json'))}`);
   console.log(`README.md            written, ${kb(written.sizeOf('README.md'))}`);
   console.log(`${written.files} files, ${megabytes(written.bytes)} → ${outDir}`);
 }

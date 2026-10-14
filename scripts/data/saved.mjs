@@ -1,13 +1,15 @@
-// The saved wiki data of stages 2a and 3a (section 2 of each plan): where each file lies under
-// the root folder and how its answer is unwrapped into raw rows and pages. This is the one
-// module that knows those paths. It reads; it never writes, and it never asks the wiki for
-// anything.
+// The saved wiki data of stages 2a and 3a and of Getting there (section 2 of each plan): where
+// each file lies under the root folder and how its answer is unwrapped into raw rows and pages.
+// This is the one module that knows those paths. It reads; it never writes, and it never asks the
+// wiki for anything.
 //
 // The root is the stable copy made in task 0 of the 2a plan, which lies outside the repository;
-// task 1 of the 3a plan added the folder stage-3a to it. Nothing in the app or in a test depends
-// on it: the tests run on the fixtures cut from it.
+// task 1 of the 3a plan added the folder stage-3a to it, and task 2 of the Getting there plan the
+// folder getting-there (the saved Unlockable content and bucket schemas, then the answers of its
+// question Q1). Nothing in the app or in a test depends on it: the tests run on the fixtures cut
+// from it.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 const REVIEW = 'review-opus2-b41c/data';
@@ -16,6 +18,9 @@ const PRICES = 'wiki-research-7f3a/v2';
 const PROGRESS = 'progress-research-7k2';
 const RUNELITE = 'rl-research-7f3a';
 const STAGE_3A = 'stage-3a/data';
+const GETTING_THERE = 'getting-there/data';
+// The answers of R3 of the Getting there plan's Q1: pages_0.json, pages_1.json, …
+const TRAVEL_PAGE_FILE = /^pages_(\d+)\.json$/;
 
 const USAGE = 'usage: node <script> --saved <dir>   (<dir> is the stable copy of the saved wiki data, plan section 2)';
 
@@ -87,7 +92,8 @@ export function loadSaved(root) {
 
   // The four answers of stage 3a and those of the gear-table pages, whole. The cutters of the
   // Slayer and the travel fixtures write their files in the shape they were fetched in, so they
-  // are handed on as they are, under `fetched`.
+  // are handed on as they are, under `fetched`; the answers of R2 and R3 of the Getting there
+  // plan join them below (travelSources, travelPages: null until saved).
   const taskListFile = `${STAGE_3A}/slayertask_pages.json`;
   const fetched = {
     // The four answers of the gear-table pages of stage 2a (`pages` holds the same pages).
@@ -112,12 +118,11 @@ export function loadSaved(root) {
 
   const itemPagesFile = `${STAGE_3A}/bane_0.json`;
   const attributesFile = `${STAGE_3A}/mon_attr.json`;
-  // The item pages by title, each also under the titles that led to it: a title the wiki
-  // normalised or redirected was asked for under the item's name, and is looked up by it.
-  const itemPagesOf = (file) => {
-    const answer = json(file);
-    const byTitleOf = new Map(pagesOf(answer).map((page) => [page.title, page]));
-    const hops = [...(answer.query?.normalized ?? []), ...(answer.query?.redirects ?? [])];
+  // The pages of answers by title, each also under the titles that led to it: a title the wiki
+  // normalised or redirected was asked for under its own name, and is looked up by it.
+  const pagesWithHops = (answers) => {
+    const byTitleOf = new Map(answers.flatMap(pagesOf).map((page) => [page.title, page]));
+    const hops = answers.flatMap((answer) => [...(answer.query?.normalized ?? []), ...(answer.query?.redirects ?? [])]);
     // A title follows its hops to the page: normalised, then redirected.
     const pageOf = (title) => {
       let at = title;
@@ -130,6 +135,34 @@ export function loadSaved(root) {
     }
     return byTitleOf;
   };
+  const itemPagesOf = (file) => pagesWithHops([json(file)]);
+
+  // Getting there. The bucket schemas the wiki held when they were saved, by the name a query
+  // gives a bucket ("Bucket:Infobox spell" is infobox_spell).
+  const defsFile = `${GETTING_THERE}/bucket_defs.json`;
+  const bucketDefs = new Map(wikiPages(defsFile).map((page) => {
+    let fields;
+    try {
+      fields = JSON.parse(page.content);
+    } catch {
+      throw new Error(`saved data: ${path.join(root, defsFile)}: the schema of "${page.title}" is not valid JSON`);
+    }
+    return [page.title.replace(/^Bucket:/, '').trim().toLowerCase().replaceAll(' ', '_'), { title: page.title, timestamp: page.timestamp, fields }];
+  }));
+  // The answers of Q1, each null until its file is saved.
+  const spellsFile = `${GETTING_THERE}/spells_0.json`;
+  const sourcesFile = `${GETTING_THERE}/sources_0.json`;
+  const requestsFile = `${GETTING_THERE}/requests.json`;
+  const travelPageFiles = isSaved(GETTING_THERE)
+    ? readdirSync(path.join(root, GETTING_THERE))
+      .filter((name) => TRAVEL_PAGE_FILE.test(name))
+      .sort((a, b) => Number(TRAVEL_PAGE_FILE.exec(a)[1]) - Number(TRAVEL_PAGE_FILE.exec(b)[1]))
+      .map((name) => `${GETTING_THERE}/${name}`)
+    : [];
+  fetched.travelSources = isSaved(sourcesFile) ? json(sourcesFile) : null;
+  fetched.travelPages = travelPageFiles.length > 0 ? travelPageFiles.map(json) : null;
+  const travelRequests = isSaved(requestsFile) ? json(requestsFile) : null;
+  if (travelRequests !== null && !Array.isArray(travelRequests)) throw new Error(`saved data: ${path.join(root, requestsFile)} is no list of requests`);
 
   return {
     pages,
@@ -174,5 +207,19 @@ export function loadSaved(root) {
     // normalised or redirected to it, and the monster rows with `attribute`.
     itemPages: isSaved(itemPagesFile) ? itemPagesOf(itemPagesFile) : null,
     monsterRowsWithAttributes: isSaved(attributesFile) ? bucket(attributesFile) : null,
+
+    // Getting there. The page "Unlockable content" as it was saved on 2026-10-12 (wikitext, read
+    // without revision data), and the bucket schemas as a Map<bucket, { title, timestamp, fields }>.
+    unlockable: text(`${GETTING_THERE}/unlockable.wiki`),
+    bucketDefs,
+    // The answers of question Q1 of the Getting there plan, each null until saved: the rows of the
+    // infobox_spell bucket (R1); the pages of R2 and those of R3 on, each a Map<title, { title,
+    // revid, timestamp, content }> with a page also under each title the wiki normalised or
+    // redirected to it; and the log of every request sent (scripts/data/fetch-getting-there.mjs).
+    // `sourcePages` above stays the docs pages of 3a.
+    spellRows: isSaved(spellsFile) ? bucket(spellsFile) : null,
+    travelSources: fetched.travelSources === null ? null : pagesWithHops([fetched.travelSources]),
+    travelPageTexts: fetched.travelPages === null ? null : pagesWithHops(fetched.travelPages),
+    travelRequests,
   };
 }
