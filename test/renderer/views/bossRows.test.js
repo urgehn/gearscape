@@ -6,7 +6,7 @@ import { compactRow } from '../../../src/renderer/components/bossRow.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import bosses from '../../../src/renderer/views/bosses.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
-import { sheetRules, valueIn } from '../styles.js';
+import { resolve, sheetRules, tokens, valueIn } from '../styles.js';
 import { HOSTILE, HOSTILE_ESCAPED, NOW, bossList, count, fakeContext, setupView } from './samples.js';
 
 const IMAGES = 'https://oldschool.runescape.wiki/images/';
@@ -81,10 +81,11 @@ describe('a compact row', () => {
 
     // The portrait first, the wiki's copy at twice the width of its tile; the state in its
     // column; the tier among the tags, where a badge added to a row goes too.
-    expect(row).toMatch(/^<section class="boss-row boss-row-full" id="boss-row-vorkath"><div class="boss-head"><span class="boss-portrait boss-portrait-row">.*?<\/span><\/span><span class="boss-name">Vorkath<\/span><span class="badge badge-green">Ready<\/span><span class="boss-tags"><span class="badge badge-blue">Hard<\/span><\/span><span class="boss-facts">/);
+    expect(row).toMatch(/^<section class="boss-row boss-row-full" id="boss-row-vorkath"><div class="boss-head"><span class="boss-portrait boss-portrait-row" aria-hidden="true">.*?<\/span><\/span><span class="boss-name">Vorkath<\/span><span class="badge badge-green">Ready<\/span><span class="boss-tags"><span class="badge badge-blue">Hard<\/span><\/span><span class="boss-facts">/);
+    // The portrait is decoration: the name beside it is read.
     expect(headOf(row)).toContain(
-      `<div class="boss-head"><span class="boss-portrait boss-portrait-row"><img class="boss-portrait-img" src="${IMAGES}thumb/Vorkath.png/64px-Vorkath.png" data-full="${IMAGES}Vorkath.png" alt="Vorkath" width="32" height="32" loading="lazy" decoding="async">` +
-        '<span class="boss-initials" aria-hidden="true">V</span></span><span class="boss-name">Vorkath</span>',
+      `<div class="boss-head"><span class="boss-portrait boss-portrait-row" aria-hidden="true"><img class="boss-portrait-img" src="${IMAGES}thumb/Vorkath.png/64px-Vorkath.png" data-full="${IMAGES}Vorkath.png" alt="" width="32" height="32" loading="lazy" decoding="async">` +
+        '<span class="boss-initials">V</span></span><span class="boss-name">Vorkath</span>',
     );
     // Each fact is a number with a short label, and shows the sentence it stands for on a card.
     expect(row).toContain('<span class="boss-fact boss-fact-kc" data-tip="tip-boss-vorkath-kc" aria-describedby="tip-boss-vorkath-kc"><span class="boss-fact-label">KC</span>310</span>');
@@ -175,25 +176,25 @@ describe('a compact row', () => {
     expect(count(all, '<img')).toBe(count(all, '<img class="item-icon"') + count(all, '<img class="boss-portrait-img"'));
   });
 
-  it('in the sample list, 61 bosses show the portrait of the page "Boss" and the other ten their initials', () => {
+  it('in the sample list, every one of the 71 bosses shows its portrait, and none a picture that moves', () => {
     const list = bossList();
     const markup = render({ list, setup: null });
     const heads = list.rows.map((row) => [row, headOf(rowOf(markup, row.key))]);
 
-    expect(count(markup, '<img class="boss-portrait-img"')).toBe(61);
-    expect(count(markup, 'boss-portrait-none')).toBe(10);
+    expect(heads).toHaveLength(71);
+    expect(count(markup, '<img class="boss-portrait-img"')).toBe(71);
+    expect(count(markup, 'boss-portrait-none')).toBe(0);
     for (const [row, head] of heads) {
-      if (row.image === null) {
-        expect(head, row.key).toMatch(/<div class="boss-head"><span class="boss-portrait boss-portrait-row boss-portrait-none" role="img" aria-label="[^"]+"><span class="boss-initials">[A-Z]{1,2}<\/span><\/span>/);
-      } else {
-        expect(head, row.key).toContain(`<img class="boss-portrait-img" src="${IMAGES}thumb/`);
-        expect(head, row.key).toContain(`alt="${escapeHtml(row.name)}" width="32" height="32" loading="lazy"`);
-      }
+      const file = escapeHtml(encodeURIComponent(row.image.replaceAll(' ', '_')));
+      expect(head, row.key).toContain(
+        `<div class="boss-head"><span class="boss-portrait boss-portrait-row" aria-hidden="true"><img class="boss-portrait-img" src="${IMAGES}thumb/${file}/64px-${file}" data-full="${IMAGES}${file}" alt="" width="32" height="32" loading="lazy"`,
+      );
+      // The name beside it is what a screen reader reads.
+      expect(head, row.key).toContain(`<span class="boss-name">${escapeHtml(row.name)}</span>`);
     }
-    expect(heads.filter(([row]) => row.image === null).map(([row]) => row.key).toSorted()).toEqual([
-      'callisto', 'chambers-of-xeric', 'chambers-of-xeric-challenge-mode', 'phosanis-nightmare', 'theatre-of-blood',
-      'theatre-of-blood-hard-mode', 'tombs-of-amascut', 'tombs-of-amascut-expert-mode', 'venenatis', 'vetion',
-    ]);
+    // No portrait the list draws is a GIF: the wiki's copies of one loop.
+    expect([...markup.matchAll(/<img class="boss-portrait-img" src="([^"]+)" data-full="([^"]+)"/g)].flatMap((match) => [match[1], match[2]]).filter((url) => /\.gif$/i.test(url))).toEqual([]);
+    expect(list.rows.find((row) => row.key === 'wintertodt').image).toBe('Wintertodt icon (mobile).png');
   });
 
   it('behind the control: the lines of the boss, every reason once and quiet, and the levels', () => {
@@ -235,6 +236,60 @@ describe('a compact row', () => {
     expect(value('.boss-list .boss-head > .boss-tags', 'grid-column')).toBe('4');
     expect(value('.boss-list .boss-head > .boss-tags', 'flex-wrap')).toBe('wrap');
     expect(rules.some((rule) => rule.selectors.includes('.boss-list .boss-head > .badge-blue'))).toBe(false);
+  });
+
+  it('the wide first line fits the head of a row at every window above the breakpoint, and the facts fit their columns', () => {
+    const px = (text) => {
+      const match = String(text).trim().match(/^(\d+(?:\.\d+)?)px$/);
+      if (!match) throw new Error(`no length in px: ${text}`);
+      return Number(match[1]);
+    };
+    const table = tokens();
+    // The value a property has in the last rule of a sheet that sets it for the selector, its
+    // tokens filled in.
+    const last = (sheet, selector, property, media = null) => {
+      const rule = sheetRules(sheet).findLast((entry) => entry.media === media && entry.selectors.includes(selector) && valueIn(entry, property) !== undefined);
+      if (!rule) throw new Error(`${sheet} sets no ${property} of ${selector}${media ? ` in ${media}` : ''}`);
+      return resolve(valueIn(rule, property), table);
+    };
+    // 'a minmax(b, c) d' → ['a', 'minmax(b, c)', 'd'], and the smallest width of each track.
+    const tracks = (text) => text.match(/minmax\([^)]*\)|\S+/g);
+    const least = (track) => px(track.startsWith('minmax(') ? track.slice('minmax('.length).split(',')[0] : track);
+    // 'n' → [n]; 'a / b' → [a, …, b - 1].
+    const span = (text) => {
+      const [from, to] = text.split('/').map((part) => Number(part.trim()));
+      return to === undefined ? [from] : Array.from({ length: to - from }, (_, at) => from + at);
+    };
+
+    // The head of a row is the window less the sidebar, the gutters of the content and its
+    // scrollbar (whose room is kept), the row's padding and its border.
+    expect(last('theme.css', '#content', 'scrollbar-gutter')).toBe('stable');
+    const [, right, , left] = last('theme.css', '#content', 'padding').split(' ').map(px);
+    const around = px(last('app.css', '#sidebar', 'width')) + left + right + px(last('theme.css', '::-webkit-scrollbar', 'width'))
+      + px(last('theme.css', '.boss-row', 'padding-left')) + px(last('theme.css', '.boss-row', 'padding-right'))
+      + 2 * px(last('bosses.css', '.boss-row', 'border').split(' ')[0]);
+    expect(around).toBe(306);
+
+    const narrow = sheetRules('boss-rows.css').filter((rule) => rule.media !== null && rule.selectors.includes('.boss-list .boss-head') && valueIn(rule, 'grid-template-columns') !== undefined);
+    expect(narrow).toHaveLength(1);
+    const breakpoint = Number(narrow[0].media.match(/^@media \(max-width: (\d+)px\)$/)[1]);
+    const gap = px(last('boss-rows.css', '.boss-list .boss-head', 'column-gap'));
+    const wide = tracks(last('boss-rows.css', '.boss-list .boss-head', 'grid-template-columns'));
+    const needs = wide.map(least).reduce((sum, width) => sum + width, 0) + gap * (wide.length - 1);
+
+    // The wide line needs 928 px; at 1241 px the head has 935.
+    expect(needs).toBe(928);
+    expect(needs).toBeLessThanOrEqual(breakpoint + 1 - around);
+
+    // The facts are a grid of their own, as wide as its columns: the columns they stand in hold
+    // them at their smallest, in the wide line and in the narrow one.
+    const facts = tracks(last('boss-rows.css', '.boss-facts', 'grid-template-columns'));
+    const factsWidth = facts.map(px).reduce((sum, width) => sum + width, 0) + px(last('boss-rows.css', '.boss-facts', 'column-gap')) * (facts.length - 1);
+    for (const [columns, media] of [[wide, null], [tracks(valueIn(narrow[0], 'grid-template-columns')), narrow[0].media]]) {
+      const under = span(last('boss-rows.css', '.boss-list .boss-head > .boss-facts', 'grid-column', media));
+      const room = under.map((column) => least(columns[column - 1])).reduce((sum, width) => sum + width, 0) + gap * (under.length - 1);
+      expect(room, media ?? 'wide').toBeGreaterThanOrEqual(factsWidth);
+    }
   });
 
   it('escapes hostile text', () => {

@@ -1135,11 +1135,11 @@ describe('bosses view', () => {
 
       expect(markup).toContain('<button type="button" class="btn btn-sm" data-action="close-boss">All bosses</button>');
       expect(readiness).toContain('<h2 class="boss-title">Vorkath</h2><span class="badge badge-red">Locked</span><span class="badge badge-blue">Elite</span>');
-      // The portrait of the page "Boss" stands before the name, larger than in the list.
+      // The portrait stands before the name, larger than in the list; the name is what is read.
       expect(readiness).toContain(
-        'data-action="close-boss">All bosses</button><span class="boss-portrait boss-portrait-head"><img class="boss-portrait-img" ' +
+        'data-action="close-boss">All bosses</button><span class="boss-portrait boss-portrait-head" aria-hidden="true"><img class="boss-portrait-img" ' +
           'src="https://oldschool.runescape.wiki/images/thumb/Vorkath.png/128px-Vorkath.png" data-full="https://oldschool.runescape.wiki/images/Vorkath.png" ' +
-          'alt="Vorkath" width="64" height="64" loading="lazy" decoding="async"><span class="boss-initials" aria-hidden="true">V</span></span><h2 class="boss-title">Vorkath</h2>',
+          'alt="" width="64" height="64" loading="lazy" decoding="async"><span class="boss-initials">V</span></span><h2 class="boss-title">Vorkath</h2>',
       );
       expect(readiness).toContain('data-action="open-external" data-url="https://oldschool.runescape.wiki/w/Vorkath">Wiki</button>');
       // The lines about the boss, then the four lists in full, each under its heading.
@@ -1168,20 +1168,25 @@ describe('bosses view', () => {
       expect(markup).not.toContain('boss-row');
     });
 
-    it('a boss the page "Boss" shows no picture of has its initials in the head, on the same tile', () => {
+    it('a boss the page "Boss" shows no picture of has the one of the table in the head, and a boss without any its initials', () => {
       const list = bossList();
-      const raid = render({ list, setup: withoutSetup('theatre-of-blood', 'Theatre of Blood') }, { open: 'theatre-of-blood' });
-      const vetion = render({ list, setup: withoutSetup('vetion', "Vet'ion") }, { open: 'vetion' });
+      const headOf = (markup) => markup.slice(markup.indexOf('<div class="boss-detail-head">'), markup.indexOf('</h2>') + '</h2>'.length);
+      const raid = headOf(render({ list, setup: withoutSetup('theatre-of-blood', 'Theatre of Blood') }, { open: 'theatre-of-blood' }));
+      const vetion = headOf(render({ list, setup: withoutSetup('vetion', "Vet'ion") }, { open: 'vetion' }));
 
+      // The raid shows its last room's boss, as the page "Boss" shows it under the raid.
       expect(raid).toContain(
-        '<span class="boss-portrait boss-portrait-head boss-portrait-none" role="img" aria-label="Theatre of Blood"><span class="boss-initials">TB</span></span><h2 class="boss-title">Theatre of Blood</h2>',
+        '<span class="boss-portrait boss-portrait-head" aria-hidden="true"><img class="boss-portrait-img" src="https://oldschool.runescape.wiki/images/thumb/Verzik_Vitur.png/128px-Verzik_Vitur.png" ',
       );
-      expect(vetion).toContain(
-        '<span class="boss-portrait boss-portrait-head boss-portrait-none" role="img" aria-label="Vet&#39;ion"><span class="boss-initials">V</span></span><h2 class="boss-title">Vet&#39;ion</h2>',
-      );
-      // No picture is asked for: not the one of Calvar'ion, which shares Vet'ion's row on the page.
-      expect(raid.slice(0, raid.indexOf('<h2'))).not.toContain('<img');
-      expect(vetion.slice(0, vetion.indexOf('<h2'))).not.toContain('<img');
+      // Vet'ion has a picture of his own, not the one of Calvar'ion, whose row on the page he shares.
+      expect(vetion).toContain('src="https://oldschool.runescape.wiki/images/thumb/Vet&#39;ion.png/128px-Vet&#39;ion.png" ');
+      expect(vetion).not.toContain('Calvar');
+      expect(vetion).toMatch(/<\/span><\/span><h2 class="boss-title">Vet&#39;ion<\/h2>$/);
+
+      // A boss no picture is known of: its initials on the same tile, and nothing is asked for.
+      const obor = headOf(render({ list: listWith([bossRow('obor', 'ready', { name: 'Obor', image: null })]), setup: withoutSetup('obor', 'Obor') }, { open: 'obor' }));
+      expect(obor).toContain('<span class="boss-portrait boss-portrait-head boss-portrait-none" aria-hidden="true"><span class="boss-initials">O</span></span><h2 class="boss-title">Obor</h2>');
+      expect(obor).not.toContain('<img');
     });
 
     it('shows all four lists whether or not they hold anything, and whether or not the boss has a setup', () => {

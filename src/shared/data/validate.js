@@ -586,8 +586,12 @@ const FIRST_BOSS = 'Abyssal Sire';
 
 const BOSS_ROW_FIELDS = [
   'key', 'name', 'hiscores', 'rlKey', 'rlKeyVerified', 'wikiPage', 'strategyPage', 'morePages', 'monsters', 'bossPageNames',
-  'ladder', 'slayerTaskName', 'caMonsters', 'moneyMaking', 'skilling', 'hardOverride', 'source',
+  'ladder', 'slayerTaskName', 'caMonsters', 'moneyMaking', 'skilling', 'hardOverride', 'portrait', 'source',
 ];
+// A portrait is the name of a file of the wiki as a link writes it, without its namespace, and of
+// a picture that stands still: a GIF of the wiki moves ("Howling Snow Storm.gif" of Wintertodt
+// loops), and nothing loops on a page of the app but the light of a loading block.
+const STILL_PICTURE = /^[^:|[\]{}#<>/]+\.(?:png|jpe?g)$/i;
 const DIARY_TIERS = ['easy', 'medium', 'hard', 'elite'];
 const QUEST_STATES = ['started', 'completed'];
 
@@ -812,6 +816,10 @@ export function validateBossKeys(table, {
           if (problem) say(`hardOverride: ${problem}`);
         }
       }
+    }
+    // The picture of the boss where the page Boss shows none of it, or one that is not its own.
+    if (row.portrait !== null && !(isText(row.portrait) && row.portrait === row.portrait.trim() && STILL_PICTURE.test(row.portrait))) {
+      say('portrait must be null or the file name of a still picture of the wiki (.png or .jpg), without "File:"');
     }
     if (!isSource(row.source)) say(NO_SOURCE);
 

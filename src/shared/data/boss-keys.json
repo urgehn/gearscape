@@ -18,6 +18,7 @@
       "moneyMaking": ["Money making guide/Killing the Abyssal Sire"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Abyssal_Sire"
     },
     {
@@ -37,6 +38,7 @@
       "moneyMaking": ["Money making guide/Killing the Alchemical Hydra"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Alchemical_Hydra"
     },
     {
@@ -56,6 +58,7 @@
       "moneyMaking": ["Money making guide/Killing Amoxliatl"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Amoxliatl"
     },
     {
@@ -75,6 +78,7 @@
       "moneyMaking": ["Money making guide/Killing Araxxor"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Araxxor"
     },
     {
@@ -94,6 +98,7 @@
       "moneyMaking": ["Money making guide/Killing Artio"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Artio"
     },
     {
@@ -127,6 +132,7 @@
       "moneyMaking": ["Money making guide/Barrows"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Barrows"
     },
     {
@@ -146,6 +152,7 @@
       "moneyMaking": [],
       "skilling": false,
       "hardOverride": [{ "t": "quest", "quest": "The Ides of Milk", "state": "completed" }],
+      "portrait": null,
       "source": [
         "https://oldschool.runescape.wiki/w/Brutus",
         "https://oldschool.runescape.wiki/w/Boss",
@@ -169,6 +176,7 @@
       "moneyMaking": ["Money making guide/Killing Bryophyta (free-to-play)"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Bryophyta"
     },
     {
@@ -188,6 +196,7 @@
       "moneyMaking": ["Money making guide/Killing Callisto"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": "Callisto.png",
       "source": "https://oldschool.runescape.wiki/w/Callisto"
     },
     {
@@ -207,6 +216,7 @@
       "moneyMaking": ["Money making guide/Killing Calvar'ion"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Calvar'ion"
     },
     {
@@ -226,6 +236,7 @@
       "moneyMaking": ["Money making guide/Killing Cerberus"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Cerberus"
     },
     {
@@ -245,7 +256,8 @@
       "moneyMaking": ["Money making guide/Chambers of Xeric (Normal Mode)"],
       "skilling": false,
       "hardOverride": null,
-      "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric"
+      "portrait": "Great Olm.png",
+      "source": ["https://oldschool.runescape.wiki/w/Chambers_of_Xeric", "https://oldschool.runescape.wiki/w/Boss"]
     },
     {
       "key": "chambers-of-xeric-challenge-mode",
@@ -264,7 +276,8 @@
       "moneyMaking": ["Money making guide/Chambers of Xeric (Challenge Mode)"],
       "skilling": false,
       "hardOverride": null,
-      "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Challenge_Mode"
+      "portrait": "Great Olm.png",
+      "source": ["https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Challenge_Mode", "https://oldschool.runescape.wiki/w/Boss"]
     },
     {
       "key": "chaos-elemental",
@@ -283,6 +296,7 @@
       "moneyMaking": ["Money making guide/Killing Chaos Elemental"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Chaos_Elemental"
     },
     {
@@ -302,6 +316,7 @@
       "moneyMaking": ["Money making guide/Killing the Chaos Fanatic"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Chaos_Fanatic"
     },
     {
@@ -321,6 +336,7 @@
       "moneyMaking": ["Money making guide/Killing Commander Zilyana"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Commander_Zilyana"
     },
     {
@@ -340,6 +356,7 @@
       "moneyMaking": ["Money making guide/Killing the Corporeal Beast"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Corporeal_Beast"
     },
     {
@@ -359,6 +376,7 @@
       "moneyMaking": ["Money making guide/Killing the Crazy archaeologist"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Crazy_archaeologist"
     },
     {
@@ -378,6 +396,7 @@
       "moneyMaking": ["Money making guide/Killing Dagannoth Kings (Solo tribrid)"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Prime"
     },
     {
@@ -400,6 +419,7 @@
       ],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Rex"
     },
     {
@@ -419,6 +439,7 @@
       "moneyMaking": ["Money making guide/Killing Dagannoth Kings (Solo tribrid)"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Supreme"
     },
     {
@@ -438,6 +459,7 @@
       "moneyMaking": [],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Deranged_archaeologist"
     },
     {
@@ -460,6 +482,7 @@
       ],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Doom_of_Mokhaiotl"
     },
     {
@@ -479,6 +502,7 @@
       "moneyMaking": ["Money making guide/Killing Duke Sucellus"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Duke_Sucellus"
     },
     {
@@ -498,6 +522,7 @@
       "moneyMaking": ["Money making guide/Killing General Graardor"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/General_Graardor"
     },
     {
@@ -520,6 +545,7 @@
       ],
       "skilling": false,
       "hardOverride": [{ "t": "item", "anyOf": [952], "names": ["Spade"] }],
+      "portrait": null,
       "source": ["https://oldschool.runescape.wiki/w/Giant_Mole", "https://oldschool.runescape.wiki/w/Boss"]
     },
     {
@@ -539,6 +565,7 @@
       "moneyMaking": ["Money making guide/Killing the Grotesque Guardians"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Grotesque_Guardians"
     },
     {
@@ -558,6 +585,7 @@
       "moneyMaking": [],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Hespori"
     },
     {
@@ -577,6 +605,7 @@
       "moneyMaking": ["Money making guide/Killing the Kalphite Queen"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Kalphite_Queen"
     },
     {
@@ -596,6 +625,7 @@
       "moneyMaking": ["Money making guide/Killing the King Black Dragon"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/King_Black_Dragon"
     },
     {
@@ -615,6 +645,7 @@
       "moneyMaking": ["Money making guide/Killing the Kraken"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": "Kraken.png",
       "source": "https://oldschool.runescape.wiki/w/Kraken"
     },
     {
@@ -634,6 +665,7 @@
       "moneyMaking": ["Money making guide/Killing Kree'arra"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Kree'arra"
     },
     {
@@ -653,6 +685,7 @@
       "moneyMaking": ["Money making guide/Killing K'ril Tsutsaroth"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/K'ril_Tsutsaroth"
     },
     {
@@ -676,6 +709,7 @@
       "moneyMaking": ["Money making guide/Moons of Peril", "Money making guide/Killing Blood Moon"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Moons_of_Peril"
     },
     {
@@ -695,6 +729,7 @@
       "moneyMaking": ["Money making guide/Killing the Mad Angel"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Mad_Angel"
     },
     {
@@ -714,6 +749,7 @@
       "moneyMaking": ["Money making guide/Killing the Maggot King", "Money making guide/Killing the Maggot King (Ranged)"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Maggot_King"
     },
     {
@@ -733,6 +769,7 @@
       "moneyMaking": [],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/The_Mimic"
     },
     {
@@ -752,6 +789,7 @@
       "moneyMaking": ["Money making guide/Killing Nex (Team)", "Money making guide/Killing Nex (Duo)"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Nex"
     },
     {
@@ -771,6 +809,7 @@
       "moneyMaking": ["Money making guide/Killing The Nightmare"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/The_Nightmare"
     },
     {
@@ -790,6 +829,7 @@
       "moneyMaking": ["Money making guide/Killing Phosani's Nightmare"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": "The Nightmare.png",
       "source": "https://oldschool.runescape.wiki/w/Phosani's_Nightmare"
     },
     {
@@ -809,6 +849,7 @@
       "moneyMaking": [],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Obor"
     },
     {
@@ -828,6 +869,7 @@
       "moneyMaking": ["Money making guide/Killing Phantom Muspah (Twisted bow)"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Phantom_Muspah"
     },
     {
@@ -847,6 +889,7 @@
       "moneyMaking": ["Money making guide/Killing Sarachnis"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Sarachnis"
     },
     {
@@ -866,6 +909,7 @@
       "moneyMaking": ["Money making guide/Killing Scorpia"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Scorpia"
     },
     {
@@ -885,6 +929,7 @@
       "moneyMaking": ["Money making guide/Killing Scurrius (solo)", "Money making guide/Killing Scurrius"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Scurrius"
     },
     {
@@ -904,6 +949,7 @@
       "moneyMaking": [],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Shellbane_gryphon"
     },
     {
@@ -923,6 +969,7 @@
       "moneyMaking": [],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Skotizo"
     },
     {
@@ -942,6 +989,7 @@
       "moneyMaking": ["Money making guide/Completing the Fortis Colosseum (Wave 12)"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Sol_Heredit"
     },
     {
@@ -961,6 +1009,7 @@
       "moneyMaking": ["Money making guide/Killing Spindel"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": ["https://oldschool.runescape.wiki/w/Spindel", "https://oldschool.runescape.wiki/w/Spindel/Strategies"]
     },
     {
@@ -980,6 +1029,7 @@
       "moneyMaking": ["Money making guide/Subduing Tempoross"],
       "skilling": true,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Tempoross"
     },
     {
@@ -999,6 +1049,7 @@
       "moneyMaking": ["Money making guide/Completing The Gauntlet"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/The_Gauntlet"
     },
     {
@@ -1018,6 +1069,7 @@
       "moneyMaking": ["Money making guide/Completing The Corrupted Gauntlet"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/The_Gauntlet"
     },
     {
@@ -1039,6 +1091,7 @@
       "moneyMaking": ["Money making guide/Killing Hueycoatl (Solo)"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/The_Hueycoatl"
     },
     {
@@ -1058,6 +1111,7 @@
       "moneyMaking": ["Money making guide/Killing The Leviathan"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/The_Leviathan"
     },
     {
@@ -1077,6 +1131,7 @@
       "moneyMaking": ["Money making guide/Looting Branda the Fire Queen", "Money making guide/Looting Eldric the Ice King"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Royal_Titans"
     },
     {
@@ -1096,6 +1151,7 @@
       "moneyMaking": ["Money making guide/Killing The Whisperer"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/The_Whisperer"
     },
     {
@@ -1115,7 +1171,8 @@
       "moneyMaking": ["Money making guide/Theatre of Blood"],
       "skilling": false,
       "hardOverride": null,
-      "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood"
+      "portrait": "Verzik Vitur.png",
+      "source": ["https://oldschool.runescape.wiki/w/Theatre_of_Blood", "https://oldschool.runescape.wiki/w/Boss"]
     },
     {
       "key": "theatre-of-blood-hard-mode",
@@ -1134,7 +1191,8 @@
       "moneyMaking": [],
       "skilling": false,
       "hardOverride": null,
-      "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood/Hard_Mode"
+      "portrait": "Verzik Vitur.png",
+      "source": ["https://oldschool.runescape.wiki/w/Theatre_of_Blood/Hard_Mode", "https://oldschool.runescape.wiki/w/Boss"]
     },
     {
       "key": "thermonuclear-smoke-devil",
@@ -1153,6 +1211,7 @@
       "moneyMaking": ["Money making guide/Killing the Thermonuclear smoke devil"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Thermonuclear_smoke_devil"
     },
     {
@@ -1172,7 +1231,8 @@
       "moneyMaking": [],
       "skilling": false,
       "hardOverride": null,
-      "source": "https://oldschool.runescape.wiki/w/Tombs_of_Amascut"
+      "portrait": "Tumeken's Warden (level-489).png",
+      "source": ["https://oldschool.runescape.wiki/w/Tombs_of_Amascut", "https://oldschool.runescape.wiki/w/Boss"]
     },
     {
       "key": "tombs-of-amascut-expert-mode",
@@ -1195,7 +1255,8 @@
       ],
       "skilling": false,
       "hardOverride": [{ "t": "quest", "quest": "Beneath Cursed Sands", "state": "completed" }],
-      "source": ["https://oldschool.runescape.wiki/w/Tombs_of_Amascut", "https://oldschool.runescape.wiki/w/Guide:Bossing_Ladder"]
+      "portrait": "Tumeken's Warden (level-489).png",
+      "source": ["https://oldschool.runescape.wiki/w/Tombs_of_Amascut", "https://oldschool.runescape.wiki/w/Guide:Bossing_Ladder", "https://oldschool.runescape.wiki/w/Boss"]
     },
     {
       "key": "tzkal-zuk",
@@ -1214,6 +1275,7 @@
       "moneyMaking": [],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/TzKal-Zuk"
     },
     {
@@ -1233,6 +1295,7 @@
       "moneyMaking": [],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/TzTok-Jad"
     },
     {
@@ -1252,6 +1315,7 @@
       "moneyMaking": ["Money making guide/Killing Vardorvis"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Vardorvis"
     },
     {
@@ -1271,6 +1335,7 @@
       "moneyMaking": ["Money making guide/Killing Venenatis"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": "Venenatis.png",
       "source": "https://oldschool.runescape.wiki/w/Venenatis"
     },
     {
@@ -1290,6 +1355,7 @@
       "moneyMaking": ["Money making guide/Killing Vet'ion"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": "Vet'ion.png",
       "source": "https://oldschool.runescape.wiki/w/Vet'ion"
     },
     {
@@ -1313,6 +1379,7 @@
       ],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Vorkath"
     },
     {
@@ -1332,6 +1399,7 @@
       "moneyMaking": [],
       "skilling": true,
       "hardOverride": null,
+      "portrait": "Wintertodt icon (mobile).png",
       "source": "https://oldschool.runescape.wiki/w/Wintertodt"
     },
     {
@@ -1351,6 +1419,7 @@
       "moneyMaking": ["Money making guide/Killing Yama (solo)"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Yama"
     },
     {
@@ -1370,6 +1439,7 @@
       "moneyMaking": ["Money making guide/Killing Zalcano", "Money making guide/Killing Zalcano (Experience)"],
       "skilling": true,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Zalcano"
     },
     {
@@ -1389,6 +1459,7 @@
       "moneyMaking": ["Money making guide/Killing Zulrah", "Money making guide/Killing Zulrah (max efficiency)"],
       "skilling": false,
       "hardOverride": null,
+      "portrait": null,
       "source": "https://oldschool.runescape.wiki/w/Zulrah"
     }
   ]

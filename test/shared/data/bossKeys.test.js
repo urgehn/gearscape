@@ -297,9 +297,56 @@ describe('boss-keys', () => {
       ],
       skilling: false,
       hardOverride: null,
+      portrait: null,
       source: `${WIKI}Vorkath`,
     });
     expect(Object.keys(rowOf('Vorkath'))).toEqual(Object.keys(rowOf('Zulrah')));
+  });
+
+  it('a portrait where the page "Boss" shows no picture of the boss, or not its own, and one that stands still', () => {
+    const portraits = Object.fromEntries(bossKeys.rows.filter((row) => row.portrait !== null).map((row) => [row.key, row.portrait]));
+    expect(portraits).toEqual({
+      callisto: 'Callisto.png',
+      'chambers-of-xeric': 'Great Olm.png',
+      'chambers-of-xeric-challenge-mode': 'Great Olm.png',
+      kraken: 'Kraken.png',
+      'phosanis-nightmare': 'The Nightmare.png',
+      'theatre-of-blood': 'Verzik Vitur.png',
+      'theatre-of-blood-hard-mode': 'Verzik Vitur.png',
+      'tombs-of-amascut': "Tumeken's Warden (level-489).png",
+      'tombs-of-amascut-expert-mode': "Tumeken's Warden (level-489).png",
+      venenatis: 'Venenatis.png',
+      vetion: "Vet'ion.png",
+      wintertodt: 'Wintertodt icon (mobile).png',
+    });
+    const pageRows = bossRows();
+    const shownFirst = (name) => pageRows.find((row) => row.names[0] === name)?.image ?? null;
+    // The second boss of a row of the page has no picture of its own there: the row shows the first.
+    for (const [first, second] of [['Artio', 'Callisto'], ["Calvar'ion", "Vet'ion"], ['Spindel', 'Venenatis'], ['The Nightmare', "Phosani's Nightmare"]]) {
+      const row = pageRows.find((entry) => entry.names.includes(second));
+      expect(row.names, second).toEqual([first, second]);
+      expect(shownFirst(second), second).toBeNull();
+    }
+    // A raid has no row of its own; its portrait is the boss of its last room as the page shows
+    // it under the raid (of the two Wardens, the first), in each of its modes.
+    for (const [raid, last, other] of [
+      ['Chambers of Xeric', 'Great Olm', 'Chambers of Xeric: Challenge Mode'],
+      ['Theatre of Blood', 'Verzik Vitur', 'Theatre of Blood: Hard Mode'],
+      ['Tombs of Amascut', "Tumeken's Warden", 'Tombs of Amascut: Expert Mode'],
+    ]) {
+      const rooms = pageRows.filter((row) => row.section === `List of bosses > Raids > ${raid}`);
+      expect(rooms.length, raid).toBeGreaterThan(4);
+      expect(rooms.find((row) => row.names[0] === last).image, raid).toBe(rowOf(raid).portrait);
+      for (const mode of [raid, other]) {
+        expect(rowOf(mode).bossPageNames, mode).toEqual([]);
+        expect(rowOf(mode).portrait, mode).toBe(rowOf(raid).portrait);
+        expect(rowOf(mode).source, mode).toContain(`${WIKI}Boss`);
+      }
+    }
+    // The page shows the Slayer monster Cave kraken for the Kraken, and a GIF that loops for Wintertodt.
+    expect(shownFirst('Kraken')).toBe('Cave kraken.png');
+    expect(shownFirst('Wintertodt')).toBe('Howling Snow Storm.gif');
+    for (const portrait of Object.values(portraits)) expect(portrait).toMatch(/^[^:|[\]{}#<>/]+\.png$/);
   });
 
   it('the three skilling bosses are marked, and no other row', () => {
@@ -334,9 +381,10 @@ describe('boss-keys', () => {
     }
     expect(bossKeys.generatedAt).toMatch(/^\d{4}-\d\d-\d\d$/);
     // A row with a decision in it also names the pages the decision was read from: Spindel's
-    // boss-task name stands on its strategy page.
+    // boss-task name stands on its strategy page, and the portrait of a raid on the page Boss.
     expect(bossKeys.rows.filter((row) => Array.isArray(row.source)).map((row) => row.key)).toEqual([
-      'brutus', 'giant-mole', 'spindel', 'tombs-of-amascut-expert-mode',
+      'brutus', 'chambers-of-xeric', 'chambers-of-xeric-challenge-mode', 'giant-mole', 'spindel', 'theatre-of-blood', 'theatre-of-blood-hard-mode',
+      'tombs-of-amascut', 'tombs-of-amascut-expert-mode',
     ]);
     expect(rowOf('Spindel').source).toEqual([`${WIKI}Spindel`, `${WIKI}Spindel/Strategies`]);
   });
@@ -539,7 +587,8 @@ describe('boss-keys', () => {
     expect([plain.quests, expert.quests]).toEqual([['Beneath Cursed Sands'], []]);
     expect(rowOf('Tombs of Amascut').hardOverride).toBeNull();
     expect(rowOf('Tombs of Amascut: Expert Mode').hardOverride).toEqual([{ t: 'quest', quest: 'Beneath Cursed Sands', state: 'completed' }]);
-    expect(rowOf('Tombs of Amascut: Expert Mode').source).toEqual([`${WIKI}Tombs_of_Amascut`, `${WIKI}Guide:Bossing_Ladder`]);
+    // The page Boss after the ladder: the raid's portrait was read there.
+    expect(rowOf('Tombs of Amascut: Expert Mode').source).toEqual([`${WIKI}Tombs_of_Amascut`, `${WIKI}Guide:Bossing_Ladder`, `${WIKI}Boss`]);
     expect(rowOf('Tombs of Amascut: Expert Mode').bossPageNames).toEqual([]);
   });
 
@@ -889,6 +938,7 @@ const smallRow = (hiscores, change = {}) => ({
   moneyMaking: [],
   skilling: false,
   hardOverride: null,
+  portrait: null,
   source: `${WIKI}${hiscores.replaceAll(' ', '_')}`,
   ...change,
 });
@@ -986,6 +1036,13 @@ describe('validateBossKeys', () => {
     expect(kraken({ skilling: true })).toEqual([]);
     expect(kraken({ source: 'https://example.com/w/Kraken' })).toEqual(['row "kraken": the source is not a page of oldschool.runescape.wiki']);
     expect(kraken({ source: [`${WIKI}Kraken`, `${WIKI}Boss`] })).toEqual([]);
+    // A portrait is the file name of a still picture, as a link to it writes it without "File:".
+    for (const portrait of ['Kraken.png', "Tumeken's Warden (level-489).png", 'Wintertodt icon (mobile).png', 'Kraken.JPG', 'Kraken.jpeg']) {
+      expect(kraken({ portrait }), portrait).toEqual([]);
+    }
+    for (const portrait of ['Howling Snow Storm.gif', 'File:Kraken.png', 'Kraken', '', ' Kraken.png', 'Kraken.png|150px', '../Kraken.png', 'Kraken.webp', 7, undefined, ['Kraken.png']]) {
+      expect(kraken({ portrait }), String(portrait)).toEqual(['row "kraken": portrait must be null or the file name of a still picture of the wiki (.png or .jpg), without "File:"']);
+    }
     // A field the table does not have is a slip of the hand.
     expect(kraken({ slayerTaskname: 'The Cave Kraken Boss' })).toEqual(['row "kraken": "slayerTaskname" is no field of a row']);
   });

@@ -3,7 +3,7 @@
 // pages as an Activity, its monster rows and their Slayer categories, its tier and recommended
 // levels on the Bossing Ladder, what the page "Boss", the ladder and the monster rows require
 // of an account, its Combat Achievement tasks, the best rate of its money making guides and
-// the picture the page "Boss" shows of it.
+// its picture (the table's portrait, else the one the page "Boss" shows of it).
 //
 // Every dataset may be missing. What a missing dataset would have said is left empty in the
 // entry (no activity, no rows, no tier, `hard: null`) and is never guessed. A reference of the
@@ -162,12 +162,15 @@ function caTasksOf(row, tasks, fault) {
   return ofBoss.map(({ name, tier }) => ({ name, tier }));
 }
 
-// The picture of a boss: the wiki file the page "Boss" shows on the row of the first of the
-// row's bossPageNames that has one (Barrows Chests shows Ahrim, the first brother). A row of the
-// page that names several bosses shows the first of them ("[[Calvar'ion]] & [[Vet'ion]]" shows
-// Calvar'ion), so its picture is that boss's alone: no other boss is drawn with it, as no
-// picture is better than one of another boss. null where the page shows none for the row.
+// The picture of a boss: the table's own `portrait` where it has one, else the wiki file the page
+// "Boss" shows on the row of the first of the row's bossPageNames that has one (Barrows Chests
+// shows Ahrim, the first brother). A row of the page that names several bosses shows the first of
+// them ("[[Calvar'ion]] & [[Vet'ion]]" shows Calvar'ion), so its picture is that boss's alone and
+// is never given to the second: the table gives the second its own (Vet'ion.png), as it gives
+// the raids, which the page lists by their rooms, the last room's boss, and Wintertodt a picture
+// that stands still. null where neither has one; without the page, only the table's.
 function imageOf(row, bossRows) {
+  if (isText(row.portrait)) return row.portrait;
   for (const name of listOf(row.bossPageNames)) {
     const shown = listOf(bossRows).find((pageRow) => listOf(pageRow?.names)[0] === name && isText(pageRow.image));
     if (shown) return shown.image;
@@ -205,8 +208,9 @@ function guideOf(row, moneyMaking, fault) {
 //   hard: [Req]|null,             null unless the page "Boss" and the ladder are both at hand
 //   caTasks: [{ name, tier }],
 //   guide: { gpPerHour, page }|null,
-//   image: string|null            the wiki file of the boss's picture on the page "Boss"; null
-//                                 where the page shows none for it, and without the page
+//   image: string|null            the wiki file of the boss's picture: the row's `portrait`, else
+//                                 the picture the page "Boss" shows of it; null where neither has
+//                                 one (without the page, every row without a portrait)
 // }
 // A line of `problems` reads 'row "<key>": …' and is for a log, never for the user. The result
 // is plain data, and nothing that is passed in is changed.
@@ -252,7 +256,7 @@ export function buildCatalogue(input) {
       soft: structuredClone(listOf(ladderRow?.levelGroups)),
       caTasks: Array.isArray(combatAchievements) ? caTasksOf(row, combatAchievements, fault) : [],
       guide: isObject(moneyMaking) ? guideOf(row, moneyMaking, fault) : null,
-      image: Array.isArray(bossPage) ? imageOf(row, bossPage) : null,
+      image: imageOf(row, Array.isArray(bossPage) ? bossPage : []),
     });
   }
 

@@ -6,7 +6,7 @@ import { PORTRAIT_SIZES, bossInitials, bossPortrait } from '../../../src/rendere
 import { pictureFailed, wikiThumbUrl } from '../../../src/renderer/components/itemIcon.js';
 import { toString } from '../../../src/renderer/html.js';
 import { readSheet, sheetRules, valueIn } from '../styles.js';
-import { HOSTILE, HOSTILE_ESCAPED } from '../views/samples.js';
+import { HOSTILE } from '../views/samples.js';
 
 const IMAGES = 'https://oldschool.runescape.wiki/images/';
 const draw = (...args) => toString(bossPortrait(...args));
@@ -27,18 +27,27 @@ describe('wikiThumbUrl', () => {
 });
 
 describe('bossPortrait', () => {
-  it('in a row: the copy of the wiki at twice the width of the tile, lazily, described by the name, with the initials behind it', () => {
+  it('in a row: the copy of the wiki at twice the width of the tile, lazily, with the initials behind it', () => {
     expect(draw('Phantom Muspah', 'Phantom Muspah (ranged).png')).toBe(
-      '<span class="boss-portrait boss-portrait-row"><img class="boss-portrait-img" ' +
+      '<span class="boss-portrait boss-portrait-row" aria-hidden="true"><img class="boss-portrait-img" ' +
         `src="${IMAGES}thumb/Phantom_Muspah_(ranged).png/64px-Phantom_Muspah_(ranged).png" data-full="${IMAGES}Phantom_Muspah_(ranged).png" ` +
-        'alt="Phantom Muspah" width="32" height="32" loading="lazy" decoding="async"><span class="boss-initials" aria-hidden="true">PM</span></span>',
+        'alt="" width="32" height="32" loading="lazy" decoding="async"><span class="boss-initials">PM</span></span>',
     );
+  });
+
+  it('is decoration in every state: the name beside it is read, once, and the tile says nothing', () => {
+    // With a picture, with none, and with one the wiki did not deliver (the same markup, the
+    // picture marked is-missing): the tile and all in it are hidden from a screen reader.
+    for (const markup of [draw('Vorkath', 'Vorkath.png'), draw('Vorkath', 'Vorkath.png', 'head'), draw("Vet'ion", null), draw('Wintertodt', 'Howling Snow Storm.gif', 'head')]) {
+      expect(markup).toMatch(/^<span class="boss-portrait [^"]+" aria-hidden="true">/);
+      expect(markup).not.toMatch(/role=|aria-label=|alt="[^"]/);
+    }
   });
 
   it('in the head of a boss: the larger tile and a copy to match', () => {
     const head = draw('Vorkath', 'Vorkath.png', 'head');
 
-    expect(head).toMatch(/^<span class="boss-portrait boss-portrait-head"><img /);
+    expect(head).toMatch(/^<span class="boss-portrait boss-portrait-head" aria-hidden="true"><img /);
     expect(head).toContain(`src="${IMAGES}thumb/Vorkath.png/128px-Vorkath.png"`);
     expect(head).toContain('width="64" height="64"');
     expect(PORTRAIT_SIZES).toEqual({ row: 32, head: 64 });
@@ -48,21 +57,34 @@ describe('bossPortrait', () => {
 
   it('a boss without a picture: its initials on the same tile at once, and no request', () => {
     for (const image of [null, undefined, '', '  ', 7]) {
-      expect(draw("Vet'ion", image)).toBe('<span class="boss-portrait boss-portrait-row boss-portrait-none" role="img" aria-label="Vet&#39;ion"><span class="boss-initials">V</span></span>');
+      expect(draw("Vet'ion", image)).toBe('<span class="boss-portrait boss-portrait-row boss-portrait-none" aria-hidden="true"><span class="boss-initials">V</span></span>');
     }
     expect(draw('Theatre of Blood', null, 'head')).toBe(
-      '<span class="boss-portrait boss-portrait-head boss-portrait-none" role="img" aria-label="Theatre of Blood"><span class="boss-initials">TB</span></span>',
+      '<span class="boss-portrait boss-portrait-head boss-portrait-none" aria-hidden="true"><span class="boss-initials">TB</span></span>',
     );
+  });
+
+  it('a GIF is no portrait: the wiki\'s copies of one loop, so the tile shows the initials and asks for nothing', () => {
+    // The page "Boss" shows Wintertodt as "Howling Snow Storm.gif"; its copies at 64 and 128
+    // pixels are GIFs of 24 frames that loop, which reduced motion would not stop.
+    for (const image of ['Howling Snow Storm.gif', 'Wintertodt face.GIF', ' Howling Snow Storm.gif ']) {
+      for (const size of ['row', 'head']) expect(draw('Wintertodt', image, size)).toBe(draw('Wintertodt', null, size));
+    }
+    expect(draw('Wintertodt', 'Howling Snow Storm.gif')).not.toContain('<img');
+    // A name that only holds ".gif" is a picture as any other.
+    expect(draw('Vorkath', 'Vorkath.gif.png')).toContain(`src="${IMAGES}thumb/Vorkath.gif.png/64px-Vorkath.gif.png"`);
   });
 
   it('escapes a name and a file name that come from data', () => {
     const markup = draw(HOSTILE, HOSTILE);
 
-    expect(markup).toContain(`alt="${HOSTILE_ESCAPED}"`);
+    // The name only gives the initials, which are letters.
+    expect(bossInitials(HOSTILE)).toMatch(/^[A-Z?]{1,2}$/);
+    expect(markup).toContain(`<span class="boss-initials">${bossInitials(HOSTILE)}</span>`);
     expect(markup).not.toContain(HOSTILE);
     expect(markup).toContain(`src="${IMAGES}thumb/%22%3E%3Cimg_src%3Dx_onerror%3Dalert(1)%3E/64px-%22%3E%3Cimg_src%3Dx_onerror%3Dalert(1)%3E"`);
     expect((markup.match(/<img /g) ?? []).length).toBe(1);
-    expect(draw(HOSTILE, null)).toContain(`aria-label="${HOSTILE_ESCAPED}"`);
+    expect(draw(HOSTILE, null)).not.toContain(HOSTILE);
   });
 });
 
@@ -119,6 +141,18 @@ describe('the tile', () => {
     // The first column of a row of the list is as wide as the tile, on a narrow window too.
     for (const rule of sheetRules('boss-rows.css').filter((entry) => entry.selectors.includes('.boss-list .boss-head') && valueIn(entry, 'grid-template-columns') !== undefined)) {
       expect(valueIn(rule, 'grid-template-columns').split(' ')[0]).toBe(`${PORTRAIT_SIZES.row}px`);
+    }
+  });
+
+  it('what stands under the first line of a row starts where the name does: past the tile and the gap of the line', () => {
+    const rows = sheetRules('boss-rows.css');
+    const gaps = rows.filter((rule) => rule.selectors.includes('.boss-list .boss-head') && valueIn(rule, 'column-gap') !== undefined);
+    // One gap for the wide line and the narrow one: the narrow window keeps it.
+    expect(gaps.map((rule) => [rule.media, valueIn(rule, 'column-gap')])).toEqual([[null, '12px']]);
+    const indent = `${PORTRAIT_SIZES.row + Number.parseFloat(valueIn(gaps[0], 'column-gap'))}px`;
+    for (const selector of ['.boss-list .boss-why', '.boss-list .boss-more']) {
+      const set = rows.filter((rule) => rule.selectors.includes(selector) && valueIn(rule, 'margin-left') !== undefined);
+      expect(set.map((rule) => [rule.media, valueIn(rule, 'margin-left')]), selector).toEqual([[null, indent]]);
     }
   });
 

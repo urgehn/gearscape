@@ -99,7 +99,7 @@
 }
 
 /* What stands under the first line starts where the name does, past the portrait: its width and
-   the gap of the line. */
+   the gap of the line (the portrait's test holds the sum to the two). */
 .boss-list .boss-why,
 .boss-list .boss-more { margin-left: 44px; }
 
@@ -118,8 +118,11 @@
   border-top: 1px solid var(--line-faint);
 }
 
-/* A narrow window keeps the parts of the first line together and lets them wrap. */
-@media (max-width: 1200px) {
+/* A narrow window keeps the parts of the first line together and lets them wrap. The wide line
+   needs 928 px (its smallest columns and five gaps), and the row's head has the window's width
+   less 306 px (the sidebar, the gutters and the scrollbar of the content, the row's padding and
+   border): from 1241 px on it fits. */
+@media (max-width: 1240px) {
   .boss-list .boss-head {
     grid-template-columns: 32px minmax(150px, 1fr) 92px 112px 172px;
     row-gap: 2px;

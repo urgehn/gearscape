@@ -418,8 +418,10 @@ describe('catalogue', () => {
       guide: null,
       image: null,
     });
-    // Without the page "Boss" no boss has a picture.
-    expect(noPages.bosses.every((boss) => boss.image === null)).toBe(true);
+    // Without the page "Boss" a boss has the picture the table gives it, and no other.
+    expect(noPages.bosses.filter((boss) => boss.image !== null).map((boss) => [boss.key, boss.image])).toEqual(
+      tables().bossKeys.rows.filter((row) => row.portrait !== null).map((row) => [row.key, row.portrait]),
+    );
   });
 
   it('Combat Achievement tasks are joined through caMonsters', () => {
@@ -504,9 +506,9 @@ describe('catalogue', () => {
   });
 });
 
-// The picture of every boss, as the saved page "Boss" (test/fixtures/setup/boss.wiki.txt) gives
-// it. A boss is either here with the file of its picture or among those that have none, so a
-// change of the parser or of the page that loses or swaps a picture shows here.
+// The picture of every boss: the `portrait` of its row of the table where it has one (FROM_TABLE),
+// else as the saved page "Boss" (test/fixtures/setup/boss.wiki.txt) gives it. Every boss is
+// here, so a change of the parser, the page or the table that loses or swaps a picture shows here.
 const PICTURES = {
   'abyssal-sire': 'Abyssal Sire.png',
   'alchemical-hydra': 'Alchemical Hydra (serpentine).png',
@@ -517,8 +519,11 @@ const PICTURES = {
   'barrows-chests': 'Ahrim the Blighted.png',
   brutus: 'Brutus.png',
   bryophyta: 'Bryophyta.png',
+  callisto: 'Callisto.png',
   calvarion: "Calvar'ion.png",
   cerberus: 'Cerberus.png',
+  'chambers-of-xeric': 'Great Olm.png',
+  'chambers-of-xeric-challenge-mode': 'Great Olm.png',
   'chaos-elemental': 'Chaos Elemental.png',
   'chaos-fanatic': 'Chaos Fanatic.png',
   'commander-zilyana': 'Commander Zilyana.png',
@@ -536,7 +541,8 @@ const PICTURES = {
   hespori: 'Hespori.png',
   'kalphite-queen': 'Kalphite Queen.png',
   'king-black-dragon': 'King Black Dragon.png',
-  kraken: 'Cave kraken.png',
+  // The page shows the Slayer monster Cave kraken on the row; the boss has a picture of its own.
+  kraken: 'Kraken.png',
   kreearra: "Kree'arra.png",
   'kril-tsutsaroth': "K'ril Tsutsaroth.png",
   // The first of the three Moons the row names.
@@ -547,6 +553,8 @@ const PICTURES = {
   nex: 'Nex.png',
   nightmare: 'The Nightmare.png',
   obor: 'Obor.png',
+  // The wiki's own page of Phosani's Nightmare shows her by this picture.
+  'phosanis-nightmare': 'The Nightmare.png',
   'phantom-muspah': 'Phantom Muspah (ranged).png',
   sarachnis: 'Sarachnis.png',
   scorpia: 'Scorpia.png',
@@ -562,54 +570,64 @@ const PICTURES = {
   'the-leviathan': 'The Leviathan.png',
   'the-royal-titans': 'Branda the Fire Queen.png',
   'the-whisperer': 'The Whisperer.png',
+  'theatre-of-blood': 'Verzik Vitur.png',
+  'theatre-of-blood-hard-mode': 'Verzik Vitur.png',
   'thermonuclear-smoke-devil': 'Thermonuclear smoke devil.png',
+  'tombs-of-amascut': "Tumeken's Warden (level-489).png",
+  'tombs-of-amascut-expert-mode': "Tumeken's Warden (level-489).png",
   'tzkal-zuk': 'TzKal-Zuk.png',
   'tztok-jad': 'TzTok-Jad.png',
   vardorvis: 'Vardorvis.png',
+  venenatis: 'Venenatis.png',
+  vetion: "Vet'ion.png",
   vorkath: 'Vorkath.png',
-  wintertodt: 'Howling Snow Storm.gif',
+  // The page shows "Howling Snow Storm.gif", which loops; the wiki's icon of the boss stands still.
+  wintertodt: 'Wintertodt icon (mobile).png',
   yama: 'Yama.png',
   zalcano: 'Zalcano.png',
   zulrah: 'Zulrah (serpentine).png',
 };
-// No picture: the six raids, which the page lists by their rooms and not as a row of their own,
-// and the four bosses the page names second on a row whose one picture is of the first
-// (Calvar'ion & Vet'ion, Spindel & Venenatis, Artio & Callisto, The Nightmare & Phosani's).
-const WITHOUT_PICTURE = [
-  'callisto',
-  'chambers-of-xeric',
-  'chambers-of-xeric-challenge-mode',
-  'phosanis-nightmare',
-  'theatre-of-blood',
-  'theatre-of-blood-hard-mode',
-  'tombs-of-amascut',
-  'tombs-of-amascut-expert-mode',
-  'venenatis',
-  'vetion',
+// The bosses whose picture the table gives: the four the page names second on a row whose one
+// picture is of the first (Artio & Callisto, Calvar'ion & Vet'ion, Spindel & Venenatis, The
+// Nightmare & Phosani's), the six raids, which the page lists by their rooms (each shows the
+// boss of its last room, as the page does there), the Kraken (the page shows the Slayer monster
+// Cave kraken) and Wintertodt (the page shows a GIF).
+const FROM_TABLE = [
+  'callisto', 'chambers-of-xeric', 'chambers-of-xeric-challenge-mode', 'kraken', 'phosanis-nightmare', 'theatre-of-blood',
+  'theatre-of-blood-hard-mode', 'tombs-of-amascut', 'tombs-of-amascut-expert-mode', 'venenatis', 'vetion', 'wintertodt',
 ];
 
 describe('catalogue: the picture of a boss', () => {
-  it('every one of the 71 bosses has the picture of the page "Boss", or is one of those that have none', () => {
+  it('every one of the 71 bosses has a picture: the one of its row of the table, else the one of the page "Boss"', () => {
     const { bosses } = catalogue();
     const shown = new Set(bossRows().map((pageRow) => pageRow.image).filter((image) => image !== null));
 
     expect(bosses).toHaveLength(71);
-    expect(Object.keys(PICTURES)).toHaveLength(61);
-    expect([...Object.keys(PICTURES), ...WITHOUT_PICTURE].toSorted()).toEqual(bosses.map((boss) => boss.key).toSorted());
+    expect(Object.keys(PICTURES).toSorted()).toEqual(bosses.map((boss) => boss.key).toSorted());
+    expect(tables().bossKeys.rows.filter((row) => row.portrait !== null).map((row) => row.key)).toEqual(FROM_TABLE);
     for (const boss of bosses) {
-      if (WITHOUT_PICTURE.includes(boss.key)) {
-        expect(boss.image, boss.key).toBeNull();
-      } else {
-        expect(boss.image, boss.key).toBe(PICTURES[boss.key]);
-        expect(shown.has(boss.image), boss.key).toBe(true);
-      }
+      expect(boss.image, boss.key).toBe(PICTURES[boss.key]);
+      if (FROM_TABLE.includes(boss.key)) expect(boss.image, boss.key).toBe(rowOf(boss.key).portrait);
+      else expect(shown.has(boss.image), boss.key).toBe(true);
     }
+    // No boss has a picture that moves: the wiki's copies of a GIF loop.
+    expect(bosses.filter((boss) => /\.gif$/i.test(boss.image))).toEqual([]);
+  });
+
+  it('a portrait of the table goes before the page, with or without it', () => {
+    expect(one('kraken', {}, { bossPage: null }).image).toBe('Kraken.png');
+    expect(one('kraken', { portrait: null }).image).toBe('Cave kraken.png');
+    expect(one('wintertodt', { portrait: null }).image).toBe('Howling Snow Storm.gif');
+    expect(one('vorkath', { portrait: 'Vorkath (post-quest).png' }).image).toBe('Vorkath (post-quest).png');
+    // A portrait that is no text is none.
+    for (const portrait of [null, undefined, '', '  ', 7]) expect(one('vorkath', { portrait }).image, String(portrait)).toBe('Vorkath.png');
   });
 
   it('is the picture of the first boss a row of the page names, and no other boss gets it', () => {
-    // The row names Calvar'ion and Vet'ion and shows Calvar'ion.
+    // The row names Calvar'ion and Vet'ion and shows Calvar'ion; Vet'ion has his own of the table.
     expect(entry('calvarion').image).toBe("Calvar'ion.png");
-    expect(entry('vetion').image).toBeNull();
+    expect(entry('vetion').image).toBe("Vet'ion.png");
+    expect(one('vetion', { portrait: null }).image).toBeNull();
     // A boss without names on the page has no picture, whatever the page shows.
     expect(one('vorkath', { bossPageNames: [] }).image).toBeNull();
     // The first of its names that has a picture: a name the page lacks is passed over.
