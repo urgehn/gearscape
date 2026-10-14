@@ -14,7 +14,7 @@ import { reason } from '../../shared/setup/reasons.js';
 import { SKILLS } from '../../shared/skills.js';
 import { bossPortrait } from '../components/bossPortrait.js';
 import { emptyState } from '../components/emptyState.js';
-import { fold, foldOpen, openFolds, setFold } from '../components/fold.js';
+import { fold, foldOpen, foldToggle, openFolds, setFold } from '../components/fold.js';
 import { staleChip } from '../components/freshnessChip.js';
 import { bossFacts, compactRow, whyOf } from '../components/bossRow.js';
 import { quietReasonLine, quietReasonList, reasonLine, reasonList } from '../components/reasonLine.js';
@@ -33,9 +33,10 @@ const SEARCH_BOX = '[data-input="boss-search"]';
 const STATES = [
   ['ready', 'Ready', 'badge-green'],
   ['caution', 'Caution', 'badge-orange'],
-  ['unknown', 'Not known', 'badge-muted'],
   ['locked', 'Locked', 'badge-red'],
+  ['unknown', 'Not known', 'badge-muted'],
 ];
+const FILTERS_LABEL = 'Filters';
 // Written out in full: the stylesheet check looks for each class name in the source.
 const LEVEL_CLASSES = { met: 'boss-level-met', short: 'boss-level-short', unknown: 'boss-level-unknown' };
 const SKILL_NAMES = new Map(SKILLS.map(({ key, name }) => [key, name]));
@@ -150,6 +151,8 @@ const tierBadge = (tier) => (isText(tier) ? html`<span class="badge badge-blue">
 // task that is known to count is marked: 'unknown' is not yes.
 const onTaskBadge = (row) => (row.onTask === true ? html`<span class="badge badge-gold">On task</span>` : '');
 
+const pressed = (yes) => (yes ? 'true' : 'false');
+
 function wikiButton(title) {
   const url = wikiPageUrl(title);
   return url === null ? '' : html`<button type="button" class="btn btn-sm" data-action="open-external" data-url="${url}">Wiki</button>`;
@@ -236,11 +239,6 @@ function levels(soft) {
 // list and wrap there (boss-rows.css), so a badge never pushes the row onto a second grid line.
 const rowBadges = (row) => html`${stateBadge(row.state)}<span class="boss-tags">${tierBadge(row.tier)}${onTaskBadge(row)}</span>`;
 
-// The buttons of a row. Every row opens its boss: the four lists in full are read there, and
-// the setup where the wiki has a gear table.
-const rowActions = (row) =>
-  html`<button type="button" class="btn btn-sm" data-action="open-boss" data-boss="${row.key}">${row.hasSetup === true ? 'Setup' : 'Details'}</button>${wikiButton(row.wikiPage)}`;
-
 // What is behind the "more" control of a row: the kill count, the Combat Achievements and the
 // guide's rate, every reason of the four lists, and the recommended levels. A row that is ready
 // or needs care puts what speaks for the boss first; any other what stops the account, then
@@ -259,9 +257,10 @@ function rowMore(row, now) {
   return html`${bossLines(row, now, quietReasonLine)}${order.map((reasons) => quietReasonList(fresh(reasons), now))}${levels(row.soft)}`;
 }
 
-// One row of the list, compact (components/bossRow.js). A row that is ready or needs care keeps
-// the surface of a card, so those rows stand out of the list. A state that is none of the four
-// is not known.
+// One row of the list, compact (components/bossRow.js). Its name opens the boss: the lists in
+// full are read there, the setup where the wiki has a gear table, and the way to the wiki. A row
+// that is ready or needs care keeps the surface of a card, so those rows stand out of the list. A
+// state that is none of the four is not known.
 function listRow(row, state) {
   const open = moreOpen(state, row.key);
   return compactRow(row, {
@@ -269,7 +268,6 @@ function listRow(row, state) {
     open,
     full: FULL_STATES.includes(row.state),
     badges: rowBadges(row),
-    actions: rowActions(row),
     body: open ? rowMore(row, state.now) : '',
   });
 }
@@ -328,24 +326,46 @@ function filterSelect(input, label, chosen, entries) {
   }>All</option>${entries.map(([value, text]) => html`<option value="${value}"${value === chosen ? html` selected` : ''}>${text}</option>`)}</select></label>`;
 }
 
-// The list with what stands above it. The search, the order and the filters are one bar
-// (boss-bar) that stays in sight while the rows scroll under it. The filters keep the lines and
-// the indentation they had before there was a bar.
+// The state as a filter: one position per state, the one in effect pressed; pressed again, it is
+// no filter. Each has an id, so the keyboard focus is found again after the positions were written
+// anew. It stands in an element of its own, which a change of the filter writes anew.
+function stateChips(filter) {
+  return STATES.map(
+    ([state, label]) =>
+      html`<button type="button" class="setup-seg" id="boss-state-${state}" data-action="boss-state" data-state="${state}" aria-pressed="${pressed(filter.state === state)}">${label}</button>`,
+  );
+}
+
+// How many of the filters behind "Filters" are set: " (1)", or nothing.
+const filterCount = (filter) => {
+  const set = (filter.tier !== '' ? 1 : 0) + (filter.noKills ? 1 : 0);
+  return set === 0 ? '' : ` (${set})`;
+};
+
+// The filters a player sets less often, behind one control that counts those that are set: the
+// difficulty, and the bosses without a kill. open: whether they are shown.
+function moreFilters(filter, open) {
+  return html`<div class="fold boss-more-filters">${foldToggle('filters', html`${FILTERS_LABEL}<span class="boss-filter-count" id="boss-filter-count">${filterCount(filter)}</span>`, open, 'boss-filters-toggle')}${
+    open
+      ? html`<div class="fold-body boss-filter-pop" role="group" aria-label="${FILTERS_LABEL}">${filterSelect('boss-tier', 'Difficulty', filter.tier, LADDER_TIERS.map((tier) => [tier, tier]))}<label class="boss-filter"><input type="checkbox" data-input="boss-no-kills"${
+          filter.noKills ? html` checked` : ''
+        }> No kills recorded</label></div>`
+      : ''
+  }</div>`;
+}
+
+// The list with what stands above it. The search, the state, the other filters and the order are
+// one bar (boss-bar) of one line that stays in sight while the rows scroll under it.
 function listView(list, state, sort) {
   const filter = filterOf(state.filter);
   return html`<div class="stack">
     ${listNotices(list)}
     ${bankChip(list.bank, state.now)}
     <div class="boss-bar">
-    <div class="boss-tools">
       <div class="boss-search" id="boss-search">${searchBox(state)}</div>
+      <div class="boss-states" id="boss-states" role="group" aria-label="State">${stateChips(filter)}</div>
+      ${moreFilters(filter, foldOpen(state, 'filters'))}
       ${sortSwitch(sort)}
-    </div>
-    <div class="boss-filters">
-      ${filterSelect('boss-state', 'State', filter.state, STATES)}
-      ${filterSelect('boss-tier', 'Ladder tier', filter.tier, LADDER_TIERS.map((tier) => [tier, tier]))}
-      <label class="boss-filter"><input type="checkbox" data-input="boss-no-kills"${filter.noKills ? html` checked` : ''}> No kills recorded</label>
-    </div>
     </div>
     <div class="boss-list" id="boss-list">${bossRows(list, state, sort)}</div>
   </div>`;
@@ -422,10 +442,14 @@ function patchList(ctx) {
   if (isRecord(ctx.data?.list)) ctx.patch('#boss-list', bossRows(ctx.data.list, ctx.state, bossSortOf(ctx.data.sort)), true);
 }
 
-// One of the three filters changed.
+// A filter changed. The list is written anew, and so are the positions of the state and the
+// count of the other filters, which say what is set.
 function setFilter(ctx, change) {
   ctx.state.filter = filterOf({ ...filterOf(ctx.state.filter), ...change });
+  if (!isRecord(ctx.data?.list)) return;
   patchList(ctx);
+  ctx.patch('#boss-states', html`${stateChips(ctx.state.filter)}`);
+  ctx.patch('#boss-filter-count', filterCount(ctx.state.filter));
 }
 
 // The row of the boss that is open in the view a handler was called from, null when none is.
@@ -621,6 +645,14 @@ const view = {
       return ctx.reload();
     },
 
+    // A position of the state: that state as the filter, or, pressed again, no filter. The focus
+    // stays on the position, which was written anew.
+    'boss-state'(ctx, dataset) {
+      if (!STATES.some(([state]) => state === dataset.state)) return;
+      setFilter(ctx, { state: filterOf(ctx.state.filter).state === dataset.state ? '' : dataset.state });
+      ctx.focus(`[id="boss-state-${dataset.state}"]`);
+    },
+
     // Shows or hides what is behind the "more" control of a row. Only the list is written anew,
     // where it stands (a row far down stays where it is), and the focus goes back to the control.
     'boss-more'(ctx, dataset) {
@@ -634,7 +666,6 @@ const view = {
   },
 
   inputs: {
-    'boss-state': (ctx, value) => setFilter(ctx, { state: value }),
     'boss-tier': (ctx, value) => setFilter(ctx, { tier: value }),
     'boss-no-kills': (ctx, value) => setFilter(ctx, { noKills: value === true }),
     // Typing searches at once. Escape empties the box: it is a search field, and the browser

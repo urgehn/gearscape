@@ -2,13 +2,6 @@
    is styled by setup.css. */
 
 /* === FILTERS === */
-.boss-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-}
-
 .boss-filter {
   display: inline-flex;
   align-items: center;

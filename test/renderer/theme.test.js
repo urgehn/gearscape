@@ -148,10 +148,11 @@ describe('contrast', () => {
 
   it('the state of a boss is told by a mark and a word, and its colour is one of the four states', () => {
     // The mark: a dot in the colour of the text in front of the word, a ring for "Not known".
-    expect(styleOf('.boss-name + .badge::before', 'background')).toBe('currentColor');
+    // In a row the state follows the button of the name, on the page of a boss the title.
+    expect(styleOf('.boss-open + .badge::before', 'background')).toBe('currentColor');
     expect(styleOf('.boss-title + .badge::before', 'background')).toBe('currentColor');
-    expect(styleOf('.boss-name + .badge-muted::before', 'background')).toBe('transparent');
-    expect(styleOf('.boss-name + .badge-muted::before', 'box-shadow')).toContain('currentColor');
+    expect(styleOf('.boss-open + .badge-muted::before', 'background')).toBe('transparent');
+    expect(styleOf('.boss-open + .badge-muted::before', 'box-shadow')).toContain('currentColor');
     expect(resolve(styleOf('.badge-red', 'color'), TOKENS)).toBe(TOKENS.get('--state-locked'));
     expect(resolve(styleOf('.badge-green', 'color'), TOKENS)).toBe(resolve('var(--state-ready)', TOKENS));
     expect(resolve(styleOf('.badge-orange', 'color'), TOKENS)).toBe(resolve('var(--state-caution)', TOKENS));
@@ -303,7 +304,7 @@ describe('the edges of controls', () => {
     expect(styleOf(':focus-visible', 'outline')).toBe('2px solid var(--accent-bright)');
     expect(styleOf(':focus-visible', 'outline-offset')).toBe('2px');
     // The setups a Slayer task offers are positions of one switch as well (look and motion §1, §6).
-    for (const track of ['.setup-modes', '.setup-tabs', '.setup-display', '.setup-picks', '.boss-sort-track', '.slayer-choices', '.slayer-monsters']) {
+    for (const track of ['.setup-modes', '.setup-tabs', '.setup-display', '.setup-picks', '.boss-states', '.boss-sort-track', '.slayer-choices', '.slayer-monsters']) {
       expect(styleOf(track, 'background'), track).toBe('var(--surface-sunken)');
       expect(styleOf(`${track} > .setup-seg`, 'border-color'), track).toBe('transparent');
       // Under the pointer a position is tinted inside the track and keeps its edge out of it; the
@@ -353,43 +354,37 @@ describe('the boss list', () => {
     expect(Number(styleOf('.boss-bar', 'z-index'))).toBeGreaterThan(1);
   });
 
-  it('gives every control of the bar one height, on two lines that do not wrap', () => {
-    for (const selector of ['.boss-search .input-full', '.boss-filter .input-full', '.boss-sort > .boss-sort-track', '.boss-count']) {
+  it('gives every control of the bar one height, on one line that wraps only where the window is narrow', () => {
+    for (const selector of ['.boss-search .input-full', '.boss-filter .input-full', '.boss-sort > .boss-sort-track', '.boss-bar > .boss-states', '.boss-filters-toggle']) {
       expect(styleOf(selector, 'height'), selector).toBe('var(--control-h)');
     }
-    expect(styleOf('.boss-bar .boss-filters', 'min-height')).toBe('var(--control-h)');
-    expect(styleOf('.boss-bar', 'flex-direction')).toBe('column');
-    expect(styleOf('.boss-bar .boss-filters', 'flex-wrap')).toBe('nowrap');
+    expect(styleOf('.boss-bar', 'flex-direction')).toBe('row');
+    expect(styleOf('.boss-bar', 'flex-wrap')).toBe('wrap');
+    // The positions of a track stay on one line; the search box takes the room the rest leaves.
     expect(styleOf('.boss-sort > .boss-sort-track', 'flex-wrap')).toBe('nowrap');
-    expect(sheetRules('boss-tools.css').filter((rule) => rule.selectors.includes('.boss-tools')).map((rule) => valueIn(rule, 'flex-wrap'))).toEqual([undefined]);
+    expect(styleOf('.boss-bar > .boss-states', 'flex-wrap')).toBe('nowrap');
+    expect(styleOf('.boss-search', 'flex')).toBe('1 1 220px');
+    // The filters behind "Filters" open over the list, not into the bar.
+    expect(styleOf('.boss-more-filters > .boss-filter-pop', 'position')).toBe('absolute');
+    expect(styleOf('.boss-more-filters', 'position')).toBe('relative');
   });
 
-  // The count is written with the list (a search replaces both at once) and shown in the bar.
-  // It is put there by lengths, so the lengths are held against each other here: the gaps of
-  // the column and of the list are those of blocks.css and bosses.css.
-  it('shows the count of the rows at the end of the second line of the bar, at rest and scrolled', () => {
+  // The count is written with the list (a search replaces both at once), quietly at its head.
+  it('starts the list below the bar, and a control the keyboard brings into view too', () => {
     const column = pixels(styleOf('.stack', 'gap'));
-    const list = pixels(styleOf('.boss-list', 'gap'));
-    const [control, pad, gap, below] = ['--control-h', '--bar-pad', '--bar-gap', '--bar-below'].map((name) => pixels(`var(${name})`));
+    const [control, pad, below] = ['--control-h', '--bar-pad', '--bar-below'].map((name) => pixels(`var(${name})`));
 
-    // From the lower edge of the bar to the first row.
+    // From the lower edge of the bar to the list.
     expect(column + pixels(styleOf('.boss-bar', 'margin-bottom'))).toBe(below);
     expect(pixels(styleOf('.boss-bar', 'padding').split(' ')[0])).toBe(pad);
-    expect(pixels(styleOf('.boss-bar', 'gap'))).toBe(gap);
-    // The count stands on the second line of the bar: a control's height above the bar's lower room.
-    expect(pixels(styleOf('.boss-count', 'margin-top'))).toBe(-(below + pad + control));
-    // And it takes no room in the list: the first row starts where the list does.
-    expect(pixels(styleOf('.boss-count', 'margin-top')) + control + pixels(styleOf('.boss-count', 'margin-bottom')) + list).toBe(0);
-    // Scrolled, the bar lies against the top and the count stays on its second line.
-    expect(styleOf('.boss-count', 'position')).toBe('sticky');
-    expect(pixels(styleOf('.boss-count', 'top')) - pixels(styleOf('.boss-bar', 'top'))).toBe(pad + control + gap);
-    expect(Number(styleOf('.boss-count', 'z-index'))).toBeGreaterThan(Number(styleOf('.boss-bar', 'z-index')));
-    // The filters leave it the end of their line.
-    expect(pixels(styleOf('.boss-bar .boss-filters', 'padding-right'))).toBeGreaterThanOrEqual(80);
-    // A list that is written anew under the bar starts below it, and so does a button the keyboard brings into view.
-    const bar = pad * 2 + control * 2 + gap;
+    // The count is no part of the bar: it scrolls with the rows.
+    expect(styleOf('.boss-count', 'color')).toBe('var(--text-secondary)');
+    expect(ALL_SHEETS.map(readSheet).join('\n')).not.toMatch(/\.boss-count\s*\{[^}]*position:\s*sticky/);
+    // A list that is written anew under the bar starts below it, and so does a control the keyboard brings into view.
+    const bar = pad * 2 + control;
     expect(pixels(styleOf('.boss-list', 'scroll-margin-top'))).toBe(bar + below);
     expect(pixels(styleOf('.boss-list .btn', 'scroll-margin-top'))).toBeGreaterThanOrEqual(bar);
+    expect(pixels(styleOf('.boss-list .boss-open', 'scroll-margin-top'))).toBeGreaterThanOrEqual(bar);
   });
 
   it('stands the lists of a boss one under the other, each parted from the one above by a line', () => {

@@ -1,26 +1,22 @@
-/* Bosses view: the bar above the list, which holds the search box and the order switch on one
-   line and the filters on the next, and the line that counts the rows a search and the
-   filters leave. This file lays the bar out. That it stays in sight while the list scrolls,
-   and what it looks like, is theme.css's (BOSSES). */
+/* Bosses view: the bar above the list, one line of the search box, the state as positions of a
+   switch, the other filters behind one control and the order switch, and the line that counts
+   the rows a search and the filters leave. This file lays the bar out. That it stays in sight
+   while the list scrolls, and what it looks like, is theme.css's (BOSSES). */
 
 .boss-bar {
   display: flex;
-  flex-direction: column;
-  gap: var(--bar-gap);
-}
-
-/* The search box takes the room the order switch leaves. Neither line of the bar wraps: the
-   count is placed by the height of the two (theme.css), and both fit the narrowest window. */
-.boss-tools {
-  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: var(--bar-gap) 12px;
 }
 
+/* The search box takes the room the other controls leave; where the window leaves too little,
+   the bar wraps and the box keeps a width a name fits in. */
 .boss-search {
   position: relative;
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 220px;
   min-width: 0;
 }
 
@@ -56,12 +52,43 @@
 
 .boss-search .input-full { font-size: 13.5px; }
 
-/* The filters leave the right end of their line to the count. */
-.boss-bar .boss-filters {
+.boss-bar > .boss-states,
+.boss-sort > .boss-sort-track {
   flex-wrap: nowrap;
-  min-height: var(--control-h);
-  padding-right: 96px;
+  height: var(--control-h);
 }
+
+.boss-states > .setup-seg,
+.boss-sort-track > .setup-seg {
+  align-self: stretch;
+  white-space: nowrap;
+}
+
+/* The other filters: their control, and below it, over the list, what it opens. */
+.boss-more-filters {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.boss-filters-toggle {
+  height: var(--control-h);
+  white-space: nowrap;
+}
+
+.boss-more-filters > .boss-filter-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 6;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-lift);
+}
+
+.boss-filter-count { font-variant-numeric: tabular-nums; }
 
 /* The order switch: its label, then the track its positions stand in. */
 .boss-sort {
@@ -71,17 +98,7 @@
   gap: 10px;
 }
 
-.boss-sort > .boss-sort-track {
-  flex-wrap: nowrap;
-  height: var(--control-h);
-}
-
-.boss-sort-track > .setup-seg {
-  align-self: stretch;
-  white-space: nowrap;
-}
-
-/* "12 of 71", at the right edge. The digits keep their width while typing. */
+/* "12 of 71", quiet, at the head of the list. The digits keep their width while typing. */
 .boss-count {
   align-self: flex-end;
   font-size: 12px;

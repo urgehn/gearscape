@@ -1,8 +1,9 @@
 // Boss row: one boss of the list of the Bosses view, compact enough that a window shows many.
 // One line holds what a row is found and compared by: the boss's portrait (RuneLite's icon of it,
-// else the wiki's picture, else its initials), the name, the state, the ladder tier, the kill
-// count, how much of the gear the account's bank fills (with the picture of the weapon), the
-// guide's rate and the buttons. For a boss that is not ready a second line says why: the reason of its state, then
+// else the wiki's picture, else its initials) and the name, which together are the button that
+// opens the boss, the state, the ladder tier, the kill count, how much of the gear the account's
+// bank fills (with the picture of the weapon), the guide's rate and the control that shows what
+// is behind the row. For a boss that is not ready a second line says why: the reason of its state, then
 // every blocker and every unknown, each sentence once, inline. One reason alone hid the others
 // (Kraken showed the Slayer level and not the missing task). What speaks for the boss, what to
 // mind and the recommended levels are behind the row's "more" control, and everything is in
@@ -83,18 +84,24 @@ export function bossFacts(row, now, kinds = ['kc', 'gear', 'gp']) {
   return { facts: facts.length === 0 ? '' : html`<span class="boss-facts">${facts}</span>`, cards };
 }
 
+// The portrait and the name of a boss as one button that opens it (the action 'open-boss' of the
+// view that draws it). The name is what a player clicks first.
+export function openButton(row, action = 'open-boss') {
+  return html`<button type="button" class="boss-open" data-action="${action}" data-boss="${row.key}">${bossPortrait(row, 'row')}<span class="boss-name">${row.name}</span></button>`;
+}
+
 // row: a row of a BossListView. parts:
 //   now      epoch milliseconds, for a sentence that states an age
 //   open     whether what is behind the control is shown
 //   full     the row stands on the surface of a card: the boss is ready or needs care
 //   badges   the state and the tier, as the view draws them
-//   actions  the buttons of the row (open the boss, its wiki page)
 //   body     what is behind the control, drawn only while it is open
-// → markup of the row, with the id 'boss-row-<key>'.
-export function compactRow(row, { now, open = false, full = false, badges = '', actions = '', body = '' }) {
+// → markup of the row, with the id 'boss-row-<key>'. The name opens the boss; the one other
+// control of the row shows what is behind it.
+export function compactRow(row, { now, open = false, full = false, badges = '', body = '' }) {
   const why = whyOf(row).map((entry) => quietReasonLine(entry, now)).filter((line) => line !== '');
   const { facts, cards } = bossFacts(row, now);
-  return html`<section class="boss-row${full ? ' boss-row-full' : ''}${open ? ' boss-row-open' : ''}" id="boss-row-${row.key}"><div class="boss-head">${bossPortrait(row, 'row')}<span class="boss-name">${row.name}</span>${badges}${facts}<span class="boss-actions">${actions}<button type="button" class="btn btn-sm boss-more-btn" id="boss-more-${row.key}" data-action="boss-more" data-boss="${row.key}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${open ? 'Less' : 'More'} about ${row.name}"><span class="boss-more-sign" aria-hidden="true"></span></button></span></div>${
+  return html`<section class="boss-row${full ? ' boss-row-full' : ''}${open ? ' boss-row-open' : ''}" id="boss-row-${row.key}"><div class="boss-head">${openButton(row)}${badges}${facts}<span class="boss-actions"><button type="button" class="btn btn-sm boss-more-btn" id="boss-more-${row.key}" data-action="boss-more" data-boss="${row.key}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${open ? 'Less' : 'More'} about ${row.name}"><span class="boss-more-sign" aria-hidden="true"></span></button></span></div>${
     why.length === 0 ? '' : html`<div class="boss-why">${why}</div>`
   }${open ? html`<div class="boss-more">${body}</div>` : ''}${cards}</section>`;
 }

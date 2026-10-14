@@ -78,16 +78,16 @@ const vorkath = () => bossRow('vorkath', 'ready', {
 const listOf = (rows) => bossList({ rows });
 
 describe('a compact row', () => {
-  it('a boss that is ready: one line with the portrait, the name, the state, the tier, the facts and the buttons', () => {
+  it('a boss that is ready: one line with the portrait and the name that open it, the state, the tier, the facts and the chevron', () => {
     const row = rowOf(render({ list: listOf([vorkath()]), setup: null }), 'vorkath');
 
     // The portrait first, the wiki's copy at twice the width of its tile; the state in its
     // column; the tier among the tags, where a badge added to a row goes too.
-    expect(row).toMatch(/^<section class="boss-row boss-row-full" id="boss-row-vorkath"><div class="boss-head"><span class="boss-portrait boss-portrait-row" aria-hidden="true">.*?<\/span><\/span><span class="boss-name">Vorkath<\/span><span class="badge badge-green">Ready<\/span><span class="boss-tags"><span class="badge badge-blue">Hard<\/span><\/span><span class="boss-facts">/);
-    // The portrait is decoration: the name beside it is read.
+    expect(row).toMatch(/^<section class="boss-row boss-row-full" id="boss-row-vorkath"><div class="boss-head"><button type="button" class="boss-open" data-action="open-boss" data-boss="vorkath"><span class="boss-portrait boss-portrait-row" aria-hidden="true">.*?<\/span><\/span><span class="boss-name">Vorkath<\/span><\/button><span class="badge badge-green">Ready<\/span><span class="boss-tags"><span class="badge badge-blue">Hard<\/span><\/span><span class="boss-facts">/);
+    // The portrait is decoration: the name beside it is read, and is what the button is called.
     expect(headOf(row)).toContain(
-      `<div class="boss-head"><span class="boss-portrait boss-portrait-row" aria-hidden="true"><img class="boss-portrait-img" src="${IMAGES}thumb/Vorkath.png/64px-Vorkath.png" data-full="${IMAGES}Vorkath.png" alt="" width="32" height="32" loading="lazy" decoding="async">` +
-        '<span class="boss-initials">V</span></span><span class="boss-name">Vorkath</span>',
+      `<div class="boss-head"><button type="button" class="boss-open" data-action="open-boss" data-boss="vorkath"><span class="boss-portrait boss-portrait-row" aria-hidden="true"><img class="boss-portrait-img" src="${IMAGES}thumb/Vorkath.png/64px-Vorkath.png" data-full="${IMAGES}Vorkath.png" alt="" width="32" height="32" loading="lazy" decoding="async">` +
+        '<span class="boss-initials">V</span></span><span class="boss-name">Vorkath</span></button>',
     );
     // Each fact is a number with a short label, and shows the sentence it stands for on a card.
     expect(row).toContain('<span class="boss-fact boss-fact-kc" data-tip="tip-boss-vorkath-kc" aria-describedby="tip-boss-vorkath-kc"><span class="boss-fact-label">KC</span>310</span>');
@@ -103,7 +103,8 @@ describe('a compact row', () => {
       expect(sentencesIn(card), id).toEqual([sentence(said)]);
     }
     expect(shownOf(row)).not.toContain(' title="');
-    expect(row).toContain('<button type="button" class="btn btn-sm" data-action="open-boss" data-boss="vorkath">Setup</button>');
+    // Two controls: the name, and the chevron that shows what is behind the row.
+    expect(count(shownOf(row), '<button')).toBe(2);
     expect(row).toContain('<button type="button" class="btn btn-sm boss-more-btn" id="boss-more-vorkath" data-action="boss-more" data-boss="vorkath" aria-expanded="false" aria-label="More about Vorkath">');
     // Nothing to explain on a second line, and no sentence shown outside the cards.
     expect(row).not.toContain('boss-why');
@@ -136,10 +137,12 @@ describe('a compact row', () => {
     expect(line).not.toContain(sentence(SHORT));
   });
 
-  it('a kill count that is not known is a dash, never 0; a row without gear or a guide leaves them out', () => {
+  it('a kill count that is not known is a dash, never 0, with no card; a row without gear or a guide leaves them out', () => {
     const row = rowOf(render({ list: listOf([bossRow('obor', 'unknown')]), setup: null }), 'obor');
 
-    expect(row).toContain(`<span class="boss-fact-label">KC</span>${DASH}</span>`);
+    // "No kills recorded" under a dash says nothing the dash does not, and the card covered the row.
+    expect(row).toContain(`<span class="boss-fact boss-fact-kc"><span class="boss-fact-label">KC</span>${DASH}</span>`);
+    expect(row).not.toContain('tip-boss-obor-kc');
     expect(row).not.toContain('boss-fact-gear');
     expect(row).not.toContain('boss-fact-gp');
     const none = rowOf(render({ list: listOf([bossRow('mole', 'ready', { experience: { kc: 0, pb: null, ca: null, reason: reason('EXPERIENCE_NONE') } })]), setup: null }), 'mole');
@@ -185,7 +188,7 @@ describe('a compact row', () => {
       const list = bossList();
       const markup = render({ list, setup: null });
       const heads = list.rows.map((row) => [row, headOf(rowOf(markup, row.key))]);
-      const tile = '<div class="boss-head"><span class="boss-portrait boss-portrait-row" aria-hidden="true">';
+      const tile = '<span class="boss-portrait boss-portrait-row" aria-hidden="true">';
 
       expect(heads).toHaveLength(71);
       // RuneLite's icon at its own size for the 64 it has, the wiki's picture for the other seven.
@@ -249,9 +252,11 @@ describe('a compact row', () => {
     const rules = sheetRules('boss-rows.css').filter((rule) => rule.media === null);
     const value = (selector, property) => valueIn(rules.findLast((rule) => rule.selectors.includes(selector) && valueIn(rule, property) !== undefined), property);
 
-    // The portrait, then the name; the state is the one badge that is a direct part of the line.
-    expect(value('.boss-list .boss-head > .boss-portrait', 'grid-column')).toBe('1');
-    expect(value('.boss-list .boss-head > .boss-name', 'grid-column')).toBe('2');
+    // The button of the portrait and the name, in the first two columns; the state is the one
+    // badge that is a direct part of the line.
+    expect(value('.boss-list .boss-head > .boss-open', 'grid-column')).toBe('1 / 3');
+    const open = valueIn(sheetRules('boss-rows.css').find((rule) => rule.selectors.includes('.boss-open') && valueIn(rule, 'grid-template-columns') !== undefined), 'grid-template-columns');
+    expect(open.split(' ')[0]).toBe(value('.boss-list .boss-head', 'grid-template-columns').split(' ')[0]);
     expect(value('.boss-list .boss-head > .badge', 'grid-column')).toBe('3');
     expect(value('.boss-list .boss-head > .boss-tags', 'grid-column')).toBe('4');
     expect(value('.boss-list .boss-head > .boss-tags', 'flex-wrap')).toBe('wrap');
@@ -297,8 +302,8 @@ describe('a compact row', () => {
     const wide = tracks(last('boss-rows.css', '.boss-list .boss-head', 'grid-template-columns'));
     const needs = wide.map(least).reduce((sum, width) => sum + width, 0) + gap * (wide.length - 1);
 
-    // The wide line needs 928 px; at 1241 px the head has 935.
-    expect(needs).toBe(928);
+    // The wide line needs 786 px; at 1092 px the head has 786.
+    expect(needs).toBe(786);
     expect(needs).toBeLessThanOrEqual(breakpoint + 1 - around);
 
     // The facts are a grid of their own, as wide as its columns: the columns they stand in hold

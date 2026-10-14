@@ -705,6 +705,7 @@ input[type="radio"]:disabled {
 .setup-tabs,
 .setup-display,
 .setup-picks,
+.boss-states,
 .boss-sort-track,
 .slayer-choices,
 .slayer-monsters {
@@ -731,6 +732,7 @@ input[type="radio"]:disabled {
 .setup-tabs > .setup-seg,
 .setup-display > .setup-seg,
 .setup-picks > .setup-seg,
+.boss-states > .setup-seg,
 .boss-sort-track > .setup-seg,
 .slayer-choices > .setup-seg,
 .slayer-monsters > .setup-seg {
@@ -746,6 +748,7 @@ input[type="radio"]:disabled {
 .setup-tabs > .setup-seg:focus-visible,
 .setup-display > .setup-seg:focus-visible,
 .setup-picks > .setup-seg:focus-visible,
+.boss-states > .setup-seg:focus-visible,
 .boss-sort-track > .setup-seg:focus-visible,
 .slayer-choices > .setup-seg:focus-visible,
 .slayer-monsters > .setup-seg:focus-visible { outline-offset: -2px; }
@@ -759,6 +762,7 @@ input[type="radio"]:disabled {
 .setup-tabs > .setup-seg:hover,
 .setup-display > .setup-seg:hover,
 .setup-picks > .setup-seg:hover,
+.boss-states > .setup-seg:hover,
 .boss-sort-track > .setup-seg:hover,
 .slayer-choices > .setup-seg:hover,
 .slayer-monsters > .setup-seg:hover {
@@ -771,6 +775,7 @@ input[type="radio"]:disabled {
 .setup-tabs > .setup-seg[aria-pressed="true"],
 .setup-display > .setup-seg[aria-pressed="true"],
 .setup-picks > .setup-seg[aria-pressed="true"],
+.boss-states > .setup-seg[aria-pressed="true"],
 .boss-sort-track > .setup-seg[aria-pressed="true"],
 .slayer-choices > .setup-seg[aria-pressed="true"],
 .slayer-monsters > .setup-seg[aria-pressed="true"] {
@@ -813,7 +818,7 @@ input[type="radio"]:disabled {
 
 /* The state of a boss: a dot and the word. Not known is a ring, so that the four are told
    apart by more than their colour. */
-.boss-name + .badge::before,
+.boss-open + .badge::before,
 .boss-title + .badge::before {
   content: '';
   width: 6px;
@@ -823,7 +828,7 @@ input[type="radio"]:disabled {
   background: currentColor;
 }
 
-.boss-name + .badge-muted::before,
+.boss-open + .badge-muted::before,
 .boss-title + .badge-muted::before {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px currentColor;
@@ -1011,26 +1016,18 @@ input[type="radio"]:disabled {
 }
 
 /* The list starts below the bar: when it is written anew while the view is scrolled down, it
-   is shown from there (renderer/index.js, showStart). And a button of a row that the keyboard
+   is shown from there (renderer/index.js, showStart). And a control of a row that the keyboard
    brings into view is not left under the bar. (The controls of the bar itself are in sight
    wherever the list is, so they bring nothing along.) */
-.boss-list { scroll-margin-top: calc(var(--bar-pad) * 2 + var(--control-h) * 2 + var(--bar-gap) + var(--bar-below)); }
+.boss-list { scroll-margin-top: calc(var(--bar-pad) * 2 + var(--control-h) + var(--bar-below)); }
 
 .boss-list .btn,
-.boss-list .link { scroll-margin-top: calc(var(--bar-pad) * 2 + var(--control-h) * 2 + var(--bar-gap) + var(--bar-below)); }
+.boss-list .boss-open { scroll-margin-top: calc(var(--bar-pad) * 2 + var(--control-h) + var(--bar-below)); }
 
-/* The count of the rows is written with the list, and shown at the right end of the bar's
-   second line. It stays there as the bar does: it is as far below the top as that line is. */
+/* The count of the rows is written with the list, quietly at its head. */
 .boss-count {
-  position: sticky;
-  top: calc(var(--bar-pad) + var(--control-h) + var(--bar-gap) - var(--gutter-top));
-  z-index: 5;
-  height: var(--control-h);
-  margin-top: calc(-1 * (var(--control-h) + var(--bar-pad) + var(--bar-below)));
-  margin-bottom: calc(var(--bar-pad) + var(--bar-below) - 8px);
-  line-height: var(--control-h);
+  margin-bottom: -2px;
   color: var(--text-secondary);
-  pointer-events: none;
 }
 
 /* The rows of the list. A row shown in full and a collapsed one have the same head: the

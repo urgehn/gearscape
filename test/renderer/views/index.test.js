@@ -134,6 +134,8 @@ const STATES = [
   // inventory chosen; a picked page that is no monster of the task.
   { monster: 'Desert Lizard', expanded: { weapon: true }, inventoryTab: 1 },
   { monster: 'Blue dragon' },
+  // Every fold open, as the state every view shares holds it (components/fold.js).
+  { shared: { folds: { why: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true } } },
 ];
 
 function deepFreeze(value) {
