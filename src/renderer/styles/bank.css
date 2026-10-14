@@ -41,6 +41,15 @@
 
 .gear-slot:hover { border-color: var(--border-light); }
 
+/* The picture of an item stands in a slot of its own, as in the game. */
+.gear-slot > .item-icon,
+.gear-slot > .item-initials {
+  box-sizing: content-box;
+  padding: 3px 2px;
+  border-radius: 4px;
+  background: var(--bg-input);
+}
+
 .gs-body { flex: 1; min-width: 0; }
 
 .gs-item {
