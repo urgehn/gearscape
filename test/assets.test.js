@@ -20,6 +20,9 @@ const ICON_ICO = 'assets/icon.ico';
 const ICON_PNG = 'assets/icon.png';
 const LOGO_MARK = 'assets/logo-mark.png';
 const LOGO_WORDMARK = 'assets/logo-wordmark.png';
+// RuneLite's icons of the bosses (scripts/data/fetch-boss-icons.mjs); test/shared/data/bossIcons.test.js
+// holds the files against the table that names them.
+const BOSS_ICONS = 'assets/boss-icons';
 
 const forgeConfig = require(fromRoot('forge.config.js'));
 const webpackPlugin = forgeConfig.plugins.find((plugin) => plugin.name === '@electron-forge/plugin-webpack');
@@ -58,6 +61,24 @@ describe('the bundler', () => {
     expect(rule.type).toBe('asset/resource');
     expect(rule.generator.filename).toBe('assets/[name][ext]');
   });
+
+  it('copies the boss icons into a folder of their own in the page build, as files under their own names', () => {
+    const { rules } = require(fromRoot(webpackPlugin.config.renderer.config)).module;
+    // A rule applies to a file when its test holds and its exclude does not.
+    const applies = (rule, file) => rule.test.test(file) && !(rule.exclude?.test(file) ?? false);
+
+    // As webpack names an icon on Windows and elsewhere.
+    for (const file of [fromRoot(`${BOSS_ICONS}/vorkath.png`), 'E:/repo/assets/boss-icons/vorkath.png', '/repo/assets/boss-icons/vorkath.png']) {
+      const matching = rules.filter((rule) => applies(rule, file));
+      expect(matching, file).toHaveLength(1);
+      expect(matching[0].type).toBe('asset/resource');
+      expect(matching[0].generator.filename).toBe('assets/boss-icons/[name][ext]');
+    }
+    // The logo is not one of them.
+    for (const file of [fromRoot(LOGO_MARK), '/repo/assets/logo-mark.png']) {
+      expect(rules.filter((rule) => applies(rule, file)).map((rule) => rule.generator?.filename), file).toEqual(['assets/[name][ext]']);
+    }
+  });
 });
 
 describe('the source', () => {
@@ -84,6 +105,23 @@ describe('the source', () => {
 
     expect(assetImports('src/renderer/index.js')).toEqual([LOGO_MARK, LOGO_WORDMARK]);
     expect(renderer).toMatch(/setHtml\(page\.logo, sidebarLogo\(\{ mark: logoMark, wordmark: logoWordmark \}\)\)/);
+  });
+
+  // The page gets the boss icons from the bundler as it gets the logo, through a context of
+  // their folder: the address of each copy by its file name, handed to the components before
+  // anything is drawn. Nothing is asked of the network for them.
+  it('hands the components the addresses of the bundled boss icons, and a smoke run checks each', () => {
+    const renderer = read('src/renderer/index.js');
+    const contexts = [...renderer.matchAll(/import\.meta\.webpackContext\('([^']+)', \{ recursive: false, regExp: \/\\\.png\$\/ \}\)/g)].map((match) => match[1]);
+
+    expect(contexts).toEqual(['../../assets/boss-icons']);
+    expect(path.posix.normalize(path.posix.join('src/renderer', contexts[0]))).toBe(BOSS_ICONS);
+    expect(renderer).toMatch(/\.filter\(\(key\) => key\.startsWith\('\.\/'\)\)\s*\.map\(\(key\) => \[key\.slice\(2\), bossIconContext\(key\)\]\)/);
+    // Handed over once, at the top level of the module: before start() draws anything.
+    expect(renderer.match(/^useBossIcons\(bossIcons\);$/gm)).toHaveLength(1);
+    expect(renderer.indexOf('useBossIcons(bossIcons);')).toBeLessThan(renderer.indexOf('async function start()'));
+    // A smoke run decodes every icon the table names, from the addresses the bundler gave.
+    expect(renderer).toMatch(/for \(const file of BOSS_ICON_FILES\) \{[\s\S]*?image\.src = bossIcons\[file\];[\s\S]*?await image\.decode\(\)/);
   });
 });
 

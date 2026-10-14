@@ -7,6 +7,7 @@ import '../styles/blocks.css';
 import '../styles/account.css';
 import { formatNumber } from '../../shared/format.js';
 import { SKILL_KEYS } from '../../shared/skills.js';
+import { bossIconImg, bossIconOfHiscores } from '../components/bossIcon.js';
 import { emptyState } from '../components/emptyState.js';
 import { freshnessChip } from '../components/freshnessChip.js';
 import { skillGrid } from '../components/skillGrid.js';
@@ -198,6 +199,14 @@ function collectionLogNote(activities) {
   return html`<div class="card-note"><div>Collections logged: ${formatNumber(total)}</div><div>${COLLECTION_LOG_TEXT}</div></div>`;
 }
 
+// The name of an entry of the kill counts with RuneLite's icon of the boss in front of it, at the
+// icon's own size, as RuneLite's Hiscore panel shows its bosses. An entry that is no boss (a clue
+// scroll, a minigame) has an empty tile of the same size, so every name starts in one place.
+function activityName(name) {
+  const icon = bossIconOfHiscores(name);
+  return html`<td><span class="kc-icon" aria-hidden="true">${icon === null ? '' : bossIconImg(icon, 1)}</span>${name}</td>`;
+}
+
 function killCountsCard(account, lookup, now) {
   const section = sectionOf(account, 'activities');
   // The collection log total has its own line below, so it is not listed among the bosses as well.
@@ -217,7 +226,7 @@ function killCountsCard(account, lookup, now) {
         ? (gap ?? emptyState('Not ranked on the hiscores yet', 'A kill count shows up here once the hiscores rank the account for that boss.'))
         : html`<div class="table-scroll"><table class="data-table">
             <thead><tr><th>Boss or activity</th><th class="num">Count</th></tr></thead>
-            <tbody>${ranked.map(([name, score]) => html`<tr><td>${name}</td><td class="num">${formatNumber(score)}</td></tr>`)}</tbody>
+            <tbody>${ranked.map(([name, score]) => html`<tr>${activityName(name)}<td class="num">${formatNumber(score)}</td></tr>`)}</tbody>
           </table></div>`
     }
     ${collectionLogNote(section?.value)}

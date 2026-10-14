@@ -6,6 +6,7 @@ import '../styles/blocks.css';
 import '../styles/settings.css';
 import pkg from '../../../package.json';
 import { formatAge, formatNumber } from '../../shared/format.js';
+import { BOSS_ICON_LICENSE } from '../components/bossIcon.js';
 import { SETUP_MODES } from '../components/setupPanel.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
@@ -13,6 +14,7 @@ import { addAccount, addForm, rsnInput } from './addAccount.js';
 
 const WIKI_URL = 'https://oldschool.runescape.wiki/';
 const PLUGIN_HUB_URL = 'https://runelite.net/plugin-hub';
+const RUNELITE_URL = 'https://runelite.net/';
 
 // Why the active account is the one shown (SyncState.reason), in words.
 const REASONS = {
@@ -206,6 +208,9 @@ function dataSection(datasets, state) {
     </table>`;
 }
 
+// The boss icons are RuneLite's and come with the app under its BSD 2-Clause License, whose
+// conditions ask that its copyright line, the conditions and the disclaimer come with every copy:
+// the line names the license and the holder, and the whole text is one click away.
 function aboutSection() {
   return html`<section class="card">
     <div class="card-header"><div class="card-title">About</div></div>
@@ -214,6 +219,11 @@ function aboutSection() {
       Data from the OSRS Wiki, CC BY-NC-SA 3.0.
       <button type="button" class="link" data-action="open-external" data-url="${WIKI_URL}">oldschool.runescape.wiki</button>
     </div>
+    <div class="setting-line">
+      Boss icons from RuneLite, ${BOSS_ICON_LICENSE.name}. ${BOSS_ICON_LICENSE.copyright}.
+      <button type="button" class="link" data-action="open-external" data-url="${RUNELITE_URL}">runelite.net</button>
+    </div>
+    <details class="setting-license"><summary>RuneLite's license</summary><pre>${BOSS_ICON_LICENSE.text}</pre></details>
   </section>`;
 }
 

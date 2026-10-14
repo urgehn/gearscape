@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
+import { BOSS_ICON_FILES, useBossIcons } from '../../../src/renderer/components/bossIcon.js';
 import { toString } from '../../../src/renderer/html.js';
 import account, {
   caSummary,
@@ -40,6 +41,11 @@ const card = (markup, title) => {
   const start = markup.indexOf(`<div class="card-title">${title}</div>`);
   return start === -1 ? null : markup.slice(start, markup.indexOf('</section>', start));
 };
+// The rows of the kill counts: [name, count, the icon in front of the name or ''].
+const killCountRows = (table) =>
+  [...table.matchAll(/<tr><td><span class="kc-icon" aria-hidden="true">((?:<img [^>]*>)?)<\/span>([^<]*)<\/td><td class="num">([^<]*)<\/td><\/tr>/g)].map(
+    (row) => [row[2], row[3], row[1]],
+  );
 
 describe('account view', () => {
   it('is the view the contract describes', () => {
@@ -137,15 +143,38 @@ describe('render with an account', () => {
 
   it('lists kill counts from the hiscores, highest first', () => {
     const table = card(shown(accountAnswer()), 'Boss kill counts');
-    const rows = [...table.matchAll(/<tr><td>([^<]*)<\/td><td class="num">([^<]*)<\/td><\/tr>/g)].map((row) => [row[1], row[2]]);
 
-    expect(rows).toEqual([
-      ['Zulrah', '1,204'],
-      ['Clue Scrolls (all)', '310'],
-      ['Vorkath', '310'],
-      ['Giant Mole', '55'],
+    expect(killCountRows(table)).toEqual([
+      ['Zulrah', '1,204', ''],
+      ['Clue Scrolls (all)', '310', ''],
+      ['Vorkath', '310', ''],
+      ['Giant Mole', '55', ''],
     ]);
     expect(table).toContain('<span class="chip-source">Hiscores</span>');
+  });
+
+  it('puts RuneLite\'s icon of a boss in front of its name, and an empty tile of the same size in front of anything else', () => {
+    const ICONS = 'bundle/assets/boss-icons/';
+    useBossIcons(Object.fromEntries(BOSS_ICON_FILES.map((file) => [file, `${ICONS}${file}`])));
+    try {
+      const sections = { activities: section({ Zulrah: 1204, 'Clue Scrolls (all)': 310, "Kree'Arra": 20, Yama: 3, 'LMS - Rank': 900 }, 'hiscores') };
+      const table = card(shown(accountAnswer(testAccount({ sections }))), 'Boss kill counts');
+      const icon = (file) => `<img class="boss-icon" src="${ICONS}${file}" alt="" width="24" height="22" loading="lazy" decoding="async">`;
+
+      // At its own size, by the name the hiscores give the boss. Yama is a boss RuneLite has no
+      // icon of; a clue scroll and a minigame are no bosses.
+      expect(killCountRows(table)).toEqual([
+        ['Zulrah', '1,204', icon('zulrah.png')],
+        ['LMS - Rank', '900', ''],
+        ['Clue Scrolls (all)', '310', ''],
+        ['Kree&#39;Arra', '20', icon('kreearra.png')],
+        ['Yama', '3', ''],
+      ]);
+      // The tile is decoration: the name beside it is read.
+      expect(count(table, '<span class="kc-icon" aria-hidden="true">')).toBe(5);
+    } finally {
+      useBossIcons({});
+    }
   });
 
   describe('the collection log', () => {
@@ -158,7 +187,7 @@ describe('render with an account', () => {
       expect(killCounts).toContain(`<div class="card-note"><div>Collections logged: 1,412</div><div>${SENTENCE}</div></div>`);
       // The total stands once, with what it means. It is no boss and is not listed among them.
       expect(count(killCounts, '1,412')).toBe(1);
-      expect(killCounts).not.toContain('<td>Collections Logged</td>');
+      expect(killCounts).not.toContain('Collections Logged</td>');
       expect(count(killCounts, '<tr><td>')).toBe(2);
       // Under the table, not above it.
       expect(killCounts.indexOf('Collections logged:')).toBeGreaterThan(killCounts.indexOf('</table>'));
@@ -425,7 +454,7 @@ describe('render when skills and kill counts are missing', () => {
     const markup = shown(accountAnswer(), {}, syncWithHiscores({ at: NOW - 20 * MINUTE, error: 'Could not reach secure.runescape.com' }));
 
     expect(count(card(markup, 'Skills'), '<div class="skill-item-full"')).toBe(24);
-    expect(card(markup, 'Boss kill counts')).toContain('<td>Zulrah</td>');
+    expect(card(markup, 'Boss kill counts')).toContain('</span>Zulrah</td>');
     expect(markup).not.toContain('could not be reached');
   });
 

@@ -1,0 +1,10 @@
+/* RuneLite's icon of a boss (components/bossIcon.js) is pixel art: it is drawn at its own size or
+   a whole multiple of it, which the width and height of its element give and no rule changes,
+   with hard pixels. At a display scale of 125 or 150 % nearest-neighbour widens some pixel
+   columns by one and keeps the outlines hard, as it does for the sprite of an item. Nothing
+   glows behind it. */
+.boss-icon {
+  display: block;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}

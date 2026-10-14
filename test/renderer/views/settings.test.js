@@ -1,6 +1,8 @@
 import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
-import { toString } from '../../../src/renderer/html.js';
+import { isAllowedExternal } from '../../../src/main/ipc.js';
+import { BOSS_ICON_LICENSE } from '../../../src/renderer/components/bossIcon.js';
+import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import accountView from '../../../src/renderer/views/account.js';
 import { addAccount, rsnInput } from '../../../src/renderer/views/addAccount.js';
 import settingsView, { pinChoice } from '../../../src/renderer/views/settings.js';
@@ -578,6 +580,22 @@ describe('the About section', () => {
       '<button type="button" class="link" data-action="open-external" data-url="https://oldschool.runescape.wiki/">oldschool.runescape.wiki</button>',
     );
     expect(render(settingsData())).not.toMatch(/<a\s/);
+  });
+
+  // The license asks that a copy in binary form reproduces the copyright notice, the conditions
+  // and the disclaimer in what comes with it.
+  it('credits RuneLite for the boss icons with its license and its copyright line, and shows the whole license', () => {
+    const markup = card(render(settingsData()), 'About');
+
+    expect(markup).toContain('Boss icons from RuneLite, BSD 2-Clause License. Copyright (c) 2016-2017, Adam &lt;Adam@sigterm.info&gt;.');
+    expect(markup).toContain('<button type="button" class="link" data-action="open-external" data-url="https://runelite.net/">runelite.net</button>');
+    expect(isAllowedExternal('https://runelite.net/')).toBe(true);
+    const text = markup.match(/<details class="setting-license"><summary>RuneLite's license<\/summary><pre>([\s\S]*?)<\/pre><\/details>/)?.[1];
+    expect(text).toBe(escapeHtml(BOSS_ICON_LICENSE.text));
+    expect(BOSS_ICON_LICENSE.text).toMatch(/^BSD 2-Clause License\n\nCopyright \(c\) 2016-2017, Adam <Adam@sigterm\.info>\nAll rights reserved\.\n/);
+    expect(BOSS_ICON_LICENSE.text).toContain('THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"');
+    // The credit stands after the wiki's, at the end of the card.
+    expect(markup.indexOf('Boss icons from RuneLite')).toBeGreaterThan(markup.indexOf('Data from the OSRS Wiki'));
   });
 });
 

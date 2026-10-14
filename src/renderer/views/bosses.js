@@ -355,7 +355,7 @@ function detail(row, data, state) {
   const setup = setupOf(row, data, state);
   return html`<div class="stack">
     ${notices(data.list)}
-    <div class="boss-detail-head"><button type="button" class="btn btn-sm" data-action="close-boss">All bosses</button>${bossPortrait(row.name, row.image, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${tierBadge(row.tier)}${wikiButton(row.wikiPage)}</div>
+    <div class="boss-detail-head"><button type="button" class="btn btn-sm" data-action="close-boss">All bosses</button>${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${tierBadge(row.tier)}${wikiButton(row.wikiPage)}</div>
     ${bankChip(data.list.bank, now)}
     <section class="card boss-readiness">${bossLines(row, now)}${reasonGroup('Blockers', row.blockers, now)}${reasonGroup('Not known', row.unknowns, now)}${
       reasonGroup('Cautions', row.cautions, now)

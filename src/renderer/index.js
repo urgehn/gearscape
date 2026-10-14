@@ -19,6 +19,7 @@ import {
   syncStatus,
   viewById,
 } from './frame.js';
+import { BOSS_ICON_FILES, useBossIcons } from './components/bossIcon.js';
 import { pictureFailed } from './components/itemIcon.js';
 import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
 import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion, holdUntilDrawn } from './motion.js';
@@ -31,6 +32,18 @@ import { VIEWS } from './views/index.js';
 // bring along above, and a rule of theirs has to win over a rule of the same weight there.
 import './styles/theme.css';
 import './styles/motion.css';
+
+// RuneLite's icons of the bosses (components/bossIcon.js). The bundler copies every PNG of their
+// folder into the build, as it copies the logo, and each entry of this context of the folder is
+// the address of a copy. The components get them by file name before anything is drawn.
+const bossIconContext = import.meta.webpackContext('../../assets/boss-icons', { recursive: false, regExp: /\.png$/ });
+const bossIcons = Object.fromEntries(
+  bossIconContext
+    .keys()
+    .filter((key) => key.startsWith('./'))
+    .map((key) => [key.slice(2), bossIconContext(key)]),
+);
+useBossIcons(bossIcons);
 
 const api = window.gearscape;
 
@@ -332,6 +345,16 @@ async function start() {
     // wrong address, a policy that refuses it) is hidden without a word by the
     // listener above, so it is reported here.
     for (const image of page.logo.querySelectorAll('img')) {
+      await image.decode().catch(() => console.error(`The image ${image.src} did not load`));
+    }
+    // And for every icon of a boss the table names, whether a view showed it or not.
+    for (const file of BOSS_ICON_FILES) {
+      if (typeof bossIcons[file] !== 'string') {
+        console.error(`The boss icon ${file} is not in the build`);
+        continue;
+      }
+      const image = new Image();
+      image.src = bossIcons[file];
       await image.decode().catch(() => console.error(`The image ${image.src} did not load`));
     }
   }

@@ -114,6 +114,11 @@ describe('renderer modules', () => {
     }
 
     expect(offenders).toEqual([]);
+    // The one other way a picture enters the page: index.js takes the folder of the boss icons
+    // as a context of the bundler (test/assets.test.js), and no other module takes one.
+    const contexts = rendererFiles.flatMap((file) => [...codeOf(file).matchAll(/import\.meta\.webpackContext\('([^']+)'/g)].map((match) => [file, match[1]]));
+    expect(contexts).toEqual([['src/renderer/index.js', '../../assets/boss-icons']]);
+    expect(rendererFiles.filter((file) => /webpackContext|require\.context/.test(codeOf(file)))).toEqual(['src/renderer/index.js']);
   });
 
   it('reach the main process through window.gearscape only, and only in index.js', () => {

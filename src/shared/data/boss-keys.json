@@ -256,8 +256,8 @@
       "moneyMaking": ["Money making guide/Chambers of Xeric (Normal Mode)"],
       "skilling": false,
       "hardOverride": null,
-      "portrait": "Great Olm.png",
-      "source": ["https://oldschool.runescape.wiki/w/Chambers_of_Xeric", "https://oldschool.runescape.wiki/w/Boss"]
+      "portrait": null,
+      "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric"
     },
     {
       "key": "chambers-of-xeric-challenge-mode",
@@ -276,8 +276,8 @@
       "moneyMaking": ["Money making guide/Chambers of Xeric (Challenge Mode)"],
       "skilling": false,
       "hardOverride": null,
-      "portrait": "Great Olm.png",
-      "source": ["https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Challenge_Mode", "https://oldschool.runescape.wiki/w/Boss"]
+      "portrait": null,
+      "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Challenge_Mode"
     },
     {
       "key": "chaos-elemental",
@@ -1171,8 +1171,8 @@
       "moneyMaking": ["Money making guide/Theatre of Blood"],
       "skilling": false,
       "hardOverride": null,
-      "portrait": "Verzik Vitur.png",
-      "source": ["https://oldschool.runescape.wiki/w/Theatre_of_Blood", "https://oldschool.runescape.wiki/w/Boss"]
+      "portrait": null,
+      "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood"
     },
     {
       "key": "theatre-of-blood-hard-mode",
@@ -1191,8 +1191,8 @@
       "moneyMaking": [],
       "skilling": false,
       "hardOverride": null,
-      "portrait": "Verzik Vitur.png",
-      "source": ["https://oldschool.runescape.wiki/w/Theatre_of_Blood/Hard_Mode", "https://oldschool.runescape.wiki/w/Boss"]
+      "portrait": null,
+      "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood/Hard_Mode"
     },
     {
       "key": "thermonuclear-smoke-devil",
@@ -1231,8 +1231,8 @@
       "moneyMaking": [],
       "skilling": false,
       "hardOverride": null,
-      "portrait": "Tumeken's Warden (level-489).png",
-      "source": ["https://oldschool.runescape.wiki/w/Tombs_of_Amascut", "https://oldschool.runescape.wiki/w/Boss"]
+      "portrait": null,
+      "source": "https://oldschool.runescape.wiki/w/Tombs_of_Amascut"
     },
     {
       "key": "tombs-of-amascut-expert-mode",
@@ -1255,8 +1255,8 @@
       ],
       "skilling": false,
       "hardOverride": [{ "t": "quest", "quest": "Beneath Cursed Sands", "state": "completed" }],
-      "portrait": "Tumeken's Warden (level-489).png",
-      "source": ["https://oldschool.runescape.wiki/w/Tombs_of_Amascut", "https://oldschool.runescape.wiki/w/Guide:Bossing_Ladder", "https://oldschool.runescape.wiki/w/Boss"]
+      "portrait": null,
+      "source": ["https://oldschool.runescape.wiki/w/Tombs_of_Amascut", "https://oldschool.runescape.wiki/w/Guide:Bossing_Ladder"]
     },
     {
       "key": "tzkal-zuk",

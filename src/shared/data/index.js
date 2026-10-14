@@ -7,6 +7,9 @@
 //
 // In the app only src/main/index.js imports this file. Pure modules take the table they need
 // as an argument and scripts read the JSON files themselves, so both run without a bundler.
+// boss-icons.json in this folder is no curated table and is not here: which of RuneLite's icons
+// each boss has, written by scripts/data/fetch-boss-icons.mjs and read by the renderer alone
+// (components/bossIcon.js).
 import bossKeys from './boss-keys.json';
 import consumableClasses from './consumable-classes.json';
 import itemConditions from './item-conditions.json';

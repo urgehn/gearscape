@@ -1,7 +1,8 @@
-/* The portrait of a boss (components/bossPortrait.js): the wiki's picture on a quiet dark tile
-   of a fixed size, so the row or the head it stands in does not move while the picture arrives.
-   The tile is the box of an item's initials (theme.css), square and larger. Nothing glows behind
-   the picture, and the tile does not answer the pointer: it is no control. */
+/* The portrait of a boss (components/bossPortrait.js): RuneLite's icon of the boss or the wiki's
+   picture of it on a quiet dark tile of a fixed size, so the row or the head it stands in does
+   not move while the picture arrives. The tile is the box of an item's initials (theme.css),
+   square and larger. Nothing glows behind the picture, and the tile does not answer the pointer:
+   it is no control. */
 
 .boss-portrait {
   position: relative;
@@ -27,8 +28,19 @@
   object-fit: contain;
 }
 
-/* The initials stand in for a picture that is not there: at once for a boss the page shows none
-   of, and in the place of one the wiki could not deliver. */
+/* RuneLite's icon of a boss stands on the tile at its own size or a whole multiple of it, with
+   hard pixels (boss-icon.css), in the middle. */
+
+/* A second picture waits behind the first (in the head of a boss, RuneLite's icon behind the
+   wiki's picture) and takes its place where the first was not delivered. */
+.boss-portrait > img + img { display: none; }
+.boss-portrait > img.is-missing + img:not(.is-missing) { display: block; }
+
+/* A picture that was not delivered gives its place to the next one, or to the initials. */
+.boss-portrait > img.is-missing { display: none; }
+
+/* The initials stand in for a picture that is not there: at once for a boss without any, and in
+   the place of every picture of the tile that could not be delivered. */
 .boss-initials {
   display: none;
   color: var(--text-muted);
@@ -41,7 +53,6 @@
 
 .boss-portrait-head .boss-initials { font-size: 20px; }
 
-img.boss-portrait-img.is-missing { display: none; }
-
 .boss-portrait-none > .boss-initials,
-img.boss-portrait-img.is-missing + .boss-initials { display: block; }
+.boss-portrait > img.is-missing:first-child + .boss-initials,
+.boss-portrait > img.is-missing:first-child + img.is-missing + .boss-initials { display: block; }

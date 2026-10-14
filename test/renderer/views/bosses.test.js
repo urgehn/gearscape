@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
+import { BOSS_ICON_FILES, useBossIcons } from '../../../src/renderer/components/bossIcon.js';
 import { wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { sortRows } from '../../../src/renderer/views/bossSearch.js';
@@ -1168,25 +1169,36 @@ describe('bosses view', () => {
       expect(markup).not.toContain('boss-row');
     });
 
-    it('a boss the page "Boss" shows no picture of has the one of the table in the head, and a boss without any its initials', () => {
-      const list = bossList();
-      const headOf = (markup) => markup.slice(markup.indexOf('<div class="boss-detail-head">'), markup.indexOf('</h2>') + '</h2>'.length);
-      const raid = headOf(render({ list, setup: withoutSetup('theatre-of-blood', 'Theatre of Blood') }, { open: 'theatre-of-blood' }));
-      const vetion = headOf(render({ list, setup: withoutSetup('vetion', "Vet'ion") }, { open: 'vetion' }));
+    it('the head shows the wiki\'s picture, else RuneLite\'s icon twice its size, else the initials', () => {
+      const ICONS = 'bundle/assets/boss-icons/';
+      useBossIcons(Object.fromEntries(BOSS_ICON_FILES.map((file) => [file, `${ICONS}${file}`])));
+      try {
+        const list = bossList();
+        const headOf = (markup) => markup.slice(markup.indexOf('<div class="boss-detail-head">'), markup.indexOf('</h2>') + '</h2>'.length);
+        const raid = headOf(render({ list, setup: withoutSetup('theatre-of-blood', 'Theatre of Blood') }, { open: 'theatre-of-blood' }));
+        const vetion = headOf(render({ list, setup: withoutSetup('vetion', "Vet'ion") }, { open: 'vetion' }));
 
-      // The raid shows its last room's boss, as the page "Boss" shows it under the raid.
-      expect(raid).toContain(
-        '<span class="boss-portrait boss-portrait-head" aria-hidden="true"><img class="boss-portrait-img" src="https://oldschool.runescape.wiki/images/thumb/Verzik_Vitur.png/128px-Verzik_Vitur.png" ',
-      );
-      // Vet'ion has a picture of his own, not the one of Calvar'ion, whose row on the page he shares.
-      expect(vetion).toContain('src="https://oldschool.runescape.wiki/images/thumb/Vet&#39;ion.png/128px-Vet&#39;ion.png" ');
-      expect(vetion).not.toContain('Calvar');
-      expect(vetion).toMatch(/<\/span><\/span><h2 class="boss-title">Vet&#39;ion<\/h2>$/);
+        // A raid has no picture of the wiki: the page lists it by its rooms. RuneLite's icon of
+        // the raid takes the place, at twice its size, and nothing is asked of the wiki.
+        expect(raid).toContain(
+          `<span class="boss-portrait boss-portrait-head" aria-hidden="true"><img class="boss-icon" src="${ICONS}theatre_of_blood.png" alt="" width="48" height="44" loading="lazy" decoding="async"><span class="boss-initials">TB</span></span><h2 class="boss-title">Theatre of Blood</h2>`,
+        );
+        expect(raid).not.toContain('oldschool.runescape.wiki');
+        // Vet'ion has a picture of his own, not the one of Calvar'ion, whose row on the page he
+        // shares; RuneLite's icon waits behind it.
+        expect(vetion).toContain(
+          '<span class="boss-portrait boss-portrait-head" aria-hidden="true"><img class="boss-portrait-img" src="https://oldschool.runescape.wiki/images/thumb/Vet&#39;ion.png/128px-Vet&#39;ion.png" ',
+        );
+        expect(vetion).toContain(`<img class="boss-icon" src="${ICONS}vetion.png" alt="" width="48" height="44" loading="lazy" decoding="async"><span class="boss-initials">V</span></span><h2 class="boss-title">Vet&#39;ion</h2>`);
+        expect(vetion).not.toContain('Calvar');
 
-      // A boss no picture is known of: its initials on the same tile, and nothing is asked for.
-      const obor = headOf(render({ list: listWith([bossRow('obor', 'ready', { name: 'Obor', image: null })]), setup: withoutSetup('obor', 'Obor') }, { open: 'obor' }));
-      expect(obor).toContain('<span class="boss-portrait boss-portrait-head boss-portrait-none" aria-hidden="true"><span class="boss-initials">O</span></span><h2 class="boss-title">Obor</h2>');
-      expect(obor).not.toContain('<img');
+        // A boss with neither: its initials on the same tile, and nothing is asked for.
+        const yama = headOf(render({ list: listWith([bossRow('yama', 'ready', { name: 'Yama', image: null })]), setup: withoutSetup('yama', 'Yama') }, { open: 'yama' }));
+        expect(yama).toContain('<span class="boss-portrait boss-portrait-head boss-portrait-none" aria-hidden="true"><span class="boss-initials">Y</span></span><h2 class="boss-title">Yama</h2>');
+        expect(yama).not.toContain('<img');
+      } finally {
+        useBossIcons({});
+      }
     });
 
     it('shows all four lists whether or not they hold anything, and whether or not the boss has a setup', () => {

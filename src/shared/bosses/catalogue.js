@@ -167,8 +167,12 @@ function caTasksOf(row, tasks, fault) {
 // shows Ahrim, the first brother). A row of the page that names several bosses shows the first of
 // them ("[[Calvar'ion]] & [[Vet'ion]]" shows Calvar'ion), so its picture is that boss's alone and
 // is never given to the second: the table gives the second its own (Vet'ion.png), as it gives
-// the raids, which the page lists by their rooms, the last room's boss, and Wintertodt a picture
-// that stands still. null where neither has one; without the page, only the table's.
+// Wintertodt a picture that stands still. The one exception is Phosani's Nightmare, whose
+// portrait is "The Nightmare.png": in the game she is The Nightmare's own model, and her page on
+// the wiki shows her by that picture. The raids, which the page lists by their rooms, have none:
+// the boss of one room is not the raid, and the renderer draws RuneLite's icon of the raid in
+// their place (components/bossPortrait.js). null where neither has one; without the page, only
+// the table's.
 function imageOf(row, bossRows) {
   if (isText(row.portrait)) return row.portrait;
   for (const name of listOf(row.bossPageNames)) {

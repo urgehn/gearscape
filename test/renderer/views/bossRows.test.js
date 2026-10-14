@@ -2,9 +2,11 @@
 // behind the "more" control of a row, and the switch "Full list" of a setup. The search, the
 // order and the filters of the list are read by bosses.test.js and bossSearch.test.js.
 import { describe, expect, it, vi } from 'vitest';
+import { BOSS_ICON_FILES, useBossIcons } from '../../../src/renderer/components/bossIcon.js';
 import { compactRow } from '../../../src/renderer/components/bossRow.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import bosses from '../../../src/renderer/views/bosses.js';
+import bossIcons from '../../../src/shared/data/boss-icons.json';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { resolve, sheetRules, tokens, valueIn } from '../styles.js';
 import { HOSTILE, HOSTILE_ESCAPED, NOW, bossList, count, fakeContext, setupView } from './samples.js';
@@ -176,25 +178,43 @@ describe('a compact row', () => {
     expect(count(all, '<img')).toBe(count(all, '<img class="item-icon"') + count(all, '<img class="boss-portrait-img"'));
   });
 
-  it('in the sample list, every one of the 71 bosses shows its portrait, and none a picture that moves', () => {
-    const list = bossList();
-    const markup = render({ list, setup: null });
-    const heads = list.rows.map((row) => [row, headOf(rowOf(markup, row.key))]);
+  it('in the sample list, every one of the 71 bosses shows a picture: RuneLite\'s icon, else the wiki\'s, and none that moves', () => {
+    const ICONS = 'bundle/assets/boss-icons/';
+    useBossIcons(Object.fromEntries(BOSS_ICON_FILES.map((file) => [file, `${ICONS}${file}`])));
+    try {
+      const list = bossList();
+      const markup = render({ list, setup: null });
+      const heads = list.rows.map((row) => [row, headOf(rowOf(markup, row.key))]);
+      const tile = '<div class="boss-head"><span class="boss-portrait boss-portrait-row" aria-hidden="true">';
 
-    expect(heads).toHaveLength(71);
-    expect(count(markup, '<img class="boss-portrait-img"')).toBe(71);
-    expect(count(markup, 'boss-portrait-none')).toBe(0);
-    for (const [row, head] of heads) {
-      const file = escapeHtml(encodeURIComponent(row.image.replaceAll(' ', '_')));
-      expect(head, row.key).toContain(
-        `<div class="boss-head"><span class="boss-portrait boss-portrait-row" aria-hidden="true"><img class="boss-portrait-img" src="${IMAGES}thumb/${file}/64px-${file}" data-full="${IMAGES}${file}" alt="" width="32" height="32" loading="lazy"`,
-      );
-      // The name beside it is what a screen reader reads.
-      expect(head, row.key).toContain(`<span class="boss-name">${escapeHtml(row.name)}</span>`);
+      expect(heads).toHaveLength(71);
+      // RuneLite's icon at its own size for the 64 it has, the wiki's picture for the other seven.
+      expect(count(markup, '<img class="boss-icon"')).toBe(64);
+      expect(count(markup, '<img class="boss-portrait-img"')).toBe(7);
+      expect(count(markup, 'boss-portrait-none')).toBe(0);
+      for (const [row, head] of heads) {
+        const { file: icon } = bossIcons.rows.find((entry) => entry.key === row.key);
+        if (icon === null) {
+          const file = escapeHtml(encodeURIComponent(row.image.replaceAll(' ', '_')));
+          expect(head, row.key).toContain(`${tile}<img class="boss-portrait-img" src="${IMAGES}thumb/${file}/64px-${file}" data-full="${IMAGES}${file}" alt="" width="32" height="32" loading="lazy"`);
+        } else {
+          expect(head, row.key).toContain(`${tile}<img class="boss-icon" src="${ICONS}${icon}" alt="" width="24" height="22" loading="lazy" decoding="async"><span class="boss-initials">`);
+        }
+        // One picture on the tile, and the name beside it is what a screen reader reads.
+        expect(count(head.slice(0, head.indexOf('<span class="boss-name">')), '<img'), row.key).toBe(1);
+        expect(head, row.key).toContain(`<span class="boss-name">${escapeHtml(row.name)}</span>`);
+      }
+      // No portrait the list draws is a GIF: the wiki's copies of one loop.
+      expect([...markup.matchAll(/<img class="boss-portrait-img" src="([^"]+)" data-full="([^"]+)"/g)].flatMap((match) => [match[1], match[2]]).filter((url) => /\.gif$/i.test(url))).toEqual([]);
+      expect(list.rows.find((row) => row.key === 'wintertodt').image).toBe('Wintertodt icon (mobile).png');
+      // A search shows the rows it finds as the list shows them, each with its icon.
+      const found = render({ list, setup: null }, { query: 'cox' });
+      expect(count(found, '<section class="boss-row')).toBe(2);
+      expect(found).toContain(`<img class="boss-icon" src="${ICONS}chambers_of_xeric.png"`);
+      expect(found).toContain(`<img class="boss-icon" src="${ICONS}chambers_of_xeric_challenge_mode.png"`);
+    } finally {
+      useBossIcons({});
     }
-    // No portrait the list draws is a GIF: the wiki's copies of one loop.
-    expect([...markup.matchAll(/<img class="boss-portrait-img" src="([^"]+)" data-full="([^"]+)"/g)].flatMap((match) => [match[1], match[2]]).filter((url) => /\.gif$/i.test(url))).toEqual([]);
-    expect(list.rows.find((row) => row.key === 'wintertodt').image).toBe('Wintertodt icon (mobile).png');
   });
 
   it('behind the control: the lines of the boss, every reason once and quiet, and the levels', () => {

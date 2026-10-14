@@ -307,14 +307,9 @@ describe('boss-keys', () => {
     const portraits = Object.fromEntries(bossKeys.rows.filter((row) => row.portrait !== null).map((row) => [row.key, row.portrait]));
     expect(portraits).toEqual({
       callisto: 'Callisto.png',
-      'chambers-of-xeric': 'Great Olm.png',
-      'chambers-of-xeric-challenge-mode': 'Great Olm.png',
       kraken: 'Kraken.png',
+      // The one picture of another boss: Phosani's Nightmare is The Nightmare's model in the game.
       'phosanis-nightmare': 'The Nightmare.png',
-      'theatre-of-blood': 'Verzik Vitur.png',
-      'theatre-of-blood-hard-mode': 'Verzik Vitur.png',
-      'tombs-of-amascut': "Tumeken's Warden (level-489).png",
-      'tombs-of-amascut-expert-mode': "Tumeken's Warden (level-489).png",
       venenatis: 'Venenatis.png',
       vetion: "Vet'ion.png",
       wintertodt: 'Wintertodt icon (mobile).png',
@@ -327,20 +322,19 @@ describe('boss-keys', () => {
       expect(row.names, second).toEqual([first, second]);
       expect(shownFirst(second), second).toBeNull();
     }
-    // A raid has no row of its own; its portrait is the boss of its last room as the page shows
-    // it under the raid (of the two Wardens, the first), in each of its modes.
-    for (const [raid, last, other] of [
-      ['Chambers of Xeric', 'Great Olm', 'Chambers of Xeric: Challenge Mode'],
-      ['Theatre of Blood', 'Verzik Vitur', 'Theatre of Blood: Hard Mode'],
-      ['Tombs of Amascut', "Tumeken's Warden", 'Tombs of Amascut: Expert Mode'],
+    // A raid has no row of its own on the page, which lists it by its rooms, and no portrait: the
+    // picture of the boss of one room is not the raid's. Its head shows RuneLite's icon of the
+    // raid instead (boss-icons.json), in each of its modes.
+    for (const [raid, other] of [
+      ['Chambers of Xeric', 'Chambers of Xeric: Challenge Mode'],
+      ['Theatre of Blood', 'Theatre of Blood: Hard Mode'],
+      ['Tombs of Amascut', 'Tombs of Amascut: Expert Mode'],
     ]) {
-      const rooms = pageRows.filter((row) => row.section === `List of bosses > Raids > ${raid}`);
-      expect(rooms.length, raid).toBeGreaterThan(4);
-      expect(rooms.find((row) => row.names[0] === last).image, raid).toBe(rowOf(raid).portrait);
+      expect(pageRows.filter((row) => row.section === `List of bosses > Raids > ${raid}`).length, raid).toBeGreaterThan(4);
       for (const mode of [raid, other]) {
         expect(rowOf(mode).bossPageNames, mode).toEqual([]);
-        expect(rowOf(mode).portrait, mode).toBe(rowOf(raid).portrait);
-        expect(rowOf(mode).source, mode).toContain(`${WIKI}Boss`);
+        expect(rowOf(mode).portrait, mode).toBeNull();
+        expect(rowOf(mode).source, mode).not.toContain(`${WIKI}Boss`);
       }
     }
     // The page shows the Slayer monster Cave kraken for the Kraken, and a GIF that loops for Wintertodt.
@@ -381,10 +375,9 @@ describe('boss-keys', () => {
     }
     expect(bossKeys.generatedAt).toMatch(/^\d{4}-\d\d-\d\d$/);
     // A row with a decision in it also names the pages the decision was read from: Spindel's
-    // boss-task name stands on its strategy page, and the portrait of a raid on the page Boss.
+    // boss-task name stands on its strategy page.
     expect(bossKeys.rows.filter((row) => Array.isArray(row.source)).map((row) => row.key)).toEqual([
-      'brutus', 'chambers-of-xeric', 'chambers-of-xeric-challenge-mode', 'giant-mole', 'spindel', 'theatre-of-blood', 'theatre-of-blood-hard-mode',
-      'tombs-of-amascut', 'tombs-of-amascut-expert-mode',
+      'brutus', 'giant-mole', 'spindel', 'tombs-of-amascut-expert-mode',
     ]);
     expect(rowOf('Spindel').source).toEqual([`${WIKI}Spindel`, `${WIKI}Spindel/Strategies`]);
   });
@@ -587,8 +580,7 @@ describe('boss-keys', () => {
     expect([plain.quests, expert.quests]).toEqual([['Beneath Cursed Sands'], []]);
     expect(rowOf('Tombs of Amascut').hardOverride).toBeNull();
     expect(rowOf('Tombs of Amascut: Expert Mode').hardOverride).toEqual([{ t: 'quest', quest: 'Beneath Cursed Sands', state: 'completed' }]);
-    // The page Boss after the ladder: the raid's portrait was read there.
-    expect(rowOf('Tombs of Amascut: Expert Mode').source).toEqual([`${WIKI}Tombs_of_Amascut`, `${WIKI}Guide:Bossing_Ladder`, `${WIKI}Boss`]);
+    expect(rowOf('Tombs of Amascut: Expert Mode').source).toEqual([`${WIKI}Tombs_of_Amascut`, `${WIKI}Guide:Bossing_Ladder`]);
     expect(rowOf('Tombs of Amascut: Expert Mode').bossPageNames).toEqual([]);
   });
 
