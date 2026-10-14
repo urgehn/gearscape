@@ -237,6 +237,7 @@ const TABLE_FILES = {
   itemSets: 'item-sets.json',
   slayerTaskAliases: 'slayer-task-aliases.json',
   slayerRequiredItems: 'slayer-required-items.json',
+  slayerCombatClasses: 'slayer-combat-classes.json',
 };
 
 // The curated tables under the names src/shared/data/index.js gives them.
@@ -459,6 +460,7 @@ export function contextFor(account, more = {}) {
     conditionIndex: conditionIndex(),
     classIndex: classIndex(),
     requiredIndex: requiredIndex(),
+    combatClasses: tables().slayerCombatClasses,
     weaponOrder: weaponOrder(),
     staffOrder: staffOrder(),
     sets: itemSets(),

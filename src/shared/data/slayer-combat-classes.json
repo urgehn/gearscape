@@ -1,0 +1,21 @@
+{
+  "generatedAt": "2026-10-14",
+  "rows": [
+    {
+      "category": "Aviansie",
+      "classes": ["ranged", "magic"],
+      "except": "a halberd or a salamander",
+      "page": "Slayer task/Aviansie",
+      "quote": "Their flying height means that they can only be harmed with ranged and magic, although salamanders and halberds are an exception as a direct target.",
+      "source": "https://oldschool.runescape.wiki/w/Slayer_task/Aviansie"
+    },
+    {
+      "category": "Cave Kraken",
+      "classes": ["ranged", "magic"],
+      "except": null,
+      "page": "Slayer task/Cave krakens",
+      "quote": "The Noxious Halberd can reach them, however it will deal no damage.",
+      "source": "https://oldschool.runescape.wiki/w/Slayer_task/Cave_krakens"
+    }
+  ]
+}

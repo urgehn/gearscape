@@ -67,6 +67,7 @@ const CATALOGUE = [
   'DOES_NOT_STACK RULE info',
   'TASK_ATTRIBUTE WIKI info',
   'WILDERNESS_TASK ACCOUNT warn',
+  'CLASS_CANNOT_HARM WIKI warn',
   'SLAYER_UNKNOWN_TASK RULE warn',
   'CROSSCHECK_MISMATCH RULE warn',
   'PAGE_STALE RULE info',
@@ -478,6 +479,14 @@ const SENTENCES = [
   ],
   ['TASK_ATTRIBUTE', { attr: 'undead' }, 'Every monster on this task is undead.'],
   ['WILDERNESS_TASK', { master: 'Krystilia' }, 'Krystilia assigned this task, so it must be done in the Wilderness.'],
+  ['CLASS_CANNOT_HARM', { cls: 'melee' }, 'The monsters of this task cannot be harmed with melee.'],
+  [
+    'CLASS_CANNOT_HARM',
+    { cls: 'melee', except: 'a halberd or a salamander' },
+    'The monsters of this task cannot be harmed with melee, except with a halberd or a salamander.',
+  ],
+  ['CLASS_CANNOT_HARM', { cls: 'ranged' }, 'The monsters of this task cannot be harmed with ranged attacks.'],
+  ['CLASS_CANNOT_HARM', { cls: 'magic' }, 'The monsters of this task cannot be harmed with magic.'],
   [
     'SLAYER_UNKNOWN_TASK',
     { name: 'Frost nagua' },
@@ -645,8 +654,8 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    expect(codes).toHaveLength(92);
-    expect(new Set(codes).size).toBe(92);
+    expect(codes).toHaveLength(93);
+    expect(new Set(codes).size).toBe(93);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 
@@ -671,6 +680,7 @@ describe('reasons: the catalogue', () => {
       FILL_STAT: ['other', 'lists', 'cls', 'a', 's', 't', 'metric', 'value', 'noList'],
       KEEP_EMPTY: ['weapon'],
       VARIANT_DEFAULT: ['weapon'],
+      CLASS_CANNOT_HARM: ['except'],
       ON_TASK: ['mode'],
       ON_TASK_UNKNOWN: ['mode'],
       MISSING_REQUIRED: ['unless', 'all', 'held'],

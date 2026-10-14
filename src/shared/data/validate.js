@@ -836,6 +836,48 @@ const TASK_PAGE_PREFIX = 'Slayer task/';
 // every boss: neither is a category a task leads to.
 const BOSS_TASK_KEYS = ['boss', 'bosses'];
 
+// table: slayer-combat-classes.json, { generatedAt, rows: [{ category, classes, except, page,
+// quote, source }] }: the combat classes the monsters of a category can be harmed with, where
+// that is not all three, as the task page says it (`quote`); `except` names what the page
+// excepts ("a halberd or a salamander"), or is null. categories: the cleaned Slayer categories
+// of the monster data, or null (then nothing is checked against them). complete: the list is
+// whole, so a category it lacks is a problem. The quote is held against the page by
+// scripts/data/validate-slayer.mjs, which has the pages.
+export function validateSlayerCombatClasses(table, { categories = null, complete = false } = {}) {
+  if (!isObject(table)) return [NOT_A_TABLE];
+  const problems = dateProblems(table);
+  if (!Array.isArray(table.rows)) return [...problems, 'rows must be a list'];
+
+  const known = Array.isArray(categories) ? new Map(categories.filter(isText).map((category) => [taskKey(category), category])) : null;
+  const seen = new Set();
+  table.rows.forEach((row, at) => {
+    if (!isObject(row) || !isText(row.category)) {
+      problems.push(`row at position ${at + 1}: needs a category`);
+      return;
+    }
+    const say = (problem) => problems.push(`row ${at + 1}: ${problem}`);
+    const key = taskKey(row.category);
+    if (BOSS_TASK_KEYS.includes(key)) say(`"${row.category}" is no category a task leads to`);
+    else if (known !== null && !known.has(key) && complete) say(`the monster data has no category "${row.category}"`);
+    else if (known !== null && known.has(key) && known.get(key) !== row.category) say(`the monster data spells the category "${known.get(key)}"`);
+    if (seen.has(key)) say(`the category "${row.category}" stands twice`);
+    seen.add(key);
+
+    // Some of the three classes, each once: a row that names all three says nothing.
+    const { classes } = row;
+    const sound = Array.isArray(classes) && classes.length > 0 && classes.length < COMBAT_CLASSES.length
+      && classes.every((cls) => COMBAT_CLASSES.includes(cls)) && new Set(classes).size === classes.length;
+    if (!sound) say('classes must be one or two of melee, ranged and magic, each once');
+    if (row.except !== null && !isText(row.except)) say('except must be words or null');
+    if (!isText(row.page) || !row.page.startsWith(TASK_PAGE_PREFIX) || row.page.length === TASK_PAGE_PREFIX.length) {
+      say(`the page must be a page under "${TASK_PAGE_PREFIX}"`);
+    }
+    if (!isText(row.quote)) say('the quote must be a sentence of the page');
+    if (!isSource(row.source)) say(NO_SOURCE);
+  });
+  return problems;
+}
+
 // table: { generatedAt, categories: [{ task, category, basis, source }], pages: [{ category,
 // page, source }] } (amendment 11.2). A category row leads a task name, written as taskKey()
 // gives it, to the wiki category of its monsters; a page row leads a category to its page

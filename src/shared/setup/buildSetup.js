@@ -28,6 +28,7 @@ import { fillCandidates, selectSlots } from './select.js';
 import { ammoKindOf, weaponFacts } from './weapons.js';
 
 const MODES = ['bank', 'recommended'];
+const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
 // The codes that say why a slot holds what it holds. A slot has exactly one of them.
 const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY'];
 // A sentence that tells the user what they have or lack, which a synced bank cannot know.
@@ -58,17 +59,35 @@ function requirementsOf(ctx, call) {
 // The variant the account chose for the activity, when it stored one.
 const storedChoice = (account, activity) => own(account?.manual?.variantChoice, activity?.id);
 
+// The row of slayer-combat-classes.json for the monsters of an activity: the combat classes
+// they can be harmed with, where that is not all three. null for an activity no row names.
+function harmOf(ctx, activity) {
+  const carried = listOf(activity?.categories).filter(isText).map((category) => category.toLowerCase());
+  return listOf(ctx?.combatClasses?.rows).find((row) => isText(row?.category) && carried.includes(row.category.toLowerCase())) ?? null;
+}
+
+// The combat class of a general table that cannot harm the monsters of the activity, or null.
+// Only a general table is judged: one written for every task (amendment 11.3). A table of the
+// wiki's own for the monsters was written knowing what harms them.
+function harmlessClass(ctx, variant, activity) {
+  if (variant?.source !== GENERIC_SOURCE || !COMBAT_CLASSES.includes(variant.combatClass)) return null;
+  const harm = harmOf(ctx, activity);
+  return harm !== null && !listOf(harm.classes).includes(variant.combatClass) ? variant.combatClass : null;
+}
+
 // What the task says about a table, read from its labels (amendment 11.6): the tab label and
 // the style, whole words, in any case. → { forced, avoid, preferred }, as orderVariants() reads them.
 //   The general Wilderness table is written for one kind of task. On a task that must be done
 //   in the Wilderness it is the table to show (forced); on any other it is the last to show
 //   (avoid). A table of the wiki's own that names the Wilderness is written for a fight there
 //   and is never avoided.
+//   A general table of a combat class the monsters cannot be harmed with is avoided as well
+//   (slayer-combat-classes.json: melee on an Aviansies task).
 //   A table is preferred when its label holds a word of the task's location. A table that
 //   names the Wilderness is preferred for the Wilderness alone: on a task that must be done
 //   there, or whose location names it. No other word of a place prefers it: the "Slayer" of
 //   the Slayer Tower is also a word of the wiki's "Wilderness slayer cave" table.
-function taskFlags(variant, call) {
+function taskFlags(ctx, variant, call) {
   const labels = [variant.tabLabel, variant.style];
   const forWilderness = hasWord(WILDERNESS_WORDS, labels);
   const general = variant.source === GENERIC_SOURCE && forWilderness;
@@ -77,7 +96,7 @@ function taskFlags(variant, call) {
   const wilderness = call?.wilderness === true;
   return {
     forced: general && wilderness,
-    avoid: general && !wilderness,
+    avoid: (general && !wilderness) || harmlessClass(ctx, variant, call?.activity) !== null,
     preferred: forWilderness ? wilderness || hasWord(WILDERNESS_WORDS, [place]) : hasWord(placeWords, labels),
   };
 }
@@ -113,7 +132,7 @@ export function summariseVariants(ctx, call) {
       source: variant.source === GENERIC_SOURCE ? GENERIC_SOURCE : 'wiki',
       special: variant.special === true,
       partial: variant.kind === 'table' && isPartialTable(Object.keys(variant.gear?.slots ?? {})),
-      ...taskFlags(variant, call),
+      ...taskFlags(ctx, variant, call),
       requires: requirementsOf(ctx, forVariant).map(({ text, status }) => ({ text, status })),
       missingRequired: required.missing,
       coverage: null,
@@ -279,6 +298,8 @@ function requiredNotes(required, selection) {
 //     be said: the wiki has a table of its own for the task one click away (the entry's
 //     `ownTable`), or the unknown task is shown without its name;
 //   that the task must be done in the Wilderness (WILDERNESS_TASK);
+//   that the monsters cannot be harmed with the combat class of the table, where it is a general
+//     table (CLASS_CANNOT_HARM);
 //   the one attribute every monster of the task is known to carry (TASK_ATTRIBUTE). It is said
 //     of a task, whose monsters are a whole category; a boss's page is about the boss.
 // Elemental weakness is never stated: it differs between the monsters of most categories.
@@ -291,6 +312,11 @@ function taskNotes(ctx, call) {
     notes.push(reason('VARIANT_GENERIC', { task: activity.title }));
   }
   if (call.wilderness === true && isText(call.task?.master)) notes.push(reason('WILDERNESS_TASK', { master: call.task.master }));
+  const harmless = harmlessClass(ctx, variant, activity);
+  if (harmless !== null) {
+    const { except } = harmOf(ctx, activity);
+    notes.push(reason('CLASS_CANNOT_HARM', { cls: harmless, ...(isText(except) ? { except } : {}) }));
+  }
   const attribute = activity.kind === 'slayerTask' ? sharedAttribute(ctx.monstersOf(activity)) : null;
   if (attribute !== null && Object.hasOwn(ATTRIBUTE_WORDS, attribute)) notes.push(reason('TASK_ATTRIBUTE', { attr: ATTRIBUTE_WORDS[attribute] }));
   return notes;

@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkedOn,
+  combatClassProblems,
   nameReport,
   readSlayerTables,
   requiredData,
@@ -53,7 +54,8 @@ describe('validate-slayer', () => {
   it('reads the tables from their files, as the app holds them', () => {
     const read = readSlayerTables();
 
-    expect(Object.keys(read)).toEqual(['slayerTaskAliases', 'bossKeys', 'slayerRequiredItems']);
+    expect(Object.keys(read)).toEqual(['slayerTaskAliases', 'bossKeys', 'slayerRequiredItems', 'slayerCombatClasses']);
+    expect(read.slayerCombatClasses).toEqual(tables.slayerCombatClasses);
     expect(read.slayerTaskAliases).toEqual(tables.slayerTaskAliases);
     expect(read.bossKeys).toEqual(tables.bossKeys);
     expect(read.slayerRequiredItems).toEqual(tables.slayerRequiredItems);
@@ -122,6 +124,27 @@ describe('validate-slayer', () => {
     expect(slayerProblems(doctored, data())).toEqual(['slayer-task-aliases.json: task "sand crabs": the monster data has no category "Sand Crabs"']);
     // Over a slice of the data a category it lacks is no problem.
     expect(slayerProblems(doctored, data(), { complete: false })).toEqual([]);
+  });
+
+  it('holds the table of combat classes against the data and its quotes against the task pages', () => {
+    const read = readSlayerTables();
+    const doctored = { ...read, slayerCombatClasses: { ...read.slayerCombatClasses, rows: [{ ...read.slayerCombatClasses.rows[0], classes: ['melee', 'ranged', 'magic'] }] } };
+    expect(slayerProblems(doctored, data())).toEqual(['slayer-combat-classes.json: row 1: classes must be one or two of melee, ranged and magic, each once']);
+
+    // Made-up pages that say what the rows quote, in the wiki's markup and with other spaces.
+    const pages = new Map([
+      [
+        'Slayer task/Aviansie',
+        '{{Infobox Slayer|name=Aviansie}}\nTheir flying height means that they can only be harmed with [[ranged]] and [[magic]], although\n'
+          + '[[salamander]]s and [[halberd]]s are an exception as a direct target.',
+      ],
+      ['Slayer task/Cave krakens', 'The [[Noxious Halberd]] can reach them, however it will   deal no damage.'],
+    ]);
+    expect(combatClassProblems(read.slayerCombatClasses, pages)).toEqual([]);
+    const other = new Map([...pages, ['Slayer task/Cave krakens', 'They are fought with Magic.']]);
+    expect(combatClassProblems(read.slayerCombatClasses, other)).toEqual(['slayer-combat-classes.json: row 2: the page "Slayer task/Cave krakens" does not hold the quote']);
+    const missing = new Map([...pages].filter(([title]) => title !== 'Slayer task/Aviansie'));
+    expect(combatClassProblems(read.slayerCombatClasses, missing)).toEqual(['slayer-combat-classes.json: row 1: the page "Slayer task/Aviansie" is not saved']);
   });
 });
 

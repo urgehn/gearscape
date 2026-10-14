@@ -348,6 +348,14 @@ Only what is new or changed. Everything else is section 5 of the 2a plan as its 
 //   13 Barronite mace                                                           targetAttribute golem
 //   14 Gadderhammer                                                             targetAttribute shade
 
+// slayer-combat-classes.json (section 11, finding 1)
+// { generatedAt, rows: [{ category, classes: ['melee'|'ranged'|'magic'] (one or two, each once),
+//                         except: string|null, page: 'Slayer task/…', quote: string, source }] }
+// Aviansie and Cave Kraken, each ranged and magic. validateSlayerCombatClasses(table, { categories,
+// complete }) of validate.js checks the shape and the category (messages 'row N: …');
+// combatClassProblems(table, pages) of validate-slayer.mjs holds each quote against its page.
+// tables (data/index.js) gains slayerCombatClasses; readSlayerTables() reads it too.
+
 // variant-rules.json — specialWords gains 'totems', 'phase', 'ranged switches', 'stat draining' (D22).
 // boss-keys.json — slayerTaskName may stand on a row whose own name is not the task's (Spindel: 'Venenatis').
 ```
@@ -484,7 +492,7 @@ export async function fetch3a({ root, yes, fetchImpl = fetch, log = console.log 
 
 ### 5.3 Reasons
 
-The sentences below are new or changed (Q2). Everything else is 2a 5.3. The catalogue has 90 codes after task 8 and 92 after task 9.
+The sentences below are new or changed (Q2). Everything else is 2a 5.3. The catalogue has 90 codes after task 8 and 92 after task 9; 93 after the fixes of section 11 (`CLASS_CANNOT_HARM`).
 
 | Code | Required | Optional | Provenance, severity | Sentence |
 | --- | --- | --- | --- | --- |
@@ -495,6 +503,7 @@ The sentences below are new or changed (Q2). Everything else is 2a 5.3. The cata
 | `INV_CLASS_FOUND` (new) | chosen, clsText, have | | ACCOUNT, info | "{chosen} is the best {clsText} found in your synced bank ({have})." `clsText` is the class's noun, `have` a count shown with `formatNumber`. |
 | `INV_CLASS_NONE` (new) | clsText | | ACCOUNT, warn | "No {clsText} was found in your synced bank." `clsText` is the class's noun. |
 | `SLAYER_TASK_CHANGED` | task | amount | ACCOUNT, info | With an amount as before: "New Slayer task: {amount} {task}." Without: "New Slayer task: {task}." |
+| `CLASS_CANNOT_HARM` (new, section 11) | cls | except | WIKI, warn | `melee`: "The monsters of this task cannot be harmed with melee." `ranged`: "… with ranged attacks." `magic`: "… with magic." With `except`: ", except with {except}" before the full stop. |
 
 Read as they will stand on screen:
 
@@ -902,6 +911,7 @@ export function againstOf(row, { activity, monster = null, conditional = false }
 // - The reasons of a row are plain objects; summaries, blockers and notes hold the same objects.
 
 // SetupContext gains   requiredIndex: RequiredIndex|null
+//                      combatClasses: slayer-combat-classes.json|null   (section 11; null without it)
 // SetupCall gains
 //   task: { name, tier: 'T1'|'T2'|'T3'|'T4'|'boss', master: string|null, location: string|null,
 //           unknownName: string|null } | null      the account's current task, when the activity is shown for it
@@ -1034,7 +1044,7 @@ export function checkChecklist(checklist, ctx, call) // → [string]
 // (place: a slot, "blockers" or "notes"); the blocker of an inventory row and of the two-way row is
 // held there already, under the rule numbers 15 and 19. buildReadiness() reads
 // VariantSummary.missingRequired of the variant it judges gear by.
-// notes, in this order: VARIANT_GENERIC or SLAYER_UNKNOWN_TASK; WILDERNESS_TASK; TASK_ATTRIBUTE; the
+// notes, in this order: VARIANT_GENERIC or SLAYER_UNKNOWN_TASK; WILDERNESS_TASK; CLASS_CANNOT_HARM; TASK_ATTRIBUTE; the
 //   REQUIRED_NOTEs the table of task 8 shows, in table order; then the order of stage 2a
 //   (VARIANT_REQUIRES…, ON_TASK or ON_TASK_UNKNOWN, WEAR_NOT_CHECKED, MULTI_STYLE, LABEL_MISMATCH,
 //   DOES_NOT_STACK, BANK_AGE, BANK_UNKNOWN, CROSSCHECK_MISMATCH, PAGE_STALE).
@@ -1045,6 +1055,9 @@ export function checkChecklist(checklist, ctx, call) // → [string]
 //   SetupResult: …, inventories, required, checklist, blockers, notes.
 // - forced and avoid stand only on a variant with source 'wikiGeneric' whose tab label or style names
 //   "wilderness" (whole word, any case): forced with call.wilderness true, avoid without.
+//   Section 11: avoid also stands on a variant with source 'wikiGeneric' whose combatClass is one the
+//   row of ctx.combatClasses for a category of call.activity does not name (melee on an Aviansies
+//   task); that setup's notes hold CLASS_CANNOT_HARM { cls, except? } after WILDERNESS_TASK.
 // - preferred: a variant that names the Wilderness is preferred for the Wilderness alone, with
 //   call.wilderness true or a call.task.location that names it. Any other variant is preferred when
 //   its tab label or style holds a word of five or more letters of call.task.location. (Rule 4 of
@@ -2712,3 +2725,6 @@ The built stage was reviewed (4 blockers and majors, 10 minors), and the user ru
 **Rulings.**
 - **Q1, approved.** `node scripts/data/fetch-3a.mjs --saved E:\Koding\gearscape-saved-2a --yes` was run once and sent exactly its two requests: the 32 titles (227,765 bytes, every title with a page, none normalised or redirected) and the `infobox_monster` bucket with `attribute` (3,275 rows, 943 with attributes, 675,416 bytes). Rule 10 of task 3 is done: rows 3 and 8 to 14 quote each item page and are `validated: true` (`validate-curated.mjs`: 0 problems); rows 8 to 14 carry `effect.any` with only figures every page of the row gives. The Purging staff left row 10: its page states no bonus that only demons feel (the highest magic attack of any weapon, and a bonus to demonbane spells), so the row would have passed it over on every other task. Row 12's rule now says what its pages say ("A rat bone weapon can only be used against rats."). Artio carries the boss-task name "Callisto" and Calvar'ion "Vet'ion", read on their own pages ("Killing Artio counts as a Callisto alternative for a slayer Boss task"). `loadSaved().itemPages` keys a page also under every title the wiki normalised or redirected to it. The dataset seed of the dry run and the smoke profile reads the bucket rows with attributes once they are saved: on them 29 categories share an attribute (14 on the calculator's file; amendment §11.3, §20.1).
 - **Q2, approved.** The wordings of 5.3 stay. Until a monster-type row of the condition table is validated, Recommended mode shows no line of its `targetAttribute` condition (`recommended.js`; today every such row is validated, a doctored table proves the rule).
+
+**Blockers and majors.**
+- **1. Aviansies and Cave krakens opened on the general "Melee" table** (with the mid bank: "Melee", 10 of 11 slots, an Abyssal whip). Fixed: the curated table `slayer-combat-classes.json` names the classes the monsters can be harmed with, each row with a quote of its saved task page (Aviansie: ranged and magic, a halberd or a salamander excepted; Cave Kraken: ranged and magic). A general table of another class is avoided like the Wilderness table off a Wilderness task, and says why with the new sentence `CLASS_CANNOT_HARM`. *Not as proposed:* the finding gave Cave Kraken "magic" alone, but its page says the monsters "take reduced damage from ranged attacks", which is damage; "cannot be harmed with ranged attacks" would be false, so ranged tables are not avoided there (see "What stage 3a leaves open"). With the mid bank both tasks now open on "Ranged".

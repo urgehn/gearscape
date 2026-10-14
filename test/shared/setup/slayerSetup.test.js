@@ -509,6 +509,52 @@ describe('slayer setup', () => {
     expect(setupOf(ofBank('mid'), hydra, 'Ranged', { onTask: false }).slots.feet.reason).toEqual(required(HEAT));
   });
 
+  it('slayer setup: a general table of a combat class that cannot harm the monsters is shown last, and says so', () => {
+    // slayer-combat-classes.json: Aviansies can only be harmed with ranged and magic, a halberd
+    // or a salamander excepted (Slayer task/Aviansie); a Cave kraken takes no damage in melee,
+    // not even from the Noxious halberd that reaches it (Slayer task/Cave krakens).
+    const aviansies = task('Aviansie');
+    const call = taskCall(aviansies, aviansies.variants[0]);
+    const summaries = summariseVariants(ofBank('mid'), call);
+    const flags = Object.fromEntries(summaries.map((summary) => [summary.label, [summary.avoid, summary.special]]));
+    // The two melee tables stand where a special-purpose table stands, as the Wilderness table
+    // does on a task that is not done there.
+    expect(flags).toEqual({
+      Melee: [true, false],
+      'Melee (Hallowfell)': [true, false],
+      'Magic (Barrage)': [false, false],
+      Ranged: [false, false],
+      'Ranged (Wilderness Slayer)': [true, false],
+    });
+    // The mid bank fills the "Melee" table best (10 of 11 slots); it is no longer the one shown first.
+    const melee = summaries.find((summary) => summary.label === 'Melee');
+    expect(melee.coverage).toBeGreaterThan(Math.max(...summaries.filter((summary) => !summary.avoid).map((summary) => summary.coverage)));
+    expect(summaries.find((summary) => summary.isDefault).label).not.toMatch(/^Melee/);
+    // The table says why, after what says that it is the general setup; the others say nothing of it.
+    const cannot = 'The monsters of this task cannot be harmed with melee, except with a halberd or a salamander.';
+    const meleeSetup = setupOf(ofBank('mid'), aviansies, 'Melee');
+    expect(said(meleeSetup.notes).slice(0, 2)).toEqual(["The wiki has no gear table for Aviansie. This is the wiki's general Slayer setup.", cannot]);
+    expect(said(setupOf(ofBank('mid'), aviansies, 'Melee', { mode: 'recommended' }).notes)).toContain(cannot);
+    expect(said(setupOf(ofBank('mid'), aviansies, 'Ranged').notes)).not.toContain(cannot);
+    expect(codes(setupOf(ofBank('mid'), aviansies, 'Magic (Barrage)').notes)).not.toContain('CLASS_CANNOT_HARM');
+    // No "fits your synced bank best" for a table that is avoided either: it is not shown first.
+    expect(meleeSetup.variantReason).toBeNull();
+
+    // A Cave kraken: the melee tables, and nothing else, for the same reason, with no exception.
+    const krakens = task('Cave Kraken');
+    const avoided = summariseVariants(ofBank('mid'), taskCall(krakens, krakens.variants[0])).filter((summary) => summary.avoid).map((summary) => summary.label);
+    expect(avoided).toEqual(['Melee', 'Melee (Hallowfell)', 'Ranged (Wilderness Slayer)']);
+    expect(said(setupOf(ofBank('mid'), krakens, 'Melee (Hallowfell)').notes)).toContain('The monsters of this task cannot be harmed with melee.');
+
+    // Every other task leaves the melee tables where they are, and a task the table does not
+    // name says nothing of it.
+    const trolls = summariseVariants(ofBank('mid'), taskCall(task('Banshees'), task('Banshees').variants[0]));
+    expect(trolls.filter((summary) => summary.avoid).map((summary) => summary.label)).toEqual(['Ranged (Wilderness Slayer)']);
+    // Without the table nothing is avoided for it.
+    const bare = contextFor(accountWith({ bank: bank('mid') }), { combatClasses: null });
+    expect(summariseVariants(bare, call).filter((summary) => summary.avoid).map((summary) => summary.label)).toEqual(['Ranged (Wilderness Slayer)']);
+  });
+
   it("slayer setup: on Krystilia's task a Wilderness sceptre may fill the weapon slot", () => {
     const ACCURSED_SCEPTRE = 27665;
     const ACCURSED_SCEPTRE_UNCHARGED = 27662;

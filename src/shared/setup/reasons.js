@@ -63,6 +63,8 @@ const NO_WEAPON_LIST = 'The wiki lists no weapon for this setup.';
 const unlisted = (params) => (params.noList === true ? NO_WEAPON_LIST : NOT_ON_LIST);
 const NONE_FOUND = 'None was found in your synced bank.';
 const ON_SPECIAL_LIST = "On the wiki's special-attack list for this setup.";
+// A combat class as a sentence says what cannot harm a monster.
+const HARM_WORDS = { melee: 'melee', ranged: 'ranged attacks', magic: 'magic' };
 
 // What a row of the required-items table asks for (amendment 11.5), as the two reasons about
 // it word it. `strength` chooses "needed" or "recommended". `anyOf` holds the names of the
@@ -229,6 +231,12 @@ const CATALOGUE = {
   DOES_NOT_STACK: ['RULE', 'info', 'a b', '', '{a} and {b} do not stack. Only one of the two bonuses applies.'],
   TASK_ATTRIBUTE: ['WIKI', 'info', 'attr', '', 'Every monster on this task is {attr}.'],
   WILDERNESS_TASK: ['ACCOUNT', 'warn', 'master', '', '{master} assigned this task, so it must be done in the Wilderness.'],
+  // A general table of a combat class the monsters of the task cannot be harmed with
+  // (slayer-combat-classes.json). `except` names what the task page excepts.
+  CLASS_CANNOT_HARM: ['WIKI', 'warn', 'cls', 'except', by('cls', Object.fromEntries(Object.entries(HARM_WORDS).map(([cls, words]) => [
+    cls,
+    (params) => `The monsters of this task cannot be harmed with ${words}${has(params.except) ? ', except with {except}' : ''}.`,
+  ])))],
   SLAYER_UNKNOWN_TASK: ['RULE', 'warn', 'name', '',
     "GearScape has no data for the task \u201c{name}\u201d. This is the wiki's general Slayer setup."],
   CROSSCHECK_MISMATCH: ['RULE', 'warn', '', '',

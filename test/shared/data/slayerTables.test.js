@@ -7,7 +7,7 @@
 // whole saved wiki data.
 import { describe, expect, it } from 'vitest';
 import { tables } from '../../../src/shared/data/index.js';
-import { validateSlayerAliases, validateSlayerRequired } from '../../../src/shared/data/validate.js';
+import { validateSlayerAliases, validateSlayerCombatClasses, validateSlayerRequired } from '../../../src/shared/data/validate.js';
 import { buildRequiredIndex } from '../../../src/shared/setup/required.js';
 import { taskKey } from '../../../src/shared/slayer/taskName.js';
 import { categories, classIndex, conditionIndex, equipment, index, monsterRows, questNames, taskList, taskNames } from '../setup/data.js';
@@ -723,5 +723,55 @@ describe('required items', () => {
       `${WIKI}Lava_dragon/Strategies`,
       `${WIKI}Frost_dragon/Strategies`,
     ]);
+  });
+});
+
+describe('combat classes', () => {
+  const { slayerCombatClasses } = tables;
+  const classRow = (change = {}) => ({
+    category: 'Aviansie',
+    classes: ['ranged', 'magic'],
+    except: null,
+    page: 'Slayer task/Aviansie',
+    quote: 'They can only be harmed with ranged and magic.',
+    source: `${WIKI}Slayer_task/Aviansie`,
+    ...change,
+  });
+  const withRows = (...rows) => ({ generatedAt: '2026-10-14', rows });
+  const checkClasses = (table, more = {}) => validateSlayerCombatClasses(table, { categories: categories(), complete: true, ...more });
+
+  it('combat classes: two categories, each with the classes its task page says harm the monsters', () => {
+    // Slayer task/Aviansie: "Their flying height means that they can only be harmed with ranged
+    // and magic, although salamanders and halberds are an exception as a direct target."
+    // Slayer task/Cave krakens: "The Noxious Halberd can reach them, however it will deal no
+    // damage." They take reduced damage from ranged attacks, which is damage.
+    expect(slayerCombatClasses.rows.map(({ category, classes, except, page }) => [category, classes, except, page])).toEqual([
+      ['Aviansie', ['ranged', 'magic'], 'a halberd or a salamander', 'Slayer task/Aviansie'],
+      ['Cave Kraken', ['ranged', 'magic'], null, 'Slayer task/Cave krakens'],
+    ]);
+    expect(checkClasses(slayerCombatClasses)).toEqual([]);
+    expect(validateSlayerCombatClasses(slayerCombatClasses, { categories: null })).toEqual([]);
+    expect(slayerCombatClasses.generatedAt).toMatch(/^\d{4}-\d\d-\d\d$/);
+  });
+
+  it('combat classes: a row that names what no category is, or no class, is reported', () => {
+    expect(checkClasses(withRows(classRow()))).toEqual([]);
+    expect(checkClasses(withRows(classRow({ category: 'Aviansies' })))).toEqual(['row 1: the monster data has no category "Aviansies"']);
+    expect(checkClasses(withRows(classRow({ category: 'Aviansies' })), { complete: false })).toEqual([]);
+    expect(checkClasses(withRows(classRow({ category: 'aviansie' })))).toEqual(['row 1: the monster data spells the category "Aviansie"']);
+    expect(checkClasses(withRows(classRow({ category: 'Bosses' })))).toEqual(['row 1: "Bosses" is no category a task leads to']);
+    expect(checkClasses(withRows(classRow({ category: '' })))).toEqual(['row at position 1: needs a category']);
+    expect(checkClasses(withRows(classRow(), classRow()))).toEqual(['row 2: the category "Aviansie" stands twice']);
+    // Classes: some of the three, each once, and not all of them: a row that names all three says nothing.
+    for (const classes of [[], ['melee', 'ranged', 'magic'], ['ranged', 'ranged'], ['range'], 'magic']) {
+      expect(checkClasses(withRows(classRow({ classes }))), JSON.stringify(classes)).toEqual(['row 1: classes must be one or two of melee, ranged and magic, each once']);
+    }
+    expect(checkClasses(withRows(classRow({ except: '' })))).toEqual(['row 1: except must be words or null']);
+    expect(checkClasses(withRows(classRow({ page: 'Aviansie' })))).toEqual(['row 1: the page must be a page under "Slayer task/"']);
+    expect(checkClasses(withRows(classRow({ quote: ' ' })))).toEqual(['row 1: the quote must be a sentence of the page']);
+    expect(checkClasses(withRows(classRow({ source: 'https://example.com/' })))).toEqual(['row 1: the source is not a page of oldschool.runescape.wiki']);
+    expect(checkClasses({ rows: [] })).toEqual(['generatedAt is not a date (YYYY-MM-DD)']);
+    expect(checkClasses({ generatedAt: '2026-10-14' })).toEqual(['rows must be a list']);
+    expect(checkClasses(null)).toEqual(['the table is not an object']);
   });
 });

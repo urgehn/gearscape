@@ -569,7 +569,9 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   //     bosses: Map<bossKey, BossStage>, stages: Map<string, TaskStage>, rows, list, setups }
   async function buildAccount({ account, shared }) {
     const { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, weaponOrder, monsters } = shared;
-    const ctx = createSetupContext({ account, index, groups, conditionIndex, classIndex, requiredIndex, weaponOrder, staffOrder, sets, prices: null, monsters });
+    // With what the monsters of a category can be harmed, where that is not everything.
+    const combatClasses = curated.slayerCombatClasses ?? null;
+    const ctx = createSetupContext({ account, index, groups, conditionIndex, classIndex, requiredIndex, combatClasses, weaponOrder, staffOrder, sets, prices: null, monsters });
     // Reading the task builds its entry of the Slayer catalogue, where that was not asked for yet.
     await yieldImpl();
     return {

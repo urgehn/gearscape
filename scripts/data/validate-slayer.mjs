@@ -37,7 +37,7 @@ import { fileURLToPath } from 'node:url';
 import { buildCatalogue } from '../../src/shared/bosses/catalogue.js';
 import { mergeAttributes, normaliseMonsterRows } from '../../src/shared/bosses/monsters.js';
 import { wikiTables } from '../../src/shared/bosses/wikiTable.js';
-import { validateSlayerAliases, validateSlayerRequired } from '../../src/shared/data/validate.js';
+import { validateSlayerAliases, validateSlayerCombatClasses, validateSlayerRequired } from '../../src/shared/data/validate.js';
 import { resolveGroups } from '../../src/shared/items/wikiIndex.js';
 import { buildConditionIndex } from '../../src/shared/setup/conditions.js';
 import { buildClassIndex } from '../../src/shared/setup/inventory.js';
@@ -56,6 +56,7 @@ const FILES = {
   slayerTaskAliases: 'slayer-task-aliases.json',
   bossKeys: 'boss-keys.json',
   slayerRequiredItems: 'slayer-required-items.json',
+  slayerCombatClasses: 'slayer-combat-classes.json',
 };
 // The two lists of task names, as the count lines call them.
 const LISTS = [['runelite', 'RuneLite'], ['exporter', 'exporter']];
@@ -68,8 +69,8 @@ const TRUSTED_BY = { item: 'Earmuffs', link: 'Banshee' };
 // The templates the table names an item with; `pic` is the item it is pictured by.
 const ITEM_TEMPLATES = ['plinkt', 'plinkp'];
 
-// → { slayerTaskAliases, bossKeys, slayerRequiredItems }: the Slayer tables and the boss table a
-// task name is read with, as a script gets them: read from their files.
+// → { slayerTaskAliases, bossKeys, slayerRequiredItems, slayerCombatClasses }: the Slayer tables
+// and the boss table a task name is read with, as a script gets them: read from their files.
 export function readSlayerTables(dir = DATA_DIR) {
   return Object.fromEntries(
     Object.entries(FILES).map(([name, file]) => [name, JSON.parse(readFileSync(path.join(dir, file), 'utf8'))]),
@@ -134,8 +135,9 @@ export function nameReport(tables, { categories, taskNames }) {
   return { lines: [...needing.values()].map((entry) => `${entry.name} → ${entry.to}${entry.in.join(', ')})`), counts };
 }
 
-// → every problem of the alias table, each with the file it is in; requiredProblems() and
-// requiredReport() have those of the table of required items.
+// → every problem of the alias table and of the table of combat classes, each with the file it
+// is in; requiredProblems() and requiredReport() have those of the table of required items, and
+// combatClassProblems() holds the quotes of the combat classes against the pages.
 // complete says whether the categories and the task pages are whole, so that a name one of
 // them lacks is a problem; a slice of the data lacks some.
 export function slayerProblems(tables, { categories, taskPageTitles, taskNames }, { complete = true } = {}) {
@@ -147,8 +149,22 @@ export function slayerProblems(tables, { categories, taskPageTitles, taskNames }
       bossTaskNames: bossTaskNames(tables.bossKeys),
       complete,
     }),
+    slayerCombatClasses: validateSlayerCombatClasses(tables.slayerCombatClasses, { categories, complete }),
   };
   return Object.entries(found).flatMap(([name, problems]) => problems.map((problem) => `${FILES[name]}: ${problem}`));
+}
+
+// table: slayer-combat-classes.json. pages: Map<title, wikitext> of the saved task pages.
+// → [string]: a row whose page is not saved, or does not hold its quote as plain text (case and
+// spaces ignored), each with the file it is in.
+export function combatClassProblems(table, pages) {
+  const key = (text) => text.toLowerCase().replace(/\s+/g, '');
+  return listOf(table?.rows).flatMap((row, at) => {
+    const text = pages.get(row?.page);
+    const where = `${FILES.slayerCombatClasses}: row ${at + 1}: `;
+    if (typeof text !== 'string') return [`${where}the page "${row?.page}" is not saved`];
+    return key(plainText(text)).includes(key(String(row.quote ?? ''))) ? [] : [`${where}the page "${row.page}" does not hold the quote`];
+  });
 }
 
 // The monster rows of the saved data with their attributes, as the loader of the monsters
@@ -450,7 +466,11 @@ function main(argv) {
   if (report.needsPerson.length > 0) console.log('needs a person:');
   for (const line of report.needsPerson) console.log(`  ${line}`);
 
-  const problems = [...slayerProblems(tables, data), ...tiers.problems, ...requiredProblems(curated, required), ...report.problems];
+  const taskTexts = new Map([...saved.pages, ...saved.taskPages].map(([title, page]) => [title, page.content]));
+  const problems = [
+    ...slayerProblems(tables, data), ...combatClassProblems(tables.slayerCombatClasses, taskTexts),
+    ...tiers.problems, ...requiredProblems(curated, required), ...report.problems,
+  ];
   for (const problem of problems) console.log(problem);
   console.log(`${problems.length} problems`);
   if (problems.length > 0) process.exitCode = 1;
