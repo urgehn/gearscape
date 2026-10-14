@@ -16,8 +16,9 @@ import { reasonLine, reasonText } from './reasonLine.js';
 const NO_ITEM_NAMES = 'Item names are not downloaded yet, so this inventory is shown as the wiki writes it.';
 
 // status: [class, what the mark says to someone who does not see it, the mark]. The classes
-// are written out in full: the stylesheet check looks for each name in the source.
-const STATUSES = {
+// are written out in full: the stylesheet check looks for each name in the source. The
+// inventory panel of the setup doll (invPanel.js) marks its cells with the same.
+export const STATUSES = {
   owned: ['inv-owned', 'found', raw('&#10003;')],
   partial: ['inv-partial', 'partly found', raw('&#189;')],
   otherDose: ['inv-other-dose', 'other dose', raw('&#8776;')],
@@ -37,8 +38,8 @@ const counts = (have, need) => `${formatNumber(have)} / ${formatNumber(need)}`;
 
 // What a cell is shown by: the item chosen for it, else its own item. A class placeholder
 // nothing was chosen for is shown by its words ("any good food"), and a cell that names no
-// item by the text the wiki wrote.
-function shownOf(cell) {
+// item by the text the wiki wrote. → { name, image }
+export function shownOf(cell) {
   const shown = cell.chosen ?? (cell.ref?.kind === 'text' ? null : cell.ref) ?? null;
   return shown ? { name: shown.wikiName, image: shown.image } : { name: cell.clsText ?? cell.raw ?? '', image: null };
 }

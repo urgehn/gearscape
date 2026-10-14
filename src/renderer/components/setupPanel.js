@@ -6,6 +6,11 @@
 // The panel only lays out. Every sentence about the account is a reason of the catalogue;
 // what the panel writes itself are headings, labels of controls and notices about the app's
 // own data. Its buttons name actions that the hosting view defines.
+//
+// The slots, the inventories and the wiki's examples are drawn in one of two ways. By default
+// as the wiki draws a setup (setupDoll.js): the equipment panel, the inventory grid and the
+// details of a slot that is opened, with the lines above them kept short. With the switch
+// "Details" (state.details) as the full list of slot rows below.
 import '../styles/blocks.css';
 import '../styles/setup.css';
 import { formatDay, formatGp, formatNumber } from '../../shared/format.js';
@@ -14,7 +19,8 @@ import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
 import { inventoryGrid } from './inventoryGrid.js';
 import { itemIcon } from './itemIcon.js';
-import { reasonLine, reasonList } from './reasonLine.js';
+import { quietReasonLine, reasonLine, reasonList } from './reasonLine.js';
+import { setupDoll } from './setupDoll.js';
 
 const WIKI_PAGES = 'https://oldschool.runescape.wiki/w/';
 
@@ -47,6 +53,8 @@ const NO_DATA_TEXT =
 const TO_RECOMMENDED = "Show the wiki's recommendation";
 const ON_TASK_SWITCH = 'I am on a Slayer task for this boss';
 const CANT_USE = "I can't use this";
+// The switch between the wiki's way of drawing a setup and the full list of its slot rows.
+const DETAILS_SWITCH = 'Details';
 
 // A row shows at most this many of the items that were passed over (amendment 16.3).
 const SKIPPED_SHOWN = 3;
@@ -100,6 +108,10 @@ function modeSwitch(current) {
   )}</div>`;
 }
 
+// Pressed, the setup is shown as the full list of its slot rows.
+const detailsSwitch = (details) =>
+  html`<button type="button" class="setup-seg setup-view-toggle" data-action="setup-details" aria-pressed="${pressed(details)}">${DETAILS_SWITCH}</button>`;
+
 function variantButton(variant, chosenId) {
   const { label, style } = variant;
   // The style only where it says more than the label does.
@@ -126,12 +138,13 @@ function variantStrip(view) {
   return html`<div class="setup-strip" role="group" aria-label="Wiki setups">${variants.map((variant) => variantButton(variant, view.chosen?.variantId))}</div>`;
 }
 
-// What stops the setup. With an unknown bank, the way to the view that needs none.
-function blockersOf(result, now) {
+// What stops the setup. With an unknown bank, the way to the view that needs none. line: how a
+// sentence is drawn (reasonLine, or quietReasonLine above the doll).
+function blockersOf(result, now, line = reasonLine) {
   const blockers = listOf(result.blockers);
   if (blockers.length === 0) return '';
   const bankUnknown = result.mode === 'bank' && blockers.some((entry) => entry?.code === 'BANK_UNKNOWN');
-  return html`<div class="setup-blockers">${blockers.map((entry) => reasonLine(entry, now))}${
+  return html`<div class="setup-blockers">${blockers.map((entry) => line(entry, now))}${
     bankUnknown
       ? html`<button type="button" class="btn btn-sm" data-action="setup-mode" data-mode="recommended">${TO_RECOMMENDED}</button>`
       : ''
@@ -151,8 +164,8 @@ function sourceLine(view) {
 
 // The lines above the slots (amendment 16.6): the reason of the variant, then the notes in
 // the order the main process sends them. Nothing is sorted here. Two things are added at
-// fixed places: the on-task switch and the source line.
-function notesOf(view, state) {
+// fixed places: the on-task switch and the source line. line: how a sentence is drawn.
+function notesOf(view, state, line = reasonLine) {
   const { result } = view;
   const { now } = state;
   const context = isRecord(result.context) ? result.context : {};
@@ -177,9 +190,9 @@ function notesOf(view, state) {
   const lines = [];
   for (let i = 0; i <= notes.length; i += 1) {
     if (i === switchAt) lines.push(taskSwitch);
-    if (i < notes.length) lines.push(reasonLine(notes[i], now));
+    if (i < notes.length) lines.push(line(notes[i], now));
   }
-  return html`<div class="setup-notes">${reasonLine(result.variantReason, now)}${lines}${pageAt === -1 ? sourceLine(view) : ''}</div>`;
+  return html`<div class="setup-notes">${line(result.variantReason, now)}${lines}${pageAt === -1 ? sourceLine(view) : ''}</div>`;
 }
 
 // One item of a list under the slots: the slot it is worn in (where that is said), its icon
@@ -190,14 +203,21 @@ function itemLine(ref, { slot = null, qty = null, owned = false } = {}) {
   }</span>${Number.isInteger(qty) ? html`<span class="setup-item-qty">${formatNumber(qty)}</span>` : ''}${owned === true ? TICK : ''}</li>`;
 }
 
+// The sentence about an item that was passed over or is the alternative, behind its icon, so
+// the item is found by its picture as well as by its name. Nothing without a sentence.
+function itemReason(icon, reason, now) {
+  const line = reasonLine(reason, now);
+  return line === '' ? '' : html`<div class="setup-item-reason">${icon}${line}</div>`;
+}
+
 // What an expanded row shows, in the order of amendment 16.3.
 function slotMore(slotResult, now) {
   const { pick, alternative } = slotResult;
   const skipped = listOf(slotResult.skipped).slice(0, SKIPPED_SHOWN);
   const switches = listOf(slotResult.switches);
   return html`<div class="setup-slot-more">${reasonList(slotResult.details, now)}${
-    skipped.length === 0 ? '' : html`<div class="setup-sub">Passed over</div>${skipped.map((entry) => reasonLine(entry?.reason, now))}`
-  }${isRecord(alternative) ? html`<div class="setup-sub">Alternative</div>${reasonLine(alternative.reason, now)}` : ''}${
+    skipped.length === 0 ? '' : html`<div class="setup-sub">Passed over</div>${skipped.map((entry) => itemReason(iconOf(entry?.ref), entry?.reason, now))}`
+  }${isRecord(alternative) ? html`<div class="setup-sub">Alternative</div>${itemReason(itemIcon(alternative.pick), alternative.reason, now)}` : ''}${
     switches.length === 0
       ? ''
       : html`<div class="setup-sub">Switch items</div><ul class="setup-items">${switches.map((entry) => itemLine(entry?.ref, { owned: entry?.owned }))}</ul>`
@@ -327,8 +347,26 @@ function extrasBlock(extras, hasOwn, now) {
   );
 }
 
+// The parts of the panel the doll shows as they are: the name of a slot, the details of a slot
+// that is opened (the row of the full list, opened, or the wiki's list of the slot with the
+// button that closes it) and the name of an inventory of the page.
+function dollParts(result, now) {
+  const slots = isRecord(result.slots) ? result.slots : {};
+  return {
+    slotLabel,
+    extraLabel,
+    slotDetails(slot) {
+      const entry = Object.hasOwn(slots, slot) ? slots[slot] : null;
+      if (!isRecord(entry)) return '';
+      if (result.mode !== 'recommended') return slotRow(slot, entry, { now, expanded: { [slot]: true } });
+      return html`${recommendedList(slot, entry)}<button type="button" class="btn btn-sm" data-action="setup-toggle" data-slot="${slot}" aria-expanded="true">Hide</button>`;
+    },
+  };
+}
+
 // view: a SetupView. state: { now, expanded?: { [slot]: boolean }, inventoryTab?: int,
-// onTask?: boolean }: the panel's own state, which the hosting view derives from its own.
+// onTask?: boolean, details?: boolean }: the panel's own state, which the hosting view derives
+// from its own. details: true shows the full list of slot rows instead of the doll.
 // → markup; nothing for a view that is none.
 export function setupPanel(view, state) {
   if (!isRecord(view)) return '';
@@ -343,20 +381,28 @@ export function setupPanel(view, state) {
     }</div></div>`;
   }
 
-  return html`<div class="setup-panel">
+  const details = panelState.details === true;
+  // Above the doll the lines are kept short: where a sentence comes from is a mark.
+  const line = details ? reasonLine : quietReasonLine;
+  return html`<div class="setup-panel${details ? '' : ' setup-panel-doll'}">
     ${modeSwitch(view.mode)}
+    ${detailsSwitch(details)}
     ${variantStrip(view)}
-    ${blockersOf(result, now)}
+    ${blockersOf(result, now, line)}
     ${
       missing === ''
         ? ''
         : html`<div class="note-box">Some wiki data is not downloaded yet: ${missing}. Parts of this setup are shown as the wiki writes them.</div>`
     }
-    ${notesOf(view, panelState)}
-    ${slotsOf(result, panelState)}
+    ${notesOf(view, panelState, line)}
+    ${
+      details
+        ? html`${slotsOf(result, panelState)}
     ${carryBlock(result)}
     ${listOf(result.loadouts).map(loadoutBlock)}
     ${inventoryBlock(listOf(result.inventories), panelState)}
-    ${extrasBlock(listOf(view.extras), listOf(result.inventories).length > 0, now)}
+    ${extrasBlock(listOf(view.extras), listOf(result.inventories).length > 0, now)}`
+        : setupDoll(view, panelState, dollParts(result, now))
+    }
   </div>`;
 }

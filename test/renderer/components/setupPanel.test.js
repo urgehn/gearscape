@@ -8,8 +8,9 @@ import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, SETUP_KINDS, count, setupView
 
 const IMAGES = 'https://oldschool.runescape.wiki/images/';
 const WIKI = 'https://oldschool.runescape.wiki/w/';
-// The actions contract 5.14 gives the panel. The hosting view defines them.
-const ACTIONS = ['setup-mode', 'setup-variant', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-on-task', 'open-external'];
+// The actions contract 5.14 gives the panel, and the switch "Details" between the setup as the wiki
+// draws it and the full list of its slot rows. The hosting view defines them.
+const ACTIONS = ['setup-mode', 'setup-variant', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-on-task', 'open-external', 'setup-details'];
 const NO_DATA =
   'Setup data from the OSRS Wiki is not available yet. Check the connection, then use Refresh data under Settings.';
 const NO_ITEM_NAMES = 'Item names are not downloaded yet, so this inventory is shown as the wiki writes it.';
@@ -17,7 +18,9 @@ const ON_TASK_SWITCH = 'I am on a Slayer task for this boss';
 const TO_RECOMMENDED = 'Show the wiki&#39;s recommendation';
 const CANT_USE = 'I can&#39;t use this';
 
-const draw = (view, state = {}) => toString(setupPanel(view, { now: NOW, ...state }));
+// The panel with its switch "Details" pressed: the full list of slot rows, which the tests of this
+// file read. The setup as the wiki draws it, the panel's default, is read by setupDoll.test.js.
+const draw = (view, state = {}) => toString(setupPanel(view, { now: NOW, details: true, ...state }));
 const sentence = (given, now = NOW) => escapeHtml(reasonSentence(given, { now }));
 const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
 // What an attribute value says once the page has read it.
@@ -836,7 +839,8 @@ describe('setupPanel', () => {
         expect(tag).toContain('type="button"');
         if (action === 'setup-mode') expect(tag).toMatch(/data-mode="(?:bank|recommended)"/);
         if (action === 'setup-variant') expect(tag).toMatch(/data-variant="[^"]+"/);
-        if (action === 'setup-toggle') expect(tag).toMatch(/data-slot="[a-z]+"/);
+        if (action === 'setup-toggle') expect(tag).toMatch(/data-slot="[a-zA-Z]+"/);
+        if (action === 'setup-details') expect(tag).toMatch(/aria-pressed="(?:true|false)"/);
         if (action === 'setup-unusable') expect(tag).toMatch(/data-item="\d+"/);
         if (action === 'setup-inventory') expect(tag).toMatch(/data-index="\d+"/);
         if (action === 'open-external') expect(isAllowedExternal(unescaped(tag.match(/data-url="([^"]*)"/)[1]))).toBe(true);
@@ -1076,6 +1080,9 @@ function drawEverything() {
     {},
     { expanded: Object.fromEntries(WORN_SLOTS.map((slot) => [slot, true])), onTask: true },
     { inventoryTab: 1 },
+    // The setup as the wiki draws it, with every slot open, the two lists of its own among them.
+    { details: false },
+    { details: false, expanded: Object.fromEntries([...WORN_SLOTS, 'twoHanded', 'special'].map((slot) => [slot, true])), inventoryTab: 1, onTask: true },
   ];
   const twoInventories = setupView('bank');
   twoInventories.result.inventories.push(structuredClone(twoInventories.result.inventories[0]));

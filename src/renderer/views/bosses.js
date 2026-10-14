@@ -9,7 +9,7 @@ import '../styles/bosses.css';
 import '../styles/boss-tools.css';
 import { LADDER_TIERS } from '../../shared/bosses/ladder.js';
 import { formatNumber } from '../../shared/format.js';
-import { WORN_SLOTS } from '../../shared/setup/gearCell.js';
+import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { reason } from '../../shared/setup/reasons.js';
 import { SKILLS } from '../../shared/skills.js';
 import { emptyState } from '../components/emptyState.js';
@@ -97,11 +97,18 @@ function onTaskFor(state, key) {
   return isRecord(onTask) && isText(key) && Object.hasOwn(onTask, key) && onTask[key] === true;
 }
 
-// state: the view state. → the state of the setup panel: { now, expanded, inventoryTab, onTask }.
-// The view state itself is never handed to the panel: its `onTask` is a map, and a map would
-// read as "on" for every boss.
+// state: the view state. → the state of the setup panel: { now, expanded, inventoryTab, onTask,
+// details }. The view state itself is never handed to the panel: its `onTask` is a map, and a
+// map would read as "on" for every boss. `details`: the setup is shown as the full list of its
+// slot rows (the view state's setupDetails), not as the wiki draws it.
 export function panelState(state) {
-  return { now: state.now, expanded: state.expanded, inventoryTab: state.inventoryTab, onTask: onTaskFor(state, state.open) };
+  return {
+    now: state.now,
+    expanded: state.expanded,
+    inventoryTab: state.inventoryTab,
+    onTask: onTaskFor(state, state.open),
+    details: state.setupDetails === true,
+  };
 }
 
 // A state that is none of the four is not known.
@@ -398,7 +405,8 @@ const view = {
   },
 
   // state: { now, accountId?, open?: bossKey, onTask?: { [bossKey]: true }, expanded?,
-  //          inventoryTab?, filter?: { state, tier, noKills }, query?: string }
+  //          inventoryTab?, filter?: { state, tier, noKills }, query?: string,
+  //          setupDetails?: boolean }
   // An `open` that names no row of the list is treated as not set. `query` is what stands in
   // the search box; the view is rendered with it, so the box keeps its text when the list is
   // loaded again behind it. A `sort` the data does not carry is A to Z.
@@ -457,9 +465,11 @@ const view = {
       }
     },
 
+    // A slot of the setup: a row of the full list, or a slot of the doll (which has the lists of
+    // the two-handed and the special-attack weapons too).
     'setup-toggle'(ctx, dataset) {
       const { state } = ctx;
-      if (!WORN_SLOTS.includes(dataset.slot)) return undefined;
+      if (!GEAR_SLOTS.includes(dataset.slot)) return undefined;
       const expanded = isRecord(state.expanded) ? state.expanded : {};
       state.expanded = { ...expanded, [dataset.slot]: expanded[dataset.slot] !== true };
       return ctx.reload();
@@ -517,6 +527,14 @@ const view = {
       patchList(ctx);
       ctx.focus(SEARCH_BOX);
     },
+
+    // The switch "Details" of a setup: the full list of its slot rows, or the setup as the wiki
+    // draws it. It is how the user likes to read a setup, so it holds for every boss and every
+    // account, for the session.
+    'setup-details'(ctx) {
+      ctx.state.setupDetails = ctx.state.setupDetails !== true;
+      return ctx.reload();
+    },
   },
 
   inputs: {
@@ -532,8 +550,9 @@ const view = {
   },
 
   // What a smoke run does once the view is on screen: it opens the first boss that has a
-  // setup, shows the setup from the bank with the weapon row expanded and as the wiki
-  // recommends it, and goes back to the list. getContext() gives the handler context of the
+  // setup, shows the setup from the bank with the weapon slot opened and as the wiki
+  // recommends it, shows it as the full list of its slot rows and as the wiki draws it again,
+  // and goes back to the list. getContext() gives the handler context of the
   // moment; it is read again after every step, because every step loads the view anew.
   async smoke(getContext) {
     const first = listOf(getContext().data?.list?.rows).find((row) => row?.hasSetup === true);
@@ -544,6 +563,8 @@ const view = {
       ['setup-toggle', { slot: 'weapon' }],
       ['setup-mode', { mode: 'recommended' }],
       ['setup-mode', { mode: 'bank' }],
+      ['setup-details', {}],
+      ['setup-details', {}],
       ['close-boss', {}],
     ];
     for (const [action, dataset] of steps) await view.actions[action](getContext(), dataset);

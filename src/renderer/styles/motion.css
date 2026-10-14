@@ -143,7 +143,9 @@
 #content[data-enter] .account-list > *,
 #content[data-enter] .setup-strip > *,
 #content[data-enter] .setup-slots > *,
-#content[data-enter] .setup-rec > * {
+#content[data-enter] .setup-rec > *,
+#content[data-enter] .doll > *,
+#content[data-enter] .inv-pack > * {
   animation: enter-pop var(--dur-2) var(--ease-out) both;
   animation-delay: calc(min(sibling-index() - 1, var(--enter-tile-steps)) * var(--enter-tile-step));
 }
@@ -170,11 +172,15 @@
 .setup-variant[data-acted][aria-pressed="true"]::before { animation: acted-glow var(--dur-4) var(--ease-out) both; }
 
 .setup-modes:has([data-acted]) ~ *,
+.setup-view-toggle[data-acted] ~ *,
 .setup-strip:has([data-acted]) ~ *,
 .setup-tabs:has([data-acted]) ~ *,
 .boss-bar:has([data-acted]) ~ .boss-list > * { animation: acted-fade var(--dur-3) var(--ease-out) both; }
 
 .setup-slot:has(> .setup-slot-main [data-acted][aria-expanded="true"]) > .setup-slot-more { animation: acted-open var(--dur-3) var(--ease-out) both; }
+
+/* A slot of the doll that was opened: its details come in beside it. */
+.slot-card:has([data-acted][aria-expanded="true"]) { animation: acted-fade var(--dur-3) var(--ease-out) both; }
 
 /* === REDUCE MOTION ===
    Windows reports this whenever "Animation effects" is switched off, which many do for speed
@@ -213,9 +219,11 @@
   #content[data-enter] > .stack > * { animation: enter-fade var(--dur-2) var(--ease-out) both !important; }
 
   .setup-modes:has([data-acted]) ~ *,
+  .setup-view-toggle[data-acted] ~ *,
   .setup-strip:has([data-acted]) ~ *,
   .setup-tabs:has([data-acted]) ~ *,
-  .boss-bar:has([data-acted]) ~ .boss-list > * { animation: acted-fade var(--dur-2) var(--ease-out) both !important; }
+  .boss-bar:has([data-acted]) ~ .boss-list > *,
+  .slot-card:has([data-acted][aria-expanded="true"]) { animation: acted-fade var(--dur-2) var(--ease-out) both !important; }
 
   /* The loading blocks still wait before they show, and then they are simply there: without
      the wait every navigation would flash them. */

@@ -1,0 +1,587 @@
+/* The setup as the wiki draws it (components/setupDoll.js, invPanel.js, tipCard.js): the
+   equipment panel with the worn slots in the game's arrangement, the inventory grid with the
+   rune pouch, the details of a slot that is opened, and the card an item shows under the
+   pointer. The pictures are pixel art: they are drawn at their own size, never stretched. */
+
+/* === THE PANEL AROUND IT ===
+   The switch "Details" stands at the end of the line of the mode switch; everything else takes
+   the whole width, in the order of the markup. */
+.setup-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.setup-panel > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.setup-panel > .setup-modes {
+  grid-column: 1;
+  justify-self: start;
+}
+
+.setup-panel > .setup-view-toggle {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+}
+
+/* Above the doll the lines are short: smaller, closer together, their source a mark. */
+.setup-panel-doll .setup-notes { gap: 3px; }
+.setup-panel-doll .setup-notes .reason { font-size: 12px; }
+.setup-panel-doll .setup-notes .link { font-size: 12px; }
+
+.setup-panel-doll .setup-blockers {
+  gap: 4px;
+  padding: 7px 12px;
+}
+
+/* An item that was passed over, or the alternative: its picture, then the sentence about it. */
+.setup-item-reason {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* === THE LAYOUT ===
+   The equipment, the inventory and the details side by side; where the window is narrow the
+   details go below. */
+.doll-layout,
+.doll-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 18px 28px;
+}
+
+.doll-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.doll-side {
+  flex: 1 1 320px;
+  min-width: 300px;
+  gap: 12px;
+}
+
+.doll-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* === THE EQUIPMENT PANEL ===
+   The slots stand where the game puts them, joined by thin lines as on the wiki's picture: a
+   line down the middle from the head to the feet, one through the cape, the neck and the
+   ammunition, one through the weapon, the body and the shield, and from the weapon and the
+   shield down to the hands and the ring. The lines are drawn on the panel, the slots on top. */
+.doll {
+  position: relative;
+  flex-shrink: 0;
+  width: 220px;
+  height: 248px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='248'%3E%3Cpath d='M110 32V216M65 78H155M54 124H166M54 124V216M166 124V216' stroke='%233a4560' stroke-width='2' fill='none'/%3E%3C/svg%3E") 0 0 / 220px 248px no-repeat,
+    var(--surface-sunken);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.doll-slot {
+  position: relative;
+  width: 40px;
+  height: 40px;
+}
+
+.doll .doll-slot { position: absolute; }
+
+/* The places of the game, on a panel of 220 by 248 pixels. */
+.doll-at-head { left: 90px; top: 12px; }
+.doll-at-cape { left: 45px; top: 58px; }
+.doll-at-neck { left: 90px; top: 58px; }
+.doll-at-ammo { left: 135px; top: 58px; }
+.doll-at-weapon { left: 34px; top: 104px; }
+.doll-at-body { left: 90px; top: 104px; }
+.doll-at-shield { left: 146px; top: 104px; }
+.doll-at-legs { left: 90px; top: 150px; }
+.doll-at-hands { left: 34px; top: 196px; }
+.doll-at-feet { left: 90px; top: 196px; }
+.doll-at-ring { left: 146px; top: 196px; }
+
+/* A slot: a raised frame with the picture in its middle. One that is a button lights its edge
+   under the pointer; one that is open keeps the accent on its edge. */
+.doll-slot > .doll-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--sheen), var(--surface-raised);
+  box-shadow: var(--edge-light), 0 1px 2px rgba(0, 0, 0, 0.4);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+button.doll-btn {
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out);
+}
+
+button.doll-btn:hover { border-color: var(--accent-line); }
+
+.doll-slot-open > .doll-btn {
+  border-color: var(--accent);
+  box-shadow: var(--edge-light), inset 0 0 0 1px var(--accent-line);
+}
+
+/* A slot that holds nothing is sunken, with the faint silhouette of the game's empty slot: the
+   wiki's picture of it, without its own frame. */
+.doll-slot-empty > .doll-btn {
+  background: var(--surface-sunken);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.doll-silhouette {
+  display: block;
+  width: 30px;
+  height: 30px;
+  object-fit: none;
+  opacity: 0.5;
+  image-rendering: pixelated;
+}
+
+/* A picture drawn in a frame needs no box of its own when it is missing: the initials stand
+   in the frame. */
+.doll-btn .item-icon-none,
+.doll-btn .item-initials,
+.inv-hit .item-icon-none,
+.inv-hit .item-initials {
+  border-color: transparent;
+  background: transparent;
+}
+
+/* The wiki's first choice that was not found, and an item of an inventory that was not: the
+   picture is faded, its mark says why. */
+.doll-slot:has(.doll-mark-missing) .item-icon,
+.inv-missing .inv-hit > .item-icon { opacity: 0.5; }
+
+/* The amount of a stack, at the upper left as the game writes it. */
+.doll-qty,
+.inv-stack {
+  position: absolute;
+  top: 1px;
+  left: 3px;
+  font-size: var(--text-min);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--gold-light);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* The marks of a slot, in its corners: found or not at the lower right, a warning at the upper
+   right, an estimate or a required item at the upper left. */
+.doll-mark,
+.doll-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-frame);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  font-size: var(--text-min);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.doll-mark {
+  position: absolute;
+  pointer-events: none;
+}
+
+.doll-mark.doll-mark-found,
+.doll-mark.doll-mark-missing { right: -4px; bottom: -4px; }
+.doll-mark.doll-mark-warning { top: -4px; right: -4px; }
+.doll-mark.doll-mark-estimate,
+.doll-mark.doll-mark-required { top: -4px; left: -4px; }
+
+.doll-mark-found { color: var(--state-ready); }
+.doll-mark-missing { color: var(--state-locked); }
+.doll-mark-warning { color: var(--state-caution); }
+.doll-mark-estimate { color: var(--blue-light); }
+.doll-mark-required { color: var(--gold-light); }
+
+/* The slots of their own below the panel: the two-handed and the special-attack weapons of the
+   wiki's lists, or the special-attack weapons that are carried. */
+.doll-others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  max-width: 220px;
+  padding: 2px 0 0 4px;
+}
+
+.doll-other {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+/* === WHAT THE MARKS MEAN, AND HOW THE DOLL IS USED === */
+.doll-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.doll-legend-marks {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.doll-legend-marks li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.doll-key.inv-owned,
+.doll-key.inv-other-dose { color: var(--state-ready); }
+.doll-key.inv-partial { color: var(--state-caution); }
+.doll-key.inv-substitute,
+.doll-key.inv-placeholder { color: var(--blue-light); }
+.doll-key.inv-missing { color: var(--state-locked); }
+.doll-key.inv-unresolved { color: var(--text-secondary); }
+
+.doll-hint {
+  max-width: 560px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+/* === THE DETAILS OF A SLOT THAT IS OPEN === */
+.slot-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+/* The row of a slot from the full list, opened: the name of the slot over the item. */
+.slot-card .setup-slot-main {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.slot-card .setup-slot-name { flex: 1 0 100%; }
+
+/* The wiki's list of a slot, with the button that closes it at its upper right. */
+.slot-card { position: relative; }
+
+.slot-card > .rec-list + .btn {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+}
+
+/* === THE INVENTORY ===
+   The wiki's grid: four across, or seven where the wiki lays it on its side, on a sunken panel
+   as the game's inventory is. The cells have no frame of their own. */
+.inv-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.inv-pack {
+  display: grid;
+  grid-auto-rows: 38px;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-sunken);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.inv-pack-v { grid-template-columns: repeat(4, 44px); }
+.inv-pack-h { grid-template-columns: repeat(7, 44px); }
+
+.inv-pack-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.inv-slot {
+  position: relative;
+  width: 44px;
+  height: 38px;
+}
+
+.inv-slot > .inv-hit,
+.inv-rune-slot > .inv-hit {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-sm);
+}
+
+/* A cell whose sentence is a warning has an edge in the colour of a warning. */
+.inv-slot.inv-warn > .inv-hit { box-shadow: inset 0 0 0 1px rgba(232, 146, 60, 0.7); }
+
+.inv-slot .inv-mark,
+.inv-rune-slot .inv-mark {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+}
+
+/* "noted", under the amount. */
+.inv-note-mark {
+  position: absolute;
+  left: 2px;
+  bottom: 1px;
+  font-size: var(--text-min);
+  line-height: 1;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+/* What the wiki wrote in a cell that names no picture: two lines at most, the card says it all. */
+.inv-slot .inv-text {
+  display: -webkit-box;
+  max-width: 42px;
+  padding: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.15;
+}
+
+/* The rune pouch: its runes in round slots, as the wiki draws them. */
+.inv-pouch-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-sunken);
+}
+
+.inv-pouch-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inv-pouch-runes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.inv-rune-slot {
+  position: relative;
+  width: 42px;
+  height: 42px;
+}
+
+.inv-rune-slot > .inv-hit {
+  border-radius: 50%;
+  background: var(--sheen), var(--surface-raised);
+  box-shadow: var(--edge-light), inset 0 0 0 1px var(--line-strong);
+}
+
+.inv-panel-more,
+.inv-panel-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 360px;
+}
+
+/* === THE CARD OF AN ITEM ===
+   A popover in the top layer (renderer/index.js places it beside its item). The pointer goes
+   through it: it is read, never used. */
+.tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--sheen), var(--surface-card);
+  box-shadow: var(--shadow-lift);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: left;
+  pointer-events: none;
+}
+
+.tip-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tip-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tip-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-white);
+  overflow-wrap: anywhere;
+}
+
+.tip-qty {
+  font-weight: 400;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tip-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tip-state {
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-min);
+  line-height: 16px;
+}
+
+.tip-state-found { border-color: rgba(92, 186, 110, 0.45); color: var(--state-ready); }
+.tip-state-missing { border-color: rgba(255, 128, 128, 0.4); color: var(--state-locked); }
+.tip-state-partial,
+.tip-state-warning { border-color: rgba(232, 146, 60, 0.5); color: var(--state-caution); }
+.tip-state-other { border-color: rgba(106, 154, 224, 0.4); color: var(--blue-light); }
+.tip-state-unknown { color: var(--text-secondary); }
+.tip-state-required { border-color: var(--accent-line); color: var(--gold-light); }
+
+.tip-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-faint);
+}
+
+/* The wiki's ranked list of a slot, short: the number of the row, then its items. */
+.tip-ranks {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tip-rank {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 1px 6px 1px 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* The first row of which something was found, as the full list marks it. */
+.tip-rank-found {
+  background: linear-gradient(90deg, rgba(74, 156, 90, 0.2), rgba(74, 156, 90, 0.05));
+  box-shadow: inset 2px 0 0 var(--state-ready);
+}
+
+.tip-rank-n {
+  flex: 0 0 16px;
+  font-size: var(--text-min);
+  line-height: 32px;
+  text-align: right;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The items of a row one under the other, each after the wiki's sign for how it stands to the
+   one above. */
+.tip-rank-items {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.tip-alt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tip-alt-name { color: var(--text-primary); }
+.tip-alt-found .tip-alt-name { font-weight: 600; color: var(--text-white); }
+.tip-tick { color: var(--state-ready); font-weight: 700; }
+.tip-price { color: var(--gold); font-variant-numeric: tabular-nums; }
+.tip-sep {
+  flex: 0 0 10px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--accent);
+}
+
+.tip-more {
+  font-size: var(--text-min);
+  color: var(--text-muted);
+}
+
+/* The counts of a rune: what was found and what the wiki packs. */
+.tip-counts {
+  display: flex;
+  gap: 14px;
+}
+
+.tip-count {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tip-count-label {
+  margin-right: 3px;
+  font-size: var(--text-min);
+  color: var(--text-muted);
+}

@@ -435,6 +435,8 @@ body {
 .setup-sub,
 .setup-slot-name,
 .setup-item-slot,
+.tip-label,
+.doll-caption,
 .data-table th {
   font-size: var(--text-min);
   font-weight: 600;
@@ -521,7 +523,8 @@ body {
 .setup-slot,
 .setup-item,
 .setup-variant,
-.rec-list {
+.rec-list,
+.doll-btn {
   position: relative;
   border-color: var(--line);
   background: var(--sheen), var(--surface-raised);

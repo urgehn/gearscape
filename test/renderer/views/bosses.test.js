@@ -146,6 +146,7 @@ describe('bosses view', () => {
       'setup-on-task',
       'boss-sort',
       'boss-search-clear',
+      'setup-details',
     ]);
     expect(Object.keys(bosses.inputs)).toEqual(['boss-state', 'boss-tier', 'boss-no-kills', 'boss-search']);
     expect(bosses.smoke).toBeTypeOf('function');
@@ -345,7 +346,10 @@ describe('bosses view', () => {
     const state = { now: NOW, accountId: 'a1', open: 'zulrah', onTask: { vorkath: true }, expanded: { head: true }, inventoryTab: 2, filter: { state: 'ready' } };
 
     // Exactly the panel's own fields: the map of switches is not handed on.
-    expect(panelState(state)).toStrictEqual({ now: NOW, expanded: { head: true }, inventoryTab: 2, onTask: false });
+    expect(panelState(state)).toStrictEqual({ now: NOW, expanded: { head: true }, inventoryTab: 2, onTask: false, details: false });
+    // The switch "Details" is the view's, for every boss: only `true` presses it.
+    expect(panelState({ ...state, setupDetails: true }).details).toBe(true);
+    expect(panelState({ ...state, setupDetails: 'yes' }).details).toBe(false);
     expect(panelState({ ...state, open: 'vorkath' }).onTask).toBe(true);
     expect(panelState({ now: NOW, open: 'vorkath', onTask: { vorkath: 'yes' } }).onTask).toBe(false);
     expect(panelState({ now: NOW, open: 'vorkath', onTask: true }).onTask).toBe(false);
@@ -1097,7 +1101,7 @@ describe('bosses view', () => {
       }));
 
       const markup = render({ list, setup: setupView('bank') }, { open: 'vorkath' });
-      const readiness = markup.slice(0, markup.indexOf('<div class="setup-panel">'));
+      const readiness = markup.slice(0, markup.indexOf('<div class="setup-panel'));
 
       expect(markup).toContain('<button type="button" class="btn btn-sm" data-action="close-boss">All bosses</button>');
       expect(readiness).toContain('<h2 class="boss-title">Vorkath</h2><span class="badge badge-red">Locked</span><span class="badge badge-blue">Elite</span>');
@@ -1119,9 +1123,9 @@ describe('bosses view', () => {
         sentence(MET),
       ]);
       expect(readiness).toContain('<span class="boss-level boss-level-met">Ranged 86 / 80</span>');
-      // The setup of the boss, in the panel.
-      expect(count(markup, '<div class="setup-panel">')).toBe(1);
-      expect(markup).toContain('id="setup-slot-weapon"');
+      // The setup of the boss, in the panel, drawn as the wiki draws it: the weapon in its slot.
+      expect(count(markup, '<div class="setup-panel')).toBe(1);
+      expect(markup).toContain('id="doll-weapon"');
       // The list is not on screen with it.
       expect(markup).not.toContain('boss-list');
       expect(markup).not.toContain('data-input=');
@@ -1196,11 +1200,12 @@ describe('bosses view', () => {
 
       const markup = render({ list, setup: setupView('bankUnknown') }, { open: 'vorkath' });
 
-      expect(count(markup, '<div class="setup-panel">')).toBe(1);
+      expect(count(markup, '<div class="setup-panel')).toBe(1);
       expect(markup).toContain(`<button type="button" class="btn btn-sm" data-action="setup-mode" data-mode="recommended">${TO_RECOMMENDED}</button>`);
       // Said by the row and by the setup; nothing is shown as if the bank had been looked at.
       expect(count(markup, sentence(bankUnknown))).toBe(2);
       expect(markup).not.toContain('id="setup-slot-');
+      expect(markup).not.toContain('id="doll-');
       expect(markup).not.toContain('not found');
       expect(markup).not.toContain('chip-row');
     });
@@ -1458,10 +1463,10 @@ describe('bosses view', () => {
       expect(ctx.reload).toHaveBeenCalledTimes(4);
     });
 
-    it('setup-toggle and setup-inventory take only a worn slot and a whole number', async () => {
+    it('setup-toggle and setup-inventory take only a slot of a gear table and a whole number', async () => {
       const ctx = shown({ open: 'vorkath', expanded: { weapon: true }, inventoryTab: 1 });
 
-      for (const slot of ['__proto__', 'constructor', 'twoHanded', '', undefined]) await bosses.actions['setup-toggle'](ctx, { slot });
+      for (const slot of ['__proto__', 'constructor', '2h', 'pocket', '', undefined]) await bosses.actions['setup-toggle'](ctx, { slot });
       for (const index of ['', 'second', '-1', '1.5', undefined]) await bosses.actions['setup-inventory'](ctx, { index });
 
       expect(ctx.state.expanded).toEqual({ weapon: true });
@@ -1509,16 +1514,21 @@ describe('bosses view', () => {
         [{ bossSort: 'name' }],
       ]);
       expect(api.setup.get.mock.calls.every((call) => call[0] === 'boss:kril-tsutsaroth' && call[1] === null)).toBe(true);
-      // Open, bank mode, the weapon row expanded, Recommended, bank mode again, closed; then by
-      // difficulty, by readiness, A to Z.
-      expect(reload).toHaveBeenCalledTimes(10);
+      // Open, bank mode, the weapon slot opened, Recommended, bank mode again, the full list of
+      // slot rows and back, closed; then by difficulty, by readiness, A to Z.
+      expect(reload).toHaveBeenCalledTimes(12);
       expect(markups[1]).toContain('<h2 class="boss-title">K&#39;ril Tsutsaroth</h2>');
-      expect(markups[2]).toContain('id="setup-slot-weapon"');
-      expect(markups[3]).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true">');
-      expect(markups[4]).toContain('<div class="setup-rec">');
-      expect(markups[5]).toContain('id="setup-slot-weapon"');
-      expect(markups[6]).toContain('id="boss-list"');
-      expect(markups[6]).toContain('<div class="boss-count" role="status">71 of 71</div>');
+      expect(markups[2]).toContain('id="doll-weapon"');
+      expect(markups[3]).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true"');
+      // The weapon slot is still open in Recommended: its card is the wiki's list of the slot.
+      expect(markups[4]).toContain('<section class="rec-list"><h4 class="setup-sub">Weapon</h4>');
+      expect(markups[5]).toContain('id="doll-weapon"');
+      expect(markups[6]).toContain('<div class="setup-slots">');
+      expect(markups[6]).not.toContain('id="doll-weapon"');
+      expect(markups[7]).toContain('id="doll-weapon"');
+      expect(markups[7]).not.toContain('<div class="setup-slots">');
+      expect(markups[8]).toContain('id="boss-list"');
+      expect(markups[8]).toContain('<div class="boss-count" role="status">71 of 71</div>');
       expect(Object.hasOwn(on.state, 'open')).toBe(false);
       // The search for the boss, which finds it alone, and the search taken back.
       expect(patch.mock.calls.map(([selector]) => selector)).toEqual(['#boss-list', '#boss-search', '#boss-list']);
@@ -1527,14 +1537,16 @@ describe('bosses view', () => {
       expect(on.state.query).toBe('');
       expect(focus.mock.calls).toEqual([['[data-input="boss-search"]']]);
       // The search is still in the box while the orders change: the one row stands under its tier.
-      expect(markups[7]).toContain('data-sort="tier" aria-pressed="true"');
-      expect(markups[7]).toContain('<div class="boss-count" role="status">1 of 71</div><h3 class="boss-not-yet">Hard</h3>');
-      expect(markups[8]).toContain('data-sort="state" aria-pressed="true"');
-      expect(markups[8]).not.toContain('</h3>');
-      expect(markups[9]).toContain('data-sort="name" aria-pressed="true"');
-      expect(markups[9]).toContain('value="K&#39;ril Tsutsaroth"');
+      expect(markups[9]).toContain('data-sort="tier" aria-pressed="true"');
+      expect(markups[9]).toContain('<div class="boss-count" role="status">1 of 71</div><h3 class="boss-not-yet">Hard</h3>');
+      expect(markups[10]).toContain('data-sort="state" aria-pressed="true"');
+      expect(markups[10]).not.toContain('</h3>');
+      expect(markups[11]).toContain('data-sort="name" aria-pressed="true"');
+      expect(markups[11]).toContain('value="K&#39;ril Tsutsaroth"');
       // The context is read again after every reload: the data of a step is that of the step before.
-      expect(getContext.mock.calls.length).toBeGreaterThanOrEqual(10);
+      expect(getContext.mock.calls.length).toBeGreaterThanOrEqual(12);
+      // The switch is back where it was.
+      expect(on.state.setupDetails).toBe(false);
     });
 
     it('smoke leaves the order of the list as it found it when that was A to Z', async () => {
