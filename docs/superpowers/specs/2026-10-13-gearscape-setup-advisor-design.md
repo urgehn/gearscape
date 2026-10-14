@@ -216,10 +216,11 @@ InventoryResult {
   label, source: 'wiki'|'generic',
   cells: [{ cell, need, have, status, chosen?, reason }],
   lines: [{ ref|cls, need, have, status, reason }],
-  runePouch?: { runes: [{ ref, need, have }], pouchFound: 'rune'|'divine'|false }
+  runePouch?: { runes: [{ ref, need, have }], pouchFound: 'rune'|'divine'|false },
+  notFound: [{ ref|cls, raw, need, price, tradeable, inPouch }]
 }
 ```
-A SetupResult is what a view renders for one activity, one variant and one mode. In `bank` mode every slot has exactly one primary `reason`; `skipped` holds at most three higher-ranked items with the reason each was passed over. `details` are further facts about the pick, `warnings` are problems with the found copy, `switches` are the other parts of a multi-part cell, and `alternative` is the best pick of the kind that lost (one-handed against two-handed, or a weapon the label hint excluded). In `recommended` mode a slot is the wiki rows as written with owned marks, and `firstOwned` points at the first row that has one. An InventoryResult keeps the wiki grid in `cells` and repeats it per item in `lines`. `status` is one of `owned`, `partial`, `otherDose`, `substitute`, `placeholder`, `missing`, `unresolved` (§10.2).
+A SetupResult is what a view renders for one activity, one variant and one mode. In `bank` mode every slot has exactly one primary `reason`; `skipped` holds at most three higher-ranked items with the reason each was passed over. `details` are further facts about the pick, `warnings` are problems with the found copy, `switches` are the other parts of a multi-part cell, and `alternative` is the best pick of the kind that lost (one-handed against two-handed, or a weapon the label hint excluded). In `recommended` mode a slot is the wiki rows as written with owned marks, and `firstOwned` points at the first row that has one. An InventoryResult keeps the wiki grid in `cells` and repeats it per item in `lines`. `status` is one of `owned`, `partial`, `otherDose`, `substitute`, `placeholder`, `missing`, `unresolved` (§10.2). `notFound` lists, once per item, what the grid and the rune pouch name and the bank was not found to hold, with the item's price; "From my bank" draws it in place of the cells it leaves empty (§10.6).
 
 ```
 ReadinessResult {
@@ -717,6 +718,8 @@ The steps of §8.3 name the primary, skip and warning codes. The others are emit
 | `MULTI_STYLE` | The variant is `multiStyle`. |
 | `WEAR_NOT_CHECKED` | In `bank` mode, on every setup, until every picked item has a reviewed wear-requirement row. |
 | `BANK_AGE` | Always in `bank` mode when a bank section exists, whatever its source; the source chooses the sentence. `BANK_UNKNOWN` when it does not. |
+| `INV_NOT_FOUND` | Not by `buildSetup`: the setup panel makes it in `bank` mode, under every inventory it draws whose `notFound` is not empty (§10.6). |
+| `SHOWN_IN_RECOMMENDED` | Not by `buildSetup`: the setup panel makes it in `bank` mode with a known bank, once below the setup, where it leaves out an example loadout of the variant or, beside an inventory of the variant's own, an inventory of the page (§16.5). |
 
 ## 9. Reason catalogue
 
@@ -803,6 +806,7 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 | `SLAYER_UNKNOWN_TASK` | name | RULE | warn | "GearScape has no data for the task “{name}”. This is the wiki's general Slayer setup." |
 | `CROSSCHECK_MISMATCH` | — | RULE | warn | "The wiki page changed while it was being read. Tabs, notes and inventories are missing until the next refresh." |
 | `PAGE_STALE` | date | RULE | info | "Wiki page last read {date}." |
+| `SHOWN_IN_RECOMMENDED` | what | RULE | info | `examples`: "The wiki's example loadouts are shown in “Recommended (wiki)”." `inventories`: "The other inventories on this wiki page are shown in “Recommended (wiki)”." `both`: "The wiki's example loadouts and the other inventories on this wiki page are shown in “Recommended (wiki)”." What "From my bank" leaves to the other position of the switch, said once below the setup (§16.5). Not while the bank is unknown: `BANK_UNKNOWN` stands above with the button to that view. |
 
 ### 9.6 Inventory reasons
 
@@ -825,6 +829,7 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 | `INV_GENERIC` | — | RULE | info | "GearScape's default list. It is not from the wiki." |
 | `INV_CLASS_FOUND` | chosen, clsText, have | ACCOUNT | info | "{chosen} is the best {clsText} found in your synced bank ({have})." A line of the generic checklist (§10.5). `clsText` is the noun of the class (§10.4) and `have` a count: "Shark is the best food found in your synced bank (200)." |
 | `INV_CLASS_NONE` | clsText | ACCOUNT | warn | "No {clsText} was found in your synced bank." A line of the generic checklist with nothing found: "No prayer restore was found in your synced bank." |
+| `INV_NOT_FOUND` | n | ACCOUNT | info | "{n} items from the wiki's inventory were not found in your synced bank." For one: "1 item from the wiki's inventory was not found in your synced bank." The folded line under an inventory of bank mode, which opens the list of those items with their prices (§10.6). `n` counts the entries of the inventory's `notFound`: items, not cells, with the runes of its pouch. |
 
 ### 9.7 Readiness reasons (boss list)
 
@@ -866,7 +871,7 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 
 The inventory of a setup is, in this order: the variant's wiki inventory (`{{Inventory}}` or the inventory of a `{{Loadout}}`), chosen by the pairing rules of §5.7; if the variant has several, the first, with the others selectable; if it has none, the generic checklist of §10.5.
 
-The wiki layout is kept. The app annotates each cell and never rearranges or re-plans the 28 slots.
+The wiki layout is kept. The app annotates each cell and never rearranges or re-plans the 28 slots. "Recommended (wiki)" shows every annotated cell in place; "From my bank" draws only the cells of which something was found (§10.6).
 
 ### 10.2 Annotating a cell
 
@@ -938,6 +943,19 @@ A line with a member found carries `INV_CLASS_FOUND`, a line with nothing found 
 What the task asks the player to carry (the inventory rows of §11.5) is no part of the checklist. It stands above it as the required lines of §10.3, as it stands above a wiki inventory.
 
 No line about dragonfire is part of it either. (As first written, a task whose monsters all have the `dragon` attribute got a `superAntifire` or `antifire` line.) Wyverns, wyrms, drakes and hydras carry the attribute too. The saved leads of Skeletal Wyvern and Spitting Wyvern name five shields against the icy breath and no potion; a default list that told the player to bring an antifire potion there would state what no data backs. Protection from dragonfire is asked for by row 28 of the required-items table, for the categories it names. For a Wilderness task nothing is added; the note `WILDERNESS_TASK` is shown.
+
+### 10.6 "From my bank" shows only what the bank holds
+
+Ruling of 2026-10-14. The user opened the Magic tab of Sol Heredit in bank mode and found the wiki's inventory drawn cell by cell with a red cross on every item that was not found, and the wiki's example loadouts and other inventories below it, annotated the same way: "'From my bank' should only recommend what I already have from my bank." Annotating in place, as §10.2 to §10.4 describe it, stays the way of "Recommended (wiki)", which shows everything the wiki wrote with its found and not-found marks. "From my bank" draws an annotated inventory found-only:
+
+- **Cells.** A cell is drawn where its item, another dose of it, a part of what is needed, a substitute (drawn with the substitute's icon) or a member of a placeholder's class was found. Every other cell (`missing`, `unresolved`, a placeholder for which nothing was found) is an empty slot of the grid, with no mark: the cells keep their places, so the layout stays the wiki's. What the wiki lists past the 28 is drawn by the same rule. An inventory of which nothing at all was found draws no grid.
+- **What was not found.** Under the grid stands one quiet folded line, `INV_NOT_FOUND`, which counts the entries of the inventory's `notFound`, and opens the list of them: each item with its icon, the amount the wiki packs where it packs more than one, and its price ("about 1.2M", "untradeable", nothing where no price is known; the price of one, of the item the wiki names, by the rule of the Recommended lists: `tradeOf` of `context.js`). `notFound` holds one entry per item, not per cell, in the wiki's order, then the runes of the pouch. Whether the list is open is one fold for every inventory of the view (`notFound` of `components/fold.js`), a way of reading as the key is. The lines under a grid in the list presentation name the found items alone.
+- **Rune pouch.** Only the runes of which something was found; one found in part keeps its mark. A pouch that was not found has no mark, and the sentence that lists the wiki's runes (`INV_RUNES`) is not shown, since it names runes that were not found. A pouch of which no rune was found is not drawn: its runes stand in the list.
+- **The key** names neither "not found" nor "not matched": no such cell is drawn.
+- **Equipment** is as it was: it holds found items alone, and a slot with nothing found is empty.
+- An inventory that could not be annotated because the item names are not downloaded is drawn as the wiki writes it, under its note, as before. While the bank is not known nothing of the wiki's inventories and examples is drawn in bank mode: `BANK_UNKNOWN` says why, with the button to the Recommended view.
+
+`notFound` is a part of the InventoryResult in both modes (`annotateInventory`), and checked with it (§18.3, rule 10: every entry is something of which nothing was found, each such item is listed once, a price is a price or nothing). Recommended does not draw it. Which of the page's inventories and examples bank mode draws is §16.5.
 
 ## 11. Slayer
 
@@ -1374,6 +1392,18 @@ The inventory is drawn as the wiki's 4 by 7 grid in wiki order. Each cell shows 
 
 The heading is "Inventories on this wiki page" where the variant has none of its own and "Other inventories on this wiki page" where it has. A variant that has an inventory does not repeat those of the examples: they stand in the strip as "wiki example" and open with one click. These inventories are annotated as inventories of no variant, so nothing of a table's special-attack list stands in for a cell.
 
+The paragraphs above describe "Recommended (wiki)", which shows everything the wiki wrote with its found and not-found marks. **"From my bank" shows only what the synced bank holds** (ruling of 2026-10-14, §10.6, and its refinement of the same day, after the user found red crosses under "Inventories on this wiki page › Inventory recommendations › Melee and ranged" in bank mode):
+
+- **Its own inventory.** Where the variant has an inventory of its own, only that one is drawn, found-only, with its tabs where it has several and the folded line of what was not found under it. The page's other inventories are not drawn.
+- **None of its own.** Where the variant has none, bank mode still gives the player an inventory from the bank: the page's inventories that Recommended shows under "Inventories on this wiki page", in the same order, under the same heading and labels, each found-only with its own folded line ("N items from the wiki's inventory were not found in your synced bank"), its pouch with the runes found alone. GearScape's default list stands where neither the variant nor the page has an inventory, as in Recommended.
+- **No wiki example loadout**, neither in the place of the equipment (a wiki example chosen as the setup draws its inventory alone) nor below it, where Recommended folds them under "Wiki examples (N)".
+- **One line**, `SHOWN_IN_RECOMMENDED`, quiet, below the setup, says what was left to the other position of the switch: the example loadouts, the other inventories, or both. None where nothing was left out.
+- **While the bank is not known** nothing of the wiki's inventories and examples is drawn: nothing can be shown as found. `BANK_UNKNOWN` stands above with the button to the Recommended view, and no line repeats it.
+- **No not-found mark anywhere**: not on a cell, a rune, a pouch, a card or a line of the full list, and not in the key. The list presentation follows the same rules as the panel: its lines under a grid name the found items alone, a substitute by the item that stands in and without a count (the count was that of the wiki's item, 0), and what was not found is in the folded line.
+- The equipment is as it was (§16.3): found items alone. The sentences of a slot still name the wiki's better choices that were not found, as the reason of the pick (`WIKI_RANK`, the passed-over items); what the task asks the player to bring stays above in both modes, with its mark of not found and its blocker (§10.3, §11.5): it is a requirement, not a recommendation.
+
+The panel is the same for a boss and a Slayer task (`components/setupPanel.js`), so this holds for both, in the panel of the wiki (`setupDoll.js`) and in the list.
+
 ### 16.6 Setup-level notes
 
 Above the slots, in this order: blockers (`BANK_UNKNOWN`, `MISSING_REQUIRED`); the variant reason; for a Slayer task what the task says about the setup (`VARIANT_GENERIC` or `SLAYER_UNKNOWN_TASK`, then `WILDERNESS_TASK`, then `TASK_ATTRIBUTE`) and what its required-items rows ask for where no slot and no line says it (`REQUIRED_NOTE`, in table order); `VARIANT_REQUIRES`; `ON_TASK` or `ON_TASK_UNKNOWN` with its switch; `WEAR_NOT_CHECKED` (bank mode); `MULTI_STYLE` and `LABEL_MISMATCH`; `BANK_AGE`; and a source line "From the wiki page {page}, tab {label}, read {date}" that opens the page through `openExternal`. `PAGE_STALE` and `CROSSCHECK_MISMATCH` replace the source line when they apply.
@@ -1494,7 +1524,7 @@ Checked for every golden page, every variant and every bank, in `bank` mode:
 7. A Slayer helmet or Black mask is picked only when `onTask` is true, or a row of the required-items table locks it in.
 8. A Void, crystal, Dharok or Shayzien (5) piece is picked only when its set is complete.
 9. A broken item is never picked.
-10. Inventory results keep 28 cells in wiki order; `have` never exceeds the bank quantity.
+10. Inventory results keep 28 cells in wiki order; `have` never exceeds the bank quantity; `notFound` lists once each item of which nothing was found and nothing of which something was, and a price there is a price or nothing (§10.6).
 11. Building the same setup twice gives the same result.
 
 What a Slayer task asks of a setup (§11.5) has rules of its own. They keep the numbers the stage plan gave them; 15, 16 and 19 are the rules of the required lines and the generic checklist (§10).

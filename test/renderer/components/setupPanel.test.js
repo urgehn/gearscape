@@ -477,9 +477,15 @@ describe('setupPanel', () => {
     expect(markup).not.toContain('Empty');
     expect(markup).not.toMatch(/not found|synced bank|about \d/i);
     expect(markup).not.toMatch(/class="tick"|inv-mark/);
-    // The wiki's example and its inventory are still shown, as the wiki writes them.
-    expect(blockOf(markup, 'Wiki example')).toContain('Dragon hunter crossbow');
-    expect(count(blockOf(markup, 'Inventory'), '<div class="inv-cell')).toBe(28);
+    // "From my bank" shows what the synced bank holds, and nothing is known to be held: neither
+    // the wiki's example nor its inventory is drawn (amendment 10.6). The button leads to them.
+    expect(blockOf(markup, 'Wiki example')).toBeNull();
+    expect(blockOf(markup, 'Inventory')).toBeNull();
+    expect(markup).not.toContain('Recommended (wiki)”');
+    // Recommended shows them as the wiki writes them.
+    const recommended = draw(setupView('bankUnknownRecommended'));
+    expect(blockOf(recommended, 'Wiki example')).toContain('Dragon hunter crossbow');
+    expect(count(blockOf(recommended, 'Inventory'), '<div class="inv-cell')).toBe(28);
   });
 
   it('in Recommended an unknown bank is a note, and nothing is ticked or priced', () => {
@@ -758,7 +764,7 @@ describe('setupPanel', () => {
   });
 
   it('an example variant shows its loadout and inventory', () => {
-    const view = setupView('example');
+    const view = setupViewFor('vorkath', { variant: 'Ranged (blowpipe)', mode: 'recommended' });
     const markup = draw(view);
     const loadout = blockOf(markup, 'Wiki example: Ranged (blowpipe)');
 
@@ -778,8 +784,23 @@ describe('setupPanel', () => {
     expect(inventory).toContain('alt="Bandos godsword"');
   });
 
-  it('shows the amount of a worn stack', () => {
+  it('an example variant in "From my bank" shows what was found of its inventory, and not its loadout', () => {
     const view = setupView('example');
+    const markup = draw(view);
+    const inventory = blockOf(markup, 'Inventory');
+
+    expect(view.result.loadouts).toHaveLength(1);
+    expect(blockOf(markup, 'Wiki example')).toBeNull();
+    // The godsword and the ring were not found: their cells are empty, and the folded line counts
+    // them with the three runes.
+    expect(inventory).not.toContain('Bandos godsword');
+    expect(count(inventory, '<div class="inv-cell inv-cell-empty">')).toBe(28 - view.result.inventories[0].cells.filter((cell) => cell !== null && !['missing', 'unresolved'].includes(cell.status)).length);
+    expect(inventory).toContain(`data-fold="notFound" data-key="inv" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>${sentence(reason('INV_NOT_FOUND', { n: 5 }))}</button>`);
+    expect(markup).toContain(sentence(reason('SHOWN_IN_RECOMMENDED', { what: 'examples' })));
+  });
+
+  it('shows the amount of a worn stack', () => {
+    const view = setupViewFor('vorkath', { variant: 'Ranged (blowpipe)', mode: 'recommended' });
     view.result.loadouts[0].worn.ammo.qty = 5000;
 
     expect(blockOf(draw(view), 'Wiki example')).toMatch(/<span class="setup-item-name">Rada&#39;s blessing 4<\/span><span class="setup-item-qty">5,000<\/span>/);
@@ -798,7 +819,7 @@ describe('setupPanel', () => {
     const first = draw(view);
     expect(tabs(first)).toEqual([['0', 'true', 'Ranged (crossbow)'], ['1', 'false', 'With a cannon']]);
     expect(count(first, '<div class="inv-grid')).toBe(1);
-    expect(first).toContain('alt="Diamond dragon bolts (e)"');
+    expect(first).toContain('alt="Cooked karambwan"');
     expect(first).not.toContain('alt="Cannonball"');
 
     const other = draw(view, { inventoryTab: 1 });
@@ -808,6 +829,46 @@ describe('setupPanel', () => {
 
     // A tab the setup does not have is the first.
     for (const inventoryTab of [2, -1, 1.5, '1', null]) expect(draw(view, { inventoryTab }), String(inventoryTab)).toBe(first);
+  });
+
+  it('in "From my bank" the list draws what was found alone, and folds the rest into one line under the grid', () => {
+    const view = setupView('bank');
+    const [inventory] = view.result.inventories;
+    const found = (entry) => ['owned', 'partial', 'otherDose', 'substitute'].includes(entry.status) || (entry.status === 'placeholder' && entry.have > 0);
+    const closed = blockOf(draw(view), 'Inventory');
+    const block = blockOf(draw(view, { folds: { ...OPEN, notFound: true } }), 'Inventory');
+    const grid = block.slice(0, block.indexOf('<ul class="inv-lines">'));
+
+    // The grid: the cells of which something was found, the others empty boxes in their places.
+    expect(count(grid, '<div class="inv-cell')).toBe(28);
+    expect(count(grid, '<div class="inv-cell inv-cell-empty">')).toBe(inventory.cells.filter((cell) => cell === null || !found(cell)).length);
+    // The lines under it name the found items alone; nothing of the rest is marked or said.
+    expect(count(block, '<li class="inv-line')).toBe(inventory.lines.filter(found).length);
+    expect(block).not.toMatch(/inv-missing|inv-unresolved|Runes the wiki puts/);
+    expect(block).not.toContain('<span class="inv-name">Guthix rest</span>');
+    expect(block).not.toContain(sentence(inventory.cells[25].reason));
+    // The line of a substitute is named by the item that stands in, with its sentence and no
+    // count: "0 / 1" was what is held of the wiki's item.
+    const swapped = inventory.cells.find((cell) => cell?.status === 'substitute');
+    const line = block.split('<li class="inv-line').slice(1).find((entry) => entry.includes(sentence(swapped.reason)));
+    expect(line).toContain(`<span class="inv-name">${escapeHtml(swapped.chosen.wikiName)}</span><div class="reason`);
+    expect(line).not.toContain('inv-count');
+    expect(line).not.toContain(`<span class="inv-name">${escapeHtml(swapped.ref.wikiName)}</span>`);
+    // No rune of the pouch was found, so there is no pouch.
+    expect(block).not.toContain('inv-pouch');
+    // The folded line, and opened, the five items with their prices.
+    expect(closed).toContain(`id="fold-notFound-inv" data-action="fold" data-fold="notFound" data-key="inv" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>${sentence(reason('INV_NOT_FOUND', { n: 5 }))}</button>`);
+    expect(closed).not.toContain('<li class="setup-item">');
+    expect(count(block, '<li class="setup-item">')).toBe(5);
+    expect(block).toContain('<span class="setup-item-name">Guthix rest</span><span class="setup-item-qty">× 3</span>');
+    expect(block.indexOf('data-fold="notFound"')).toBeGreaterThan(block.indexOf('<div class="inv-grid'));
+
+    // Recommended draws every cell and line with its marks, and folds nothing.
+    const recommended = blockOf(draw(setupView('recommended'), { folds: { ...OPEN, notFound: true } }), 'Inventory');
+    expect(recommended).toContain('<span class="inv-name">Guthix rest</span>');
+    expect(recommended).toContain('class="inv-cell inv-missing');
+    expect(recommended).toContain('Runes the wiki puts in the rune pouch: Law rune, Dust rune, Chaos rune.');
+    expect(recommended).not.toContain('data-fold="notFound"');
   });
 
   it('one inventory needs no tabs, and a setup without one has no inventory block', () => {
@@ -820,7 +881,7 @@ describe('setupPanel', () => {
   });
 
   it('lists the inventories of the page that belong to no gear table below the setup, under a plain heading', () => {
-    const view = setupViewFor('yama');
+    const view = setupViewFor('yama', { mode: 'recommended' });
     const others = blockOf(draw(view), 'Other inventories on this wiki page');
 
     // The table shown has an inventory of its own, so only the one that fits no table and no loadout is added.
@@ -828,8 +889,15 @@ describe('setupPanel', () => {
     expect(view.extras.map((extra) => [extra.label, extra.from])).toEqual([['Oathplate/Harmony', null]]);
     expect(others).toContain('<div class="setup-label">Oathplate/Harmony</div>');
     expect(count(others, '<div class="inv-grid')).toBe(1);
-    expect(blockOf(draw(setupView('bank')), 'Other inventories on this wiki page')).toBeNull();
-    expect(blockOf(draw(setupView('bank')), 'Inventories on this wiki page')).toBeNull();
+    expect(blockOf(draw(setupView('recommended')), 'Other inventories on this wiki page')).toBeNull();
+    expect(blockOf(draw(setupView('recommended')), 'Inventories on this wiki page')).toBeNull();
+
+    // "From my bank" draws the inventory of the table alone, and says where the others are.
+    const bank = draw(setupViewFor('yama'));
+    expect(blockOf(bank, 'Other inventories on this wiki page')).toBeNull();
+    expect(count(bank, '<div class="inv-grid')).toBe(1);
+    expect(bank).toContain(`<div class="setup-notes"><div class="reason reason-info"><span class="reason-text">${sentence(reason('SHOWN_IN_RECOMMENDED', { what: 'both' }))}</span><span class="reason-tag">Rule</span></div></div>`);
+    expect(bank.indexOf('Recommended (wiki)”')).toBeGreaterThan(bank.indexOf('<div class="inv-grid'));
   });
 
   it.each(['bank', 'recommended'])('a table without an inventory of its own shows those of the wiki\'s example setups, open and annotated: %s', (mode) => {
@@ -852,15 +920,21 @@ describe('setupPanel', () => {
     expect(others).toContain('<div class="setup-label">Wiki example: Max Magic &amp; Ranged \u00b7 Zulrah (max hybrid)</div>');
     expect(count(others, '<div class="setup-label">Wiki example: ')).toBe(5);
     expect(count(others, '<div class="inv-grid')).toBe(5);
-    // Nothing of it stands behind a control: no tab, no fold.
+    // Nothing of it stands behind a control: no tab, no fold. "From my bank" folds only the list
+    // of what was not found, under each.
     expect(others).not.toContain('<details');
-    expect(others).not.toContain('<button');
+    expect(others.replace(/<button [^>]*data-fold="notFound" data-key="x\d"[^>]*>/g, '')).not.toContain('<button');
+    expect(count(others, 'data-fold="notFound"')).toBe(mode === 'bank' ? 5 : 0);
     // Annotated against the bank, as the inventory of a table is.
     for (const extra of view.extras) {
       expect(extra).toMatchObject({ annotated: true, why: null });
       expect(extra.cells.filter(Boolean).every((cell) => cell.status !== null)).toBe(true);
     }
     expect(count(others, 'class="inv-cell inv-owned')).toBeGreaterThan(0);
+    // In "From my bank" each is found-only: no mark of what was not found, and its lines name
+    // the found items alone.
+    expect(count(others, 'class="inv-cell inv-missing') > 0).toBe(mode === 'recommended');
+    expect(count(others, 'class="inv-line inv-missing') > 0).toBe(mode === 'recommended');
     // The heading does not say "Other" where there is no first one.
     expect(blockOf(markup, 'Other inventories on this wiki page')).toBeNull();
   });
@@ -895,23 +969,33 @@ describe('setupPanel', () => {
   });
 
   it('hostile note, label, item name and raw cell are escaped', () => {
-    const markup = draw(setupView('hostile'), { expanded: { weapon: true } });
+    const markup = draw(setupView('hostile'), { expanded: { weapon: true }, folds: { ...OPEN, notFound: true } });
 
-    // A wiki note, a variant label, a wiki name, a cell that matches no item, the page title.
+    // A wiki note, a variant label, a wiki name, a cell that matches no item (in "From my bank"
+    // among what was not found), the page title.
     expect(markup).toContain(`Wiki note: ${HOSTILE_ESCAPED}`);
     expect(markup).toContain(`<span class="setup-pick-label">${HOSTILE_ESCAPED}</span>`);
     expect(markup).toContain(`${HOSTILE_ESCAPED}: not found in your synced bank.`);
-    expect(markup).toContain(`<span class="inv-text">${HOSTILE_ESCAPED}</span>`);
+    expect(markup).toContain(`<span class="setup-item-name">${HOSTILE_ESCAPED}</span>`);
     expect(markup).toContain(`From the wiki page ${HOSTILE_ESCAPED}, tab Ranged`);
-    // And the name of a pick, a note above the slots, the labels of a loadout and an inventory.
+    // And the name of a pick, a note above the slots, the label of an inventory.
     expect(markup).toContain(`<div class="setup-slot-item">${HOSTILE_ESCAPED}</div>`);
     expect(markup).toContain(`The wiki wrote this setup for ${HOSTILE_ESCAPED}.`);
-    expect(markup).toContain(`Wiki example: ${HOSTILE_ESCAPED}`);
     expect(markup).toContain(`<div class="setup-label">${HOSTILE_ESCAPED}</div>`);
     expect(attributes(markup, 'data-url')).toEqual([`${WIKI}%22%3E%3Cimg_src%3Dx_onerror%3Dalert(1)%3E`]);
 
     expect(markup).not.toContain(HOSTILE);
     expectNoForeignTag(markup);
+
+    // Recommended draws the cell in its place, and the wiki's example under its label.
+    const view = setupView('recommended');
+    view.result.loadouts[0].label = HOSTILE;
+    view.result.inventories[0].cells[0] = { ...setupView('hostile').result.inventories[0].cells[0] };
+    const recommended = draw(view);
+    expect(recommended).toContain(`<span class="inv-text">${HOSTILE_ESCAPED}</span>`);
+    expect(recommended).toContain(`Wiki example: ${HOSTILE_ESCAPED}`);
+    expect(recommended).not.toContain(HOSTILE);
+    expectNoForeignTag(recommended);
   });
 
   it('escapes hostile text in the Recommended lists', () => {
@@ -957,7 +1041,7 @@ describe('setupPanel', () => {
         if (action === 'setup-variant') expect(tag).toMatch(/data-variant="[^"]+"/);
         if (action === 'setup-toggle') expect(tag).toMatch(/data-slot="[a-zA-Z]+"/);
         if (action === 'setup-details') expect(tag).toMatch(/data-show="(?:panel|list)" aria-pressed="(?:true|false)"/);
-        if (action === 'fold') expect(tag).toMatch(/data-fold="(?:why|setups|key|examples)" aria-expanded="(?:true|false)"/);
+        if (action === 'fold') expect(tag).toMatch(/data-fold="(?:why|setups|key|examples|notFound(?=" data-key="(?:inv|x\d+)"))"(?: data-key="(?:inv|x\d+)")? aria-expanded="(?:true|false)"/);
         if (action === 'setup-unusable') expect(tag).toMatch(/data-item="\d+"/);
         if (action === 'setup-inventory') expect(tag).toMatch(/data-index="\d+"/);
         if (action === 'open-external') expect(isAllowedExternal(unescaped(tag.match(/data-url="([^"]*)"/)[1]))).toBe(true);

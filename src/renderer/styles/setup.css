@@ -239,6 +239,21 @@
 .setup-item-name { color: var(--text-primary); }
 .setup-item-qty { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 
+/* What "From my bank" did not find of an inventory (foundOnly.js): a sentence that wraps as
+   text does, and one item a line, each as wide as what it holds and never wider than the
+   inventory above it. */
+.inv-not-found > .fold-toggle { text-align: left; }
+
+.inv-not-found .setup-items {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.inv-not-found .setup-item {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
 /* Found in the synced bank. */
 .tick { color: var(--green-light); font-weight: 700; }
 

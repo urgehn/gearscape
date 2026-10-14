@@ -23,6 +23,7 @@ export const FOLDS = Object.freeze([
   'runelite', // the field of another RuneLite folder, while everything is found (views/settings.js)
   'accounts', // the accounts the app knows, and how one is chosen (views/account.js)
   'license', // the whole text of RuneLite's license (views/settings.js)
+  'notFound', // what "From my bank" did not find of a wiki inventory, under each inventory it draws (foundOnly.js)
 ]);
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -55,13 +56,20 @@ export function setFold(state, name, open = null) {
 // className: a class of its own beside fold-toggle, for where it stands. Its id, 'fold-<name>',
 // is how the keyboard focus finds it again once the view was shown anew around it (a view
 // draws each fold once): turning a fold over with the keyboard leaves the focus on its control.
-export function foldToggle(name, label, open, className = '') {
-  return html`<button type="button" class="fold-toggle${className === '' ? '' : ` ${className}`}" id="fold-${name}" data-action="fold" data-fold="${name}" aria-expanded="${open ? 'true' : 'false'}"><span class="fold-sign" aria-hidden="true"></span>${label}</button>`;
+// key: for the one fold a view draws more than once (what was not found, under each inventory
+// of a setup), what tells this control from the others: its id is then 'fold-<name>-<key>',
+// and `data-key` makes the attributes the acted mark finds it by its own. Every control of
+// such a fold turns the one fold over.
+export function foldToggle(name, label, open, className = '', key = null) {
+  const id = key === null ? `fold-${name}` : `fold-${name}-${key}`;
+  return html`<button type="button" class="fold-toggle${className === '' ? '' : ` ${className}`}" id="${id}" data-action="fold" data-fold="${name}"${
+    key === null ? '' : html` data-key="${key}"`
+  } aria-expanded="${open ? 'true' : 'false'}"><span class="fold-sign" aria-hidden="true"></span>${label}</button>`;
 }
 
 // A fold as one block: its control, and below it what it holds while it is open. Nothing for a
-// fold that holds nothing. className: a class of its own beside fold.
-export function fold(name, label, open, body, className = '') {
+// fold that holds nothing. className: a class of its own beside fold. key: as foldToggle's.
+export function fold(name, label, open, body, className = '', key = null) {
   if (body === '' || body === null || body === undefined || (Array.isArray(body) && body.length === 0)) return '';
-  return html`<div class="fold${className === '' ? '' : ` ${className}`}">${foldToggle(name, label, open)}${open ? html`<div class="fold-body">${body}</div>` : ''}</div>`;
+  return html`<div class="fold${className === '' ? '' : ` ${className}`}">${foldToggle(name, label, open, '', key)}${open ? html`<div class="fold-body">${body}</div>` : ''}</div>`;
 }

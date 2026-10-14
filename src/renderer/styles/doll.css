@@ -445,6 +445,13 @@ button.doll-btn:hover { border-color: var(--accent-line); }
   min-width: 100%;
 }
 
+/* So does the folded line of what "From my bank" did not find (foundOnly.js): a long sentence
+   wraps under the grid, and the list it opens wraps inside the same width. */
+.inv-panel > .inv-not-found {
+  width: 0;
+  min-width: 100%;
+}
+
 /* === THE CARD OF AN ITEM ===
    A popover in the top layer (renderer/index.js places it beside its item). The pointer goes
    through it: it is read, never used. */

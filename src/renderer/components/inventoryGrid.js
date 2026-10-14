@@ -58,7 +58,8 @@ function box(cell, now) {
   }${cell.noted === true ? html`<span class="inv-noted">noted</span>` : ''}</div>`;
 }
 
-// One line per item of the inventory: its picture, what is held of it, what the wiki packs, and why.
+// One line per item of the inventory: its picture, what is held of it, what the wiki packs, and
+// why. A line that counts nothing (a substitute of "From my bank", foundOnly.js) has no count.
 function linesOf(lines, now) {
   if (lines.length === 0) return '';
   return html`<ul class="inv-lines">${lines.map((line) => {
@@ -69,7 +70,7 @@ function linesOf(lines, now) {
       typeof image === 'string' && image !== '' ? itemIcon({ name: line.ref.wikiName, image }) : ''
     }<span class="inv-name">${
       line?.ref?.wikiName ?? line?.clsText ?? ''
-    }</span><span class="inv-count">${counts(line?.have, line?.need)}</span>${reasonLine(line?.reason, now)}</li>`;
+    }</span>${Number.isInteger(line?.need) ? html`<span class="inv-count">${counts(line.have, line.need)}</span>` : ''}${reasonLine(line?.reason, now)}</li>`;
   })}</ul>`;
 }
 

@@ -484,6 +484,8 @@ function hostileSetup() {
     status: 'unresolved', chosen: null, reason: unmatched, warning: null,
   };
   inventory.lines[0] = { ref: null, clsText: null, need: 1, have: null, status: 'unresolved', reason: unmatched };
+  // "From my bank" lists it among what was not found, in the place of its cell.
+  inventory.notFound[0] = { ref: null, clsText: null, raw: HOSTILE, need: 1, price: null, tradeable: null, inPouch: false };
   return view;
 }
 

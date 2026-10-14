@@ -14,7 +14,9 @@
 // as the wiki draws a setup (setupDoll.js): the equipment panel, the inventory grid and the
 // details of a slot that is opened, with the lines above them kept short. With the switch
 // "Full list" (state.details) as the full list of slot rows below (listBody). What both show
-// stands outside that choice.
+// stands outside that choice. "From my bank" draws in both only what the synced bank holds
+// (foundOnly.js): no wiki example, each inventory found-only with a folded line of what was not
+// found, and below, one line that says what is in "Recommended (wiki)".
 import '../styles/blocks.css';
 import '../styles/setup.css';
 import { formatDay, formatGp, formatNumber } from '../../shared/format.js';
@@ -22,6 +24,7 @@ import { WORN_SLOTS } from '../../shared/setup/gearCell.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html, raw } from '../html.js';
 import { fold, foldToggle } from './fold.js';
+import { drawsAnything, foundOnly, notFoundFold, shownOfPage } from './foundOnly.js';
 import { inventoryGrid } from './inventoryGrid.js';
 import { itemIcon } from './itemIcon.js';
 import { quietReasonLine, reasonLine } from './reasonLine.js';
@@ -467,8 +470,18 @@ function loadoutBlock(loadout) {
   );
 }
 
+// One inventory as the full list draws it: the wiki's grid, with what is listed past it, the
+// lines and the rune pouch; in "From my bank" only what was found, with the folded line of what
+// was not under it (amendment 10.6). key: what tells its folded line from the others ('inv',
+// 'x0'). show: { now, bank, notFound }, notFound whether the fold of what was not found is open.
+function gridOf(inventory, { now, bank, notFound }, key) {
+  if (!bank) return inventoryGrid(inventory, now);
+  const shown = foundOnly(inventory);
+  return html`${drawsAnything(shown) ? inventoryGrid(shown, now) : ''}${notFoundFold(inventory, { open: notFound, key, now })}`;
+}
+
 // The wiki inventories of the variant: the first, with a tab for each when it has several.
-function inventoryBlock(inventories, state) {
+function inventoryBlock(inventories, state, show) {
   if (inventories.length === 0) return '';
   const { inventoryTab } = state;
   const tab = Number.isInteger(inventoryTab) && inventoryTab >= 0 && inventoryTab < inventories.length ? inventoryTab : 0;
@@ -479,7 +492,7 @@ function inventoryBlock(inventories, state) {
             html`<button type="button" class="setup-seg" id="setup-inv-${i}" data-action="setup-inventory" data-index="${i}" aria-pressed="${pressed(i === tab)}">${inventory?.label ?? ''}</button>`,
         )}</div>`
       : html`<div class="setup-label">${inventories[0]?.label ?? ''}</div>`
-  }${inventoryGrid(inventories[tab], state.now)}`);
+  }${gridOf(inventories[tab], show, 'inv')}`);
 }
 
 // The name an inventory of the page stands under: that of the wiki example it belongs to,
@@ -493,13 +506,22 @@ function extraLabel(extra) {
 // The inventories of the wiki page that are not the variant's own (amendment 16.5): every one
 // in full, one below the other, annotated like the variant's. Nothing here is folded away or
 // put behind a tab: an inventory the page packs must not be missed. hasOwn: whether the
-// variant has an inventory of its own above, which these are then "other" than.
-function extrasBlock(extras, hasOwn, now) {
+// variant has an inventory of its own above, which these are then "other" than. show: as
+// gridOf's; "From my bank" draws these only where the variant has no inventory of its own,
+// each found-only.
+function extrasBlock(extras, hasOwn, show) {
   if (extras.length === 0) return '';
   return block(
     hasOwn ? 'Other inventories on this wiki page' : 'Inventories on this wiki page',
-    extras.map((extra) => html`<div class="setup-label">${extraLabel(extra)}</div>${inventoryGrid(extra, now)}`),
+    extras.map((extra, i) => html`<div class="setup-label">${extraLabel(extra)}</div>${gridOf(extra, show, `x${i}`)}`),
   );
+}
+
+// The line below the setup that says what "From my bank" left to the other position of the
+// switch; nothing where it left nothing. line: how the sentence is drawn.
+function leftOut(view, now, line) {
+  const drawn = line(shownOfPage(view).left, now);
+  return drawn === '' ? '' : html`<div class="setup-notes">${drawn}</div>`;
 }
 
 // The parts of the panel the doll shows as they are: the name of a slot, the details of a slot
@@ -520,13 +542,17 @@ function dollParts(result, now) {
 }
 
 // The slots, what to carry, the wiki's examples and the inventories, as the full list of slot
-// rows: what the switch "List" shows in the place of the panel.
+// rows: what the switch "List" shows in the place of the panel. "From my bank" draws of the
+// wiki's page what shownOfPage() says, each inventory found-only, and says below what it left
+// to the other position of the switch.
 function listBody(view, state) {
   const { result } = view;
-  const inventories = listOf(result.inventories);
-  return html`${slotsOf(result, state)}${carryBlock(result)}${requiredBlock(result, state.now, reasonLine, state.bring === true)}${listOf(result.loadouts).map(loadoutBlock)}${
-    inventories.length > 0 ? inventoryBlock(inventories, state) : checklistBlock(result.checklist, state.now)
-  }${extrasBlock(listOf(view.extras), inventories.length > 0, state.now)}`;
+  const own = listOf(result.inventories).length > 0;
+  const { loadouts, inventories, extras } = shownOfPage(view);
+  const show = { now: state.now, bank: result.mode === 'bank', notFound: isRecord(state.folds) && state.folds.notFound === true };
+  return html`${slotsOf(result, state)}${carryBlock(result)}${requiredBlock(result, state.now, reasonLine, state.bring === true)}${loadouts.map(loadoutBlock)}${
+    own ? inventoryBlock(inventories, state, show) : checklistBlock(result.checklist, state.now)
+  }${extrasBlock(extras, own, show)}${leftOut(view, state.now, reasonLine)}`;
 }
 
 // The line of controls at the head of the panel: the mode, the on-task switch where it switches
@@ -544,9 +570,11 @@ function controlsOf(view, state, details, withKey, task) {
 const keyToggle = (open) => foldToggle('key', KEY_LABEL, open, 'setup-key');
 
 // Whether the panel of the wiki draws anything the key explains: an equipment panel, a wiki
-// example in its place, or an inventory.
-const drawsPanel = (result) =>
-  Object.keys(isRecord(result.slots) ? result.slots : {}).length > 0 || listOf(result.loadouts).length > 0 || listOf(result.inventories).length > 0;
+// example in its place, or an inventory (of what "From my bank" draws of them, shownOfPage).
+function drawsPanel(view) {
+  const { loadouts, inventories } = shownOfPage(view);
+  return Object.keys(isRecord(view.result.slots) ? view.result.slots : {}).length > 0 || loadouts.length > 0 || inventories.length > 0;
+}
 
 // view: a SetupView. state: the panel's own state, which the hosting view derives from its own:
 //   now           epoch milliseconds
@@ -554,7 +582,7 @@ const drawsPanel = (result) =>
 //   inventoryTab  the inventory that is chosen
 //   onTask        the on-task switch of a boss
 //   details       true shows the full list of slot rows instead of the panel (fullListOf)
-//   folds         { why?, key?, examples?, setups? }: the folds that are open (fold.js)
+//   folds         { why?, key?, examples?, setups?, notFound? }: the folds that are open (fold.js)
 //   bring         the panel stands on the page of a boss: what to bring is headed "Bring"
 // → markup; nothing for a view that is none.
 export function setupPanel(view, state) {
@@ -579,7 +607,7 @@ export function setupPanel(view, state) {
   const notes = notesOf(view, panelState, line, switchable);
   const bring = panelState.bring === true;
   return html`<div class="setup-panel${details ? '' : ' setup-panel-doll'}">
-    ${controlsOf(view, panelState, details, drawsPanel(result), switchable ? taskSwitchOf(panelState, notes.task) : '')}
+    ${controlsOf(view, panelState, details, drawsPanel(view), switchable ? taskSwitchOf(panelState, notes.task) : '')}
     ${picker(view, folds.setups === true)}
     ${blockersOf(result, now, line)}
     ${
@@ -596,7 +624,7 @@ export function setupPanel(view, state) {
         ? listBody(view, panelState)
         : html`${requiredBlock(result, now, line, bring)}${setupDoll(view, panelState, dollParts(result, now))}${
             inventories.length === 0 ? checklistBlock(result.checklist, now, line) : ''
-          }`
+          }${leftOut(view, now, line)}`
     }
     ${fold('why', WHY_LABEL, folds.why === true, notes.why, 'setup-why')}
   </div>`;

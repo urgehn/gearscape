@@ -7,6 +7,12 @@
 // the same way. This is the panel's default presentation; its switch "List" shows the full list
 // of slot rows instead (setupPanel.js).
 //
+// "From my bank" draws only what the synced bank holds (amendment 10.6, 16.5): each inventory
+// found-only, with the folded line of what was not found under it (foundOnly.js); no wiki
+// example; the other inventories of the page only where the setup has none of its own, then in
+// sight and found-only as well; and while the bank is not known nothing of the wiki. What it
+// leaves out "Recommended (wiki)" shows, and the panel says so below it.
+//
 // Each item shows its picture and, in its corners, marks without words: found in the synced
 // bank or not (Recommended, and the wiki's examples), the rank of a lower choice that was found
 // (Recommended), a warning, an estimate, an item that is required. Under the pointer and the
@@ -29,6 +35,7 @@ import { html } from '../html.js';
 import { STATUSES } from './inventoryGrid.js';
 import { invPanel, stackText } from './invPanel.js';
 import { fold } from './fold.js';
+import { drawsAnything, foundOnly, notFoundFold, shownOfPage } from './foundOnly.js';
 import { itemIcon } from './itemIcon.js';
 import { PROVENANCE_CLASSES, quietReasonLine, reasonText } from './reasonLine.js';
 import { slotSilhouette } from './slotIcon.js';
@@ -331,10 +338,22 @@ function loadoutOf(loadout, key, slotLabel) {
   return html`${panelOf(frames, options)}${othersOf(others, options)}`;
 }
 
+// One inventory as the panel draws it: the wiki's grid with its pouch; in "From my bank" only
+// what was found, with the folded line of what was not under it (foundOnly.js). key: what the
+// ids of its cards start with, and what tells its folded line from the others ('inv', 'x0').
+// notFound: whether the fold of what was not found is open.
+function packOf(inventory, { now, bank, notFound }, key) {
+  if (!bank) return invPanel(inventory, now, key);
+  const shown = foundOnly(inventory);
+  const line = notFoundFold(inventory, { open: notFound, key, now });
+  // The line closes the panel, at the width of the grid; without a grid it stands alone.
+  return drawsAnything(shown) ? invPanel(shown, now, key, line) : line;
+}
+
 // The wiki inventories of the variant: the one chosen, with a tab for each where there are several.
 function inventoryOf(inventories, state) {
   if (inventories.length === 0) return '';
-  const { inventoryTab, now } = state;
+  const { inventoryTab } = state;
   const tab = Number.isInteger(inventoryTab) && inventoryTab >= 0 && inventoryTab < inventories.length ? inventoryTab : 0;
   return html`${
     inventories.length > 1
@@ -343,7 +362,7 @@ function inventoryOf(inventories, state) {
             html`<button type="button" class="setup-seg" id="setup-inv-${i}" data-action="setup-inventory" data-index="${i}" aria-pressed="${pressed(i === tab)}">${inventory?.label ?? ''}</button>`,
         )}</div>`
       : html`<div class="setup-label">${inventories[0]?.label ?? ''}</div>`
-  }${invPanel(inventories[tab], now, 'inv')}`;
+  }${packOf(inventories[tab], state, 'inv')}`;
 }
 
 // The statuses the cells of an inventory show, for the legend.
@@ -356,12 +375,14 @@ const hintOf = (mode) => (mode === null ? '' : html`<p class="doll-hint">${HINT[
 
 // What the doll's marks mean, those it shows, and the marks of where a sentence comes from: the
 // key, which the panel's control "Key" opens. The card of an item says the same in words.
-function legendOf(marks, statuses) {
+// bank: the setup is "From my bank", which draws nothing that was not found, and so names no
+// mark of it (amendment 10.6).
+function legendOf(marks, statuses, bank = false) {
   const shown = new Set(marks);
   if (statuses.includes('owned') || statuses.includes('otherDose')) shown.add('found');
   if (statuses.includes('missing')) shown.add('missing');
-  const doll = LEGEND.filter((key) => shown.has(key));
-  const cells = CELL_MARKS.filter((key) => statuses.includes(key));
+  const doll = LEGEND.filter((key) => shown.has(key) && !(bank && key === 'missing'));
+  const cells = CELL_MARKS.filter((key) => statuses.includes(key) && !(bank && key === 'unresolved'));
   const entry = (sign, className, label) => html`<li><span class="doll-key ${className}" aria-hidden="true">${sign}</span>${label}</li>`;
   // The mark of a lower choice shows the rank of the row that was found.
   const labelOf = (key) => (key === 'lower' ? `${TIP_STATES.lower[1]} (its rank)` : TIP_STATES[key][1]);
@@ -392,7 +413,8 @@ const column = (className, title, content, rove = false) =>
   html`<div class="doll-col ${className}"${rove ? html` data-rove` : ''}><div class="setup-sub">${title}</div>${content}</div>`;
 
 // view: a SetupView with a result. state: { now, expanded?, inventoryTab?, folds? }, the panel's
-// state; folds: { key?, examples? }, whether the key and the wiki's examples are open (fold.js).
+// state; folds: { key?, examples?, notFound? }, whether the key, the wiki's examples and the
+// lists of what was not found are open (fold.js).
 // parts: what setupPanel.js hands in:
 //   slotLabel(slot)     the name of a slot or a list ("Weapon", "Two-handed weapon")
 //   slotDetails(slot)   the details of a slot that is open, as markup
@@ -402,16 +424,24 @@ const column = (className, title, content, rove = false) =>
 // other inventories beside one of its own).
 export function setupDoll(view, state, parts) {
   const { result } = view;
-  const panelState = { now: state?.now, expanded: isRecord(state?.expanded) ? state.expanded : {}, inventoryTab: state?.inventoryTab };
   const folds = isRecord(state?.folds) ? state.folds : {};
+  // "From my bank" shows what the synced bank holds (amendment 10.6, 16.5): what of the page it
+  // draws is shownOfPage's, and each inventory is drawn found-only.
+  const bank = result.mode === 'bank';
+  const panelState = {
+    now: state?.now,
+    expanded: isRecord(state?.expanded) ? state.expanded : {},
+    inventoryTab: state?.inventoryTab,
+    bank,
+    notFound: folds.notFound === true,
+  };
   const slots = isRecord(result.slots) ? result.slots : {};
-  const loadouts = listOf(result.loadouts).filter(isRecord);
-  const inventories = listOf(result.inventories).filter(isRecord);
-  const extras = listOf(view.extras).filter(isRecord);
+  const ownInventory = listOf(result.inventories).some(isRecord);
+  const { loadouts, inventories, extras } = shownOfPage(view);
   const withSlots = { ...result, slots };
 
   // The panel shows the picks or the wiki's lists; a setup without them (a wiki example, a bank
-  // that is not known) shows its first example in their place.
+  // that is not known) shows its first example in their place, in Recommended.
   const hasSlots = Object.keys(slots).length > 0;
   const equipment = hasSlots ? equipmentOf(withSlots, panelState, parts.slotLabel) : null;
   const main = equipment !== null
@@ -422,7 +452,7 @@ export function setupDoll(view, state, parts) {
   const below = equipment !== null ? loadouts : loadouts.slice(1);
   const offset = equipment !== null ? 0 : 1;
   const tab = Number.isInteger(panelState.inventoryTab) && panelState.inventoryTab >= 0 && panelState.inventoryTab < inventories.length ? panelState.inventoryTab : 0;
-  const legend = folds.key === true ? legendOf(equipment?.marks ?? [], statusesOf(inventories[tab])) : '';
+  const legend = folds.key === true ? legendOf(equipment?.marks ?? [], statusesOf(bank ? foundOnly(inventories[tab]) : inventories[tab]), bank) : '';
   const hint = hintOf(hasSlots ? result.mode : null);
   // Neither an equipment panel nor an inventory (a bank that is not known, and no wiki example):
   // no layout, and no key of marks nothing shows. What stops the setup says why, above.
@@ -434,13 +464,12 @@ export function setupDoll(view, state, parts) {
 
   // The other inventories of the wiki's page, side by side as far as the width allows. Where the
   // setup has no inventory of its own they are what there is to pack, and stand in sight below
-  // the layout; beside an inventory of its own they are the wiki's others, and fold with its
-  // examples.
-  const ownInventory = inventories.length > 0;
+  // the layout ("From my bank" draws each found-only, so the bank still gives an inventory);
+  // beside an inventory of its own they are the wiki's others, and fold with its examples.
   const pageInventories = extras.length === 0
     ? ''
     : html`<div class="doll-extras"><div class="setup-sub">${ownInventory ? 'Other inventories on this wiki page' : 'Inventories on this wiki page'}</div><div class="doll-more">${extras.map(
-        (extra, i) => html`<div class="doll-col doll-extra"><div class="setup-label">${parts.extraLabel(extra)}</div>${invPanel(extra, panelState.now, `x${i}`)}</div>`,
+        (extra, i) => html`<div class="doll-col doll-extra"><div class="setup-label">${parts.extraLabel(extra)}</div>${packOf(extra, panelState, `x${i}`)}</div>`,
       )}</div></div>`;
   // The wiki's other example loadouts stand in one row below, folded: they are the wiki's, not
   // the setup on screen; so are the other inventories beside one of its own.

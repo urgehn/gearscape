@@ -354,14 +354,18 @@ describe('the keyboard focus after a fold', () => {
           if (toggle === undefined) continue;
           seen.add(name);
           const id = toggle.match(/ id="([^"]*)"/)?.[1];
+          // A fold a view draws more than once (what was not found, under each inventory of a
+          // setup) tells its controls apart by a key, which their ids carry.
+          const key = toggle.match(/ data-key="([^"]*)"/)?.[1] ?? null;
+          const own = key === null ? `fold-${name}` : `fold-${name}-${key}`;
           const selector = focusSelector({ id, dataset: { action: 'fold', fold: name } });
-          expect(selector, `${view.id} ${name}`).toBe(`[id="fold-${name}"]`);
+          expect(selector, `${view.id} ${name}`).toBe(`[id="${own}"]`);
           const state = { now: NOW, ...base, shared: { folds: {} } };
           setFold(state, name);
           const open = toString(view.render(data, state));
-          const again = open.match(new RegExp(`<button [^>]*id="fold-${name}"[^>]*>`, 'g')) ?? [];
+          const again = open.match(new RegExp(`<button [^>]*id="${own}"[^>]*>`, 'g')) ?? [];
           expect(again, `${view.id} ${name}`).toHaveLength(1);
-          expect(again[0]).toContain(`data-fold="${name}" aria-expanded="true"`);
+          expect(again[0]).toContain(`data-fold="${name}"${key === null ? '' : ` data-key="${key}"`} aria-expanded="true"`);
         }
       }
     }

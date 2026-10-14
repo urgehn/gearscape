@@ -150,8 +150,10 @@ function pouchOf(pouch, annotated, key, now, tab) {
 
 // inventory: an InventoryResult. now: epoch milliseconds, for a sentence that states an age.
 // key: what the ids of the cards of this panel start with; unique on the page ('inv0', 'x2').
+// after: markup that closes the panel and takes the width of the grid as the warnings do: the
+// folded line of what "From my bank" did not find (foundOnly.js).
 // → markup; nothing for an inventory that is none.
-export function invPanel(inventory, now, key) {
+export function invPanel(inventory, now, key, after = '') {
   if (!isRecord(inventory) || !Array.isArray(inventory.cells)) return '';
   const annotated = inventory.annotated === true;
   const overflow = listOf(inventory.overflow);
@@ -164,5 +166,5 @@ export function invPanel(inventory, now, key) {
     overflow.length === 0
       ? ''
       : html`<div class="inv-panel-more"><div class="setup-sub">Also listed by the wiki</div><div class="inv-pack-row">${overflow.map((cell, i) => slot(cell, `${prefix}-more${i}`, now, tab))}</div></div>`
-  }${pouchOf(inventory.runePouch, annotated, prefix, now, tab)}${warningsOf([...inventory.cells, ...overflow], now)}</div>`;
+  }${pouchOf(inventory.runePouch, annotated, prefix, now, tab)}${warningsOf([...inventory.cells, ...overflow], now)}${after}</div>`;
 }
