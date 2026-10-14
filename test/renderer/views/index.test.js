@@ -33,8 +33,9 @@ import {
 
 // The handlers renderer/index.js provides for every view. 'open-slayer' and 'dismiss-banner'
 // belong to the banner of a Slayer task change (the task of the Dashboard names the first of
-// them too); 'fold' opens and closes a fold of any view (components/fold.js).
-const GLOBAL_ACTIONS = ['nav', 'reload', 'refresh', 'open-external', 'open-slayer', 'dismiss-banner', 'fold'];
+// them too); 'sources' opens the Sources panel of the top bar; 'fold' opens and closes a fold of
+// any view (components/fold.js).
+const GLOBAL_ACTIONS = ['nav', 'reload', 'refresh', 'open-external', 'open-slayer', 'dismiss-banner', 'sources', 'fold'];
 const EVENTS = ['account-changed', 'sync-status', 'data-status'];
 
 // The bank setup of Vorkath with a second wiki inventory, so that the tabs of the panel are on

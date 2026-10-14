@@ -1,0 +1,67 @@
+/* The Sources panel (components/sources.js): where each section of the account came from and how
+   old it is, opened from the sync status of the top bar and standing under it, over the view. */
+
+.topbar-right { position: relative; }
+
+/* The sync status is the control that opens the panel: its words, quiet, as a link is. */
+.sync-status {
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease-out);
+}
+
+.sync-status:hover,
+.sync-status[aria-expanded="true"] { color: var(--accent-bright); }
+
+.sources-panel {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  z-index: 20;
+  min-width: 330px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-lift);
+}
+
+.sources-title {
+  margin-bottom: 8px;
+  font-size: var(--text-min);
+  font-weight: 600;
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sources-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.sources-table th,
+.sources-table td {
+  padding: 3px 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sources-table th {
+  padding-right: 16px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.sources-table td { padding-right: 12px; color: var(--text-secondary); }
+.sources-table .sources-age { padding-right: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Data older than a day: its age in the colour of a caution, as the dot of a chip says it. */
+.sources-old .sources-age { color: var(--state-caution); }
+.sources-missing td { color: var(--text-muted); }
+
+.sources-none { font-size: 12.5px; color: var(--text-secondary); }

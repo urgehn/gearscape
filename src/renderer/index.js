@@ -26,6 +26,7 @@ import {
 import { BOSS_ICON_FILES, useBossIcons } from './components/bossIcon.js';
 import { setFold } from './components/fold.js';
 import { pictureFailed } from './components/itemIcon.js';
+import { sourcesPanel } from './components/sources.js';
 import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
 import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion, holdUntilDrawn } from './motion.js';
 import { roveKey } from './roving.js';
@@ -59,6 +60,7 @@ const page = {
   chip: document.getElementById('account-chip'),
   title: document.getElementById('page-title'),
   status: document.getElementById('sync-status'),
+  sources: document.getElementById('sources'),
   refresh: document.getElementById('refresh'),
   banner: document.getElementById('banner'),
   content: document.getElementById('content'),
@@ -66,7 +68,8 @@ const page = {
 
 // What the frame shows. `view` is the router: the id of the view on screen. `banner` is the
 // payload of the last 'slayer-task-changed' that did not bring the Slayer view up, or null.
-const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null });
+// `sources`: whether the Sources panel of the top bar is open.
+const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, sources: false });
 
 // The view that shows the current Slayer task. Opening it, by any means, takes the banner away:
 // the view shows the task itself (plan D24).
@@ -152,6 +155,9 @@ function renderFrame(state) {
   page.status.textContent = status.text;
   page.status.title = status.text;
   page.status.dataset.tone = status.tone;
+  // The sync status opens where every section of the account came from and how old it is.
+  page.status.setAttribute('aria-expanded', state.sources ? 'true' : 'false');
+  setHtml(page.sources, state.sources ? sourcesPanel(state.account, Date.now()) : '');
   page.refresh.disabled = state.busy;
   // Outside the content area, so it is no business of the motion machine.
   setHtml(page.banner, taskBanner(state.banner, Date.now()));
@@ -214,12 +220,28 @@ function context() {
   return { api, state, data, navigate, reload: () => loader.reload(true), patch, focus };
 }
 
-// The chip shows the name and the level; the id is the account on screen, which a banner
-// about a Slayer task must be of.
+// Where each section of an account came from and when: what the Sources panel lists.
+const sectionsOf = (account) =>
+  Object.fromEntries(
+    Object.entries(account?.sections ?? {})
+      .filter(([, section]) => section !== null && typeof section === 'object' && section.value !== null && section.value !== undefined)
+      .map(([key, section]) => [key, { source: section.source, at: section.at }]),
+  );
+
+// The chip shows the name and the levels; the id is the account on screen, which a banner
+// about a Slayer task must be of. The sources of its sections are for the Sources panel.
 async function loadChip() {
   try {
     const answer = await api.account.get();
-    store.set({ account: answer && { id: answer.account.id, rsn: answer.account.rsn, combatLevel: answer.derived.combatLevel } });
+    store.set({
+      account: answer && {
+        id: answer.account.id,
+        rsn: answer.account.rsn,
+        combatLevel: answer.derived.combatLevel,
+        totalLevel: answer.derived.totalLevel,
+        sections: sectionsOf(answer.account),
+      },
+    });
   } catch (error) {
     console.error('The account chip could not be loaded:', error);
   }
@@ -249,6 +271,10 @@ const GLOBAL = {
     'open-slayer': (ctx) => ctx.navigate(SLAYER_VIEW),
     'dismiss-banner': () => {
       store.set({ banner: null });
+    },
+    // The sync status of the top bar: opens or closes the Sources panel under it.
+    sources: () => {
+      store.set({ sources: !store.get().sources });
     },
     // Opens or closes a fold of the view on screen ("Why this setup", "Key", …; components/fold.js).
     // Whether it is open is kept for the session in the state every view shares, and the view is
@@ -289,6 +315,8 @@ const closest = (event, selector) => (event.target instanceof Element ? event.ta
 // One listener per kind of event for the whole page. Markup names its handler
 // in data-action or data-input and never carries code.
 document.addEventListener('click', (event) => {
+  // A click anywhere but in the Sources panel or on the control that opens it closes the panel.
+  if (store.get().sources && closest(event, '#sources, #sync-status') === null) store.set({ sources: false });
   const element = closest(event, '[data-action]');
   if (element === null || element.disabled) return;
   if (page.content.contains(element)) motion.clicked(element.dataset);
@@ -347,6 +375,11 @@ document.addEventListener('pointerdown', tips.pointerdown);
 document.addEventListener('keydown', (event) => {
   tips.keydown(event);
   roveKey(event);
+});
+
+// Escape closes the Sources panel of the top bar.
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && store.get().sources) store.set({ sources: false });
 });
 // 'scroll' does not bubble either. A card stands by its item; when the page moves under it, it goes.
 document.addEventListener('scroll', tips.scroll, true);
