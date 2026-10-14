@@ -9,7 +9,7 @@ import '../styles/blocks.css';
 import '../styles/account.css';
 import { formatNumber } from '../../shared/format.js';
 import { SKILL_KEYS } from '../../shared/skills.js';
-import { accountMenu, setDefaultAccount } from '../components/accountMenu.js';
+import { accountMenu, hiddenCount, setDefaultAccount } from '../components/accountMenu.js';
 import { bossIconImg, bossIconOfHiscores } from '../components/bossIcon.js';
 import { emptyState } from '../components/emptyState.js';
 import { fold, foldOpen } from '../components/fold.js';
@@ -126,8 +126,11 @@ function addedNote(state, sync) {
   }</span>`;
 }
 
+// The account menu with the account whose removal it asks about (state.removing), if any.
+const menuData = (data, state) => ({ ...data, removing: state.removing ?? null });
+
 // The account menu of the head, with the form to add an account by name.
-const menuOf = (data, state) => accountMenu(data, html`<div class="account-add"><div class="account-menu-title">Add an account by name</div>${addForm(state, addedNote(state, data.sync))}</div>`);
+const menuOf = (data, state) => accountMenu(menuData(data, state), html`<div class="account-add"><div class="account-menu-title">Add an account by name</div>${addForm(state, addedNote(state, data.sync))}</div>`);
 
 // The name, the mode, the combat level and the total level, the chips of the sections that are
 // older than a day, and the account menu behind "Switch account".
@@ -291,12 +294,13 @@ function marksLine(account) {
   return html`<div class="account-marks">Items marked as not usable in a setup: ${formatNumber(unusable.length)} <button type="button" class="btn btn-sm" data-action="clear-unusable">Clear the marks</button></div>`;
 }
 
-// While no account is shown: how to get one connected, and the accounts the app knows, to choose one.
+// While no account is shown: how to get one connected, and the accounts the app knows, to choose
+// one. Where every one it knows is hidden, the menu says so, with the way to them in Settings.
 function noAccount(data, state) {
   const known = Array.isArray(data.accounts) ? data.accounts : [];
   return html`<div class="stack">
     ${getConnected({ sync: data.sync, datasets: data.datasets }, state)}
-    ${known.length === 0 ? '' : html`<section class="card">${accountMenu(data)}</section>`}
+    ${known.length === 0 && hiddenCount(data.settings) === 0 ? '' : html`<section class="card">${accountMenu(menuData(data, state))}</section>`}
   </div>`;
 }
 
@@ -324,7 +328,7 @@ export default {
     return { active, sync, settings, accounts, datasets };
   },
 
-  // state: { now, rsn?, adding?, addError?, added?, shared? }
+  // state: { now, rsn?, adding?, addError?, added?, removing?, shared? }
   render(data, state) {
     if (!data.active) return noAccount(data, state);
     const { account, derived } = data.active;

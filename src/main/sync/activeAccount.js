@@ -7,6 +7,9 @@
 // named in a RuneLite window title, the default account, the account that was active last, none.
 // The default comes before the last active account: the default is what the user set in Settings,
 // and behind the last active account it would never be used again once any account had been shown.
+//
+// `hiddenIds` are the accounts removed from GearScape. Each is passed over at every step, as if
+// it were not known: it is never shown and never listed as online.
 
 export function resolveActiveAccount({
   selectedId,
@@ -16,8 +19,10 @@ export function resolveActiveAccount({
   lastActiveId,
   defaultId,
   knownIds,
+  hiddenIds,
 }) {
-  const known = knownIds ?? new Set();
+  const hidden = hiddenIds ?? new Set();
+  const known = new Set([...(knownIds ?? [])].filter((id) => !hidden.has(id)));
 
   // Newest exporter snapshot first. Sorting a copy leaves the caller's array in its own order.
   const exporterIds = unique(

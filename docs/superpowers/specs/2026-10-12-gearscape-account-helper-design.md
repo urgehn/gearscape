@@ -86,6 +86,8 @@ The shared engines run in the main process. `engines.js` computes results for th
 | `accounts.state()` | active account id, `auto` or `manual`, detected online accounts |
 | `accounts.select(id \| null)` | sets manual selection; `null` returns to auto-detect |
 | `accounts.add(rsn)` | adds an account by name from the hiscores, for use without RuneLite |
+| `accounts.hide(id \| ids)` / `accounts.show(id \| ids)` | hides accounts from GearScape, or shows them again; the new sync state |
+| `accounts.remove(id)` | hides an account and deletes its snapshot; the new sync state |
 | `account.get()` | account snapshot for the active account with per-section freshness |
 | `account.setManual(patch)` | manual owned items, unlocks and quest states |
 | `sync.refresh()` | runs all providers now |
@@ -140,6 +142,12 @@ Resolved in this order:
 When several RuneLite clients are logged in, the app keeps the current account if it is one of them, otherwise takes the most recently detected, and shows a chip listing the others. Switching accounts loads the stored snapshot immediately and then refreshes it.
 
 No account name is hard-coded in the source.
+
+### Hidden accounts
+
+RuneLite's config and the exporter keep naming every account that was ever logged in, so a deleted snapshot would be back within one sync cycle. "Remove from GearScape" (the account menu) therefore hides the account (`settings.hiddenAccountIds`, with the name it was last known by in `hiddenAccountNames`) and deletes its snapshot. A hidden account is skipped at every step of the order above, is not listed (`accounts.list()`) or counted as online, and nothing RuneLite, the exporter or the hiscores report of it is stored: a partial with its hash, a name-only partial of its name, and data fetched before it was hidden. A manual selection or default that names it is cleared in the same step, and the active account is resolved again, so removing the account that is logged in shows the next one in the order; `settings.set` from the page leaves out a selection or default that names a hidden account. A hiscores lookup that answers after its account was hidden or removed is not remembered either, so the account shown again is asked anew. Settings › Accounts lists the hidden accounts to show again; showing one, or adding it by name, reads RuneLite's config and the exporter snapshot again, and an account whose snapshot was removed is made anew at once under the name it goes by, so one added by name, or one whose RuneLite profile is gone, is listed again (its own manual entries were deleted with the snapshot, which the question before a removal says).
+
+A hidden account renamed in the game: the exporter names its snapshot by the new name only. Each read of RuneLite's config notes the name it gives every hidden hash, and that name counts as one of the hidden account's own, for the exporter and for adding by name (which shows it again). The plugin writes within seconds of a login while RuneLite saves its config every few minutes, so for that while the snapshot under the new name is an account of its own (`rsn:<new name>`); once the config names the hidden hash with that name, the store's own rule makes it the hidden account, and it goes, with a selection or default that names it. At most 500 accounts are hidden (the limit of the settings, which refuse a longer list as a whole): `accounts.hide` and `accounts.remove` past it change nothing and reject, and `remove` deletes a snapshot only once the account is in the hidden list.
 
 ## 5. Sync providers
 

@@ -15,14 +15,41 @@ export const DEFAULT_SETTINGS = Object.freeze({
   setupMode: 'bank', // how a setup is shown: 'bank' = picked from the synced bank, 'recommended' = as the wiki lists it
   slayerAutoOpen: true, // bring up the setup for a new Slayer task by itself
   bossSort: 'name', // the order of the boss list: 'name' = A to Z, 'tier' = by ladder tier, 'state' = by readiness
+  // Accounts removed from GearScape: never listed, shown or synced again until shown again
+  // (sync/index.js). With each, the name it was last known by, so Settings can list it.
+  hiddenAccountIds: Object.freeze([]),
+  hiddenAccountNames: Object.freeze({}), // id -> name
 });
 
 const KEYS = Object.keys(DEFAULT_SETTINGS);
 const SETUP_MODES = ['bank', 'recommended'];
 const BOSS_SORTS = ['name', 'tier', 'state'];
+// What a list of hidden accounts may hold: more accounts than anyone plays, ids as long as the
+// main process takes from the page, and names well past the twelve characters of the game.
+const MAX_HIDDEN = 500;
+const MAX_ACCOUNT_ID = 200;
+const MAX_NAME = 64;
 
 const isStringOrNull = (value) => value === null || typeof value === 'string';
 const isBoolean = (value) => typeof value === 'boolean';
+const isText = (value, max) => typeof value === 'string' && value.length >= 1 && value.length <= max;
+const isIdList = (value) => Array.isArray(value) && value.length <= MAX_HIDDEN && value.every((id) => isText(id, MAX_ACCOUNT_ID));
+const isNameMap = (value) =>
+  value !== null &&
+  typeof value === 'object' &&
+  !Array.isArray(value) &&
+  Object.keys(value).length <= MAX_HIDDEN &&
+  Object.entries(value).every(([id, name]) => isText(id, MAX_ACCOUNT_ID) && isText(name, MAX_NAME));
+
+// A list or a map is kept as a frozen copy of its own: neither the caller that passed it in nor one
+// that get() handed it to can change the settings through it. The rest is kept as it is.
+const KEEP = {
+  hiddenAccountIds: (ids) => Object.freeze([...new Set(ids)]),
+  hiddenAccountNames: (names) => Object.freeze({ ...names }),
+};
+const keep = (key, value) => (Object.hasOwn(KEEP, key) ? KEEP[key](value) : value);
+// A list or a map counts as unchanged when it holds the same, in the same order.
+const same = (a, b) => a === b || (typeof a === 'object' && a !== null && JSON.stringify(a) === JSON.stringify(b));
 
 // Whether `value` is the full path of a folder on a local drive, by the rules
 // of `platform` (a process.platform value). The sync cycle opens files under
@@ -47,7 +74,7 @@ function validEntries(input, validators) {
   const entries = {};
   if (input === null || typeof input !== 'object') return entries;
   for (const [key, isValid] of Object.entries(validators)) {
-    if (Object.hasOwn(input, key) && isValid(input[key])) entries[key] = input[key];
+    if (Object.hasOwn(input, key) && isValid(input[key])) entries[key] = keep(key, input[key]);
   }
   return entries;
 }
@@ -58,7 +85,9 @@ function validEntries(input, validators) {
  * get() returns the current settings (the defaults before load()).
  * set(patch) applies the valid part of the patch, saves, and resolves to the new settings.
  * A value that is not valid is left out, from the file and from a patch alike: that
- * setting stays what it was. For runeliteDir, valid is null or isLocalAbsolutePath().
+ * setting stays what it was. For runeliteDir, valid is null or isLocalAbsolutePath(); for
+ * hiddenAccountIds a list of at most 500 account ids, for hiddenAccountNames a map of at most
+ * 500 of them to a name, and one entry that is not valid makes the whole list or map not valid.
  * Every call returns a fresh object, so callers can never change the store by accident.
  * `platform` is for tests; it decides what counts as a local path.
  */
@@ -72,6 +101,8 @@ export function createSettings(file, { platform = process.platform } = {}) {
     setupMode: (value) => SETUP_MODES.includes(value),
     slayerAutoOpen: isBoolean,
     bossSort: (value) => BOSS_SORTS.includes(value),
+    hiddenAccountIds: isIdList,
+    hiddenAccountNames: isNameMap,
   };
   let current = { ...DEFAULT_SETTINGS };
 
@@ -87,7 +118,7 @@ export function createSettings(file, { platform = process.platform } = {}) {
 
     async set(patch) {
       const next = { ...current, ...validEntries(patch, validators) };
-      if (KEYS.every((key) => next[key] === current[key])) return { ...current };
+      if (KEYS.every((key) => same(next[key], current[key]))) return { ...current };
       // Memory first: a second set() issued before this one is saved builds on
       // it, and when the disk is not writable the change still applies for this
       // session while the caller gets the rejection.

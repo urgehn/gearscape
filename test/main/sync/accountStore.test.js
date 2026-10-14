@@ -959,3 +959,83 @@ describe('setManual', () => {
     expect(result.account.revision).toBe(3);
   });
 });
+
+// "Remove from GearScape" (sync/index.js): the snapshot of an account goes, from the disk and from
+// memory. That the account does not come back is the sync's business, which hides it first.
+describe('remove', () => {
+  beforeEach(async () => {
+    await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: { skills: section('exporter', T0, skills(80)) } });
+    await store.apply({ rsn: 'Iron Tester', sections: { skills: section('hiscores', T0, skills(40)) } });
+  });
+
+  it('deletes the file of the account and drops it from memory', async () => {
+    expect(await store.remove(HASH)).toBe(true);
+
+    expect(store.get(HASH)).toBeNull();
+    expect(store.list().map((account) => account.id)).toEqual(['rsn:iron tester']);
+    expect(store.findByRsn('Test Main')).toBeNull();
+    expect(await jsonFiles()).toEqual(['rsn_iron_tester.json']);
+    // The next start does not know it either.
+    const second = newStore();
+    await second.load();
+    expect(second.list().map((account) => account.id)).toEqual(['rsn:iron tester']);
+  });
+
+  it('removes an account known by name only', async () => {
+    expect(await store.remove('rsn:iron tester')).toBe(true);
+
+    expect(store.get('rsn:iron tester')).toBeNull();
+    expect(await jsonFiles()).toEqual([`${HASH}.json`]);
+  });
+
+  it('answers false for an account it does not know, and deletes nothing', async () => {
+    for (const id of ['rsn:nobody', '', null, undefined, 42]) expect(await store.remove(id)).toBe(false);
+
+    expect(store.list()).toHaveLength(2);
+    expect(await jsonFiles()).toEqual([`${HASH}.json`, 'rsn_iron_tester.json']);
+  });
+
+  it('tells no listener: the sync announces what follows from it', async () => {
+    const listener = vi.fn();
+    store.onChange(listener);
+
+    await store.remove(HASH);
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('deletes the file only after a write of it that was still in flight', async () => {
+    const { writeJsonAtomic: realWrite } = await vi.importActual('../../../src/main/jsonFile.js');
+    vi.mocked(writeJsonAtomic).mockImplementation(async (file, value) => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      await realWrite(file, value);
+    });
+
+    await Promise.all([
+      store.apply({ accountHash: HASH, rsn: 'Test Main', sections: { bank: section('exporter', T0, items(4151)) } }),
+      store.remove(HASH),
+    ]);
+
+    expect(store.get(HASH)).toBeNull();
+    expect(await jsonFiles()).toEqual(['rsn_iron_tester.json']);
+  });
+
+  it('lets data that arrives afterwards make the account anew, from nothing', async () => {
+    await store.remove(HASH);
+
+    const { account } = await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: {} });
+
+    expect(account.revision).toBe(1);
+    expect(account.sections).toEqual({});
+  });
+
+  it('rejects when the file cannot be deleted, with the account gone from memory all the same', async () => {
+    // A folder in the place of the file: deleting it without `recursive` fails.
+    await rm(path.join(dir, `${HASH}.json`));
+    await mkdir(path.join(dir, `${HASH}.json`));
+
+    await expect(store.remove(HASH)).rejects.toThrow();
+
+    expect(store.get(HASH)).toBeNull();
+  });
+});

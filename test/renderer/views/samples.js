@@ -303,7 +303,7 @@ const nothingFound = () =>
 // What each view loads on a first start without RuneLite and without a
 // connection. This is also what a smoke run shows.
 export const FRESH_INSTALL = () => ({
-  dashboard: { account: null, slayer: null, list: null, slayerFailed: false, listFailed: false, sync: nothingFound(), datasets: offlineDatasets() },
+  dashboard: { account: null, slayer: null, list: null, slayerFailed: false, listFailed: false, sync: nothingFound(), datasets: offlineDatasets(), settings: appSettings({ lastActiveAccountId: null }) },
   account: { active: null, sync: nothingFound(), settings: appSettings({ lastActiveAccountId: null }), accounts: [], datasets: offlineDatasets() },
   bank: null,
   bosses: { list: null, setup: null },
@@ -752,6 +752,7 @@ export function dashboardData(overrides = {}) {
     listFailed: false,
     sync: syncState(),
     datasets: datasets(),
+    settings: appSettings(),
     ...overrides,
   };
 }

@@ -257,10 +257,20 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     return account;
   }
 
+  // Drops an account from memory at once and deletes its file once every disk job queued for it
+  // has run. Listeners are not told: whoever removes an account announces what follows. Data that
+  // arrives for the id afterwards makes the account anew; keeping that data out is the caller's
+  // business. Resolves to whether the store knew the account; rejects when the file stays.
+  async function remove(id) {
+    if (typeof id !== 'string' || !accounts.delete(id)) return false;
+    await enqueue([id], () => rm(fileFor(id), { force: true }));
+    return true;
+  }
+
   function onChange(cb) {
     listeners.add(cb);
     return () => listeners.delete(cb);
   }
 
-  return { load, list, get, findByRsn, resolveId, apply, setManual, onChange };
+  return { load, list, get, findByRsn, resolveId, apply, setManual, remove, onChange };
 }

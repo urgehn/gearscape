@@ -12,6 +12,7 @@ import {
   DAY,
   FRESH_INSTALL,
   HOUR,
+  KNOWN_ACCOUNTS,
   NOW,
   SETUP_KINDS,
   accountAnswer,
@@ -36,9 +37,27 @@ import {
 // The handlers renderer/index.js provides for every view. 'open-slayer' and 'dismiss-banner'
 // belong to the banner of a Slayer task change (the task of the Dashboard names the first of
 // them too); 'sources' opens the Sources panel of the top bar; the account chip opens the account
-// menu and its choices work wherever the menu stands (components/accountMenu.js); 'fold' opens and
-// closes a fold of any view (components/fold.js).
-const GLOBAL_ACTIONS = ['nav', 'reload', 'refresh', 'open-external', 'open-slayer', 'dismiss-banner', 'sources', 'account-menu', 'account-follow', 'account-use', 'account-add', 'fold'];
+// menu and its choices work wherever the menu stands (components/accountMenu.js), as does removing
+// an account from it and the way to the accounts in Settings; 'fold' opens and closes a fold of
+// any view (components/fold.js).
+const GLOBAL_ACTIONS = [
+  'nav',
+  'reload',
+  'refresh',
+  'open-external',
+  'open-slayer',
+  'dismiss-banner',
+  'sources',
+  'account-menu',
+  'account-follow',
+  'account-use',
+  'account-add',
+  'account-remove-ask',
+  'account-remove-cancel',
+  'account-remove',
+  'account-manage',
+  'fold',
+];
 const EVENTS = ['account-changed', 'sync-status', 'data-status'];
 // The actions of a switch or a fold that show the view again around the control that was used.
 const REDRAWING = ['fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'slayer-choose', 'slayer-monster', 'boss-sort', 'boss-state', 'bank-sort'];
@@ -122,6 +141,11 @@ const SAMPLES = {
     settingsData({ datasets: datasets().map((entry) => ({ ...entry, fetchedAt: NOW - 2 * DAY, error: 'Could not reach prices.runescape.wiki', stale: true })) }),
     // RuneLite found, with a folder set by hand that the main process refused, while it is typed.
     settingsData({ sync: syncState({ runelite: { dir: 'C:\\x', exists: true, hasProfiles: true, hasExporter: true } }), settings: appSettings({ runeliteDir: 'C:\\x' }) }),
+    // Accounts it shows and accounts removed from it.
+    settingsData({
+      accounts: KNOWN_ACCOUNTS(),
+      settings: appSettings({ hiddenAccountIds: ['7300000000000000001', 'rsn:legacy one'], hiddenAccountNames: { 7300000000000000001: 'Alt Account' } }),
+    }),
   ],
 };
 
@@ -147,7 +171,7 @@ const STATES = [
   { monster: 'Desert Lizard', expanded: { weapon: true }, inventoryTab: 1 },
   { monster: 'Blue dragon' },
   // Every fold open, as the state every view shares holds it (components/fold.js).
-  { shared: { folds: { why: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true } } },
+  { shared: { folds: { why: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true } } },
 ];
 
 function deepFreeze(value) {

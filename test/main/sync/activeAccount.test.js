@@ -203,3 +203,43 @@ describe('resolveActiveAccount', () => {
     expect(nothingKnown).toEqual({ id: null, mode: 'auto', reason: 'none', online: [] });
   });
 });
+
+// An account removed from GearScape is known to the store for as long as its snapshot is there,
+// and RuneLite and the exporter go on naming it. It is passed over at every step, as if unknown.
+describe('resolveActiveAccount with hidden accounts', () => {
+  const hidden = (ids, overrides) => resolve({ hiddenIds: new Set(ids), ...overrides });
+
+  it('passes over a hidden account at every step and takes the next rule', () => {
+    // Chosen by hand: the app follows RuneLite instead.
+    expect(hidden([IRON], { selectedId: IRON, exporterOnline: [online(MAIN, 200)] })).toEqual({ id: MAIN, mode: 'auto', reason: 'exporter', online: [MAIN] });
+    // Logged in, by the exporter and by a window title: the next account that is.
+    expect(hidden([MAIN], { exporterOnline: [online(MAIN, 300), online(IRON, 200)] })).toEqual({ id: IRON, mode: 'auto', reason: 'exporter', online: [IRON] });
+    expect(hidden([MAIN], { windowOnline: [MAIN, ALT] })).toEqual({ id: ALT, mode: 'auto', reason: 'window', online: [ALT] });
+    // The account shown until now: it is not kept on screen.
+    expect(hidden([MAIN], { currentId: MAIN, exporterOnline: [online(MAIN, 300), online(IRON, 200)] })).toMatchObject({ id: IRON, reason: 'exporter' });
+    // The default and the last active account.
+    expect(hidden([IRON], { defaultId: IRON, lastActiveId: ALT })).toEqual({ id: ALT, mode: 'auto', reason: 'last', online: [] });
+    expect(hidden([IRON, ALT], { defaultId: IRON, lastActiveId: ALT })).toEqual({ id: null, mode: 'auto', reason: 'none', online: [] });
+  });
+
+  it('removes the account logged in right now: nobody else online, so the default is shown', () => {
+    const before = resolve({ currentId: MAIN, exporterOnline: [online(MAIN, 300)], windowOnline: [MAIN], defaultId: IRON, lastActiveId: MAIN });
+    expect(before).toMatchObject({ id: MAIN, reason: 'exporter' });
+
+    const after = hidden([MAIN], { currentId: MAIN, exporterOnline: [online(MAIN, 300)], windowOnline: [MAIN], defaultId: IRON, lastActiveId: MAIN });
+    expect(after).toEqual({ id: IRON, mode: 'auto', reason: 'default', online: [] });
+  });
+
+  it('never lists a hidden account among those online', () => {
+    const result = hidden([ALT], { selectedId: MAIN, exporterOnline: [online(IRON, 200)], windowOnline: [ALT] });
+
+    expect(result).toEqual({ id: MAIN, mode: 'manual', reason: 'manual', online: [IRON] });
+  });
+
+  it('treats a missing or empty set of hidden accounts as none', () => {
+    const input = { selectedId: IRON, defaultId: MAIN };
+    expect(hidden([], input)).toEqual(resolve(input));
+    expect(resolve({ ...input, hiddenIds: undefined })).toEqual(resolve(input));
+    expect(resolve(input)).toMatchObject({ id: IRON, reason: 'manual' });
+  });
+});

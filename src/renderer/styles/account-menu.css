@@ -1,6 +1,6 @@
 /* The account menu (components/accountMenu.js): over the view where the account chip opens it,
    and in the head of the Account view. One column: what is shown, the ways to choose it, the
-   account for while nobody is logged in, and the way to add one by name. */
+   account for while nobody is logged in, the way to add one by name and the way to manage them. */
 
 .account-menu {
   display: flex;
@@ -53,6 +53,83 @@
   font-weight: 600;
 }
 
+/* The row of an account: the way to choose it, and beside it the control that removes it from
+   GearScape. The control shows under the pointer and the keyboard focus, on the row or on itself;
+   it keeps its place while it is out of sight, so the row never changes its width. */
+.account-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.account-row > .account-choice {
+  flex: 1;
+  min-width: 0;
+}
+
+.account-remove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background-color: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+
+.account-row:hover > .account-remove,
+.account-row:focus-within > .account-remove { opacity: 1; }
+
+.account-remove:hover,
+.account-remove:focus-visible {
+  border-color: var(--red-dim);
+  color: var(--state-locked);
+}
+
+/* The question in the place of the row of the account that is to be removed: what goes and what
+   follows, then Remove and Cancel. */
+.account-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--red-dim);
+  border-radius: var(--radius);
+  background-color: var(--surface-sunken);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.account-confirm-text strong { color: var(--text-primary); }
+
+.account-confirm-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.account-confirm .account-confirm-remove {
+  border-color: var(--red-dim);
+  color: var(--state-locked);
+}
+
+.account-confirm .account-confirm-remove:hover {
+  border-color: var(--state-locked);
+  color: var(--state-locked);
+}
+
+/* The way to the accounts in Settings, at the foot of the menu. */
+.account-menu-manage {
+  align-self: flex-start;
+  font-size: 12px;
+}
+
 .account-online {
   font-size: var(--text-min);
   font-weight: 400;
@@ -81,6 +158,9 @@
   border-radius: var(--radius-lg);
   background: var(--surface-card);
   box-shadow: var(--shadow-lift);
+  /* A long list of accounts scrolls inside the panel, which never runs out of the window. */
+  max-height: calc(100vh - 84px);
+  overflow-y: auto;
 }
 
 .account-menu-panel .account-menu-add {
@@ -92,5 +172,6 @@
   .account-menu-panel {
     bottom: 10px;
     left: 64px;
+    max-height: calc(100vh - 20px);
   }
 }

@@ -30,13 +30,22 @@ function wikiLine(datasets) {
   return html`<div class="connect-wiki">Wiki data: ${missing} of ${all.length} datasets are not downloaded yet. GearScape downloads them by itself once it can reach the wiki. <button type="button" class="link" data-action="nav" data-view="settings">Wiki data in Settings</button></div>`;
 }
 
-// data: { sync, datasets }: the SyncState (or null) and the DatasetStatus list (or null). state:
-// the state of the view, which holds what is typed into the field (addAccount.js). → the card.
-export function getConnected({ sync = null, datasets = null } = {}, state = {}) {
+// hidden: how many accounts are hidden from GearScape (sync/index.js). → the line that says so,
+// with the way to them in Settings, or nothing: the steps alone do not say why no account is
+// shown where RuneLite was found with some.
+function hiddenLine(hidden) {
+  if (!Number.isInteger(hidden) || hidden <= 0) return '';
+  return html`<div class="connect-hidden">${hidden === 1 ? 'One account GearScape knows is hidden' : `${hidden} accounts GearScape knows are hidden`} and not shown. <button type="button" class="link" data-action="account-manage">Manage accounts</button></div>`;
+}
+
+// data: { sync, datasets, hidden }: the SyncState (or null), the DatasetStatus list (or null) and
+// how many accounts are hidden (left out by a view whose own account menu says so). state: the
+// state of the view, which holds what is typed into the field (addAccount.js). → the card.
+export function getConnected({ sync = null, datasets = null, hidden = 0 } = {}, state = {}) {
   const runelite = isRecord(sync?.runelite) ? sync.runelite : {};
   const found = runelite.exists === true && runelite.hasProfiles === true;
   const exporter = runelite.hasExporter === true;
-  return html`<section class="card get-connected"><div class="card-header"><div class="card-title">${TITLE}</div></div><ol class="connect-steps">${step(
+  return html`<section class="card get-connected"><div class="card-header"><div class="card-title">${TITLE}</div></div>${hiddenLine(hidden)}<ol class="connect-steps">${step(
     found,
     'Log in to the game through RuneLite',
     html`<div class="connect-desc">${

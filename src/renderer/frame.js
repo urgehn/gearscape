@@ -237,7 +237,8 @@ export function accountChip(account, sync, open = false) {
 
 // The account menu the chip opens, a dialog over the view: the menu of components/accountMenu.js
 // with the way to add an account by name, which is the form in the head of the Account view.
-// menu: { data, failed } of the menu as renderer/index.js loads it, or null while it is closed.
+// menu: { data, failed, removing? } of the menu as renderer/index.js loads it, or null while it is
+// closed; `removing` is the id of the account whose removal the menu asks about.
 // The ids of its controls start with 'menu-', so they differ from those of the same menu in the
 // Account view. → markup.
 const MENU_LABEL = 'Account';
@@ -247,7 +248,7 @@ export function accountMenuPanel(menu) {
   const panel = (inside, busy = false) => html`<div class="account-menu-panel" role="dialog" aria-label="${MENU_LABEL}"${busy ? html` aria-busy="true"` : ''}>${inside}</div>`;
   if (menu.failed === true) return panel(html`<div class="account-menu-status">The accounts could not be loaded.</div>${add}`);
   if (!isRecord(menu.data)) return panel('', true);
-  return panel(accountMenu(menu.data, add, 'menu'));
+  return panel(accountMenu({ ...menu.data, removing: menu.removing ?? null }, add, 'menu'));
 }
 
 // What the content area shows while a view waits for its data: blocks in the place of the

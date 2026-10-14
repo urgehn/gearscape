@@ -49,6 +49,14 @@ describe('getConnected', () => {
     expect(steps(draw({})).map(([done]) => done)).toEqual([false, false, null]);
   });
 
+  it('says above the steps when accounts GearScape knows are hidden, with the way to them in Settings', () => {
+    const manage = '<button type="button" class="link" data-action="account-manage">Manage accounts</button>';
+
+    expect(draw({ hidden: 3 })).toContain(`<div class="card-title">Get connected</div></div><div class="connect-hidden">3 accounts GearScape knows are hidden and not shown. ${manage}</div><ol class="connect-steps">`);
+    expect(draw({ hidden: 1 })).toContain(`<div class="connect-hidden">One account GearScape knows is hidden and not shown. ${manage}</div>`);
+    for (const hidden of [0, null, undefined, -1, 1.5, '2']) expect(draw({ hidden })).not.toContain('connect-hidden');
+  });
+
   it('says in one line when the wiki data has not downloaded', () => {
     const offline = datasets().map((entry) => ({ ...entry, fetchedAt: null }));
     expect(draw({ datasets: offline })).toContain('<div class="connect-wiki">Wiki data: 11 of 11 datasets are not downloaded yet.');

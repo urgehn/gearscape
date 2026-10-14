@@ -26,7 +26,7 @@ import {
   taskBanner,
   viewById,
 } from './frame.js';
-import { followRuneLite, setDefaultAccount, useAccount } from './components/accountMenu.js';
+import { createRemoval, followRuneLite, setDefaultAccount, useAccount } from './components/accountMenu.js';
 import { BOSS_ICON_FILES, useBossIcons } from './components/bossIcon.js';
 import { setFold } from './components/fold.js';
 import { pictureFailed } from './components/itemIcon.js';
@@ -74,7 +74,8 @@ const page = {
 // What the frame shows. `view` is the router: the id of the view on screen. `banner` is the
 // payload of the last 'slayer-task-changed' that did not bring the Slayer view up, or null.
 // `sources`: whether the Sources panel of the top bar is open. `menu`: the account menu the chip
-// opens, { data, failed } while it is open (data null until it has loaded), null while it is closed.
+// opens, { data, failed, removing? } while it is open (data null until it has loaded; removing: the
+// account whose removal it asks about), null while it is closed.
 const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, sources: false, menu: null });
 
 // The view that shows the current Slayer task. Opening it, by any means, takes the banner away:
@@ -194,6 +195,9 @@ function navigate(id, patch) {
   const view = viewById(VIEWS, id);
   if (view === null) return Promise.resolve();
   const state = stateOf(view);
+  // A question about removing an account that the view asked (createRemoval) is taken back when
+  // the view is gone to again: it does not wait there for the user's return.
+  delete state.removing;
   if (patch !== null && typeof patch === 'object' && !Array.isArray(patch)) Object.assign(state, patch);
   store.set(view.id === SLAYER_VIEW ? { view: view.id, banner: null } : { view: view.id });
   return loader.navigate(view, state);
@@ -268,15 +272,15 @@ async function loadChip() {
 }
 
 // Loads what the account menu shows, while it is open: the sync state, the settings and the known
-// accounts. A menu closed meanwhile stays closed.
+// accounts. A menu closed meanwhile stays closed, and a question it asks stays asked.
 async function loadMenu() {
   if (store.get().menu === null) return;
   try {
     const [sync, settings, accounts] = await Promise.all([api.accounts.state(), api.settings.get(), api.accounts.list()]);
-    if (store.get().menu !== null) store.set({ menu: { data: { sync, settings, accounts }, failed: false } });
+    if (store.get().menu !== null) store.set({ menu: { ...store.get().menu, data: { sync, settings, accounts }, failed: false } });
   } catch (error) {
     console.error('The account menu could not be loaded:', error);
-    if (store.get().menu !== null) store.set({ menu: { data: null, failed: true } });
+    if (store.get().menu !== null) store.set({ menu: { ...store.get().menu, data: null, failed: true } });
   }
 }
 
@@ -308,6 +312,28 @@ async function afterAccountChoice(ctx, change) {
   } finally {
     await Promise.all([loadMenu(), loadChip(), ctx.reload()]);
   }
+}
+
+// The question before an account is removed (components/accountMenu.js), in the panel the chip
+// opens and in the head of the Account view; the page is what it gets from here.
+const removal = createRemoval({
+  store,
+  inPanel: (target) => target instanceof Node && page.menu.contains(target),
+  focusInPanel(selector) {
+    const element = page.menu.querySelector(selector);
+    if (element instanceof HTMLElement) element.focus();
+    return element instanceof HTMLElement;
+  },
+  refresh: () => Promise.all([loadMenu(), loadChip()]),
+});
+
+// "Manage accounts": the accounts in Settings, with the list of every one of them open. The keyboard
+// focus goes to the title of the section, which brings it into sight from its top.
+async function manageAccounts(ctx) {
+  store.set({ menu: null });
+  setFold({ shared: sharedState }, 'account-list', true);
+  await ctx.navigate('settings');
+  ctx.focus('[id="settings-accounts-title"]');
 }
 
 // The button "Sync now": runs every sync provider now, then shows what they found.
@@ -353,6 +379,12 @@ const GLOBAL = {
       await ctx.navigate('account');
       ctx.focus('[data-input="rsn"]');
     },
+    // "Remove from GearScape" in the account menu: the control on the row of an account asks first,
+    // in the menu itself; Cancel takes the question back, Remove removes the account.
+    'account-remove-ask': (ctx, dataset, event) => removal.ask(ctx, removal.menuOf(event), dataset.id),
+    'account-remove-cancel': (ctx, dataset, event) => removal.ask(ctx, removal.menuOf(event), null, dataset.id),
+    'account-remove': (ctx, dataset, event) => removal.confirm(ctx, removal.menuOf(event), dataset),
+    'account-manage': manageAccounts,
     // Opens or closes a fold of the view on screen ("Why this setup", "Key", …; components/fold.js).
     // Whether it is open is kept for the session in the state every view shares, and the view is
     // shown again, so what it holds fades in under the acted mark.
@@ -460,11 +492,14 @@ document.addEventListener('keydown', (event) => {
 });
 
 // Escape closes the Sources panel of the top bar and the account menu, and the focus goes back to
-// the control that opened what it was in.
+// the control that opened what it was in. A question of the menu is taken back first, and one of
+// the Account view's menu while no panel is open.
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   if (store.get().sources) store.set({ sources: false });
-  if (store.get().menu !== null) closeMenu();
+  const back = removal.takeBack(context());
+  if (back !== null) back.catch((error) => console.error('The question could not be taken back:', error));
+  else if (store.get().menu !== null) closeMenu();
 });
 // 'scroll' does not bubble either. A card stands by its item; when the page moves under it, it goes.
 document.addEventListener('scroll', tips.scroll, true);
@@ -565,6 +600,8 @@ async function start() {
   api.on('sync-status', (sync) => {
     store.set({ sync });
     if (reloadsOn(loader.shown().view, 'sync-status')) loader.reloadSoon();
+    // An account menu that is open shows the accounts as they are now: one may have been removed.
+    loadMenu();
   });
   api.on('data-status', () => {
     if (reloadsOn(loader.shown().view, 'data-status')) loader.reloadSoon();

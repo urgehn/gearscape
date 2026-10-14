@@ -484,6 +484,15 @@ describe('the account menu of the head', () => {
     expect(menu).toMatch(/<div class="account-add"><div class="account-menu-title">Add an account by name<\/div><div class="form-row">\s*<input type="text"[^>]*data-input="rsn"/);
   });
 
+  it('asks in the menu whether to remove an account while the question is open, also while no account is shown', () => {
+    const asking = { shared: { folds: { accounts: true } }, removing: 'rsn:iron tester' };
+    const question = '<div class="account-confirm-text" id="account-confirm-text">Remove <strong>Iron Tester</strong>? What you entered for it here (owned items, marks, setup choices) is deleted, and it stays hidden until you show it again in Settings.</div>';
+
+    expect(render(accountData(), asking)).toContain(question);
+    expect(render(accountData({ active: null, sync: syncState({ activeId: null, reason: 'none' }) }), { removing: 'rsn:iron tester' })).toContain(question);
+    expect(render(accountData(), { shared: { folds: { accounts: true } } })).toContain('id="account-remove-rsn_3airon_20tester"');
+  });
+
   it('says how to get an added account shown while another one is, and that it is when it is', () => {
     const open = { shared: { folds: { accounts: true } } };
     const added = { added: { id: 'rsn:iron tester', rsn: 'Iron Tester' } };
@@ -573,6 +582,20 @@ describe('render without an account', () => {
     expect(markup).toContain('<div class="account-menu" role="group" aria-label="Account shown">');
     expect(markup).toContain('data-action="account-use" data-id="-1234567890123456789"');
     expect(markup).toContain('data-action="account-use" data-id="rsn:iron tester"');
+  });
+
+  // The question of the menu falls back on its way to Settings once the last account shown is removed.
+  it('says so where every account the app knows is hidden, with the way to them in Settings', () => {
+    const markup = render(accountData({ active: null, accounts: [], settings: appSettings({ hiddenAccountIds: ['7300000000000000001', 'rsn:legacy one'] }) }));
+
+    expect(markup).toContain('<div class="card-title">Get connected</div>');
+    expect(markup).toContain(
+      '<section class="card"><div class="account-menu" role="group" aria-label="Account shown"><div class="account-menu-title">Account shown</div>' +
+        '<div class="account-menu-status">Every account GearScape knows is hidden. Show one again under Manage accounts, or add one by name.</div>' +
+        '<button type="button" class="link account-menu-manage" id="account-manage" data-action="account-manage">Manage accounts (2 hidden)</button></div></section>',
+    );
+    // Said once: the card of a first start leaves it to the menu.
+    expect(markup).not.toContain('connect-hidden');
   });
 
   it('escapes the names and ids of known accounts, and shows an account without a name by its id', () => {
