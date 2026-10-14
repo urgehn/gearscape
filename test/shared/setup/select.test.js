@@ -1636,6 +1636,13 @@ describe('select', () => {
     expect(select(atZulrah, holdingUnder(unvalidated, [DRAGON_HUNTER_LANCE])).slots.weapon).toMatchObject({ pick: null, skipped: [scythe] });
     // And where no monster is named at all.
     expect(select(table, holdingUnder(validated, held)).slots.weapon).toMatchObject({ pick: { ownedId: GHRAZI_RAPIER }, skipped: [scythe, lance] });
+    // The lance alone there: what the monsters are is not known, so the lance may help, and the
+    // empty slot does not say that nothing would.
+    const unnamed = select(table, holdingUnder(validated, [DRAGON_HUNTER_LANCE])).slots.weapon;
+    expect(unnamed.pick).toBeNull();
+    expect(unnamed.reason).toEqual(reason('KEEP_EMPTY', { why: 'notKnown' }));
+    expect(unnamed.skipped).toEqual([scythe, lance]);
+    expect(reasonSentence(unnamed.reason)).toBe('Empty: nothing found in your synced bank is known to help in this slot.');
 
     // Only a weapon the attribute alone kept out is named: one of the table's class that is held
     // whole and is not marked. A ranged table says nothing of the lance.

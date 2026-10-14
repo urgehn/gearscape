@@ -199,6 +199,7 @@ const SENTENCES = [
     'Empty: Trident of the swamp needs no ammunition, and no blessing was found in your synced bank.',
   ],
   ['KEEP_EMPTY', { why: 'nothingUseful' }, 'Empty: nothing found in your synced bank would help in this slot.'],
+  ['KEEP_EMPTY', { why: 'notKnown' }, 'Empty: nothing found in your synced bank is known to help in this slot.'],
   ['KEEP_EMPTY', { why: 'wikiNone' }, 'Empty: the wiki leaves this slot empty for this setup.'],
   ['SPECIAL_MAIN', { why: 'noneFound' }, "On the wiki's special-attack list for this setup. Worn as the main weapon because none of the listed main weapons was found in your synced bank."],
   ['SPECIAL_MAIN', { why: 'passedOver' }, "On the wiki's special-attack list for this setup. Worn as the main weapon because the listed main weapons found in your synced bank were passed over."],

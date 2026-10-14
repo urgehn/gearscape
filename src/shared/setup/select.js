@@ -695,7 +695,11 @@ function createWalk(ctx, call, required) {
       // "Nothing for this slot was found" is true of a bank without a weapon-slot item. Where one
       // is held that is no weapon here (a greegree, a weapon of another class), nothing found
       // would help. A skilling table lists tools: of those, none was found.
-      const why = noFill || ownership.inSlot('weapon').length === 0 ? 'noneFound' : 'nothingUseful';
+      // Where a weapon was kept out only by a row about the monsters that cannot be judged
+      // (the activity names no monster, or their attributes are not known), it may help: the
+      // slot says that nothing is known to.
+      const mayHelp = keptOut.some(([, kept]) => evaluateCondition(kept.row.condition, ctx, call, { weapon: null, wikiListed: false }) === 'unknown');
+      const why = noFill || ownership.inSlot('weapon').length === 0 ? 'noneFound' : mayHelp ? 'notKnown' : 'nothingUseful';
       return { slot: emptySlot(why, passed, state, explain), found: null, row: null, wikiRow: null, fill: false, mismatch };
     }
 

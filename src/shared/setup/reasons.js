@@ -161,6 +161,8 @@ const CATALOGUE = {
     noneFound: 'Empty: nothing for this slot was found in your synced bank.',
     notNeeded: 'Empty: {weapon} needs no ammunition, and no blessing was found in your synced bank.',
     nothingUseful: 'Empty: nothing found in your synced bank would help in this slot.',
+    // A weapon was kept out only because what the monsters are is not known: it may help.
+    notKnown: 'Empty: nothing found in your synced bank is known to help in this slot.',
     wikiNone: 'Empty: the wiki leaves this slot empty for this setup.',
   })],
   // A weapon the wiki lists for its special attack, worn as the main weapon. It is on a list of
