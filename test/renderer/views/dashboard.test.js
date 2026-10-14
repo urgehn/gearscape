@@ -5,7 +5,7 @@ import { taskCard } from '../../../src/renderer/components/taskCard.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import bosses, { listNotices, openBossPatch } from '../../../src/renderer/views/bosses.js';
 import dashboard from '../../../src/renderer/views/dashboard.js';
-import slayer from '../../../src/renderer/views/slayer.js';
+import slayer, { slayerNotice } from '../../../src/renderer/views/slayer.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import {
@@ -292,6 +292,24 @@ describe('dashboard view', () => {
     }
     // A task read without monster data has no setup to open.
     expect(render(dashboardData({ slayer: slayerSample('noTier').slayer }))).not.toContain('open-slayer');
+  });
+
+  it('dashboard: a task without a tier for want of wiki data says why, as the Slayer view does', () => {
+    const noTier = slayerSample('noTier').slayer;
+    const markup = render(dashboardData({ slayer: noTier }));
+    const said = toString(slayerNotice(noTier));
+
+    // The notice of the Slayer view, above the card, in the words of the Slayer view.
+    expect(said).toContain('Some wiki data is not downloaded yet: Monsters.');
+    expect(said).toContain('no setup is shown');
+    expect(markup).toContain(said);
+    expect(markup.indexOf(said)).toBeLessThan(markup.indexOf('task-card'));
+    // A task with its tier says nothing of data that is missing elsewhere: the Slayer view and
+    // the card of ready bosses say that.
+    const withTier = { ...slayerSample('blueDragons').slayer, missing: ['money-making'] };
+    expect(render(dashboardData({ slayer: withTier }))).not.toContain('no setup is shown');
+    expect(render(dashboardData({ slayer: withTier }))).not.toContain(toString(slayerNotice(withTier)));
+    expect(render(dashboardData())).not.toContain('not downloaded yet');
   });
 
   it('dashboard: open-ready-boss opens that boss in the Bosses view', async () => {

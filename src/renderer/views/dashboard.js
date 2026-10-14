@@ -14,6 +14,7 @@ import { taskCard } from '../components/taskCard.js';
 import { html } from '../html.js';
 import { modeBadge } from './account.js';
 import { listNotices, openBossPatch } from './bosses.js';
+import { slayerNotice } from './slayer.js';
 
 const NO_ACCOUNT_TEXT = 'Your account, its Slayer task and the bosses it is ready for are shown here once an account is detected or added.';
 const READY_TITLE = 'Ready bosses';
@@ -54,11 +55,17 @@ function header(account, derived) {
   </div>`;
 }
 
-// The task card, with the button that opens the setup of a task that has one.
+// Whether a task is shown without a tier: one the account has, read while wiki data it needs was
+// missing (plan D35). Its card has no tier and no way to a setup, and the notice says why.
+const withoutTier = (view) => view.state === 'task' && isRecord(view.task) && !isText(view.task.activityId);
+
+// The task card, with the button that opens the setup of a task that has one; above it, for a
+// task that has no tier for want of wiki data, the notice of the Slayer view.
 function taskPart(data, accountId, now) {
   if (data.slayerFailed === true) return html`<div class="note-box">${SLAYER_FAILED}</div>`;
   const view = ofAccount(data.slayer, accountId);
-  return view === null ? '' : taskCard(view, now, { setupButton: true });
+  if (view === null) return '';
+  return html`${withoutTier(view) ? slayerNotice(view) : ''}${taskCard(view, now, { setupButton: true })}`;
 }
 
 // One ready boss: its name, its ladder tier, the sentence of its state, and the button of the

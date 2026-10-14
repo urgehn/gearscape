@@ -1440,7 +1440,10 @@ export default { id: 'dashboard', title: 'Dashboard', reloadOn: ['data-status', 
 //   "Ready bosses" (.card.dash-ready): listNotices(list) of the Bosses view, then the ready rows
 //   (.ready-bosses of .boss-row: name, ladder tier badge, the reason line of stateReason, the
 //   button "Setup"/"Details" with data-action 'open-ready-boss' and data-boss), or
-//   <div class="ready-none">No boss is ready yet.</div>; a note when listFailed. A SlayerView or
+//   <div class="ready-none">No boss is ready yet.</div>; a note when listFailed. Section 11: the
+//   line of ready-none says that it is not known where rows are (finding 4), and a task without a
+//   tier for want of wiki data has slayerNotice(view) of views/slayer.js above its card (m9),
+//   exported for that. A SlayerView or
 //   a list whose accountId is not the header's account is not drawn (an answer of the moment
 //   another account became active; the next load brings the right one).
 // - 'open-ready-boss' opens only a ready row of the list on screen, with
@@ -2753,3 +2756,4 @@ The built stage was reviewed (4 blockers and majors, 10 minors), and the user ru
 - **m4. A Dagannoth Kings task spoke of "a Dagannoth Prime task" and linked Prime's page.** Fixed: a boss task that several rows carry is named by the task's own name in the setup (`SetupCall.task.name` and the `taskName` of `bossOnTask()`, so `ON_TASK` reads "You are on a Dagannoth Kings task"; Spindel's on a Venenatis task likewise), and its wiki link opens the strategy page the rows share. The boss's own name stays the activity's title. That the setup opens on "Ranged (Prime only)" is left open.
 - **m5. Deadman, Echo and unused versions stood among the monsters of a task.** Fixed in the catalogue (`isTaskMonster()`): a page whose bracket, or a version whose name, says Deadman, Echo or unused is left out of the monster list, the picker, the task's activity and the shared attribute; the joins that find the specials still read every page. On the bucket's attributes Greater Demons now shares "demon" (30 categories with a shared attribute, was 29).
 - **m6. A Revenants task linked "Revenant dragon".** Fixed: the wiki link falls back to the special page that is the wiki's own table for the task ("Revenants/Strategies"), then to the one monster page of a category that has one, and else is no link. Over the saved data no category lost its link.
+- **m9. The Dashboard showed a task without a tier and gave no reason.** Fixed: for a task read while the monster data was missing, the Dashboard shows the Slayer view's notice (`slayerNotice()`, now exported) above the card, in the same words.

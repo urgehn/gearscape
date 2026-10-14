@@ -45,8 +45,9 @@ function pickedOf(task, state) {
 
 // What the app says about its own data above the task: which wiki datasets have not arrived.
 // A task that has no tier for want of them has no setup, and the notice says why; it says
-// nothing about the task's name, which is not at fault.
-function notice(view) {
+// nothing about the task's name, which is not at fault. The Dashboard shows it above its card
+// for such a task.
+export function slayerNotice(view) {
   const missing = listOf(view.missing).map(datasetLabel).join(', ');
   if (missing === '') return '';
   const withoutSetup = view.state === 'task' && activeTask(view) === null;
@@ -192,7 +193,7 @@ const view = {
     const task = activeTask(slayer);
     const picked = pickedOf(task, state);
     return html`<div class="stack">
-      ${notice(slayer)}
+      ${slayerNotice(slayer)}
       ${taskCard(slayer, state.now)}
       ${task === null ? '' : html`${wikiLink(task, picked)}${choicesCard(task)}${monstersCard(task, picked)}${setupCard(data, state)}`}
     </div>`;
