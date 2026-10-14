@@ -113,14 +113,10 @@ const withSlayer = (change = () => {}) => {
   return { ...clean(), slayer };
 };
 
-// The fixtures as fixtureRaw() hands them over, with the five gear pages of the Slayer fixtures
-// among the gear tables: the wiki's general Slayer setup, without which no task but one with
-// tables of its own has a setup.
-const slayerRaw = () => ({
-  ...fixtureRaw(),
-  pages: new Map([...fx.GOLDEN.map((title) => [title, fx.rawPage(title)]), ...fx.SLAYER_GOLDEN.map((title) => [title, fx.slayerRawPage(title)])]),
-  bucketRows: [...fx.rawBucketRows(), ...fx.slayerBucketRows()],
-});
+// The fixtures as fixtureRaw() hands them over: the five gear pages of the Slayer fixtures are
+// among the gear tables, the wiki's general Slayer setup with them, without which no task but
+// one with tables of its own has a setup.
+const slayerRaw = () => fixtureRaw();
 // The same with the twelve golden pages alone: a wiki copy without the general Slayer setup.
 const goldenRaw = () => ({
   ...fixtureRaw(),
@@ -408,7 +404,7 @@ describe('dry run', () => {
 
   it('measures a seeded cache without a request', async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), 'gearscape-dry-run-test-'));
-    await writeDatasetCache(dir, await datasetValues(fixtureRaw(), { slices: true }), Date.now());
+    await writeDatasetCache(dir, await datasetValues(goldenRaw(), { slices: true }), Date.now());
 
     const { stats, problems } = await measureDryRun({ cache: dir, account: syntheticAccount('mid', Date.now()), tables: fx.tables() });
 
@@ -450,7 +446,7 @@ describe('dry run', () => {
 
   it('counts a request the datasets try, and the verdict fails on it', async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), 'gearscape-dry-run-test-'));
-    const values = await datasetValues(fixtureRaw(), { slices: true });
+    const values = await datasetValues(goldenRaw(), { slices: true });
     // Prices that are a day old: the registry asks for new ones.
     await writeDatasetCache(dir, values, Date.now() - 24 * 60 * 60 * 1000 - 1000);
 

@@ -1,17 +1,23 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CHANNELS, EVENTS, eventChannel } from '../../src/main/ipc.js';
 import {
   READY_CHANNEL,
   SMOKE_BOSS_COUNT,
   SMOKE_PIXEL_PNG,
   SMOKE_SETTLE_MS,
+  SMOKE_STEPS,
+  SMOKE_STEP_CHANNEL,
   SMOKE_TIMEOUT_MS,
   createSmokeCheck,
   isSmokeRun,
+  registerSmokeSteps,
+  runSmokeStep,
   seededRunProblems,
   smokeReport,
   smokeRequestRule,
   smokeSeedDir,
+  smokeTaskSection,
 } from '../../src/main/smoke.js';
 
 // What a run that asked for nothing reports next to its verdict.
@@ -441,28 +447,157 @@ describe('smokeRequestRule', () => {
 });
 
 // What the main process asks of a seeded run: an account, a boss list with a setup and
-// without a hole, and setups that keep their rules.
+// without a hole, the Slayer task the account is on with its setup, and setups that keep their
+// rules.
 describe('seededRunProblems', () => {
+  const ID = 'rsn:test main';
+  const BLUE_DRAGONS = 'slayer:blue dragons';
   const rows = (count, withSetup = 1) => Array.from({ length: count }, (_, i) => ({ key: `boss-${i}`, hasSetup: i < withSetup }));
-  // Stand-ins for the sync service and the engines of the app.
-  function services({ activeId = 'rsn:test main', list = { rows: rows(SMOKE_BOSS_COUNT), errors: 0 }, lines = [] } = {}) {
+  // The SlayerView of the seeded account, cut down to what the check reads: a T2 task that
+  // offers Vorkath besides its own setup.
+  const slayerView = (task = {}) => ({
+    accountId: ID,
+    state: 'task',
+    task: {
+      name: 'Blue Dragons',
+      tier: 'T2',
+      activityId: BLUE_DRAGONS,
+      shown: BLUE_DRAGONS,
+      choices: [
+        { id: 'generic', activityId: BLUE_DRAGONS, label: 'Blue Dragons: general setup', kind: 'task' },
+        { id: 'boss:vorkath', activityId: 'boss:vorkath', label: 'Vorkath (boss): wiki setup', kind: 'boss' },
+      ],
+      ...task,
+    },
+  });
+  // The SetupView of that task in one mode, cut down the same way: the general tables first,
+  // the default among them, a locked shield and a required line in bank mode, and a checklist.
+  const setupView = (mode) => ({
+    accountId: ID,
+    activity: { id: BLUE_DRAGONS, kind: 'slayerTask', title: 'Blue Dragons', pages: [] },
+    mode,
+    variants: [
+      { id: 'Slayer training#g0', source: 'wikiGeneric', isDefault: true },
+      { id: 'Slayer training#g1', source: 'wikiGeneric', isDefault: false },
+    ],
+    chosen: { variantId: 'Slayer training#g0', by: 'default' },
+    result: {
+      mode,
+      slots: mode === 'bank' ? { shield: { pick: { name: 'Anti-dragon shield' }, reason: { code: 'REQUIRED' } } } : { shield: { rows: [] } },
+      required: mode === 'bank' ? [{ entry: 'Extended antifire', reasons: [{ code: 'REQUIRED_NOTE' }] }] : [],
+      checklist: { heading: { code: 'INV_GENERIC' }, lines: [] },
+    },
+  });
+
+  // Stand-ins for the sync service, the engines and the settings of the app. The engines build
+  // a setup in the mode the settings hold at the moment it is asked for, as the real ones do.
+  // doctor(view, mode) changes the setup of one mode before it is answered.
+  function services({
+    activeId = ID,
+    list = { rows: rows(SMOKE_BOSS_COUNT), errors: 0 },
+    lines = [],
+    slayer = slayerView(),
+    doctor = (view) => view,
+    setupMode = 'recommended',
+  } = {}) {
+    const held = { setupMode, slayerAutoOpen: true };
+    const settings = {
+      get: vi.fn(() => ({ ...held })),
+      set: vi.fn(async (patch) => Object.assign(held, patch)),
+    };
     return {
       sync: { refresh: vi.fn(async () => ({ activeId })) },
-      engines: { bosses: vi.fn(async () => list), selfCheck: vi.fn(async () => lines) },
+      engines: {
+        bosses: vi.fn(async () => list),
+        selfCheck: vi.fn(async () => lines),
+        slayer: vi.fn(async () => slayer),
+        setup: vi.fn(async () => doctor(setupView(held.setupMode), held.setupMode)),
+      },
+      settings,
+      held,
     };
   }
+  // A run whose setup differs from the sound one in one mode.
+  const doctored = (onlyMode, change) => services({ doctor: (view, mode) => (mode === onlyMode ? change(structuredClone(view)) : view) });
 
   it('knows how many bosses the hiscores have', () => {
     expect(SMOKE_BOSS_COUNT).toBe(71);
   });
 
-  it('finds nothing in a run that shows every boss and a setup', async () => {
+  it('seededRunProblems: finds nothing in a run that shows the task and its setup', async () => {
     const run = services();
 
     expect(await seededRunProblems(run)).toEqual([]);
     expect(run.sync.refresh).toHaveBeenCalledTimes(1);
-    expect(run.engines.bosses).toHaveBeenCalledWith('rsn:test main');
-    expect(run.engines.selfCheck).toHaveBeenCalledWith('rsn:test main');
+    expect(run.engines.bosses).toHaveBeenCalledWith(ID);
+    expect(run.engines.selfCheck).toHaveBeenCalledWith(ID);
+    expect(run.engines.slayer).toHaveBeenCalledWith(ID);
+    // The activity the view shows, in both modes, as the Slayer view asks for it.
+    expect(run.engines.setup.mock.calls).toEqual([
+      [ID, { activityId: BLUE_DRAGONS, variantId: null, onTask: false, monster: null }],
+      [ID, { activityId: BLUE_DRAGONS, variantId: null, onTask: false, monster: null }],
+    ]);
+    expect(run.settings.set.mock.calls.map(([patch]) => patch)).toEqual([{ setupMode: 'bank' }, { setupMode: 'recommended' }, { setupMode: 'recommended' }]);
+  });
+
+  it('seededRunProblems: the mode the settings held is put back, also when a setup throws', async () => {
+    const run = services({ setupMode: 'bank' });
+    expect(await seededRunProblems(run)).toEqual([]);
+    expect(run.held.setupMode).toBe('bank');
+
+    const failing = services({ setupMode: 'bank' });
+    failing.engines.setup.mockRejectedValueOnce(new Error('planted fault'));
+    await expect(seededRunProblems(failing)).rejects.toThrow('planted fault');
+    expect(failing.held.setupMode).toBe('bank');
+    expect(failing.held.slayerAutoOpen).toBe(true);
+  });
+
+  it('seededRunProblems: says that the seeded run shows no Slayer task', async () => {
+    const none = { accountId: ID, state: 'noTask', task: null };
+    for (const slayer of [none, { ...none, state: 'noSection' }, null, slayerView({ shown: null, activityId: null, tier: null })]) {
+      const run = services({ slayer });
+
+      expect(await seededRunProblems(run), JSON.stringify(slayer)).toEqual(['the seeded run shows no Slayer task']);
+      expect(run.engines.setup).not.toHaveBeenCalled();
+    }
+  });
+
+  it('seededRunProblems: says that the task is of another tier and offers no choice', async () => {
+    const own = slayerView().task.choices[0];
+
+    expect(await seededRunProblems(services({ slayer: slayerView({ tier: 'T1' }) }))).toEqual(['the seeded Slayer task is T1, not T2']);
+    expect(await seededRunProblems(services({ slayer: slayerView({ choices: [] }) }))).toEqual(['the seeded Slayer task offers no choice']);
+    expect(await seededRunProblems(services({ slayer: slayerView({ choices: [own] }) }))).toEqual(['the seeded Slayer task offers no choice']);
+  });
+
+  it('seededRunProblems: says that the Slayer setup has no result', async () => {
+    expect(await seededRunProblems(doctored('bank', (view) => ({ ...view, result: null })))).toEqual(['the Slayer setup has no result in bank mode']);
+    expect(await seededRunProblems(doctored('recommended', () => null))).toEqual(['the Slayer setup has no result in recommended mode']);
+  });
+
+  it('seededRunProblems: says that the setup does not open on a general table', async () => {
+    const run = doctored('bank', (view) => ({ ...view, variants: [{ ...view.variants[0], source: 'wiki' }, view.variants[1]] }));
+
+    expect(await seededRunProblems(run)).toEqual(['the Slayer setup does not open on a general table in bank mode']);
+    const noDefault = doctored('recommended', (view) => ({ ...view, variants: view.variants.map((variant) => ({ ...variant, isDefault: false })) }));
+    expect(await seededRunProblems(noDefault)).toEqual(['the Slayer setup does not open on a general table in recommended mode']);
+  });
+
+  it('seededRunProblems: says that the setup has no required line, has no checklist, or wears no required shield', async () => {
+    const withResult = (change) => (view) => ({ ...view, result: { ...view.result, ...change(view.result) } });
+
+    expect(await seededRunProblems(doctored('bank', withResult(() => ({ required: [] }))))).toEqual(['the Slayer setup has no required line in bank mode']);
+    expect(await seededRunProblems(doctored('recommended', withResult(() => ({ checklist: null }))))).toEqual(['the Slayer setup has no checklist in recommended mode']);
+    expect(await seededRunProblems(doctored('bank', withResult(() => ({ checklist: null }))))).toEqual(['the Slayer setup has no checklist in bank mode']);
+    const unlocked = withResult((result) => ({ slots: { ...result.slots, shield: { ...result.slots.shield, reason: { code: 'WIKI_RANK' } } } }));
+    expect(await seededRunProblems(doctored('bank', unlocked))).toEqual(['the Slayer setup wears no required shield in bank mode']);
+    expect(await seededRunProblems(doctored('bank', withResult(() => ({ slots: {} }))))).toEqual(['the Slayer setup wears no required shield in bank mode']);
+  });
+
+  it('seededRunProblems: says that a setup came in another mode than it was asked for', async () => {
+    const run = doctored('recommended', (view) => ({ ...view, mode: 'bank' }));
+
+    expect(await seededRunProblems(run)).toEqual(['the Slayer setup was asked for in recommended mode and came in bank mode']);
   });
 
   it('says that the seeded run has no active account', async () => {
@@ -470,6 +605,7 @@ describe('seededRunProblems', () => {
 
     expect(await seededRunProblems(run)).toEqual(['the seeded run has no active account']);
     expect(run.engines.bosses).not.toHaveBeenCalled();
+    expect(run.engines.slayer).not.toHaveBeenCalled();
   });
 
   it('says that the account is not in the store', async () => {
@@ -501,6 +637,132 @@ describe('seededRunProblems', () => {
     run.engines.bosses.mockRejectedValue(new Error('boom'));
 
     await expect(seededRunProblems(run)).rejects.toThrow('boom');
+  });
+});
+
+// The two task changes a seeded smoke run drives through the real wiring (plan D37): the
+// renderer asks for a step, and the main process stores a task as the exporter would hand it over.
+describe('smoke steps', () => {
+  const AT = 1_800_000_000_000;
+  // The Slayer section as parseExporterSnapshot() makes one of a file whose task is still on.
+  const exporterSection = (task, amount, initialAmount) => ({
+    value: { task, amount, initialAmount, location: null, points: 0, streak: 0, bossName: null, master: null, unlocks: {}, autoKill: {} },
+    at: AT,
+    source: 'exporter',
+  });
+
+  it('smoke: smokeTaskSection gives a Banshees task and a Trolls task from the exporter, and refuses any other step', () => {
+    expect(SMOKE_STEPS).toEqual(['new-task', 'new-task-quiet']);
+    expect(Object.isFrozen(SMOKE_STEPS)).toBe(true);
+
+    expect(smokeTaskSection('new-task', AT)).toEqual(exporterSection('Banshees', 140, 140));
+    expect(smokeTaskSection('new-task-quiet', AT)).toEqual(exporterSection('Trolls', 87, 130));
+    // A new object every time: the store keeps what it is handed.
+    expect(smokeTaskSection('new-task', AT)).not.toBe(smokeTaskSection('new-task', AT));
+    expect(smokeTaskSection('new-task', AT).value.unlocks).not.toBe(smokeTaskSection('new-task', AT).value.unlocks);
+
+    for (const step of ['new-task-loud', 'New-task', '', null, undefined, 'constructor', '__proto__', 'toString']) {
+      expect(() => smokeTaskSection(step, AT), String(step)).toThrow(RangeError);
+    }
+  });
+
+  it('smoke: the step channel is no channel of the app', () => {
+    expect(SMOKE_STEP_CHANNEL).toBe('gs:smoke:step');
+    expect(Object.values(CHANNELS)).not.toContain(SMOKE_STEP_CHANNEL);
+    expect(Object.values(EVENTS)).not.toContain(SMOKE_STEP_CHANNEL);
+    expect(SMOKE_STEP_CHANNEL).not.toBe(READY_CHANNEL);
+    // The preload's on() takes the name of an event, and no name leads to the step channel.
+    for (const name of ['smoke:step', 'step', SMOKE_STEP_CHANNEL, ...SMOKE_STEPS]) expect(eventChannel(name), name).toBeNull();
+  });
+
+  describe('runSmokeStep', () => {
+    // Stand-ins for the sync, the account store and the settings of the app. `log` records the
+    // order in which the step reached them.
+    function world({ activeId = 'rsn:test main', account = { id: activeId, rsn: 'Test Main' } } = {}) {
+      const log = [];
+      return {
+        log,
+        sync: { refresh: vi.fn(async () => (log.push('cycle'), { activeId, cycles: 2 })) },
+        store: {
+          get: vi.fn((id) => (id === activeId ? account : undefined)),
+          apply: vi.fn(async (partial) => (log.push('apply'), { account, changed: true, partial })),
+        },
+        settings: { set: vi.fn(async (patch) => (log.push('settings'), patch)) },
+      };
+    }
+
+    it('smoke: a step waits for a finished cycle, then hands the task to the store as the exporter would', async () => {
+      const services = world();
+
+      expect(await runSmokeStep(services, 'new-task', () => AT)).toBe(true);
+
+      expect(services.log).toEqual(['cycle', 'apply']);
+      expect(services.store.apply.mock.calls).toEqual([[{ rsn: 'Test Main', sections: { slayer: exporterSection('Banshees', 140, 140) } }]]);
+      // A new task from the exporter brings the view up by itself: the setting is left alone.
+      expect(services.settings.set).not.toHaveBeenCalled();
+    });
+
+    it('smoke: the quiet step stores that a new task leaves the view alone before it stores the task', async () => {
+      const services = world();
+
+      expect(await runSmokeStep(services, 'new-task-quiet', () => AT)).toBe(true);
+
+      expect(services.log).toEqual(['cycle', 'settings', 'apply']);
+      expect(services.settings.set.mock.calls).toEqual([[{ slayerAutoOpen: false }]]);
+      expect(services.store.apply.mock.calls).toEqual([[{ rsn: 'Test Main', sections: { slayer: exporterSection('Trolls', 87, 130) } }]]);
+    });
+
+    it('smoke: an account known by its hash is named by its hash, as the sync names it', async () => {
+      const services = world({ activeId: '4081562397412265031' });
+
+      await runSmokeStep(services, 'new-task', () => AT);
+
+      expect(services.store.apply.mock.calls[0][0]).toMatchObject({ accountHash: '4081562397412265031', rsn: 'Test Main' });
+    });
+
+    it('smoke: a step that is none of the two does nothing, and neither does a run without an account', async () => {
+      const services = world();
+      await expect(runSmokeStep(services, 'new-task-loud', () => AT)).rejects.toThrow(RangeError);
+      expect(services.log).toEqual([]);
+
+      const empty = world({ activeId: null });
+      await expect(runSmokeStep(empty, 'new-task-quiet', () => AT)).rejects.toThrow('smoke step new-task-quiet: the run has no active account');
+      expect(empty.log).toEqual(['cycle']);
+    });
+  });
+
+  describe('registerSmokeSteps', () => {
+    // A stand-in for Electron's ipcMain that keeps the handlers it is given.
+    function fakeIpcMain() {
+      const handlers = new Map();
+      return { handlers, handle: vi.fn((channel, handler) => handlers.set(channel, handler)) };
+    }
+    const TRUSTED = { sender: 'the app window' };
+    const services = () => ({
+      sync: { refresh: vi.fn(async () => ({ activeId: 'rsn:test main' })) },
+      store: { get: vi.fn(() => ({ id: 'rsn:test main', rsn: 'Test Main' })), apply: vi.fn(async () => ({ changed: true })) },
+      settings: { set: vi.fn(async (patch) => patch) },
+    });
+
+    it('smoke: the step channel is handled once, for the app\'s own window only', async () => {
+      const ipcMain = fakeIpcMain();
+      const given = services();
+      registerSmokeSteps({ ipcMain, isTrustedSender: (event) => event === TRUSTED, ...given });
+
+      expect([...ipcMain.handlers.keys()]).toEqual([SMOKE_STEP_CHANNEL]);
+      const handler = ipcMain.handlers.get(SMOKE_STEP_CHANNEL);
+
+      // Another sender is refused before anything is done.
+      await expect(handler({ sender: 'a page that is not the app' }, 'new-task')).rejects.toThrow('untrusted sender');
+      expect(given.sync.refresh).not.toHaveBeenCalled();
+      expect(given.store.apply).not.toHaveBeenCalled();
+
+      expect(await handler(TRUSTED, 'new-task')).toBe(true);
+      expect(given.store.apply).toHaveBeenCalledTimes(1);
+      expect(given.store.apply.mock.calls[0][0].sections.slayer.value.task).toBe('Banshees');
+      await expect(handler(TRUSTED, { step: 'new-task' })).rejects.toThrow(RangeError);
+      expect(given.store.apply).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

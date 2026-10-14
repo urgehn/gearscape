@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHANNELS, EVENTS } from '../src/main/ipc.js';
+import { SMOKE_STEP_CHANNEL } from '../src/main/smoke.js';
 
 // The preload runs inside Electron. Here electron is replaced by a fake that
 // records what the preload exposes and lets a test play the main process.
@@ -66,6 +67,7 @@ describe('window.gearscape', () => {
       on: 'function',
       ready: 'function',
       smoke: 'boolean',
+      smokeStep: 'function',
     });
     for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.settings]) {
       for (const call of Object.values(group)) expect(call).toBeTypeOf('function');
@@ -198,6 +200,19 @@ describe('window.gearscape', () => {
     api.ready();
 
     expect(electron.ipcRenderer.send.mock.calls).toEqual([['gs:ready']]);
+  });
+
+  // The two task changes of a seeded smoke run (plan D37). Outside such a run the main process
+  // has no handler for the channel, and nothing calls it.
+  it("preload: smokeStep invokes the step channel with the step's name", async () => {
+    expect(await api.smokeStep('new-task', 'stray')).toBe(`answer to ${SMOKE_STEP_CHANNEL}`);
+    await api.smokeStep('new-task-quiet');
+
+    expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+      [SMOKE_STEP_CHANNEL, 'new-task'],
+      [SMOKE_STEP_CHANNEL, 'new-task-quiet'],
+    ]);
+    expect(electron.ipcRenderer.send).not.toHaveBeenCalled();
   });
 });
 

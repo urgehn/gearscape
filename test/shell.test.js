@@ -203,4 +203,15 @@ describe('what only a smoke run does in src/main/index.js', () => {
     expect(count(smokeBlock, /\bcpSync\(seed, smokeProfile\b/g)).toBe(1);
     expect(count(code, /\bcpSync\(/g)).toBe(1);
   });
+
+  // The steps store a Slayer task and a setting (plan D37). In any other run nothing may answer.
+  it('answers the smoke steps in a seeded smoke run only, and for the app\'s own window', () => {
+    const code = main();
+
+    // Registered in one place, inside the part of onReady that runs for a seeded smoke run.
+    expect(count(code, /\bregisterSmokeSteps\(/g)).toBe(1);
+    expect(code).toMatch(/if \(smokeCheck\) \{\s*answerRequestsInside\(\);[^}]*if \(smokeSeedDir\(process\.env\) !== null\) \{[^}]*\bregisterSmokeSteps\(\{ ipcMain, isTrustedSender,/);
+    // The channel itself is named by smoke.js alone.
+    expect(code).not.toMatch(/\bSMOKE_STEP_CHANNEL\b|gs:smoke:step/);
+  });
 });

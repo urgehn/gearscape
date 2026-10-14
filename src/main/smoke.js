@@ -4,8 +4,10 @@
 // a request that would have left the machine) and reports once: a short while
 // after the renderer says it is ready and the checks of the main process are
 // through, or when one of the two never happens. It also holds the rule for
-// what a smoke run does with a request of the page, and what a run that was
-// started on a seeded profile must show. No Electron import, so it runs in tests.
+// what a smoke run does with a request of the page, what a run that was
+// started on a seeded profile must show, and the two task changes such a run
+// drives. No Electron import, so it runs in tests; the preload bundles it too,
+// so it imports nothing.
 
 export const READY_CHANNEL = 'gs:ready';
 // A seeded run opens every view with data in it and checks every setup of the
@@ -181,25 +183,142 @@ export function createSmokeCheck({ onDone, timeoutMs = SMOKE_TIMEOUT_MS, settleM
   };
 }
 
-// What a run on the seeded profile must show once the services are built: an
-// active account, a boss list that accounts for every boss and holds one with a
-// setup, and setups that keep their rules.
-// sync: the sync service ({ refresh() → state }). engines: the engines
-// ({ bosses(id), selfCheck(id) }). → [string]: the problems, [] for a sound run.
-// Rejects when a service does.
-export async function seededRunProblems({ sync, engines }) {
-  const { activeId } = await sync.refresh();
-  if (!activeId) return ['the seeded run has no active account'];
-  const list = await engines.bosses(activeId);
-  if (!list) return ['the seeded run has no boss list for its account'];
+// The seeded account is on a Slayer task of this tier (scripts/smoke-profile.mjs): one without
+// a gear table of its own and with a boss to choose, so that its setup is a general table.
+const SMOKE_TIER = 'T2';
+// The two ways a setup is shown, in the order the seeded run asks for them.
+const SETUP_MODES = ['bank', 'recommended'];
+// The choice of a Slayer task that is its own setup, beside its bosses and special monsters.
+const OWN_SETUP = 'generic';
+
+// What one setup of the seeded task must show in `mode`: a result, opened on a general table,
+// with the default list of what to bring; in bank mode also the line of what the task requires
+// beside the gear and a shield that is worn because the task asks for it (plan D13).
+function slayerSetupProblems(setup, mode) {
+  const result = setup?.result ?? null;
+  if (result === null) return [`the Slayer setup has no result in ${mode} mode`];
+  if (setup.mode !== mode) return [`the Slayer setup was asked for in ${mode} mode and came in ${setup.mode} mode`];
 
   const problems = [];
+  const first = (setup.variants ?? []).find((variant) => variant.isDefault === true);
+  if (first?.source !== 'wikiGeneric') problems.push(`the Slayer setup does not open on a general table in ${mode} mode`);
+  if (mode === 'bank' && !(result.required?.length > 0)) problems.push('the Slayer setup has no required line in bank mode');
+  if (result.checklist === null || result.checklist === undefined) problems.push(`the Slayer setup has no checklist in ${mode} mode`);
+  if (mode === 'bank' && result.slots?.shield?.reason?.code !== 'REQUIRED') problems.push('the Slayer setup wears no required shield in bank mode');
+  return problems;
+}
+
+// The Slayer task of the seeded account and the setup the Slayer view shows for it, in both
+// modes. The mode is a setting the engines read when a setup is asked for, so it is set for
+// each, and the one the settings held is put back whatever happens. This runs first, before the
+// page has opened the views whose smoke steps change the mode themselves.
+async function slayerProblems({ engines, settings }, accountId) {
+  const view = await engines.slayer(accountId);
+  const task = view?.state === 'task' ? view.task : null;
+  if (task === null || task === undefined || typeof task.shown !== 'string') return ['the seeded run shows no Slayer task'];
+
+  const problems = [];
+  if (task.tier !== SMOKE_TIER) problems.push(`the seeded Slayer task is ${task.tier ?? 'without a tier'}, not ${SMOKE_TIER}`);
+  if (!(task.choices ?? []).some((choice) => choice.id !== OWN_SETUP)) problems.push('the seeded Slayer task offers no choice');
+
+  const before = settings.get().setupMode;
+  try {
+    for (const mode of SETUP_MODES) {
+      await settings.set({ setupMode: mode });
+      // As the Slayer view asks: the activity it shows, no variant (the default), no monster.
+      const setup = await engines.setup(accountId, { activityId: task.shown, variantId: null, onTask: false, monster: null });
+      problems.push(...slayerSetupProblems(setup, mode));
+    }
+  } finally {
+    await settings.set({ setupMode: before });
+  }
+  return problems;
+}
+
+// What a run on the seeded profile must show once the services are built: an
+// active account, the Slayer task it is on with the setup of that task, a boss
+// list that accounts for every boss and holds one with a setup, and setups that
+// keep their rules.
+// sync: the sync service ({ refresh() → state }). engines: the engines
+// ({ bosses(id), selfCheck(id), slayer(id), setup(id, asked) }). settings: the
+// app settings ({ get(), set(patch) }); the setup mode is changed while the
+// Slayer setup is asked for, and put back. → [string]: the problems, [] for a
+// sound run. Rejects when a service does.
+export async function seededRunProblems({ sync, engines, settings }) {
+  const { activeId } = await sync.refresh();
+  if (!activeId) return ['the seeded run has no active account'];
+  const problems = await slayerProblems({ engines, settings }, activeId);
+  const list = await engines.bosses(activeId);
+  if (!list) return [...problems, 'the seeded run has no boss list for its account'];
+
   const listed = list.rows.length + list.errors;
   if (!list.rows.some((row) => row.hasSetup)) problems.push('the seeded run shows no boss with a setup');
   if (list.errors > 0) problems.push(`${list.errors} ${list.errors === 1 ? 'boss' : 'bosses'} could not be built`);
   if (listed !== SMOKE_BOSS_COUNT) problems.push(`the boss list accounts for ${listed} of ${SMOKE_BOSS_COUNT} bosses`);
   // A boss whose row threw and a setup whose build threw are lines of the self check.
   return [...problems, ...(await engines.selfCheck(activeId))];
+}
+
+// The two task changes a seeded smoke run drives through the real wiring (plan D37). The page
+// asks for a step over SMOKE_STEP_CHANNEL; the main process stores the step's task as a sync of
+// the exporter would; the watcher of the Slayer task must see it, and the page must answer the
+// event: with the Slayer view for 'new-task', with the banner for 'new-task-quiet', which first
+// stores that a new task is not to bring the view up. The channel is no channel of the app
+// (CHANNELS): it is answered in a seeded smoke run alone.
+export const SMOKE_STEP_CHANNEL = 'gs:smoke:step';
+
+// The task each step stores, as the exporter names it, with invented amounts. Banshees is T3
+// with a worn row of the required items; Trolls is T1.
+const SMOKE_TASKS = Object.freeze({
+  'new-task': Object.freeze({ task: 'Banshees', amount: 140, initialAmount: 140 }),
+  'new-task-quiet': Object.freeze({ task: 'Trolls', amount: 87, initialAmount: 130 }),
+});
+export const SMOKE_STEPS = Object.freeze(Object.keys(SMOKE_TASKS));
+
+// → { value, at, source: 'exporter' }: the Slayer section a step stores, in the shape the
+// reader of the exporter files gives a task that is on (src/main/sync/exporter.js). A new
+// object on every call. RangeError for a step that is none of SMOKE_STEPS.
+export function smokeTaskSection(step, at) {
+  if (!SMOKE_STEPS.includes(step)) throw new RangeError(`smokeTaskSection: one of ${SMOKE_STEPS.join(', ')}, got ${String(step)}`);
+  const { task, amount, initialAmount } = SMOKE_TASKS[step];
+  return {
+    value: { task, amount, initialAmount, location: null, points: 0, streak: 0, bossName: null, master: null, unlocks: {}, autoKill: {} },
+    at,
+    source: 'exporter',
+  };
+}
+
+// An account known by name only has an id of this form; any other id is RuneLite's hash.
+const RSN_ID_PREFIX = 'rsn:';
+
+// What the main process does for one step. It waits for one finished sync cycle, so that the
+// watcher holds the task it compares with (plan D8); for 'new-task-quiet' it stores the setting
+// slayerAutoOpen false; then it hands the step's section to the account store for the active
+// account, named as the sync names an account it hands data over for. The store's listener in
+// src/main/index.js takes it from there, as it does for a sync.
+// services: { sync, store, settings } of the app. now: the clock the section is dated by.
+// → true. A step that is none of SMOKE_STEPS is refused before anything is done; a run without
+// an active account rejects and stores nothing.
+export async function runSmokeStep({ sync, store, settings }, step, now = Date.now) {
+  if (!SMOKE_STEPS.includes(step)) throw new RangeError(`smoke step: one of ${SMOKE_STEPS.join(', ')}, got ${String(step)}`);
+  const { activeId } = await sync.refresh();
+  const account = typeof activeId === 'string' ? store.get(activeId) : null;
+  if (!account) throw new Error(`smoke step ${step}: the run has no active account`);
+
+  if (step === 'new-task-quiet') await settings.set({ slayerAutoOpen: false });
+  const address = activeId.startsWith(RSN_ID_PREFIX) ? { rsn: account.rsn } : { accountHash: activeId, rsn: account.rsn };
+  await store.apply({ ...address, sections: { slayer: smokeTaskSection(step, now()) } });
+  return true;
+}
+
+// Answers SMOKE_STEP_CHANNEL for the app's own window. src/main/index.js calls it in a seeded
+// smoke run and in no other run, so that elsewhere nothing answers the channel. ipcMain is
+// Electron's, handed in as registerIpc() gets it.
+export function registerSmokeSteps({ ipcMain, isTrustedSender, sync, store, settings }) {
+  ipcMain.handle(SMOKE_STEP_CHANNEL, async (event, step) => {
+    if (!isTrustedSender(event)) throw new Error('untrusted sender');
+    return runSmokeStep({ sync, store, settings }, step);
+  });
 }
 
 // One line, so a wrapper script can find the verdict by scanning stdout lines.

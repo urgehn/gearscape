@@ -1256,6 +1256,46 @@ export function smokeTaskSection(step, at) // → { value, at, source: 'exporter
 // slayerAutoOpen false, then hands the section to the account store as a sync does. → true.
 // src/preload.js — window.gearscape.smokeStep(step) invokes it. Outside a seeded smoke run nothing
 // answers, and nothing calls it.
+// As built (task 15):
+// - The value of a step's section has the fields and the order parseExporterSnapshot() gives a task
+//   that is on: { task, amount, initialAmount, location: null, points: 0, streak: 0, bossName: null,
+//   master: null, unlocks: {}, autoKill: {} }; a new object on every call.
+// - The handler is two functions of smoke.js, so that it is tested without Electron:
+export async function runSmokeStep({ sync, store, settings }, step, now = Date.now) // → true
+//   RangeError for a step that is none of SMOKE_STEPS, before anything is done; after the cycle,
+//   Error 'smoke step <step>: the run has no active account' without one, and nothing stored. The
+//   partial is { rsn, sections: { slayer } } for an `rsn:` id, else { accountHash, rsn, sections }.
+export function registerSmokeSteps({ ipcMain, isTrustedSender, sync, store, settings })
+//   ipcMain.handle(SMOKE_STEP_CHANNEL, …): Error 'untrusted sender' for another window, then runSmokeStep.
+//   src/main/index.js calls it once, in the seeded block of onReady, and names the channel nowhere
+//   (test/shell.test.js holds it to that). createServices() answers store and settings besides.
+// - window.gearscape.smokeStep is callWith(SMOKE_STEP_CHANNEL): exactly one argument is sent.
+export async function seededRunProblems({ sync, engines, settings }) // → [string]
+//   Gains `settings`. Right after the cycle, before the boss list (and before the page has opened a
+//   view whose smoke steps change the mode), it asks engines.slayer() and engines.setup(id, { activityId:
+//   task.shown, variantId: null, onTask: false, monster: null }) once per mode, storing setupMode for each
+//   and putting back the mode it found, also when a setup throws. Its lines, before those of the list:
+//   'the seeded run shows no Slayer task' (alone: no state 'task', or no text `shown`); 'the seeded Slayer
+//   task is <tier>, not T2'; 'the seeded Slayer task offers no choice' (no choice but 'generic'); per mode
+//   'the Slayer setup has no result in <mode> mode' (alone for that mode), 'the Slayer setup was asked
+//   for in <mode> mode and came in <other> mode' (alone), 'the Slayer setup does not open on a general
+//   table in <mode> mode' (the summary with isDefault is not 'wikiGeneric'), 'the Slayer setup has no
+//   checklist in <mode> mode'; in bank mode 'the Slayer setup has no required line in bank mode' and
+//   'the Slayer setup wears no required shield in bank mode' (slots.shield.reason is not REQUIRED).
+// - The page's side (src/renderer/index.js, smokeTaskChanges(), after the views' own steps and only
+//   while the store holds an account): each check is polled every 50 ms for up to 5,000 ms. Step 1 is
+//   met when the router and the loader both show 'slayer', its SlayerView and its .task-name both name
+//   Banshees, and #banner holds no element. Step 2: #banner holds [data-action="open-slayer"] and the
+//   Dashboard is still on screen; then a click() on that button (the page's own listener and the global
+//   action), and the Slayer view with Trolls of tier T1 and an empty #banner. The renderer may not import
+//   src/main, so the two names and the tier are written there as well.
+// scripts/smoke-profile.mjs (task 15)
+export const SMOKE_SLAYER_TASK   // frozen: the value of the seeded Slayer section, from the exporter:
+//   { task: 'Blue Dragons', amount: 87, initialAmount: 130, location: null, points: 0, streak: 0,
+//     bossName: null, master: null, unlocks: {}, autoKill: {} }  ("Blue Dragons" is the exporter's name)
+// fixtureRaw(): pages are the 12 golden and the 5 Slayer gear pages, bucketRows those of both. The two
+//   tests of the boss pass in test/scripts/dryRunReport.test.js that pin counts of the 12 golden pages
+//   seed their cache from goldenRaw(); slayerRaw() is fixtureRaw().
 
 // scripts/dry-run.mjs (task 11), as built
 export const SLAYER_BUDGETS_MS   // { slowestView: 50, slowestSetup: 100, kill: 50 }, frozen
@@ -2246,7 +2286,7 @@ Each prints "slayer runs: 485", "slayer runs by tier T4: 0", "slayer runs by tie
 - "A kill" is measured on an account of its own (a Blue dragons task, the bank, an inventory of two stacks). Its time counts only when the kill arrived: the second view shows one less to kill and the setup was built anew.
 - Measured over the saved data (attributes from the calculator's file), the same for each of the four banks but for what the bank holds: 485 runs (boss 76, T1 56, T2 131, T3 222, T4 0, none 0); 6,238 setups, none off task; 0 lines of the self check; 2,244 required rows applied, of which reported missing early 924, mid 690, late 758, edge 1,954; 0 not reported; 0 weapon rows not judged; 14 categories with one shared attribute; 0 requests. The slowest view took 13 to 19 ms, the slowest setup 5 to 17 ms, a kill 1.4 to 3 ms. Every row of the table applies to at least one setup of the pass, on a task, on a boss and on a monster's own page. The boss pass: 52 required rows applied, reported missing early 34, mid 10, late 14, edge 52, none not reported. With the table of required items now handed to the engines of the boss pass, its reason counts moved as task 8 measured them (`REQUIRED`, `MISSING_REQUIRED`, `REQUIRED_NOTE`, `INV_REQUIRED` and `SKIP_TWO_HANDED` appear); no row of the boss list changed its state for any bank.
 - **The pass found no defect** in what tasks 4 to 10 built. That it can find one was tried by hand with eight planted faults, each of which made the run fail on the right line: the quest of an entry ignored, an exemption ignored, a place ignored, a worn row that never locks, a potion warned of behind a locked shield, a weapon row that is never missing, a category task read as another task, a boss name read beside any task. An account that is stacked on the account of the run before makes `dry run: every run has an account of its own` fail with the name of the first task.
-- Tests: `fixtureRaw()` does not hold the five gear pages of the Slayer fixtures yet (task 15 adds them to the profile), so the tests of the pass seed their cache from `slayerRaw()` and `goldenRaw()` of `dryRunReport.test.js`, which name their pages themselves. `is offline unless --probe is given` now reads the script with CRLF line ends too.
+- Tests: `fixtureRaw()` does not hold the five gear pages of the Slayer fixtures yet (task 15 adds them to the profile), so the tests of the pass seed their cache from `slayerRaw()` and `goldenRaw()` of `dryRunReport.test.js`, which name their pages themselves. (Since task 15 `slayerRaw()` is `fixtureRaw()`.) `is offline unless --probe is given` now reads the script with CRLF line ends too.
 
 **Commit.** `test: run every Slayer task name through the engines`
 
@@ -2482,6 +2522,13 @@ npm run package                                                                �
 ```
 The seeded pass must be seen to fail once before it is trusted: with the line that calls the watcher taken out of `src/main/index.js`, `npm run smoke` prints `SMOKE FAIL` for the first of the two steps; with the subscription taken out of `src/renderer/index.js` likewise. Both lines are put back, and the report says that both were tried. The report gives the verdict lines of the smoke run, the figures of the four dry runs as task 11 prints them, and lists what is still open with the word it needs.
 
+**As built.**
+- What the contract gained is written into 5.8 under "As built (task 15)": the handler is `runSmokeStep()` and `registerSmokeSteps()` of `smoke.js`, so that it is tested without Electron, and `src/main/index.js` calls the second once, in the seeded block of `onReady`, without naming the channel (`test/shell.test.js` holds it to that; the rule of that file that counts `.handle(` in `index.js` is why the `ipcMain.handle` lives in `smoke.js`). `seededRunProblems()` takes `settings` besides: the mode is a setting the engines read, so the Slayer setup is asked for with `setupMode` stored for each mode and the mode found put back. It does so right after the cycle and before the boss list, while the page has not reached a view whose smoke steps change the mode, and it reports a setup that came in another mode than the one asked for rather than judging it. `scripts/smoke-profile.mjs` exports `SMOKE_SLAYER_TASK`.
+- `fixtureRaw()` now holds the five gear pages of the Slayer fixtures, so the profile has 17 gear pages and 10 task pages with text (Trolls and Kurasks besides the eight). In `test/scripts/dryRunReport.test.js` `slayerRaw()` is `fixtureRaw()`, and the two tests of the boss pass that pin counts of the twelve golden pages (`measures a seeded cache without a request`, `counts a request the datasets try`) seed from `goldenRaw()`; no pinned figure changed.
+- The renderer knows the two task names and the tier of the second (rule 10 keeps `src/main` out of its imports). Each condition is polled every 50 ms for up to 5 s, and the check of a step reads the router, what the loader last drew (its data and the `.task-name` of the card on screen) and `#banner` itself; a step that fails logs one line with `console.error` and the second step still runs. "Runs that button's action" is a `click()` on the banner's own button, which goes through the page's click listener and the global action.
+- The two wire cuts, each tried once and put back. Without `lookAtTask()` in the store's listener: `SMOKE FAIL` with both steps ("the Slayer view did not come up with the new task within 5000 ms …", "no banner with "Open setup" came within 5000 ms"); the watcher then logged one change, Banshees, late, when the second step's cycle showed it the account, and not Trolls. Without `api.on('slayer-task-changed', …)`: the watcher logged both changes and the run failed with both steps. With both lines in place both steps pass, in `npm run smoke` and in the packaged `GearScape.exe --smoke` on a seeded profile (`SMOKE OK (images 133, outbound 0)`).
+- Verdicts: `[fresh] SMOKE OK (images 0, outbound 0)`, `[seeded] SMOKE OK (images 132, outbound 0)` (132 to 144 over three runs: how many icons are asked for depends on what the page has drawn when a step moves on), `SMOKE OK`; the packaged `GearScape.exe --smoke` prints `SMOKE OK (images 0, outbound 0)`. The four dry runs print `OK` with the Slayer figures of task 11 unchanged: 485 runs (boss 76, T1 56, T2 131, T3 222, T4 0, none 0), 6,238 setups, none off task, none that threw, no invariant broken, 2,244 required rows applied, reported missing early 924, mid 690, late 758, edge 1,954, none not reported, 14 categories with one shared attribute (calculator), 0 requests; the boss pass 52 required rows applied, reported missing 34, 10, 14 and 52. The slowest Slayer view took 13.9 to 18.7 ms, the slowest Slayer setup 6.9 to 19.2 ms, a kill 1.4 to 2.3 ms, the longest stretch between two yields 35.8 to 37.0 ms (budget 50). `validate-curated.mjs`: 0 problems (rows 8 to 14 named as not validated); `validate-slayer.mjs`: 0 problems, 117 entries (T1 16, T2 34, T3 67), 39 with a special, the six of Q3, 14 shared attributes (calculator), one row that needs a person (28); `check-parsers.mjs`: OK. §20.1 and §20.2 of the amendment carry these figures, what Q1 settled (nothing yet) and the open point of D31.
+
 **Commit.** `test: verify stage 3a end to end`
 
 ---
@@ -2515,6 +2562,18 @@ What stage 3a deliberately leaves out, so a review does not report it as missing
 - Superior monsters. The Dire gryphon is one, and its row is a conditional line until the user picks it; whether the account has unlocked superiors is not read.
 - A boss that is a choice of Krystilia's task and does not live in the Wilderness (K'ril Tsutsaroth for a Greater demons task). It is offered like every boss of the category, and its setup carries `WILDERNESS_TASK`; no table says which bosses count for a Wilderness task.
 - The experience a requirement still lacks (`xpGap`). Nothing of stage 3a shows it, and the account cache no longer keys on experience (D9); the progress engine of stage 3b must key on it itself.
+
+**Open when the stage was verified (task 15), each waiting for the user's word**
+
+| Point | Built until then | Raised by |
+| --- | --- | --- |
+| Q1: may the two requests be sent? | No request. Rows 8 to 14 of the condition table `validated: false`, row 3 held against no page, Artio and Calvar'ion without a boss-task name, attribute counts from the calculator (§20.2). After a yes: `node scripts/data/fetch-3a.mjs --saved E:\Koding\gearscape-saved-2a --yes`, then task 3 rule 10. | 3 |
+| Q2: the wordings of 5.3 (`REQUIRED_NOTE`, `INV_CLASS_FOUND`, `INV_CLASS_NONE`, the forms of `MISSING_REQUIRED`, `SLAYER_TASK_CHANGED` without an amount, `ON_TASK` and `ON_TASK_UNKNOWN` in Recommended) | The wordings of 5.3. | 2, 8, 9, 12 |
+| Q3: open a task on the wiki's own table where it is a choice | The general setup opens; the table is one click away (D34). | 6, 9 |
+| Recommended mode shows the condition line of rows 9 to 14 ("against dragon monsters", with yes or no from the monster data) beside a listed weapon, as it has shown row 8 since stage 2a, although the rows are not validated and §20.2 says no bane sentence ships before that. | Shown, and pinned by a test of `recommended.js`. | 3 |
+| Under D12 a bank whose only weapon of the table's class is a bane weapon gets an empty weapon slot with "nothing found in your synced bank would help in this slot" wherever not every monster is known to carry the attribute (a raid): stronger than what is known. | As written. | 3 |
+| Once the item pages are saved: `loadSaved().itemPages` keys a page by the title the wiki answered with and keeps no redirect, while `evidence.page` must be the item's name, so a row whose page redirects would read as "not saved". | Nothing to do until Q1 is answered. | 3 |
+| The dry run's budget for the longest stretch between two yields (50 ms) is tight on this machine: once 67.6 ms on the early bank (task 2), else 35.8 to 48.2 ms. | The budget is unchanged. | 2 |
 
 **What section 11.1 of the 2a plan left open, each decided**
 
