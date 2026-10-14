@@ -520,8 +520,9 @@ describe('the switch "Panel | List"', () => {
 });
 
 describe('why this setup is the one shown', () => {
-  // A note stays above the panel where it warns, blocks or speaks of the required items.
-  const above = (note) => ['warn', 'block'].includes(note.severity) || note.code === 'REQUIRED_NOTE';
+  // A note stays above the panel unless it only says why the setup is shown and where its data
+  // comes from (FOLDED_NOTES of setupPanel.js).
+  const above = (note) => !['VARIANT_GENERIC', 'WEAR_NOT_CHECKED', 'BANK_AGE', 'PAGE_STALE'].includes(note.code);
 
   it('is one fold at the foot of the panel, closed: the gear comes first', () => {
     const view = setupView('bank');

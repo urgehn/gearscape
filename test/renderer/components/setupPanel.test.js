@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
 import { itemIcon } from '../../../src/renderer/components/itemIcon.js';
-import { setupPanel, slotRow, stripOrder, wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
+import { FOLDED_NOTES, setupPanel, slotRow, stripOrder, wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
@@ -37,9 +37,10 @@ const CANT_USE = 'I can&#39;t use this';
 // as the wiki draws it, the panel's default, is read by setupDoll.test.js.
 const OPEN = { why: true, setups: true };
 const draw = (view, state = {}) => toString(setupPanel(view, { now: NOW, details: true, folds: OPEN, ...state }));
-// A note stays above the slots where it warns, blocks or speaks of the required items; the
-// others are folded under "Why this setup" at the foot of the panel.
-const staysAbove = (note) => ['warn', 'block'].includes(note.severity) || note.code === 'REQUIRED_NOTE';
+// The notes that say why the setup is shown and where its data comes from are folded under "Why
+// this setup" at the foot of the panel; every other note stays above the slots.
+const WHY_CODES = ['VARIANT_GENERIC', 'WEAR_NOT_CHECKED', 'BANK_AGE', 'PAGE_STALE'];
+const staysAbove = (note) => !WHY_CODES.includes(note.code);
 const sentence = (given, now = NOW) => escapeHtml(reasonSentence(given, { now }));
 const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
 // What an attribute value says once the page has read it.
@@ -501,7 +502,51 @@ describe('setupPanel', () => {
     expect(draw(setupViewFor('vorkath', { choice: 'Melee' }))).toContain('You chose this setup last time.');
   });
 
-  it('the notes are shown in the order they come in: the warnings above the slots, the rest under "Why this setup"', () => {
+  it('folds under "Why this setup" only the notes that say why the setup is shown and where its data comes from', () => {
+    expect(FOLDED_NOTES).toEqual(WHY_CODES);
+    // Every note of a setup, with the severity the catalogue gives it, where the panel puts it.
+    // The switch of Vorkath's table is not drawn: the task line stands with the others above.
+    const notes = [
+      ...ALL_NOTES(),
+      reason('VARIANT_GENERIC', { task: 'Cave horrors' }),
+      reason('TASK_ATTRIBUTE', { attr: 'a dragon' }),
+      reason('REQUIRED_NOTE', { against: 'Vorkath', anyOf: ['Anti-dragon shield'], strength: 'recommended', conditional: false }),
+      reason('ON_TASK_UNKNOWN'),
+      reason('WILDERNESS_TASK', { master: 'Krystilia' }),
+    ];
+    const view = setupView('bank');
+    view.result.notes = notes;
+    const markup = draw(view, { folds: { why: true } });
+    const fold = markup.indexOf('<div class="fold setup-why">');
+    const placeOf = (note) => {
+      const at = markup.indexOf(sentence(note));
+      expect(at, note.code).not.toBe(-1);
+      return at > fold ? 'why' : 'above';
+    };
+    expect(Object.fromEntries(notes.map((note) => [note.code, placeOf(note)]))).toEqual({
+      VARIANT_REQUIRES: 'above',
+      ON_TASK: 'above',
+      WEAR_NOT_CHECKED: 'why',
+      MULTI_STYLE: 'above',
+      LABEL_MISMATCH: 'above',
+      DOES_NOT_STACK: 'above',
+      BANK_AGE: 'why',
+      CROSSCHECK_MISMATCH: 'above',
+      PAGE_STALE: 'why',
+      VARIANT_GENERIC: 'why',
+      TASK_ATTRIBUTE: 'above',
+      REQUIRED_NOTE: 'above',
+      ON_TASK_UNKNOWN: 'above',
+      WILDERNESS_TASK: 'above',
+    });
+    // Closed, the fold holds them out of sight; what stays above is there all the same.
+    const closed = draw(view, { folds: {} });
+    for (const note of notes) expect(closed.includes(sentence(note)), note.code).toBe(staysAbove(note));
+    // The variant reason and the source line are folded with them.
+    expect(closed).not.toContain('Shown first because');
+  });
+
+  it('the notes are shown in the order they come in: those that change how the setup is read above the slots, the rest under "Why this setup"', () => {
     const drawWith = (notes) => {
       const view = setupView('bank');
       view.result.notes = notes;
@@ -512,7 +557,8 @@ describe('setupPanel', () => {
     const ascending = (list) => list.every((value, i) => value !== -1 && (i === 0 || list[i - 1] < value));
     const above = ALL_NOTES().filter(staysAbove);
     const why = ALL_NOTES().filter((note) => !staysAbove(note));
-    expect(above.map((note) => note.code)).toEqual(['VARIANT_REQUIRES', 'LABEL_MISMATCH', 'CROSSCHECK_MISMATCH']);
+    expect(above.map((note) => note.code)).toEqual(['VARIANT_REQUIRES', 'ON_TASK', 'MULTI_STYLE', 'LABEL_MISMATCH', 'DOES_NOT_STACK', 'CROSSCHECK_MISMATCH']);
+    expect(why.map((note) => note.code)).toEqual(['WEAR_NOT_CHECKED', 'BANK_AGE', 'PAGE_STALE']);
 
     const inOrder = drawWith(ALL_NOTES());
     const slots = inOrder.indexOf('<div class="setup-slots">');
@@ -597,9 +643,13 @@ describe('setupPanel', () => {
     expect(setupView('example').taskSwitch).toBe(false);
   });
 
-  it('the on-task switch appears while the account is not on task, in the line of controls after the mode', () => {
-    const button = (pressed) => `<button type="button" class="setup-seg" data-action="setup-on-task" aria-pressed="${pressed}">${ON_TASK_SWITCH}</button>`;
+  it('the on-task switch appears while the account is not on task, in the line of controls after the mode, with its line beside it', () => {
+    const button = (pressed) => `<button type="button" class="setup-seg" id="setup-task-switch" data-action="setup-on-task" aria-pressed="${pressed}">${ON_TASK_SWITCH}</button>`;
     const controlsOf = (markup) => markup.slice(markup.indexOf('<div class="setup-controls">'), markup.indexOf('<span class="setup-controls-end">'));
+    // The switch and what stands beside it.
+    const switchOf = (markup) => markup.slice(markup.indexOf('<span class="setup-task">'), markup.indexOf('<span class="setup-controls-end">'));
+    const UNKNOWN = 'Your Slayer task is not known, so task-only items are left out.';
+    const ON = 'You are on a Zulrah task, so task-only items are included.';
 
     // On another task, and where the task is not known: the switch, off.
     for (const markup of [draw(setupViewFor('zulrah')), draw(setupViewFor('zulrah', { onTask: 'unknown' }))]) {
@@ -607,16 +657,23 @@ describe('setupPanel', () => {
       expect(controlsOf(markup).indexOf(button('false'))).toBeGreaterThan(controlsOf(markup).indexOf('data-mode="recommended"'));
       expect(count(markup, 'setup-on-task')).toBe(1);
     }
-    // The line that says the task is not known is a warning: it stays above the slots.
+    // The line that says the task is not known stands beside the switch, which answers it, and
+    // only there.
     const unknown = draw(setupViewFor('zulrah', { onTask: 'unknown' }), { folds: {} });
-    expect(unknown).toContain('Your Slayer task is not known, so task-only items are left out.');
+    expect(switchOf(unknown)).toContain(UNKNOWN);
+    expect(count(unknown, UNKNOWN)).toBe(1);
 
-    // Switched on: it stays, pressed, and the line that says what it did is under "Why this setup".
-    const on = draw(setupViewFor('zulrah', { onTask: true }), { onTask: true });
+    // Switched on: it stays, pressed, and the line that says what it did stands beside it, also
+    // while "Why this setup" is closed.
+    const on = draw(setupViewFor('zulrah', { onTask: true }), { onTask: true, folds: {} });
     expect(controlsOf(on)).toContain(button('true'));
-    expect(on.indexOf('You are on a Zulrah task, so task-only items are included.')).toBeGreaterThan(on.indexOf('<div class="fold setup-why">'));
+    expect(switchOf(on)).toContain(ON);
+    expect(count(on, ON)).toBe(1);
 
-    // On a task of its own the account needs no switch.
+    // On a task of its own the account needs no switch, and the line stands above the slots.
+    const own = draw(setupViewFor('zulrah', { onTask: true }), { folds: {} });
+    expect(own).toContain(ON);
+    expect(own.indexOf(ON)).toBeLessThan(own.indexOf('<div class="setup-slots">'));
     expect(draw(setupViewFor('zulrah', { onTask: true }))).not.toContain('setup-on-task');
   });
 

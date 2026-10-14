@@ -1,9 +1,10 @@
 // Setup panel: one setup of an activity, as the main process sends it (a SetupView). The gear
 // comes first: from top to bottom the controls (the switch between "From my bank" and
-// "Recommended (wiki)", the on-task switch, the switch between the panel and the list, the key),
-// one row that picks the setup, what stops the setup and the warnings, what the task asks the
-// player to bring, the slots and the inventory (or, where the wiki has none, GearScape's default
-// list), the wiki's other examples, and last, folded, why this setup is the one shown.
+// "Recommended (wiki)", the on-task switch with the line that says what it means, the switch
+// between the panel and the list, the key), one row that picks the setup, what stops the setup,
+// the warnings and every note that changes how the setup is read, what the task asks the player
+// to bring, the slots and the inventory (or, where the wiki has none, GearScape's default list),
+// the wiki's other examples, and last, folded, why this setup is the one shown.
 //
 // The panel only lays out. Every sentence about the account is a reason of the catalogue;
 // what the panel writes itself are headings, labels of controls and notices about the app's
@@ -72,10 +73,17 @@ const CONDITIONAL_TITLE = 'Only for some monsters of this task';
 const SKIPPED_SHOWN = 3;
 // The notes that speak of the wiki page. They stand last and take the place of the source line.
 const PAGE_NOTES = ['CROSSCHECK_MISMATCH', 'PAGE_STALE'];
-// The notes that stay above the slots, with the blockers: a warning, and what the required items
-// ask for. Every other note says why the setup is the one shown, and is folded below it.
-const SEVERE = ['warn', 'block'];
-const ABOVE_CODES = ['REQUIRED_NOTE'];
+// The notes that say why the setup is the one shown and where its data comes from, and change
+// nothing about how it is read: that the table is the wiki's general one, that wearing is not
+// checked, how old the bank is, when the wiki page was read. They are folded under "Why this
+// setup" at the foot of the panel, with the reason of the variant and the source line. Every
+// other note stays above the slots, quiet: a warning or a blocker, what the required items ask
+// for, two items that do not stack, switch items under each slot, what every monster of the task
+// is, that the account is on a task (beside the on-task switch, where there is one). A note the
+// catalogue gains later is shown, not folded, until it is named here.
+export const FOLDED_NOTES = Object.freeze(['VARIANT_GENERIC', 'WEAR_NOT_CHECKED', 'BANK_AGE', 'PAGE_STALE']);
+// The notes that say what the on-task switch is set to mean: beside the switch, where it is drawn.
+const TASK_NOTES = ['ON_TASK', 'ON_TASK_UNKNOWN'];
 // How the answer of a condition is worded. A condition without an answer is shown by its text.
 const CONDITION_ANSWERS = { met: 'yes', unmet: 'no', unknown: 'not known' };
 
@@ -246,34 +254,40 @@ function sourceLine(view) {
   }</button>`;
 }
 
-// The on-task switch of a boss, or nothing. It is drawn only where it switches something: the
-// boss can be a Slayer task and the table on screen lists an item that works on a task alone.
+// Whether the on-task switch of a boss is drawn. It is drawn only where it switches something:
+// the boss can be a Slayer task and the table on screen lists an item that works on a task alone.
 // The main process says so. A Slayer task and a monster's page have the account's own task, and
 // there is nothing to switch; neither has an account that is on a task of its own.
-function taskSwitchOf(view, state) {
+function hasTaskSwitch(view, state) {
   const context = isRecord(view.result?.context) ? view.result.context : {};
-  const switchedOn = state.onTask === true;
-  if (view.taskSwitch !== true || view.activity?.kind !== 'boss' || (context.onTask === true && !switchedOn)) return '';
-  return html`<button type="button" class="setup-seg" data-action="setup-on-task" aria-pressed="${pressed(switchedOn)}">${ON_TASK_SWITCH}</button>`;
+  return view.taskSwitch === true && view.activity?.kind === 'boss' && (context.onTask !== true || state.onTask === true);
 }
 
-// Whether a note stays above the slots: a warning, a blocker, or what the required items ask for.
-const staysAbove = (note) => SEVERE.includes(note?.severity) || ABOVE_CODES.includes(note?.code);
+// The on-task switch, with the line that says what it is set to mean beside it (ON_TASK, or
+// ON_TASK_UNKNOWN), where the notes hold one. `note`: that line, drawn.
+function taskSwitchOf(state, note) {
+  return html`<span class="setup-task"><button type="button" class="setup-seg" id="setup-task-switch" data-action="setup-on-task" aria-pressed="${pressed(state.onTask === true)}">${ON_TASK_SWITCH}</button>${note}</span>`;
+}
 
-// The notes of the setup (amendment 16.6), in the order the main process sends them, in two
-// parts. `above`: the warnings and what the required items ask for, which stand above the
-// slots. `why`: the reason of the variant and every other note, then the source line, which say
-// why this setup is the one shown and are folded at the foot of the panel. A note about the wiki
-// page takes the place of the source line, wherever it stands. line: how a sentence is drawn.
-function notesOf(view, state, line = reasonLine) {
+// The notes of the setup (amendment 16.6), in the order the main process sends them, in three
+// parts. `task`: the line of the on-task switch, beside it, where the switch is drawn. `above`:
+// every note that changes how the setup is read, quiet, above the slots. `why`: the reason of the
+// variant, the notes of FOLDED_NOTES and the source line, which say why this setup is the one
+// shown and are folded at the foot of the panel. A note about the wiki page takes the place of
+// the source line, wherever it stands. line: how a sentence is drawn. besideSwitch: whether the
+// on-task switch is drawn.
+function notesOf(view, state, line = reasonLine, besideSwitch = false) {
   const { result } = view;
   const { now } = state;
   const notes = listOf(result.notes);
   const pageNote = notes.some((note) => PAGE_NOTES.includes(note?.code));
   const lines = (some) => some.map((note) => line(note, now)).filter((drawn) => drawn !== '');
-  const above = lines(notes.filter(staysAbove));
-  const why = [line(result.variantReason, now), ...lines(notes.filter((note) => !staysAbove(note))), pageNote ? '' : sourceLine(view)].filter((drawn) => drawn !== '');
+  const atSwitch = (note) => besideSwitch && TASK_NOTES.includes(note?.code);
+  const folded = (note) => FOLDED_NOTES.includes(note?.code);
+  const above = lines(notes.filter((note) => !atSwitch(note) && !folded(note)));
+  const why = [line(result.variantReason, now), ...lines(notes.filter(folded)), pageNote ? '' : sourceLine(view)].filter((drawn) => drawn !== '');
   return {
+    task: lines(notes.filter(atSwitch)),
     above: above.length === 0 ? '' : html`<div class="setup-notes">${above}</div>`,
     why: why.length === 0 ? '' : html`<div class="setup-notes">${why}</div>`,
   };
@@ -507,11 +521,12 @@ function listBody(view, state) {
 }
 
 // The line of controls at the head of the panel: the mode, the on-task switch where it switches
-// something, and at its end the switch between the panel and the list, with the key of the
-// panel beside it. `withKey`: the panel has marks to explain.
-function controlsOf(view, state, details, withKey) {
+// something (with its line beside it), and at its end the switch between the panel and the list,
+// with the key of the panel beside it. `withKey`: the panel has marks to explain. `task`: the
+// on-task switch and its line, or nothing.
+function controlsOf(view, state, details, withKey, task) {
   const folds = isRecord(state.folds) ? state.folds : {};
-  return html`<div class="setup-controls">${modeSwitch(view.mode)}${taskSwitchOf(view, state)}<span class="setup-controls-end">${
+  return html`<div class="setup-controls">${modeSwitch(view.mode)}${task}<span class="setup-controls-end">${
     details || !withKey ? '' : keyToggle(folds.key === true)
   }${displaySwitch(details)}</span></div>`;
 }
@@ -553,10 +568,11 @@ export function setupPanel(view, state) {
   const inventories = listOf(result.inventories);
   // Above the panel the lines are kept short: where a sentence comes from is a mark.
   const line = details ? reasonLine : quietReasonLine;
-  const notes = notesOf(view, panelState, line);
+  const switchable = hasTaskSwitch(view, panelState);
+  const notes = notesOf(view, panelState, line, switchable);
   const bring = panelState.bring === true;
   return html`<div class="setup-panel${details ? '' : ' setup-panel-doll'}">
-    ${controlsOf(view, panelState, details, drawsPanel(result))}
+    ${controlsOf(view, panelState, details, drawsPanel(result), switchable ? taskSwitchOf(panelState, notes.task) : '')}
     ${picker(view, lead, folds.setups === true)}
     ${blockersOf(result, now, line)}
     ${

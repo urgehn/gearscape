@@ -88,6 +88,18 @@
   margin-left: auto;
 }
 
+/* The on-task switch, and beside it, quiet, the line that says what it is set to mean. */
+.setup-task {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.setup-task > .reason { min-width: 0; }
+
 .setup-picker {
   display: flex;
   flex-wrap: wrap;
