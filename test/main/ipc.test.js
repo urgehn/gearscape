@@ -39,6 +39,8 @@ const SETTINGS = {
   setupMode: 'bank',
   slayerAutoOpen: true,
   bossSort: 'name',
+  hiddenAccountIds: [],
+  hiddenAccountNames: {},
 };
 
 // Registers the handlers against fakes of everything they reach. `call` invokes

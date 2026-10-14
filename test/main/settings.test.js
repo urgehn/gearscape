@@ -18,6 +18,8 @@ const DEFAULTS = {
   setupMode: 'bank',
   slayerAutoOpen: true,
   bossSort: 'name',
+  hiddenAccountIds: [],
+  hiddenAccountNames: {},
 };
 
 let dir;
@@ -464,5 +466,127 @@ describe('the RuneLite folder', () => {
 
     await expect(settings.set({ runeliteDir: '\\\\fileserver\\share\\runelite' })).resolves.toEqual(DEFAULTS);
     expect(await fs.readdir(dir)).toEqual([]);
+  });
+});
+
+// The accounts the user removed from GearScape (sync/index.js): their ids, and the name each was
+// last known by, so Settings can list them to be shown again. Both come from the main process,
+// which the page asks through accounts.hide and accounts.show, and from a file anyone can edit.
+describe('the hidden accounts', () => {
+  const MAIN = '-1234567890123456789';
+  const IRON = 'rsn:iron tester';
+
+  it('are none by default, as an empty list and an empty map that cannot be changed', () => {
+    expect(DEFAULT_SETTINGS.hiddenAccountIds).toEqual([]);
+    expect(DEFAULT_SETTINGS.hiddenAccountNames).toEqual({});
+    expect(Object.isFrozen(DEFAULT_SETTINGS.hiddenAccountIds)).toBe(true);
+    expect(Object.isFrozen(DEFAULT_SETTINGS.hiddenAccountNames)).toBe(true);
+  });
+
+  it('are stored, written to disk and read again by the next start', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    const patch = { hiddenAccountIds: [MAIN, IRON], hiddenAccountNames: { [MAIN]: 'Test Main', [IRON]: 'Iron Tester' } };
+
+    await expect(settings.set(patch)).resolves.toEqual({ ...DEFAULTS, ...patch });
+
+    expect(await readFromDisk()).toEqual({ ...DEFAULTS, ...patch });
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, ...patch });
+    // And back to none.
+    await expect(settings.set({ hiddenAccountIds: [], hiddenAccountNames: {} })).resolves.toEqual(DEFAULTS);
+  });
+
+  it('keep an id once, however often the list names it', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+
+    expect((await settings.set({ hiddenAccountIds: [MAIN, IRON, MAIN] })).hiddenAccountIds).toEqual([MAIN, IRON]);
+  });
+
+  it('are handed out so that no caller can change them, also through the list it passed in', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    const ids = [MAIN];
+    const names = { [MAIN]: 'Test Main' };
+    const answer = await settings.set({ hiddenAccountIds: ids, hiddenAccountNames: names });
+
+    ids.push(IRON);
+    names[IRON] = 'Iron Tester';
+    expect(() => answer.hiddenAccountIds.push(IRON)).toThrow(TypeError);
+    expect(() => {
+      settings.get().hiddenAccountNames[IRON] = 'Iron Tester';
+    }).toThrow(TypeError);
+
+    expect(settings.get()).toMatchObject({ hiddenAccountIds: [MAIN], hiddenAccountNames: { [MAIN]: 'Test Main' } });
+  });
+
+  it('do not write when the list and the map are what they were', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    await settings.set({ hiddenAccountIds: [], hiddenAccountNames: {} });
+    expect(await fs.readdir(dir)).toEqual([]);
+
+    await settings.set({ hiddenAccountIds: [MAIN], hiddenAccountNames: { [MAIN]: 'Test Main' } });
+    await fs.rm(file);
+    // Copies of what is stored, not the stored objects themselves.
+    await settings.set({ hiddenAccountIds: [MAIN], hiddenAccountNames: { [MAIN]: 'Test Main' } });
+    expect(await fs.readdir(dir)).toEqual([]);
+  });
+
+  it.each([
+    ['a string', MAIN],
+    ['null', null],
+    ['an object', { 0: MAIN }],
+    ['a list with a number', [MAIN, 42]],
+    ['a list with an empty id', [MAIN, '']],
+    ['a list with null', [null]],
+    ['a list with an id of 201 characters', ['x'.repeat(201)]],
+    ['a list of 501 ids', Array.from({ length: 501 }, (_, i) => String(i))],
+  ])('leave the hidden ids as they are when set() is given %s', async (_label, value) => {
+    const settings = createSettings(file);
+    await settings.load();
+    await settings.set({ hiddenAccountIds: [IRON] });
+
+    const answer = await settings.set({ hiddenAccountIds: value, assumePotions: false });
+
+    expect(answer).toEqual({ ...DEFAULTS, hiddenAccountIds: [IRON], assumePotions: false });
+  });
+
+  it.each([
+    ['a list', [MAIN]],
+    ['null', null],
+    ['a string', 'Test Main'],
+    ['a map with a name that is no string', { [MAIN]: 7 }],
+    ['a map with an empty name', { [MAIN]: '' }],
+    ['a map with a name of 65 characters', { [MAIN]: 'x'.repeat(65) }],
+    ['a map with an id of 201 characters', { ['x'.repeat(201)]: 'Test Main' }],
+    ['a map of 501 names', Object.fromEntries(Array.from({ length: 501 }, (_, i) => [String(i), 'Name']))],
+  ])('leave the names as they are when set() is given %s', async (_label, value) => {
+    const settings = createSettings(file);
+    await settings.load();
+    await settings.set({ hiddenAccountNames: { [IRON]: 'Iron Tester' } });
+
+    const answer = await settings.set({ hiddenAccountNames: value, assumePotions: false });
+
+    expect(answer).toEqual({ ...DEFAULTS, hiddenAccountNames: { [IRON]: 'Iron Tester' }, assumePotions: false });
+  });
+
+  it('drop a stored list or map that is not valid and keep the rest of the file', async () => {
+    await fs.writeFile(file, JSON.stringify({ hiddenAccountIds: [MAIN, 7], hiddenAccountNames: { [MAIN]: 'Test Main' }, assumePotions: false }));
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, hiddenAccountNames: { [MAIN]: 'Test Main' }, assumePotions: false });
+
+    await fs.writeFile(file, JSON.stringify({ hiddenAccountIds: [MAIN], hiddenAccountNames: [MAIN] }));
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, hiddenAccountIds: [MAIN] });
+  });
+
+  it('keep a name map from reaching the object prototype', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    const names = JSON.parse('{ "__proto__": "Test Main" }');
+
+    await settings.set({ hiddenAccountNames: names });
+
+    expect({}.polluted).toBeUndefined();
+    expect(Object.getPrototypeOf(settings.get().hiddenAccountNames)).toBe(Object.prototype);
   });
 });
