@@ -440,14 +440,14 @@ describe('bosses view', () => {
       expect(shortRows(markup).map(sentencesIn)).toEqual([[sentence(MISSING)], [sentence(NOT_KNOWN)]]);
     });
 
-    it('gives every row the same head, whatever its state: name, state, tier, facts, buttons', () => {
+    it('gives every row the same head, whatever its state: portrait, name, state, tier, facts, buttons', () => {
       const head = (row) => row.match(/<div class="boss-head">.*?<\/div>/)[0].replace(/>[^<]+</g, '><');
       const markup = render({ list: listWith(fourRows()), setup: null });
       const heads = [...fullRows(markup), ...shortRows(markup)].map(head);
 
       // The same elements in the same order, whatever they say.
       expect(new Set(heads.map((text) => text.replace(/badge-[a-z]+|(?:data-boss|data-url|data-tip|aria-describedby|id|title|aria-label)="[^"]*"/g, ''))).size).toBe(1);
-      expect(heads[0]).toMatch(/^<div class="boss-head"><span class="boss-name"><\/span><span class="badge badge-[a-z]+"><\/span><span class="boss-tags"><span class="badge badge-blue"><\/span><\/span><span class="boss-facts">.*<span class="boss-actions">/);
+      expect(heads[0]).toMatch(/^<div class="boss-head"><span class="boss-portrait boss-portrait-row[^"]*"[^>]*>(?:<img [^>]*>)?<span class="boss-initials"[^>]*><\/span><\/span><span class="boss-name"><\/span><span class="badge badge-[a-z]+"><\/span><span class="boss-tags"><span class="badge badge-blue"><\/span><\/span><span class="boss-facts">.*<span class="boss-actions">/);
       // A boss the ladder does not list has no tier to show, in either kind of row.
       const offLadder = render({ list: listWith([bossRow('a', 'ready', { name: 'A', tier: null }), bossRow('b', 'locked', { name: 'B', tier: null })]), setup: null });
       expect([...fullRows(offLadder), ...shortRows(offLadder)].map(badgesIn)).toEqual([['Ready'], ['Locked']]);
@@ -1135,6 +1135,12 @@ describe('bosses view', () => {
 
       expect(markup).toContain('<button type="button" class="btn btn-sm" data-action="close-boss">All bosses</button>');
       expect(readiness).toContain('<h2 class="boss-title">Vorkath</h2><span class="badge badge-red">Locked</span><span class="badge badge-blue">Elite</span>');
+      // The portrait of the page "Boss" stands before the name, larger than in the list.
+      expect(readiness).toContain(
+        'data-action="close-boss">All bosses</button><span class="boss-portrait boss-portrait-head"><img class="boss-portrait-img" ' +
+          'src="https://oldschool.runescape.wiki/images/thumb/Vorkath.png/128px-Vorkath.png" data-full="https://oldschool.runescape.wiki/images/Vorkath.png" ' +
+          'alt="Vorkath" width="64" height="64" loading="lazy" decoding="async"><span class="boss-initials" aria-hidden="true">V</span></span><h2 class="boss-title">Vorkath</h2>',
+      );
       expect(readiness).toContain('data-action="open-external" data-url="https://oldschool.runescape.wiki/w/Vorkath">Wiki</button>');
       // The lines about the boss, then the four lists in full, each under its heading.
       expect([...readiness.matchAll(/<div class="boss-group-title">([^<]*)<\/div>/g)].map((match) => match[1])).toEqual([
@@ -1160,6 +1166,22 @@ describe('bosses view', () => {
       expect(markup).not.toContain('boss-list');
       expect(markup).not.toContain('data-input=');
       expect(markup).not.toContain('boss-row');
+    });
+
+    it('a boss the page "Boss" shows no picture of has its initials in the head, on the same tile', () => {
+      const list = bossList();
+      const raid = render({ list, setup: withoutSetup('theatre-of-blood', 'Theatre of Blood') }, { open: 'theatre-of-blood' });
+      const vetion = render({ list, setup: withoutSetup('vetion', "Vet'ion") }, { open: 'vetion' });
+
+      expect(raid).toContain(
+        '<span class="boss-portrait boss-portrait-head boss-portrait-none" role="img" aria-label="Theatre of Blood"><span class="boss-initials">TB</span></span><h2 class="boss-title">Theatre of Blood</h2>',
+      );
+      expect(vetion).toContain(
+        '<span class="boss-portrait boss-portrait-head boss-portrait-none" role="img" aria-label="Vet&#39;ion"><span class="boss-initials">V</span></span><h2 class="boss-title">Vet&#39;ion</h2>',
+      );
+      // No picture is asked for: not the one of Calvar'ion, which shares Vet'ion's row on the page.
+      expect(raid.slice(0, raid.indexOf('<h2'))).not.toContain('<img');
+      expect(vetion.slice(0, vetion.indexOf('<h2'))).not.toContain('<img');
     });
 
     it('shows all four lists whether or not they hold anything, and whether or not the boss has a setup', () => {

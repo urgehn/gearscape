@@ -1,9 +1,10 @@
 /* The compact rows of the boss list (components/bossRow.js). The first line of every row has
-   the same columns, so the eye runs down the list as down a table: the name, the state, the
-   tags (the ladder tier), the facts (kill count, gear with the weapon's picture, the guide's
-   rate) and the buttons. A row that is not ready says why on a second line; the rest is
-   behind the "more" control. The rules are scoped to the list, so they go over the rows'
-   own rules in bosses.css and theme.css without depending on the order the sheets load in. */
+   the same columns, so the eye runs down the list as down a table: the boss's portrait, the
+   name, the state, the tags (the ladder tier), the facts (kill count, gear with the weapon's
+   picture, the guide's rate) and the buttons. A row that is not ready says why on a second
+   line; the rest is behind the "more" control. The rules are scoped to the list, so they go
+   over the rows' own rules in bosses.css and theme.css without depending on the order the
+   sheets load in. */
 
 .boss-list .boss-row {
   gap: 2px;
@@ -13,7 +14,7 @@
 
 .boss-list .boss-head {
   display: grid;
-  grid-template-columns: minmax(170px, 280px) 92px 112px minmax(290px, 1fr) 172px;
+  grid-template-columns: 32px minmax(170px, 280px) 92px 112px minmax(290px, 1fr) 172px;
   align-items: center;
   column-gap: 12px;
   min-height: 32px;
@@ -22,18 +23,19 @@
 /* Each part has its column, also where a row has no tier or no facts. The state is the one
    badge of its column; the tier and any other badge of the row (the Slayer stage's "On task")
    share the column of the tags and wrap there, so no badge pushes the line out of its columns. */
-.boss-list .boss-head > .boss-name { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
-.boss-list .boss-head > .badge { grid-column: 2; justify-self: start; }
+.boss-list .boss-head > .boss-portrait { grid-column: 1; }
+.boss-list .boss-head > .boss-name { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
+.boss-list .boss-head > .badge { grid-column: 3; justify-self: start; }
 .boss-list .boss-head > .boss-tags {
-  grid-column: 3;
+  grid-column: 4;
   display: flex;
   flex-wrap: wrap;
   gap: 3px 4px;
   min-width: 0;
 }
-.boss-list .boss-head > .boss-facts { grid-column: 4; }
+.boss-list .boss-head > .boss-facts { grid-column: 5; }
 .boss-list .boss-head > .boss-actions {
-  grid-column: 5;
+  grid-column: 6;
   justify-content: flex-end;
 }
 
@@ -96,6 +98,11 @@
   gap: 2px 14px;
 }
 
+/* What stands under the first line starts where the name does, past the portrait: its width and
+   the gap of the line. */
+.boss-list .boss-why,
+.boss-list .boss-more { margin-left: 44px; }
+
 .boss-why .reason { font-size: 12px; }
 
 /* A fact that names its sentence on a card is read, not used: it does not answer the pointer. */
@@ -114,10 +121,10 @@
 /* A narrow window keeps the parts of the first line together and lets them wrap. */
 @media (max-width: 1200px) {
   .boss-list .boss-head {
-    grid-template-columns: minmax(150px, 1fr) 92px 112px 172px;
+    grid-template-columns: 32px minmax(150px, 1fr) 92px 112px 172px;
     row-gap: 2px;
   }
 
-  .boss-list .boss-head > .boss-facts { grid-column: 1 / 4; grid-row: 2; }
-  .boss-list .boss-head > .boss-actions { grid-column: 4; grid-row: 1; }
+  .boss-list .boss-head > .boss-facts { grid-column: 2 / 5; grid-row: 2; }
+  .boss-list .boss-head > .boss-actions { grid-column: 5; grid-row: 1; }
 }

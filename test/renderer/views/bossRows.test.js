@@ -66,6 +66,7 @@ function bossRow(key, state, overrides = {}) {
 // A boss the account is ready for, with its kill count, its gear and the guide's rate.
 const vorkath = () => bossRow('vorkath', 'ready', {
   name: 'Vorkath',
+  image: 'Vorkath.png',
   hasSetup: true,
   positives: [MET, GEAR_OK],
   experience: { kc: 310, pb: 75, ca: null, reason: reason('EXPERIENCE', { kc: 310, pb: 75 }) },
@@ -75,11 +76,16 @@ const vorkath = () => bossRow('vorkath', 'ready', {
 const listOf = (rows) => bossList({ rows });
 
 describe('a compact row', () => {
-  it('a boss that is ready: one line with the name, the state, the tier, the facts and the buttons', () => {
+  it('a boss that is ready: one line with the portrait, the name, the state, the tier, the facts and the buttons', () => {
     const row = rowOf(render({ list: listOf([vorkath()]), setup: null }), 'vorkath');
 
-    // The state in its column; the tier among the tags, where a badge added to a row goes too.
-    expect(row).toMatch(/^<section class="boss-row boss-row-full" id="boss-row-vorkath"><div class="boss-head"><span class="boss-name">Vorkath<\/span><span class="badge badge-green">Ready<\/span><span class="boss-tags"><span class="badge badge-blue">Hard<\/span><\/span><span class="boss-facts">/);
+    // The portrait first, the wiki's copy at twice the width of its tile; the state in its
+    // column; the tier among the tags, where a badge added to a row goes too.
+    expect(row).toMatch(/^<section class="boss-row boss-row-full" id="boss-row-vorkath"><div class="boss-head"><span class="boss-portrait boss-portrait-row">.*?<\/span><\/span><span class="boss-name">Vorkath<\/span><span class="badge badge-green">Ready<\/span><span class="boss-tags"><span class="badge badge-blue">Hard<\/span><\/span><span class="boss-facts">/);
+    expect(headOf(row)).toContain(
+      `<div class="boss-head"><span class="boss-portrait boss-portrait-row"><img class="boss-portrait-img" src="${IMAGES}thumb/Vorkath.png/64px-Vorkath.png" data-full="${IMAGES}Vorkath.png" alt="Vorkath" width="32" height="32" loading="lazy" decoding="async">` +
+        '<span class="boss-initials" aria-hidden="true">V</span></span><span class="boss-name">Vorkath</span>',
+    );
     // Each fact is a number with a short label, and shows the sentence it stands for on a card.
     expect(row).toContain('<span class="boss-fact boss-fact-kc" data-tip="tip-boss-vorkath-kc" aria-describedby="tip-boss-vorkath-kc"><span class="boss-fact-label">KC</span>310</span>');
     expect(row).toContain(
@@ -162,8 +168,32 @@ describe('a compact row', () => {
     expect(vorkathRow.gear.weapon).toEqual({ name: 'Rune crossbow', wikiRow: 5, image: 'Rune crossbow.png' });
     expect(markup).toContain(`src="${IMAGES}Rune_crossbow.png"`);
     expect(markup).toContain('<span class="boss-fact-label">Gear</span>8/11</span>');
-    // Most rows have no gear the list judges: no picture is made up for them.
-    expect(count(render({ list, setup: null }), '<img')).toBe(list.rows.filter((row) => row.gear?.weapon?.image).length);
+    // Most rows have no gear the list judges: no picture is made up for them. The other pictures
+    // are the portraits.
+    const all = render({ list, setup: null });
+    expect(count(all, '<img class="item-icon"')).toBe(list.rows.filter((row) => row.gear?.weapon?.image).length);
+    expect(count(all, '<img')).toBe(count(all, '<img class="item-icon"') + count(all, '<img class="boss-portrait-img"'));
+  });
+
+  it('in the sample list, 61 bosses show the portrait of the page "Boss" and the other ten their initials', () => {
+    const list = bossList();
+    const markup = render({ list, setup: null });
+    const heads = list.rows.map((row) => [row, headOf(rowOf(markup, row.key))]);
+
+    expect(count(markup, '<img class="boss-portrait-img"')).toBe(61);
+    expect(count(markup, 'boss-portrait-none')).toBe(10);
+    for (const [row, head] of heads) {
+      if (row.image === null) {
+        expect(head, row.key).toMatch(/<div class="boss-head"><span class="boss-portrait boss-portrait-row boss-portrait-none" role="img" aria-label="[^"]+"><span class="boss-initials">[A-Z]{1,2}<\/span><\/span>/);
+      } else {
+        expect(head, row.key).toContain(`<img class="boss-portrait-img" src="${IMAGES}thumb/`);
+        expect(head, row.key).toContain(`alt="${escapeHtml(row.name)}" width="32" height="32" loading="lazy"`);
+      }
+    }
+    expect(heads.filter(([row]) => row.image === null).map(([row]) => row.key).toSorted()).toEqual([
+      'callisto', 'chambers-of-xeric', 'chambers-of-xeric-challenge-mode', 'phosanis-nightmare', 'theatre-of-blood',
+      'theatre-of-blood-hard-mode', 'tombs-of-amascut', 'tombs-of-amascut-expert-mode', 'venenatis', 'vetion',
+    ]);
   });
 
   it('behind the control: the lines of the boss, every reason once and quiet, and the levels', () => {
@@ -198,9 +228,11 @@ describe('a compact row', () => {
     const rules = sheetRules('boss-rows.css').filter((rule) => rule.media === null);
     const value = (selector, property) => valueIn(rules.findLast((rule) => rule.selectors.includes(selector) && valueIn(rule, property) !== undefined), property);
 
-    // The state is the one badge that is a direct part of the line.
-    expect(value('.boss-list .boss-head > .badge', 'grid-column')).toBe('2');
-    expect(value('.boss-list .boss-head > .boss-tags', 'grid-column')).toBe('3');
+    // The portrait, then the name; the state is the one badge that is a direct part of the line.
+    expect(value('.boss-list .boss-head > .boss-portrait', 'grid-column')).toBe('1');
+    expect(value('.boss-list .boss-head > .boss-name', 'grid-column')).toBe('2');
+    expect(value('.boss-list .boss-head > .badge', 'grid-column')).toBe('3');
+    expect(value('.boss-list .boss-head > .boss-tags', 'grid-column')).toBe('4');
     expect(value('.boss-list .boss-head > .boss-tags', 'flex-wrap')).toBe('wrap');
     expect(rules.some((rule) => rule.selectors.includes('.boss-list .boss-head > .badge-blue'))).toBe(false);
   });

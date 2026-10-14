@@ -1,0 +1,47 @@
+/* The portrait of a boss (components/bossPortrait.js): the wiki's picture on a quiet dark tile
+   of a fixed size, so the row or the head it stands in does not move while the picture arrives.
+   The tile is the box of an item's initials (theme.css), square and larger. Nothing glows behind
+   the picture, and the tile does not answer the pointer: it is no control. */
+
+.boss-portrait {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+}
+
+.boss-portrait-row { width: 32px; height: 32px; }
+.boss-portrait-head { width: 64px; height: 64px; }
+
+/* The wiki's renders have every shape, from the long Vorkath to the tall Whisperer: each fills
+   the tile as far as its shape allows, and none is cut. */
+.boss-portrait-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* The initials stand in for a picture that is not there: at once for a boss the page shows none
+   of, and in the place of one the wiki could not deliver. */
+.boss-initials {
+  display: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  user-select: none;
+}
+
+.boss-portrait-head .boss-initials { font-size: 20px; }
+
+img.boss-portrait-img.is-missing { display: none; }
+
+.boss-portrait-none > .boss-initials,
+img.boss-portrait-img.is-missing + .boss-initials { display: block; }

@@ -1,11 +1,12 @@
 // Boss row: one boss of the list of the Bosses view, compact enough that a window shows many.
-// One line holds what a row is found and compared by: the name, the state, the ladder tier, the
-// kill count, how much of the gear the account's bank fills (with the picture of the weapon),
-// the guide's rate and the buttons. For a boss that is not ready a second line says why: the
-// reason of its state, then every blocker and every unknown, each sentence once, inline. One
-// reason alone hid the others (Kraken showed the Slayer level and not the missing task). What
-// speaks for the boss, what to mind and the recommended levels are behind the row's "more"
-// control, and everything is in full on the boss's own page.
+// One line holds what a row is found and compared by: the boss's portrait (the wiki's picture of
+// it, or its initials), the name, the state, the ladder tier, the kill count, how much of the
+// gear the account's bank fills (with the picture of the weapon), the guide's rate and the
+// buttons. For a boss that is not ready a second line says why: the reason of its state, then
+// every blocker and every unknown, each sentence once, inline. One reason alone hid the others
+// (Kraken showed the Slayer level and not the missing task). What speaks for the boss, what to
+// mind and the recommended levels are behind the row's "more" control, and everything is in
+// full on the boss's own page.
 //
 // The row only lays out. Its sentences are reasons of the catalogue, quiet (the mark of their
 // source instead of a tag); the facts of the first line are numbers with a short label, and
@@ -14,6 +15,7 @@
 import '../styles/boss-rows.css';
 import { formatGp, formatNumber } from '../../shared/format.js';
 import { html } from '../html.js';
+import { bossPortrait } from './bossPortrait.js';
 import { itemIcon } from './itemIcon.js';
 import { quietReasonLine } from './reasonLine.js';
 import { describedBy, tipCard, tipFor } from './tipCard.js';
@@ -83,7 +85,7 @@ function factsOf(row, now) {
 export function compactRow(row, { now, open = false, full = false, badges = '', actions = '', body = '' }) {
   const why = whyOf(row).map((entry) => quietReasonLine(entry, now)).filter((line) => line !== '');
   const { facts, cards } = factsOf(row, now);
-  return html`<section class="boss-row${full ? ' boss-row-full' : ''}${open ? ' boss-row-open' : ''}" id="boss-row-${row.key}"><div class="boss-head"><span class="boss-name">${row.name}</span>${badges}${facts}<span class="boss-actions">${actions}<button type="button" class="btn btn-sm boss-more-btn" id="boss-more-${row.key}" data-action="boss-more" data-boss="${row.key}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${open ? 'Less' : 'More'} about ${row.name}"><span class="boss-more-sign" aria-hidden="true"></span></button></span></div>${
+  return html`<section class="boss-row${full ? ' boss-row-full' : ''}${open ? ' boss-row-open' : ''}" id="boss-row-${row.key}"><div class="boss-head">${bossPortrait(row.name, row.image, 'row')}<span class="boss-name">${row.name}</span>${badges}${facts}<span class="boss-actions">${actions}<button type="button" class="btn btn-sm boss-more-btn" id="boss-more-${row.key}" data-action="boss-more" data-boss="${row.key}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${open ? 'Less' : 'More'} about ${row.name}"><span class="boss-more-sign" aria-hidden="true"></span></button></span></div>${
     why.length === 0 ? '' : html`<div class="boss-why">${why}</div>`
   }${open ? html`<div class="boss-more">${body}</div>` : ''}${cards}</section>`;
 }

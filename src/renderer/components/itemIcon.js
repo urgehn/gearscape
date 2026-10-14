@@ -22,6 +22,29 @@ export function wikiImageUrl(image) {
   return WIKI_IMAGES + encodeURIComponent(image.replaceAll(' ', '_'));
 }
 
+// The wiki's copy of a picture scaled to `width` pixels, with the picture's own height to width:
+// MediaWiki makes it at /images/thumb/<file>/<width>px-<file> (asked of the OSRS Wiki on
+// 2026-10-14: "Phantom Muspah (ranged).png" at 64 came back as a PNG of 64 by 64). For a big
+// picture drawn small, such as a boss's render of a thousand pixels and more.
+export function wikiThumbUrl(image, width) {
+  const file = encodeURIComponent(image.replaceAll(' ', '_'));
+  return `${WIKI_IMAGES}thumb/${file}/${width}px-${file}`;
+}
+
+// What a picture the wiki could not deliver does; renderer/index.js calls it for every one. A
+// picture that names the wiki's file itself as well (`data-full`: a boss's portrait, whose copy
+// at its size was not served) asks for that file, once. Any other is marked `is-missing`, and
+// the box or tile it stands in shows the initials in its place. image: the element.
+export function pictureFailed(image) {
+  const full = image.dataset?.full;
+  if (typeof full === 'string' && full !== '') {
+    delete image.dataset.full;
+    image.src = full;
+    return;
+  }
+  image.classList.add('is-missing');
+}
+
 // → the letters that stand for an item without a picture: the first letter or digit of each of
 // its first two words, in capitals ("Rune crossbow" → "RC", "Dharok's greataxe" → "DG"). What
 // stands in brackets is a version and is left out. '?' for a name that has no such letter.

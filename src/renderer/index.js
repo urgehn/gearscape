@@ -19,6 +19,7 @@ import {
   syncStatus,
   viewById,
 } from './frame.js';
+import { pictureFailed } from './components/itemIcon.js';
 import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
 import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion, holdUntilDrawn } from './motion.js';
 import { roveKey } from './roving.js';
@@ -253,11 +254,12 @@ document.addEventListener('keydown', (event) => {
 });
 
 // 'error' does not bubble, so it is caught on the way down. An image the wiki
-// could not deliver (offline, a renamed file) is hidden instead of shown broken.
+// could not deliver (offline, a renamed file) is hidden instead of shown broken,
+// after a portrait has asked for the wiki's file itself (see itemIcon.js).
 document.addEventListener(
   'error',
   (event) => {
-    if (event.target instanceof HTMLImageElement) event.target.classList.add('is-missing');
+    if (event.target instanceof HTMLImageElement) pictureFailed(event.target);
   },
   true,
 );

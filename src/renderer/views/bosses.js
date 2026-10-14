@@ -12,6 +12,7 @@ import { formatNumber } from '../../shared/format.js';
 import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { reason } from '../../shared/setup/reasons.js';
 import { SKILLS } from '../../shared/skills.js';
+import { bossPortrait } from '../components/bossPortrait.js';
 import { emptyState } from '../components/emptyState.js';
 import { freshnessChip } from '../components/freshnessChip.js';
 import { compactRow, whyOf } from '../components/bossRow.js';
@@ -347,14 +348,14 @@ function setupOf(row, data, state) {
   return mine ? setupPanel(setup, panelState(state)) : '';
 }
 
-// One boss: its state, the four lists of reasons in full (what stops the account, what is not
-// known, what to mind, what speaks for it) and its setup.
+// One boss: its portrait and its state, the four lists of reasons in full (what stops the
+// account, what is not known, what to mind, what speaks for it) and its setup.
 function detail(row, data, state) {
   const { now } = state;
   const setup = setupOf(row, data, state);
   return html`<div class="stack">
     ${notices(data.list)}
-    <div class="boss-detail-head"><button type="button" class="btn btn-sm" data-action="close-boss">All bosses</button><h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${tierBadge(row.tier)}${wikiButton(row.wikiPage)}</div>
+    <div class="boss-detail-head"><button type="button" class="btn btn-sm" data-action="close-boss">All bosses</button>${bossPortrait(row.name, row.image, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${tierBadge(row.tier)}${wikiButton(row.wikiPage)}</div>
     ${bankChip(data.list.bank, now)}
     <section class="card boss-readiness">${bossLines(row, now)}${reasonGroup('Blockers', row.blockers, now)}${reasonGroup('Not known', row.unknowns, now)}${
       reasonGroup('Cautions', row.cautions, now)
