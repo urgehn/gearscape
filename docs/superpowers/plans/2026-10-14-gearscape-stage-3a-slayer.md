@@ -129,7 +129,7 @@ Reviewers: these are deliberate. Each names the section it refines. Figures are 
 | D20 | A boss task whose name several rows of the boss table carry (Dagannoth Kings on three rows; Venenatis on Venenatis and Spindel) opens the row whose name is the task's, else the first row in table order, and offers the others as choices (D2). Bosses that share one strategy page are one choice, here and among the specials of a category: the first of them in table order stands for the page, under the boss-task name they share ("Dagannoth Kings (boss): wiki setup"). | The game counts each of them. Hiscores order would open Spindel for a Venenatis task. Dagannoth Prime, Rex and Supreme all open `Dagannoth Kings/Strategies`: three buttons for one page would be a choice between nothing. |
 | D21 | A name that is no item is shown without its `#anchor` ("Warm clothing", not "Warm clothing#Cape slot"). §6.5 is changed with it. | The user's ruling (task I.3). The anchor is the wiki's link target, not a name. |
 | D22 | The words that mark a table as special-purpose gain `totems`, `phase`, `ranged switches` and `stat draining`: the labels of the saved data that name one phase or one part of a fight. They mark 15 more of the 477 tables (11 whole tables on four pages: The Nightmare 1, Abyssal Sire 8, Grotesque Guardians 1, Corporeal Beast 1). `switches` alone is not a word of the list. | The user's ruling (task I.1). "Max Mage (0 switches)" of the Kalphite Queen is a whole setup. At the Abyssal Sire every table is for one phase, so nothing is reordered there; the badge is true of each. |
-| D23 | The Dashboard asks the three calls that exist (`account.get`, `slayer.get`, `bosses.list`) and has no call of its own. A "Setup" button of a ready boss opens that boss in the Bosses view through `navigate('bosses', { open: key })`; `navigate` gains the second argument. | No new view model, no second path to the same rows. |
+| D23 | The Dashboard asks the three calls that exist (`account.get`, `slayer.get`, `bosses.list`) and has no call of its own. A "Setup" button of a ready boss opens that boss in the Bosses view through `navigate('bosses', { open: key })` (as built with the account of the list as well: `openBossPatch(accountId, key)`, 5.9); `navigate` gains the second argument. | No new view model, no second path to the same rows. |
 | D24 | The banner is never drawn while the Slayer view is on screen, and opening the Slayer view removes it. The Slayer view itself shows `SLAYER_LAG` whenever the task came from the RuneLite config. | §16.8. The view shows the new task itself; the sentence about the delay must not be lost with the banner. |
 | D25 | `slayer-tasks` is one more list dataset of the engines (11 datasets in all). Without a copy of it a category's task page is looked for among the gear-table pages alone: T1 is still found (for 14 of the 16; the pages of Kurask and Dark Beasts are joined by their infobox, whose text only this dataset holds), example loadouts and the task's own wiki link are not. | §3.2 "Failure": tiers fall back as if the task had no task page. |
 | D26 | Line 5 of §10.5 (an antifire potion for every task whose monsters all carry the attribute `dragon`) is not built. Protection from dragonfire is asked for by row 28 of the required-items table alone, for the six categories §11.5 names and for Frost Dragons (D33). | Wyverns, wyrms, drakes and hydras carry the attribute too. The saved leads of Skeletal Wyvern and Spitting Wyvern name five shields against the icy breath and no potion (row 27 asks for one of them); a default list that told the player to bring an antifire potion there would state what no data backs. |
@@ -1353,8 +1353,26 @@ export default { id: 'slayer', title: 'Slayer', reloadOn: ['data-status'],
   smoke(getContext) }
 // src/renderer/views/dashboard.js
 export default { id: 'dashboard', title: 'Dashboard', reloadOn: ['data-status', 'sync-status'],
-  load(api, state),      // → { account, slayer: SlayerView|null, list: BossListView|null }
+  load(api, state),      // → { account, slayer: SlayerView|null, list: BossListView|null,
+                         //     slayerFailed: boolean, listFailed: boolean }
   render(data, state), actions: { 'open-ready-boss' }, inputs: {} }
+// As built (task 14):
+// - load() asks the three calls in parallel. A slayer.get or bosses.list that throws is logged
+//   and answered with null and its flag set, so that one part cannot take the first view of the
+//   app with it (the boss list is not held up by a Slayer fault, as in the engines); an
+//   account.get that throws fails the load as a whole.
+// - render(): no account → the empty state "No account" with "Go to Account". Else a .stack of
+//   the header (.profile-header-card.dash-header: avatar, name with the mode badge of the Account
+//   view, "Combat level: …", the total level; a dash for a level that is not known), the task
+//   card (taskCard(view, now, { setupButton: true }); a note when slayerFailed), and the card
+//   "Ready bosses" (.card.dash-ready): listNotices(list) of the Bosses view, then the ready rows
+//   (.ready-bosses of .boss-row: name, ladder tier badge, the reason line of stateReason, the
+//   button "Setup"/"Details" with data-action 'open-ready-boss' and data-boss), or
+//   <div class="ready-none">No boss is ready yet.</div>; a note when listFailed. A SlayerView or
+//   a list whose accountId is not the header's account is not drawn (an answer of the moment
+//   another account became active; the next load brings the right one).
+// - 'open-ready-boss' opens only a ready row of the list on screen, with
+//   ctx.navigate('bosses', openBossPatch(list.accountId, key)).
 // src/renderer/views/index.js
 export const VIEWS   // [dashboard, account, bank, bosses, slayer, settings]
 // As built (task 13):
@@ -1382,6 +1400,24 @@ export const VIEWS   // [dashboard, account, bank, bosses, slayer, settings]
 //   answered with, null for none. 'clear-unusable' sends it, and sends nothing without one.
 // src/renderer/views/bosses.js — since task 2 'setup-variant' and 'setup-unusable' send the accountId of
 //   the SetupView in ctx.data.setup, and do nothing while that holds no setup with an account id.
+//   Since task 14 a row whose onTask is true carries <span class="badge badge-gold">On task</span> in
+//   its head, after the state and the tier badge; and two named exports:
+export function openBossPatch(accountId, key)
+//   → { accountId, open: key, onTask: undefined, expanded: undefined, inventoryTab: undefined }: what
+//   a navigation merges into the view state to open one boss of an account's list. load() drops
+//   `open` whenever the state's accountId is not the list's, and a state the view never loaded has
+//   none, so a patch of `open` alone (as task 14 rule 3 first had it) was dropped on the first visit.
+//   The patch names the account and clears every field load() ties to an account.
+export function listNotices(list)   // the notices above the list (missing datasets, rows that failed)
+// src/renderer/index.js, as built (task 14): the store's `account` carries `id` beside rsn and
+// combatLevel (the account on screen for bannerAfter). The banner is written into #banner by the
+// frame's render on every store change, outside #content. 'account-changed' removes a banner whose
+// accountId is not the payload's activeId. A payload that asks for the view navigates to 'slayer', or
+// reloads it when it is on screen.
+// src/renderer/frame.js, as built: taskBanner() is '' also for a banner whose reasons give no
+// sentence. Markup: <div class="note-box task-banner" role="status">, the reason list, then
+// <div class="task-banner-actions"> with "Open setup" (btn btn-sm btn-primary, kind 'new' only) and
+// "Dismiss" (btn btn-sm).
 ```
 
 ---
@@ -2361,7 +2397,7 @@ Each prints "slayer runs: 485", "slayer runs by tier T4: 0", "slayer runs by tie
 **Behaviour**
 1. (D23) `navigate(id, patch)`: `patch`, when it is an object, is merged into the view's own state before the view loads. The handler context passes it on.
 2. (§11.8) The Dashboard, from top to bottom and nothing else: the account header (name, mode, combat level, total level, a dash for what is not known); the task card with `setupButton: true`; "Ready bosses": every row of the boss list whose state is `ready`, in the order of the list, each with its name, its ladder tier, the sentence of its `stateReason` and a button that reads "Setup" or "Details" as in the Bosses view. Without an account: the empty state of the other views. With no ready boss: "No boss is ready yet." With a boss list that names missing wiki data: the notice of the Bosses view.
-3. `open-ready-boss` (`data-boss`): `navigate('bosses', { open: key, expanded: undefined, inventoryTab: undefined })`. The Bosses view opens a boss its state names, as it does today.
+3. `open-ready-boss` (`data-boss`): `navigate('bosses', openBossPatch(accountId, key))`, which is `{ accountId, open: key, onTask: undefined, expanded: undefined, inventoryTab: undefined }` with the account of the list on screen. The Bosses view opens a boss its state names, as it does today. (First written as `{ open: key, expanded: undefined, inventoryTab: undefined }`: the Bosses view's `load()` drops `open` while its state is not tied to the list's account, which is the case on its first visit, so that patch opened nothing from a fresh start; see 5.9.)
 4. (§11.8, §16.8, D24) The banner. `src/index.html` gains `<div id="banner"></div>` between the top bar and the content. `frame.js` gains two pure functions:
    - `bannerAfter(payload, { banner, viewId, accountId })` → `{ banner, open: boolean }`: a payload for another account than the one on screen changes nothing; `payload.open` gives `{ banner: null, open: true }`; on the Slayer view the banner is `null`; else the payload is the banner (a finished task replaces the banner of a new one, and the other way round);
    - `taskBanner(banner, now)`: the reasons of the payload as lines; for a new task a button "Open setup" (`open-slayer`); always a button "Dismiss" (`dismiss-banner`).
@@ -2392,6 +2428,8 @@ Each prints "slayer runs: 485", "slayer runs by tier T4: 0", "slayer runs by tie
 - `view registry: lists Dashboard, Account, Bank, Bosses, Slayer and Settings, the Dashboard first`.
 
 **Acceptance.** The checks, and `npm run package` exits 0. The fresh smoke pass opens the Dashboard first, without an account, and passes.
+
+**As built.** The patch of rule 3 names the account (`openBossPatch`, 5.9): with `open` alone the Bosses view dropped the boss on its first visit. The Dashboard's `load()` answers two more fields, `slayerFailed` and `listFailed`: a Slayer task or a boss list that cannot be loaded leaves the rest of the first view on screen with a note. The ready bosses join the tile ripple of `motion.css` (`.ready-bosses`), and the banner is a `.note-box` styled in `app.css`, outside `#content`. `test/renderer/views/index.test.js` reads the global actions of `renderer/index.js` from its source and pins them (`open-slayer` and `dismiss-banner` are among them). The renderer wiring (subscription, banner, navigation) has no unit test; the two task changes of the seeded smoke run prove it (task 15).
 
 **Commit.** `feat: add the Dashboard, the task banner and the Slayer setting`
 

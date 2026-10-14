@@ -283,6 +283,7 @@ const nothingFound = () =>
 // What each view loads on a first start without RuneLite and without a
 // connection. This is also what a smoke run shows.
 export const FRESH_INSTALL = () => ({
+  dashboard: { account: null, slayer: null, list: null, slayerFailed: false, listFailed: false },
   account: { active: null, known: [], sync: nothingFound() },
   bank: null,
   bosses: { list: null, setup: null },
@@ -503,6 +504,7 @@ export function setupView(kind) {
 // → BossListView: what the main process answers on bosses.list, for an account that holds the
 // bank `mid`, carries and wears nothing, has every skill and has killed three bosses. All 71
 // bosses of the boss table are in it; the eleven the fixtures hold a wiki page for have a setup.
+// The account is on an Abyssal demons task, which counts for the Abyssal Sire alone.
 export function bossList(overrides = {}) {
   const view = once('boss list', () => {
     const account = fixtureAccount({
@@ -524,6 +526,8 @@ export function bossList(overrides = {}) {
         strategyPage: boss.strategyPage,
         activityId: `boss:${boss.key}`,
         hasSetup: boss.activity !== null,
+        // Whether the account's Slayer task is a task for the boss, as the row's call has it.
+        onTask: call.taskCtx.onTask,
       };
     });
     const { ownership } = ctx;
@@ -716,4 +720,20 @@ export const SLAYER_KINDS = Object.freeze(Object.keys(SLAYER_SAMPLES));
 export function slayerSample(kind) {
   if (!Object.hasOwn(SLAYER_SAMPLES, kind)) throw new Error(`no Slayer sample "${kind}"; the samples are ${SLAYER_KINDS.join(', ')}`);
   return SLAYER_SAMPLES[kind]();
+}
+
+// === The Dashboard ===
+
+// → what the Dashboard's load() resolves to, { account, slayer, list, slayerFailed, listFailed }:
+// the sample account (combat 103, total 1,591) on a Blue dragons task, with the boss list of
+// bossList(), whose 16 ready bosses are all without a setup. All three are of one account.
+export function dashboardData(overrides = {}) {
+  return {
+    account: accountAnswer(),
+    slayer: slayerViewFor('Blue Dragons', { name: 'Blue dragons' }),
+    list: bossList(),
+    slayerFailed: false,
+    listFailed: false,
+    ...overrides,
+  };
 }

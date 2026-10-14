@@ -3,7 +3,7 @@ import { isAllowedExternal } from '../../../src/main/ipc.js';
 import { wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { sortRows } from '../../../src/renderer/views/bossSearch.js';
-import bosses, { filterRows, panelState } from '../../../src/renderer/views/bosses.js';
+import bosses, { filterRows, openBossPatch, panelState } from '../../../src/renderer/views/bosses.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { HOSTILE, HOSTILE_ESCAPED, NOW, bossList, count, fakeContext, setupView, setupViewFor } from './samples.js';
@@ -339,6 +339,47 @@ describe('bosses view', () => {
       expect(api.setup.get).not.toHaveBeenCalled();
       expect(state).toEqual({ accountId: 'a1' });
     });
+
+    // The Dashboard opens a ready boss through navigate('bosses', openBossPatch(…)), which
+    // merges the patch into the view state before the view loads (renderer/index.js). The view
+    // may never have been loaded, or last for another account.
+    it('bosses view: opens the boss a navigation named', async () => {
+      const merged = (state, accountId, key) => Object.assign(state, openBossPatch(accountId, key));
+      expect(openBossPatch('a1', 'vorkath')).toEqual({ accountId: 'a1', open: 'vorkath', onTask: undefined, expanded: undefined, inventoryTab: undefined });
+      // The fields it clears are written out, so that merging them takes the old values away.
+      expect(Object.keys(openBossPatch('a1', 'vorkath')).toSorted()).toEqual(['accountId', 'expanded', 'inventoryTab', 'onTask', 'open']);
+
+      // The first time the view is loaded: the boss is open, and its setup is asked for.
+      const api = fakeApi(bossList({ accountId: 'a1' }), setupView('bank'));
+      const fresh = merged({}, 'a1', 'vorkath');
+      const data = await bosses.load(api, fresh);
+      expect(api.setup.get.mock.calls).toEqual([['boss:vorkath', null, { onTask: false }]]);
+      expect(fresh.open).toBe('vorkath');
+      expect(render(data, fresh)).toContain('<h2 class="boss-title">Vorkath</h2>');
+
+      // Last shown for another account, with a boss open, its switch on, rows expanded and a
+      // filter set: the boss named is open, nothing of the other account is kept, the filter is.
+      const other = merged({ accountId: 'a2', open: 'zulrah', onTask: { vorkath: true }, expanded: { weapon: true }, inventoryTab: 1, filter: { state: 'ready' } }, 'a1', 'vorkath');
+      const again = fakeApi(bossList({ accountId: 'a1' }), setupView('bank'));
+      await bosses.load(again, other);
+      expect(again.setup.get.mock.calls).toEqual([['boss:vorkath', null, { onTask: false }]]);
+      expect(other.open).toBe('vorkath');
+      expect(other.filter).toEqual({ state: 'ready' });
+      expect(panelState(other)).toEqual({ now: undefined, expanded: undefined, inventoryTab: undefined, onTask: false });
+
+      // The same account, with the switch of that boss on: the navigation starts the boss afresh.
+      const same = merged({ accountId: 'a1', onTask: { vorkath: true } }, 'a1', 'vorkath');
+      const third = fakeApi(bossList({ accountId: 'a1' }), setupView('bank'));
+      await bosses.load(third, same);
+      expect(third.setup.get.mock.calls).toEqual([['boss:vorkath', null, { onTask: false }]]);
+
+      // Another account became active before the list came back: nothing is opened for it.
+      const switched = merged({}, 'a1', 'vorkath');
+      const late = fakeApi(bossList({ accountId: 'a2' }), setupView('bank'));
+      await bosses.load(late, switched);
+      expect(late.setup.get).not.toHaveBeenCalled();
+      expect(switched).toEqual({ accountId: 'a2' });
+    });
   });
 
   it('the panel gets a derived state', () => {
@@ -658,6 +699,32 @@ describe('bosses view', () => {
       expect(list.rows.filter((row) => row.hasSetup)).toHaveLength(11);
       expect(count(sample, '>Setup</button>')).toBe(11);
       expect(count(sample, '>Details</button>')).toBe(list.rows.length - 11);
+    });
+
+    it('bosses view: a row of the current task carries "On task"', () => {
+      const ON_TASK = '<span class="badge badge-gold">On task</span>';
+      const rows = [
+        bossRow('vorkath', 'ready', { name: 'Vorkath', onTask: true }),
+        bossRow('zulrah', 'ready', { name: 'Zulrah', onTask: false }),
+        bossRow('obor', 'locked', { name: 'Obor', onTask: true }),
+        bossRow('scorpia', 'unknown', { name: 'Scorpia', onTask: 'unknown' }),
+        bossRow('kraken', 'caution', { name: 'Kraken' }),
+      ];
+      const markup = render({ list: listWith(rows), setup: null });
+      const byName = new Map([...fullRows(markup), ...shortRows(markup)].map((row) => [nameIn(row), row]));
+
+      // In full and collapsed alike, in the head of the row, after its state and its tier.
+      expect(badgesIn(byName.get('Vorkath'))).toEqual(['Ready', 'Hard', 'On task']);
+      expect(badgesIn(byName.get('Obor'))).toEqual(['Locked', 'Hard', 'On task']);
+      expect(byName.get('Vorkath')).toMatch(/<div class="boss-head"><span class="boss-name">Vorkath<\/span>.*<span class="badge badge-gold">On task<\/span><span class="boss-actions">/);
+      // Off task, and a task that is not known, carry nothing: unknown is not yes.
+      for (const name of ['Zulrah', 'Scorpia', 'Kraken']) expect(byName.get(name), name).not.toContain('On task');
+      expect(count(markup, ON_TASK)).toBe(2);
+
+      // The sample account is on an Abyssal demons task: the Abyssal Sire's own rows carry the category.
+      const sample = render({ list: bossList(), setup: null });
+      expect(bossList().rows.filter((row) => row.onTask === true).map((row) => row.key)).toEqual(['abyssal-sire']);
+      expect(count(sample, ON_TASK)).toBe(1);
     });
 
     it('every row opens its wiki page through open-external', () => {

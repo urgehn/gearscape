@@ -5,7 +5,14 @@
 
 import { formatAge } from '../shared/format.js';
 import { emptyState } from './components/emptyState.js';
+import { reasonList } from './components/reasonLine.js';
 import { html } from './html.js';
+
+// The view that shows the current Slayer task (views/slayer.js). A banner about the task is
+// never kept while it is on screen: it shows the task itself.
+const SLAYER_VIEW = 'slayer';
+
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 export function viewById(views, id) {
   return views.find((view) => view.id === id) ?? null;
@@ -148,4 +155,35 @@ export function errorState(title, error) {
     messageOf(error),
     html`<button type="button" class="btn" data-action="reload">Try again</button>`,
   );
+}
+
+// What a 'slayer-task-changed' payload does to the banner (amendment 11.8, 16.8; plan D24).
+//   payload    the event's payload: { accountId, kind: 'new'|'done', task, previous, canLag,
+//              open, reasons }
+//   banner     the payload the banner shows now, or null
+//   viewId     the id of the view on screen
+//   accountId  the id of the account on screen, null while none is
+// → { banner, open }: the banner to show from now on, and whether the Slayer view is to be
+// brought up. A payload of another account than the one on screen changes nothing. One that
+// asks for the view leaves no banner: the view shows the new task itself. So does the Slayer
+// view when it is on screen. Anywhere else the payload is the banner, so a finished task
+// replaces the banner of a new one, and the other way round.
+export function bannerAfter(payload, { banner = null, viewId = null, accountId = null } = {}) {
+  const ofScreen = isRecord(payload) && typeof payload.accountId === 'string' && payload.accountId === accountId;
+  if (!ofScreen) return { banner, open: false };
+  if (payload.open === true) return { banner: null, open: true };
+  if (viewId === SLAYER_VIEW) return { banner: null, open: false };
+  return { banner: payload, open: false };
+}
+
+// The banner above the content: the sentences of the payload, the way to the setup for a new
+// task, and the way to make the banner go. Nothing for no banner, and nothing for one without
+// a sentence: a lone "Dismiss" would say nothing. now: epoch milliseconds.
+export function taskBanner(banner, now) {
+  if (!isRecord(banner)) return '';
+  const lines = reasonList(banner.reasons, now);
+  if (lines === '') return '';
+  return html`<div class="note-box task-banner" role="status">${lines}<div class="task-banner-actions">${
+    banner.kind === 'new' ? html`<button type="button" class="btn btn-sm btn-primary" data-action="open-slayer">Open setup</button>` : ''
+  }<button type="button" class="btn btn-sm" data-action="dismiss-banner">Dismiss</button></div></div>`;
 }

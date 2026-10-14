@@ -83,6 +83,16 @@ export function filterRows(rows, filter) {
   );
 }
 
+// accountId: the account of the list a boss was chosen from; key: that boss. → the patch a
+// navigation to this view merges into its state to open the boss (renderer/index.js,
+// navigate). It names the account, so that load() keeps the boss open when the list it gets
+// is that account's and drops it when another one has become active since; and it holds every
+// field load() ties to an account, so that nothing of another account or of the boss that was
+// open before is kept: no switch, no row expanded, no inventory tab.
+export function openBossPatch(accountId, key) {
+  return { ...Object.fromEntries(ACCOUNT_FIELDS.map((field) => [field, undefined])), accountId, open: key };
+}
+
 // The row of the list a boss key names, null when it names none.
 function rowOf(list, key) {
   if (!isText(key)) return null;
@@ -112,14 +122,19 @@ function stateBadge(state) {
 
 const tierBadge = (tier) => (isText(tier) ? html`<span class="badge badge-blue">${tier}</span>` : '');
 
+// The account's Slayer task is a task for the boss (BossRow.onTask, amendment 11.4). Only a
+// task that is known to count is marked: 'unknown' is not yes.
+const onTaskBadge = (row) => (row.onTask === true ? html`<span class="badge badge-gold">On task</span>` : '');
+
 function wikiButton(title) {
   const url = wikiPageUrl(title);
   return url === null ? '' : html`<button type="button" class="btn btn-sm" data-action="open-external" data-url="${url}">Wiki</button>`;
 }
 
 // What the app says about its own data above the list and above a boss: which wiki datasets
-// have not arrived, and how many rows of the boss table could not be built.
-function notices(list) {
+// have not arrived, and how many rows of the boss table could not be built. The Dashboard says
+// the same above its ready bosses.
+export function listNotices(list) {
   const missing = listOf(list.missing).map(datasetLabel).join(', ');
   const errors = Number.isInteger(list.errors) && list.errors > 0 ? list.errors : 0;
   return html`${
@@ -190,7 +205,7 @@ function levels(soft) {
 }
 
 function rowHead(row, tier) {
-  return html`<div class="boss-head"><span class="boss-name">${row.name}</span>${stateBadge(row.state)}${tier}<span class="boss-actions">${
+  return html`<div class="boss-head"><span class="boss-name">${row.name}</span>${stateBadge(row.state)}${tier}${onTaskBadge(row)}<span class="boss-actions">${
     // Every row opens its boss: the four lists in full are read there, and the setup where
     // the wiki has a gear table.
     html`<button type="button" class="btn btn-sm" data-action="open-boss" data-boss="${row.key}">${row.hasSetup === true ? 'Setup' : 'Details'}</button>`
@@ -276,7 +291,7 @@ function filterSelect(input, label, chosen, entries) {
 function listView(list, state, sort) {
   const filter = filterOf(state.filter);
   return html`<div class="stack">
-    ${notices(list)}
+    ${listNotices(list)}
     ${bankChip(list.bank, state.now)}
     <div class="boss-bar">
     <div class="boss-tools">
@@ -321,7 +336,7 @@ function detail(row, data, state) {
   const { now } = state;
   const setup = setupOf(row, data, state);
   return html`<div class="stack">
-    ${notices(data.list)}
+    ${listNotices(data.list)}
     <div class="boss-detail-head"><button type="button" class="btn btn-sm" data-action="close-boss">All bosses</button><h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${tierBadge(row.tier)}${wikiButton(row.wikiPage)}</div>
     ${bankChip(data.list.bank, now)}
     <section class="card boss-readiness">${bossLines(row, now)}${reasonGroup('Blockers', row.blockers, now)}${reasonGroup('Not known', row.unknowns, now)}${

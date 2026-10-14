@@ -273,6 +273,32 @@ button, input, select { font: inherit; }
 .sync-status[data-tone="warn"] { color: var(--orange-light); }
 .sync-status[data-tone="busy"] { color: var(--gold); }
 
+/* === SLAYER BANNER ===
+   Between the topbar and the content, in every view, until it is dismissed or the Slayer view
+   is opened. renderer/index.js writes it; it is a note (blocks.css, theme.css) with the
+   sentences of the change on the left and its buttons on the right. */
+#banner {
+  flex-shrink: 0;
+  padding: 12px var(--gutter-right) 0 var(--gutter-left);
+}
+
+#banner:empty { display: none; }
+
+#banner .task-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+#banner .task-banner .reason-list { flex: 1 1 320px; min-width: 0; }
+
+.task-banner-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
 /* === CONTENT === */
 #content {
   flex: 1;
