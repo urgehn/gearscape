@@ -451,11 +451,24 @@ describe('accountMenuPanel', () => {
     expect(toString(accountMenuPanel({ data: null, failed: false }))).toBe('<div class="account-menu-panel" role="dialog" aria-label="Account" aria-busy="true"></div>');
     const open = toString(accountMenuPanel({ data, failed: false }));
     expect(open).toMatch(/^<div class="account-menu-panel" role="dialog" aria-label="Account"><div class="account-menu" role="group" aria-label="Account shown">/);
-    expect(open).toContain('<button type="button" class="btn btn-sm account-menu-add" id="menu-add" data-action="account-add">Add an account by name</button></div></div>');
+    expect(open).toContain(
+      '<button type="button" class="btn btn-sm account-menu-add" id="menu-add" data-action="account-add">Add an account by name</button>' +
+        '<button type="button" class="link account-menu-manage" id="menu-manage" data-action="account-manage">Manage accounts</button></div></div>',
+    );
     expect(open).toContain('Following RuneLite: <strong>Test Main</strong>');
     // Its controls have ids of their own, which those of the menu in the Account view are not.
     expect(open).toContain('id="menu-follow" data-action="account-follow"');
     expect(open).not.toContain('id="account-');
+  });
+
+  // "Remove from GearScape" asks first, in the menu itself (components/accountMenu.js).
+  it('asks in the menu whether to remove an account while the question is open', () => {
+    const asking = toString(accountMenuPanel({ data, failed: false, removing: 'a' }));
+
+    expect(asking).toContain('<div class="account-confirm-text" id="menu-confirm-text">Remove <strong>Test Main</strong>? It will not come back unless you show it again in Settings.</div>');
+    expect(asking).toContain('id="menu-confirm-cancel" data-action="account-remove-cancel" data-id="a"');
+    expect(asking).not.toContain('id="menu-use-a"');
+    expect(toString(accountMenuPanel({ data, failed: false, removing: null }))).toContain('id="menu-remove-a" data-action="account-remove-ask" data-id="a"');
   });
 
   it('says so when the accounts could not be loaded, and still offers to add one', () => {

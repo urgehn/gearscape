@@ -484,6 +484,15 @@ describe('the account menu of the head', () => {
     expect(menu).toMatch(/<div class="account-add"><div class="account-menu-title">Add an account by name<\/div><div class="form-row">\s*<input type="text"[^>]*data-input="rsn"/);
   });
 
+  it('asks in the menu whether to remove an account while the question is open, also while no account is shown', () => {
+    const asking = { shared: { folds: { accounts: true } }, removing: 'rsn:iron tester' };
+    const question = '<div class="account-confirm-text" id="account-confirm-text">Remove <strong>Iron Tester</strong>? It will not come back unless you show it again in Settings.</div>';
+
+    expect(render(accountData(), asking)).toContain(question);
+    expect(render(accountData({ active: null, sync: syncState({ activeId: null, reason: 'none' }) }), { removing: 'rsn:iron tester' })).toContain(question);
+    expect(render(accountData(), { shared: { folds: { accounts: true } } })).toContain('id="account-remove-rsn_3airon_20tester"');
+  });
+
   it('says how to get an added account shown while another one is, and that it is when it is', () => {
     const open = { shared: { folds: { accounts: true } } };
     const added = { added: { id: 'rsn:iron tester', rsn: 'Iron Tester' } };

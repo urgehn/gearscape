@@ -36,9 +36,27 @@ import {
 // The handlers renderer/index.js provides for every view. 'open-slayer' and 'dismiss-banner'
 // belong to the banner of a Slayer task change (the task of the Dashboard names the first of
 // them too); 'sources' opens the Sources panel of the top bar; the account chip opens the account
-// menu and its choices work wherever the menu stands (components/accountMenu.js); 'fold' opens and
-// closes a fold of any view (components/fold.js).
-const GLOBAL_ACTIONS = ['nav', 'reload', 'refresh', 'open-external', 'open-slayer', 'dismiss-banner', 'sources', 'account-menu', 'account-follow', 'account-use', 'account-add', 'fold'];
+// menu and its choices work wherever the menu stands (components/accountMenu.js), as does removing
+// an account from it and the way to the accounts in Settings; 'fold' opens and closes a fold of
+// any view (components/fold.js).
+const GLOBAL_ACTIONS = [
+  'nav',
+  'reload',
+  'refresh',
+  'open-external',
+  'open-slayer',
+  'dismiss-banner',
+  'sources',
+  'account-menu',
+  'account-follow',
+  'account-use',
+  'account-add',
+  'account-remove-ask',
+  'account-remove-cancel',
+  'account-remove',
+  'account-manage',
+  'fold',
+];
 const EVENTS = ['account-changed', 'sync-status', 'data-status'];
 // The actions of a switch or a fold that show the view again around the control that was used.
 const REDRAWING = ['fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'slayer-choose', 'slayer-monster', 'boss-sort', 'boss-state', 'bank-sort'];

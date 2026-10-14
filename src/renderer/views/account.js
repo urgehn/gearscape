@@ -126,8 +126,11 @@ function addedNote(state, sync) {
   }</span>`;
 }
 
+// The account menu with the account whose removal it asks about (state.removing), if any.
+const menuData = (data, state) => ({ ...data, removing: state.removing ?? null });
+
 // The account menu of the head, with the form to add an account by name.
-const menuOf = (data, state) => accountMenu(data, html`<div class="account-add"><div class="account-menu-title">Add an account by name</div>${addForm(state, addedNote(state, data.sync))}</div>`);
+const menuOf = (data, state) => accountMenu(menuData(data, state), html`<div class="account-add"><div class="account-menu-title">Add an account by name</div>${addForm(state, addedNote(state, data.sync))}</div>`);
 
 // The name, the mode, the combat level and the total level, the chips of the sections that are
 // older than a day, and the account menu behind "Switch account".
@@ -296,7 +299,7 @@ function noAccount(data, state) {
   const known = Array.isArray(data.accounts) ? data.accounts : [];
   return html`<div class="stack">
     ${getConnected({ sync: data.sync, datasets: data.datasets }, state)}
-    ${known.length === 0 ? '' : html`<section class="card">${accountMenu(data)}</section>`}
+    ${known.length === 0 ? '' : html`<section class="card">${accountMenu(menuData(data, state))}</section>`}
   </div>`;
 }
 
@@ -324,7 +327,7 @@ export default {
     return { active, sync, settings, accounts, datasets };
   },
 
-  // state: { now, rsn?, adding?, addError?, added?, shared? }
+  // state: { now, rsn?, adding?, addError?, added?, removing?, shared? }
   render(data, state) {
     if (!data.active) return noAccount(data, state);
     const { account, derived } = data.active;

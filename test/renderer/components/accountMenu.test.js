@@ -1,7 +1,7 @@
 // The account menu: the one place where the account the app shows is chosen, which the account
 // chip opens and the head of the Account view holds (plan item 10 of the simplification).
 import { describe, expect, it, vi } from 'vitest';
-import { accountMenu, choiceOf, followRuneLite, setDefaultAccount, useAccount } from '../../../src/renderer/components/accountMenu.js';
+import { accountMenu, choiceOf, followRuneLite, removeAccount, removeControlId, setDefaultAccount, useAccount } from '../../../src/renderer/components/accountMenu.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { HOSTILE, KNOWN_ACCOUNTS, appSettings, fakeContext, syncState } from '../views/samples.js';
 
@@ -59,7 +59,14 @@ describe('accountMenu', () => {
     const markup = toString(accountMenu(data(), '', 'menu'));
     const ids = [...markup.matchAll(/ id="([^"]*)"/g)].map((match) => match[1]);
 
-    expect(ids).toEqual(['menu-follow', 'menu-use-_2d1234567890123456789', 'menu-use-rsn_3airon_20tester']);
+    expect(ids).toEqual([
+      'menu-follow',
+      'menu-use-_2d1234567890123456789',
+      'menu-remove-_2d1234567890123456789',
+      'menu-use-rsn_3airon_20tester',
+      'menu-remove-rsn_3airon_20tester',
+      'menu-manage',
+    ]);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(id).toMatch(/^[\w-]+$/);
     // The Account view's menu starts its ids otherwise.
@@ -67,7 +74,7 @@ describe('accountMenu', () => {
   });
 
   it('puts what it is handed at its foot, and escapes the names of the accounts', () => {
-    expect(draw(data(), '<em>x</em>')).toContain('&lt;em&gt;x&lt;/em&gt;</div>');
+    expect(draw(data(), '<em>x</em>')).toContain('&lt;em&gt;x&lt;/em&gt;<button type="button" class="link account-menu-manage"');
     const markup = draw(data({ accounts: [{ id: HOSTILE, rsn: HOSTILE }], sync: syncState({ activeId: HOSTILE }) }));
     expect(markup).not.toContain('<img');
     expect(markup).toContain(escapeHtml(HOSTILE));
@@ -98,5 +105,89 @@ describe('the controls of the menu', () => {
     await setDefaultAccount(ctx, IRON);
     await setDefaultAccount(ctx, '');
     expect(ctx.api.settings.set.mock.calls).toEqual([[{ defaultAccountId: IRON }], [{ defaultAccountId: null }]]);
+  });
+});
+
+// "Remove from GearScape" (sync/index.js): a control on each account's row, which asks first, in
+// the menu itself, and the way to the accounts that were removed.
+describe('removing an account', () => {
+  const REMOVE = /<button type="button" class="account-remove" id="account-remove-([\w-]+)" data-action="account-remove-ask" data-id="([^"]*)" aria-label="([^"]*)" title="([^"]*)"><svg [^>]*aria-hidden="true"[^>]*>.*?<\/svg><\/button>/g;
+  const QUESTION = 'It will not come back unless you show it again in Settings.';
+
+  it('gives each account a control that removes it, named for a screen reader, beside its way to choose it', () => {
+    const markup = draw(data());
+    const controls = [...markup.matchAll(REMOVE)].map(([, part, id, label, title]) => [part, id, label, title]);
+
+    expect(controls).toEqual([
+      ['_2d1234567890123456789', MAIN, 'Remove Test Main from GearScape', 'Remove Test Main from GearScape'],
+      ['rsn_3airon_20tester', IRON, 'Remove Iron Tester from GearScape', 'Remove Iron Tester from GearScape'],
+    ]);
+    // Each in the row of its account, after the way to choose it. Following RuneLite has none.
+    expect(markup).toMatch(/<div class="account-row"><button type="button" class="account-choice" id="account-use-rsn_3airon_20tester"[^>]*>Iron Tester<\/button><button type="button" class="account-remove" id="account-remove-rsn_3airon_20tester"/);
+    expect(markup).toMatch(/<div class="account-choices"><button type="button" class="account-choice" id="account-follow"/);
+    expect(removeControlId('menu', IRON)).toBe('menu-remove-rsn_3airon_20tester');
+  });
+
+  it('asks in the place of the row whether to remove the account, with Remove and Cancel', () => {
+    const markup = draw({ ...data(), removing: IRON });
+
+    expect(markup).toContain(
+      '<div class="account-confirm" role="group" aria-labelledby="account-confirm-text">' +
+        `<div class="account-confirm-text" id="account-confirm-text">Remove <strong>Iron Tester</strong>? ${QUESTION}</div>` +
+        '<div class="account-confirm-actions">' +
+        `<button type="button" class="btn btn-sm account-confirm-remove" id="account-confirm-remove" data-action="account-remove" data-id="${IRON}">Remove</button>` +
+        `<button type="button" class="btn btn-sm" id="account-confirm-cancel" data-action="account-remove-cancel" data-id="${IRON}">Cancel</button>` +
+        '</div></div>',
+    );
+    // The row it asks about is not there meanwhile; the other is as it was.
+    expect(markup).not.toContain('id="account-use-rsn_3airon_20tester"');
+    expect(markup).not.toContain('id="account-remove-rsn_3airon_20tester"');
+    expect(choices(markup)).toEqual([
+      ['account-follow', null, 'Follow RuneLite', true],
+      ['account-use', MAIN, 'Test Main', false],
+    ]);
+    expect(markup.match(/class="account-confirm"/g)).toHaveLength(1);
+    // Its ids start with the prefix of the menu, as every other id of it does.
+    expect(toString(accountMenu({ ...data(), removing: IRON }, '', 'menu'))).toContain('id="menu-confirm-cancel"');
+    // A question about an account the menu does not list is not asked.
+    expect(draw({ ...data(), removing: 'rsn:somebody else' })).not.toContain('account-confirm');
+  });
+
+  it('escapes the name in the question and in the name of the control', () => {
+    const accounts = [{ id: HOSTILE, rsn: HOSTILE }];
+    const markup = draw({ accounts, sync: syncState({ activeId: HOSTILE }), removing: HOSTILE }) + draw({ accounts, sync: syncState() });
+
+    expect(markup).not.toContain('<img');
+    expect(markup).toContain(`Remove <strong>${escapeHtml(HOSTILE)}</strong>?`);
+    expect(markup).toContain(`aria-label="Remove ${escapeHtml(HOSTILE)} from GearScape"`);
+  });
+
+  it('leads to the accounts in Settings at its foot, and says how many are hidden', () => {
+    expect(draw(data(), 'the way to add one')).toMatch(/the way to add one<button type="button" class="link account-menu-manage" id="account-manage" data-action="account-manage">Manage accounts<\/button><\/div>$/);
+
+    const hidden = draw(data({ settings: appSettings({ hiddenAccountIds: ['1', '2', '3'] }) }));
+    expect(hidden).toContain('data-action="account-manage">Manage accounts (3 hidden)</button>');
+    expect(draw(data({ settings: appSettings({ hiddenAccountIds: ['1'] }) }))).toContain('>Manage accounts (1 hidden)</button>');
+  });
+
+  it('says so when every account it knows is hidden, and offers the way to show them again', () => {
+    const markup = draw(data({ accounts: [], settings: appSettings({ hiddenAccountIds: ['1', '2'] }) }), 'the way to add one');
+
+    expect(markup).toBe(
+      '<div class="account-menu" role="group" aria-label="Account shown"><div class="account-menu-title">Account shown</div>' +
+        '<div class="account-menu-status">Every account GearScape knows is hidden. Show one again under Manage accounts, or add one by name.</div>' +
+        'the way to add one<button type="button" class="link account-menu-manage" id="account-manage" data-action="account-manage">Manage accounts (2 hidden)</button></div>',
+    );
+    expect(choices(markup)).toEqual([]);
+  });
+
+  it('removes an account through the main process, by the id of its control', async () => {
+    const ctx = fakeContext(vi, { api: { accounts: { remove: vi.fn(async () => null) } } });
+
+    await removeAccount(ctx, { id: IRON });
+    await removeAccount(ctx, { id: '' });
+    await removeAccount(ctx, {});
+
+    expect(ctx.api.accounts.remove.mock.calls).toEqual([[IRON]]);
   });
 });
