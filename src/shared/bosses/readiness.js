@@ -119,6 +119,13 @@ function listedWeapons(variant) {
     .filter((ref) => ref?.kind !== 'text' && ref?.slotOk === true);
 }
 
+// The wiki file of the picture of an item named `name`: that of the first item of the name, null
+// for a name that is no item's (the index then names no picture).
+function imageOfName(index, name) {
+  const [id] = [...(index?.idsOfName?.(name) ?? []), ...(index?.equipmentIdsOfName?.(name) ?? [])];
+  return id === undefined ? null : index.imageOf(id) ?? null;
+}
+
 // The gear of the variant the list judges by (amendment 13.3), and what of the wiki's supplies
 // for it was not found. The variant is the gear table the account chose for the boss, else the
 // table that fits the bank best. An example loadout has no ranks, no coverage and no weapon
@@ -138,13 +145,6 @@ function listedWeapons(variant) {
 // to show it by.
 // → { gear, ok: Reason|null, missingRequired: [Reason], supplies: [Reason] } | null without a
 // known bank or a gear table, and for a skilling boss.
-// The wiki file of the picture of an item named `name`: that of the first item of the name, null
-// for a name that is no item's (the index then names no picture).
-function imageOfName(index, name) {
-  const [id] = [...(index?.idsOfName?.(name) ?? []), ...(index?.equipmentIdsOfName?.(name) ?? [])];
-  return id === undefined ? null : index.imageOf(id) ?? null;
-}
-
 function gearOf(entry, ctx, call, summaries) {
   const { activity } = entry;
   if (ctx.ownership.bankKnown !== true || !isObject(activity) || activity.skilling === true) return null;
