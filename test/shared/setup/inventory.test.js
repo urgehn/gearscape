@@ -228,8 +228,8 @@ describe('inventory', () => {
     const result = annotate(activityWith('{{Inventory|Shark|Shark|Shark}}'), ofBank('mid'));
     const found = reason('INV_WIKI', { have: 200, need: 3 });
 
-    expect(Object.keys(result)).toEqual(['label', 'source', 'orient', 'annotated', 'why', 'cells', 'overflow', 'lines', 'runePouch']);
-    expect(result).toMatchObject({ label: 'Inventory 1', source: 'wiki', orient: 'v', annotated: true, why: null, overflow: [], runePouch: null });
+    expect(Object.keys(result)).toEqual(['label', 'source', 'orient', 'annotated', 'why', 'cells', 'overflow', 'lines', 'runePouch', 'notFound']);
+    expect(result).toMatchObject({ label: 'Inventory 1', source: 'wiki', orient: 'v', annotated: true, why: null, overflow: [], runePouch: null, notFound: [] });
     // The wiki lays some inventories out seven across; the layout is kept, known bank or not.
     expect(annotate(activityWith('{{Inventory|orient=h|Shark}}'), ofBank('mid')).orient).toBe('h');
     expect(annotate(activityWith('{{Inventory|orient=h|Shark}}'), accountWith({})).orient).toBe('h');
@@ -905,6 +905,65 @@ describe('inventory', () => {
   });
 });
 
+describe('what the bank was not found to hold (amendment 10.6)', () => {
+  // A wiki inventory of each kind of cell, and a pouch: the sharks, the manta ray (for which a
+  // shark stands in), the placeholder and the prayer potion of another dose are found; the two
+  // karambwans, the godsword and the rock cake GearScape cannot match are not. Of the runes the
+  // deaths are found in part, the laws in full and the bloods not at all.
+  const written = '{{Inventory|Shark|Manta ray|Cooked karambwan|Cooked karambwan|{{Cheap food}}|Bandos godsword|Dwarven rock cake (cool)|Prayer potion(4)}}';
+  const table = () => activityWith(written, { pouch: '{{Rune pouch|Death rune\\1000|Blood rune|Law rune}}' });
+  const account = () => holding([[SHARK, 100], [PRAYER_POTION_3, 1], [DEATH_RUNE, 600], [LAW_RUNE, 50]]);
+  const BANDOS_GODSWORD = index().idsOfPage('Bandos godsword')[0];
+  const BLOOD_RUNE = 565;
+  const priceOf = (id) => midPrice(prices()[id]);
+
+  it('lists each item of the grid that was not found, once, in the order of the wiki, then the runes of the pouch', () => {
+    const result = annotate(table(), account());
+
+    expect(result.cells.slice(0, 8).map((cell) => cell.status)).toEqual(['owned', 'substitute', 'missing', 'missing', 'placeholder', 'missing', 'unresolved', 'otherDose']);
+    expect(result.notFound).toEqual([
+      // Two cells of one item are one entry that needs two; the price is that of one.
+      { ref: itemView('Cooked karambwan', COOKED_KARAMBWAN), clsText: null, raw: 'Cooked karambwan', need: 2, price: priceOf(COOKED_KARAMBWAN), tradeable: true, inPouch: false },
+      { ref: itemView('Bandos godsword', BANDOS_GODSWORD), clsText: null, raw: 'Bandos godsword', need: 1, price: priceOf(BANDOS_GODSWORD), tradeable: true, inPouch: false },
+      // What GearScape could not match to an item was not found either, and has no price.
+      { ref: { wikiName: 'Dwarven rock cake (cool)', kind: 'text', id: null, image: null }, clsText: null, raw: 'Dwarven rock cake (cool)', need: 1, price: null, tradeable: null, inPouch: false },
+      // A rune found in part is found; one of which nothing was found is not.
+      { ref: itemView('Blood rune', BLOOD_RUNE), clsText: null, raw: 'Blood rune', need: 1, price: priceOf(BLOOD_RUNE), tradeable: true, inPouch: true },
+    ]);
+    expect(result.notFound.map((entry) => entry.price).every((price) => price === null || price > 0)).toBe(true);
+  });
+
+  it('names a placeholder nothing was found for by its words, without a price', () => {
+    const result = annotate(activityWith('{{Inventory|{{Cheap food}}|{{Cheap food}}|Shark}}'), holding([[SARADOMIN_BREW_4, 2]]));
+
+    expect(result.cells[0]).toMatchObject({ status: 'placeholder', have: 0, chosen: null });
+    expect(result.notFound).toEqual([
+      { ref: null, clsText: 'any good food', raw: '{{Cheap food}}', need: 2, price: null, tradeable: null, inPouch: false },
+      { ref: itemView('Shark', SHARK), clsText: null, raw: 'Shark', need: 1, price: priceOf(SHARK), tradeable: true, inPouch: false },
+    ]);
+  });
+
+  it('in Recommended nothing stands in, so the item a substitute would stand in for is not found', () => {
+    const result = annotate(table(), account(), { mode: 'recommended' });
+
+    expect(result.cells[1]).toMatchObject({ status: 'missing', chosen: null });
+    expect(result.notFound.map((entry) => entry.raw)).toEqual(['Manta ray', 'Cooked karambwan', 'Bandos godsword', 'Dwarven rock cake (cool)', 'Blood rune']);
+  });
+
+  it('says nothing while nothing was looked for: an unknown bank, or no item names', () => {
+    const partial = buildWikiItemIndex({ itemRows: null, equipment: equipment(), aliases: aliases(), mapping: mapping() });
+    const vorkath = activity('Vorkath/Strategies');
+    const [variant] = vorkath.variants;
+    for (const mode of ['bank', 'recommended']) {
+      expect(annotate(table(), accountWith({}), { mode }).notFound, mode).toEqual([]);
+      const ctx = contextFor(ofBank('mid'), { index: partial, classIndex: buildClassIndex(tables().consumableClasses, partial) });
+      expect(annotateInventory(variant.inventories[0], ctx, callFor(vorkath, variant), { mode, special: [] }).notFound, mode).toEqual([]);
+    }
+    // A bank that holds everything leaves nothing to list.
+    expect(annotate(activityWith('{{Inventory|Shark|Shark}}'), ofBank('mid')).notFound).toEqual([]);
+  });
+});
+
 describe('checkInventory', () => {
   const table = () => activityWith('{{Inventory|Shark|Manta ray|{{Cheap food}}}}', { pouch: '{{Rune pouch|Death rune}}' });
   // → the lines checkInventory has for the inventory after `tamper` changed a copy of it.
@@ -950,6 +1009,22 @@ describe('checkInventory', () => {
     expect(checked(unknown, 'bank', (result) => { result.lines.push({}); })).toEqual(some(/^lines: an inventory that is not annotated has lines/));
     expect(checked(unknown, 'bank', (result) => { result.runePouch.pouchFound = false; })).toEqual(some(/^rune pouch: an answer in an inventory that is not annotated/));
     expect(checked(unknown, 'bank', (result) => { result.runePouch.runes[0].have = 0; })).toEqual(some(/^rune pouch: an answer in an inventory that is not annotated/));
+    expect(checked(unknown, 'bank', (result) => { result.notFound.push({ raw: 'Shark' }); })).toEqual(some(/^not found: an inventory that is not annotated lists what was not found/));
+  });
+
+  it('holds the list of what was not found against the cells and the pouch', () => {
+    // A bank of one whip: no food at all and no death rune.
+    const early = holding([[ABYSSAL_WHIP]]);
+    const names = (result) => result.notFound.map((entry) => entry.raw);
+    expect(checked(early, 'bank')).toEqual([]);
+    expect(checked(early, 'bank', (result) => { result.notFound.pop(); })).toEqual(some(/^not found: Death rune was not found and is not listed/));
+    expect(checked(early, 'bank', (result) => { result.notFound.splice(0, 1); })).toEqual(some(/^not found: Shark was not found and is not listed/));
+    expect(checked(early, 'bank', (result) => { result.notFound.push({ ...result.notFound[0] }); })).toEqual(some(/^not found: Shark is listed twice/));
+    // 200 sharks are held in the mid bank.
+    const shark = { ref: itemView('Shark', SHARK), clsText: null, raw: 'Shark', need: 1, price: null, tradeable: null, inPouch: false };
+    expect(checked(ofBank('mid'), 'bank', (result) => { result.notFound.unshift(shark); })).toEqual(some(/^not found: Shark is listed, and something of it was found/));
+    expect(checked(early, 'bank', (result) => { result.notFound[0].price = 0; })).toEqual(some(/^not found: Shark has the price 0/));
+    expect(names(annotate(table(), early))).toEqual(['Shark', 'Manta ray', '{{Cheap food}}', 'Death rune']);
   });
 });
 

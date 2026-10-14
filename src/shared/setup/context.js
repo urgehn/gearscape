@@ -11,11 +11,12 @@
 //   monster: the monster page the user picked for a task; else null or left out.
 //
 // This is a module of its own so that the modules which read the context need not import the
-// one that builds a whole setup, which imports them. For the same reason it holds the two
-// readings of a wiki name that every view model shares: refView() and namedId().
+// one that builds a whole setup, which imports them. For the same reason it holds the readings
+// of a wiki name that every view model shares: refView(), namedId() and tradeOf().
 
 import { monsterVersion } from '../bosses/monsters.js';
 import { createOwnership } from '../items/ownership.js';
+import { midPrice } from '../prices.js';
 
 // Whether a row is the monster an activity names: by its page when the activity gives one (the
 // wiki has "King Black Dragon" on two pages under one name and version), else by its name, and
@@ -89,6 +90,32 @@ export function refView(index, ref) {
 // the name is shown by its page. What is said of the item's price is said of this id.
 export function namedId(ref) {
   return ref?.exactIds?.[0] ?? ref?.displayId ?? null;
+}
+
+// ctx: a SetupContext (its index and prices). ref: an ItemRef. → { price: number|null,
+// tradeable: boolean|null }: what the item costs, and whether it can be traded at all, as the
+// Recommended lists and the items "From my bank" did not find show it.
+// The wiki names a weapon that takes charges by its charged version ("Tumeken's shadow",
+// "Toxic blowpipe"), which nobody can trade; what is bought is the uncharged, inactive or empty
+// version of the same item page. So the item the name itself names is asked first, and where
+// that has no price, the versions of its page that are traded: the cheapest of them. An item
+// is untradeable only when no version of its page can be traded. A group has no one price,
+// and is answered for by the item it is shown by.
+export function tradeOf(ctx, ref) {
+  const { index, prices } = ctx;
+  const named = namedId(ref);
+  if (named === null) return { price: null, tradeable: null };
+  if (ref.kind !== 'item') return { price: null, tradeable: index.isTradeable(named) };
+
+  const page = index.row(named)?.page;
+  const versions = [...new Set([named, ...(page === undefined ? [] : index.idsOfPage(page))])];
+  const traded = versions.filter((id) => index.isTradeable(id) === true);
+  const tradeable = traded.length > 0 ? true : versions.every((id) => index.isTradeable(id) === false) ? false : null;
+
+  const own = midPrice(prices?.[named]);
+  if (own !== null) return { price: own, tradeable };
+  const others = traded.map((id) => midPrice(prices?.[id])).filter((price) => price !== null);
+  return { price: others.length > 0 ? Math.min(...others) : null, tradeable };
 }
 
 // → ReqContext for evaluateReq(): the account and what it holds from the context, the kill

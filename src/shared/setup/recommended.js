@@ -6,10 +6,9 @@
 //
 // The example loadouts of a variant are marked in the same way, and are shown in both modes.
 
-import { midPrice } from '../prices.js';
 import { describeReq } from '../requirements/evaluate.js';
 import { evaluateCondition } from './conditions.js';
-import { namedId, refView } from './context.js';
+import { refView, tradeOf } from './context.js';
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const listOf = (value) => (Array.isArray(value) ? value : []);
@@ -23,31 +22,6 @@ function lookUp(ctx, ref) {
   const { index, ownership } = ctx;
   const found = ownership.bankKnown === true && ref.kind !== 'text' ? ownership.find(ref) : null;
   return { found, owned: found !== null && ref.itemIds.some((id) => index.equipmentFor(id) !== null) };
-}
-
-// What an item costs, and whether it can be traded at all. ref: an ItemRef.
-// → { price: number|null, tradeable: boolean|null }
-// The wiki names a weapon that takes charges by its charged version ("Tumeken's shadow",
-// "Toxic blowpipe"), which nobody can trade; what is bought is the uncharged, inactive or empty
-// version of the same item page. So the item the name itself names is asked first, and where
-// that has no price, the versions of its page that are traded: the cheapest of them. An item
-// is untradeable only when no version of its page can be traded. A group has no one price,
-// and is answered for by the item it is shown by.
-function tradeOf(ctx, ref) {
-  const { index, prices } = ctx;
-  const named = namedId(ref);
-  if (named === null) return { price: null, tradeable: null };
-  if (ref.kind !== 'item') return { price: null, tradeable: index.isTradeable(named) };
-
-  const page = index.row(named)?.page;
-  const versions = [...new Set([named, ...(page === undefined ? [] : index.idsOfPage(page))])];
-  const traded = versions.filter((id) => index.isTradeable(id) === true);
-  const tradeable = traded.length > 0 ? true : versions.every((id) => index.isTradeable(id) === false) ? false : null;
-
-  const own = midPrice(prices?.[named]);
-  if (own !== null) return { price: own, tradeable };
-  const others = traded.map((id) => midPrice(prices?.[id])).filter((price) => price !== null);
-  return { price: others.length > 0 ? Math.min(...others) : null, tradeable };
 }
 
 // ctx, call: the pair of context.js; the lists are those of call.variant.

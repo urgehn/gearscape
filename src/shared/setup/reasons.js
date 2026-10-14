@@ -275,6 +275,14 @@ const CATALOGUE = {
   CROSSCHECK_MISMATCH: ['RULE', 'warn', '', '',
     'The wiki page changed while it was being read. Tabs, notes and inventories are missing until the next refresh.'],
   PAGE_STALE: ['RULE', 'info', 'at', '', 'Wiki page last read {at}.'],
+  // "From my bank" shows what the synced bank holds, and leaves the wiki's example loadouts and,
+  // beside an inventory of the setup's own, the page's other inventories to the other position
+  // of the switch (amendment 16.5). The setup panel says so where it left one out.
+  SHOWN_IN_RECOMMENDED: ['RULE', 'info', 'what', '', by('what', {
+    examples: 'The wiki\'s example loadouts are shown in “Recommended (wiki)”.',
+    inventories: 'The other inventories on this wiki page are shown in “Recommended (wiki)”.',
+    both: 'The wiki\'s example loadouts and the other inventories on this wiki page are shown in “Recommended (wiki)”.',
+  })],
 
   // 9.6 Inventory reasons
   INV_WIKI: ['ACCOUNT', 'info', 'have need', '', '{need} needed, {have} found in your synced bank.'],
@@ -302,6 +310,11 @@ const CATALOGUE = {
   INV_CLASS_FOUND: ['ACCOUNT', 'info', 'chosen clsText have', '',
     '{chosen} is the best {clsText} found in your synced bank ({have}).'],
   INV_CLASS_NONE: ['ACCOUNT', 'warn', 'clsText', '', 'No {clsText} was found in your synced bank.'],
+  // The folded line under an inventory of "From my bank", which draws only what was found: how
+  // many of the items the wiki packs were not (amendment 10.6). It opens the list of them.
+  INV_NOT_FOUND: ['ACCOUNT', 'info', 'n', '', (params) => (params.n === 1
+    ? "{n} item from the wiki's inventory was not found in your synced bank."
+    : "{n} items from the wiki's inventory were not found in your synced bank.")],
 
   // 9.7 Readiness reasons (boss list)
   REQ_MET: ['ACCOUNT', 'info', 'text', '', 'Met: {text}.'],

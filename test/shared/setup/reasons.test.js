@@ -72,6 +72,7 @@ const CATALOGUE = [
   'SLAYER_UNKNOWN_TASK RULE warn',
   'CROSSCHECK_MISMATCH RULE warn',
   'PAGE_STALE RULE info',
+  'SHOWN_IN_RECOMMENDED RULE info',
   // 9.6 Inventory reasons
   'INV_WIKI ACCOUNT info',
   'INV_PARTIAL ACCOUNT warn',
@@ -90,6 +91,7 @@ const CATALOGUE = [
   'INV_GENERIC RULE info',
   'INV_CLASS_FOUND ACCOUNT info',
   'INV_CLASS_NONE ACCOUNT warn',
+  'INV_NOT_FOUND ACCOUNT info',
   // 9.7 Readiness reasons
   'REQ_MET ACCOUNT info',
   'REQ_MISSING ACCOUNT block',
@@ -539,6 +541,14 @@ const SENTENCES = [
     'The wiki page changed while it was being read. Tabs, notes and inventories are missing until the next refresh.',
   ],
   ['PAGE_STALE', { at: Date.UTC(2026, 9, 1, 8, 30) }, 'Wiki page last read 2026-10-01.'],
+  // What "From my bank" leaves to the other position of the switch (amendment 16.5).
+  ['SHOWN_IN_RECOMMENDED', { what: 'examples' }, 'The wiki\'s example loadouts are shown in “Recommended (wiki)”.'],
+  ['SHOWN_IN_RECOMMENDED', { what: 'inventories' }, 'The other inventories on this wiki page are shown in “Recommended (wiki)”.'],
+  [
+    'SHOWN_IN_RECOMMENDED',
+    { what: 'both' },
+    'The wiki\'s example loadouts and the other inventories on this wiki page are shown in “Recommended (wiki)”.',
+  ],
   // 9.6
   ['INV_WIKI', { have: 4, need: 4 }, '4 needed, 4 found in your synced bank.'],
   ['INV_PARTIAL', { have: 0, need: 3 }, '3 needed, only 0 found in your synced bank.'],
@@ -595,6 +605,9 @@ const SENTENCES = [
   ['INV_CLASS_FOUND', { chosen: 'Shark', clsText: 'food', have: 200 }, 'Shark is the best food found in your synced bank (200).'],
   ['INV_CLASS_FOUND', { chosen: 'Lobster', clsText: 'food', have: 1204 }, 'Lobster is the best food found in your synced bank (1,204).'],
   ['INV_CLASS_NONE', { clsText: 'prayer restore' }, 'No prayer restore was found in your synced bank.'],
+  // The folded line under an inventory of "From my bank" (amendment 10.6).
+  ['INV_NOT_FOUND', { n: 7 }, "7 items from the wiki's inventory were not found in your synced bank."],
+  ['INV_NOT_FOUND', { n: 1 }, "1 item from the wiki's inventory was not found in your synced bank."],
   // 9.7
   ['REQ_MET', { text: 'Dragon Slayer II' }, 'Met: Dragon Slayer II.'],
   ['REQ_MISSING', { text: 'Dragon Slayer II' }, 'Missing: Dragon Slayer II.'],
@@ -695,8 +708,8 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    expect(codes).toHaveLength(94);
-    expect(new Set(codes).size).toBe(94);
+    expect(codes).toHaveLength(96);
+    expect(new Set(codes).size).toBe(96);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 
@@ -1228,6 +1241,33 @@ describe('reasons: reason()', () => {
     expect(() => reason('INV_CLASS_FOUND', { chosen: 'Shark', clsText: 'food' })).toThrow(TypeError);
     expect(() => reason('INV_CLASS_FOUND', { clsText: 'food', have: 200 })).toThrow(TypeError);
     expect(() => reason('INV_CLASS_NONE', {})).toThrow(TypeError);
+  });
+});
+
+describe('reasons: what "From my bank" leaves out', () => {
+  it('INV_NOT_FOUND counts the items of a wiki inventory that were not found, in the form the count asks for', () => {
+    const seven = reason('INV_NOT_FOUND', { n: 7 });
+
+    expect(seven).toEqual({ code: 'INV_NOT_FOUND', params: { n: 7 }, provenance: 'ACCOUNT', severity: 'info' });
+    expect(reasonSentence(seven)).toBe("7 items from the wiki's inventory were not found in your synced bank.");
+    expect(sentenceOf('INV_NOT_FOUND', { n: 1 })).toBe("1 item from the wiki's inventory was not found in your synced bank.");
+    expect(checkReason(seven)).toEqual([]);
+    // The count is needed: a count that is not known is never said as 0.
+    expect(() => reason('INV_NOT_FOUND', {})).toThrow(TypeError);
+    expect(() => reason('INV_NOT_FOUND', { n: null })).toThrow(TypeError);
+  });
+
+  it('SHOWN_IN_RECOMMENDED names what the wiki page has besides, and the position of the switch that shows it', () => {
+    const both = reason('SHOWN_IN_RECOMMENDED', { what: 'both' });
+
+    expect(both).toEqual({ code: 'SHOWN_IN_RECOMMENDED', params: { what: 'both' }, provenance: 'RULE', severity: 'info' });
+    for (const what of ['examples', 'inventories', 'both']) {
+      // The label of the switch, word for word (SETUP_MODES of setupPanel.js).
+      expect(sentenceOf('SHOWN_IN_RECOMMENDED', { what }), what).toMatch(/ are shown in “Recommended \(wiki\)”\.$/);
+      expect(checkReason(reason('SHOWN_IN_RECOMMENDED', { what })), what).toEqual([]);
+    }
+    expect(() => reason('SHOWN_IN_RECOMMENDED', { what: 'loadouts' })).toThrow(RangeError);
+    expect(() => reason('SHOWN_IN_RECOMMENDED', {})).toThrow(TypeError);
   });
 });
 

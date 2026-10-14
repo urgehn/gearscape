@@ -16,7 +16,7 @@
 import { sectionValue } from '../account.js';
 import { resolveName } from '../items/wikiIndex.js';
 import { midPrice } from '../prices.js';
-import { namedId, refView } from './context.js';
+import { namedId, refView, tradeOf } from './context.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
 
@@ -162,6 +162,14 @@ const lineReason = (state) => (state.reminder || state.row.strength === 'require
   ? reason('INV_REQUIRED', { against: state.against })
   : state.note ?? state.missing);
 
+// Whether what is said of a group of cells, or of a line, is that nothing of it was found: the
+// item and everything that may stand in for it, a member of a placeholder's class, or anything
+// at all for what could not be matched to an item. Something found in part is found.
+const NOT_FOUND = ['missing', 'unresolved'];
+const notFoundSaid = (said) => NOT_FOUND.includes(said.status) || (said.status === 'placeholder' && !(said.have > 0));
+// Whether nothing of a rune of the pouch was found; a rune that cannot be matched has no count.
+const runeNotFound = (rune) => !(rune.have > 0);
+
 // Cells that name the same thing are counted together.
 function groupKey(cell) {
   if (cell.kind === 'item') return `item:${lower(cell.ref.wikiName)}`;
@@ -189,7 +197,8 @@ function countedIds(cell, ctx) {
 //     annotated: boolean, why: 'bankUnknown'|'noItemIndex'|null,
 //     cells: [Cell|null] (28, in wiki order), overflow: [Cell],
 //     lines: [{ ref: RefView|null, clsText, need, have, status, reason }],
-//     runePouch: { runes: [{ ref: RefView, qty: int|null, need, have }], pouchFound: 'rune'|'divine'|false|null, reason } | null
+//     runePouch: { runes: [{ ref: RefView, qty: int|null, need, have }], pouchFound: 'rune'|'divine'|false|null, reason } | null,
+//     notFound: [{ ref: RefView|null, clsText, raw, need, price: number|null, tradeable: boolean|null, inPouch: boolean }]
 //   }
 //   Cell { raw, ref: RefView|null, cls, clsText, qty, noted, need, have, status, chosen: RefView|null, reason, warning }
 //   status: 'owned' | 'partial' | 'otherDose' | 'substitute' | 'placeholder' | 'missing' | 'unresolved'
@@ -197,6 +206,13 @@ function countedIds(cell, ctx) {
 // has one line per group in order of first appearance, then one per found special-attack weapon
 // that no cell names. `have` is null for what could not be matched to an item. With annotated
 // false no cell has a need, a have, a status or a reason, and lines is empty.
+// `notFound` is what "From my bank" draws in place of the cells it leaves empty (amendment
+// 10.6): one entry per group of which nothing was found (a cell `missing` or `unresolved`, a
+// placeholder no member of its class was found for), in order of first appearance, then the
+// runes of the pouch of which nothing was found. `price` and `tradeable` are those of the item
+// (tradeOf of context.js), null for a placeholder and for what could not be matched; a price
+// that is not known is null, never 0. Empty while the inventory is not annotated: nothing was
+// looked for then.
 export function annotateInventory(grid, ctx, call, { mode = 'bank', special = [] } = {}) {
   const { index, ownership } = ctx;
   const classIndex = classesOf(ctx);
@@ -233,7 +249,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     pouchFound: !annotated ? null : heldOf(DIVINE_RUNE_POUCH) > 0 ? 'divine' : heldOf(RUNE_POUCH) > 0 ? 'rune' : false,
     reason: reason('INV_RUNES', { runes: pouch.runes.map((rune) => rune.wikiName) }),
   };
-  const result = (cells, overflow, lines) => ({
+  const result = (cells, overflow, lines, notFound) => ({
     label: grid.label,
     source: 'wiki',
     orient: grid.orient === 'h' ? 'h' : 'v',
@@ -243,11 +259,12 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     overflow,
     lines,
     runePouch,
+    notFound,
   });
 
   if (!annotated) {
     const bare = (cell) => (cell === null ? null : cellView(cell));
-    return result(grid.cells.map(bare), grid.overflow.map(bare), []);
+    return result(grid.cells.map(bare), grid.overflow.map(bare), [], []);
   }
 
   // What is said of one group of cells; `need` is added where the groups are counted.
@@ -372,7 +389,23 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     lines.push({ ref: { ...entry.ref }, clsText: null, need: 1, have: ownership.qty(entry.ownedId), status: 'owned', reason: reason('INV_SWITCH') });
   }
 
-  return result(grid.cells.map(annotate), grid.overflow.map(annotate), lines);
+  // What was not found, with what it costs: the groups of cells, then the runes of the pouch.
+  const costOf = (ref) => (ref ? tradeOf(ctx, ref) : { price: null, tradeable: null });
+  const notFound = [
+    ...[...groups.values()].filter(({ verdict }) => notFoundSaid(verdict)).map(({ cell, need }) => ({
+      ref: cell.ref ? refView(index, cell.ref) : null,
+      clsText: cell.kind === 'class' ? placeholderText(cell, classIndex) : null,
+      raw: cell.raw,
+      need,
+      ...costOf(cell.ref),
+      inPouch: false,
+    })),
+    ...listOf(runePouch?.runes).flatMap((rune, i) => (runeNotFound(rune)
+      ? [{ ref: rune.ref, clsText: null, raw: pouch.runes[i].wikiName, need: rune.need, ...costOf(pouch.runes[i].ref), inPouch: true }]
+      : [])),
+  ];
+
+  return result(grid.cells.map(annotate), grid.overflow.map(annotate), lines, notFound);
 }
 
 // ctx, call: the pair of context.js. → [Reason]: one SUPPLY_MISSING for each supply the boss
@@ -652,9 +685,10 @@ export function checkChecklist(checklist, ctx, call) {
 // result: an InventoryResult. grid: the InventoryGrid it was made from. ctx, call, mode: what
 // it was made with. → [string]: one line per broken rule of amendment 18.3 (10), each beginning
 // with the place in the inventory it is about; [] for a sound result. The rules: the wiki's 28
-// slots in wiki order; no count above what is held; no substitute in Recommended mode; and an
-// inventory is annotated exactly when the bank is known and the item index has item pages,
-// while one that is not annotated says nothing.
+// slots in wiki order; no count above what is held; no substitute in Recommended mode; what
+// was not found is listed once in `notFound`, and nothing found is (10.6); and an inventory is
+// annotated exactly when the bank is known and the item index has item pages, while one that
+// is not annotated says nothing.
 export function checkInventory(result, grid, ctx, call, mode) {
   const { ownership } = ctx;
   const classIndex = classesOf(ctx);
@@ -695,6 +729,7 @@ export function checkInventory(result, grid, ctx, call, mode) {
   const pouch = result.runePouch;
   if (!annotated) {
     if (lines.length > 0) fault('lines', 'an inventory that is not annotated has lines');
+    if (listOf(result.notFound).length > 0) fault('not found', 'an inventory that is not annotated lists what was not found');
     if (pouch && (pouch.pouchFound !== null || pouch.runes.some((rune) => rune.have !== null))) {
       fault('rune pouch', 'an answer in an inventory that is not annotated');
     }
@@ -713,6 +748,28 @@ export function checkInventory(result, grid, ctx, call, mode) {
   });
   for (const [i, rune] of listOf(pouch?.runes).entries()) {
     tooMany('rune pouch', rune.have, grid.runePouch?.runes[i]?.ref.itemIds ?? []);
+  }
+
+  // What was not found is listed once, by the cells and the runes that say so; nothing of which
+  // something was found is listed; and a price is a price or nothing, never 0.
+  const nameOf = (entry) => entry?.ref?.wikiName ?? entry?.clsText ?? entry?.raw ?? '';
+  const keyOf = (inPouch, name) => `${inPouch ? 'pouch' : 'grid'}:${lower(name)}`;
+  const expected = new Map();
+  const found = new Set();
+  const sort = (inPouch, name, missing) => (missing ? expected.set(keyOf(inPouch, name), name) : found.add(keyOf(inPouch, name)));
+  for (const cell of [...shownCells, ...listOf(result.overflow)].filter(isObject)) sort(false, nameOf(cell), notFoundSaid(cell));
+  for (const rune of listOf(pouch?.runes)) sort(true, nameOf(rune), runeNotFound(rune));
+  const listed = new Set();
+  for (const entry of listOf(result.notFound)) {
+    const name = nameOf(entry);
+    const key = keyOf(entry?.inPouch === true, name);
+    if (listed.has(key)) fault('not found', `${name} is listed twice`);
+    listed.add(key);
+    if (!expected.has(key)) fault('not found', found.has(key) ? `${name} is listed, and something of it was found` : `${name} is listed, and the inventory does not name it`);
+    if (entry?.price !== null && !(Number.isFinite(entry?.price) && entry.price > 0)) fault('not found', `${name} has the price ${entry?.price}`);
+  }
+  for (const [key, name] of expected) {
+    if (!listed.has(key)) fault('not found', `${name} was not found and is not listed`);
   }
   return problems;
 }
