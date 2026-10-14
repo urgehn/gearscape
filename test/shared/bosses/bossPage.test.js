@@ -1,10 +1,10 @@
 // The Requirements column of the wiki page "Boss" (amendment 13.1): which rows the page has,
-// how a requirement line is read, and how "or" and "and" at the end of a line join lines.
-// Page cases run on test/fixtures/setup/boss.wiki.txt, the whole page.
+// how a requirement line is read, and how "or" and "and" at the end of a line join lines; and
+// the picture of each row. Page cases run on test/fixtures/setup/boss.wiki.txt, the whole page.
 import { describe, expect, it } from 'vitest';
 import { parseBossPage, scpOf } from '../../../src/shared/bosses/bossPage.js';
 import { topLevel } from '../../../src/shared/setup/wikitext.js';
-import { bossRows } from '../setup/data.js';
+import { bossRows, bossWikitext } from '../setup/data.js';
 
 const skill = (name, level) => ({ t: 'skill', skill: name, level });
 const quest = (name, state = 'completed') => ({ t: 'quest', quest: name, state });
@@ -64,7 +64,7 @@ describe('bossPage', () => {
       'Event bosses',
     ]);
     expect(sections.map((section) => rows.filter((entry) => entry.section === section).length)).toEqual([25, 9, 14, 5, 3, 8, 5, 3, 6, 6, 6, 7]);
-    expect(Object.keys(rows[0])).toEqual(['names', 'section', 'lines', 'hard']);
+    expect(Object.keys(rows[0])).toEqual(['names', 'section', 'lines', 'hard', 'image']);
   });
 
   it('a row separator directly before a table end gives a row that names nothing', () => {
@@ -72,8 +72,8 @@ describe('bossPage', () => {
 
     // Behind Yama (the 14th row of the instanced bosses) and behind Vardorvis (the 5th of the Forgotten Four).
     expect(nameless).toEqual([
-      { names: [], section: 'List of bosses > Instanced bosses', lines: [], hard: [] },
-      { names: [], section: 'List of bosses > Instanced bosses > The Forgotten Four', lines: [], hard: [] },
+      { names: [], section: 'List of bosses > Instanced bosses', lines: [], hard: [], image: null },
+      { names: [], section: 'List of bosses > Instanced bosses > The Forgotten Four', lines: [], hard: [], image: null },
     ]);
     expect(bossRows()[47]).toBe(nameless[0]);
     expect(bossRows()[52]).toBe(nameless[1]);
@@ -254,8 +254,80 @@ describe('bossPage', () => {
 
   it('reads the same rows twice, and none for a text without a table or for no text', () => {
     expect(parseBossPage(pageWith('{{plink|Spade}}'))).toEqual(parseBossPage(pageWith('{{plink|Spade}}')));
-    expect(read('{{plink|Spade}}')).toEqual({ names: ['Test boss'], section: 'List of bosses', lines: ['Spade'], hard: [item('Spade')] });
+    expect(read('{{plink|Spade}}')).toEqual({ names: ['Test boss'], section: 'List of bosses', lines: ['Spade'], hard: [item('Spade')], image: 'Test boss.png' });
     expect(['', 'The list moved to another page.', undefined, null, 7].map(parseBossPage)).toEqual([[], [], [], [], []]);
+  });
+});
+
+// One row of the saved page as it is written there, from its first cell to the separator after
+// it, in a table with the header of the table it stands in. edit: what is done to the row's text.
+function cutRow(firstCell, edit = (text) => text) {
+  const page = bossWikitext();
+  const at = page.indexOf(`\n${firstCell}\n`);
+  if (at === -1 || page.indexOf(`\n${firstCell}\n`, at + 1) !== -1) throw new Error(`the Boss page has not one row "${firstCell}"`);
+  const table = page.lastIndexOf('\n{|', at);
+  const header = page.slice(table + 1, page.indexOf('\n|-', table));
+  const ends = ['\n|-', '\n|}'].map((mark) => page.indexOf(mark, at + 1)).filter((end) => end !== -1);
+  const row = page.slice(at + 1, Math.min(...ends));
+  return `==List of bosses==\n${header}\n|-\n${edit(row)}\n|}`;
+}
+const imageOf = (firstCell, edit) => parseBossPage(cutRow(firstCell, edit)).map((entry) => [entry.names, entry.image]);
+
+describe('bossPage: the picture of a row', () => {
+  it('is the file of the picture in the second cell under "Boss", without its options', () => {
+    const vorkath = cutRow('|[[Vorkath]]');
+
+    // The row as the saved page has it: the picture, and another one among the attack styles.
+    expect(vorkath).toContain('|[[File:Vorkath.png|center|190x190px]]\n');
+    expect(vorkath).toContain('[[File:Fire Surge.png]] [[Dragonfire]] (long-ranged)');
+    expect(imageOf('|[[Vorkath]]')).toEqual([[['Vorkath'], 'Vorkath.png']]);
+  });
+
+  it('keeps the name of the file as it is, with its spaces and the version in brackets', () => {
+    expect(imageOf('|[[Phantom Muspah]]')).toEqual([[['Phantom Muspah'], 'Phantom Muspah (ranged).png']]);
+    expect(imageOf('|[[Zulrah]]')).toEqual([[['Zulrah'], 'Zulrah (serpentine).png']]);
+    expect(imageOf("|[[Tumeken's Warden]]")).toEqual([[["Tumeken's Warden"], "Tumeken's Warden (level-489).png"]]);
+    // The options may stand in any order; the wiki reads an underscore as a space.
+    expect(cutRow('|[[Akkha]]')).toContain('|[[File:Akkha.png|150x150px|center]]');
+    expect(imageOf('|[[Akkha]]')).toEqual([[['Akkha'], 'Akkha.png']]);
+    expect(cutRow('|[[Gemstone Crab]]')).toContain('|[[File:Gemstone_Crab.png|center|150x150px]]');
+    expect(imageOf('|[[Gemstone Crab]]')).toEqual([[['Gemstone Crab'], 'Gemstone Crab.png']]);
+  });
+
+  it('a Barrows brother has a row and a picture of his own', () => {
+    expect(imageOf('|[[Ahrim the Blighted]]')).toEqual([[['Ahrim the Blighted'], 'Ahrim the Blighted.png']]);
+    expect(imageOf('|[[Verac the Defiled]]')).toEqual([[['Verac the Defiled'], 'Verac the Defiled.png']]);
+  });
+
+  it('a row of a group with several pictures takes the first', () => {
+    expect(cutRow('|[[Royal Titans]]')).toContain('|[[File:Branda the Fire Queen.png|center|150x150px]]<br/>[[File:Eldric the Ice King.png|center|150x150px]]');
+    expect(imageOf('|[[Royal Titans]]')).toEqual([[['Royal Titans'], 'Branda the Fire Queen.png']]);
+    expect(imageOf('|[[Grotesque Guardians]]')).toEqual([[['Grotesque Guardians'], 'Dusk.png']]);
+    // A row that names two bosses has the one picture the page shows, which is of the first.
+    expect(imageOf("|[[Calvar'ion]] &<br/>[[Vet'ion]]")).toEqual([[["Calvar'ion", "Vet'ion"], "Calvar'ion.png"]]);
+  });
+
+  it('a row without a picture has none', () => {
+    // Vorkath's row with its picture cell left empty: the picture among the attack styles is
+    // no picture of the boss.
+    const empty = (text) => text.replace('|[[File:Vorkath.png|center|190x190px]]', '|');
+    expect(cutRow('|[[Vorkath]]', empty)).toContain('\n|\n');
+    expect(imageOf('|[[Vorkath]]', empty)).toEqual([[['Vorkath'], null]]);
+    // A picture cell with text only, and a table whose first header spans one column.
+    expect(imageOf('|[[Vorkath]]', (text) => text.replace('[[File:Vorkath.png|center|190x190px]]', 'No picture yet'))).toEqual([[['Vorkath'], null]]);
+    const oneColumn = cutRow('|[[Vorkath]]').replace('!colspan=2 |Boss', '!Boss\n!Picture');
+    expect(parseBossPage(oneColumn).map((entry) => entry.image)).toEqual([null]);
+    // The separators before a table end name nobody and show nothing.
+    expect(bossRows().filter((entry) => entry.names.length === 0).map((entry) => entry.image)).toEqual([null, null]);
+  });
+
+  it('every row of the saved page that names a boss has a picture, and no picture names a boss', () => {
+    const named = bossRows().filter((entry) => entry.names.length > 0);
+
+    expect(named).toHaveLength(95);
+    expect(named.filter((entry) => entry.image === null)).toEqual([]);
+    expect(named.every((entry) => /^[^:|[\]{}]+\.(?:png|gif)$/.test(entry.image))).toBe(true);
+    expect(row('Wintertodt').image).toBe('Howling Snow Storm.gif');
   });
 });
 

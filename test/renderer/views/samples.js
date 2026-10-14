@@ -518,6 +518,7 @@ export function bossList(overrides = {}) {
         ...buildReadiness(boss, ctx, call, boss.activity ? summariseVariants(ctx, call) : null),
         key: boss.key,
         name: boss.name,
+        image: boss.image,
         wikiPage: boss.wikiPage,
         strategyPage: boss.strategyPage,
         activityId: `boss:${boss.key}`,

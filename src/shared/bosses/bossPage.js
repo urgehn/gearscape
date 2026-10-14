@@ -272,27 +272,52 @@ function combine(lines) {
 }
 
 const isRequirements = (header) => plainText(header).toLowerCase() === 'requirements';
+// The namespace a picture is linked in: "File:" or its old name "Image:".
+const FILE_NAMESPACE = /^(?:file|image)\s*:\s*/i;
 
 function namesIn(cell) {
   return topLevel(cell).filter(isLink).map((link) => plainText(link.target)).filter((name) => name !== '');
 }
 
-// → [{ names: [string], section: string, lines: [string], hard: [Req] }], one per row of every
-// table of the page, in page order. names: the link targets of the first cell. section: the
-// headings above the table, joined with " > ". lines: the lines of the Requirements cell as a
-// reader sees them; [] in a table without that column. hard: those lines as requirements that
-// all have to hold. An item comes as { t: 'item', anyOf: [], names } and a first-time item as
-// { t: 'any', of: [{ t: 'kc', boss: '$self', n: 1 }, item] }. A combat level comes as
-// { t: 'combat', level }, unless its footnote waives it.
+// The column of a table that holds the picture of each boss: the second of the two columns the
+// first header spans ("!colspan=2 |Boss"), the names standing in the first. -1 in a table whose
+// first header spans one column only.
+const imageColumnOf = (headers) => (headers.length > 1 && headers[1] === headers[0] ? 1 : -1);
+
+// The file of the first picture of a cell, as the page names it without its namespace and its
+// options: "[[File:Phantom Muspah (ranged).png|center|150x150px]]" → "Phantom Muspah (ranged).png".
+// The wiki reads an underscore as a space, and so does topLevel(). null for a cell without one.
+function imageIn(cell) {
+  const file = topLevel(cell).find((piece) => piece.kind === 'file');
+  const name = file ? file.target.replace(FILE_NAMESPACE, '').trim() : '';
+  return name === '' ? null : name;
+}
+
+// → [{ names: [string], section: string, lines: [string], hard: [Req], image: string|null }],
+// one per row of every table of the page, in page order. names: the link targets of the first
+// cell. section: the headings above the table, joined with " > ". lines: the lines of the
+// Requirements cell as a reader sees them; [] in a table without that column. hard: those lines
+// as requirements that all have to hold. An item comes as { t: 'item', anyOf: [], names } and a
+// first-time item as { t: 'any', of: [{ t: 'kc', boss: '$self', n: 1 }, item] }. A combat level
+// comes as { t: 'combat', level }, unless its footnote waives it. image: the wiki file of the
+// row's picture, the first where the cell shows several (the two Royal Titans); null where the
+// row shows none, or the table has no column for one.
 export function parseBossPage(wikitext) {
   const text = stripInert(wikitext);
   const waivers = waiverNames(text);
   return wikiTables(text).flatMap((table) => {
     const section = headingPathAt(text, table.start).join(' > ');
     const column = table.headers.findIndex(isRequirements);
+    const imageColumn = imageColumnOf(table.headers);
     return table.rows.map((cells) => {
       const lines = column < 0 ? [] : linesIn(cells[column] ?? '', waivers);
-      return { names: namesIn(cells[0] ?? ''), section, lines: lines.map((line) => line.text), hard: combine(lines.filter((line) => line.asks)) };
+      return {
+        names: namesIn(cells[0] ?? ''),
+        section,
+        lines: lines.map((line) => line.text),
+        hard: combine(lines.filter((line) => line.asks)),
+        image: imageColumn < 0 ? null : imageIn(cells[imageColumn] ?? ''),
+      };
     });
   });
 }

@@ -639,6 +639,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
             ...buildReadiness(entry, built.ctx, stage.call, stage.summaries),
             key: entry.key,
             name: entry.name,
+            image: entry.image ?? null,
             wikiPage: entry.wikiPage,
             strategyPage: entry.strategyPage,
             activityId: bossActivityId(entry.key),
@@ -681,11 +682,12 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // → BossListView | null (no such account)
   //   { accountId, mode, bank: { known, at, source }, missing: [datasetName], dataAt: { [datasetName]: ms|null },
   //     rows: [BossRow], errors }
-  // BossRow: the ReadinessResult of the boss with key, name, wikiPage, strategyPage, activityId,
-  // hasSetup and onTask (whether the account's Slayer task is a task for the boss: true, false
-  // or 'unknown'). missing and dataAt speak of the list datasets. errors counts the rows of the
-  // boss table that are not in `rows` because building them threw. The list judges every boss
-  // by the account's own Slayer task and never builds a whole setup.
+  // BossRow: the ReadinessResult of the boss with key, name, image (the wiki file of its picture
+  // on the page "Boss", null for none), wikiPage, strategyPage, activityId, hasSetup and onTask
+  // (whether the account's Slayer task is a task for the boss: true, false or 'unknown').
+  // missing and dataAt speak of the list datasets. errors counts the rows of the boss table
+  // that are not in `rows` because building them threw. The list judges every boss by the
+  // account's own Slayer task and never builds a whole setup.
   async function bosses(accountId) {
     const account = store.get(accountId);
     if (!account) return null;

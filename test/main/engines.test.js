@@ -929,12 +929,15 @@ describe('engines', () => {
     expect(view.rows).toEqual(sortReadiness(view.rows));
 
     for (const row of view.rows) {
-      expect(Object.keys(row), row.key).toEqual([...READINESS_FIELDS, 'key', 'name', 'wikiPage', 'strategyPage', 'activityId', 'hasSetup', 'onTask']);
+      expect(Object.keys(row), row.key).toEqual([...READINESS_FIELDS, 'key', 'name', 'image', 'wikiPage', 'strategyPage', 'activityId', 'hasSetup', 'onTask']);
       expect(row, row.key).toMatchObject({ bossKey: row.key, activityId: `boss:${row.key}` });
       // The form in which the IPC channels take the id of an activity.
       expect(row.activityId, row.key).toMatch(/^boss:[a-z0-9-]{1,80}$/);
     }
     expect(rowOf(view, 'vorkath')).toMatchObject({ name: 'Vorkath', wikiPage: 'Vorkath', strategyPage: 'Vorkath/Strategies', tier: 'Elite', hasSetup: true });
+    // The picture of the page Boss; none for a raid, which the page lists by its rooms.
+    expect(rowOf(view, 'vorkath').image).toBe('Vorkath.png');
+    expect(rowOf(view, 'theatre-of-blood').image).toBeNull();
     expect(rowOf(view, 'vorkath').gear).toMatchObject({ variantId: VORKATH_RANGED, variant: 'Ranged' });
     // The wiki has no gear table for Bryophyta.
     expect(rowOf(view, 'bryophyta')).toMatchObject({ name: 'Bryophyta', hasSetup: false, gear: null, supplies: [] });
