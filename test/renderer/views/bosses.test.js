@@ -19,11 +19,13 @@ const render = (data, state = {}) => toString(bosses.render(data, { now: NOW, ..
 const sentence = (given) => escapeHtml(reasonSentence(given, { now: NOW }));
 const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
 
-// The rows of the list, each from behind its opening tag to its end: the ones shown in full
-// and the ones collapsed to a line.
-const cut = (markup, opening) => markup.split(opening).slice(1).map((part) => part.slice(0, part.indexOf('</section>')));
-const fullRows = (markup) => cut(markup, '<section class="boss-row boss-row-full">');
-const shortRows = (markup) => cut(markup, '<section class="boss-row">');
+// The rows of the list, each from behind the start of its opening tag to its end: the ones of a
+// boss that is ready or needs care, which stand on the surface of a card, and the others.
+const rowsIn = (markup) => markup.split('<section class="boss-row').slice(1).map((part) => part.slice(0, part.indexOf('</section>')));
+const fullRows = (markup) => rowsIn(markup).filter((row) => row.startsWith(' boss-row-full'));
+const shortRows = (markup) => rowsIn(markup).filter((row) => !row.startsWith(' boss-row-full'));
+// The state of the view with what is behind the "more" control of these rows shown.
+const moreOf = (...keys) => ({ more: Object.fromEntries(keys.map((key) => [key, true])) });
 const nameIn = (row) => row.match(/<span class="boss-name">([^<]*)<\/span>/)[1];
 const badgesIn = (row) => [...row.matchAll(/<span class="badge [a-z-]+">([^<]*)<\/span>/g)].map((match) => match[1]);
 // The sentences of a piece of markup, in the order they stand in.
@@ -147,6 +149,7 @@ describe('bosses view', () => {
       'boss-sort',
       'boss-search-clear',
       'setup-details',
+      'boss-more',
     ]);
     expect(Object.keys(bosses.inputs)).toEqual(['boss-state', 'boss-tier', 'boss-no-kills', 'boss-search']);
     expect(bosses.smoke).toBeTypeOf('function');
@@ -415,7 +418,7 @@ describe('bosses view', () => {
   });
 
   describe('the list', () => {
-    it('sorted by readiness, ready and caution rows are expanded and the others stand under "Not yet"', () => {
+    it('sorted by readiness, ready and caution rows stand on a card and the others under "Not yet"', () => {
       const markup = render({ list: listWith(fourRows()), setup: null, sort: 'state' });
 
       expect(fullRows(markup).map(nameIn)).toEqual(['Ready Boss', 'Caution Boss']);
@@ -427,25 +430,22 @@ describe('bosses view', () => {
       expect(markup.indexOf('>Not yet</h3>')).toBeGreaterThan(markup.indexOf('Caution Boss'));
       expect(markup.indexOf('>Not yet</h3>')).toBeLessThan(markup.indexOf('Locked Boss'));
 
-      // A row in full: the state in words, the tier, the kill-count line and its lists.
+      // Every row: the state in words and the tier. A boss that is ready needs no sentence; any
+      // other says the one reason of its state, under its name.
       expect(fullRows(markup).map(badgesIn)).toEqual([['Ready', 'Hard'], ['Caution', 'Hard']]);
-      expect(fullRows(markup).map(sentencesIn)).toEqual([
-        [sentence(NO_KILLS), sentence(MET)],
-        [sentence(NO_KILLS), sentence(MET), sentence(SHORT)],
-      ]);
-      // A collapsed row: the name, the state, the tier and what led to its state.
+      expect(fullRows(markup).map(sentencesIn)).toEqual([[], [sentence(SHORT)]]);
       expect(shortRows(markup).map(badgesIn)).toEqual([['Locked', 'Hard'], ['Not known', 'Hard']]);
       expect(shortRows(markup).map(sentencesIn)).toEqual([[sentence(MISSING)], [sentence(NOT_KNOWN)]]);
     });
 
-    it('gives every row the same head, collapsed or in full: name, state, tier, buttons', () => {
+    it('gives every row the same head, whatever its state: name, state, tier, facts, buttons', () => {
       const head = (row) => row.match(/<div class="boss-head">.*?<\/div>/)[0].replace(/>[^<]+</g, '><');
       const markup = render({ list: listWith(fourRows()), setup: null });
       const heads = [...fullRows(markup), ...shortRows(markup)].map(head);
 
       // The same elements in the same order, whatever they say.
-      expect(new Set(heads.map((text) => text.replace(/badge-[a-z]+|data-boss="[^"]*"|data-url="[^"]*"/g, ''))).size).toBe(1);
-      expect(heads[0]).toMatch(/^<div class="boss-head"><span class="boss-name"><\/span><span class="badge badge-[a-z]+"><\/span><span class="badge badge-blue"><\/span><span class="boss-actions">/);
+      expect(new Set(heads.map((text) => text.replace(/badge-[a-z]+|(?:data-boss|data-url|id|title|aria-label)="[^"]*"/g, ''))).size).toBe(1);
+      expect(heads[0]).toMatch(/^<div class="boss-head"><span class="boss-name"><\/span><span class="badge badge-[a-z]+"><\/span><span class="badge badge-blue"><\/span><span class="boss-facts">.*<span class="boss-actions">/);
       // A boss the ladder does not list has no tier to show, in either kind of row.
       const offLadder = render({ list: listWith([bossRow('a', 'ready', { name: 'A', tier: null }), bossRow('b', 'locked', { name: 'B', tier: null })]), setup: null });
       expect([...fullRows(offLadder), ...shortRows(offLadder)].map(badgesIn)).toEqual([['Ready'], ['Locked']]);
@@ -500,22 +500,31 @@ describe('bosses view', () => {
       expect(fullRows(sample).length + shortRows(sample).length).toBe(71);
     });
 
-    it('a collapsed row says everything that stops the account and everything that is not known', () => {
-      // Kraken: the Slayer level is short and there is no task. One sentence would hide the other.
+    it('a row that is not ready says the reason of its state, and everything else behind its control', () => {
+      // Kraken: the Slayer level is short and there is no task.
       const level = reason('REQ_MISSING', { text: 'Slayer 87', have: 80 });
       const task = reason('REQ_MISSING', { text: 'a Slayer task for Cave kraken or Kraken' });
       const rows = [
         bossRow('kraken', 'locked', { name: 'Kraken', stateReason: level, blockers: [level, task], unknowns: [NOT_KNOWN], cautions: [SHORT], positives: [MET] }),
         bossRow('obor', 'unknown', { name: 'Obor', stateReason: NOT_KNOWN, unknowns: [NOT_KNOWN, NOT_FOUND] }),
       ];
-      const markup = render({ list: listWith(rows), setup: null });
-      const byName = Object.fromEntries(shortRows(markup).map((row) => [nameIn(row), sentencesIn(row)]));
+      const closed = render({ list: listWith(rows), setup: null });
+      const byName = (markup) => Object.fromEntries(shortRows(markup).map((row) => [nameIn(row), sentencesIn(row)]));
 
-      // The blockers first, then what is not known; no sentence twice.
-      expect(byName.Kraken).toEqual([sentence(level), sentence(task), sentence(NOT_KNOWN)]);
-      expect(byName.Obor).toEqual([sentence(NOT_KNOWN), sentence(NOT_FOUND)]);
-      // What speaks for the boss and what to mind stay on its own page.
-      expect(markup).not.toContain(sentence(SHORT));
+      // One line each: the reason of the state.
+      expect(byName(closed)).toEqual({ Kraken: [sentence(level)], Obor: [sentence(NOT_KNOWN)] });
+      expect(closed).not.toContain(sentence(task));
+      expect(closed).not.toContain(sentence(SHORT));
+      expect(count(closed, 'data-action="boss-more"')).toBe(2);
+      expect(count(closed, 'aria-expanded="false"')).toBe(2);
+
+      // Opened: the lines of the boss, then what stops the account, what is not known, what to
+      // mind and what speaks for the boss; no sentence twice. The other row stays as it was.
+      const open = render({ list: listWith(rows), setup: null }, moreOf('kraken'));
+      expect(byName(open).Kraken).toEqual([sentence(level), sentence(NO_KILLS), sentence(task), sentence(NOT_KNOWN), sentence(SHORT), sentence(MET)]);
+      expect(byName(open).Obor).toEqual([sentence(NOT_KNOWN)]);
+      expect(open).toContain('data-action="boss-more" data-boss="kraken" aria-expanded="true"');
+      expect(byName(render({ list: listWith(rows), setup: null }, moreOf('obor'))).Obor).toEqual([sentence(NOT_KNOWN), sentence(NO_KILLS), sentence(NOT_FOUND)]);
     });
 
     it('sorted by readiness, lists each state A to Z whatever order the main process sent', () => {
@@ -550,13 +559,16 @@ describe('bosses view', () => {
       expect(shortRows(markup).map(badgesIn)).toEqual([['Not known', 'Hard']]);
     });
 
-    it('a row shows its reasons as sentences', () => {
-      const [row] = fullRows(render({ list: listWith([bossRow('caution-boss', 'caution')]), setup: null }));
+    it('a row shows its reasons as sentences, with where each comes from said quietly', () => {
+      const [row] = fullRows(render({ list: listWith([bossRow('caution-boss', 'caution')]), setup: null }, moreOf('caution-boss')));
 
+      // In a list the source of a sentence is a mark that names it, not a tag.
       expect(row).toContain(
-        '<div class="reason reason-warn"><span class="reason-text">Slayer 80; the wiki&#39;s ladder recommends 87.</span><span class="reason-tag">Your account</span></div>',
+        '<div class="reason reason-quiet reason-warn"><span class="reason-text">Slayer 80; the wiki&#39;s ladder recommends 87.</span>' +
+          '<span class="reason-src reason-src-account" role="img" aria-label="Your account" title="Your account"></span></div>',
       );
       expect(row).toContain('<span class="reason-text">Met: Hitpoints 70.</span>');
+      expect(row).not.toContain('reason-tag');
     });
 
     it('a row in full shows positives, then cautions, then what is not known', () => {
@@ -564,9 +576,11 @@ describe('bosses view', () => {
       const gap = reason('GEAR_GAP', { variant: 'Melee' });
       const row = bossRow('caution-boss', 'caution', { cautions: [SHORT, gap], unknowns: [bankUnknown] });
 
-      const [markup] = fullRows(render({ list: listWith([row]), setup: null }));
+      const [markup] = fullRows(render({ list: listWith([row]), setup: null }, moreOf('caution-boss')));
 
-      expect(sentencesIn(markup)).toEqual([sentence(NO_KILLS), sentence(MET), sentence(SHORT), sentence(gap), sentence(bankUnknown)]);
+      // The reason of the state under the name; behind the control the lines of the boss, what
+      // speaks for it, what to mind (the reason of the state is not said twice), what is not known.
+      expect(sentencesIn(markup)).toEqual([sentence(SHORT), sentence(NO_KILLS), sentence(MET), sentence(gap), sentence(bankUnknown)]);
     });
 
     it('shows the kill count, the Combat Achievements and the guide rate of a row in full', () => {
@@ -576,8 +590,16 @@ describe('bosses view', () => {
         guide: { ...guide, reason: reason('GP_GUIDE', { gp: guide.gpPerHour, page: guide.page }) },
       });
 
-      const [markup] = fullRows(render({ list: listWith([row]), setup: null }));
+      const [closed] = fullRows(render({ list: listWith([row]), setup: null }));
+      const [markup] = fullRows(render({ list: listWith([row]), setup: null }, moreOf('ready-boss')));
 
+      // The first line holds the numbers, each naming its sentence under the pointer.
+      expect(closed).toContain('<span class="boss-fact boss-fact-kc" title="Kill count 310. Best time 1:15."><span class="boss-fact-label">KC</span>310</span>');
+      expect(closed).toContain(
+        '<span class="boss-fact boss-fact-gp" title="Wiki guide rate: 4.18M gp per hour with the guide&#39;s own setup."><span class="boss-fact-label">GP</span>4.18M/h</span>',
+      );
+      expect(sentencesIn(closed)).toEqual([]);
+      // Behind the control, the sentences.
       expect(sentencesIn(markup).slice(0, 3)).toEqual([
         'Kill count 310. Best time 1:15.',
         // Shown for a boss whose task lists are known, also while none is done.
@@ -591,7 +613,7 @@ describe('bosses view', () => {
     });
 
     it('says nothing of Combat Achievements or a guide the row does not have', () => {
-      const [markup] = fullRows(render({ list: listWith([bossRow('ready-boss', 'ready')]), setup: null }));
+      const [markup] = fullRows(render({ list: listWith([bossRow('ready-boss', 'ready')]), setup: null }, moreOf('ready-boss')));
 
       expect(markup).not.toContain('Combat Achievements');
       expect(markup).not.toContain('Wiki guide');
@@ -606,7 +628,7 @@ describe('bosses view', () => {
         positives: [MET, experience, progress],
       });
 
-      const [markup] = fullRows(render({ list: listWith([row]), setup: null }));
+      const [markup] = fullRows(render({ list: listWith([row]), setup: null }, moreOf('ready-boss')));
 
       expect(sentencesIn(markup)).toEqual([sentence(experience), sentence(progress), sentence(MET)]);
     });
@@ -619,7 +641,7 @@ describe('bosses view', () => {
         { skill: 'prayer', have: 70, recommended: 43, status: 'met', block: 1, alt: 0 },
       ];
 
-      const [markup] = fullRows(render({ list: listWith([bossRow('caution-boss', 'caution', { soft })]), setup: null }));
+      const [markup] = fullRows(render({ list: listWith([bossRow('caution-boss', 'caution', { soft })]), setup: null }, moreOf('caution-boss')));
 
       expect(markup).toContain(
         '<div class="boss-levels"><span class="boss-levels-title">Recommended levels (yours / recommended)</span>' +
@@ -633,11 +655,13 @@ describe('bosses view', () => {
       expect(markup).not.toContain('Ranged 0');
     });
 
-    it('shows no levels for a boss the ladder recommends none for, and none in a collapsed row', () => {
+    it('shows no levels for a boss the ladder recommends none for, and none in a row that is not opened', () => {
       const soft = [{ skill: 'attack', have: 82, recommended: 85, status: 'short', block: 0, alt: 0 }];
-      const markup = render({ list: listWith([bossRow('ready-boss', 'ready'), bossRow('locked-boss', 'locked', { soft })]), setup: null });
+      const rows = [bossRow('ready-boss', 'ready'), bossRow('locked-boss', 'locked', { soft })];
 
-      expect(markup).not.toContain('Recommended levels');
+      expect(render({ list: listWith(rows), setup: null })).not.toContain('Recommended levels');
+      expect(render({ list: listWith(rows), setup: null }, moreOf('ready-boss'))).not.toContain('Recommended levels');
+      expect(render({ list: listWith(rows), setup: null }, moreOf('locked-boss'))).toContain('Recommended levels');
     });
 
     it('every row opens its boss: with "Setup" where the wiki has a gear table, else with "Details"', () => {
@@ -658,7 +682,8 @@ describe('bosses view', () => {
       // page for say "Setup" on it.
       const list = bossList();
       const sample = render({ list, setup: null });
-      expect(attributes(sample, 'data-boss').toSorted()).toEqual(list.rows.map((row) => row.key).toSorted());
+      const opened = [...sample.matchAll(/data-action="open-boss" data-boss="([^"]*)"/g)].map((match) => match[1]);
+      expect(opened.toSorted()).toEqual(list.rows.map((row) => row.key).toSorted());
       expect(list.rows.filter((row) => row.hasSetup)).toHaveLength(11);
       expect(count(sample, '>Setup</button>')).toBe(11);
       expect(count(sample, '>Details</button>')).toBe(list.rows.length - 11);
@@ -1607,7 +1632,7 @@ describe('bosses view', () => {
     const collapsed = bossRow('hostile-too', 'locked', { name: HOSTILE, wikiPage: HOSTILE, stateReason: reason('REQ_MISSING', { text: HOSTILE }) });
     const list = listWith([row, collapsed], { missing: [HOSTILE] });
 
-    const markups = [render({ list, setup: null }), render({ list, setup: null }, { open: 'hostile' })];
+    const markups = [render({ list, setup: null }), render({ list, setup: null }, { open: 'hostile' }), render({ list, setup: null }, moreOf('hostile', 'hostile-too'))];
 
     for (const markup of markups) {
       expect(markup).not.toContain(HOSTILE);

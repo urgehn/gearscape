@@ -1,0 +1,104 @@
+/* The compact rows of the boss list (components/bossRow.js). The first line of every row has
+   the same columns, so the eye runs down the list as down a table: the name, the state, the
+   ladder tier, the facts (kill count, gear with the weapon's picture, the guide's rate) and the
+   buttons. A row that is not ready says the reason of its state on a second line; the rest is
+   behind the "more" control. The rules are scoped to the list, so they go over the rows'
+   own rules in bosses.css and theme.css without depending on the order the sheets load in. */
+
+.boss-list .boss-row {
+  gap: 2px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.boss-list .boss-head {
+  display: grid;
+  grid-template-columns: minmax(170px, 280px) 92px 112px minmax(290px, 1fr) 172px;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 32px;
+}
+
+/* Each part has its column, also where a row has no tier or no facts. */
+.boss-list .boss-head > .boss-name { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
+.boss-list .boss-head > .badge { grid-column: 2; justify-self: start; }
+.boss-list .boss-head > .badge-blue { grid-column: 3; }
+.boss-list .boss-head > .boss-facts { grid-column: 4; }
+.boss-list .boss-head > .boss-actions {
+  grid-column: 5;
+  justify-content: flex-end;
+}
+
+/* The facts: the kill count, the gear and the rate, each in its own column. */
+.boss-facts {
+  display: grid;
+  grid-template-columns: 74px 120px 84px;
+  align-items: center;
+  column-gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.boss-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.boss-fact-kc { grid-column: 1; }
+.boss-fact-gear { grid-column: 2; }
+.boss-fact-gp { grid-column: 3; }
+
+.boss-fact-label {
+  font-size: var(--text-min);
+  letter-spacing: var(--label-tracking);
+  color: var(--text-muted);
+}
+
+/* The weapon stands in the line without making it taller. */
+.boss-fact-gear .item-icon,
+.boss-fact-gear .item-initials { margin: -4px -2px; }
+
+/* The control that shows what is behind a row: a chevron, down while it is closed. */
+.boss-more-btn {
+  justify-content: center;
+  width: 30px;
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.boss-more-sign {
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.boss-more-btn[aria-expanded="true"] .boss-more-sign { transform: translateY(2px) rotate(225deg); }
+
+/* The reason of the state, under the name, quiet. */
+.boss-why .reason { font-size: 12px; }
+
+/* What is behind the control. */
+.boss-more {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-faint);
+}
+
+/* A narrow window keeps the parts of the first line together and lets them wrap. */
+@media (max-width: 1200px) {
+  .boss-list .boss-head {
+    grid-template-columns: minmax(150px, 1fr) 92px 112px 172px;
+    row-gap: 2px;
+  }
+
+  .boss-list .boss-head > .boss-facts { grid-column: 1 / 4; grid-row: 2; }
+  .boss-list .boss-head > .boss-actions { grid-column: 4; grid-row: 1; }
+}

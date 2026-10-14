@@ -14,7 +14,8 @@ import { reason } from '../../shared/setup/reasons.js';
 import { SKILLS } from '../../shared/skills.js';
 import { emptyState } from '../components/emptyState.js';
 import { freshnessChip } from '../components/freshnessChip.js';
-import { reasonLine, reasonList } from '../components/reasonLine.js';
+import { compactRow } from '../components/bossRow.js';
+import { quietReasonLine, quietReasonList, reasonLine, reasonList } from '../components/reasonLine.js';
 import { SETUP_MODES, setupPanel, wikiPageUrl } from '../components/setupPanel.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
@@ -111,6 +112,13 @@ export function panelState(state) {
   };
 }
 
+// Whether what is behind the "more" control of a row of the list is shown. The view state keeps
+// the rows that are open as a map by boss key; it lives for the session and belongs to no account.
+function moreOpen(state, key) {
+  const { more } = state;
+  return isRecord(more) && isText(key) && Object.hasOwn(more, key) && more[key] === true;
+}
+
 // A state that is none of the four is not known.
 function stateBadge(state) {
   const [, label, className] = STATES.find(([known]) => known === state) ?? STATES.find(([known]) => known === 'unknown');
@@ -156,12 +164,13 @@ function caReason(ca) {
 }
 
 // The lines about the boss itself: the kill count, the Combat Achievements done there, and the
-// rate of the wiki's money making guide with the way to that guide.
-function bossLines(row, now) {
+// rate of the wiki's money making guide with the way to that guide. line: how a sentence is
+// drawn (reasonLine on the page of the boss, quietReasonLine in the list).
+function bossLines(row, now, line = reasonLine) {
   const guide = isRecord(row.guide) ? row.guide : null;
-  const rate = guide === null ? '' : reasonLine(guide.reason, now);
+  const rate = guide === null ? '' : line(guide.reason, now);
   const url = guide === null ? null : wikiPageUrl(guide.page);
-  return html`<div class="boss-lines">${reasonLine(row.experience?.reason, now)}${reasonLine(caReason(row.experience?.ca), now)}${
+  return html`<div class="boss-lines">${line(row.experience?.reason, now)}${line(caReason(row.experience?.ca), now)}${
     rate === ''
       ? ''
       : html`<div class="boss-guide">${rate}${
@@ -196,29 +205,46 @@ function levels(soft) {
   )}</div>`;
 }
 
-function rowHead(row, tier) {
-  return html`<div class="boss-head"><span class="boss-name">${row.name}</span>${stateBadge(row.state)}${tier}<span class="boss-actions">${
-    // Every row opens its boss: the four lists in full are read there, and the setup where
-    // the wiki has a gear table.
-    html`<button type="button" class="btn btn-sm" data-action="open-boss" data-boss="${row.key}">${row.hasSetup === true ? 'Setup' : 'Details'}</button>`
-  }${wikiButton(row.wikiPage)}</span></div>`;
+// The badges of a row: its state, and its tier where the ladder lists the boss.
+const rowBadges = (row) => html`${stateBadge(row.state)}${tierBadge(row.tier)}`;
+
+// The buttons of a row. Every row opens its boss: the four lists in full are read there, and
+// the setup where the wiki has a gear table.
+const rowActions = (row) =>
+  html`<button type="button" class="btn btn-sm" data-action="open-boss" data-boss="${row.key}">${row.hasSetup === true ? 'Setup' : 'Details'}</button>${wikiButton(row.wikiPage)}`;
+
+// What is behind the "more" control of a row: the kill count, the Combat Achievements and the
+// guide's rate, every reason of the four lists, and the recommended levels. A row that is ready
+// or needs care puts what speaks for the boss first; any other what stops the account, then
+// what is not known, as the line under its name does. Each sentence once: what the line under
+// the name says already is not said again.
+function rowMore(row, now) {
+  const said = row.state === 'ready' ? [] : [row.stateReason].filter(isRecord);
+  const fresh = (reasons) => listOf(reasons).filter(isRecord).filter((entry) => {
+    if (said.some((other) => sameReason(other, entry))) return false;
+    said.push(entry);
+    return true;
+  });
+  const order = FULL_STATES.includes(row.state)
+    ? [positivesOf(row), row.cautions, row.unknowns, row.blockers]
+    : [row.blockers, row.unknowns, row.cautions, positivesOf(row)];
+  return html`${bossLines(row, now, quietReasonLine)}${order.map((reasons) => quietReasonList(fresh(reasons), now))}${levels(row.soft)}`;
 }
 
-// A row that is ready or needs care, in full: what speaks for the boss, what to mind and what
-// is not known, and the recommended levels.
-function fullRow(row, now) {
-  return html`<section class="boss-row boss-row-full">${rowHead(row, tierBadge(row.tier))}${bossLines(row, now)}${reasonList(positivesOf(row), now)}${
-    reasonList(row.cautions, now)
-  }${reasonList(row.unknowns, now)}${levels(row.soft)}</section>`;
-}
-
-// A row that is locked or not known, collapsed to what led to its state: everything that
-// stops the account and everything that is not known, each sentence once. One reason alone
-// would hide the others ("Missing: Slayer 87" in front of "Missing: a Slayer task").
-function shortRow(row, now) {
-  const said = [row.stateReason, ...listOf(row.blockers), ...listOf(row.unknowns)].filter(isRecord);
-  const lines = said.filter((entry, i) => said.findIndex((other) => sameReason(other, entry)) === i);
-  return html`<section class="boss-row">${rowHead(row, tierBadge(row.tier))}${lines.map((entry) => reasonLine(entry, now))}</section>`;
+// One row of the list, compact (components/bossRow.js). A row that is ready or needs care keeps
+// the surface of a card, so those rows stand out of the list. A state that is none of the four
+// is not known.
+function listRow(row, state) {
+  const open = moreOpen(state, row.key);
+  return compactRow(row, {
+    now: state.now,
+    open,
+    full: FULL_STATES.includes(row.state),
+    ready: row.state === 'ready',
+    badges: rowBadges(row),
+    actions: rowActions(row),
+    body: open ? rowMore(row, state.now) : '',
+  });
 }
 
 // What the list shows in place of rows when the search and the filters leave none. A search
@@ -247,9 +273,7 @@ function bossRows(list, state, sort) {
       : groupRows(shown, sort).map(
           (group) =>
             // The class is that of the heading "Not yet", which was the only one for a while.
-            html`${group.heading === null ? '' : html`<h3 class="boss-not-yet">${group.heading}</h3>`}${group.rows.map((row) =>
-              FULL_STATES.includes(row.state) ? fullRow(row, state.now) : shortRow(row, state.now),
-            )}`,
+            html`${group.heading === null ? '' : html`<h3 class="boss-not-yet">${group.heading}</h3>`}${group.rows.map((row) => listRow(row, state))}`,
         )
   }`;
 }
@@ -406,7 +430,7 @@ const view = {
 
   // state: { now, accountId?, open?: bossKey, onTask?: { [bossKey]: true }, expanded?,
   //          inventoryTab?, filter?: { state, tier, noKills }, query?: string,
-  //          setupDetails?: boolean }
+  //          setupDetails?: boolean, more?: { [bossKey]: true } }
   // An `open` that names no row of the list is treated as not set. `query` is what stands in
   // the search box; the view is rendered with it, so the box keeps its text when the list is
   // loaded again behind it. A `sort` the data does not carry is A to Z.
@@ -534,6 +558,17 @@ const view = {
     'setup-details'(ctx) {
       ctx.state.setupDetails = ctx.state.setupDetails !== true;
       return ctx.reload();
+    },
+
+    // Shows or hides what is behind the "more" control of a row. Only the list is written anew,
+    // where it stands (a row far down stays where it is), and the focus goes back to the control.
+    'boss-more'(ctx, dataset) {
+      const list = ctx.data?.list;
+      if (rowOf(list, dataset.boss) === null) return;
+      const { [dataset.boss]: open, ...others } = isRecord(ctx.state.more) ? ctx.state.more : {};
+      ctx.state.more = open === true ? others : { ...others, [dataset.boss]: true };
+      ctx.patch('#boss-list', bossRows(list, ctx.state, bossSortOf(ctx.data.sort)));
+      ctx.focus(`[id="boss-more-${dataset.boss}"]`);
     },
   },
 
