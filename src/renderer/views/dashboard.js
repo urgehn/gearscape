@@ -17,7 +17,12 @@ import { listNotices, openBossPatch } from './bosses.js';
 
 const NO_ACCOUNT_TEXT = 'Your account, its Slayer task and the bosses it is ready for are shown here once an account is detected or added.';
 const READY_TITLE = 'Ready bosses';
+// The line where no boss of the list is ready. "None is ready" is said only of a list whose
+// every row is known: a row that is not known may be ready (unknown is never turned into no).
 const NONE_READY = 'No boss is ready yet.';
+const READY_NOT_KNOWN = 'Which bosses are ready is not known yet.';
+const READY_WAITS_FOR_DATA = 'Which bosses are ready is not known yet: the wiki data has not arrived.';
+const someNotKnown = (count) => `No boss is known to be ready yet. For ${count === 1 ? '1 boss' : `${formatNumber(count)} bosses`} it is not known.`;
 const SLAYER_FAILED = 'The Slayer task could not be shown because of an error in GearScape. The rest of the page is not affected.';
 const LIST_FAILED = 'The ready bosses could not be shown because of an error in GearScape. The rest of the page is not affected.';
 
@@ -66,8 +71,18 @@ function readyRow(row, now) {
   }</button></span></div>${reasonLine(row.stateReason, now)}</section>`;
 }
 
+// What is said where no boss is ready: that none is, where every row is known; that it is not
+// known, where wiki data is missing or no row is known; else how many are not known.
+function noneReadyLine(list) {
+  const rows = listOf(list?.rows).filter(isRecord);
+  const unknown = rows.filter((row) => row.state === 'unknown').length;
+  if (listOf(list?.missing).length > 0) return READY_WAITS_FOR_DATA;
+  if (unknown === 0) return NONE_READY;
+  return unknown === rows.length ? READY_NOT_KNOWN : someNotKnown(unknown);
+}
+
 // The bosses the account is ready for, under the notice of the Bosses view where wiki data is
-// missing; the line that none is ready where none is.
+// missing; where none is ready, the line of noneReadyLine().
 function readyPart(data, accountId, now) {
   const head = html`<div class="card-header"><div class="card-title">${READY_TITLE}</div></div>`;
   if (data.listFailed === true) return html`<section class="card dash-ready">${head}<div class="note-box">${LIST_FAILED}</div></section>`;
@@ -75,7 +90,7 @@ function readyPart(data, accountId, now) {
   if (list === null) return '';
   const rows = readyRows(list);
   return html`<section class="card dash-ready">${head}${listNotices(list)}${
-    rows.length === 0 ? html`<div class="ready-none">${NONE_READY}</div>` : html`<div class="ready-bosses">${rows.map((row) => readyRow(row, now))}</div>`
+    rows.length === 0 ? html`<div class="ready-none">${noneReadyLine(list)}</div>` : html`<div class="ready-bosses">${rows.map((row) => readyRow(row, now))}</div>`
   }</section>`;
 }
 

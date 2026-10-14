@@ -225,7 +225,8 @@ describe('dashboard view', () => {
 
   it('dashboard: says so when no boss is ready, and when wiki data is missing', () => {
     const NONE = '<div class="ready-none">No boss is ready yet.</div>';
-    const notReady = mixedRows().filter((row) => row.state !== 'ready');
+    // Not ready, and known to be not ready: caution and locked.
+    const notReady = mixedRows().filter((row) => row.state !== 'ready' && row.state !== 'unknown');
 
     const none = cardOf(render(dashboardData({ list: listWith(notReady) })), 'Ready bosses');
     expect(none).toContain(NONE);
@@ -245,6 +246,26 @@ describe('dashboard view', () => {
     expect(missing.indexOf(notice)).toBeLessThan(missing.indexOf('<section class="boss-row">'));
     // And none while nothing is missing.
     expect(render(dashboardData())).not.toContain('note-box');
+  });
+
+  it('dashboard: does not call a list whose rows are not known one without a ready boss', () => {
+    const lineOf = (list) => /<div class="ready-none">(.*?)<\/div>/.exec(cardOf(render(dashboardData({ list })), 'Ready bosses'))?.[1] ?? null;
+    const unknown = (n) => Array.from({ length: n }, (_, i) => bossRow(`boss-${i}`, 'unknown', { name: `Boss ${i}` }));
+    const known = mixedRows().filter((row) => row.state === 'caution' || row.state === 'locked');
+
+    // A first start: the wiki data is still on its way, and every row is unknown.
+    expect(lineOf(listWith(unknown(71), { missing: ['gear-tables', 'monsters'] }))).toBe('Which bosses are ready is not known yet: the wiki data has not arrived.');
+    // Data missing and nothing to show at all: the same.
+    expect(lineOf(listWith([], { missing: ['gear-tables'] }))).toBe('Which bosses are ready is not known yet: the wiki data has not arrived.');
+    // Every row unknown for another reason (a bank that was never synced): no cause is named.
+    expect(lineOf(listWith(unknown(3)))).toBe('Which bosses are ready is not known yet.');
+    // Some rows unknown and none ready: how many are not known.
+    expect(lineOf(listWith([...known, ...unknown(1)]))).toBe('No boss is known to be ready yet. For 1 boss it is not known.');
+    expect(lineOf(listWith([...known, ...unknown(3)]))).toBe('No boss is known to be ready yet. For 3 bosses it is not known.');
+    // Every row known, none ready: the plain line.
+    expect(lineOf(listWith(known))).toBe('No boss is ready yet.');
+    // A ready boss is listed whatever the others are.
+    expect(lineOf(listWith([...mixedRows(), ...unknown(2)], { missing: ['monsters'] }))).toBeNull();
   });
 
   it('dashboard: the four Slayer states read as in the Slayer view', () => {
