@@ -194,13 +194,14 @@ describe('render', () => {
     expect(whip).not.toContain('needs charges or repair');
   });
 
-  it('tags an item with every place it is in that is not the bank', () => {
+  it('tags an item with the places it is in, and the bank only where it is also elsewhere', () => {
     const [scythe, whip, , helm] = cards(render(bankView()));
 
-    // The bank is where gear is: a tag for it said nothing, and drowned the others.
+    // The bank is where gear is: on an item that is only there a tag for it says nothing.
     expect(scythe).not.toContain('class="tag"');
-    expect(whip).toContain('<span class="tag">Worn</span>');
-    expect(whip).not.toContain('<span class="tag">Bank</span>');
+    // Two whips, one in the bank and one worn: "Worn" alone read as if both were worn.
+    expect(whip).toContain('<span class="gs-qty">× 2</span>');
+    expect(whip).toContain('<span class="tag">Bank</span><span class="tag">Worn</span>');
     expect(helm).toContain('<span class="tag">Inventory</span>');
     expect(cards(render(bankView({ slots: slots({ ring: [family({ locations: ['manual'] })] }) })))[0]).toContain(
       '<span class="tag">Added by hand</span>',
@@ -216,7 +217,7 @@ describe('render', () => {
     expect(hat).toContain('<span class="tag">Storage</span>');
     expect(hat).not.toContain('<span class="tag">Bank</span>');
     expect(whip).toContain('<span class="tag">Storage</span>');
-    expect(whip).not.toContain('<span class="tag">Bank</span>');
+    expect(whip).toContain('<span class="tag">Bank</span>');
   });
 
   it('has a search box that carries the filter typed so far', () => {

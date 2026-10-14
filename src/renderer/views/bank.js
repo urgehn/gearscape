@@ -99,9 +99,11 @@ function priceOf(item) {
   return html`<span class="gs-price" title="${formatNumber(item.price)} gp each">${formatGp(item.price)}${item.qty > 1 ? ' ea' : ''}</span>`;
 }
 
-// Where an item is, where that is not the bank: worn, in the inventory, in storage, added by hand.
-// The bank is where gear is, so a tag for it said nothing.
-const placesOf = (item) => item.locations.filter((location) => location !== 'bank');
+// Where an item is, where that is not the bank alone: worn, in the inventory, in storage, added by
+// hand. The bank is where gear is, so a tag for it says nothing on an item that is only there; on
+// one that is also elsewhere it says where the rest is: "× 2 · Bank · Worn", not "× 2 · Worn",
+// which read as if both were worn.
+const placesOf = (item) => (item.locations.length > 1 ? item.locations : item.locations.filter((location) => location !== 'bank'));
 
 function itemCard(item) {
   return html`<div class="gear-slot">
