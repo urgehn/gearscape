@@ -1165,9 +1165,11 @@ input[type="radio"]:disabled {
   line-height: 1.1;
 }
 
-.item-icon-none {
+.item-icon-none,
+.item-initials {
   border-color: var(--line-faint);
   border-radius: var(--radius-xs);
+  background: var(--surface-sunken);
 }
 
 /* === SETTINGS === */

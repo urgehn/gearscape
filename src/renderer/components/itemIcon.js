@@ -1,12 +1,17 @@
 // Item icon: the inventory sprite of an item, loaded straight from the OSRS
 // Wiki by the file name the equipment data gives for it.
+//
+// Behind the picture stands its stand-in: the item's initials in a quiet box of the same size.
+// It is hidden while the picture is there and takes its place when the wiki cannot deliver it
+// (renderer/index.js marks such a picture `is-missing`), so a slot never shows a broken image
+// and never a made-up one. An item the data names no file for gets the box at once.
 
 import { html } from '../html.js';
 
 const WIKI_IMAGES = 'https://oldschool.runescape.wiki/images/';
 
 // Inventory sprites are at most 36 by 32 pixels. A fixed box keeps the layout
-// still while the images arrive.
+// still while the images arrive; the sprite is drawn at its own size inside it.
 const WIDTH = 36;
 const HEIGHT = 32;
 
@@ -17,13 +22,27 @@ export function wikiImageUrl(image) {
   return WIKI_IMAGES + encodeURIComponent(image.replaceAll(' ', '_'));
 }
 
+// → the letters that stand for an item without a picture: the first letter or digit of each of
+// its first two words, in capitals ("Rune crossbow" → "RC", "Dharok's greataxe" → "DG"). What
+// stands in brackets is a version and is left out. '?' for a name that has no such letter.
+export function initialsOf(name) {
+  const words = String(name ?? '')
+    .replace(/\([^)]*\)/g, ' ')
+    .split(/[\s/_-]+/)
+    .map((word) => word.replace(/^[^\p{L}\p{N}]+/u, ''))
+    .filter((word) => word !== '');
+  const letters = words.slice(0, 2).map((word) => [...word][0].toUpperCase()).join('');
+  return letters === '' ? '?' : letters;
+}
+
 // family: anything with a `name` and an `image`, such as an OwnedFamily.
 export function itemIcon(family) {
   const name = family?.name ?? '';
   const image = family?.image;
+  const initials = initialsOf(name);
   if (typeof image !== 'string' || image === '') {
-    // No file name, no request: an empty box of the same size holds the place.
-    return html`<span class="item-icon item-icon-none" role="img" aria-label="${name}"></span>`;
+    // No file name, no request: the initials in a box of the same size hold the place.
+    return html`<span class="item-icon item-icon-none" role="img" aria-label="${name}">${initials}</span>`;
   }
-  return html`<img class="item-icon" src="${wikiImageUrl(image)}" alt="${name}" width="${WIDTH}" height="${HEIGHT}" loading="lazy">`;
+  return html`<img class="item-icon" src="${wikiImageUrl(image)}" alt="${name}" width="${WIDTH}" height="${HEIGHT}" loading="lazy"><span class="item-initials" aria-hidden="true">${initials}</span>`;
 }

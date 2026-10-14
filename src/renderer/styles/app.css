@@ -336,22 +336,46 @@ button, input, select { font: inherit; }
 .chip-old .chip-age { color: var(--orange-light); }
 
 /* === ITEM ICON === */
+/* A sprite is drawn at its own size, centred in its box: pixel art that is stretched by a
+   fraction blurs. One that is larger than the box is scaled down, on whole pixels. */
 .item-icon {
   display: block;
   width: 36px;
   height: 32px;
   flex-shrink: 0;
-  object-fit: contain;
+  object-fit: scale-down;
   image-rendering: pixelated;
 }
 
-.item-icon-none {
-  border: 1px dashed var(--border);
+/* The stand-in of a picture: the item's initials in a quiet box of the picture's size. It is
+   shown for an item without a file name, and for a picture the wiki could not deliver. */
+.item-icon-none,
+.item-initials {
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 32px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
   border-radius: 3px;
+  background: var(--bg-input);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  vertical-align: middle;
+  user-select: none;
 }
 
-/* An image the wiki could not deliver keeps its place and shows nothing. */
+.item-icon-none { display: flex; }
+.item-initials { display: none; }
+
+/* An image the wiki could not deliver keeps its place and shows nothing; an item icon gives
+   its place to its initials. */
 img.is-missing { visibility: hidden; }
+img.item-icon.is-missing { display: none; }
+img.item-icon.is-missing + .item-initials { display: inline-flex; }
 
 /* === SKILL GRID === */
 .skill-grid-full {

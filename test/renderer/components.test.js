@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyState } from '../../src/renderer/components/emptyState.js';
 import { ageText, freshnessChip, sourceLabel } from '../../src/renderer/components/freshnessChip.js';
-import { itemIcon, wikiImageUrl } from '../../src/renderer/components/itemIcon.js';
+import { initialsOf, itemIcon, wikiImageUrl } from '../../src/renderer/components/itemIcon.js';
 import { skillGrid } from '../../src/renderer/components/skillGrid.js';
 import { html, toString } from '../../src/renderer/html.js';
 import { SKILLS } from '../../src/shared/skills.js';
@@ -130,12 +130,14 @@ describe('wikiImageUrl', () => {
 });
 
 describe('itemIcon', () => {
-  it('is a lazily loaded wiki image of a fixed size, described by the item name', () => {
+  it('is a lazily loaded wiki image of a fixed size, described by the item name, with its initials behind it', () => {
     const icon = toString(itemIcon({ name: 'Abyssal whip', image: 'Abyssal whip.png' }));
 
     expect(icon).toBe(
       '<img class="item-icon" src="https://oldschool.runescape.wiki/images/Abyssal_whip.png" ' +
-        'alt="Abyssal whip" width="36" height="32" loading="lazy">',
+        'alt="Abyssal whip" width="36" height="32" loading="lazy">' +
+        // Hidden while the picture is there; it takes the place of one the wiki cannot deliver.
+        '<span class="item-initials" aria-hidden="true">AW</span>',
     );
   });
 
@@ -151,9 +153,11 @@ describe('itemIcon', () => {
 
     expect(icon).toContain('alt="&quot;&gt;&lt;img src=x onerror=alert(1)&gt;"');
     expect(icon).toContain('src="https://oldschool.runescape.wiki/images/%22%3E%3Cimg_src%3Dx_onerror%3Dalert(1)%3E"');
-    // Exactly the one tag this component writes.
-    expect(count(icon, '<')).toBe(1);
-    expect(count(icon, '>')).toBe(1);
+    // Exactly the two tags this component writes: the picture and its stand-in.
+    expect(count(icon, '<img')).toBe(1);
+    expect(count(icon, '<span class="item-initials" aria-hidden="true">')).toBe(1);
+    expect(count(icon, '<')).toBe(3);
+    expect(count(icon, '>')).toBe(3);
   });
 
   it.each([[null], [undefined], [''], [42]])(
@@ -161,12 +165,35 @@ describe('itemIcon', () => {
     (image) => {
       const icon = toString(itemIcon({ name: 'Mystery <item>', image }));
 
-      expect(icon).toBe('<span class="item-icon item-icon-none" role="img" aria-label="Mystery &lt;item&gt;"></span>');
+      // The initials stand in the box; the label names the item.
+      expect(icon).toBe('<span class="item-icon item-icon-none" role="img" aria-label="Mystery &lt;item&gt;">MI</span>');
     },
   );
 
   it('does not throw for a missing family', () => {
     expect(toString(itemIcon(null))).toContain('item-icon-none');
+  });
+});
+
+describe('initialsOf', () => {
+  it('takes the first letter of the first two words, in capitals', () => {
+    expect(initialsOf('Rune crossbow')).toBe('RC');
+    expect(initialsOf('Abyssal whip')).toBe('AW');
+    expect(initialsOf("Dharok's greataxe")).toBe('DG');
+    expect(initialsOf('Amulet of torture (or)')).toBe('AO');
+    expect(initialsOf('3rd age amulet')).toBe('3A');
+    expect(initialsOf('Bow')).toBe('B');
+  });
+
+  it('leaves out what stands in brackets and what is no letter or digit', () => {
+    expect(initialsOf('Salve amulet(ei)')).toBe('SA');
+    expect(initialsOf('Ruby dragon bolts (e)')).toBe('RD');
+    expect(initialsOf('"Fancy" boots')).toBe('FB');
+    expect(initialsOf('Toxic blowpipe/Dragon darts')).toBe('TB');
+  });
+
+  it.each([[''], [null], [undefined], ['(e)'], ['--']])('is a question mark for %j', (name) => {
+    expect(initialsOf(name)).toBe('?');
   });
 });
 

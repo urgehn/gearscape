@@ -370,7 +370,7 @@ describe('render when something is unknown', () => {
   it('shows an empty box instead of an icon for an item without an image', () => {
     const [card] = cards(render(bankView({ slots: slots({ weapon: [family({ image: null })] }) })));
 
-    expect(card).toContain('<span class="item-icon item-icon-none" role="img" aria-label="Abyssal whip"></span>');
+    expect(card).toContain('<span class="item-icon item-icon-none" role="img" aria-label="Abyssal whip">AW</span>');
     expect(card).not.toContain('<img');
   });
 });
