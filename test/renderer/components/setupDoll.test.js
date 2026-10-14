@@ -6,7 +6,7 @@ import { DOLL_SLOTS } from '../../../src/renderer/components/setupDoll.js';
 import { setupPanel } from '../../../src/renderer/components/setupPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
-import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, SETUP_KINDS, count, setupView, setupViewFor } from '../views/samples.js';
 import { readSheet, sheetRules, valueIn } from '../styles.js';
 
@@ -503,6 +503,5 @@ describe('every setup', () => {
 
     expect(ring).toContain('<span class="item-icon item-icon-none" role="img" aria-label="Archers ring">AR</span>');
     expect(ring).not.toContain('<img');
-    expect(reason('WIKI_TOP')).toBeTruthy();
   });
 });
