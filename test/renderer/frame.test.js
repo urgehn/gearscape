@@ -211,9 +211,9 @@ describe('navList', () => {
 
     expect(nav).toBe(`${label('You')}${entry('account', 'Account')}${entry('bank', 'Bank', true)}`);
     expect(toString(navFoot(VIEWS, 'bank'))).toBe(
-      `<button type="button" class="nav-foot-link" data-action="nav" data-view="settings" title="Settings" aria-label="Settings">${toString(navIcon('settings'))}</button>`,
+      `<button type="button" class="nav-link nav-foot-link" data-action="nav" data-view="settings" title="Settings">${toString(navIcon('settings'))}<span class="nav-text">Settings</span></button>`,
     );
-    expect(toString(navFoot(VIEWS, 'settings'))).toContain('class="nav-foot-link active" data-action="nav" data-view="settings" title="Settings" aria-label="Settings" aria-current="page"');
+    expect(toString(navFoot(VIEWS, 'settings'))).toContain('class="nav-link nav-foot-link active" data-action="nav" data-view="settings" title="Settings" aria-current="page"');
   });
 
   it('groups the views of the app: the Dashboard on top, then You, Combat and Progress, and leaves out what the app does not have', () => {
@@ -268,7 +268,7 @@ describe('pageTitle', () => {
     expect(toString(pageTitle(bosses))).toBe('<span class="crumb-here">Bosses</span>');
     expect(toString(pageTitle(null))).toBe('<span class="crumb-here">GearScape</span>');
     expect(toString(pageTitle(bosses, { label: 'Vorkath', back: 'close-boss' }))).toBe(
-      '<button type="button" class="crumb-back" data-action="close-boss" aria-label="Back to Bosses"><span class="crumb-chevron" aria-hidden="true"></span>Bosses</button>' +
+      '<button type="button" class="crumb-back" data-action="close-boss" aria-label="Back to Bosses">Bosses</button>' +
         '<span class="crumb-sep" aria-hidden="true">›</span><span class="crumb-here">Vorkath</span>',
     );
     // A crumb without a label or a way back is no crumb.

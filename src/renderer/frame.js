@@ -96,7 +96,7 @@ export function pageTitle(view, crumb = null) {
   const title = view?.title ?? 'GearScape';
   const open = isRecord(crumb) && typeof crumb.label === 'string' && crumb.label !== '' && typeof crumb.back === 'string' && crumb.back !== '';
   if (!open) return html`<span class="crumb-here">${title}</span>`;
-  return html`<button type="button" class="crumb-back" data-action="${crumb.back}" aria-label="Back to ${title}"><span class="crumb-chevron" aria-hidden="true"></span>${title}</button><span class="crumb-sep" aria-hidden="true">\u203a</span><span class="crumb-here">${crumb.label}</span>`;
+  return html`<button type="button" class="crumb-back" data-action="${crumb.back}" aria-label="Back to ${title}">${title}</button><span class="crumb-sep" aria-hidden="true">\u203a</span><span class="crumb-here">${crumb.label}</span>`;
 }
 
 // The groups of the navigation, by the ids of their views, in the order they stand in: the
@@ -163,16 +163,16 @@ export function navList(views, activeId) {
     )}`;
 }
 
-// The views pinned at the foot of the sidebar, next to the account chip: each an icon, with its
-// title under the pointer and to a screen reader.
+// The views pinned at the foot of the sidebar, just above the account chip: entries as those of
+// the list, which the mark of the active view does not slide to; the entry's own wash marks it.
 export function navFoot(views, activeId) {
   return html`${FOOT_VIEWS.map((id) => views.find((view) => view.id === id))
     .filter((view) => view !== undefined)
     .map((view) => {
       const active = view.id === activeId;
-      return html`<button type="button" class="nav-foot-link${active ? ' active' : ''}" data-action="nav" data-view="${view.id}" title="${view.title}" aria-label="${view.title}"${
+      return html`<button type="button" class="nav-link nav-foot-link${active ? ' active' : ''}" data-action="nav" data-view="${view.id}" title="${view.title}"${
         active ? html` aria-current="page"` : ''
-      }>${navIcon(view.id)}</button>`;
+      }>${navIcon(view.id)}<span class="nav-text">${view.title}</span></button>`;
     })}`;
 }
 

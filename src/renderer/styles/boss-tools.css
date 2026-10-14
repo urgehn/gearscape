@@ -80,6 +80,8 @@
   top: calc(100% + 6px);
   left: 0;
   z-index: 6;
+  width: max-content;
+  max-width: none;
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--line-strong);

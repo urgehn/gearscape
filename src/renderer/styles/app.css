@@ -147,46 +147,17 @@ button, input, select { font: inherit; }
   white-space: nowrap;
 }
 
-/* The foot of the sidebar: the account chip, and next to it the views pinned there (Settings). */
+/* The foot of the sidebar: the views pinned there (Settings), then the account chip. */
 .sidebar-foot {
   position: relative;
   display: flex;
-  align-items: center;
-}
-
-.sidebar-foot > #account-chip {
-  flex: 1;
-  min-width: 0;
+  flex-direction: column;
 }
 
 .nav-foot {
   display: flex;
-  padding: 0 10px 0 2px;
-}
-
-.nav-foot-link {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
-}
-
-.nav-foot-link:hover {
-  border-color: var(--line);
-  color: var(--accent-bright);
-}
-
-.nav-foot-link.active {
-  border-color: var(--accent-line);
-  background-color: var(--accent-soft);
-  color: var(--accent-bright);
+  flex-direction: column;
+  padding-bottom: 6px;
 }
 
 .nav-link {
@@ -317,8 +288,8 @@ button, input, select { font: inherit; }
   color: var(--text-white);
 }
 
-/* The way back from a part of a view (a boss) to the view: its title, behind a chevron, quiet,
-   then the part that is open. */
+/* The way back from a part of a view (a boss) to the view: its title, quiet, then the part that
+   is open. */
 .crumb-back {
   display: inline-flex;
   align-items: center;
@@ -333,14 +304,10 @@ button, input, select { font: inherit; }
   transition: color var(--dur-1) var(--ease-out);
 }
 
-.crumb-back:hover { color: var(--accent-bright); }
-
-.crumb-chevron {
-  width: 7px;
-  height: 7px;
-  border-bottom: 1.5px solid currentColor;
-  border-left: 1.5px solid currentColor;
-  transform: rotate(45deg);
+.crumb-back:hover {
+  color: var(--accent-bright);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .crumb-sep { color: var(--text-muted); }
@@ -610,16 +577,6 @@ img.item-icon.is-missing + .item-initials { display: inline-flex; }
     width: 20px;
     height: 1px;
     background: var(--border-light);
-  }
-
-  .sidebar-foot {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-
-  .nav-foot {
-    justify-content: center;
-    padding: 6px 0;
   }
 
   .sidebar-profile {
