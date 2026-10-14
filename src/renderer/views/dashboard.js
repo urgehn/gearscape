@@ -10,7 +10,7 @@ import '../styles/account.css';
 import '../styles/bosses.css';
 import '../styles/dashboard.css';
 import { formatNumber } from '../../shared/format.js';
-import { openButton } from '../components/bossRow.js';
+import { bossFacts, openButton } from '../components/bossRow.js';
 import { getConnected } from '../components/getConnected.js';
 import { quietReasonLine } from '../components/reasonLine.js';
 import { taskStrip } from '../components/taskCard.js';
@@ -59,12 +59,14 @@ function taskPart(data, accountId, now) {
 
 // One ready boss: RuneLite's icon of it on the small tile of the boss list (the wiki's picture
 // for a boss without one) and its name, which together open it in the Bosses view, its ladder
-// tier among the tags as the list has it, and the sentence of its state with the quiet mark of its
-// source, as a line of the list has it.
+// tier among the tags as the list has it, its kill count and how much of the gear the bank fills
+// (each with its sentence on a card, as in the list), and the sentence of its state with the quiet
+// mark of its source, as a line of the list has it.
 function readyRow(row, now) {
+  const { facts, cards } = bossFacts(row, now, ['kc', 'gear']);
   return html`<section class="boss-row"><div class="boss-head">${openButton(row, 'open-ready-boss')}<span class="boss-tags">${
     isText(row.tier) ? html`<span class="badge badge-blue">${row.tier}</span>` : ''
-  }</span></div>${quietReasonLine(row.stateReason, now)}</section>`;
+  }</span>${facts}</div>${quietReasonLine(row.stateReason, now)}${cards}</section>`;
 }
 
 // What is said where no boss is ready: that none is, where every row is known; that it is not

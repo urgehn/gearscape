@@ -9,14 +9,17 @@
   gap: 8px;
 }
 
-/* A row's first line: the button of the portrait and the name, and the tags right after it. The
-   sentence of the state starts where the name does, past the portrait and the gap of the button. */
+/* A row's first line: the button of the portrait and the name, the tags right after it, and at
+   its end the kill count and the gear, in the columns of the boss list. The sentence of the state
+   starts where the name does, past the portrait and the gap of the button. */
 .ready-bosses .boss-head {
   display: grid;
-  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 12px;
 }
+
+.ready-bosses .boss-facts { grid-template-columns: 74px 120px; }
 
 .ready-bosses .boss-name { min-width: 0; overflow-wrap: anywhere; }
 .ready-bosses .boss-tags { display: flex; flex-wrap: wrap; gap: 3px 4px; }

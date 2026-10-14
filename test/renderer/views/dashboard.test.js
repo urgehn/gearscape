@@ -256,9 +256,11 @@ describe('dashboard view', () => {
     expect(rows[0]).toContain(openButton('zulrah'));
     expect(rows[1]).toContain(openButton('giant-mole'));
     expect(rows[2]).toContain(openButton('bryophyta'));
-    // The small tile of the boss list and the name, as one button, and the tier among the tags.
+    // The small tile of the boss list and the name, as one button, the tier among the tags, and the
+    // kill count as the list shows it: a dash for one that is not known, with no card.
     expect(rows[0].startsWith(
-      `<div class="boss-head">${openButton('zulrah')}${toString(bossPortrait(mixedRows()[0]))}<span class="boss-name">Zulrah</span></button><span class="boss-tags"><span class="badge badge-blue">Elite</span></span></div>`,
+      `<div class="boss-head">${openButton('zulrah')}${toString(bossPortrait(mixedRows()[0]))}<span class="boss-name">Zulrah</span></button><span class="boss-tags"><span class="badge badge-blue">Elite</span></span>` +
+        '<span class="boss-facts"><span class="boss-fact boss-fact-kc"><span class="boss-fact-label">KC</span>—</span></span></div>',
     )).toBe(true);
     expect(rows[2]).toContain('<span class="boss-name">Bryophyta</span></button><span class="boss-tags"></span>');
     expect(count(markup, 'data-action="open-ready-boss"')).toBe(3);
@@ -269,6 +271,23 @@ describe('dashboard view', () => {
     // The sample list in the order it came in, its first six.
     const list = bossList();
     expect(readyRows(render(dashboardData({ list }))).map(nameIn)).toEqual(list.rows.filter((row) => row.state === 'ready').slice(0, 6).map((row) => escapeHtml(row.name)));
+  });
+
+  it('dashboard: a ready boss shows its kill count and how much of the gear the bank fills, each with its sentence on a card', () => {
+    const row = bossRow('vorkath', 'ready', {
+      name: 'Vorkath',
+      experience: { kc: 310, pb: null, ca: null, reason: reason('EXPERIENCE', { kc: 310 }) },
+      gear: { filled: 8, listed: 11, weapon: { name: 'Dragon hunter crossbow', image: 'Dragon hunter crossbow.png' } },
+      positives: [reason('GEAR_OK', { filled: 8, listed: 11, weapon: 'Dragon hunter crossbow', row: 1 })],
+    });
+    const [drawn] = readyRows(cardOf(render(dashboardData({ list: listWith([row]) })), 'Ready bosses'));
+    const head = drawn.slice(0, drawn.indexOf('</div>'));
+
+    expect(head).toContain('<span class="boss-fact boss-fact-kc" data-tip="tip-boss-vorkath-kc" aria-describedby="tip-boss-vorkath-kc"><span class="boss-fact-label">KC</span>310</span>');
+    expect(head).toContain('<span class="boss-fact-label">Gear</span>8/11</span>');
+    expect(head).not.toContain('boss-fact-gp');
+    expect(drawn).toContain('<div class="tip" id="tip-boss-vorkath-kc"');
+    expect(drawn).toContain('<div class="tip" id="tip-boss-vorkath-gear"');
   });
 
   it("dashboard: a ready boss shows RuneLite's icon of it on the tile of the boss list", () => {
