@@ -2267,6 +2267,8 @@ Each prints "slayer runs: 485", "slayer runs by tier T4: 0", "slayer runs by tie
 
 ### Task 13 — The Slayer view
 
+**Look and motion (added after the plan was written).** Since commit `bbed8ac` the renderer has a theme and motion layer: `src/renderer/styles/theme.css`, `src/renderer/styles/motion.css`, `src/renderer/motion.js`, and the boss list's search and sort. Tasks 13 and 14 build their views to fit it: read `docs/superpowers/specs/2026-10-13-gearscape-look-and-motion.md` sections 2, 4 and 6 first, use its tokens instead of new colours, join new lists, grids and cards to the look and the enter motion the way section 6 describes, and declare no animation or transition of a layout property (`test/renderer/motion.test.js` checks this). The Dashboard's ready bosses follow the order the main process sends, as section 7 records.
+
 **Files**
 - Create: `src/renderer/views/slayer.js`, `src/renderer/components/taskCard.js`, `src/renderer/styles/slayer.css`
 - Modify: `src/renderer/components/setupPanel.js`, `src/renderer/views/index.js`, `src/renderer/styles/setup.css`
