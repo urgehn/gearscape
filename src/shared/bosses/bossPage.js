@@ -9,6 +9,7 @@
 
 import { SKILL_KEYS } from '../skills.js';
 import { headingPathAt, plainText, stripInert, topLevel } from '../setup/wikitext.js';
+import { wayText } from '../travel/sections.js';
 import { wikiTables } from './wikiTable.js';
 
 const DIARY_TIERS = ['easy', 'medium', 'hard', 'elite'];
@@ -272,6 +273,37 @@ function combine(lines) {
 }
 
 const isRequirements = (header) => plainText(header).toLowerCase() === 'requirements';
+// The column that says where a boss is fought: "Location", or "Minigame" for a minigame boss.
+const isLocation = (header) => ['location', 'minigame'].includes(plainText(header).toLowerCase());
+const LABEL_MAX = 120;
+
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Whether a name stands in a text as a whole name, without regard to case.
+const namedIn = (text, name) => new RegExp(`(?<![\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}])`, 'iu').test(text);
+
+// The places of a Location or Minigame cell (Getting there, D13): one per line, where a line
+// without a link is a remark of the line above it ("[[Varrock Sewers]]<br/>(Optionally
+// instanced)"). A line's page is its first link that is no picture, its label what the line
+// shows without footnotes and icons; `for` lists the bosses of the row (as `names` holds them)
+// that the line names in parentheses, and is null for a line of every boss of the row.
+function locationsIn(cell, rowNames) {
+  const lines = [];
+  for (const pieces of linesOf(cell)) {
+    const shown = pieces.filter((piece) => !isNote(piece));
+    const source = shown.map((piece) => piece.source).join('');
+    if (wayText(source) === '') continue;
+    const link = shown.find(isLink);
+    if (link === undefined && lines.length > 0) lines.at(-1).source += ` ${source}`;
+    else lines.push({ source, link });
+  }
+  return lines.map(({ source, link }) => {
+    const label = wayText(source, LABEL_MAX);
+    const page = link ? plainText(link.target.split('#')[0]) || null : null;
+    const remarks = [...label.matchAll(/\(([^()]*)\)/g)].map((match) => match[1]).join(' ');
+    const named = rowNames.filter((name) => namedIn(remarks, name));
+    return { page, label, for: named.length > 0 ? named : null };
+  });
+}
 // The namespace a picture is linked in: "File:" or its old name "Image:".
 const FILE_NAMESPACE = /^(?:file|image)\s*:\s*/i;
 
@@ -301,7 +333,9 @@ function imageIn(cell) {
 // first-time item as { t: 'any', of: [{ t: 'kc', boss: '$self', n: 1 }, item] }. A combat level
 // comes as { t: 'combat', level }, unless its footnote waives it. image: the wiki file of the
 // row's picture, the first where the cell shows several (the two Royal Titans); null where the
-// row shows none, or the table has no column for one.
+// row shows none, or the table has no column for one. locations: the places of the row's
+// Location or Minigame cell, [{ page: string|null, label, for: [string]|null }] (Getting there,
+// plan 5.4); [] in a table with neither column.
 export function parseBossPage(wikitext) {
   const text = stripInert(wikitext);
   const waivers = waiverNames(text);
@@ -309,14 +343,17 @@ export function parseBossPage(wikitext) {
     const section = headingPathAt(text, table.start).join(' > ');
     const column = table.headers.findIndex(isRequirements);
     const imageColumn = imageColumnOf(table.headers);
+    const locationColumn = table.headers.findIndex(isLocation);
     return table.rows.map((cells) => {
       const lines = column < 0 ? [] : linesIn(cells[column] ?? '', waivers);
+      const rowNames = namesIn(cells[0] ?? '');
       return {
-        names: namesIn(cells[0] ?? ''),
+        names: rowNames,
         section,
         lines: lines.map((line) => line.text),
         hard: combine(lines.filter((line) => line.asks)),
         image: imageColumn < 0 ? null : imageIn(cells[imageColumn] ?? ''),
+        locations: locationColumn < 0 ? [] : locationsIn(cells[locationColumn] ?? '', rowNames),
       };
     });
   });

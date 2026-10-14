@@ -1129,7 +1129,7 @@ describe('validateBossKeys', () => {
     expect(override({ t: 'skill', skill: 'slaying', level: 87 })).toEqual(said('a skill requirement names a skill and a level of 1 to 99'));
     expect(override({ t: 'skill', skill: 'slayer', level: 100 })).toHaveLength(1);
     expect(override({ t: 'combat', level: 2 })).toEqual(said('a combat requirement has a level of 3 to 126'));
-    expect(override({ t: 'quest', quest: 'Regicide', state: 'done' })).toEqual(said('a quest requirement names its quest, started or completed'));
+    expect(override({ t: 'quest', quest: 'Regicide', state: 'done' })).toEqual(said('a quest requirement names its quest, started, partial or completed'));
     expect(override({ t: 'quest', quest: '' })).toHaveLength(1);
     expect(override({ t: 'diary', area: 'Desert', tier: 'Hard' })).toEqual(said('a diary requirement names an area and the tier easy, medium, hard or elite'));
     // The catalogue takes an override as it is, so an item needs its ids.
@@ -1145,7 +1145,25 @@ describe('validateBossKeys', () => {
     expect(override({ t: 'gp', amount: -5 })).toEqual(said('a gp requirement has an amount above 0'));
     expect(override({ t: 'qp', points: 1.5 })).toEqual(said('a quest-point requirement has a whole number of points'));
     expect(override({ t: 'ca', tier: '' })).toEqual(said('a Combat Achievement requirement names a tier'));
-    expect(override({ t: 'unlock' })).toEqual(said('an unlock requirement has an id'));
+    expect(override({ t: 'unlock' })).toEqual(said('an unlock requirement has an id, and words where it has them'));
+  });
+
+  it('validate: a partial quest and an unlock with text are well formed', () => {
+    const override = (...reqs) => kraken({ hardOverride: reqs });
+    const said = (problem) => [`row "kraken": hardOverride: ${problem}`];
+
+    expect(override(
+      { t: 'quest', quest: 'Fairytale II - Cure a Queen', state: 'partial' },
+      { t: 'unlock', id: 'travel:drakans-medallion:slepe', text: "the Slepe teleport of Drakan's medallion" },
+      { t: 'unlock', id: 'travel:mountain-guide' },
+    )).toEqual([]);
+    expect(override({ t: 'quest', quest: 'Fairytale II - Cure a Queen', state: 'partially' }))
+      .toEqual(said('a quest requirement names its quest, started, partial or completed'));
+    // The words of an unlock, where it has them, are a text a sentence can name it by.
+    expect(override({ t: 'unlock', id: 'travel:mountain-guide', text: ' ' }))
+      .toEqual(said('an unlock requirement has an id, and words where it has them'));
+    expect(override({ t: 'unlock', id: 'travel:mountain-guide', text: 7 })).toHaveLength(1);
+    expect(override({ t: 'unlock', text: 'the Mountain Guide' })).toEqual(said('an unlock requirement has an id, and words where it has them'));
   });
 
   it('skips a reference its list does not hold unless the lists are complete', () => {

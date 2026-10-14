@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ownedCounts, poolComplete } from '../../../src/shared/items/owned.js';
-import { describeReq, evaluateReq, findDiary, findQuestState, sameQuest } from '../../../src/shared/requirements/evaluate.js';
+import { describeReq, evaluateReq, findDiary, findQuestState, partialMarkId, sameQuest } from '../../../src/shared/requirements/evaluate.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { SKILL_KEYS, xpForLevel } from '../../../src/shared/skills.js';
 
@@ -110,6 +110,49 @@ describe('evaluateReq', () => {
     expect(statusOf(quest('Monkey Madness II', 'started'), subject)).toBe('met');
     expect(statusOf(quest('Song of the Elves', 'completed'), subject)).toBe('unmet');
     expect(statusOf(quest('Song of the Elves', 'started'), subject)).toBe('unmet');
+  });
+
+  it('a partial quest is met when finished and unmet when not started; in progress or not known it is unknown, and met with its mark', () => {
+    const name = 'Fairytale II - Cure a Queen';
+    const req = { t: 'quest', quest: name, state: 'partial' };
+    const marked = { unlocks: { 'travel:partial:fairytale-ii-cure-a-queen': true } };
+    const withState = (state, manual = {}) => account({ quests: { [name]: state, 'Dragon Slayer II': 'FINISHED' } }, manual);
+
+    expect(partialMarkId(name)).toBe('travel:partial:fairytale-ii-cure-a-queen');
+    expect(evaluate(req, withState('FINISHED'))).toEqual({ status: 'met', missing: [], have: null, xpGap: null });
+    expect(evaluate(req, withState('NOT_STARTED'))).toEqual({ status: 'unmet', missing: [req], have: null, xpGap: null });
+    // How far a quest in progress has come is not synced: the mark of "I have this" answers it.
+    expect(evaluate(req, withState('IN_PROGRESS'))).toEqual({ status: 'unknown', missing: [req], have: null, xpGap: null });
+    expect(statusOf(req, withState('IN_PROGRESS', marked))).toBe('met');
+    // A quest the section does not list, and an account without the section.
+    expect(statusOf(req, account({ quests: { 'Dragon Slayer II': 'FINISHED' } }))).toBe('unknown');
+    expect(statusOf(req, account({ quests: { 'Dragon Slayer II': 'FINISHED' } }, marked))).toBe('met');
+    expect(statusOf(req, account())).toBe('unknown');
+    expect(statusOf(req, account({}, marked))).toBe('met');
+    // The quest by the short name the wiki may write.
+    expect(statusOf({ ...req, quest: 'Fairytale II' }, account({ quests: { [name]: 'FINISHED' } }))).toBe('met');
+  });
+
+  it('a mark does not make a quest that is not started met', () => {
+    const name = 'Fairytale II - Cure a Queen';
+    const req = { t: 'quest', quest: name, state: 'partial' };
+    const mark = (value) => ({ unlocks: { [partialMarkId(name)]: value } });
+
+    expect(statusOf(req, account({ quests: { [name]: 'NOT_STARTED' } }, mark(true)))).toBe('unmet');
+    // Only true is a mark; nothing stores false, and anything else is no answer.
+    expect(statusOf(req, account({ quests: { [name]: 'IN_PROGRESS' } }, mark(false)))).toBe('unknown');
+    expect(statusOf(req, account({ quests: { [name]: 'IN_PROGRESS' } }, mark('yes')))).toBe('unknown');
+    // The mark of one quest says nothing of another.
+    expect(statusOf({ ...req, quest: 'Twilight\'s Promise' }, account({}, mark(true)))).toBe('unknown');
+  });
+
+  it('an unlock with text is answered by its id, as before', () => {
+    const req = { t: 'unlock', id: 'travel:drakans-medallion:slepe', text: "the Slepe teleport of Drakan's medallion" };
+
+    expect(statusOf(req, account())).toBe('unknown');
+    expect(statusOf(req, account({}, { unlocks: { 'travel:drakans-medallion:slepe': true } }))).toBe('met');
+    // The words are no key.
+    expect(statusOf(req, account({}, { unlocks: { [req.text]: true } }))).toBe('unknown');
   });
 
   it('a quest requirement without a state asks for the finished quest', () => {
@@ -506,6 +549,7 @@ describe('describeReq', () => {
     [{ t: 'quest', quest: 'Dragon Slayer II', state: 'completed' }, 'Dragon Slayer II'],
     [{ t: 'quest', quest: 'Dragon Slayer II' }, 'Dragon Slayer II'],
     [{ t: 'quest', quest: 'Priest in Peril', state: 'started' }, 'Priest in Peril (started)'],
+    [{ t: 'quest', quest: 'Fairytale II - Cure a Queen', state: 'partial' }, 'Fairytale II - Cure a Queen (partial completion)'],
     [{ t: 'diary', area: 'Kourend & Kebos', tier: 'elite' }, 'Elite Kourend & Kebos Diary'],
     [{ t: 'diary', area: 'Western Provinces Diary', tier: 'Hard' }, 'Hard Western Provinces Diary'],
     [{ t: 'ca', tier: 'Elite' }, 'Elite Combat Achievements'],
@@ -516,6 +560,9 @@ describe('describeReq', () => {
     [{ t: 'gp', amount: 1250000 }, '1.25M gp'],
     [{ t: 'gp', amount: 500 }, '500 gp'],
     [{ t: 'unlock', id: 'Boss tasks unlocked' }, 'Boss tasks unlocked'],
+    // An unlock with text is named by its text.
+    [{ t: 'unlock', id: 'travel:ring-of-shadows:stranglewood', text: 'the Stranglewood teleport of the ring of shadows' }, 'the Stranglewood teleport of the ring of shadows'],
+    [{ t: 'unlock', id: 'travel:mountain-guide', text: ' ' }, 'travel:mountain-guide'],
     [{ t: 'slayerTask', monsters: ['Cerberus'] }, 'a Slayer task for Cerberus'],
     [{ t: 'slayerTask', monsters: ['Kraken', 'Cave kraken'] }, 'a Slayer task for Kraken or Cave kraken'],
     [{ t: 'manual', text: 'Access to the Kalphite Lair' }, 'Access to the Kalphite Lair'],

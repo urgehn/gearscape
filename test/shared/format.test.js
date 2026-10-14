@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { formatNumber, formatGp, formatAge, formatDuration, formatSeconds, formatDay } from '../../src/shared/format.js';
+import { formatNumber, formatGp, formatAge, formatDuration, formatSeconds, formatDay, slugOf } from '../../src/shared/format.js';
 
 const DASH = '\u2014';
 
@@ -222,4 +222,31 @@ describe('formatDay', () => {
       expect(formatDay(value)).toBe(DASH);
     },
   );
+});
+
+describe('slugOf', () => {
+  it('is the text in lower case with every run of characters that are no letter or digit one hyphen', () => {
+    expect(slugOf('Barrows')).toBe('barrows');
+    expect(slugOf('Fairytale II - Cure a Queen')).toBe('fairytale-ii-cure-a-queen');
+    // Apostrophes, brackets, slashes and dashes of any kind are no letters.
+    expect(slugOf("Wilderness (Level 31-35), near Vet'ion")).toBe('wilderness-level-31-35-near-vet-ion');
+    expect(slugOf('Corsair Cove Dungeon / Myths’ Guild – #2')).toBe('corsair-cove-dungeon-myths-guild-2');
+    // A letter with an accent is the letter.
+    expect(slugOf('Ouraniá Altar')).toBe('ourania-altar');
+  });
+
+  it('has no hyphen at either end and is at most 80 characters, unless told otherwise', () => {
+    expect(slugOf('  --The Stranglewood!  ')).toBe('the-stranglewood');
+    const long = slugOf('a'.repeat(79) + ' b c');
+    // 79 letters, then a hyphen at the 80th place, which is cut off.
+    expect(long).toBe('a'.repeat(79));
+    expect(slugOf('x'.repeat(200))).toHaveLength(80);
+    expect(slugOf('Slepe teleport', 5)).toBe('slepe');
+  });
+
+  it('gives an empty text for anything that has no letter or digit', () => {
+    expect(slugOf('– / ?')).toBe('');
+    expect(slugOf(null)).toBe('');
+    expect(slugOf(42)).toBe('');
+  });
 });

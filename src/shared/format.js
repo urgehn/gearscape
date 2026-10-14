@@ -1,5 +1,5 @@
-// Display formatting for numbers, GP amounts, data ages, kill times and days.
-// A value the app does not know is shown as a dash, never as 0.
+// Display formatting for numbers, GP amounts, data ages, kill times and days, and the slug a
+// name is kept under. A value the app does not know is shown as a dash, never as 0.
 
 const UNKNOWN = '\u2014'; // em dash
 
@@ -88,6 +88,19 @@ export function formatSeconds(seconds) {
   const whole = Math.floor(tenths / 10);
   const fraction = tenths % 10;
   return `${Math.floor(whole / 60)}:${twoDigits(whole % 60)}${fraction ? `.${fraction}` : ''}`;
+}
+
+const SLUG_MAX = 80;
+
+// A name as the key it is kept under (Getting there, D12): lower case, an accented letter as its
+// letter, every run of characters that are no letter a to z or digit one '-', no '-' at either
+// end, at most `max` characters. "Wilderness (Level 31-35), near Vet'ion" →
+// "wilderness-level-31-35-near-vet-ion". '' for a text without a letter or a digit, and for
+// anything that is no text.
+export function slugOf(text, max = SLUG_MAX) {
+  if (typeof text !== 'string') return '';
+  const slug = text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return slug.replace(/^-+/, '').slice(0, max).replace(/-+$/, '');
 }
 
 // The UTC day of an epoch-millisecond time as YYYY-MM-DD.

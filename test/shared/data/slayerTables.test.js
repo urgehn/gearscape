@@ -650,7 +650,7 @@ describe('required items', () => {
 
     const goggles = (when) => withRow(6, { ways: [{ kind: 'head', anyOf: [{ item: 'Slayer helmet', when }, { item: 'Reinforced goggles' }] }] });
     expect(checkRequired(goggles({ t: 'quest', quest: 'A Porcine of Interest' }))).toEqual([
-      'row 6: the head way: "Slayer helmet": when: a quest requirement names its quest, started or completed',
+      'row 6: the head way: "Slayer helmet": when: a quest requirement names its quest, started, partial or completed',
     ]);
     // A quest the wiki does not list could never be finished.
     const unlisted = { t: 'quest', quest: 'A Bovine of Interest', state: 'completed' };

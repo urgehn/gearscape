@@ -79,15 +79,19 @@ export function loadSaved(root) {
   // Whether a file is there that exists only once someone has fetched it (3a plan, question Q1).
   const isSaved = (file) => existsSync(path.join(root, file));
 
-  const pages = byTitle([0, 1, 2, 3].flatMap((n) => wikiPages(`${REVIEW}/recpages_${n}.json`)));
+  const gearAnswers = [0, 1, 2, 3].map((n) => json(`${REVIEW}/recpages_${n}.json`));
+  const pages = byTitle(gearAnswers.flatMap(pagesOf));
 
   const [itemSetPage] = wikiPages('plan-2a/data/itemsets_0.json');
   if (!itemSetPage) throw new Error(`saved data: ${path.join(root, 'plan-2a/data/itemsets_0.json')} holds no page`);
 
-  // The four answers of stage 3a, whole. The cutter of the Slayer fixtures writes its files in
-  // the shape they were fetched in, so they are handed on as they are, under `fetched`.
+  // The four answers of stage 3a and those of the gear-table pages, whole. The cutters of the
+  // Slayer and the travel fixtures write their files in the shape they were fetched in, so they
+  // are handed on as they are, under `fetched`.
   const taskListFile = `${STAGE_3A}/slayertask_pages.json`;
   const fetched = {
+    // The four answers of the gear-table pages of stage 2a (`pages` holds the same pages).
+    gearPages: gearAnswers,
     // The wiki's list of all pages under "Slayer task/".
     taskList: json(taskListFile),
     taskPages: [0, 1].map((n) => json(`${STAGE_3A}/stpages_${n}.json`)),

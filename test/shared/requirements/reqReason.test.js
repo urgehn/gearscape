@@ -1,0 +1,92 @@
+// One requirement as its status and its sentence (Getting there, D20): the mapping the boss list
+// made in readiness.js (hardOf), moved so that Getting there says a requirement in the same
+// words. Accounts are invented, with the fixture banks.
+import { describe, expect, it } from 'vitest';
+import { buildReadiness } from '../../../src/shared/bosses/readiness.js';
+import { reqReason } from '../../../src/shared/requirements/reqReason.js';
+import { reqContext } from '../../../src/shared/setup/context.js';
+import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { xpForLevel } from '../../../src/shared/skills.js';
+import { accountWith, bank, contextFor, entry, readinessCall } from '../setup/data.js';
+
+const HAMMER = 2347;
+const ROPE = 954;
+const WHIP = 4151;
+
+const levels = (given) => Object.fromEntries(Object.entries(given).map(([skill, level]) => [skill, { level, xp: xpForLevel(level), rank: null }]));
+const skill = (name, level) => ({ t: 'skill', skill: name, level });
+const quest = (name, state = 'completed') => ({ t: 'quest', quest: name, state });
+const item = (id, name) => ({ t: 'item', anyOf: [id], names: [name] });
+
+// The context the boss list evaluates by, for Vorkath's page and an account.
+const ctxOf = (account) => reqContext(contextFor(account), readinessCall(entry('vorkath'), account));
+const said = (req, account) => reqReason(req, ctxOf(account));
+
+// Everything is known: skills, quests, a bank of one whip, an empty inventory and nothing worn.
+const KNOWN = accountWith({
+  skills: levels({ slayer: 50, agility: 50, magic: 90 }),
+  quests: { 'Dragon Slayer II': 'FINISHED', 'Fairytale II - Cure a Queen': 'IN_PROGRESS', 'Song of the Elves': 'NOT_STARTED' },
+  diaries: { Wilderness: { easy: true, medium: true, hard: false, elite: false } },
+  bank: [{ id: WHIP, qty: 1 }],
+  inventory: [],
+  equipment: [],
+});
+// The bank alone: what is not found there may be in the inventory the app cannot see.
+const BANK_ONLY = accountWith({ skills: levels({ slayer: 50 }), bank: [{ id: WHIP, qty: 1 }] });
+
+describe('reqReason', () => {
+  it('gives what hardOf gave', () => {
+    const cases = [
+      // A level: met, short with the level the account has, and not known.
+      [skill('magic', 90), KNOWN, 'met', reason('REQ_MET', { text: 'Magic 90' })],
+      [skill('slayer', 99), KNOWN, 'unmet', reason('REQ_MISSING', { text: 'Slayer 99', have: 50 })],
+      [skill('slayer', 99), accountWith({ bank: bank('mid') }), 'unknown', reason('REQ_UNKNOWN', { text: 'Slayer 99' })],
+      // A quest and a diary: "Missing" without a level.
+      [quest('Dragon Slayer II'), KNOWN, 'met', reason('REQ_MET', { text: 'Dragon Slayer II' })],
+      [quest('Song of the Elves'), KNOWN, 'unmet', reason('REQ_MISSING', { text: 'Song of the Elves' })],
+      [quest('Sins of the Father'), KNOWN, 'unknown', reason('REQ_UNKNOWN', { text: 'Sins of the Father' })],
+      [{ t: 'diary', area: 'Wilderness', tier: 'hard' }, KNOWN, 'unmet', reason('REQ_MISSING', { text: 'Hard Wilderness Diary' })],
+      // An item, coins, and items only: not found, and only when everything is known.
+      [item(WHIP, 'Abyssal whip'), BANK_ONLY, 'met', reason('REQ_MET', { text: 'Abyssal whip' })],
+      [item(HAMMER, 'Hammer'), KNOWN, 'unmet', reason('REQ_NOT_FOUND', { text: 'Hammer' })],
+      [item(HAMMER, 'Hammer'), BANK_ONLY, 'unknown', reason('REQ_UNKNOWN', { text: 'Hammer' })],
+      [{ t: 'gp', amount: 100000000 }, KNOWN, 'unmet', reason('REQ_NOT_FOUND', { text: '100M gp' })],
+      [{ t: 'all', of: [item(HAMMER, 'Hammer'), item(ROPE, 'Rope')] }, KNOWN, 'unmet', reason('REQ_NOT_FOUND', { text: 'Hammer and Rope' })],
+      // A choice of an item and something else is "Missing": a level is no item.
+      [{ t: 'any', of: [item(HAMMER, 'Hammer'), skill('agility', 99)] }, KNOWN, 'unmet', reason('REQ_MISSING', { text: 'Hammer or Agility 99' })],
+      // The forms of Getting there are said by the same mapping.
+      [quest('Fairytale II - Cure a Queen', 'partial'), KNOWN, 'unknown', reason('REQ_UNKNOWN', { text: 'Fairytale II - Cure a Queen (partial completion)' })],
+      [{ t: 'unlock', id: 'travel:mountain-guide', text: 'the Mountain Guide' }, KNOWN, 'unknown', reason('REQ_UNKNOWN', { text: 'the Mountain Guide' })],
+    ];
+
+    for (const [req, account, status, expected] of cases) {
+      const answer = said(req, account);
+      expect(answer.status, JSON.stringify(req)).toBe(status);
+      expect(answer.reason, JSON.stringify(req)).toEqual(expected);
+    }
+
+    // The boss list says each of them in the same words: its rows are made with reqReason.
+    const boss = entry('vorkath');
+    for (const account of [KNOWN, BANK_ONLY]) {
+      const hard = cases.filter(([, of]) => of === account).map(([req]) => req);
+      const row = buildReadiness({ ...boss, hard }, contextFor(account), readinessCall(boss, account), null);
+      expect(row.hard).toEqual(hard.map((req) => {
+        const { status, reason: sentence } = said(req, account);
+        return { req, status, reason: sentence };
+      }));
+    }
+  });
+
+  it('gives the level the account has and what is missing, as the evaluator does', () => {
+    expect(said(skill('slayer', 99), KNOWN)).toEqual({
+      status: 'unmet',
+      have: 50,
+      missing: [skill('slayer', 99)],
+      reason: reason('REQ_MISSING', { text: 'Slayer 99', have: 50 }),
+    });
+    expect(said(skill('magic', 90), KNOWN)).toEqual({ status: 'met', have: 90, missing: [], reason: reason('REQ_MET', { text: 'Magic 90' }) });
+    const both = { t: 'all', of: [quest('Song of the Elves'), item(HAMMER, 'Hammer')] };
+    expect(said(both, BANK_ONLY)).toMatchObject({ status: 'unknown', have: null, missing: both.of });
+    expect(reasonSentence(said(item(HAMMER, 'Hammer'), KNOWN).reason)).toBe('Hammer: not found in your synced bank.');
+  });
+});

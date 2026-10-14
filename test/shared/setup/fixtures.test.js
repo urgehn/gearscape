@@ -719,8 +719,10 @@ describe('saved.mjs', () => {
       // File order, without comment lines and empty lines; a name is everything behind the first "=".
       expect(saved.exporterTaskNames).toEqual(['The Maggot King', 'Boss', 'Name = with a sign']);
       expect(saved.slayerPluginSource).toBe('class SlayerPlugin {}\n');
-      // The four answers as they were fetched, for the cutter that writes fixtures in that shape.
+      // The four answers as they were fetched, and those of the gear pages, for the cutters that
+      // write fixtures in that shape.
       expect(saved.fetched).toEqual({
+        gearPages: [0, 1, 2, 3].map((n) => SAVED_FILES[`review-opus2-b41c/data/recpages_${n}.json`]),
         taskList: SAVED_FILES['stage-3a/data/slayertask_pages.json'],
         taskPages: [SAVED_FILES['stage-3a/data/stpages_0.json'], SAVED_FILES['stage-3a/data/stpages_1.json']],
         sourcePages: SAVED_FILES['stage-3a/data/docs_0.json'],

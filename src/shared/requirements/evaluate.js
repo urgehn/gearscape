@@ -6,7 +6,7 @@
 
 import { sectionValue } from '../account.js';
 import { combatLevel } from '../combat.js';
-import { formatGp } from '../format.js';
+import { formatGp, slugOf } from '../format.js';
 import { COINS, PLATINUM_TOKEN } from '../items/owned.js';
 import { SKILLS, xpForLevel } from '../skills.js';
 
@@ -98,8 +98,25 @@ function evaluateCombat(req, account) {
   return leaf(req, level >= req.level ? 'met' : 'unmet', level);
 }
 
+// The id under which "I have this" marks a quest as far enough for a partial completion
+// (Getting there, D10): 'travel:partial:' and the slug of the quest's name.
+export function partialMarkId(quest) {
+  return `travel:partial:${slugOf(quest)}`;
+}
+
+// A partial completion: the finished quest is met and one not started is unmet. How far a quest
+// in progress has come is not synced, so then, and for a quest the data does not name, the
+// user's mark answers; without it the answer is not known. A mark never outweighs a quest the
+// sync says is not started.
+function evaluatePartial(req, account, state) {
+  if (state === 'FINISHED') return leaf(req, 'met');
+  if (state === 'NOT_STARTED') return leaf(req, 'unmet');
+  return leaf(req, entry(account?.manual?.unlocks, partialMarkId(req.quest)) === true ? 'met' : 'unknown');
+}
+
 function evaluateQuest(req, account) {
   const state = findQuestState(account, req.quest);
+  if (req.state === 'partial') return evaluatePartial(req, account, state);
   if (state === null) return leaf(req, 'unknown');
   // Without a state the finished quest is meant, as in a wiki note that only names a quest.
   const wanted = req.state === 'started' ? 'IN_PROGRESS' : 'FINISHED';
@@ -200,6 +217,12 @@ function itemText(req) {
   return joined(listOf(req.anyOf).map((id) => `item ${id}`), ' or ', 'an item');
 }
 
+function questText(req) {
+  if (req.state === 'started') return `${req.quest} (started)`;
+  if (req.state === 'partial') return `${req.quest} (partial completion)`;
+  return String(req.quest);
+}
+
 function slayerTaskText(req) {
   const monsters = listOf(req.monsters).filter(isName);
   return monsters.length > 0 ? `a Slayer task for ${monsters.join(' or ')}` : 'a Slayer task';
@@ -210,13 +233,14 @@ function textOf(req) {
     case 'skill': return `${SKILL_NAMES.get(req.skill) ?? capital(String(req.skill))} ${req.level}`;
     case 'combat': return `Combat level ${req.level}`;
     case 'qp': return req.points === 1 ? '1 quest point' : `${req.points} quest points`;
-    case 'quest': return req.state === 'started' ? `${req.quest} (started)` : String(req.quest);
+    case 'quest': return questText(req);
     case 'diary': return `${capital(String(req.tier))} ${String(req.area).replace(/\s+diary$/i, '')} Diary`;
     case 'ca': return `${req.tier} Combat Achievements`;
     case 'kc': return req.n === 1 ? '1 kill' : `${req.n} kills`;
     case 'item': return itemText(req);
     case 'gp': return `${formatGp(req.amount)} gp`;
-    case 'unlock': return String(req.id);
+    // An unlock of Getting there carries the words a sentence names it by.
+    case 'unlock': return isName(req.text) ? req.text : String(req.id);
     case 'slayerTask': return slayerTaskText(req);
     case 'manual': return String(req.text);
     case 'all': return joined(listOf(req.of).map(describeReq), ' and ', 'nothing');

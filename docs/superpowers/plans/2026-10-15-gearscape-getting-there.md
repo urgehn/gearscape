@@ -362,10 +362,13 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 ```js
 // transportSection(wikitext) → { heading: string, body: string } | null
 //   The first heading of level 2 or 3 whose plain text is one of TRAVEL_HEADINGS (without case) or begins with
-//   'Getting to '; body runs to the next heading of the same or a higher level. On stripInert(wikitext).
+//   'Getting to ' or 'Travel to ' (as built: Scabarites' level-3 "Travel to Sophanem" begins with neither of the
+//   first); body runs to the next heading of the same or a higher level. On stripInert(wikitext).
 // parseWays(body, { quests }) → { lead: [ParsedWay], ways: [ParsedWay], notes: [string] }
 //   lead: the paragraphs before the first bullet, and every paragraph of a section without bullets, each read as a way;
-//   ways: the bullets with their sub-bullets and steps; notes: the wayText of each paragraph after the last bullet (D2).
+//   ways: the bullets with their sub-bullets and steps; notes: the wayText of each paragraph after the last bullet (D2),
+//   and (as built) of a paragraph that stands between two lists (Krystilia, Aviansie): it speaks of the ways, and is
+//   none of them. A paragraph or a bullet that shows no words (a map template alone) is none.
 //   resolveRoute (5.5) makes the intro and the final list of lead and ways. quests: the saved quest names, for a
 //   condition that names a quest without a link (D4); without them only links are read.
 //   Nothing is cut here: the steps of D3 are made by resolveRoute from the resolved methods.
@@ -375,27 +378,36 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //             condition: Req|'unread'|null,   D4: the opening clause as a requirement; 'unread' when it is in a form
 //                                       of D4 that names anything but one requirement; null when there is none
 //             parts: [Part] }           the bullet (or the lead paragraph), then each sub-bullet and step, in order
-// Part { kind: 'way'|'alt'|'step',      the bullet or paragraph / a sub-bullet ("**") / a numbered step ("*#", "##")
+// Part { kind: 'way'|'alt'|'step',      the bullet or paragraph / a sub-bullet ("**") / a numbered step ("*#", "##";
+//                                       as built also ":#", which Aviansie writes)
 //        refs: [Ref],                   every link and fairy ring code of the part, in order
 //        joins: [string],               joins[i]: the plain text between refs[i] and refs[i + 1], lower case (D3)
 //        words: string }                the part's plain text, lower case, for destinations (D11)
 // Ref { kind: 'link', target, label } | { kind: 'code', code }   code: the fairy ring code in capitals
 //   Links to File:, Image:, Category: and other namespaces are not refs.
-// wayText(wikitext) → string
+// wayText(wikitext, max = 800) → string   (as built: notes and labels take a smaller max)
 //
-// parseLocationTables(wikitext, { monsterPages: [title] }) → [PlaceRow], in page order
+// parseLocationTables(wikitext, { monsterPages: [title], quests: [string] }) → [PlaceRow], in page order
+//   A table counts when a heading of 2.1 stands anywhere in its heading path and its first header is "Location" (as
+//   built: "or" would take the three "Location | Safespot" tables under "Safespots"). quests: as accessOf's.
 // PlaceRow { page: string|null, label: string, heading: string|null, monsters: [title]|null,
 //            facts: { amount: string|null, multicombat: boolean|null, cannon: boolean|null, safespot: boolean|null },
 //            access: Req|null, notes: [string] }    D14 to D16; notes: the access-like lines accessOf does not read
-// parseLocLines(wikitext) → [{ page: string|null, label: string, levels: string|null, members: boolean|null }]
-// accessOf(cellWikitext) → { req: Req|null, notes: [string] }    D15; each note as wayText, at most 300 characters
+//   heading: the innermost heading the table stands under, null when that is a heading of 2.1. A row whose location
+//   cell shows nothing is none.
+// parseLocLines(wikitext) → [{ name: string|null, page: string|null, label: string, levels: string|null, members: boolean|null }]
+//   name (as built): the LocLine's own name parameter, the monster it lists.
+// accessOf(cellWikitext, { quests } = {}) → { req: Req|null, notes: [string] }    D15; each note as wayText, at most 300
+//   characters. quests (as built): the saved quest names; with them a quest of a form must be one of them, and a line
+//   that links one is access-like (D15); without them a link is taken as written and that test is not made.
 // placeKey({ page, label }) → string       a slug (D12, slugOf of format.js): the page in lower case, every run of
 //                                          characters that are no letter or digit one '-', no '-' at either end, at
 //                                          most 80 characters; without a page, 'label-' and the label's slug
 //
 // parseBossPage() rows (2a) gain  locations: [{ page: string|null, label: string, for: [string]|null }]
 //   from the column headed "Location" or "Minigame"; [] in a table with neither. for: the names of the row's bosses the
-//   line's parenthesis names, null for a line of every boss of the row.
+//   line's parenthesis names, null for a line of every boss of the row. A line without a link is a remark of the line
+//   above it ("[[Varrock Sewers]]<br/>(Optionally instanced)" is one place); label at most 120 characters.
 //
 // reqReason(req, reqCtx) → { status: 'met'|'unmet'|'unknown', have, missing: [Req], reason: Reason }
 //   REQ_MET / REQ_NOT_FOUND (an item or coins, isLookedFor) / REQ_MISSING (with have) / REQ_UNKNOWN, as hardOf did.
@@ -568,17 +580,18 @@ In the test lists **early**, **mid**, **late** and **edge** are the four banks o
 - Create: `src/shared/travel/sections.js`, `src/shared/travel/places.js`, `src/shared/requirements/reqReason.js`, `scripts/fixtures/cut-travel-fixtures.mjs`, `test/fixtures/travel/*`, `test/shared/travel/data.js`
 - Modify: `src/shared/bosses/bossPage.js`, `src/shared/requirements/evaluate.js`, `src/shared/bosses/readiness.js`, `src/shared/data/validate.js` (`reqProblem`: `partial`, `unlock.text`), `src/shared/format.js` (`slugOf`)
 - Test: `test/shared/travel/sections.test.js`, `test/shared/travel/places.test.js`, `test/shared/travel/fixtures.test.js`, `test/shared/requirements/reqReason.test.js`, `test/shared/requirements/evaluate.test.js`, `test/shared/bosses/bossPage.test.js`, `test/shared/bosses/readiness.test.js`, `test/shared/data/curated.test.js`
+- As built: `scripts/data/saved.mjs` hands on the four answers of the gear pages whole (`fetched.gearPages`), for the cutter, and `test/shared/setup/fixtures.test.js` says so; the test of `reqProblem` stands beside the other `hardOverride` checks in `test/shared/data/bossKeys.test.js` (no validator of `curated.test.js` reads a requirement through `reqProblem`), and its new wording is brought into `slayerTables.test.js`; `slugOf` is tested in `test/shared/format.test.js`. `readiness.test.js` is unchanged (R20).
 
 **Interfaces**
 - Consumes: `wikiTables` (bosses/wikiTable.js), `topLevel`, `findTemplates`, `plainText`, `stripInert`, `headingPathAt` (setup/wikitext.js), `evaluateReq`, `describeReq`.
 - Produces: 5.4.
 
 **Behaviour**
-1. **The fixtures.** `cut-travel-fixtures.mjs --saved <dir> [--out <dir>]` writes `test/fixtures/travel/` deterministically (a second run changes no byte): `strategy-pages.json`, a MediaWiki answer in the fetched shape with these pages whole: Barrows/Strategies (14 bullets, "**", the ways by BKR and by Kharyrll), King Black Dragon/Strategies (numbered steps, "Games necklace and Wilderness Obelisk"), Callisto/Strategies, Corporeal Beast/Strategies (prose), Abyssal Sire/Strategies (prose with a code), Cerberus/Strategies (prose, no method in the first paragraph), Chaos Elemental/Strategies (an opening condition), Demonic gorilla/Strategies, Kalphite Queen/Strategies, Zalcano/Strategies (a table, a `LocLine`, a house tablet with a scroll of redirection), Vardorvis/Strategies (the ring of shadows, chains by "From there", closing paragraphs), Sarachnis/Strategies (a slash, a player-grown spirit tree), Phosani's Nightmare/Strategies (Slepe), Royal Titans/Strategies (the spirit tree at Port Sarim), Slayer task/Drakes, Slayer task/Dark beast (`LocLine`s); `task-pages.json`, the same shape, with Slayer task/Hellhounds (rows without a link, notes with "Requires 76 [[Sailing]]"), Slayer task/Basilisks (access by quest, pin titles), Slayer task/Elves (`rowspan`), Slayer task/Lizardmen (headings per monster), Slayer task/Kalphites, Slayer task/Pyrefiends (the Smoke Dungeon's "Must have started [[Desert Treasure I]]"); and `README.md` (what each file is, from which saved file, that nothing in it is account data). The task pages of `test/fixtures/slayer/task-pages.json` (Blue dragons among them, with its dusty key note), the six golden pages with a section and `test/fixtures/setup/boss.wiki.txt` are used as they are. `test/shared/travel/data.js` loads them as `{ title, revid, timestamp, content }`, frozen.
+1. **The fixtures.** `cut-travel-fixtures.mjs --saved <dir> [--out <dir>]` writes `test/fixtures/travel/` deterministically (a second run changes no byte): `strategy-pages.json`, a MediaWiki answer in the fetched shape with these pages whole: Barrows/Strategies (14 bullets, "**", the ways by BKR and by Kharyrll), King Black Dragon/Strategies (numbered steps, "Games necklace and Wilderness Obelisk"), Callisto/Strategies, Corporeal Beast/Strategies (prose), Abyssal Sire/Strategies (prose with a code), Cerberus/Strategies (prose, no method in the first paragraph), Chaos Elemental/Strategies (an opening condition), Demonic gorilla/Strategies, Kalphite Queen/Strategies, Zalcano/Strategies (a table, a `LocLine`, a house tablet with a scroll of redirection), Vardorvis/Strategies (the ring of shadows, chains by "From there", closing paragraphs), Sarachnis/Strategies (a slash, a player-grown spirit tree), Phosani's Nightmare/Strategies (Slepe), Royal Titans/Strategies (the spirit tree at Port Sarim), Slayer task/Drakes, Slayer task/Dark beast (`LocLine`s); `task-pages.json`, the same shape, with Slayer task/Hellhounds (rows whose location cell begins with words, notes with "Requires 76 [[Sailing]]"), Slayer task/Elves (`rowspan`), Slayer task/Lizardmen (headings per monster), Slayer task/Kalphites, Slayer task/Pyrefiends (the Smoke Dungeon's "Must have started [[Desert Treasure I]]"); and `README.md` (what each file is, from which saved file, that nothing in it is account data). The task pages of `test/fixtures/slayer/task-pages.json` (Blue dragons among them, with its dusty key note, and Basilisks, with its access by quest and pin titles: as built it is read there and not copied), the six golden pages with a section and `test/fixtures/setup/boss.wiki.txt` are used as they are. `test/shared/travel/data.js` loads them as `{ title, revid, timestamp, content }`, frozen.
 2. **`transportSection` and `parseWays`** as 5.4 and D1, D2, D4, D24. First every `[[File:…]]` and `[[Image:…]]` is taken out whole, also one whose caption runs over several lines and holds bullets of its own (Barrows writes four bullets into the caption of its map), and every table (`{|` … `|}`). Then: a way is a line that begins with `*` or `#`; a line that begins with `**` (and not `*#`) is a sub-bullet of the way above (a part `alt`); `*#` and `##` lines are numbered steps of the way above (parts `step`); a line that is no bullet and follows a bullet without a blank line between belongs to the part above (Barrows' "'''Note:''' …"). The paragraphs before the first bullet, and every paragraph of a section without bullets, are the section's `lead`, each read as a way; which of them is the intro is decided in task 5 with the table (`resolveRoute`, 5.5), since only the table knows whether a paragraph names a method. The paragraphs after the last bullet, after a blank line, are the section's `notes`. Each part keeps its refs in order (a link's label for the text and its target for resolution), the plain text between each two (`joins`) and its own plain text (`words`); nothing is cut here (D3 is task 5's). The opening condition (D4) is read from the first part: its clause up to the first comma, in the four forms of D4, a quest by its link or by a name of `options.quests`, a diary as its area and tier, a skill as its level; in a form of D4 but not one requirement, it is `'unread'`.
 3. **`wayText`** as D24: `{{Fairycode|X}}` → X in capitals, `{{SCP|Skill|N…}}` → "N Skill", every other template, `[[File:…]]`, `<ref>…</ref>` and `<gallery>…</gallery>` dropped; then `plainText`; at most 800 characters, cut at the last space before the limit, with "…".
 4. **The Boss page.** `parseBossPage` rows gain `locations` (5.4, D13): the column whose header's plain text is "Location" or "Minigame"; the cell is cut at `<br>` into lines; a line's page is its first link that is no file, its label `plainText` without footnotes and the `{{SCP|…}}` icon; `for` lists the row's names (as `names` holds them) that the line's text names in parentheses. No other field changes; tests that compare whole rows are brought in line.
-5. **Task tables** (`parseLocationTables`, D14 to D16): a table counts when its heading path ends in a heading of 2.1 or its first header is "Location". Columns are found by header ("Location", "Amount" or "Spawns", "Multicombat", "Cannonable", "Safespottable", "Notes"), so a missing column is `null`. A row without a link in its location cell keeps `page: null` and its label. `monsters`: as D16, the names compared with the task's monster pages after lower-casing and dropping a final "s" of both. The label is at most 120 characters. `access` and `notes` are `accessOf` of the Notes cell.
+5. **Task tables** (`parseLocationTables`, D14 to D16): a table counts when a heading of 2.1 stands in its heading path and its first header is "Location" (as built; "ends in … or" took the three "Location | Safespot" tables under "Safespots" and left none out). A map template over several lines whose lines begin with a bar is made one line first, so it stays one cell. Columns are found by header ("Location", "Amount" or "Spawns", "Multicombat", "Cannonable", "Safespottable", "Notes"), so a missing column is `null`. A row without a link in its location cell keeps `page: null` and its label. `monsters`: as D16, the names compared with the task's monster pages after lower-casing and dropping a final "s" of both. The label is at most 120 characters. `access` and `notes` are `accessOf` of the Notes cell.
 6. **`parseLocLines`**: every `{{LocLine …}}` of the page (named parameters `name`, `location`, `levels`, `members`); `location` is read like a location cell.
 7. **`accessOf`** (D15): the note's lines (cut at `<br>` and at list items). A line is read only when the whole line, without a final full stop, is one of the forms of D15 and holds neither "or" nor "either" as a word: the first form gives `{ t: 'quest', quest, state: 'completed' | 'partial' }`, the second a skill requirement; several read lines → `all`; none → `null`. A line that is not read and holds an access word of D15 is kept in `notes` as its `wayText`; other lines (advice: "Safespot by the two stalagmites …") are left out. "Only available after starting [[X]] and until …" is not read; it is a note. `placeKey` makes its slug with `slugOf` of `format.js`.
 8. **The requirement forms** of 5.2 in `evaluate.js` and `reqProblem`; `describeReq` of an `unlock` with `text` is that text; a `partial` quest reads its mark `partialMarkId(quest)` (exported by `evaluate.js`) from `manual.unlocks` as D10 says, and is described "{quest} (partial completion)".

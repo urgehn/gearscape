@@ -1,6 +1,6 @@
 // The Requirements column of the wiki page "Boss" (amendment 13.1): which rows the page has,
-// how a requirement line is read, and how "or" and "and" at the end of a line join lines; and
-// the picture of each row. Page cases run on test/fixtures/setup/boss.wiki.txt, the whole page.
+// how a requirement line is read, and how "or" and "and" at the end of a line join lines; the
+// picture of each row; and its places (Getting there, D13). Page cases run on test/fixtures/setup/boss.wiki.txt, the whole page.
 import { describe, expect, it } from 'vitest';
 import { parseBossPage, scpOf } from '../../../src/shared/bosses/bossPage.js';
 import { topLevel } from '../../../src/shared/setup/wikitext.js';
@@ -64,7 +64,7 @@ describe('bossPage', () => {
       'Event bosses',
     ]);
     expect(sections.map((section) => rows.filter((entry) => entry.section === section).length)).toEqual([25, 9, 14, 5, 3, 8, 5, 3, 6, 6, 6, 7]);
-    expect(Object.keys(rows[0])).toEqual(['names', 'section', 'lines', 'hard', 'image']);
+    expect(Object.keys(rows[0])).toEqual(['names', 'section', 'lines', 'hard', 'image', 'locations']);
   });
 
   it('a row separator directly before a table end gives a row that names nothing', () => {
@@ -72,8 +72,8 @@ describe('bossPage', () => {
 
     // Behind Yama (the 14th row of the instanced bosses) and behind Vardorvis (the 5th of the Forgotten Four).
     expect(nameless).toEqual([
-      { names: [], section: 'List of bosses > Instanced bosses', lines: [], hard: [], image: null },
-      { names: [], section: 'List of bosses > Instanced bosses > The Forgotten Four', lines: [], hard: [], image: null },
+      { names: [], section: 'List of bosses > Instanced bosses', lines: [], hard: [], image: null, locations: [] },
+      { names: [], section: 'List of bosses > Instanced bosses > The Forgotten Four', lines: [], hard: [], image: null, locations: [] },
     ]);
     expect(bossRows()[47]).toBe(nameless[0]);
     expect(bossRows()[52]).toBe(nameless[1]);
@@ -254,7 +254,7 @@ describe('bossPage', () => {
 
   it('reads the same rows twice, and none for a text without a table or for no text', () => {
     expect(parseBossPage(pageWith('{{plink|Spade}}'))).toEqual(parseBossPage(pageWith('{{plink|Spade}}')));
-    expect(read('{{plink|Spade}}')).toEqual({ names: ['Test boss'], section: 'List of bosses', lines: ['Spade'], hard: [item('Spade')], image: 'Test boss.png' });
+    expect(read('{{plink|Spade}}')).toEqual({ names: ['Test boss'], section: 'List of bosses', lines: ['Spade'], hard: [item('Spade')], image: 'Test boss.png', locations: [] });
     expect(['', 'The list moved to another page.', undefined, null, 7].map(parseBossPage)).toEqual([[], [], [], [], []]);
   });
 });
@@ -536,6 +536,83 @@ describe('bossPage: lines of one cell', () => {
   it('the Requirements column is found by its header, however that is written', () => {
     expect(parseBossPage(pageWith('{{plink|A}}', " '''requirements''' "))[0].hard).toEqual([item('A')]);
     expect(parseBossPage(pageWith('{{plink|A}}', 'Collection log'))[0]).toMatchObject({ lines: [], hard: [] });
+  });
+});
+
+describe('bossPage: locations', () => {
+  const place = (page, label = page, of = null) => ({ page, label, for: of });
+  // A page with one table of two bosses, whose Location cell is written as given.
+  const locationsOf = (cell, header = 'Location') => parseBossPage([
+    '==List of bosses==',
+    '{| class="wikitable"',
+    `!Boss !! ${header}`,
+    '|-',
+    "|[[Calvar'ion]] &<br/>[[Vet'ion]]",
+    `|${cell}`,
+    '|}',
+  ].join('\n'))[0].locations;
+
+  it('Barrows is the place of the six brothers', () => {
+    const brothers = ['Ahrim the Blighted', 'Karil the Tainted', 'Dharok the Wretched', 'Guthan the Infested', 'Torag the Corrupted', 'Verac the Defiled'];
+
+    for (const name of brothers) expect(row(name).locations, name).toEqual([place('Barrows')]);
+    expect(row('Vorkath').locations).toEqual([place('Ungael')]);
+    // Two bosses of one row share its place.
+    expect(row("Phosani's Nightmare").locations).toEqual([place('Sisterhood Sanctuary')]);
+  });
+
+  it('"Varrock Sewers (Optionally instanced)" is the label, Varrock Sewers the page', () => {
+    // A line without a link below a line with one is its remark.
+    expect(row('Scurrius').locations).toEqual([place('Varrock Sewers', 'Varrock Sewers (Optionally instanced)')]);
+    expect(row('Nex').locations).toEqual([place('God Wars Dungeon', 'God Wars Dungeon (Publicly instanced)')]);
+    // Words around the link, a link with a label, and an empty line after a break.
+    expect(row('Chaos Fanatic').locations).toEqual([place('Lava Maze', 'West of the Lava Maze')]);
+    expect(row('Crazy archaeologist').locations).toEqual([place('Ruins (west)', 'Dareeyak ruins')]);
+    expect(row('Hespori').locations).toEqual([place('Farming Guild', 'The Farming Guild')]);
+    expect(row('Araxxor').locations).toEqual([place('Morytania Spider Cave')]);
+    // The first link is the page; the label is all the line shows.
+    expect(row('The Mimic').locations).toEqual([place('Watson', "Watson's house in Hosidius")]);
+  });
+
+  it("Skeletal Tomb is Calvar'ion's and Vet'ion's Rest Vet'ion's", () => {
+    expect(row("Calvar'ion").locations).toEqual([
+      place('Skeletal Tomb', "Skeletal Tomb (Calvar'ion, with Wilderness Hard Diary)", ["Calvar'ion"]),
+      place("Vet'ion's Rest", "Vet'ion's Rest (Vet'ion, with Wilderness Medium Diary)", ["Vet'ion"]),
+    ]);
+    expect(row('Callisto').locations.map((line) => line.for)).toEqual([['Artio'], ['Callisto']]);
+    // A name inside a longer word is not named; one in no parenthesis neither.
+    expect(locationsOf("[[Skeletal Tomb]] (Calvar'ionic)<br/>[[Vet'ion's Rest]]")).toEqual([
+      place('Skeletal Tomb', "Skeletal Tomb (Calvar'ionic)"), place("Vet'ion's Rest"),
+    ]);
+    expect(locationsOf("[[Vet'ion's Rest]] (both: VET'ION and Calvar'ion)")).toEqual([
+      place("Vet'ion's Rest", "Vet'ion's Rest (both: VET'ION and Calvar'ion)", ["Calvar'ion", "Vet'ion"]),
+    ]);
+  });
+
+  it('a minigame boss takes its Minigame cell', () => {
+    expect(row('Sol Heredit').locations).toEqual([place('Fortis Colosseum')]);
+    // The icon shows nothing; the "s" behind the link is part of the label.
+    expect(row('TzTok-Jad').locations).toEqual([place('TzHaar Fight Cave', 'TzHaar Fight Caves')]);
+    expect(row('Corrupted Hunllef').locations).toEqual([place('The Corrupted Gauntlet')]);
+    expect(locationsOf('{{SCP|minigame}} [[Tempoross Cove]]', " '''Minigame''' ")).toEqual([place('Tempoross Cove')]);
+  });
+
+  it('a raid has no location', () => {
+    for (const name of ['Great Olm', 'Verzik Vitur', "Elidinis' Warden", 'Durial321']) expect(row(name).locations, name).toEqual([]);
+    // 25 + 9 + 13 + 4 + 3 + 8 + 5 + 3 rows of the eight tables with the column, and in them the
+    // two rows that name nobody have no place.
+    const placed = bossRows().filter((entry) => entry.locations.length > 0);
+    expect(placed).toHaveLength(70);
+    expect(bossRows().filter((entry) => entry.names.length > 0 && entry.locations.length === 0)).toHaveLength(25);
+    // A location of a row of another column header is none.
+    expect(locationsOf('[[Barrows]]', 'Region')).toEqual([]);
+  });
+
+  it('every other field is as before', () => {
+    expect(row('Vorkath')).toEqual({ names: ['Vorkath'], section: 'List of bosses > Instanced bosses', lines: ['Dragon Slayer II'], hard: [quest('Dragon Slayer II')], image: row('Vorkath').image, locations: [place('Ungael')] });
+    // Footnotes are no part of a label.
+    expect(locationsOf('[[Barrows]]<ref>Under the hills.</ref>{{efn|A note}}')).toEqual([place('Barrows')]);
+    expect(locationsOf('')).toEqual([]);
   });
 });
 

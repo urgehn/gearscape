@@ -593,7 +593,9 @@ const BOSS_ROW_FIELDS = [
 // loops), and nothing loops on a page of the app but the light of a loading block.
 const STILL_PICTURE = /^[^:|[\]{}#<>/]+\.(?:png|jpe?g)$/i;
 const DIARY_TIERS = ['easy', 'medium', 'hard', 'elite'];
-const QUEST_STATES = ['started', 'completed'];
+// 'partial': a partial completion, which a mark of the user answers while the quest is in
+// progress (Getting there, D10).
+const QUEST_STATES = ['started', 'partial', 'completed'];
 
 const isNames = (value) => Array.isArray(value) && value.every(isText);
 const isWhole = (value, low, high = Infinity) => Number.isInteger(value) && value >= low && value <= high;
@@ -625,7 +627,7 @@ function reqProblem(req, keys) {
     case 'qp':
       return isWhole(req.points, 1) ? null : 'a quest-point requirement has a whole number of points';
     case 'quest':
-      return isText(req.quest) && QUEST_STATES.includes(req.state) ? null : 'a quest requirement names its quest, started or completed';
+      return isText(req.quest) && QUEST_STATES.includes(req.state) ? null : 'a quest requirement names its quest, started, partial or completed';
     case 'diary':
       return isText(req.area) && DIARY_TIERS.includes(req.tier) ? null : 'a diary requirement names an area and the tier easy, medium, hard or elite';
     case 'ca':
@@ -639,7 +641,8 @@ function reqProblem(req, keys) {
     case 'gp':
       return typeof req.amount === 'number' && Number.isFinite(req.amount) && req.amount > 0 ? null : 'a gp requirement has an amount above 0';
     case 'unlock':
-      return isText(req.id) ? null : 'an unlock requirement has an id';
+      // An unlock of Getting there carries the words a sentence names it by.
+      return isText(req.id) && (req.text === undefined || isText(req.text)) ? null : 'an unlock requirement has an id, and words where it has them';
     case 'slayerTask':
       return isTextList(req.monsters) ? null : 'a Slayer-task requirement lists its monsters';
     case 'manual':
