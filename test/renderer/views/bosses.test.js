@@ -1250,16 +1250,31 @@ describe('bosses view', () => {
           'src="https://oldschool.runescape.wiki/images/thumb/Vorkath.png/128px-Vorkath.png" data-full="https://oldschool.runescape.wiki/images/Vorkath.png" ' +
           'alt="" width="64" height="64" loading="lazy" decoding="async"><span class="boss-initials">V</span></span><h2 class="boss-title">Vorkath</h2>',
       );
-      // What is known of the boss are facts of the line, each with its sentence on a card.
-      expect(head).toContain('<span class="boss-fact-label">KC</span>310</span>');
-      expect(head).toContain('<span class="boss-fact-label">GP</span>4.18M/h</span>');
+      // What is known of the boss are figures of the line; their sentences stand in full below,
+      // where they are read and reached with the keyboard, and not again on a card.
+      expect(head).toContain('<span class="boss-fact boss-fact-kc"><span class="boss-fact-label">KC</span>310</span>');
+      expect(head).toContain('<span class="boss-fact boss-fact-gp"><span class="boss-fact-label">GP</span>4.18M/h</span>');
+      expect(head).not.toContain('data-tip');
+      expect(readiness).not.toContain('class="tip"');
       expect(head).toContain('data-action="open-external" data-url="https://oldschool.runescape.wiki/w/Money_making_guide/Killing_Vorkath_(Dragon_hunter_lance)">Guide</button>');
       expect(head).toContain('data-action="open-external" data-url="https://oldschool.runescape.wiki/w/Vorkath">Wiki</button>');
-      expect(sentencesIn(head)).toEqual([sentence(experience), 'Wiki guide rate: 4.18M gp per hour with the guide&#39;s own setup.']);
-      // The lists in full, each under the heading a player reads, in the order of what stops first.
+      expect(sentencesIn(head)).toEqual([]);
+      // The card: what is known of the boss in full, then the lists, each under the heading a
+      // player reads, in the order of what stops first. The kill count is said once.
       const cardOfLists = elementAt(markup, markup.indexOf('<section class="card boss-readiness">'));
       expect([...cardOfLists.matchAll(/<div class="boss-group-title">([^<]*)<\/div>/g)].map((match) => match[1])).toEqual(['Missing', 'Unknown', 'Watch out', 'In your favour']);
-      expect(sentencesIn(cardOfLists)).toEqual([sentence(MISSING), sentence(NOT_KNOWN), sentence(bankUnknown), sentence(SHORT), sentence(MET)]);
+      expect(sentencesIn(cardOfLists)).toEqual([
+        sentence(experience),
+        'Wiki guide rate: 4.18M gp per hour with the guide&#39;s own setup.',
+        sentence(MISSING),
+        sentence(NOT_KNOWN),
+        sentence(bankUnknown),
+        sentence(SHORT),
+        sentence(MET),
+      ]);
+      expect(cardOfLists.indexOf('<div class="boss-lines">')).toBe(cardOfLists.indexOf('>') + 1);
+      // The way to the guide is the button of the head; the card does not offer it again.
+      expect(cardOfLists).not.toContain('Wiki guide</button>');
       expect(readiness).toContain('<span class="boss-level boss-level-met">Ranged 86 / 80</span>');
       // The setup of the boss, in the panel, drawn as the wiki draws it: the weapon in its slot.
       expect(count(markup, '<div class="setup-panel')).toBe(1);
@@ -1323,8 +1338,10 @@ describe('bosses view', () => {
       const lockedMarkup = render({ list: locked, setup: withoutSetup('obor', 'Obor') }, { open: 'obor' });
       expect(titles(lockedMarkup)).toEqual(['Missing', 'In your favour']);
       expect(lockedMarkup).not.toContain('data-fold="positives"');
-      // A boss of which nothing is said has no card of lists.
-      const silent = listWith([bossRow('quiet', 'ready', { name: 'Quiet', positives: [] })]);
+      // A ready boss says in its card what is known of it: here, that no kill is recorded.
+      expect(sentencesIn(elementAt(markup, markup.indexOf('<section class="card boss-readiness">')))).toEqual([sentence(NO_KILLS)]);
+      // A boss of which nothing is said has no card.
+      const silent = listWith([bossRow('quiet', 'ready', { name: 'Quiet', positives: [], experience: null })]);
       expect(render({ list: silent, setup: withoutSetup('quiet', 'Quiet') }, { open: 'quiet' })).not.toContain('boss-readiness');
     });
 

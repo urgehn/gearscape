@@ -46,13 +46,14 @@ export function whyOf(row) {
 // that is not known is a dash, never 0, and a fact the row does not have is left out. A fact
 // whose sentence the row holds shows it on its card; a kill count that is not known has none, as
 // "No kills recorded" under a dash says nothing the dash does not. kinds: the facts to show, of
-// 'kc', 'ca' (the Combat Achievements done there), 'gear' and 'gp'.
+// 'kc', 'ca' (the Combat Achievements done there), 'gear' and 'gp'. withCards: false draws the
+// facts alone, where their sentences stand in full on the page (the page of one boss).
 // → { facts, cards }: the facts as one element, and their cards, which stand after the line.
-export function bossFacts(row, now, kinds = ['kc', 'gear', 'gp']) {
+export function bossFacts(row, now, kinds = ['kc', 'gear', 'gp'], withCards = true) {
   const facts = [];
   const cards = [];
   const fact = (name, className, title, reason, inside) => {
-    const line = quietReasonLine(reason, now);
+    const line = withCards ? quietReasonLine(reason, now) : '';
     if (line === '') {
       facts.push(html`<span class="boss-fact ${className}">${inside}</span>`);
       return;

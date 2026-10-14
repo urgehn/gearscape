@@ -203,12 +203,17 @@ function caReason(ca) {
 
 // The lines about the boss itself: the kill count, the Combat Achievements done there, and the
 // rate of the wiki's money making guide with the way to that guide. line: how a sentence is
-// drawn (reasonLine on the page of the boss, quietReasonLine in the list).
-function bossLines(row, now, line = reasonLine) {
+// drawn (reasonLine on the page of the boss, quietReasonLine in the list). link: whether the
+// rate is followed by the way to the guide; the page of the boss has its button "Guide" in the
+// head. Nothing where none of the three is known.
+function bossLines(row, now, line = reasonLine, link = true) {
   const guide = isRecord(row.guide) ? row.guide : null;
   const rate = guide === null ? '' : line(guide.reason, now);
-  const url = guide === null ? null : wikiPageUrl(guide.page);
-  return html`<div class="boss-lines">${line(row.experience?.reason, now)}${line(caReason(row.experience?.ca), now)}${
+  const url = guide === null || !link ? null : wikiPageUrl(guide.page);
+  const kills = line(row.experience?.reason, now);
+  const ca = line(caReason(row.experience?.ca), now);
+  if (kills === '' && ca === '' && rate === '') return '';
+  return html`<div class="boss-lines">${kills}${ca}${
     rate === ''
       ? ''
       : html`<div class="boss-guide">${rate}${
@@ -396,12 +401,18 @@ function positivesGroup(row, now, open) {
   return fold('positives', `${POSITIVES_TITLE} (${positivesOf(row).length})`, open, lines, 'boss-group boss-positives');
 }
 
-// The lists of a boss that hold something (what is missing, what is not known, what to watch out
-// for, what is in the account's favour), and the levels the wiki's ladder recommends as chips.
-// Nothing for a boss of which nothing is said.
+// What is known of the boss in full (the kill count, the Combat Achievements done there and the
+// guide's rate, whose figures the head shows), the lists of a boss that hold something (what is
+// missing, what is not known, what to watch out for, what is in the account's favour), and the
+// levels the wiki's ladder recommends as chips. Nothing for a boss of which nothing is said.
 function readinessCard(row, state) {
   const { now } = state;
-  const parts = [...GROUPS.map(([field, title]) => reasonGroup(title, row[field], now)), positivesGroup(row, now, foldOpen(state, 'positives')), levels(row.soft)].filter((part) => part !== '');
+  const parts = [
+    bossLines(row, now, reasonLine, false),
+    ...GROUPS.map(([field, title]) => reasonGroup(title, row[field], now)),
+    positivesGroup(row, now, foldOpen(state, 'positives')),
+    levels(row.soft),
+  ].filter((part) => part !== '');
   return parts.length === 0 ? '' : html`<section class="card boss-readiness">${parts}</section>`;
 }
 
@@ -427,16 +438,17 @@ function guideButton(row) {
 }
 
 // One boss: one line with its portrait, its name, its state, its tags, what is known of it (the
-// kill count, the Combat Achievements done there and the guide's rate, each with its sentence on
-// a card) and the ways to the wiki; then the lists that hold something; then its setup. The way
-// back to the list is the crumb of the top bar (view.crumb).
+// kill count, the Combat Achievements done there and the guide's rate, as figures) and the ways
+// to the wiki; then a card that says what is known of it in full and the lists that hold
+// something, so every sentence is read on the page and reached with the keyboard; then its
+// setup. The way back to the list is the crumb of the top bar (view.crumb).
 function detail(row, data, state) {
   const { now } = state;
   const setup = setupOf(row, data, state);
-  const { facts, cards } = bossFacts(row, now, ['kc', 'ca', 'gp']);
+  const { facts } = bossFacts(row, now, ['kc', 'ca', 'gp'], false);
   return html`<div class="stack">
     ${listNotices(data.list)}
-    <div class="boss-detail-head">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}<span class="boss-tags">${tierBadge(row.tier)}${onTaskBadge(row)}</span>${facts}<span class="boss-head-actions">${guideButton(row)}${wikiButton(row.wikiPage)}</span>${cards}</div>
+    <div class="boss-detail-head">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}<span class="boss-tags">${tierBadge(row.tier)}${onTaskBadge(row)}</span>${facts}<span class="boss-head-actions">${guideButton(row)}${wikiButton(row.wikiPage)}</span></div>
     ${bankChip(data.list.bank, now)}
     ${readinessCard(row, state)}
     ${setup === '' ? '' : html`<section class="card"><div class="card-header"><div class="card-title">Setup</div></div>${setup}</section>`}
