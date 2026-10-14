@@ -23,6 +23,7 @@ import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
 import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion, holdUntilDrawn } from './motion.js';
 import { SEARCH_BOX_SELECTOR, isSearchKey } from './shortcuts.js';
 import { createStore } from './store.js';
+import { TIP_ANCHOR, createTips, placeTip } from './tooltips.js';
 import { VIEWS } from './views/index.js';
 // The look and the motion come last: they build on the stylesheets the frame and the views
 // bring along above, and a rule of theirs has to win over a rule of the same weight there.
@@ -249,6 +250,52 @@ document.addEventListener(
   },
   true,
 );
+
+// The card of an item of a setup (see tooltips.js). Its markup came with the view, as a
+// popover named by the item's data-tip; here it is shown beside the item and taken away again.
+const tips = createTips({
+  show(anchor) {
+    const card = document.getElementById(anchor.dataset.tip);
+    if (!(card instanceof HTMLElement) || typeof card.showPopover !== 'function') return;
+    if (!card.matches(':popover-open')) card.showPopover();
+    const { clientWidth: width, clientHeight: height } = document.documentElement;
+    const place = placeTip(anchor.getBoundingClientRect(), card.getBoundingClientRect(), { width, height });
+    card.style.left = `${place.left}px`;
+    card.style.top = `${place.top}px`;
+    card.dataset.side = place.side;
+  },
+  hide() {
+    for (const card of document.querySelectorAll('[popover]:popover-open')) card.hidePopover();
+  },
+});
+
+document.addEventListener('pointerover', (event) => {
+  const anchor = closest(event, TIP_ANCHOR);
+  if (anchor !== null) tips.enter(anchor, anchor.dataset.tip);
+});
+document.addEventListener('pointerout', (event) => {
+  const anchor = closest(event, TIP_ANCHOR);
+  // Onto a part of the same item is no leaving.
+  if (anchor !== null && !(event.relatedTarget instanceof Node && anchor.contains(event.relatedTarget))) tips.leave(anchor, anchor.dataset.tip);
+});
+document.addEventListener('focusin', (event) => {
+  const anchor = closest(event, TIP_ANCHOR);
+  // The item holds the control that takes the focus; the card opens at once for the keyboard.
+  if (anchor !== null) tips.focus(anchor, anchor.dataset.tip, event.target instanceof Element && event.target.matches(':focus-visible'));
+});
+document.addEventListener('focusout', (event) => {
+  const anchor = closest(event, TIP_ANCHOR);
+  if (anchor !== null) tips.blur(anchor);
+});
+document.addEventListener('pointerdown', (event) => {
+  const anchor = closest(event, TIP_ANCHOR);
+  if (anchor !== null) tips.press(anchor, anchor.dataset.tip);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') tips.escape();
+});
+// 'scroll' does not bubble either. A card stands by its item; when the page moves under it, it goes.
+document.addEventListener('scroll', () => tips.close(), true);
 
 // What a view does in a smoke run once it is on screen (view.smoke; most views
 // have none). It gets `context` itself, not one context: each of its steps
