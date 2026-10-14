@@ -664,7 +664,7 @@ describe('buildSetup: the rows of required items', () => {
   const TORTUGAN_SHIELD = 31398;
   const WITCHWOOD_ICON = 8923;
   const BANSHEES = 'Needed against Banshees: one of Slayer helmet (i), Slayer helmet, Earmuffs.';
-  const DRAGONFIRE = 'Recommended against dragonfire: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield, dragonfire immunity, an antifire potion.';
+  const DRAGONFIRE = 'Recommended against dragonfire: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield, or dragonfire immunity (an antifire potion only together with one of these shields).';
 
   const task = (category) => slayerEntry(category).activity;
   // The setup of one table of a task, for an account on that task; sound by the app's own check.
@@ -743,7 +743,7 @@ describe('buildSetup: the rows of required items', () => {
     const both = built([INFERNAL_CAPE, TORTUGAN_SHIELD, ABYSSAL_WHIP]);
     expect(both.slots.cape.pick).toMatchObject({ ownedId: INFERNAL_CAPE, wikiRow: 1 });
     expect(both.slots.cape.reason).toEqual(reason('WIKI_TOP'));
-    expect(notesAbout(both)).toEqual(['Recommended against Shellbane gryphon: Tortugan shield.']);
+    expect(notesAbout(both)).toEqual(['Strongly recommended against Shellbane gryphon: Tortugan shield.']);
     expect(both.notes[0].code).toBe('REQUIRED_NOTE');
     expect(both.blockers).toEqual([]);
 
@@ -763,7 +763,7 @@ describe('buildSetup: the rows of required items', () => {
 
   it('buildSetup: a row that waits for its monster is a note in both modes, and never a blocker', () => {
     const gryphons = task('Gryphons');
-    const waiting = 'If you fight Dire gryphon or Shellbane gryphon: Tortugan shield is recommended.';
+    const waiting = 'If you fight Dire gryphon or Shellbane gryphon: Tortugan shield is strongly recommended.';
 
     for (const mode of ['bank', 'recommended']) {
       // Found or not: the row may not count, so nothing is locked and nothing is missing.
@@ -774,7 +774,7 @@ describe('buildSetup: the rows of required items', () => {
       }
       // Picked and not found: the row counts, and is a warning.
       const picked = of(ofBank('late'), gryphons, 'Melee', { mode, monster: 'Shellbane gryphon' });
-      expect(sentences(picked.blockers), mode).toEqual(['Recommended against Shellbane gryphon: Tortugan shield. It was not found in your synced bank.']);
+      expect(sentences(picked.blockers), mode).toEqual(['Strongly recommended against Shellbane gryphon: Tortugan shield. It was not found in your synced bank.']);
       expect(picked.blockers[0].severity).toBe('warn');
       expect(notesAbout(picked), mode).toEqual([]);
     }
@@ -1013,7 +1013,9 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
   const GENERIC_LABELS = ['Melee', 'Melee (Hallowfell)', 'Magic (Barrage)', 'Ranged', 'Ranged (Wilderness Slayer)'];
   const WILDERNESS = 'Ranged (Wilderness Slayer)';
   const NO_TABLE = (taskName) => `The wiki has no gear table for ${taskName}. This is the wiki's general Slayer setup.`;
-  const DRAGONFIRE_WAYS = ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield', 'dragonfire immunity', 'an antifire potion'];
+  // The shields of the row with two ways, and its two potions (the sentence names them apart).
+  const DRAGONFIRE_WAYS = ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield'];
+  const POTIONS = { immunity: ['dragonfire immunity'], withShield: ['an antifire potion'] };
 
   const task = (category) => slayerEntry(category).activity;
   // The setup of one table of an activity, for an account on that task; sound by the app's own check.
@@ -1262,7 +1264,7 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     // Lava dragons from Krystilia, on the table that asks for the Ancient Magicks. The early
     // bank holds a shield against dragonfire and no potion.
     const lava = task('Lava Dragons');
-    const dragonfire = reason('REQUIRED_NOTE', { against: 'dragonfire', anyOf: DRAGONFIRE_WAYS, strength: 'recommended', conditional: false });
+    const dragonfire = reason('REQUIRED_NOTE', { against: 'dragonfire', anyOf: DRAGONFIRE_WAYS, strength: 'recommended', conditional: false, ...POTIONS });
     const barrage = reason('VARIANT_REQUIRES', { requirement: 'Desert Treasure I', status: 'unknown' }, 'https://oldschool.runescape.wiki/w/Desert_Treasure_I');
 
     // Recommended picks nothing, so what the row asks for is a note.
@@ -1280,7 +1282,7 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
       NO_TABLE('Lava Dragons'),
       'Krystilia assigned this task, so it must be done in the Wilderness.',
       'Every monster on this task is a dragon.',
-      `Recommended against dragonfire: one of ${DRAGONFIRE_WAYS.join(', ')}.`,
+      `Recommended against dragonfire: one of ${DRAGONFIRE_WAYS.join(', ')}, or dragonfire immunity (an antifire potion only together with one of these shields).`,
     ]);
     expect(wiki.notes[1]).toMatchObject({ severity: 'warn', provenance: 'ACCOUNT' });
 

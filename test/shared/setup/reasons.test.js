@@ -396,7 +396,7 @@ const SENTENCES = [
   [
     'MISSING_REQUIRED',
     { against: 'Vorkath', anyOf: ['Anti-dragon shield', 'Dragonfire shield'], strength: 'strong' },
-    'Recommended against Vorkath: one of Anti-dragon shield, Dragonfire shield. None was found in your synced bank.',
+    'Strongly recommended against Vorkath: one of Anti-dragon shield, Dragonfire shield. None was found in your synced bank.',
   ],
   // One name: no "one of", and "It was not found".
   [
@@ -432,6 +432,24 @@ const SENTENCES = [
     'Needed against the heat of the Karuulm Slayer Dungeon: one of Boots of Brimstone, Granite boots, Boots of stone.'
       + ' None was found in your synced bank. Not needed with Elite Kourend & Kebos Diary.',
   ],
+  // The row with two ways, and a row of strength "strong".
+  [
+    'MISSING_REQUIRED',
+    { against: 'dragonfire', anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield'], strength: 'recommended', immunity: 'dragonfire immunity', withShield: 'an antifire potion' },
+    'Recommended against dragonfire: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield,'
+      + ' or dragonfire immunity (an antifire potion only together with one of these shields). None was found in your synced bank.',
+  ],
+  [
+    'MISSING_REQUIRED',
+    { against: 'dragonfire', anyOf: ['Anti-dragon shield'], strength: 'recommended', immunity: 'dragonfire immunity', withShield: 'an antifire potion', held: true },
+    'Recommended against dragonfire: Anti-dragon shield, or dragonfire immunity (an antifire potion only together with this shield).'
+      + ' None that can be used was found in your synced bank.',
+  ],
+  [
+    'MISSING_REQUIRED',
+    { against: 'Cockatrice', anyOf: ['Mirror shield', "V's shield"], strength: 'strong' },
+    "Strongly recommended against Cockatrice: one of Mirror shield, V's shield. None was found in your synced bank.",
+  ],
   // A set: every piece is asked for.
   [
     'MISSING_REQUIRED',
@@ -444,12 +462,29 @@ const SENTENCES = [
     { against: 'Banshees', anyOf: ['Slayer helmet (i)', 'Slayer helmet', 'Earmuffs'], strength: 'required', conditional: false },
     'Needed against Banshees: one of Slayer helmet (i), Slayer helmet, Earmuffs.',
   ],
-  ['REQUIRED_NOTE', { against: 'Dire gryphon', anyOf: ['Tortugan shield'], strength: 'strong', conditional: false }, 'Recommended against Dire gryphon: Tortugan shield.'],
+  ['REQUIRED_NOTE', { against: 'Dire gryphon', anyOf: ['Tortugan shield'], strength: 'strong', conditional: false }, 'Strongly recommended against Dire gryphon: Tortugan shield.'],
+  // The row with two ways: the shields, or immunity; a potion that is no immunity only with a shield.
+  [
+    'REQUIRED_NOTE',
+    { against: 'dragonfire', anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield'], strength: 'recommended', conditional: false, immunity: 'dragonfire immunity', withShield: 'an antifire potion' },
+    'Recommended against dragonfire: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield,'
+      + ' or dragonfire immunity (an antifire potion only together with one of these shields).',
+  ],
+  [
+    'REQUIRED_NOTE',
+    { against: 'dragonfire', anyOf: ['Anti-dragon shield'], strength: 'recommended', conditional: false, immunity: 'dragonfire immunity', withShield: 'an antifire potion' },
+    'Recommended against dragonfire: Anti-dragon shield, or dragonfire immunity (an antifire potion only together with this shield).',
+  ],
+  [
+    'REQUIRED_NOTE',
+    { against: 'Red dragon', anyOf: ['Anti-dragon shield', 'Dragonfire ward'], strength: 'required', conditional: true, immunity: 'dragonfire immunity' },
+    'If you fight Red dragon: one of Anti-dragon shield, Dragonfire ward, or dragonfire immunity is needed.',
+  ],
   ['REQUIRED_NOTE', { against: 'Desert Lizard', anyOf: ['Ice cooler'], strength: 'required', conditional: true }, 'If you fight Desert Lizard: Ice cooler is needed.'],
   [
     'REQUIRED_NOTE',
     { against: 'Dire gryphon or Shellbane gryphon', anyOf: ['Tortugan shield'], strength: 'strong', conditional: true },
-    'If you fight Dire gryphon or Shellbane gryphon: Tortugan shield is recommended.',
+    'If you fight Dire gryphon or Shellbane gryphon: Tortugan shield is strongly recommended.',
   ],
   [
     'REQUIRED_NOTE',
@@ -683,8 +718,8 @@ describe('reasons: the catalogue', () => {
       CLASS_CANNOT_HARM: ['except'],
       ON_TASK: ['mode'],
       ON_TASK_UNKNOWN: ['mode'],
-      MISSING_REQUIRED: ['unless', 'all', 'held'],
-      REQUIRED_NOTE: ['all'],
+      MISSING_REQUIRED: ['unless', 'all', 'held', 'immunity', 'withShield'],
+      REQUIRED_NOTE: ['all', 'immunity', 'withShield'],
       SKIP_NOT_ON_TASK: ['task'],
       SLAYER_TASK_CHANGED: ['amount'],
       INV_MISSING: ['price'],
@@ -1069,11 +1104,28 @@ describe('reasons: reason()', () => {
     expect(note({ against: 'Desert Lizard', anyOf: ['Ice cooler'], strength: 'required', conditional: true })).toBe('If you fight Desert Lizard: Ice cooler is needed.');
     expect(note({ against: 'Lizardman shaman', anyOf: set, strength: 'recommended', conditional: true, all: true }))
       .toBe('If you fight Lizardman shaman: all of Shayzien helm (5), Shayzien body (5), Shayzien greaves (5), Shayzien boots (5), Shayzien gloves (5) are recommended.');
-    // "strong" is recommended in a note; only the reason of a locked slot says "strongly".
+    // "strong" is strongly recommended, in a note as on the slot a row locks ("Strongly recommended against Cockatrice.").
     expect(note({ against: 'Cockatrice', anyOf: ['Mirror shield', "V's shield"], strength: 'strong', conditional: false }))
-      .toBe("Recommended against Cockatrice: one of Mirror shield, V's shield.");
+      .toBe("Strongly recommended against Cockatrice: one of Mirror shield, V's shield.");
     expect(note({ against: 'Cockatrice', anyOf: ['Mirror shield', "V's shield"], strength: 'strong', conditional: true }))
-      .toBe("If you fight Cockatrice: one of Mirror shield, V's shield is recommended.");
+      .toBe("If you fight Cockatrice: one of Mirror shield, V's shield is strongly recommended.");
+    expect(sentenceOf('REQUIRED', { against: 'Cockatrice', strength: 'strong' })).toBe('Strongly recommended against Cockatrice.');
+
+    // The row with two ways names its shields and its potions apart: a potion that is no
+    // immunity protects in full only together with a shield (amendment 10.4).
+    const dragonfire = { against: 'dragonfire', anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield'], strength: 'recommended', conditional: false, immunity: 'dragonfire immunity', withShield: 'an antifire potion' };
+    expect(note(dragonfire)).toBe('Recommended against dragonfire: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield,'
+      + ' or dragonfire immunity (an antifire potion only together with one of these shields).');
+    expect(note({ ...dragonfire, withShield: undefined })).toBe('Recommended against dragonfire: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield,'
+      + ' or dragonfire immunity.');
+    expect(note({ ...dragonfire, conditional: true, against: 'Red dragon' })).toBe('If you fight Red dragon: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield,'
+      + ' or dragonfire immunity (an antifire potion only together with one of these shields) is recommended.');
+    // A potion that needs a shield has nothing to need it with without the immunity's form, and a set has no shield.
+    expect(() => reason('REQUIRED_NOTE', { ...dragonfire, immunity: undefined })).toThrow('REQUIRED_NOTE: no sentence for withShield "an antifire potion"');
+    expect(() => reason('REQUIRED_NOTE', { ...dragonfire, all: true })).toThrow('REQUIRED_NOTE: no sentence for immunity "dragonfire immunity"');
+    const { conditional, ...asMissing } = dragonfire;
+    expect(conditional).toBe(false);
+    expect(() => reason('MISSING_REQUIRED', { ...asMissing, all: true })).toThrow('MISSING_REQUIRED: no sentence for immunity "dragonfire immunity"');
 
     // A note is a rule of the app and no warning: it says what is asked for, not what is missing.
     const built = reason('REQUIRED_NOTE', { against: 'Banshees', anyOf: ['Earmuffs'], strength: 'required', conditional: false });

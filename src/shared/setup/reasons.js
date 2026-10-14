@@ -67,21 +67,36 @@ const ON_SPECIAL_LIST = "On the wiki's special-attack list for this setup.";
 const HARM_WORDS = { melee: 'melee', ranged: 'ranged attacks', magic: 'magic' };
 
 // What a row of the required-items table asks for (amendment 11.5), as the two reasons about
-// it word it. `strength` chooses "needed" or "recommended". `anyOf` holds the names of the
-// row's entries: one of them meets the row, so several are "one of" them; with `all` (a set)
-// every one is asked for.
+// it word it. `strength` chooses "needed", "strongly recommended" or "recommended", as the
+// reason of a slot the row locks does (REQUIRED). `anyOf` holds the names of the row's entries:
+// one of them meets the row, so several are "one of" them; with `all` (a set) every one is
+// asked for. The row with two ways (a shield or a potion against dragonfire) names its shields
+// in `anyOf`, the potion that meets it alone in `immunity`, and the potion that protects in full
+// only together with a shield in `withShield` (amendment 10.4).
 const STRENGTHS = ['required', 'strong', 'recommended'];
+const STRENGTH_WORDS = { required: 'needed', strong: 'strongly recommended', recommended: 'recommended' };
+const capitalised = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const several = (params) => [params.anyOf].flat().length > 1;
-const asked = (params) => (params.all === true ? 'all of {anyOf}' : several(params) ? 'one of {anyOf}' : '{anyOf}');
-const needed = (params) => `${params.strength === 'required' ? 'Needed' : 'Recommended'} against {against}: ${asked(params)}.`;
+const asked = (params) => {
+  const names = params.all === true ? 'all of {anyOf}' : several(params) ? 'one of {anyOf}' : '{anyOf}';
+  if (!has(params.immunity)) return names;
+  const withShield = has(params.withShield) ? ` ({withShield} only together with ${several(params) ? 'one of these shields' : 'this shield'})` : '';
+  return `${names}, or {immunity}${withShield}`;
+};
+const needed = (params) => `${capitalised(STRENGTH_WORDS[params.strength])} against {against}: ${asked(params)}.`;
 const noStrength = (params) => (STRENGTHS.includes(params.strength) ? null : 'strength');
+// A potion that needs a shield is named only beside the immunity, and a set has no shield.
+const noTwoWay = (params) => {
+  if (has(params.withShield) && !has(params.immunity)) return 'withShield';
+  return has(params.immunity) && params.all === true ? 'immunity' : null;
+};
 
 // What is asked for where nothing is missing: as a statement, or for a row that only counts
 // against some of the monsters, or in one place, as a condition ("If you fight …").
 const requiredNote = refusing(
-  (params) => noStrength(params) ?? (typeof params.conditional === 'boolean' ? null : 'conditional'),
+  (params) => noStrength(params) ?? (typeof params.conditional === 'boolean' ? null : 'conditional') ?? noTwoWay(params),
   (params) => (params.conditional
-    ? `If you fight {against}: ${asked(params)} ${params.all === true ? 'are' : 'is'} ${params.strength === 'required' ? 'needed' : 'recommended'}.`
+    ? `If you fight {against}: ${asked(params)} ${params.all === true ? 'are' : 'is'} ${STRENGTH_WORDS[params.strength]}.`
     : needed(params)),
 );
 
@@ -89,11 +104,11 @@ const requiredNote = refusing(
 // (broken, marked, or ammunition without a weapon that fires it), which is said of copies and
 // not of the pieces of a set. `unless` names what frees an account from the row.
 const missingRequired = refusing(
-  (params) => noStrength(params) ?? (params.held === true && params.all === true ? 'held' : null),
+  (params) => noStrength(params) ?? (params.held === true && params.all === true ? 'held' : null) ?? noTwoWay(params),
   (params) => {
     const found = params.held === true ? 'None that can be used was found in your synced bank.'
       : params.all === true ? 'Not all of them were found in your synced bank.'
-        : several(params) ? NONE_FOUND : 'It was not found in your synced bank.';
+        : several(params) || has(params.immunity) ? NONE_FOUND : 'It was not found in your synced bank.';
     return `${needed(params)} ${found}${has(params.unless) ? ' Not needed with {unless}.' : ''}`;
   },
 );
@@ -225,9 +240,9 @@ const CATALOGUE = {
     : 'Bank data: {source}, {at} old.')],
   BANK_UNKNOWN: ['ACCOUNT', 'block', '', '', 'Your bank is not known. Open your bank once in RuneLite.'],
   // Blocks only for the strength "required"; see severityOf().
-  MISSING_REQUIRED: ['RULE', 'block', 'against anyOf strength', 'unless all held', missingRequired],
+  MISSING_REQUIRED: ['RULE', 'block', 'against anyOf strength', 'unless all held immunity withShield', missingRequired],
   // The same row where nothing of it is missing, or where it is not known to apply.
-  REQUIRED_NOTE: ['RULE', 'info', 'against anyOf strength conditional', 'all', requiredNote],
+  REQUIRED_NOTE: ['RULE', 'info', 'against anyOf strength conditional', 'all immunity withShield', requiredNote],
   DOES_NOT_STACK: ['RULE', 'info', 'a b', '', '{a} and {b} do not stack. Only one of the two bonuses applies.'],
   TASK_ATTRIBUTE: ['WIKI', 'info', 'attr', '', 'Every monster on this task is {attr}.'],
   WILDERNESS_TASK: ['ACCOUNT', 'warn', 'master', '', '{master} assigned this task, so it must be done in the Wilderness.'],

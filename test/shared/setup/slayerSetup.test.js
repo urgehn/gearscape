@@ -57,7 +57,7 @@ const SHAYZIEN_NAMES = ['Shayzien helm (5)', 'Shayzien body (5)', 'Shayzien grea
 const HELMET_EFFECT = 'On your Slayer task this gives 16.67% accuracy and damage with melee.';
 const HEAT = 'the heat of the Karuulm Slayer Dungeon';
 const BOOTS = 'one of Boots of Brimstone, Granite boots, Boots of stone';
-const DRAGONFIRE = 'one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield, dragonfire immunity, an antifire potion';
+const DRAGONFIRE = 'one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield, or dragonfire immunity (an antifire potion only together with one of these shields)';
 
 const ofBank = (name, more = {}) => contextFor(accountWith({ bank: bank(name), ...more }));
 // An account whose bank holds these: an id is one of the item, { id, qty } a stack.
@@ -278,7 +278,7 @@ describe('slayer setup', () => {
     // No monster picked: the cape is the walk's, and the note says when the shield is asked for.
     const open = setupOf(ctx, task('Gryphons'), 'Melee');
     expect(open.slots.cape).toEqual(rockslugs.slots.cape);
-    expect(said(open.notes)).toContain('If you fight Dire gryphon or Shellbane gryphon: Tortugan shield is recommended.');
+    expect(said(open.notes)).toContain('If you fight Dire gryphon or Shellbane gryphon: Tortugan shield is strongly recommended.');
     expect(open.blockers).toEqual([]);
     // A plain gryphon does not ask for it.
     expect(setupOf(ctx, task('Gryphons'), 'Melee', { monster: 'Gryphon' }).slots.cape).toEqual(rockslugs.slots.cape);

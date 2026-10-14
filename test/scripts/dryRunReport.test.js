@@ -900,7 +900,8 @@ describe('dry run: the check of required items', () => {
   const HELMETS = ['Slayer helmet (i)', 'Slayer helmet', 'Earmuffs'];
   const LEAF_BLADED = ['Leaf-bladed battleaxe', 'Leaf-bladed sword', 'Leaf-bladed spear'];
   const BROAD = ['Amethyst broad bolts', 'Broad bolts', 'Broad arrows'];
-  const DRAGONFIRE = ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield', 'dragonfire immunity', 'an antifire potion'];
+  const DRAGONFIRE = ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield'];
+  const POTIONS = { immunity: ['dragonfire immunity'], withShield: ['an antifire potion'] };
 
   it('dry run: the check of required items judges each kind of row', () => {
     // A worn row: Banshees ask for a Slayer helmet or Earmuffs on the head.
@@ -1046,7 +1047,7 @@ describe('dry run: the check of required items', () => {
     const shield = gear('Anti-dragon shield');
     const antifire = item('Extended antifire(4)');
     const immunity = item('Extended super antifire(4)');
-    const note = noted('dragonfire', DRAGONFIRE, { strength: 'recommended' });
+    const note = noted('dragonfire', DRAGONFIRE, { strength: 'recommended', ...POTIONS });
     const needsShield = reason('INV_NEEDS_SHIELD', { chosen: 'Extended antifire' });
     const both = holding([shield, antifire, gear('Dragon defender', 'Normal')]);
     const dragons = task('Blue Dragons');
@@ -1067,7 +1068,7 @@ describe('dry run: the check of required items', () => {
       'row 28: a potion of immunity is in the bank, and no line shows one',
     ]);
     // Neither: one warning that names both ways.
-    const neither = reason('MISSING_REQUIRED', { against: 'dragonfire', anyOf: DRAGONFIRE, strength: 'recommended' });
+    const neither = reason('MISSING_REQUIRED', { against: 'dragonfire', anyOf: DRAGONFIRE, strength: 'recommended', ...POTIONS });
     expect(check(view(dragons, { slots: { shield: empty() }, blockers: [neither] }), holding([whip]))).toEqual([]);
     expect(check(view(dragons, { slots: { shield: empty() } }), holding([whip]))).toEqual(['row 28: nothing of it counts, and no blocker says so']);
     // The row reaches a boss through the category of its monsters.

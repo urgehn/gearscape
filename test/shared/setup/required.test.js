@@ -603,7 +603,8 @@ describe('requiredFor', () => {
       expect(required.worn).toEqual({});
       return required.twoWay;
     };
-    const against = 'Recommended against dragonfire: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield, dragonfire immunity, an antifire potion.';
+    // The shields, or immunity; an antifire potion only together with a shield (amendment 10.4).
+    const against = 'Recommended against dragonfire: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield, or dragonfire immunity (an antifire potion only together with one of these shields).';
 
     // The late bank holds an Extended super antifire: the potion alone meets the row, and the
     // shield slot is left to the wiki's list, although the bank holds a Dragonfire ward.
@@ -633,8 +634,10 @@ describe('requiredFor', () => {
     expect(edge.twoWay).toMatchObject({ state: 'none', lock: false, found: [], potion: null, held: false, note: null });
     expect(edge.missing).toEqual([reason('MISSING_REQUIRED', {
       against: 'dragonfire',
-      anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield', 'dragonfire immunity', 'an antifire potion'],
+      anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield'],
       strength: 'recommended',
+      immunity: ['dragonfire immunity'],
+      withShield: ['an antifire potion'],
     })]);
     expect(edge.missing[0].severity).toBe('warn');
     expect(reasonSentence(edge.missing[0])).toBe(`${against} None was found in your synced bank.`);

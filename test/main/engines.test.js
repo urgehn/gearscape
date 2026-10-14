@@ -1361,8 +1361,9 @@ describe('engines', () => {
     // items applies to the boss. The edge bank holds no shield against it and no antifire potion.
     const dragonfire = reason('MISSING_REQUIRED', {
       against: 'dragonfire',
-      anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield', 'dragonfire immunity', 'an antifire potion'],
+      anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield'],
       strength: 'recommended',
+      immunity: ['dragonfire immunity'], withShield: ['an antifire potion'],
     });
     const { engines, id } = world({ account: holding('edge') });
 
