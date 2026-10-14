@@ -140,7 +140,7 @@ const CATALOGUE = {
     // `lists` counts weapon lists, of which a page can have several. Neither weapon stands on
     // a list of this setup (both are fills), so every one of them is another list.
     wikiOrder: (params) => `${unlisted(params)} Chosen because the wiki places it above {other} in {lists} of its other weapon lists.`,
-    index: (params) => `${unlisted(params)} Estimated as the strongest {cls} weapon found in your synced bank` +
+    index: (params) => `${unlisted(params)} Estimated as the strongest {cls} weapon found in your synced bank that this setup can use` +
       ` (attack bonus {a}, strength bonus {s}, speed {t} ${counted(params.t, 'tick', 'ticks')}).`,
     magicOrder: (params) => `${unlisted(params)} Chosen by GearScape's fixed order of magic weapons.`,
     // Said of the items that may fill the slot, not of the whole bank: a piece of a set, task

@@ -347,7 +347,7 @@ describe('fillWeapon', () => {
     expect(result).toEqual({ row: whip, basis: 'index', params: { cls: 'melee', a: 82, s: 82, t: 4 }, others: [] });
     expect(result.row).toBe(whip);
     expect(reasonSentence(reason('FILL_STAT', { basis: result.basis, ...result.params }))).toBe(
-      "Not on the wiki's list for this setup. Estimated as the strongest melee weapon found in your synced bank" +
+      "Not on the wiki's list for this setup. Estimated as the strongest melee weapon found in your synced bank that this setup can use" +
       ' (attack bonus 82, strength bonus 82, speed 4 ticks).',
     );
 

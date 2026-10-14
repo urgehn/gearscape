@@ -147,12 +147,12 @@ const SENTENCES = [
   [
     'FILL_STAT',
     { basis: 'index', cls: 'ranged', a: 60, s: 46, t: 2 },
-    "Not on the wiki's list for this setup. Estimated as the strongest ranged weapon found in your synced bank (attack bonus 60, strength bonus 46, speed 2 ticks).",
+    "Not on the wiki's list for this setup. Estimated as the strongest ranged weapon found in your synced bank that this setup can use (attack bonus 60, strength bonus 46, speed 2 ticks).",
   ],
   [
     'FILL_STAT',
     { basis: 'index', cls: 'ranged', a: 8, s: 12, t: 1 },
-    "Not on the wiki's list for this setup. Estimated as the strongest ranged weapon found in your synced bank (attack bonus 8, strength bonus 12, speed 1 tick).",
+    "Not on the wiki's list for this setup. Estimated as the strongest ranged weapon found in your synced bank that this setup can use (attack bonus 8, strength bonus 12, speed 1 tick).",
   ],
   [
     'FILL_STAT',
@@ -179,7 +179,7 @@ const SENTENCES = [
   [
     'FILL_STAT',
     { basis: 'index', cls: 'melee', a: 100, s: 93, t: 4, noList: true },
-    'The wiki lists no weapon for this setup. Estimated as the strongest melee weapon found in your synced bank (attack bonus 100, strength bonus 93, speed 4 ticks).',
+    'The wiki lists no weapon for this setup. Estimated as the strongest melee weapon found in your synced bank that this setup can use (attack bonus 100, strength bonus 93, speed 4 ticks).',
   ],
   [
     'FILL_STAT',
