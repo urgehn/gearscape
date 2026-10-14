@@ -816,6 +816,22 @@ describe('settings', () => {
     expect(answer).toEqual({ ...SETTINGS, assumePotions: false });
   });
 
+  // sync.select refuses a hidden account. As the choice of the page it would say "Always using"
+  // while nothing it names is shown, and come back unasked once the account is shown again.
+  it('set leaves out a manual choice or a default that names a hidden account', async () => {
+    const HIDDEN = '7300000000000000001';
+    const { call, settings, sync } = setup({ saved: { hiddenAccountIds: [HIDDEN], hiddenAccountNames: { [HIDDEN]: 'Alt Account' } } });
+
+    const answer = await call(CHANNELS.settingsSet, { selectedAccountId: HIDDEN, defaultAccountId: HIDDEN, assumePotions: false });
+
+    expect(settings.set.mock.calls).toEqual([[{ assumePotions: false }]]);
+    expect(answer).toMatchObject({ selectedAccountId: null, defaultAccountId: null });
+    expect(sync.refresh).not.toHaveBeenCalled();
+    // An account that is shown, and none, are taken as before.
+    await call(CHANNELS.settingsSet, { selectedAccountId: null, defaultAccountId: ID });
+    expect(settings.set).toHaveBeenLastCalledWith({ selectedAccountId: null, defaultAccountId: ID });
+  });
+
   it.each([
     ['runeliteDir', 'D:\\Games\\RuneLite'],
     ['selectedAccountId', ID],

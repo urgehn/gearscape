@@ -125,6 +125,10 @@ const isAccountIds = (value) =>
 // The settings that change through accounts.hide, accounts.show and accounts.remove alone, which
 // also take a hidden account out of the accounts the user chose and settle the account shown.
 const ACCOUNT_LIST_SETTINGS = ['hiddenAccountIds', 'hiddenAccountNames'];
+// The accounts the user chose, which never name a hidden account: one that does is left out of a
+// patch, so the menu never says "Always using" while nothing it names is shown, and the choice
+// does not come back unasked when the account is shown again.
+const CHOSEN_ACCOUNT_SETTINGS = ['selectedAccountId', 'defaultAccountId'];
 
 // Levels worked out from the skills section. Unknown stays unknown: a skill
 // that is not in the section is never counted as level 1.
@@ -255,8 +259,10 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
     async [CHANNELS.settingsSet](patch) {
       check(isPlainObject(patch), CHANNELS.settingsSet, 'an object');
       const before = settings.get();
+      const hidden = new Set(before.hiddenAccountIds);
+      const allowed = ([key, value]) => !ACCOUNT_LIST_SETTINGS.includes(key) && !(CHOSEN_ACCOUNT_SETTINGS.includes(key) && hidden.has(value));
       try {
-        return await settings.set(Object.fromEntries(Object.entries(patch).filter(([key]) => !ACCOUNT_LIST_SETTINGS.includes(key))));
+        return await settings.set(Object.fromEntries(Object.entries(patch).filter(allowed)));
       } finally {
         // Compared after the attempt, not after a success: a change stays in
         // effect for the session even when the file could not be saved.

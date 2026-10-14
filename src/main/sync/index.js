@@ -16,7 +16,9 @@
 // An account the user removed from GearScape is hidden (settings.hiddenAccountIds): nothing that
 // RuneLite, the exporter or the hiscores report of it is stored, it is never made the active
 // account and never counted as online. RuneLite and the exporter go on naming every account that
-// was ever logged in, so a removed snapshot alone would be back within one cycle.
+// was ever logged in, so a removed snapshot alone would be back within one cycle. A hidden account
+// renamed in the game is known by its new name as soon as RuneLite's config names its hash with
+// it, so the exporter's snapshot under that name stays out as well (hiddenRenames).
 
 import { stat } from 'node:fs/promises';
 import { normaliseRsn } from '../../shared/account.js';
@@ -51,8 +53,9 @@ const ACCOUNT_ID_SETTINGS = ['selectedAccountId', 'defaultAccountId', 'lastActiv
 // The accounts the user chose; a hidden account is taken out of them. The account that was active
 // last needs no such care: the next account made active takes its place.
 const CHOSEN_ID_SETTINGS = ['selectedAccountId', 'defaultAccountId'];
-// The longest name kept with a hidden account (settings.js).
+// The longest name kept with a hidden account, and how many accounts may be hidden (settings.js).
 const MAX_HIDDEN_NAME = 64;
+const MAX_HIDDEN = 500;
 
 const messageOf = (error) => (error instanceof Error ? error.message : String(error));
 // One account id or a list of them, as hide() and show() take them; anything else is none.
@@ -120,6 +123,9 @@ export function createSync({
   let windowOnline = []; // ids of accounts named in a RuneLite window title
   const lookups = new Map(); // account id -> { okAt, error, retryAt }: last hiscores lookup of this run
   const probes = new Map(); // account id -> { done, error }: last mode probe of this run
+  // Hidden account id -> the name RuneLite's config gives its hash, as of the last read of the
+  // config: the name a hidden account was renamed to in the game, which nothing kept with it says.
+  let hiddenRenames = new Map();
 
   // A listener that throws (a window that is closing) must not break a cycle.
   function send(event, payload) {
@@ -153,14 +159,23 @@ export function createSync({
   }
 
   // The names a hidden account goes by, normalised: the one kept with it, the one of its snapshot
-  // while that is stored, and the one in an `rsn:` id.
+  // while that is stored, the one in an `rsn:` id, and the one RuneLite's config gives it now.
   function hiddenNamesOf(id, saved) {
     const names = new Set();
     if (Object.hasOwn(saved.hiddenAccountNames, id)) names.add(normaliseRsn(saved.hiddenAccountNames[id]));
     names.add(normaliseRsn(store.get(id)?.rsn));
     if (id.startsWith(RSN_ID_PREFIX)) names.add(id.slice(RSN_ID_PREFIX.length));
+    names.add(normaliseRsn(hiddenRenames.get(id)));
     names.delete('');
     return names;
+  }
+
+  // The name to make a hidden account anew under, as it is shown again: the one RuneLite's config
+  // gives it now, else the one kept with it, else the one in an `rsn:` id, else none ('').
+  function shownName(id, saved) {
+    if (hiddenRenames.has(id)) return hiddenRenames.get(id);
+    if (Object.hasOwn(saved.hiddenAccountNames, id)) return saved.hiddenAccountNames[id];
+    return id.startsWith(RSN_ID_PREFIX) ? id.slice(RSN_ID_PREFIX.length) : '';
   }
 
   function hiddenAccounts() {
@@ -193,6 +208,34 @@ export function createSync({
     return result;
   }
 
+  // The name the config gives each hidden account it names by hash (RuneLite's own accounts, as
+  // readRuneliteConfig() lists them). The partial of such an account is not stored; its name is
+  // kept for the run, until the next read of the config.
+  function renamesOf(accounts) {
+    const hidden = new Set(settings.get().hiddenAccountIds);
+    const renames = new Map();
+    for (const { accountHash, rsn } of accounts) {
+      if (typeof accountHash === 'string' && hidden.has(accountHash) && typeof rsn === 'string' && rsn !== '') renames.set(accountHash, rsn);
+    }
+    return renames;
+  }
+
+  // An account first known by name only (an `rsn:` id) under the name a hidden account goes by now
+  // is that hidden account, by the rule the store folds such accounts by. It was made from the
+  // exporter's snapshot under the new name: the plugin writes within seconds of a login, RuneLite
+  // saves its config only every few minutes. So it goes, with a choice that names it, and the
+  // hidden account gets that snapshot anew once it is shown again.
+  async function dropRenamed() {
+    for (const name of new Set([...hiddenRenames.values()].map(normaliseRsn))) {
+      const id = `${RSN_ID_PREFIX}${name}`;
+      const saved = settings.get();
+      if (store.get(id) === null || saved.hiddenAccountIds.includes(id)) continue;
+      const chosen = CHOSEN_ID_SETTINGS.filter((key) => saved[key] === id).map((key) => [key, null]);
+      if (chosen.length > 0) await saveSettings(Object.fromEntries(chosen));
+      await forgetStored(id, [name]);
+    }
+  }
+
   async function syncConfig(dir) {
     const file = await findRsProfileFile(dir);
     if (file === null) {
@@ -220,8 +263,11 @@ export function createSync({
       seen.hiddenChanges === configSeen.hiddenChanges;
     if (!unchanged) {
       const config = await readRuneliteConfig(file);
+      const accounts = config?.accounts ?? [];
+      // Taken before anything is applied, so a name-only partial of this read is checked against it too.
+      if (config !== null) hiddenRenames = renamesOf(accounts);
       let failure = null;
-      for (const { partial } of config?.accounts ?? []) {
+      for (const { partial } of accounts) {
         // One account that cannot be saved must not keep the others out.
         try {
           await applyToStore(partial);
@@ -229,6 +275,7 @@ export function createSync({
           failure ??= error;
         }
       }
+      if (config !== null) await dropRenamed();
       if (failure) throw failure;
       // Remembered only now, so a cycle that failed is repeated. `seen` was taken before the
       // read: if the file changed in between, the next cycle sees a newer one and reads again.
@@ -355,14 +402,15 @@ export function createSync({
       result.retryAt = time + HISCORES_MAX_AGE_MS; // the hiscores answered
       if (partial === null) {
         result.error = NOT_FOUND;
-      } else {
-        await applyToStore({ ...partial, ...addressOf(account) });
+      } else if ((await applyToStore({ ...partial, ...addressOf(account) })) !== null) {
         result.okAt = time;
       }
     } catch (error) {
       result.error = messageOf(error);
     }
-    lookups.set(account.id, result);
+    // An account hidden or removed while the hiscores were asked keeps no lookup: shown again, it
+    // is asked at once, and nothing says it holds hiscores that were never stored.
+    if (store.get(account.id) !== null && !settings.get().hiddenAccountIds.includes(account.id)) lookups.set(account.id, result);
     return true;
   }
 
@@ -591,10 +639,14 @@ export function createSync({
   }
 
   // Adds `ids` to the hidden accounts, each with the name it goes by now, and takes them out of
-  // the accounts the user chose. Settles nothing: the caller resolves the active account.
+  // the accounts the user chose. Settles nothing: the caller resolves the active account. The
+  // settings refuse a list past MAX_HIDDEN as a whole and without a word, so such a change is
+  // refused here, before anything is saved; and when the list is not what they keep afterwards,
+  // this throws as well, so the caller deletes nothing of an account that is not hidden.
   async function conceal(ids) {
     const saved = settings.get();
     const hidden = new Set([...saved.hiddenAccountIds, ...ids]);
+    if (hidden.size > MAX_HIDDEN) throw new RangeError(`GearScape keeps at most ${MAX_HIDDEN} hidden accounts`);
     const names = { ...saved.hiddenAccountNames };
     for (const id of ids) {
       const rsn = store.get(id)?.rsn;
@@ -604,6 +656,8 @@ export function createSync({
     for (const key of CHOSEN_ID_SETTINGS) if (hidden.has(saved[key])) patch[key] = null;
     await saveSettings(patch);
     hiddenChanges += 1;
+    const kept = new Set(settings.get().hiddenAccountIds);
+    if (!ids.every((id) => kept.has(id))) throw new Error('The settings did not keep the hidden accounts');
   }
 
   // Takes `ids` out of the hidden accounts, with their names. Settles nothing either.
@@ -635,37 +689,60 @@ export function createSync({
   }
 
   // Shows hidden accounts again: `ids` is one id or a list. What RuneLite and the exporter hold
-  // of them is stored again by the next cycle, which follows at once while the timer runs.
+  // of them is stored again by the next cycle, which follows at once while the timer runs. One
+  // that was removed is made anew at once, under the name it goes by (shownName), so it is listed
+  // whatever the next cycle finds: an account added by name, or one whose RuneLite profile and
+  // exporter file are gone, has nothing else that would make it again. Once it is the account
+  // shown, its hiscores fill it.
   async function show(ids) {
     const wanted = idsOf(ids).filter((id) => settings.get().hiddenAccountIds.includes(id));
     if (wanted.length === 0) return state();
     return betweenChecks(async () => {
+      const saved = settings.get();
+      const names = new Map(wanted.map((id) => [id, shownName(id, saved)]));
       await unhide(wanted);
+      for (const id of wanted) {
+        if (store.get(id) !== null) continue;
+        const rsn = names.get(id);
+        const partial = id.startsWith(RSN_ID_PREFIX) ? { rsn, sections: {} } : { accountHash: id, ...(rsn === '' ? {} : { rsn }), sections: {} };
+        try {
+          await applyToStore(partial);
+        } catch (error) {
+          console.error('Could not make an account shown again anew:', error.code ?? messageOf(error));
+        }
+      }
       const answer = await settle();
       if (started) run(true);
       return answer;
     });
   }
 
+  // Deletes the snapshot of `id` and what this run remembers of it, so that, shown again, it
+  // starts from nothing: its exporter snapshot (by any of `names`) is applied anew, its hiscores
+  // asked anew. A snapshot that cannot be deleted is logged.
+  async function forgetStored(id, names) {
+    try {
+      await store.remove(id);
+    } catch (error) {
+      console.error('Could not delete the snapshot of a removed account:', error.code ?? messageOf(error));
+    }
+    for (const name of names) snapshotSeen.delete(name);
+    lookups.delete(id);
+    probes.delete(id);
+  }
+
   // "Remove from GearScape": hides the account, then deletes its snapshot. Hidden first, so that
-  // nothing read of it from here on is stored again. The account on screen can be removed too:
-  // the next rule of the order is then shown. A snapshot that cannot be deleted is logged; the
-  // account is hidden all the same.
+  // nothing read of it from here on is stored again; an account the settings did not keep hidden
+  // keeps its snapshot (conceal throws). The account on screen can be removed too: the next rule
+  // of the order is then shown. A snapshot that cannot be deleted is logged; the account is
+  // hidden all the same.
   async function remove(id) {
     const wanted = typeof id === 'string' ? id : null;
     if (wanted === null || (store.get(wanted) === null && !settings.get().hiddenAccountIds.includes(wanted))) return state();
     return betweenChecks(async () => {
       const names = hiddenNamesOf(wanted, settings.get());
       await conceal([wanted]);
-      try {
-        await store.remove(wanted);
-      } catch (error) {
-        console.error('Could not delete the snapshot of a removed account:', error.code ?? messageOf(error));
-      }
-      // Shown again, it starts from nothing: its exporter snapshot is applied anew, its hiscores asked anew.
-      for (const name of names) snapshotSeen.delete(name);
-      lookups.delete(wanted);
-      probes.delete(wanted);
+      await forgetStored(wanted, names);
       return settle();
     });
   }
