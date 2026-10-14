@@ -1357,6 +1357,26 @@ export default { id: 'dashboard', title: 'Dashboard', reloadOn: ['data-status', 
   render(data, state), actions: { 'open-ready-boss' }, inputs: {} }
 // src/renderer/views/index.js
 export const VIEWS   // [dashboard, account, bank, bosses, slayer, settings]
+// As built (task 13):
+// - taskCard: <section class="card task-card"> with the title "Slayer task" and the freshness chip of
+//   the section (none for 'noSection'); .task-name, .task-left ("87 of 140 left"), .task-tier, stat
+//   boxes Master and Location (only where known), Points and Task streak (a dash where not known), and
+//   .task-unlocks ("not known" for unlocks null, "none" for []). The states 'noTask' and 'bossUnnamed'
+//   show points, streak and unlocks too. "Open setup" is a .btn-primary with data-action 'open-slayer'
+//   in .task-actions, for state 'task' with a text activityId. '' for a state that is none of the four,
+//   and for 'task' or 'bossUnnamed' without a task.
+// - setupPanel: the block "Required for this task" stands after "Carry" and before the example
+//   loadouts; its lines are <li class="req-line"> in <ul class="req-lines">, the conditional ones after
+//   the plain ones under "Only for some monsters of this task". The checklist is drawn only where the
+//   variant has no inventory, as the block "Inventory": the heading reason, then <ul class="checklist">.
+//   The block is drawn for every kind of activity that has lines, so the Bosses view shows it too
+//   (Vorkath: the line against dragonfire).
+// - Slayer view: load() sends { monster } with the picked monster only when it is a page of
+//   task.monsters, else null. 'slayer-choose' sends only an `id` of task.choices and drops `expanded`
+//   and `inventoryTab`; 'slayer-monster' takes '' or a page of task.monsters. The setup is drawn only
+//   while setup.accountId is the SlayerView's and setup.activity.id is task.shown.
+// - test/renderer/views/samples.js: slayerViewFor(category, options), slayerSetupViewFor(category,
+//   options), slayerSample(kind) over SLAYER_KINDS, and FRESH_INSTALL().slayer.
 // src/renderer/views/settings.js — gains the input 'slayer-auto-open' (a checkbox). Since task 2 its
 //   load() answers one field more, `accountId: string|null`: the id of the account account.get()
 //   answered with, null for none. 'clear-unusable' sends it, and sends nothing without one.

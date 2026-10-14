@@ -1,7 +1,8 @@
 // Setup panel: one setup of an activity, as the main process sends it (a SetupView). From top
 // to bottom: the switch between "From my bank" and "Recommended (wiki)", the strip of the
 // wiki's setups, what stops the setup, the notes above the slots, the slots, what to carry,
-// the wiki's example loadouts, the inventory, and the other inventories of the wiki page.
+// what the task asks the player to bring, the wiki's example loadouts, the inventory (or, where
+// the wiki has none, GearScape's default list), and the other inventories of the wiki page.
 //
 // The panel only lays out. Every sentence about the account is a reason of the catalogue;
 // what the panel writes itself are headings, labels of controls and notices about the app's
@@ -11,7 +12,7 @@ import '../styles/setup.css';
 import { formatDay, formatGp, formatNumber } from '../../shared/format.js';
 import { WORN_SLOTS } from '../../shared/setup/gearCell.js';
 import { datasetLabel } from '../datasetLabels.js';
-import { html } from '../html.js';
+import { html, raw } from '../html.js';
 import { inventoryGrid } from './inventoryGrid.js';
 import { itemIcon } from './itemIcon.js';
 import { reasonLine, reasonList } from './reasonLine.js';
@@ -47,6 +48,8 @@ const NO_DATA_TEXT =
 const TO_RECOMMENDED = "Show the wiki's recommendation";
 const ON_TASK_SWITCH = 'I am on a Slayer task for this boss';
 const CANT_USE = "I can't use this";
+const REQUIRED_TITLE = 'Required for this task';
+const CONDITIONAL_TITLE = 'Only for some monsters of this task';
 
 // A row shows at most this many of the items that were passed over (amendment 16.3).
 const SKIPPED_SHOWN = 3;
@@ -57,6 +60,14 @@ const TASK_NOTES = ['ON_TASK', 'ON_TASK_UNKNOWN'];
 const CONDITION_ANSWERS = { met: 'yes', unmet: 'no', unknown: 'not known' };
 
 const TICK = html`<span class="tick" role="img" aria-label="found">&#10003;</span>`;
+// The marks of a line of what the task asks the player to bring: status → [class, what the
+// mark says to someone who does not see it, the mark]. A line without a status has none: a
+// reminder, and anything said while the bank is not known. The classes are written out in
+// full: the stylesheet check looks for each name in the source.
+const REQUIRED_MARKS = {
+  owned: ['req-owned', 'found', raw('&#10003;')],
+  missing: ['req-missing', 'not found', raw('&#10007;')],
+};
 // Holds the place of an icon in a slot that is empty.
 const NO_ICON = html`<span class="item-icon item-icon-none"></span>`;
 
@@ -110,6 +121,9 @@ function variantButton(variant, chosenId) {
   }${covered ? html`<span class="setup-variant-cover">${variant.filled} of ${variant.listed} slots</span>` : ''}${
     // "default" is the variant that opens while the user has chosen none.
     variant.isDefault === true ? html`<span class="badge badge-gold">default</span>` : ''
+  }${
+    // One of the tables of the wiki's page on Slayer training, written for every task.
+    variant.source === 'wikiGeneric' ? html`<span class="badge badge-blue">wiki general</span>` : ''
   }${variant.special === true ? html`<span class="badge badge-purple">special purpose</span>` : ''}${
     // A table that lists one weapon for one room of a raid, not what to wear.
     variant.partial === true ? html`<span class="badge badge-muted">part of a setup</span>` : ''
@@ -166,8 +180,9 @@ function notesOf(view, state) {
   const switchAt = taskAt !== -1 ? taskAt + 1 : afterNeeds === -1 ? notes.length : afterNeeds;
   const switchedOn = state.onTask === true;
   // Drawn only where it switches something: the boss can be a Slayer task and the table on
-  // screen lists an item that works on a task alone. The main process says so.
-  const taskSwitch = view.taskSwitch === true && (context.onTask !== true || switchedOn)
+  // screen lists an item that works on a task alone. The main process says so. A Slayer task
+  // and a monster's page have the account's own task, and there is nothing to switch.
+  const taskSwitch = view.taskSwitch === true && view.activity?.kind === 'boss' && (context.onTask !== true || switchedOn)
     ? html`<button type="button" class="setup-seg" data-action="setup-on-task" aria-pressed="${pressed(switchedOn)}">${ON_TASK_SWITCH}</button>`
     : '';
 
@@ -282,6 +297,45 @@ function carryBlock(result) {
   return block('Carry', html`<ul class="setup-items">${special.map((entry) => itemLine(entry?.ref, { owned: entry?.owned }))}</ul>`);
 }
 
+// One line of what the task asks the player to bring (a RequiredLine): the item with its icon,
+// or the words of a reminder; what the bank holds of it where that is known; a mark where its
+// status says found or not found; and its sentences.
+function requiredLine(line, now) {
+  const mark = Object.hasOwn(REQUIRED_MARKS, line.status) ? REQUIRED_MARKS[line.status] : null;
+  const ref = isRecord(line.ref) ? line.ref : null;
+  return html`<li class="req-line${mark === null ? '' : ` ${mark[0]}`}">${
+    mark === null ? '' : html`<span class="req-mark" role="img" aria-label="${mark[1]}">${mark[2]}</span>`
+  }${ref === null ? html`<span class="req-text">${line.text ?? ''}</span>` : html`${iconOf(ref)}<span class="req-name">${ref.wikiName ?? ''}</span>`}${
+    Number.isInteger(line.have) ? html`<span class="req-have">${formatNumber(line.have)}</span>` : ''
+  }${reasonList(line.reasons, now)}</li>`;
+}
+
+// What the task asks the player to bring (amendment 10.3, 16.5), once above the inventories,
+// whatever tab of them is open. A line that counts only against some monsters of the task, of
+// which none was picked, stands under a heading of its own.
+function requiredBlock(result, now) {
+  const lines = listOf(result.required).filter(isRecord);
+  if (lines.length === 0) return '';
+  const plain = lines.filter((line) => line.conditional !== true);
+  const conditional = lines.filter((line) => line.conditional === true);
+  const list = (some) => html`<ul class="req-lines">${some.map((line) => requiredLine(line, now))}</ul>`;
+  return block(REQUIRED_TITLE, html`${plain.length === 0 ? '' : list(plain)}${
+    conditional.length === 0 ? '' : html`<div class="setup-sub">${CONDITIONAL_TITLE}</div>${list(conditional)}`
+  }`);
+}
+
+// GearScape's default list (amendment 10.5), in the place of an inventory the wiki does not
+// have: a list under its heading sentence, never a grid. A line names its class in words, the
+// item that was found for it, and its sentence; one that is not annotated names its class alone.
+function checklistBlock(checklist, now) {
+  if (!isRecord(checklist)) return '';
+  return block('Inventory', html`${reasonLine(checklist.heading, now)}<ul class="checklist">${listOf(checklist.lines).filter(isRecord).map(
+    (line) => html`<li class="checklist-line"><span class="checklist-class">${line.clsText ?? line.cls ?? ''}</span>${
+      isRecord(line.ref) ? html`${iconOf(line.ref)}<span class="checklist-item">${line.ref.wikiName ?? ''}</span>` : ''
+    }${reasonLine(line.reason, now)}</li>`,
+  )}</ul>`);
+}
+
 function loadoutBlock(loadout) {
   const worn = isRecord(loadout?.worn) ? loadout.worn : {};
   // In slot order; a slot the app has no place for comes after them.
@@ -343,6 +397,7 @@ export function setupPanel(view, state) {
     }</div></div>`;
   }
 
+  const inventories = listOf(result.inventories);
   return html`<div class="setup-panel">
     ${modeSwitch(view.mode)}
     ${variantStrip(view)}
@@ -355,8 +410,9 @@ export function setupPanel(view, state) {
     ${notesOf(view, panelState)}
     ${slotsOf(result, panelState)}
     ${carryBlock(result)}
+    ${requiredBlock(result, now)}
     ${listOf(result.loadouts).map(loadoutBlock)}
-    ${inventoryBlock(listOf(result.inventories), panelState)}
-    ${extrasBlock(listOf(view.extras), listOf(result.inventories).length > 0, now)}
+    ${inventories.length > 0 ? inventoryBlock(inventories, panelState) : checklistBlock(result.checklist, now)}
+    ${extrasBlock(listOf(view.extras), inventories.length > 0, now)}
   </div>`;
 }

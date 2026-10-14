@@ -4,5 +4,6 @@ import account from './account.js';
 import bank from './bank.js';
 import bosses from './bosses.js';
 import settings from './settings.js';
+import slayer from './slayer.js';
 
-export const VIEWS = [account, bank, bosses, settings];
+export const VIEWS = [account, bank, bosses, slayer, settings];

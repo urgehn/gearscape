@@ -1,0 +1,302 @@
+// Slayer view: the active account's current Slayer task and the setup GearScape shows for it.
+// The main process sends the finished view models (a SlayerView and a SetupView); this file
+// lays them out and keeps the view state: the monster picked for the task, the slot rows that
+// are open and the inventory tab. From top to bottom: what wiki data is missing, the task card,
+// the way to the task's page on the wiki, the setups the task offers, its monsters, and the
+// setup. Every sentence about the account is a reason of the catalogue; what the view writes
+// itself are headings, labels of controls and notices about the app's own data.
+import '../styles/blocks.css';
+import '../styles/slayer.css';
+import { formatNumber } from '../../shared/format.js';
+import { WORN_SLOTS } from '../../shared/setup/gearCell.js';
+import { emptyState } from '../components/emptyState.js';
+import { SETUP_MODES, setupPanel, wikiPageUrl } from '../components/setupPanel.js';
+import { taskCard } from '../components/taskCard.js';
+import { datasetLabel } from '../datasetLabels.js';
+import { html } from '../html.js';
+
+// What load() ties to the account and the task it was drawn for.
+const TASK_FIELDS = ['monster', 'expanded', 'inventoryTab'];
+
+const NO_ACCOUNT_TEXT = 'The Slayer task of an account is shown here once an account is detected or added.';
+const CHOICES_TITLE = 'Setup for this task';
+const SETUP_FAILED = 'The setup of this task could not be shown because of an error in GearScape. The rest of the page is not affected.';
+
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isText = (value) => typeof value === 'string' && value !== '';
+const isDigits = (value) => typeof value === 'string' && /^\d+$/.test(value);
+const pressed = (yes) => (yes ? 'true' : 'false');
+
+// The task of a SlayerView that a setup can be shown for: one the account has, with a tier.
+// null in every other state: no Slayer data, no task, a boss task whose boss is not known, and
+// a task read while the monster data was missing (plan D35).
+function activeTask(view) {
+  if (!isRecord(view) || view.state !== 'task' || !isRecord(view.task)) return null;
+  return isText(view.task.activityId) ? view.task : null;
+}
+
+// The monster picked for the task: the page the view state holds, when it is a monster page of
+// the task; null in every other case.
+function pickedOf(task, state) {
+  const page = state?.monster;
+  return isText(page) && listOf(task?.monsters).some((monster) => monster?.page === page) ? page : null;
+}
+
+// What the app says about its own data above the task: which wiki datasets have not arrived.
+// A task that has no tier for want of them has no setup, and the notice says why; it says
+// nothing about the task's name, which is not at fault.
+function notice(view) {
+  const missing = listOf(view.missing).map(datasetLabel).join(', ');
+  if (missing === '') return '';
+  const withoutSetup = view.state === 'task' && activeTask(view) === null;
+  return html`<div class="note-box">Some wiki data is not downloaded yet: ${missing}. ${
+    withoutSetup
+      ? 'Without it GearScape cannot tell which monsters this task is for, so no setup is shown.'
+      : 'Parts of this page may be incomplete.'
+  } Check the connection, then use Refresh data under Settings.</div>`;
+}
+
+// The way to the wiki: the page of the monster picked, else the task's own page; nothing for a
+// task that has no page.
+function wikiLink(task, picked) {
+  const page = picked ?? task.wikiPage;
+  const url = wikiPageUrl(page);
+  return url === null
+    ? ''
+    : html`<div class="slayer-wiki"><button type="button" class="btn btn-sm" data-action="open-external" data-url="${url}">Open ${page} on the wiki</button></div>`;
+}
+
+// The setups the task offers: its own, then its bosses and special monsters, the one on screen
+// pressed. Nothing for a task that offers no choice.
+function choicesCard(task) {
+  const choices = listOf(task.choices).filter(isRecord);
+  if (choices.length === 0) return '';
+  return html`<section class="card"><div class="card-header"><div class="card-title">${CHOICES_TITLE}</div></div><div class="slayer-choices" role="group" aria-label="${CHOICES_TITLE}">${choices.map(
+    (choice) =>
+      html`<button type="button" class="setup-seg" data-action="slayer-choose" data-choice="${choice.id}" aria-pressed="${pressed(choice.activityId === task.shown)}">${choice.label}</button>`,
+  )}</div></section>`;
+}
+
+// "111", or a span of levels "392–732"; a dash for levels that are not known.
+function levelsText(levels) {
+  if (!Array.isArray(levels) || levels.length !== 2 || !levels.every(Number.isFinite)) return formatNumber(null);
+  const [low, high] = levels;
+  return low === high ? formatNumber(low) : `${formatNumber(low)}–${formatNumber(high)}`;
+}
+
+// The attributes of a monster page: a dash when they are not known, "none" for a monster that
+// is known to have none.
+function attributesText(attributes) {
+  if (!Array.isArray(attributes)) return formatNumber(null);
+  return attributes.length === 0 ? 'none' : attributes.join(', ');
+}
+
+// The monsters of the task, one row per monster page. Where the task has more than one, the
+// user can say which is being killed: it decides which required items count and which page the
+// wiki link opens. Nothing for a task without monster pages (a boss task, an unknown name).
+function monstersCard(task, picked) {
+  const monsters = listOf(task.monsters).filter(isRecord);
+  if (monsters.length === 0) return '';
+  const picker = monsters.length > 1;
+  return html`<section class="card"><div class="card-header"><div class="card-title">Monsters of this task</div>${
+    picker
+      ? html`<button type="button" class="setup-seg" data-action="slayer-monster" data-monster="" aria-pressed="${pressed(picked === null)}">Any monster</button>`
+      : ''
+  }</div><div class="table-scroll"><table class="data-table slayer-monsters"><thead><tr><th>Monster</th><th class="num">Combat level</th><th class="num">Slayer level</th><th>Attributes</th>${
+    picker ? html`<th>Killing</th>` : ''
+  }</tr></thead><tbody>${monsters.map((monster) => {
+    const mine = picked !== null && monster.page === picked;
+    return html`<tr class="slayer-monster${mine ? ' slayer-picked' : ''}"><td>${monster.page}</td><td class="num">${levelsText(monster.combatLevels)}</td><td class="num">${
+      formatNumber(Number.isInteger(monster.slayerLevel) ? monster.slayerLevel : null)
+    }</td><td>${attributesText(monster.attributes)}</td>${
+      picker
+        ? html`<td><button type="button" class="setup-seg" data-action="slayer-monster" data-monster="${monster.page}" aria-pressed="${pressed(mine)}">I am killing this one</button></td>`
+        : ''
+    }</tr>`;
+  })}</tbody></table></div></section>`;
+}
+
+// The SetupView on screen when it is the setup of the activity the task shows, built for the
+// account the task is of; null while another one (an answer that came late) or none is held.
+function shownSetup(data) {
+  const view = data?.slayer;
+  const task = activeTask(view);
+  const setup = data?.setup;
+  if (task === null || !isRecord(setup) || setup.accountId !== view.accountId || setup.activity?.id !== task.shown) return null;
+  return setup;
+}
+
+// The setup of the task, or the line that it could not be built. The panel is drawn without
+// the switch "I am on a Slayer task for this boss": here the account's own task decides.
+function setupCard(data, state) {
+  const setup = shownSetup(data);
+  const content = data.setupFailed === true
+    ? html`<div class="note-box">${SETUP_FAILED}</div>`
+    : setup === null ? '' : setupPanel({ ...setup, taskSwitch: false }, { now: state.now, expanded: state.expanded, inventoryTab: state.inventoryTab });
+  return content === '' ? '' : html`<section class="card"><div class="card-header"><div class="card-title">Setup</div></div>${content}</section>`;
+}
+
+function forgetSetupState(state) {
+  delete state.expanded;
+  delete state.inventoryTab;
+}
+
+const view = {
+  id: 'slayer',
+  title: 'Slayer',
+  // The setups are built from the wiki datasets, so they change when those arrive. A new task
+  // arrives with the account, which every view is loaded again for.
+  reloadOn: ['data-status'],
+
+  // Resolves to { slayer: SlayerView|null, setup: SetupView|null, setupFailed: boolean }. slayer
+  // is null while no account is active; setup is asked for only for a task that has one, as the
+  // activity the task shows, with the monster picked for it; setupFailed says that asking threw.
+  async load(api, state) {
+    const slayer = await api.slayer.get();
+    // The view state lives for the session. It is tied to an account and a task here: the
+    // monster picked, the rows expanded and the inventory tab of one task are gone before
+    // anything is asked for the next, or for another account.
+    const accountId = isRecord(slayer) && isText(slayer.accountId) ? slayer.accountId : null;
+    const taskName = isRecord(slayer) && isRecord(slayer.task) && isText(slayer.task.name) ? slayer.task.name : null;
+    if (state.accountId !== accountId || state.taskName !== taskName) {
+      for (const field of TASK_FIELDS) delete state[field];
+      state.accountId = accountId;
+      state.taskName = taskName;
+    }
+    const task = activeTask(slayer);
+    if (task === null || !isText(task.shown)) return { slayer, setup: null, setupFailed: false };
+    try {
+      // No variant is sent: the choice the account stored selects it.
+      const setup = await api.setup.get(task.shown, null, { monster: pickedOf(task, state) });
+      return { slayer, setup, setupFailed: false };
+    } catch (error) {
+      // A setup that cannot be built must not take the task with it: the card stays, and says
+      // the setup could not be shown. The error is in the log.
+      console.error(`The setup "${task.shown}" of the Slayer task could not be loaded:`, error);
+      return { slayer, setup: null, setupFailed: true };
+    }
+  },
+
+  // state: { now, accountId?, taskName?, monster?: page, expanded?, inventoryTab? }
+  // A `monster` that is no monster page of the task is treated as not set.
+  render(data, state) {
+    const slayer = data?.slayer ?? null;
+    if (!isRecord(slayer)) {
+      return emptyState(
+        'No account',
+        NO_ACCOUNT_TEXT,
+        html`<button type="button" class="btn" data-action="nav" data-view="account">Go to Account</button>`,
+      );
+    }
+    const task = activeTask(slayer);
+    const picked = pickedOf(task, state);
+    return html`<div class="stack">
+      ${notice(slayer)}
+      ${taskCard(slayer, state.now)}
+      ${task === null ? '' : html`${wikiLink(task, picked)}${choicesCard(task)}${monstersCard(task, picked)}${setupCard(data, state)}`}
+    </div>`;
+  },
+
+  actions: {
+    // The mode is a setting of the app: it holds for every setup and every account. The view
+    // is shown again even when saving failed, as the main process keeps the change for the session.
+    async 'setup-mode'(ctx, dataset) {
+      if (!SETUP_MODES.some(([mode]) => mode === dataset.mode)) return;
+      try {
+        await ctx.api.settings.set({ setupMode: dataset.mode });
+      } finally {
+        await ctx.reload();
+      }
+    },
+
+    // Stores the variant as the account's choice for the activity the task shows. Nothing of it
+    // is kept here.
+    async 'setup-variant'(ctx, dataset) {
+      const setup = shownSetup(ctx.data);
+      if (setup === null || !isText(dataset.variant)) return;
+      try {
+        await ctx.api.setup.choose(setup.activity.id, dataset.variant, setup.accountId);
+      } finally {
+        forgetSetupState(ctx.state);
+        await ctx.reload();
+      }
+    },
+
+    'setup-toggle'(ctx, dataset) {
+      const { state } = ctx;
+      if (!WORN_SLOTS.includes(dataset.slot)) return undefined;
+      const expanded = isRecord(state.expanded) ? state.expanded : {};
+      state.expanded = { ...expanded, [dataset.slot]: expanded[dataset.slot] !== true };
+      return ctx.reload();
+    },
+
+    // "I can't use this": adds the item to the marks of the account the setup was built for,
+    // unless it is marked already.
+    async 'setup-unusable'(ctx, dataset) {
+      const setup = shownSetup(ctx.data);
+      if (!isDigits(dataset.item) || setup === null) return;
+      const id = Number(dataset.item);
+      const unusable = listOf(setup.unusable);
+      try {
+        if (!unusable.includes(id)) await ctx.api.account.setManual({ unusable: [...unusable, id] }, setup.accountId);
+      } finally {
+        await ctx.reload();
+      }
+    },
+
+    'setup-inventory'(ctx, dataset) {
+      if (!isDigits(dataset.index)) return undefined;
+      ctx.state.inventoryTab = Number(dataset.index);
+      return ctx.reload();
+    },
+
+    // Shows another of the setups the task offers, stored for the account and the task. Only a
+    // choice of the task on screen is sent. What was expanded belonged to the setup before.
+    async 'slayer-choose'(ctx, dataset) {
+      const slayer = ctx.data?.slayer;
+      const task = activeTask(slayer);
+      if (task === null || !listOf(task.choices).some((choice) => isRecord(choice) && choice.id === dataset.choice)) return;
+      try {
+        await ctx.api.slayer.choose(dataset.choice, slayer.accountId);
+      } finally {
+        forgetSetupState(ctx.state);
+        await ctx.reload();
+      }
+    },
+
+    // "I am killing this one", or "Any monster" (an empty page) to take it back.
+    'slayer-monster'(ctx, dataset) {
+      const task = activeTask(ctx.data?.slayer);
+      if (task === null || typeof dataset.monster !== 'string') return undefined;
+      if (dataset.monster === '') delete ctx.state.monster;
+      else if (pickedOf(task, { monster: dataset.monster }) !== null) ctx.state.monster = dataset.monster;
+      else return undefined;
+      return ctx.reload();
+    },
+  },
+
+  inputs: {},
+
+  // What a smoke run does once the view is on screen: for a task with a setup, the setup from
+  // the bank with the weapon row expanded and as the wiki recommends it; for a task that offers
+  // choices, the second of them and then the first again. getContext() gives the handler
+  // context of the moment; it is read again after every step, because every step loads the
+  // view anew.
+  async smoke(getContext) {
+    if (shownSetup(getContext().data) !== null) {
+      const steps = [
+        ['setup-mode', { mode: 'bank' }],
+        ['setup-toggle', { slot: 'weapon' }],
+        ['setup-mode', { mode: 'recommended' }],
+        ['setup-mode', { mode: 'bank' }],
+      ];
+      for (const [action, dataset] of steps) await view.actions[action](getContext(), dataset);
+    }
+    const choices = listOf(activeTask(getContext().data?.slayer)?.choices).filter(isRecord);
+    if (choices.length < 2) return;
+    for (const choice of [choices[1], choices[0]]) await view.actions['slayer-choose'](getContext(), { choice: choice.id });
+  },
+};
+
+export default view;

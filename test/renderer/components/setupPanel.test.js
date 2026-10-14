@@ -1,10 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
+import { itemIcon } from '../../../src/renderer/components/itemIcon.js';
 import { setupPanel, slotRow, stripOrder, wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
-import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, SETUP_KINDS, count, setupView, setupViewFor } from '../views/samples.js';
+import {
+  DAY,
+  HOSTILE,
+  HOSTILE_ESCAPED,
+  HOUR,
+  NOW,
+  SETUP_KINDS,
+  count,
+  setupView,
+  setupViewFor,
+  slayerSample,
+  slayerSetupViewFor,
+} from '../views/samples.js';
 
 const IMAGES = 'https://oldschool.runescape.wiki/images/';
 const WIKI = 'https://oldschool.runescape.wiki/w/';
@@ -1053,6 +1066,178 @@ describe('setupPanel (recommended)', () => {
   });
 });
 
+describe('setupPanel (Slayer)', () => {
+  const REQUIRED = 'Required for this task';
+  const CONDITIONAL = '<div class="setup-sub">Only for some monsters of this task</div>';
+  // The lines of the block "Required for this task", each from behind its class on.
+  const requiredLines = (markup) => (blockOf(markup, REQUIRED) ?? '').split('<li class="req-line').slice(1).map((line) => line.slice(0, line.indexOf('</li>')));
+  const checklistOf = (markup) => blockOf(markup, 'Inventory');
+
+  it('setupPanel: a general Slayer table carries the badge "wiki general"', () => {
+    const view = slayerSetupViewFor('Blue Dragons');
+    const markup = draw(view);
+    const badge = '<span class="badge badge-blue">wiki general</span>';
+
+    // The five tables of "Slayer training", each marked.
+    expect(view.variants.filter((variant) => variant.source === 'wikiGeneric')).toHaveLength(5);
+    const buttons = stripButtons(markup);
+    expect(buttons.filter((button) => button.includes(badge))).toHaveLength(5);
+    expect(count(markup, badge)).toBe(5);
+    // A table the wiki wrote for the task, an example loadout and a boss's table carry none.
+    const caveHorrors = slayerSetupViewFor('Cave Horrors');
+    const own = caveHorrors.variants.filter((variant) => variant.source === 'wiki').map((variant) => variant.label);
+    expect(own.length).toBeGreaterThan(0);
+    expect(stripButtons(draw(caveHorrors)).filter((button) => own.some((label) => button.includes(`>${escapeHtml(label)}</span>`))).every((button) => !button.includes(badge))).toBe(true);
+    expect(draw(setupView('bank'))).not.toContain('wiki general');
+    expect(draw(setupView('example'))).not.toContain('wiki general');
+  });
+
+  it('setupPanel: the required lines stand above the inventory, each with its sentences; a reminder has no mark', () => {
+    // Vorkath chosen for a Blue dragons task: the row against dragonfire, and the wiki's inventory.
+    const view = slayerSample('blueDragonsVorkath').setup;
+    const markup = draw(view);
+    const [line] = view.result.required;
+
+    expect(line).toMatchObject({ rowId: 28, status: 'owned', have: 8, conditional: false });
+    expect(markup.indexOf(REQUIRED)).toBeGreaterThan(markup.indexOf('<div class="setup-slots">'));
+    expect(markup.indexOf(REQUIRED)).toBeLessThan(markup.indexOf('<div class="setup-sub">Inventory</div>'));
+    expect(requiredLines(markup)).toEqual([
+      ` req-owned"><span class="req-mark" role="img" aria-label="found">&#10003;</span>${toString(itemIconOf(line.ref))}<span class="req-name">Extended antifire</span>` +
+        `<span class="req-have">8</span><div class="reason-list">${line.reasons.map((each) => `<div class="reason reason-info"><span class="reason-text">${sentence(each)}</span><span class="reason-tag">Rule</span></div>`).join('')}</div>`,
+    ]);
+    // Once, whatever the inventories: the tab of another one does not take it away.
+    expect(count(draw(view, { inventoryTab: 1 }), REQUIRED)).toBe(1);
+
+    // A reminder: its text, its sentence, and no mark and no count.
+    const reminder = requiredLines(draw(slayerSetupViewFor('Cave Horrors')));
+    expect(reminder).toEqual([
+      `"><span class="req-text">a light source</span><div class="reason-list"><div class="reason reason-info"><span class="reason-text">Needed for Cave Horrors.</span><span class="reason-tag">Rule</span></div></div>`,
+    ]);
+
+    // An item that was not found: the mark says so, with what the bank holds of it.
+    const picked = slayerSetupViewFor('Lizards', { monster: 'Desert Lizard' });
+    const [missing] = requiredLines(draw(picked));
+    expect(missing).toMatch(/^ req-missing"><span class="req-mark" role="img" aria-label="not found">&#10007;<\/span>/);
+    expect(missing).toContain('<span class="req-name">Ice cooler</span><span class="req-have">0</span>');
+    expect(missing).toContain('Needed for Desert Lizard.');
+
+    // While nothing may be said of the bank a line has no mark and no count.
+    const unknown = structuredClone(view);
+    Object.assign(unknown.result.required[0], { have: null, status: null });
+    expect(requiredLines(draw(unknown))[0]).toMatch(/^"><img [^>]*><span class="req-name">Extended antifire<\/span><div class="reason-list">/);
+
+    // No line, no block: a worn row says what it needs in its slot, and Zulrah's tables need nothing.
+    expect(blockOf(draw(slayerSetupViewFor('Banshees', { bank: 'edge' })), REQUIRED)).toBeNull();
+    expect(setupViewFor('zulrah').result.required).toEqual([]);
+    expect(blockOf(draw(setupViewFor('zulrah')), REQUIRED)).toBeNull();
+    // A boss whose monsters are those of a row has it in the Bosses view as well: Vorkath and dragonfire.
+    expect(requiredLines(draw(setupView('bank')))).toHaveLength(1);
+  });
+
+  it('setupPanel: a line that counts for some monsters of the task alone stands under its own heading', () => {
+    // No monster is picked: the Ice cooler is needed only against the Desert Lizard.
+    const markup = draw(slayerSetupViewFor('Lizards'));
+    const block = blockOf(markup, REQUIRED);
+
+    expect(block).toContain(CONDITIONAL);
+    expect(block.indexOf(CONDITIONAL)).toBeLessThan(block.indexOf('Ice cooler'));
+    expect(requiredLines(markup)).toHaveLength(1);
+    // Picked, it is a line of the task like any other.
+    expect(blockOf(draw(slayerSetupViewFor('Lizards', { monster: 'Desert Lizard' })), REQUIRED)).not.toContain(CONDITIONAL);
+
+    // Lines of both kinds: the plain ones first.
+    const both = slayerSetupViewFor('Lizards');
+    both.result.required.unshift({ ...both.result.required[0], rowId: 99, conditional: false, ref: { ...both.result.required[0].ref, wikiName: 'Rope' } });
+    const drawn = blockOf(draw(both), REQUIRED);
+    expect(drawn.indexOf('Rope')).toBeLessThan(drawn.indexOf(CONDITIONAL));
+    expect(drawn.indexOf(CONDITIONAL)).toBeLessThan(drawn.indexOf('Ice cooler'));
+  });
+
+  it('setupPanel: the checklist is a list under its heading and never a grid', () => {
+    const view = slayerSetupViewFor('Blue Dragons');
+    const markup = draw(view);
+    const block = checklistOf(markup);
+    const { checklist } = view.result;
+
+    expect(view.result.inventories).toEqual([]);
+    expect(checklist.lines.map((line) => line.clsText)).toEqual(['food', 'prayer restore', 'melee boost']);
+    // Its heading reason first, then one item of a list per class.
+    expect(block).toMatch(new RegExp(`^<div class="setup-sub">Inventory</div><div class="reason reason-info"><span class="reason-text">${sentence(checklist.heading)}</span>`));
+    expect(sentence(checklist.heading)).toBe('GearScape&#39;s default list. It is not from the wiki.');
+    expect(count(block, '<ul class="checklist">')).toBe(1);
+    expect(count(block, '<li class="checklist-line">')).toBe(3);
+    // A line: the class in words, the item that was found, the reason.
+    const [food] = checklist.lines;
+    expect(block).toContain(
+      `<li class="checklist-line"><span class="checklist-class">food</span>${toString(itemIconOf(food.ref))}<span class="checklist-item">Shark</span>` +
+        `<div class="reason reason-info"><span class="reason-text">${sentence(food.reason)}</span>`,
+    );
+    // Never a grid.
+    expect(block).not.toContain('inv-cell');
+    expect(block).not.toContain('inv-grid');
+
+    // A class of which nothing was found: no item, and the sentence that says so.
+    const edge = checklistOf(draw(slayerSetupViewFor('Banshees', { bank: 'edge' })));
+    expect(edge).toContain('<li class="checklist-line"><span class="checklist-class">melee boost</span><div class="reason reason-warn"><span class="reason-text">No melee boost was found in your synced bank.</span>');
+
+    // Not annotated: the classes alone.
+    const plain = structuredClone(view);
+    plain.result.checklist = { ...checklist, annotated: false, lines: checklist.lines.map((line) => ({ ...line, ref: null, have: null, reason: null })) };
+    expect(checklistOf(draw(plain))).toContain('<li class="checklist-line"><span class="checklist-class">food</span></li>');
+
+    // A setup with a wiki inventory has none, and draws its grid.
+    expect(slayerSample('blueDragonsVorkath').setup.result.checklist).toBeNull();
+    expect(checklistOf(draw(slayerSample('blueDragonsVorkath').setup))).toContain('inv-grid');
+  });
+
+  it('setupPanel: a missing required item is a line among the blockers', () => {
+    const view = slayerSetupViewFor('Banshees', { bank: 'edge' });
+    const markup = draw(view);
+    const blockers = markup.slice(markup.indexOf('<div class="setup-blockers">'), markup.indexOf('<div class="setup-notes">'));
+
+    expect(view.result.blockers.map((each) => each.code)).toEqual(['MISSING_REQUIRED']);
+    expect(blockers).toContain(
+      '<div class="reason reason-block"><span class="reason-text">Needed against Banshees: one of Slayer helmet (i), Slayer helmet, Earmuffs. None was found in your synced bank.</span>',
+    );
+    // Above the slots, which still hold a head: the bank's Black mask (i), for the wiki's reason.
+    expect(markup.indexOf('<div class="setup-blockers">')).toBeLessThan(markup.indexOf('<div class="setup-slots">'));
+    expect(view.result.slots.head.pick).toMatchObject({ itemId: 11784 });
+    expect(rowOf(markup, 'head')).not.toContain('setup-slot-empty');
+  });
+
+  it('setupPanel: a Slayer activity has no on-task switch', () => {
+    // Even where a view said it had one.
+    for (const kind of ['slayerTask', 'monster', undefined]) {
+      const view = setupViewFor('zulrah');
+      view.activity.kind = kind;
+      expect(view.taskSwitch).toBe(true);
+      expect(draw(view), String(kind)).not.toContain('setup-on-task');
+    }
+    expect(draw(setupViewFor('zulrah'))).toContain('setup-on-task');
+    expect(draw({ ...slayerSetupViewFor('Blue Dragons'), taskSwitch: true })).not.toContain('setup-on-task');
+  });
+
+  it('escapes hostile text in the required lines and the checklist', () => {
+    const view = slayerSetupViewFor('Blue Dragons');
+    view.result.required[0].ref = { ...view.result.required[0].ref, wikiName: HOSTILE, image: HOSTILE };
+    view.result.required.push({ ...view.result.required[0], ref: null, text: HOSTILE, have: null, status: HOSTILE, conditional: true });
+    view.result.checklist.lines[0] = { ...view.result.checklist.lines[0], clsText: HOSTILE, ref: { ...view.result.checklist.lines[0].ref, wikiName: HOSTILE } };
+    const markup = draw(view);
+
+    expect(markup).toContain(`<span class="req-name">${HOSTILE_ESCAPED}</span>`);
+    expect(markup).toContain(`<span class="req-text">${HOSTILE_ESCAPED}</span>`);
+    expect(markup).toContain(`<span class="checklist-class">${HOSTILE_ESCAPED}</span>`);
+    expect(markup).toContain(`<span class="checklist-item">${HOSTILE_ESCAPED}</span>`);
+    // A status the panel does not know draws no mark.
+    expect(count(markup, 'req-mark')).toBe(1);
+    expect(markup).not.toContain(HOSTILE);
+    expectNoForeignTag(markup);
+  });
+});
+
+// The markup of an item icon, as the panel draws it for a reference.
+const itemIconOf = (ref) => itemIcon({ name: ref?.wikiName, image: ref?.image });
+
 // Every `<img` of a piece of markup is an item icon of the wiki, and no tag carries a handler.
 function expectNoForeignTag(markup) {
   for (const [tag] of markup.matchAll(/<img\b[^>]*>/g)) {
@@ -1087,6 +1272,12 @@ function drawEverything() {
     setupViewFor('yama'),
     setupViewFor('kril-tsutsaroth', { bank: 'edge' }),
     setupViewFor('zulrah', { mode: 'recommended', bank: 'late' }),
+    // Slayer setups: the general tables with the required lines and the checklist.
+    slayerSetupViewFor('Blue Dragons'),
+    slayerSetupViewFor('Lizards'),
+    slayerSetupViewFor('Cave Horrors'),
+    slayerSetupViewFor('Banshees', { bank: 'edge', mode: 'recommended' }),
+    slayerSample('blueDragonsVorkath').setup,
   ];
   return views.flatMap((view) => states.map((state) => draw(view, state)));
 }

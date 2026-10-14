@@ -142,6 +142,7 @@
 #content[data-enter] .gear-layout > *,
 #content[data-enter] .account-list > *,
 #content[data-enter] .setup-strip > *,
+#content[data-enter] .slayer-choices > *,
 #content[data-enter] .setup-slots > *,
 #content[data-enter] .setup-rec > * {
   animation: enter-pop var(--dur-2) var(--ease-out) both;

@@ -17,9 +17,11 @@ import {
   bankViewWithoutPrices,
   bossList,
   datasets,
+  SLAYER_KINDS,
   settingsData,
   setupView,
   setupViewFor,
+  slayerSample,
   slots,
   syncState,
   syncWithHiscores,
@@ -75,6 +77,9 @@ const SAMPLES = {
     { list: bossList(), setup: withTwoInventories() },
     { list: bossList(), setup: setupViewFor('zulrah') },
   ],
+  // Every state of the task, the tiers, a boss chosen for the task (with two inventories), a
+  // monster picked, a setup that failed. Not `hostile`, for the reason given above.
+  slayer: SLAYER_KINDS.filter((kind) => kind !== 'hostile').map(slayerSample),
   settings: [
     FRESH_INSTALL().settings,
     settingsData(),
@@ -102,6 +107,10 @@ const STATES = [
   { query: 'gwd' },
   { query: 'no such boss' },
   { query: 'vorkath', filter: { tier: 'Easy' } },
+  // The Slayer view: a monster picked for the task, with the weapon row expanded and the second
+  // inventory chosen; a picked page that is no monster of the task.
+  { monster: 'Desert Lizard', expanded: { weapon: true }, inventoryTab: 1 },
+  { monster: 'Blue dragon' },
 ];
 
 function deepFreeze(value) {
@@ -117,12 +126,13 @@ const markupOf = (view) =>
 const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
 
 describe('view registry', () => {
-  it('lists Account, Bank, Bosses and Settings', () => {
+  it('view registry: lists Account, Bank, Bosses, Slayer and Settings', () => {
     // The order of the sidebar.
     expect(VIEWS.map((view) => [view.id, view.title])).toEqual([
       ['account', 'Account'],
       ['bank', 'Bank'],
       ['bosses', 'Bosses'],
+      ['slayer', 'Slayer'],
       ['settings', 'Settings'],
     ]);
   });
