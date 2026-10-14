@@ -271,7 +271,7 @@ describe('what is read', () => {
     expect(small).toEqual([]);
     // The ones that were: the names under the skills, the mode of the account, what stands
     // in an inventory slot, the labels of sections, the tag of a sentence.
-    for (const selector of ['.skill-name-sm', '.sp-mode', '.inv-amount', '.inv-noted', '.inv-text', '.stat-label', '.reason-tag', '.badge', '.nav-section-label']) {
+    for (const selector of ['.skill-name-sm', '.sp-mode', '.inv-amount', '.inv-noted', '.inv-text', '.stat-label', '.reason-tag', '.badge', '.nav-group-label']) {
       expect(sizes.get(selector).size, selector).toBe(`${floor}px`);
     }
   });

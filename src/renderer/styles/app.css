@@ -1,5 +1,5 @@
-/* Design tokens, base rules, the frame around the views (sidebar, topbar,
-   footer) and the components in renderer/components. */
+/* Design tokens, base rules, the frame around the views (sidebar, topbar)
+   and the components in renderer/components. */
 
 /* === RESET & BASE === */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -109,18 +109,84 @@ button, input, select { font: inherit; }
   height: 24px;
 }
 
-.nav-section-label {
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--text-muted);
-  letter-spacing: 0.1em;
-  padding: 14px 16px 4px;
-}
-
 .nav-links {
   list-style: none;
   flex: 1;
   overflow-y: auto;
+  padding-top: 10px;
+}
+
+/* The label of a group of entries: an item of the list of the height of an entry, so the mark of
+   the active entry moves by whole items, with its words at its foot. */
+.nav-group {
+  display: flex;
+  align-items: flex-end;
+  padding: 0 16px 6px;
+}
+
+.nav-group-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* The icon of an entry, in the colour of its words. */
+.nav-icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.nav-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The foot of the sidebar: the account chip, and next to it the views pinned there (Settings). */
+.sidebar-foot {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.sidebar-foot > #account-chip {
+  flex: 1;
+  min-width: 0;
+}
+
+.nav-foot {
+  display: flex;
+  padding: 0 10px 0 2px;
+}
+
+.nav-foot-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+
+.nav-foot-link:hover {
+  border-color: var(--line);
+  color: var(--accent-bright);
+}
+
+.nav-foot-link.active {
+  border-color: var(--accent-line);
+  background-color: var(--accent-soft);
+  color: var(--accent-bright);
 }
 
 .nav-link {
@@ -334,16 +400,6 @@ button, input, select { font: inherit; }
   padding: 24px;
 }
 
-/* === FOOTER === */
-#footer {
-  padding: 6px 24px;
-  border-top: 1px solid var(--border);
-  background: var(--bg-darkest);
-  font-size: 11px;
-  color: var(--text-muted);
-  text-align: right;
-}
-
 /* === BUTTONS === */
 .btn {
   display: inline-flex;
@@ -498,4 +554,71 @@ img.item-icon.is-missing + .item-initials { display: inline-flex; }
 
 @media (max-width: 1100px) {
   .skill-grid-full { grid-template-columns: repeat(6, 1fr); }
+}
+
+/* === A NARROW WINDOW: THE SIDEBAR AS A RAIL OF ICONS ===
+   Below 1,200 pixels the sidebar keeps the icons alone, 56 pixels wide, and gives the content the
+   room of the words. Each entry says its title under the pointer (its title attribute) and to a
+   screen reader (its words stay in the page, out of sight). The label of a group becomes a short
+   line; the account chip its hexagon, with the views of the foot above it. */
+@media (max-width: 1199px) {
+  #sidebar {
+    width: 56px;
+    min-width: 56px;
+  }
+
+  .sidebar-logo {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .logo-wordmark { display: none; }
+
+  .nav-link {
+    justify-content: center;
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .nav-text,
+  .nav-group-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .nav-group {
+    justify-content: center;
+    align-items: center;
+    padding: 0;
+  }
+
+  .nav-group::after {
+    content: '';
+    width: 20px;
+    height: 1px;
+    background: var(--border-light);
+  }
+
+  .sidebar-foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .nav-foot {
+    justify-content: center;
+    padding: 6px 0;
+  }
+
+  .sidebar-profile {
+    justify-content: center;
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .sp-info,
+  .sp-mode { display: none; }
 }

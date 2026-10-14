@@ -6,7 +6,7 @@
 import { formatAge } from '../shared/format.js';
 import { emptyState } from './components/emptyState.js';
 import { reasonList } from './components/reasonLine.js';
-import { html } from './html.js';
+import { html, raw } from './html.js';
 
 // The view that shows the current Slayer task (views/slayer.js). A banner about the task is
 // never kept while it is on screen: it shows the task itself.
@@ -98,13 +98,81 @@ export function pageTitle(view, crumb = null) {
   return html`<button type="button" class="crumb-back" data-action="${crumb.back}" aria-label="Back to ${title}"><span class="crumb-chevron" aria-hidden="true"></span>${title}</button><span class="crumb-sep" aria-hidden="true">\u203a</span><span class="crumb-here">${crumb.label}</span>`;
 }
 
+// The groups of the navigation, by the ids of their views, in the order they stand in: the
+// Dashboard on top without a label, then what the player has, what the player fights, and how
+// the account progresses. A view the app does not have (yet) is left out, and so is a group that
+// is left without a view: the room is kept for Upgrades, Quests & Diaries and Skilling, and no
+// entry leads to nothing. A view that no group names stands at the end of the list.
+export const NAV_GROUPS = Object.freeze([
+  Object.freeze({ label: null, views: Object.freeze(['dashboard']) }),
+  Object.freeze({ label: 'You', views: Object.freeze(['account', 'bank']) }),
+  Object.freeze({ label: 'Combat', views: Object.freeze(['bosses', 'slayer', 'upgrades']) }),
+  Object.freeze({ label: 'Progress', views: Object.freeze(['quests', 'skilling']) }),
+]);
+// The views pinned at the foot of the sidebar, next to the account chip.
+export const FOOT_VIEWS = Object.freeze(['settings']);
+
+// A small line icon of each view, drawn in the colour of its entry (steel, and the accent where
+// it is the view on screen): a house, the bars of the game's Stats tab, a bank chest, a horned
+// skull, a Slayer helmet, a rising arrow of the Grand Exchange, a quest scroll, a pickaxe and the
+// game's wrench. Written in the source, never data; decoration, as the title stands beside it.
+const ICON_PATHS = {
+  dashboard: '<path d="M2.75 8.25 9 3l6.25 5.25"/><path d="M4.5 7v8h9V7"/><path d="M7.5 15v-4.25h3V15"/>',
+  account: '<path d="M2.5 15.5h13"/><path d="M4.75 15.5V9.5M9 15.5V4.5M13.25 15.5v-7.5" stroke-width="2.5"/>',
+  bank: '<rect x="2.5" y="7" width="13" height="8.5" rx="1"/><path d="M2.5 7c0-2.2 1.8-4 4-4h5c2.2 0 4 1.8 4 4"/><path d="M2.5 10h13"/><path d="M8 9.25h2v2.5H8z"/>',
+  bosses: '<path d="M9 4c-3.1 0-5.25 2.2-5.25 5.1 0 1.8.85 3.05 1.9 3.75v2.65h6.7v-2.65c1.05-.7 1.9-1.95 1.9-3.75C14.25 6.2 12.1 4 9 4z"/><path d="M4.6 6 2.75 2.75l3.1 1.4M13.4 6l1.85-3.25-3.1 1.4"/><circle cx="7" cy="9.5" r="1.1"/><circle cx="11" cy="9.5" r="1.1"/><path d="M8 15.5v-1.75M10 15.5v-1.75"/>',
+  slayer: '<path d="M3.5 11c0-4.2 2.4-7.75 5.5-7.75S14.5 6.8 14.5 11v4.25h-11z"/><path d="M3.5 11h11"/><path d="M7 11v4.25M11 11v4.25"/><path d="M9 3.25V1.75"/>',
+  upgrades: '<path d="M9 15.25V3.5"/><path d="M4.75 7.75 9 3.5l4.25 4.25"/><path d="M3 15.25h12"/>',
+  quests: '<path d="M5 2.75h8.25v10.5a2 2 0 0 1-2 2H4.75"/><path d="M5 2.75a1.75 1.75 0 0 0-1.75 1.75v1.25H5"/><path d="M4.75 15.25a2 2 0 0 0 2-2V2.75"/><path d="M8.75 6.5h2.5M8.75 9.25h2.5"/>',
+  skilling: '<path d="M3 6.5c3.3-3.6 8.7-3.6 12 0"/><path d="M9 4.25v11"/>',
+  settings: '<path d="M11.9 2.85a3.55 3.55 0 0 0-3.85 4.7L2.9 12.7a1.6 1.6 0 0 0 2.27 2.27l5.15-5.15a3.55 3.55 0 0 0 4.7-3.85l-2.15 2.15-1.95-.4-.4-1.95z"/>',
+};
+const FALLBACK_ICON = '<circle cx="9" cy="9" r="3"/>';
+
+// → the icon of a view, as markup: 18 pixels square, its lines in the colour of the text.
+export function navIcon(id) {
+  const paths = typeof id === 'string' && Object.hasOwn(ICON_PATHS, id) ? ICON_PATHS[id] : FALLBACK_ICON;
+  return raw(`<svg class="nav-icon" viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`);
+}
+
+// One entry: the icon and the title. The title is also said under the pointer, where a narrow
+// window leaves the sidebar to the icons alone.
+function navEntry(view, activeId) {
+  const active = view.id === activeId;
+  return html`<li><button type="button" class="nav-link${active ? ' active' : ''}" data-action="nav" data-view="${view.id}" title="${view.title}"${
+    active ? html` aria-current="page"` : ''
+  }>${navIcon(view.id)}<span class="nav-text">${view.title}</span></button></li>`;
+}
+
+// The navigation list: the views of each group under the group's label, then the views no group
+// names. The views pinned at the foot (FOOT_VIEWS) are not in it. Every entry and every label is
+// one item of the list, of one height, so the mark of the active view slides by whole items.
 export function navList(views, activeId) {
-  return html`${views.map((view) => {
-    const active = view.id === activeId;
-    return html`<li><button type="button" class="nav-link${active ? ' active' : ''}" data-action="nav" data-view="${view.id}"${
-      active ? html` aria-current="page"` : ''
-    }>${view.title}</button></li>`;
-  })}`;
+  const known = new Map(views.map((view) => [view.id, view]));
+  const named = new Set([...NAV_GROUPS.flatMap((group) => group.views), ...FOOT_VIEWS]);
+  const groups = [
+    ...NAV_GROUPS.map((group) => ({ label: group.label, views: group.views.filter((id) => known.has(id)).map((id) => known.get(id)) })),
+    { label: null, views: views.filter((view) => !named.has(view.id)) },
+  ];
+  return html`${groups
+    .filter((group) => group.views.length > 0)
+    .map(
+      (group) =>
+        html`${group.label === null ? '' : html`<li class="nav-group" role="presentation"><span class="nav-group-label">${group.label}</span></li>`}${group.views.map((view) => navEntry(view, activeId))}`,
+    )}`;
+}
+
+// The views pinned at the foot of the sidebar, next to the account chip: each an icon, with its
+// title under the pointer and to a screen reader.
+export function navFoot(views, activeId) {
+  return html`${FOOT_VIEWS.map((id) => views.find((view) => view.id === id))
+    .filter((view) => view !== undefined)
+    .map((view) => {
+      const active = view.id === activeId;
+      return html`<button type="button" class="nav-foot-link${active ? ' active' : ''}" data-action="nav" data-view="${view.id}" title="${view.title}" aria-label="${view.title}"${
+        active ? html` aria-current="page"` : ''
+      }>${navIcon(view.id)}</button>`;
+    })}`;
 }
 
 // How many accounts are logged in to RuneLite right now besides the one shown.

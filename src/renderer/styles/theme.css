@@ -190,13 +190,6 @@ body {
   background: var(--hairline-gold);
 }
 
-.nav-section-label {
-  padding-top: 16px;
-  font-size: var(--text-min);
-  font-weight: 600;
-  letter-spacing: 0.14em;
-}
-
 .nav-links { position: relative; }
 
 .nav-link {
@@ -211,21 +204,17 @@ body {
 
 .nav-link:hover { background: rgba(138, 154, 184, 0.07); }
 
-/* A small square on its corner in front of each entry; the active one is filled. */
-.nav-link::before {
-  content: '';
-  width: 5px;
-  height: 5px;
-  flex-shrink: 0;
+/* The icon of an entry stands in front of its title, in steel; the active one in the accent. */
+.nav-link .nav-icon {
   margin-right: 12px;
-  border: 1px solid var(--text-muted);
-  transform: rotate(45deg);
+  color: var(--text-muted);
 }
 
-.nav-link.active::before {
-  border-color: var(--accent-bright);
-  background: var(--accent-bright);
-}
+.nav-link:hover .nav-icon { color: var(--text-secondary); }
+.nav-link.active .nav-icon { color: var(--accent-bright); }
+
+/* The label of a group, in the look of every label of a section. */
+.nav-group { height: var(--nav-item-h); }
 
 /* The mark of the active entry is one bar that belongs to the list and moves along it (see
    motion.css); the entry itself keeps a wash of the accent that fades towards the content. */
@@ -239,7 +228,7 @@ body {
 .nav-links::before {
   content: '';
   position: absolute;
-  top: 7px;
+  top: 17px;
   left: 0;
   width: 3px;
   height: calc(var(--nav-item-h) - 14px);
@@ -262,8 +251,10 @@ body {
 .nav-links:has(> li:nth-child(8) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 7)); }
 .nav-links:has(> li:nth-child(9) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 8)); }
 .nav-links:has(> li:nth-child(10) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 9)); }
+.nav-links:has(> li:nth-child(11) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 10)); }
+.nav-links:has(> li:nth-child(12) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 11)); }
 /* A longer navigation than that marks its entry by the wash alone. */
-.nav-links:has(> li:nth-child(n + 11) > .active)::before { opacity: 0; }
+.nav-links:has(> li:nth-child(n + 13) > .active)::before { opacity: 0; }
 
 .sidebar-profile {
   position: relative;
@@ -416,23 +407,6 @@ body {
   scrollbar-gutter: stable;
 }
 
-#footer {
-  position: relative;
-  border-top-color: transparent;
-  background: var(--surface-frame);
-  letter-spacing: 0.04em;
-}
-
-#footer::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: var(--hairline);
-}
-
 /* === SECTION LABELS ===
    Small, upper case, spaced and muted: what names a part of the page without competing with it. */
 .stat-label,
@@ -445,6 +419,7 @@ body {
 .setup-item-slot,
 .tip-label,
 .doll-caption,
+.nav-group-label,
 .task-strip-label,
 .data-table th {
   font-size: var(--text-min);

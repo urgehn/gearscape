@@ -8,13 +8,15 @@
 </head>
 <body>
   <div id="app">
-    <nav id="sidebar">
+    <nav id="sidebar" aria-label="GearScape">
       <div class="sidebar-logo" id="logo"></div>
 
-      <div class="nav-section-label">MENU</div>
       <ul class="nav-links" id="nav"></ul>
 
-      <div id="account-chip"></div>
+      <div class="sidebar-foot">
+        <div id="account-chip"></div>
+        <div class="nav-foot" id="nav-foot"></div>
+      </div>
     </nav>
 
     <div id="main">
@@ -24,14 +26,12 @@
         </div>
         <div class="topbar-right">
           <span class="sync-status" id="sync-status"></span>
-          <button type="button" class="btn btn-sm" id="refresh" data-action="refresh">Refresh</button>
+          <button type="button" class="btn btn-sm" id="refresh" data-action="refresh">Sync now</button>
         </div>
       </header>
 
       <div id="banner"></div>
       <main id="content"></main>
-
-      <footer id="footer">Data from the OSRS Wiki</footer>
     </div>
   </div>
 </body>

@@ -37,7 +37,7 @@ describe('index.html', () => {
   it('has every element renderer/index.js looks up by id', () => {
     const ids = [...read('src/renderer/index.js').matchAll(/getElementById\('([^']+)'\)/g)].map((match) => match[1]);
 
-    expect(ids).toEqual(expect.arrayContaining(['logo', 'nav', 'account-chip', 'page-title', 'sync-status', 'refresh', 'banner', 'content']));
+    expect(ids).toEqual(expect.arrayContaining(['logo', 'nav', 'nav-foot', 'account-chip', 'page-title', 'sync-status', 'refresh', 'banner', 'content']));
     for (const id of ids) {
       expect(indexHtml.split(`id="${id}"`).length - 1, `id="${id}"`).toBe(1);
     }
@@ -49,12 +49,15 @@ describe('index.html', () => {
     expect(indexHtml).toMatch(/<\/header>\s*<div id="banner"><\/div>\s*<main id="content"><\/main>/);
   });
 
-  it('has a Refresh button that names its action instead of carrying code', () => {
-    expect(indexHtml).toMatch(/<button type="button"[^>]*\bid="refresh"[^>]*\bdata-action="refresh"[^>]*>Refresh<\/button>/);
+  it('has a button "Sync now" that names its action instead of carrying code', () => {
+    expect(indexHtml).toMatch(/<button type="button"[^>]*\bid="refresh"[^>]*\bdata-action="refresh"[^>]*>Sync now<\/button>/);
   });
 
-  it('credits the wiki in the footer', () => {
-    expect(indexHtml).toMatch(/<footer[^>]*>\s*Data from the OSRS Wiki\s*<\/footer>/);
+  // The credit of the wiki stands in About, in Settings, with the license; a footer on every view
+  // said it again under every page.
+  it('credits the wiki under About, and has no footer', () => {
+    expect(indexHtml).not.toMatch(/<footer/);
+    expect(read('src/renderer/views/settings.js')).toContain('Data from the OSRS Wiki, CC BY-NC-SA 3.0.');
   });
 
   it('opens with the app name', () => {

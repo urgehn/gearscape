@@ -287,13 +287,18 @@ describe('a compact row', () => {
     };
 
     // The head of a row is the window less the sidebar, the gutters of the content and its
-    // scrollbar (whose room is kept), the row's padding and its border.
+    // scrollbar (whose room is kept), the row's padding and its border. Below the width where the
+    // sidebar becomes a rail of icons (app.css), the rail's width stands for the sidebar's.
     expect(last('theme.css', '#content', 'scrollbar-gutter')).toBe('stable');
     const [, right, , left] = last('theme.css', '#content', 'padding').split(' ').map(px);
-    const around = px(last('app.css', '#sidebar', 'width')) + left + right + px(last('theme.css', '::-webkit-scrollbar', 'width'))
+    const besides = left + right + px(last('theme.css', '::-webkit-scrollbar', 'width'))
       + px(last('theme.css', '.boss-row', 'padding-left')) + px(last('theme.css', '.boss-row', 'padding-right'))
       + 2 * px(last('bosses.css', '.boss-row', 'border').split(' ')[0]);
-    expect(around).toBe(306);
+    const around = px(last('app.css', '#sidebar', 'width')) + besides;
+    const railRule = sheetRules('app.css').find((rule) => rule.media !== null && rule.selectors.includes('#sidebar') && valueIn(rule, 'width') !== undefined);
+    const rail = Number(railRule.media.match(/^@media \(max-width: (\d+)px\)$/)[1]);
+    const aroundRail = px(valueIn(railRule, 'width')) + besides;
+    expect([around, aroundRail]).toEqual([306, 142]);
 
     const narrow = sheetRules('boss-rows.css').filter((rule) => rule.media !== null && rule.selectors.includes('.boss-list .boss-head') && valueIn(rule, 'grid-template-columns') !== undefined);
     expect(narrow).toHaveLength(1);
@@ -302,9 +307,12 @@ describe('a compact row', () => {
     const wide = tracks(last('boss-rows.css', '.boss-list .boss-head', 'grid-template-columns'));
     const needs = wide.map(least).reduce((sum, width) => sum + width, 0) + gap * (wide.length - 1);
 
-    // The wide line needs 786 px; at 1092 px the head has 786.
+    // The wide line needs 786 px: beside the full sidebar, from the width of the rail on (1,200 px,
+    // a head of 894); beside the rail, from the breakpoint on (928 px, a head of 786).
     expect(needs).toBe(786);
-    expect(needs).toBeLessThanOrEqual(breakpoint + 1 - around);
+    expect(breakpoint).toBeLessThan(rail);
+    expect(needs).toBeLessThanOrEqual(rail + 1 - around);
+    expect(needs).toBeLessThanOrEqual(breakpoint + 1 - aroundRail);
 
     // The facts are a grid of their own, as wide as its columns: the columns they stand in hold
     // them at their smallest, in the wide line and in the narrow one.

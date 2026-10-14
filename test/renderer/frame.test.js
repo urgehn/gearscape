@@ -6,6 +6,9 @@ import {
   findHandler,
   focusSelector,
   loadingState,
+  NAV_GROUPS,
+  navFoot,
+  navIcon,
   navList,
   othersOnline,
   pageTitle,
@@ -198,14 +201,48 @@ describe('syncStatus', () => {
 });
 
 describe('navList', () => {
-  it('has one button per view, in registry order', () => {
+  const entry = (id, title, active = false) =>
+    `<li><button type="button" class="nav-link${active ? ' active' : ''}" data-action="nav" data-view="${id}" title="${title}"${active ? ' aria-current="page"' : ''}>${toString(navIcon(id))}<span class="nav-text">${title}</span></button></li>`;
+  const label = (text) => `<li class="nav-group" role="presentation"><span class="nav-group-label">${text}</span></li>`;
+
+  it('has one button per view, with its icon, under the label of its group; Settings stands at the foot', () => {
     const nav = toString(navList(VIEWS, 'bank'));
 
-    expect(nav).toBe(
-      '<li><button type="button" class="nav-link" data-action="nav" data-view="account">Account</button></li>' +
-        '<li><button type="button" class="nav-link active" data-action="nav" data-view="bank" aria-current="page">Bank</button></li>' +
-        '<li><button type="button" class="nav-link" data-action="nav" data-view="settings">Settings</button></li>',
+    expect(nav).toBe(`${label('You')}${entry('account', 'Account')}${entry('bank', 'Bank', true)}`);
+    expect(toString(navFoot(VIEWS, 'bank'))).toBe(
+      `<button type="button" class="nav-foot-link" data-action="nav" data-view="settings" title="Settings" aria-label="Settings">${toString(navIcon('settings'))}</button>`,
     );
+    expect(toString(navFoot(VIEWS, 'settings'))).toContain('class="nav-foot-link active" data-action="nav" data-view="settings" title="Settings" aria-label="Settings" aria-current="page"');
+  });
+
+  it('groups the views of the app: the Dashboard on top, then You, Combat and Progress, and leaves out what the app does not have', () => {
+    const all = ['dashboard', 'account', 'bank', 'bosses', 'slayer', 'settings'].map((id) => view(id));
+    const nav = toString(navList(all, 'dashboard'));
+    const items = [...nav.matchAll(/<li( class="nav-group")?[^>]*>(?:<span class="nav-group-label">([^<]*)<\/span>|<button[^>]*data-view="([^"]*)")/g)].map((match) => match[2] ?? match[3]);
+
+    expect(items).toEqual(['dashboard', 'You', 'account', 'bank', 'Combat', 'bosses', 'slayer']);
+    // The room for the views to come is kept, and a group without a view has no label.
+    expect(NAV_GROUPS.map((group) => [group.label, group.views])).toEqual([
+      [null, ['dashboard']],
+      ['You', ['account', 'bank']],
+      ['Combat', ['bosses', 'slayer', 'upgrades']],
+      ['Progress', ['quests', 'skilling']],
+    ]);
+    expect(nav).not.toContain('Progress');
+    // A view no group names is not lost: it stands at the end.
+    expect(toString(navList([...all, view('extra')], null)).endsWith(entry('extra', 'Extra'))).toBe(true);
+  });
+
+  it('draws every icon in the page itself, as lines in the colour of the text, and asks for nothing', () => {
+    for (const id of ['dashboard', 'account', 'bank', 'bosses', 'slayer', 'settings', 'upgrades', 'quests', 'skilling', 'unknown']) {
+      const icon = toString(navIcon(id));
+      expect(icon, id).toMatch(/^<svg class="nav-icon" viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" [^>]*aria-hidden="true" focusable="false">/);
+      expect(icon, id).not.toMatch(/href|src=|url\(|<script|<image/i);
+    }
+    // Each view of the app has an icon of its own.
+    const icons = ['dashboard', 'account', 'bank', 'bosses', 'slayer', 'settings'].map((id) => toString(navIcon(id)));
+    expect(new Set(icons).size).toBe(6);
+    expect(icons).not.toContain(toString(navIcon('unknown')));
   });
 
   it('marks nothing while no view is shown', () => {

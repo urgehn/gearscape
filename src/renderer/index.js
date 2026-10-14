@@ -14,6 +14,7 @@ import {
   errorState,
   findHandler,
   loadingState,
+  navFoot,
   navList,
   pageTitle,
   reloadsOn,
@@ -54,6 +55,7 @@ const api = window.gearscape;
 const page = {
   logo: document.getElementById('logo'),
   nav: document.getElementById('nav'),
+  navFoot: document.getElementById('nav-foot'),
   chip: document.getElementById('account-chip'),
   title: document.getElementById('page-title'),
   status: document.getElementById('sync-status'),
@@ -144,6 +146,7 @@ function renderTitle() {
 function renderFrame(state) {
   const status = syncStatus(state.sync, Date.now(), state.busy);
   setHtml(page.nav, navList(VIEWS, state.view));
+  setHtml(page.navFoot, navFoot(VIEWS, state.view));
   setHtml(page.chip, accountChip(state.account, state.sync));
   renderTitle();
   page.status.textContent = status.text;
@@ -222,7 +225,7 @@ async function loadChip() {
   }
 }
 
-// The Refresh button: runs every sync provider now, then shows what they found.
+// The button "Sync now": runs every sync provider now, then shows what they found.
 async function refreshNow() {
   if (store.get().busy) return;
   store.set({ busy: true });

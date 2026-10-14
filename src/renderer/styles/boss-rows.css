@@ -142,10 +142,11 @@
 }
 
 /* A narrow window keeps the parts of the first line together and lets them wrap. The wide line
-   needs 786 px (its smallest columns and five gaps), and the row's head has the window's width
-   less 306 px (the sidebar, the gutters and the scrollbar of the content, the row's padding and
-   border): from 1092 px on it fits. */
-@media (max-width: 1091px) {
+   needs 786 px (its smallest columns and five gaps). The row's head has the window's width less
+   306 px (the sidebar, the gutters and the scrollbar of the content, the row's padding and
+   border), and below 1,200 px, where the sidebar is a rail of 56 px (app.css), less 142 px: the
+   line fits from 1,092 px on beside the full sidebar, and from 928 px on beside the rail. */
+@media (max-width: 927px) {
   .boss-list .boss-head {
     grid-template-columns: 32px minmax(150px, 1fr) 92px 112px 30px;
     row-gap: 2px;
