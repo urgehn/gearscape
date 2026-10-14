@@ -32,6 +32,75 @@
   white-space: pre-wrap;
 }
 
+/* The accounts GearScape knows: how many it shows, the hidden ones, each with the way to show it
+   again, and behind "Choose accounts" a box for every account. The two lists run in columns, so a
+   player with many accounts reads them without scrolling far. */
+.settings-accounts-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.settings-hidden { margin-bottom: 12px; }
+
+.settings-hidden-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+  margin-bottom: 6px;
+}
+
+.settings-account-list,
+.settings-account-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px 20px;
+  list-style: none;
+}
+
+.settings-account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.settings-account-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-account-fold > .fold-body { align-self: stretch; }
+
+.settings-account-checks {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.settings-account-checks > legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.settings-account-grid > li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 28px;
+  font-size: 13px;
+}
+
 /* The state of the wiki data in one line, with the button that updates it at its end; the table
    of the datasets below, behind "Details". */
 .settings-data-line {

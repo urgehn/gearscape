@@ -12,6 +12,7 @@ import {
   DAY,
   FRESH_INSTALL,
   HOUR,
+  KNOWN_ACCOUNTS,
   NOW,
   SETUP_KINDS,
   accountAnswer,
@@ -140,6 +141,11 @@ const SAMPLES = {
     settingsData({ datasets: datasets().map((entry) => ({ ...entry, fetchedAt: NOW - 2 * DAY, error: 'Could not reach prices.runescape.wiki', stale: true })) }),
     // RuneLite found, with a folder set by hand that the main process refused, while it is typed.
     settingsData({ sync: syncState({ runelite: { dir: 'C:\\x', exists: true, hasProfiles: true, hasExporter: true } }), settings: appSettings({ runeliteDir: 'C:\\x' }) }),
+    // Accounts it shows and accounts removed from it.
+    settingsData({
+      accounts: KNOWN_ACCOUNTS(),
+      settings: appSettings({ hiddenAccountIds: ['7300000000000000001', 'rsn:legacy one'], hiddenAccountNames: { 7300000000000000001: 'Alt Account' } }),
+    }),
   ],
 };
 
@@ -165,7 +171,7 @@ const STATES = [
   { monster: 'Desert Lizard', expanded: { weapon: true }, inventoryTab: 1 },
   { monster: 'Blue dragon' },
   // Every fold open, as the state every view shares holds it (components/fold.js).
-  { shared: { folds: { why: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true } } },
+  { shared: { folds: { why: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true } } },
 ];
 
 function deepFreeze(value) {

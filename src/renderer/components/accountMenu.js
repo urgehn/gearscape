@@ -45,7 +45,7 @@ const pressed = (yes) => (yes ? 'true' : 'false');
 const nameOf = (account) => (typeof account?.rsn === 'string' && account.rsn !== '' ? account.rsn : account?.id ?? '');
 // An account id as a part of an element id: every character that is no letter or digit as its
 // code, so two ids stay two ("rsn:iron tester" is rsn_3airon_20tester).
-const idPart = (text) => String(text).replace(/[^A-Za-z0-9]/g, (character) => `_${character.codePointAt(0).toString(16)}`);
+export const idPart = (text) => String(text).replace(/[^A-Za-z0-9]/g, (character) => `_${character.codePointAt(0).toString(16)}`);
 
 // The id of the control that removes the account `id` in the menu of `prefix`: where the keyboard
 // focus goes back to when the question is taken back. Those of the question itself are

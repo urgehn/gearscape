@@ -1,12 +1,15 @@
 // Settings view: the options of the app. Where RuneLite is (one line while everything is found),
-// whether a new Slayer task brings its view up, how fresh the wiki data is (one line, with its
-// table behind "Details"), and what the app is. Which account is shown is chosen in the account
-// menu (components/accountMenu.js), and how a setup is shown on the setup itself. Every change
-// goes to the main process, which stores it; the view then shows what the main process answers.
+// which accounts GearScape shows (the hidden ones to be shown again, and a box for every account
+// behind "Choose accounts"), whether a new Slayer task brings its view up, how fresh the wiki data
+// is (one line, with its table behind "Details"), and what the app is. Which account is shown is
+// chosen in the account menu (components/accountMenu.js), which leads to the accounts here, and
+// how a setup is shown on the setup itself. Every change goes to the main process, which stores
+// it; the view then shows what the main process answers.
 import '../styles/blocks.css';
 import '../styles/settings.css';
 import pkg from '../../../package.json';
 import { formatAge } from '../../shared/format.js';
+import { idPart } from '../components/accountMenu.js';
 import { BOSS_ICON_LICENSE } from '../components/bossIcon.js';
 import { fold, foldOpen } from '../components/fold.js';
 import { datasetLabel } from '../datasetLabels.js';
@@ -25,6 +28,15 @@ const LOCAL_PROVIDERS = { runelite: 'RuneLite settings', exporter: 'Account Data
 // Shown when the main process did not take the typed folder. It takes only the full path of a
 // folder on a local drive: not a relative path and not a network share.
 const DIR_REFUSED_TEXT = 'Enter the full path of a folder on this computer';
+
+// What a hidden account is (sync/index.js), under the count of the accounts.
+const HIDDEN_TEXT = 'A hidden account is left out of the account menu, is never shown by itself and is not synced.';
+// Where the keyboard focus goes once the accounts changed as a whole: the head of their section.
+const ACCOUNTS_HEAD = '[id="settings-accounts-title"]';
+
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const isId = (value) => typeof value === 'string' && value !== '';
 
 const SLAYER_AUTO_OPEN_TEXT =
   'With the Account Data Exporter plugin a new task is seen within seconds and the view opens by itself. ' +
@@ -103,6 +115,78 @@ function slayerSection({ settings }) {
     }> Open the Slayer view when my task changes</label></div>
     <div class="setting-line text-muted">${SLAYER_AUTO_OPEN_TEXT}</div>
   </section>`;
+}
+
+// The accounts GearScape knows, sorted by name: those it shows (accounts.list) and those hidden
+// from it (settings), each { id, name, hidden }. A hidden account is named by the name kept with
+// it, else by the one in an `rsn:` id.
+function knownAccounts({ settings, accounts }) {
+  const kept = isRecord(settings?.hiddenAccountNames) ? settings.hiddenAccountNames : {};
+  const hiddenName = (id) => {
+    if (Object.hasOwn(kept, id) && isId(kept[id])) return kept[id];
+    return id.startsWith('rsn:') && id.length > 4 ? id.slice(4) : 'Unnamed account';
+  };
+  const shown = listOf(accounts)
+    .filter((account) => isRecord(account) && isId(account.id))
+    .map((account) => ({ id: account.id, name: isId(account.rsn) ? account.rsn : account.id, hidden: false }));
+  const hidden = listOf(settings?.hiddenAccountIds)
+    .filter(isId)
+    .map((id) => ({ id, name: hiddenName(id), hidden: true }));
+  return [...shown, ...hidden].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || (a.id < b.id ? -1 : 1));
+}
+
+// The hidden accounts by name, each with "Show again", and "Show all" where there are several.
+function hiddenList(hidden) {
+  return html`<div class="settings-hidden" id="settings-hidden"><div class="settings-hidden-head"><span class="settings-sub">Hidden (${hidden.length})</span>${
+    hidden.length > 1 ? html`<button type="button" class="btn btn-sm" id="settings-show-all" data-action="accounts-show-all">Show all</button>` : ''
+  }</div><ul class="settings-account-list">${hidden.map(
+    (account) =>
+      html`<li class="settings-account"><span class="settings-account-name">${account.name}</span><button type="button" class="btn btn-sm" id="settings-again-${idPart(account.id)}" data-action="account-show" data-id="${account.id}" aria-label="Show again: ${account.name}">Show again</button></li>`,
+  )}</ul></div>`;
+}
+
+// A box per account: ticked, the account is shown; not ticked, it is hidden. The account on
+// screen says so.
+function accountBoxes(known, activeId) {
+  return html`<fieldset class="settings-account-checks"><legend class="settings-sub">Show in GearScape</legend><ul class="settings-account-grid">${known.map(
+    (account) =>
+      html`<li><label class="option"><input type="checkbox" id="settings-shown-${idPart(account.id)}" data-action="account-shown" data-id="${account.id}" data-shown="${account.hidden ? 'false' : 'true'}"${
+        account.hidden ? '' : html` checked`
+      }> ${account.name}</label>${account.id === activeId ? html` <span class="text-muted">shown now</span>` : ''}</li>`,
+  )}</ul></fieldset>`;
+}
+
+// Which accounts GearScape shows: how many of those it knows, the hidden ones to be shown again,
+// the way to hide all but the one on screen, and behind "Choose accounts" a box for every one.
+// Nothing while it knows no account. Its head takes the keyboard focus when the account menu
+// leads here ("Manage accounts"), which opens the boxes as well.
+function accountsSection(data, state) {
+  const known = knownAccounts(data);
+  if (known.length === 0) return '';
+  const shown = known.filter((account) => !account.hidden);
+  const hidden = known.filter((account) => account.hidden);
+  const activeId = shown.some((account) => account.id === data.sync?.activeId) ? data.sync.activeId : null;
+  return html`<section class="card" id="settings-accounts">
+    <div class="card-header" id="settings-accounts-title" tabindex="-1"><div class="card-title">Accounts</div></div>
+    <div class="settings-accounts-line"><span>${shown.length} of ${known.length} ${known.length === 1 ? 'account' : 'accounts'} shown in GearScape</span>${
+      activeId !== null && shown.length > 1
+        ? html`<button type="button" class="btn btn-sm" id="settings-hide-others" data-action="accounts-hide-others">Hide all except the current one</button>`
+        : ''
+    }</div>
+    <div class="setting-line text-muted">${HIDDEN_TEXT}</div>
+    ${hidden.length > 0 ? hiddenList(hidden) : ''}
+    ${fold('account-list', `Choose accounts (${known.length})`, foldOpen(state, 'account-list'), accountBoxes(known, activeId), 'settings-account-fold')}
+  </section>`;
+}
+
+// Asks the main process to change which accounts are hidden, then shows the view again, also
+// when that failed. `call` is what to ask, or null for nothing.
+async function changeAccounts(ctx, call) {
+  try {
+    if (call !== null) await call();
+  } finally {
+    await ctx.reload();
+  }
 }
 
 // `stale`: the copy in use is past its refresh interval. The main process answers a view with
@@ -188,16 +272,18 @@ export default {
   // Shows what sync found (the RuneLite folder) and the state of the datasets.
   reloadOn: ['sync-status', 'data-status'],
 
-  // Resolves to { settings: Settings, sync: SyncState, datasets: DatasetStatus[] }.
+  // Resolves to { settings: Settings, sync: SyncState, datasets: DatasetStatus[], accounts:
+  // AccountSummary[] }: the accounts it shows; the hidden ones are in the settings.
   async load(api) {
-    const [settings, sync, datasets] = await Promise.all([api.settings.get(), api.accounts.state(), api.data.status()]);
-    return { settings, sync, datasets };
+    const [settings, sync, datasets, accounts] = await Promise.all([api.settings.get(), api.accounts.state(), api.data.status(), api.accounts.list()]);
+    return { settings, sync, datasets, accounts };
   },
 
   // state: { now, dirDraft?, dirRefused?, refreshing?, shared? }
   render(data, state) {
     return html`<div class="stack">
       ${runeliteSection(data, state)}
+      ${accountsSection(data, state)}
       ${slayerSection(data)}
       <section class="card" id="settings-data">${dataSection(data.datasets, state)}</section>
       ${aboutSection(state)}
@@ -242,6 +328,41 @@ export default {
         state.refreshing = false;
         await ctx.reload();
       }
+    },
+
+    // "Show again" of a hidden account (dataset.id). Its row goes, so the keyboard focus goes to
+    // the row that takes its place, else to the last one, else to the head of the section.
+    async 'account-show'(ctx, dataset) {
+      const id = dataset?.id;
+      const place = knownAccounts(ctx.data ?? {}).filter((account) => account.hidden).findIndex((account) => account.id === id);
+      await changeAccounts(ctx, isId(id) ? () => ctx.api.accounts.show(id) : null);
+      const row = (which) => ctx.focus(`#settings-hidden li:${which} > button`);
+      if (!row(`nth-child(${place + 1})`) && !row('last-child')) ctx.focus(ACCOUNTS_HEAD);
+    },
+
+    // "Show all": every hidden account at once.
+    async 'accounts-show-all'(ctx) {
+      const ids = listOf(ctx.data?.settings?.hiddenAccountIds).filter(isId);
+      await changeAccounts(ctx, ids.length > 0 ? () => ctx.api.accounts.show(ids) : null);
+      ctx.focus(ACCOUNTS_HEAD);
+    },
+
+    // A box of "Choose accounts": hides the account that was shown (data-shown "true"), shows the
+    // one that was hidden. The box keeps the keyboard focus by its id.
+    'account-shown'(ctx, dataset) {
+      const id = dataset?.id;
+      const hide = dataset?.shown === 'true';
+      return changeAccounts(ctx, isId(id) ? () => (hide ? ctx.api.accounts.hide(id) : ctx.api.accounts.show(id)) : null);
+    },
+
+    // "Hide all except the current one": every account shown but the one on screen, at once.
+    async 'accounts-hide-others'(ctx) {
+      const activeId = ctx.data?.sync?.activeId;
+      const ids = knownAccounts(ctx.data ?? {})
+        .filter((account) => !account.hidden && account.id !== activeId)
+        .map((account) => account.id);
+      await changeAccounts(ctx, isId(activeId) && ids.length > 0 ? () => ctx.api.accounts.hide(ids) : null);
+      ctx.focus(ACCOUNTS_HEAD);
     },
   },
 

@@ -15,6 +15,7 @@ import {
   datasets,
   fakeContext,
   settingsData,
+  summary,
   syncState,
 } from './samples.js';
 
@@ -35,7 +36,15 @@ describe('settings view', () => {
     expect(settingsView.title).toBe('Settings');
     expect(settingsView.render).toBeTypeOf('function');
     // The options of the app only: the account is chosen in the account menu, a setup's mode on the setup.
-    expect(Object.keys(settingsView.actions)).toEqual(['save-runelite-dir', 'default-runelite-dir', 'refresh-data']);
+    expect(Object.keys(settingsView.actions)).toEqual([
+      'save-runelite-dir',
+      'default-runelite-dir',
+      'refresh-data',
+      'account-show',
+      'accounts-show-all',
+      'account-shown',
+      'accounts-hide-others',
+    ]);
     expect(Object.keys(settingsView.inputs)).toEqual(['runelite-dir', 'slayer-auto-open']);
   });
 
@@ -43,23 +52,25 @@ describe('settings view', () => {
     expect(settingsView.reloadOn).toEqual(['sync-status', 'data-status']);
   });
 
-  it('loads the settings, the sync state and the dataset status', async () => {
-    const data = settingsData();
+  it('loads the settings, the sync state, the dataset status and the accounts it shows', async () => {
+    const data = settingsData({ accounts: [summary()] });
     const api = {
       settings: { get: vi.fn(async () => data.settings) },
-      accounts: { state: vi.fn(async () => data.sync) },
+      accounts: { state: vi.fn(async () => data.sync), list: vi.fn(async () => data.accounts) },
       data: { status: vi.fn(async () => data.datasets) },
     };
 
     expect(await settingsView.load(api)).toEqual(data);
   });
 
-  it('has the cards of the options of the app, in this order, and nothing of an account', () => {
-    const markup = render(settingsData());
+  it('has the cards of the options of the app, in this order, and no way to choose the account shown', () => {
+    const markup = render(settingsData({ accounts: [summary()] }));
     const titles = [...markup.matchAll(/<div class="card-title">([^<]*)<\/div>/g)].map((match) => match[1]);
 
-    expect(titles).toEqual(['RuneLite', 'Slayer', 'Wiki data', 'About']);
+    expect(titles).toEqual(['RuneLite', 'Accounts', 'Slayer', 'Wiki data', 'About']);
     expect(markup).not.toMatch(/Setups|setup-mode|account-choice|data-input="rsn"|Default account/);
+    // Without an account it knows there is nothing to manage.
+    expect(render(settingsData())).not.toContain('Accounts');
   });
 
   // Amendment 11.8 and 16.8: whether a new Slayer task brings the Slayer view up by itself.
@@ -536,5 +547,165 @@ describe('actions', () => {
 
     expect(ctx.state.refreshing).toBe(false);
     expect(ctx.reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The accounts GearScape knows: those it shows, and those removed from it (sync/index.js), which
+// are listed by the name they were last known by, to be shown again. The account menu leads here.
+describe('the Accounts section', () => {
+  const MAIN = '-1234567890123456789';
+  const IRON = 'rsn:iron tester';
+  const ALT = '7300000000000000001';
+  const LEGACY = 'rsn:legacy one';
+  const NAMELESS = '7300000000000000002';
+  // Two accounts shown, Test Main on screen; three hidden, one of them by an `rsn:` id with no
+  // name kept and one with neither.
+  const withAccounts = (overrides = {}) =>
+    settingsData({
+      accounts: [summary({ id: IRON, rsn: 'Iron Tester' }), summary({ id: MAIN, rsn: 'Test Main' })],
+      settings: appSettings({ hiddenAccountIds: [ALT, LEGACY, NAMELESS], hiddenAccountNames: { [ALT]: 'Alt Account' } }),
+      ...overrides,
+    });
+  const section = (data, state) => card(render(data, state), 'Accounts');
+  const checks = (markup) =>
+    [...markup.matchAll(/<input type="checkbox" id="settings-shown-([\w-]+)" data-action="account-shown" data-id="([^"]*)" data-shown="(true|false)"( checked)?> ([^<]*)<\/label>/g)].map(
+      ([, , id, shown, checked, name]) => [name, id, shown, checked !== undefined],
+    );
+
+  it('says how many of the accounts it knows are shown, and lists the hidden ones by name, each with "Show again"', () => {
+    const markup = section(withAccounts());
+
+    // Its head takes the keyboard focus when the account menu leads here.
+    expect(render(withAccounts())).toContain('<div class="card-header" id="settings-accounts-title" tabindex="-1"><div class="card-title">Accounts</div></div>');
+    expect(markup).toContain('<span>2 of 5 accounts shown in GearScape</span>');
+    expect(markup).toContain('A hidden account is left out of the account menu, is never shown by itself and is not synced.');
+    expect(markup).toContain('<span class="settings-sub">Hidden (3)</span><button type="button" class="btn btn-sm" id="settings-show-all" data-action="accounts-show-all">Show all</button>');
+    // By name, the name kept with it, else the one in its id.
+    const rows = [...markup.matchAll(/<li class="settings-account"><span class="settings-account-name">([^<]*)<\/span><button type="button" class="btn btn-sm" id="settings-again-([\w-]+)" data-action="account-show" data-id="([^"]*)" aria-label="([^"]*)">Show again<\/button><\/li>/g)];
+    expect(rows.map(([, name, part, id, label]) => [name, part, id, label])).toEqual([
+      ['Alt Account', '7300000000000000001', ALT, 'Show again: Alt Account'],
+      ['legacy one', 'rsn_3alegacy_20one', LEGACY, 'Show again: legacy one'],
+      ['Unnamed account', '7300000000000000002', NAMELESS, 'Show again: Unnamed account'],
+    ]);
+  });
+
+  it('offers "Show all" only where more than one account is hidden, and no list of hidden ones where none is', () => {
+    const one = section(withAccounts({ settings: appSettings({ hiddenAccountIds: [ALT], hiddenAccountNames: { [ALT]: 'Alt Account' } }) }));
+    expect(one).toContain('<span class="settings-sub">Hidden (1)</span></div>');
+    expect(one).not.toContain('accounts-show-all');
+
+    const none = section(withAccounts({ settings: appSettings() }));
+    expect(none).toContain('<span>2 of 2 accounts shown in GearScape</span>');
+    expect(none).not.toContain('settings-hidden');
+    expect(none).not.toContain('Show again');
+  });
+
+  it('offers to hide every account but the one shown, while one is shown and there are others', () => {
+    const button = '<button type="button" class="btn btn-sm" id="settings-hide-others" data-action="accounts-hide-others">Hide all except the current one</button>';
+
+    expect(section(withAccounts())).toContain(button);
+    expect(section(withAccounts({ sync: syncState({ activeId: null, reason: 'none' }) }))).not.toContain(button);
+    expect(section(withAccounts({ accounts: [summary({ id: MAIN, rsn: 'Test Main' })] }))).not.toContain(button);
+  });
+
+  it('has a box "Show in GearScape" for every account it knows behind "Choose accounts", by name, ticked for those it shows', () => {
+    const closed = section(withAccounts());
+    expect(closed).toContain('id="fold-account-list" data-action="fold" data-fold="account-list" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>Choose accounts (5)</button>');
+    expect(checks(closed)).toEqual([]);
+
+    const open = section(withAccounts(), opened('account-list'));
+    expect(open).toContain('<fieldset class="settings-account-checks"><legend class="settings-sub">Show in GearScape</legend>');
+    expect(checks(open)).toEqual([
+      ['Alt Account', ALT, 'false', false],
+      ['Iron Tester', IRON, 'true', true],
+      ['legacy one', LEGACY, 'false', false],
+      ['Test Main', MAIN, 'true', true],
+      ['Unnamed account', NAMELESS, 'false', false],
+    ]);
+    // The account on screen says so.
+    expect(open).toMatch(/> Test Main<\/label> <span class="text-muted">shown now<\/span><\/li>/);
+    expect(open.match(/shown now/g)).toHaveLength(1);
+  });
+
+  it('copes with settings and accounts that are not there, and escapes every name', () => {
+    expect(render(FRESH_INSTALL().settings)).not.toContain('settings-accounts');
+    expect(render(settingsData({ accounts: null }))).not.toContain('settings-accounts');
+    expect(render(settingsData({ accounts: [summary()], settings: appSettings({ hiddenAccountIds: null, hiddenAccountNames: [] }) }))).toContain('1 of 1 account shown');
+
+    const markup = section(
+      withAccounts({
+        accounts: [summary({ id: HOSTILE, rsn: HOSTILE })],
+        settings: appSettings({ hiddenAccountIds: [ALT], hiddenAccountNames: { [ALT]: HOSTILE } }),
+      }),
+      opened('account-list'),
+    );
+    expect(markup).not.toContain('<img');
+    expect(count(markup, HOSTILE_ESCAPED)).toBe(5); // a hidden row and its label, two boxes, an id
+  });
+
+  describe('actions', () => {
+    const api = () => ({ accounts: { show: vi.fn(async () => null), hide: vi.fn(async () => null) } });
+
+    it('"Show again" shows the account, and the keyboard focus goes to the next hidden one', async () => {
+      const ctx = fakeContext(vi, { api: api(), data: withAccounts() });
+
+      await settingsView.actions['account-show'](ctx, { id: LEGACY });
+
+      expect(ctx.api.accounts.show.mock.calls).toEqual([[LEGACY]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      // The second row of the list, which is the account after it now.
+      expect(ctx.focus.mock.calls[0]).toEqual(['#settings-hidden li:nth-child(2) > button']);
+    });
+
+    it('"Show all" shows every hidden account in one call', async () => {
+      const ctx = fakeContext(vi, { api: api(), data: withAccounts() });
+
+      await settingsView.actions['accounts-show-all'](ctx);
+
+      expect(ctx.api.accounts.show.mock.calls).toEqual([[[ALT, LEGACY, NAMELESS]]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      expect(ctx.focus.mock.calls).toEqual([['[id="settings-accounts-title"]']]);
+    });
+
+    it('a box hides the account it was ticked for, and shows the one it was not', async () => {
+      const ctx = fakeContext(vi, { api: api(), data: withAccounts() });
+
+      await settingsView.actions['account-shown'](ctx, { id: IRON, shown: 'true' });
+      await settingsView.actions['account-shown'](ctx, { id: ALT, shown: 'false' });
+
+      expect(ctx.api.accounts.hide.mock.calls).toEqual([[IRON]]);
+      expect(ctx.api.accounts.show.mock.calls).toEqual([[ALT]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(2);
+    });
+
+    it('"Hide all except the current one" hides the others in one call', async () => {
+      const ctx = fakeContext(vi, { api: api(), data: withAccounts() });
+
+      await settingsView.actions['accounts-hide-others'](ctx);
+
+      expect(ctx.api.accounts.hide.mock.calls).toEqual([[[IRON]]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks nothing for a control without an account, and shows the view again all the same', async () => {
+      const ctx = fakeContext(vi, { api: api(), data: withAccounts({ accounts: [summary({ id: MAIN })], settings: appSettings(), sync: syncState({ activeId: null }) }) });
+
+      await settingsView.actions['account-show'](ctx, { id: '' });
+      await settingsView.actions['account-shown'](ctx, {});
+      await settingsView.actions['accounts-show-all'](ctx);
+      await settingsView.actions['accounts-hide-others'](ctx);
+
+      expect(ctx.api.accounts.show).not.toHaveBeenCalled();
+      expect(ctx.api.accounts.hide).not.toHaveBeenCalled();
+      expect(ctx.reload).toHaveBeenCalledTimes(4);
+    });
+
+    it('shows the view again when the main process could not do it, and passes the error on', async () => {
+      const failing = { accounts: { show: vi.fn(async () => { throw new Error('untrusted sender'); }) } };
+      const ctx = fakeContext(vi, { api: failing, data: withAccounts() });
+
+      await expect(settingsView.actions['account-show'](ctx, { id: ALT })).rejects.toThrow('untrusted sender');
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+    });
   });
 });
