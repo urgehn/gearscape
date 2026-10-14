@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { datasetValues, writeDatasetCache } from '../../scripts/data/seed-cache.mjs';
-import { buildSmokeProfile, fixtureRaw, testAccount } from '../../scripts/smoke-profile.mjs';
+import { OWN_TABLE_STAND_IN, buildSmokeProfile, fixtureRaw, profileRaw, testAccount } from '../../scripts/smoke-profile.mjs';
 import { passVerdict, smokeSummary } from '../../scripts/smoke.mjs';
 import { createCache } from '../../src/main/cache.js';
 import { createEngines } from '../../src/main/engines.js';
@@ -304,9 +304,10 @@ describe('smoke profile', () => {
     expect(sectionValue(account, 'bank').items).toEqual(fx.bank('mid'));
     expect(account.sections.diaries).toBeUndefined();
 
-    // The gear pages of the cache: the twelve golden pages and the five of the Slayer fixtures.
+    // The gear pages of the cache: the twelve golden pages, the five of the Slayer fixtures and
+    // the stand-in for the wiki's own table of Frost Dragons.
     const gear = (await readJsonFile('wiki-cache', 'gear-tables.json')).value;
-    expect([...gear.order].sort()).toEqual([...fx.gearTitles()].sort());
+    expect([...gear.order].sort()).toEqual([...fx.gearTitles(), OWN_TABLE_STAND_IN.title].sort());
     expect(gear.pages['Slayer training']).toMatchObject({ title: 'Slayer training', aligned: true });
     expect(gear.pages['Slayer training'].tables.length).toBeGreaterThan(0);
     // The task page of the second smoke step (Trolls) is there with its text.
@@ -356,6 +357,38 @@ describe('smoke profile', () => {
     expect(settings.get().setupMode).toBe('bank');
     // Every dataset was fresh in the cache: nothing was asked for.
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("smoke profile: a Frost Dragons task opens on the stand-in for the wiki's own table of the task", async () => {
+    // The Basilisk Knight's page under the title of the Frost dragon's, with its bucket rows; the
+    // fixtures and the dry run over them do not hold it.
+    expect(OWN_TABLE_STAND_IN).toEqual({ title: 'Frost dragon/Strategies', from: 'Basilisk Knight/Strategies' });
+    const raw = profileRaw();
+    expect(raw.pages.get('Frost dragon/Strategies')).toEqual({ ...fx.slayerRawPage('Basilisk Knight/Strategies'), title: 'Frost dragon/Strategies' });
+    expect(raw.bucketRows.filter((row) => row.page_name === 'Frost dragon/Strategies')).toHaveLength(fx.slayerBucketRows('Basilisk Knight/Strategies').length);
+    expect(fixtureRaw().pages.has('Frost dragon/Strategies')).toBe(false);
+    const page = (await datasetValues(raw, { slices: true, now: FETCHED_AT }))['gear-tables'].pages['Frost dragon/Strategies'];
+    expect(page).toMatchObject({ title: 'Frost dragon/Strategies', aligned: true });
+
+    const { accountId } = await buildSmokeProfile(dir);
+    const datasets = createDatasets({
+      http: createHttp({ fetchImpl: async () => { throw new Error('the network is switched off'); }, userAgent: 'GearScape/test' }),
+      cache: createCache(path.join(dir, 'wiki-cache')),
+    });
+    const store = createAccountStore(path.join(dir, 'accounts'));
+    await store.load();
+    const settings = createSettings(path.join(dir, 'settings.json'));
+    await settings.load();
+    const engines = createEngines({ datasets, store, settings, tables: fx.tables() });
+    const task = { task: 'Frost Dragons', amount: 40, initialAmount: 60, location: null, points: 0, streak: 0, bossName: null, master: null, unlocks: {}, autoKill: {} };
+    await store.apply({ rsn: 'Test Main', sections: { slayer: { value: task, source: 'exporter', at: Date.now() } } });
+
+    const view = await engines.slayer(accountId);
+    expect(view.task).toMatchObject({ name: 'Frost Dragons', tier: 'T2', activityId: 'slayer:frost dragons', opens: 'monster:frost-dragon', shown: 'monster:frost-dragon' });
+    expect(view.task.choices.map((choice) => choice.id)).toEqual(['generic', 'monster:frost-dragon']);
+    const own = await engines.setup(accountId, { activityId: view.task.shown });
+    expect(own.activity).toMatchObject({ id: 'monster:frost-dragon', kind: 'monster', title: 'Frost dragon' });
+    expect(own.result.notes.map((note) => note.code)).not.toContain('VARIANT_GENERIC');
   });
 });
 

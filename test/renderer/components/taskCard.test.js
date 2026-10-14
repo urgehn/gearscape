@@ -19,7 +19,8 @@ const viewOf = (kind) => slayerSample(kind).slayer;
 const facts = (markup) => [...markup.matchAll(/<div class="stat-box"><div class="stat-label">([^<]*)<\/div><div class="stat-val">([^<]*)<\/div><\/div>/g)].map((match) => [match[1], match[2]]);
 const nameOf = (markup) => markup.match(/<div class="task-name">([^<]*)<\/div>/)?.[1] ?? null;
 const leftOf = (markup) => markup.match(/<div class="task-left">([^<]*)<\/div>/)?.[1] ?? null;
-const tierOf = (markup) => markup.match(/<div class="task-tier">([^<]*)<\/div>/)?.[1] ?? null;
+// The words of the tier, with the apostrophe the html tag escapes put back.
+const tierOf = (markup) => markup.match(/<div class="task-tier">([^<]*)<\/div>/)?.[1].replaceAll('&#39;', "'") ?? null;
 const unlocksOf = (markup) => markup.match(/<div class="task-unlocks"><span class="stat-label">Unlocks<\/span><span class="task-unlock-list">([^<]*)<\/span><\/div>/)?.[1] ?? null;
 
 // A Blue dragons task with every part of the card set.
@@ -99,8 +100,9 @@ describe('taskCard', () => {
     // the Aviansie table, which is one of its choices.
     const aviansies = blueDragons((view) => Object.assign(view.task, { opens: 'monster:aviansie', shown: 'monster:aviansie' }));
     expect(tierOf(draw(aviansies))).toBe(OWN_TABLE_LABEL);
-    expect(OWN_TABLE_LABEL).toBe('Wiki setup for this task; other setups can be chosen');
-    // The general setup chosen by the user changes the tier of the task no more than a boss does.
+    expect(OWN_TABLE_LABEL).toBe("Opens on the wiki's setup for this task; other setups can be chosen");
+    // The general setup chosen by the user changes the tier of the task no more than a boss does:
+    // the words say what the task opens on, and stay true above the general setup.
     const general = blueDragons((view) => Object.assign(view.task, { opens: 'monster:aviansie', shown: view.task.activityId }));
     expect(tierOf(draw(general))).toBe(OWN_TABLE_LABEL);
     // A task that opens on its own activity keeps the words of its tier.
@@ -113,6 +115,14 @@ describe('taskCard', () => {
       const boss = draw(viewOf('bossTask'));
       expect(boss).toContain('<div class="task-head"><span class="task-boss-icon" aria-hidden="true"><img class="boss-icon" src="icons/zulrah.png" alt="" width="24" height="22"');
       expect(nameOf(boss)).toBe('Zulrah');
+      // A task several bosses share shows the icon of the one whose setup it opens: Dagannoth
+      // Prime's, in front of "Dagannoth Kings" (look and motion §8, boss icons).
+      useBossIcons({ 'zulrah.png': 'icons/zulrah.png', 'dagannoth_prime.png': 'icons/dagannoth_prime.png' });
+      const kingsTask = structuredClone(viewOf('bossTask'));
+      Object.assign(kingsTask.task, { name: 'Dagannoth Kings', activityId: 'boss:dagannoth-prime', opens: 'boss:dagannoth-prime', shown: 'boss:dagannoth-prime' });
+      const kings = draw(kingsTask);
+      expect(kings).toContain('src="icons/dagannoth_prime.png"');
+      expect(nameOf(kings)).toBe('Dagannoth Kings');
       // A task of a category, and a boss RuneLite has no icon of, have none.
       expect(draw(blueDragons())).not.toContain('task-boss-icon');
       useBossIcons({});

@@ -1,7 +1,8 @@
 // Builds the profile of the seeded smoke pass (scripts/smoke.mjs): a userData folder that
 // holds a dataset cache, one account and settings that select it, all made from the test
 // fixtures. Started on a copy of it, the app shows a bank, a boss list, a Slayer task and
-// setups without asking anyone for anything. No real account is involved: the account is
+// setups without asking anyone for anything. Its gear pages are those of the fixtures and one
+// stand-in (OWN_TABLE_STAND_IN). No real account is involved: the account is
 // "Test Main" with one of the synthetic banks of the fixtures and an invented Slayer task.
 //
 //   node scripts/smoke-profile.mjs <dir>     writes the profile into <dir>
@@ -42,6 +43,17 @@ const OPEN_QUEST = 'Desert Treasure II - The Fallen Empire';
 export const SMOKE_SLAYER_TASK = Object.freeze({
   task: 'Blue Dragons', amount: 87, initialAmount: 130, location: null, points: 0, streak: 0, bossName: null, master: null, unlocks: {}, autoKill: {},
 });
+
+// A stand-in for the wiki's own table of a task, on which the task opens (the ruling on question
+// Q3, section 12 of the stage 3a plan). The fixtures hold the monster rows of Frost Dragons, whose
+// one monster page has a strategy page of its own on the wiki, but not that page: the Basilisk
+// Knight's page of the Slayer fixtures stands in for it under its title, with its bucket rows, as
+// the tests of the catalogue and the engines let a page of the fixtures stand in (pageAs). On the
+// profile a Frost Dragons task opens on "Frost dragon: wiki setup", with the general setup one
+// choice away; the gear on that page is the Basilisk Knight's. The task of the profile and of the
+// steps of the smoke run is another, so nothing the run counts changes for it; it is there for a
+// look at the app on the profile (the screenshots of a pass over the UI).
+export const OWN_TABLE_STAND_IN = Object.freeze({ title: 'Frost dragon/Strategies', from: 'Basilisk Knight/Strategies' });
 
 // The fixtures in the shape scripts/data/saved.mjs hands the saved data over in: what
 // datasetValues() takes. The gear pages are the twelve golden pages and the five gear pages of
@@ -105,12 +117,22 @@ export function testAccount(bankName, at, { slayer = null, slayerSource = 'expor
   };
 }
 
+// fixtureRaw() with the stand-in above among the gear pages: what the profile's cache is made of.
+export function profileRaw() {
+  const raw = fixtureRaw();
+  const { title, from } = OWN_TABLE_STAND_IN;
+  const moved = (text) => (typeof text === 'string' && text.startsWith(from) ? `${title}${text.slice(from.length)}` : text);
+  raw.pages.set(title, { ...fx.slayerRawPage(from), title });
+  raw.bucketRows = [...raw.bucketRows, ...fx.slayerBucketRows(from).map((row) => ({ ...row, page_name: title, page_name_sub: moved(row.page_name_sub) }))];
+  return raw;
+}
+
 // Writes the profile into `dir`: wiki-cache/<name>.json for the eleven datasets, fetched now;
 // accounts/<id>.json for "Test Main" with the mid bank on the Slayer task above, from the
 // exporter; settings.json with that account selected. → { accountId, datasets: [name] }
 export async function buildSmokeProfile(dir) {
   const now = Date.now();
-  const values = await datasetValues(fixtureRaw(), { slices: true, now });
+  const values = await datasetValues(profileRaw(), { slices: true, now });
   const datasets = await writeDatasetCache(path.join(dir, 'wiki-cache'), values, now);
 
   // A copy, so that the store holds no object of this module.

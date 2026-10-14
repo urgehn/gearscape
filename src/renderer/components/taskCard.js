@@ -16,7 +16,9 @@ import { emptyState } from './emptyState.js';
 import { freshnessChip } from './freshnessChip.js';
 import { reasonLine } from './reasonLine.js';
 
-// What the tier of a task means for the setup that is shown for it.
+// What the tier of a task means for the setup it opens on. The words describe the tier and the
+// setup the task opens with, not the one the user chose since: a choice is pressed in the row of
+// choices under the card.
 export const TIER_LABELS = Object.freeze({
   T1: 'Task setup from the wiki',
   T2: 'General setup; boss or monster setups can be chosen',
@@ -25,8 +27,9 @@ export const TIER_LABELS = Object.freeze({
   boss: 'Boss task',
 });
 // The tier in words of a task that opens on the wiki's own table for it, one of its choices
-// (the ruling on question Q3 of the stage 3a plan): a T2 task whose setup is not the general one.
-export const OWN_TABLE_LABEL = 'Wiki setup for this task; other setups can be chosen';
+// (the ruling on question Q3 of the stage 3a plan): a T2 task that does not open on the general
+// setup. Worded so it stays true after the user chose another of the setups.
+export const OWN_TABLE_LABEL = "Opens on the wiki's setup for this task; other setups can be chosen";
 
 const BOSS_PREFIX = 'boss:';
 
@@ -83,7 +86,10 @@ function tierText(task) {
 
 // A boss task names its boss with RuneLite's icon of it in front of the name, as the boss list
 // and the kill counts do: the boss the task opens (components/bossIcon.js). Nothing for any other
-// task, and for a boss RuneLite has no icon of. Decoration: the name stands next to it.
+// task, and for a boss RuneLite has no icon of. Decoration: the name stands next to it. A task
+// that several bosses share opens the first of them, named like the task where one is (Callisto,
+// Vet'ion, Venenatis); the Dagannoth Kings task, which none is named like, opens Dagannoth
+// Prime's setup and shows his icon, the icon of the setup that opens.
 function bossMark(task) {
   if (task.tier !== 'boss' || !isText(task.activityId) || !task.activityId.startsWith(BOSS_PREFIX)) return '';
   const icon = bossIconOf(task.activityId.slice(BOSS_PREFIX.length));

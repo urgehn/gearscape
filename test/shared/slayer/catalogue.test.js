@@ -396,17 +396,37 @@ describe('slayer catalogue', () => {
     expect(specialsOf([boss('one', 'One', { categories: ['banshees'] })])).toHaveLength(1);
   });
 
-  it("catalogue: the six categories whose special is the wiki's own table for the task are marked, and no other", () => {
-    const own = ['Frost dragon/Strategies', 'Lava dragon/Strategies', 'Skeletal Wyvern/Strategies', 'Venator/Strategies', 'Metal dragons/Strategies', 'Revenants/Strategies'];
-    const catalogue = withPages(own);
-    // The 21 categories whose monster rows the fixtures hold whole.
+  it("catalogue: the nine categories whose special is the wiki's own table for the task are marked, and no other", () => {
+    // The nine of the saved data (section 12 of the stage 3a plan): the six of D34, whose one
+    // monster page has a strategy page of its own or that have a page named after the category,
+    // and the three whose page of a monster named like the category is one of several.
+    const own = [
+      'Frost dragon/Strategies', 'Lava dragon/Strategies', 'Skeletal Wyvern/Strategies', 'Venator/Strategies', 'Metal dragons/Strategies', 'Revenants/Strategies',
+      'Aviansie/Strategies', 'Green dragon/Strategies', 'Smoke devil/Strategies',
+    ];
+    // The fixtures hold no monster rows of the three: rows of their monster pages as the saved
+    // data names them, each a row of the Banshees under another page and category. Kree'arra and
+    // the Thermonuclear smoke devil are bosses without a setup in the fixtures: no choice.
+    const row = (page, category) => ({ ...rowsOf('Banshees')[0], page, sub: page, name: page, categories: [category] });
+    const more = [
+      ...['Aviansie', "Kree'arra", 'Flight Kilisa', 'Wingman Skree', 'Flockleader Geerin', 'Reanimated aviansie'].map((page) => row(page, 'Aviansie')),
+      ...['Elvarg', 'Green dragon'].map((page) => row(page, 'Green Dragons')),
+      ...['Smoke devil', 'Thermonuclear smoke devil', 'Nuclear smoke devil', 'Bloodthirsty smoke devil'].map((page) => row(page, 'Smoke Devils')),
+    ];
+    const catalogue = withPages(own, { monsters: [...monsterRows({ attributes: true }), ...more] });
+    // The 21 categories whose monster rows the fixtures hold whole, and the three above.
     const whole = [
       'Trolls', 'Kurask', 'Turoth', 'Banshees', 'Lizards', 'Cave Horrors', 'Basilisks', 'Hydras', 'Gargoyles', 'Blue Dragons', 'Rockslugs',
       'Kalphite', 'Greater Demons', 'Lizardmen', 'Gryphons', 'Frost Dragons', 'Lava Dragons', 'Skeletal Wyverns', 'Venators', 'Metal Dragons', 'Revenants',
+      'Aviansie', 'Green Dragons', 'Smoke Devils',
     ];
     const marked = whole.filter((category) => catalogue.entry(category).ownTable);
 
-    expect(marked).toEqual(['Frost Dragons', 'Lava Dragons', 'Skeletal Wyverns', 'Venators', 'Metal Dragons', 'Revenants']);
+    expect(marked).toEqual(['Frost Dragons', 'Lava Dragons', 'Skeletal Wyverns', 'Venators', 'Metal Dragons', 'Revenants', 'Aviansie', 'Green Dragons', 'Smoke Devils']);
+    // A category named in the plural opens on the page of its monster named in the singular.
+    expect(catalogue.entry('Green Dragons')).toMatchObject({ tier: 'T2', opens: 'monster:green-dragon', specials: [{ page: 'Green dragon/Strategies', own: true }] });
+    expect(catalogue.entry('Smoke Devils')).toMatchObject({ tier: 'T2', opens: 'monster:smoke-devil', specials: [{ page: 'Smoke devil/Strategies', own: true }] });
+    expect(catalogue.entry('Aviansie')).toMatchObject({ tier: 'T2', opens: 'monster:aviansie', specials: [{ page: 'Aviansie/Strategies', own: true }] });
     // The entry, its activity and the special say the same. A marked task opens on the special
     // that is the wiki's own table for it; every other one on its own activity.
     for (const category of whole) {
