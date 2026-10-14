@@ -844,7 +844,7 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 
 | Code | Params | Provenance | Severity | Sentence |
 | --- | --- | --- | --- | --- |
-| `SLAYER_TASK_CHANGED` | amount, task | ACCOUNT | info | "New Slayer task: {amount} {task}." |
+| `SLAYER_TASK_CHANGED` | task, amount? | ACCOUNT | info | "New Slayer task: {amount} {task}." Where the amount is not known: "New Slayer task: {task}." An amount that is not known is never shown as 0. |
 | `SLAYER_TASK_DONE` | task | ACCOUNT | info | "Slayer task finished: {task}." |
 | `SLAYER_LAG` | — | RULE | info | "Without the Account Data Exporter plugin a new task can show up to five minutes late." |
 | `KIT_TOOL_BEST` | kind, tool, level | ACCOUNT | info | "Best {kind} found in your synced bank that you can use: {tool} (level {level})." |
@@ -1117,10 +1117,11 @@ How the rows are used:
 
 - **Dashboard.** The Dashboard always carries a current-task card: task, amount left of the initial amount, master, location, tier, and a button that opens the setup.
 - **Slayer view.** It always shows the current task and re-renders when the task changes.
-- **Change detection.** In the main process, compare the normalised pair (task, boss name) of the active account after every account revision. A change from one known task to another, or from none to one, is a task change. The first value after app start or after an account switch is not a change.
+- **Change detection.** In the main process, compare the task of the active account after every account revision. What is compared is the task as §11.2 reads it: the boss for a task "Boss" with a boss beside it, the task's own name in every other case, without regard to case or a leading "the". So the exporter's "Boss" with "Vorkath" beside it and the RuneLite config's "Vorkath" are one task, and a boss name left beside another task is not looked at. A change from one known task to another, or from none to one, is a task change. So is the same task with more left than was last seen: it was assigned again, and the state in between was never seen. A task that ends, with none after it, is a completion. The first value after app start or after an account switch is not a change: nothing is compared before the first sync cycle of the session has read the files, because the account on disk can be a day old. A state that says nothing (no Slayer section; "Boss" without its boss) is no value: the task before it stays the one the next known task is compared with.
+- **Within seconds.** While a RuneLite window is open the exporter's files are looked at every five seconds, between the sync cycles (base §5.3). A file is read only when its size or its modification time changed, and one that could not be read is tried again five seconds later. Without a RuneLite window they are read by the sync cycle alone, every 20 seconds.
 - **Banner.** On a task change the app shows a banner in every view with `SLAYER_TASK_CHANGED` and an "Open setup" button. When the task came from the RuneLite config rather than the exporter, the banner also carries `SLAYER_LAG`. On completion it shows `SLAYER_TASK_DONE` without navigating.
 - **Setting.** "Open the Slayer view when my task changes" (`settings.slayerAutoOpen`), on by default. When on, a task change that came from the exporter switches the app's current view to the Slayer view; the exporter is a few seconds behind the game, so the switch happens while the user is at the Slayer master. A task change that came from the RuneLite config can arrive up to five minutes late, so it never switches the view: the banner with "Open setup" is shown and the view is left alone. The switch does not raise, focus or flash the window.
-- **Event.** `slayer-task-changed` is sent to the renderer with the new task, the previous task and whether the source can lag.
+- **Event.** `slayer-task-changed` is sent to the renderer with the account, the kind of change (a new task, or a finished one), the new task, the previous task, whether the source can lag, whether the Slayer view is asked for, and the sentences to show. Every event is one line of the app's log, which names the kind, the source and whether the view was asked for, and neither the task nor the account.
 
 ## 12. Skilling
 
@@ -1379,7 +1380,7 @@ Above the slots, in this order: blockers (`BANK_UNKNOWN`, `MISSING_REQUIRED`); t
 | `account.setManual(patch, accountId)` | also accepts `unusable`, `variantChoice` and `slayerVariant`; applies the patch to the account `accountId` when that is the active account, and answers `null` without a change when it is not |
 | `settings.set(patch)` | also accepts `setupMode` and `slayerAutoOpen` |
 | `settings.set({ bossSort })` | the order of the boss list, one of `name`, `tier` and `state` (§13.4, §17.3) |
-| `on('slayer-task-changed', cb)` | task, previous task, `canLag` |
+| `on('slayer-task-changed', cb)` | the account id, `kind` (`'new'` or `'done'`), the new task (its name and amount; none for a finished task), the previous task, `canLag`, `open` (the Slayer view is asked for) and the sentences to show (§11.8) |
 
 ### 16.8 Slayer banner and setting
 

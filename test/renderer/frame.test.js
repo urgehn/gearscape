@@ -33,6 +33,7 @@ const syncState = (overrides = {}) => ({
     runelite: { at: null, error: null },
     exporter: { at: null, error: null },
   },
+  cycles: 1,
   ...overrides,
 });
 

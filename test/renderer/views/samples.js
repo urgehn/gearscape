@@ -204,6 +204,8 @@ export function syncState(overrides = {}) {
       runelite: { at: NOW - MINUTE, error: null },
       exporter: { at: null, error: null },
     },
+    // Sync cycles of this run whose local part is done: the app has been open for a minute.
+    cycles: 3,
     ...overrides,
   };
 }

@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '../../../src/main/http.js';
 import { createSettings } from '../../../src/main/settings.js';
+import { createSlayerWatch } from '../../../src/main/slayerWatch.js';
 import { createAccountStore } from '../../../src/main/sync/accountStore.js';
 import { hiscoresUrl } from '../../../src/main/sync/hiscores.js';
 import { createSync } from '../../../src/main/sync/index.js';
@@ -60,10 +61,18 @@ async function writeProfile({ text = fixtureText('rsprofile.properties'), savedA
   await utimes(file, new Date(savedAt), new Date(savedAt));
 }
 
+// The sync reads an exporter file again only when its size or its modification time changed.
+// A test rewrites a file within milliseconds, often with the same size, so every write gets a
+// modification time of its own, a second after the one before.
+let snapshotWrites = 0;
+
 async function writeSnapshot(fileName, json, dir = runeliteDir()) {
   const file = path.join(dir, 'account-data-exporter', fileName);
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, JSON.stringify(json));
+  snapshotWrites += 1;
+  const writtenAt = new Date(MAIN_SNAPSHOT_AT + snapshotWrites * 1000);
+  await utimes(file, writtenAt, writtenAt);
 }
 
 // A machine with RuneLite and the exporter plugin. Test Main is logged in. Iron Tester's client was
@@ -94,6 +103,9 @@ async function startApp({ time = START } = {}) {
     rsns: [...windows.rsns],
   }));
   const events = [];
+  // `afterEvent`, when a test sets it, hears every event after it was recorded, the way
+  // src/main/index.js listens in on what the sync sends to the window.
+  const hooks = { afterEvent: null };
   const timers = [];
   const setIntervalImpl = vi.fn((callback, ms) => {
     const timer = { callback, ms };
@@ -108,10 +120,14 @@ async function startApp({ time = START } = {}) {
     homedir: homeDir(),
     now,
     detectWindows,
-    emit: (event, payload) => events.push({ event, payload }),
+    emit: (event, payload) => {
+      events.push({ event, payload });
+      hooks.afterEvent?.(event, payload);
+    },
     setIntervalImpl,
     clearIntervalImpl,
   });
+  const fire = (ms) => timers.findLast((timer) => timer.ms === ms).callback();
   return {
     sync,
     settings,
@@ -121,13 +137,17 @@ async function startApp({ time = START } = {}) {
     windows,
     detectWindows,
     events,
+    hooks,
     timers,
     setIntervalImpl,
     clearIntervalImpl,
-    // Fires the interval the way the timer would. The callback returns the cycle it started, or
-    // the one in flight, which a tick joins: that is also how a test waits for a cycle that
-    // start() or select() began without asking for another one.
-    tick: () => timers.at(-1).callback(),
+    // Fires the 20 second interval the way the timer would. The callback returns the cycle it
+    // started, or the one in flight, which a tick joins: that is also how a test waits for a
+    // cycle that start() or select() began without asking for another one.
+    tick: () => fire(20_000),
+    // Fires the five second interval. The callback returns the check it started, or null when
+    // it started none.
+    check: () => fire(5_000),
     payloads: (name) => events.filter((entry) => entry.event === name).map((entry) => entry.payload),
     asked: () => http.getJson.mock.calls.map(([url]) => url),
   };
@@ -141,6 +161,7 @@ async function withAccounts(app) {
 
 beforeEach(async () => {
   tmp = await mkdtemp(path.join(os.tmpdir(), 'gearscape-sync-'));
+  snapshotWrites = 0;
 });
 
 afterEach(async () => {
@@ -173,6 +194,7 @@ describe('createSync', () => {
         runelite: { at: null, error: null },
         exporter: { at: null, error: null },
       },
+      cycles: 0,
     });
   });
 });
@@ -196,6 +218,7 @@ describe('refresh: local providers', () => {
         runelite: { at: START, error: null },
         exporter: { at: START, error: null },
       },
+      cycles: 1,
     });
     expect(sync.state()).toEqual(state);
     expect(payloads('sync-status').at(-1)).toEqual(state);
@@ -417,6 +440,8 @@ describe('refresh: local providers', () => {
         runelite: { at: null, error: null },
         exporter: { at: null, error: null },
       },
+      // Nothing was found, and that is known now: the cycle counts.
+      cycles: 1,
     });
     expect(store.list()).toEqual([]);
     expect(payloads('sync-status')).toEqual([state]);
@@ -1311,8 +1336,9 @@ describe('start and stop', () => {
     const { sync, detectWindows, setIntervalImpl, clearIntervalImpl, timers, tick } = await startApp();
 
     sync.start();
-    expect(setIntervalImpl).toHaveBeenCalledTimes(1);
-    expect(timers[0].ms).toBe(20_000);
+    // One timer for the cycle, one for the exporter check between two cycles.
+    expect(setIntervalImpl).toHaveBeenCalledTimes(2);
+    expect(timers.map((timer) => timer.ms)).toEqual([20_000, 5_000]);
     await tick(); // joins the cycle that start() began
     expect(detectWindows).toHaveBeenCalledTimes(1);
     expect(sync.state().activeId).toBe(MAIN_ID);
@@ -1320,19 +1346,32 @@ describe('start and stop', () => {
     await tick();
     expect(detectWindows).toHaveBeenCalledTimes(2);
 
-    sync.start(); // already running: no second timer, no extra cycle
-    expect(setIntervalImpl).toHaveBeenCalledTimes(1);
+    sync.start(); // already running: no more timers, no extra cycle
+    expect(setIntervalImpl).toHaveBeenCalledTimes(2);
     expect(detectWindows).toHaveBeenCalledTimes(2);
 
     sync.stop();
-    expect(clearIntervalImpl).toHaveBeenCalledTimes(1);
+    expect(clearIntervalImpl).toHaveBeenCalledTimes(2);
     expect(clearIntervalImpl).toHaveBeenCalledWith(timers[0]);
     sync.stop();
-    expect(clearIntervalImpl).toHaveBeenCalledTimes(1);
+    expect(clearIntervalImpl).toHaveBeenCalledTimes(2);
 
     sync.start(); // can be started again after a stop
     await sync.refresh();
-    expect(setIntervalImpl).toHaveBeenCalledTimes(2);
+    expect(setIntervalImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it('sync: stop() clears both timers', async () => {
+    await installRunelite();
+    const { sync, clearIntervalImpl, timers, tick } = await startApp();
+    sync.start();
+    await tick();
+    expect(clearIntervalImpl).not.toHaveBeenCalled();
+
+    sync.stop();
+
+    expect(timers.map((timer) => timer.ms)).toEqual([20_000, 5_000]);
+    expect(clearIntervalImpl.mock.calls).toEqual([[timers[0]], [timers[1]]]);
   });
 
   it('brings a newly selected account up to date at once while the timer runs', async () => {
@@ -1494,6 +1533,539 @@ describe('start and stop', () => {
     expect(most).toBe(1);
     expect(detectWindows).toHaveBeenCalledTimes(3);
     sync.stop();
+  });
+});
+
+describe('cycles', () => {
+  it('sync: state().cycles counts the cycles whose local part is done, and a select does not count', async () => {
+    await installRunelite();
+    const { sync, clock, payloads } = await startApp();
+    expect(sync.state().cycles).toBe(0);
+
+    // The first cycle asks the hiscores, so it sends its state twice. It is one cycle, and it
+    // counts before the first of the two.
+    expect((await sync.refresh()).cycles).toBe(1);
+    expect(payloads('sync-status').map((state) => state.cycles)).toEqual([1, 1]);
+
+    clock.time = START + MINUTE;
+    expect((await sync.refresh()).cycles).toBe(2);
+    expect(payloads('sync-status').map((state) => state.cycles)).toEqual([1, 1, 2]);
+
+    // select() and addByRsn() read no file: they send their state and are no cycle.
+    expect((await sync.select(IRON_ID)).cycles).toBe(2);
+    expect((await sync.select(null)).cycles).toBe(2);
+    expect(await sync.addByRsn('New Player')).toEqual({ ok: true, id: 'rsn:new player' });
+    expect(sync.state().cycles).toBe(2);
+    expect(payloads('sync-status').map((state) => state.cycles)).toEqual([1, 1, 2, 2, 2, 2]);
+
+    expect((await sync.refresh()).cycles).toBe(3);
+  });
+
+  // What the watcher of the Slayer task hangs on: an account that is put on screen before the
+  // files were read shows what an earlier run stored, and that is not yet today's task.
+  it('sync: an account selected before the first cycle is shown with the count still at 0', async () => {
+    await installRunelite();
+    await withAccounts(await startApp());
+
+    // The next start of the app.
+    const { sync, payloads } = await startApp();
+    expect(await sync.select(IRON_ID)).toMatchObject({ activeId: IRON_ID, cycles: 0 });
+    expect(payloads('sync-status').map((state) => state.cycles)).toEqual([0]);
+
+    expect((await sync.refresh()).cycles).toBe(1);
+  });
+
+  it('sync: a cycle that failed before its local part was done does not count', async () => {
+    await installRunelite();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { sync, store } = await startApp();
+    vi.spyOn(store, 'list').mockImplementationOnce(() => {
+      throw new Error('unexpected');
+    });
+
+    expect((await sync.refresh()).cycles).toBe(0);
+    expect((await sync.refresh()).cycles).toBe(1);
+  });
+});
+
+describe('the five-second exporter check', () => {
+  // What the plugin writes for Test Main at `at`: the fixture, with `task` laid over its task.
+  function mainSnapshot(at, task = {}) {
+    const snapshot = fixtureJson('exporter-logged-in');
+    snapshot.timestamp = at;
+    Object.assign(snapshot.slayer.currentTask, task);
+    return snapshot;
+  }
+
+  async function writeMain(at, task) {
+    const snapshot = mainSnapshot(at, task);
+    await writeSnapshot('Test Main.json', snapshot);
+    await writeSnapshot('latest.json', snapshot);
+  }
+
+  // The amount left of the task: 87 in the fixture. A test lowers it by a kill and looks for it
+  // in the store to see whether the exporter folder was read.
+  const amountLeft = (store, id = MAIN_ID) => store.get(id).sections.slayer.value.amount;
+
+  // A started app whose first cycle found Test Main logged in, in a RuneLite window.
+  async function running() {
+    await installRunelite();
+    const app = await startApp();
+    app.windows.rsns = ['Test Main'];
+    app.sync.start();
+    await app.tick(); // joins the cycle start() began
+    app.http.getJson.mockClear();
+    return app;
+  }
+
+  // Holds the next call of `object[method]` open before it does its work. `arrived` resolves
+  // once the call was made, `release` lets it go on.
+  function holdNext(object, method) {
+    const original = object[method];
+    let release;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    const spy = vi.spyOn(object, method);
+    const before = spy.mock.calls.length;
+    spy.mockImplementationOnce(async (...args) => {
+      await held;
+      return original(...args);
+    });
+    return { spy, release, arrived: () => vi.waitFor(() => expect(spy.mock.calls.length).toBeGreaterThan(before)) };
+  }
+
+  // Long enough for everything that does not wait for a held call to have happened.
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+  it('sync: the exporter is checked every five seconds while a RuneLite window is open', async () => {
+    const { sync, store, clock, timers, detectWindows, asked, tick, check } = await running();
+    expect(timers.map((timer) => timer.ms)).toEqual([20_000, 5_000]);
+    expect(amountLeft(store)).toBe(87);
+    expect(detectWindows).toHaveBeenCalledTimes(1);
+
+    // A quarter of an hour on, so the hiscores are due. The plugin has written a kill, and
+    // RuneLite its config with a kill count the app does not have yet.
+    clock.time = START + 16 * MINUTE;
+    await writeMain(clock.time - 1000, { amountRemaining: 86 });
+    const withKill = `${fixtureText('rsprofile.properties')}killcount.rsprofile.Qm7_xK2a.vorkath=3\n`;
+    await writeProfile({ text: withKill, savedAt: clock.time - 1000 });
+
+    await check();
+
+    expect(store.get(MAIN_ID).sections.slayer).toMatchObject({
+      value: { task: 'Abyssal demons', amount: 86 },
+      at: clock.time - 1000,
+      source: 'exporter',
+    });
+    expect(sync.state().providers.exporter).toEqual({ at: clock.time, error: null });
+    // Neither the config, the windows nor the hiscores were asked, and it was no cycle.
+    expect(store.get(LEGACY_ID).sections.rlKillcount.value).toEqual({ zulrah: 40 });
+    expect(sync.state().providers.runelite.at).toBe(START);
+    expect(detectWindows).toHaveBeenCalledTimes(1);
+    expect(asked()).toEqual([]);
+    expect(sync.state().cycles).toBe(1);
+
+    // The cycle asks all three.
+    await tick();
+    expect(store.get(LEGACY_ID).sections.rlKillcount.value).toEqual({ zulrah: 40, vorkath: 3 });
+    expect(detectWindows).toHaveBeenCalledTimes(2);
+    expect(asked()).toEqual([hiscoresUrl('Test Main')]);
+    expect(sync.state().cycles).toBe(2);
+  });
+
+  it('sync: no five-second check without a RuneLite window, without the exporter folder, before start() and while a cycle is in flight', async () => {
+    await installRunelite();
+    const { sync, store, http, clock, windows, detectWindows, tick, check } = await startApp();
+    windows.rsns = ['Test Main'];
+    // A kill the plugin writes five seconds on. A check that runs puts it into the store.
+    let left = 87;
+    const kill = async () => {
+      left -= 1;
+      clock.time += 5000;
+      await writeMain(clock.time - 1000, { amountRemaining: left });
+    };
+    const notChecked = async () => {
+      expect(check()).toBeNull();
+      await settle();
+      expect(amountLeft(store)).toBe(left + 1);
+    };
+
+    // The timers exist from start() on. A tick that is left over after stop() does nothing.
+    sync.start();
+    await tick();
+    expect(amountLeft(store)).toBe(87);
+    sync.stop();
+    await kill();
+    await notChecked();
+    sync.start();
+    await tick(); // joins the cycle start() began, which reads the kill
+    expect(amountLeft(store)).toBe(86);
+
+    // No RuneLite window: nobody is playing, so the files do not change.
+    windows.rsns = [];
+    await sync.refresh();
+    await kill();
+    await notChecked();
+    // The same when the windows cannot be looked for at all.
+    detectWindows.mockRejectedValueOnce(new Error('powershell is not available'));
+    await sync.refresh();
+    expect(amountLeft(store)).toBe(85);
+    await kill();
+    await notChecked();
+
+    // A client at its login screen is a RuneLite window: with it the check runs.
+    windows.running = true;
+    await sync.refresh();
+    expect(amountLeft(store)).toBe(84);
+    await kill();
+    await check();
+    expect(amountLeft(store)).toBe(83);
+
+    // No exporter folder at the last cycle: the plugin was not there, and the check does not
+    // look for it by itself.
+    windows.rsns = ['Test Main'];
+    const folder = path.join(runeliteDir(), 'account-data-exporter');
+    await rm(folder, { recursive: true });
+    await sync.refresh();
+    expect(sync.state().runelite.hasExporter).toBe(false);
+    await kill();
+    await notChecked();
+    await sync.refresh();
+    expect(amountLeft(store)).toBe(82);
+
+    // A cycle in flight, held where it asks the hiscores: its local part is done, a RuneLite
+    // window and the folder were found.
+    clock.time += 16 * MINUTE;
+    await writeMain(clock.time - 2000, { amountRemaining: left });
+    const hiscores = holdNext(http, 'getJson');
+    const cycle = tick();
+    await hiscores.arrived();
+    await kill();
+    await notChecked();
+    hiscores.release();
+    await cycle;
+
+    // And with none in flight it runs.
+    await check();
+    expect(amountLeft(store)).toBe(left);
+    expect(left).toBe(81);
+  });
+
+  it('sync: a second check does not start while one is in flight', async () => {
+    const { store, clock, check } = await running();
+    clock.time = START + 5000;
+    await writeMain(START + 4000, { amountRemaining: 86 });
+    const apply = holdNext(store, 'apply');
+
+    const first = check();
+    await apply.arrived();
+    expect(check()).toBeNull();
+    apply.release();
+    await first;
+
+    expect(apply.spy).toHaveBeenCalledTimes(1);
+    expect(amountLeft(store)).toBe(86);
+  });
+
+  it('sync: a cycle that falls due during a check starts when the check has ended', async () => {
+    const { sync, store, clock, detectWindows, payloads, tick, check } = await running();
+    clock.time = START + 5000;
+    await writeMain(START + 4000, { amountRemaining: 86 });
+    const apply = holdNext(store, 'apply');
+    const checking = check();
+    await apply.arrived();
+    const sent = payloads('sync-status').length;
+
+    const cycle = tick();
+    await settle();
+    // The cycle has taken no step: it has not looked for windows, and it has not read the
+    // snapshot the check is still handing to the store, which it would hand over a second time.
+    expect(detectWindows).toHaveBeenCalledTimes(1);
+    expect(apply.spy).toHaveBeenCalledTimes(1);
+    expect(payloads('sync-status')).toHaveLength(sent);
+    // It is the cycle in flight all the same: another tick joins it, and no check starts.
+    expect(tick()).toBe(cycle);
+    expect(check()).toBeNull();
+
+    apply.release();
+    await Promise.all([checking, cycle]);
+
+    expect(detectWindows).toHaveBeenCalledTimes(2);
+    expect(apply.spy).toHaveBeenCalledTimes(1);
+    expect(amountLeft(store)).toBe(86);
+    // First the check announced its snapshot, then the cycle its state.
+    expect(payloads('sync-status').slice(sent).map((state) => state.cycles)).toEqual([1, 2]);
+    expect(sync.state().cycles).toBe(2);
+  });
+
+  it('sync: a refresh asked for during a check waits for it as well', async () => {
+    const { sync, store, clock, detectWindows, check } = await running();
+    clock.time = START + 5000;
+    await writeMain(START + 4000, { amountRemaining: 86 });
+    const apply = holdNext(store, 'apply');
+    const checking = check();
+    await apply.arrived();
+
+    const refreshed = sync.refresh();
+    await settle();
+    expect(detectWindows).toHaveBeenCalledTimes(1);
+    apply.release();
+
+    expect(await refreshed).toMatchObject({ activeId: MAIN_ID, cycles: 2 });
+    await checking;
+    expect(apply.spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('sync: a check that applies a snapshot announces it; one that finds nothing new sends no sync-status', async () => {
+    const { sync, settings, clock, events, check } = await running();
+    const before = events.length;
+
+    // Nothing was written since the cycle.
+    clock.time = START + 5000;
+    await check();
+    expect(events.slice(before)).toEqual([]);
+    // It did look: the state says when, for whoever asks.
+    expect(sync.state().providers.exporter).toEqual({ at: START + 5000, error: null });
+
+    clock.time = START + 10_000;
+    await writeMain(START + 9000, { amountRemaining: 86 });
+    await check();
+    expect(events.slice(before)).toEqual([{ event: 'sync-status', payload: sync.state() }]);
+    expect(sync.state()).toMatchObject({
+      activeId: MAIN_ID,
+      reason: 'exporter',
+      online: [MAIN_ID],
+      providers: { exporter: { at: START + 10_000, error: null } },
+      cycles: 1,
+    });
+
+    // The same files five seconds later: applied once, announced once.
+    clock.time = START + 15_000;
+    await check();
+    expect(events.slice(before)).toHaveLength(1);
+
+    // Another account becomes the one shown, without a new snapshot: announced as well.
+    await settings.set({ selectedAccountId: IRON_ID });
+    clock.time = START + 20_000;
+    await check();
+    expect(events.slice(before + 1)).toEqual([
+      { event: 'account-changed', payload: { activeId: IRON_ID } },
+      { event: 'sync-status', payload: sync.state() },
+    ]);
+    expect(sync.state()).toMatchObject({ activeId: IRON_ID, mode: 'manual', cycles: 1 });
+  });
+
+  it('sync: a check also brings up to date who is logged in', async () => {
+    const { sync, clock, events, check } = await running();
+
+    // Two and a half minutes on the snapshot of the first cycle is too old to say that the
+    // account is logged in; the title of the RuneLite window still does.
+    clock.time = MAIN_SNAPSHOT_AT + ONLINE_WINDOW + 5000;
+    expect(await sync.refresh()).toMatchObject({ activeId: MAIN_ID, reason: 'window', online: [MAIN_ID] });
+    const before = events.length;
+
+    // A file the plugin wrote a moment ago says it again.
+    await writeMain(clock.time - 1000, { amountRemaining: 86 });
+    await check();
+
+    expect(sync.state()).toMatchObject({ activeId: MAIN_ID, reason: 'exporter', online: [MAIN_ID] });
+    expect(events.slice(before)).toEqual([{ event: 'sync-status', payload: sync.state() }]);
+  });
+
+  // One cache serves the cycles and the checks of a run.
+  it('sync: an exporter file is read again only when it changed', async () => {
+    const { sync, store, clock, check } = await running();
+    const files = ['Test Main.json', 'latest.json'].map((name) => path.join(runeliteDir(), 'account-data-exporter', name));
+
+    // Other content under the size and the modification time the files had: to the sync they
+    // are the files it has read.
+    for (const file of files) {
+      const { mtime, size } = await stat(file);
+      await writeFile(file, JSON.stringify(mainSnapshot(MAIN_SNAPSHOT_AT + 1, { amountRemaining: 86 })));
+      await utimes(file, mtime, mtime);
+      expect((await stat(file)).size).toBe(size);
+    }
+    clock.time = START + 5000;
+    await check();
+    await sync.refresh();
+    expect(amountLeft(store)).toBe(87);
+
+    // A new modification time is a new file.
+    const later = new Date(MAIN_SNAPSHOT_AT + HOUR);
+    for (const file of files) await utimes(file, later, later);
+    clock.time = START + 10_000;
+    await check();
+    expect(amountLeft(store)).toBe(86);
+  });
+
+  it('sync: a snapshot the store could not take is handed over again by the next check', async () => {
+    const { sync, store, clock, events, check } = await running();
+    clock.time = START + 5000;
+    await writeMain(START + 4000, { amountRemaining: 86 });
+    vi.spyOn(store, 'apply').mockRejectedValueOnce(new Error('EPERM: the account file is locked'));
+    const before = events.length;
+
+    await check();
+    expect(amountLeft(store)).toBe(87);
+    expect(sync.state().providers.exporter).toEqual({ at: START, error: 'EPERM: the account file is locked' });
+    expect(events.slice(before)).toEqual([]);
+
+    // The file did not change, so it is not read again; its snapshot is still to be applied.
+    clock.time = START + 10_000;
+    await check();
+    expect(amountLeft(store)).toBe(86);
+    expect(sync.state().providers.exporter).toEqual({ at: START + 10_000, error: null });
+    expect(events.slice(before).map((entry) => entry.event)).toEqual(['sync-status']);
+  });
+
+  it('sync: a check that fails in a way nobody foresaw is logged, and the next one runs', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { store, clock, check } = await running();
+    vi.spyOn(store, 'list').mockImplementationOnce(() => {
+      throw new Error('unexpected');
+    });
+
+    clock.time = START + 5000;
+    await check();
+    expect(errors).toHaveBeenCalledWith('Exporter check failed:', 'unexpected');
+
+    clock.time = START + 10_000;
+    await writeMain(START + 9000, { amountRemaining: 86 });
+    await check();
+    expect(amountLeft(store)).toBe(86);
+  });
+
+  // R13. The check hands a snapshot to the store while the user picks another account. Made
+  // active in the middle of it, the new account would become the watcher's baseline before the
+  // snapshot of the old one arrived, and the old account's new task would never be announced.
+  it('sync: select() during a five-second check waits for it and changes no baseline', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const { sync, settings, store, hooks, clock, tick, check } = await running();
+    const sent = [];
+    const watch = createSlayerWatch({ settings, emit: (event, payload) => sent.push({ event, payload }) });
+    // Fed as src/main/index.js feeds it: after every sync-status and account-changed of the
+    // sync, and after every store change of the active account.
+    const look = () => watch.observe(store.get(sync.state().activeId), sync.state());
+    hooks.afterEvent = look;
+    store.onChange((account) => {
+      if (account.id === sync.state().activeId) look();
+    });
+    const announced = () => sent.map(({ event, payload }) => [event, payload.accountId, payload.kind, payload.task?.name ?? null]);
+    // The first cycle is over; the next event makes Test Main's Abyssal demons the baseline.
+    await sync.refresh();
+    expect(sent).toEqual([]);
+
+    // The plugin writes a new task for Test Main, and the check is held where it hands the
+    // snapshot to the store.
+    clock.time = START + 5000;
+    await writeMain(START + 4000, { name: 'Blue dragons', amountRemaining: 120, initialAmount: 120 });
+    const apply = holdNext(store, 'apply');
+    const checking = check();
+    await apply.arrived();
+
+    const selecting = sync.select(IRON_ID);
+    await settle();
+    // Not chosen yet, and nothing stored of the choice.
+    expect(sync.state().activeId).toBe(MAIN_ID);
+    expect(settings.get().selectedAccountId).toBeNull();
+    expect(sent).toEqual([]);
+
+    apply.release();
+    await checking;
+    expect(await selecting).toMatchObject({ activeId: IRON_ID, mode: 'manual' });
+    await tick(); // joins the cycle select() began
+
+    // The new task of the first account was announced once, for that account. The second
+    // account's first value (no task) is its baseline.
+    expect(announced()).toEqual([['slayer-task-changed', MAIN_ID, 'new', 'Blue dragons']]);
+
+    // A later task of the second account is one new task.
+    clock.time = START + 30_000;
+    const iron = fixtureJson('exporter-bank-unloaded');
+    iron.timestamp = START + 29_000;
+    iron.slayer.currentTask = { ...iron.slayer.currentTask, hasTask: true, name: 'Trolls', amountRemaining: 60, initialAmount: 60 };
+    await writeSnapshot('Iron Tester.json', iron);
+    await check();
+    await check();
+
+    expect(announced()).toEqual([
+      ['slayer-task-changed', MAIN_ID, 'new', 'Blue dragons'],
+      ['slayer-task-changed', IRON_ID, 'new', 'Trolls'],
+    ]);
+  });
+
+  it('sync: addByRsn() during a five-second check waits for it', async () => {
+    const { sync, store, clock, events, asked, check } = await running();
+    clock.time = START + 5000;
+    await writeMain(START + 4000, { amountRemaining: 86 });
+    const apply = holdNext(store, 'apply');
+    const checking = check();
+    await apply.arrived();
+    const before = events.length;
+
+    const adding = sync.addByRsn('New Player');
+    await settle();
+    // The hiscores were asked; the account is not made while the check runs.
+    expect(asked()).toEqual([hiscoresUrl('New Player')]);
+    expect(store.findByRsn('New Player')).toBeNull();
+    expect(events.slice(before)).toEqual([]);
+
+    apply.release();
+    expect(await adding).toEqual({ ok: true, id: 'rsn:new player' });
+    await checking;
+    expect(store.findByRsn('New Player')).not.toBeNull();
+    // The check's own announcement, then that of the added account.
+    expect(events.slice(before).map((entry) => entry.event)).toEqual(['sync-status', 'sync-status']);
+    expect(amountLeft(store)).toBe(86);
+  });
+
+  it('sync: no check starts while select() or addByRsn() is making an account active', async () => {
+    const { sync, settings, store, clock, tick, check } = await running();
+
+    // select(), held where it stores the choice.
+    const save = holdNext(settings, 'set');
+    const selecting = sync.select(IRON_ID);
+    await save.arrived();
+    clock.time = START + 5000;
+    await writeMain(START + 4000, { amountRemaining: 86 });
+    expect(check()).toBeNull();
+    await settle();
+    expect(amountLeft(store)).toBe(87);
+    save.release();
+    await selecting;
+    await tick(); // joins the cycle select() began, which reads the kill
+    expect(amountLeft(store)).toBe(86);
+
+    // addByRsn(), held where it stores the new account.
+    const apply = holdNext(store, 'apply');
+    const adding = sync.addByRsn('New Player');
+    await apply.arrived();
+    clock.time = START + 10_000;
+    await writeMain(START + 9000, { amountRemaining: 85 });
+    expect(check()).toBeNull();
+    await settle();
+    expect(amountLeft(store)).toBe(86);
+    apply.release();
+    await adding;
+
+    // Afterwards the check runs again.
+    await check();
+    expect(amountLeft(store)).toBe(85);
+  });
+
+  it('sync: a select() of an account the app does not know waits for nothing', async () => {
+    const { sync, store, clock, check } = await running();
+    clock.time = START + 5000;
+    await writeMain(START + 4000, { amountRemaining: 86 });
+    const apply = holdNext(store, 'apply');
+    const checking = check();
+    await apply.arrived();
+
+    expect(await sync.select('no-such-account')).toMatchObject({ activeId: MAIN_ID, mode: 'auto' });
+
+    apply.release();
+    await checking;
   });
 });
 

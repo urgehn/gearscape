@@ -65,7 +65,7 @@ contextBridge.exposeInMainWorld('gearscape', {
   },
   openExternal: callWith(CHANNELS.openExternal),
 
-  // event: 'account-changed' | 'sync-status' | 'data-status'.
+  // event: 'account-changed' | 'sync-status' | 'data-status' | 'slayer-task-changed'.
   // Returns a function that ends the subscription.
   on(event, callback) {
     const channel = eventChannel(event);

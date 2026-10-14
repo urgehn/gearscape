@@ -571,9 +571,12 @@ export function taskMoment(slayerSection) // → { known: boolean, key: string|n
 // "Vorkath" are one task, and a boss name beside another task is not seen (D31). known false: no section,
 // or a boss task without its boss (it says nothing yet). key null with known true: no task. canLag: the
 // source is not 'exporter'.
+// As built: a moment that is not known has key, name and amount null, as a moment without a task has;
+// the two differ in `known` alone. canLag is true without a section. name is at most 80 characters.
 export function taskChange(previous, next) // → null | 'new' | 'done'
 // null when either moment is not known. 'new': no task before and one now; another key; the same key with
 // a higher amount (D7; both amounts numbers). 'done': a task before and none now.
+// As built: whatever is no object with `known: true` reads as a moment that is not known.
 
 // src/shared/bosses/onTask.js
 export function bossOnTask(entry, slayerValue, lookups = null)
@@ -1211,6 +1214,37 @@ export function createSlayerWatch({ settings, emit }) // → { observe(account, 
 // account it sees and for the first call after another account became active (D8). For every event it
 // writes one line to the console that names the kind, the source and whether the view is asked for, and
 // neither the task nor the account.
+// As built (task 12):
+// - settings is the app settings ({ get() }); slayerAutoOpen is read when the task changes, and only the
+//   stored `true` asks for the view. A TypeError without settings.get or without emit.
+// - The line: 'slayer task change: <new|done>, <exporter|runelite|another source>, <opens|does not open>
+//   the view'. The source is text from an account file: any but the two is written as 'another source'.
+// - 'done': task null, previous { name }, canLag that of the section as it stands now, open false, and
+//   never SLAYER_LAG. 'new' after no task: previous null. task.amount null where it is not known; the
+//   reason then has no amount (5.3).
+// - The baseline moves before the event is sent. A sink that throws is caught and written to the
+//   console as 'Slayer task change was not delivered: <message>'; the line of the event is then not
+//   written, and the event is not sent again.
+// - A syncState whose `cycles` is no whole number above 0 is one before the first cycle.
+
+// src/main/sync/exporter.js (task 12)
+export async function readExporterSnapshots(runeliteDir, { cache = null } = {}) // → { snapshots, schemaError, read }
+// cache: a Map the caller keeps, file name → { mtimeMs, size, parsed }; anything else is no cache.
+// read: the files whose text was read in this call. As built an entry is kept only for a file that gave
+// a snapshot, or the answer that its schema is not supported (so that message needs no second read). A
+// file that is empty, is no JSON or is no snapshot has no entry and is read on every call. The stamp of
+// an entry is taken before the file is read. Without the folder the cache is emptied.
+
+// src/main/sync/index.js (task 12)
+// createSync(…).start() sets two intervals: the cycle (20,000 ms) and then the exporter check (5,000 ms);
+// stop() clears both. The callback of the check answers the check it started, a promise that never
+// rejects, or null when it started none.
+// As built, beyond D10: a check also does not start while select() or addByRsn() is settling the active
+// account. Both wait for a check in flight (addByRsn() after it has asked the hiscores) and hold the next
+// one off until they have answered. Waiting alone left a gap: a check could start between the stored
+// choice and the switch. A select() of an id the store does not know waits for nothing.
+// A check that fails outside a provider is written to the console as 'Exporter check failed: <message>'.
+// A check sets providers.exporter as a cycle does, also when it sends no sync-status.
 
 // src/main/smoke.js (task 15, D37)
 export const SMOKE_STEP_CHANNEL = 'gs:smoke:step'
@@ -2218,6 +2252,14 @@ Each prints "slayer runs: 485", "slayer runs by tier T4: 0", "slayer runs by tie
 - `ipc: eventChannel knows slayer-task-changed`; `preload: on() accepts slayer-task-changed`.
 
 **Acceptance.** The checks.
+
+**As built.**
+- Sections 5.4 and 5.8 say, under "As built", where the watcher, the reader of the exporter files and the sync differ from the rules above. The points a later task meets first: the payload of a finished task has `task: null` and `canLag` as the section stands; a check answers `null` when it starts none; `readExporterSnapshots()` answers one field more, `read`, with and without a cache.
+- Rule 6 is wider than written: a check also does not start while `select()` or `addByRsn()` settles the active account (`sync: no check starts while select() or addByRsn() is making an account active`). With the wait alone a check could begin after the choice was stored and before the account was switched, and hand over the snapshot of the old account after the switch, which is the order the wait is there to prevent.
+- `src/main/index.js` wraps the `emit` of the sync: the window is sent the event first, then the watcher is shown the active account. The listener of the store does the same for a change of the active account. No test loads that file; the two task changes of the seeded smoke run (task 15) are what proves the wiring.
+- In a smoke run no check ever runs: its stand-in for the window detection finds no RuneLite window. Task 15 hands its sections to the store, which the listener of the store sees.
+- The modification time of an exporter file is the system's, and two writes within one tick of that clock under one size look like one file. The plugin writes seconds apart. The tests of the sync and of the reader set the modification time by hand for every write.
+- A check that reads a file while the plugin writes it gets no snapshot of that account for five seconds. The account then counts as logged in by its window title alone, as in a cycle that meets such a file; with `latest.json` and the account's own file both half written at one moment and no title naming the account, the app could show another account until the next check. Not changed here: the cycle of stage 1 has the same gap.
 
 **Commit.** `feat: notice a new Slayer task within seconds and announce it`
 

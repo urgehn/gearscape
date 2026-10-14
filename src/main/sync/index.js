@@ -8,6 +8,10 @@
 // Steps 1 to 5 read local files and are cheap, so they run on every cycle. Step 6 is the only
 // network access and is rate limited here. Each provider is isolated: its failure is recorded in
 // `providers.<name>.error` and the cycle carries on with the next one.
+//
+// Between two cycles the exporter files are looked at every five seconds, while a RuneLite window
+// is open: step 3 alone, then who is logged in and the active account. That is what shows a new
+// Slayer task while the player still stands at the Slayer master.
 
 import { stat } from 'node:fs/promises';
 import { normaliseRsn } from '../../shared/account.js';
@@ -18,6 +22,9 @@ import { readRuneliteConfig } from './runeliteConfig.js';
 import { defaultRuneliteDir, findRsProfileFile, runeliteStatus } from './runeliteDir.js';
 
 const POLL_MS = 20_000;
+// How often the exporter files are looked at between two cycles. The plugin writes within about
+// three seconds of a change, so a change is on screen some eight seconds after it happened.
+const CHECK_MS = 5_000;
 // The plugin stops writing a file when its account logs out or the client closes, and that file
 // keeps saying LOGGED_IN for ever. So a snapshot counts as "logged in now" only while it is under
 // two and a half minutes old. Not two: the plugin rewrites the file of a player who stands idle
@@ -77,6 +84,9 @@ export function createSync({
       runelite: { at: null, error: null },
       exporter: { at: null, error: null },
     },
+    // Cycles of this run whose local part (steps 1 to 5) is done. While it is 0 the accounts
+    // show what an earlier run stored, which nothing may be compared with yet.
+    cycles: 0,
   };
   const state = () => structuredClone(current);
 
@@ -84,7 +94,11 @@ export function createSync({
   let queued = null; // one more cycle that follows it, for a refresh asked for while it ran
   let started = false;
   let timer = null;
+  let checkTimer = null;
+  let checking = null; // the five-second exporter check in flight
+  let deciding = 0; // calls of select() and addByRsn() that are settling the active account right now
   let configSeen = null; // { file, mtimeMs, size } of the RuneLite config as last applied
+  const exporterFiles = new Map(); // what readExporterSnapshots() remembers of the files it has read
   const snapshotSeen = new Map(); // normalised rsn -> timestamp of the exporter snapshot last applied
   let exporterNames = new Set(); // normalised rsns the exporter folder holds a snapshot for
   let exporterFresh = []; // { id, at }[]: accounts whose snapshot says LOGGED_IN and is younger than ONLINE_MS
@@ -170,14 +184,16 @@ export function createSync({
     current.providers.runelite = { at: now(), error: null };
   }
 
-  async function syncExporter(dir) {
+  // tally.applied counts the snapshots handed to the store, also when the step ends in a failure.
+  async function syncExporter(dir, tally = { applied: 0 }) {
     exporterNames = new Set();
     exporterFresh = [];
     if (!current.runelite.hasExporter) {
       current.providers.exporter.error = null; // the plugin is optional: nothing to report
       return;
     }
-    const { snapshots, schemaError } = await readExporterSnapshots(dir);
+    // A file is read only when it changed since it was last read, by a cycle or by a check.
+    const { snapshots, schemaError } = await readExporterSnapshots(dir, { cache: exporterFiles });
     let failure = null;
     for (const snapshot of snapshots) {
       const name = normaliseRsn(snapshot.rsn);
@@ -188,6 +204,7 @@ export function createSync({
       try {
         await applyToStore(snapshot.partial);
         snapshotSeen.set(name, snapshot.timestamp);
+        tally.applied += 1;
       } catch (error) {
         failure ??= error;
       }
@@ -341,6 +358,8 @@ export function createSync({
   }
 
   async function cycle(onDemand) {
+    // A check in flight ends first: side by side the two would hand one snapshot to the store twice.
+    if (checking !== null) await checking;
     const dir = settings.get().runeliteDir || defaultRuneliteDir(homedir);
     current.runelite = await runeliteStatus(dir);
     await guarded('runelite', () => syncConfig(dir));
@@ -348,6 +367,7 @@ export function createSync({
     await syncWindows();
     whoIsOnline();
     await resolveActive();
+    current.cycles += 1;
     // The local results go out before the network is asked, which can take many seconds.
     send('sync-status', state());
     if (await syncHiscores(onDemand)) {
@@ -394,12 +414,59 @@ export function createSync({
     return run(true);
   }
 
+  // The exporter step between two cycles, in the folder the last cycle found. The windows are
+  // not looked for again: who is logged in is worked out from the titles of the last cycle and
+  // the snapshots of now. The state is announced only when something came of it. A check that
+  // found nothing new is silent, and the next cycle carries the time it looked.
+  async function exporterCheck() {
+    const shown = current.activeId;
+    const tally = { applied: 0 };
+    await guarded('exporter', () => syncExporter(current.runelite.dir, tally));
+    whoIsOnline();
+    await resolveActive();
+    if (tally.applied > 0 || current.activeId !== shown) send('sync-status', state());
+  }
+
+  // A tick of the five-second timer. It starts a check only while the sync runs, nothing is under
+  // way that reads the files or settles the active account, and the last cycle found a RuneLite
+  // window and the exporter folder: without a window nobody is playing, and the files do not
+  // change. Resolves when the check has ended and never rejects; null when none was started.
+  function check() {
+    if (!started || running !== null || checking !== null || deciding > 0) return null;
+    if (!windowsSeen || !current.runelite.hasExporter) return null;
+    checking = exporterCheck()
+      .catch((error) => {
+        console.error('Exporter check failed:', messageOf(error));
+      })
+      .finally(() => {
+        checking = null;
+      });
+    return checking;
+  }
+
+  // Runs `work`, which settles the active account for select() or addByRsn(), once a check in
+  // flight has ended, and keeps the next check from starting until it is done. An account is
+  // never made active in the middle of a check: the check may be handing a snapshot of the
+  // account on screen to the store, and whoever listens for changes of that account (the watcher
+  // of the Slayer task) would not hear of it once another account is the active one.
+  async function betweenChecks(work) {
+    deciding += 1;
+    try {
+      if (checking !== null) await checking;
+      return await work();
+    } finally {
+      deciding -= 1;
+    }
+  }
+
   function start() {
     if (started) return;
     started = true;
     // While a cycle is in flight a tick joins it, which makes the tick a no-op. The callback
     // returns the cycle so that a test can wait for it; a real timer ignores the value.
     timer = setIntervalImpl(() => run(false), POLL_MS);
+    // A timer of its own, so the cycle and the pace of the hiscores stay as they are.
+    checkTimer = setIntervalImpl(check, CHECK_MS);
     run(true);
   }
 
@@ -407,12 +474,15 @@ export function createSync({
     if (!started) return;
     started = false;
     clearIntervalImpl(timer);
+    clearIntervalImpl(checkTimer);
     timer = null;
+    checkTimer = null;
   }
 
   async function select(id) {
     const known = id === null || (typeof id === 'string' && store.get(id) !== null);
-    if (known) {
+    if (!known) return state();
+    return betweenChecks(async () => {
       await saveSettings({ selectedAccountId: id });
       // Decided from what the last cycle detected; nothing is read or fetched here, so the
       // stored snapshot of the chosen account is on screen at once.
@@ -420,8 +490,8 @@ export function createSync({
       send('sync-status', state());
       // While the timer runs, a cycle follows right away to bring that account up to date.
       if (started) run(true);
-    }
-    return state();
+      return state();
+    });
   }
 
   async function addByRsn(rsn) {
@@ -438,23 +508,27 @@ export function createSync({
     }
     if (partial === null) return { ok: false, error: 'not-found' };
 
-    // A name the app already has an account for adds to that account, under its spelling.
-    const known = store.findByRsn(name);
-    const { account } = await applyToStore(known ? { ...partial, ...addressOf(known) } : partial);
-    lookups.set(account.id, { okAt: time, error: null, retryAt: time + HISCORES_MAX_AGE_MS });
-    // Resolved first, and only then asked whether an account is shown. Until the first cycle of
-    // a run has got that far, `current.activeId` is still null although the app is about to show
-    // an account, the one it showed last: an account added in that moment would otherwise be
-    // made the default and push that one aside.
-    await resolveActive();
-    // Only while no account is on screen: that is the first account of a machine without RuneLite,
-    // which this makes appear. An account added next to one that is shown changes no setting.
-    if (current.activeId === null && settings.get().defaultAccountId === null) {
-      await saveSettings({ defaultAccountId: account.id });
+    // The hiscores were asked alongside whatever else was going on. The account is made, and
+    // the active account settled, between two checks.
+    return betweenChecks(async () => {
+      // A name the app already has an account for adds to that account, under its spelling.
+      const known = store.findByRsn(name);
+      const { account } = await applyToStore(known ? { ...partial, ...addressOf(known) } : partial);
+      lookups.set(account.id, { okAt: time, error: null, retryAt: time + HISCORES_MAX_AGE_MS });
+      // Resolved first, and only then asked whether an account is shown. Until the first cycle of
+      // a run has got that far, `current.activeId` is still null although the app is about to show
+      // an account, the one it showed last: an account added in that moment would otherwise be
+      // made the default and push that one aside.
       await resolveActive();
-    }
-    send('sync-status', state());
-    return { ok: true, id: account.id };
+      // Only while no account is on screen: that is the first account of a machine without RuneLite,
+      // which this makes appear. An account added next to one that is shown changes no setting.
+      if (current.activeId === null && settings.get().defaultAccountId === null) {
+        await saveSettings({ defaultAccountId: account.id });
+        await resolveActive();
+      }
+      send('sync-status', state());
+      return { ok: true, id: account.id };
+    });
   }
 
   return { start, stop, refresh, select, addByRsn, state };

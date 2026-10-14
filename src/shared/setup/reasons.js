@@ -285,7 +285,9 @@ const CATALOGUE = {
   GP_GUIDE: ['WIKI', 'info', 'gp page', '', "Wiki guide rate: {gp} gp per hour with the guide's own setup."],
 
   // 9.8 Slayer, skilling and upgrade lines
-  SLAYER_TASK_CHANGED: ['ACCOUNT', 'info', 'amount task', '', 'New Slayer task: {amount} {task}.'],
+  // amount: how many are to be killed. A source that does not say is not read as 0.
+  SLAYER_TASK_CHANGED: ['ACCOUNT', 'info', 'task', 'amount', (params) =>
+    (has(params.amount) ? 'New Slayer task: {amount} {task}.' : 'New Slayer task: {task}.')],
   SLAYER_TASK_DONE: ['ACCOUNT', 'info', 'task', '', 'Slayer task finished: {task}.'],
   SLAYER_LAG: ['RULE', 'info', '', '',
     'Without the Account Data Exporter plugin a new task can show up to five minutes late.'],

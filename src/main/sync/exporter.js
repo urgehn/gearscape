@@ -7,7 +7,7 @@
 // no section; and a container the plugin has not seen yet (a bank that was never opened) produces
 // no section either, so it can never replace a bank known from another source with an empty one.
 
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { normaliseRsn } from '../../shared/account.js';
 
@@ -236,34 +236,87 @@ export function parseExporterSnapshot(json) {
 }
 
 // readFile opens, reads and closes in one call, so no handle stays open on a file the plugin
-// replaces every few seconds. A file that cannot be read or parsed is skipped: the next poll retries.
-async function readJsonFile(file) {
+// replaces every few seconds. → the text, or null for a file that cannot be read.
+async function readText(file) {
   try {
-    return JSON.parse(await readFile(file, 'utf8'));
+    return await readFile(file, 'utf8');
   } catch {
     return null;
   }
 }
 
-export async function readExporterSnapshots(runeliteDir) {
-  const empty = { snapshots: [], schemaError: null };
-  if (typeof runeliteDir !== 'string' || runeliteDir === '') return empty;
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+// → { mtimeMs, size } of a file, or null for what cannot be stat-ed or is no file.
+async function fileStamp(file) {
+  try {
+    const stats = await stat(file);
+    return stats.isFile() ? { mtimeMs: stats.mtimeMs, size: stats.size } : null;
+  } catch {
+    return null;
+  }
+}
+
+// Reads the snapshots of the exporter folder. → { snapshots, schemaError, read }: one snapshot
+// per account, the newest first; the message for a file of a schema that is not supported, or
+// null; and the number of files whose text was read in this call.
+//
+// cache: a Map the caller keeps between calls, file name → { mtimeMs, size, parsed }. With it a
+// file is read only when its size or its modification time is not that of its entry; else the
+// entry's parsed snapshot is used. That is what lets the folder be looked at every five seconds.
+// An entry is kept only for a file that gave a snapshot, or the answer that its schema is not
+// supported. A file that cannot be stat-ed, read or parsed has no entry afterwards, so it is
+// read again on the next call: the plugin may be replacing it at this moment. An entry whose
+// file is gone is removed. Without a cache every file is read.
+export async function readExporterSnapshots(runeliteDir, { cache = null } = {}) {
+  const seen = cache instanceof Map ? cache : null;
+  const empty = { snapshots: [], schemaError: null, read: 0 };
+  // No folder: the plugin is not installed or has never run. Nothing of it is remembered.
+  const nothing = () => {
+    seen?.clear();
+    return empty;
+  };
+  if (typeof runeliteDir !== 'string' || runeliteDir === '') return nothing();
 
   const dir = exporterDir(runeliteDir);
   let names;
   try {
     names = await readdir(dir);
   } catch {
-    return empty; // no folder: the plugin is not installed or has never run
+    return nothing();
+  }
+  names = names.filter((name) => name.toLowerCase().endsWith('.json')).sort();
+  for (const name of [...(seen?.keys() ?? [])]) {
+    if (!names.includes(name)) seen.delete(name);
   }
 
   // latest.json repeats one of the <RSN>.json files, and an account can have files under two
   // spellings of its name, so keep one snapshot per normalised name: the newest.
   const newestByRsn = new Map();
   let schemaError = null;
-  for (const name of names.sort()) {
-    if (!name.toLowerCase().endsWith('.json')) continue;
-    const parsed = parseExporterSnapshot(await readJsonFile(path.join(dir, name)));
+  let read = 0;
+  for (const name of names) {
+    const file = path.join(dir, name);
+    // Taken before the read: when the file changes in between, the entry carries the older
+    // stamp and the next call reads the file again.
+    const stamp = seen ? await fileStamp(file) : null;
+    const entry = seen?.get(name);
+    let parsed;
+    if (stamp && entry && entry.mtimeMs === stamp.mtimeMs && entry.size === stamp.size) {
+      parsed = entry.parsed;
+    } else {
+      const text = await readText(file);
+      if (text !== null) read += 1;
+      parsed = parseExporterSnapshot(text === null ? null : parseJson(text));
+      if (seen && stamp && (parsed.ok || parsed.error === 'schema')) seen.set(name, { ...stamp, parsed });
+      else seen?.delete(name);
+    }
     if (!parsed.ok) {
       if (parsed.error === 'schema') {
         schemaError = `Account Data Exporter schema ${parsed.schemaVersion} is not supported`;
@@ -276,5 +329,5 @@ export async function readExporterSnapshots(runeliteDir) {
   }
 
   const snapshots = [...newestByRsn.values()].sort((a, b) => b.timestamp - a.timestamp);
-  return { snapshots, schemaError };
+  return { snapshots, schemaError, read };
 }

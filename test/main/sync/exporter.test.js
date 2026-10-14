@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -680,16 +680,17 @@ describe('readExporterSnapshots', () => {
 
   it('returns nothing when the exporter folder does not exist', async () => {
     await rm(dir, { recursive: true });
-    expect(await readExporterSnapshots(runeliteDir)).toEqual({ snapshots: [], schemaError: null });
+    expect(await readExporterSnapshots(runeliteDir)).toEqual({ snapshots: [], schemaError: null, read: 0 });
     expect(await readExporterSnapshots(path.join(runeliteDir, 'missing'))).toEqual({
       snapshots: [],
       schemaError: null,
+      read: 0,
     });
-    expect(await readExporterSnapshots(null)).toEqual({ snapshots: [], schemaError: null });
+    expect(await readExporterSnapshots(null)).toEqual({ snapshots: [], schemaError: null, read: 0 });
   });
 
   it('returns nothing for an empty folder', async () => {
-    expect(await readExporterSnapshots(runeliteDir)).toEqual({ snapshots: [], schemaError: null });
+    expect(await readExporterSnapshots(runeliteDir)).toEqual({ snapshots: [], schemaError: null, read: 0 });
   });
 
   it('returns latest.json and its per-account copy as one snapshot', async () => {
@@ -766,7 +767,7 @@ describe('readExporterSnapshots', () => {
     await writeFile(path.join(dir, 'latest.json'), '');
     await put('list.json', [1, 2, 3]);
     await put('other-tool.json', { version: 4, rsn: 'Test Main' });
-    expect(await readExporterSnapshots(runeliteDir)).toEqual({ snapshots: [], schemaError: null });
+    expect(await readExporterSnapshots(runeliteDir)).toEqual({ snapshots: [], schemaError: null, read: 3 });
   });
 
   it('reads only .json files and skips directories', async () => {
@@ -791,6 +792,7 @@ describe('readExporterSnapshots', () => {
     expect(await readExporterSnapshots(runeliteDir)).toEqual({
       snapshots: [],
       schemaError: 'Account Data Exporter schema 2.0.0 is not supported',
+      read: 1,
     });
   });
 
@@ -801,6 +803,179 @@ describe('readExporterSnapshots', () => {
     const { snapshots, schemaError } = await readExporterSnapshots(runeliteDir);
     expect(schemaError).toBe('Account Data Exporter schema 2.0.0 is not supported');
     expect(snapshots.map((snapshot) => snapshot.rsn)).toEqual(['Iron Tester']);
+  });
+
+  // The five-second check looks at the folder far more often than the plugin writes to it. With
+  // a cache the caller keeps, a file is read only when it changed.
+  describe('with a cache', () => {
+    const FIRST = Date.UTC(2026, 9, 14, 12, 0, 0);
+    const fileOf = (name) => path.join(dir, name);
+    // The modification time is set by hand: two writes within one tick of the file system's
+    // clock would otherwise look like one.
+    async function putAt(name, json, at, text = JSON.stringify(json)) {
+      await writeFile(fileOf(name), text);
+      await utimes(fileOf(name), new Date(at), new Date(at));
+    }
+    const logged = (more = {}) => ({ ...fixture('exporter-logged-in'), ...more });
+
+    it('exporter: a file is read again only when its size or modification time changed', async () => {
+      const cache = new Map();
+      await putAt('Test Main.json', logged(), FIRST);
+
+      const first = await readExporterSnapshots(runeliteDir, { cache });
+      expect(first).toEqual({ snapshots: [parseExporterSnapshot(logged())], schemaError: null, read: 1 });
+      const stamp = await stat(fileOf('Test Main.json'));
+      expect([...cache]).toEqual([['Test Main.json', { mtimeMs: stamp.mtimeMs, size: stamp.size, parsed: parseExporterSnapshot(logged()) }]]);
+
+      // Nothing changed: the snapshot is the one of the call before, and the file is left alone.
+      const second = await readExporterSnapshots(runeliteDir, { cache });
+      expect(second).toEqual({ ...first, read: 0 });
+
+      // Proof that it is not read: other content under the same size and time stays unseen.
+      const sameSize = logged({ timestamp: 1791828000001 });
+      await putAt('Test Main.json', sameSize, FIRST);
+      expect((await stat(fileOf('Test Main.json'))).size).toBe(stamp.size);
+      expect(await readExporterSnapshots(runeliteDir, { cache })).toEqual({ ...first, read: 0 });
+
+      // A newer modification time under the same size: read again.
+      await putAt('Test Main.json', sameSize, FIRST + 3000);
+      const third = await readExporterSnapshots(runeliteDir, { cache });
+      expect(third.read).toBe(1);
+      expect(third.snapshots.map((snapshot) => snapshot.timestamp)).toEqual([1791828000001]);
+      expect(await readExporterSnapshots(runeliteDir, { cache })).toEqual({ ...third, read: 0 });
+
+      // Another size under the same modification time: read again.
+      await putAt('Test Main.json', logged({ timestamp: 1791828000002, world: 1302 }), FIRST + 3000);
+      expect((await stat(fileOf('Test Main.json'))).size).not.toBe(stamp.size);
+      const fourth = await readExporterSnapshots(runeliteDir, { cache });
+      expect(fourth.read).toBe(1);
+      expect(fourth.snapshots.map((snapshot) => snapshot.timestamp)).toEqual([1791828000002]);
+      expect(cache.size).toBe(1);
+    });
+
+    it('exporter: only the file that changed is read, and the others still give their snapshot', async () => {
+      const cache = new Map();
+      await putAt('Test Main.json', logged(), FIRST);
+      await putAt('latest.json', logged(), FIRST);
+      await putAt('Iron Tester.json', fixture('exporter-bank-unloaded'), FIRST);
+      expect((await readExporterSnapshots(runeliteDir, { cache })).read).toBe(3);
+
+      await putAt('Iron Tester.json', { ...fixture('exporter-bank-unloaded'), timestamp: 1791828009000 }, FIRST + 9000);
+      const next = await readExporterSnapshots(runeliteDir, { cache });
+
+      expect(next.read).toBe(1);
+      expect(next.snapshots.map((snapshot) => [snapshot.rsn, snapshot.timestamp])).toEqual([
+        ['Iron Tester', 1791828009000],
+        ['Test Main', 1791828000000],
+      ]);
+      expect([...cache.keys()].sort()).toEqual(['Iron Tester.json', 'Test Main.json', 'latest.json']);
+    });
+
+    // The plugin replaces its files every few seconds. One that is read half written must not
+    // count as seen, or the account would keep its old data until the next write.
+    it('exporter: a file that could not be parsed is tried again on the next call', async () => {
+      const cache = new Map();
+      const text = JSON.stringify(logged());
+      await putAt('Test Main.json', null, FIRST, text.slice(0, Math.floor(text.length / 2)));
+
+      expect(await readExporterSnapshots(runeliteDir, { cache })).toEqual({ snapshots: [], schemaError: null, read: 1 });
+      expect(cache.size).toBe(0);
+      // Still half a file, under the same size and time: read again all the same.
+      expect(await readExporterSnapshots(runeliteDir, { cache })).toEqual({ snapshots: [], schemaError: null, read: 1 });
+
+      await putAt('Test Main.json', logged(), FIRST);
+      const whole = await readExporterSnapshots(runeliteDir, { cache });
+      expect(whole).toEqual({ snapshots: [parseExporterSnapshot(logged())], schemaError: null, read: 1 });
+      expect(await readExporterSnapshots(runeliteDir, { cache })).toEqual({ ...whole, read: 0 });
+    });
+
+    it('exporter: a file that was read whole and is half written now is forgotten until it can be read again', async () => {
+      const cache = new Map();
+      await putAt('Test Main.json', logged(), FIRST);
+      await readExporterSnapshots(runeliteDir, { cache });
+
+      await putAt('Test Main.json', null, FIRST + 3000, '{"schemaVersion":"1.3.0","rsn":"Test Ma');
+      expect(await readExporterSnapshots(runeliteDir, { cache })).toEqual({ snapshots: [], schemaError: null, read: 1 });
+      expect(cache.size).toBe(0);
+
+      // The write ends with the time and the size the first copy had: it is read, not remembered.
+      await putAt('Test Main.json', logged({ timestamp: 1791828000003 }), FIRST);
+      const { snapshots, read } = await readExporterSnapshots(runeliteDir, { cache });
+      expect(read).toBe(1);
+      expect(snapshots.map((snapshot) => snapshot.timestamp)).toEqual([1791828000003]);
+    });
+
+    it('exporter: an empty file and JSON that is not a snapshot are not remembered', async () => {
+      const cache = new Map();
+      await putAt('latest.json', null, FIRST, '');
+      await putAt('other-tool.json', { version: 4, rsn: 'Test Main' }, FIRST);
+      await mkdir(fileOf('backup.json'));
+
+      for (const call of [1, 2]) {
+        expect(await readExporterSnapshots(runeliteDir, { cache }), `call ${call}`).toEqual({ snapshots: [], schemaError: null, read: 2 });
+        expect(cache.size).toBe(0);
+      }
+    });
+
+    it('exporter: a file of an unsupported schema is reported on every call and read once', async () => {
+      const cache = new Map();
+      await putAt('latest.json', fixture('exporter-schema-2'), FIRST);
+      await putAt('Iron Tester.json', fixture('exporter-bank-unloaded'), FIRST);
+      const schemaError = 'Account Data Exporter schema 2.0.0 is not supported';
+
+      const first = await readExporterSnapshots(runeliteDir, { cache });
+      expect(first).toMatchObject({ schemaError, read: 2 });
+      expect(first.snapshots.map((snapshot) => snapshot.rsn)).toEqual(['Iron Tester']);
+      expect(await readExporterSnapshots(runeliteDir, { cache })).toEqual({ ...first, read: 0 });
+    });
+
+    it('exporter: a file that is gone is forgotten', async () => {
+      const cache = new Map();
+      await putAt('Test Main.json', logged(), FIRST);
+      await putAt('Iron Tester.json', fixture('exporter-bank-unloaded'), FIRST);
+      await readExporterSnapshots(runeliteDir, { cache });
+      expect(cache.size).toBe(2);
+
+      await rm(fileOf('Test Main.json'));
+      const { snapshots, read } = await readExporterSnapshots(runeliteDir, { cache });
+      expect(snapshots.map((snapshot) => snapshot.rsn)).toEqual(['Iron Tester']);
+      expect(read).toBe(0);
+      expect([...cache.keys()]).toEqual(['Iron Tester.json']);
+
+      // Written again with the time and the size it had: a new file, read as one.
+      await putAt('Test Main.json', logged(), FIRST);
+      expect((await readExporterSnapshots(runeliteDir, { cache })).read).toBe(1);
+
+      // The folder itself is gone: nothing of it is remembered.
+      await rm(dir, { recursive: true });
+      expect(await readExporterSnapshots(runeliteDir, { cache })).toEqual({ snapshots: [], schemaError: null, read: 0 });
+      expect(cache.size).toBe(0);
+    });
+
+    it('exporter: without a cache every file is read', async () => {
+      await putAt('Test Main.json', logged(), FIRST);
+      await putAt('latest.json', logged(), FIRST);
+      await putAt('notes.txt', logged(), FIRST);
+
+      for (const options of [undefined, {}, { cache: null }, { cache: undefined }, { cache: {} }]) {
+        const first = await readExporterSnapshots(runeliteDir, options);
+        const second = await readExporterSnapshots(runeliteDir, options);
+        expect(first, JSON.stringify(options)).toEqual({ snapshots: [parseExporterSnapshot(logged())], schemaError: null, read: 2 });
+        expect(second, JSON.stringify(options)).toEqual(first);
+      }
+    });
+
+    it('exporter: a snapshot taken from the cache is the one that was parsed', async () => {
+      const cache = new Map();
+      await putAt('Test Main.json', logged(), FIRST);
+      const first = await readExporterSnapshots(runeliteDir, { cache });
+      const copy = structuredClone(first.snapshots);
+
+      const second = await readExporterSnapshots(runeliteDir, { cache });
+
+      expect(second.snapshots).toEqual(copy);
+      expect(second.snapshots[0]).toBe(first.snapshots[0]);
+    });
   });
 
   it('leaves the folder exactly as it found it', async () => {

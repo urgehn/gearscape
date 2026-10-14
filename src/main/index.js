@@ -22,6 +22,7 @@ import { createEngines } from './engines.js';
 import { createHttp, userAgent } from './http.js';
 import { eventChannel, registerIpc } from './ipc.js';
 import { createSettings } from './settings.js';
+import { createSlayerWatch } from './slayerWatch.js';
 import {
   READY_CHANNEL,
   SMOKE_PIXEL_PNG,
@@ -200,6 +201,15 @@ async function createServices() {
     cache: createCache(path.join(userData, 'wiki-cache')),
     emit: sendToWindow,
   });
+  // The watcher of the Slayer task is shown the active account after everything that can have
+  // changed it or its task: every event of the sync and every store change of that account.
+  // What it has to say it sends to the window itself. It only ever sends an event: the window
+  // is never raised, focused or flashed for a new task.
+  const slayerWatch = createSlayerWatch({ settings, emit: sendToWindow });
+  const lookAtTask = () => {
+    const state = sync.state();
+    slayerWatch.observe(store.get(state.activeId), state);
+  };
   const sync = createSync({
     settings,
     store,
@@ -207,14 +217,20 @@ async function createServices() {
     http: createHttp({ fetchImpl, userAgent: agent, timeoutMs: HISCORES_TIMEOUT_MS, maxConcurrent: 1 }),
     homedir,
     detectWindows,
-    emit: sendToWindow,
+    // The sync sends 'sync-status' and 'account-changed'. The window hears of them first.
+    emit: (event, payload) => {
+      sendToWindow(event, payload);
+      lookAtTask();
+    },
   });
   const engines = createEngines({ datasets, store, settings, tables });
 
   // Sync announces a switch to another account. New data for the account on
   // screen is announced here, under the same event, so views reload on both.
   store.onChange((account) => {
-    if (account.id === sync.state().activeId) sendToWindow('account-changed', { activeId: account.id });
+    if (account.id !== sync.state().activeId) return;
+    sendToWindow('account-changed', { activeId: account.id });
+    lookAtTask();
   });
 
   registerIpc({
@@ -289,7 +305,8 @@ async function onReady() {
     }
   }
   createWindow();
-  // Runs one cycle now and then one every 20 seconds.
+  // Runs one cycle now and then one every 20 seconds. Between two cycles it looks at the
+  // exporter files every five seconds while a RuneLite window is open.
   services.sync.start();
   // The wiki data is fetched in the background so the first view does not
   // wait for it. Offline each get() gives the cached copy or null.

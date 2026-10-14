@@ -38,13 +38,16 @@ export const EVENTS = Object.freeze({
   accountChanged: 'gs:event:account-changed',
   syncStatus: 'gs:event:sync-status',
   dataStatus: 'gs:event:data-status',
+  // The active account has a new Slayer task, or has finished the one it had.
+  slayerTaskChanged: 'gs:event:slayer-task-changed',
 });
 
 const EVENT_PREFIX = 'gs:event:';
 const EVENT_CHANNELS = new Set(Object.values(EVENTS));
 
-// The services and the renderer name events 'account-changed', 'sync-status'
-// and 'data-status'. Returns the channel for such a name, or null.
+// The services and the renderer name events 'account-changed', 'sync-status',
+// 'data-status' and 'slayer-task-changed'. Returns the channel for such a name,
+// or null.
 export function eventChannel(name) {
   const channel = `${EVENT_PREFIX}${name}`;
   return EVENT_CHANNELS.has(channel) ? channel : null;

@@ -590,6 +590,8 @@ const SENTENCES = [
   ],
   // 9.8
   ['SLAYER_TASK_CHANGED', { amount: 140, task: 'Abyssal demons' }, 'New Slayer task: 140 Abyssal demons.'],
+  // A task whose amount is not known is announced without one, never as 0.
+  ['SLAYER_TASK_CHANGED', { task: 'Abyssal demons' }, 'New Slayer task: Abyssal demons.'],
   ['SLAYER_TASK_DONE', { task: 'Abyssal demons' }, 'Slayer task finished: Abyssal demons.'],
   ['SLAYER_LAG', {}, 'Without the Account Data Exporter plugin a new task can show up to five minutes late.'],
   [
@@ -674,6 +676,7 @@ describe('reasons: the catalogue', () => {
       MISSING_REQUIRED: ['unless', 'all', 'held'],
       REQUIRED_NOTE: ['all'],
       SKIP_NOT_ON_TASK: ['task'],
+      SLAYER_TASK_CHANGED: ['amount'],
       INV_MISSING: ['price'],
       REQ_MISSING: ['have'],
       EXPERIENCE: ['pb'],
@@ -1011,6 +1014,28 @@ describe('reasons: reason()', () => {
     // A reason that was changed after it was built is reported, and is not shown.
     expect(checkReason({ ...onTask, params: { task: 'Zulrah', mode: 'bank' } })).toEqual(['ON_TASK: no sentence for mode "bank"']);
     expect(() => reasonSentence({ ...onTask, params: { task: 'Zulrah', mode: 'bank' } })).toThrow(RangeError);
+  });
+
+  it('reasons: SLAYER_TASK_CHANGED reads with and without an amount', () => {
+    const counted = reason('SLAYER_TASK_CHANGED', { task: 'Blue Dragons', amount: 120 });
+    const bare = reason('SLAYER_TASK_CHANGED', { task: 'Blue Dragons' });
+
+    expect(reasonSentence(counted)).toBe('New Slayer task: 120 Blue Dragons.');
+    expect(reasonSentence(bare)).toBe('New Slayer task: Blue Dragons.');
+    expect(counted).toEqual({ code: 'SLAYER_TASK_CHANGED', params: { task: 'Blue Dragons', amount: 120 }, provenance: 'ACCOUNT', severity: 'info' });
+    expect(bare).toEqual({ code: 'SLAYER_TASK_CHANGED', params: { task: 'Blue Dragons' }, provenance: 'ACCOUNT', severity: 'info' });
+    expect(checkReason(counted)).toEqual([]);
+    expect(checkReason(bare)).toEqual([]);
+
+    // An amount that is not known is left out of the reason; it is never shown as a word or as 0.
+    for (const unknown of [null, undefined, '']) {
+      expect(reason('SLAYER_TASK_CHANGED', { task: 'Blue Dragons', amount: unknown }), String(unknown)).toEqual(bare);
+    }
+    // The task is what the sentence is about.
+    expect(() => reason('SLAYER_TASK_CHANGED', { amount: 120 })).toThrow('SLAYER_TASK_CHANGED: missing required parameter "task"');
+    // A task name is text from a file on the user's disk and is put in as it is.
+    expect(sentenceOf('SLAYER_TASK_CHANGED', { task: HOSTILE, amount: 7 })).toBe(`New Slayer task: 7 ${HOSTILE}.`);
+    expect(sentenceOf('SLAYER_TASK_CHANGED', { task: HOSTILE })).toBe(`New Slayer task: ${HOSTILE}.`);
   });
 
   it('MISSING_REQUIRED blocks only when required', () => {

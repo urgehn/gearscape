@@ -139,6 +139,7 @@ describe('channel names', () => {
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
       dataStatus: 'gs:event:data-status',
+      slayerTaskChanged: 'gs:event:slayer-task-changed',
     });
     expect(EXTERNAL_HOSTS).toEqual(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net']);
   });
@@ -151,10 +152,20 @@ describe('channel names', () => {
 });
 
 describe('eventChannel', () => {
-  it('maps the three event names to their channels', () => {
+  it('maps the three event names of the services to their channels', () => {
     expect(eventChannel('account-changed')).toBe(EVENTS.accountChanged);
     expect(eventChannel('sync-status')).toBe(EVENTS.syncStatus);
     expect(eventChannel('data-status')).toBe(EVENTS.dataStatus);
+  });
+
+  it('ipc: eventChannel knows slayer-task-changed', () => {
+    expect(eventChannel('slayer-task-changed')).toBe('gs:event:slayer-task-changed');
+    expect(eventChannel('slayer-task-changed')).toBe(EVENTS.slayerTaskChanged);
+    // The name of the event, not the key it has here or a spelling of its own.
+    for (const other of ['slayerTaskChanged', 'slayer-task-change', 'Slayer-Task-Changed', 'slayer:task:changed']) {
+      expect(eventChannel(other), other).toBeNull();
+    }
+    expect(Object.keys(EVENTS)).toHaveLength(4);
   });
 
   it.each([['engines-ready'], ['accounts:list'], [''], [undefined], [null], [7]])(

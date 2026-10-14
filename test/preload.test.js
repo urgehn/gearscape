@@ -216,6 +216,30 @@ describe('window.gearscape.on', () => {
     expect(callback.mock.calls).toEqual([[payload]]);
   });
 
+  it('preload: on() accepts slayer-task-changed', () => {
+    const callback = vi.fn();
+    const payload = {
+      accountId: 'rsn:iron tester',
+      kind: 'new',
+      task: { name: 'Blue Dragons', amount: 120 },
+      previous: { name: 'Trolls' },
+      canLag: false,
+      open: true,
+      reasons: [{ code: 'SLAYER_TASK_CHANGED', params: { task: 'Blue Dragons', amount: 120 }, provenance: 'ACCOUNT', severity: 'info' }],
+    };
+
+    const unsubscribe = api.on('slayer-task-changed', callback);
+    electron.deliver(EVENTS.slayerTaskChanged, payload);
+    // Another event is not this one.
+    electron.deliver(EVENTS.accountChanged, { activeId: 'rsn:iron tester' });
+
+    expect(EVENTS.slayerTaskChanged).toBe('gs:event:slayer-task-changed');
+    expect(callback.mock.calls).toEqual([[payload]]);
+    unsubscribe();
+    electron.deliver(EVENTS.slayerTaskChanged, payload);
+    expect(callback).toHaveBeenCalledTimes(1);
+  });
+
   it('returns a function that ends the subscription', () => {
     const callback = vi.fn();
 
