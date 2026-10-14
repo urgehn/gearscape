@@ -22,6 +22,7 @@ import {
   viewById,
 } from './frame.js';
 import { BOSS_ICON_FILES, useBossIcons } from './components/bossIcon.js';
+import { setFold } from './components/fold.js';
 import { pictureFailed } from './components/itemIcon.js';
 import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
 import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion, holdUntilDrawn } from './motion.js';
@@ -233,6 +234,10 @@ const GLOBAL = {
     'dismiss-banner': () => {
       store.set({ banner: null });
     },
+    // Opens or closes a fold of the view on screen ("Why this setup", "Key", …; components/fold.js).
+    // Whether it is open is kept for the session in the state every view shares, and the view is
+    // shown again, so what it holds fades in under the acted mark.
+    fold: (ctx, dataset) => (setFold(ctx.state, dataset.fold) ? ctx.reload() : undefined),
   },
   inputs: {},
 };

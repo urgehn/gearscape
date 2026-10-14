@@ -6,7 +6,7 @@ import { DOLL_SLOTS } from '../../../src/renderer/components/setupDoll.js';
 import { setupPanel } from '../../../src/renderer/components/setupPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
-import { reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, SETUP_KINDS, count, setupView, setupViewFor } from '../views/samples.js';
 import { contrast, parseColor, readSheet, readSource, resolve, sheetRules, tokens, valueIn } from '../styles.js';
 
@@ -294,11 +294,17 @@ describe('From my bank', () => {
     expect(stops).toEqual(['ring']);
   });
 
-  it('with no slot open the side says what the marks mean and how the panel is used', () => {
-    const markup = draw(setupView('bank'));
-    const legend = elementOf(markup, '<div class="doll-legend">');
+  it('with no slot open the side says how the panel is used, and behind "Key" what the marks mean', () => {
+    // The key is folded: the card of an item says in words what its marks say.
+    const closed = draw(setupView('bank'));
+    expect(elementOf(closed, '<div class="doll-col doll-side">')).toBe('<div class="doll-col doll-side"><p class="doll-hint">Hover: why it was chosen · Select: everything behind the choice</p></div>');
+    expect(closed).toContain('<button type="button" class="fold-toggle setup-key" data-action="fold" data-fold="key" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>Key</button>');
+    expect(closed).not.toContain('doll-legend');
 
-    expect(legend).toContain('<p class="doll-hint">Hover: why it was chosen · Select: everything behind the choice</p>');
+    const markup = draw(setupView('bank'), { folds: { key: true } });
+    const legend = elementOf(markup, '<div class="doll-legend">');
+    expect(elementOf(markup, '<div class="doll-col doll-side">')).toContain('<p class="doll-hint">Hover: why it was chosen · Select: everything behind the choice</p><div class="doll-legend">');
+    expect(markup).toContain('data-fold="key" aria-expanded="true">');
     // Where a sentence comes from: each source by its own shape.
     expect(legend).toContain(
       '<ul class="doll-legend-sources" aria-label="Sources"><li><span class="reason-src reason-src-wiki" aria-hidden="true"></span>Wiki</li><li><span class="reason-src reason-src-account" aria-hidden="true"></span>Your account</li><li><span class="reason-src reason-src-rule" aria-hidden="true"></span>Rule</li><li><span class="reason-src reason-src-estimate" aria-hidden="true"></span>Estimate</li></ul>',
@@ -306,8 +312,8 @@ describe('From my bank', () => {
     // The marks the panel and the inventory show, and no other: Recommended has no estimate.
     const labelsOf = (drawn) => [...elementOf(drawn, '<div class="doll-legend">').matchAll(/<\/span>([^<]+)<\/li>/g)].map((match) => match[1]);
     expect(labelsOf(markup)).toEqual(expect.arrayContaining(['estimate', 'required', 'warning']));
-    expect(labelsOf(draw(setupView('recommended')))).toEqual(expect.arrayContaining(['found', 'not found']));
-    expect(labelsOf(draw(setupView('recommended')))).not.toContain('estimate');
+    expect(labelsOf(draw(setupView('recommended'), { folds: { key: true } }))).toEqual(expect.arrayContaining(['found', 'not found']));
+    expect(labelsOf(draw(setupView('recommended'), { folds: { key: true } }))).not.toContain('estimate');
     expect(legend).toContain('<span class="doll-key doll-mark-estimate" aria-hidden="true">~</span>estimate');
   });
 });
@@ -345,7 +351,7 @@ describe('Recommended', () => {
     // Its row is the one the card marks; nothing in the slot says it was not found.
     expect(cardOf(frame, `tip-doll-${slot}`)).toContain(`<li class="tip-rank tip-rank-found"><span class="tip-rank-n">${list.firstOwned.row}</span>`);
     expect(marksIn(frame)).not.toContain('missing');
-    const legend = elementOf(draw(view), '<div class="doll-legend">');
+    const legend = elementOf(draw(view, { folds: { key: true } }), '<div class="doll-legend">');
     expect(legend).toContain('<span class="doll-key doll-mark-lower" aria-hidden="true">#</span>lower choice found (its rank)');
   });
 
@@ -432,11 +438,11 @@ describe('Recommended', () => {
     const view = setupViewFor('vorkath', { bank: null });
     expect(view.result.slots).toEqual({});
     expect(view.result.loadouts.length).toBeGreaterThan(0);
-    const markup = draw(view);
+    const markup = draw(view, { folds: { key: true } });
     expect(markup).toContain('<div class="setup-sub">Wiki example: ');
     expect(markup).not.toContain('data-action="setup-toggle"');
     const legend = elementOf(markup, '<div class="doll-legend">');
-    expect(legend).not.toContain('doll-hint');
+    expect(markup).not.toContain('doll-hint');
     // The sources are still named: the lines above the panel carry their marks.
     expect(legend).toContain('<ul class="doll-legend-sources" aria-label="Sources">');
   });
@@ -446,10 +452,12 @@ describe('Recommended', () => {
     // Zulrah's, whose page has inventories of other tables, which stand below as before.
     const view = setupViewFor('zulrah', { bank: null });
     expect([view.result.slots, view.result.loadouts, view.result.inventories]).toEqual([{}, [], []]);
-    const markup = draw(view);
+    const markup = draw(view, { folds: { key: true, examples: true } });
 
-    expect(markup).toContain('<div class="doll-below"><div class="doll-extras"><div class="setup-sub">Inventories on this wiki page</div>');
+    expect(markup).toContain('<div class="fold-body"><div class="doll-below"><div class="doll-extras"><div class="setup-sub">Inventories on this wiki page</div>');
     expect(markup).not.toContain('doll-layout');
+    // Without a panel there is no key to open.
+    expect(markup).not.toContain('data-fold="key"');
     expect(markup).not.toContain('doll-legend');
     expect(markup).not.toContain('doll-hint');
     // What stops the setup says why, with the way to the view that needs no bank.
@@ -464,61 +472,96 @@ describe('Recommended', () => {
   });
 });
 
-describe('the switch "Full list"', () => {
-  it('is off by default: the setup is drawn as the wiki draws it', () => {
+describe('the switch "Panel | List"', () => {
+  const SWITCH = (panel) =>
+    `<div class="setup-display" role="group" aria-label="Show the setup as"><button type="button" class="setup-seg" data-action="setup-details" data-show="panel" aria-pressed="${panel}">Panel</button><button type="button" class="setup-seg" data-action="setup-details" data-show="list" aria-pressed="${!panel}">List</button></div>`;
+
+  it('is on the panel by default: the setup is drawn as the wiki draws it', () => {
     const markup = draw(setupView('bank'));
 
     // "Details" stays the word of the button of a slot row, and of a boss without a setup.
-    expect(markup).toContain('<button type="button" class="setup-seg setup-view-toggle" data-action="setup-details" aria-pressed="false">Full list</button>');
+    expect(markup).toContain(SWITCH(true));
     expect(markup).toMatch(/^<div class="setup-panel setup-panel-doll">/);
     expect(markup).toContain('<div class="doll" role="group" aria-label="Equipment">');
   });
 
-  it('the stylesheet lays out the panel that has the switch, whichever sheet loads last', () => {
-    const rules = sheetRules('doll.css');
-    const grid = rules.find((rule) => rule.selectors.includes('.setup-panel:has(> .setup-view-toggle)') && valueIn(rule, 'display') !== undefined);
+  it('the stylesheet puts the switch and the key at the end of the line of controls', () => {
+    const rule = sheetRules('setup.css').find((entry) => entry.selectors.includes('.setup-controls-end'));
 
-    expect(valueIn(grid, 'display')).toBe('grid');
-    expect(rules.some((rule) => rule.selectors.includes('.setup-panel'))).toBe(false);
+    expect(valueIn(rule, 'margin-left')).toBe('auto');
+    expect(valueIn(sheetRules('setup.css').find((entry) => entry.selectors.includes('.setup-controls')), 'flex-wrap')).toBe('wrap');
+    expect(sheetRules('doll.css').some((entry) => entry.selectors.includes('.setup-panel'))).toBe(false);
   });
 
-  it('on, it shows the full list of slot rows and no panel', () => {
+  it('on the list, it shows the full list of slot rows, no panel and no key', () => {
     for (const kind of ['bank', 'recommended']) {
       const markup = draw(setupView(kind), { details: true });
 
-      expect(markup, kind).toContain('data-action="setup-details" aria-pressed="true">Full list</button>');
+      expect(markup, kind).toContain(SWITCH(false));
       expect(markup, kind).toMatch(/^<div class="setup-panel">/);
       expect(markup, kind).not.toContain('class="doll"');
+      expect(markup, kind).not.toContain('data-fold="key"');
       expect(markup, kind).toContain(kind === 'bank' ? '<div class="setup-slots">' : '<div class="setup-rec">');
     }
     // Only `true` switches it on.
     for (const details of ['true', 1, {}, null]) expect(draw(setupView('bank'), { details })).toContain('class="doll"');
   });
 
-  it('stands next to the mode switch, which stays as it was', () => {
+  it('stands at the end of the line of the mode switch, above the row that picks the setup', () => {
     const markup = draw(setupView('bank'));
+    const controls = elementOf(markup, '<div class="setup-controls">');
 
-    expect(markup.indexOf('data-action="setup-details"')).toBeGreaterThan(markup.indexOf('data-action="setup-mode" data-mode="recommended"'));
-    expect(markup.indexOf('data-action="setup-details"')).toBeLessThan(markup.indexOf('class="setup-strip"'));
+    expect(controls).toContain('data-action="setup-mode" data-mode="recommended"');
+    expect(controls.indexOf('data-action="setup-details"')).toBeGreaterThan(controls.indexOf('data-action="setup-mode" data-mode="recommended"'));
+    expect(markup.indexOf('data-action="setup-details"')).toBeLessThan(markup.indexOf('class="setup-picker"'));
     // Without a result there is nothing to switch.
     expect(draw(setupView('noData'))).not.toContain('setup-details');
   });
 });
 
-describe('the lines above the panel', () => {
-  it('are the same sentences, with their source as a quiet mark', () => {
+describe('why this setup is the one shown', () => {
+  // A note stays above the panel where it warns, blocks or speaks of the required items.
+  const above = (note) => ['warn', 'block'].includes(note.severity) || note.code === 'REQUIRED_NOTE';
+
+  it('is one fold at the foot of the panel, closed: the gear comes first', () => {
     const view = setupView('bank');
-    const doll = elementOf(draw(view), '<div class="setup-notes">');
-    const list = elementOf(draw(view, { details: true }), '<div class="setup-notes">');
+    const markup = draw(view);
+    const why = elementOf(markup, '<div class="fold setup-why">');
+
+    expect(why).toBe('<div class="fold setup-why"><button type="button" class="fold-toggle" data-action="fold" data-fold="why" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>Why this setup</button></div>');
+    expect(markup.indexOf('<div class="fold setup-why">')).toBeGreaterThan(markup.indexOf('<div class="doll-layout">'));
+    expect(markup.trimEnd().endsWith(`${why}\n  </div>`)).toBe(true);
+    // Nothing of it stands above the panel, and the source line is in it.
+    expect(sentencesIn(markup.slice(0, markup.indexOf('<div class="doll-layout">')))).not.toContain(sentence(view.result.variantReason));
+    expect(markup).not.toContain('From the wiki page');
+  });
+
+  it('opened, says the same sentences, with their source as a quiet mark, and the list says them with the tag', () => {
+    const view = setupView('bank');
+    const open = { folds: { why: true } };
+    const doll = elementOf(draw(view, open), '<div class="fold setup-why">');
+    const list = elementOf(draw(view, { ...open, details: true }), '<div class="fold setup-why">');
 
     expect(sentencesIn(doll)).toEqual(sentencesIn(list));
-    expect(sentencesIn(doll)).toEqual([view.result.variantReason, ...view.result.notes].map(sentence));
+    expect(sentencesIn(doll)).toEqual([view.result.variantReason, ...view.result.notes.filter((note) => !above(note))].map(sentence));
     expect(doll).not.toContain('reason-tag');
     expect(count(doll, 'class="reason-src ')).toBe(sentencesIn(doll).length);
     expect(list).toContain('reason-tag');
+    expect(doll).toContain('data-fold="why" aria-expanded="true">');
+    expect(doll).toContain('From the wiki page ');
   });
 
-  it('a blocker too', () => {
+  it('leaves a warning above the panel, where it is seen before the gear', () => {
+    const view = setupView('bank');
+    view.result.notes = [reason('LABEL_MISMATCH', { label: 'Melee' }), ...view.result.notes];
+    const markup = draw(view);
+    const notes = elementOf(markup, '<div class="setup-notes">');
+
+    expect(sentencesIn(notes)).toEqual([sentence(view.result.notes[0])]);
+    expect(markup.indexOf('<div class="setup-notes">')).toBeLessThan(markup.indexOf('<div class="doll-layout">'));
+  });
+
+  it('a blocker too stays above', () => {
     const blockers = elementOf(draw(setupView('bankUnknown')), '<div class="setup-blockers">');
 
     expect(blockers).toContain('<div class="reason reason-quiet reason-block"><span class="reason-text">Your bank is not known. Open your bank once in RuneLite.</span>');
@@ -526,9 +569,21 @@ describe('the lines above the panel', () => {
 });
 
 describe('the wiki\'s examples and inventories', () => {
+  it('are folded under "Wiki examples (N)": the setup on screen is the player\'s, they are reference', () => {
+    const markup = draw(setupViewFor('zulrah'));
+    const reference = elementOf(markup, '<div class="fold doll-reference">');
+
+    expect(reference).toMatch(/^<div class="fold doll-reference"><button type="button" class="fold-toggle" data-action="fold" data-fold="examples" aria-expanded="false"><span class="fold-sign" aria-hidden="true"><\/span>Wiki examples \(\d+\)<\/button><\/div>$/);
+    expect(markup).not.toContain('doll-below');
+    expect(markup.indexOf('<div class="fold doll-reference">')).toBeGreaterThan(markup.indexOf('<div class="doll-layout">'));
+    // N counts the examples and the inventories below.
+    const view = setupView('bank');
+    expect(draw(view)).toContain(`Wiki examples (${view.result.loadouts.length + view.extras.length})</button>`);
+  });
+
   it('an example loadout is a panel of its own below, with a tick on what was found', () => {
     const view = setupView('bank');
-    const markup = draw(view);
+    const markup = draw(view, { folds: { examples: true } });
     const example = elementOf(markup, '<div class="doll-col doll-example" data-rove>');
     const worn = view.result.loadouts[0].worn;
 
@@ -543,7 +598,7 @@ describe('the wiki\'s examples and inventories', () => {
   });
 
   it('the examples and the other inventories of the page stand in one row below that wraps', () => {
-    const markup = draw(setupViewFor('zulrah'));
+    const markup = draw(setupViewFor('zulrah'), { folds: { examples: true } });
     const below = elementOf(markup, '<div class="doll-below">');
 
     expect(below).toContain('<div class="doll-extras">');
@@ -565,7 +620,7 @@ describe('the wiki\'s examples and inventories', () => {
   });
 
   it('the other inventories of the page are drawn as grids below', () => {
-    const markup = draw(setupViewFor('zulrah'));
+    const markup = draw(setupViewFor('zulrah'), { folds: { examples: true } });
     const extras = elementOf(markup, '<div class="doll-extras">');
 
     expect(extras).toContain('<div class="setup-sub">Inventories on this wiki page</div>');
@@ -602,7 +657,9 @@ describe('every setup', () => {
     ['kril edge', setupViewFor('kril-tsutsaroth', { bank: 'edge' })],
     ['zulrah recommended', setupViewFor('zulrah', { mode: 'recommended', bank: 'late' })],
   ];
-  const allOpen = { expanded: Object.fromEntries([...WORN_SLOTS, 'twoHanded', 'special'].map((slot) => [slot, true])) };
+  // Every slot open, and every fold: the key, the wiki's examples, the setups of "More setups" and
+  // why the setup is shown.
+  const allOpen = { expanded: Object.fromEntries([...WORN_SLOTS, 'twoHanded', 'special'].map((slot) => [slot, true])), folds: { key: true, examples: true, setups: true, why: true } };
 
   it('shows only sentences of the catalogue, word for word', () => {
     for (const [name, view] of views()) {
@@ -610,7 +667,9 @@ describe('every setup', () => {
       for (const state of [{}, allOpen]) {
         const shown = sentencesIn(draw(view, state));
 
-        expect(shown.length, name).toBeGreaterThan(0);
+        // With the folds closed a setup of the wiki's lists can say nothing in sentences: its
+        // cards are the wiki's ranked lists.
+        if (state === allOpen) expect(shown.length, name).toBeGreaterThan(0);
         expect(shown.filter((text) => !known.has(text)), name).toEqual([]);
       }
     }
@@ -671,7 +730,7 @@ describe('every setup', () => {
   it('names only the actions the panel names, and gives each button what it needs', () => {
     const named = views().flatMap(([, view]) => attributes(draw(view, allOpen), 'data-action'));
 
-    expect([...new Set(named)].toSorted()).toEqual(['open-external', 'setup-details', 'setup-inventory', 'setup-mode', 'setup-on-task', 'setup-toggle', 'setup-unusable', 'setup-variant'].filter((name) => named.includes(name)));
+    expect([...new Set(named)].toSorted()).toEqual(['fold', 'open-external', 'setup-details', 'setup-inventory', 'setup-mode', 'setup-on-task', 'setup-toggle', 'setup-unusable', 'setup-variant'].filter((name) => named.includes(name)));
     expect(named).toContain('setup-toggle');
     expect(named).toContain('setup-details');
   });
@@ -707,7 +766,7 @@ describe('every setup', () => {
       vi.useRealTimers();
     }
     // An age follows the time it is given.
-    expect(draw(setupView('bank'), { now: NOW + 2 * DAY })).toContain('Bank data: Account Data Exporter, 2 d old.');
+    expect(draw(setupView('bank'), { now: NOW + 2 * DAY, folds: { why: true } })).toContain('Bank data: Account Data Exporter, 2 d old.');
   });
 
   it('a pick without a picture shows its initials, never another item', () => {

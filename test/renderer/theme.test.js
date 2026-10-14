@@ -303,7 +303,7 @@ describe('the edges of controls', () => {
     expect(styleOf(':focus-visible', 'outline')).toBe('2px solid var(--accent-bright)');
     expect(styleOf(':focus-visible', 'outline-offset')).toBe('2px');
     // The setups a Slayer task offers are positions of one switch as well (look and motion §1, §6).
-    for (const track of ['.setup-modes', '.setup-tabs', '.boss-sort-track', '.slayer-choices']) {
+    for (const track of ['.setup-modes', '.setup-tabs', '.setup-display', '.setup-picks', '.boss-sort-track', '.slayer-choices', '.slayer-monsters']) {
       expect(styleOf(track, 'background'), track).toBe('var(--surface-sunken)');
       expect(styleOf(`${track} > .setup-seg`, 'border-color'), track).toBe('transparent');
       // Under the pointer a position is tinted inside the track and keeps its edge out of it; the
@@ -320,7 +320,7 @@ describe('the edges of controls', () => {
     for (const sheet of ALL_SHEETS) expect(readSheet(sheet).replace(/\/\*[\s\S]*?\*\//g, ''), sheet).not.toMatch(/(?<![\w-])filter\s*:/);
     // The glow tokens are used by the primary button and by the positions of a switch.
     const glowing = sheetRules('theme.css').filter((rule) => rule.declarations.some(([, value]) => /var\(--accent-glow(?:-strong)?\)/.test(value))).flatMap((rule) => rule.selectors);
-    expect(glowing.toSorted()).toEqual(['.btn-primary', '.btn-primary:hover', '.setup-seg::after', '.setup-variant::before']);
+    expect(glowing.toSorted()).toEqual(['.btn-primary', '.btn-primary:hover', '.setup-seg::after']);
   });
 });
 
@@ -429,8 +429,9 @@ describe('the Slayer view and the Dashboard', () => {
     expect(pixels(styleOf('.ready-bosses .boss-head + .reason', 'margin-left'))).toBe(pixels(tile) + pixels(styleOf('.ready-bosses .boss-head', 'column-gap')));
   });
 
-  it('write the tier of a task in a colour of the theme', () => {
-    expect(styleOf('.task-tier', 'color')).toBe('var(--accent-bright)');
+  // The tier in words is read, not clicked: in the accent it read as a link.
+  it('write the tier of a task quietly, in the muted text of the theme', () => {
+    expect(styleOf('.task-tier', 'color')).toBe('var(--text-muted)');
   });
 
   it("put RuneLite's icon of a boss on a ground a step lighter than every surface, and the initials on the dark tile", () => {

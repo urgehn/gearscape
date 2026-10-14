@@ -4,38 +4,21 @@
    pointer. The pictures are pixel art: they are drawn at their own size, never stretched. */
 
 /* === THE PANEL AROUND IT ===
-   The switch "Full list" stands at the end of the line of the mode switch; everything else
-   takes the whole width, in the order of the markup. The rules name the panel that has the
-   switch, so they hold over the panel's own rules in setup.css whatever order the two sheets
-   load in. The panel is a container: the doll lays itself out by the width it gets. */
-.setup-panel:has(> .setup-view-toggle) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-}
-
+   The panel is a container: the doll lays itself out by the width it gets. Every part takes the
+   whole width, in the order of the markup. */
 .setup-panel-doll { container-type: inline-size; }
+.setup-panel-doll > * { min-width: 0; }
 
-.setup-panel:has(> .setup-view-toggle) > * {
-  grid-column: 1 / -1;
-  min-width: 0;
-}
-
-.setup-panel:has(> .setup-view-toggle) > .setup-modes {
-  grid-column: 1;
-  justify-self: start;
-}
-
-.setup-panel:has(> .setup-view-toggle) > .setup-view-toggle {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: center;
-}
-
-/* Above the doll the lines are short: smaller, closer together, their source a mark. */
+/* Around the doll the lines are short: smaller, closer together, their source a mark. */
 .setup-panel-doll .setup-notes { gap: 3px; }
 .setup-panel-doll .setup-notes .reason { font-size: 12px; }
 .setup-panel-doll .setup-notes .link { font-size: 12px; }
+
+/* Why the setup is the one shown, folded at the foot of the panel, under a hairline. */
+.setup-why {
+  padding-top: 10px;
+  border-top: 1px solid var(--line-faint);
+}
 
 .setup-panel-doll .setup-blockers {
   gap: 4px;
@@ -83,8 +66,11 @@
   }
 }
 
-/* The wiki's other examples and the other inventories of its page, in one row below that
-   wraps. */
+/* The wiki's other examples and the other inventories of its page, folded below the layout, in
+   one row that wraps. */
+.doll-reference { align-self: stretch; }
+.doll-reference > .fold-body { align-self: stretch; }
+
 .doll-below,
 .doll-more {
   display: flex;

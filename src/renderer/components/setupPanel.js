@@ -1,8 +1,9 @@
-// Setup panel: one setup of an activity, as the main process sends it (a SetupView). From top
-// to bottom: the switch between "From my bank" and "Recommended (wiki)", the strip of the
-// wiki's setups, what stops the setup, the notes above the slots, the slots, what to carry,
-// what the task asks the player to bring, the wiki's example loadouts, the inventory (or, where
-// the wiki has none, GearScape's default list), and the other inventories of the wiki page.
+// Setup panel: one setup of an activity, as the main process sends it (a SetupView). The gear
+// comes first: from top to bottom the controls (the switch between "From my bank" and
+// "Recommended (wiki)", the on-task switch, the switch between the panel and the list, the key),
+// one row that picks the setup, what stops the setup and the warnings, what the task asks the
+// player to bring, the slots and the inventory (or, where the wiki has none, GearScape's default
+// list), the wiki's other examples, and last, folded, why this setup is the one shown.
 //
 // The panel only lays out. Every sentence about the account is a reason of the catalogue;
 // what the panel writes itself are headings, labels of controls and notices about the app's
@@ -19,6 +20,7 @@ import { formatDay, formatGp, formatNumber } from '../../shared/format.js';
 import { WORN_SLOTS } from '../../shared/setup/gearCell.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html, raw } from '../html.js';
+import { fold, foldToggle } from './fold.js';
 import { inventoryGrid } from './inventoryGrid.js';
 import { itemIcon } from './itemIcon.js';
 import { quietReasonLine, reasonLine } from './reasonLine.js';
@@ -51,21 +53,29 @@ const SLOT_LABELS = {
 };
 
 const NO_DATA_TEXT =
-  'Setup data from the OSRS Wiki is not available yet. Check the connection, then use Refresh data under Settings.';
+  'Setup data from the OSRS Wiki is not available yet. Check the connection, then use Update wiki data under Settings.';
 const TO_RECOMMENDED = "Show the wiki's recommendation";
 const ON_TASK_SWITCH = 'I am on a Slayer task for this boss';
 const CANT_USE = "I can't use this";
-// The switch between the wiki's way of drawing a setup and the full list of its slot rows.
-// "Details" is the button of a slot row, and of a boss without a setup.
-const DETAILS_SWITCH = 'Full list';
+// The switch between the wiki's way of drawing a setup and the full list of its slot rows, as
+// [position, label]: the panel of the wiki, or the list. "Details" is the button of a slot row,
+// and of a boss without a setup.
+const DISPLAYS = [['panel', 'Panel'], ['list', 'List']];
+const KEY_LABEL = 'Key';
+const WHY_LABEL = 'Why this setup';
 const REQUIRED_TITLE = 'Required for this task';
+// The heading of what a boss asks the player to bring, on the page of a boss: there is no task.
+const BRING_TITLE = 'Bring';
 const CONDITIONAL_TITLE = 'Only for some monsters of this task';
 
 // A row shows at most this many of the items that were passed over (amendment 16.3).
 const SKIPPED_SHOWN = 3;
 // The notes that speak of the wiki page. They stand last and take the place of the source line.
 const PAGE_NOTES = ['CROSSCHECK_MISMATCH', 'PAGE_STALE'];
-const TASK_NOTES = ['ON_TASK', 'ON_TASK_UNKNOWN'];
+// The notes that stay above the slots, with the blockers: a warning, and what the required items
+// ask for. Every other note says why the setup is the one shown, and is folded below it.
+const SEVERE = ['warn', 'block'];
+const ABOVE_CODES = ['REQUIRED_NOTE'];
 // How the answer of a condition is worded. A condition without an answer is shown by its text.
 const CONDITION_ANSWERS = { met: 'yes', unmet: 'no', unknown: 'not known' };
 
@@ -97,15 +107,16 @@ function reasonsOf(reasons, now, line = reasonLine) {
 }
 
 // How the user reads a setup: as the wiki draws it, or as the full list of its slot rows (the
-// switch "Full list"). It is one choice for every view that shows a setup, for the session:
+// switch "Panel | List"). It is one choice for every view that shows a setup, for the session:
 // renderer/index.js gives the state of every view the same object `shared`, and the choice is
 // its `setupDetails`. A state without that object reads as the doll.
 export const fullListOf = (state) => isRecord(state?.shared) && state.shared.setupDetails === true;
 
-// Turns the switch "Full list" over in `state.shared`; a state without that object is given one.
-export function toggleFullList(state) {
+// Sets the switch "Panel | List" in `state.shared`; a state without that object is given one.
+// show: 'list' or 'panel', the position that was chosen; anything else turns the switch over.
+export function toggleFullList(state, show = null) {
   const shared = isRecord(state.shared) ? state.shared : {};
-  shared.setupDetails = !fullListOf(state);
+  shared.setupDetails = show === 'list' ? true : show === 'panel' ? false : !fullListOf(state);
   state.shared = shared;
 }
 
@@ -142,37 +153,73 @@ function modeSwitch(current) {
   )}</div>`;
 }
 
-// Pressed, the setup is shown as the full list of its slot rows.
-const detailsSwitch = (details) =>
-  html`<button type="button" class="setup-seg setup-view-toggle" data-action="setup-details" aria-pressed="${pressed(details)}">${DETAILS_SWITCH}</button>`;
-
-function variantButton(variant, chosenId) {
-  const { label, style } = variant;
-  // The style only where it says more than the label does.
-  const styled = isText(style) && style.toLowerCase() !== String(label).toLowerCase();
-  const covered = Number.isInteger(variant.filled) && Number.isInteger(variant.listed);
-  return html`<button type="button" class="setup-variant" data-action="setup-variant" data-variant="${variant.id}" aria-pressed="${pressed(variant.id === chosenId)}"><span class="setup-variant-label">${label}</span>${
-    styled ? html`<span class="setup-variant-style">${style}</span>` : ''
-  }${covered ? html`<span class="setup-variant-cover">${variant.filled} of ${variant.listed} slots</span>` : ''}${
-    // "default" is the variant that opens while the user has chosen none.
-    variant.isDefault === true ? html`<span class="badge badge-gold">default</span>` : ''
-  }${
-    // One of the tables of the wiki's page on Slayer training, written for every task.
-    variant.source === 'wikiGeneric' ? html`<span class="badge badge-blue">wiki general</span>` : ''
-  }${variant.special === true ? html`<span class="badge badge-purple">special purpose</span>` : ''}${
-    // A table that lists one weapon for one room of a raid, not what to wear.
-    variant.partial === true ? html`<span class="badge badge-muted">part of a setup</span>` : ''
-  }${
-    listOf(variant.requires)
-      .filter((entry) => entry?.status === 'unmet')
-      .map((entry) => html`<span class="badge badge-orange">needs ${entry.text}</span>`)
-  }${variant.kind === 'example' ? html`<span class="badge badge-muted">wiki example</span>` : ''}</button>`;
+// The switch between the panel of the wiki and the full list of slot rows. Each position sets
+// what it names (data-show), so a click on the one in effect changes nothing.
+function displaySwitch(details) {
+  return html`<div class="setup-display" role="group" aria-label="Show the setup as">${DISPLAYS.map(
+    ([show, label]) =>
+      html`<button type="button" class="setup-seg" data-action="setup-details" data-show="${show}" aria-pressed="${pressed((show === 'list') === details)}">${label}</button>`,
+  )}</div>`;
 }
 
-function variantStrip(view) {
+// The setups of the strip that are no whole gear table of their own are offered behind "More
+// setups": the special-purpose tables, the tables that list a part of a setup and the wiki's
+// examples (groups 1, 3 and 4 of stripGroup). A gear table the account is known not to meet a
+// requirement of stays in the row, with what it needs.
+const MORE_GROUPS = [1, 3, 4];
+const inMore = (variant) => MORE_GROUPS.includes(stripGroup(variant));
+
+// What the badges of a setup said, as quiet words: the style where it says more than the label,
+// "default" for the setup that opens while the user has chosen none, "wiki general" for a table
+// of the wiki's page on Slayer training, "special purpose", "part of a setup" for a table that
+// lists one weapon for one room of a raid, and "wiki example". Labels, never sentences.
+function wordsOf(variant) {
+  const { label, style } = variant;
+  const styled = isText(style) && style.toLowerCase() !== String(label).toLowerCase();
+  return [
+    styled ? style : null,
+    variant.isDefault === true ? 'default' : null,
+    variant.source === 'wikiGeneric' ? 'wiki general' : null,
+    variant.special === true ? 'special purpose' : null,
+    variant.partial === true ? 'part of a setup' : null,
+    variant.kind === 'example' ? 'wiki example' : null,
+  ].filter((word) => word !== null);
+}
+
+// What a setup needs that the account is known not to have: "needs Dragon Slayer II".
+const needsOf = (variant) => listOf(variant.requires).filter((entry) => entry?.status === 'unmet').map((entry) => `needs ${entry.text}`);
+
+// One setup to pick: its name and how many of its slots the bank fills ("8/11"), what it needs
+// that the account does not have, and its quiet words under the pointer. In the list of "More
+// setups" the words stand beside the name.
+function pickButton(variant, chosenId, inList = false) {
+  const covered = Number.isInteger(variant.filled) && Number.isInteger(variant.listed);
+  const words = wordsOf(variant).join(' · ');
+  return html`<button type="button" class="setup-seg setup-pick" data-action="setup-variant" data-variant="${variant.id}" aria-pressed="${pressed(variant.id === chosenId)}"${
+    words === '' || inList ? '' : html` title="${words}"`
+  }><span class="setup-pick-label">${variant.label}</span>${covered ? html`<span class="setup-pick-cover">${variant.filled}/${variant.listed}</span>` : ''}${
+    needsOf(variant).map((need) => html`<span class="setup-pick-need">${need}</span>`)
+  }${inList && words !== '' ? html`<span class="setup-pick-word">${words}</span>` : ''}</button>`;
+}
+
+// The one row that picks the setup: `lead` first (the setups a Slayer task offers, which the
+// Slayer view hands in), then every whole gear table of the page in the order of the strip,
+// then "More setups (N)", which opens the rest as a list below the row. The setup on screen is
+// pressed, and stands in the row also where it is one of the rest and the list is closed.
+// open: whether the list is open.
+function picker(view, lead, open) {
   const variants = stripOrder(view.variants).filter(isRecord);
-  if (variants.length === 0) return '';
-  return html`<div class="setup-strip" role="group" aria-label="Wiki setups">${variants.map((variant) => variantButton(variant, view.chosen?.variantId))}</div>`;
+  const chosen = view.chosen?.variantId;
+  const more = variants.filter(inMore);
+  const row = variants.filter((variant) => !inMore(variant) || (variant.id === chosen && !open));
+  if (lead === '' && variants.length === 0) return '';
+  return html`<div class="setup-picker">${lead}${
+    row.length === 0 ? '' : html`<div class="setup-picks" role="group" aria-label="Wiki setups">${row.map((variant) => pickButton(variant, chosen))}</div>`
+  }${more.length === 0 ? '' : foldToggle('setups', `More setups (${more.length})`, open, 'setup-more-toggle')}${
+    open && more.length > 0
+      ? html`<div class="setup-more-list" role="group" aria-label="More setups">${more.map((variant) => pickButton(variant, chosen, true))}</div>`
+      : ''
+  }</div>`;
 }
 
 // What stops the setup. With an unknown bank, the way to the view that needs none. line: how a
@@ -199,38 +246,37 @@ function sourceLine(view) {
   }</button>`;
 }
 
-// The lines above the slots (amendment 16.6): the reason of the variant, then the notes in
-// the order the main process sends them. Nothing is sorted here. Two things are added at
-// fixed places: the on-task switch and the source line. line: how a sentence is drawn.
+// The on-task switch of a boss, or nothing. It is drawn only where it switches something: the
+// boss can be a Slayer task and the table on screen lists an item that works on a task alone.
+// The main process says so. A Slayer task and a monster's page have the account's own task, and
+// there is nothing to switch; neither has an account that is on a task of its own.
+function taskSwitchOf(view, state) {
+  const context = isRecord(view.result?.context) ? view.result.context : {};
+  const switchedOn = state.onTask === true;
+  if (view.taskSwitch !== true || view.activity?.kind !== 'boss' || (context.onTask === true && !switchedOn)) return '';
+  return html`<button type="button" class="setup-seg" data-action="setup-on-task" aria-pressed="${pressed(switchedOn)}">${ON_TASK_SWITCH}</button>`;
+}
+
+// Whether a note stays above the slots: a warning, a blocker, or what the required items ask for.
+const staysAbove = (note) => SEVERE.includes(note?.severity) || ABOVE_CODES.includes(note?.code);
+
+// The notes of the setup (amendment 16.6), in the order the main process sends them, in two
+// parts. `above`: the warnings and what the required items ask for, which stand above the
+// slots. `why`: the reason of the variant and every other note, then the source line, which say
+// why this setup is the one shown and are folded at the foot of the panel. A note about the wiki
+// page takes the place of the source line, wherever it stands. line: how a sentence is drawn.
 function notesOf(view, state, line = reasonLine) {
   const { result } = view;
   const { now } = state;
-  const context = isRecord(result.context) ? result.context : {};
   const notes = listOf(result.notes);
-  const codes = notes.map((note) => note?.code);
-
-  // Next to the line about the task; without one, where it would stand: behind what the
-  // setup needs. An account that is on a task of its own has nothing to switch.
-  const taskAt = codes.findIndex((code) => TASK_NOTES.includes(code));
-  const afterNeeds = codes.findIndex((code) => code !== 'VARIANT_REQUIRES');
-  const switchAt = taskAt !== -1 ? taskAt + 1 : afterNeeds === -1 ? notes.length : afterNeeds;
-  const switchedOn = state.onTask === true;
-  // Drawn only where it switches something: the boss can be a Slayer task and the table on
-  // screen lists an item that works on a task alone. The main process says so. A Slayer task
-  // and a monster's page have the account's own task, and there is nothing to switch.
-  const taskSwitch = view.taskSwitch === true && view.activity?.kind === 'boss' && (context.onTask !== true || switchedOn)
-    ? html`<button type="button" class="setup-seg" data-action="setup-on-task" aria-pressed="${pressed(switchedOn)}">${ON_TASK_SWITCH}</button>`
-    : '';
-
-  // A note about the wiki page stands last and takes the place of the source line.
-  const pageAt = codes.findIndex((code) => PAGE_NOTES.includes(code));
-
-  const lines = [];
-  for (let i = 0; i <= notes.length; i += 1) {
-    if (i === switchAt) lines.push(taskSwitch);
-    if (i < notes.length) lines.push(line(notes[i], now));
-  }
-  return html`<div class="setup-notes">${line(result.variantReason, now)}${lines}${pageAt === -1 ? sourceLine(view) : ''}</div>`;
+  const pageNote = notes.some((note) => PAGE_NOTES.includes(note?.code));
+  const lines = (some) => some.map((note) => line(note, now)).filter((drawn) => drawn !== '');
+  const above = lines(notes.filter(staysAbove));
+  const why = [line(result.variantReason, now), ...lines(notes.filter((note) => !staysAbove(note))), pageNote ? '' : sourceLine(view)].filter((drawn) => drawn !== '');
+  return {
+    above: above.length === 0 ? '' : html`<div class="setup-notes">${above}</div>`,
+    why: why.length === 0 ? '' : html`<div class="setup-notes">${why}</div>`,
+  };
 }
 
 // One item of a list under the slots: the slot it is worn in (where that is said), its icon
@@ -356,14 +402,15 @@ function requiredLine(line, now, draw) {
 // What the task asks the player to bring (amendment 10.3, 16.5), once above the inventories,
 // whatever tab of them is open. A line that counts only against some monsters of the task, of
 // which none was picked, stands under a heading of its own. line: how a sentence is drawn
-// (reasonLine, or quietReasonLine above the doll).
-function requiredBlock(result, now, line = reasonLine) {
+// (reasonLine, or quietReasonLine above the doll). bring: the panel stands on the page of a
+// boss, where the heading is "Bring": there is no task.
+function requiredBlock(result, now, line = reasonLine, bring = false) {
   const lines = listOf(result.required).filter(isRecord);
   if (lines.length === 0) return '';
   const plain = lines.filter((line) => line.conditional !== true);
   const conditional = lines.filter((line) => line.conditional === true);
   const list = (some) => html`<ul class="req-lines">${some.map((entry) => requiredLine(entry, now, line))}</ul>`;
-  return block(REQUIRED_TITLE, html`${plain.length === 0 ? '' : list(plain)}${
+  return block(bring ? BRING_TITLE : REQUIRED_TITLE, html`${plain.length === 0 ? '' : list(plain)}${
     conditional.length === 0 ? '' : html`<div class="setup-sub">${CONDITIONAL_TITLE}</div>${list(conditional)}`
   }`);
 }
@@ -450,19 +497,42 @@ function dollParts(result, now) {
 }
 
 // The slots, what to carry, the wiki's examples and the inventories, as the full list of slot
-// rows: what the switch "Full list" shows in the place of the doll.
+// rows: what the switch "List" shows in the place of the panel.
 function listBody(view, state) {
   const { result } = view;
   const inventories = listOf(result.inventories);
-  return html`${slotsOf(result, state)}${carryBlock(result)}${requiredBlock(result, state.now)}${listOf(result.loadouts).map(loadoutBlock)}${
+  return html`${slotsOf(result, state)}${carryBlock(result)}${requiredBlock(result, state.now, reasonLine, state.bring === true)}${listOf(result.loadouts).map(loadoutBlock)}${
     inventories.length > 0 ? inventoryBlock(inventories, state) : checklistBlock(result.checklist, state.now)
   }${extrasBlock(listOf(view.extras), inventories.length > 0, state.now)}`;
 }
 
-// view: a SetupView. state: { now, expanded?: { [slot]: boolean }, inventoryTab?: int,
-// onTask?: boolean, details?: boolean }: the panel's own state, which the hosting view derives
-// from its own. details: true shows the full list of slot rows instead of the doll (the hosting
-// view reads it with fullListOf).
+// The line of controls at the head of the panel: the mode, the on-task switch where it switches
+// something, and at its end the switch between the panel and the list, with the key of the
+// panel beside it. `withKey`: the panel has marks to explain.
+function controlsOf(view, state, details, withKey) {
+  const folds = isRecord(state.folds) ? state.folds : {};
+  return html`<div class="setup-controls">${modeSwitch(view.mode)}${taskSwitchOf(view, state)}<span class="setup-controls-end">${
+    details || !withKey ? '' : keyToggle(folds.key === true)
+  }${displaySwitch(details)}</span></div>`;
+}
+
+// The control of the key beside the switch of the panel: what the marks of the panel mean.
+const keyToggle = (open) => foldToggle('key', KEY_LABEL, open, 'setup-key');
+
+// Whether the panel of the wiki draws anything the key explains: an equipment panel, a wiki
+// example in its place, or an inventory.
+const drawsPanel = (result) =>
+  Object.keys(isRecord(result.slots) ? result.slots : {}).length > 0 || listOf(result.loadouts).length > 0 || listOf(result.inventories).length > 0;
+
+// view: a SetupView. state: the panel's own state, which the hosting view derives from its own:
+//   now           epoch milliseconds
+//   expanded      { [slot]: boolean }, the slots that are open
+//   inventoryTab  the inventory that is chosen
+//   onTask        the on-task switch of a boss
+//   details       true shows the full list of slot rows instead of the panel (fullListOf)
+//   folds         { why?, key?, examples?, setups? }: the folds that are open (fold.js)
+//   lead          markup at the start of the row that picks the setup (the setups of a task)
+//   bring         the panel stands on the page of a boss: what to bring is headed "Bring"
 // → markup; nothing for a view that is none.
 export function setupPanel(view, state) {
   if (!isRecord(view)) return '';
@@ -470,37 +540,41 @@ export function setupPanel(view, state) {
   const { now } = panelState;
   const { result } = view;
   const missing = listOf(view.missing).map(datasetLabel).join(', ');
+  const folds = isRecord(panelState.folds) ? panelState.folds : {};
+  const lead = panelState.lead ?? '';
 
   if (!isRecord(result)) {
-    return html`<div class="setup-panel">${modeSwitch(view.mode)}<div class="note-box">${NO_DATA_TEXT}${
+    return html`<div class="setup-panel">${lead === '' ? '' : html`<div class="setup-picker">${lead}</div>`}<div class="setup-controls">${modeSwitch(view.mode)}</div><div class="note-box">${NO_DATA_TEXT}${
       missing === '' ? '' : ` Not downloaded yet: ${missing}.`
     }</div></div>`;
   }
 
   const details = panelState.details === true;
   const inventories = listOf(result.inventories);
-  // Above the doll the lines are kept short: where a sentence comes from is a mark.
+  // Above the panel the lines are kept short: where a sentence comes from is a mark.
   const line = details ? reasonLine : quietReasonLine;
+  const notes = notesOf(view, panelState, line);
+  const bring = panelState.bring === true;
   return html`<div class="setup-panel${details ? '' : ' setup-panel-doll'}">
-    ${modeSwitch(view.mode)}
-    ${detailsSwitch(details)}
-    ${variantStrip(view)}
+    ${controlsOf(view, panelState, details, drawsPanel(result))}
+    ${picker(view, lead, folds.setups === true)}
     ${blockersOf(result, now, line)}
     ${
       missing === ''
         ? ''
         : html`<div class="note-box">Some wiki data is not downloaded yet: ${missing}. Parts of this setup are shown as the wiki writes them.</div>`
     }
-    ${notesOf(view, panelState, line)}
+    ${notes.above}
     ${
       // What the task asks the player to bring, and GearScape's default list where the wiki has
-      // no inventory, belong to both presentations: above the doll and after it, or in their
+      // no inventory, belong to both presentations: above the panel and after it, or in their
       // places of the full list.
       details
         ? listBody(view, panelState)
-        : html`${requiredBlock(result, now, line)}${setupDoll(view, panelState, dollParts(result, now))}${
+        : html`${requiredBlock(result, now, line, bring)}${setupDoll(view, panelState, dollParts(result, now))}${
             inventories.length === 0 ? checklistBlock(result.checklist, now, line) : ''
           }`
     }
+    ${fold('why', WHY_LABEL, folds.why === true, notes.why, 'setup-why')}
   </div>`;
 }

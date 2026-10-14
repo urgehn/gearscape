@@ -25,13 +25,16 @@ const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}=
 const choices = (markup) => [...markup.matchAll(
   /<button type="button" class="setup-seg" data-action="slayer-choose" data-choice="([^"]*)" aria-pressed="(true|false)">([^<]*)<\/button>/g,
 )].map(([, choice, pressed, label]) => [choice, pressed, label]);
-// The rows of the table of monsters: [page, combat level, Slayer level, attributes, the picker].
+// The monsters of the row "Killing": [page, its levels under the pointer, its attributes or null,
+// whether it is pressed, or null for the one monster of a task, which cannot be picked].
 const monsterRows = (markup) => [...markup.matchAll(
-  /<tr class="slayer-monster[^"]*"><td>([^<]*)<\/td><td class="num">([^<]*)<\/td><td class="num">([^<]*)<\/td><td>([^<]*)<\/td>(<td>[\s\S]*?<\/td>)?<\/tr>/g,
-)].map(([, page, combat, level, attrs, picker]) => [page, combat, level, attrs, picker === undefined ? null : picker.match(/aria-pressed="(true|false)"/)[1]]);
-// The way to the wiki: [what its label names, the address]. It stands among the actions of the task card.
-const wikiButtons = (markup) => [...markup.matchAll(/<button type="button" class="btn btn-sm" data-action="open-external" data-url="([^"]*)">Open ([^<]*) on the wiki<\/button>/g)]
+  /<(?:button type="button" class="setup-seg" data-action="slayer-monster" data-monster="[^"]+" aria-pressed="(true|false)"|span class="slayer-monster") title="([^"]*)">([^<]*)(?:<span class="slayer-attr">([^<]*)<\/span>)?<\/(?:button|span)>/g,
+)].map(([, pressed, levels, page, attrs]) => [page, levels, attrs ?? null, pressed ?? null]);
+// The way to the wiki: [what its title names, the address]. It is the Wiki button at the head of the task card.
+const wikiButtons = (markup) => [...markup.matchAll(/<button type="button" class="btn btn-sm" data-action="open-external" data-url="([^"]*)" title="([^"]*) on the wiki">Wiki<\/button>/g)]
   .map(([, url, page]) => [page, url]);
+// The state of a view with "Why this setup" open, as the state every view shares holds it.
+const WHY = { shared: { folds: { why: true } } };
 
 // window.gearscape as far as the view uses it. slayer.get answers with `view`; setup.get with
 // `setup`, or throws it when it is an Error.
@@ -100,19 +103,21 @@ describe('slayer view', () => {
 
     it('slayer view: a T3 task shows the note that the wiki has no gear table, and a wiki link', () => {
       const data = slayerSample('banshees');
-      const markup = render(data);
+      const markup = render(data, WHY);
 
       expect(data.slayer.task.tier).toBe('T3');
       expect(markup).toContain('<div class="task-tier">General setup</div>');
-      // The note is the panel's, from the catalogue.
+      // The note is the panel's, from the catalogue, under "Why this setup": the gear comes first.
       expect(markup).toContain('The wiki has no gear table for Banshees. This is the wiki&#39;s general Slayer setup.');
       expect(count(markup, 'The wiki has no gear table')).toBe(1);
-      // The label names the task's page by its name; "Slayer task/" is how the wiki files it.
+      expect(markup.indexOf('The wiki has no gear table')).toBeGreaterThan(markup.indexOf('<div class="fold setup-why">'));
+      expect(render(data)).not.toContain('The wiki has no gear table');
+      // The title names the task's page by its name; "Slayer task/" is how the wiki files it.
       expect(wikiButtons(markup)).toEqual([['Banshees', wikiPageUrl('Slayer task/Banshees')]]);
-      // Among the actions of the task card, above the setup.
+      // A small button at the head of the task card, above the setup, as on the page of a boss.
       const card = markup.slice(markup.indexOf('task-card'), markup.indexOf('</section>', markup.indexOf('task-card')));
-      expect(card).toContain('<div class="task-actions"><button type="button" class="btn btn-sm" data-action="open-external"');
-      expect(markup.indexOf('Open Banshees on the wiki')).toBeLessThan(markup.indexOf(PANEL));
+      expect(card).toContain('<div class="task-card-end"><button type="button" class="btn btn-sm" data-action="open-external"');
+      expect(markup.indexOf('title="Banshees on the wiki"')).toBeLessThan(markup.indexOf(PANEL));
       expect(markup).not.toContain('slayer-wiki');
       // Nothing to choose.
       expect(choices(markup)).toEqual([]);
@@ -125,21 +130,24 @@ describe('slayer view', () => {
         ['generic', 'true', 'Wiki&#39;s general Slayer setup'],
         ['boss:vorkath', 'false', 'Vorkath (boss): wiki setup'],
       ]);
-      expect(general).toContain('<div class="card-title">Setup for this task</div>');
+      // They start the one row that picks the setup, in the card of the setup: no card of their own.
+      expect(general).toContain('<div class="setup-picker"><div class="slayer-choices" role="group" aria-label="Setup for this task">');
+      expect(general).not.toContain('<div class="card-title">Setup for this task</div>');
       expect(general).toContain('<div class="task-tier">General setup; boss or monster setups can be chosen</div>');
-      // The general setup is on screen, with its badge.
+      // The general setup is on screen, with its quiet words.
       expect(general).toContain('wiki general');
 
       // Vorkath chosen: his own setup, his button pressed.
-      const chosen = render(slayerSample('blueDragonsVorkath'));
+      const chosen = render(slayerSample('blueDragonsVorkath'), WHY);
       expect(choices(chosen)).toEqual([
         ['generic', 'false', 'Wiki&#39;s general Slayer setup'],
         ['boss:vorkath', 'true', 'Vorkath (boss): wiki setup'],
       ]);
       expect(chosen).toContain('From the wiki page Vorkath/Strategies');
       expect(chosen).not.toContain('wiki general');
-      // The row of choices stands above the setup.
-      expect(chosen.indexOf('data-action="slayer-choose"')).toBeLessThan(chosen.indexOf(PANEL));
+      // The choices stand first in the row, before the setups of the page.
+      expect(chosen.indexOf('data-action="slayer-choose"')).toBeGreaterThan(chosen.indexOf(PANEL));
+      expect(chosen.indexOf('data-action="slayer-choose"')).toBeLessThan(chosen.indexOf('<div class="setup-picks"'));
     });
 
     it('slayer view: a T4 task shows the raw name and the general setup', () => {
@@ -189,7 +197,7 @@ describe('slayer view', () => {
     });
 
     it('slayer view: a boss task opens the boss', () => {
-      const markup = render(slayerSample('bossTask'));
+      const markup = render(slayerSample('bossTask'), WHY);
 
       expect(markup).toContain('<div class="task-name">Zulrah</div>');
       expect(markup).toContain('<div class="task-tier">Boss task</div>');
@@ -200,53 +208,51 @@ describe('slayer view', () => {
   });
 
   describe('the monsters', () => {
-    it('slayer view: lists the monsters with combat level, Slayer level and attributes, and a picker only for more than one page', () => {
+    it('slayer view: says which monster is being killed in one row of the task card, its levels under the pointer and its attributes where it has any', () => {
       expect(monsterRows(render(slayerSample('blueDragons')))).toEqual([
-        ['Blue dragon', '111', DASH, 'dragon, fiery', 'false'],
-        ['Baby blue dragon', '48', DASH, 'dragon', 'false'],
-        ['Brutal blue dragon', '271', DASH, 'dragon, fiery', 'false'],
+        ['Blue dragon', `Combat 111 · Slayer ${DASH}`, 'dragon, fiery', 'false'],
+        ['Baby blue dragon', `Combat 48 · Slayer ${DASH}`, 'dragon', 'false'],
+        ['Brutal blue dragon', `Combat 271 · Slayer ${DASH}`, 'dragon, fiery', 'false'],
         // A span of levels.
-        ['Vorkath', '392–732', DASH, 'dragon, undead, fiery', 'false'],
+        ['Vorkath', `Combat 392–732 · Slayer ${DASH}`, 'dragon, undead, fiery', 'false'],
       ]);
-      // Attributes that are not known are a dash; a monster known to have none reads "none".
+      // Attributes that are not known, and a monster known to have none, say nothing.
       const gargoyles = monsterRows(render(slayerSample('gargoyles')));
-      expect(gargoyles.find(([page]) => page === 'Bloodthirsty gargoyle')).toEqual(['Bloodthirsty gargoyle', '349', '75', DASH, 'false']);
-      expect(monsterRows(render(slayerSample('lizards')))[0]).toEqual(['Desert Lizard', '24', '22', 'none', 'false']);
+      expect(gargoyles.find(([page]) => page === 'Bloodthirsty gargoyle')).toEqual(['Bloodthirsty gargoyle', 'Combat 349 · Slayer 75', null, 'false']);
+      expect(monsterRows(render(slayerSample('lizards')))[0]).toEqual(['Desert Lizard', 'Combat 24 · Slayer 22', null, 'false']);
+      expect(render(slayerSample('lizards'))).not.toContain('>none<');
       // A combat level that is not known is a dash.
       const data = slayerSample('lizards');
       data.slayer.task.monsters[0].combatLevels = null;
-      expect(monsterRows(render(data))[0][1]).toBe(DASH);
+      expect(monsterRows(render(data))[0][1]).toBe(`Combat ${DASH} · Slayer 22`);
 
-      // "Any monster" undoes a pick, and is pressed while none is picked.
+      // "Any" undoes a pick, and is pressed while none is picked. The row stands in the task card.
       const markup = render(slayerSample('blueDragons'));
-      expect(markup).toContain('<div class="card-title">Monsters of this task</div>');
-      // A short label per row; what it does is said to a screen reader by its name.
-      expect(count(markup, '>Pick</button>')).toBe(4);
-      expect(markup).toContain('data-action="slayer-monster" data-monster="Blue dragon" aria-pressed="false" aria-label="I am killing Blue dragon">Pick</button>');
-      expect(markup).not.toContain('I am killing this one');
-      expect(markup).toContain('<button type="button" class="setup-seg" data-action="slayer-monster" data-monster="" aria-pressed="true">Any monster</button>');
+      expect(markup).toContain('<div class="slayer-killing"><span class="task-fact-label">Killing</span><div class="slayer-monsters" role="group" aria-label="Monster being killed"><button type="button" class="setup-seg" data-action="slayer-monster" data-monster="" aria-pressed="true">Any</button>');
+      expect(markup).not.toContain('Monsters of this task');
+      expect(markup).not.toContain('>Pick</button>');
+      expect(markup.indexOf('slayer-killing')).toBeGreaterThan(markup.indexOf('task-card'));
+      expect(markup.indexOf('slayer-killing')).toBeLessThan(markup.indexOf(PANEL));
 
-      // One page: nothing to pick.
+      // One page: nothing to pick, the monster is named.
       const one = slayerSample('blueDragons');
       one.slayer.task.monsters = one.slayer.task.monsters.slice(0, 1);
       const single = render(one);
-      expect(monsterRows(single)).toEqual([['Blue dragon', '111', DASH, 'dragon, fiery', null]]);
+      expect(monsterRows(single)).toEqual([['Blue dragon', `Combat 111 · Slayer ${DASH}`, 'dragon, fiery', null]]);
       expect(single).not.toContain('data-action="slayer-monster"');
-      expect(single).not.toContain('<th>Killing</th>');
     });
 
-    it('slayer view: a picked monster is marked, and one that is no monster of the task is none', () => {
+    it('slayer view: a picked monster is pressed, and one that is no monster of the task is none', () => {
       const markup = render(slayerSample('lizardsPicked'), { monster: 'Desert Lizard' });
 
-      expect(monsterRows(markup).map(([page, , , , pressed]) => [page, pressed])).toEqual([
+      expect(monsterRows(markup).map(([page, , , pressed]) => [page, pressed])).toEqual([
         ['Desert Lizard', 'true'], ['Small Lizard', 'false'], ['Lizard', 'false'], ['Sulphur Lizard', 'false'], ['Grimy Lizard', 'false'],
       ]);
-      expect(markup).toContain('<tr class="slayer-monster slayer-picked"><td>Desert Lizard</td>');
-      expect(markup).toContain('data-monster="" aria-pressed="false">Any monster</button>');
+      expect(markup).toContain('data-monster="" aria-pressed="false">Any</button>');
 
       const stray = render(slayerSample('lizards'), { monster: 'Blue dragon' });
-      expect(monsterRows(stray).every(([, , , , pressed]) => pressed === 'false')).toBe(true);
-      expect(stray).toContain('data-monster="" aria-pressed="true">Any monster</button>');
+      expect(monsterRows(stray).every(([, , , pressed]) => pressed === 'false')).toBe(true);
+      expect(stray).toContain('data-monster="" aria-pressed="true">Any</button>');
     });
 
     it('slayer view: the wiki link follows the picked monster', () => {
@@ -321,8 +327,9 @@ describe('slayer view', () => {
       expect(markup).toContain('task-card');
       expect(markup).toContain(`<div class="note-box">${SETUP_FAILED}</div>`);
       expect(markup).not.toContain(PANEL);
-      // The choices and the monsters stay.
+      // The choices and the monsters stay: the choices in the card of the setup, above the line.
       expect(choices(markup)).toHaveLength(2);
+      expect(markup.indexOf('data-action="slayer-choose"')).toBeLessThan(markup.indexOf(SETUP_FAILED));
       expect(monsterRows(markup)).toHaveLength(4);
 
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -480,7 +487,7 @@ describe('slayer view', () => {
       // As the wiki draws a setup by default, with a card for each item.
       const doll = render(data);
       expect(doll).toContain('<div class="setup-panel setup-panel-doll">');
-      expect(doll).toContain('data-action="setup-details" aria-pressed="false"');
+      expect(doll).toContain('data-action="setup-details" data-show="list" aria-pressed="false"');
       expect(doll).toMatch(/<div class="doll-slot[^"]*" data-tip="tip-doll-weapon"/);
       expect(doll).toContain('id="tip-doll-weapon"');
 
@@ -489,7 +496,7 @@ describe('slayer view', () => {
       expect(ctx.reload).toHaveBeenCalledTimes(1);
       const list = render(data, ctx.state);
       expect(list).toContain('<div class="setup-panel">');
-      expect(list).toContain('data-action="setup-details" aria-pressed="true"');
+      expect(list).toContain('data-action="setup-details" data-show="list" aria-pressed="true"');
       expect(list).toContain('<div class="setup-slot" id="setup-slot-weapon">');
       expect(list).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true"');
 
@@ -500,6 +507,12 @@ describe('slayer view', () => {
 
       await slayer.actions['setup-details'](ctx);
       expect(ctx.state.shared).toEqual({ setupDetails: false });
+      // A position of the switch sets what it names: the one in effect changes nothing.
+      await slayer.actions['setup-details'](ctx, { show: 'panel' });
+      expect(ctx.state.shared).toEqual({ setupDetails: false });
+      await slayer.actions['setup-details'](ctx, { show: 'list' });
+      await slayer.actions['setup-details'](ctx, { show: 'list' });
+      expect(ctx.state.shared).toEqual({ setupDetails: true });
     });
 
     it('setup-details is one choice with the Bosses view: the object both view states share', async () => {
@@ -512,10 +525,10 @@ describe('slayer view', () => {
       await slayer.actions['setup-details'](ctx);
       expect(ctx.state.shared).toBe(shared);
       expect(bossesPanelState(bossesState).details).toBe(true);
-      expect(toString(bosses.render({ list: bossList(), setup: setupView('bank') }, bossesState))).toContain('data-action="setup-details" aria-pressed="true"');
+      expect(toString(bosses.render({ list: bossList(), setup: setupView('bank') }, bossesState))).toContain('data-action="setup-details" data-show="list" aria-pressed="true"');
       // Switched back in the Bosses view, the Slayer view shows the doll again.
       await bosses.actions['setup-details'](fakeContext(vi, { data: { list: bossList(), setup: setupView('bank') }, state: bossesState }), {});
-      expect(render(data, ctx.state)).toContain('data-action="setup-details" aria-pressed="false"');
+      expect(render(data, ctx.state)).toContain('data-action="setup-details" data-show="list" aria-pressed="false"');
       expect(render(data, ctx.state)).toContain('<div class="setup-panel setup-panel-doll">');
     });
 
@@ -569,7 +582,6 @@ describe('slayer view', () => {
     const markup = render(slayerSample('hostile'), { monster: HOSTILE });
 
     expect(markup).toContain(`<div class="task-name">${HOSTILE_ESCAPED}</div>`);
-    expect(markup).toContain(`<td>${HOSTILE_ESCAPED}</td>`);
     expect(markup).toContain(`data-monster="${HOSTILE_ESCAPED}"`);
     expect(markup).toContain(`aria-pressed="false">${HOSTILE_ESCAPED}</button>`);
     // The picked page is the hostile one, so the link leads to it, encoded and on the wiki.

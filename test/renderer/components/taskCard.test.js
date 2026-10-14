@@ -2,11 +2,11 @@
 // (amendment 11.7, 11.8; plan task 13 rule 1).
 import { describe, expect, it } from 'vitest';
 import { useBossIcons } from '../../../src/renderer/components/bossIcon.js';
-import { OWN_TABLE_LABEL, TIER_LABELS, taskCard } from '../../../src/renderer/components/taskCard.js';
+import { OWN_TABLE_LABEL, TIER_LABELS, taskCard, taskStrip } from '../../../src/renderer/components/taskCard.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
-import { HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, count, slayerSample, slayerViewFor } from '../views/samples.js';
+import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, count, slayerSample, slayerViewFor } from '../views/samples.js';
 
 const DASH = formatNumber(null);
 const NOT_SYNCED = 'The task appears here after RuneLite has saved its settings, which can take up to five minutes, or within seconds with the Account Data Exporter plugin.';
@@ -15,13 +15,15 @@ const OPEN_SETUP = '<button type="button" class="btn btn-primary" data-action="o
 
 const draw = (view, options) => toString(taskCard(view, NOW, options));
 const viewOf = (kind) => slayerSample(kind).slayer;
-// The stat boxes of a card: [label, value], in the order they stand in.
-const facts = (markup) => [...markup.matchAll(/<div class="stat-box"><div class="stat-label">([^<]*)<\/div><div class="stat-val">([^<]*)<\/div><\/div>/g)].map((match) => [match[1], match[2]]);
+// The facts of a card's line: [label, value], in the order they stand in.
+const facts = (markup) => [...markup.matchAll(/<span class="task-fact"><span class="task-fact-label">([^<]*)<\/span>([^<]*)<\/span>/g)].map((match) => [match[1], match[2]]);
 const nameOf = (markup) => markup.match(/<div class="task-name">([^<]*)<\/div>/)?.[1] ?? null;
 const leftOf = (markup) => markup.match(/<div class="task-left">([^<]*)<\/div>/)?.[1] ?? null;
 // The words of the tier, with the apostrophe the html tag escapes put back.
 const tierOf = (markup) => markup.match(/<div class="task-tier">([^<]*)<\/div>/)?.[1].replaceAll('&#39;', "'") ?? null;
-const unlocksOf = (markup) => markup.match(/<div class="task-unlocks"><span class="stat-label">Unlocks<\/span><span class="task-unlock-list">([^<]*)<\/span><\/div>/)?.[1] ?? null;
+const unlocksOf = (markup) => markup.match(/<div class="task-unlocks"><span class="task-fact-label">Unlocks<\/span><span class="task-unlock-list">([^<]*)<\/span><\/div>/)?.[1] ?? null;
+// The Slayer data of the samples is three hours old; a day and more later it is older than a day.
+const LATER = NOW + 2 * DAY;
 
 // A Blue dragons task with every part of the card set.
 function blueDragons(change = () => {}) {
@@ -43,7 +45,7 @@ describe('taskCard', () => {
     // No task: points and streak.
     const noTask = draw(viewOf('noTask'));
     expect(nameOf(noTask)).toBe('No current task');
-    expect(facts(noTask)).toEqual([['Points', '1,250'], ['Task streak', '64']]);
+    expect(facts(noTask)).toEqual([['Points', '1,250'], ['Streak', '64']]);
     expect(leftOf(noTask)).toBeNull();
     expect(tierOf(noTask)).toBeNull();
 
@@ -51,16 +53,18 @@ describe('taskCard', () => {
     const unnamed = draw(viewOf('bossUnnamed'));
     expect(nameOf(unnamed)).toBe('Boss task; the boss is not known yet');
     expect(leftOf(unnamed)).toBe('25 of 25 left');
-    expect(facts(unnamed)).toEqual([['Master', 'Duradel'], ['Points', '1,250'], ['Task streak', '64']]);
+    expect(facts(unnamed)).toEqual([['Master', 'Duradel'], ['Points', '1,250'], ['Streak', '64']]);
     expect(tierOf(unnamed)).toBeNull();
 
     // A task: its name.
     expect(nameOf(draw(blueDragons()))).toBe('Blue dragons');
 
-    // Each synced state carries where the section came from and how old it is.
-    for (const markup of [noTask, unnamed, draw(blueDragons())]) {
-      expect(markup).toContain('<span class="chip-source">Account Data Exporter</span><span class="chip-age">3 h ago</span>');
-      expect(markup).toContain('<div class="card-title">Slayer task</div>');
+    // Each synced state says where the section came from and how old it is where it is older than
+    // a day; the Sources panel of the top bar says it always.
+    for (const view of [viewOf('noTask'), viewOf('bossUnnamed'), blueDragons()]) {
+      expect(draw(view)).not.toContain('class="chip');
+      expect(draw(view)).toContain('<div class="card-title">Slayer task</div>');
+      expect(toString(taskCard(view, LATER))).toContain('<span class="chip chip-old"><span class="chip-source">Account Data Exporter</span><span class="chip-age">2 d ago</span></span>');
     }
   });
 
@@ -69,17 +73,17 @@ describe('taskCard', () => {
 
     expect(leftOf(markup)).toBe('87 of 140 left');
     expect(tierOf(markup)).toBe('General setup; boss or monster setups can be chosen');
-    expect(facts(markup)).toEqual([['Master', 'Konar quo Maten'], ['Location', 'Taverley Dungeon'], ['Points', '1,250'], ['Task streak', '64']]);
+    expect(facts(markup)).toEqual([['Master', 'Konar quo Maten'], ['Location', 'Taverley Dungeon'], ['Points', '1,250'], ['Streak', '64']]);
     // The unlocks as a plain list of their keys in words.
     expect(unlocksOf(markup)).toBe('Aviansies, Red dragons');
-    // Top to bottom: name, what is left, tier, the boxes, the unlocks.
-    const order = ['task-name', 'task-left', 'task-tier', 'stats-grid', 'task-unlocks'].map((name) => markup.indexOf(`class="${name}"`));
+    // Top to bottom: name, what is left, tier, the line of facts, the unlocks.
+    const order = ['task-name', 'task-left', 'task-tier', 'task-facts', 'task-unlocks'].map((name) => markup.indexOf(`class="${name}"`));
     expect(order.every((at) => at !== -1)).toBe(true);
     expect(order).toEqual(order.toSorted((a, b) => a - b));
 
-    // A master and a location that are not known have no box; they are not said to be none.
+    // A master and a location that are not known have no fact; they are not said to be none.
     const without = draw(blueDragons((view) => Object.assign(view.task, { master: null, location: null })));
-    expect(facts(without)).toEqual([['Points', '1,250'], ['Task streak', '64']]);
+    expect(facts(without)).toEqual([['Points', '1,250'], ['Streak', '64']]);
 
     // Every tier in its words.
     for (const [tier, words] of Object.entries(TIER_LABELS)) {
@@ -143,12 +147,13 @@ describe('taskCard', () => {
     expect(left(0, 140)).toBe('0 of 140 left');
     // Points and a streak that are not known are dashes too.
     const markup = draw(blueDragons((view) => Object.assign(view, { points: null, streak: null })));
-    expect(facts(markup).slice(-2)).toEqual([['Points', DASH], ['Task streak', DASH]]);
+    expect(facts(markup).slice(-2)).toEqual([['Points', DASH], ['Streak', DASH]]);
     expect(markup).not.toMatch(/>0</);
 
-    // Unlocks that are not known (RuneLite's settings hold none) are not "none".
+    // Unlocks that are not known (RuneLite's settings hold none) are said to be not known, never
+    // 0 or "none"; an account known to have none has no line for them.
     expect(unlocksOf(draw(viewOf('runelite')))).toBe('not known');
-    expect(unlocksOf(draw(blueDragons((view) => { view.unlocks = []; })))).toBe('none');
+    expect(draw(blueDragons((view) => { view.unlocks = []; }))).not.toContain('task-unlocks');
   });
 
   it('taskCard: a task without a tier has no line for it and no "Open setup"', () => {
@@ -176,9 +181,9 @@ describe('taskCard', () => {
     const runelite = draw(viewOf('runelite'));
 
     expect(count(runelite, LAG)).toBe(1);
-    expect(runelite).toContain('<span class="chip-source">RuneLite</span>');
+    expect(toString(taskCard(viewOf('runelite'), LATER))).toContain('<span class="chip-source">RuneLite</span>');
     // RuneLite's settings name no master and no location.
-    expect(facts(runelite)).toEqual([['Points', '1,250'], ['Task streak', '64']]);
+    expect(facts(runelite)).toEqual([['Points', '1,250'], ['Streak', '64']]);
     expect(draw(viewOf('blueDragons'))).not.toContain(LAG);
     // A boss task without its boss carries it too where it can lag.
     const unnamed = viewOf('bossUnnamed');
@@ -207,22 +212,48 @@ describe('taskCard', () => {
 
   it('measures the age of the section against the time it is given', () => {
     const view = viewOf('noTask');
-    expect(toString(taskCard(view, NOW + 2 * HOUR))).toContain('<span class="chip-age">5 h ago</span>');
+    expect(toString(taskCard(view, NOW + 2 * HOUR))).not.toContain('chip-age');
+    expect(toString(taskCard(view, NOW + DAY + 2 * HOUR))).toContain('<span class="chip-age">1 d ago</span>');
   });
 });
 
 describe('taskCard: the way to the wiki', () => {
-  it('stands among the actions of the card, after "Open setup", and only where it is asked for', () => {
+  it('is a small Wiki button at the head of the card, as on the page of a boss, only where it is asked for', () => {
     const view = slayerSample('blueDragons').slayer;
     const link = { label: 'Blue dragons', url: 'https://oldschool.runescape.wiki/w/Slayer_task/Blue_dragons' };
+    const wiki = `<button type="button" class="btn btn-sm" data-action="open-external" data-url="${link.url}" title="Blue dragons on the wiki">Wiki</button>`;
 
     const both = toString(taskCard(view, NOW, { setupButton: true, wiki: link }));
-    expect(both).toContain('<div class="task-actions"><button type="button" class="btn btn-primary" data-action="open-slayer">Open setup</button>'
-      + `<button type="button" class="btn btn-sm" data-action="open-external" data-url="${link.url}">Open Blue dragons on the wiki</button></div>`);
-    expect(toString(taskCard(view, NOW, { wiki: link }))).toContain('<div class="task-actions"><button type="button" class="btn btn-sm" data-action="open-external"');
+    expect(both).toContain(`<div class="card-header"><div class="card-title">Slayer task</div><div class="task-card-end">${wiki}</div></div>`);
+    expect(both).toContain('<div class="task-actions"><button type="button" class="btn btn-primary" data-action="open-slayer">Open setup</button></div>');
     expect(toString(taskCard(view, NOW))).not.toContain('open-external');
     // A task without a tier has no link either: it has no page the app could name.
     expect(toString(taskCard(slayerSample('noTier').slayer, NOW, { wiki: link }))).not.toContain('open-external');
   });
 });
 
+describe('taskStrip', () => {
+  const strip = (view) => toString(taskStrip(view, NOW));
+
+  it('is the task in one line: name, what is left, location and master, and "Open setup"', () => {
+    const markup = strip(blueDragons());
+
+    expect(markup).toMatch(/^<section class="card task-strip" aria-label="Slayer task"><span class="task-strip-label">Slayer task<\/span>/);
+    expect(markup).toContain('<span class="task-name">Blue dragons</span><span class="task-left">87 of 140 left</span>');
+    expect(facts(markup)).toEqual([['Location', 'Taverley Dungeon'], ['Master', 'Konar quo Maten']]);
+    expect(count(markup, OPEN_SETUP.replace('btn btn-primary', 'btn btn-primary btn-sm'))).toBe(1);
+    // Points, the streak and the unlocks stay on the Slayer view.
+    expect(markup).not.toMatch(/Points|Streak|Unlocks/);
+    expect(markup).not.toContain('class="chip');
+    expect(toString(taskStrip(blueDragons(), LATER))).toContain('chip-old');
+  });
+
+  it('says the other states in a word, and offers a setup only for a task that has one', () => {
+    expect(strip(viewOf('noTask'))).toContain('<span class="task-name">No current task</span>');
+    expect(strip(viewOf('notSynced'))).toContain(`<span class="task-strip-note">${NOT_SYNCED}</span>`);
+    expect(strip(viewOf('bossUnnamed'))).toContain('<span class="task-name">Boss task; the boss is not known yet</span>');
+    for (const kind of ['noTask', 'notSynced', 'bossUnnamed', 'noTier']) expect(strip(viewOf(kind)), kind).not.toContain('open-slayer');
+    for (const view of [null, 'task', { ...viewOf('noTask'), state: 'other' }]) expect(strip(view)).toBe('');
+    expect(strip(slayerSample('hostile').slayer)).not.toContain(HOSTILE);
+  });
+});

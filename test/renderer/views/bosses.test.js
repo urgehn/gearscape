@@ -372,7 +372,7 @@ describe('bosses view', () => {
       expect(again.setup.get.mock.calls).toEqual([['boss:vorkath', null, { onTask: false }]]);
       expect(other.open).toBe('vorkath');
       expect(other.filter).toEqual({ state: 'ready' });
-      expect(panelState(other)).toEqual({ now: undefined, expanded: undefined, inventoryTab: undefined, onTask: false, details: false });
+      expect(panelState(other)).toEqual({ now: undefined, expanded: undefined, inventoryTab: undefined, onTask: false, details: false, folds: {}, bring: true });
 
       // The same account, with the switch of that boss on: the navigation starts the boss afresh.
       const same = merged({ accountId: 'a1', onTask: { vorkath: true } }, 'a1', 'vorkath');
@@ -393,7 +393,9 @@ describe('bosses view', () => {
     const state = { now: NOW, accountId: 'a1', open: 'zulrah', onTask: { vorkath: true }, expanded: { head: true }, inventoryTab: 2, filter: { state: 'ready' } };
 
     // Exactly the panel's own fields: the map of switches is not handed on.
-    expect(panelState(state)).toStrictEqual({ now: NOW, expanded: { head: true }, inventoryTab: 2, onTask: false, details: false });
+    expect(panelState(state)).toStrictEqual({ now: NOW, expanded: { head: true }, inventoryTab: 2, onTask: false, details: false, folds: {}, bring: true });
+    // The folds that are open are the ones the state shares with every view.
+    expect(panelState({ ...state, shared: { folds: { why: true, key: false, nothing: true } } }).folds).toEqual({ why: true });
     // The switch "Full list" is the choice every view shares, for every boss: only `true` presses it.
     expect(panelState({ ...state, shared: { setupDetails: true } }).details).toBe(true);
     expect(panelState({ ...state, shared: { setupDetails: 'yes' } }).details).toBe(false);
@@ -446,7 +448,7 @@ describe('bosses view', () => {
 
     expect(markup).toContain(
       '<div class="note-box">Some wiki data is not downloaded yet: Wiki gear tables, Boss requirements. Rows may be incomplete. ' +
-        'Check the connection, then use Refresh data under Settings.</div>',
+        'Check the connection, then use Update wiki data under Settings.</div>',
     );
     expect(render({ list: bossList(), setup: null })).not.toContain('not downloaded yet');
   });
@@ -1330,7 +1332,7 @@ describe('bosses view', () => {
       const markup = render({ list, setup: withoutSetup('vorkath', 'Vorkath', missing) }, { open: 'vorkath' });
 
       expect(markup).not.toContain(NO_GEAR_TABLE);
-      expect(markup).toContain(`${NO_SETUP_DATA} Check the connection, then use Refresh data under Settings. Not downloaded yet: Wiki gear tables, Grand Exchange prices.`);
+      expect(markup).toContain(`${NO_SETUP_DATA} Check the connection, then use Update wiki data under Settings. Not downloaded yet: Wiki gear tables, Grand Exchange prices.`);
       expect(markup).toContain('Some wiki data is not downloaded yet: Wiki gear tables.');
     });
 

@@ -126,10 +126,10 @@ const WORN_UNKNOWN_TEXT =
   'Worn and carried items are unknown. Install the Account Data Exporter plugin in RuneLite to include them.';
 const NO_ITEM_DATA_TEXT =
   'Item data from the OSRS Wiki is not available yet, so gear cannot be listed. ' +
-  'Check the connection, then use Refresh data under Settings.';
+  'Check the connection, then use Update wiki data under Settings.';
 const NO_PRICE_DATA_TEXT =
   'Prices from the OSRS Wiki are not available yet, so no item has a price and there is no total value. ' +
-  'Check the connection, then use Refresh data under Settings.';
+  'Check the connection, then use Update wiki data under Settings.';
 
 function notices(view, known) {
   return html`${

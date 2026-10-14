@@ -1,7 +1,7 @@
-/* Slayer view and the task card, which the Dashboard shows too. The card is a .card with
-   .stat-box facts and its actions (Open setup, the way to the wiki); the choices are positions
-   of a switch in a track (.slayer-choices, theme.css); the monsters are a .data-table. Only what
-   those do not give is styled here. The setup is styled by setup.css. */
+/* Slayer view and the task card, which the Dashboard shows as one line. The card is a .card with
+   one line of facts, the row of the monsters being killed and its actions; the monsters and the
+   setups a task offers are positions of a switch in a track (.slayer-monsters, .slayer-choices,
+   theme.css). Only what those do not give is styled here. The setup is styled by setup.css. */
 
 /* === THE TASK CARD === */
 .task-head {
@@ -34,21 +34,54 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* What the tier means for the setup it opens: a quiet line, which is read and not clicked. */
 .task-tier {
-  margin-top: 4px;
-  font-size: 13px;
-  color: var(--accent-bright);
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--text-muted);
 }
 
-.task-card .stats-grid { margin-top: 14px; }
-.task-card .stat-val { font-size: 15px; overflow-wrap: anywhere; }
+/* The chip of data older than a day and the Wiki button stand at the end of the card's head. */
+.task-card-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* The facts of a task on one line: master, location, points and streak, each behind a label. */
+.task-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 22px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.task-fact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.task-fact-label {
+  font-size: var(--text-min);
+  font-weight: 600;
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
 
 .task-unlocks {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 10px;
-  margin-top: 12px;
+  gap: 4px 7px;
+  margin-top: 8px;
 }
 
 .task-unlock-list { font-size: 13px; color: var(--text-primary); overflow-wrap: anywhere; }
@@ -62,8 +95,45 @@
   margin-top: 14px;
 }
 
-/* === THE MONSTERS === */
-.slayer-monsters td { vertical-align: middle; overflow-wrap: anywhere; }
+/* === THE MONSTERS BEING KILLED ===
+   One row: its label, then the monster, or the positions of a switch where the task has more than
+   one. A monster's attributes stand quietly behind its name. */
+.slayer-killing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 12px;
+}
 
-/* The monster that was picked; its button is pressed as well, so the colour is not alone. */
-.slayer-picked td { color: var(--text-white); font-weight: 600; }
+.slayer-monster { font-size: 13px; color: var(--text-primary); }
+
+.slayer-attr {
+  margin-left: 6px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+/* === THE TASK ON THE DASHBOARD ===
+   One line: what it is, the task, what is left, the place and the master, and "Open setup" at the
+   end. It wraps where the window is narrow. */
+.task-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.task-strip .task-name { font-size: 16px; }
+.task-strip .task-fact { font-size: 13px; color: var(--text-primary); }
+.task-strip-note { flex: 1 1 320px; font-size: 12.5px; color: var(--text-secondary); }
+
+.task-strip-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}

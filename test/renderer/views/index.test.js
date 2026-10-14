@@ -30,9 +30,10 @@ import {
   testAccount,
 } from './samples.js';
 
-// The handlers renderer/index.js provides for every view. The last two belong to the banner of
-// a Slayer task change; the task card of the Dashboard names the first of them too.
-const GLOBAL_ACTIONS = ['nav', 'reload', 'refresh', 'open-external', 'open-slayer', 'dismiss-banner'];
+// The handlers renderer/index.js provides for every view. 'open-slayer' and 'dismiss-banner'
+// belong to the banner of a Slayer task change (the task of the Dashboard names the first of
+// them too); 'fold' opens and closes a fold of any view (components/fold.js).
+const GLOBAL_ACTIONS = ['nav', 'reload', 'refresh', 'open-external', 'open-slayer', 'dismiss-banner', 'fold'];
 const EVENTS = ['account-changed', 'sync-status', 'data-status'];
 
 // The bank setup of Vorkath with a second wiki inventory, so that the tabs of the panel are on
@@ -56,6 +57,8 @@ const SAMPLES = {
     dashboardData({ list: bossList({ rows: bossList().rows.filter((row) => row.state !== 'ready'), missing: ['gear-tables'], errors: 1 }) }),
     dashboardData({ account: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }) }),
     dashboardData({ slayer: null, slayerFailed: true, list: null, listFailed: true }),
+    // Slayer data older than a day, which says its age (a younger one leaves it to the Sources panel).
+    dashboardData({ slayer: { ...slayerSample('blueDragons').slayer, at: NOW - 2 * DAY } }),
   ],
   account: [
     FRESH_INSTALL().account,
@@ -92,7 +95,11 @@ const SAMPLES = {
   ],
   // Every state of the task, the tiers, a boss chosen for the task (with two inventories), a
   // monster picked, a setup that failed. Not `hostile`, for the reason given above.
-  slayer: SLAYER_KINDS.filter((kind) => kind !== 'hostile').map(slayerSample),
+  // And Slayer data older than a day, which says its age.
+  slayer: [
+    ...SLAYER_KINDS.filter((kind) => kind !== 'hostile').map(slayerSample),
+    { ...slayerSample('blueDragons'), slayer: { ...slayerSample('blueDragons').slayer, at: NOW - 2 * DAY } },
+  ],
   settings: [
     FRESH_INSTALL().settings,
     settingsData(),

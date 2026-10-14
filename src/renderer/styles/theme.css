@@ -445,6 +445,7 @@ body {
 .setup-item-slot,
 .tip-label,
 .doll-caption,
+.task-strip-label,
 .data-table th {
   font-size: var(--text-min);
   font-weight: 600;
@@ -530,7 +531,6 @@ body {
 .account-row,
 .setup-slot,
 .setup-item,
-.setup-variant,
 .rec-list,
 .req-line,
 .checklist-line {
@@ -549,23 +549,6 @@ body {
    rose under it would read as "click me", and only its buttons can be clicked. (The bank's
    own stylesheet lights the edge of an item under the pointer; that is taken back here.) */
 .gear-slot:hover { border-color: var(--line); }
-
-/* The wiki's setups of a boss are buttons, the one raised surface that is a control. Under
-   the pointer it shows a lighter edge and a deeper shadow: a layer that is always there and
-   whose opacity changes (motion.css), above its neighbours so the shadow falls on them. */
-.setup-variant::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border: 1px solid var(--line-strong);
-  border-radius: inherit;
-  box-shadow: var(--shadow-lift);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.setup-variant:hover::after { opacity: 1; }
-.setup-variant:hover { z-index: 1; }
 
 /* === BUTTONS === */
 .btn {
@@ -720,8 +703,11 @@ input[type="radio"]:disabled {
    the accent. A position that stands alone (the on-task switch) is a button with a border. */
 .setup-modes,
 .setup-tabs,
+.setup-display,
+.setup-picks,
 .boss-sort-track,
-.slayer-choices {
+.slayer-choices,
+.slayer-monsters {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -743,8 +729,11 @@ input[type="radio"]:disabled {
 
 .setup-modes > .setup-seg,
 .setup-tabs > .setup-seg,
+.setup-display > .setup-seg,
+.setup-picks > .setup-seg,
 .boss-sort-track > .setup-seg,
-.slayer-choices > .setup-seg {
+.slayer-choices > .setup-seg,
+.slayer-monsters > .setup-seg {
   padding: 5px 13px;
   border-color: transparent;
   border-radius: 6px;
@@ -755,8 +744,11 @@ input[type="radio"]:disabled {
    inside the position, where it neither leaves the track nor lies on the position beside it. */
 .setup-modes > .setup-seg:focus-visible,
 .setup-tabs > .setup-seg:focus-visible,
+.setup-display > .setup-seg:focus-visible,
+.setup-picks > .setup-seg:focus-visible,
 .boss-sort-track > .setup-seg:focus-visible,
-.slayer-choices > .setup-seg:focus-visible { outline-offset: -2px; }
+.slayer-choices > .setup-seg:focus-visible,
+.slayer-monsters > .setup-seg:focus-visible { outline-offset: -2px; }
 
 .setup-seg:hover {
   border-color: var(--line-strong);
@@ -765,8 +757,11 @@ input[type="radio"]:disabled {
 
 .setup-modes > .setup-seg:hover,
 .setup-tabs > .setup-seg:hover,
+.setup-display > .setup-seg:hover,
+.setup-picks > .setup-seg:hover,
 .boss-sort-track > .setup-seg:hover,
-.slayer-choices > .setup-seg:hover {
+.slayer-choices > .setup-seg:hover,
+.slayer-monsters > .setup-seg:hover {
   border-color: transparent;
   background: rgba(138, 154, 184, 0.09);
 }
@@ -774,8 +769,11 @@ input[type="radio"]:disabled {
 .setup-seg[aria-pressed="true"],
 .setup-modes > .setup-seg[aria-pressed="true"],
 .setup-tabs > .setup-seg[aria-pressed="true"],
+.setup-display > .setup-seg[aria-pressed="true"],
+.setup-picks > .setup-seg[aria-pressed="true"],
 .boss-sort-track > .setup-seg[aria-pressed="true"],
-.slayer-choices > .setup-seg[aria-pressed="true"] {
+.slayer-choices > .setup-seg[aria-pressed="true"],
+.slayer-monsters > .setup-seg[aria-pressed="true"] {
   border-color: var(--accent-line);
   background: linear-gradient(180deg, rgba(232, 186, 80, 0.2), rgba(200, 155, 60, 0.1));
   color: var(--accent-bright);
@@ -1106,29 +1104,9 @@ input[type="radio"]:disabled {
 }
 
 /* === SETUP === */
-.setup-variant { border-radius: var(--radius); }
-
-.setup-variant[aria-pressed="true"] {
-  border-color: var(--accent-line);
-  background: linear-gradient(180deg, rgba(232, 186, 80, 0.16), rgba(200, 155, 60, 0.05)), var(--surface-raised);
-}
-
-/* The glow of the setup that is chosen, as a layer of its own (motion.css lets it grow). */
-.setup-variant::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  box-shadow: var(--accent-glow);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.setup-variant[aria-pressed="true"]::before { opacity: 1; }
-
-.setup-variant[aria-pressed="true"] .setup-variant-label { color: var(--accent-bright); }
-.setup-variant:hover { border-color: var(--line); }
-.setup-variant[aria-pressed="true"]:hover { border-color: var(--accent-line); }
+/* The count of a setup in the picker takes the colour of its position: in the accent where the
+   setup is the one on screen. */
+.setup-pick[aria-pressed="true"] .setup-pick-cover { color: var(--accent-bright); }
 
 .setup-blockers {
   border-color: rgba(255, 128, 128, 0.3);

@@ -1,15 +1,17 @@
 // Slayer view: the active account's current Slayer task and the setup GearScape shows for it.
 // The main process sends the finished view models (a SlayerView and a SetupView); this file
 // lays them out and keeps the view state: the monster picked for the task, the slot rows that
-// are open and the inventory tab. From top to bottom: what wiki data is missing, the task card,
-// the way to the task's page on the wiki, the setups the task offers, its monsters, and the
-// setup. Every sentence about the account is a reason of the catalogue; what the view writes
+// are open and the inventory tab. From top to bottom: what wiki data is missing, the task card
+// (with the way to the task's page on the wiki and the row that says which of its monsters is
+// being killed), and the setup, whose row that picks a setup starts with the setups the task
+// offers. Every sentence about the account is a reason of the catalogue; what the view writes
 // itself are headings, labels of controls and notices about the app's own data.
 import '../styles/blocks.css';
 import '../styles/slayer.css';
 import { formatNumber } from '../../shared/format.js';
 import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { emptyState } from '../components/emptyState.js';
+import { foldOpen, openFolds, setFold } from '../components/fold.js';
 import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, wikiPageUrl } from '../components/setupPanel.js';
 import { taskCard } from '../components/taskCard.js';
 import { datasetLabel } from '../datasetLabels.js';
@@ -55,7 +57,7 @@ export function slayerNotice(view) {
     withoutSetup
       ? 'Without it GearScape cannot tell which monsters this task is for, so no setup is shown.'
       : 'Parts of this page may be incomplete.'
-  } Check the connection, then use Refresh data under Settings.</div>`;
+  } Check the connection, then use Update wiki data under Settings.</div>`;
 }
 
 // The way to the wiki, for the actions of the task card: the page of the monster picked, else
@@ -73,14 +75,15 @@ function wikiLink(task, picked) {
 }
 
 // The setups the task offers: its own, then its bosses and special monsters, the one on screen
-// pressed. Nothing for a task that offers no choice.
-function choicesCard(task) {
+// pressed: the start of the row that picks the setup (setupPanel.js). Nothing for a task that
+// offers no choice.
+function choicesOf(task) {
   const choices = listOf(task.choices).filter(isRecord);
   if (choices.length === 0) return '';
-  return html`<section class="card"><div class="card-header"><div class="card-title">${CHOICES_TITLE}</div></div><div class="slayer-choices" role="group" aria-label="${CHOICES_TITLE}">${choices.map(
+  return html`<div class="slayer-choices" role="group" aria-label="${CHOICES_TITLE}">${choices.map(
     (choice) =>
       html`<button type="button" class="setup-seg" data-action="slayer-choose" data-choice="${choice.id}" aria-pressed="${pressed(choice.activityId === task.shown)}">${choice.label}</button>`,
-  )}</div></section>`;
+  )}</div>`;
 }
 
 // "111", or a span of levels "392–732"; a dash for levels that are not known.
@@ -90,36 +93,29 @@ function levelsText(levels) {
   return low === high ? formatNumber(low) : `${formatNumber(low)}–${formatNumber(high)}`;
 }
 
-// The attributes of a monster page: a dash when they are not known, "none" for a monster that
-// is known to have none.
-function attributesText(attributes) {
-  if (!Array.isArray(attributes)) return formatNumber(null);
-  return attributes.length === 0 ? 'none' : attributes.join(', ');
-}
+// The levels of a monster page, as its control says them under the pointer: "Combat 80 · Slayer 58".
+const levelsOf = (monster) => `Combat ${levelsText(monster.combatLevels)} \u00b7 Slayer ${formatNumber(Number.isInteger(monster.slayerLevel) ? monster.slayerLevel : null)}`;
 
-// The monsters of the task, one row per monster page. Where the task has more than one, the
-// user can say which is being killed: it decides which required items count and which page the
-// wiki link opens. Nothing for a task without monster pages (a boss task, an unknown name).
-function monstersCard(task, picked) {
+// The attributes of a monster page, where it has any ("undead, demon"); nothing for a monster
+// that has none or whose attributes are not known.
+const attributesOf = (monster) => (Array.isArray(monster.attributes) && monster.attributes.length > 0 ? html`<span class="slayer-attr">${monster.attributes.join(', ')}</span>` : '');
+
+// Which monster of the task is being killed, as one row in the task card. Where the task has more
+// than one, the user can say which: it decides which required items count and which page the
+// wiki link opens; "Any" takes it back. Each names its attributes where it has any, and its
+// levels under the pointer. Nothing for a task without monster pages (a boss task, an unknown name).
+function killingRow(task, picked) {
   const monsters = listOf(task.monsters).filter(isRecord);
   if (monsters.length === 0) return '';
-  const picker = monsters.length > 1;
-  return html`<section class="card"><div class="card-header"><div class="card-title">Monsters of this task</div>${
-    picker
-      ? html`<button type="button" class="setup-seg" data-action="slayer-monster" data-monster="" aria-pressed="${pressed(picked === null)}">Any monster</button>`
-      : ''
-  }</div><div class="table-scroll"><table class="data-table slayer-monsters"><thead><tr><th>Monster</th><th class="num">Combat level</th><th class="num">Slayer level</th><th>Attributes</th>${
-    picker ? html`<th>Killing</th>` : ''
-  }</tr></thead><tbody>${monsters.map((monster) => {
-    const mine = picked !== null && monster.page === picked;
-    return html`<tr class="slayer-monster${mine ? ' slayer-picked' : ''}"><td>${monster.page}</td><td class="num">${levelsText(monster.combatLevels)}</td><td class="num">${
-      formatNumber(Number.isInteger(monster.slayerLevel) ? monster.slayerLevel : null)
-    }</td><td>${attributesText(monster.attributes)}</td>${
-      picker
-        ? html`<td><button type="button" class="setup-seg" data-action="slayer-monster" data-monster="${monster.page}" aria-pressed="${pressed(mine)}" aria-label="I am killing ${monster.page}">Pick</button></td>`
-        : ''
-    }</tr>`;
-  })}</tbody></table></div></section>`;
+  const label = html`<span class="task-fact-label">Killing</span>`;
+  if (monsters.length === 1) {
+    const [monster] = monsters;
+    return html`<div class="slayer-killing">${label}<span class="slayer-monster" title="${levelsOf(monster)}">${monster.page}${attributesOf(monster)}</span></div>`;
+  }
+  return html`<div class="slayer-killing">${label}<div class="slayer-monsters" role="group" aria-label="Monster being killed"><button type="button" class="setup-seg" data-action="slayer-monster" data-monster="" aria-pressed="${pressed(picked === null)}">Any</button>${monsters.map(
+    (monster) =>
+      html`<button type="button" class="setup-seg" data-action="slayer-monster" data-monster="${monster.page}" aria-pressed="${pressed(picked !== null && monster.page === picked)}" title="${levelsOf(monster)}">${monster.page}${attributesOf(monster)}</button>`,
+  )}</div></div>`;
 }
 
 // The SetupView on screen when it is the setup of the activity the task shows, built for the
@@ -132,21 +128,24 @@ function shownSetup(data) {
   return setup;
 }
 
-// state: the view state. → the state of the setup panel: { now, expanded, inventoryTab,
-// details }. `details`: the setup is shown as the full list of its slot rows, not as the wiki
-// draws it: the choice the state shares with the Bosses view (fullListOf of setupPanel.js), which
-// holds for every task and every boss.
-function panelState(state) {
-  return { now: state.now, expanded: state.expanded, inventoryTab: state.inventoryTab, details: fullListOf(state) };
+// state: the view state. task: the task on screen. → the state of the setup panel: { now,
+// expanded, inventoryTab, details, folds, lead }. `details`: the setup is shown as the full list
+// of its slot rows, not as the wiki draws it, and `folds` the folds that are open: choices the
+// state shares with the Bosses view (fullListOf of setupPanel.js, fold.js), which hold for every
+// task and every boss. `lead`: the setups the task offers, at the start of the row that picks one.
+function panelState(state, task) {
+  return { now: state.now, expanded: state.expanded, inventoryTab: state.inventoryTab, details: fullListOf(state), folds: openFolds(state), lead: choicesOf(task) };
 }
 
-// The setup of the task, or the line that it could not be built. The panel is drawn without
-// the switch "I am on a Slayer task for this boss": here the account's own task decides.
-function setupCard(data, state) {
+// The setup of the task, or the line that it could not be built, under the setups the task
+// offers. The panel is drawn without the switch "I am on a Slayer task for this boss": here the
+// account's own task decides.
+function setupCard(data, state, task) {
   const setup = shownSetup(data);
+  const choices = choicesOf(task);
   const content = data.setupFailed === true
-    ? html`<div class="note-box">${SETUP_FAILED}</div>`
-    : setup === null ? '' : setupPanel({ ...setup, taskSwitch: false }, panelState(state));
+    ? html`${choices === '' ? '' : html`<div class="setup-picker">${choices}</div>`}<div class="note-box">${SETUP_FAILED}</div>`
+    : setup === null ? '' : setupPanel({ ...setup, taskSwitch: false }, panelState(state, task));
   return content === '' ? '' : html`<section class="card"><div class="card-header"><div class="card-title">Setup</div></div>${content}</section>`;
 }
 
@@ -207,8 +206,8 @@ const view = {
     const picked = pickedOf(task, state);
     return html`<div class="stack">
       ${slayerNotice(slayer)}
-      ${taskCard(slayer, state.now, { wiki: task === null ? null : wikiLink(task, picked) })}
-      ${task === null ? '' : html`${choicesCard(task)}${monstersCard(task, picked)}${setupCard(data, state)}`}
+      ${taskCard(slayer, state.now, { wiki: task === null ? null : wikiLink(task, picked), after: task === null ? '' : killingRow(task, picked) })}
+      ${task === null ? '' : setupCard(data, state, task)}
     </div>`;
   },
 
@@ -233,14 +232,16 @@ const view = {
         await ctx.api.setup.choose(setup.activity.id, dataset.variant, setup.accountId);
       } finally {
         forgetSetupState(ctx.state);
+        // A setup chosen from "More setups" stands in the row now: the list has done its work.
+        if (foldOpen(ctx.state, 'setups')) setFold(ctx.state, 'setups', false);
         await ctx.reload();
       }
     },
 
-    // The switch "Full list": the setup as the full list of its slot rows, or as the wiki draws it.
-    // The choice is shared with the Bosses view, for the session (`state.shared`).
-    'setup-details'(ctx) {
-      toggleFullList(ctx.state);
+    // The switch "Panel | List": the setup as the full list of its slot rows, or as the wiki draws
+    // it. The choice is shared with the Bosses view, for the session (`state.shared`).
+    'setup-details'(ctx, dataset) {
+      toggleFullList(ctx.state, dataset?.show);
       return ctx.reload();
     },
 
@@ -288,7 +289,7 @@ const view = {
       }
     },
 
-    // "Pick" of a monster's row ("I am killing …"), or "Any monster" (an empty page) to take it back.
+    // A monster of the row "Killing", or "Any" (an empty page) to take it back.
     'slayer-monster'(ctx, dataset) {
       const task = activeTask(ctx.data?.slayer);
       if (task === null || typeof dataset.monster !== 'string') return undefined;

@@ -1,0 +1,50 @@
+/* A fold (components/fold.js): a part of a view that stays closed until it is asked for. Its
+   control is quiet, a line of muted words behind a chevron, so a closed fold reads as a way to
+   more and not as a part of the view; what it holds stands below it once it is open. */
+
+.fold {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fold-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 2px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease-out);
+}
+
+.fold-toggle:hover { color: var(--accent-bright); }
+.fold-toggle[aria-expanded="true"] { color: var(--text-primary); }
+
+/* A chevron that points right while the fold is closed, and down once it is open. */
+.fold-sign {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.fold-toggle[aria-expanded="true"] .fold-sign { transform: translateY(-2px) rotate(45deg); }
+
+.fold-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}

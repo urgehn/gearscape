@@ -307,9 +307,11 @@ describe('dashboard view', () => {
       const onSlayerView = toString(slayer.render(sample, { now: NOW }));
       const card = toString(taskCard(sample.slayer, NOW));
 
-      // One card, drawn by one function: the same words in both views. The Slayer view's ends
-      // with the way to the wiki among its actions, where the task has a page.
-      expect(onSlayerView, kind).toContain(card.replace(/<\/section>$/, ''));
+      // One card, drawn by one function: the same words in both views. The Slayer view's has the
+      // way to the wiki at its head and the monsters being killed at its foot.
+      const from = card.includes('<div class="task-head">') ? card.indexOf('<div class="task-head">') : card.indexOf('<div class="empty-state">');
+      const to = card.includes('<div class="task-facts">') ? card.indexOf('<div class="task-facts">') : card.lastIndexOf('</section>');
+      expect(onSlayerView, kind).toContain(card.slice(from, to));
       expect(onDashboard, kind).toContain(words);
       // The Dashboard's carries the way to the setup, for a task that has one, and is otherwise the same.
       const dashboardCard = toString(taskCard(sample.slayer, NOW, { setupButton: true }));

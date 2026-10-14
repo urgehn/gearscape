@@ -8,7 +8,7 @@ const WORN_NOTICE = 'Worn and carried items are unknown. Install the Account Dat
 const BANK_UNKNOWN = 'Open your bank once in RuneLite, then log out or install Account Data Exporter.';
 const NO_PRICES_NOTICE =
   'Prices from the OSRS Wiki are not available yet, so no item has a price and there is no total value. ' +
-  'Check the connection, then use Refresh data under Settings.';
+  'Check the connection, then use Update wiki data under Settings.';
 // The two headings of the sum: the first only for a sum that leaves nothing out.
 const TOTAL = 'Total value';
 const PARTIAL = 'Value of known items';

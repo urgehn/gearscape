@@ -1,9 +1,10 @@
 // Setup doll: one setup drawn the way the wiki draws a setup on its strategy pages. On the left
 // the equipment panel, with the eleven worn slots in the game's arrangement; beside it the
 // inventory, as the wiki's grid of 28 with the rune pouch under it; beside those the details of
-// a slot that was opened. Below them the wiki's example loadouts and the other inventories of
-// the page, drawn the same way. This is the panel's default presentation; its switch "Full list"
-// shows the full list of slot rows instead (setupPanel.js).
+// a slot that was opened, or how the slots are used and, behind the panel's "Key", what their
+// marks mean. Below them, folded, the wiki's example loadouts and the other inventories of the
+// page, drawn the same way. This is the panel's default presentation; its switch "List" shows
+// the full list of slot rows instead (setupPanel.js).
 //
 // Each item shows its picture and, in its corners, marks without words: found in the synced
 // bank or not (Recommended, and the wiki's examples), the rank of a lower choice that was found
@@ -26,6 +27,7 @@ import { PROVENANCE_LABELS } from '../../shared/setup/reasons.js';
 import { html } from '../html.js';
 import { STATUSES } from './inventoryGrid.js';
 import { invPanel, stackText } from './invPanel.js';
+import { fold } from './fold.js';
 import { itemIcon } from './itemIcon.js';
 import { PROVENANCE_CLASSES, quietReasonLine, reasonText } from './reasonLine.js';
 import { slotSilhouette } from './slotIcon.js';
@@ -346,10 +348,14 @@ function inventoryOf(inventories, state) {
 // The statuses the cells of an inventory show, for the legend.
 const statusesOf = (inventory) => [...listOf(inventory?.cells), ...listOf(inventory?.overflow)].map((cell) => cell?.status).filter((status) => typeof status === 'string');
 
-// What the doll's marks mean, those it shows; the marks of where a sentence comes from; and, where
-// the panel shows the doll's own slots (mode: the result's mode, null for the panel of a wiki
-// example), how they are used.
-function legendOf(marks, statuses, mode) {
+// How the doll's own slots are used, while no slot is open: a label beside the panel. Nothing
+// beside the panel of a wiki example, which names its items and cannot be opened. mode: the
+// result's mode, null for the panel of a wiki example.
+const hintOf = (mode) => (mode === null ? '' : html`<p class="doll-hint">${HINT[mode === 'recommended' ? 'recommended' : 'bank']}</p>`);
+
+// What the doll's marks mean, those it shows, and the marks of where a sentence comes from: the
+// key, which the panel's control "Key" opens. The card of an item says the same in words.
+function legendOf(marks, statuses) {
   const shown = new Set(marks);
   if (statuses.includes('owned') || statuses.includes('otherDose')) shown.add('found');
   if (statuses.includes('missing')) shown.add('missing');
@@ -366,33 +372,36 @@ function legendOf(marks, statuses, mode) {
         )}</ul>`
   }<ul class="doll-legend-sources" aria-label="Sources">${SOURCES.map(
     (source) => html`<li><span class="reason-src ${PROVENANCE_CLASSES[source]}" aria-hidden="true"></span>${PROVENANCE_LABELS[source]}</li>`,
-  )}</ul>${mode === null ? '' : html`<p class="doll-hint">${HINT[mode === 'recommended' ? 'recommended' : 'bank']}</p>`}</div>`;
+  )}</ul></div>`;
 }
 
-// The details of the slots that are open, in the order of the panel; the legend while none is.
-// Each is brought into sight when its slot was just opened (`data-reveal`, renderer/index.js):
-// a narrow window puts it below the inventory.
-function sideOf(result, state, parts, legend) {
+// The details of the slots that are open, in the order of the panel; while none is, how the
+// slots are used. The key follows either while it is open. Each set of details is brought into
+// sight when its slot was just opened (`data-reveal`, renderer/index.js): a narrow window puts it
+// below the inventory.
+function sideOf(result, state, parts, hint, legend) {
   const slots = result.slots;
   const open = [...Object.keys(DOLL_SLOTS), ...OTHER_LISTS.map(([slot]) => slot)].filter((slot) => isRecord(slots[slot]) && isOpen(state.expanded, slot));
-  if (open.length === 0) return legend;
-  return open.map((slot) => html`<section class="slot-card" data-reveal aria-label="${parts.slotLabel(slot)}">${parts.slotDetails(slot)}</section>`);
+  if (open.length === 0) return html`${hint}${legend}`;
+  return html`${open.map((slot) => html`<section class="slot-card" data-reveal aria-label="${parts.slotLabel(slot)}">${parts.slotDetails(slot)}</section>`)}${legend}`;
 }
 
 // A column of the layout. rove: its items are one stop of the Tab key (roving.js).
 const column = (className, title, content, rove = false) =>
   html`<div class="doll-col ${className}"${rove ? html` data-rove` : ''}><div class="setup-sub">${title}</div>${content}</div>`;
 
-// view: a SetupView with a result. state: { now, expanded?, inventoryTab? }, the panel's state.
+// view: a SetupView with a result. state: { now, expanded?, inventoryTab?, folds? }, the panel's
+// state; folds: { key?, examples? }, whether the key and the wiki's examples are open (fold.js).
 // parts: what setupPanel.js hands in:
 //   slotLabel(slot)     the name of a slot or a list ("Weapon", "Two-handed weapon")
 //   slotDetails(slot)   the details of a slot that is open, as markup
 //   extraLabel(extra)   the name an inventory of the page stands under
-// → markup: the equipment, the inventory and the details side by side, then the wiki's other
-// examples and inventories.
+// → markup: the equipment, the inventory and the details side by side, then, folded, the wiki's
+// other examples and inventories.
 export function setupDoll(view, state, parts) {
   const { result } = view;
   const panelState = { now: state?.now, expanded: isRecord(state?.expanded) ? state.expanded : {}, inventoryTab: state?.inventoryTab };
+  const folds = isRecord(state?.folds) ? state.folds : {};
   const slots = isRecord(result.slots) ? result.slots : {};
   const loadouts = listOf(result.loadouts).filter(isRecord);
   const inventories = listOf(result.inventories).filter(isRecord);
@@ -411,32 +420,32 @@ export function setupDoll(view, state, parts) {
   const below = equipment !== null ? loadouts : loadouts.slice(1);
   const offset = equipment !== null ? 0 : 1;
   const tab = Number.isInteger(panelState.inventoryTab) && panelState.inventoryTab >= 0 && panelState.inventoryTab < inventories.length ? panelState.inventoryTab : 0;
-  const legend = legendOf(equipment?.marks ?? [], statusesOf(inventories[tab]), hasSlots ? result.mode : null);
+  const legend = folds.key === true ? legendOf(equipment?.marks ?? [], statusesOf(inventories[tab])) : '';
+  const hint = hintOf(hasSlots ? result.mode : null);
   // Neither an equipment panel nor an inventory (a bank that is not known, and no wiki example):
-  // no layout, and no legend of marks nothing shows. What stops the setup says why, above.
+  // no layout, and no key of marks nothing shows. What stops the setup says why, above.
   const layout = main === '' && inventories.length === 0
     ? ''
     : html`<div class="doll-layout">${main}${
         inventories.length === 0 ? '' : column('doll-pack', 'Inventory', inventoryOf(inventories, panelState))
-      }<div class="doll-col doll-side">${hasSlots ? sideOf(withSlots, panelState, parts, legend) : legend}</div></div>`;
+      }<div class="doll-col doll-side">${hasSlots ? sideOf(withSlots, panelState, parts, hint, legend) : legend}</div></div>`;
 
   // The wiki's other examples and the other inventories of its page stand in one row below, side
-  // by side as far as the width allows.
-  return html`${layout}${
-    below.length + extras.length === 0
-      ? ''
-      : html`<div class="doll-below">${
-          below.length === 0
-            ? ''
-            : html`<div class="doll-more">${below.map((loadout, i) =>
-                column('doll-example', `Wiki example: ${loadout.label ?? ''}`, loadoutOf(loadout, `load${i + offset}`, parts.slotLabel), true),
-              )}</div>`
-        }${
-          extras.length === 0
-            ? ''
-            : html`<div class="doll-extras"><div class="setup-sub">${inventories.length > 0 ? 'Other inventories on this wiki page' : 'Inventories on this wiki page'}</div><div class="doll-more">${extras.map(
-                (extra, i) => html`<div class="doll-col doll-extra"><div class="setup-label">${parts.extraLabel(extra)}</div>${invPanel(extra, panelState.now, `x${i}`)}</div>`,
-              )}</div></div>`
-        }</div>`
-  }`;
+  // by side as far as the width allows, folded: they are the wiki's, not the setup on screen.
+  const reference = below.length + extras.length === 0
+    ? ''
+    : html`<div class="doll-below">${
+        below.length === 0
+          ? ''
+          : html`<div class="doll-more">${below.map((loadout, i) =>
+              column('doll-example', `Wiki example: ${loadout.label ?? ''}`, loadoutOf(loadout, `load${i + offset}`, parts.slotLabel), true),
+            )}</div>`
+      }${
+        extras.length === 0
+          ? ''
+          : html`<div class="doll-extras"><div class="setup-sub">${inventories.length > 0 ? 'Other inventories on this wiki page' : 'Inventories on this wiki page'}</div><div class="doll-more">${extras.map(
+              (extra, i) => html`<div class="doll-col doll-extra"><div class="setup-label">${parts.extraLabel(extra)}</div>${invPanel(extra, panelState.now, `x${i}`)}</div>`,
+            )}</div></div>`
+      }</div>`;
+  return html`${layout}${fold('examples', `Wiki examples (${below.length + extras.length})`, folds.examples === true, reference, 'doll-reference')}`;
 }

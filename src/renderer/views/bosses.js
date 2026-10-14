@@ -14,6 +14,7 @@ import { reason } from '../../shared/setup/reasons.js';
 import { SKILLS } from '../../shared/skills.js';
 import { bossPortrait } from '../components/bossPortrait.js';
 import { emptyState } from '../components/emptyState.js';
+import { foldOpen, openFolds, setFold } from '../components/fold.js';
 import { freshnessChip } from '../components/freshnessChip.js';
 import { compactRow, whyOf } from '../components/bossRow.js';
 import { quietReasonLine, quietReasonList, reasonLine, reasonList } from '../components/reasonLine.js';
@@ -110,10 +111,11 @@ function onTaskFor(state, key) {
 }
 
 // state: the view state. → the state of the setup panel: { now, expanded, inventoryTab, onTask,
-// details }. The view state itself is never handed to the panel: its `onTask` is a map, and a
-// map would read as "on" for every boss. `details`: the setup is shown as the full list of its
-// slot rows, not as the wiki draws it: the choice the state shares with every view that shows a
-// setup (fullListOf of setupPanel.js).
+// details, folds, bring }. The view state itself is never handed to the panel: its `onTask` is a
+// map, and a map would read as "on" for every boss. `details`: the setup is shown as the full
+// list of its slot rows, not as the wiki draws it, and `folds` the folds that are open: choices
+// the state shares with every view that shows a setup (fullListOf of setupPanel.js, fold.js).
+// `bring`: what the boss asks the player to bring is headed "Bring", as there is no task.
 export function panelState(state) {
   return {
     now: state.now,
@@ -121,6 +123,8 @@ export function panelState(state) {
     inventoryTab: state.inventoryTab,
     onTask: onTaskFor(state, state.open),
     details: fullListOf(state),
+    folds: openFolds(state),
+    bring: true,
   };
 }
 
@@ -157,7 +161,7 @@ export function listNotices(list) {
   return html`${
     missing === ''
       ? ''
-      : html`<div class="note-box">Some wiki data is not downloaded yet: ${missing}. Rows may be incomplete. Check the connection, then use Refresh data under Settings.</div>`
+      : html`<div class="note-box">Some wiki data is not downloaded yet: ${missing}. Rows may be incomplete. Check the connection, then use Update wiki data under Settings.</div>`
   }${
     errors === 0
       ? ''
@@ -503,6 +507,8 @@ const view = {
         await ctx.api.setup.choose(`boss:${open.key}`, dataset.variant, accountId);
       } finally {
         forgetSetupState(ctx.state);
+        // A setup chosen from "More setups" stands in the row now: the list has done its work.
+        if (foldOpen(ctx.state, 'setups')) setFold(ctx.state, 'setups', false);
         await ctx.reload();
       }
     },
@@ -570,11 +576,11 @@ const view = {
       ctx.focus(SEARCH_BOX);
     },
 
-    // The switch "Full list" of a setup: the full list of its slot rows, or the setup as the wiki
-    // draws it. It is how the user likes to read a setup, so it holds for every boss and every
-    // account, and in the Slayer view as well, for the session (`state.shared`).
-    'setup-details'(ctx) {
-      toggleFullList(ctx.state);
+    // The switch "Panel | List" of a setup: the full list of its slot rows, or the setup as the
+    // wiki draws it. It is how the user likes to read a setup, so it holds for every boss and
+    // every account, and in the Slayer view as well, for the session (`state.shared`).
+    'setup-details'(ctx, dataset) {
+      toggleFullList(ctx.state, dataset?.show);
       return ctx.reload();
     },
 

@@ -21,19 +21,25 @@ import {
 
 const IMAGES = 'https://oldschool.runescape.wiki/images/';
 const WIKI = 'https://oldschool.runescape.wiki/w/';
-// The actions contract 5.14 gives the panel, and the switch "Details" between the setup as the wiki
-// draws it and the full list of its slot rows. The hosting view defines them.
-const ACTIONS = ['setup-mode', 'setup-variant', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-on-task', 'open-external', 'setup-details'];
+// The actions contract 5.14 gives the panel, the switch "Panel | List" between the setup as the
+// wiki draws it and the full list of its slot rows, and the folds (fold.js). The hosting view
+// defines the first, renderer/index.js the last.
+const ACTIONS = ['setup-mode', 'setup-variant', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-on-task', 'open-external', 'setup-details', 'fold'];
 const NO_DATA =
-  'Setup data from the OSRS Wiki is not available yet. Check the connection, then use Refresh data under Settings.';
+  'Setup data from the OSRS Wiki is not available yet. Check the connection, then use Update wiki data under Settings.';
 const NO_ITEM_NAMES = 'Item names are not downloaded yet, so this inventory is shown as the wiki writes it.';
 const ON_TASK_SWITCH = 'I am on a Slayer task for this boss';
 const TO_RECOMMENDED = 'Show the wiki&#39;s recommendation';
 const CANT_USE = 'I can&#39;t use this';
 
-// The panel with its switch "Details" pressed: the full list of slot rows, which the tests of this
-// file read. The setup as the wiki draws it, the panel's default, is read by setupDoll.test.js.
-const draw = (view, state = {}) => toString(setupPanel(view, { now: NOW, details: true, ...state }));
+// The panel with its switch on "List": the full list of slot rows, which the tests of this file
+// read, with its folds open (why the setup is shown, and the setups of "More setups"). The setup
+// as the wiki draws it, the panel's default, is read by setupDoll.test.js.
+const OPEN = { why: true, setups: true };
+const draw = (view, state = {}) => toString(setupPanel(view, { now: NOW, details: true, folds: OPEN, ...state }));
+// A note stays above the slots where it warns, blocks or speaks of the required items; the
+// others are folded under "Why this setup" at the foot of the panel.
+const staysAbove = (note) => ['warn', 'block'].includes(note.severity) || note.code === 'REQUIRED_NOTE';
 const sentence = (given, now = NOW) => escapeHtml(reasonSentence(given, { now }));
 const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
 // What an attribute value says once the page has read it.
@@ -48,10 +54,13 @@ function slotRows(markup) {
 }
 const rowOf = (markup, slot) => slotRows(markup).find((row) => row.startsWith(`${slot}"`));
 
-// The buttons of the variant strip, each from behind its class to its end.
+// The setups of the row that picks one and of its list "More setups", each from behind its class
+// to its end, in the order they stand in.
 const stripButtons = (markup) =>
-  markup.split('<button type="button" class="setup-variant"').slice(1).map((button) => button.slice(0, button.indexOf('</button>')));
-const stripLabels = (markup) => stripButtons(markup).map((button) => button.match(/<span class="setup-variant-label">([^<]*)<\/span>/)[1]);
+  markup.split('<button type="button" class="setup-seg setup-pick"').slice(1).map((button) => button.slice(0, button.indexOf('</button>')));
+const stripLabels = (markup) => stripButtons(markup).map((button) => button.match(/<span class="setup-pick-label">([^<]*)<\/span>/)[1]);
+// The quiet words of a setup: under the pointer in the row, beside its name in the list.
+const wordsOf = (button) => button.match(/ title="([^"]*)"/)?.[1] ?? button.match(/<span class="setup-pick-word">([^<]*)<\/span>/)?.[1] ?? '';
 
 // The lists of Recommended mode, each from behind its opening tag on.
 const recLists = (markup) => markup.split('<section class="rec-list">').slice(1).map((list) => list.slice(0, list.indexOf('</section>')));
@@ -341,7 +350,7 @@ describe('setupPanel', () => {
     expect(pressed('noData')).toEqual([['bank', 'true', 'From my bank'], ['recommended', 'false', 'Recommended (wiki)']]);
   });
 
-  it('the variant strip marks default, special purpose, a failed requirement and wiki examples', () => {
+  it('the row that picks a setup shows each by its name and how much of it the bank fills, and says what the badges said in quiet words', () => {
     const view = setupView('bank');
     const [ranged, melee, blowpipe] = view.variants;
     melee.special = true;
@@ -354,47 +363,76 @@ describe('setupPanel', () => {
       requires: [{ text: 'Song of the Elves', status: 'unmet' }, { text: 'the Hard Desert Diary', status: 'unknown' }, { text: 'Slayer 80', status: 'met' }],
     });
     const buttons = Object.fromEntries(stripButtons(draw(view)).map((button) => [button.match(/data-variant="([^"]*)"/)[1], button]));
-    const marks = (button) => [...button.matchAll(/<span class="badge badge-[a-z]+">([^<]*)<\/span>/g)].map((match) => match[1]);
 
     expect(Object.keys(buttons)).toHaveLength(4);
-    expect(marks(buttons[ranged.id])).toEqual(['default']);
-    expect(marks(buttons[melee.id])).toEqual(['special purpose']);
+    // The style where it says more than the label, and "default", under the pointer.
+    expect(wordsOf(buttons[ranged.id])).toBe('Ranged (crossbow) · default');
+    expect(wordsOf(buttons[melee.id])).toBe('special purpose');
+    expect(wordsOf(buttons[blowpipe.id])).toContain('wiki example');
     // Only what the account is known to lack: not what is met, and not what is not known.
-    expect(marks(buttons['Vorkath/Strategies#g9'])).toEqual(['needs Song of the Elves']);
-    expect(marks(buttons[blowpipe.id])).toEqual(['wiki example']);
+    expect(buttons['Vorkath/Strategies#g9']).toContain('<span class="setup-pick-need">needs Song of the Elves</span>');
+    expect(count(buttons['Vorkath/Strategies#g9'], 'setup-pick-need')).toBe(1);
+    expect(wordsOf(buttons['Vorkath/Strategies#g9'])).toBe('');
+    // No badge is drawn: the words are quiet.
+    for (const button of Object.values(buttons)) expect(button).not.toContain('class="badge');
 
-    // A table that lists one weapon for one part of the fight is marked as a part of a setup.
+    // A table that lists one weapon for one part of the fight is a part of a setup.
     view.variants.push({ ...structuredClone(melee), id: 'Vorkath/Strategies#g8', label: 'Acid phase', style: null, special: false, partial: true, filled: 1, listed: 1 });
     const withPart = stripButtons(draw(view));
-    expect(marks(withPart.find((button) => button.includes('data-variant="Vorkath/Strategies#g8"')))).toEqual(['part of a setup']);
-    expect(withPart.filter((button) => button.includes('>part of a setup</span>'))).toHaveLength(1);
+    expect(wordsOf(withPart.find((button) => button.includes('data-variant="Vorkath/Strategies#g8"')))).toBe('part of a setup');
     view.variants.pop();
 
-    // The label, the style where it says more than the label, and the coverage where it is known.
-    expect(buttons[ranged.id]).toContain('<span class="setup-variant-label">Ranged</span><span class="setup-variant-style">Ranged (crossbow)</span>');
-    // 8 of the 11 slots the table lists are filled from its lists; head, feet and ring are fills.
+    // The label, and the coverage where it is known: 8 of the 11 slots the table lists are filled
+    // from its lists; head, feet and ring are fills.
     expect(ranged).toMatchObject({ filled: 8, listed: 11 });
-    expect(buttons[ranged.id]).toContain('<span class="setup-variant-cover">8 of 11 slots</span>');
-    expect(buttons[melee.id]).toContain('<span class="setup-variant-label">Melee</span>');
-    expect(buttons[melee.id]).not.toContain('setup-variant-style');
-    expect(buttons[blowpipe.id]).not.toContain('slots');
+    expect(buttons[ranged.id]).toContain('<span class="setup-pick-label">Ranged</span><span class="setup-pick-cover">8/11</span>');
+    expect(buttons[melee.id]).toContain('<span class="setup-pick-label">Melee</span>');
+    expect(buttons[blowpipe.id]).not.toContain('setup-pick-cover');
 
-    // The one on screen is marked, and every button names its variant.
-    expect(buttons[ranged.id]).toMatch(/^ data-action="setup-variant" data-variant="Vorkath\/Strategies#g0" aria-pressed="true">/);
-    expect(buttons[melee.id]).toMatch(/^ data-action="setup-variant" data-variant="Vorkath\/Strategies#g1" aria-pressed="false">/);
+    // The one on screen is pressed, and every button names its variant.
+    expect(buttons[ranged.id]).toMatch(/^ data-action="setup-variant" data-variant="Vorkath\/Strategies#g0" aria-pressed="true"/);
+    expect(buttons[melee.id]).toMatch(/^ data-action="setup-variant" data-variant="Vorkath\/Strategies#g1" aria-pressed="false"/);
+  });
+
+  it('offers the special-purpose tables, the parts of a setup and the wiki examples behind "More setups"', () => {
+    const view = setupViewFor('zulrah');
+    const closed = draw(view, { folds: {} });
+    const picker = closed.slice(closed.indexOf('<div class="setup-picker">'), closed.indexOf('<div class="setup-slots">'));
+
+    // Closed: the whole gear tables in the row, and the control that counts the rest.
+    expect(stripLabels(picker)).toEqual(['Magic', 'Ranged', 'Melee']);
+    expect(picker).toContain('<button type="button" class="fold-toggle setup-more-toggle" data-action="fold" data-fold="setups" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>More setups (6)</button>');
+    expect(picker).not.toContain('setup-more-list');
+    // Open: the rest in a list below the row, each with its quiet words beside its name.
+    const open = draw(view);
+    expect(open).toContain('data-fold="setups" aria-expanded="true">');
+    const list = open.slice(open.indexOf('<div class="setup-more-list" role="group" aria-label="More setups">'), open.indexOf('<div class="setup-slots">'));
+    expect(stripLabels(list)).toEqual(['Magic (Diary kill)', 'Max Magic &amp; Ranged', 'Void Mage and Ranged', 'Magic Only', 'Ranged Only', 'Melee Only']);
+    expect(list).toContain('<span class="setup-pick-word">special purpose</span>');
+
+    // A setup of the rest that is on screen stands in the row while the list is closed, pressed.
+    const chosen = setupViewFor('zulrah', { variant: 'Magic Only' });
+    const row = draw(chosen, { folds: {} });
+    expect(stripLabels(row.slice(0, row.indexOf('More setups')))).toEqual(['Magic', 'Ranged', 'Melee', 'Magic Only']);
+    expect(row).toMatch(/aria-pressed="true" title="[^"]*"><span class="setup-pick-label">Magic Only<\/span>/);
+    // A page without such setups has no control for them.
+    expect(draw(setupView('bank'), { folds: {} })).toContain('More setups (1)');
+    const plain = setupView('bank');
+    plain.variants = plain.variants.filter((variant) => variant.kind !== 'example');
+    expect(draw(plain)).not.toContain('More setups');
   });
 
   it('marks as default the variant that opens by itself, also while another one is on screen', () => {
     const buttons = stripButtons(draw(setupView('asked')));
 
     expect(buttons[0]).toContain('aria-pressed="false"');
-    expect(buttons[0]).toContain('>default</span>');
+    expect(wordsOf(buttons[0])).toContain('default');
     expect(buttons[1]).toContain('aria-pressed="true"');
-    expect(buttons[1]).not.toContain('default');
+    expect(wordsOf(buttons[1])).not.toContain('default');
   });
 
   it('shows no coverage while the bank is unknown', () => {
-    for (const button of stripButtons(draw(setupView('bankUnknown')))) expect(button).not.toContain('slots');
+    for (const button of stripButtons(draw(setupView('bankUnknown')))) expect(button).not.toContain('setup-pick-cover');
   });
 
   it('the strip follows stripOrder', () => {
@@ -406,7 +444,7 @@ describe('setupPanel', () => {
     ];
 
     expect(stripLabels(draw(view))).toEqual(expected);
-    expect(stripButtons(draw(view))[3]).toContain('>special purpose</span>');
+    expect(wordsOf(stripButtons(draw(view))[3])).toBe('special purpose');
 
     // The wiki's order turned around: the groups stay where they are, each in the new order.
     view.variants.reverse();
@@ -463,25 +501,35 @@ describe('setupPanel', () => {
     expect(draw(setupViewFor('vorkath', { choice: 'Melee' }))).toContain('You chose this setup last time.');
   });
 
-  it('the notes are shown in the order they come in', () => {
+  it('the notes are shown in the order they come in: the warnings above the slots, the rest under "Why this setup"', () => {
     const drawWith = (notes) => {
       const view = setupView('bank');
       view.result.notes = notes;
       return draw(view, { onTask: true });
     };
     // Where each note of the order of 16.6 stands in a piece of markup.
-    const places = (markup) => ALL_NOTES().map((note) => markup.indexOf(sentence(note)));
+    const places = (markup, notes) => notes.map((note) => markup.indexOf(sentence(note)));
     const ascending = (list) => list.every((value, i) => value !== -1 && (i === 0 || list[i - 1] < value));
+    const above = ALL_NOTES().filter(staysAbove);
+    const why = ALL_NOTES().filter((note) => !staysAbove(note));
+    expect(above.map((note) => note.code)).toEqual(['VARIANT_REQUIRES', 'LABEL_MISMATCH', 'CROSSCHECK_MISMATCH']);
 
     const inOrder = drawWith(ALL_NOTES());
-    expect(ascending(places(inOrder))).toBe(true);
-    // The variant reason stands before them, whatever they are.
-    expect(inOrder.indexOf('Shown first because')).toBeLessThan(places(inOrder)[0]);
+    const slots = inOrder.indexOf('<div class="setup-slots">');
+    const fold = inOrder.indexOf('<div class="fold setup-why">');
+    expect(ascending(places(inOrder, above))).toBe(true);
+    expect(ascending(places(inOrder, why))).toBe(true);
+    expect(Math.max(...places(inOrder, above))).toBeLessThan(slots);
+    expect(Math.min(...places(inOrder, why))).toBeGreaterThan(fold);
+    // The variant reason stands first under "Why this setup", whatever the notes are.
+    expect(inOrder.indexOf('Shown first because')).toBeGreaterThan(fold);
+    expect(inOrder.indexOf('Shown first because')).toBeLessThan(places(inOrder, why)[0]);
 
     // The panel sorts nothing: the same notes the other way round are shown the other way round.
     const reversed = drawWith(ALL_NOTES().reverse());
-    expect(ascending(places(reversed).reverse())).toBe(true);
-    expect(reversed.indexOf('Shown first because')).toBeLessThan(Math.min(...places(reversed)));
+    expect(ascending(places(reversed, above).reverse())).toBe(true);
+    expect(ascending(places(reversed, why).reverse())).toBe(true);
+    expect(reversed.indexOf('Shown first because')).toBeLessThan(Math.min(...places(reversed, why)));
   });
 
   it('a file-dated bank gets the catalogue sentence for it, and the panel draws no chip', () => {
@@ -549,39 +597,27 @@ describe('setupPanel', () => {
     expect(setupView('example').taskSwitch).toBe(false);
   });
 
-  it('the on-task switch appears while the account is not on task', () => {
+  it('the on-task switch appears while the account is not on task, in the line of controls after the mode', () => {
     const button = (pressed) => `<button type="button" class="setup-seg" data-action="setup-on-task" aria-pressed="${pressed}">${ON_TASK_SWITCH}</button>`;
+    const controlsOf = (markup) => markup.slice(markup.indexOf('<div class="setup-controls">'), markup.indexOf('<span class="setup-controls-end">'));
 
-    // On another task: no line about the task, and the switch at the place of one.
-    const off = draw(setupViewFor('zulrah'));
-    expect(off).toContain(button('false'));
-    expect(off).toContain('Shown first because');
-    expect(off.indexOf(button('false'))).toBeGreaterThan(off.indexOf('Shown first because'));
-    expect(off.indexOf(button('false'))).toBeLessThan(off.indexOf('Level and quest requirements'));
+    // On another task, and where the task is not known: the switch, off.
+    for (const markup of [draw(setupViewFor('zulrah')), draw(setupViewFor('zulrah', { onTask: 'unknown' }))]) {
+      expect(controlsOf(markup)).toContain(button('false'));
+      expect(controlsOf(markup).indexOf(button('false'))).toBeGreaterThan(controlsOf(markup).indexOf('data-mode="recommended"'));
+      expect(count(markup, 'setup-on-task')).toBe(1);
+    }
+    // The line that says the task is not known is a warning: it stays above the slots.
+    const unknown = draw(setupViewFor('zulrah', { onTask: 'unknown' }), { folds: {} });
+    expect(unknown).toContain('Your Slayer task is not known, so task-only items are left out.');
 
-    // Task not known: the switch stands next to the line that says so.
-    const unknown = draw(setupViewFor('zulrah', { onTask: 'unknown' }));
-    const line = 'Your Slayer task is not known, so task-only items are left out.';
-    expect(unknown.indexOf(button('false'))).toBeGreaterThan(unknown.indexOf(line));
-    expect(unknown.indexOf(button('false'))).toBeLessThan(unknown.indexOf('Level and quest requirements'));
-
-    // Switched on: it stays, pressed, next to the line that says what it did.
+    // Switched on: it stays, pressed, and the line that says what it did is under "Why this setup".
     const on = draw(setupViewFor('zulrah', { onTask: true }), { onTask: true });
-    expect(on.indexOf(button('true'))).toBeGreaterThan(on.indexOf('You are on a Zulrah task, so task-only items are included.'));
-    expect(on.indexOf(button('true'))).toBeLessThan(on.indexOf('Level and quest requirements'));
+    expect(controlsOf(on)).toContain(button('true'));
+    expect(on.indexOf('You are on a Zulrah task, so task-only items are included.')).toBeGreaterThan(on.indexOf('<div class="fold setup-why">'));
 
     // On a task of its own the account needs no switch.
     expect(draw(setupViewFor('zulrah', { onTask: true }))).not.toContain('setup-on-task');
-    expect(count(off, 'setup-on-task')).toBe(1);
-  });
-
-  it('puts the switch behind what the setup needs when no line speaks of the task', () => {
-    const view = setupViewFor('zulrah');
-    view.result.notes.unshift(reason('VARIANT_REQUIRES', { requirement: 'Song of the Elves', status: 'unmet' }));
-    const markup = draw(view);
-
-    expect(markup.indexOf('setup-on-task')).toBeGreaterThan(markup.indexOf('This setup needs Song of the Elves'));
-    expect(markup.indexOf('setup-on-task')).toBeLessThan(markup.indexOf('Level and quest requirements'));
   });
 
   it.each([[{ vorkath: true }], ['true'], [1], [[]], [false], [undefined]])('the on-task switch is pressed only for state.onTask === true: %j', (onTask) => {
@@ -600,9 +636,10 @@ describe('setupPanel', () => {
     expect(markup).toContain(line);
     expect(attributes(markup, 'data-url')).toEqual([`${WIKI}Vorkath/Strategies`]);
     expect(isAllowedExternal(`${WIKI}Vorkath/Strategies`)).toBe(true);
-    // It is the last of the lines above the slots.
+    // It is the last line of "Why this setup", at the foot of the panel.
     expect(markup.indexOf(line)).toBeGreaterThan(markup.indexOf('Bank data: Account Data Exporter, 3 h old.'));
-    expect(markup.indexOf(line)).toBeLessThan(markup.indexOf('<div class="setup-slots">'));
+    expect(markup.indexOf(line)).toBeGreaterThan(markup.indexOf('<div class="setup-slots">'));
+    expect(draw(setupView('bank'), { folds: {} })).not.toContain('From the wiki page');
 
     // A title with an apostrophe: the address the page reads from the attribute is the wiki's.
     const [kril] = attributes(draw(setupViewFor('kril-tsutsaroth')), 'data-url');
@@ -734,7 +771,8 @@ describe('setupPanel', () => {
     // No gear table of Zulrah has an inventory; the page packs five, each with an example loadout.
     const view = setupViewFor('zulrah', { mode });
     const markup = draw(view);
-    const others = blockOf(markup, 'Inventories on this wiki page');
+    // The block, to the fold at the foot of the panel.
+    const others = blockOf(markup, 'Inventories on this wiki page').split('<div class="fold setup-why">')[0];
 
     expect(view.result.inventories).toEqual([]);
     expect(blockOf(markup, 'Inventory')).toBeNull();
@@ -796,7 +834,7 @@ describe('setupPanel', () => {
 
     // A wiki note, a variant label, a wiki name, a cell that matches no item, the page title.
     expect(markup).toContain(`Wiki note: ${HOSTILE_ESCAPED}`);
-    expect(markup).toContain(`<span class="setup-variant-label">${HOSTILE_ESCAPED}</span>`);
+    expect(markup).toContain(`<span class="setup-pick-label">${HOSTILE_ESCAPED}</span>`);
     expect(markup).toContain(`${HOSTILE_ESCAPED}: not found in your synced bank.`);
     expect(markup).toContain(`<span class="inv-text">${HOSTILE_ESCAPED}</span>`);
     expect(markup).toContain(`From the wiki page ${HOSTILE_ESCAPED}, tab Ranged`);
@@ -853,7 +891,8 @@ describe('setupPanel', () => {
         if (action === 'setup-mode') expect(tag).toMatch(/data-mode="(?:bank|recommended)"/);
         if (action === 'setup-variant') expect(tag).toMatch(/data-variant="[^"]+"/);
         if (action === 'setup-toggle') expect(tag).toMatch(/data-slot="[a-zA-Z]+"/);
-        if (action === 'setup-details') expect(tag).toMatch(/aria-pressed="(?:true|false)"/);
+        if (action === 'setup-details') expect(tag).toMatch(/data-show="(?:panel|list)" aria-pressed="(?:true|false)"/);
+        if (action === 'fold') expect(tag).toMatch(/data-fold="(?:why|setups|key|examples)" aria-expanded="(?:true|false)"/);
         if (action === 'setup-unusable') expect(tag).toMatch(/data-item="\d+"/);
         if (action === 'setup-inventory') expect(tag).toMatch(/data-index="\d+"/);
         if (action === 'open-external') expect(isAllowedExternal(unescaped(tag.match(/data-url="([^"]*)"/)[1]))).toBe(true);
@@ -1077,15 +1116,15 @@ describe('setupPanel (Slayer)', () => {
   const requiredLines = (markup) => (blockOf(markup, REQUIRED) ?? '').split('<li class="req-line').slice(1).map((line) => line.slice(0, line.indexOf('</li>')));
   const checklistOf = (markup) => blockOf(markup, 'Inventory');
 
-  it('setupPanel: a general Slayer table carries the badge "wiki general"', () => {
+  it('setupPanel: a general Slayer table carries the words "wiki general"', () => {
     const view = slayerSetupViewFor('Blue Dragons');
     const markup = draw(view);
-    const badge = '<span class="badge badge-blue">wiki general</span>';
+    const badge = 'wiki general';
 
-    // The five tables of "Slayer training", each marked.
+    // The five tables of "Slayer training", each marked with the quiet words.
     expect(view.variants.filter((variant) => variant.source === 'wikiGeneric')).toHaveLength(5);
     const buttons = stripButtons(markup);
-    expect(buttons.filter((button) => button.includes(badge))).toHaveLength(5);
+    expect(buttons.filter((button) => wordsOf(button).includes(badge))).toHaveLength(5);
     expect(count(markup, badge)).toBe(5);
     // A table the wiki wrote for the task, an example loadout and a boss's table carry none.
     const caveHorrors = slayerSetupViewFor('Cave Horrors');

@@ -1,8 +1,11 @@
-// Task card: the account's current Slayer task, as the main process sends it in a SlayerView,
-// for the Slayer view and the Dashboard. It shows the four states of amendment 11.7 (no Slayer
-// data, no task, a boss task whose boss is not known yet, a task) and of a task what the
-// account holds of it: its name, what is left of it, the master, the location, the tier in
-// words, points, streak and the unlocks, with where the Slayer data came from and how old it is.
+// Task card: the account's current Slayer task, as the main process sends it in a SlayerView. The
+// Slayer view shows it as a card (taskCard), the Dashboard as one line (taskStrip). Both know the
+// four states of amendment 11.7 (no Slayer data, no task, a boss task whose boss is not known
+// yet, a task). The card shows of a task its name, what is left of it, the tier in words, one line
+// of facts (master, location, points, streak), the unlocks where the account has some, and the
+// way to the wiki; the line shows the name, what is left, the location and the master, and the way
+// to the setup. Where the Slayer data came from is said by a chip only where it is older than a
+// day: the Sources panel of the top bar lists it always.
 //
 // A task name, a master, a location and an unlock come from a file on the user's disk: they
 // are data, and go through the html tag like any other value.
@@ -13,12 +16,12 @@ import { reason } from '../../shared/setup/reasons.js';
 import { html } from '../html.js';
 import { bossIconImg, bossIconOf } from './bossIcon.js';
 import { emptyState } from './emptyState.js';
-import { freshnessChip } from './freshnessChip.js';
+import { staleChip } from './freshnessChip.js';
 import { reasonLine } from './reasonLine.js';
 
 // What the tier of a task means for the setup it opens on. The words describe the tier and the
-// setup the task opens with, not the one the user chose since: a choice is pressed in the row of
-// choices under the card.
+// setup the task opens with, not the one the user chose since: a choice is pressed in the row
+// that picks the setup.
 export const TIER_LABELS = Object.freeze({
   T1: 'Task setup from the wiki',
   T2: 'General setup; boss or monster setups can be chosen',
@@ -59,22 +62,23 @@ function unlockWords(key) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-const statBox = (label, value) => html`<div class="stat-box"><div class="stat-label">${label}</div><div class="stat-val">${value}</div></div>`;
+// One fact of the line: a muted label and its value.
+const fact = (label, value) => html`<span class="task-fact"><span class="task-fact-label">${label}</span>${value}</span>`;
 
 // Master and location where they are known (a task from RuneLite's settings names neither),
-// then points and streak, which are shown with a dash when they are not known.
+// then points and streak, which are shown with a dash when they are not known: one line.
 function facts(view, task) {
-  return html`<div class="stats-grid">${isText(task?.master) ? statBox('Master', task.master) : ''}${
-    isText(task?.location) ? statBox('Location', task.location) : ''
-  }${statBox('Points', countText(view.points))}${statBox('Task streak', countText(view.streak))}</div>`;
+  return html`<div class="task-facts">${isText(task?.master) ? fact('Master', task.master) : ''}${
+    isText(task?.location) ? fact('Location', task.location) : ''
+  }${fact('Points', countText(view.points))}${fact('Streak', countText(view.streak))}</div>`;
 }
 
-// The unlocks the account has bought. The settings of RuneLite do not hold them: not known
-// is said as such, and is not "none".
+// The unlocks the account has bought, where it has some. The settings of RuneLite do not hold
+// them: not known is said as such, and is neither "none" nor nothing.
 function unlocks(view) {
-  const known = Array.isArray(view.unlocks);
-  const text = !known ? 'not known' : view.unlocks.length === 0 ? 'none' : view.unlocks.map(unlockWords).join(', ');
-  return html`<div class="task-unlocks"><span class="stat-label">Unlocks</span><span class="task-unlock-list">${text}</span></div>`;
+  if (Array.isArray(view.unlocks) && view.unlocks.length === 0) return '';
+  const text = Array.isArray(view.unlocks) ? view.unlocks.map(unlockWords).join(', ') : 'not known';
+  return html`<div class="task-unlocks"><span class="task-fact-label">Unlocks</span><span class="task-unlock-list">${text}</span></div>`;
 }
 
 // The tier of a task in words: OWN_TABLE_LABEL where it opens on another activity than its own
@@ -96,8 +100,8 @@ function bossMark(task) {
   return icon === null ? '' : html`<span class="task-boss-icon" aria-hidden="true">${bossIconImg(icon)}</span>`;
 }
 
-// A task, or a boss task whose boss is not known yet: its name, what is left, the tier in
-// words where it has one, the facts, the unlocks, and the sentence about the delay of RuneLite's
+// A task, or a boss task whose boss is not known yet: its name, what is left, the tier in words
+// where it has one, the facts, the unlocks, and the sentence about the delay of RuneLite's
 // settings where the task came from them.
 function taskBody(view, task, name, now) {
   const tier = tierText(task);
@@ -106,12 +110,21 @@ function taskBody(view, task, name, now) {
   }${facts(view, task)}${unlocks(view)}${task.canLag === true ? reasonLine(reason('SLAYER_LAG'), now) : ''}`;
 }
 
+// Whether the view holds a task that has a setup: one the account has, with an activity.
+const withSetupOf = (view, task) => view.state === 'task' && isText(task?.activityId);
+
+// The chip of the Slayer data: only where it is older than a day.
+const chipOf = (view, now) => (view.state !== 'noSection' && (isText(view.source) || Number.isFinite(view.at)) ? staleChip({ source: view.source, at: view.at }, now) : '');
+
 // view: a SlayerView. now: epoch milliseconds, which the age of the Slayer data is measured
-// against. setupButton: end a task that has a setup with the button "Open setup" (the global
-// action 'open-slayer'). wiki: { label, url } of the page the task's wiki button opens, for a
-// task that has a setup; url is one wikiPageUrl() gave. → markup; nothing for a view that is
-// none, or in a state it does not know.
-export function taskCard(view, now, { setupButton = false, wiki = null } = {}) {
+// against. Options:
+//   setupButton  end a task that has a setup with the button "Open setup" (the global action
+//                'open-slayer')
+//   wiki         { label, url } of the page the task's Wiki button opens, for a task that has a
+//                setup; url is one wikiPageUrl() gave
+//   after        markup at the foot of the card, before its actions (the monsters of the task)
+// → markup; nothing for a view that is none, or in a state it does not know.
+export function taskCard(view, now, { setupButton = false, wiki = null, after = '' } = {}) {
   if (!isRecord(view)) return '';
   const task = isRecord(view.task) ? view.task : null;
   let body;
@@ -121,16 +134,35 @@ export function taskCard(view, now, { setupButton = false, wiki = null } = {}) {
   else if (view.state === 'task' && task !== null) body = taskBody(view, task, task.name ?? '', now);
   else return '';
 
-  const synced = view.state !== 'noSection' && (isText(view.source) || Number.isFinite(view.at));
-  const withSetup = view.state === 'task' && isText(task?.activityId);
+  const withSetup = withSetupOf(view, task);
   const setup = setupButton === true && withSetup
-    ? html`<button type="button" class="btn btn-primary" data-action="open-slayer">${OPEN_SETUP}</button>`
+    ? html`<div class="task-actions"><button type="button" class="btn btn-primary" data-action="open-slayer">${OPEN_SETUP}</button></div>`
     : '';
+  // The way to the wiki stands at the head of the card, as the Wiki button of a boss does.
   const page = withSetup && isRecord(wiki) && isText(wiki.url) && isText(wiki.label)
-    ? html`<button type="button" class="btn btn-sm" data-action="open-external" data-url="${wiki.url}">Open ${wiki.label} on the wiki</button>`
+    ? html`<button type="button" class="btn btn-sm" data-action="open-external" data-url="${wiki.url}" title="${wiki.label} on the wiki">Wiki</button>`
     : '';
-  const button = setup === '' && page === '' ? '' : html`<div class="task-actions">${setup}${page}</div>`;
+  const chip = chipOf(view, now);
   return html`<section class="card task-card"><div class="card-header"><div class="card-title">${TITLE}</div>${
-    synced ? freshnessChip({ source: view.source, at: view.at }, now) : ''
-  }</div>${body}${button}</section>`;
+    chip === '' && page === '' ? '' : html`<div class="task-card-end">${chip}${page}</div>`
+  }</div>${body}${after}${setup}</section>`;
+}
+
+// view: a SlayerView. now: epoch milliseconds. → the task as one line, for the Dashboard: its
+// name (with the icon of a boss task), what is left, the location and the master, and "Open
+// setup" for a task that has a setup. Points, the streak and the unlocks stay on the Slayer view.
+// Nothing for a view that is none, or in a state it does not know.
+export function taskStrip(view, now) {
+  if (!isRecord(view)) return '';
+  const task = isRecord(view.task) ? view.task : null;
+  let line;
+  if (view.state === 'noSection') line = html`<span class="task-name">${NOT_SYNCED_TITLE}</span><span class="task-strip-note">${NOT_SYNCED_TEXT}</span>`;
+  else if (view.state === 'noTask') line = html`<span class="task-name">${NO_TASK}</span>`;
+  else if ((view.state === 'bossUnnamed' || view.state === 'task') && task !== null) {
+    line = html`${bossMark(task)}<span class="task-name">${view.state === 'task' ? task.name ?? '' : BOSS_UNNAMED}</span><span class="task-left">${leftText(task.amount, task.initialAmount)}</span>${
+      isText(task.location) ? fact('Location', task.location) : ''
+    }${isText(task.master) ? fact('Master', task.master) : ''}`;
+  } else return '';
+  const setup = withSetupOf(view, task) ? html`<button type="button" class="btn btn-primary btn-sm" data-action="open-slayer">${OPEN_SETUP}</button>` : '';
+  return html`<section class="card task-strip" aria-label="${TITLE}"><span class="task-strip-label">${TITLE}</span>${line}<span class="task-strip-end">${chipOf(view, now)}${setup}</span></section>`;
 }
