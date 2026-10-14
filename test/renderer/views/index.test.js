@@ -211,6 +211,12 @@ describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) =
     for (const event of view.reloadOn ?? []) expect(EVENTS).toContain(event);
     // What a smoke run does in the view once it is on screen. A view may have none.
     if (view.smoke !== undefined) expect(view.smoke).toBeTypeOf('function');
+    // What its entry of the navigation merges into its state to show its root; a view without a
+    // part of its own to open has none.
+    if (view.home !== undefined) {
+      expect(view.home).toBeTypeOf('function');
+      expect(Object.getPrototypeOf(view.home())).toBe(Object.prototype);
+    }
   });
 
   it('does not take the name of a global action for an action of its own', () => {

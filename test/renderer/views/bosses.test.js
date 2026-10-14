@@ -1248,6 +1248,14 @@ describe('bosses view', () => {
       expect(bosses.crumb({ list, setup: null }, { open: 'vorkath' })).toEqual({ label: 'Vorkath', back: 'close-boss' });
       expect(bosses.crumb({ list, setup: null }, {})).toBeNull();
       expect(bosses.crumb({ list: null, setup: null }, { open: 'vorkath' })).toBeNull();
+      // The entry of the navigation leads to the list, also while a boss is open (its root,
+      // which renderer/index.js merges into the state): nothing of the boss is kept, and the
+      // search, the filters and the rows that are open stay.
+      const state = { open: 'vorkath', expanded: { weapon: true }, inventoryTab: 1, query: 'vork', filter: { state: 'ready' }, more: { vorkath: true } };
+      Object.assign(state, bosses.home());
+      expect(state).toMatchObject({ open: undefined, expanded: undefined, inventoryTab: undefined, query: 'vork', filter: { state: 'ready' }, more: { vorkath: true } });
+      expect(render({ list, setup: null }, state)).toContain('<div class="boss-list" id="boss-list">');
+      expect(bosses.crumb({ list, setup: null }, state)).toBeNull();
       expect(head).toContain('<h2 class="boss-title">Vorkath</h2><span class="badge badge-red">Locked</span><span class="boss-tags"><span class="badge badge-blue">Elite</span></span>');
       // The portrait stands before the name, larger than in the list; the name is what is read.
       expect(head).toContain(

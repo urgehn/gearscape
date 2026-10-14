@@ -288,8 +288,8 @@ button, input, select { font: inherit; }
   color: var(--text-white);
 }
 
-/* The way back from a part of a view (a boss) to the view: its title, quiet, then the part that
-   is open. */
+/* The way back from a part of a view (a boss) to the view: its title, quiet and underlined as a
+   link is, so it reads as the way back before the pointer finds it; then the part that is open. */
 .crumb-back {
   display: inline-flex;
   align-items: center;
@@ -300,14 +300,17 @@ button, input, select { font: inherit; }
   background: none;
   color: var(--text-secondary);
   font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line-control);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
   cursor: pointer;
   transition: color var(--dur-1) var(--ease-out);
 }
 
 .crumb-back:hover {
   color: var(--accent-bright);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-color: currentColor;
 }
 
 .crumb-sep { color: var(--text-muted); }

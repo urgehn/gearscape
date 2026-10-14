@@ -502,6 +502,13 @@ const view = {
   // The rows are built from the wiki datasets, so they change when those arrive.
   reloadOn: ['data-status'],
 
+  // What an entry of the navigation merges into the state (renderer/index.js, the action 'nav'):
+  // the list, with no boss open and nothing of a boss kept. The search, the filters and the rows
+  // that are open stay as the player left them.
+  home() {
+    return { open: undefined, expanded: undefined, inventoryTab: undefined };
+  },
+
   // What the top bar says after the title of the view while a boss is open: its name, with the
   // way back to the list (frame.js, pageTitle). null while the list is on screen.
   crumb(data, state) {

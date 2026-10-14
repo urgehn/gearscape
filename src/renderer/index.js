@@ -175,6 +175,12 @@ function stateOf(view) {
   return viewStates.get(view.id);
 }
 
+// The patch that brings a view to its root (view.home), or null for a view that has none.
+function homeOf(id) {
+  const view = viewById(VIEWS, id);
+  return typeof view?.home === 'function' ? view.home() : null;
+}
+
 // patch: an object merged into the view's own state before the view loads, such as the boss
 // the Bosses view is to open (plan D23). Anything else is no patch.
 function navigate(id, patch) {
@@ -301,7 +307,10 @@ async function refreshNow() {
 // Handlers every view can use. A view's own handler of the same name wins.
 const GLOBAL = {
   actions: {
-    nav: (ctx, dataset) => ctx.navigate(dataset.view),
+    // An entry of the navigation leads to the view's root: a view that shows a part of itself (a
+    // boss the Bosses view opened) says with `home` what to merge into its state for that, so its
+    // entry, also the one of the view on screen, goes back to its list.
+    nav: (ctx, dataset) => ctx.navigate(dataset.view, homeOf(dataset.view)),
     reload: (ctx) => ctx.reload(),
     refresh: refreshNow,
     // The main process opens the URL only when its host is on the allow-list.
