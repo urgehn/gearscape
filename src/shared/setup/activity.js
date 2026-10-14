@@ -29,8 +29,9 @@ const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const altsOf = (cells) => cells.flatMap((cell) => cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts)));
 
-// Whether one of the words is a whole word of one of the texts, in any case.
-function hasWord(wordList, texts) {
+// Whether one of the words is a whole word of one of the texts, in any case. The labels of a
+// variant are read with it, here and where a task is held against them (buildSetup.js).
+export function hasWord(wordList, texts) {
   const given = listOf(wordList).filter(isText);
   if (given.length === 0) return false;
   const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${given.map(escaped).join('|')})(?![\\p{L}\\p{N}])`, 'iu');

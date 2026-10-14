@@ -469,11 +469,12 @@ export function contextFor(account, more = {}) {
 }
 
 // → SetupCall for one variant of an activity. Without options the account is on no task. No
-// boss has a kill count here, and nothing is in the Wilderness. task: the account's task as the
-// Slayer view hands it over ({ name, tier, master, location, unknownName }), monster: the
-// monster page picked there; both null where the setup is asked for without a task.
-export function callFor(anActivity, variant, { onTask = false, category = null, taskName = null, task = null, monster = null } = {}) {
-  return { activity: anActivity, variant, taskCtx: { onTask, taskName, category }, kcOf: () => null, wilderness: false, task, monster };
+// boss has a kill count here. task: the account's task as the Slayer view hands it over
+// ({ name, tier, master, location, unknownName }), monster: the monster page picked there; both
+// null where the setup is asked for without a task. wilderness: the task must be done in the
+// Wilderness, which the app says of a task that Krystilia assigned.
+export function callFor(anActivity, variant, { onTask = false, category = null, taskName = null, task = null, monster = null, wilderness = false } = {}) {
+  return { activity: anActivity, variant, taskCtx: { onTask, taskName, category }, kcOf: () => null, wilderness, task, monster };
 }
 
 // The variant of an activity that carries a label; of several with one label, the first.
@@ -625,17 +626,21 @@ export const slayerFixtureActivities = () => once('slayer fixture activities', (
 
 // → SetupCall for one variant of a Slayer activity as the Slayer view asks for it: the account
 // is on that task (onTask: false builds it for an account that is on none), with the task's
-// location and the monster picked there when given.
-export function taskCall(anActivity, variant, { onTask = true, monster = null, location = null } = {}) {
+// master, its location and the monster picked there when given. A task of Krystilia's is a
+// Wilderness task, as the app reads it (plan 5.7). unknownName: the name of a task GearScape
+// has no data for, as the account holds it; the task is then shown under that name.
+export function taskCall(anActivity, variant, { onTask = true, monster = null, location = null, master = null, unknownName = null } = {}) {
+  const name = unknownName ?? anActivity.title;
   const task = onTask === true
-    ? { name: anActivity.title, tier: anActivity.slayer?.tier ?? 'boss', master: null, location, unknownName: null }
+    ? { name, tier: anActivity.slayer?.tier ?? 'boss', master, location, unknownName }
     : null;
   return callFor(anActivity, variant, {
     onTask,
-    taskName: onTask === true ? anActivity.title : null,
+    taskName: onTask === true ? name : null,
     category: onTask === true ? anActivity.slayer?.category ?? null : null,
     task,
     monster,
+    wilderness: onTask === true && typeof master === 'string' && master.toLowerCase() === 'krystilia',
   });
 }
 

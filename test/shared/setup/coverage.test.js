@@ -278,6 +278,102 @@ describe('orderVariants', () => {
     expect(ids(orderVariants([d, a]))).toEqual(['d', 'a']);
   });
 
+  // What a Slayer task says about the order (amendment 11.6). The flags are set by
+  // summariseVariants() from the labels; here they are written by hand.
+  const GENERAL = () => [
+    summary('melee', { coverage: 0.45, weapon: { name: 'Abyssal whip', wikiRow: 3 } }),
+    summary('hallowfell', { coverage: 0.4, weapon: { name: 'Abyssal whip', wikiRow: 3 } }),
+    summary('barrage', { coverage: 0.2, weapon: { name: 'Trident of the seas', wikiRow: null } }),
+    summary('ranged', { coverage: 0.3, weapon: { name: 'Toxic blowpipe', wikiRow: 2 } }),
+    summary('wilderness', { coverage: 0.35, weapon: { name: 'Toxic blowpipe', wikiRow: 2 } }),
+  ];
+  const flagged = (summaries, id, flags) => summaries.map((entry) => (entry.id === id ? { ...entry, ...flags } : entry));
+
+  it('orderVariants: the general Wilderness table is never first off a Wilderness task', () => {
+    // Off a Wilderness task the table is avoided, however well the bank fits it.
+    const best = flagged(GENERAL(), 'wilderness', { avoid: true, coverage: 0.95, filled: 10, weapon: { name: 'Twisted bow', wikiRow: 1 } });
+
+    expect(ids(orderVariants(best))).toEqual(['melee', 'hallowfell', 'ranged', 'barrage', 'wilderness']);
+    // Also while the other tables are worn with a weapon the app had to guess, and while one
+    // of them asks for what the account does not have.
+    const guessed = best.map((entry) => (entry.avoid ? entry : { ...entry, weapon: { name: 'Rune scimitar', wikiRow: null } }));
+    expect(ids(orderVariants(guessed)).at(-1)).toBe('wilderness');
+    const locked = flagged(best, 'barrage', { requires: [{ text: 'Desert Treasure I', status: 'unmet' }] });
+    expect(ids(orderVariants(locked))).toEqual(['melee', 'hallowfell', 'ranged', 'barrage', 'wilderness']);
+    // It stands where a special-purpose table stands: behind every whole table for everyone,
+    // before a table that lists only a part of a setup.
+    const part = summary('part', { partial: true, coverage: 1, filled: 1, listed: 1 });
+    const speedrun = summary('speedrun', { special: true, coverage: 0.5 });
+    expect(ids(orderVariants([part, ...best]))).toEqual(['melee', 'hallowfell', 'ranged', 'barrage', 'wilderness', 'part']);
+    expect(ids(orderVariants([speedrun, ...best]))).toEqual(['melee', 'hallowfell', 'ranged', 'barrage', 'wilderness', 'speedrun']);
+    // Where every table is avoided, the order among them is the usual one.
+    expect(ids(orderVariants(GENERAL().map((entry) => ({ ...entry, avoid: true }))))).toEqual(['melee', 'hallowfell', 'wilderness', 'ranged', 'barrage']);
+    // With an unknown bank too: no coverage, and still not the first.
+    const unknown = best.map((entry) => ({ ...entry, coverage: null, filled: null, listed: null, weapon: null }));
+    expect(ids(orderVariants([unknown[4], ...unknown.slice(0, 4)]))).toEqual(['melee', 'hallowfell', 'barrage', 'ranged', 'wilderness']);
+    // Without the flag it is ordered like any other table.
+    expect(ids(orderVariants(GENERAL()))).toEqual(['melee', 'hallowfell', 'wilderness', 'ranged', 'barrage']);
+  });
+
+  it('orderVariants: a forced table is the first of all tables', () => {
+    // Krystilia's task: the general Wilderness table, whatever the bank fills of it.
+    const empty = flagged(GENERAL(), 'wilderness', { forced: true, preferred: true, coverage: 0, filled: 0, weapon: null });
+
+    expect(ids(orderVariants(empty))).toEqual(['wilderness', 'melee', 'hallowfell', 'ranged', 'barrage']);
+    // Before a whole table for everyone also when it is itself a part, special or not met.
+    const worst = flagged(empty, 'wilderness', { partial: true, special: true, requires: [{ text: 'x', status: 'unmet' }] });
+    expect(ids(orderVariants(worst))[0]).toBe('wilderness');
+    // The examples still follow every table.
+    const example = { id: 'example', kind: 'example', special: false, partial: false, requires: [], coverage: null, filled: null, listed: null, weapon: null, forced: true };
+    expect(ids(orderVariants([example, ...empty]))).toEqual(['wilderness', 'melee', 'hallowfell', 'ranged', 'barrage', 'example']);
+    // A preferred table does not go before the forced one.
+    const both = flagged(empty, 'ranged', { preferred: true });
+    expect(ids(orderVariants(both))[0]).toBe('wilderness');
+  });
+
+  it('orderVariants: a table named after the location leads when it is within a tenth of the best', () => {
+    expect(coverage.PREFER_WITHIN).toBe(0.1);
+    // A task in the Catacombs of Kourend: "Melee (Catacombs)" against "Melee".
+    const melee = summary('melee', { coverage: 0.58 });
+    const catacombs = (score) => summary('catacombs', { coverage: score, preferred: true });
+
+    expect(ids(orderVariants([melee, catacombs(0.5)]))).toEqual(['catacombs', 'melee']);
+    expect(ids(orderVariants([melee, catacombs(0.47)]))).toEqual(['melee', 'catacombs']);
+    // Exactly a tenth below is within it, whatever a float makes of the difference.
+    expect(ids(orderVariants([summary('melee', { coverage: 0.4 }), catacombs(0.3)]))).toEqual(['catacombs', 'melee']);
+    expect(ids(orderVariants([summary('melee', { coverage: 0.7 }), catacombs(0.6)]))).toEqual(['catacombs', 'melee']);
+    // Without the flag coverage decides, as it did.
+    expect(ids(orderVariants([melee, summary('catacombs', { coverage: 0.5 })]))).toEqual(['melee', 'catacombs']);
+    // The better table is the first already: nothing is moved.
+    expect(ids(orderVariants([melee, catacombs(0.9)]))).toEqual(['catacombs', 'melee']);
+    // Only the first place changes: the others keep their order.
+    const ranged = summary('ranged', { coverage: 0.55 });
+    expect(ids(orderVariants([melee, ranged, catacombs(0.5)]))).toEqual(['catacombs', 'melee', 'ranged']);
+    // Of two that are preferred, the better one leads.
+    const slayerCave = summary('cave', { coverage: 0.52, preferred: true });
+    expect(ids(orderVariants([melee, catacombs(0.5), slayerCave]))).toEqual(['cave', 'melee', 'catacombs']);
+  });
+
+  it('orderVariants: a preferred table leads only among tables on the same footing', () => {
+    const melee = summary('melee', { coverage: 0.5 });
+    const within = { coverage: 0.45, preferred: true };
+
+    // A part of a setup, a special-purpose table, an avoided one and one with an unmet
+    // requirement stay where they are: being named after the place does not make them whole.
+    expect(ids(orderVariants([melee, summary('part', { ...within, partial: true })]))).toEqual(['melee', 'part']);
+    expect(ids(orderVariants([melee, summary('special', { ...within, special: true })]))).toEqual(['melee', 'special']);
+    expect(ids(orderVariants([melee, summary('avoided', { ...within, avoid: true })]))).toEqual(['melee', 'avoided']);
+    expect(ids(orderVariants([melee, summary('locked', { ...within, requires: [{ text: 'x', status: 'unmet' }] })]))).toEqual(['melee', 'locked']);
+    // A table worn with a weapon the app had to guess does not pass one whose listed weapon was found.
+    expect(ids(orderVariants([melee, summary('guessed', { ...within, weapon: { name: 'Rune scimitar', wikiRow: null } })]))).toEqual(['melee', 'guessed']);
+    // Where both are guessed they stand on one footing again.
+    const fill = { name: 'Rune scimitar', wikiRow: null };
+    expect(ids(orderVariants([summary('melee', { coverage: 0.5, weapon: fill }), summary('named', { ...within, weapon: fill })]))).toEqual(['named', 'melee']);
+    // With an unknown bank no table has a coverage: the one named after the place leads.
+    const unknown = (id, fields) => summary(id, { coverage: null, filled: null, listed: null, weapon: null, ...fields });
+    expect(ids(orderVariants([unknown('melee'), unknown('ranged'), unknown('catacombs', { preferred: true })]))).toEqual(['catacombs', 'melee', 'ranged']);
+  });
+
   it('gives a new list of the same summaries', () => {
     const given = [summary('low', { coverage: 0.1 }), summary('high', { coverage: 0.9 })];
     const ordered = orderVariants(given);

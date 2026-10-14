@@ -256,6 +256,11 @@ const CATALOGUE = {
     '{chosen} gives full dragonfire protection only together with an anti-dragon shield or dragonfire shield.'],
   INV_UNRESOLVED: ['RULE', 'info', 'raw', '', 'The wiki lists \u201c{raw}\u201d. GearScape could not match it to an item.'],
   INV_GENERIC: ['RULE', 'info', '', '', "GearScape's default list. It is not from the wiki."],
+  // The lines of that list. They say what the bank holds of a class and nothing of the wiki,
+  // which names no class there. `clsText` is the noun of the class ("food", "prayer restore").
+  INV_CLASS_FOUND: ['ACCOUNT', 'info', 'chosen clsText have', '',
+    '{chosen} is the best {clsText} found in your synced bank ({have}).'],
+  INV_CLASS_NONE: ['ACCOUNT', 'warn', 'clsText', '', 'No {clsText} was found in your synced bank.'],
 
   // 9.7 Readiness reasons (boss list)
   REQ_MET: ['ACCOUNT', 'info', 'text', '', 'Met: {text}.'],
@@ -323,6 +328,7 @@ const NUMBER_FORMATS = {
   BANK_AGE: { at: (at, now) => formatDuration(typeof now === 'number' ? now - at : null) },
   PAGE_STALE: { at: formatDay },
   INV_MISSING: { price: formatGp },
+  INV_CLASS_FOUND: { have: formatNumber },
   GP_GUIDE: { gp: formatGp },
   EXPERIENCE: { kc: formatNumber, pb: formatSeconds },
 };

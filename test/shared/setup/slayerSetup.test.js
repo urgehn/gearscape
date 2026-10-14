@@ -401,8 +401,10 @@ describe('slayer setup', () => {
 
     // No monster picked: nothing is locked, complete set or not.
     const open = setupOf(holding(withMore('mid', ...set)), lizardmen, 'Melee');
-    expect(open.notes[0]).toEqual(reason('REQUIRED_NOTE', { against: 'Lizardman shaman', anyOf: SHAYZIEN_NAMES, strength: 'recommended', conditional: true, all: true }));
-    expect(said([open.notes[0]])).toEqual([`If you fight Lizardman shaman: ${wanted} are recommended.`]);
+    // Behind the note that the table is the wiki's general one.
+    expect(codes(open.notes).slice(0, 2)).toEqual(['VARIANT_GENERIC', 'REQUIRED_NOTE']);
+    expect(open.notes[1]).toEqual(reason('REQUIRED_NOTE', { against: 'Lizardman shaman', anyOf: SHAYZIEN_NAMES, strength: 'recommended', conditional: true, all: true }));
+    expect(said([open.notes[1]])).toEqual([`If you fight Lizardman shaman: ${wanted} are recommended.`]);
     expect(open.blockers).toEqual([]);
     expect(codes(everyReason(open))).not.toContain('REQUIRED');
     for (const slot of Object.keys(SHAYZIEN)) expect(conditionIndex().setOf(open.slots[slot].pick.ownedId), slot).toBeNull();
@@ -505,6 +507,55 @@ describe('slayer setup', () => {
     }
     // Off task the boots are needed all the same.
     expect(setupOf(ofBank('mid'), hydra, 'Ranged', { onTask: false }).slots.feet.reason).toEqual(required(HEAT));
+  });
+
+  it("slayer setup: on Krystilia's task a Wilderness sceptre may fill the weapon slot", () => {
+    const ACCURSED_SCEPTRE = 27665;
+    const ACCURSED_SCEPTRE_UNCHARGED = 27662;
+    const CRAWS_BOW = 22550;
+    const TRIDENT_OF_THE_SEAS = 11905;
+    // Greater demons, on the general magic table. Its weapon list names no sceptre, and the
+    // bank holds nothing of it: the weapon is a fill.
+    const demons = task('Greater Demons');
+    const listed = ['weapon', 'twoHanded'].flatMap((list) => variantNamed(demons, 'Magic (Barrage)').gear.slots[list] ?? [])
+      .flatMap((cell) => cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts.map((alt) => alt.ref.wikiName))));
+    expect(listed).toEqual(['Kodai wand', 'Nightmare staff', 'Ancient sceptre', 'Dragon hunter wand', 'Master wand', 'Blue Moon spear', 'Ancient staff']);
+    const both = holding([ACCURSED_SCEPTRE, TRIDENT_OF_THE_SEAS]);
+    const magicOrder = reason('FILL_STAT', { basis: 'magicOrder' });
+
+    // From Krystilia the task is in the Wilderness, where the sceptre works: it comes first
+    // among the magic weapons, before the trident of the curated order.
+    const wilderness = setupOf(both, demons, 'Magic (Barrage)', { master: 'Krystilia' });
+    expect(wilderness.slots.weapon.pick).toMatchObject({ ownedId: ACCURSED_SCEPTRE, name: 'Accursed sceptre', wikiRow: null });
+    expect(wilderness.slots.weapon.reason).toEqual(magicOrder);
+    expect(said(wilderness.slots.weapon.details)).toEqual(['Next by the same estimate: Trident of the Seas.']);
+    expect(said(wilderness.notes)).toContain('Krystilia assigned this task, so it must be done in the Wilderness.');
+
+    // From any other master, and where the master is not known, it does not work there: the
+    // trident fills the slot, and the sceptre is passed over without a word (its row is not
+    // validated, and no sentence of it is said).
+    for (const master of ['Duradel', null]) {
+      const elsewhere = setupOf(both, demons, 'Magic (Barrage)', { master });
+      expect(elsewhere.slots.weapon.pick, String(master)).toMatchObject({ ownedId: TRIDENT_OF_THE_SEAS, wikiRow: null });
+      expect(elsewhere.slots.weapon.reason, String(master)).toEqual(magicOrder);
+      expect(elsewhere.slots.weapon.details, String(master)).toEqual([]);
+      expect(skips(elsewhere.slots.weapon), String(master)).toEqual([['Kodai wand', 'NOT_FOUND'], ['Nightmare staff', 'NOT_FOUND'], ['Ancient sceptre', 'NOT_FOUND']]);
+    }
+    // The sceptre alone: worn on Krystilia's task, and no weapon at all off it.
+    const alone = holding([ACCURSED_SCEPTRE]);
+    expect(setupOf(alone, demons, 'Magic (Barrage)', { master: 'Krystilia' }).slots.weapon.pick).toMatchObject({ ownedId: ACCURSED_SCEPTRE });
+    const empty = setupOf(alone, demons, 'Magic (Barrage)');
+    expect(empty.slots.weapon.pick).toBeNull();
+    expect(empty.slots.weapon.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
+    // An uncharged copy is worn with its warning, as any pick is.
+    const uncharged = setupOf(holding([ACCURSED_SCEPTRE_UNCHARGED]), demons, 'Magic (Barrage)', { master: 'Krystilia' });
+    expect(said(uncharged.slots.weapon.warnings)).toEqual(['Your Accursed sceptre (u) is Uncharged. Make it ready before use.']);
+    // On the wiki's own Wilderness table the bows of the same row are listed, and worn either way.
+    for (const master of ['Krystilia', 'Duradel']) {
+      const bow = setupOf(holding([CRAWS_BOW]), demons, 'Ranged (Wilderness Slayer)', { master }).slots.weapon;
+      expect(bow.pick, master).toMatchObject({ ownedId: CRAWS_BOW, wikiRow: 2 });
+      expect(bow.reason.code, master).toBe('WIKI_RANK');
+    }
   });
 
   // Every variant of every Slayer fixture activity for one bank, on task: what the summary of

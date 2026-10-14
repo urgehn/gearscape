@@ -7,11 +7,18 @@
 // Nothing at all is said of an inventory while the bank is unknown, and nothing while the item
 // index has no item pages: a slot would be called "not found" for an account that was never
 // looked at, or for a potion whose page cannot be matched to what the bank holds.
+//
+// Two lists stand next to a wiki inventory, and neither is a grid. What a Slayer task asks the
+// player to carry (requiredLines) is shown with every setup the task has. GearScape's own
+// default list (genericChecklist) is shown only where the wiki packs no inventory, under a
+// heading that says it is not the wiki's.
 
+import { sectionValue } from '../account.js';
 import { resolveName } from '../items/wikiIndex.js';
 import { midPrice } from '../prices.js';
 import { namedId, refView } from './context.js';
 import { reason } from './reasons.js';
+import { requiredFor } from './required.js';
 
 // A wiki inventory has this many slots; what the wiki writes beyond them is kept as overflow.
 const SLOTS = 28;
@@ -23,12 +30,15 @@ const DIVINE_RUNE_POUCH = 'Divine rune pouch';
 // staples, which nothing stands in for.
 const PACKED_CLASSES = ['superAntifire', 'antifire', 'antivenom', 'antipoison'];
 const STAPLE_CLASSES = ['food', 'prayerRestore'];
+// The class of potions that goes with a table written for a combat class (amendment 10.5).
+const BOOST_CLASSES = Object.freeze({ melee: 'meleeBoost', ranged: 'rangedBoost', magic: 'magicBoost' });
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const lower = (value) => (typeof value === 'string' ? value.toLowerCase() : '');
 const altsOf = (cells) => listOf(cells).flatMap((cell) => cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts)));
+const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // consumableClasses: the curated table { classes, placeholders, fallbacks, blightedPrefix }.
 // index: the wiki item index. A member of a class is one item page, or several pages that are
@@ -126,6 +136,32 @@ function placeholderText(cell, classIndex) {
 const pageOf = (ref, index) => (ref.displayId === null ? null : index.row(ref.displayId)?.page ?? null);
 const isPage = (ref, index, page) => lower(pageOf(ref, index)) === lower(page);
 
+// The item a found member of a class is shown by.
+const memberRef = (index, found) => ({ wikiName: found.page, kind: 'item', id: found.id, image: found.id === null ? null : index.imageOf(found.id) });
+
+// An item under a name of the app's own (an entry of a curated table) as a RefView: shown by
+// the display id of the item's page, as a wiki name is, else by the item itself.
+function namedRef(index, name, id) {
+  const page = index.row(id)?.page;
+  const shown = (typeof page === 'string' ? index.displayId(page) : null) ?? id;
+  return { wikiName: name, kind: 'item', id: shown, image: index.imageOf(shown) };
+}
+
+// → (key) → whether the account is known to have the auto-finish unlock of that key of the
+// Slayer section (`autoKill`, which only the exporter writes). Only the word true: a flag that
+// is missing, or a section that does not know its unlocks, is not a yes.
+function unlockOf(ctx) {
+  const autoKill = sectionValue(ctx.account, 'slayer')?.autoKill;
+  return (key) => isText(key) && isObject(autoKill) && Object.hasOwn(autoKill, key) && autoKill[key] === true;
+}
+
+// What the line of a row with something to carry is for. state: its RowState of requiredFor().
+// A row that is required, and a reminder, are "Needed for …"; any other row has the one reason
+// requiredFor() gave it, which says how strongly it is asked for.
+const lineReason = (state) => (state.reminder || state.row.strength === 'required'
+  ? reason('INV_REQUIRED', { against: state.against })
+  : state.note ?? state.missing);
+
 // Cells that name the same thing are counted together.
 function groupKey(cell) {
   if (cell.kind === 'item') return `item:${lower(cell.ref.wikiName)}`;
@@ -215,8 +251,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   // What is said of one group of cells; `need` is added where the groups are counted.
   const said = (status, have, because, more = {}) => ({ have, status, chosen: null, reason: because, warning: null, ...more });
   const unresolved = (cell) => said('unresolved', null, reason('INV_UNRESOLVED', { raw: cell.raw }));
-  // The item a found member is shown by.
-  const memberView = (found) => ({ wikiName: found.page, kind: 'item', id: found.id, image: found.id === null ? null : index.imageOf(found.id) });
+  const memberView = (found) => memberRef(index, found);
   // The held id of a list that is held most, the earlier one of two.
   const heldMost = (ids) => ids.reduce((best, id) => (ownership.qty(id) > ownership.qty(best) ? id : best));
 
@@ -371,6 +406,245 @@ export function supplyGaps(ctx, call) {
     .map((classId) => classIndex.text(classId))
     .filter(isText)
     .map((clsText) => reason('SUPPLY_MISSING', { clsText }));
+}
+
+// What a Slayer task asks the player to carry (amendment 10.3 with 11.5), as lines above
+// whatever inventory the setup shows: also where a wiki inventory packs the item, because a
+// variant can have several inventories and the line must not hang on which one is open.
+// ctx, call: the pair of context.js. required: what requiredFor(ctx, call) answered; it is
+// asked for here when it is not handed over.
+// → [RequiredLine], in the order of the table: one line per row that names something to
+// carry, and one for the row that a shield or a potion meets when a potion of it was found.
+//   RequiredLine { rowId, against, ref: RefView|null, text: string|null, have: int|null,
+//                  status: 'owned'|'missing'|null, conditional: boolean, reasons: [Reason] }
+//   ref: the entry that was found, else the first entry of the row, under the name the table
+//     gives it; a class by the first found member of it. null, with the words in `text`, for
+//     what is no item: a reminder ("a light source"), and a class of which nothing was found.
+//   have, status: what the bank holds of the row. null for a reminder, which names no item the
+//     app could look for, and while nothing may be said of the bank: it is unknown, or the item
+//     index has no item pages.
+//   conditional: the row is not known to count yet: it waits for its monster or its place.
+//   reasons: what the line is for, then INV_AUTOFINISH where the account is known to have the
+//     auto-finish unlock of the row; the item is listed either way. A row that is required, and
+//     a reminder, read "Needed for …" (INV_REQUIRED). A row of another strength carries the one
+//     reason requiredFor() gave it ("Recommended against …"), which is its warning where
+//     nothing of it was found: "Needed for" would overstate it.
+// The row with two ways gives the potion that was found, with the row's note as its reason,
+// and INV_NEEDS_SHIELD exactly in the state 'potionOnly': behind a locked shield, and where the
+// potion gives immunity, there is nothing to warn of. Without a potion it has no line.
+// No reason about a row is made here (MISSING_REQUIRED, REQUIRED_NOTE): they are requiredFor()'s.
+export function requiredLines(ctx, call, { required = null } = {}) {
+  const { index, ownership } = ctx;
+  const classIndex = classesOf(ctx);
+  const said = silenceOf(ctx) === null;
+  const unlocked = unlockOf(ctx);
+  const lines = [];
+
+  for (const state of (required ?? requiredFor(ctx, call)).rows) {
+    const { row, against, conditional } = state;
+    const line = { rowId: row.id, against, ref: null, text: null, have: null, status: null, conditional, reasons: [] };
+
+    if (state.kind === 'twoWay') {
+      // A row that waits has its note among the notes of the setup, and no line.
+      const member = conditional || state.potion === null || state.note === null ? null : classIndex.firstFound(state.potion.cls, ownership);
+      if (member === null) continue;
+      const warning = state.state === 'potionOnly' ? [reason('INV_NEEDS_SHIELD', { chosen: member.name })] : [];
+      lines.push({ ...line, ref: memberRef(index, member), have: said ? member.have : null, status: said ? 'owned' : null, reasons: [state.note, ...warning] });
+      continue;
+    }
+    if (state.kind !== 'inventory') continue;
+
+    const entries = row.ways[0].anyOf;
+    const reasons = [lineReason(state), ...(unlocked(row.autoKill) ? [reason('INV_AUTOFINISH', { against })] : [])].filter((each) => each !== null);
+    if (state.reminder) {
+      lines.push({ ...line, text: entries[0].name, reasons });
+      continue;
+    }
+
+    // The entry the line names: the one that was found, where that may be said.
+    const item = said ? state.item : null;
+    const entry = (item === null ? null : entries.find((each) => each.ids.includes(item.id))) ?? entries[0];
+    const member = entry.cls === null || item === null ? null : classIndex.firstFound(entry.cls, ownership);
+    const ref = entry.cls === null ? namedRef(index, entry.name, item?.id ?? entry.ids[0]) : member === null ? null : memberRef(index, member);
+    lines.push({
+      ...line,
+      ref,
+      text: ref === null ? entry.name : null,
+      // Not found: what the bank holds of the row all the same (copies that cannot be used).
+      have: !said ? null : item === null ? ownership.total(state.ids) : item.have,
+      status: !said ? null : item === null ? 'missing' : 'owned',
+      reasons,
+    });
+  }
+  return lines;
+}
+
+// The classes of the default list for a variant, in its order.
+const checklistClasses = (variant) => [...STAPLE_CLASSES, ...(Object.hasOwn(BOOST_CLASSES, variant?.combatClass ?? '') ? [BOOST_CLASSES[variant.combatClass]] : [])];
+// Whether the lines of the default list may say what the bank holds.
+const checklistSpeaks = (ctx) => silenceOf(ctx) === null && ctx.classIndex !== null && ctx.classIndex !== undefined;
+
+// GearScape's default list for a variant the wiki packs no inventory for (amendment 10.5). It
+// is a list under its own heading and never a grid, so that it cannot be taken for a setup the
+// wiki wrote.
+// ctx, call: the pair of context.js; call.variant is the variant the list is for.
+// → Checklist { heading: Reason (INV_GENERIC), annotated: boolean,
+//               lines: [{ cls, clsText, ref: RefView|null, have: int|null, reason: Reason|null }] }
+//   lines: food, a prayer restore, and the boost of the combat class of the variant; no boost
+//     for a variant of several classes or of none. What a task asks the player to carry stands
+//     above the list (requiredLines), and nothing against dragonfire is added here: whether a
+//     monster breathes it is not something the attribute "dragon" says (plan D26).
+//   clsText: the noun of the class ("food", "prayer restore"), null for a class the table of
+//     classes has no words for.
+//   ref, have, reason: the first found member of the class in its order, how many are held of
+//     it, and INV_CLASS_FOUND; with nothing found null, 0 and INV_CLASS_NONE.
+//   annotated: false while nothing may be said of the bank (it is unknown, or the item index
+//     has no item pages) and without the table of classes. Every line then names its class and
+//     has ref, have and reason null.
+export function genericChecklist(ctx, call) {
+  const { index, ownership } = ctx;
+  const classIndex = classesOf(ctx);
+  const annotated = checklistSpeaks(ctx);
+
+  const lines = checklistClasses(call?.variant).map((cls) => {
+    const clsText = classIndex.noun(cls) || null;
+    const bare = { cls, clsText, ref: null, have: null, reason: null };
+    if (!annotated || clsText === null) return bare;
+    const found = classIndex.firstFound(cls, ownership);
+    if (found === null) return { ...bare, have: 0, reason: reason('INV_CLASS_NONE', { clsText }) };
+    return { ...bare, ref: memberRef(index, found), have: found.have, reason: reason('INV_CLASS_FOUND', { chosen: found.name, clsText, have: found.have }) };
+  });
+  return { heading: reason('INV_GENERIC'), annotated, lines };
+}
+
+// lines: what requiredLines() answered. ctx, call: what they were made with. required: what
+// requiredFor(ctx, call) answered; asked for here when it is not handed over.
+// → [string]: one line per broken rule of amendment 18.3 about the lines, each beginning with
+// its rule and its row ("rule 15, the row against Rockslugs: …"); [] for sound lines.
+//   15  a row with something to carry has exactly one line: `owned` with what was found of it,
+//       or `missing`; without a count or a status for a reminder and while nothing may be said
+//       of the bank; conditional as the row is; for the row's own reason, and with
+//       INV_AUTOFINISH exactly where the account is known to have the unlock.
+//   19  the row with two ways has a line exactly when a potion of it was found and the row
+//       counts: the potion that was found, for the row's note, and with INV_NEEDS_SHIELD
+//       exactly in the state 'potionOnly'.
+// Whether a row is reported as missing is not asked here: the blockers are the setup's.
+export function checkRequiredLines(lines, ctx, call, { required = null } = {}) {
+  const { index, ownership } = ctx;
+  const classIndex = classesOf(ctx);
+  const said = silenceOf(ctx) === null;
+  const unlocked = unlockOf(ctx);
+  const problems = [];
+  const given = listOf(lines).filter(isObject);
+  const states = (required ?? requiredFor(ctx, call)).rows.filter((state) => state.kind === 'inventory' || state.kind === 'twoWay');
+  const codesOf = (line) => listOf(line.reasons).map((each) => each?.code);
+  const pageOfId = (id) => index.row(id)?.page ?? null;
+
+  for (const line of given) {
+    if (!states.some((state) => state.row.id === line.rowId)) problems.push(`a line of row ${line.rowId}, which asks for nothing to carry here`);
+  }
+
+  for (const state of states) {
+    const potion = state.kind === 'twoWay';
+    const fault = (what) => problems.push(`rule ${potion ? 19 : 15}, the row against ${state.against}: ${what}`);
+    const own = given.filter((line) => line.rowId === state.row.id);
+
+    if (potion) {
+      const member = state.conditional || state.potion === null ? null : classIndex.firstFound(state.potion.cls, ownership);
+      if (own.length !== (member === null ? 0 : 1)) {
+        fault(`${own.length} lines, and ${member !== null ? 'a potion was found' : state.potion === null ? 'no potion was found' : 'the row is not known to count'}`);
+        continue;
+      }
+      if (member === null) continue;
+      const [line] = own;
+      if (line.ref?.id !== member.id || line.ref?.wikiName !== member.page) fault('the line does not name the potion that was found');
+      if (said && (line.status !== 'owned' || line.have !== member.have)) fault(`the line is ${line.status} with ${line.have}, and ${member.have} were found`);
+      const warns = codesOf(line).includes('INV_NEEDS_SHIELD');
+      if (warns !== (state.state === 'potionOnly')) fault(`INV_NEEDS_SHIELD ${warns ? 'stands' : 'is missing'} in the state ${state.state}`);
+      if (!sameValue(listOf(line.reasons)[0], state.note)) fault('the first reason is not the note of the row');
+      continue;
+    }
+
+    if (own.length !== 1) {
+      fault(`${own.length} lines, and the row has one`);
+      continue;
+    }
+    const [line] = own;
+    if (line.against !== state.against) fault(`the line is against ${line.against}`);
+    if (line.conditional !== state.conditional) fault(`conditional is ${line.conditional}, and should be ${state.conditional}`);
+    if (state.reminder || !said) {
+      if (line.have !== null || line.status !== null) fault(`a count or a status ${state.reminder ? 'on a reminder' : 'while nothing may be said of the bank'}`);
+    } else if (state.item !== null) {
+      if (line.status !== 'owned' || line.have !== state.item.have || !(line.have > 0)) fault(`the line is ${line.status} with ${line.have}, and ${state.item.have} were found`);
+    } else if (line.status !== 'missing') {
+      fault(`nothing of it was found, and the line is ${line.status}`);
+    } else if (line.have !== ownership.total(state.ids)) {
+      fault(`have is ${line.have}, and ${ownership.total(state.ids)} are held`);
+    }
+    // A reminder is words. Any other line names an item of the row, or the words of a class
+    // of which nothing was found.
+    const named = isObject(line.ref);
+    if (state.reminder ? named || !isText(line.text) : named === isText(line.text)) fault('the line names neither an item nor its words');
+    if (named && !state.ids.some((id) => id === line.ref.id || (pageOfId(id) !== null && pageOfId(id) === pageOfId(line.ref.id)))) {
+      fault(`${line.ref.wikiName} is no item of the row`);
+    }
+
+    if (!sameValue(listOf(line.reasons)[0], lineReason(state))) fault('the first reason is not the one of the row');
+    const has = codesOf(line).includes('INV_AUTOFINISH');
+    if (has !== unlocked(state.row.autoKill)) fault(`INV_AUTOFINISH ${has ? 'stands, and the account is not known to have the unlock' : 'is missing'}`);
+  }
+  return problems;
+}
+
+// checklist: what genericChecklist() answered. ctx, call: what it was made with.
+// → [string]: one line per broken rule of amendment 18.3 (16) about the list itself, each
+// beginning with the place it is about; [] for a sound list. Its heading is INV_GENERIC; its
+// lines are the classes of the variant in their order; a line is no cell of the wiki's grid
+// (no status, no need); an annotated line names the first found member of its class with what
+// is held of it, or says that none was found while none is held; and nothing is said while
+// nothing may be said of the bank. Whether a setup may have the list at all is the setup's rule.
+export function checkChecklist(checklist, ctx, call) {
+  const { ownership } = ctx;
+  const classIndex = classesOf(ctx);
+  const annotated = checklistSpeaks(ctx);
+  const problems = [];
+  const lines = listOf(checklist?.lines).filter(isObject);
+
+  if (checklist?.heading?.code !== 'INV_GENERIC') problems.push('heading: it is not INV_GENERIC');
+  if (checklist?.annotated !== annotated) problems.push(`annotated is ${checklist?.annotated}, and should be ${annotated}`);
+  const classes = checklistClasses(call?.variant);
+  if (!sameValue(lines.map((line) => line.cls), classes)) {
+    problems.push(`lines: the classes are ${lines.map((line) => line.cls).join(', ')}, and should be ${classes.join(', ')}`);
+  }
+
+  lines.forEach((line, i) => {
+    const fault = (what) => problems.push(`line ${i + 1}: ${what}`);
+    for (const field of ['status', 'need']) {
+      if (line[field] !== undefined) fault(`a ${field}, which only a cell of the wiki's grid has`);
+    }
+    const noun = classIndex.noun(line.cls) || null;
+    if (line.clsText !== noun) fault(`the class is called ${line.clsText}, and its noun is ${noun}`);
+    if (!annotated || noun === null) {
+      if (line.ref !== null || line.have !== null || line.reason !== null) {
+        fault(annotated ? 'a count or a reason for a class the table has no words for' : 'a count or a reason while nothing may be said of the bank');
+      }
+      return;
+    }
+    const first = classIndex.firstFound(line.cls, ownership);
+    const code = line.reason?.code;
+    if (code === 'INV_CLASS_FOUND') {
+      const named = line.reason.params?.chosen;
+      if (first === null) fault(`${named} is named, and no member of the class is held`);
+      else if (named !== first.name || line.ref?.id !== first.id) fault(`${named} is named, and the first found member of the class is ${first.name}`);
+      else if (line.have !== first.have || line.reason.params.have !== first.have) fault(`have is ${line.have}, and ${first.have} are held`);
+    } else if (code === 'INV_CLASS_NONE') {
+      if (first !== null) fault(`INV_CLASS_NONE, and ${first.name} is held`);
+      else if (line.have !== 0 || line.ref !== null) fault(`have is ${line.have}, and 0 are held`);
+    } else {
+      fault(`the reason is ${code ?? 'missing'}`);
+    }
+  });
+  return problems;
 }
 
 // result: an InventoryResult. grid: the InventoryGrid it was made from. ctx, call, mode: what

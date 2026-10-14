@@ -5,18 +5,22 @@
 //
 // A setup has two modes. "From my bank" picks one item per slot from the synced bank, with a
 // reason; "Recommended" shows the wiki's lists as written, with a tick on what is found. Both
-// carry the wiki's inventories and example loadouts of the variant.
+// carry the wiki's inventories and example loadouts of the variant, what a Slayer task asks the
+// player to carry and, where the wiki packs no inventory, GearScape's own default list.
 //
 // The summaries and the bank setup come from the same slot walk (select.js), once without and
 // once with its explanations, so a list and the detail behind it cannot disagree.
 
+import { sharedAttribute } from '../bosses/monsters.js';
 import { ownedCounts } from '../items/owned.js';
 import { describeReq } from '../requirements/evaluate.js';
+import { ATTRIBUTE_WORDS, UNKNOWN_ACTIVITY } from '../slayer/catalogue.js';
+import { hasWord } from './activity.js';
 import { evaluateCondition, setStatus } from './conditions.js';
 import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
 import { slotMetric } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
-import { annotateInventory, checkInventory } from './inventory.js';
+import { annotateInventory, checkChecklist, checkInventory, checkRequiredLines, genericChecklist, requiredLines } from './inventory.js';
 import { checkReason, reason, reasonSentence } from './reasons.js';
 import { exampleLoadouts, recommendedSlots } from './recommended.js';
 import { requiredFor } from './required.js';
@@ -28,6 +32,13 @@ const MODES = ['bank', 'recommended'];
 const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY'];
 // A sentence that tells the user what they have or lack, which a synced bank cannot know.
 const SAYS_OWN = /you (?:do not|don['\u2019]t) own/i;
+// The source of a variant that is a table of the wiki's general Slayer setup (activity.js).
+const GENERIC_SOURCE = 'wikiGeneric';
+// The word in a label that says a table is written for the Wilderness.
+const WILDERNESS_WORDS = ['wilderness'];
+// A word of a task's location names a table when it has at least this many letters
+// (amendment 11.6): "Catacombs" does, "of" and "Isle" do not.
+const PLACE_WORD_LETTERS = 5;
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const listOf = (value) => (Array.isArray(value) ? value : []);
@@ -47,12 +58,40 @@ function requirementsOf(ctx, call) {
 // The variant the account chose for the activity, when it stored one.
 const storedChoice = (account, activity) => own(account?.manual?.variantChoice, activity?.id);
 
+// What the task says about a table, read from its labels (amendment 11.6): the tab label and
+// the style, whole words, in any case. → { forced, avoid, preferred }, as orderVariants() reads them.
+//   The general Wilderness table is written for one kind of task. On a task that must be done
+//   in the Wilderness it is the table to show (forced); on any other it is the last to show
+//   (avoid). A table of the wiki's own that names the Wilderness is written for a fight there
+//   and is never avoided.
+//   A table is preferred when its label holds a word of the task's location. A table that
+//   names the Wilderness is preferred for the Wilderness alone: on a task that must be done
+//   there, or whose location names it. No other word of a place prefers it: the "Slayer" of
+//   the Slayer Tower is also a word of the wiki's "Wilderness slayer cave" table.
+function taskFlags(variant, call) {
+  const labels = [variant.tabLabel, variant.style];
+  const forWilderness = hasWord(WILDERNESS_WORDS, labels);
+  const general = variant.source === GENERIC_SOURCE && forWilderness;
+  const place = call?.task?.location;
+  const placeWords = isText(place) ? place.split(/[^\p{L}]+/u).filter((word) => word.length >= PLACE_WORD_LETTERS) : [];
+  const wilderness = call?.wilderness === true;
+  return {
+    forced: general && wilderness,
+    avoid: general && !wilderness,
+    preferred: forWilderness ? wilderness || hasWord(WILDERNESS_WORDS, [place]) : hasWord(placeWords, labels),
+  };
+}
+
 // ctx: the SetupContext. call: the SetupCall; call.variant is not read.
 // → [VariantSummary], one per variant of call.activity, in wiki order:
-//   { id, page, kind, label, tabLabel, style, special, partial, requires: [{ text, status }],
-//     missingRequired: [Reason], coverage, filled, listed, weapon: { name, wikiRow }|null, isDefault }
+//   { id, page, kind, label, tabLabel, style, source, special, partial, forced, avoid, preferred,
+//     requires: [{ text, status }], missingRequired: [Reason], coverage, filled, listed,
+//     weapon: { name, wikiRow }|null, isDefault }
+// source: 'wiki' for a table or an example the wiki wrote for the activity, 'wikiGeneric' for a
+// table of its general Slayer setup.
 // partial: the gear table lists only a part of a setup (isPartialTable); false for an example
 // loadout. It is a fact of the table, and is known whatever the bank is.
+// forced, avoid, preferred: what the account's task says about the table (taskFlags).
 // missingRequired: what the task asks of the setup and was not found, as requiredFor() reports
 // it for the variant: the blockers its setup shows. [] while the bank is unknown.
 // coverage, filled, listed and weapon are null for an example loadout, which has no ranks, and
@@ -71,8 +110,10 @@ export function summariseVariants(ctx, call) {
       label: variant.label,
       tabLabel: variant.tabLabel,
       style: variant.style,
+      source: variant.source === GENERIC_SOURCE ? GENERIC_SOURCE : 'wiki',
       special: variant.special === true,
       partial: variant.kind === 'table' && isPartialTable(Object.keys(variant.gear?.slots ?? {})),
+      ...taskFlags(variant, call),
       requires: requirementsOf(ctx, forVariant).map(({ text, status }) => ({ text, status })),
       missingRequired: required.missing,
       coverage: null,
@@ -118,11 +159,20 @@ export function readinessVariantId(summaries) {
   return orderVariants(summaries).find((summary) => summary.kind === 'table')?.id ?? null;
 }
 
+// → the id of the table that would be shown first if the task said nothing about the tables:
+// the order without what is forced and what is preferred. A table the task avoids stays where
+// it is: it is no table for this fight.
+function firstForBank(summaries) {
+  return orderVariants(listOf(summaries).map((summary) => ({ ...summary, forced: false, preferred: false })))[0]?.id ?? null;
+}
+
 // Why this variant is the one shown first: VARIANT_USER when the account chose it,
 // VARIANT_DEFAULT when it is the gear table that fits the bank best. Nothing where neither is
 // true: with an unknown bank the first variant is only the first on the wiki, a variant that
 // was asked for by its id is not the one shown first, and a table of which the bank fills no
 // slot from the wiki's lists fits it no better than any other ("0 of 11 slots are filled").
+// Nothing either where the table leads because of the task (the Wilderness table on a task of
+// Krystilia's, a table named after the place) and would not lead for the bank alone.
 function variantReasonOf(ctx, call) {
   const { activity, variant } = call;
   if (ctx.ownership.bankKnown !== true) return null;
@@ -132,6 +182,7 @@ function variantReasonOf(ctx, call) {
   if (shown.by === 'user') return reason('VARIANT_USER');
   const summary = summaries.find((entry) => entry.id === variant.id);
   if (!Number.isInteger(summary?.filled) || !Number.isInteger(summary.listed) || summary.filled === 0) return null;
+  if (firstForBank(summaries) !== variant.id) return null;
   // Where another table fills more of its lists, this one is first because of its weapon
   // (8.2), and the sentence says that instead of "fits your synced bank best".
   const fuller = fullerTable(summaries, summary);
@@ -139,12 +190,13 @@ function variantReasonOf(ctx, call) {
 }
 
 // The first table that orderVariants() puts behind `summary` only because of the weapon: one
-// that is on the same footing (a whole setup or a part, special or not, unmet or not), holds no
-// weapon of its own list where `summary` holds one, and has the higher coverage. undefined
-// where there is none: `summary` is then the table the bank fits best among its like.
+// that is on the same footing (a whole setup or a part, special or not, avoided or not, unmet
+// or not), holds no weapon of its own list where `summary` holds one, and has the higher
+// coverage. undefined where there is none: `summary` is then the table the bank fits best
+// among its like.
 function fullerTable(summaries, summary) {
   if (!Number.isInteger(summary.weapon?.wikiRow)) return undefined;
-  const footing = (entry) => [entry.partial === true, entry.special === true, listOf(entry.requires).some((requirement) => requirement?.status === 'unmet')].join();
+  const footing = (entry) => [entry.partial === true, entry.special === true, entry.avoid === true, listOf(entry.requires).some((requirement) => requirement?.status === 'unmet')].join();
   return listOf(summaries).find((other) => other.kind === 'table' && other.id !== summary.id && footing(other) === footing(summary)
     && !Number.isInteger(other.weapon?.wikiRow) && (other.coverage ?? 0) > (summary.coverage ?? 0));
 }
@@ -171,13 +223,25 @@ export function listsTaskOnly(ctx, variant) {
 //   belongs to, null for one that belongs to none. Each is annotated as an inventory of no
 //   variant: nothing of a table's special-attack list stands in for a cell.
 export function otherInventories(ctx, call, mode) {
-  const { activity, variant } = call;
   const forNone = { ...call, variant: null };
-  const annotate = (grid, from) => ({ ...annotateInventory(grid, ctx, forNone, { mode, special: [] }), from });
-  const loose = listOf(activity?.extras).map((grid) => annotate(grid, null));
+  return otherGrids(call.activity, call.variant).map(({ grid, from }) => ({ ...annotateInventory(grid, ctx, forNone, { mode, special: [] }), from }));
+}
+
+// The grids otherInventories() shows for a variant, each with the label of the example it
+// belongs to: the one place that says which inventories stand below a setup.
+function otherGrids(activity, variant) {
+  const loose = listOf(activity?.extras).map((grid) => ({ grid, from: null }));
   if (listOf(variant?.inventories).length > 0) return loose;
   const examples = listOf(activity?.variants).filter((entry) => entry.kind === 'example' && entry.id !== variant?.id);
-  return [...loose, ...examples.flatMap((entry) => listOf(entry.inventories).map((grid) => annotate(grid, entry.label)))];
+  return [...loose, ...examples.flatMap((entry) => listOf(entry.inventories).map((grid) => ({ grid, from: entry.label })))];
+}
+
+// Whether a setup shows GearScape's default list (amendment 10.5): the variant has no wiki
+// inventory, and none of the page is shown below it either; next to the wiki's own the list
+// would be noise. Never for a skilling boss: food and a boost for a fight say nothing of
+// catching fish, as its tables list tools and no combat gear.
+function showsChecklist(activity, variant) {
+  return activity?.skilling !== true && listOf(variant?.inventories).length === 0 && otherGrids(activity, variant).length === 0;
 }
 
 // Whether a slot holds one of these items.
@@ -189,12 +253,12 @@ const holds = (slots, slot, ids) => {
 // The notes of the rows of required items that a setup shows (the decision table of plan
 // task 8), in table order. required: what requiredFor() answered. selection: of bank mode, or
 // null where nothing was picked.
-// A row that is missing is a blocker and has no note, and the note of an inventory row stands
-// on its line. A conditional row says what it would ask for. Of the others: where nothing was
-// picked the note says what is needed, since no slot does; where slots were picked, a locked
-// slot says it itself, and a row that left its slot or its set to the wiki's order says what it
-// recommends when the pick is another item. The note of the row with two ways stands on the
-// line of its potion where one was found.
+// A row that is missing is a blocker and has no note, and a row with something to carry has
+// its line (requiredLines). A conditional row says what it would ask for. Of the others: where
+// nothing was picked the note says what is needed, since no slot does; where slots were picked,
+// a locked slot says it itself, and a row that left its slot or its set to the wiki's order
+// says what it recommends when the pick is another item. The note of the row with two ways
+// stands on the line of its potion where one was found.
 function requiredNotes(required, selection) {
   const slots = selection?.slots ?? null;
   return required.rows.filter((state) => {
@@ -207,12 +271,37 @@ function requiredNotes(required, selection) {
   }).map((state) => state.note);
 }
 
+// What a Slayer task says about the setup, before anything else (amendment 11.3 and 11.6), in
+// both modes and whatever the bank:
+//   that the table is the wiki's general one, because the wiki has no gear table for the task
+//     (VARIANT_GENERIC); for a task GearScape has no data for, that instead, by the name the
+//     account holds it under (SLAYER_UNKNOWN_TASK). Neither where it would be false or cannot
+//     be said: the wiki has a table of its own for the task one click away (the entry's
+//     `ownTable`), or the unknown task is shown without its name;
+//   that the task must be done in the Wilderness (WILDERNESS_TASK);
+//   the one attribute every monster of the task is known to carry (TASK_ATTRIBUTE). It is said
+//     of a task, whose monsters are a whole category; a boss's page is about the boss.
+// Elemental weakness is never stated: it differs between the monsters of most categories.
+function taskNotes(ctx, call) {
+  const { activity, variant } = call;
+  const notes = [];
+  if (variant.source === GENERIC_SOURCE && activity.id === UNKNOWN_ACTIVITY) {
+    if (isText(call.task?.unknownName)) notes.push(reason('SLAYER_UNKNOWN_TASK', { name: call.task.unknownName }));
+  } else if (variant.source === GENERIC_SOURCE && activity.slayer?.ownTable !== true && isText(activity.title)) {
+    notes.push(reason('VARIANT_GENERIC', { task: activity.title }));
+  }
+  if (call.wilderness === true && isText(call.task?.master)) notes.push(reason('WILDERNESS_TASK', { master: call.task.master }));
+  const attribute = activity.kind === 'slayerTask' ? sharedAttribute(ctx.monstersOf(activity)) : null;
+  if (attribute !== null && Object.hasOwn(ATTRIBUTE_WORDS, attribute)) notes.push(reason('TASK_ATTRIBUTE', { attr: ATTRIBUTE_WORDS[attribute] }));
+  return notes;
+}
+
 function notesOf(ctx, call, mode, selection, required) {
   const { activity, variant } = call;
   const { ownership, conditionIndex } = ctx;
   const task = call.taskCtx ?? {};
   const bankKnown = ownership.bankKnown === true;
-  const notes = requiredNotes(required, selection);
+  const notes = [...taskNotes(ctx, call), ...requiredNotes(required, selection)];
 
   for (const { condition, text, status } of requirementsOf(ctx, call)) {
     if (status !== 'met') notes.push(reason('VARIANT_REQUIRES', { requirement: text, status }, condition.sourceUrl));
@@ -264,13 +353,21 @@ function notesOf(ctx, call, mode, selection, required) {
 //     special: [{ ref, owned, ownedId }],   the found special-attack weapons; [] in Recommended
 //     loadouts: [{ label, source, worn }],  the example loadouts of the variant, found items marked
 //     inventories: [InventoryResult],       its wiki inventories, in page order
+//     required: [RequiredLine],             what the task asks the player to carry, shown once
+//                                           above the inventories (requiredLines); [] where no
+//                                           row asks for anything to carry
+//     checklist: Checklist|null,            GearScape's default list (genericChecklist), only
+//                                           where the variant has no wiki inventory and none of
+//                                           the page is shown below it
 //     blockers: [Reason],                   BANK_UNKNOWN, in bank mode; then, in both modes, what
 //                                           the task asks for and was not found (MISSING_REQUIRED)
-//     notes: [Reason]                       in the order they are shown: what the rows of required
-//                                           items ask for (REQUIRED_NOTE) first
+//     notes: [Reason]                       in the order they are shown: what the task says about
+//                                           the setup (VARIANT_GENERIC or SLAYER_UNKNOWN_TASK,
+//                                           WILDERNESS_TASK, TASK_ATTRIBUTE), what the rows of
+//                                           required items ask for (REQUIRED_NOTE), then the rest
 //   }
 // The rows of required items are asked for once (requiredFor) and the one answer is what the
-// slot walk locks by, what the blockers hold and what the notes say.
+// slot walk locks by, what the blockers hold, what the lines list and what the notes say.
 // The result is plain data. Building it twice from the same context and call gives the same.
 export function buildSetup(ctx, call, mode) {
   if (!MODES.includes(mode)) throw new RangeError(`buildSetup: there is no mode ${JSON.stringify(mode)}`);
@@ -298,6 +395,8 @@ export function buildSetup(ctx, call, mode) {
     special,
     loadouts: exampleLoadouts(ctx, call),
     inventories: listOf(variant.inventories).map((grid) => annotateInventory(grid, ctx, call, { mode, special })),
+    required: requiredLines(ctx, call, { required }),
+    checklist: showsChecklist(activity, variant) ? genericChecklist(ctx, call) : null,
     blockers: [...(bankKnown || mode !== 'bank' ? [] : [reason('BANK_UNKNOWN')]), ...required.missing],
     notes: notesOf(ctx, call, mode, selection, required),
   };
@@ -328,6 +427,9 @@ function reasonsOf(result) {
     listOf(inventory.lines).forEach((line) => add(`${where} lines`, line.reason));
     add(`${where} rune pouch`, inventory.runePouch?.reason);
   });
+  listOf(result.required).forEach((line) => listOf(line?.reasons).forEach((entry) => add('required lines', entry)));
+  add('checklist', result.checklist?.heading);
+  listOf(result.checklist?.lines).forEach((line) => add('checklist', line?.reason));
   return placed;
 }
 
@@ -423,7 +525,7 @@ export function checkSetup(result, ctx, call) {
     if (SAYS_OWN.test(sentence)) fault(where, `the sentence of ${entry.code} says what the user owns`);
   }
 
-  // 12 to 14, 17 and 18 hold the setup against the rows of required items (below). What they
+  // 12 to 15 and 17 to 19 hold the setup against the rows of required items (below). What they
   // need is worked out here, because rule 7 reads it too.
   const required = requiredFor(ctx, call);
   // With picks the rows are held against the slots; without (Recommended, an unknown bank, an
@@ -593,6 +695,29 @@ export function checkSetup(result, ctx, call) {
     fault('weapon', `rule 14: ${weapon.name} is two-handed, and the row against ${lockOf('shield').against} locks the shield`);
   }
 
+  // 15 and 19. What the task asks the player to carry: one line per row with something to
+  // carry, saying what the bank holds, and the potion of the row that a shield or a potion
+  // meets. Whether such a row is reported as missing was held against the blockers above.
+  for (const problem of checkRequiredLines(result.required, ctx, call, { required })) fault('required lines', problem);
+  // 19. A potion is said to need a shield only where the setup wears none of the row: with one
+  // in the shield slot the warning would send the player looking for what is worn already.
+  const warned = listOf(result.required).some((line) => listOf(line?.reasons).some((entry) => entry?.code === 'INV_NEEDS_SHIELD'));
+  if (warned && required.twoWay !== null && holdsOne(required.twoWay.slot, required.twoWay.ids)) {
+    fault('required lines', `rule 19: a potion is said to need a shield, and the ${required.twoWay.slot} slot holds ${slots[required.twoWay.slot].pick.name}`);
+  }
+
+  // 16. GearScape's default list stands only where the setup shows no wiki inventory, its own
+  // or another of the page, and there it does stand; never for a skilling boss. It is a list
+  // of its own kind: its heading says it is not the wiki's, and its lines are no cells.
+  const { checklist = null } = result;
+  const packed = listOf(variant?.inventories).length + listOf(result.inventories).length;
+  const below = otherGrids(call.activity, variant).length;
+  if (checklist !== null && packed > 0) fault('checklist', 'rule 16: the default list stands next to a wiki inventory of the variant');
+  else if (checklist !== null && below > 0) fault('checklist', 'rule 16: the default list stands above inventories of the wiki page');
+  else if (checklist !== null && call.activity?.skilling === true) fault('checklist', 'rule 16: the default list stands in the setup of a skilling boss');
+  else if (checklist === null && showsChecklist(call.activity, variant)) fault('checklist', 'rule 16: the setup has no wiki inventory and no default list');
+  if (checklist !== null) problems.push(...checkChecklist(checklist, ctx, call).map((problem) => `checklist, rule 16, ${problem}`));
+
   // 9b. Nothing is said to fit a bank that is not known, and the note about the bank names
   // the source the bank came from: the source decides how its time is worded.
   const has = (test) => reasons.some(([, entry]) => test(entry));
@@ -601,12 +726,16 @@ export function checkSetup(result, ctx, call) {
   }
   // The two sentences of VARIANT_DEFAULT: "fits your synced bank best" only where no table on
   // the same footing fills more of its lists, and the weapon named is the one that is worn.
+  // Neither is said of a table that leads for the task alone: the Wilderness table on a task
+  // of Krystilia's, a table named after the place of the task.
   const first = result.variantReason;
   if (first?.code === 'VARIANT_DEFAULT' && result.context?.bankKnown === true) {
     const summaries = call.summaries ?? summariseVariants(ctx, call);
     const own = summaries.find((entry) => entry.id === variant.id);
     const fuller = own ? fullerTable(summaries, own) : undefined;
-    if (first.params?.weapon === undefined && fuller) {
+    if (firstForBank(summaries) !== variant.id) {
+      fault('variant reason', 'said to be shown first for what the bank holds, and it is first for the task alone');
+    } else if (first.params?.weapon === undefined && fuller) {
       fault('variant reason', `said to fit the bank best, and "${fuller.label}" fills more of its lists`);
     } else if (first.params?.weapon !== undefined && first.params.weapon !== own?.weapon?.name) {
       fault('variant reason', `names the weapon ${first.params.weapon}, and the weapon worn is ${own?.weapon?.name ?? 'none'}`);

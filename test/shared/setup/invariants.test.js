@@ -29,6 +29,7 @@ import {
   contextFor,
   index,
   monsterRows,
+  slayerBoss,
   slayerCategories,
   slayerEntry,
   slayerFixtureActivities,
@@ -761,12 +762,14 @@ describe('invariants', () => {
   // Every setup of those activities for one bank, each held against checkSetup(): on task in
   // both modes and off task in bank mode (off task Recommended differs in the note about the
   // task alone), and once more with each monster picked that a row of the task waits for.
-  // → { setups, problems: [string], seen }; seen counts the ways a row stood. Run once per bank.
+  // → { setups, problems: [string], seen, carried }; seen counts the ways a row stood, carried
+  // what the setups said of what to bring (rules 15, 16 and 19). Run once per bank.
   function ruledRun(bankName) {
     const key = `ruled run, ${bankName}`;
     if (built.has(key)) return built.get(key);
     const ctx = bankName === 'kit' ? kitContext() : contextOf(bankName);
     const seen = { locked: 0, missing: 0, noted: 0, conditional: 0, weaponOfRow: 0, setWorn: 0, offTaskHelmet: 0 };
+    const carried = { owned: 0, missing: 0, reminder: 0, waiting: 0, shieldAndPotion: 0, immune: 0, checklist: 0, wikiInventory: 0, examplesBelow: 0 };
     const problems = [];
     let setups = 0;
     for (const anActivity of ruledActivities()) {
@@ -788,6 +791,18 @@ describe('invariants', () => {
               seen.missing += result.blockers.filter((entry) => entry.code === 'MISSING_REQUIRED').length;
               seen.noted += result.notes.filter((entry) => entry.code === 'REQUIRED_NOTE').length;
               seen.conditional += required.rows.filter((state) => state.conditional).length;
+
+              // What to bring: a line per row with something to carry, and the potion of the
+              // row that a shield or a potion meets.
+              const potion = required.twoWay !== null && !required.twoWay.conditional && required.twoWay.potion !== null;
+              if (result.required.length !== required.inventory.length + Number(potion)) problems.push(`${where}: ${result.required.length} lines of what to bring`);
+              for (const state of required.inventory) carried[state.reminder ? 'reminder' : state.conditional ? 'waiting' : state.item === null ? 'missing' : 'owned'] += 1;
+              if (potion) carried[required.twoWay.state === 'immune' ? 'immune' : 'shieldAndPotion'] += 1;
+              // And the default list, exactly where the wiki shows no inventory with the setup.
+              const below = variant.inventories.length === 0
+                && (anActivity.extras.length > 0 || anActivity.variants.some((other) => other.kind === 'example' && other.id !== variant.id && other.inventories.length > 0));
+              carried[result.checklist !== null ? 'checklist' : below ? 'examplesBelow' : 'wikiInventory'] += 1;
+              if ((result.checklist !== null) !== (variant.inventories.length === 0 && !below)) problems.push(`${where}: the default list stands where it should not, or is missing`);
               if (mode !== 'bank' || variant.kind !== 'table') continue;
               const picks = picksOf(result);
               seen.locked += picks.filter(([slot]) => result.slots[slot].reason.code === 'REQUIRED').length;
@@ -804,7 +819,7 @@ describe('invariants', () => {
         }
       }
     }
-    built.set(key, { setups, problems, seen });
+    built.set(key, { setups, problems, seen, carried });
     return built.get(key);
   }
   const RULED_BANKS = [...BANKS, 'kit'];
@@ -833,6 +848,195 @@ describe('invariants', () => {
     expect(setWorn).toBe(10);
     // Every other way a row can stand was met many times.
     for (const [what, count] of Object.entries(others)) expect(count, what).toBeGreaterThan(20);
+  });
+
+  it('invariants: rules 15, 16 and 19 hold for every fixture activity, every variant, every bank and both modes', () => {
+    // The Slayer activities: every setup of the runs above was held against checkSetup(), which
+    // asks the three rules of each. What those setups said of what to bring, over the five banks:
+    const carried = {};
+    for (const bankName of RULED_BANKS) {
+      const run = ruledRun(bankName);
+      expect(run.problems, bankName).toEqual([]);
+      for (const [what, count] of Object.entries(run.carried)) carried[what] = (carried[what] ?? 0) + count;
+    }
+    // A line of each kind, a potion that goes with a locked shield and one that needs none, the
+    // default list, a wiki inventory in its place, and the examples of a page below a table.
+    for (const what of ['owned', 'missing', 'reminder', 'waiting', 'shieldAndPotion', 'immune', 'checklist', 'wikiInventory', 'examplesBelow']) {
+      expect(carried[what], what).toBeGreaterThan(20);
+    }
+
+    // No bank of the fixtures holds an antifire potion without a shield against dragonfire: the
+    // one state of the row with two ways the runs above do not meet. The seven tasks the row
+    // names, and Vorkath, for such a bank: every setup lists the potion with its warning.
+    const potionOnly = contextFor(accountWith({ bank: [{ id: 11951, qty: 4 }, { id: ABYSSAL_WHIP, qty: 1 }, { id: 12954, qty: 1 }, { id: 12926, qty: 1 }] }));
+    const dragons = [...tables().slayerRequiredItems.rows.find((row) => row.id === 28).categories.map((category) => slayerEntry(category).activity), slayerBoss('vorkath').activity];
+    let warned = 0;
+    for (const anActivity of dragons) {
+      const base = taskCall(anActivity, null);
+      const summaries = summariseVariants(potionOnly, base);
+      for (const variant of anActivity.variants) {
+        for (const mode of ['bank', 'recommended']) {
+          const call = { ...base, variant, summaries };
+          const result = buildSetup(potionOnly, call, mode);
+          const where = `${anActivity.id}, ${variant.id}, ${mode}`;
+          expect(checkSetup(result, potionOnly, call), where).toEqual([]);
+          expect(result.required.map((line) => line.reasons.map((entry) => entry.code)), where).toEqual([['REQUIRED_NOTE', 'INV_NEEDS_SHIELD']]);
+          expect(result.blockers.filter((entry) => entry.code === 'MISSING_REQUIRED'), where).toEqual([]);
+          warned += 1;
+        }
+      }
+    }
+    // Seven tasks with the five general tables each, and the three variants of Vorkath's page
+    // (two tables and an example): 7 * 5 + 3 = 38 setups, in two modes.
+    expect(warned).toBe(38 * 2);
+
+    // The golden pages, every variant, every bank and both modes. No row applies to them here
+    // (the activities of the golden pages carry no Slayer category), so nothing is to be brought.
+    let lists = 0;
+    let setups = 0;
+    for (const title of GOLDEN) {
+      for (const { ctx, call, result, where } of bothModes(title)) {
+        expect(checkSetup(result, ctx, call), where).toEqual([]);
+        expect(result.required, where).toEqual([]);
+        if (result.checklist !== null) {
+          expect(result.inventories, where).toEqual([]);
+          expect(result.checklist.heading, where).toEqual(reason('INV_GENERIC'));
+          lists += 1;
+        }
+        setups += 1;
+      }
+    }
+    // 83 variants, four banks, two modes.
+    expect(setups).toBe(83 * 4 * 2);
+    // Seven of the 83 have no inventory while their page shows none below them either: three
+    // tables of "Slayer task/Trolls", the three of "One-defence pure" and the one of
+    // "Free-to-play Melee training". The other 27 without an inventory of their own stand above
+    // the inventories of their page's examples (Dagannoth Kings 3, Inferno 1, Chambers of Xeric
+    // 15, Doom of Mokhaiotl 3, Zulrah 4) or above one that belongs to no variant (Yama 1).
+    expect(lists).toBe(7 * 4 * 2);
+  });
+
+  it('checkSetup: rules 15, 16 and 19 each fail on a doctored result', () => {
+    const task = (category) => slayerEntry(category).activity;
+    const some = (pattern) => expect.arrayContaining([expect.stringMatching(pattern)]);
+    const pickOf = (id, name) => ({ itemId: id, name, image: null, ownedId: id, ownedVariant: 'usable', wikiRow: null, wikiTier: null, rows: null });
+    // A sound setup of one table of an activity; → the lines checkSetup has after `tamper` changed a copy of it.
+    const from = (ctx, anActivity, label, options = {}, mode = 'bank') => {
+      const call = taskCall(anActivity, variantNamed(anActivity, label), options);
+      const result = buildSetup(ctx, call, mode);
+      expect(checkSetup(result, ctx, call)).toEqual([]);
+      return (tamper) => {
+        const copy = structuredClone(result);
+        tamper(copy, result);
+        return checkSetup(copy, ctx, call);
+      };
+    };
+    const needsShield = reason('INV_NEEDS_SHIELD', { chosen: 'Extended antifire' });
+    const dragonfire = { against: 'dragonfire', anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield', 'dragonfire immunity', 'an antifire potion'], strength: 'recommended' };
+
+    // 15. The early bank on a Rockslugs task holds 60 bags of salt.
+    for (const mode of ['bank', 'recommended']) {
+      const salted = from(contextOf('early'), task('Rockslugs'), 'Melee', {}, mode);
+      // A line `owned` whose `have` is 0, and one that counts more than was found.
+      expect(salted((result) => { result.required[0].have = 0; }), mode)
+        .toEqual(some(/^required lines: rule 15, the row against Rockslugs: the line is owned with 0, and 60 were found/));
+      expect(salted((result) => { result.required[0].have = 61; }), mode).toEqual(some(/^required lines: rule 15, the row against Rockslugs: the line is owned with 61/));
+      // The line taken away, and said twice.
+      expect(salted((result) => { result.required = []; }), mode).toEqual(some(/^required lines: rule 15, the row against Rockslugs: 0 lines, and the row has one/));
+      expect(salted((result) => { result.required.push(result.required[0]); }), mode).toEqual(some(/^required lines: rule 15, the row against Rockslugs: 2 lines, and the row has one/));
+      // Found, and reported as missing all the same.
+      expect(salted((result) => { result.blockers.push(reason('MISSING_REQUIRED', { against: 'Rockslugs', anyOf: ['Bag of salt'], strength: 'required' })); }), mode)
+        .toEqual(some(/^blockers: rule 15, the row against Rockslugs: a MISSING_REQUIRED stands, and the row is not missing/));
+      // The mid bank has none: the blocker of the row removed while its line is `missing`.
+      const saltless = from(contextOf('mid'), task('Rockslugs'), 'Melee', {}, mode);
+      expect(saltless((result) => { result.blockers = result.blockers.filter((entry) => entry.code !== 'MISSING_REQUIRED'); }), mode)
+        .toEqual(some(/^blockers: rule 15, the row against Rockslugs: nothing of it was found, and its MISSING_REQUIRED does not stand once/));
+      expect(saltless((result) => { result.required[0].status = 'owned'; }), mode).toEqual(some(/^required lines: rule 15, the row against Rockslugs: nothing of it was found, and the line is owned/));
+    }
+    // A reminder with a status, and a row that waits for its monster as a blocker.
+    const horrors = from(contextOf('mid'), task('Cave Horrors'), 'Melee');
+    expect(horrors((result) => { Object.assign(result.required[0], { status: 'missing', have: 0 }); })).toEqual(some(/^required lines: rule 15, the row against Cave Horrors: a count or a status on a reminder/));
+    const lizards = from(contextOf('mid'), task('Lizards'), 'Melee');
+    expect(lizards((result) => { result.required[0].conditional = false; })).toEqual(some(/^required lines: rule 15, the row against Desert Lizard: conditional is false, and should be true/));
+    expect(lizards((result) => { result.blockers.push(reason('MISSING_REQUIRED', { against: 'Desert Lizard', anyOf: ['Ice cooler'], strength: 'required' })); }))
+      .toEqual(some(/^blockers: rule 15, the row against Desert Lizard: a MISSING_REQUIRED stands, and the row is not missing/));
+    // A line for a task that asks for nothing to carry, and a sentence of a line that says what the user owns.
+    const banshees = from(contextOf('mid'), task('Banshees'), 'Melee');
+    expect(banshees((result) => { result.required.push({ rowId: 20, against: 'Rockslugs', ref: null, text: 'Bag of salt', have: 0, status: 'missing', conditional: false, reasons: [] }); }))
+      .toEqual(some(/^required lines: a line of row 20, which asks for nothing to carry here/));
+    const unsound = from(contextOf('early'), task('Rockslugs'), 'Melee');
+    expect(unsound((result) => { result.required[0].reasons[0].params = {}; })).toEqual(some(/^required lines: INV_REQUIRED: missing required parameter "against"/));
+
+    // 16. A general table has the default list; the Wilderness table has the wiki's inventory.
+    const listed = from(contextOf('mid'), task('Banshees'), 'Melee');
+    const packed = from(contextOf('mid'), task('Banshees'), 'Ranged (Wilderness Slayer)');
+    const checklist = buildSetup(contextOf('mid'), taskCall(task('Banshees'), variantNamed(task('Banshees'), 'Ranged')), 'bank').checklist;
+    expect(checklist.lines).toHaveLength(3);
+    // A checklist next to an inventory.
+    expect(packed((result) => { result.checklist = structuredClone(checklist); })).toEqual(some(/^checklist: rule 16: the default list stands next to a wiki inventory of the variant/));
+    // Neither an inventory nor the list.
+    expect(listed((result) => { result.checklist = null; })).toEqual(some(/^checklist: rule 16: the setup has no wiki inventory and no default list/));
+    // The list of a table of Zulrah, whose inventories stand below it as examples.
+    const zulrah = activity('Zulrah/Strategies');
+    const zulrahCall = callFor(zulrah, variantNamed(zulrah, 'Ranged'));
+    const zulrahSetup = structuredClone(buildSetup(contextOf('mid'), zulrahCall, 'bank'));
+    expect(checkSetup(zulrahSetup, contextOf('mid'), zulrahCall)).toEqual([]);
+    zulrahSetup.checklist = structuredClone(checklist);
+    expect(checkSetup(zulrahSetup, contextOf('mid'), zulrahCall)).toEqual(some(/^checklist: rule 16: the default list stands above inventories of the wiki page/));
+    // Its heading, and a line that is made to look like a cell of the wiki's grid.
+    expect(listed((result) => { result.checklist.heading = reason('INV_SWITCH'); })).toEqual(some(/^checklist, rule 16, heading: it is not INV_GENERIC/));
+    expect(listed((result) => { result.checklist.lines[0].status = 'owned'; })).toEqual(some(/^checklist, rule 16, line 1: a status, which only a cell of the wiki's grid has/));
+    // A line that names what is not held, and one that calls a held class missing.
+    expect(listed((result) => { Object.assign(result.checklist.lines[0], { ref: { ...result.checklist.lines[0].ref, id: 391, wikiName: 'Manta ray' }, reason: reason('INV_CLASS_FOUND', { chosen: 'Manta ray', clsText: 'food', have: 200 }) }); }))
+      .toEqual(some(/^checklist, rule 16, line 1: Manta ray is named, and the first found member of the class is Shark/));
+    expect(listed((result) => { Object.assign(result.checklist.lines[1], { ref: null, have: 0, reason: reason('INV_CLASS_NONE', { clsText: 'prayer restore' }) }); }))
+      .toEqual(some(/^checklist, rule 16, line 2: INV_CLASS_NONE, and Super restore is held/));
+    // A line of the wiki's placeholder sentence, which begins "The wiki says".
+    expect(listed((result) => { result.checklist.lines[0].reason = reason('INV_PLACEHOLDER', { clsText: 'any good food', chosen: 'Shark' }); }))
+      .toEqual(some(/^checklist, rule 16, line 1: the reason is INV_PLACEHOLDER/));
+    // A potion against dragonfire added to it.
+    expect(listed((result) => { result.checklist.lines.push({ cls: 'antifire', clsText: 'antifire potion', ref: null, have: 0, reason: reason('INV_CLASS_NONE', { clsText: 'antifire potion' }) }); }))
+      .toEqual(some(/^checklist, rule 16, lines: the classes are food, prayerRestore, meleeBoost, antifire/));
+
+    // 19. The mid bank on a Blue dragons task: its Anti-dragon shield is locked in, and its
+    // Extended antifire is listed without a warning.
+    for (const mode of ['bank', 'recommended']) {
+      const shielded = from(contextOf('mid'), task('Blue Dragons'), 'Melee', {}, mode);
+      // INV_NEEDS_SHIELD put on the line while the shield slot holds the Anti-dragon shield.
+      const warnedOf = shielded((result) => { result.required[0].reasons.push(needsShield); });
+      expect(warnedOf, mode).toEqual(some(/^required lines: rule 19, the row against dragonfire: INV_NEEDS_SHIELD stands in the state shield/));
+      if (mode === 'bank') expect(warnedOf).toEqual(some(/^required lines: rule 19: a potion is said to need a shield, and the shield slot holds Anti-dragon shield/));
+      // A blocker of the row next to its line.
+      expect(shielded((result) => { result.blockers.push(reason('MISSING_REQUIRED', dragonfire)); }), mode)
+        .toEqual(some(/^blockers: rule 19, the row against dragonfire: a MISSING_REQUIRED stands, and the row is not missing/));
+      // The line of the potion taken away.
+      expect(shielded((result) => { result.required = []; }), mode).toEqual(some(/^required lines: rule 19, the row against dragonfire: 0 lines, and a potion was found/));
+    }
+    // In bank mode the locked shield replaced by the defender of the wiki's list.
+    const shielded = from(contextOf('mid'), task('Blue Dragons'), 'Melee');
+    expect(shielded((result) => { result.slots.shield.pick = { ...pickOf(12954, 'Dragon defender'), wikiRow: 2, wikiTier: 1, rows: 3 }; }))
+      .toEqual(some(/^shield: rule 19, the row against dragonfire locks the slot, and it does not hold an item of the row with the reason REQUIRED/));
+    // A potion that needs a shield and none of the row: the warning taken away.
+    const alone = from(contextFor(accountWith({ bank: [{ id: 11951, qty: 4 }, { id: ABYSSAL_WHIP, qty: 1 }] })), task('Blue Dragons'), 'Melee');
+    expect(alone((result) => { result.required[0].reasons.pop(); })).toEqual(some(/^required lines: rule 19, the row against dragonfire: INV_NEEDS_SHIELD is missing in the state potionOnly/));
+    // The potion of the late bank gives immunity: a warning on it, and the row as a blocker.
+    const immune = from(contextOf('late'), task('Blue Dragons'), 'Melee');
+    expect(immune((result) => { result.required[0].reasons.push(reason('INV_NEEDS_SHIELD', { chosen: 'Extended super antifire' })); }))
+      .toEqual(some(/^required lines: rule 19, the row against dragonfire: INV_NEEDS_SHIELD stands in the state immune/));
+    expect(immune((result) => { result.blockers.push(reason('MISSING_REQUIRED', dragonfire)); }))
+      .toEqual(some(/^blockers: rule 19, the row against dragonfire: a MISSING_REQUIRED stands, and the row is not missing/));
+    // The edge bank has nothing of either way: its warning taken away, and a line made up.
+    const none = from(contextOf('edge'), task('Blue Dragons'), 'Melee');
+    expect(none((result) => { result.blockers = result.blockers.filter((entry) => entry.code !== 'MISSING_REQUIRED'); }))
+      .toEqual(some(/^blockers: rule 19, the row against dragonfire: nothing of it was found, and its MISSING_REQUIRED does not stand once/));
+    expect(none((result) => { result.required.push({ rowId: 28, against: 'dragonfire', ref: null, text: 'an antifire potion', have: 0, status: 'missing', conditional: false, reasons: [] }); }))
+      .toEqual(some(/^required lines: rule 19, the row against dragonfire: 1 lines, and no potion was found/));
+
+    // A table that leads for the task alone is not said to fit the bank best (plan D19).
+    const lava = task('Lava Dragons');
+    const forced = from(contextOf('mid'), lava, 'Ranged (Wilderness Slayer)', { master: 'Krystilia' });
+    expect(forced((result) => { result.variantReason = reason('VARIANT_DEFAULT', { filled: 3, listed: 10 }); }))
+      .toEqual(some(/^variant reason: said to be shown first for what the bank holds, and it is first for the task alone/));
   });
 
   it('checkSetup: each new rule fails on a doctored result', () => {
@@ -888,8 +1092,9 @@ describe('invariants', () => {
       .toEqual(some(/^notes: rule 12, the row against Shellbane gryphon: its REQUIRED_NOTE does not stand once/));
     // In Recommended mode nothing is picked: the note is all there is, and it must stand.
     const wiki = from(contextOf('mid'), task('Banshees'), 'Melee', {}, 'recommended');
-    expect(wiki((result) => { result.notes.shift(); })).toEqual(some(/^notes: rule 12, the row against Banshees: its REQUIRED_NOTE does not stand once/));
-    expect(wiki((result) => { result.notes[0].params.conditional = true; })).toEqual(some(/^notes: rule 12, the row against Banshees: its REQUIRED_NOTE is not the one the row gives/));
+    const noteOf = (result) => result.notes.findIndex((entry) => entry.code === 'REQUIRED_NOTE');
+    expect(wiki((result) => { result.notes.splice(noteOf(result), 1); })).toEqual(some(/^notes: rule 12, the row against Banshees: its REQUIRED_NOTE does not stand once/));
+    expect(wiki((result) => { result.notes[noteOf(result)].params.conditional = true; })).toEqual(some(/^notes: rule 12, the row against Banshees: its REQUIRED_NOTE is not the one the row gives/));
     // A blocker or a note of a row that the table does not apply to the setup.
     expect(banshees((result) => { result.blockers.push(reason('MISSING_REQUIRED', { against: 'Trolls', anyOf: ['Earmuffs'], strength: 'required' })); }))
       .toEqual(some(/^blockers: a MISSING_REQUIRED that no row of required items gives/));

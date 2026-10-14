@@ -700,7 +700,10 @@ The steps of §8.3 name the primary, skip and warning codes. The others are emit
 | Code | Emitted when |
 | --- | --- |
 | `VARIANT_DEFAULT`, `VARIANT_USER` | Always one of the two, as `variantReason`: the first when §8.2 chose the variant, the second when the stored choice did. |
-| `VARIANT_GENERIC` | The variant has `source: 'wikiGeneric'` (§11.3). |
+| `VARIANT_GENERIC` | The variant has `source: 'wikiGeneric'` (§11.3), with two exceptions. A task GearScape has no data for gets `SLAYER_UNKNOWN_TASK` in its place. And no sentence is given where the wiki's own gear table for the task is offered as a choice (the six categories of §11.3 whose entry is marked `ownTable`): "The wiki has no gear table for {task}." would be false directly above the button that opens that table. |
+| `SLAYER_UNKNOWN_TASK` | A table of the general Slayer setup is shown for a task whose name matched nothing (§11.7), and the name the account holds the task under is at hand. |
+| `WILDERNESS_TASK` | The task must be done in the Wilderness: its master is Krystilia (§11.6). |
+| `TASK_ATTRIBUTE` | The activity is a Slayer task, and every monster of it is known to carry the same one of the five attributes (§11.3). Never for a boss or for one monster's strategy page: such a page is about the monsters it names. |
 | `VARIANT_REQUIRES` | A condition in the variant's `requires` is `unmet` or `unknown`. |
 | `WIKI_EQUAL_ALT` | The pick's tier holds other alternatives; they are listed whether found or not. |
 | `ALTERNATIVE` | As the reason of the `alternative` line: the best found weapon of the kind that lost in step 4, or the best found weapon the label hint excluded. |
@@ -777,9 +780,9 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 
 | Code | Params | Provenance | Severity | Sentence |
 | --- | --- | --- | --- | --- |
-| `VARIANT_DEFAULT` | filled, listed | RULE | info | "Shown first because it fits your synced bank best: {filled} of {listed} slots are filled from the wiki's list." With one slot filled: "1 of {listed} slots is filled from the wiki's list." Not emitted when no slot is filled: a table of which the bank fills nothing fits it no better than another, and the setup then carries no variant reason. With the optional parameter `weapon`: "Shown first because {weapon}, a weapon the wiki lists for this setup, was found in your synced bank: {filled} of {listed} slots are filled from the wiki's list." This form is used where the table is first by the rule "a found listed weapon first" of §8.2 while another table on the same footing has the higher coverage; "fits your synced bank best" would be false there, and the strip shows the other table with more slots filled. |
+| `VARIANT_DEFAULT` | filled, listed | RULE | info | "Shown first because it fits your synced bank best: {filled} of {listed} slots are filled from the wiki's list." With one slot filled: "1 of {listed} slots is filled from the wiki's list." Not emitted when no slot is filled: a table of which the bank fills nothing fits it no better than another, and the setup then carries no variant reason. With the optional parameter `weapon`: "Shown first because {weapon}, a weapon the wiki lists for this setup, was found in your synced bank: {filled} of {listed} slots are filled from the wiki's list." This form is used where the table is first by the rule "a found listed weapon first" of §8.2 while another table on the same footing has the higher coverage; "fits your synced bank best" would be false there, and the strip shows the other table with more slots filled. Not emitted either where a table is first because of the task and would not be first for the bank alone (§11.6): the general Wilderness table on a task that must be done there, a table named after the place of the task. The setup then carries no variant reason; on a Wilderness task `WILDERNESS_TASK` says why the table is shown. |
 | `VARIANT_USER` | — | ACCOUNT | info | "You chose this setup last time." |
-| `VARIANT_GENERIC` | task | WIKI | info | "The wiki has no gear table for {task}. This is the wiki's general Slayer setup." |
+| `VARIANT_GENERIC` | task | WIKI | info | "The wiki has no gear table for {task}. This is the wiki's general Slayer setup." `task` is the wiki category of the task. Not given where §8.8 says. |
 | `VARIANT_REQUIRES` | requirement, status | RULE | warn | `unmet`: "This setup needs {requirement}, which your account does not have." `unknown`: "This setup needs {requirement}. GearScape does not know whether your account has it." |
 | `LABEL_MISMATCH` | label | WIKI | warn | "The wiki wrote this setup for {label}. None was found in your synced bank." `label` as for `SKIP_LABEL`: "The wiki wrote this setup for an atlatl. None was found in your synced bank." |
 | `MULTI_STYLE` | — | WIKI | info | "The wiki wrote this setup for switching between styles. Switch items are listed under each slot." |
@@ -809,13 +812,15 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 | `INV_PLACEHOLDER_NONE` | clsText | WIKI | warn | "The wiki says {clsText}. None was found in your synced bank." |
 | `INV_SWITCH` | — | WIKI | info | "Gear switch from the wiki setup." |
 | `INV_SWITCH_MISSING` | item | ACCOUNT | info | "Gear switch from the wiki setup. {item} was not found in your synced bank." |
-| `INV_REQUIRED` | against | RULE | info | "Needed for {against}." |
+| `INV_REQUIRED` | against | RULE | info | "Needed for {against}." The reason of a required line (§10.3) whose row is `required`, and of a reminder. A line of a row of another strength carries the row's `REQUIRED_NOTE` or, where nothing of it was found, its `MISSING_REQUIRED`. |
 | `INV_AUTOFINISH` | against | ACCOUNT | info | "Your account has the auto-finish unlock for {against}." |
 | `INV_RUNES` | runes[] | WIKI | info | "Runes the wiki puts in the rune pouch: {runes}." |
 | `INV_MISSING` | item, price? | ACCOUNT | warn | "{item} was not found in your synced bank." With a price, append: " Grand Exchange price: about {price}." |
-| `INV_NEEDS_SHIELD` | chosen | WIKI | warn | "{chosen} gives full dragonfire protection only together with an anti-dragon shield or dragonfire shield." |
+| `INV_NEEDS_SHIELD` | chosen | WIKI | warn | "{chosen} gives full dragonfire protection only together with an anti-dragon shield or dragonfire shield." On a cell (§10.4), and on the required line of an `antifire` potion while no shield of the row against dragonfire is found (§10.3). |
 | `INV_UNRESOLVED` | raw | RULE | info | "The wiki lists “{raw}”. GearScape could not match it to an item." |
 | `INV_GENERIC` | — | RULE | info | "GearScape's default list. It is not from the wiki." |
+| `INV_CLASS_FOUND` | chosen, clsText, have | ACCOUNT | info | "{chosen} is the best {clsText} found in your synced bank ({have})." A line of the generic checklist (§10.5). `clsText` is the noun of the class (§10.4) and `have` a count: "Shark is the best food found in your synced bank (200)." |
+| `INV_CLASS_NONE` | clsText | ACCOUNT | warn | "No {clsText} was found in your synced bank." A line of the generic checklist with nothing found: "No prayer restore was found in your synced bank." |
 
 ### 9.7 Readiness reasons (boss list)
 
@@ -881,7 +886,13 @@ In `recommended` mode the `substitute` status is not used; such cells are `missi
 - **Gear switches.** A cell whose item is equipment (it has an `equipment.json` row) is a switch or a special-attack weapon. Found: `INV_SWITCH`. Not found: if the item appears in the variant's `special` list, take the first found item of that list instead and keep `INV_SWITCH`; otherwise `INV_SWITCH_MISSING`. A switch is never replaced by a consumable.
 - **Rune pouch.** A cell naming Rune pouch is satisfied by a Divine rune pouch. A cell naming Divine rune pouch with only a Rune pouch found is `partial`. The runes of the `{{Rune pouch}}` template are listed with have/need (`INV_RUNES`); a stack amount is the need, and a rune without an amount needs 1.
 - **Noted items.** A `;n` cell is shown with a "noted" mark. Noted and unnoted quantities count the same.
-- **Required items.** Inventory rows of the required-items table (§11.5) that the wiki inventory does not already contain are added as extra lines above the grid with `INV_REQUIRED`, and with `INV_AUTOFINISH` when the account's `autoKill` flag for that monster is set. The item is listed either way: whether the unlock removes the need to carry it was not verified.
+- **Required items.** What a task asks the player to carry is one list of lines, shown once above the inventories of the setup, in both modes: one line for every inventory row of the required-items table (§11.5) that applies, in table order, also where a wiki inventory packs the item. (As first written, a line was added only for a row "the wiki inventory does not already contain". A variant can have several inventories; a line that came and went with the inventory on screen, or an auto-finish statement that was lost because the wiki packs the hammer, would be worse than saying it twice.)
+  - A line names the entry of the row that was found, else its first entry, with how many the bank holds and whether it was found. A reminder (a light source) is words alone: no count, no status. With an unknown bank no line has a count or a status.
+  - A line of a row that is `required`, and a reminder, carry `INV_REQUIRED`. A line of a row of another strength carries the row's own sentence ("Recommended against Cave Bugs: Rope."): "Needed for" would overstate it.
+  - `INV_AUTOFINISH` is added when the account's `autoKill` flag for that monster is set. An account without the exporter has no such flags, and nothing is said of them. The item is listed either way: whether the unlock removes the need to carry it was not verified.
+  - A row that waits for its monster or its place (§11.5) is a line marked conditional, and no blocker.
+  - Whether a row is missing is said once, among the blockers of the setup, by the one place that reports the rows (§11.5). The lines make no such sentence.
+  - The row with two ways (dragonfire) gives a line only for a potion that was found. A member of `superAntifire` needs nothing more. A member of `antifire` is listed without a warning where a shield of the row is locked in (§8.3 step 3), and with `INV_NEEDS_SHIELD` where no shield of the row is found. With no potion found there is no line: the shield slot says what the row asks for, or the blocker names both ways.
 
 ### 10.4 Substitution classes
 
@@ -902,7 +913,7 @@ In `recommended` mode the `substitute` status is not used; such cells are `missi
 
 Rules that go with the table:
 
-- A cell naming a `superAntifire` member that is not found may be filled from `antifire`; the cell then carries `INV_NEEDS_SHIELD`. The reverse direction needs no note.
+- A cell naming a `superAntifire` member that is not found may be filled from `antifire`; the cell then carries `INV_NEEDS_SHIELD`. The reverse direction needs no note. Outside a wiki cell the same warning stands on the required line of an `antifire` potion (§10.3), and only while no shield of the row against dragonfire is found: a found shield is locked into the shield slot, and a warning to bring one would be false of that setup.
 - A cell naming an `antivenom` member that is not found may be filled from `antipoison` only by Antidote++, whose page gives it a short venom immunity.
 - "Super attack with Super strength" is one member that needs both potions and two slots; it is chosen only when both are found.
 - A cell naming a "Blighted" item (146 cells name Blighted manta ray) may be filled by the item of the same name without "Blighted". The reverse is never done, because blighted items work only in the Wilderness and a few other places.
@@ -912,16 +923,17 @@ Rules that go with the table:
 
 ### 10.5 The generic checklist
 
-For an activity with no wiki inventory the app shows a checklist, not a 28-slot grid, so that it cannot be mistaken for a tailored setup. It carries `INV_GENERIC` as its heading. Lines, in order:
+For a variant with no wiki inventory the app shows a checklist, not a 28-slot grid, so that it cannot be mistaken for a tailored setup. It carries `INV_GENERIC` as its heading. It is built for a variant that has no inventory of its own while no other inventory of the page is shown below it (§16.5): next to the wiki's own inventories a default list would be noise (every gear table of `Zulrah/Strategies` stands above five). A skilling boss gets none: food and a boost for a fight say nothing of catching fish. Lines, in order:
 
-1. Every inventory row of the required-items table that applies (§11.5).
-2. `food`: the first found member and its quantity.
-3. `prayerRestore`: the first found member and its quantity.
-4. The boost class of the variant's combat class.
-5. For a task whose monsters all have the `dragon` attribute: `superAntifire`, else `antifire`.
-6. For a Wilderness task: nothing is added; the note `WILDERNESS_TASK` is shown.
+1. `food`: the first found member and its quantity.
+2. `prayerRestore`: the first found member and its quantity.
+3. The boost class of the variant's combat class; none for a table of several classes or of none.
 
-A line with nothing found uses `INV_PLACEHOLDER_NONE`.
+A line with a member found carries `INV_CLASS_FOUND`, a line with nothing found `INV_CLASS_NONE`. (As first written a line used the sentences of a placeholder cell, `INV_PLACEHOLDER` and `INV_PLACEHOLDER_NONE`. They begin "The wiki says", under a heading that reads "It is not from the wiki.") With an unknown bank the list names its classes and nothing else. The boss list takes no supply caution from the checklist (§13.3): `SUPPLY_MISSING` speaks of "the wiki's inventory".
+
+What the task asks the player to carry (the inventory rows of §11.5) is no part of the checklist. It stands above it as the required lines of §10.3, as it stands above a wiki inventory.
+
+No line about dragonfire is part of it either. (As first written, a task whose monsters all have the `dragon` attribute got a `superAntifire` or `antifire` line.) Wyverns, wyrms, drakes and hydras carry the attribute too. The saved leads of Skeletal Wyvern and Spitting Wyvern name five shields against the icy breath and no potion; a default list that told the player to bring an antifire potion there would state what no data backs. Protection from dragonfire is asked for by row 28 of the required-items table, for the categories it names. For a Wilderness task nothing is added; the note `WILDERNESS_TASK` is shown.
 
 ## 11. Slayer
 
@@ -980,7 +992,7 @@ The other 28 names map by the rule alone: The Abyssal Sire, The Alchemical Hydra
 | Tier | Condition | What the Slayer view shows |
 | --- | --- | --- |
 | T1 | The task's `Slayer task/` page has at least one gear table. 16 of the 117 categories. | That page's variants, filled like any other activity. The page's inventory where it has one (11 of the 16). |
-| T2 | No task-level table, but a boss or a special monster of the category has a strategy page with gear tables. 34 categories. | The generic setup by default. Each such boss or monster is offered as an explicit choice, for example "Kraken (boss): wiki setup". The choice is remembered per task and never made automatically: the special monster is often not what the task is normally done on (Blue dragons has Vorkath, Cows has Brutus, Rats has Scurrius). |
+| T2 | No task-level table, but a boss or a special monster of the category has a strategy page with gear tables. 34 categories. | The generic setup by default, with the note `VARIANT_GENERIC` except in the six categories whose choice is the wiki's own table for the task (below). Each such boss or monster is offered as an explicit choice, for example "Kraken (boss): wiki setup". The choice is remembered per task and never made automatically: the special monster is often not what the task is normally done on (Blue dragons has Vorkath, Cows has Brutus, Rats has Scurrius). |
 | T3 | Neither. 67 categories, 2 of them (Cave Horrors, Warped Creatures) with example loadouts on the task page. | The generic setup with the note `VARIANT_GENERIC`, a link to the wiki page of the task or monster, and any example loadouts of the task page under "Other wiki setups on this page". |
 | T4 | The name matched nothing. | The raw name, the note `SLAYER_UNKNOWN_TASK`, and the generic setup. Nothing else is inferred. |
 
@@ -996,15 +1008,15 @@ This finds Dagannoth (the kings' rows), Fire Giants and Ice Giants (the Royal Ti
 
 A boss or special monster is a choice between activities, not a variant among the task's variants. Choosing one shows that activity (`boss:<key>`, or `monster:<slug>` for a page of the second or third join, §4) with its own variant strip; one strip that mixed the five general tables with the tables and inventories of four spider bosses would be neither the general setup nor a boss's. The choice is stored per task (§17.3); the variant inside the chosen activity is stored as for every boss, so the Bosses view and the Slayer view cannot disagree.
 
-In six categories a choice is the wiki's own gear table for the task itself. In Frost Dragons, Lava Dragons, Skeletal Wyverns and Venators the one monster page of the category has a strategy page of its own; Metal Dragons and Revenants have a page named after the category, found by the third join. The entry of such a category is marked (`ownTable`, §4). The general setup still opens first. Fossil Island Wyverns has a page named after it too and is T1: its own task page has the tables, and the mark is not set. A monster page that is one of several of its category is one monster of the task, also where it is named like the category (`Aviansie/Strategies`): it is a choice and no mark.
+In six categories a choice is the wiki's own gear table for the task itself. In Frost Dragons, Lava Dragons, Skeletal Wyverns and Venators the one monster page of the category has a strategy page of its own; Metal Dragons and Revenants have a page named after the category, found by the third join. The entry of such a category is marked (`ownTable`, §4). The general setup still opens first. Its tables then carry no `VARIANT_GENERIC`: "The wiki has no gear table for Frost Dragons." would be false directly above the button that opens that table, and no other sentence is given in its place. Fossil Island Wyverns has a page named after it too and is T1: its own task page has the tables, and the mark is not set. A monster page that is one of several of its category is one monster of the task, also where it is named like the category (`Aviansie/Strategies`): it is a choice and no mark.
 
 The **generic setup** is the five gear tables of the wiki page `Slayer training` ("Melee", "Melee (Hallowfell)", "Magic (Barrage)", "Ranged", "Ranged (Wilderness Slayer)") used as variants with `source: 'wikiGeneric'`, with these additions:
 
 - The default among them follows §8.2. "Ranged (Wilderness Slayer)" is skipped as a default unless the master is Krystilia, and is the default when she is.
 - Required and protective items (§11.5) are applied first, as in every tier.
-- `TASK_ATTRIBUTE` is shown when every `infobox_monster` row of the category is known to carry the same one of `undead`, `demon`, `dragon`, `kalphite` or `leafy`; where the rows share two, the first in that order. A row whose attributes are not known gives no line: it may lack the attribute, and unknown is not yes. Counted by this rule on the calculator's `monsters.json`, which leaves 423 of the 3,275 rows without known attributes, 14 categories qualify: Ankou, Blue Dragons, Fossil Island Wyverns, Frost Dragons, Greater Demons, Icefiends, Lava Dragons, Lesser Demons, Metal Dragons, Red Dragons, Revenants, Skeletal Wyverns, Undead Druids and Waterfiends. The count of 2026-10-13, 34 categories, was taken over the rows the calculator knows alone; none of its six examples (Abyssal Demons, Bloodveld, Black Dragons, Kalphite, Kurask, Turoth) qualifies on the calculator's data, each for one or two rows it does not list (a "Bloodthirsty" or "(Echo)" version). In the app the bucket carries the field (§20.2), and a row without it is a monster without attributes; the count on the bucket's own answer is taken once that answer is saved. 12 categories are mixed and get no such line.
+- `TASK_ATTRIBUTE` is shown, on a T1 task as on the others, when every `infobox_monster` row of the category is known to carry the same one of `undead`, `demon`, `dragon`, `kalphite` or `leafy`; where the rows share two, the first in that order. A row whose attributes are not known gives no line: it may lack the attribute, and unknown is not yes. Counted by this rule on the calculator's `monsters.json`, which leaves 423 of the 3,275 rows without known attributes, 14 categories qualify: Ankou, Blue Dragons, Fossil Island Wyverns, Frost Dragons, Greater Demons, Icefiends, Lava Dragons, Lesser Demons, Metal Dragons, Red Dragons, Revenants, Skeletal Wyverns, Undead Druids and Waterfiends. The count of 2026-10-13, 34 categories, was taken over the rows the calculator knows alone; none of its six examples (Abyssal Demons, Bloodveld, Black Dragons, Kalphite, Kurask, Turoth) qualifies on the calculator's data, each for one or two rows it does not list (a "Bloodthirsty" or "(Echo)" version). In the app the bucket carries the field (§20.2), and a row without it is a monster without attributes; the count on the bucket's own answer is taken once that answer is saved. 12 categories are mixed and get no such line.
 - Elemental weakness is never stated at task level: it differs between the monsters of 58 categories.
-- The inventory is the generic checklist (§10.5), unless the generic variant is "Ranged (Wilderness Slayer)", which has a wiki inventory.
+- The inventory is the generic checklist (§10.5), unless the generic variant is "Ranged (Wilderness Slayer)", which has a wiki inventory, or the task page has example loadouts whose inventories are shown below the table (Cave Horrors). What the task asks the player to carry stands above either (§10.3).
 
 In every tier the user can pick a monster of the category from a list (name, combat level, Slayer level). In stages 3a and 3b that choice only decides which required-items rows apply (§11.5) and which wiki link is shown.
 
@@ -1087,10 +1099,11 @@ How the rows are used:
 
 ### 11.6 Master, location, unlocks
 
-- **Master.** `slayer.master` comes from the exporter only. When it is Krystilia, the setup shows `WILDERNESS_TASK`, the wilderness condition is met, and variants whose label contains "Wilderness" are preferred.
-- **Location.** `slayer.location` (Konar's assignments) is shown next to the task. Variants whose label contains a word of five or more letters from the location (for example "Catacombs") are preferred.
+- **Master.** `slayer.master` comes from the exporter only. When it is Krystilia the task must be done in the Wilderness: the setup shows `WILDERNESS_TASK`; the wilderness condition is met, so that the Wilderness weapons of condition-table row 8 may fill the weapon slot and come first among magic weapons (§8.5), whether or not that row is validated; and the general Wilderness table "Ranged (Wilderness Slayer)" is the first of all tables, whatever the bank fills of it. On every other task, and where the master is not known, that table is avoided: it stands where a special-purpose table stands (§8.2), after every whole table that is neither, however well the bank fits it. A table of the wiki's own that names the Wilderness ("Wilderness slayer cave" of `Slayer task/Abyssal demons`) is written for a fight there: it is never avoided, and on a Wilderness task it is preferred.
+- **Location.** `slayer.location` (Konar's assignments) is shown next to the task. Variants whose label contains a word of five or more letters from the location (for example "Catacombs") are preferred. A label is the tab label and the style of a variant; a word counts as a whole word, in any case. A table that names the Wilderness is preferred for the Wilderness alone, on a task that must be done there or whose location names it: the word "Slayer" of "Slayer Tower" is also a word of "Wilderness slayer cave", and no reason to open that table.
 - **Unlocks.** `slayer.unlocks` is shown read-only in the task card (which task unlocks the account has). `slayer.autoKill` feeds `INV_AUTOFINISH`.
-- "Preferred" means: among variants within 0.10 coverage of the best, the preferred one is the default.
+- "Preferred" means: the preferred table is moved to the first place when it stands on the footing of the table that would be first without it (both a whole setup or both a part, special-purpose or not, avoided or not, with an unmet requirement or not, worn with a listed weapon or with a fill, §8.2) and its coverage is at most 0.10 below that table's. Of several preferred tables the best is moved, and nothing passes the Wilderness table of a Wilderness task.
+- A table that is first because of the task, and would not be first for the bank alone, carries no `VARIANT_DEFAULT` (§9.5).
 
 ### 11.7 Unknown and missing tasks
 
@@ -1340,7 +1353,7 @@ Each slot shows the wiki rows as in §8.7. Nothing is collapsed except long note
 
 ### 16.5 Inventory
 
-The inventory is drawn as the wiki's 4 by 7 grid in wiki order. Each cell shows the item icon (the chosen substitute's icon when one was chosen), a status mark (found, partly found, other dose, substitute, placeholder, not found, not matched) and, on hover or expand, the reason sentence. Under the grid: required-item lines, one aggregated line per item with have and need, and the rune pouch lines. The generic checklist is drawn as a list, never as a grid.
+The inventory is drawn as the wiki's 4 by 7 grid in wiki order. Each cell shows the item icon (the chosen substitute's icon when one was chosen), a status mark (found, partly found, other dose, substitute, placeholder, not found, not matched) and, on hover or expand, the reason sentence. Above the inventories of a setup, once: the required-item lines (§10.3). Under each grid: one aggregated line per item with have and need, and the rune pouch lines. The generic checklist (§10.5) is drawn as a list under its heading, never as a grid.
 
 **No inventory of the page is out of sight.** The inventories and example loadouts that §5.7 pairs with a variant are shown with it. Below them, under a plain heading, stand the inventories of the page that are not the variant's own, each in full and annotated like the variant's, one under the other, none folded away or put behind a tab:
 
@@ -1351,7 +1364,7 @@ The heading is "Inventories on this wiki page" where the variant has none of its
 
 ### 16.6 Setup-level notes
 
-Above the slots, in this order: blockers (`BANK_UNKNOWN`, `MISSING_REQUIRED`); the variant reason; `ON_TASK` or `ON_TASK_UNKNOWN` with its switch; `WEAR_NOT_CHECKED` (bank mode); `MULTI_STYLE` and `LABEL_MISMATCH`; `BANK_AGE`; and a source line "From the wiki page {page}, tab {label}, read {date}" that opens the page through `openExternal`. `PAGE_STALE` and `CROSSCHECK_MISMATCH` replace the source line when they apply.
+Above the slots, in this order: blockers (`BANK_UNKNOWN`, `MISSING_REQUIRED`); the variant reason; for a Slayer task what the task says about the setup (`VARIANT_GENERIC` or `SLAYER_UNKNOWN_TASK`, then `WILDERNESS_TASK`, then `TASK_ATTRIBUTE`) and what its required-items rows ask for where no slot and no line says it (`REQUIRED_NOTE`, in table order); `VARIANT_REQUIRES`; `ON_TASK` or `ON_TASK_UNKNOWN` with its switch; `WEAR_NOT_CHECKED` (bank mode); `MULTI_STYLE` and `LABEL_MISMATCH`; `BANK_AGE`; and a source line "From the wiki page {page}, tab {label}, read {date}" that opens the page through `openExternal`. `PAGE_STALE` and `CROSSCHECK_MISMATCH` replace the source line when they apply.
 
 ### 16.7 Preload API additions
 
@@ -1476,10 +1489,13 @@ What a Slayer task asks of a setup (§11.5) has rules of its own. They keep the 
 - **12.** For every worn row of the required-items table that applies and is not conditional, exactly one of these holds: the row locks, and its slot holds an item of the row with the reason `REQUIRED`; or an item of the row is found and the row does not lock, the slot carries no `REQUIRED`, and the row's note stands among the notes exactly when the pick is no item of the row; or nothing is found, the row's `MISSING_REQUIRED` stands once among the blockers and the slot carries no `REQUIRED`.
 - **13.** A `REQUIRED` reason stands only on a slot a row locks, or on a weapon or ammunition a weapon row asks for, and names what that row is against. No slot carries one for a conditional row.
 - **14.** With the shield locked by a row the weapon is not two-handed.
+- **15.** Every inventory row of the required-items table that applies has exactly one required line (§10.3). A row with a found item: the line is `owned` with what the bank holds of it, and no `MISSING_REQUIRED` of the row stands. A row with items of which none is found: the line is `missing`, and the row's `MISSING_REQUIRED` stands once among the blockers. A reminder: neither a count nor a status, and no blocker. A row that waits for its monster or its place: the line is marked conditional, and no blocker. `INV_AUTOFINISH` stands exactly where the account is known to have the unlock.
+- **16.** A setup has the generic checklist (§10.5) exactly when it shows no wiki inventory, its variant's own or another of the page, and is no skilling boss's. The heading of the checklist is `INV_GENERIC`; its lines are the classes of §10.5 in their order; a line that says what the bank holds carries `INV_CLASS_FOUND` with the first found member of its class, or `INV_CLASS_NONE` while none is held; and no line has a status or a need, which only a cell of the wiki's grid has.
 - **17.** For a weapon row that is not conditional: the weapon is a weapon of the row for the class, and for a bow or crossbow the ammunition is the row's, of the kind the weapon takes; or the row's `MISSING_REQUIRED` stands among the blockers. Never both, never neither.
 - **18.** For a set row that is not conditional: it locks, and every slot of the set holds its piece with `REQUIRED`; or it is complete and does not lock, and its note stands exactly when a slot of the set holds no piece of it; or it is not complete, and its `MISSING_REQUIRED` stands.
+- **19.** For the row with two ways, when it is not conditional and the bank is known, by its state. `immune`: a required line with a member of `superAntifire`, no `INV_NEEDS_SHIELD`, no blocker of the row. `shield`: in `bank` mode the shield slot holds a shield of the row with `REQUIRED`; a line exactly when a member of `antifire` is found, and without the warning. `potionOnly`: a line with `INV_NEEDS_SHIELD`, and no blocker. `none`: the row's `MISSING_REQUIRED`, and no line. No setup carries `INV_NEEDS_SHIELD` on a required line while its shield slot holds a shield of the row.
 
-These rules are run over the Slayer activities of the fixtures as well. In `recommended` mode and with an unknown bank, where nothing is picked, they hold the blockers and the notes against the rows: what is missing is a blocker, what is asked for a note.
+These rules are run over the Slayer activities of the fixtures as well. In `recommended` mode and with an unknown bank, where nothing is picked, they hold the blockers, the notes and the required lines against the rows: what is missing is a blocker, what is asked for a note or a line. A `VARIANT_DEFAULT` on a table that is first for the task alone (§11.6) is a violation as well.
 
 In `recommended` mode: the rows equal the parsed table; a tick appears exactly on items found in the bank; no price total appears.
 

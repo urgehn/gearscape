@@ -8,6 +8,7 @@ import {
   buildSetup,
   checkSetup,
   defaultVariantId,
+  otherInventories,
   readinessVariantId,
   summariseVariants,
 } from '../../../src/shared/setup/buildSetup.js';
@@ -15,6 +16,7 @@ import { orderVariants } from '../../../src/shared/setup/coverage.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { parsePage } from '../../../src/shared/setup/page.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { createSlayerCatalogue } from '../../../src/shared/slayer/catalogue.js';
 import {
   FIXTURE_NOW,
   GOLDEN,
@@ -24,10 +26,19 @@ import {
   bank,
   callFor,
   contextFor,
+  gearTitles,
+  monsterRows,
+  pageAs,
   pageEntry,
   parsedPage,
+  requiredIndex,
   setupFor,
+  slayerBoss,
+  slayerCatalogue,
+  slayerCatalogueInput,
   slayerEntry,
+  slayerPages,
+  slayerParsedPage,
   syntheticActivity,
   syntheticPage,
   taskCall,
@@ -131,7 +142,7 @@ describe('buildSetup', () => {
     const result = setupFor('Vorkath/Strategies', 'Ranged', 'mid');
 
     expect(Object.keys(result)).toEqual([
-      'activityId', 'variantId', 'mode', 'context', 'variantReason', 'slots', 'special', 'loadouts', 'inventories', 'blockers', 'notes',
+      'activityId', 'variantId', 'mode', 'context', 'variantReason', 'slots', 'special', 'loadouts', 'inventories', 'required', 'checklist', 'blockers', 'notes',
     ]);
     expect(result).toMatchObject({
       activityId: 'boss:vorkath',
@@ -679,7 +690,11 @@ describe('buildSetup: the rows of required items', () => {
   it('buildSetup: Recommended names what is needed where bank mode would lock a slot', () => {
     // Recommended picks nothing, so no slot carries the reason: the note does.
     const wiki = of(ofBank('early'), task('Banshees'), 'Melee', { mode: 'recommended' });
-    expect(wiki.notes[0]).toEqual(reason('REQUIRED_NOTE', { against: 'Banshees', anyOf: ['Slayer helmet (i)', 'Slayer helmet', 'Earmuffs'], strength: 'required', conditional: false }));
+    // Behind what the task says about the table, before every other note.
+    expect(wiki.notes.slice(0, 2)).toEqual([
+      reason('VARIANT_GENERIC', { task: 'Banshees' }),
+      reason('REQUIRED_NOTE', { against: 'Banshees', anyOf: ['Slayer helmet (i)', 'Slayer helmet', 'Earmuffs'], strength: 'required', conditional: false }),
+    ]);
     expect(notesAbout(wiki)).toEqual([BANSHEES]);
     expect(wiki.blockers).toEqual([]);
     // In bank mode the head slot says it, and the note is not repeated.
@@ -694,9 +709,9 @@ describe('buildSetup: the rows of required items', () => {
       expect(notesAbout(edge), mode).toEqual([]);
     }
 
-    // A weapon row and the set row are said the same way, before every other note.
+    // A weapon row and the set row are said the same way, in the same place.
     const turoth = of(ofBank('mid'), task('Turoth'), 'Ranged', { mode: 'recommended' });
-    expect(codes(turoth.notes).slice(0, 2)).toEqual(['REQUIRED_NOTE', 'ON_TASK']);
+    expect(codes(turoth.notes).slice(0, 3)).toEqual(['VARIANT_GENERIC', 'REQUIRED_NOTE', 'ON_TASK']);
     expect(notesAbout(turoth)).toEqual(['Needed against Turoth: one of Amethyst broad bolts, Broad bolts, Broad arrows.']);
     expect(notesAbout(of(ofBank('mid'), task('Turoth'), 'Ranged'))).toEqual([]);
     const set = [13379, 13381, 13380, 13378, 13377];
@@ -823,7 +838,8 @@ describe('summariseVariants', () => {
     ]);
     const [, ranged, , diary, example] = summaries;
     expect(Object.keys(ranged)).toEqual([
-      'id', 'page', 'kind', 'label', 'tabLabel', 'style', 'special', 'partial', 'requires', 'missingRequired', 'coverage', 'filled', 'listed', 'weapon', 'isDefault',
+      'id', 'page', 'kind', 'label', 'tabLabel', 'style', 'source', 'special', 'partial', 'forced', 'avoid', 'preferred', 'requires', 'missingRequired',
+      'coverage', 'filled', 'listed', 'weapon', 'isDefault',
     ]);
     // No row of required items applies to Zulrah: nothing is asked for, so nothing is missing.
     expect(summaries.map((summary) => summary.missingRequired)).toEqual(summaries.map(() => []));
@@ -985,5 +1001,543 @@ describe('readinessVariantId', () => {
     const [only] = summariseVariants(contextFor(holding([ABYSSAL_WHIP])), callFor(weaponOnly, null));
     expect(only).toMatchObject({ partial: true, filled: 1, listed: 1, isDefault: true });
     expect(readinessVariantId([only])).toBe(only.id);
+  });
+});
+
+// What to bring, and what the task says about the setup (amendment 10.3, 10.5, 11.3 and 11.6):
+// the lines above the inventory, GearScape's default list where the wiki packs none, the notes a
+// Slayer task puts before all others, and the table a task's master or place puts first.
+describe('buildSetup: what a Slayer task says about the setup', () => {
+  const ANTI_DRAGON_SHIELD = 1540;
+  const EXTENDED_ANTIFIRE_4 = 11951;
+  const GENERIC_LABELS = ['Melee', 'Melee (Hallowfell)', 'Magic (Barrage)', 'Ranged', 'Ranged (Wilderness Slayer)'];
+  const WILDERNESS = 'Ranged (Wilderness Slayer)';
+  const NO_TABLE = (taskName) => `The wiki has no gear table for ${taskName}. This is the wiki's general Slayer setup.`;
+  const DRAGONFIRE_WAYS = ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield', 'dragonfire immunity', 'an antifire potion'];
+
+  const task = (category) => slayerEntry(category).activity;
+  // The setup of one table of an activity, for an account on that task; sound by the app's own check.
+  const of = (account, anActivity, label, { mode = 'bank', more = {}, ...options } = {}) => {
+    const ctx = contextFor(account, more);
+    const call = taskCall(anActivity, variantNamed(anActivity, label), options);
+    const result = buildSetup(ctx, call, mode);
+    expect(checkSetup(result, ctx, call), `${anActivity.id}, ${label}, ${mode}`).toEqual([]);
+    return result;
+  };
+  // The summaries of an activity for an account on that task, and the variant that is shown first.
+  const strip = (account, anActivity, options = {}) => {
+    const ctx = contextFor(account);
+    const call = taskCall(anActivity, null, options);
+    const summaries = summariseVariants(ctx, call);
+    const shown = defaultVariantId(anActivity, summaries, account);
+    const variant = anActivity.variants.find((entry) => entry.id === shown.variantId);
+    const full = { ...call, variant, summaries };
+    const result = buildSetup(ctx, full, 'bank');
+    expect(checkSetup(result, ctx, full), `${anActivity.id}, ${variant.label}`).toEqual([]);
+    return { summaries, shown, variant, result, byLabel: Object.fromEntries(summaries.map((summary) => [summary.label, summary])) };
+  };
+  // A page with several gear tables, each written by hand under its tab label.
+  const pageOf = (tables) => {
+    const page = syntheticPage({});
+    page.variants = Object.entries(tables).map(([tabLabel, slots], order) => ({ ...syntheticPage(slots, { tabLabel }).variants[0], id: `Synthetic#g${order}`, order }));
+    return page;
+  };
+
+  it('buildSetup: a general Slayer table has the checklist and no inventory; "Ranged (Wilderness Slayer)" has its wiki inventory and no checklist', () => {
+    const banshees = task('Banshees');
+    expect(banshees.variants.map((variant) => [variant.label, variant.inventories.length])).toEqual(GENERIC_LABELS.map((label) => [label, label === WILDERNESS ? 1 : 0]));
+
+    for (const mode of ['bank', 'recommended']) {
+      const melee = of(ofBank('mid'), banshees, 'Melee', { mode });
+      expect(melee.inventories, mode).toEqual([]);
+      expect(melee.checklist, mode).toMatchObject({ heading: reason('INV_GENERIC'), annotated: true });
+      expect(melee.checklist.lines.map((line) => [line.cls, line.ref.wikiName, line.have]), mode).toEqual([
+        ['food', 'Shark', 200], ['prayerRestore', 'Super restore', 10], ['meleeBoost', 'Super combat potion', 12],
+      ]);
+      expect(sentences(melee.checklist.lines.map((line) => line.reason))[0], mode).toBe('Shark is the best food found in your synced bank (200).');
+      // The other three tables without an inventory, each with the boost of its class.
+      expect(of(ofBank('mid'), banshees, 'Melee (Hallowfell)', { mode }).checklist.lines.map((line) => line.cls), mode).toEqual(['food', 'prayerRestore', 'meleeBoost']);
+      expect(of(ofBank('mid'), banshees, 'Magic (Barrage)', { mode }).checklist.lines.map((line) => line.cls), mode).toEqual(['food', 'prayerRestore', 'magicBoost']);
+      expect(of(ofBank('mid'), banshees, 'Ranged', { mode }).checklist.lines.map((line) => line.cls), mode).toEqual(['food', 'prayerRestore', 'rangedBoost']);
+
+      // The wiki packs an inventory for its Wilderness table: that is what is shown, and no list of the app's.
+      const wilderness = of(ofBank('mid'), banshees, WILDERNESS, { mode });
+      expect(wilderness.inventories, mode).toHaveLength(1);
+      expect(wilderness.inventories[0], mode).toMatchObject({ source: 'wiki', annotated: true });
+      expect(wilderness.checklist, mode).toBeNull();
+    }
+
+    // With an unknown bank the list names its classes and claims nothing.
+    const unknown = of(accountWith({}), banshees, 'Melee');
+    expect(unknown.checklist).toMatchObject({ annotated: false });
+    expect(unknown.checklist.lines.map((line) => [line.clsText, line.ref, line.have, line.reason])).toEqual([
+      ['food', null, null, null], ['prayer restore', null, null, null], ['melee boost', null, null, null],
+    ]);
+    // A task page of its own without an inventory gets the list as well: Kurask's three tables.
+    for (const variant of task('Kurask').variants) expect(of(ofBank('mid'), task('Kurask'), variant.label).checklist, variant.label).not.toBeNull();
+  });
+
+  it('buildSetup: a boss variant with a wiki inventory has no checklist; Zulrah, whose inventories stand below as examples, has none either', () => {
+    for (const mode of ['bank', 'recommended']) {
+      const vorkath = setupFor('Vorkath/Strategies', 'Ranged', 'mid', { mode });
+      expect(vorkath.inventories, mode).toHaveLength(1);
+      expect(vorkath.checklist, mode).toBeNull();
+    }
+
+    // Every table of Zulrah has no inventory of its own, and the five of the page's examples
+    // are shown below it: a default list next to them would be noise.
+    const zulrah = activity('Zulrah/Strategies');
+    const ctx = contextFor(ofBank('mid'));
+    for (const variant of zulrah.variants) {
+      for (const mode of ['bank', 'recommended']) {
+        const call = callFor(zulrah, variant);
+        const result = buildSetup(ctx, call, mode);
+        expect(result.checklist, `${variant.label}, ${mode}`).toBeNull();
+        if (variant.kind === 'table') {
+          expect(result.inventories, variant.label).toEqual([]);
+          expect(otherInventories(ctx, call, mode), variant.label).toHaveLength(5);
+        }
+      }
+    }
+    // An inventory that belongs to no variant is shown below every table: Yama's "Mage" has
+    // none of its own, and no list either.
+    const yama = activity('Yama/Strategies');
+    expect(yama.extras).toHaveLength(1);
+    expect(variantNamed(yama, 'Mage').inventories).toEqual([]);
+    expect(buildSetup(ctx, callFor(yama, variantNamed(yama, 'Mage')), 'bank').checklist).toBeNull();
+
+    // A boss whose page packs no inventory anywhere gets the list, like a task.
+    const bare = syntheticActivity({ weapon: ['Abyssal whip'], body: ['Fighter torso'] });
+    const listed = buildSetup(ctx, callFor(bare, bare.variants[0]), 'bank');
+    expect(listed.checklist.lines.map((line) => line.cls)).toEqual(['food', 'prayerRestore', 'meleeBoost']);
+    expect(checkSetup(listed, ctx, callFor(bare, bare.variants[0]))).toEqual([]);
+    // A skilling boss does not: food and a boost for a fight say nothing of catching fish.
+    const skilling = buildActivity({
+      id: 'boss:tempoross',
+      kind: 'boss',
+      title: 'Tempoross',
+      pages: [{ page: syntheticPage({ weapon: ['Dragon harpoon'], body: ['Spirit angler top'] }), role: 'strategy' }],
+      monsters: [],
+      slayer: null,
+      skilling: true,
+    }, activityEnv());
+    const fishing = buildSetup(ctx, callFor(skilling, skilling.variants[0]), 'bank');
+    expect(fishing.inventories).toEqual([]);
+    expect(fishing.checklist).toBeNull();
+    expect(checkSetup(fishing, ctx, callFor(skilling, skilling.variants[0]))).toEqual([]);
+  });
+
+  it('buildSetup: a general table says that the wiki has no gear table for the task', () => {
+    const banshees = task('Banshees');
+
+    for (const mode of ['bank', 'recommended']) {
+      for (const label of GENERIC_LABELS) {
+        // Known bank or not: it is a fact of the wiki.
+        for (const account of [ofBank('mid'), accountWith({})]) {
+          const result = of(account, banshees, label, { mode });
+          expect(result.notes[0], `${label}, ${mode}`).toEqual(reason('VARIANT_GENERIC', { task: 'Banshees' }));
+        }
+      }
+    }
+    const general = of(ofBank('mid'), banshees, 'Melee');
+    expect(sentences([general.notes[0]])).toEqual([NO_TABLE('Banshees')]);
+    expect(general.notes[0]).toMatchObject({ provenance: 'WIKI', severity: 'info' });
+    expect(codes(general.notes).filter((code) => code === 'VARIANT_GENERIC')).toHaveLength(1);
+
+    // Trolls and Kurask have tables of their own: nothing of the kind is said.
+    for (const [category, mode] of [['Trolls', 'bank'], ['Trolls', 'recommended'], ['Kurask', 'bank']]) {
+      for (const variant of task(category).variants) {
+        expect(variant.source, variant.label).toBe('wiki');
+        expect(codes(of(ofBank('mid'), task(category), variant.label, { mode }).notes), `${category}, ${variant.label}`).not.toContain('VARIANT_GENERIC');
+      }
+    }
+    // The example loadouts of a task page are the wiki's own for that task; the general
+    // tables beside them still say that they are general.
+    const horrors = task('Cave Horrors');
+    expect(codes(of(ofBank('mid'), horrors, 'Prayer Melee').notes)).not.toContain('VARIANT_GENERIC');
+    expect(of(ofBank('mid'), horrors, 'Melee').notes[0]).toEqual(reason('VARIANT_GENERIC', { task: 'Cave Horrors' }));
+    // No boss has a general table.
+    expect(codes(setupFor('Vorkath/Strategies', 'Ranged', 'mid').notes)).not.toContain('VARIANT_GENERIC');
+  });
+
+  it("buildSetup: where the wiki's own table for the task is one click away, the general table does not say that the wiki has none", () => {
+    // The catalogue over the fixtures with the six strategy pages the fixtures do not hold,
+    // each answered by the tables of the Basilisk Knight's page.
+    const own = ['Frost dragon/Strategies', 'Lava dragon/Strategies', 'Skeletal Wyvern/Strategies', 'Venator/Strategies', 'Metal dragons/Strategies', 'Revenants/Strategies'];
+    const catalogue = createSlayerCatalogue({
+      ...slayerCatalogueInput(),
+      gearTitles: [...gearTitles(), ...own],
+      pages: (title) => (own.includes(title) ? pageAs(title, slayerParsedPage('Basilisk Knight/Strategies')) : slayerPages(title)),
+    });
+
+    for (const category of ['Frost Dragons', 'Lava Dragons', 'Skeletal Wyverns', 'Venators', 'Metal Dragons', 'Revenants']) {
+      const entry = catalogue.entry(category);
+      expect(entry, category).toMatchObject({ tier: 'T2', ownTable: true, activity: { slayer: { ownTable: true } } });
+      // The general setup still opens, and says nothing false about the wiki.
+      expect(entry.activity.variants.map((variant) => [variant.label, variant.source]), category).toEqual(GENERIC_LABELS.map((label) => [label, 'wikiGeneric']));
+      for (const mode of ['bank', 'recommended']) {
+        for (const label of GENERIC_LABELS) {
+          for (const account of [ofBank('mid'), accountWith({})]) {
+            expect(codes(of(account, entry.activity, label, { mode }).notes), `${category}, ${label}, ${mode}`).not.toContain('VARIANT_GENERIC');
+          }
+        }
+      }
+    }
+    // No other sentence stands in its place: the first note is the next of the order.
+    expect(codes(of(ofBank('mid'), catalogue.entry('Venators').activity, 'Melee').notes)[0]).toBe('ON_TASK');
+
+    // Blue Dragons, whose special is a boss, and a task with no special at all, carry it.
+    const blue = catalogue.entry('Blue Dragons');
+    expect(blue).toMatchObject({ ownTable: false, specials: [{ activityId: 'boss:vorkath', own: false }] });
+    expect(of(ofBank('mid'), blue.activity, 'Melee').notes[0]).toEqual(reason('VARIANT_GENERIC', { task: 'Blue Dragons' }));
+    expect(of(ofBank('mid'), catalogue.entry('Banshees').activity, 'Melee').notes[0]).toEqual(reason('VARIANT_GENERIC', { task: 'Banshees' }));
+  });
+
+  it('buildSetup: an unknown task says that GearScape has no data for it, by its raw name', () => {
+    const { activity: unknown } = slayerCatalogue().unknown();
+    expect(unknown).toMatchObject({ id: 'slayer:unknown', title: 'Unknown task' });
+
+    for (const mode of ['bank', 'recommended']) {
+      for (const label of GENERIC_LABELS) {
+        const result = of(ofBank('mid'), unknown, label, { mode, unknownName: 'Frost nagua' });
+        expect(result.notes[0], `${label}, ${mode}`).toEqual(reason('SLAYER_UNKNOWN_TASK', { name: 'Frost nagua' }));
+        // Not also that the wiki has no table for it: of a name it does not know, the app cannot say.
+        expect(codes(result.notes), `${label}, ${mode}`).not.toContain('VARIANT_GENERIC');
+        expect(JSON.stringify(result.notes), `${label}, ${mode}`).not.toContain('Unknown task');
+      }
+    }
+    const melee = of(ofBank('mid'), unknown, 'Melee', { unknownName: 'Frost nagua' });
+    expect(sentences([melee.notes[0]])).toEqual(["GearScape has no data for the task “Frost nagua”. This is the wiki's general Slayer setup."]);
+    expect(melee.notes[0]).toMatchObject({ severity: 'warn', provenance: 'RULE' });
+    // The account is on that task, whatever it is called: the task-only items of the general tables are worn.
+    expect(melee.notes).toContainEqual(reason('ON_TASK', { task: 'Frost nagua' }));
+    expect(melee.slots.head.pick).toMatchObject({ ownedId: SLAYER_HELMET_I });
+    // Nothing is known of its monsters, and nothing is asked of it.
+    expect(codes(melee.notes)).not.toContain('TASK_ATTRIBUTE');
+    expect(melee.required).toEqual([]);
+    expect(melee.checklist).not.toBeNull();
+
+    // Asked for without a task there is no name to say it with: neither sentence stands.
+    const nameless = of(ofBank('mid'), unknown, 'Melee', { onTask: false });
+    expect(codes(nameless.notes)).not.toContain('SLAYER_UNKNOWN_TASK');
+    expect(codes(nameless.notes)).not.toContain('VARIANT_GENERIC');
+  });
+
+  it('buildSetup: Blue Dragons says that every monster on the task is a dragon; Lizards says nothing about its monsters', () => {
+    const dragons = task('Blue Dragons');
+    const attribute = reason('TASK_ATTRIBUTE', { attr: 'a dragon' });
+
+    for (const mode of ['bank', 'recommended']) {
+      const result = of(ofBank('mid'), dragons, 'Melee', { mode });
+      expect(result.notes[1], mode).toEqual(attribute);
+      expect(codes(of(ofBank('mid'), task('Lizards'), 'Melee', { mode }).notes), mode).not.toContain('TASK_ATTRIBUTE');
+    }
+    expect(sentences([attribute])).toEqual(['Every monster on this task is a dragon.']);
+    expect(attribute).toMatchObject({ provenance: 'WIKI', severity: 'info' });
+    // Each attribute in the words of its sentence.
+    const attributeOf = (category, label = 'Melee') => sentences(of(ofBank('mid'), task(category), label).notes.filter((entry) => entry.code === 'TASK_ATTRIBUTE'));
+    expect(attributeOf('Greater Demons')).toEqual(['Every monster on this task is a demon.']);
+    expect(attributeOf('Ghosts')).toEqual(['Every monster on this task is undead.']);
+    // It is said of a task with tables of its own as of one with the general ones; the trolls
+    // share no such attribute.
+    expect(task('Trolls').slayer.tier).toBe('T1');
+    expect(attributeOf('Trolls', 'Melee (Mountain trolls)')).toEqual([]);
+
+    // One row whose attributes are not known: it may be no dragon, and unknown is not yes.
+    const oneUnknown = monsterRows().map((row, at, rows) => (rows.findIndex((each) => each.page === 'Blue dragon') === at ? { ...row, attributes: null } : row));
+    expect(codes(of(ofBank('mid'), dragons, 'Melee', { more: { monsters: oneUnknown } }).notes)).not.toContain('TASK_ATTRIBUTE');
+    // One row that is known to be none.
+    const oneOther = monsterRows().map((row, at, rows) => (rows.findIndex((each) => each.page === 'Blue dragon') === at ? { ...row, attributes: ['fiery'] } : row));
+    expect(codes(of(ofBank('mid'), dragons, 'Melee', { more: { monsters: oneOther } }).notes)).not.toContain('TASK_ATTRIBUTE');
+    // Without monster data nothing is said.
+    expect(codes(of(ofBank('mid'), dragons, 'Melee', { more: { monsters: [] } }).notes)).not.toContain('TASK_ATTRIBUTE');
+
+    // It is said of a task, not of a boss: Vorkath's rows are dragons too, and its page is about Vorkath.
+    const vorkath = slayerBoss('vorkath').activity;
+    expect(contextFor(ofBank('mid')).monstersOf(vorkath).every((row) => row.attributes.includes('dragon'))).toBe(true);
+    expect(codes(of(ofBank('mid'), vorkath, 'Ranged').notes)).not.toContain('TASK_ATTRIBUTE');
+  });
+
+  it('buildSetup: the notes stand in the order of the contract', () => {
+    // Lava dragons from Krystilia, on the table that asks for the Ancient Magicks. The early
+    // bank holds a shield against dragonfire and no potion.
+    const lava = task('Lava Dragons');
+    const dragonfire = reason('REQUIRED_NOTE', { against: 'dragonfire', anyOf: DRAGONFIRE_WAYS, strength: 'recommended', conditional: false });
+    const barrage = reason('VARIANT_REQUIRES', { requirement: 'Desert Treasure I', status: 'unknown' }, 'https://oldschool.runescape.wiki/w/Desert_Treasure_I');
+
+    // Recommended picks nothing, so what the row asks for is a note.
+    const wiki = of(ofBank('early'), lava, 'Magic (Barrage)', { mode: 'recommended', master: 'Krystilia' });
+    expect(wiki.notes).toEqual([
+      reason('VARIANT_GENERIC', { task: 'Lava Dragons' }),
+      reason('WILDERNESS_TASK', { master: 'Krystilia' }),
+      reason('TASK_ATTRIBUTE', { attr: 'a dragon' }),
+      dragonfire,
+      barrage,
+      reason('ON_TASK', { task: 'Lava Dragons', mode: 'recommended' }),
+      reason('BANK_AGE', { source: 'exporter', at: SYNCED_AT }),
+    ]);
+    expect(sentences(wiki.notes.slice(0, 4))).toEqual([
+      NO_TABLE('Lava Dragons'),
+      'Krystilia assigned this task, so it must be done in the Wilderness.',
+      'Every monster on this task is a dragon.',
+      `Recommended against dragonfire: one of ${DRAGONFIRE_WAYS.join(', ')}.`,
+    ]);
+    expect(wiki.notes[1]).toMatchObject({ severity: 'warn', provenance: 'ACCOUNT' });
+
+    // In bank mode the shield slot says what the row asks for; the others keep their places.
+    const worn = of(ofBank('early'), lava, 'Magic (Barrage)', { master: 'Krystilia' });
+    expect(worn.slots.shield.reason).toEqual(reason('REQUIRED', { against: 'dragonfire', strength: 'recommended' }));
+    expect(worn.notes).toEqual([
+      reason('VARIANT_GENERIC', { task: 'Lava Dragons' }),
+      reason('WILDERNESS_TASK', { master: 'Krystilia' }),
+      reason('TASK_ATTRIBUTE', { attr: 'a dragon' }),
+      barrage,
+      reason('ON_TASK', { task: 'Lava Dragons' }),
+      reason('WEAR_NOT_CHECKED'),
+      reason('BANK_AGE', { source: 'exporter', at: SYNCED_AT }),
+    ]);
+    // A row that waits for its monster is a note in bank mode too, behind what the task says.
+    const gryphons = of(ofBank('late'), task('Gryphons'), 'Melee');
+    expect(codes(gryphons.notes).slice(0, 3)).toEqual(['VARIANT_GENERIC', 'REQUIRED_NOTE', 'ON_TASK']);
+    // Another master's task is no Wilderness task, and no master is known from the RuneLite config.
+    for (const master of ['Duradel', 'Konar quo Maten', null]) {
+      expect(codes(of(ofBank('early'), lava, 'Melee', { master }).notes), String(master)).not.toContain('WILDERNESS_TASK');
+    }
+    // With an unknown bank the order is the same, and the bank is the blocker.
+    const unknown = of(accountWith({}), lava, 'Magic (Barrage)', { master: 'Krystilia' });
+    expect(codes(unknown.notes)).toEqual(['VARIANT_GENERIC', 'WILDERNESS_TASK', 'TASK_ATTRIBUTE', 'REQUIRED_NOTE', 'VARIANT_REQUIRES', 'ON_TASK']);
+    expect(codes(unknown.blockers)).toEqual(['BANK_UNKNOWN']);
+  });
+
+  it('buildSetup: the setup of a dragon task never warns of a shield it left in the bank', () => {
+    const shields = requiredIndex().rows.find((row) => row.id === 28).ways[0].anyOf.flatMap((entry) => entry.ids);
+    expect(shields).toContain(ANTI_DRAGON_SHIELD);
+    const accounts = {
+      early: ofBank('early'),
+      mid: ofBank('mid'),
+      late: ofBank('late'),
+      edge: ofBank('edge'),
+      'potion alone': accountWith({ bank: [{ id: EXTENDED_ANTIFIRE_4, qty: 4 }, { id: ABYSSAL_WHIP, qty: 1 }] }),
+      'potion and shield': accountWith({ bank: [{ id: EXTENDED_ANTIFIRE_4, qty: 4 }, { id: ANTI_DRAGON_SHIELD, qty: 1 }, { id: TOXIC_BLOWPIPE, qty: 1 }] }),
+      // Marked "I can't use this", the shield is not worn, and the warning is true of the setup.
+      'potion and a marked shield': accountWith({ bank: [{ id: EXTENDED_ANTIFIRE_4, qty: 4 }, { id: ANTI_DRAGON_SHIELD, qty: 1 }], manual: { unusable: [ANTI_DRAGON_SHIELD] } }),
+    };
+    const vorkath = slayerBoss('vorkath').activity;
+    const tables = [...task('Blue Dragons').variants.map((variant) => [task('Blue Dragons'), variant.label]), [vorkath, 'Ranged'], [vorkath, 'Melee']];
+    expect(tables).toHaveLength(7);
+
+    const warned = [];
+    for (const [name, account] of Object.entries(accounts)) {
+      const holdsShield = contextFor(account).ownership.total(shields) > 0;
+      for (const [anActivity, label] of tables) {
+        for (const mode of ['bank', 'recommended']) {
+          const result = of(account, anActivity, label, { mode });
+          const warns = result.required.some((line) => line.reasons.some((each) => each.code === 'INV_NEEDS_SHIELD'));
+          const where = `${name}, ${anActivity.id}, ${label}, ${mode}`;
+          if (!warns) continue;
+          warned.push(name);
+          // No shield of the row is worn next to the warning, and none lies unused in the bank
+          // unless the account said it cannot use it.
+          if (mode === 'bank') expect(shields, where).not.toContain(result.slots.shield.pick?.ownedId);
+          expect(holdsShield && name !== 'potion and a marked shield', where).toBe(false);
+        }
+      }
+    }
+    // Only the two accounts with a potion and no shield they can use are warned, on every table and in both modes.
+    expect([...new Set(warned)]).toEqual(['potion alone', 'potion and a marked shield']);
+    expect(warned).toHaveLength(2 * 7 * 2);
+    // With the shield at hand it is worn, and the potion goes with it without a word of warning.
+    const shielded = of(accounts['potion and shield'], task('Blue Dragons'), 'Ranged');
+    expect(shielded.slots.shield.pick).toMatchObject({ ownedId: ANTI_DRAGON_SHIELD });
+    expect(shielded.required.map((line) => [line.ref.wikiName, codes(line.reasons)])).toEqual([['Extended antifire', ['REQUIRED_NOTE']]]);
+  });
+
+  it('buildSetup: the lines of what to bring stand in the setup in both modes, and say the same', () => {
+    const rockslugs = task('Rockslugs');
+    const bankMode = of(ofBank('early'), rockslugs, 'Melee');
+    const wiki = of(ofBank('early'), rockslugs, 'Melee', { mode: 'recommended' });
+
+    expect(bankMode.required).toHaveLength(1);
+    expect(bankMode.required[0]).toMatchObject({ rowId: 20, ref: { wikiName: 'Bag of salt' }, have: 60, status: 'owned', reasons: [reason('INV_REQUIRED', { against: 'Rockslugs' })] });
+    expect(wiki.required).toEqual(bankMode.required);
+    // Also above a table that has a wiki inventory of its own (plan D14).
+    const wilderness = of(ofBank('early'), rockslugs, WILDERNESS);
+    expect(wilderness.inventories).toHaveLength(1);
+    expect(wilderness.required).toEqual(bankMode.required);
+    // Not found: the line, and the row among the blockers; this task makes none of its own.
+    for (const mode of ['bank', 'recommended']) {
+      const missing = of(ofBank('mid'), rockslugs, 'Melee', { mode });
+      expect(missing.required[0], mode).toMatchObject({ status: 'missing', have: 0 });
+      expect(sentences(missing.blockers), mode).toEqual(['Needed against Rockslugs: Bag of salt. It was not found in your synced bank.']);
+    }
+    // A setup that asks for nothing to carry has no line.
+    expect(of(ofBank('mid'), task('Banshees'), 'Melee').required).toEqual([]);
+    expect(setupFor('Zulrah/Strategies', 'Magic', 'mid').required).toEqual([]);
+    // The potion against dragonfire carries the note of its row, which then stands nowhere else.
+    for (const mode of ['bank', 'recommended']) {
+      const dragons = of(ofBank('late'), task('Blue Dragons'), 'Melee', { mode });
+      expect(dragons.required.map((line) => [line.ref.wikiName, codes(line.reasons)]), mode).toEqual([['Extended super antifire', ['REQUIRED_NOTE']]]);
+      expect(codes(dragons.notes), mode).not.toContain('REQUIRED_NOTE');
+    }
+  });
+
+  it('summariseVariants: reads from the labels what the task says about a table', () => {
+    const dragons = task('Blue Dragons');
+    const flags = (summaries) => summaries.map((summary) => [summary.label, summary.forced, summary.avoid, summary.preferred]);
+    const none = (label) => [label, false, false, false];
+
+    // Off a Wilderness task the general Wilderness table is avoided.
+    const plain = strip(ofBank('mid'), dragons);
+    expect(plain.summaries.map((summary) => summary.source)).toEqual(Array(5).fill('wikiGeneric'));
+    expect(flags(plain.summaries)).toEqual([...GENERIC_LABELS.slice(0, 4).map(none), [WILDERNESS, false, true, false]]);
+    // Also for a setup that is asked for without a task.
+    const offTask = summariseVariants(contextFor(ofBank('mid')), callFor(dragons, null));
+    expect(flags(offTask).at(-1)).toEqual([WILDERNESS, false, true, false]);
+    // On Krystilia's task it is forced, and preferred as every table for the Wilderness is.
+    const krystilia = strip(ofBank('mid'), dragons, { master: 'Krystilia' });
+    expect(flags(krystilia.summaries)).toEqual([...GENERIC_LABELS.slice(0, 4).map(none), [WILDERNESS, true, false, true]]);
+
+    // A table of the wiki's own that names the Wilderness is written for a fight there: it is
+    // never avoided, and on a Wilderness task it is preferred, not forced.
+    const tables = { Melee: { weapon: ['Abyssal whip'] }, 'Ranged (Wilderness)': { weapon: ['Rune crossbow'] }, 'Melee (Catacombs)': { weapon: ['Abyssal whip'] }, 'Ranged (Wars)': { weapon: ['Rune crossbow'] } };
+    const own = buildActivity({
+      id: 'slayer:hellhounds',
+      kind: 'slayerTask',
+      title: 'Hellhounds',
+      pages: [{ page: pageOf(tables), role: 'taskPage' }],
+      monsters: [],
+      categories: ['Hellhounds'],
+      slayer: { category: 'Hellhounds', taskNames: [], tier: 'T1', ownTable: false },
+    }, activityEnv());
+    const labels = Object.keys(tables);
+    const flagsFor = (options) => flags(summariseVariants(contextFor(ofBank('mid')), taskCall(own, null, options)));
+    expect(summariseVariants(contextFor(ofBank('mid')), taskCall(own, null)).map((summary) => summary.source)).toEqual(Array(4).fill('wiki'));
+    expect(flagsFor({})).toEqual(labels.map(none));
+    expect(flagsFor({ master: 'Krystilia' })).toEqual([none('Melee'), ['Ranged (Wilderness)', false, false, true], none('Melee (Catacombs)'), none('Ranged (Wars)')]);
+
+    // A table whose label holds a word of five or more letters of the task's location is
+    // preferred: a whole word, in any case.
+    expect(flagsFor({ location: 'Catacombs of Kourend' })).toEqual([none('Melee'), none('Ranged (Wilderness)'), ['Melee (Catacombs)', false, false, true], none('Ranged (Wars)')]);
+    expect(flagsFor({ location: 'the CATACOMBS' })[2]).toEqual(['Melee (Catacombs)', false, false, true]);
+    expect(flagsFor({ location: 'Catacomb' })).toEqual(labels.map(none));
+    // "Wars" has four letters, and "of" two: neither names a table.
+    expect(flagsFor({ location: 'God Wars Dungeon' })).toEqual(labels.map(none));
+    expect(flagsFor({ location: 'Isle of Wars' })).toEqual(labels.map(none));
+    // No location, and one that is no text.
+    for (const location of [null, '', 42]) expect(flagsFor({ location }), String(location)).toEqual(labels.map(none));
+
+    // A table for the Wilderness is preferred for the Wilderness alone. The wiki's page for
+    // Abyssal demons has a "Wilderness slayer cave" table next to its tables for the Catacombs,
+    // and the "Slayer" of the Slayer Tower is no reason to open it.
+    const abyssal = buildActivity({
+      id: 'slayer:abyssal demons',
+      kind: 'slayerTask',
+      title: 'Abyssal Demons',
+      pages: [{
+        page: pageOf({ Melee: { weapon: ['Abyssal whip'] }, 'Catacombs magic': { weapon: ['Kodai wand'] }, 'Wilderness slayer cave': { weapon: ['Abyssal whip'] }, 'Slayer Tower': { weapon: ['Abyssal whip'] } }),
+        role: 'taskPage',
+      }],
+      monsters: [],
+      categories: ['Abyssal Demons'],
+      slayer: { category: 'Abyssal Demons', taskNames: [], tier: 'T1', ownTable: false },
+    }, activityEnv());
+    const summariesFor = (options) => summariseVariants(contextFor(ofBank('mid')), taskCall(abyssal, null, options));
+    const preferredFor = (options) => summariesFor(options).filter((summary) => summary.preferred).map((summary) => summary.label);
+    expect(preferredFor({ location: 'Slayer Tower' })).toEqual(['Slayer Tower']);
+    expect(preferredFor({ location: 'Stronghold Slayer Dungeon' })).toEqual(['Slayer Tower']);
+    expect(preferredFor({ location: 'Catacombs of Kourend' })).toEqual(['Catacombs magic']);
+    expect(preferredFor({})).toEqual([]);
+    // On a task that must be done there, and for a location that names it.
+    expect(preferredFor({ master: 'Krystilia' })).toEqual(['Wilderness slayer cave']);
+    expect(preferredFor({ location: 'Wilderness Slayer Cave' })).toEqual(['Wilderness slayer cave', 'Slayer Tower']);
+    // It is the wiki's own table for the task: never forced, and never avoided.
+    for (const options of [{}, { master: 'Krystilia' }, { location: 'Slayer Tower' }]) {
+      expect(summariesFor(options).some((summary) => summary.forced || summary.avoid)).toBe(false);
+    }
+  });
+
+  it('orderVariants: Krystilia\'s task opens on "Ranged (Wilderness Slayer)" and the setup says why', () => {
+    const dragons = task('Lava Dragons');
+    // Any other master: the table the bank fits best, and the Wilderness table is not it.
+    const plain = strip(ofBank('mid'), dragons, { master: 'Duradel' });
+    expect(plain.variant.label).not.toBe(WILDERNESS);
+    expect(plain.result.variantReason).toMatchObject({ code: 'VARIANT_DEFAULT' });
+    expect(codes(plain.result.notes)).not.toContain('WILDERNESS_TASK');
+
+    for (const bankName of ['early', 'mid', 'late', 'edge']) {
+      const forced = strip(ofBank(bankName), dragons, { master: 'Krystilia' });
+      expect(forced.shown, bankName).toEqual({ variantId: 'Slayer training#g4', by: 'default' });
+      expect(forced.variant.label, bankName).toBe(WILDERNESS);
+      expect(forced.byLabel[WILDERNESS], bankName).toMatchObject({ forced: true, isDefault: true });
+      expect(forced.summaries.filter((summary) => summary.isDefault), bankName).toHaveLength(1);
+      // It is first for the task, not for the bank: nothing says that it fits the bank best.
+      expect(forced.result.variantReason, bankName).toBeNull();
+      expect(codes(forced.result.notes), bankName).toContain('WILDERNESS_TASK');
+    }
+    const forced = strip(ofBank('mid'), dragons, { master: 'Krystilia' });
+    expect(sentences(forced.result.notes.filter((entry) => entry.code === 'WILDERNESS_TASK'))).toEqual(['Krystilia assigned this task, so it must be done in the Wilderness.']);
+    // The wiki's own inventory for the Wilderness comes with the table.
+    expect(forced.result.inventories).toHaveLength(1);
+    expect(forced.result.checklist).toBeNull();
+    // With an unknown bank too.
+    expect(strip(accountWith({}), dragons, { master: 'Krystilia' }).variant.label).toBe(WILDERNESS);
+    // The choice of the account still wins, and is what the setup says.
+    const chose = ofBank('mid', { manual: { variantChoice: { [dragons.id]: 'Slayer training#g0' } } });
+    const chosen = strip(chose, dragons, { master: 'Krystilia' });
+    expect(chosen.shown).toEqual({ variantId: 'Slayer training#g0', by: 'user' });
+    expect(chosen.result.variantReason).toEqual(reason('VARIANT_USER'));
+  });
+
+  it('orderVariants: the general Wilderness table is never first off a Wilderness task, whatever the bank holds', () => {
+    const dragons = task('Blue Dragons');
+    const wilderness = variantNamed(dragons, WILDERNESS);
+    // A bank made of the first item of every list of that table: nothing fits it better.
+    const firstOf = (cells) => cells[0].parts[0].tiers[0].alts[0].ref.itemIds[0];
+    const fitted = accountWith({ bank: Object.values(wilderness.gear.slots).map((cells) => ({ id: firstOf(cells), qty: 1 })) });
+
+    const plain = strip(fitted, dragons);
+    const best = plain.byLabel[WILDERNESS];
+    expect(best).toMatchObject({ avoid: true, forced: false, isDefault: false, coverage: 1, filled: 10, listed: 10, weapon: { name: 'Webweaver bow', wikiRow: 1 } });
+    for (const summary of plain.summaries) if (summary !== best) expect(summary.coverage, summary.label).toBeLessThan(1);
+    expect(plain.variant.label).not.toBe(WILDERNESS);
+    // The boss list would judge gear by the same order.
+    expect(readinessVariantId(plain.summaries)).toBe(plain.variant.id);
+    expect(orderVariants(plain.summaries).at(-1)).toBe(best);
+
+    // From Krystilia it is the first, and here it is also the table the bank fits best: said so.
+    const forced = strip(fitted, dragons, { master: 'Krystilia' });
+    expect(forced.variant.label).toBe(WILDERNESS);
+    expect(forced.result.variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 10, listed: 10 }));
+  });
+
+  it('buildSetup: a table named after the place of the task opens first, and is not said to fit the bank best', () => {
+    // Two tables the bank fills alike; the wiki writes "Melee" first.
+    const lists = { weapon: ['Abyssal whip'], head: ['Helm of Neitiznot'], body: ['Fighter torso'], legs: ['Dragon platelegs'], hands: ['Barrows gloves'], feet: ['Dragon boots'] };
+    const own = buildActivity({
+      id: 'slayer:hellhounds',
+      kind: 'slayerTask',
+      title: 'Hellhounds',
+      pages: [{ page: pageOf({ Melee: lists, 'Melee (Catacombs)': lists }), role: 'taskPage' }],
+      monsters: [],
+      categories: ['Hellhounds'],
+      slayer: { category: 'Hellhounds', taskNames: [], tier: 'T1', ownTable: false },
+    }, activityEnv());
+    const account = holding([ABYSSAL_WHIP, HELM_OF_NEITIZNOT]);
+
+    const anywhere = strip(account, own);
+    expect(anywhere.variant.label).toBe('Melee');
+    expect(anywhere.result.variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 2, listed: 6 }));
+
+    const catacombs = strip(account, own, { location: 'Catacombs of Kourend' });
+    expect(catacombs.byLabel['Melee (Catacombs)']).toMatchObject({ preferred: true, isDefault: true, filled: 2 });
+    expect(catacombs.variant.label).toBe('Melee (Catacombs)');
+    // It leads for the place. "Shown first because it fits your synced bank best" would be false.
+    expect(catacombs.result.variantReason).toBeNull();
+    // The table that is no longer first is not called the default either.
+    const ctx = contextFor(account);
+    const call = { ...taskCall(own, own.variants[0], { location: 'Catacombs of Kourend' }), summaries: catacombs.summaries };
+    expect(buildSetup(ctx, call, 'bank').variantReason).toBeNull();
+    // Another place changes nothing.
+    expect(strip(account, own, { location: 'Stronghold Slayer Dungeon' }).variant.label).toBe('Melee');
   });
 });

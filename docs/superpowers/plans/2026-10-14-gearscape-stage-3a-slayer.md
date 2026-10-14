@@ -172,10 +172,10 @@ Each has a default that is safe without an answer; the task named builds the def
 | M | `src/shared/setup/reasons.js` | `ON_TASK` forms (2); `REQUIRED_NOTE`, the forms and endings of `MISSING_REQUIRED` (8); `INV_CLASS_FOUND`, `INV_CLASS_NONE` (9); `SLAYER_TASK_CHANGED` form (12). | 2, 8, 9, 12 |
 | M | `src/shared/setup/conditions.js` | `targetAttribute` on a generic variant (D11); `validated` on the rows of the index. | 3 |
 | M | `src/shared/setup/select.js` | Fills pass over a weapon whose attribute is not met (3). Step 3 of §8.3: locked slots (worn rows, the set row, the shield of the row with two ways), weapon rows, `SKIP_TWO_HANDED` (8). | 3, 8 |
-| M | `src/shared/setup/activity.js` | `Activity.categories`; page role `taskPage`; kinds `slayerTask` and `monster`. | 6 |
+| M | `src/shared/setup/activity.js` | `Activity.categories`; page role `taskPage`; kinds `slayerTask` and `monster` (6). `hasWord()` is exported: `buildSetup.js` reads the labels of a variant with it (9). | 6, 9 |
 | M | `src/shared/setup/context.js` | `SetupContext.requiredIndex`. | 8 |
 | M | `src/shared/setup/coverage.js` | `orderVariants`: a generic Wilderness table off a Wilderness task, the forced and the preferred table (§11.6). | 9 |
-| M | `src/shared/setup/inventory.js` | `requiredLines()`, `genericChecklist()`. | 9 |
+| M | `src/shared/setup/inventory.js` | `requiredLines()`, `genericChecklist()`, and the checks of both (`checkRequiredLines()`, `checkChecklist()`). | 9 |
 | M | `src/shared/setup/buildSetup.js` | Recommended wording of the task note (2); blockers, `REQUIRED_NOTE`, `VariantSummary.missingRequired`, `checkSetup` rules 12 to 14, 17 and 18 (8); the Slayer notes, `required`, `checklist`, `VariantSummary.source`, rules 15, 16 and 19 (9). | 2, 8, 9 |
 | M | `src/shared/items/wikiIndex.js` | A name that is no item loses its `#anchor` (D21). | 2 |
 | M | `src/shared/bosses/bossPage.js` | A combat level is dropped only for the footnote that waives it. | 2 |
@@ -944,6 +944,15 @@ export function selectSlots(ctx, call, { explain = true, required = null } = {})
 //   (moved to the front when it stands on the footing of the first table and its coverage is at most
 //   PREFER_WITHIN = 0.10 below that table's).
 export const PREFER_WITHIN = 0.1
+// As built (task 9):
+// - `avoid` and `special` are one place of the order: a table that is either stands behind every
+//   whole table that is neither, and an avoided table and a special-purpose one are compared by the
+//   rest of the order (unmet, a listed weapon found, coverage).
+// - The footing a preferred table must share with the first table: the same answers to partial,
+//   special, avoid, unmet and "a listed weapon was found". Of several preferred tables the best is
+//   moved. Nothing is moved when the first table is forced, or is preferred itself. A difference
+//   of exactly a tenth is within (a float makes 0.4 - 0.3 a little more than 0.1).
+// - Examples are not ordered by the flags: they follow every table in wiki order, as before.
 
 // src/shared/setup/inventory.js
 export function requiredLines(ctx, call, { required = null } = {}) // → [RequiredLine]
@@ -960,12 +969,43 @@ export function requiredLines(ctx, call, { required = null } = {}) // → [Requi
 //   The two-way row (D13) gives a line only when a potion is found: the potion, with the row's plain
 //   REQUIRED_NOTE as its reason, and INV_NEEDS_SHIELD { chosen } exactly in the state 'potionOnly' (in the
 //   state 'shield' the shield is locked in, in the state 'immune' the potion needs none).
+// As built (task 9):
+// - A row of another strength than 'required' of which nothing is found has no note: its line carries
+//   the row's `missing`, the reason that also stands among the blockers ("Recommended against Cave
+//   Bugs: Rope. It was not found in your synced bank."). No line is without a reason.
+// - ref of an item entry: { wikiName: the entry's name as the table writes it, kind: 'item', id: the
+//   display id of the item's page, image }. A potion and any other member of a class: the member's
+//   page ("Extended antifire") with its first id. `text` is null where `ref` is set.
+// - While nothing may be said of the bank (it is unknown, or the item index is partial) a line names
+//   the first entry of its row, found or not, and has have and status null.
+// - have of a `missing` line is what the bank holds of the row's ids: 0, unless copies are held that
+//   cannot be used (RowState.held).
+// - A two-way row that is conditional has no line: its note stands among the notes. The potion is
+//   the one classIndex.firstFound() answers for RowState.potion.cls; `chosen` is its name.
+// - INV_AUTOFINISH needs the word true under the row's key in sectionValue(account, 'slayer').autoKill.
+// - The lines do not read the mode.
+export function checkRequiredLines(lines, ctx, call, { required = null } = {}) // → [string]
+// Rules 15 and 19 about the lines themselves (what a row's line must hold, by its RowState). Each
+// problem begins 'rule 15, the row against <against>: ' or 'rule 19, the row against <against>: ';
+// a line no row gives is 'a line of row N, which asks for nothing to carry here'. The blockers and
+// the slots are checkSetup's.
 export function genericChecklist(ctx, call) // → Checklist   (§10.5 lines 2 to 4; line 1 is `required`; line 5: D26)
 // Checklist { heading: Reason (INV_GENERIC), annotated: boolean,
 //             lines: [{ cls, clsText, ref: RefView|null, have: int|null, reason: Reason|null }] }
 //   In order: food, prayerRestore, the boost class of the variant's combat class (none for 'mixed' and
 //   null). reason: INV_CLASS_FOUND or INV_CLASS_NONE. annotated false (unknown bank, partial index, no
 //   class table): every line has ref, have and reason null and names its class only.
+// As built (task 9): clsText is the class's noun ('food', 'prayer restore', 'melee boost', 'Ranged
+// boost', 'Magic boost'), as the two sentences take it; null for a class the table has no words for
+// (such a line is never annotated). A line with nothing found: ref null, have 0, INV_CLASS_NONE. ref
+// of a found member: its page with its first id ('Super attack' for "Super attack with Super
+// strength", which the sentence names in full). The list reads neither the mode, nor the task, nor
+// the monsters.
+export function checkChecklist(checklist, ctx, call) // → [string]
+// Rule 16 about the list itself: 'heading: it is not INV_GENERIC', 'annotated is X, and should be Y',
+// 'lines: the classes are …, and should be …', 'line N: …' (a status or a need, which only a cell of
+// the wiki's grid has; a member that is not the first found; INV_CLASS_NONE while one is held; a count
+// or a reason while nothing may be said of the bank).
 
 // src/shared/setup/buildSetup.js
 // VariantSummary gains
@@ -992,6 +1032,38 @@ export function genericChecklist(ctx, call) // → Checklist   (§10.5 lines 2 t
 //   (VARIANT_REQUIRES…, ON_TASK or ON_TASK_UNKNOWN, WEAR_NOT_CHECKED, MULTI_STYLE, LABEL_MISMATCH,
 //   DOES_NOT_STACK, BANK_AGE, BANK_UNKNOWN, CROSSCHECK_MISMATCH, PAGE_STALE).
 // checkSetup gains rules 12 to 19 (tasks 8 and 9).
+// As built (task 9):
+// - Key order. VariantSummary: id, page, kind, label, tabLabel, style, source, special, partial, forced,
+//   avoid, preferred, requires, missingRequired, coverage, filled, listed, weapon, isDefault.
+//   SetupResult: …, inventories, required, checklist, blockers, notes.
+// - forced and avoid stand only on a variant with source 'wikiGeneric' whose tab label or style names
+//   "wilderness" (whole word, any case): forced with call.wilderness true, avoid without.
+// - preferred: a variant that names the Wilderness is preferred for the Wilderness alone, with
+//   call.wilderness true or a call.task.location that names it. Any other variant is preferred when
+//   its tab label or style holds a word of five or more letters of call.task.location. (Rule 4 of
+//   task 9 preferred every variant with such a word. On the saved data the "Slayer" of "Slayer Tower"
+//   would then prefer the table "Wilderness slayer cave" of `Slayer task/Abyssal demons`.)
+// - checklist: also null for a skilling activity (Activity.skilling: Tempoross, Wintertodt, Zalcano).
+//   Otherwise it is set for every kind of activity, a boss's included, in both modes, exactly when
+//   the variant has no inventory and otherInventories() would show none for it.
+// - VARIANT_GENERIC and SLAYER_UNKNOWN_TASK stand only on a variant with source 'wikiGeneric'.
+//   WILDERNESS_TASK needs call.wilderness true and a name in call.task.master. TASK_ATTRIBUTE reads
+//   sharedAttribute(ctx.monstersOf(activity)) and stands on every variant of a slayerTask activity,
+//   the own tables of a T1 task and its example loadouts included; never on a boss or a monster activity.
+// - VARIANT_DEFAULT (D19) is not given when orderVariants() over the summaries without `forced` and
+//   `preferred` puts another table first. A table the task avoids stays avoided there: the first of
+//   the others still reads "fits your synced bank best", as it does beside a special-purpose table.
+// - checkSetup lines of the new rules: 'required lines: rule 15, the row against X: …', 'required
+//   lines: rule 19: a potion is said to need a shield, and the shield slot holds <item>', 'checklist:
+//   rule 16: …' (next to a wiki inventory; above inventories of the wiki page; for a skilling boss; no
+//   wiki inventory and no default list), 'checklist, rule 16, line N: …', and 'variant reason: said
+//   to be shown first for what the bank holds, and it is first for the task alone'. The reasons of
+//   the lines and of the checklist are checked like every other reason of a result.
+// - Rule 7 of task 9 needed no code: `location: wilderness` has read call.wilderness since stage 2a.
+// src/shared/setup/activity.js exports hasWord(wordList, texts): whether one of the words is a whole
+// word of one of the texts, in any case.
+// test/shared/setup/data.js: callFor() takes `wilderness`; taskCall() takes `master` (a task of
+// Krystilia's is a call with wilderness true) and `unknownName` (the task is then shown under it).
 ```
 
 ### 5.8 Engines, IPC, preload, smoke and dry run (tasks 2, 10, 11, 12 and 15)
@@ -1820,6 +1892,14 @@ The report lists the unverified row and every row whose strength or `checked` va
 - `checkSetup: rules 15, 16 and 19 each fail on a doctored result` — (15) a line `owned` whose `have` is 0; (15) the blocker of a row removed while its line is `missing`; (16) a checklist next to an inventory; (19) `INV_NEEDS_SHIELD` put on the line while the shield slot holds the Anti-dragon shield; (19) a blocker of the two-way row next to its line.
 
 **Acceptance.** The checks, and the four dry runs.
+
+**As built.**
+- What the contract gained is written into 5.7 under "As built (task 9)": the two checks of `inventory.js`, what a line carries where the contract was silent, the key orders, where each note stands, and `hasWord()`.
+- Two things differ from the rules above. A skilling boss gets no default list (rule 2): food, a prayer restore and a combat boost say nothing of Tempoross. And a table that names the Wilderness is preferred for the Wilderness alone (rule 4): by the rule as written, the word "Slayer" of a location such as "Slayer Tower" would prefer the wiki's own "Wilderness slayer cave" table of `Slayer task/Abyssal demons`. (The labels are in the saved data; the game's names for Konar's locations are not, so no other collision could be looked for.) §10.5 and §11.6 of the amendment say both.
+- The four dry runs pass unchanged, and no boss changed a pick, a default or a state: no boss has a general table, and a boss call carries no location and no master, so the three flags are false for every boss variant.
+- Measured once over the saved data, outside the dry run (task 11 builds the Slayer pass): the 117 entries of the catalogue, every variant, the four banks, both modes, on task: 4,472 setups, 0 lines of `checkSetup`. 3,296 of them show the default list, 1,040 a wiki inventory of their own, and the other 136 stand above the inventories of their page's examples. No entry opens on the general Wilderness table without Krystilia, and every entry with general tables opens on it with her. `VARIANT_GENERIC` stands on the general tables of 95 entries (117 less the 16 of T1 and the six of D34), and `TASK_ATTRIBUTE` on the 14 categories section 2 names (attributes from the calculator's file).
+- Tests: the lines and the list are unit-tested in `inventory.test.js`, the notes, the flags and the default variant in `buildSetup.test.js`, the order in `coverage.test.js`. Rules 15, 16 and 19 run over the same setups as rules 12 to 18 (`ruledRun()` of `invariants.test.js`), over the golden pages in both modes, and over a sixth bank that holds an antifire potion and no shield against dragonfire, the one state of row 28 no fixture bank has. `callFor()` takes `wilderness`, and `taskCall()` takes `master` and `unknownName`.
+- Three assertions of task 8 changed with the order of the notes: on a general table `VARIANT_GENERIC` now stands before the `REQUIRED_NOTE` they looked for in the first place.
 
 **Commit.** `feat: list what a task needs in the inventory and say what the task means for the setup`
 

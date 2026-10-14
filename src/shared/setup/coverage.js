@@ -24,6 +24,13 @@ export const Q_FILL = 0.05;
 // gear tables of the boss pages, 57 list one or two slots and every other one six or more.
 export const MIN_FULL_SLOTS = 6;
 
+// A table the task prefers (it is named after the place of the task, or written for the
+// Wilderness on a Wilderness task) is shown first when its coverage is at most this far below
+// that of the table that would be first without it (amendment 11.6).
+export const PREFER_WITHIN = 0.1;
+// What a difference of exactly a tenth may be off by as a float: 0.4 - 0.3 is 0.10000000000000003.
+const FLOAT_SLACK = 1e-9;
+
 // A pick from the wiki's list loses this many hundredths per row and per tier below the first,
 // and never counts less than the floor.
 const ROW_STEP = 20;
@@ -85,6 +92,13 @@ const isPartial = (summary) => summary.partial === true;
 // Whether the weapon of the table is one its wiki list names. A fill, a special-attack weapon
 // worn as the main weapon and an empty weapon slot have no row.
 const holdsListedWeapon = (summary) => Number.isInteger(summary.weapon?.wikiRow);
+// What the task says of a table (amendment 11.6): it must be the one shown, it is written for
+// somewhere the task is not, or it is written for where the task is.
+const isForced = (summary) => summary.forced === true;
+const isAvoided = (summary) => summary.avoid === true;
+const isPreferred = (summary) => summary.preferred === true;
+// What two tables must share for one to be compared with the other by coverage alone.
+const footing = (summary) => [isPartial(summary), isSpecial(summary), isAvoided(summary), isUnmet(summary), holdsListedWeapon(summary)].join();
 
 // summaries: [VariantSummary] in wiki order.
 // → a new list of the same summaries, the best default first. Table variants: those that list
@@ -101,20 +115,38 @@ const holdsListedWeapon = (summary) => Number.isInteger(summary.weapon?.wikiRow)
 // found listed weapon and among those without, and where no table has one nothing changes.
 // With an unknown bank no summary has a coverage or a weapon, and what is left is: a whole
 // setup, not special, not unmet, wiki order.
+// A Slayer task adds three things (amendment 11.6), each a flag of the summary:
+//   forced     the table is the first of all tables, whatever it is and whatever the bank
+//              fills of it: the general Wilderness table on a task that must be done there;
+//   avoid      the table stands where a special-purpose one stands, behind every whole table
+//              that is neither: the general Wilderness table on any other task;
+//   preferred  the table is moved to the front when it stands on the footing of the table that
+//              is first (both a whole setup or a part, special or not, avoided or not, unmet or
+//              not, worn with a listed weapon or not) and its coverage is at most PREFER_WITHIN
+//              below that table's. Of several the best is moved, and nothing passes a forced table.
 export function orderVariants(summaries) {
   const given = (Array.isArray(summaries) ? summaries : []).filter((summary) => summary !== null && typeof summary === 'object');
   const place = new Map(given.map((summary, i) => [summary, i]));
   const tables = given.filter((summary) => summary.kind !== 'example');
   const examples = given.filter((summary) => summary.kind === 'example');
+  const isDemoted = (summary) => isSpecial(summary) || isAvoided(summary);
 
   tables.sort((a, b) =>
-    Number(isPartial(a)) - Number(isPartial(b))
-    || Number(isSpecial(a)) - Number(isSpecial(b))
+    Number(isForced(b)) - Number(isForced(a))
+    || Number(isPartial(a)) - Number(isPartial(b))
+    || Number(isDemoted(a)) - Number(isDemoted(b))
     || Number(isUnmet(a)) - Number(isUnmet(b))
     || Number(holdsListedWeapon(b)) - Number(holdsListedWeapon(a))
     || score(b) - score(a)
     // Two rows that are both Infinity must compare as equal, not as NaN.
     || (weaponRow(a) === weaponRow(b) ? 0 : weaponRow(a) - weaponRow(b))
     || place.get(a) - place.get(b));
+
+  const [first] = tables;
+  if (first && !isForced(first) && !isPreferred(first)) {
+    const at = tables.findIndex((summary) => isPreferred(summary) && footing(summary) === footing(first)
+      && score(first) - score(summary) <= PREFER_WITHIN + FLOAT_SLACK);
+    if (at > 0) tables.unshift(...tables.splice(at, 1));
+  }
   return [...tables, ...examples];
 }

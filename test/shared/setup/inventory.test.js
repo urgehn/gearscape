@@ -2,15 +2,26 @@
 // what each of the 28 slots of a wiki inventory gets said about it, and the supplies the boss
 // list names as missing. Most inventories here are written by hand, as the wiki writes them,
 // and go through the app's own template parsers; ids and quantities are those of the fixture
-// slices and of the four banks.
+// slices and of the four banks. What a Slayer task asks the player to carry (the lines above an
+// inventory) and GearScape's own default list are tested here too, on the Slayer fixtures.
 import { describe, expect, it } from 'vitest';
 import { buildWikiItemIndex } from '../../../src/shared/items/wikiIndex.js';
 import { midPrice } from '../../../src/shared/prices.js';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
-import { annotateInventory, buildClassIndex, checkInventory, supplyGaps } from '../../../src/shared/setup/inventory.js';
+import {
+  annotateInventory,
+  buildClassIndex,
+  checkChecklist,
+  checkInventory,
+  checkRequiredLines,
+  genericChecklist,
+  requiredLines,
+  supplyGaps,
+} from '../../../src/shared/setup/inventory.js';
 import { parseInventory, parseRunePouch } from '../../../src/shared/setup/invTemplates.js';
 import { parsePage } from '../../../src/shared/setup/page.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { buildRequiredIndex, requiredFor } from '../../../src/shared/setup/required.js';
 import { selectSlots } from '../../../src/shared/setup/select.js';
 import { findTemplates } from '../../../src/shared/setup/wikitext.js';
 import {
@@ -21,6 +32,7 @@ import {
   bank,
   callFor,
   classIndex,
+  conditionIndex,
   contextFor,
   equipment,
   index,
@@ -28,8 +40,14 @@ import {
   mapping,
   pageEntry,
   prices,
+  slayerBoss,
+  slayerEntry,
+  slayerEnv,
+  slayerParsedPage,
   syntheticPage,
   tables,
+  taskCall,
+  variantNamed,
 } from './data.js';
 
 const SHARK = 385;
@@ -1025,5 +1043,553 @@ describe('supplyGaps', () => {
     }
     const spec = { id: 'boss:synthetic', kind: 'boss', title: 'Synthetic', pages: [{ page: two, role: 'strategy' }], monsters: [], slayer: null };
     expect(gaps(buildActivity(spec, activityEnv()), holding(fed))).toEqual([]);
+  });
+});
+
+// What a Slayer task asks the player to carry (amendment 10.3 with 11.5): one line per row of
+// required items that names something to carry, above whatever inventory the setup shows, and
+// one for the potion of the row that a shield or a potion meets. A line says what the bank
+// holds; whether a row is missing is said once, by requiredFor(), among the blockers.
+describe('requiredLines', () => {
+  const ANTI_DRAGON_SHIELD = 1540;
+  const BAG_OF_SALT = 4161;
+  const ELEMENTAL_SHIELD = 2890;
+  const GRANITE_HAMMER = 21742;
+  const ICE_COOLER = 6696;
+  const ROCK_HAMMER = 4162;
+  const ROPE = 954;
+  const DRAGONFIRE_WAYS = ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield', 'dragonfire immunity', 'an antifire potion'];
+  const DRAGONFIRE = `Recommended against dragonfire: one of ${DRAGONFIRE_WAYS.join(', ')}.`;
+  const NEEDS_SHIELD = 'Extended antifire gives full dragonfire protection only together with an anti-dragon shield or dragonfire shield.';
+  const NO_UNLOCK = { desertLizards: false, gargoyles: false, rockslugs: false, zygomites: false };
+
+  const task = (category) => slayerEntry(category).activity;
+  const sentencesOf = (line) => line.reasons.map((each) => reasonSentence(each));
+  const needed = (against) => reason('INV_REQUIRED', { against });
+  // The lines of one table of an activity (the first, unless a label is given) for an account
+  // that is on that task, with what the rows said. Every answer is held against the app's own
+  // check of the lines.
+  function linesOf(account, anActivity, options = {}, label = anActivity.variants[0].label) {
+    const ctx = contextFor(account);
+    const call = taskCall(anActivity, variantNamed(anActivity, label), options);
+    const required = requiredFor(ctx, call);
+    const lines = requiredLines(ctx, call);
+    expect(checkRequiredLines(lines, ctx, call), `${anActivity.id}, ${label}`).toEqual([]);
+    // Handing the rows over changes nothing: they are asked for where they are left out.
+    expect(requiredLines(ctx, call, { required }), `${anActivity.id}, ${label}`).toEqual(lines);
+    return { lines, required, blockers: required.missing.map((each) => reasonSentence(each)), ctx, call };
+  }
+
+  it('requiredLines: Rockslugs lists the Bag of salt with what the bank holds', () => {
+    const rockslugs = task('Rockslugs');
+    const { lines, blockers } = linesOf(ofBank('early'), rockslugs);
+
+    expect(lines).toEqual([{
+      rowId: 20,
+      against: 'Rockslugs',
+      ref: itemView('Bag of salt', BAG_OF_SALT),
+      text: null,
+      have: 60,
+      status: 'owned',
+      conditional: false,
+      reasons: [needed('Rockslugs')],
+    }]);
+    expect(sentencesOf(lines[0])).toEqual(['Needed for Rockslugs.']);
+    expect(blockers).toEqual([]);
+    // Plain data: it crosses to the renderer as it is.
+    expect(JSON.parse(JSON.stringify(lines))).toEqual(lines);
+
+    // The mid bank has no salt: the line stays and says so, and the row is a blocker of the setup.
+    const mid = linesOf(ofBank('mid'), rockslugs);
+    expect(mid.lines).toEqual([{ ...lines[0], have: 0, status: 'missing' }]);
+    expect(mid.blockers).toEqual(['Needed against Rockslugs: Bag of salt. It was not found in your synced bank.']);
+    // The task asks for it whatever the table.
+    for (const variant of rockslugs.variants) expect(linesOf(ofBank('early'), rockslugs, {}, variant.label).lines, variant.label).toEqual(lines);
+    // A task that asks for nothing to carry has no line: the Earmuffs of a Banshees task are worn.
+    expect(linesOf(ofBank('early'), task('Banshees')).lines).toEqual([]);
+    expect(linesOf(ofBank('early'), task('Trolls')).lines).toEqual([]);
+  });
+
+  it('requiredLines: with the auto-finish unlock the line says so and the item stays', () => {
+    const onTask = (bankName, autoKill) => accountWith({ bank: bank(bankName), slayer: { task: 'Rockslugs', amount: 40, autoKill } });
+    const { lines, blockers } = linesOf(onTask('early', { ...NO_UNLOCK, rockslugs: true }), task('Rockslugs'));
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ rowId: 20, ref: { wikiName: 'Bag of salt' }, have: 60, status: 'owned' });
+    expect(lines[0].reasons).toEqual([needed('Rockslugs'), reason('INV_AUTOFINISH', { against: 'Rockslugs' })]);
+    expect(sentencesOf(lines[0])).toEqual(['Needed for Rockslugs.', 'Your account has the auto-finish unlock for Rockslugs.']);
+    expect(blockers).toEqual([]);
+
+    // Whether the unlock removes the need to carry the salt was not verified: without it the
+    // row is still a blocker, and the line says both.
+    const noSalt = linesOf(onTask('mid', { ...NO_UNLOCK, rockslugs: true }), task('Rockslugs'));
+    expect(noSalt.lines[0]).toMatchObject({ status: 'missing', have: 0 });
+    expect(noSalt.lines[0].reasons.map((each) => each.code)).toEqual(['INV_REQUIRED', 'INV_AUTOFINISH']);
+    expect(noSalt.blockers).toEqual(['Needed against Rockslugs: Bag of salt. It was not found in your synced bank.']);
+
+    // The unlock for another monster says nothing here, and neither does one that is not bought.
+    expect(linesOf(onTask('early', { ...NO_UNLOCK, gargoyles: true }), task('Rockslugs')).lines[0].reasons).toEqual([needed('Rockslugs')]);
+    expect(linesOf(onTask('early', NO_UNLOCK), task('Rockslugs')).lines[0].reasons).toEqual([needed('Rockslugs')]);
+    // Each row has the key of its own unlock: the hammer of the Grotesque Guardians reads "gargoyles".
+    const guardians = slayerBoss('grotesque-guardians').activity;
+    expect(sentencesOf(linesOf(onTask('mid', { ...NO_UNLOCK, gargoyles: true }), guardians).lines[0]))
+      .toEqual(['Needed for Gargoyles.', 'Your account has the auto-finish unlock for Gargoyles.']);
+    expect(linesOf(onTask('mid', { ...NO_UNLOCK, rockslugs: true }), guardians).lines[0].reasons).toEqual([needed('Gargoyles')]);
+  });
+
+  it('requiredLines: the unlocks of an account without the exporter are not known, and nothing is said of them', () => {
+    // The RuneLite config holds the task and no unlock: the section says null for them.
+    const fromConfig = accountWith({ bank: bank('early'), slayer: { task: 'Rockslugs', amount: 40, autoKill: null } });
+    const flagless = accountWith({ bank: bank('early'), slayer: { task: 'Rockslugs', amount: 40 } });
+    // A flag that is no yes or no is not a yes.
+    const odd = accountWith({ bank: bank('early'), slayer: { task: 'Rockslugs', amount: 40, autoKill: { rockslugs: 'yes' } } });
+
+    for (const account of [fromConfig, flagless, odd, ofBank('early')]) {
+      const { lines } = linesOf(account, task('Rockslugs'));
+      expect(lines[0]).toMatchObject({ have: 60, status: 'owned' });
+      expect(lines[0].reasons).toEqual([needed('Rockslugs')]);
+    }
+  });
+
+  it('requiredLines: a light source is a reminder: no count, no status, no blocker', () => {
+    const light = (rowId, against) => ({ rowId, against, ref: null, text: 'a light source', have: null, status: null, conditional: false, reasons: [needed(against)] });
+
+    // Whatever the bank holds, and whether it is known at all.
+    for (const account of [ofBank('early'), ofBank('mid'), ofBank('late'), ofBank('edge'), holding([]), accountWith({})]) {
+      const { lines, required } = linesOf(account, task('Cave Horrors'));
+      expect(lines).toEqual([light(10, 'Cave Horrors')]);
+      expect(required.inventory).toHaveLength(1);
+      expect(required.inventory[0]).toMatchObject({ reminder: true, item: null, missing: null, note: null });
+      // The icon of the same task may be missing. The light source never is.
+      expect(required.missing.flatMap((each) => each.params.anyOf)).not.toContain('a light source');
+    }
+    expect(sentencesOf(light(10, 'Cave Horrors'))).toEqual(['Needed for Cave Horrors.']);
+
+    // Cave Bugs: the reminder, then the rope, which is recommended and says so.
+    const rope = { rowId: 30, against: 'Cave Bugs', ref: itemView('Rope', ROPE), text: null, have: 2, status: 'owned', conditional: false };
+    const held = linesOf(ofBank('early'), task('Cave Bugs'));
+    expect(held.lines).toEqual([
+      light(29, 'Cave Bugs'),
+      { ...rope, reasons: [reason('REQUIRED_NOTE', { against: 'Cave Bugs', anyOf: ['Rope'], strength: 'recommended', conditional: false })] },
+    ]);
+    expect(sentencesOf(held.lines[1])).toEqual(['Recommended against Cave Bugs: Rope.']);
+    expect(held.blockers).toEqual([]);
+    // Not found: the line carries the one sentence of the row, which is its warning.
+    const none = linesOf(ofBank('mid'), task('Cave Bugs'));
+    expect(none.lines[1]).toEqual({ ...rope, have: 0, status: 'missing', reasons: none.required.missing });
+    expect(sentencesOf(none.lines[1])).toEqual(['Recommended against Cave Bugs: Rope. It was not found in your synced bank.']);
+    expect(none.lines[1].reasons[0].severity).toBe('warn');
+    expect(none.blockers).toEqual(['Recommended against Cave Bugs: Rope. It was not found in your synced bank.']);
+  });
+
+  it('requiredLines: the Ice cooler is only for the Desert Lizard until that monster is picked', () => {
+    const lizards = task('Lizards');
+    const waiting = linesOf(ofBank('mid'), lizards);
+
+    expect(waiting.lines).toEqual([{
+      rowId: 21,
+      against: 'Desert Lizard',
+      ref: itemView('Ice cooler', ICE_COOLER),
+      text: null,
+      have: 0,
+      status: 'missing',
+      conditional: true,
+      reasons: [needed('Desert Lizard')],
+    }]);
+    expect(sentencesOf(waiting.lines[0])).toEqual(['Needed for Desert Lizard.']);
+    // The row may not count: it is no blocker.
+    expect(waiting.blockers).toEqual([]);
+
+    // Picked and not found: the line is the row's, and the row is a blocker.
+    const picked = linesOf(ofBank('mid'), lizards, { monster: 'Desert Lizard' });
+    expect(picked.lines).toEqual([{ ...waiting.lines[0], conditional: false }]);
+    expect(picked.blockers).toEqual(['Needed against Desert Lizard: Ice cooler. It was not found in your synced bank.']);
+    // Another monster of the task leaves the row waiting.
+    expect(linesOf(ofBank('mid'), lizards, { monster: 'Small Lizard' }).lines).toEqual(waiting.lines);
+
+    // What the bank holds is said either way.
+    const cooled = holding([[ICE_COOLER, 200]]);
+    expect(linesOf(cooled, lizards).lines[0]).toMatchObject({ have: 200, status: 'owned', conditional: true });
+    const fought = linesOf(cooled, lizards, { monster: 'Desert Lizard' });
+    expect(fought.lines[0]).toMatchObject({ have: 200, status: 'owned', conditional: false });
+    expect(fought.blockers).toEqual([]);
+  });
+
+  it('requiredLines: the Grotesque Guardians list the rock hammer', () => {
+    const guardians = slayerBoss('grotesque-guardians').activity;
+    expect(guardians).toMatchObject({ kind: 'boss', categories: ['Gargoyles'], slayer: { taskNames: ['The Grotesque Guardians'] } });
+    const hammer = { rowId: 23, against: 'Gargoyles', ref: itemView('Rock hammer', ROCK_HAMMER), text: null, have: 1, status: 'owned', conditional: false, reasons: [needed('Gargoyles')] };
+
+    const mid = linesOf(ofBank('mid'), guardians);
+    expect(mid.lines).toEqual([hammer]);
+    expect(mid.blockers).toEqual([]);
+
+    const early = linesOf(ofBank('early'), guardians);
+    expect(early.lines).toEqual([{ ...hammer, have: 0, status: 'missing' }]);
+    expect(early.blockers).toEqual(['Needed against Gargoyles: one of Rock hammer, Granite hammer, Rock thrownhammer. None was found in your synced bank.']);
+
+    // The boss asks for it off task as well, above every table and every example of its page.
+    expect(linesOf(ofBank('mid'), guardians, { onTask: false }).lines).toEqual([hammer]);
+    for (const variant of guardians.variants) expect(linesOf(ofBank('mid'), guardians, {}, variant.label).lines, variant.label).toEqual([hammer]);
+    // The entry that was found is the one that is named.
+    expect(linesOf(holding([[GRANITE_HAMMER]]), guardians).lines[0]).toMatchObject({ ref: itemView('Granite hammer', GRANITE_HAMMER), have: 1, status: 'owned' });
+    // The task of the same category lists it too.
+    expect(linesOf(ofBank('mid'), task('Gargoyles')).lines).toEqual([hammer]);
+  });
+
+  it('requiredLines: with an unknown bank the lines name the items and claim nothing', () => {
+    const salt = { rowId: 20, against: 'Rockslugs', ref: itemView('Bag of salt', BAG_OF_SALT), text: null, have: null, status: null, conditional: false, reasons: [needed('Rockslugs')] };
+
+    // No section at all, and an account whose inventory holds the salt while its bank is not known.
+    for (const account of [accountWith({}), accountWith({ inventory: [{ id: BAG_OF_SALT, qty: 60 }], equipment: [] })]) {
+      const rockslugs = linesOf(account, task('Rockslugs'));
+      expect(rockslugs.lines).toEqual([salt]);
+      expect(rockslugs.blockers).toEqual([]);
+      // A row that is recommended still says so.
+      expect(linesOf(account, task('Cave Bugs')).lines[1]).toMatchObject({ ref: { wikiName: 'Rope' }, have: null, status: null });
+      expect(sentencesOf(linesOf(account, task('Cave Bugs')).lines[1])).toEqual(['Recommended against Cave Bugs: Rope.']);
+      // No potion is known to be held, so there is no line for one: what protects from
+      // dragonfire is said by the note of the setup.
+      const dragons = linesOf(account, task('Blue Dragons'));
+      expect(dragons.lines).toEqual([]);
+      expect(dragons.required.twoWay).toMatchObject({ state: null, potion: null, missing: null });
+    }
+
+    // The app before the item-index dataset has arrived: the bank is known, and nothing is
+    // said of a count, as in a wiki inventory.
+    const partial = buildWikiItemIndex({ itemRows: null, equipment: equipment(), aliases: aliases(), mapping: mapping() });
+    const classes = buildClassIndex(tables().consumableClasses, partial);
+    const requiredIndex = buildRequiredIndex(tables().slayerRequiredItems, { index: partial, classIndex: classes, conditionIndex: conditionIndex() });
+    // The salt is known by its name from the price data; the row is still there.
+    expect(requiredIndex.rows.map((row) => row.id)).toContain(20);
+    const ctx = contextFor(ofBank('early'), { index: partial, classIndex: classes, requiredIndex });
+    const call = taskCall(task('Rockslugs'), task('Rockslugs').variants[0]);
+    expect(ctx.ownership.bankKnown).toBe(true);
+    expect(requiredLines(ctx, call)).toEqual([{ ...salt, ref: { wikiName: 'Bag of salt', kind: 'item', id: BAG_OF_SALT, image: partial.imageOf(BAG_OF_SALT) } }]);
+    expect(checkRequiredLines(requiredLines(ctx, call), ctx, call)).toEqual([]);
+  });
+
+  it('requiredLines: a dragon task lists the potion that goes with what is worn', () => {
+    const dragons = task('Blue Dragons');
+    const note = reason('REQUIRED_NOTE', { against: 'dragonfire', anyOf: DRAGONFIRE_WAYS, strength: 'recommended', conditional: false });
+    const potion = (name, id, have, more = []) => ({ rowId: 28, against: 'dragonfire', ref: itemView(name, id), text: null, have, status: 'owned', conditional: false, reasons: [note, ...more] });
+
+    // The mid bank: its Anti-dragon shield is locked in, and the potion goes with it.
+    const mid = linesOf(ofBank('mid'), dragons);
+    expect(mid.required.twoWay).toMatchObject({ state: 'shield', lock: true });
+    expect(mid.lines).toEqual([potion('Extended antifire', EXTENDED_ANTIFIRE_4, 8)]);
+    expect(sentencesOf(mid.lines[0])).toEqual([DRAGONFIRE]);
+    expect(mid.blockers).toEqual([]);
+
+    // The late bank: a potion that needs no shield.
+    const late = linesOf(ofBank('late'), dragons);
+    expect(late.required.twoWay).toMatchObject({ state: 'immune', lock: false });
+    expect(late.lines).toEqual([potion('Extended super antifire', EXTENDED_SUPER_ANTIFIRE_4, 25)]);
+    expect(sentencesOf(late.lines[0])).toEqual([DRAGONFIRE]);
+
+    // A potion that protects in full only behind a shield, and no shield of the row.
+    const alone = linesOf(holding([[EXTENDED_ANTIFIRE_4, 4], [ABYSSAL_WHIP]]), dragons);
+    expect(alone.required.twoWay).toMatchObject({ state: 'potionOnly', lock: false });
+    expect(alone.lines).toEqual([potion('Extended antifire', EXTENDED_ANTIFIRE_4, 4, [reason('INV_NEEDS_SHIELD', { chosen: 'Extended antifire' })])]);
+    expect(sentencesOf(alone.lines[0])).toEqual([DRAGONFIRE, NEEDS_SHIELD]);
+    expect(alone.lines[0].reasons[1]).toMatchObject({ severity: 'warn', provenance: 'WIKI' });
+    expect(alone.blockers).toEqual([]);
+    // Every dose is that potion: the doses are counted together.
+    expect(linesOf(holding([[EXTENDED_ANTIFIRE_4, 2], [11953, 3]]), dragons).lines[0]).toMatchObject({ ref: itemView('Extended antifire', EXTENDED_ANTIFIRE_4), have: 5 });
+
+    // The early bank has the shield and no potion: the shield slot says it, and there is no line.
+    const early = linesOf(ofBank('early'), dragons);
+    expect(early.required.twoWay).toMatchObject({ state: 'shield', lock: true, potion: null });
+    expect(early.lines).toEqual([]);
+    expect(early.blockers).toEqual([]);
+
+    // The edge bank has neither: no line, and the one blocker that names both ways.
+    const edge = linesOf(ofBank('edge'), dragons);
+    expect(edge.lines).toEqual([]);
+    expect(edge.blockers).toEqual([`${DRAGONFIRE} None was found in your synced bank.`]);
+  });
+
+  it('requiredLines: Frost Dragons ask for dragonfire protection like the other dragons, and an Elemental shield does not count', () => {
+    const frost = task('Frost Dragons');
+    const potion = [EXTENDED_ANTIFIRE_4, 4];
+
+    // The shield the wyverns' row names is no shield of this row: the potion stands alone.
+    const elemental = linesOf(holding([[ELEMENTAL_SHIELD], potion]), frost);
+    expect(elemental.required.rows.map((state) => state.row.id)).toEqual([28]);
+    expect(elemental.required.twoWay).toMatchObject({ against: 'dragonfire', state: 'potionOnly', found: [] });
+    expect(elemental.lines).toHaveLength(1);
+    expect(sentencesOf(elemental.lines[0])).toEqual([DRAGONFIRE, NEEDS_SHIELD]);
+    // Without the potion nothing of the row is found.
+    const bare = linesOf(holding([[ELEMENTAL_SHIELD]]), frost);
+    expect(bare.lines).toEqual([]);
+    expect(bare.blockers).toEqual([`${DRAGONFIRE} None was found in your synced bank.`]);
+
+    // An Anti-dragon shield counts, as against any dragon.
+    const shielded = linesOf(holding([[ANTI_DRAGON_SHIELD], potion]), frost);
+    expect(shielded.required.twoWay).toMatchObject({ state: 'shield', lock: true });
+    expect(sentencesOf(shielded.lines[0])).toEqual([DRAGONFIRE]);
+
+    // Against the wyverns it is the other way round: the Elemental shield counts, and no
+    // potion is asked for or listed.
+    const wyverns = linesOf(holding([[ELEMENTAL_SHIELD], potion]), task('Skeletal Wyverns'));
+    expect(wyverns.required.rows.map((state) => state.row.id)).toEqual([27]);
+    expect(wyverns.required.worn.shield).toMatchObject({ lock: true });
+    expect(wyverns.lines).toEqual([]);
+  });
+
+  it('checkRequiredLines reports a planted violation', () => {
+    const some = (pattern) => expect.arrayContaining([expect.stringMatching(pattern)]);
+    // → the lines of the check after `tamper` changed a copy of the lines of a task.
+    const from = (account, anActivity, options = {}) => {
+      const { lines, ctx, call } = linesOf(account, anActivity, options);
+      return (tamper) => {
+        const copy = structuredClone(lines);
+        tamper(copy);
+        return checkRequiredLines(copy, ctx, call);
+      };
+    };
+    const rule15 = /^rule 15, the row against Rockslugs: /;
+
+    const salted = from(ofBank('early'), task('Rockslugs'));
+    expect(salted((lines) => { lines[0].have = 0; })).toEqual(some(/^rule 15, the row against Rockslugs: the line is owned with 0, and 60 were found/));
+    expect(salted((lines) => { lines[0].have = 61; })).toEqual(some(rule15));
+    expect(salted((lines) => { lines[0].status = 'missing'; })).toEqual(some(rule15));
+    expect(salted((lines) => { lines.pop(); })).toEqual(some(/^rule 15, the row against Rockslugs: 0 lines, and the row has one/));
+    expect(salted((lines) => { lines.push(lines[0]); })).toEqual(some(/^rule 15, the row against Rockslugs: 2 lines, and the row has one/));
+    expect(salted((lines) => { lines[0].conditional = true; })).toEqual(some(/^rule 15, the row against Rockslugs: conditional is true, and should be false/));
+    expect(salted((lines) => { lines[0].against = 'Trolls'; })).toEqual(some(rule15));
+    expect(salted((lines) => { lines[0].reasons = []; })).toEqual(some(/^rule 15, the row against Rockslugs: the first reason is not the one of the row/));
+    expect(salted((lines) => { lines[0].reasons.push(reason('INV_AUTOFINISH', { against: 'Rockslugs' })); }))
+      .toEqual(some(/^rule 15, the row against Rockslugs: INV_AUTOFINISH stands, and the account is not known to have the unlock/));
+    expect(salted((lines) => { lines.push({ ...lines[0], rowId: 99 }); })).toEqual(some(/^a line of row 99, which asks for nothing to carry here/));
+    // Not found, and called found.
+    const saltless = from(ofBank('mid'), task('Rockslugs'));
+    expect(saltless((lines) => { Object.assign(lines[0], { status: 'owned', have: 1 }); })).toEqual(some(/^rule 15, the row against Rockslugs: nothing of it was found, and the line is owned/));
+    // An unlock that is bought and not said.
+    const unlocked = from(accountWith({ bank: bank('early'), slayer: { task: 'Rockslugs', amount: 40, autoKill: { ...NO_UNLOCK, rockslugs: true } } }), task('Rockslugs'));
+    expect(unlocked((lines) => { lines[0].reasons.pop(); })).toEqual(some(/^rule 15, the row against Rockslugs: INV_AUTOFINISH is missing/));
+    // Nothing is counted while the bank is not known, and never for a reminder.
+    const unknown = from(accountWith({}), task('Rockslugs'));
+    expect(unknown((lines) => { lines[0].have = 0; })).toEqual(some(/^rule 15, the row against Rockslugs: a count or a status while nothing may be said of the bank/));
+    const reminder = from(ofBank('mid'), task('Cave Horrors'));
+    expect(reminder((lines) => { lines[0].status = 'missing'; })).toEqual(some(/^rule 15, the row against Cave Horrors: a count or a status on a reminder/));
+    // A row that is recommended does not read "Needed for".
+    const rope = from(ofBank('early'), task('Cave Bugs'));
+    expect(rope((lines) => { lines[1].reasons = [needed('Cave Bugs')]; })).toEqual(some(/^rule 15, the row against Cave Bugs: the first reason is not the one of the row/));
+
+    // 19. The potion of the row that a shield or a potion meets.
+    const rule19 = /^rule 19, the row against dragonfire: /;
+    const shielded = from(ofBank('mid'), task('Blue Dragons'));
+    expect(shielded((lines) => { lines[0].reasons.push(reason('INV_NEEDS_SHIELD', { chosen: 'Extended antifire' })); }))
+      .toEqual(some(/^rule 19, the row against dragonfire: INV_NEEDS_SHIELD stands in the state shield/));
+    expect(shielded((lines) => { lines.pop(); })).toEqual(some(/^rule 19, the row against dragonfire: 0 lines, and a potion was found/));
+    expect(shielded((lines) => { lines[0].have = 9; })).toEqual(some(rule19));
+    expect(shielded((lines) => { lines[0].ref = itemView('Shark', SHARK); })).toEqual(some(/^rule 19, the row against dragonfire: the line does not name the potion that was found/));
+    expect(shielded((lines) => { lines[0].reasons.shift(); })).toEqual(some(/^rule 19, the row against dragonfire: the first reason is not the note of the row/));
+    const alone = from(holding([[EXTENDED_ANTIFIRE_4, 4]]), task('Blue Dragons'));
+    expect(alone((lines) => { lines[0].reasons.pop(); })).toEqual(some(/^rule 19, the row against dragonfire: INV_NEEDS_SHIELD is missing in the state potionOnly/));
+    const immune = from(ofBank('late'), task('Blue Dragons'));
+    expect(immune((lines) => { lines[0].reasons.push(reason('INV_NEEDS_SHIELD', { chosen: 'Extended super antifire' })); }))
+      .toEqual(some(/^rule 19, the row against dragonfire: INV_NEEDS_SHIELD stands in the state immune/));
+    // The late bank holds no potion of the other class: the line must name the one that gives immunity.
+    expect(immune((lines) => { lines[0].ref = itemView('Extended antifire', EXTENDED_ANTIFIRE_4); })).toEqual(some(/^rule 19, the row against dragonfire: the line does not name the potion that was found/));
+    // No potion, and a line all the same.
+    const potionless = from(ofBank('early'), task('Blue Dragons'));
+    expect(potionless((lines) => { lines.push({ rowId: 28, against: 'dragonfire', ref: itemView('Extended antifire', EXTENDED_ANTIFIRE_4), text: null, have: 1, status: 'owned', conditional: false, reasons: [] }); }))
+      .toEqual(some(/^rule 19, the row against dragonfire: 1 lines, and no potion was found/));
+  });
+});
+
+// GearScape's default list (amendment 10.5): what to bring where the wiki packs no inventory.
+// It is a list under its own heading and never a grid, and it names only what holds for every
+// fight: food, a prayer restore, and the boost of the class the table is written for.
+describe('genericChecklist', () => {
+  const SUPER_COMBAT_POTION_4 = 12695;
+  const RANGING_POTION_4 = 2444;
+  const HEADING = reason('INV_GENERIC');
+
+  const task = (category) => slayerEntry(category).activity;
+  const found = (chosen, clsText, have) => reason('INV_CLASS_FOUND', { chosen, clsText, have });
+  const none = (clsText) => reason('INV_CLASS_NONE', { clsText });
+  const sentencesOf = (checklist) => checklist.lines.map((line) => (line.reason === null ? null : reasonSentence(line.reason)));
+  // The default list of one table, held against the app's own check of it. `more` replaces
+  // fields of the context.
+  function listFor(account, anActivity, label, more = {}) {
+    const ctx = contextFor(account, more);
+    const call = taskCall(anActivity, variantNamed(anActivity, label));
+    const checklist = genericChecklist(ctx, call);
+    expect(checkChecklist(checklist, ctx, call), `${anActivity.id}, ${label}`).toEqual([]);
+    return checklist;
+  }
+
+  it('genericChecklist: food, a prayer restore and the boost of the class, each with the first found member', () => {
+    const banshees = task('Banshees');
+    const checklist = listFor(ofBank('mid'), banshees, 'Melee');
+
+    expect(checklist).toEqual({
+      heading: HEADING,
+      annotated: true,
+      lines: [
+        { cls: 'food', clsText: 'food', ref: itemView('Shark', SHARK), have: 200, reason: found('Shark', 'food', 200) },
+        { cls: 'prayerRestore', clsText: 'prayer restore', ref: itemView('Super restore', SUPER_RESTORE_4), have: 10, reason: found('Super restore', 'prayer restore', 10) },
+        { cls: 'meleeBoost', clsText: 'melee boost', ref: itemView('Super combat potion', SUPER_COMBAT_POTION_4), have: 12, reason: found('Super combat potion', 'melee boost', 12) },
+      ],
+    });
+    expect(reasonSentence(checklist.heading)).toBe("GearScape's default list. It is not from the wiki.");
+    expect(sentencesOf(checklist)).toEqual([
+      'Shark is the best food found in your synced bank (200).',
+      'Super restore is the best prayer restore found in your synced bank (10).',
+      'Super combat potion is the best melee boost found in your synced bank (12).',
+    ]);
+    // Plain data, and no line has what a cell of the wiki's grid has.
+    expect(JSON.parse(JSON.stringify(checklist))).toEqual(checklist);
+    for (const line of checklist.lines) expect(Object.keys(line)).toEqual(['cls', 'clsText', 'ref', 'have', 'reason']);
+
+    // The first member in the order of the class, not the one that is held most: that bank
+    // holds 47 Prayer potions and 10 Super restores.
+    expect(contextFor(ofBank('mid')).ownership.total(index().idsOfPage('Prayer potion'))).toBe(47);
+    // The boost is that of the class the table is written for.
+    expect(listFor(ofBank('mid'), banshees, 'Ranged').lines.map((line) => [line.cls, line.ref?.wikiName ?? null, line.have])).toEqual([
+      ['food', 'Shark', 200], ['prayerRestore', 'Super restore', 10], ['rangedBoost', 'Ranging potion', 15],
+    ]);
+    expect(listFor(ofBank('mid'), banshees, 'Ranged').lines[2].ref).toEqual(itemView('Ranging potion', RANGING_POTION_4));
+    expect(listFor(ofBank('mid'), banshees, 'Magic (Barrage)').lines.map((line) => line.cls)).toEqual(['food', 'prayerRestore', 'magicBoost']);
+    expect(listFor(ofBank('late'), banshees, 'Melee').lines.map((line) => [line.ref.wikiName, line.have])).toEqual([
+      ['Manta ray', 300], ['Super restore', 150], ['Divine super combat potion', 60],
+    ]);
+    // A table for switching between classes, and one whose class is not known, name no boost.
+    const doom = activity('Doom of Mokhaiotl/Strategies');
+    expect([variantNamed(doom, 'Larvae').combatClass, variantNamed(doom, 'Melee Punish').combatClass]).toEqual(['mixed', null]);
+    for (const label of ['Larvae', 'Melee Punish']) expect(listFor(ofBank('mid'), doom, label).lines.map((line) => line.cls), label).toEqual(['food', 'prayerRestore']);
+    // The list does not hang on the task: it is the same without one.
+    expect(genericChecklist(contextFor(ofBank('mid')), callFor(banshees, variantNamed(banshees, 'Melee')))).toEqual(checklist);
+  });
+
+  it('genericChecklist: a class with nothing found says so', () => {
+    // The early bank holds swordfish and Prayer potions, and no potion that boosts.
+    const checklist = listFor(ofBank('early'), task('Banshees'), 'Ranged');
+
+    expect(checklist.lines).toEqual([
+      { cls: 'food', clsText: 'food', ref: itemView('Swordfish', SWORDFISH), have: 60, reason: found('Swordfish', 'food', 60) },
+      { cls: 'prayerRestore', clsText: 'prayer restore', ref: itemView('Prayer potion', PRAYER_POTION_4), have: 6, reason: found('Prayer potion', 'prayer restore', 6) },
+      { cls: 'rangedBoost', clsText: 'Ranged boost', ref: null, have: 0, reason: none('Ranged boost') },
+    ]);
+    expect(sentencesOf(checklist)[2]).toBe('No Ranged boost was found in your synced bank.');
+    expect(checklist.lines[2].reason).toMatchObject({ severity: 'warn', provenance: 'ACCOUNT' });
+
+    // A bank that holds nothing of any class.
+    const bare = listFor(holding([[ABYSSAL_WHIP]]), task('Banshees'), 'Melee');
+    expect(bare.annotated).toBe(true);
+    expect(bare.lines.map((line) => [line.ref, line.have, line.reason])).toEqual([
+      [null, 0, none('food')], [null, 0, none('prayer restore')], [null, 0, none('melee boost')],
+    ]);
+    // A member that needs two potions is found only with both, and is named as the pair.
+    const pair = listFor(holding([[SUPER_ATTACK_4, 5], [SUPER_STRENGTH_2, 3]]), task('Banshees'), 'Melee').lines[2];
+    expect(pair).toMatchObject({ ref: itemView('Super attack', SUPER_ATTACK_4), have: 3 });
+    expect(reasonSentence(pair.reason)).toBe('Super attack with Super strength is the best melee boost found in your synced bank (3).');
+    expect(listFor(holding([[SUPER_ATTACK_4, 5]]), task('Banshees'), 'Melee').lines[2].reason).toEqual(none('melee boost'));
+  });
+
+  it('genericChecklist: it never adds an antifire potion of its own', () => {
+    // Every monster of these tasks is a dragon, and the bank holds both kinds of potion against
+    // dragonfire. Against a wyvern's icy breath no potion helps, and against a drake the wiki
+    // asks for none: only a row of required items may ask for one (amendment 11.5), and then
+    // it is a line of its own above the list.
+    const account = accountWith({ bank: [...bank('mid'), { id: EXTENDED_SUPER_ANTIFIRE_4, qty: 10 }, { id: SUPER_ANTIFIRE_4, qty: 10 }] });
+    // The fixtures hold no row of a drake: one made by hand, and the task built around it.
+    const drake = { page: 'Drake', sub: 'Drake', name: 'Drake', ids: [8612], combatLevel: 192, slayerLevel: 84, slayerXp: 268.7, categories: ['Drakes'], assignedBy: ['konar'], attributes: ['dragon'], isDefault: true };
+    const drakes = buildActivity({
+      id: 'slayer:drakes',
+      kind: 'slayerTask',
+      title: 'Drakes',
+      pages: [{ page: slayerParsedPage('Slayer training'), role: 'generic' }],
+      monsters: [{ name: 'Drake', version: '', page: 'Drake' }],
+      categories: ['Drakes'],
+      slayer: { category: 'Drakes', taskNames: [], tier: 'T3', ownTable: false },
+    }, slayerEnv());
+    const antifire = ['superAntifire', 'antifire'].flatMap((cls) => classIndex().members(cls).flatMap((member) => member.ids));
+    expect(antifire).toContain(EXTENDED_ANTIFIRE_4);
+
+    const cases = [
+      [drakes, 'Melee', { monsters: [drake] }],
+      [task('Skeletal Wyverns'), 'Melee', {}],
+      [task('Skeletal Wyverns'), 'Ranged', {}],
+      [task('Blue Dragons'), 'Melee', {}],
+    ];
+    for (const [anActivity, label, more] of cases) {
+      // Every row of the task is known to be a dragon.
+      const rows = contextFor(account, more).monstersOf(anActivity);
+      expect(rows.length, anActivity.id).toBeGreaterThan(0);
+      expect(rows.every((row) => row.attributes.includes('dragon')), anActivity.id).toBe(true);
+
+      const checklist = listFor(account, anActivity, label, more);
+      expect(checklist.lines.map((line) => line.cls), anActivity.id).toEqual(['food', 'prayerRestore', label === 'Ranged' ? 'rangedBoost' : 'meleeBoost']);
+      for (const line of checklist.lines) expect(antifire, `${anActivity.id}: ${line.cls}`).not.toContain(line.ref.id);
+      expect(JSON.stringify(checklist), anActivity.id).not.toMatch(/antifire|dragonfire/i);
+    }
+  });
+
+  it('genericChecklist: with an unknown bank it names the classes and nothing else', () => {
+    const bare = (cls, clsText) => ({ cls, clsText, ref: null, have: null, reason: null });
+    const named = { heading: HEADING, annotated: false, lines: [bare('food', 'food'), bare('prayerRestore', 'prayer restore'), bare('meleeBoost', 'melee boost')] };
+
+    // No section at all, and an account whose inventory holds food while its bank is not known.
+    for (const account of [accountWith({}), accountWith({ inventory: bank('mid'), equipment: [] })]) {
+      expect(listFor(account, task('Banshees'), 'Melee')).toEqual(named);
+    }
+    // The app before the item-index dataset has arrived: no potion can be matched to its page.
+    const partial = buildWikiItemIndex({ itemRows: null, equipment: equipment(), aliases: aliases(), mapping: mapping() });
+    expect(listFor(ofBank('mid'), task('Banshees'), 'Melee', { index: partial, classIndex: buildClassIndex(tables().consumableClasses, partial) })).toEqual(named);
+    // Without the table of classes a class has no words: it is named by its key alone.
+    expect(listFor(ofBank('mid'), task('Banshees'), 'Melee', { classIndex: null })).toEqual({
+      heading: HEADING,
+      annotated: false,
+      lines: [bare('food', null), bare('prayerRestore', null), bare('meleeBoost', null)],
+    });
+  });
+
+  it('checkChecklist reports a planted violation', () => {
+    const some = (pattern) => expect.arrayContaining([expect.stringMatching(pattern)]);
+    const banshees = task('Banshees');
+    // → the lines of the check after `tamper` changed a copy of the list of an account.
+    const from = (account) => {
+      const ctx = contextFor(account);
+      const call = taskCall(banshees, variantNamed(banshees, 'Melee'));
+      const checklist = genericChecklist(ctx, call);
+      return (tamper) => {
+        const copy = structuredClone(checklist);
+        tamper(copy);
+        return checkChecklist(copy, ctx, call);
+      };
+    };
+    const mid = from(ofBank('mid'));
+
+    expect(mid(() => {})).toEqual([]);
+    expect(mid((list) => { list.heading = reason('INV_SWITCH'); })).toEqual(some(/^heading: it is not INV_GENERIC/));
+    // A line of the list is no cell of the wiki's grid.
+    expect(mid((list) => { list.lines[0].status = 'owned'; })).toEqual(some(/^line 1: a status, which only a cell of the wiki's grid has/));
+    expect(mid((list) => { list.lines[0].need = 4; })).toEqual(some(/^line 1: a need, which only a cell of the wiki's grid has/));
+    // Found: the first member of the class that is held, with what is held of it.
+    expect(mid((list) => { Object.assign(list.lines[0], { ref: itemView('Lobster', LOBSTER), reason: reason('INV_CLASS_FOUND', { chosen: 'Lobster', clsText: 'food', have: 200 }) }); }))
+      .toEqual(some(/^line 1: Lobster is named, and the first found member of the class is Shark/));
+    expect(mid((list) => { list.lines[0].have = 201; })).toEqual(some(/^line 1: have is 201, and 200 are held/));
+    expect(mid((list) => { Object.assign(list.lines[0], { ref: null, have: 0, reason: reason('INV_CLASS_NONE', { clsText: 'food' }) }); }))
+      .toEqual(some(/^line 1: INV_CLASS_NONE, and Shark is held/));
+    expect(mid((list) => { list.lines[0].reason = reason('INV_PLACEHOLDER', { clsText: 'any good food', chosen: 'Shark' }); }))
+      .toEqual(some(/^line 1: the reason is INV_PLACEHOLDER/));
+    // The classes of the list, in their order, and no other.
+    expect(mid((list) => { list.lines.pop(); })).toEqual(some(/^lines: the classes are food, prayerRestore, and should be food, prayerRestore, meleeBoost/));
+    expect(mid((list) => { list.lines.push({ cls: 'antifire', clsText: 'antifire potion', ref: null, have: 0, reason: reason('INV_CLASS_NONE', { clsText: 'antifire potion' }) }); }))
+      .toEqual(some(/^lines: the classes are food, prayerRestore, meleeBoost, antifire, and should be/));
+    expect(mid((list) => { list.annotated = false; })).toEqual(some(/^annotated is false, and should be true/));
+    // Nothing found, and something named.
+    const bare = from(holding([[ABYSSAL_WHIP]]));
+    expect(bare((list) => { Object.assign(list.lines[0], { ref: itemView('Shark', SHARK), have: 1, reason: reason('INV_CLASS_FOUND', { chosen: 'Shark', clsText: 'food', have: 1 }) }); }))
+      .toEqual(some(/^line 1: Shark is named, and no member of the class is held/));
+    // Nothing is said while the bank is not known.
+    const unknown = from(accountWith({}));
+    expect(unknown((list) => { list.annotated = true; })).toEqual(some(/^annotated is true, and should be false/));
+    expect(unknown((list) => { list.lines[1].have = 0; })).toEqual(some(/^line 2: a count or a reason while nothing may be said of the bank/));
+    expect(unknown((list) => { list.lines[1].reason = reason('INV_CLASS_NONE', { clsText: 'prayer restore' }); })).toEqual(some(/^line 2: a count or a reason while nothing may be said of the bank/));
   });
 });

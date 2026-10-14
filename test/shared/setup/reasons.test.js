@@ -86,6 +86,8 @@ const CATALOGUE = [
   'INV_NEEDS_SHIELD WIKI warn',
   'INV_UNRESOLVED RULE info',
   'INV_GENERIC RULE info',
+  'INV_CLASS_FOUND ACCOUNT info',
+  'INV_CLASS_NONE ACCOUNT warn',
   // 9.7 Readiness reasons
   'REQ_MET ACCOUNT info',
   'REQ_MISSING ACCOUNT block',
@@ -540,6 +542,9 @@ const SENTENCES = [
     'The wiki lists \u201cThralls runes\u201d. GearScape could not match it to an item.',
   ],
   ['INV_GENERIC', {}, "GearScape's default list. It is not from the wiki."],
+  ['INV_CLASS_FOUND', { chosen: 'Shark', clsText: 'food', have: 200 }, 'Shark is the best food found in your synced bank (200).'],
+  ['INV_CLASS_FOUND', { chosen: 'Lobster', clsText: 'food', have: 1204 }, 'Lobster is the best food found in your synced bank (1,204).'],
+  ['INV_CLASS_NONE', { clsText: 'prayer restore' }, 'No prayer restore was found in your synced bank.'],
   // 9.7
   ['REQ_MET', { text: 'Dragon Slayer II' }, 'Met: Dragon Slayer II.'],
   ['REQ_MISSING', { text: 'Dragon Slayer II' }, 'Missing: Dragon Slayer II.'],
@@ -638,8 +643,8 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    expect(codes).toHaveLength(90);
-    expect(new Set(codes).size).toBe(90);
+    expect(codes).toHaveLength(92);
+    expect(new Set(codes).size).toBe(92);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 
@@ -929,6 +934,7 @@ describe('reasons: reason()', () => {
     expect(() => reason('GP_GUIDE', { gp: '3.4M', page: 'x' })).toThrow(TypeError);
     expect(() => reason('EXPERIENCE', { kc: '212' })).toThrow(TypeError);
     expect(() => reason('EXPERIENCE', { kc: 212, pb: '2:19' })).toThrow(TypeError);
+    expect(() => reason('INV_CLASS_FOUND', { chosen: 'Shark', clsText: 'food', have: '200' })).toThrow(TypeError);
   });
 
   it('needs the parameters of the sentence the selector chooses', () => {
@@ -1083,6 +1089,34 @@ describe('reasons: reason()', () => {
     for (const params of [boots, { ...boots, held: true }, { ...both, held: undefined }]) {
       expect(checkReason(reason('MISSING_REQUIRED', params))).toEqual([]);
     }
+  });
+
+  it('reasons: INV_CLASS_FOUND and INV_CLASS_NONE name the class by its noun', () => {
+    // The lines of GearScape's default list (amendment 10.5). Under its heading, "It is not
+    // from the wiki", a line must not begin "The wiki says", as a placeholder cell's does.
+    const found = reason('INV_CLASS_FOUND', { chosen: 'Shark', clsText: 'food', have: 200 });
+    const none = reason('INV_CLASS_NONE', { clsText: 'prayer restore' });
+
+    expect(reasonSentence(found)).toBe('Shark is the best food found in your synced bank (200).');
+    expect(reasonSentence(none)).toBe('No prayer restore was found in your synced bank.');
+    for (const sentence of [found, none].map((each) => reasonSentence(each))) expect(sentence).not.toMatch(/wiki/i);
+    // What the bank holds is a fact of the account; that a class has nothing is a warning.
+    expect(found).toEqual({ code: 'INV_CLASS_FOUND', params: { chosen: 'Shark', clsText: 'food', have: 200 }, provenance: 'ACCOUNT', severity: 'info' });
+    expect(none).toEqual({ code: 'INV_CLASS_NONE', params: { clsText: 'prayer restore' }, provenance: 'ACCOUNT', severity: 'warn' });
+    expect(checkReason(found)).toEqual([]);
+    expect(checkReason(none)).toEqual([]);
+
+    // The noun of each class of the default list reads behind "the best" and behind "No".
+    expect(sentenceOf('INV_CLASS_FOUND', { chosen: 'Super combat potion', clsText: 'melee boost', have: 12 }))
+      .toBe('Super combat potion is the best melee boost found in your synced bank (12).');
+    expect(sentenceOf('INV_CLASS_FOUND', { chosen: 'Super attack with Super strength', clsText: 'melee boost', have: 1 }))
+      .toBe('Super attack with Super strength is the best melee boost found in your synced bank (1).');
+    expect(sentenceOf('INV_CLASS_NONE', { clsText: 'Ranged boost' })).toBe('No Ranged boost was found in your synced bank.');
+    expect(sentenceOf('INV_CLASS_NONE', { clsText: 'food' })).toBe('No food was found in your synced bank.');
+    // A count is a number, and every part of the sentence is needed.
+    expect(() => reason('INV_CLASS_FOUND', { chosen: 'Shark', clsText: 'food' })).toThrow(TypeError);
+    expect(() => reason('INV_CLASS_FOUND', { clsText: 'food', have: 200 })).toThrow(TypeError);
+    expect(() => reason('INV_CLASS_NONE', {})).toThrow(TypeError);
   });
 });
 
