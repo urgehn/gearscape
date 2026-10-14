@@ -20,6 +20,7 @@ export const FOLDS = Object.freeze([
   'positives', // what speaks for a boss that is ready (views/bosses.js)
   'filters', // the filters of the boss list that are not its state (views/bosses.js)
   'datasets', // the table of the wiki's datasets (views/settings.js)
+  'runelite', // the field of another RuneLite folder, while everything is found (views/settings.js)
   'accounts', // the accounts the app knows, and how one is chosen (views/account.js)
 ]);
 

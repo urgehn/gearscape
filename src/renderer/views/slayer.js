@@ -10,7 +10,7 @@ import '../styles/blocks.css';
 import '../styles/slayer.css';
 import { formatNumber } from '../../shared/format.js';
 import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
-import { emptyState } from '../components/emptyState.js';
+import { connectPointer } from '../components/getConnected.js';
 import { foldOpen, openFolds, setFold } from '../components/fold.js';
 import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, wikiPageUrl } from '../components/setupPanel.js';
 import { taskCard } from '../components/taskCard.js';
@@ -20,7 +20,7 @@ import { html } from '../html.js';
 // What load() ties to the account and the task it was drawn for.
 const TASK_FIELDS = ['monster', 'expanded', 'inventoryTab'];
 
-const NO_ACCOUNT_TEXT = 'The Slayer task of an account is shown here once an account is detected or added.';
+const NO_ACCOUNT_TEXT = 'The Slayer task of an account is shown here once an account is connected.';
 const CHOICES_TITLE = 'Setup for this task';
 const SETUP_FAILED = 'The setup of this task could not be shown because of an error in GearScape. The rest of the page is not affected.';
 
@@ -195,13 +195,7 @@ const view = {
   // A `monster` that is no monster page of the task is treated as not set.
   render(data, state) {
     const slayer = data?.slayer ?? null;
-    if (!isRecord(slayer)) {
-      return emptyState(
-        'No account',
-        NO_ACCOUNT_TEXT,
-        html`<button type="button" class="btn" data-action="nav" data-view="account">Go to Account</button>`,
-      );
-    }
+    if (!isRecord(slayer)) return connectPointer(NO_ACCOUNT_TEXT);
     const task = activeTask(slayer);
     const picked = pickedOf(task, state);
     return html`<div class="stack">

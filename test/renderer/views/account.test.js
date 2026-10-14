@@ -10,14 +10,19 @@ import account, {
   rankedActivities,
 } from '../../../src/renderer/views/account.js';
 import { addAccount, rsnInput } from '../../../src/renderer/views/addAccount.js';
+import { SKILL_TAB_ORDER } from '../../../src/renderer/components/skillGrid.js';
 import {
   HOSTILE,
   HOSTILE_ESCAPED,
   KNOWN_ACCOUNTS,
   MINUTE,
   NOW,
+  DAY,
   accountAnswer,
+  accountData,
+  appSettings,
   count,
+  datasets,
   fakeContext,
   fullAccount,
   section,
@@ -53,8 +58,8 @@ describe('account view', () => {
     expect(account.title).toBe('Account');
     expect(account.load).toBeTypeOf('function');
     expect(account.render).toBeTypeOf('function');
-    expect(Object.keys(account.actions)).toEqual(['add-account', 'use-account']);
-    expect(Object.keys(account.inputs)).toEqual(['rsn']);
+    expect(Object.keys(account.actions)).toEqual(['add-account', 'clear-unusable']);
+    expect(Object.keys(account.inputs)).toEqual(['rsn', 'default-account']);
   });
 
   // The sync cycle creates accounts while none is shown and tells the page with this event only.
@@ -66,28 +71,24 @@ describe('account view', () => {
 
 describe('load', () => {
   // The sync state says whether the hiscores were reached for the account, which decides how a
-  // missing section is worded.
-  it('asks for the active account and the sync state, and not for the account list, when there is an account', async () => {
-    const answer = accountAnswer();
-    const sync = syncState();
-    const api = {
-      account: { get: vi.fn(async () => answer) },
-      accounts: { list: vi.fn(async () => []), state: vi.fn(async () => sync) },
-    };
-
-    expect(await account.load(api)).toEqual({ active: answer, known: [], sync });
-    expect(api.accounts.list).not.toHaveBeenCalled();
+  // missing section is worded; the settings and the known accounts are what the account menu
+  // shows; the datasets what a first start says of the wiki data.
+  const fakeApi = (active, status = datasets()) => ({
+    account: { get: vi.fn(async () => active) },
+    accounts: { list: vi.fn(async () => KNOWN_ACCOUNTS()), state: vi.fn(async () => syncState()) },
+    settings: { get: vi.fn(async () => appSettings()) },
+    data: { status: vi.fn(async () => { if (status instanceof Error) throw status; return status; }) },
   });
 
-  it('asks for the known accounts as well while no account is active', async () => {
-    const known = KNOWN_ACCOUNTS();
-    const sync = syncState({ activeId: null, reason: 'none' });
-    const api = {
-      account: { get: vi.fn(async () => null) },
-      accounts: { list: vi.fn(async () => known), state: vi.fn(async () => sync) },
-    };
+  it('asks for the account, the sync state, the settings, the known accounts and the state of the wiki data', async () => {
+    const api = fakeApi(accountAnswer());
 
-    expect(await account.load(api)).toEqual({ active: null, known, sync });
+    expect(await account.load(api)).toEqual(accountData());
+    for (const call of [api.account.get, api.accounts.state, api.settings.get, api.accounts.list, api.data.status]) expect(call).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it('answers null for the state of the wiki data where it cannot be asked for', async () => {
+    expect(await account.load(fakeApi(null, new Error('no status')))).toEqual(accountData({ active: null, datasets: null }));
   });
 });
 
@@ -101,42 +102,36 @@ describe('render with an account', () => {
     expect(markup).toMatch(/<div class="stat-val gold">1,591<\/div>\s*<div class="stat-label">Total level<\/div>/);
   });
 
-  it('shows a chip with source and age for every section the account has', () => {
+  it('shows a chip only for a section older than a day; the Sources panel says where every section came from', () => {
     const markup = shown(accountAnswer());
     const header = markup.slice(0, markup.indexOf('<section'));
 
-    expect(chips(header)).toBe(12);
-    expect(header).toContain(
-      '<span class="chip"><span class="chip-label">Skills</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">2 min ago</span></span>',
-    );
-    // Seed vault, looting bag and the other storage the exporter reads, after the worn gear.
-    expect(header).toMatch(
-      /<span class="chip-label">Worn gear<\/span>.*?<\/span><span class="chip"><span class="chip-label">Storage<\/span><span class="chip-source">Account Data Exporter<\/span><span class="chip-age">5 h ago<\/span><\/span>/,
-    );
-    expect(header).toContain('<span class="chip-label">Kill counts</span><span class="chip-source">Hiscores</span><span class="chip-age">12 min ago</span>');
+    // Of the twelve sections of the sample two are older than a day: what RuneLite's files hold.
+    expect(chips(header)).toBe(2);
     expect(header).toContain('<span class="chip chip-old"><span class="chip-label">RuneLite kill counts</span><span class="chip-source">RuneLite</span><span class="chip-age">changed 2 d ago</span>');
+    expect(header).not.toContain('Skills</span>');
+    // Two days later every one is.
+    expect(chips(shown(accountAnswer(), { now: NOW + 2 * DAY }).split('<section')[0])).toBe(12);
   });
 
-  it('shows chips only for the sections that exist', () => {
+  it('shows no chip for sections of today, and says nothing of them', () => {
     const markup = shown(accountAnswer(testAccount({ sections: { skills: section(skills(), 'hiscores', MINUTE) } })));
     const header = markup.slice(0, markup.indexOf('<section'));
 
-    expect(chips(header)).toBe(1);
-    expect(header).toContain('<span class="chip-source">Hiscores</span>');
+    expect(chips(header)).toBe(0);
+    expect(header).not.toContain('Nothing synced');
   });
 
-  it('says so when nothing has been synced for the account', () => {
-    const markup = shown(accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }));
-
-    expect(markup).toContain('Nothing synced for this account yet.');
-    expect(markup).not.toContain('<span class="chip');
-  });
-
-  it('shows the 24 skills with their levels', () => {
+  it("shows the 24 skills with their levels, in the order of the game's skill tab", () => {
     const skillsCard = card(shown(accountAnswer()), 'Skills');
+    const names = [...skillsCard.matchAll(/<div class="skill-name-sm">([^<]*)<\/div>/g)].map((match) => match[1].toLowerCase());
 
     expect(count(skillsCard, '<div class="skill-item-full"')).toBe(24);
-    expect(skillsCard).toContain('<div class="skill-level-sm level-mid">82</div>');
+    expect(skillsCard).toContain('<div class="skill-grid-full skill-grid-tab">');
+    expect(names).toEqual(SKILL_TAB_ORDER);
+    // One neutral colour for a level, gold for 99 alone.
+    expect(skillsCard).toContain('<div class="skill-level-sm level-known">82</div>');
+    expect(skillsCard).not.toMatch(/level-(?:high|mid|low)/);
     expect(skillsCard).not.toContain('level-unknown');
     expect(skillsCard).not.toContain('is not ranked');
   });
@@ -150,7 +145,10 @@ describe('render with an account', () => {
       ['Vorkath', '310', ''],
       ['Giant Mole', '55', ''],
     ]);
-    expect(table).toContain('<span class="chip-source">Hiscores</span>');
+    // Of today: the Sources panel says where the counts came from.
+    expect(table).not.toContain('class="chip');
+    // The table is as wide as a name and a count need, so each count stands next to its name.
+    expect(shown(accountAnswer())).toContain('<section class="card account-kc">');
   });
 
   it('puts RuneLite\'s icon of a boss in front of its name, and an empty tile of the same size in front of anything else', () => {
@@ -178,14 +176,14 @@ describe('render with an account', () => {
   });
 
   describe('the collection log', () => {
-    const SENTENCE = 'The items in your collection log are not available from RuneLite files or the hiscores; only the total is shown.';
     const withActivities = (activities) => card(shown(accountAnswer(testAccount({ sections: { activities: section(activities, 'hiscores') } }))), 'Boss kill counts');
 
-    it('shows the collection-log total with its sentence', () => {
+    it('shows the collection-log total, without a sentence about what is not known of it', () => {
       const killCounts = withActivities({ Zulrah: 1204, 'Collections Logged': 1412, Vorkath: 310 });
 
-      expect(killCounts).toContain(`<div class="card-note"><div>Collections logged: 1,412</div><div>${SENTENCE}</div></div>`);
-      // The total stands once, with what it means. It is no boss and is not listed among them.
+      expect(killCounts).toContain('<div class="card-note">Collections logged: 1,412</div>');
+      expect(killCounts).not.toContain('not available');
+      // The total stands once. It is no boss and is not listed among them.
       expect(count(killCounts, '1,412')).toBe(1);
       expect(killCounts).not.toContain('Collections Logged</td>');
       expect(count(killCounts, '<tr><td>')).toBe(2);
@@ -213,7 +211,7 @@ describe('render with an account', () => {
     });
 
     it('shows a total of 0 as 0: the hiscores rank it, so it is known', () => {
-      expect(withActivities({ Zulrah: 12, 'Collections Logged': 0 })).toContain('<div>Collections logged: 0</div>');
+      expect(withActivities({ Zulrah: 12, 'Collections Logged': 0 })).toContain('<div class="card-note">Collections logged: 0</div>');
     });
 
     it('shows the total under the "not ranked" text when it is all the hiscores rank', () => {
@@ -221,7 +219,7 @@ describe('render with an account', () => {
 
       expect(killCounts).toContain('<div class="empty-title">Not ranked on the hiscores yet</div>');
       expect(killCounts).not.toContain('<table');
-      expect(killCounts).toContain(`<div>Collections logged: 37</div><div>${SENTENCE}</div>`);
+      expect(killCounts).toContain('<div class="card-note">Collections logged: 37</div>');
     });
 
     it('looks the activity up by its own name only', () => {
@@ -231,13 +229,10 @@ describe('render with an account', () => {
     });
   });
 
-  it('shows the slayer task, what is left of it, the points and the streak', () => {
-    const slayer = card(shown(accountAnswer()), 'Slayer');
-
-    expect(slayer).toMatch(/<div class="stat-label">Task<\/div>\s*<div class="stat-val">Abyssal demons<\/div>\s*<div class="stat-sub">Slayer Tower<\/div>/);
-    expect(slayer).toMatch(/<div class="stat-label">Left<\/div>\s*<div class="stat-val">87<\/div>\s*<div class="stat-sub">of 140<\/div>/);
-    expect(slayer).toMatch(/<div class="stat-label">Points<\/div>\s*<div class="stat-val">1,250<\/div>/);
-    expect(slayer).toMatch(/<div class="stat-label">Task streak<\/div>\s*<div class="stat-val">64<\/div>/);
+  // The Dashboard and the Slayer view show the task; the Account view said it a third time.
+  it('has no Slayer card: the task is the Dashboard\'s and the Slayer view\'s', () => {
+    expect(card(shown(accountAnswer()), 'Slayer')).toBeNull();
+    expect(shown(accountAnswer())).not.toContain('Abyssal demons');
   });
 
   it('sums up quests, diaries and combat achievements', () => {
@@ -301,46 +296,6 @@ describe('render when values are unknown', () => {
     expect(count(table, '<tr><td>')).toBe(1);
     expect(table).not.toContain('Vorkath');
     expect(table).not.toContain('>0<');
-  });
-
-  it('names the boss of a boss task, with the task the game gave under it', () => {
-    const boss = { task: 'Bosses', bossName: 'Zulrah', amount: 12, initialAmount: 35, location: null, points: 10, streak: 3 };
-    const slayer = card(shown(accountAnswer(testAccount({ sections: { slayer: section(boss, 'exporter') } }))), 'Slayer');
-
-    expect(slayer).toMatch(/<div class="stat-label">Task<\/div>\s*<div class="stat-val">Zulrah<\/div>\s*<div class="stat-sub">Bosses<\/div>/);
-    expect(slayer).toMatch(/<div class="stat-label">Left<\/div>\s*<div class="stat-val">12<\/div>\s*<div class="stat-sub">of 35<\/div>/);
-
-    // The task as the Slayer view reads it (3a plan, D31): a boss name without a task name is
-    // the boss task; a boss name that is the task is said once.
-    const bare = card(shown(accountAnswer(testAccount({ sections: { slayer: section({ ...boss, task: null }, 'exporter') } }))), 'Slayer');
-    expect(bare).toMatch(/Task<\/div>\s*<div class="stat-val">Zulrah<\/div>/);
-    const same = card(shown(accountAnswer(testAccount({ sections: { slayer: section({ ...boss, task: 'Zulrah' }, 'exporter') } }))), 'Slayer');
-    expect(count(same, 'Zulrah')).toBe(1);
-    // A boss name left beside another task is no part of it: the exporter can leave the boss of
-    // a boss task long finished in its file.
-    const leftOver = card(shown(accountAnswer(testAccount({ sections: { slayer: section({ ...boss, task: 'Blue Dragons' }, 'exporter') } }))), 'Slayer');
-    expect(leftOver).toMatch(/Task<\/div>\s*<div class="stat-val">Blue Dragons<\/div>/);
-    expect(leftOver).not.toContain('Zulrah');
-    // A name beside an amount of 0 is no task.
-    const ended = card(shown(accountAnswer(testAccount({ sections: { slayer: section({ ...boss, task: 'Blue Dragons', amount: 0 }, 'exporter') } }))), 'Slayer');
-    expect(ended).toMatch(/Task<\/div>\s*<div class="stat-val">No task<\/div>/);
-    // With a location the location stands under the name, as for any task.
-    const placed = card(shown(accountAnswer(testAccount({ sections: { slayer: section({ ...boss, location: 'Zul-Andra' }, 'exporter') } }))), 'Slayer');
-    expect(placed).toMatch(/<div class="stat-val">Zulrah<\/div>\s*<div class="stat-sub">Bosses \u00b7 Zul-Andra<\/div>/);
-  });
-
-  it('has no slayer card without a slayer section', () => {
-    expect(card(shown(accountAnswer(testAccount())), 'Slayer')).toBeNull();
-  });
-
-  it('shows "No task" and dashes for a slayer section without values', () => {
-    const empty = { task: null, amount: null, initialAmount: null, location: null, points: null, streak: null };
-    const slayer = card(shown(accountAnswer(testAccount({ sections: { slayer: section(empty, 'runelite') } }))), 'Slayer');
-
-    expect(slayer).toMatch(/Task<\/div>\s*<div class="stat-val">No task<\/div>/);
-    expect(count(slayer, `<div class="stat-val">${DASH}</div>`)).toBe(3);
-    expect(slayer).not.toMatch(/<div class="stat-val">0<\/div>/);
-    expect(slayer).toContain('<span class="chip-source">RuneLite</span>');
   });
 
   it('explains how to get quests, diaries and combat achievements when none is known', () => {
@@ -480,15 +435,14 @@ describe('render with hostile data', () => {
       rsn: HOSTILE,
       mode: HOSTILE,
     });
-    hostile.sections.activities = section({ [HOSTILE]: 5 }, HOSTILE);
-    hostile.sections.slayer = section({ task: HOSTILE, amount: 1, initialAmount: 2, location: HOSTILE, points: 3, streak: 4 }, 'runelite');
+    hostile.sections.activities = section({ [HOSTILE]: 5 }, HOSTILE, 3 * DAY);
     hostile.sections.ca = section({ tiers: [{ name: HOSTILE, completed: 1, total: 2 }] }, 'exporter');
     hostile.sections.quests = section({ [HOSTILE]: HOSTILE }, 'exporter');
 
     const markup = shown(accountAnswer(hostile));
 
     expect(markup).not.toContain('<img src=x');
-    expect(count(markup, HOSTILE_ESCAPED)).toBeGreaterThanOrEqual(7);
+    expect(count(markup, HOSTILE_ESCAPED)).toBeGreaterThanOrEqual(5);
     expect(markup).toContain('<span class="badge badge-muted">Mode unknown</span>');
   });
 
@@ -515,29 +469,81 @@ describe('render with hostile data', () => {
   });
 });
 
-describe('render with an account', () => {
-  it('has no add form: once an account is shown, another one is added under Settings', () => {
-    for (const markup of [shown(accountAnswer()), shown(accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }))]) {
-      expect(markup).not.toContain('data-action="add-account"');
-      expect(markup).not.toContain('data-input="rsn"');
-    }
+describe('the account menu of the head', () => {
+  it('is folded under "Switch account", and holds the menu and the form to add an account by name', () => {
+    const closed = shown(accountAnswer());
+    expect(closed).toContain('<div class="fold account-switch"><button type="button" class="fold-toggle" data-action="fold" data-fold="accounts" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>Switch account</button></div>');
+    expect(closed).not.toContain('data-input="rsn"');
+
+    const open = render(accountData(), { shared: { folds: { accounts: true } } });
+    const menu = open.slice(open.indexOf('<div class="fold-body">'));
+    expect(menu).toContain('<div class="account-menu" role="group" aria-label="Account shown">');
+    expect(menu).toContain('data-action="account-follow"');
+    expect(menu).toContain('data-action="account-use" data-id="rsn:iron tester"');
+    expect(menu).toContain('data-input="default-account"');
+    expect(menu).toMatch(/<div class="account-add"><div class="account-menu-title">Add an account by name<\/div><div class="form-row">\s*<input type="text"[^>]*data-input="rsn"/);
+  });
+
+  it('says how to get an added account shown while another one is, and that it is when it is', () => {
+    const open = { shared: { folds: { accounts: true } } };
+    const added = { added: { id: 'rsn:iron tester', rsn: 'Iron Tester' } };
+
+    expect(render(accountData(), { ...open, ...added })).toContain('<span class="form-ok">Added Iron Tester. To show it, choose it above.</span>');
+    expect(render(accountData({ sync: syncState({ activeId: 'rsn:iron tester' }) }), { ...open, ...added })).toContain('<span class="form-ok">Added Iron Tester. It is the account shown now.</span>');
+    expect(render(accountData(), { ...open, added: { id: 'x', rsn: HOSTILE } })).toContain(`Added ${HOSTILE_ESCAPED}.`);
+  });
+});
+
+describe('the marks "I can\'t use this"', () => {
+  it('counts the items the account has marked, with the way to clear the marks; nothing while there are none', () => {
+    const marked = shown(accountAnswer(testAccount({ manual: { unusable: [4151, 11802] } })));
+
+    expect(marked).toContain('<div class="account-marks">Items marked as not usable in a setup: 2 <button type="button" class="btn btn-sm" data-action="clear-unusable">Clear the marks</button></div>');
+    expect(shown(accountAnswer())).not.toContain('account-marks');
+    expect(shown(accountAnswer(testAccount({ manual: null })))).not.toContain('account-marks');
+  });
+
+  it('clear-unusable takes back every mark of the account on screen, naming it, and shows the view again', async () => {
+    const setManual = vi.fn(async () => null);
+    const ctx = fakeContext(vi, { api: { account: { setManual } }, data: accountData() });
+
+    await account.actions['clear-unusable'](ctx);
+    expect(setManual.mock.calls).toEqual([[{ unusable: [] }, '-1234567890123456789']]);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+
+    // Without an account on screen nothing is sent, and the view is shown again.
+    const none = fakeContext(vi, { api: { account: { setManual } }, data: accountData({ active: null }) });
+    await account.actions['clear-unusable'](none);
+    expect(setManual).toHaveBeenCalledTimes(1);
+    expect(none.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('default-account stores the account for while nobody is logged in and shows the view again', async () => {
+    const set = vi.fn(async () => ({}));
+    const ctx = fakeContext(vi, { api: { settings: { set } } });
+
+    await account.inputs['default-account'](ctx, 'rsn:iron tester');
+    await account.inputs['default-account'](ctx, '');
+    expect(set.mock.calls).toEqual([[{ defaultAccountId: 'rsn:iron tester' }], [{ defaultAccountId: null }]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(2);
   });
 });
 
 describe('render without an account', () => {
-  it('explains how an account gets here and offers to add one by name', () => {
-    const markup = render({ active: null, known: [] });
+  it('is the first start: how to get connected, with the field to add an account by name', () => {
+    const markup = render(accountData({ active: null, accounts: [] }));
 
-    expect(markup).toContain('<div class="empty-title">No account yet</div>');
+    expect(markup).toContain('<div class="card-title">Get connected</div>');
     expect(markup).toContain('Log in to the game through RuneLite');
+    expect(markup).toContain('Install the Account Data Exporter plugin');
     expect(markup).toMatch(/<input type="text"[^>]*data-input="rsn"[^>]*data-enter="add-account"[^>]*maxlength="12"[^>]*value="">/);
     expect(markup).toContain('<button type="button" class="btn btn-primary" data-action="add-account">Add account</button>');
     expect(markup).toContain('<div class="form-message" id="add-account-message"></div>');
-    expect(markup).not.toContain('Known accounts');
+    expect(markup).not.toContain('account-menu');
   });
 
   it('keeps the typed name when the view is rendered again', () => {
-    const markup = render({ active: null, known: [] }, { rsn: 'Iron "Tester"' });
+    const markup = render(accountData({ active: null }), { rsn: 'Iron "Tester"' });
 
     expect(markup).toContain('value="Iron &quot;Tester&quot;"');
   });
@@ -549,38 +555,32 @@ describe('render without an account', () => {
     ['something new', 'The account could not be added'],
     ['constructor', 'The account could not be added'],
   ])('shows the error %s as "%s"', (addError, text) => {
-    const markup = render({ active: null, known: [] }, { addError });
+    const markup = render(accountData({ active: null }), { addError });
 
     expect(markup).toContain(`<span class="form-error" role="alert">${text}</span>`);
   });
 
   it('says that the lookup is running', () => {
-    const markup = render({ active: null, known: [] }, { adding: 'Iron Tester', addError: 'network' });
+    const markup = render(accountData({ active: null }), { adding: 'Iron Tester', addError: 'network' });
 
     expect(markup).toContain('Looking up Iron Tester on the hiscores\u2026');
     expect(markup).not.toContain('form-error');
   });
 
-  it('lists the accounts RuneLite knows, each with a button to show it', () => {
-    const markup = render({ active: null, known: KNOWN_ACCOUNTS() });
+  it('offers the accounts the app knows in the account menu', () => {
+    const markup = render(accountData({ active: null, sync: syncState({ activeId: null, reason: 'none' }) }));
 
-    expect(markup).toContain('<div class="card-title">Known accounts</div>');
-    expect(markup).toMatch(/<span class="account-name">Test Main<\/span>\s*<span class="badge badge-gold">Main<\/span>\s*<button type="button" class="btn btn-sm" data-action="use-account" data-id="-1234567890123456789">Show this account<\/button>/);
-    expect(markup).toContain('data-action="use-account" data-id="rsn:iron tester"');
-    expect(markup).toContain('<span class="badge badge-blue">Ironman</span>');
+    expect(markup).toContain('<div class="account-menu" role="group" aria-label="Account shown">');
+    expect(markup).toContain('data-action="account-use" data-id="-1234567890123456789"');
+    expect(markup).toContain('data-action="account-use" data-id="rsn:iron tester"');
   });
 
-  it('escapes the names and ids of known accounts', () => {
-    const markup = render({ active: null, known: [summary({ id: HOSTILE, rsn: HOSTILE })] });
+  it('escapes the names and ids of known accounts, and shows an account without a name by its id', () => {
+    const markup = render(accountData({ active: null, accounts: [summary({ id: HOSTILE, rsn: HOSTILE }), summary({ id: 'rsn:', rsn: '' })] }));
 
     expect(markup).not.toContain('<img src=x');
     expect(markup).toContain(`data-id="${HOSTILE_ESCAPED}"`);
-  });
-
-  it('shows an account without a name by its id', () => {
-    const markup = render({ active: null, known: [summary({ id: 'rsn:', rsn: '' })] });
-
-    expect(markup).toContain('<span class="account-name">rsn:</span>');
+    expect(markup).toContain('title="Always use rsn:">rsn:</button>');
   });
 });
 
@@ -597,7 +597,7 @@ describe('actions', () => {
 
   it('add-account adds the typed name and loads the view again, which then shows the account', async () => {
     const add = vi.fn(async () => ({ ok: true, id: 'rsn:iron tester' }));
-    const ctx = fakeContext(vi, { api: { accounts: { add } }, state: { rsn: '  Iron Tester ' }, data: { active: null, known: [], sync: syncState({ activeId: null }) } });
+    const ctx = fakeContext(vi, { api: { accounts: { add } }, state: { rsn: '  Iron Tester ' }, data: accountData({ active: null, sync: syncState({ activeId: null }) }) });
 
     await account.actions['add-account'](ctx);
 
@@ -610,7 +610,7 @@ describe('actions', () => {
     const ctx = fakeContext(vi, {
       api: { accounts: { add: vi.fn(async () => ({ ok: false, error: 'not-found' })) } },
       state: { rsn: 'Nobody Here' },
-      data: { active: null, known: [] },
+      data: accountData({ active: null }),
     });
 
     await account.actions['add-account'](ctx);
@@ -621,15 +621,6 @@ describe('actions', () => {
     ]);
     expect(render(ctx.data, ctx.state)).toContain(`<div class="form-message" id="add-account-message">${lastPatch(ctx)[1]}</div>`);
     expect(ctx.reload).not.toHaveBeenCalled();
-  });
-
-  it('use-account makes the account the default one', async () => {
-    const set = vi.fn(async () => ({}));
-    const ctx = fakeContext(vi, { api: { settings: { set } } });
-
-    await account.actions['use-account'](ctx, { action: 'use-account', id: 'rsn:iron tester' });
-
-    expect(set.mock.calls).toEqual([[{ defaultAccountId: 'rsn:iron tester' }]]);
   });
 
   it('the rsn input keeps what is typed in the view state', () => {

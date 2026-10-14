@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   accountChip,
+  accountMenuPanel,
   bannerAfter,
   errorState,
   findHandler,
@@ -345,30 +346,33 @@ describe('othersOnline', () => {
 });
 
 describe('accountChip', () => {
-  it('shows the name, the combat level and that the account is followed automatically', () => {
-    const chip = toString(accountChip({ rsn: 'Test Main', combatLevel: 103 }, syncState({ mode: 'auto' })));
+  const MENU = 'data-action="account-menu" aria-haspopup="true" aria-expanded="false" aria-controls="account-menu"';
+
+  it('shows the name, the combat level and the total level, and opens the account menu', () => {
+    const chip = toString(accountChip({ rsn: 'Test Main', combatLevel: 103, totalLevel: 1591 }, syncState({ mode: 'auto' })));
 
     expect(chip).toContain('<span class="sp-avatar">T</span>');
     expect(chip).toContain('<span class="sp-name">Test Main</span>');
-    expect(chip).toContain('<span class="sp-level">Combat 103</span>');
-    expect(chip).toContain('<span class="sp-mode" title="Follows the account logged in to RuneLite">auto</span>');
-    expect(chip).toContain('data-action="nav" data-view="settings"');
+    expect(chip).toContain('<span class="sp-level">Combat 103 \u00b7 Total 1,591</span>');
+    expect(chip).toContain(`<button type="button" class="sidebar-profile" ${MENU}`);
+    // How the account is chosen is the menu's to say: no pill in the chip.
+    expect(chip).not.toContain('sp-mode');
+    expect(toString(accountChip({ rsn: 'Test Main', combatLevel: 103 }, null, true))).toContain('aria-expanded="true"');
   });
 
   it('says how many other accounts are logged in to RuneLite', () => {
     const one = toString(accountChip({ rsn: 'Test Main', combatLevel: 103 }, syncState({ activeId: 'a', online: ['b', 'a'] })));
 
-    // A line of its own after the combat level, inside the block that holds the name: the
-    // sidebar is too narrow to fit it next to the level.
+    // A line of its own after the levels, inside the block that holds the name: the sidebar is
+    // too narrow to fit it next to them.
     expect(one).toContain(
-      '<span class="sp-level">Combat 103</span><span class="sp-others" title="1 other account is logged in to RuneLite. Settings lists them.">+1 online</span></span>',
+      '<span class="sp-level">Combat 103</span><span class="sp-others" title="1 other account is logged in to RuneLite. The account menu names them.">+1 online</span></span>',
     );
-    // The chip leads to Settings, which names them.
-    expect(one).toContain('data-action="nav" data-view="settings"');
+    expect(one).toContain(MENU);
 
     const two = toString(accountChip({ rsn: 'Test Main', combatLevel: null }, syncState({ activeId: 'a', online: ['b', 'a', 'c'] })));
     expect(two).toContain(
-      '<span class="sp-level">Combat unknown</span><span class="sp-others" title="2 other accounts are logged in to RuneLite. Settings lists them.">+2 online</span></span>',
+      '<span class="sp-level">Combat unknown</span><span class="sp-others" title="2 other accounts are logged in to RuneLite. The account menu names them.">+2 online</span></span>',
     );
   });
 
@@ -382,36 +386,23 @@ describe('accountChip', () => {
     }
   });
 
-  it('shows that the account was chosen by hand', () => {
-    const chip = toString(accountChip({ rsn: 'Iron Tester', combatLevel: 61 }, syncState({ mode: 'manual' })));
-
-    expect(chip).toContain('<span class="sp-mode sp-mode-manual" title="Chosen by hand in Settings">manual</span>');
-  });
-
   it.each([[null], [undefined], [Number.NaN], ['103']])(
-    'says the combat level is unknown for %j instead of showing a number',
+    'says the combat level is unknown for %j instead of showing a number, and leaves a total that is not known out',
     (combatLevel) => {
-      const chip = toString(accountChip({ rsn: 'Test Main', combatLevel }, syncState()));
+      const chip = toString(accountChip({ rsn: 'Test Main', combatLevel, totalLevel: combatLevel }, syncState()));
 
       expect(chip).toContain('<span class="sp-level">Combat unknown</span>');
-      expect(chip).not.toMatch(/Combat \d/);
+      expect(chip).not.toMatch(/Combat \d|Total/);
     },
   );
 
-  it('points at the Account view while there is no account', () => {
+  it('opens the account menu while there is no account, too', () => {
     const chip = toString(accountChip(null, syncState()));
 
     expect(chip).toContain('<span class="sp-avatar">?</span>');
     expect(chip).toContain('<span class="sp-name">No account</span>');
-    expect(chip).toContain('data-action="nav" data-view="account"');
-    expect(chip).not.toContain('sp-mode');
+    expect(chip).toContain(MENU);
     expect(chip).not.toContain('sp-others');
-  });
-
-  it('works before the first sync state has arrived', () => {
-    const chip = toString(accountChip({ rsn: 'Test Main', combatLevel: 103 }, null));
-
-    expect(chip).toContain('>auto</span>');
   });
 
   it('escapes the name', () => {
@@ -427,6 +418,26 @@ describe('accountChip', () => {
 
     expect(chip).toContain('<span class="sp-avatar">?</span>');
     expect(chip).toContain('<span class="sp-name">Unnamed account</span>');
+  });
+});
+
+describe('accountMenuPanel', () => {
+  const data = { settings: { selectedAccountId: null, defaultAccountId: null }, sync: syncState({ activeId: 'a', online: ['a'], reason: 'exporter' }), accounts: [{ id: 'a', rsn: 'Test Main' }] };
+
+  it('is nothing while the menu is closed, a panel while it loads, and the menu with the way to add an account', () => {
+    expect(toString(accountMenuPanel(null))).toBe('');
+    expect(toString(accountMenuPanel({ data: null, failed: false }))).toBe('<div class="account-menu-panel" aria-busy="true"></div>');
+    const open = toString(accountMenuPanel({ data, failed: false }));
+    expect(open).toMatch(/^<div class="account-menu-panel"><div class="account-menu" role="group" aria-label="Account shown">/);
+    expect(open).toContain('<button type="button" class="btn btn-sm account-menu-add" data-action="account-add">Add an account by name</button></div></div>');
+    expect(open).toContain('Following RuneLite: <strong>Test Main</strong>');
+  });
+
+  it('says so when the accounts could not be loaded, and still offers to add one', () => {
+    const failed = toString(accountMenuPanel({ data: null, failed: true }));
+
+    expect(failed).toContain('The accounts could not be loaded.');
+    expect(failed).toContain('data-action="account-add"');
   });
 });
 

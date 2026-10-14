@@ -3,7 +3,8 @@
 // here is a pure function from data to markup, text or a lookup result, so it
 // runs and is tested without a DOM. renderer/index.js connects it to the page.
 
-import { formatAge } from '../shared/format.js';
+import { formatAge, formatNumber } from '../shared/format.js';
+import { accountMenu } from './components/accountMenu.js';
 import { emptyState } from './components/emptyState.js';
 import { reasonList } from './components/reasonLine.js';
 import { html, raw } from './html.js';
@@ -181,37 +182,45 @@ export function othersOnline(sync) {
   return new Set(online.filter((id) => id !== sync.activeId)).size;
 }
 
-// The chip at the foot of the sidebar. account: { rsn, combatLevel } of the
-// active account, or null. sync: SyncState or null. A click leads to where the
-// account is chosen, or to where one is added while there is none.
-export function accountChip(account, sync) {
+// The chip at the foot of the sidebar. account: { rsn, combatLevel, totalLevel } of the active
+// account, or null. sync: SyncState or null. open: whether the account menu it opens is open. A
+// click opens the menu where the account is chosen (accountMenuPanel); how it is chosen (following
+// RuneLite, or one account always) the menu says.
+export function accountChip(account, sync, open = false) {
+  const expanded = html` aria-haspopup="true" aria-expanded="${open ? 'true' : 'false'}" aria-controls="account-menu"`;
   if (!account) {
-    return html`<button type="button" class="sidebar-profile" data-action="nav" data-view="account">
+    return html`<button type="button" class="sidebar-profile" data-action="account-menu"${expanded}>
       <span class="sp-avatar">?</span>
       <span class="sp-info"><span class="sp-name">No account</span><span class="sp-level">Add one to get started</span></span>
     </button>`;
   }
   const name = typeof account.rsn === 'string' && account.rsn !== '' ? account.rsn : null;
   const initial = name === null ? '?' : [...name][0].toUpperCase();
-  // Unknown is not zero: without all seven combat skills there is no number to show.
+  // Unknown is not zero: without all seven combat skills there is no number to show, and without
+  // every skill no total.
   const combat = Number.isInteger(account.combatLevel) ? `Combat ${account.combatLevel}` : 'Combat unknown';
-  const manual = sync?.mode === 'manual';
+  const levels = Number.isInteger(account.totalLevel) ? `${combat} \u00b7 Total ${formatNumber(account.totalLevel)}` : combat;
   // With several clients logged in the app stays on one account. The chip says that there are
-  // others, on a line of its own so that it is never cut off; Settings, where the click leads,
-  // names them.
+  // others, on a line of its own so that it is never cut off; the menu it opens names them.
   const others = othersOnline(sync);
-  const othersTitle = `${others === 1 ? '1 other account is' : `${others} other accounts are`} logged in to RuneLite. Settings lists them.`;
-  return html`<button type="button" class="sidebar-profile" data-action="nav" data-view="settings">
+  const othersTitle = `${others === 1 ? '1 other account is' : `${others} other accounts are`} logged in to RuneLite. The account menu names them.`;
+  return html`<button type="button" class="sidebar-profile" data-action="account-menu"${expanded} title="${name ?? 'Unnamed account'}: choose the account shown">
     <span class="sp-avatar">${initial}</span>
-    <span class="sp-info"><span class="sp-name">${name ?? 'Unnamed account'}</span><span class="sp-level">${combat}</span>${
+    <span class="sp-info"><span class="sp-name">${name ?? 'Unnamed account'}</span><span class="sp-level">${levels}</span>${
       others > 0 ? html`<span class="sp-others" title="${othersTitle}">+${others} online</span>` : ''
     }</span>
-    ${
-      manual
-        ? html`<span class="sp-mode sp-mode-manual" title="Chosen by hand in Settings">manual</span>`
-        : html`<span class="sp-mode" title="Follows the account logged in to RuneLite">auto</span>`
-    }
   </button>`;
+}
+
+// The account menu the chip opens, over the view: the menu of components/accountMenu.js with the
+// way to add an account by name, which is the form in the head of the Account view. menu: { data,
+// failed } of the menu as renderer/index.js loads it, or null while it is closed. → markup.
+export function accountMenuPanel(menu) {
+  if (!isRecord(menu)) return '';
+  const add = html`<button type="button" class="btn btn-sm account-menu-add" data-action="account-add">Add an account by name</button>`;
+  if (menu.failed === true) return html`<div class="account-menu-panel"><div class="account-menu-status">The accounts could not be loaded.</div>${add}</div>`;
+  if (!isRecord(menu.data)) return html`<div class="account-menu-panel" aria-busy="true"></div>`;
+  return html`<div class="account-menu-panel">${accountMenu(menu.data, add)}</div>`;
 }
 
 // What the content area shows while a view waits for its data: blocks in the place of the

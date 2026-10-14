@@ -1,12 +1,15 @@
-// The Dashboard: the first view. The account, its current Slayer task with the way to its
-// setup, and the bosses it is ready for (amendment 11.8; plan task 14 rules 2 and 3, D23).
+// The Dashboard: the first view, which answers "what now". The current Slayer task in one line
+// with the way to its setup, and the first bosses the account is ready for with the way to all of
+// them (amendment 11.8; plan task 14 rules 2 and 3, D23; plan item 8 of the simplification). While
+// no account is shown it is the first start (plan item 9).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useBossIcons } from '../../../src/renderer/components/bossIcon.js';
 import { bossPortrait } from '../../../src/renderer/components/bossPortrait.js';
-import { taskCard } from '../../../src/renderer/components/taskCard.js';
+import { getConnected } from '../../../src/renderer/components/getConnected.js';
+import { taskCard, taskStrip } from '../../../src/renderer/components/taskCard.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
-import bosses, { listNotices, openBossPatch } from '../../../src/renderer/views/bosses.js';
-import dashboard from '../../../src/renderer/views/dashboard.js';
+import bosses, { listNotices, openBossPatch, readyListPatch } from '../../../src/renderer/views/bosses.js';
+import dashboard, { READY_SHOWN } from '../../../src/renderer/views/dashboard.js';
 import slayer, { slayerNotice } from '../../../src/renderer/views/slayer.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
@@ -19,17 +22,17 @@ import {
   bossList,
   count,
   dashboardData,
+  datasets,
   fakeContext,
   setupView,
   slayerSample,
+  syncState,
   testAccount,
 } from './samples.js';
 
 // The id of the sample account, which every sample of the Dashboard is of.
 const ACCOUNT = '-1234567890123456789';
-const DASH = formatNumber(null);
-const OPEN_SETUP = '<div class="task-actions"><button type="button" class="btn btn-primary" data-action="open-slayer">Open setup</button></div>';
-const NO_ACCOUNT_TEXT = 'Your account, its Slayer task and the bosses it is ready for are shown here once an account is detected or added.';
+const OPEN_SETUP = '<button type="button" class="btn btn-primary btn-sm" data-action="open-slayer">Open setup</button>';
 const SLAYER_FAILED = 'The Slayer task could not be shown because of an error in GearScape. The rest of the page is not affected.';
 const LIST_FAILED = 'The ready bosses could not be shown because of an error in GearScape. The rest of the page is not affected.';
 
@@ -53,7 +56,8 @@ const readyRows = (markup) => markup.split('<section class="boss-row">').slice(1
 const nameIn = (row) => row.match(/<span class="boss-name">([^<]*)<\/span>/)[1];
 const badgesIn = (row) => [...row.matchAll(/<span class="badge [a-z-]+">([^<]*)<\/span>/g)].map((match) => match[1]);
 const sentencesIn = (markup) => [...markup.matchAll(/<span class="reason-text">([^<]*)<\/span>/g)].map((match) => match[1]);
-const openButton = (key, label) => `<button type="button" class="btn btn-sm" data-action="open-ready-boss" data-boss="${key}">${label}</button>`;
+// The button of a ready boss: its tile and its name, which open it in the Bosses view.
+const openButton = (key) => `<button type="button" class="boss-open" data-action="open-ready-boss" data-boss="${key}">`;
 
 const READY = reason('REQ_MET', { text: 'Hitpoints 70' });
 const SHORT = reason('STAT_SHORT', { skill: 'Slayer', have: 80, recommended: 87 });
@@ -100,13 +104,20 @@ const mixedRows = () => [
   bossRow('bryophyta', 'ready', { name: 'Bryophyta', tier: null }),
 ];
 
-// window.gearscape as far as the Dashboard uses it: the three calls of D23 and nothing else.
-function fakeApi({ account = accountAnswer(), slayerView = dashboardData().slayer, list = bossList() } = {}) {
+// window.gearscape as far as the Dashboard uses it: the three calls of D23, and the sync state
+// and the state of the wiki data, which the steps of a first start follow.
+function fakeApi({ account = accountAnswer(), slayerView = dashboardData().slayer, list = bossList(), sync = syncState(), status = datasets() } = {}) {
   const answer = (value) => vi.fn(async () => {
     if (value instanceof Error) throw value;
     return value;
   });
-  return { account: { get: answer(account) }, slayer: { get: answer(slayerView) }, bosses: { list: answer(list) } };
+  return {
+    account: { get: answer(account) },
+    slayer: { get: answer(slayerView) },
+    bosses: { list: answer(list) },
+    accounts: { state: answer(sync) },
+    data: { status: answer(status) },
+  };
 }
 
 afterEach(() => {
@@ -117,28 +128,30 @@ describe('dashboard view', () => {
   it('is the view the contract describes', () => {
     expect(dashboard.id).toBe('dashboard');
     expect(dashboard.title).toBe('Dashboard');
-    // The boss list hangs on the wiki data, the freshness of the task on the sync.
+    // The boss list hangs on the wiki data, the freshness of the task and the steps of a first
+    // start on the sync.
     expect(dashboard.reloadOn).toEqual(['data-status', 'sync-status']);
-    expect(Object.keys(dashboard.actions)).toEqual(['open-ready-boss']);
-    expect(dashboard.inputs).toEqual({});
+    expect(Object.keys(dashboard.actions)).toEqual(['open-ready-boss', 'show-ready', 'add-account']);
+    expect(Object.keys(dashboard.inputs)).toEqual(['rsn']);
   });
 
   describe('load', () => {
-    it('asks the three calls that exist, each once, and nothing of its own', async () => {
+    it('asks the calls that exist, each once, and nothing of its own', async () => {
       const data = dashboardData();
       const api = fakeApi({ account: data.account, slayerView: data.slayer, list: data.list });
 
       expect(await dashboard.load(api, {})).toEqual(data);
-      for (const call of [api.account.get, api.slayer.get, api.bosses.list]) expect(call).toHaveBeenCalledExactlyOnceWith();
+      for (const call of [api.account.get, api.slayer.get, api.bosses.list, api.accounts.state, api.data.status]) expect(call).toHaveBeenCalledExactlyOnceWith();
     });
 
-    it('without an account answers null for each', async () => {
-      const api = fakeApi({ account: null, slayerView: null, list: null });
+    it('without an account answers null for the task and the list, and what a first start needs', async () => {
+      const fresh = FRESH_INSTALL().dashboard;
+      const api = fakeApi({ account: null, slayerView: null, list: null, sync: fresh.sync, status: fresh.datasets });
 
-      expect(await dashboard.load(api, {})).toEqual(FRESH_INSTALL().dashboard);
+      expect(await dashboard.load(api, {})).toEqual(fresh);
     });
 
-    it('keeps the other parts when the Slayer task or the boss list cannot be loaded', async () => {
+    it('keeps the other parts when the Slayer task, the boss list or what a first start needs cannot be loaded', async () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
       const data = dashboardData();
 
@@ -148,8 +161,11 @@ describe('dashboard view', () => {
       const noList = await dashboard.load(fakeApi({ list: new Error('the rows could not be built') }), {});
       expect(noList).toEqual({ ...data, list: null, listFailed: true });
 
+      const noSync = await dashboard.load(fakeApi({ sync: new Error('no state'), status: new Error('no status') }), {});
+      expect(noSync).toEqual({ ...data, sync: null, datasets: null });
+
       // Each failure is in the log.
-      expect(error).toHaveBeenCalledTimes(2);
+      expect(error).toHaveBeenCalledTimes(4);
       expect(String(error.mock.calls[0][0])).toContain('Slayer task');
       expect(String(error.mock.calls[1][0])).toContain('boss list');
     });
@@ -159,46 +175,66 @@ describe('dashboard view', () => {
     });
   });
 
-  it('dashboard: no account', () => {
+  it('dashboard: no account is the first start: how to get connected', () => {
     for (const data of [FRESH_INSTALL().dashboard, dashboardData({ account: null }), null]) {
       const markup = render(data);
 
-      expect(markup).toContain('<div class="empty-title">No account</div>');
-      expect(markup).toContain(`<div class="empty-desc">${NO_ACCOUNT_TEXT}</div>`);
-      expect(markup).toContain('<button type="button" class="btn" data-action="nav" data-view="account">Go to Account</button>');
+      expect(markup).toBe(`<div class="stack">${toString(getConnected({ sync: data?.sync ?? null, datasets: data?.datasets ?? null }, { now: NOW }))}</div>`);
       // Nothing of a task or of bosses, even when an answer of another moment came with it.
-      expect(markup).not.toContain('task-card');
+      expect(markup).not.toContain('task-');
       expect(markup).not.toContain('Ready bosses');
     }
+    // The steps follow the sync, the field keeps what is typed.
+    expect(render(FRESH_INSTALL().dashboard, { rsn: 'Iron Tester' })).toContain('value="Iron Tester"');
+    expect(render(FRESH_INSTALL().dashboard)).toContain('<div class="connect-wiki">Wiki data: 11 of 11 datasets are not downloaded yet.');
   });
 
-  it('dashboard: shows the account header, the task card with its button and the ready bosses', () => {
+  it('dashboard: shows the task in one line with its button, and the first ready bosses; who the account is is the chip\'s', () => {
     const data = dashboardData();
     const markup = render(data);
 
-    // The header: name, mode, combat level, total level.
-    expect(markup).toContain('<div class="profile-name-big">Test Main <span class="badge badge-gold">Main</span></div>');
-    expect(markup).toContain('<div class="profile-combat">Combat level: <span>103</span></div>');
-    expect(markup).toContain('<div class="profile-total"><div class="stat-val gold">1,591</div><div class="stat-label">Total level</div></div>');
-    expect(markup).toContain('<div class="profile-avatar-big">T</div>');
+    // No card of the account: the chip of the sidebar says who it is.
+    expect(markup).not.toContain('profile-header-card');
+    expect(markup).not.toContain('Total level');
 
-    // The task card as the Slayer view draws it, with the button that opens the setup.
-    expect(markup).toContain(toString(taskCard(data.slayer, NOW, { setupButton: true })));
+    // The task in one line, with the button that opens the setup.
+    expect(markup).toContain(toString(taskStrip(data.slayer, NOW)));
     expect(count(markup, OPEN_SETUP)).toBe(1);
+    expect(markup).not.toMatch(/Points|Streak|Unlocks/);
 
-    // The ready bosses of the sample list: sixteen.
+    // Of the sixteen ready bosses of the sample list, the first six, and the way to all of them.
     const ready = cardOf(markup, 'Ready bosses');
-    expect(readyRows(ready)).toHaveLength(16);
+    expect(READY_SHOWN).toBe(6);
+    expect(readyRows(ready)).toHaveLength(6);
+    expect(ready).toContain('<div class="card-header"><div class="card-title">Ready bosses</div><button type="button" class="btn btn-sm" data-action="show-ready">All 16 ready</button></div>');
 
-    // From top to bottom, and nothing else: the header and two cards.
-    const order = ['class="profile-header-card', 'class="card task-card"', '<div class="card-title">Ready bosses</div>'].map((part) => markup.indexOf(part));
-    expect(order.every((at) => at !== -1)).toBe(true);
-    expect(order).toEqual(order.toSorted((a, b) => a - b));
-    expect(markup).toMatch(/^<div class="stack">\s*<div class="profile-header-card dash-header">/);
+    // From top to bottom, and nothing else: the task and the card of bosses.
+    expect(markup.indexOf('class="card task-strip"')).toBeLessThan(markup.indexOf('<div class="card-title">Ready bosses</div>'));
+    expect(markup).toMatch(/^<div class="stack">\s*<section class="card task-strip"/);
     expect(count(markup, '<section class="card')).toBe(2);
-    expect(count(markup, 'class="profile-header-card')).toBe(1);
     // The Dashboard asks for no setup: no slot, no panel.
     expect(markup).not.toContain('setup-');
+  });
+
+  it('dashboard: "All N ready" opens the Bosses view on the bosses that are ready', async () => {
+    const data = dashboardData();
+    const ctx = fakeContext(vi, { data });
+
+    await dashboard.actions['show-ready'](ctx, {});
+    expect(ctx.navigate.mock.calls).toEqual([['bosses', readyListPatch(ACCOUNT)]]);
+    const patch = ctx.navigate.mock.calls[0][1];
+    expect(patch).toMatchObject({ accountId: ACCOUNT, query: '', filter: { state: 'ready', tier: '', noKills: false } });
+    expect(patch.open).toBeUndefined();
+    // The Bosses view shows the list with that filter.
+    const markup = toString(bosses.render({ list: data.list, setup: null }, { now: NOW, ...patch }));
+    expect(markup).toContain('data-state="ready" aria-pressed="true"');
+    expect(markup).toContain('<div class="boss-count" role="status">16 of 71</div>');
+    // Six or fewer ready: no button, they are all there.
+    expect(render(dashboardData({ list: listWith(mixedRows()) }))).not.toContain('show-ready');
+    // Nothing without a list.
+    const without = fakeContext(vi, { data: dashboardData({ list: null, listFailed: true }) });
+    await dashboard.actions['show-ready'](without, {});
+    expect(without.navigate).not.toHaveBeenCalled();
   });
 
   it('dashboard: lists only the bosses whose state is ready, in the order of the list', () => {
@@ -217,22 +253,22 @@ describe('dashboard view', () => {
       expect(row).toContain('<span class="reason-src reason-src-account" role="img" aria-label="Your account" title="Your account"></span>');
       expect(row).not.toContain('reason-tag');
     }
-    expect(rows[0]).toContain(openButton('zulrah', 'Setup'));
-    expect(rows[1]).toContain(openButton('giant-mole', 'Details'));
-    expect(rows[2]).toContain(openButton('bryophyta', 'Details'));
-    // The small tile of the boss list in front of the name, and the tier among the tags.
+    expect(rows[0]).toContain(openButton('zulrah'));
+    expect(rows[1]).toContain(openButton('giant-mole'));
+    expect(rows[2]).toContain(openButton('bryophyta'));
+    // The small tile of the boss list and the name, as one button, and the tier among the tags.
     expect(rows[0].startsWith(
-      `<div class="boss-head">${toString(bossPortrait(mixedRows()[0]))}<span class="boss-name">Zulrah</span><span class="boss-tags"><span class="badge badge-blue">Elite</span></span><span class="boss-actions"><button`,
+      `<div class="boss-head">${openButton('zulrah')}${toString(bossPortrait(mixedRows()[0]))}<span class="boss-name">Zulrah</span></button><span class="boss-tags"><span class="badge badge-blue">Elite</span></span></div>`,
     )).toBe(true);
-    expect(rows[2]).toContain('<span class="boss-name">Bryophyta</span><span class="boss-tags"></span>');
+    expect(rows[2]).toContain('<span class="boss-name">Bryophyta</span></button><span class="boss-tags"></span>');
     expect(count(markup, 'data-action="open-ready-boss"')).toBe(3);
     for (const name of ['Abyssal Sire', 'Vorkath', 'Obor']) expect(markup).not.toContain(name);
     // What makes a boss ready is said; nothing else of the row is.
     expect(markup).not.toContain(sentence(SHORT));
 
-    // The sample list in the order it came in.
+    // The sample list in the order it came in, its first six.
     const list = bossList();
-    expect(readyRows(render(dashboardData({ list }))).map(nameIn)).toEqual(list.rows.filter((row) => row.state === 'ready').map((row) => escapeHtml(row.name)));
+    expect(readyRows(render(dashboardData({ list }))).map(nameIn)).toEqual(list.rows.filter((row) => row.state === 'ready').slice(0, 6).map((row) => escapeHtml(row.name)));
   });
 
   it("dashboard: a ready boss shows RuneLite's icon of it on the tile of the boss list", () => {
@@ -294,7 +330,7 @@ describe('dashboard view', () => {
     expect(lineOf(listWith([...mixedRows(), ...unknown(2)], { missing: ['monsters'] }))).toBeNull();
   });
 
-  it('dashboard: the four Slayer states read as in the Slayer view', () => {
+  it('dashboard: the four Slayer states read as in the Slayer view, in one line', () => {
     const cases = [
       ['notSynced', 'Slayer data not synced'],
       ['noTask', 'No current task'],
@@ -305,18 +341,13 @@ describe('dashboard view', () => {
       const sample = slayerSample(kind);
       const onDashboard = render(dashboardData({ slayer: sample.slayer }));
       const onSlayerView = toString(slayer.render(sample, { now: NOW }));
-      const card = toString(taskCard(sample.slayer, NOW));
 
-      // One card, drawn by one function: the same words in both views. The Slayer view's has the
-      // way to the wiki at its head and the monsters being killed at its foot.
-      const from = card.includes('<div class="task-head">') ? card.indexOf('<div class="task-head">') : card.indexOf('<div class="empty-state">');
-      const to = card.includes('<div class="task-facts">') ? card.indexOf('<div class="task-facts">') : card.lastIndexOf('</section>');
-      expect(onSlayerView, kind).toContain(card.slice(from, to));
+      // The same words in both views, drawn by the task card's two functions.
+      expect(onSlayerView, kind).toContain(words);
       expect(onDashboard, kind).toContain(words);
-      // The Dashboard's carries the way to the setup, for a task that has one, and is otherwise the same.
-      const dashboardCard = toString(taskCard(sample.slayer, NOW, { setupButton: true }));
-      expect(onDashboard, kind).toContain(dashboardCard);
-      expect(dashboardCard.replace(OPEN_SETUP, ''), kind).toBe(card);
+      expect(onDashboard, kind).toContain(toString(taskStrip(sample.slayer, NOW)));
+      expect(toString(taskCard(sample.slayer, NOW)), kind).toContain(words);
+      // The way to the setup, for a task that has one.
       expect(count(onDashboard, OPEN_SETUP), kind).toBe(kind === 'blueDragons' ? 1 : 0);
     }
     // A task read without monster data has no setup to open.
@@ -332,7 +363,7 @@ describe('dashboard view', () => {
     expect(said).toContain('Some wiki data is not downloaded yet: Monsters.');
     expect(said).toContain('no setup is shown');
     expect(markup).toContain(said);
-    expect(markup.indexOf(said)).toBeLessThan(markup.indexOf('task-card'));
+    expect(markup.indexOf(said)).toBeLessThan(markup.indexOf('task-strip'));
     // A task with its tier says nothing of data that is missing elsewhere: the Slayer view and
     // the card of ready bosses say that.
     const withTier = { ...slayerSample('blueDragons').slayer, missing: ['money-making'] };
@@ -369,47 +400,35 @@ describe('dashboard view', () => {
     expect(without.navigate).not.toHaveBeenCalled();
   });
 
-  it('dashboard: a level that is not known is a dash; hostile names are escaped', () => {
-    const unknown = render(dashboardData({ account: accountAnswer(testAccount({ mode: 'unknown' }), { combatLevel: null, totalLevel: null }) }));
-    expect(unknown).toContain(`<div class="profile-combat">Combat level: <span class="unknown">${DASH}</span></div>`);
-    expect(unknown).toContain(`<div class="profile-total"><div class="stat-val gold">${DASH}</div><div class="stat-label">Total level</div></div>`);
-    expect(unknown).toContain('<span class="badge badge-muted">Mode unknown</span>');
-    expect(unknown).not.toMatch(/>0</);
-    // An account without a name.
-    const unnamed = render(dashboardData({ account: accountAnswer(testAccount({ rsn: '' })) }));
-    expect(unnamed).toContain('<div class="profile-avatar-big">?</div>');
-    expect(unnamed).toContain('<div class="profile-name-big">Unnamed account ');
-
-    // A name from the account, a boss name and a task name from the account's files.
+  it('dashboard: hostile names are escaped', () => {
+    // A boss name and a task name from the account's files.
     const hostileSlayer = slayerSample('hostile').slayer;
     const list = listWith([bossRow('vorkath', 'ready', { name: HOSTILE, tier: HOSTILE })]);
     const markup = render(dashboardData({ account: accountAnswer(testAccount({ rsn: HOSTILE })), slayer: hostileSlayer, list }));
     expect(markup).not.toContain('<img');
-    expect(count(markup, HOSTILE_ESCAPED)).toBeGreaterThanOrEqual(4);
-    expect(markup).toContain(`<div class="profile-name-big">${HOSTILE_ESCAPED} `);
+    expect(count(markup, HOSTILE_ESCAPED)).toBeGreaterThanOrEqual(3);
     expect(markup).toContain(`<span class="boss-name">${HOSTILE_ESCAPED}</span>`);
-    expect(markup).toContain(`<div class="task-name">${HOSTILE_ESCAPED}</div>`);
+    expect(markup).toContain(`<span class="task-name">${HOSTILE_ESCAPED}</span>`);
   });
 
   it('a part that could not be loaded says so, and the others stay on screen', () => {
     const noTask = render(dashboardData({ slayer: null, slayerFailed: true }));
     expect(noTask).toContain(`<div class="note-box">${SLAYER_FAILED}</div>`);
-    expect(noTask).not.toContain('task-card');
-    expect(readyRows(noTask)).toHaveLength(16);
+    expect(noTask).not.toContain('task-strip');
+    expect(readyRows(noTask)).toHaveLength(6);
 
     const noList = render(dashboardData({ list: null, listFailed: true }));
     expect(cardOf(noList, 'Ready bosses')).toContain(`<div class="note-box">${LIST_FAILED}</div>`);
-    expect(noList).toContain('class="card task-card"');
+    expect(noList).toContain('class="card task-strip"');
     expect(noList).not.toContain('No boss is ready yet.');
   });
 
-  it('shows a task or a list only for the account of the header', () => {
+  it('shows a task or a list only for the account on screen', () => {
     // An answer of a moment where another account was active: shown at the next load, not now.
     const other = (view) => ({ ...view, accountId: 'rsn:iron tester' });
     const markup = render(dashboardData({ slayer: other(dashboardData().slayer), list: other(bossList()) }));
 
-    expect(markup).toContain('<div class="profile-name-big">Test Main ');
-    expect(markup).not.toContain('task-card');
+    expect(markup).not.toContain('task-strip');
     expect(markup).not.toContain('Ready bosses');
   });
 

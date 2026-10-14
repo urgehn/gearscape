@@ -14,6 +14,7 @@ import { reason } from '../../shared/setup/reasons.js';
 import { SKILLS } from '../../shared/skills.js';
 import { bossPortrait } from '../components/bossPortrait.js';
 import { emptyState } from '../components/emptyState.js';
+import { connectPointer } from '../components/getConnected.js';
 import { fold, foldOpen, foldToggle, openFolds, setFold } from '../components/fold.js';
 import { staleChip } from '../components/freshnessChip.js';
 import { bossFacts, compactRow, whyOf } from '../components/bossRow.js';
@@ -49,7 +50,7 @@ const SAID_ABOVE = ['EXPERIENCE', 'CA_PROGRESS'];
 // Without one of these two the main process builds no setup, whatever the wiki has.
 const SETUP_SOURCES = ['gear-tables', 'equipment'];
 
-const NO_ACCOUNT_TEXT = 'The bosses an account is ready for are listed here once an account is detected or added.';
+const NO_ACCOUNT_TEXT = 'The bosses an account is ready for are listed here once an account is connected.';
 // The four lists of a boss, as a player reads them: [the field of the row, the heading].
 const GROUPS = [['blockers', 'Missing'], ['unknowns', 'Unknown'], ['cautions', 'Watch out']];
 const POSITIVES_TITLE = 'In your favour';
@@ -98,6 +99,14 @@ export function filterRows(rows, filter) {
 // open before is kept: no switch, no row expanded, no inventory tab.
 export function openBossPatch(accountId, key) {
   return { ...Object.fromEntries(ACCOUNT_FIELDS.map((field) => [field, undefined])), accountId, open: key };
+}
+
+// accountId: the account of the list the Dashboard showed. → the patch a navigation to this view
+// merges into its state to show the list filtered to the bosses that are ready ("All N ready" of
+// the Dashboard): no boss open, nothing of a boss that was open kept, no search, and the state as
+// the one filter.
+export function readyListPatch(accountId) {
+  return { ...Object.fromEntries(ACCOUNT_FIELDS.map((field) => [field, undefined])), accountId, query: '', filter: { state: 'ready', tier: '', noKills: false } };
 }
 
 // The row of the list a boss key names, null when it names none.
@@ -519,13 +528,7 @@ const view = {
   // loaded again behind it. A `sort` the data does not carry is A to Z.
   render(data, state) {
     const list = data?.list ?? null;
-    if (!isRecord(list)) {
-      return emptyState(
-        'No account',
-        NO_ACCOUNT_TEXT,
-        html`<button type="button" class="btn" data-action="nav" data-view="account">Go to Account</button>`,
-      );
-    }
+    if (!isRecord(list)) return connectPointer(NO_ACCOUNT_TEXT);
     const open = rowOf(list, state.open);
     return open === null
       ? listView(list, state, bossSortOf(data.sort))

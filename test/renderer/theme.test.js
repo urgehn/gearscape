@@ -269,9 +269,9 @@ describe('what is read', () => {
     expect(sizes.size).toBeGreaterThan(40);
     const small = [...sizes].filter(([, { size }]) => size.endsWith('px') && parseFloat(size) < floor).map(([selector, { sheet, size }]) => `${sheet}: ${selector} ${size}`);
     expect(small).toEqual([]);
-    // The ones that were: the names under the skills, the mode of the account, what stands
+    // The ones that were: the names under the skills, what stands
     // in an inventory slot, the labels of sections, the tag of a sentence.
-    for (const selector of ['.skill-name-sm', '.sp-mode', '.inv-amount', '.inv-noted', '.inv-text', '.stat-label', '.reason-tag', '.badge', '.nav-group-label']) {
+    for (const selector of ['.skill-name-sm', '.inv-amount', '.inv-noted', '.inv-text', '.stat-label', '.reason-tag', '.badge', '.nav-group-label']) {
       expect(sizes.get(selector).size, selector).toBe(`${floor}px`);
     }
   });
@@ -412,11 +412,13 @@ describe('the Slayer view and the Dashboard', () => {
     expect(styleOf('.setup-sub', 'color')).toBe('var(--text-muted)');
   });
 
-  it('give a ready boss the tile of the boss list, its tier right after its name and its sentence under the name', () => {
-    const [tile, name, tags, actions] = styleOf('.ready-bosses .boss-head', 'grid-template-columns').split(/ (?![^(]*\))/);
+  it('give a ready boss the tile and the name of the boss list as one button, its tier right after it and its sentence under the name', () => {
+    const [open, tags] = styleOf('.ready-bosses .boss-head', 'grid-template-columns').split(/ (?![^(]*\))/);
+    expect([open, tags]).toEqual(['minmax(0, max-content)', 'minmax(0, 1fr)']);
+    // The button lays the tile and the name out as a row of the list does.
+    const [tile] = styleOf('.boss-open', 'grid-template-columns').split(' ');
     expect(tile).toBe(styleOf('.boss-portrait-row', 'width'));
-    expect([name, tags, actions]).toEqual(['minmax(0, max-content)', 'minmax(0, 1fr)', 'auto']);
-    expect(pixels(styleOf('.ready-bosses .boss-head + .reason', 'margin-left'))).toBe(pixels(tile) + pixels(styleOf('.ready-bosses .boss-head', 'column-gap')));
+    expect(pixels(styleOf('.ready-bosses .boss-head + .reason', 'margin-left'))).toBe(pixels(tile) + pixels(styleOf('.boss-open', 'column-gap')));
   });
 
   // The tier in words is read, not clicked: in the accent it read as a link.

@@ -921,7 +921,7 @@ describe('styles/motion.css', () => {
       expect(rule.declarations.map(([property]) => property).filter((property) => ['transform', 'box-shadow', 'opacity', 'z-index'].includes(property)), selector).toEqual([]);
     }
     // The rows, tiles and cards of the views are not among what answers.
-    for (const name of ['.boss-row', '.stat-box', '.skill-item-full', '.account-row', '.setup-slot', '.card', '.profile-header-card']) {
+    for (const name of ['.boss-row', '.stat-box', '.skill-item-full', '.setup-slot', '.card', '.profile-header-card']) {
       expect(answering.map((entry) => entry.selector).filter((selector) => selector === name || selector.startsWith(`${name}:`) || selector.startsWith(`${name}::`)), name).toEqual([]);
     }
   });

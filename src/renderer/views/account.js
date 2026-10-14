@@ -1,16 +1,21 @@
-// Account view: who the active account is and what the app knows about it.
-// Skills, kill counts, slayer state and quest, diary and combat achievement
-// progress, each with the source and the age of its data. While no account is
-// active it offers the ways to get one: pick a known account or add one by name.
-// (Once an account is shown, the same form to add another one is under Settings.)
+// Account view: who the active account is and what the app knows about it, read the way the
+// game shows it: the skills in the order of the game's skill tab, the kill counts next to their
+// names, and quest, diary and combat achievement progress. The head holds the account menu, the
+// one place where the account shown is chosen and another one added by name. Where each section
+// came from is in the Sources panel of the top bar; a chip stands here only for data older than a
+// day. The Slayer task is the Dashboard's and the Slayer view's. While no account is active the
+// view shows how to get one connected, and the accounts the app knows.
 import '../styles/blocks.css';
 import '../styles/account.css';
 import { formatNumber } from '../../shared/format.js';
 import { SKILL_KEYS } from '../../shared/skills.js';
-import { currentTask } from '../../shared/slayer/taskName.js';
+import { accountMenu, setDefaultAccount } from '../components/accountMenu.js';
 import { bossIconImg, bossIconOfHiscores } from '../components/bossIcon.js';
 import { emptyState } from '../components/emptyState.js';
-import { freshnessChip } from '../components/freshnessChip.js';
+import { fold, foldOpen } from '../components/fold.js';
+import { staleChip } from '../components/freshnessChip.js';
+import { getConnected } from '../components/getConnected.js';
+import { SECTION_LABELS } from '../components/sources.js';
 import { skillGrid } from '../components/skillGrid.js';
 import { html } from '../html.js';
 import { addAccount, addForm, rsnInput } from './addAccount.js';
@@ -27,35 +32,13 @@ const MODES = {
   unknown: ['Mode unknown', 'badge-muted'],
 };
 
-// The sections an account can hold, in the order their chips are shown.
-const SECTION_LABELS = [
-  ['skills', 'Skills'],
-  ['activities', 'Kill counts'],
-  ['bank', 'Bank'],
-  ['inventory', 'Inventory'],
-  ['equipment', 'Worn gear'],
-  ['storage', 'Storage'],
-  ['quests', 'Quests'],
-  ['diaries', 'Diaries'],
-  ['ca', 'Combat achievements'],
-  ['slayer', 'Slayer'],
-  ['rlKillcount', 'RuneLite kill counts'],
-  ['rlPersonalBest', 'Personal bests'],
-];
-
-const NO_ACCOUNT_TEXT =
-  'Log in to the game through RuneLite and the account appears here by itself. ' +
-  'Without RuneLite, add an account by its name: skills and kill counts then come from the official hiscores.';
-
 // What the sync orchestrator records as the hiscores error when the hiscores answered that
 // they list no player of that name (NOT_FOUND in src/main/sync/index.js).
 const NOT_LISTED = 'not found on hiscores';
 
 // The hiscores activity that counts the filled slots of the collection log. It is the only
-// thing any source says about the log, so it is shown as a total with that said next to it.
+// thing any source says about the log, so it is shown as a total.
 const COLLECTION_LOG = 'Collections Logged';
-const COLLECTION_LOG_TEXT =
-  'The items in your collection log are not available from RuneLite files or the hiscores; only the total is shown.';
 
 const DIARY_TIERS = ['easy', 'medium', 'hard', 'elite'];
 const TIER_LABELS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', elite: 'Elite' };
@@ -120,8 +103,10 @@ export function caSummary(ca) {
   };
 }
 
+// The chip of a section, only where its data is older than a day: the Sources panel of the top
+// bar says where every section came from.
 function chipFor(section, now, label) {
-  return section ? freshnessChip({ label, source: section.source, at: section.at }, now) : '';
+  return section ? staleChip({ label, source: section.source, at: section.at }, now) : '';
 }
 
 function statBox(label, value, sub) {
@@ -132,10 +117,26 @@ function statBox(label, value, sub) {
   </div>`;
 }
 
-function header(account, derived, now) {
+// What stands under the form after a name was added: whether that account is the one shown now
+// (one added while no account was shown is), or how to get it shown.
+function addedNote(state, sync) {
+  if (!state.added) return '';
+  return html`<span class="form-ok">Added ${state.added.rsn}. ${
+    sync?.activeId === state.added.id ? 'It is the account shown now.' : 'To show it, choose it above.'
+  }</span>`;
+}
+
+// The account menu of the head, with the form to add an account by name.
+const menuOf = (data, state) => accountMenu(data, html`<div class="account-add"><div class="account-menu-title">Add an account by name</div>${addForm(state, addedNote(state, data.sync))}</div>`);
+
+// The name, the mode, the combat level and the total level, the chips of the sections that are
+// older than a day, and the account menu behind "Switch account".
+function header(account, derived, data, state) {
+  const { now } = state;
   const name = typeof account.rsn === 'string' && account.rsn !== '' ? account.rsn : 'Unnamed account';
   const combat = Number.isInteger(derived?.combatLevel) ? derived.combatLevel : null;
   const chips = SECTION_LABELS.map(([key, label]) => chipFor(sectionOf(account, key), now, label)).filter((chip) => chip !== '');
+  const synced = SECTION_LABELS.some(([key]) => sectionOf(account, key) !== null);
   return html`<div class="profile-header-card">
     <div class="profile-avatar-big">${[...name][0].toUpperCase()}</div>
     <div class="profile-main">
@@ -143,13 +144,20 @@ function header(account, derived, now) {
       <div class="profile-combat">Combat level: ${
         combat === null ? html`<span class="unknown">unknown</span>` : html`<span>${combat}</span>`
       }</div>
-      <div class="chip-row">${chips.length > 0 ? chips : html`<span class="text-muted">Nothing synced for this account yet.</span>`}</div>
+      ${
+        chips.length > 0
+          ? html`<div class="chip-row">${chips}</div>`
+          : synced
+            ? ''
+            : html`<div class="chip-row"><span class="text-muted">Nothing synced for this account yet.</span></div>`
+      }
     </div>
     <div class="profile-total">
       <div class="stat-val gold">${formatNumber(derived?.totalLevel)}</div>
       <div class="stat-label">Total level</div>
     </div>
-  </div>`;
+  </div>
+  ${fold('accounts', 'Switch account', foldOpen(state, 'accounts'), menuOf(data, state), 'account-switch')}`;
 }
 
 // What sync knows about the hiscores lookup of `account` (SyncState.providers.hiscores, which
@@ -186,7 +194,7 @@ function skillsCard(account, lookup, now) {
       section === null
         ? (hiscoresGap(lookup, 'Levels') ??
           emptyState('Skills unknown', 'The account is not ranked on the hiscores, and RuneLite has not reported its levels.'))
-        : html`${skillGrid(section.value)}${
+        : html`${skillGrid(section.value, 'tab')}${
             allKnown ? '' : html`<div class="card-note">A skill shown as ? is not ranked on the hiscores, so its level is not known.</div>`
           }`
     }
@@ -197,7 +205,7 @@ function skillsCard(account, lookup, now) {
 function collectionLogNote(activities) {
   const total = isObject(activities) && Object.hasOwn(activities, COLLECTION_LOG) ? activities[COLLECTION_LOG] : null;
   if (!Number.isFinite(total)) return '';
-  return html`<div class="card-note"><div>Collections logged: ${formatNumber(total)}</div><div>${COLLECTION_LOG_TEXT}</div></div>`;
+  return html`<div class="card-note">Collections logged: ${formatNumber(total)}</div>`;
 }
 
 // The name of an entry of the kill counts with RuneLite's icon of the boss in front of it, at the
@@ -214,7 +222,7 @@ function killCountsCard(account, lookup, now) {
   const ranked = rankedActivities(section?.value).filter(([name]) => name !== COLLECTION_LOG);
   // A section that is there came from the hiscores, so an empty one is their answer.
   const gap = section === null ? hiscoresGap(lookup, 'Kill counts') : null;
-  return html`<section class="card">
+  return html`<section class="card account-kc">
     <div class="card-header">
       <div>
         <div class="card-title">Boss kill counts</div>
@@ -231,34 +239,6 @@ function killCountsCard(account, lookup, now) {
           </table></div>`
     }
     ${collectionLogNote(section?.value)}
-  </section>`;
-}
-
-// Only shown when the account has a slayer section at all. The task is read as the Slayer view
-// reads it (currentTask, 3a plan D31): a boss name counts only beside the task "Boss" or "Bosses"
-// or beside no task name, and a name beside an amount of 0 is no task.
-function slayerCard(account, now) {
-  const section = sectionOf(account, 'slayer');
-  if (section === null) return '';
-  const { points, streak } = section.value ?? {};
-  const current = currentTask(section.value ?? {});
-  const hasTask = current.state === 'task';
-  const { amount, initialAmount, location } = hasTask ? current : {};
-  const left = isCount(amount) ? formatNumber(amount) : formatNumber(null);
-  // A boss task is the game's "Bosses" with the boss the player chose: the boss is the task,
-  // and what the game calls it stands under it with the place.
-  const task = hasTask ? current.task : null;
-  const boss = hasTask ? current.bossName : null;
-  const under = [boss !== null && task !== null && boss.toLowerCase() !== task.toLowerCase() ? task : null, hasTask && typeof location === 'string' && location !== '' ? location : null]
-    .filter((text) => text !== null).join(' \u00b7 ');
-  return html`<section class="card">
-    <div class="card-header"><div class="card-title">Slayer</div>${chipFor(section, now)}</div>
-    <div class="stats-grid">
-      ${statBox('Task', hasTask ? current.name : 'No task', under)}
-      ${statBox('Left', hasTask ? left : formatNumber(null), hasTask && isCount(initialAmount) ? `of ${formatNumber(initialAmount)}` : '')}
-      ${statBox('Points', formatNumber(points))}
-      ${statBox('Task streak', formatNumber(streak))}
-    </div>
   </section>`;
 }
 
@@ -303,31 +283,20 @@ function progressCard(account, now) {
   </section>`;
 }
 
-function knownAccounts(known) {
-  if (known.length === 0) return '';
-  return html`<section class="card">
-    <div class="card-header">
-      <div>
-        <div class="card-title">Known accounts</div>
-        <div class="card-sub">Pick the account to show while nobody is logged in to RuneLite.</div>
-      </div>
-    </div>
-    <div class="account-list">${known.map(
-      (account) => html`<div class="account-row">
-        <span class="account-name">${account.rsn || account.id}</span>
-        ${modeBadge(account.mode)}
-        <button type="button" class="btn btn-sm" data-action="use-account" data-id="${account.id}">Show this account</button>
-      </div>`,
-    )}</div>
-  </section>`;
+// The items the account has marked "I can't use this" in a setup, and the way to take the marks
+// back. Nothing while there are none, or while they cannot be read.
+function marksLine(account) {
+  const unusable = account?.manual?.unusable;
+  if (!Array.isArray(unusable) || unusable.length === 0) return '';
+  return html`<div class="account-marks">Items marked as not usable in a setup: ${formatNumber(unusable.length)} <button type="button" class="btn btn-sm" data-action="clear-unusable">Clear the marks</button></div>`;
 }
 
-function noAccount(known, state) {
+// While no account is shown: how to get one connected, and the accounts the app knows, to choose one.
+function noAccount(data, state) {
+  const known = Array.isArray(data.accounts) ? data.accounts : [];
   return html`<div class="stack">
-    <section class="card">
-      ${emptyState('No account yet', NO_ACCOUNT_TEXT, addForm(state))}
-    </section>
-    ${knownAccounts(known)}
+    ${getConnected({ sync: data.sync, datasets: data.datasets }, state)}
+    ${known.length === 0 ? '' : html`<section class="card">${accountMenu(data)}</section>`}
   </div>`;
 }
 
@@ -335,47 +304,68 @@ export default {
   id: 'account',
   title: 'Account',
   // The sync cycle creates accounts while none is shown, and announces a cycle with this event.
-  // Without it the "Known accounts" list of a view that loaded before the first cycle stays empty.
+  // Without it the accounts of a view that loaded before the first cycle stay unknown.
   reloadOn: ['sync-status'],
 
-  // Resolves to { active: { account, derived } | null, known: AccountSummary[], sync: SyncState }.
+  // Resolves to { active: { account, derived } | null, sync: SyncState, settings: Settings,
+  // accounts: AccountSummary[], datasets: DatasetStatus[] | null }. The settings and the accounts
+  // are what the account menu shows; the datasets what the card of a first start says of the wiki
+  // data (null where they could not be asked for).
   async load(api) {
     // The sync state says whether the hiscores were reached for the account, which decides how
     // a missing skills or kill count section is worded.
-    const [active, sync] = await Promise.all([api.account.get(), api.accounts.state()]);
-    // The list is only needed to offer a choice while no account is shown.
-    const known = active === null ? await api.accounts.list() : [];
-    return { active, known, sync };
+    const [active, sync, settings, accounts, datasets] = await Promise.all([
+      api.account.get(),
+      api.accounts.state(),
+      api.settings.get(),
+      api.accounts.list(),
+      api.data.status().catch(() => null),
+    ]);
+    return { active, sync, settings, accounts, datasets };
   },
 
-  // state: { now, rsn?, adding?, addError? }
+  // state: { now, rsn?, adding?, addError?, added?, shared? }
   render(data, state) {
-    if (!data.active) return noAccount(data.known ?? [], state);
+    if (!data.active) return noAccount(data, state);
     const { account, derived } = data.active;
     const lookup = hiscoresLookup(account, data.sync);
     return html`<div class="stack">
-      ${header(account, derived, state.now)}
+      ${header(account, derived, data, state)}
       ${skillsCard(account, lookup, state.now)}
       ${killCountsCard(account, lookup, state.now)}
-      ${slayerCard(account, state.now)}
       ${progressCard(account, state.now)}
+      ${marksLine(account)}
     </div>`;
   },
 
   actions: {
-    // Looks the typed name up on the hiscores and adds the account. This form is here only while
-    // no account is shown, and the main process makes an account added then the default one and
-    // shows it, so the view that is loaded again shows it too.
+    // Looks the typed name up on the hiscores and adds the account. One added while no account is
+    // shown is made the default one by the main process and shown, so the view that is loaded
+    // again shows it too.
     'add-account': addAccount,
 
-    // Makes a known account the one to show while nothing is detected. The
-    // main process then runs a sync cycle and announces the new active account.
-    'use-account'(ctx, dataset) {
-      return ctx.api.settings.set({ defaultAccountId: dataset.id });
+    // Takes back every "I can't use this" of the account on screen. The call names that account:
+    // the main process clears nothing when another one is active by now.
+    async 'clear-unusable'(ctx) {
+      const accountId = ctx.data?.active?.account?.id;
+      try {
+        if (typeof accountId === 'string' && accountId !== '') await ctx.api.account.setManual({ unusable: [] }, accountId);
+      } finally {
+        await ctx.reload();
+      }
     },
   },
 
   inputs: {
     rsn: rsnInput,
+
+    // The account to show while nobody is logged in, from the account menu.
+    async 'default-account'(ctx, value) {
+      try {
+        await setDefaultAccount(ctx, value);
+      } finally {
+        await ctx.reload();
+      }
+    },
   },
 };

@@ -280,17 +280,6 @@ button, input, select { font: inherit; }
   white-space: nowrap;
 }
 
-.sp-mode {
-  padding: 1px 6px;
-  border: 1px solid var(--green-dim);
-  border-radius: 100px;
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--green-light);
-  flex-shrink: 0;
-}
-
-.sp-mode-manual { border-color: var(--gold-dim); color: var(--gold); }
 
 /* === MAIN === */
 #main {
@@ -521,10 +510,30 @@ img.item-icon.is-missing + .item-initials { display: inline-flex; }
 .skill-name-sm { font-size: 9px; color: var(--text-muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
 .skill-level-sm { font-size: 13px; font-weight: 700; color: var(--text-primary); }
 
-.level-high { color: var(--gold); }
-.level-mid { color: var(--green-light); }
-.level-low { color: var(--text-secondary); }
+/* A level in one neutral colour, a level of 99 in gold: the colour says one thing. */
+.level-known { color: var(--text-primary); }
+.level-max { color: var(--gold); }
 .level-unknown { color: var(--text-muted); }
+
+/* The game's skill tab: three columns, each tile its icon, its name and its level in a row. */
+.skill-grid-tab {
+  grid-template-columns: repeat(3, minmax(0, 200px));
+  gap: 4px 6px;
+}
+
+.skill-grid-tab .skill-item-full {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 5px 10px;
+  text-align: left;
+}
+
+.skill-grid-tab .skill-name-sm {
+  flex: 1;
+  width: auto;
+  margin-top: 0;
+}
 
 /* === LOADING / EMPTY STATES === */
 .loading-state {
@@ -553,7 +562,7 @@ img.item-icon.is-missing + .item-initials { display: inline-flex; }
 .empty-action { margin-top: 10px; }
 
 @media (max-width: 1100px) {
-  .skill-grid-full { grid-template-columns: repeat(6, 1fr); }
+  .skill-grid-full:not(.skill-grid-tab) { grid-template-columns: repeat(6, 1fr); }
 }
 
 /* === A NARROW WINDOW: THE SIDEBAR AS A RAIL OF ICONS ===
@@ -619,6 +628,5 @@ img.item-icon.is-missing + .item-initials { display: inline-flex; }
     padding-left: 0;
   }
 
-  .sp-info,
-  .sp-mode { display: none; }
+  .sp-info { display: none; }
 }

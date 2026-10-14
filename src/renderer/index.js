@@ -10,6 +10,7 @@ import logoMark from '../../assets/logo-mark.png';
 import logoWordmark from '../../assets/logo-wordmark.png';
 import {
   accountChip,
+  accountMenuPanel,
   bannerAfter,
   errorState,
   findHandler,
@@ -23,6 +24,7 @@ import {
   taskBanner,
   viewById,
 } from './frame.js';
+import { followRuneLite, setDefaultAccount, useAccount } from './components/accountMenu.js';
 import { BOSS_ICON_FILES, useBossIcons } from './components/bossIcon.js';
 import { setFold } from './components/fold.js';
 import { pictureFailed } from './components/itemIcon.js';
@@ -58,6 +60,7 @@ const page = {
   nav: document.getElementById('nav'),
   navFoot: document.getElementById('nav-foot'),
   chip: document.getElementById('account-chip'),
+  menu: document.getElementById('account-menu'),
   title: document.getElementById('page-title'),
   status: document.getElementById('sync-status'),
   sources: document.getElementById('sources'),
@@ -68,8 +71,9 @@ const page = {
 
 // What the frame shows. `view` is the router: the id of the view on screen. `banner` is the
 // payload of the last 'slayer-task-changed' that did not bring the Slayer view up, or null.
-// `sources`: whether the Sources panel of the top bar is open.
-const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, sources: false });
+// `sources`: whether the Sources panel of the top bar is open. `menu`: the account menu the chip
+// opens, { data, failed } while it is open (data null until it has loaded), null while it is closed.
+const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, sources: false, menu: null });
 
 // The view that shows the current Slayer task. Opening it, by any means, takes the banner away:
 // the view shows the task itself (plan D24).
@@ -150,7 +154,9 @@ function renderFrame(state) {
   const status = syncStatus(state.sync, Date.now(), state.busy);
   setHtml(page.nav, navList(VIEWS, state.view));
   setHtml(page.navFoot, navFoot(VIEWS, state.view));
-  setHtml(page.chip, accountChip(state.account, state.sync));
+  setHtml(page.chip, accountChip(state.account, state.sync, state.menu !== null));
+  // Outside the content area as well.
+  setHtml(page.menu, accountMenuPanel(state.menu));
   renderTitle();
   page.status.textContent = status.text;
   page.status.title = status.text;
@@ -247,6 +253,38 @@ async function loadChip() {
   }
 }
 
+// Loads what the account menu shows, while it is open: the sync state, the settings and the known
+// accounts. A menu closed meanwhile stays closed.
+async function loadMenu() {
+  if (store.get().menu === null) return;
+  try {
+    const [sync, settings, accounts] = await Promise.all([api.accounts.state(), api.settings.get(), api.accounts.list()]);
+    if (store.get().menu !== null) store.set({ menu: { data: { sync, settings, accounts }, failed: false } });
+  } catch (error) {
+    console.error('The account menu could not be loaded:', error);
+    if (store.get().menu !== null) store.set({ menu: { data: null, failed: true } });
+  }
+}
+
+// The account chip: opens the account menu, or closes it.
+function toggleMenu() {
+  if (store.get().menu !== null) {
+    store.set({ menu: null });
+    return undefined;
+  }
+  store.set({ menu: { data: null, failed: false }, sources: false });
+  return loadMenu();
+}
+
+// After a choice in the account menu: the menu, the chip and the view on screen show what it changed.
+async function afterAccountChoice(ctx, change) {
+  try {
+    await change;
+  } finally {
+    await Promise.all([loadMenu(), loadChip(), ctx.reload()]);
+  }
+}
+
 // The button "Sync now": runs every sync provider now, then shows what they found.
 async function refreshNow() {
   if (store.get().busy) return;
@@ -274,14 +312,28 @@ const GLOBAL = {
     },
     // The sync status of the top bar: opens or closes the Sources panel under it.
     sources: () => {
-      store.set({ sources: !store.get().sources });
+      store.set({ sources: !store.get().sources, menu: null });
+    },
+    // The account chip and the account menu it opens (components/accountMenu.js).
+    'account-menu': toggleMenu,
+    'account-follow': (ctx) => afterAccountChoice(ctx, followRuneLite(ctx)),
+    'account-use': (ctx, dataset) => afterAccountChoice(ctx, useAccount(ctx, dataset)),
+    // "Add an account by name": the Account view, with its menu open and the focus in the field.
+    'account-add': async (ctx) => {
+      store.set({ menu: null });
+      setFold({ shared: sharedState }, 'accounts', true);
+      await ctx.navigate('account');
+      ctx.focus('[data-input="rsn"]');
     },
     // Opens or closes a fold of the view on screen ("Why this setup", "Key", …; components/fold.js).
     // Whether it is open is kept for the session in the state every view shares, and the view is
     // shown again, so what it holds fades in under the acted mark.
     fold: (ctx, dataset) => (setFold(ctx.state, dataset.fold) ? ctx.reload() : undefined),
   },
-  inputs: {},
+  inputs: {
+    // The account to show while nobody is logged in, from the account menu of the chip.
+    'default-account': (ctx, value) => afterAccountChoice(ctx, setDefaultAccount(ctx, value)),
+  },
 };
 
 // A Slayer task changed (amendment 11.8). The payload says what to show and whether the Slayer
@@ -315,8 +367,10 @@ const closest = (event, selector) => (event.target instanceof Element ? event.ta
 // One listener per kind of event for the whole page. Markup names its handler
 // in data-action or data-input and never carries code.
 document.addEventListener('click', (event) => {
-  // A click anywhere but in the Sources panel or on the control that opens it closes the panel.
+  // A click anywhere but in the Sources panel or on the control that opens it closes the panel;
+  // the same for the account menu and the chip.
   if (store.get().sources && closest(event, '#sources, #sync-status') === null) store.set({ sources: false });
+  if (store.get().menu !== null && closest(event, '#account-menu, #account-chip') === null) store.set({ menu: null });
   const element = closest(event, '[data-action]');
   if (element === null || element.disabled) return;
   if (page.content.contains(element)) motion.clicked(element.dataset);
@@ -377,9 +431,11 @@ document.addEventListener('keydown', (event) => {
   roveKey(event);
 });
 
-// Escape closes the Sources panel of the top bar.
+// Escape closes the Sources panel of the top bar and the account menu.
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && store.get().sources) store.set({ sources: false });
+  if (event.key !== 'Escape') return;
+  if (store.get().sources) store.set({ sources: false });
+  if (store.get().menu !== null) store.set({ menu: null });
 });
 // 'scroll' does not bubble either. A card stands by its item; when the page moves under it, it goes.
 document.addEventListener('scroll', tips.scroll, true);

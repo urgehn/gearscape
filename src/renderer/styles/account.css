@@ -71,16 +71,34 @@
   vertical-align: middle;
 }
 
-.account-list { display: flex; flex-direction: column; gap: 8px; }
+/* The kill counts stand next to their names: the table is as wide as a name and a count need. */
+.account-kc .table-scroll { max-width: 560px; }
 
-.account-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  background: var(--bg-mid);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+/* The account menu behind "Switch account", under the head, with the form to add one by name. */
+.account-switch { margin-top: -6px; }
+
+.account-switch > .fold-body {
+  width: min(100%, 460px);
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
 }
 
-.account-name { flex: 1; min-width: 0; font-weight: 600; color: var(--text-primary); }
+.account-add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-faint);
+}
+
+.account-marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}

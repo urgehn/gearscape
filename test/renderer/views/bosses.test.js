@@ -447,11 +447,11 @@ describe('bosses view', () => {
     expect(render({ list: bossList({ errors: 2 }), setup: setupView('bank') }, { open: 'vorkath' })).toContain('2 bosses could not be shown');
   });
 
-  it('no account', () => {
+  it('no account: one line that points to where to get connected', () => {
     const markup = render({ list: null, setup: null });
 
-    expect(markup).toContain('<div class="empty-title">No account</div>');
-    expect(markup).toContain('<button type="button" class="btn" data-action="nav" data-view="account">Go to Account</button>');
+    expect(markup).toContain('<div class="note-box connect-pointer">');
+    expect(markup).toContain('<button type="button" class="link" data-action="nav" data-view="dashboard">Get connected</button>');
     expect(markup).not.toContain('boss-list');
     // An open boss of the state changes nothing while there is no list.
     expect(render({ list: null, setup: null }, { open: 'vorkath' })).toBe(markup);

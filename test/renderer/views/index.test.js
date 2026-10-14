@@ -11,10 +11,11 @@ import {
   DAY,
   FRESH_INSTALL,
   HOUR,
-  KNOWN_ACCOUNTS,
   NOW,
   SETUP_KINDS,
   accountAnswer,
+  accountData,
+  appSettings,
   bankView,
   bankViewWithoutPrices,
   bossList,
@@ -33,9 +34,10 @@ import {
 
 // The handlers renderer/index.js provides for every view. 'open-slayer' and 'dismiss-banner'
 // belong to the banner of a Slayer task change (the task of the Dashboard names the first of
-// them too); 'sources' opens the Sources panel of the top bar; 'fold' opens and closes a fold of
-// any view (components/fold.js).
-const GLOBAL_ACTIONS = ['nav', 'reload', 'refresh', 'open-external', 'open-slayer', 'dismiss-banner', 'sources', 'fold'];
+// them too); 'sources' opens the Sources panel of the top bar; the account chip opens the account
+// menu and its choices work wherever the menu stands (components/accountMenu.js); 'fold' opens and
+// closes a fold of any view (components/fold.js).
+const GLOBAL_ACTIONS = ['nav', 'reload', 'refresh', 'open-external', 'open-slayer', 'dismiss-banner', 'sources', 'account-menu', 'account-follow', 'account-use', 'account-add', 'fold'];
 const EVENTS = ['account-changed', 'sync-status', 'data-status'];
 
 // The bank setup of Vorkath with a second wiki inventory, so that the tabs of the panel are on
@@ -64,13 +66,15 @@ const SAMPLES = {
   ],
   account: [
     FRESH_INSTALL().account,
-    { active: null, known: KNOWN_ACCOUNTS(), sync: syncState({ activeId: null, reason: 'none' }) },
-    { active: accountAnswer(), known: [], sync: syncState() },
+    accountData({ active: null, sync: syncState({ activeId: null, reason: 'none' }) }),
+    accountData(),
     // An account with nothing synced, for each thing sync can say about its hiscores lookup.
-    { active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), known: [], sync: syncState() },
-    { active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), known: [], sync: syncWithHiscores({ at: null, error: null }) },
-    { active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), known: [], sync: syncWithHiscores({ at: null, error: 'Could not reach secure.runescape.com' }) },
-    { active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), known: [], sync: syncWithHiscores({ at: null, error: 'not found on hiscores' }) },
+    accountData({ active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }) }),
+    accountData({ active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), sync: syncWithHiscores({ at: null, error: null }) }),
+    accountData({ active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), sync: syncWithHiscores({ at: null, error: 'Could not reach secure.runescape.com' }) }),
+    accountData({ active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), sync: syncWithHiscores({ at: null, error: 'not found on hiscores' }) }),
+    // An account that has marked items as not usable in a setup, whose skills are older than a day.
+    accountData({ active: accountAnswer(testAccount({ manual: { unusable: [4151, 11802] }, sections: { skills: { value: {}, source: 'hiscores', at: NOW - 2 * DAY } } })) }),
   ],
   bank: [
     FRESH_INSTALL().bank,
@@ -113,6 +117,8 @@ const SAMPLES = {
     // Prices past their refresh interval, once with a failed refresh on top.
     settingsData({ datasets: datasets().map((entry) => (entry.name === 'prices' ? { ...entry, fetchedAt: NOW - HOUR, stale: true } : entry)) }),
     settingsData({ datasets: datasets().map((entry) => ({ ...entry, fetchedAt: NOW - 2 * DAY, error: 'Could not reach prices.runescape.wiki', stale: true })) }),
+    // RuneLite found, with a folder set by hand that the main process refused, while it is typed.
+    settingsData({ sync: syncState({ runelite: { dir: 'C:\\x', exists: true, hasProfiles: true, hasExporter: true } }), settings: appSettings({ runeliteDir: 'C:\\x' }) }),
   ],
 };
 

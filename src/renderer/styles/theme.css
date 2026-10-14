@@ -326,14 +326,6 @@ body {
 
 .sp-others::after { opacity: 0; }
 
-/* "Auto" or "Manual", at the size of the line beside it. */
-.sp-mode {
-  padding: 1px 8px;
-  font-size: var(--text-min);
-  letter-spacing: 0.02em;
-  text-transform: capitalize;
-}
-
 #main {
   background:
     radial-gradient(900px 380px at 8% -12%, rgba(200, 155, 60, 0.06), rgba(200, 155, 60, 0) 64%),
@@ -503,7 +495,6 @@ body {
 .gear-slot,
 .stat-box,
 .skill-item-full,
-.account-row,
 .setup-slot,
 .setup-item,
 .rec-list,
@@ -1117,7 +1108,6 @@ input[type="radio"]:disabled {
 }
 
 /* === SETTINGS === */
-.setting-sub { border-top-color: var(--line-faint); }
 
 .path {
   background: var(--surface-sunken);

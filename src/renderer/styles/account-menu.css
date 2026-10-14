@@ -1,0 +1,96 @@
+/* The account menu (components/accountMenu.js): over the view where the account chip opens it,
+   and in the head of the Account view. One column: what is shown, the ways to choose it, the
+   account for while nobody is logged in, and the way to add one by name. */
+
+.account-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.account-menu-title {
+  font-size: var(--text-min);
+  font-weight: 600;
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.account-menu-status { font-size: 12.5px; color: var(--text-secondary); }
+.account-menu-status strong { color: var(--text-primary); }
+
+.account-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* A way to choose: a button the width of the menu, the one in effect in the accent. */
+.account-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background-color: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+
+.account-choice:hover { border-color: var(--line-strong); }
+
+.account-choice[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  background-color: var(--accent-soft);
+  color: var(--accent-bright);
+  font-weight: 600;
+}
+
+.account-online {
+  font-size: var(--text-min);
+  font-weight: 400;
+  color: var(--state-ready);
+}
+
+.account-default {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.account-default > .input-inline { flex: none; }
+
+/* Where the chip opens it: a panel over the view, at the foot of the sidebar. */
+.account-menu-panel {
+  position: fixed;
+  bottom: 74px;
+  left: 10px;
+  z-index: 30;
+  width: 260px;
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-lift);
+}
+
+.account-menu-panel .account-menu-add {
+  align-self: flex-start;
+}
+
+/* Beside the rail of a narrow window it opens to the right of it. */
+@media (max-width: 1199px) {
+  .account-menu-panel {
+    bottom: 10px;
+    left: 64px;
+  }
+}

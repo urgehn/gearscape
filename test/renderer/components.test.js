@@ -214,7 +214,7 @@ describe('skillGrid', () => {
   it('shows the level of a known skill', () => {
     const grid = toString(skillGrid({ attack: { level: 82, xp: 2514336, rank: 310000 } }));
 
-    expect(tiles(grid)[0]).toContain('<div class="skill-level-sm level-mid">82</div>');
+    expect(tiles(grid)[0]).toContain('<div class="skill-level-sm level-known">82</div>');
     expect(tiles(grid)[0]).toContain('title="Attack: 2,514,336 xp"');
   });
 
@@ -237,7 +237,7 @@ describe('skillGrid', () => {
   it('shows a level 1 that is known as 1', () => {
     const grid = toString(skillGrid({ sailing: { level: 1, xp: 0, rank: null } }));
 
-    expect(tiles(grid)[23]).toContain('<div class="skill-level-sm level-low">1</div>');
+    expect(tiles(grid)[23]).toContain('<div class="skill-level-sm level-known">1</div>');
     expect(tiles(grid)[23]).toContain('title="Sailing: 0 xp"');
   });
 
@@ -256,16 +256,27 @@ describe('skillGrid', () => {
     expect(tiles(grid)[18]).toContain('title="Slayer: level 77"');
   });
 
+  // One neutral colour for every level, and gold for 99: green on everything said nothing.
   it.each([
-    [99, 'level-high'],
-    [90, 'level-high'],
-    [89, 'level-mid'],
-    [70, 'level-mid'],
-    [69, 'level-low'],
+    [99, 'level-max'],
+    [98, 'level-known'],
+    [90, 'level-known'],
+    [70, 'level-known'],
+    [1, 'level-known'],
   ])('colours level %i as %s', (level, className) => {
     const grid = toString(skillGrid({ attack: { level, xp: null, rank: null } }));
 
     expect(tiles(grid)[0]).toContain(`<div class="skill-level-sm ${className}">${level}</div>`);
+  });
+
+  it("lays the skills out as the game's skill tab does, three a row, on request", () => {
+    const grid = toString(skillGrid({}, 'tab'));
+    const names = tiles(grid).map((tile) => tile.match(/<div class="skill-name-sm">([^<]*)<\/div>/)[1]);
+
+    expect(grid).toMatch(/^<div class="skill-grid-full skill-grid-tab">/);
+    expect(names.slice(0, 6)).toEqual(['Attack', 'Hitpoints', 'Mining', 'Strength', 'Agility', 'Smithing']);
+    expect(names.slice(-3)).toEqual(['Construction', 'Hunter', 'Sailing']);
+    expect(names.toSorted()).toEqual(SKILLS.map((skill) => skill.name).toSorted());
   });
 
   it('has no tile for the overall row', () => {

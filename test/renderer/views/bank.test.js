@@ -254,11 +254,10 @@ describe('render', () => {
 });
 
 describe('render when something is unknown', () => {
-  it('has an empty state while there is no account', () => {
+  it('says in one line where to get connected while there is no account', () => {
     const markup = render(null);
 
-    expect(markup).toContain('<div class="empty-title">No account</div>');
-    expect(markup).toContain('<button type="button" class="btn" data-action="nav" data-view="account">Go to Account</button>');
+    expect(markup).toBe('<div class="note-box connect-pointer">The gear of an account is listed here once an account is connected. <button type="button" class="link" data-action="nav" data-view="dashboard">Get connected</button></div>');
     expect(markup).not.toContain('data-input="filter"');
   });
 

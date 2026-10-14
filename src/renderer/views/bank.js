@@ -8,6 +8,7 @@ import '../styles/bank.css';
 import { formatGp, formatNumber } from '../../shared/format.js';
 import { emptyState } from '../components/emptyState.js';
 import { staleChip } from '../components/freshnessChip.js';
+import { connectPointer } from '../components/getConnected.js';
 import { itemIcon } from '../components/itemIcon.js';
 import { slotSilhouette } from '../components/slotIcon.js';
 import { html } from '../html.js';
@@ -192,13 +193,7 @@ export default {
 
   // state: { now, filter?, sort?: 'value'|'name' }
   render(view, state) {
-    if (!view) {
-      return emptyState(
-        'No account',
-        'The gear of an account is listed here once an account is detected or added.',
-        html`<button type="button" class="btn" data-action="nav" data-view="account">Go to Account</button>`,
-      );
-    }
+    if (!view) return connectPointer('The gear of an account is listed here once an account is connected.');
     // The notices below ask this set about bank, inventory and worn gear only. Storage is in it
     // when known, but says nothing about those three.
     const known = new Set(view.sources.map((source) => source.section));

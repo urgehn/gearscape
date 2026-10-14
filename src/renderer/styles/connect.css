@@ -1,0 +1,75 @@
+/* Get connected (components/getConnected.js): the three steps of a first start, each behind a
+   mark that is ticked once sync has found what it asks for. */
+
+.connect-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.connect-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+/* A ring, ticked in the colour of a state that is ready; the step that is an alternative has a
+   ring of dashes. */
+.connect-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border: 1.5px solid var(--line-control);
+  border-radius: 50%;
+  color: var(--state-ready);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.connect-done {
+  border-color: var(--state-ready);
+  background: rgba(92, 186, 110, 0.12);
+}
+
+.connect-or { border-style: dashed; }
+
+.connect-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.connect-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-white);
+}
+
+.connect-step-done .connect-title { color: var(--text-secondary); }
+
+.connect-desc {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.connect-body .form-row {
+  max-width: 440px;
+  margin-top: 4px;
+}
+
+.connect-body .form-message { margin-top: 4px; }
+
+.connect-wiki {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-faint);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}

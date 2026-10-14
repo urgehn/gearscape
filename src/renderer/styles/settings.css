@@ -36,15 +36,19 @@
   white-space: pre-wrap;
 }
 
-/* A heading inside a card, above a second group of controls. */
-.setting-sub {
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-  font-weight: 600;
+/* The state of the wiki data in one line, with the button that updates it at its end; the table
+   of the datasets below, behind "Details". */
+.settings-data-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+  font-size: 13px;
 }
 
-.setting-sub + .setting-line { margin-top: -6px; }
+.settings-datasets { margin-top: 4px; }
+.settings-datasets > .fold-body { align-self: stretch; }
 
 .option-row {
   display: flex;

@@ -1,9 +1,6 @@
-/* Dashboard. The header is the Account view's (account.css), the task card the Slayer view's
-   (slayer.css) and the ready bosses are rows of the boss list (bosses.css, theme.css), with the
-   boss's portrait (boss-portrait.css). Only what those do not give is styled here. */
-
-/* No chips stand under the combat level here: the line ends the header. */
-.dash-header .profile-combat { margin-bottom: 0; }
+/* Dashboard. The task is the line of the task card (slayer.css) and the ready bosses are rows of
+   the boss list (bosses.css, boss-rows.css, theme.css), with the boss's portrait and name as the
+   button that opens it. Only what those do not give is styled here. */
 
 /* === THE READY BOSSES === */
 .ready-bosses {
@@ -12,12 +9,11 @@
   gap: 8px;
 }
 
-/* A row's first line has the columns of a row of the boss list that it needs: the portrait, the
-   name, the tags right after it and the buttons at the end. The sentence of the state starts
-   where the name does, past the portrait and the gap of the line. */
+/* A row's first line: the button of the portrait and the name, and the tags right after it. The
+   sentence of the state starts where the name does, past the portrait and the gap of the button. */
 .ready-bosses .boss-head {
   display: grid;
-  grid-template-columns: 32px minmax(0, max-content) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
   align-items: center;
   column-gap: 12px;
 }

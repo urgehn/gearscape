@@ -70,8 +70,8 @@ describe('slayer view', () => {
     it('slayer view: no account', () => {
       const markup = render(slayerSample('noAccount'));
 
-      expect(markup).toContain('<div class="empty-title">No account</div>');
-      expect(markup).toContain('data-action="nav" data-view="account"');
+      expect(markup).toContain('<div class="note-box connect-pointer">The Slayer task of an account is shown here once an account is connected.');
+      expect(markup).toContain('data-action="nav" data-view="dashboard"');
       expect(markup).not.toContain('task-card');
     });
 

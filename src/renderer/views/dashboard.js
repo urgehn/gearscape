@@ -1,24 +1,27 @@
-// Dashboard: the view the app opens with. Who the active account is, its current Slayer task
-// with the way to the setup, and the bosses it is ready for (amendment 11.8). It has no call of
-// its own (plan D23): it asks the three the Account, Slayer and Bosses views ask, and shows a
-// part of each, drawn as those views draw it: the task card of the Slayer view, the rows and the
-// notice of the Bosses view. Every sentence about the account is a reason of the catalogue.
+// Dashboard: the view the app opens with, which answers "what now". The current Slayer task in
+// one line with the way to its setup, and the first bosses the account is ready for with the way
+// to all of them (amendment 11.8). Who the account is stands in the chip of the sidebar. It has no
+// call of its own (plan D23): it asks the calls the Account, Slayer and Bosses views ask, and shows
+// a part of each, drawn as those views draw it: the task of the task card, the rows and the notice
+// of the Bosses view. Every sentence about the account is a reason of the catalogue. While no
+// account is shown it is the first start: how to get connected.
 import '../styles/blocks.css';
 import '../styles/account.css';
 import '../styles/bosses.css';
 import '../styles/dashboard.css';
 import { formatNumber } from '../../shared/format.js';
-import { bossPortrait } from '../components/bossPortrait.js';
-import { emptyState } from '../components/emptyState.js';
+import { openButton } from '../components/bossRow.js';
+import { getConnected } from '../components/getConnected.js';
 import { quietReasonLine } from '../components/reasonLine.js';
-import { taskCard } from '../components/taskCard.js';
+import { taskStrip } from '../components/taskCard.js';
 import { html } from '../html.js';
-import { modeBadge } from './account.js';
-import { listNotices, openBossPatch } from './bosses.js';
+import { addAccount, rsnInput } from './addAccount.js';
+import { listNotices, openBossPatch, readyListPatch } from './bosses.js';
 import { slayerNotice } from './slayer.js';
 
-const NO_ACCOUNT_TEXT = 'Your account, its Slayer task and the bosses it is ready for are shown here once an account is detected or added.';
 const READY_TITLE = 'Ready bosses';
+// How many ready bosses the Dashboard shows; the rest are a click away, in the Bosses view.
+export const READY_SHOWN = 6;
 // The line where no boss of the list is ready. "None is ready" is said only of a list whose
 // every row is known: a row that is not known may be ready (unknown is never turned into no).
 const NONE_READY = 'No boss is ready yet.';
@@ -37,48 +40,31 @@ const isText = (value) => typeof value === 'string' && value !== '';
 const ofAccount = (view, accountId) => (isRecord(view) && view.accountId === accountId ? view : null);
 
 // The rows of the list whose state is ready, in the order the main process sent them: by state,
-// then by ladder tier from Easy up, then by name. That is not the order the Bosses view is set
-// to: a short list of what to fight next reads best from the easiest up.
+// then by ladder tier from Easy up, then by name (look and motion §7). The order of the few the
+// Dashboard shows is the user's to decide; this is the one place that decides it.
 const readyRows = (list) => listOf(list?.rows).filter((row) => isRecord(row) && row.state === 'ready');
 
-// Name, mode, combat level and total level. A level that is not known is a dash, never 0.
-function header(account, derived) {
-  const name = isText(account.rsn) ? account.rsn : 'Unnamed account';
-  const initial = isText(account.rsn) ? [...account.rsn][0].toUpperCase() : '?';
-  const combat = Number.isInteger(derived?.combatLevel) ? html`<span>${derived.combatLevel}</span>` : html`<span class="unknown">${formatNumber(null)}</span>`;
-  return html`<div class="profile-header-card dash-header">
-    <div class="profile-avatar-big">${initial}</div>
-    <div class="profile-main">
-      <div class="profile-name-big">${name} ${modeBadge(account.mode)}</div>
-      <div class="profile-combat">Combat level: ${combat}</div>
-    </div>
-    <div class="profile-total"><div class="stat-val gold">${formatNumber(derived?.totalLevel)}</div><div class="stat-label">Total level</div></div>
-  </div>`;
-}
-
 // Whether a task is shown without a tier: one the account has, read while wiki data it needs was
-// missing (plan D35). Its card has no tier and no way to a setup, and the notice says why.
+// missing (plan D35). Its line has no way to a setup, and the notice says why.
 const withoutTier = (view) => view.state === 'task' && isRecord(view.task) && !isText(view.task.activityId);
 
-// The task card, with the button that opens the setup of a task that has one; above it, for a
-// task that has no tier for want of wiki data, the notice of the Slayer view.
+// The task in one line, with the button that opens the setup of a task that has one; above it,
+// for a task that has no tier for want of wiki data, the notice of the Slayer view.
 function taskPart(data, accountId, now) {
   if (data.slayerFailed === true) return html`<div class="note-box">${SLAYER_FAILED}</div>`;
   const view = ofAccount(data.slayer, accountId);
   if (view === null) return '';
-  return html`${withoutTier(view) ? slayerNotice(view) : ''}${taskCard(view, now, { setupButton: true })}`;
+  return html`${withoutTier(view) ? slayerNotice(view) : ''}${taskStrip(view, now)}`;
 }
 
 // One ready boss: RuneLite's icon of it on the small tile of the boss list (the wiki's picture
-// for a boss without one), its name, its ladder tier among the tags as the list has it, the
-// sentence of its state with the quiet mark of its source, as a line of the list has it, and the
-// button of the Bosses view, which opens it there.
+// for a boss without one) and its name, which together open it in the Bosses view, its ladder
+// tier among the tags as the list has it, and the sentence of its state with the quiet mark of its
+// source, as a line of the list has it.
 function readyRow(row, now) {
-  return html`<section class="boss-row"><div class="boss-head">${bossPortrait(row)}<span class="boss-name">${row.name}</span><span class="boss-tags">${
+  return html`<section class="boss-row"><div class="boss-head">${openButton(row, 'open-ready-boss')}<span class="boss-tags">${
     isText(row.tier) ? html`<span class="badge badge-blue">${row.tier}</span>` : ''
-  }</span><span class="boss-actions"><button type="button" class="btn btn-sm" data-action="open-ready-boss" data-boss="${row.key}">${
-    row.hasSetup === true ? 'Setup' : 'Details'
-  }</button></span></div>${quietReasonLine(row.stateReason, now)}</section>`;
+  }</span></div>${quietReasonLine(row.stateReason, now)}</section>`;
 }
 
 // What is said where no boss is ready: that none is, where every row is known; that it is not
@@ -91,21 +77,27 @@ function noneReadyLine(list) {
   return unknown === rows.length ? READY_NOT_KNOWN : someNotKnown(unknown);
 }
 
-// The bosses the account is ready for, under the notice of the Bosses view where wiki data is
-// missing; where none is ready, the line of noneReadyLine().
+// The first bosses the account is ready for, under the notice of the Bosses view where wiki data
+// is missing, and the way to all of them in the Bosses view; where none is ready, the line of
+// noneReadyLine().
 function readyPart(data, accountId, now) {
-  const head = html`<div class="card-header"><div class="card-title">${READY_TITLE}</div></div>`;
-  if (data.listFailed === true) return html`<section class="card dash-ready">${head}<div class="note-box">${LIST_FAILED}</div></section>`;
-  const list = ofAccount(data.list, accountId);
-  if (list === null) return '';
+  const list = data.listFailed === true ? null : ofAccount(data.list, accountId);
   const rows = readyRows(list);
+  const all = rows.length > READY_SHOWN
+    ? html`<button type="button" class="btn btn-sm" data-action="show-ready">All ${formatNumber(rows.length)} ready</button>`
+    : '';
+  const head = html`<div class="card-header"><div class="card-title">${READY_TITLE}</div>${all}</div>`;
+  if (data.listFailed === true) return html`<section class="card dash-ready">${head}<div class="note-box">${LIST_FAILED}</div></section>`;
+  if (list === null) return '';
   return html`<section class="card dash-ready">${head}${listNotices(list)}${
-    rows.length === 0 ? html`<div class="ready-none">${noneReadyLine(list)}</div>` : html`<div class="ready-bosses">${rows.map((row) => readyRow(row, now))}</div>`
+    rows.length === 0
+      ? html`<div class="ready-none">${noneReadyLine(list)}</div>`
+      : html`<div class="ready-bosses">${rows.slice(0, READY_SHOWN).map((row) => readyRow(row, now))}</div>`
   }</section>`;
 }
 
-// What one of the three calls answers, or null with `failed` set when it threw. A part that
-// cannot be loaded must not take the others with it: the Dashboard is the first view.
+// What one call answers, or null with `failed` set when it threw. A part that cannot be loaded
+// must not take the others with it: the Dashboard is the first view.
 async function part(call, what) {
   try {
     return { value: await call(), failed: false };
@@ -118,50 +110,70 @@ async function part(call, what) {
 export default {
   id: 'dashboard',
   title: 'Dashboard',
-  // The ready bosses are built from the wiki datasets; the age of the task is that of the sync.
+  // The ready bosses are built from the wiki datasets; the age of the task is that of the sync,
+  // and the steps of a first start follow what sync finds.
   reloadOn: ['data-status', 'sync-status'],
 
   // Resolves to { account: { account, derived } | null, slayer: SlayerView|null,
-  // list: BossListView|null, slayerFailed: boolean, listFailed: boolean }. slayer and list are
-  // null while no account is active, and where asking for them threw (the flag then says so).
-  // The account is the root of the page: without it the load fails as a whole.
+  // list: BossListView|null, slayerFailed: boolean, listFailed: boolean, sync: SyncState|null,
+  // datasets: DatasetStatus[]|null }. slayer and list are null while no account is active, and
+  // where asking for them threw (the flag then says so). sync and the datasets are for the steps
+  // of a first start, null where they could not be asked for. The account is the root of the
+  // page: without it the load fails as a whole.
   async load(api) {
-    const [account, slayer, list] = await Promise.all([
+    const [account, slayer, list, sync, datasets] = await Promise.all([
       api.account.get(),
       part(() => api.slayer.get(), 'Slayer task'),
       part(() => api.bosses.list(), 'boss list'),
+      part(() => api.accounts.state(), 'sync state'),
+      part(() => api.data.status(), 'state of the wiki data'),
     ]);
-    return { account, slayer: slayer.value, list: list.value, slayerFailed: slayer.failed, listFailed: list.failed };
+    return {
+      account,
+      slayer: slayer.value,
+      list: list.value,
+      slayerFailed: slayer.failed,
+      listFailed: list.failed,
+      sync: sync.value,
+      datasets: datasets.value,
+    };
   },
 
-  // state: { now }
+  // state: { now, rsn?, adding?, addError? }
   render(data, state) {
     const active = data?.account;
     if (!isRecord(active) || !isRecord(active.account)) {
-      return emptyState(
-        'No account',
-        NO_ACCOUNT_TEXT,
-        html`<button type="button" class="btn" data-action="nav" data-view="account">Go to Account</button>`,
-      );
+      return html`<div class="stack">${getConnected({ sync: data?.sync ?? null, datasets: data?.datasets ?? null }, state)}</div>`;
     }
     const accountId = active.account.id;
     return html`<div class="stack">
-      ${header(active.account, active.derived)}
       ${taskPart(data, accountId, state.now)}
       ${readyPart(data, accountId, state.now)}
     </div>`;
   },
 
   actions: {
-    // "Setup" or "Details" of a ready boss: the Bosses view with that boss open, for the account
-    // the list was of. Only a ready boss of the list on screen is opened.
+    // The name of a ready boss: the Bosses view with that boss open, for the account the list was
+    // of. Only a ready boss of the list on screen is opened.
     'open-ready-boss'(ctx, dataset) {
       const { list } = ctx.data ?? {};
       const row = readyRows(isRecord(list) ? list : null).find((candidate) => isText(dataset.boss) && candidate.key === dataset.boss);
       if (row === undefined) return undefined;
       return ctx.navigate('bosses', openBossPatch(list.accountId, row.key));
     },
+
+    // "All N ready": the Bosses view, with its list filtered to the bosses that are ready.
+    'show-ready'(ctx) {
+      const { list } = ctx.data ?? {};
+      if (!isRecord(list)) return undefined;
+      return ctx.navigate('bosses', readyListPatch(list.accountId));
+    },
+
+    // The form of a first start: adds an account by its name (addAccount.js).
+    'add-account': addAccount,
   },
 
-  inputs: {},
+  inputs: {
+    rsn: rsnInput,
+  },
 };

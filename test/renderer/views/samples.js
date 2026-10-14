@@ -253,19 +253,39 @@ const OFFLINE_ERROR = {
   aliases: 'Could not reach tools.runescape.wiki; Could not reach raw.githubusercontent.com',
 };
 
-// What the Settings view loads. The account shown is testAccount(), and it has marked two
-// items as not usable.
+// What the Settings view loads: the settings of the app, the sync state and the datasets.
 export function settingsData(overrides = {}) {
   return {
     settings: appSettings(),
     sync: syncState(),
-    accounts: KNOWN_ACCOUNTS(),
     datasets: datasets(),
-    accountId: '-1234567890123456789',
-    unusableCount: 2,
     ...overrides,
   };
 }
+
+// What the Account view loads: the active account (or null), the sync state, the settings and the
+// known accounts, which its account menu shows, and the datasets, which the card of a first start
+// speaks of.
+export function accountData(overrides = {}) {
+  return {
+    active: accountAnswer(),
+    sync: syncState(),
+    settings: appSettings(),
+    accounts: KNOWN_ACCOUNTS(),
+    datasets: datasets(),
+    ...overrides,
+  };
+}
+
+// The datasets of a first start without a connection: none was ever downloaded.
+const offlineDatasets = () =>
+  datasets().map(({ name, ttlMs }) => ({
+    name,
+    fetchedAt: null,
+    ttlMs,
+    error: OFFLINE_ERROR[name] ?? 'Could not reach oldschool.runescape.wiki',
+    stale: false,
+  }));
 
 // The SyncState of a first start: no RuneLite, no account, nothing fetched.
 const nothingFound = () =>
@@ -283,24 +303,15 @@ const nothingFound = () =>
 // What each view loads on a first start without RuneLite and without a
 // connection. This is also what a smoke run shows.
 export const FRESH_INSTALL = () => ({
-  dashboard: { account: null, slayer: null, list: null, slayerFailed: false, listFailed: false },
-  account: { active: null, known: [], sync: nothingFound() },
+  dashboard: { account: null, slayer: null, list: null, slayerFailed: false, listFailed: false, sync: nothingFound(), datasets: offlineDatasets() },
+  account: { active: null, sync: nothingFound(), settings: appSettings({ lastActiveAccountId: null }), accounts: [], datasets: offlineDatasets() },
   bank: null,
   bosses: { list: null, setup: null },
   slayer: { slayer: null, setup: null, setupFailed: false },
   settings: {
     settings: appSettings({ lastActiveAccountId: null }),
     sync: nothingFound(),
-    accounts: [],
-    datasets: datasets().map(({ name, ttlMs }) => ({
-      name,
-      fetchedAt: null,
-      ttlMs,
-      error: OFFLINE_ERROR[name] ?? 'Could not reach oldschool.runescape.wiki',
-      stale: false,
-    })),
-    accountId: null,
-    unusableCount: null,
+    datasets: offlineDatasets(),
   },
 });
 
@@ -737,6 +748,8 @@ export function dashboardData(overrides = {}) {
     list: bossList(),
     slayerFailed: false,
     listFailed: false,
+    sync: syncState(),
+    datasets: datasets(),
     ...overrides,
   };
 }
