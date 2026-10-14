@@ -10,7 +10,8 @@
 //
 // The menu only lays out; its actions ('account-follow', 'account-use', 'account-remove-ask',
 // 'account-remove', 'account-remove-cancel', 'account-manage') and its input ('default-account')
-// are global ones of renderer/index.js, so they work wherever it stands.
+// are global ones of renderer/index.js, so they work wherever it stands. What they do is here,
+// without the page: the choices below, and the question before a removal (createRemoval).
 import '../styles/account-menu.css';
 import { html, raw } from '../html.js';
 
@@ -24,8 +25,10 @@ const NONE_KNOWN = 'No account is known yet. GearScape shows the account logged 
 // What it says while every account it knows is hidden.
 const ALL_HIDDEN = 'Every account GearScape knows is hidden. Show one again under Manage accounts, or add one by name.';
 const MANAGE = 'Manage accounts';
-// What the question before an account is removed says after its name.
-const REMOVE_NOTE = 'It will not come back unless you show it again in Settings.';
+// What the question before an account is removed says after its name. Its snapshot goes with it,
+// and with it what the user entered for it here; shown again, it starts from what RuneLite, the
+// exporter and the hiscores hold (sync/index.js).
+const REMOVE_NOTE = 'What you entered for it here (owned items, marks, setup choices) is deleted, and it stays hidden until you show it again in Settings.';
 // The mark of the control that removes an account: a cross, drawn in the colour of its text.
 const REMOVE_ICON = raw(
   '<svg class="account-remove-icon" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 3l6 6M9 3l-6 6"/></svg>',
@@ -53,7 +56,7 @@ export const idPart = (text) => String(text).replace(/[^A-Za-z0-9]/g, (character
 export const removeControlId = (prefix, id) => `${prefix}-remove-${idPart(id)}`;
 
 // How many accounts are hidden, by the settings.
-const hiddenCount = (settings) => (isRecord(settings) && Array.isArray(settings.hiddenAccountIds) ? settings.hiddenAccountIds.length : 0);
+export const hiddenCount = (settings) => (isRecord(settings) && Array.isArray(settings.hiddenAccountIds) ? settings.hiddenAccountIds.length : 0);
 
 // The way to the accounts in Settings, with how many of them are hidden.
 function manageLink(prefix, hidden) {
@@ -137,4 +140,62 @@ export async function setDefaultAccount(ctx, value) {
 // hides it, deletes its snapshot and settles the account shown.
 export async function removeAccount(ctx, dataset) {
   if (typeof dataset?.id === 'string' && dataset.id !== '') await ctx.api.accounts.remove(dataset.id);
+}
+
+// The question before an account is removed, in both menus, for renderer/index.js to register:
+// what a control asks, Cancel, Remove and Escape. The panel the chip opens (prefix 'menu') keeps
+// its question in the store of the frame (menu.removing), the Account view (prefix 'account') in
+// its own state (state.removing). The keyboard focus goes to Cancel; once the question is taken
+// back, to the control of the account it was about; after a removal, to the first way to choose,
+// else to the way to manage the accounts, which is all a menu holds once every one is hidden.
+//
+// store: the store of the frame. inPanel(target): whether the target of an event stands in the
+// panel. focusInPanel(selector): puts the keyboard focus on that element of the panel, → whether
+// it is there. refresh(): loads the panel and the chip again. A handler's ctx brings the rest: the
+// state and the reload of the view on screen, and the focus inside it.
+export function createRemoval({ store, inPanel, focusInPanel, refresh }) {
+  // The menu a control stands in, by the prefix of the ids of its controls.
+  const menuOf = (event) => (inPanel(event?.target) ? 'menu' : 'account');
+
+  const focusIn = (ctx, prefix, id) => (prefix === 'menu' ? focusInPanel(`[id="${id}"]`) : ctx.focus(`[id="${id}"]`));
+
+  // Asks in the menu `prefix` whether to remove the account `id`, or takes the question back
+  // (null), then puts the focus on Cancel, or on the control of the account `back`.
+  async function ask(ctx, prefix, id, back = null) {
+    if (prefix === 'menu') {
+      const { menu } = store.get();
+      if (menu === null) return;
+      store.set({ menu: { ...menu, removing: id } });
+    } else {
+      ctx.state.removing = id;
+      await ctx.reload();
+    }
+    focusIn(ctx, prefix, id === null ? removeControlId(prefix, back) : `${prefix}-confirm-cancel`);
+  }
+
+  // Remove: the account goes, the question with it also when that failed, and the menu, the chip
+  // and the view on screen show what follows. The row the focus was on is gone.
+  async function confirm(ctx, prefix, dataset) {
+    try {
+      await removeAccount(ctx, dataset);
+    } finally {
+      const { menu } = store.get();
+      if (prefix === 'menu' && menu !== null) store.set({ menu: { ...menu, removing: null } });
+      if (prefix !== 'menu') ctx.state.removing = null;
+      await Promise.all([refresh(), ctx.reload()]);
+      if (!focusIn(ctx, prefix, `${prefix}-follow`)) focusIn(ctx, prefix, `${prefix}-manage`);
+    }
+  }
+
+  // Escape: takes back the question of the panel; while no panel is open, that of the view on
+  // screen. → the promise of that, or null when no question was taken back: Escape then closes
+  // the panel, which a question of the view stands behind.
+  function takeBack(ctx) {
+    const { menu } = store.get();
+    if (typeof menu?.removing === 'string') return ask(ctx, 'menu', null, menu.removing);
+    if (menu === null && typeof ctx.state?.removing === 'string') return ask(ctx, 'account', null, ctx.state.removing);
+    return null;
+  }
+
+  return { menuOf, ask, confirm, takeBack };
 }

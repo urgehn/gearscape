@@ -118,17 +118,19 @@ export default {
 
   // Resolves to { account: { account, derived } | null, slayer: SlayerView|null,
   // list: BossListView|null, slayerFailed: boolean, listFailed: boolean, sync: SyncState|null,
-  // datasets: DatasetStatus[]|null }. slayer and list are null while no account is active, and
-  // where asking for them threw (the flag then says so). sync and the datasets are for the steps
-  // of a first start, null where they could not be asked for. The account is the root of the
-  // page: without it the load fails as a whole.
+  // datasets: DatasetStatus[]|null, settings: Settings|null }. slayer and list are null while no
+  // account is active, and where asking for them threw (the flag then says so). sync, the datasets
+  // and the settings (how many accounts are hidden) are for the card of a first start, null where
+  // they could not be asked for. The account is the root of the page: without it the load fails
+  // as a whole.
   async load(api) {
-    const [account, slayer, list, sync, datasets] = await Promise.all([
+    const [account, slayer, list, sync, datasets, settings] = await Promise.all([
       api.account.get(),
       part(() => api.slayer.get(), 'Slayer task'),
       part(() => api.bosses.list(), 'boss list'),
       part(() => api.accounts.state(), 'sync state'),
       part(() => api.data.status(), 'state of the wiki data'),
+      part(() => api.settings.get(), 'settings'),
     ]);
     return {
       account,
@@ -138,6 +140,7 @@ export default {
       listFailed: list.failed,
       sync: sync.value,
       datasets: datasets.value,
+      settings: settings.value,
     };
   },
 
@@ -145,7 +148,9 @@ export default {
   render(data, state) {
     const active = data?.account;
     if (!isRecord(active) || !isRecord(active.account)) {
-      return html`<div class="stack">${getConnected({ sync: data?.sync ?? null, datasets: data?.datasets ?? null }, state)}</div>`;
+      // Where every account is hidden from GearScape, the card says so, with the way to them.
+      const hidden = Array.isArray(data?.settings?.hiddenAccountIds) ? data.settings.hiddenAccountIds.length : 0;
+      return html`<div class="stack">${getConnected({ sync: data?.sync ?? null, datasets: data?.datasets ?? null, hidden }, state)}</div>`;
     }
     const accountId = active.account.id;
     return html`<div class="stack">

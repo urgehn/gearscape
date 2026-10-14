@@ -66,6 +66,13 @@
 
 .connect-body .form-message { margin-top: 4px; }
 
+/* Above the steps where accounts are hidden from GearScape: why none of them is shown. */
+.connect-hidden {
+  margin-bottom: 14px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
 .connect-wiki {
   margin-top: 16px;
   padding-top: 12px;

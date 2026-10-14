@@ -710,6 +710,26 @@ describe('the Accounts section', () => {
       expect(ctx.reload).toHaveBeenCalledTimes(4);
     });
 
+    // The main process keeps at most 500 hidden accounts and refuses a change past that as a whole.
+    it('says so when the main process refused to hide accounts, until the next change of the accounts', async () => {
+      const refused = new Error("Error invoking remote method 'gs:accounts:hide': RangeError: GearScape keeps at most 500 hidden accounts");
+      const failing = { accounts: { hide: vi.fn(async () => { throw refused; }), show: vi.fn(async () => null) } };
+      const ctx = fakeContext(vi, { api: failing, data: withAccounts() });
+      const note = '<div class="form-message"><span class="form-error" role="alert">Nothing was hidden: GearScape keeps at most 500 hidden accounts. Show some of them again first.</span></div>';
+
+      await expect(settingsView.actions['accounts-hide-others'](ctx)).rejects.toBe(refused);
+      expect(ctx.state.hideRefused).toBe(true);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      expect(section(withAccounts(), ctx.state)).toContain(note);
+
+      await expect(settingsView.actions['account-shown'](ctx, { id: IRON, shown: 'true' })).rejects.toBe(refused);
+      expect(ctx.state.hideRefused).toBe(true);
+      // Showing one again is the next change: the note goes.
+      await settingsView.actions['account-shown'](ctx, { id: ALT, shown: 'false' });
+      expect(ctx.state.hideRefused).toBe(false);
+      expect(section(withAccounts(), ctx.state)).not.toContain('form-error');
+    });
+
     it('shows the view again when the main process could not do it, and passes the error on', async () => {
       const failing = { accounts: { show: vi.fn(async () => { throw new Error('untrusted sender'); }) } };
       const ctx = fakeContext(vi, { api: failing, data: withAccounts() });

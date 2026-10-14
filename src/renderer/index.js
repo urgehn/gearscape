@@ -26,7 +26,7 @@ import {
   taskBanner,
   viewById,
 } from './frame.js';
-import { followRuneLite, removeAccount, removeControlId, setDefaultAccount, useAccount } from './components/accountMenu.js';
+import { createRemoval, followRuneLite, setDefaultAccount, useAccount } from './components/accountMenu.js';
 import { BOSS_ICON_FILES, useBossIcons } from './components/bossIcon.js';
 import { setFold } from './components/fold.js';
 import { pictureFailed } from './components/itemIcon.js';
@@ -195,6 +195,9 @@ function navigate(id, patch) {
   const view = viewById(VIEWS, id);
   if (view === null) return Promise.resolve();
   const state = stateOf(view);
+  // A question about removing an account that the view asked (createRemoval) is taken back when
+  // the view is gone to again: it does not wait there for the user's return.
+  delete state.removing;
   if (patch !== null && typeof patch === 'object' && !Array.isArray(patch)) Object.assign(state, patch);
   store.set(view.id === SLAYER_VIEW ? { view: view.id, banner: null } : { view: view.id });
   return loader.navigate(view, state);
@@ -311,48 +314,18 @@ async function afterAccountChoice(ctx, change) {
   }
 }
 
-// The account menu a control stands in: the panel the chip opens ('menu') or the head of the
-// Account view ('account'), which are the prefixes of the ids of their controls. Each asks its own
-// question about removing an account: the panel keeps it in the store, the view in its state.
-const menuOfEvent = (event) => (event?.target instanceof Node && page.menu.contains(event.target) ? 'menu' : 'account');
-
-// Puts the keyboard focus on the control with that id in the menu `prefix`. → whether it is there.
-function focusInMenu(ctx, prefix, id) {
-  const selector = `[id="${id}"]`;
-  if (prefix !== 'menu') return ctx.focus(selector);
-  const element = page.menu.querySelector(selector);
-  if (element instanceof HTMLElement) element.focus();
-  return element instanceof HTMLElement;
-}
-
-// Asks in the menu `prefix` whether to remove the account `id`, or takes the question back (null).
-// The keyboard focus goes to Cancel, and once the question is taken back, to the control of the
-// account it was about (`back`).
-async function askRemove(ctx, prefix, id, back = null) {
-  if (prefix === 'menu') {
-    const { menu } = store.get();
-    if (menu === null) return;
-    store.set({ menu: { ...menu, removing: id } });
-  } else {
-    ctx.state.removing = id;
-    await ctx.reload();
-  }
-  focusInMenu(ctx, prefix, id === null ? removeControlId(prefix, back) : `${prefix}-confirm-cancel`);
-}
-
-// "Remove" of the question: the account goes, and the menu, the chip and the view on screen show
-// what follows. The row the keyboard focus was on is gone, so it goes to the first way to choose.
-async function confirmRemove(ctx, prefix, dataset) {
-  try {
-    await removeAccount(ctx, dataset);
-  } finally {
-    const { menu } = store.get();
-    if (prefix === 'menu' && menu !== null) store.set({ menu: { ...menu, removing: null } });
-    if (prefix !== 'menu') ctx.state.removing = null;
-    await Promise.all([loadMenu(), loadChip(), ctx.reload()]);
-    if (!focusInMenu(ctx, prefix, `${prefix}-follow`)) focusInMenu(ctx, prefix, `${prefix}-manage`);
-  }
-}
+// The question before an account is removed (components/accountMenu.js), in the panel the chip
+// opens and in the head of the Account view; the page is what it gets from here.
+const removal = createRemoval({
+  store,
+  inPanel: (target) => target instanceof Node && page.menu.contains(target),
+  focusInPanel(selector) {
+    const element = page.menu.querySelector(selector);
+    if (element instanceof HTMLElement) element.focus();
+    return element instanceof HTMLElement;
+  },
+  refresh: () => Promise.all([loadMenu(), loadChip()]),
+});
 
 // "Manage accounts": the accounts in Settings, with the list of every one of them open. The keyboard
 // focus goes to the title of the section, which brings it into sight from its top.
@@ -408,9 +381,9 @@ const GLOBAL = {
     },
     // "Remove from GearScape" in the account menu: the control on the row of an account asks first,
     // in the menu itself; Cancel takes the question back, Remove removes the account.
-    'account-remove-ask': (ctx, dataset, event) => askRemove(ctx, menuOfEvent(event), dataset.id),
-    'account-remove-cancel': (ctx, dataset, event) => askRemove(ctx, menuOfEvent(event), null, dataset.id),
-    'account-remove': (ctx, dataset, event) => confirmRemove(ctx, menuOfEvent(event), dataset),
+    'account-remove-ask': (ctx, dataset, event) => removal.ask(ctx, removal.menuOf(event), dataset.id),
+    'account-remove-cancel': (ctx, dataset, event) => removal.ask(ctx, removal.menuOf(event), null, dataset.id),
+    'account-remove': (ctx, dataset, event) => removal.confirm(ctx, removal.menuOf(event), dataset),
     'account-manage': manageAccounts,
     // Opens or closes a fold of the view on screen ("Why this setup", "Key", …; components/fold.js).
     // Whether it is open is kept for the session in the state every view shares, and the view is
@@ -519,13 +492,14 @@ document.addEventListener('keydown', (event) => {
 });
 
 // Escape closes the Sources panel of the top bar and the account menu, and the focus goes back to
-// the control that opened what it was in. A question of the menu is taken back first.
+// the control that opened what it was in. A question of the menu is taken back first, and one of
+// the Account view's menu while no panel is open.
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   if (store.get().sources) store.set({ sources: false });
-  const { menu } = store.get();
-  if (typeof menu?.removing === 'string') askRemove(context(), 'menu', null, menu.removing);
-  else if (menu !== null) closeMenu();
+  const back = removal.takeBack(context());
+  if (back !== null) back.catch((error) => console.error('The question could not be taken back:', error));
+  else if (store.get().menu !== null) closeMenu();
 });
 // 'scroll' does not bubble either. A card stands by its item; when the page moves under it, it goes.
 document.addEventListener('scroll', tips.scroll, true);

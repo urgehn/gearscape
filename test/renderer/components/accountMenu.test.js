@@ -1,8 +1,19 @@
 // The account menu: the one place where the account the app shows is chosen, which the account
 // chip opens and the head of the Account view holds (plan item 10 of the simplification).
 import { describe, expect, it, vi } from 'vitest';
-import { accountMenu, choiceOf, followRuneLite, removeAccount, removeControlId, setDefaultAccount, useAccount } from '../../../src/renderer/components/accountMenu.js';
+import {
+  accountMenu,
+  choiceOf,
+  createRemoval,
+  followRuneLite,
+  hiddenCount,
+  removeAccount,
+  removeControlId,
+  setDefaultAccount,
+  useAccount,
+} from '../../../src/renderer/components/accountMenu.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
+import { createStore } from '../../../src/renderer/store.js';
 import { HOSTILE, KNOWN_ACCOUNTS, appSettings, fakeContext, syncState } from '../views/samples.js';
 
 const MAIN = '-1234567890123456789';
@@ -112,7 +123,7 @@ describe('the controls of the menu', () => {
 // the menu itself, and the way to the accounts that were removed.
 describe('removing an account', () => {
   const REMOVE = /<button type="button" class="account-remove" id="account-remove-([\w-]+)" data-action="account-remove-ask" data-id="([^"]*)" aria-label="([^"]*)" title="([^"]*)"><svg [^>]*aria-hidden="true"[^>]*>.*?<\/svg><\/button>/g;
-  const QUESTION = 'It will not come back unless you show it again in Settings.';
+  const QUESTION = 'What you entered for it here (owned items, marks, setup choices) is deleted, and it stays hidden until you show it again in Settings.';
 
   it('gives each account a control that removes it, named for a screen reader, beside its way to choose it', () => {
     const markup = draw(data());
@@ -189,5 +200,160 @@ describe('removing an account', () => {
     await removeAccount(ctx, {});
 
     expect(ctx.api.accounts.remove.mock.calls).toEqual([[IRON]]);
+  });
+
+  it('counts the hidden accounts by the settings, and none where they are not there', () => {
+    expect(hiddenCount(appSettings({ hiddenAccountIds: ['1', '2'] }))).toBe(2);
+    for (const settings of [appSettings(), null, undefined, [], { hiddenAccountIds: 'x' }]) expect(hiddenCount(settings)).toBe(0);
+  });
+});
+
+// The question before an account is removed, as renderer/index.js wires it to the page: the store
+// of the frame, which holds the panel the chip opens, and the context of the view on screen.
+describe('the question before an account is removed', () => {
+  const PANEL_CLOSED = null;
+  const panelOpen = (removing) => ({ data: null, failed: false, ...(removing === undefined ? {} : { removing }) });
+
+  // `missing`: selectors of controls that are not on the page. `steps` records, in order, the
+  // reloads, the refreshes of the panel and the chip, and every focus: [where, selector].
+  function setup({ menu = PANEL_CLOSED, state = {}, missing = [], remove = async () => null } = {}) {
+    const steps = [];
+    const store = createStore({ menu });
+    const inside = { id: 'a control of the panel' };
+    const ctx = fakeContext(vi, { api: { accounts: { remove: vi.fn(remove) } }, state });
+    ctx.reload.mockImplementation(async () => {
+      steps.push('reload');
+    });
+    ctx.focus.mockImplementation((selector) => {
+      steps.push(['view', selector]);
+      return !missing.includes(selector);
+    });
+    const refresh = vi.fn(async () => {
+      steps.push('refresh');
+    });
+    const focusInPanel = vi.fn((selector) => {
+      steps.push(['panel', selector]);
+      return !missing.includes(selector);
+    });
+    const removal = createRemoval({ store, inPanel: (target) => target === inside, focusInPanel, refresh });
+    return { store, ctx, removal, steps, refresh, inside };
+  }
+
+  it('tells the panel from the Account view by where the control that was used stands', () => {
+    const { removal, inside } = setup();
+
+    expect(removal.menuOf({ target: inside })).toBe('menu');
+    expect(removal.menuOf({ target: { id: 'a control of the view' } })).toBe('account');
+    expect(removal.menuOf(undefined)).toBe('account');
+  });
+
+  it('asks in the panel with the focus on Cancel, and takes the question back with the focus on the control of the account', async () => {
+    const { store, ctx, removal, steps } = setup({ menu: panelOpen() });
+
+    await removal.ask(ctx, 'menu', IRON);
+    expect(store.get().menu).toEqual(panelOpen(IRON));
+    await removal.ask(ctx, 'menu', null, IRON);
+    expect(store.get().menu).toEqual(panelOpen(null));
+
+    // The panel is written by its store; the view on screen is not shown anew.
+    expect(steps).toEqual([
+      ['panel', '[id="menu-confirm-cancel"]'],
+      ['panel', `[id="${removeControlId('menu', IRON)}"]`],
+    ]);
+    expect(ctx.reload).not.toHaveBeenCalled();
+    expect(ctx.state.removing).toBeUndefined();
+  });
+
+  it('asks nothing in a panel that is closed', async () => {
+    const { store, ctx, removal, steps } = setup();
+
+    await removal.ask(ctx, 'menu', IRON);
+
+    expect(store.get().menu).toBeNull();
+    expect(steps).toEqual([]);
+  });
+
+  it('asks in the Account view once it is shown anew, with the focus on Cancel, and takes the question back the same way', async () => {
+    const { store, ctx, removal, steps } = setup({ menu: panelOpen() });
+
+    await removal.ask(ctx, 'account', IRON);
+    expect(ctx.state.removing).toBe(IRON);
+    await removal.ask(ctx, 'account', null, IRON);
+    expect(ctx.state.removing).toBeNull();
+
+    expect(steps).toEqual(['reload', ['view', '[id="account-confirm-cancel"]'], 'reload', ['view', '[id="account-remove-rsn_3airon_20tester"]']]);
+    // The question of the view is not the panel's.
+    expect(store.get().menu).toEqual(panelOpen());
+  });
+
+  it('removes the account, takes the question away, and once all is shown again puts the focus on the first way to choose', async () => {
+    const panel = setup({ menu: panelOpen(IRON) });
+    await panel.removal.confirm(panel.ctx, 'menu', { id: IRON });
+
+    expect(panel.ctx.api.accounts.remove.mock.calls).toEqual([[IRON]]);
+    expect(panel.store.get().menu).toEqual(panelOpen(null));
+    expect(panel.steps).toEqual(['refresh', 'reload', ['panel', '[id="menu-follow"]']]);
+
+    const view = setup({ state: { removing: IRON } });
+    await view.removal.confirm(view.ctx, 'account', { id: IRON });
+
+    expect(view.ctx.state.removing).toBeNull();
+    expect(view.steps).toEqual(['refresh', 'reload', ['view', '[id="account-follow"]']]);
+  });
+
+  it('puts the focus on the way to manage the accounts once every one is hidden', async () => {
+    const panel = setup({ menu: panelOpen(IRON), missing: ['[id="menu-follow"]'] });
+    await panel.removal.confirm(panel.ctx, 'menu', { id: IRON });
+    expect(panel.steps.slice(-2)).toEqual([
+      ['panel', '[id="menu-follow"]'],
+      ['panel', '[id="menu-manage"]'],
+    ]);
+
+    const view = setup({ state: { removing: IRON }, missing: ['[id="account-follow"]'] });
+    await view.removal.confirm(view.ctx, 'account', { id: IRON });
+    expect(view.steps.slice(-2)).toEqual([
+      ['view', '[id="account-follow"]'],
+      ['view', '[id="account-manage"]'],
+    ]);
+  });
+
+  it('takes the question away and shows all again when the main process could not remove the account, and passes the error on', async () => {
+    const failure = new Error('untrusted sender');
+    const { store, ctx, removal, refresh } = setup({
+      menu: panelOpen(IRON),
+      remove: async () => {
+        throw failure;
+      },
+    });
+
+    await expect(removal.confirm(ctx, 'menu', { id: IRON })).rejects.toBe(failure);
+
+    expect(store.get().menu).toEqual(panelOpen(null));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('on Escape takes back the question of the panel first, leaves the panel to be closed next, then takes back that of the view', async () => {
+    const { store, ctx, removal, steps } = setup({ menu: panelOpen(IRON), state: { removing: MAIN } });
+
+    await removal.takeBack(ctx);
+    expect(store.get().menu).toEqual(panelOpen(null));
+    expect(ctx.state.removing).toBe(MAIN);
+    expect(steps).toEqual([['panel', '[id="menu-remove-rsn_3airon_20tester"]']]);
+
+    // No question of the panel: Escape closes the panel, which the question of the view stands behind.
+    expect(removal.takeBack(ctx)).toBeNull();
+    expect(ctx.state.removing).toBe(MAIN);
+
+    store.set({ menu: PANEL_CLOSED });
+    await removal.takeBack(ctx);
+    expect(ctx.state.removing).toBeNull();
+    expect(steps.slice(1)).toEqual(['reload', ['view', '[id="account-remove-_2d1234567890123456789"]']]);
+
+    // Nothing is left to take back.
+    expect(removal.takeBack(ctx)).toBeNull();
+    const none = setup({ menu: panelOpen() });
+    expect(none.removal.takeBack(none.ctx)).toBeNull();
+    expect(none.steps).toEqual([]);
   });
 });

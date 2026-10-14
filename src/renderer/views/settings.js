@@ -33,6 +33,9 @@ const DIR_REFUSED_TEXT = 'Enter the full path of a folder on this computer';
 const HIDDEN_TEXT = 'A hidden account is left out of the account menu, is never shown by itself and is not synced.';
 // Where the keyboard focus goes once the accounts changed as a whole: the head of their section.
 const ACCOUNTS_HEAD = '[id="settings-accounts-title"]';
+// Shown when the main process refused to hide accounts. It keeps at most 500 hidden (settings.js)
+// and refuses a change past that as a whole.
+const HIDE_REFUSED_TEXT = 'Nothing was hidden: GearScape keeps at most 500 hidden accounts. Show some of them again first.';
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const listOf = (value) => (Array.isArray(value) ? value : []);
@@ -174,16 +177,22 @@ function accountsSection(data, state) {
         : ''
     }</div>
     <div class="setting-line text-muted">${HIDDEN_TEXT}</div>
+    ${state.hideRefused ? html`<div class="form-message"><span class="form-error" role="alert">${HIDE_REFUSED_TEXT}</span></div>` : ''}
     ${hidden.length > 0 ? hiddenList(hidden) : ''}
     ${fold('account-list', `Choose accounts (${known.length})`, foldOpen(state, 'account-list'), accountBoxes(known, activeId), 'settings-account-fold')}
   </section>`;
 }
 
 // Asks the main process to change which accounts are hidden, then shows the view again, also
-// when that failed. `call` is what to ask, or null for nothing.
-async function changeAccounts(ctx, call) {
+// when that failed. `call` is what to ask, or null for nothing. `hiding`: the call hides accounts,
+// so a refusal is the limit of hidden accounts, which the section then names.
+async function changeAccounts(ctx, call, hiding = false) {
+  ctx.state.hideRefused = false;
   try {
     if (call !== null) await call();
+  } catch (error) {
+    ctx.state.hideRefused = hiding;
+    throw error;
   } finally {
     await ctx.reload();
   }
@@ -279,7 +288,7 @@ export default {
     return { settings, sync, datasets, accounts };
   },
 
-  // state: { now, dirDraft?, dirRefused?, refreshing?, shared? }
+  // state: { now, dirDraft?, dirRefused?, refreshing?, hideRefused?, shared? }
   render(data, state) {
     return html`<div class="stack">
       ${runeliteSection(data, state)}
@@ -352,7 +361,7 @@ export default {
     'account-shown'(ctx, dataset) {
       const id = dataset?.id;
       const hide = dataset?.shown === 'true';
-      return changeAccounts(ctx, isId(id) ? () => (hide ? ctx.api.accounts.hide(id) : ctx.api.accounts.show(id)) : null);
+      return changeAccounts(ctx, isId(id) ? () => (hide ? ctx.api.accounts.hide(id) : ctx.api.accounts.show(id)) : null, hide);
     },
 
     // "Hide all except the current one": every account shown but the one on screen, at once.
@@ -361,7 +370,7 @@ export default {
       const ids = knownAccounts(ctx.data ?? {})
         .filter((account) => !account.hidden && account.id !== activeId)
         .map((account) => account.id);
-      await changeAccounts(ctx, isId(activeId) && ids.length > 0 ? () => ctx.api.accounts.hide(ids) : null);
+      await changeAccounts(ctx, isId(activeId) && ids.length > 0 ? () => ctx.api.accounts.hide(ids) : null, true);
       ctx.focus(ACCOUNTS_HEAD);
     },
   },

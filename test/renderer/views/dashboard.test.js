@@ -19,6 +19,7 @@ import {
   HOSTILE_ESCAPED,
   NOW,
   accountAnswer,
+  appSettings,
   bossList,
   count,
   dashboardData,
@@ -104,9 +105,9 @@ const mixedRows = () => [
   bossRow('bryophyta', 'ready', { name: 'Bryophyta', tier: null }),
 ];
 
-// window.gearscape as far as the Dashboard uses it: the three calls of D23, and the sync state
-// and the state of the wiki data, which the steps of a first start follow.
-function fakeApi({ account = accountAnswer(), slayerView = dashboardData().slayer, list = bossList(), sync = syncState(), status = datasets() } = {}) {
+// window.gearscape as far as the Dashboard uses it: the three calls of D23, and the sync state,
+// the state of the wiki data and the settings, which the card of a first start follows.
+function fakeApi({ account = accountAnswer(), slayerView = dashboardData().slayer, list = bossList(), sync = syncState(), status = datasets(), settings = appSettings() } = {}) {
   const answer = (value) => vi.fn(async () => {
     if (value instanceof Error) throw value;
     return value;
@@ -117,6 +118,7 @@ function fakeApi({ account = accountAnswer(), slayerView = dashboardData().slaye
     bosses: { list: answer(list) },
     accounts: { state: answer(sync) },
     data: { status: answer(status) },
+    settings: { get: answer(settings) },
   };
 }
 
@@ -141,12 +143,12 @@ describe('dashboard view', () => {
       const api = fakeApi({ account: data.account, slayerView: data.slayer, list: data.list });
 
       expect(await dashboard.load(api, {})).toEqual(data);
-      for (const call of [api.account.get, api.slayer.get, api.bosses.list, api.accounts.state, api.data.status]) expect(call).toHaveBeenCalledExactlyOnceWith();
+      for (const call of [api.account.get, api.slayer.get, api.bosses.list, api.accounts.state, api.data.status, api.settings.get]) expect(call).toHaveBeenCalledExactlyOnceWith();
     });
 
     it('without an account answers null for the task and the list, and what a first start needs', async () => {
       const fresh = FRESH_INSTALL().dashboard;
-      const api = fakeApi({ account: null, slayerView: null, list: null, sync: fresh.sync, status: fresh.datasets });
+      const api = fakeApi({ account: null, slayerView: null, list: null, sync: fresh.sync, status: fresh.datasets, settings: fresh.settings });
 
       expect(await dashboard.load(api, {})).toEqual(fresh);
     });
@@ -161,11 +163,11 @@ describe('dashboard view', () => {
       const noList = await dashboard.load(fakeApi({ list: new Error('the rows could not be built') }), {});
       expect(noList).toEqual({ ...data, list: null, listFailed: true });
 
-      const noSync = await dashboard.load(fakeApi({ sync: new Error('no state'), status: new Error('no status') }), {});
-      expect(noSync).toEqual({ ...data, sync: null, datasets: null });
+      const noSync = await dashboard.load(fakeApi({ sync: new Error('no state'), status: new Error('no status'), settings: new Error('no settings') }), {});
+      expect(noSync).toEqual({ ...data, sync: null, datasets: null, settings: null });
 
       // Each failure is in the log.
-      expect(error).toHaveBeenCalledTimes(4);
+      expect(error).toHaveBeenCalledTimes(5);
       expect(String(error.mock.calls[0][0])).toContain('Slayer task');
       expect(String(error.mock.calls[1][0])).toContain('boss list');
     });
@@ -187,6 +189,14 @@ describe('dashboard view', () => {
     // The steps follow the sync, the field keeps what is typed.
     expect(render(FRESH_INSTALL().dashboard, { rsn: 'Iron Tester' })).toContain('value="Iron Tester"');
     expect(render(FRESH_INSTALL().dashboard)).toContain('<div class="connect-wiki">Wiki data: 11 of 11 datasets are not downloaded yet.');
+  });
+
+  it('dashboard: says on the card of a first start that accounts are hidden, with the way to them', () => {
+    const hidden = dashboardData({ account: null, settings: appSettings({ hiddenAccountIds: ['7300000000000000001', 'rsn:legacy one'] }) });
+
+    expect(render(hidden)).toContain('<div class="connect-hidden">2 accounts GearScape knows are hidden and not shown. <button type="button" class="link" data-action="account-manage">Manage accounts</button></div>');
+    // Settings that could not be loaded say nothing about hidden accounts.
+    expect(render(dashboardData({ account: null, settings: null }))).not.toContain('connect-hidden');
   });
 
   it('dashboard: shows the task in one line with its button, and the first ready bosses; who the account is is the chip\'s', () => {

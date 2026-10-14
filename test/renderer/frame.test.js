@@ -465,7 +465,7 @@ describe('accountMenuPanel', () => {
   it('asks in the menu whether to remove an account while the question is open', () => {
     const asking = toString(accountMenuPanel({ data, failed: false, removing: 'a' }));
 
-    expect(asking).toContain('<div class="account-confirm-text" id="menu-confirm-text">Remove <strong>Test Main</strong>? It will not come back unless you show it again in Settings.</div>');
+    expect(asking).toContain('<div class="account-confirm-text" id="menu-confirm-text">Remove <strong>Test Main</strong>? What you entered for it here (owned items, marks, setup choices) is deleted, and it stays hidden until you show it again in Settings.</div>');
     expect(asking).toContain('id="menu-confirm-cancel" data-action="account-remove-cancel" data-id="a"');
     expect(asking).not.toContain('id="menu-use-a"');
     expect(toString(accountMenuPanel({ data, failed: false, removing: null }))).toContain('id="menu-remove-a" data-action="account-remove-ask" data-id="a"');
