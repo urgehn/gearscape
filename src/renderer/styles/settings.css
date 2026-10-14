@@ -81,6 +81,7 @@
 .settings-account-fold > .fold-body { align-self: stretch; }
 
 .settings-account-checks {
+  align-self: stretch;
   min-width: 0;
   margin: 0;
   padding: 0;
