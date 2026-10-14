@@ -1,0 +1,6 @@
+# Keep every text file LF in the working tree on every machine; some tests read source files raw.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.webp binary
+*.jpg binary
