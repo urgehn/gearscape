@@ -37,13 +37,24 @@ const plus = (sentence, param, extra) => (params) => (has(params[param]) ? sente
 // A sentence with a second form for Recommended mode, which picks nothing and so has nothing to
 // say of what is included or left out. The optional parameter `mode` chooses it: without a
 // value the sentence of bank mode, with 'recommended' the other, and no sentence for any
-// other value.
+// other value. Either form may be a function of the parameters.
 function byMode(bank, recommended) {
   const choose = (params) => {
-    if (!has(params.mode)) return bank;
-    return params.mode === 'recommended' ? recommended : null;
+    const sentence = !has(params.mode) ? bank : params.mode === 'recommended' ? recommended : null;
+    return typeof sentence === 'function' ? sentence(params) : sentence;
   };
   return Object.assign(choose, { selector: 'mode' });
+}
+
+// The article before the name of a task, as "You are on a … task" needs it: "an" before a
+// vowel sound ("an Abyssal Demons task", "an Elves task"), "a" before any other, also before a u
+// or an e said like "you" and an o said like "won" ("a Unicorns task"). A name that begins with
+// "The" brings its own ("You are on The Leviathan task").
+const YOU_OR_WON = /^(?:uni|use|usu|uti|ure|eu|ewe|one\b|once)/i;
+function articleOf(name) {
+  const text = String(name).trim();
+  if (/^the\s/i.test(text)) return '';
+  return /^[aeiou]/i.test(text) && !YOU_OR_WON.test(text) ? 'an ' : 'a ';
 }
 
 // A word that follows a count, in the form the count asks for: "1 slot", "11 slots".
@@ -226,8 +237,10 @@ const CATALOGUE = {
   LABEL_MISMATCH: ['WIKI', 'warn', 'label', '', `The wiki wrote this setup for {label}. ${NONE_FOUND}`],
   MULTI_STYLE: ['WIKI', 'info', '', '',
     'The wiki wrote this setup for switching between styles. Switch items are listed under each slot.'],
-  ON_TASK: ['ACCOUNT', 'info', 'task', 'mode',
-    byMode('You are on a {task} task, so task-only items are included.', 'You are on a {task} task.')],
+  ON_TASK: ['ACCOUNT', 'info', 'task', 'mode', byMode(
+    (params) => `You are on ${articleOf(params.task)}{task} task, so task-only items are included.`,
+    (params) => `You are on ${articleOf(params.task)}{task} task.`,
+  )],
   ON_TASK_UNKNOWN: ['ACCOUNT', 'warn', '', 'mode',
     byMode('Your Slayer task is not known, so task-only items are left out.', 'Your Slayer task is not known.')],
   WEAR_NOT_CHECKED: ['RULE', 'info', '', '',

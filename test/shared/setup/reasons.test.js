@@ -377,6 +377,9 @@ const SENTENCES = [
   ['ON_TASK_UNKNOWN', {}, 'Your Slayer task is not known, so task-only items are left out.'],
   // Recommended mode picks nothing, so it says nothing of what is included or left out.
   ['ON_TASK', { task: 'Zulrah', mode: 'recommended' }, 'You are on a Zulrah task.'],
+  // "an" before a vowel sound.
+  ['ON_TASK', { task: 'Abyssal Demons' }, 'You are on an Abyssal Demons task, so task-only items are included.'],
+  ['ON_TASK', { task: 'Aviansie', mode: 'recommended' }, 'You are on an Aviansie task.'],
   ['ON_TASK_UNKNOWN', { mode: 'recommended' }, 'Your Slayer task is not known.'],
   [
     'WEAR_NOT_CHECKED',
@@ -1059,6 +1062,24 @@ describe('reasons: reason()', () => {
     // A reason that was changed after it was built is reported, and is not shown.
     expect(checkReason({ ...onTask, params: { task: 'Zulrah', mode: 'bank' } })).toEqual(['ON_TASK: no sentence for mode "bank"']);
     expect(() => reasonSentence({ ...onTask, params: { task: 'Zulrah', mode: 'bank' } })).toThrow(RangeError);
+  });
+
+  it('reasons: ON_TASK puts "an" before a task whose name begins with a vowel sound', () => {
+    const onTask = (task) => sentenceOf('ON_TASK', { task, mode: 'recommended' });
+
+    // Categories and bosses the game assigns: the vowels a, e, i, o and u.
+    for (const task of ['Abyssal Demons', 'Aviansie', 'Ankou', 'Elves', 'Ice Giants', 'Infernal Mages', 'Ogres', 'Undead Druids', 'Abyssal Sire', 'Obor']) {
+      expect(onTask(task), task).toBe(`You are on an ${task} task.`);
+    }
+    for (const task of ['Blue Dragons', 'Zulrah', 'Hellhounds', 'Kalphite', "Vet'ion", 'Wyrms']) {
+      expect(onTask(task), task).toBe(`You are on a ${task} task.`);
+    }
+    // A u or an e said like "you", or an o like "won", takes "a": a name GearScape has no data for
+    // is shown as the account holds it.
+    for (const task of ['Unicorns', 'Ewes', 'One-eyed ogres']) expect(onTask(task), task).toBe(`You are on a ${task} task.`);
+    // A boss's name that begins with "The" is its own article.
+    expect(onTask('The Leviathan')).toBe('You are on The Leviathan task.');
+    expect(sentenceOf('ON_TASK', { task: 'Abyssal Demons' })).toBe('You are on an Abyssal Demons task, so task-only items are included.');
   });
 
   it('reasons: SLAYER_TASK_CHANGED reads with and without an amount', () => {
