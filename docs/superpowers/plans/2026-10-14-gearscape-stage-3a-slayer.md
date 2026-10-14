@@ -171,7 +171,7 @@ Each has a default that is safe without an answer; the task named builds the def
 | C | `src/shared/setup/required.js` | The required-items table as ids (`buildRequiredIndex`, `entryIds`; created in task 7, whose validator and tests read a row through them) and the rows that apply to one call, each with what was found and the one reason it gives (`requiredFor`, `againstOf`). | 7, 8 |
 | M | `src/shared/setup/reasons.js` | `ON_TASK` forms (2); `REQUIRED_NOTE`, the forms and endings of `MISSING_REQUIRED` (8); `INV_CLASS_FOUND`, `INV_CLASS_NONE` (9); `SLAYER_TASK_CHANGED` form (12). | 2, 8, 9, 12 |
 | M | `src/shared/setup/conditions.js` | `targetAttribute` on a generic variant (D11); `validated` on the rows of the index. | 3 |
-| M | `src/shared/setup/select.js` | Fills pass over a weapon whose attribute is not met (3). Step 3 of §8.3: locked slots (worn rows, the set row, the shield of the row with two ways), weapon rows, `SKIP_TWO_HANDED` (8). | 3, 8 |
+| M | `src/shared/setup/select.js` | Fills pass over a weapon whose attribute is not met (3). Step 3 of §8.3: locked slots (worn rows, the set row, the shield of the row with two ways), weapon rows, `SKIP_TWO_HANDED` (8). One held copy is carried once where the special-attack list names its item twice (10). | 3, 8, 10 |
 | M | `src/shared/setup/activity.js` | `Activity.categories`; page role `taskPage`; kinds `slayerTask` and `monster` (6). `hasWord()` is exported: `buildSetup.js` reads the labels of a variant with it (9). | 6, 9 |
 | M | `src/shared/setup/context.js` | `SetupContext.requiredIndex`. | 8 |
 | M | `src/shared/setup/coverage.js` | `orderVariants`: a generic Wilderness table off a Wilderness task, the forced and the preferred table (§11.6). | 9 |
@@ -1076,9 +1076,23 @@ export function checkChecklist(checklist, ctx, call) // → [string]
 // accountDataKey(account) (D9): as in 2a, but of `skills` the level of each skill alone (no xp, no rank),
 // and of the slayer section { state, key, bossUnnamed } of currentTask() with master, location and
 // autoKill, and nothing else of it.
+// As built the digest of a task holds one field more, `named`: whether the name is the boss the section
+// names beside "Boss". resolveTask() looks such a name up in the boss table alone, so { task: 'Boss',
+// bossName: X } and { task: X } have one key and can resolve to two things; without the field the cache
+// would serve the one for the other. The exporter's "Boss" with "Vorkath" beside it and RuneLite's
+// "Vorkath" are therefore two digests (and one task for the watcher, 5.4). A section without a task
+// is { state: 'noTask', autoKill }, whatever name, master or location stands beside the amount 0.
 // One function makes the call of a boss (its task context by bossOnTask with the lookups, call.task and
 // call.wilderness when the boss is the account's task or a choice of it, kcOf): the row of the boss list,
 // setup() and selfCheck() all go through it, so a row and the setup behind it are built from one call.
+// As built that function makes the call of every activity (callOf), by one rule: call.task and
+// call.wilderness are set exactly when the task context is on task by the account's own task. For a
+// boss that is the task's boss, a boss among its choices, and a boss that shares a strategy page with
+// one (Dagannoth Rex and Supreme on a Dagannoth task); the switch "I am on a Slayer task for this boss"
+// sets neither. call.task is one object per account: { name, tier, master, location, unknownName },
+// name the category of a category task, the name of the boss that opens for a boss task, the raw name
+// of a task without data; tier that of the task: 'boss' for a boss task, the tier of its category for
+// a category task, also on a boss that task counts for (Vorkath on a Blue dragons task: 'T2').
 
 // slayer(accountId) → SlayerView | null (no such account)
 // SlayerView {
@@ -1105,6 +1119,20 @@ export function checkChecklist(checklist, ctx, call) // → [string]
 //     canLag: boolean },                       the task came from the RuneLite config
 //   missing: [datasetName] }                   the list datasets with no copy
 // Put together on every call from the account as it is: amount, points and streak are never cached.
+// As built (task 10):
+// - task is null in the states 'noSection' and 'noTask'. In the state 'bossUnnamed' it is the task as
+//   the account holds it (name "Boss", the amounts, master, location, canLag) with tier, category,
+//   wikiPage, activityId and shown null, no choice and no monster: `missing` does not name 'monsters'
+//   there. A reader tells the two tasks without a tier apart by `state`.
+// - name is TaskState.name: the task as the account holds it, tidied; for the exporter's boss task the boss.
+// - A boss task: wikiPage is the wiki page of the boss that opens; the choices are made from the boss
+//   table alone (one per strategy page, labelled '<boss name> (boss): wiki setup', kind 'boss'), also
+//   where the gear tables hold none of the pages; the setup of such a choice then has result null.
+// - canLag is true for every source but 'exporter', as taskMoment() has it (5.4).
+// - monsters is the entry's own list (shared with the catalogue; read-only).
+// - A task whose entry of the Slayer catalogue cannot be built rejects slayer() and the setup of the
+//   task with the fault. The boss list is not held up: for its calls such a task is one without a tier,
+//   said in the log as 'Could not read the Slayer task: <message>' (once per build of the account).
 
 // setup(accountId, { activityId, variantId, onTask, monster }) → SetupView | null
 //   activityId: boss:<key>, slayer:<category>, slayer:unknown or monster:<slug>. null for an id of none.
@@ -1116,16 +1144,33 @@ export function checkChecklist(checklist, ctx, call) // → [string]
 //   call.task is set when the activity is the account's task's own, or one of its choices; else null.
 //   monster counts only for a slayerTask activity, and only when it is a page of entry.monsterPages.
 //   SetupView.activity.kind is 'boss' | 'slayerTask' | 'monster'; taskSwitch is false unless kind is 'boss'.
+//   As built: an id is taken as the catalogue writes it ('slayer:Blue Dragons' is no activity). A task
+//   whose setup cannot be built (no gear tables, no equipment data, no general page) is still an
+//   activity: the view has activity { id, kind: 'slayerTask', title: the category, pages: [] } ('Unknown
+//   task' for slayer:unknown) and result null, as for a boss without a setup; a monster: id whose page
+//   cannot be built is null. A false task context names the account's task as it holds it
+//   (TaskState.name), null without a task. Summaries and results are kept per picked monster; a monster
+//   that does not count reads as none. A boss's setup builds the call and the summaries of that boss
+//   alone (kept for its row); a boss whose call or summaries threw rejects with '<key>: the row could
+//   not be built: <message>', while one whose readiness alone threw still has its setup.
 // chooseVariant(accountId, activityId, variantId): for every kind of activity.
 // chooseSlayerSetup(accountId, choice) → Promise<boolean>
 //   choice: 'generic' or an activity id. true when the account has a task, the choice is one of the
 //   SlayerView's choices and manual.slayerVariant[<task key>] holds it afterwards.
+//   As built: a choice is compared with the `id` of a choice, so the task's own activity is chosen as
+//   'generic' and never by its activity id; a task without choices refuses 'generic' too.
 // bosses(accountId): BossRow gains  onTask: true | false | 'unknown'  (bossOnTask with the lookups of 5.4).
+//   As built: onTask is the last key of a row. `missing` and `dataAt` of the list name 'slayer-tasks'
+//   with the other list datasets (ten in all).
 // selfCheck(accountId, { scope = 'all' } = {}): as before, and then the account's current task: its own
 //   activity and every choice, the bosses among them, each built by the call setup() makes for it (on task,
 //   with call.task and call.wilderness), every variant, both modes, with lines
 //   "<activity id> <variant id> <mode>: …" as for a boss. scope 'task' checks the current task alone and
 //   leaves the pass over all bosses out.
+//   As built: with scope 'all' an activity of the task that the pass over the bosses has checked is not
+//   checked again (it was checked with the same call). An activity of the task whose summaries throw is
+//   the line '<activity id>: the setups could not be built: <message>'; for a boss it is the line of its
+//   row, said once. scope 'task' builds no row of the boss list. Any other scope reads as 'all'.
 ```
 
 ```js
@@ -1140,6 +1185,8 @@ export function checkChecklist(checklist, ctx, call) // → [string]
 //   /^(?:boss|monster):[a-z0-9-]{1,80}$|^slayer:[a-z0-9 ]{1,80}$/ ; choice is 'generic' or such an id;
 //   monster is null or a string of 1..120 characters. A call whose accountId is not the active account
 //   changes nothing and answers null (accountSetManual) or false.
+//   As built: `monster` must be written out; an argument without it (as stage 2a sent it) is a TypeError,
+//   like one without variantId or onTask. setupChoose takes the same three kinds of activity id.
 // EVENTS gains  slayerTaskChanged: 'gs:event:slayer-task-changed'
 // Payload { accountId, kind: 'new'|'done',
 //           task: { name, amount: int|null } | null,     null for 'done'
@@ -1152,6 +1199,7 @@ export function checkChecklist(checklist, ctx, call) // → [string]
 //   slayer:  { get(), choose(choice, accountId) }
 //   setup:   { get(activityId, variantId, options), choose(activityId, variantId, accountId) }
 //            options: { onTask?: true, monster?: string }
+//            As built: get() always sends `monster`: the text of options.monster, else null.
 //   account: { get(), setManual(patch, accountId) }
 //   on('slayer-task-changed', cb)
 
@@ -1908,9 +1956,9 @@ The report lists the unverified row and every row whose strength or `checked` va
 ### Task 10 — Engines, IPC and preload
 
 **Files**
-- Modify: `src/main/engines.js`, `src/main/ipc.js`, `src/preload.js`, `src/main/index.js` (only if the two new tables do not reach the engines through `tables` already)
+- Modify: `src/main/engines.js`, `src/main/ipc.js`, `src/preload.js`, `src/main/index.js` (only if the two new tables do not reach the engines through `tables` already); as built also `src/shared/setup/select.js` (one copy is carried once, see "As built")
 - Amendment: §11.7 (T4 on task; a task read without monster data, D35), §16.7
-- Test: `test/main/engines.test.js`, `test/main/ipc.test.js`, `test/preload.test.js`
+- Test: `test/main/engines.test.js`, `test/main/ipc.test.js`, `test/preload.test.js`; as built also `test/shared/setup/select.test.js`
 
 **Interfaces**
 - Consumes: every shared module of tasks 4, 6, 8 and 9; the dataset of task 5.
@@ -1975,6 +2023,13 @@ The report lists the unverified row and every row whose strength or `checked` va
 - `preload: slayer.choose packs the choice and the account id`; `preload: setup.get packs a monster`.
 
 **Acceptance.** The checks, the four dry runs (their time lines stay inside the budgets of stage 2a; the budget "new revision, same data" now also holds when the experience of every skill has risen), and `npm run package` exits 0. The report lists the rows and setups of the boss pass that changed, per bank; the task context of a boss does not change for an account without a task.
+
+**As built.**
+- `src/main/index.js` is unchanged: it hands the engines every curated table already. Section 5.8 says, under "As built", where the engines differ from what was planned; the points a later task meets first: the digest has the field `named`; in the state `bossUnnamed` the view carries the task, with a tier of null; `call.task` and `call.wilderness` are set whenever the account's own task is a task for the activity; `setup:get` wants `monster` written out.
+- The account build reads what the task is, which builds the task's entry of the Slayer catalogue once per copy of the datasets: for an account on a category task the boss list parses two pages more than stage 2a's (the task page and `Slayer training`). The build yields once between the setup context and that reading.
+- The test registry of `engines.test.js` holds the seventeen gear pages, so thirteen bosses have a setup there (the eleven of stage 2a, the Alchemical Hydra and the Grotesque Guardians) with 96 variants on 11 pages; the pins of the stage 2a tests moved with it, each with its working.
+- A defect of stage 2a that the monster activities brought to light, fixed here with its test in `select.test.js`: where the special-attack list of a table names one item twice ("Dragon dagger(p++)" and "Dragon dagger" on `Skeletal Wyvern/Strategies`), one held copy was carried under both names, which rule 4 of `checkSetup` reports. A held copy now stands for the first name alone. No setup of the boss pass changed: no boss page has such a list.
+- Measured once over the saved data, outside the dry run (task 11 builds the Slayer pass): the 117 categories, each once more with the master Krystilia, the 36 boss-task names in both forms, one unknown name and the bare "Boss", for each of the four banks: 308 views (T1 32, T2 68, T3 134, boss 72, T4 1, none 1), 842 setups of the task's own activity and its choices in both modes, none built off task, 0 lines of `selfCheck(…, { scope: 'task' })`, 0 requests. The slowest view took 15 ms and the slowest setup 12 ms. All 101 categories without tables of their own open on "Ranged (Wilderness Slayer)" with Krystilia. The boss pass of the four dry runs is unchanged, line for line but the times.
 
 **Commit.** `feat: serve the current Slayer task and its setups`
 

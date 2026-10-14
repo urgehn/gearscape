@@ -8,14 +8,14 @@ import { DEFAULT_SETTINGS } from '../../src/main/settings.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
 import { createDatasets } from '../../src/main/wiki/index.js';
 import { buildCatalogue } from '../../src/shared/bosses/catalogue.js';
-import { sortReadiness } from '../../src/shared/bosses/readiness.js';
+import { buildReadiness, sortReadiness } from '../../src/shared/bosses/readiness.js';
 import { buildItemIndex } from '../../src/shared/items/index.js';
 import { midPrice } from '../../src/shared/prices.js';
 import { buildSetup, checkSetup, summariseVariants } from '../../src/shared/setup/buildSetup.js';
 import { annotateInventory } from '../../src/shared/setup/inventory.js';
 import { parsePage } from '../../src/shared/setup/page.js';
 import { reason } from '../../src/shared/setup/reasons.js';
-import { xpForLevel } from '../../src/shared/skills.js';
+import { SKILL_KEYS, xpForLevel } from '../../src/shared/skills.js';
 import * as fx from '../shared/setup/data.js';
 
 // The real index builder, wrapped so the tests can count how often it runs.
@@ -24,11 +24,16 @@ vi.mock('../../src/shared/items/index.js', async (importOriginal) => {
   return { ...actual, buildItemIndex: vi.fn(actual.buildItemIndex) };
 });
 
-// The same for what the boss list and the setups are built with: the catalogue, the page
-// parser, the variant summaries, the whole setup with its check, and the inventories.
+// The same for what the boss list and the setups are built with: the catalogue, the rows of
+// the list, the page parser, the variant summaries, the whole setup with its check, and the
+// inventories.
 vi.mock('../../src/shared/bosses/catalogue.js', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, buildCatalogue: vi.fn(actual.buildCatalogue) };
+});
+vi.mock('../../src/shared/bosses/readiness.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, buildReadiness: vi.fn(actual.buildReadiness) };
 });
 vi.mock('../../src/shared/setup/page.js', async (importOriginal) => {
   const actual = await importOriginal();
@@ -573,26 +578,33 @@ describe('with the real dataset registry', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// The boss list and the setups. The datasets come from the real registry. Its definitions hand
-// out values built from the fixtures of the Setup Advisor with the shared normalisers: the
-// twelve golden pages as the gear tables, the slices of the item and the monster data, and the
-// Boss page, the ladder, the guides and the Combat Achievements whole.
+// The boss list, the Slayer task and the setups. The datasets come from the real registry. Its
+// definitions hand out values built from the fixtures of the Setup Advisor with the shared
+// normalisers: the twelve golden pages and the five gear pages of the Slayer fixtures as the
+// gear tables, the slices of the item and the monster data, the task pages of the Slayer
+// fixtures, and the Boss page, the ladder, the guides and the Combat Achievements whole.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DATA_AT = fx.FIXTURE_NOW - 60 * 60 * 1000;
 const ALL_DATASETS = [
   'equipment', 'aliases', 'mapping', 'prices', 'item-index', 'gear-tables', 'monsters', 'boss-pages', 'money-making', 'combat-achievements',
+  'slayer-tasks',
 ];
-// What the boss list is built from: everything but the prices, which only a setup shows.
+// What the boss list and the Slayer task are built from: everything but the prices, which only
+// a setup shows.
 const LIST_DATASETS = ALL_DATASETS.filter((name) => name !== 'prices');
 const BOSS_COUNT = 71;
-// The bosses whose strategy page is one of the golden pages.
+// The bosses whose strategy page is one of the gear pages: eleven on the golden pages, and
+// the Alchemical Hydra and the Grotesque Guardians on those of the Slayer fixtures.
 const GOLDEN_BOSSES = [
-  'chambers-of-xeric', 'dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme', 'doom-of-mokhaiotl', 'kril-tsutsaroth',
-  'sol-heredit', 'tzkal-zuk', 'vorkath', 'yama', 'zulrah',
+  'alchemical-hydra', 'chambers-of-xeric', 'dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme', 'doom-of-mokhaiotl',
+  'grotesque-guardians', 'kril-tsutsaroth', 'sol-heredit', 'tzkal-zuk', 'vorkath', 'yama', 'zulrah',
 ];
-// Those 11 bosses stand on 9 pages: the three Dagannoth Kings share one.
-const GOLDEN_BOSS_PAGES = 9;
+// Those 13 bosses stand on 11 pages: the three Dagannoth Kings share one.
+const GOLDEN_BOSS_PAGES = 11;
+// The variants of those bosses, in the order of GOLDEN_BOSSES:
+// 2 + 20 + 3 × 7 + 5 + 6 + 5 + 6 + 5 + 3 + 14 + 9 = 96.
+const BOSS_VARIANTS = 96;
 const READINESS_FIELDS = [
   'bossKey', 'state', 'stateReason', 'tier', 'hard', 'soft', 'gear', 'supplies', 'experience', 'guide',
   'positives', 'blockers', 'cautions', 'unknowns',
@@ -603,15 +615,29 @@ const VORKATH = 'boss:vorkath';
 const VORKATH_RANGED = 'Vorkath/Strategies#g0';
 const VORKATH_MELEE = 'Vorkath/Strategies#g1';
 const VORKATH_EXAMPLE = 'Vorkath/Strategies#l0';
+const ZULRAH = 'boss:zulrah';
 const ZULRAH_RANGED = 'Zulrah/Strategies#g1';
 const ABYSSAL_WHIP = 4151;
+const SHARK = 385;
+
+// The activities of Slayer tasks, and tables of the wiki's general Slayer setup.
+const TROLLS = 'slayer:trolls';
+const TROLLS_MOUNTAIN = 'Slayer task/Trolls#g3';
+const BLUE_DRAGONS = 'slayer:blue dragons';
+const UNKNOWN_TASK = 'slayer:unknown';
+const BASILISK_KNIGHT = 'monster:basilisk-knight';
+const GENERIC_MELEE = 'Slayer training#g0';
+const GENERIC_RANGED = 'Slayer training#g3';
+const GENERIC_WILDERNESS = 'Slayer training#g4';
+const GENERIC_PAGE = { title: 'Slayer training', role: 'generic', revid: null, checkedAt: fx.FIXTURE_NOW, stale: false };
 
 // The functions the spies above wrap, for a test that lets one of them fail for one boss.
 const realSetups = await vi.importActual('../../src/shared/setup/buildSetup.js');
 const realInventory = await vi.importActual('../../src/shared/setup/inventory.js');
+const realPages = await vi.importActual('../../src/shared/setup/page.js');
 
 let fixtureValues = null;
-// → { [datasetName]: value }: what a download of each of the ten datasets would have stored.
+// → { [datasetName]: value }: what a download of each of the eleven datasets would have stored.
 function datasetValues() {
   fixtureValues ??= {
     equipment: fx.equipment(),
@@ -619,7 +645,13 @@ function datasetValues() {
     mapping: fx.mapping(),
     prices: fx.prices(),
     'item-index': { rows: fx.itemRows(), stats: { raw: fx.rawItemRows().length, noId: 0, nonNumeric: 0 } },
-    'gear-tables': { pages: Object.fromEntries(fx.GOLDEN.map((title) => [title, fx.pageEntry(title)])), order: [...fx.GOLDEN] },
+    'gear-tables': {
+      pages: Object.fromEntries([
+        ...fx.GOLDEN.map((title) => [title, fx.pageEntry(title)]),
+        ...fx.SLAYER_GOLDEN.map((title) => [title, fx.slayerPageEntry(title)]),
+      ]),
+      order: [...fx.gearTitles()],
+    },
     monsters: { rows: fx.monsterRows(), categories: fx.slayerCategories(), attributesFrom: 'bucket' },
     'boss-pages': {
       boss: { revid: 1, timestamp: '2026-10-12T08:00:00Z', content: fx.bossWikitext() },
@@ -627,6 +659,8 @@ function datasetValues() {
     },
     'money-making': Object.fromEntries(fx.rawMoneyMaking().map((row) => [row.page_name, Number(row.value)])),
     'combat-achievements': { tasks: fx.rawCombatAchievements().map(({ name, tier, monster }) => ({ name, tier, monster })) },
+    // The 85 titles of the wiki's list, with the text of ten of the pages.
+    'slayer-tasks': fx.slayerTasksValue(),
   };
   return fixtureValues;
 }
@@ -656,12 +690,35 @@ function registry(without) {
 }
 
 const levels = (given) => Object.fromEntries(Object.entries(given).map(([skill, level]) => [skill, { level, xp: xpForLevel(level), rank: null }]));
-// A Slayer section: a task (null for none), and the boss of a boss task.
-const slayerTask = (task, bossName = null) => ({
-  task, amount: task === null ? 0 : 100, initialAmount: task === null ? 0 : 150, location: null, points: 0, streak: 0, bossName, master: null, unlocks: null, autoKill: null,
+// A Slayer section: a task (null for none), the boss of a boss task, and whatever else a test
+// says of it (`more` replaces fields).
+const slayerTask = (task, bossName = null, more = {}) => ({
+  task, amount: task === null ? 0 : 100, initialAmount: task === null ? 0 : 150, location: null, points: 0, streak: 0, bossName, master: null, unlocks: null, autoKill: null, ...more,
 });
 // An account that holds one of the four fixture banks, and whatever else a test gives it.
 const holding = (bankName, more = {}) => fx.accountWith({ bank: fx.bank(bankName), ...more });
+// The account with the mid bank on a task, as the exporter hands the task over.
+const onTask = (task, bossName = null, more = {}) => holding('mid', { slayer: slayerTask(task, bossName, more) });
+// The same account with its Slayer section read from the RuneLite config instead.
+const fromRunelite = (account) => ({ ...account, sections: { ...account.sections, slayer: { ...account.sections.slayer, source: 'runelite' } } });
+// The account with one thing replaced: the value of a section, or another field of it.
+const withSection = (account, name, change) => ({ ...account, sections: { ...account.sections, [name]: { ...account.sections[name], ...change } } });
+
+// The same account after a kill, as the exporter of a logged-in player stores it five seconds
+// later: more experience in three skills (no level is reached), one monster less to kill and,
+// where `stack` names an item, one less of it in the inventory.
+function afterKill(account, { stack = null } = {}) {
+  const later = (section, value) => ({ ...section, value, at: section.at + 5000 });
+  const skills = structuredClone(account.sections.skills.value);
+  for (const skill of ['attack', 'strength', 'hitpoints']) skills[skill].xp += 300;
+  const slayer = account.sections.slayer.value;
+  const sections = { ...account.sections, skills: later(account.sections.skills, skills), slayer: later(account.sections.slayer, { ...slayer, amount: slayer.amount - 1 }) };
+  if (stack !== null) {
+    const items = account.sections.inventory.value.items.map((item) => (item.id === stack ? { ...item, qty: item.qty - 1 } : item));
+    sections.inventory = later(account.sections.inventory, { items });
+  }
+  return { ...account, sections, revision: account.revision + 1, updatedAt: account.updatedAt + 5000 };
+}
 
 // The same account one sync cycle later, as the exporter of a logged-in player leaves it: the
 // named sections stored again with equal values under a newer time, and a higher revision.
@@ -693,6 +750,15 @@ function tablesWithFaulty(key) {
   return { ...tables, bossKeys: { ...tables.bossKeys, rows } };
 }
 
+// Sets the spies back to the functions they wrap, with nothing counted.
+function resetSpies() {
+  // Read the fixtures before the counting starts: data.js builds some of them with the
+  // functions that are counted here.
+  datasetValues();
+  fx.tables();
+  for (const spy of [buildCatalogue, buildReadiness, parsePage, summariseVariants, buildSetup, checkSetup, annotateInventory]) vi.mocked(spy).mockReset();
+}
+
 // How often the catalogue, a page, the summaries of a boss and a whole setup were built.
 const built = () => ({
   catalogue: vi.mocked(buildCatalogue).mock.calls.length,
@@ -704,7 +770,12 @@ const built = () => ({
 const COLD_LIST = { catalogue: BOSS_COUNT, pages: GOLDEN_BOSS_PAGES, summaries: GOLDEN_BOSSES.length, setups: 0 };
 
 const ask = (activityId, variantId = null, onTask = false) => ({ activityId, variantId, onTask });
+// The same for a Slayer task with a monster picked from its list.
+const askWith = (activityId, monster, variantId = null) => ({ activityId, variantId, onTask: false, monster });
 const rowOf = (view, key) => view.rows.find((row) => row.key === key);
+const codesOf = (reasons) => reasons.map((entry) => entry.code);
+// The activities the summaries, or whole setups, were built for, in the order of the calls.
+const activitiesOf = (spy) => vi.mocked(spy).mock.calls.map(([, call]) => call.activity.id);
 // Every reason a row of the list holds, wherever it stands.
 const reasonsOf = (row) => [
   row.stateReason,
@@ -732,9 +803,6 @@ describe('accountDataKey', () => {
     inventory: [{ id: 385, qty: 4 }],
     manual: { unusable: [ABYSSAL_WHIP], variantChoice: { [VORKATH]: VORKATH_MELEE } },
   });
-  // The account with one thing replaced: a section value, or a field of a section.
-  const withSection = (account, name, change) => ({ ...account, sections: { ...account.sections, [name]: { ...account.sections[name], ...change } } });
-
   it('follows the values, not the times', () => {
     const account = synced();
     const key = accountDataKey(account);
@@ -763,6 +831,61 @@ describe('accountDataKey', () => {
     expect(new Set(Object.values(differing).map(accountDataKey)).size).toBe(Object.keys(differing).length);
   });
 
+  it('accountDataKey: new experience, a new amount, new points and a new streak give the same key; a new level, task, master, location or auto-kill flag another', () => {
+    const account = synced();
+    const key = accountDataKey(account);
+    const skills = account.sections.skills.value;
+    const slayer = account.sections.slayer.value;
+    const task = (change) => withSection(account, 'slayer', { value: { ...slayer, ...change } });
+    const skilled = (change) => withSection(account, 'skills', { value: Object.fromEntries(Object.entries(skills).map(([skill, entry]) => [skill, { ...entry, ...change(entry) }])) });
+
+    // What a kill changes, and what a sync from another source words differently.
+    const same = {
+      'more experience': skilled((entry) => ({ xp: entry.xp + 500 })),
+      'experience that is not known': skilled(() => ({ xp: null })),
+      'a rank': skilled(() => ({ rank: 123456 })),
+      'a lower amount': task({ amount: slayer.amount - 1 }),
+      'another first amount': task({ initialAmount: 175 }),
+      'new points': task({ points: 25 }),
+      'a new streak': task({ streak: 3 }),
+      'the unlocks': task({ unlocks: { superiorCreatures: true } }),
+      'the task in another spelling': task({ task: ' blue  DRAGONS' }),
+      // The exporter can leave the boss of an earlier boss task in its file.
+      'a boss name beside the task': task({ bossName: 'Zulrah' }),
+    };
+    for (const [what, other] of Object.entries(same)) expect(accountDataKey(other), what).toBe(key);
+
+    const differing = {
+      'a level': withSection(account, 'skills', { value: { ...skills, ranged: { ...skills.ranged, level: 81 } } }),
+      'a skill more': withSection(account, 'skills', { value: { ...skills, ...levels({ slayer: 70 }) } }),
+      'the task': task({ task: 'Zombies' }),
+      'the master': task({ master: 'Krystilia' }),
+      'the location': task({ location: 'Taverley Dungeon' }),
+      'an auto-kill flag': task({ autoKill: { desertLizards: false, gargoyles: true, rockslugs: false, zygomites: false } }),
+      'no task': task({ task: null, amount: 0 }),
+      'a boss task without its boss': task({ task: 'Boss' }),
+      'a boss task': task({ task: 'Boss', bossName: 'Zulrah' }),
+      'an inventory stack': withSection(account, 'inventory', { value: { items: [{ id: 385, qty: 3 }] } }),
+    };
+    for (const [what, other] of Object.entries(differing)) expect(accountDataKey(other), what).not.toBe(key);
+    expect(new Set(Object.values(differing).map(accountDataKey)).size).toBe(Object.keys(differing).length);
+
+    // A name that was left beside an amount of 0 is no task, whatever stands next to it.
+    const none = accountDataKey(task({ task: null, amount: 0 }));
+    expect(accountDataKey(task({ amount: 0 }))).toBe(none);
+    expect(accountDataKey(task({ amount: 0, master: 'Krystilia', location: 'Taverley Dungeon', bossName: 'Zulrah' }))).toBe(none);
+    // The boss of the exporter's boss task is the task; RuneLite names it as the task itself.
+    expect(accountDataKey(task({ task: 'Boss', bossName: 'Vorkath' }))).not.toBe(accountDataKey(task({ task: 'Boss', bossName: 'Zulrah' })));
+    // No section is not "no task".
+    const { slayer: dropped, ...others } = account.sections;
+    expect(dropped.value).toBe(slayer);
+    expect(accountDataKey({ ...account, sections: others })).not.toBe(none);
+    // Skills that are not synced are not skills without a level.
+    const { skills: noSkills, ...unskilled } = account.sections;
+    expect(noSkills.value).toBe(skills);
+    expect(accountDataKey({ ...account, sections: unskilled })).not.toBe(accountDataKey(skilled(() => ({ level: null }))));
+  });
+
   it('is the same for a value whose keys come in another order', () => {
     const account = synced();
     const skills = account.sections.skills.value;
@@ -788,13 +911,7 @@ describe('accountDataKey', () => {
 });
 
 describe('engines', () => {
-  beforeEach(() => {
-    // Read the fixtures before the counting starts: data.js builds some of them with the
-    // functions that are counted here.
-    datasetValues();
-    fx.tables();
-    for (const spy of [buildCatalogue, parsePage, summariseVariants, buildSetup, checkSetup, annotateInventory]) vi.mocked(spy).mockReset();
-  });
+  beforeEach(resetSpies);
 
   it('bosses() lists all 71 bosses', async () => {
     const account = holding('mid');
@@ -812,7 +929,7 @@ describe('engines', () => {
     expect(view.rows).toEqual(sortReadiness(view.rows));
 
     for (const row of view.rows) {
-      expect(Object.keys(row), row.key).toEqual([...READINESS_FIELDS, 'key', 'name', 'wikiPage', 'strategyPage', 'activityId', 'hasSetup']);
+      expect(Object.keys(row), row.key).toEqual([...READINESS_FIELDS, 'key', 'name', 'wikiPage', 'strategyPage', 'activityId', 'hasSetup', 'onTask']);
       expect(row, row.key).toMatchObject({ bossKey: row.key, activityId: `boss:${row.key}` });
       // The form in which the IPC channels take the id of an activity.
       expect(row.activityId, row.key).toMatch(/^boss:[a-z0-9-]{1,80}$/);
@@ -890,10 +1007,14 @@ describe('engines', () => {
     expect(later.revision).toBeGreaterThan(account.revision);
     expect(later.sections.skills.value).not.toBe(account.sections.skills.value);
     expect(await engines.bosses(id)).toBe(first);
-    expect(built()).toEqual(COLD_LIST);
+    // The account is on a task: what the task is was read once, from its task page and the
+    // wiki's general Slayer page.
+    const onTaskList = { ...COLD_LIST, pages: GOLDEN_BOSS_PAGES + 2 };
+    expect(built()).toEqual(onTaskList);
+    expect(vi.mocked(parsePage).mock.calls.map(([page]) => page.title).slice(GOLDEN_BOSS_PAGES)).toEqual(['Slayer task/Blue dragons', 'Slayer training']);
     // The setup of that account comes from the same build.
     await engines.setup(id, ask(VORKATH));
-    expect(built()).toEqual({ ...COLD_LIST, setups: 1 });
+    expect(built()).toEqual({ ...onTaskList, setups: 1 });
   });
 
   it('a change of data keeps the catalogue and redoes the readiness', async () => {
@@ -986,7 +1107,8 @@ describe('engines', () => {
 
     expect(second.result).not.toBe(first.result);
     expect(second.result).toEqual(first.result);
-    expect(built()).toEqual({ ...COLD_LIST, setups: 2 });
+    // The setup of one boss needs the summaries of that boss alone, and they are kept.
+    expect(built()).toEqual({ ...COLD_LIST, summaries: 1, setups: 2 });
   });
 
   it('bosses() never builds a full setup', async () => {
@@ -1416,11 +1538,11 @@ describe('engines', () => {
 
   it('without item-index no supply caution and no inventory status', async () => {
     // A bank without food. With the item names at hand every boss says so whose table has a wiki
-    // inventory that packs food, a prayer restore or a protection: four of the eleven. The tables
-    // the other seven are judged by have no wiki inventory, and nothing is said about one.
+    // inventory that packs food, a prayer restore or a protection: five of the thirteen. The tables
+    // the other eight are judged by have no wiki inventory, and nothing is said about one.
     const bare = fx.accountWith({ bank: [{ id: ABYSSAL_WHIP, qty: 1 }] });
     const complete = await world({ account: bare }).engines.bosses(bare.id);
-    expect(sorted(complete.rows.filter(saysSupplyMissing).map((row) => row.key))).toEqual(['kril-tsutsaroth', 'sol-heredit', 'vorkath', 'yama']);
+    expect(sorted(complete.rows.filter(saysSupplyMissing).map((row) => row.key))).toEqual(['alchemical-hydra', 'kril-tsutsaroth', 'sol-heredit', 'vorkath', 'yama']);
     expect(complete.rows.filter((row) => GOLDEN_BOSSES.includes(row.key))).toHaveLength(GOLDEN_BOSSES.length);
 
     for (const account of [holding('mid'), bare]) {
@@ -1432,8 +1554,14 @@ describe('engines', () => {
       expect(list.rows).toHaveLength(BOSS_COUNT);
       expect(list.rows.filter(saysSupplyMissing)).toEqual([]);
       expect(list.rows.every((row) => row.supplies.length === 0)).toBe(true);
-      // No row is a caution because of supplies: every caution names a level or the weapon.
-      expect([...new Set(list.rows.flatMap((row) => row.cautions.map((entry) => entry.code)))].every((code) => ['STAT_SHORT', 'GEAR_GAP'].includes(code))).toBe(true);
+      // No row is a caution because of supplies: every caution names a level, the weapon, or
+      // what a Slayer task asks for where the data at hand still names every item of the row:
+      // the boots of the Alchemical Hydra, a hammer for the Grotesque Guardians. (The second
+      // way of Vorkath's row is a potion, which only the item index names: it is not applied.)
+      const cautions = [...new Set(list.rows.flatMap((row) => row.cautions.map((entry) => entry.code)))];
+      expect(cautions.every((code) => ['STAT_SHORT', 'GEAR_GAP', 'MISSING_REQUIRED'].includes(code))).toBe(true);
+      expect(sorted(list.rows.filter((row) => row.cautions.some((entry) => entry.code === 'MISSING_REQUIRED')).map((row) => row.key)))
+        .toEqual(account === bare ? ['alchemical-hydra', 'grotesque-guardians'] : []);
 
       expect(view.missing).toEqual(['item-index']);
       expect(view.result.inventories).toHaveLength(1);
@@ -1507,6 +1635,48 @@ describe('engines', () => {
     await expect(engines.setup(id, ask('boss:zulrah'))).rejects.toThrow('planted fault');
   });
 
+  it('a boss whose summaries throw is said once, whether its setup or the list asks first', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(summariseVariants).mockImplementation((ctx, call) => {
+      if (call.activity.id === ZULRAH) throw new Error('planted fault');
+      return realSetups.summariseVariants(ctx, call);
+    });
+    const { engines, id } = world();
+
+    // The setup first: it fails with the line of the row, and the fault is kept for the list.
+    await expect(engines.setup(id, ask(ZULRAH))).rejects.toThrow('zulrah: the row could not be built: planted fault');
+    const view = await engines.bosses(id);
+    await expect(engines.setup(id, ask(ZULRAH))).rejects.toThrow('zulrah: the row could not be built: planted fault');
+
+    expect(view.errors).toBe(1);
+    expect(rowOf(view, 'zulrah')).toBeUndefined();
+    expect(logged).toHaveBeenCalledExactlyOnceWith('Could not build the boss row zulrah:', 'planted fault');
+    // Every other boss is whole.
+    expect((await engines.setup(id, ask(VORKATH))).result.activityId).toBe(VORKATH);
+  });
+
+  it('a boss whose row alone throws is left out of the list and still has its setup', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const realRows = await vi.importActual('../../src/shared/bosses/readiness.js');
+    vi.mocked(buildReadiness).mockImplementation((entry, ...rest) => {
+      if (entry.key === 'zulrah') throw new Error('planted fault');
+      return realRows.buildReadiness(entry, ...rest);
+    });
+    const { engines, id } = world();
+
+    const view = await engines.bosses(id);
+
+    expect(view.rows).toHaveLength(BOSS_COUNT - 1);
+    expect(view.errors).toBe(1);
+    expect(rowOf(view, 'zulrah')).toBeUndefined();
+    expect(logged).toHaveBeenCalledExactlyOnceWith('Could not build the boss row zulrah:', 'planted fault');
+    // The call and the summaries of the boss are sound: its setup is built from them.
+    const setup = await engines.setup(id, ask(ZULRAH, ZULRAH_RANGED));
+    expect(setup.result).toMatchObject({ activityId: ZULRAH, variantId: ZULRAH_RANGED });
+    expect(setup.variants).toHaveLength(9);
+    expect(await engines.selfCheck(id)).toEqual(['zulrah: the row could not be built: planted fault']);
+  });
+
   it('a table row that names no boss is counted, not dropped in silence', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     const tables = fx.tables();
@@ -1539,8 +1709,8 @@ describe('engines', () => {
     const { engines, id } = world();
 
     expect(await engines.selfCheck(id)).toEqual([`boss:zulrah ${ZULRAH_RANGED} recommended: the setup could not be built: planted fault`]);
-    // 20 + 3 × 7 + 5 + 5 + 6 + 5 + 3 + 14 + 9 = 88 variants on the eleven bosses, each in both modes.
-    expect(buildSetup).toHaveBeenCalledTimes(2 * 88);
+    // Every variant of the thirteen bosses, each in both modes.
+    expect(buildSetup).toHaveBeenCalledTimes(2 * BOSS_VARIANTS);
   });
 
   it('selfCheck reports what checkSetup finds, with the activity, the variant and the mode', async () => {
@@ -1567,7 +1737,7 @@ describe('engines', () => {
     const { engines, id } = world();
 
     expect(await engines.selfCheck(id)).toEqual([`${VORKATH} ${VORKATH_MELEE} bank: the setup could not be checked: planted fault`]);
-    expect(checkSetup).toHaveBeenCalledTimes(2 * 88);
+    expect(checkSetup).toHaveBeenCalledTimes(2 * BOSS_VARIANTS);
   });
 
   it('selfCheck also builds the inventories that belong to no variant', async () => {
@@ -1580,7 +1750,7 @@ describe('engines', () => {
 
     // Every boss whose pages hold an inventory outside the gear tables: one that fits no table
     // and no loadout (only Yama's page has one), or that of an example loadout.
-    const outside = fx.catalogue().bosses.filter(({ activity }) => activity
+    const outside = fx.slayerBosses().bosses.filter(({ activity }) => activity
       && (activity.extras.length > 0 || activity.variants.some((variant) => variant.kind === 'example' && variant.inventories.length > 0)));
     expect(outside.map((boss) => boss.key)).toContain('yama');
     expect(outside.length).toBeGreaterThan(1);
@@ -1623,7 +1793,7 @@ describe('engines', () => {
         }
       }
     }
-    expect(setups).toBe(2 * 88);
+    expect(setups).toBe(2 * BOSS_VARIANTS);
     expect(await engines.selfCheck(id)).toEqual([]);
   });
 
@@ -1664,7 +1834,7 @@ describe('engines', () => {
 
     expect(await engines.selfCheck(id)).toEqual([]);
     expect((await engines.bosses(id)).errors).toBe(0);
-    expect(buildSetup).toHaveBeenCalledTimes(2 * 88);
+    expect(buildSetup).toHaveBeenCalledTimes(2 * BOSS_VARIANTS);
   });
 
   it('selfCheck reports nothing for an account on a boss task and for one with a Quest Helper bank', async () => {
@@ -1736,6 +1906,957 @@ describe('engines', () => {
 
     expect(view.accountId).toBe(id);
     expect(view.slots.map((entry) => entry.slot)).toEqual(SLOT_ORDER);
+  });
+});
+
+// The Slayer task of the account: the view of the task, the setups of its activities, and what
+// is built again when the account changes. Tasks are names of the game's own table with
+// invented amounts; unless a test says otherwise the section comes from the exporter.
+describe('engines: the Slayer task', () => {
+  beforeEach(resetSpies);
+
+  const SLAYER_VIEW_FIELDS = ['accountId', 'state', 'source', 'at', 'points', 'streak', 'unlocks', 'task', 'missing'];
+  const TASK_FIELDS = [
+    'name', 'amount', 'initialAmount', 'master', 'location', 'tier', 'category', 'wikiPage', 'activityId', 'choices', 'shown', 'monsters', 'canLag',
+  ];
+  const GENERIC_CHOICE = { id: 'generic', activityId: BLUE_DRAGONS, label: "Wiki's general Slayer setup", kind: 'task' };
+  const VORKATH_CHOICE = { id: VORKATH, activityId: VORKATH, label: 'Vorkath (boss): wiki setup', kind: 'boss' };
+  // An account that gains experience and uses up its inventory: what a kill changes.
+  const fighting = (task = 'Blue dragons') => holding('mid', {
+    skills: levels({ attack: 80, strength: 80, defence: 80, hitpoints: 80, slayer: 80 }),
+    slayer: slayerTask(task),
+    inventory: [{ id: SHARK, qty: 4 }, { id: ABYSSAL_WHIP, qty: 1 }],
+  });
+  const headOf = (view) => view.result.slots.head;
+  const skipsOf = (slot) => slot.skipped.map((entry) => entry.reason);
+
+  it('engines: new experience and a lower amount rebuild nothing', async () => {
+    const account = fighting();
+    const { engines, store, id } = world({ account });
+    const before = await engines.slayer(id);
+    const first = await engines.setup(id, ask(before.task.shown));
+    const list = await engines.bosses(id);
+    const counted = () => [summariseVariants, buildSetup, buildReadiness].map((spy) => vi.mocked(spy).mock.calls.length);
+    const counts = counted();
+    // The general tables of the task and the 13 bosses with a setup; one setup; 71 rows.
+    expect(counts).toEqual([1 + GOLDEN_BOSSES.length, 1, BOSS_COUNT]);
+
+    const killed = afterKill(account);
+    store.byId.set(id, killed);
+    expect(killed.sections.skills.value.attack).toEqual({ level: 80, xp: xpForLevel(80) + 300, rank: null });
+    expect(killed.revision).toBeGreaterThan(account.revision);
+
+    // The view is put together from the account as it is now.
+    const after = await engines.slayer(id);
+    expect(before.task.amount).toBe(100);
+    expect(after.task.amount).toBe(99);
+    expect(after.at).toBe(before.at + 5000);
+    expect({ ...after, at: before.at, task: { ...after.task, amount: 100 } }).toEqual(before);
+    // The setup and the list are the ones built before the kill.
+    expect((await engines.setup(id, ask(after.task.shown))).result).toBe(first.result);
+    expect(await engines.bosses(id)).toBe(list);
+    expect(counted()).toEqual(counts);
+  });
+
+  it('engines: a kill that also changes an inventory stack rebuilds the one setup on screen and no boss row', async () => {
+    const account = fighting();
+    const { engines, store, id } = world({ account });
+    await engines.slayer(id);
+    const first = await engines.setup(id, ask(BLUE_DRAGONS));
+    expect(first.result.checklist.lines[0]).toMatchObject({ cls: 'food', ref: { wikiName: 'Shark' } });
+
+    store.byId.set(id, afterKill(account, { stack: SHARK }));
+    await engines.slayer(id);
+    const second = await engines.setup(id, ask(BLUE_DRAGONS));
+
+    // The owned pool reads the inventory: one shark less is another setup.
+    expect(second.result).not.toBe(first.result);
+    expect(second.result.checklist.lines[0].have).toBe(first.result.checklist.lines[0].have - 1);
+    expect(activitiesOf(buildSetup)).toEqual([BLUE_DRAGONS, BLUE_DRAGONS]);
+    expect(activitiesOf(summariseVariants)).toEqual([BLUE_DRAGONS, BLUE_DRAGONS]);
+    // No row of the list is built before the list is asked for.
+    expect(buildReadiness).not.toHaveBeenCalled();
+    expect((await engines.bosses(id)).rows).toHaveLength(BOSS_COUNT);
+    expect(buildReadiness).toHaveBeenCalledTimes(BOSS_COUNT);
+  });
+
+  it('engines: experience alone changes no row and no setup', async () => {
+    const skills = levels(Object.fromEntries(SKILL_KEYS.map((skill) => [skill, 70])));
+    const base = holding('mid', { skills, quests: { 'Dragon Slayer II': 'FINISHED' }, slayer: slayerTask('Blue dragons') });
+    // 1,000 more in every skill: level 70 is 737,627 and level 71 is 814,445.
+    const more = Object.fromEntries(Object.entries(skills).map(([skill, entry]) => [skill, { ...entry, xp: entry.xp + 1000, rank: 4321 }]));
+    const raised = withSection(base, 'skills', { value: more });
+    expect(xpForLevel(70) + 1000).toBeLessThan(xpForLevel(71));
+
+    // Each account in engines of its own: nothing is taken from a cache.
+    async function everything(account) {
+      const { engines, id, settings } = world({ account });
+      const views = [(await engines.bosses(id)).rows];
+      for (const mode of MODES) {
+        settings.mode = mode;
+        for (const key of GOLDEN_BOSSES) {
+          const { variants } = await engines.setup(id, ask(`boss:${key}`));
+          for (const variant of variants) views.push(await engines.setup(id, ask(`boss:${key}`, variant.id)));
+        }
+        views.push(await engines.setup(id, ask(BLUE_DRAGONS)));
+      }
+      return views;
+    }
+    const before = await everything(base);
+    const after = await everything(raised);
+
+    // 71 rows in one list, and every variant of every boss with a setup, in both modes.
+    expect(before).toHaveLength(1 + 2 * (BOSS_VARIANTS + 1));
+    expect(after).toEqual(before);
+    expect(accountDataKey(raised)).toBe(accountDataKey(base));
+    // A level is read: one more of them is another list.
+    const levelled = withSection(base, 'skills', { value: { ...skills, ranged: { level: 71, xp: xpForLevel(71), rank: null } } });
+    expect((await everything(levelled))[0]).not.toEqual(before[0]);
+  });
+
+  it('engines: slayer() and a Slayer setup build no row of the boss list', async () => {
+    const { engines, id } = world({ account: onTask('Blue dragons') });
+
+    await engines.slayer(id);
+    await engines.setup(id, ask(BLUE_DRAGONS));
+    // Neither does the setup of one boss: it builds the summaries of that boss alone.
+    await engines.setup(id, ask(VORKATH));
+
+    expect(buildReadiness).not.toHaveBeenCalled();
+    expect(activitiesOf(summariseVariants)).toEqual([BLUE_DRAGONS, VORKATH]);
+    expect(activitiesOf(buildSetup)).toEqual([BLUE_DRAGONS, VORKATH]);
+    // The list then builds the summaries of the other twelve bosses, and not Vorkath's again.
+    await engines.bosses(id);
+    expect(buildReadiness).toHaveBeenCalledTimes(BOSS_COUNT);
+    expect(activitiesOf(summariseVariants).filter((activityId) => activityId === VORKATH)).toHaveLength(1);
+    expect(summariseVariants).toHaveBeenCalledTimes(1 + GOLDEN_BOSSES.length);
+  });
+
+  it('engines: slayer() without a Slayer section says noSection', async () => {
+    const { engines, id, datasets } = world({ account: holding('mid') });
+
+    expect(await engines.slayer(id)).toEqual({
+      accountId: id, state: 'noSection', source: null, at: null, points: null, streak: null, unlocks: null, task: null, missing: [],
+    });
+    // No account, no view, and nothing is read for it.
+    const asked = vi.spyOn(datasets, 'get');
+    expect(await engines.slayer('rsn:nobody')).toBeNull();
+    expect(await engines.chooseSlayerSetup('rsn:nobody', 'generic')).toBe(false);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('engines: slayer() without a task says noTask, with points and streak', async () => {
+    const unlocks = { superiorCreatures: true, biggerAndBadder: false, broaderFletching: true };
+    const account = holding('mid', { slayer: slayerTask(null, null, { points: 245, streak: 31, unlocks }) });
+    const { engines, id } = world({ account });
+
+    const view = await engines.slayer(id);
+
+    expect(Object.keys(view)).toEqual(SLAYER_VIEW_FIELDS);
+    expect(view).toEqual({
+      accountId: id,
+      state: 'noTask',
+      source: 'exporter',
+      at: account.sections.slayer.at,
+      points: 245,
+      streak: 31,
+      // The unlocks the account has, in name order; one it has not is left out.
+      unlocks: ['broaderFletching', 'superiorCreatures'],
+      task: null,
+      missing: [],
+    });
+
+    // A name that was left beside an amount of 0 is no task either.
+    const finished = world({ account: holding('mid', { slayer: slayerTask('Blue dragons', null, { amount: 0 }) }) });
+    expect(await finished.engines.slayer(finished.id)).toMatchObject({ state: 'noTask', task: null, unlocks: null });
+    // Points that are not known are not zero.
+    const bare = world({ account: holding('mid', { slayer: { task: null, amount: 0 } }) });
+    expect(await bare.engines.slayer(bare.id)).toMatchObject({ state: 'noTask', points: null, streak: null });
+  });
+
+  it('engines: slayer() for "Boss" without a boss says bossUnnamed and names no activity', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { engines, id } = world({ account: onTask('Boss', null, { master: 'Duradel', points: 12 }) });
+
+    const view = await engines.slayer(id);
+
+    expect(view).toMatchObject({ state: 'bossUnnamed', source: 'exporter', points: 12, missing: [] });
+    // The task is there with what is known of it; which boss it is for is not.
+    expect(view.task).toEqual({
+      name: 'Boss',
+      amount: 100,
+      initialAmount: 150,
+      master: 'Duradel',
+      location: null,
+      tier: null,
+      category: null,
+      wikiPage: null,
+      activityId: null,
+      choices: [],
+      shown: null,
+      monsters: [],
+      canLag: false,
+    });
+    // It is no unknown name: nothing is logged, and nothing can be chosen.
+    expect(warned).not.toHaveBeenCalled();
+    expect(await engines.chooseSlayerSetup(id, 'generic')).toBe(false);
+    // It may be a task for any boss: no boss is on it, and none is on another.
+    expect((await engines.bosses(id)).rows.every((row) => row.onTask === 'unknown')).toBe(true);
+  });
+
+  it('engines: a Trolls task is T1 and shows the tables of its task page', async () => {
+    const account = onTask('Trolls', null, { master: 'Nieve', location: 'Death Plateau' });
+    const { engines, id } = world({ account });
+
+    const view = await engines.slayer(id);
+
+    expect(Object.keys(view)).toEqual(SLAYER_VIEW_FIELDS);
+    expect(Object.keys(view.task)).toEqual(TASK_FIELDS);
+    expect(view).toMatchObject({ accountId: id, state: 'task', source: 'exporter', at: account.sections.slayer.at, points: 0, streak: 0, unlocks: null, missing: [] });
+    expect(view.task).toMatchObject({
+      name: 'Trolls',
+      amount: 100,
+      initialAmount: 150,
+      master: 'Nieve',
+      location: 'Death Plateau',
+      tier: 'T1',
+      category: 'Trolls',
+      wikiPage: 'Slayer task/Trolls',
+      activityId: TROLLS,
+      // Nothing to choose: the wiki has no boss and no special monster for the task.
+      choices: [],
+      shown: TROLLS,
+      canLag: false,
+    });
+    expect(view.task.monsters.map((monster) => monster.page)).toContain('Mountain troll');
+    for (const monster of view.task.monsters) expect(Object.keys(monster)).toEqual(['page', 'combatLevels', 'slayerLevel', 'attributes']);
+
+    const setup = await engines.setup(id, ask(view.task.shown));
+    expect(Object.keys(setup)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing']);
+    expect(setup.activity).toEqual({
+      id: TROLLS,
+      kind: 'slayerTask',
+      title: 'Trolls',
+      pages: [{ title: 'Slayer task/Trolls', role: 'taskPage', revid: null, checkedAt: fx.FIXTURE_NOW, stale: false }],
+    });
+    expect(setup.variants.map((variant) => [variant.label, variant.source])).toEqual([
+      ['Melee (Low level)', 'wiki'], ['Magic (Low level)', 'wiki'], ['Melee (Ice trolls)', 'wiki'], ['Melee (Mountain trolls)', 'wiki'], ['Magic', 'wiki'],
+    ]);
+    expect(setup.result).toMatchObject({ activityId: TROLLS, context: { onTask: true, taskName: 'Trolls' }, blockers: [] });
+    expect(headOf(setup).pick).toMatchObject({ name: 'Slayer helmet (i)', wikiRow: 1 });
+    // The switch "I am on a Slayer task for this boss" is for a boss: here the task is the account's own.
+    expect(setup.taskSwitch).toBe(false);
+    expect(await engines.selfCheck(id)).toEqual([]);
+  });
+
+  it('engines: a Blue dragons task shows the general setup and offers Vorkath', async () => {
+    const { engines, id } = world({ account: onTask('Blue dragons') });
+
+    const view = await engines.slayer(id);
+
+    expect(view.task).toMatchObject({ name: 'Blue dragons', tier: 'T2', category: 'Blue Dragons', wikiPage: 'Slayer task/Blue dragons', activityId: BLUE_DRAGONS });
+    expect(view.task.choices).toEqual([GENERIC_CHOICE, VORKATH_CHOICE]);
+    // Vorkath is offered, and never opened by itself.
+    expect(view.task.shown).toBe(BLUE_DRAGONS);
+    expect(view.task.monsters.map((monster) => monster.page)).toEqual(['Blue dragon', 'Baby blue dragon', 'Brutal blue dragon', 'Vorkath']);
+
+    const setup = await engines.setup(id, ask(view.task.shown));
+    expect(setup.activity).toMatchObject({ id: BLUE_DRAGONS, kind: 'slayerTask', title: 'Blue Dragons' });
+    expect(setup.activity.pages[0]).toEqual(GENERIC_PAGE);
+    expect(setup.variants.map((variant) => variant.id).slice(0, 5)).toEqual([0, 1, 2, 3, 4].map((place) => `Slayer training#g${place}`));
+    expect(setup.variants.slice(0, 5).every((variant) => variant.source === 'wikiGeneric')).toBe(true);
+    expect(setup.chosen).toEqual({ variantId: GENERIC_MELEE, by: 'default' });
+    expect(setup.result.notes[0]).toEqual(reason('VARIANT_GENERIC', { task: 'Blue Dragons' }));
+    expect(setup.result.context).toMatchObject({ onTask: true, taskName: 'Blue Dragons' });
+    expect(setup.taskSwitch).toBe(false);
+  });
+
+  it('engines: choosing Vorkath is stored for the task and shown from then on', async () => {
+    const account = onTask('Blue dragons');
+    const { engines, store, id } = world({ account });
+
+    expect(await engines.chooseSlayerSetup(id, VORKATH)).toBe(true);
+
+    expect(store.setManual.mock.calls).toEqual([[id, { slayerVariant: { 'blue dragons': VORKATH } }]]);
+    expect(store.get(id).manual.slayerVariant).toEqual({ 'blue dragons': VORKATH });
+    const view = await engines.slayer(id);
+    expect(view.task).toMatchObject({ activityId: BLUE_DRAGONS, shown: VORKATH, choices: [GENERIC_CHOICE, VORKATH_CHOICE] });
+
+    // The boss is shown as the Bosses view shows it, on the account's own task.
+    const setup = await engines.setup(id, ask(view.task.shown, VORKATH_MELEE));
+    expect(setup.activity).toMatchObject({ id: VORKATH, kind: 'boss' });
+    expect(setup.result.context).toMatchObject({ onTask: true, taskName: 'Blue Dragons' });
+    expect(headOf(setup).pick).toMatchObject({ name: 'Slayer helmet (i)', wikiRow: 1 });
+
+    // A choice that is stored already is not stored again; the general setup can be chosen back.
+    expect(await engines.chooseSlayerSetup(id, VORKATH)).toBe(true);
+    expect(store.setManual).toHaveBeenCalledTimes(1);
+    expect(await engines.chooseSlayerSetup(id, 'generic')).toBe(true);
+    expect(store.get(id).manual.slayerVariant).toEqual({ 'blue dragons': 'generic' });
+    expect((await engines.slayer(id)).task.shown).toBe(BLUE_DRAGONS);
+    // The account object the store handed out before is left as it was.
+    expect(account.manual.slayerVariant).toEqual({});
+  });
+
+  it('engines: a choice is stored next to those of other tasks, under the category an alias leads to', async () => {
+    const stored = { 'blue dragons': VORKATH, trolls: 'generic' };
+    const account = holding('mid', { slayer: slayerTask('Gargoyles'), manual: { slayerVariant: stored } });
+    const { engines, store, id } = world({ account });
+
+    expect((await engines.slayer(id)).task.choices.map((choice) => choice.id)).toEqual(['generic', 'boss:grotesque-guardians']);
+    expect(await engines.chooseSlayerSetup(id, 'boss:grotesque-guardians')).toBe(true);
+
+    expect(store.get(id).manual.slayerVariant).toEqual({ ...stored, gargoyles: 'boss:grotesque-guardians' });
+
+    // A row the alias table does not have, typed for this test: "frost wyrms" are Blue Dragons.
+    // The choice is the category's, whatever the game calls the task.
+    const shipped = fx.tables();
+    const row = { task: 'frost wyrms', category: 'Blue Dragons', basis: 'monsterCategory', source: 'https://oldschool.runescape.wiki/w/Test_page' };
+    const doctored = { ...shipped, slayerTaskAliases: { ...shipped.slayerTaskAliases, categories: [...shipped.slayerTaskAliases.categories, row] } };
+    const aliased = world({ account: holding('mid', { slayer: slayerTask('Frost wyrms'), manual: { slayerVariant: { 'blue dragons': VORKATH } } }), tables: doctored });
+    const view = await aliased.engines.slayer(aliased.id);
+    expect(view.task).toMatchObject({ name: 'Frost wyrms', tier: 'T2', category: 'Blue Dragons', activityId: BLUE_DRAGONS, shown: VORKATH });
+    expect(await aliased.engines.chooseSlayerSetup(aliased.id, 'generic')).toBe(true);
+    expect(aliased.store.get(aliased.id).manual.slayerVariant).toEqual({ 'blue dragons': 'generic' });
+  });
+
+  it('engines: a stored choice that is no choice of the task is ignored', async () => {
+    const stored = { 'blue dragons': ZULRAH };
+    const { engines, store, id } = world({ account: holding('mid', { slayer: slayerTask('Blue dragons'), manual: { slayerVariant: stored } }) });
+
+    const view = await engines.slayer(id);
+
+    expect(view.task.shown).toBe(BLUE_DRAGONS);
+    expect(view.task.choices).toEqual([GENERIC_CHOICE, VORKATH_CHOICE]);
+    // Ignored, not deleted.
+    expect(store.setManual).not.toHaveBeenCalled();
+    expect(store.get(id).manual.slayerVariant).toEqual(stored);
+
+    // A choice of a task that has nothing to choose is ignored as well.
+    const trolls = world({ account: holding('mid', { slayer: slayerTask('Trolls'), manual: { slayerVariant: { trolls: VORKATH } } }) });
+    expect((await trolls.engines.slayer(trolls.id)).task.shown).toBe(TROLLS);
+  });
+
+  it('engines: chooseSlayerSetup refuses an activity the task does not offer, and any choice without a task', async () => {
+    const { engines, store, id } = world({ account: onTask('Blue dragons') });
+
+    // Offered are 'generic' and boss:vorkath.
+    for (const choice of [ZULRAH, TROLLS, BLUE_DRAGONS, BASILISK_KNIGHT, 'Generic', '', null, undefined, 7, { id: VORKATH }]) {
+      expect(await engines.chooseSlayerSetup(id, choice), String(choice)).toBe(false);
+    }
+    expect(store.setManual).not.toHaveBeenCalled();
+
+    const idle = [
+      world({ account: holding('mid') }),
+      world({ account: holding('mid', { slayer: slayerTask(null) }) }),
+      // A task that offers nothing has nothing to choose, its own setup included.
+      world({ account: onTask('Trolls') }),
+      world({ account: onTask('Frost wyrms') }),
+    ];
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const { engines: other, store: otherStore, id: otherId } of idle) {
+      expect(await other.chooseSlayerSetup(otherId, 'generic')).toBe(false);
+      expect(await other.chooseSlayerSetup(otherId, VORKATH)).toBe(false);
+      expect(otherStore.setManual).not.toHaveBeenCalled();
+    }
+  });
+
+  it('engines: a boss task of the exporter opens the boss on task', async () => {
+    const { engines, id } = world({ account: onTask('Boss', 'Zulrah') });
+
+    const view = await engines.slayer(id);
+
+    expect(view).toMatchObject({ state: 'task', source: 'exporter' });
+    expect(view.task).toEqual({
+      name: 'Zulrah',
+      amount: 100,
+      initialAmount: 150,
+      master: null,
+      location: null,
+      tier: 'boss',
+      category: null,
+      wikiPage: 'Zulrah',
+      activityId: ZULRAH,
+      choices: [],
+      shown: ZULRAH,
+      monsters: [],
+      canLag: false,
+    });
+    const setup = await engines.setup(id, ask(view.task.shown, ZULRAH_RANGED));
+    expect(setup.result.context).toMatchObject({ onTask: true, taskName: 'Zulrah' });
+    expect(headOf(setup).pick).toMatchObject({ name: 'Slayer helmet (i)', wikiRow: 1, wikiTier: 1 });
+    expect(rowOf(await engines.bosses(id), 'zulrah').onTask).toBe(true);
+    expect(await engines.selfCheck(id)).toEqual([]);
+  });
+
+  it('engines: the same boss task from the RuneLite config opens the same activity', async () => {
+    const exporter = world({ account: onTask('Boss', 'Zulrah') });
+    const account = fromRunelite(onTask('Zulrah'));
+    const { engines, id } = world({ account });
+
+    const view = await engines.slayer(id);
+
+    expect(view).toMatchObject({ state: 'task', source: 'runelite', at: account.sections.slayer.at });
+    // The config is read when RuneLite writes it, which can be minutes after the task was given.
+    expect(view.task).toEqual({ ...(await exporter.engines.slayer(exporter.id)).task, canLag: true });
+    const setup = await engines.setup(id, ask(view.task.shown, ZULRAH_RANGED));
+    expect(setup.result).toEqual((await exporter.engines.setup(exporter.id, ask(ZULRAH, ZULRAH_RANGED))).result);
+    expect(headOf(setup).pick).toMatchObject({ name: 'Slayer helmet (i)' });
+  });
+
+  it('engines: an unknown task name shows slayer:unknown with its raw name and is logged once', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { engines, id } = world({ account: onTask('Frost  wyrms ') });
+
+    const view = await engines.slayer(id);
+    await engines.slayer(id);
+    await engines.setup(id, ask(view.task.shown));
+
+    expect(view).toMatchObject({ state: 'task', missing: [] });
+    // The name as the account holds it, tidied and nothing else.
+    expect(view.task).toMatchObject({
+      name: 'Frost wyrms', amount: 100, tier: 'T4', category: null, wikiPage: null, activityId: UNKNOWN_TASK, choices: [], shown: UNKNOWN_TASK, monsters: [],
+    });
+    expect(warned.mock.calls).toEqual([['Slayer task without data:', 'Frost wyrms']]);
+    // Another name is another line; a name the data knows is none.
+    const other = world({ account: onTask('Sea snakes') });
+    await other.engines.slayer(other.id);
+    const known = world({ account: onTask('Trolls') });
+    await known.engines.slayer(known.id);
+    expect(warned.mock.calls.map(([, name]) => name)).toEqual(['Frost wyrms', 'Sea snakes']);
+  });
+
+  it('engines: the setup of an unknown task is built on task', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { engines, id } = world({ account: onTask('Frost wyrms') });
+
+    const setup = await engines.setup(id, ask(UNKNOWN_TASK, GENERIC_MELEE));
+
+    expect(setup.activity).toEqual({ id: UNKNOWN_TASK, kind: 'slayerTask', title: 'Unknown task', pages: [GENERIC_PAGE] });
+    expect(setup.result.context).toMatchObject({ onTask: true, taskName: 'Frost wyrms' });
+    // The account is on that task, whatever it is called: the helmet works.
+    expect(headOf(setup).pick).toMatchObject({ name: 'Slayer helmet (i)', wikiRow: 1 });
+    expect(codesOf(headOf(setup).details)).toContain('EFFECT');
+    expect(setup.result.notes[0]).toEqual(reason('SLAYER_UNKNOWN_TASK', { name: 'Frost wyrms' }));
+    expect(setup.result.notes).toContainEqual(reason('ON_TASK', { task: 'Frost wyrms' }));
+    const skipped = Object.values(setup.result.slots).flatMap(skipsOf);
+    expect(codesOf(skipped)).not.toContain('SKIP_NOT_ON_TASK');
+    expect(vi.mocked(buildSetup).mock.calls[0][1]).toMatchObject({
+      taskCtx: { onTask: true, taskName: 'Frost wyrms', category: null },
+      task: { name: 'Frost wyrms', tier: 'T4', master: null, location: null, unknownName: 'Frost wyrms' },
+      wilderness: false,
+      monster: null,
+    });
+    expect(await engines.selfCheck(id, { scope: 'task' })).toEqual([]);
+
+    // Asked for by an account that is on a task the data knows, it is the setup of no task.
+    const banshees = world({ account: onTask('Banshees') });
+    const other = await banshees.engines.setup(banshees.id, ask(UNKNOWN_TASK, GENERIC_MELEE));
+    expect(other.result.context).toMatchObject({ onTask: false, taskName: 'Banshees' });
+    expect(codesOf(other.result.notes)).not.toContain('SLAYER_UNKNOWN_TASK');
+    expect(codesOf(other.result.notes)).not.toContain('ON_TASK');
+    expect(skipsOf(headOf(other))).toContainEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'other', task: 'Banshees' }));
+    expect(vi.mocked(buildSetup).mock.calls.at(-1)[1]).toMatchObject({ task: null, wilderness: false });
+  });
+
+  it('engines: a boss name left over beside another task opens the task, not the boss', async () => {
+    // The exporter can leave the boss of an earlier boss task in its file.
+    const { engines, id } = world({ account: onTask('Blue Dragons', 'Zulrah') });
+
+    const view = await engines.slayer(id);
+
+    expect(view.task).toMatchObject({ name: 'Blue Dragons', tier: 'T2', category: 'Blue Dragons', activityId: BLUE_DRAGONS, shown: BLUE_DRAGONS });
+    expect(view.task.choices).toEqual([GENERIC_CHOICE, VORKATH_CHOICE]);
+    const list = await engines.bosses(id);
+    expect(rowOf(list, 'zulrah').onTask).toBe(false);
+    expect(rowOf(list, 'vorkath').onTask).toBe(true);
+    expect((await engines.setup(id, ask(ZULRAH, ZULRAH_RANGED))).result.context).toMatchObject({ onTask: false, taskName: 'Blue Dragons' });
+  });
+
+  it('engines: a Dagannoth Kings task opens one setup and offers no choice; a Venenatis task offers Venenatis and Spindel', async () => {
+    const kings = world({ account: onTask('Boss', 'Dagannoth Kings') });
+
+    const kingsView = await kings.engines.slayer(kings.id);
+
+    // The three kings share one strategy page: one setup, of the first of them in the table.
+    expect(kingsView.task).toMatchObject({
+      name: 'Dagannoth Kings', tier: 'boss', category: null, wikiPage: 'Dagannoth Prime', activityId: 'boss:dagannoth-prime', choices: [], shown: 'boss:dagannoth-prime',
+    });
+    const prime = await kings.engines.setup(kings.id, ask('boss:dagannoth-prime'));
+    expect(prime.activity.pages.map((page) => page.title)).toEqual(['Dagannoth Kings/Strategies']);
+    expect(prime.result.context).toMatchObject({ onTask: true, taskName: 'Dagannoth Prime' });
+    // The task counts for the other two as well.
+    const list = await kings.engines.bosses(kings.id);
+    expect(['dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme'].map((key) => rowOf(list, key).onTask)).toEqual([true, true, true]);
+
+    // Spindel stands before Venenatis in the boss table; the task opens the boss it names.
+    const venenatis = world({ account: fromRunelite(onTask('Venenatis')) });
+    const view = await venenatis.engines.slayer(venenatis.id);
+    expect(fx.tables().bossKeys.rows.map((row) => row.key).filter((key) => ['venenatis', 'spindel'].includes(key))).toEqual(['spindel', 'venenatis']);
+    expect(view.task).toMatchObject({ name: 'Venenatis', tier: 'boss', wikiPage: 'Venenatis', activityId: 'boss:venenatis', shown: 'boss:venenatis', canLag: true });
+    expect(view.task.choices).toEqual([
+      { id: 'generic', activityId: 'boss:venenatis', label: 'Venenatis (boss): wiki setup', kind: 'boss' },
+      { id: 'boss:spindel', activityId: 'boss:spindel', label: 'Spindel (boss): wiki setup', kind: 'boss' },
+    ]);
+    expect(await venenatis.engines.chooseSlayerSetup(venenatis.id, 'boss:spindel')).toBe(true);
+    expect(venenatis.store.get(venenatis.id).manual.slayerVariant).toEqual({ venenatis: 'boss:spindel' });
+    expect((await venenatis.engines.slayer(venenatis.id)).task.shown).toBe('boss:spindel');
+    // The fixtures hold neither strategy page: the boss is there, its setup is not.
+    expect(await venenatis.engines.setup(venenatis.id, ask('boss:spindel'))).toMatchObject({ activity: { id: 'boss:spindel', kind: 'boss', title: 'Spindel' }, result: null });
+  });
+
+  it('engines: on a Kalphites task from the RuneLite config the general setup wears the Slayer helmet (i)', async () => {
+    const { engines, id } = world({ account: fromRunelite(onTask('Kalphites')) });
+
+    const view = await engines.slayer(id);
+
+    // The game's name leads to the wiki's category through the alias table.
+    expect(view.task).toMatchObject({ name: 'Kalphites', tier: 'T3', category: 'Kalphite', wikiPage: 'Slayer task/Kalphites', activityId: 'slayer:kalphite', choices: [], canLag: true });
+    const setup = await engines.setup(id, ask(view.task.shown, GENERIC_MELEE));
+    expect(setup.result.context).toMatchObject({ onTask: true, taskName: 'Kalphite' });
+    expect(headOf(setup).pick).toMatchObject({ name: 'Slayer helmet (i)', wikiRow: 1 });
+    expect(setup.result.notes).toContainEqual(reason('ON_TASK', { task: 'Kalphite' }));
+    expect(vi.mocked(buildSetup).mock.calls[0][1].taskCtx).toEqual({ onTask: true, taskName: 'Kalphite', category: 'Kalphite' });
+  });
+
+  it('engines: a Slayer setup asked for while the account is on another task is built off task', async () => {
+    const { engines, id } = world({ account: onTask('Banshees', null, { master: 'Krystilia', location: 'Slayer Tower' }) });
+
+    const setup = await engines.setup(id, ask(TROLLS, TROLLS_MOUNTAIN));
+
+    expect(setup.result.context).toMatchObject({ onTask: false, taskName: 'Banshees' });
+    expect(headOf(setup).pick?.name).not.toBe('Slayer helmet (i)');
+    expect(skipsOf(headOf(setup))).toContainEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'other', task: 'Banshees' }));
+    // Nothing of the account's task is said of a setup that is not shown for it.
+    expect(vi.mocked(buildSetup).mock.calls[0][1]).toMatchObject({ taskCtx: { onTask: false, taskName: 'Banshees', category: null }, task: null, wilderness: false });
+    expect(codesOf(setup.result.notes)).not.toContain('WILDERNESS_TASK');
+
+    // Without a task at all the helmet is passed over for that.
+    const idle = world({ account: holding('mid', { slayer: slayerTask(null) }) });
+    const none = await idle.engines.setup(idle.id, ask(TROLLS, TROLLS_MOUNTAIN));
+    expect(none.result.context).toMatchObject({ onTask: false, taskName: null });
+    expect(skipsOf(headOf(none))).toContainEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'none' }));
+    // Without a Slayer section the task is not known, which is not "no task".
+    const unsynced = world({ account: holding('mid') });
+    const unknown = await unsynced.engines.setup(unsynced.id, ask(TROLLS, TROLLS_MOUNTAIN));
+    expect(unknown.result.context).toMatchObject({ onTask: 'unknown', taskName: null });
+    expect(skipsOf(headOf(unknown))).toContainEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'unknown' }));
+  });
+
+  it('engines: the strategy page of a special monster is built on task when the task is its category', async () => {
+    const { engines, id } = world({ account: onTask('Basilisks') });
+
+    const view = await engines.slayer(id);
+    expect(view.task.choices).toEqual([
+      { id: 'generic', activityId: 'slayer:basilisks', label: "Wiki's general Slayer setup", kind: 'task' },
+      { id: BASILISK_KNIGHT, activityId: BASILISK_KNIGHT, label: 'Basilisk Knight: wiki setup', kind: 'monster' },
+    ]);
+
+    const setup = await engines.setup(id, ask(BASILISK_KNIGHT));
+    expect(setup.activity).toMatchObject({ id: BASILISK_KNIGHT, kind: 'monster', title: 'Basilisk Knight' });
+    expect(setup.activity.pages.map((page) => [page.title, page.role])).toEqual([['Basilisk Knight/Strategies', 'strategy']]);
+    expect(setup.result.context).toMatchObject({ onTask: true, taskName: 'Basilisks' });
+    expect(setup.taskSwitch).toBe(false);
+    expect(vi.mocked(buildSetup).mock.calls[0][1]).toMatchObject({
+      taskCtx: { onTask: true, taskName: 'Basilisks', category: 'Basilisks' },
+      task: { name: 'Basilisks', tier: 'T2', unknownName: null },
+    });
+    // For an account on another task it is the page of a monster it is not asked to kill.
+    const trolls = world({ account: onTask('Trolls') });
+    expect((await trolls.engines.setup(trolls.id, ask(BASILISK_KNIGHT))).result.context).toMatchObject({ onTask: false, taskName: 'Trolls' });
+    expect(await engines.selfCheck(id, { scope: 'task' })).toEqual([]);
+  });
+
+  it("engines: Krystilia's task opens on the Wilderness table; the same task without a master does not", async () => {
+    const hers = world({ account: onTask('Banshees', null, { master: 'Krystilia' }) });
+    const plain = world({ account: onTask('Banshees') });
+    const wildernessOf = (view) => view.variants.find((variant) => variant.id === GENERIC_WILDERNESS);
+
+    const forced = await hers.engines.setup(hers.id, ask('slayer:banshees'));
+    const usual = await plain.engines.setup(plain.id, ask('slayer:banshees'));
+
+    expect(forced.chosen).toEqual({ variantId: GENERIC_WILDERNESS, by: 'default' });
+    expect(wildernessOf(forced)).toMatchObject({ label: 'Ranged (Wilderness Slayer)', forced: true, avoid: false, isDefault: true });
+    expect(forced.result.notes).toContainEqual(reason('WILDERNESS_TASK', { master: 'Krystilia' }));
+    expect(vi.mocked(buildSetup).mock.calls[0][1]).toMatchObject({ wilderness: true, task: { name: 'Banshees', tier: 'T3', master: 'Krystilia' } });
+
+    expect(usual.chosen).toEqual({ variantId: GENERIC_MELEE, by: 'default' });
+    expect(wildernessOf(usual)).toMatchObject({ forced: false, avoid: true, isDefault: false });
+    expect(codesOf(usual.result.notes)).not.toContain('WILDERNESS_TASK');
+    expect(vi.mocked(buildSetup).mock.calls[1][1]).toMatchObject({ wilderness: false, task: { name: 'Banshees', tier: 'T3', master: null } });
+    // Any other master is none of hers, in whatever case her name is written.
+    const other = world({ account: onTask('Banshees', null, { master: 'Duradel' }) });
+    expect((await other.engines.setup(other.id, ask('slayer:banshees'))).chosen.variantId).toBe(GENERIC_MELEE);
+    const shouted = world({ account: onTask('Banshees', null, { master: 'KRYSTILIA' }) });
+    expect((await shouted.engines.setup(shouted.id, ask('slayer:banshees'))).chosen.variantId).toBe(GENERIC_WILDERNESS);
+  });
+
+  it('engines: a picked monster counts only when it is a monster of the task', async () => {
+    const { engines, id } = world({ account: onTask('Lizards') });
+    const lineOf = (view) => view.result.required.find((line) => line.ref?.wikiName === 'Ice cooler');
+    const said = (view) => view.result.blockers.filter((entry) => entry.code === 'MISSING_REQUIRED');
+
+    const none = await engines.setup(id, ask('slayer:lizards', GENERIC_MELEE));
+    const desert = await engines.setup(id, askWith('slayer:lizards', 'Desert Lizard', GENERIC_MELEE));
+    const stranger = await engines.setup(id, askWith('slayer:lizards', 'Vorkath', GENERIC_MELEE));
+
+    // Only the Desert Lizard needs an Ice cooler, which the mid bank does not hold.
+    expect(lineOf(none)).toMatchObject({ against: 'Desert Lizard', conditional: true });
+    expect(said(none)).toEqual([]);
+    expect(lineOf(desert)).toMatchObject({ against: 'Desert Lizard', conditional: false, status: 'missing' });
+    expect(said(desert)).toEqual([reason('MISSING_REQUIRED', { against: 'Desert Lizard', anyOf: ['Ice cooler'], strength: 'required' })]);
+    expect(desert.variants.every((variant) => variant.missingRequired.length === 1)).toBe(true);
+    // A monster of another task is no monster picked: the setup is the one without a pick.
+    expect(lineOf(stranger)).toMatchObject({ conditional: true });
+    expect(stranger.result).toBe(none.result);
+    expect(stranger.variants).toBe(none.variants);
+    expect(vi.mocked(buildSetup).mock.calls.map(([, call]) => call.monster)).toEqual([null, 'Desert Lizard']);
+    // A setup is kept per monster.
+    expect((await engines.setup(id, askWith('slayer:lizards', 'Desert Lizard', GENERIC_MELEE))).result).toBe(desert.result);
+    // A monster counts for a task alone: a boss's page is about the boss.
+    await engines.setup(id, askWith(VORKATH, 'Vorkath', VORKATH_MELEE));
+    expect(vi.mocked(buildSetup).mock.calls.at(-1)[1].monster).toBeNull();
+  });
+
+  it('engines: chooseVariant stores a variant of a Slayer activity and of a monster activity', async () => {
+    const { engines, store, id } = world({ account: onTask('Blue dragons') });
+    const knight = 'Basilisk Knight/Strategies#g0';
+
+    expect(await engines.chooseVariant(id, BLUE_DRAGONS, GENERIC_RANGED)).toBe(true);
+    expect(await engines.chooseVariant(id, BASILISK_KNIGHT, knight)).toBe(true);
+    expect(await engines.chooseVariant(id, UNKNOWN_TASK, GENERIC_WILDERNESS)).toBe(true);
+    expect(await engines.chooseVariant(id, VORKATH, VORKATH_MELEE)).toBe(true);
+
+    expect(store.get(id).manual.variantChoice).toEqual({
+      [BLUE_DRAGONS]: GENERIC_RANGED, [BASILISK_KNIGHT]: knight, [UNKNOWN_TASK]: GENERIC_WILDERNESS, [VORKATH]: VORKATH_MELEE,
+    });
+    expect((await engines.setup(id, ask(BLUE_DRAGONS))).chosen).toEqual({ variantId: GENERIC_RANGED, by: 'user' });
+    expect((await engines.setup(id, ask(BASILISK_KNIGHT))).chosen).toEqual({ variantId: knight, by: 'user' });
+    // The general tables of another task are another activity: its choice is its own.
+    expect((await engines.setup(id, ask(TROLLS))).chosen.by).toBe('default');
+
+    // A variant the activity does not have, and an activity the data does not have.
+    store.setManual.mockClear();
+    for (const [activityId, variantId] of [
+      [BLUE_DRAGONS, VORKATH_MELEE], [BLUE_DRAGONS, 'Slayer training#g9'], [BASILISK_KNIGHT, GENERIC_MELEE],
+      ['slayer:nothing', GENERIC_MELEE], ['monster:nobody', knight], ['slayer:Blue Dragons', GENERIC_MELEE], ['slayer:', GENERIC_MELEE],
+    ]) {
+      expect(await engines.chooseVariant(id, activityId, variantId), `${activityId} ${variantId}`).toBe(false);
+    }
+    expect(store.setManual).not.toHaveBeenCalled();
+  });
+
+  it('engines: setup() answers null for the id of no activity, of whatever kind', async () => {
+    const { engines, id } = world({ account: onTask('Blue dragons') });
+
+    for (const activityId of ['slayer:nothing', 'slayer:Blue Dragons', 'slayer:', 'slayer:bosses', 'monster:nobody', 'monster:vorkath', 'monster:', 'quest:x']) {
+      expect(await engines.setup(id, ask(activityId)), activityId).toBeNull();
+    }
+    expect(buildSetup).not.toHaveBeenCalled();
+  });
+
+  it('engines: without slayer-tasks the view names it and Trolls is still T1', async () => {
+    const { engines, id } = world({ account: onTask('Trolls'), without: ['slayer-tasks'] });
+
+    const view = await engines.slayer(id);
+
+    expect(view.missing).toEqual(['slayer-tasks']);
+    // The gear tables hold the task page too: its tables are found by its title.
+    expect(view.task).toMatchObject({ tier: 'T1', category: 'Trolls', wikiPage: 'Slayer task/Trolls', activityId: TROLLS });
+    const setup = await engines.setup(id, ask(TROLLS));
+    expect(setup.missing).toEqual(['slayer-tasks']);
+    expect(setup.result).toMatchObject({ activityId: TROLLS, context: { onTask: true } });
+    // A task without tables of its own still has the general ones, and no task page.
+    const banshees = world({ account: onTask('Banshees'), without: ['slayer-tasks'] });
+    expect((await banshees.engines.slayer(banshees.id)).task).toMatchObject({ tier: 'T3', wikiPage: 'Banshee', activityId: 'slayer:banshees' });
+    expect((await banshees.engines.setup(banshees.id, ask('slayer:banshees'))).chosen.variantId).toBe(GENERIC_MELEE);
+    expect((await engines.bosses(id)).missing).toEqual(['slayer-tasks']);
+  });
+
+  it('engines: without gear-tables the view has its task and the setup no result', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const without of [['gear-tables'], ['equipment', 'aliases']]) {
+      const { engines, id } = world({ account: onTask('Trolls'), without });
+
+      const view = await engines.slayer(id);
+
+      expect(view.missing, without[0]).toEqual(without);
+      // The card is whole: the task, what is left of it and what it is.
+      expect(view.task, without[0]).toMatchObject({ name: 'Trolls', amount: 100, initialAmount: 150, category: 'Trolls', activityId: TROLLS, shown: TROLLS });
+      expect(view.task.monsters.length, without[0]).toBeGreaterThan(0);
+      expect(await engines.setup(id, ask(TROLLS)), without[0]).toMatchObject({
+        activity: { id: TROLLS, kind: 'slayerTask', title: 'Trolls', pages: [] }, variants: [], chosen: null, result: null, extras: [], taskSwitch: false, missing: without,
+      });
+      // The same for a task without data, under the title its setup has with the gear tables.
+      const unknown = world({ account: onTask('Frost wyrms'), without });
+      expect((await unknown.engines.slayer(unknown.id)).task, without[0]).toMatchObject({ tier: 'T4', activityId: UNKNOWN_TASK });
+      expect(await unknown.engines.setup(unknown.id, ask(UNKNOWN_TASK)), without[0]).toMatchObject({
+        activity: { id: UNKNOWN_TASK, kind: 'slayerTask', title: 'Unknown task', pages: [] }, result: null,
+      });
+      expect(await engines.selfCheck(id), without[0]).toEqual([]);
+    }
+    expect(parsePage).not.toHaveBeenCalled();
+    expect(buildSetup).not.toHaveBeenCalled();
+  });
+
+  it('engines: without monsters a task is shown without a tier, is not called unknown and is not logged; a boss task still opens its boss', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { engines, id } = world({ account: onTask('Blue dragons', null, { master: 'Vannaka', location: 'Taverley Dungeon' }), without: ['monsters'] });
+
+    const view = await engines.slayer(id);
+
+    expect(view).toMatchObject({ state: 'task', missing: ['monsters'] });
+    expect(view.task).toEqual({
+      name: 'Blue dragons',
+      amount: 100,
+      initialAmount: 150,
+      master: 'Vannaka',
+      location: 'Taverley Dungeon',
+      tier: null,
+      category: null,
+      wikiPage: null,
+      activityId: null,
+      choices: [],
+      shown: null,
+      monsters: [],
+      canLag: false,
+    });
+    expect(warned).not.toHaveBeenCalled();
+    expect(await engines.chooseSlayerSetup(id, 'generic')).toBe(false);
+    // No category is known, so the task has no activity to ask for.
+    expect(await engines.setup(id, ask(BLUE_DRAGONS))).toBeNull();
+    // The setup of a task without data is not this task's: what the task is cannot be told.
+    const unknown = await engines.setup(id, ask(UNKNOWN_TASK, GENERIC_MELEE));
+    expect(unknown.result.context).toMatchObject({ onTask: 'unknown', taskName: null });
+    expect(codesOf(unknown.result.notes)).not.toContain('SLAYER_UNKNOWN_TASK');
+    expect(codesOf(unknown.result.notes)).not.toContain('ON_TASK');
+    expect(vi.mocked(buildSetup).mock.calls[0][1]).toMatchObject({ task: null, wilderness: false });
+    expect(await engines.selfCheck(id)).toEqual([]);
+
+    // A boss task needs the boss table alone.
+    const boss = world({ account: onTask('Boss', 'Zulrah'), without: ['monsters'] });
+    expect((await boss.engines.slayer(boss.id)).task).toMatchObject({ name: 'Zulrah', tier: 'boss', activityId: ZULRAH, shown: ZULRAH });
+    const zulrah = await boss.engines.setup(boss.id, ask(ZULRAH, ZULRAH_RANGED));
+    expect(zulrah.result.context).toMatchObject({ onTask: true, taskName: 'Zulrah' });
+    expect(headOf(zulrah).pick).toMatchObject({ name: 'Slayer helmet (i)' });
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  it('engines: on a first start without a connection the view has the task and nothing else', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { engines, id } = world({ account: onTask('Blue dragons'), without: ALL_DATASETS });
+
+    const view = await engines.slayer(id);
+
+    expect(view.missing).toEqual(LIST_DATASETS);
+    expect(view.task).toMatchObject({ name: 'Blue dragons', amount: 100, tier: null, activityId: null, shown: null });
+    expect(await engines.setup(id, ask(UNKNOWN_TASK))).toMatchObject({ result: null, missing: [...LIST_DATASETS, 'prices'] });
+    expect(await engines.selfCheck(id, { scope: 'task' })).toEqual([]);
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  it('engines: the boss list marks the boss of the current task', async () => {
+    const marks = async (account) => {
+      const { engines, id } = world({ account });
+      const { rows } = await engines.bosses(id);
+      return { rows, on: sorted(rows.filter((row) => row.onTask === true).map((row) => row.key)), other: rows.filter((row) => row.onTask === false).length };
+    };
+
+    // A boss task: that boss, and every other boss is on another task.
+    expect(await marks(onTask('Boss', 'Zulrah'))).toMatchObject({ on: ['zulrah'], other: BOSS_COUNT - 1 });
+    // A category task: the bosses whose own monsters carry the category.
+    expect(await marks(onTask('Blue dragons'))).toMatchObject({ on: ['vorkath'], other: BOSS_COUNT - 1 });
+    expect(await marks(onTask('Trolls'))).toMatchObject({ on: [], other: BOSS_COUNT });
+    // No task: no boss is on one. No Slayer section: that is not known of any.
+    expect(await marks(holding('mid', { slayer: slayerTask(null) }))).toMatchObject({ on: [], other: BOSS_COUNT });
+    const unsynced = await marks(holding('mid'));
+    expect(unsynced.rows.every((row) => row.onTask === 'unknown')).toBe(true);
+    // The mark is what the row was built with.
+    for (const row of unsynced.rows) expect(Object.keys(row).at(-1), row.key).toBe('onTask');
+  });
+
+  it("engines: the row of a boss and its setup agree when the boss is a choice of Krystilia's task", async () => {
+    const KRIL = 'boss:kril-tsutsaroth';
+    const { engines, id } = world({ account: onTask('Greater demons', null, { master: 'Krystilia' }) });
+
+    const view = await engines.slayer(id);
+    expect(view.task.choices.map((choice) => choice.id)).toEqual(['generic', KRIL]);
+    const row = rowOf(await engines.bosses(id), 'kril-tsutsaroth');
+    const setup = await engines.setup(id, ask(KRIL));
+
+    // One call for the boss: the list and the setup read the same summaries.
+    const calls = vi.mocked(summariseVariants).mock.calls.filter(([, call]) => call.activity.id === KRIL);
+    expect(calls).toHaveLength(1);
+    const [, call] = calls[0];
+    expect(call).toMatchObject({
+      taskCtx: { onTask: true, taskName: 'Greater Demons', category: 'Greater Demons' },
+      task: { name: 'Greater Demons', tier: 'T2', master: 'Krystilia', location: null, unknownName: null },
+      wilderness: true,
+      monster: null,
+    });
+    const [, shown] = vi.mocked(buildSetup).mock.calls[0];
+    expect(shown).toMatchObject({ taskCtx: call.taskCtx, wilderness: true, monster: null });
+    expect(shown.task).toBe(call.task);
+    expect(vi.mocked(buildReadiness).mock.calls.find(([entry]) => entry.key === 'kril-tsutsaroth')[2]).toBe(call);
+
+    expect(row.onTask).toBe(true);
+    expect(setup.chosen).toEqual({ variantId: row.gear.variantId, by: 'default' });
+    expect(setup.result.slots.weapon.pick.name).toBe(row.gear.weapon.name);
+    const summary = setup.variants.find((variant) => variant.id === row.gear.variantId);
+    expect(row.cautions.filter((entry) => entry.code === 'MISSING_REQUIRED')).toEqual(summary.missingRequired);
+    expect(setup.result.blockers).toEqual(summary.missingRequired);
+    expect(setup.result.notes).toContainEqual(reason('WILDERNESS_TASK', { master: 'Krystilia' }));
+
+    // A boss the task does not count for is built without it, as for an account on no task.
+    const [, zulrah] = vi.mocked(summariseVariants).mock.calls.find(([, each]) => each.activity.id === ZULRAH);
+    expect(zulrah).toMatchObject({ taskCtx: { onTask: false, taskName: 'Greater demons' }, task: null, wilderness: false });
+  });
+
+  it("engines: selfCheck checks the setups of the current task, the bosses among its choices on task, and with scope 'task' nothing else", async () => {
+    // Two setups that name an item the bank does not hold: one of the task, one of its boss.
+    const doctored = [GENERIC_MELEE, VORKATH_MELEE];
+    vi.mocked(buildSetup).mockImplementation((ctx, call, mode) => {
+      const result = realSetups.buildSetup(ctx, call, mode);
+      if (!doctored.includes(call.variant.id) || mode !== 'bank') return result;
+      return { ...result, slots: { ...result.slots, ring: { ...result.slots.weapon, pick: { ...result.slots.weapon.pick, ownedId: 1 } } } };
+    });
+    const { engines, id } = world({ account: onTask('Blue dragons') });
+    const fault = 'bank: ring: the picked id 1 is in no synced container';
+
+    const lines = await engines.selfCheck(id, { scope: 'task' });
+
+    expect(lines).toContain(`${BLUE_DRAGONS} ${GENERIC_MELEE} ${fault}`);
+    expect(lines).toContain(`${VORKATH} ${VORKATH_MELEE} ${fault}`);
+    expect(lines.every((line) => line.startsWith(`${BLUE_DRAGONS} ${GENERIC_MELEE} bank: `) || line.startsWith(`${VORKATH} ${VORKATH_MELEE} bank: `))).toBe(true);
+    // The task's own activity and its one choice, every variant, both modes: 5 + 3 variants.
+    expect(new Set(activitiesOf(buildSetup))).toEqual(new Set([BLUE_DRAGONS, VORKATH]));
+    expect(buildSetup).toHaveBeenCalledTimes(2 * (5 + 3));
+    expect(checkSetup).toHaveBeenCalledTimes(2 * (5 + 3));
+    // The boss is checked as its setup is shown: on the account's task.
+    for (const [, call] of vi.mocked(buildSetup).mock.calls.filter(([, each]) => each.activity.id === VORKATH)) {
+      expect(call).toMatchObject({ taskCtx: { onTask: true, taskName: 'Blue Dragons', category: 'Blue Dragons' }, task: { name: 'Blue Dragons', tier: 'T2' } });
+    }
+    // No row of the list is built for it.
+    expect(buildReadiness).not.toHaveBeenCalled();
+
+    // The whole check holds the same lines, each once: the boss is not checked a second time.
+    vi.mocked(buildSetup).mockClear();
+    const all = await engines.selfCheck(id);
+    expect(all.filter((line) => line.endsWith(fault))).toEqual([`${VORKATH} ${VORKATH_MELEE} ${fault}`, `${BLUE_DRAGONS} ${GENERIC_MELEE} ${fault}`]);
+    expect(sorted(all)).toEqual(sorted(lines));
+    expect(buildSetup).toHaveBeenCalledTimes(2 * (BOSS_VARIANTS + 5));
+    expect(await engines.selfCheck(id, { scope: 'all' })).toEqual(all);
+    // An account without a task has nothing to check with scope 'task'.
+    vi.mocked(buildSetup).mockClear();
+    const idle = world({ account: holding('mid', { slayer: slayerTask(null) }) });
+    expect(await idle.engines.selfCheck(idle.id, { scope: 'task' })).toEqual([]);
+    expect(buildSetup).not.toHaveBeenCalled();
+    expect(await idle.engines.selfCheck('rsn:nobody', { scope: 'task' })).toEqual(['the account is not in the store']);
+  });
+
+  it('engines: selfCheck names an activity of the task whose variants cannot be summarised, and goes on', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(summariseVariants).mockImplementation((ctx, call) => {
+      if ([BLUE_DRAGONS, VORKATH].includes(call.activity.id)) throw new Error('planted fault');
+      return realSetups.summariseVariants(ctx, call);
+    });
+    const { engines, id } = world({ account: onTask('Blue dragons') });
+
+    expect(await engines.selfCheck(id, { scope: 'task' })).toEqual([
+      `${BLUE_DRAGONS}: the setups could not be built: planted fault`,
+      'vorkath: the row could not be built: planted fault',
+    ]);
+    // The whole check says each once, the boss where the bosses stand.
+    expect(await engines.selfCheck(id)).toEqual([
+      'vorkath: the row could not be built: planted fault',
+      `${BLUE_DRAGONS}: the setups could not be built: planted fault`,
+    ]);
+    // Asked for as a setup, each rejects; the view of the task is not held up.
+    await expect(engines.setup(id, ask(BLUE_DRAGONS))).rejects.toThrow('planted fault');
+    await expect(engines.setup(id, ask(VORKATH))).rejects.toThrow('vorkath: the row could not be built: planted fault');
+    expect((await engines.slayer(id)).task.shown).toBe(BLUE_DRAGONS);
+  });
+
+  it('engines: a task whose pages cannot be read costs the task its setups, and the boss list nothing', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // The wiki's general Slayer page, which the setup of a Blue dragons task is built from.
+    vi.mocked(parsePage).mockImplementation((page) => {
+      if (page.title === 'Slayer training') throw new Error('planted fault');
+      return realPages.parsePage(page);
+    });
+    const { engines, store, id } = world({ account: onTask('Blue dragons') });
+
+    const list = await engines.bosses(id);
+
+    expect(list.rows).toHaveLength(BOSS_COUNT);
+    expect(list.errors).toBe(0);
+    expect(rowOf(list, 'vorkath').onTask).toBe(true);
+    // Said once, without the name of the task.
+    expect(logged.mock.calls).toEqual([['Could not read the Slayer task:', 'planted fault']]);
+    // The boss the task counts for still has its setup, on task.
+    expect((await engines.setup(id, ask(VORKATH, VORKATH_MELEE))).result.context).toMatchObject({ onTask: true, taskName: 'Blue Dragons' });
+    // The task itself cannot be shown, and says why.
+    await expect(engines.slayer(id)).rejects.toThrow('planted fault');
+    await expect(engines.setup(id, ask(BLUE_DRAGONS))).rejects.toThrow('planted fault');
+    expect(await engines.chooseSlayerSetup(id, VORKATH)).toBe(false);
+    expect(store.setManual).not.toHaveBeenCalled();
+    expect(logged).toHaveBeenCalledTimes(1);
+
+    // A task that needs no such page is whole: a boss task, and a task with tables of its own.
+    const boss = world({ account: onTask('Boss', 'Zulrah') });
+    expect((await boss.engines.slayer(boss.id)).task).toMatchObject({ tier: 'boss', activityId: ZULRAH });
+    const trolls = world({ account: onTask('Trolls') });
+    expect((await trolls.engines.slayer(trolls.id)).task).toMatchObject({ tier: 'T1', activityId: TROLLS });
+    expect((await trolls.engines.setup(trolls.id, ask(TROLLS))).result.activityId).toBe(TROLLS);
+  });
+
+  it('engines: a new copy of the task pages rebuilds what hangs on the datasets', async () => {
+    const { engines, id, renew } = world({ account: onTask('Trolls') });
+    const first = await engines.slayer(id);
+    expect(built()).toMatchObject({ catalogue: BOSS_COUNT });
+
+    await renew('slayer-tasks');
+    const second = await engines.slayer(id);
+
+    expect(second).toEqual(first);
+    expect(built()).toMatchObject({ catalogue: 2 * BOSS_COUNT });
+  });
+
+  it('engines: what slayer() returns survives structuredClone unchanged', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const accounts = [
+      holding('mid'),
+      holding('mid', { slayer: slayerTask(null, null, { points: 245, streak: 31, unlocks: { superiorCreatures: true } }) }),
+      onTask('Boss'),
+      onTask('Trolls', null, { master: 'Nieve', location: 'Death Plateau' }),
+      onTask('Blue dragons'),
+      fromRunelite(onTask('Kalphites')),
+      onTask('Frost wyrms'),
+      onTask('Boss', 'Zulrah'),
+      onTask('Basilisks'),
+    ];
+    const views = [];
+    for (const account of accounts) {
+      const { engines, id, settings } = world({ account });
+      const view = await engines.slayer(id);
+      views.push(view);
+      for (const mode of MODES) {
+        settings.mode = mode;
+        if (view.task?.shown) views.push(await engines.setup(id, ask(view.task.shown)));
+        for (const choice of view.task?.choices ?? []) views.push(await engines.setup(id, ask(choice.activityId)));
+      }
+    }
+    const missing = world({ account: onTask('Blue dragons'), without: ALL_DATASETS });
+    views.push(await missing.engines.slayer(missing.id));
+
+    // Nine views of the task and one without data; a setup per mode for the six tasks that
+    // have an activity, and for each of the two choices of Blue Dragons and of Basilisks.
+    expect(views).toHaveLength(9 + 1 + 2 * (6 + 2 + 2));
+    for (const view of views) {
+      expect(view).not.toBeNull();
+      expect(structuredClone(view)).toStrictEqual(view);
+      expect(JSON.parse(JSON.stringify(view))).toStrictEqual(view);
+    }
   });
 });
 

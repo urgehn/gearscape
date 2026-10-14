@@ -41,11 +41,23 @@ contextBridge.exposeInMainWorld('gearscape', {
   },
   setup: {
     // A handler takes one argument, so the arguments are packed into one object. `options` is
-    // { onTask: true } while the switch "I am on a Slayer task for this boss" is on.
+    // { onTask: true } while the switch "I am on a Slayer task for this boss" is on, and
+    // { monster } with the wiki page of the monster picked for a Slayer task.
     get: (activityId, variantId, options) =>
-      ipcRenderer.invoke(CHANNELS.setupGet, { activityId, variantId: variantId ?? null, onTask: options?.onTask === true }),
+      ipcRenderer.invoke(CHANNELS.setupGet, {
+        activityId,
+        variantId: variantId ?? null,
+        onTask: options?.onTask === true,
+        monster: typeof options?.monster === 'string' ? options.monster : null,
+      }),
     // accountId: as for account.setManual.
     choose: (activityId, variantId, accountId) => ipcRenderer.invoke(CHANNELS.setupChoose, { accountId, activityId, variantId }),
+  },
+  slayer: {
+    get: call(CHANNELS.slayerGet),
+    // choice: 'generic' for the task's own setup, or the id of an activity the task offers.
+    // accountId: as for account.setManual.
+    choose: (choice, accountId) => ipcRenderer.invoke(CHANNELS.slayerChoose, { accountId, choice }),
   },
   settings: {
     get: call(CHANNELS.settingsGet),

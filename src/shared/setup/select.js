@@ -821,13 +821,14 @@ function createWalk(ctx, call, required) {
   // Step 9: the special-attack weapons that are found. They are carried, not worn.
   // picks: the pick of every worn slot. One item is in one place (step 10): a copy that is
   // worn is not carried as well, so the weapon in hand is listed here only when another copy
-  // of it is held.
+  // of it is held. Nor is one copy carried twice: where the list names an item under two names
+  // ("Dragon dagger(p++)" and "Dragon dagger"), a held copy stands for the first of them.
   function carried(picks) {
-    const worn = (id) => Object.values(picks).filter((pick) => pick?.ownedId === id).length;
     const special = [];
+    const used = (id) => [...Object.values(picks), ...special].filter((entry) => entry?.ownedId === id).length;
     for (const { alt } of entriesOf('special', 'all').filter((entry) => !entry.none)) {
       if (alt.ref.kind === 'text' || special.some((entry) => entry.ref.wikiName === alt.ref.wikiName)) continue;
-      const found = ownership.find({ itemIds: alt.ref.itemIds.filter((id) => ownership.qty(id) > worn(id)) });
+      const found = ownership.find({ itemIds: alt.ref.itemIds.filter((id) => ownership.qty(id) > used(id)) });
       if (!found || found.marked || found.cls === 'broken') continue;
       special.push({ ref: refView(alt.ref), owned: true, ownedId: found.ownedId });
     }

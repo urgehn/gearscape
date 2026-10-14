@@ -1,14 +1,20 @@
 // Engines: turn an account snapshot plus the wiki datasets into the view models the renderer
 // shows. That is the Bank view (owned gear grouped by slot), the boss list (one readiness row
-// per boss of the boss table) and the setup of one boss. The pure modules under src/shared do
-// the work; this file decides when it has to be done again.
+// per boss of the boss table), the account's Slayer task, and the setup of one activity: a
+// boss, a Slayer task or the strategy page of a special monster. The pure modules under
+// src/shared do the work; this file decides when it has to be done again.
 //
 // Results are cached, because a view asks again on every account or data event:
-//  - what hangs on the datasets alone (item index, catalogue of bosses, …) by their fetch times;
+//  - what hangs on the datasets alone (item index, catalogue of bosses, Slayer catalogue, …) by
+//    their fetch times;
 //  - what hangs on the account as well (the rows of the list, the setups) by a digest of the
 //    account data that is read, for the last account asked about.
-// A build of either kind yields to the event loop between bosses, and calls that need the same
-// build while it runs wait for that one.
+// With the exporter read every few seconds an account changes with every kill: its experience,
+// what is left of its task, a stack of its inventory. The digest leaves out what no row and no
+// setup reads, and nothing is built before it is asked for: the rows of the list when the list
+// is, the summaries of a boss when its row or its setup is, a setup when it is on screen.
+// A build of the list or of the datasets yields to the event loop between bosses, and calls
+// that need the same build while it runs wait for that one.
 
 import { createHash } from 'node:crypto';
 import { sectionValue } from '../shared/account.js';
@@ -28,7 +34,8 @@ import { buildWeaponOrder, resolveStaffOrder } from '../shared/setup/fill.js';
 import { buildClassIndex, checkInventory } from '../shared/setup/inventory.js';
 import { parsePage } from '../shared/setup/page.js';
 import { buildRequiredIndex } from '../shared/setup/required.js';
-import { buildTaskLookups } from '../shared/slayer/taskName.js';
+import { UNKNOWN_ACTIVITY, createSlayerCatalogue, slayerActivityId } from '../shared/slayer/catalogue.js';
+import { buildTaskLookups, currentTask, resolveTask } from '../shared/slayer/taskName.js';
 
 // The slot names of equipment.json, in the order the gear grid shows them.
 export const SLOT_ORDER = Object.freeze([
@@ -40,10 +47,11 @@ export const SLOT_ORDER = Object.freeze([
 const ITEM_SECTIONS = ['bank', 'inventory', 'equipment', 'storage'];
 const DATASET_NAMES = ['equipment', 'aliases', 'mapping', 'prices'];
 
-// The datasets the boss list is built from. Their fetch times are the key of everything that
-// hangs on the datasets alone.
+// The datasets the boss list and the Slayer task are built from. Their fetch times are the key
+// of everything that hangs on the datasets alone.
 const LIST_DATASETS = [
   'equipment', 'aliases', 'mapping', 'item-index', 'gear-tables', 'monsters', 'boss-pages', 'money-making', 'combat-achievements',
+  'slayer-tasks',
 ];
 // A setup also shows prices. They change every few minutes and decide nothing in the list.
 const SETUP_DATASETS = [...LIST_DATASETS, 'prices'];
@@ -54,6 +62,22 @@ const DATA_SECTIONS = [
 ];
 const SETUP_MODES = ['bank', 'recommended'];
 const BOSS_PREFIX = 'boss:';
+// What every id of a task's own activity begins with: "slayer:blue dragons".
+const SLAYER_PREFIX = slayerActivityId('');
+// The choice of a task that stands for the task's own setup, in the view and in the account.
+const OWN_CHOICE = 'generic';
+// What the task's own setup is called among its choices: its page has gear tables of its own
+// (tier T1), or it is shown with the wiki's general ones.
+const OWN_TABLES_LABEL = 'Wiki setup for this task';
+const GENERAL_TABLES_LABEL = "Wiki's general Slayer setup";
+// What the setup of a task without data is called while the wiki's general tables, which name
+// it, are missing: the title createSlayerCatalogue() gives that activity.
+const UNKNOWN_TITLE = 'Unknown task';
+// The master whose tasks must be done in the Wilderness, as a name is compared.
+const WILDERNESS_MASTER = 'krystilia';
+// The most names of tasks without data that are remembered as logged. A name comes from a file
+// on the user's disk; the game has some 150 of them.
+const MAX_LOGGED_NAMES = 200;
 
 // Without equipment data nothing is known to be gear. The pool is still run
 // against this, because GP and "which containers are known" need no item data.
@@ -61,6 +85,9 @@ const NO_ITEMS = buildItemIndex(null, null);
 
 const fetchedAt = (entry) => entry?.fetchedAt ?? null;
 const listOf = (value) => (Array.isArray(value) ? value : []);
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isText = (value) => typeof value === 'string' && value.trim() !== '';
+const own = (record, key) => (isObject(record) && typeof key === 'string' && Object.hasOwn(record, key) ? record[key] : undefined);
 const messageOf = (error) => (error instanceof Error ? error.message : String(error));
 // A later turn of the event loop: whatever waits there (an IPC call, a paint) gets its turn.
 const nextTurn = () => new Promise((resolve) => {
@@ -82,20 +109,49 @@ const sortedKeys = (_key, value) =>
 // account is worked out once per revision.
 const dataKeys = new WeakMap();
 
+// What the boss list and the setups read of the skills section: the level of every skill.
+// Experience rises with every kill, and nothing that is kept shows it or a rank.
+function levelsOf(skills) {
+  if (!isObject(skills)) return skills ?? null;
+  return Object.fromEntries(Object.entries(skills).map(([skill, entry]) => [skill, entry?.level ?? null]));
+}
+
+// What they read of the Slayer section: what the task is (as currentTask() reads it, so a name
+// beside an amount of 0 is no task and a boss name beside another task is not seen), who gave
+// it and where, and the auto-kill unlocks. What is left of the task, the points and the streak
+// change with every kill and are shown by the Slayer view alone, which is never kept.
+// `named` tells the exporter's boss task (the task "Boss", with the boss beside it) from a task
+// of that name: resolveTask() looks such a boss up in the boss table and nowhere else.
+function taskOf(slayer) {
+  const task = currentTask(slayer);
+  if (task.state === 'noSection') return null;
+  const autoKill = slayer.autoKill ?? null;
+  if (task.state !== 'task') return { state: task.state, autoKill };
+  const { state, key, bossUnnamed, master, location } = task;
+  return { state, key, bossUnnamed, named: task.bossName !== null, master, location, autoKill };
+}
+
+const SECTION_READERS = { skills: levelsOf, slayer: taskOf };
+
 // → a digest of what the boss list and the setups read from an account: its id, the values of
-// the sections of DATA_SECTIONS, the manual entries, and the time and source of the bank,
-// which both views show. The times of the other sections are left out on purpose. While a
-// player is logged in, every sync cycle stores skills, quests and the Slayer task again under
-// a new time and so raises the revision; keyed by the revision, all rows would be built again
-// three times a minute although nothing they say has changed.
+// the sections of DATA_SECTIONS (of the skills and of the Slayer task what is read of them, see
+// above), the manual entries, and the time and source of the bank, which both views show. The
+// times of the other sections are left out on purpose. While a player is logged in, every sync
+// cycle stores skills, quests and the Slayer task again under a new time and so raises the
+// revision; keyed by the revision, all rows would be built again three times a minute although
+// nothing they say has changed.
 export function accountDataKey(account) {
   const isAccount = account !== null && typeof account === 'object';
   if (isAccount && dataKeys.has(account)) return dataKeys.get(account);
 
   const bank = account?.sections?.bank;
+  const read = (name) => {
+    const value = sectionValue(account, name);
+    return Object.hasOwn(SECTION_READERS, name) ? SECTION_READERS[name](value) : value;
+  };
   const parts = [
     account?.id ?? null,
-    DATA_SECTIONS.map((name) => sectionValue(account, name)),
+    DATA_SECTIONS.map(read),
     account?.manual ?? null,
     bank?.at ?? null,
     bank?.source ?? null,
@@ -173,11 +229,118 @@ function weaponListsOf(gearTables) {
     .map((table) => ({ weapon: table?.slots?.weapon, twoHanded: table?.slots?.['2h'] }));
 }
 
+const bossActivityId = (key) => `${BOSS_PREFIX}${key}`;
+// What is known of a task that has no tier. A new object on every call: its lists go into a view.
+const noTaskFacts = () => ({ tier: null, category: null, wikiPage: null, activityId: null, choices: [], monsters: [], key: null, shownAs: null });
+
+// A boss task (amendment 11.4): the boss of the boss table that opens, and one choice per
+// strategy page where the rows that carry the task's name open several. Bosses that share a
+// page are one choice, under the first of them (the three Dagannoth Kings).
+function bossTaskFacts(resolved, shared) {
+  const entries = resolved.bossKeys.map((key) => shared.bosses.get(key)).filter(Boolean);
+  const [first] = entries;
+  const groups = [...Map.groupBy(entries, (entry) => entry.strategyPage ?? entry.key).values()];
+  const choices = groups.length < 2 ? [] : groups.map((group, place) => ({
+    id: place === 0 ? OWN_CHOICE : bossActivityId(group[0].key),
+    activityId: bossActivityId(group[0].key),
+    label: `${group.map((entry) => entry.name).join(', ')} (boss): wiki setup`,
+    kind: 'boss',
+  }));
+  return {
+    tier: 'boss',
+    category: null,
+    wikiPage: first?.wikiPage ?? null,
+    // A boss whose row of the table could not be built is still the boss the task names.
+    activityId: bossActivityId(first?.key ?? resolved.bossKeys[0]),
+    choices,
+    monsters: [],
+    key: resolved.taskKey,
+    shownAs: first?.name ?? resolved.taskName,
+  };
+}
+
+// A task for a wiki Slayer category (amendment 11.3): its entry of the Slayer catalogue, with
+// the task's own setup and then its bosses and special monsters as choices, where it has any.
+function categoryTaskFacts(resolved, shared) {
+  const entry = shared.slayer.entry(resolved.category);
+  if (entry === null) return noTaskFacts();
+  const activityId = slayerActivityId(entry.category);
+  const ownChoice = { id: OWN_CHOICE, activityId, label: entry.tier === 'T1' ? OWN_TABLES_LABEL : GENERAL_TABLES_LABEL, kind: 'task' };
+  return {
+    tier: entry.tier,
+    category: entry.category,
+    wikiPage: entry.wikiPage,
+    activityId,
+    choices: entry.specials.length === 0
+      ? []
+      : [ownChoice, ...entry.specials.map((special) => ({ id: special.activityId, activityId: special.activityId, label: special.label, kind: special.kind }))],
+    monsters: entry.monsterPages,
+    key: resolved.taskKey,
+    shownAs: entry.category,
+  };
+}
+
+// account: an account. shared: what hangs on the datasets alone (buildShared).
+// → TaskFacts: what the account's Slayer task is, as the Slayer view and every setup read it.
+//   { state: TaskState, resolved: ResolvedTask,                       of slayer/taskName.js
+//     tier, category, wikiPage, activityId, choices, monsters,       as the SlayerView has them
+//     key: string|null,       under what the account stores the choice of the task
+//     call: { name, tier, master, location, unknownName } | null,
+//                             what a setup that is shown for the task is told of it (SetupCall.task);
+//                             null where there is no task a setup can be shown for
+//     wilderness: boolean }   the task must be done in the Wilderness: Krystilia gave it
+// A task without a tier (no task, a boss task whose boss is not named, a name that cannot be
+// judged without the monster data) has no activity, no choice and no call.
+// onFault: (error) → nothing. With it, an entry of the Slayer catalogue that cannot be built
+// is handed to it and the task is read as one without a tier; without it the fault is thrown.
+function taskFacts(account, shared, onFault = null) {
+  const state = currentTask(sectionValue(account, 'slayer'));
+  const resolved = resolveTask(state, shared.taskLookups);
+  let facts = noTaskFacts();
+  try {
+    if (resolved.kind === 'boss') facts = bossTaskFacts(resolved, shared);
+    if (resolved.kind === 'category') facts = categoryTaskFacts(resolved, shared);
+  } catch (error) {
+    if (onFault === null) throw error;
+    onFault(error);
+  }
+  // The general tables and nothing else, under the name the account holds the task by.
+  if (resolved.kind === 'unknown') facts = { ...noTaskFacts(), tier: 'T4', activityId: UNKNOWN_ACTIVITY, shownAs: resolved.name };
+
+  const { shownAs, ...shown } = facts;
+  const hasTier = facts.tier !== null;
+  return {
+    state,
+    resolved,
+    ...shown,
+    call: hasTier
+      ? { name: shownAs, tier: facts.tier, master: state.master, location: state.location, unknownName: resolved.kind === 'unknown' ? resolved.name : null }
+      : null,
+    wilderness: hasTier && isText(state.master) && state.master.toLowerCase() === WILDERNESS_MASTER,
+  };
+}
+
+// The task context of a Slayer or monster activity: whether the account's own task is a task
+// for it (plan 5.8). A task for a category counts for the activity of that category and for
+// the strategy page of each of its special monsters; a task without data counts for the setup
+// of an unknown task. As for a boss, a task that cannot be judged is not "another task".
+function taskCtxOf(task, activity) {
+  const { state, resolved } = task;
+  if (state.state === 'noSection' || resolved.kind === 'bossUnnamed' || resolved.kind === 'noData') return { onTask: 'unknown', taskName: null, category: null };
+  if (state.state !== 'task') return { onTask: false, taskName: null, category: null };
+
+  const other = { onTask: false, taskName: state.name, category: null };
+  if (activity.id === UNKNOWN_ACTIVITY) return resolved.kind === 'unknown' ? { onTask: true, taskName: resolved.name, category: null } : other;
+  if (resolved.kind !== 'category') return other;
+  const category = listOf(activity.categories).find((candidate) => isText(candidate) && candidate.toLowerCase() === resolved.taskKey);
+  return category === undefined ? other : { onTask: true, taskName: category, category };
+}
+
 // datasets: the dataset registry. store: the account store. settings: the settings store.
 // tables: the curated tables (boss table, wiki groups, item conditions, task aliases and the rest), handed in
 // by the main entry, which is the one module that imports them. yieldImpl: () → a promise
 // that resolves on a later turn of the event loop.
-// → { bank, bosses, setup, chooseVariant, warm, selfCheck }
+// → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup }
 export function createEngines({ datasets, store, settings, tables, yieldImpl = nextTurn }) {
   const curated = tables ?? {};
   let indexCache = null; // { equipmentAt, aliasesAt, index }
@@ -275,12 +438,33 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     };
   }
 
-  // What hangs on the datasets alone: the lookups every setup needs and the catalogue of
-  // bosses. A dataset that has no copy is null in `data`; what it would have said is left out
-  // (no setups without gear tables or equipment data, no requirements without the Boss page),
-  // never guessed, and nothing here throws for it.
+  // The same for the task pages of one copy of the slayer-tasks dataset. A task page is read
+  // as a page without bucket rows: what it holds besides text is its example loadouts and its
+  // inventories. A page whose text never arrived is no page.
+  let parsedTaskPages = { at: null, byTitle: new Map() };
+
+  // tasks: the slayer-tasks entry of the registry, or null. → (title) → ParsedPage | null
+  function taskPagesOf(tasks) {
+    if (!tasks) return () => null;
+    if (parsedTaskPages.at !== tasks.fetchedAt) parsedTaskPages = { at: tasks.fetchedAt, byTitle: new Map() };
+    const { byTitle } = parsedTaskPages;
+    const entries = isObject(tasks.value?.pages) ? tasks.value.pages : {};
+    return (title) => {
+      if (!byTitle.has(title)) {
+        const page = Object.hasOwn(entries, title) ? entries[title] : null;
+        byTitle.set(title, typeof page?.content === 'string' ? parsePage({ ...page, tables: [] }) : null);
+      }
+      return byTitle.get(title);
+    };
+  }
+
+  // What hangs on the datasets alone: the lookups every setup needs, the catalogue of bosses
+  // and the Slayer catalogue. A dataset that has no copy is null in `data`; what it would have
+  // said is left out (no setups without gear tables or equipment data, no requirements without
+  // the Boss page, no Slayer category without the monster data), never guessed, and nothing
+  // here throws for it.
   // → { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, weaponOrder, monsters, taskLookups,
-  //     bosses: Map<bossKey, BossEntry>, failed: [{ key, message }] }
+  //     bosses: Map<bossKey, BossEntry>, slayer: SlayerCatalogue, failed: [{ key, message }] }
   async function buildShared(data) {
     const valueOf = (name) => data[name]?.value ?? null;
     const equipment = valueOf('equipment');
@@ -357,52 +541,127 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       aliases: curated.slayerTaskAliases ?? null,
     });
 
-    return { ...lookups, weaponOrder, monsters: listOf(monsters?.rows), taskLookups, bosses, failed };
+    // What a task of each category is shown with. Nothing of it is built here: the catalogue
+    // reads a task page, and builds the entry of a category, when that entry is first asked
+    // for. A title that is no gear page is looked for among the task pages; without the
+    // slayer-tasks dataset a task page is found among the gear tables alone.
+    const taskPages = taskPagesOf(data['slayer-tasks']);
+    const slayer = createSlayerCatalogue({
+      monsters: sources.monsters,
+      categories: sources.env.categories,
+      slayerTasks: valueOf('slayer-tasks'),
+      gearTitles: listOf(gear?.value?.order),
+      pages: sources.pages === null ? null : (title) => sources.pages(title) ?? taskPages(title),
+      bosses: [...bosses.values()],
+      aliases: curated.slayerTaskAliases ?? null,
+      env: sources.env,
+    });
+
+    return { ...lookups, weaponOrder, monsters: listOf(monsters?.rows), taskLookups, bosses, slayer, failed };
   }
 
-  // What hangs on the account as well: its setup context and, for every boss, the task
-  // context, the summaries of its variants and its row of the list. The context holds no
-  // prices: nothing here reads them, and a setup is given the prices of its own moment.
-  // → { ctx, bosses: Map<bossKey, { entry, call, summaries, onTaskSummaries }>, rows, failed, list, setups }
-  //   call: the SetupCall of the boss without a variant; its task context is the account's own.
-  //   onTaskSummaries: the summaries with the task switched on, made when a setup first asks.
+  // What hangs on the account as well. Built at once are its setup context and what its Slayer
+  // task is; everything else is made when it is first asked for, and kept: the call and the
+  // summaries of a boss or of a Slayer activity (stageOfBoss, stageOfTask), the rows of the
+  // list (rowsOf), a setup (setup). The context holds no prices: nothing here reads them, and
+  // a setup is given the prices of its own moment.
+  // → { shared, ctx, slayer, task: TaskFacts, kcOf,
+  //     bosses: Map<bossKey, BossStage>, stages: Map<string, TaskStage>, rows, list, setups }
   async function buildAccount({ account, shared }) {
     const { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, weaponOrder, monsters } = shared;
     const ctx = createSetupContext({ account, index, groups, conditionIndex, classIndex, requiredIndex, weaponOrder, staffOrder, sets, prices: null, monsters });
-    const slayer = sectionValue(account, 'slayer');
-    const kcOf = (key) => (shared.bosses.has(key) ? killCount(shared.bosses.get(key), account) : null);
-
-    const bosses = new Map();
-    const rows = [];
-    const failed = [...shared.failed];
-    for (const entry of shared.bosses.values()) {
-      try {
-        const call = { activity: entry.activity, variant: null, taskCtx: bossOnTask(entry, slayer, shared.taskLookups), kcOf, wilderness: false };
-        const summaries = entry.activity ? summariseVariants(ctx, call) : null;
-        rows.push({
-          ...buildReadiness(entry, ctx, call, summaries),
-          key: entry.key,
-          name: entry.name,
-          wikiPage: entry.wikiPage,
-          strategyPage: entry.strategyPage,
-          activityId: `${BOSS_PREFIX}${entry.key}`,
-          hasSetup: entry.activity !== null,
-        });
-        bosses.set(entry.key, { entry, call, summaries, onTaskSummaries: null });
-      } catch (error) {
-        failed.push(failure(entry.key, error));
-      }
-      await yieldImpl();
-    }
-
+    // Reading the task builds its entry of the Slayer catalogue, where that was not asked for yet.
+    await yieldImpl();
     return {
+      shared,
       ctx,
-      bosses,
-      rows: sortReadiness(rows),
-      failed,
+      slayer: sectionValue(account, 'slayer'),
+      // A task whose entry cannot be built costs the task its setups, and the boss list
+      // nothing: here it is read as a task without a tier. slayer() and the setup of the task
+      // meet the same fault themselves, and reject with it.
+      task: taskFacts(account, shared, (error) => console.error('Could not read the Slayer task:', messageOf(error))),
+      kcOf: (key) => (shared.bosses.has(key) ? killCount(shared.bosses.get(key), account) : null),
+      bosses: new Map(),
+      stages: new Map(),
+      rows: null, // the promise of { rows, failed }, once the list was asked for
       list: null, // { mode, view }: the finished list view
       setups: { pricesAt: null, built: new Map() }, // the setups built with the prices of one fetch
     };
+  }
+
+  // The call of an activity for the account of a build, without a variant: the one place a
+  // SetupCall is made. taskCtx: whether the account's own task is a task for the activity. Where
+  // it is (the activity is the task's own, one of its choices, or a boss the task counts for
+  // besides), the setup is told of the task: who gave it and where, and that it must be done
+  // in the Wilderness when Krystilia gave it.
+  function callOf(built, activity, taskCtx) {
+    const forTask = taskCtx.onTask === true;
+    return { activity, variant: null, taskCtx, kcOf: built.kcOf, wilderness: forTask && built.task.wilderness, task: forTask ? built.task.call : null, monster: null };
+  }
+
+  // → BossStage: the call of one boss for the account and the summaries of its variants, made
+  // when its row or its setup first asks, and kept. The row of the list, the setup and the
+  // self check all read this one call, so that a row and the setup behind it cannot disagree.
+  //   { entry, call, summaries, onTaskSummaries, failed: null }
+  //     summaries: null for a boss without a setup. onTaskSummaries: the summaries with the
+  //     task switched on by hand, made when a setup first asks.
+  //   { entry, failed: { key, message } }   the call or the summaries threw
+  //   null                                  the boss table has no such boss, or its row could not be built
+  function stageOfBoss(built, key) {
+    const entry = built.shared.bosses.get(key);
+    if (!entry) return null;
+    if (!built.bosses.has(key)) {
+      let stage;
+      try {
+        const call = callOf(built, entry.activity, bossOnTask(entry, built.slayer, built.shared.taskLookups));
+        stage = { entry, call, summaries: entry.activity ? summariseVariants(built.ctx, call) : null, onTaskSummaries: null, failed: null };
+      } catch (error) {
+        stage = { entry, failed: failure(key, error) };
+      }
+      built.bosses.set(key, stage);
+    }
+    return built.bosses.get(key);
+  }
+
+  // The rows of the boss list for the account of a build: a second build on top of it, which
+  // only the list starts. → { rows: [BossRow], failed: [{ key, message }] }: the rows in the
+  // order of the list, and what is not among them because building it threw.
+  async function buildRows(built) {
+    const rows = [];
+    const failed = [...built.shared.failed];
+    for (const entry of built.shared.bosses.values()) {
+      const stage = stageOfBoss(built, entry.key);
+      if (stage.failed) {
+        failed.push(stage.failed);
+      } else {
+        try {
+          rows.push({
+            ...buildReadiness(entry, built.ctx, stage.call, stage.summaries),
+            key: entry.key,
+            name: entry.name,
+            wikiPage: entry.wikiPage,
+            strategyPage: entry.strategyPage,
+            activityId: bossActivityId(entry.key),
+            hasSetup: entry.activity !== null,
+            onTask: stage.call.taskCtx.onTask,
+          });
+        } catch (error) {
+          failed.push(failure(entry.key, error));
+        }
+      }
+      await yieldImpl();
+    }
+    return { rows: sortReadiness(rows), failed };
+  }
+
+  // Calls that need the rows while they are built wait for that build. One that fails is not
+  // kept: the next call tries again.
+  function rowsOf(built) {
+    built.rows ??= buildRows(built).catch((error) => {
+      built.rows = null;
+      throw error;
+    });
+    return built.rows;
   }
 
   const sharedBuild = latestBuild(buildShared);
@@ -422,16 +681,18 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // → BossListView | null (no such account)
   //   { accountId, mode, bank: { known, at, source }, missing: [datasetName], dataAt: { [datasetName]: ms|null },
   //     rows: [BossRow], errors }
-  // BossRow: the ReadinessResult of the boss with key, name, wikiPage, strategyPage, activityId
-  // and hasSetup. missing and dataAt speak of the datasets the list is built from. errors
-  // counts the rows of the boss table that are not in `rows` because building them threw. The
-  // list judges every boss by the account's own Slayer task and never builds a whole setup.
+  // BossRow: the ReadinessResult of the boss with key, name, wikiPage, strategyPage, activityId,
+  // hasSetup and onTask (whether the account's Slayer task is a task for the boss: true, false
+  // or 'unknown'). missing and dataAt speak of the list datasets. errors counts the rows of the
+  // boss table that are not in `rows` because building them threw. The list judges every boss
+  // by the account's own Slayer task and never builds a whole setup.
   async function bosses(accountId) {
     const account = store.get(accountId);
     if (!account) return null;
 
     const data = await read(LIST_DATASETS);
     const built = await accountFor(account, data);
+    const { rows, failed } = await rowsOf(built);
     const mode = settings.get().setupMode;
     // Kept, so that a view that asks again while nothing changed gets the same object.
     if (built.list?.mode !== mode) {
@@ -444,45 +705,122 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
           bank: { known: ownership.bankKnown, at: ownership.bankAt, source: ownership.bankSource },
           missing: LIST_DATASETS.filter((name) => !data[name]),
           dataAt: Object.fromEntries(LIST_DATASETS.map((name) => [name, fetchedAt(data[name])])),
-          rows: built.rows,
-          errors: built.failed.length,
+          rows,
+          errors: failed.length,
         },
       };
     }
     return built.list.view;
   }
 
-  // → SetupView | null (no such account, or no boss with that activity id)
+  // What an activity id of a Slayer task or of a special monster names, over one build of the
+  // datasets. → { id, kind: 'slayerTask'|'monster', title, activity: Activity|null,
+  //               entry: SlayerEntry|null } | null (the data has no such activity)
+  // A task whose setup cannot be built (the gear tables or the wiki's general page are missing)
+  // is still that task, with activity null; the strategy page of a monster that cannot be built
+  // is no activity. An id is taken as the catalogue writes it and in no other spelling.
+  function subjectOf(shared, activityId) {
+    if (typeof activityId !== 'string') return null;
+    if (activityId === UNKNOWN_ACTIVITY) {
+      const entry = shared.slayer.unknown();
+      return { id: activityId, kind: 'slayerTask', title: entry.activity?.title ?? UNKNOWN_TITLE, activity: entry.activity, entry };
+    }
+    if (activityId.startsWith(SLAYER_PREFIX)) {
+      const entry = shared.slayer.entry(activityId.slice(SLAYER_PREFIX.length));
+      if (entry === null || slayerActivityId(entry.category) !== activityId) return null;
+      return { id: activityId, kind: 'slayerTask', title: entry.category, activity: entry.activity, entry };
+    }
+    const activity = shared.slayer.activity(activityId)?.activity ?? null;
+    return activity === null || activity.id !== activityId ? null : { id: activityId, kind: 'monster', title: activity.title, activity, entry: null };
+  }
+
+  // → TaskStage { call, summaries }: the call of a Slayer or monster activity for the account
+  // and the summaries of its variants, made when a setup first asks, and kept. monster: the
+  // monster page picked for a task. It counts for the activity of a task alone, and only when
+  // it is a monster page of that task; what a task asks of a setup can hang on it, so the
+  // summaries are kept per monster.
+  function stageOfTask(built, subject, monster) {
+    const { activity, entry } = subject;
+    const picked = activity.kind === 'slayerTask' && listOf(entry?.monsterPages).some((page) => page.page === monster) ? monster : null;
+    const key = JSON.stringify([activity.id, picked]);
+    if (!built.stages.has(key)) {
+      const call = { ...callOf(built, activity, taskCtxOf(built.task, activity)), monster: picked };
+      built.stages.set(key, { call, summaries: summariseVariants(built.ctx, call) });
+    }
+    return built.stages.get(key);
+  }
+
+  // What setup() and selfCheck() build an activity from, for the account of a build.
+  // → { id, kind, title, activity: Activity|null, call, summaries, switched, canSwitch } | null
+  //   null: the data has no activity of that id. activity null: there is one, and no setup
+  //   for it; call and summaries are then null too.
+  //   switched: the task was switched on by hand (a boss alone). canSwitch: the activity is a
+  //   boss that can be a Slayer task.
+  // Throws for a boss whose row of the table, call or summaries could not be built, with the
+  // line the log has; whatever else throws here is the fault itself.
+  function stageOf(built, activityId, { onTask = false, monster = null } = {}) {
+    const key = bossKeyOf(activityId);
+    if (key === null) {
+      const subject = subjectOf(built.shared, activityId);
+      if (subject === null) return null;
+      const { id, kind, title, activity } = subject;
+      const stage = activity === null ? { call: null, summaries: null } : stageOfTask(built, subject, monster);
+      return { id, kind, title, activity, ...stage, switched: false, canSwitch: false };
+    }
+
+    // A boss whose row could not be built is not "no such boss".
+    const broken = built.shared.failed.find((entry) => entry.key === key);
+    if (broken) throw new Error(failureLine(broken));
+    const boss = stageOfBoss(built, key);
+    if (!boss) return null;
+    if (boss.failed) throw new Error(failureLine(boss.failed));
+
+    const { entry, call } = boss;
+    const subject = { id: bossActivityId(entry.key), kind: 'boss', title: entry.name, activity: entry.activity, canSwitch: canBeTask(entry) };
+    if (!entry.activity) return { ...subject, call: null, summaries: null, switched: false };
+    // The account's own task says more than the switch does (it may be matched through a
+    // Slayer category), so the switch only counts while the account is not on such a task.
+    const switched = onTask === true && call.taskCtx.onTask !== true;
+    if (!switched) return { ...subject, call, summaries: boss.summaries, switched };
+    const task = { ...call, taskCtx: { onTask: true, taskName: entry.name, category: null } };
+    // On a task other items are picked, so the summaries of the list are not those of this
+    // setup: the strip and the reason of the variant are worked out for the task as well.
+    boss.onTaskSummaries ??= summariseVariants(built.ctx, task);
+    return { ...subject, call: task, summaries: boss.onTaskSummaries, switched };
+  }
+
+  // → SetupView | null (no such account, or no activity with that id)
   //   { accountId, activity: { id, kind, title, pages: [{ title, role, revid, checkedAt, stale }] }, mode,
   //     variants: [VariantSummary], chosen: { variantId, by: 'default'|'user'|'asked' } | null,
   //     result: SetupResult|null, extras: [InventoryResult & { from }], taskSwitch: boolean,
   //     unusable: [itemId], missing: [datasetName] }
+  // activityId: `boss:<key>`, `slayer:<category>`, `slayer:unknown` or `monster:<slug>`.
+  // activity.kind is 'boss', 'slayerTask' or 'monster'.
   // extras: the inventories of the wiki page that are shown below those of the variant, from
   //   otherInventories(). taskSwitch: whether the switch "I am on a Slayer task for this boss"
-  //   changes anything: the boss can be a Slayer task and the variant lists a task-only item.
+  //   changes anything: the activity is a boss that can be a Slayer task and the variant lists a
+  //   task-only item.
   // The variant is the one asked for when the activity has it, else the one the account chose,
-  // else the default. onTask true is the switch "I am on a Slayer task for this boss". A boss
-  // without a setup (the wiki has no gear table for it, or the data is missing) has result null.
-  // A setup that cannot be built rejects the call; nothing of it is kept.
-  async function setup(accountId, { activityId, variantId = null, onTask = false } = {}) {
+  // else the default. onTask true is the switch "I am on a Slayer task for this boss"; it counts
+  // for a boss alone. The task context of a Slayer or monster activity is the account's own:
+  // on task when its current task is a task for the activity. monster: the monster page picked
+  // in the Slayer view; it counts for a task's own activity, when it is a monster of the task.
+  // An activity without a setup (the wiki has no gear table for it, or the data is missing)
+  // has result null. A setup that cannot be built rejects the call; nothing of it is kept.
+  async function setup(accountId, { activityId, variantId = null, onTask = false, monster = null } = {}) {
     const account = store.get(accountId);
     if (!account) return null;
 
     const data = await read(SETUP_DATASETS);
     const built = await accountFor(account, data);
-    const key = bossKeyOf(activityId);
-    // A boss whose row could not be built is not "no such boss".
-    const failed = built.failed.find((entry) => entry.key === key);
-    if (failed) throw new Error(failureLine(failed));
-    const boss = built.bosses.get(key);
-    if (!boss) return null;
+    const stage = stageOf(built, activityId, { onTask, monster });
+    if (!stage) return null;
 
-    const { entry, call } = boss;
-    const { activity } = entry;
+    const { activity, call, summaries, switched } = stage;
     const mode = settings.get().setupMode;
     const view = {
       accountId: account.id,
-      activity: { id: `${BOSS_PREFIX}${entry.key}`, kind: 'boss', title: entry.name, pages: [] },
+      activity: { id: stage.id, kind: stage.kind, title: stage.title, pages: [] },
       mode,
       variants: [],
       chosen: null,
@@ -493,15 +831,6 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       missing: SETUP_DATASETS.filter((name) => !data[name]),
     };
     if (!activity) return view;
-
-    // The account's own task says more than the switch does (it may be matched through a
-    // Slayer category), so the switch only counts while the account is not on such a task.
-    const switched = onTask === true && call.taskCtx.onTask !== true;
-    const task = switched ? { ...call, taskCtx: { onTask: true, taskName: entry.name, category: null } } : call;
-    // On a task other items are picked, so the summaries of the list are not those of this
-    // setup: the strip and the reason of the variant are worked out for the task as well.
-    if (switched) boss.onTaskSummaries ??= summariseVariants(built.ctx, task);
-    const summaries = switched ? boss.onTaskSummaries : boss.summaries;
 
     const shown = defaultVariantId(activity, summaries, account);
     const variant = activity.variants.find((candidate) => candidate.id === variantId)
@@ -517,6 +846,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       return kept.get(id);
     };
     const ctx = { ...built.ctx, prices: prices?.value ?? null };
+    // What a setup of the activity hangs on besides its variant and the mode.
+    const asked = [activity.id, switched, call.monster];
 
     return {
       ...view,
@@ -528,29 +859,127 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       },
       variants: summaries,
       chosen: { variantId: variant.id, by },
-      result: once(JSON.stringify([entry.key, variant.id, mode, switched]), () => buildSetup(ctx, { ...task, variant, summaries }, mode)),
+      result: once(JSON.stringify(['setup', ...asked, mode, variant.id]), () => buildSetup(ctx, { ...call, variant, summaries }, mode)),
       // The inventories of the page that are not the variant's own. A variant that has an
       // inventory gets those that belong to no variant, which are the same for all of them.
-      extras: once(JSON.stringify([entry.key, mode, variant.inventories.length > 0 ? null : variant.id]), () => otherInventories(ctx, { ...task, variant }, mode)),
-      taskSwitch: canBeTask(entry) && listsTaskOnly(built.ctx, variant),
+      extras: once(JSON.stringify(['extras', ...asked, mode, variant.inventories.length > 0 ? null : variant.id]), () => otherInventories(ctx, { ...call, variant }, mode)),
+      taskSwitch: stage.canSwitch && listsTaskOnly(built.ctx, variant),
     };
   }
 
-  // Stores the variant the user opened as the account's choice for the activity.
-  // → true when the activity has the variant and the choice is stored, else false.
+  // Stores the variant the user opened as the account's choice for the activity, of whatever
+  // kind it is. → true when the activity has the variant and the choice is stored, else false.
   async function chooseVariant(accountId, activityId, variantId) {
     if (!store.get(accountId)) return false;
     const shared = await sharedFor(await read(LIST_DATASETS));
-    const activity = shared.bosses.get(bossKeyOf(activityId))?.activity;
+    const key = bossKeyOf(activityId);
+    const activity = key === null ? subjectOf(shared, activityId)?.activity : shared.bosses.get(key)?.activity;
     if (!activity?.variants.some((variant) => variant.id === variantId)) return false;
 
     // Read after the wait, so a choice that was stored meanwhile is built on, not lost.
     const choices = store.get(accountId)?.manual?.variantChoice ?? {};
-    if (Object.hasOwn(choices, activity.id) && choices[activity.id] === variantId) return true;
+    if (own(choices, activity.id) === variantId) return true;
     const stored = await store.setManual(accountId, { variantChoice: { ...choices, [activity.id]: variantId } });
     // The store refuses a map that has grown too long as a whole.
-    const kept = stored?.manual?.variantChoice;
-    return kept !== undefined && kept !== null && Object.hasOwn(kept, activity.id) && kept[activity.id] === variantId;
+    return own(stored?.manual?.variantChoice, activity.id) === variantId;
+  }
+
+  // Stores which setup of its current task the account wants to see: the task's own
+  // ('generic'), or one of the bosses and special monsters the task offers (an activity id).
+  // → true when the account has a task, the choice is one slayer() offers for it and it is
+  // stored, under the key of the task; else false. A choice the task does not offer is never
+  // stored: the id comes from the page.
+  async function chooseSlayerSetup(accountId, choice) {
+    if (!store.get(accountId)) return false;
+    const shared = await sharedFor(await read(LIST_DATASETS));
+    // Read after the wait: the task is the one the account has now.
+    const account = store.get(accountId);
+    if (!account) return false;
+    // A task whose entry cannot be built offers nothing.
+    const task = taskFacts(account, shared, () => {});
+    if (task.key === null || !task.choices.some((offered) => offered.id === choice)) return false;
+
+    const choices = account.manual?.slayerVariant ?? {};
+    if (own(choices, task.key) === choice) return true;
+    const stored = await store.setManual(accountId, { slayerVariant: { ...choices, [task.key]: choice } });
+    return own(stored?.manual?.slayerVariant, task.key) === choice;
+  }
+
+  // The names of tasks without data that were logged, so that each is said once in a session.
+  const loggedNames = new Set();
+
+  // A task name that is no boss task, no alias and no category: logged with its name, so that
+  // the alias table can be extended.
+  function logUnknown(task) {
+    if (loggedNames.has(task.key) || loggedNames.size >= MAX_LOGGED_NAMES) return;
+    loggedNames.add(task.key);
+    console.warn('Slayer task without data:', task.name);
+  }
+
+  // → SlayerView | null (no such account)
+  //   { accountId,
+  //     state: 'noSection' | 'noTask' | 'bossUnnamed' | 'task',
+  //     source, at,               of the Slayer section; null without one
+  //     points, streak,           whole numbers, null when not known
+  //     unlocks: [string]|null,   the unlocks the account has, in name order; null when not known
+  //     task: null | { name, amount, initialAmount, master, location,
+  //                    tier: 'T1'|'T2'|'T3'|'T4'|'boss'|null,
+  //                    category, wikiPage,
+  //                    activityId,     the task's own activity; null without a tier
+  //                    choices: [{ id: 'generic'|activityId, activityId, label, kind: 'task'|'boss'|'monster' }],
+  //                    shown,          the activity to show: the stored choice where the task offers it, else activityId
+  //                    monsters: [{ page, combatLevels, slayerLevel, attributes }],
+  //                    canLag },       the task was not read from the exporter, so it can be minutes old
+  //     missing: [datasetName] }  the list datasets that have no copy
+  // task is null without a section and without a task. A boss task whose boss is not named
+  // ('bossUnnamed') and a task that is no boss task while the monster data is missing are the
+  // task as the account holds it, with tier, category, wikiPage, activityId and shown null:
+  // what it is a task for is not known, and no setup is shown for it. A name that matches
+  // nothing is tier T4, with the setup of an unknown task.
+  // The view is put together on every call from the account as it is: what is left of the
+  // task, the points and the streak change with every kill. It builds no row of the boss list
+  // and no setup.
+  async function slayer(accountId) {
+    const account = store.get(accountId);
+    if (!account) return null;
+
+    const data = await read(LIST_DATASETS);
+    const shared = await sharedFor(data);
+    const view = { accountId: account.id, state: 'noSection', source: null, at: null, points: null, streak: null, unlocks: null, task: null };
+    const missing = LIST_DATASETS.filter((name) => !data[name]);
+    const value = sectionValue(account, 'slayer');
+    const task = taskFacts(account, shared);
+    const { state } = task;
+    if (state.state === 'noSection') return { ...view, missing };
+
+    const section = account.sections.slayer;
+    const unlocks = isObject(value.unlocks) ? Object.keys(value.unlocks).filter((name) => value.unlocks[name] === true).sort() : null;
+    const synced = { ...view, state: 'noTask', source: section.source ?? null, at: section.at ?? null, points: state.points, streak: state.streak, unlocks };
+    if (state.state !== 'task') return { ...synced, missing };
+
+    if (task.resolved.kind === 'unknown') logUnknown(state);
+    const stored = task.key === null ? undefined : own(account.manual?.slayerVariant, task.key);
+    return {
+      ...synced,
+      state: state.bossUnnamed ? 'bossUnnamed' : 'task',
+      task: {
+        name: state.name,
+        amount: state.amount,
+        initialAmount: state.initialAmount,
+        master: state.master,
+        location: state.location,
+        tier: task.tier,
+        category: task.category,
+        wikiPage: task.wikiPage,
+        activityId: task.activityId,
+        choices: task.choices,
+        // A stored choice the task does not offer is passed over, and left where it is.
+        shown: task.choices.find((choice) => choice.id === stored)?.activityId ?? task.activityId,
+        monsters: task.monsters,
+        canLag: section.source !== 'exporter',
+      },
+      missing,
+    };
   }
 
   // Builds what hangs on the datasets alone, so that the first list does not have to. Never
@@ -563,12 +992,17 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     }
   }
 
-  // Builds the list and then every setup of every boss in both modes, with the account's own
-  // Slayer task, and checks each against the rules a setup must keep. → [string]: one line per
-  // broken rule ("<activity id> <variant id> <mode>: …"), one per boss whose row could not be
-  // built and one per setup whose build threw; [] when all of it is sound. A line is for a
-  // log or a test run, never for the user.
-  async function selfCheck(accountId) {
+  // Builds every setup of an account in both modes and checks each against the rules a setup
+  // must keep: first the list and the setups of every boss, then those of the account's current
+  // Slayer task (its own activity and every choice it offers, the bosses among them). Each is
+  // built from the call setup() makes for it, so a boss or a monster the task counts for is
+  // checked on that task. scope 'task' checks the current task alone: no row of the list is
+  // built, and no boss the task does not offer.
+  // → [string]: one line per broken rule ("<activity id> <variant id> <mode>: …"), one per boss
+  // whose row could not be built, one per activity of the task whose setups could not be built
+  // and one per setup whose build threw; [] when all of it is sound. A line is for a log or a
+  // test run, never for the user.
+  async function selfCheck(accountId, { scope = 'all' } = {}) {
     const account = store.get(accountId);
     // Not an empty list: that would say the account's setups are sound.
     if (!account) return ['the account is not in the store'];
@@ -576,7 +1010,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     const data = await read(SETUP_DATASETS);
     const built = await accountFor(account, data);
     const ctx = { ...built.ctx, prices: data.prices?.value ?? null };
-    const lines = built.failed.map(failureLine);
+    const lines = [];
+    const checked = new Set(); // the ids of the activities whose setups were checked
 
     // Each setup on its own, so one that throws does not hide the others.
     function check(where, build, problemsOf) {
@@ -590,9 +1025,9 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       }
     }
 
-    for (const { entry, call, summaries } of built.bosses.values()) {
-      const { activity } = entry;
-      if (!activity) continue;
+    // Every variant of one activity in both modes, and what setup() hands out besides.
+    async function checkActivity({ activity, call, summaries }) {
+      checked.add(activity.id);
       for (const variant of activity.variants) {
         const forVariant = { ...call, variant, summaries };
         for (const mode of SETUP_MODES) {
@@ -600,7 +1035,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
         }
         await yieldImpl();
       }
-      // What setup() hands out besides: the inventories of the pages that fit no gear table.
+      // The inventories of the pages that fit no gear table.
       const forNone = { ...call, variant: null };
       for (const mode of SETUP_MODES) {
         check(
@@ -616,8 +1051,34 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       }
       await yieldImpl();
     }
+
+    if (scope !== 'task') {
+      lines.push(...(await rowsOf(built)).failed.map(failureLine));
+      for (const entry of built.shared.bosses.values()) {
+        const stage = stageOfBoss(built, entry.key);
+        // A boss whose call or summaries threw is among the lines above.
+        if (!stage.failed && entry.activity) await checkActivity({ activity: entry.activity, call: stage.call, summaries: stage.summaries });
+      }
+    }
+
+    // The current task: its own activity, then what it offers. An activity the pass over the
+    // bosses has checked was checked with this very call.
+    const { task } = built;
+    const offered = task.activityId === null ? [] : [task.activityId, ...task.choices.map((choice) => choice.activityId)];
+    for (const activityId of new Set(offered)) {
+      if (checked.has(activityId)) continue;
+      let stage = null;
+      try {
+        stage = stageOf(built, activityId);
+      } catch (error) {
+        // For a boss the message is the line of its row, which the pass over the bosses has said.
+        const line = bossKeyOf(activityId) === null ? `${activityId}: the setups could not be built: ${messageOf(error)}` : messageOf(error);
+        if (!lines.includes(line)) lines.push(line);
+      }
+      if (stage?.activity) await checkActivity(stage);
+    }
     return lines;
   }
 
-  return { bank, bosses, setup, chooseVariant, warm, selfCheck };
+  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup };
 }

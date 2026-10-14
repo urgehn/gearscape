@@ -26,6 +26,8 @@ export const CHANNELS = Object.freeze({
   bossesList: 'gs:bosses:list',
   setupGet: 'gs:setup:get',
   setupChoose: 'gs:setup:choose',
+  slayerGet: 'gs:slayer:get',
+  slayerChoose: 'gs:slayer:choose',
   settingsGet: 'gs:settings:get',
   settingsSet: 'gs:settings:set',
   openExternal: 'gs:openExternal',
@@ -86,13 +88,23 @@ function check(ok, channel, expected) {
   if (!ok) throw new TypeError(`${channel}: expected ${expected}`);
 }
 
-// A setup is asked for by the id of its activity (`boss:` and the key of a row of the boss
-// table) and the id of one of its variants (a wiki page title with the place of the table on
-// it). Both come from the page, so both have a form and a length they must keep.
-const ACTIVITY_ID = /^boss:[a-z0-9-]{1,80}$/;
+// A setup is asked for by the id of its activity and the id of one of its variants (a wiki
+// page title with the place of the table on it). An activity is a boss (`boss:` and the key of
+// a row of the boss table), a Slayer task (`slayer:` and the wiki's category in lower case, or
+// `slayer:unknown`) or the strategy page of a special monster (`monster:` and a key made like a
+// boss's). For a Slayer task the monster picked from its list can be sent along, by the title
+// of its wiki page. All of them come from the page, so each has a form and a length it must
+// keep; whether the data has such an activity, variant or monster is for the engines to say.
+const ACTIVITY_ID = /^(?:boss|monster):[a-z0-9-]{1,80}$|^slayer:[a-z0-9 ]{1,80}$/;
 const MAX_VARIANT_ID = 200;
+const MAX_MONSTER = 120;
 const isActivityId = (value) => isString(value) && ACTIVITY_ID.test(value);
 const isVariantId = (value) => isString(value) && value.length >= 1 && value.length <= MAX_VARIANT_ID;
+const isMonster = (value) => isString(value) && value.length >= 1 && value.length <= MAX_MONSTER;
+// Which setup of a Slayer task is shown: the task's own, or the activity of one of the bosses
+// and special monsters it offers.
+const OWN_SETUP = 'generic';
+const isSlayerChoice = (value) => value === OWN_SETUP || isActivityId(value);
 
 // A call that stores something for an account names the account its view was drawn for. A view
 // can outlive its account: RuneLite logs another one in while a setup is on screen. Such a
@@ -172,12 +184,13 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
     [CHANNELS.setupGet](asked) {
       const channel = CHANNELS.setupGet;
       check(isPlainObject(asked), channel, 'an object');
-      const { activityId, variantId, onTask } = asked;
-      check(isActivityId(activityId), channel, 'the id of a boss activity');
+      const { activityId, variantId, onTask, monster } = asked;
+      check(isActivityId(activityId), channel, 'the id of an activity');
       check(variantId === null || isVariantId(variantId), channel, 'a variant id or null');
       check(typeof onTask === 'boolean', channel, 'onTask as true or false');
+      check(monster === null || isMonster(monster), channel, 'the page of a monster or null');
       const id = activeId();
-      return id === null ? null : engines.setup(id, { activityId, variantId, onTask });
+      return id === null ? null : engines.setup(id, { activityId, variantId, onTask, monster });
     },
 
     [CHANNELS.setupChoose](asked) {
@@ -185,9 +198,23 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       check(isPlainObject(asked), channel, 'an object');
       const { accountId, activityId, variantId } = asked;
       check(isAccountId(accountId), channel, 'an account id');
-      check(isActivityId(activityId), channel, 'the id of a boss activity');
+      check(isActivityId(activityId), channel, 'the id of an activity');
       check(isVariantId(variantId), channel, 'a variant id');
       return accountId === activeId() ? engines.chooseVariant(accountId, activityId, variantId) : false;
+    },
+
+    [CHANNELS.slayerGet]() {
+      const id = activeId();
+      return id === null ? null : engines.slayer(id);
+    },
+
+    [CHANNELS.slayerChoose](asked) {
+      const channel = CHANNELS.slayerChoose;
+      check(isPlainObject(asked), channel, 'an object');
+      const { accountId, choice } = asked;
+      check(isAccountId(accountId), channel, 'an account id');
+      check(isSlayerChoice(choice), channel, `"${OWN_SETUP}" or the id of an activity`);
+      return accountId === activeId() ? engines.chooseSlayerSetup(accountId, choice) : false;
     },
 
     [CHANNELS.settingsGet]: () => settings.get(),

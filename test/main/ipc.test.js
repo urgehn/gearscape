@@ -80,6 +80,8 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     bosses: vi.fn(async (id) => ({ accountId: id, rows: [] })),
     setup: vi.fn(async (id, asked) => ({ accountId: id, asked })),
     chooseVariant: vi.fn(async (_id, _activityId, variantId) => variantId !== 'Vorkath/Strategies#gone'),
+    slayer: vi.fn(async (id) => ({ accountId: id, state: 'noTask' })),
+    chooseSlayerSetup: vi.fn(async (_id, choice) => choice !== 'boss:zulrah'),
   };
   let current = { ...SETTINGS };
   const settings = {
@@ -111,7 +113,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
 }
 
 describe('channel names', () => {
-  it('are the ones the contract gives', () => {
+  it('ipc: the channel names', () => {
     expect(CHANNELS).toEqual({
       accountsList: 'gs:accounts:list',
       accountsState: 'gs:accounts:state',
@@ -126,11 +128,13 @@ describe('channel names', () => {
       bossesList: 'gs:bosses:list',
       setupGet: 'gs:setup:get',
       setupChoose: 'gs:setup:choose',
+      slayerGet: 'gs:slayer:get',
+      slayerChoose: 'gs:slayer:choose',
       settingsGet: 'gs:settings:get',
       settingsSet: 'gs:settings:set',
       openExternal: 'gs:openExternal',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(16);
+    expect(Object.keys(CHANNELS)).toHaveLength(18);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -199,7 +203,7 @@ describe('isAllowedExternal', () => {
 });
 
 describe('registerIpc', () => {
-  it('registers exactly one handler per channel and nothing else', () => {
+  it('ipc: exactly one handler per channel', () => {
     const { ipcMain, handlers } = setup();
 
     expect(ipcMain.handle).toHaveBeenCalledTimes(Object.keys(CHANNELS).length);
@@ -429,6 +433,54 @@ describe('the account a stored choice belongs to', () => {
     expect(engines.chooseVariant.mock.calls).toEqual([[longest, VORKATH, MELEE]]);
   });
 
+  it('ipc: slayer:choose refuses another account and a malformed choice, and answers false without an active account', async () => {
+    const { call, engines, store } = setup();
+    const nobody = setup({ activeId: null });
+
+    // The view was drawn for an account that is no longer the active one: nothing is stored.
+    expect(await call(CHANNELS.slayerChoose, { accountId: OTHER, choice: VORKATH })).toBe(false);
+    expect(await nobody.call(CHANNELS.slayerChoose, { accountId: ID, choice: VORKATH })).toBe(false);
+    expect(engines.chooseSlayerSetup).not.toHaveBeenCalled();
+    expect(nobody.engines.chooseSlayerSetup).not.toHaveBeenCalled();
+    expect(store.get).not.toHaveBeenCalled();
+
+    // For the account on screen the choice goes to the engines, which say whether the task offers it.
+    expect(await call(CHANNELS.slayerChoose, { accountId: ID, choice: VORKATH, stray: 'left behind' })).toBe(true);
+    expect(await call(CHANNELS.slayerChoose, { accountId: ID, choice: 'generic' })).toBe(true);
+    expect(await call(CHANNELS.slayerChoose, { accountId: ID, choice: 'monster:basilisk-knight' })).toBe(true);
+    expect(await call(CHANNELS.slayerChoose, { accountId: ID, choice: 'boss:zulrah' })).toBe(false);
+    expect(engines.chooseSlayerSetup.mock.calls).toEqual([[ID, VORKATH], [ID, 'generic'], [ID, 'monster:basilisk-knight'], [ID, 'boss:zulrah']]);
+
+    const malformed = [
+      undefined,
+      null,
+      VORKATH,
+      [ID, VORKATH],
+      { accountId: ID },
+      { accountId: ID, choice: null },
+      { accountId: ID, choice: '' },
+      { accountId: ID, choice: 'Generic' },
+      { accountId: ID, choice: 'vorkath' },
+      { accountId: ID, choice: 'boss:Vorkath' },
+      { accountId: ID, choice: 'quest:vorkath' },
+      { accountId: ID, choice: `boss:${'a'.repeat(81)}` },
+      { accountId: ID, choice: 7 },
+      { accountId: ID, choice: { id: VORKATH } },
+      // The choice alone names no account.
+      { choice: VORKATH },
+      { accountId: '', choice: VORKATH },
+      { accountId: 'a'.repeat(201), choice: VORKATH },
+    ];
+    engines.chooseSlayerSetup.mockClear();
+    for (const argument of malformed) {
+      await expect(call(CHANNELS.slayerChoose, argument), JSON.stringify(argument)).rejects.toThrow(TypeError);
+      await expect(call(CHANNELS.slayerChoose, argument), JSON.stringify(argument)).rejects.toThrow(CHANNELS.slayerChoose);
+      // Refused before the active account is looked at.
+      await expect(nobody.call(CHANNELS.slayerChoose, argument), JSON.stringify(argument)).rejects.toThrow(TypeError);
+    }
+    expect(engines.chooseSlayerSetup).not.toHaveBeenCalled();
+  });
+
   it.each(NO_ACCOUNT_IDS)('ipc: setManual and setup:choose reject an argument without an account id: %s', async (_what, accountId) => {
     const { call, store, engines } = setup();
     const manual = { accountId, patch: { unusable: [4151] } };
@@ -503,43 +555,106 @@ describe('bosses and setups', () => {
     expect(nobody.engines.bosses).not.toHaveBeenCalled();
   });
 
+  it('ipc: slayer:get gives the view of the active account and null without one', async () => {
+    const { call, engines } = setup();
+    const nobody = setup({ activeId: null });
+
+    expect(await call(CHANNELS.slayerGet, 'stray')).toEqual({ accountId: ID, state: 'noTask' });
+    expect(engines.slayer.mock.calls).toEqual([[ID]]);
+    expect(await nobody.call(CHANNELS.slayerGet)).toBeNull();
+    expect(nobody.engines.slayer).not.toHaveBeenCalled();
+  });
+
   it('setup:get passes its argument on', async () => {
     const { call, engines } = setup();
 
-    expect(await call(CHANNELS.setupGet, { activityId: VORKATH, variantId: null, onTask: false })).toEqual({
+    expect(await call(CHANNELS.setupGet, { activityId: VORKATH, variantId: null, onTask: false, monster: null })).toEqual({
       accountId: ID,
-      asked: { activityId: VORKATH, variantId: null, onTask: false },
+      asked: { activityId: VORKATH, variantId: null, onTask: false, monster: null },
     });
-    await call(CHANNELS.setupGet, { activityId: VORKATH, variantId: MELEE, onTask: true, stray: 'left behind' });
+    await call(CHANNELS.setupGet, { activityId: VORKATH, variantId: MELEE, onTask: true, monster: null, stray: 'left behind' });
 
-    // Only the three fields the engines take, whatever else the page sent along.
+    // Only the four fields the engines take, whatever else the page sent along.
     expect(engines.setup.mock.calls).toEqual([
-      [ID, { activityId: VORKATH, variantId: null, onTask: false }],
-      [ID, { activityId: VORKATH, variantId: MELEE, onTask: true }],
+      [ID, { activityId: VORKATH, variantId: null, onTask: false, monster: null }],
+      [ID, { activityId: VORKATH, variantId: MELEE, onTask: true, monster: null }],
     ]);
   });
 
   it('setup:get is null while there is no active account', async () => {
     const { call, engines } = setup({ activeId: null });
 
-    expect(await call(CHANNELS.setupGet, { activityId: VORKATH, variantId: null, onTask: false })).toBeNull();
+    expect(await call(CHANNELS.setupGet, { activityId: VORKATH, variantId: null, onTask: false, monster: null })).toBeNull();
+    expect(engines.setup).not.toHaveBeenCalled();
+  });
+
+  it('ipc: setup:get takes the three kinds of activity id and refuses any other', async () => {
+    const { call, engines } = setup();
+    const asking = (activityId) => ({ activityId, variantId: null, onTask: false, monster: null });
+    // A boss, a Slayer category in lower case, the task without data, a special monster.
+    const taken = [
+      VORKATH, 'slayer:blue dragons', 'slayer:unknown', 'slayer:tzhaar', 'monster:basilisk-knight',
+      `boss:${'a'.repeat(80)}`, `monster:${'a'.repeat(80)}`, `slayer:${'a'.repeat(80)}`,
+    ];
+    const refused = [
+      'slayer:Blue Dragons', 'quest:x', `slayer:${'a'.repeat(81)}`, `monster:${'a'.repeat(81)}`, 'monster:a b', 'boss:a b',
+      'slayer:blue-dragons', 'slayer:', 'monster:', 'slayer:blue dragons\n', ' slayer:trolls', 'generic', 'Slayer:trolls', "monster:k'ril",
+    ];
+
+    for (const activityId of taken) await call(CHANNELS.setupGet, asking(activityId));
+    expect(engines.setup.mock.calls.map(([, asked]) => asked.activityId)).toEqual(taken);
+
+    engines.setup.mockClear();
+    for (const activityId of refused) {
+      await expect(call(CHANNELS.setupGet, asking(activityId)), activityId).rejects.toThrow(TypeError);
+      await expect(call(CHANNELS.setupGet, asking(activityId)), activityId).rejects.toThrow(CHANNELS.setupGet);
+      // A stored choice names an activity by the same form.
+      await expect(call(CHANNELS.setupChoose, { accountId: ID, activityId, variantId: MELEE }), activityId).rejects.toThrow(TypeError);
+    }
+    expect(engines.setup).not.toHaveBeenCalled();
+    expect(engines.chooseVariant).not.toHaveBeenCalled();
+
+    // setup:choose takes the same three kinds.
+    for (const activityId of taken) await call(CHANNELS.setupChoose, { accountId: ID, activityId, variantId: MELEE });
+    expect(engines.chooseVariant.mock.calls).toEqual(taken.map((activityId) => [ID, activityId, MELEE]));
+  });
+
+  it('ipc: setup:get passes a monster on and refuses one that is no text or longer than 120 characters', async () => {
+    const { call, engines } = setup();
+    const asking = (monster) => ({ activityId: 'slayer:lizards', variantId: null, onTask: false, monster });
+    const longest = 'm'.repeat(120);
+
+    await call(CHANNELS.setupGet, asking('Desert Lizard'));
+    await call(CHANNELS.setupGet, asking(longest));
+    await call(CHANNELS.setupGet, asking(null));
+    // A page title is passed on as it is: whether it is a monster of the task is for the engines to say.
+    await call(CHANNELS.setupGet, asking('<b>Vorkath</b>'));
+    expect(engines.setup.mock.calls.map(([, asked]) => asked.monster)).toEqual(['Desert Lizard', longest, null, '<b>Vorkath</b>']);
+
+    engines.setup.mockClear();
+    for (const monster of ['', 'm'.repeat(121), 7, true, ['Desert Lizard'], { page: 'Desert Lizard' }, undefined]) {
+      await expect(call(CHANNELS.setupGet, asking(monster)), String(monster)).rejects.toThrow(TypeError);
+      await expect(call(CHANNELS.setupGet, asking(monster)), String(monster)).rejects.toThrow(CHANNELS.setupGet);
+    }
+    // Left out, as stage 2a sent the argument, is refused as well.
+    await expect(call(CHANNELS.setupGet, { activityId: VORKATH, variantId: null, onTask: false })).rejects.toThrow(TypeError);
     expect(engines.setup).not.toHaveBeenCalled();
   });
 
   it.each([
     ['no argument', undefined],
-    ['an argument that is no plain object', [VORKATH, null, false]],
-    ['an activity id that is no text', { activityId: 7, variantId: null, onTask: false }],
-    ['an activity id of another kind', { activityId: 'slayer:vorkath', variantId: null, onTask: false }],
-    ['an activity id with other characters', { activityId: 'boss:Vorkath', variantId: null, onTask: false }],
-    ['an activity id without a key', { activityId: 'boss:', variantId: null, onTask: false }],
-    ['an activity id that is too long', { activityId: `boss:${'a'.repeat(81)}`, variantId: null, onTask: false }],
-    ['a variant id that is a number', { activityId: VORKATH, variantId: 1, onTask: false }],
-    ['a variant id that is left out', { activityId: VORKATH, onTask: false }],
-    ['an empty variant id', { activityId: VORKATH, variantId: '', onTask: false }],
-    ['a variant id that is too long', { activityId: VORKATH, variantId: 'v'.repeat(201), onTask: false }],
-    ['an onTask that is a text', { activityId: VORKATH, variantId: null, onTask: 'true' }],
-    ['an onTask that is left out', { activityId: VORKATH, variantId: null }],
+    ['an argument that is no plain object', [VORKATH, null, false, null]],
+    ['an activity id that is no text', { activityId: 7, variantId: null, onTask: false, monster: null }],
+    ['an activity id of another kind', { activityId: 'quest:vorkath', variantId: null, onTask: false, monster: null }],
+    ['an activity id with other characters', { activityId: 'boss:Vorkath', variantId: null, onTask: false, monster: null }],
+    ['an activity id without a key', { activityId: 'boss:', variantId: null, onTask: false, monster: null }],
+    ['an activity id that is too long', { activityId: `boss:${'a'.repeat(81)}`, variantId: null, onTask: false, monster: null }],
+    ['a variant id that is a number', { activityId: VORKATH, variantId: 1, onTask: false, monster: null }],
+    ['a variant id that is left out', { activityId: VORKATH, onTask: false, monster: null }],
+    ['an empty variant id', { activityId: VORKATH, variantId: '', onTask: false, monster: null }],
+    ['a variant id that is too long', { activityId: VORKATH, variantId: 'v'.repeat(201), onTask: false, monster: null }],
+    ['an onTask that is a text', { activityId: VORKATH, variantId: null, onTask: 'true', monster: null }],
+    ['an onTask that is left out', { activityId: VORKATH, variantId: null, monster: null }],
   ])('setup:get rejects a bad activity id, a variant id that is not a string or null, and an onTask that is not a boolean: %s', async (_what, argument) => {
     const { call, engines } = setup();
 
@@ -550,7 +665,7 @@ describe('bosses and setups', () => {
 
   it('setup:get takes the longest ids the contract allows', async () => {
     const { call, engines } = setup();
-    const longest = { activityId: `boss:${'a'.repeat(80)}`, variantId: 'v'.repeat(200), onTask: true };
+    const longest = { activityId: `boss:${'a'.repeat(80)}`, variantId: 'v'.repeat(200), onTask: true, monster: 'm'.repeat(120) };
 
     await call(CHANNELS.setupGet, longest);
 

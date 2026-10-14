@@ -1109,8 +1109,8 @@ How the rows are used:
 
 - **No task** (`task` is null, or the amount left is 0): the Slayer view shows points, streak and "No current task".
 - **Slayer section missing:** "Slayer data not synced", with the hint that the task appears after RuneLite has written its config or the exporter is installed.
-- **T4:** as in §11.3. The raw name is logged so the alias table can be extended.
-- **"Boss" without a boss name** (an exporter file read before the game tables were available): the view shows "Boss task; the boss is not known yet" and no setup.
+- **T4:** as in §11.3. The raw name is logged, once per session, so the alias table can be extended. The setup shown for the task is built on task: the account is on that task, whatever it is called, so an item that works on a Slayer task alone is included, and `ON_TASK` names the task by its raw name. Asked for by an account that is on another task, the same setup is that of no task and carries no `SLAYER_UNKNOWN_TASK`.
+- **"Boss" without a boss name** (an exporter file read before the game tables were available): the view shows "Boss task; the boss is not known yet" and no setup. What is known of the task (the amount left, the master) is shown; it has no tier and no activity, and for every boss the task context is `'unknown'` (§11.4).
 - **A task read without monster data** (the `monsters` dataset has no copy): a boss task still opens its boss. Any other name cannot be told from an unknown one, because the categories come from that dataset. It is not T4: the view shows the task with the notice for missing wiki data, no tier and no setup, and nothing is logged. "GearScape has no data for the task" and a log line for the alias table would blame the name for a download that is missing.
 
 ### 11.8 Bringing the setup up automatically
@@ -1370,9 +1370,10 @@ Above the slots, in this order: blockers (`BANK_UNKNOWN`, `MISSING_REQUIRED`); t
 
 | Call | Returns |
 | --- | --- |
-| `setup.get(activityId, variantId?)` | the activity's variant list with labels, marks and coverage, and the `SetupResult` for the chosen or default variant in the current mode |
+| `setup.get(activityId, variantId?, options?)` | the activity's variant list with labels, marks and coverage, and the `SetupResult` for the chosen or default variant in the current mode. `activityId` is `boss:<key>`, `slayer:<category>`, `slayer:unknown` or `monster:<slug>` (§4). `options.onTask` is the switch "I am on a Slayer task for this boss" and counts for a boss alone; `options.monster` is the wiki page of the monster picked for a Slayer task (§11.3) and counts only when it is a monster of that task |
 | `setup.choose(activityId, variantId, accountId)` | stores the variant choice for the account `accountId`, when that is the active account; `false` and no change when it is not |
-| `slayer.get()` | the current task, its tier, the activity id, and the task card data |
+| `slayer.get()` | the current task, its tier, the activity id, the setups it offers with the one to show, its monsters, and the task card data |
+| `slayer.choose(choice, accountId)` | stores which setup of the current task is shown (§17.3): `'generic'` for the task's own, or the id of an activity the task offers. Applies to the account `accountId` when that is the active account and its task offers the choice; `false` and no change otherwise |
 | `skilling.list()` / `skilling.get(skill)` | skills with kit summary; kit check, guide variants and coverage for one skill |
 | `bosses.list()` | `ReadinessResult[]` (replaces the base shape) |
 | `account.setManual(patch, accountId)` | also accepts `unusable`, `variantChoice` and `slayerVariant`; applies the patch to the account `accountId` when that is the active account, and answers `null` without a change when it is not |

@@ -1450,6 +1450,29 @@ describe('select', () => {
     expect(select(other, holding([DRAGON_SCIMITAR, ABYSSAL_WHIP])).special.map((entry) => entry.ownedId)).toEqual([ABYSSAL_WHIP]);
   });
 
+  it('one held copy is carried once when the special-attack list names its item twice', () => {
+    // "Skeletal Wyvern/Strategies" lists the Dragon dagger(p++) and then the Dragon dagger. Both
+    // names stand for the daggers of the one item page, whatever their poison. One held copy
+    // stands for the first name; a second copy, of whatever kind, for the second.
+    const table = syntheticActivity({ weapon: ['Abyssal whip'], special: ['Dragon dagger(p++)', 'Dragon dagger'] });
+    const carried = (held) => select(table, holding([ABYSSAL_WHIP, ...held])).special.map((entry) => [entry.ref.wikiName, entry.ownedId]);
+    const UNPOISONED = 1215;
+
+    expect(carried([DRAGON_DAGGER_PP])).toEqual([['Dragon dagger(p++)', DRAGON_DAGGER_PP]]);
+    expect(carried([UNPOISONED])).toEqual([['Dragon dagger(p++)', UNPOISONED]]);
+    expect(carried([{ id: DRAGON_DAGGER_PP, qty: 2 }])).toEqual([['Dragon dagger(p++)', DRAGON_DAGGER_PP], ['Dragon dagger', DRAGON_DAGGER_PP]]);
+    // Two daggers of different kinds: each name has a copy of its own.
+    const both = carried([DRAGON_DAGGER_PP, UNPOISONED]);
+    expect(both.map(([name]) => name)).toEqual(['Dragon dagger(p++)', 'Dragon dagger']);
+    expect(both.map(([, id]) => id).sort((a, b) => a - b)).toEqual([UNPOISONED, DRAGON_DAGGER_PP]);
+    // In the other order the one copy stands for the first name as well.
+    const reversed = syntheticActivity({ weapon: ['Abyssal whip'], special: ['Dragon dagger', 'Dragon dagger(p++)'] });
+    expect(select(reversed, holding([ABYSSAL_WHIP, DRAGON_DAGGER_PP])).special.map((entry) => entry.ref.wikiName)).toEqual(['Dragon dagger']);
+    // The copy in hand counts as well: worn as the weapon, it is carried under neither name.
+    const inHand = syntheticActivity({ weapon: ['Dragon dagger'], special: ['Dragon dagger(p++)', 'Dragon dagger'] });
+    expect(select(inHand, holding([DRAGON_DAGGER_PP])).special).toEqual([]);
+  });
+
   it('a skilling activity is never filled: a slot without a found listed item stays empty', () => {
     // The weapon and ammunition lists of the wiki's Wintertodt table: an axe in row 1, "Dragon
     // axe / Bruma torch / Imcando hammer" in row 2. Its other lists name warm clothing, which

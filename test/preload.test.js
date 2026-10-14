@@ -48,7 +48,7 @@ describe('window.gearscape', () => {
     expect(Object.keys(electron.exposed)).toEqual(['gearscape']);
   });
 
-  it('has exactly the calls of the contract, plus ready and smoke for the smoke check', () => {
+  it('preload: the shape of window.gearscape', () => {
     const kind = (value) => (typeof value === 'object' ? Object.keys(value).sort() : typeof value);
     const shape = Object.fromEntries(Object.entries(api).map(([key, value]) => [key, kind(value)]));
 
@@ -60,13 +60,14 @@ describe('window.gearscape', () => {
       bank: ['get'],
       bosses: ['list'],
       setup: ['choose', 'get'],
+      slayer: ['choose', 'get'],
       settings: ['get', 'set'],
       openExternal: 'function',
       on: 'function',
       ready: 'function',
       smoke: 'boolean',
     });
-    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.settings]) {
+    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.settings]) {
       for (const call of Object.values(group)) expect(call).toBeTypeOf('function');
     }
   });
@@ -80,6 +81,7 @@ describe('window.gearscape', () => {
     ['data.refresh', () => api.data.refresh('stray'), CHANNELS.dataRefresh],
     ['bank.get', () => api.bank.get('stray'), CHANNELS.bankGet],
     ['bosses.list', () => api.bosses.list('stray'), CHANNELS.bossesList],
+    ['slayer.get', () => api.slayer.get('stray'), CHANNELS.slayerGet],
     ['settings.get', () => api.settings.get('stray'), CHANNELS.settingsGet],
   ])('%s invokes its channel without arguments', async (_name, call, channel) => {
     expect(await call()).toBe(`answer to ${channel}`);
@@ -109,9 +111,32 @@ describe('window.gearscape', () => {
     await api.setup.get('boss:vorkath', 'Vorkath/Strategies#g1', { onTask: true });
 
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
-      [CHANNELS.setupGet, { activityId: 'boss:vorkath', variantId: null, onTask: false }],
-      [CHANNELS.setupGet, { activityId: 'boss:vorkath', variantId: 'Vorkath/Strategies#g1', onTask: true }],
+      [CHANNELS.setupGet, { activityId: 'boss:vorkath', variantId: null, onTask: false, monster: null }],
+      [CHANNELS.setupGet, { activityId: 'boss:vorkath', variantId: 'Vorkath/Strategies#g1', onTask: true, monster: null }],
     ]);
+  });
+
+  it('preload: setup.get packs a monster', async () => {
+    await api.setup.get('slayer:lizards', null, { monster: 'Desert Lizard' }, 'stray');
+    await api.setup.get('slayer:lizards', 'Slayer training#g0', { monster: 'Desert Lizard', onTask: true });
+
+    expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+      [CHANNELS.setupGet, { activityId: 'slayer:lizards', variantId: null, onTask: false, monster: 'Desert Lizard' }],
+      [CHANNELS.setupGet, { activityId: 'slayer:lizards', variantId: 'Slayer training#g0', onTask: true, monster: 'Desert Lizard' }],
+    ]);
+  });
+
+  it.each([
+    ['no options', undefined],
+    ['null', null],
+    ['options without a monster', { onTask: true }],
+    ['a monster that is null', { monster: null }],
+    ['a monster that is a number', { monster: 7 }],
+    ['a monster that is an object', { monster: { page: 'Desert Lizard' } }],
+  ])('setup.get sends no monster for %s', async (_what, options) => {
+    await api.setup.get('slayer:lizards', null, options);
+
+    expect(electron.ipcRenderer.invoke.mock.calls[0][1].monster).toBeNull();
   });
 
   it.each([
@@ -125,7 +150,7 @@ describe('window.gearscape', () => {
     await api.setup.get('boss:zulrah', undefined, options, 'stray');
 
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
-      [CHANNELS.setupGet, { activityId: 'boss:zulrah', variantId: null, onTask: false }],
+      [CHANNELS.setupGet, { activityId: 'boss:zulrah', variantId: null, onTask: false, monster: null }],
     ]);
   });
 
@@ -146,11 +171,26 @@ describe('window.gearscape', () => {
   it('account.setManual and setup.choose send no account id of their own making', async () => {
     await api.account.setManual({ unusable: [] });
     await api.setup.choose('boss:vorkath', 'Vorkath/Strategies#g1');
+    await api.slayer.choose('boss:vorkath');
 
     // Left out by the page, it is left out here: the main process refuses the call.
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
       [CHANNELS.accountSetManual, { accountId: undefined, patch: { unusable: [] } }],
       [CHANNELS.setupChoose, { accountId: undefined, activityId: 'boss:vorkath', variantId: 'Vorkath/Strategies#g1' }],
+      [CHANNELS.slayerChoose, { accountId: undefined, choice: 'boss:vorkath' }],
+    ]);
+  });
+
+  // Which setup of the task is shown is stored for the account the Slayer view was drawn for.
+  it('preload: slayer.choose packs the choice and the account id', async () => {
+    const id = '-1234567890123456789';
+
+    expect(await api.slayer.choose('boss:vorkath', id, 'stray')).toBe(`answer to ${CHANNELS.slayerChoose}`);
+    await api.slayer.choose('generic', id);
+
+    expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+      [CHANNELS.slayerChoose, { accountId: id, choice: 'boss:vorkath' }],
+      [CHANNELS.slayerChoose, { accountId: id, choice: 'generic' }],
     ]);
   });
 
