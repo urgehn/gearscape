@@ -373,17 +373,17 @@ describe('setup-details', () => {
     const ctx = fakeContext(vi, { data: { list: bossList(), setup: setupView('bank') }, state: { open: 'vorkath' } });
 
     await bosses.actions['setup-details'](ctx, {});
-    expect(ctx.state.setupDetails).toBe(true);
+    expect(ctx.state.shared).toEqual({ setupDetails: true });
     expect(render({ list: bossList(), setup: setupView('bank') }, ctx.state)).toContain('<div class="setup-slots">');
     await bosses.actions['setup-details'](ctx, {});
-    expect(ctx.state.setupDetails).toBe(false);
+    expect(ctx.state.shared).toEqual({ setupDetails: false });
     expect(render({ list: bossList(), setup: setupView('bank') }, ctx.state)).toContain('<div class="doll" role="group"');
     expect(ctx.reload).toHaveBeenCalledTimes(2);
 
     // It is no account's data: an account switch keeps it.
-    const state = { accountId: 'a1', setupDetails: true, open: 'vorkath' };
+    const state = { accountId: 'a1', shared: { setupDetails: true }, open: 'vorkath' };
     await bosses.load({ bosses: { list: async () => bossList({ accountId: 'a2' }) }, setup: { get: vi.fn() }, settings: { get: async () => ({}) } }, state);
-    expect(state.setupDetails).toBe(true);
+    expect(state.shared).toEqual({ setupDetails: true });
     expect(Object.hasOwn(state, 'open')).toBe(false);
   });
 

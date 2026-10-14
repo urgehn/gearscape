@@ -2,7 +2,7 @@
    picture of it on a quiet dark tile of a fixed size, so the row or the head it stands in does
    not move while the picture arrives. The tile is the box of an item's initials (theme.css),
    square and larger. Nothing glows behind the picture, and the tile does not answer the pointer:
-   it is no control. */
+   it is no control. Under RuneLite's icon the tile is a step lighter (below). */
 
 .boss-portrait {
   position: relative;
@@ -29,7 +29,14 @@
 }
 
 /* RuneLite's icon of a boss stands on the tile at its own size or a whole multiple of it, with
-   hard pixels (boss-icon.css), in the middle. */
+   hard pixels (boss-icon.css), in the middle, on a lighter ground: the icons were drawn for the
+   grey of RuneLite's panel, and a dark one (Callisto, the King Black Dragon, the Barrows, the
+   Grotesque Guardians, Venenatis) almost vanished on the dark tile. The ground is that of the
+   tile that shows the icon: in a row the icon is the first picture; in the head it stands behind
+   the wiki's render and shows where that was not delivered. The initials and the wiki's renders
+   keep the dark tile. */
+.boss-portrait:has(> .boss-icon:first-child:not(.is-missing)),
+.boss-portrait:has(> img.is-missing:first-child + .boss-icon:not(.is-missing)) { background: var(--surface-icon); }
 
 /* A second picture waits behind the first (in the head of a boss, RuneLite's icon behind the
    wiki's picture) and takes its place where the first was not delivered. */

@@ -30,6 +30,10 @@
      which the wiki copies. The sprites have black outlines drawn for it; on the dark navy of
      the app a dark item lost its edge. */
   --surface-item: #3e3529;
+  /* The ground of RuneLite's icon of a boss: a steel grey a step above every surface. The icons
+     were drawn for the lighter grey of RuneLite's own panel, and on the dark tile the dark ones
+     (Callisto, the King Black Dragon, the Barrows) lost their edge. */
+  --surface-icon: #2a3140;
   /* The light from above on a raised surface, and along its upper edge. */
   --sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.032), rgba(255, 255, 255, 0) 46%);
   --edge-light: inset 0 1px 0 rgba(255, 255, 255, 0.045);

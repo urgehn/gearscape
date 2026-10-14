@@ -21,7 +21,7 @@ import { datasetLabel } from '../datasetLabels.js';
 import { html, raw } from '../html.js';
 import { inventoryGrid } from './inventoryGrid.js';
 import { itemIcon } from './itemIcon.js';
-import { quietReasonLine, reasonLine, reasonList } from './reasonLine.js';
+import { quietReasonLine, reasonLine } from './reasonLine.js';
 import { setupDoll } from './setupDoll.js';
 
 const WIKI_PAGES = 'https://oldschool.runescape.wiki/w/';
@@ -87,6 +87,27 @@ const isText = (value) => typeof value === 'string' && value !== '';
 const pressed = (yes) => (yes ? 'true' : 'false');
 const slotLabel = (slot) => (Object.hasOwn(SLOT_LABELS, slot) ? SLOT_LABELS[slot] : String(slot));
 const iconOf = (ref) => itemIcon({ name: ref?.wikiName, image: ref?.image });
+
+// One line per reason, each drawn by `line` (reasonLine, or quietReasonLine above the doll), in
+// the order given; nothing for a list without a sentence. Drawn with reasonLine it is
+// reasonList() of reasonLine.js.
+function reasonsOf(reasons, now, line = reasonLine) {
+  const lines = listOf(reasons).map((reason) => line(reason, now)).filter((drawn) => drawn !== '');
+  return lines.length === 0 ? '' : html`<div class="reason-list">${lines}</div>`;
+}
+
+// How the user reads a setup: as the wiki draws it, or as the full list of its slot rows (the
+// switch "Full list"). It is one choice for every view that shows a setup, for the session:
+// renderer/index.js gives the state of every view the same object `shared`, and the choice is
+// its `setupDetails`. A state without that object reads as the doll.
+export const fullListOf = (state) => isRecord(state?.shared) && state.shared.setupDetails === true;
+
+// Turns the switch "Full list" over in `state.shared`; a state without that object is given one.
+export function toggleFullList(state) {
+  const shared = isRecord(state.shared) ? state.shared : {};
+  shared.setupDetails = !fullListOf(state);
+  state.shared = shared;
+}
 
 // → the address of a wiki page: its title with underscores for spaces, each part of the path
 // percent-encoded; null for a title that is none. Whatever the title holds, the address stays
@@ -232,7 +253,7 @@ function slotMore(slotResult, now) {
   const { pick, alternative } = slotResult;
   const skipped = listOf(slotResult.skipped).slice(0, SKIPPED_SHOWN);
   const switches = listOf(slotResult.switches);
-  return html`<div class="setup-slot-more">${reasonList(slotResult.details, now)}${
+  return html`<div class="setup-slot-more">${reasonsOf(slotResult.details, now)}${
     skipped.length === 0 ? '' : html`<div class="setup-sub">Passed over</div>${skipped.map((entry) => itemReason(iconOf(entry?.ref), entry?.reason, now))}`
   }${isRecord(alternative) ? html`<div class="setup-sub">Alternative</div>${itemReason(itemIcon(alternative.pick), alternative.reason, now)}` : ''}${
     switches.length === 0
@@ -321,26 +342,27 @@ function carryBlock(result) {
 
 // One line of what the task asks the player to bring (a RequiredLine): the item with its icon,
 // or the words of a reminder; what the bank holds of it where that is known; a mark where its
-// status says found or not found; and its sentences.
-function requiredLine(line, now) {
+// status says found or not found; and its sentences, each drawn by `draw`.
+function requiredLine(line, now, draw) {
   const mark = Object.hasOwn(REQUIRED_MARKS, line.status) ? REQUIRED_MARKS[line.status] : null;
   const ref = isRecord(line.ref) ? line.ref : null;
   return html`<li class="req-line${mark === null ? '' : ` ${mark[0]}`}">${
     mark === null ? '' : html`<span class="req-mark" role="img" aria-label="${mark[1]}">${mark[2]}</span>`
   }${ref === null ? html`<span class="req-text">${line.text ?? ''}</span>` : html`${iconOf(ref)}<span class="req-name">${ref.wikiName ?? ''}</span>`}${
     Number.isInteger(line.have) ? html`<span class="req-have">${formatNumber(line.have)}</span>` : ''
-  }${reasonList(line.reasons, now)}</li>`;
+  }${reasonsOf(line.reasons, now, draw)}</li>`;
 }
 
 // What the task asks the player to bring (amendment 10.3, 16.5), once above the inventories,
 // whatever tab of them is open. A line that counts only against some monsters of the task, of
-// which none was picked, stands under a heading of its own.
-function requiredBlock(result, now) {
+// which none was picked, stands under a heading of its own. line: how a sentence is drawn
+// (reasonLine, or quietReasonLine above the doll).
+function requiredBlock(result, now, line = reasonLine) {
   const lines = listOf(result.required).filter(isRecord);
   if (lines.length === 0) return '';
   const plain = lines.filter((line) => line.conditional !== true);
   const conditional = lines.filter((line) => line.conditional === true);
-  const list = (some) => html`<ul class="req-lines">${some.map((line) => requiredLine(line, now))}</ul>`;
+  const list = (some) => html`<ul class="req-lines">${some.map((entry) => requiredLine(entry, now, line))}</ul>`;
   return block(REQUIRED_TITLE, html`${plain.length === 0 ? '' : list(plain)}${
     conditional.length === 0 ? '' : html`<div class="setup-sub">${CONDITIONAL_TITLE}</div>${list(conditional)}`
   }`);
@@ -355,12 +377,13 @@ const classLabel = (line) => {
   const text = String(line.clsText ?? line.cls ?? '');
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
-function checklistBlock(checklist, now) {
+// line: how a sentence is drawn (reasonLine, or quietReasonLine after the doll).
+function checklistBlock(checklist, now, line = reasonLine) {
   if (!isRecord(checklist)) return '';
-  return block('Inventory', html`${reasonLine(checklist.heading, now)}<ul class="checklist">${listOf(checklist.lines).filter(isRecord).map(
-    (line) => html`<li class="checklist-line"><span class="checklist-class">${classLabel(line)}</span>${
-      isRecord(line.ref) ? html`${iconOf(line.ref)}<span class="checklist-item">${line.ref.wikiName ?? ''}</span>` : ''
-    }${reasonLine(line.reason, now)}</li>`,
+  return block('Inventory', html`${line(checklist.heading, now)}<ul class="checklist">${listOf(checklist.lines).filter(isRecord).map(
+    (entry) => html`<li class="checklist-line"><span class="checklist-class">${classLabel(entry)}</span>${
+      isRecord(entry.ref) ? html`${iconOf(entry.ref)}<span class="checklist-item">${entry.ref.wikiName ?? ''}</span>` : ''
+    }${line(entry.reason, now)}</li>`,
   )}</ul>`);
 }
 
@@ -438,7 +461,8 @@ function listBody(view, state) {
 
 // view: a SetupView. state: { now, expanded?: { [slot]: boolean }, inventoryTab?: int,
 // onTask?: boolean, details?: boolean }: the panel's own state, which the hosting view derives
-// from its own. details: true shows the full list of slot rows instead of the doll.
+// from its own. details: true shows the full list of slot rows instead of the doll (the hosting
+// view reads it with fullListOf).
 // → markup; nothing for a view that is none.
 export function setupPanel(view, state) {
   if (!isRecord(view)) return '';
@@ -474,8 +498,8 @@ export function setupPanel(view, state) {
       // places of the full list.
       details
         ? listBody(view, panelState)
-        : html`${requiredBlock(result, now)}${setupDoll(view, panelState, dollParts(result, now))}${
-            inventories.length === 0 ? checklistBlock(result.checklist, now) : ''
+        : html`${requiredBlock(result, now, line)}${setupDoll(view, panelState, dollParts(result, now))}${
+            inventories.length === 0 ? checklistBlock(result.checklist, now, line) : ''
           }`
     }
   </div>`;

@@ -426,6 +426,36 @@ describe('Recommended', () => {
     expect(card).toContain('<button type="button" class="btn btn-sm" data-action="setup-toggle" data-slot="weapon" aria-expanded="true">Hide</button>');
   });
 
+  it("says how the slots are used only beside the doll's own slots: a wiki example cannot be opened", () => {
+    // A bank that is not known: the panel of the first wiki example stands in the place of the
+    // equipment, its items name themselves on their cards and are no buttons.
+    const view = setupViewFor('vorkath', { bank: null });
+    expect(view.result.slots).toEqual({});
+    expect(view.result.loadouts.length).toBeGreaterThan(0);
+    const markup = draw(view);
+    expect(markup).toContain('<div class="setup-sub">Wiki example: ');
+    expect(markup).not.toContain('data-action="setup-toggle"');
+    const legend = elementOf(markup, '<div class="doll-legend">');
+    expect(legend).not.toContain('doll-hint');
+    // The sources are still named: the lines above the panel carry their marks.
+    expect(legend).toContain('<ul class="doll-legend-sources" aria-label="Sources">');
+  });
+
+  it('draws no layout and no legend where it has neither an equipment panel nor an inventory', () => {
+    // A bank that is not known, and a table of the wiki without an example or an inventory: as
+    // Zulrah's, whose page has inventories of other tables, which stand below as before.
+    const view = setupViewFor('zulrah', { bank: null });
+    expect([view.result.slots, view.result.loadouts, view.result.inventories]).toEqual([{}, [], []]);
+    const markup = draw(view);
+
+    expect(markup).toContain('<div class="doll-below"><div class="doll-extras"><div class="setup-sub">Inventories on this wiki page</div>');
+    expect(markup).not.toContain('doll-layout');
+    expect(markup).not.toContain('doll-legend');
+    expect(markup).not.toContain('doll-hint');
+    // What stops the setup says why, with the way to the view that needs no bank.
+    expect(elementOf(markup, '<div class="setup-blockers">')).toContain('data-action="setup-mode" data-mode="recommended"');
+  });
+
   it('marks nothing as not found while the bank is not known', () => {
     const markup = draw(setupView('bankUnknownRecommended'));
 
@@ -596,8 +626,9 @@ describe('every setup', () => {
         // A sentence ends with a full stop; a label does not.
         const sentences = said.filter((text) => /[.!?]$/.test(text.trim()));
 
-        // The hint stands in the side while no slot is open.
-        if (state !== allOpen) expect(own.length, name).toBeGreaterThan(0);
+        // The hint stands in the side while no slot is open, beside the doll's own slots alone.
+        const hints = count(markup, '<p class="doll-hint">');
+        if (state !== allOpen) expect(hints, name).toBe(Object.keys(view.result?.slots ?? {}).length > 0 ? 1 : 0);
         expect(sentences.filter((text) => !known.has(text)), name).toEqual([]);
       }
     }

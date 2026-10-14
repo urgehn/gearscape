@@ -1202,6 +1202,12 @@ describe('setupPanel (Slayer)', () => {
   it('setupPanel: the required lines and the default list show with the doll as in the full list', () => {
     const doll = (view, state = {}) => draw(view, { ...state, details: false });
     const DOLL = '<div class="doll-layout">';
+    // With the doll a line keeps its sentence and gives its source as a quiet mark, as the lines
+    // above it do; the full list gives the tag. Drawn with the tag, a quiet line is the full one.
+    const loud = (markup) => markup
+      .replaceAll('class="reason reason-quiet ', 'class="reason ')
+      .replace(/<span class="reason-src reason-src-[a-z]+" role="img" aria-label="([^"]*)" title="[^"]*"><\/span>/g, '<span class="reason-tag">$1</span>');
+    const quiet = (markup) => markup.includes('reason-quiet') && !markup.includes('reason-tag');
     // The default list up to the end of its lines.
     const listOfLines = (markup) => {
       const block = checklistOf(markup);
@@ -1214,7 +1220,9 @@ describe('setupPanel (Slayer)', () => {
     expect(withDoll).toContain(DOLL);
     expect(count(withDoll, `<div class="setup-sub">${REQUIRED}</div>`)).toBe(1);
     expect(requiredLines(withDoll)).toHaveLength(1);
-    expect(requiredLines(withDoll)).toEqual(requiredLines(draw(vorkath)));
+    expect(requiredLines(withDoll).map(loud)).toEqual(requiredLines(draw(vorkath)));
+    expect(requiredLines(withDoll).every(quiet)).toBe(true);
+    expect(requiredLines(draw(vorkath))[0]).toContain('<span class="reason-tag">Rule</span>');
     // Above the equipment and the inventory, which stand side by side below it, whatever tab is open.
     expect(withDoll.indexOf(REQUIRED)).toBeLessThan(withDoll.indexOf(DOLL));
     expect(withDoll).toContain('doll-pack');
@@ -1230,16 +1238,21 @@ describe('setupPanel (Slayer)', () => {
     expect(generalDoll).not.toContain('doll-pack');
     expect(count(generalDoll, '<ul class="checklist">')).toBe(1);
     expect(generalDoll.indexOf('<ul class="checklist">')).toBeGreaterThan(generalDoll.indexOf(DOLL));
-    expect(listOfLines(generalDoll)).toBe(listOfLines(draw(general)));
+    expect(loud(listOfLines(generalDoll))).toBe(listOfLines(draw(general)));
+    expect(quiet(listOfLines(generalDoll))).toBe(true);
+    // The heading sentence of the list too.
+    const headingOf = (markup) => checklistOf(markup).split('<ul class="checklist">')[0];
+    expect(loud(headingOf(generalDoll))).toBe(headingOf(draw(general)));
+    expect(quiet(headingOf(generalDoll))).toBe(true);
 
     // An item that was not found, and a class of the list of which nothing was found, read the
     // same with the doll.
     const lizards = slayerSetupViewFor('Lizards', { monster: 'Desert Lizard' });
     expect(requiredLines(doll(lizards))[0]).toMatch(/^ req-missing">/);
-    expect(requiredLines(doll(lizards))).toEqual(requiredLines(draw(lizards)));
+    expect(requiredLines(doll(lizards)).map(loud)).toEqual(requiredLines(draw(lizards)));
     const banshees = slayerSetupViewFor('Banshees', { bank: 'edge' });
     expect(listOfLines(doll(banshees))).toContain('No melee boost was found in your synced bank.');
-    expect(listOfLines(doll(banshees))).toBe(listOfLines(draw(banshees)));
+    expect(loud(listOfLines(doll(banshees)))).toBe(listOfLines(draw(banshees)));
   });
 
   it('setupPanel: a missing required item is a line among the blockers', () => {

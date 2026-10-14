@@ -10,7 +10,7 @@ import '../styles/slayer.css';
 import { formatNumber } from '../../shared/format.js';
 import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { emptyState } from '../components/emptyState.js';
-import { SETUP_MODES, setupPanel, wikiPageUrl } from '../components/setupPanel.js';
+import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, wikiPageUrl } from '../components/setupPanel.js';
 import { taskCard } from '../components/taskCard.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
@@ -133,10 +133,11 @@ function shownSetup(data) {
 }
 
 // state: the view state. → the state of the setup panel: { now, expanded, inventoryTab,
-// details }. `details`: the setup is shown as the full list of its slot rows (the view state's
-// setupDetails), not as the wiki draws it; like the Bosses view's, it holds for every task.
+// details }. `details`: the setup is shown as the full list of its slot rows, not as the wiki
+// draws it: the choice the state shares with the Bosses view (fullListOf of setupPanel.js), which
+// holds for every task and every boss.
 function panelState(state) {
-  return { now: state.now, expanded: state.expanded, inventoryTab: state.inventoryTab, details: state.setupDetails === true };
+  return { now: state.now, expanded: state.expanded, inventoryTab: state.inventoryTab, details: fullListOf(state) };
 }
 
 // The setup of the task, or the line that it could not be built. The panel is drawn without
@@ -191,7 +192,7 @@ const view = {
   },
 
   // state: { now, accountId?, taskName?, monster?: page, expanded?, inventoryTab?,
-  //          setupDetails?: boolean }
+  //          shared?: { setupDetails?: boolean } }
   // A `monster` that is no monster page of the task is treated as not set.
   render(data, state) {
     const slayer = data?.slayer ?? null;
@@ -237,8 +238,9 @@ const view = {
     },
 
     // The switch "Full list": the setup as the full list of its slot rows, or as the wiki draws it.
+    // The choice is shared with the Bosses view, for the session (`state.shared`).
     'setup-details'(ctx) {
-      ctx.state.setupDetails = ctx.state.setupDetails !== true;
+      toggleFullList(ctx.state);
       return ctx.reload();
     },
 

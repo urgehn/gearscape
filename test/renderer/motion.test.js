@@ -4,7 +4,8 @@
 // (renderer/motion.js), that machine behind the real loader and writer as renderer/index.js
 // wires them, and the stylesheet that animates only what is marked (styles/motion.css).
 import { describe, expect, it, vi } from 'vitest';
-import { html } from '../../src/renderer/html.js';
+import { setupPanel } from '../../src/renderer/components/setupPanel.js';
+import { html, toString } from '../../src/renderer/html.js';
 import { RELOAD_DELAY_MS, createLoader, createWriter } from '../../src/renderer/loader.js';
 import {
   ACTED_ATTRIBUTE,
@@ -30,6 +31,7 @@ import {
   tokens,
   valueIn,
 } from './styles.js';
+import { NOW, setupView } from './views/samples.js';
 
 // A page as far as the marks go: whether the content area is marked as entering, and which
 // selector the acted mark was last set for. `calls` is everything the machine asked for.
@@ -813,6 +815,23 @@ describe('styles/motion.css', () => {
     for (const { selectors, value } of answering) {
       for (const selector of selectors) expect(selector.includes(`[${ACTED_ATTRIBUTE}]`), `${selector} { animation: ${value} }`).toBe(true);
     }
+  });
+
+  it('lets the details of a slot of the doll fade in as one, and nothing in them slide', () => {
+    // The details of an opened slot of the doll hold the row of the full list, opened; its button
+    // "Hide" carries the attributes of the slot that was clicked, so the acted mark is on it too.
+    const answering = declared(['motion.css'], 'animation').filter((entry) => entry.media === null && /^acted-/.test(animationName(entry.value)));
+    const opening = answering.filter((entry) => animationName(entry.value) === 'acted-open').flatMap((entry) => entry.selectors);
+    expect(opening).toEqual([`.setup-slots > .setup-slot:has(> .setup-slot-main [${ACTED_ATTRIBUTE}][aria-expanded="true"]) > .setup-slot-more`]);
+    const card = answering.filter((entry) => entry.selectors.some((selector) => selector.startsWith('.slot-card')));
+    expect(card.map((entry) => animationName(entry.value))).toEqual(['acted-fade']);
+
+    // The row a slot card holds stands in no list of rows, so the rule of the list does not reach it.
+    const markup = toString(setupPanel(setupView('bank'), { now: NOW, expanded: { weapon: true } }));
+    const slotCard = markup.slice(markup.indexOf('<section class="slot-card"'));
+    expect(slotCard).toContain('<div class="setup-slot" id="setup-slot-weapon">');
+    expect(slotCard).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true">Hide</button>');
+    expect(markup).not.toContain('class="setup-slots"');
   });
 
   it('animates nothing else but the loading blocks and the dot of an account that is online', () => {

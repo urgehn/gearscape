@@ -3,7 +3,7 @@
 // (tipWiring, driven here with a page of plain objects). renderer/index.js hands the wiring its
 // events; the smoke run and the screenshots of the harness show it working there.
 import { describe, expect, it, vi } from 'vitest';
-import { TIP_ANCHOR, TIP_DELAY_MS, TIP_GAP, TIP_MARGIN, TIP_PANEL, TIP_WARM_MS, createTips, placeTip, tipWiring } from '../../src/renderer/tooltips.js';
+import { TIP_ANCHOR, TIP_AREA, TIP_AVOID, TIP_DELAY_MS, TIP_GAP, TIP_LAYOUT, TIP_MARGIN, TIP_PANEL, TIP_WARM_MS, createTips, placeTip, tipWiring } from '../../src/renderer/tooltips.js';
 import { readSource } from './styles.js';
 
 const WINDOW = { width: 1400, height: 900 };
@@ -304,12 +304,14 @@ function fakePage() {
         if (selector === ':focus-visible') return node.focusVisible;
         if (selector === ':popover-open') return node.open;
         if (selector === '[data-tip]') return node.dataset.tip !== undefined;
+        if (selector.startsWith('#')) return node.id === selector.slice(1);
         return selector.split(',').some((part) => node.classes.has(part.trim().replace(/^\./, '')));
       },
       closest(selector) {
         for (let at = node; at !== null; at = at.parent) if (at.matches(selector)) return at;
         return null;
       },
+      querySelectorAll: (selector) => all.filter((other) => other !== node && node.contains(other) && other.matches(selector)),
       showPopover() {
         node.open = true;
       },
@@ -391,10 +393,95 @@ describe('placeTip beside a panel', () => {
     expect(place).toEqual(placeTip(box(300, 250), CARD, narrow));
     expect(overlaps(cardBox(place), box(300, 250))).toBe(false);
   });
+
+  it('keeps off what stands beside the panel: then below or above it, where the window has room', () => {
+    // The details of an opened slot to the right of the equipment, level with it.
+    const details = box(508, 430, 850, 270);
+    const weapon = box(294, 534);
+    const place = placeTip(weapon, CARD, WINDOW, { panel, avoid: [details] });
+
+    // To the right it would lie on the details, and the left has no room; below the panel it
+    // would reach into them: above the panel, along its left edge.
+    expect(place).toEqual({ side: 'above', left: panel.left, top: panel.top - TIP_GAP - CARD.height });
+    expect(overlaps(cardBox(place), details)).toBe(false);
+    for (const other of slots) expect(overlaps(cardBox(place), other)).toBe(false);
+    // An inventory to the right that ends above the bottom of the panel: below it.
+    const inventory = box(508, 300, 208, 300);
+    expect(placeTip(weapon, CARD, WINDOW, { panel, avoid: [inventory] })).toEqual({ side: 'below', left: panel.left, top: panel.bottom + TIP_GAP });
+    // Nothing beside the panel to keep off: beside it, as before.
+    expect(placeTip(weapon, CARD, WINDOW, { panel, avoid: [] })).toEqual(placeTip(weapon, CARD, WINDOW, { panel }));
+    expect(placeTip(weapon, CARD, WINDOW, { panel, avoid: [box(900, 100, 100, 100)] })).toEqual(placeTip(weapon, CARD, WINDOW, { panel }));
+  });
+
+  it('where every place covers some of it, covers the least, and never its item, inside the window', () => {
+    // The details reach above and below the panel: every place takes a part of them.
+    const details = box(420, 300, 900, 560);
+    for (const item of slots) {
+      const place = placeTip(item, CARD, WINDOW, { panel, avoid: [details] });
+      const shared = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+      const beside = cardBox({ left: panel.right + TIP_GAP, top: item.top });
+
+      expect(overlaps(cardBox(place), item), JSON.stringify(item)).toBe(false);
+      expect(inside(place), JSON.stringify(item)).toBe(true);
+      expect(shared(cardBox(place), details)).toBeLessThan(shared(beside, details));
+    }
+    // A window with room nowhere: as without the boxes.
+    const tiny = { width: 320, height: 200 };
+    expect(placeTip(box(140, 80), CARD, tiny, { panel: box(100, 60, 120, 100), avoid: [details] })).toEqual(placeTip(box(140, 80), CARD, tiny, { panel: box(100, 60, 120, 100) }));
+  });
 });
 
 describe('tipWiring', () => {
   const over = (target, relatedTarget = null) => ({ target, relatedTarget });
+
+  it('in the layout of a setup, keeps the card of a slot off the details of an opened slot beside it', () => {
+    // The equipment in its column, and to its right the column of the details of a slot.
+    const { element, doc } = fakePage();
+    const content = element('content', { rect: box(0, 0, 1400, 900) });
+    const layout = element('doll-layout', { parent: content, rect: box(260, 400, 1100, 320) });
+    const gear = element('doll-col doll-gear', { parent: layout, rect: box(260, 400, 220, 300) });
+    const doll = element('doll', { parent: gear, rect: box(260, 430, 220, 248) });
+    const side = element('doll-col doll-side', { parent: layout, rect: box(508, 430, 850, 270) });
+    const details = element('slot-card', { parent: side, rect: box(508, 430, 850, 270) });
+    const anchor = element('doll-slot doll-at-weapon', { parent: doll, rect: box(294, 534), tip: 'tip-doll-weapon' });
+    const button = element('doll-btn', { parent: anchor, rect: box(294, 534) });
+    const card = element('tip', { parent: anchor, rect: { ...box(0, 0, 300, 160), width: 300, height: 160 }, id: 'tip-doll-weapon' });
+    const time = clock();
+    const wiring = tipWiring(doc, time);
+
+    wiring.pointerover(over(button));
+    time.pass(TIP_DELAY_MS);
+    expect(card.open).toBe(true);
+    expect(card.dataset.side).toBe('above');
+    expect(card.style).toEqual({ left: '260px', top: `${430 - TIP_GAP - 160}px` });
+    expect(overlaps(box(260, 430 - TIP_GAP - 160, 300, 160), details.rect)).toBe(false);
+
+    // A smaller card fits to the left of the panel, but there it lies on the navigation, outside
+    // the content area: below the panel, where it is clear of the details as well.
+    content.id = 'content';
+    content.rect = box(220, 54, 1180, 818);
+    card.rect = { ...box(0, 0, 150, 80), width: 150, height: 80 };
+    wiring.pointerout(over(button, content));
+    time.pass(1000);
+    wiring.pointerover(over(button));
+    time.pass(TIP_DELAY_MS);
+    expect(card.dataset.side).toBe('below');
+    expect(card.style).toEqual({ left: '260px', top: `${430 + 248 + TIP_GAP}px` });
+    expect(TIP_AREA).toBe('#content');
+    // With nothing beside the panel the frame is no matter: the side of the panel, as ever.
+    card.rect = { ...box(0, 0, 300, 160), width: 300, height: 160 };
+
+    // The panels of the column of the item itself are not kept off, and outside a layout nothing is.
+    expect(TIP_LAYOUT).toBe('.doll-layout');
+    expect(TIP_AVOID).toBe(`${TIP_PANEL}, .slot-card`);
+    side.parent = null;
+    wiring.pointerout(over(button, content));
+    time.pass(1000);
+    wiring.pointerover(over(button));
+    time.pass(TIP_DELAY_MS);
+    expect(card.dataset.side).toBe('right');
+    expect(card.style).toEqual({ left: `${doll.rect.right + TIP_GAP}px`, top: '534px' });
+  });
 
   it('shows the card beside the panel of the item after the delay, as a popover', () => {
     const page = dollPage();

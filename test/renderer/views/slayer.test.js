@@ -5,10 +5,11 @@ import { isAllowedExternal } from '../../../src/main/ipc.js';
 import { setupPanel, wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
 import { taskCard } from '../../../src/renderer/components/taskCard.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
+import bosses, { panelState as bossesPanelState } from '../../../src/renderer/views/bosses.js';
 import slayer from '../../../src/renderer/views/slayer.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reasonSentence } from '../../../src/shared/setup/reasons.js';
-import { HOSTILE, HOSTILE_ESCAPED, NOW, count, fakeContext, setupViewFor, slayerSample, slayerSetupViewFor, slayerViewFor } from './samples.js';
+import { HOSTILE, HOSTILE_ESCAPED, NOW, bossList, count, fakeContext, setupView, setupViewFor, slayerSample, slayerSetupViewFor, slayerViewFor } from './samples.js';
 
 // The id of the sample account, which every sample is built for.
 const ACCOUNT = '-1234567890123456789';
@@ -484,7 +485,7 @@ describe('slayer view', () => {
       expect(doll).toContain('id="tip-doll-weapon"');
 
       await slayer.actions['setup-details'](ctx);
-      expect(ctx.state.setupDetails).toBe(true);
+      expect(ctx.state.shared).toEqual({ setupDetails: true });
       expect(ctx.reload).toHaveBeenCalledTimes(1);
       const list = render(data, ctx.state);
       expect(list).toContain('<div class="setup-panel">');
@@ -494,17 +495,34 @@ describe('slayer view', () => {
 
       // The switch is a way of reading, not part of a task: another task keeps it.
       await slayer.load(fakeApi(slayerViewFor('Gargoyles')), ctx.state);
-      expect(ctx.state.setupDetails).toBe(true);
+      expect(ctx.state.shared).toEqual({ setupDetails: true });
       expect(ctx.state.expanded).toBeUndefined();
 
       await slayer.actions['setup-details'](ctx);
-      expect(ctx.state.setupDetails).toBe(false);
+      expect(ctx.state.shared).toEqual({ setupDetails: false });
+    });
+
+    it('setup-details is one choice with the Bosses view: the object both view states share', async () => {
+      // As renderer/index.js gives every view state the same object `shared`.
+      const shared = {};
+      const data = slayerSample('blueDragons');
+      const ctx = fakeContext(vi, { api: fakeApi(data.slayer, data.setup), data, state: { shared } });
+      const bossesState = { now: NOW, open: 'vorkath', shared };
+
+      await slayer.actions['setup-details'](ctx);
+      expect(ctx.state.shared).toBe(shared);
+      expect(bossesPanelState(bossesState).details).toBe(true);
+      expect(toString(bosses.render({ list: bossList(), setup: setupView('bank') }, bossesState))).toContain('data-action="setup-details" aria-pressed="true"');
+      // Switched back in the Bosses view, the Slayer view shows the doll again.
+      await bosses.actions['setup-details'](fakeContext(vi, { data: { list: bossList(), setup: setupView('bank') }, state: bossesState }), {});
+      expect(render(data, ctx.state)).toContain('data-action="setup-details" aria-pressed="false"');
+      expect(render(data, ctx.state)).toContain('<div class="setup-panel setup-panel-doll">');
     });
 
     it('the panel gets the expanded rows and the inventory tab of the view state', () => {
       const data = slayerSample('blueDragonsVorkath');
       for (const setupDetails of [false, true]) {
-        const markup = render(data, { expanded: { weapon: true }, inventoryTab: 1, setupDetails });
+        const markup = render(data, { expanded: { weapon: true }, inventoryTab: 1, shared: { setupDetails } });
 
         expect(markup).toMatch(/data-action="setup-toggle" data-slot="weapon" [^>]*aria-expanded="true"/);
         expect(markup).toContain('data-action="setup-inventory" data-index="1" aria-pressed="true"');

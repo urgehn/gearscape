@@ -194,21 +194,21 @@
 .tick { color: var(--green-light); font-weight: 700; }
 
 /* === WHAT THE TASK ASKS FOR, AND GEARSCAPE'S DEFAULT LIST ===
-   Lines, not a grid: neither is a wiki inventory. Each line is a row of its own, as an item of
-   a wiki example is (theme.css gives both the raised surface). */
+   Lines, not a grid: neither is a wiki inventory. Each line is a row of its own, as wide as
+   what it holds, as an item of a wiki example is (theme.css gives both the raised surface). */
 .req-lines,
 .checklist {
   list-style: none;
   align-self: stretch;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 6px;
 }
 
 .req-line,
 .checklist-line {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 5px 10px 5px 6px;
@@ -216,14 +216,17 @@
   border-radius: var(--radius);
   background: var(--bg-mid);
   font-size: 12.5px;
+  max-width: 100%;
 }
 
-/* The sentences of a line stay next to its item and wrap inside their own share of the row. */
+/* The sentences of a line stay next to its item, on one line where the panel has the room, and
+   wrap inside their own share of the row where it has not. */
 .req-line .reason-list,
-.checklist-line .reason { flex: 1 1 320px; }
+.checklist-line .reason { flex: 0 1 auto; min-width: 0; }
 
+/* The name of an item keeps its line; the sentences beside it give way first. */
 .req-name,
-.checklist-item { font-weight: 500; color: var(--text-primary); }
+.checklist-item { flex-shrink: 0; font-weight: 500; color: var(--text-primary); }
 .req-text { color: var(--text-primary); }
 .req-have { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 

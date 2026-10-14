@@ -14,7 +14,9 @@
 // after the other), and at once for the keyboard focus. It stands beside the whole panel its
 // item is part of (the equipment, an inventory grid, the rune pouch), level with the item, so
 // the next item the pointer goes to is never under it; it never covers its item and stays
-// inside the window (placeTip). It goes when the pointer or the focus leaves, on Escape, on a
+// inside the window (placeTip). In the layout of a setup it keeps off what the columns beside
+// its item's show, where the window leaves room: the items of another panel, the details of a
+// slot that was opened, and then the frame around the content area too. It goes when the pointer or the focus leaves, on Escape, on a
 // press, when the page scrolls, and when what holds its item is written anew. After Escape or a
 // press its item shows no card until the pointer or the focus has left it.
 
@@ -23,6 +25,14 @@ export const TIP_ANCHOR = '[data-tip]';
 // The panels a card stands beside: the equipment and the slots below it, an inventory grid and
 // what the wiki lists past it, the rune pouch, and the facts of a row of the boss list.
 export const TIP_PANEL = '.doll, .doll-others, .inv-pack, .inv-pack-row, .inv-pouch-row, .boss-facts';
+// The layout of a setup (setupDoll.js), its columns, and what a card keeps off in the columns
+// beside the one its item stands in: the panels of items and the details of an opened slot.
+export const TIP_LAYOUT = '.doll-layout';
+const TIP_COLUMN = '.doll-col';
+export const TIP_AVOID = `${TIP_PANEL}, .slot-card`;
+// The content area. A card that keeps off what stands beside its panel keeps off the frame around
+// the area as well (the navigation, the bar on top, the footer), where the window leaves room.
+export const TIP_AREA = '#content';
 // How long the pointer rests on an item before its card appears.
 export const TIP_DELAY_MS = 350;
 // For how long after a card closed the next one appears at once.
@@ -45,7 +55,14 @@ const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
 // first side of the item itself where it fits whole; beside the item it starts level with the
 // item's top and is moved up as far as the window asks. Where it fits on no side (a window
 // smaller than any card) it goes where it has most room and is held inside the window.
-export function placeTip(anchor, size, viewport, { gap = TIP_GAP, margin = TIP_MARGIN, panel = null } = {}) {
+// avoid: boxes the card is to keep off besides (what the columns beside the panel show); with
+// a panel, see clearOf.
+export function placeTip(anchor, size, viewport, { gap = TIP_GAP, margin = TIP_MARGIN, panel = null, avoid = [] } = {}) {
+  const boxes = Array.isArray(avoid) ? avoid.filter(isBox) : [];
+  if (isBox(panel) && boxes.length > 0) {
+    const clear = clearOf(anchor, size, viewport, panel, boxes, { gap, margin });
+    if (clear !== null) return clear;
+  }
   if (panel !== null && typeof panel === 'object') {
     const wide = { left: Math.min(panel.left, anchor.left), right: Math.max(panel.right, anchor.right), top: anchor.top, bottom: anchor.bottom };
     const beside = placeTip(wide, size, viewport, { gap, margin });
@@ -74,6 +91,41 @@ export function placeTip(anchor, size, viewport, { gap = TIP_GAP, margin = TIP_M
   if (side === 'left') return inside(anchor.left - gap - size.width, level);
   if (side === 'below') return inside(along, anchor.bottom + gap);
   return inside(along, anchor.top - gap - size.height);
+}
+
+const isBox = (value) => value !== null && typeof value === 'object' && ['left', 'top', 'right', 'bottom'].every((side) => Number.isFinite(value[side]));
+// How many square pixels two boxes share.
+const shared = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+
+// Where a card goes that is to keep off `boxes` as well (placeTip with avoid). The places tried,
+// in order: beside the panel, to its right and to its left, level with the item; below and above
+// the panel, along its left edge; then beside the item itself, right, left, below and above. Of
+// those where the card fits whole inside the window, the first that covers none of the boxes,
+// else the one that covers least of them. null where it fits whole nowhere.
+function clearOf(anchor, size, viewport, panel, boxes, { gap, margin }) {
+  const wide = {
+    left: Math.min(panel.left, anchor.left),
+    right: Math.max(panel.right, anchor.right),
+    top: Math.min(panel.top, anchor.top),
+    bottom: Math.max(panel.bottom, anchor.bottom),
+  };
+  const level = clamp(anchor.top, margin, viewport.height - margin - size.height);
+  const alongPanel = clamp(wide.left, margin, viewport.width - margin - size.width);
+  const alongItem = clamp(anchor.left, margin, viewport.width - margin - size.width);
+  const places = [
+    ['right', wide.right + gap, level],
+    ['left', wide.left - gap - size.width, level],
+    ['below', alongPanel, wide.bottom + gap],
+    ['above', alongPanel, wide.top - gap - size.height],
+    ['right', anchor.right + gap, level],
+    ['left', anchor.left - gap - size.width, level],
+    ['below', alongItem, anchor.bottom + gap],
+    ['above', alongItem, anchor.top - gap - size.height],
+  ].map(([side, left, top]) => ({ side, left: Math.round(left), top: Math.round(top) }));
+  const fits = places.filter(({ left, top }) => left >= margin && top >= margin && left + size.width <= viewport.width - margin && top + size.height <= viewport.height - margin);
+  if (fits.length === 0) return null;
+  const covered = (place) => boxes.reduce((sum, box) => sum + shared({ left: place.left, top: place.top, right: place.left + size.width, bottom: place.top + size.height }, box), 0);
+  return fits.reduce((best, place) => (covered(place) < covered(best) ? place : best));
 }
 
 // Decides when a card is shown.
@@ -189,7 +241,10 @@ export function tipWiring(doc, timers = {}) {
       if (!card.matches(':popover-open')) card.showPopover();
       const { clientWidth: width, clientHeight: height } = doc.documentElement;
       const panel = anchor.closest(TIP_PANEL);
-      const place = placeTip(anchor.getBoundingClientRect(), card.getBoundingClientRect(), { width, height }, { panel: panel === null ? null : panel.getBoundingClientRect() });
+      const place = placeTip(anchor.getBoundingClientRect(), card.getBoundingClientRect(), { width, height }, {
+        panel: panel === null ? null : panel.getBoundingClientRect(),
+        avoid: avoidedBy(anchor, { width, height }),
+      });
       card.style.left = `${place.left}px`;
       card.style.top = `${place.top}px`;
       card.dataset.side = place.side;
@@ -200,6 +255,29 @@ export function tipWiring(doc, timers = {}) {
   });
   const anchorOf = (node) => (node !== null && typeof node?.closest === 'function' ? node.closest(TIP_ANCHOR) : null);
   const isNode = (value) => value !== null && typeof value === 'object';
+  // What the card of `anchor` keeps off: in the layout of a setup, the panels of items and the
+  // details of an opened slot that stand in another column than the item; nothing elsewhere.
+  function besideOf(anchor) {
+    const layout = anchor.closest(TIP_LAYOUT);
+    if (layout === null || typeof layout.querySelectorAll !== 'function') return [];
+    const own = anchor.closest(TIP_COLUMN);
+    return [...layout.querySelectorAll(TIP_AVOID)].filter((element) => own === null || !own.contains(element));
+  }
+  // The boxes the card keeps off: those of besideOf, and where there are any, the four strips of
+  // the window around the content area. Nothing where nothing stands beside the panel.
+  function avoidedBy(anchor, viewport) {
+    const beside = besideOf(anchor).map((element) => element.getBoundingClientRect());
+    const area = beside.length === 0 ? null : anchor.closest(TIP_AREA);
+    if (area === null) return beside;
+    const { left, top, right, bottom } = area.getBoundingClientRect();
+    const frame = [
+      { left: 0, top: 0, right: left, bottom: viewport.height },
+      { left: right, top: 0, right: viewport.width, bottom: viewport.height },
+      { left: 0, top: 0, right: viewport.width, bottom: top },
+      { left: 0, top: bottom, right: viewport.width, bottom: viewport.height },
+    ];
+    return [...beside, ...frame.filter((strip) => strip.right > strip.left && strip.bottom > strip.top)];
+  }
 
   return {
     tips,

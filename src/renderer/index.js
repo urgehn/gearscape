@@ -69,6 +69,10 @@ const store = createStore({ view: null, sync: null, account: null, busy: false, 
 const SLAYER_VIEW = 'slayer';
 
 const viewStates = new Map(); // view id -> that view's own UI state, kept for the session
+// What the state of every view holds as one object: the choices that are the user's way of
+// reading and not one view's, kept for the session. The switch "Full list" of a setup is its
+// `setupDetails` (fullListOf in components/setupPanel.js): the Bosses and the Slayer view read it.
+const sharedState = {};
 
 // Which writes into the content area animate (see motion.js): the view a navigation brings
 // comes in, the control a click acted on answers, and nothing else moves. The two marks are
@@ -137,7 +141,7 @@ function renderFrame(state) {
 }
 
 function stateOf(view) {
-  if (!viewStates.has(view.id)) viewStates.set(view.id, {});
+  if (!viewStates.has(view.id)) viewStates.set(view.id, { shared: sharedState });
   return viewStates.get(view.id);
 }
 

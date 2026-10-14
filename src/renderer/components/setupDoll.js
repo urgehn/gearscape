@@ -2,7 +2,7 @@
 // the equipment panel, with the eleven worn slots in the game's arrangement; beside it the
 // inventory, as the wiki's grid of 28 with the rune pouch under it; beside those the details of
 // a slot that was opened. Below them the wiki's example loadouts and the other inventories of
-// the page, drawn the same way. This is the panel's default presentation; its "Details" switch
+// the page, drawn the same way. This is the panel's default presentation; its switch "Full list"
 // shows the full list of slot rows instead (setupPanel.js).
 //
 // Each item shows its picture and, in its corners, marks without words: found in the synced
@@ -88,7 +88,8 @@ const CELL_MARKS = ['partial', 'otherDose', 'substitute', 'placeholder', 'unreso
 // The sources of a sentence, in the order the legend names them.
 const SOURCES = ['WIKI', 'ACCOUNT', 'RULE', 'ESTIMATE'];
 
-// The label under the legend: how the doll is used.
+// The label under the legend: how the slots of the doll are used. It stands only beside the
+// doll's own slots: the panel of a wiki example names its items and cannot be opened.
 const HINT = {
   bank: 'Hover: why it was chosen \u00b7 Select: everything behind the choice',
   recommended: "Hover: the wiki's choices \u00b7 Select: the wiki's whole list",
@@ -345,8 +346,9 @@ function inventoryOf(inventories, state) {
 // The statuses the cells of an inventory show, for the legend.
 const statusesOf = (inventory) => [...listOf(inventory?.cells), ...listOf(inventory?.overflow)].map((cell) => cell?.status).filter((status) => typeof status === 'string');
 
-// What the doll's marks mean, those it shows; the marks of where a sentence comes from; and how
-// the doll is used.
+// What the doll's marks mean, those it shows; the marks of where a sentence comes from; and, where
+// the panel shows the doll's own slots (mode: the result's mode, null for the panel of a wiki
+// example), how they are used.
 function legendOf(marks, statuses, mode) {
   const shown = new Set(marks);
   if (statuses.includes('owned') || statuses.includes('otherDose')) shown.add('found');
@@ -364,7 +366,7 @@ function legendOf(marks, statuses, mode) {
         )}</ul>`
   }<ul class="doll-legend-sources" aria-label="Sources">${SOURCES.map(
     (source) => html`<li><span class="reason-src ${PROVENANCE_CLASSES[source]}" aria-hidden="true"></span>${PROVENANCE_LABELS[source]}</li>`,
-  )}</ul><p class="doll-hint">${HINT[mode === 'recommended' ? 'recommended' : 'bank']}</p></div>`;
+  )}</ul>${mode === null ? '' : html`<p class="doll-hint">${HINT[mode === 'recommended' ? 'recommended' : 'bank']}</p>`}</div>`;
 }
 
 // The details of the slots that are open, in the order of the panel; the legend while none is.
@@ -409,13 +411,18 @@ export function setupDoll(view, state, parts) {
   const below = equipment !== null ? loadouts : loadouts.slice(1);
   const offset = equipment !== null ? 0 : 1;
   const tab = Number.isInteger(panelState.inventoryTab) && panelState.inventoryTab >= 0 && panelState.inventoryTab < inventories.length ? panelState.inventoryTab : 0;
-  const legend = legendOf(equipment?.marks ?? [], statusesOf(inventories[tab]), result.mode);
+  const legend = legendOf(equipment?.marks ?? [], statusesOf(inventories[tab]), hasSlots ? result.mode : null);
+  // Neither an equipment panel nor an inventory (a bank that is not known, and no wiki example):
+  // no layout, and no legend of marks nothing shows. What stops the setup says why, above.
+  const layout = main === '' && inventories.length === 0
+    ? ''
+    : html`<div class="doll-layout">${main}${
+        inventories.length === 0 ? '' : column('doll-pack', 'Inventory', inventoryOf(inventories, panelState))
+      }<div class="doll-col doll-side">${hasSlots ? sideOf(withSlots, panelState, parts, legend) : legend}</div></div>`;
 
   // The wiki's other examples and the other inventories of its page stand in one row below, side
   // by side as far as the width allows.
-  return html`<div class="doll-layout">${main}${
-    inventories.length === 0 ? '' : column('doll-pack', 'Inventory', inventoryOf(inventories, panelState))
-  }<div class="doll-col doll-side">${hasSlots ? sideOf(withSlots, panelState, parts, legend) : legend}</div></div>${
+  return html`${layout}${
     below.length + extras.length === 0
       ? ''
       : html`<div class="doll-below">${

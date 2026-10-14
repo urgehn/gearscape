@@ -394,9 +394,11 @@ describe('bosses view', () => {
 
     // Exactly the panel's own fields: the map of switches is not handed on.
     expect(panelState(state)).toStrictEqual({ now: NOW, expanded: { head: true }, inventoryTab: 2, onTask: false, details: false });
-    // The switch "Details" is the view's, for every boss: only `true` presses it.
-    expect(panelState({ ...state, setupDetails: true }).details).toBe(true);
-    expect(panelState({ ...state, setupDetails: 'yes' }).details).toBe(false);
+    // The switch "Full list" is the choice every view shares, for every boss: only `true` presses it.
+    expect(panelState({ ...state, shared: { setupDetails: true } }).details).toBe(true);
+    expect(panelState({ ...state, shared: { setupDetails: 'yes' } }).details).toBe(false);
+    // The view state's own field of before is not read.
+    expect(panelState({ ...state, setupDetails: true }).details).toBe(false);
     expect(panelState({ ...state, open: 'vorkath' }).onTask).toBe(true);
     expect(panelState({ now: NOW, open: 'vorkath', onTask: { vorkath: 'yes' } }).onTask).toBe(false);
     expect(panelState({ now: NOW, open: 'vorkath', onTask: true }).onTask).toBe(false);
@@ -1685,7 +1687,7 @@ describe('bosses view', () => {
       // The context is read again after every reload: the data of a step is that of the step before.
       expect(getContext.mock.calls.length).toBeGreaterThanOrEqual(12);
       // The switch is back where it was.
-      expect(on.state.setupDetails).toBe(false);
+      expect(on.state.shared.setupDetails).toBe(false);
     });
 
     it('smoke leaves the order of the list as it found it when that was A to Z', async () => {

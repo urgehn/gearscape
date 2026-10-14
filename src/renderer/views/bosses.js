@@ -17,7 +17,7 @@ import { emptyState } from '../components/emptyState.js';
 import { freshnessChip } from '../components/freshnessChip.js';
 import { compactRow, whyOf } from '../components/bossRow.js';
 import { quietReasonLine, quietReasonList, reasonLine, reasonList } from '../components/reasonLine.js';
-import { SETUP_MODES, setupPanel, wikiPageUrl } from '../components/setupPanel.js';
+import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, wikiPageUrl } from '../components/setupPanel.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
 import { BOSS_SORTS, FULL_STATES, bossSortOf, groupRows, searchRows, sortRows } from './bossSearch.js';
@@ -112,14 +112,15 @@ function onTaskFor(state, key) {
 // state: the view state. → the state of the setup panel: { now, expanded, inventoryTab, onTask,
 // details }. The view state itself is never handed to the panel: its `onTask` is a map, and a
 // map would read as "on" for every boss. `details`: the setup is shown as the full list of its
-// slot rows (the view state's setupDetails), not as the wiki draws it.
+// slot rows, not as the wiki draws it: the choice the state shares with every view that shows a
+// setup (fullListOf of setupPanel.js).
 export function panelState(state) {
   return {
     now: state.now,
     expanded: state.expanded,
     inventoryTab: state.inventoryTab,
     onTask: onTaskFor(state, state.open),
-    details: state.setupDetails === true,
+    details: fullListOf(state),
   };
 }
 
@@ -447,7 +448,7 @@ const view = {
 
   // state: { now, accountId?, open?: bossKey, onTask?: { [bossKey]: true }, expanded?,
   //          inventoryTab?, filter?: { state, tier, noKills }, query?: string,
-  //          setupDetails?: boolean, more?: { [bossKey]: true } }
+  //          shared?: { setupDetails?: boolean }, more?: { [bossKey]: true } }
   // An `open` that names no row of the list is treated as not set. `query` is what stands in
   // the search box; the view is rendered with it, so the box keeps its text when the list is
   // loaded again behind it. A `sort` the data does not carry is A to Z.
@@ -569,11 +570,11 @@ const view = {
       ctx.focus(SEARCH_BOX);
     },
 
-    // The switch "Details" of a setup: the full list of its slot rows, or the setup as the wiki
+    // The switch "Full list" of a setup: the full list of its slot rows, or the setup as the wiki
     // draws it. It is how the user likes to read a setup, so it holds for every boss and every
-    // account, for the session.
+    // account, and in the Slayer view as well, for the session (`state.shared`).
     'setup-details'(ctx) {
-      ctx.state.setupDetails = ctx.state.setupDetails !== true;
+      toggleFullList(ctx.state);
       return ctx.reload();
     },
 

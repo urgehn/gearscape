@@ -41,7 +41,7 @@ const AA = 4.5;
 describe('the tokens of theme.css', () => {
   it('name the surfaces, the lines, the accent, the states, the radii, the shadows and the motion', () => {
     for (const name of [
-      '--surface-frame', '--surface-page', '--surface-raised', '--surface-card', '--surface-sunken', '--sheen', '--edge-light',
+      '--surface-frame', '--surface-page', '--surface-raised', '--surface-card', '--surface-sunken', '--surface-icon', '--sheen', '--edge-light',
       '--line', '--line-strong', '--line-faint', '--hairline', '--hairline-gold',
       '--accent', '--accent-bright', '--accent-soft', '--accent-line', '--accent-glow', '--accent-glow-strong',
       '--state-ready', '--state-caution', '--state-locked', '--state-unknown',
@@ -414,6 +414,9 @@ describe('the Slayer view and the Dashboard', () => {
       expect(styleOf(row, 'border-color'), row).toBe('var(--line)');
       expect(styleOf(row, 'box-shadow'), row).toBe('var(--edge-light)');
     }
+    // Each as wide as what it holds, as an item of a wiki example, and never wider than the panel.
+    for (const list of ['.req-lines', '.checklist']) expect(styleOf(list, 'align-items'), list).toBe('flex-start');
+    for (const row of ['.req-line', '.checklist-line']) expect(styleOf(row, 'max-width'), row).toBe('100%');
     // The heading of the lines that count against some monsters only is a label of a section.
     expect(styleOf('.setup-sub', 'text-transform')).toBe('uppercase');
     expect(styleOf('.setup-sub', 'color')).toBe('var(--text-muted)');
@@ -428,5 +431,19 @@ describe('the Slayer view and the Dashboard', () => {
 
   it('write the tier of a task in a colour of the theme', () => {
     expect(styleOf('.task-tier', 'color')).toBe('var(--accent-bright)');
+  });
+
+  it("put RuneLite's icon of a boss on a ground a step lighter than every surface, and the initials on the dark tile", () => {
+    const black = { r: 0, g: 0, b: 0 };
+    const icon = contrast(token('--surface-icon'), black);
+    for (const name of ['--surface-sunken', '--surface-page', '--surface-raised', '--surface-card']) expect(icon, name).toBeGreaterThan(contrast(token(name), black));
+    // In a row the icon is the first picture of the tile; in the head it stands behind the wiki's
+    // render and shows where that was not delivered.
+    expect(styleOf('.boss-portrait:has(> .boss-icon:first-child:not(.is-missing))', 'background')).toBe('var(--surface-icon)');
+    expect(styleOf('.boss-portrait:has(> img.is-missing:first-child + .boss-icon:not(.is-missing))', 'background')).toBe('var(--surface-icon)');
+    // The tile of the initials and of the wiki's renders stays dark, where the muted initials read.
+    expect(styleOf('.boss-portrait', 'background')).toBe('var(--surface-sunken)');
+    expect(styleOf('.boss-initials', 'color')).toBe('var(--text-muted)');
+    expect(contrast(token('--text-muted'), GROUNDS.sunken)).toBeGreaterThanOrEqual(AA);
   });
 });

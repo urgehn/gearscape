@@ -211,6 +211,12 @@ describe('dashboard view', () => {
     // state and the button of the Bosses view.
     expect(rows.map(badgesIn)).toEqual([['Elite'], ['Easy'], []]);
     for (const row of rows) expect(sentencesIn(row)).toEqual([sentence(READY)]);
+    // The sentence gives its source as the quiet mark of a line of the boss list, not the tag.
+    for (const row of rows) {
+      expect(row).toContain('<div class="reason reason-quiet reason-info">');
+      expect(row).toContain('<span class="reason-src reason-src-account" role="img" aria-label="Your account" title="Your account"></span>');
+      expect(row).not.toContain('reason-tag');
+    }
     expect(rows[0]).toContain(openButton('zulrah', 'Setup'));
     expect(rows[1]).toContain(openButton('giant-mole', 'Details'));
     expect(rows[2]).toContain(openButton('bryophyta', 'Details'));
