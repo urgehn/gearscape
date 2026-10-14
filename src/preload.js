@@ -6,7 +6,7 @@
 // that are pure JavaScript, but nothing that needs a Node built-in.
 import { contextBridge, ipcRenderer } from 'electron';
 import { CHANNELS, eventChannel } from './main/ipc.js';
-import { READY_CHANNEL, isSmokeRun } from './main/smoke.js';
+import { READY_CHANNEL, SMOKE_STEP_CHANNEL, isSmokeRun } from './main/smoke.js';
 
 // A call without an argument forwards none, and a call with one forwards
 // exactly one, whatever the page passes: the handlers in main/ipc.js take one.
@@ -86,4 +86,9 @@ contextBridge.exposeInMainWorld('gearscape', {
   // process (webPreferences.additionalArguments); the renderer then opens
   // every view once before it reports ready.
   smoke: isSmokeRun(process.argv, process.env),
+
+  // One of the two task changes of a seeded smoke run: 'new-task' or 'new-task-quiet'. The
+  // main process answers it in a seeded smoke run only; anywhere else nothing answers, and
+  // nothing calls it.
+  smokeStep: callWith(SMOKE_STEP_CHANNEL),
 });

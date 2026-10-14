@@ -1,0 +1,562 @@
+// The Slayer view: the account's current task, what can be chosen for it, its monsters and the
+// setup GearScape shows for it (amendment 11.3, 11.7, 11.8; plan task 13).
+import { describe, expect, it, vi } from 'vitest';
+import { isAllowedExternal } from '../../../src/main/ipc.js';
+import { setupPanel, wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
+import { taskCard } from '../../../src/renderer/components/taskCard.js';
+import { escapeHtml, toString } from '../../../src/renderer/html.js';
+import slayer from '../../../src/renderer/views/slayer.js';
+import { formatNumber } from '../../../src/shared/format.js';
+import { reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { HOSTILE, HOSTILE_ESCAPED, NOW, count, fakeContext, setupViewFor, slayerSample, slayerSetupViewFor, slayerViewFor } from './samples.js';
+
+// The id of the sample account, which every sample is built for.
+const ACCOUNT = '-1234567890123456789';
+const DASH = formatNumber(null);
+const SETUP_FAILED = 'The setup of this task could not be shown because of an error in GearScape. The rest of the page is not affected.';
+// The doll adds a class to the panel; in the full list it has none.
+const PANEL = '<div class="setup-panel';
+
+const render = (data, state = {}) => toString(slayer.render(data, { now: NOW, ...state }));
+const sentence = (given) => escapeHtml(reasonSentence(given, { now: NOW }));
+const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
+// The buttons of the row of choices: [choice, pressed, label].
+const choices = (markup) => [...markup.matchAll(
+  /<button type="button" class="setup-seg" data-action="slayer-choose" data-choice="([^"]*)" aria-pressed="(true|false)">([^<]*)<\/button>/g,
+)].map(([, choice, pressed, label]) => [choice, pressed, label]);
+// The rows of the table of monsters: [page, combat level, Slayer level, attributes, the picker].
+const monsterRows = (markup) => [...markup.matchAll(
+  /<tr class="slayer-monster[^"]*"><td>([^<]*)<\/td><td class="num">([^<]*)<\/td><td class="num">([^<]*)<\/td><td>([^<]*)<\/td>(<td>[\s\S]*?<\/td>)?<\/tr>/g,
+)].map(([, page, combat, level, attrs, picker]) => [page, combat, level, attrs, picker === undefined ? null : picker.match(/aria-pressed="(true|false)"/)[1]]);
+// The way to the wiki: [what its label names, the address]. It stands among the actions of the task card.
+const wikiButtons = (markup) => [...markup.matchAll(/<button type="button" class="btn btn-sm" data-action="open-external" data-url="([^"]*)">Open ([^<]*) on the wiki<\/button>/g)]
+  .map(([, url, page]) => [page, url]);
+
+// window.gearscape as far as the view uses it. slayer.get answers with `view`; setup.get with
+// `setup`, or throws it when it is an Error.
+function fakeApi(view, setup = null) {
+  const settings = { setupMode: 'bank' };
+  return {
+    slayer: { get: vi.fn(async () => view), choose: vi.fn(async () => true) },
+    setup: {
+      get: vi.fn(async () => {
+        if (setup instanceof Error) throw setup;
+        return setup;
+      }),
+      choose: vi.fn(async () => true),
+    },
+    settings: { set: vi.fn(async (patch) => Object.assign(settings, patch)) },
+    account: { setManual: vi.fn(async () => null) },
+  };
+}
+
+describe('slayer view', () => {
+  it('is the view the contract describes', () => {
+    expect(slayer.id).toBe('slayer');
+    expect(slayer.title).toBe('Slayer');
+    expect(slayer.reloadOn).toEqual(['data-status']);
+    expect(Object.keys(slayer.actions)).toEqual([
+      'setup-mode', 'setup-variant', 'setup-details', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'slayer-choose', 'slayer-monster',
+    ]);
+    expect(slayer.inputs).toEqual({});
+    expect(slayer.smoke).toBeTypeOf('function');
+  });
+
+  describe('the states of the task', () => {
+    it('slayer view: no account', () => {
+      const markup = render(slayerSample('noAccount'));
+
+      expect(markup).toContain('<div class="empty-title">No account</div>');
+      expect(markup).toContain('data-action="nav" data-view="account"');
+      expect(markup).not.toContain('task-card');
+    });
+
+    it('slayer view: not synced', () => {
+      const data = slayerSample('notSynced');
+      const markup = render(data);
+
+      expect(markup).toContain(toString(taskCard(data.slayer, NOW)));
+      expect(markup).toContain('Slayer data not synced');
+      expect(markup).not.toMatch(/slayer-choose|slayer-monster|open-external|setup-panel/);
+    });
+
+    it('slayer view: no task', () => {
+      const data = slayerSample('noTask');
+      const markup = render(data);
+
+      expect(markup).toContain(toString(taskCard(data.slayer, NOW)));
+      expect(markup).toContain('<div class="task-name">No current task</div>');
+      expect(markup).not.toMatch(/slayer-choose|slayer-monster|open-external|setup-panel/);
+    });
+
+    it('slayer view: a boss task without its boss shows no setup', () => {
+      const markup = render(slayerSample('bossUnnamed'));
+
+      expect(markup).toContain('<div class="task-name">Boss task; the boss is not known yet</div>');
+      expect(markup).toContain('<div class="task-left">25 of 25 left</div>');
+      expect(markup).not.toMatch(/slayer-choose|slayer-monster|open-external|setup-panel|note-box/);
+    });
+
+    it('slayer view: a T3 task shows the note that the wiki has no gear table, and a wiki link', () => {
+      const data = slayerSample('banshees');
+      const markup = render(data);
+
+      expect(data.slayer.task.tier).toBe('T3');
+      expect(markup).toContain('<div class="task-tier">General setup</div>');
+      // The note is the panel's, from the catalogue.
+      expect(markup).toContain('The wiki has no gear table for Banshees. This is the wiki&#39;s general Slayer setup.');
+      expect(count(markup, 'The wiki has no gear table')).toBe(1);
+      // The label names the task's page by its name; "Slayer task/" is how the wiki files it.
+      expect(wikiButtons(markup)).toEqual([['Banshees', wikiPageUrl('Slayer task/Banshees')]]);
+      // Among the actions of the task card, above the setup.
+      const card = markup.slice(markup.indexOf('task-card'), markup.indexOf('</section>', markup.indexOf('task-card')));
+      expect(card).toContain('<div class="task-actions"><button type="button" class="btn btn-sm" data-action="open-external"');
+      expect(markup.indexOf('Open Banshees on the wiki')).toBeLessThan(markup.indexOf(PANEL));
+      expect(markup).not.toContain('slayer-wiki');
+      // Nothing to choose.
+      expect(choices(markup)).toEqual([]);
+      expect(markup).not.toContain('Setup for this task');
+    });
+
+    it('slayer view: a T2 task offers the general setup and each boss, and marks the one shown', () => {
+      const general = render(slayerSample('blueDragons'));
+      expect(choices(general)).toEqual([
+        ['generic', 'true', 'Wiki&#39;s general Slayer setup'],
+        ['boss:vorkath', 'false', 'Vorkath (boss): wiki setup'],
+      ]);
+      expect(general).toContain('<div class="card-title">Setup for this task</div>');
+      expect(general).toContain('<div class="task-tier">General setup; boss or monster setups can be chosen</div>');
+      // The general setup is on screen, with its badge.
+      expect(general).toContain('wiki general');
+
+      // Vorkath chosen: his own setup, his button pressed.
+      const chosen = render(slayerSample('blueDragonsVorkath'));
+      expect(choices(chosen)).toEqual([
+        ['generic', 'false', 'Wiki&#39;s general Slayer setup'],
+        ['boss:vorkath', 'true', 'Vorkath (boss): wiki setup'],
+      ]);
+      expect(chosen).toContain('From the wiki page Vorkath/Strategies');
+      expect(chosen).not.toContain('wiki general');
+      // The row of choices stands above the setup.
+      expect(chosen.indexOf('data-action="slayer-choose"')).toBeLessThan(chosen.indexOf(PANEL));
+    });
+
+    it('slayer view: a T4 task shows the raw name and the general setup', () => {
+      const data = slayerSample('unknown');
+      const markup = render(data);
+
+      expect(markup).toContain('<div class="task-name">Moon gnomes</div>');
+      expect(markup).toContain('<div class="task-tier">No data for this task</div>');
+      expect(markup).toContain(sentence(data.setup.result.notes.find((note) => note.code === 'SLAYER_UNKNOWN_TASK')));
+      expect(markup).toContain('GearScape has no data for the task “Moon gnomes”.');
+      expect(markup).toContain(PANEL);
+      expect(markup).toContain('wiki general');
+      // No monsters and no page are known for it.
+      expect(monsterRows(markup)).toEqual([]);
+      expect(wikiButtons(markup)).toEqual([]);
+    });
+
+    it("slayer view: a task read without monster data shows the card and the notice for the missing data, asks for no setup and says nothing about the task's name", async () => {
+      const data = slayerSample('noTier');
+      const markup = render(data);
+
+      expect(markup).toContain('<div class="task-name">Blue dragons</div>');
+      expect(markup).toContain('<div class="note-box">Some wiki data is not downloaded yet: Monsters.');
+      // The notice says why there is no setup, and nothing blames the name.
+      expect(markup).toContain('no setup is shown');
+      expect(markup.toLowerCase()).not.toContain('no data for the task');
+      expect(markup.toLowerCase()).not.toContain('no data for this task');
+      expect(markup).not.toContain('task-tier');
+      expect(markup).not.toMatch(/setup-panel|slayer-choose|slayer-monster|open-external/);
+      // The notice stands above the card.
+      expect(markup.indexOf('note-box')).toBeLessThan(markup.indexOf('task-card'));
+
+      const api = fakeApi(data.slayer);
+      expect(await slayer.load(api, {})).toEqual({ slayer: data.slayer, setup: null, setupFailed: false });
+      expect(api.setup.get).not.toHaveBeenCalled();
+    });
+
+    it('slayer view: missing wiki data is named above a task that still has its setup', () => {
+      const data = slayerSample('blueDragons');
+      data.slayer.missing = ['slayer-tasks', 'money-making'];
+      const markup = render(data);
+
+      expect(markup).toContain('<div class="note-box">Some wiki data is not downloaded yet: Slayer task pages, Money making guides.');
+      expect(markup).not.toContain('no setup is shown');
+      expect(markup).toContain(PANEL);
+      expect(render(slayerSample('blueDragons'))).not.toContain('not downloaded yet');
+    });
+
+    it('slayer view: a boss task opens the boss', () => {
+      const markup = render(slayerSample('bossTask'));
+
+      expect(markup).toContain('<div class="task-name">Zulrah</div>');
+      expect(markup).toContain('<div class="task-tier">Boss task</div>');
+      expect(markup).toContain('From the wiki page Zulrah/Strategies');
+      expect(wikiButtons(markup)).toEqual([['Zulrah', wikiPageUrl('Zulrah')]]);
+      expect(monsterRows(markup)).toEqual([]);
+    });
+  });
+
+  describe('the monsters', () => {
+    it('slayer view: lists the monsters with combat level, Slayer level and attributes, and a picker only for more than one page', () => {
+      expect(monsterRows(render(slayerSample('blueDragons')))).toEqual([
+        ['Blue dragon', '111', DASH, 'dragon, fiery', 'false'],
+        ['Baby blue dragon', '48', DASH, 'dragon', 'false'],
+        ['Brutal blue dragon', '271', DASH, 'dragon, fiery', 'false'],
+        // A span of levels.
+        ['Vorkath', '392–732', DASH, 'dragon, undead, fiery', 'false'],
+      ]);
+      // Attributes that are not known are a dash; a monster known to have none reads "none".
+      const gargoyles = monsterRows(render(slayerSample('gargoyles')));
+      expect(gargoyles.find(([page]) => page === 'Bloodthirsty gargoyle')).toEqual(['Bloodthirsty gargoyle', '349', '75', DASH, 'false']);
+      expect(monsterRows(render(slayerSample('lizards')))[0]).toEqual(['Desert Lizard', '24', '22', 'none', 'false']);
+      // A combat level that is not known is a dash.
+      const data = slayerSample('lizards');
+      data.slayer.task.monsters[0].combatLevels = null;
+      expect(monsterRows(render(data))[0][1]).toBe(DASH);
+
+      // "Any monster" undoes a pick, and is pressed while none is picked.
+      const markup = render(slayerSample('blueDragons'));
+      expect(markup).toContain('<div class="card-title">Monsters of this task</div>');
+      // A short label per row; what it does is said to a screen reader by its name.
+      expect(count(markup, '>Pick</button>')).toBe(4);
+      expect(markup).toContain('data-action="slayer-monster" data-monster="Blue dragon" aria-pressed="false" aria-label="I am killing Blue dragon">Pick</button>');
+      expect(markup).not.toContain('I am killing this one');
+      expect(markup).toContain('<button type="button" class="setup-seg" data-action="slayer-monster" data-monster="" aria-pressed="true">Any monster</button>');
+
+      // One page: nothing to pick.
+      const one = slayerSample('blueDragons');
+      one.slayer.task.monsters = one.slayer.task.monsters.slice(0, 1);
+      const single = render(one);
+      expect(monsterRows(single)).toEqual([['Blue dragon', '111', DASH, 'dragon, fiery', null]]);
+      expect(single).not.toContain('data-action="slayer-monster"');
+      expect(single).not.toContain('<th>Killing</th>');
+    });
+
+    it('slayer view: a picked monster is marked, and one that is no monster of the task is none', () => {
+      const markup = render(slayerSample('lizardsPicked'), { monster: 'Desert Lizard' });
+
+      expect(monsterRows(markup).map(([page, , , , pressed]) => [page, pressed])).toEqual([
+        ['Desert Lizard', 'true'], ['Small Lizard', 'false'], ['Lizard', 'false'], ['Sulphur Lizard', 'false'], ['Grimy Lizard', 'false'],
+      ]);
+      expect(markup).toContain('<tr class="slayer-monster slayer-picked"><td>Desert Lizard</td>');
+      expect(markup).toContain('data-monster="" aria-pressed="false">Any monster</button>');
+
+      const stray = render(slayerSample('lizards'), { monster: 'Blue dragon' });
+      expect(monsterRows(stray).every(([, , , , pressed]) => pressed === 'false')).toBe(true);
+      expect(stray).toContain('data-monster="" aria-pressed="true">Any monster</button>');
+    });
+
+    it('slayer view: the wiki link follows the picked monster', () => {
+      expect(wikiButtons(render(slayerSample('lizards')))).toEqual([['Lizards', wikiPageUrl('Slayer task/Lizards')]]);
+      expect(wikiButtons(render(slayerSample('lizardsPicked'), { monster: 'Desert Lizard' }))).toEqual([['Desert Lizard', wikiPageUrl('Desert Lizard')]]);
+      // A page that is no monster of the task does not lead anywhere.
+      expect(wikiButtons(render(slayerSample('lizards'), { monster: 'Vorkath' }))).toEqual([['Lizards', wikiPageUrl('Slayer task/Lizards')]]);
+      // A strategy page is named as the wiki's strategies of its subject.
+      const strategies = slayerSample('lizards');
+      strategies.slayer.task.wikiPage = 'Revenants/Strategies';
+      expect(wikiButtons(render(strategies))).toEqual([['Revenants strategies', wikiPageUrl('Revenants/Strategies')]]);
+      // A task without a page of its own has no link until a monster is picked.
+      const data = slayerSample('lizards');
+      data.slayer.task.wikiPage = null;
+      expect(wikiButtons(render(data))).toEqual([]);
+      expect(wikiButtons(render(data, { monster: 'Grimy Lizard' }))).toEqual([['Grimy Lizard', wikiPageUrl('Grimy Lizard')]]);
+      for (const url of attributes(render(data, { monster: 'Grimy Lizard' }), 'data-url')) expect(isAllowedExternal(url.replaceAll('&amp;', '&'))).toBe(true);
+    });
+
+    it('slayer-monster sets or clears the picked monster and loads the view again', () => {
+      const data = slayerSample('lizards');
+      const ctx = fakeContext(vi, { data, state: { monster: 'Grimy Lizard', expanded: { head: true } } });
+
+      slayer.actions['slayer-monster'](ctx, { monster: 'Desert Lizard' });
+      expect(ctx.state.monster).toBe('Desert Lizard');
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+
+      slayer.actions['slayer-monster'](ctx, { monster: '' });
+      expect(ctx.state).not.toHaveProperty('monster');
+      expect(ctx.reload).toHaveBeenCalledTimes(2);
+
+      // A page that is no monster of the task, and a call without a task, change nothing.
+      slayer.actions['slayer-monster'](ctx, { monster: 'Vorkath' });
+      slayer.actions['slayer-monster'](ctx, {});
+      expect(ctx.state).not.toHaveProperty('monster');
+      expect(ctx.reload).toHaveBeenCalledTimes(2);
+      const early = fakeContext(vi, { data: null });
+      slayer.actions['slayer-monster'](early, { monster: 'Desert Lizard' });
+      expect(early.state).not.toHaveProperty('monster');
+      expect(early.reload).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the setup', () => {
+    it('slayer view: the panel of a boss chosen for the task has no on-task switch', () => {
+      const data = slayerSample('bossTask');
+      // The Bosses view would draw it for this setup.
+      expect(data.setup.taskSwitch).toBe(true);
+      expect(toString(setupPanel(data.setup, { now: NOW }))).toContain('setup-on-task');
+
+      expect(render(data)).not.toContain('setup-on-task');
+      expect(render(data, { onTask: true })).not.toContain('setup-on-task');
+      // Nor does the view change what it was given.
+      expect(data.setup.taskSwitch).toBe(true);
+    });
+
+    it('slayer view: the setup is the one of the task shown, for the account shown', () => {
+      // A setup of another activity, or of another account, is not drawn.
+      const other = slayerSample('blueDragons');
+      other.setup = setupViewFor('vorkath');
+      expect(render(other)).not.toContain(PANEL);
+      const elsewhere = slayerSample('blueDragons');
+      elsewhere.setup.accountId = 'rsn:iron tester';
+      expect(render(elsewhere)).not.toContain(PANEL);
+      expect(render(slayerSample('blueDragons'))).toContain(PANEL);
+    });
+
+    it('slayer view: a setup that cannot be loaded leaves the task card on screen', async () => {
+      const data = slayerSample('setupFailed');
+      const markup = render(data);
+
+      expect(markup).toContain('task-card');
+      expect(markup).toContain(`<div class="note-box">${SETUP_FAILED}</div>`);
+      expect(markup).not.toContain(PANEL);
+      // The choices and the monsters stay.
+      expect(choices(markup)).toHaveLength(2);
+      expect(monsterRows(markup)).toHaveLength(4);
+
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const api = fakeApi(data.slayer, new Error('the panel could not be built'));
+        expect(await slayer.load(api, {})).toEqual({ slayer: data.slayer, setup: null, setupFailed: true });
+        expect(error).toHaveBeenCalledTimes(1);
+      } finally {
+        error.mockRestore();
+      }
+    });
+
+    it('slayer view: load asks for the setup of task.shown with the picked monster', async () => {
+      const view = slayerViewFor('Lizards');
+      const setup = slayerSetupViewFor('Lizards', { monster: 'Desert Lizard' });
+      const api = fakeApi(view, setup);
+      const state = { accountId: ACCOUNT, taskName: 'Lizards', monster: 'Desert Lizard' };
+
+      expect(await slayer.load(api, state)).toEqual({ slayer: view, setup, setupFailed: false });
+      expect(api.setup.get).toHaveBeenCalledWith('slayer:lizards', null, { monster: 'Desert Lizard' });
+
+      // Without a pick, and with a pick that is no monster of the task, none is sent.
+      await slayer.load(api, { accountId: ACCOUNT, taskName: 'Lizards' });
+      expect(api.setup.get).toHaveBeenLastCalledWith('slayer:lizards', null, { monster: null });
+      await slayer.load(api, { accountId: ACCOUNT, taskName: 'Lizards', monster: 'Vorkath' });
+      expect(api.setup.get).toHaveBeenLastCalledWith('slayer:lizards', null, { monster: null });
+
+      // A chosen boss is asked for by its id.
+      const chosen = slayerSample('blueDragonsVorkath');
+      const boss = fakeApi(chosen.slayer, chosen.setup);
+      await slayer.load(boss, {});
+      expect(boss.setup.get).toHaveBeenCalledWith('boss:vorkath', null, { monster: null });
+
+      // No task, no setup.
+      for (const kind of ['notSynced', 'noTask', 'bossUnnamed', 'noTier']) {
+        const none = fakeApi(slayerSample(kind).slayer);
+        expect((await slayer.load(none, {})).setup, kind).toBeNull();
+        expect(none.setup.get, kind).not.toHaveBeenCalled();
+      }
+      const nobody = fakeApi(null);
+      expect(await slayer.load(nobody, {})).toEqual({ slayer: null, setup: null, setupFailed: false });
+    });
+
+    it('slayer view: a new task or another account drops the picked monster and what was expanded', async () => {
+      const view = slayerViewFor('Lizards');
+      const kept = () => ({ accountId: ACCOUNT, taskName: 'Lizards', monster: 'Desert Lizard', expanded: { weapon: true }, inventoryTab: 1 });
+
+      // The same task of the same account keeps all three.
+      const same = kept();
+      await slayer.load(fakeApi(view), same);
+      expect(same).toEqual(kept());
+
+      // Another task: dropped before the setup is asked for.
+      const api = fakeApi(slayerViewFor('Gargoyles'));
+      const other = kept();
+      await slayer.load(api, other);
+      expect(other).toEqual({ accountId: ACCOUNT, taskName: 'Gargoyles' });
+      expect(api.setup.get).toHaveBeenCalledWith('slayer:gargoyles', null, { monster: null });
+
+      // Another account.
+      const elsewhere = kept();
+      await slayer.load(fakeApi({ ...view, accountId: 'rsn:iron tester' }), elsewhere);
+      expect(elsewhere).toEqual({ accountId: 'rsn:iron tester', taskName: 'Lizards' });
+
+      // No task, and no account.
+      const done = kept();
+      await slayer.load(fakeApi(slayerSample('noTask').slayer), done);
+      expect(done).toEqual({ accountId: ACCOUNT, taskName: null });
+      const gone = kept();
+      await slayer.load(fakeApi(null), gone);
+      expect(gone).toEqual({ accountId: null, taskName: null });
+    });
+
+    it('slayer view: slayer-choose and a stored variant name the account', async () => {
+      const data = slayerSample('blueDragons');
+      const api = fakeApi(data.slayer, data.setup);
+      const ctx = fakeContext(vi, { api, data, state: { expanded: { weapon: true }, inventoryTab: 1, monster: 'Blue dragon' } });
+
+      await slayer.actions['slayer-choose'](ctx, { choice: 'boss:vorkath' });
+      expect(api.slayer.choose).toHaveBeenCalledWith('boss:vorkath', ACCOUNT);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      // What was expanded belonged to the setup that was on screen; the monster to the task.
+      expect(ctx.state).toEqual({ now: NOW, monster: 'Blue dragon' });
+
+      const variant = data.setup.variants[2].id;
+      await slayer.actions['setup-variant'](ctx, { variant });
+      expect(api.setup.choose).toHaveBeenCalledWith('slayer:blue dragons', variant, ACCOUNT);
+      expect(ctx.reload).toHaveBeenCalledTimes(2);
+
+      // "I can't use this" marks the item for the account the setup was built for.
+      const pick = data.setup.result.slots.weapon.pick.ownedId;
+      await slayer.actions['setup-unusable'](ctx, { item: String(pick) });
+      expect(api.account.setManual).toHaveBeenCalledWith({ unusable: [pick] }, ACCOUNT);
+
+      // A choice the task does not offer, a variant without a setup on screen: nothing is stored.
+      await slayer.actions['slayer-choose'](ctx, { choice: 'boss:zulrah' });
+      await slayer.actions['slayer-choose'](ctx, {});
+      expect(api.slayer.choose).toHaveBeenCalledTimes(1);
+      const failed = fakeContext(vi, { api, data: slayerSample('setupFailed') });
+      await slayer.actions['setup-variant'](failed, { variant });
+      await slayer.actions['setup-unusable'](failed, { item: '4151' });
+      expect(api.setup.choose).toHaveBeenCalledTimes(1);
+      expect(api.account.setManual).toHaveBeenCalledTimes(1);
+      // A setup of another account than the task's stores nothing either.
+      const mixed = slayerSample('blueDragons');
+      mixed.setup.accountId = 'rsn:iron tester';
+      await slayer.actions['setup-variant'](fakeContext(vi, { api, data: mixed }), { variant });
+      expect(api.setup.choose).toHaveBeenCalledTimes(1);
+    });
+
+    it('setup-mode, setup-toggle and setup-inventory work as in the Bosses view', async () => {
+      const data = slayerSample('blueDragons');
+      const api = fakeApi(data.slayer, data.setup);
+      const ctx = fakeContext(vi, { api, data });
+
+      await slayer.actions['setup-mode'](ctx, { mode: 'recommended' });
+      expect(api.settings.set).toHaveBeenCalledWith({ setupMode: 'recommended' });
+      await slayer.actions['setup-mode'](ctx, { mode: 'mine' });
+      expect(api.settings.set).toHaveBeenCalledTimes(1);
+
+      slayer.actions['setup-toggle'](ctx, { slot: 'weapon' });
+      expect(ctx.state.expanded).toEqual({ weapon: true });
+      slayer.actions['setup-toggle'](ctx, { slot: 'weapon' });
+      expect(ctx.state.expanded).toEqual({ weapon: false });
+      slayer.actions['setup-toggle'](ctx, { slot: 'pocket' });
+      expect(ctx.state.expanded).toEqual({ weapon: false });
+
+      slayer.actions['setup-inventory'](ctx, { index: '1' });
+      expect(ctx.state.inventoryTab).toBe(1);
+      slayer.actions['setup-inventory'](ctx, { index: 'x' });
+      expect(ctx.state.inventoryTab).toBe(1);
+    });
+
+    it('setup-toggle opens the two-handed and the special-attack lists, which the doll shows as slots of their own', () => {
+      const data = slayerSample('blueDragons');
+      const ctx = fakeContext(vi, { api: fakeApi(data.slayer, data.setup), data });
+
+      for (const slot of ['twoHanded', 'special']) {
+        slayer.actions['setup-toggle'](ctx, { slot });
+        expect(ctx.state.expanded[slot], slot).toBe(true);
+      }
+      expect(ctx.reload).toHaveBeenCalledTimes(2);
+
+      // The wiki's list of special-attack weapons of a general table, opened below the doll.
+      const recommended = { ...data, setup: slayerSetupViewFor('Blue Dragons', { mode: 'recommended' }) };
+      const markup = render(recommended, { expanded: { special: true } });
+      expect(markup).toMatch(/<button type="button" class="doll-btn" id="doll-special" data-action="setup-toggle" data-slot="special" [^>]*aria-expanded="true"/);
+      expect(markup).toContain('<h4 class="setup-sub">Special attack</h4>');
+    });
+
+    it('setup-details switches between the doll and the full list, for every task', async () => {
+      const data = slayerSample('blueDragons');
+      const ctx = fakeContext(vi, { api: fakeApi(data.slayer, data.setup), data, state: { expanded: { weapon: true } } });
+
+      // As the wiki draws a setup by default, with a card for each item.
+      const doll = render(data);
+      expect(doll).toContain('<div class="setup-panel setup-panel-doll">');
+      expect(doll).toContain('data-action="setup-details" aria-pressed="false"');
+      expect(doll).toMatch(/<div class="doll-slot[^"]*" data-tip="tip-doll-weapon"/);
+      expect(doll).toContain('id="tip-doll-weapon"');
+
+      await slayer.actions['setup-details'](ctx);
+      expect(ctx.state.setupDetails).toBe(true);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      const list = render(data, ctx.state);
+      expect(list).toContain('<div class="setup-panel">');
+      expect(list).toContain('data-action="setup-details" aria-pressed="true"');
+      expect(list).toContain('<div class="setup-slot" id="setup-slot-weapon">');
+      expect(list).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true"');
+
+      // The switch is a way of reading, not part of a task: another task keeps it.
+      await slayer.load(fakeApi(slayerViewFor('Gargoyles')), ctx.state);
+      expect(ctx.state.setupDetails).toBe(true);
+      expect(ctx.state.expanded).toBeUndefined();
+
+      await slayer.actions['setup-details'](ctx);
+      expect(ctx.state.setupDetails).toBe(false);
+    });
+
+    it('the panel gets the expanded rows and the inventory tab of the view state', () => {
+      const data = slayerSample('blueDragonsVorkath');
+      for (const setupDetails of [false, true]) {
+        const markup = render(data, { expanded: { weapon: true }, inventoryTab: 1, setupDetails });
+
+        expect(markup).toMatch(/data-action="setup-toggle" data-slot="weapon" [^>]*aria-expanded="true"/);
+        expect(markup).toContain('data-action="setup-inventory" data-index="1" aria-pressed="true"');
+      }
+    });
+  });
+
+  it('slayer view: the smoke steps choose the second choice and return to the first', async () => {
+    const data = slayerSample('blueDragons');
+    const api = fakeApi(data.slayer, data.setup);
+    const ctx = fakeContext(vi, { api, data });
+    const calls = [];
+    api.settings.set.mockImplementation(async (patch) => calls.push(['mode', patch.setupMode]));
+    api.slayer.choose.mockImplementation(async (choice, accountId) => calls.push(['choose', choice, accountId]));
+    ctx.reload.mockImplementation(async () => calls.push(['reload', ctx.state.expanded?.weapon === true]));
+
+    await slayer.smoke(() => ctx);
+
+    expect(calls).toEqual([
+      ['mode', 'bank'], ['reload', false],
+      ['reload', true],
+      ['mode', 'recommended'], ['reload', true],
+      ['mode', 'bank'], ['reload', true],
+      // The full list, and the doll again.
+      ['reload', true], ['reload', true],
+      ['choose', 'boss:vorkath', ACCOUNT], ['reload', false],
+      ['choose', 'generic', ACCOUNT], ['reload', false],
+    ]);
+
+    // A task without choices takes the steps of the setup alone; one without a setup none of them.
+    const banshees = slayerSample('banshees');
+    const lone = fakeContext(vi, { api: fakeApi(banshees.slayer, banshees.setup), data: banshees });
+    await slayer.smoke(() => lone);
+    expect(lone.api.settings.set).toHaveBeenCalledTimes(3);
+    expect(lone.api.slayer.choose).not.toHaveBeenCalled();
+    for (const kind of ['noAccount', 'noTask', 'noTier']) {
+      const empty = fakeContext(vi, { api: fakeApi(null), data: slayerSample(kind) });
+      await slayer.smoke(() => empty);
+      expect(empty.reload, kind).not.toHaveBeenCalled();
+    }
+  });
+
+  it('slayer view: hostile names are escaped', () => {
+    const markup = render(slayerSample('hostile'), { monster: HOSTILE });
+
+    expect(markup).toContain(`<div class="task-name">${HOSTILE_ESCAPED}</div>`);
+    expect(markup).toContain(`<td>${HOSTILE_ESCAPED}</td>`);
+    expect(markup).toContain(`data-monster="${HOSTILE_ESCAPED}"`);
+    expect(markup).toContain(`aria-pressed="false">${HOSTILE_ESCAPED}</button>`);
+    // The picked page is the hostile one, so the link leads to it, encoded and on the wiki.
+    expect(wikiButtons(markup)).toEqual([[HOSTILE_ESCAPED, `https://oldschool.runescape.wiki/w/%22%3E%3Cimg_src%3Dx_onerror%3Dalert(1)%3E`]]);
+    expect(markup).not.toContain(HOSTILE);
+    expect(markup.replace(/"[^"]*"/g, '""')).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+  });
+});

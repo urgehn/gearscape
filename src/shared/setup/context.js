@@ -2,8 +2,8 @@
 // state of the datasets. It is built once and reused for every boss; what differs per boss or
 // per variant travels in the call object next to it.
 //
-// SetupContext { account, index, groups, conditionIndex, classIndex, requiredIndex, weaponOrder,
-//                staffOrder, sets, prices, monsters, ownership, monstersOf(activity) }
+// SetupContext { account, index, groups, conditionIndex, classIndex, requiredIndex, combatClasses,
+//                weaponOrder, staffOrder, sets, prices, monsters, ownership, monstersOf(activity) }
 // SetupCall    { activity, variant, taskCtx: { onTask, taskName, category }, kcOf(bossKey),
 //                wilderness, summaries?, task?, monster? }
 //   task: the account's current task, when the activity is shown for it:
@@ -25,11 +25,12 @@ function isNamed(row, monster) {
   return samePlace && (typeof monster.version !== 'string' || monsterVersion(row) === monster.version);
 }
 
-// input: { account, index, groups, conditionIndex, classIndex, requiredIndex, weaponOrder,
-//          staffOrder, sets, prices: { [id]: { high, low } }|null, monsters: [MonsterRow] }
+// input: { account, index, groups, conditionIndex, classIndex, requiredIndex, combatClasses,
+//          weaponOrder, staffOrder, sets, prices: { [id]: { high, low } }|null, monsters: [MonsterRow] }
 // account may be null. classIndex, weaponOrder and staffOrder are null until they are built;
 // requiredIndex (the table of required Slayer items, from buildRequiredIndex()) is null where
-// no row is to be applied; sets (the resolved Grand Exchange sets), prices and monsters may be
+// no row is to be applied; combatClasses (slayer-combat-classes.json) is null where no category
+// is to be held against it; sets (the resolved Grand Exchange sets), prices and monsters may be
 // missing, as the datasets they come from may be. → SetupContext: the input with `ownership`
 // (what the account holds) and `monstersOf`. It holds Maps and stays in the main process.
 export function createSetupContext(input) {
@@ -40,6 +41,7 @@ export function createSetupContext(input) {
     conditionIndex = null,
     classIndex = null,
     requiredIndex = null,
+    combatClasses = null,
     weaponOrder = null,
     staffOrder = null,
     sets = null,
@@ -55,6 +57,7 @@ export function createSetupContext(input) {
     conditionIndex,
     classIndex,
     requiredIndex,
+    combatClasses,
     weaponOrder,
     staffOrder,
     sets,

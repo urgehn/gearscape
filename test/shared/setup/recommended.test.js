@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { midPrice } from '../../../src/shared/prices.js';
 import { buildSetup } from '../../../src/shared/setup/buildSetup.js';
+import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
 import { exampleLoadouts, recommendedSlots } from '../../../src/shared/setup/recommended.js';
 import {
   GOLDEN,
@@ -15,6 +16,7 @@ import {
   index,
   prices,
   syntheticActivity,
+  tables,
   variantNamed,
 } from './data.js';
 
@@ -395,6 +397,31 @@ describe('recommended', () => {
       }
     }
     expect(places).toBeGreaterThan(0);
+  });
+
+  it('a row about what the monsters are shows no line until it is validated on its item page', () => {
+    // The user's ruling on Q2 (3a plan): what the condition table says of a weapon whose
+    // strength hangs on the monster is shown once its row was read on the item's page (§20.2).
+    // The activity is built with the shipped table; the context holds a table whose row 9 (the
+    // dragon hunter weapons) and row 3 (the Salve amulets) are not validated.
+    const ctx = contextFor(accountWith({ bank: bank('mid') }));
+    const doctored = buildConditionIndex({
+      ...tables().itemConditions,
+      rows: tables().itemConditions.rows.map((row) => ([3, 9].includes(row.id) ? { ...row, validated: false, effect: null } : row)),
+    }, index());
+    const unproven = contextFor(accountWith({ bank: bank('mid') }), { conditionIndex: doctored });
+    const vorkath = activity('Vorkath/Strategies');
+    const conditionsOf = (context, list, name) => altNamed(recommendedSlots(context, callFor(vorkath, vorkath.variants[0]))[list], name).conditions;
+
+    expect(conditionsOf(ctx, 'weapon', 'Dragon hunter crossbow')).toEqual([{ text: 'against dragon monsters', status: 'met' }]);
+    expect(conditionsOf(unproven, 'weapon', 'Dragon hunter crossbow')).toEqual([]);
+    expect(conditionsOf(ctx, 'neck', 'Salve amulet(ei)')).toEqual([{ text: 'against undead monsters', status: 'met' }]);
+    expect(conditionsOf(unproven, 'neck', 'Salve amulet(ei)')).toEqual([]);
+    // A row about another thing keeps its line either way: the Slayer helmet's task.
+    const helm = syntheticActivity({ head: ['Slayer helmet (i)'] });
+    const taskLine = (context) => altNamed(recommendedSlots(context, callFor(helm, helm.variants[0])).head, 'Slayer helmet (i)').conditions;
+    expect(taskLine(ctx)).toEqual([{ text: 'on task', status: 'unmet' }]);
+    expect(taskLine(unproven)).toEqual(taskLine(ctx));
   });
 
   it('a condition on the weapon in hand has no answer, because nothing is chosen', () => {

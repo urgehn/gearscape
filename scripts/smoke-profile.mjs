@@ -1,8 +1,8 @@
 // Builds the profile of the seeded smoke pass (scripts/smoke.mjs): a userData folder that
 // holds a dataset cache, one account and settings that select it, all made from the test
-// fixtures. Started on a copy of it, the app shows a bank, a boss list and setups without
-// asking anyone for anything. No real account is involved: the account is "Test Main" with
-// one of the synthetic banks of the fixtures.
+// fixtures. Started on a copy of it, the app shows a bank, a boss list, a Slayer task and
+// setups without asking anyone for anything. No real account is involved: the account is
+// "Test Main" with one of the synthetic banks of the fixtures and an invented Slayer task.
 //
 //   node scripts/smoke-profile.mjs <dir>     writes the profile into <dir>
 //
@@ -33,15 +33,27 @@ const LEVELS = {
 // One quest is left open, so that the boss list has rows a requirement locks.
 const OPEN_QUEST = 'Desert Treasure II - The Fallen Empire';
 
+// The Slayer task the seeded account is on, as the exporter writes a task that is on: its own
+// name for the task, 87 of 130 left, no master and no place. Blue dragons is a T2 task with a row
+// of the required items (the one against dragonfire): the real app then draws the general
+// tables with their badge, Vorkath to choose, a locked shield, a required line and the default
+// list of what to bring, which are the paths of most tasks. The two steps of the seeded smoke
+// run go on from here to a Banshees and a Trolls task (src/main/smoke.js).
+export const SMOKE_SLAYER_TASK = Object.freeze({
+  task: 'Blue Dragons', amount: 87, initialAmount: 130, location: null, points: 0, streak: 0, bossName: null, master: null, unlocks: {}, autoKill: {},
+});
+
 // The fixtures in the shape scripts/data/saved.mjs hands the saved data over in: what
-// datasetValues() takes. The fixtures hold no file of the calculator's monsters. Of the 85
-// Slayer task pages the wiki lists they hold eight whole, and one more among the gear pages.
+// datasetValues() takes. The gear pages are the twelve golden pages and the five gear pages of
+// the Slayer fixtures, the wiki's general Slayer setup ("Slayer training") among them. The
+// fixtures hold no file of the calculator's monsters. Of the 85 Slayer task pages the wiki lists
+// they hold eight whole, and two more among the gear pages (Trolls and Kurasks).
 export function fixtureRaw() {
   return {
-    pages: new Map(fx.GOLDEN.map((title) => [title, fx.rawPage(title)])),
+    pages: new Map([...fx.GOLDEN.map((title) => [title, fx.rawPage(title)]), ...fx.SLAYER_GOLDEN.map((title) => [title, fx.slayerRawPage(title)])]),
     taskTitles: fx.taskList(),
     taskPages: new Map(fx.taskPages().map((page) => [page.title, page])),
-    bucketRows: fx.rawBucketRows(),
+    bucketRows: [...fx.rawBucketRows(), ...fx.slayerBucketRows()],
     itemRows: fx.rawItemRows(),
     monsterRows: fx.rawMonsterRows(),
     equipment: fx.equipment(),
@@ -94,14 +106,16 @@ export function testAccount(bankName, at, { slayer = null, slayerSource = 'expor
 }
 
 // Writes the profile into `dir`: wiki-cache/<name>.json for the eleven datasets, fetched now;
-// accounts/<id>.json for "Test Main" with the mid bank; settings.json with that account
-// selected. → { accountId, datasets: [name] }
+// accounts/<id>.json for "Test Main" with the mid bank on the Slayer task above, from the
+// exporter; settings.json with that account selected. → { accountId, datasets: [name] }
 export async function buildSmokeProfile(dir) {
   const now = Date.now();
   const values = await datasetValues(fixtureRaw(), { slices: true, now });
   const datasets = await writeDatasetCache(path.join(dir, 'wiki-cache'), values, now);
 
-  const { account } = await createAccountStore(path.join(dir, 'accounts')).apply(testAccount('mid', now));
+  // A copy, so that the store holds no object of this module.
+  const slayer = structuredClone(SMOKE_SLAYER_TASK);
+  const { account } = await createAccountStore(path.join(dir, 'accounts')).apply(testAccount('mid', now, { slayer }));
   await createSettings(path.join(dir, 'settings.json')).set({ selectedAccountId: account.id });
   return { accountId: account.id, datasets };
 }

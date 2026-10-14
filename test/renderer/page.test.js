@@ -37,10 +37,16 @@ describe('index.html', () => {
   it('has every element renderer/index.js looks up by id', () => {
     const ids = [...read('src/renderer/index.js').matchAll(/getElementById\('([^']+)'\)/g)].map((match) => match[1]);
 
-    expect(ids).toEqual(expect.arrayContaining(['logo', 'nav', 'account-chip', 'page-title', 'sync-status', 'refresh', 'content']));
+    expect(ids).toEqual(expect.arrayContaining(['logo', 'nav', 'account-chip', 'page-title', 'sync-status', 'refresh', 'banner', 'content']));
     for (const id of ids) {
       expect(indexHtml.split(`id="${id}"`).length - 1, `id="${id}"`).toBe(1);
     }
+  });
+
+  // The banner of a Slayer task change stands outside the content area, so that it stays in
+  // sight in every view and a view written anew does not take it away (amendment 16.8).
+  it('page: index.html has the banner element renderer/index.js looks up, between the top bar and the content', () => {
+    expect(indexHtml).toMatch(/<\/header>\s*<div id="banner"><\/div>\s*<main id="content"><\/main>/);
   });
 
   it('has a Refresh button that names its action instead of carrying code', () => {

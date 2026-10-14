@@ -283,9 +283,11 @@ const nothingFound = () =>
 // What each view loads on a first start without RuneLite and without a
 // connection. This is also what a smoke run shows.
 export const FRESH_INSTALL = () => ({
+  dashboard: { account: null, slayer: null, list: null, slayerFailed: false, listFailed: false },
   account: { active: null, known: [], sync: nothingFound() },
   bank: null,
   bosses: { list: null, setup: null },
+  slayer: { slayer: null, setup: null, setupFailed: false },
   settings: {
     settings: appSettings({ lastActiveAccountId: null }),
     sync: nothingFound(),
@@ -356,6 +358,7 @@ function fixtureAccount(sections, options) {
 
 // The SetupView the main process answers for one activity, put together as engines.js does.
 // variant: the label of the variant asked for; null for the stored choice, else the default.
+// boss: the catalogue entry of a boss activity; null for a Slayer activity, which has no switch.
 function viewOf({ activity, ctx, account, call, variant = null, mode = 'bank', missing = [], boss = fx.entry('vorkath') }) {
   const summaries = summariseVariants(ctx, call);
   const shown = defaultVariantId(activity, summaries, account);
@@ -374,7 +377,7 @@ function viewOf({ activity, ctx, account, call, variant = null, mode = 'bank', m
     chosen: { variantId: chosen.id, by: shown.by === 'user' && shown.variantId === chosen.id ? 'user' : isDefault ? 'default' : 'asked' },
     result: buildSetup(ctx, { ...call, variant: chosen, summaries }, mode),
     extras: otherInventories(ctx, { ...call, variant: chosen }, mode),
-    taskSwitch: canBeTask(boss) && listsTaskOnly(ctx, chosen),
+    taskSwitch: boss !== null && canBeTask(boss) && listsTaskOnly(ctx, chosen),
     unusable: [...account.manual.unusable],
     missing,
   };
@@ -501,6 +504,7 @@ export function setupView(kind) {
 // → BossListView: what the main process answers on bosses.list, for an account that holds the
 // bank `mid`, carries and wears nothing, has every skill and has killed three bosses. All 71
 // bosses of the boss table are in it; the eleven the fixtures hold a wiki page for have a setup.
+// The account is on an Abyssal demons task, which counts for the Abyssal Sire alone.
 export function bossList(overrides = {}) {
   const view = once('boss list', () => {
     const account = fixtureAccount({
@@ -523,6 +527,8 @@ export function bossList(overrides = {}) {
         strategyPage: boss.strategyPage,
         activityId: `boss:${boss.key}`,
         hasSetup: boss.activity !== null,
+        // Whether the account's Slayer task is a task for the boss, as the row's call has it.
+        onTask: call.taskCtx.onTask,
       };
     });
     const { ownership } = ctx;
@@ -537,4 +543,198 @@ export function bossList(overrides = {}) {
     };
   });
   return { ...view, ...overrides };
+}
+
+// === The Slayer view, built from the Slayer fixtures ===
+
+// What slayer() labels the task's own setup among the choices (engines.js).
+const OWN_TABLES_LABEL = 'Wiki setup for this task';
+const GENERAL_TABLES_LABEL = "Wiki's general Slayer setup";
+
+// The Slayer section of the sample account while it is on a task: `task` as the game names
+// it, 87 of 140 left, given by Konar, with one unlock bought.
+const slayerSection = (task, overrides = {}) => ({
+  ...SLAYER_TASK,
+  task,
+  location: null,
+  unlocks: { aviansies: true, redDragons: false },
+  ...overrides,
+});
+
+// The parts of a SlayerView that do not hang on the task: the section was read from the
+// exporter three hours ago.
+const slayerBase = (overrides = {}) => ({
+  accountId: ACCOUNT_ID,
+  state: 'task',
+  source: 'exporter',
+  at: SYNCED,
+  points: 1250,
+  streak: 64,
+  unlocks: ['aviansies'],
+  task: null,
+  missing: [],
+  ...overrides,
+});
+
+// A task of a SlayerView that has no tier: nothing is known of what it is a task for.
+const tierless = (overrides = {}) => ({
+  name: 'Boss', amount: 25, initialAmount: 25, master: 'Duradel', location: null,
+  tier: null, category: null, wikiPage: null, activityId: null, choices: [], shown: null, monsters: [], canLag: false,
+  ...overrides,
+});
+
+// The choices of a category task as slayer() lists them: the task's own setup, then its bosses
+// and special monsters; none where it has neither.
+function choicesOf(entry, activityId) {
+  if (entry.specials.length === 0) return [];
+  return [
+    { id: 'generic', activityId, label: entry.tier === 'T1' ? OWN_TABLES_LABEL : GENERAL_TABLES_LABEL, kind: 'task' },
+    ...entry.specials.map((special) => ({ id: special.activityId, activityId: special.activityId, label: special.label, kind: special.kind })),
+  ];
+}
+
+// → SlayerView: what the main process answers on slayer.get for the sample account on a task of
+// one of the Slayer fixture categories ('Blue Dragons', 'Lizards', …), put together as slayer()
+// in engines.js does it.
+//   name      the task as the account holds it; the category where it is left out
+//   source    'exporter' | 'runelite'. RuneLite's settings know no master, location or unlocks.
+//   shown     the activity the account chose among the task's choices; null for the task's own
+export function slayerViewFor(category, { name = null, source = 'exporter', amount = 87, initialAmount = 140, master = 'Konar quo Maten', location = null, shown = null } = {}) {
+  const entry = fx.slayerEntry(category);
+  const activityId = `slayer:${entry.category.toLowerCase()}`;
+  const exporter = source === 'exporter';
+  return slayerBase({
+    source,
+    unlocks: exporter ? ['aviansies'] : null,
+    task: {
+      name: name ?? entry.category,
+      amount,
+      initialAmount,
+      master: exporter ? master : null,
+      location: exporter ? location : null,
+      tier: entry.tier,
+      category: entry.category,
+      wikiPage: entry.wikiPage,
+      activityId,
+      choices: choicesOf(entry, activityId),
+      shown: shown ?? activityId,
+      monsters: structuredClone(entry.monsterPages),
+      canLag: !exporter,
+    },
+  });
+}
+
+// → SetupView of a task's own activity as the Slayer view asks for it: the sample account holds
+// the bank `bank` and is on that task. category null: the setup of a task GearScape has no
+// data for (slayer:unknown), which the account holds under `unknownName`. monster: the monster
+// page picked for the task.
+export function slayerSetupViewFor(category, { bank = 'mid', mode = 'bank', variant = null, monster = null, master = 'Konar quo Maten', location = null, unknownName = null } = {}) {
+  return once(JSON.stringify(['slayer setup', category, bank, mode, variant, monster, master, location, unknownName]), () => {
+    const activity = category === null ? fx.slayerCatalogue().unknown().activity : fx.slayerEntry(category).activity;
+    const account = fixtureAccount({ bank: fx.bank(bank), slayer: slayerSection(unknownName ?? category, { master, location }) });
+    const call = { ...fx.taskCall(activity, null, { monster, master, location, unknownName }), kcOf: () => null };
+    return viewOf({ activity, ctx: fx.contextFor(account), account, call, variant, mode, boss: null });
+  });
+}
+
+// The setup of a boss that was chosen for a category task, as the main process builds it: the
+// account is on that task, and the boss counts for it. The boss is given a second inventory, as
+// the Bosses view's sample has, so that the tabs of the panel are on screen here too.
+function chosenBossSetup(key, category) {
+  const view = once(JSON.stringify(['chosen boss', key, category]), () => {
+    const boss = fx.entry(key);
+    const account = fixtureAccount({ bank: fx.bank('mid'), slayer: slayerSection(category) });
+    const call = {
+      ...fx.readinessCall(boss, account),
+      taskCtx: { onTask: true, taskName: category, category },
+      task: { name: category, tier: fx.slayerEntry(category).tier, master: 'Konar quo Maten', location: null, unknownName: null },
+      monster: null,
+    };
+    return viewOf({ activity: boss.activity, ctx: fx.contextFor(account), account, call, boss });
+  });
+  const second = structuredClone(view.result.inventories[0]);
+  second.label = 'With a cannon';
+  view.result.inventories.push(second);
+  return view;
+}
+
+const slayerData = (slayer, setup = null, setupFailed = false) => ({ slayer, setup, setupFailed });
+
+// The Blue dragons task and its setup with HOSTILE wherever text from the account's files or
+// from the wiki reaches the view: the task's name, master and location, an unlock, a monster
+// page, the wiki page of the task and the label of a choice.
+function hostileSlayer() {
+  const slayer = slayerViewFor('Blue Dragons', { location: HOSTILE });
+  const { task } = slayer;
+  task.name = HOSTILE;
+  task.master = HOSTILE;
+  task.wikiPage = HOSTILE;
+  task.monsters[1].page = HOSTILE;
+  task.choices[1].label = HOSTILE;
+  slayer.unlocks = [HOSTILE];
+  return slayerData(slayer, slayerSetupViewFor('Blue Dragons'));
+}
+
+// What the Slayer view loads, by name. Every task is one of the sample account, whose bank is
+// `mid` unless the name says otherwise.
+const SLAYER_SAMPLES = {
+  noAccount: () => slayerData(null),
+  notSynced: () => slayerData(slayerBase({ state: 'noSection', source: null, at: null, points: null, streak: null, unlocks: null })),
+  noTask: () => slayerData(slayerBase({ state: 'noTask' })),
+  // The exporter's "Boss" before the game said which boss.
+  bossUnnamed: () => slayerData(slayerBase({ state: 'bossUnnamed', task: tierless() })),
+  // T2: the general setup, with Vorkath to choose.
+  blueDragons: () => slayerData(slayerViewFor('Blue Dragons', { name: 'Blue dragons' }), slayerSetupViewFor('Blue Dragons')),
+  blueDragonsVorkath: () => slayerData(slayerViewFor('Blue Dragons', { name: 'Blue dragons', shown: 'boss:vorkath' }), chosenBossSetup('vorkath', 'Blue Dragons')),
+  // T3 with a required head the bank `edge` does not hold.
+  banshees: () => slayerData(slayerViewFor('Banshees'), slayerSetupViewFor('Banshees', { bank: 'edge' })),
+  // T3 whose required item counts against one of its monsters, before and after that one is picked.
+  lizards: () => slayerData(slayerViewFor('Lizards'), slayerSetupViewFor('Lizards')),
+  lizardsPicked: () => slayerData(slayerViewFor('Lizards'), slayerSetupViewFor('Lizards', { monster: 'Desert Lizard' })),
+  // T2 with a rock hammer to carry and the Grotesque Guardians to choose.
+  gargoyles: () => slayerData(slayerViewFor('Gargoyles'), slayerSetupViewFor('Gargoyles')),
+  // A light source: a reminder, of which nothing is said to be found or not.
+  caveHorrors: () => slayerData(slayerViewFor('Cave Horrors'), slayerSetupViewFor('Cave Horrors')),
+  // T4: a name GearScape has no data for.
+  unknown: () => slayerData(
+    slayerBase({ task: tierless({ name: 'Moon gnomes', amount: 40, initialAmount: 60, master: 'Konar quo Maten', tier: 'T4', activityId: 'slayer:unknown', shown: 'slayer:unknown' }) }),
+    slayerSetupViewFor(null, { unknownName: 'Moon gnomes' }),
+  ),
+  // A task read while the monster data has not arrived: it has no tier and no setup (D35).
+  noTier: () => slayerData(slayerBase({ task: tierless({ name: 'Blue dragons', amount: 87, initialAmount: 140, master: 'Konar quo Maten' }), missing: ['monsters'] })),
+  // From RuneLite's own settings: no master, no location, no unlocks, and it can be late.
+  runelite: () => slayerData(slayerViewFor('Blue Dragons', { name: 'Blue dragons', source: 'runelite' }), slayerSetupViewFor('Blue Dragons', { master: null })),
+  // A boss task opens the boss. Zulrah's tables list a task-only item, so the Bosses view would
+  // draw its on-task switch.
+  bossTask: () => slayerData(
+    slayerBase({ task: tierless({ name: 'Zulrah', amount: 30, initialAmount: 30, tier: 'boss', wikiPage: fx.entry('zulrah').wikiPage, activityId: 'boss:zulrah', shown: 'boss:zulrah' }) }),
+    setupViewFor('zulrah'),
+  ),
+  setupFailed: () => slayerData(slayerViewFor('Blue Dragons', { name: 'Blue dragons' }), null, true),
+  hostile: hostileSlayer,
+};
+
+export const SLAYER_KINDS = Object.freeze(Object.keys(SLAYER_SAMPLES));
+
+// → what the Slayer view's load() resolves to, { slayer, setup, setupFailed }, for one of
+// SLAYER_KINDS. A new object on every call.
+export function slayerSample(kind) {
+  if (!Object.hasOwn(SLAYER_SAMPLES, kind)) throw new Error(`no Slayer sample "${kind}"; the samples are ${SLAYER_KINDS.join(', ')}`);
+  return SLAYER_SAMPLES[kind]();
+}
+
+// === The Dashboard ===
+
+// → what the Dashboard's load() resolves to, { account, slayer, list, slayerFailed, listFailed }:
+// the sample account (combat 103, total 1,591) on a Blue dragons task, with the boss list of
+// bossList(), whose 16 ready bosses are all without a setup. All three are of one account.
+export function dashboardData(overrides = {}) {
+  return {
+    account: accountAnswer(),
+    slayer: slayerViewFor('Blue Dragons', { name: 'Blue dragons' }),
+    list: bossList(),
+    slayerFailed: false,
+    listFailed: false,
+    ...overrides,
+  };
 }

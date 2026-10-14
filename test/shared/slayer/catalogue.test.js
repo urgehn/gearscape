@@ -13,6 +13,7 @@ import {
   UNKNOWN_ACTIVITY,
   createSlayerCatalogue,
   infoboxName,
+  isTaskMonster,
   monsterActivityId,
   slayerActivityId,
 } from '../../../src/shared/slayer/catalogue.js';
@@ -264,8 +265,12 @@ describe('slayer catalogue', () => {
     expect(pagesOf(rockslugs.activity)).toEqual([[GENERIC_PAGE, 'generic']]);
     // "Frost dragon" is the category without its "s", in the wiki's own spelling of the page.
     expect(slayerEntry('Frost Dragons')).toMatchObject({ taskPage: null, wikiPage: 'Frost dragon' });
-    // No page is called "Revenant": the first monster page of the category stands in.
-    expect(slayerEntry('Revenants')).toMatchObject({ taskPage: null, wikiPage: 'Revenant dragon' });
+    // No page is called "Revenant", and no task page or special page names the category: no
+    // link at all, rather than one to whichever monster page comes first.
+    expect(slayerEntry('Revenants')).toMatchObject({ taskPage: null, wikiPage: null });
+    // With the page named after the category among the gear tables, that page is the link.
+    expect(withPages(['Revenants/Strategies']).entry('Revenants')).toMatchObject({ taskPage: null, wikiPage: 'Revenants/Strategies' });
+
     // A category without a task page and without a monster row has nothing to link.
     expect(slayerEntry('Sourhogs')).toMatchObject({ taskPage: null, wikiPage: null, monsters: [], monsterPages: [] });
   });
@@ -430,7 +435,8 @@ describe('slayer catalogue', () => {
     // A boss, and one monster page of twelve, are not the task's own table.
     expect(catalogue.entry('Blue Dragons').specials.map((special) => [special.activityId, special.own])).toEqual([['boss:vorkath', false]]);
     expect(catalogue.entry('Basilisks').specials.map((special) => [special.activityId, special.own])).toEqual([['monster:basilisk-knight', false]]);
-    expect(new Set(catalogue.entry('Basilisks').monsters.map((row) => row.page)).size).toBe(12);
+    // Twelve monster pages, the Basilisk (unused) among them, which is no monster of a task.
+    expect(new Set(catalogue.entry('Basilisks').monsters.map((row) => row.page)).size).toBe(11);
     // "Venator" is the only monster page of Venators and one of several of Vampyres, where the
     // fixtures hold no other row of that category: the mark is the category's, not the page's.
     expect(catalogue.entry('Venators').specials[0]).toMatchObject({ page: 'Venator/Strategies', own: true });
@@ -615,6 +621,42 @@ describe('slayer catalogue', () => {
     // Read from a bucket answer with the field, the Bloodthirsty kurask is a monster without
     // attributes, and the answer is the same for another reason.
     expect(build({ monsters: monsterRows() }).entry('Kurask').attribute).toBeNull();
+  });
+
+  it('catalogue: a Deadman, Echo or unused version of a monster is no monster of the task', () => {
+    const pagesOf = (category) => slayerEntry(category).monsterPages.map((page) => page.page);
+    // Basilisk (unused), Kalphite Queen (Echo), K'ril Tsutsaroth (Deadman), Sulphur Lizard
+    // (Deadman), Dawn (Echo) and Dusk (Echo) are monsters of the data, and no task is done on them.
+    expect(pagesOf('Basilisks')).not.toContain('Basilisk (unused)');
+    expect(pagesOf('Basilisks')).toContain('Basilisk');
+    expect(pagesOf('Kalphite')).not.toContain('Kalphite Queen (Echo)');
+    expect(pagesOf('Greater Demons')).not.toContain("K'ril Tsutsaroth (Deadman)");
+    expect(pagesOf('Greater Demons')).toContain("K'ril Tsutsaroth");
+    expect(pagesOf('Lizards')).not.toContain('Sulphur Lizard (Deadman)');
+    expect(pagesOf('Gargoyles').filter((page) => page.includes('(Echo)'))).toEqual([]);
+    // Nor of the task's activity, nor of the rows the entry holds.
+    for (const category of ['Basilisks', 'Kalphite', 'Greater Demons', 'Lizards', 'Gargoyles']) {
+      const entry = slayerEntry(category);
+      expect(entry.activity.monsters.filter((monster) => /\((?:Deadman|Echo|unused)\)/.test(monster.page)), category).toEqual([]);
+      expect(entry.monsters.filter((row) => /\((?:Deadman|Echo|unused)\)/.test(row.page)), category).toEqual([]);
+    }
+    // The choices are found as before: K'ril Tsutsaroth is the boss of a Greater demons task.
+    expect(slayerEntry('Greater Demons').specials.map((special) => special.label)).toEqual(["K'ril Tsutsaroth (boss): wiki setup"]);
+
+    // By the page's bracket, and by a version that says it is unused.
+    expect(isTaskMonster({ page: 'Abyssal demon', sub: 'Abyssal demon#Standard' })).toBe(true);
+    expect(isTaskMonster({ page: 'Greater abyssal demon (Deadman)', sub: 'Greater abyssal demon (Deadman)#Annihilation' })).toBe(false);
+    expect(isTaskMonster({ page: 'Cerberus (Echo)', sub: null })).toBe(false);
+    expect(isTaskMonster({ page: 'Cockatrice (unused)', sub: null })).toBe(false);
+    expect(isTaskMonster({ page: 'Crawling Hand', sub: 'Crawling Hand#Level 11 (unused)' })).toBe(false);
+    expect(isTaskMonster({ page: 'Minotaur', sub: 'Minotaur#Unused' })).toBe(false);
+    // A word inside a name is no mark.
+    expect(isTaskMonster({ page: 'Echo bat', sub: null })).toBe(true);
+    // An attribute is shared by the monsters of the task alone: a row of the Deadman version
+    // whose attributes are not known no longer keeps it from being said.
+    const row = (page, attributes) => ({ ...rowsOf('Banshees')[0], page, sub: page, name: page, categories: ['Odd'], attributes });
+    const odd = build({ categories: ['Odd'], monsters: [row('Odd', ['demon']), row('Odd (Deadman)', null)] });
+    expect(odd.entry('Odd').attribute).toBe('demon');
   });
 
   it("catalogue: a monster page shows the span of its rows' combat levels, their highest Slayer level and the attributes all of them carry", () => {

@@ -11,11 +11,18 @@
 import { currentTask, resolveTask, taskKey } from '../slayer/taskName.js';
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
+const listOf = (value) => (Array.isArray(value) ? value : []);
 // A task is "Blue dragons" where the wiki's category is "Blue Dragons", and a singular may meet a plural.
 const singular = (name) => name.replace(/s$/, '');
 
 const unknown = () => ({ onTask: 'unknown', taskName: null, category: null });
-const onBossTask = (entry) => ({ onTask: true, taskName: entry.name, category: null });
+// A boss task names the boss, or, where several rows carry the task (the three Dagannoth Kings;
+// Venenatis and Spindel), the task as the boss table spells it: it counts for each of them.
+const onBossTask = (entry, resolved = null) => ({
+  onTask: true,
+  taskName: listOf(resolved?.bossKeys).length > 1 && isText(resolved.taskName) ? resolved.taskName : entry.name,
+  category: null,
+});
 const onCategoryTask = (category) => ({ onTask: true, taskName: category, category });
 
 // entry: a BossEntry. → whether the boss can be a Slayer task at all: it has a boss task of
@@ -45,7 +52,7 @@ function byLookups(entry, task, categories, lookups) {
   const resolved = resolveTask(task, lookups);
   // What the name is cannot be told: it may be a task for this boss.
   if (resolved.kind === 'noData') return unknown();
-  if (resolved.kind === 'boss') return resolved.bossKeys.includes(entry?.key) ? onBossTask(entry) : null;
+  if (resolved.kind === 'boss') return resolved.bossKeys.includes(entry?.key) ? onBossTask(entry, resolved) : null;
   if (resolved.kind !== 'category') return null;
 
   const category = categories.find((candidate) => candidate.toLowerCase() === resolved.taskKey);

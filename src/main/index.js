@@ -28,6 +28,7 @@ import {
   SMOKE_PIXEL_PNG,
   createSmokeCheck,
   isSmokeRun,
+  registerSmokeSteps,
   seededRunProblems,
   smokeReport,
   smokeSeedDir,
@@ -53,7 +54,7 @@ const WINDOW_ICON = path.join(__dirname, process.platform === 'win32' ? iconIco 
 
 let mainWindow = null;
 let smokeCheck = null;
-let services = null; // { sync, datasets, engines } once the app is ready
+let services = null; // { sync, datasets, engines, store, settings } once the app is ready
 
 if (isSmokeRun(process.argv, process.env)) {
   // A smoke run gets a throwaway profile: it must not touch the real one, and
@@ -244,7 +245,7 @@ async function createServices() {
     openExternal: (url) => shell.openExternal(url),
   });
 
-  return { sync, datasets, engines };
+  return { sync, datasets, engines, store, settings };
 }
 
 function createWindow() {
@@ -298,10 +299,13 @@ async function onReady() {
   services = await createServices();
   if (smokeCheck) {
     answerRequestsInside();
-    // On a seeded profile the verdict also waits for the boss list and every setup of the
-    // seeded account to be built and checked here, next to what the renderer shows of them.
+    // On a seeded profile the verdict also waits for the Slayer task, the boss list and every
+    // setup of the seeded account to be built and checked here, next to what the renderer shows
+    // of them. The page then drives two task changes through the store, the watcher and its own
+    // subscription (plan D37); only such a run answers the channel it asks for them over.
     if (smokeSeedDir(process.env) !== null) {
       smokeCheck.hold(seededRunProblems(services).then((problems) => problems.forEach(smokeCheck.problem)));
+      registerSmokeSteps({ ipcMain, isTrustedSender, sync: services.sync, store: services.store, settings: services.settings });
     }
   }
   createWindow();

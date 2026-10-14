@@ -355,9 +355,11 @@ export function requiredFor(ctx, call) {
       note: null,
     };
     // The one reason of the row: missing where the bank is known to hold nothing of a row that
-    // counts, else what the row asks for. names: its entries as a sentence lists them.
-    const worded = (names, nothingFound, all = false) => {
-      const said = { against, anyOf: names, strength: row.strength, ...(all ? { all: true } : {}) };
+    // counts, else what the row asks for. names: its entries as a sentence lists them. potions:
+    // for the row with two ways, the potion that meets it alone and the one that protects in
+    // full only together with a shield, each as the sentence names it.
+    const worded = (names, nothingFound, all = false, potions = {}) => {
+      const said = { against, anyOf: names, strength: row.strength, ...(all ? { all: true } : {}), ...potions };
       if (!conditional && bankKnown && nothingFound) {
         const unless = row.exempt === null ? {} : { unless: describeReq(row.exempt) };
         state.missing = reason('MISSING_REQUIRED', { ...said, ...unless, ...(state.held && !all ? { held: true } : {}) });
@@ -386,7 +388,16 @@ export function requiredFor(ctx, call) {
       if (bankKnown) state.state = state.potion?.cls === IMMUNITY_CLASS ? 'immune' : state.found.length > 0 ? 'shield' : state.potion !== null ? 'potionOnly' : 'none';
       state.lock = !conditional && state.state === 'shield';
       state.held = state.state === 'none' && isHeld(idsOf(all));
-      return worded(namesOf(all), state.state === 'none');
+      // The sentence names the shields, then the potion that meets the row alone, and the one that
+      // needs a shield as such: "…, or dragonfire immunity (an antifire potion only together with
+      // one of these shields)". A row without a potion of immunity names every entry alike.
+      const immunity = potions.anyOf.filter((entry) => entry.cls === IMMUNITY_CLASS);
+      const partial = potions.anyOf.filter((entry) => entry.cls !== IMMUNITY_CLASS);
+      if (immunity.length === 0) return worded(namesOf(all), state.state === 'none');
+      return worded(namesOf(shields.anyOf), state.state === 'none', false, {
+        immunity: namesOf(immunity),
+        ...(partial.length > 0 ? { withShield: namesOf(partial) } : {}),
+      });
     }
 
     if (WORN_KINDS.includes(way.kind)) {

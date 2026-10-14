@@ -1,5 +1,6 @@
 // Settings view: which account the app shows, where RuneLite is, how setups are
-// shown, how fresh the wiki data is, and what the app is. Every change goes to
+// shown, whether a new Slayer task brings its view up, how fresh the wiki data is,
+// and what the app is. Every change goes to
 // the main process, which stores it; the view then shows what the main process
 // answers.
 import '../styles/blocks.css';
@@ -34,6 +35,10 @@ const LOCAL_PROVIDERS = { runelite: 'RuneLite settings', exporter: 'Account Data
 // Shown when the main process did not take the typed folder. It takes only the full path of a
 // folder on a local drive: not a relative path and not a network share.
 const DIR_REFUSED_TEXT = 'Enter the full path of a folder on this computer';
+
+const SLAYER_AUTO_OPEN_TEXT =
+  'With the Account Data Exporter plugin a new task is seen within seconds and the view opens by itself. ' +
+  "A task read from RuneLite's own settings can be up to five minutes old, so GearScape then shows a banner and leaves the view alone.";
 
 const nameOf = (accounts, id) => {
   const account = accounts.find((candidate) => candidate.id === id);
@@ -177,6 +182,19 @@ function setupSection({ settings, unusableCount }) {
   </section>`;
 }
 
+// Whether a new Slayer task brings the Slayer view up by itself (amendment 11.8, 16.8), and what
+// happens for each source. Only the stored true is on: the main process opens the view for
+// nothing else.
+function slayerSection({ settings }) {
+  return html`<section class="card">
+    <div class="card-header"><div class="card-title">Slayer</div></div>
+    <div class="option-row"><label class="option"><input type="checkbox" data-input="slayer-auto-open"${
+      settings.slayerAutoOpen === true ? html` checked` : ''
+    }> Open the Slayer view when my task changes</label></div>
+    <div class="setting-line text-muted">${SLAYER_AUTO_OPEN_TEXT}</div>
+  </section>`;
+}
+
 // `stale`: the copy in use is past its refresh interval. The main process answers a view with
 // such a copy at once and fetches a new one meanwhile, so it must not read as "OK" here.
 function datasetStatus(dataset) {
@@ -274,6 +292,7 @@ export default {
       ${accountSection(data, state)}
       ${runeliteSection(data, state)}
       ${setupSection(data)}
+      ${slayerSection(data)}
       <section class="card" id="settings-data">${dataSection(data.datasets, state)}</section>
       ${aboutSection()}
     </div>`;
@@ -367,5 +386,10 @@ export default {
     },
 
     rsn: rsnInput,
+
+    // The check box of the Slayer card. Only a box that is checked turns the setting on.
+    'slayer-auto-open'(ctx, value) {
+      return saveSettings(ctx, { slayerAutoOpen: value === true });
+    },
   },
 };

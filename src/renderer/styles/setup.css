@@ -193,6 +193,42 @@
 /* Found in the synced bank. */
 .tick { color: var(--green-light); font-weight: 700; }
 
+/* === WHAT THE TASK ASKS FOR, AND GEARSCAPE'S DEFAULT LIST ===
+   Lines, not a grid: neither is a wiki inventory. */
+.req-lines,
+.checklist {
+  list-style: none;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.req-line,
+.checklist-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+/* The sentences of a line stay next to its item and wrap inside their own share of the row. */
+.req-line .reason-list,
+.checklist-line .reason { flex: 1 1 320px; }
+
+.req-name,
+.checklist-item { font-weight: 500; color: var(--text-primary); }
+.req-text { color: var(--text-primary); }
+.req-have { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+.req-mark { font-size: 12px; font-weight: 700; line-height: 1; }
+.req-owned .req-mark { color: var(--green-light); }
+.req-missing .req-mark { color: var(--state-locked); }
+
+/* The class a line of the default list is for, in a column of its own. */
+.checklist-class { flex: 0 0 110px; color: var(--text-secondary); }
+
 /* === WIKI LISTS (RECOMMENDED) === */
 .setup-rec {
   display: grid;

@@ -108,6 +108,24 @@ export function loadSaved(root) {
 
   const itemPagesFile = `${STAGE_3A}/bane_0.json`;
   const attributesFile = `${STAGE_3A}/mon_attr.json`;
+  // The item pages by title, each also under the titles that led to it: a title the wiki
+  // normalised or redirected was asked for under the item's name, and is looked up by it.
+  const itemPagesOf = (file) => {
+    const answer = json(file);
+    const byTitleOf = new Map(pagesOf(answer).map((page) => [page.title, page]));
+    const hops = [...(answer.query?.normalized ?? []), ...(answer.query?.redirects ?? [])];
+    // A title follows its hops to the page: normalised, then redirected.
+    const pageOf = (title) => {
+      let at = title;
+      for (let hop = 0; hop <= hops.length && !byTitleOf.has(at); hop += 1) at = hops.find((each) => each.from === at)?.to ?? at;
+      return byTitleOf.get(at) ?? null;
+    };
+    for (const { from } of [...hops].reverse()) {
+      const page = pageOf(from);
+      if (page !== null && !byTitleOf.has(from)) byTitleOf.set(from, page);
+    }
+    return byTitleOf;
+  };
 
   return {
     pages,
@@ -148,8 +166,9 @@ export function loadSaved(root) {
     exporterTaskNames,
     slayerPluginSource: text(`${STAGE_3A}/rl_SlayerPlugin.java`),
     // The two answers of question Q1, each null until its file is saved: the item pages as a
-    // Map<title, { title, revid, timestamp, content }>, and the monster rows with `attribute`.
-    itemPages: isSaved(itemPagesFile) ? new Map(wikiPages(itemPagesFile).map((page) => [page.title, page])) : null,
+    // Map<title, { title, revid, timestamp, content }>, a page also under each title the wiki
+    // normalised or redirected to it, and the monster rows with `attribute`.
+    itemPages: isSaved(itemPagesFile) ? itemPagesOf(itemPagesFile) : null,
     monsterRowsWithAttributes: isSaved(attributesFile) ? bucket(attributesFile) : null,
   };
 }

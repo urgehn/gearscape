@@ -129,7 +129,7 @@ Reviewers: these are deliberate. Each names the section it refines. Figures are 
 | D20 | A boss task whose name several rows of the boss table carry (Dagannoth Kings on three rows; Venenatis on Venenatis and Spindel) opens the row whose name is the task's, else the first row in table order, and offers the others as choices (D2). Bosses that share one strategy page are one choice, here and among the specials of a category: the first of them in table order stands for the page, under the boss-task name they share ("Dagannoth Kings (boss): wiki setup"). | The game counts each of them. Hiscores order would open Spindel for a Venenatis task. Dagannoth Prime, Rex and Supreme all open `Dagannoth Kings/Strategies`: three buttons for one page would be a choice between nothing. |
 | D21 | A name that is no item is shown without its `#anchor` ("Warm clothing", not "Warm clothing#Cape slot"). §6.5 is changed with it. | The user's ruling (task I.3). The anchor is the wiki's link target, not a name. |
 | D22 | The words that mark a table as special-purpose gain `totems`, `phase`, `ranged switches` and `stat draining`: the labels of the saved data that name one phase or one part of a fight. They mark 15 more of the 477 tables (11 whole tables on four pages: The Nightmare 1, Abyssal Sire 8, Grotesque Guardians 1, Corporeal Beast 1). `switches` alone is not a word of the list. | The user's ruling (task I.1). "Max Mage (0 switches)" of the Kalphite Queen is a whole setup. At the Abyssal Sire every table is for one phase, so nothing is reordered there; the badge is true of each. |
-| D23 | The Dashboard asks the three calls that exist (`account.get`, `slayer.get`, `bosses.list`) and has no call of its own. A "Setup" button of a ready boss opens that boss in the Bosses view through `navigate('bosses', { open: key })`; `navigate` gains the second argument. | No new view model, no second path to the same rows. |
+| D23 | The Dashboard asks the three calls that exist (`account.get`, `slayer.get`, `bosses.list`) and has no call of its own. A "Setup" button of a ready boss opens that boss in the Bosses view through `navigate('bosses', { open: key })` (as built with the account of the list as well: `openBossPatch(accountId, key)`, 5.9); `navigate` gains the second argument. | No new view model, no second path to the same rows. |
 | D24 | The banner is never drawn while the Slayer view is on screen, and opening the Slayer view removes it. The Slayer view itself shows `SLAYER_LAG` whenever the task came from the RuneLite config. | §16.8. The view shows the new task itself; the sentence about the delay must not be lost with the banner. |
 | D25 | `slayer-tasks` is one more list dataset of the engines (11 datasets in all). Without a copy of it a category's task page is looked for among the gear-table pages alone: T1 is still found (for 14 of the 16; the pages of Kurask and Dark Beasts are joined by their infobox, whose text only this dataset holds), example loadouts and the task's own wiki link are not. | §3.2 "Failure": tiers fall back as if the task had no task page. |
 | D26 | Line 5 of §10.5 (an antifire potion for every task whose monsters all carry the attribute `dragon`) is not built. Protection from dragonfire is asked for by row 28 of the required-items table alone, for the six categories §11.5 names and for Frost Dragons (D33). | Wyverns, wyrms, drakes and hydras carry the attribute too. The saved leads of Skeletal Wyvern and Spitting Wyvern name five shields against the icy breath and no potion (row 27 asks for one of them); a default list that told the player to bring an antifire potion there would state what no data backs. |
@@ -336,14 +336,25 @@ Only what is new or changed. Everything else is section 5 of the 2a plan as its 
 // validated: false until task 3 holds their pages (Q1). Row 3 (Salve amulet) is validated and has a
 // targetAttribute condition: once item pages are saved the validator asks it for evidence like any such
 // row, which is why the four Salve pages are part of the request of Q1.
+// As built after Q1 (section 11): every row is validated; rows 3 and 8 to 14 quote each item page;
+// rows 8 to 14 carry effect.any; row 10 lost the Purging staff; row 12's rule is "A rat bone weapon can
+// only be used against rats."
 // Rows 9 to 14 are withAliases: false, but row 9: the alias file sends the two ornamented Dragon hunter
 // crossbows (25916, 25918) to the crossbow, and the validator insists on withAliases there.
 //   9  Dragon hunter lance, Dragon hunter crossbow, Dragon hunter wand          targetAttribute dragon
-//   10 Arclight, Emberlight, Darklight, Silverlight, Scorching bow, Purging staff   targetAttribute demon
+//   10 Arclight, Emberlight, Darklight, Silverlight, Scorching bow                  targetAttribute demon
 //   11 Keris, Keris partisan, Keris partisan of breaching, … of corruption, … of the sun, … of amascut   kalphite
 //   12 Bone mace, Bone shortbow, Bone staff                                     targetAttribute rat
 //   13 Barronite mace                                                           targetAttribute golem
 //   14 Gadderhammer                                                             targetAttribute shade
+
+// slayer-combat-classes.json (section 11, finding 1)
+// { generatedAt, rows: [{ category, classes: ['melee'|'ranged'|'magic'] (one or two, each once),
+//                         except: string|null, page: 'Slayer task/…', quote: string, source }] }
+// Aviansie and Cave Kraken, each ranged and magic. validateSlayerCombatClasses(table, { categories,
+// complete }) of validate.js checks the shape and the category (messages 'row N: …');
+// combatClassProblems(table, pages) of validate-slayer.mjs holds each quote against its page.
+// tables (data/index.js) gains slayerCombatClasses; readSlayerTables() reads it too.
 
 // variant-rules.json — specialWords gains 'totems', 'phase', 'ranged switches', 'stat draining' (D22).
 // boss-keys.json — slayerTaskName may stand on a row whose own name is not the task's (Spindel: 'Venenatis').
@@ -481,17 +492,19 @@ export async function fetch3a({ root, yes, fetchImpl = fetch, log = console.log 
 
 ### 5.3 Reasons
 
-The sentences below are new or changed (Q2). Everything else is 2a 5.3. The catalogue has 90 codes after task 8 and 92 after task 9.
+The sentences below are new or changed (Q2). Everything else is 2a 5.3. The catalogue has 90 codes after task 8 and 92 after task 9; 94 after the fixes of section 11 (`CLASS_CANNOT_HARM`, `WEAPON_CANNOT_HARM`).
 
 | Code | Required | Optional | Provenance, severity | Sentence |
 | --- | --- | --- | --- | --- |
-| `ON_TASK` | task | mode | ACCOUNT, info | As before. With `mode: 'recommended'`: "You are on a {task} task." Any other value of `mode` is refused. |
+| `ON_TASK` | task | mode | ACCOUNT, info | As before. With `mode: 'recommended'`: "You are on a {task} task." Any other value of `mode` is refused. Section 11 (m2): "an" before a vowel sound ("You are on an Aviansie task."), none before a name that begins with "The". |
 | `ON_TASK_UNKNOWN` | | mode | ACCOUNT, warn | As before. With `mode: 'recommended'`: "Your Slayer task is not known." |
-| `REQUIRED_NOTE` (new) | against, anyOf[], strength, conditional | all | RULE, info | With one name in `anyOf`. `conditional: false`: `required` → "Needed against {against}: {anyOf}." Otherwise "Recommended against {against}: {anyOf}." `conditional: true`: `required` → "If you fight {against}: {anyOf} is needed." Otherwise "If you fight {against}: {anyOf} is recommended." With several names: "one of {anyOf}" in place of "{anyOf}" in all four. With `all: true` (a set): "all of {anyOf}", and "are" in place of "is". |
-| `MISSING_REQUIRED` | against, anyOf[], strength | unless, all, held | RULE; block for `required`, else warn | Two sentences. The first, with several names as before: `required` → "Needed against {against}: one of {anyOf}." Otherwise "Recommended against {against}: one of {anyOf}." With one name "{anyOf}" stands without "one of"; with `all: true` "all of {anyOf}". The second: several names → "None was found in your synced bank." (as before); one name → "It was not found in your synced bank."; `all: true` → "Not all of them were found in your synced bank."; `held: true` → "None that can be used was found in your synced bank.", for one name as for several. With `unless`, append: " Not needed with {unless}." `held` is not given together with `all`. |
+| `REQUIRED_NOTE` (new) | against, anyOf[], strength, conditional | all, immunity[], withShield[] | RULE, info | With one name in `anyOf`. `conditional: false`: `required` → "Needed against {against}: {anyOf}." Otherwise "Recommended against {against}: {anyOf}." `conditional: true`: `required` → "If you fight {against}: {anyOf} is needed." Otherwise "If you fight {against}: {anyOf} is recommended." With several names: "one of {anyOf}" in place of "{anyOf}" in all four. With `all: true` (a set): "all of {anyOf}", and "are" in place of "is". |
+| `MISSING_REQUIRED` | against, anyOf[], strength | unless, all, held, immunity[], withShield[] | RULE; block for `required`, else warn | Two sentences. The first, with several names as before: `required` → "Needed against {against}: one of {anyOf}." Otherwise "Recommended against {against}: one of {anyOf}." With one name "{anyOf}" stands without "one of"; with `all: true` "all of {anyOf}". The second: several names → "None was found in your synced bank." (as before); one name → "It was not found in your synced bank."; `all: true` → "Not all of them were found in your synced bank."; `held: true` → "None that can be used was found in your synced bank.", for one name as for several. With `unless`, append: " Not needed with {unless}." `held` is not given together with `all`. |
 | `INV_CLASS_FOUND` (new) | chosen, clsText, have | | ACCOUNT, info | "{chosen} is the best {clsText} found in your synced bank ({have})." `clsText` is the class's noun, `have` a count shown with `formatNumber`. |
 | `INV_CLASS_NONE` (new) | clsText | | ACCOUNT, warn | "No {clsText} was found in your synced bank." `clsText` is the class's noun. |
 | `SLAYER_TASK_CHANGED` | task | amount | ACCOUNT, info | With an amount as before: "New Slayer task: {amount} {task}." Without: "New Slayer task: {task}." |
+| `WEAPON_CANNOT_HARM` (new, section 11) | item, against | | RULE, warn | "{item} does not harm {against}." A warning of the weapon slot (m1). |
+| `CLASS_CANNOT_HARM` (new, section 11) | cls | except | WIKI, warn | `melee`: "The monsters of this task cannot be harmed with melee." `ranged`: "… with ranged attacks." `magic`: "… with magic." With `except`: ", except with {except}" before the full stop. |
 
 Read as they will stand on screen:
 
@@ -504,7 +517,8 @@ Read as they will stand on screen:
 Used for the first time in this stage, unchanged: `REQUIRED`, `SKIP_TWO_HANDED`, `INV_REQUIRED`, `INV_AUTOFINISH`, `INV_NEEDS_SHIELD` outside a wiki cell, `INV_GENERIC`, `VARIANT_GENERIC`, `TASK_ATTRIBUTE`, `WILDERNESS_TASK`, `SLAYER_UNKNOWN_TASK`, `SLAYER_TASK_DONE`, `SLAYER_LAG`.
 
 - `REQUIRED` is a primary reason of a slot: `{ against, strength }` of the row.
-- `anyOf` of `MISSING_REQUIRED` and `REQUIRED_NOTE` holds the names of the row's entries in table order, each once (5.2 says how an entry is named). A row with two ways names the entries of both, the shields first. A weapon row names what it asks of the combat class of the variant: the weapons of that class, and for `ranged` the row's ammunition.
+- `anyOf` of `MISSING_REQUIRED` and `REQUIRED_NOTE` holds the names of the row's entries in table order, each once (5.2 says how an entry is named). A row with two ways names the entries of both, the shields first.
+- Section 11 (findings 3 and m3): the row with two ways names only its shields in `anyOf`; its potion of class `superAntifire` goes to `immunity`, any other potion to `withShield` (both lists of names): "Recommended against dragonfire: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield, or dragonfire immunity (an antifire potion only together with one of these shields)." A row without a member of `superAntifire` would name every entry in `anyOf` as before. `withShield` without `immunity`, and `immunity` with `all`, are refused (RangeError naming the parameter). Every row of strength `strong` reads "Strongly recommended against …" in both sentences, and "… is strongly recommended." when conditional, as `REQUIRED` does on its slot. A weapon row names what it asks of the combat class of the variant: the weapons of that class, and for `ranged` the row's ammunition.
 - `held` (D29): something of the row is in the bank and nothing of it can be used. Every held copy is broken or marked "I can't use this"; or it is a copy of an entry whose `when` the account is not known to meet (a Slayer helmet against Sourhogs); or, for the `ranged` part of a weapon row, ammunition of the row is held and no bow or crossbow that fires it.
 - As built (task 8): a sentence that is refused for some parameters names the parameter at fault: `reason('MISSING_REQUIRED', { …, all: true, held: true })` throws the RangeError "MISSING_REQUIRED: no sentence for held true"; a `conditional` of `REQUIRED_NOTE` that is no boolean throws "REQUIRED_NOTE: no sentence for conditional …", and one that is left out a TypeError. `all: false` and `held: false` read like the parameter left out, but stay in `params`: build a reason for `toEqual` without them.
 - A reminder is never named in a sentence. Its line carries `INV_REQUIRED { against }` and nothing else, and it gives neither a `MISSING_REQUIRED` nor a `REQUIRED_NOTE`.
@@ -743,6 +757,13 @@ export function createSlayerCatalogue({ monsters, categories, slayerTasks = null
 //   16 gear task pages 14 are still found by title or alias row; Kurask ('Slayer task/Kurasks') and
 //   Dark Beasts ('Slayer task/Dark beast') are found by their infobox alone and are then T3.
 // - wikiPage: the monster page named like the category with or without its final "s" ('Kurask').
+//   Section 11 (m6): else the page of a special marked own ('Revenants/Strategies'), else the one
+//   monster page of a category that has one; else null. The first of several monster pages is no link.
+// - Section 11 (m5): monsters, monsterPages, attribute and the activity's monsters leave out a version
+//   no task is done on: isTaskMonster(row) is false for a page whose bracket, or a version whose name,
+//   holds the word deadman, echo or unused ('Greater abyssal demon (Deadman)', 'Cerberus (Echo)',
+//   'Crawling Hand#Level 11 (unused)'). The joins of the specials still read every monster page.
+//   export function isTaskMonster(row) // → boolean
 // - specials[].page of a boss is its strategyPage. A page is a boss's when a row of the boss table names
 //   it as strategyPage or the boss's activity lists it among its wikiPages (BossEntry carries no
 //   morePages); such a page is never a 'monster:' activity.
@@ -899,6 +920,7 @@ export function againstOf(row, { activity, monster = null, conditional = false }
 // - The reasons of a row are plain objects; summaries, blockers and notes hold the same objects.
 
 // SetupContext gains   requiredIndex: RequiredIndex|null
+//                      combatClasses: slayer-combat-classes.json|null   (section 11; null without it)
 // SetupCall gains
 //   task: { name, tier: 'T1'|'T2'|'T3'|'T4'|'boss', master: string|null, location: string|null,
 //           unknownName: string|null } | null      the account's current task, when the activity is shown for it
@@ -928,6 +950,9 @@ export function selectSlots(ctx, call, { explain = true, required = null } = {})
 //   (Kurask's "Range" table lists Broad bolts: wikiRow 2). A bow or crossbow that is a fill under a
 //   weapon row is one no list names (rule 9a); one a list names and passed over is worn with REQUIRED.
 // - Selection.weaponFill is false for a REQUIRED weapon; Selection.usedSets holds the set a row locks.
+// - Section 11 (m1): where required.weapon is not conditional and has its `missing`, the weapon slot
+//   (with explain) ends its warnings with WEAPON_CANNOT_HARM { item: the pick's name, against }. The
+//   pick and its reason are those of any table.
 // - A set whose weapon piece takes both hands is not worn next to a locked shield (the trial is not valid).
 // A skipped entry of the weapon slot may now be a held weapon that is on no list of the table:
 // { ref: RefView of the item, reason: SKIP_RULE } (D12). As built (task 3): only under a weapon that is
@@ -957,6 +982,10 @@ export const PREFER_WITHIN = 0.1
 //   moved. Nothing is moved when the first table is forced, or is preferred itself. A difference
 //   of exactly a tenth is within (a float makes 0.4 - 0.3 a little more than 0.1).
 // - Examples are not ordered by the flags: they follow every table in wiki order, as before.
+//   Section 11 (finding 2): an example whose tab label or style names "wilderness" is forced with
+//   call.wilderness true (taskFlags), and orderVariants() puts the forced examples after the forced
+//   tables and before every other table: on Krystilia's Abyssal demons task "Wilderness slayer cave"
+//   opens, with no VARIANT_DEFAULT (an example has none).
 
 // src/shared/setup/inventory.js
 export function requiredLines(ctx, call, { required = null } = {}) // → [RequiredLine]
@@ -1031,7 +1060,7 @@ export function checkChecklist(checklist, ctx, call) // → [string]
 // (place: a slot, "blockers" or "notes"); the blocker of an inventory row and of the two-way row is
 // held there already, under the rule numbers 15 and 19. buildReadiness() reads
 // VariantSummary.missingRequired of the variant it judges gear by.
-// notes, in this order: VARIANT_GENERIC or SLAYER_UNKNOWN_TASK; WILDERNESS_TASK; TASK_ATTRIBUTE; the
+// notes, in this order: VARIANT_GENERIC or SLAYER_UNKNOWN_TASK; WILDERNESS_TASK; CLASS_CANNOT_HARM; TASK_ATTRIBUTE; the
 //   REQUIRED_NOTEs the table of task 8 shows, in table order; then the order of stage 2a
 //   (VARIANT_REQUIRES…, ON_TASK or ON_TASK_UNKNOWN, WEAR_NOT_CHECKED, MULTI_STYLE, LABEL_MISMATCH,
 //   DOES_NOT_STACK, BANK_AGE, BANK_UNKNOWN, CROSSCHECK_MISMATCH, PAGE_STALE).
@@ -1042,6 +1071,9 @@ export function checkChecklist(checklist, ctx, call) // → [string]
 //   SetupResult: …, inventories, required, checklist, blockers, notes.
 // - forced and avoid stand only on a variant with source 'wikiGeneric' whose tab label or style names
 //   "wilderness" (whole word, any case): forced with call.wilderness true, avoid without.
+//   Section 11: avoid also stands on a variant with source 'wikiGeneric' whose combatClass is one the
+//   row of ctx.combatClasses for a category of call.activity does not name (melee on an Aviansies
+//   task); that setup's notes hold CLASS_CANNOT_HARM { cls, except? } after WILDERNESS_TASK.
 // - preferred: a variant that names the Wilderness is preferred for the Wilderness alone, with
 //   call.wilderness true or a call.task.location that names it. Any other variant is preferred when
 //   its tab label or style holds a word of five or more letters of call.task.location. (Rule 4 of
@@ -1132,6 +1164,10 @@ export function checkChecklist(checklist, ctx, call) // → [string]
 // - A boss task: wikiPage is the wiki page of the boss that opens; the choices are made from the boss
 //   table alone (one per strategy page, labelled '<boss name> (boss): wiki setup', kind 'boss'), also
 //   where the gear tables hold none of the pages; the setup of such a choice then has result null.
+//   Section 11 (m4): a task several rows carry is told to its setups (SetupCall.task.name) under the
+//   task's own name, resolved.taskName ("Dagannoth Kings"), and where those rows share one strategy
+//   page wikiPage is that page ('Dagannoth Kings/Strategies'). bossOnTask() names such a task the same
+//   way (taskName "Dagannoth Kings" for each king, "Venenatis" for Spindel), so ON_TASK says it.
 // - canLag is true for every source but 'exporter', as taskMoment() has it (5.4).
 // - monsters is the entry's own list (shared with the catalogue; read-only).
 // - A task whose entry of the Slayer catalogue cannot be built rejects slayer() and the setup of the
@@ -1256,6 +1292,46 @@ export function smokeTaskSection(step, at) // → { value, at, source: 'exporter
 // slayerAutoOpen false, then hands the section to the account store as a sync does. → true.
 // src/preload.js — window.gearscape.smokeStep(step) invokes it. Outside a seeded smoke run nothing
 // answers, and nothing calls it.
+// As built (task 15):
+// - The value of a step's section has the fields and the order parseExporterSnapshot() gives a task
+//   that is on: { task, amount, initialAmount, location: null, points: 0, streak: 0, bossName: null,
+//   master: null, unlocks: {}, autoKill: {} }; a new object on every call.
+// - The handler is two functions of smoke.js, so that it is tested without Electron:
+export async function runSmokeStep({ sync, store, settings }, step, now = Date.now) // → true
+//   RangeError for a step that is none of SMOKE_STEPS, before anything is done; after the cycle,
+//   Error 'smoke step <step>: the run has no active account' without one, and nothing stored. The
+//   partial is { rsn, sections: { slayer } } for an `rsn:` id, else { accountHash, rsn, sections }.
+export function registerSmokeSteps({ ipcMain, isTrustedSender, sync, store, settings })
+//   ipcMain.handle(SMOKE_STEP_CHANNEL, …): Error 'untrusted sender' for another window, then runSmokeStep.
+//   src/main/index.js calls it once, in the seeded block of onReady, and names the channel nowhere
+//   (test/shell.test.js holds it to that). createServices() answers store and settings besides.
+// - window.gearscape.smokeStep is callWith(SMOKE_STEP_CHANNEL): exactly one argument is sent.
+export async function seededRunProblems({ sync, engines, settings }) // → [string]
+//   Gains `settings`. Right after the cycle, before the boss list (and before the page has opened a
+//   view whose smoke steps change the mode), it asks engines.slayer() and engines.setup(id, { activityId:
+//   task.shown, variantId: null, onTask: false, monster: null }) once per mode, storing setupMode for each
+//   and putting back the mode it found, also when a setup throws. Its lines, before those of the list:
+//   'the seeded run shows no Slayer task' (alone: no state 'task', or no text `shown`); 'the seeded Slayer
+//   task is <tier>, not T2'; 'the seeded Slayer task offers no choice' (no choice but 'generic'); per mode
+//   'the Slayer setup has no result in <mode> mode' (alone for that mode), 'the Slayer setup was asked
+//   for in <mode> mode and came in <other> mode' (alone), 'the Slayer setup does not open on a general
+//   table in <mode> mode' (the summary with isDefault is not 'wikiGeneric'), 'the Slayer setup has no
+//   checklist in <mode> mode'; in bank mode 'the Slayer setup has no required line in bank mode' and
+//   'the Slayer setup wears no required shield in bank mode' (slots.shield.reason is not REQUIRED).
+// - The page's side (src/renderer/index.js, smokeTaskChanges(), after the views' own steps and only
+//   while the store holds an account): each check is polled every 50 ms for up to 5,000 ms. Step 1 is
+//   met when the router and the loader both show 'slayer', its SlayerView and its .task-name both name
+//   Banshees, and #banner holds no element. Step 2: #banner holds [data-action="open-slayer"] and the
+//   Dashboard is still on screen; then a click() on that button (the page's own listener and the global
+//   action), and the Slayer view with Trolls of tier T1 and an empty #banner. The renderer may not import
+//   src/main, so the two names and the tier are written there as well.
+// scripts/smoke-profile.mjs (task 15)
+export const SMOKE_SLAYER_TASK   // frozen: the value of the seeded Slayer section, from the exporter:
+//   { task: 'Blue Dragons', amount: 87, initialAmount: 130, location: null, points: 0, streak: 0,
+//     bossName: null, master: null, unlocks: {}, autoKill: {} }  ("Blue Dragons" is the exporter's name)
+// fixtureRaw(): pages are the 12 golden and the 5 Slayer gear pages, bucketRows those of both. The two
+//   tests of the boss pass in test/scripts/dryRunReport.test.js that pin counts of the 12 golden pages
+//   seed their cache from goldenRaw(); slayerRaw() is fixtureRaw().
 
 // scripts/dry-run.mjs (task 11), as built
 export const SLAYER_BUDGETS_MS   // { slowestView: 50, slowestSetup: 100, kill: 50 }, frozen
@@ -1353,15 +1429,80 @@ export default { id: 'slayer', title: 'Slayer', reloadOn: ['data-status'],
   smoke(getContext) }
 // src/renderer/views/dashboard.js
 export default { id: 'dashboard', title: 'Dashboard', reloadOn: ['data-status', 'sync-status'],
-  load(api, state),      // → { account, slayer: SlayerView|null, list: BossListView|null }
+  load(api, state),      // → { account, slayer: SlayerView|null, list: BossListView|null,
+                         //     slayerFailed: boolean, listFailed: boolean }
   render(data, state), actions: { 'open-ready-boss' }, inputs: {} }
+// As built (task 14):
+// - load() asks the three calls in parallel. A slayer.get or bosses.list that throws is logged
+//   and answered with null and its flag set, so that one part cannot take the first view of the
+//   app with it (the boss list is not held up by a Slayer fault, as in the engines); an
+//   account.get that throws fails the load as a whole.
+// - render(): no account → the empty state "No account" with "Go to Account". Else a .stack of
+//   the header (.profile-header-card.dash-header: avatar, name with the mode badge of the Account
+//   view, "Combat level: …", the total level; a dash for a level that is not known), the task
+//   card (taskCard(view, now, { setupButton: true }); a note when slayerFailed), and the card
+//   "Ready bosses" (.card.dash-ready): listNotices(list) of the Bosses view, then the ready rows
+//   (.ready-bosses of .boss-row: name, ladder tier badge, the reason line of stateReason, the
+//   button "Setup"/"Details" with data-action 'open-ready-boss' and data-boss), or
+//   <div class="ready-none">No boss is ready yet.</div>; a note when listFailed. Section 11: the
+//   line of ready-none says that it is not known where rows are (finding 4), and a task without a
+//   tier for want of wiki data has slayerNotice(view) of views/slayer.js above its card (m9),
+//   exported for that. A SlayerView or
+//   a list whose accountId is not the header's account is not drawn (an answer of the moment
+//   another account became active; the next load brings the right one).
+// - 'open-ready-boss' opens only a ready row of the list on screen, with
+//   ctx.navigate('bosses', openBossPatch(list.accountId, key)).
 // src/renderer/views/index.js
 export const VIEWS   // [dashboard, account, bank, bosses, slayer, settings]
+// As built (task 13):
+// - taskCard: <section class="card task-card"> with the title "Slayer task" and the freshness chip of
+//   the section (none for 'noSection'); .task-name, .task-left ("87 of 140 left"), .task-tier, stat
+//   boxes Master and Location (only where known), Points and Task streak (a dash where not known), and
+//   .task-unlocks ("not known" for unlocks null, "none" for []). The states 'noTask' and 'bossUnnamed'
+//   show points, streak and unlocks too. "Open setup" is a .btn-primary with data-action 'open-slayer'
+//   in .task-actions, for state 'task' with a text activityId. '' for a state that is none of the four,
+//   and for 'task' or 'bossUnnamed' without a task.
+// - Section 11 (m7): taskCard(view, now, { setupButton = false, wiki = null }); wiki { label, url } adds
+//   the button "Open <label> on the wiki" (.btn.btn-sm, data-action 'open-external') to .task-actions,
+//   for the same tasks. The Slayer view passes the page of the monster picked, else task.wikiPage,
+//   labelled without "Slayer task/" and with "/Strategies" as " strategies"; the lone .slayer-wiki is
+//   gone. The row of choices .slayer-choices is a track of theme.css like .setup-modes. A monster row's
+//   picker reads "Pick", with the aria-label "I am killing <page>".
+// - setupPanel: the block "Required for this task" stands after "Carry" and before the example
+//   loadouts; its lines are <li class="req-line"> in <ul class="req-lines">, the conditional ones after
+//   the plain ones under "Only for some monsters of this task". The checklist is drawn only where the
+//   variant has no inventory, as the block "Inventory": the heading reason, then <ul class="checklist">.
+//   The block is drawn for every kind of activity that has lines, so the Bosses view shows it too
+//   (Vorkath: the line against dragonfire).
+// - Slayer view: load() sends { monster } with the picked monster only when it is a page of
+//   task.monsters, else null. 'slayer-choose' sends only an `id` of task.choices and drops `expanded`
+//   and `inventoryTab`; 'slayer-monster' takes '' or a page of task.monsters. The setup is drawn only
+//   while setup.accountId is the SlayerView's and setup.activity.id is task.shown.
+// - test/renderer/views/samples.js: slayerViewFor(category, options), slayerSetupViewFor(category,
+//   options), slayerSample(kind) over SLAYER_KINDS, and FRESH_INSTALL().slayer.
 // src/renderer/views/settings.js — gains the input 'slayer-auto-open' (a checkbox). Since task 2 its
 //   load() answers one field more, `accountId: string|null`: the id of the account account.get()
 //   answered with, null for none. 'clear-unusable' sends it, and sends nothing without one.
 // src/renderer/views/bosses.js — since task 2 'setup-variant' and 'setup-unusable' send the accountId of
 //   the SetupView in ctx.data.setup, and do nothing while that holds no setup with an account id.
+//   Since task 14 a row whose onTask is true carries <span class="badge badge-gold">On task</span> in
+//   its head, after the state and the tier badge; and two named exports:
+export function openBossPatch(accountId, key)
+//   → { accountId, open: key, onTask: undefined, expanded: undefined, inventoryTab: undefined }: what
+//   a navigation merges into the view state to open one boss of an account's list. load() drops
+//   `open` whenever the state's accountId is not the list's, and a state the view never loaded has
+//   none, so a patch of `open` alone (as task 14 rule 3 first had it) was dropped on the first visit.
+//   The patch names the account and clears every field load() ties to an account.
+export function listNotices(list)   // the notices above the list (missing datasets, rows that failed)
+// src/renderer/index.js, as built (task 14): the store's `account` carries `id` beside rsn and
+// combatLevel (the account on screen for bannerAfter). The banner is written into #banner by the
+// frame's render on every store change, outside #content. 'account-changed' removes a banner whose
+// accountId is not the payload's activeId. A payload that asks for the view navigates to 'slayer', or
+// reloads it when it is on screen.
+// src/renderer/frame.js, as built: taskBanner() is '' also for a banner whose reasons give no
+// sentence. Markup: <div class="note-box task-banner" role="status">, the reason list, then
+// <div class="task-banner-actions"> with "Open setup" (btn btn-sm btn-primary, kind 'new' only) and
+// "Dismiss" (btn btn-sm).
 ```
 
 ---
@@ -2190,7 +2331,7 @@ Each prints "slayer runs: 485", "slayer runs by tier T4: 0", "slayer runs by tie
 - "A kill" is measured on an account of its own (a Blue dragons task, the bank, an inventory of two stacks). Its time counts only when the kill arrived: the second view shows one less to kill and the setup was built anew.
 - Measured over the saved data (attributes from the calculator's file), the same for each of the four banks but for what the bank holds: 485 runs (boss 76, T1 56, T2 131, T3 222, T4 0, none 0); 6,238 setups, none off task; 0 lines of the self check; 2,244 required rows applied, of which reported missing early 924, mid 690, late 758, edge 1,954; 0 not reported; 0 weapon rows not judged; 14 categories with one shared attribute; 0 requests. The slowest view took 13 to 19 ms, the slowest setup 5 to 17 ms, a kill 1.4 to 3 ms. Every row of the table applies to at least one setup of the pass, on a task, on a boss and on a monster's own page. The boss pass: 52 required rows applied, reported missing early 34, mid 10, late 14, edge 52, none not reported. With the table of required items now handed to the engines of the boss pass, its reason counts moved as task 8 measured them (`REQUIRED`, `MISSING_REQUIRED`, `REQUIRED_NOTE`, `INV_REQUIRED` and `SKIP_TWO_HANDED` appear); no row of the boss list changed its state for any bank.
 - **The pass found no defect** in what tasks 4 to 10 built. That it can find one was tried by hand with eight planted faults, each of which made the run fail on the right line: the quest of an entry ignored, an exemption ignored, a place ignored, a worn row that never locks, a potion warned of behind a locked shield, a weapon row that is never missing, a category task read as another task, a boss name read beside any task. An account that is stacked on the account of the run before makes `dry run: every run has an account of its own` fail with the name of the first task.
-- Tests: `fixtureRaw()` does not hold the five gear pages of the Slayer fixtures yet (task 15 adds them to the profile), so the tests of the pass seed their cache from `slayerRaw()` and `goldenRaw()` of `dryRunReport.test.js`, which name their pages themselves. `is offline unless --probe is given` now reads the script with CRLF line ends too.
+- Tests: `fixtureRaw()` does not hold the five gear pages of the Slayer fixtures yet (task 15 adds them to the profile), so the tests of the pass seed their cache from `slayerRaw()` and `goldenRaw()` of `dryRunReport.test.js`, which name their pages themselves. (Since task 15 `slayerRaw()` is `fixtureRaw()`.) `is offline unless --probe is given` now reads the script with CRLF line ends too.
 
 **Commit.** `test: run every Slayer task name through the engines`
 
@@ -2341,7 +2482,7 @@ Each prints "slayer runs: 485", "slayer runs by tier T4: 0", "slayer runs by tie
 **Behaviour**
 1. (D23) `navigate(id, patch)`: `patch`, when it is an object, is merged into the view's own state before the view loads. The handler context passes it on.
 2. (§11.8) The Dashboard, from top to bottom and nothing else: the account header (name, mode, combat level, total level, a dash for what is not known); the task card with `setupButton: true`; "Ready bosses": every row of the boss list whose state is `ready`, in the order of the list, each with its name, its ladder tier, the sentence of its `stateReason` and a button that reads "Setup" or "Details" as in the Bosses view. Without an account: the empty state of the other views. With no ready boss: "No boss is ready yet." With a boss list that names missing wiki data: the notice of the Bosses view.
-3. `open-ready-boss` (`data-boss`): `navigate('bosses', { open: key, expanded: undefined, inventoryTab: undefined })`. The Bosses view opens a boss its state names, as it does today.
+3. `open-ready-boss` (`data-boss`): `navigate('bosses', openBossPatch(accountId, key))`, which is `{ accountId, open: key, onTask: undefined, expanded: undefined, inventoryTab: undefined }` with the account of the list on screen. The Bosses view opens a boss its state names, as it does today. (First written as `{ open: key, expanded: undefined, inventoryTab: undefined }`: the Bosses view's `load()` drops `open` while its state is not tied to the list's account, which is the case on its first visit, so that patch opened nothing from a fresh start; see 5.9.)
 4. (§11.8, §16.8, D24) The banner. `src/index.html` gains `<div id="banner"></div>` between the top bar and the content. `frame.js` gains two pure functions:
    - `bannerAfter(payload, { banner, viewId, accountId })` → `{ banner, open: boolean }`: a payload for another account than the one on screen changes nothing; `payload.open` gives `{ banner: null, open: true }`; on the Slayer view the banner is `null`; else the payload is the banner (a finished task replaces the banner of a new one, and the other way round);
    - `taskBanner(banner, now)`: the reasons of the payload as lines; for a new task a button "Open setup" (`open-slayer`); always a button "Dismiss" (`dismiss-banner`).
@@ -2372,6 +2513,8 @@ Each prints "slayer runs: 485", "slayer runs by tier T4: 0", "slayer runs by tie
 - `view registry: lists Dashboard, Account, Bank, Bosses, Slayer and Settings, the Dashboard first`.
 
 **Acceptance.** The checks, and `npm run package` exits 0. The fresh smoke pass opens the Dashboard first, without an account, and passes.
+
+**As built.** The patch of rule 3 names the account (`openBossPatch`, 5.9): with `open` alone the Bosses view dropped the boss on its first visit. The Dashboard's `load()` answers two more fields, `slayerFailed` and `listFailed`: a Slayer task or a boss list that cannot be loaded leaves the rest of the first view on screen with a note. The ready bosses join the tile ripple of `motion.css` (`.ready-bosses`), and the banner is a `.note-box` styled in `app.css`, outside `#content`. `test/renderer/views/index.test.js` reads the global actions of `renderer/index.js` from its source and pins them (`open-slayer` and `dismiss-banner` are among them). The renderer wiring (subscription, banner, navigation) has no unit test; the two task changes of the seeded smoke run prove it (task 15).
 
 **Commit.** `feat: add the Dashboard, the task banner and the Slayer setting`
 
@@ -2424,6 +2567,13 @@ npm run package                                                                �
 ```
 The seeded pass must be seen to fail once before it is trusted: with the line that calls the watcher taken out of `src/main/index.js`, `npm run smoke` prints `SMOKE FAIL` for the first of the two steps; with the subscription taken out of `src/renderer/index.js` likewise. Both lines are put back, and the report says that both were tried. The report gives the verdict lines of the smoke run, the figures of the four dry runs as task 11 prints them, and lists what is still open with the word it needs.
 
+**As built.**
+- What the contract gained is written into 5.8 under "As built (task 15)": the handler is `runSmokeStep()` and `registerSmokeSteps()` of `smoke.js`, so that it is tested without Electron, and `src/main/index.js` calls the second once, in the seeded block of `onReady`, without naming the channel (`test/shell.test.js` holds it to that; the rule of that file that counts `.handle(` in `index.js` is why the `ipcMain.handle` lives in `smoke.js`). `seededRunProblems()` takes `settings` besides: the mode is a setting the engines read, so the Slayer setup is asked for with `setupMode` stored for each mode and the mode found put back. It does so right after the cycle and before the boss list, while the page has not reached a view whose smoke steps change the mode, and it reports a setup that came in another mode than the one asked for rather than judging it. `scripts/smoke-profile.mjs` exports `SMOKE_SLAYER_TASK`.
+- `fixtureRaw()` now holds the five gear pages of the Slayer fixtures, so the profile has 17 gear pages and 10 task pages with text (Trolls and Kurasks besides the eight). In `test/scripts/dryRunReport.test.js` `slayerRaw()` is `fixtureRaw()`, and the two tests of the boss pass that pin counts of the twelve golden pages (`measures a seeded cache without a request`, `counts a request the datasets try`) seed from `goldenRaw()`; no pinned figure changed.
+- The renderer knows the two task names and the tier of the second (rule 10 keeps `src/main` out of its imports). Each condition is polled every 50 ms for up to 5 s, and the check of a step reads the router, what the loader last drew (its data and the `.task-name` of the card on screen) and `#banner` itself; a step that fails logs one line with `console.error` and the second step still runs. "Runs that button's action" is a `click()` on the banner's own button, which goes through the page's click listener and the global action.
+- The two wire cuts, each tried once and put back. Without `lookAtTask()` in the store's listener: `SMOKE FAIL` with both steps ("the Slayer view did not come up with the new task within 5000 ms …", "no banner with "Open setup" came within 5000 ms"); the watcher then logged one change, Banshees, late, when the second step's cycle showed it the account, and not Trolls. Without `api.on('slayer-task-changed', …)`: the watcher logged both changes and the run failed with both steps. With both lines in place both steps pass, in `npm run smoke` and in the packaged `GearScape.exe --smoke` on a seeded profile (`SMOKE OK (images 133, outbound 0)`).
+- Verdicts: `[fresh] SMOKE OK (images 0, outbound 0)`, `[seeded] SMOKE OK (images 132, outbound 0)` (132 to 144 over three runs: how many icons are asked for depends on what the page has drawn when a step moves on), `SMOKE OK`; the packaged `GearScape.exe --smoke` prints `SMOKE OK (images 0, outbound 0)`. The four dry runs print `OK` with the Slayer figures of task 11 unchanged: 485 runs (boss 76, T1 56, T2 131, T3 222, T4 0, none 0), 6,238 setups, none off task, none that threw, no invariant broken, 2,244 required rows applied, reported missing early 924, mid 690, late 758, edge 1,954, none not reported, 14 categories with one shared attribute (calculator), 0 requests; the boss pass 52 required rows applied, reported missing 34, 10, 14 and 52. The slowest Slayer view took 13.9 to 18.7 ms, the slowest Slayer setup 6.9 to 19.2 ms, a kill 1.4 to 2.3 ms, the longest stretch between two yields 35.8 to 37.0 ms (budget 50). `validate-curated.mjs`: 0 problems (rows 8 to 14 named as not validated); `validate-slayer.mjs`: 0 problems, 117 entries (T1 16, T2 34, T3 67), 39 with a special, the six of Q3, 14 shared attributes (calculator), one row that needs a person (28); `check-parsers.mjs`: OK. §20.1 and §20.2 of the amendment carry these figures, what Q1 settled (nothing yet) and the open point of D31.
+
 **Commit.** `test: verify stage 3a end to end`
 
 ---
@@ -2458,6 +2608,18 @@ What stage 3a deliberately leaves out, so a review does not report it as missing
 - A boss that is a choice of Krystilia's task and does not live in the Wilderness (K'ril Tsutsaroth for a Greater demons task). It is offered like every boss of the category, and its setup carries `WILDERNESS_TASK`; no table says which bosses count for a Wilderness task.
 - The experience a requirement still lacks (`xpGap`). Nothing of stage 3a shows it, and the account cache no longer keys on experience (D9); the progress engine of stage 3b must key on it itself.
 
+**Open when the stage was verified (task 15), each waiting for the user's word**
+
+| Point | Built until then | Raised by |
+| --- | --- | --- |
+| Q1: may the two requests be sent? | **Settled** (section 11): approved, sent once, rule 10 done. | 3 |
+| Q2: the wordings of 5.3 (`REQUIRED_NOTE`, `INV_CLASS_FOUND`, `INV_CLASS_NONE`, the forms of `MISSING_REQUIRED`, `SLAYER_TASK_CHANGED` without an amount, `ON_TASK` and `ON_TASK_UNKNOWN` in Recommended) | **Settled** (section 11): approved as written. | 2, 8, 9, 12 |
+| Q3: open a task on the wiki's own table where it is a choice | The general setup opens; the table is one click away (D34). | 6, 9 |
+| Recommended mode shows the condition line of rows 9 to 14 ("against dragon monsters", with yes or no from the monster data) beside a listed weapon, as it has shown row 8 since stage 2a, although the rows are not validated and §20.2 says no bane sentence ships before that. | **Settled** (section 11): the line of a `targetAttribute` row is shown only once the row is validated. | 3 |
+| Under D12 a bank whose only weapon of the table's class is a bane weapon gets an empty weapon slot with "nothing found in your synced bank would help in this slot" wherever not every monster is known to carry the attribute (a raid): stronger than what is known. | **Settled** (section 11): `KEEP_EMPTY` `notKnown` where the attribute cannot be judged. | 3 |
+| Once the item pages are saved: `loadSaved().itemPages` keys a page by the title the wiki answered with and keeps no redirect, while `evidence.page` must be the item's name, so a row whose page redirects would read as "not saved". | **Settled** (section 11): a page stands also under every title the wiki normalised or redirected to it. | 3 |
+| The dry run's budget for the longest stretch between two yields (50 ms) is tight on this machine: once 67.6 ms on the early bank (task 2), else 35.8 to 48.2 ms. | The budget is unchanged. | 2 |
+
 **What section 11.1 of the 2a plan left open, each decided**
 
 | Point | Decision |
@@ -2467,7 +2629,7 @@ What stage 3a deliberately leaves out, so a review does not report it as missing
 | `ON_TASK` and `ON_TASK_UNKNOWN` in Recommended | Built, task 2. |
 | The Alchemical Hydra's combat level 75 | Built, task 2. |
 | The account id is no part of the two IPC calls that store a mark or a choice | Built, task 2; the new call of task 10 carries it from the start. |
-| Artio, Calvar'ion and Spindel have no boss-task name | Built for Spindel, task 4, from its own saved page. Artio and Calvar'ion follow when Q1 brings their pages; until then a Callisto or Vet'ion task opens Callisto or Vet'ion alone. A Bears or Skeletons task offers both of each pair through their category (D3). |
+| Artio, Calvar'ion and Spindel have no boss-task name | Built for Spindel, task 4, from its own saved page; for Artio ("Callisto") and Calvar'ion ("Vet'ion") after Q1 from theirs (section 11). A Bears or Skeletons task offers both of each pair through their category (D3). |
 | The on-task state does not reach the boss list | The list judges every boss by the account's own task, from task 4 on also where the task reaches the boss through an alias or a shared boss-task name, and marks the row (task 14). The switch of a setup panel stays view state and does not reach the list: the list would otherwise hang on what one panel shows. |
 | A weapon is filled by the wiki's order on pages about other monsters (the Dragon hunter lance at Lunar Chests) | Built, task 3 (D12). |
 | `VARIANT_DEFAULT`, the form that names the weapon | Not this plan's: it awaits the user's word and stays as built. Task 9 only adds when no `VARIANT_DEFAULT` is given (D19). |
@@ -2582,3 +2744,64 @@ This plan was reviewed independently before any of it was built: 17 findings. Ea
 - **14.** Of the two fixes the first was taken (the four Salve pages in the one request of Q1). The validator does not read the lead pages.
 - **15.** A third ending was added beside the form for one item ("None that can be used was found in your synced bank."), which finding 4(c) made necessary: "None was found" is false of a copy that is held and marked.
 - **16.** The figures of findings 8 and 16 that count "Bosses" as a category are given here without it: 101 of 117 entries are T2 or T3, where finding 8 wrote 102 of 118.
+
+---
+
+## 11. Fixes after the review of the built stage
+
+The built stage was reviewed (4 blockers and majors, 10 minors), and the user ruled on the open questions. Each point below was fixed test first in a commit of its own, or is answered with why it was not. Sections 5 and 7 above and the amendment were changed with each fix; where they disagree with this section, this section says what was built.
+
+**Rulings.**
+- **Q1, approved.** `node scripts/data/fetch-3a.mjs --saved E:\Koding\gearscape-saved-2a --yes` was run once and sent exactly its two requests: the 32 titles (227,765 bytes, every title with a page, none normalised or redirected) and the `infobox_monster` bucket with `attribute` (3,275 rows, 943 with attributes, 675,416 bytes). Rule 10 of task 3 is done: rows 3 and 8 to 14 quote each item page and are `validated: true` (`validate-curated.mjs`: 0 problems); rows 8 to 14 carry `effect.any` with only figures every page of the row gives. The Purging staff left row 10: its page states no bonus that only demons feel (the highest magic attack of any weapon, and a bonus to demonbane spells), so the row would have passed it over on every other task. Row 12's rule now says what its pages say ("A rat bone weapon can only be used against rats."). Artio carries the boss-task name "Callisto" and Calvar'ion "Vet'ion", read on their own pages ("Killing Artio counts as a Callisto alternative for a slayer Boss task"). `loadSaved().itemPages` keys a page also under every title the wiki normalised or redirected to it. The dataset seed of the dry run and the smoke profile reads the bucket rows with attributes once they are saved: on them 29 categories share an attribute (14 on the calculator's file; amendment §11.3, §20.1).
+- **Q2, approved.** The wordings of 5.3 stay. Until a monster-type row of the condition table is validated, Recommended mode shows no line of its `targetAttribute` condition (`recommended.js`; today every such row is validated, a doctored table proves the rule).
+
+**Blockers and majors.**
+- **1. Aviansies and Cave krakens opened on the general "Melee" table** (with the mid bank: "Melee", 10 of 11 slots, an Abyssal whip). Fixed: the curated table `slayer-combat-classes.json` names the classes the monsters can be harmed with, each row with a quote of its saved task page (Aviansie: ranged and magic, a halberd or a salamander excepted; Cave Kraken: ranged and magic). A general table of another class is avoided like the Wilderness table off a Wilderness task, and says why with the new sentence `CLASS_CANNOT_HARM`. *Not as proposed:* the finding gave Cave Kraken "magic" alone, but its page says the monsters "take reduced damage from ranged attacks", which is damage; "cannot be harmed with ranged attacks" would be false, so ranged tables are not avoided there (see "What stage 3a leaves open"). With the mid bank both tasks now open on "Ranged".
+- **2. Krystilia's Abyssal demons task opened on "Catacombs magic"** while the page's example loadout "Wilderness slayer cave", which §11.6 called preferred, never moved (examples follow every table). Fixed by way (a) of the finding: on a Wilderness task an example whose label names the Wilderness is forced and opens first (after a forced general table, before every other table), with no `VARIANT_DEFAULT`; `WILDERNESS_TASK` says why. §11.6 and 5.7 say so. Krystilia's other T1 tasks (Dust Devils, Jellies, Nechryael, Skeletons) have no table or example written for the Wilderness on their task pages; nothing on them can point to one (see "What stage 3a leaves open").
+- **3. The dragonfire row read as if an antifire potion alone were enough** ("one of …, dragonfire immunity, an antifire potion"). Fixed: `REQUIRED_NOTE` and `MISSING_REQUIRED` take the potions apart from the shields (`immunity`, `withShield`): "Recommended against dragonfire: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield, or dragonfire immunity (an antifire potion only together with one of these shields)." Together with **m3**: a row of strength `strong` now reads "Strongly recommended against …" in the note and the blocker, as on the slot it locks.
+- **4. The Dashboard said "No boss is ready yet." over a list whose rows were all unknown** (a first start, data still downloading). Fixed in `views/dashboard.js`: with wiki data missing it reads "Which bosses are ready is not known yet: the wiki data has not arrived."; with every row unknown for another reason (no bank synced) "Which bosses are ready is not known yet."; with some rows unknown "No boss is known to be ready yet. For N bosses it is not known."; "No boss is ready yet." stands only where every row is known. These are lines of the view about its own list, like the notices of the Bosses view, not sentences of the Setup Advisor; they are not in the reason catalogue.
+
+**Minors.**
+- **m2. "You are on a Abyssal Demons task".** The user's ruling on Q2 keeps the sentence "You are on a {task} task.", so it was not reworded as the finding proposed ("Your Slayer task is {task}."); the catalogue now chooses the article by the name: "an" before a vowel sound, "a" before a u or an e said like "you", none before a name beginning with "The". Both forms of `ON_TASK`.
+- **m4. A Dagannoth Kings task spoke of "a Dagannoth Prime task" and linked Prime's page.** Fixed: a boss task that several rows carry is named by the task's own name in the setup (`SetupCall.task.name` and the `taskName` of `bossOnTask()`, so `ON_TASK` reads "You are on a Dagannoth Kings task"; Spindel's on a Venenatis task likewise), and its wiki link opens the strategy page the rows share. The boss's own name stays the activity's title. That the setup opens on "Ranged (Prime only)" is left open.
+- **m5. Deadman, Echo and unused versions stood among the monsters of a task.** Fixed in the catalogue (`isTaskMonster()`): a page whose bracket, or a version whose name, says Deadman, Echo or unused is left out of the monster list, the picker, the task's activity and the shared attribute; the joins that find the specials still read every page. On the bucket's attributes Greater Demons now shares "demon" (30 categories with a shared attribute, was 29).
+- **m6. A Revenants task linked "Revenant dragon".** Fixed: the wiki link falls back to the special page that is the wiki's own table for the task ("Revenants/Strategies"), then to the one monster page of a category that has one, and else is no link. Over the saved data no category lost its link.
+- **m9. The Dashboard showed a task without a tier and gave no reason.** Fixed: for a task read while the monster data was missing, the Dashboard shows the Slayer view's notice (`slayerNotice()`, now exported) above the card, in the same words.
+- **m10. The default list's class column read "food", "prayer restore", "melee boost" next to "Ranged boost".** Fixed in `setupPanel.js`: the column is a label and starts with a capital ("Food", "Prayer restore", "Melee boost"); the sentences keep the class's noun as `INV_CLASS_FOUND` takes it. That the line names the found item twice (label and sentence) is left as it is.
+- **m1. Under a weapon row with nothing found the weapon read as a good choice** ("Abyssal whip … Chosen because the wiki places it above …" on a Kurask task). Fixed by the second way the finding names: the weapon is picked as on any table and carries the new warning `WEAPON_CANNOT_HARM` ("Abyssal whip does not harm Kurask."); the row stays the blocker. An empty slot was not chosen: it would change the coverage and the default table of every Turoth and Kurask task for a weapon the player may still want to see.
+- **m7. The Slayer view's controls did not follow the look.** Fixed: `.slayer-choices` joins the track, position and focus rules of theme.css (a sunken track like the mode switch); the wiki link moved into the task card's actions and reads "Open Banshees on the wiki" ("Open Revenants strategies on the wiki" for a strategy page); a monster row's picker reads "Pick", with "I am killing <monster>" as its accessible name. "Any monster" stays in the card header.
+
+**Open problems of the task reports, fixed.**
+- **Task 4: the Account view's Slayer card showed a left-over boss name as the task** beside any task (against D31). Fixed: the card reads the section through `currentTask()`, as the Slayer view does: a boss counts only beside "Boss", "Bosses" or no task name, and a name beside an amount of 0 is no task.
+- **Task 3: an empty weapon slot said "nothing found in your synced bank would help"** where a bane weapon was kept out only because the monsters' attributes cannot be judged (a raid). Fixed: `KEEP_EMPTY` gains `notKnown`, "Empty: nothing found in your synced bank is known to help in this slot."; where the monsters are known to lack the attribute the sentence stays.
+- **Task 5: the amendment counted 69 task pages and about 0.5 MB** for the content request, where D6 fetches all 85 (about 0.75 MB) in the same two requests. §3.2 and the budget of §3.7 now say so.
+- **Task 8: a weapon fill was called "the strongest ranged weapon found in your synced bank"** where stronger weapons were kept out by the task (two-handed ones next to a locked shield, listed weapons a weapon row passes over). Fixed: the `index` form of `FILL_STAT` says "… found in your synced bank that this setup can use", as the other fills do.
+
+**Verified after the fixes** (2026-10-14): `npm test` 102 files and 4,555 tests pass; `npm run smoke` reads `[fresh] SMOKE OK (images 0, outbound 0)` and `[seeded] SMOKE OK (images 144, outbound 0)` with both task changes; `npm run package` builds, and `out\GearScape-win32-x64\GearScape.exe --smoke` prints `SMOKE OK`. The dry run (`node scripts/dry-run.mjs --saved E:\Koding\gearscape-saved-2a --bank early|mid|late|edge`), whose Slayer pass runs every task name: OK for all four banks, 485 runs and 6,262 setups each, no invariant broken, no required row unreported, the attributes from the bucket (30 categories share one), the longest stretch between two yields 36 to 41 ms. `validate-curated.mjs`, `validate-slayer.mjs` and `build-boss-keys.mjs` over the saved data: 0 problems.
+
+### What stage 3a leaves open
+
+- Q3: whether the six categories whose choice is the wiki's own table open on it; the general setup opens (D34). With it: `Aviansie/Strategies` is not marked own, so an Aviansies task still says "The wiki has no gear table for Aviansie." above that choice.
+- m8, the five-second check: `latest.json` is read and parsed beside `<RSN>.json` on every change; `profiles2` is read twice per cycle; every applied snapshot rewrites the account file (every 5 s while playing); the boss list is keyed on the inventory's quantities, so eating food rebuilds its 71 rows (about 80 ms). No file is held or locked; not changed.
+- Cave krakens: the page advises Magic and ranged deals reduced damage; ranged tables are not moved behind the magic table.
+- Krystilia's T1 tasks without a table or example for the Wilderness (Dust Devils, Jellies, Nechryael, Skeletons) open on tables written for elsewhere; the general "Ranged (Wilderness Slayer)" table is not offered there.
+- A Dagannoth Kings task opens on "Ranged (Prime only)", a table for one of the three kings.
+- "PvM Arena" and "Nightmare Zone" versions of monsters still stand among a task's monsters; whether a task counts them is not verified, so they are not in the word list of `isTaskMonster()`.
+- GearScape's default list names the found item twice: in its label column and in its sentence.
+- The heading "Required for this task" also stands on a boss's setup while the account is on no task (Vorkath's line against dragonfire).
+- Row 28 (dragonfire) stays `unverified`: no lead of a dragon is saved.
+- Without the slayer-tasks dataset Kurask and Dark Beasts fall to T3 (two page rows of the alias table would keep them T1).
+- The entry "Rope" of row 30 resolves to five ids, quest and minigame copies among them.
+- Location words are matched generically; only the Wilderness is guarded against a word shared with another place.
+- With a partial item index a required line shows no count while the row can still be reported missing.
+- The default list stands on a T1 table without an inventory of its own although other tables of the page have one (Slayer task/Trolls).
+- `checkSetup` does not check where `VARIANT_GENERIC`, `WILDERNESS_TASK`, `CLASS_CANNOT_HARM` and `TASK_ATTRIBUTE` stand, nor `WEAPON_CANNOT_HARM`; the tests do.
+- Cached setups keep the task's spelling from when they were built until something else changes.
+- The revision check of the slayer-tasks loader is proven against the fake wiki only: the saved task pages have no revision ids.
+- The dry run's `NO_ROW_AMMO` repeats `OWN_AMMO_BOWS` of `weapons.js`; a bow added there must be added to both.
+- The dry run's budget for the longest stretch (50 ms) is tight on this machine: once 67.6 ms (task 2), since then 35 to 48 ms.
+- `core.autocrlf` is true while the files are LF: a stash or checkout rewrites them with CRLF and tests that match a literal `\n` fail; no `.gitattributes` was added.
+- The watcher's baseline (D8): a task changed on another client before login is announced as new; a half-written exporter file met by the first cycle can announce the task the app started with; a file read while being written gives no snapshot that round.
+- The renderer's wiring (subscription, banner, navigation) has no unit test; the two task changes of the seeded smoke run prove it.
+- Whether the game clears the boss varbit when a boss task ends (D31) is not verified; the rule is right either way.
+- Under D12 a Barronite mace or a keris partisan is passed over in fills off its monsters, although their base stats are good.

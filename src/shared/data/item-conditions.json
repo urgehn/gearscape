@@ -35,7 +35,12 @@
       "condition": { "t": "targetAttribute", "attr": "undead" },
       "effect": null,
       "validated": true,
-      "evidence": [],
+      "evidence": [
+        { "page": "Salve amulet", "quote": "granting a 16.67% increase in the wearer's Attack and Strength when fighting undead monsters" },
+        { "page": "Salve amulet (e)", "quote": "granting a 20% increase (from 16.67%) in the wearer's Attack and Strength when fighting undead monsters" },
+        { "page": "Salve amulet(i)", "quote": "granting an additional 16.67% increase in the wearer's ranged accuracy and damage, as well as a 15% increase for magic, when fighting undead monsters" },
+        { "page": "Salve amulet(ei)", "quote": "granting a 20% increase in the wearer's accuracy and damage for melee, ranged, and magic when fighting undead monsters" }
+      ],
       "source": "https://oldschool.runescape.wiki/w/Salve_amulet"
     },
     {
@@ -84,9 +89,16 @@
       "withAliases": false,
       "rule": "This weapon only gives its bonus in the Wilderness.",
       "condition": { "t": "location", "area": "wilderness" },
-      "effect": null,
-      "validated": false,
-      "evidence": [],
+      "effect": { "any": "In the Wilderness this gives 50% accuracy and damage while it is charged with revenant ether." },
+      "validated": true,
+      "evidence": [
+        { "page": "Craw's bow", "quote": "an additional 50% ranged accuracy and damage boost is applied when attacking any NPC in the Wilderness" },
+        { "page": "Webweaver bow", "quote": "When attacking any NPC in the Wilderness, an additional 50% ranged accuracy and damage boost is applied." },
+        { "page": "Viggora's chainmace", "quote": "an additional 50% melee accuracy and damage boost is applied when attacking any NPC in the Wilderness" },
+        { "page": "Ursine chainmace", "quote": "an additional 50% melee accuracy and damage boost is applied when attacking any NPC in the Wilderness" },
+        { "page": "Thammaron's sceptre", "quote": "an additional 50% magic accuracy and damage boost is applied when attacking any NPC in the Wilderness" },
+        { "page": "Accursed sceptre", "quote": "an additional 50% magic accuracy and damage boost is applied when attacking any NPC in the Wilderness" }
+      ],
       "source": [
         "https://oldschool.runescape.wiki/w/Craw's_bow",
         "https://oldschool.runescape.wiki/w/Webweaver_bow",
@@ -102,9 +114,13 @@
       "withAliases": true,
       "rule": "A dragon hunter weapon only gives its bonus against dragons.",
       "condition": { "t": "targetAttribute", "attr": "dragon" },
-      "effect": null,
-      "validated": false,
-      "evidence": [],
+      "effect": { "any": "Against dragons this gives extra accuracy and damage." },
+      "validated": true,
+      "evidence": [
+        { "page": "Dragon hunter lance", "quote": "The lance's dragonbane passive effect is its 20% increased accuracy and damage when fighting draconic creatures" },
+        { "page": "Dragon hunter crossbow", "quote": "The dragon hunter crossbow's dragonbane passive effect is its 30% increase in ranged accuracy and 25% increase in damage when fighting draconic creatures" },
+        { "page": "Dragon hunter wand", "quote": "The wand's dragonbane passive effect is that its accuracy is increased by 75% and damage increased by 40% when fighting draconic creatures" }
+      ],
       "source": [
         "https://oldschool.runescape.wiki/w/Dragon_hunter_lance",
         "https://oldschool.runescape.wiki/w/Dragon_hunter_crossbow",
@@ -113,20 +129,25 @@
     },
     {
       "id": 10,
-      "items": ["Arclight", "Emberlight", "Darklight", "Silverlight", "Scorching bow", "Purging staff"],
+      "items": ["Arclight", "Emberlight", "Darklight", "Silverlight", "Scorching bow"],
       "withAliases": false,
       "rule": "A demonbane weapon only gives its bonus against demons.",
       "condition": { "t": "targetAttribute", "attr": "demon" },
-      "effect": null,
-      "validated": false,
-      "evidence": [],
+      "effect": { "any": "Against demons this gives extra accuracy and damage." },
+      "validated": true,
+      "evidence": [
+        { "page": "Arclight", "quote": "When used against demonic monsters, Arclight provides a 70% increase in accuracy and damage." },
+        { "page": "Emberlight", "quote": "Emberlight retains the same characteristics as Arclight (70% increased accuracy and damage against demons)" },
+        { "page": "Darklight", "quote": "When used against demonic monsters, however, Darklight provides a 60% increase in accuracy and damage." },
+        { "page": "Silverlight", "quote": "When using Silverlight to fight against demonic monsters, the player's maximum hit and accuracy are increased by 60%." },
+        { "page": "Scorching bow", "quote": "has a 30% accuracy and damage bonus against demonic creatures" }
+      ],
       "source": [
         "https://oldschool.runescape.wiki/w/Arclight",
         "https://oldschool.runescape.wiki/w/Emberlight",
         "https://oldschool.runescape.wiki/w/Darklight",
         "https://oldschool.runescape.wiki/w/Silverlight",
-        "https://oldschool.runescape.wiki/w/Scorching_bow",
-        "https://oldschool.runescape.wiki/w/Purging_staff"
+        "https://oldschool.runescape.wiki/w/Scorching_bow"
       ]
     },
     {
@@ -135,9 +156,16 @@
       "withAliases": false,
       "rule": "A keris only gives its bonus against kalphites.",
       "condition": { "t": "targetAttribute", "attr": "kalphite" },
-      "effect": null,
-      "validated": false,
-      "evidence": [],
+      "effect": { "any": "Against kalphites this gives extra damage." },
+      "validated": true,
+      "evidence": [
+        { "page": "Keris", "quote": "It deals 33% bonus damage against all kalphites and scabarites" },
+        { "page": "Keris partisan", "quote": "The keris partisan retains the effects of the keris, dealing 33% bonus damage against all kalphites and scabarites" },
+        { "page": "Keris partisan of breaching", "quote": "including the 33% bonus damage against Kalphites and Scabarites" },
+        { "page": "Keris partisan of corruption", "quote": "dealing 33% bonus damage against all kalphites and scabarites" },
+        { "page": "Keris partisan of the sun", "quote": "dealing 33% bonus damage against all kalphites and scabarites" },
+        { "page": "Keris partisan of amascut", "quote": "If fighting kalphites or scabarites, this variant has a damage bonus of 15%" }
+      ],
       "source": [
         "https://oldschool.runescape.wiki/w/Keris",
         "https://oldschool.runescape.wiki/w/Keris_partisan",
@@ -151,11 +179,15 @@
       "id": 12,
       "items": ["Bone mace", "Bone shortbow", "Bone staff"],
       "withAliases": false,
-      "rule": "A ratbane weapon only gives its bonus against rats.",
+      "rule": "A rat bone weapon can only be used against rats.",
       "condition": { "t": "targetAttribute", "attr": "rat" },
-      "effect": null,
-      "validated": false,
-      "evidence": [],
+      "effect": { "any": "Against rats this adds 10 to your maximum hit." },
+      "validated": true,
+      "evidence": [
+        { "page": "Bone mace", "quote": "As a rat bone weapon, it is effective against all types of rats by adding 10 damage to the player's maximum hit." },
+        { "page": "Bone shortbow", "quote": "As a rat bone weapon, it is effective against all types of rats by adding 10 damage to the player's maximum hit." },
+        { "page": "Bone staff", "quote": "As a rat bone weapon, it is effective against all types of rats by adding 10 damage to the player's maximum hit." }
+      ],
       "source": [
         "https://oldschool.runescape.wiki/w/Bone_mace",
         "https://oldschool.runescape.wiki/w/Bone_shortbow",
@@ -168,9 +200,11 @@
       "withAliases": false,
       "rule": "A Barronite mace only gives its bonus against golems.",
       "condition": { "t": "targetAttribute", "attr": "golem" },
-      "effect": null,
-      "validated": false,
-      "evidence": [],
+      "effect": { "any": "Against golems this gives 15% accuracy and damage." },
+      "validated": true,
+      "evidence": [
+        { "page": "Barronite mace", "quote": "It also has a 15% damage and accuracy bonus against golems" }
+      ],
       "source": "https://oldschool.runescape.wiki/w/Barronite_mace"
     },
     {
@@ -179,9 +213,11 @@
       "withAliases": false,
       "rule": "A Gadderhammer only gives its bonus against shades.",
       "condition": { "t": "targetAttribute", "attr": "shade" },
-      "effect": null,
-      "validated": false,
-      "evidence": [],
+      "effect": { "any": "Against shades this gives 25% more damage." },
+      "validated": true,
+      "evidence": [
+        { "page": "Gadderhammer", "quote": "possessing a 25% damage bonus against shades" }
+      ],
       "source": "https://oldschool.runescape.wiki/w/Gadderhammer"
     }
   ],

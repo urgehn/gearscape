@@ -112,11 +112,20 @@ export function recommendedSlots(ctx, call) {
     return answers.includes(null) ? null : otherwise;
   }
 
+  // Whether a line of the condition table about what the monsters are may be shown: only once
+  // its row was validated on the item's page (amendment 20.2, the user's ruling on question Q2 of
+  // the 3a plan). A row that is not validated still passes an item over in bank mode, in silence.
+  function proven(alt, condition) {
+    if (condition.source !== 'table' || condition.t !== 'targetAttribute') return true;
+    const rows = listOf(alt.ref.itemIds).flatMap((id) => listOf(ctx.conditionIndex?.rowsOf(id)));
+    return rows.some((row) => row.validated === true && row.condition?.t === 'targetAttribute' && row.condition.attr === condition.attr);
+  }
+
   // A condition that a note and the condition table both state is one line.
   function conditionsOf(alt) {
     const shown = [];
     for (const condition of alt.conditions) {
-      if (condition.t === 'text') continue;
+      if (condition.t === 'text' || !proven(alt, condition)) continue;
       const text = conditionText(condition);
       if (!shown.some((entry) => entry.text === text)) shown.push({ text, status: statusOf(condition) });
     }

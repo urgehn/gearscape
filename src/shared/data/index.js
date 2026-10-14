@@ -3,7 +3,8 @@
 // names the page it was read from. validate.js in this folder holds the checks they must pass.
 // bossKeys has one row for each boss of the official hiscores, slayerTaskAliases leads a Slayer
 // task name to its wiki category and a category to its task page, slayerRequiredItems says what
-// the monsters of a category ask of a setup; the seven others are about items.
+// the monsters of a category ask of a setup, slayerCombatClasses with what they can be harmed
+// where that is not everything; the seven others are about items.
 //
 // In the app only src/main/index.js imports this file. Pure modules take the table they need
 // as an argument and scripts read the JSON files themselves, so both run without a bundler.
@@ -16,6 +17,7 @@ import itemConditions from './item-conditions.json';
 import itemEquivalents from './item-equivalents.json';
 import itemSets from './item-sets.json';
 import poweredStaffOrder from './powered-staff-order.json';
+import slayerCombatClasses from './slayer-combat-classes.json';
 import slayerRequiredItems from './slayer-required-items.json';
 import slayerTaskAliases from './slayer-task-aliases.json';
 import variantRules from './variant-rules.json';
@@ -32,4 +34,5 @@ export const tables = {
   itemSets,
   slayerTaskAliases,
   slayerRequiredItems,
+  slayerCombatClasses,
 };

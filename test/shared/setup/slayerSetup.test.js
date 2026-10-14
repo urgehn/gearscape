@@ -57,7 +57,7 @@ const SHAYZIEN_NAMES = ['Shayzien helm (5)', 'Shayzien body (5)', 'Shayzien grea
 const HELMET_EFFECT = 'On your Slayer task this gives 16.67% accuracy and damage with melee.';
 const HEAT = 'the heat of the Karuulm Slayer Dungeon';
 const BOOTS = 'one of Boots of Brimstone, Granite boots, Boots of stone';
-const DRAGONFIRE = 'one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield, dragonfire immunity, an antifire potion';
+const DRAGONFIRE = 'one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield, or dragonfire immunity (an antifire potion only together with one of these shields)';
 
 const ofBank = (name, more = {}) => contextFor(accountWith({ bank: bank(name), ...more }));
 // An account whose bank holds these: an id is one of the item, { id, qty } a stack.
@@ -278,7 +278,7 @@ describe('slayer setup', () => {
     // No monster picked: the cape is the walk's, and the note says when the shield is asked for.
     const open = setupOf(ctx, task('Gryphons'), 'Melee');
     expect(open.slots.cape).toEqual(rockslugs.slots.cape);
-    expect(said(open.notes)).toContain('If you fight Dire gryphon or Shellbane gryphon: Tortugan shield is recommended.');
+    expect(said(open.notes)).toContain('If you fight Dire gryphon or Shellbane gryphon: Tortugan shield is strongly recommended.');
     expect(open.blockers).toEqual([]);
     // A plain gryphon does not ask for it.
     expect(setupOf(ctx, task('Gryphons'), 'Melee', { monster: 'Gryphon' }).slots.cape).toEqual(rockslugs.slots.cape);
@@ -332,11 +332,24 @@ describe('slayer setup', () => {
     // The sword takes one hand: the shield of the wiki's list is worn with it.
     expect(sword.slots.shield.pick).toMatchObject({ ownedId: DRAGON_DEFENDER, wikiRow: 2 });
 
-    // The mid bank has none: the blocker, and the slots as on any task.
+    // The mid bank has none: the blocker, and the slots as on any task. The weapon worn there
+    // says that it does not harm the monsters; its reason alone would read as a good choice.
     const none = setupOf(ofBank('mid'), turoth, 'Melee');
     expect(said(none.blockers)).toEqual(['Needed against Turoth: one of Leaf-bladed battleaxe, Leaf-bladed sword, Leaf-bladed spear. None was found in your synced bank.']);
     expect(none.slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 3 });
-    expect(none.slots.weapon).toEqual(setupOf(ofBank('mid'), task('Rockslugs'), 'Melee').slots.weapon);
+    const elsewhere = setupOf(ofBank('mid'), task('Rockslugs'), 'Melee').slots.weapon;
+    expect(none.slots.weapon).toEqual({ ...elsewhere, warnings: [...elsewhere.warnings, reason('WEAPON_CANNOT_HARM', { item: 'Abyssal whip', against: 'Turoth' })] });
+    expect(said(none.slots.weapon.warnings)).toEqual(['Abyssal whip does not harm Turoth.']);
+    expect(none.slots.weapon.warnings.at(-1).severity).toBe('warn');
+    // A weapon of the row says nothing of the kind.
+    expect(codes(sword.slots.weapon.warnings)).not.toContain('WEAPON_CANNOT_HARM');
+    // Nor does any slot where the row waits for its monster, or on a task without a weapon row.
+    expect(codes(elsewhere.warnings)).not.toContain('WEAPON_CANNOT_HARM');
+    // The magic table of the same bank: its staff is no Magic Dart staff either.
+    const magic = setupOf(ofBank('mid'), turoth, 'Magic (Barrage)');
+    if (magic.slots.weapon.pick !== null) expect(codes(magic.slots.weapon.warnings)).toContain('WEAPON_CANNOT_HARM');
+    // In Recommended nothing is worn, and nothing is said of a weapon.
+    expect(JSON.stringify(setupOf(ofBank('mid'), turoth, 'Melee', { mode: 'recommended' }))).not.toContain('WEAPON_CANNOT_HARM');
   });
 
   it('slayer setup: a Turoth task with the general ranged table wears a weapon it has broad ammunition for', () => {
@@ -366,8 +379,10 @@ describe('slayer setup', () => {
     const noAmmo = setupOf(holding(without('mid', BROAD_BOLTS)), turoth, 'Ranged');
     expect(said(noAmmo.blockers)).toEqual(['Needed against Turoth: one of Amethyst broad bolts, Broad bolts, Broad arrows. None was found in your synced bank.']);
     const anyTask = setupOf(holding(without('mid', BROAD_BOLTS)), task('Rockslugs'), 'Ranged');
-    for (const slot of WORN_SLOTS) expect(noAmmo.slots[slot], slot).toEqual(anyTask.slots[slot]);
+    for (const slot of WORN_SLOTS.filter((each) => each !== 'weapon')) expect(noAmmo.slots[slot], slot).toEqual(anyTask.slots[slot]);
     expect(noAmmo.slots.weapon.pick.ownedId).toBe(TOXIC_BLOWPIPE);
+    // The weapon is the same, and says that it does not harm the monsters.
+    expect(noAmmo.slots.weapon).toEqual({ ...anyTask.slots.weapon, warnings: [...anyTask.slots.weapon.warnings, reason('WEAPON_CANNOT_HARM', { item: 'Toxic blowpipe', against: 'Turoth' })] });
 
     // Broad arrows and a crossbow alone: the ammunition is there, and nothing fires it.
     const noBow = setupOf(holding([RUNE_CROSSBOW, { id: BROAD_ARROWS, qty: 2000 }]), turoth, 'Ranged');
@@ -509,6 +524,79 @@ describe('slayer setup', () => {
     expect(setupOf(ofBank('mid'), hydra, 'Ranged', { onTask: false }).slots.feet.reason).toEqual(required(HEAT));
   });
 
+  it('slayer setup: a general table of a combat class that cannot harm the monsters is shown last, and says so', () => {
+    // slayer-combat-classes.json: Aviansies can only be harmed with ranged and magic, a halberd
+    // or a salamander excepted (Slayer task/Aviansie); a Cave kraken takes no damage in melee,
+    // not even from the Noxious halberd that reaches it (Slayer task/Cave krakens).
+    const aviansies = task('Aviansie');
+    const call = taskCall(aviansies, aviansies.variants[0]);
+    const summaries = summariseVariants(ofBank('mid'), call);
+    const flags = Object.fromEntries(summaries.map((summary) => [summary.label, [summary.avoid, summary.special]]));
+    // The two melee tables stand where a special-purpose table stands, as the Wilderness table
+    // does on a task that is not done there.
+    expect(flags).toEqual({
+      Melee: [true, false],
+      'Melee (Hallowfell)': [true, false],
+      'Magic (Barrage)': [false, false],
+      Ranged: [false, false],
+      'Ranged (Wilderness Slayer)': [true, false],
+    });
+    // The mid bank fills the "Melee" table best (10 of 11 slots); it is no longer the one shown first.
+    const melee = summaries.find((summary) => summary.label === 'Melee');
+    expect(melee.coverage).toBeGreaterThan(Math.max(...summaries.filter((summary) => !summary.avoid).map((summary) => summary.coverage)));
+    expect(summaries.find((summary) => summary.isDefault).label).not.toMatch(/^Melee/);
+    // The table says why, after what says that it is the general setup; the others say nothing of it.
+    const cannot = 'The monsters of this task cannot be harmed with melee, except with a halberd or a salamander.';
+    const meleeSetup = setupOf(ofBank('mid'), aviansies, 'Melee');
+    expect(said(meleeSetup.notes).slice(0, 2)).toEqual(["The wiki has no gear table for Aviansie. This is the wiki's general Slayer setup.", cannot]);
+    expect(said(setupOf(ofBank('mid'), aviansies, 'Melee', { mode: 'recommended' }).notes)).toContain(cannot);
+    expect(said(setupOf(ofBank('mid'), aviansies, 'Ranged').notes)).not.toContain(cannot);
+    expect(codes(setupOf(ofBank('mid'), aviansies, 'Magic (Barrage)').notes)).not.toContain('CLASS_CANNOT_HARM');
+    // No "fits your synced bank best" for a table that is avoided either: it is not shown first.
+    expect(meleeSetup.variantReason).toBeNull();
+
+    // A Cave kraken: the melee tables, and nothing else, for the same reason, with no exception.
+    const krakens = task('Cave Kraken');
+    const avoided = summariseVariants(ofBank('mid'), taskCall(krakens, krakens.variants[0])).filter((summary) => summary.avoid).map((summary) => summary.label);
+    expect(avoided).toEqual(['Melee', 'Melee (Hallowfell)', 'Ranged (Wilderness Slayer)']);
+    expect(said(setupOf(ofBank('mid'), krakens, 'Melee (Hallowfell)').notes)).toContain('The monsters of this task cannot be harmed with melee.');
+
+    // Every other task leaves the melee tables where they are, and a task the table does not
+    // name says nothing of it.
+    const trolls = summariseVariants(ofBank('mid'), taskCall(task('Banshees'), task('Banshees').variants[0]));
+    expect(trolls.filter((summary) => summary.avoid).map((summary) => summary.label)).toEqual(['Ranged (Wilderness Slayer)']);
+    // Without the table nothing is avoided for it.
+    const bare = contextFor(accountWith({ bank: bank('mid') }), { combatClasses: null });
+    expect(summariseVariants(bare, call).filter((summary) => summary.avoid).map((summary) => summary.label)).toEqual(['Ranged (Wilderness Slayer)']);
+  });
+
+  it("slayer setup: on Krystilia's task an example loadout of the task page written for the Wilderness opens first", () => {
+    // Slayer task/Abyssal demons has three tables written for elsewhere and the example loadout
+    // "Wilderness slayer cave". The fixtures have no such page: here the task page of Cave
+    // Horrors without the general tables, its first example under that label, and a table.
+    const horrors = task('Cave Horrors');
+    const [first, ...others] = horrors.variants.filter((variant) => variant.kind === 'example');
+    const own = ownTable('Cave Horrors', { weapon: ['Abyssal whip'], body: ['Fighter torso'], legs: ['Proselyte cuisse'] }).variants[0];
+    const page = {
+      ...horrors,
+      variants: [{ ...own, label: 'Catacombs melee', tabLabel: 'Catacombs melee' }, { ...first, label: 'Wilderness slayer cave', tabLabel: 'Wilderness slayer cave' }, ...others],
+    };
+    const summaries = (master) => summariseVariants(ofBank('mid'), taskCall(page, page.variants[0], { master }));
+
+    // For Krystilia the example is forced and shown first; for anyone else the table is.
+    const hers = summaries('Krystilia');
+    expect(hers.find((summary) => summary.isDefault)).toMatchObject({ label: 'Wilderness slayer cave', kind: 'example', forced: true });
+    expect(summaries('Duradel').find((summary) => summary.isDefault)).toMatchObject({ label: 'Catacombs melee', kind: 'table' });
+    expect(summaries(null).filter((summary) => summary.forced)).toEqual([]);
+
+    // The setup shown first says why: the task must be done in the Wilderness. No VARIANT_DEFAULT,
+    // which would say that it fits the bank best (D19); an example has no ranks anyway.
+    const shown = setupOf(ofBank('mid'), page, 'Wilderness slayer cave', { master: 'Krystilia' });
+    expect(shown.variantReason).toBeNull();
+    expect(said(shown.notes)).toContain('Krystilia assigned this task, so it must be done in the Wilderness.');
+    expect(shown.loadouts.length).toBeGreaterThan(0);
+  });
+
   it("slayer setup: on Krystilia's task a Wilderness sceptre may fill the weapon slot", () => {
     const ACCURSED_SCEPTRE = 27665;
     const ACCURSED_SCEPTRE_UNCHARGED = 27662;
@@ -528,12 +616,16 @@ describe('slayer setup', () => {
     const wilderness = setupOf(both, demons, 'Magic (Barrage)', { master: 'Krystilia' });
     expect(wilderness.slots.weapon.pick).toMatchObject({ ownedId: ACCURSED_SCEPTRE, name: 'Accursed sceptre', wikiRow: null });
     expect(wilderness.slots.weapon.reason).toEqual(magicOrder);
-    expect(said(wilderness.slots.weapon.details)).toEqual(['Next by the same estimate: Trident of the Seas.']);
+    // Row 8 is validated on the sceptre's page, so the bonus it gives there is said as well.
+    expect(said(wilderness.slots.weapon.details)).toEqual([
+      'Next by the same estimate: Trident of the Seas.',
+      'In the Wilderness this gives 50% accuracy and damage while it is charged with revenant ether.',
+    ]);
     expect(said(wilderness.notes)).toContain('Krystilia assigned this task, so it must be done in the Wilderness.');
 
     // From any other master, and where the master is not known, it does not work there: the
-    // trident fills the slot, and the sceptre is passed over without a word (its row is not
-    // validated, and no sentence of it is said).
+    // trident fills the slot, and the sceptre is passed over without a word: no list of the
+    // table names it, and only a weapon that its targetAttribute row kept out is named.
     for (const master of ['Duradel', null]) {
       const elsewhere = setupOf(both, demons, 'Magic (Barrage)', { master });
       expect(elsewhere.slots.weapon.pick, String(master)).toMatchObject({ ownedId: TRIDENT_OF_THE_SEAS, wikiRow: null });

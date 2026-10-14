@@ -37,13 +37,24 @@ const plus = (sentence, param, extra) => (params) => (has(params[param]) ? sente
 // A sentence with a second form for Recommended mode, which picks nothing and so has nothing to
 // say of what is included or left out. The optional parameter `mode` chooses it: without a
 // value the sentence of bank mode, with 'recommended' the other, and no sentence for any
-// other value.
+// other value. Either form may be a function of the parameters.
 function byMode(bank, recommended) {
   const choose = (params) => {
-    if (!has(params.mode)) return bank;
-    return params.mode === 'recommended' ? recommended : null;
+    const sentence = !has(params.mode) ? bank : params.mode === 'recommended' ? recommended : null;
+    return typeof sentence === 'function' ? sentence(params) : sentence;
   };
   return Object.assign(choose, { selector: 'mode' });
+}
+
+// The article before the name of a task, as "You are on a … task" needs it: "an" before a
+// vowel sound ("an Abyssal Demons task", "an Elves task"), "a" before any other, also before a u
+// or an e said like "you" and an o said like "won" ("a Unicorns task"). A name that begins with
+// "The" brings its own ("You are on The Leviathan task").
+const YOU_OR_WON = /^(?:uni|use|usu|uti|ure|eu|ewe|one\b|once)/i;
+function articleOf(name) {
+  const text = String(name).trim();
+  if (/^the\s/i.test(text)) return '';
+  return /^[aeiou]/i.test(text) && !YOU_OR_WON.test(text) ? 'an ' : 'a ';
 }
 
 // A word that follows a count, in the form the count asks for: "1 slot", "11 slots".
@@ -63,23 +74,40 @@ const NO_WEAPON_LIST = 'The wiki lists no weapon for this setup.';
 const unlisted = (params) => (params.noList === true ? NO_WEAPON_LIST : NOT_ON_LIST);
 const NONE_FOUND = 'None was found in your synced bank.';
 const ON_SPECIAL_LIST = "On the wiki's special-attack list for this setup.";
+// A combat class as a sentence says what cannot harm a monster.
+const HARM_WORDS = { melee: 'melee', ranged: 'ranged attacks', magic: 'magic' };
 
 // What a row of the required-items table asks for (amendment 11.5), as the two reasons about
-// it word it. `strength` chooses "needed" or "recommended". `anyOf` holds the names of the
-// row's entries: one of them meets the row, so several are "one of" them; with `all` (a set)
-// every one is asked for.
+// it word it. `strength` chooses "needed", "strongly recommended" or "recommended", as the
+// reason of a slot the row locks does (REQUIRED). `anyOf` holds the names of the row's entries:
+// one of them meets the row, so several are "one of" them; with `all` (a set) every one is
+// asked for. The row with two ways (a shield or a potion against dragonfire) names its shields
+// in `anyOf`, the potion that meets it alone in `immunity`, and the potion that protects in full
+// only together with a shield in `withShield` (amendment 10.4).
 const STRENGTHS = ['required', 'strong', 'recommended'];
+const STRENGTH_WORDS = { required: 'needed', strong: 'strongly recommended', recommended: 'recommended' };
+const capitalised = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const several = (params) => [params.anyOf].flat().length > 1;
-const asked = (params) => (params.all === true ? 'all of {anyOf}' : several(params) ? 'one of {anyOf}' : '{anyOf}');
-const needed = (params) => `${params.strength === 'required' ? 'Needed' : 'Recommended'} against {against}: ${asked(params)}.`;
+const asked = (params) => {
+  const names = params.all === true ? 'all of {anyOf}' : several(params) ? 'one of {anyOf}' : '{anyOf}';
+  if (!has(params.immunity)) return names;
+  const withShield = has(params.withShield) ? ` ({withShield} only together with ${several(params) ? 'one of these shields' : 'this shield'})` : '';
+  return `${names}, or {immunity}${withShield}`;
+};
+const needed = (params) => `${capitalised(STRENGTH_WORDS[params.strength])} against {against}: ${asked(params)}.`;
 const noStrength = (params) => (STRENGTHS.includes(params.strength) ? null : 'strength');
+// A potion that needs a shield is named only beside the immunity, and a set has no shield.
+const noTwoWay = (params) => {
+  if (has(params.withShield) && !has(params.immunity)) return 'withShield';
+  return has(params.immunity) && params.all === true ? 'immunity' : null;
+};
 
 // What is asked for where nothing is missing: as a statement, or for a row that only counts
 // against some of the monsters, or in one place, as a condition ("If you fight …").
 const requiredNote = refusing(
-  (params) => noStrength(params) ?? (typeof params.conditional === 'boolean' ? null : 'conditional'),
+  (params) => noStrength(params) ?? (typeof params.conditional === 'boolean' ? null : 'conditional') ?? noTwoWay(params),
   (params) => (params.conditional
-    ? `If you fight {against}: ${asked(params)} ${params.all === true ? 'are' : 'is'} ${params.strength === 'required' ? 'needed' : 'recommended'}.`
+    ? `If you fight {against}: ${asked(params)} ${params.all === true ? 'are' : 'is'} ${STRENGTH_WORDS[params.strength]}.`
     : needed(params)),
 );
 
@@ -87,11 +115,11 @@ const requiredNote = refusing(
 // (broken, marked, or ammunition without a weapon that fires it), which is said of copies and
 // not of the pieces of a set. `unless` names what frees an account from the row.
 const missingRequired = refusing(
-  (params) => noStrength(params) ?? (params.held === true && params.all === true ? 'held' : null),
+  (params) => noStrength(params) ?? (params.held === true && params.all === true ? 'held' : null) ?? noTwoWay(params),
   (params) => {
     const found = params.held === true ? 'None that can be used was found in your synced bank.'
       : params.all === true ? 'Not all of them were found in your synced bank.'
-        : several(params) ? NONE_FOUND : 'It was not found in your synced bank.';
+        : several(params) || has(params.immunity) ? NONE_FOUND : 'It was not found in your synced bank.';
     return `${needed(params)} ${found}${has(params.unless) ? ' Not needed with {unless}.' : ''}`;
   },
 );
@@ -112,7 +140,7 @@ const CATALOGUE = {
     // `lists` counts weapon lists, of which a page can have several. Neither weapon stands on
     // a list of this setup (both are fills), so every one of them is another list.
     wikiOrder: (params) => `${unlisted(params)} Chosen because the wiki places it above {other} in {lists} of its other weapon lists.`,
-    index: (params) => `${unlisted(params)} Estimated as the strongest {cls} weapon found in your synced bank` +
+    index: (params) => `${unlisted(params)} Estimated as the strongest {cls} weapon found in your synced bank that this setup can use` +
       ` (attack bonus {a}, strength bonus {s}, speed {t} ${counted(params.t, 'tick', 'ticks')}).`,
     magicOrder: (params) => `${unlisted(params)} Chosen by GearScape's fixed order of magic weapons.`,
     // Said of the items that may fill the slot, not of the whole bank: a piece of a set, task
@@ -133,6 +161,8 @@ const CATALOGUE = {
     noneFound: 'Empty: nothing for this slot was found in your synced bank.',
     notNeeded: 'Empty: {weapon} needs no ammunition, and no blessing was found in your synced bank.',
     nothingUseful: 'Empty: nothing found in your synced bank would help in this slot.',
+    // A weapon was kept out only because what the monsters are is not known: it may help.
+    notKnown: 'Empty: nothing found in your synced bank is known to help in this slot.',
     wikiNone: 'Empty: the wiki leaves this slot empty for this setup.',
   })],
   // A weapon the wiki lists for its special attack, worn as the main weapon. It is on a list of
@@ -190,6 +220,9 @@ const CATALOGUE = {
   VARIANT_DEGRADED: ['ACCOUNT', 'warn', 'item version', '', 'Your {item} is degraded ({version}).'],
   LOW_QTY: ['ACCOUNT', 'warn', 'item qty', '', 'Only {qty} {item} found in your synced bank.'],
   AMMO_TIER_UNVERIFIED: ['RULE', 'warn', 'ammo weapon', '', 'GearScape has not checked that {weapon} can fire {ammo}.'],
+  // A weapon worn as on any table where a weapon row of the task counts and nothing of it was
+  // found (the row's MISSING_REQUIRED is among the blockers): it does not harm the monsters.
+  WEAPON_CANNOT_HARM: ['RULE', 'warn', 'item against', '', '{item} does not harm {against}.'],
 
   // 9.5 Setup-level notes and blockers
   // weapon: the weapon of the table, given where the table opens because a weapon of its own
@@ -209,8 +242,10 @@ const CATALOGUE = {
   LABEL_MISMATCH: ['WIKI', 'warn', 'label', '', `The wiki wrote this setup for {label}. ${NONE_FOUND}`],
   MULTI_STYLE: ['WIKI', 'info', '', '',
     'The wiki wrote this setup for switching between styles. Switch items are listed under each slot.'],
-  ON_TASK: ['ACCOUNT', 'info', 'task', 'mode',
-    byMode('You are on a {task} task, so task-only items are included.', 'You are on a {task} task.')],
+  ON_TASK: ['ACCOUNT', 'info', 'task', 'mode', byMode(
+    (params) => `You are on ${articleOf(params.task)}{task} task, so task-only items are included.`,
+    (params) => `You are on ${articleOf(params.task)}{task} task.`,
+  )],
   ON_TASK_UNKNOWN: ['ACCOUNT', 'warn', '', 'mode',
     byMode('Your Slayer task is not known, so task-only items are left out.', 'Your Slayer task is not known.')],
   WEAR_NOT_CHECKED: ['RULE', 'info', '', '',
@@ -223,12 +258,18 @@ const CATALOGUE = {
     : 'Bank data: {source}, {at} old.')],
   BANK_UNKNOWN: ['ACCOUNT', 'block', '', '', 'Your bank is not known. Open your bank once in RuneLite.'],
   // Blocks only for the strength "required"; see severityOf().
-  MISSING_REQUIRED: ['RULE', 'block', 'against anyOf strength', 'unless all held', missingRequired],
+  MISSING_REQUIRED: ['RULE', 'block', 'against anyOf strength', 'unless all held immunity withShield', missingRequired],
   // The same row where nothing of it is missing, or where it is not known to apply.
-  REQUIRED_NOTE: ['RULE', 'info', 'against anyOf strength conditional', 'all', requiredNote],
+  REQUIRED_NOTE: ['RULE', 'info', 'against anyOf strength conditional', 'all immunity withShield', requiredNote],
   DOES_NOT_STACK: ['RULE', 'info', 'a b', '', '{a} and {b} do not stack. Only one of the two bonuses applies.'],
   TASK_ATTRIBUTE: ['WIKI', 'info', 'attr', '', 'Every monster on this task is {attr}.'],
   WILDERNESS_TASK: ['ACCOUNT', 'warn', 'master', '', '{master} assigned this task, so it must be done in the Wilderness.'],
+  // A general table of a combat class the monsters of the task cannot be harmed with
+  // (slayer-combat-classes.json). `except` names what the task page excepts.
+  CLASS_CANNOT_HARM: ['WIKI', 'warn', 'cls', 'except', by('cls', Object.fromEntries(Object.entries(HARM_WORDS).map(([cls, words]) => [
+    cls,
+    (params) => `The monsters of this task cannot be harmed with ${words}${has(params.except) ? ', except with {except}' : ''}.`,
+  ])))],
   SLAYER_UNKNOWN_TASK: ['RULE', 'warn', 'name', '',
     "GearScape has no data for the task \u201c{name}\u201d. This is the wiki's general Slayer setup."],
   CROSSCHECK_MISMATCH: ['RULE', 'warn', '', '',

@@ -10,6 +10,7 @@ import logoMark from '../../assets/logo-mark.png';
 import logoWordmark from '../../assets/logo-wordmark.png';
 import {
   accountChip,
+  bannerAfter,
   errorState,
   findHandler,
   loadingState,
@@ -17,6 +18,7 @@ import {
   reloadsOn,
   sidebarLogo,
   syncStatus,
+  taskBanner,
   viewById,
 } from './frame.js';
 import { BOSS_ICON_FILES, useBossIcons } from './components/bossIcon.js';
@@ -54,11 +56,17 @@ const page = {
   title: document.getElementById('page-title'),
   status: document.getElementById('sync-status'),
   refresh: document.getElementById('refresh'),
+  banner: document.getElementById('banner'),
   content: document.getElementById('content'),
 };
 
-// What the frame shows. `view` is the router: the id of the view on screen.
-const store = createStore({ view: null, sync: null, account: null, busy: false });
+// What the frame shows. `view` is the router: the id of the view on screen. `banner` is the
+// payload of the last 'slayer-task-changed' that did not bring the Slayer view up, or null.
+const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null });
+
+// The view that shows the current Slayer task. Opening it, by any means, takes the banner away:
+// the view shows the task itself (plan D24).
+const SLAYER_VIEW = 'slayer';
 
 const viewStates = new Map(); // view id -> that view's own UI state, kept for the session
 
@@ -124,6 +132,8 @@ function renderFrame(state) {
   page.status.title = status.text;
   page.status.dataset.tone = status.tone;
   page.refresh.disabled = state.busy;
+  // Outside the content area, so it is no business of the motion machine.
+  setHtml(page.banner, taskBanner(state.banner, Date.now()));
 }
 
 function stateOf(view) {
@@ -131,11 +141,15 @@ function stateOf(view) {
   return viewStates.get(view.id);
 }
 
-function navigate(id) {
+// patch: an object merged into the view's own state before the view loads, such as the boss
+// the Bosses view is to open (plan D23). Anything else is no patch.
+function navigate(id, patch) {
   const view = viewById(VIEWS, id);
   if (view === null) return Promise.resolve();
-  store.set({ view: view.id });
-  return loader.navigate(view, stateOf(view));
+  const state = stateOf(view);
+  if (patch !== null && typeof patch === 'object' && !Array.isArray(patch)) Object.assign(state, patch);
+  store.set(view.id === SLAYER_VIEW ? { view: view.id, banner: null } : { view: view.id });
+  return loader.navigate(view, state);
 }
 
 // Scrolls the view back just far enough that the start of one of its elements is in sight.
@@ -179,10 +193,12 @@ function context() {
   return { api, state, data, navigate, reload: () => loader.reload(true), patch, focus };
 }
 
+// The chip shows the name and the level; the id is the account on screen, which a banner
+// about a Slayer task must be of.
 async function loadChip() {
   try {
     const answer = await api.account.get();
-    store.set({ account: answer && { rsn: answer.account.rsn, combatLevel: answer.derived.combatLevel } });
+    store.set({ account: answer && { id: answer.account.id, rsn: answer.account.rsn, combatLevel: answer.derived.combatLevel } });
   } catch (error) {
     console.error('The account chip could not be loaded:', error);
   }
@@ -208,9 +224,27 @@ const GLOBAL = {
     refresh: refreshNow,
     // The main process opens the URL only when its host is on the allow-list.
     'open-external': (ctx, dataset) => ctx.api.openExternal(dataset.url),
+    // "Open setup" of the banner and of the task card: the Slayer view, which takes the banner away.
+    'open-slayer': (ctx) => ctx.navigate(SLAYER_VIEW),
+    'dismiss-banner': () => {
+      store.set({ banner: null });
+    },
   },
   inputs: {},
 };
+
+// A Slayer task changed (amendment 11.8). The payload says what to show and whether the Slayer
+// view is asked for; bannerAfter() weighs it against what is on screen. The view is brought up
+// where it is asked for, or loaded again where it is on screen already. Nothing else moves: the
+// window is not raised or focused.
+function taskChanged(payload) {
+  const { banner, view, account } = store.get();
+  const next = bannerAfter(payload, { banner, viewId: view, accountId: account?.id ?? null });
+  store.set({ banner: next.banner });
+  if (!next.open) return;
+  const shown = view === SLAYER_VIEW ? loader.reload() : navigate(SLAYER_VIEW);
+  shown.catch((error) => console.error('The Slayer view could not be brought up:', error));
+}
 
 // Runs the handler for a data-action or data-input name. A handler may be
 // async; either way a failure is reported and never lost.
@@ -305,6 +339,70 @@ async function smokeSteps(view) {
   }
 }
 
+// The two task changes of a seeded smoke run (plan D37). The main process stores a new task as a
+// sync of the exporter would (window.gearscape.smokeStep); its watcher sends the event, and this
+// page has to answer it by itself, with nothing but its own subscription and frame. The tasks
+// are the ones src/main/smoke.js stores for the two steps (smokeTaskSection). What does not come
+// about within SMOKE_STEP_MS is logged as an error, which fails the run.
+const DASHBOARD_VIEW = 'dashboard';
+const SMOKE_STEP_MS = 5000;
+const SMOKE_POLL_MS = 50;
+const OPEN_SLAYER = '[data-action="open-slayer"]';
+
+// Resolves to true once ready() is, or to false when SMOKE_STEP_MS have passed.
+async function smokeSoon(ready) {
+  const until = Date.now() + SMOKE_STEP_MS;
+  while (!ready()) {
+    if (Date.now() >= until) return false;
+    await new Promise((resolve) => {
+      setTimeout(resolve, SMOKE_POLL_MS);
+    });
+  }
+  return true;
+}
+
+// Whether the view on screen is `id`, by the router and by what the loader last drew.
+const onScreen = (id) => store.get().view === id && loader.shown().view?.id === id;
+const bannerEmpty = () => page.banner.childElementCount === 0;
+// The Slayer view is on screen and its task card shows the task `name`, of the tier `tier` when
+// one is given.
+function slayerShows(name, tier = null) {
+  const task = loader.shown().data?.slayer?.task;
+  return onScreen(SLAYER_VIEW)
+    && task?.name === name
+    && (tier === null || task.tier === tier)
+    && page.content.querySelector('.task-name')?.textContent === name;
+}
+
+async function smokeTaskChanges() {
+  const failed = (step, what) => console.error(`The smoke step "${step}" failed: ${what}`);
+
+  // A new task from the exporter, with the setting on: the Slayer view comes up by itself.
+  await navigate(DASHBOARD_VIEW);
+  await api.smokeStep('new-task');
+  if (!(await smokeSoon(() => slayerShows('Banshees') && bannerEmpty()))) {
+    failed('new-task', `the Slayer view did not come up with the new task within ${SMOKE_STEP_MS} ms, or a banner was left`);
+  }
+
+  // The same with the setting off: a banner, and the view stays where it is until its button
+  // is used.
+  await navigate(DASHBOARD_VIEW);
+  await api.smokeStep('new-task-quiet');
+  if (!(await smokeSoon(() => page.banner.querySelector(OPEN_SLAYER) !== null))) {
+    failed('new-task-quiet', `no banner with "Open setup" came within ${SMOKE_STEP_MS} ms`);
+    return;
+  }
+  if (!onScreen(DASHBOARD_VIEW)) {
+    failed('new-task-quiet', `the view changed by itself to "${store.get().view}"`);
+    return;
+  }
+  // A click, as the user would give it: through the page's own listener and the global action.
+  page.banner.querySelector(OPEN_SLAYER).click();
+  if (!(await smokeSoon(() => slayerShows('Trolls', 'T1') && bannerEmpty()))) {
+    failed('new-task-quiet', `"Open setup" did not bring up the Slayer view with the new task within ${SMOKE_STEP_MS} ms, or the banner stayed`);
+  }
+}
+
 async function start() {
   // The logo never changes, so it is written once and not with the frame.
   setHtml(page.logo, sidebarLogo({ mark: logoMark, wordmark: logoWordmark }));
@@ -313,10 +411,14 @@ async function start() {
 
   // Subscribed before the first question is asked: an event sent earlier is
   // lost, and one sent after an answer was given must not be missed.
-  api.on('account-changed', () => {
+  api.on('account-changed', (payload) => {
+    // A banner speaks of one account: it goes when another one becomes the active account.
+    const { banner } = store.get();
+    if (banner !== null && payload?.activeId !== banner.accountId) store.set({ banner: null });
     loadChip();
     loader.reloadSoon();
   });
+  api.on('slayer-task-changed', taskChanged);
   api.on('sync-status', (sync) => {
     store.set({ sync });
     if (reloadsOn(loader.shown().view, 'sync-status')) loader.reloadSoon();
@@ -340,6 +442,10 @@ async function start() {
     for (const view of VIEWS.slice(1)) {
       await navigate(view.id);
       await smokeSteps(view);
+    }
+    // With an account on screen (the seeded pass) the page then answers two task changes.
+    if (store.get().account !== null) {
+      await smokeTaskChanges().catch((error) => console.error('The smoke task changes failed:', error));
     }
     // It also waits for the logo. A bundled image that does not arrive (a
     // wrong address, a policy that refuses it) is hidden without a word by the

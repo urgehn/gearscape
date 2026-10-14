@@ -1059,8 +1059,10 @@ describe('requiredLines', () => {
   const ICE_COOLER = 6696;
   const ROCK_HAMMER = 4162;
   const ROPE = 954;
-  const DRAGONFIRE_WAYS = ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield', 'dragonfire immunity', 'an antifire potion'];
-  const DRAGONFIRE = `Recommended against dragonfire: one of ${DRAGONFIRE_WAYS.join(', ')}.`;
+  // The shields of the row with two ways, and its two potions (the sentence names them apart).
+  const DRAGONFIRE_WAYS = ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield'];
+  const POTIONS = { immunity: ['dragonfire immunity'], withShield: ['an antifire potion'] };
+  const DRAGONFIRE = `Recommended against dragonfire: one of ${DRAGONFIRE_WAYS.join(', ')}, or dragonfire immunity (an antifire potion only together with one of these shields).`;
   const NEEDS_SHIELD = 'Extended antifire gives full dragonfire protection only together with an anti-dragon shield or dragonfire shield.';
   const NO_UNLOCK = { desertLizards: false, gargoyles: false, rockslugs: false, zygomites: false };
 
@@ -1272,7 +1274,7 @@ describe('requiredLines', () => {
 
   it('requiredLines: a dragon task lists the potion that goes with what is worn', () => {
     const dragons = task('Blue Dragons');
-    const note = reason('REQUIRED_NOTE', { against: 'dragonfire', anyOf: DRAGONFIRE_WAYS, strength: 'recommended', conditional: false });
+    const note = reason('REQUIRED_NOTE', { against: 'dragonfire', anyOf: DRAGONFIRE_WAYS, strength: 'recommended', conditional: false, ...POTIONS });
     const potion = (name, id, have, more = []) => ({ rowId: 28, against: 'dragonfire', ref: itemView(name, id), text: null, have, status: 'owned', conditional: false, reasons: [note, ...more] });
 
     // The mid bank: its Anti-dragon shield is locked in, and the potion goes with it.

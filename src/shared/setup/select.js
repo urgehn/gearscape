@@ -250,6 +250,8 @@ function createWalk(ctx, call, required) {
   // counts for the fight and something of it was found. With nothing found the slots are picked
   // as on any table, and the row is a blocker of the setup.
   const weaponRule = required.weapon && !required.weapon.conditional && required.weapon.found.length > 0 ? required.weapon : null;
+  // The weapon row that counts and is missing: whatever the walk wears does not harm the monsters.
+  const harmlessWeapon = required.weapon && !required.weapon.conditional && required.weapon.missing !== null ? required.weapon : null;
   const ammoKindOfId = (id) => {
     const row = index.equipmentFor(id);
     return row === null ? null : ammoKindOf(row);
@@ -693,7 +695,11 @@ function createWalk(ctx, call, required) {
       // "Nothing for this slot was found" is true of a bank without a weapon-slot item. Where one
       // is held that is no weapon here (a greegree, a weapon of another class), nothing found
       // would help. A skilling table lists tools: of those, none was found.
-      const why = noFill || ownership.inSlot('weapon').length === 0 ? 'noneFound' : 'nothingUseful';
+      // Where a weapon was kept out only by a row about the monsters that cannot be judged
+      // (the activity names no monster, or their attributes are not known), it may help: the
+      // slot says that nothing is known to.
+      const mayHelp = keptOut.some(([, kept]) => evaluateCondition(kept.row.condition, ctx, call, { weapon: null, wikiListed: false }) === 'unknown');
+      const why = noFill || ownership.inSlot('weapon').length === 0 ? 'noneFound' : mayHelp ? 'notKnown' : 'nothingUseful';
       return { slot: emptySlot(why, passed, state, explain), found: null, row: null, wikiRow: null, fill: false, mismatch };
     }
 
@@ -872,6 +878,11 @@ function createWalk(ctx, call, required) {
       ? { slot: worn.slot, found: worn.found, row: index.equipmentFor(worn.found.ownedId), wikiRow: worn.entry?.row ?? null, fill: false, mismatch: null }
       : pickWeapon(state, explain);
     const slots = { weapon: weapon.slot };
+    // A weapon row that counts and of which nothing was found: the weapon is picked as on any
+    // table, and its slot says that it does not harm the monsters (the row is a blocker).
+    if (explain && harmlessWeapon !== null && weapon.slot.pick !== null) {
+      slots.weapon = { ...weapon.slot, warnings: [...weapon.slot.warnings, reason('WEAPON_CANNOT_HARM', { item: weapon.slot.pick.name, against: harmlessWeapon.against })] };
+    }
     state.weapon = weapon.found ? { id: weapon.found.ownedId, row: weapon.row } : null;
     const twoHanded = weapon.row?.isTwoHanded === true;
     // The weapon of a set that takes both hands cannot be worn next to a locked shield.

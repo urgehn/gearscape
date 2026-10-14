@@ -1366,8 +1366,9 @@ describe('engines', () => {
     // items applies to the boss. The edge bank holds no shield against it and no antifire potion.
     const dragonfire = reason('MISSING_REQUIRED', {
       against: 'dragonfire',
-      anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield', 'dragonfire immunity', 'an antifire potion'],
+      anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield'],
       strength: 'recommended',
+      immunity: ['dragonfire immunity'], withShield: ['an antifire potion'],
     });
     const { engines, id } = world({ account: holding('edge') });
 
@@ -2383,13 +2384,19 @@ describe('engines: the Slayer task', () => {
 
     const kingsView = await kings.engines.slayer(kings.id);
 
-    // The three kings share one strategy page: one setup, of the first of them in the table.
+    // The three kings share one strategy page: one setup, of the first of them in the table. The
+    // task is called what it is, and the wiki link opens the page the three share, not Prime's.
     expect(kingsView.task).toMatchObject({
-      name: 'Dagannoth Kings', tier: 'boss', category: null, wikiPage: 'Dagannoth Prime', activityId: 'boss:dagannoth-prime', choices: [], shown: 'boss:dagannoth-prime',
+      name: 'Dagannoth Kings', tier: 'boss', category: null, wikiPage: 'Dagannoth Kings/Strategies', activityId: 'boss:dagannoth-prime', choices: [], shown: 'boss:dagannoth-prime',
     });
     const prime = await kings.engines.setup(kings.id, ask('boss:dagannoth-prime'));
     expect(prime.activity.pages.map((page) => page.title)).toEqual(['Dagannoth Kings/Strategies']);
-    expect(prime.result.context).toMatchObject({ onTask: true, taskName: 'Dagannoth Prime' });
+    // The setup speaks of the Dagannoth Kings task, which counts for all three; the boss's own
+    // name stays the title of its activity.
+    expect(prime.result.context).toMatchObject({ onTask: true, taskName: 'Dagannoth Kings' });
+    expect(prime.activity.title).toBe('Dagannoth Prime');
+    expect(vi.mocked(buildSetup).mock.calls.at(-1)[1].task).toMatchObject({ name: 'Dagannoth Kings', tier: 'boss' });
+    for (const note of prime.result.notes.filter((entry) => entry.code === 'ON_TASK')) expect(note.params.task).toBe('Dagannoth Kings');
     // The task counts for the other two as well.
     const list = await kings.engines.bosses(kings.id);
     expect(['dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme'].map((key) => rowOf(list, key).onTask)).toEqual([true, true, true]);
@@ -2399,6 +2406,7 @@ describe('engines: the Slayer task', () => {
     const view = await venenatis.engines.slayer(venenatis.id);
     expect(fx.tables().bossKeys.rows.map((row) => row.key).filter((key) => ['venenatis', 'spindel'].includes(key))).toEqual(['spindel', 'venenatis']);
     expect(view.task).toMatchObject({ name: 'Venenatis', tier: 'boss', wikiPage: 'Venenatis', activityId: 'boss:venenatis', shown: 'boss:venenatis', canLag: true });
+    // Two pages: the link stays that of the boss the task opens.
     expect(view.task.choices).toEqual([
       { id: 'generic', activityId: 'boss:venenatis', label: 'Venenatis (boss): wiki setup', kind: 'boss' },
       { id: 'boss:spindel', activityId: 'boss:spindel', label: 'Spindel (boss): wiki setup', kind: 'boss' },

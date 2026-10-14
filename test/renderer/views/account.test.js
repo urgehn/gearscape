@@ -310,12 +310,20 @@ describe('render when values are unknown', () => {
     expect(slayer).toMatch(/<div class="stat-label">Task<\/div>\s*<div class="stat-val">Zulrah<\/div>\s*<div class="stat-sub">Bosses<\/div>/);
     expect(slayer).toMatch(/<div class="stat-label">Left<\/div>\s*<div class="stat-val">12<\/div>\s*<div class="stat-sub">of 35<\/div>/);
 
-    // A boss name without a task says nothing; a boss name that is the task is said once.
-    const none = card(shown(accountAnswer(testAccount({ sections: { slayer: section({ ...boss, task: null }, 'exporter') } }))), 'Slayer');
-    expect(none).toMatch(/Task<\/div>\s*<div class="stat-val">No task<\/div>/);
-    expect(none).not.toContain('Zulrah');
+    // The task as the Slayer view reads it (3a plan, D31): a boss name without a task name is
+    // the boss task; a boss name that is the task is said once.
+    const bare = card(shown(accountAnswer(testAccount({ sections: { slayer: section({ ...boss, task: null }, 'exporter') } }))), 'Slayer');
+    expect(bare).toMatch(/Task<\/div>\s*<div class="stat-val">Zulrah<\/div>/);
     const same = card(shown(accountAnswer(testAccount({ sections: { slayer: section({ ...boss, task: 'Zulrah' }, 'exporter') } }))), 'Slayer');
     expect(count(same, 'Zulrah')).toBe(1);
+    // A boss name left beside another task is no part of it: the exporter can leave the boss of
+    // a boss task long finished in its file.
+    const leftOver = card(shown(accountAnswer(testAccount({ sections: { slayer: section({ ...boss, task: 'Blue Dragons' }, 'exporter') } }))), 'Slayer');
+    expect(leftOver).toMatch(/Task<\/div>\s*<div class="stat-val">Blue Dragons<\/div>/);
+    expect(leftOver).not.toContain('Zulrah');
+    // A name beside an amount of 0 is no task.
+    const ended = card(shown(accountAnswer(testAccount({ sections: { slayer: section({ ...boss, task: 'Blue Dragons', amount: 0 }, 'exporter') } }))), 'Slayer');
+    expect(ended).toMatch(/Task<\/div>\s*<div class="stat-val">No task<\/div>/);
     // With a location the location stands under the name, as for any task.
     const placed = card(shown(accountAnswer(testAccount({ sections: { slayer: section({ ...boss, location: 'Zul-Andra' }, 'exporter') } }))), 'Slayer');
     expect(placed).toMatch(/<div class="stat-val">Zulrah<\/div>\s*<div class="stat-sub">Bosses \u00b7 Zul-Andra<\/div>/);

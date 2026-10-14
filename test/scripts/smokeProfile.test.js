@@ -12,6 +12,7 @@ import { createCache } from '../../src/main/cache.js';
 import { createEngines } from '../../src/main/engines.js';
 import { createHttp } from '../../src/main/http.js';
 import { createSettings } from '../../src/main/settings.js';
+import { seededRunProblems } from '../../src/main/smoke.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
 import { DATASETS, createDatasets } from '../../src/main/wiki/index.js';
 import { applyPartial, emptyAccount, sectionValue } from '../../src/shared/account.js';
@@ -53,27 +54,34 @@ describe('seed cache', () => {
     expect(values['money-making']).toEqual(Object.fromEntries(fx.rawMoneyMaking().map((row) => [row.page_name, Number(row.value)])));
     expect(values['combat-achievements']).toEqual({ tasks: fx.rawCombatAchievements().map(({ name, tier, monster }) => ({ name, tier, monster })) });
 
-    // The gear pages are pairs that line up, checked at the time given.
+    // The gear pages are pairs that line up, checked at the time given: the twelve golden pages
+    // and the five gear pages of the Slayer fixtures, the wiki's general Slayer setup among them.
     const gear = values['gear-tables'];
-    expect(gear.order).toEqual([...new Set(fx.rawBucketRows().map((row) => row.page_name))]);
-    expect([...gear.order].sort()).toEqual([...fx.GOLDEN].sort());
+    expect(gear.order).toEqual([...new Set([...fx.rawBucketRows(), ...fx.slayerBucketRows()].map((row) => row.page_name))]);
+    expect([...gear.order].sort()).toEqual([...fx.gearTitles()].sort());
+    expect(gear.order).toHaveLength(12 + 5);
     for (const title of fx.GOLDEN) {
       expect(gear.pages[title], title).toEqual({ ...fx.pageEntry(title), checkedAt: FETCHED_AT });
       expect(gear.pages[title].aligned, title).toBe(true);
     }
+    for (const title of fx.SLAYER_GOLDEN) {
+      expect(gear.pages[title], title).toEqual({ ...fx.slayerPageEntry(title), checkedAt: FETCHED_AT });
+      expect(gear.pages[title].aligned, title).toBe(true);
+    }
 
     // The Slayer task pages: the list of the 85 titles, read at the time given, and under it the
-    // text of the pages the fixtures hold. Those are the eight task pages and the golden page
-    // "Slayer task/Trolls" (8 + 1); a title the fixtures have no page for is a page without text.
+    // text of the pages the fixtures hold. Those are the eight task pages and the two gear pages
+    // that are task pages, "Slayer task/Trolls" and "Slayer task/Kurasks" (8 + 2); a title the
+    // fixtures have no page for is a page without text.
     const tasks = values['slayer-tasks'];
     expect(Object.keys(tasks)).toEqual(['titles', 'listAt', 'pages']);
     expect(tasks.titles).toEqual(fx.taskList());
     expect(tasks.listAt).toBe(FETCHED_AT);
     expect(Object.keys(tasks.pages)).toEqual(fx.taskList());
-    const whole = [...fx.taskPages(), fx.rawPage('Slayer task/Trolls')];
+    const whole = [...fx.taskPages(), fx.rawPage('Slayer task/Trolls'), fx.slayerRawPage('Slayer task/Kurasks')];
     for (const page of whole) expect(tasks.pages[page.title], page.title).toEqual({ ...page, checkedAt: FETCHED_AT, stale: false });
     expect(Object.values(tasks.pages).filter((page) => page.content !== null).map((page) => page.title).sort()).toEqual(whole.map((page) => page.title).sort());
-    expect(whole).toHaveLength(9);
+    expect(whole).toHaveLength(10);
     expect(tasks.pages['Slayer task/Zygomites']).toEqual({
       title: 'Slayer task/Zygomites', revid: null, timestamp: null, content: null, checkedAt: FETCHED_AT, stale: false,
     });
@@ -88,10 +96,11 @@ describe('seed cache', () => {
     expect([...raw.taskPages.keys()]).toEqual(fx.taskPages().map((page) => page.title));
     expect(raw.taskPages.has('Slayer task/Trolls')).toBe(false);
     expect(raw.pages.has('Slayer task/Trolls')).toBe(true);
+    expect(raw.pages.has('Slayer task/Kurasks')).toBe(true);
 
-    // The gear tables read the same pages as before: a task page is no gear page.
+    // The gear tables read the gear pages alone: a task page without a gear table is none.
     const gear = (await datasetValues(raw, { slices: true, now: FETCHED_AT }))['gear-tables'];
-    expect([...gear.order].sort()).toEqual([...fx.GOLDEN].sort());
+    expect([...gear.order].sort()).toEqual([...fx.gearTitles()].sort());
 
     // Only the titles under the prefix asked for are listed.
     const listed = (await datasetValues({ ...raw, taskTitles: ['Slayer task/Banshees', 'Slayer training', 'Slayer task/Trolls'] }, { slices: true }))['slayer-tasks'];
@@ -134,7 +143,7 @@ describe('seed cache', () => {
     // list still loads: a title without a page is a page without text.
     await expect(datasetValues({ ...fixtureRaw(), taskTitles: undefined }, { slices: true })).rejects.toThrow('the saved data has no list of the pages asked for');
     const bare = (await datasetValues({ ...fixtureRaw(), taskPages: undefined }, { slices: true }))['slayer-tasks'];
-    expect(Object.values(bare.pages).filter((page) => page.content !== null).map((page) => page.title)).toEqual(['Slayer task/Trolls']);
+    expect(Object.values(bare.pages).filter((page) => page.content !== null).map((page) => page.title)).toEqual(['Slayer task/Kurasks', 'Slayer task/Trolls']);
   });
 
   it('takes the attributes of the monsters from the calculator rows when the bucket rows have none', async () => {
@@ -150,6 +159,19 @@ describe('seed cache', () => {
     const without = (await datasetValues({ ...fixtureRaw(), monsterRows }, { slices: true })).monsters;
     expect(without.attributesFrom).toBeNull();
     expect(without.rows.every((row) => row.attributes === null)).toBe(true);
+  });
+
+  it('takes the monster rows that were saved with their attributes over those saved without', async () => {
+    // loadSaved() hands both over once the answer of Q1 is saved (3a plan): the rows of stage 2a
+    // without the field, and those of the bucket request with it.
+    const monsterRows = fx.rawMonsterRows().map(({ attribute, ...row }) => row);
+    const dpsMonsters = [{ name: 'Vorkath', version: 'Post-quest', attributes: ['dragon'] }];
+
+    const values = (await datasetValues({ ...fixtureRaw(), monsterRows, dpsMonsters, monsterRowsWithAttributes: fx.rawMonsterRows() }, { slices: true })).monsters;
+    expect(values).toEqual({ rows: fx.monsterRows(), categories: fx.slayerCategories(), attributesFrom: 'bucket' });
+    // Not saved: the rows without the field, as before.
+    const before = (await datasetValues({ ...fixtureRaw(), monsterRows, dpsMonsters, monsterRowsWithAttributes: null }, { slices: true })).monsters;
+    expect(before.attributesFrom).toBe('dpsCalc');
   });
 
   it('touches no network', async () => {
@@ -264,7 +286,36 @@ describe('smoke profile', () => {
     expect(await readJsonFile('settings.json')).toEqual(settings.get());
   });
 
-  it('the engines find a boss with a setup in it', async () => {
+  it('smoke profile: the seeded account is on a Blue dragons task, and the profile holds the general Slayer page', async () => {
+    const before = Date.now();
+    await buildSmokeProfile(dir);
+
+    const store = createAccountStore(path.join(dir, 'accounts'));
+    await store.load();
+    const [account] = store.list();
+    // As the exporter writes a task that is on: its name for the task, what is left of the
+    // amount, no master and no place.
+    expect(sectionValue(account, 'slayer')).toEqual({
+      task: 'Blue Dragons', amount: 87, initialAmount: 130, location: null, points: 0, streak: 0, bossName: null, master: null, unlocks: {}, autoKill: {},
+    });
+    expect(account.sections.slayer.source).toBe('exporter');
+    expect(account.sections.slayer.at).toBeGreaterThanOrEqual(before);
+    // Nothing else of the account moved: the mid bank, and no diaries section.
+    expect(sectionValue(account, 'bank').items).toEqual(fx.bank('mid'));
+    expect(account.sections.diaries).toBeUndefined();
+
+    // The gear pages of the cache: the twelve golden pages and the five of the Slayer fixtures.
+    const gear = (await readJsonFile('wiki-cache', 'gear-tables.json')).value;
+    expect([...gear.order].sort()).toEqual([...fx.gearTitles()].sort());
+    expect(gear.pages['Slayer training']).toMatchObject({ title: 'Slayer training', aligned: true });
+    expect(gear.pages['Slayer training'].tables.length).toBeGreaterThan(0);
+    // The task page of the second smoke step (Trolls) is there with its text.
+    const tasks = (await readJsonFile('wiki-cache', 'slayer-tasks.json')).value;
+    expect(tasks.pages['Slayer task/Trolls'].content).toBe(fx.rawPage('Slayer task/Trolls').content);
+    expect(tasks.pages['Slayer task/Banshees'].content).toBe(fx.taskPages().find((page) => page.title === 'Slayer task/Banshees').content);
+  });
+
+  it('the engines find a boss with a setup in it, and the Slayer task with its setup', async () => {
     const { accountId } = await buildSmokeProfile(dir);
 
     // The app's own stores over the written folder, and a network that is not there.
@@ -289,8 +340,20 @@ describe('smoke profile', () => {
     expect(list.rows.some((row) => row.hasSetup)).toBe(true);
     // The open quest locks a boss, so the list of the smoke run shows every kind of row.
     expect(new Set(list.rows.map((row) => row.state))).toEqual(new Set(['ready', 'caution', 'unknown', 'locked']));
+    // Vorkath counts for the Blue dragons task (amendment 11.4), and its row says so.
+    expect(list.rows.find((row) => row.key === 'vorkath').onTask).toBe(true);
 
-    expect(await engines.selfCheck(accountId)).toEqual([]);
+    // The task the Slayer view shows: T2, its general setup, and Vorkath to choose.
+    const view = await engines.slayer(accountId);
+    expect(view).toMatchObject({ state: 'task', source: 'exporter', missing: [] });
+    expect(view.task).toMatchObject({ name: 'Blue Dragons', amount: 87, initialAmount: 130, master: null, tier: 'T2', category: 'Blue Dragons', shown: 'slayer:blue dragons', canLag: false });
+    expect(view.task.choices.map((choice) => choice.id)).toEqual(['generic', 'boss:vorkath']);
+
+    // What the main process of a seeded run asks of it finds nothing, with the sync played by
+    // a stand-in that answers with the account of the profile; and the mode is put back.
+    const sync = { refresh: vi.fn(async () => ({ activeId: accountId })) };
+    expect(await seededRunProblems({ sync, engines, settings })).toEqual([]);
+    expect(settings.get().setupMode).toBe('bank');
     // Every dataset was fresh in the cache: nothing was asked for.
     expect(fetchImpl).not.toHaveBeenCalled();
   });

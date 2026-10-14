@@ -932,7 +932,7 @@ describe('invariants', () => {
       };
     };
     const needsShield = reason('INV_NEEDS_SHIELD', { chosen: 'Extended antifire' });
-    const dragonfire = { against: 'dragonfire', anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield', 'dragonfire immunity', 'an antifire potion'], strength: 'recommended' };
+    const dragonfire = { against: 'dragonfire', anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield'], strength: 'recommended', immunity: ['dragonfire immunity'], withShield: ['an antifire potion'] };
 
     // 15. The early bank on a Rockslugs task holds 60 bags of salt.
     for (const mode of ['bank', 'recommended']) {

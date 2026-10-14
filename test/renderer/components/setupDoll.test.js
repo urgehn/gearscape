@@ -557,6 +557,10 @@ function reasonsOf(view) {
     for (const line of inventory.lines) found.push(line.reason);
     found.push(inventory.runePouch?.reason);
   }
+  // What the task asks the player to bring and GearScape's default list, which the panel shows
+  // with the doll as with the full list.
+  for (const line of result.required ?? []) found.push(...(line.reasons ?? []));
+  if (result.checklist) found.push(result.checklist.heading, ...result.checklist.lines.map((line) => line.reason));
   return found.filter((entry) => entry !== null && entry !== undefined);
 }
 

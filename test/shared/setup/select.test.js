@@ -1086,7 +1086,8 @@ describe('select', () => {
     expect(reasonSentence(weapon.reason)).not.toContain("Not on the wiki's list");
     // The other candidate is a weapon of the class too: the whip, and no greegree and no bow.
     expect(detail(weapon, 'OTHER_CANDIDATES')).toEqual(reason('OTHER_CANDIDATES', { items: ['Abyssal whip'] }));
-    expect(weapon.skipped).toEqual([]);
+    // The lance is named under the slot with the rule of its row, which its item page states.
+    expect(skips(weapon)).toEqual([['Dragon hunter lance', 'SKIP_RULE']]);
 
     // Greegrees alone: nothing found would help, and the slot stays empty. It is not said that
     // nothing for the slot was found: a greegree is worn there.
@@ -1604,16 +1605,18 @@ describe('select', () => {
     const held = [DRAGON_HUNTER_LANCE, GHRAZI_RAPIER];
     const scythe = { ref: expect.objectContaining({ wikiName: 'Scythe of Vitur' }), reason: reason('NOT_FOUND', { item: 'Scythe of Vitur' }) };
 
-    // The shipped row is not validated: the lance is passed over, and nothing is said of it.
-    const shipped = select(atZulrah, holding(held)).slots.weapon;
+    // A row that is not validated passes the lance over, and nothing is said of it.
+    const unvalidated = conditionsWith({ 9: { validated: false, effect: null } });
+    const shipped = select(atZulrah, holdingUnder(unvalidated, held)).slots.weapon;
     expect(shipped.pick).toMatchObject({ ownedId: GHRAZI_RAPIER, name: 'Ghrazi rapier', wikiRow: null });
     expect(shipped.reason).toMatchObject({ code: 'FILL_STAT', params: { basis: 'index', cls: 'melee' } });
     // The rapier is the only candidate: there is no next one to name.
     expect(shipped.details).toEqual([]);
     expect(shipped.skipped).toEqual([scythe]);
 
-    // With the row validated its rule is said under the slot, behind the listed weapons.
-    const validated = conditionsWith({ 9: { validated: true } });
+    // Validated, as the shipped row is, its rule is said under the slot, behind the listed weapons.
+    const validated = conditionIndex();
+    expect(select(atZulrah, holding(held)).slots.weapon.skipped).toHaveLength(2);
     const lance = {
       ref: { wikiName: 'Dragon hunter lance', kind: 'item', id: DRAGON_HUNTER_LANCE, image: index().imageOf(DRAGON_HUNTER_LANCE) },
       reason: reason('SKIP_RULE', { item: 'Dragon hunter lance', rule: DRAGON_RULE }, LANCE_PAGE),
@@ -1630,9 +1633,16 @@ describe('select', () => {
     expect(alone.pick).toBeNull();
     expect(alone.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
     expect(alone.skipped).toEqual([scythe, lance]);
-    expect(select(atZulrah, holding([DRAGON_HUNTER_LANCE])).slots.weapon).toMatchObject({ pick: null, skipped: [scythe] });
+    expect(select(atZulrah, holdingUnder(unvalidated, [DRAGON_HUNTER_LANCE])).slots.weapon).toMatchObject({ pick: null, skipped: [scythe] });
     // And where no monster is named at all.
     expect(select(table, holdingUnder(validated, held)).slots.weapon).toMatchObject({ pick: { ownedId: GHRAZI_RAPIER }, skipped: [scythe, lance] });
+    // The lance alone there: what the monsters are is not known, so the lance may help, and the
+    // empty slot does not say that nothing would.
+    const unnamed = select(table, holdingUnder(validated, [DRAGON_HUNTER_LANCE])).slots.weapon;
+    expect(unnamed.pick).toBeNull();
+    expect(unnamed.reason).toEqual(reason('KEEP_EMPTY', { why: 'notKnown' }));
+    expect(unnamed.skipped).toEqual([scythe, lance]);
+    expect(reasonSentence(unnamed.reason)).toBe('Empty: nothing found in your synced bank is known to help in this slot.');
 
     // Only a weapon the attribute alone kept out is named: one of the table's class that is held
     // whole and is not marked. A ranged table says nothing of the lance.
@@ -1678,14 +1688,17 @@ describe('select', () => {
     // of Xeric and "crystals" of its Challenge Mode strategies.
     expect(weaponOrder().compare(DRAGON_HUNTER_LANCE, GHRAZI_RAPIER)).toEqual({ shared: 23, aAbove: 20, bAbove: 3 });
     expect(weapon.reason).toEqual(reason('FILL_STAT', { basis: 'wikiOrder', other: 'Ghrazi rapier', lists: 20 }));
-    expect(weapon.details).toEqual([reason('OTHER_CANDIDATES', { items: ['Ghrazi rapier'] })]);
+    // The row is validated: among dragons it says what the lance gives.
+    expect(weapon.details).toEqual([
+      reason('OTHER_CANDIDATES', { items: ['Ghrazi rapier'] }),
+      reason('EFFECT', { effectText: 'Against dragons this gives extra accuracy and damage.' }, LANCE_PAGE),
+    ]);
     // It competes: nothing is said of a rule that did not pass it over.
-    const validated = conditionsWith({ 9: { validated: true } });
-    expect(skips(select(table, holdingUnder(validated, [DRAGON_HUNTER_LANCE, GHRAZI_RAPIER])).slots.weapon)).toEqual([['Scythe of Vitur', 'NOT_FOUND']]);
+    expect(skips(weapon)).toEqual([['Scythe of Vitur', 'NOT_FOUND']]);
   });
 
   it('select: a validated row gives its effect sentence where the attribute is met, and none where it is not validated', () => {
-    // A sentence made up for this test: the shipped rows 9 to 14 have none (§20.2).
+    // A sentence made up for this test, in place of the shipped one.
     const effect = { any: 'Against dragons this gives more accuracy and damage.' };
     const said = reason('EFFECT', { effectText: effect.any }, LANCE_PAGE);
     const validated = conditionsWith({ 9: { validated: true, effect } });
@@ -1716,12 +1729,15 @@ describe('select', () => {
     expect(weaponOf(melee, validated)).toMatchObject({ pick: { ownedId: DRAGON_HUNTER_LANCE, wikiRow: 1 }, details: [] });
     expect(weaponOf(against(melee, ZULRAH), validated)).toMatchObject({ pick: { ownedId: DRAGON_HUNTER_LANCE, wikiRow: 1 }, details: [] });
 
-    // Not validated: no sentence, with the shipped table and with a sentence slipped into the row.
-    expect(detail(weaponOf(against(melee, dragons), conditionIndex()), 'EFFECT')).toBeUndefined();
-    expect(detail(weaponOf(against(unlisted, dragons), conditionIndex()), 'EFFECT')).toBeUndefined();
-    expect(detail(weaponOf(against(melee, dragons), conditionsWith({ 9: { effect } })), 'EFFECT')).toBeUndefined();
+    // Not validated: no sentence, also with a sentence slipped into the row.
+    const unvalidated = conditionsWith({ 9: { validated: false, effect: null } });
+    expect(detail(weaponOf(against(melee, dragons), unvalidated), 'EFFECT')).toBeUndefined();
+    expect(detail(weaponOf(against(unlisted, dragons), unvalidated), 'EFFECT')).toBeUndefined();
+    expect(detail(weaponOf(against(melee, dragons), conditionsWith({ 9: { validated: false, effect } })), 'EFFECT')).toBeUndefined();
+    // The shipped row is validated and has its own sentence.
+    expect(detail(weaponOf(against(melee, dragons), conditionIndex()), 'EFFECT')).toEqual(reason('EFFECT', { effectText: 'Against dragons this gives extra accuracy and damage.' }, LANCE_PAGE));
     // A validated row without a sentence has nothing to say either.
-    expect(detail(weaponOf(against(melee, dragons), conditionsWith({ 9: { validated: true } })), 'EFFECT')).toBeUndefined();
+    expect(detail(weaponOf(against(melee, dragons), conditionsWith({ 9: { validated: true, effect: null } })), 'EFFECT')).toBeUndefined();
   });
 
   it("select: on the wiki's general setup a listed weapon is passed over where the monsters lack what it is strong against", () => {
@@ -1734,15 +1750,15 @@ describe('select', () => {
     const trolls = monstersOf('Trolls');
     expect(trolls).toHaveLength(34);
 
-    // No troll is a dragon. The row is not validated, so the lance is passed over in silence:
-    // it is no "not found" either.
-    const shipped = select(general(trolls), holding(held)).slots.weapon;
+    // No troll is a dragon. A row that is not validated passes the lance over in silence: it is
+    // no "not found" either.
+    const unvalidated = conditionsWith({ 9: { validated: false, effect: null } });
+    const shipped = select(general(trolls), holdingUnder(unvalidated, held)).slots.weapon;
     expect(shipped.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 2 });
     expect(shipped.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1 }));
     expect(shipped.skipped).toEqual([]);
-    // Validated, the row's rule is the reason.
-    const validated = conditionsWith({ 9: { validated: true } });
-    const said = select(general(trolls), holdingUnder(validated, held)).slots.weapon;
+    // Validated, as the shipped row is, the row's rule is the reason.
+    const said = select(general(trolls), holding(held)).slots.weapon;
     expect(said.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 2 });
     expect(said.skipped).toEqual([{
       ref: expect.objectContaining({ wikiName: 'Dragon hunter lance' }),

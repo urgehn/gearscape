@@ -50,6 +50,7 @@ const CATALOGUE = [
   'VARIANT_DEGRADED ACCOUNT warn',
   'LOW_QTY ACCOUNT warn',
   'AMMO_TIER_UNVERIFIED RULE warn',
+  'WEAPON_CANNOT_HARM RULE warn',
   // 9.5 Setup-level notes and blockers
   'VARIANT_DEFAULT RULE info',
   'VARIANT_USER ACCOUNT info',
@@ -67,6 +68,7 @@ const CATALOGUE = [
   'DOES_NOT_STACK RULE info',
   'TASK_ATTRIBUTE WIKI info',
   'WILDERNESS_TASK ACCOUNT warn',
+  'CLASS_CANNOT_HARM WIKI warn',
   'SLAYER_UNKNOWN_TASK RULE warn',
   'CROSSCHECK_MISMATCH RULE warn',
   'PAGE_STALE RULE info',
@@ -145,12 +147,12 @@ const SENTENCES = [
   [
     'FILL_STAT',
     { basis: 'index', cls: 'ranged', a: 60, s: 46, t: 2 },
-    "Not on the wiki's list for this setup. Estimated as the strongest ranged weapon found in your synced bank (attack bonus 60, strength bonus 46, speed 2 ticks).",
+    "Not on the wiki's list for this setup. Estimated as the strongest ranged weapon found in your synced bank that this setup can use (attack bonus 60, strength bonus 46, speed 2 ticks).",
   ],
   [
     'FILL_STAT',
     { basis: 'index', cls: 'ranged', a: 8, s: 12, t: 1 },
-    "Not on the wiki's list for this setup. Estimated as the strongest ranged weapon found in your synced bank (attack bonus 8, strength bonus 12, speed 1 tick).",
+    "Not on the wiki's list for this setup. Estimated as the strongest ranged weapon found in your synced bank that this setup can use (attack bonus 8, strength bonus 12, speed 1 tick).",
   ],
   [
     'FILL_STAT',
@@ -177,7 +179,7 @@ const SENTENCES = [
   [
     'FILL_STAT',
     { basis: 'index', cls: 'melee', a: 100, s: 93, t: 4, noList: true },
-    'The wiki lists no weapon for this setup. Estimated as the strongest melee weapon found in your synced bank (attack bonus 100, strength bonus 93, speed 4 ticks).',
+    'The wiki lists no weapon for this setup. Estimated as the strongest melee weapon found in your synced bank that this setup can use (attack bonus 100, strength bonus 93, speed 4 ticks).',
   ],
   [
     'FILL_STAT',
@@ -197,6 +199,7 @@ const SENTENCES = [
     'Empty: Trident of the swamp needs no ammunition, and no blessing was found in your synced bank.',
   ],
   ['KEEP_EMPTY', { why: 'nothingUseful' }, 'Empty: nothing found in your synced bank would help in this slot.'],
+  ['KEEP_EMPTY', { why: 'notKnown' }, 'Empty: nothing found in your synced bank is known to help in this slot.'],
   ['KEEP_EMPTY', { why: 'wikiNone' }, 'Empty: the wiki leaves this slot empty for this setup.'],
   ['SPECIAL_MAIN', { why: 'noneFound' }, "On the wiki's special-attack list for this setup. Worn as the main weapon because none of the listed main weapons was found in your synced bank."],
   ['SPECIAL_MAIN', { why: 'passedOver' }, "On the wiki's special-attack list for this setup. Worn as the main weapon because the listed main weapons found in your synced bank were passed over."],
@@ -376,6 +379,9 @@ const SENTENCES = [
   ['ON_TASK_UNKNOWN', {}, 'Your Slayer task is not known, so task-only items are left out.'],
   // Recommended mode picks nothing, so it says nothing of what is included or left out.
   ['ON_TASK', { task: 'Zulrah', mode: 'recommended' }, 'You are on a Zulrah task.'],
+  // "an" before a vowel sound.
+  ['ON_TASK', { task: 'Abyssal Demons' }, 'You are on an Abyssal Demons task, so task-only items are included.'],
+  ['ON_TASK', { task: 'Aviansie', mode: 'recommended' }, 'You are on an Aviansie task.'],
   ['ON_TASK_UNKNOWN', { mode: 'recommended' }, 'Your Slayer task is not known.'],
   [
     'WEAR_NOT_CHECKED',
@@ -395,7 +401,7 @@ const SENTENCES = [
   [
     'MISSING_REQUIRED',
     { against: 'Vorkath', anyOf: ['Anti-dragon shield', 'Dragonfire shield'], strength: 'strong' },
-    'Recommended against Vorkath: one of Anti-dragon shield, Dragonfire shield. None was found in your synced bank.',
+    'Strongly recommended against Vorkath: one of Anti-dragon shield, Dragonfire shield. None was found in your synced bank.',
   ],
   // One name: no "one of", and "It was not found".
   [
@@ -431,6 +437,24 @@ const SENTENCES = [
     'Needed against the heat of the Karuulm Slayer Dungeon: one of Boots of Brimstone, Granite boots, Boots of stone.'
       + ' None was found in your synced bank. Not needed with Elite Kourend & Kebos Diary.',
   ],
+  // The row with two ways, and a row of strength "strong".
+  [
+    'MISSING_REQUIRED',
+    { against: 'dragonfire', anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield'], strength: 'recommended', immunity: 'dragonfire immunity', withShield: 'an antifire potion' },
+    'Recommended against dragonfire: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield,'
+      + ' or dragonfire immunity (an antifire potion only together with one of these shields). None was found in your synced bank.',
+  ],
+  [
+    'MISSING_REQUIRED',
+    { against: 'dragonfire', anyOf: ['Anti-dragon shield'], strength: 'recommended', immunity: 'dragonfire immunity', withShield: 'an antifire potion', held: true },
+    'Recommended against dragonfire: Anti-dragon shield, or dragonfire immunity (an antifire potion only together with this shield).'
+      + ' None that can be used was found in your synced bank.',
+  ],
+  [
+    'MISSING_REQUIRED',
+    { against: 'Cockatrice', anyOf: ['Mirror shield', "V's shield"], strength: 'strong' },
+    "Strongly recommended against Cockatrice: one of Mirror shield, V's shield. None was found in your synced bank.",
+  ],
   // A set: every piece is asked for.
   [
     'MISSING_REQUIRED',
@@ -443,12 +467,29 @@ const SENTENCES = [
     { against: 'Banshees', anyOf: ['Slayer helmet (i)', 'Slayer helmet', 'Earmuffs'], strength: 'required', conditional: false },
     'Needed against Banshees: one of Slayer helmet (i), Slayer helmet, Earmuffs.',
   ],
-  ['REQUIRED_NOTE', { against: 'Dire gryphon', anyOf: ['Tortugan shield'], strength: 'strong', conditional: false }, 'Recommended against Dire gryphon: Tortugan shield.'],
+  ['REQUIRED_NOTE', { against: 'Dire gryphon', anyOf: ['Tortugan shield'], strength: 'strong', conditional: false }, 'Strongly recommended against Dire gryphon: Tortugan shield.'],
+  // The row with two ways: the shields, or immunity; a potion that is no immunity only with a shield.
+  [
+    'REQUIRED_NOTE',
+    { against: 'dragonfire', anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield'], strength: 'recommended', conditional: false, immunity: 'dragonfire immunity', withShield: 'an antifire potion' },
+    'Recommended against dragonfire: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield,'
+      + ' or dragonfire immunity (an antifire potion only together with one of these shields).',
+  ],
+  [
+    'REQUIRED_NOTE',
+    { against: 'dragonfire', anyOf: ['Anti-dragon shield'], strength: 'recommended', conditional: false, immunity: 'dragonfire immunity', withShield: 'an antifire potion' },
+    'Recommended against dragonfire: Anti-dragon shield, or dragonfire immunity (an antifire potion only together with this shield).',
+  ],
+  [
+    'REQUIRED_NOTE',
+    { against: 'Red dragon', anyOf: ['Anti-dragon shield', 'Dragonfire ward'], strength: 'required', conditional: true, immunity: 'dragonfire immunity' },
+    'If you fight Red dragon: one of Anti-dragon shield, Dragonfire ward, or dragonfire immunity is needed.',
+  ],
   ['REQUIRED_NOTE', { against: 'Desert Lizard', anyOf: ['Ice cooler'], strength: 'required', conditional: true }, 'If you fight Desert Lizard: Ice cooler is needed.'],
   [
     'REQUIRED_NOTE',
     { against: 'Dire gryphon or Shellbane gryphon', anyOf: ['Tortugan shield'], strength: 'strong', conditional: true },
-    'If you fight Dire gryphon or Shellbane gryphon: Tortugan shield is recommended.',
+    'If you fight Dire gryphon or Shellbane gryphon: Tortugan shield is strongly recommended.',
   ],
   [
     'REQUIRED_NOTE',
@@ -478,6 +519,15 @@ const SENTENCES = [
   ],
   ['TASK_ATTRIBUTE', { attr: 'undead' }, 'Every monster on this task is undead.'],
   ['WILDERNESS_TASK', { master: 'Krystilia' }, 'Krystilia assigned this task, so it must be done in the Wilderness.'],
+  ['CLASS_CANNOT_HARM', { cls: 'melee' }, 'The monsters of this task cannot be harmed with melee.'],
+  ['WEAPON_CANNOT_HARM', { item: 'Abyssal whip', against: 'Kurask' }, 'Abyssal whip does not harm Kurask.'],
+  [
+    'CLASS_CANNOT_HARM',
+    { cls: 'melee', except: 'a halberd or a salamander' },
+    'The monsters of this task cannot be harmed with melee, except with a halberd or a salamander.',
+  ],
+  ['CLASS_CANNOT_HARM', { cls: 'ranged' }, 'The monsters of this task cannot be harmed with ranged attacks.'],
+  ['CLASS_CANNOT_HARM', { cls: 'magic' }, 'The monsters of this task cannot be harmed with magic.'],
   [
     'SLAYER_UNKNOWN_TASK',
     { name: 'Frost nagua' },
@@ -645,8 +695,8 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    expect(codes).toHaveLength(92);
-    expect(new Set(codes).size).toBe(92);
+    expect(codes).toHaveLength(94);
+    expect(new Set(codes).size).toBe(94);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 
@@ -671,10 +721,11 @@ describe('reasons: the catalogue', () => {
       FILL_STAT: ['other', 'lists', 'cls', 'a', 's', 't', 'metric', 'value', 'noList'],
       KEEP_EMPTY: ['weapon'],
       VARIANT_DEFAULT: ['weapon'],
+      CLASS_CANNOT_HARM: ['except'],
       ON_TASK: ['mode'],
       ON_TASK_UNKNOWN: ['mode'],
-      MISSING_REQUIRED: ['unless', 'all', 'held'],
-      REQUIRED_NOTE: ['all'],
+      MISSING_REQUIRED: ['unless', 'all', 'held', 'immunity', 'withShield'],
+      REQUIRED_NOTE: ['all', 'immunity', 'withShield'],
       SKIP_NOT_ON_TASK: ['task'],
       SLAYER_TASK_CHANGED: ['amount'],
       INV_MISSING: ['price'],
@@ -1016,6 +1067,24 @@ describe('reasons: reason()', () => {
     expect(() => reasonSentence({ ...onTask, params: { task: 'Zulrah', mode: 'bank' } })).toThrow(RangeError);
   });
 
+  it('reasons: ON_TASK puts "an" before a task whose name begins with a vowel sound', () => {
+    const onTask = (task) => sentenceOf('ON_TASK', { task, mode: 'recommended' });
+
+    // Categories and bosses the game assigns: the vowels a, e, i, o and u.
+    for (const task of ['Abyssal Demons', 'Aviansie', 'Ankou', 'Elves', 'Ice Giants', 'Infernal Mages', 'Ogres', 'Undead Druids', 'Abyssal Sire', 'Obor']) {
+      expect(onTask(task), task).toBe(`You are on an ${task} task.`);
+    }
+    for (const task of ['Blue Dragons', 'Zulrah', 'Hellhounds', 'Kalphite', "Vet'ion", 'Wyrms']) {
+      expect(onTask(task), task).toBe(`You are on a ${task} task.`);
+    }
+    // A u or an e said like "you", or an o like "won", takes "a": a name GearScape has no data for
+    // is shown as the account holds it.
+    for (const task of ['Unicorns', 'Ewes', 'One-eyed ogres']) expect(onTask(task), task).toBe(`You are on a ${task} task.`);
+    // A boss's name that begins with "The" is its own article.
+    expect(onTask('The Leviathan')).toBe('You are on The Leviathan task.');
+    expect(sentenceOf('ON_TASK', { task: 'Abyssal Demons' })).toBe('You are on an Abyssal Demons task, so task-only items are included.');
+  });
+
   it('reasons: SLAYER_TASK_CHANGED reads with and without an amount', () => {
     const counted = reason('SLAYER_TASK_CHANGED', { task: 'Blue Dragons', amount: 120 });
     const bare = reason('SLAYER_TASK_CHANGED', { task: 'Blue Dragons' });
@@ -1059,11 +1128,28 @@ describe('reasons: reason()', () => {
     expect(note({ against: 'Desert Lizard', anyOf: ['Ice cooler'], strength: 'required', conditional: true })).toBe('If you fight Desert Lizard: Ice cooler is needed.');
     expect(note({ against: 'Lizardman shaman', anyOf: set, strength: 'recommended', conditional: true, all: true }))
       .toBe('If you fight Lizardman shaman: all of Shayzien helm (5), Shayzien body (5), Shayzien greaves (5), Shayzien boots (5), Shayzien gloves (5) are recommended.');
-    // "strong" is recommended in a note; only the reason of a locked slot says "strongly".
+    // "strong" is strongly recommended, in a note as on the slot a row locks ("Strongly recommended against Cockatrice.").
     expect(note({ against: 'Cockatrice', anyOf: ['Mirror shield', "V's shield"], strength: 'strong', conditional: false }))
-      .toBe("Recommended against Cockatrice: one of Mirror shield, V's shield.");
+      .toBe("Strongly recommended against Cockatrice: one of Mirror shield, V's shield.");
     expect(note({ against: 'Cockatrice', anyOf: ['Mirror shield', "V's shield"], strength: 'strong', conditional: true }))
-      .toBe("If you fight Cockatrice: one of Mirror shield, V's shield is recommended.");
+      .toBe("If you fight Cockatrice: one of Mirror shield, V's shield is strongly recommended.");
+    expect(sentenceOf('REQUIRED', { against: 'Cockatrice', strength: 'strong' })).toBe('Strongly recommended against Cockatrice.');
+
+    // The row with two ways names its shields and its potions apart: a potion that is no
+    // immunity protects in full only together with a shield (amendment 10.4).
+    const dragonfire = { against: 'dragonfire', anyOf: ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield'], strength: 'recommended', conditional: false, immunity: 'dragonfire immunity', withShield: 'an antifire potion' };
+    expect(note(dragonfire)).toBe('Recommended against dragonfire: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield,'
+      + ' or dragonfire immunity (an antifire potion only together with one of these shields).');
+    expect(note({ ...dragonfire, withShield: undefined })).toBe('Recommended against dragonfire: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield,'
+      + ' or dragonfire immunity.');
+    expect(note({ ...dragonfire, conditional: true, against: 'Red dragon' })).toBe('If you fight Red dragon: one of Dragonfire shield, Dragonfire ward, Ancient wyvern shield, Anti-dragon shield,'
+      + ' or dragonfire immunity (an antifire potion only together with one of these shields) is recommended.');
+    // A potion that needs a shield has nothing to need it with without the immunity's form, and a set has no shield.
+    expect(() => reason('REQUIRED_NOTE', { ...dragonfire, immunity: undefined })).toThrow('REQUIRED_NOTE: no sentence for withShield "an antifire potion"');
+    expect(() => reason('REQUIRED_NOTE', { ...dragonfire, all: true })).toThrow('REQUIRED_NOTE: no sentence for immunity "dragonfire immunity"');
+    const { conditional, ...asMissing } = dragonfire;
+    expect(conditional).toBe(false);
+    expect(() => reason('MISSING_REQUIRED', { ...asMissing, all: true })).toThrow('MISSING_REQUIRED: no sentence for immunity "dragonfire immunity"');
 
     // A note is a rule of the app and no warning: it says what is asked for, not what is missing.
     const built = reason('REQUIRED_NOTE', { against: 'Banshees', anyOf: ['Earmuffs'], strength: 'required', conditional: false });

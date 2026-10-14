@@ -302,7 +302,10 @@ describe('the edges of controls', () => {
   it('the ring of the keyboard focus stays inside a position of a switch that stands in a track', () => {
     expect(styleOf(':focus-visible', 'outline')).toBe('2px solid var(--accent-bright)');
     expect(styleOf(':focus-visible', 'outline-offset')).toBe('2px');
-    for (const track of ['.setup-modes', '.setup-tabs', '.boss-sort-track']) {
+    // The setups a Slayer task offers are positions of one switch as well (look and motion §1, §6).
+    for (const track of ['.setup-modes', '.setup-tabs', '.boss-sort-track', '.slayer-choices']) {
+      expect(styleOf(track, 'background'), track).toBe('var(--surface-sunken)');
+      expect(styleOf(`${track} > .setup-seg`, 'border-color'), track).toBe('transparent');
       // Outside it would need 4 pixels around the position; the track leaves 3, and 2 between two.
       expect(styleOf(`${track} > .setup-seg:focus-visible`, 'outline-offset'), track).toBe('-2px');
       expect(pixels(styleOf(track, 'padding')), track).toBeLessThan(4);

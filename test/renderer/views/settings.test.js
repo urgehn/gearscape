@@ -57,7 +57,7 @@ describe('settings view', () => {
       'setup-mode-recommended',
       'clear-unusable',
     ]);
-    expect(Object.keys(settingsView.inputs)).toEqual(['selected-account', 'default-account', 'runelite-dir', 'rsn']);
+    expect(Object.keys(settingsView.inputs)).toEqual(['selected-account', 'default-account', 'runelite-dir', 'rsn', 'slayer-auto-open']);
   });
 
   it('is rendered again when sync or the datasets report something new', () => {
@@ -204,6 +204,58 @@ describe('settings view', () => {
       const answer = accountAnswer(testAccount({ manual: { owned: [] } }));
 
       expect((await settingsView.load(api(answer))).unusableCount).toBeNull();
+    });
+  });
+
+  // Amendment 11.8 and 16.8: whether a new Slayer task brings the Slayer view up by itself.
+  describe('the Slayer section', () => {
+    const CHECKBOX = /<input type="checkbox" data-input="slayer-auto-open"([^>]*)>/;
+    const EXPLAINED =
+      'With the Account Data Exporter plugin a new task is seen within seconds and the view opens by itself. ' +
+      'A task read from RuneLite&#39;s own settings can be up to five minutes old, so GearScape then shows a banner and leaves the view alone.';
+
+    it('settings view: the Slayer card shows the setting and says what happens for each source', () => {
+      const on = card(render(settingsData()), 'Slayer');
+
+      expect(on).toMatch(/<label class="option"><input type="checkbox" data-input="slayer-auto-open" checked> Open the Slayer view when my task changes<\/label>/);
+      // What happens for each source, under the setting.
+      expect(on).toContain(EXPLAINED);
+      expect(on.indexOf('slayer-auto-open')).toBeLessThan(on.indexOf('With the Account Data Exporter'));
+
+      // Off where the setting is off. Only the stored true is on, as for the main process,
+      // which opens the view for nothing else.
+      expect(card(render(settingsData({ settings: appSettings({ slayerAutoOpen: false }) })), 'Slayer').match(CHECKBOX)[1]).toBe('');
+      expect(card(render(settingsData({ settings: appSettings({ slayerAutoOpen: 'yes' }) })), 'Slayer').match(CHECKBOX)[1]).toBe('');
+      // The setting is the app's: it is there on a first start, without an account, at its default.
+      expect(card(render(FRESH_INSTALL().settings), 'Slayer').match(CHECKBOX)[1]).toBe(' checked');
+
+      // Between the setups and the wiki data.
+      const markup = render(settingsData());
+      const at = (title) => markup.indexOf(`<div class="card-title">${title}</div>`);
+      expect(at('Setups')).toBeLessThan(at('Slayer'));
+      expect(at('Slayer')).toBeLessThan(at('Wiki data'));
+    });
+
+    it('settings view: slayer-auto-open stores the checkbox', async () => {
+      const api = { settings: { set: vi.fn(async (patch) => appSettings(patch)) } };
+      const ctx = fakeContext(vi, { api, data: settingsData() });
+
+      await settingsView.inputs['slayer-auto-open'](ctx, false);
+      expect(api.settings.set.mock.calls).toEqual([[{ slayerAutoOpen: false }]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+
+      await settingsView.inputs['slayer-auto-open'](ctx, true);
+      expect(api.settings.set.mock.calls[1]).toEqual([{ slayerAutoOpen: true }]);
+      expect(ctx.reload).toHaveBeenCalledTimes(2);
+
+      // Only a checked box is on: what else arrives is off.
+      await settingsView.inputs['slayer-auto-open'](ctx, 'on');
+      expect(api.settings.set.mock.calls[2]).toEqual([{ slayerAutoOpen: false }]);
+
+      // The view is shown again when saving failed, and the error is passed on.
+      const failing = fakeContext(vi, { api: { settings: { set: vi.fn(async () => { throw new Error('disk full'); }) } }, data: settingsData() });
+      await expect(settingsView.inputs['slayer-auto-open'](failing, false)).rejects.toThrow('disk full');
+      expect(failing.reload).toHaveBeenCalledTimes(1);
     });
   });
 

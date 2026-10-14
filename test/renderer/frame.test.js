@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   accountChip,
+  bannerAfter,
   errorState,
   findHandler,
   focusSelector,
@@ -10,9 +11,11 @@ import {
   reloadsOn,
   sidebarLogo,
   syncStatus,
+  taskBanner,
   viewById,
 } from '../../src/renderer/frame.js';
-import { toString } from '../../src/renderer/html.js';
+import { escapeHtml, toString } from '../../src/renderer/html.js';
+import { reason, reasonSentence } from '../../src/shared/setup/reasons.js';
 
 const NOW = Date.UTC(2026, 9, 12, 18, 0, 0);
 const MINUTE = 60 * 1000;
@@ -408,5 +411,141 @@ describe('errorState', () => {
     [new Error(''), 'Unknown error'],
   ])('shows %j as "%s"', (error, text) => {
     expect(toString(errorState('Bank', error))).toContain(`<div class="empty-desc">${text}</div>`);
+  });
+});
+
+// === The banner of a Slayer task change (amendment 11.8, 16.8; plan D24) ===
+
+// The payload of 'slayer-task-changed' as the watcher sends it (plan 5.8), for the account 'a1'.
+// A new task from the exporter: it asks for the view only where `open` says so.
+const newTask = (overrides = {}) => ({
+  accountId: 'a1',
+  kind: 'new',
+  task: { name: 'Blue dragons', amount: 87 },
+  previous: null,
+  canLag: false,
+  open: false,
+  reasons: [reason('SLAYER_TASK_CHANGED', { task: 'Blue dragons', amount: 87 })],
+  ...overrides,
+});
+// The same task read from RuneLite's settings: it can be late, and never asks for the view.
+const laggingTask = () => newTask({
+  canLag: true,
+  reasons: [reason('SLAYER_TASK_CHANGED', { task: 'Blue dragons', amount: 87 }), reason('SLAYER_LAG')],
+});
+const finishedTask = (overrides = {}) => ({
+  accountId: 'a1',
+  kind: 'done',
+  task: null,
+  previous: { name: 'Blue dragons' },
+  canLag: false,
+  open: false,
+  reasons: [reason('SLAYER_TASK_DONE', { task: 'Blue dragons' })],
+  ...overrides,
+});
+
+const OPEN_SETUP = '<button type="button" class="btn btn-sm btn-primary" data-action="open-slayer">Open setup</button>';
+const DISMISS = '<button type="button" class="btn btn-sm" data-action="dismiss-banner">Dismiss</button>';
+const sentenceOf = (given) => escapeHtml(reasonSentence(given, { now: NOW }));
+// The sentences of a banner, in the order they stand in.
+const sentencesIn = (markup) => [...markup.matchAll(/<span class="reason-text">([^<]*)<\/span>/g)].map((match) => match[1]);
+
+describe('bannerAfter', () => {
+  const onDashboard = (banner = null) => ({ banner, viewId: 'dashboard', accountId: 'a1' });
+
+  it('bannerAfter: a payload for another account changes nothing', () => {
+    const shown = newTask();
+
+    // Not even a payload that asks for the view: it is of an account that is not on screen.
+    for (const payload of [newTask({ accountId: 'a2' }), newTask({ accountId: 'a2', open: true }), finishedTask({ accountId: 'a2' })]) {
+      const after = bannerAfter(payload, onDashboard(shown));
+      expect(after).toEqual({ banner: shown, open: false });
+      expect(after.banner).toBe(shown);
+      expect(bannerAfter(payload, onDashboard())).toEqual({ banner: null, open: false });
+    }
+    // While no account is on screen, a payload is of another account.
+    expect(bannerAfter(newTask({ open: true }), { banner: null, viewId: 'dashboard', accountId: null })).toEqual({ banner: null, open: false });
+    // What is no payload changes nothing either.
+    for (const payload of [null, undefined, 'new', [], newTask({ accountId: null })]) {
+      expect(bannerAfter(payload, onDashboard(shown))).toEqual({ banner: shown, open: false });
+    }
+  });
+
+  it('bannerAfter: open asks for the Slayer view and leaves no banner', () => {
+    const opening = newTask({ open: true });
+
+    expect(bannerAfter(opening, onDashboard())).toEqual({ banner: null, open: true });
+    // A banner that was there goes with it: the view shows the new task itself.
+    expect(bannerAfter(opening, onDashboard(finishedTask()))).toEqual({ banner: null, open: true });
+    // On the Slayer view itself the view is asked for as well: it is loaded again there.
+    expect(bannerAfter(opening, { banner: null, viewId: 'slayer', accountId: 'a1' })).toEqual({ banner: null, open: true });
+    // Only the literal true asks.
+    expect(bannerAfter(newTask({ open: 'yes' }), onDashboard()).open).toBe(false);
+  });
+
+  it('bannerAfter: on the Slayer view no banner is kept', () => {
+    const onSlayer = (banner = null) => ({ banner, viewId: 'slayer', accountId: 'a1' });
+
+    expect(bannerAfter(newTask(), onSlayer())).toEqual({ banner: null, open: false });
+    expect(bannerAfter(laggingTask(), onSlayer())).toEqual({ banner: null, open: false });
+    expect(bannerAfter(finishedTask(), onSlayer(newTask()))).toEqual({ banner: null, open: false });
+    // Elsewhere the payload is the banner, in every view.
+    for (const viewId of ['dashboard', 'account', 'bank', 'bosses', 'settings', null]) {
+      const payload = laggingTask();
+      expect(bannerAfter(payload, { banner: null, viewId, accountId: 'a1' }).banner, String(viewId)).toBe(payload);
+    }
+  });
+
+  it('bannerAfter: a finished task replaces the banner of a new one', () => {
+    const started = newTask();
+    const finished = finishedTask();
+
+    expect(bannerAfter(finished, onDashboard(started))).toEqual({ banner: finished, open: false });
+    // And a new task the banner of a finished one: the banner says the latest.
+    const next = newTask({ task: { name: 'Trolls', amount: 120 }, reasons: [reason('SLAYER_TASK_CHANGED', { task: 'Trolls', amount: 120 })] });
+    expect(bannerAfter(next, onDashboard(finished))).toEqual({ banner: next, open: false });
+  });
+});
+
+describe('taskBanner', () => {
+  it('taskBanner: a new task shows its sentence, "Open setup" and "Dismiss"', () => {
+    const markup = toString(taskBanner(newTask(), NOW));
+
+    expect(markup).toMatch(/^<div class="note-box task-banner" role="status">/);
+    expect(sentencesIn(markup)).toEqual(['New Slayer task: 87 Blue dragons.']);
+    expect(markup).toContain('<span class="reason-tag">Your account</span>');
+    // The way to the setup first, then the way to make the banner go.
+    expect(markup).toContain(`<div class="task-banner-actions">${OPEN_SETUP}${DISMISS}</div>`);
+    // A task whose amount is not known is said without one.
+    const unknownAmount = newTask({ task: { name: 'Blue dragons', amount: null }, reasons: [reason('SLAYER_TASK_CHANGED', { task: 'Blue dragons', amount: null })] });
+    expect(sentencesIn(toString(taskBanner(unknownAmount, NOW)))).toEqual(['New Slayer task: Blue dragons.']);
+  });
+
+  it('taskBanner: a task from the RuneLite config shows the sentence about the delay as well', () => {
+    const markup = toString(taskBanner(laggingTask(), NOW));
+
+    expect(sentencesIn(markup)).toEqual(['New Slayer task: 87 Blue dragons.', sentenceOf(reason('SLAYER_LAG'))]);
+    expect(markup).toContain(`${OPEN_SETUP}${DISMISS}`);
+  });
+
+  it('taskBanner: a finished task shows its sentence and no "Open setup"', () => {
+    const markup = toString(taskBanner(finishedTask(), NOW));
+
+    expect(sentencesIn(markup)).toEqual(['Slayer task finished: Blue dragons.']);
+    expect(markup).not.toContain('open-slayer');
+    expect(markup).toContain(`<div class="task-banner-actions">${DISMISS}</div>`);
+  });
+
+  it('taskBanner: nothing for no banner; a hostile task name is escaped', () => {
+    for (const banner of [null, undefined, 'new', []]) expect(toString(taskBanner(banner, NOW))).toBe('');
+    // A banner without a sentence has nothing to say: no lone "Dismiss".
+    expect(toString(taskBanner(newTask({ reasons: [] }), NOW))).toBe('');
+    expect(toString(taskBanner(newTask({ reasons: null }), NOW))).toBe('');
+
+    const hostile = newTask({ task: { name: HOSTILE, amount: 87 }, reasons: [reason('SLAYER_TASK_CHANGED', { task: HOSTILE, amount: 87 })] });
+    const markup = toString(taskBanner(hostile, NOW));
+    expect(markup).not.toContain('<img');
+    expect(markup).toContain(`New Slayer task: 87 ${escapeHtml(HOSTILE)}.`);
+    expect(toString(taskBanner(finishedTask({ reasons: [reason('SLAYER_TASK_DONE', { task: HOSTILE })] }), NOW))).not.toContain('<img');
   });
 });

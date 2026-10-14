@@ -1,6 +1,7 @@
 // The registry and what all views have in common: the shape the contract
 // gives a view module, and that every handler and link their markup names
 // exists. A name in the markup without a handler would be a dead button.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
 import { toString } from '../../../src/renderer/html.js';
@@ -16,18 +17,22 @@ import {
   bankView,
   bankViewWithoutPrices,
   bossList,
+  dashboardData,
   datasets,
+  SLAYER_KINDS,
   settingsData,
   setupView,
   setupViewFor,
+  slayerSample,
   slots,
   syncState,
   syncWithHiscores,
   testAccount,
 } from './samples.js';
 
-// The handlers renderer/index.js provides for every view.
-const GLOBAL_ACTIONS = ['nav', 'reload', 'refresh', 'open-external'];
+// The handlers renderer/index.js provides for every view. The last two belong to the banner of
+// a Slayer task change; the task card of the Dashboard names the first of them too.
+const GLOBAL_ACTIONS = ['nav', 'reload', 'refresh', 'open-external', 'open-slayer', 'dismiss-banner'];
 const EVENTS = ['account-changed', 'sync-status', 'data-status'];
 
 // The bank setup of Vorkath with a second wiki inventory, so that the tabs of the panel are on
@@ -42,6 +47,16 @@ function withTwoInventories() {
 
 // For each view: data sets that between them bring every part of its markup on screen.
 const SAMPLES = {
+  // Each state of the task card, a list without a ready boss and with missing data, levels
+  // that are not known, and parts that could not be loaded.
+  dashboard: [
+    FRESH_INSTALL().dashboard,
+    dashboardData(),
+    ...['notSynced', 'noTask', 'bossUnnamed', 'noTier', 'runelite', 'unknown', 'bossTask'].map((kind) => dashboardData({ slayer: slayerSample(kind).slayer })),
+    dashboardData({ list: bossList({ rows: bossList().rows.filter((row) => row.state !== 'ready'), missing: ['gear-tables'], errors: 1 }) }),
+    dashboardData({ account: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }) }),
+    dashboardData({ slayer: null, slayerFailed: true, list: null, listFailed: true }),
+  ],
   account: [
     FRESH_INSTALL().account,
     { active: null, known: KNOWN_ACCOUNTS(), sync: syncState({ activeId: null, reason: 'none' }) },
@@ -75,6 +90,9 @@ const SAMPLES = {
     { list: bossList(), setup: withTwoInventories() },
     { list: bossList(), setup: setupViewFor('zulrah') },
   ],
+  // Every state of the task, the tiers, a boss chosen for the task (with two inventories), a
+  // monster picked, a setup that failed. Not `hostile`, for the reason given above.
+  slayer: SLAYER_KINDS.filter((kind) => kind !== 'hostile').map(slayerSample),
   settings: [
     FRESH_INSTALL().settings,
     settingsData(),
@@ -102,6 +120,10 @@ const STATES = [
   { query: 'gwd' },
   { query: 'no such boss' },
   { query: 'vorkath', filter: { tier: 'Easy' } },
+  // The Slayer view: a monster picked for the task, with the weapon row expanded and the second
+  // inventory chosen; a picked page that is no monster of the task.
+  { monster: 'Desert Lizard', expanded: { weapon: true }, inventoryTab: 1 },
+  { monster: 'Blue dragon' },
 ];
 
 function deepFreeze(value) {
@@ -117,18 +139,31 @@ const markupOf = (view) =>
 const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
 
 describe('view registry', () => {
-  it('lists Account, Bank, Bosses and Settings', () => {
-    // The order of the sidebar.
+  it('view registry: lists Dashboard, Account, Bank, Bosses, Slayer and Settings, the Dashboard first', () => {
+    // The order of the sidebar. The first is the view the app opens with.
     expect(VIEWS.map((view) => [view.id, view.title])).toEqual([
+      ['dashboard', 'Dashboard'],
       ['account', 'Account'],
       ['bank', 'Bank'],
       ['bosses', 'Bosses'],
+      ['slayer', 'Slayer'],
       ['settings', 'Settings'],
     ]);
   });
 
   it('has a set of samples for every view', () => {
     expect(Object.keys(SAMPLES)).toEqual(VIEWS.map((view) => view.id));
+  });
+
+  // GLOBAL_ACTIONS is written by hand. It must be what renderer/index.js provides, which no test
+  // can load (it needs the page), so its source is read.
+  it('knows the global actions renderer/index.js provides', () => {
+    const code = readFileSync(new URL('../../../src/renderer/index.js', import.meta.url), 'utf8');
+    const global = code.slice(code.indexOf('const GLOBAL = {'));
+    const actions = global.slice(global.indexOf('actions: {'), global.indexOf('inputs:'));
+    const names = [...actions.matchAll(/^ {4}(?:'([\w-]+)'|(\w+))\s*[:(]/gm)].map((match) => match[1] ?? match[2]);
+
+    expect(names).toEqual(GLOBAL_ACTIONS);
   });
 });
 
