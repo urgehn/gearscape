@@ -2613,7 +2613,7 @@ What stage 3a deliberately leaves out, so a review does not report it as missing
 | Point | Built until then | Raised by |
 | --- | --- | --- |
 | Q1: may the two requests be sent? | **Settled** (section 11): approved, sent once, rule 10 done. | 3 |
-| Q2: the wordings of 5.3 (`REQUIRED_NOTE`, `INV_CLASS_FOUND`, `INV_CLASS_NONE`, the forms of `MISSING_REQUIRED`, `SLAYER_TASK_CHANGED` without an amount, `ON_TASK` and `ON_TASK_UNKNOWN` in Recommended) | The wordings of 5.3. | 2, 8, 9, 12 |
+| Q2: the wordings of 5.3 (`REQUIRED_NOTE`, `INV_CLASS_FOUND`, `INV_CLASS_NONE`, the forms of `MISSING_REQUIRED`, `SLAYER_TASK_CHANGED` without an amount, `ON_TASK` and `ON_TASK_UNKNOWN` in Recommended) | **Settled** (section 11): approved as written. | 2, 8, 9, 12 |
 | Q3: open a task on the wiki's own table where it is a choice | The general setup opens; the table is one click away (D34). | 6, 9 |
 | Recommended mode shows the condition line of rows 9 to 14 ("against dragon monsters", with yes or no from the monster data) beside a listed weapon, as it has shown row 8 since stage 2a, although the rows are not validated and §20.2 says no bane sentence ships before that. | **Settled** (section 11): the line of a `targetAttribute` row is shown only once the row is validated. | 3 |
 | Under D12 a bank whose only weapon of the table's class is a bane weapon gets an empty weapon slot with "nothing found in your synced bank would help in this slot" wherever not every monster is known to carry the attribute (a raid): stronger than what is known. | **Settled** (section 11): `KEEP_EMPTY` `notKnown` where the attribute cannot be judged. | 3 |
@@ -2776,3 +2776,32 @@ The built stage was reviewed (4 blockers and majors, 10 minors), and the user ru
 - **Task 3: an empty weapon slot said "nothing found in your synced bank would help"** where a bane weapon was kept out only because the monsters' attributes cannot be judged (a raid). Fixed: `KEEP_EMPTY` gains `notKnown`, "Empty: nothing found in your synced bank is known to help in this slot."; where the monsters are known to lack the attribute the sentence stays.
 - **Task 5: the amendment counted 69 task pages and about 0.5 MB** for the content request, where D6 fetches all 85 (about 0.75 MB) in the same two requests. §3.2 and the budget of §3.7 now say so.
 - **Task 8: a weapon fill was called "the strongest ranged weapon found in your synced bank"** where stronger weapons were kept out by the task (two-handed ones next to a locked shield, listed weapons a weapon row passes over). Fixed: the `index` form of `FILL_STAT` says "… found in your synced bank that this setup can use", as the other fills do.
+
+**Verified after the fixes** (2026-10-14): `npm test` 102 files and 4,555 tests pass; `npm run smoke` reads `[fresh] SMOKE OK (images 0, outbound 0)` and `[seeded] SMOKE OK (images 144, outbound 0)` with both task changes; `npm run package` builds, and `out\GearScape-win32-x64\GearScape.exe --smoke` prints `SMOKE OK`. The dry run (`node scripts/dry-run.mjs --saved E:\Koding\gearscape-saved-2a --bank early|mid|late|edge`), whose Slayer pass runs every task name: OK for all four banks, 485 runs and 6,262 setups each, no invariant broken, no required row unreported, the attributes from the bucket (30 categories share one), the longest stretch between two yields 36 to 41 ms. `validate-curated.mjs`, `validate-slayer.mjs` and `build-boss-keys.mjs` over the saved data: 0 problems.
+
+### What stage 3a leaves open
+
+- Q3: whether the six categories whose choice is the wiki's own table open on it; the general setup opens (D34). With it: `Aviansie/Strategies` is not marked own, so an Aviansies task still says "The wiki has no gear table for Aviansie." above that choice.
+- m8, the five-second check: `latest.json` is read and parsed beside `<RSN>.json` on every change; `profiles2` is read twice per cycle; every applied snapshot rewrites the account file (every 5 s while playing); the boss list is keyed on the inventory's quantities, so eating food rebuilds its 71 rows (about 80 ms). No file is held or locked; not changed.
+- Cave krakens: the page advises Magic and ranged deals reduced damage; ranged tables are not moved behind the magic table.
+- Krystilia's T1 tasks without a table or example for the Wilderness (Dust Devils, Jellies, Nechryael, Skeletons) open on tables written for elsewhere; the general "Ranged (Wilderness Slayer)" table is not offered there.
+- A Dagannoth Kings task opens on "Ranged (Prime only)", a table for one of the three kings.
+- "PvM Arena" and "Nightmare Zone" versions of monsters still stand among a task's monsters; whether a task counts them is not verified, so they are not in the word list of `isTaskMonster()`.
+- GearScape's default list names the found item twice: in its label column and in its sentence.
+- The heading "Required for this task" also stands on a boss's setup while the account is on no task (Vorkath's line against dragonfire).
+- Row 28 (dragonfire) stays `unverified`: no lead of a dragon is saved.
+- Without the slayer-tasks dataset Kurask and Dark Beasts fall to T3 (two page rows of the alias table would keep them T1).
+- The entry "Rope" of row 30 resolves to five ids, quest and minigame copies among them.
+- Location words are matched generically; only the Wilderness is guarded against a word shared with another place.
+- With a partial item index a required line shows no count while the row can still be reported missing.
+- The default list stands on a T1 table without an inventory of its own although other tables of the page have one (Slayer task/Trolls).
+- `checkSetup` does not check where `VARIANT_GENERIC`, `WILDERNESS_TASK`, `CLASS_CANNOT_HARM` and `TASK_ATTRIBUTE` stand, nor `WEAPON_CANNOT_HARM`; the tests do.
+- Cached setups keep the task's spelling from when they were built until something else changes.
+- The revision check of the slayer-tasks loader is proven against the fake wiki only: the saved task pages have no revision ids.
+- The dry run's `NO_ROW_AMMO` repeats `OWN_AMMO_BOWS` of `weapons.js`; a bow added there must be added to both.
+- The dry run's budget for the longest stretch (50 ms) is tight on this machine: once 67.6 ms (task 2), since then 35 to 48 ms.
+- `core.autocrlf` is true while the files are LF: a stash or checkout rewrites them with CRLF and tests that match a literal `\n` fail; no `.gitattributes` was added.
+- The watcher's baseline (D8): a task changed on another client before login is announced as new; a half-written exporter file met by the first cycle can announce the task the app started with; a file read while being written gives no snapshot that round.
+- The renderer's wiring (subscription, banner, navigation) has no unit test; the two task changes of the seeded smoke run prove it.
+- Whether the game clears the boss varbit when a boss task ends (D31) is not verified; the rule is right either way.
+- Under D12 a Barronite mace or a keris partisan is passed over in fills off its monsters, although their base stats are good.
