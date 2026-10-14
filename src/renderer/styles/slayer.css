@@ -95,9 +95,10 @@
   margin-top: 14px;
 }
 
-/* === THE MONSTERS BEING KILLED ===
-   One row: its label, then the monster, or the positions of a switch where the task has more than
-   one. A monster's attributes stand quietly behind its name. */
+/* === THE MONSTERS BEING KILLED, AND THE SETUPS THE TASK OFFERS ===
+   One row each: its label, then the monster, or the positions of a switch where the task has more
+   than one; the setups the task offers below, in a row of the same shape. A monster's combat level
+   and attributes stand quietly behind its name. */
 .slayer-killing {
   display: flex;
   flex-wrap: wrap;
@@ -108,12 +109,15 @@
 
 .slayer-monster { font-size: 13px; color: var(--text-primary); }
 
+.slayer-level,
 .slayer-attr {
   margin-left: 6px;
   font-size: 11.5px;
   font-weight: 400;
   color: var(--text-secondary);
 }
+
+.slayer-level { font-variant-numeric: tabular-nums; }
 
 /* === THE TASK ON THE DASHBOARD ===
    One line: what it is, the task, what is left, the place and the master, and "Open setup" at the

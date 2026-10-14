@@ -28,8 +28,10 @@ const choices = (markup) => [...markup.matchAll(
 // The monsters of the row "Killing": [page, its levels under the pointer, its attributes or null,
 // whether it is pressed, or null for the one monster of a task, which cannot be picked].
 const monsterRows = (markup) => [...markup.matchAll(
-  /<(?:button type="button" class="setup-seg" id="slayer-monster-\d+" data-action="slayer-monster" data-monster="[^"]+" aria-pressed="(true|false)"|span class="slayer-monster") title="([^"]*)">([^<]*)(?:<span class="slayer-attr">([^<]*)<\/span>)?<\/(?:button|span)>/g,
+  /<(?:button type="button" class="setup-seg" id="slayer-monster-\d+" data-action="slayer-monster" data-monster="[^"]+" aria-pressed="(true|false)"|span class="slayer-monster") title="([^"]*)">([^<]*)(?:<span class="slayer-level">[^<]*<\/span>)?(?:<span class="slayer-attr">([^<]*)<\/span>)?<\/(?:button|span)>/g,
 )].map(([, pressed, levels, page, attrs]) => [page, levels, attrs ?? null, pressed ?? null]);
+// The combat level each monster of the row "Killing" shows in sight: [page, "lvl 111"].
+const combatLevels = (markup) => [...markup.matchAll(/title="Combat [^"]*">([^<]*)<span class="slayer-level">([^<]*)<\/span>/g)].map(([, page, level]) => [page, level]);
 // The way to the wiki: [what its title names, the address]. It is the Wiki button at the head of the task card.
 const wikiButtons = (markup) => [...markup.matchAll(/<button type="button" class="btn btn-sm" data-action="open-external" data-url="([^"]*)" title="([^"]*) on the wiki">Wiki<\/button>/g)]
   .map(([, url, page]) => [page, url]);
@@ -130,8 +132,13 @@ describe('slayer view', () => {
         ['generic', 'true', 'Wiki&#39;s general Slayer setup'],
         ['boss:vorkath', 'false', 'Vorkath (boss): wiki setup'],
       ]);
-      // They start the one row that picks the setup, in the card of the setup: no card of their own.
-      expect(general).toContain('<div class="setup-picker"><div class="slayer-choices" role="group" aria-label="Setup for this task">');
+      // They are a row of the task card under the monsters, labelled as that row is: like the
+      // monster, they decide what the setup is about. The row of the setup card then picks among
+      // the tables of the one chosen, and holds no choice of the task.
+      const card = general.slice(general.indexOf('<section class="card task-card">'), general.indexOf(PANEL));
+      expect(card).toContain('<div class="slayer-killing slayer-setups"><span class="task-fact-label">Setup</span><div class="slayer-choices" role="group" aria-label="Setup for this task">');
+      expect(card.indexOf('slayer-setups')).toBeGreaterThan(card.indexOf('<span class="task-fact-label">Killing</span>'));
+      expect(general.slice(general.indexOf(PANEL))).not.toContain('slayer-choose');
       expect(general).not.toContain('<div class="card-title">Setup for this task</div>');
       expect(general).toContain('<div class="task-tier">General setup; boss or monster setups can be chosen</div>');
       // The general setup is on screen, with its quiet words.
@@ -145,9 +152,9 @@ describe('slayer view', () => {
       ]);
       expect(chosen).toContain('From the wiki page Vorkath/Strategies');
       expect(chosen).not.toContain('wiki general');
-      // The choices stand first in the row, before the setups of the page.
-      expect(chosen.indexOf('data-action="slayer-choose"')).toBeGreaterThan(chosen.indexOf(PANEL));
-      expect(chosen.indexOf('data-action="slayer-choose"')).toBeLessThan(chosen.indexOf('<div class="setup-picks"'));
+      // The choices stand in the task card, above the setup and its tables.
+      expect(chosen.indexOf('data-action="slayer-choose"')).toBeLessThan(chosen.indexOf(PANEL));
+      expect(chosen.indexOf('data-action="slayer-choose"')).toBeGreaterThan(chosen.indexOf('task-card'));
     });
 
     it('slayer view: a T4 task shows the raw name and the general setup', () => {
@@ -225,7 +232,17 @@ describe('slayer view', () => {
       const data = slayerSample('lizards');
       data.slayer.task.monsters[0].combatLevels = null;
       expect(monsterRows(render(data))[0][1]).toBe(`Combat ${DASH} · Slayer 22`);
+      // and no level in sight: a dash says nothing there.
+      expect(combatLevels(render(data)).map(([page]) => page)).not.toContain('Desert Lizard');
 
+      // The combat level stands in sight behind the name, so the monsters are told apart without
+      // the pointer: a span of levels as such.
+      expect(combatLevels(render(slayerSample('blueDragons')))).toEqual([
+        ['Blue dragon', 'lvl 111'],
+        ['Baby blue dragon', 'lvl 48'],
+        ['Brutal blue dragon', 'lvl 271'],
+        ['Vorkath', 'lvl 392–732'],
+      ]);
       // "Any" undoes a pick, and is pressed while none is picked. The row stands in the task card.
       const markup = render(slayerSample('blueDragons'));
       expect(markup).toContain('<div class="slayer-killing"><span class="task-fact-label">Killing</span><div class="slayer-monsters" role="group" aria-label="Monster being killed"><button type="button" class="setup-seg" id="slayer-monster-any" data-action="slayer-monster" data-monster="" aria-pressed="true">Any</button>');
@@ -327,7 +344,7 @@ describe('slayer view', () => {
       expect(markup).toContain('task-card');
       expect(markup).toContain(`<div class="note-box">${SETUP_FAILED}</div>`);
       expect(markup).not.toContain(PANEL);
-      // The choices and the monsters stay: the choices in the card of the setup, above the line.
+      // The choices and the monsters stay, in the task card, above the line.
       expect(choices(markup)).toHaveLength(2);
       expect(markup.indexOf('data-action="slayer-choose"')).toBeLessThan(markup.indexOf(SETUP_FAILED));
       expect(monsterRows(markup)).toHaveLength(4);

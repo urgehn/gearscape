@@ -219,19 +219,18 @@ function pickButton(variant, chosenId, place, inList = false) {
   }${marked ? html`<span class="setup-pick-default">${DEFAULT_WORD}</span>` : ''}${inList && words.length > 0 ? html`<span class="setup-pick-word">${words.join(' · ')}</span>` : ''}</button>`;
 }
 
-// The one row that picks the setup: `lead` first (the setups a Slayer task offers, which the
-// Slayer view hands in), then every whole gear table of the page in the order of the strip,
-// then "More setups (N)", which opens the rest as a list below the row. The setup on screen is
-// pressed, and stands in the row also where it is one of the rest and the list is closed.
-// open: whether the list is open.
-function picker(view, lead, open) {
+// The one row that picks the setup: every whole gear table of the page in the order of the
+// strip, then "More setups (N)", which opens the rest as a list below the row. The setup on
+// screen is pressed, and stands in the row also where it is one of the rest and the list is
+// closed. open: whether the list is open.
+function picker(view, open) {
   const variants = stripOrder(view.variants).filter(isRecord);
   const chosen = view.chosen?.variantId;
   const placeOf = (variant) => variants.indexOf(variant);
   const more = variants.filter(inMore);
   const row = variants.filter((variant) => !inMore(variant) || (variant.id === chosen && !open));
-  if (lead === '' && variants.length === 0) return '';
-  return html`<div class="setup-picker">${lead}${
+  if (variants.length === 0) return '';
+  return html`<div class="setup-picker">${
     row.length === 0 ? '' : html`<div class="setup-picks" role="group" aria-label="Wiki setups">${row.map((variant) => pickButton(variant, chosen, placeOf(variant)))}</div>`
   }${more.length === 0 ? '' : foldToggle('setups', `More setups (${more.length})`, open, 'setup-more-toggle')}${
     open && more.length > 0
@@ -556,7 +555,6 @@ const drawsPanel = (result) =>
 //   onTask        the on-task switch of a boss
 //   details       true shows the full list of slot rows instead of the panel (fullListOf)
 //   folds         { why?, key?, examples?, setups? }: the folds that are open (fold.js)
-//   lead          markup at the start of the row that picks the setup (the setups of a task)
 //   bring         the panel stands on the page of a boss: what to bring is headed "Bring"
 // → markup; nothing for a view that is none.
 export function setupPanel(view, state) {
@@ -566,10 +564,9 @@ export function setupPanel(view, state) {
   const { result } = view;
   const missing = listOf(view.missing).map(datasetLabel).join(', ');
   const folds = isRecord(panelState.folds) ? panelState.folds : {};
-  const lead = panelState.lead ?? '';
 
   if (!isRecord(result)) {
-    return html`<div class="setup-panel">${lead === '' ? '' : html`<div class="setup-picker">${lead}</div>`}<div class="setup-controls">${modeSwitch(view.mode)}</div><div class="note-box">${NO_DATA_TEXT}${
+    return html`<div class="setup-panel"><div class="setup-controls">${modeSwitch(view.mode)}</div><div class="note-box">${NO_DATA_TEXT}${
       missing === '' ? '' : ` Not downloaded yet: ${missing}.`
     }</div></div>`;
   }
@@ -583,7 +580,7 @@ export function setupPanel(view, state) {
   const bring = panelState.bring === true;
   return html`<div class="setup-panel${details ? '' : ' setup-panel-doll'}">
     ${controlsOf(view, panelState, details, drawsPanel(result), switchable ? taskSwitchOf(panelState, notes.task) : '')}
-    ${picker(view, lead, folds.setups === true)}
+    ${picker(view, folds.setups === true)}
     ${blockersOf(result, now, line)}
     ${
       missing === ''

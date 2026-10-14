@@ -161,8 +161,8 @@
 .setup-seg[data-acted][aria-pressed="true"]::after { animation: acted-glow var(--dur-4) var(--ease-out) both; }
 
 .setup-controls:has(:is(.setup-modes, .setup-display) > [data-acted]) ~ *,
-.setup-picker:has(> :is(.setup-picks, .slayer-choices) > [data-acted]) ~ *,
-.task-card:has(.slayer-monsters > [data-acted]) ~ *,
+.setup-picker:has(> .setup-picks > [data-acted]) ~ *,
+.task-card:has(:is(.slayer-monsters, .slayer-choices) > [data-acted]) ~ *,
 .setup-tabs:has([data-acted]) ~ *,
 .boss-bar:has([data-acted]) ~ .boss-list > * { animation: acted-fade var(--dur-3) var(--ease-out) both; }
 
@@ -216,8 +216,8 @@
   #content[data-enter] > .stack > * { animation: enter-fade var(--dur-2) var(--ease-out) both !important; }
 
   .setup-controls:has(:is(.setup-modes, .setup-display) > [data-acted]) ~ *,
-  .setup-picker:has(> :is(.setup-picks, .slayer-choices) > [data-acted]) ~ *,
-  .task-card:has(.slayer-monsters > [data-acted]) ~ *,
+  .setup-picker:has(> .setup-picks > [data-acted]) ~ *,
+  .task-card:has(:is(.slayer-monsters, .slayer-choices) > [data-acted]) ~ *,
   .setup-tabs:has([data-acted]) ~ *,
   .boss-bar:has([data-acted]) ~ .boss-list > *,
   .fold:has(> .fold-toggle[data-acted][aria-expanded="true"]) > .fold-body,
