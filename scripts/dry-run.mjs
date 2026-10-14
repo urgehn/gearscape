@@ -46,7 +46,7 @@ import { createEngines } from '../src/main/engines.js';
 import { HttpError, createHttp } from '../src/main/http.js';
 import { DEFAULT_SETTINGS } from '../src/main/settings.js';
 import { WIKI_HOST, WikiError, bucketSelect, bucketUrl, fetchPages } from '../src/main/wiki/api.js';
-import { DATASETS, createDatasets } from '../src/main/wiki/index.js';
+import { createDatasets, datasetDefinitions } from '../src/main/wiki/index.js';
 import { applyPartial, emptyAccount, sectionValue } from '../src/shared/account.js';
 import { parseBossPage } from '../src/shared/bosses/bossPage.js';
 import { buildCatalogue } from '../src/shared/bosses/catalogue.js';
@@ -58,7 +58,7 @@ import { buildWeaponOrder } from '../src/shared/setup/fill.js';
 import { parsePage } from '../src/shared/setup/page.js';
 import { readBossKeys } from './data/build-boss-keys.mjs';
 import { loadSaved, savedRoot } from './data/saved.mjs';
-import { datasetValues, writeDatasetCache } from './data/seed-cache.mjs';
+import { datasetValues, readTravelList, writeDatasetCache } from './data/seed-cache.mjs';
 import { readTables } from './data/validate-curated.mjs';
 import { readSlayerTables } from './data/validate-slayer.mjs';
 import { diaryKey, requiredCheck, requiredCheckData } from './dry-run-required.mjs';
@@ -256,7 +256,7 @@ function stretches() {
 // How much a dataset value holds: rows, pages or entries. null for a value that is not there.
 function sizeOf(name, value) {
   if (!isObject(value)) return null;
-  if (name === 'gear-tables') return listOf(value.order).length;
+  if (name === 'gear-tables' || name === 'travel-pages') return listOf(value.order).length;
   if (name === 'slayer-tasks') return listOf(value.titles).length;
   if (name === 'item-index' || name === 'monsters') return listOf(value.rows).length;
   if (name === 'combat-achievements') return listOf(value.tasks).length;
@@ -337,27 +337,46 @@ function requiredTally() {
   };
 }
 
+// What the registry of the dry run holds for travel-pages while its pages are not saved (question
+// Q1 of the Getting there plan): a load that fails at once and asks nothing, so the dataset is
+// not there, as for an app that has not downloaded it yet, and no request is counted for it.
+const notSaved = async () => {
+  throw new Error('travel-pages: not saved');
+};
+
+// The datasets of the dry run's registry: those the app asks for (datasetDefinitions). The travel
+// pages count as the app's own only once they are in the seeded cache.
+async function dryRunDefinitions(cache) {
+  const defs = datasetDefinitions({ travelTitles: readTravelList() });
+  const seeded = (await createCache(cache).get('travel-pages')) !== null;
+  return seeded ? defs : { ...defs, 'travel-pages': { ...defs['travel-pages'], load: notSaved } };
+}
+
 // The engines of the app over a seeded dataset cache, with a network that fails every request.
 // cache: the folder of the cache. tables: the curated tables. yieldImpl: what the engines yield
 // with; left out, their own.
-// → { network, values, held, settings, engines }
-//   values: the value of every dataset, read once before anything is timed: the app reads its
-//     cache at start, not in a build. held: Map<accountId, account>, what the engines' store
-//     hands out. settings.mode: the setup mode the engines read.
+// → { network, names, values, held, settings, engines }
+//   names: the datasets of the registry, in its order. values: the value of every dataset, read
+//     once before anything is timed: the app reads its cache at start, not in a build.
+//     held: Map<accountId, account>, what the engines' store hands out. settings.mode: the setup
+//     mode the engines read.
 async function offlineEngines({ cache, tables, yieldImpl = undefined }) {
   const network = offlineNetwork();
+  const defs = await dryRunDefinitions(cache);
   const datasets = createDatasets({
     http: createHttp({ fetchImpl: network.fetchImpl, userAgent: 'GearScape dry run (offline)' }),
     cache: createCache(cache),
+    defs,
   });
+  const names = Object.keys(defs);
   const values = {};
-  for (const name of Object.keys(DATASETS)) values[name] = (await datasets.get(name))?.value ?? null;
+  for (const name of names) values[name] = (await datasets.get(name))?.value ?? null;
 
   const held = new Map();
   const store = { get: (id) => held.get(id) ?? null, setManual: async () => null };
   const settings = { mode: MODES[0], get: () => ({ ...DEFAULT_SETTINGS, setupMode: settings.mode }) };
   const engines = createEngines({ datasets, store, settings, tables, ...(yieldImpl === undefined ? {} : { yieldImpl }) });
-  return { network, values, held, settings, engines };
+  return { network, names, values, held, settings, engines };
 }
 
 // The run itself, over a dataset cache that is already seeded.
@@ -367,8 +386,7 @@ async function offlineEngines({ cache, tables, yieldImpl = undefined }) {
 // the check of required items.
 export async function measureDryRun({ cache, account, tables }) {
   const turns = stretches();
-  const { network, values, held, settings, engines } = await offlineEngines({ cache, tables, yieldImpl: turns.yieldImpl });
-  const names = Object.keys(DATASETS);
+  const { network, names, values, held, settings, engines } = await offlineEngines({ cache, tables, yieldImpl: turns.yieldImpl });
   const data = requiredCheckData(tables, values);
   held.set(account.id, account);
   const timed = async (work) => {

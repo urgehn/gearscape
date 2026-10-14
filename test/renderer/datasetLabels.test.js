@@ -16,11 +16,16 @@ describe('datasetLabel', () => {
       'Money making guides',
       'Combat Achievements',
       'Slayer task pages',
+      'Places and monster pages',
     ]);
   });
 
   it('names the Slayer task pages', () => {
     expect(datasetLabel('slayer-tasks')).toBe('Slayer task pages');
+  });
+
+  it('datasetLabels: travel-pages has its label', () => {
+    expect(datasetLabel('travel-pages')).toBe('Places and monster pages');
   });
 
   it('shows a dataset it has no label for by its name', () => {

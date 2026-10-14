@@ -15,6 +15,7 @@ import { loadItemIndex } from './itemIndex.js';
 import { loadMonsters } from './monsters.js';
 import { PRICES_BASE, parseLatest, parseMapping } from './prices.js';
 import { loadSlayerTasks } from './slayerTasks.js';
+import { TRAVEL_PAGES_TTL_MS, loadTravelPages, travelPageTitles } from './travelPages.js';
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -80,6 +81,20 @@ export const DATASETS = {
   // The revision check of the task pages is daily; their list is asked for once a week.
   'slayer-tasks': { ttlMs: DAY_MS, client: 'wiki', load: loadSlayerTasks },
 };
+
+// → the datasets the app asks for: those of DATASETS, and travel-pages (Getting there, D18), whose
+// titles are a table the app ships with. A loader sees no other dataset, so the titles are handed
+// in here. travelTitles: the table travel-pages.json ({ places, konarAreas, monsterPages }).
+// Throws a TypeError for a table that names no title: the app would have nothing to ask for.
+export function datasetDefinitions({ travelTitles } = {}) {
+  const titles = travelPageTitles(travelTitles);
+  if (titles.length === 0) throw new TypeError('datasetDefinitions: travelTitles must be the table of travel pages, with at least one title');
+  return {
+    ...DATASETS,
+    // A revision check of every title once a week, and the text of the pages that changed.
+    'travel-pages': { ttlMs: TRAVEL_PAGES_TTL_MS, client: 'wiki', load: (http, context) => loadTravelPages(http, { ...context, titles }) },
+  };
+}
 
 // http serves every dataset; wikiHttp, when given, serves those with client 'wiki' instead.
 export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, defs = DATASETS, emit = () => {} }) {

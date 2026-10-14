@@ -7,11 +7,12 @@ import { WikiError } from '../../../src/main/wiki/api.js';
 import { DEFAULT_LIMITS as BOSS_LIMITS, loadBossPages, loadCombatAchievements, loadMoneyMaking } from '../../../src/main/wiki/bossSources.js';
 import { EQUIPMENT_URLS } from '../../../src/main/wiki/equipment.js';
 import { DEFAULT_LIMITS as GEAR_LIMITS, loadGearTables } from '../../../src/main/wiki/gearTables.js';
-import { DATASETS, createDatasets } from '../../../src/main/wiki/index.js';
+import { DATASETS, createDatasets, datasetDefinitions } from '../../../src/main/wiki/index.js';
 import { DEFAULT_LIMITS as ITEM_LIMITS, loadItemIndex } from '../../../src/main/wiki/itemIndex.js';
 import { DEFAULT_LIMITS as MONSTER_LIMITS, loadMonsters } from '../../../src/main/wiki/monsters.js';
 import { PRICES_BASE } from '../../../src/main/wiki/prices.js';
 import { DEFAULT_LIMITS as TASK_LIMITS, loadSlayerTasks } from '../../../src/main/wiki/slayerTasks.js';
+import { TRAVEL_PAGES_TTL_MS, travelPageTitles } from '../../../src/main/wiki/travelPages.js';
 import {
   GOLDEN,
   bossWikitext,
@@ -816,6 +817,72 @@ describe('registry', () => {
     for (const def of Object.values(DATASETS)) expect(def.load).toBeTypeOf('function');
   });
 
+  it('wiki index: datasetDefinitions holds every dataset of DATASETS and travel-pages, fresh for seven days', async () => {
+    // The list the app ships with (Getting there, 5.2), as src/main/index.js hands it over.
+    const list = JSON.parse(readFileSync(path.join(WIKI_DIR, '../../shared/data/travel-pages.json'), 'utf8'));
+    const defs = datasetDefinitions({ travelTitles: list });
+
+    // Every dataset of DATASETS as it is, and travel-pages last: the table of the Settings view
+    // keeps the order of the registry.
+    expect(Object.keys(defs)).toEqual([...Object.keys(DATASETS), 'travel-pages']);
+    for (const name of Object.keys(DATASETS)) expect(defs[name], name).toBe(DATASETS[name]);
+    expect(Object.hasOwn(DATASETS, 'travel-pages')).toBe(false);
+    expect(defs['travel-pages']).toEqual({ ttlMs: 7 * DAY, client: 'wiki', load: expect.any(Function) });
+    expect(TRAVEL_PAGES_TTL_MS).toBe(7 * DAY);
+
+    // Its loader asks for the titles of the list: places, then Konar's areas, then monster pages,
+    // each once, 50 to a request. A wiki without those pages answers every title as missing, so
+    // the load fails after its first round, and that round shows what it asks for.
+    const titles = travelPageTitles(list);
+    expect(titles).toEqual([...new Set([...list.places, ...list.konarAreas, ...list.monsterPages])]);
+    // As built (task 2): 288 places, no area of Konar's, 637 monster pages; Araxxor and Vet'ion
+    // are a place and a monster page: 288 + 637 - 2 = 923 titles, in 19 requests.
+    expect(titles).toHaveLength(923);
+    const wiki = fakeWiki();
+    await expect(defs['travel-pages'].load(wiki.http, { previous: null })).rejects.toThrow(WikiError);
+    expect(wiki.pageRequests()).toHaveLength(19);
+    expect(wiki.pageRequests().every((request) => request.content)).toBe(true);
+    expect(wiki.pageRequests().flatMap((request) => request.titles)).toEqual(titles);
+    expect(wiki.pageRequests().map((request) => request.titles.length)).toEqual([...Array(18).fill(50), 23]);
+
+    // Without the list there is nothing to ask for: the app cannot start that way.
+    expect(() => datasetDefinitions()).toThrow(TypeError);
+    expect(() => datasetDefinitions({ travelTitles: null })).toThrow(TypeError);
+    expect(() => datasetDefinitions({ travelTitles: { places: [] } })).toThrow(TypeError);
+  });
+
+  it('wiki index: the registry asks for travel-pages through the wiki client, and keeps it for seven days', async () => {
+    const wiki = fakeWiki({ pages: [{ title: 'Test Dungeon', revid: 1, timestamp: '2026-10-15T00:00:00Z', content: '==Transportation==\n* Walk.\n' }] });
+    const shared = { getJson: vi.fn() };
+    const clock = { now: T0 };
+    const list = { generatedAt: '2026-10-15', places: ['Test Dungeon'], monsterPages: [], konarAreas: [] };
+    const datasets = createDatasets({ http: shared, wikiHttp: wiki.http, cache: fakeCache(), now: () => clock.now, defs: datasetDefinitions({ travelTitles: list }) });
+
+    const entry = await datasets.get('travel-pages');
+
+    expect(shared.getJson).not.toHaveBeenCalled();
+    expect(wiki.pageRequests()).toEqual([{ content: true, titles: ['Test Dungeon'] }]);
+    // The registry hands a loader its last good value and no clock: the pages are checked at the
+    // time of the machine, as the gear pages are.
+    expect(entry).toEqual({
+      fetchedAt: T0,
+      value: {
+        pages: { 'Test Dungeon': { title: 'Test Dungeon', asked: ['Test Dungeon'], revid: 1, timestamp: '2026-10-15T00:00:00Z', section: { heading: 'Transportation', body: '\n* Walk.\n' }, locLines: [] } },
+        order: ['Test Dungeon'],
+        checkedAt: expect.any(Number),
+      },
+    });
+    expect(datasets.status().map((status) => status.name)).toEqual([...Object.keys(DATASETS), 'travel-pages']);
+
+    // Six days on the copy is fresh and nothing is asked; on the seventh the revision check runs.
+    clock.now = T0 + 7 * DAY - 1;
+    await datasets.get('travel-pages');
+    expect(wiki.pageRequests()).toHaveLength(1);
+    clock.now = T0 + 7 * DAY;
+    await datasets.get('travel-pages');
+    await vi.waitFor(() => expect(wiki.pageRequests()).toEqual([{ content: true, titles: ['Test Dungeon'] }, { content: false, titles: ['Test Dungeon'] }]));
+  });
+
   it('the wiki datasets load through the client they are handed, with the limits of their loaders', async () => {
     // An empty wiki refuses every bucket, has no page and lists none: each loader fails at its
     // first request.
@@ -847,7 +914,7 @@ describe('shell', () => {
     const reachesIndex = (specifier) => specifier.startsWith('.')
       && [WIKI_DIR, path.join(WIKI_DIR, 'index'), path.join(WIKI_DIR, 'index.js')].includes(path.resolve(WIKI_DIR, specifier));
 
-    expect(files).toEqual(['api.js', 'bossSources.js', 'equipment.js', 'gearTables.js', 'index.js', 'itemIndex.js', 'monsters.js', 'prices.js', 'slayerTasks.js']);
+    expect(files).toEqual(['api.js', 'bossSources.js', 'equipment.js', 'gearTables.js', 'index.js', 'itemIndex.js', 'monsters.js', 'prices.js', 'slayerTasks.js', 'travelPages.js']);
     // The scan finds imports, and knows every way of writing the registry's path.
     expect(specifiers('index.js')).toContain('./api.js');
     expect(['./index.js', './index', '.', './', '../wiki/index.js', '../wiki'].every(reachesIndex)).toBe(true);

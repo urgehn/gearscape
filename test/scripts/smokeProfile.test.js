@@ -4,8 +4,9 @@
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { datasetValues, writeDatasetCache } from '../../scripts/data/seed-cache.mjs';
+import { datasetValues, readTravelList, seedLines, travelWiki, writeDatasetCache } from '../../scripts/data/seed-cache.mjs';
 import { OWN_TABLE_STAND_IN, buildSmokeProfile, fixtureRaw, profileRaw, testAccount } from '../../scripts/smoke-profile.mjs';
 import { passVerdict, smokeSummary } from '../../scripts/smoke.mjs';
 import { createCache } from '../../src/main/cache.js';
@@ -15,9 +16,12 @@ import { createSettings } from '../../src/main/settings.js';
 import { seededRunProblems } from '../../src/main/smoke.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
 import { DATASETS, createDatasets } from '../../src/main/wiki/index.js';
+import { loadTravelPages, travelPageTitles } from '../../src/main/wiki/travelPages.js';
 import { applyPartial, emptyAccount, sectionValue } from '../../src/shared/account.js';
 import { SKILL_KEYS } from '../../src/shared/skills.js';
+import { fakeWiki } from '../main/wiki/fakeWiki.js';
 import * as fx from '../shared/setup/data.js';
+import { placePages, travelMonsterPages } from '../shared/travel/data.js';
 
 const ELEVEN = Object.keys(DATASETS);
 const FETCHED_AT = fx.FIXTURE_NOW;
@@ -172,6 +176,56 @@ describe('seed cache', () => {
     // Not saved: the rows without the field, as before.
     const before = (await datasetValues({ ...fixtureRaw(), monsterRows, dpsMonsters, monsterRowsWithAttributes: null }, { slices: true })).monsters;
     expect(before.attributesFrom).toBe('dpsCalc');
+  });
+
+  it('seed-cache: answers travel-pages from the saved pages, and says when they are not saved', async () => {
+    // As loadSaved() hands over the pages of R3 once they are saved: a Map by title, a page also
+    // under each title the wiki normalised or redirected to it ("Test dungeon").
+    const texts = new Map([...placePages(), ...travelMonsterPages()].map((page) => [page.title, page]));
+    texts.set('Test dungeon', texts.get('Test Dungeon'));
+    // A list in the shape of travel-pages.json; "Test Nowhere" is a title the wiki does not have.
+    const travelTitles = {
+      generatedAt: '2026-10-15',
+      places: ['Test Cave', 'Test Dungeon', 'Test Nowhere', 'Test Tower', 'Test dungeon'],
+      monsterPages: ['Baby testmonster', 'Testmonster'],
+      konarAreas: [],
+    };
+
+    const values = await datasetValues({ ...fixtureRaw(), travelPageTexts: texts }, { slices: true, now: FETCHED_AT, travelTitles });
+
+    expect(Object.keys(values)).toEqual([...ELEVEN, 'travel-pages']);
+    // What the app's loader makes of the same pages from the wiki itself.
+    const wiki = fakeWiki({ pages: [...placePages(), ...travelMonsterPages()], redirects: { 'Test dungeon': 'Test Dungeon' } });
+    const titles = travelPageTitles(travelTitles);
+    const travel = values['travel-pages'];
+    expect(travel).toEqual(await loadTravelPages(wiki.http, { previous: null, now: FETCHED_AT, titles }));
+    expect(travel.order).toEqual(['Test Cave', 'Test Dungeon', 'Test Tower', 'Baby testmonster', 'Testmonster']);
+    expect(travel.pages['Test Dungeon'].asked).toEqual(['Test Dungeon', 'Test dungeon']);
+    expect(travel.pages['Test Dungeon'].section.heading).toBe('Transportation');
+    expect(travel.pages.Testmonster.locLines).toHaveLength(2);
+    expect(travel.checkedAt).toBe(FETCHED_AT);
+
+    // The revision checks of the weeks after are answered from the saved pages too: nothing
+    // changed, so no text is asked for, and the copy stays as it is.
+    const saved = travelWiki(texts);
+    const getJson = vi.fn((url) => saved.getJson(url));
+    const later = await loadTravelPages({ getJson }, { previous: travel, now: FETCHED_AT + 1, titles });
+    expect(later).toEqual({ ...travel, checkedAt: FETCHED_AT + 1 });
+    expect(getJson).toHaveBeenCalledTimes(1);
+    expect(new URL(getJson.mock.calls[0][0]).searchParams.get('rvprop')).toBe('ids|timestamp');
+    await expect(saved.getJson('https://prices.runescape.wiki/api/v1/osrs/latest')).rejects.toThrow('the saved data has no answer for a request to prices.runescape.wiki');
+
+    // Slices are loaded without the loader's minimum: 2 of the 4 titles are pages.
+    const whole = await datasetValues({ ...fixtureRaw(), travelPageTexts: texts }, { slices: true, now: FETCHED_AT, travelTitles: { ...travelTitles, places: ['Test Nowhere', 'Test Nowhere 2'] } });
+    expect(whole['travel-pages'].order).toEqual(['Baby testmonster', 'Testmonster']);
+
+    // Not saved: nothing is seeded for it, and the run says so.
+    const without = await datasetValues(fixtureRaw(), { slices: true, now: FETCHED_AT });
+    expect(Object.keys(without)).toEqual(ELEVEN);
+    expect(seedLines(Object.keys(without), 'D:\\cache')).toEqual(['11 datasets written to D:\\cache', 'travel-pages: not saved']);
+    expect(seedLines(Object.keys(values), 'D:\\cache')).toEqual(['12 datasets written to D:\\cache']);
+    // The list the app ships with is the one asked for when no other is given.
+    expect(readTravelList()).toEqual(JSON.parse(await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data/travel-pages.json'), 'utf8')));
   });
 
   it('touches no network', async () => {

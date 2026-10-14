@@ -36,7 +36,7 @@ import {
 import { createAccountStore } from './sync/accountStore.js';
 import { createSync } from './sync/index.js';
 import { detectRuneliteWindows } from './sync/windowTitle.js';
-import { DATASETS, createDatasets } from './wiki/index.js';
+import { createDatasets, datasetDefinitions } from './wiki/index.js';
 
 // Spec 5.1: one hiscores request at a time, each given 15 seconds.
 const HISCORES_TIMEOUT_MS = 15000;
@@ -45,6 +45,10 @@ const HISCORES_TIMEOUT_MS = 15000;
 // of pages 1.1 to 1.5 MB. With the 20 seconds every other request gets, a connection below
 // about 135 kB/s would time out on every try and the setups would never arrive.
 const WIKI_API_TIMEOUT_MS = 60000;
+
+// The wiki datasets the app asks for: those of the registry, and the travel pages, whose titles
+// are a table the app ships with (Getting there, D18).
+const DATASET_DEFS = datasetDefinitions({ travelTitles: tables.travelPages });
 
 // What the title bar and the taskbar show for the window. Windows gets the
 // .ico: it holds an image for every size Windows asks for, and the small ones
@@ -200,6 +204,7 @@ async function createServices() {
     // Not 'cache': Chromium keeps its own 'Cache' folder in userData, and on
     // Windows and macOS that would be the same folder.
     cache: createCache(path.join(userData, 'wiki-cache')),
+    defs: DATASET_DEFS,
     emit: sendToWindow,
   });
   // The watcher of the Slayer task is shown the active account after everything that can have
@@ -314,7 +319,7 @@ async function onReady() {
   services.sync.start();
   // The wiki data is fetched in the background so the first view does not
   // wait for it. Offline each get() gives the cached copy or null.
-  const requests = Object.keys(DATASETS).map((name) => services.datasets.get(name).catch(() => {}));
+  const requests = Object.keys(DATASET_DEFS).map((name) => services.datasets.get(name).catch(() => {}));
   // Once every dataset has answered, what the boss list needs of them is built ahead of the
   // first look at it. Not awaited: warm() works in the background and never rejects.
   Promise.all(requests).then(() => services.engines.warm());

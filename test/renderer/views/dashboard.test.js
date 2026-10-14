@@ -188,7 +188,7 @@ describe('dashboard view', () => {
     }
     // The steps follow the sync, the field keeps what is typed.
     expect(render(FRESH_INSTALL().dashboard, { rsn: 'Iron Tester' })).toContain('value="Iron Tester"');
-    expect(render(FRESH_INSTALL().dashboard)).toContain('<div class="connect-wiki">Wiki data: 11 of 11 datasets are not downloaded yet.');
+    expect(render(FRESH_INSTALL().dashboard)).toContain('<div class="connect-wiki">Wiki data: 12 of 12 datasets are not downloaded yet.');
   });
 
   it('dashboard: says on the card of a first start that accounts are hidden, with the way to them', () => {

@@ -59,7 +59,7 @@ describe('getConnected', () => {
 
   it('says in one line when the wiki data has not downloaded', () => {
     const offline = datasets().map((entry) => ({ ...entry, fetchedAt: null }));
-    expect(draw({ datasets: offline })).toContain('<div class="connect-wiki">Wiki data: 11 of 11 datasets are not downloaded yet.');
+    expect(draw({ datasets: offline })).toContain('<div class="connect-wiki">Wiki data: 12 of 12 datasets are not downloaded yet.');
     expect(draw({ datasets: datasets() })).not.toContain('connect-wiki');
     expect(draw({ datasets: null })).not.toContain('connect-wiki');
   });

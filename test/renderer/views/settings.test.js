@@ -126,7 +126,7 @@ describe('settings view', () => {
   });
 
   it('lists the datasets of the wiki\'s own API by their labels, under "Details"', () => {
-    const names = ['gear-tables', 'item-index', 'monsters', 'boss-pages', 'money-making', 'combat-achievements', 'slayer-tasks'];
+    const names = ['gear-tables', 'item-index', 'monsters', 'boss-pages', 'money-making', 'combat-achievements', 'slayer-tasks', 'travel-pages'];
     const markup = card(render(settingsData({ datasets: datasets().filter((entry) => names.includes(entry.name)) }), opened('datasets')), 'Wiki data');
 
     expect([...markup.matchAll(/<tr><td>([^<]*)<\/td>/g)].map((match) => match[1])).toEqual([
@@ -137,6 +137,7 @@ describe('settings view', () => {
       'Money making guides',
       'Combat Achievements',
       'Slayer task pages',
+      'Places and monster pages',
     ]);
     // No dataset of the registry is shown by its internal name.
     for (const name of names) expect(markup).not.toContain(`>${name}<`);
@@ -240,7 +241,7 @@ describe('the Wiki data section', () => {
   const rows = (markup) => [...card(markup, 'Wiki data').matchAll(/<tr><td>([^<]*)<\/td><td>([^<]*)<\/td><td class="([^"]*)">([^<]*)<\/td><\/tr>/g)].map((m) => m.slice(1));
   const render = (data, state = {}) => toString(settingsView.render(data, { now: NOW, ...opened('datasets'), ...state }));
 
-  // The seven datasets of the wiki's own API, as they stand under the four of the prices and the calculator.
+  // The eight datasets of the wiki's own API, as they stand under the four of the prices and the calculator.
   const WIKI_ROWS = [
     ['Wiki gear tables', '3 h ago', 'status-ok', 'OK'],
     ['Item names', '2 d ago', 'status-ok', 'OK'],
@@ -249,6 +250,7 @@ describe('the Wiki data section', () => {
     ['Money making guides', '3 h ago', 'status-ok', 'OK'],
     ['Combat Achievements', '3 h ago', 'status-ok', 'OK'],
     ['Slayer task pages', '3 h ago', 'status-ok', 'OK'],
+    ['Places and monster pages', '2 d ago', 'status-ok', 'OK'],
   ];
 
   it('lists each dataset with its age and status', () => {
@@ -310,12 +312,12 @@ describe('the Wiki data section', () => {
   it('says the state of the datasets in one line, with the button "Update wiki data", switched off while an update runs', () => {
     const line = (data) => card(toString(settingsView.render(data, { now: NOW })), 'Wiki data');
 
-    expect(line(settingsData())).toContain('<div class="settings-data-line"><span class="status-ok">11 of 11 datasets up to date \u00b7 last download 2 min ago</span><button type="button" class="btn btn-sm" data-action="refresh-data">Update wiki data</button></div>');
+    expect(line(settingsData())).toContain('<div class="settings-data-line"><span class="status-ok">12 of 12 datasets up to date \u00b7 last download 2 min ago</span><button type="button" class="btn btn-sm" data-action="refresh-data">Update wiki data</button></div>');
     // The table waits behind "Details".
     expect(line(settingsData())).toContain('data-fold="datasets" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>Details</button>');
     expect(line(settingsData())).not.toContain('<table');
     // A first start without a connection.
-    expect(line(FRESH_INSTALL().settings)).toContain('<span class="status-missing">0 of 11 datasets up to date \u00b7 11 not downloaded yet \u00b7 11 could not be updated</span>');
+    expect(line(FRESH_INSTALL().settings)).toContain('<span class="status-missing">0 of 12 datasets up to date \u00b7 12 not downloaded yet \u00b7 12 could not be updated</span>');
     expect(render(settingsData(), { refreshing: true })).toContain(
       '<button type="button" class="btn btn-sm" data-action="refresh-data" disabled>Updating\u2026</button>',
     );

@@ -9,7 +9,13 @@
 // a value goes through the same checks and lands in the cache exactly as a download would have
 // left it; a value a loader refuses stops the run with the loader's own message. The dry run
 // seeds its cache with this, and the smoke profile does the same from the test fixtures.
+//
+// travel-pages (Getting there, D18) is seeded once its pages are saved (question Q1 of the plan,
+// loadSaved().travelPageTexts): its loader asks for the titles of src/shared/data/travel-pages.json,
+// and its revision checks and texts are answered from those pages. Until then nothing is seeded
+// for it, and the run says "travel-pages: not saved".
 
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCache } from '../../src/main/cache.js';
@@ -23,15 +29,17 @@ import {
 } from '../../src/main/wiki/bossSources.js';
 import { EQUIPMENT_URLS } from '../../src/main/wiki/equipment.js';
 import { DEFAULT_LIMITS as GEAR_LIMITS, loadGearTables } from '../../src/main/wiki/gearTables.js';
-import { DATASETS } from '../../src/main/wiki/index.js';
+import { DATASETS, datasetDefinitions } from '../../src/main/wiki/index.js';
 import { DEFAULT_LIMITS as ITEM_LIMITS, loadItemIndex } from '../../src/main/wiki/itemIndex.js';
 import { DEFAULT_LIMITS as MONSTER_LIMITS, MONSTERS_URLS, loadMonsters } from '../../src/main/wiki/monsters.js';
 import { PRICES_BASE } from '../../src/main/wiki/prices.js';
 import { DEFAULT_LIMITS as TASK_LIMITS, loadSlayerTasks } from '../../src/main/wiki/slayerTasks.js';
+import { DEFAULT_LIMITS as TRAVEL_LIMITS, loadTravelPages, travelPageTitles } from '../../src/main/wiki/travelPages.js';
 import { priceOrNull } from '../../src/shared/prices.js';
 import { loadSaved, savedRoot } from './saved.mjs';
 
 const USAGE = 'usage: node scripts/data/seed-cache.mjs --saved <dir> --out <dir>';
+const TRAVEL_LIST_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data/travel-pages.json');
 
 // The seven datasets of the wiki's own API, each with its loader and the limits it checks.
 const WIKI_LOADERS = {
@@ -117,6 +125,50 @@ function savedWiki(raw) {
   return { getJson };
 }
 
+// → the list of travel pages the app ships with (src/shared/data/travel-pages.json).
+export function readTravelList() {
+  return JSON.parse(readFileSync(TRAVEL_LIST_FILE, 'utf8'));
+}
+
+// A client for the loader of travel-pages that answers from the saved pages and never from the
+// network. texts: loadSaved().travelPageTexts, a Map<title, { title, revid, timestamp, content }>
+// with a page also under each title the wiki normalised or redirected to it. A page is answered
+// under its own title, with the hop from the title asked for, as the wiki answers; a revision
+// check without the text. A title it does not hold is a page the wiki does not have.
+// → { getJson(url) }; a request of another kind is a failed request.
+export function travelWiki(texts) {
+  function pagesAnswer(params) {
+    const withText = (params.get('rvprop') ?? '').split('|').includes('content');
+    const redirects = [];
+    const answered = new Map();
+    for (const asked of (params.get('titles') ?? '').split('|')) {
+      const page = texts.get(asked);
+      if (typeof page?.content !== 'string') {
+        answered.set(asked, { title: asked, missing: true });
+        continue;
+      }
+      if (page.title !== asked) redirects.push({ from: asked, to: page.title });
+      const revision = { timestamp: page.timestamp ?? null };
+      if (Number.isInteger(page.revid)) revision.revid = page.revid;
+      if (withText) revision.slots = { main: { contentmodel: 'wikitext', content: page.content } };
+      answered.set(page.title, { title: page.title, revisions: [revision] });
+    }
+    const query = { pages: [...answered.values()] };
+    if (redirects.length > 0) query.redirects = redirects;
+    return { batchcomplete: true, query };
+  }
+
+  async function getJson(url) {
+    const { host, pathname, searchParams } = new URL(url);
+    if (host === WIKI_HOST && pathname === '/api.php' && searchParams.get('action') === 'query' && searchParams.get('prop') === 'revisions') {
+      return pagesAnswer(searchParams);
+    }
+    throw new Error(`the saved data has no answer for a request to ${host}`);
+  }
+
+  return { getJson };
+}
+
 // The four files of the calculator and of the price API, cut to slices: their rows in the
 // shapes the app's parsers return, without those parsers' minimum counts.
 function sliceValues(raw) {
@@ -144,13 +196,17 @@ function sliceValues(raw) {
 // raw: what loadSaved() returns, or the same shape built from the test fixtures (pages as a
 // Map<title, { title, timestamp, content }>, the bucket rows, the calculator and price files,
 // the two boss pages as text, the titles of the Slayer task pages and, as a Map like `pages`,
-// those of them that are no gear pages; dpsMonsters may be null).
-// → { [datasetName]: value } for the eleven datasets of the registry, in its order.
+// those of them that are no gear pages; dpsMonsters may be null; travelPageTexts, the saved
+// travel pages, may be null or left out).
+// → { [datasetName]: value } for the eleven datasets of DATASETS, in its order, and travel-pages
+// after them when raw holds its pages.
 // slices: the data are cuts of the real answers (the fixtures). The minimum counts of the
 // loaders are then not applied, and equipment, aliases, mapping and prices are taken in the
 // shapes their parsers return, because those parsers have minimum counts of their own.
-// now: the time the gear pages and the Slayer task pages count as checked at.
-export async function datasetValues(raw, { slices = false, now = Date.now() } = {}) {
+// now: the time the gear pages, the Slayer task pages and the travel pages count as checked at.
+// travelTitles: the list of travel pages to ask for, in the shape of travel-pages.json; by
+// default the one the app ships with.
+export async function datasetValues(raw, { slices = false, now = Date.now(), travelTitles = undefined } = {}) {
   const http = savedWiki(raw);
   const context = { previous: null, now };
   const cut = slices ? sliceValues(raw) : {};
@@ -166,7 +222,23 @@ export async function datasetValues(raw, { slices = false, now = Date.now() } = 
       values[name] = await load(http, context, withoutMinimums(limits));
     }
   }
+
+  // The travel pages, once they are saved, through the loader the app downloads them with.
+  if (raw.travelPageTexts instanceof Map) {
+    const list = travelTitles ?? readTravelList();
+    const travel = travelWiki(raw.travelPageTexts);
+    values['travel-pages'] = slices
+      ? await loadTravelPages(travel, { ...context, titles: travelPageTitles(list) }, withoutMinimums(TRAVEL_LIMITS))
+      : await datasetDefinitions({ travelTitles: list })['travel-pages'].load(travel, context);
+  }
   return values;
+}
+
+// names: what writeDatasetCache() wrote. out: the folder. → the lines a run prints.
+export function seedLines(names, out) {
+  const lines = [`${names.length} datasets written to ${out}`];
+  if (!names.includes('travel-pages')) lines.push('travel-pages: not saved');
+  return lines;
 }
 
 // Writes one <name>.json per dataset into `dir`, as the app's dataset cache holds them.
@@ -184,7 +256,7 @@ async function main(argv) {
   if (typeof out !== 'string' || out === '' || out.startsWith('--')) throw new Error(USAGE);
 
   const names = await writeDatasetCache(out, await datasetValues(loadSaved(savedRoot(argv))), Date.now());
-  console.log(`${names.length} datasets written to ${out}`);
+  for (const line of seedLines(names, out)) console.log(line);
 }
 
 // Only when run as a script: the dry run, the smoke profile and the tests import the functions above.

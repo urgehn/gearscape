@@ -37,6 +37,7 @@ import { buildWikiItemIndex } from '../../src/shared/items/wikiIndex.js';
 import { REASON_CODES, reason } from '../../src/shared/setup/reasons.js';
 import { buildRequiredIndex, requiredFor } from '../../src/shared/setup/required.js';
 import * as fx from '../shared/setup/data.js';
+import { MONSTER_TITLES, PLACE_TITLES, placePages, travelMonsterPages } from '../shared/travel/data.js';
 import { fakeWiki } from '../main/wiki/fakeWiki.js';
 
 // The app's own reading of the table of required items and its two item indexes, each wrapped
@@ -68,6 +69,8 @@ const clean = () => ({
   datasets: {
     mapping: 4500, prices: 4200, equipment: 5400, aliases: 850, 'gear-tables': 155, 'item-index': 15663, monsters: 3275,
     'boss-pages': 2, 'money-making': 642, 'combat-achievements': 655, 'slayer-tasks': 85,
+    // Not saved until question Q1 of the Getting there plan is answered: not known.
+    'travel-pages': null,
   },
   pages: { aligned: 155, stale: 0, bucketOnly: 0 },
   bosses: { catalogue: 71, problems: 1, rows: 71, withSetup: 67, errors: 0 },
@@ -151,6 +154,7 @@ describe('dry run', () => {
     // Every figure the run gathers is on a line of its own.
     expect(lines).toContain('dataset gear-tables: 155');
     expect(lines).toContain('dataset slayer-tasks: 85');
+    expect(lines).toContain('dataset travel-pages: -1');
     expect(lines).toContain('pages aligned: 155');
     expect(lines).toContain('pages stale: 0');
     expect(lines).toContain('pages with bucket rows only: 0');
@@ -178,9 +182,9 @@ describe('dry run', () => {
     expect(lines).toContain('ms dataset-only build: 400.2');
     expect(lines).toContain('ms list after a new revision with the same data: 0.3');
     expect(lines).toContain('ms longest stretch between two yields: 36');
-    // 11 datasets, 3 page counts, 5 boss counts, 4 states, 1 variants, 2 setups, 3 reasons,
+    // 12 datasets, 3 page counts, 5 boss counts, 4 states, 1 variants, 2 setups, 3 reasons,
     // 2 inventories, 1 names, 10 staff counts, 2 checks, 4 of the required items, 6 times.
-    expect(lines).toHaveLength(54);
+    expect(lines).toHaveLength(55);
     // Without a Slayer pass (an account file) the report has no line of one.
     expect(lines.filter((line) => line.startsWith('slayer'))).toEqual([]);
   });
@@ -190,8 +194,8 @@ describe('dry run', () => {
 
     for (const line of lines) expect(line).toMatch(LINE);
     // The lines of the boss pass stand as they did, and those of the Slayer pass behind them.
-    expect(lines.slice(0, 54)).toEqual(dryRunReport(clean()));
-    expect(lines.slice(54)).toEqual([
+    expect(lines.slice(0, 55)).toEqual(dryRunReport(clean()));
+    expect(lines.slice(55)).toEqual([
       'slayer runs: 485',
       'slayer runs by tier boss: 76',
       'slayer runs by tier T1: 56',
@@ -414,7 +418,9 @@ describe('dry run', () => {
     expect(stats.datasets).toMatchObject({ 'gear-tables': 12, 'boss-pages': 2, equipment: fx.equipment().length, 'item-index': fx.itemRows().length });
     // The Slayer task pages are counted by the titles of the wiki's list, with or without a text.
     expect(stats.datasets['slayer-tasks']).toBe(85);
-    expect(Object.keys(stats.datasets)).toHaveLength(11);
+    // The travel pages are not among the fixtures' saved data: not seeded, not asked for, not known.
+    expect(stats.datasets['travel-pages']).toBeNull();
+    expect(Object.keys(stats.datasets)).toHaveLength(12);
     expect(stats.pages).toEqual({ aligned: 12, stale: 0, bucketOnly: 0 });
     // The boss table has 71 rows; 11 of them stand on a golden page.
     expect(stats.bosses).toMatchObject({ catalogue: 71, rows: 71, withSetup: 11, errors: 0 });
@@ -442,6 +448,33 @@ describe('dry run', () => {
     for (const line of dryRunReport(stats)) expect(line).toMatch(LINE);
     // Nothing in the report but the fixtures' counts: no name of the account.
     expect(dryRunReport(stats).join('\n')).not.toMatch(/Test Main|rsn:/i);
+  });
+
+  it('dry run: prints the size of travel-pages once its pages are seeded, and -1 without a request while they are not', async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), 'gearscape-dry-run-test-'));
+    // The place and monster pages of the travel fixtures, as loadSaved() hands over saved pages.
+    const travelPageTexts = new Map([...placePages(), ...travelMonsterPages()].map((page) => [page.title, page]));
+    const travelTitles = { generatedAt: '2026-10-15', places: [...PLACE_TITLES], monsterPages: [...MONSTER_TITLES], konarAreas: [] };
+    await writeDatasetCache(dir, await datasetValues({ ...goldenRaw(), travelPageTexts }, { slices: true, travelTitles }), Date.now());
+
+    const { stats } = await measureDryRun({ cache: dir, account: syntheticAccount('mid', Date.now()), tables: fx.tables() });
+
+    // Three place pages and two monster pages; the copy is fresh, so nothing was asked for.
+    expect(stats.datasets['travel-pages']).toBe(5);
+    expect(stats.requests).toBe(0);
+    expect(dryRunReport(stats)).toContain('dataset travel-pages: 5');
+
+    // The same run without them: the size is not known, and still nothing was asked for.
+    await rm(dir, { recursive: true, force: true });
+    dir = await mkdtemp(path.join(os.tmpdir(), 'gearscape-dry-run-test-'));
+    await writeDatasetCache(dir, await datasetValues(goldenRaw(), { slices: true }), Date.now());
+    const bare = (await measureDryRun({ cache: dir, account: syntheticAccount('mid', Date.now()), tables: fx.tables() })).stats;
+    expect(bare.datasets['travel-pages']).toBeNull();
+    expect(bare.requests).toBe(0);
+    expect(dryRunReport(bare)).toContain('dataset travel-pages: -1');
+    // Pages that are not saved make no run fail. (The fixtures' staff counts are not the
+    // amendment's, so the verdict over them has lines of its own.)
+    expect(dryRunVerdict(bare).filter((line) => /attempted|travel/.test(line))).toEqual([]);
   });
 
   it('counts a request the datasets try, and the verdict fails on it', async () => {

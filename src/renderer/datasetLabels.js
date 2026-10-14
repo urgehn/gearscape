@@ -13,6 +13,7 @@ const DATASET_LABELS = {
   'money-making': 'Money making guides',
   'combat-achievements': 'Combat Achievements',
   'slayer-tasks': 'Slayer task pages',
+  'travel-pages': 'Places and monster pages',
 };
 
 // → the label of a dataset; a dataset without one is shown by its own name.
