@@ -47,8 +47,9 @@ export function reasonList(reasons, now) {
 // the sentence, which names it under the pointer and to a screen reader; the tag in full is
 // kept for the page of one boss and for the full list of a setup.
 
-// Written out in full: the stylesheet check looks for each class name in the source.
-const PROVENANCE_CLASSES = { WIKI: 'reason-src-wiki', RULE: 'reason-src-rule', ESTIMATE: 'reason-src-estimate', ACCOUNT: 'reason-src-account' };
+// Written out in full: the stylesheet check looks for each class name in the source. Each source
+// has a shape of its own (provenance.css), which the legend of the setup doll shows.
+export const PROVENANCE_CLASSES = Object.freeze({ WIKI: 'reason-src-wiki', RULE: 'reason-src-rule', ESTIMATE: 'reason-src-estimate', ACCOUNT: 'reason-src-account' });
 
 // → markup: the sentence, the quiet mark of its provenance and the class of its severity;
 // nothing for a reason without a sentence. The sentence is the one reasonLine() shows.

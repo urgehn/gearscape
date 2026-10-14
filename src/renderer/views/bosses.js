@@ -14,7 +14,7 @@ import { reason } from '../../shared/setup/reasons.js';
 import { SKILLS } from '../../shared/skills.js';
 import { emptyState } from '../components/emptyState.js';
 import { freshnessChip } from '../components/freshnessChip.js';
-import { compactRow } from '../components/bossRow.js';
+import { compactRow, whyOf } from '../components/bossRow.js';
 import { quietReasonLine, quietReasonList, reasonLine, reasonList } from '../components/reasonLine.js';
 import { SETUP_MODES, setupPanel, wikiPageUrl } from '../components/setupPanel.js';
 import { datasetLabel } from '../datasetLabels.js';
@@ -205,8 +205,10 @@ function levels(soft) {
   )}</div>`;
 }
 
-// The badges of a row: its state, and its tier where the ladder lists the boss.
-const rowBadges = (row) => html`${stateBadge(row.state)}${tierBadge(row.tier)}`;
+// The badges of a row: its state, and its tags: the tier where the ladder lists the boss. A
+// badge that is added to a row (the Slayer stage's "On task") goes among the tags, which share
+// one column of the list (boss-rows.css).
+const rowBadges = (row) => html`${stateBadge(row.state)}<span class="boss-tags">${tierBadge(row.tier)}</span>`;
 
 // The buttons of a row. Every row opens its boss: the four lists in full are read there, and
 // the setup where the wiki has a gear table.
@@ -217,9 +219,9 @@ const rowActions = (row) =>
 // guide's rate, every reason of the four lists, and the recommended levels. A row that is ready
 // or needs care puts what speaks for the boss first; any other what stops the account, then
 // what is not known, as the line under its name does. Each sentence once: what the line under
-// the name says already is not said again.
+// the name says already (whyOf) is not said again.
 function rowMore(row, now) {
-  const said = row.state === 'ready' ? [] : [row.stateReason].filter(isRecord);
+  const said = [...whyOf(row)];
   const fresh = (reasons) => listOf(reasons).filter(isRecord).filter((entry) => {
     if (said.some((other) => sameReason(other, entry))) return false;
     said.push(entry);
@@ -240,7 +242,6 @@ function listRow(row, state) {
     now: state.now,
     open,
     full: FULL_STATES.includes(row.state),
-    ready: row.state === 'ready',
     badges: rowBadges(row),
     actions: rowActions(row),
     body: open ? rowMore(row, state.now) : '',

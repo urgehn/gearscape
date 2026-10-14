@@ -20,8 +20,10 @@ const sentence = (given) => escapeHtml(reasonSentence(given, { now: NOW }));
 const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
 
 // The rows of the list, each from behind the start of its opening tag to its end: the ones of a
-// boss that is ready or needs care, which stand on the surface of a card, and the others.
-const rowsIn = (markup) => markup.split('<section class="boss-row').slice(1).map((part) => part.slice(0, part.indexOf('</section>')));
+// boss that is ready or needs care, which stand on the surface of a card, and the others. What a
+// row shows ends where the cards of its facts begin (bossRows.test.js reads those).
+const shownPart = (part) => (part.includes('<div class="tip" ') ? part.slice(0, part.indexOf('<div class="tip" ')) : part);
+const rowsIn = (markup) => markup.split('<section class="boss-row').slice(1).map((part) => shownPart(part.slice(0, part.indexOf('</section>'))));
 const fullRows = (markup) => rowsIn(markup).filter((row) => row.startsWith(' boss-row-full'));
 const shortRows = (markup) => rowsIn(markup).filter((row) => !row.startsWith(' boss-row-full'));
 // The state of the view with what is behind the "more" control of these rows shown.
@@ -444,8 +446,8 @@ describe('bosses view', () => {
       const heads = [...fullRows(markup), ...shortRows(markup)].map(head);
 
       // The same elements in the same order, whatever they say.
-      expect(new Set(heads.map((text) => text.replace(/badge-[a-z]+|(?:data-boss|data-url|id|title|aria-label)="[^"]*"/g, ''))).size).toBe(1);
-      expect(heads[0]).toMatch(/^<div class="boss-head"><span class="boss-name"><\/span><span class="badge badge-[a-z]+"><\/span><span class="badge badge-blue"><\/span><span class="boss-facts">.*<span class="boss-actions">/);
+      expect(new Set(heads.map((text) => text.replace(/badge-[a-z]+|(?:data-boss|data-url|data-tip|aria-describedby|id|title|aria-label)="[^"]*"/g, ''))).size).toBe(1);
+      expect(heads[0]).toMatch(/^<div class="boss-head"><span class="boss-name"><\/span><span class="badge badge-[a-z]+"><\/span><span class="boss-tags"><span class="badge badge-blue"><\/span><\/span><span class="boss-facts">.*<span class="boss-actions">/);
       // A boss the ladder does not list has no tier to show, in either kind of row.
       const offLadder = render({ list: listWith([bossRow('a', 'ready', { name: 'A', tier: null }), bossRow('b', 'locked', { name: 'B', tier: null })]), setup: null });
       expect([...fullRows(offLadder), ...shortRows(offLadder)].map(badgesIn)).toEqual([['Ready'], ['Locked']]);
@@ -500,7 +502,7 @@ describe('bosses view', () => {
       expect(fullRows(sample).length + shortRows(sample).length).toBe(71);
     });
 
-    it('a row that is not ready says the reason of its state, and everything else behind its control', () => {
+    it('a row that is not ready says why on its line: the reason of its state, every blocker and every unknown', () => {
       // Kraken: the Slayer level is short and there is no task.
       const level = reason('REQ_MISSING', { text: 'Slayer 87', have: 80 });
       const task = reason('REQ_MISSING', { text: 'a Slayer task for Cave kraken or Kraken' });
@@ -511,20 +513,20 @@ describe('bosses view', () => {
       const closed = render({ list: listWith(rows), setup: null });
       const byName = (markup) => Object.fromEntries(shortRows(markup).map((row) => [nameIn(row), sentencesIn(row)]));
 
-      // One line each: the reason of the state.
-      expect(byName(closed)).toEqual({ Kraken: [sentence(level)], Obor: [sentence(NOT_KNOWN)] });
-      expect(closed).not.toContain(sentence(task));
+      // One line each: the reason of the state, then every blocker and every unknown, each once.
+      // One reason alone hid the others (Kraken showed the Slayer level and not the missing task).
+      expect(byName(closed)).toEqual({ Kraken: [sentence(level), sentence(task), sentence(NOT_KNOWN)], Obor: [sentence(NOT_KNOWN), sentence(NOT_FOUND)] });
       expect(closed).not.toContain(sentence(SHORT));
       expect(count(closed, 'data-action="boss-more"')).toBe(2);
       expect(count(closed, 'aria-expanded="false"')).toBe(2);
 
-      // Opened: the lines of the boss, then what stops the account, what is not known, what to
-      // mind and what speaks for the boss; no sentence twice. The other row stays as it was.
+      // Opened: the lines of the boss, then what to mind and what speaks for the boss; no
+      // sentence twice. The other row stays as it was.
       const open = render({ list: listWith(rows), setup: null }, moreOf('kraken'));
-      expect(byName(open).Kraken).toEqual([sentence(level), sentence(NO_KILLS), sentence(task), sentence(NOT_KNOWN), sentence(SHORT), sentence(MET)]);
-      expect(byName(open).Obor).toEqual([sentence(NOT_KNOWN)]);
+      expect(byName(open).Kraken).toEqual([sentence(level), sentence(task), sentence(NOT_KNOWN), sentence(NO_KILLS), sentence(SHORT), sentence(MET)]);
+      expect(byName(open).Obor).toEqual([sentence(NOT_KNOWN), sentence(NOT_FOUND)]);
       expect(open).toContain('data-action="boss-more" data-boss="kraken" aria-expanded="true"');
-      expect(byName(render({ list: listWith(rows), setup: null }, moreOf('obor'))).Obor).toEqual([sentence(NOT_KNOWN), sentence(NO_KILLS), sentence(NOT_FOUND)]);
+      expect(byName(render({ list: listWith(rows), setup: null }, moreOf('obor'))).Obor).toEqual([sentence(NOT_KNOWN), sentence(NOT_FOUND), sentence(NO_KILLS)]);
     });
 
     it('sorted by readiness, lists each state A to Z whatever order the main process sent', () => {
@@ -571,16 +573,16 @@ describe('bosses view', () => {
       expect(row).not.toContain('reason-tag');
     });
 
-    it('a row in full shows positives, then cautions, then what is not known', () => {
+    it('a row in full says why on its line, and shows positives, then cautions behind its control', () => {
       const bankUnknown = reason('BANK_UNKNOWN');
       const gap = reason('GEAR_GAP', { variant: 'Melee' });
       const row = bossRow('caution-boss', 'caution', { cautions: [SHORT, gap], unknowns: [bankUnknown] });
 
       const [markup] = fullRows(render({ list: listWith([row]), setup: null }, moreOf('caution-boss')));
 
-      // The reason of the state under the name; behind the control the lines of the boss, what
-      // speaks for it, what to mind (the reason of the state is not said twice), what is not known.
-      expect(sentencesIn(markup)).toEqual([sentence(SHORT), sentence(NO_KILLS), sentence(MET), sentence(gap), sentence(bankUnknown)]);
+      // Under the name the reason of the state and what is not known; behind the control the
+      // lines of the boss, what speaks for it and what else to mind. Nothing is said twice.
+      expect(sentencesIn(markup)).toEqual([sentence(SHORT), sentence(bankUnknown), sentence(NO_KILLS), sentence(MET), sentence(gap)]);
     });
 
     it('shows the kill count, the Combat Achievements and the guide rate of a row in full', () => {
@@ -593,12 +595,15 @@ describe('bosses view', () => {
       const [closed] = fullRows(render({ list: listWith([row]), setup: null }));
       const [markup] = fullRows(render({ list: listWith([row]), setup: null }, moreOf('ready-boss')));
 
-      // The first line holds the numbers, each naming its sentence under the pointer.
-      expect(closed).toContain('<span class="boss-fact boss-fact-kc" title="Kill count 310. Best time 1:15."><span class="boss-fact-label">KC</span>310</span>');
-      expect(closed).toContain(
-        '<span class="boss-fact boss-fact-gp" title="Wiki guide rate: 4.18M gp per hour with the guide&#39;s own setup."><span class="boss-fact-label">GP</span>4.18M/h</span>',
-      );
+      // The first line holds the numbers, each showing its sentence on a card under the pointer.
+      expect(closed).toContain('<span class="boss-fact boss-fact-kc" data-tip="tip-boss-ready-boss-kc" aria-describedby="tip-boss-ready-boss-kc"><span class="boss-fact-label">KC</span>310</span>');
+      expect(closed).toContain('<span class="boss-fact boss-fact-gp" data-tip="tip-boss-ready-boss-gp" aria-describedby="tip-boss-ready-boss-gp"><span class="boss-fact-label">GP</span>4.18M/h</span>');
       expect(sentencesIn(closed)).toEqual([]);
+      const cards = render({ list: listWith([row]), setup: null });
+      expect(sentencesIn(cards.slice(cards.indexOf('<div class="tip" id="tip-boss-ready-boss-kc"')))).toEqual([
+        'Kill count 310. Best time 1:15.',
+        'Wiki guide rate: 4.18M gp per hour with the guide&#39;s own setup.',
+      ]);
       // Behind the control, the sentences.
       expect(sentencesIn(markup).slice(0, 3)).toEqual([
         'Kill count 310. Best time 1:15.',

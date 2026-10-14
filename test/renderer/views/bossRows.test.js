@@ -1,11 +1,12 @@
 // The compact rows of the boss list (components/bossRow.js behind the Bosses view), what is
-// behind the "more" control of a row, and the switch "Details" of a setup. The search, the
+// behind the "more" control of a row, and the switch "Full list" of a setup. The search, the
 // order and the filters of the list are read by bosses.test.js and bossSearch.test.js.
 import { describe, expect, it, vi } from 'vitest';
 import { compactRow } from '../../../src/renderer/components/bossRow.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import bosses from '../../../src/renderer/views/bosses.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { sheetRules, valueIn } from '../styles.js';
 import { HOSTILE, HOSTILE_ESCAPED, NOW, bossList, count, fakeContext, setupView } from './samples.js';
 
 const IMAGES = 'https://oldschool.runescape.wiki/images/';
@@ -21,6 +22,13 @@ const rowOf = (markup, key) => {
   return markup.slice(from, markup.indexOf('</section>', at) + '</section>'.length);
 };
 const headOf = (row) => row.slice(0, row.indexOf('</div>') + '</div>'.length);
+// What a row shows: everything before the cards of its facts, which stand at its end.
+const shownOf = (row) => (row.includes('<div class="tip" ') ? row.slice(0, row.indexOf('<div class="tip" ')) : row);
+// The card of a fact, by its id.
+const cardOf = (row, id) => {
+  const at = row.indexOf(`<div class="tip" id="${id}"`);
+  return at === -1 ? null : row.slice(at, row.indexOf('<div class="tip" ', at + 1) === -1 ? row.lastIndexOf('</section>') : row.indexOf('<div class="tip" ', at + 1));
+};
 
 const MET = reason('REQ_MET', { text: 'Hitpoints 70' });
 const SHORT = reason('STAT_SHORT', { skill: 'Slayer', have: 80, recommended: 87 });
@@ -70,33 +78,53 @@ describe('a compact row', () => {
   it('a boss that is ready: one line with the name, the state, the tier, the facts and the buttons', () => {
     const row = rowOf(render({ list: listOf([vorkath()]), setup: null }), 'vorkath');
 
-    expect(row).toMatch(/^<section class="boss-row boss-row-full" id="boss-row-vorkath"><div class="boss-head"><span class="boss-name">Vorkath<\/span><span class="badge badge-green">Ready<\/span><span class="badge badge-blue">Hard<\/span><span class="boss-facts">/);
-    // Each fact is a number with a short label, and names the sentence it stands for.
-    expect(row).toContain(`<span class="boss-fact boss-fact-kc" title="${sentence(reason('EXPERIENCE', { kc: 310, pb: 75 }))}"><span class="boss-fact-label">KC</span>310</span>`);
+    // The state in its column; the tier among the tags, where a badge added to a row goes too.
+    expect(row).toMatch(/^<section class="boss-row boss-row-full" id="boss-row-vorkath"><div class="boss-head"><span class="boss-name">Vorkath<\/span><span class="badge badge-green">Ready<\/span><span class="boss-tags"><span class="badge badge-blue">Hard<\/span><\/span><span class="boss-facts">/);
+    // Each fact is a number with a short label, and shows the sentence it stands for on a card.
+    expect(row).toContain('<span class="boss-fact boss-fact-kc" data-tip="tip-boss-vorkath-kc" aria-describedby="tip-boss-vorkath-kc"><span class="boss-fact-label">KC</span>310</span>');
     expect(row).toContain(
-      `<span class="boss-fact boss-fact-gear" title="${sentence(GEAR_OK)}"><img class="item-icon" src="${IMAGES}Rune_crossbow.png" alt="Rune crossbow" width="36" height="32" loading="lazy">` +
+      `<span class="boss-fact boss-fact-gear" data-tip="tip-boss-vorkath-gear" aria-describedby="tip-boss-vorkath-gear"><img class="item-icon" src="${IMAGES}Rune_crossbow.png" alt="Rune crossbow" width="36" height="32" loading="lazy">` +
         '<span class="item-initials" aria-hidden="true">RC</span><span class="boss-fact-label">Gear</span>8/11</span>',
     );
-    expect(row).toContain(`<span class="boss-fact boss-fact-gp" title="${sentence(GUIDE)}"><span class="boss-fact-label">GP</span>4.18M/h</span>`);
+    expect(row).toContain('<span class="boss-fact boss-fact-gp" data-tip="tip-boss-vorkath-gp" aria-describedby="tip-boss-vorkath-gp"><span class="boss-fact-label">GP</span>4.18M/h</span>');
+    for (const [id, name, said] of [['kc', 'Kill count', reason('EXPERIENCE', { kc: 310, pb: 75 })], ['gear', 'Gear', GEAR_OK], ['gp', 'Wiki guide rate', GUIDE]]) {
+      const card = cardOf(row, `tip-boss-vorkath-${id}`);
+      expect(card, id).toMatch(new RegExp(`^<div class="tip" id="tip-boss-vorkath-${id}" role="tooltip" popover="manual">`));
+      expect(card, id).toContain(`<span class="tip-label">Vorkath</span><span class="tip-name">${name}</span>`);
+      expect(sentencesIn(card), id).toEqual([sentence(said)]);
+    }
+    expect(shownOf(row)).not.toContain(' title="');
     expect(row).toContain('<button type="button" class="btn btn-sm" data-action="open-boss" data-boss="vorkath">Setup</button>');
     expect(row).toContain('<button type="button" class="btn btn-sm boss-more-btn" id="boss-more-vorkath" data-action="boss-more" data-boss="vorkath" aria-expanded="false" aria-label="More about Vorkath">');
-    // Nothing to explain on a second line, and no sentence at all.
+    // Nothing to explain on a second line, and no sentence shown outside the cards.
     expect(row).not.toContain('boss-why');
-    expect(sentencesIn(row)).toEqual([]);
+    expect(sentencesIn(shownOf(row))).toEqual([]);
   });
 
-  it('a boss that is locked, or not known: the one reason of its state on a second line, quiet', () => {
+  it('a boss that is not ready: the reason of its state on a second line, quiet', () => {
     const markup = render({ list: listOf([bossRow('kraken', 'locked'), bossRow('obor', 'unknown'), bossRow('kq', 'caution')]), setup: null });
 
     for (const [key, cause] of [['kraken', MISSING], ['obor', NOT_KNOWN], ['kq', SHORT]]) {
       const row = rowOf(markup, key);
       expect(row, key).toContain(`<div class="boss-why"><div class="reason reason-quiet reason-${cause.severity}"><span class="reason-text">${sentence(cause)}</span><span class="reason-src reason-src-account"`);
-      expect(sentencesIn(row), key).toEqual([sentence(cause)]);
+      expect(sentencesIn(shownOf(row)), key).toEqual([sentence(cause)]);
     }
     // Not known is a ring and a word; locked is not on the surface of a card.
     expect(headOf(rowOf(markup, 'obor'))).toContain('<span class="badge badge-muted">Not known</span>');
     expect(rowOf(markup, 'kraken')).toMatch(/^<section class="boss-row" id="boss-row-kraken">/);
     expect(rowOf(markup, 'kq')).toMatch(/^<section class="boss-row boss-row-full" id="boss-row-kq">/);
+  });
+
+  it('lists every blocker and every unknown on that line, each once: one reason alone hid the others', () => {
+    // Kraken: the Slayer level decided the state, and the task is missing as well.
+    const task = reason('REQ_MISSING', { text: 'a Slayer task for Cave kraken or Kraken' });
+    const kraken = bossRow('kraken', 'locked', { blockers: [MISSING, task], unknowns: [NOT_KNOWN], cautions: [SHORT] });
+    const row = rowOf(render({ list: listOf([kraken]), setup: null }), 'kraken');
+    const line = row.slice(row.indexOf('<div class="boss-why">'), row.indexOf('<div class="tip" '));
+
+    expect(sentencesIn(line)).toEqual([sentence(MISSING), sentence(task), sentence(NOT_KNOWN)]);
+    // What to mind is behind the control, not on the line.
+    expect(line).not.toContain(sentence(SHORT));
   });
 
   it('a kill count that is not known is a dash, never 0; a row without gear or a guide leaves them out', () => {
@@ -118,7 +146,12 @@ describe('a compact row', () => {
     });
     const markup = rowOf(render({ list: listOf([row]), setup: null }), 'kril');
 
-    expect(markup).toContain(`<span class="boss-fact boss-fact-gear" title="${sentence(gap)}"><span class="item-icon item-icon-none" role="img" aria-label="Abyssal whip">AW</span><span class="boss-fact-label">Gear</span>3/11</span>`);
+    expect(markup).toContain('<span class="boss-fact boss-fact-gear" data-tip="tip-boss-kril-gear" aria-describedby="tip-boss-kril-gear"><span class="item-icon item-icon-none" role="img" aria-label="Abyssal whip">AW</span><span class="boss-fact-label">Gear</span>3/11</span>');
+    expect(sentencesIn(cardOf(markup, 'tip-boss-kril-gear'))).toEqual([sentence(gap)]);
+    // A fact whose sentence the row does not hold has no card.
+    const bare = rowOf(render({ list: listOf([bossRow('kril', 'caution', { gear: { variantId: 'x', variant: 'Melee', coverage: 0.3, filled: 3, listed: 11, weapon: null, gaps: [] } })]), setup: null }), 'kril');
+    expect(bare).toContain('<span class="boss-fact boss-fact-gear"><span class="boss-fact-label">Gear</span>3/11</span>');
+    expect(bare).not.toContain('tip-boss-kril-gear');
   });
 
   it('in the sample list, a boss with a setup shows the weapon of its gear by its picture', () => {
@@ -142,8 +175,9 @@ describe('a compact row', () => {
     expect(closed).not.toContain('<div class="boss-more">');
     expect(open).toContain('<section class="boss-row boss-row-open" id="boss-row-kraken">');
     expect(open).toContain('aria-expanded="true" aria-label="Less about kraken"');
-    // The reason of the state stays on its line and is not said again behind the control.
-    expect(sentencesIn(open)).toEqual([sentence(MISSING), sentence(reason('EXPERIENCE_NONE')), sentence(NOT_KNOWN), sentence(SHORT), sentence(MET)]);
+    // What its line says (the reason of the state, every blocker and every unknown) stays there
+    // and is not said again behind the control.
+    expect(sentencesIn(shownOf(open))).toEqual([sentence(MISSING), sentence(NOT_KNOWN), sentence(reason('EXPERIENCE_NONE')), sentence(SHORT), sentence(MET)]);
     expect(open).toContain('<span class="boss-level boss-level-short">Slayer 80 / 87</span>');
     expect(open).not.toContain('reason-tag');
   });
@@ -158,6 +192,17 @@ describe('a compact row', () => {
     expect(count(markup, 'class="reason-src ')).toBe(count(markup, '<span class="reason-text">'));
     // On the page of one boss the tags are there in full.
     expect(render({ list, setup: null }, { open: 'vorkath' })).toContain('<span class="reason-tag">');
+  });
+
+  it('gives the tags a column of their own, where a badge added to a row wraps instead of starting a new line', () => {
+    const rules = sheetRules('boss-rows.css').filter((rule) => rule.media === null);
+    const value = (selector, property) => valueIn(rules.findLast((rule) => rule.selectors.includes(selector) && valueIn(rule, property) !== undefined), property);
+
+    // The state is the one badge that is a direct part of the line.
+    expect(value('.boss-list .boss-head > .badge', 'grid-column')).toBe('2');
+    expect(value('.boss-list .boss-head > .boss-tags', 'grid-column')).toBe('3');
+    expect(value('.boss-list .boss-head > .boss-tags', 'flex-wrap')).toBe('wrap');
+    expect(rules.some((rule) => rule.selectors.includes('.boss-list .boss-head > .badge-blue'))).toBe(false);
   });
 
   it('escapes hostile text', () => {
@@ -241,6 +286,6 @@ describe('setup-details', () => {
     await bosses.actions['setup-toggle'](ctx, { slot: 'special' });
     await bosses.actions['setup-toggle'](ctx, { slot: 'twoHanded' });
     expect(ctx.state.expanded).toEqual({ special: true, twoHanded: true });
-    expect(render(ctx.data, ctx.state)).toContain('<section class="slot-card" aria-label="Special attack">');
+    expect(render(ctx.data, ctx.state)).toContain('<section class="slot-card" data-reveal aria-label="Special attack">');
   });
 });

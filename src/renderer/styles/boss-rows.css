@@ -1,7 +1,7 @@
 /* The compact rows of the boss list (components/bossRow.js). The first line of every row has
    the same columns, so the eye runs down the list as down a table: the name, the state, the
-   ladder tier, the facts (kill count, gear with the weapon's picture, the guide's rate) and the
-   buttons. A row that is not ready says the reason of its state on a second line; the rest is
+   tags (the ladder tier), the facts (kill count, gear with the weapon's picture, the guide's
+   rate) and the buttons. A row that is not ready says why on a second line; the rest is
    behind the "more" control. The rules are scoped to the list, so they go over the rows'
    own rules in bosses.css and theme.css without depending on the order the sheets load in. */
 
@@ -19,10 +19,18 @@
   min-height: 32px;
 }
 
-/* Each part has its column, also where a row has no tier or no facts. */
+/* Each part has its column, also where a row has no tier or no facts. The state is the one
+   badge of its column; the tier and any other badge of the row (the Slayer stage's "On task")
+   share the column of the tags and wrap there, so no badge pushes the line out of its columns. */
 .boss-list .boss-head > .boss-name { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
 .boss-list .boss-head > .badge { grid-column: 2; justify-self: start; }
-.boss-list .boss-head > .badge-blue { grid-column: 3; }
+.boss-list .boss-head > .boss-tags {
+  grid-column: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 4px;
+  min-width: 0;
+}
 .boss-list .boss-head > .boss-facts { grid-column: 4; }
 .boss-list .boss-head > .boss-actions {
   grid-column: 5;
@@ -79,8 +87,19 @@
 
 .boss-more-btn[aria-expanded="true"] .boss-more-sign { transform: translateY(2px) rotate(225deg); }
 
-/* The reason of the state, under the name, quiet. */
+/* Why a boss is not ready, under the name, quiet: the reason of its state, then every blocker
+   and every unknown, one after the other on the line, wrapping where they need more. */
+.boss-why {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+}
+
 .boss-why .reason { font-size: 12px; }
+
+/* A fact that names its sentence on a card is read, not used: it does not answer the pointer. */
+.boss-fact[data-tip] { cursor: default; }
 
 /* What is behind the control. */
 .boss-more {
