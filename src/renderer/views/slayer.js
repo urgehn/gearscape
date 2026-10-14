@@ -58,14 +58,18 @@ export function slayerNotice(view) {
   } Check the connection, then use Refresh data under Settings.</div>`;
 }
 
-// The way to the wiki: the page of the monster picked, else the task's own page; nothing for a
-// task that has no page.
+// The way to the wiki, for the actions of the task card: the page of the monster picked, else
+// the task's own page; null for a task that has no page. The label names the page by what it
+// is about: "Slayer task/" is how the wiki files a task page ("Open Banshees on the wiki"), and
+// a strategy page is that subject's strategies ("Open Revenants strategies on the wiki").
+const TASK_PAGE_PREFIX = 'Slayer task/';
+const STRATEGIES = '/Strategies';
 function wikiLink(task, picked) {
   const page = picked ?? task.wikiPage;
   const url = wikiPageUrl(page);
-  return url === null
-    ? ''
-    : html`<div class="slayer-wiki"><button type="button" class="btn btn-sm" data-action="open-external" data-url="${url}">Open ${page} on the wiki</button></div>`;
+  if (url === null) return null;
+  const bare = page.startsWith(TASK_PAGE_PREFIX) ? page.slice(TASK_PAGE_PREFIX.length) : page;
+  return { label: bare.endsWith(STRATEGIES) ? `${bare.slice(0, -STRATEGIES.length)} strategies` : bare, url };
 }
 
 // The setups the task offers: its own, then its bosses and special monsters, the one on screen
@@ -112,7 +116,7 @@ function monstersCard(task, picked) {
       formatNumber(Number.isInteger(monster.slayerLevel) ? monster.slayerLevel : null)
     }</td><td>${attributesText(monster.attributes)}</td>${
       picker
-        ? html`<td><button type="button" class="setup-seg" data-action="slayer-monster" data-monster="${monster.page}" aria-pressed="${pressed(mine)}">I am killing this one</button></td>`
+        ? html`<td><button type="button" class="setup-seg" data-action="slayer-monster" data-monster="${monster.page}" aria-pressed="${pressed(mine)}" aria-label="I am killing ${monster.page}">Pick</button></td>`
         : ''
     }</tr>`;
   })}</tbody></table></div></section>`;
@@ -194,8 +198,8 @@ const view = {
     const picked = pickedOf(task, state);
     return html`<div class="stack">
       ${slayerNotice(slayer)}
-      ${taskCard(slayer, state.now)}
-      ${task === null ? '' : html`${wikiLink(task, picked)}${choicesCard(task)}${monstersCard(task, picked)}${setupCard(data, state)}`}
+      ${taskCard(slayer, state.now, { wiki: task === null ? null : wikiLink(task, picked) })}
+      ${task === null ? '' : html`${choicesCard(task)}${monstersCard(task, picked)}${setupCard(data, state)}`}
     </div>`;
   },
 
@@ -266,7 +270,7 @@ const view = {
       }
     },
 
-    // "I am killing this one", or "Any monster" (an empty page) to take it back.
+    // "Pick" of a monster's row ("I am killing …"), or "Any monster" (an empty page) to take it back.
     'slayer-monster'(ctx, dataset) {
       const task = activeTask(ctx.data?.slayer);
       if (task === null || typeof dataset.monster !== 'string') return undefined;

@@ -80,8 +80,10 @@ function taskBody(view, task, name, now) {
 
 // view: a SlayerView. now: epoch milliseconds, which the age of the Slayer data is measured
 // against. setupButton: end a task that has a setup with the button "Open setup" (the global
-// action 'open-slayer'). → markup; nothing for a view that is none, or in a state it does not know.
-export function taskCard(view, now, { setupButton = false } = {}) {
+// action 'open-slayer'). wiki: { label, url } of the page the task's wiki button opens, for a
+// task that has a setup; url is one wikiPageUrl() gave. → markup; nothing for a view that is
+// none, or in a state it does not know.
+export function taskCard(view, now, { setupButton = false, wiki = null } = {}) {
   if (!isRecord(view)) return '';
   const task = isRecord(view.task) ? view.task : null;
   let body;
@@ -92,9 +94,14 @@ export function taskCard(view, now, { setupButton = false } = {}) {
   else return '';
 
   const synced = view.state !== 'noSection' && (isText(view.source) || Number.isFinite(view.at));
-  const button = setupButton === true && view.state === 'task' && isText(task?.activityId)
-    ? html`<div class="task-actions"><button type="button" class="btn btn-primary" data-action="open-slayer">${OPEN_SETUP}</button></div>`
+  const withSetup = view.state === 'task' && isText(task?.activityId);
+  const setup = setupButton === true && withSetup
+    ? html`<button type="button" class="btn btn-primary" data-action="open-slayer">${OPEN_SETUP}</button>`
     : '';
+  const page = withSetup && isRecord(wiki) && isText(wiki.url) && isText(wiki.label)
+    ? html`<button type="button" class="btn btn-sm" data-action="open-external" data-url="${wiki.url}">Open ${wiki.label} on the wiki</button>`
+    : '';
+  const button = setup === '' && page === '' ? '' : html`<div class="task-actions">${setup}${page}</div>`;
   return html`<section class="card task-card"><div class="card-header"><div class="card-title">${TITLE}</div>${
     synced ? freshnessChip({ source: view.source, at: view.at }, now) : ''
   }</div>${body}${button}</section>`;

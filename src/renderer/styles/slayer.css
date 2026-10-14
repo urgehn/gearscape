@@ -1,6 +1,7 @@
 /* Slayer view and the task card, which the Dashboard shows too. The card is a .card with
-   .stat-box facts; the choices are positions of a switch (.setup-seg); the monsters are a
-   .data-table. Only what those do not give is styled here. The setup is styled by setup.css. */
+   .stat-box facts and its actions (Open setup, the way to the wiki); the choices are positions
+   of a switch in a track (.slayer-choices, theme.css); the monsters are a .data-table. Only what
+   those do not give is styled here. The setup is styled by setup.css. */
 
 /* === THE TASK CARD === */
 .task-head {
@@ -46,17 +47,15 @@
 .task-unlock-list { font-size: 13px; color: var(--text-primary); overflow-wrap: anywhere; }
 
 .task-card .reason { margin-top: 10px; }
-.task-actions { margin-top: 14px; }
-
-/* === THE WIKI LINK, THE CHOICES, THE MONSTERS === */
-.slayer-wiki { display: flex; }
-
-.slayer-choices {
+.task-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
 }
 
+/* === THE MONSTERS === */
 .slayer-monsters td { vertical-align: middle; overflow-wrap: anywhere; }
 
 /* The monster that was picked; its button is pressed as well, so the colour is not alone. */

@@ -171,3 +171,19 @@ describe('taskCard', () => {
     expect(toString(taskCard(view, NOW + 2 * HOUR))).toContain('<span class="chip-age">5 h ago</span>');
   });
 });
+
+describe('taskCard: the way to the wiki', () => {
+  it('stands among the actions of the card, after "Open setup", and only where it is asked for', () => {
+    const view = slayerSample('blueDragons').slayer;
+    const link = { label: 'Blue dragons', url: 'https://oldschool.runescape.wiki/w/Slayer_task/Blue_dragons' };
+
+    const both = toString(taskCard(view, NOW, { setupButton: true, wiki: link }));
+    expect(both).toContain('<div class="task-actions"><button type="button" class="btn btn-primary" data-action="open-slayer">Open setup</button>'
+      + `<button type="button" class="btn btn-sm" data-action="open-external" data-url="${link.url}">Open Blue dragons on the wiki</button></div>`);
+    expect(toString(taskCard(view, NOW, { wiki: link }))).toContain('<div class="task-actions"><button type="button" class="btn btn-sm" data-action="open-external"');
+    expect(toString(taskCard(view, NOW))).not.toContain('open-external');
+    // A task without a tier has no link either: it has no page the app could name.
+    expect(toString(taskCard(slayerSample('noTier').slayer, NOW, { wiki: link }))).not.toContain('open-external');
+  });
+});
+

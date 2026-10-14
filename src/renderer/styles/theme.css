@@ -708,7 +708,8 @@ input[type="radio"]:disabled {
    the accent. A position that stands alone (the on-task switch) is a button with a border. */
 .setup-modes,
 .setup-tabs,
-.boss-sort-track {
+.boss-sort-track,
+.slayer-choices {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -730,7 +731,8 @@ input[type="radio"]:disabled {
 
 .setup-modes > .setup-seg,
 .setup-tabs > .setup-seg,
-.boss-sort-track > .setup-seg {
+.boss-sort-track > .setup-seg,
+.slayer-choices > .setup-seg {
   padding: 5px 13px;
   border-color: transparent;
   border-radius: 6px;
@@ -741,7 +743,8 @@ input[type="radio"]:disabled {
    inside the position, where it neither leaves the track nor lies on the position beside it. */
 .setup-modes > .setup-seg:focus-visible,
 .setup-tabs > .setup-seg:focus-visible,
-.boss-sort-track > .setup-seg:focus-visible { outline-offset: -2px; }
+.boss-sort-track > .setup-seg:focus-visible,
+.slayer-choices > .setup-seg:focus-visible { outline-offset: -2px; }
 
 .setup-seg:hover {
   border-color: var(--line-strong);

@@ -1462,6 +1462,12 @@ export const VIEWS   // [dashboard, account, bank, bosses, slayer, settings]
 //   show points, streak and unlocks too. "Open setup" is a .btn-primary with data-action 'open-slayer'
 //   in .task-actions, for state 'task' with a text activityId. '' for a state that is none of the four,
 //   and for 'task' or 'bossUnnamed' without a task.
+// - Section 11 (m7): taskCard(view, now, { setupButton = false, wiki = null }); wiki { label, url } adds
+//   the button "Open <label> on the wiki" (.btn.btn-sm, data-action 'open-external') to .task-actions,
+//   for the same tasks. The Slayer view passes the page of the monster picked, else task.wikiPage,
+//   labelled without "Slayer task/" and with "/Strategies" as " strategies"; the lone .slayer-wiki is
+//   gone. The row of choices .slayer-choices is a track of theme.css like .setup-modes. A monster row's
+//   picker reads "Pick", with the aria-label "I am killing <page>".
 // - setupPanel: the block "Required for this task" stands after "Carry" and before the example
 //   loadouts; its lines are <li class="req-line"> in <ul class="req-lines">, the conditional ones after
 //   the plain ones under "Only for some monsters of this task". The checklist is drawn only where the
@@ -2763,3 +2769,4 @@ The built stage was reviewed (4 blockers and majors, 10 minors), and the user ru
 - **m9. The Dashboard showed a task without a tier and gave no reason.** Fixed: for a task read while the monster data was missing, the Dashboard shows the Slayer view's notice (`slayerNotice()`, now exported) above the card, in the same words.
 - **m10. The default list's class column read "food", "prayer restore", "melee boost" next to "Ranged boost".** Fixed in `setupPanel.js`: the column is a label and starts with a capital ("Food", "Prayer restore", "Melee boost"); the sentences keep the class's noun as `INV_CLASS_FOUND` takes it. That the line names the found item twice (label and sentence) is left as it is.
 - **m1. Under a weapon row with nothing found the weapon read as a good choice** ("Abyssal whip … Chosen because the wiki places it above …" on a Kurask task). Fixed by the second way the finding names: the weapon is picked as on any table and carries the new warning `WEAPON_CANNOT_HARM` ("Abyssal whip does not harm Kurask."); the row stays the blocker. An empty slot was not chosen: it would change the coverage and the default table of every Turoth and Kurask task for a weapon the player may still want to see.
+- **m7. The Slayer view's controls did not follow the look.** Fixed: `.slayer-choices` joins the track, position and focus rules of theme.css (a sunken track like the mode switch); the wiki link moved into the task card's actions and reads "Open Banshees on the wiki" ("Open Revenants strategies on the wiki" for a strategy page); a monster row's picker reads "Pick", with "I am killing <monster>" as its accessible name. "Any monster" stays in the card header.

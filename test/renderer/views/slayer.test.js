@@ -27,6 +27,7 @@ const choices = (markup) => [...markup.matchAll(
 const monsterRows = (markup) => [...markup.matchAll(
   /<tr class="slayer-monster[^"]*"><td>([^<]*)<\/td><td class="num">([^<]*)<\/td><td class="num">([^<]*)<\/td><td>([^<]*)<\/td>(<td>[\s\S]*?<\/td>)?<\/tr>/g,
 )].map(([, page, combat, level, attrs, picker]) => [page, combat, level, attrs, picker === undefined ? null : picker.match(/aria-pressed="(true|false)"/)[1]]);
+// The way to the wiki: [what its label names, the address]. It stands among the actions of the task card.
 const wikiButtons = (markup) => [...markup.matchAll(/<button type="button" class="btn btn-sm" data-action="open-external" data-url="([^"]*)">Open ([^<]*) on the wiki<\/button>/g)]
   .map(([, url, page]) => [page, url]);
 
@@ -104,10 +105,13 @@ describe('slayer view', () => {
       // The note is the panel's, from the catalogue.
       expect(markup).toContain('The wiki has no gear table for Banshees. This is the wiki&#39;s general Slayer setup.');
       expect(count(markup, 'The wiki has no gear table')).toBe(1);
-      expect(wikiButtons(markup)).toEqual([['Slayer task/Banshees', wikiPageUrl('Slayer task/Banshees')]]);
-      // Under the card, above the setup.
-      expect(markup.indexOf('Open Slayer task/Banshees on the wiki')).toBeGreaterThan(markup.indexOf('task-card'));
-      expect(markup.indexOf('Open Slayer task/Banshees on the wiki')).toBeLessThan(markup.indexOf(PANEL));
+      // The label names the task's page by its name; "Slayer task/" is how the wiki files it.
+      expect(wikiButtons(markup)).toEqual([['Banshees', wikiPageUrl('Slayer task/Banshees')]]);
+      // Among the actions of the task card, above the setup.
+      const card = markup.slice(markup.indexOf('task-card'), markup.indexOf('</section>', markup.indexOf('task-card')));
+      expect(card).toContain('<div class="task-actions"><button type="button" class="btn btn-sm" data-action="open-external"');
+      expect(markup.indexOf('Open Banshees on the wiki')).toBeLessThan(markup.indexOf(PANEL));
+      expect(markup).not.toContain('slayer-wiki');
       // Nothing to choose.
       expect(choices(markup)).toEqual([]);
       expect(markup).not.toContain('Setup for this task');
@@ -214,7 +218,10 @@ describe('slayer view', () => {
       // "Any monster" undoes a pick, and is pressed while none is picked.
       const markup = render(slayerSample('blueDragons'));
       expect(markup).toContain('<div class="card-title">Monsters of this task</div>');
-      expect(count(markup, '>I am killing this one</button>')).toBe(4);
+      // A short label per row; what it does is said to a screen reader by its name.
+      expect(count(markup, '>Pick</button>')).toBe(4);
+      expect(markup).toContain('data-action="slayer-monster" data-monster="Blue dragon" aria-pressed="false" aria-label="I am killing Blue dragon">Pick</button>');
+      expect(markup).not.toContain('I am killing this one');
       expect(markup).toContain('<button type="button" class="setup-seg" data-action="slayer-monster" data-monster="" aria-pressed="true">Any monster</button>');
 
       // One page: nothing to pick.
@@ -241,10 +248,14 @@ describe('slayer view', () => {
     });
 
     it('slayer view: the wiki link follows the picked monster', () => {
-      expect(wikiButtons(render(slayerSample('lizards')))).toEqual([['Slayer task/Lizards', wikiPageUrl('Slayer task/Lizards')]]);
+      expect(wikiButtons(render(slayerSample('lizards')))).toEqual([['Lizards', wikiPageUrl('Slayer task/Lizards')]]);
       expect(wikiButtons(render(slayerSample('lizardsPicked'), { monster: 'Desert Lizard' }))).toEqual([['Desert Lizard', wikiPageUrl('Desert Lizard')]]);
       // A page that is no monster of the task does not lead anywhere.
-      expect(wikiButtons(render(slayerSample('lizards'), { monster: 'Vorkath' }))).toEqual([['Slayer task/Lizards', wikiPageUrl('Slayer task/Lizards')]]);
+      expect(wikiButtons(render(slayerSample('lizards'), { monster: 'Vorkath' }))).toEqual([['Lizards', wikiPageUrl('Slayer task/Lizards')]]);
+      // A strategy page is named as the wiki's strategies of its subject.
+      const strategies = slayerSample('lizards');
+      strategies.slayer.task.wikiPage = 'Revenants/Strategies';
+      expect(wikiButtons(render(strategies))).toEqual([['Revenants strategies', wikiPageUrl('Revenants/Strategies')]]);
       // A task without a page of its own has no link until a monster is picked.
       const data = slayerSample('lizards');
       data.slayer.task.wikiPage = null;
