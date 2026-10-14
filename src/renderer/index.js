@@ -22,6 +22,7 @@ import {
   reloadsOn,
   sidebarLogo,
   syncStatus,
+  syncStatusControl,
   taskBanner,
   viewById,
 } from './frame.js';
@@ -162,10 +163,13 @@ function renderFrame(state) {
   // Outside the content area as well.
   writeKeepingPlace(writer, page.menu, document, accountMenuPanel(state.menu));
   renderTitle();
-  page.status.textContent = status.text;
-  page.status.title = status.text;
+  // The sync status opens where every section of the account came from and how old it is: its
+  // words, a chevron, and what it opens in its name and under the pointer.
+  const control = syncStatusControl(status);
+  setHtml(page.status, control.markup);
+  page.status.title = control.title;
+  page.status.setAttribute('aria-label', control.label);
   page.status.dataset.tone = status.tone;
-  // The sync status opens where every section of the account came from and how old it is.
   page.status.setAttribute('aria-expanded', state.sources ? 'true' : 'false');
   setHtml(page.sources, state.sources ? sourcesPanel(state.account, Date.now()) : '');
   page.refresh.disabled = state.busy;

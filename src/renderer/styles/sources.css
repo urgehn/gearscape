@@ -3,8 +3,14 @@
 
 .topbar-right { position: relative; }
 
-/* The sync status is the control that opens the panel: its words, quiet, as a link is. */
+/* The sync status is the control that opens the panel: its words, quiet, as a link is, and a
+   chevron that points down, and up while the panel is open. The words are cut short with an
+   ellipsis where the bar is narrow; the chevron stays. */
 .sync-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   border: none;
   background: none;
   font: inherit;
@@ -12,6 +18,24 @@
   cursor: pointer;
   transition: color var(--dur-1) var(--ease-out);
 }
+
+.sync-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sync-chevron {
+  flex-shrink: 0;
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.sync-status[aria-expanded="true"] .sync-chevron { transform: translateY(1px) rotate(-135deg); }
 
 .sync-status:hover,
 .sync-status[aria-expanded="true"] { color: var(--accent-bright); }

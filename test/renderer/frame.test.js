@@ -16,6 +16,7 @@ import {
   reloadsOn,
   sidebarLogo,
   syncStatus,
+  syncStatusControl,
   taskBanner,
   viewById,
 } from '../../src/renderer/frame.js';
@@ -134,6 +135,22 @@ describe('focusSelector', () => {
     [undefined],
   ])('gives null when the element cannot be found again safely (%#)', (element) => {
     expect(focusSelector(element)).toBeNull();
+  });
+});
+
+describe('syncStatusControl', () => {
+  // The status opens the Sources panel: it says so under the pointer, to a screen reader, and with
+  // a chevron, not only once the pointer finds it.
+  it('shows the words with a chevron, and names what it opens', () => {
+    const control = syncStatusControl({ text: 'Synced 1 min ago', tone: 'ok' });
+
+    expect(toString(control.markup)).toBe('<span class="sync-text">Synced 1 min ago</span><span class="sync-chevron" aria-hidden="true"></span>');
+    expect(control.label).toBe('Synced 1 min ago, show sources');
+    expect(control.title).toBe('Where each section came from');
+  });
+
+  it('escapes the words', () => {
+    expect(toString(syncStatusControl({ text: '<b>x</b>', tone: 'warn' }).markup)).toContain('&lt;b&gt;x&lt;/b&gt;');
   });
 });
 

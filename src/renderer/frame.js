@@ -79,6 +79,19 @@ export function syncStatus(sync, now, busy = false) {
   return { text: 'Not synced yet', tone: 'idle' };
 }
 
+// The sync status of the top bar is the control that opens the Sources panel (components/
+// sources.js). status: what syncStatus() gave. → { markup, label, title }: its words with a chevron
+// that says it opens something, what a screen reader calls it (its words, and what it opens), and
+// what it says under the pointer.
+export const SOURCES_HINT = 'Where each section came from';
+export function syncStatusControl(status) {
+  return {
+    markup: html`<span class="sync-text">${status.text}</span><span class="sync-chevron" aria-hidden="true"></span>`,
+    label: `${status.text}, show sources`,
+    title: SOURCES_HINT,
+  };
+}
+
 // The logo at the head of the sidebar: the emblem and, next to it, the name of
 // the app as an image. images: { mark, wordmark }, the addresses the bundler
 // gives renderer/index.js for the two files. Both sizes are written into the
