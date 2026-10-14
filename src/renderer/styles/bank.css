@@ -1,4 +1,53 @@
-/* Bank view: the gear grid. */
+/* Bank view: the search and the order on one line, the summary of the bank, and the gear grid. */
+
+.bank-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.bank-bar > .input-full { flex: 1 1 260px; }
+.bank-bar > .boss-sort { display: flex; flex-shrink: 0; align-items: center; gap: 10px; }
+.bank-bar .boss-sort-track { flex-wrap: nowrap; }
+
+/* The bank in one line of facts, and under it what the sum is made of. */
+.bank-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bank-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 28px;
+}
+
+.bank-fact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.bank-fact-label {
+  font-size: var(--text-min);
+  font-weight: 600;
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.bank-fact-val {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-white);
+  font-variant-numeric: tabular-nums;
+}
+
+.bank-summary-note { font-size: 12px; color: var(--text-secondary); }
 
 .slot-title {
   display: flex;

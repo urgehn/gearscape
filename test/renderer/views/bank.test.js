@@ -20,17 +20,17 @@ const cards = (markup) => markup.split('<div class="gear-slot">').slice(1);
 const SLOT_ICON = String.raw`<img class="slot-icon" src="https://oldschool\.runescape\.wiki/images/[A-Z][a-z]+_slot\.png" alt="" width="36" height="36" loading="lazy">`;
 const slotTitles = (markup) =>
   [...markup.matchAll(new RegExp(String.raw`<h3 class="slot-title">(?:${SLOT_ICON})?([^<]*) <span class="slot-count">(\d+)<\/span><\/h3>`, 'g'))].map((m) => [m[1], Number(m[2])]);
-const stat = (markup, label) => {
-  const match = markup.match(new RegExp(`<div class="stat-label">${label}</div>\\s*<div class="stat-val">([^<]*)</div>\\s*(?:<div class="stat-sub">([^<]*)</div>)?`));
-  return match ? [match[1], match[2]] : null;
-};
+// A fact of the summary line: its number, or null where it has none.
+const stat = (markup, label) => markup.match(new RegExp(`<span class="bank-fact"><span class="bank-fact-label">${label}</span><span class="bank-fact-val"(?: title="[^"]*")?>([^<]*)</span></span>`))?.[1] ?? null;
+// The quiet line under the summary: what the sum is made of and what is not gear.
+const noteOf = (markup) => markup.match(/<div class="bank-summary-note">([^<]*)<\/div>/)?.[1] ?? null;
 
 describe('bank view', () => {
   it('is the view the contract describes', () => {
     expect(bank.id).toBe('bank');
     expect(bank.title).toBe('Bank');
     expect(bank.render).toBeTypeOf('function');
-    expect(bank.actions).toEqual({});
+    expect(Object.keys(bank.actions)).toEqual(['bank-sort']);
     expect(Object.keys(bank.inputs)).toEqual(['filter']);
   });
 
@@ -48,18 +48,21 @@ describe('bank view', () => {
 });
 
 describe('render', () => {
-  it('shows GP, the value and the item counts', () => {
+  it('sums the bank up in one line: GP, the value and the gear items, and under it what the sum is made of', () => {
     const markup = render(bankView({ unpricedCount: 0 }));
 
-    expect(stat(markup, 'GP')).toEqual(['12.4M', 'coins and platinum tokens']);
-    expect(stat(markup, TOTAL)).toEqual(['1.25B', 'GP plus gear at wiki prices']);
-    expect(stat(markup, 'Gear items')).toEqual(['4', '412 items are not gear']);
-    expect(markup).toContain('title="12,400,000 gp"');
+    expect(stat(markup, 'GP')).toBe('12.4M');
+    expect(stat(markup, TOTAL)).toBe('1.25B');
+    expect(stat(markup, 'Gear items')).toBe('4');
+    expect(noteOf(markup)).toBe('GP plus gear at wiki prices · 412 items are not gear');
+    expect(markup).toContain('title="12,400,000 gp in coins and platinum tokens"');
     expect(markup).toContain('title="1,250,000,000 gp"');
+    // No stat boxes: one line of facts that cannot be clicked does not look as if it could.
+    expect(markup).not.toContain('stat-box');
   });
 
   it('says how many items the sum leaves out because they have no price', () => {
-    const note = (unpricedCount) => stat(render(bankView({ unpricedCount })), unpricedCount > 0 ? PARTIAL : TOTAL)[1];
+    const note = (unpricedCount) => noteOf(render(bankView({ unpricedCount }))).split(' · ')[0];
 
     expect(note(0)).toBe('GP plus gear at wiki prices');
     expect(note(1)).toBe('GP plus gear at wiki prices. 1 item without a price not included');
@@ -77,13 +80,13 @@ describe('render', () => {
         { section: 'equipment', source: 'exporter', at: NOW },
       ],
     };
-    const headings = (markup) => [count(markup, `<div class="stat-label">${TOTAL}</div>`), count(markup, `<div class="stat-label">${PARTIAL}</div>`)];
+    const headings = (markup) => [count(markup, `<span class="bank-fact-label">${TOTAL}</span>`), count(markup, `<span class="bank-fact-label">${PARTIAL}</span>`)];
 
     it('is "Total value" when every container is known and every item has a price', () => {
       const markup = render(bankView({ unpricedCount: 0 }));
 
       expect(headings(markup)).toEqual([1, 0]);
-      expect(stat(markup, TOTAL)[0]).toBe('1.25B');
+      expect(stat(markup, TOTAL)).toBe('1.25B');
     });
 
     it.each([
@@ -95,7 +98,8 @@ describe('render', () => {
       const markup = render(bankView(overrides));
 
       expect(headings(markup)).toEqual([0, 1]);
-      expect(stat(markup, PARTIAL)).toEqual(['1.25B', note]);
+      expect(stat(markup, PARTIAL)).toBe('1.25B');
+      expect(noteOf(markup).split(' · ')[0]).toBe(note);
       if (notice !== null) expect(markup).toContain(`<div class="note-box">${notice}</div>`);
     });
 
@@ -110,33 +114,27 @@ describe('render', () => {
   });
 
   it('says "1 item is not gear" for one', () => {
-    expect(stat(render(bankView({ notGearCount: 1 })), 'Gear items')[1]).toBe('1 item is not gear');
-    expect(stat(render(bankView({ notGearCount: 0 })), 'Gear items')[1]).toBe('0 items are not gear');
+    expect(noteOf(render(bankView({ notGearCount: 1 }))).split(' · ')[1]).toBe('1 item is not gear');
+    expect(noteOf(render(bankView({ notGearCount: 0 }))).split(' · ')[1]).toBe('0 items are not gear');
   });
 
-  it('shows a chip with source and age for each container that is known', () => {
-    const markup = render(bankView());
-
-    expect(markup).toContain(
-      '<div class="chip-row"><span class="chip"><span class="chip-label">Bank</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">3 h ago</span></span>' +
-        '<span class="chip"><span class="chip-label">Inventory</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">2 min ago</span></span>' +
-        '<span class="chip"><span class="chip-label">Worn gear</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">2 min ago</span></span></div>',
+  it('shows a chip with source and age only for a container whose data is older than a day', () => {
+    // Three hours and two minutes: the Sources panel of the top bar says so, the view does not.
+    expect(render(bankView())).not.toContain('class="chip');
+    // Two days later every container says how old it is.
+    expect(render(bankView(), { now: NOW + 2 * 24 * HOUR })).toContain(
+      '<div class="chip-row"><span class="chip chip-old"><span class="chip-label">Bank</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">2 d ago</span></span>' +
+        '<span class="chip chip-old"><span class="chip-label">Inventory</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">2 d ago</span></span>' +
+        '<span class="chip chip-old"><span class="chip-label">Worn gear</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">2 d ago</span></span></div>',
     );
   });
 
-  it('shows the freshness chip of the storage section, labelled "Storage"', () => {
+  it('a storage section that is not old changes nothing on the page', () => {
     const view = bankView();
     view.sources.push({ section: 'storage', source: 'exporter', at: NOW - 5 * HOUR });
 
-    const markup = render(view);
-
-    // After the three containers: where the stored items came from and how old they are.
-    expect(markup).toContain(
-      '<span class="chip-label">Worn gear</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">2 min ago</span></span>' +
-        '<span class="chip"><span class="chip-label">Storage</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">5 h ago</span></span></div>',
-    );
     // Storage is no fourth container to wait for: nothing else on the page changes.
-    expect(markup.replace(/<span class="chip"><span class="chip-label">Storage<\/span>.*?<\/span><\/span>/, '')).toBe(render(bankView()));
+    expect(render(view)).toBe(render(bankView()));
   });
 
   it('marks storage that was last read more than a day ago as old', () => {
@@ -196,11 +194,13 @@ describe('render', () => {
     expect(whip).not.toContain('needs charges or repair');
   });
 
-  it('tags an item with every place it is in', () => {
+  it('tags an item with every place it is in that is not the bank', () => {
     const [scythe, whip, , helm] = cards(render(bankView()));
 
-    expect(scythe).toContain('<span class="tag">Bank</span>');
-    expect(whip).toContain('<span class="tag">Bank</span><span class="tag">Worn</span>');
+    // The bank is where gear is: a tag for it said nothing, and drowned the others.
+    expect(scythe).not.toContain('class="tag"');
+    expect(whip).toContain('<span class="tag">Worn</span>');
+    expect(whip).not.toContain('<span class="tag">Bank</span>');
     expect(helm).toContain('<span class="tag">Inventory</span>');
     expect(cards(render(bankView({ slots: slots({ ring: [family({ locations: ['manual'] })] }) })))[0]).toContain(
       '<span class="tag">Added by hand</span>',
@@ -215,7 +215,8 @@ describe('render', () => {
 
     expect(hat).toContain('<span class="tag">Storage</span>');
     expect(hat).not.toContain('<span class="tag">Bank</span>');
-    expect(whip).toContain('<span class="tag">Bank</span><span class="tag">Storage</span>');
+    expect(whip).toContain('<span class="tag">Storage</span>');
+    expect(whip).not.toContain('<span class="tag">Bank</span>');
   });
 
   it('has a search box that carries the filter typed so far', () => {
@@ -243,7 +244,8 @@ describe('render', () => {
     const markup = render(bankView({ slots: slots(), notGearCount: 30 }));
 
     expect(markup).toContain('<div class="empty-title">No gear found</div>');
-    expect(stat(markup, 'Gear items')).toEqual(['0', '30 items are not gear']);
+    expect(stat(markup, 'Gear items')).toBe('0');
+    expect(noteOf(markup)).toContain('30 items are not gear');
   });
 
   it('carries no inline event handler', () => {
@@ -307,10 +309,9 @@ describe('render when something is unknown', () => {
 
     expect(markup).toContain(`<div class="note-box"><strong>Bank unknown.</strong> ${BANK_UNKNOWN}</div>`);
     expect(markup).not.toContain('Worn and carried items are unknown');
-    expect(markup).toContain('<span class="chip-label">Storage</span>');
     expect(cards(markup)).toHaveLength(1);
-    expect(count(markup, `<div class="stat-label">${PARTIAL}</div>`)).toBe(1);
-    expect(markup).not.toContain(`<div class="stat-label">${TOTAL}</div>`);
+    expect(count(markup, `<span class="bank-fact-label">${PARTIAL}</span>`)).toBe(1);
+    expect(markup).not.toContain(`<span class="bank-fact-label">${TOTAL}</span>`);
   });
 
   it('keeps the notice about worn and carried items when the bank and storage are known', () => {
@@ -333,9 +334,10 @@ describe('render when something is unknown', () => {
 
     expect(markup).toContain('Item data from the OSRS Wiki is not available yet, so gear cannot be listed.');
     expect(markup).not.toContain('No gear found');
-    expect(stat(markup, 'GP')[0]).toBe('12.4M');
-    expect(stat(markup, TOTAL)).toEqual([DASH, 'Item data not available yet']);
-    expect(stat(markup, 'Gear items')).toEqual([DASH, 'How many items are not gear is not known']);
+    expect(stat(markup, 'GP')).toBe('12.4M');
+    expect(stat(markup, TOTAL)).toBe(DASH);
+    expect(stat(markup, 'Gear items')).toBe(DASH);
+    expect(noteOf(markup)).toBe('Item data not available yet · How many items are not gear is not known');
     // One notice is enough: without item data there is nothing to put a price on.
     expect(render({ ...view, pricesAt: null })).not.toContain(NO_PRICES_NOTICE);
     expect(count(render({ ...view, pricesAt: null }), 'class="note-box"')).toBe(1);
@@ -346,16 +348,18 @@ describe('render when something is unknown', () => {
   it('says that prices are missing instead of passing the GP off as the value', () => {
     const markup = render(bankViewWithoutPrices());
 
-    expect(stat(markup, 'GP')).toEqual(['12.4M', 'coins and platinum tokens']);
-    expect(stat(markup, PARTIAL)).toEqual([DASH, 'Prices not available yet']);
-    expect(markup).not.toContain(`<div class="stat-label">${TOTAL}</div>`);
+    expect(stat(markup, 'GP')).toBe('12.4M');
+    expect(stat(markup, PARTIAL)).toBe(DASH);
+    expect(noteOf(markup).split(' · ')[0]).toBe('Prices not available yet');
+    expect(markup).not.toContain(`<span class="bank-fact-label">${TOTAL}</span>`);
     expect(markup).not.toContain('GP plus gear at wiki prices');
     expect(markup).toContain(`<div class="note-box">${NO_PRICES_NOTICE}</div>`);
     expect(markup).not.toContain('Item data from the OSRS Wiki');
     // The gear is still listed, each item without a price.
     expect(cards(markup)).toHaveLength(4);
-    expect(count(markup, '<span class="gs-price gs-price-none">no price</span>')).toBe(4);
-    expect(stat(markup, 'Gear items')).toEqual(['4', '412 items are not gear']);
+    expect(count(markup, '<span class="gs-price gs-price-none" title="No price is known for this item">\u2014</span>')).toBe(4);
+    expect(stat(markup, 'Gear items')).toBe('4');
+    expect(noteOf(markup).split(' · ')[1]).toBe('412 items are not gear');
   });
 
   it('has no notice about prices while they are there', () => {
@@ -366,16 +370,50 @@ describe('render when something is unknown', () => {
   it('shows a dash for GP that is not known, never 0', () => {
     const markup = render(bankView({ gp: null, totalValue: null }));
 
-    expect(stat(markup, 'GP')[0]).toBe(DASH);
-    expect(stat(markup, PARTIAL)[0]).toBe(DASH);
-    expect(markup).not.toMatch(/<div class="stat-val">0<\/div>/);
+    expect(stat(markup, 'GP')).toBe(DASH);
+    expect(stat(markup, PARTIAL)).toBe(DASH);
+    expect(markup).not.toMatch(/<span class="bank-fact-val"[^>]*>0<\/span>/);
   });
 
-  it('says "no price" for an item the wiki has no price for', () => {
+  it('shows a dash for an item the wiki has no price for, with the words under the pointer, never 0', () => {
     const scimitar = cards(render(bankView()))[2];
 
-    expect(scimitar).toContain('<span class="gs-price gs-price-none">no price</span>');
+    expect(scimitar).toContain('<span class="gs-price gs-price-none" title="No price is known for this item">\u2014</span>');
     expect(scimitar).not.toMatch(/gs-price[^>]*>0</);
+  });
+
+  it('says that the price of a stack is the price of one', () => {
+    const [, whip] = cards(render(bankView()));
+
+    expect(whip).toMatch(/<span class="gs-price" title="[\d,]+ gp each">[^<]+ ea<\/span>/);
+    expect(cards(render(bankView()))[0]).not.toContain(' ea<');
+  });
+
+  it('orders the gear by value as it comes, or A to Z, with the switch beside the search', () => {
+    const names = (markup) => [...markup.matchAll(/<div class="gs-item">([^<]*?)(?: <span|<\/div>)/g)].map((match) => match[1]);
+    const view = bankView();
+
+    const byValue = render(view);
+    expect(names(byValue)).toEqual(view.slots.flatMap((slot) => slot.items.map((item) => item.name)));
+    expect(byValue).toContain('<button type="button" class="setup-seg" id="bank-sort-value" data-action="bank-sort" data-sort="value" aria-pressed="true">Value</button>');
+    // The search and the order stand first, on one line.
+    expect(byValue.indexOf('<div class="bank-bar">')).toBeLessThan(byValue.indexOf('<div class="bank-summary">'));
+    const byName = render(view, { sort: 'name' });
+    const weapons = view.slots[0].items.map((item) => item.name).toSorted((a, b) => a.localeCompare(b, 'en'));
+    expect(names(byName).slice(0, weapons.length)).toEqual(weapons);
+    expect(byName).toContain('data-sort="name" aria-pressed="true">A-Z</button>');
+
+    const ctx = fakeContext(vi, { data: view, state: { filter: 'whip' } });
+    bank.actions['bank-sort'](ctx, { sort: 'name' });
+    expect(ctx.state.sort).toBe('name');
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    // The order in effect, and one the view does not have, change nothing.
+    bank.actions['bank-sort'](ctx, { sort: 'name' });
+    bank.actions['bank-sort'](ctx, { sort: 'price' });
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    // A search keeps the order.
+    bank.inputs.filter(ctx, 'a');
+    expect(toString(ctx.patch.mock.calls[0][1])).toBe(toString(bank.render(view, { now: NOW, filter: 'a', sort: 'name' })).match(/<div class="stack" id="bank-slots">([\s\S]*)<\/div>\n    <\/div>$/)[1]);
   });
 
   it('shows an empty box instead of an icon for an item without an image', () => {
@@ -400,8 +438,10 @@ describe('render with hostile data', () => {
     // The one image is the item icon; its file name is URL-encoded, not just escaped.
     expect(count(markup, '<img')).toBe(1);
     expect(markup).toContain('src="https://oldschool.runescape.wiki/images/%22%3E%3Cimg_src%3Dx_onerror%3Dalert(1)%3E"');
-    // Chip label, chip source, slot title, icon alt, item name, best name, location tag.
-    expect(count(markup, HOSTILE_ESCAPED)).toBe(7);
+    // Slot title, icon alt, item name, best name, location tag; the chip of a section is shown
+    // once its data is older than a day, with its label and its source.
+    expect(count(markup, HOSTILE_ESCAPED)).toBe(5);
+    expect(count(render(view, { now: NOW + 2 * 24 * HOUR }), HOSTILE_ESCAPED)).toBe(7);
   });
 });
 

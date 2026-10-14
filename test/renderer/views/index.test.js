@@ -78,6 +78,8 @@ const SAMPLES = {
     bankView({ complete: false, sources: [], slots: slots() }),
     bankView({ totalValue: null, notGearCount: null, unpricedCount: null, slots: slots(), dataAt: null, pricesAt: null }),
     bankViewWithoutPrices(),
+    // A bank older than a day, which says its age (a younger one leaves it to the Sources panel).
+    bankView({ sources: [{ section: 'bank', source: 'exporter', at: NOW - 2 * DAY }] }),
   ],
   // The list is on screen while no boss is open; the states below open Vorkath and Zulrah.
   bosses: [
