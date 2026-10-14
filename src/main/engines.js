@@ -236,6 +236,8 @@ const noTaskFacts = () => ({ tier: null, category: null, wikiPage: null, activit
 // A boss task (amendment 11.4): the boss of the boss table that opens, and one choice per
 // strategy page where the rows that carry the task's name open several. Bosses that share a
 // page are one choice, under the first of them (the three Dagannoth Kings).
+// A task several rows carry is shown under its own name ("Dagannoth Kings", which counts for all
+// three), and where they share one strategy page the wiki link opens that page.
 function bossTaskFacts(resolved, shared) {
   const entries = resolved.bossKeys.map((key) => shared.bosses.get(key)).filter(Boolean);
   const [first] = entries;
@@ -249,13 +251,13 @@ function bossTaskFacts(resolved, shared) {
   return {
     tier: 'boss',
     category: null,
-    wikiPage: first?.wikiPage ?? null,
+    wikiPage: entries.length > 1 && groups.length === 1 && isText(first.strategyPage) ? first.strategyPage : first?.wikiPage ?? null,
     // A boss whose row of the table could not be built is still the boss the task names.
     activityId: bossActivityId(first?.key ?? resolved.bossKeys[0]),
     choices,
     monsters: [],
     key: resolved.taskKey,
-    shownAs: first?.name ?? resolved.taskName,
+    shownAs: resolved.bossKeys.length > 1 ? resolved.taskName : first?.name ?? resolved.taskName,
   };
 }
 

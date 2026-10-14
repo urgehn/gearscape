@@ -183,7 +183,8 @@ describe('onTask through the task model', () => {
   it('bossOnTask: a Venenatis task counts for Spindel and for Venenatis', () => {
     for (const section of [slayer('Venenatis'), slayer('Boss', 'Venenatis'), slayer('Bosses', ' venenatis ')]) {
       expect(on(venenatis(), section)).toEqual({ onTask: true, taskName: 'Venenatis', category: null });
-      expect(on(spindel(), section)).toEqual({ onTask: true, taskName: 'Spindel', category: null });
+      // The task counts for both, and is named as the boss table names it: a Venenatis task.
+      expect(on(spindel(), section)).toEqual({ onTask: true, taskName: 'Venenatis', category: null });
       expect(on(entry('zulrah'), section).onTask).toBe(false);
     }
     // For another boss the task is named as the account holds it.
@@ -193,7 +194,7 @@ describe('onTask through the task model', () => {
     expect(on(spindel(), slayer('Temple spiders'))).toEqual({ onTask: true, taskName: 'Spiders', category: 'Spiders' });
     // One task name stands on three rows.
     for (const key of ['dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme']) {
-      expect(on(entry(key), slayer('Boss', 'Dagannoth Kings')).onTask, key).toBe(true);
+      expect(on(entry(key), slayer('Boss', 'Dagannoth Kings')), key).toEqual({ onTask: true, taskName: 'Dagannoth Kings', category: null });
       expect(on(entry(key), slayer('Dagannoth')).category, key).toBe('Dagannoth');
     }
   });

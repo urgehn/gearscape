@@ -1034,6 +1034,8 @@ For any boss activity, `onTask` is:
 - `false` when a task is known and neither holds, or the account has no task;
 - `'unknown'` when the `slayer` section is missing, when the task is "Boss" without a boss name, and when the task is no boss task while the monster data is missing: it may be a task for this boss.
 
+A task that several rows of the boss table carry is named by its own name wherever the setup speaks of the task ("You are on a Dagannoth Kings task", also for Spindel on a Venenatis task), and the boss's name stays the title of its activity. Where those rows share one strategy page, the task's wiki link opens that page.
+
 The boss name of the section counts only beside the task "Boss" or "Bosses" (§11.2 step 2): a section with the task "Blue Dragons" and the boss name "Vorkath" is a Blue dragons task, for Vorkath as for every other boss.
 
 Category membership is read from the boss's own rows, not from every row of its page, because one page can hold several monsters.

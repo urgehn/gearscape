@@ -1153,6 +1153,10 @@ export function checkChecklist(checklist, ctx, call) // → [string]
 // - A boss task: wikiPage is the wiki page of the boss that opens; the choices are made from the boss
 //   table alone (one per strategy page, labelled '<boss name> (boss): wiki setup', kind 'boss'), also
 //   where the gear tables hold none of the pages; the setup of such a choice then has result null.
+//   Section 11 (m4): a task several rows carry is told to its setups (SetupCall.task.name) under the
+//   task's own name, resolved.taskName ("Dagannoth Kings"), and where those rows share one strategy
+//   page wikiPage is that page ('Dagannoth Kings/Strategies'). bossOnTask() names such a task the same
+//   way (taskName "Dagannoth Kings" for each king, "Venenatis" for Spindel), so ON_TASK says it.
 // - canLag is true for every source but 'exporter', as taskMoment() has it (5.4).
 // - monsters is the entry's own list (shared with the catalogue; read-only).
 // - A task whose entry of the Slayer catalogue cannot be built rejects slayer() and the setup of the
@@ -2739,3 +2743,4 @@ The built stage was reviewed (4 blockers and majors, 10 minors), and the user ru
 
 **Minors.**
 - **m2. "You are on a Abyssal Demons task".** The user's ruling on Q2 keeps the sentence "You are on a {task} task.", so it was not reworded as the finding proposed ("Your Slayer task is {task}."); the catalogue now chooses the article by the name: "an" before a vowel sound, "a" before a u or an e said like "you", none before a name beginning with "The". Both forms of `ON_TASK`.
+- **m4. A Dagannoth Kings task spoke of "a Dagannoth Prime task" and linked Prime's page.** Fixed: a boss task that several rows carry is named by the task's own name in the setup (`SetupCall.task.name` and the `taskName` of `bossOnTask()`, so `ON_TASK` reads "You are on a Dagannoth Kings task"; Spindel's on a Venenatis task likewise), and its wiki link opens the strategy page the rows share. The boss's own name stays the activity's title. That the setup opens on "Ranged (Prime only)" is left open.
