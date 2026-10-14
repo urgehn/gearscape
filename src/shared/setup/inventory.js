@@ -166,6 +166,9 @@ const lineReason = (state) => (state.reminder || state.row.strength === 'require
 // item and everything that may stand in for it, a member of a placeholder's class, or anything
 // at all for what could not be matched to an item. Something found in part is found.
 const NOT_FOUND = ['missing', 'unresolved'];
+// What is said of a group of cells of which the wiki's own item, or a part or another dose of
+// it, was found.
+const OWN_FOUND = ['owned', 'partial', 'otherDose'];
 const notFoundSaid = (said) => NOT_FOUND.includes(said.status) || (said.status === 'placeholder' && !(said.have > 0));
 // Whether nothing of a rune of the pouch was found; a rune that cannot be matched has no count.
 const runeNotFound = (rune) => !(rune.have > 0);
@@ -200,15 +203,21 @@ function countedIds(cell, ctx) {
 //     runePouch: { runes: [{ ref: RefView, qty: int|null, need, have }], pouchFound: 'rune'|'divine'|false|null, reason } | null,
 //     notFound: [{ ref: RefView|null, clsText, raw, need, price: number|null, tradeable: boolean|null, inPouch: boolean }]
 //   }
-//   Cell { raw, ref: RefView|null, cls, clsText, qty, noted, need, have, status, chosen: RefView|null, reason, warning }
+//   Cell { raw, ref: RefView|null, cls, clsText, qty, noted, need, have, status, chosen: RefView|null, reason, warning, held }
 //   status: 'owned' | 'partial' | 'otherDose' | 'substitute' | 'placeholder' | 'missing' | 'unresolved'
+//   held: how much of this cell the synced bank fills (0 to its stack, else 0 or 1); null while
+//     the inventory is not annotated. What is held is handed out once over the inventory: to the
+//     cells of the wiki's own items first, then to the placeholders, then to what stands in, each
+//     in the order of the wiki, so two cells never draw on one item. "From my bank" draws only
+//     the cells it fills (amendment 10.6).
 // Cells that name the same item are one group and share need, have, status and reason. `lines`
 // has one line per group in order of first appearance, then one per found special-attack weapon
 // that no cell names. `have` is null for what could not be matched to an item. With annotated
 // false no cell has a need, a have, a status or a reason, and lines is empty.
 // `notFound` is what "From my bank" draws in place of the cells it leaves empty (amendment
 // 10.6): one entry per group of which nothing was found (a cell `missing` or `unresolved`, a
-// placeholder no member of its class was found for), in order of first appearance, then the
+// placeholder no member of its class was found for, a group of which the bank fills no cell
+// because what was found went to cells before it), in order of first appearance, then the
 // runes of the pouch of which nothing was found. `price` and `tradeable` are those of the item
 // (tradeOf of context.js), null for a placeholder and for what could not be matched; a price
 // that is not known is null, never 0. Empty while the inventory is not annotated: nothing was
@@ -220,7 +229,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   const annotated = why === null;
   const bankMode = mode === 'bank';
 
-  const cellView = (cell, verdict = null) => ({
+  const cellView = (cell, verdict = null, held = null) => ({
     raw: cell.raw,
     ref: cell.ref ? refView(index, cell.ref) : null,
     cls: cell.cls,
@@ -233,6 +242,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     chosen: verdict?.chosen ?? null,
     reason: verdict?.reason ?? null,
     warning: verdict?.warning ?? null,
+    held,
   });
 
   // What the wiki puts in the pouch is a fact of the wiki, and is said whatever is known.
@@ -274,12 +284,22 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   // The held id of a list that is held most, the earlier one of two.
   const heldMost = (ids) => ids.reduce((best, id) => (ownership.qty(id) > ownership.qty(best) ? id : best));
 
+  // What a cell that is drawn from the bank draws on (see `fill` below): the ids of one item,
+  // or, for a member of a class that is two pages used together, the ids of each page.
+  const sourceOf = (ids) => ({ pages: [ids], all: false });
+  // The member of a class that was found (firstFound), as such a source.
+  function memberSource(classId, found) {
+    const member = classIndex.members(classId).find((each) => each.pages[0] === found.page && each.ids[0] === found.id);
+    if (!member) return sourceOf(index.idsOfPage(found.page));
+    return member.all ? { pages: member.pages.map((page) => index.idsOfPage(page)), all: true } : sourceOf(member.ids);
+  }
+
   // The first of the items a {{MinPrice}} lists that is found, in the order they are written.
   function firstListed(names) {
     for (const name of names) {
       const ref = resolveName(index, ctx.groups, name, null);
       const have = ref.kind === 'text' ? 0 : ownership.total(ref.itemIds);
-      if (have > 0) return { name: ref.wikiName, page: ref.wikiName, id: ref.displayId, have };
+      if (have > 0) return { name: ref.wikiName, page: ref.wikiName, id: ref.displayId, have, source: sourceOf(ref.itemIds) };
     }
     return null;
   }
@@ -289,7 +309,8 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     if (clsText === null) return unresolved(cell);
     const found = cell.cls === null ? firstListed(cell.clsNames) : classIndex.firstFound(cell.cls, ownership);
     if (!found) return said('placeholder', 0, reason('INV_PLACEHOLDER_NONE', { clsText }));
-    return said('placeholder', found.have, reason('INV_PLACEHOLDER', { clsText, chosen: found.name }), { chosen: memberView(found) });
+    const source = found.source ?? memberSource(cell.cls, found);
+    return said('placeholder', found.have, reason('INV_PLACEHOLDER', { clsText, chosen: found.name }), { chosen: memberView(found), source });
   }
 
   // What may stand in for a consumable of which nothing is held: another member of its class;
@@ -300,17 +321,19 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     const cls = [ref.displayId, ...ref.itemIds].map((id) => classIndex.classOf(id)).find((found) => found !== null) ?? null;
     if (cls !== null) {
       const own = classIndex.firstFound(cls, ownership);
-      if (own) return { ...own, clsText: classIndex.noun(cls), warn: null };
+      if (own) return { ...own, clsText: classIndex.noun(cls), warn: null, source: memberSource(cls, own) };
       for (const fallback of classIndex.fallbacks(cls)) {
         const other = classIndex.firstFound(fallback.to, ownership, fallback.onlyIds);
-        if (other) return { ...other, clsText: classIndex.noun(fallback.to), warn: fallback.warn };
+        if (other) return { ...other, clsText: classIndex.noun(fallback.to), warn: fallback.warn, source: memberSource(fallback.to, other) };
       }
     }
     const plain = classIndex.unblighted(pageOf(ref, index) ?? ref.wikiName);
     if (plain === null || heldOf(plain) === 0) return null;
     // The sentence names the class the item is the best of: without a class there is none.
     const plainClass = classIndex.classOf(index.displayId(plain));
-    return plainClass === null ? null : { name: plain, page: plain, id: index.displayId(plain), have: heldOf(plain), clsText: classIndex.noun(plainClass), warn: null };
+    return plainClass === null ? null : {
+      name: plain, page: plain, id: index.displayId(plain), have: heldOf(plain), clsText: classIndex.noun(plainClass), warn: null, source: sourceOf(index.idsOfPage(plain)),
+    };
   }
 
   const onSpecialList = (ref) => altsOf(call?.variant?.gear?.slots?.special).some((alt) => alt.ref.itemIds.some((id) => ref.itemIds.includes(id)));
@@ -328,7 +351,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
       if (family >= need) return said('owned', family, reason('INV_SWITCH'));
       if (family > 0) return said('partial', family, reason('INV_PARTIAL', { have: family, need }));
       const [stand] = bankMode && onSpecialList(ref) ? special : [];
-      if (stand) return said('substitute', 0, reason('INV_SWITCH'), { chosen: { ...stand.ref } });
+      if (stand) return said('substitute', 0, reason('INV_SWITCH'), { chosen: { ...stand.ref }, source: sourceOf(Number.isInteger(stand.ownedId) ? [stand.ownedId] : []) });
       return said('missing', 0, reason('INV_SWITCH_MISSING', { item: name }));
     }
 
@@ -357,7 +380,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     if (stand && isText(stand.clsText)) {
       const swapped = reason('INV_SUB_CLASS', { wikiItem: name, chosen: stand.name, clsText: stand.clsText });
       const warning = stand.warn === null ? null : reason(stand.warn, { chosen: stand.name });
-      return said('substitute', 0, swapped, { chosen: memberView(stand), warning });
+      return said('substitute', 0, swapped, { chosen: memberView(stand), warning, source: stand.source });
     }
     return said('missing', 0, reason('INV_MISSING', { item: name, price: midPrice(ctx.prices?.[namedId(ref)]) }));
   }
@@ -375,8 +398,52 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     // A stack needs its amount, any other cell one.
     groups.get(key).need += cell.qty ?? 1;
   }
-  for (const group of groups.values()) group.verdict = { need: group.need, ...judge(group.cell, group.need) };
-  const annotate = (cell) => (cell === null ? null : cellView(cell, groups.get(groupKey(cell)).verdict));
+  for (const group of groups.values()) {
+    group.verdict = { need: group.need, ...judge(group.cell, group.need) };
+    // The wiki's own item draws on every version of it (for a pouch also the other pouch).
+    if (OWN_FOUND.includes(group.verdict.status)) group.verdict.source = sourceOf(countedIds(group.cell, ctx));
+  }
+
+  // What the synced bank fills of each cell: what is held is handed out once over the whole
+  // inventory, first to the cells of the wiki's own items, then to the placeholders, then to
+  // what stands in, each in the order of the wiki (the 28, then past them). A cell takes from
+  // the ids of what it is drawn as, as much as it holds (its stack, else one); a member of a
+  // class that is two pages used together takes as many of each.
+  const left = new Map();
+  const leftOf = (id) => (left.has(id) ? left.get(id) : ownership.qty(id));
+  const leftIn = (ids) => [...new Set(ids)].reduce((sum, id) => sum + leftOf(id), 0);
+  function takeFrom(ids, amount) {
+    let got = 0;
+    for (const id of new Set(ids)) {
+      const n = Math.min(leftOf(id), amount - got);
+      if (n > 0) {
+        left.set(id, leftOf(id) - n);
+        got += n;
+      }
+      if (got >= amount) break;
+    }
+  }
+  function fill(source, amount) {
+    if (!isObject(source)) return 0;
+    const n = Math.min(amount, ...(source.all ? source.pages.map(leftIn) : [leftIn(source.pages.flat())]));
+    if (!(n > 0)) return 0;
+    for (const ids of source.all ? source.pages : [source.pages.flat()]) takeFrom(ids, n);
+    return n;
+  }
+  const passOf = (verdict) => (OWN_FOUND.includes(verdict.status) ? 0 : verdict.status === 'placeholder' ? 1 : verdict.status === 'substitute' ? 2 : null);
+  const placed = [...grid.cells.map((cell, i) => ['cells', i, cell]), ...grid.overflow.map((cell, i) => ['overflow', i, cell])].filter(([, , cell]) => cell !== null);
+  const filled = { cells: new Map(), overflow: new Map() };
+  for (const pass of [0, 1, 2]) {
+    for (const [where, i, cell] of placed) {
+      const { verdict } = groups.get(groupKey(cell));
+      if (passOf(verdict) === pass) filled[where].set(i, fill(verdict.source, cell.qty ?? 1));
+    }
+  }
+  for (const [where, i, cell] of placed) {
+    const group = groups.get(groupKey(cell));
+    group.filled = (group.filled ?? 0) + (filled[where].get(i) ?? 0);
+  }
+  const annotate = (where) => (cell, i) => (cell === null ? null : cellView(cell, groups.get(groupKey(cell)).verdict, filled[where].get(i) ?? 0));
 
   const lines = [...groups.values()].map(({ cell, verdict }) => {
     const shown = cellView(cell, verdict);
@@ -391,8 +458,10 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
 
   // What was not found, with what it costs: the groups of cells, then the runes of the pouch.
   const costOf = (ref) => (ref ? tradeOf(ctx, ref) : { price: null, tradeable: null });
+  // A group of which the bank fills no cell is not found either: what was found of it, or what
+  // would stand in, went to cells the wiki lists before it.
   const notFound = [
-    ...[...groups.values()].filter(({ verdict }) => notFoundSaid(verdict)).map(({ cell, need }) => ({
+    ...[...groups.values()].filter(({ verdict, filled: some }) => notFoundSaid(verdict) || !(some > 0)).map(({ cell, need }) => ({
       ref: cell.ref ? refView(index, cell.ref) : null,
       clsText: cell.kind === 'class' ? placeholderText(cell, classIndex) : null,
       raw: cell.raw,
@@ -405,7 +474,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
       : [])),
   ];
 
-  return result(grid.cells.map(annotate), grid.overflow.map(annotate), lines, notFound);
+  return result(grid.cells.map(annotate('cells')), grid.overflow.map(annotate('overflow')), lines, notFound);
 }
 
 // ctx, call: the pair of context.js. → [Reason]: one SUPPLY_MISSING for each supply the boss
@@ -708,6 +777,8 @@ export function checkInventory(result, grid, ctx, call, mode) {
     ...grid.cells.map((cell, i) => [`slot ${i + 1}`, cell, shownCells[i] ?? null]),
     ...grid.overflow.map((cell, i) => [`overflow ${i + 1}`, cell, listOf(result.overflow)[i] ?? null]),
   ];
+  // What the cells hold of each item they are drawn as, against what the bank holds of it.
+  const drawn = new Map();
   for (const [where, cell, shown] of placed) {
     if ((cell === null) !== (shown === null) || (cell !== null && shown.raw !== cell.raw)) {
       fault(where, "the cell is not the wiki's");
@@ -718,9 +789,23 @@ export function checkInventory(result, grid, ctx, call, mode) {
       if (shown.status === null) fault(where, 'no status in an annotated inventory');
       if (shown.status === 'substitute' && mode === 'recommended') fault(where, 'a substitute in Recommended mode');
       tooMany(where, shown.have, countedIds(cell, ctx));
+      const holds = cell.qty ?? 1;
+      if (!Number.isInteger(shown.held) || shown.held < 0) fault(where, `held is ${shown.held}, which is no count`);
+      else if (shown.held > holds) fault(where, `held is ${shown.held}, and the cell holds ${holds}`);
+      else if (shown.held > 0 && notFoundSaid(shown)) fault(where, `held is ${shown.held}, and nothing of it was found`);
+      else if (shown.held > 0) {
+        // What a cell is drawn as: the item that stands in or that a placeholder names, else its own.
+        const drawnAs = shown.status === 'substitute' || shown.status === 'placeholder' ? shown.chosen : shown.ref;
+        const name = drawnAs?.wikiName ?? '';
+        // Every version of the item it is drawn as (a special-attack weapon is named by its version).
+        const page = (Number.isInteger(drawnAs?.id) ? ctx.index.row(drawnAs.id)?.page : null) ?? name;
+        const ids = drawnAs === shown.ref ? countedIds(cell, ctx) : [...ctx.index.idsOfPage(page), ...(Number.isInteger(drawnAs?.id) ? [drawnAs.id] : [])];
+        const sum = drawn.get(lower(name)) ?? { name, held: 0, ids: [] };
+        drawn.set(lower(name), { name, held: sum.held + shown.held, ids: [...sum.ids, ...ids] });
+      }
     } else {
       if (shown.status !== null) fault(where, 'a status in an inventory that is not annotated');
-      if (shown.need !== null || shown.have !== null) fault(where, 'a count in an inventory that is not annotated');
+      if (shown.need !== null || shown.have !== null || shown.held !== null) fault(where, 'a count in an inventory that is not annotated');
       if (shown.reason !== null || shown.warning !== null || shown.chosen !== null) fault(where, 'a reason in an inventory that is not annotated');
     }
   }
@@ -734,6 +819,11 @@ export function checkInventory(result, grid, ctx, call, mode) {
       fault('rune pouch', 'an answer in an inventory that is not annotated');
     }
     return problems;
+  }
+
+  for (const { name, held, ids } of drawn.values()) {
+    const total = ownership.total(ids);
+    if (held > total) fault('held', `${held} of ${name} are drawn, and ${total} ${total === 1 ? 'is' : 'are'} held`);
   }
 
   // A line is about the cells that carry its name, or about a special-attack weapon of the table.
@@ -750,14 +840,20 @@ export function checkInventory(result, grid, ctx, call, mode) {
     tooMany('rune pouch', rune.have, grid.runePouch?.runes[i]?.ref.itemIds ?? []);
   }
 
-  // What was not found is listed once, by the cells and the runes that say so; nothing of which
-  // something was found is listed; and a price is a price or nothing, never 0.
+  // What was not found is listed once, by the cells and the runes that say so (an item of which
+  // the bank fills no cell among them); nothing of which something was found is listed; and a
+  // price is a price or nothing, never 0.
   const nameOf = (entry) => entry?.ref?.wikiName ?? entry?.clsText ?? entry?.raw ?? '';
   const keyOf = (inPouch, name) => `${inPouch ? 'pouch' : 'grid'}:${lower(name)}`;
   const expected = new Map();
   const found = new Set();
   const sort = (inPouch, name, missing) => (missing ? expected.set(keyOf(inPouch, name), name) : found.add(keyOf(inPouch, name)));
-  for (const cell of [...shownCells, ...listOf(result.overflow)].filter(isObject)) sort(false, nameOf(cell), notFoundSaid(cell));
+  const gridCells = [...shownCells, ...listOf(result.overflow)].filter(isObject);
+  const filledOf = (cell) => !notFoundSaid(cell) && cell.held !== 0;
+  for (const cell of gridCells) {
+    const name = nameOf(cell);
+    sort(false, name, !gridCells.some((other) => lower(nameOf(other)) === lower(name) && filledOf(other)));
+  }
   for (const rune of listOf(pouch?.runes)) sort(true, nameOf(rune), runeNotFound(rune));
   const listed = new Set();
   for (const entry of listOf(result.notFound)) {

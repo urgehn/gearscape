@@ -1,8 +1,9 @@
 // Found only: a wiki inventory as "From my bank" draws it (amendment 10.6). The position of the
 // mode switch that shows what the synced bank holds draws nothing it did not find: a cell of the
-// wiki's grid is drawn where its item, another dose of it, a part of what is needed, a substitute
-// or a member of a placeholder's class was found, and is an empty slot otherwise, with no mark;
-// the rune pouch holds the runes of which something was found. Under the grid one quiet folded
+// wiki's grid is drawn where the bank fills it with its item, another dose of it, a part of what
+// is needed, a substitute or a member of a placeholder's class (`held`: what is held is counted
+// once, so 6 Prayer potions fill 6 of the 9 cells the wiki packs), and is an empty slot
+// otherwise, with no mark; the rune pouch holds the runes of which something was found. Under the grid one quiet folded
 // line says how many items of the wiki's inventory were not found and opens the list of them,
 // each with its price. "Recommended (wiki)" draws every cell the wiki wrote, with its marks.
 //
@@ -25,13 +26,16 @@ const NO_ICON = html`<span class="item-icon item-icon-none"></span>`;
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isFound = (entry) => isRecord(entry) && (FOUND.includes(entry.status) || (entry.status === 'placeholder' && entry.have > 0));
+// Whether a cell is drawn: something was found for it, and the bank fills this cell.
+const isFilled = (cell) => isFound(cell) && cell.held !== 0;
+const nameOf = (entry) => String(entry?.ref?.wikiName ?? entry?.clsText ?? entry?.raw ?? '').toLowerCase();
 const isFoundRune = (rune) => Number.isFinite(rune?.have) && rune.have > 0;
 // Whether two wiki names are the same item: cells that name the same item are one line.
 const sameItem = (a, b) => isRecord(a) && isRecord(b) && String(a.wikiName).toLowerCase() === String(b.wikiName).toLowerCase();
 
-// inventory: an InventoryResult. → the inventory as "From my bank" draws it: the cells of which
-// nothing was found are empty slots (null), in their places; what the wiki lists past the 28 and
-// the lines under the grid keep what was found; the line of a substitute is named by the item
+// inventory: an InventoryResult. → the inventory as "From my bank" draws it: the cells the bank
+// does not fill are empty slots (null), in their places; what the wiki lists past the 28 keeps
+// the cells the bank fills, and the lines under the grid the items of which it fills a cell; the line of a substitute is named by the item
 // that stands in, and a substitute counts nothing (its count is that of the wiki's item, 0); the
 // pouch keeps its runes of which something was found, says nothing of a pouch that was not
 // found, and leaves out the sentence that names every rune the wiki puts in it; a pouch of which
@@ -47,11 +51,13 @@ export function foundOnly(inventory) {
   const chosenFor = (line) => cells.find((cell) => cell?.status === 'substitute' && isRecord(cell.chosen) && sameItem(cell.ref, line.ref))?.chosen ?? null;
   const shownCell = (cell) => (cell.status === 'substitute' ? { ...cell, have: null, need: null } : cell);
   const shownLine = (line) => (line.status === 'substitute' ? { ...line, ref: chosenFor(line) ?? line.ref, have: null, need: null } : line);
+  // An item of which the bank fills no cell is among what was not found, and has no line.
+  const notFound = new Set(listOf(inventory.notFound).filter((entry) => isRecord(entry) && entry.inPouch !== true).map(nameOf));
   return {
     ...inventory,
-    cells: listOf(inventory.cells).map((cell) => (isFound(cell) ? shownCell(cell) : null)),
-    overflow: listOf(inventory.overflow).filter(isFound).map(shownCell),
-    lines: listOf(inventory.lines).filter(isFound).map(shownLine),
+    cells: listOf(inventory.cells).map((cell) => (isFilled(cell) ? shownCell(cell) : null)),
+    overflow: listOf(inventory.overflow).filter(isFilled).map(shownCell),
+    lines: listOf(inventory.lines).filter((line) => isFound(line) && !notFound.has(nameOf(line))).map(shownLine),
     runePouch: runes.length === 0 ? null : { ...pouch, runes, pouchFound: pouch.pouchFound === false ? null : pouch.pouchFound, reason: null },
   };
 }

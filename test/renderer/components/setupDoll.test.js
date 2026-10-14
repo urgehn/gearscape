@@ -684,6 +684,8 @@ describe('"From my bank" draws only what the synced bank holds', () => {
   const slotsOfPack = (pack) => pack.split('<div class="inv-slot').slice(1);
   const packsIn = (markup) => markup.split('<div class="inv-pack ').slice(1);
   const foundStatus = (cell) => ['owned', 'partial', 'otherDose', 'substitute'].includes(cell?.status) || (cell?.status === 'placeholder' && cell.have > 0);
+  // Whether the synced bank fills a cell (`held`, shared/setup/inventory.js).
+  const filledCell = (cell) => foundStatus(cell) && cell.held > 0;
   // The bank setups of the fixtures, of a boss and of a Slayer task: own inventories, none of
   // their own with the page's below, wiki examples, substitutes and gear switches not found.
   const views = () => [
@@ -708,7 +710,7 @@ describe('"From my bank" draws only what the synced bank holds', () => {
     expect(inventory.cells.filter((cell) => cell?.status === 'substitute')).toHaveLength(4);
     expect(slots).toHaveLength(28);
     inventory.cells.forEach((cell, i) => {
-      if (foundStatus(cell)) expect(slots[i], `slot ${i + 1}`).not.toMatch(/^ inv-slot-empty/);
+      if (filledCell(cell)) expect(slots[i], `slot ${i + 1}`).not.toMatch(/^ inv-slot-empty/);
       else expect(slots[i], `slot ${i + 1}`).toMatch(/^ inv-slot-empty"><\/div>/);
     });
     // A substitute is drawn by the item that stands in, as the wiki's cell would be.
@@ -840,7 +842,7 @@ describe('"From my bank" draws only what the synced bank holds', () => {
       const packs = packsIn(extras);
       view.extras.forEach((extra, i) => {
         const drawnCells = slotsOfPack(packs[i]).filter((slot) => !slot.startsWith(' inv-slot-empty')).length;
-        expect(drawnCells, `${name} ${i}`).toBe(extra.cells.filter(foundStatus).length);
+        expect(drawnCells, `${name} ${i}`).toBe(extra.cells.filter(filledCell).length);
       });
     }
     // Cave horrors has one example loadout, which is not drawn; Zulrah none, so no line.
@@ -857,6 +859,32 @@ describe('"From my bank" draws only what the synced bank holds', () => {
 
     expect(pack).not.toContain('inv-pack');
     expect(pack).toContain('data-fold="notFound"');
+  });
+
+  // The user's report of 2026-10-14, after the first fix: a bank of 6 Prayer potions showed the 9
+  // cells the wiki packs. A cell the bank does not fill is an empty slot, also of an item found.
+  it('draws no more cells of an item than the synced bank fills', () => {
+    const view = setupView('bank');
+    const [inventory] = view.result.inventories;
+    // The first item the bank fills two cells of: as if it held one, its second cell is empty.
+    const first = inventory.cells.findIndex((cell, i) => filledCell(cell) && inventory.cells.some((other, j) => j > i && filledCell(other) && other.raw === cell.raw));
+    const second = inventory.cells.findIndex((cell, j) => j > first && filledCell(cell) && cell.raw === inventory.cells[first].raw);
+    expect([first, second].every((i) => i >= 0)).toBe(true);
+    const before = slotsOfPack(elementOf(draw(view), '<div class="doll-col doll-pack">'));
+    inventory.cells[second] = { ...inventory.cells[second], held: 0 };
+    const after = slotsOfPack(elementOf(draw(view), '<div class="doll-col doll-pack">'));
+
+    expect(before[second]).not.toMatch(/^ inv-slot-empty/);
+    expect(after[second]).toMatch(/^ inv-slot-empty"><\/div>/);
+    expect(after[first]).toBe(before[first]);
+    // Every inventory of the fixtures draws exactly the cells the bank fills.
+    for (const [name, each] of views()) {
+      const own = each.result.inventories.length > 0;
+      const drawn = packsIn(elementOf(draw(each), '<div class="doll-col doll-pack">') ?? '');
+      if (!own || drawn.length === 0) continue;
+      const tab = each.result.inventories[0];
+      expect(slotsOfPack(drawn[0]).filter((slot) => !slot.startsWith(' inv-slot-empty')).length, name).toBe(tab.cells.filter(filledCell).length);
+    }
   });
 
   it('the key names no mark of what was not found', () => {

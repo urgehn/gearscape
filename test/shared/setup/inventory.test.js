@@ -249,6 +249,8 @@ describe('inventory', () => {
         chosen: null,
         reason: found,
         warning: null,
+        // Each cell holds one of the 200.
+        held: 1,
       });
     }
     expect(result.lines).toEqual([{ ref: itemView('Shark', SHARK), clsText: null, need: 3, have: 200, status: 'owned', reason: found }]);
@@ -326,6 +328,7 @@ describe('inventory', () => {
       chosen: itemView('Shark', SHARK),
       reason: reason('INV_PLACEHOLDER', { clsText: 'any good food', chosen: 'Shark' }),
       warning: null,
+      held: 1,
     });
     expect(result.cells[1]).toEqual(food);
     // The bank holds 40 Prayer potion(4) as well: Super restore (10) is the first of its class.
@@ -725,6 +728,8 @@ describe('inventory', () => {
       chosen: null,
       reason: reason('INV_UNRESOLVED', { raw: 'Dwarven rock cake (cool)' }),
       warning: null,
+      // Nothing of it fills the cell.
+      held: 0,
     });
     expect(template).toMatchObject({ raw: '{{Skill clickpic|Prayer}}', ref: null, need: 1, have: null, status: 'unresolved', reason: reason('INV_UNRESOLVED', { raw: '{{Skill clickpic|Prayer}}' }) });
     expect(result.lines.map((line) => [line.ref?.wikiName ?? null, line.need, line.have, line.status])).toEqual([
@@ -964,6 +969,58 @@ describe('what the bank was not found to hold (amendment 10.6)', () => {
   });
 });
 
+// The user's report of 2026-10-14, again after the first fix: "From my bank" drew every cell of an
+// item of which something was found, so a bank of 6 Prayer potions showed the 9 the wiki packs
+// for Sol Heredit. `held` says how much of each cell the synced bank fills, and what is held is
+// counted once over the whole inventory (amendment 10.6).
+describe('what the synced bank fills of each cell (amendment 10.6)', () => {
+  const heldOf = (result, n) => result.cells.slice(0, n).map((cell) => [cell.status, cell.held]);
+
+  it('a group found in part fills as many of its cells as the bank holds, in the order of the wiki', () => {
+    // Two sharks for four Shark cells: the first two are filled.
+    expect(heldOf(annotate(activityWith('{{Inventory|Shark|Shark|Shark|Shark}}'), holding([[SHARK, 2]])), 4))
+      .toEqual([['partial', 1], ['partial', 1], ['partial', 0], ['partial', 0]]);
+    // A stack is filled as far as the bank holds it: 600 of 1,000.
+    expect(cellOf('Death rune\\1000', holding([[DEATH_RUNE, 600]]))).toMatchObject({ status: 'partial', held: 600 });
+    // Held in full, every cell is filled; another dose fills as the wiki's dose does.
+    expect(heldOf(annotate(activityWith('{{Inventory|Shark|Shark}}'), ofBank('mid')), 2)).toEqual([['owned', 1], ['owned', 1]]);
+    expect(heldOf(annotate(activityWith('{{Inventory|Prayer potion(4)|Prayer potion(4)|Prayer potion(4)}}'), holding([[PRAYER_POTION_3, 2]])), 3))
+      .toEqual([['partial', 1], ['partial', 1], ['partial', 0]]);
+  });
+
+  it('what is held is counted once: the wiki\'s own cells of an item first, then a placeholder, then what stands in', () => {
+    // Two sharks: the Shark cell (the fourth) takes one first; the manta rays share the other.
+    expect(heldOf(annotate(activityWith('{{Inventory|Manta ray|Manta ray|Manta ray|Shark}}'), holding([[SHARK, 2]])), 4))
+      .toEqual([['substitute', 1], ['substitute', 0], ['substitute', 0], ['owned', 1]]);
+    // Three sharks stand in for two manta rays and two anglerfish: three cells are filled.
+    expect(heldOf(annotate(activityWith('{{Inventory|Manta ray|Manta ray|Anglerfish|Anglerfish}}'), holding([[SHARK, 3]])), 4))
+      .toEqual([['substitute', 1], ['substitute', 1], ['substitute', 1], ['substitute', 0]]);
+    // A placeholder takes from the member it names (the Shark, of three), after the Shark cell.
+    expect(heldOf(annotate(activityWith('{{Inventory|{{Cheap food}}|{{Cheap food}}|{{Cheap food}}|Shark}}'), holding([[SHARK, 3]])), 4))
+      .toEqual([['placeholder', 1], ['placeholder', 1], ['placeholder', 0], ['owned', 1]]);
+    // One Divine rune pouch fills one of a Rune pouch cell and a Divine rune pouch cell.
+    expect(heldOf(annotate(activityWith('{{Inventory|Rune pouch|Divine rune pouch}}'), holding([[DIVINE_RUNE_POUCH, 1]])), 2))
+      .toEqual([['owned', 1], ['owned', 0]]);
+  });
+
+  it('a group the bank fills no cell of is listed among what was not found', () => {
+    // The two sharks fill the two Shark cells, and none is left to stand in for the Manta ray.
+    const result = annotate(activityWith('{{Inventory|Shark|Shark|Manta ray}}'), holding([[SHARK, 2]]));
+    expect(heldOf(result, 3)).toEqual([['owned', 1], ['owned', 1], ['substitute', 0]]);
+    expect(result.notFound).toEqual([
+      { ref: itemView('Manta ray', MANTA_RAY), clsText: null, raw: 'Manta ray', need: 1, price: midPrice(prices()[MANTA_RAY]), tradeable: true, inPouch: false },
+    ]);
+    // A group with one cell filled is found, and is not listed.
+    expect(annotate(activityWith('{{Inventory|Shark|Shark|Manta ray|Manta ray}}'), holding([[SHARK, 3]])).notFound).toEqual([]);
+  });
+
+  it('nothing is filled where nothing was looked for, and a cell of which nothing was found holds nothing', () => {
+    const written = '{{Inventory|Shark|Cooked karambwan|Dwarven rock cake (cool)}}';
+    expect(annotate(activityWith(written), accountWith({})).cells.slice(0, 3).map((cell) => cell.held)).toEqual([null, null, null]);
+    expect(heldOf(annotate(activityWith(written), holding([[SHARK, 5]])), 3)).toEqual([['owned', 1], ['missing', 0], ['unresolved', 0]]);
+  });
+});
+
 describe('checkInventory', () => {
   const table = () => activityWith('{{Inventory|Shark|Manta ray|{{Cheap food}}}}', { pouch: '{{Rune pouch|Death rune}}' });
   // → the lines checkInventory has for the inventory after `tamper` changed a copy of it.
@@ -1025,6 +1082,23 @@ describe('checkInventory', () => {
     expect(checked(ofBank('mid'), 'bank', (result) => { result.notFound.unshift(shark); })).toEqual(some(/^not found: Shark is listed, and something of it was found/));
     expect(checked(early, 'bank', (result) => { result.notFound[0].price = 0; })).toEqual(some(/^not found: Shark has the price 0/));
     expect(names(annotate(table(), early))).toEqual(['Shark', 'Manta ray', '{{Cheap food}}', 'Death rune']);
+  });
+
+  it('holds what the bank fills of each cell against the cell and what is held', () => {
+    // One shark: the Shark cell takes it, and neither the Manta ray nor the placeholder has one left.
+    const one = holding([[SHARK, 1]]);
+    expect(checked(one, 'bank')).toEqual([]);
+    expect(checked(one, 'bank', (result) => { result.cells[0].held = 2; })).toEqual(some(/^slot 1: held is 2, and the cell holds 1/));
+    expect(checked(one, 'bank', (result) => { result.cells[1].held = 1; })).toEqual(some(/^held: 2 of Shark are drawn, and 1 is held/));
+    expect(checked(one, 'bank', (result) => { result.cells[0].held = 1.5; })).toEqual(some(/^slot 1: held is 1.5/));
+    // Nothing of a missing item fills its cell.
+    const whip = holding([[ABYSSAL_WHIP]]);
+    expect(checked(whip, 'bank', (result) => { result.cells[0].held = 1; })).toEqual(some(/^slot 1: held is 1, and nothing of it was found/));
+    // A group no cell of which is filled is not found, and must be listed.
+    expect(checked(one, 'bank', (result) => { result.notFound = result.notFound.filter((entry) => entry.raw !== 'Manta ray'); }))
+      .toEqual(some(/^not found: Manta ray was not found and is not listed/));
+    // Nothing is filled in an inventory that is not annotated.
+    expect(checked(accountWith({}), 'bank', (result) => { result.cells[0].held = 0; })).toEqual(some(/^slot 1: a count in an inventory that is not annotated/));
   });
 });
 
