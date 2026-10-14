@@ -130,7 +130,7 @@ describe('conditionIndex', () => {
     expect(conditionIndex().setOf(25865)).toBeNull();
   });
 
-  it('a weapon whose strength hangs on the monster carries its row, which is not validated', () => {
+  it('a weapon whose strength hangs on the monster carries its row, validated on its item pages', () => {
     // Lance, crossbow and wand of the dragon hunter; Arclight and its inactive copy; Emberlight;
     // a Keris and a partisan; a Bone staff; the Barronite mace; the Gadderhammer.
     const attributeOf = (id) => conditionIndex().rowsOf(id).map((row) => [row.id, row.condition.t, row.condition.attr]);
@@ -148,8 +148,8 @@ describe('conditionIndex', () => {
       id: 9,
       rule: 'A dragon hunter weapon only gives its bonus against dragons.',
       condition: { t: 'targetAttribute', attr: 'dragon', source: 'table', sourceUrl: `${WIKI}Dragon_hunter_lance` },
-      effect: null,
-      validated: false,
+      effect: { any: 'Against dragons this gives extra accuracy and damage.' },
+      validated: true,
     }]);
     // None of them is a salve or task headgear, and none a piece of a set.
     for (const id of [22978, 19675, 10581, 28796, 25641, 7668]) {
@@ -161,10 +161,12 @@ describe('conditionIndex', () => {
 
   it('every entry says whether its row is validated, and a row without the word is not', () => {
     // One item of each row: Slayer helmet, Black mask, Salve amulet, Void knight gloves, Crystal
-    // helm, Dharok's helm, Shayzien helm (5); then Craw's bow of row 8 and the weapons of rows 9 to 14.
+    // helm, Dharok's helm, Shayzien helm (5); then Craw's bow of row 8 and the weapons of rows 9 to
+    // 14. Every row of the shipped table is validated.
     const validated = (id, conditions = conditionIndex()) => conditions.rowsOf(id).map((row) => row.validated);
-    for (const id of [11864, 8901, 4081, 8842, 23971, 4716, 13379]) expect(validated(id), String(id)).toEqual([true]);
-    for (const id of [22550, 22978, 19675, 10581, 28796, 25641, 7668]) expect(validated(id), String(id)).toEqual([false]);
+    for (const id of [11864, 8901, 4081, 8842, 23971, 4716, 13379, 22550, 22978, 19675, 10581, 28796, 25641, 7668]) {
+      expect(validated(id), String(id)).toEqual([true]);
+    }
 
     // Only the word `true` validates a row.
     const { rows } = tables().itemConditions;

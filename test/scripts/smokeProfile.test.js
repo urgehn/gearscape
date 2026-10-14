@@ -161,6 +161,19 @@ describe('seed cache', () => {
     expect(without.rows.every((row) => row.attributes === null)).toBe(true);
   });
 
+  it('takes the monster rows that were saved with their attributes over those saved without', async () => {
+    // loadSaved() hands both over once the answer of Q1 is saved (3a plan): the rows of stage 2a
+    // without the field, and those of the bucket request with it.
+    const monsterRows = fx.rawMonsterRows().map(({ attribute, ...row }) => row);
+    const dpsMonsters = [{ name: 'Vorkath', version: 'Post-quest', attributes: ['dragon'] }];
+
+    const values = (await datasetValues({ ...fixtureRaw(), monsterRows, dpsMonsters, monsterRowsWithAttributes: fx.rawMonsterRows() }, { slices: true })).monsters;
+    expect(values).toEqual({ rows: fx.monsterRows(), categories: fx.slayerCategories(), attributesFrom: 'bucket' });
+    // Not saved: the rows without the field, as before.
+    const before = (await datasetValues({ ...fixtureRaw(), monsterRows, dpsMonsters, monsterRowsWithAttributes: null }, { slices: true })).monsters;
+    expect(before.attributesFrom).toBe('dpsCalc');
+  });
+
   it('touches no network', async () => {
     const network = vi.spyOn(globalThis, 'fetch');
 

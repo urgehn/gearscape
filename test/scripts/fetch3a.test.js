@@ -143,10 +143,11 @@ describe('fetch-3a', () => {
     expect(wiki.urls[0]).toContain('redirects=1');
 
     // They are the items of the condition rows that hang on the monster or on the place (rows 9
-    // to 14, then 8, then the Salve amulets of row 3) and the two bosses of task 4.
+    // to 14, then 8, then the Salve amulets of row 3) and the two bosses of task 4. The Purging
+    // staff was asked for with row 10 and left out of it once its page was read (task 3 rule 10).
     const { rows } = readTables().itemConditions;
     const itemsOf = (...ids) => ids.flatMap((id) => rows.find((row) => row.id === id).items);
-    expect(TITLES).toEqual([...itemsOf(9, 10, 11, 12, 13, 14, 8, 3), 'Artio', "Calvar'ion"]);
+    expect(TITLES).toEqual([...itemsOf(9, 10), 'Purging staff', ...itemsOf(11, 12, 13, 14, 8, 3), 'Artio', "Calvar'ion"]);
   });
 
   it('fetch-3a: the second is the monster request of the loader, with the field attribute', async () => {

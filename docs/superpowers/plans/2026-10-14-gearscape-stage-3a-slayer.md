@@ -336,10 +336,13 @@ Only what is new or changed. Everything else is section 5 of the 2a plan as its 
 // validated: false until task 3 holds their pages (Q1). Row 3 (Salve amulet) is validated and has a
 // targetAttribute condition: once item pages are saved the validator asks it for evidence like any such
 // row, which is why the four Salve pages are part of the request of Q1.
+// As built after Q1 (section 11): every row is validated; rows 3 and 8 to 14 quote each item page;
+// rows 8 to 14 carry effect.any; row 10 lost the Purging staff; row 12's rule is "A rat bone weapon can
+// only be used against rats."
 // Rows 9 to 14 are withAliases: false, but row 9: the alias file sends the two ornamented Dragon hunter
 // crossbows (25916, 25918) to the crossbow, and the validator insists on withAliases there.
 //   9  Dragon hunter lance, Dragon hunter crossbow, Dragon hunter wand          targetAttribute dragon
-//   10 Arclight, Emberlight, Darklight, Silverlight, Scorching bow, Purging staff   targetAttribute demon
+//   10 Arclight, Emberlight, Darklight, Silverlight, Scorching bow                  targetAttribute demon
 //   11 Keris, Keris partisan, Keris partisan of breaching, … of corruption, … of the sun, … of amascut   kalphite
 //   12 Bone mace, Bone shortbow, Bone staff                                     targetAttribute rat
 //   13 Barronite mace                                                           targetAttribute golem
@@ -2567,12 +2570,12 @@ What stage 3a deliberately leaves out, so a review does not report it as missing
 
 | Point | Built until then | Raised by |
 | --- | --- | --- |
-| Q1: may the two requests be sent? | No request. Rows 8 to 14 of the condition table `validated: false`, row 3 held against no page, Artio and Calvar'ion without a boss-task name, attribute counts from the calculator (§20.2). After a yes: `node scripts/data/fetch-3a.mjs --saved E:\Koding\gearscape-saved-2a --yes`, then task 3 rule 10. | 3 |
+| Q1: may the two requests be sent? | **Settled** (section 11): approved, sent once, rule 10 done. | 3 |
 | Q2: the wordings of 5.3 (`REQUIRED_NOTE`, `INV_CLASS_FOUND`, `INV_CLASS_NONE`, the forms of `MISSING_REQUIRED`, `SLAYER_TASK_CHANGED` without an amount, `ON_TASK` and `ON_TASK_UNKNOWN` in Recommended) | The wordings of 5.3. | 2, 8, 9, 12 |
 | Q3: open a task on the wiki's own table where it is a choice | The general setup opens; the table is one click away (D34). | 6, 9 |
-| Recommended mode shows the condition line of rows 9 to 14 ("against dragon monsters", with yes or no from the monster data) beside a listed weapon, as it has shown row 8 since stage 2a, although the rows are not validated and §20.2 says no bane sentence ships before that. | Shown, and pinned by a test of `recommended.js`. | 3 |
+| Recommended mode shows the condition line of rows 9 to 14 ("against dragon monsters", with yes or no from the monster data) beside a listed weapon, as it has shown row 8 since stage 2a, although the rows are not validated and §20.2 says no bane sentence ships before that. | **Settled** (section 11): the line of a `targetAttribute` row is shown only once the row is validated. | 3 |
 | Under D12 a bank whose only weapon of the table's class is a bane weapon gets an empty weapon slot with "nothing found in your synced bank would help in this slot" wherever not every monster is known to carry the attribute (a raid): stronger than what is known. | As written. | 3 |
-| Once the item pages are saved: `loadSaved().itemPages` keys a page by the title the wiki answered with and keeps no redirect, while `evidence.page` must be the item's name, so a row whose page redirects would read as "not saved". | Nothing to do until Q1 is answered. | 3 |
+| Once the item pages are saved: `loadSaved().itemPages` keys a page by the title the wiki answered with and keeps no redirect, while `evidence.page` must be the item's name, so a row whose page redirects would read as "not saved". | **Settled** (section 11): a page stands also under every title the wiki normalised or redirected to it. | 3 |
 | The dry run's budget for the longest stretch between two yields (50 ms) is tight on this machine: once 67.6 ms on the early bank (task 2), else 35.8 to 48.2 ms. | The budget is unchanged. | 2 |
 
 **What section 11.1 of the 2a plan left open, each decided**
@@ -2584,7 +2587,7 @@ What stage 3a deliberately leaves out, so a review does not report it as missing
 | `ON_TASK` and `ON_TASK_UNKNOWN` in Recommended | Built, task 2. |
 | The Alchemical Hydra's combat level 75 | Built, task 2. |
 | The account id is no part of the two IPC calls that store a mark or a choice | Built, task 2; the new call of task 10 carries it from the start. |
-| Artio, Calvar'ion and Spindel have no boss-task name | Built for Spindel, task 4, from its own saved page. Artio and Calvar'ion follow when Q1 brings their pages; until then a Callisto or Vet'ion task opens Callisto or Vet'ion alone. A Bears or Skeletons task offers both of each pair through their category (D3). |
+| Artio, Calvar'ion and Spindel have no boss-task name | Built for Spindel, task 4, from its own saved page; for Artio ("Callisto") and Calvar'ion ("Vet'ion") after Q1 from theirs (section 11). A Bears or Skeletons task offers both of each pair through their category (D3). |
 | The on-task state does not reach the boss list | The list judges every boss by the account's own task, from task 4 on also where the task reaches the boss through an alias or a shared boss-task name, and marks the row (task 14). The switch of a setup panel stays view state and does not reach the list: the list would otherwise hang on what one panel shows. |
 | A weapon is filled by the wiki's order on pages about other monsters (the Dragon hunter lance at Lunar Chests) | Built, task 3 (D12). |
 | `VARIANT_DEFAULT`, the form that names the weapon | Not this plan's: it awaits the user's word and stays as built. Task 9 only adds when no `VARIANT_DEFAULT` is given (D19). |
@@ -2699,3 +2702,13 @@ This plan was reviewed independently before any of it was built: 17 findings. Ea
 - **14.** Of the two fixes the first was taken (the four Salve pages in the one request of Q1). The validator does not read the lead pages.
 - **15.** A third ending was added beside the form for one item ("None that can be used was found in your synced bank."), which finding 4(c) made necessary: "None was found" is false of a copy that is held and marked.
 - **16.** The figures of findings 8 and 16 that count "Bosses" as a category are given here without it: 101 of 117 entries are T2 or T3, where finding 8 wrote 102 of 118.
+
+---
+
+## 11. Fixes after the review of the built stage
+
+The built stage was reviewed (4 blockers and majors, 10 minors), and the user ruled on the open questions. Each point below was fixed test first in a commit of its own, or is answered with why it was not. Sections 5 and 7 above and the amendment were changed with each fix; where they disagree with this section, this section says what was built.
+
+**Rulings.**
+- **Q1, approved.** `node scripts/data/fetch-3a.mjs --saved E:\Koding\gearscape-saved-2a --yes` was run once and sent exactly its two requests: the 32 titles (227,765 bytes, every title with a page, none normalised or redirected) and the `infobox_monster` bucket with `attribute` (3,275 rows, 943 with attributes, 675,416 bytes). Rule 10 of task 3 is done: rows 3 and 8 to 14 quote each item page and are `validated: true` (`validate-curated.mjs`: 0 problems); rows 8 to 14 carry `effect.any` with only figures every page of the row gives. The Purging staff left row 10: its page states no bonus that only demons feel (the highest magic attack of any weapon, and a bonus to demonbane spells), so the row would have passed it over on every other task. Row 12's rule now says what its pages say ("A rat bone weapon can only be used against rats."). Artio carries the boss-task name "Callisto" and Calvar'ion "Vet'ion", read on their own pages ("Killing Artio counts as a Callisto alternative for a slayer Boss task"). `loadSaved().itemPages` keys a page also under every title the wiki normalised or redirected to it. The dataset seed of the dry run and the smoke profile reads the bucket rows with attributes once they are saved: on them 29 categories share an attribute (14 on the calculator's file; amendment §11.3, §20.1).
+- **Q2, approved.** The wordings of 5.3 stay. Until a monster-type row of the condition table is validated, Recommended mode shows no line of its `targetAttribute` condition (`recommended.js`; today every such row is validated, a doctored table proves the rule).

@@ -748,6 +748,18 @@ describe('saved.mjs', () => {
       // The rows that were saved without the field stay what they were.
       expect(saved.monsterRows).toEqual([{ page_name: 'Vorkath', name: 'Vorkath' }]);
     });
+    // A title the wiki answered under another one stands under both: the validator looks a page
+    // up by the name of the item, which is the title that was asked for.
+    const redirected = wikiAnswer([wikiPage('Salve amulet(ei)', 'undead', { revid: 42, timestamp: '2026-10-03T09:00:00Z' })], {
+      normalized: [{ from: 'salve amulet (ei)', to: 'Salve amulet (ei)' }],
+      redirects: [{ from: 'Salve amulet (ei)', to: 'Salve amulet(ei)' }],
+    });
+    withSaved({ ...SAVED_FILES, ...Q1_FILES, 'stage-3a/data/bane_0.json': redirected }, (dir) => {
+      const saved = loadSaved(dir);
+      const page = { title: 'Salve amulet(ei)', revid: 42, timestamp: '2026-10-03T09:00:00Z', content: 'undead' };
+
+      expect([...saved.itemPages]).toEqual([['Salve amulet(ei)', page], ['Salve amulet (ei)', page], ['salve amulet (ei)', page]]);
+    });
     // A file that is there and cannot be read as what it should be is an error, not "not saved".
     withSaved({ ...SAVED_FILES, 'stage-3a/data/mon_attr.json': '{ "bucket": ' }, (dir) => {
       expect(() => loadSaved(dir)).toThrow(/^saved data: .*mon_attr\.json is not valid JSON$/);

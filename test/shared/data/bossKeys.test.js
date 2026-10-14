@@ -218,9 +218,10 @@ describe('boss-keys', () => {
       expect(bossKeys.rows.some((row) => row.slayerTaskName === task), task).toBe(true);
     }
 
-    // 36 names on 39 rows: the three Dagannoth Kings share theirs, and Spindel carries that of Venenatis.
+    // 36 names on 41 rows: the three Dagannoth Kings share theirs, and Spindel, Artio and
+    // Calvar'ion carry those of Venenatis, Callisto and Vet'ion.
     const assigned = bossKeys.rows.filter((row) => row.slayerTaskName !== null);
-    expect(assigned).toHaveLength(39);
+    expect(assigned).toHaveLength(41);
     for (const row of assigned) expect(BOSS_TASKS, row.hiscores).toContain(row.slayerTaskName);
 
     expect(Object.fromEntries(
@@ -241,13 +242,11 @@ describe('boss-keys', () => {
     });
     // The other names are the boss's own, with or without "The ".
     for (const row of assigned) {
-      if (['Kraken', 'Barrows Chests', 'Crazy Archaeologist', 'Dagannoth Prime', 'Dagannoth Rex', 'Dagannoth Supreme', 'Spindel'].includes(row.hiscores)) continue;
+      if (['Kraken', 'Barrows Chests', 'Crazy Archaeologist', 'Dagannoth Prime', 'Dagannoth Rex', 'Dagannoth Supreme', 'Spindel', 'Artio', "Calvar'ion"].includes(row.hiscores)) continue;
       expect(row.slayerTaskName.replace(/^The /, '').toLowerCase(), row.hiscores).toBe(row.hiscores.replace(/^The /, '').toLowerCase());
     }
-    // A boss the task list does not name has none. Artio and Calvar'ion, the weaker forms of
-    // Callisto and Vet'ion, stay without one until their wiki pages are saved and say that the
-    // task counts for them (stage 3a plan, question Q1).
-    for (const hiscores of ['Artio', "Calvar'ion", 'Nex', 'Corporeal Beast', 'Chambers of Xeric']) {
+    // A boss the task list does not name has none.
+    for (const hiscores of ['Nex', 'Corporeal Beast', 'Chambers of Xeric']) {
       expect(rowOf(hiscores).slayerTaskName, hiscores).toBeNull();
     }
   });
@@ -256,13 +255,19 @@ describe('boss-keys', () => {
     // Its own strategy page lists the Slayer helmet "If on a Venenatis or spider Slayer task".
     expect(rowOf('Spindel')).toMatchObject({ slayerTaskName: 'Venenatis', strategyPage: 'Spindel/Strategies' });
     expect(rowOf('Venenatis').slayerTaskName).toBe('Venenatis');
+    // The pages saved for Q1 say it of the two other weaker forms: "Killing Artio counts as a
+    // Callisto alternative for a slayer Boss task", and the same of Calvar'ion and Vet'ion.
+    expect(rowOf('Artio')).toMatchObject({ slayerTaskName: 'Callisto', source: 'https://oldschool.runescape.wiki/w/Artio' });
+    expect(rowOf("Calvar'ion")).toMatchObject({ slayerTaskName: "Vet'ion", source: "https://oldschool.runescape.wiki/w/Calvar'ion" });
 
-    // A name may stand on several rows: only these two do.
+    // A name may stand on several rows: only these four do.
     const rowsOf = (task) => bossKeys.rows.filter((row) => row.slayerTaskName === task).map((row) => row.hiscores);
     const shared = BOSS_TASKS.filter((task) => rowsOf(task).length > 1);
     expect(Object.fromEntries(shared.map((task) => [task, rowsOf(task)]))).toEqual({
+      Callisto: ['Artio', 'Callisto'],
       'Dagannoth Kings': ['Dagannoth Prime', 'Dagannoth Rex', 'Dagannoth Supreme'],
       Venenatis: ['Spindel', 'Venenatis'],
+      "Vet'ion": ["Calvar'ion", "Vet'ion"],
     });
     for (const task of BOSS_TASKS) expect(rowsOf(task).length, task).toBeGreaterThanOrEqual(1);
 

@@ -55,7 +55,9 @@ function savedWiki(raw) {
   const buckets = {
     recommended_equipment: raw.bucketRows,
     infobox_item: raw.itemRows,
-    infobox_monster: raw.monsterRows,
+    // The rows with the field `attribute` once they are saved (3a plan, Q1), as the app's
+    // loader asks for them; until then the rows saved without it.
+    infobox_monster: raw.monsterRowsWithAttributes ?? raw.monsterRows,
     money_making_guide: raw.moneyMaking,
     combat_achievement: raw.combatAchievements,
   };

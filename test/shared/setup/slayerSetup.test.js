@@ -528,12 +528,16 @@ describe('slayer setup', () => {
     const wilderness = setupOf(both, demons, 'Magic (Barrage)', { master: 'Krystilia' });
     expect(wilderness.slots.weapon.pick).toMatchObject({ ownedId: ACCURSED_SCEPTRE, name: 'Accursed sceptre', wikiRow: null });
     expect(wilderness.slots.weapon.reason).toEqual(magicOrder);
-    expect(said(wilderness.slots.weapon.details)).toEqual(['Next by the same estimate: Trident of the Seas.']);
+    // Row 8 is validated on the sceptre's page, so the bonus it gives there is said as well.
+    expect(said(wilderness.slots.weapon.details)).toEqual([
+      'Next by the same estimate: Trident of the Seas.',
+      'In the Wilderness this gives 50% accuracy and damage while it is charged with revenant ether.',
+    ]);
     expect(said(wilderness.notes)).toContain('Krystilia assigned this task, so it must be done in the Wilderness.');
 
     // From any other master, and where the master is not known, it does not work there: the
-    // trident fills the slot, and the sceptre is passed over without a word (its row is not
-    // validated, and no sentence of it is said).
+    // trident fills the slot, and the sceptre is passed over without a word: no list of the
+    // table names it, and only a weapon that its targetAttribute row kept out is named.
     for (const master of ['Duradel', null]) {
       const elsewhere = setupOf(both, demons, 'Magic (Barrage)', { master });
       expect(elsewhere.slots.weapon.pick, String(master)).toMatchObject({ ownedId: TRIDENT_OF_THE_SEAS, wikiRow: null });
