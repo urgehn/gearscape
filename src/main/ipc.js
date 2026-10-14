@@ -7,7 +7,7 @@
 // So this file and everything it imports must stay free of Node built-ins and
 // of electron; what a handler needs from them arrives as an argument.
 
-import { accountSummary, sectionValue } from '../shared/account.js';
+import { accountSummary, isUnlockId, sectionValue } from '../shared/account.js';
 import { combatLevel } from '../shared/combat.js';
 import { SKILL_KEYS } from '../shared/skills.js';
 
@@ -22,6 +22,7 @@ export const CHANNELS = Object.freeze({
   accountsRemove: 'gs:accounts:remove',
   accountGet: 'gs:account:get',
   accountSetManual: 'gs:account:setManual',
+  accountSetUnlock: 'gs:account:setUnlock',
   syncRefresh: 'gs:sync:refresh',
   dataStatus: 'gs:data:status',
   dataRefresh: 'gs:data:refresh',
@@ -31,6 +32,7 @@ export const CHANNELS = Object.freeze({
   setupChoose: 'gs:setup:choose',
   slayerGet: 'gs:slayer:get',
   slayerChoose: 'gs:slayer:choose',
+  travelGet: 'gs:travel:get',
   settingsGet: 'gs:settings:get',
   settingsSet: 'gs:settings:set',
   openExternal: 'gs:openExternal',
@@ -112,6 +114,23 @@ const isMonster = (value) => isString(value) && value.length >= 1 && value.lengt
 const OWN_SETUP = 'generic';
 const isSlayerChoice = (value) => value === OWN_SETUP || isActivityId(value);
 
+// Getting there (plan 5.1) is asked for a boss or a Slayer category: not for the setup of a task
+// without data, which has no place, nor for the strategy page of a special monster. The monster
+// picked for a task is the title of its wiki page; the options hold nothing else.
+const TRAVEL_ID = /^boss:[a-z0-9-]{1,80}$|^slayer:[a-z0-9 ]{1,80}$/;
+const UNKNOWN_TASK = 'slayer:unknown';
+const MAX_TRAVEL_MONSTER = 200;
+const TRAVEL_OPTIONS = ['monster'];
+const isTravelId = (value) => isString(value) && TRAVEL_ID.test(value) && value !== UNKNOWN_TASK;
+const isTravelOptions = (value) =>
+  isPlainObject(value) &&
+  Object.keys(value).every((key) => TRAVEL_OPTIONS.includes(key)) &&
+  (value.monster === undefined || (isString(value.monster) && value.monster.length >= 1 && value.monster.length <= MAX_TRAVEL_MONSTER));
+// A way that cannot be worked out is said once per subject in a session, and no more than this
+// many subjects are remembered as said.
+const MAX_LOGGED_SUBJECTS = 200;
+const messageOf = (error) => (error instanceof Error ? error.message : String(error));
+
 // A call that stores something for an account names the account its view was drawn for. A view
 // can outlive its account: RuneLite logs another one in while a setup is on screen. Such a
 // call is checked against the active account and changes nothing when it names another.
@@ -148,6 +167,8 @@ function deriveLevels(account) {
 
 export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, engines, settings, openExternal }) {
   const activeId = () => sync.state().activeId;
+  // The subjects whose way could not be worked out, said once each.
+  const loggedTravel = new Set();
 
   // One entry per channel. Each takes the single argument the preload sends.
   const handlers = {
@@ -196,7 +217,24 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       const { accountId, patch } = asked;
       check(isAccountId(accountId), channel, 'an account id');
       check(isPlainObject(patch), channel, 'a patch that is an object');
+      // The marks of "I have this" change through account:setUnlock alone, one at a time.
+      check(!Object.hasOwn(patch, 'unlocks'), channel, 'a patch without unlocks, which account:setUnlock stores');
       return accountId === activeId() ? store.setManual(accountId, patch) : null;
+    },
+
+    // One mark of "I have this" of Getting there: have true stores it, null takes it back.
+    // → manual.unlocks of the account after the change; null, and nothing stored, when the
+    // account is not the active one. The store refuses a mark beyond the 500 an account keeps.
+    async [CHANNELS.accountSetUnlock](asked) {
+      const channel = CHANNELS.accountSetUnlock;
+      check(isPlainObject(asked), channel, 'an object');
+      const { accountId, id, have } = asked;
+      check(isAccountId(accountId), channel, 'an account id');
+      check(isUnlockId(id), channel, 'the id of a mark of Getting there');
+      check(have === true || have === null, channel, 'have as true or null');
+      if (accountId !== activeId()) return null;
+      const account = await store.setUnlock(accountId, id, have);
+      return account === null ? null : { ...account.manual.unlocks };
     },
 
     [CHANNELS.syncRefresh]: () => sync.refresh(),
@@ -252,6 +290,27 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       check(isAccountId(accountId), channel, 'an account id');
       check(isSlayerChoice(choice), channel, `"${OWN_SETUP}" or the id of an activity`);
       return accountId === activeId() ? engines.chooseSlayerSetup(accountId, choice) : false;
+    },
+
+    // Where a boss or a Slayer task is and the ways there for the active account. A fault of the
+    // code is said once per subject and handed on, so the view shows its notice in the card.
+    async [CHANNELS.travelGet](asked) {
+      const channel = CHANNELS.travelGet;
+      check(isPlainObject(asked), channel, 'an object');
+      const { activityId, options } = asked;
+      check(isTravelId(activityId), channel, 'the id of a boss or of a Slayer task');
+      check(isTravelOptions(options), channel, `options that hold at most the page of a monster, of at most ${MAX_TRAVEL_MONSTER} characters`);
+      const id = activeId();
+      if (id === null) return null;
+      try {
+        return await engines.travel(id, { activityId, monster: options.monster ?? null });
+      } catch (error) {
+        if (!loggedTravel.has(activityId) && loggedTravel.size < MAX_LOGGED_SUBJECTS) {
+          loggedTravel.add(activityId);
+          console.error(`Could not work out the way to ${activityId}:`, messageOf(error));
+        }
+        throw error;
+      }
     },
 
     [CHANNELS.settingsGet]: () => settings.get(),

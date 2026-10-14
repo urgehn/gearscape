@@ -7,6 +7,8 @@ import { SLOT_ORDER, accountDataKey, createEngines } from '../../src/main/engine
 import { DEFAULT_SETTINGS } from '../../src/main/settings.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
 import { createDatasets } from '../../src/main/wiki/index.js';
+import { TRAVEL_PAGES_TTL_MS, travelEntry } from '../../src/main/wiki/travelPages.js';
+import { isUnlockId } from '../../src/shared/account.js';
 import { buildCatalogue } from '../../src/shared/bosses/catalogue.js';
 import { buildReadiness, sortReadiness } from '../../src/shared/bosses/readiness.js';
 import { buildItemIndex } from '../../src/shared/items/index.js';
@@ -16,7 +18,10 @@ import { annotateInventory } from '../../src/shared/setup/inventory.js';
 import { parsePage } from '../../src/shared/setup/page.js';
 import { reason } from '../../src/shared/setup/reasons.js';
 import { SKILL_KEYS, xpForLevel } from '../../src/shared/skills.js';
+import { parseLocationTables } from '../../src/shared/travel/places.js';
+import { buildTravelShared } from '../../src/shared/travel/travel.js';
 import * as fx from '../shared/setup/data.js';
+import { placePages, transportTable, travelMonsterPages } from '../shared/travel/data.js';
 
 // The real index builder, wrapped so the tests can count how often it runs.
 vi.mock('../../src/shared/items/index.js', async (importOriginal) => {
@@ -51,6 +56,11 @@ vi.mock('../../src/shared/setup/buildSetup.js', async (importOriginal) => {
 vi.mock('../../src/shared/setup/inventory.js', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, annotateInventory: vi.fn(actual.annotateInventory) };
+});
+// And for Getting there: the parse of the datasets it reads.
+vi.mock('../../src/shared/travel/travel.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, buildTravelShared: vi.fn(actual.buildTravelShared) };
 });
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8'));
@@ -593,6 +603,8 @@ const ALL_DATASETS = [
 // What the boss list and the Slayer task are built from: everything but the prices, which only
 // a setup shows.
 const LIST_DATASETS = ALL_DATASETS.filter((name) => name !== 'prices');
+// The twelfth dataset, which Getting there reads (plan D18).
+const TRAVEL_PAGES = 'travel-pages';
 const BOSS_COUNT = 71;
 // The bosses whose strategy page is one of the gear pages: eleven on the golden pages, and
 // the Alchemical Hydra and the Grotesque Guardians on those of the Slayer fixtures.
@@ -667,16 +679,18 @@ function datasetValues() {
 
 // The real registry over those values, or over `values` where a test gives others. A dataset
 // named in `without` cannot be downloaded and has no copy, as on a first start without a
-// connection.
-function registry(without, values = datasetValues()) {
+// connection. The registry knows travel-pages as the app's does (datasetDefinitions); it has a
+// copy only where `values` holds one, which datasetValues() does not. `loads`: loaders that
+// replace those of the values, by dataset.
+function registry(without, values = datasetValues(), loads = {}) {
   const clock = { now: DATA_AT };
   const held = Object.fromEntries(Object.entries(values).filter(([name]) => !without.includes(name)));
-  const defs = Object.fromEntries(ALL_DATASETS.map((name) => [name, {
-    ttlMs: DAY_MS,
-    load: async () => {
+  const defs = Object.fromEntries([...ALL_DATASETS, TRAVEL_PAGES].map((name) => [name, {
+    ttlMs: name === TRAVEL_PAGES ? TRAVEL_PAGES_TTL_MS : DAY_MS,
+    load: loads[name] ?? (async () => {
       if (!Object.hasOwn(held, name)) throw new Error(`Could not reach the wiki for ${name}`);
       return held[name];
-    },
+    }),
   }]));
   const datasets = createDatasets({ http: {}, cache: { get: async () => null, set: async () => {} }, now: () => clock.now, defs });
   return {
@@ -731,8 +745,8 @@ function resynced(account, names, later = 20_000) {
 
 // Engines over the fixture datasets, for one account in a store. `without`: datasets that have
 // no copy. `store`: another store than the stand-in, already holding the account.
-function world({ account = holding('mid'), without = [], mode = 'bank', tables = fx.tables(), store = fakeStore(account), values = datasetValues() } = {}) {
-  const { datasets, renew } = registry(without, values);
+function world({ account = holding('mid'), without = [], mode = 'bank', tables = fx.tables(), store = fakeStore(account), values = datasetValues(), loads = {} } = {}) {
+  const { datasets, renew } = registry(without, values, loads);
   const settings = { mode, get: () => ({ ...DEFAULT_SETTINGS, setupMode: settings.mode }) };
   const yieldImpl = vi.fn(() => Promise.resolve());
   const engines = createEngines({ datasets, store, settings, tables, yieldImpl });
@@ -757,7 +771,7 @@ function resetSpies() {
   // functions that are counted here.
   datasetValues();
   fx.tables();
-  for (const spy of [buildCatalogue, buildReadiness, parsePage, summariseVariants, buildSetup, checkSetup, annotateInventory]) vi.mocked(spy).mockReset();
+  for (const spy of [buildCatalogue, buildReadiness, parsePage, summariseVariants, buildSetup, checkSetup, annotateInventory, buildTravelShared]) vi.mocked(spy).mockReset();
 }
 
 // How often the catalogue, a page, the summaries of a boss and a whole setup were built.
@@ -1922,7 +1936,7 @@ describe('engines', () => {
 describe('engines: the Slayer task', () => {
   beforeEach(resetSpies);
 
-  const SLAYER_VIEW_FIELDS = ['accountId', 'state', 'source', 'at', 'points', 'streak', 'unlocks', 'task', 'missing'];
+  const SLAYER_VIEW_FIELDS = ['accountId', 'state', 'source', 'at', 'points', 'streak', 'unlocks', 'task', 'travelHint', 'missing'];
   const TASK_FIELDS = [
     'name', 'amount', 'initialAmount', 'master', 'location', 'tier', 'category', 'wikiPage', 'activityId', 'choices', 'opens', 'shown', 'monsters', 'canLag',
   ];
@@ -2043,7 +2057,7 @@ describe('engines: the Slayer task', () => {
     const { engines, id, datasets } = world({ account: holding('mid') });
 
     expect(await engines.slayer(id)).toEqual({
-      accountId: id, state: 'noSection', source: null, at: null, points: null, streak: null, unlocks: null, task: null, missing: [],
+      accountId: id, state: 'noSection', source: null, at: null, points: null, streak: null, unlocks: null, task: null, travelHint: null, missing: [],
     });
     // No account, no view, and nothing is read for it.
     const asked = vi.spyOn(datasets, 'get');
@@ -2070,6 +2084,7 @@ describe('engines: the Slayer task', () => {
       // The unlocks the account has, in name order; one it has not is left out.
       unlocks: ['broaderFletching', 'superiorCreatures'],
       task: null,
+      travelHint: null,
       missing: [],
     });
 
@@ -2927,6 +2942,329 @@ describe('engines: the Slayer task', () => {
       expect(structuredClone(view)).toStrictEqual(view);
       expect(JSON.parse(JSON.stringify(view))).toStrictEqual(view);
     }
+  });
+});
+
+// --- Getting there (plan 5.1, 5.7) ---------------------------------------------------------------
+// The datasets of the Setup Advisor's fixtures with a copy of travel-pages: the place and monster
+// pages written for the travel tests (Q1's default) and one monster page written here; the curated
+// tables with the shipped table of transport methods and a list of travel pages that names them.
+
+// A lizard of the Lizards task that no row of its task page names, with the LocLines of a page
+// written for these tests: one place of the task's table, and one the table does not have.
+const GRIMY_LIZARD = {
+  title: 'Grimy Lizard',
+  revid: 1,
+  timestamp: '2026-10-14T08:00:00Z',
+  content: [
+    '==Locations==',
+    '{{LocLine|name=Grimy Lizard|location=[[Karuulm Slayer Dungeon]]|levels=50|members=Yes|mapID=0|plane=0}}',
+    '{{LocLine|name=Grimy Lizard|location=[[Test Cave]]|levels=50|members=Yes|mapID=0|plane=0}}',
+  ].join('\n'),
+};
+// The list of travel-pages: the pages above, and places of the fixtures whose pages it does not hold.
+const TRAVEL_LIST = {
+  generatedAt: '2026-10-14',
+  places: ['Karuulm Slayer Dungeon', 'Taverley Dungeon', 'Test Cave', 'Test Dungeon', 'Test Tower', 'Zul-Andra'],
+  konarAreas: [],
+  monsterPages: ['Baby testmonster', 'Grimy Lizard', 'Testmonster'],
+};
+const travelTables = () => ({ ...fx.tables(), transports: transportTable(), travelPages: TRAVEL_LIST });
+function travelValues() {
+  const pages = [...placePages(), ...travelMonsterPages(), GRIMY_LIZARD];
+  return {
+    ...datasetValues(),
+    [TRAVEL_PAGES]: { pages: Object.fromEntries(pages.map((page) => [page.title, travelEntry(page, [page.title])])), order: pages.map((page) => page.title), checkedAt: DATA_AT },
+  };
+}
+// Engines over those datasets once the copy of travel-pages has arrived, as the app has them after
+// its start.
+async function travelWorld(options = {}) {
+  const made = world({ tables: travelTables(), values: travelValues(), ...options });
+  await made.datasets.get(TRAVEL_PAGES);
+  return made;
+}
+
+const ZUL_ANDRA_TELEPORT = 12938;
+const LIZARDS = 'slayer:lizards';
+const KONAR = 'Konar quo Maten';
+const NO_FACTS = { amount: null, multicombat: null, cannon: null, safespot: null };
+const placesOf = (view) => view.groups.flatMap((group) => group.places);
+const labelsOf = (places) => places.map((place) => place.label);
+// The mid bank with ten Zul-andra teleports, and whatever else a test gives the account.
+const withScrolls = (more = {}) => fx.accountWith({ bank: [...fx.bank('mid'), { id: ZUL_ANDRA_TELEPORT, qty: 10 }], ...more });
+// The rows of the Lizards task page, as the travel model reads them.
+const lizardRows = () => parseLocationTables(fx.slayerTasksValue().pages['Slayer task/Lizards'].content, {
+  monsterPages: fx.slayerCatalogue().entry('Lizards').monsterPages.map((monster) => monster.page),
+});
+
+describe('engines: Getting there', () => {
+  beforeEach(resetSpies);
+
+  it('engines: travel of a boss gives its places and routes for the active account', async () => {
+    const { engines, id } = await travelWorld({ account: withScrolls() });
+
+    const view = await engines.travel(id, { activityId: ZULRAH });
+
+    expect(view).toMatchObject({
+      accountId: id,
+      subject: { kind: 'boss', id: ZULRAH, name: 'Zulrah', monster: null },
+      notes: [],
+      elsewhere: null,
+      lockedPlaces: [],
+      lockedReason: null,
+      missing: [],
+    });
+    // The one line of Zulrah's row on the Boss page, with the route of its own strategy page.
+    expect(placesOf(view)).toHaveLength(1);
+    const [place] = placesOf(view);
+    expect(place).toMatchObject({ key: 'zul-andra', page: 'Zul-Andra', label: 'Zul-Andra', wikiUrl: 'https://oldschool.runescape.wiki/w/Zul-Andra' });
+    expect(place.route.source).toMatchObject({ page: 'Zulrah/Strategies', section: 'Transportation' });
+    // Its first way is a Zul-andra teleport scroll, found in the synced bank of this account.
+    expect(place.route.suggested.steps.map((step) => step.methods.map((method) => [method.name, method.status]))).toEqual([[['Zul-andra teleport', 'met']]]);
+    expect(place.route.suggestReason.code).toBe('ROUTE_SUGGESTED');
+
+    // The same boss for an account without the scroll: the way is no suggestion, and with the
+    // inventory and the worn items not synced it is not known, never "not found".
+    const plain = await travelWorld({ account: holding('mid') });
+    const route = placesOf(await plain.engines.travel(plain.id, { activityId: ZULRAH }))[0].route;
+    expect(route.suggested).toBeNull();
+    expect(route.suggestReason.code).toBe('ROUTE_NONE_OPEN');
+    expect(route.others.find((way) => way.steps[0]?.methods[0]?.name === 'Zul-andra teleport').status).toBe('unknown');
+  });
+
+  it('engines: travel answers null for an account it does not hold and for an id that names no subject', async () => {
+    const { engines, id, datasets } = await travelWorld();
+    const asked = vi.spyOn(datasets, 'get');
+
+    expect(await engines.travel('rsn:nobody', { activityId: ZULRAH })).toBeNull();
+    // Nothing is read for an account that is not there.
+    expect(asked).not.toHaveBeenCalled();
+    // A boss the table does not have, a category the data does not have or spells otherwise, the
+    // setup of a task without data, the strategy page of a special monster, and what is no id.
+    for (const activityId of ['boss:nobody', 'slayer:nothing', 'slayer:Blue Dragons', 'slayer:', UNKNOWN_TASK, BASILISK_KNIGHT, 'monster:vorkath', 'quest:x', 'vorkath', '', null, undefined]) {
+      expect(await engines.travel(id, { activityId }), String(activityId)).toBeNull();
+    }
+    expect(await engines.travel(id)).toBeNull();
+    // An id that names nothing is answered before anything is parsed.
+    expect(buildTravelShared).not.toHaveBeenCalled();
+  });
+
+  it('engines: every mark a view offers is one account:setUnlock takes', async () => {
+    const { engines, id } = await travelWorld({ account: holding('mid', { quests: { 'Fairytale II - Cure a Queen': 'IN_PROGRESS' } }) });
+    const marks = new Set();
+    const collect = (view) => {
+      const places = [...placesOf(view), ...view.lockedPlaces, ...(view.elsewhere?.places ?? [])];
+      for (const place of places) {
+        const route = place.route;
+        const ways = route === null ? [] : [route.suggested, ...route.others, ...route.locked].filter(Boolean);
+        for (const way of ways) for (const step of way.steps) for (const method of step.methods) for (const unlock of method.unlocks) marks.add(unlock.id);
+      }
+    };
+    for (const key of fx.tables().bossKeys.rows.map((row) => row.key)) collect(await engines.travel(id, { activityId: `boss:${key}` }));
+    for (const category of ['Blue dragons', 'Basilisks', 'Lizards', 'Trolls']) collect(await engines.travel(id, { activityId: `slayer:${category.toLowerCase()}` }));
+    collect(await engines.travel(id, { activityId: LIZARDS, monster: 'Grimy Lizard' }));
+
+    // On these pages the mark offered is a one-time unlock of an item (Doom of Mokhaiotl's way by
+    // the Pendant of Ates to Kastori). The fairy ring codes, and with them the mark of a partial
+    // Fairytale II, are not checked while the page "Fairy rings" is not saved (Q1). The marks of a
+    // place (the house) are held against the same check by every place key (places.test.js).
+    expect(marks).toContain('travel:pendant-of-ates:kastori');
+    for (const mark of marks) expect(isUnlockId(mark), mark).toBe(true);
+  });
+
+  it("engines: travel of a boss whose row could not be built rejects with the row's line", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { engines, id } = await travelWorld({ tables: { ...tablesWithFaulty('vorkath'), transports: transportTable(), travelPages: TRAVEL_LIST } });
+
+    await expect(engines.travel(id, { activityId: VORKATH })).rejects.toThrow('vorkath: the row could not be built: planted fault');
+    // The other bosses are whole.
+    expect(placesOf(await engines.travel(id, { activityId: ZULRAH })).map((place) => place.label)).toEqual(['Zul-Andra']);
+  });
+
+  it('engines: travel of a Slayer category applies Konar only on that task', async () => {
+    const { engines, id } = await travelWorld({ account: onTask('Blue dragons', null, { master: KONAR, location: 'Taverley Dungeon' }) });
+
+    const view = await engines.travel(id, { activityId: BLUE_DRAGONS });
+
+    expect(view.subject).toEqual({ kind: 'task', id: BLUE_DRAGONS, name: 'Blue Dragons', monster: null });
+    expect(view.notes).toEqual([reason('PLACE_ASSIGNED', { area: 'Taverley Dungeon', master: KONAR })]);
+    expect(labelsOf(placesOf(view))).toEqual(['Taverley Dungeon']);
+    // The task page has ten rows: the other nine stand behind the fold.
+    expect(view.elsewhere.places).toHaveLength(9);
+    expect(view.elsewhere.reason).toEqual(reason('PLACE_ELSEWHERE', { n: 9, area: 'Taverley Dungeon' }));
+
+    // Lizards is no task of the account: every place of its table is in the list, and none is assigned.
+    const lizards = await engines.travel(id, { activityId: LIZARDS });
+    expect(lizards.subject).toEqual({ kind: 'task', id: LIZARDS, name: 'Lizards', monster: null });
+    expect(lizards.notes).toEqual([]);
+    expect(lizards.elsewhere).toBeNull();
+    expect(new Set(labelsOf([...placesOf(lizards), ...lizards.lockedPlaces]))).toEqual(new Set(lizardRows().map((row) => row.label)));
+  });
+
+  it("engines: Konar's area counts only on that task", async () => {
+    // The same area on a Trolls task, and an account on no task: Blue dragons is shown alike for both.
+    const trolls = await travelWorld({ account: onTask('Trolls', null, { master: KONAR, location: 'Taverley Dungeon' }) });
+    const idle = await travelWorld({ account: holding('mid', { slayer: slayerTask(null) }) });
+    const onTrolls = await trolls.engines.travel(trolls.id, { activityId: BLUE_DRAGONS });
+    const onNothing = await idle.engines.travel(idle.id, { activityId: BLUE_DRAGONS });
+    expect(onTrolls.notes).toEqual([]);
+    expect(onTrolls.elsewhere).toBeNull();
+    expect(onTrolls).toEqual(onNothing);
+    expect(new Set(labelsOf(placesOf(onTrolls))).size).toBeGreaterThan(1);
+    // On its own task the area decides: no row of Trolls names it, so it is a place of its own.
+    const own = await trolls.engines.travel(trolls.id, { activityId: TROLLS });
+    expect(own.notes).toEqual([reason('PLACE_ASSIGNED', { area: 'Taverley Dungeon', master: KONAR })]);
+    expect(placesOf(own).map((place) => [place.label, place.page])).toEqual([['Taverley Dungeon', 'Taverley Dungeon']]);
+
+    // A boss the task counts for is fought where the Boss page says, area or not.
+    const konar = await travelWorld({ account: onTask('Blue dragons', null, { master: KONAR, location: 'Taverley Dungeon' }) });
+    const vorkath = await konar.engines.travel(konar.id, { activityId: VORKATH });
+    expect(vorkath.notes).toEqual([]);
+    expect(labelsOf(placesOf(vorkath))).toEqual(['Ungael']);
+  });
+
+  it('engines: a monster that is no monster of the task is ignored', async () => {
+    const { engines, id } = await travelWorld();
+    const plain = await engines.travel(id, { activityId: LIZARDS });
+
+    for (const monster of ['Testmonster', 'Blue dragon', 'grimy lizard', '<b>Grimy Lizard</b>', '', 7]) {
+      expect(await engines.travel(id, { activityId: LIZARDS, monster }), String(monster)).toEqual(plain);
+    }
+    expect(plain.subject.monster).toBeNull();
+    // A boss has no monster to pick.
+    expect(await engines.travel(id, { activityId: ZULRAH, monster: 'Zulrah' })).toEqual(await engines.travel(id, { activityId: ZULRAH }));
+  });
+
+  it("engines: a picked monster of a task with a table, without rows of its own, gets its own page's places", async () => {
+    const { engines, id } = await travelWorld();
+    const karuulm = lizardRows().find((row) => row.page === 'Karuulm Slayer Dungeon');
+    expect(lizardRows().some((row) => (row.monsters ?? []).includes('Grimy Lizard'))).toBe(false);
+
+    const view = await engines.travel(id, { activityId: LIZARDS, monster: 'Grimy Lizard' });
+
+    expect(view.subject).toEqual({ kind: 'task', id: LIZARDS, name: 'Lizards', monster: 'Grimy Lizard' });
+    expect(view.notes).toEqual([]);
+    expect(view.groups.map((group) => [group.monster, group.label])).toEqual([['Grimy Lizard', 'Grimy Lizard']]);
+    // The two LocLines of its page, in their order: neither has a way the account is known to use.
+    // The place the table has keeps the facts and notes of its row; the other stands with its page.
+    const [first, second] = placesOf(view);
+    expect(placesOf(view)).toHaveLength(2);
+    expect(first).toMatchObject({ page: 'Karuulm Slayer Dungeon', label: 'Karuulm Slayer Dungeon', facts: { ...NO_FACTS, ...karuulm.facts } });
+    expect(first.notes).toEqual(karuulm.notes.map((text) => reason('PLACE_NOTE', { text })));
+    // Its page is on the list and not in the copy: the page GearScape lacks.
+    expect(first.route.empty).toEqual(reason('ROUTE_PAGE_NOT_HELD', { page: 'Karuulm Slayer Dungeon' }));
+    expect(second).toMatchObject({ page: 'Test Cave', label: 'Test Cave', facts: NO_FACTS, notes: [] });
+    expect(second.route.source.page).toBe('Test Cave');
+  });
+
+  it('engines: travel builds the shared parse once per change of the datasets', async () => {
+    const { engines, id, renew, store } = await travelWorld({ account: onTask('Blue dragons') });
+
+    await engines.travel(id, { activityId: ZULRAH });
+    await engines.travel(id, { activityId: BLUE_DRAGONS, monster: 'Blue dragon' });
+    await engines.slayer(id);
+    expect(buildTravelShared).toHaveBeenCalledTimes(1);
+    const [input] = vi.mocked(buildTravelShared).mock.calls[0];
+    // What it reads: the datasets of the moment, the catalogue with the places of every boss, and
+    // the shipped tables. No quest list is held at run time, so only links name a quest.
+    expect(input).toMatchObject({
+      gearTables: datasetValues()['gear-tables'],
+      slayerTasks: datasetValues()['slayer-tasks'],
+      travelPages: travelValues()[TRAVEL_PAGES],
+      tables: { transports: transportTable(), travelPages: TRAVEL_LIST },
+      quests: null,
+    });
+    expect(input.bossPage).not.toBeNull();
+    expect(input.catalogue.get('zulrah').places).toEqual([{ key: 'zul-andra', page: 'Zul-Andra', label: 'Zul-Andra', for: null }]);
+
+    // A mark of the account is no change of the datasets: the view is worked out again, the parse kept.
+    const account = store.get(id);
+    store.byId.set(id, { ...account, manual: { ...account.manual, unlocks: { 'travel:poh:jewellery-box': true } }, revision: account.revision + 1 });
+    await engines.travel(id, { activityId: ZULRAH });
+    expect(buildTravelShared).toHaveBeenCalledTimes(1);
+
+    // A new copy of travel-pages, then of a dataset the catalogues are built from: one parse each.
+    await renew(TRAVEL_PAGES);
+    await engines.travel(id, { activityId: ZULRAH });
+    await engines.slayer(id);
+    expect(buildTravelShared).toHaveBeenCalledTimes(2);
+    await renew('slayer-tasks');
+    await engines.travel(id, { activityId: ZULRAH });
+    expect(buildTravelShared).toHaveBeenCalledTimes(3);
+  });
+
+  it('engines: travel without travel-pages names the dataset in missing', async () => {
+    const { engines, id } = world({ tables: travelTables() });
+
+    const task = await engines.travel(id, { activityId: BLUE_DRAGONS });
+    expect(task.missing).toEqual([TRAVEL_PAGES]);
+    // A place on the list has no route yet, and is never said to have none.
+    const taverley = placesOf(task).find((place) => place.label === 'Taverley Dungeon');
+    expect(taverley.route).toBeNull();
+    // The boss's own strategy page is at hand: its place has its route, and the view still names
+    // what has not arrived.
+    const zulrah = await engines.travel(id, { activityId: ZULRAH });
+    expect(zulrah.missing).toEqual([TRAVEL_PAGES]);
+    expect(placesOf(zulrah)[0].route.source.page).toBe('Zulrah/Strategies');
+  });
+
+  // travel-pages is the largest download, and the last the app asks for at start. A view that has
+  // the task or the boss to show does not wait for its first copy (plan 5.7, as built).
+  it('engines: travel and slayer do not wait for the first download of travel-pages', async () => {
+    let finish;
+    const pending = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const { engines, id, datasets } = world({ account: onTask('Blue dragons'), tables: travelTables(), loads: { [TRAVEL_PAGES]: () => pending } });
+
+    // Answered while the download runs (a call that waited would time the test out).
+    expect((await engines.travel(id, { activityId: BLUE_DRAGONS })).missing).toEqual([TRAVEL_PAGES]);
+    expect(await engines.slayer(id)).toMatchObject({ state: 'task', travelHint: null, missing: [] });
+
+    finish(travelValues()[TRAVEL_PAGES]);
+    await datasets.get(TRAVEL_PAGES);
+    const arrived = await engines.travel(id, { activityId: BLUE_DRAGONS });
+    expect(arrived.missing).toEqual([]);
+    expect(placesOf(arrived).find((place) => place.label === 'Taverley Dungeon').route.empty).toEqual(reason('ROUTE_PAGE_NOT_HELD', { page: 'Taverley Dungeon' }));
+  });
+
+  it("engines: slayer carries the hint of the task's first suggested place, and none without a task", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // A boss task: Zulrah's first way, a scroll found in the synced bank.
+    const boss = await travelWorld({ account: withScrolls({ slayer: slayerTask('Boss', 'Zulrah') }) });
+    expect((await boss.engines.slayer(boss.id)).travelHint).toEqual(reason('ROUTE_HINT', { methods: ['Zul-andra teleport'], place: 'Zul-Andra' }));
+
+    // A Konar task in an area no row names: the area's own page. Its first way is the spirit tree
+    // to the Tree Gnome Stronghold, which needs Tree Gnome Village.
+    const konarTask = (quests) => holding('mid', { quests, slayer: slayerTask('Blue dragons', null, { master: KONAR, location: 'Test Cave' }) });
+    const konar = await travelWorld({ account: konarTask({ 'Tree Gnome Village': 'FINISHED' }) });
+    expect((await konar.engines.slayer(konar.id)).travelHint).toEqual(reason('ROUTE_HINT', { methods: ['Spirit tree to the Tree Gnome Stronghold'], place: 'Test Cave' }));
+    const notYet = await travelWorld({ account: konarTask({ 'Tree Gnome Village': 'NOT_STARTED' }) });
+    expect((await notYet.engines.slayer(notYet.id)).travelHint).toBeNull();
+
+    // A task none of whose places has a way known to be open, no task, no Slayer section, a boss
+    // task whose boss is not named, a task without data: no hint.
+    for (const account of [onTask('Blue dragons'), holding('mid', { slayer: slayerTask(null) }), holding('mid'), onTask('Boss'), onTask('Frost wyrms')]) {
+      const { engines, id } = await travelWorld({ account });
+      expect((await engines.slayer(id)).travelHint, account.sections.slayer?.value.task ?? 'no section').toBeNull();
+    }
+  });
+
+  it('engines: a Getting there that throws costs the Slayer view its hint alone, and is said once', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(buildTravelShared).mockImplementation(() => {
+      throw new Error('planted fault');
+    });
+    const { engines, id } = await travelWorld({ account: onTask('Blue dragons') });
+
+    const view = await engines.slayer(id);
+    expect(view).toMatchObject({ state: 'task', travelHint: null, missing: [] });
+    expect(view.task).toMatchObject({ name: 'Blue dragons', activityId: BLUE_DRAGONS });
+    await engines.slayer(id);
+    expect(logged.mock.calls).toEqual([['Could not work out the way to slayer:blue dragons:', 'planted fault']]);
+    // travel() itself rejects with the fault; the IPC handler says it.
+    await expect(engines.travel(id, { activityId: BLUE_DRAGONS })).rejects.toThrow('planted fault');
   });
 });
 

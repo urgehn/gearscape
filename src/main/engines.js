@@ -1,8 +1,9 @@
 // Engines: turn an account snapshot plus the wiki datasets into the view models the renderer
 // shows. That is the Bank view (owned gear grouped by slot), the boss list (one readiness row
-// per boss of the boss table), the account's Slayer task, and the setup of one activity: a
-// boss, a Slayer task or the strategy page of a special monster. The pure modules under
-// src/shared do the work; this file decides when it has to be done again.
+// per boss of the boss table), the account's Slayer task, the setup of one activity: a boss, a
+// Slayer task or the strategy page of a special monster, and where a boss or a Slayer task is
+// with the ways there the account can use (Getting there). The pure modules under src/shared do
+// the work; this file decides when it has to be done again.
 //
 // Results are cached, because a view asks again on every account or data event:
 //  - what hangs on the datasets alone (item index, catalogue of bosses, Slayer catalogue, …) by
@@ -29,13 +30,14 @@ import { resolveItemSets } from '../shared/items/ownership.js';
 import { buildWikiItemIndex, resolveGroups, resolveName } from '../shared/items/wikiIndex.js';
 import { buildSetup, checkSetup, defaultVariantId, listsTaskOnly, otherInventories, summariseVariants } from '../shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../shared/setup/conditions.js';
-import { createSetupContext } from '../shared/setup/context.js';
+import { createSetupContext, reqContext } from '../shared/setup/context.js';
 import { buildWeaponOrder, resolveStaffOrder } from '../shared/setup/fill.js';
 import { buildClassIndex, checkInventory } from '../shared/setup/inventory.js';
 import { parsePage } from '../shared/setup/page.js';
 import { buildRequiredIndex } from '../shared/setup/required.js';
 import { UNKNOWN_ACTIVITY, createSlayerCatalogue, slayerActivityId } from '../shared/slayer/catalogue.js';
 import { buildTaskLookups, currentTask, resolveTask } from '../shared/slayer/taskName.js';
+import { buildTravel, buildTravelShared, travelHint } from '../shared/travel/travel.js';
 
 // The slot names of equipment.json, in the order the gear grid shows them.
 export const SLOT_ORDER = Object.freeze([
@@ -55,6 +57,10 @@ const LIST_DATASETS = [
 ];
 // A setup also shows prices. They change every few minutes and decide nothing in the list.
 const SETUP_DATASETS = [...LIST_DATASETS, 'prices'];
+// Getting there also reads the travel sections and LocLines of the place and monster pages. It is
+// the largest download and the last one the app asks for at start, and the views it adds to have
+// their own things to show: no call waits for its first copy (plan 5.7).
+const TRAVEL_PAGES = 'travel-pages';
 
 // The sections whose values the boss list and the setups read (see accountDataKey).
 const DATA_SECTIONS = [
@@ -346,7 +352,7 @@ function taskCtxOf(task, activity) {
 // tables: the curated tables (boss table, wiki groups, item conditions, task aliases and the rest), handed in
 // by the main entry, which is the one module that imports them. yieldImpl: () → a promise
 // that resolves on a later turn of the event loop.
-// → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup }
+// → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, travel }
 export function createEngines({ datasets, store, settings, tables, yieldImpl = nextTurn }) {
   const curated = tables ?? {};
   let indexCache = null; // { equipmentAt, aliasesAt, index }
@@ -470,7 +476,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // the Boss page, no Slayer category without the monster data), never guessed, and nothing
   // here throws for it.
   // → { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, weaponOrder, monsters, taskLookups,
-  //     bosses: Map<bossKey, BossEntry>, slayer: SlayerCatalogue, failed: [{ key, message }] }
+  //     bosses: Map<bossKey, BossEntry>, slayer: SlayerCatalogue, bossPage: [BossPageRow]|null, failed: [{ key, message }] }
+  //   bossPage: the rows of the page Boss, null without boss-pages.
   async function buildShared(data) {
     const valueOf = (name) => data[name]?.value ?? null;
     const equipment = valueOf('equipment');
@@ -563,7 +570,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       env: sources.env,
     });
 
-    return { ...lookups, weaponOrder, monsters: listOf(monsters?.rows), taskLookups, bosses, slayer, failed };
+    return { ...lookups, weaponOrder, monsters: listOf(monsters?.rows), taskLookups, bosses, slayer, bossPage: sources.bossPage, failed };
   }
 
   // What hangs on the account as well. Built at once are its setup context and what its Slayer
@@ -915,6 +922,108 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     return own(stored?.manual?.slayerVariant, task.key) === choice;
   }
 
+  // --- Getting there (plan 5.7) ----------------------------------------------------------------
+
+  // The datasets Getting there reads: those of the list, which a call waits for as every view
+  // does, and travel-pages, which it does not wait for (TRAVEL_PAGES): until its first copy is
+  // held the view names it as missing, and the data-status event of its arrival makes the view
+  // ask again.
+  async function readTravel() {
+    const [data, pages] = await Promise.all([read(LIST_DATASETS), datasets.get(TRAVEL_PAGES, { wait: false })]);
+    return { ...data, [TRAVEL_PAGES]: pages };
+  }
+
+  // What the datasets say of places and routes (buildTravelShared), built on the first call that
+  // needs it after one of them changed, and kept until another does (D21). Nothing of it hangs
+  // on an account: a view is worked out from it on every call.
+  let travelShared = null; // { key, shared, value }
+
+  // data: what readTravel() gave. shared: the build of those datasets (buildShared).
+  function travelSharedFor(data, shared) {
+    const key = JSON.stringify([sharedKeyOf(data), fetchedAt(data[TRAVEL_PAGES])]);
+    if (travelShared?.key !== key || travelShared.shared !== shared) {
+      const value = buildTravelShared({
+        bossPage: shared.bossPage,
+        catalogue: shared.bosses,
+        slayer: shared.slayer,
+        gearTables: data['gear-tables']?.value ?? null,
+        slayerTasks: data['slayer-tasks']?.value ?? null,
+        travelPages: data[TRAVEL_PAGES]?.value ?? null,
+        tables: { transports: curated.transports ?? null, travelPages: curated.travelPages ?? null },
+        index: shared.index,
+        // The app holds no list of the wiki's quests: a way's condition and a place's note name a
+        // quest by a link alone.
+        quests: null,
+      });
+      travelShared = { key, shared, value };
+    }
+    return travelShared.value;
+  }
+
+  // What an activity id names for Getting there, over the build of an account: a boss of the
+  // boss table, or a Slayer category of the catalogue, with the account's task where that is a
+  // task of the category (Konar's area counts on that task alone, D17). An id is taken as the
+  // catalogue writes it and in no other spelling. → { subject, task: TaskFacts|null } | null (the
+  // data has no such boss or category; the setup of a task without data and the strategy page of
+  // a special monster are fought nowhere of their own). Throws for a boss whose row of the table
+  // could not be built, with the line the log has.
+  function travelSubjectOf(built, activityId) {
+    const { shared, task } = built;
+    const key = bossKeyOf(activityId);
+    if (key !== null) {
+      const broken = shared.failed.find((entry) => entry.key === key);
+      if (broken) throw new Error(failureLine(broken));
+      return shared.bosses.has(key) ? { subject: { kind: 'boss', key }, task: null } : null;
+    }
+    if (typeof activityId !== 'string' || activityId === UNKNOWN_ACTIVITY || !activityId.startsWith(SLAYER_PREFIX)) return null;
+    const entry = shared.slayer.entry(activityId.slice(SLAYER_PREFIX.length));
+    if (entry === null || slayerActivityId(entry.category) !== activityId) return null;
+    const onIt = task.resolved.kind === 'category' && task.category === entry.category;
+    return { subject: { kind: 'task', category: entry.category }, task: onIt ? task : null };
+  }
+
+  // → TravelView | null (no such account, or an id that names no subject; plan 5.6)
+  // activityId: 'boss:<key>' or 'slayer:<category>'. monster: the monster page picked for a Slayer
+  // task; one that is no monster page of the task, and any for a boss, is ignored. The view is
+  // worked out from the account as it is, with what the account holds (the owned counts, whether
+  // the pool is complete) and its marks of "I have this". Throws only on a fault of the code, or
+  // for a boss whose row of the table could not be built.
+  async function travel(accountId, { activityId, monster = null } = {}) {
+    const account = store.get(accountId);
+    if (!account) return null;
+
+    const data = await readTravel();
+    const built = await accountFor(account, data);
+    const subject = travelSubjectOf(built, activityId);
+    if (subject === null) return null;
+    return buildTravel(travelSharedFor(data, built.shared), {
+      subject: subject.subject,
+      monster: typeof monster === 'string' ? monster : null,
+      account,
+      reqCtx: reqContext(built.ctx, { kcOf: built.kcOf }),
+      task: subject.task,
+    });
+  }
+
+  // The activities whose way could not be worked out for the hint, so that each is said once.
+  const loggedHints = new Set();
+
+  // The hint of Getting there on the task strip (SlayerView.travelHint, plan 5.1): ROUTE_HINT of
+  // the first place with a suggested way, for the task's own activity (a boss task's is the
+  // boss's) and no monster; null without one. Getting there failing costs the view its hint alone.
+  async function hintOf(accountId, activityId) {
+    if (activityId === null || activityId === UNKNOWN_ACTIVITY) return null;
+    try {
+      return travelHint(await travel(accountId, { activityId }));
+    } catch (error) {
+      if (!loggedHints.has(activityId) && loggedHints.size < MAX_LOGGED_NAMES) {
+        loggedHints.add(activityId);
+        console.error(`Could not work out the way to ${activityId}:`, messageOf(error));
+      }
+      return null;
+    }
+  }
+
   // The names of tasks without data that were logged, so that each is said once in a session.
   const loggedNames = new Set();
 
@@ -943,6 +1052,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   //                    shown,          the activity to show: the stored choice where the task offers it, else opens
   //                    monsters: [{ page, combatLevels, slayerLevel, attributes }],
   //                    canLag },       the task was not read from the exporter, so it can be minutes old
+  //     travelHint: Reason|null,  ROUTE_HINT of Getting there for the task (hintOf); null without
+  //                               a task with an activity, or without a suggested way
   //     missing: [datasetName] }  the list datasets that have no copy
   // task is null without a section and without a task. A boss task whose boss is not named
   // ('bossUnnamed') and a task that is no boss task while the monster data is missing are the
@@ -958,7 +1069,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
 
     const data = await read(LIST_DATASETS);
     const shared = await sharedFor(data);
-    const view = { accountId: account.id, state: 'noSection', source: null, at: null, points: null, streak: null, unlocks: null, task: null };
+    const view = { accountId: account.id, state: 'noSection', source: null, at: null, points: null, streak: null, unlocks: null, task: null, travelHint: null };
     const missing = LIST_DATASETS.filter((name) => !data[name]);
     const value = sectionValue(account, 'slayer');
     const task = taskFacts(account, shared);
@@ -992,6 +1103,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
         monsters: task.monsters,
         canLag: section.source !== 'exporter',
       },
+      travelHint: await hintOf(account.id, task.activityId),
       missing,
     };
   }
@@ -1094,5 +1206,5 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     return lines;
   }
 
-  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup };
+  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, travel };
 }

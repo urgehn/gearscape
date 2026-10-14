@@ -55,13 +55,14 @@ describe('window.gearscape', () => {
 
     expect(shape).toEqual({
       accounts: ['add', 'hide', 'list', 'remove', 'select', 'show', 'state'],
-      account: ['get', 'setManual'],
+      account: ['get', 'setManual', 'setUnlock'],
       sync: ['refresh'],
       data: ['refresh', 'status'],
       bank: ['get'],
       bosses: ['list'],
       setup: ['choose', 'get'],
       slayer: ['choose', 'get'],
+      travel: ['get'],
       settings: ['get', 'set'],
       openExternal: 'function',
       on: 'function',
@@ -69,7 +70,7 @@ describe('window.gearscape', () => {
       smoke: 'boolean',
       smokeStep: 'function',
     });
-    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.settings]) {
+    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.travel, api.settings]) {
       for (const call of Object.values(group)) expect(call).toBeTypeOf('function');
     }
   });
@@ -198,6 +199,48 @@ describe('window.gearscape', () => {
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
       [CHANNELS.slayerChoose, { accountId: id, choice: 'boss:vorkath' }],
       [CHANNELS.slayerChoose, { accountId: id, choice: 'generic' }],
+    ]);
+  });
+
+  // Getting there (plan 5.1): the way to a boss or a Slayer task, and "I have this".
+  it('preload: travel.get and account.setUnlock invoke their channels', async () => {
+    const id = '-1234567890123456789';
+
+    expect(await api.travel.get('boss:vorkath')).toBe(`answer to ${CHANNELS.travelGet}`);
+    await api.travel.get('slayer:lizards', { monster: 'Grimy Lizard' }, 'stray');
+    expect(await api.account.setUnlock('travel:poh:portal@barrows', true, id, 'stray')).toBe(`answer to ${CHANNELS.accountSetUnlock}`);
+    await api.account.setUnlock('travel:poh:portal@barrows', null, id);
+
+    // One argument each: the options hold the monster alone, and the mark names its account.
+    expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+      [CHANNELS.travelGet, { activityId: 'boss:vorkath', options: {} }],
+      [CHANNELS.travelGet, { activityId: 'slayer:lizards', options: { monster: 'Grimy Lizard' } }],
+      [CHANNELS.accountSetUnlock, { accountId: id, id: 'travel:poh:portal@barrows', have: true }],
+      [CHANNELS.accountSetUnlock, { accountId: id, id: 'travel:poh:portal@barrows', have: null }],
+    ]);
+  });
+
+  it.each([
+    ['no options', undefined],
+    ['null', null],
+    ['options without a monster', { onTask: true }],
+    ['a monster that is null', { monster: null }],
+    ['a monster that is a number', { monster: 7 }],
+    ['a monster that is an object', { monster: { page: 'Grimy Lizard' } }],
+  ])('travel.get sends no monster for %s', async (_what, options) => {
+    await api.travel.get('slayer:lizards', options);
+
+    expect(electron.ipcRenderer.invoke.mock.calls).toEqual([[CHANNELS.travelGet, { activityId: 'slayer:lizards', options: {} }]]);
+  });
+
+  it('account.setUnlock sends no account id of its own making, and the mark as the page gave it', async () => {
+    await api.account.setUnlock('travel:poh:jewellery-box', true);
+    await api.account.setUnlock('travel:poh:jewellery-box', 'yes', 'rsn:iron tester');
+
+    // The main process refuses both.
+    expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+      [CHANNELS.accountSetUnlock, { accountId: undefined, id: 'travel:poh:jewellery-box', have: true }],
+      [CHANNELS.accountSetUnlock, { accountId: 'rsn:iron tester', id: 'travel:poh:jewellery-box', have: 'yes' }],
     ]);
   });
 

@@ -264,6 +264,11 @@ Only what is new or changed. Types are plain JSON unless a line says `Map`.
 // accountStore.setUnlock(accountId, id, have)        have: true | null
 //   → the account after the change; null for an account it does not hold. Merges one key; null deletes it.
 //   Refuses (throws a TypeError) an id that is no UNLOCK_ID, and a 501st key.
+//   As built (task 6): it also refuses a have that is neither true nor null, checks its arguments before it looks
+//   the account up, and answers with the same account object, writing and telling nothing, when the mark is
+//   already as asked (true and held, or null and not held). A false a file of stage 2a holds is replaced by true.
+//   isUnlockId(value) and MAX_UNLOCKS (500) are exported by src/shared/account.js, which the store and the IPC
+//   check share.
 // accountStore.setManual(accountId, patch)   (stage 2a) leaves manual.unlocks as it is: a patch's `unlocks` is
 //   dropped, so only setUnlock writes them. cleanManual still reads them from an account file (revive).
 // IPC  'gs:account:setUnlock'  { accountId, id, have }  → manual.unlocks of the account after the change,
@@ -274,9 +279,14 @@ Only what is new or changed. Types are plain JSON unless a line says `Map`.
 // IPC  'gs:travel:get'  { activityId, options }  → TravelView | null (no active account)
 //   activityId: /^boss:[a-z0-9-]{1,80}$/ or /^slayer:[a-z0-9 ]{1,80}$/; 'slayer:unknown' and 'monster:…' are refused.
 //   options: a plain object; options.monster a string of at most 200 characters or absent.
+//   As built (task 6): options hold no other key (one is refused), and a monster has at least one character. A
+//   failure of engines.travel is logged once per activity id ("Could not work out the way to <id>:") and rethrown.
 // preload  window.gearscape.travel.get(activityId, options?)
 //          window.gearscape.account.setUnlock(id, have, accountId)
+//   As built: travel.get sends { activityId, options: { monster } } with a monster that is a string, else
+//   { activityId, options: {} }; setUnlock sends { accountId, id, have } as the page gave them.
 // SlayerView (3a 5.8) gains  travelHint: Reason | null   (ROUTE_HINT of the task's first place with a suggestion)
+//   As built: the field stands after `task` and before `missing`, null in every state but a task with an activity.
 ```
 
 ### 5.2 Curated tables
@@ -571,6 +581,24 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //   the task is ignored. Throws only on a fault of the code; the IPC handler logs and rethrows, as setup.get does.
 // engines.slayer(accountId) → SlayerView with travelHint (5.1)
 // shared.travel is built by buildTravelShared on the first call that needs it after the datasets changed (D21).
+//
+// As built (task 6):
+//   - travel() answers null also for an id that names no subject: a boss the boss table does not have, a category
+//     the data does not have or spells otherwise, 'slayer:unknown' and 'monster:…'; nothing is parsed for it. A boss
+//     whose row of the table could not be built rejects with the line of its row, as setup() does.
+//   - No call waits for the first copy of travel-pages, the largest download and the last one asked for at start:
+//     the registry's get(name, { wait: false }) (src/main/wiki/index.js) answers with what it holds now and lets
+//     the download run on. Until the copy is held, `missing` names it (D26); the data-status event of its arrival
+//     makes the views ask again. The list datasets are waited for as by every view.
+//   - The parse is kept under the fetch times of the list datasets and of travel-pages, beside the build of the
+//     list datasets it reads (buildShared, which now hands on `bossPage`, the rows of the page Boss). Its input:
+//     bossPage, catalogue (the boss entries, with their places), slayer (the catalogue), gearTables, slayerTasks,
+//     travelPages (each value, or null), tables { transports, travelPages }, index, and quests: null, because the
+//     app holds no list of the wiki's quests: a condition or a note names a quest by its link alone.
+//   - reqCtx is reqContext(ctx, { kcOf }) of the account's build: its owned counts, whether its pool is complete,
+//     and its marks; no requirement of the table asks whether the account is on task.
+//   - slayer()'s hint is travel() for task.activityId without a monster. A failure there costs the view its hint
+//     alone: travelHint is null and the fault is logged once per activity id.
 ```
 
 ### 5.8 Renderer (task 7)
@@ -926,6 +954,12 @@ node scripts/dry-run.mjs --saved E:\Koding\gearscape-saved-2a --bank mid   → O
 npm run package   → exit 0; the packaged GearScape.exe --smoke prints SMOKE OK
 the four dry runs → OK, as before
 ```
+
+**As built (2026-10-15).** Sections 5.1 and 5.7 say what changed.
+- No call waits for the first copy of `travel-pages`: the registry gains `get(name, { wait: false })` (`src/main/wiki/index.js`, beyond the file list). Without it the Slayer view and the Dashboard, which waits for `slayer.get`, would stay on "Loading" for the whole first download of `travel-pages` (about 20 requests after an update of the app) only for the hint.
+- `src/main/index.js` needed no change: `registerIpc` is already handed the store and the engines, and the engines the tables.
+- `UNLOCK_ID` is `isUnlockId()` of `src/shared/account.js`; `test/shared/travel/places.test.js` now holds every place key of the fixtures against it as well.
+- Files beyond the list: `test/main/wiki/index.test.js` (the get that does not wait), `test/scripts/smokeProfile.test.js` (its registry is the app's, with `travel-pages` failing at once as in the dry run, since the profile holds no travel pages until task 9). The account store's tests that wrote `unlocks` through `setManual` write them through `setUnlock`, and the merge of an `rsn:` account is shown with marks that are true on both sides.
 
 **Commit.** `feat: serve the way to a boss and a Slayer task, and remember what the player says they have`
 

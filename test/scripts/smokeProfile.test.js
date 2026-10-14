@@ -15,7 +15,7 @@ import { createHttp } from '../../src/main/http.js';
 import { createSettings } from '../../src/main/settings.js';
 import { seededRunProblems } from '../../src/main/smoke.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
-import { DATASETS, createDatasets } from '../../src/main/wiki/index.js';
+import { DATASETS, createDatasets, datasetDefinitions } from '../../src/main/wiki/index.js';
 import { loadTravelPages, travelPageTitles } from '../../src/main/wiki/travelPages.js';
 import { applyPartial, emptyAccount, sectionValue } from '../../src/shared/account.js';
 import { SKILL_KEYS } from '../../src/shared/skills.js';
@@ -25,6 +25,14 @@ import { placePages, travelMonsterPages } from '../shared/travel/data.js';
 
 const ELEVEN = Object.keys(DATASETS);
 const FETCHED_AT = fx.FIXTURE_NOW;
+
+// The datasets of the app's registry (datasetDefinitions), as the dry run has them while the
+// profile holds no travel pages: travel-pages loads with a failure at once and asks nothing, so
+// the engines see it as a dataset that has not arrived.
+function appDefinitions() {
+  const defs = datasetDefinitions({ travelTitles: readTravelList() });
+  return { ...defs, 'travel-pages': { ...defs['travel-pages'], load: async () => { throw new Error('travel-pages: not saved'); } } };
+}
 
 let dir;
 
@@ -380,6 +388,7 @@ describe('smoke profile', () => {
     const datasets = createDatasets({
       http: createHttp({ fetchImpl, userAgent: 'GearScape/test' }),
       cache: createCache(path.join(dir, 'wiki-cache')),
+      defs: appDefinitions(),
     });
     const store = createAccountStore(path.join(dir, 'accounts'));
     await store.load();
@@ -428,6 +437,7 @@ describe('smoke profile', () => {
     const datasets = createDatasets({
       http: createHttp({ fetchImpl: async () => { throw new Error('the network is switched off'); }, userAgent: 'GearScape/test' }),
       cache: createCache(path.join(dir, 'wiki-cache')),
+      defs: appDefinitions(),
     });
     const store = createAccountStore(path.join(dir, 'accounts'));
     await store.load();

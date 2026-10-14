@@ -4,7 +4,7 @@
 
 import { readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { applyPartial, emptyAccount, normaliseRsn } from '../../shared/account.js';
+import { MAX_UNLOCKS, applyPartial, emptyAccount, isUnlockId, normaliseRsn } from '../../shared/account.js';
 import { readJson, writeJsonAtomic } from '../jsonFile.js';
 
 const RSN_PREFIX = 'rsn:';
@@ -37,8 +37,10 @@ function cleanChoices(map) {
   );
 }
 
-// Keeps the well-formed parts of a manual patch. A key that is missing or of the wrong
-// type is left out of the result, so it does not replace what is already stored.
+// Keeps the well-formed parts of the manual fields of an account file, or of a manual patch. A
+// key that is missing or of the wrong type is left out of the result, so it does not replace
+// what is already stored. A file of stage 2a may hold unlocks of any boolean; a patch's unlocks
+// are dropped by setManual, so that only setUnlock writes them (Getting there, plan 5.1).
 function cleanManual(patch) {
   const clean = {};
   if (!isPlainObject(patch)) return clean;
@@ -242,19 +244,47 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     return { account, changed: true, absorbedId: shadow.id };
   }
 
+  // Stores the account with a new manual object: one atomic write, a higher revision, and the
+  // listeners are told.
+  async function storeManual(existing, manual) {
+    const account = { ...existing, manual, revision: existing.revision + 1, updatedAt: now() };
+    await persist(account, [account.id], () => writeJsonAtomic(fileFor(account.id), account));
+    return account;
+  }
+
+  // Replaces the manual fields a patch holds with their well-formed parts, except unlocks, which
+  // change through setUnlock alone. → the account after the change (the same object when the
+  // patch holds nothing to store); null for an account the store does not hold.
   async function setManual(id, patch) {
     const existing = accounts.get(id);
     if (!existing) return null;
     const clean = cleanManual(patch);
+    delete clean.unlocks;
     if (Object.keys(clean).length === 0) return existing;
-    const account = {
-      ...existing,
-      manual: { ...existing.manual, ...clean },
-      revision: existing.revision + 1,
-      updatedAt: now(),
-    };
-    await persist(account, [id], () => writeJsonAtomic(fileFor(id), account));
-    return account;
+    return storeManual(existing, { ...existing.manual, ...clean });
+  }
+
+  // One mark of "I have this" of Getting there (plan 5.1, D12): have true stores unlockId as true
+  // in manual.unlocks, null removes it. Nothing stores false: a mark taken back is "not known"
+  // again. → the account after the change (the same object when the mark is already as asked);
+  // null for an account the store does not hold. Throws a TypeError for an id that is no mark of
+  // Getting there, a have that is neither true nor null, and a key beyond the MAX_UNLOCKS the map
+  // may hold; nothing is stored then.
+  async function setUnlock(id, unlockId, have) {
+    if (!isUnlockId(unlockId)) throw new TypeError('setUnlock: expected the id of a mark of Getting there');
+    if (have !== true && have !== null) throw new TypeError('setUnlock: expected have as true or null');
+    const existing = accounts.get(id);
+    if (!existing) return null;
+    const unlocks = isPlainObject(existing.manual.unlocks) ? existing.manual.unlocks : {};
+    const held = Object.hasOwn(unlocks, unlockId);
+    if (have === true ? held && unlocks[unlockId] === true : !held) return existing;
+    if (have === true && !held && Object.keys(unlocks).length >= MAX_UNLOCKS) {
+      throw new TypeError(`setUnlock: the account holds ${MAX_UNLOCKS} marks already`);
+    }
+    const next = { ...unlocks };
+    if (have === true) next[unlockId] = true;
+    else delete next[unlockId];
+    return storeManual(existing, { ...existing.manual, unlocks: next });
   }
 
   // Drops an account from memory at once and deletes its file once every disk job queued for it
@@ -272,5 +302,5 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     return () => listeners.delete(cb);
   }
 
-  return { load, list, get, findByRsn, resolveId, apply, setManual, remove, onChange };
+  return { load, list, get, findByRsn, resolveId, apply, setManual, setUnlock, remove, onChange };
 }

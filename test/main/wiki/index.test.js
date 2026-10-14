@@ -141,6 +141,33 @@ describe('createDatasets: get', () => {
     expect(await getting).toEqual({ value: 'alpha-new', fetchedAt: T0 });
   });
 
+  // A caller that has something to show without the dataset (Getting there and travel-pages,
+  // the largest download, asked for last at start) does not wait for its first copy.
+  it('a caller that does not wait gets what is held now, and the download it starts runs on', async () => {
+    const { datasets, release, load, emit } = setupHeld();
+
+    expect(await datasets.get('alpha', { wait: false })).toBeNull();
+    expect(load).toHaveBeenCalledTimes(1);
+    // Asked again meanwhile, by a caller that waits or one that does not: the same download.
+    const waiting = datasets.get('alpha');
+    expect(await datasets.get('alpha', { wait: false })).toBeNull();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    release('alpha-new');
+    expect(await waiting).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+    // The event of its arrival makes the views ask again; they get the copy.
+    expect(emit).toHaveBeenCalledWith('data-status', datasets.status());
+    expect(await datasets.get('alpha', { wait: false })).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('a caller that does not wait still gets the copy of the disk cache', async () => {
+    const { datasets, load } = setupHeld({ cached: { alpha: { value: 'alpha-old', fetchedAt: T0 - 10 } } });
+
+    expect(await datasets.get('alpha', { wait: false })).toEqual({ value: 'alpha-old', fetchedAt: T0 - 10 });
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it('does not take a cached value dated in the future for fresh, and serves it while it fetches a new one', async () => {
     const ahead = { value: 'alpha-old', fetchedAt: T0 + MINUTE };
     const { datasets, defs } = setup({ cached: { alpha: ahead } });

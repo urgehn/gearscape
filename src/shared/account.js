@@ -31,6 +31,19 @@ export const STALE_MS = 24 * 60 * 60 * 1000;
 // which the UI words as "changed", not as "captured".
 export const FILE_DATED_SOURCES = Object.freeze(['questhelper', 'runelite']);
 
+// The marks of "I have this" of Getting there, kept in manual.unlocks (plan 5.1, D12): 'travel:'
+// and what is marked, then '@' and the key of a place for a mark kept per place; lower-case
+// letters, digits, space and : ' ( ) , . & - only, at most 200 characters. The ids come from the
+// page, so each must keep this form; the map holds at most MAX_UNLOCKS of them.
+const UNLOCK_ID = /^travel:[a-z0-9 :'(),.&-]+(?:@[a-z0-9 :'(),.&-]+)?$/;
+const MAX_UNLOCK_ID = 200;
+export const MAX_UNLOCKS = 500;
+
+// → whether value is the id of a mark of Getting there.
+export function isUnlockId(value) {
+  return typeof value === 'string' && value.length <= MAX_UNLOCK_ID && UNLOCK_ID.test(value);
+}
+
 // 'unknown' is left out on purpose: a provider that does not know the mode has nothing to apply.
 const KNOWN_MODES = new Set(['main', 'ironman', 'hardcore', 'ultimate', 'group']);
 

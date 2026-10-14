@@ -70,6 +70,14 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     list: vi.fn(() => [...(stored ? [stored] : []), ...others]),
     get: vi.fn((id) => (stored && id === stored.id ? stored : null)),
     setManual: vi.fn(async (id, patch) => ({ ...stored, manual: { ...stored.manual, ...patch } })),
+    // As the store merges one mark: true sets it, null removes it.
+    setUnlock: vi.fn(async (id, unlockId, have) => {
+      if (!stored || id !== stored.id) return null;
+      const unlocks = { ...stored.manual.unlocks };
+      if (have === true) unlocks[unlockId] = true;
+      else delete unlocks[unlockId];
+      return { ...stored, manual: { ...stored.manual, unlocks } };
+    }),
   };
   const order = [];
   const datasets = {
@@ -88,6 +96,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     chooseVariant: vi.fn(async (_id, _activityId, variantId) => variantId !== 'Vorkath/Strategies#gone'),
     slayer: vi.fn(async (id) => ({ accountId: id, state: 'noTask' })),
     chooseSlayerSetup: vi.fn(async (_id, choice) => choice !== 'boss:zulrah'),
+    travel: vi.fn(async (id, asked) => ({ accountId: id, asked })),
   };
   let current = { ...SETTINGS, ...saved };
   const settings = {
@@ -130,6 +139,7 @@ describe('channel names', () => {
       accountsRemove: 'gs:accounts:remove',
       accountGet: 'gs:account:get',
       accountSetManual: 'gs:account:setManual',
+      accountSetUnlock: 'gs:account:setUnlock',
       syncRefresh: 'gs:sync:refresh',
       dataStatus: 'gs:data:status',
       dataRefresh: 'gs:data:refresh',
@@ -139,11 +149,12 @@ describe('channel names', () => {
       setupChoose: 'gs:setup:choose',
       slayerGet: 'gs:slayer:get',
       slayerChoose: 'gs:slayer:choose',
+      travelGet: 'gs:travel:get',
       settingsGet: 'gs:settings:get',
       settingsSet: 'gs:settings:set',
       openExternal: 'gs:openExternal',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(21);
+    expect(Object.keys(CHANNELS)).toHaveLength(23);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -474,6 +485,100 @@ describe('account:setManual', () => {
     await expect(call(CHANNELS.accountSetManual, { unusable: [4151] })).rejects.toThrow(TypeError);
     expect(store.setManual).not.toHaveBeenCalled();
   });
+
+  // Getting there, plan 5.1: the marks of "I have this" change through account:setUnlock alone.
+  // Until now this call took any key, false and a map of any size, and replaced the whole map.
+  it('ipc: account:setManual refuses a patch with unlocks and stores nothing', async () => {
+    const { call, store } = setup();
+    const nobody = setup({ activeId: null });
+
+    for (const patch of [
+      { unlocks: { 'travel:poh:jewellery-box': true } },
+      { unlocks: {} },
+      { unusable: [4151], unlocks: { piety: false } },
+      { unlocks: null },
+    ]) {
+      await expect(call(CHANNELS.accountSetManual, { accountId: ID, patch }), JSON.stringify(patch)).rejects.toThrow(TypeError);
+      await expect(call(CHANNELS.accountSetManual, { accountId: ID, patch }), JSON.stringify(patch)).rejects.toThrow(CHANNELS.accountSetManual);
+      // Refused before the active account is looked at.
+      await expect(nobody.call(CHANNELS.accountSetManual, { accountId: ID, patch }), JSON.stringify(patch)).rejects.toThrow(TypeError);
+    }
+    expect(store.setManual).not.toHaveBeenCalled();
+    expect(store.setUnlock).not.toHaveBeenCalled();
+    // A patch without the key still goes through.
+    await call(CHANNELS.accountSetManual, { accountId: ID, patch: { unusable: [4151] } });
+    expect(store.setManual.mock.calls).toEqual([[ID, { unusable: [4151] }]]);
+  });
+});
+
+// "I have this" of Getting there (plan 5.1, D12): one mark, for the account on screen alone.
+describe('account:setUnlock', () => {
+  const OTHER = 'rsn:iron tester';
+  const PORTAL = 'travel:poh:portal@barrows';
+
+  it('ipc: account:setUnlock stores a mark of the active account and answers with its marks', async () => {
+    const { call, store } = setup();
+
+    expect(await call(CHANNELS.accountSetUnlock, { accountId: ID, id: PORTAL, have: true, stray: 'left behind' })).toEqual({ [PORTAL]: true });
+    // null takes the mark back.
+    expect(await call(CHANNELS.accountSetUnlock, { accountId: ID, id: PORTAL, have: null })).toEqual({});
+    expect(store.setUnlock.mock.calls).toEqual([[ID, PORTAL, true], [ID, PORTAL, null]]);
+    expect(store.setManual).not.toHaveBeenCalled();
+
+    // The forms of D12, and an id of exactly 200 characters.
+    const taken = [
+      'travel:partial:fairytale-ii-cure-a-queen', 'travel:ring-of-shadows:stranglewood', 'travel:poh:house@label-wilderness-level-31-35-near-vet-ion',
+      'travel:poh:jewellery-box', "travel:drakan's medallion (slepe), a & b.", `travel:${'a'.repeat(193)}`,
+    ];
+    store.setUnlock.mockClear();
+    for (const id of taken) await call(CHANNELS.accountSetUnlock, { accountId: ID, id, have: true });
+    expect(store.setUnlock.mock.calls.map(([, id]) => id)).toEqual(taken);
+  });
+
+  it('ipc: account:setUnlock refuses another account, an id that is no UNLOCK_ID and a have that is not true or null', async () => {
+    const { call, store } = setup();
+    const nobody = setup({ activeId: null });
+
+    // A view drawn for an account that is no longer the active one stores nothing, and looks nothing up.
+    expect(await call(CHANNELS.accountSetUnlock, { accountId: OTHER, id: PORTAL, have: true })).toBeNull();
+    expect(await nobody.call(CHANNELS.accountSetUnlock, { accountId: ID, id: PORTAL, have: true })).toBeNull();
+    expect(store.setUnlock).not.toHaveBeenCalled();
+    expect(store.get).not.toHaveBeenCalled();
+    expect(nobody.store.setUnlock).not.toHaveBeenCalled();
+    // The active account's id as the store does not hold it: null.
+    const gone = setup({ stored: null });
+    expect(await gone.call(CHANNELS.accountSetUnlock, { accountId: ID, id: PORTAL, have: true })).toBeNull();
+
+    const ids = [
+      'piety', 'manual:piety', 'travel:', 'travel:Poh:portal', 'TRAVEL:poh', 'travel:poh:portal@Barrows', 'travel:a@b@c', 'travel:poh\n',
+      'travel:poh/portal', 'travel:<b>', ` ${PORTAL}`, `travel:${'a'.repeat(194)}`, '', 7, null, undefined, { id: PORTAL }, [PORTAL],
+    ];
+    const malformed = [
+      undefined, null, PORTAL, [ID, PORTAL, true],
+      ...ids.map((id) => ({ accountId: ID, id, have: true })),
+      ...[false, 'yes', 1, undefined, {}, 'true'].map((have) => ({ accountId: ID, id: PORTAL, have })),
+      { accountId: ID, id: PORTAL },
+      // The mark alone names no account.
+      { id: PORTAL, have: true },
+      { accountId: '', id: PORTAL, have: true },
+      { accountId: 'a'.repeat(201), id: PORTAL, have: true },
+    ];
+    for (const argument of malformed) {
+      await expect(call(CHANNELS.accountSetUnlock, argument), JSON.stringify(argument)).rejects.toThrow(TypeError);
+      await expect(call(CHANNELS.accountSetUnlock, argument), JSON.stringify(argument)).rejects.toThrow(CHANNELS.accountSetUnlock);
+      // Refused before the active account is looked at.
+      await expect(nobody.call(CHANNELS.accountSetUnlock, argument), JSON.stringify(argument)).rejects.toThrow(TypeError);
+    }
+    expect(store.setUnlock).not.toHaveBeenCalled();
+    expect(store.setManual).not.toHaveBeenCalled();
+  });
+
+  it('account:setUnlock passes a refusal of the store on', async () => {
+    const { call, store } = setup();
+    store.setUnlock.mockRejectedValueOnce(new TypeError('manual.unlocks holds 500 marks already'));
+
+    await expect(call(CHANNELS.accountSetUnlock, { accountId: ID, id: PORTAL, have: true })).rejects.toThrow('500 marks');
+  });
 });
 
 // A view is drawn for one account and can still be on screen when another becomes the active
@@ -771,6 +876,72 @@ describe('bosses and setups', () => {
     expect(engines.chooseVariant.mock.calls).toEqual([[ID, VORKATH, MELEE], [ID, VORKATH, 'Vorkath/Strategies#gone']]);
     expect(await nobody.call(CHANNELS.setupChoose, { accountId: ID, activityId: VORKATH, variantId: MELEE })).toBe(false);
     expect(nobody.engines.chooseVariant).not.toHaveBeenCalled();
+  });
+
+  // Getting there, plan 5.1: the way to a boss or a Slayer task, with the monster picked for it.
+  it('ipc: travel:get takes a boss or a Slayer activity id and refuses slayer:unknown, monster: ids and a malformed option', async () => {
+    const { call, engines } = setup();
+    const nobody = setup({ activeId: null });
+    const asking = (activityId, options = {}) => ({ activityId, options });
+
+    expect(await call(CHANNELS.travelGet, { ...asking(VORKATH), stray: 'left behind' })).toEqual({ accountId: ID, asked: { activityId: VORKATH, monster: null } });
+    expect(await nobody.call(CHANNELS.travelGet, asking(VORKATH))).toBeNull();
+    expect(nobody.engines.travel).not.toHaveBeenCalled();
+
+    // A boss, a Slayer category in lower case, the longest of each; a monster up to 200 characters,
+    // passed on as it is: whether it is a monster of the task is for the engines to say.
+    engines.travel.mockClear();
+    const taken = [
+      asking(VORKATH), asking('slayer:blue dragons'), asking(`boss:${'a'.repeat(80)}`), asking(`slayer:${'a'.repeat(80)}`),
+      asking('slayer:lizards', { monster: 'Grimy Lizard' }), asking('slayer:lizards', { monster: 'm'.repeat(200) }), asking(VORKATH, { monster: '<b>Vorkath</b>' }),
+    ];
+    for (const argument of taken) await call(CHANNELS.travelGet, argument);
+    expect(engines.travel.mock.calls).toEqual(taken.map(({ activityId, options }) => [ID, { activityId, monster: options.monster ?? null }]));
+
+    const refusedIds = [
+      'slayer:unknown', 'monster:basilisk-knight', 'monster:vorkath', 'quest:x', 'slayer:Blue Dragons', 'slayer:blue-dragons', 'boss:a b', 'boss:Vorkath',
+      `boss:${'a'.repeat(81)}`, `slayer:${'a'.repeat(81)}`, 'boss:', 'slayer:', 'generic', ' boss:vorkath', 'boss:vorkath\n', '', 7, null, undefined,
+    ];
+    const refusedOptions = [
+      undefined, null, [], 'Grimy Lizard', new Map([['monster', 'Grimy Lizard']]),
+      { monster: '' }, { monster: 'm'.repeat(201) }, { monster: 7 }, { monster: null }, { monster: ['Grimy Lizard'] }, { monster: { page: 'Grimy Lizard' } },
+      // A key the call does not know is no option of it.
+      { onTask: true }, { monster: 'Grimy Lizard', variantId: 'x' },
+    ];
+    const malformed = [
+      undefined, null, VORKATH, [VORKATH, {}],
+      { activityId: VORKATH },
+      ...refusedIds.map((activityId) => asking(activityId)),
+      ...refusedOptions.map((options) => ({ activityId: 'slayer:lizards', options })),
+    ];
+    engines.travel.mockClear();
+    for (const argument of malformed) {
+      const what = String(JSON.stringify(argument));
+      await expect(call(CHANNELS.travelGet, argument), what).rejects.toThrow(TypeError);
+      await expect(call(CHANNELS.travelGet, argument), what).rejects.toThrow(CHANNELS.travelGet);
+      // Refused before the active account is looked at.
+      await expect(nobody.call(CHANNELS.travelGet, argument), what).rejects.toThrow(TypeError);
+    }
+    expect(engines.travel).not.toHaveBeenCalled();
+  });
+
+  it('ipc: travel:get logs a failure once per subject and rethrows it', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { call, engines } = setup();
+    engines.travel.mockRejectedValue(new Error('planted fault'));
+
+    for (let i = 0; i < 3; i += 1) {
+      await expect(call(CHANNELS.travelGet, { activityId: VORKATH, options: {} })).rejects.toThrow('planted fault');
+    }
+    await expect(call(CHANNELS.travelGet, { activityId: 'slayer:lizards', options: { monster: 'Grimy Lizard' } })).rejects.toThrow('planted fault');
+    await expect(call(CHANNELS.travelGet, { activityId: 'slayer:lizards', options: {} })).rejects.toThrow('planted fault');
+
+    // Once for the boss, once for the task whatever monster is picked.
+    expect(logged.mock.calls).toEqual([
+      ['Could not work out the way to boss:vorkath:', 'planted fault'],
+      ['Could not work out the way to slayer:lizards:', 'planted fault'],
+    ]);
+    logged.mockRestore();
   });
 
   it.each([

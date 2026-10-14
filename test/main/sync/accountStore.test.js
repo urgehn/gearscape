@@ -405,9 +405,11 @@ describe('merging an rsn: account into its hash account', () => {
     });
     await store.setManual('rsn:test main', {
       owned: [4151, 11802],
-      unlocks: { piety: true, rigour: true },
       quests: { 'Dragon Slayer I': 'FINISHED', 'Monkey Madness I': 'IN_PROGRESS' },
     });
+    // The marks of "I have this" go in through setUnlock alone.
+    await store.setUnlock('rsn:test main', 'travel:poh:jewellery-box', true);
+    await store.setUnlock('rsn:test main', 'travel:mountain-guide', true);
   }
 
   it('moves sections, mode and manual entries to a new hash account and deletes the rsn: file', async () => {
@@ -435,7 +437,7 @@ describe('merging an rsn: account into its hash account', () => {
       },
       manual: {
         owned: [4151, 11802],
-        unlocks: { piety: true, rigour: true },
+        unlocks: { 'travel:poh:jewellery-box': true, 'travel:mountain-guide': true },
         quests: { 'Dragon Slayer I': 'FINISHED', 'Monkey Madness I': 'IN_PROGRESS' },
         ...NO_CHOICES,
       },
@@ -457,9 +459,10 @@ describe('merging an rsn: account into its hash account', () => {
     });
     await store.setManual(HASH, {
       owned: [11802, 6570],
-      unlocks: { piety: false },
       quests: { 'Dragon Slayer I': 'IN_PROGRESS' },
     });
+    await store.setUnlock(HASH, 'travel:poh:jewellery-box', true);
+    await store.setUnlock(HASH, 'travel:poh:portal@barrows', true);
     await seedRsnAccount();
     expect(store.list()).toHaveLength(2);
 
@@ -471,13 +474,15 @@ describe('merging an rsn: account into its hash account', () => {
     expect(merged.sections.activities).toEqual(section('hiscores', T0 - HOUR, { Zulrah: 12 }));
     expect(merged.mode).toBe('main');
     expect(merged.modeSource).toBe('exporter');
+    // The marks of both, each once; a mark is true wherever it stands.
     expect(merged.manual).toEqual({
       owned: [4151, 6570, 11802],
-      unlocks: { piety: false, rigour: true },
+      unlocks: { 'travel:mountain-guide': true, 'travel:poh:jewellery-box': true, 'travel:poh:portal@barrows': true },
       quests: { 'Dragon Slayer I': 'IN_PROGRESS', 'Monkey Madness I': 'IN_PROGRESS' },
       ...NO_CHOICES,
     });
-    expect(merged.revision).toBe(3);
+    // The hash account's own revision 4 (its apply, its setManual and two marks) and the merge.
+    expect(merged.revision).toBe(5);
     expect(store.list().map((account) => account.id)).toEqual([HASH]);
     expect(await jsonFiles()).toEqual([`${HASH}.json`]);
   });
@@ -615,7 +620,8 @@ describe('persistence', () => {
         }),
       },
     });
-    await store.setManual(HASH, { owned: [6570], unlocks: { piety: true }, quests: { 'Dragon Slayer I': 'FINISHED' } });
+    await store.setManual(HASH, { owned: [6570], quests: { 'Dragon Slayer I': 'FINISHED' } });
+    await store.setUnlock(HASH, 'travel:poh:portal@barrows', true);
     clock = T0 + HOUR;
     await store.apply({ rsn: 'Iron Tester', sections: { skills: section('hiscores', clock, skills(40)) } });
 
@@ -755,13 +761,12 @@ describe('setManual', () => {
 
     const account = await store.setManual(HASH, {
       owned: [11802, 4151],
-      unlocks: { piety: true, rigour: false },
       quests: { 'Dragon Slayer I': 'FINISHED' },
     });
 
     expect(account.manual).toEqual({
       owned: [4151, 11802],
-      unlocks: { piety: true, rigour: false },
+      unlocks: {},
       quests: { 'Dragon Slayer I': 'FINISHED' },
       ...NO_CHOICES,
     });
@@ -777,7 +782,6 @@ describe('setManual', () => {
   it('drops invalid entries', async () => {
     const account = await store.setManual(HASH, {
       owned: [4151, 4151, '11802', -1, 0, 1.5, null, Number.NaN, 6570],
-      unlocks: { piety: true, rigour: 'yes', augury: 1, preserve: null, chivalry: false },
       quests: {
         'Dragon Slayer I': 'FINISHED',
         'Monkey Madness I': 'IN_PROGRESS',
@@ -790,7 +794,7 @@ describe('setManual', () => {
 
     expect(account.manual).toEqual({
       owned: [4151, 6570],
-      unlocks: { piety: true, chivalry: false },
+      unlocks: {},
       quests: {
         'Dragon Slayer I': 'FINISHED',
         'Monkey Madness I': 'IN_PROGRESS',
@@ -802,25 +806,43 @@ describe('setManual', () => {
   });
 
   it('replaces only the keys the patch contains', async () => {
-    await store.setManual(HASH, { owned: [4151], unlocks: { piety: true }, quests: { 'Dragon Slayer I': 'FINISHED' } });
+    await store.setManual(HASH, { owned: [4151], quests: { 'Dragon Slayer I': 'FINISHED' } });
+    await store.setUnlock(HASH, 'travel:poh:jewellery-box', true);
 
     const account = await store.setManual(HASH, { owned: [11802] });
 
     expect(account.manual).toEqual({
       owned: [11802],
-      unlocks: { piety: true },
+      unlocks: { 'travel:poh:jewellery-box': true },
       quests: { 'Dragon Slayer I': 'FINISHED' },
       ...NO_CHOICES,
     });
-    expect(account.revision).toBe(3);
+    expect(account.revision).toBe(4);
   });
 
   it('can clear a key with an empty value', async () => {
-    await store.setManual(HASH, { owned: [4151], unlocks: { piety: true }, unusable: [4151], variantChoice: { 'boss:vorkath': 'Vorkath/Ranged' } });
+    await store.setManual(HASH, { owned: [4151], unusable: [4151], variantChoice: { 'boss:vorkath': 'Vorkath/Ranged' } });
 
-    const account = await store.setManual(HASH, { owned: [], unlocks: {}, unusable: [], variantChoice: {} });
+    const account = await store.setManual(HASH, { owned: [], unusable: [], variantChoice: {} });
 
     expect(account.manual).toEqual({ owned: [], unlocks: {}, quests: {}, ...NO_CHOICES });
+  });
+
+  // Getting there, plan 5.1: manual.unlocks changes through setUnlock alone. Stage 2a's patch
+  // took any key, false and a map of any size, and replaced the whole map.
+  it('accountStore: setManual leaves manual.unlocks as it is', async () => {
+    await store.setUnlock(HASH, 'travel:poh:jewellery-box', true);
+    const marked = store.get(HASH);
+
+    // A patch of unlocks alone is a patch without a usable key: nothing is stored.
+    for (const unlocks of [{}, { 'travel:poh:jewellery-box': false }, { piety: true }, { 'travel:mountain-guide': true }]) {
+      expect(await store.setManual(HASH, { unlocks })).toBe(marked);
+    }
+    // Beside another field, the other field is stored and the marks stay what they were.
+    const account = await store.setManual(HASH, { unlocks: {}, unusable: [4151] });
+    expect(account.manual.unusable).toEqual([4151]);
+    expect(account.manual.unlocks).toEqual({ 'travel:poh:jewellery-box': true });
+    expect((await readAccountFile(`${HASH}.json`)).manual.unlocks).toEqual({ 'travel:poh:jewellery-box': true });
   });
 
   describe('the Setup Advisor fields', () => {
@@ -937,7 +959,8 @@ describe('setManual', () => {
     store.onChange(listener);
     const before = store.get(HASH);
 
-    const useless = [{}, null, 'owned', [4151], { owned: '4151', unlocks: [], quests: 'FINISHED' }, { notes: 'x' }];
+    // unlocks change through setUnlock alone, so a patch of them has no usable key either.
+    const useless = [{}, null, 'owned', [4151], { owned: '4151', unlocks: [], quests: 'FINISHED' }, { notes: 'x' }, { unlocks: { 'travel:poh:jewellery-box': true } }];
     for (const patch of useless) {
       expect(await store.setManual(HASH, patch)).toBe(before);
     }
@@ -957,6 +980,114 @@ describe('setManual', () => {
 
     expect(result.account.manual.owned).toEqual([4151]);
     expect(result.account.revision).toBe(3);
+  });
+});
+
+// "I have this" of Getting there (plan 5.1, D12): one mark at a time, true or removed, under an
+// id of the form UNLOCK_ID, at most 500 of them.
+describe('setUnlock', () => {
+  const PORTAL = 'travel:poh:portal@barrows';
+  const BOX = 'travel:poh:jewellery-box';
+  const marks = (count) => Array.from({ length: count }, (_, i) => `travel:spirit-tree:patch ${i}`);
+
+  beforeEach(async () => {
+    await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: { skills: section('hiscores', T0, skills(70)) } });
+  });
+
+  it('accountStore: setUnlock merges one key, null removes it, a 501st key is refused', async () => {
+    const first = await store.setUnlock(HASH, PORTAL, true);
+    expect(first.manual.unlocks).toEqual({ [PORTAL]: true });
+    // One key at a time, next to what is there.
+    const second = await store.setUnlock(HASH, BOX, true);
+    expect(second.manual.unlocks).toEqual({ [PORTAL]: true, [BOX]: true });
+    // null removes the key: the mark is "not known" again, never a stored false.
+    const removed = await store.setUnlock(HASH, PORTAL, null);
+    expect(removed.manual.unlocks).toEqual({ [BOX]: true });
+    expect(Object.hasOwn(removed.manual.unlocks, PORTAL)).toBe(false);
+    expect((await readAccountFile(`${HASH}.json`)).manual.unlocks).toEqual({ [BOX]: true });
+    // The other manual fields stay as they are.
+    expect(removed.manual).toEqual({ owned: [], unlocks: { [BOX]: true }, quests: {}, ...NO_CHOICES });
+
+    // Ten more one at a time, then an account file that holds 500 marks, as 499 more calls leave it
+    // (written here: 499 atomic writes take longer than a test may): the map may hold 500, and a
+    // 501st key is refused, with nothing changed.
+    for (const id of marks(10)) await store.setUnlock(HASH, id, true);
+    expect(Object.keys(store.get(HASH).manual.unlocks)).toHaveLength(11);
+    const account = store.get(HASH);
+    const unlocks = Object.fromEntries([BOX, ...marks(499)].map((id) => [id, true]));
+    await writeFile(path.join(dir, `${HASH}.json`), JSON.stringify({ ...account, manual: { ...account.manual, unlocks } }));
+    const reread = newStore();
+    await reread.load();
+    const full = reread.get(HASH);
+    expect(Object.keys(full.manual.unlocks)).toHaveLength(500);
+    vi.mocked(writeJsonAtomic).mockClear();
+    await expect(reread.setUnlock(HASH, PORTAL, true)).rejects.toThrow(TypeError);
+    expect(reread.get(HASH)).toBe(full);
+    expect(writeJsonAtomic).not.toHaveBeenCalled();
+    // A key that is there may still be marked again or removed, and then a new one fits.
+    expect(await reread.setUnlock(HASH, BOX, true)).toBe(full);
+    expect(Object.keys((await reread.setUnlock(HASH, BOX, null)).manual.unlocks)).toHaveLength(499);
+    expect((await reread.setUnlock(HASH, PORTAL, true)).manual.unlocks[PORTAL]).toBe(true);
+    expect(Object.keys(reread.get(HASH).manual.unlocks)).toHaveLength(500);
+  });
+
+  it('accountStore: setUnlock raises the revision and tells the listeners', async () => {
+    const listener = vi.fn();
+    store.onChange(listener);
+    clock = T0 + HOUR;
+    const before = store.get(HASH);
+
+    const account = await store.setUnlock(HASH, PORTAL, true);
+
+    expect(account.revision).toBe(before.revision + 1);
+    expect(account.updatedAt).toBe(T0 + HOUR);
+    expect(store.get(HASH)).toBe(account);
+    expect(listener.mock.calls).toEqual([[account]]);
+    // One atomic write of the account's file.
+    expect(vi.mocked(writeJsonAtomic).mock.calls.at(-1)).toEqual([path.join(dir, `${HASH}.json`), account]);
+    expect(await readAccountFile(`${HASH}.json`)).toEqual(account);
+
+    // What changes nothing writes nothing, raises nothing and tells nobody: a mark that is there,
+    // and a key that is not there removed.
+    listener.mockClear();
+    vi.mocked(writeJsonAtomic).mockClear();
+    expect(await store.setUnlock(HASH, PORTAL, true)).toBe(account);
+    expect(await store.setUnlock(HASH, BOX, null)).toBe(account);
+    expect(listener).not.toHaveBeenCalled();
+    expect(writeJsonAtomic).not.toHaveBeenCalled();
+
+    // A file of stage 2a may hold false: marking it again is a change.
+    await writeFile(path.join(dir, `${HASH}.json`), JSON.stringify({ ...account, manual: { ...account.manual, unlocks: { [BOX]: false } } }));
+    const reread = newStore();
+    await reread.load();
+    expect((await reread.setUnlock(HASH, BOX, true)).manual.unlocks).toEqual({ [BOX]: true });
+  });
+
+  it('accountStore: setUnlock refuses an id that is no UNLOCK_ID and a have that is not true or null, and is null for an account it does not hold', async () => {
+    const before = store.get(HASH);
+    const refused = [
+      'piety', 'manual:piety', 'travel:', 'travel:Poh:portal', 'TRAVEL:poh', 'travel:poh:portal@Barrows', 'travel:a@b@c', 'travel:poh\n',
+      'travel:poh/portal', 'travel:<b>', ` ${BOX}`, `travel:${'a'.repeat(194)}`, '', 7, null, undefined, { id: BOX }, [BOX],
+    ];
+    for (const id of refused) {
+      await expect(store.setUnlock(HASH, id, true), String(id)).rejects.toThrow(TypeError);
+    }
+    for (const have of [false, 'yes', 1, undefined, {}]) {
+      await expect(store.setUnlock(HASH, BOX, have), String(have)).rejects.toThrow(TypeError);
+    }
+    expect(store.get(HASH)).toBe(before);
+
+    // The forms D12 names, and an id of exactly 200 characters.
+    const taken = [
+      'travel:partial:fairytale-ii-cure-a-queen', 'travel:ring-of-shadows:stranglewood', 'travel:poh:house@label-wilderness-level-31-35-near-vet-ion',
+      "travel:drakan's medallion (slepe), a & b.", `travel:${'a'.repeat(193)}`,
+    ];
+    for (const id of taken) expect((await store.setUnlock(HASH, id, true)).manual.unlocks[id], id).toBe(true);
+    expect(`travel:${'a'.repeat(193)}`).toHaveLength(200);
+
+    await expect(store.setUnlock('rsn:nobody', BOX, true)).resolves.toBeNull();
+    // An argument that is malformed is refused before the account is looked up.
+    await expect(store.setUnlock('rsn:nobody', 'piety', true)).rejects.toThrow(TypeError);
   });
 });
 

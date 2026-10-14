@@ -209,7 +209,10 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
     return since >= 0 && since < state.pauseMs;
   }
 
-  async function get(name) {
+  // wait: false is for a caller that has something to show without the dataset (Getting there,
+  // which travel-pages, the largest download and the last one asked for at start, only adds to):
+  // it is answered with what is held now, null during a first download, which runs on.
+  async function get(name, { wait = true } = {}) {
     const state = stateOf(name);
     await prime(name, state);
     if (!isFresh(name, state) && !isPausedAfterFailure(state)) {
@@ -219,7 +222,7 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
       // again. Waiting here would hold a view on "Loading" for as long as a
       // failing network takes to give up. Only a caller with nothing to show
       // waits. `loading` never rejects, so leaving it alone is safe.
-      if (!state.entry) await loading;
+      if (!state.entry && wait) await loading;
     }
     return state.entry ? { value: state.entry.value, fetchedAt: state.entry.fetchedAt } : null;
   }

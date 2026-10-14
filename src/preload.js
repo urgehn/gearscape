@@ -30,6 +30,9 @@ contextBridge.exposeInMainWorld('gearscape', {
     // accountId: the account the view that stores the patch was drawn for. The main process
     // changes nothing when that is no longer the active one.
     setManual: (patch, accountId) => ipcRenderer.invoke(CHANNELS.accountSetManual, { accountId, patch }),
+    // "I have this" of Getting there: id, a mark the view on screen offers; have, true to store
+    // it or null to take it back. accountId: as for setManual.
+    setUnlock: (id, have, accountId) => ipcRenderer.invoke(CHANNELS.accountSetUnlock, { accountId, id, have }),
   },
   sync: {
     refresh: call(CHANNELS.syncRefresh),
@@ -63,6 +66,16 @@ contextBridge.exposeInMainWorld('gearscape', {
     // choice: 'generic' for the task's own setup, or the id of an activity the task offers.
     // accountId: as for account.setManual.
     choose: (choice, accountId) => ipcRenderer.invoke(CHANNELS.slayerChoose, { accountId, choice }),
+  },
+  travel: {
+    // Where a boss or a Slayer task is and the ways there (Getting there). activityId: 'boss:<key>'
+    // or 'slayer:<category>'. options: { monster } with the wiki page of the monster picked for
+    // the task; nothing else is sent.
+    get: (activityId, options) =>
+      ipcRenderer.invoke(CHANNELS.travelGet, {
+        activityId,
+        options: typeof options?.monster === 'string' ? { monster: options.monster } : {},
+      }),
   },
   settings: {
     get: call(CHANNELS.settingsGet),

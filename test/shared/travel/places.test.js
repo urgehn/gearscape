@@ -3,6 +3,7 @@
 // the key a place is kept under. Page cases run on whole pages of test/fixtures/travel and of
 // test/fixtures/slayer.
 import { describe, expect, it } from 'vitest';
+import { isUnlockId } from '../../../src/shared/account.js';
 import { accessOf, parseLocLines, parseLocationTables, placeKey } from '../../../src/shared/travel/places.js';
 import { bossRows, questNames, taskPages } from '../setup/data.js';
 import { STRATEGY_TITLES, TASK_TITLES, travelText } from './data.js';
@@ -287,6 +288,9 @@ describe('placeKey', () => {
       const id = `travel:poh:portal@${key}`;
       expect(id, place.label).toMatch(UNLOCK_ID);
       expect(id.length).toBeLessThanOrEqual(200);
+      // The check the account store and the IPC channel make (task 6).
+      expect(isUnlockId(id), place.label).toBe(true);
+      expect(isUnlockId(`travel:poh:house@${key}`), place.label).toBe(true);
     }
     expect(placeKey({ page: "Vet'ion's Rest", label: "Vet'ion's Rest (Vet'ion, with Wilderness Medium Diary)" })).toBe('vet-ion-s-rest');
     expect(placeKey({ page: 'Taverley Dungeon', label: 'Taverley Dungeon (upper level)' })).toBe('taverley-dungeon');
