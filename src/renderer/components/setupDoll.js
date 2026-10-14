@@ -2,9 +2,10 @@
 // the equipment panel, with the eleven worn slots in the game's arrangement; beside it the
 // inventory, as the wiki's grid of 28 with the rune pouch under it; beside those the details of
 // a slot that was opened, or how the slots are used and, behind the panel's "Key", what their
-// marks mean. Below them, folded, the wiki's example loadouts and the other inventories of the
-// page, drawn the same way. This is the panel's default presentation; its switch "List" shows
-// the full list of slot rows instead (setupPanel.js).
+// marks mean. Below them the other inventories of the page where the setup has none of its own,
+// and, folded, the wiki's example loadouts (with the other inventories, where it has one), drawn
+// the same way. This is the panel's default presentation; its switch "List" shows the full list
+// of slot rows instead (setupPanel.js).
 //
 // Each item shows its picture and, in its corners, marks without words: found in the synced
 // bank or not (Recommended, and the wiki's examples), the rank of a lower choice that was found
@@ -396,8 +397,9 @@ const column = (className, title, content, rove = false) =>
 //   slotLabel(slot)     the name of a slot or a list ("Weapon", "Two-handed weapon")
 //   slotDetails(slot)   the details of a slot that is open, as markup
 //   extraLabel(extra)   the name an inventory of the page stands under
-// → markup: the equipment, the inventory and the details side by side, then, folded, the wiki's
-// other examples and inventories.
+// → markup: the equipment, the inventory and the details side by side; the inventories of the
+// page where the setup has none of its own; then, folded, the wiki's other examples (and the
+// other inventories beside one of its own).
 export function setupDoll(view, state, parts) {
   const { result } = view;
   const panelState = { now: state?.now, expanded: isRecord(state?.expanded) ? state.expanded : {}, inventoryTab: state?.inventoryTab };
@@ -430,9 +432,20 @@ export function setupDoll(view, state, parts) {
         inventories.length === 0 ? '' : column('doll-pack', 'Inventory', inventoryOf(inventories, panelState))
       }<div class="doll-col doll-side">${hasSlots ? sideOf(withSlots, panelState, parts, hint, legend) : legend}</div></div>`;
 
-  // The wiki's other examples and the other inventories of its page stand in one row below, side
-  // by side as far as the width allows, folded: they are the wiki's, not the setup on screen.
-  const reference = below.length + extras.length === 0
+  // The other inventories of the wiki's page, side by side as far as the width allows. Where the
+  // setup has no inventory of its own they are what there is to pack, and stand in sight below
+  // the layout; beside an inventory of its own they are the wiki's others, and fold with its
+  // examples.
+  const ownInventory = inventories.length > 0;
+  const pageInventories = extras.length === 0
+    ? ''
+    : html`<div class="doll-extras"><div class="setup-sub">${ownInventory ? 'Other inventories on this wiki page' : 'Inventories on this wiki page'}</div><div class="doll-more">${extras.map(
+        (extra, i) => html`<div class="doll-col doll-extra"><div class="setup-label">${parts.extraLabel(extra)}</div>${invPanel(extra, panelState.now, `x${i}`)}</div>`,
+      )}</div></div>`;
+  // The wiki's other example loadouts stand in one row below, folded: they are the wiki's, not
+  // the setup on screen; so are the other inventories beside one of its own.
+  const folded = below.length + (ownInventory ? extras.length : 0);
+  const reference = folded === 0
     ? ''
     : html`<div class="doll-below">${
         below.length === 0
@@ -440,12 +453,8 @@ export function setupDoll(view, state, parts) {
           : html`<div class="doll-more">${below.map((loadout, i) =>
               column('doll-example', `Wiki example: ${loadout.label ?? ''}`, loadoutOf(loadout, `load${i + offset}`, parts.slotLabel), true),
             )}</div>`
-      }${
-        extras.length === 0
-          ? ''
-          : html`<div class="doll-extras"><div class="setup-sub">${inventories.length > 0 ? 'Other inventories on this wiki page' : 'Inventories on this wiki page'}</div><div class="doll-more">${extras.map(
-              (extra, i) => html`<div class="doll-col doll-extra"><div class="setup-label">${parts.extraLabel(extra)}</div>${invPanel(extra, panelState.now, `x${i}`)}</div>`,
-            )}</div></div>`
-      }</div>`;
-  return html`${layout}${fold('examples', `Wiki examples (${below.length + extras.length})`, folds.examples === true, reference, 'doll-reference')}`;
+      }${ownInventory ? pageInventories : ''}</div>`;
+  return html`${layout}${ownInventory || pageInventories === '' ? '' : html`<div class="doll-below">${pageInventories}</div>`}${
+    fold('examples', `Wiki examples (${folded})`, folds.examples === true, reference, 'doll-reference')
+  }`;
 }

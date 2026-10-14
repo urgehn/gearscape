@@ -7,7 +7,7 @@ import { setupPanel } from '../../../src/renderer/components/setupPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
-import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, SETUP_KINDS, count, setupView, setupViewFor } from '../views/samples.js';
+import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, SETUP_KINDS, count, setupView, setupViewFor, slayerSetupViewFor } from '../views/samples.js';
 import { contrast, parseColor, readSheet, readSource, resolve, sheetRules, tokens, valueIn } from '../styles.js';
 
 const IMAGES = 'https://oldschool.runescape.wiki/images/';
@@ -454,7 +454,9 @@ describe('Recommended', () => {
     expect([view.result.slots, view.result.loadouts, view.result.inventories]).toEqual([{}, [], []]);
     const markup = draw(view, { folds: { key: true, examples: true } });
 
-    expect(markup).toContain('<div class="fold-body"><div class="doll-below"><div class="doll-extras"><div class="setup-sub">Inventories on this wiki page</div>');
+    // They are what there is to pack, so they stand in sight, not behind the fold of the examples.
+    expect(markup).toContain('<div class="doll-below"><div class="doll-extras"><div class="setup-sub">Inventories on this wiki page</div>');
+    expect(markup).not.toContain('data-fold="examples"');
     expect(markup).not.toContain('doll-layout');
     // Without a panel there is no key to open.
     expect(markup).not.toContain('data-fold="key"');
@@ -571,15 +573,44 @@ describe('why this setup is the one shown', () => {
 
 describe('the wiki\'s examples and inventories', () => {
   it('are folded under "Wiki examples (N)": the setup on screen is the player\'s, they are reference', () => {
-    const markup = draw(setupViewFor('zulrah'));
+    const view = setupView('bank');
+    const markup = draw(view);
     const reference = elementOf(markup, '<div class="fold doll-reference">');
 
     expect(reference).toMatch(/^<div class="fold doll-reference"><button type="button" class="fold-toggle" data-action="fold" data-fold="examples" aria-expanded="false"><span class="fold-sign" aria-hidden="true"><\/span>Wiki examples \(\d+\)<\/button><\/div>$/);
     expect(markup).not.toContain('doll-below');
     expect(markup.indexOf('<div class="fold doll-reference">')).toBeGreaterThan(markup.indexOf('<div class="doll-layout">'));
-    // N counts the examples and the inventories below.
-    const view = setupView('bank');
-    expect(draw(view)).toContain(`Wiki examples (${view.result.loadouts.length + view.extras.length})</button>`);
+    // Beside an inventory of its own, N counts the examples and the other inventories of the page.
+    expect(view.result.inventories.length).toBeGreaterThan(0);
+    expect(markup).toContain(`Wiki examples (${view.result.loadouts.length + view.extras.length})</button>`);
+  });
+
+  it('where the setup has no inventory of its own, the inventories of the page stand in sight and only the examples fold', () => {
+    // A Slayer task on the wiki's general setup (Cave horrors): its table packs nothing, the page
+    // packs five inventories and has one example loadout besides.
+    const view = slayerSetupViewFor('Cave Horrors');
+    const markup = draw(view);
+    const below = elementOf(markup, '<div class="doll-below">');
+
+    expect(view.result.inventories).toEqual([]);
+    expect(view.extras).toHaveLength(5);
+    expect(below).toContain('<div class="setup-sub">Inventories on this wiki page</div>');
+    expect(count(below, '<div class="inv-pack ')).toBe(5);
+    expect(below).toContain('<div class="setup-label">Wiki example: Witchwood Melee</div>');
+    expect(markup.indexOf('<div class="doll-below">')).toBeGreaterThan(markup.indexOf('<div class="doll-layout">'));
+    expect(markup.indexOf('<div class="doll-below">')).toBeLessThan(markup.indexOf('<div class="fold doll-reference">'));
+    // The fold holds the example loadout alone, and counts it.
+    expect(view.result.loadouts).toHaveLength(1);
+    expect(markup).toContain('Wiki examples (1)</button>');
+    const open = elementOf(draw(view, { folds: { examples: true } }), '<div class="fold doll-reference">');
+    expect(count(open, '<div class="doll-col doll-example" data-rove>')).toBe(1);
+    expect(open).not.toContain('doll-extras');
+
+    // Zulrah's tables pack nothing and the page has no example loadout beside its five inventories:
+    // all five are in sight, and there is nothing to fold.
+    const zulrah = draw(setupViewFor('zulrah'));
+    expect(count(elementOf(zulrah, '<div class="doll-below">'), '<div class="inv-pack ')).toBe(5);
+    expect(zulrah).not.toContain('data-fold="examples"');
   });
 
   it('an example loadout is a panel of its own below, with a tick on what was found', () => {
@@ -599,7 +630,7 @@ describe('the wiki\'s examples and inventories', () => {
   });
 
   it('the examples and the other inventories of the page stand in one row below that wraps', () => {
-    const markup = draw(setupViewFor('zulrah'), { folds: { examples: true } });
+    const markup = draw(setupViewFor('yama'), { folds: { examples: true } });
     const below = elementOf(markup, '<div class="doll-below">');
 
     expect(below).toContain('<div class="doll-extras">');
@@ -621,7 +652,7 @@ describe('the wiki\'s examples and inventories', () => {
   });
 
   it('the other inventories of the page are drawn as grids below', () => {
-    const markup = draw(setupViewFor('zulrah'), { folds: { examples: true } });
+    const markup = draw(setupViewFor('zulrah'));
     const extras = elementOf(markup, '<div class="doll-extras">');
 
     expect(extras).toContain('<div class="setup-sub">Inventories on this wiki page</div>');
