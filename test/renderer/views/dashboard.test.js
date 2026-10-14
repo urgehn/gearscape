@@ -9,7 +9,7 @@ import { getConnected } from '../../../src/renderer/components/getConnected.js';
 import { taskCard, taskStrip } from '../../../src/renderer/components/taskCard.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import bosses, { listNotices, openBossPatch, readyListPatch } from '../../../src/renderer/views/bosses.js';
-import dashboard, { READY_SHOWN } from '../../../src/renderer/views/dashboard.js';
+import dashboard, { READY_SHOWN, readyOrder } from '../../../src/renderer/views/dashboard.js';
 import slayer, { slayerNotice } from '../../../src/renderer/views/slayer.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
@@ -206,7 +206,10 @@ describe('dashboard view', () => {
     const ready = cardOf(markup, 'Ready bosses');
     expect(READY_SHOWN).toBe(6);
     expect(readyRows(ready)).toHaveLength(6);
-    expect(ready).toContain('<div class="card-header"><div class="card-title">Ready bosses</div><button type="button" class="btn btn-sm" data-action="show-ready">All 16 ready</button></div>');
+    // The order is said in one quiet line under the title.
+    expect(ready).toContain(
+      '<div class="card-header"><div><div class="card-title">Ready bosses</div><div class="card-sub">Hardest you are ready for first</div></div><button type="button" class="btn btn-sm" data-action="show-ready">All 16 ready</button></div>',
+    );
 
     // From top to bottom, and nothing else: the task and the card of bosses.
     expect(markup.indexOf('class="card task-strip"')).toBeLessThan(markup.indexOf('<div class="card-title">Ready bosses</div>'));
@@ -237,11 +240,11 @@ describe('dashboard view', () => {
     expect(without.navigate).not.toHaveBeenCalled();
   });
 
-  it('dashboard: lists only the bosses whose state is ready, in the order of the list', () => {
+  it('dashboard: lists only the bosses whose state is ready, the hardest first', () => {
     const markup = cardOf(render(dashboardData({ list: listWith(mixedRows()) })), 'Ready bosses');
     const rows = readyRows(markup);
 
-    // Not A to Z and not by tier: as the main process sent them.
+    // By ladder tier from the top, a boss the ladder does not list last.
     expect(rows.map(nameIn)).toEqual(['Zulrah', 'Giant Mole', 'Bryophyta']);
     // Each with its ladder tier (none for a boss the ladder does not list), the sentence of its
     // state and the button of the Bosses view.
@@ -268,9 +271,45 @@ describe('dashboard view', () => {
     // What makes a boss ready is said; nothing else of the row is.
     expect(markup).not.toContain(sentence(SHORT));
 
-    // The sample list in the order it came in, its first six.
+    // The sample list: its six most useful ready bosses, which are not the first six it sent.
     const list = bossList();
-    expect(readyRows(render(dashboardData({ list }))).map(nameIn)).toEqual(list.rows.filter((row) => row.state === 'ready').slice(0, 6).map((row) => escapeHtml(row.name)));
+    const shown = readyRows(render(dashboardData({ list }))).map(nameIn);
+    const sent = list.rows.filter((row) => row.state === 'ready').map((row) => escapeHtml(row.name));
+    expect(shown).toHaveLength(6);
+    expect(shown).not.toEqual(sent.slice(0, 6));
+  });
+
+  it('dashboard: shows the six most useful ready bosses: on task, then the highest tier, then the guide\'s rate, then the name', () => {
+    const gp = (gpPerHour) => ({ gpPerHour, page: 'Money making guide', reason: reason('GP_GUIDE', { gp: gpPerHour, page: 'Money making guide' }) });
+    const rows = [
+      bossRow('giant-mole', 'ready', { name: 'Giant Mole', tier: 'Easy' }),
+      bossRow('vorkath', 'ready', { name: 'Vorkath', tier: 'Elite', guide: gp(3200000) }),
+      bossRow('zulrah', 'ready', { name: 'Zulrah', tier: 'Elite', guide: gp(2500000) }),
+      bossRow('abyssal-sire', 'ready', { name: 'Abyssal Sire', tier: 'Hard', onTask: true }),
+      bossRow('bryophyta', 'ready', { name: 'Bryophyta', tier: null, guide: gp(9000000) }),
+      bossRow('callisto', 'ready', { name: 'Callisto', tier: 'Elite' }),
+      bossRow('kreearra', 'ready', { name: "Kree'arra", tier: 'Master', guide: gp(1000000) }),
+      bossRow('artio', 'ready', { name: 'Artio', tier: 'Elite', guide: gp(3200000) }),
+      bossRow('obor', 'ready', { name: 'Obor', tier: 'Easy', onTask: 'unknown' }),
+      bossRow('the-leviathan', 'ready', { name: 'The Leviathan', tier: 'Easy' }),
+      // Not ready: on task and of the highest tier, and still not shown.
+      bossRow('tombs', 'caution', { name: 'Tombs of Amascut', tier: 'Grandmaster', onTask: true }),
+    ];
+    const markup = cardOf(render(dashboardData({ list: listWith(rows) })), 'Ready bosses');
+
+    // The boss of the task the account has now; then Master; then the Elite bosses by the guide's
+    // rate, two of the same rate by name and one without a rate last. A task that is not known
+    // is no task.
+    expect(readyRows(markup).map(nameIn)).toEqual(['Abyssal Sire', 'Kree&#39;arra', 'Artio', 'Vorkath', 'Zulrah', 'Callisto']);
+    expect(markup).toContain('data-action="show-ready">All 10 ready</button>');
+    // Below the six, in the same order: Easy by name without its "The", the boss without a tier
+    // last, however high its rate.
+    expect(readyOrder(rows.filter((row) => row.state === 'ready')).map((row) => row.key)).toEqual([
+      'abyssal-sire', 'kreearra', 'artio', 'vorkath', 'zulrah', 'callisto', 'giant-mole', 'the-leviathan', 'obor', 'bryophyta',
+    ]);
+    // A list sent in another order is shown in the same one.
+    const reversed = readyRows(cardOf(render(dashboardData({ list: listWith(rows.toReversed()) })), 'Ready bosses')).map(nameIn);
+    expect(reversed).toEqual(readyRows(markup).map(nameIn));
   });
 
   it('dashboard: a ready boss shows its kill count and how much of the gear the bank fills, each with its sentence on a card', () => {

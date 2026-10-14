@@ -1,6 +1,6 @@
 // Dashboard: the view the app opens with, which answers "what now". The current Slayer task in
-// one line with the way to its setup, and the first bosses the account is ready for with the way
-// to all of them (amendment 11.8). Who the account is stands in the chip of the sidebar. It has no
+// one line with the way to its setup, and the six most useful bosses the account is ready for
+// with the way to all of them (amendment 11.8). Who the account is stands in the chip of the sidebar. It has no
 // call of its own (plan D23): it asks the calls the Account, Slayer and Bosses views ask, and shows
 // a part of each, drawn as those views draw it: the task of the task card, the rows and the notice
 // of the Bosses view. Every sentence about the account is a reason of the catalogue. While no
@@ -9,6 +9,7 @@ import '../styles/blocks.css';
 import '../styles/account.css';
 import '../styles/bosses.css';
 import '../styles/dashboard.css';
+import { LADDER_TIERS } from '../../shared/bosses/ladder.js';
 import { formatNumber } from '../../shared/format.js';
 import { bossFacts, openButton } from '../components/bossRow.js';
 import { getConnected } from '../components/getConnected.js';
@@ -16,6 +17,7 @@ import { quietReasonLine } from '../components/reasonLine.js';
 import { taskStrip } from '../components/taskCard.js';
 import { html } from '../html.js';
 import { addAccount, rsnInput } from './addAccount.js';
+import { sortName } from './bossSearch.js';
 import { listNotices, openBossPatch, readyListPatch } from './bosses.js';
 import { slayerNotice } from './slayer.js';
 
@@ -39,10 +41,40 @@ const isText = (value) => typeof value === 'string' && value !== '';
 // the moment another one became active) is not shown. The next load brings the right one.
 const ofAccount = (view, accountId) => (isRecord(view) && view.accountId === accountId ? view : null);
 
-// The rows of the list whose state is ready, in the order the main process sent them: by state,
-// then by ladder tier from Easy up, then by name (look and motion §7). The order of the few the
-// Dashboard shows is the user's to decide; this is the one place that decides it.
-const readyRows = (list) => listOf(list?.rows).filter((row) => isRecord(row) && row.state === 'ready');
+// The order of the ready bosses, said under the title of their card.
+const ORDER_LINE = 'Hardest you are ready for first';
+// Names as the boss list sorts them: in English, without regard to case or accents, without a
+// leading "The" (views/bossSearch.js).
+const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+const nameKey = (row) => sortName(isText(row.name) ? row.name : String(row.key ?? ''));
+// The place of a boss's ladder tier from the top: Grandmaster first, a boss the ladder does not
+// list last.
+const tierFromTop = (row) => (LADDER_TIERS.includes(row.tier) ? LADDER_TIERS.length - 1 - LADDER_TIERS.indexOf(row.tier) : LADDER_TIERS.length);
+const gpOf = (row) => (Number.isFinite(row.guide?.gpPerHour) ? row.guide.gpPerHour : null);
+// The higher rate first; a rate that is not known after every one that is.
+function byRate(a, b) {
+  const [x, y] = [gpOf(a), gpOf(b)];
+  if (x === y) return 0;
+  if (x === null || y === null) return x === null ? 1 : -1;
+  return y - x;
+}
+
+// rows: ready rows of the boss list. → a new list of them, the most useful first (the user's
+// decision of 2026-10-14; look and motion §9 had left it open): a boss whose Slayer task the
+// account has now (onTask true; a task that is not known is none), then the highest ladder tier
+// the account is ready for, then the wiki guide's gp per hour, highest first, a rate that is not
+// known last, then the name.
+export function readyOrder(rows) {
+  return [...rows].sort((a, b) =>
+    Number(b.onTask === true) - Number(a.onTask === true)
+    || tierFromTop(a) - tierFromTop(b)
+    || byRate(a, b)
+    || collator.compare(nameKey(a), nameKey(b)));
+}
+
+// The rows of the list whose state is ready, in the order of readyOrder(): the one place that
+// decides which few the Dashboard shows.
+const readyRows = (list) => readyOrder(listOf(list?.rows).filter((row) => isRecord(row) && row.state === 'ready'));
 
 // Whether a task is shown without a tier: one the account has, read while wiki data it needs was
 // missing (plan D35). Its line has no way to a setup, and the notice says why.
@@ -88,10 +120,13 @@ function readyPart(data, accountId, now) {
   const all = rows.length > READY_SHOWN
     ? html`<button type="button" class="btn btn-sm" data-action="show-ready">All ${formatNumber(rows.length)} ready</button>`
     : '';
-  const head = html`<div class="card-header"><div class="card-title">${READY_TITLE}</div>${all}</div>`;
-  if (data.listFailed === true) return html`<section class="card dash-ready">${head}<div class="note-box">${LIST_FAILED}</div></section>`;
+  const title = html`<div class="card-title">${READY_TITLE}</div>`;
+  const head = (titled) => html`<div class="card-header">${titled}${all}</div>`;
+  if (data.listFailed === true) return html`<section class="card dash-ready">${head(title)}<div class="note-box">${LIST_FAILED}</div></section>`;
   if (list === null) return '';
-  return html`<section class="card dash-ready">${head}${listNotices(list)}${
+  // The order is said, quietly, where there are bosses to stand in it.
+  const ordered = rows.length === 0 ? title : html`<div>${title}<div class="card-sub">${ORDER_LINE}</div></div>`;
+  return html`<section class="card dash-ready">${head(ordered)}${listNotices(list)}${
     rows.length === 0
       ? html`<div class="ready-none">${noneReadyLine(list)}</div>`
       : html`<div class="ready-bosses">${rows.slice(0, READY_SHOWN).map((row) => readyRow(row, now))}</div>`
