@@ -153,8 +153,9 @@ function dataSection(datasets, state) {
 
 // The boss icons are RuneLite's and come with the app under its BSD 2-Clause License, whose
 // conditions ask that its copyright line, the conditions and the disclaimer come with every copy:
-// the line names the license and the holder, and the whole text is one click away.
-function aboutSection() {
+// the line names the license and the holder, and the whole text is one click away, behind a fold
+// as every other part of the app that is read on request.
+function aboutSection(state) {
   return html`<section class="card">
     <div class="card-header"><div class="card-title">About</div></div>
     <div class="setting-line">GearScape ${pkg.version}</div>
@@ -166,7 +167,7 @@ function aboutSection() {
       Boss icons from RuneLite, ${BOSS_ICON_LICENSE.name}. ${BOSS_ICON_LICENSE.copyright}.
       <button type="button" class="link" data-action="open-external" data-url="${RUNELITE_URL}">runelite.net</button>
     </div>
-    <details class="setting-license"><summary>RuneLite's license</summary><pre>${BOSS_ICON_LICENSE.text}</pre></details>
+    ${fold('license', "RuneLite's license", foldOpen(state, 'license'), html`<pre>${BOSS_ICON_LICENSE.text}</pre>`, 'setting-license')}
   </section>`;
 }
 
@@ -199,7 +200,7 @@ export default {
       ${runeliteSection(data, state)}
       ${slayerSection(data)}
       <section class="card" id="settings-data">${dataSection(data.datasets, state)}</section>
-      ${aboutSection()}
+      ${aboutSection(state)}
     </div>`;
   },
 

@@ -18,13 +18,9 @@
   color: var(--text-secondary);
 }
 
-.setting-license summary {
-  width: fit-content;
-  cursor: pointer;
-}
+.setting-license > .fold-body { align-self: stretch; }
 
 .setting-license pre {
-  margin-top: 8px;
   padding: 10px 12px;
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-sm);

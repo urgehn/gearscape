@@ -334,12 +334,16 @@ describe('the About section', () => {
   // The license asks that a copy in binary form reproduces the copyright notice, the conditions
   // and the disclaimer in what comes with it.
   it('credits RuneLite for the boss icons with its license and its copyright line, and shows the whole license', () => {
-    const markup = card(render(settingsData()), 'About');
+    // The whole license is one click away, behind a fold as every other part read on request.
+    const closed = card(render(settingsData()), 'About');
+    expect(closed).toContain('<div class="fold setting-license"><button type="button" class="fold-toggle" id="fold-license" data-action="fold" data-fold="license" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>RuneLite&#39;s license</button></div>');
+    expect(closed).not.toContain('<details');
+    const markup = card(render(settingsData(), opened('license')), 'About');
 
     expect(markup).toContain('Boss icons from RuneLite, BSD 2-Clause License. Copyright (c) 2016-2017, Adam &lt;Adam@sigterm.info&gt;.');
     expect(markup).toContain('<button type="button" class="link" data-action="open-external" data-url="https://runelite.net/">runelite.net</button>');
     expect(isAllowedExternal('https://runelite.net/')).toBe(true);
-    const text = markup.match(/<details class="setting-license"><summary>RuneLite's license<\/summary><pre>([\s\S]*?)<\/pre><\/details>/)?.[1];
+    const text = markup.match(/data-fold="license" aria-expanded="true"><span class="fold-sign" aria-hidden="true"><\/span>RuneLite&#39;s license<\/button><div class="fold-body"><pre>([\s\S]*?)<\/pre><\/div><\/div>/)?.[1];
     expect(text).toBe(escapeHtml(BOSS_ICON_LICENSE.text));
     expect(BOSS_ICON_LICENSE.text).toMatch(/^BSD 2-Clause License\n\nCopyright \(c\) 2016-2017, Adam <Adam@sigterm\.info>\nAll rights reserved\.\n/);
     expect(BOSS_ICON_LICENSE.text).toContain('THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"');

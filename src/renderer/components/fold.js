@@ -22,6 +22,7 @@ export const FOLDS = Object.freeze([
   'datasets', // the table of the wiki's datasets (views/settings.js)
   'runelite', // the field of another RuneLite folder, while everything is found (views/settings.js)
   'accounts', // the accounts the app knows, and how one is chosen (views/account.js)
+  'license', // the whole text of RuneLite's license (views/settings.js)
 ]);
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);

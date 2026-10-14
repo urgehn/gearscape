@@ -793,6 +793,11 @@ describe('bosses view', () => {
           (match) => [match[2], match[4], match[3] === 'true'],
         );
       const plain = render({ list: bossList(), setup: null });
+      // "All" first, pressed while no state is the filter: the list says in sight that it is not
+      // filtered by state, and how to go back to all of it.
+      const ALL = (on) => `<button type="button" class="setup-seg" id="boss-state-all" data-action="boss-state" data-state="" aria-pressed="${on}">All</button>`;
+      expect(plain).toContain(`<div class="boss-states" id="boss-states" role="group" aria-label="State">${ALL(true)}`);
+      expect(render({ list: bossList(), setup: null }, { filter: { state: 'ready' } })).toContain(ALL(false));
 
       expect(states(plain)).toEqual([
         ['ready', 'Ready', false],
@@ -884,10 +889,18 @@ describe('bosses view', () => {
       // Pressed again, the state is no filter.
       bosses.actions['boss-state'](ctx, { state: 'locked' });
       expect(ctx.state.filter).toEqual({ state: '', tier: '', noKills: false });
+      // "All" is no filter either, and keeps the focus.
+      bosses.actions['boss-state'](ctx, { state: 'ready' });
+      bosses.actions['boss-state'](ctx, { state: '' });
+      expect(ctx.state.filter).toEqual({ state: '', tier: '', noKills: false });
+      expect(ctx.focus.mock.calls.at(-1)).toEqual(['[id="boss-state-all"]']);
+      for (const state of [undefined, null, 'All']) bosses.actions['boss-state'](ctx, { state });
+      expect(ctx.state.filter).toEqual({ state: '', tier: '', noKills: false });
+      ctx.patch.mockClear();
       // A state that is none of the four changes nothing.
       bosses.actions['boss-state'](ctx, { state: 'almost' });
       expect(ctx.state.filter).toEqual({ state: '', tier: '', noKills: false });
-      expect(ctx.patch).toHaveBeenCalledTimes(6);
+      expect(ctx.patch).not.toHaveBeenCalled();
     });
 
     it('each filter keeps what the others are set to', () => {

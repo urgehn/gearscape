@@ -340,13 +340,16 @@ function filterSelect(input, label, chosen, entries) {
   }>All</option>${entries.map(([value, text]) => html`<option value="${value}"${value === chosen ? html` selected` : ''}>${text}</option>`)}</select></label>`;
 }
 
-// The state as a filter: one position per state, the one in effect pressed; pressed again, it is
-// no filter. Each has an id, so the keyboard focus is found again after the positions were written
-// anew. It stands in an element of its own, which a change of the filter writes anew.
+// The state as a filter: "All" and one position per state, the one in effect pressed; a state
+// pressed again is no filter either. "All" says in sight that the list is not filtered by state,
+// and is the way back from "All N ready" of the Dashboard. Each has an id, so the keyboard focus is
+// found again after the positions were written anew. It stands in an element of its own, which a
+// change of the filter writes anew.
+const ALL_STATES = 'All';
 function stateChips(filter) {
-  return STATES.map(
+  return [['', ALL_STATES], ...STATES].map(
     ([state, label]) =>
-      html`<button type="button" class="setup-seg" id="boss-state-${state}" data-action="boss-state" data-state="${state}" aria-pressed="${pressed(filter.state === state)}">${label}</button>`,
+      html`<button type="button" class="setup-seg" id="boss-state-${state === '' ? 'all' : state}" data-action="boss-state" data-state="${state}" aria-pressed="${pressed(filter.state === state)}">${label}</button>`,
   );
 }
 
@@ -674,12 +677,12 @@ const view = {
       return ctx.reload();
     },
 
-    // A position of the state: that state as the filter, or, pressed again, no filter. The focus
-    // stays on the position, which was written anew.
+    // A position of the state: that state as the filter, or, pressed again, no filter; "All" (an
+    // empty state) no filter. The focus stays on the position, which was written anew.
     'boss-state'(ctx, dataset) {
-      if (!STATES.some(([state]) => state === dataset.state)) return;
+      if (dataset.state !== '' && !STATES.some(([state]) => state === dataset.state)) return;
       setFilter(ctx, { state: filterOf(ctx.state.filter).state === dataset.state ? '' : dataset.state });
-      ctx.focus(`[id="boss-state-${dataset.state}"]`);
+      ctx.focus(`[id="boss-state-${dataset.state === '' ? 'all' : dataset.state}"]`);
     },
 
     // Shows or hides what is behind the "more" control of a row. Only the list is written anew,
