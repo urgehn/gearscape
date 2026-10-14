@@ -363,6 +363,50 @@ const CATALOGUE = {
   UPGRADE_IMPROVES: ['WIKI', 'info', 'n examples', '', (params) => (params.n === 1
     ? "Higher on the wiki's list than your current pick at {n} activity: {examples}."
     : "Higher on the wiki's list than your current pick at {n} activities, for example {examples}.")],
+
+  // 9.9 Getting there (where a boss or a Slayer task is, and the ways there)
+  // before: how many ways the wiki lists before the suggested one, which are not known to be open.
+  ROUTE_SUGGESTED: ['RULE', 'info', 'before', '', refusing(
+    (params) => (Number.isInteger(params.before) && params.before >= 0 ? null : 'before'),
+    (params) => {
+      if (params.before === 0) return 'The wiki lists this way first, and your account can use it.';
+      const before = params.before === 1
+        ? 'The way listed before it is not known to be open to your account.'
+        : 'The {before} ways listed before it are not known to be open to your account.';
+      return `The first way on the wiki's list that your account can use. ${before}`;
+    },
+  )],
+  ROUTE_NONE_OPEN: ['ACCOUNT', 'warn', '', '', 'No way the wiki lists is known to be open to your account.'],
+  // The label of the fold that holds the ways the account cannot use yet.
+  ROUTE_LOCKED: ['ACCOUNT', 'info', 'n', '', (params) => (params.n === 1 ? '1 more way needs an unlock.' : '{n} more ways need unlocks.')],
+  ROUTE_NOT_CHECKED: ['RULE', 'info', '', '', 'GearScape does not know what this way uses, so it is not checked.'],
+  ROUTE_NOT_VALIDATED: ['RULE', 'info', 'method', '', 'GearScape has not checked what {method} needs against the wiki.'],
+  ROUTE_NO_DESTINATION: ['RULE', 'info', 'method', '', 'The wiki does not say which destination of {method} this way uses, so it is not checked.'],
+  ROUTE_ONLY_CONNECTORS: ['RULE', 'info', 'methods', '',
+    'This way names only {methods}, which need nothing; GearScape cannot tell what the rest of the way needs, so it is not checked.'],
+  ROUTE_CONDITION_NOT_READ: ['RULE', 'info', '', '', 'GearScape cannot read the condition this way begins with, so it is not checked.'],
+  ROUTE_RUNES: ['RULE', 'info', '', '', 'Runes are not checked.'],
+  ROUTE_MARKED: ['ACCOUNT', 'info', 'text', '', '{text}: you said you have this.'],
+  // A way, the section's opening words or one of its closing notes, as the wiki writes them.
+  ROUTE_WIKI: ['WIKI', 'info', 'text', '', '{text}'],
+  ROUTE_NO_SECTION: ['WIKI', 'info', 'page', '', 'The wiki page {page} has no section about getting there.'],
+  ROUTE_PAGE_NOT_HELD: ['RULE', 'info', 'page', '', 'GearScape does not hold the text of the wiki page {page}.'],
+  ROUTE_NO_PAGE: ['RULE', 'info', 'place', '', 'GearScape reads no wiki page about getting to {place}.'],
+  // methods: the first open method of each step that is no connector, joined with ", then ".
+  ROUTE_HINT: ['ACCOUNT', 'info', 'methods place', '', 'Suggested way to {place}: {methods}.'],
+  PLACE_ASSIGNED: ['ACCOUNT', 'info', 'area', 'master', (params) => (has(params.master)
+    ? '{master} assigned this task to {area}. Kills elsewhere do not count.'
+    : 'This task was assigned to {area}. Kills elsewhere do not count.')],
+  // The label of the fold that holds a Konar task's other places.
+  PLACE_ELSEWHERE: ['ACCOUNT', 'info', 'n area', '', (params) => (params.n === 1
+    ? '1 more place the wiki lists for this task. Only kills in {area} count.'
+    : '{n} more places the wiki lists for this task. Only kills in {area} count.')],
+  // The label of the fold that holds the places the account cannot enter yet.
+  PLACE_LOCKED: ['ACCOUNT', 'info', 'n', '', (params) => (params.n === 1 ? '1 more place needs an unlock.' : '{n} more places need unlocks.')],
+  // An access-like line of a place's notes that GearScape does not read, as the wiki writes it.
+  PLACE_NOTE: ['WIKI', 'info', 'text', '', '{text}'],
+  PLACE_TASK_WIDE: ['WIKI', 'info', 'monster', '', 'The wiki lists these places for the whole task, not for {monster} alone.'],
+  PLACE_NONE: ['WIKI', 'info', 'subject', '', 'The wiki pages GearScape reads name no place for {subject}.'],
 };
 
 const words = (text) => Object.freeze(text === '' ? [] : text.split(' '));
@@ -458,11 +502,14 @@ function* faults(code, params) {
   }
 }
 
+// Lists that are joined with other words than ", ": the steps of a way, one after another.
+const LIST_JOINS = { ROUTE_HINT: { methods: ', then ' } };
+
 function show(code, name, value, now) {
   if (code === 'BANK_AGE' && name === 'source') return sourceLabel(value);
   const format = NUMBER_FORMATS[code]?.[name];
   if (format) return format(value, now);
-  return Array.isArray(value) ? value.join(', ') : String(value);
+  return Array.isArray(value) ? value.join(LIST_JOINS[code]?.[name] ?? ', ') : String(value);
 }
 
 // One pass over the sentence's own placeholders. What is put in is never looked at again, so a

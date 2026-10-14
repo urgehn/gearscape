@@ -3,7 +3,8 @@
 // as { title, revid, timestamp, content }, frozen: the sixteen gear-table pages and five task
 // pages of that folder, its place, monster and source pages and its spell rows, the task pages of
 // test/fixtures/slayer/task-pages.json and the golden pages of the Setup Advisor. Every value is
-// built on first use and only once.
+// built on first use and only once. For the route tests it also holds the shipped table of
+// transport methods and an item index that knows the transport items the fixture ways name.
 //
 // Until the answers of question Q1 of the plan are saved, the place pages, the monster pages, the
 // spell rows and every source page but "Unlockable content" are pages written for the tests under
@@ -14,9 +15,12 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GOLDEN, SLAYER_GOLDEN, rawPage, slayerRawPage, taskPages } from '../setup/data.js';
+import { buildWikiItemIndex, normaliseItemRows } from '../../../src/shared/items/wikiIndex.js';
+import { buildTransportIndex } from '../../../src/shared/travel/transports.js';
+import { GOLDEN, SLAYER_GOLDEN, aliases, equipment, itemRows, mapping, rawPage, slayerRawPage, taskPages } from '../setup/data.js';
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/travel');
+const TABLES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../src/shared/data');
 
 // The pages of strategy-pages.json and of task-pages.json, in the order of the files, which is
 // that of the saved answers.
@@ -84,3 +88,43 @@ export function travelPage(title) {
 
 // → the wikitext of one of those pages.
 export const travelText = (title) => travelPage(title).content;
+
+// → the shipped table of transport methods (src/shared/data/transports.json), frozen.
+export const transportTable = () => once('transports', () => deepFreeze(JSON.parse(readFileSync(path.join(TABLES_DIR, 'transports.json'), 'utf8'))));
+
+// The transport items the ways of the fixtures name that the item slice of the Setup Advisor
+// does not hold, as bucket rows of the app's own making (the ids are the game's): the item
+// index of the travel tests is that slice with these rows added.
+const bucketRow = (page, name, id, sub = page) => ({ page_name: page, page_name_sub: sub, item_name: name, item_id: [String(id)], default_version: true, tradeable: false });
+const TRAVEL_ITEMS = Object.freeze([
+  bucketRow("Drakan's medallion", "Drakan's medallion", 22400),
+  bucketRow("Xeric's talisman", "Xeric's talisman", 13393),
+  bucketRow('Dramen staff', 'Dramen staff', 772),
+  bucketRow('Barrows teleport (tablet)', 'Barrows teleport', 19629),
+  bucketRow("Kharedst's memoirs", "Kharedst's memoirs", 21760),
+  bucketRow('Annakarl teleport (tablet)', 'Annakarl teleport', 12775),
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => bucketRow('Games necklace', `Games necklace(${n})`, 3869 - 2 * n, `Games necklace#${n}`)),
+]);
+// Their ids, by name, for the banks of the tests.
+export const TRAVEL_IDS = Object.freeze({
+  drakansMedallion: 22400,
+  xericsTalisman: 13393,
+  dramenStaff: 772,
+  barrowsTablet: 19629,
+  kharedstsMemoirs: 21760,
+  gamesNecklace8: 3853,
+});
+
+// → the wiki item index of the travel tests: the fixture slice with TRAVEL_ITEMS.
+export const travelIndex = () => once('travel index', () => buildWikiItemIndex({
+  itemRows: [...itemRows(), ...normaliseItemRows(TRAVEL_ITEMS).rows],
+  equipment: equipment(),
+  aliases: aliases(),
+  mapping: mapping(),
+}));
+
+// table: a table of transport methods (the shipped one without an argument).
+// → TransportIndex over travelIndex().
+export const travelTransports = (table) => (table === undefined
+  ? once('travel transports', () => buildTransportIndex(transportTable(), { index: travelIndex() }))
+  : buildTransportIndex(table, { index: travelIndex() }));

@@ -12,7 +12,7 @@ import { HOSTILE } from '../../renderer/views/samples.js';
 const NOW = Date.UTC(2026, 9, 13, 12, 0, 0);
 const HOUR = 60 * 60 * 1000;
 
-// The catalogue of the amendment, sections 9.1 to 9.8 in their order: code, provenance, severity.
+// The catalogue of the amendment, sections 9.1 to 9.9 in their order: code, provenance, severity.
 const CATALOGUE = [
   // 9.1 Primary pick reasons
   'WIKI_TOP WIKI info',
@@ -118,6 +118,28 @@ const CATALOGUE = [
   'GUIDE_COVERAGE WIKI info',
   'GUIDE_NONE WIKI info',
   'UPGRADE_IMPROVES WIKI info',
+  // 9.9 Getting there
+  'ROUTE_SUGGESTED RULE info',
+  'ROUTE_NONE_OPEN ACCOUNT warn',
+  'ROUTE_LOCKED ACCOUNT info',
+  'ROUTE_NOT_CHECKED RULE info',
+  'ROUTE_NOT_VALIDATED RULE info',
+  'ROUTE_NO_DESTINATION RULE info',
+  'ROUTE_ONLY_CONNECTORS RULE info',
+  'ROUTE_CONDITION_NOT_READ RULE info',
+  'ROUTE_RUNES RULE info',
+  'ROUTE_MARKED ACCOUNT info',
+  'ROUTE_WIKI WIKI info',
+  'ROUTE_NO_SECTION WIKI info',
+  'ROUTE_PAGE_NOT_HELD RULE info',
+  'ROUTE_NO_PAGE RULE info',
+  'ROUTE_HINT ACCOUNT info',
+  'PLACE_ASSIGNED ACCOUNT info',
+  'PLACE_ELSEWHERE ACCOUNT info',
+  'PLACE_LOCKED ACCOUNT info',
+  'PLACE_NOTE WIKI info',
+  'PLACE_TASK_WIDE WIKI info',
+  'PLACE_NONE WIKI info',
 ].map((line) => line.split(' '));
 
 // One row per sentence variant of section 9: code, parameters, the sentence typed from the amendment.
@@ -699,6 +721,64 @@ const SENTENCES = [
     "Higher on the wiki's list than your current pick at 7 activities, for example Vorkath, Zulrah.",
   ],
   ['UPGRADE_IMPROVES', { n: 1, examples: ['Vorkath'] }, "Higher on the wiki's list than your current pick at 1 activity: Vorkath."],
+  // 9.9 Getting there: the sentences of section 5.3 of the Getting there plan, typed from it.
+  ['ROUTE_SUGGESTED', { before: 0 }, 'The wiki lists this way first, and your account can use it.'],
+  [
+    'ROUTE_SUGGESTED',
+    { before: 1 },
+    "The first way on the wiki's list that your account can use. The way listed before it is not known to be open to your account.",
+  ],
+  [
+    'ROUTE_SUGGESTED',
+    { before: 2 },
+    "The first way on the wiki's list that your account can use. The 2 ways listed before it are not known to be open to your account.",
+  ],
+  ['ROUTE_NONE_OPEN', {}, 'No way the wiki lists is known to be open to your account.'],
+  ['ROUTE_LOCKED', { n: 1 }, '1 more way needs an unlock.'],
+  ['ROUTE_LOCKED', { n: 2 }, '2 more ways need unlocks.'],
+  ['ROUTE_NOT_CHECKED', {}, 'GearScape does not know what this way uses, so it is not checked.'],
+  ['ROUTE_NOT_VALIDATED', { method: 'Barrows Teleport' }, 'GearScape has not checked what Barrows Teleport needs against the wiki.'],
+  [
+    'ROUTE_NO_DESTINATION',
+    { method: 'Spirit tree' },
+    'The wiki does not say which destination of Spirit tree this way uses, so it is not checked.',
+  ],
+  [
+    'ROUTE_ONLY_CONNECTORS',
+    { methods: ['Wilderness obelisk', 'Charter ship'] },
+    'This way names only Wilderness obelisk, Charter ship, which need nothing; GearScape cannot tell what the rest of the way needs, so it is not checked.',
+  ],
+  ['ROUTE_CONDITION_NOT_READ', {}, 'GearScape cannot read the condition this way begins with, so it is not checked.'],
+  ['ROUTE_RUNES', {}, 'Runes are not checked.'],
+  ['ROUTE_MARKED', { text: 'A jewellery box in your house' }, 'A jewellery box in your house: you said you have this.'],
+  ['ROUTE_WIKI', { text: 'Using the fairy ring code BKR and running south-east.' }, 'Using the fairy ring code BKR and running south-east.'],
+  ['ROUTE_NO_SECTION', { page: 'Test Cave' }, 'The wiki page Test Cave has no section about getting there.'],
+  ['ROUTE_PAGE_NOT_HELD', { page: 'Vorkath/Strategies' }, 'GearScape does not hold the text of the wiki page Vorkath/Strategies.'],
+  ['ROUTE_NO_PAGE', { place: 'Wilderness (Level 31-35)' }, 'GearScape reads no wiki page about getting to Wilderness (Level 31-35).'],
+  // The catalogue joins the methods of ROUTE_HINT itself, step after step.
+  [
+    'ROUTE_HINT',
+    { methods: ['Ring of shadows to the Stranglewood'], place: 'Stranglewood' },
+    'Suggested way to Stranglewood: Ring of shadows to the Stranglewood.',
+  ],
+  [
+    'ROUTE_HINT',
+    { methods: ["Xeric's talisman to Xeric's Honour", 'Mountain Guide', 'Fairy ring BLS'], place: 'Test Dungeon' },
+    "Suggested way to Test Dungeon: Xeric's talisman to Xeric's Honour, then Mountain Guide, then Fairy ring BLS.",
+  ],
+  [
+    'PLACE_ASSIGNED',
+    { area: 'Taverley Dungeon', master: 'Konar quo Maten' },
+    'Konar quo Maten assigned this task to Taverley Dungeon. Kills elsewhere do not count.',
+  ],
+  ['PLACE_ASSIGNED', { area: 'Taverley Dungeon' }, 'This task was assigned to Taverley Dungeon. Kills elsewhere do not count.'],
+  ['PLACE_ELSEWHERE', { n: 1, area: 'Taverley Dungeon' }, '1 more place the wiki lists for this task. Only kills in Taverley Dungeon count.'],
+  ['PLACE_ELSEWHERE', { n: 4, area: 'Taverley Dungeon' }, '4 more places the wiki lists for this task. Only kills in Taverley Dungeon count.'],
+  ['PLACE_LOCKED', { n: 1 }, '1 more place needs an unlock.'],
+  ['PLACE_LOCKED', { n: 3 }, '3 more places need unlocks.'],
+  ['PLACE_NOTE', { text: 'Requires level 70 Agility for a shortcut or a dusty key' }, 'Requires level 70 Agility for a shortcut or a dusty key'],
+  ['PLACE_TASK_WIDE', { monster: 'Cockathrice' }, 'The wiki lists these places for the whole task, not for Cockathrice alone.'],
+  ['PLACE_NONE', { subject: 'Tombs of Amascut' }, 'The wiki pages GearScape reads name no place for Tombs of Amascut.'],
 ];
 
 const sentenceOf = (code, params) => reasonSentence(reason(code, params), { now: NOW });
@@ -708,8 +788,8 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    expect(codes).toHaveLength(96);
-    expect(new Set(codes).size).toBe(96);
+    expect(codes).toHaveLength(117);
+    expect(new Set(codes).size).toBe(117);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 
@@ -744,6 +824,7 @@ describe('reasons: the catalogue', () => {
       INV_MISSING: ['price'],
       REQ_MISSING: ['have'],
       EXPERIENCE: ['pb'],
+      PLACE_ASSIGNED: ['master'],
     };
 
     for (const [code, entry] of Object.entries(REASON_CODES)) {
@@ -1241,6 +1322,35 @@ describe('reasons: reason()', () => {
     expect(() => reason('INV_CLASS_FOUND', { chosen: 'Shark', clsText: 'food' })).toThrow(TypeError);
     expect(() => reason('INV_CLASS_FOUND', { clsText: 'food', have: 200 })).toThrow(TypeError);
     expect(() => reason('INV_CLASS_NONE', {})).toThrow(TypeError);
+  });
+});
+
+describe('reasons: Getting there', () => {
+  // Every form is in the sentence table above; this says what that table cannot.
+  it('reasons: the new sentences read as 5.3', () => {
+    // ROUTE_HINT's list is joined by the catalogue, never by its caller.
+    expect(sentenceOf('ROUTE_HINT', { methods: ['Games necklace', 'Wilderness obelisk'], place: 'Callisto' }))
+      .toBe('Suggested way to Callisto: Games necklace, then Wilderness obelisk.');
+    // The other lists of the section are joined as every list is.
+    expect(sentenceOf('ROUTE_ONLY_CONNECTORS', { methods: ['Charter ship'] }))
+      .toBe('This way names only Charter ship, which need nothing; GearScape cannot tell what the rest of the way needs, so it is not checked.');
+    // before counts ways: a whole number from 0, and 0 is a value.
+    expect(() => reason('ROUTE_SUGGESTED', {})).toThrow(TypeError);
+    expect(() => reason('ROUTE_SUGGESTED', { before: -1 })).toThrow(RangeError);
+    expect(() => reason('ROUTE_SUGGESTED', { before: 1.5 })).toThrow(RangeError);
+    expect(reason('ROUTE_SUGGESTED', { before: 0 }).params).toEqual({ before: 0 });
+    // A wiki text is put in as it is, braces and markup included.
+    expect(sentenceOf('ROUTE_WIKI', { text: HOSTILE })).toBe(HOSTILE);
+    expect(sentenceOf('PLACE_NOTE', { text: '{{Fairycode|BKR}} <b>' })).toBe('{{Fairycode|BKR}} <b>');
+    // Each refuses a missing required parameter, and a master is the one optional one.
+    for (const code of ['ROUTE_NOT_VALIDATED', 'ROUTE_NO_DESTINATION', 'ROUTE_MARKED', 'ROUTE_WIKI', 'ROUTE_NO_SECTION', 'ROUTE_PAGE_NOT_HELD', 'ROUTE_NO_PAGE', 'PLACE_NOTE', 'PLACE_TASK_WIDE', 'PLACE_NONE']) {
+      expect(() => reason(code, {}), code).toThrow(TypeError);
+    }
+    expect(() => reason('ROUTE_HINT', { place: 'Callisto' })).toThrow(TypeError);
+    expect(() => reason('ROUTE_HINT', { methods: [], place: 'Callisto' })).toThrow(TypeError);
+    expect(() => reason('PLACE_ASSIGNED', { master: 'Konar quo Maten' })).toThrow(TypeError);
+    expect(() => reason('PLACE_ELSEWHERE', { n: 2 })).toThrow(TypeError);
+    expect(reason('PLACE_ASSIGNED', { area: 'Taverley Dungeon', master: null }).params).toEqual({ area: 'Taverley Dungeon' });
   });
 });
 

@@ -11,6 +11,7 @@
 
 import { sameQuest } from '../requirements/evaluate.js';
 import { buildActivity } from '../setup/activity.js';
+import { placeKey } from '../travel/places.js';
 import { monsterVersion } from './monsters.js';
 
 // How the page "Boss" names the boss of its own row in "first time only".
@@ -182,6 +183,24 @@ function imageOf(row, bossRows) {
   return null;
 }
 
+// The places of a boss (Getting there, D13): the lines of the Location or Minigame cell of every
+// row of the page "Boss" that carries one of the row's bossPageNames, in page order, each place
+// once. A line whose parenthesis names bosses of its row is theirs alone ("[[Skeletal Tomb]]
+// (Calvar'ion, …)"); every other line is every boss's of the row.
+function placesOf(row, bossRows) {
+  const wanted = listOf(row.bossPageNames);
+  const places = [];
+  for (const pageRow of listOf(bossRows)) {
+    if (!listOf(pageRow?.names).some((name) => wanted.includes(name))) continue;
+    for (const line of listOf(pageRow.locations).filter(isObject)) {
+      if (Array.isArray(line.for) && !line.for.some((name) => wanted.includes(name))) continue;
+      const key = placeKey(line);
+      if (!places.some((place) => place.key === key)) places.push({ key, page: line.page ?? null, label: line.label, for: Array.isArray(line.for) ? [...line.for] : null });
+    }
+  }
+  return places;
+}
+
 // The guide with the highest rate among those the table names (amendment 13.7).
 function guideOf(row, moneyMaking, fault) {
   let best = null;
@@ -215,6 +234,9 @@ function guideOf(row, moneyMaking, fault) {
 //   image: string|null            the wiki file of the boss's picture: the row's `portrait`, else
 //                                 the picture the page "Boss" shows of it; null where neither has
 //                                 one (without the page, every row without a portrait)
+//   places: [{ key, page, label, for }]|null   where it is fought (Getting there, D13): its lines
+//                                 of the Location or Minigame column of the page "Boss"; [] for a
+//                                 boss whose rows have neither (the raids); null without the page
 // }
 // A line of `problems` reads 'row "<key>": …' and is for a log, never for the user. The result
 // is plain data, and nothing that is passed in is changed.
@@ -261,6 +283,7 @@ export function buildCatalogue(input) {
       caTasks: Array.isArray(combatAchievements) ? caTasksOf(row, combatAchievements, fault) : [],
       guide: isObject(moneyMaking) ? guideOf(row, moneyMaking, fault) : null,
       image: imageOf(row, Array.isArray(bossPage) ? bossPage : []),
+      places: Array.isArray(bossPage) ? placesOf(row, bossPage) : null,
     });
   }
 

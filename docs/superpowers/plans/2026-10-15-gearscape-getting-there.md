@@ -463,20 +463,49 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //   them (a fairy ring link next to a code of the same row is the code's one method; a 'step' part starts a step; an
 //   'alt' part's methods join the way's first step); then the intro (the lead before the first paragraph that resolves
 //   a method), the ways (that paragraph and the rest of the lead, then the bullets, numbered again) and the notes.
+//   As built (task 5): the words between two methods are the joins and the labels of the refs that are no method
+//   between them; isChoice(words) (exported) is D3's test. A sub-bullet whose own methods make one step joins the way's
+//   first step; one that is a chain itself adds its steps after the way's (where the words leave it unclear, a chain
+//   is read). A method that an earlier way of the section linked and a later way names again without a link, by its
+//   link target as whole words, is a method of that part, placed by its words (the wiki links a page once per
+//   section: Vardorvis' fourth way says "the Mountain Guide" that the third linked; D28's line for it needs this); a
+//   way's own methods named again inside it are not ("a portal … connected to the Barrows teleport").
 // Route { source: { page, section, checkedAt: ms|null } | null, intro: string|null, notes: [string],
 //         ways: [{ index, heading, text, condition: Req|'unread'|null, steps: [{ methods: [MethodRef] }] }] }
 // evaluateRoute(route, reqCtx, { placeKey }) → RouteView (5.6)
-//   reqCtx: reqContext() of setup/context.js (account, owned counts, pool complete).
+//   reqCtx: reqContext() of setup/context.js (account, owned counts, pool complete). As built: an unlock leaf of a
+//   perPlace method is evaluated under unlockId(leaf, method, placeKey). A method that is notChecked carries no lines,
+//   no missing and no unlocks (an "I have this" cannot make it known). Of a checked method, `unlocks` holds the marked
+//   ones always and the others only while the method is unknown; the mark of a partial quest is offered only while the
+//   sync says neither finished nor not started. With only uncharged copies found, the item's line is VARIANT_UNCHARGED
+//   (version "uncharged"); the status stays evaluateReq's: unmet with the pool complete, unknown without it.
+// emptyRoute(code, params) → RouteView   (as built) the route of a place that says only why there is none.
 //
-// buildTravelShared({ bossPage, catalogue, slayer, gearTables, slayerTasks, travelPages, tables, index })
-//   → TravelShared { tindex, routesByPage: Map<title, Route>, heldWithoutText: Set<title>,
-//                    bossPlaces: Map<bossKey, [Place]>, taskPlaces: Map<category, [PlaceRow]>,
-//                    monsterPlaces: Map<title, [Place]>, ownRoute: Map<activityId, Route>, missing: [datasetName] }
-//   heldWithoutText: the gear-table pages stored with content null (D1). A raid mode without a route or a place of its
+// buildTravelShared({ bossPage, catalogue, slayer, gearTables, slayerTasks, travelPages, tables, index, quests })
+//   → TravelShared   (as built: functions in place of the Maps of the draft, so a page or a task is read when first
+//                     asked for, and kept; D21 still holds: one per change of the datasets)
+//     { tindex, missing: [datasetName],
+//       bosses: Map<bossKey, { key, name, strategyPage, places: [Place]|null }>,   the catalogue's places (D13)
+//       monsterPlaces: Map<title, [Place]>,             the LocLines of every page travel-pages holds, by title and asked
+//       ownRoute(title) → { route } | { notHeld: title } | { noSection: title } | null,   a gear-table or task page;
+//                                                       notHeld: held with content null (D1); null: not held at all
+//       placeRoute(page) → { route } | { empty: [code, params] } | { missing: true } | { noPage: true },
+//                                                       noPage: a page no list of travel-pages names (ROUTE_NO_PAGE);
+//                                                       missing: travel-pages has not arrived
+//       listed(title) → boolean,                        the list of travel-pages names the title
+//       task(category) → { category, rows: [Place], held, monsterPages: [title], own } | null }
+//                                                       rows: parseLocationTables of its task page, each with its key;
+//                                                       held: the task page's text is held, or it has none; own: the
+//                                                       task page's ownRoute, else that of its special marked own
+//   bossPage: only whether boss-pages has arrived (the places are the catalogue's); quests: the saved quest names for
+//   parseWays and parseLocationTables, or null (only links are read). A raid mode without a route or a place of its
 //   own takes its base raid's (D1, D13).
 // buildTravel(shared, { subject, monster, account, reqCtx, task }) → TravelView (5.6)
-//   subject: { kind: 'boss', key } | { kind: 'task', category }; task: TaskFacts of 3a (for Konar), or null
+//   subject: { kind: 'boss', key } | { kind: 'task', category }; task: TaskFacts of 3a (for Konar), or null; Konar's
+//   area is read from task.call.location (and its master from task.call.master).
 // travelHint(view) → Reason | null     ROUTE_HINT; methods: the first met method of each step that is no connector
+//   (as built: a fairy ring named with its code, "Fairy ring BKR"); null when that leaves none
+// wikiTitle(text), wikiUrl(page)        (as built) a title as the wiki keeps it; the URL of its page
 ```
 
 ### 5.6 TravelView (what `travel.get` answers)
@@ -512,9 +541,25 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //           reasons: [Reason],               for notChecked one of ROUTE_CONDITION_NOT_READ, ROUTE_NOT_VALIDATED,
 //                                            ROUTE_NO_DESTINATION, ROUTE_ONLY_CONNECTORS, ROUTE_NOT_CHECKED (D6)
 //           steps: [{ methods: [MethodView] }] }
-// MethodView { id, name, kind, status: 'met'|'unmet'|'unknown'|'notChecked', connector: boolean, lines: [Reason],
-//              missing: [Req], unlocks: [{ id, text, have: boolean|null }] }   the unlock leaves an "I have this" can
-//              answer, the mark of a partial quest among them (D10)
+// MethodView { id, name, kind, code: string|null, status: 'met'|'unmet'|'unknown'|'notChecked', connector: boolean,
+//              lines: [Reason], missing: [Req], unlocks: [{ id, text, have: true|null }] }   the unlock leaves an "I have
+//              this" can answer, the mark of a partial quest among them (D10); code (as built): a fairy ring's code,
+//              which the card shows beside the ring's name
+// As built (task 5):
+//   - A boss without a place: one place with its name as label and its own route; with a strategy page held without
+//     text that place has empty ROUTE_PAGE_NOT_HELD, and notes PLACE_NONE; with neither, no place and PLACE_NONE. A task
+//     without a place is drawn the same way. PLACE_NONE (and nothing else) is left out while a dataset the places
+//     would be read from has not arrived.
+//   - Groups: the rows of the whole task first (monster null, label null; the card calls them "The whole task"), then
+//     one group per monster page a row names, in the order of the task's monster pages; a row of several monsters
+//     stands in each of their groups, and a group left empty by the fold placesLocked is none.
+//   - A picked monster's LocLines are matched to the task's rows by place key, the first row of that key giving facts,
+//     access and notes; the place keeps the LocLine's page and label.
+//   - Konar: the place whose label, else whose page, equals the area (as areaKey compares them) is the one place; an
+//     area no place names is a place of its own, with the area as its page only where the list of travel-pages names
+//     it. elsewhere holds the other places of the list in view, in the wiki's order, null when there are none.
+//   - PlaceView.key is placeKey (5.4): rows of one page share it ("Taverley Dungeon" and its upper level), as their
+//     route and their house portal are one. Task 7 keys the open state by it, so such rows open together.
 ```
 
 ### 5.7 Engines (task 6)
@@ -840,6 +885,13 @@ node scripts/dry-run.mjs --saved E:\Koding\gearscape-saved-2a --bank mid   → O
 - `catalogue: a boss entry carries its places`.
 
 **Acceptance.** The suite. The report gives, for the four banks and the fixture pages, how many ways are met, unknown, not checked (by cause) and unmet.
+
+**As built (2026-10-15).** Q1 is still not answered, so the shipped table validates no spell and no fairy ring; the tests that need one validate a copy and say so, and the golden table works its two Barrows lines out again with their steps not checked (`waitsFor`, `withDefault`), and checks every by-hand line once more on a copy with those rows validated.
+- Sections 5.5 and 5.6 say what changed: `TravelShared` is functions read when first asked for; a method an earlier way linked is found again by its name in a later way (D28's Vardorvis 4 needs it: the Mountain Guide is linked only in way 3); a sub-bullet that is a chain adds steps after the way's; `MethodView` carries `code`; `unlocks` and the lines of a not-checked method; Konar, groups and place keys.
+- The catalogue's `places` is `null` without the page "Boss" ([] for a boss whose rows have neither column, the raids).
+- On the 67 saved sections (`validate-transports.mjs`'s, over the saved item index): 230 ways after the intros, 234 steps, 29 ways that are chains, 30 with a choice in a step. The rule of a method named again adds 3 methods: Vardorvis' Mountain Guide and Vyrewatch Sentinel's Drakan's medallion ("Teleporting to Ver Sinhaza via Drakan's medallion", linked in the way above), both right, and the Abyss's "the need to worry about amulet of glory charges", which makes that way of the Achievement diary cape ask for a glory as well. That one asks for more and hides the way from an account without a glory; it never opens a way, and is left so.
+- Counts on the fixture pages (the fifteen strategy sections with one, and the three invented place pages: 66 ways), each bank with bank, inventory and worn items known, 70 in every skill, no quests and no diaries section, the shipped table over the item slice of the tests (which knows few transport items, so many item rows resolve to nothing and are not validated): early 1 met (1 suggestion), 9 unknown, 16 unmet, 40 not checked; mid 0, 9, 17, 40; late 2 (2 suggestions), 10, 14, 40; edge 0, 9, 17, 40. The 40 not checked, the same for every bank: 27 `ROUTE_NOT_VALIDATED`, 12 `ROUTE_NOT_CHECKED`, 1 `ROUTE_NO_DESTINATION`. The dry run of task 8 counts them on the saved data.
+- Files beyond the list: `test/shared/travel/data.js` (`transportTable`, `travelIndex`: the fixture slice with seven transport items it lacks, in fourteen bucket rows of the tests' own making, `TRAVEL_IDS`, `travelTransports`).
 
 **Commit.** `feat: work out where a boss or a Slayer task is and the first way there the account can use`
 

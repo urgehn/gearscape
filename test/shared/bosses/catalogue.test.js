@@ -58,10 +58,26 @@ describe('catalogue', () => {
     for (const boss of bosses) {
       expect(Object.keys(boss), boss.key).toEqual([
         'key', 'name', 'hiscores', 'rlKey', 'wikiPage', 'strategyPage', 'activity', 'monsters', 'categories', 'slayerTaskName',
-        'tier', 'hard', 'soft', 'caTasks', 'guide', 'image',
+        'tier', 'hard', 'soft', 'caTasks', 'guide', 'image', 'places',
       ]);
     }
     expect(problems.every((line) => /^row "[a-z0-9-]+": /.test(line))).toBe(true);
+  });
+
+  it('catalogue: a boss entry carries its places', () => {
+    // The six brothers' rows of the page "Boss" name one place, Barrows, once.
+    expect(entry('barrows-chests').places).toEqual([{ key: 'barrows', page: 'Barrows', label: 'Barrows', for: null }]);
+    // A line that names one boss of its row in brackets is that boss's alone.
+    expect(entry('calvarion').places.map((place) => place.page)).toEqual(['Skeletal Tomb']);
+    expect(entry('vetion').places.map((place) => place.page)).toEqual(["Vet'ion's Rest"]);
+    expect(entry('calvarion').places[0].for).toEqual(["Calvar'ion"]);
+    // A minigame boss has its Minigame cell; a raid has no location column.
+    expect(entry('tztok-jad').places.map((place) => place.page)).toEqual(['TzHaar Fight Cave']);
+    expect(entry('chambers-of-xeric').places).toEqual([]);
+    // Every key is the place's key of places.js.
+    for (const boss of catalogue().bosses) for (const place of boss.places) expect(place.key, boss.key).toMatch(/^[a-z0-9-]{1,80}$/);
+    // Without the page "Boss" nothing is known of where a boss is.
+    expect(one('vorkath', {}, { bossPage: null }).places).toBeNull();
   });
 
   it('carries the columns of the table as they are', () => {
@@ -417,6 +433,7 @@ describe('catalogue', () => {
       caTasks: [],
       guide: null,
       image: null,
+      places: null,
     });
     // Without the page "Boss" a boss has the picture the table gives it, and no other.
     expect(noPages.bosses.filter((boss) => boss.image !== null).map((boss) => [boss.key, boss.image])).toEqual(

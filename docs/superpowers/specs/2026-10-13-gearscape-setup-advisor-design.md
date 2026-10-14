@@ -249,6 +249,36 @@ A ReadinessResult is one row of the boss list (§13).
 
 The `{{Equipment}}` and `{{Loadout}}` templates name three slots `torso`, `gloves` and `boots`. The parser maps them to `body`, `hands` and `feet`.
 
+### Getting there
+
+Where a boss or a Slayer task is and how the account can get there (plan `docs/superpowers/plans/2026-10-15-gearscape-getting-there.md`, sections 5.5 and 5.6). These types live in `src/shared/travel/`.
+
+```
+MethodRef  { id, name, kind, req: Req, code, dest, runes, uncharged: [int], connector, perPlace,
+             check: 'ok'|'notValidated'|'noDestination' }
+Route      { source: { page, section, checkedAt }|null, intro: string|null, notes: [string],
+             ways: [{ index, heading, text, condition: Req|'unread'|null, steps: [{ methods: [MethodRef] }] }] }
+RouteView  { source, intro: Reason|null, notes: [Reason],
+             suggested: WayView|null, suggestReason: Reason|null, others: [WayView],
+             locked: [WayView], lockedReason: Reason|null, empty: Reason|null }
+WayView    { index, heading, status: 'met'|'unmet'|'unknown'|'notChecked', text: Reason,
+             condition: Reason|null, reasons: [Reason], steps: [{ methods: [MethodView] }] }
+MethodView { id, name, kind, code, status, connector, lines: [Reason], missing: [Req],
+             unlocks: [{ id, text, have: true|null }] }
+PlaceView  { key, page, label, wikiUrl, facts: { amount, multicombat, cannon, safespot },
+             access: [Reason], notes: [Reason], route: RouteView|null }
+TravelView { accountId, subject: { kind: 'boss'|'task', id, name, monster }, notes: [Reason],
+             groups: [{ monster, label, places: [PlaceView] }],
+             elsewhere: { places: [PlaceView], reason: Reason }|null,
+             lockedPlaces: [PlaceView], lockedReason: Reason|null, missing: [datasetName] }
+```
+
+A MethodRef is one link or fairy ring code of a way, resolved through the table of transport methods (`transports.json`): its requirement with the one of the destination the way's words name ("Ring of shadows to the Stranglewood"), and a fairy ring code in `code`. A connector asks for nothing (a minecart, a charter ship, an obelisk) and never opens a step by itself; `check` says whether the method can be checked at all. A Route is the wiki's travel section of one page as steps: methods side by side in one step are a choice the wiki's words offer ("or", a slash, a bare list comma); any other words between two methods make two steps of a chain. Its `intro` is the section's opening words before the first paragraph that names a method, its `notes` the paragraphs after the bullets.
+
+A RouteView is a Route held against one account. Each way is `met`, `unmet`, `unknown` (a requirement the sync cannot answer: a quest it does not hold, a bank that is not known, the house, a one-time unlock) or `notChecked` (a row or a destination that is not validated, a way that does not say which destination it uses, a condition the app cannot read, a way of connectors only, a way that names no method). The suggestion is the first `met` way in the wiki's order that names a method; nothing is ranked by GearScape, and every list keeps the wiki's order. `others` holds the other met ways, the unknown and the not checked; `locked` the unmet ones, each with what it misses. An unknown or not checked way is never suggested and never folded with the locked ones. `unlocks` lists what an "I have this" can answer: the `unlock` leaves (`travel:` ids, a house's portal and location kept per place as `…@<place key>`) and the mark of a partial quest the sync does not answer. `empty` replaces every list where a place has no route: `ROUTE_NO_SECTION`, `ROUTE_PAGE_NOT_HELD` or `ROUTE_NO_PAGE`.
+
+A PlaceView is one place: a line of the Boss page's Location or Minigame column, a row of a task page's location table (with its facts, its access and the access-like notes the app does not read), a LocLine of a monster page, or a Konar area. `access` holds the lines of an access that is not met or not known; a place whose access is not met stands in `lockedPlaces`, one that is not known stays with its lines. A TravelView is one subject for one account: its groups (one per monster where a task's rows name monsters, the rows of the whole task first; one group otherwise), the places of each group with a suggestion first, then the others the account can enter, each in the wiki's order; on a Konar task the assigned place alone and the task's other places in `elsewhere`; `missing` names the datasets that have not arrived, which are never said as "no place" or "no way".
+
 ## 5. Parsing
 
 Two representations of every gear table are used together. The **bucket cell** is the wiki's own rendering of a table cell and is uniform, so item tokens and separators are read from it. The **wikitext** of the page gives what the bucket lacks: tabs, order on the page, pairing with inventories, and the text of footnotes. Wikitext cells are not used for item names because editors write them in many ways: 8 different template kinds, 1,334 slashes without spaces, 1,096 `<br>` tags, nested `{{nowrap}}`, HTML comments and typos such as `{{{plink|Guardian boots}}`. Names read from both agreed in 14,866 of 14,903 cells; the 37 that differed were pages edited between the two fetch dates and those quirks.
@@ -875,6 +905,36 @@ Every sentence the Setup Advisor shows comes from this catalogue. The renderer f
 | `GUIDE_COVERAGE` | page, withSetups, methods | WIKI | info | "The wiki guide {page} describes {methods} methods and gives a setup for {withSetups} of them." For one method: "The wiki guide {page} describes 1 method and gives a setup for it.", or "… gives no setup for it." |
 | `GUIDE_NONE` | page | WIKI | info | "The wiki guide {page} gives no gear or inventory setups." |
 | `UPGRADE_IMPROVES` | n, examples[] | WIKI | info | "Higher on the wiki's list than your current pick at {n} activities, for example {examples}." For one activity: "Higher on the wiki's list than your current pick at 1 activity: {examples}." |
+
+### 9.9 Getting there
+
+Where a boss or a Slayer task is and the ways there (plan `docs/superpowers/plans/2026-10-15-gearscape-getting-there.md`, section 5.3; the types are those of §4 "Getting there"). Every way, place, area and method name in a parameter is wiki text or text from a file on the user's disk, and is escaped by the renderer.
+
+| Code | Params | Provenance | Severity | Sentence |
+| --- | --- | --- | --- | --- |
+| `ROUTE_SUGGESTED` | before | RULE | info | `before` (how many ways the wiki lists before the suggested one) 0: "The wiki lists this way first, and your account can use it." 1: "The first way on the wiki's list that your account can use. The way listed before it is not known to be open to your account." 2 or more: "The first way on the wiki's list that your account can use. The {before} ways listed before it are not known to be open to your account." A `before` that is no whole number from 0 is refused. |
+| `ROUTE_NONE_OPEN` | — | ACCOUNT | warn | "No way the wiki lists is known to be open to your account." In place of `ROUTE_SUGGESTED` where no way is met. |
+| `ROUTE_LOCKED` | n | ACCOUNT | info | 1: "1 more way needs an unlock." 2 or more: "{n} more ways need unlocks." The label of the fold `routeLocked`, which holds the ways that are not met. |
+| `ROUTE_NOT_CHECKED` | — | RULE | info | "GearScape does not know what this way uses, so it is not checked." A way that names no method. |
+| `ROUTE_NOT_VALIDATED` | method | RULE | info | "GearScape has not checked what {method} needs against the wiki." A step whose method's row (or destination, or fairy ring code) is not validated. |
+| `ROUTE_NO_DESTINATION` | method | RULE | info | "The wiki does not say which destination of {method} this way uses, so it is not checked." |
+| `ROUTE_ONLY_CONNECTORS` | methods[] | RULE | info | "This way names only {methods}, which need nothing; GearScape cannot tell what the rest of the way needs, so it is not checked." A way of connectors only without a condition the app reads. |
+| `ROUTE_CONDITION_NOT_READ` | — | RULE | info | "GearScape cannot read the condition this way begins with, so it is not checked." |
+| `ROUTE_RUNES` | — | RULE | info | "Runes are not checked." On an open spell. |
+| `ROUTE_MARKED` | text | ACCOUNT | info | "{text}: you said you have this." An unlock, or the mark of a partial quest, the account carries ("I have this"). |
+| `ROUTE_WIKI` | text | WIKI | info | "{text}": a way, the section's opening words or one of its closing notes, as the wiki writes them. |
+| `ROUTE_NO_SECTION` | page | WIKI | info | "The wiki page {page} has no section about getting there." For a place's page the travel pages hold without a section. |
+| `ROUTE_PAGE_NOT_HELD` | page | RULE | info | "GearScape does not hold the text of the wiki page {page}." A page that is on a list GearScape reads and whose text it does not hold (a gear-table page stored without text, a travel page that did not arrive); never `ROUTE_NO_SECTION`. |
+| `ROUTE_NO_PAGE` | place | RULE | info | "GearScape reads no wiki page about getting to {place}." A place without a page, or whose page no list of GearScape names. |
+| `ROUTE_HINT` | methods[], place | ACCOUNT | info | "Suggested way to {place}: {methods}." `methods` are the first open method of each step of the suggested way that is no connector (a fairy ring with its code), joined by the catalogue with ", then " (the one list of the catalogue not joined with ", "). The Dashboard's task strip. |
+| `PLACE_ASSIGNED` | area, master? | ACCOUNT | info | "{master} assigned this task to {area}. Kills elsewhere do not count." Without a master: "This task was assigned to {area}. Kills elsewhere do not count." `area` is the account's task location, tidied as a task name. |
+| `PLACE_ELSEWHERE` | n, area | ACCOUNT | info | 1: "1 more place the wiki lists for this task. Only kills in {area} count." 2 or more: "{n} more places the wiki lists for this task. Only kills in {area} count." The label of the fold `placesElsewhere`. |
+| `PLACE_LOCKED` | n | ACCOUNT | info | 1: "1 more place needs an unlock." 2 or more: "{n} more places need unlocks." The label of the fold `placesLocked`. |
+| `PLACE_NOTE` | text | WIKI | info | "{text}": an access-like line of a place's notes that GearScape does not read, as the wiki writes it. |
+| `PLACE_TASK_WIDE` | monster | WIKI | info | "The wiki lists these places for the whole task, not for {monster} alone." |
+| `PLACE_NONE` | subject | WIKI | info | "The wiki pages GearScape reads name no place for {subject}." Only where every dataset the places are read from is at hand. |
+
+Reused as they stand: `REQ_MET`, `REQ_MISSING`, `REQ_NOT_FOUND` and `REQ_UNKNOWN` (through `reqReason`, for what a method, a condition or a place's access misses), `KIT_ITEM` with `found: true` for an item of an open method, and `VARIANT_UNCHARGED` (`version` "uncharged") for an item of which only copies that cannot teleport yet were found.
 
 ## 10. Inventory
 
