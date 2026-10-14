@@ -2130,3 +2130,239 @@ describe('state and events', () => {
     expect(await sync.refresh()).toMatchObject({ activeId: MAIN_ID });
   });
 });
+
+// "Remove from GearScape". RuneLite's config and the exporter go on naming every account that was
+// ever logged in, and a cycle reads them every 20 seconds: an account whose snapshot was merely
+// deleted would be back within seconds. So a removed account is hidden (settings.hiddenAccountIds),
+// and nothing of a hidden account is stored, chosen or fetched until it is shown again.
+describe('hidden and removed accounts', () => {
+  const accountFile = (name) => path.join(accountsDir(), name);
+  const exists = (file) => stat(file).then(() => true, () => false);
+  const ids = (store) => store.list().map((account) => account.id).sort();
+
+  it('hide: the account is no longer chosen, and what RuneLite and the exporter hold of it is not stored', async () => {
+    await installRunelite();
+    const app = await startApp();
+    await app.sync.refresh();
+    const before = app.store.get(IRON_ID);
+
+    const state = await app.sync.hide(IRON_ID);
+
+    expect(state).toMatchObject({ activeId: MAIN_ID, reason: 'exporter' });
+    expect(app.settings.get()).toMatchObject({ hiddenAccountIds: [IRON_ID], hiddenAccountNames: { [IRON_ID]: 'Iron Tester' } });
+    // Hidden, not removed: the snapshot stays.
+    expect(app.store.get(IRON_ID)).toBe(before);
+    expect(app.payloads('sync-status').at(-1)).toEqual(state);
+
+    // RuneLite saves its config and the plugin writes a new snapshot for the hidden account.
+    await writeProfile({ savedAt: START + MINUTE });
+    await writeSnapshot('Iron Tester.json', { ...fixtureJson('exporter-bank-unloaded'), timestamp: START + 60_000 });
+    app.clock.time = START + 2 * MINUTE;
+    await app.sync.refresh();
+    expect(app.store.get(IRON_ID)).toBe(before);
+
+    // It cannot be chosen by hand either.
+    expect(await app.sync.select(IRON_ID)).toMatchObject({ activeId: MAIN_ID, mode: 'auto' });
+    expect(app.settings.get().selectedAccountId).toBeNull();
+  });
+
+  it('hide: an account that is logged in and hidden is not listed as online', async () => {
+    await installRunelite();
+    const app = await startApp();
+    await app.sync.refresh();
+    // Both accounts are being played.
+    await writeSnapshot('Iron Tester.json', { ...fixtureJson('exporter-bank-unloaded'), timestamp: START - 5000 });
+    expect(await app.sync.refresh()).toMatchObject({ activeId: MAIN_ID, online: [IRON_ID, MAIN_ID] });
+
+    expect(await app.sync.hide(IRON_ID)).toMatchObject({ activeId: MAIN_ID, online: [MAIN_ID] });
+    expect(await app.sync.refresh()).toMatchObject({ activeId: MAIN_ID, online: [MAIN_ID] });
+  });
+
+  it('remove: the stored snapshot goes, and the account does not come back from RuneLite, the exporter or a new start', async () => {
+    await installRunelite();
+    const app = await startApp();
+    await app.sync.refresh();
+    expect(await exists(accountFile(`${IRON_ID}.json`))).toBe(true);
+
+    const state = await app.sync.remove(IRON_ID);
+
+    expect(state).toMatchObject({ activeId: MAIN_ID, reason: 'exporter' });
+    expect(app.store.get(IRON_ID)).toBeNull();
+    expect(await exists(accountFile(`${IRON_ID}.json`))).toBe(false);
+    // Its name is kept with its id, so Settings can list it to be shown again.
+    expect(app.settings.get()).toMatchObject({ hiddenAccountIds: [IRON_ID], hiddenAccountNames: { [IRON_ID]: 'Iron Tester' } });
+
+    // RuneLite saves its config, which still has the account under its hash, and the plugin
+    // writes a new snapshot, which names it by name only.
+    await writeProfile({ savedAt: START + MINUTE });
+    await writeSnapshot('Iron Tester.json', { ...fixtureJson('exporter-bank-unloaded'), timestamp: START + 60_000 });
+    app.clock.time = START + 2 * MINUTE;
+    await app.sync.refresh();
+    expect(ids(app.store)).toEqual([LEGACY_ID, MAIN_ID].sort());
+
+    const again = await startApp({ time: START + 3 * MINUTE });
+    await again.sync.refresh();
+    expect(ids(again.store)).toEqual([LEGACY_ID, MAIN_ID].sort());
+  });
+
+  it('remove: the account logged in right now goes as well, and the app shows the next account by the rules, without an error', async () => {
+    await installRunelite();
+    const app = await startApp();
+    await app.sync.refresh();
+    await app.settings.set({ defaultAccountId: LEGACY_ID });
+    app.http.getJson.mockClear();
+    const from = app.events.length;
+
+    const state = await app.sync.remove(MAIN_ID);
+
+    expect(state).toMatchObject({ activeId: LEGACY_ID, mode: 'auto', reason: 'default', online: [] });
+    expect(Object.values(state.providers).map((provider) => provider.error)).toEqual([null, null, null]);
+    expect(app.events.slice(from)).toEqual([
+      { event: 'account-changed', payload: { activeId: LEGACY_ID } },
+      { event: 'sync-status', payload: state },
+    ]);
+    expect(app.settings.get().lastActiveAccountId).toBe(LEGACY_ID);
+
+    // Its exporter snapshot still says LOGGED_IN and is fresh, and the window carries its name.
+    app.windows.rsns = ['Test Main'];
+    expect(await app.sync.refresh()).toMatchObject({ activeId: LEGACY_ID, reason: 'default', online: [] });
+    expect(app.store.get(MAIN_ID)).toBeNull();
+    // No hiscores were asked for it.
+    expect(app.asked().filter((url) => url.includes(encodeURIComponent('Test Main')))).toEqual([]);
+  });
+
+  it('remove: a manual choice and a default that name the account are cleared in the same step', async () => {
+    await installRunelite();
+    const app = await startApp();
+    await app.sync.refresh();
+    await app.sync.select(IRON_ID);
+    await app.settings.set({ defaultAccountId: IRON_ID });
+
+    const state = await app.sync.remove(IRON_ID);
+
+    expect(app.settings.get()).toMatchObject({ selectedAccountId: null, defaultAccountId: null });
+    expect(state).toMatchObject({ activeId: MAIN_ID, mode: 'auto', reason: 'exporter' });
+    expect(app.payloads('account-changed').at(-1)).toEqual({ activeId: MAIN_ID });
+  });
+
+  it('remove: hiscores that arrive for the account after it was removed are not stored', async () => {
+    await installRunelite();
+    const app = await startApp();
+    let answer = null;
+    app.http.getJson.mockImplementationOnce(
+      (url) =>
+        new Promise((resolve) => {
+          answer = () => resolve(everyoneIsAMain(url));
+        }),
+    );
+    // The cycle shows Test Main and asks the hiscores for it.
+    const cycle = app.sync.refresh();
+    await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
+
+    await app.sync.remove(MAIN_ID);
+    answer();
+    await cycle;
+
+    expect(app.store.get(MAIN_ID)).toBeNull();
+    expect(await exists(accountFile(`${MAIN_ID}.json`))).toBe(false);
+  });
+
+  it('show: the account comes back, with what RuneLite and the exporter hold of it', async () => {
+    await installRunelite();
+    const app = await startApp();
+    await app.sync.refresh();
+    await app.sync.remove(IRON_ID);
+    await app.sync.remove(LEGACY_ID);
+    await app.sync.refresh();
+    expect(ids(app.store)).toEqual([MAIN_ID]);
+
+    const state = await app.sync.show([IRON_ID, LEGACY_ID]);
+
+    expect(app.settings.get()).toMatchObject({ hiddenAccountIds: [], hiddenAccountNames: {} });
+    expect(app.payloads('sync-status').at(-1)).toEqual(state);
+    // Nothing on disk changed since the files were last read, and they are read again all the same.
+    await app.sync.refresh();
+    // Iron Tester's gear is in its exporter snapshot, Legacy One's kill count in RuneLite's config.
+    expect(app.store.get(IRON_ID)).toMatchObject({ rsn: 'Iron Tester', mode: 'ironman' });
+    expect(app.store.get(IRON_ID).sections.equipment.source).toBe('exporter');
+    expect(app.store.get(LEGACY_ID).sections.rlKillcount).toMatchObject({ source: 'runelite', value: { zulrah: 40 } });
+  });
+
+  it('show: brings the account up to date at once while the timer runs', async () => {
+    await installRunelite();
+    const app = await startApp();
+    app.sync.start();
+    await app.tick();
+    await app.sync.remove(IRON_ID);
+
+    await app.sync.show(IRON_ID);
+    await app.tick();
+
+    expect(app.store.get(IRON_ID)).toMatchObject({ rsn: 'Iron Tester' });
+    app.sync.stop();
+  });
+
+  it('hide and show take one id or a list, and leave out what they cannot act on', async () => {
+    await installRunelite();
+    const app = await startApp();
+    await app.sync.refresh();
+    const hidden = () => app.settings.get().hiddenAccountIds;
+
+    await app.sync.hide([IRON_ID, LEGACY_ID, 'no-such-account']);
+    expect(hidden()).toEqual([IRON_ID, LEGACY_ID]);
+    expect(app.settings.get().hiddenAccountNames).toEqual({ [IRON_ID]: 'Iron Tester', [LEGACY_ID]: 'Legacy One' });
+
+    for (const nothing of [undefined, null, 42, {}, [], ['no-such-account'], [7]]) {
+      expect(await app.sync.hide(nothing)).toEqual(app.sync.state());
+      expect(await app.sync.show(nothing)).toEqual(app.sync.state());
+      expect(await app.sync.remove(nothing)).toEqual(app.sync.state());
+    }
+    expect(hidden()).toEqual([IRON_ID, LEGACY_ID]);
+
+    await app.sync.show([LEGACY_ID, MAIN_ID]);
+    expect(hidden()).toEqual([IRON_ID]);
+    expect(app.settings.get().hiddenAccountNames).toEqual({ [IRON_ID]: 'Iron Tester' });
+  });
+
+  it('an account added by name and removed stays out when RuneLite later names it by its hash', async () => {
+    const app = await startApp();
+    expect(await app.sync.addByRsn('Iron Tester')).toEqual({ ok: true, id: 'rsn:iron tester' });
+    await app.sync.remove('rsn:iron tester');
+
+    await installRunelite();
+    await app.sync.refresh();
+
+    expect(ids(app.store)).toEqual([LEGACY_ID, MAIN_ID].sort());
+  });
+
+  it('adding a hidden account by name shows it again', async () => {
+    await installRunelite();
+    const app = await startApp();
+    await app.sync.refresh();
+    await app.sync.remove(IRON_ID);
+
+    expect(await app.sync.addByRsn('iron_tester')).toEqual({ ok: true, id: 'rsn:iron tester' });
+
+    expect(app.settings.get()).toMatchObject({ hiddenAccountIds: [], hiddenAccountNames: {} });
+    // RuneLite names it by its hash again, and the two are one account once more.
+    await app.sync.refresh();
+    expect(app.store.get('rsn:iron tester')).toBeNull();
+    expect(app.store.get(IRON_ID)).toMatchObject({ rsn: 'Iron Tester' });
+  });
+
+  it('the five-second check stores no snapshot of a hidden account', async () => {
+    await installRunelite();
+    const app = await startApp();
+    app.sync.start();
+    app.windows.rsns = ['Test Main', 'Iron Tester'];
+    await app.tick();
+    await app.sync.remove(IRON_ID);
+
+    await writeSnapshot('Iron Tester.json', { ...fixtureJson('exporter-bank-unloaded'), timestamp: START + 1000 });
+    await app.check();
+
+    expect(app.store.get(IRON_ID)).toBeNull();
+    expect(ids(app.store)).toEqual([LEGACY_ID, MAIN_ID].sort());
+    app.sync.stop();
+  });
+});
