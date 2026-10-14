@@ -756,6 +756,13 @@ export function createSlayerCatalogue({ monsters, categories, slayerTasks = null
 //   16 gear task pages 14 are still found by title or alias row; Kurask ('Slayer task/Kurasks') and
 //   Dark Beasts ('Slayer task/Dark beast') are found by their infobox alone and are then T3.
 // - wikiPage: the monster page named like the category with or without its final "s" ('Kurask').
+//   Section 11 (m6): else the page of a special marked own ('Revenants/Strategies'), else the one
+//   monster page of a category that has one; else null. The first of several monster pages is no link.
+// - Section 11 (m5): monsters, monsterPages, attribute and the activity's monsters leave out a version
+//   no task is done on: isTaskMonster(row) is false for a page whose bracket, or a version whose name,
+//   holds the word deadman, echo or unused ('Greater abyssal demon (Deadman)', 'Cerberus (Echo)',
+//   'Crawling Hand#Level 11 (unused)'). The joins of the specials still read every monster page.
+//   export function isTaskMonster(row) // → boolean
 // - specials[].page of a boss is its strategyPage. A page is a boss's when a row of the boss table names
 //   it as strategyPage or the boss's activity lists it among its wikiPages (BossEntry carries no
 //   morePages); such a page is never a 'monster:' activity.
@@ -2744,3 +2751,5 @@ The built stage was reviewed (4 blockers and majors, 10 minors), and the user ru
 **Minors.**
 - **m2. "You are on a Abyssal Demons task".** The user's ruling on Q2 keeps the sentence "You are on a {task} task.", so it was not reworded as the finding proposed ("Your Slayer task is {task}."); the catalogue now chooses the article by the name: "an" before a vowel sound, "a" before a u or an e said like "you", none before a name beginning with "The". Both forms of `ON_TASK`.
 - **m4. A Dagannoth Kings task spoke of "a Dagannoth Prime task" and linked Prime's page.** Fixed: a boss task that several rows carry is named by the task's own name in the setup (`SetupCall.task.name` and the `taskName` of `bossOnTask()`, so `ON_TASK` reads "You are on a Dagannoth Kings task"; Spindel's on a Venenatis task likewise), and its wiki link opens the strategy page the rows share. The boss's own name stays the activity's title. That the setup opens on "Ranged (Prime only)" is left open.
+- **m5. Deadman, Echo and unused versions stood among the monsters of a task.** Fixed in the catalogue (`isTaskMonster()`): a page whose bracket, or a version whose name, says Deadman, Echo or unused is left out of the monster list, the picker, the task's activity and the shared attribute; the joins that find the specials still read every page. On the bucket's attributes Greater Demons now shares "demon" (30 categories with a shared attribute, was 29).
+- **m6. A Revenants task linked "Revenant dragon".** Fixed: the wiki link falls back to the special page that is the wiki's own table for the task ("Revenants/Strategies"), then to the one monster page of a category that has one, and else is no link. Over the saved data no category lost its link.

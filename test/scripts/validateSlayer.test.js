@@ -193,19 +193,19 @@ describe('validate-slayer: the tiers', () => {
     // The entries whose rows, as far as the fixtures hold them, are all known to carry one of
     // the five attributes: three of demons (Abyssal demon and Abyssal Sire; Skotizo; the nine
     // pages of Greater Demons), five of dragons (Blue, Frost, Lava and Metal Dragons, Skeletal
-    // Wyverns) and three of undead (the twelve revenants, which are Ghosts too, and Vorkath's
-    // two rows as Zombies). Kalphite is not one: a Kalphite Queen (Echo) is no monster of the
-    // calculator.
+    // Wyverns), one of kalphites and three of undead (the twelve revenants, which are Ghosts too,
+    // and Vorkath's two rows as Zombies). Kalphite is one since a Kalphite Queen (Echo), which the
+    // calculator does not list, is no monster of a task.
     expect(lines.map(named).filter((name) => name.endsWith(']'))).toEqual([
       'Abyssal Demons [demon]', 'Black Demons [demon]', 'Blue Dragons [dragon]', 'Frost Dragons [dragon]', 'Ghosts [undead]', 'Greater Demons [demon]',
-      'Lava Dragons [dragon]', 'Metal Dragons [dragon]', 'Revenants [undead]', 'Skeletal Wyverns [dragon]', 'Zombies [undead]',
+      'Kalphite [kalphite]', 'Lava Dragons [dragon]', 'Metal Dragons [dragon]', 'Revenants [undead]', 'Skeletal Wyverns [dragon]', 'Zombies [undead]',
     ]);
     // 2 + 8 + 107 = 117.
     expect(totals).toEqual([
       'entries 117: T1 2, T2 8, T3 107',
       "the wiki's own table is a choice (Q3): none",
       'with a special: 8',
-      'with a shared attribute: 11 (calculator)',
+      'with a shared attribute: 12 (calculator)',
     ]);
     expect(problems).toEqual([]);
   });
@@ -222,7 +222,7 @@ describe('validate-slayer: the tiers', () => {
       'entries 117: T1 2, T2 10, T3 105',
       "the wiki's own table is a choice (Q3): Frost Dragons, Metal Dragons",
       'with a special: 10',
-      'with a shared attribute: 11 (bucket)',
+      'with a shared attribute: 12 (bucket)',
     ]);
   });
 
@@ -256,7 +256,7 @@ describe('validate-slayer: the tiers', () => {
       'entries 31: T1 2, T2 8, T3 21',
       "the wiki's own table is a choice (Q3): none",
       'with a special: 8',
-      'with a shared attribute: 11 (calculator)',
+      'with a shared attribute: 12 (calculator)',
     ]);
     // Entry by entry what a catalogue over the fixture values themselves holds, but for the
     // time a page was checked at: saved data has none.
@@ -274,7 +274,7 @@ describe('validate-slayer: the tiers', () => {
     // A row without the field is then a monster without attributes, not an unknown one.
     expect(fromBucket.catalogue.entry('Kurask').monsters.map((row) => row.attributes)).toEqual([['leafy'], ['leafy'], ['leafy'], []]);
     // "Not known" has become "none": either way such a row shares nothing with the others.
-    expect(tierReport(fromBucket.catalogue, fromBucket.attributes).totals.at(-1)).toBe('with a shared attribute: 11 (bucket)');
+    expect(tierReport(fromBucket.catalogue, fromBucket.attributes).totals.at(-1)).toBe('with a shared attribute: 12 (bucket)');
 
     // Neither source: nothing is known, and no entry is said to share an attribute.
     const neither = savedCatalogue(fixtureSaved({ dpsMonsters: null }), curated(), itemData());

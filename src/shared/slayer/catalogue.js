@@ -73,6 +73,22 @@ function bossGroupName(group) {
   return shared ? first.slayerTaskName.replace(/^The /, '') : group.map((boss) => boss.name).join(', ');
 }
 
+// The words that mark a version of a monster no Slayer task is done on: the Deadman worlds,
+// the Echo bosses of a league, and what the game does not use. A page carries one in brackets
+// ("Greater abyssal demon (Deadman)", "Cerberus (Echo)", "Cockatrice (unused)"), a version as a
+// word of its name ("Crawling Hand#Level 11 (unused)", "Minotaur#Unused").
+const NOT_FOR_TASKS = ['deadman', 'echo', 'unused'];
+
+// row: a MonsterRow ({ page, sub }). → whether a task's monsters may hold it: false for a version
+// marked by one of the words above. Such a row is no monster of the task, and no line of the
+// monster list (amendment 11.3).
+export function isTaskMonster(row) {
+  const bracket = /\(([^)]*)\)\s*$/.exec(typeof row?.page === 'string' ? row.page : '')?.[1] ?? '';
+  const version = typeof row?.sub === 'string' && row.sub.includes('#') ? row.sub.slice(row.sub.indexOf('#') + 1) : '';
+  const words = `${bracket} ${version}`.toLowerCase().split(/[^a-z]+/);
+  return !NOT_FOR_TASKS.some((word) => words.includes(word));
+}
+
 // One line per monster page of the rows, in the order of the data.
 function monsterPagesOf(rows) {
   return [...Map.groupBy(rows, (row) => row.page)].map(([page, ofPage]) => {
@@ -116,13 +132,16 @@ function monsterPagesOf(rows) {
 //   taskPage: string|null,      its page under "Slayer task/"
 //   wikiPage: string|null,      the page a wiki link opens: the task page, else the monster page
 //                               named like the category (with or without its final "s"), else the
-//                               first monster page of the category
+//                               special page that is the wiki's own table for the task, else the
+//                               one monster page of a category that has one; else null: a page of
+//                               one monster of several speaks for none of the others
 //   activity: Activity|null,    null without item data, without the pages it is built from, or
 //                               when they hold no setup
 //   specials: [{ activityId, kind: 'boss'|'monster', label, page, own }],
 //   ownTable: boolean,          one of the specials is the wiki's own table for the task, and the
 //                               task has no table on its own page
-//   monsters: [MonsterRow],     the rows of the category themselves, in the order of the data
+//   monsters: [MonsterRow],     the rows of the category themselves, in the order of the data,
+//                               without the versions no task is done on (isTaskMonster)
 //   monsterPages: [{ page, combatLevels: [low, high]|null, slayerLevel: int|null, attributes: [string]|null }],
 //   attribute                   sharedAttribute() of the rows
 // }
@@ -230,7 +249,11 @@ export function createSlayerCatalogue(input) {
   function buildEntry(category) {
     const key = category.toLowerCase();
     const ofCategory = rows.filter((row) => carries(row.categories, key));
+    // The joins read every page of the category; what the task is about leaves out the
+    // versions no task is done on.
     const monsterPageNames = [...new Set(ofCategory.map((row) => row.page))];
+    const onTask = ofCategory.filter(isTaskMonster);
+    const taskPageNames = [...new Set(onTask.map((row) => row.page))];
 
     taskPageOf ??= joinTaskPages();
     const taskPage = taskPageOf(key);
@@ -254,25 +277,27 @@ export function createSlayerCatalogue(input) {
         kind: 'slayerTask',
         title: category,
         pages: shownPages,
-        monsters: named(ofCategory),
+        monsters: named(onTask),
         categories: [category],
         slayer: { category, taskNames: [], tier, ownTable },
       }, env)
       : null;
 
     const singular = key.replace(/s$/, '');
+    const likeCategory = taskPageNames.find((page) => [key, singular].includes(page.toLowerCase()));
+    const ownSpecial = specials.find((special) => special.own && isText(special.page))?.page;
     return {
       category,
       taskKey: key,
       tier,
       taskPage,
-      wikiPage: taskPage ?? monsterPageNames.find((page) => [key, singular].includes(page.toLowerCase())) ?? monsterPageNames[0] ?? null,
+      wikiPage: taskPage ?? likeCategory ?? ownSpecial ?? (taskPageNames.length === 1 ? taskPageNames[0] : null),
       activity,
       specials,
       ownTable,
-      monsters: ofCategory,
-      monsterPages: monsterPagesOf(ofCategory),
-      attribute: sharedAttribute(ofCategory),
+      monsters: onTask,
+      monsterPages: monsterPagesOf(onTask),
+      attribute: sharedAttribute(onTask),
     };
   }
 

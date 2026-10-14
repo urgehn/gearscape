@@ -230,7 +230,7 @@ describe('slayer view', () => {
       const markup = render(slayerSample('lizardsPicked'), { monster: 'Desert Lizard' });
 
       expect(monsterRows(markup).map(([page, , , , pressed]) => [page, pressed])).toEqual([
-        ['Desert Lizard', 'true'], ['Small Lizard', 'false'], ['Lizard', 'false'], ['Sulphur Lizard', 'false'], ['Sulphur Lizard (Deadman)', 'false'], ['Grimy Lizard', 'false'],
+        ['Desert Lizard', 'true'], ['Small Lizard', 'false'], ['Lizard', 'false'], ['Sulphur Lizard', 'false'], ['Grimy Lizard', 'false'],
       ]);
       expect(markup).toContain('<tr class="slayer-monster slayer-picked"><td>Desert Lizard</td>');
       expect(markup).toContain('data-monster="" aria-pressed="false">Any monster</button>');
