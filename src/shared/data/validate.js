@@ -1266,3 +1266,203 @@ export function validateTravelPages(table) {
   if (total > MAX_TRAVEL_TITLES) problems.push(`the lists hold ${total} titles, more than the ${MAX_TRAVEL_TITLES.toLocaleString('en-US')} the dataset may hold`);
   return problems;
 }
+
+// --- transports.json --------------------------------------------------------------------------
+
+// The kinds of a transport method (Getting there, D7), the books of a spell (D8), and the rows
+// whose unlocks are kept per place (D12).
+const TRANSPORT_KINDS = ['spell', 'item', 'system', 'minigame', 'poh', 'other'];
+const SPELLBOOKS = ['Standard', 'Ancient', 'Lunar', 'Arceuus'];
+const PER_PLACE_IDS = ['poh:portal', 'poh:house'];
+const NO_DESTINATIONS = ['spell', 'poh'];
+// An id of "I have this" as the table writes it: 'travel:' and lower-case words, without the
+// place a per-place method adds at run time (plan 5.1, UNLOCK_ID without '@'), at most 200 characters.
+const TRAVEL_UNLOCK = /^travel:[a-z0-9 :'(),.&-]+$/;
+const MAX_UNLOCK_ID = 200;
+const METHOD_ID = /^[a-z]+:[^A-Z@]+$/;
+const FAIRY_CODE = /^[A-Z]{3}$/;
+
+// The key a link target is compared by: '_' as a space, without its '#' part, the first letter in
+// any case (transports.js linkKey, which src/shared/travel builds on this table).
+const transportLinkKey = (target) => {
+  const title = target.replace(/_/g, ' ').replace(/#.*$/s, '').replace(/\s+/g, ' ').trim();
+  return title.charAt(0).toLowerCase() + title.slice(1);
+};
+const isEntry = (entry) => isObject(entry) && isText(entry.item) && (entry.except === undefined || (Array.isArray(entry.except) && entry.except.every(isText)));
+
+// Why a requirement of the table is not well formed, or null. top: the requirement of a row, a
+// destination or a code, where { t: 'all', of: [] } (nothing, a connector) is allowed.
+function transportReqProblem(req, top = false) {
+  if (!isObject(req)) return 'a requirement is an object';
+  if (req.t === 'all' && top && Array.isArray(req.of) && req.of.length === 0) return null;
+  switch (req.t) {
+    case 'item':
+      return Array.isArray(req.entries) && req.entries.length > 0 && req.entries.every(isEntry) && isTextList(req.names)
+        ? null : 'an item requirement lists entries ({ item, except? }) and the names of the items';
+    case 'unlock':
+      if (!isText(req.id) || !isText(req.text) || !isText(req.quoted)) return 'an unlock requirement has an id, its words and the words of its evidence (quoted)';
+      return TRAVEL_UNLOCK.test(req.id) && req.id.length <= MAX_UNLOCK_ID ? null : `the unlock "${req.id}" is no id of Getting there (travel:, lower-case words, no @)`;
+    case 'all':
+    case 'any':
+      if (!Array.isArray(req.of) || req.of.length === 0) return `the requirement ${req.t} needs a list of requirements`;
+      return req.of.map((part) => transportReqProblem(part)).find(Boolean) ?? null;
+    default:
+      return reqProblem(req, new Set());
+  }
+}
+
+// The leaves of a requirement, in order: every part that is no all and no any.
+const leavesOf = (req) => (!isObject(req) ? [] : req.t === 'all' || req.t === 'any' ? listOfReq(req.of).flatMap(leavesOf) : [req]);
+const listOfReq = (value) => (Array.isArray(value) ? value : []);
+
+// What names a leaf in a quote (D27): a quest by its name, a skill by its name and level, a diary
+// by its area and tier, an item by one of its names, an unlock by its quoted words. → { words:
+// [string] (every one must stand in the quote, without regard to case and white space), said }
+// for one way of naming it, or a list of such ways of which one suffices (an item's names).
+function namings(leaf) {
+  switch (leaf.t) {
+    case 'quest':
+      return [{ words: [leaf.quest], said: leaf.quest }];
+    case 'skill':
+      return [{ words: [leaf.skill, String(leaf.level)], said: `${leaf.level} ${leaf.skill}` }];
+    case 'diary':
+      return [{ words: [leaf.area, leaf.tier], said: `${leaf.area} ${leaf.tier}` }];
+    case 'item':
+      return listOfReq(leaf.names).map((name) => ({ words: [name], said: leaf.names[0] }));
+    case 'unlock':
+      return [{ words: [leaf.quoted], said: `${leaf.id} (${leaf.quoted})` }];
+    default:
+      return [{ words: [JSON.stringify(leaf)], said: JSON.stringify(leaf) }];
+  }
+}
+
+// owner: a row, a destination or a fairy code, with its req, validated and evidence. pages:
+// Map<title, wikitext> of the saved pages. exempt(leaf): a leaf that needs no quote (the item of an
+// item row: its requirement is the item). → [string]: D27. The quotes, as evidenceProblems() of
+// the tables of 3a holds them (each on the plain text of its saved page), and every leaf of the
+// requirement named in one of them; validated: true is refused with any of that, and an owner
+// whose quotes all hold and name every leaf, and that says false, is named.
+function transportEvidenceProblems(owner, pages, exempt) {
+  const evidence = listOfReq(owner.evidence).filter((entry) => isObject(entry) && isText(entry.page) && isText(entry.quote));
+  const quotes = evidenceProblems({ ...owner, evidence, validated: true }, [], pages);
+  const keys = evidence.map((entry) => quoteKey(entry.quote));
+  const unnamed = leavesOf(owner.req).filter((leaf) => !exempt(leaf)).flatMap((leaf) => {
+    const ways = namings(leaf);
+    const named = ways.some((way) => keys.some((key) => way.words.every((word) => key.includes(quoteKey(word)))));
+    return named ? [] : [`no quote names ${ways[0]?.said ?? leaf.t}`];
+  });
+  const problems = [...quotes, ...unnamed];
+  if (owner.validated === true) return problems;
+  return problems.length === 0 && evidence.length > 0 ? ['every quote holds and names every leaf, so the row must say validated: true'] : [];
+}
+
+// table: transports.json { generatedAt, fairyCodesFrom, fairyCodes, methods } (plan 5.2).
+// questNames: the saved quest list. pages: Map<title, wikitext> of the saved pages, or null: then
+// the evidence of D27 is not checked (the curated test runs without it; the script with it).
+// → the problems, each naming its row by id ("item:ring of shadows: …"), its destination
+// ("…, destination the Stranglewood: …") or its code ("fairy code BIP: …").
+export function validateTransports(table, { questNames, pages = null } = {}) {
+  if (!isObject(table)) return [NOT_A_TABLE];
+  const problems = dateProblems(table);
+  const quests = new Set(Array.isArray(questNames) ? questNames : []);
+  const from = table.fairyCodesFrom;
+  if (from !== null && !(isObject(from) && isText(from.page) && (from.revid === null || isWhole(from.revid, 0)))) problems.push('fairyCodesFrom must be null or { page, revid }');
+  if (!Array.isArray(table.fairyCodes)) problems.push('fairyCodes must be a list');
+  if (!Array.isArray(table.methods)) problems.push('methods must be a list');
+  if (problems.length > 0 && (!Array.isArray(table.fairyCodes) || !Array.isArray(table.methods))) return problems;
+
+  // A requirement of an owner: well formed, and every quest it asks for a saved quest.
+  const reqProblems = (req, say) => {
+    const problem = transportReqProblem(req, true);
+    if (problem !== null) return say(problem);
+    for (const leaf of leavesOf(req)) {
+      if (leaf.t === 'quest' && !quests.has(leaf.quest)) say(`the quest "${leaf.quest}" is not in the quest list`);
+    }
+  };
+  const evidenceShape = (owner, say) => {
+    if (!Array.isArray(owner.evidence) || !owner.evidence.every((entry) => isObject(entry) && isText(entry.page) && isText(entry.quote))) say('evidence must be a list of { page, quote }');
+    if (!isSource(owner.source)) say(NO_SOURCE);
+    if (typeof owner.validated !== 'boolean') say('validated must be true or false');
+  };
+
+  const ids = new Set();
+  const links = new Map();
+  for (const [at, method] of table.methods.entries()) {
+    if (!isObject(method)) {
+      problems.push(`method ${at + 1}: is not an object`);
+      continue;
+    }
+    const label = isText(method.id) ? method.id : `method ${at + 1}`;
+    const say = (problem) => problems.push(`${label}: ${problem}`);
+    const idOk = isText(method.id) && METHOD_ID.test(method.id) && method.id === method.id.trim();
+    if (!idOk) say('the id is the kind, a colon and lower-case words');
+    else if (ids.has(method.id)) say('the id stands twice');
+    ids.add(method.id);
+    if (!TRANSPORT_KINDS.includes(method.kind)) say(`"${method.kind}" is no kind of method`);
+    else if (idOk && !method.id.startsWith(`${method.kind}:`)) say(`the id does not begin with its kind, ${method.kind}`);
+    if (!isText(method.name)) say('the name is not words');
+    if (!isTextList(method.links)) {
+      say('links must be a list of link targets');
+    } else {
+      for (const target of method.links) {
+        const key = transportLinkKey(target);
+        if (links.has(key)) say(`the link "${target}" is a link of ${links.get(key)} as well`);
+        else links.set(key, label);
+      }
+    }
+    if (method.kind === 'spell' ? !SPELLBOOKS.includes(method.spellbook) : method.spellbook !== null) {
+      say(method.kind === 'spell' ? `a spell names its spellbook: ${oneOf(SPELLBOOKS, 'or')}` : 'only a spell has a spellbook');
+    }
+    reqProblems(method.req, say);
+    if (method.uncharged !== null && !(Array.isArray(method.uncharged) && method.uncharged.length > 0 && method.uncharged.every(isEntry))) {
+      say('uncharged must be null or a list of entries ({ item, except? })');
+    }
+    if (typeof method.sharedBase !== 'boolean') say('sharedBase must be true or false');
+    if (typeof method.perPlace !== 'boolean') say('perPlace must be true or false');
+    else if (method.perPlace && !PER_PLACE_IDS.includes(method.id)) say('only poh:portal and poh:house are kept per place');
+    evidenceShape(method, say);
+
+    const destinations = method.destinations;
+    if (destinations !== null && !(Array.isArray(destinations) && destinations.length > 0)) say('destinations must be null or a list');
+    else if (destinations !== null && NO_DESTINATIONS.includes(method.kind)) say(`a ${method.kind === 'poh' ? 'house row' : 'spell'} has no destinations`);
+    if (method.sharedBase === true && !Array.isArray(destinations)) say('sharedBase is true only for a row with destinations');
+    const names = new Set();
+    for (const destination of Array.isArray(destinations) ? destinations : []) {
+      const where = `${label}, destination ${isObject(destination) && isText(destination.name) ? destination.name : '?'}`;
+      const tell = (problem) => problems.push(`${where}: ${problem}`);
+      if (!isObject(destination) || !isText(destination.name)) {
+        tell('a destination is { name, words, req, validated, evidence, source }');
+        continue;
+      }
+      if (names.has(destination.name)) tell('the destination stands twice');
+      names.add(destination.name);
+      if (!Array.isArray(destination.words) || destination.words.length === 0 || !destination.words.every(isLowerWord)) tell('words must be a list of lower-case words');
+      if (destination.req !== null) reqProblems(destination.req, tell);
+      evidenceShape(destination, tell);
+    }
+
+    if (pages instanceof Map) {
+      const exempt = (leaf) => method.kind === 'item' && leaf.t === 'item';
+      for (const problem of transportEvidenceProblems(method, pages, exempt)) say(problem);
+      for (const destination of Array.isArray(destinations) ? destinations.filter(isObject) : []) {
+        for (const problem of transportEvidenceProblems(destination, pages, () => false)) problems.push(`${label}, destination ${destination.name}: ${problem}`);
+      }
+    }
+  }
+
+  const codes = new Set();
+  for (const entry of table.fairyCodes) {
+    const label = `fairy code ${isObject(entry) ? entry.code : '?'}`;
+    const say = (problem) => problems.push(`${label}: ${problem}`);
+    if (!isObject(entry) || typeof entry.code !== 'string' || !FAIRY_CODE.test(entry.code)) {
+      say('the code is three capitals');
+      continue;
+    }
+    if (codes.has(entry.code)) say('the code stands twice');
+    codes.add(entry.code);
+    if (entry.req !== null) reqProblems(entry.req, say);
+    evidenceShape(entry, say);
+    if (pages instanceof Map) for (const problem of transportEvidenceProblems(entry, pages, () => false)) say(problem);
+  }
+  return problems;
+}

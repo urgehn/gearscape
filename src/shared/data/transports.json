@@ -1,0 +1,4060 @@
+{
+  "generatedAt": "2026-10-15",
+  "fairyCodesFrom": null,
+  "fairyCodes": [],
+  "methods": [
+    {
+      "id": "spell:barrows teleport",
+      "kind": "spell",
+      "name": "Barrows Teleport",
+      "links": [
+        "Barrows Teleport"
+      ],
+      "spellbook": "Arceuus",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 83
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Arceuus spellbook||||None"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Barrows_Teleport"
+    },
+    {
+      "id": "spell:salve graveyard teleport",
+      "kind": "spell",
+      "name": "Salve Graveyard Teleport",
+      "links": [
+        "Salve Graveyard Teleport"
+      ],
+      "spellbook": "Arceuus",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 40
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Arceuus spellbook||||None"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Salve_Graveyard_Teleport"
+    },
+    {
+      "id": "spell:mind altar teleport",
+      "kind": "spell",
+      "name": "Mind Altar Teleport",
+      "links": [
+        "Mind Altar Teleport"
+      ],
+      "spellbook": "Arceuus",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 28
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Arceuus spellbook||||None"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Mind_Altar_Teleport"
+    },
+    {
+      "id": "spell:battlefront teleport",
+      "kind": "spell",
+      "name": "Battlefront Teleport",
+      "links": [
+        "Battlefront Teleport"
+      ],
+      "spellbook": "Arceuus",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 23
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Arceuus spellbook||||None"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Battlefront_Teleport"
+    },
+    {
+      "id": "spell:ape atoll teleport (arceuus)",
+      "kind": "spell",
+      "name": "Ape Atoll Teleport (Arceuus)",
+      "links": [
+        "Ape Atoll Teleport"
+      ],
+      "spellbook": "Arceuus",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 90
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Arceuus spellbook||||None"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Ape_Atoll_Teleport_(Arceuus)"
+    },
+    {
+      "id": "spell:kharyrll teleport",
+      "kind": "spell",
+      "name": "Kharyrll Teleport",
+      "links": [
+        "Kharyrll Teleport"
+      ],
+      "spellbook": "Ancient",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Desert Treasure I",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 66
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Ancient Magicks||||Desert Treasure I quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Kharyrll_Teleport"
+    },
+    {
+      "id": "spell:lassar teleport",
+      "kind": "spell",
+      "name": "Lassar Teleport",
+      "links": [
+        "Lassar Teleport"
+      ],
+      "spellbook": "Ancient",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Desert Treasure I",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 72
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Ancient Magicks||||Desert Treasure I quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Lassar_Teleport"
+    },
+    {
+      "id": "spell:dareeyak teleport",
+      "kind": "spell",
+      "name": "Dareeyak Teleport",
+      "links": [
+        "Dareeyak Teleport"
+      ],
+      "spellbook": "Ancient",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Desert Treasure I",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 78
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Ancient Magicks||||Desert Treasure I quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Dareeyak_Teleport"
+    },
+    {
+      "id": "spell:carrallanger teleport",
+      "kind": "spell",
+      "name": "Carrallanger Teleport",
+      "links": [
+        "Carrallanger Teleport"
+      ],
+      "spellbook": "Ancient",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Desert Treasure I",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 84
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Ancient Magicks||||Desert Treasure I quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Carrallanger_Teleport"
+    },
+    {
+      "id": "spell:annakarl teleport",
+      "kind": "spell",
+      "name": "Annakarl Teleport",
+      "links": [
+        "Annakarl Teleport"
+      ],
+      "spellbook": "Ancient",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Desert Treasure I",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 90
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Ancient Magicks||||Desert Treasure I quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Annakarl_Teleport"
+    },
+    {
+      "id": "spell:ghorrock teleport",
+      "kind": "spell",
+      "name": "Ghorrock Teleport",
+      "links": [
+        "Ghorrock Teleport"
+      ],
+      "spellbook": "Ancient",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Desert Treasure I",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 96
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Ancient Magicks||||Desert Treasure I quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Ghorrock_Teleport"
+    },
+    {
+      "id": "spell:kourend castle teleport",
+      "kind": "spell",
+      "name": "Kourend Castle Teleport",
+      "links": [
+        "Kourend Castle Teleport"
+      ],
+      "spellbook": "Standard",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 48
+          },
+          {
+            "t": "quest",
+            "quest": "Client of Kourend",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Kourend Castle Teleport||||Client of Kourend quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Kourend_Castle_Teleport"
+    },
+    {
+      "id": "spell:civitas illa fortis teleport",
+      "kind": "spell",
+      "name": "Civitas illa Fortis Teleport",
+      "links": [
+        "Civitas illa Fortis Teleport"
+      ],
+      "spellbook": "Standard",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 54
+          },
+          {
+            "t": "quest",
+            "quest": "Children of the Sun",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Civitas_illa_Fortis_Teleport"
+    },
+    {
+      "id": "spell:trollheim teleport",
+      "kind": "spell",
+      "name": "Trollheim Teleport",
+      "links": [
+        "Trollheim Teleport"
+      ],
+      "spellbook": "Standard",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 61
+          },
+          {
+            "t": "quest",
+            "quest": "Eadgar's Ruse",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Trollheim Teleport||||Eadgar's Ruse quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Trollheim_Teleport"
+    },
+    {
+      "id": "spell:ape atoll teleport (standard)",
+      "kind": "spell",
+      "name": "Ape Atoll Teleport (standard)",
+      "links": [
+        "Ape Atoll Teleport (standard)"
+      ],
+      "spellbook": "Standard",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 64
+          },
+          {
+            "t": "quest",
+            "quest": "Recipe for Disaster/Freeing King Awowogei",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Ape Atoll Teleport||||Recipe for Disaster/Freeing King Awowogei quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Ape_Atoll_Teleport_(standard)"
+    },
+    {
+      "id": "spell:catherby teleport",
+      "kind": "spell",
+      "name": "Catherby Teleport",
+      "links": [
+        "Catherby Teleport"
+      ],
+      "spellbook": "Lunar",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Lunar Diplomacy",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 87
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Lunar spells||||Lunar Diplomacy quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Catherby_Teleport"
+    },
+    {
+      "id": "item:games necklace",
+      "kind": "item",
+      "name": "Games necklace",
+      "links": [
+        "Games necklace"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Games necklace"
+          }
+        ],
+        "names": [
+          "Games necklace"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Games_necklace"
+    },
+    {
+      "id": "item:ring of dueling",
+      "kind": "item",
+      "name": "Ring of dueling",
+      "links": [
+        "Ring of dueling"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Ring of dueling"
+          }
+        ],
+        "names": [
+          "Ring of dueling"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Ring_of_dueling"
+    },
+    {
+      "id": "item:amulet of glory",
+      "kind": "item",
+      "name": "Amulet of glory",
+      "links": [
+        "Amulet of glory"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Amulet of glory(1)"
+          },
+          {
+            "item": "Amulet of glory(2)"
+          },
+          {
+            "item": "Amulet of glory(3)"
+          },
+          {
+            "item": "Amulet of glory(4)"
+          },
+          {
+            "item": "Amulet of glory(5)"
+          },
+          {
+            "item": "Amulet of glory(6)"
+          },
+          {
+            "item": "Amulet of glory (t1)"
+          },
+          {
+            "item": "Amulet of glory (t2)"
+          },
+          {
+            "item": "Amulet of glory (t3)"
+          },
+          {
+            "item": "Amulet of glory (t4)"
+          },
+          {
+            "item": "Amulet of glory (t5)"
+          },
+          {
+            "item": "Amulet of glory (t6)"
+          }
+        ],
+        "names": [
+          "Amulet of glory"
+        ]
+      },
+      "uncharged": [
+        {
+          "item": "Amulet of glory"
+        },
+        {
+          "item": "Amulet of glory (t)"
+        }
+      ],
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Amulet_of_glory"
+    },
+    {
+      "id": "item:amulet of eternal glory",
+      "kind": "item",
+      "name": "Amulet of eternal glory",
+      "links": [
+        "Amulet of eternal glory"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Amulet of eternal glory"
+          }
+        ],
+        "names": [
+          "Amulet of eternal glory"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Amulet_of_eternal_glory"
+    },
+    {
+      "id": "item:combat bracelet",
+      "kind": "item",
+      "name": "Combat bracelet",
+      "links": [
+        "Combat bracelet"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Combat bracelet(1)"
+          },
+          {
+            "item": "Combat bracelet(2)"
+          },
+          {
+            "item": "Combat bracelet(3)"
+          },
+          {
+            "item": "Combat bracelet(4)"
+          },
+          {
+            "item": "Combat bracelet(5)"
+          },
+          {
+            "item": "Combat bracelet(6)"
+          }
+        ],
+        "names": [
+          "Combat bracelet"
+        ]
+      },
+      "uncharged": [
+        {
+          "item": "Combat bracelet"
+        }
+      ],
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Combat_bracelet"
+    },
+    {
+      "id": "item:skills necklace",
+      "kind": "item",
+      "name": "Skills necklace",
+      "links": [
+        "Skills necklace"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Skills necklace(1)"
+          },
+          {
+            "item": "Skills necklace(2)"
+          },
+          {
+            "item": "Skills necklace(3)"
+          },
+          {
+            "item": "Skills necklace(4)"
+          },
+          {
+            "item": "Skills necklace(5)"
+          },
+          {
+            "item": "Skills necklace(6)"
+          }
+        ],
+        "names": [
+          "Skills necklace"
+        ]
+      },
+      "uncharged": [
+        {
+          "item": "Skills necklace"
+        }
+      ],
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Skills_necklace"
+    },
+    {
+      "id": "item:ring of wealth",
+      "kind": "item",
+      "name": "Ring of wealth",
+      "links": [
+        "Ring of wealth"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Ring of wealth (1)"
+          },
+          {
+            "item": "Ring of wealth (2)"
+          },
+          {
+            "item": "Ring of wealth (3)"
+          },
+          {
+            "item": "Ring of wealth (4)"
+          },
+          {
+            "item": "Ring of wealth (5)"
+          }
+        ],
+        "names": [
+          "Ring of wealth"
+        ]
+      },
+      "uncharged": [
+        {
+          "item": "Ring of wealth"
+        }
+      ],
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Ring_of_wealth"
+    },
+    {
+      "id": "item:necklace of passage",
+      "kind": "item",
+      "name": "Necklace of passage",
+      "links": [
+        "Necklace of passage"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Necklace of passage"
+          }
+        ],
+        "names": [
+          "Necklace of passage"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Necklace_of_passage"
+    },
+    {
+      "id": "item:burning amulet",
+      "kind": "item",
+      "name": "Burning amulet",
+      "links": [
+        "Burning amulet"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Burning amulet"
+          }
+        ],
+        "names": [
+          "Burning amulet"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Burning_amulet"
+    },
+    {
+      "id": "item:slayer ring",
+      "kind": "item",
+      "name": "Slayer ring",
+      "links": [
+        "Slayer ring"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Slayer ring"
+          },
+          {
+            "item": "Slayer ring (eternal)"
+          }
+        ],
+        "names": [
+          "Slayer ring"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Slayer_ring"
+    },
+    {
+      "id": "item:giantsoul amulet",
+      "kind": "item",
+      "name": "Giantsoul amulet",
+      "links": [
+        "Giantsoul amulet"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Giantsoul amulet"
+          }
+        ],
+        "names": [
+          "Giantsoul amulet"
+        ]
+      },
+      "uncharged": [
+        {
+          "item": "Giantsoul amulet (uncharged)"
+        }
+      ],
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Giantsoul_amulet"
+    },
+    {
+      "id": "item:hunter cape",
+      "kind": "item",
+      "name": "Hunter cape",
+      "links": [
+        "Hunter cape"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Hunter cape"
+          },
+          {
+            "item": "Hunter cape(t)"
+          }
+        ],
+        "names": [
+          "Hunter cape"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Hunter_cape"
+    },
+    {
+      "id": "item:farming cape",
+      "kind": "item",
+      "name": "Farming cape",
+      "links": [
+        "Farming cape"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Farming cape"
+          },
+          {
+            "item": "Farming cape(t)"
+          }
+        ],
+        "names": [
+          "Farming cape"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Farming_cape"
+    },
+    {
+      "id": "item:achievement diary cape",
+      "kind": "item",
+      "name": "Achievement diary cape",
+      "links": [
+        "Achievement diary cape"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Achievement diary cape"
+          },
+          {
+            "item": "Achievement diary cape (t)"
+          }
+        ],
+        "names": [
+          "Achievement diary cape"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Achievement_diary_cape"
+    },
+    {
+      "id": "item:quest point cape",
+      "kind": "item",
+      "name": "Quest point cape",
+      "links": [
+        "Quest point cape"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Quest point cape"
+          },
+          {
+            "item": "Quest point cape (t)"
+          }
+        ],
+        "names": [
+          "Quest point cape"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Quest_point_cape"
+    },
+    {
+      "id": "item:morytania legs 3",
+      "kind": "item",
+      "name": "Morytania legs 3",
+      "links": [
+        "Morytania legs 3"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Morytania legs 3"
+          }
+        ],
+        "names": [
+          "Morytania legs 3"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Morytania_legs_3"
+    },
+    {
+      "id": "item:morytania legs 4",
+      "kind": "item",
+      "name": "Morytania legs 4",
+      "links": [
+        "Morytania legs 4"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Morytania legs 4"
+          }
+        ],
+        "names": [
+          "Morytania legs 4"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Morytania_legs_4"
+    },
+    {
+      "id": "item:explorer's ring",
+      "kind": "item",
+      "name": "Explorer's ring",
+      "links": [
+        "Explorer's ring"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Explorer's ring 2"
+          },
+          {
+            "item": "Explorer's ring 3"
+          },
+          {
+            "item": "Explorer's ring 4"
+          }
+        ],
+        "names": [
+          "Explorer's ring"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Explorer's_ring"
+    },
+    {
+      "id": "item:fremennik sea boots",
+      "kind": "item",
+      "name": "Fremennik sea boots",
+      "links": [
+        "Fremennik sea boots"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Fremennik sea boots 1"
+          },
+          {
+            "item": "Fremennik sea boots 2"
+          },
+          {
+            "item": "Fremennik sea boots 3"
+          },
+          {
+            "item": "Fremennik sea boots 4"
+          }
+        ],
+        "names": [
+          "Fremennik sea boots"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Fremennik_sea_boots"
+    },
+    {
+      "id": "item:wilderness sword",
+      "kind": "item",
+      "name": "Wilderness sword",
+      "links": [
+        "Wilderness Sword 4",
+        "Wilderness sword 4"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Wilderness sword 3"
+          },
+          {
+            "item": "Wilderness sword 4"
+          }
+        ],
+        "names": [
+          "Wilderness sword"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Wilderness_sword"
+    },
+    {
+      "id": "item:rada's blessing",
+      "kind": "item",
+      "name": "Rada's blessing",
+      "links": [
+        "Rada's blessing"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Rada's blessing 1"
+          },
+          {
+            "item": "Rada's blessing 2"
+          },
+          {
+            "item": "Rada's blessing 3"
+          },
+          {
+            "item": "Rada's blessing 4"
+          }
+        ],
+        "names": [
+          "Rada's blessing"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Rada's_blessing"
+    },
+    {
+      "id": "item:rada's blessing 3",
+      "kind": "item",
+      "name": "Rada's blessing 3",
+      "links": [
+        "Rada's blessing 3"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Rada's blessing 3"
+          }
+        ],
+        "names": [
+          "Rada's blessing 3"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Rada's_blessing_3"
+    },
+    {
+      "id": "item:rada's blessing 4",
+      "kind": "item",
+      "name": "Rada's blessing 4",
+      "links": [
+        "Rada's blessing 4"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Rada's blessing 4"
+          }
+        ],
+        "names": [
+          "Rada's blessing 4"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Rada's_blessing_4"
+    },
+    {
+      "id": "item:teleport crystal",
+      "kind": "item",
+      "name": "Teleport crystal",
+      "links": [
+        "Teleport crystal"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Teleport crystal (1)"
+          },
+          {
+            "item": "Teleport crystal (2)"
+          },
+          {
+            "item": "Teleport crystal (3)"
+          },
+          {
+            "item": "Teleport crystal (4)"
+          },
+          {
+            "item": "Teleport crystal (5)"
+          }
+        ],
+        "names": [
+          "Teleport crystal"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Teleport_crystal"
+    },
+    {
+      "id": "item:eternal teleport crystal",
+      "kind": "item",
+      "name": "Eternal teleport crystal",
+      "links": [
+        "Eternal teleport crystal"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Eternal teleport crystal"
+          }
+        ],
+        "names": [
+          "Eternal teleport crystal"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Eternal_teleport_crystal"
+    },
+    {
+      "id": "item:pharaoh's sceptre",
+      "kind": "item",
+      "name": "Pharaoh's sceptre",
+      "links": [
+        "Pharaoh's sceptre"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Pharaoh's sceptre"
+          }
+        ],
+        "names": [
+          "Pharaoh's sceptre"
+        ]
+      },
+      "uncharged": [
+        {
+          "item": "Pharaoh's sceptre (uncharged)"
+        }
+      ],
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Pharaoh's_sceptre"
+    },
+    {
+      "id": "item:perfected quetzal whistle",
+      "kind": "item",
+      "name": "Perfected quetzal whistle",
+      "links": [
+        "Perfected quetzal whistle"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Perfected quetzal whistle"
+          },
+          {
+            "item": "Perfected quetzal whistle(i)"
+          }
+        ],
+        "names": [
+          "Perfected quetzal whistle"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Perfected_quetzal_whistle"
+    },
+    {
+      "id": "item:amulet of the eye",
+      "kind": "item",
+      "name": "Amulet of the Eye",
+      "links": [
+        "Amulet of the Eye"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Amulet of the Eye"
+          }
+        ],
+        "names": [
+          "Amulet of the Eye"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Amulet_of_the_Eye"
+    },
+    {
+      "id": "item:calcified moth",
+      "kind": "item",
+      "name": "Calcified moth",
+      "links": [
+        "Calcified moth"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Calcified moth"
+          }
+        ],
+        "names": [
+          "Calcified moth"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Calcified_moth"
+    },
+    {
+      "id": "item:mokhaiotl waystone",
+      "kind": "item",
+      "name": "Mokhaiotl waystone",
+      "links": [
+        "Mokhaiotl waystone"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Mokhaiotl waystone"
+          }
+        ],
+        "names": [
+          "Mokhaiotl waystone"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Mokhaiotl_waystone"
+    },
+    {
+      "id": "item:icy basalt",
+      "kind": "item",
+      "name": "Icy basalt",
+      "links": [
+        "Icy basalt"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Icy basalt"
+          }
+        ],
+        "names": [
+          "Icy basalt"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Icy_basalt"
+    },
+    {
+      "id": "item:hallowed crystal shard",
+      "kind": "item",
+      "name": "Hallowed crystal shard",
+      "links": [
+        "Hallowed crystal shard"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Hallowed crystal shard"
+          }
+        ],
+        "names": [
+          "Hallowed crystal shard"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Hallowed_crystal_shard"
+    },
+    {
+      "id": "item:royal seed pod",
+      "kind": "item",
+      "name": "Royal seed pod",
+      "links": [
+        "Royal seed pod"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "item",
+            "entries": [
+              {
+                "item": "Royal seed pod"
+              }
+            ],
+            "names": [
+              "Royal seed pod"
+            ]
+          },
+          {
+            "t": "quest",
+            "quest": "Monkey Madness II",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Royal seed pod||||Monkey Madness II quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Royal_seed_pod"
+    },
+    {
+      "id": "item:ectophial",
+      "kind": "item",
+      "name": "Ectophial",
+      "links": [
+        "Ectophial"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "item",
+            "entries": [
+              {
+                "item": "Ectophial"
+              }
+            ],
+            "names": [
+              "Ectophial"
+            ]
+          },
+          {
+            "t": "quest",
+            "quest": "Ghosts Ahoy",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Ectophial||||Ghosts Ahoy quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Ectophial"
+    },
+    {
+      "id": "item:revenant cave teleport",
+      "kind": "item",
+      "name": "Revenant cave teleport",
+      "links": [
+        "Revenant cave teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Revenant cave teleport"
+          }
+        ],
+        "names": [
+          "Revenant cave teleport"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Revenant_cave_teleport"
+    },
+    {
+      "id": "item:spider cave teleport",
+      "kind": "item",
+      "name": "Spider cave teleport",
+      "links": [
+        "Spider cave teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Spider cave teleport"
+          }
+        ],
+        "names": [
+          "Spider cave teleport"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Spider_cave_teleport"
+    },
+    {
+      "id": "item:key master teleport",
+      "kind": "item",
+      "name": "Key master teleport",
+      "links": [
+        "Key master teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Key master teleport"
+          }
+        ],
+        "names": [
+          "Key master teleport"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Key_master_teleport"
+    },
+    {
+      "id": "item:mort'ton teleport",
+      "kind": "item",
+      "name": "Mort'ton teleport",
+      "links": [
+        "Mort'ton teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Mort'ton teleport"
+          }
+        ],
+        "names": [
+          "Mort'ton teleport"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Mort'ton_teleport"
+    },
+    {
+      "id": "item:wilderness crabs teleport",
+      "kind": "item",
+      "name": "Wilderness crabs teleport",
+      "links": [
+        "Wilderness crabs teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Wilderness crabs teleport"
+          }
+        ],
+        "names": [
+          "Wilderness crabs teleport"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Wilderness_crabs_teleport"
+    },
+    {
+      "id": "item:volcanic mine teleport",
+      "kind": "item",
+      "name": "Volcanic mine teleport",
+      "links": [
+        "Volcanic mine teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Volcanic mine teleport"
+          }
+        ],
+        "names": [
+          "Volcanic mine teleport"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Volcanic_mine_teleport"
+    },
+    {
+      "id": "item:zul-andra teleport",
+      "kind": "item",
+      "name": "Zul-andra teleport",
+      "links": [
+        "Zul-andra teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Zul-andra teleport"
+          }
+        ],
+        "names": [
+          "Zul-andra teleport"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Zul-andra_teleport"
+    },
+    {
+      "id": "item:guthixian temple teleport",
+      "kind": "item",
+      "name": "Guthixian temple teleport",
+      "links": [
+        "Guthixian temple teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Guthixian temple teleport"
+          }
+        ],
+        "names": [
+          "Guthixian temple teleport"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Guthixian_temple_teleport"
+    },
+    {
+      "id": "item:pest control teleport",
+      "kind": "item",
+      "name": "Pest control teleport",
+      "links": [
+        "Pest control teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Pest control teleport"
+          }
+        ],
+        "names": [
+          "Pest control teleport"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Pest_control_teleport"
+    },
+    {
+      "id": "item:chasm teleport scroll",
+      "kind": "item",
+      "name": "Chasm teleport scroll",
+      "links": [
+        "Chasm teleport scroll"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Chasm teleport scroll"
+          }
+        ],
+        "names": [
+          "Chasm teleport scroll"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Chasm_teleport_scroll"
+    },
+    {
+      "id": "item:ardeaglais teleport",
+      "kind": "item",
+      "name": "Ardeaglais teleport",
+      "links": [
+        "Ardeaglais teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Ardeaglais teleport"
+          }
+        ],
+        "names": [
+          "Ardeaglais teleport"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Ardeaglais_teleport"
+    },
+    {
+      "id": "item:lunar isle teleport",
+      "kind": "item",
+      "name": "Lunar isle teleport",
+      "links": [
+        "Lunar isle teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Lunar isle teleport"
+          }
+        ],
+        "names": [
+          "Lunar isle teleport"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Lunar_isle_teleport"
+    },
+    {
+      "id": "item:brimhaven teleport",
+      "kind": "item",
+      "name": "Brimhaven teleport",
+      "links": [
+        "Brimhaven teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Brimhaven teleport"
+          }
+        ],
+        "names": [
+          "Brimhaven teleport"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Brimhaven_teleport"
+    },
+    {
+      "id": "item:rimmington teleport",
+      "kind": "item",
+      "name": "Rimmington teleport",
+      "links": [
+        "Rimmington teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Rimmington teleport"
+          }
+        ],
+        "names": [
+          "Rimmington teleport"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Rimmington_teleport"
+    },
+    {
+      "id": "item:battlefront teleport",
+      "kind": "item",
+      "name": "Battlefront teleport",
+      "links": [
+        "Battlefront teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Battlefront teleport (tablet)"
+          }
+        ],
+        "names": [
+          "Battlefront teleport"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Battlefront_teleport_(tablet)"
+    },
+    {
+      "id": "item:tai bwo wannai teleport",
+      "kind": "item",
+      "name": "Tai bwo wannai teleport",
+      "links": [
+        "Tai bwo wannai teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "item",
+            "entries": [
+              {
+                "item": "Tai bwo wannai teleport"
+              }
+            ],
+            "names": [
+              "Tai bwo wannai teleport"
+            ]
+          },
+          {
+            "t": "quest",
+            "quest": "Tai Bwo Wannai Trio",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Gout tuber/Strategies",
+          "quote": "Using one requires completion of Tai Bwo Wannai Trio"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Tai_bwo_wannai_teleport"
+    },
+    {
+      "id": "item:annakarl teleport (tablet)",
+      "kind": "item",
+      "name": "Annakarl teleport (tablet)",
+      "links": [
+        "Annakarl teleport (tablet)",
+        "Annakarl teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "item",
+            "entries": [
+              {
+                "item": "Annakarl teleport (tablet)"
+              }
+            ],
+            "names": [
+              "Annakarl teleport"
+            ]
+          },
+          {
+            "t": "quest",
+            "quest": "Desert Treasure I",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Chaos Elemental/Strategies",
+          "quote": "Using an Annakarl Teleport or tablet (requires completion of Desert Treasure I)"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Annakarl_teleport_(tablet)"
+    },
+    {
+      "id": "item:dareeyak teleport (tablet)",
+      "kind": "item",
+      "name": "Dareeyak teleport (tablet)",
+      "links": [
+        "Dareeyak teleport (tablet)"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "item",
+            "entries": [
+              {
+                "item": "Dareeyak teleport (tablet)"
+              }
+            ],
+            "names": [
+              "Dareeyak teleport"
+            ]
+          },
+          {
+            "t": "quest",
+            "quest": "Desert Treasure I",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Aviansie/Strategies",
+          "quote": "Dareeyak teleport (tablet) (both require Desert Treasure I)"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Dareeyak_teleport_(tablet)"
+    },
+    {
+      "id": "item:ghorrock teleport (tablet)",
+      "kind": "item",
+      "name": "Ghorrock teleport (tablet)",
+      "links": [
+        "Ghorrock teleport (tablet)"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "item",
+            "entries": [
+              {
+                "item": "Ghorrock teleport (tablet)"
+              }
+            ],
+            "names": [
+              "Ghorrock teleport"
+            ]
+          },
+          {
+            "t": "quest",
+            "quest": "Desert Treasure I",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "King Black Dragon/Strategies",
+          "quote": "Ghorrock Teleport (tablet) (portal) - Requires completion of the Desert Treasure I quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Ghorrock_teleport_(tablet)"
+    },
+    {
+      "id": "item:carrallanger teleport (tablet)",
+      "kind": "item",
+      "name": "Carrallanger teleport (tablet)",
+      "links": [
+        "Carrallanger teleport (tablet)"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "item",
+            "entries": [
+              {
+                "item": "Carrallanger teleport (tablet)"
+              }
+            ],
+            "names": [
+              "Carrallanger teleport"
+            ]
+          },
+          {
+            "t": "quest",
+            "quest": "Desert Treasure I",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Carrallanger_teleport_(tablet)"
+    },
+    {
+      "id": "item:lassar teleport (tablet)",
+      "kind": "item",
+      "name": "Lassar teleport (tablet)",
+      "links": [
+        "Lassar teleport (tablet)"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "item",
+            "entries": [
+              {
+                "item": "Lassar teleport (tablet)"
+              }
+            ],
+            "names": [
+              "Lassar teleport"
+            ]
+          },
+          {
+            "t": "quest",
+            "quest": "Desert Treasure I",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Lassar_teleport_(tablet)"
+    },
+    {
+      "id": "item:scroll of redirection",
+      "kind": "item",
+      "name": "Scroll of redirection",
+      "links": [
+        "Scroll of redirection",
+        "Teleport to house (redirected)"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Scroll of Redirection"
+          }
+        ],
+        "names": [
+          "Scroll of redirection"
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Scroll_of_redirection"
+    },
+    {
+      "id": "item:ring of shadows",
+      "kind": "item",
+      "name": "Ring of shadows",
+      "links": [
+        "Ring of shadows"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Ring of shadows"
+          }
+        ],
+        "names": [
+          "Ring of shadows"
+        ]
+      },
+      "uncharged": [
+        {
+          "item": "Ring of shadows (uncharged)"
+        }
+      ],
+      "destinations": [
+        {
+          "name": "the Stranglewood",
+          "words": [
+            "stranglewood"
+          ],
+          "req": {
+            "t": "unlock",
+            "id": "travel:ring-of-shadows:stranglewood",
+            "text": "The strangled tablet used on the ring of shadows",
+            "quoted": "Strangled tablet"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Unlockable content",
+              "quote": "Used all 4 tablets (Frozen tablet, Scarred tablet, Sirenic tablet, Strangled tablet) on Ring of shadows"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Unlockable_content"
+        },
+        {
+          "name": "Ghorrock Dungeon",
+          "words": [
+            "ghorrock"
+          ],
+          "req": {
+            "t": "unlock",
+            "id": "travel:ring-of-shadows:ghorrock",
+            "text": "The frozen tablet used on the ring of shadows",
+            "quoted": "Frozen tablet"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Unlockable content",
+              "quote": "Used all 4 tablets (Frozen tablet, Scarred tablet, Sirenic tablet, Strangled tablet) on Ring of shadows"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Unlockable_content"
+        },
+        {
+          "name": "the Lassar Undercity",
+          "words": [
+            "lassar"
+          ],
+          "req": {
+            "t": "unlock",
+            "id": "travel:ring-of-shadows:lassar",
+            "text": "The sirenic tablet used on the ring of shadows",
+            "quoted": "Sirenic tablet"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Unlockable content",
+              "quote": "Used all 4 tablets (Frozen tablet, Scarred tablet, Sirenic tablet, Strangled tablet) on Ring of shadows"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Unlockable_content"
+        },
+        {
+          "name": "the Scar",
+          "words": [
+            "scar"
+          ],
+          "req": {
+            "t": "unlock",
+            "id": "travel:ring-of-shadows:scar",
+            "text": "The scarred tablet used on the ring of shadows",
+            "quoted": "Scarred tablet"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Unlockable content",
+              "quote": "Used all 4 tablets (Frozen tablet, Scarred tablet, Sirenic tablet, Strangled tablet) on Ring of shadows"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Unlockable_content"
+        }
+      ],
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Ring_of_shadows"
+    },
+    {
+      "id": "item:drakan's medallion",
+      "kind": "item",
+      "name": "Drakan's medallion",
+      "links": [
+        "Drakan's medallion"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Drakan's medallion"
+          }
+        ],
+        "names": [
+          "Drakan's medallion"
+        ]
+      },
+      "uncharged": null,
+      "destinations": [
+        {
+          "name": "Ver Sinhaza",
+          "words": [
+            "ver sinhaza"
+          ],
+          "req": null,
+          "validated": true,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Drakan's_medallion"
+        },
+        {
+          "name": "Slepe",
+          "words": [
+            "slepe"
+          ],
+          "req": {
+            "t": "unlock",
+            "id": "travel:drakans-medallion:slepe",
+            "text": "The Slepey tablet used on Drakan's medallion",
+            "quoted": "Used Slepey tablet on Drakan's medallion"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Unlockable content",
+              "quote": "Used Slepey tablet on Drakan's medallion"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Unlockable_content"
+        },
+        {
+          "name": "Darkmeyer",
+          "words": [
+            "darkmeyer"
+          ],
+          "req": {
+            "t": "quest",
+            "quest": "Sins of the Father",
+            "state": "completed"
+          },
+          "validated": false,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Drakan's_medallion"
+        },
+        {
+          "name": "Castle Drakan",
+          "words": [
+            "castle drakan"
+          ],
+          "req": null,
+          "validated": false,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Drakan's_medallion"
+        }
+      ],
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Drakan's_medallion"
+    },
+    {
+      "id": "item:xeric's talisman",
+      "kind": "item",
+      "name": "Xeric's talisman",
+      "links": [
+        "Xeric's talisman"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Xeric's talisman"
+          }
+        ],
+        "names": [
+          "Xeric's talisman"
+        ]
+      },
+      "uncharged": [
+        {
+          "item": "Xeric's talisman (inert)"
+        }
+      ],
+      "destinations": [
+        {
+          "name": "Xeric's Honour",
+          "words": [
+            "xeric's honour"
+          ],
+          "req": {
+            "t": "unlock",
+            "id": "travel:xerics-talisman:xerics-honour",
+            "text": "The Ancient tablet used on Xeric's talisman",
+            "quoted": "Used Ancient tablet on Xeric's talisman"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Unlockable content",
+              "quote": "Used Ancient tablet on Xeric's talisman"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Unlockable_content"
+        },
+        {
+          "name": "Xeric's Glade",
+          "words": [
+            "xeric's glade"
+          ],
+          "req": null,
+          "validated": true,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Xeric's_talisman"
+        },
+        {
+          "name": "Xeric's Heart",
+          "words": [
+            "xeric's heart"
+          ],
+          "req": null,
+          "validated": true,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Xeric's_talisman"
+        }
+      ],
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Xeric's_talisman"
+    },
+    {
+      "id": "item:digsite pendant",
+      "kind": "item",
+      "name": "Digsite pendant",
+      "links": [
+        "Digsite pendant"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Digsite pendant"
+          }
+        ],
+        "names": [
+          "Digsite pendant"
+        ]
+      },
+      "uncharged": null,
+      "destinations": [
+        {
+          "name": "the Digsite",
+          "words": [
+            "to the digsite"
+          ],
+          "req": null,
+          "validated": true,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Digsite_pendant"
+        },
+        {
+          "name": "the House on the Hill",
+          "words": [
+            "house on the hill"
+          ],
+          "req": {
+            "t": "unlock",
+            "id": "travel:digsite-pendant:house-on-the-hill",
+            "text": "The House on the Hill teleport unlocked on the digsite pendant",
+            "quoted": "House on the Hill teleport option unlocked on the Digsite pendant"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Deranged archaeologist/Strategies",
+              "quote": "the House on the Hill teleport option unlocked on the Digsite pendant"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Deranged_archaeologist/Strategies"
+        },
+        {
+          "name": "Lithkren",
+          "words": [
+            "lithkren"
+          ],
+          "req": null,
+          "validated": false,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Digsite_pendant"
+        }
+      ],
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Digsite_pendant"
+    },
+    {
+      "id": "item:pendant of ates",
+      "kind": "item",
+      "name": "Pendant of Ates",
+      "links": [
+        "Pendant of Ates"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Pendant of Ates"
+          }
+        ],
+        "names": [
+          "Pendant of Ates"
+        ]
+      },
+      "uncharged": [
+        {
+          "item": "Pendant of Ates (inert)"
+        }
+      ],
+      "destinations": [
+        {
+          "name": "the Twilight Temple",
+          "words": [
+            "twilight temple"
+          ],
+          "req": {
+            "t": "unlock",
+            "id": "travel:pendant-of-ates:twilight-temple",
+            "text": "The Statue of Ates activated at the Twilight Temple",
+            "quoted": "after activating it"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Amoxliatl/Strategies",
+              "quote": "Teleport to the Twilight Temple statue outside the Tower of Ascension after activating it"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Amoxliatl/Strategies"
+        },
+        {
+          "name": "Kastori",
+          "words": [
+            "kastori"
+          ],
+          "req": {
+            "t": "unlock",
+            "id": "travel:pendant-of-ates:kastori",
+            "text": "The Statue of Ates activated at Kastori",
+            "quoted": "activating the Statue of Ates"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Gemstone Crab/Strategies",
+              "quote": "can be used to teleport just north of Kastori after activating the Statue of Ates located there"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Gemstone_Crab/Strategies"
+        },
+        {
+          "name": "Ralos' Rise",
+          "words": [
+            "ralos' rise"
+          ],
+          "req": {
+            "t": "unlock",
+            "id": "travel:pendant-of-ates:ralos-rise",
+            "text": "The Statue of Ates activated at Ralos' Rise",
+            "quoted": "activating the Statue of Ates"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Moons of Peril/Strategies",
+              "quote": "Requires activating the Statue of Ates at the location"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Moons_of_Peril/Strategies"
+        },
+        {
+          "name": "the Darkfrost",
+          "words": [
+            "darkfrost"
+          ],
+          "req": {
+            "t": "unlock",
+            "id": "travel:pendant-of-ates:darkfrost",
+            "text": "The Statue of Ates activated at the Darkfrost",
+            "quoted": "activating the Statue of Ates"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "The Hueycoatl/Strategies",
+              "quote": "after activating the Statue of Ates just west of the base camp"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/The_Hueycoatl/Strategies"
+        }
+      ],
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Pendant_of_Ates"
+    },
+    {
+      "id": "item:enchanted lyre",
+      "kind": "item",
+      "name": "Enchanted lyre",
+      "links": [
+        "Enchanted lyre"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Enchanted lyre(1)"
+          },
+          {
+            "item": "Enchanted lyre(2)"
+          },
+          {
+            "item": "Enchanted lyre(3)"
+          },
+          {
+            "item": "Enchanted lyre(4)"
+          },
+          {
+            "item": "Enchanted lyre(5)"
+          },
+          {
+            "item": "Enchanted lyre(i)"
+          }
+        ],
+        "names": [
+          "Enchanted lyre"
+        ]
+      },
+      "uncharged": [
+        {
+          "item": "Enchanted lyre"
+        }
+      ],
+      "destinations": [
+        {
+          "name": "Waterbirth Island",
+          "words": [
+            "waterbirth"
+          ],
+          "req": {
+            "t": "diary",
+            "area": "Fremennik",
+            "tier": "hard"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Unlockable content",
+              "quote": "After hard Fremennik Diary, Waterbirth Island"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Unlockable_content"
+        }
+      ],
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Enchanted_lyre"
+    },
+    {
+      "id": "item:kharedst's memoirs",
+      "kind": "item",
+      "name": "Kharedst's memoirs",
+      "links": [
+        "Kharedst's memoirs"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Kharedst's memoirs"
+          }
+        ],
+        "names": [
+          "Kharedst's memoirs"
+        ]
+      },
+      "uncharged": null,
+      "destinations": [
+        {
+          "name": "Lunch by the Lancalliums",
+          "words": [
+            "lunch by the lancalliums"
+          ],
+          "req": null,
+          "validated": false,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Kharedst's_memoirs"
+        }
+      ],
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Kharedst's_memoirs"
+    },
+    {
+      "id": "item:book of the dead",
+      "kind": "item",
+      "name": "Book of the Dead",
+      "links": [
+        "Book of the Dead"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Book of the Dead"
+          }
+        ],
+        "names": [
+          "Book of the Dead"
+        ]
+      },
+      "uncharged": null,
+      "destinations": [
+        {
+          "name": "Lunch by the Lancalliums",
+          "words": [
+            "lunch by the lancalliums"
+          ],
+          "req": null,
+          "validated": false,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Book_of_the_Dead"
+        }
+      ],
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Book_of_the_Dead"
+    },
+    {
+      "id": "system:fairy ring",
+      "kind": "system",
+      "name": "Fairy ring",
+      "links": [
+        "Fairy ring",
+        "Fairy rings"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Fairytale II - Cure a Queen",
+            "state": "partial"
+          },
+          {
+            "t": "any",
+            "of": [
+              {
+                "t": "diary",
+                "area": "Lumbridge & Draynor",
+                "tier": "elite"
+              },
+              {
+                "t": "item",
+                "entries": [
+                  {
+                    "item": "Dramen staff"
+                  },
+                  {
+                    "item": "Lunar staff"
+                  }
+                ],
+                "names": [
+                  "Dramen staff",
+                  "Lunar staff"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Fairy rings||||Partial completion of the quest Fairytale II - Cure a Queen"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_rings"
+    },
+    {
+      "id": "system:spirit tree",
+      "kind": "system",
+      "name": "Spirit tree",
+      "links": [
+        "Spirit tree",
+        "Spirit tree patch"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "quest",
+        "quest": "Tree Gnome Village",
+        "state": "completed"
+      },
+      "uncharged": null,
+      "destinations": [
+        {
+          "name": "the Tree Gnome Stronghold",
+          "words": [
+            "gnome stronghold"
+          ],
+          "req": null,
+          "validated": true,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Spirit_tree"
+        },
+        {
+          "name": "Port Sarim",
+          "words": [
+            "port sarim"
+          ],
+          "req": {
+            "t": "all",
+            "of": [
+              {
+                "t": "skill",
+                "skill": "farming",
+                "level": 83
+              },
+              {
+                "t": "unlock",
+                "id": "travel:spirit-tree:port-sarim",
+                "text": "A spirit tree planted at Port Sarim",
+                "quoted": "planted at Port Sarim"
+              }
+            ]
+          },
+          "validated": false,
+          "evidence": [
+            {
+              "page": "Unlockable content",
+              "quote": "Spirit trees | |83 Farming"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Spirit_tree"
+        }
+      ],
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Spirit tree||||Tree Gnome Village quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Spirit_tree"
+    },
+    {
+      "id": "system:gnome glider",
+      "kind": "system",
+      "name": "Gnome glider",
+      "links": [
+        "Gnome glider"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "quest",
+        "quest": "The Grand Tree",
+        "state": "completed"
+      },
+      "uncharged": null,
+      "destinations": [
+        {
+          "name": "Ta Quir Priw",
+          "words": [
+            "ta quir priw"
+          ],
+          "req": null,
+          "validated": true,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Gnome_glider"
+        },
+        {
+          "name": "Kar-Hewo",
+          "words": [
+            "al kharid",
+            "kar-hewo"
+          ],
+          "req": null,
+          "validated": true,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Gnome_glider"
+        },
+        {
+          "name": "Ape Atoll",
+          "words": [
+            "ape atoll"
+          ],
+          "req": {
+            "t": "quest",
+            "quest": "Monkey Madness II",
+            "state": "completed"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Maniacal monkey/Strategies",
+              "quote": "After the completion of Monkey Madness II, players can use any gnome gliders to Ape Atoll"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Maniacal_monkey/Strategies"
+        }
+      ],
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Gnome glider||||The Grand Tree quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Gnome_glider"
+    },
+    {
+      "id": "system:quetzal transport system",
+      "kind": "system",
+      "name": "Quetzal Transport System",
+      "links": [
+        "Quetzal Transport System"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "quest",
+        "quest": "Twilight's Promise",
+        "state": "partial"
+      },
+      "uncharged": null,
+      "destinations": [
+        {
+          "name": "the Salvager Overlook",
+          "words": [
+            "salvager overlook"
+          ],
+          "req": {
+            "t": "unlock",
+            "id": "travel:quetzal:salvager-overlook",
+            "text": "A quetzal landing site built at the Salvager Overlook",
+            "quoted": "after building landing site"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Amoxliatl/Strategies",
+              "quote": "Travel to the Salvager Overlook and head south-east towards the Twilight Temple (after building landing site)"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Amoxliatl/Strategies"
+        },
+        {
+          "name": "Cam Torum",
+          "words": [
+            "cam torum"
+          ],
+          "req": {
+            "t": "unlock",
+            "id": "travel:quetzal:cam-torum",
+            "text": "A quetzal landing site built at Cam Torum",
+            "quoted": "built the landing site"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Moons of Peril/Strategies",
+              "quote": "Requires having built the landing site there"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Moons_of_Peril/Strategies"
+        },
+        {
+          "name": "the Teomat",
+          "words": [
+            "teomat"
+          ],
+          "req": null,
+          "validated": false,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Quetzal_Transport_System"
+        },
+        {
+          "name": "Tal Teklan",
+          "words": [
+            "tal teklan"
+          ],
+          "req": null,
+          "validated": false,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Quetzal_Transport_System"
+        },
+        {
+          "name": "the Hunter Guild",
+          "words": [
+            "hunter's guild",
+            "hunter guild"
+          ],
+          "req": null,
+          "validated": false,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Quetzal_Transport_System"
+        },
+        {
+          "name": "Quetzacalli Gorge",
+          "words": [
+            "quetzacalli gorge"
+          ],
+          "req": null,
+          "validated": false,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Quetzal_Transport_System"
+        }
+      ],
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Quetzal Transport System | |Partial completion of Twilight's Promise"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Quetzal_Transport_System"
+    },
+    {
+      "id": "system:canoe",
+      "kind": "system",
+      "name": "Canoe",
+      "links": [
+        "Canoe"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "woodcutting",
+            "level": 12
+          },
+          {
+            "t": "item",
+            "entries": [
+              {
+                "item": "Bronze axe"
+              },
+              {
+                "item": "Iron axe"
+              },
+              {
+                "item": "Steel axe"
+              },
+              {
+                "item": "Black axe"
+              },
+              {
+                "item": "Mithril axe"
+              },
+              {
+                "item": "Adamant axe"
+              },
+              {
+                "item": "Rune axe"
+              },
+              {
+                "item": "Gilded axe"
+              },
+              {
+                "item": "Dragon axe"
+              },
+              {
+                "item": "Infernal axe"
+              },
+              {
+                "item": "Crystal axe"
+              },
+              {
+                "item": "3rd age axe"
+              },
+              {
+                "item": "Bronze felling axe"
+              },
+              {
+                "item": "Iron felling axe"
+              },
+              {
+                "item": "Steel felling axe"
+              },
+              {
+                "item": "Black felling axe"
+              },
+              {
+                "item": "Mithril felling axe"
+              },
+              {
+                "item": "Adamant felling axe"
+              },
+              {
+                "item": "Rune felling axe"
+              },
+              {
+                "item": "Dragon felling axe"
+              },
+              {
+                "item": "Crystal felling axe"
+              },
+              {
+                "item": "3rd age felling axe"
+              }
+            ],
+            "names": [
+              "Axe"
+            ]
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": [
+        {
+          "name": "the Wilderness pond",
+          "words": [
+            "wilderness pond"
+          ],
+          "req": {
+            "t": "skill",
+            "skill": "woodcutting",
+            "level": 57
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Unlockable content",
+              "quote": "Canoes | |12 woodcutting, or 57 for the wilderness station"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Unlockable_content"
+        }
+      ],
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Canoes | |12 woodcutting, or 57 for the wilderness station"
+        },
+        {
+          "page": "King Black Dragon/Strategies",
+          "quote": "Waka canoe - This requires a woodcutting axe"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Canoe"
+    },
+    {
+      "id": "system:waka canoe",
+      "kind": "system",
+      "name": "Waka canoe",
+      "links": [
+        "Waka canoe"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "woodcutting",
+            "level": 57
+          },
+          {
+            "t": "item",
+            "entries": [
+              {
+                "item": "Bronze axe"
+              },
+              {
+                "item": "Iron axe"
+              },
+              {
+                "item": "Steel axe"
+              },
+              {
+                "item": "Black axe"
+              },
+              {
+                "item": "Mithril axe"
+              },
+              {
+                "item": "Adamant axe"
+              },
+              {
+                "item": "Rune axe"
+              },
+              {
+                "item": "Gilded axe"
+              },
+              {
+                "item": "Dragon axe"
+              },
+              {
+                "item": "Infernal axe"
+              },
+              {
+                "item": "Crystal axe"
+              },
+              {
+                "item": "3rd age axe"
+              },
+              {
+                "item": "Bronze felling axe"
+              },
+              {
+                "item": "Iron felling axe"
+              },
+              {
+                "item": "Steel felling axe"
+              },
+              {
+                "item": "Black felling axe"
+              },
+              {
+                "item": "Mithril felling axe"
+              },
+              {
+                "item": "Adamant felling axe"
+              },
+              {
+                "item": "Rune felling axe"
+              },
+              {
+                "item": "Dragon felling axe"
+              },
+              {
+                "item": "Crystal felling axe"
+              },
+              {
+                "item": "3rd age felling axe"
+              }
+            ],
+            "names": [
+              "Axe"
+            ]
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Canoes | |12 woodcutting, or 57 for the wilderness station"
+        },
+        {
+          "page": "King Black Dragon/Strategies",
+          "quote": "Waka canoe - This requires a woodcutting axe"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Canoe"
+    },
+    {
+      "id": "system:mycelium transportation system",
+      "kind": "system",
+      "name": "Mycelium Transportation System",
+      "links": [
+        "Mycelium Transportation System",
+        "Magic Mushtree"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Bone Voyage",
+            "state": "completed"
+          },
+          {
+            "t": "unlock",
+            "id": "travel:mycelium",
+            "text": "The Mycelium Transportation System unlocked",
+            "quoted": "Mycelium Transportation System unlocked"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Fossil Island||||Bone Voyage quest"
+        },
+        {
+          "page": "Deranged archaeologist/Strategies",
+          "quote": "If you have the Mycelium Transportation System unlocked"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Mycelium_Transportation_System"
+    },
+    {
+      "id": "system:canal barge",
+      "kind": "system",
+      "name": "Canal barge",
+      "links": [
+        "Canal barge"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "quest",
+        "quest": "Bone Voyage",
+        "state": "completed"
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Fossil Island||||Bone Voyage quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Canal_barge"
+    },
+    {
+      "id": "system:magic carpet",
+      "kind": "system",
+      "name": "Magic carpet",
+      "links": [
+        "Magic carpet"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": []
+      },
+      "uncharged": null,
+      "destinations": [
+        {
+          "name": "Sophanem",
+          "words": [
+            "sophanem"
+          ],
+          "req": {
+            "t": "quest",
+            "quest": "Icthlarin's Little Helper",
+            "state": "completed"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Slayer task/Scabarites",
+              "quote": "If you have completed Icthlarin's Little Helper, the magic carpet system can be used to travel to Sophanem"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Slayer_task/Scabarites"
+        }
+      ],
+      "sharedBase": true,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Magic_carpet"
+    },
+    {
+      "id": "system:lovakengj minecart network",
+      "kind": "system",
+      "name": "Lovakengj Minecart Network",
+      "links": [
+        "Lovakengj Minecart Network"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": []
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Lovakengj Minecart Network||||None"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Lovakengj_Minecart_Network"
+    },
+    {
+      "id": "system:charter ship",
+      "kind": "system",
+      "name": "Charter ship",
+      "links": [
+        "Charter ship"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": []
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Charter_ship"
+    },
+    {
+      "id": "system:swamp boaty",
+      "kind": "system",
+      "name": "Swamp boaty",
+      "links": [
+        "Swamp Boaty"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": []
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Swamp_Boaty"
+    },
+    {
+      "id": "minigame:minigame teleport",
+      "kind": "minigame",
+      "name": "Minigame Teleport",
+      "links": [
+        "Minigame Teleport",
+        "Minigame teleport"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": []
+      },
+      "uncharged": null,
+      "destinations": [
+        {
+          "name": "Shades of Mort'ton",
+          "words": [
+            "shades of mort'ton"
+          ],
+          "req": {
+            "t": "quest",
+            "quest": "Shades of Mort'ton",
+            "state": "completed"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Barrows/Strategies",
+              "quote": "Using Minigame Teleport to Shades of Mort'ton. This requires completion of the quest Shades of Mort'ton"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Barrows/Strategies"
+        },
+        {
+          "name": "the Sorceress's Garden",
+          "words": [
+            "sorceress's garden"
+          ],
+          "req": {
+            "t": "quest",
+            "quest": "Prince Ali Rescue",
+            "state": "completed"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Sorceress's Garden",
+              "quote": "Members that have completed Prince Ali Rescue can use the Sorceress's Garden Minigame Teleport"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Sorceress's_Garden"
+        },
+        {
+          "name": "Last Man Standing",
+          "words": [
+            "last man standing"
+          ],
+          "req": null,
+          "validated": true,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Minigame_Teleport"
+        },
+        {
+          "name": "the Fishing Trawler",
+          "words": [
+            "fishing trawler"
+          ],
+          "req": null,
+          "validated": false,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Minigame_Teleport"
+        },
+        {
+          "name": "the Burthorpe Games Room",
+          "words": [
+            "burthorpe games room"
+          ],
+          "req": null,
+          "validated": false,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Minigame_Teleport"
+        },
+        {
+          "name": "Pest Control",
+          "words": [
+            "pest control"
+          ],
+          "req": null,
+          "validated": false,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Minigame_Teleport"
+        },
+        {
+          "name": "the Guardians of the Rift",
+          "words": [
+            "guardians of the rift"
+          ],
+          "req": null,
+          "validated": false,
+          "evidence": [],
+          "source": "https://oldschool.runescape.wiki/w/Minigame_Teleport"
+        }
+      ],
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Minigame_Teleport"
+    },
+    {
+      "id": "poh:portal",
+      "kind": "poh",
+      "name": "House portal",
+      "links": [
+        "Portal chamber",
+        "Portal nexus",
+        "Mind Altar Portal",
+        "Weiss Portal"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "unlock",
+        "id": "travel:poh:portal",
+        "text": "A portal in your house to this place",
+        "quoted": "portal can be built in the portal chamber or portal nexus"
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": true,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Barrows/Strategies",
+          "quote": "a portal can be built in the portal chamber or portal nexus of a player-owned house"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Portal_chamber"
+    },
+    {
+      "id": "poh:house",
+      "kind": "poh",
+      "name": "Teleport to House",
+      "links": [
+        "Teleport to House",
+        "Teleport to house",
+        "Teleport to house (tablet)",
+        "Construct. cape",
+        "Portal (Player-owned house)",
+        "POH portal"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "unlock",
+        "id": "travel:poh:house",
+        "text": "Your house is located near this place",
+        "quoted": "house location"
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": true,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Zalcano/Strategies",
+          "quote": "a teleport to house with your house location in Prifddinas"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Teleport_to_House"
+    },
+    {
+      "id": "poh:jewellery box",
+      "kind": "poh",
+      "name": "Jewellery box",
+      "links": [
+        "Achievement gallery"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "unlock",
+        "id": "travel:poh:jewellery-box",
+        "text": "A jewellery box in your house",
+        "quoted": "Jewellery box"
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Tormented Demon/Strategies",
+          "quote": "via either jewellery on the player or in a Jewellery box in the player's POH"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Jewellery_box"
+    },
+    {
+      "id": "poh:mounted glory",
+      "kind": "poh",
+      "name": "Mounted amulet of glory",
+      "links": [
+        "Mounted amulet of glory"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "unlock",
+        "id": "travel:poh:mounted-glory",
+        "text": "A mounted amulet of glory in your house",
+        "quoted": "mounted amulet of glory"
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Abyss/Strategies",
+          "quote": "may use the mounted amulet of glory in their player-owned house"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Mounted_amulet_of_glory"
+    },
+    {
+      "id": "poh:obelisk",
+      "kind": "poh",
+      "name": "House obelisk",
+      "links": [
+        "Obelisk (Construction)"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "unlock",
+            "id": "travel:poh:obelisk",
+            "text": "A Wilderness obelisk in your house",
+            "quoted": "Player-owned house obelisk"
+          },
+          {
+            "t": "diary",
+            "area": "Wilderness",
+            "tier": "hard"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "King Black Dragon/Strategies",
+          "quote": "Player-owned house obelisk - Requires completion of the hard Wilderness Diary or better for effective use"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Obelisk_(Construction)"
+    },
+    {
+      "id": "poh:fairy ring",
+      "kind": "poh",
+      "name": "House fairy ring",
+      "links": [
+        "Fairy ring (Construction)"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "all",
+            "of": [
+              {
+                "t": "quest",
+                "quest": "Fairytale II - Cure a Queen",
+                "state": "partial"
+              },
+              {
+                "t": "any",
+                "of": [
+                  {
+                    "t": "diary",
+                    "area": "Lumbridge & Draynor",
+                    "tier": "elite"
+                  },
+                  {
+                    "t": "item",
+                    "entries": [
+                      {
+                        "item": "Dramen staff"
+                      },
+                      {
+                        "item": "Lunar staff"
+                      }
+                    ],
+                    "names": [
+                      "Dramen staff",
+                      "Lunar staff"
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "t": "unlock",
+            "id": "travel:poh:fairy-ring",
+            "text": "A fairy ring in your house",
+            "quoted": "built Fairy ring"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": false,
+      "evidence": [
+        {
+          "page": "Zulrah/Strategies",
+          "quote": "Inside the Player-owned house with a built Fairy ring"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring_(Construction)"
+    },
+    {
+      "id": "other:wilderness obelisk",
+      "kind": "other",
+      "name": "Wilderness obelisk",
+      "links": [
+        "Wilderness Obelisk",
+        "Wilderness obelisk"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": []
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Wilderness_Obelisk"
+    },
+    {
+      "id": "other:wilderness lever",
+      "kind": "other",
+      "name": "Wilderness lever",
+      "links": [
+        "Wilderness lever"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "all",
+        "of": []
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Wilderness_lever"
+    },
+    {
+      "id": "other:mountain guide",
+      "kind": "other",
+      "name": "Mountain Guide",
+      "links": [
+        "Mountain Guide"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "unlock",
+        "id": "travel:mountain-guide",
+        "text": "Talked to the Mountain Guide at the summit of Mount Quidamortem",
+        "quoted": "Talked to the Mountain Guide at the summit of Mount Quidamortem"
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Talked to the Mountain Guide at the summit of Mount Quidamortem"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Mountain_Guide"
+    },
+    {
+      "id": "other:andras' boat",
+      "kind": "other",
+      "name": "Andras' boat",
+      "links": [
+        "Andras"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "quest",
+        "quest": "Priest in Peril",
+        "state": "completed"
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Andras' boat | |Completion of Priest in Peril quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Andras"
+    }
+  ]
+}

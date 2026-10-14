@@ -315,6 +315,13 @@ Only what is new or changed. Types are plain JSON unless a line says `Map`.
 //   a quest, a skill, or an item leaf of the tiers of the item that reach it.
 // An unlock leaf in transports.json is { t: 'unlock', id, text, quoted }: quoted, the words of its evidence that
 //   name it ("used slepey tablet on drakan's medallion"); buildTransportIndex drops quoted.
+// As built (task 3): validateTransports holds an unlock id to /^travel:[a-z0-9 :'(),.&-]+$/ (UNLOCK_ID without '@'),
+//   at most 200 characters; { t: 'all', of: [] } only as the whole requirement of a row, a destination or a code; a
+//   method id as '<kind>:' and lower-case words without '@' (the house rows are 'poh:portal' and 'poh:house'). D27 with
+//   pages: the item leaf of an item row needs no quote (its requirement is the item); every other leaf is named when
+//   every word of one way of naming it stands in one quote (a quest's name; a skill's name and level; a diary's area and
+//   tier; one of an item's names; an unlock's quoted words), compared as evidenceProblems compares, without case and
+//   white space. A row, destination or code that says false is named only when it has evidence and all of it holds.
 // New requirement forms (base §9.1, evaluate.js):
 //   { t: 'quest', quest, state: 'partial' }   FINISHED met; NOT_STARTED unmet; IN_PROGRESS or not known: met when
 //        manual.unlocks[partialMarkId(quest)] is true ('travel:partial:' + slugOf(quest)), else unknown;
@@ -421,14 +428,25 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 
 ```js
 // buildTransportIndex(table, { index }) → TransportIndex { methods: Map<id, ResolvedMethod>, byLink: Map<key, id>,
-//   fairyCodes: Map<code, { req: Req|null, validated: boolean }>, fairyCodesRead: boolean, problems: [string] }
-//   index: the wiki item index; fairyCodesRead: table.fairyCodesFrom is set.
+//   fairyCodes: Map<code, { req: Req|null, validated: boolean }>, fairyCodesRead: boolean, problems: [string],
+//   tabletOf(target) → ResolvedMethod|null }
+//   index: the wiki item index; fairyCodesRead: table.fairyCodesFrom is set. key: linkKey(target) (as built, exported):
+//   '_' as a space, the '#' part dropped, the first letter in lower case. tabletOf (as built): the item method D7 makes of
+//   a '<…> (tablet)' link without a row, null for the house tablet and a page the item index does not know.
 // ResolvedMethod: Method with every item leaf as { t: 'item', anyOf: [itemId], names }, uncharged as [itemId], the
-//   quoted words of its unlock leaves dropped, and connector: true when its req asks for nothing (D3).
-//   An entry that resolves to nothing is named in problems; a leaf left without ids makes the row unusable and is named.
+//   quoted words of its unlock leaves dropped, its destinations as { name, words, req, validated } (as built: without
+//   their evidence and source, and the row without its evidence), and connector: true when its req asks for nothing (D3).
+//   An entry that resolves to nothing is named in problems; a leaf left without ids makes the row unusable and is named:
+//   as built the row (or the destination) then resolves as validated: false, so its method is notChecked and never
+//   read as an item that was not found.
 // resolveRef(tindex, ref, { words, links }) → MethodRef | null       words, links: of the part the ref stands in
 //   MethodRef { id, name, kind, req: Req, code: string|null, dest: string|null, runes: boolean, uncharged: [itemId],
-//               connector: boolean, check: 'ok'|'notValidated'|'noDestination' }
+//               connector: boolean, perPlace: boolean, check: 'ok'|'notValidated'|'noDestination' }
+//   perPlace (as built): the row's unlocks are kept per place, for unlockId. name: the row's, with " to " and the
+//   destination's name where one is named ("Ring of shadows to the Stranglewood"); a code keeps the row's name and
+//   carries the code in `code`. A destination is named by one of its `words` as a whole word of the part ("scar" is no
+//   part of "scarred"), or by a link target of the part; "the first named" (D11) is, as built, the one the part's
+//   words name first, a destination named by a link alone after those.
 //   A code ref → the fairy ring row with that code's extra requirement; check 'notValidated' while fairyCodesRead is
 //   false, or when the code or the row is not validated (D10). A link to '<…> (tablet)' that the item index knows,
 //   other than the house tablet, → a made item method 'item:<lower-case target>' (D7). A row with destinations: the
@@ -713,6 +731,17 @@ node scripts/data/validate-transports.mjs --saved E:\Koding\gearscape-saved-2a  
 node scripts/data/validate-curated.mjs --saved E:\Koding\gearscape-saved-2a      → 0 problems, as before
 ```
 The report gives the rows, destinations and codes by kind and by `validated`, the coverage figures, the links the tablet rule takes, and the ten transport-like links no row resolves that occur most often, each with a word on why it has no row.
+
+**As built (2026-10-15).** Q1 is still not answered, so the table is built on its default: no spell, no fairy ring and no destination only a page of R1 or R2 can back is validated, `fairyCodesFrom` is null and `fairyCodes` is empty.
+- 103 rows: 16 spells (none validated), 64 items (59 validated; 21 destinations, 16 validated), 12 systems (11; 13 destinations, 8), the minigame teleport (7 destinations, 3), 6 house rows (5) and 4 others (4). 7 connectors: the Lovakengj Minecart Network, charter ships, the swamp boaty, the Wilderness obelisk and lever, and the magic carpet and the minigame teleport where no destination is named. Every entry resolves on the saved item index; `validate-transports.mjs` gives 0 problems, `validate-curated.mjs` 0 as before.
+- Coverage on the saved sections (67 sections: 66 gear-table pages, Slayer task/Drakes and Slayer task/Aquanites among them, and the task page Slayer task/Scabarites; no place page is saved): 276 ways (the lead paragraphs and the bullets of `parseWays`, intros included), 193 name a method (69 %); the gear-table pages 189 of 272 (69 %), the task page 4 of 4. **The floor for task 8 is 69 %.** The rule of tablets takes 3 links (Barrows, Mind altar and Trollheim teleport tablets). Three parts of a row with destinations name none: Sarachnis' player-grown spirit tree, Krystilia's canoes and Doom of Mokhaiotl's quetzal.
+- Rows beside the rule of tablets: the five Ancient tablets the ways name (Annakarl, Dareeyak, Ghorrock, Carrallanger, Lassar) have rows that ask for Desert Treasure I as their spells do, since three saved ways say so ("Using an Annakarl Teleport or tablet (requires completion of Desert Treasure I)"); the three with such a quote are validated, Carrallanger's and Lassar's not. "Annakarl teleport" (the tablet's item name, Lava dragon) is a link of the Annakarl tablet's row.
+- "Fairy ring (Construction)" (Zulrah) is the house's garden ring, a row `poh:fairy ring` with its own unlock (D12), not a link of the fairy ring row; it is not validated, as the fairy ring is not. "Player-owned house" is no row: it stands in opening paragraphs (Cerberus, King Black Dragon), which would then read as ways; the house's portals, location, jewellery box, mounted glory and obelisk are rows by their own links.
+- The ring of dueling, games necklace and other jewellery are plain items: no saved way names a destination of theirs that needs more (the Colosseum's Hero rank is not named). Rada's blessing is three rows by link (the blessing, 3 and 4: "Rada's blessing 3 or Rada's blessing 4" to Mount Karuulm), and the Wilderness sword one row of the hard and elite swords ("the Hard or Elite Wilderness Diary can use the Wilderness Sword").
+- Destinations whose need is said only on a page of R2 are rows of their own words and `validated: false`, and so not checked: Drakan's medallion to Darkmeyer (Sins of the Father) and Castle Drakan, the Lithkren teleport, the memoirs' teleport, four quetzal sites whose landing site is not stated, four minigame teleports, and Port Sarim's grown spirit tree (83 Farming quoted, the planting not). A destination that needs nothing more and is the item's or system's ordinary one (Ver Sinhaza, Xeric's Glade and Heart, the Digsite, the Gnome Stronghold tree, Ta Quir Priw, Kar-Hewo, Last Man Standing) is `req: null`, validated, without a quote.
+- The ten transport-like links no row resolves that occur most often, each with why: Frozen, Slepey, Scarred, Sirenic and Strangled tablet (used on the ring or the medallion: the unlock of a destination, no method), "Carralanger teleport" (Vet'ion: "Teleport to Carralanger with a tablet or your PoH portal", a place's name before the tablet; a row would chain it before the tablet), "Castle drakan teleport" (Venator: names the medallion's destination, which the medallion's row reads), "Charge dragonstone jewellery scroll" (recharges glories), "Climbing boots" (worn on the way), "Fairytale II - Cure a Queen" (a quest). Also: "Greater teleport focus (facility)" (Sailing), "Lever (King Black Dragon Lair)" (the lair's way out, in the opening words), "Ring of Charos" (a cheaper charter), "Rings of returning" (the respawn point), "Teleport" (a word of the opening).
+- A minigame teleport to Last Man Standing asks for nothing, so by D3 it is a connector and a way of it alone is not checked (`ROUTE_ONLY_CONNECTORS`); the wiki's Wilderness obelisk ways are the same.
+- Files beyond the list: `test/shared/data/curated.test.js` (its test of the tables names `transports` beside the generated list). The script exports `transportSections`, `checkTransports`, `reportLines` and `savedTransportData` for its test.
 
 **Commit.** `data: add the table of transport methods and check it against the saved wiki pages`
 
