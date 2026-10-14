@@ -364,9 +364,11 @@ describe('the boss list', () => {
     expect(styleOf('.boss-sort > .boss-sort-track', 'flex-wrap')).toBe('nowrap');
     expect(styleOf('.boss-bar > .boss-states', 'flex-wrap')).toBe('nowrap');
     expect(styleOf('.boss-search', 'flex')).toBe('1 1 220px');
-    // The filters behind "Filters" open over the list, not into the bar.
-    expect(styleOf('.boss-more-filters > .boss-filter-pop', 'position')).toBe('absolute');
-    expect(styleOf('.boss-more-filters', 'position')).toBe('relative');
+    // The filters behind "Filters" open as a line of the bar of its own, in the page: a panel
+    // over the list ran out of a narrow window and stayed open over the rows.
+    expect(styleOf('.boss-filter-line', 'flex')).toBe('1 0 100%');
+    expect(styleOf('.boss-filter-line', 'flex-wrap')).toBe('wrap');
+    expect(ALL_SHEETS.map(readSheet).join('\n')).not.toMatch(/\.boss-filter-line\s*\{[^}]*position:\s*(absolute|fixed)/);
   });
 
   // The count is written with the list (a search replaces both at once), quietly at its head.
@@ -383,6 +385,9 @@ describe('the boss list', () => {
     // A list that is written anew under the bar starts below it, and so does a control the keyboard brings into view.
     const bar = pad * 2 + control;
     expect(pixels(styleOf('.boss-list', 'scroll-margin-top'))).toBe(bar + below);
+    // While the other filters are open the bar is a line of controls taller.
+    const gap = pixels('var(--bar-gap)');
+    expect(pixels(styleOf('.boss-bar:has(> .boss-filter-line) ~ .boss-list', 'scroll-margin-top'))).toBe(bar + gap + control + below);
     expect(pixels(styleOf('.boss-list .btn', 'scroll-margin-top'))).toBeGreaterThanOrEqual(bar);
     expect(pixels(styleOf('.boss-list .boss-open', 'scroll-margin-top'))).toBeGreaterThanOrEqual(bar);
   });

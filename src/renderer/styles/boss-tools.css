@@ -1,7 +1,8 @@
 /* Bosses view: the bar above the list, one line of the search box, the state as positions of a
-   switch, the other filters behind one control and the order switch, and the line that counts
-   the rows a search and the filters leave. This file lays the bar out. That it stays in sight
-   while the list scrolls, and what it looks like, is theme.css's (BOSSES). */
+   switch, the order switch and the control of the other filters (which are a second line of the
+   bar while open), and the line that counts the rows a search and the filters leave. This file
+   lays the bar out. That it stays in sight while the list scrolls, and what it looks like, is
+   theme.css's (BOSSES). */
 
 .boss-bar {
   display: flex;
@@ -64,30 +65,20 @@
   white-space: nowrap;
 }
 
-/* The other filters: their control, and below it, over the list, what it opens. */
-.boss-more-filters {
-  position: relative;
-  flex-shrink: 0;
-}
-
+/* The other filters: their control at the end of the bar, and what it opens as a line of the bar
+   of its own, under the others: it wraps with the window and covers nothing. */
 .boss-filters-toggle {
+  flex-shrink: 0;
   height: var(--control-h);
   white-space: nowrap;
 }
 
-.boss-more-filters > .boss-filter-pop {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 6;
-  width: max-content;
-  max-width: none;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-lift);
+.boss-filter-line {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
 }
 
 .boss-filter-count { font-variant-numeric: tabular-nums; }

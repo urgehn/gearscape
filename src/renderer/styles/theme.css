@@ -987,6 +987,9 @@ input[type="radio"]:disabled {
    wherever the list is, so they bring nothing along.) */
 .boss-list { scroll-margin-top: calc(var(--bar-pad) * 2 + var(--control-h) + var(--bar-below)); }
 
+/* While the other filters are open the bar is a line taller (boss-tools.css). */
+.boss-bar:has(> .boss-filter-line) ~ .boss-list { scroll-margin-top: calc(var(--bar-pad) * 2 + var(--control-h) * 2 + var(--bar-gap) + var(--bar-below)); }
+
 .boss-list .btn,
 .boss-list .boss-open { scroll-margin-top: calc(var(--bar-pad) * 2 + var(--control-h) + var(--bar-below)); }
 

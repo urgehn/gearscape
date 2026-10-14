@@ -357,29 +357,36 @@ const filterCount = (filter) => {
 };
 
 // The filters a player sets less often, behind one control that counts those that are set: the
-// difficulty, and the bosses without a kill. open: whether they are shown.
+// difficulty, and the bosses without a kill. The control stands at the end of the bar; opened,
+// the two filters are a line of the bar of their own, under it, in the page and over nothing: a
+// panel over the list that opened beside a control at the end of the bar ran out of a narrow
+// window, and stayed open over the rows. → { toggle, line }; line is nothing while closed.
 function moreFilters(filter, open) {
-  return html`<div class="fold boss-more-filters">${foldToggle('filters', html`${FILTERS_LABEL}<span class="boss-filter-count" id="boss-filter-count">${filterCount(filter)}</span>`, open, 'boss-filters-toggle')}${
-    open
-      ? html`<div class="fold-body boss-filter-pop" role="group" aria-label="${FILTERS_LABEL}">${filterSelect('boss-tier', 'Difficulty', filter.tier, LADDER_TIERS.map((tier) => [tier, tier]))}<label class="boss-filter"><input type="checkbox" data-input="boss-no-kills"${
+  return {
+    toggle: foldToggle('filters', html`${FILTERS_LABEL}<span class="boss-filter-count" id="boss-filter-count">${filterCount(filter)}</span>`, open, 'boss-filters-toggle'),
+    line: open
+      ? html`<div class="boss-filter-line" role="group" aria-label="${FILTERS_LABEL}">${filterSelect('boss-tier', 'Difficulty', filter.tier, LADDER_TIERS.map((tier) => [tier, tier]))}<label class="boss-filter"><input type="checkbox" data-input="boss-no-kills"${
           filter.noKills ? html` checked` : ''
         }> No kills recorded</label></div>`
-      : ''
-  }</div>`;
+      : '',
+  };
 }
 
-// The list with what stands above it. The search, the state, the other filters and the order are
-// one bar (boss-bar) of one line that stays in sight while the rows scroll under it.
+// The list with what stands above it. The search, the state, the order and the control of the
+// other filters are one bar (boss-bar) that stays in sight while the rows scroll under it; the
+// other filters, while they are open, are its second line.
 function listView(list, state, sort) {
   const filter = filterOf(state.filter);
+  const more = moreFilters(filter, foldOpen(state, 'filters'));
   return html`<div class="stack">
     ${listNotices(list)}
     ${bankChip(list.bank, state.now)}
     <div class="boss-bar">
       <div class="boss-search" id="boss-search">${searchBox(state)}</div>
       <div class="boss-states" id="boss-states" role="group" aria-label="State">${stateChips(filter)}</div>
-      ${moreFilters(filter, foldOpen(state, 'filters'))}
       ${sortSwitch(sort)}
+      ${more.toggle}
+      ${more.line}
     </div>
     <div class="boss-list" id="boss-list">${bossRows(list, state, sort)}</div>
   </div>`;

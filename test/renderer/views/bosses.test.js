@@ -807,7 +807,12 @@ describe('bosses view', () => {
       // Open, the two filters, set as the state says, under the words a player reads.
       const open = { shared: { folds: { filters: true } } };
       const shown = render({ list: bossList(), setup: null }, open);
-      expect(shown).toContain('<div class="fold-body boss-filter-pop" role="group" aria-label="Filters"><label class="boss-filter">Difficulty<select');
+      expect(shown).toContain('<div class="boss-filter-line" role="group" aria-label="Filters"><label class="boss-filter">Difficulty<select');
+      // The control stands at the end of the bar, after the order; what it opens is the bar's
+      // last line.
+      const bar = shown.slice(shown.indexOf('<div class="boss-bar">'), shown.indexOf('<div class="boss-list"'));
+      expect(bar.indexOf('data-fold="filters"')).toBeGreaterThan(bar.indexOf('data-action="boss-sort"'));
+      expect(bar.indexOf('<div class="boss-filter-line"')).toBeGreaterThan(bar.indexOf('data-fold="filters"'));
       expect(options(shown, 'boss-tier')).toEqual([
         ['', 'All', true],
         ['Easy', 'Easy', false],
@@ -945,7 +950,7 @@ describe('bosses view', () => {
       const bar = open.slice(open.indexOf('<div class="boss-bar">'), open.indexOf('<div class="boss-list" id="boss-list">'));
       expect(count(open, '<div class="boss-bar">')).toBe(1);
       for (const part of ['data-input="boss-search"', 'data-action="boss-sort"', 'data-action="boss-state"', 'data-fold="filters"', 'data-input="boss-tier"', 'data-input="boss-no-kills"']) expect(bar, part).toContain(part);
-      expect(bar.replace(/\s+/g, ' ')).toMatch(/<\/div><\/div> <\/div> $/);
+      expect(bar.replace(/\s+/g, ' ')).toMatch(/<\/label><\/div> <\/div> $/);
       expect(count(bar, '<div')).toBe(count(bar, '</div>'));
       // What is typed is no setting: a state that is none of text shows an empty box.
       for (const query of [undefined, null, 7, ['kril'], { text: 'kril' }]) expect(render({ list: bossList(), setup: null }, { query })).toBe(empty);
