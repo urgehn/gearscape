@@ -54,7 +54,7 @@ describe('window.gearscape', () => {
     const shape = Object.fromEntries(Object.entries(api).map(([key, value]) => [key, kind(value)]));
 
     expect(shape).toEqual({
-      accounts: ['add', 'list', 'select', 'state'],
+      accounts: ['add', 'hide', 'list', 'remove', 'select', 'show', 'state'],
       account: ['get', 'setManual'],
       sync: ['refresh'],
       data: ['refresh', 'status'],
@@ -94,6 +94,11 @@ describe('window.gearscape', () => {
     ['accounts.select', (...args) => api.accounts.select(...args), CHANNELS.accountsSelect, 'rsn:iron tester'],
     ['accounts.select', (...args) => api.accounts.select(...args), CHANNELS.accountsSelect, null],
     ['accounts.add', (...args) => api.accounts.add(...args), CHANNELS.accountsAdd, 'Iron Tester'],
+    ['accounts.hide', (...args) => api.accounts.hide(...args), CHANNELS.accountsHide, 'rsn:iron tester'],
+    ['accounts.hide', (...args) => api.accounts.hide(...args), CHANNELS.accountsHide, ['rsn:iron tester', '-1234567890123456789']],
+    ['accounts.show', (...args) => api.accounts.show(...args), CHANNELS.accountsShow, 'rsn:iron tester'],
+    ['accounts.show', (...args) => api.accounts.show(...args), CHANNELS.accountsShow, ['rsn:iron tester', '-1234567890123456789']],
+    ['accounts.remove', (...args) => api.accounts.remove(...args), CHANNELS.accountsRemove, 'rsn:iron tester'],
     ['settings.set', (...args) => api.settings.set(...args), CHANNELS.settingsSet, { assumePotions: false }],
     ['openExternal', (...args) => api.openExternal(...args), CHANNELS.openExternal, 'https://runelite.net/'],
   ])('%s invokes its channel with its one argument (%#)', async (_name, call, channel, argument) => {

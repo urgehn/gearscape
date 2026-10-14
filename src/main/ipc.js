@@ -17,6 +17,9 @@ export const CHANNELS = Object.freeze({
   accountsState: 'gs:accounts:state',
   accountsSelect: 'gs:accounts:select',
   accountsAdd: 'gs:accounts:add',
+  accountsHide: 'gs:accounts:hide',
+  accountsShow: 'gs:accounts:show',
+  accountsRemove: 'gs:accounts:remove',
   accountGet: 'gs:account:get',
   accountSetManual: 'gs:account:setManual',
   syncRefresh: 'gs:sync:refresh',
@@ -114,6 +117,14 @@ const isSlayerChoice = (value) => value === OWN_SETUP || isActivityId(value);
 // call is checked against the active account and changes nothing when it names another.
 const MAX_ACCOUNT_ID = 200;
 const isAccountId = (value) => isString(value) && value.length >= 1 && value.length <= MAX_ACCOUNT_ID;
+// Accounts are hidden and shown again one at a time or many at once ("Show all"), up to as many
+// as the settings keep hidden.
+const MAX_ACCOUNT_IDS = 500;
+const isAccountIds = (value) =>
+  isAccountId(value) || (Array.isArray(value) && value.length >= 1 && value.length <= MAX_ACCOUNT_IDS && value.every(isAccountId));
+// The settings that change through accounts.hide, accounts.show and accounts.remove alone, which
+// also take a hidden account out of the accounts the user chose and settle the account shown.
+const ACCOUNT_LIST_SETTINGS = ['hiddenAccountIds', 'hiddenAccountNames'];
 
 // Levels worked out from the skills section. Unknown stays unknown: a skill
 // that is not in the section is never counted as level 1.
@@ -136,7 +147,11 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
 
   // One entry per channel. Each takes the single argument the preload sends.
   const handlers = {
-    [CHANNELS.accountsList]: () => store.list().map(accountSummary),
+    // An account removed from GearScape is listed nowhere (Settings lists it from the settings).
+    [CHANNELS.accountsList]() {
+      const hidden = new Set(settings.get().hiddenAccountIds);
+      return store.list().filter((account) => !hidden.has(account.id)).map(accountSummary);
+    },
 
     [CHANNELS.accountsState]: () => sync.state(),
 
@@ -148,6 +163,21 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
     [CHANNELS.accountsAdd](rsn) {
       check(isString(rsn), CHANNELS.accountsAdd, 'a player name');
       return sync.addByRsn(rsn);
+    },
+
+    [CHANNELS.accountsHide](ids) {
+      check(isAccountIds(ids), CHANNELS.accountsHide, 'an account id or a list of them');
+      return sync.hide(ids);
+    },
+
+    [CHANNELS.accountsShow](ids) {
+      check(isAccountIds(ids), CHANNELS.accountsShow, 'an account id or a list of them');
+      return sync.show(ids);
+    },
+
+    [CHANNELS.accountsRemove](id) {
+      check(isAccountId(id), CHANNELS.accountsRemove, 'an account id');
+      return sync.remove(id);
     },
 
     [CHANNELS.accountGet]() {
@@ -226,7 +256,7 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       check(isPlainObject(patch), CHANNELS.settingsSet, 'an object');
       const before = settings.get();
       try {
-        return await settings.set(patch);
+        return await settings.set(Object.fromEntries(Object.entries(patch).filter(([key]) => !ACCOUNT_LIST_SETTINGS.includes(key))));
       } finally {
         // Compared after the attempt, not after a success: a change stays in
         // effect for the session even when the file could not be saved.

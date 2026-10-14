@@ -46,7 +46,8 @@ const SETTINGS = {
 // Registers the handlers against fakes of everything they reach. `call` invokes
 // a handler the way Electron does for the app's own window; `callFrom` lets a
 // test choose the event, to play a foreign sender.
-function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), saveFails = false } = {}) {
+// `others`: accounts the store holds besides `stored`. `saved`: settings that differ from the defaults.
+function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), saveFails = false, others = [], saved = {} } = {}) {
   const handlers = new Map();
   const ipcMain = {
     handle: vi.fn((channel, handler) => {
@@ -60,10 +61,13 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     state: vi.fn(() => structuredClone(state)),
     select: vi.fn(async (id) => ({ ...state, activeId: id })),
     addByRsn: vi.fn(async () => ({ ok: true, id: 'rsn:iron tester' })),
+    hide: vi.fn(async () => structuredClone(state)),
+    show: vi.fn(async () => structuredClone(state)),
+    remove: vi.fn(async () => structuredClone(state)),
     refresh: vi.fn(async () => structuredClone(state)),
   };
   const store = {
-    list: vi.fn(() => (stored ? [stored] : [])),
+    list: vi.fn(() => [...(stored ? [stored] : []), ...others]),
     get: vi.fn((id) => (stored && id === stored.id ? stored : null)),
     setManual: vi.fn(async (id, patch) => ({ ...stored, manual: { ...stored.manual, ...patch } })),
   };
@@ -85,7 +89,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     slayer: vi.fn(async (id) => ({ accountId: id, state: 'noTask' })),
     chooseSlayerSetup: vi.fn(async (_id, choice) => choice !== 'boss:zulrah'),
   };
-  let current = { ...SETTINGS };
+  let current = { ...SETTINGS, ...saved };
   const settings = {
     get: vi.fn(() => ({ ...current })),
     // Like the real settings: memory first, so a failed save still changes the session.
@@ -121,6 +125,9 @@ describe('channel names', () => {
       accountsState: 'gs:accounts:state',
       accountsSelect: 'gs:accounts:select',
       accountsAdd: 'gs:accounts:add',
+      accountsHide: 'gs:accounts:hide',
+      accountsShow: 'gs:accounts:show',
+      accountsRemove: 'gs:accounts:remove',
       accountGet: 'gs:account:get',
       accountSetManual: 'gs:account:setManual',
       syncRefresh: 'gs:sync:refresh',
@@ -136,7 +143,7 @@ describe('channel names', () => {
       settingsSet: 'gs:settings:set',
       openExternal: 'gs:openExternal',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(18);
+    expect(Object.keys(CHANNELS)).toHaveLength(21);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -280,6 +287,76 @@ describe('accounts', () => {
 
     await expect(call(CHANNELS.accountsAdd, value)).rejects.toThrow(TypeError);
     expect(sync.addByRsn).not.toHaveBeenCalled();
+  });
+
+  // "Remove from GearScape" and its way back: a removed account is hidden, and nothing lists it.
+  it('list leaves out the accounts removed from GearScape', async () => {
+    const iron = { ...account(), id: 'rsn:iron tester', rsn: 'Iron Tester' };
+    const { call } = setup({ others: [iron], saved: { hiddenAccountIds: [ID], hiddenAccountNames: { [ID]: 'Test Main' } } });
+
+    expect((await call(CHANNELS.accountsList)).map((summary) => summary.id)).toEqual(['rsn:iron tester']);
+  });
+
+  it.each([
+    ['hide', 'accountsHide'],
+    ['show', 'accountsShow'],
+  ])('%s passes one account id or a list of them on, and returns the new state', async (method, key) => {
+    const { call, sync } = setup();
+
+    expect(await call(CHANNELS[key], ID)).toEqual({ activeId: ID, mode: 'auto', reason: 'last', online: [] });
+    await call(CHANNELS[key], [ID, 'rsn:iron tester']);
+
+    expect(sync[method].mock.calls).toEqual([[ID], [[ID, 'rsn:iron tester']]]);
+  });
+
+  const NO_IDS = [
+    ['nothing', undefined],
+    ['null', null],
+    ['an empty id', ''],
+    ['a number', 7],
+    ['an object', { id: ID }],
+    ['an empty list', []],
+    ['a list with a number', [ID, 7]],
+    ['a list with an empty id', [ID, '']],
+    ['an id of 201 characters', 'x'.repeat(201)],
+    ['a list of 501 ids', Array.from({ length: 501 }, (_, i) => String(i))],
+  ];
+
+  it.each(NO_IDS)('hide refuses %s', async (_label, value) => {
+    const { call, sync } = setup();
+
+    await expect(call(CHANNELS.accountsHide, value)).rejects.toThrow(TypeError);
+    expect(sync.hide).not.toHaveBeenCalled();
+  });
+
+  it.each(NO_IDS)('show refuses %s', async (_label, value) => {
+    const { call, sync } = setup();
+
+    await expect(call(CHANNELS.accountsShow, value)).rejects.toThrow(TypeError);
+    expect(sync.show).not.toHaveBeenCalled();
+  });
+
+  it('remove passes one account id on and returns the new state', async () => {
+    const { call, sync } = setup();
+
+    expect(await call(CHANNELS.accountsRemove, ID)).toEqual({ activeId: ID, mode: 'auto', reason: 'last', online: [] });
+    expect(sync.remove.mock.calls).toEqual([[ID]]);
+  });
+
+  // An account is removed one at a time, each after the user said yes to it.
+  it.each([
+    ['nothing', undefined],
+    ['null', null],
+    ['an empty id', ''],
+    ['a number', 7],
+    ['an object', { id: ID }],
+    ['a list', [ID]],
+    ['an id of 201 characters', 'x'.repeat(201)],
+  ])('remove refuses %s', async (_label, value) => {
+    const { call, sync } = setup();
+
+    await expect(call(CHANNELS.accountsRemove, value)).rejects.toThrow(TypeError);
+    expect(sync.remove).not.toHaveBeenCalled();
   });
 });
 
@@ -726,6 +803,17 @@ describe('settings', () => {
 
     expect(await call(CHANNELS.settingsSet, { assumePotions: false })).toEqual({ ...SETTINGS, assumePotions: false });
     expect(settings.set).toHaveBeenCalledWith({ assumePotions: false });
+  });
+
+  // They change through accounts.hide, accounts.show and accounts.remove, which also take a hidden
+  // account out of the accounts the user chose and settle the account shown.
+  it('set does not take the hidden accounts from the page', async () => {
+    const { call, settings } = setup();
+
+    const answer = await call(CHANNELS.settingsSet, { hiddenAccountIds: [ID], hiddenAccountNames: { [ID]: 'Test Main' }, assumePotions: false });
+
+    expect(settings.set.mock.calls).toEqual([[{ assumePotions: false }]]);
+    expect(answer).toEqual({ ...SETTINGS, assumePotions: false });
   });
 
   it.each([

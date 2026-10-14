@@ -19,6 +19,11 @@ contextBridge.exposeInMainWorld('gearscape', {
     state: call(CHANNELS.accountsState),
     select: callWith(CHANNELS.accountsSelect),
     add: callWith(CHANNELS.accountsAdd),
+    // "Remove from GearScape" and its way back. hide and show take one account id or a list of
+    // them, remove one id; each answers with the new sync state.
+    hide: callWith(CHANNELS.accountsHide),
+    show: callWith(CHANNELS.accountsShow),
+    remove: callWith(CHANNELS.accountsRemove),
   },
   account: {
     get: call(CHANNELS.accountGet),
