@@ -58,12 +58,16 @@ function box(cell, now) {
   }${cell.noted === true ? html`<span class="inv-noted">noted</span>` : ''}</div>`;
 }
 
-// One line per item of the inventory: what is held of it, what the wiki packs, and why.
+// One line per item of the inventory: its picture, what is held of it, what the wiki packs, and why.
 function linesOf(lines, now) {
   if (lines.length === 0) return '';
   return html`<ul class="inv-lines">${lines.map((line) => {
     const status = statusOf(line?.status);
-    return html`<li class="inv-line${status === null ? '' : ` ${status[0]}`}">${status === null ? '' : mark(status)}<span class="inv-name">${
+    // The item's picture, where it has one, so a line is found by it as well as by its name.
+    const image = line?.ref?.image;
+    return html`<li class="inv-line${status === null ? '' : ` ${status[0]}`}">${status === null ? '' : mark(status)}${
+      typeof image === 'string' && image !== '' ? itemIcon({ name: line.ref.wikiName, image }) : ''
+    }<span class="inv-name">${
       line?.ref?.wikiName ?? line?.clsText ?? ''
     }</span><span class="inv-count">${counts(line?.have, line?.need)}</span>${reasonLine(line?.reason, now)}</li>`;
   })}</ul>`;

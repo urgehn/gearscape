@@ -45,6 +45,14 @@
   gap: 8px;
 }
 
+/* A line of the full list of an inventory: its picture stands in the line without making it
+   much taller. */
+.inv-line > .item-icon,
+.inv-line > .item-initials {
+  align-self: center;
+  margin: -6px 0;
+}
+
 /* === THE LAYOUT ===
    The equipment, the inventory and the details side by side; where the window is narrow the
    details go below. */
