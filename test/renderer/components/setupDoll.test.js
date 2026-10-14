@@ -8,7 +8,7 @@ import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, SETUP_KINDS, count, setupView, setupViewFor } from '../views/samples.js';
-import { readSheet, sheetRules, valueIn } from '../styles.js';
+import { contrast, parseColor, readSheet, readSource, resolve, sheetRules, tokens, valueIn } from '../styles.js';
 
 const IMAGES = 'https://oldschool.runescape.wiki/images/';
 const LABELS = { weapon: 'Weapon', shield: 'Shield', head: 'Head', cape: 'Cape', neck: 'Neck', ammo: 'Ammunition', body: 'Body', legs: 'Legs', hands: 'Hands', feet: 'Feet', ring: 'Ring' };
@@ -108,6 +108,78 @@ describe('the equipment panel', () => {
     expect(readSheet('doll.css')).toContain("width='220' height='248'");
     expect([width, height]).toEqual([220, 248]);
   });
+
+  it('the lines between the slots run from the middle of one slot to the middle of another, as on the wiki', () => {
+    const place = Object.fromEntries(Object.keys(DOLL_SLOTS).map((slot) => {
+      const rule = sheetRules('doll.css').find((entry) => entry.selectors.includes(`.doll-at-${slot}`));
+      return [slot, [parseFloat(valueIn(rule, 'left')) + 20, parseFloat(valueIn(rule, 'top')) + 20]];
+    }));
+    const path = readSheet('doll.css').match(/%3Cpath d='([^']*)'/)[1];
+    // M x y, then V y or H x: a line from the point to the next.
+    const lines = [];
+    let at = null;
+    for (const [, command, a, b] of path.matchAll(/([MVH])(\d+)(?: (\d+))?/g)) {
+      if (command === 'M') at = [Number(a), Number(b)];
+      else {
+        const to = command === 'V' ? [at[0], Number(a)] : [Number(a), at[1]];
+        lines.push([at, to]);
+        at = to;
+      }
+    }
+    const slotAt = ([x, y]) => Object.keys(place).find((slot) => place[slot][0] === x && place[slot][1] === y) ?? `${x},${y}`;
+    const named = lines.map(([from, to]) => `${slotAt(from)}-${slotAt(to)}`);
+
+    // Down the middle from the head to the feet; through the cape, the neck and the ammunition;
+    // through the weapon, the body and the shield; from the weapon and the shield down to the
+    // hands and the ring.
+    expect(named).toEqual(['head-feet', 'cape-ammo', 'weapon-shield', 'weapon-hands', 'shield-ring']);
+    // Each line passes the middles of the slots between its ends.
+    const through = ([from, to]) => Object.keys(place).filter((slot) => {
+      const [x, y] = place[slot];
+      return (from[0] === to[0] && x === from[0] && y > Math.min(from[1], to[1]) && y < Math.max(from[1], to[1]))
+        || (from[1] === to[1] && y === from[1] && x > Math.min(from[0], to[0]) && x < Math.max(from[0], to[0]));
+    });
+    expect(lines.map(through)).toEqual([['neck', 'body', 'legs'], ['neck'], ['body'], [], []]);
+  });
+});
+
+describe('the ground of the pictures', () => {
+  const TOKENS = tokens();
+  const colour = (value) => parseColor(resolve(value, TOKENS));
+  // The last rule outside a media query that gives `selector` a value for `property`.
+  const valueOf = (selector, property) => valueIn(sheetRules('doll.css').findLast((rule) => rule.selectors.includes(selector) && rule.media === null && valueIn(rule, property) !== undefined), property);
+  const ground = colour('var(--surface-item)');
+
+  it("is the warm grey-brown of the game's slots, under every slot, cell and rune, inside the app's dark edge", () => {
+    expect(TOKENS.get('--surface-item')).toBe('#3e3529');
+    expect(valueOf('.doll-slot > .doll-btn', 'background')).toBe('var(--sheen), var(--surface-item)');
+    expect(valueOf('.doll-slot-empty > .doll-btn', 'background')).toBe('var(--surface-item)');
+    expect(valueOf('.inv-pack', 'background')).toBe('var(--surface-item)');
+    expect(valueOf('.inv-rune-slot > .inv-hit', 'background')).toBe('var(--sheen), var(--surface-item)');
+    // The panel of the equipment stays dark: the lines between the slots are drawn on it.
+    expect(valueOf('.doll', 'background')).toContain('var(--surface-sunken)');
+  });
+
+  it('keeps text that stands on it readable, and the marks of a cell at 3 to 1', () => {
+    // The initials of a missing picture, the amount of a stack, "noted".
+    for (const name of ['--text-secondary', '--gold-light']) expect(contrast(colour(`var(${name})`), ground), name).toBeGreaterThanOrEqual(4.5);
+    expect(valueOf('.doll-btn .item-initials', 'color')).toBe('var(--text-secondary)');
+    // The marks of a cell: found, partly found, a substitute, not found, not matched.
+    for (const name of ['--state-ready', '--state-caution', '--blue-light', '--state-locked', '--text-muted']) {
+      expect(contrast(colour(`var(${name})`), ground), name).toBeGreaterThanOrEqual(3);
+    }
+    // The marks of a slot stand on a dark disc of their own.
+    expect(valueOf('.doll-mark', 'background')).toBe('var(--surface-frame)');
+    for (const name of ['--state-ready', '--state-caution', '--state-locked', '--blue-light', '--gold-light']) {
+      expect(contrast(colour(`var(${name})`), colour('var(--surface-frame)')), name).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('fades what was not found a little only, so a dark item keeps its outline', () => {
+    const fade = sheetRules('doll.css').find((rule) => rule.selectors.includes('.doll-slot:has(.doll-mark-missing) .item-icon'));
+
+    expect(Number(valueIn(fade, 'opacity'))).toBeGreaterThanOrEqual(0.75);
+  });
 });
 
 describe('From my bank', () => {
@@ -120,8 +192,9 @@ describe('From my bank', () => {
       const frame = slotOf(markup, slot);
 
       expect(frame, slot).toContain(`<img class="item-icon" src="${imageUrl(pick.image)}" alt="${escapeHtml(pick.name)}" width="36" height="32" loading="lazy">`);
+      // The head is the first slot: the stop of the Tab key; the arrow keys reach the others.
       expect(frame, slot).toContain(
-        `<button type="button" class="doll-btn" id="doll-${slot}" data-action="setup-toggle" data-slot="${slot}" aria-expanded="false" aria-label="${LABELS[slot]}: ${escapeHtml(pick.name)}" aria-describedby="tip-doll-${slot}">`,
+        `<button type="button" class="doll-btn" id="doll-${slot}" data-action="setup-toggle" data-slot="${slot}" tabindex="${slot === 'head' ? 0 : -1}" aria-expanded="false" aria-label="${LABELS[slot]}: ${escapeHtml(pick.name)}" aria-describedby="tip-doll-${slot}">`,
       );
       expect(frame, slot).toContain(`data-tip="tip-doll-${slot}"`);
       expect(cardOf(frame, `tip-doll-${slot}`), slot).toMatch(/^<div class="tip" id="tip-doll-[a-z]+" role="tooltip" popover="manual">/);
@@ -184,7 +257,7 @@ describe('From my bank', () => {
 
     expect(carried).toContain(`src="${IMAGES}Toxic_blowpipe.png"`);
     expect(carried).toContain('<span class="doll-caption">Carry</span>');
-    expect(carried).toContain('<span class="doll-btn" tabindex="0" role="img" aria-label="Special attack: Toxic blowpipe" aria-describedby="tip-doll-carry0">');
+    expect(carried).toContain('<span class="doll-btn" tabindex="-1" role="img" aria-label="Special attack: Toxic blowpipe" aria-describedby="tip-doll-carry0">');
     expect(carried).not.toContain('data-action');
     expect(marksIn(carried)).toEqual(['found']);
   });
@@ -197,7 +270,7 @@ describe('From my bank', () => {
 
     expect(closed).not.toContain('slot-card');
     expect(slotOf(open, 'weapon')).toContain('<div class="doll-slot doll-at-weapon doll-slot-open"');
-    expect(slotOf(open, 'weapon')).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true"');
+    expect(slotOf(open, 'weapon')).toContain('data-action="setup-toggle" data-slot="weapon" tabindex="0" aria-expanded="true"');
     // Everything the row showed: the reason, the passed-over items with their pictures, the
     // button that marks the copy as not usable, and the one that closes it again.
     expect(card).toContain('aria-label="Weapon"');
@@ -208,14 +281,28 @@ describe('From my bank', () => {
     expect(card).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true">Hide</button>');
     // In the order of the panel, and only those that are open.
     const both = draw(view, { expanded: { ring: true, head: true, weapon: false } });
-    expect([...both.matchAll(/<section class="slot-card" aria-label="([^"]*)">/g)].map((match) => match[1])).toEqual(['Head', 'Ring']);
+    expect([...both.matchAll(/<section class="slot-card" data-reveal aria-label="([^"]*)">/g)].map((match) => match[1])).toEqual(['Head', 'Ring']);
+  });
+
+  it('the details of an opened slot are brought into sight, and its slot is the stop of the Tab key', () => {
+    const open = draw(setupView('bank'), { expanded: { ring: true } });
+
+    // renderer/index.js scrolls an element marked data-reveal that holds the control just used.
+    expect(open).toContain('<section class="slot-card" data-reveal aria-label="Ring">');
+    expect(readSource('src/renderer/index.js')).toContain('page.content.querySelector(`[data-reveal]:has([${ACTED_ATTRIBUTE}][aria-expanded="true"])`)?.scrollIntoView({ block: \'nearest\' });');
+    const stops = [...panelOf(open).matchAll(/id="doll-([a-z]+)"[^>]*tabindex="(-?\d)"/g)].filter((match) => match[2] === '0').map((match) => match[1]);
+    expect(stops).toEqual(['ring']);
   });
 
   it('with no slot open the side says what the marks mean and how the panel is used', () => {
     const markup = draw(setupView('bank'));
     const legend = elementOf(markup, '<div class="doll-legend">');
 
-    expect(legend).toContain('<p class="doll-hint">Point at an item for why it was chosen. Select a slot for everything behind the choice.</p>');
+    expect(legend).toContain('<p class="doll-hint">Hover: why it was chosen · Select: everything behind the choice</p>');
+    // Where a sentence comes from: each source by its own shape.
+    expect(legend).toContain(
+      '<ul class="doll-legend-sources" aria-label="Sources"><li><span class="reason-src reason-src-wiki" aria-hidden="true"></span>Wiki</li><li><span class="reason-src reason-src-account" aria-hidden="true"></span>Your account</li><li><span class="reason-src reason-src-rule" aria-hidden="true"></span>Rule</li><li><span class="reason-src reason-src-estimate" aria-hidden="true"></span>Estimate</li></ul>',
+    );
     // The marks the panel and the inventory show, and no other: Recommended has no estimate.
     const labelsOf = (drawn) => [...elementOf(drawn, '<div class="doll-legend">').matchAll(/<\/span>([^<]+)<\/li>/g)].map((match) => match[1]);
     expect(labelsOf(markup)).toEqual(expect.arrayContaining(['estimate', 'required', 'warning']));
@@ -229,20 +316,37 @@ describe('Recommended', () => {
   // The first item of the first row of a list of the wiki.
   const firstOf = (list) => list.rows[0].parts[0].tiers[0].alts[0];
 
-  it("shows the wiki's first choice of every slot, marked found or not found", () => {
+  it("shows the wiki's first choice of every slot, marked found, a lower choice found, or not found", () => {
     const view = setupView('recommended');
     const markup = draw(view);
 
     for (const slot of WORN_SLOTS) {
-      const first = firstOf(view.result.slots[slot]);
+      const list = view.result.slots[slot];
+      const first = firstOf(list);
       const frame = slotOf(markup, slot);
 
       expect(frame, slot).toContain(`src="${imageUrl(first.ref.image)}"`);
       expect(frame, slot).toContain(`aria-label="${LABELS[slot]}: ${escapeHtml(first.ref.wikiName)}"`);
-      expect(marksIn(frame), slot).toEqual([first.owned ? 'found' : 'missing']);
+      expect(marksIn(frame), slot).toEqual([first.owned ? 'found' : list.firstOwned !== null ? 'lower' : 'missing']);
     }
     // The Salve amulet(ei) of the mid bank is the first choice of the neck list.
     expect(marksIn(slotOf(markup, 'neck'))).toEqual(['found']);
+  });
+
+  it('marks a slot whose first choice was not found but a lower one was with the rank of that row', () => {
+    const view = setupView('recommended');
+    const slot = WORN_SLOTS.find((name) => !firstOf(view.result.slots[name]).owned && view.result.slots[name].firstOwned !== null);
+    const list = view.result.slots[slot];
+    const frame = slotOf(draw(view), slot);
+
+    expect(slot).toBeDefined();
+    expect(frame).toContain(`<span class="doll-mark doll-mark-lower" aria-hidden="true">${list.firstOwned.row}</span>`);
+    expect(cardOf(frame, `tip-doll-${slot}`)).toContain('<span class="tip-state tip-state-partial">lower choice found</span>');
+    // Its row is the one the card marks; nothing in the slot says it was not found.
+    expect(cardOf(frame, `tip-doll-${slot}`)).toContain(`<li class="tip-rank tip-rank-found"><span class="tip-rank-n">${list.firstOwned.row}</span>`);
+    expect(marksIn(frame)).not.toContain('missing');
+    const legend = elementOf(draw(view), '<div class="doll-legend">');
+    expect(legend).toContain('<span class="doll-key doll-mark-lower" aria-hidden="true">#</span>lower choice found (its rank)');
   });
 
   it('the card of a slot is the ranked list of the wiki, short: each row with its items, ticks and prices', () => {
@@ -257,28 +361,52 @@ describe('Recommended', () => {
     const owned = head.rows.flatMap((row) => row.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts))).filter((alt) => alt.owned);
     expect(count(card, '<span class="tip-tick" role="img" aria-label="found">')).toBe(owned.length);
     expect(count(card, 'tip-rank-found')).toBe(head.firstOwned === null ? 0 : 1);
-    // The wiki's notes and conditions are left to the details.
+    // The wiki's notes in full are left to the details.
     expect(card).not.toContain('rec-note');
-    expect(card).not.toContain('rec-cond');
   });
+
+  // An alternative of a wiki row, as the main process sends it.
+  const alt = (wikiName, extra = {}) => ({ ref: { wikiName, kind: 'item', id: 1, image: `${wikiName}.png` }, owned: false, ownedId: null, ownedName: null, price: null, tradeable: null, notes: [], conditions: [], ...extra });
 
   it('writes the items of a row one under the other, each after the sign the wiki puts before it', () => {
     const view = setupView('recommended');
-    const alt = (wikiName, extra = {}) => ({ ref: { wikiName, kind: 'item', id: 1, image: `${wikiName}.png` }, owned: false, ownedId: null, ownedName: null, price: null, tradeable: null, notes: [], conditions: [], ...extra });
-    view.result.slots.cape.rows = [{ row: 1, text: null, lead: null, parts: [{ tiers: [{ alts: [alt('A'), alt('B')] }, { alts: [alt('C')] }] }, { tiers: [{ alts: [alt('D')] }] }] }];
+    view.result.slots.cape.rows = [{ row: 1, text: null, lead: null, parts: [{ tiers: [{ alts: [alt('A'), alt('B')] }, { alts: [alt('C')] }] }] }];
     const card = cardOf(draw(view), 'tip-doll-cape');
 
-    expect([...card.matchAll(/<span class="tip-sep">([^<]*)<\/span>.*?<span class="tip-alt-name">([^<]*)<\/span>/g)].map((match) => `${match[1]}${match[2]}`)).toEqual(['A', '/B', '&gt;C', '+D']);
+    expect([...card.matchAll(/<span class="tip-sep">([^<]*)<\/span>.*?<span class="tip-alt-name">([^<]*)<\/span>/g)].map((match) => `${match[1]}${match[2]}`)).toEqual(['A', '/B', '&gt;C']);
+    view.result.slots.cape.rows = [{ row: 1, text: null, lead: null, parts: [{ tiers: [{ alts: [alt('A')] }] }, { tiers: [{ alts: [alt('D')] }] }] }];
+    expect(cardOf(draw(view), 'tip-doll-cape')).toMatch(/<span class="tip-sep">\+<\/span>.*?<span class="tip-alt-name">D<\/span>/);
   });
 
-  it('lists six rows on the card and names how many more the details have', () => {
+  it('shows three items of a row and counts the rest, so the card stays inside the window', () => {
+    const view = setupView('recommended');
+    view.result.slots.cape.rows = [{ row: 1, text: null, lead: null, parts: [{ tiers: [{ alts: ['A', 'B', 'C', 'D', 'E'].map((name) => alt(name)) }] }] }];
+    const card = cardOf(draw(view), 'tip-doll-cape');
+
+    expect(count(card, '<span class="tip-alt-name">')).toBe(3);
+    expect(card).toContain('<span class="tip-alt-more">+2 more</span>');
+  });
+
+  it("says on an item what was found for it, the answer to each of its conditions, and that the wiki writes a note on it", () => {
+    const view = setupView('recommended');
+    const conditions = [{ text: 'On task', status: 'unmet' }, { text: 'In the Wilderness', status: 'unknown' }];
+    view.result.slots.cape.rows = [{ row: 1, text: null, lead: null, parts: [{ tiers: [{ alts: [alt('Ava\'s assembler', { owned: true, ownedName: 'Ava\'s assembler (l)', conditions, notes: ['Only with ammo.'] })] }] }] }];
+    const card = cardOf(draw(view), 'tip-doll-cape');
+
+    expect(card).toContain('<span class="tip-tick" role="img" aria-label="found">✓</span><span class="tip-as">as Ava&#39;s assembler (l)</span>');
+    expect(card).toContain('<span class="tip-cond">On task: no</span><span class="tip-cond">In the Wilderness: not known</span>');
+    expect(card).toContain('<span class="tip-note">note</span>');
+    expect(card).not.toContain('Only with ammo.');
+  });
+
+  it('lists six rows on the card and counts how many more the details have', () => {
     const view = setupView('recommended');
     const { rows } = view.result.slots.feet;
     view.result.slots.feet.rows = [...rows, ...rows.map((row) => ({ ...row, row: row.row + 5 }))];
     const card = cardOf(draw(view), 'tip-doll-feet');
 
     expect(count(card, '<li class="tip-rank')).toBe(6);
-    expect(card).toContain('<div class="tip-more">4 more rows in the details of the slot</div>');
+    expect(card).toContain('<div class="tip-more">+4 rows</div>');
   });
 
   it('the lists without a place in the panel are slots of their own, which open their details', () => {
@@ -306,20 +434,29 @@ describe('Recommended', () => {
   });
 });
 
-describe('the switch "Details"', () => {
+describe('the switch "Full list"', () => {
   it('is off by default: the setup is drawn as the wiki draws it', () => {
     const markup = draw(setupView('bank'));
 
-    expect(markup).toContain('<button type="button" class="setup-seg setup-view-toggle" data-action="setup-details" aria-pressed="false">Details</button>');
+    // "Details" stays the word of the button of a slot row, and of a boss without a setup.
+    expect(markup).toContain('<button type="button" class="setup-seg setup-view-toggle" data-action="setup-details" aria-pressed="false">Full list</button>');
     expect(markup).toMatch(/^<div class="setup-panel setup-panel-doll">/);
     expect(markup).toContain('<div class="doll" role="group" aria-label="Equipment">');
+  });
+
+  it('the stylesheet lays out the panel that has the switch, whichever sheet loads last', () => {
+    const rules = sheetRules('doll.css');
+    const grid = rules.find((rule) => rule.selectors.includes('.setup-panel:has(> .setup-view-toggle)') && valueIn(rule, 'display') !== undefined);
+
+    expect(valueIn(grid, 'display')).toBe('grid');
+    expect(rules.some((rule) => rule.selectors.includes('.setup-panel'))).toBe(false);
   });
 
   it('on, it shows the full list of slot rows and no panel', () => {
     for (const kind of ['bank', 'recommended']) {
       const markup = draw(setupView(kind), { details: true });
 
-      expect(markup, kind).toContain('data-action="setup-details" aria-pressed="true">Details</button>');
+      expect(markup, kind).toContain('data-action="setup-details" aria-pressed="true">Full list</button>');
       expect(markup, kind).toMatch(/^<div class="setup-panel">/);
       expect(markup, kind).not.toContain('class="doll"');
       expect(markup, kind).toContain(kind === 'bank' ? '<div class="setup-slots">' : '<div class="setup-rec">');
@@ -362,23 +499,34 @@ describe('the wiki\'s examples and inventories', () => {
   it('an example loadout is a panel of its own below, with a tick on what was found', () => {
     const view = setupView('bank');
     const markup = draw(view);
-    const example = elementOf(markup, '<div class="doll-col doll-example">');
+    const example = elementOf(markup, '<div class="doll-col doll-example" data-rove>');
     const worn = view.result.loadouts[0].worn;
 
     expect(example).toContain('<div class="setup-sub">Wiki example: Ranged (crossbow)</div>');
     expect(count(example, 'class="doll-slot doll-at-')).toBe(11);
     expect(marksIn(example).filter((mark) => mark === 'found')).toHaveLength(Object.values(worn).filter((entry) => entry.owned).length);
     expect(marksIn(example)).not.toContain('missing');
-    // It opens nothing: its slots can take the focus for their cards.
+    // It opens nothing: its slots can take the focus for their cards, one stop of the Tab key.
     expect(example).not.toContain('data-action');
-    expect(count(example, 'tabindex="0"')).toBe(Object.keys(worn).length);
+    expect(count(example, 'tabindex="')).toBe(Object.keys(worn).length);
+    expect(count(example, 'tabindex="0"')).toBe(1);
+  });
+
+  it('the examples and the other inventories of the page stand in one row below that wraps', () => {
+    const markup = draw(setupViewFor('zulrah'));
+    const below = elementOf(markup, '<div class="doll-below">');
+
+    expect(below).toContain('<div class="doll-extras">');
+    expect(markup.indexOf('<div class="doll-below">')).toBeGreaterThan(markup.indexOf('<div class="doll-layout">'));
+    const rule = sheetRules('doll.css').find((entry) => entry.selectors.includes('.doll-below'));
+    expect([valueIn(rule, 'display'), valueIn(rule, 'flex-wrap')]).toEqual(['flex', 'wrap']);
   });
 
   it('a wiki example that is the variant takes the place of the panel, with the amount of a stack', () => {
     const view = setupView('example');
     view.result.loadouts[0].worn.ammo.qty = 5000;
     const markup = draw(view);
-    const main = elementOf(markup, '<div class="doll-col doll-gear">');
+    const main = elementOf(markup, '<div class="doll-col doll-gear" data-rove>');
 
     expect(main).toContain('<div class="setup-sub">Wiki example: Ranged (blowpipe)</div>');
     expect(main).toContain('<span class="doll-qty">5000</span>');
@@ -434,6 +582,23 @@ describe('every setup', () => {
     }
   });
 
+  it('writes no sentence of its own, in an attribute or a label either: its own words are labels', () => {
+    for (const [name, view] of views()) {
+      const known = new Set(reasonsOf(view).map(sentence));
+      for (const state of [{}, allOpen]) {
+        const markup = draw(view, state);
+        const own = [...markup.matchAll(/<(?:p class="doll-hint"|div class="tip-more"|span class="tip-alt-more")>([^<]*)</g)].map((match) => match[1]);
+        const said = [...attributes(markup, 'title'), ...attributes(markup, 'aria-label'), ...attributes(markup, 'alt'), ...own];
+        // A sentence ends with a full stop; a label does not.
+        const sentences = said.filter((text) => /[.!?]$/.test(text.trim()));
+
+        // The hint stands in the side while no slot is open.
+        if (state !== allOpen) expect(own.length, name).toBeGreaterThan(0);
+        expect(sentences.filter((text) => !known.has(text)), name).toEqual([]);
+      }
+    }
+  });
+
   it('gives every item with a card a control that takes the focus and names its card', () => {
     for (const [name, view] of views()) {
       const markup = draw(view, allOpen);
@@ -445,12 +610,26 @@ describe('every setup', () => {
       expect(anchors.length, name).toBeGreaterThan(0);
       for (const anchor of anchors) {
         const key = anchor.match(/data-tip="([^"]*)"/)[1];
-        // The control: a button, or an element in the order of the focus.
-        expect(anchor, `${name} ${key}`).toMatch(new RegExp(`<(?:button type="button" [^>]*|span [^>]*tabindex="0" [^>]*)aria-describedby="${key}"`));
+        // The control: a button or an element that takes the focus, reached by the Tab key or,
+        // inside its panel, by the arrow keys.
+        expect(anchor, `${name} ${key}`).toMatch(new RegExp(`<(?:button|span) [^>]*tabindex="(?:0|-1)" [^>]*aria-describedby="${key}"`));
         expect(cardOf(markup, key), `${name} ${key}`).not.toBeNull();
       }
       // Every card is named by an item.
       for (const id of ids.filter((value) => value.startsWith('tip-'))) expect(markup, `${name} ${id}`).toContain(`data-tip="${id}"`);
+    }
+  });
+
+  it('makes each panel one stop of the Tab key: one item of it has tabindex 0', () => {
+    for (const [name, view] of views()) {
+      const markup = draw(view, allOpen);
+      // Each panel, from its opening tag to the next panel's.
+      const panels = markup.split(/(?=<div class="[^"]*" data-rove>)/).slice(1);
+
+      expect(panels.length, name).toBeGreaterThan(0);
+      for (const panel of panels) expect(count(panel, 'tabindex="0"'), `${name}: ${panel.slice(0, 60)}`).toBe(1);
+      expect(count(markup, 'tabindex="0"'), name).toBe(panels.length);
+      expect(markup, name).not.toMatch(/tabindex="[1-9]/);
     }
   });
 

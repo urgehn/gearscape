@@ -337,7 +337,11 @@ button, input, select { font: inherit; }
 
 /* === ITEM ICON === */
 /* A sprite is drawn at its own size, centred in its box: pixel art that is stretched by a
-   fraction blurs. One that is larger than the box is scaled down, on whole pixels. */
+   fraction blurs. One that is larger than the box (none of the game's inventory sprites is)
+   is scaled down to fit, by whatever fraction that takes. At a display scale of 125 or 150 %
+   every sprite is scaled by that fraction anyway; nearest-neighbour then widens some pixel
+   columns by one, which keeps the outlines hard, where smooth scaling blurred them (compared
+   at 150 % on 2026-10-14). */
 .item-icon {
   display: block;
   width: 36px;

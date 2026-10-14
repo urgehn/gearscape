@@ -7,6 +7,7 @@ import { formatGp, formatNumber } from '../../shared/format.js';
 import { emptyState } from '../components/emptyState.js';
 import { freshnessChip } from '../components/freshnessChip.js';
 import { itemIcon } from '../components/itemIcon.js';
+import { slotSilhouette } from '../components/slotIcon.js';
 import { html } from '../html.js';
 
 const SLOT_LABELS = {
@@ -107,7 +108,7 @@ function slotSections(view, query) {
   if (slots.length > 0) {
     return slots.map(
       ({ slot, items }) => html`<section class="bank-slot">
-        <h3 class="slot-title">${labelOf(SLOT_LABELS, slot)} <span class="slot-count">${items.length}</span></h3>
+        <h3 class="slot-title">${slotSilhouette(slot)}${labelOf(SLOT_LABELS, slot)} <span class="slot-count">${items.length}</span></h3>
         <div class="gear-layout">${items.map(itemCard)}</div>
       </section>`,
     );

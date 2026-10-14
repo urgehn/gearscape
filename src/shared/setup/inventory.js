@@ -189,7 +189,7 @@ function countedIds(cell, ctx) {
 //     annotated: boolean, why: 'bankUnknown'|'noItemIndex'|null,
 //     cells: [Cell|null] (28, in wiki order), overflow: [Cell],
 //     lines: [{ ref: RefView|null, clsText, need, have, status, reason }],
-//     runePouch: { runes: [{ ref: RefView, need, have }], pouchFound: 'rune'|'divine'|false|null, reason } | null
+//     runePouch: { runes: [{ ref: RefView, qty: int|null, need, have }], pouchFound: 'rune'|'divine'|false|null, reason } | null
 //   }
 //   Cell { raw, ref: RefView|null, cls, clsText, qty, noted, need, have, status, chosen: RefView|null, reason, warning }
 //   status: 'owned' | 'partial' | 'otherDose' | 'substitute' | 'placeholder' | 'missing' | 'unresolved'
@@ -225,6 +225,8 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   const runePouch = !pouch || pouch.runes.length === 0 ? null : {
     runes: pouch.runes.map((rune) => ({
       ref: refView(index, rune.ref),
+      // The amount the wiki gives, null where it gives none; one is then the need.
+      qty: rune.qty ?? null,
       need: rune.qty ?? 1,
       have: annotated && rune.ref.kind !== 'text' ? ownership.total(rune.ref.exactIds) : null,
     })),

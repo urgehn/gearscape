@@ -11,13 +11,18 @@
 //
 // The rules: a card appears after the pointer has rested on its item for TIP_DELAY_MS, at once
 // while another card is open or has just closed (moving along a row of slots shows one card
-// after the other), and at once for the keyboard focus. It never covers its item and stays
+// after the other), and at once for the keyboard focus. It stands beside the whole panel its
+// item is part of (the equipment, an inventory grid, the rune pouch), level with the item, so
+// the next item the pointer goes to is never under it; it never covers its item and stays
 // inside the window (placeTip). It goes when the pointer or the focus leaves, on Escape, on a
-// press, and when the page scrolls. After Escape or a press its item shows no card until the
-// pointer has left it.
+// press, when the page scrolls, and when what holds its item is written anew. After Escape or a
+// press its item shows no card until the pointer or the focus has left it.
 
 // The selector of an item that has a card.
 export const TIP_ANCHOR = '[data-tip]';
+// The panels a card stands beside: the equipment and the slots below it, an inventory grid and
+// what the wiki lists past it, the rune pouch, and the facts of a row of the boss list.
+export const TIP_PANEL = '.doll, .doll-others, .inv-pack, .inv-pack-row, .inv-pouch-row, .boss-facts';
 // How long the pointer rests on an item before its card appears.
 export const TIP_DELAY_MS = 350;
 // For how long after a card closed the next one appears at once.
@@ -33,12 +38,22 @@ const SIDES = ['right', 'left', 'below', 'above'];
 const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
 
 // anchor: the box of the item { left, top, right, bottom }. size: the card's { width, height }.
-// viewport: { width, height } of the window. → { side, left, top }: where the card's upper
-// left corner goes, in whole pixels. The card goes on the first side where it fits whole;
-// beside the item it starts level with the item's top and is moved up as far as the window
-// asks. Where it fits on no side (a window smaller than any card) it goes where it has most
-// room and is held inside the window.
-export function placeTip(anchor, size, viewport, { gap = TIP_GAP, margin = TIP_MARGIN } = {}) {
+// viewport: { width, height } of the window. panel: the box of the panel the item is part of,
+// or null. → { side, left, top }: where the card's upper left corner goes, in whole pixels.
+// Where the card fits whole beside the panel, to its right or else to its left, it goes there,
+// level with the item: it then covers no other item of the panel. Otherwise it goes on the
+// first side of the item itself where it fits whole; beside the item it starts level with the
+// item's top and is moved up as far as the window asks. Where it fits on no side (a window
+// smaller than any card) it goes where it has most room and is held inside the window.
+export function placeTip(anchor, size, viewport, { gap = TIP_GAP, margin = TIP_MARGIN, panel = null } = {}) {
+  if (panel !== null && typeof panel === 'object') {
+    const wide = { left: Math.min(panel.left, anchor.left), right: Math.max(panel.right, anchor.right), top: anchor.top, bottom: anchor.bottom };
+    const beside = placeTip(wide, size, viewport, { gap, margin });
+    const fits = beside.side === 'right' ? viewport.width - margin - (wide.right + gap) >= size.width
+      : beside.side === 'left' ? wide.left - gap - margin >= size.width
+        : false;
+    if (fits) return beside;
+  }
   const room = {
     right: viewport.width - margin - (anchor.right + gap),
     left: anchor.left - gap - margin,
@@ -71,7 +86,7 @@ export function placeTip(anchor, size, viewport, { gap = TIP_GAP, margin = TIP_M
 //   enter(anchor, key)         the pointer came onto an item
 //   leave(anchor, key)         the pointer left it
 //   focus(anchor, key, keys)   the focus came onto an item; keys: by the keyboard
-//   blur(anchor)               the focus left it
+//   blur(anchor, key)          the focus left it
 //   press(anchor, key)         the item was pressed (it opens its details instead)
 //   escape()                   Escape was pressed; → whether a card was closed
 //   close()                    the page scrolled: the card no longer stands by its item
@@ -131,7 +146,10 @@ export function createTips({ show, hide, now = Date.now, setTimeoutImpl = setTim
       if (keys === true && key !== quiet) open(anchor, key);
     },
 
-    blur(anchor) {
+    // Leaving an item by the keyboard ends its quiet as leaving it by the pointer does: Escape,
+    // Tab away and Tab back shows its card again.
+    blur(anchor, key) {
+      if (key !== undefined && key === quiet) quiet = null;
       if (shown?.anchor === anchor) close();
     },
 
@@ -151,5 +169,77 @@ export function createTips({ show, hide, now = Date.now, setTimeoutImpl = setTim
 
     // The anchor whose card is on screen, null when none is.
     shown: () => shown?.anchor ?? null,
+  };
+}
+
+// === WIRING ===
+// What renderer/index.js hands the events of the page to. Nothing here listens (index.js is
+// the one file that does): each function takes the event index.js was given and asks the
+// machine above. doc: the document, or anything with getElementById, querySelectorAll and
+// documentElement, as the tests hand in. timers: { now, setTimeoutImpl, clearTimeoutImpl } for
+// createTips. → { tips, pointerover, pointerout, focusin, focusout, pointerdown, keydown,
+// scroll, writing }.
+export function tipWiring(doc, timers = {}) {
+  const tips = createTips({
+    ...timers,
+    // The card is the popover the item names; it is placed beside the panel of the item.
+    show(anchor) {
+      const card = doc.getElementById(anchor.dataset.tip);
+      if (card === null || typeof card?.showPopover !== 'function') return;
+      if (!card.matches(':popover-open')) card.showPopover();
+      const { clientWidth: width, clientHeight: height } = doc.documentElement;
+      const panel = anchor.closest(TIP_PANEL);
+      const place = placeTip(anchor.getBoundingClientRect(), card.getBoundingClientRect(), { width, height }, { panel: panel === null ? null : panel.getBoundingClientRect() });
+      card.style.left = `${place.left}px`;
+      card.style.top = `${place.top}px`;
+      card.dataset.side = place.side;
+    },
+    hide() {
+      for (const card of doc.querySelectorAll('[popover]:popover-open')) card.hidePopover();
+    },
+  });
+  const anchorOf = (node) => (node !== null && typeof node?.closest === 'function' ? node.closest(TIP_ANCHOR) : null);
+  const isNode = (value) => value !== null && typeof value === 'object';
+
+  return {
+    tips,
+    pointerover(event) {
+      const anchor = anchorOf(event.target);
+      if (anchor !== null) tips.enter(anchor, anchor.dataset.tip);
+    },
+    pointerout(event) {
+      const anchor = anchorOf(event.target);
+      // Onto a part of the same item is no leaving.
+      if (anchor !== null && !(isNode(event.relatedTarget) && anchor.contains(event.relatedTarget))) tips.leave(anchor, anchor.dataset.tip);
+    },
+    // The item holds the control that takes the focus; the card opens at once for the keyboard.
+    focusin(event) {
+      const anchor = anchorOf(event.target);
+      if (anchor !== null) tips.focus(anchor, anchor.dataset.tip, typeof event.target.matches === 'function' && event.target.matches(':focus-visible'));
+    },
+    // The focus going to another element ends the item's quiet; an element that is taken out of
+    // the page (its view written anew after a press) sends it nowhere, and the quiet stays.
+    focusout(event) {
+      const anchor = anchorOf(event.target);
+      if (anchor !== null) tips.blur(anchor, isNode(event.relatedTarget) ? anchor.dataset.tip : undefined);
+    },
+    pointerdown(event) {
+      const anchor = anchorOf(event.target);
+      if (anchor !== null) tips.press(anchor, anchor.dataset.tip);
+    },
+    keydown(event) {
+      if (event.key === 'Escape') tips.escape();
+    },
+    // A card stands by its item; when the page moves under it, it goes.
+    scroll() {
+      tips.close();
+    },
+    // Before `element` is written anew: a card whose item stands in it goes with it, and the
+    // machine no longer holds an item that has left the page. The next pointer move brings it
+    // back at once, through the warm path.
+    writing(element) {
+      const anchor = tips.shown();
+      if (anchor !== null && element.contains(anchor)) tips.close();
+    },
   };
 }

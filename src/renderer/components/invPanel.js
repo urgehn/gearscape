@@ -3,10 +3,13 @@
 // the inventory on its side), each with its item's icon, the amount of a stack and the mark of
 // what the synced bank holds of it; what the wiki lists past the 28; the warnings; and the rune
 // pouch with the icons of its runes. Nothing is rearranged or re-planned: the cells stay in
-// wiki order and carry what inventoryGrid() shows, with the reason of a cell in its card.
+// wiki order and carry what inventoryGrid() shows, with the reason of a cell and what is held
+// of it against what the wiki packs in its card.
 //
 // An inventory that was not annotated (the bank is unknown, or the item names have not been
 // downloaded) is drawn as the wiki writes it and marks nothing.
+//
+// The panel is one stop of the Tab key; the arrow keys move between its items (roving.js).
 import '../styles/blocks.css';
 import '../styles/doll.css';
 import { formatNumber } from '../../shared/format.js';
@@ -33,6 +36,9 @@ const listOf = (value) => (Array.isArray(value) ? value : []);
 const isRecord = (value) => value !== null && typeof value === 'object';
 const statusOf = (key) => (typeof key === 'string' && Object.hasOwn(STATUSES, key) ? STATUSES[key] : null);
 const hasImage = (image) => typeof image === 'string' && image !== '';
+const isSet = (value) => value !== null && value !== undefined;
+// What a rune's card says where the wiki puts a rune in the pouch without an amount.
+const NO_AMOUNT = 'not given';
 
 // The amount of a stack as the game writes it on the item: in full below 100,000, then in
 // thousands, from ten million in millions. The card says it in full.
@@ -46,8 +52,25 @@ export function stackText(qty) {
 // The mark of a status, for the eye: the card of the item names the status in words.
 const mark = ([, , sign]) => html`<span class="inv-mark" aria-hidden="true">${sign}</span>`;
 
-// One slot. key: the id of its card. A slot that holds nothing is a slot and no more.
-function slot(cell, key, now) {
+// Counts on a card: [label, value]; a value that is not known is a dash, never 0, and one that
+// is text (the amount the wiki does not give) is said as it is.
+const countsOf = (entries) =>
+  html`<div class="tip-counts">${entries.map(([label, value]) => html`<span class="tip-count"><span class="tip-count-label">${label}</span> ${typeof value === 'string' ? value : formatNumber(value)}</span>`)}</div>`;
+
+// The tabindex of the items of one panel, in the order they are drawn: the first is the stop of
+// the Tab key, the others are reached with the arrow keys.
+function tabStops() {
+  let first = true;
+  return () => {
+    const stop = first ? '0' : '-1';
+    first = false;
+    return stop;
+  };
+}
+
+// One slot. key: the id of its card. tab: the tabindex of the panel's next item. A slot that
+// holds nothing is a slot and no more.
+function slot(cell, key, now, tab) {
   if (!isRecord(cell)) return html`<div class="inv-slot inv-slot-empty"></div>`;
   const { name, image } = shownOf(cell);
   const status = statusOf(cell.status);
@@ -57,15 +80,19 @@ function slot(cell, key, now) {
   const amount = stackText(cell.qty);
   const states = [TIP_STATE_OF[cell.status], warned ? 'warning' : null].filter(Boolean);
   const qty = Number.isInteger(cell.qty) ? `\u00d7 ${formatNumber(cell.qty)}${cell.noted === true ? ' noted' : ''}` : cell.noted === true ? 'noted' : '';
+  // What is held of the item against what the wiki packs of it, as the full list's line says;
+  // nothing in an inventory that was not annotated.
+  const counted = isSet(cell.have) || isSet(cell.need);
   const card = tipCard(key, {
     icon: itemIcon({ name, image }),
     name,
     qty,
     states,
-    body: [quietReasonLine(cell.reason, now), quietReasonLine(cell.warning, now)],
+    body: [quietReasonLine(cell.reason, now), quietReasonLine(cell.warning, now), counted ? countsOf([['found', cell.have], ['needed', cell.need]]) : ''],
   });
-  return html`<div class="inv-slot${status === null ? '' : ` ${status[0]}`}${warned ? ' inv-warn' : ''}" ${tipFor(key)}><span class="inv-hit" tabindex="0" role="img" aria-label="${name}" ${describedBy(key)}>${
-    hasImage(image) ? itemIcon({ name, image }) : html`<span class="inv-text">${name}</span>`
+  // An item without a picture shows its initials, as everywhere in the doll; the card names it.
+  return html`<div class="inv-slot${status === null ? '' : ` ${status[0]}`}${warned ? ' inv-warn' : ''}" ${tipFor(key)}><span class="inv-hit" tabindex="${tab()}" role="img" aria-label="${name}" ${describedBy(key)}>${
+    itemIcon({ name, image: hasImage(image) ? image : null })
   }${amount === '' ? '' : html`<span class="inv-stack">${amount}</span>`}${cell.noted === true ? html`<span class="inv-note-mark">noted</span>` : ''}${
     status === null ? '' : mark(status)
   }</span>${card}</div>`;
@@ -93,8 +120,10 @@ function runeStatus(rune, annotated) {
 }
 
 // The runes of the pouch, each in a round slot as the wiki draws them, with the pouch that was
-// found. key: the start of the ids of their cards.
-function pouchOf(pouch, annotated, key, now) {
+// found. key: the start of the ids of their cards. tab: the tabindex of the panel's next item.
+// The amount of a rune is drawn on it only where the wiki gives one (`qty`): the wiki's own
+// pouch shows none, and a number it did not give would read as a fact.
+function pouchOf(pouch, annotated, key, now, tab) {
   if (!isRecord(pouch) || listOf(pouch.runes).length === 0) return '';
   const found = !annotated ? null
     : pouch.pouchFound === 'divine' ? ['Divine rune pouch', 'owned']
@@ -102,20 +131,19 @@ function pouchOf(pouch, annotated, key, now) {
         : pouch.pouchFound === false ? ['Rune pouch', 'missing']
           : null;
   const headKey = `${key}-pouch`;
-  const head = html`<div class="inv-pouch-head" ${tipFor(headKey)}><span class="setup-sub inv-pouch-title" tabindex="0" ${describedBy(headKey)}>Rune pouch</span>${
+  const head = html`<div class="inv-pouch-head" ${tipFor(headKey)}><span class="setup-sub inv-pouch-title" tabindex="${tab()}" ${describedBy(headKey)}>Rune pouch</span>${
     found === null ? '' : mark(STATUSES[found[1]])
   }${tipCard(headKey, { name: found === null ? 'Rune pouch' : found[0], states: found === null ? [] : [TIP_STATE_OF[found[1]]], body: quietReasonLine(pouch.reason, now) })}</div>`;
   return html`<div class="inv-pouch-row">${head}<div class="inv-pouch-runes">${listOf(pouch.runes).map((rune, i) => {
     const name = rune?.ref?.wikiName ?? '';
     const runeKey = `${key}-rune${i}`;
     const status = statusOf(runeStatus(rune, annotated));
-    const counts = annotated
-      ? html`<span class="tip-count"><span class="tip-count-label">found</span> ${formatNumber(rune?.have)}</span><span class="tip-count"><span class="tip-count-label">needed</span> ${formatNumber(rune?.need)}</span>`
-      : html`<span class="tip-count"><span class="tip-count-label">needed</span> ${formatNumber(rune?.need)}</span>`;
-    return html`<div class="inv-rune-slot${status === null ? '' : ` ${status[0]}`}" ${tipFor(runeKey)}><span class="inv-hit" tabindex="0" role="img" aria-label="${name}" ${describedBy(runeKey)}>${
+    const amount = Number.isInteger(rune?.qty) ? rune.qty : null;
+    const needed = amount === null ? ['amount', NO_AMOUNT] : ['needed', amount];
+    return html`<div class="inv-rune-slot${status === null ? '' : ` ${status[0]}`}" ${tipFor(runeKey)}><span class="inv-hit" tabindex="${tab()}" role="img" aria-label="${name}" ${describedBy(runeKey)}>${
       itemIcon({ name, image: rune?.ref?.image })
-    }${Number.isInteger(rune?.need) ? html`<span class="inv-stack">${stackText(rune.need)}</span>` : ''}${status === null ? '' : mark(status)}</span>${
-      tipCard(runeKey, { icon: itemIcon({ name, image: rune?.ref?.image }), label: 'Rune pouch', name, states: status === null ? [] : [TIP_STATE_OF[runeStatus(rune, annotated)]], body: html`<div class="tip-counts">${counts}</div>` })
+    }${amount === null ? '' : html`<span class="inv-stack">${stackText(amount)}</span>`}${status === null ? '' : mark(status)}</span>${
+      tipCard(runeKey, { icon: itemIcon({ name, image: rune?.ref?.image }), label: 'Rune pouch', name, states: status === null ? [] : [TIP_STATE_OF[runeStatus(rune, annotated)]], body: countsOf(annotated ? [['found', rune?.have], needed] : [needed]) })
     }</div>`;
   })}</div></div>`;
 }
@@ -128,12 +156,13 @@ export function invPanel(inventory, now, key) {
   const annotated = inventory.annotated === true;
   const overflow = listOf(inventory.overflow);
   const prefix = `tip-${key}`;
-  return html`<div class="inv-panel">${
+  const tab = tabStops();
+  return html`<div class="inv-panel" data-rove>${
     // An unknown bank needs no line here: the setup above already says so.
     inventory.why === 'noItemIndex' ? html`<div class="note-box">${NO_ITEM_NAMES}</div>` : ''
-  }<div class="inv-pack ${inventory.orient === 'h' ? 'inv-pack-h' : 'inv-pack-v'}">${inventory.cells.map((cell, i) => slot(cell, `${prefix}-${i}`, now))}</div>${
+  }<div class="inv-pack ${inventory.orient === 'h' ? 'inv-pack-h' : 'inv-pack-v'}">${inventory.cells.map((cell, i) => slot(cell, `${prefix}-${i}`, now, tab))}</div>${
     overflow.length === 0
       ? ''
-      : html`<div class="inv-panel-more"><div class="setup-sub">Also listed by the wiki</div><div class="inv-pack-row">${overflow.map((cell, i) => slot(cell, `${prefix}-more${i}`, now))}</div></div>`
-  }${pouchOf(inventory.runePouch, annotated, prefix, now)}${warningsOf([...inventory.cells, ...overflow], now)}</div>`;
+      : html`<div class="inv-panel-more"><div class="setup-sub">Also listed by the wiki</div><div class="inv-pack-row">${overflow.map((cell, i) => slot(cell, `${prefix}-more${i}`, now, tab))}</div></div>`
+  }${pouchOf(inventory.runePouch, annotated, prefix, now, tab)}${warningsOf([...inventory.cells, ...overflow], now)}</div>`;
 }

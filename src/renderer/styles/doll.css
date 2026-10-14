@@ -4,25 +4,29 @@
    pointer. The pictures are pixel art: they are drawn at their own size, never stretched. */
 
 /* === THE PANEL AROUND IT ===
-   The switch "Details" stands at the end of the line of the mode switch; everything else takes
-   the whole width, in the order of the markup. */
-.setup-panel {
+   The switch "Full list" stands at the end of the line of the mode switch; everything else
+   takes the whole width, in the order of the markup. The rules name the panel that has the
+   switch, so they hold over the panel's own rules in setup.css whatever order the two sheets
+   load in. The panel is a container: the doll lays itself out by the width it gets. */
+.setup-panel:has(> .setup-view-toggle) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
 }
 
-.setup-panel > * {
+.setup-panel-doll { container-type: inline-size; }
+
+.setup-panel:has(> .setup-view-toggle) > * {
   grid-column: 1 / -1;
   min-width: 0;
 }
 
-.setup-panel > .setup-modes {
+.setup-panel:has(> .setup-view-toggle) > .setup-modes {
   grid-column: 1;
   justify-self: start;
 }
 
-.setup-panel > .setup-view-toggle {
+.setup-panel:has(> .setup-view-toggle) > .setup-view-toggle {
   grid-column: 2;
   grid-row: 1;
   align-self: center;
@@ -54,9 +58,34 @@
 }
 
 /* === THE LAYOUT ===
-   The equipment, the inventory and the details side by side; where the window is narrow the
-   details go below. */
-.doll-layout,
+   The equipment, the inventory and the details side by side. Where the panel is narrow the
+   details go under the equipment, beside the inventory, so a slot that is opened shows its
+   details next to it and not below everything else. */
+.doll-layout {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-areas: "gear pack side";
+  align-items: start;
+  gap: 18px 28px;
+}
+
+.doll-layout > .doll-gear { grid-area: gear; }
+.doll-layout > .doll-pack { grid-area: pack; }
+.doll-layout > .doll-side { grid-area: side; }
+
+@container (max-width: 940px) {
+  .doll-layout {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "gear pack"
+      "side pack";
+  }
+}
+
+/* The wiki's other examples and the other inventories of its page, in one row below that
+   wraps. */
+.doll-below,
 .doll-more {
   display: flex;
   flex-wrap: wrap;
@@ -71,16 +100,13 @@
   min-width: 0;
 }
 
-.doll-side {
-  flex: 1 1 320px;
-  min-width: 300px;
-  gap: 12px;
-}
+.doll-side { gap: 12px; }
 
 .doll-extras {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 /* === THE EQUIPMENT PANEL ===
@@ -122,8 +148,9 @@
 .doll-at-feet { left: 90px; top: 196px; }
 .doll-at-ring { left: 146px; top: 196px; }
 
-/* A slot: a raised frame with the picture in its middle. One that is a button lights its edge
-   under the pointer; one that is open keeps the accent on its edge. */
+/* A slot: a frame with the picture in its middle, on the ground of the game's slots, so the
+   black outline of a sprite stays an edge. One that is a button lights its edge under the
+   pointer; one that is open keeps the accent on its edge. */
 .doll-slot > .doll-btn {
   position: relative;
   display: flex;
@@ -134,7 +161,7 @@
   padding: 0;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
-  background: var(--sheen), var(--surface-raised);
+  background: var(--sheen), var(--surface-item);
   box-shadow: var(--edge-light), 0 1px 2px rgba(0, 0, 0, 0.4);
   color: var(--text-primary);
   font: inherit;
@@ -154,11 +181,11 @@ button.doll-btn:hover { border-color: var(--accent-line); }
   box-shadow: var(--edge-light), inset 0 0 0 1px var(--accent-line);
 }
 
-/* A slot that holds nothing is sunken, with the faint silhouette of the game's empty slot: the
-   wiki's picture of it, without its own frame. */
+/* A slot that holds nothing is pressed in, with the faint silhouette of the game's empty slot:
+   the wiki's picture of it, without its own frame. */
 .doll-slot-empty > .doll-btn {
-  background: var(--surface-sunken);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  background: var(--surface-item);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
 }
 
 .doll-silhouette {
@@ -171,19 +198,20 @@ button.doll-btn:hover { border-color: var(--accent-line); }
 }
 
 /* A picture drawn in a frame needs no box of its own when it is missing: the initials stand
-   in the frame. */
+   in the frame, in a grey that reads on the ground of the slot. */
 .doll-btn .item-icon-none,
 .doll-btn .item-initials,
 .inv-hit .item-icon-none,
 .inv-hit .item-initials {
   border-color: transparent;
   background: transparent;
+  color: var(--text-secondary);
 }
 
 /* The wiki's first choice that was not found, and an item of an inventory that was not: the
-   picture is faded, its mark says why. */
+   picture is a little faded, its mark says why. Faded further, a dark item lost its outline. */
 .doll-slot:has(.doll-mark-missing) .item-icon,
-.inv-missing .inv-hit > .item-icon { opacity: 0.5; }
+.inv-missing .inv-hit > .item-icon { opacity: 0.75; }
 
 /* The amount of a stack, at the upper left as the game writes it. */
 .doll-qty,
@@ -223,12 +251,14 @@ button.doll-btn:hover { border-color: var(--accent-line); }
 }
 
 .doll-mark.doll-mark-found,
+.doll-mark.doll-mark-lower,
 .doll-mark.doll-mark-missing { right: -4px; bottom: -4px; }
 .doll-mark.doll-mark-warning { top: -4px; right: -4px; }
 .doll-mark.doll-mark-estimate,
 .doll-mark.doll-mark-required { top: -4px; left: -4px; }
 
 .doll-mark-found { color: var(--state-ready); }
+.doll-mark-lower { color: var(--state-caution); font-variant-numeric: tabular-nums; }
 .doll-mark-missing { color: var(--state-locked); }
 .doll-mark-warning { color: var(--state-caution); }
 .doll-mark-estimate { color: var(--blue-light); }
@@ -258,7 +288,8 @@ button.doll-btn:hover { border-color: var(--accent-line); }
   gap: 10px;
 }
 
-.doll-legend-marks {
+.doll-legend-marks,
+.doll-legend-sources {
   list-style: none;
   display: flex;
   flex-wrap: wrap;
@@ -267,7 +298,8 @@ button.doll-btn:hover { border-color: var(--accent-line); }
   color: var(--text-secondary);
 }
 
-.doll-legend-marks li {
+.doll-legend-marks li,
+.doll-legend-sources li {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -314,8 +346,8 @@ button.doll-btn:hover { border-color: var(--accent-line); }
 }
 
 /* === THE INVENTORY ===
-   The wiki's grid: four across, or seven where the wiki lays it on its side, on a sunken panel
-   as the game's inventory is. The cells have no frame of their own. */
+   The wiki's grid: four across, or seven where the wiki lays it on its side, on the ground of
+   the game's inventory inside the app's dark edge. The cells have no frame of their own. */
 .inv-panel {
   display: flex;
   flex-direction: column;
@@ -328,10 +360,10 @@ button.doll-btn:hover { border-color: var(--accent-line); }
   grid-auto-rows: 38px;
   gap: 2px;
   padding: 10px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  background: var(--surface-sunken);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+  background: var(--surface-item);
+  box-shadow: 0 0 0 2px var(--surface-frame), inset 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 .inv-pack-v { grid-template-columns: repeat(4, 44px); }
@@ -381,17 +413,6 @@ button.doll-btn:hover { border-color: var(--accent-line); }
   pointer-events: none;
 }
 
-/* What the wiki wrote in a cell that names no picture: two lines at most, the card says it all. */
-.inv-slot .inv-text {
-  display: -webkit-box;
-  max-width: 42px;
-  padding: 0;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-height: 1.15;
-}
-
 /* The rune pouch: its runes in round slots, as the wiki draws them. */
 .inv-pouch-row {
   display: flex;
@@ -423,16 +444,19 @@ button.doll-btn:hover { border-color: var(--accent-line); }
 
 .inv-rune-slot > .inv-hit {
   border-radius: 50%;
-  background: var(--sheen), var(--surface-raised);
+  background: var(--sheen), var(--surface-item);
   box-shadow: var(--edge-light), inset 0 0 0 1px var(--line-strong);
 }
 
+/* What the wiki lists past the 28 and the warnings take the width of the grid and the pouch
+   above them, and never widen the column: a long warning wraps. */
 .inv-panel-more,
 .inv-panel-warnings {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-width: 360px;
+  width: 0;
+  min-width: 100%;
 }
 
 /* === THE CARD OF AN ITEM ===
@@ -557,14 +581,34 @@ button.doll-btn:hover { border-color: var(--accent-line); }
 
 .tip-alt {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 0 4px;
 }
 
 .tip-alt-name { color: var(--text-primary); }
 .tip-alt-found .tip-alt-name { font-weight: 600; color: var(--text-white); }
 .tip-tick { color: var(--state-ready); font-weight: 700; }
 .tip-price { color: var(--gold); font-variant-numeric: tabular-nums; }
+.tip-as { color: var(--text-secondary); }
+
+/* The answer to a condition of the wiki, and the mark of a note it writes on the item. */
+.tip-cond,
+.tip-note {
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-min);
+  line-height: 15px;
+  color: var(--text-secondary);
+}
+
+/* How many more items a row of the wiki has, under the ones shown. */
+.tip-alt-more {
+  padding-left: 14px;
+  font-size: var(--text-min);
+  color: var(--text-muted);
+}
 .tip-sep {
   flex: 0 0 10px;
   font-weight: 700;

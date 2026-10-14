@@ -41,14 +41,35 @@
 
 .gear-slot:hover { border-color: var(--border-light); }
 
-/* The picture of an item stands in a slot of its own, as in the game. */
+/* The picture of an item stands in a slot of its own, on the ground of the game's slots, as in
+   the setup doll. The initials that stand in for a missing picture take the same box: without
+   their border they measure what the picture does, and a picture that fails late moves nothing. */
 .gear-slot > .item-icon,
 .gear-slot > .item-initials {
   box-sizing: content-box;
   padding: 3px 2px;
   border-radius: 4px;
-  background: var(--bg-input);
+  background: var(--surface-item);
 }
+
+.gear-slot > .item-icon-none,
+.gear-slot > .item-initials {
+  border-width: 0;
+  color: var(--text-secondary);
+}
+
+/* The picture of the game's empty slot before the name of a section. */
+.slot-title > .slot-icon {
+  width: 24px;
+  height: 24px;
+  margin: -6px 0;
+  object-fit: none;
+  opacity: 0.7;
+  image-rendering: pixelated;
+}
+
+/* Without the wiki the name stands alone, not behind an empty space. */
+.slot-title > .slot-icon.is-missing { display: none; }
 
 .gs-body { flex: 1; min-width: 0; }
 

@@ -11,6 +11,7 @@ import { html } from '../html.js';
 // full: the stylesheet check looks for each name in the source.
 export const TIP_STATES = Object.freeze({
   found: ['tip-state-found', 'found'],
+  lower: ['tip-state-partial', 'lower choice found'],
   missing: ['tip-state-missing', 'not found'],
   partial: ['tip-state-partial', 'partly found'],
   otherDose: ['tip-state-found', 'other dose'],

@@ -6,24 +6,29 @@
 // shows the full list of slot rows instead (setupPanel.js).
 //
 // Each item shows its picture and, in its corners, marks without words: found in the synced
-// bank or not (Recommended, and the wiki's examples), a warning, an estimate, an item that is
-// required. Under the pointer and the keyboard focus it shows a card (tipCard.js) with its name,
-// the one reason of its slot and its warnings, or for Recommended the wiki's ranked list of the
-// slot, short. A slot is a button: it opens the details of its slot, as the row of the full list
-// does, through the same action.
+// bank or not (Recommended, and the wiki's examples), the rank of a lower choice that was found
+// (Recommended), a warning, an estimate, an item that is required. Under the pointer and the
+// keyboard focus it shows a card (tipCard.js) with its name, the one reason of its slot and its
+// warnings, or for Recommended the wiki's ranked list of the slot, short. A slot is a button: it
+// opens the details of its slot, as the row of the full list does, through the same action.
 //
 // The doll only lays out. Every sentence is a reason of the catalogue (quiet, with the mark of
-// its provenance); what it writes itself are the names of slots, headings, labels of marks and
-// a line on how it is used. The parts of the panel it shows as they are (the details of a slot,
-// the label of a slot or of an inventory) are handed in by setupPanel.js.
+// its provenance); what it writes itself are the names of slots, headings and labels. The parts
+// of the panel it shows as they are (the details of a slot, the label of a slot or of an
+// inventory) are handed in by setupPanel.js.
+//
+// The equipment and each inventory are one stop of the Tab key; the arrow keys move between
+// their items (roving.js).
 import '../styles/blocks.css';
 import '../styles/doll.css';
 import { formatGp, formatNumber } from '../../shared/format.js';
+import { PROVENANCE_LABELS } from '../../shared/setup/reasons.js';
 import { html } from '../html.js';
 import { STATUSES } from './inventoryGrid.js';
 import { invPanel, stackText } from './invPanel.js';
-import { itemIcon, wikiImageUrl } from './itemIcon.js';
-import { quietReasonLine, reasonText } from './reasonLine.js';
+import { itemIcon } from './itemIcon.js';
+import { PROVENANCE_CLASSES, quietReasonLine, reasonText } from './reasonLine.js';
+import { slotSilhouette } from './slotIcon.js';
 import { TIP_STATES, describedBy, tipCard, tipFor } from './tipCard.js';
 
 // Where each worn slot stands in the equipment panel, as [column, row] of the game's
@@ -61,29 +66,16 @@ const PLACES = {
   ring: 'doll-at-ring',
 };
 
-// The wiki's pictures of the empty slots of the game, drawn faint where a slot holds nothing.
-const SILHOUETTES = {
-  head: 'Head slot.png',
-  cape: 'Cape slot.png',
-  neck: 'Neck slot.png',
-  ammo: 'Ammo slot.png',
-  weapon: 'Weapon slot.png',
-  body: 'Body slot.png',
-  shield: 'Shield slot.png',
-  legs: 'Legs slot.png',
-  hands: 'Hands slot.png',
-  feet: 'Feet slot.png',
-  ring: 'Ring slot.png',
-};
-
 // The lists of a gear table that have no slot in the panel, shown as slots of their own below
 // it, with a caption.
 const OTHER_LISTS = [['twoHanded', 'Two-handed'], ['special', 'Special']];
 
 // The marks of a slot: [class, sign], for the eye only (the card names them in words, by
-// TIP_STATES). Where each stands is the stylesheet's.
+// TIP_STATES). Where each stands is the stylesheet's. The mark of a lower choice that was found
+// shows the number of its row on the wiki's list instead of the sign, which the legend uses.
 const MARKS = {
   found: ['doll-mark-found', '\u2713'],
+  lower: ['doll-mark-lower', '#'],
   missing: ['doll-mark-missing', '\u2717'],
   warning: ['doll-mark-warning', '!'],
   estimate: ['doll-mark-estimate', '~'],
@@ -91,16 +83,22 @@ const MARKS = {
 };
 
 // The marks the legend explains, in its order, and the statuses of an inventory cell.
-const LEGEND = ['found', 'missing', 'warning', 'estimate', 'required'];
+const LEGEND = ['found', 'lower', 'missing', 'warning', 'estimate', 'required'];
 const CELL_MARKS = ['partial', 'otherDose', 'substitute', 'placeholder', 'unresolved'];
+// The sources of a sentence, in the order the legend names them.
+const SOURCES = ['WIKI', 'ACCOUNT', 'RULE', 'ESTIMATE'];
 
-// The line under the legend: how the doll is used.
+// The label under the legend: how the doll is used.
 const HINT = {
-  bank: 'Point at an item for why it was chosen. Select a slot for everything behind the choice.',
-  recommended: "Point at a slot for the wiki's choices. Select it for the wiki's whole list.",
+  bank: 'Hover: why it was chosen \u00b7 Select: everything behind the choice',
+  recommended: "Hover: the wiki's choices \u00b7 Select: the wiki's whole list",
 };
-// A Recommended card lists so many rows of a slot's list; the rest are in its details.
+// A Recommended card lists so many rows of a slot's list, and so many items of a row; the rest
+// are in the details of the slot.
 const RANKS_SHOWN = 6;
+const ALTS_SHOWN = 3;
+// How the answer to a condition of the wiki is worded, as the full list words it.
+const CONDITION_ANSWERS = { met: 'yes', unmet: 'no', unknown: 'not known' };
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -108,16 +106,27 @@ const isText = (value) => typeof value === 'string' && value !== '';
 const pressed = (yes) => (yes ? 'true' : 'false');
 const isOpen = (expanded, slot) => isRecord(expanded) && Object.hasOwn(expanded, slot) && expanded[slot] === true;
 
-function silhouette(slot) {
-  if (!Object.hasOwn(SILHOUETTES, slot)) return '';
-  return html`<img class="doll-silhouette" src="${wikiImageUrl(SILHOUETTES[slot])}" alt="" width="36" height="36" loading="lazy">`;
+const silhouette = (slot) => slotSilhouette(slot, 'doll-silhouette');
+
+// frame: what a slot holds (below). The lower choice's mark carries its row's number.
+const marksOf = (frame) =>
+  frame.marks.map((key) => html`<span class="doll-mark ${MARKS[key][0]}" aria-hidden="true">${key === 'lower' && Number.isInteger(frame.lowerRow) ? String(frame.lowerRow) : MARKS[key][1]}</span>`);
+
+// The tabindex of the items of one panel, in the order they are drawn: the one given as the
+// stop (an open slot), else the first, is the stop of the Tab key; the others are reached with
+// the arrow keys.
+function tabStops(stop = null) {
+  let first = stop === null;
+  return (slot) => {
+    const isStop = stop === null ? first : slot === stop;
+    first = false;
+    return isStop ? '0' : '-1';
+  };
 }
 
-const marksOf = (keys) => keys.map((key) => html`<span class="doll-mark ${MARKS[key][0]}" aria-hidden="true">${MARKS[key][1]}</span>`);
-
 // === WHAT EACH SLOT HOLDS ===
-// A frame: { item: { name, image }|null, name, qty, marks: [key of MARKS], body }. `name` is
-// what the card calls a slot that holds no item.
+// A frame: { item: { name, image }|null, name, qty, marks: [key of MARKS], lowerRow?, body }.
+// `name` is what the card calls a slot that holds no item.
 
 // From my bank: the pick of each slot, with its reason and its warnings.
 function bankFrame(entry, now) {
@@ -168,37 +177,59 @@ function itemsOf(row) {
   return items;
 }
 
-// The wiki's ranked list of a slot, short: each row by its number, its items with their icons,
-// a tick on what was found and the price of what was not; the wiki's notes and conditions are
-// left to the details.
+// The answer to a condition of the wiki ("on task: no"); its text alone where it has none.
+function conditionText(condition) {
+  const answer = Object.hasOwn(CONDITION_ANSWERS, condition?.status) ? CONDITION_ANSWERS[condition.status] : null;
+  return answer === null ? condition?.text ?? '' : `${condition.text}: ${answer}`;
+}
+
+// One item of a row of the card: the sign before it, its icon and name, a tick where it was found
+// with the name of what was found where that is another, its price where it was not, the answer
+// to each of its conditions (an item can be found and its condition not met), and a mark where
+// the wiki writes a note on it, which the details of the slot show in full.
+function altOf([sign, alt]) {
+  const price = priceOf(alt);
+  const name = alt?.ref?.wikiName ?? '';
+  const owned = alt?.owned === true;
+  const as = owned && isText(alt.ownedName) && alt.ownedName !== name ? alt.ownedName : '';
+  return html`<span class="tip-alt${owned ? ' tip-alt-found' : ''}"><span class="tip-sep">${sign}</span>${itemIcon({ name, image: alt?.ref?.image })}<span class="tip-alt-name">${name}</span>${
+    owned ? html`<span class="tip-tick" role="img" aria-label="found">\u2713</span>` : ''
+  }${as === '' ? '' : html`<span class="tip-as">as ${as}</span>`}${price === '' ? '' : html`<span class="tip-price">${price}</span>`}${
+    listOf(alt?.conditions).map((condition) => html`<span class="tip-cond">${conditionText(condition)}</span>`)
+  }${listOf(alt?.notes).length === 0 ? '' : html`<span class="tip-note">note</span>`}</span>`;
+}
+
+// The wiki's ranked list of a slot, short: each row by its number, its first items with their
+// icons, and how many more it has; the rows past the first six are counted. The details of the
+// slot have all of it, with the wiki's notes in full.
 function ranksOf(list) {
   const rows = listOf(list?.rows);
   const firstOwned = list?.firstOwned?.row ?? null;
   const shown = rows.slice(0, RANKS_SHOWN);
   const more = rows.length - shown.length;
   return html`<ol class="tip-ranks">${shown.map((row) => {
-    const items = itemsOf(row).map(([sign, alt]) => {
-      const price = priceOf(alt);
-      return html`<span class="tip-alt${alt?.owned === true ? ' tip-alt-found' : ''}"><span class="tip-sep">${sign}</span>${itemIcon({ name: alt?.ref?.wikiName, image: alt?.ref?.image })}<span class="tip-alt-name">${alt?.ref?.wikiName ?? ''}</span>${
-        alt?.owned === true ? html`<span class="tip-tick" role="img" aria-label="found">\u2713</span>` : ''
-      }${price === '' ? '' : html`<span class="tip-price">${price}</span>`}</span>`;
-    });
+    const items = itemsOf(row);
+    const extra = items.length - ALTS_SHOWN;
     return html`<li class="tip-rank${firstOwned !== null && row?.row === firstOwned ? ' tip-rank-found' : ''}"><span class="tip-rank-n">${row?.row}</span><span class="tip-rank-items">${
-      items.length === 0 ? html`<span class="tip-alt-name">${row?.text ?? ''}</span>` : items
-    }</span></li>`;
-  })}</ol>${more > 0 ? html`<div class="tip-more">${more === 1 ? '1 more row' : `${more} more rows`} in the details of the slot</div>` : ''}`;
+      items.length === 0 ? html`<span class="tip-alt-name">${row?.text ?? ''}</span>` : items.slice(0, ALTS_SHOWN).map(altOf)
+    }${extra > 0 ? html`<span class="tip-alt-more">+${extra} more</span>` : ''}</span></li>`;
+  })}</ol>${more > 0 ? html`<div class="tip-more">+${more} ${more === 1 ? 'row' : 'rows'}</div>` : ''}`;
 }
 
-// Recommended: the wiki's first choice of each list, marked found or not where the bank is known.
+// Recommended: the wiki's first choice of each list, marked where the bank is known: found, the
+// rank of the first row of which something lower was found, or not found.
 function recommendedFrame(list, bankKnown) {
   const first = firstAlt(list);
-  const marks = first === null ? [] : first.owned === true ? ['found'] : bankKnown ? ['missing'] : [];
+  const lowerRow = list?.firstOwned?.row;
+  const lower = first?.owned !== true && Number.isInteger(lowerRow);
+  const marks = first === null ? [] : first.owned === true ? ['found'] : lower ? ['lower'] : bankKnown ? ['missing'] : [];
   const [row] = listOf(list?.rows);
   return {
     item: first === null ? null : { name: first.ref?.wikiName ?? '', image: first.ref?.image },
     name: isText(row?.text) ? row.text : 'Nothing listed',
     qty: null,
     marks,
+    lowerRow: lower ? lowerRow : null,
     body: ranksOf(list),
   };
 }
@@ -219,8 +250,9 @@ function itemFrame(ref, { qty = null, owned = false } = {}) {
 
 // One slot. frame: what it holds, null for a slot the setup says nothing of (its silhouette and
 // no more). key: what the id of its card starts with. toggles: whether it opens the details of
-// its slot. place: the class that puts it in the panel, or nothing for a slot of its own.
-function slotOf(slot, frame, { key, toggles, expanded, slotLabel, place = '' }) {
+// its slot. tab: the tabindex of the panel's next item. place: the class that puts it in the
+// panel, or nothing for a slot of its own.
+function slotOf(slot, frame, { key, toggles, expanded, slotLabel, tab, place = '' }) {
   if (frame === null) {
     return html`<div class="doll-slot doll-slot-empty${place === '' ? '' : ` ${place}`}"><span class="doll-btn" aria-hidden="true">${silhouette(slot)}</span></div>`;
   }
@@ -229,10 +261,10 @@ function slotOf(slot, frame, { key, toggles, expanded, slotLabel, place = '' }) 
   const name = frame.item === null ? frame.name : frame.item.name;
   const open = toggles && isOpen(expanded, slot);
   const stack = stackText(frame.qty);
-  const inside = html`${frame.item === null ? silhouette(slot) : itemIcon(frame.item)}${stack === '' ? '' : html`<span class="doll-qty">${stack}</span>`}${marksOf(frame.marks)}`;
+  const inside = html`${frame.item === null ? silhouette(slot) : itemIcon(frame.item)}${stack === '' ? '' : html`<span class="doll-qty">${stack}</span>`}${marksOf(frame)}`;
   const control = toggles
-    ? html`<button type="button" class="doll-btn" id="doll-${slot}" data-action="setup-toggle" data-slot="${slot}" aria-expanded="${pressed(open)}" aria-label="${label}: ${name}" ${describedBy(id)}>${inside}</button>`
-    : html`<span class="doll-btn" tabindex="0" role="img" aria-label="${label}: ${name}" ${describedBy(id)}>${inside}</span>`;
+    ? html`<button type="button" class="doll-btn" id="doll-${slot}" data-action="setup-toggle" data-slot="${slot}" tabindex="${tab(slot)}" aria-expanded="${pressed(open)}" aria-label="${label}: ${name}" ${describedBy(id)}>${inside}</button>`
+    : html`<span class="doll-btn" tabindex="${tab(slot)}" role="img" aria-label="${label}: ${name}" ${describedBy(id)}>${inside}</span>`;
   const card = tipCard(id, {
     icon: frame.item === null ? '' : itemIcon(frame.item),
     label,
@@ -268,7 +300,10 @@ function equipmentOf(result, state, slotLabel) {
   const bankKnown = result.context?.bankKnown === true;
   const frameOf = (entry) => (recommended ? recommendedFrame(entry, bankKnown) : bankFrame(entry, now));
   const frames = Object.fromEntries(Object.keys(DOLL_SLOTS).filter((slot) => isRecord(slots[slot])).map((slot) => [slot, frameOf(slots[slot])]));
-  const options = { key: 'doll', toggles: true, expanded, slotLabel };
+  // The stop of the Tab key is the first slot that is open, so the keyboard comes back to it.
+  const toggled = [...Object.keys(frames), ...(recommended ? OTHER_LISTS.map(([slot]) => slot).filter((slot) => isRecord(slots[slot])) : [])];
+  const opened = toggled.find((slot) => isOpen(expanded, slot)) ?? null;
+  const options = { key: 'doll', toggles: true, expanded, slotLabel, tab: tabStops(opened) };
   // Recommended: the lists without a place in the panel. From my bank: the special-attack weapons
   // that were found, which are carried.
   const others = recommended
@@ -288,7 +323,7 @@ function loadoutOf(loadout, key, slotLabel) {
   const frames = Object.fromEntries(Object.keys(DOLL_SLOTS).filter((slot) => isRecord(worn[slot])).map((slot) => [slot, itemFrame(worn[slot].ref, worn[slot])]));
   // A slot the panel has no place for comes below it, under its own name.
   const others = Object.keys(worn).filter((slot) => !Object.hasOwn(DOLL_SLOTS, slot) && isRecord(worn[slot])).map((slot) => [slot, itemFrame(worn[slot].ref, worn[slot]), slotLabel(slot)]);
-  const options = { key, toggles: false, expanded: null, slotLabel };
+  const options = { key, toggles: false, expanded: null, slotLabel, tab: tabStops() };
   return html`${panelOf(frames, options)}${othersOf(others, options)}`;
 }
 
@@ -310,7 +345,8 @@ function inventoryOf(inventories, state) {
 // The statuses the cells of an inventory show, for the legend.
 const statusesOf = (inventory) => [...listOf(inventory?.cells), ...listOf(inventory?.overflow)].map((cell) => cell?.status).filter((status) => typeof status === 'string');
 
-// What the doll's marks mean, those it shows, and how it is used.
+// What the doll's marks mean, those it shows; the marks of where a sentence comes from; and how
+// the doll is used.
 function legendOf(marks, statuses, mode) {
   const shown = new Set(marks);
   if (statuses.includes('owned') || statuses.includes('otherDose')) shown.add('found');
@@ -318,24 +354,32 @@ function legendOf(marks, statuses, mode) {
   const doll = LEGEND.filter((key) => shown.has(key));
   const cells = CELL_MARKS.filter((key) => statuses.includes(key));
   const entry = (sign, className, label) => html`<li><span class="doll-key ${className}" aria-hidden="true">${sign}</span>${label}</li>`;
+  // The mark of a lower choice shows the rank of the row that was found.
+  const labelOf = (key) => (key === 'lower' ? `${TIP_STATES.lower[1]} (its rank)` : TIP_STATES[key][1]);
   return html`<div class="doll-legend">${
     doll.length + cells.length === 0
       ? ''
-      : html`<ul class="doll-legend-marks">${doll.map((key) => entry(MARKS[key][1], MARKS[key][0], TIP_STATES[key][1]))}${cells.map((key) =>
+      : html`<ul class="doll-legend-marks">${doll.map((key) => entry(MARKS[key][1], MARKS[key][0], labelOf(key)))}${cells.map((key) =>
           entry(STATUSES[key][2], STATUSES[key][0], STATUSES[key][1]),
         )}</ul>`
-  }<p class="doll-hint">${HINT[mode === 'recommended' ? 'recommended' : 'bank']}</p></div>`;
+  }<ul class="doll-legend-sources" aria-label="Sources">${SOURCES.map(
+    (source) => html`<li><span class="reason-src ${PROVENANCE_CLASSES[source]}" aria-hidden="true"></span>${PROVENANCE_LABELS[source]}</li>`,
+  )}</ul><p class="doll-hint">${HINT[mode === 'recommended' ? 'recommended' : 'bank']}</p></div>`;
 }
 
 // The details of the slots that are open, in the order of the panel; the legend while none is.
+// Each is brought into sight when its slot was just opened (`data-reveal`, renderer/index.js):
+// a narrow window puts it below the inventory.
 function sideOf(result, state, parts, legend) {
   const slots = result.slots;
   const open = [...Object.keys(DOLL_SLOTS), ...OTHER_LISTS.map(([slot]) => slot)].filter((slot) => isRecord(slots[slot]) && isOpen(state.expanded, slot));
   if (open.length === 0) return legend;
-  return open.map((slot) => html`<section class="slot-card" aria-label="${parts.slotLabel(slot)}">${parts.slotDetails(slot)}</section>`);
+  return open.map((slot) => html`<section class="slot-card" data-reveal aria-label="${parts.slotLabel(slot)}">${parts.slotDetails(slot)}</section>`);
 }
 
-const column = (className, title, content) => html`<div class="doll-col ${className}"><div class="setup-sub">${title}</div>${content}</div>`;
+// A column of the layout. rove: its items are one stop of the Tab key (roving.js).
+const column = (className, title, content, rove = false) =>
+  html`<div class="doll-col ${className}"${rove ? html` data-rove` : ''}><div class="setup-sub">${title}</div>${content}</div>`;
 
 // view: a SetupView with a result. state: { now, expanded?, inventoryTab? }, the panel's state.
 // parts: what setupPanel.js hands in:
@@ -358,28 +402,34 @@ export function setupDoll(view, state, parts) {
   const hasSlots = Object.keys(slots).length > 0;
   const equipment = hasSlots ? equipmentOf(withSlots, panelState, parts.slotLabel) : null;
   const main = equipment !== null
-    ? column('doll-gear', 'Equipment', equipment.markup)
+    ? column('doll-gear', 'Equipment', equipment.markup, true)
     : loadouts.length > 0
-      ? column('doll-gear', `Wiki example: ${loadouts[0].label ?? ''}`, loadoutOf(loadouts[0], 'load0', parts.slotLabel))
+      ? column('doll-gear', `Wiki example: ${loadouts[0].label ?? ''}`, loadoutOf(loadouts[0], 'load0', parts.slotLabel), true)
       : '';
   const below = equipment !== null ? loadouts : loadouts.slice(1);
   const offset = equipment !== null ? 0 : 1;
   const tab = Number.isInteger(panelState.inventoryTab) && panelState.inventoryTab >= 0 && panelState.inventoryTab < inventories.length ? panelState.inventoryTab : 0;
   const legend = legendOf(equipment?.marks ?? [], statusesOf(inventories[tab]), result.mode);
 
+  // The wiki's other examples and the other inventories of its page stand in one row below, side
+  // by side as far as the width allows.
   return html`<div class="doll-layout">${main}${
     inventories.length === 0 ? '' : column('doll-pack', 'Inventory', inventoryOf(inventories, panelState))
   }<div class="doll-col doll-side">${hasSlots ? sideOf(withSlots, panelState, parts, legend) : legend}</div></div>${
-    below.length === 0
+    below.length + extras.length === 0
       ? ''
-      : html`<div class="doll-more">${below.map((loadout, i) =>
-          column('doll-example', `Wiki example: ${loadout.label ?? ''}`, loadoutOf(loadout, `load${i + offset}`, parts.slotLabel)),
-        )}</div>`
-  }${
-    extras.length === 0
-      ? ''
-      : html`<div class="doll-extras"><div class="setup-sub">${inventories.length > 0 ? 'Other inventories on this wiki page' : 'Inventories on this wiki page'}</div><div class="doll-more">${extras.map(
-          (extra, i) => html`<div class="doll-col doll-extra"><div class="setup-label">${parts.extraLabel(extra)}</div>${invPanel(extra, panelState.now, `x${i}`)}</div>`,
-        )}</div></div>`
+      : html`<div class="doll-below">${
+          below.length === 0
+            ? ''
+            : html`<div class="doll-more">${below.map((loadout, i) =>
+                column('doll-example', `Wiki example: ${loadout.label ?? ''}`, loadoutOf(loadout, `load${i + offset}`, parts.slotLabel), true),
+              )}</div>`
+        }${
+          extras.length === 0
+            ? ''
+            : html`<div class="doll-extras"><div class="setup-sub">${inventories.length > 0 ? 'Other inventories on this wiki page' : 'Inventories on this wiki page'}</div><div class="doll-more">${extras.map(
+                (extra, i) => html`<div class="doll-col doll-extra"><div class="setup-label">${parts.extraLabel(extra)}</div>${invPanel(extra, panelState.now, `x${i}`)}</div>`,
+              )}</div></div>`
+        }</div>`
   }`;
 }

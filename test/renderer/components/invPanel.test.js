@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { invPanel, stackText } from '../../../src/renderer/components/invPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
+import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { HOSTILE, HOSTILE_ESCAPED, NOW, count, setupView, setupViewFor } from '../views/samples.js';
 
@@ -64,10 +65,47 @@ describe('invPanel', () => {
       if (cell === null) return;
       const slot = slotsIn(markup)[i];
       const name = escapeHtml(cell.chosen?.wikiName ?? cell.ref?.wikiName ?? cell.clsText ?? cell.raw);
-      expect(slot, String(i)).toContain(`data-tip="tip-inv-${i}"><span class="inv-hit" tabindex="0" role="img" aria-label="${name}" aria-describedby="tip-inv-${i}">`);
+      expect(slot, String(i)).toMatch(new RegExp(`data-tip="tip-inv-${i}"><span class="inv-hit" tabindex="(?:0|-1)" role="img" aria-label="${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" aria-describedby="tip-inv-${i}">`));
       expect(slot, String(i)).toContain(`<div class="tip" id="tip-inv-${i}" role="tooltip" popover="manual">`);
       expect(sentencesIn(slot), String(i)).toEqual([cell.reason, cell.warning].filter(Boolean).map(sentence));
     });
+  });
+
+  it('is one stop of the Tab key: its first item takes it, the arrow keys reach the others', () => {
+    const markup = draw(vorkath());
+    const stops = [...markup.matchAll(/tabindex="(-?\d)"/g)].map((match) => match[1]);
+
+    expect(markup).toMatch(/^<div class="inv-panel" data-rove>/);
+    expect(stops[0]).toBe('0');
+    expect(stops.slice(1).every((stop) => stop === '-1')).toBe(true);
+    // Every item of the grid, the pouch and its runes is one of them.
+    expect(stops).toHaveLength(vorkath().cells.filter(Boolean).length + 1 + vorkath().runePouch.runes.length);
+  });
+
+  it('says on the card of an item what is held of it against what the wiki packs', () => {
+    const inventory = vorkath();
+    const markup = draw(inventory);
+
+    inventory.cells.forEach((cell, i) => {
+      if (cell === null) return;
+      const card = slotsIn(markup)[i];
+      expect(card, String(i)).toContain(`<div class="tip-counts"><span class="tip-count"><span class="tip-count-label">found</span> ${formatNumber(cell.have)}</span><span class="tip-count"><span class="tip-count-label">needed</span> ${formatNumber(cell.need)}</span></div>`);
+    });
+    // A count that is not known is a dash, never 0.
+    inventory.cells[0] = { ...inventory.cells[0], have: null };
+    expect(slotsIn(draw(inventory))[0]).toContain('<span class="tip-count-label">found</span> —</span>');
+    // An inventory that was not annotated counts nothing of its items.
+    for (const slot of slotsIn(draw(setupView('bankUnknown').result.inventories[0]))) expect(slot).not.toContain('tip-count');
+  });
+
+  it('draws an item without a picture by its initials, as the rest of the doll does', () => {
+    const inventory = vorkath();
+    inventory.cells[2] = { ...inventory.cells[2], chosen: null, ref: { wikiName: 'Divine rune pouch', kind: 'item', id: 27281, image: null } };
+    const [, , cell] = slotsIn(draw(inventory));
+
+    expect(cell).toContain('<span class="item-icon item-icon-none" role="img" aria-label="Divine rune pouch">DR</span>');
+    expect(cell).not.toContain('inv-text');
+    expect(cell).toContain('<span class="tip-name">Divine rune pouch</span>');
   });
 
   it('shows the amount of a stack on the item and in full on its card', () => {
@@ -98,16 +136,32 @@ describe('invPanel', () => {
     const end = markup.indexOf('<div class="inv-panel-warnings">');
     const pouch = markup.slice(markup.indexOf('<div class="inv-pouch-row">'), end === -1 ? undefined : end);
 
-    expect(pouch).toContain('<span class="setup-sub inv-pouch-title" tabindex="0" aria-describedby="tip-inv-pouch">Rune pouch</span>');
+    expect(pouch).toContain('<span class="setup-sub inv-pouch-title" tabindex="-1" aria-describedby="tip-inv-pouch">Rune pouch</span>');
     for (const [i, rune] of inventory.runePouch.runes.entries()) {
-      expect(pouch).toContain(`data-tip="tip-inv-rune${i}"><span class="inv-hit" tabindex="0" role="img" aria-label="${rune.ref.wikiName}" aria-describedby="tip-inv-rune${i}">`);
+      expect(pouch).toContain(`data-tip="tip-inv-rune${i}"><span class="inv-hit" tabindex="-1" role="img" aria-label="${rune.ref.wikiName}" aria-describedby="tip-inv-rune${i}">`);
       expect(pouch).toContain(`src="${IMAGES}${rune.ref.image.replaceAll(' ', '_')}"`);
     }
     // The mid bank holds a rune pouch, and none of the three runes.
     expect(inventory.runePouch.pouchFound).toBe('rune');
     expect(count(pouch, '<div class="inv-rune-slot inv-missing"')).toBe(3);
-    expect(pouch).toContain('<span class="tip-count"><span class="tip-count-label">found</span> 0</span><span class="tip-count"><span class="tip-count-label">needed</span> 1</span>');
     expect(sentencesIn(pouch)).toEqual([sentence(inventory.runePouch.reason)]);
+  });
+
+  it('draws the amount of a rune only where the wiki gives one, and never makes one up', () => {
+    const inventory = vorkath();
+    const pouchOf = (markup) => markup.slice(markup.indexOf('<div class="inv-pouch-row">'));
+
+    // Vorkath's page puts the runes in the pouch without an amount.
+    expect(inventory.runePouch.runes.map((rune) => rune.qty)).toEqual([null, null, null]);
+    const without = pouchOf(draw(inventory));
+    expect(without).not.toContain('inv-stack');
+    expect(count(without, '<span class="tip-count"><span class="tip-count-label">found</span> 0</span><span class="tip-count"><span class="tip-count-label">amount</span> not given</span>')).toBe(3);
+
+    inventory.runePouch.runes[0] = { ...inventory.runePouch.runes[0], qty: 2500, need: 2500 };
+    const given = pouchOf(draw(inventory));
+    expect(count(given, '<span class="inv-stack">')).toBe(1);
+    expect(given).toContain('<span class="inv-stack">2500</span>');
+    expect(given).toContain('<span class="tip-count-label">needed</span> 2,500</span>');
   });
 
   it('marks nothing in an inventory that was not annotated', () => {
@@ -135,7 +189,8 @@ describe('invPanel', () => {
     inventory.runePouch.runes[0].ref = { wikiName: HOSTILE, kind: 'item', id: 1, image: HOSTILE };
     const markup = draw(inventory);
 
-    expect(markup).toContain(`<span class="inv-text">${HOSTILE_ESCAPED}</span>`);
+    expect(markup).toContain(`aria-label="${HOSTILE_ESCAPED}"`);
+    expect(markup).toContain(`<span class="tip-name">${HOSTILE_ESCAPED}</span>`);
     expect(markup).not.toContain(HOSTILE);
     for (const [tag] of markup.matchAll(/<img\b[^>]*>/g)) expect(tag).toMatch(/^<img class="item-icon" src="https:\/\/oldschool\.runescape\.wiki\/images\/[^"]*" alt="[^"]*" width="36" height="32" loading="lazy">$/);
   });

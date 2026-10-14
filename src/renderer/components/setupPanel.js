@@ -10,7 +10,8 @@
 // The slots, the inventories and the wiki's examples are drawn in one of two ways. By default
 // as the wiki draws a setup (setupDoll.js): the equipment panel, the inventory grid and the
 // details of a slot that is opened, with the lines above them kept short. With the switch
-// "Details" (state.details) as the full list of slot rows below.
+// "Full list" (state.details) as the full list of slot rows below (listBody). What both show
+// stands outside that choice.
 import '../styles/blocks.css';
 import '../styles/setup.css';
 import { formatDay, formatGp, formatNumber } from '../../shared/format.js';
@@ -54,7 +55,8 @@ const TO_RECOMMENDED = "Show the wiki's recommendation";
 const ON_TASK_SWITCH = 'I am on a Slayer task for this boss';
 const CANT_USE = "I can't use this";
 // The switch between the wiki's way of drawing a setup and the full list of its slot rows.
-const DETAILS_SWITCH = 'Details';
+// "Details" is the button of a slot row, and of a boss without a setup.
+const DETAILS_SWITCH = 'Full list';
 
 // A row shows at most this many of the items that were passed over (amendment 16.3).
 const SKIPPED_SHOWN = 3;
@@ -364,6 +366,16 @@ function dollParts(result, now) {
   };
 }
 
+// The slots, what to carry, the wiki's examples and the inventories, as the full list of slot
+// rows: what the switch "Full list" shows in the place of the doll.
+function listBody(view, state) {
+  const { result } = view;
+  const inventories = listOf(result.inventories);
+  return html`${slotsOf(result, state)}${carryBlock(result)}${listOf(result.loadouts).map(loadoutBlock)}${inventoryBlock(inventories, state)}${
+    extrasBlock(listOf(view.extras), inventories.length > 0, state.now)
+  }`;
+}
+
 // view: a SetupView. state: { now, expanded?: { [slot]: boolean }, inventoryTab?: int,
 // onTask?: boolean, details?: boolean }: the panel's own state, which the hosting view derives
 // from its own. details: true shows the full list of slot rows instead of the doll.
@@ -395,14 +407,6 @@ export function setupPanel(view, state) {
         : html`<div class="note-box">Some wiki data is not downloaded yet: ${missing}. Parts of this setup are shown as the wiki writes them.</div>`
     }
     ${notesOf(view, panelState, line)}
-    ${
-      details
-        ? html`${slotsOf(result, panelState)}
-    ${carryBlock(result)}
-    ${listOf(result.loadouts).map(loadoutBlock)}
-    ${inventoryBlock(listOf(result.inventories), panelState)}
-    ${extrasBlock(listOf(view.extras), listOf(result.inventories).length > 0, now)}`
-        : setupDoll(view, panelState, dollParts(result, now))
-    }
+    ${details ? listBody(view, panelState) : setupDoll(view, panelState, dollParts(result, now))}
   </div>`;
 }

@@ -16,7 +16,10 @@ const PARTIAL = 'Value of known items';
 const render = (view, state = {}) => toString(bank.render(view, { now: NOW, ...state }));
 // The item cards of a piece of markup, each as its own string.
 const cards = (markup) => markup.split('<div class="gear-slot">').slice(1);
-const slotTitles = (markup) => [...markup.matchAll(/<h3 class="slot-title">([^<]*) <span class="slot-count">(\d+)<\/span><\/h3>/g)].map((m) => [m[1], Number(m[2])]);
+// The name of a section stands after the picture of the game's empty slot (components/slotIcon.js).
+const SLOT_ICON = String.raw`<img class="slot-icon" src="https://oldschool\.runescape\.wiki/images/[A-Z][a-z]+_slot\.png" alt="" width="36" height="36" loading="lazy">`;
+const slotTitles = (markup) =>
+  [...markup.matchAll(new RegExp(String.raw`<h3 class="slot-title">(?:${SLOT_ICON})?([^<]*) <span class="slot-count">(\d+)<\/span><\/h3>`, 'g'))].map((m) => [m[1], Number(m[2])]);
 const stat = (markup, label) => {
   const match = markup.match(new RegExp(`<div class="stat-label">${label}</div>\\s*<div class="stat-val">([^<]*)</div>\\s*(?:<div class="stat-sub">([^<]*)</div>)?`));
   return match ? [match[1], match[2]] : null;
@@ -161,6 +164,14 @@ describe('render', () => {
     const view = bankView({ slots: [...slots(), { slot: 'quiver', items: [family({ slot: 'quiver' })] }] });
 
     expect(slotTitles(render(view))).toEqual([['quiver', 1]]);
+    expect(render(view)).toContain('<h3 class="slot-title">quiver <span class="slot-count">');
+  });
+
+  it("puts the picture of the game's empty slot before the name of each section", () => {
+    const view = bankView({ slots: [{ slot: 'weapon', items: [family({ slot: 'weapon' })] }, { slot: 'ring', items: [family({ slot: 'ring' })] }] });
+
+    expect(render(view)).toContain('<h3 class="slot-title"><img class="slot-icon" src="https://oldschool.runescape.wiki/images/Weapon_slot.png" alt="" width="36" height="36" loading="lazy">Weapons <span class="slot-count">1</span></h3>');
+    expect(render(view)).toContain('<img class="slot-icon" src="https://oldschool.runescape.wiki/images/Ring_slot.png" alt=""');
   });
 
   it('shows icon, name and price of an item', () => {

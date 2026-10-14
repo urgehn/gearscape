@@ -26,6 +26,10 @@
   --surface-raised: var(--bg-mid);
   --surface-card: var(--bg-card);
   --surface-sunken: var(--bg-input);
+  /* The ground of an item's picture in a setup: the warm grey-brown of the game's inventory,
+     which the wiki copies. The sprites have black outlines drawn for it; on the dark navy of
+     the app a dark item lost its edge. */
+  --surface-item: #3e3529;
   /* The light from above on a raised surface, and along its upper edge. */
   --sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.032), rgba(255, 255, 255, 0) 46%);
   --edge-light: inset 0 1px 0 rgba(255, 255, 255, 0.045);
@@ -523,8 +527,7 @@ body {
 .setup-slot,
 .setup-item,
 .setup-variant,
-.rec-list,
-.doll-btn {
+.rec-list {
   position: relative;
   border-color: var(--line);
   background: var(--sheen), var(--surface-raised);

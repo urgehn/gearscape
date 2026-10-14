@@ -627,9 +627,9 @@ describe('inventory', () => {
         // The pouch says what the wiki puts in it, and nothing of what was found.
         expect(result.runePouch).toEqual({
           runes: [
-            { ref: itemView('Law rune', LAW_RUNE), need: 1, have: null },
-            { ref: itemView('Dust rune', 4696), need: 1, have: null },
-            { ref: itemView('Chaos rune', 562), need: 1, have: null },
+            { ref: itemView('Law rune', LAW_RUNE), qty: null, need: 1, have: null },
+            { ref: itemView('Dust rune', 4696), qty: null, need: 1, have: null },
+            { ref: itemView('Chaos rune', 562), qty: null, need: 1, have: null },
           ],
           pouchFound: null,
           reason: reason('INV_RUNES', { runes: ['Law rune', 'Dust rune', 'Chaos rune'] }),
@@ -682,10 +682,11 @@ describe('inventory', () => {
 
     expect(runePouch).toEqual({
       runes: [
-        // A stack amount is the need, and a rune without one needs 1.
-        { ref: itemView('Death rune', DEATH_RUNE), need: 1000, have: 600 },
-        { ref: itemView('Blood rune', 565), need: 1, have: 0 },
-        { ref: itemView('Law rune', LAW_RUNE), need: 1, have: 50 },
+        // A stack amount is the need, and a rune without one needs 1. The amount the wiki gives is
+        // kept as it is, null where it gives none: nothing shows an amount the wiki did not give.
+        { ref: itemView('Death rune', DEATH_RUNE), qty: 1000, need: 1000, have: 600 },
+        { ref: itemView('Blood rune', 565), qty: null, need: 1, have: 0 },
+        { ref: itemView('Law rune', LAW_RUNE), qty: null, need: 1, have: 50 },
       ],
       pouchFound: 'rune',
       reason: reason('INV_RUNES', { runes: ['Death rune', 'Blood rune', 'Law rune'] }),
