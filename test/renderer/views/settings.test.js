@@ -627,6 +627,16 @@ describe('the Accounts section', () => {
     expect(open.match(/shown now/g)).toHaveLength(1);
   });
 
+  it('counts an account that is in both lists, for a moment while it is hidden, once and as hidden', () => {
+    const markup = section(withAccounts({ settings: appSettings({ hiddenAccountIds: [IRON], hiddenAccountNames: { [IRON]: 'Iron Tester' } }) }), opened('account-list'));
+
+    expect(markup).toContain('<span>1 of 2 accounts shown in GearScape</span>');
+    expect(checks(markup)).toEqual([
+      ['Iron Tester', IRON, 'false', false],
+      ['Test Main', MAIN, 'true', true],
+    ]);
+  });
+
   it('copes with settings and accounts that are not there, and escapes every name', () => {
     expect(render(FRESH_INSTALL().settings)).not.toContain('settings-accounts');
     expect(render(settingsData({ accounts: null }))).not.toContain('settings-accounts');

@@ -126,12 +126,12 @@ function knownAccounts({ settings, accounts }) {
     if (Object.hasOwn(kept, id) && isId(kept[id])) return kept[id];
     return id.startsWith('rsn:') && id.length > 4 ? id.slice(4) : 'Unnamed account';
   };
+  const hiddenIds = new Set(listOf(settings?.hiddenAccountIds).filter(isId));
+  const hidden = [...hiddenIds].map((id) => ({ id, name: hiddenName(id), hidden: true }));
+  // An account hidden while the view loaded can be in both lists for a moment: it counts as hidden.
   const shown = listOf(accounts)
-    .filter((account) => isRecord(account) && isId(account.id))
+    .filter((account) => isRecord(account) && isId(account.id) && !hiddenIds.has(account.id))
     .map((account) => ({ id: account.id, name: isId(account.rsn) ? account.rsn : account.id, hidden: false }));
-  const hidden = listOf(settings?.hiddenAccountIds)
-    .filter(isId)
-    .map((id) => ({ id, name: hiddenName(id), hidden: true }));
   return [...shown, ...hidden].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || (a.id < b.id ? -1 : 1));
 }
 
