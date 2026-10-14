@@ -588,5 +588,14 @@ img.item-icon.is-missing + .item-initials { display: inline-flex; }
     padding-left: 0;
   }
 
-  .sp-info { display: none; }
+  /* The words of the chip stay in the page, out of sight, so the chip is named by them and not
+     by the letter of its hexagon. */
+  .sp-info {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }

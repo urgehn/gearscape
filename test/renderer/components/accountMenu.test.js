@@ -11,7 +11,7 @@ const draw = (data, extra) => toString(accountMenu(data, extra));
 const data = (overrides = {}) => ({ settings: appSettings(), sync: syncState({ online: [MAIN], reason: 'exporter' }), accounts: KNOWN_ACCOUNTS(), ...overrides });
 // The ways to choose: [what it does, the id it names or null, its words, pressed].
 const choices = (markup) =>
-  [...markup.matchAll(/<button type="button" class="account-choice" data-action="(account-follow|account-use)"(?: data-id="([^"]*)")? aria-pressed="(true|false)"(?: title="[^"]*")?>([^<]*)/g)].map(
+  [...markup.matchAll(/<button type="button" class="account-choice" id="account-[\w-]+" data-action="(account-follow|account-use)"(?: data-id="([^"]*)")? aria-pressed="(true|false)"(?: title="[^"]*")?>([^<]*)/g)].map(
     ([, action, id, pressed, words]) => [action, id ?? null, words, pressed === 'true'],
   );
 
@@ -41,9 +41,29 @@ describe('accountMenu', () => {
 
     expect(markup).toContain('<label class="account-default">When nobody is logged in<select class="input-full input-inline" data-input="default-account">');
     expect(options).toEqual([['', 'None', false], [MAIN, 'Test Main', false], [IRON, 'Iron Tester', true]]);
-    // Without a known account there is nothing to choose.
-    expect(draw(data({ accounts: [] }))).toContain('data-input="default-account" disabled>');
-    expect(choices(draw(data({ accounts: [] })))).toEqual([['account-follow', null, 'Follow RuneLite', true]]);
+  });
+
+  it('says in one line that no account is known yet, with what it is handed, and offers nothing to choose', () => {
+    // A first start: a pressed "Follow RuneLite" and an empty select said nothing.
+    const markup = draw(data({ accounts: [] }), 'the way to add one');
+    expect(markup).toBe(
+      '<div class="account-menu" role="group" aria-label="Account shown"><div class="account-menu-title">Account shown</div>' +
+        '<div class="account-menu-status">No account is known yet. GearScape shows the account logged in to RuneLite, or one you add by name.</div>the way to add one</div>',
+    );
+    expect(choices(markup)).toEqual([]);
+    expect(markup).not.toContain('data-input');
+    expect(draw({ settings: null, sync: null, accounts: null })).toContain('No account is known yet.');
+  });
+
+  it('gives each way to choose an id of its own, by the prefix it is handed, so the focus stays on it', () => {
+    const markup = toString(accountMenu(data(), '', 'menu'));
+    const ids = [...markup.matchAll(/ id="([^"]*)"/g)].map((match) => match[1]);
+
+    expect(ids).toEqual(['menu-follow', 'menu-use-_2d1234567890123456789', 'menu-use-rsn_3airon_20tester']);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(id).toMatch(/^[\w-]+$/);
+    // The Account view's menu starts its ids otherwise.
+    expect(draw(data())).toContain('id="account-follow"');
   });
 
   it('puts what it is handed at its foot, and escapes the names of the accounts', () => {
@@ -54,8 +74,12 @@ describe('accountMenu', () => {
   });
 
   it('copes with what is not there yet', () => {
-    expect(choices(draw({}))).toEqual([['account-follow', null, 'Follow RuneLite', true]]);
-    expect(draw({ settings: null, sync: null, accounts: null })).toContain('<div class="account-menu-status">Following RuneLite</div>');
+    expect(choices(draw({ accounts: KNOWN_ACCOUNTS() }))).toEqual([
+      ['account-follow', null, 'Follow RuneLite', true],
+      ['account-use', MAIN, 'Test Main', false],
+      ['account-use', IRON, 'Iron Tester', false],
+    ]);
+    expect(draw({ settings: null, sync: null, accounts: KNOWN_ACCOUNTS() })).toContain('<div class="account-menu-status">Following RuneLite</div>');
   });
 });
 

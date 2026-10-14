@@ -9,6 +9,7 @@ import './styles/app.css';
 import logoMark from '../../assets/logo-mark.png';
 import logoWordmark from '../../assets/logo-wordmark.png';
 import {
+  CHIP_ID,
   accountChip,
   accountMenuPanel,
   bannerAfter,
@@ -155,9 +156,11 @@ function renderFrame(state) {
   // Written keeping the keyboard focus on the entry that was chosen, as the content area keeps it.
   writeKeepingPlace(writer, page.nav, document, navList(VIEWS, state.view));
   writeKeepingPlace(writer, page.navFoot, document, navFoot(VIEWS, state.view));
-  setHtml(page.chip, accountChip(state.account, state.sync, state.menu !== null));
+  // The chip and the menu it opens keep the keyboard focus on the control that had it, as the
+  // navigation does: a choice in the menu writes it anew.
+  writeKeepingPlace(writer, page.chip, document, accountChip(state.account, state.sync, state.menu !== null));
   // Outside the content area as well.
-  setHtml(page.menu, accountMenuPanel(state.menu));
+  writeKeepingPlace(writer, page.menu, document, accountMenuPanel(state.menu));
   renderTitle();
   page.status.textContent = status.text;
   page.status.title = status.text;
@@ -273,14 +276,25 @@ async function loadMenu() {
   }
 }
 
-// The account chip: opens the account menu, or closes it.
-function toggleMenu() {
+// The account chip: opens the account menu, or closes it. Opened, the menu takes the keyboard
+// focus, on the way of choosing that is in effect: it is a dialog over the view.
+async function toggleMenu() {
   if (store.get().menu !== null) {
     store.set({ menu: null });
-    return undefined;
+    return;
   }
   store.set({ menu: { data: null, failed: false }, sources: false });
-  return loadMenu();
+  await loadMenu();
+  if (store.get().menu === null) return;
+  const target = page.menu.querySelector('[aria-pressed="true"]') ?? page.menu.querySelector('button, select');
+  if (target instanceof HTMLElement) target.focus();
+}
+
+// Closes the account menu. The keyboard focus that was in it, or on the chip, goes back to the chip.
+function closeMenu() {
+  const inside = page.menu.contains(document.activeElement) || page.chip.contains(document.activeElement);
+  store.set({ menu: null });
+  if (inside) document.getElementById(CHIP_ID)?.focus();
 }
 
 // After a choice in the account menu: the menu, the chip and the view on screen show what it changed.
@@ -441,11 +455,12 @@ document.addEventListener('keydown', (event) => {
   roveKey(event);
 });
 
-// Escape closes the Sources panel of the top bar and the account menu.
+// Escape closes the Sources panel of the top bar and the account menu, and the focus goes back to
+// the control that opened what it was in.
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   if (store.get().sources) store.set({ sources: false });
-  if (store.get().menu !== null) store.set({ menu: null });
+  if (store.get().menu !== null) closeMenu();
 });
 // 'scroll' does not bubble either. A card stands by its item; when the page moves under it, it goes.
 document.addEventListener('scroll', tips.scroll, true);

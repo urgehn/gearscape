@@ -183,15 +183,20 @@ export function othersOnline(sync) {
   return new Set(online.filter((id) => id !== sync.activeId)).size;
 }
 
+export const CHIP_ID = 'account-chip-button';
+
 // The chip at the foot of the sidebar. account: { rsn, combatLevel, totalLevel } of the active
 // account, or null. sync: SyncState or null. open: whether the account menu it opens is open. A
-// click opens the menu where the account is chosen (accountMenuPanel); how it is chosen (following
-// RuneLite, or one account always) the menu says.
+// click opens the menu where the account is chosen (accountMenuPanel), a dialog over the view; how
+// it is chosen (following RuneLite, or one account always) the menu says. The chip is named by
+// its words, also where a narrow window shows its hexagon alone: the letter in it is decoration.
+// Its id (CHIP_ID) is how the keyboard focus finds it again when it is written anew, and comes back
+// to it when the menu is closed with Escape (renderer/index.js).
 export function accountChip(account, sync, open = false) {
-  const expanded = html` aria-haspopup="true" aria-expanded="${open ? 'true' : 'false'}" aria-controls="account-menu"`;
+  const expanded = html` id="${CHIP_ID}" aria-haspopup="dialog" aria-expanded="${open ? 'true' : 'false'}" aria-controls="account-menu"`;
   if (!account) {
     return html`<button type="button" class="sidebar-profile" data-action="account-menu"${expanded}>
-      <span class="sp-avatar">?</span>
+      <span class="sp-avatar" aria-hidden="true">?</span>
       <span class="sp-info"><span class="sp-name">No account</span><span class="sp-level">Add one to get started</span></span>
     </button>`;
   }
@@ -206,22 +211,26 @@ export function accountChip(account, sync, open = false) {
   const others = othersOnline(sync);
   const othersTitle = `${others === 1 ? '1 other account is' : `${others} other accounts are`} logged in to RuneLite. The account menu names them.`;
   return html`<button type="button" class="sidebar-profile" data-action="account-menu"${expanded} title="${name ?? 'Unnamed account'}: choose the account shown">
-    <span class="sp-avatar">${initial}</span>
+    <span class="sp-avatar" aria-hidden="true">${initial}</span>
     <span class="sp-info"><span class="sp-name">${name ?? 'Unnamed account'}</span><span class="sp-level">${levels}</span>${
       others > 0 ? html`<span class="sp-others" title="${othersTitle}">+${others} online</span>` : ''
     }</span>
   </button>`;
 }
 
-// The account menu the chip opens, over the view: the menu of components/accountMenu.js with the
-// way to add an account by name, which is the form in the head of the Account view. menu: { data,
-// failed } of the menu as renderer/index.js loads it, or null while it is closed. → markup.
+// The account menu the chip opens, a dialog over the view: the menu of components/accountMenu.js
+// with the way to add an account by name, which is the form in the head of the Account view.
+// menu: { data, failed } of the menu as renderer/index.js loads it, or null while it is closed.
+// The ids of its controls start with 'menu-', so they differ from those of the same menu in the
+// Account view. → markup.
+const MENU_LABEL = 'Account';
 export function accountMenuPanel(menu) {
   if (!isRecord(menu)) return '';
-  const add = html`<button type="button" class="btn btn-sm account-menu-add" data-action="account-add">Add an account by name</button>`;
-  if (menu.failed === true) return html`<div class="account-menu-panel"><div class="account-menu-status">The accounts could not be loaded.</div>${add}</div>`;
-  if (!isRecord(menu.data)) return html`<div class="account-menu-panel" aria-busy="true"></div>`;
-  return html`<div class="account-menu-panel">${accountMenu(menu.data, add)}</div>`;
+  const add = html`<button type="button" class="btn btn-sm account-menu-add" id="menu-add" data-action="account-add">Add an account by name</button>`;
+  const panel = (inside, busy = false) => html`<div class="account-menu-panel" role="dialog" aria-label="${MENU_LABEL}"${busy ? html` aria-busy="true"` : ''}>${inside}</div>`;
+  if (menu.failed === true) return panel(html`<div class="account-menu-status">The accounts could not be loaded.</div>${add}`);
+  if (!isRecord(menu.data)) return panel('', true);
+  return panel(accountMenu(menu.data, add, 'menu'));
 }
 
 // What the content area shows while a view waits for its data: blocks in the place of the

@@ -346,12 +346,14 @@ describe('othersOnline', () => {
 });
 
 describe('accountChip', () => {
-  const MENU = 'data-action="account-menu" aria-haspopup="true" aria-expanded="false" aria-controls="account-menu"';
+  // The chip opens a dialog over the view; its id is how the focus finds it again (CHIP_ID).
+  const MENU = 'data-action="account-menu" id="account-chip-button" aria-haspopup="dialog" aria-expanded="false" aria-controls="account-menu"';
 
   it('shows the name, the combat level and the total level, and opens the account menu', () => {
     const chip = toString(accountChip({ rsn: 'Test Main', combatLevel: 103, totalLevel: 1591 }, syncState({ mode: 'auto' })));
 
-    expect(chip).toContain('<span class="sp-avatar">T</span>');
+    // The letter is decoration: the chip is named by its words, also where they are out of sight.
+    expect(chip).toContain('<span class="sp-avatar" aria-hidden="true">T</span>');
     expect(chip).toContain('<span class="sp-name">Test Main</span>');
     expect(chip).toContain('<span class="sp-level">Combat 103 \u00b7 Total 1,591</span>');
     expect(chip).toContain(`<button type="button" class="sidebar-profile" ${MENU}`);
@@ -399,7 +401,7 @@ describe('accountChip', () => {
   it('opens the account menu while there is no account, too', () => {
     const chip = toString(accountChip(null, syncState()));
 
-    expect(chip).toContain('<span class="sp-avatar">?</span>');
+    expect(chip).toContain('<span class="sp-avatar" aria-hidden="true">?</span>');
     expect(chip).toContain('<span class="sp-name">No account</span>');
     expect(chip).toContain(MENU);
     expect(chip).not.toContain('sp-others');
@@ -409,14 +411,14 @@ describe('accountChip', () => {
     const chip = toString(accountChip({ rsn: '<img src=x onerror=alert(1)>', combatLevel: 3 }, syncState()));
 
     expect(chip).not.toContain('<img');
-    expect(chip).toContain('<span class="sp-avatar">&lt;</span>');
+    expect(chip).toContain('<span class="sp-avatar" aria-hidden="true">&lt;</span>');
     expect(chip).toContain('&lt;img src=x onerror=alert(1)&gt;');
   });
 
   it('copes with an account without a name', () => {
     const chip = toString(accountChip({ rsn: '', combatLevel: null }, syncState()));
 
-    expect(chip).toContain('<span class="sp-avatar">?</span>');
+    expect(chip).toContain('<span class="sp-avatar" aria-hidden="true">?</span>');
     expect(chip).toContain('<span class="sp-name">Unnamed account</span>');
   });
 });
@@ -426,11 +428,14 @@ describe('accountMenuPanel', () => {
 
   it('is nothing while the menu is closed, a panel while it loads, and the menu with the way to add an account', () => {
     expect(toString(accountMenuPanel(null))).toBe('');
-    expect(toString(accountMenuPanel({ data: null, failed: false }))).toBe('<div class="account-menu-panel" aria-busy="true"></div>');
+    expect(toString(accountMenuPanel({ data: null, failed: false }))).toBe('<div class="account-menu-panel" role="dialog" aria-label="Account" aria-busy="true"></div>');
     const open = toString(accountMenuPanel({ data, failed: false }));
-    expect(open).toMatch(/^<div class="account-menu-panel"><div class="account-menu" role="group" aria-label="Account shown">/);
-    expect(open).toContain('<button type="button" class="btn btn-sm account-menu-add" data-action="account-add">Add an account by name</button></div></div>');
+    expect(open).toMatch(/^<div class="account-menu-panel" role="dialog" aria-label="Account"><div class="account-menu" role="group" aria-label="Account shown">/);
+    expect(open).toContain('<button type="button" class="btn btn-sm account-menu-add" id="menu-add" data-action="account-add">Add an account by name</button></div></div>');
     expect(open).toContain('Following RuneLite: <strong>Test Main</strong>');
+    // Its controls have ids of their own, which those of the menu in the Account view are not.
+    expect(open).toContain('id="menu-follow" data-action="account-follow"');
+    expect(open).not.toContain('id="account-');
   });
 
   it('says so when the accounts could not be loaded, and still offers to add one', () => {
