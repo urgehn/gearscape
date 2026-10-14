@@ -555,6 +555,33 @@ describe('slayer setup', () => {
     expect(summariseVariants(bare, call).filter((summary) => summary.avoid).map((summary) => summary.label)).toEqual(['Ranged (Wilderness Slayer)']);
   });
 
+  it("slayer setup: on Krystilia's task an example loadout of the task page written for the Wilderness opens first", () => {
+    // Slayer task/Abyssal demons has three tables written for elsewhere and the example loadout
+    // "Wilderness slayer cave". The fixtures have no such page: here the task page of Cave
+    // Horrors without the general tables, its first example under that label, and a table.
+    const horrors = task('Cave Horrors');
+    const [first, ...others] = horrors.variants.filter((variant) => variant.kind === 'example');
+    const own = ownTable('Cave Horrors', { weapon: ['Abyssal whip'], body: ['Fighter torso'], legs: ['Proselyte cuisse'] }).variants[0];
+    const page = {
+      ...horrors,
+      variants: [{ ...own, label: 'Catacombs melee', tabLabel: 'Catacombs melee' }, { ...first, label: 'Wilderness slayer cave', tabLabel: 'Wilderness slayer cave' }, ...others],
+    };
+    const summaries = (master) => summariseVariants(ofBank('mid'), taskCall(page, page.variants[0], { master }));
+
+    // For Krystilia the example is forced and shown first; for anyone else the table is.
+    const hers = summaries('Krystilia');
+    expect(hers.find((summary) => summary.isDefault)).toMatchObject({ label: 'Wilderness slayer cave', kind: 'example', forced: true });
+    expect(summaries('Duradel').find((summary) => summary.isDefault)).toMatchObject({ label: 'Catacombs melee', kind: 'table' });
+    expect(summaries(null).filter((summary) => summary.forced)).toEqual([]);
+
+    // The setup shown first says why: the task must be done in the Wilderness. No VARIANT_DEFAULT,
+    // which would say that it fits the bank best (D19); an example has no ranks anyway.
+    const shown = setupOf(ofBank('mid'), page, 'Wilderness slayer cave', { master: 'Krystilia' });
+    expect(shown.variantReason).toBeNull();
+    expect(said(shown.notes)).toContain('Krystilia assigned this task, so it must be done in the Wilderness.');
+    expect(shown.loadouts.length).toBeGreaterThan(0);
+  });
+
   it("slayer setup: on Krystilia's task a Wilderness sceptre may fill the weapon slot", () => {
     const ACCURSED_SCEPTRE = 27665;
     const ACCURSED_SCEPTRE_UNCHARGED = 27662;

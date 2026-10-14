@@ -108,7 +108,9 @@ const footing = (summary) => [isPartial(summary), isSpecial(summary), isAvoided(
 // after the others; then those whose weapon is a fill or missing after every table of which a
 // listed weapon was found; then by coverage; then the better weapon row; then wiki order.
 // Example variants have no ranks to choose from and follow in wiki order. So a special-purpose
-// table is the first only where the activity has no whole table that is none.
+// table is the first only where the activity has no whole table that is none. An example the
+// task forces (one written for the Wilderness, on a task that must be done there) stands after
+// the forced tables and before every other table.
 // The weapon stands before the coverage because a setup the wiki wrote around a weapon the
 // player has is better advice than a fuller table worn with a weapon the app had to guess:
 // the gear of a table is chosen for its weapon. Coverage still decides among the tables with a
@@ -117,7 +119,8 @@ const footing = (summary) => [isPartial(summary), isSpecial(summary), isAvoided(
 // setup, not special, not unmet, wiki order.
 // A Slayer task adds three things (amendment 11.6), each a flag of the summary:
 //   forced     the table is the first of all tables, whatever it is and whatever the bank
-//              fills of it: the general Wilderness table on a task that must be done there;
+//              fills of it: the general Wilderness table on a task that must be done there; an
+//              example that is forced comes next;
 //   avoid      the table stands where a special-purpose one stands, behind every whole table
 //              that is neither: the general Wilderness table on any other task;
 //   preferred  the table is moved to the front when it stands on the footing of the table that
@@ -148,5 +151,5 @@ export function orderVariants(summaries) {
       && score(first) - score(summary) <= PREFER_WITHIN + FLOAT_SLACK);
     if (at > 0) tables.unshift(...tables.splice(at, 1));
   }
-  return [...tables, ...examples];
+  return [...tables.filter(isForced), ...examples.filter(isForced), ...tables.filter((summary) => !isForced(summary)), ...examples.filter((summary) => !isForced(summary))];
 }

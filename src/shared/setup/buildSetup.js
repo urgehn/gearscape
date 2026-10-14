@@ -80,7 +80,9 @@ function harmlessClass(ctx, variant, activity) {
 //   The general Wilderness table is written for one kind of task. On a task that must be done
 //   in the Wilderness it is the table to show (forced); on any other it is the last to show
 //   (avoid). A table of the wiki's own that names the Wilderness is written for a fight there
-//   and is never avoided.
+//   and is never avoided. An example loadout of the wiki's own that names it is the setup to
+//   show on a task that must be done there (forced): an example has no coverage that could
+//   prefer it ("Wilderness slayer cave" of Slayer task/Abyssal demons).
 //   A general table of a combat class the monsters cannot be harmed with is avoided as well
 //   (slayer-combat-classes.json: melee on an Aviansies task).
 //   A table is preferred when its label holds a word of the task's location. A table that
@@ -95,7 +97,7 @@ function taskFlags(ctx, variant, call) {
   const placeWords = isText(place) ? place.split(/[^\p{L}]+/u).filter((word) => word.length >= PLACE_WORD_LETTERS) : [];
   const wilderness = call?.wilderness === true;
   return {
-    forced: general && wilderness,
+    forced: wilderness && (general || (variant.kind === 'example' && forWilderness)),
     avoid: (general && !wilderness) || harmlessClass(ctx, variant, call?.activity) !== null,
     preferred: forWilderness ? wilderness || hasWord(WILDERNESS_WORDS, [place]) : hasWord(placeWords, labels),
   };

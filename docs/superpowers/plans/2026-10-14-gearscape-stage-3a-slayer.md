@@ -970,6 +970,10 @@ export const PREFER_WITHIN = 0.1
 //   moved. Nothing is moved when the first table is forced, or is preferred itself. A difference
 //   of exactly a tenth is within (a float makes 0.4 - 0.3 a little more than 0.1).
 // - Examples are not ordered by the flags: they follow every table in wiki order, as before.
+//   Section 11 (finding 2): an example whose tab label or style names "wilderness" is forced with
+//   call.wilderness true (taskFlags), and orderVariants() puts the forced examples after the forced
+//   tables and before every other table: on Krystilia's Abyssal demons task "Wilderness slayer cave"
+//   opens, with no VARIANT_DEFAULT (an example has none).
 
 // src/shared/setup/inventory.js
 export function requiredLines(ctx, call, { required = null } = {}) // → [RequiredLine]
@@ -2728,3 +2732,4 @@ The built stage was reviewed (4 blockers and majors, 10 minors), and the user ru
 
 **Blockers and majors.**
 - **1. Aviansies and Cave krakens opened on the general "Melee" table** (with the mid bank: "Melee", 10 of 11 slots, an Abyssal whip). Fixed: the curated table `slayer-combat-classes.json` names the classes the monsters can be harmed with, each row with a quote of its saved task page (Aviansie: ranged and magic, a halberd or a salamander excepted; Cave Kraken: ranged and magic). A general table of another class is avoided like the Wilderness table off a Wilderness task, and says why with the new sentence `CLASS_CANNOT_HARM`. *Not as proposed:* the finding gave Cave Kraken "magic" alone, but its page says the monsters "take reduced damage from ranged attacks", which is damage; "cannot be harmed with ranged attacks" would be false, so ranged tables are not avoided there (see "What stage 3a leaves open"). With the mid bank both tasks now open on "Ranged".
+- **2. Krystilia's Abyssal demons task opened on "Catacombs magic"** while the page's example loadout "Wilderness slayer cave", which §11.6 called preferred, never moved (examples follow every table). Fixed by way (a) of the finding: on a Wilderness task an example whose label names the Wilderness is forced and opens first (after a forced general table, before every other table), with no `VARIANT_DEFAULT`; `WILDERNESS_TASK` says why. §11.6 and 5.7 say so. Krystilia's other T1 tasks (Dust Devils, Jellies, Nechryael, Skeletons) have no table or example written for the Wilderness on their task pages; nothing on them can point to one (see "What stage 3a leaves open").

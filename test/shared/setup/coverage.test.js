@@ -323,12 +323,28 @@ describe('orderVariants', () => {
     // Before a whole table for everyone also when it is itself a part, special or not met.
     const worst = flagged(empty, 'wilderness', { partial: true, special: true, requires: [{ text: 'x', status: 'unmet' }] });
     expect(ids(orderVariants(worst))[0]).toBe('wilderness');
-    // The examples still follow every table.
+    // An example that is forced follows it, before every other table; one that is not follows every table.
     const example = { id: 'example', kind: 'example', special: false, partial: false, requires: [], coverage: null, filled: null, listed: null, weapon: null, forced: true };
-    expect(ids(orderVariants([example, ...empty]))).toEqual(['wilderness', 'melee', 'hallowfell', 'ranged', 'barrage', 'example']);
+    expect(ids(orderVariants([example, ...empty]))).toEqual(['wilderness', 'example', 'melee', 'hallowfell', 'ranged', 'barrage']);
+    expect(ids(orderVariants([{ ...example, forced: false }, ...empty]))).toEqual(['wilderness', 'melee', 'hallowfell', 'ranged', 'barrage', 'example']);
     // A preferred table does not go before the forced one.
     const both = flagged(empty, 'ranged', { preferred: true });
     expect(ids(orderVariants(both))[0]).toBe('wilderness');
+  });
+
+  it('orderVariants: an example written for the Wilderness opens a Wilderness task whose page has no such table', () => {
+    // Slayer task/Abyssal demons for Krystilia: three tables written for the Catacombs and the
+    // like, and the example loadout "Wilderness slayer cave", which the task forces (amendment 11.6).
+    const catacombs = summary('catacombs', { coverage: 0.44, weapon: { name: 'Ancient staff', wikiRow: 4 } });
+    const melee = summary('melee', { coverage: 0.47 });
+    const cave = { id: 'cave', kind: 'example', special: false, partial: false, requires: [], coverage: null, filled: null, listed: null, weapon: null, forced: true, preferred: true };
+    const other = { ...cave, id: 'other', forced: false, preferred: false };
+
+    expect(ids(orderVariants([catacombs, melee, other, cave]))).toEqual(['cave', 'melee', 'catacombs', 'other']);
+    // Off the Wilderness it is an example like any other, behind every table.
+    expect(ids(orderVariants([catacombs, melee, { ...cave, forced: false }, other]))).toEqual(['melee', 'catacombs', 'cave', 'other']);
+    // Of two forced examples the first on the page leads.
+    expect(ids(orderVariants([catacombs, { ...other, forced: true }, cave]))).toEqual(['other', 'cave', 'catacombs']);
   });
 
   it('orderVariants: a table named after the location leads when it is within a tenth of the best', () => {
