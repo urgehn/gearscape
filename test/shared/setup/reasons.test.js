@@ -50,6 +50,7 @@ const CATALOGUE = [
   'VARIANT_DEGRADED ACCOUNT warn',
   'LOW_QTY ACCOUNT warn',
   'AMMO_TIER_UNVERIFIED RULE warn',
+  'WEAPON_CANNOT_HARM RULE warn',
   // 9.5 Setup-level notes and blockers
   'VARIANT_DEFAULT RULE info',
   'VARIANT_USER ACCOUNT info',
@@ -518,6 +519,7 @@ const SENTENCES = [
   ['TASK_ATTRIBUTE', { attr: 'undead' }, 'Every monster on this task is undead.'],
   ['WILDERNESS_TASK', { master: 'Krystilia' }, 'Krystilia assigned this task, so it must be done in the Wilderness.'],
   ['CLASS_CANNOT_HARM', { cls: 'melee' }, 'The monsters of this task cannot be harmed with melee.'],
+  ['WEAPON_CANNOT_HARM', { item: 'Abyssal whip', against: 'Kurask' }, 'Abyssal whip does not harm Kurask.'],
   [
     'CLASS_CANNOT_HARM',
     { cls: 'melee', except: 'a halberd or a salamander' },
@@ -692,8 +694,8 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    expect(codes).toHaveLength(93);
-    expect(new Set(codes).size).toBe(93);
+    expect(codes).toHaveLength(94);
+    expect(new Set(codes).size).toBe(94);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 

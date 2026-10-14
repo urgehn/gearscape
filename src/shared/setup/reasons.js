@@ -218,6 +218,9 @@ const CATALOGUE = {
   VARIANT_DEGRADED: ['ACCOUNT', 'warn', 'item version', '', 'Your {item} is degraded ({version}).'],
   LOW_QTY: ['ACCOUNT', 'warn', 'item qty', '', 'Only {qty} {item} found in your synced bank.'],
   AMMO_TIER_UNVERIFIED: ['RULE', 'warn', 'ammo weapon', '', 'GearScape has not checked that {weapon} can fire {ammo}.'],
+  // A weapon worn as on any table where a weapon row of the task counts and nothing of it was
+  // found (the row's MISSING_REQUIRED is among the blockers): it does not harm the monsters.
+  WEAPON_CANNOT_HARM: ['RULE', 'warn', 'item against', '', '{item} does not harm {against}.'],
 
   // 9.5 Setup-level notes and blockers
   // weapon: the weapon of the table, given where the table opens because a weapon of its own

@@ -492,7 +492,7 @@ export async function fetch3a({ root, yes, fetchImpl = fetch, log = console.log 
 
 ### 5.3 Reasons
 
-The sentences below are new or changed (Q2). Everything else is 2a 5.3. The catalogue has 90 codes after task 8 and 92 after task 9; 93 after the fixes of section 11 (`CLASS_CANNOT_HARM`).
+The sentences below are new or changed (Q2). Everything else is 2a 5.3. The catalogue has 90 codes after task 8 and 92 after task 9; 94 after the fixes of section 11 (`CLASS_CANNOT_HARM`, `WEAPON_CANNOT_HARM`).
 
 | Code | Required | Optional | Provenance, severity | Sentence |
 | --- | --- | --- | --- | --- |
@@ -503,6 +503,7 @@ The sentences below are new or changed (Q2). Everything else is 2a 5.3. The cata
 | `INV_CLASS_FOUND` (new) | chosen, clsText, have | | ACCOUNT, info | "{chosen} is the best {clsText} found in your synced bank ({have})." `clsText` is the class's noun, `have` a count shown with `formatNumber`. |
 | `INV_CLASS_NONE` (new) | clsText | | ACCOUNT, warn | "No {clsText} was found in your synced bank." `clsText` is the class's noun. |
 | `SLAYER_TASK_CHANGED` | task | amount | ACCOUNT, info | With an amount as before: "New Slayer task: {amount} {task}." Without: "New Slayer task: {task}." |
+| `WEAPON_CANNOT_HARM` (new, section 11) | item, against | | RULE, warn | "{item} does not harm {against}." A warning of the weapon slot (m1). |
 | `CLASS_CANNOT_HARM` (new, section 11) | cls | except | WIKI, warn | `melee`: "The monsters of this task cannot be harmed with melee." `ranged`: "… with ranged attacks." `magic`: "… with magic." With `except`: ", except with {except}" before the full stop. |
 
 Read as they will stand on screen:
@@ -949,6 +950,9 @@ export function selectSlots(ctx, call, { explain = true, required = null } = {})
 //   (Kurask's "Range" table lists Broad bolts: wikiRow 2). A bow or crossbow that is a fill under a
 //   weapon row is one no list names (rule 9a); one a list names and passed over is worn with REQUIRED.
 // - Selection.weaponFill is false for a REQUIRED weapon; Selection.usedSets holds the set a row locks.
+// - Section 11 (m1): where required.weapon is not conditional and has its `missing`, the weapon slot
+//   (with explain) ends its warnings with WEAPON_CANNOT_HARM { item: the pick's name, against }. The
+//   pick and its reason are those of any table.
 // - A set whose weapon piece takes both hands is not worn next to a locked shield (the trial is not valid).
 // A skipped entry of the weapon slot may now be a held weapon that is on no list of the table:
 // { ref: RefView of the item, reason: SKIP_RULE } (D12). As built (task 3): only under a weapon that is
@@ -2758,3 +2762,4 @@ The built stage was reviewed (4 blockers and majors, 10 minors), and the user ru
 - **m6. A Revenants task linked "Revenant dragon".** Fixed: the wiki link falls back to the special page that is the wiki's own table for the task ("Revenants/Strategies"), then to the one monster page of a category that has one, and else is no link. Over the saved data no category lost its link.
 - **m9. The Dashboard showed a task without a tier and gave no reason.** Fixed: for a task read while the monster data was missing, the Dashboard shows the Slayer view's notice (`slayerNotice()`, now exported) above the card, in the same words.
 - **m10. The default list's class column read "food", "prayer restore", "melee boost" next to "Ranged boost".** Fixed in `setupPanel.js`: the column is a label and starts with a capital ("Food", "Prayer restore", "Melee boost"); the sentences keep the class's noun as `INV_CLASS_FOUND` takes it. That the line names the found item twice (label and sentence) is left as it is.
+- **m1. Under a weapon row with nothing found the weapon read as a good choice** ("Abyssal whip … Chosen because the wiki places it above …" on a Kurask task). Fixed by the second way the finding names: the weapon is picked as on any table and carries the new warning `WEAPON_CANNOT_HARM` ("Abyssal whip does not harm Kurask."); the row stays the blocker. An empty slot was not chosen: it would change the coverage and the default table of every Turoth and Kurask task for a weapon the player may still want to see.

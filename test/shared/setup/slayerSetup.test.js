@@ -332,11 +332,24 @@ describe('slayer setup', () => {
     // The sword takes one hand: the shield of the wiki's list is worn with it.
     expect(sword.slots.shield.pick).toMatchObject({ ownedId: DRAGON_DEFENDER, wikiRow: 2 });
 
-    // The mid bank has none: the blocker, and the slots as on any task.
+    // The mid bank has none: the blocker, and the slots as on any task. The weapon worn there
+    // says that it does not harm the monsters; its reason alone would read as a good choice.
     const none = setupOf(ofBank('mid'), turoth, 'Melee');
     expect(said(none.blockers)).toEqual(['Needed against Turoth: one of Leaf-bladed battleaxe, Leaf-bladed sword, Leaf-bladed spear. None was found in your synced bank.']);
     expect(none.slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 3 });
-    expect(none.slots.weapon).toEqual(setupOf(ofBank('mid'), task('Rockslugs'), 'Melee').slots.weapon);
+    const elsewhere = setupOf(ofBank('mid'), task('Rockslugs'), 'Melee').slots.weapon;
+    expect(none.slots.weapon).toEqual({ ...elsewhere, warnings: [...elsewhere.warnings, reason('WEAPON_CANNOT_HARM', { item: 'Abyssal whip', against: 'Turoth' })] });
+    expect(said(none.slots.weapon.warnings)).toEqual(['Abyssal whip does not harm Turoth.']);
+    expect(none.slots.weapon.warnings.at(-1).severity).toBe('warn');
+    // A weapon of the row says nothing of the kind.
+    expect(codes(sword.slots.weapon.warnings)).not.toContain('WEAPON_CANNOT_HARM');
+    // Nor does any slot where the row waits for its monster, or on a task without a weapon row.
+    expect(codes(elsewhere.warnings)).not.toContain('WEAPON_CANNOT_HARM');
+    // The magic table of the same bank: its staff is no Magic Dart staff either.
+    const magic = setupOf(ofBank('mid'), turoth, 'Magic (Barrage)');
+    if (magic.slots.weapon.pick !== null) expect(codes(magic.slots.weapon.warnings)).toContain('WEAPON_CANNOT_HARM');
+    // In Recommended nothing is worn, and nothing is said of a weapon.
+    expect(JSON.stringify(setupOf(ofBank('mid'), turoth, 'Melee', { mode: 'recommended' }))).not.toContain('WEAPON_CANNOT_HARM');
   });
 
   it('slayer setup: a Turoth task with the general ranged table wears a weapon it has broad ammunition for', () => {
@@ -366,8 +379,10 @@ describe('slayer setup', () => {
     const noAmmo = setupOf(holding(without('mid', BROAD_BOLTS)), turoth, 'Ranged');
     expect(said(noAmmo.blockers)).toEqual(['Needed against Turoth: one of Amethyst broad bolts, Broad bolts, Broad arrows. None was found in your synced bank.']);
     const anyTask = setupOf(holding(without('mid', BROAD_BOLTS)), task('Rockslugs'), 'Ranged');
-    for (const slot of WORN_SLOTS) expect(noAmmo.slots[slot], slot).toEqual(anyTask.slots[slot]);
+    for (const slot of WORN_SLOTS.filter((each) => each !== 'weapon')) expect(noAmmo.slots[slot], slot).toEqual(anyTask.slots[slot]);
     expect(noAmmo.slots.weapon.pick.ownedId).toBe(TOXIC_BLOWPIPE);
+    // The weapon is the same, and says that it does not harm the monsters.
+    expect(noAmmo.slots.weapon).toEqual({ ...anyTask.slots.weapon, warnings: [...anyTask.slots.weapon.warnings, reason('WEAPON_CANNOT_HARM', { item: 'Toxic blowpipe', against: 'Turoth' })] });
 
     // Broad arrows and a crossbow alone: the ammunition is there, and nothing fires it.
     const noBow = setupOf(holding([RUNE_CROSSBOW, { id: BROAD_ARROWS, qty: 2000 }]), turoth, 'Ranged');

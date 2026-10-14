@@ -250,6 +250,8 @@ function createWalk(ctx, call, required) {
   // counts for the fight and something of it was found. With nothing found the slots are picked
   // as on any table, and the row is a blocker of the setup.
   const weaponRule = required.weapon && !required.weapon.conditional && required.weapon.found.length > 0 ? required.weapon : null;
+  // The weapon row that counts and is missing: whatever the walk wears does not harm the monsters.
+  const harmlessWeapon = required.weapon && !required.weapon.conditional && required.weapon.missing !== null ? required.weapon : null;
   const ammoKindOfId = (id) => {
     const row = index.equipmentFor(id);
     return row === null ? null : ammoKindOf(row);
@@ -872,6 +874,11 @@ function createWalk(ctx, call, required) {
       ? { slot: worn.slot, found: worn.found, row: index.equipmentFor(worn.found.ownedId), wikiRow: worn.entry?.row ?? null, fill: false, mismatch: null }
       : pickWeapon(state, explain);
     const slots = { weapon: weapon.slot };
+    // A weapon row that counts and of which nothing was found: the weapon is picked as on any
+    // table, and its slot says that it does not harm the monsters (the row is a blocker).
+    if (explain && harmlessWeapon !== null && weapon.slot.pick !== null) {
+      slots.weapon = { ...weapon.slot, warnings: [...weapon.slot.warnings, reason('WEAPON_CANNOT_HARM', { item: weapon.slot.pick.name, against: harmlessWeapon.against })] };
+    }
     state.weapon = weapon.found ? { id: weapon.found.ownedId, row: weapon.row } : null;
     const twoHanded = weapon.row?.isTwoHanded === true;
     // The weapon of a set that takes both hands cannot be worn next to a locked shield.
