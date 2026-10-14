@@ -2,7 +2,7 @@
 // (amendment 11.7, 11.8; plan task 13 rule 1).
 import { describe, expect, it } from 'vitest';
 import { useBossIcons } from '../../../src/renderer/components/bossIcon.js';
-import { TIER_LABELS, taskCard } from '../../../src/renderer/components/taskCard.js';
+import { OWN_TABLE_LABEL, TIER_LABELS, taskCard } from '../../../src/renderer/components/taskCard.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
@@ -92,6 +92,19 @@ describe('taskCard', () => {
       boss: 'Boss task',
     });
     expect(Object.isFrozen(TIER_LABELS)).toBe(true);
+  });
+
+  it("taskCard: a task that opens on the wiki's own table for it says so in place of the general setup", () => {
+    // As slayer() sends an Aviansies task (the ruling on Q3 of the stage 3a plan): T2, opening on
+    // the Aviansie table, which is one of its choices.
+    const aviansies = blueDragons((view) => Object.assign(view.task, { opens: 'monster:aviansie', shown: 'monster:aviansie' }));
+    expect(tierOf(draw(aviansies))).toBe(OWN_TABLE_LABEL);
+    expect(OWN_TABLE_LABEL).toBe('Wiki setup for this task; other setups can be chosen');
+    // The general setup chosen by the user changes the tier of the task no more than a boss does.
+    const general = blueDragons((view) => Object.assign(view.task, { opens: 'monster:aviansie', shown: view.task.activityId }));
+    expect(tierOf(draw(general))).toBe(OWN_TABLE_LABEL);
+    // A task that opens on its own activity keeps the words of its tier.
+    expect(tierOf(draw(blueDragons((view) => Object.assign(view.task, { shown: 'boss:vorkath' }))))).toBe(TIER_LABELS.T2);
   });
 
   it("taskCard: a boss task shows RuneLite's icon of its boss in front of the name", () => {

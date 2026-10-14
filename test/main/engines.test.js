@@ -665,11 +665,12 @@ function datasetValues() {
   return fixtureValues;
 }
 
-// The real registry over those values. A dataset named in `without` cannot be downloaded and
-// has no copy, as on a first start without a connection.
-function registry(without) {
+// The real registry over those values, or over `values` where a test gives others. A dataset
+// named in `without` cannot be downloaded and has no copy, as on a first start without a
+// connection.
+function registry(without, values = datasetValues()) {
   const clock = { now: DATA_AT };
-  const held = Object.fromEntries(Object.entries(datasetValues()).filter(([name]) => !without.includes(name)));
+  const held = Object.fromEntries(Object.entries(values).filter(([name]) => !without.includes(name)));
   const defs = Object.fromEntries(ALL_DATASETS.map((name) => [name, {
     ttlMs: DAY_MS,
     load: async () => {
@@ -730,8 +731,8 @@ function resynced(account, names, later = 20_000) {
 
 // Engines over the fixture datasets, for one account in a store. `without`: datasets that have
 // no copy. `store`: another store than the stand-in, already holding the account.
-function world({ account = holding('mid'), without = [], mode = 'bank', tables = fx.tables(), store = fakeStore(account) } = {}) {
-  const { datasets, renew } = registry(without);
+function world({ account = holding('mid'), without = [], mode = 'bank', tables = fx.tables(), store = fakeStore(account), values = datasetValues() } = {}) {
+  const { datasets, renew } = registry(without, values);
   const settings = { mode, get: () => ({ ...DEFAULT_SETTINGS, setupMode: settings.mode }) };
   const yieldImpl = vi.fn(() => Promise.resolve());
   const engines = createEngines({ datasets, store, settings, tables, yieldImpl });
@@ -1923,7 +1924,7 @@ describe('engines: the Slayer task', () => {
 
   const SLAYER_VIEW_FIELDS = ['accountId', 'state', 'source', 'at', 'points', 'streak', 'unlocks', 'task', 'missing'];
   const TASK_FIELDS = [
-    'name', 'amount', 'initialAmount', 'master', 'location', 'tier', 'category', 'wikiPage', 'activityId', 'choices', 'shown', 'monsters', 'canLag',
+    'name', 'amount', 'initialAmount', 'master', 'location', 'tier', 'category', 'wikiPage', 'activityId', 'choices', 'opens', 'shown', 'monsters', 'canLag',
   ];
   const GENERIC_CHOICE = { id: 'generic', activityId: BLUE_DRAGONS, label: "Wiki's general Slayer setup", kind: 'task' };
   const VORKATH_CHOICE = { id: VORKATH, activityId: VORKATH, label: 'Vorkath (boss): wiki setup', kind: 'boss' };
@@ -2099,6 +2100,7 @@ describe('engines: the Slayer task', () => {
       wikiPage: null,
       activityId: null,
       choices: [],
+      opens: null,
       shown: null,
       monsters: [],
       canLag: false,
@@ -2131,6 +2133,7 @@ describe('engines: the Slayer task', () => {
       activityId: TROLLS,
       // Nothing to choose: the wiki has no boss and no special monster for the task.
       choices: [],
+      opens: TROLLS,
       shown: TROLLS,
       canLag: false,
     });
@@ -2202,6 +2205,58 @@ describe('engines: the Slayer task', () => {
     expect((await engines.slayer(id)).task.shown).toBe(BLUE_DRAGONS);
     // The account object the store handed out before is left as it was.
     expect(account.manual.slayerVariant).toEqual({});
+  });
+
+  it("engines: an Aviansies task with a melee-heavy bank opens on the Aviansie table, the wiki's own table for the task", async () => {
+    // The ruling on question Q3 of the stage 3a plan. The fixtures hold no Aviansie: two monster
+    // pages of the category stand in for the wiki's, and the tables of the Basilisk Knight's page
+    // for those of "Aviansie/Strategies", the page of the monster named like the category.
+    const AVIANSIE = 'monster:aviansie';
+    const GENERAL = 'slayer:aviansie';
+    const base = datasetValues();
+    const [model] = fx.monsterRows().filter((row) => row.categories.includes('Banshees'));
+    const row = (page) => ({ ...model, page, sub: page, name: page, categories: ['Aviansie'] });
+    const values = {
+      ...base,
+      monsters: { ...base.monsters, rows: [...base.monsters.rows, row('Aviansie'), row('Flight Kilisa')], categories: [...base.monsters.categories, 'Aviansie'] },
+      'gear-tables': {
+        pages: { ...base['gear-tables'].pages, 'Aviansie/Strategies': { ...fx.slayerPageEntry('Basilisk Knight/Strategies'), title: 'Aviansie/Strategies' } },
+        order: [...base['gear-tables'].order, 'Aviansie/Strategies'],
+      },
+    };
+    // The melee of the mid bank, with food and potions: no bow, no crossbow, no staff.
+    const MELEE = 26;
+    const melee = fixture('setup/banks.json').mid.items.slice(0, MELEE).concat(fixture('setup/banks.json').mid.items.filter((item) => ['Shark', 'Prayer potion(4)', 'Super combat potion(4)'].includes(item.name)));
+    expect(melee.map((item) => item.name)).not.toContain('Toxic blowpipe#Charged');
+    const account = holding('mid', { bank: melee.map(({ id, qty }) => ({ id, qty })), slayer: slayerTask('Aviansies') });
+    const { engines, store, id } = world({ account, values });
+
+    const view = await engines.slayer(id);
+    expect(view.task).toMatchObject({ name: 'Aviansies', tier: 'T2', category: 'Aviansie', activityId: GENERAL, opens: AVIANSIE, shown: AVIANSIE });
+    expect(view.task.choices).toEqual([
+      { id: 'generic', activityId: GENERAL, label: "Wiki's general Slayer setup", kind: 'task' },
+      { id: AVIANSIE, activityId: AVIANSIE, label: 'Aviansie: wiki setup', kind: 'monster' },
+    ]);
+    // The table that opens is the wiki's own, on the account's task, and nothing above it says
+    // that the wiki has no gear table for the task.
+    const own = await engines.setup(id, ask(view.task.shown));
+    expect(own.activity).toMatchObject({ id: AVIANSIE, kind: 'monster', title: 'Aviansie' });
+    expect(own.result.context).toMatchObject({ onTask: true });
+    expect(codesOf(own.result.notes)).not.toContain('VARIANT_GENERIC');
+    // The general tables are one click away, and say it no more than the own table does.
+    const general = await engines.setup(id, ask(GENERAL));
+    expect(general.variants.filter((variant) => variant.source === 'wikiGeneric')).toHaveLength(5);
+    expect(codesOf(general.result.notes)).not.toContain('VARIANT_GENERIC');
+    // Chosen by the user, the general setup is what the task shows from then on.
+    expect(await engines.chooseSlayerSetup(id, 'generic')).toBe(true);
+    expect(store.get(id).manual.slayerVariant).toEqual({ aviansie: 'generic' });
+    expect((await engines.slayer(id)).task).toMatchObject({ opens: AVIANSIE, shown: GENERAL });
+
+    // A boss, and a special monster of several, are never chosen for the user.
+    const blue = world({ account: onTask('Blue dragons') });
+    expect((await blue.engines.slayer(blue.id)).task).toMatchObject({ opens: BLUE_DRAGONS, shown: BLUE_DRAGONS });
+    const basilisks = world({ account: onTask('Basilisks') });
+    expect((await basilisks.engines.slayer(basilisks.id)).task).toMatchObject({ opens: 'slayer:basilisks', shown: 'slayer:basilisks' });
   });
 
   it('engines: a choice is stored next to those of other tasks, under the category an alias leads to', async () => {
@@ -2284,6 +2339,7 @@ describe('engines: the Slayer task', () => {
       wikiPage: 'Zulrah',
       activityId: ZULRAH,
       choices: [],
+      opens: ZULRAH,
       shown: ZULRAH,
       monsters: [],
       canLag: false,
@@ -2321,7 +2377,7 @@ describe('engines: the Slayer task', () => {
     expect(view).toMatchObject({ state: 'task', missing: [] });
     // The name as the account holds it, tidied and nothing else.
     expect(view.task).toMatchObject({
-      name: 'Frost wyrms', amount: 100, tier: 'T4', category: null, wikiPage: null, activityId: UNKNOWN_TASK, choices: [], shown: UNKNOWN_TASK, monsters: [],
+      name: 'Frost wyrms', amount: 100, tier: 'T4', category: null, wikiPage: null, activityId: UNKNOWN_TASK, choices: [], opens: UNKNOWN_TASK, shown: UNKNOWN_TASK, monsters: [],
     });
     expect(warned.mock.calls).toEqual([['Slayer task without data:', 'Frost wyrms']]);
     // Another name is another line; a name the data knows is none.
@@ -2387,7 +2443,7 @@ describe('engines: the Slayer task', () => {
     // The three kings share one strategy page: one setup, of the first of them in the table. The
     // task is called what it is, and the wiki link opens the page the three share, not Prime's.
     expect(kingsView.task).toMatchObject({
-      name: 'Dagannoth Kings', tier: 'boss', category: null, wikiPage: 'Dagannoth Kings/Strategies', activityId: 'boss:dagannoth-prime', choices: [], shown: 'boss:dagannoth-prime',
+      name: 'Dagannoth Kings', tier: 'boss', category: null, wikiPage: 'Dagannoth Kings/Strategies', activityId: 'boss:dagannoth-prime', choices: [], opens: 'boss:dagannoth-prime', shown: 'boss:dagannoth-prime',
     });
     const prime = await kings.engines.setup(kings.id, ask('boss:dagannoth-prime'));
     expect(prime.activity.pages.map((page) => page.title)).toEqual(['Dagannoth Kings/Strategies']);
@@ -2630,6 +2686,7 @@ describe('engines: the Slayer task', () => {
       wikiPage: null,
       activityId: null,
       choices: [],
+      opens: null,
       shown: null,
       monsters: [],
       canLag: false,

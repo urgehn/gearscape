@@ -6,7 +6,9 @@
 // The tier is worked out from the data, never from a list. T1: the task's own page has a gear
 // table, and its tables are the setups. T2: it has none, and the wiki has the strategy page of
 // a boss or a monster of the category; the setups are the wiki's general Slayer tables, and
-// each such page is a choice the user makes, never one that is made for them. T3: neither.
+// each such page is a choice the user makes, never one that is made for them. The one
+// exception is a page that is the wiki's own table for the task itself (`ownTable`): the task
+// opens on it, with the general tables one click away. T3: neither.
 // T4 is a task name that is no category at all: unknown().
 //
 // Every dataset may be missing. What a missing dataset would have said is left empty (no task
@@ -140,6 +142,10 @@ function monsterPagesOf(rows) {
 //   specials: [{ activityId, kind: 'boss'|'monster', label, page, own }],
 //   ownTable: boolean,          one of the specials is the wiki's own table for the task, and the
 //                               task has no table on its own page
+//   opens: string,              the id of the activity a task of the category opens on while the
+//                               user has chosen none: that special's where ownTable, else the
+//                               entry's own (slayerActivityId(category); UNKNOWN_ACTIVITY for T4).
+//                               Never a boss's, and never that of a special monster of several
 //   monsters: [MonsterRow],     the rows of the category themselves, in the order of the data,
 //                               without the versions no task is done on (isTaskMonster)
 //   monsterPages: [{ page, combatLevels: [low, high]|null, slayerLevel: int|null, attributes: [string]|null }],
@@ -223,9 +229,12 @@ export function createSlayerCatalogue(input) {
   // pages of the category's monster pages that are no boss's, in the order of the gear tables;
   // and the strategy page named after the category, where neither found it. A page without a
   // setup is no choice.
-  // own: the page is the wiki's own table for the task itself: the page named after the
-  // category, and the page of a monster page that is the only one of the category. One monster
-  // page of several is one monster of the task, also where it is named like the category.
+  // own: the page is the wiki's own table for the task itself, written for the task's own
+  // monster and not for a boss or a special variant of it: the page named after the category,
+  // the page of a monster page that is the only one of the category, and the page of a monster
+  // page named like the category, with or without its final "s" (the Aviansie's, beside the
+  // other Aviansie pages of the category). Any other monster page of several is one special
+  // monster of the task (the Basilisk Knight of the Basilisks).
   function specialsOf(key, monsterPageNames) {
     const ofCategory = bossList.filter((boss) => isObject(boss.activity) && isText(boss.activity.id) && carries(boss.categories, key));
     const found = [...Map.groupBy(ofCategory, (boss) => (isText(boss.strategyPage) ? boss.strategyPage : boss)).values()].map((group) => ({
@@ -238,8 +247,9 @@ export function createSlayerCatalogue(input) {
 
     const monster = (title, own) => ({ activityId: monsterActivityId(title), kind: 'monster', label: `${subjectOf(title)}: wiki setup`, page: title, own });
     const onlyPage = monsterPageNames.length === 1 ? monsterPageNames[0] : null;
+    const likeCategory = (page) => [key, key.replace(/s$/, '')].includes(page.toLowerCase());
     const ofMonsters = strategyTitles.filter((title) => monsterPageNames.includes(subjectOf(title)) && hasSetup(pageOf(title)));
-    found.push(...ofMonsters.map((title) => monster(title, subjectOf(title) === onlyPage)));
+    found.push(...ofMonsters.map((title) => monster(title, subjectOf(title) === onlyPage || likeCategory(subjectOf(title)))));
 
     const ofName = strategyTitles.find((title) => subjectOf(title).toLowerCase() === key && !monsterPageNames.includes(subjectOf(title)));
     if (ofName !== undefined && hasSetup(pageOf(ofName))) found.push(monster(ofName, true));
@@ -286,6 +296,10 @@ export function createSlayerCatalogue(input) {
     const singular = key.replace(/s$/, '');
     const likeCategory = taskPageNames.find((page) => [key, singular].includes(page.toLowerCase()));
     const ownSpecial = specials.find((special) => special.own && isText(special.page))?.page;
+    // Where the wiki's own table for the task is a choice, the task opens on it (the project's
+    // ruling on question Q3 of the stage 3a plan). A boss and a special monster of several are
+    // never chosen for the user: the task opens on its own activity.
+    const opens = ownTable ? specials.find((special) => special.own).activityId : slayerActivityId(category);
     return {
       category,
       taskKey: key,
@@ -295,6 +309,7 @@ export function createSlayerCatalogue(input) {
       activity,
       specials,
       ownTable,
+      opens,
       monsters: onTask,
       monsterPages: monsterPagesOf(onTask),
       attribute: sharedAttribute(onTask),
@@ -325,6 +340,7 @@ export function createSlayerCatalogue(input) {
       activity,
       specials: [],
       ownTable: false,
+      opens: UNKNOWN_ACTIVITY,
       monsters: [],
       monsterPages: [],
       attribute: null,

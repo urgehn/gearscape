@@ -579,7 +579,7 @@ const slayerBase = (overrides = {}) => ({
 // A task of a SlayerView that has no tier: nothing is known of what it is a task for.
 const tierless = (overrides = {}) => ({
   name: 'Boss', amount: 25, initialAmount: 25, master: 'Duradel', location: null,
-  tier: null, category: null, wikiPage: null, activityId: null, choices: [], shown: null, monsters: [], canLag: false,
+  tier: null, category: null, wikiPage: null, activityId: null, choices: [], opens: null, shown: null, monsters: [], canLag: false,
   ...overrides,
 });
 
@@ -598,7 +598,8 @@ function choicesOf(entry, activityId) {
 // in engines.js does it.
 //   name      the task as the account holds it; the category where it is left out
 //   source    'exporter' | 'runelite'. RuneLite's settings know no master, location or unlocks.
-//   shown     the activity the account chose among the task's choices; null for the task's own
+//   shown     the activity the account chose among the task's choices; null for the one the task
+//             opens on
 export function slayerViewFor(category, { name = null, source = 'exporter', amount = 87, initialAmount = 140, master = 'Konar quo Maten', location = null, shown = null } = {}) {
   const entry = fx.slayerEntry(category);
   const activityId = `slayer:${entry.category.toLowerCase()}`;
@@ -617,7 +618,8 @@ export function slayerViewFor(category, { name = null, source = 'exporter', amou
       wikiPage: entry.wikiPage,
       activityId,
       choices: choicesOf(entry, activityId),
-      shown: shown ?? activityId,
+      opens: entry.opens,
+      shown: shown ?? entry.opens,
       monsters: structuredClone(entry.monsterPages),
       canLag: !exporter,
     },
@@ -697,7 +699,7 @@ const SLAYER_SAMPLES = {
   caveHorrors: () => slayerData(slayerViewFor('Cave Horrors'), slayerSetupViewFor('Cave Horrors')),
   // T4: a name GearScape has no data for.
   unknown: () => slayerData(
-    slayerBase({ task: tierless({ name: 'Moon gnomes', amount: 40, initialAmount: 60, master: 'Konar quo Maten', tier: 'T4', activityId: 'slayer:unknown', shown: 'slayer:unknown' }) }),
+    slayerBase({ task: tierless({ name: 'Moon gnomes', amount: 40, initialAmount: 60, master: 'Konar quo Maten', tier: 'T4', activityId: 'slayer:unknown', opens: 'slayer:unknown', shown: 'slayer:unknown' }) }),
     slayerSetupViewFor(null, { unknownName: 'Moon gnomes' }),
   ),
   // A task read while the monster data has not arrived: it has no tier and no setup (D35).
@@ -707,7 +709,7 @@ const SLAYER_SAMPLES = {
   // A boss task opens the boss. Zulrah's tables list a task-only item, so the Bosses view would
   // draw its on-task switch.
   bossTask: () => slayerData(
-    slayerBase({ task: tierless({ name: 'Zulrah', amount: 30, initialAmount: 30, tier: 'boss', wikiPage: fx.entry('zulrah').wikiPage, activityId: 'boss:zulrah', shown: 'boss:zulrah' }) }),
+    slayerBase({ task: tierless({ name: 'Zulrah', amount: 30, initialAmount: 30, tier: 'boss', wikiPage: fx.entry('zulrah').wikiPage, activityId: 'boss:zulrah', opens: 'boss:zulrah', shown: 'boss:zulrah' }) }),
     setupViewFor('zulrah'),
   ),
   setupFailed: () => slayerData(slayerViewFor('Blue Dragons', { name: 'Blue dragons' }), null, true),

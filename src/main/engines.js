@@ -231,7 +231,7 @@ function weaponListsOf(gearTables) {
 
 const bossActivityId = (key) => `${BOSS_PREFIX}${key}`;
 // What is known of a task that has no tier. A new object on every call: its lists go into a view.
-const noTaskFacts = () => ({ tier: null, category: null, wikiPage: null, activityId: null, choices: [], monsters: [], key: null, shownAs: null });
+const noTaskFacts = () => ({ tier: null, category: null, wikiPage: null, activityId: null, choices: [], opens: null, monsters: [], key: null, shownAs: null });
 
 // A boss task (amendment 11.4): the boss of the boss table that opens, and one choice per
 // strategy page where the rows that carry the task's name open several. Bosses that share a
@@ -255,6 +255,7 @@ function bossTaskFacts(resolved, shared) {
     // A boss whose row of the table could not be built is still the boss the task names.
     activityId: bossActivityId(first?.key ?? resolved.bossKeys[0]),
     choices,
+    opens: bossActivityId(first?.key ?? resolved.bossKeys[0]),
     monsters: [],
     key: resolved.taskKey,
     shownAs: resolved.bossKeys.length > 1 ? resolved.taskName : first?.name ?? resolved.taskName,
@@ -263,6 +264,8 @@ function bossTaskFacts(resolved, shared) {
 
 // A task for a wiki Slayer category (amendment 11.3): its entry of the Slayer catalogue, with
 // the task's own setup and then its bosses and special monsters as choices, where it has any.
+// It opens where its entry says: on the wiki's own table for the task where that is a choice
+// (the ruling on question Q3 of the stage 3a plan), else on its own setup.
 function categoryTaskFacts(resolved, shared) {
   const entry = shared.slayer.entry(resolved.category);
   if (entry === null) return noTaskFacts();
@@ -276,6 +279,7 @@ function categoryTaskFacts(resolved, shared) {
     choices: entry.specials.length === 0
       ? []
       : [ownChoice, ...entry.specials.map((special) => ({ id: special.activityId, activityId: special.activityId, label: special.label, kind: special.kind }))],
+    opens: entry.opens,
     monsters: entry.monsterPages,
     key: resolved.taskKey,
     shownAs: entry.category,
@@ -285,7 +289,7 @@ function categoryTaskFacts(resolved, shared) {
 // account: an account. shared: what hangs on the datasets alone (buildShared).
 // → TaskFacts: what the account's Slayer task is, as the Slayer view and every setup read it.
 //   { state: TaskState, resolved: ResolvedTask,                       of slayer/taskName.js
-//     tier, category, wikiPage, activityId, choices, monsters,       as the SlayerView has them
+//     tier, category, wikiPage, activityId, choices, opens, monsters, as the SlayerView has them
 //     key: string|null,       under what the account stores the choice of the task
 //     call: { name, tier, master, location, unknownName } | null,
 //                             what a setup that is shown for the task is told of it (SetupCall.task);
@@ -307,7 +311,7 @@ function taskFacts(account, shared, onFault = null) {
     onFault(error);
   }
   // The general tables and nothing else, under the name the account holds the task by.
-  if (resolved.kind === 'unknown') facts = { ...noTaskFacts(), tier: 'T4', activityId: UNKNOWN_ACTIVITY, shownAs: resolved.name };
+  if (resolved.kind === 'unknown') facts = { ...noTaskFacts(), tier: 'T4', activityId: UNKNOWN_ACTIVITY, opens: UNKNOWN_ACTIVITY, shownAs: resolved.name };
 
   const { shownAs, ...shown } = facts;
   const hasTier = facts.tier !== null;
@@ -933,13 +937,16 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   //                    category, wikiPage,
   //                    activityId,     the task's own activity; null without a tier
   //                    choices: [{ id: 'generic'|activityId, activityId, label, kind: 'task'|'boss'|'monster' }],
-  //                    shown,          the activity to show: the stored choice where the task offers it, else activityId
+  //                    opens,          the activity the task opens on while the account has chosen none:
+  //                                    the wiki's own table for the task where that is a choice (Q3),
+  //                                    else activityId; null without a tier
+  //                    shown,          the activity to show: the stored choice where the task offers it, else opens
   //                    monsters: [{ page, combatLevels, slayerLevel, attributes }],
   //                    canLag },       the task was not read from the exporter, so it can be minutes old
   //     missing: [datasetName] }  the list datasets that have no copy
   // task is null without a section and without a task. A boss task whose boss is not named
   // ('bossUnnamed') and a task that is no boss task while the monster data is missing are the
-  // task as the account holds it, with tier, category, wikiPage, activityId and shown null:
+  // task as the account holds it, with tier, category, wikiPage, activityId, opens and shown null:
   // what it is a task for is not known, and no setup is shown for it. A name that matches
   // nothing is tier T4, with the setup of an unknown task.
   // The view is put together on every call from the account as it is: what is left of the
@@ -979,8 +986,9 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
         wikiPage: task.wikiPage,
         activityId: task.activityId,
         choices: task.choices,
+        opens: task.opens,
         // A stored choice the task does not offer is passed over, and left where it is.
-        shown: task.choices.find((choice) => choice.id === stored)?.activityId ?? task.activityId,
+        shown: task.choices.find((choice) => choice.id === stored)?.activityId ?? task.opens,
         monsters: task.monsters,
         canLag: section.source !== 'exporter',
       },

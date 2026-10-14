@@ -659,8 +659,9 @@ const taskNameKey = (name) => lower(name).replace(/^the /, '');
 //   stats.runs                 the runs
 //   stats.tiers                the runs by tier; see TIERS
 //   stats.wrongName            the runs whose view shows another name or state than the run expects
-//   stats.wrongShown           the runs whose view shows another activity than the task's own:
-//                              no run stores a choice
+//   stats.wrongShown           the runs whose view shows another activity than the one the task
+//                              opens on (its own, or the wiki's own table for it where that is a
+//                              choice, plan Q3): no run stores a choice
 //   stats.setups               { built, offTask, threw }: the setups with a result; those of
 //                              them that were not built on task; the calls into the engines that
 //                              threw (a view, a setup or a self check)
@@ -729,9 +730,16 @@ export async function measureSlayerPass({ cache, tables, bankName, runs }) {
       wrongName += 1;
       problems.push(`${where}: the view shows the state "${view?.state}" and the name "${task?.name}"`);
     }
-    if (task !== null && task.shown !== task.activityId) {
+    if (task !== null && task.shown !== task.opens) {
       wrongShown += 1;
-      problems.push(`${where}: the view shows ${task.shown}, the task's own activity is ${task.activityId}`);
+      problems.push(`${where}: the view shows ${task.shown}, the task opens on ${task.opens}`);
+    }
+    // A task opens on its own activity, or on the table of a monster of its own that the wiki
+    // wrote for it; never on a boss, which is the user's choice alone.
+    const opensOn = listOf(task?.choices).find((choice) => choice?.activityId === task?.opens);
+    if (task !== null && task.opens !== task.activityId && opensOn?.kind !== 'monster') {
+      wrongShown += 1;
+      problems.push(`${where}: the task opens on ${task.opens}, which is neither its own activity nor a monster's table`);
     }
     if (Object.hasOwn(forms, run.label)) forms[run.label].set(taskNameKey(run.expect.name), JSON.stringify([task?.activityId ?? null, task?.choices ?? null]));
 

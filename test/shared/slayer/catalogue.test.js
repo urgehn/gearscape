@@ -35,7 +35,7 @@ import {
 } from '../setup/data.js';
 
 const GENERIC_LABELS = ['Melee', 'Melee (Hallowfell)', 'Magic (Barrage)', 'Ranged', 'Ranged (Wilderness Slayer)'];
-const ENTRY_KEYS = ['category', 'taskKey', 'tier', 'taskPage', 'wikiPage', 'activity', 'specials', 'ownTable', 'monsters', 'monsterPages', 'attribute'];
+const ENTRY_KEYS = ['category', 'taskKey', 'tier', 'taskPage', 'wikiPage', 'activity', 'specials', 'ownTable', 'opens', 'monsters', 'monsterPages', 'attribute'];
 
 // A catalogue over the fixtures with some of its input replaced.
 const build = (more = {}) => createSlayerCatalogue({ ...slayerCatalogueInput(), ...more });
@@ -130,6 +130,7 @@ describe('slayer catalogue', () => {
       wikiPage: 'Slayer task/Trolls',
       specials: [],
       ownTable: false,
+      opens: 'slayer:trolls',
     });
     expect(trolls.activity).toMatchObject({
       id: 'slayer:trolls',
@@ -331,6 +332,7 @@ describe('slayer catalogue', () => {
       wikiPage: null,
       specials: [],
       ownTable: false,
+      opens: 'slayer:unknown',
       monsters: [],
       monsterPages: [],
       attribute: null,
@@ -405,12 +407,16 @@ describe('slayer catalogue', () => {
     const marked = whole.filter((category) => catalogue.entry(category).ownTable);
 
     expect(marked).toEqual(['Frost Dragons', 'Lava Dragons', 'Skeletal Wyverns', 'Venators', 'Metal Dragons', 'Revenants']);
-    // The entry, its activity and the special say the same.
+    // The entry, its activity and the special say the same. A marked task opens on the special
+    // that is the wiki's own table for it; every other one on its own activity.
     for (const category of whole) {
       const entry = catalogue.entry(category);
       expect(entry.activity.slayer.ownTable, category).toBe(marked.includes(category));
       expect(entry.specials.some((special) => special.own), category).toBe(marked.includes(category));
+      expect(entry.opens, category).toBe(marked.includes(category) ? entry.specials.find((special) => special.own).activityId : slayerActivityId(category));
     }
+    expect(catalogue.entry('Frost Dragons').opens).toBe('monster:frost-dragon');
+    expect(catalogue.entry('Revenants').opens).toBe('monster:revenants');
 
     // One monster page, with a strategy page of its own.
     expect(catalogue.entry('Frost Dragons')).toMatchObject({
@@ -432,9 +438,12 @@ describe('slayer catalogue', () => {
     // The general setup still opens: the page is a choice, never a variant of the task.
     expect(catalogue.entry('Revenants').activity.variants.map((variant) => variant.page)).toEqual(Array(5).fill(GENERIC_PAGE));
 
-    // A boss, and one monster page of twelve, are not the task's own table.
+    // A boss, and one monster page of twelve, are not the task's own table, and are never
+    // chosen for the user: the task opens on its general setup.
     expect(catalogue.entry('Blue Dragons').specials.map((special) => [special.activityId, special.own])).toEqual([['boss:vorkath', false]]);
+    expect(catalogue.entry('Blue Dragons').opens).toBe('slayer:blue dragons');
     expect(catalogue.entry('Basilisks').specials.map((special) => [special.activityId, special.own])).toEqual([['monster:basilisk-knight', false]]);
+    expect(catalogue.entry('Basilisks').opens).toBe('slayer:basilisks');
     // Twelve monster pages, the Basilisk (unused) among them, which is no monster of a task.
     expect(new Set(catalogue.entry('Basilisks').monsters.map((row) => row.page)).size).toBe(11);
     // "Venator" is the only monster page of Venators and one of several of Vampyres, where the
@@ -442,20 +451,30 @@ describe('slayer catalogue', () => {
     expect(catalogue.entry('Venators').specials[0]).toMatchObject({ page: 'Venator/Strategies', own: true });
   });
 
-  it('a monster page named like its category is one monster page of several, not the page named after the category', () => {
+  it("a monster page named like its category is the wiki's own table for the task, also as one monster page of several", () => {
     // As "Aviansie" on the wiki: the category, one of its monster pages and that page's strategy
-    // page share the name. It is found as the monster's page, and the mark follows that.
+    // page share the name. It is found as the monster's page, and is the table the wiki wrote
+    // for the task's own monster: the task opens on it (the ruling on Q3 of the stage 3a plan).
     const row = (page) => ({ ...rowsOf('Banshees')[0], page, sub: page, name: page, categories: ['Aviansie'] });
-    const catalogue = withPages(['Aviansie/Strategies'], { monsters: [row('Aviansie'), row("Kree'arra")], categories: ['Aviansie'] });
+    const catalogue = withPages(['Aviansie/Strategies'], { monsters: [row('Aviansie'), row('Flight Kilisa')], categories: ['Aviansie'] });
 
     expect(catalogue.entry('Aviansie').specials).toEqual([
-      { activityId: 'monster:aviansie', kind: 'monster', label: 'Aviansie: wiki setup', page: 'Aviansie/Strategies', own: false },
+      { activityId: 'monster:aviansie', kind: 'monster', label: 'Aviansie: wiki setup', page: 'Aviansie/Strategies', own: true },
     ]);
-    expect(catalogue.entry('Aviansie').ownTable).toBe(false);
+    expect(catalogue.entry('Aviansie')).toMatchObject({ tier: 'T2', ownTable: true, opens: 'monster:aviansie' });
+    expect(catalogue.entry('Aviansie').activity.slayer).toMatchObject({ ownTable: true });
     expect(catalogue.activity('monster:aviansie').activity.monsters).toEqual([{ name: 'Aviansie', version: '', page: 'Aviansie' }]);
-    // Alone on its category it is the task's own table, as the Frost dragon's.
+    // Alone on its category it is the task's own table too, as the Frost dragon's.
     const alone = withPages(['Aviansie/Strategies'], { monsters: [row('Aviansie')], categories: ['Aviansie'] });
-    expect(alone.entry('Aviansie')).toMatchObject({ ownTable: true, specials: [{ own: true }] });
+    expect(alone.entry('Aviansie')).toMatchObject({ ownTable: true, opens: 'monster:aviansie', specials: [{ own: true }] });
+    // Named like the category without its final "s", in another case.
+    const plural = (page) => ({ ...row(page), categories: ['Aviansies'] });
+    const spelled = withPages(['aviansie/Strategies'], { monsters: [plural('aviansie'), plural('Flight Kilisa')], categories: ['Aviansies'] });
+    expect(spelled.entry('Aviansies')).toMatchObject({ ownTable: true, opens: 'monster:aviansie' });
+    // A monster page of several that is named otherwise is a special monster of the task, and
+    // the task opens on its general setup.
+    const other = withPages(['Flight Kilisa/Strategies'], { monsters: [row('Aviansie'), row('Flight Kilisa')], categories: ['Aviansie'] });
+    expect(other.entry('Aviansie')).toMatchObject({ ownTable: false, opens: 'slayer:aviansie', specials: [{ page: 'Flight Kilisa/Strategies', own: false }] });
   });
 
   it('catalogue: a category with a page named after it that has a task page of its own is T1 and not marked', () => {

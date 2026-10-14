@@ -24,6 +24,9 @@ export const TIER_LABELS = Object.freeze({
   T4: 'No data for this task',
   boss: 'Boss task',
 });
+// The tier in words of a task that opens on the wiki's own table for it, one of its choices
+// (the ruling on question Q3 of the stage 3a plan): a T2 task whose setup is not the general one.
+export const OWN_TABLE_LABEL = 'Wiki setup for this task; other setups can be chosen';
 
 const BOSS_PREFIX = 'boss:';
 
@@ -71,6 +74,13 @@ function unlocks(view) {
   return html`<div class="task-unlocks"><span class="stat-label">Unlocks</span><span class="task-unlock-list">${text}</span></div>`;
 }
 
+// The tier of a task in words: OWN_TABLE_LABEL where it opens on another activity than its own
+// (the wiki's own table for it), else that of TIER_LABELS; null for a task without a tier.
+function tierText(task) {
+  if (task.tier === 'T2' && isText(task.opens) && isText(task.activityId) && task.opens !== task.activityId) return OWN_TABLE_LABEL;
+  return Object.hasOwn(TIER_LABELS, task.tier) ? TIER_LABELS[task.tier] : null;
+}
+
 // A boss task names its boss with RuneLite's icon of it in front of the name, as the boss list
 // and the kill counts do: the boss the task opens (components/bossIcon.js). Nothing for any other
 // task, and for a boss RuneLite has no icon of. Decoration: the name stands next to it.
@@ -84,7 +94,7 @@ function bossMark(task) {
 // words where it has one, the facts, the unlocks, and the sentence about the delay of RuneLite's
 // settings where the task came from them.
 function taskBody(view, task, name, now) {
-  const tier = Object.hasOwn(TIER_LABELS, task.tier) ? TIER_LABELS[task.tier] : null;
+  const tier = tierText(task);
   return html`<div class="task-head">${bossMark(task)}<div class="task-name">${name}</div><div class="task-left">${leftText(task.amount, task.initialAmount)}</div></div>${
     tier === null ? '' : html`<div class="task-tier">${tier}</div>`
   }${facts(view, task)}${unlocks(view)}${task.canLag === true ? reasonLine(reason('SLAYER_LAG'), now) : ''}`;
