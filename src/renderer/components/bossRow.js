@@ -14,6 +14,7 @@
 // the Bosses view knows (its badges, its buttons, what is behind the control) is handed in.
 import '../styles/boss-rows.css';
 import { formatGp, formatNumber } from '../../shared/format.js';
+import { reason } from '../../shared/setup/reasons.js';
 import { html } from '../html.js';
 import { bossPortrait } from './bossPortrait.js';
 import { itemIcon } from './itemIcon.js';
@@ -42,8 +43,11 @@ export function whyOf(row) {
 
 // The facts of the first line, and their cards. Each is a number with a short label; a number
 // that is not known is a dash, never 0, and a fact the row does not have is left out. A fact
-// whose sentence the row holds shows it on its card.
-function factsOf(row, now) {
+// whose sentence the row holds shows it on its card; a kill count that is not known has none, as
+// "No kills recorded" under a dash says nothing the dash does not. kinds: the facts to show, of
+// 'kc', 'ca' (the Combat Achievements done there), 'gear' and 'gp'.
+// → { facts, cards }: the facts as one element, and their cards, which stand after the line.
+export function bossFacts(row, now, kinds = ['kc', 'gear', 'gp']) {
   const facts = [];
   const cards = [];
   const fact = (name, className, title, reason, inside) => {
@@ -57,18 +61,23 @@ function factsOf(row, now) {
     cards.push(tipCard(id, { label: row.name, name: title, body: line }));
   };
   const experience = isRecord(row.experience) ? row.experience : null;
-  if (experience !== null) {
-    fact('kc', 'boss-fact-kc', 'Kill count', experience.reason, html`<span class="boss-fact-label">KC</span>${formatNumber(experience.kc)}`);
+  if (experience !== null && kinds.includes('kc')) {
+    const known = Number.isFinite(experience.kc);
+    fact('kc', 'boss-fact-kc', 'Kill count', known ? experience.reason : null, html`<span class="boss-fact-label">KC</span>${formatNumber(experience.kc)}`);
+  }
+  const ca = isRecord(experience?.ca) && Number.isInteger(experience.ca.done) && Number.isInteger(experience.ca.total) ? experience.ca : null;
+  if (ca !== null && kinds.includes('ca')) {
+    fact('ca', 'boss-fact-ca', 'Combat Achievements', reason('CA_PROGRESS', { done: ca.done, total: ca.total }), html`<span class="boss-fact-label">CA</span>${ca.done}/${ca.total}`);
   }
   const gear = isRecord(row.gear) ? row.gear : null;
-  if (gear !== null && Number.isInteger(gear.filled) && Number.isInteger(gear.listed)) {
+  if (gear !== null && Number.isInteger(gear.filled) && Number.isInteger(gear.listed) && kinds.includes('gear')) {
     const weapon = isRecord(gear.weapon) ? gear.weapon : null;
     fact('gear', 'boss-fact-gear', 'Gear', reasonOf(row, 'GEAR_OK') ?? reasonOf(row, 'GEAR_GAP'), html`${
       weapon === null ? '' : itemIcon({ name: weapon.name, image: weapon.image })
     }<span class="boss-fact-label">Gear</span>${gear.filled}/${gear.listed}`);
   }
   const guide = isRecord(row.guide) ? row.guide : null;
-  if (guide !== null && Number.isFinite(guide.gpPerHour)) {
+  if (guide !== null && Number.isFinite(guide.gpPerHour) && kinds.includes('gp')) {
     fact('gp', 'boss-fact-gp', 'Wiki guide rate', guide.reason, html`<span class="boss-fact-label">GP</span>${formatGp(guide.gpPerHour)}/h`);
   }
   return { facts: facts.length === 0 ? '' : html`<span class="boss-facts">${facts}</span>`, cards };
@@ -84,7 +93,7 @@ function factsOf(row, now) {
 // → markup of the row, with the id 'boss-row-<key>'.
 export function compactRow(row, { now, open = false, full = false, badges = '', actions = '', body = '' }) {
   const why = whyOf(row).map((entry) => quietReasonLine(entry, now)).filter((line) => line !== '');
-  const { facts, cards } = factsOf(row, now);
+  const { facts, cards } = bossFacts(row, now);
   return html`<section class="boss-row${full ? ' boss-row-full' : ''}${open ? ' boss-row-open' : ''}" id="boss-row-${row.key}"><div class="boss-head">${bossPortrait(row, 'row')}<span class="boss-name">${row.name}</span>${badges}${facts}<span class="boss-actions">${actions}<button type="button" class="btn btn-sm boss-more-btn" id="boss-more-${row.key}" data-action="boss-more" data-boss="${row.key}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${open ? 'Less' : 'More'} about ${row.name}"><span class="boss-more-sign" aria-hidden="true"></span></button></span></div>${
     why.length === 0 ? '' : html`<div class="boss-why">${why}</div>`
   }${open ? html`<div class="boss-more">${body}</div>` : ''}${cards}</section>`;

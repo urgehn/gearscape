@@ -93,7 +93,6 @@
 }
 
 .boss-group-title { font-size: 12px; font-weight: 700; color: var(--text-secondary); }
-.boss-group-empty { font-size: 12px; color: var(--text-secondary); }
 
 /* === RECOMMENDED LEVELS === */
 .boss-levels {
@@ -135,11 +134,28 @@
 .boss-level-short { border-color: var(--orange); color: var(--orange-light); }
 .boss-level-unknown { color: var(--text-muted); }
 
-/* === ONE BOSS === */
+/* === ONE BOSS ===
+   One line: the portrait, the name, the state, the tags, what is known of the boss (each fact
+   with its sentence on a card) and, at the right edge, the ways to the wiki. */
 .boss-title { font-size: 20px; font-weight: 800; color: var(--text-white); }
 
-/* The Wiki button of a boss stands at the right edge of its head. */
-.boss-detail-head .btn:last-child { margin-left: auto; }
+.boss-detail-head { gap: 8px 12px; }
+.boss-detail-head > .boss-tags { display: flex; flex-wrap: wrap; gap: 3px 4px; }
+
+/* The facts of the head stand in a row, not in the columns of the list. */
+.boss-detail-head > .boss-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-left: 6px;
+  font-size: 13px;
+}
+
+.boss-head-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
 
 .boss-readiness {
   display: flex;

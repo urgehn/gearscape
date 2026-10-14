@@ -1068,37 +1068,14 @@ input[type="radio"]:disabled {
 .boss-level-short { border-color: rgba(232, 146, 60, 0.6); }
 .boss-block + .boss-block { border-left-color: var(--line); }
 
-/* The four lists of a boss. One that holds something takes the width of the card, under a
-   line that parts it from what stands above. One that holds nothing is its heading and "None"
-   on one line, and the empty ones stand side by side: a boss the account is ready for does
-   not open with three headings over nothing. */
-.boss-readiness {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 12px 28px;
-}
-
-.boss-readiness > * {
-  flex: 1 1 100%;
-  min-width: 0;
-}
-
-.boss-readiness > .boss-lines:empty { display: none; }
-
+/* The lists of a boss that hold something, one under the other, each parted from the one above
+   by a line; the levels the wiki's ladder recommends close the card. A list that holds nothing is
+   not drawn: a boss the account is ready for does not open with three headings over nothing. */
+.boss-readiness { gap: 12px; }
+.boss-readiness > * { min-width: 0; }
 .boss-group { gap: 6px; }
 
-.boss-readiness > .boss-group:has(> .boss-group-empty) {
-  flex: 0 0 auto;
-  flex-direction: row;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.boss-group-empty { color: var(--text-muted); }
-
-.boss-group:not(:has(> .boss-group-empty)),
-.boss-group + .boss-levels {
+.boss-readiness > * + * {
   padding-top: 12px;
   border-top: 1px solid var(--line-faint);
 }

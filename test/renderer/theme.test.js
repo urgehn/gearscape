@@ -392,16 +392,11 @@ describe('the boss list', () => {
     expect(pixels(styleOf('.boss-list .btn', 'scroll-margin-top'))).toBeGreaterThanOrEqual(bar);
   });
 
-  it('puts the lists of a boss that hold nothing on one line, side by side', () => {
-    const empty = '.boss-readiness > .boss-group:has(> .boss-group-empty)';
-
-    expect(styleOf('.boss-readiness', 'flex-wrap')).toBe('wrap');
-    expect(styleOf('.boss-readiness > *', 'flex')).toBe('1 1 100%');
-    expect(styleOf(empty, 'flex')).toBe('0 0 auto');
-    expect(styleOf(empty, 'flex-direction')).toBe('row');
-    // A line parts only a list that holds something from what stands above it.
-    expect(styleOf('.boss-group:not(:has(> .boss-group-empty))', 'border-top')).toBe('1px solid var(--line-faint)');
-    expect(sheetRules('theme.css').flatMap((rule) => rule.selectors)).not.toContain('.boss-group + .boss-group');
+  it('stands the lists of a boss one under the other, each parted from the one above by a line', () => {
+    expect(styleOf('.boss-readiness', 'flex-direction')).toBe('column');
+    expect(styleOf('.boss-readiness > * + *', 'border-top')).toBe('1px solid var(--line-faint)');
+    // A list that holds nothing is not drawn, so nothing styles one.
+    expect(ALL_SHEETS.map(readSheet).join('\n')).not.toContain('boss-group-empty');
   });
 });
 

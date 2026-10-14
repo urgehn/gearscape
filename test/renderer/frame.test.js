@@ -8,6 +8,7 @@ import {
   loadingState,
   navList,
   othersOnline,
+  pageTitle,
   reloadsOn,
   sidebarLogo,
   syncStatus,
@@ -219,6 +220,30 @@ describe('navList', () => {
     const nav = toString(navList([{ id: HOSTILE, title: HOSTILE }], null));
 
     expect(nav).not.toContain('<img');
+  });
+});
+
+describe('pageTitle', () => {
+  it('is the title of the view, and the part of it that is open behind the way back', () => {
+    const bosses = view('bosses');
+
+    expect(toString(pageTitle(bosses))).toBe('<span class="crumb-here">Bosses</span>');
+    expect(toString(pageTitle(null))).toBe('<span class="crumb-here">GearScape</span>');
+    expect(toString(pageTitle(bosses, { label: 'Vorkath', back: 'close-boss' }))).toBe(
+      '<button type="button" class="crumb-back" data-action="close-boss" aria-label="Back to Bosses"><span class="crumb-chevron" aria-hidden="true"></span>Bosses</button>' +
+        '<span class="crumb-sep" aria-hidden="true">›</span><span class="crumb-here">Vorkath</span>',
+    );
+    // A crumb without a label or a way back is no crumb.
+    for (const crumb of [{ label: '', back: 'close-boss' }, { label: 'Vorkath' }, 'Vorkath', null]) {
+      expect(toString(pageTitle(bosses, crumb))).toBe('<span class="crumb-here">Bosses</span>');
+    }
+  });
+
+  it('escapes the name of what is open', () => {
+    const markup = toString(pageTitle(view('bosses'), { label: HOSTILE, back: 'close-boss' }));
+
+    expect(markup).toContain(`<span class="crumb-here">${escapeHtml(HOSTILE)}</span>`);
+    expect(markup).not.toContain('<img');
   });
 });
 

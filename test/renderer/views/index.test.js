@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
+import { pageTitle } from '../../../src/renderer/frame.js';
 import { toString } from '../../../src/renderer/html.js';
 import { VIEWS } from '../../../src/renderer/views/index.js';
 import {
@@ -83,6 +84,8 @@ const SAMPLES = {
     FRESH_INSTALL().bosses,
     { list: bossList(), setup: null },
     { list: bossList({ missing: ['gear-tables', 'item-index'], errors: 2 }), setup: null },
+    // A bank older than a day, which says its age (a younger one leaves it to the Sources panel).
+    { list: bossList({ bank: { known: true, source: 'exporter', at: NOW - 2 * DAY } }), setup: null },
     // The list in its two other orders: under the tiers of the ladder, and by readiness.
     { list: bossList(), setup: null, sort: 'tier' },
     { list: bossList(), setup: null, sort: 'state' },
@@ -141,8 +144,15 @@ function deepFreeze(value) {
   return value;
 }
 
+// What a view draws: its markup, and where it has one, the crumb it puts in the top bar (a boss
+// that is open, with the way back to the list), as the frame draws it.
 const markupOf = (view) =>
-  SAMPLES[view.id].flatMap((data) => STATES.map((state) => toString(view.render(data, { now: NOW, ...state }))));
+  SAMPLES[view.id].flatMap((data) =>
+    STATES.map((state) => {
+      const crumb = typeof view.crumb === 'function' ? view.crumb(data, { now: NOW, ...state }) : null;
+      return toString(view.render(data, { now: NOW, ...state })) + (crumb === null ? '' : toString(pageTitle(view, crumb)));
+    }),
+  );
 const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
 
 describe('view registry', () => {

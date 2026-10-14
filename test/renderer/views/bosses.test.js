@@ -7,7 +7,20 @@ import { sortRows } from '../../../src/renderer/views/bossSearch.js';
 import bosses, { filterRows, openBossPatch, panelState } from '../../../src/renderer/views/bosses.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
-import { HOSTILE, HOSTILE_ESCAPED, NOW, bossList, count, fakeContext, setupView, setupViewFor } from './samples.js';
+import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, bossList, count, fakeContext, setupView, setupViewFor } from './samples.js';
+
+// The element that starts at `from` (an opening tag of a div or a section), to its closing tag.
+function elementAt(markup, from) {
+  const tag = markup.slice(from + 1, markup.indexOf(' ', from + 1));
+  const pattern = new RegExp(`<${tag}\\b|</${tag}>`, 'g');
+  pattern.lastIndex = from;
+  let depth = 0;
+  for (let match = pattern.exec(markup); match !== null; match = pattern.exec(markup)) {
+    depth += match[0].startsWith('</') ? -1 : 1;
+    if (depth === 0) return markup.slice(from, match.index + match[0].length);
+  }
+  throw new Error(`no end for the element at ${from}`);
+}
 
 // The id of the sample account, which the sample list and the sample setups are built for.
 const ACCOUNT = '-1234567890123456789';
@@ -453,12 +466,15 @@ describe('bosses view', () => {
     expect(render({ list: bossList(), setup: null })).not.toContain('not downloaded yet');
   });
 
-  it('shows where the bank the list is judged by came from and how old it is', () => {
+  it('says where the bank the list is judged by came from and how old it is, where it is older than a day', () => {
+    // A bank of three hours: the Sources panel of the top bar says so, the list does not.
+    expect(render({ list: bossList(), setup: null })).not.toContain('class="chip');
+    expect(render({ list: bossList(), setup: setupView('bank') }, { open: 'vorkath' })).not.toContain('class="chip');
     const chip =
-      '<div class="chip-row"><span class="chip"><span class="chip-label">Bank</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">3 h ago</span></span></div>';
-
-    expect(render({ list: bossList(), setup: null })).toContain(chip);
-    expect(render({ list: bossList(), setup: setupView('bank') }, { open: 'vorkath' })).toContain(chip);
+      '<div class="chip-row"><span class="chip chip-old"><span class="chip-label">Bank</span><span class="chip-source">Account Data Exporter</span><span class="chip-age">2 d ago</span></span></div>';
+    const later = { now: NOW + 2 * DAY - 3 * HOUR };
+    expect(render({ list: bossList(), setup: null }, later)).toContain(chip);
+    expect(render({ list: bossList(), setup: setupView('bank') }, { ...later, open: 'vorkath' })).toContain(chip);
     // A bank that was never synced has no source and no age to show.
     const unknown = render({ list: bossList({ bank: { known: false, at: null, source: null } }), setup: null });
     expect(unknown).not.toContain('chip-row');
@@ -1192,7 +1208,7 @@ describe('bosses view', () => {
   });
 
   describe('the detail', () => {
-    it('the detail shows the four lists and the setup panel', () => {
+    it('the detail shows one head line, the lists that hold something and the setup panel', () => {
       const bankUnknown = reason('BANK_UNKNOWN');
       const experience = reason('EXPERIENCE', { kc: 310 });
       const list = listWithRow('vorkath', (row) => ({
@@ -1207,32 +1223,30 @@ describe('bosses view', () => {
 
       const markup = render({ list, setup: setupView('bank') }, { open: 'vorkath' });
       const readiness = markup.slice(0, markup.indexOf('<div class="setup-panel'));
+      const head = elementAt(markup, markup.indexOf('<div class="boss-detail-head">'));
 
-      expect(markup).toContain('<button type="button" class="btn btn-sm" data-action="close-boss">All bosses</button>');
-      expect(readiness).toContain('<h2 class="boss-title">Vorkath</h2><span class="badge badge-red">Locked</span><span class="badge badge-blue">Elite</span>');
+      // The way back is the crumb of the top bar, not a button of the page.
+      expect(markup).not.toContain('All bosses');
+      expect(bosses.crumb({ list, setup: null }, { open: 'vorkath' })).toEqual({ label: 'Vorkath', back: 'close-boss' });
+      expect(bosses.crumb({ list, setup: null }, {})).toBeNull();
+      expect(bosses.crumb({ list: null, setup: null }, { open: 'vorkath' })).toBeNull();
+      expect(head).toContain('<h2 class="boss-title">Vorkath</h2><span class="badge badge-red">Locked</span><span class="boss-tags"><span class="badge badge-blue">Elite</span></span>');
       // The portrait stands before the name, larger than in the list; the name is what is read.
-      expect(readiness).toContain(
-        'data-action="close-boss">All bosses</button><span class="boss-portrait boss-portrait-head" aria-hidden="true"><img class="boss-portrait-img" ' +
+      expect(head).toContain(
+        '<div class="boss-detail-head"><span class="boss-portrait boss-portrait-head" aria-hidden="true"><img class="boss-portrait-img" ' +
           'src="https://oldschool.runescape.wiki/images/thumb/Vorkath.png/128px-Vorkath.png" data-full="https://oldschool.runescape.wiki/images/Vorkath.png" ' +
           'alt="" width="64" height="64" loading="lazy" decoding="async"><span class="boss-initials">V</span></span><h2 class="boss-title">Vorkath</h2>',
       );
-      expect(readiness).toContain('data-action="open-external" data-url="https://oldschool.runescape.wiki/w/Vorkath">Wiki</button>');
-      // The lines about the boss, then the four lists in full, each under its heading.
-      expect([...readiness.matchAll(/<div class="boss-group-title">([^<]*)<\/div>/g)].map((match) => match[1])).toEqual([
-        'Blockers',
-        'Not known',
-        'Cautions',
-        'Positives',
-      ]);
-      expect(sentencesIn(readiness)).toEqual([
-        sentence(experience),
-        'Wiki guide rate: 4.18M gp per hour with the guide&#39;s own setup.',
-        sentence(MISSING),
-        sentence(NOT_KNOWN),
-        sentence(bankUnknown),
-        sentence(SHORT),
-        sentence(MET),
-      ]);
+      // What is known of the boss are facts of the line, each with its sentence on a card.
+      expect(head).toContain('<span class="boss-fact-label">KC</span>310</span>');
+      expect(head).toContain('<span class="boss-fact-label">GP</span>4.18M/h</span>');
+      expect(head).toContain('data-action="open-external" data-url="https://oldschool.runescape.wiki/w/Money_making_guide/Killing_Vorkath_(Dragon_hunter_lance)">Guide</button>');
+      expect(head).toContain('data-action="open-external" data-url="https://oldschool.runescape.wiki/w/Vorkath">Wiki</button>');
+      expect(sentencesIn(head)).toEqual([sentence(experience), 'Wiki guide rate: 4.18M gp per hour with the guide&#39;s own setup.']);
+      // The lists in full, each under the heading a player reads, in the order of what stops first.
+      const cardOfLists = elementAt(markup, markup.indexOf('<section class="card boss-readiness">'));
+      expect([...cardOfLists.matchAll(/<div class="boss-group-title">([^<]*)<\/div>/g)].map((match) => match[1])).toEqual(['Missing', 'Unknown', 'Watch out', 'In your favour']);
+      expect(sentencesIn(cardOfLists)).toEqual([sentence(MISSING), sentence(NOT_KNOWN), sentence(bankUnknown), sentence(SHORT), sentence(MET)]);
       expect(readiness).toContain('<span class="boss-level boss-level-met">Ranged 86 / 80</span>');
       // The setup of the boss, in the panel, drawn as the wiki draws it: the weapon in its slot.
       expect(count(markup, '<div class="setup-panel')).toBe(1);
@@ -1275,27 +1289,30 @@ describe('bosses view', () => {
       }
     });
 
-    it('shows all four lists whether or not they hold anything, and whether or not the boss has a setup', () => {
+    it('shows only the lists that hold something; for a ready boss what speaks for it is one line that opens', () => {
       const list = listWith([bossRow('ready-boss', 'ready', { name: 'Ready Boss' })]);
+      const titles = (markup) => [...markup.matchAll(/<div class="boss-group-title">([^<]*)<\/div>/g)].map((match) => match[1]);
 
       const markup = render({ list, setup: withoutSetup('ready-boss', 'Ready Boss') }, { open: 'ready-boss' });
-      const groups = [...markup.matchAll(/<div class="boss-group"><div class="boss-group-title">([^<]*)<\/div>([\s\S]*?)<\/div>(?=<div class="boss-group">|<div class="boss-levels">|<\/section>)/g)]
-        .map((match) => [match[1], sentencesIn(match[2]), match[2].includes('<div class="boss-group-empty">None</div>')]);
-
-      // An empty list says so: a list that is not there could as well not have been looked at.
-      expect(groups).toEqual([
-        ['Blockers', [], true],
-        ['Not known', [], true],
-        ['Cautions', [], true],
-        ['Positives', [sentence(MET)], false],
-      ]);
+      // No heading over nothing: a ready boss has nothing missing, unknown or to watch out for.
+      expect(titles(markup)).toEqual([]);
+      expect(markup).not.toContain('None');
+      expect(markup).toContain('<div class="fold boss-group boss-positives"><button type="button" class="fold-toggle" data-action="fold" data-fold="positives" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>In your favour (1)</button></div>');
+      expect(sentencesIn(markup)).not.toContain(sentence(MET));
+      // Opened, it says it in full; the choice holds for every boss, for the session.
+      const open = render({ list, setup: withoutSetup('ready-boss', 'Ready Boss') }, { open: 'ready-boss', shared: { folds: { positives: true } } });
+      expect(open).toContain('data-fold="positives" aria-expanded="true">');
+      expect(sentencesIn(open)).toContain(sentence(MET));
       expect(markup).toContain(`<div class="note-box">${NO_GEAR_TABLE}</div>`);
 
-      // The same for a boss that is locked and has no gear table.
-      const locked = listWith([bossRow('obor', 'locked', { name: 'Obor' })]);
+      // A boss that is locked shows what stops it, and what speaks for it in full.
+      const locked = listWith([bossRow('obor', 'locked', { name: 'Obor', positives: [MET] })]);
       const lockedMarkup = render({ list: locked, setup: withoutSetup('obor', 'Obor') }, { open: 'obor' });
-      expect([...lockedMarkup.matchAll(/<div class="boss-group-title">([^<]*)<\/div>/g)].map((match) => match[1])).toEqual(['Blockers', 'Not known', 'Cautions', 'Positives']);
-      expect(count(lockedMarkup, '<div class="boss-group-empty">None</div>')).toBe(3);
+      expect(titles(lockedMarkup)).toEqual(['Missing', 'In your favour']);
+      expect(lockedMarkup).not.toContain('data-fold="positives"');
+      // A boss of which nothing is said has no card of lists.
+      const silent = listWith([bossRow('quiet', 'ready', { name: 'Quiet', positives: [] })]);
+      expect(render({ list: silent, setup: withoutSetup('quiet', 'Quiet') }, { open: 'quiet' })).not.toContain('boss-readiness');
     });
 
     it('hands the panel the rows that are expanded and the inventory that is chosen', () => {
@@ -1377,9 +1394,9 @@ describe('bosses view', () => {
       expect(markup).toContain(
         '<div class="note-box">The setup of this boss could not be shown because of an error in GearScape. The rest of the page is not affected.</div>',
       );
-      // The boss itself is on screen, and so is the way back to the list.
+      // The boss itself is on screen, and so is the way back to the list, in the top bar.
       expect(markup).toContain('<h2 class="boss-title">Vorkath</h2>');
-      expect(markup).toContain('data-action="close-boss"');
+      expect(bosses.crumb({ list: bossList(), setup: null, setupFailed: true }, { open: 'vorkath' })).toEqual({ label: 'Vorkath', back: 'close-boss' });
       expect(sentencesIn(markup)).toContain(sentence(NOT_KNOWN));
       expect(markup).not.toContain('setup-panel');
       // The list says nothing of it.

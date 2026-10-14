@@ -88,6 +88,16 @@ export function sidebarLogo(images) {
   return html`<img class="logo-mark" src="${images.mark}" alt="" width="40" height="40"><img class="logo-wordmark" src="${images.wordmark}" alt="GearScape" width="98" height="24">`;
 }
 
+// The title of the top bar: the title of the view on screen, and behind it the part of the view
+// that is open, with the way back. view: a view module, or null. crumb: what view.crumb() gave,
+// { label, back } (back: the action of the view that goes back), or null. → markup.
+export function pageTitle(view, crumb = null) {
+  const title = view?.title ?? 'GearScape';
+  const open = isRecord(crumb) && typeof crumb.label === 'string' && crumb.label !== '' && typeof crumb.back === 'string' && crumb.back !== '';
+  if (!open) return html`<span class="crumb-here">${title}</span>`;
+  return html`<button type="button" class="crumb-back" data-action="${crumb.back}" aria-label="Back to ${title}"><span class="crumb-chevron" aria-hidden="true"></span>${title}</button><span class="crumb-sep" aria-hidden="true">\u203a</span><span class="crumb-here">${crumb.label}</span>`;
+}
+
 export function navList(views, activeId) {
   return html`${views.map((view) => {
     const active = view.id === activeId;

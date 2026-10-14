@@ -15,6 +15,7 @@ import {
   findHandler,
   loadingState,
   navList,
+  pageTitle,
   reloadsOn,
   sidebarLogo,
   syncStatus,
@@ -109,8 +110,12 @@ const setHtml = (element, safe, force = false) => writer.write(element, safe, fo
 // Loads the views and keeps the one on screen up to date (see loader.js).
 const loader = createLoader({
   api,
-  // `force` is set for a navigation and for a reload a handler asked for: the user's doing.
-  show: (safe, force) => motion.arriving(() => writeKeepingPlace(writer, page.content, document, safe, force), force),
+  // `force` is set for a navigation and for a reload a handler asked for: the user's doing. The
+  // title of the top bar follows what the view shows (a boss that is open).
+  show(safe, force) {
+    motion.arriving(() => writeKeepingPlace(writer, page.content, document, safe, force), force);
+    renderTitle();
+  },
   showLoading(view) {
     motion.navigated();
     setHtml(page.content, loadingState(view.title), true);
@@ -127,12 +132,20 @@ const loader = createLoader({
 // nothing outside a smoke run waits for a frame.
 if (api.smoke) holdUntilDrawn(loader, createDrawn({ requestFrame: (run) => requestAnimationFrame(run) }));
 
+// The title of the top bar: the view the router names, and what the view on screen says is open
+// in it (view.crumb, such as the boss of the Bosses view), with the way back.
+function renderTitle() {
+  const view = viewById(VIEWS, store.get().view);
+  const shown = loader.shown();
+  const crumb = view !== null && shown.view === view && shown.data !== null && typeof view.crumb === 'function' ? view.crumb(shown.data, shown.state) : null;
+  setHtml(page.title, pageTitle(view, crumb));
+}
+
 function renderFrame(state) {
-  const view = viewById(VIEWS, state.view);
   const status = syncStatus(state.sync, Date.now(), state.busy);
   setHtml(page.nav, navList(VIEWS, state.view));
   setHtml(page.chip, accountChip(state.account, state.sync));
-  page.title.textContent = view === null ? 'GearScape' : view.title;
+  renderTitle();
   page.status.textContent = status.text;
   page.status.title = status.text;
   page.status.dataset.tone = status.tone;

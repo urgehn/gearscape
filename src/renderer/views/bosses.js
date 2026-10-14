@@ -14,9 +14,9 @@ import { reason } from '../../shared/setup/reasons.js';
 import { SKILLS } from '../../shared/skills.js';
 import { bossPortrait } from '../components/bossPortrait.js';
 import { emptyState } from '../components/emptyState.js';
-import { foldOpen, openFolds, setFold } from '../components/fold.js';
-import { freshnessChip } from '../components/freshnessChip.js';
-import { compactRow, whyOf } from '../components/bossRow.js';
+import { fold, foldOpen, openFolds, setFold } from '../components/fold.js';
+import { staleChip } from '../components/freshnessChip.js';
+import { bossFacts, compactRow, whyOf } from '../components/bossRow.js';
 import { quietReasonLine, quietReasonList, reasonLine, reasonList } from '../components/reasonLine.js';
 import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, wikiPageUrl } from '../components/setupPanel.js';
 import { datasetLabel } from '../datasetLabels.js';
@@ -49,6 +49,9 @@ const SAID_ABOVE = ['EXPERIENCE', 'CA_PROGRESS'];
 const SETUP_SOURCES = ['gear-tables', 'equipment'];
 
 const NO_ACCOUNT_TEXT = 'The bosses an account is ready for are listed here once an account is detected or added.';
+// The four lists of a boss, as a player reads them: [the field of the row, the heading].
+const GROUPS = [['blockers', 'Missing'], ['unknowns', 'Unknown'], ['cautions', 'Watch out']];
+const POSITIVES_TITLE = 'In your favour';
 const NO_GEAR_TABLE = 'The wiki has no gear table for this boss.';
 const SETUP_FAILED = 'The setup of this boss could not be shown because of an error in GearScape. The rest of the page is not affected.';
 
@@ -169,11 +172,13 @@ export function listNotices(list) {
   }`;
 }
 
-// Where the bank the rows are judged by came from, and how old it is. Nothing for a bank that
-// was never synced: the rows say that themselves.
+// Where the bank the rows are judged by came from, and how old it is, where it is older than a
+// day: the Sources panel of the top bar says it always. Nothing for a bank that was never
+// synced: the rows say that themselves.
 function bankChip(bank, now) {
   if (bank?.known !== true) return '';
-  return html`<div class="chip-row">${freshnessChip({ label: 'Bank', source: bank.source, at: bank.at }, now)}</div>`;
+  const chip = staleChip({ label: 'Bank', source: bank.source, at: bank.at }, now);
+  return chip === '' ? '' : html`<div class="chip-row">${chip}</div>`;
 }
 
 // The line CA_PROGRESS of a boss. The main process sends the two counts and puts the line among
@@ -346,11 +351,29 @@ function listView(list, state, sort) {
   </div>`;
 }
 
-// One of the four lists of a boss. A list that holds nothing says so: one that is not shown
-// could as well not have been looked at.
+// One of the lists of a boss under its heading, in full; nothing for a list without a sentence:
+// a heading over "None" said nothing a player looks for.
 function reasonGroup(title, reasons, now) {
   const lines = reasonList(reasons, now);
-  return html`<div class="boss-group"><div class="boss-group-title">${title}</div>${lines === '' ? html`<div class="boss-group-empty">None</div>` : lines}</div>`;
+  return lines === '' ? '' : html`<div class="boss-group"><div class="boss-group-title">${title}</div>${lines}</div>`;
+}
+
+// What speaks for the boss. For a boss that is ready it is folded to one line that opens: the
+// state says it already. open: whether that fold is open.
+function positivesGroup(row, now, open) {
+  const lines = reasonList(positivesOf(row), now);
+  if (lines === '') return '';
+  if (row.state !== 'ready') return html`<div class="boss-group"><div class="boss-group-title">${POSITIVES_TITLE}</div>${lines}</div>`;
+  return fold('positives', `${POSITIVES_TITLE} (${positivesOf(row).length})`, open, lines, 'boss-group boss-positives');
+}
+
+// The lists of a boss that hold something (what is missing, what is not known, what to watch out
+// for, what is in the account's favour), and the levels the wiki's ladder recommends as chips.
+// Nothing for a boss of which nothing is said.
+function readinessCard(row, state) {
+  const { now } = state;
+  const parts = [...GROUPS.map(([field, title]) => reasonGroup(title, row[field], now)), positivesGroup(row, now, foldOpen(state, 'positives')), levels(row.soft)].filter((part) => part !== '');
+  return parts.length === 0 ? '' : html`<section class="card boss-readiness">${parts}</section>`;
 }
 
 // What stands in the place of the setup of the open boss: the panel, the line that the wiki
@@ -368,18 +391,25 @@ function setupOf(row, data, state) {
   return mine ? setupPanel(setup, panelState(state)) : '';
 }
 
-// One boss: its portrait and its state, the four lists of reasons in full (what stops the
-// account, what is not known, what to mind, what speaks for it) and its setup.
+// The way to the wiki's money making guide of a boss, where it has one.
+function guideButton(row) {
+  const url = isRecord(row.guide) ? wikiPageUrl(row.guide.page) : null;
+  return url === null ? '' : html`<button type="button" class="btn btn-sm" data-action="open-external" data-url="${url}">Guide</button>`;
+}
+
+// One boss: one line with its portrait, its name, its state, its tags, what is known of it (the
+// kill count, the Combat Achievements done there and the guide's rate, each with its sentence on
+// a card) and the ways to the wiki; then the lists that hold something; then its setup. The way
+// back to the list is the crumb of the top bar (view.crumb).
 function detail(row, data, state) {
   const { now } = state;
   const setup = setupOf(row, data, state);
+  const { facts, cards } = bossFacts(row, now, ['kc', 'ca', 'gp']);
   return html`<div class="stack">
     ${listNotices(data.list)}
-    <div class="boss-detail-head"><button type="button" class="btn btn-sm" data-action="close-boss">All bosses</button>${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${tierBadge(row.tier)}${wikiButton(row.wikiPage)}</div>
+    <div class="boss-detail-head">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}<span class="boss-tags">${tierBadge(row.tier)}${onTaskBadge(row)}</span>${facts}<span class="boss-head-actions">${guideButton(row)}${wikiButton(row.wikiPage)}</span>${cards}</div>
     ${bankChip(data.list.bank, now)}
-    <section class="card boss-readiness">${bossLines(row, now)}${reasonGroup('Blockers', row.blockers, now)}${reasonGroup('Not known', row.unknowns, now)}${
-      reasonGroup('Cautions', row.cautions, now)
-    }${reasonGroup('Positives', positivesOf(row), now)}${levels(row.soft)}</section>
+    ${readinessCard(row, state)}
     ${setup === '' ? '' : html`<section class="card"><div class="card-header"><div class="card-title">Setup</div></div>${setup}</section>`}
   </div>`;
 }
@@ -419,6 +449,13 @@ const view = {
   title: 'Bosses',
   // The rows are built from the wiki datasets, so they change when those arrive.
   reloadOn: ['data-status'],
+
+  // What the top bar says after the title of the view while a boss is open: its name, with the
+  // way back to the list (frame.js, pageTitle). null while the list is on screen.
+  crumb(data, state) {
+    const open = isRecord(data?.list) ? rowOf(data.list, state?.open) : null;
+    return open === null ? null : { label: open.name, back: 'close-boss' };
+  },
 
   // Resolves to { list: BossListView|null, setup: SetupView|null, setupFailed: boolean }. list
   // is null while no account is active; setup is asked for only while a boss of the list is

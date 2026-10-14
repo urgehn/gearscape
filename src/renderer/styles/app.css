@@ -262,6 +262,34 @@ button, input, select { font: inherit; }
   color: var(--text-white);
 }
 
+/* The way back from a part of a view (a boss) to the view: its title, behind a chevron, quiet,
+   then the part that is open. */
+.crumb-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 4px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease-out);
+}
+
+.crumb-back:hover { color: var(--accent-bright); }
+
+.crumb-chevron {
+  width: 7px;
+  height: 7px;
+  border-bottom: 1.5px solid currentColor;
+  border-left: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.crumb-sep { color: var(--text-muted); }
+
 .sync-status {
   font-size: 12px;
   color: var(--text-secondary);
