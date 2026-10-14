@@ -8,6 +8,7 @@ import '../styles/account.css';
 import '../styles/bosses.css';
 import '../styles/dashboard.css';
 import { formatNumber } from '../../shared/format.js';
+import { bossPortrait } from '../components/bossPortrait.js';
 import { emptyState } from '../components/emptyState.js';
 import { reasonLine } from '../components/reasonLine.js';
 import { taskCard } from '../components/taskCard.js';
@@ -68,12 +69,13 @@ function taskPart(data, accountId, now) {
   return html`${withoutTier(view) ? slayerNotice(view) : ''}${taskCard(view, now, { setupButton: true })}`;
 }
 
-// One ready boss: its name, its ladder tier, the sentence of its state, and the button of the
-// Bosses view, which opens it there.
+// One ready boss: RuneLite's icon of it on the small tile of the boss list (the wiki's picture
+// for a boss without one), its name, its ladder tier among the tags as the list has it, the
+// sentence of its state, and the button of the Bosses view, which opens it there.
 function readyRow(row, now) {
-  return html`<section class="boss-row"><div class="boss-head"><span class="boss-name">${row.name}</span>${
+  return html`<section class="boss-row"><div class="boss-head">${bossPortrait(row)}<span class="boss-name">${row.name}</span><span class="boss-tags">${
     isText(row.tier) ? html`<span class="badge badge-blue">${row.tier}</span>` : ''
-  }<span class="boss-actions"><button type="button" class="btn btn-sm" data-action="open-ready-boss" data-boss="${row.key}">${
+  }</span><span class="boss-actions"><button type="button" class="btn btn-sm" data-action="open-ready-boss" data-boss="${row.key}">${
     row.hasSetup === true ? 'Setup' : 'Details'
   }</button></span></div>${reasonLine(row.stateReason, now)}</section>`;
 }

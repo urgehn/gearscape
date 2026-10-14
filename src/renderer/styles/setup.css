@@ -194,7 +194,8 @@
 .tick { color: var(--green-light); font-weight: 700; }
 
 /* === WHAT THE TASK ASKS FOR, AND GEARSCAPE'S DEFAULT LIST ===
-   Lines, not a grid: neither is a wiki inventory. */
+   Lines, not a grid: neither is a wiki inventory. Each line is a row of its own, as an item of
+   a wiki example is (theme.css gives both the raised surface). */
 .req-lines,
 .checklist {
   list-style: none;
@@ -210,6 +211,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  padding: 5px 10px 5px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-mid);
   font-size: 12.5px;
 }
 

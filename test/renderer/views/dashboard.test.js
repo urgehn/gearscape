@@ -1,6 +1,8 @@
 // The Dashboard: the first view. The account, its current Slayer task with the way to its
 // setup, and the bosses it is ready for (amendment 11.8; plan task 14 rules 2 and 3, D23).
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useBossIcons } from '../../../src/renderer/components/bossIcon.js';
+import { bossPortrait } from '../../../src/renderer/components/bossPortrait.js';
 import { taskCard } from '../../../src/renderer/components/taskCard.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import bosses, { listNotices, openBossPatch } from '../../../src/renderer/views/bosses.js';
@@ -212,7 +214,11 @@ describe('dashboard view', () => {
     expect(rows[0]).toContain(openButton('zulrah', 'Setup'));
     expect(rows[1]).toContain(openButton('giant-mole', 'Details'));
     expect(rows[2]).toContain(openButton('bryophyta', 'Details'));
-    expect(rows[0]).toMatch(/^<div class="boss-head"><span class="boss-name">Zulrah<\/span><span class="badge badge-blue">Elite<\/span><span class="boss-actions"><button/);
+    // The small tile of the boss list in front of the name, and the tier among the tags.
+    expect(rows[0].startsWith(
+      `<div class="boss-head">${toString(bossPortrait(mixedRows()[0]))}<span class="boss-name">Zulrah</span><span class="boss-tags"><span class="badge badge-blue">Elite</span></span><span class="boss-actions"><button`,
+    )).toBe(true);
+    expect(rows[2]).toContain('<span class="boss-name">Bryophyta</span><span class="boss-tags"></span>');
     expect(count(markup, 'data-action="open-ready-boss"')).toBe(3);
     for (const name of ['Abyssal Sire', 'Vorkath', 'Obor']) expect(markup).not.toContain(name);
     // What makes a boss ready is said; nothing else of the row is.
@@ -221,6 +227,20 @@ describe('dashboard view', () => {
     // The sample list in the order it came in.
     const list = bossList();
     expect(readyRows(render(dashboardData({ list }))).map(nameIn)).toEqual(list.rows.filter((row) => row.state === 'ready').map((row) => escapeHtml(row.name)));
+  });
+
+  it("dashboard: a ready boss shows RuneLite's icon of it on the tile of the boss list", () => {
+    useBossIcons({ 'zulrah.png': 'icons/zulrah.png', 'giant_mole.png': 'icons/giant_mole.png' });
+    try {
+      const rows = readyRows(cardOf(render(dashboardData({ list: listWith(mixedRows()) })), 'Ready bosses'));
+
+      expect(rows[0]).toContain('<span class="boss-portrait boss-portrait-row" aria-hidden="true"><img class="boss-icon" src="icons/zulrah.png" alt="" width="24" height="22"');
+      expect(rows[1]).toContain('src="icons/giant_mole.png"');
+      // A boss without an icon (none was handed over for it here) shows its initials on the tile.
+      expect(rows[2]).toContain('<span class="boss-portrait boss-portrait-row boss-portrait-none" aria-hidden="true"><span class="boss-initials">B</span></span>');
+    } finally {
+      useBossIcons({});
+    }
   });
 
   it('dashboard: says so when no boss is ready, and when wiki data is missing', () => {

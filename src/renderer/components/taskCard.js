@@ -11,6 +11,7 @@ import '../styles/slayer.css';
 import { formatNumber } from '../../shared/format.js';
 import { reason } from '../../shared/setup/reasons.js';
 import { html } from '../html.js';
+import { bossIconImg, bossIconOf } from './bossIcon.js';
 import { emptyState } from './emptyState.js';
 import { freshnessChip } from './freshnessChip.js';
 import { reasonLine } from './reasonLine.js';
@@ -23,6 +24,8 @@ export const TIER_LABELS = Object.freeze({
   T4: 'No data for this task',
   boss: 'Boss task',
 });
+
+const BOSS_PREFIX = 'boss:';
 
 const TITLE = 'Slayer task';
 const NOT_SYNCED_TITLE = 'Slayer data not synced';
@@ -68,12 +71,21 @@ function unlocks(view) {
   return html`<div class="task-unlocks"><span class="stat-label">Unlocks</span><span class="task-unlock-list">${text}</span></div>`;
 }
 
+// A boss task names its boss with RuneLite's icon of it in front of the name, as the boss list
+// and the kill counts do: the boss the task opens (components/bossIcon.js). Nothing for any other
+// task, and for a boss RuneLite has no icon of. Decoration: the name stands next to it.
+function bossMark(task) {
+  if (task.tier !== 'boss' || !isText(task.activityId) || !task.activityId.startsWith(BOSS_PREFIX)) return '';
+  const icon = bossIconOf(task.activityId.slice(BOSS_PREFIX.length));
+  return icon === null ? '' : html`<span class="task-boss-icon" aria-hidden="true">${bossIconImg(icon)}</span>`;
+}
+
 // A task, or a boss task whose boss is not known yet: its name, what is left, the tier in
 // words where it has one, the facts, the unlocks, and the sentence about the delay of RuneLite's
 // settings where the task came from them.
 function taskBody(view, task, name, now) {
   const tier = Object.hasOwn(TIER_LABELS, task.tier) ? TIER_LABELS[task.tier] : null;
-  return html`<div class="task-head"><div class="task-name">${name}</div><div class="task-left">${leftText(task.amount, task.initialAmount)}</div></div>${
+  return html`<div class="task-head">${bossMark(task)}<div class="task-name">${name}</div><div class="task-left">${leftText(task.amount, task.initialAmount)}</div></div>${
     tier === null ? '' : html`<div class="task-tier">${tier}</div>`
   }${facts(view, task)}${unlocks(view)}${task.canLag === true ? reasonLine(reason('SLAYER_LAG'), now) : ''}`;
 }

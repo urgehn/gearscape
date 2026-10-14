@@ -884,7 +884,7 @@ describe('styles/motion.css', () => {
   it('lets only a control answer the pointer or a press', () => {
     const CONTROLS = ['.btn', '.nav-link', '.sidebar-profile', '.link', '.input-full', '.setup-seg', '.setup-variant', 'input[type="checkbox"]', 'input[type="radio"]', '::-webkit-scrollbar-thumb'];
     // A track holds positions of a switch.
-    const subject = (selector) => selector.replace(/^\.(?:setup-modes|setup-tabs|boss-sort-track) > /, '');
+    const subject = (selector) => selector.replace(/^\.(?:setup-modes|setup-tabs|boss-sort-track|slayer-choices) > /, '');
     const isControl = (selector) => CONTROLS.some((control) => subject(selector).startsWith(control));
     // The two that are no control: a row of a long table is tinted so the eye can follow it
     // across, and the edge the bank's own stylesheet lights under the pointer is taken back.

@@ -527,7 +527,9 @@ body {
 .setup-slot,
 .setup-item,
 .setup-variant,
-.rec-list {
+.rec-list,
+.req-line,
+.checklist-line {
   position: relative;
   border-color: var(--line);
   background: var(--sheen), var(--surface-raised);
@@ -759,7 +761,8 @@ input[type="radio"]:disabled {
 
 .setup-modes > .setup-seg:hover,
 .setup-tabs > .setup-seg:hover,
-.boss-sort-track > .setup-seg:hover {
+.boss-sort-track > .setup-seg:hover,
+.slayer-choices > .setup-seg:hover {
   border-color: transparent;
   background: rgba(138, 154, 184, 0.09);
 }
@@ -767,7 +770,8 @@ input[type="radio"]:disabled {
 .setup-seg[aria-pressed="true"],
 .setup-modes > .setup-seg[aria-pressed="true"],
 .setup-tabs > .setup-seg[aria-pressed="true"],
-.boss-sort-track > .setup-seg[aria-pressed="true"] {
+.boss-sort-track > .setup-seg[aria-pressed="true"],
+.slayer-choices > .setup-seg[aria-pressed="true"] {
   border-color: var(--accent-line);
   background: linear-gradient(180deg, rgba(232, 186, 80, 0.2), rgba(200, 155, 60, 0.1));
   color: var(--accent-bright);

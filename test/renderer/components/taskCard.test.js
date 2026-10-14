@@ -1,6 +1,7 @@
 // The task card: the account's current Slayer task as the Slayer view and the Dashboard show it
 // (amendment 11.7, 11.8; plan task 13 rule 1).
 import { describe, expect, it } from 'vitest';
+import { useBossIcons } from '../../../src/renderer/components/bossIcon.js';
 import { TIER_LABELS, taskCard } from '../../../src/renderer/components/taskCard.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { formatNumber } from '../../../src/shared/format.js';
@@ -91,6 +92,21 @@ describe('taskCard', () => {
       boss: 'Boss task',
     });
     expect(Object.isFrozen(TIER_LABELS)).toBe(true);
+  });
+
+  it("taskCard: a boss task shows RuneLite's icon of its boss in front of the name", () => {
+    useBossIcons({ 'zulrah.png': 'icons/zulrah.png' });
+    try {
+      const boss = draw(viewOf('bossTask'));
+      expect(boss).toContain('<div class="task-head"><span class="task-boss-icon" aria-hidden="true"><img class="boss-icon" src="icons/zulrah.png" alt="" width="24" height="22"');
+      expect(nameOf(boss)).toBe('Zulrah');
+      // A task of a category, and a boss RuneLite has no icon of, have none.
+      expect(draw(blueDragons())).not.toContain('task-boss-icon');
+      useBossIcons({});
+      expect(draw(viewOf('bossTask'))).not.toContain('task-boss-icon');
+    } finally {
+      useBossIcons({});
+    }
   });
 
   it('taskCard: an amount that is not known is a dash, never 0', () => {

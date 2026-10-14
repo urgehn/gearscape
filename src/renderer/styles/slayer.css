@@ -11,6 +11,13 @@
   gap: 4px 14px;
 }
 
+/* RuneLite's icon of the boss of a boss task, at its own size in front of the name. */
+.task-boss-icon {
+  display: inline-flex;
+  align-self: center;
+  margin-right: -4px;
+}
+
 .task-name {
   min-width: 0;
   font-family: var(--font-display);
@@ -30,7 +37,7 @@
 .task-tier {
   margin-top: 4px;
   font-size: 13px;
-  color: var(--gold-light);
+  color: var(--accent-bright);
 }
 
 .task-card .stats-grid { margin-top: 14px; }

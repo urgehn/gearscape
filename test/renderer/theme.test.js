@@ -306,6 +306,10 @@ describe('the edges of controls', () => {
     for (const track of ['.setup-modes', '.setup-tabs', '.boss-sort-track', '.slayer-choices']) {
       expect(styleOf(track, 'background'), track).toBe('var(--surface-sunken)');
       expect(styleOf(`${track} > .setup-seg`, 'border-color'), track).toBe('transparent');
+      // Under the pointer a position is tinted inside the track and keeps its edge out of it; the
+      // one in effect is raised out of it in the accent.
+      expect(styleOf(`${track} > .setup-seg:hover`, 'border-color'), track).toBe('transparent');
+      expect(styleOf(`${track} > .setup-seg[aria-pressed="true"]`, 'border-color'), track).toBe('var(--accent-line)');
       // Outside it would need 4 pixels around the position; the track leaves 3, and 2 between two.
       expect(styleOf(`${track} > .setup-seg:focus-visible`, 'outline-offset'), track).toBe('-2px');
       expect(pixels(styleOf(track, 'padding')), track).toBeLessThan(4);
@@ -398,5 +402,31 @@ describe('the boss list', () => {
     // A line parts only a list that holds something from what stands above it.
     expect(styleOf('.boss-group:not(:has(> .boss-group-empty))', 'border-top')).toBe('1px solid var(--line-faint)');
     expect(sheetRules('theme.css').flatMap((rule) => rule.selectors)).not.toContain('.boss-group + .boss-group');
+  });
+});
+
+// The two views of the Slayer stage, joined to the look after the merge with the setup as the
+// wiki draws it (look and motion §7, 'The new views').
+describe('the Slayer view and the Dashboard', () => {
+  it('draw the lines of what a task asks for, and the default list, as raised rows', () => {
+    for (const row of ['.req-line', '.checklist-line']) {
+      expect(styleOf(row, 'background'), row).toBe('var(--sheen), var(--surface-raised)');
+      expect(styleOf(row, 'border-color'), row).toBe('var(--line)');
+      expect(styleOf(row, 'box-shadow'), row).toBe('var(--edge-light)');
+    }
+    // The heading of the lines that count against some monsters only is a label of a section.
+    expect(styleOf('.setup-sub', 'text-transform')).toBe('uppercase');
+    expect(styleOf('.setup-sub', 'color')).toBe('var(--text-muted)');
+  });
+
+  it('give a ready boss the tile of the boss list, its tier right after its name and its sentence under the name', () => {
+    const [tile, name, tags, actions] = styleOf('.ready-bosses .boss-head', 'grid-template-columns').split(/ (?![^(]*\))/);
+    expect(tile).toBe(styleOf('.boss-portrait-row', 'width'));
+    expect([name, tags, actions]).toEqual(['minmax(0, max-content)', 'minmax(0, 1fr)', 'auto']);
+    expect(pixels(styleOf('.ready-bosses .boss-head + .reason', 'margin-left'))).toBe(pixels(tile) + pixels(styleOf('.ready-bosses .boss-head', 'column-gap')));
+  });
+
+  it('write the tier of a task in a colour of the theme', () => {
+    expect(styleOf('.task-tier', 'color')).toBe('var(--accent-bright)');
   });
 });
