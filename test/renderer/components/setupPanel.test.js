@@ -342,7 +342,7 @@ describe('setupPanel (bank)', () => {
 describe('setupPanel', () => {
   it('the mode switch marks the current mode', () => {
     const pressed = (kind) => [...draw(setupView(kind)).matchAll(
-      /<button type="button" class="setup-seg" data-action="setup-mode" data-mode="(bank|recommended)" aria-pressed="(true|false)">([^<]*)<\/button>/g,
+      /<button type="button" class="setup-seg" id="setup-mode-(?:bank|recommended)" data-action="setup-mode" data-mode="(bank|recommended)" aria-pressed="(true|false)">([^<]*)<\/button>/g,
     )].map(([, mode, isPressed, label]) => [mode, isPressed, label]);
 
     expect(pressed('bank')).toEqual([['bank', 'true', 'From my bank'], ['recommended', 'false', 'Recommended (wiki)']]);
@@ -391,8 +391,8 @@ describe('setupPanel', () => {
     expect(buttons[blowpipe.id]).not.toContain('setup-pick-cover');
 
     // The one on screen is pressed, and every button names its variant.
-    expect(buttons[ranged.id]).toMatch(/^ data-action="setup-variant" data-variant="Vorkath\/Strategies#g0" aria-pressed="true"/);
-    expect(buttons[melee.id]).toMatch(/^ data-action="setup-variant" data-variant="Vorkath\/Strategies#g1" aria-pressed="false"/);
+    expect(buttons[ranged.id]).toMatch(/^ id="setup-pick-0" data-action="setup-variant" data-variant="Vorkath\/Strategies#g0" aria-pressed="true"/);
+    expect(buttons[melee.id]).toMatch(/^ id="setup-pick-\d+" data-action="setup-variant" data-variant="Vorkath\/Strategies#g1" aria-pressed="false"/);
   });
 
   it('offers the special-purpose tables, the parts of a setup and the wiki examples behind "More setups"', () => {
@@ -402,7 +402,7 @@ describe('setupPanel', () => {
 
     // Closed: the whole gear tables in the row, and the control that counts the rest.
     expect(stripLabels(picker)).toEqual(['Magic', 'Ranged', 'Melee']);
-    expect(picker).toContain('<button type="button" class="fold-toggle setup-more-toggle" data-action="fold" data-fold="setups" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>More setups (6)</button>');
+    expect(picker).toContain('<button type="button" class="fold-toggle setup-more-toggle" id="fold-setups" data-action="fold" data-fold="setups" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>More setups (6)</button>');
     expect(picker).not.toContain('setup-more-list');
     // Open: the rest in a list below the row, each with its quiet words beside its name.
     const open = draw(view);
@@ -784,7 +784,7 @@ describe('setupPanel', () => {
     second.cells[0] = { ...second.cells[8], raw: 'Cannonball', ref: item('Cannonball', 2) };
     view.result.inventories.push(second);
     const tabs = (markup) => [...markup.matchAll(
-      /<button type="button" class="setup-seg" data-action="setup-inventory" data-index="(\d+)" aria-pressed="(true|false)">([^<]*)<\/button>/g,
+      /<button type="button" class="setup-seg" id="setup-inv-\d+" data-action="setup-inventory" data-index="(\d+)" aria-pressed="(true|false)">([^<]*)<\/button>/g,
     )].map(([, index, pressed, label]) => [index, pressed, label]);
 
     const first = draw(view);

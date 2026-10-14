@@ -340,7 +340,7 @@ function inventoryOf(inventories, state) {
     inventories.length > 1
       ? html`<div class="setup-tabs">${inventories.map(
           (inventory, i) =>
-            html`<button type="button" class="setup-seg" data-action="setup-inventory" data-index="${i}" aria-pressed="${pressed(i === tab)}">${inventory?.label ?? ''}</button>`,
+            html`<button type="button" class="setup-seg" id="setup-inv-${i}" data-action="setup-inventory" data-index="${i}" aria-pressed="${pressed(i === tab)}">${inventory?.label ?? ''}</button>`,
         )}</div>`
       : html`<div class="setup-label">${inventories[0]?.label ?? ''}</div>`
   }${invPanel(inventories[tab], now, 'inv')}`;

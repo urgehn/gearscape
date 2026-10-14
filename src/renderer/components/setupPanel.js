@@ -154,10 +154,12 @@ export function stripOrder(variants) {
   return STRIP_GROUPS.flatMap((group) => summaries.filter((variant) => stripGroup(variant) === group));
 }
 
+// Each position of a switch of the panel has an id, so the keyboard focus is found again on it
+// once the view was shown anew for the choice (frame.js, focusSelector).
 function modeSwitch(current) {
   return html`<div class="setup-modes" role="group" aria-label="Setup mode">${SETUP_MODES.map(
     ([mode, label]) =>
-      html`<button type="button" class="setup-seg" data-action="setup-mode" data-mode="${mode}" aria-pressed="${pressed(mode === current)}">${label}</button>`,
+      html`<button type="button" class="setup-seg" id="setup-mode-${mode}" data-action="setup-mode" data-mode="${mode}" aria-pressed="${pressed(mode === current)}">${label}</button>`,
   )}</div>`;
 }
 
@@ -166,7 +168,7 @@ function modeSwitch(current) {
 function displaySwitch(details) {
   return html`<div class="setup-display" role="group" aria-label="Show the setup as">${DISPLAYS.map(
     ([show, label]) =>
-      html`<button type="button" class="setup-seg" data-action="setup-details" data-show="${show}" aria-pressed="${pressed((show === 'list') === details)}">${label}</button>`,
+      html`<button type="button" class="setup-seg" id="setup-show-${show}" data-action="setup-details" data-show="${show}" aria-pressed="${pressed((show === 'list') === details)}">${label}</button>`,
   )}</div>`;
 }
 
@@ -199,11 +201,13 @@ const needsOf = (variant) => listOf(variant.requires).filter((entry) => entry?.s
 
 // One setup to pick: its name and how many of its slots the bank fills ("8/11"), what it needs
 // that the account does not have, and its quiet words under the pointer. In the list of "More
-// setups" the words stand beside the name.
-function pickButton(variant, chosenId, inList = false) {
+// setups" the words stand beside the name. place: its place in the order of the strip, which
+// names its id: the id of a variant is no name an id can carry, and the place stays the same
+// whichever setup is chosen and whether the list is open.
+function pickButton(variant, chosenId, place, inList = false) {
   const covered = Number.isInteger(variant.filled) && Number.isInteger(variant.listed);
   const words = wordsOf(variant).join(' · ');
-  return html`<button type="button" class="setup-seg setup-pick" data-action="setup-variant" data-variant="${variant.id}" aria-pressed="${pressed(variant.id === chosenId)}"${
+  return html`<button type="button" class="setup-seg setup-pick" id="setup-pick-${place}" data-action="setup-variant" data-variant="${variant.id}" aria-pressed="${pressed(variant.id === chosenId)}"${
     words === '' || inList ? '' : html` title="${words}"`
   }><span class="setup-pick-label">${variant.label}</span>${covered ? html`<span class="setup-pick-cover">${variant.filled}/${variant.listed}</span>` : ''}${
     needsOf(variant).map((need) => html`<span class="setup-pick-need">${need}</span>`)
@@ -218,14 +222,15 @@ function pickButton(variant, chosenId, inList = false) {
 function picker(view, lead, open) {
   const variants = stripOrder(view.variants).filter(isRecord);
   const chosen = view.chosen?.variantId;
+  const placeOf = (variant) => variants.indexOf(variant);
   const more = variants.filter(inMore);
   const row = variants.filter((variant) => !inMore(variant) || (variant.id === chosen && !open));
   if (lead === '' && variants.length === 0) return '';
   return html`<div class="setup-picker">${lead}${
-    row.length === 0 ? '' : html`<div class="setup-picks" role="group" aria-label="Wiki setups">${row.map((variant) => pickButton(variant, chosen))}</div>`
+    row.length === 0 ? '' : html`<div class="setup-picks" role="group" aria-label="Wiki setups">${row.map((variant) => pickButton(variant, chosen, placeOf(variant)))}</div>`
   }${more.length === 0 ? '' : foldToggle('setups', `More setups (${more.length})`, open, 'setup-more-toggle')}${
     open && more.length > 0
-      ? html`<div class="setup-more-list" role="group" aria-label="More setups">${more.map((variant) => pickButton(variant, chosen, true))}</div>`
+      ? html`<div class="setup-more-list" role="group" aria-label="More setups">${more.map((variant) => pickButton(variant, chosen, placeOf(variant), true))}</div>`
       : ''
   }</div>`;
 }
@@ -467,7 +472,7 @@ function inventoryBlock(inventories, state) {
     inventories.length > 1
       ? html`<div class="setup-tabs">${inventories.map(
           (inventory, i) =>
-            html`<button type="button" class="setup-seg" data-action="setup-inventory" data-index="${i}" aria-pressed="${pressed(i === tab)}">${inventory?.label ?? ''}</button>`,
+            html`<button type="button" class="setup-seg" id="setup-inv-${i}" data-action="setup-inventory" data-index="${i}" aria-pressed="${pressed(i === tab)}">${inventory?.label ?? ''}</button>`,
         )}</div>`
       : html`<div class="setup-label">${inventories[0]?.label ?? ''}</div>`
   }${inventoryGrid(inventories[tab], state.now)}`);

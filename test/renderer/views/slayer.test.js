@@ -23,12 +23,12 @@ const sentence = (given) => escapeHtml(reasonSentence(given, { now: NOW }));
 const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
 // The buttons of the row of choices: [choice, pressed, label].
 const choices = (markup) => [...markup.matchAll(
-  /<button type="button" class="setup-seg" data-action="slayer-choose" data-choice="([^"]*)" aria-pressed="(true|false)">([^<]*)<\/button>/g,
+  /<button type="button" class="setup-seg" id="slayer-choice-\d+" data-action="slayer-choose" data-choice="([^"]*)" aria-pressed="(true|false)">([^<]*)<\/button>/g,
 )].map(([, choice, pressed, label]) => [choice, pressed, label]);
 // The monsters of the row "Killing": [page, its levels under the pointer, its attributes or null,
 // whether it is pressed, or null for the one monster of a task, which cannot be picked].
 const monsterRows = (markup) => [...markup.matchAll(
-  /<(?:button type="button" class="setup-seg" data-action="slayer-monster" data-monster="[^"]+" aria-pressed="(true|false)"|span class="slayer-monster") title="([^"]*)">([^<]*)(?:<span class="slayer-attr">([^<]*)<\/span>)?<\/(?:button|span)>/g,
+  /<(?:button type="button" class="setup-seg" id="slayer-monster-\d+" data-action="slayer-monster" data-monster="[^"]+" aria-pressed="(true|false)"|span class="slayer-monster") title="([^"]*)">([^<]*)(?:<span class="slayer-attr">([^<]*)<\/span>)?<\/(?:button|span)>/g,
 )].map(([, pressed, levels, page, attrs]) => [page, levels, attrs ?? null, pressed ?? null]);
 // The way to the wiki: [what its title names, the address]. It is the Wiki button at the head of the task card.
 const wikiButtons = (markup) => [...markup.matchAll(/<button type="button" class="btn btn-sm" data-action="open-external" data-url="([^"]*)" title="([^"]*) on the wiki">Wiki<\/button>/g)]
@@ -228,7 +228,7 @@ describe('slayer view', () => {
 
       // "Any" undoes a pick, and is pressed while none is picked. The row stands in the task card.
       const markup = render(slayerSample('blueDragons'));
-      expect(markup).toContain('<div class="slayer-killing"><span class="task-fact-label">Killing</span><div class="slayer-monsters" role="group" aria-label="Monster being killed"><button type="button" class="setup-seg" data-action="slayer-monster" data-monster="" aria-pressed="true">Any</button>');
+      expect(markup).toContain('<div class="slayer-killing"><span class="task-fact-label">Killing</span><div class="slayer-monsters" role="group" aria-label="Monster being killed"><button type="button" class="setup-seg" id="slayer-monster-any" data-action="slayer-monster" data-monster="" aria-pressed="true">Any</button>');
       expect(markup).not.toContain('Monsters of this task');
       expect(markup).not.toContain('>Pick</button>');
       expect(markup.indexOf('slayer-killing')).toBeGreaterThan(markup.indexOf('task-card'));

@@ -51,9 +51,11 @@ export function setFold(state, name, open = null) {
 }
 
 // The control of a fold: what it holds in words, and a chevron that turns as it opens.
-// className: a class of its own beside fold-toggle, for where it stands.
+// className: a class of its own beside fold-toggle, for where it stands. Its id, 'fold-<name>',
+// is how the keyboard focus finds it again once the view was shown anew around it (a view
+// draws each fold once): turning a fold over with the keyboard leaves the focus on its control.
 export function foldToggle(name, label, open, className = '') {
-  return html`<button type="button" class="fold-toggle${className === '' ? '' : ` ${className}`}" data-action="fold" data-fold="${name}" aria-expanded="${open ? 'true' : 'false'}"><span class="fold-sign" aria-hidden="true"></span>${label}</button>`;
+  return html`<button type="button" class="fold-toggle${className === '' ? '' : ` ${className}`}" id="fold-${name}" data-action="fold" data-fold="${name}" aria-expanded="${open ? 'true' : 'false'}"><span class="fold-sign" aria-hidden="true"></span>${label}</button>`;
 }
 
 // A fold as one block: its control, and below it what it holds while it is open. Nothing for a

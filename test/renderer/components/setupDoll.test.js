@@ -298,7 +298,7 @@ describe('From my bank', () => {
     // The key is folded: the card of an item says in words what its marks say.
     const closed = draw(setupView('bank'));
     expect(elementOf(closed, '<div class="doll-col doll-side">')).toBe('<div class="doll-col doll-side"><p class="doll-hint">Hover: why it was chosen · Select: everything behind the choice</p></div>');
-    expect(closed).toContain('<button type="button" class="fold-toggle setup-key" data-action="fold" data-fold="key" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>Key</button>');
+    expect(closed).toContain('<button type="button" class="fold-toggle setup-key" id="fold-key" data-action="fold" data-fold="key" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>Key</button>');
     expect(closed).not.toContain('doll-legend');
 
     const markup = draw(setupView('bank'), { folds: { key: true } });
@@ -476,7 +476,7 @@ describe('Recommended', () => {
 
 describe('the switch "Panel | List"', () => {
   const SWITCH = (panel) =>
-    `<div class="setup-display" role="group" aria-label="Show the setup as"><button type="button" class="setup-seg" data-action="setup-details" data-show="panel" aria-pressed="${panel}">Panel</button><button type="button" class="setup-seg" data-action="setup-details" data-show="list" aria-pressed="${!panel}">List</button></div>`;
+    `<div class="setup-display" role="group" aria-label="Show the setup as"><button type="button" class="setup-seg" id="setup-show-panel" data-action="setup-details" data-show="panel" aria-pressed="${panel}">Panel</button><button type="button" class="setup-seg" id="setup-show-list" data-action="setup-details" data-show="list" aria-pressed="${!panel}">List</button></div>`;
 
   it('is on the panel by default: the setup is drawn as the wiki draws it', () => {
     const markup = draw(setupView('bank'));
@@ -531,7 +531,7 @@ describe('why this setup is the one shown', () => {
     const markup = draw(view);
     const why = elementOf(markup, '<div class="fold setup-why">');
 
-    expect(why).toBe('<div class="fold setup-why"><button type="button" class="fold-toggle" data-action="fold" data-fold="why" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>Why this setup</button></div>');
+    expect(why).toBe('<div class="fold setup-why"><button type="button" class="fold-toggle" id="fold-why" data-action="fold" data-fold="why" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>Why this setup</button></div>');
     expect(markup.indexOf('<div class="fold setup-why">')).toBeGreaterThan(markup.indexOf('<div class="doll-layout">'));
     expect(markup.trimEnd().endsWith(`${why}\n  </div>`)).toBe(true);
     // Nothing of it stands above the panel, and the source line is in it.
@@ -577,7 +577,7 @@ describe('the wiki\'s examples and inventories', () => {
     const markup = draw(view);
     const reference = elementOf(markup, '<div class="fold doll-reference">');
 
-    expect(reference).toMatch(/^<div class="fold doll-reference"><button type="button" class="fold-toggle" data-action="fold" data-fold="examples" aria-expanded="false"><span class="fold-sign" aria-hidden="true"><\/span>Wiki examples \(\d+\)<\/button><\/div>$/);
+    expect(reference).toMatch(/^<div class="fold doll-reference"><button type="button" class="fold-toggle" id="fold-examples" data-action="fold" data-fold="examples" aria-expanded="false"><span class="fold-sign" aria-hidden="true"><\/span>Wiki examples \(\d+\)<\/button><\/div>$/);
     expect(markup).not.toContain('doll-below');
     expect(markup.indexOf('<div class="fold doll-reference">')).toBeGreaterThan(markup.indexOf('<div class="doll-layout">'));
     // Beside an inventory of its own, N counts the examples and the other inventories of the page.

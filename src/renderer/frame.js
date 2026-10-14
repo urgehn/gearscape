@@ -137,10 +137,11 @@ export function navIcon(id) {
 }
 
 // One entry: the icon and the title. The title is also said under the pointer, where a narrow
-// window leaves the sidebar to the icons alone.
+// window leaves the sidebar to the icons alone. Its id, 'nav-<view>', is how the keyboard focus
+// finds it again once the list was written anew for the view it opened.
 function navEntry(view, activeId) {
   const active = view.id === activeId;
-  return html`<li><button type="button" class="nav-link${active ? ' active' : ''}" data-action="nav" data-view="${view.id}" title="${view.title}"${
+  return html`<li><button type="button" class="nav-link${active ? ' active' : ''}" id="nav-${view.id}" data-action="nav" data-view="${view.id}" title="${view.title}"${
     active ? html` aria-current="page"` : ''
   }>${navIcon(view.id)}<span class="nav-text">${view.title}</span></button></li>`;
 }
@@ -170,7 +171,7 @@ export function navFoot(views, activeId) {
     .filter((view) => view !== undefined)
     .map((view) => {
       const active = view.id === activeId;
-      return html`<button type="button" class="nav-link nav-foot-link${active ? ' active' : ''}" data-action="nav" data-view="${view.id}" title="${view.title}"${
+      return html`<button type="button" class="nav-link nav-foot-link${active ? ' active' : ''}" id="nav-${view.id}" data-action="nav" data-view="${view.id}" title="${view.title}"${
         active ? html` aria-current="page"` : ''
       }>${navIcon(view.id)}<span class="nav-text">${view.title}</span></button>`;
     })}`;

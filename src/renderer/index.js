@@ -152,8 +152,9 @@ function renderTitle() {
 
 function renderFrame(state) {
   const status = syncStatus(state.sync, Date.now(), state.busy);
-  setHtml(page.nav, navList(VIEWS, state.view));
-  setHtml(page.navFoot, navFoot(VIEWS, state.view));
+  // Written keeping the keyboard focus on the entry that was chosen, as the content area keeps it.
+  writeKeepingPlace(writer, page.nav, document, navList(VIEWS, state.view));
+  writeKeepingPlace(writer, page.navFoot, document, navFoot(VIEWS, state.view));
   setHtml(page.chip, accountChip(state.account, state.sync, state.menu !== null));
   // Outside the content area as well.
   setHtml(page.menu, accountMenuPanel(state.menu));

@@ -4,7 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
-import { pageTitle } from '../../../src/renderer/frame.js';
+import { FOLDS, setFold } from '../../../src/renderer/components/fold.js';
+import { focusSelector, pageTitle } from '../../../src/renderer/frame.js';
 import { toString } from '../../../src/renderer/html.js';
 import { VIEWS } from '../../../src/renderer/views/index.js';
 import {
@@ -39,6 +40,8 @@ import {
 // closes a fold of any view (components/fold.js).
 const GLOBAL_ACTIONS = ['nav', 'reload', 'refresh', 'open-external', 'open-slayer', 'dismiss-banner', 'sources', 'account-menu', 'account-follow', 'account-use', 'account-add', 'fold'];
 const EVENTS = ['account-changed', 'sync-status', 'data-status'];
+// The actions of a switch or a fold that show the view again around the control that was used.
+const REDRAWING = ['fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'slayer-choose', 'slayer-monster', 'boss-sort', 'boss-state', 'bank-sort'];
 
 // The bank setup of Vorkath with a second wiki inventory, so that the tabs of the panel are on
 // screen. No setup of the fixtures has two.
@@ -308,6 +311,56 @@ describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) =
     const sources = markupOf(view).flatMap((markup) => attributes(markup, 'src'));
 
     expect(sources.filter((src) => !src.startsWith('https://oldschool.runescape.wiki/images/'))).toEqual([]);
+  });
+
+  // A control whose action shows the view again is written anew with it. The keyboard focus is
+  // put back only on what has an id or a data-input name (frame.js, focusSelector): without one,
+  // pressing Enter on it sent the focus to the page, and the next Tab started at the sidebar.
+  it('gives every control that shows the view again an id of its own, so it keeps the keyboard focus', () => {
+    for (const markup of markupOf(view)) {
+      const ids = attributes(markup, 'id');
+      expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+      for (const tag of markup.match(/<button [^>]*>/g) ?? []) {
+        const action = tag.match(/ data-action="([^"]*)"/)?.[1];
+        if (!REDRAWING.includes(action) || !tag.includes('class="setup-seg') && !tag.includes('class="fold-toggle')) continue;
+        const id = tag.match(/ id="([^"]*)"/)?.[1] ?? null;
+        expect(id, tag).not.toBeNull();
+        expect(focusSelector({ id, dataset: {} }), tag).toBe(`[id="${id}"]`);
+      }
+    }
+  });
+});
+
+describe('the keyboard focus after a fold', () => {
+  // Every fold of every view: its control, closed and then open, as the global action 'fold' turns
+  // it over and the view is written anew (renderer/index.js). The control is found again by the
+  // selector the writer keeps the focus with, and it is the same control, open.
+  it('stays on the control of the fold', () => {
+    // The list, and the page of a boss with a setup and of one that is ready (its "In your favour").
+    const ready = bossList().rows.find((row) => row.state === 'ready' && row.positives.length > 0);
+    const BASES = [{}, { open: 'vorkath' }, { open: 'zulrah' }, { open: ready.key }];
+    const seen = new Set();
+    for (const view of VIEWS) {
+      for (const data of SAMPLES[view.id]) {
+        for (const [base, name] of BASES.flatMap((given) => FOLDS.map((fold) => [given, fold]))) {
+          const closed = toString(view.render(data, { now: NOW, ...base, shared: { folds: {} } }));
+          const toggle = closed.match(new RegExp(`<button [^>]*data-action="fold" data-fold="${name}"[^>]*>`))?.[0];
+          if (toggle === undefined) continue;
+          seen.add(name);
+          const id = toggle.match(/ id="([^"]*)"/)?.[1];
+          const selector = focusSelector({ id, dataset: { action: 'fold', fold: name } });
+          expect(selector, `${view.id} ${name}`).toBe(`[id="fold-${name}"]`);
+          const state = { now: NOW, ...base, shared: { folds: {} } };
+          setFold(state, name);
+          const open = toString(view.render(data, state));
+          const again = open.match(new RegExp(`<button [^>]*id="fold-${name}"[^>]*>`, 'g')) ?? [];
+          expect(again, `${view.id} ${name}`).toHaveLength(1);
+          expect(again[0]).toContain(`data-fold="${name}" aria-expanded="true"`);
+        }
+      }
+    }
+    // Every fold the app has was turned over at least once.
+    expect(FOLDS.filter((name) => !seen.has(name))).toEqual([]);
   });
 });
 

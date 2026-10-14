@@ -472,7 +472,7 @@ describe('render with hostile data', () => {
 describe('the account menu of the head', () => {
   it('is folded under "Switch account", and holds the menu and the form to add an account by name', () => {
     const closed = shown(accountAnswer());
-    expect(closed).toContain('<div class="fold account-switch"><button type="button" class="fold-toggle" data-action="fold" data-fold="accounts" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>Switch account</button></div>');
+    expect(closed).toContain('<div class="fold account-switch"><button type="button" class="fold-toggle" id="fold-accounts" data-action="fold" data-fold="accounts" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>Switch account</button></div>');
     expect(closed).not.toContain('data-input="rsn"');
 
     const open = render(accountData(), { shared: { folds: { accounts: true } } });

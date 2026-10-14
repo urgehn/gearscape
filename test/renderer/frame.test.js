@@ -203,7 +203,7 @@ describe('syncStatus', () => {
 
 describe('navList', () => {
   const entry = (id, title, active = false) =>
-    `<li><button type="button" class="nav-link${active ? ' active' : ''}" data-action="nav" data-view="${id}" title="${title}"${active ? ' aria-current="page"' : ''}>${toString(navIcon(id))}<span class="nav-text">${title}</span></button></li>`;
+    `<li><button type="button" class="nav-link${active ? ' active' : ''}" id="nav-${id}" data-action="nav" data-view="${id}" title="${title}"${active ? ' aria-current="page"' : ''}>${toString(navIcon(id))}<span class="nav-text">${title}</span></button></li>`;
   const label = (text) => `<li class="nav-group" role="presentation"><span class="nav-group-label">${text}</span></li>`;
 
   it('has one button per view, with its icon, under the label of its group; Settings stands at the foot', () => {
@@ -211,9 +211,9 @@ describe('navList', () => {
 
     expect(nav).toBe(`${label('You')}${entry('account', 'Account')}${entry('bank', 'Bank', true)}`);
     expect(toString(navFoot(VIEWS, 'bank'))).toBe(
-      `<button type="button" class="nav-link nav-foot-link" data-action="nav" data-view="settings" title="Settings">${toString(navIcon('settings'))}<span class="nav-text">Settings</span></button>`,
+      `<button type="button" class="nav-link nav-foot-link" id="nav-settings" data-action="nav" data-view="settings" title="Settings">${toString(navIcon('settings'))}<span class="nav-text">Settings</span></button>`,
     );
-    expect(toString(navFoot(VIEWS, 'settings'))).toContain('class="nav-link nav-foot-link active" data-action="nav" data-view="settings" title="Settings" aria-current="page"');
+    expect(toString(navFoot(VIEWS, 'settings'))).toContain('class="nav-link nav-foot-link active" id="nav-settings" data-action="nav" data-view="settings" title="Settings" aria-current="page"');
   });
 
   it('groups the views of the app: the Dashboard on top, then You, Combat and Progress, and leaves out what the app does not have', () => {

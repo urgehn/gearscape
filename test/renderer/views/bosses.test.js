@@ -801,7 +801,7 @@ describe('bosses view', () => {
         ['unknown', 'Not known', false],
       ]);
       // Closed: the control, which counts nothing while nothing behind it is set.
-      expect(plain).toContain('<button type="button" class="fold-toggle boss-filters-toggle" data-action="fold" data-fold="filters" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>Filters<span class="boss-filter-count" id="boss-filter-count"></span></button>');
+      expect(plain).toContain('<button type="button" class="fold-toggle boss-filters-toggle" id="fold-filters" data-action="fold" data-fold="filters" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>Filters<span class="boss-filter-count" id="boss-filter-count"></span></button>');
       expect(plain).not.toContain('data-input="boss-tier"');
 
       // Open, the two filters, set as the state says, under the words a player reads.
@@ -1325,7 +1325,7 @@ describe('bosses view', () => {
       // No heading over nothing: a ready boss has nothing missing, unknown or to watch out for.
       expect(titles(markup)).toEqual([]);
       expect(markup).not.toContain('None');
-      expect(markup).toContain('<div class="fold boss-group boss-positives"><button type="button" class="fold-toggle" data-action="fold" data-fold="positives" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>In your favour (1)</button></div>');
+      expect(markup).toContain('<div class="fold boss-group boss-positives"><button type="button" class="fold-toggle" id="fold-positives" data-action="fold" data-fold="positives" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>In your favour (1)</button></div>');
       expect(sentencesIn(markup)).not.toContain(sentence(MET));
       // Opened, it says it in full; the choice holds for every boss, for the session.
       const open = render({ list, setup: withoutSetup('ready-boss', 'Ready Boss') }, { open: 'ready-boss', shared: { folds: { positives: true } } });

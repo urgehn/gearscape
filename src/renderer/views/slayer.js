@@ -76,13 +76,14 @@ function wikiLink(task, picked) {
 
 // The setups the task offers: its own, then its bosses and special monsters, the one on screen
 // pressed: the start of the row that picks the setup (setupPanel.js). Nothing for a task that
-// offers no choice.
+// offers no choice. Each has an id by its place, so the keyboard focus is found again on it once
+// the view was shown anew for the choice.
 function choicesOf(task) {
   const choices = listOf(task.choices).filter(isRecord);
   if (choices.length === 0) return '';
   return html`<div class="slayer-choices" role="group" aria-label="${CHOICES_TITLE}">${choices.map(
-    (choice) =>
-      html`<button type="button" class="setup-seg" data-action="slayer-choose" data-choice="${choice.id}" aria-pressed="${pressed(choice.activityId === task.shown)}">${choice.label}</button>`,
+    (choice, i) =>
+      html`<button type="button" class="setup-seg" id="slayer-choice-${i}" data-action="slayer-choose" data-choice="${choice.id}" aria-pressed="${pressed(choice.activityId === task.shown)}">${choice.label}</button>`,
   )}</div>`;
 }
 
@@ -104,6 +105,7 @@ const attributesOf = (monster) => (Array.isArray(monster.attributes) && monster.
 // than one, the user can say which: it decides which required items count and which page the
 // wiki link opens; "Any" takes it back. Each names its attributes where it has any, and its
 // levels under the pointer. Nothing for a task without monster pages (a boss task, an unknown name).
+// Each position has an id, so the keyboard focus is found again on it once the view was shown anew.
 function killingRow(task, picked) {
   const monsters = listOf(task.monsters).filter(isRecord);
   if (monsters.length === 0) return '';
@@ -112,9 +114,9 @@ function killingRow(task, picked) {
     const [monster] = monsters;
     return html`<div class="slayer-killing">${label}<span class="slayer-monster" title="${levelsOf(monster)}">${monster.page}${attributesOf(monster)}</span></div>`;
   }
-  return html`<div class="slayer-killing">${label}<div class="slayer-monsters" role="group" aria-label="Monster being killed"><button type="button" class="setup-seg" data-action="slayer-monster" data-monster="" aria-pressed="${pressed(picked === null)}">Any</button>${monsters.map(
-    (monster) =>
-      html`<button type="button" class="setup-seg" data-action="slayer-monster" data-monster="${monster.page}" aria-pressed="${pressed(picked !== null && monster.page === picked)}" title="${levelsOf(monster)}">${monster.page}${attributesOf(monster)}</button>`,
+  return html`<div class="slayer-killing">${label}<div class="slayer-monsters" role="group" aria-label="Monster being killed"><button type="button" class="setup-seg" id="slayer-monster-any" data-action="slayer-monster" data-monster="" aria-pressed="${pressed(picked === null)}">Any</button>${monsters.map(
+    (monster, i) =>
+      html`<button type="button" class="setup-seg" id="slayer-monster-${i}" data-action="slayer-monster" data-monster="${monster.page}" aria-pressed="${pressed(picked !== null && monster.page === picked)}" title="${levelsOf(monster)}">${monster.page}${attributesOf(monster)}</button>`,
   )}</div></div>`;
 }
 
