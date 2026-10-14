@@ -327,10 +327,16 @@ function requiredBlock(result, now) {
 // GearScape's default list (amendment 10.5), in the place of an inventory the wiki does not
 // have: a list under its heading sentence, never a grid. A line names its class in words, the
 // item that was found for it, and its sentence; one that is not annotated names its class alone.
+// The class is a label of the list, with a capital first letter ("Food", "Prayer restore"); the
+// sentences of the line keep the noun as it is.
+const classLabel = (line) => {
+  const text = String(line.clsText ?? line.cls ?? '');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
 function checklistBlock(checklist, now) {
   if (!isRecord(checklist)) return '';
   return block('Inventory', html`${reasonLine(checklist.heading, now)}<ul class="checklist">${listOf(checklist.lines).filter(isRecord).map(
-    (line) => html`<li class="checklist-line"><span class="checklist-class">${line.clsText ?? line.cls ?? ''}</span>${
+    (line) => html`<li class="checklist-line"><span class="checklist-class">${classLabel(line)}</span>${
       isRecord(line.ref) ? html`${iconOf(line.ref)}<span class="checklist-item">${line.ref.wikiName ?? ''}</span>` : ''
     }${reasonLine(line.reason, now)}</li>`,
   )}</ul>`);

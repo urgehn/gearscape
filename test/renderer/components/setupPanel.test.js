@@ -1161,6 +1161,8 @@ describe('setupPanel (Slayer)', () => {
 
     expect(view.result.inventories).toEqual([]);
     expect(checklist.lines.map((line) => line.clsText)).toEqual(['food', 'prayer restore', 'melee boost']);
+    // The class column is a label: its first letter is a capital, as a label of the panel is.
+    expect([...block.matchAll(/<span class="checklist-class">([^<]*)<\/span>/g)].map((match) => match[1])).toEqual(['Food', 'Prayer restore', 'Melee boost']);
     // Its heading reason first, then one item of a list per class.
     expect(block).toMatch(new RegExp(`^<div class="setup-sub">Inventory</div><div class="reason reason-info"><span class="reason-text">${sentence(checklist.heading)}</span>`));
     expect(sentence(checklist.heading)).toBe('GearScape&#39;s default list. It is not from the wiki.');
@@ -1169,7 +1171,7 @@ describe('setupPanel (Slayer)', () => {
     // A line: the class in words, the item that was found, the reason.
     const [food] = checklist.lines;
     expect(block).toContain(
-      `<li class="checklist-line"><span class="checklist-class">food</span>${toString(itemIconOf(food.ref))}<span class="checklist-item">Shark</span>` +
+      `<li class="checklist-line"><span class="checklist-class">Food</span>${toString(itemIconOf(food.ref))}<span class="checklist-item">Shark</span>` +
         `<div class="reason reason-info"><span class="reason-text">${sentence(food.reason)}</span>`,
     );
     // Never a grid.
@@ -1178,12 +1180,12 @@ describe('setupPanel (Slayer)', () => {
 
     // A class of which nothing was found: no item, and the sentence that says so.
     const edge = checklistOf(draw(slayerSetupViewFor('Banshees', { bank: 'edge' })));
-    expect(edge).toContain('<li class="checklist-line"><span class="checklist-class">melee boost</span><div class="reason reason-warn"><span class="reason-text">No melee boost was found in your synced bank.</span>');
+    expect(edge).toContain('<li class="checklist-line"><span class="checklist-class">Melee boost</span><div class="reason reason-warn"><span class="reason-text">No melee boost was found in your synced bank.</span>');
 
     // Not annotated: the classes alone.
     const plain = structuredClone(view);
     plain.result.checklist = { ...checklist, annotated: false, lines: checklist.lines.map((line) => ({ ...line, ref: null, have: null, reason: null })) };
-    expect(checklistOf(draw(plain))).toContain('<li class="checklist-line"><span class="checklist-class">food</span></li>');
+    expect(checklistOf(draw(plain))).toContain('<li class="checklist-line"><span class="checklist-class">Food</span></li>');
 
     // A setup with a wiki inventory has none, and draws its grid.
     expect(slayerSample('blueDragonsVorkath').setup.result.checklist).toBeNull();
