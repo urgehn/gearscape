@@ -144,14 +144,18 @@ describe('validate-transports', () => {
   });
 
   it('validate-transports: validated true with a problem is refused', () => {
-    // Port Sarim's grown tree: the level is quoted, the planting is not.
+    // Port Sarim's grown tree with only the quote of its level: the planting is not named.
     const tree = rowOf('system:spirit tree');
-    tree.destinations[1].validated = true;
-    expect(run(tableOf([tree])).problems).toEqual(some(/^system:spirit tree, destination Port Sarim: no quote names travel:spirit-tree:port-sarim \(planted at Port Sarim\)$/));
-    // The fairy ring: neither the staff nor the diary is quoted ("Fairy rings" is not saved).
+    tree.destinations[1].evidence = tree.destinations[1].evidence.filter((entry) => !/Easternmost part of Port Sarim/.test(entry.quote));
+    expect(tree.destinations[1].validated).toBe(true);
+    expect(run(tableOf([tree])).problems).toEqual(some(/^system:spirit tree, destination Port Sarim: no quote names travel:spirit-tree:port-sarim \(Easternmost part of Port Sarim\)$/));
+    // The fairy ring with only its quote of Unlockable content: neither the staff nor the diary is
+    // named (the page "Fairy ring" names them).
     const ring = rowOf('system:fairy ring');
-    ring.validated = true;
+    ring.evidence = ring.evidence.filter((entry) => entry.page === UC);
     expect(run(tableOf([ring])).problems).toEqual(some(/^system:fairy ring: no quote names Lumbridge & Draynor elite$/, /^system:fairy ring: no quote names Dramen staff$/));
+    // As shipped, both are backed in full.
+    expect(run(tableOf([rowOf('system:spirit tree'), rowOf('system:fairy ring')])).problems.filter((line) => /quote/.test(line))).toEqual([]);
     // And the other way: quotes that back every leaf ask for validated: true.
     const seed = rowOf('item:royal seed pod');
     seed.validated = false;

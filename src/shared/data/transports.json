@@ -1,7 +1,339 @@
 {
   "generatedAt": "2026-10-15",
-  "fairyCodesFrom": null,
-  "fairyCodes": [],
+  "fairyCodesFrom": {
+    "page": "Fairy ring",
+    "revid": 15366244
+  },
+  "fairyCodes": [
+    {
+      "code": "AIS",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Children of the Sun",
+            "state": "completed"
+          },
+          {
+            "t": "unlock",
+            "id": "travel:varlamore:regulus-cento",
+            "text": "Travelled to Civitas illa Fortis with Regulus Cento",
+            "quoted": "travelled to Civitas illa Fortis via Regulus Cento"
+          }
+        ]
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Varlamore: Auburn Valley |Requires having travelled to Civitas illa Fortis via Regulus Cento, after completion of Children of the Sun."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "AJP",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Children of the Sun",
+            "state": "completed"
+          },
+          {
+            "t": "unlock",
+            "id": "travel:varlamore:regulus-cento",
+            "text": "Travelled to Civitas illa Fortis with Regulus Cento",
+            "quoted": "travelled to Civitas illa Fortis via Regulus Cento"
+          }
+        ]
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Varlamore: Avium Savannah |Requires having travelled to Civitas illa Fortis via Regulus Cento, after completion of Children of the Sun."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "AJQ",
+      "req": {
+        "t": "quest",
+        "quest": "Death to the Dorgeshuun",
+        "state": "completed"
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Completion of Death to the Dorgeshuun is required"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "AKP",
+      "req": {
+        "t": "quest",
+        "quest": "Beneath Cursed Sands",
+        "state": "partial"
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Unlocked by entering the Necropolis in the beginning of Beneath Cursed Sands."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "AKR",
+      "req": {
+        "t": "unlock",
+        "id": "travel:great-kourend:visited",
+        "text": "Visited Great Kourend at least once",
+        "quoted": "visiting Great Kourend at least once"
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "after visiting Great Kourend at least once"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "BJR",
+      "req": {
+        "t": "quest",
+        "quest": "Holy Grail",
+        "state": "partial"
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Requires partial completion of the Holy Grail quest."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "BJS",
+      "req": {
+        "t": "quest",
+        "quest": "Regicide",
+        "state": "completed"
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Requires completion of the Regicide quest."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "BLQ",
+      "req": {
+        "t": "quest",
+        "quest": "Land of the Goblins",
+        "state": "partial"
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Requires partial completion of the Land of the Goblins quest."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "CIP",
+      "req": {
+        "t": "quest",
+        "quest": "The Fremennik Trials",
+        "state": "completed"
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Requires completion of The Fremennik Trials quest."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "CIR",
+      "req": {
+        "t": "unlock",
+        "id": "travel:great-kourend:visited",
+        "text": "Visited Great Kourend at least once",
+        "quoted": "visited Great Kourend at least once"
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Kebos Lowlands: South of Mount Karuulm |The player must have visited Great Kourend at least once to access this fairy ring."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "CIS",
+      "req": {
+        "t": "unlock",
+        "id": "travel:great-kourend:visited",
+        "text": "Visited Great Kourend at least once",
+        "quoted": "visited Great Kourend at least once"
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Great Kourend: Arceuus Library | The player must have visited Great Kourend at least once to access this fairy ring."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "CJQ",
+      "req": {
+        "t": "unlock",
+        "id": "travel:the-great-conch:visited",
+        "text": "Visited The Great Conch at least once",
+        "quoted": "visited The Great Conch at least once"
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "The player must have visited The Great Conch at least once to access this fairy ring."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "CKQ",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Children of the Sun",
+            "state": "completed"
+          },
+          {
+            "t": "unlock",
+            "id": "travel:varlamore:regulus-cento",
+            "text": "Travelled to Civitas illa Fortis with Regulus Cento",
+            "quoted": "travelled to Civitas illa Fortis via Regulus Cento"
+          }
+        ]
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Varlamore: Aldarin |Requires having travelled to Civitas illa Fortis via Regulus Cento, after completion of Children of the Sun."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "CLR",
+      "req": {
+        "t": "quest",
+        "quest": "Monkey Madness I",
+        "state": "completed"
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Requires completion of the Monkey Madness I quest."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "DIQ",
+      "req": {
+        "t": "unlock",
+        "id": "travel:poh:fairy-ring",
+        "text": "A fairy ring in your house",
+        "quoted": "Only works if the player has a fairy ring in their house"
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Only works if the player has a fairy ring in their house."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "DJR",
+      "req": {
+        "t": "unlock",
+        "id": "travel:great-kourend:visited",
+        "text": "Visited Great Kourend at least once",
+        "quoted": "visited Great Kourend at least once"
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Great Kourend: Chasm of Fire | The player must have visited Great Kourend at least once to access this fairy ring."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "DLP",
+      "req": {
+        "t": "unlock",
+        "id": "travel:grimstone:visited",
+        "text": "Visited Grimstone",
+        "quoted": "available once Grimstone has been visited"
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "available once Grimstone has been visited"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "code": "DLS",
+      "req": {
+        "t": "quest",
+        "quest": "In Search of the Myreque",
+        "state": "completed"
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Requires completion of the In Search of the Myreque quest."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    }
+  ],
   "notWays": [
     {
       "page": "Zulrah/Strategies",
@@ -30,6 +362,11 @@
             "t": "skill",
             "skill": "magic",
             "level": 83
+          },
+          {
+            "t": "quest",
+            "quest": "Priest in Peril",
+            "state": "completed"
           }
         ]
       },
@@ -37,11 +374,19 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
           "quote": "Arceuus spellbook||||None"
+        },
+        {
+          "page": "Arceuus spellbook",
+          "quote": "Players are free to use all teleportation spells upon unlocking the Arceuus spellbook; completion of A Kingdom Divided is not required."
+        },
+        {
+          "page": "Arceuus spellbook",
+          "quote": "|Barrows Teleport |83 | |90 | style=\"text-align: left;\" | Teleports the player to the Barrows. Requires completion of Priest in Peril."
         }
       ],
       "source": "https://oldschool.runescape.wiki/w/Barrows_Teleport"
@@ -61,6 +406,11 @@
             "t": "skill",
             "skill": "magic",
             "level": 40
+          },
+          {
+            "t": "quest",
+            "quest": "Priest in Peril",
+            "state": "completed"
           }
         ]
       },
@@ -68,11 +418,19 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
           "quote": "Arceuus spellbook||||None"
+        },
+        {
+          "page": "Arceuus spellbook",
+          "quote": "Players are free to use all teleportation spells upon unlocking the Arceuus spellbook; completion of A Kingdom Divided is not required."
+        },
+        {
+          "page": "Arceuus spellbook",
+          "quote": "|Salve Graveyard Teleport |40 | |30 | style=\"text-align: left;\" | Teleports the player to the ghoul area by the entrance to Mort Myre Swamp. Requires completion of Priest in Peril."
         }
       ],
       "source": "https://oldschool.runescape.wiki/w/Salve_Graveyard_Teleport"
@@ -99,11 +457,15 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
           "quote": "Arceuus spellbook||||None"
+        },
+        {
+          "page": "Arceuus spellbook",
+          "quote": "Players are free to use all teleportation spells upon unlocking the Arceuus spellbook; completion of A Kingdom Divided is not required."
         }
       ],
       "source": "https://oldschool.runescape.wiki/w/Mind_Altar_Teleport"
@@ -130,11 +492,15 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
           "quote": "Arceuus spellbook||||None"
+        },
+        {
+          "page": "Arceuus spellbook",
+          "quote": "Players are free to use all teleportation spells upon unlocking the Arceuus spellbook; completion of A Kingdom Divided is not required."
         }
       ],
       "source": "https://oldschool.runescape.wiki/w/Battlefront_Teleport"
@@ -144,7 +510,8 @@
       "kind": "spell",
       "name": "Ape Atoll Teleport (Arceuus)",
       "links": [
-        "Ape Atoll Teleport"
+        "Ape Atoll Teleport",
+        "Ape Atoll Teleport (Arceuus)"
       ],
       "spellbook": "Arceuus",
       "req": {
@@ -154,6 +521,11 @@
             "t": "skill",
             "skill": "magic",
             "level": 90
+          },
+          {
+            "t": "quest",
+            "quest": "Monkey Madness I",
+            "state": "completed"
           }
         ]
       },
@@ -161,11 +533,19 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
           "quote": "Arceuus spellbook||||None"
+        },
+        {
+          "page": "Arceuus spellbook",
+          "quote": "Players are free to use all teleportation spells upon unlocking the Arceuus spellbook; completion of A Kingdom Divided is not required."
+        },
+        {
+          "page": "Arceuus spellbook",
+          "quote": "|Ape Atoll Teleport |90 | |100 | style=\"text-align: left;\" | Teleports the player to the Ape Atoll Dungeon. Requires completion of Monkey Madness I."
         }
       ],
       "source": "https://oldschool.runescape.wiki/w/Ape_Atoll_Teleport_(Arceuus)"
@@ -197,7 +577,7 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
@@ -233,7 +613,7 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
@@ -269,7 +649,7 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
@@ -305,7 +685,7 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
@@ -341,7 +721,7 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
@@ -377,7 +757,7 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
@@ -413,11 +793,15 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
           "quote": "Kourend Castle Teleport||||Client of Kourend quest"
+        },
+        {
+          "page": "Standard spellbook",
+          "quote": "|48 | |58 | | style=\"text-align: left;\" | Requires completion of Client of Kourend."
         }
       ],
       "source": "https://oldschool.runescape.wiki/w/Kourend_Castle_Teleport"
@@ -440,7 +824,7 @@
           },
           {
             "t": "quest",
-            "quest": "Children of the Sun",
+            "quest": "Twilight's Promise",
             "state": "completed"
           }
         ]
@@ -449,8 +833,13 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
-      "evidence": [],
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Standard spellbook",
+          "quote": "|54 | |64 | | style=\"text-align: left;\" | Requires completion of Twilight's Promise."
+        }
+      ],
       "source": "https://oldschool.runescape.wiki/w/Civitas_illa_Fortis_Teleport"
     },
     {
@@ -480,11 +869,15 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
           "quote": "Trollheim Teleport||||Eadgar's Ruse quest"
+        },
+        {
+          "page": "Standard spellbook",
+          "quote": "|61 | |68 | | style=\"text-align: left;\" | Requires completion of Eadgar's Ruse."
         }
       ],
       "source": "https://oldschool.runescape.wiki/w/Trollheim_Teleport"
@@ -516,7 +909,7 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
@@ -552,7 +945,7 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
@@ -560,6 +953,681 @@
         }
       ],
       "source": "https://oldschool.runescape.wiki/w/Catherby_Teleport"
+    },
+    {
+      "id": "spell:varrock teleport",
+      "kind": "spell",
+      "name": "Varrock Teleport",
+      "links": [
+        "Varrock Teleport"
+      ],
+      "spellbook": "Standard",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 25
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Varrock_Teleport"
+    },
+    {
+      "id": "spell:lumbridge teleport",
+      "kind": "spell",
+      "name": "Lumbridge Teleport",
+      "links": [
+        "Lumbridge Teleport"
+      ],
+      "spellbook": "Standard",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 31
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Lumbridge_Teleport"
+    },
+    {
+      "id": "spell:falador teleport",
+      "kind": "spell",
+      "name": "Falador Teleport",
+      "links": [
+        "Falador Teleport"
+      ],
+      "spellbook": "Standard",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 37
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Falador_Teleport"
+    },
+    {
+      "id": "spell:camelot teleport",
+      "kind": "spell",
+      "name": "Camelot Teleport",
+      "links": [
+        "Camelot Teleport"
+      ],
+      "spellbook": "Standard",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 45
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [],
+      "source": "https://oldschool.runescape.wiki/w/Camelot_Teleport"
+    },
+    {
+      "id": "spell:ardougne teleport",
+      "kind": "spell",
+      "name": "Ardougne Teleport",
+      "links": [
+        "Ardougne Teleport"
+      ],
+      "spellbook": "Standard",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 51
+          },
+          {
+            "t": "quest",
+            "quest": "Plague City",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Ardougne Teleport||||Plague City quest"
+        },
+        {
+          "page": "Standard spellbook",
+          "quote": "|51 | |61 | | style=\"text-align: left;\" | Requires completion of Plague City."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Ardougne_Teleport"
+    },
+    {
+      "id": "spell:watchtower teleport",
+      "kind": "spell",
+      "name": "Watchtower Teleport",
+      "links": [
+        "Watchtower Teleport"
+      ],
+      "spellbook": "Standard",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 58
+          },
+          {
+            "t": "quest",
+            "quest": "Watchtower",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Watchtower Teleport||||Watchtower quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Watchtower_Teleport"
+    },
+    {
+      "id": "spell:lunar home teleport",
+      "kind": "spell",
+      "name": "Lunar Home Teleport",
+      "links": [
+        "Lunar Home Teleport"
+      ],
+      "spellbook": "Lunar",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Lunar Diplomacy",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 1
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Lunar spells||||Lunar Diplomacy quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Lunar_Home_Teleport"
+    },
+    {
+      "id": "spell:moonclan teleport",
+      "kind": "spell",
+      "name": "Moonclan Teleport",
+      "links": [
+        "Moonclan Teleport"
+      ],
+      "spellbook": "Lunar",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Lunar Diplomacy",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 69
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Lunar spells||||Lunar Diplomacy quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Moonclan_Teleport"
+    },
+    {
+      "id": "spell:ourania teleport",
+      "kind": "spell",
+      "name": "Ourania Teleport",
+      "links": [
+        "Ourania Teleport"
+      ],
+      "spellbook": "Lunar",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Lunar Diplomacy",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 71
+          },
+          {
+            "t": "unlock",
+            "id": "travel:ourania-teleport:baba-yaga",
+            "text": "Talked to Baba Yaga about the Ourania Teleport",
+            "quoted": "Talk to Baba Yaga"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Lunar spells||||Lunar Diplomacy quest"
+        },
+        {
+          "page": "Unlockable content",
+          "quote": "Ourania Teleport||||Talk to Baba Yaga||Requires 71 Magic while being on the Lunar spellbook"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Ourania_Teleport"
+    },
+    {
+      "id": "spell:waterbirth teleport",
+      "kind": "spell",
+      "name": "Waterbirth Teleport",
+      "links": [
+        "Waterbirth Teleport"
+      ],
+      "spellbook": "Lunar",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Lunar Diplomacy",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 72
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Lunar spells||||Lunar Diplomacy quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Waterbirth_Teleport"
+    },
+    {
+      "id": "spell:barbarian teleport",
+      "kind": "spell",
+      "name": "Barbarian Teleport",
+      "links": [
+        "Barbarian Teleport"
+      ],
+      "spellbook": "Lunar",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Lunar Diplomacy",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 75
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Lunar spells||||Lunar Diplomacy quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Barbarian_Teleport"
+    },
+    {
+      "id": "spell:fishing guild teleport",
+      "kind": "spell",
+      "name": "Fishing Guild Teleport",
+      "links": [
+        "Fishing Guild Teleport"
+      ],
+      "spellbook": "Lunar",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Lunar Diplomacy",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 85
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Lunar spells||||Lunar Diplomacy quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fishing_Guild_Teleport"
+    },
+    {
+      "id": "spell:ice plateau teleport",
+      "kind": "spell",
+      "name": "Ice Plateau Teleport",
+      "links": [
+        "Ice Plateau Teleport"
+      ],
+      "spellbook": "Lunar",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Lunar Diplomacy",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 89
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Lunar spells||||Lunar Diplomacy quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Ice_Plateau_Teleport"
+    },
+    {
+      "id": "spell:arceuus home teleport",
+      "kind": "spell",
+      "name": "Arceuus Home Teleport",
+      "links": [
+        "Arceuus Home Teleport"
+      ],
+      "spellbook": "Arceuus",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 1
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Arceuus spellbook||||None"
+        },
+        {
+          "page": "Arceuus spellbook",
+          "quote": "Players are free to use all teleportation spells upon unlocking the Arceuus spellbook; completion of A Kingdom Divided is not required."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Arceuus_Home_Teleport"
+    },
+    {
+      "id": "spell:arceuus library teleport",
+      "kind": "spell",
+      "name": "Arceuus Library Teleport",
+      "links": [
+        "Arceuus Library Teleport"
+      ],
+      "spellbook": "Arceuus",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 6
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Arceuus spellbook||||None"
+        },
+        {
+          "page": "Arceuus spellbook",
+          "quote": "Players are free to use all teleportation spells upon unlocking the Arceuus spellbook; completion of A Kingdom Divided is not required."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Arceuus_Library_Teleport"
+    },
+    {
+      "id": "spell:fenkenstrain's castle teleport",
+      "kind": "spell",
+      "name": "Fenkenstrain's Castle Teleport",
+      "links": [
+        "Fenkenstrain's Castle Teleport"
+      ],
+      "spellbook": "Arceuus",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 48
+          },
+          {
+            "t": "quest",
+            "quest": "Priest in Peril",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Arceuus spellbook||||None"
+        },
+        {
+          "page": "Arceuus spellbook",
+          "quote": "Players are free to use all teleportation spells upon unlocking the Arceuus spellbook; completion of A Kingdom Divided is not required."
+        },
+        {
+          "page": "Arceuus spellbook",
+          "quote": "|Fenkenstrain's Castle Teleport |48 | |50 | style=\"text-align: left;\" | Teleports the player to Fenkenstrain's Castle. Requires completion of Priest in Peril."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fenkenstrain's_Castle_Teleport"
+    },
+    {
+      "id": "spell:west ardougne teleport",
+      "kind": "spell",
+      "name": "West Ardougne Teleport",
+      "links": [
+        "West Ardougne Teleport"
+      ],
+      "spellbook": "Arceuus",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 61
+          },
+          {
+            "t": "quest",
+            "quest": "Biohazard",
+            "state": "completed"
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Arceuus spellbook||||None"
+        },
+        {
+          "page": "Arceuus spellbook",
+          "quote": "Players are free to use all teleportation spells upon unlocking the Arceuus spellbook; completion of A Kingdom Divided is not required."
+        },
+        {
+          "page": "Unlockable content",
+          "quote": "West Ardougne Teleport||||Biohazard quest"
+        },
+        {
+          "page": "Arceuus spellbook",
+          "quote": "|West Ardougne Teleport |61 | |68 | style=\"text-align: left;\" | Teleports the player to the West Ardougne graveyard. Requires completion of Biohazard."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/West_Ardougne_Teleport"
+    },
+    {
+      "id": "spell:cemetery teleport",
+      "kind": "spell",
+      "name": "Cemetery Teleport",
+      "links": [
+        "Cemetery Teleport"
+      ],
+      "spellbook": "Arceuus",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 71
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Arceuus spellbook||||None"
+        },
+        {
+          "page": "Arceuus spellbook",
+          "quote": "Players are free to use all teleportation spells upon unlocking the Arceuus spellbook; completion of A Kingdom Divided is not required."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Cemetery_Teleport"
+    },
+    {
+      "id": "spell:paddewwa teleport",
+      "kind": "spell",
+      "name": "Paddewwa Teleport",
+      "links": [
+        "Paddewwa Teleport"
+      ],
+      "spellbook": "Ancient",
+      "req": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Desert Treasure I",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 54
+          }
+        ]
+      },
+      "uncharged": null,
+      "destinations": null,
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Ancient Magicks||||Desert Treasure I quest"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Paddewwa_Teleport"
     },
     {
       "id": "item:games necklace",
@@ -1138,7 +2206,10 @@
       "kind": "item",
       "name": "Explorer's ring",
       "links": [
-        "Explorer's ring"
+        "Explorer's ring",
+        "Explorer's ring 2",
+        "Explorer's ring 3",
+        "Explorer's ring 4"
       ],
       "spellbook": null,
       "req": {
@@ -1162,8 +2233,13 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
-      "evidence": [],
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Transportation",
+          "quote": "Explorer's ring 2/3/4 |Three teleports per day to cabbage patch near Falador farm or unlimited with the Explorer's ring 3 and 4."
+        }
+      ],
       "source": "https://oldschool.runescape.wiki/w/Explorer's_ring"
     },
     {
@@ -1171,7 +2247,8 @@
       "kind": "item",
       "name": "Fremennik sea boots",
       "links": [
-        "Fremennik sea boots"
+        "Fremennik sea boots",
+        "Fremennik sea boots 4"
       ],
       "spellbook": null,
       "req": {
@@ -1198,9 +2275,171 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
-      "evidence": [],
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Transportation",
+          "quote": "Fremennik sea boots 1, 2, and 3 provide one, three and five daily teleports to Rellekka, relative to the level. Fremennik sea boots 4 provide unlimited teleports to Rellekka."
+        }
+      ],
       "source": "https://oldschool.runescape.wiki/w/Fremennik_sea_boots"
+    },
+    {
+      "id": "item:ardougne cloak",
+      "kind": "item",
+      "name": "Ardougne cloak",
+      "links": [
+        "Ardougne cloak",
+        "Ardougne cloak 1",
+        "Ardougne cloak 2",
+        "Ardougne cloak 3",
+        "Ardougne cloak 4",
+        "Ardougne Cloak"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Ardougne cloak 1"
+          },
+          {
+            "item": "Ardougne cloak 2"
+          },
+          {
+            "item": "Ardougne cloak 3"
+          },
+          {
+            "item": "Ardougne cloak 4"
+          }
+        ],
+        "names": [
+          "Ardougne cloak"
+        ]
+      },
+      "uncharged": null,
+      "destinations": [
+        {
+          "name": "Ardougne Monastery",
+          "words": [
+            "monastery"
+          ],
+          "req": null,
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Transportation",
+              "quote": "Ardougne cloak 1/2/3/4 |Unlimited teleports to the monastery south of Ardougne."
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Transportation"
+        },
+        {
+          "name": "the Ardougne Farm",
+          "words": [
+            "farm",
+            "farming patch"
+          ],
+          "req": {
+            "t": "item",
+            "entries": [
+              {
+                "item": "Ardougne cloak 2"
+              },
+              {
+                "item": "Ardougne cloak 3"
+              },
+              {
+                "item": "Ardougne cloak 4"
+              }
+            ],
+            "names": [
+              "Ardougne cloak 2",
+              "Ardougne cloak 3",
+              "Ardougne cloak 4"
+            ]
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Transportation",
+              "quote": "Ardougne cloaks 2, 3 and 4 can teleport you to the farm north of Ardougne"
+            },
+            {
+              "page": "Unlockable content",
+              "quote": "Ardougne cloak 2 or better provides teleports to the Ardougne Monastery bush patch and the Ardougne Farm patches."
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Transportation"
+        }
+      ],
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Transportation",
+          "quote": "Ardougne cloak 1/2/3/4 |Unlimited teleports to the monastery south of Ardougne."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Ardougne_cloak"
+    },
+    {
+      "id": "item:desert amulet",
+      "kind": "item",
+      "name": "Desert amulet",
+      "links": [
+        "Desert amulet",
+        "Desert amulet 2",
+        "Desert amulet 3",
+        "Desert amulet 4"
+      ],
+      "spellbook": null,
+      "req": {
+        "t": "item",
+        "entries": [
+          {
+            "item": "Desert amulet 2"
+          },
+          {
+            "item": "Desert amulet 3"
+          },
+          {
+            "item": "Desert amulet 4"
+          }
+        ],
+        "names": [
+          "Desert amulet"
+        ]
+      },
+      "uncharged": null,
+      "destinations": [
+        {
+          "name": "Nardah",
+          "words": [
+            "nardah"
+          ],
+          "req": null,
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Transportation",
+              "quote": "Desert amulet 2 and 3 provide one daily teleport to Nardah. Desert amulet 4 provides unlimited teleports to Nardah"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Transportation"
+        }
+      ],
+      "sharedBase": false,
+      "perPlace": false,
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Transportation",
+          "quote": "Desert amulet 2 and 3 provide one daily teleport to Nardah. Desert amulet 4 provides unlimited teleports to Nardah"
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Desert_amulet"
     },
     {
       "id": "item:wilderness sword",
@@ -2518,8 +3757,13 @@
             "quest": "Sins of the Father",
             "state": "completed"
           },
-          "validated": false,
-          "evidence": [],
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Drakan's medallion",
+              "quote": "Darkmeyer (after completion of Sins of the Father)"
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Drakan's_medallion"
         },
         {
@@ -2527,9 +3771,18 @@
           "words": [
             "castle drakan"
           ],
-          "req": null,
-          "validated": false,
-          "evidence": [],
+          "req": {
+            "t": "quest",
+            "quest": "The Blood Moon Rises",
+            "state": "partial"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Drakan's medallion",
+              "quote": "to Castle Drakan (after partial completion of The Blood Moon Rises)"
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Drakan's_medallion"
         }
       ],
@@ -2667,9 +3920,29 @@
           "words": [
             "lithkren"
           ],
-          "req": null,
-          "validated": false,
-          "evidence": [],
+          "req": {
+            "t": "all",
+            "of": [
+              {
+                "t": "quest",
+                "quest": "Dragon Slayer II",
+                "state": "completed"
+              },
+              {
+                "t": "unlock",
+                "id": "travel:digsite-pendant:lithkren",
+                "text": "The digsite pendant used on the strange machinery at Lithkren",
+                "quoted": "a teleport to Lithkren can be unlocked by using a digsite pendant on the strange machinery"
+              }
+            ]
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Digsite pendant",
+              "quote": "Once Dragon Slayer II has been completed, a teleport to Lithkren can be unlocked by using a digsite pendant on the strange machinery north of the rune dragons."
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Digsite_pendant"
         }
       ],
@@ -2832,6 +4105,21 @@
       ],
       "destinations": [
         {
+          "name": "Rellekka",
+          "words": [
+            "rellekka"
+          ],
+          "req": null,
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Enchanted lyre",
+              "quote": "to be used as a teleport to Rellekka"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Enchanted_lyre"
+        },
+        {
           "name": "Waterbirth Island",
           "words": [
             "waterbirth"
@@ -2849,6 +4137,44 @@
             }
           ],
           "source": "https://oldschool.runescape.wiki/w/Unlockable_content"
+        },
+        {
+          "name": "Jatizso",
+          "words": [
+            "jatizso"
+          ],
+          "req": {
+            "t": "diary",
+            "area": "Fremennik",
+            "tier": "elite"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Enchanted lyre",
+              "quote": "gains the ability to teleport to Jatizso and Neitiznot after completion of the elite Fremennik Diary"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Enchanted_lyre"
+        },
+        {
+          "name": "Neitiznot",
+          "words": [
+            "neitiznot"
+          ],
+          "req": {
+            "t": "diary",
+            "area": "Fremennik",
+            "tier": "elite"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Enchanted lyre",
+              "quote": "gains the ability to teleport to Jatizso and Neitiznot after completion of the elite Fremennik Diary"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Enchanted_lyre"
         }
       ],
       "sharedBase": false,
@@ -2883,9 +4209,19 @@
           "words": [
             "lunch by the lancalliums"
           ],
-          "req": null,
-          "validated": false,
-          "evidence": [],
+          "req": {
+            "t": "unlock",
+            "id": "travel:kharedsts-memoirs:lunch-by-the-lancalliums",
+            "text": "The torn page Lunch by the Lancalliums used on Kharedst's memoirs",
+            "quoted": "Each page unlocks a location in one of the five cities of Great Kourend"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Kharedst's memoirs",
+              "quote": "To be able to use it, torn pages obtained from completing quests in Great Kourend must be used on it. Each page unlocks a location in one of the five cities of Great Kourend that the player can teleport to"
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Kharedst's_memoirs"
         }
       ],
@@ -2981,14 +4317,26 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Unlockable content",
           "quote": "Fairy rings||||Partial completion of the quest Fairytale II - Cure a Queen"
+        },
+        {
+          "page": "Fairy ring",
+          "quote": "Partially completed Fairytale II - Cure a Queen (up until you're \"granted permission\" to use them)"
+        },
+        {
+          "page": "Fairy ring",
+          "quote": "Players can access the fairy ring system from any fairy ring while wielding either a dramen staff or lunar staff."
+        },
+        {
+          "page": "Fairy ring",
+          "quote": "If the elite Lumbridge & Draynor Diary is completed, no staff of either kind is needed."
         }
       ],
-      "source": "https://oldschool.runescape.wiki/w/Fairy_rings"
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
     },
     {
       "id": "system:spirit tree",
@@ -3033,15 +4381,23 @@
                 "t": "unlock",
                 "id": "travel:spirit-tree:port-sarim",
                 "text": "A spirit tree planted at Port Sarim",
-                "quoted": "planted at Port Sarim"
+                "quoted": "Easternmost part of Port Sarim"
               }
             ]
           },
-          "validated": false,
+          "validated": true,
           "evidence": [
             {
               "page": "Unlockable content",
               "quote": "Spirit trees | |83 Farming"
+            },
+            {
+              "page": "Spirit tree",
+              "quote": "Self-grown spirit tree locations (Farming only): *In south-eastern Etceteria. *Easternmost part of Port Sarim."
+            },
+            {
+              "page": "Spirit tree",
+              "quote": "The Port Sarim spirit tree patch (83 Farming)"
             }
           ],
           "source": "https://oldschool.runescape.wiki/w/Spirit_tree"
@@ -3186,8 +4542,13 @@
             "teomat"
           ],
           "req": null,
-          "validated": false,
-          "evidence": [],
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Quetzal Transport System",
+              "quote": "|The Teomat||||Built"
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Quetzal_Transport_System"
         },
         {
@@ -3196,8 +4557,13 @@
             "tal teklan"
           ],
           "req": null,
-          "validated": false,
-          "evidence": [],
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Quetzal Transport System",
+              "quote": "|Tal Teklan||||Built"
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Quetzal_Transport_System"
         },
         {
@@ -3207,8 +4573,13 @@
             "hunter guild"
           ],
           "req": null,
-          "validated": false,
-          "evidence": [],
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Quetzal Transport System",
+              "quote": "|Hunter Guild||||Built"
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Quetzal_Transport_System"
         },
         {
@@ -3217,8 +4588,13 @@
             "quetzacalli gorge"
           ],
           "req": null,
-          "validated": false,
-          "evidence": [],
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Quetzal Transport System",
+              "quote": "|Quetzacalli Gorge||||Built"
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Quetzal_Transport_System"
         }
       ],
@@ -3712,9 +5088,18 @@
           "words": [
             "fishing trawler"
           ],
-          "req": null,
-          "validated": false,
-          "evidence": [],
+          "req": {
+            "t": "skill",
+            "skill": "fishing",
+            "level": 15
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Minigame Teleport",
+              "quote": "Fishing Trawler||||15 Fishing"
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Minigame_Teleport"
         },
         {
@@ -3723,8 +5108,13 @@
             "burthorpe games room"
           ],
           "req": null,
-          "validated": false,
-          "evidence": [],
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Minigame Teleport",
+              "quote": "|Burthorpe Games Room|||| | |"
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Minigame_Teleport"
         },
         {
@@ -3732,9 +5122,17 @@
           "words": [
             "pest control"
           ],
-          "req": null,
-          "validated": false,
-          "evidence": [],
+          "req": {
+            "t": "combat",
+            "level": 40
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Minigame Teleport",
+              "quote": "Pest Control||||40+ combat level"
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Minigame_Teleport"
         },
         {
@@ -3742,9 +5140,18 @@
           "words": [
             "guardians of the rift"
           ],
-          "req": null,
-          "validated": false,
-          "evidence": [],
+          "req": {
+            "t": "quest",
+            "quest": "Temple of the Eye",
+            "state": "completed"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Minigame Teleport",
+              "quote": "Guardians of the Rift||||Temple of the Eye completion"
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Minigame_Teleport"
         }
       ],
@@ -3965,11 +5372,23 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": false,
+      "validated": true,
       "evidence": [
         {
           "page": "Zulrah/Strategies",
           "quote": "Inside the Player-owned house with a built Fairy ring"
+        },
+        {
+          "page": "Fairy ring",
+          "quote": "Partially completed Fairytale II - Cure a Queen (up until you're \"granted permission\" to use them)"
+        },
+        {
+          "page": "Fairy ring",
+          "quote": "Players can access the fairy ring system from any fairy ring while wielding either a dramen staff or lunar staff."
+        },
+        {
+          "page": "Fairy ring",
+          "quote": "If the elite Lumbridge & Draynor Diary is completed, no staff of either kind is needed."
         }
       ],
       "source": "https://oldschool.runescape.wiki/w/Fairy_ring_(Construction)"

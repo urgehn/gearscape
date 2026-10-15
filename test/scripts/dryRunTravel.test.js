@@ -62,9 +62,16 @@ const ENTRIES = fx.slayerCatalogue().categories.map((category) => fx.slayerCatal
   monsterPages: entry.monsterPages.map((monster) => monster.page),
 }));
 
-// The shipped table, and a copy with the rows the golden table waits for validated and the fairy
-// codes read: Q1's default validates no spell, so no way of a spell is ever suggested with it.
+// The shipped table, validated against the pages of Q1 (2026-10-15); a copy as Q1's default left
+// the rows the golden table waits for (the fairy ring and Kharyrll Teleport not validated, no fairy
+// code read), with which no way of a spell is ever suggested; and a copy with those rows validated
+// and the codes read.
 const SHIPPED = transportTable();
+function q1Default() {
+  const table = structuredClone(SHIPPED);
+  for (const method of table.methods) if (['system:fairy ring', 'spell:kharyrll teleport'].includes(method.id)) method.validated = false;
+  return { ...table, fairyCodesFrom: null, fairyCodes: [] };
+}
 function validatedCopy() {
   const table = structuredClone(SHIPPED);
   for (const method of table.methods) if (['system:fairy ring', 'spell:kharyrll teleport'].includes(method.id)) method.validated = true;
@@ -131,10 +138,15 @@ describe('dry run: the travel check', () => {
     expect(faultsOf(barrows(), data, { account: SPELLER })).toEqual(none());
     expect(faultsOf(vardorvis(), data, { account: RINGER })).toEqual(none());
     expect(faultsOf(konar(), data, { account: RINGER, area: 'Taverley Dungeon' })).toEqual(none());
-    // The shipped table, which validates no spell: Barrows has no suggestion, and nothing is wrong.
-    const plain = viewOf(sharedOf(SHIPPED), { kind: 'boss', key: 'barrows-chests' }, SPELLER);
+    // As Q1's default left the table, with no spell validated: Barrows has no suggestion, and
+    // nothing is wrong.
+    const plain = viewOf(sharedOf(q1Default()), { kind: 'boss', key: 'barrows-chests' }, SPELLER);
     expect(routeOf(plain).suggested).toBeNull();
-    expect(faultsOf(plain, dataOf(SHIPPED), { account: SPELLER })).toEqual(none());
+    expect(faultsOf(plain, dataOf(q1Default()), { account: SPELLER })).toEqual(none());
+    // The shipped table validates the spell from its row of the bucket (R1): way 5 is suggested.
+    const shipped = viewOf(sharedOf(SHIPPED), { kind: 'boss', key: 'barrows-chests' }, SPELLER);
+    expect(routeOf(shipped).suggested.index).toBe(5);
+    expect(faultsOf(shipped, dataOf(SHIPPED), { account: SPELLER })).toEqual(none());
   });
 
   it('dry run: the travel check fails on each of its conditions', () => {
@@ -292,7 +304,7 @@ describe('dry run: the golden table', () => {
   };
 
   it('dry run: the golden table fails when a status differs', () => {
-    for (const table of [SHIPPED, validatedCopy()]) {
+    for (const table of [q1Default(), SHIPPED, validatedCopy()]) {
       expect(goldenCheck(expected(table), table)).toEqual({ checked: GOLDEN_WAYS.length * 3, problems: [] });
     }
     // Vardorvis 1 for A said to be not known instead of unmet.
@@ -302,20 +314,22 @@ describe('dry run: the golden table', () => {
     const gone = goldenCheck((line, name) => (line.page === 'Sarachnis/Strategies' ? undefined : expected(SHIPPED)(line, name)), SHIPPED);
     expect(gone.problems).toHaveLength(3);
     expect(gone.problems[0]).toBe('golden: Sarachnis 3: a player-grown spirit tree, A: the view says nothing, the table notChecked');
-    // With Q1's default the Barrows lines expect withDefault and say why; validated, by hand.
+    // With Q1's default the Barrows lines expect withDefault and say why; validated (the shipped
+    // table and the copy), by hand.
     const barrows = GOLDEN_WAYS.filter((line) => line.page === 'Barrows/Strategies');
-    expect(barrows.map((line) => goldenWaiting(line, SHIPPED))).toEqual([['system:fairy ring'], ['spell:kharyrll teleport']]);
+    expect(barrows.map((line) => goldenWaiting(line, q1Default()))).toEqual([['system:fairy ring'], ['spell:kharyrll teleport']]);
+    expect(barrows.map((line) => goldenWaiting(line, SHIPPED))).toEqual([[], []]);
     expect(barrows.map((line) => goldenWaiting(line, validatedCopy()))).toEqual([[], []]);
-    // The by-hand statuses held against the shipped table: the line of BKR differs for all
-    // three accounts (unmet, met, met by hand; not checked for each with Q1's default).
-    const byHand = goldenCheck(expected(validatedCopy()), SHIPPED);
+    // The by-hand statuses held against Q1's default: the line of BKR differs for all three
+    // accounts (unmet, met, met by hand; not checked for each with Q1's default).
+    const byHand = goldenCheck(expected(validatedCopy()), q1Default());
     expect(byHand.problems.filter((line) => line.includes('(not validated: system:fairy ring)'))).toHaveLength(3);
   });
 
   it('dry run: the golden table holds on the fixture pages through the pass', async () => {
     // The views of the stand-in engines are the route code's over the fixtures: the golden lines
-    // come out as the table says, with Q1's default and with the waiting rows validated.
-    for (const table of [SHIPPED, validatedCopy()]) {
+    // come out as the table says, with Q1's default, as shipped and with the waiting rows validated.
+    for (const table of [q1Default(), SHIPPED, validatedCopy()]) {
       const { engines, store } = standIn(sharedOf(table));
       const { stats, problems } = await measureTravelPass(engines, store, { runs: [], data: dataOf(table), bankName: 'mid', at: fx.FIXTURE_NOW });
       expect(problems).toEqual([]);

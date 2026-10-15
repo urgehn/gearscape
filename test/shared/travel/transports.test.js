@@ -109,8 +109,14 @@ describe('buildTransportIndex', () => {
     expect(tindex.methods.get('system:lovakengj minecart network').connector).toBe(true);
     expect(tindex.methods.get('other:wilderness obelisk').connector).toBe(true);
     expect(tindex.methods.get('item:ring of shadows').connector).toBe(false);
-    expect(tindex.fairyCodesRead).toBe(false);
-    expect(tindex.fairyCodes.size).toBe(0);
+    // The shipped table reads its codes from the page "Fairy ring" (R2): 18 codes ask for more.
+    expect(tindex.fairyCodesRead).toBe(true);
+    expect(tindex.fairyCodes.size).toBe(18);
+    expect(tindex.fairyCodes.get('BJS')).toEqual({ req: { t: 'quest', quest: 'Regicide', state: 'completed' }, validated: true });
+    // A table that names no page of the codes reads none.
+    const unread = buildTransportIndex({ ...transports, fairyCodesFrom: null, fairyCodes: [] }, { index: index() });
+    expect(unread.fairyCodesRead).toBe(false);
+    expect(unread.fairyCodes.size).toBe(0);
   });
 });
 
@@ -132,8 +138,8 @@ describe('resolveRef', () => {
       check: 'ok',
     });
     expect(resolve(tindex, link('Games necklace#Charged'))?.id).toBe('item:games necklace');
-    // A spell says that its runes are not checked.
-    expect(resolve(tindex, link('Barrows Teleport'))).toMatchObject({ id: 'spell:barrows teleport', kind: 'spell', runes: true, check: 'notValidated' });
+    // A spell says that its runes are not checked; its book and level are its row of the bucket (R1).
+    expect(resolve(tindex, link('Barrows Teleport'))).toMatchObject({ id: 'spell:barrows teleport', kind: 'spell', runes: true, check: 'ok' });
   });
 
   it('resolveRef: a link that names one row only in another case of a later letter names it, and is not checked', () => {
@@ -152,8 +158,14 @@ describe('resolveRef', () => {
   });
 
   it('resolveRef: a fairy ring code, not validated while the page Fairy rings is not read', () => {
+    // A table that has not read the page of the codes: every code is not checked (D10).
+    const unread = buildTransportIndex({ ...transports, fairyCodesFrom: null, fairyCodes: [] }, { index: smallIndex() });
+    expect(resolve(unread, code('BKR'))).toMatchObject({ id: 'system:fairy ring', name: 'Fairy ring', kind: 'system', code: 'BKR', dest: null, check: 'notValidated' });
+    // The shipped table has read it: BKR asks for nothing more, BJS for Regicide.
     const tindex = smallTransportIndex();
-    expect(resolve(tindex, code('BKR'))).toMatchObject({ id: 'system:fairy ring', name: 'Fairy ring', kind: 'system', code: 'BKR', dest: null, check: 'notValidated' });
+    const ringReq = tindex.methods.get('system:fairy ring').req;
+    expect(resolve(tindex, code('BKR'))).toMatchObject({ code: 'BKR', req: ringReq, check: 'ok' });
+    expect(resolve(tindex, code('BJS'))).toMatchObject({ code: 'BJS', req: { t: 'all', of: [ringReq, { t: 'quest', quest: 'Regicide', state: 'completed' }] }, check: 'ok' });
 
     // Once the page is read, a code it lists adds its requirement, and one it does not list has none.
     const agility = { t: 'skill', skill: 'agility', level: 50 };
@@ -223,8 +235,13 @@ describe('resolveRef', () => {
     const medallion = (text) => resolve(smallTransportIndex(), link("Drakan's medallion"), { words: text });
     expect(medallion("teleporting to ver sinhaza via drakan's medallion, then running north. once players pass the small dock, run east to arrive at slepe.").dest).toBe('Ver Sinhaza');
     expect(medallion("teleporting directly to slepe via drakan's medallion after unlocking this teleport via slepey tablet")).toMatchObject({ dest: 'Slepe', check: 'ok' });
+    // Darkmeyer asks for Sins of the Father ("Darkmeyer (after completion of Sins of the Father)").
+    expect(medallion("teleporting to darkmeyer via drakan's medallion, then running north.")).toMatchObject({
+      dest: 'Darkmeyer', req: { t: 'all', of: [{ t: 'item', names: ["Drakan's medallion"] }, { t: 'quest', quest: 'Sins of the Father' }] }, check: 'ok',
+    });
     // A destination that is not validated makes the method not validated.
-    expect(medallion("teleporting to darkmeyer via drakan's medallion, then running north.")).toMatchObject({ dest: 'Darkmeyer', check: 'notValidated' });
+    const unchecked = { ...transports, methods: transports.methods.map((method) => (method.id === "item:drakan's medallion" ? { ...method, destinations: method.destinations.map((each) => ({ ...each, validated: each.name !== 'Darkmeyer' })) } : method)) };
+    expect(resolve(buildTransportIndex(unchecked, { index: smallIndex() }), link("Drakan's medallion"), { words: "teleporting to darkmeyer via drakan's medallion" })).toMatchObject({ dest: 'Darkmeyer', check: 'notValidated' });
     // A link target of the part names a destination too.
     expect(resolve(smallTransportIndex(), link('Spirit tree'), { words: 'use a spirit tree to the gnome stronghold', links: ['Spirit tree', 'Tree Gnome Stronghold'] }).dest).toBe('the Tree Gnome Stronghold');
   });
@@ -243,10 +260,15 @@ describe('resolveRef', () => {
     const tindex = smallTransportIndex();
     // Zalcano: "a [[scroll of redirection]] on a [[teleport to house (tablet)|tablet]]".
     expect(resolve(tindex, link('scroll of redirection'))).toMatchObject({ id: 'item:scroll of redirection', check: 'notValidated' });
-    expect(resolve(tindex, link('Annakarl Teleport'))).toMatchObject({ id: 'spell:annakarl teleport', check: 'notValidated' });
-    // Port Sarim's grown tree is not validated, though its row is.
+    // The Lassar tablet: no saved page ties it to Desert Treasure I.
+    expect(resolve(tindex, link('Lassar teleport (tablet)'))).toMatchObject({ id: 'item:lassar teleport (tablet)', check: 'notValidated' });
+    // The Book of the Dead's teleport to Hosidius is not validated (its page is not saved), though
+    // its row is.
+    expect(resolve(tindex, link('Book of the Dead'), { words: 'the book of the dead to lunch by the lancalliums' }))
+      .toMatchObject({ dest: 'Lunch by the Lancalliums', check: 'notValidated' });
+    // Port Sarim's grown tree is validated by the page Spirit tree (R2).
     expect(resolve(tindex, link('spirit tree patch'), { words: 'the minigame teleport to the rat pits, port sarim spirit tree patch, and explorer\'s ring' }))
-      .toMatchObject({ dest: 'Port Sarim', check: 'notValidated' });
+      .toMatchObject({ dest: 'Port Sarim', check: 'ok' });
   });
 });
 

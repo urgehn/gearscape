@@ -1,8 +1,9 @@
 // The wiki's ways of getting somewhere with their methods and their steps, and held against an
 // account (Getting there, plan 5.5 and 5.6, D2 to D6, D8 to D11). The ways are those of the
 // fixture pages and, where no fixture way has the shape a test needs, a few lines written here.
-// The table is the shipped one; where a test needs a row the shipped table leaves not validated
-// (Q1's default: every spell, the fairy ring), it says so and validates a copy.
+// The table is the shipped one, validated against the pages of Q1 (2026-10-15); where a test needs
+// a row that is not validated, or a table that has not read the fairy ring codes, it says so and
+// doctors a copy.
 import { describe, expect, it } from 'vitest';
 import { ownedCounts, poolComplete } from '../../../src/shared/items/owned.js';
 import { partialMarkId } from '../../../src/shared/requirements/evaluate.js';
@@ -38,6 +39,19 @@ function validated(ids, top = {}) {
   return { ...table, ...top };
 }
 const FAIRY_PAGE = { page: 'Fairy rings', revid: 1 };
+// The shipped table with rows marked not validated, each destination with them: the copy a test of
+// D6 uses for a row the pages of Q1 have validated since. top: fields of the table replaced.
+function unvalidated(ids, top = {}) {
+  const table = structuredClone(transportTable());
+  for (const method of table.methods) {
+    if (!ids.includes(method.id)) continue;
+    method.validated = false;
+    for (const destination of method.destinations ?? []) destination.validated = false;
+  }
+  return { ...table, ...top };
+}
+// A table that has not read the page of the fairy ring codes (D10).
+const CODES_UNREAD = { fairyCodesFrom: null, fairyCodes: [] };
 
 // The methods of each step of a way: ids, with the destination or code a method carries.
 const stepsOf = (way) => way.steps.map((step) => step.methods.map((method) => [method.id, method.dest ?? method.code].filter(Boolean).join(' → ')));
@@ -224,21 +238,21 @@ describe('resolveRoute', () => {
   });
 
   it('route: an alternative that names no row stays in its step, and leaves it not checked', () => {
-    // Taverley Dungeon: "Falador Teleport spell or tablet"; the table has no row of the spell.
-    const route = routeOfText('* The [[Falador Teleport]] spell or a [[Barrows teleport (tablet)|tablet]].');
-    expect(stepsOf(route.ways[0])).toEqual([['unknown:falador teleport', 'item:barrows teleport (tablet)']]);
+    // As Taverley Dungeon's "Falador Teleport spell or tablet", with a spell the table has no row of.
+    const route = routeOfText('* The [[Senntisten Teleport]] spell or a [[Barrows teleport (tablet)|tablet]].');
+    expect(stepsOf(route.ways[0])).toEqual([['unknown:senntisten teleport', 'item:barrows teleport (tablet)']]);
     const [unknown] = route.ways[0].steps[0].methods;
-    expect(unknown).toMatchObject({ name: 'Falador Teleport', check: 'notValidated', connector: false });
+    expect(unknown).toMatchObject({ name: 'Senntisten Teleport', check: 'notValidated', connector: false });
     // Without the tablet the way is not checked, never locked: the spell may be open.
     const without = viewOf(route, account({ skills: skillsAt(99) }));
     expect(without.locked).toEqual([]);
-    expect(wayAt(without, 0)).toMatchObject({ status: 'notChecked', reasons: [reason('ROUTE_NOT_VALIDATED', { method: 'Falador Teleport' })] });
+    expect(wayAt(without, 0)).toMatchObject({ status: 'notChecked', reasons: [reason('ROUTE_NOT_VALIDATED', { method: 'Senntisten Teleport' })] });
     // With it the way is open, and suggested.
     const withTablet = viewOf(route, account({ bank: items(TRAVEL_IDS.barrowsTablet) }));
     expect(withTablet.suggested?.index).toBe(0);
     // A link that is like no transport ("[[Varrock]]") and one in a chain are left out, as before.
     expect(stepsOf(routeOfText('* Teleport to [[Varrock]] or use a [[Games necklace]].').ways[0])).toEqual([['item:games necklace']]);
-    expect(stepsOf(routeOfText('* Use a [[Games necklace]], then the [[Falador Teleport]].').ways[0])).toEqual([['item:games necklace']]);
+    expect(stepsOf(routeOfText('* Use a [[Games necklace]], then the [[Senntisten Teleport]].').ways[0])).toEqual([['item:games necklace']]);
   });
 
   it('route: a minigame teleport is a teleport from anywhere, not a connector, so a free one opens its step', () => {
@@ -250,8 +264,12 @@ describe('resolveRoute', () => {
     ]);
     expect(viewOf(free, account()).suggested?.index).toBe(0);
     // Taverley Dungeon: "Burthorpe Games Room Minigame Teleport or games necklace". The Games
-    // Room is not validated: the way is not checked, not locked as "Games necklace: not found".
-    const room = viewOf(routeOfText('* The Burthorpe Games Room [[Minigame Teleport]] or a [[Games necklace]].'), account());
+    // Room asks for nothing (the page Minigame Teleport lists no requirement for it): open.
+    const text = '* The Burthorpe Games Room [[Minigame Teleport]] or a [[Games necklace]].';
+    expect(wayAt(viewOf(routeOfText(text), account()), 0).status).toBe('met');
+    // A destination that is not validated leaves the way not checked, not locked as "Games
+    // necklace: not found".
+    const room = viewOf(routeOfText(text, unvalidated(['minigame:minigame teleport'])), account());
     expect(room.locked).toEqual([]);
     expect(wayAt(room, 0).status).toBe('notChecked');
   });
@@ -498,23 +516,23 @@ describe('evaluateRoute', () => {
   });
 
   it('route: a row not validated keeps its step not checked with ROUTE_NOT_VALIDATED', () => {
-    // The shipped Kharyrll Teleport waits for Q1: its way is not checked for an account without
-    // Desert Treasure I as for one with it; the swamp boaty decides nothing.
-    const route = routeOf('Barrows/Strategies');
+    // Kharyrll Teleport not validated: its way is not checked for an account without Desert
+    // Treasure I as for one with it; the swamp boaty decides nothing.
+    const route = routeOf('Barrows/Strategies', unvalidated(['spell:kharyrll teleport']));
     for (const state of ['NOT_STARTED', 'FINISHED']) {
       const way = wayAt(viewOf(route, account({ quests: { 'Desert Treasure I': state } })), 5);
       expect(way.status, state).toBe('notChecked');
       expect(way.reasons).toEqual([reason('ROUTE_NOT_VALIDATED', { method: 'Kharyrll Teleport' })]);
     }
-    // Beside a method that is open the step is open.
-    const sarachnis = routeOf('Sarachnis/Strategies');
+    // Two methods of one step, neither validated: the step is not checked.
+    const sarachnis = routeOf('Sarachnis/Strategies', unvalidated(["item:kharedst's memoirs", 'item:book of the dead']));
     const both = viewOf(sarachnis, account({ bank: items(25818) }));
     expect(wayAt(both, 1).steps[0].methods.map((method) => method.status)).toEqual(['notChecked', 'notChecked']);
   });
 
   it('route: a code without the page Fairy rings is not checked', () => {
     // The ring validated, its codes not read: a code is not checked, the ring by its link is.
-    const table = validated(['system:fairy ring']);
+    const table = validated(['system:fairy ring'], CODES_UNREAD);
     const quests = { 'Fairytale II - Cure a Queen': 'FINISHED' };
     const subject = account({ quests, bank: items(TRAVEL_IDS.dramenStaff) });
     const vardorvis = wayAt(viewOf(routeOf('Vardorvis/Strategies', table), subject), 1);
@@ -595,20 +613,23 @@ describe('evaluateRoute', () => {
   });
 
   it('route: Barrows with the mid bank', () => {
-    // Worked out by hand from the fixture page and the shipped table, for an account with the mid
-    // bank (inventory and worn items known and empty), 70 in every skill, no diary and Shades of
-    // Mort'ton finished. The mid bank holds no transport of these ways: an Amulet of glory(1),
-    // an Explorer's ring 2 and house tablets, none of which a Barrows way names.
-    //  0 Barrows Teleport (spell, waits for Q1: not checked) or the tablet (not found: unmet) or
-    //    a house portal (not known) → one step, not known → unknown, with I have this.
+    // Worked out by hand from the fixture page and the shipped table (validated against the pages
+    // of Q1), for an account with the mid bank (inventory and worn items known and empty), 70 in
+    // every skill, every diary at no tier, and a quests section that holds Shades of Mort'ton
+    // finished alone (every other quest not known). The mid bank holds no transport of these
+    // ways: an Amulet of glory(1), an Explorer's ring 2 and house tablets.
+    //  0 Barrows Teleport (83 Magic, Priest in Peril: 70 is short, unmet) or the tablet (not found:
+    //    unmet) or a house portal (not known) → one step, not known → unknown, with I have this.
     //  1 Mort'ton teleport: the item index of the tests has no such item → not validated.
     //  2 Minigame Teleport to Shades of Mort'ton: the quest is finished → met: the suggestion, with
     //    two ways listed before it.
     //  3 Morytania legs 3 or 4: no such item in the index → not validated (the first, legs 3).
-    //  4 The fairy ring BKR, then the swamp boaty: the ring waits for Q1 → not validated.
-    //  5 Kharyrll Teleport, then the swamp boaty: the spell waits for Q1 → not validated.
-    //  6 "At 50 Agility" (met at 70), the code BIP → the ring → not validated.
-    //  7 Drakan's medallion to Ver Sinhaza: not found → unmet, the one locked way.
+    //  4 The fairy ring BKR, then the swamp boaty: the ring needs a Dramen or Lunar staff or the
+    //    elite Lumbridge & Draynor Diary; none is found and no tier is done → unmet, locked.
+    //  5 Kharyrll Teleport (66 Magic, met; Desert Treasure I not known), then the swamp boaty →
+    //    unknown.
+    //  6 "At 50 Agility" (met at 70), the code BIP → the ring, unmet as in 4 → locked.
+    //  7 Drakan's medallion to Ver Sinhaza: not found → unmet, locked.
     //  8 Running from Canifis names no method → not checked.
     const subject = account({ quests: { "Shades of Mort'ton": 'FINISHED' }, bank: bank('mid') });
     const view = viewOf(routeOf('Barrows/Strategies'), subject, 'barrows');
@@ -625,21 +646,20 @@ describe('evaluateRoute', () => {
       [0, 'unknown', []],
       [1, 'notChecked', ["GearScape has not checked what Mort'ton teleport needs against the wiki."]],
       [3, 'notChecked', ['GearScape has not checked what Morytania legs 3 needs against the wiki.']],
-      [4, 'notChecked', ['GearScape has not checked what Fairy ring needs against the wiki.']],
-      [5, 'notChecked', ['GearScape has not checked what Kharyrll Teleport needs against the wiki.']],
-      [6, 'notChecked', ['GearScape has not checked what Fairy ring needs against the wiki.']],
+      [5, 'unknown', []],
       [8, 'notChecked', ['GearScape does not know what this way uses, so it is not checked.']],
     ]);
     expect(view.others[0].steps[0].methods.map((method) => [method.id, method.status])).toEqual([
-      ['spell:barrows teleport', 'notChecked'],
+      ['spell:barrows teleport', 'unmet'],
       ['item:barrows teleport (tablet)', 'unmet'],
       ['poh:portal', 'unknown'],
     ]);
     expect(view.others[0].steps[0].methods[2].unlocks).toEqual([{ id: 'travel:poh:portal@barrows', text: 'A portal in your house to this place', have: null }]);
     expect(view.others[0].steps[0].methods[2].lines.map(sentence)).toEqual(['Not known: A portal in your house to this place.']);
-    expect(view.locked.map(brief)).toEqual([[7, 'unmet', []]]);
-    expect(linesOf(view.locked[0])).toEqual(["Drakan's medallion: not found in your synced bank."]);
-    expect(sentence(view.lockedReason)).toBe('1 more way needs an unlock.');
+    expect(view.locked.map(brief)).toEqual([[4, 'unmet', []], [6, 'unmet', []], [7, 'unmet', []]]);
+    expect(view.locked[0].steps[0].methods[0]).toMatchObject({ id: 'system:fairy ring', code: 'BKR', status: 'unmet' });
+    expect(linesOf(view.locked[2])).toEqual(["Drakan's medallion: not found in your synced bank."]);
+    expect(sentence(view.lockedReason)).toBe('3 more ways need unlocks.');
     expect(view.empty).toBeNull();
   });
 
@@ -652,15 +672,16 @@ describe('evaluateRoute', () => {
   });
 
   it('route: where every way is not checked the gap is GearScape\'s own, and ROUTE_NONE_CHECKED says so', () => {
-    // A spell the shipped table leaves not validated (Q1), and a way that names no method.
-    const route = routeOfText('*[[Barrows Teleport]] to the hills.\n*Walk east from the bank.');
+    // A tablet the shipped table leaves not validated (no saved page ties it to Desert Treasure I),
+    // and a way that names no method.
+    const route = routeOfText('*A [[Lassar teleport (tablet)|Lassar tablet]] to the mountain.\n*Walk east from the bank.');
     const view = viewOf(route, account({ skills: skillsAt(99) }));
     expect(allWays(view).map((way) => way.status)).toEqual(['notChecked', 'notChecked']);
     expect(view.suggested).toBeNull();
     expect(view.suggestReason).toEqual(reason('ROUTE_NONE_CHECKED'));
     expect(view.suggestReason.provenance).toBe('RULE');
     // One way not known to be open to the account, or locked for it: the account's own words again.
-    const unknown = viewOf(routeOfText('*[[Barrows Teleport]] to the hills.\n*Break a [[Barrows teleport (tablet)|tablet]].'), account({ skills: skillsAt(99), bank: null }));
+    const unknown = viewOf(routeOfText('*A [[Lassar teleport (tablet)|Lassar tablet]] to the mountain.\n*Break a [[Barrows teleport (tablet)|tablet]].'), account({ skills: skillsAt(99), bank: null }));
     expect(allWays(unknown).map((way) => way.status)).toEqual(['notChecked', 'unknown']);
     expect(unknown.suggestReason).toEqual(reason('ROUTE_NONE_OPEN'));
   });

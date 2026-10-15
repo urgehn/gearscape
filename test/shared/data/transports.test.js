@@ -51,9 +51,35 @@ describe('transports.json', () => {
   it('transports: every row is well formed', () => {
     expect(Object.keys(transports)).toEqual(['generatedAt', 'fairyCodesFrom', 'fairyCodes', 'notWays', 'methods']);
     expect(check(transports)).toEqual([]);
-    // "Fairy rings" (R2 of Q1) is not saved: no code is read, so every code is not checked (D10).
-    expect(transports.fairyCodesFrom).toBeNull();
-    expect(transports.fairyCodes).toEqual([]);
+    // The codes are read from the page "Fairy ring" (R2 of Q1 asked for "Fairy rings", which
+    // redirects there), at the revision that was saved; a code not listed asks for nothing more (D10).
+    expect(transports.fairyCodesFrom).toEqual({ page: 'Fairy ring', revid: 15366244 });
+    expect(transports.fairyCodes.map((entry) => entry.code)).toEqual([
+      'AIS', 'AJP', 'AJQ', 'AKP', 'AKR', 'BJR', 'BJS', 'BLQ', 'CIP', 'CIR', 'CIS', 'CJQ', 'CKQ', 'CLR', 'DIQ', 'DJR', 'DLP', 'DLS',
+    ]);
+    expect(transports.fairyCodes.every((entry) => entry.validated && entry.evidence.every((quote) => quote.page === 'Fairy ring'))).toBe(true);
+  });
+
+  it('transports: a fairy code asks for what its row of the page "Fairy ring" says', () => {
+    const codeOf = (name) => transports.fairyCodes.find((entry) => entry.code === name);
+    // "Requires completion of the Regicide quest." (BJS, near Zul-Andra)
+    expect(codeOf('BJS').req).toEqual(quest('Regicide'));
+    // "Requires partial completion of the Holy Grail quest." (BJR, the Fisher Realm)
+    expect(codeOf('BJR').req).toEqual(quest('Holy Grail', 'partial'));
+    // "The player must have visited Great Kourend at least once to access this fairy ring." (CIS):
+    // a one-time unlock the sync cannot see, kept once for the account (D12).
+    expect(codeOf('CIS').req).toMatchObject({ t: 'unlock', id: 'travel:great-kourend:visited', text: 'Visited Great Kourend at least once' });
+    expect(codeOf('DJR').req.id).toBe('travel:great-kourend:visited');
+    // "Requires having travelled to Civitas illa Fortis via Regulus Cento, after completion of
+    // Children of the Sun." (AIS, AJP, CKQ)
+    expect(codeOf('AJP').req).toEqual({
+      t: 'all',
+      of: [quest('Children of the Sun'), { t: 'unlock', id: 'travel:varlamore:regulus-cento', text: 'Travelled to Civitas illa Fortis with Regulus Cento', quoted: 'travelled to Civitas illa Fortis via Regulus Cento' }],
+    });
+    // "Only works if the player has a fairy ring in their house." (DIQ): the house's own ring.
+    expect(codeOf('DIQ').req.id).toBe(rowOf('poh:fairy ring').req.of[1].id);
+    // BIP needs 50 Agility for its shortcut out, not for the ring: it is no code of the list.
+    expect(codeOf('BIP')).toBeUndefined();
   });
 
   it('transports: no two rows share an id or a link', () => {
@@ -74,24 +100,50 @@ describe('transports.json', () => {
       req: { t: 'all', of: [quest('Desert Treasure I'), skill('magic', 90)] },
       destinations: null,
       perPlace: false,
-      // Its book and level come from the infobox_spell bucket (R1), which is not saved (Q1).
-      validated: false,
+      // Its book and level are its row of the infobox_spell bucket (R1: "ancient", 90); the book's
+      // quest is quoted from Unlockable content.
+      validated: true,
+      evidence: [{ page: 'Unlockable content', quote: 'Ancient Magicks||||Desert Treasure I quest' }],
       source: `${WIKI}Annakarl_Teleport`,
     });
     expect(rowOf('spell:kharyrll teleport').req).toEqual({ t: 'all', of: [quest('Desert Treasure I'), skill('magic', 66)] });
     // A spell of the standard book with a quest of its own asks for that quest and no book quest.
     expect(rowOf('spell:trollheim teleport').req).toEqual({ t: 'all', of: [skill('magic', 61), quest("Eadgar's Ruse")] });
+    // The page "Standard spellbook" gives Civitas illa Fortis Teleport "Requires completion of
+    // Twilight's Promise." (the row had Children of the Sun before the page was saved).
+    expect(rowOf('spell:civitas illa fortis teleport').req).toEqual({ t: 'all', of: [skill('magic', 54), quest("Twilight's Promise")] });
     // A Lunar spell asks for Lunar Diplomacy.
     expect(rowOf('spell:catherby teleport').req).toEqual({ t: 'all', of: [quest('Lunar Diplomacy'), skill('magic', 87)] });
-    expect(transports.methods.filter((method) => method.kind === 'spell').every((method) => method.validated === false)).toBe(true);
+    // A standard spell without a quest of its own asks for its level alone (Unlockable content
+    // lists no quest for it, the spellbook page no requirement).
+    expect(rowOf('spell:falador teleport').req).toEqual({ t: 'all', of: [skill('magic', 37)] });
+    // Every spell is validated: the bucket gives its book and level, and a quote every quest.
+    const spells = transports.methods.filter((method) => method.kind === 'spell');
+    expect(spells).toHaveLength(35);
+    expect(spells.every((method) => method.validated === true)).toBe(true);
   });
 
-  it('transports: an Arceuus spell asks for no quest', () => {
-    // "Arceuus spellbook | None" (Unlockable content, Magics).
-    expect(rowOf('spell:barrows teleport')).toMatchObject({ spellbook: 'Arceuus', req: { t: 'all', of: [skill('magic', 83)] } });
-    for (const method of transports.methods.filter((each) => each.spellbook === 'Arceuus')) {
-      expect(method.req.of.filter((part) => part.t === 'quest'), method.id).toEqual([]);
-    }
+  it('transports: an Arceuus spell asks for the quests its spellbook page names, and no other', () => {
+    // "Players are free to use all teleportation spells upon unlocking the Arceuus spellbook" and
+    // "Arceuus spellbook | None" (Unlockable content, Magics): no book quest. Some rows of the page
+    // name a quest of their own ("Requires completion of Priest in Peril." for Barrows Teleport).
+    expect(rowOf('spell:barrows teleport')).toMatchObject({ spellbook: 'Arceuus', req: { t: 'all', of: [skill('magic', 83), quest('Priest in Peril')] } });
+    expect(rowOf('spell:ape atoll teleport (arceuus)').req).toEqual({ t: 'all', of: [skill('magic', 90), quest('Monkey Madness I')] });
+    expect(rowOf('spell:battlefront teleport').req).toEqual({ t: 'all', of: [skill('magic', 23)] });
+    const quests = Object.fromEntries(transports.methods.filter((each) => each.spellbook === 'Arceuus')
+      .map((method) => [method.name, method.req.of.filter((part) => part.t === 'quest').map((part) => part.quest)]));
+    expect(quests).toEqual({
+      'Barrows Teleport': ['Priest in Peril'],
+      'Salve Graveyard Teleport': ['Priest in Peril'],
+      'Mind Altar Teleport': [],
+      'Battlefront Teleport': [],
+      'Ape Atoll Teleport (Arceuus)': ['Monkey Madness I'],
+      'Arceuus Home Teleport': [],
+      'Arceuus Library Teleport': [],
+      "Fenkenstrain's Castle Teleport": ['Priest in Peril'],
+      'West Ardougne Teleport': ['Biohazard'],
+      'Cemetery Teleport': [],
+    });
   });
 
   it('transports: the fairy ring asks for partial Fairytale II and the staff or the elite Lumbridge & Draynor Diary', () => {
@@ -105,9 +157,14 @@ describe('transports.json', () => {
           { t: 'any', of: [diary('Lumbridge & Draynor', 'elite'), { t: 'item', entries: [{ item: 'Dramen staff' }, { item: 'Lunar staff' }], names: ['Dramen staff', 'Lunar staff'] }] },
         ],
       },
-      // The staff and the diary stand on the page "Fairy rings" (R2), which is not saved.
-      validated: false,
+      // The staff and the diary stand on the page "Fairy ring" (R2).
+      validated: true,
+      source: `${WIKI}Fairy_ring`,
     });
+    expect(rowOf('system:fairy ring').evidence).toEqual(expect.arrayContaining([
+      { page: 'Fairy ring', quote: 'Players can access the fairy ring system from any fairy ring while wielding either a dramen staff or lunar staff.' },
+      { page: 'Fairy ring', quote: 'If the elite Lumbridge & Draynor Diary is completed, no staff of either kind is needed.' },
+    ]));
   });
 
   it('transports: the ring of shadows has a destination per tablet, each with its own unlock', () => {
@@ -133,25 +190,77 @@ describe('transports.json', () => {
       req: { t: 'unlock', id: 'travel:drakans-medallion:slepe', text: "The Slepey tablet used on Drakan's medallion", quoted: "Used Slepey tablet on Drakan's medallion" },
       validated: true,
     });
-    // Unlockable content does not say it; the medallion's own page (R2) does, and is not saved.
-    expect(destinationOf("item:drakan's medallion", 'Darkmeyer')).toMatchObject({ req: quest('Sins of the Father'), validated: false });
+    // The medallion's own page (R2): "Darkmeyer (after completion of Sins of the Father)" and "to
+    // Castle Drakan (after partial completion of The Blood Moon Rises)".
+    expect(destinationOf("item:drakan's medallion", 'Darkmeyer')).toMatchObject({
+      req: quest('Sins of the Father'),
+      validated: true,
+      evidence: [{ page: "Drakan's medallion", quote: 'Darkmeyer (after completion of Sins of the Father)' }],
+    });
+    expect(destinationOf("item:drakan's medallion", 'Castle Drakan')).toMatchObject({ req: quest('The Blood Moon Rises', 'partial'), validated: true });
     expect(destinationOf("item:drakan's medallion", 'Ver Sinhaza')).toMatchObject({ req: null, validated: true });
     expect(rowOf("item:drakan's medallion").sharedBase).toBe(false);
   });
 
-  it('transports: the spirit tree at Port Sarim asks for 83 Farming and a planted tree, and is not validated while the page Spirit tree is not saved', () => {
+  it('transports: the spirit tree at Port Sarim asks for 83 Farming and a planted tree, as the page Spirit tree says', () => {
     const tree = rowOf('system:spirit tree');
     // Royal Titans: "Port Sarim [[spirit tree patch]]".
     expect(tree.links).toContain('Spirit tree patch');
     expect(tree.req).toEqual(quest('Tree Gnome Village'));
     expect(tree.validated).toBe(true);
     expect(tree.sharedBase).toBe(false);
+    // "Self-grown spirit tree locations (Farming only): … Easternmost part of Port Sarim." and
+    // "The Port Sarim spirit tree patch (83 Farming)" (Spirit tree, R2).
     expect(destinationOf('system:spirit tree', 'Port Sarim')).toMatchObject({
       words: ['port sarim'],
-      req: { t: 'all', of: [skill('farming', 83), { t: 'unlock', id: 'travel:spirit-tree:port-sarim', text: 'A spirit tree planted at Port Sarim', quoted: 'planted at Port Sarim' }] },
-      validated: false,
+      req: { t: 'all', of: [skill('farming', 83), { t: 'unlock', id: 'travel:spirit-tree:port-sarim', text: 'A spirit tree planted at Port Sarim', quoted: 'Easternmost part of Port Sarim' }] },
+      validated: true,
       source: `${WIKI}Spirit_tree`,
     });
+  });
+
+  it('transports: the destinations the pages of R2 name, with what each needs', () => {
+    // The Enchanted lyre: "to be used as a teleport to Rellekka", Waterbirth Island at the hard
+    // Fremennik Diary, "the ability to teleport to Jatizso and Neitiznot after completion of the
+    // elite Fremennik Diary".
+    expect(rowOf('item:enchanted lyre').destinations.map((destination) => [destination.name, destination.req, destination.validated])).toEqual([
+      ['Rellekka', null, true],
+      ['Waterbirth Island', diary('Fremennik', 'hard'), true],
+      ['Jatizso', diary('Fremennik', 'elite'), true],
+      ['Neitiznot', diary('Fremennik', 'elite'), true],
+    ]);
+    // The quetzal's four sites the ways name are "Built" by default (Quetzal Transport System).
+    for (const name of ['the Teomat', 'Tal Teklan', 'the Hunter Guild', 'Quetzacalli Gorge']) {
+      expect(destinationOf('system:quetzal transport system', name), name).toMatchObject({ req: null, validated: true });
+    }
+    // The minigame teleport, by its page's table: "Fishing Trawler | 15 Fishing", "Pest Control |
+    // 40+ combat level", "Guardians of the Rift | Temple of the Eye completion".
+    expect(destinationOf('minigame:minigame teleport', 'the Fishing Trawler').req).toEqual(skill('fishing', 15));
+    expect(destinationOf('minigame:minigame teleport', 'Pest Control').req).toEqual({ t: 'combat', level: 40 });
+    expect(destinationOf('minigame:minigame teleport', 'the Guardians of the Rift').req).toEqual(quest('Temple of the Eye'));
+    // Lithkren on the digsite pendant: Dragon Slayer II and the pendant used on the machinery once.
+    expect(destinationOf('item:digsite pendant', 'Lithkren').req).toMatchObject({ t: 'all', of: [quest('Dragon Slayer II'), { t: 'unlock', id: 'travel:digsite-pendant:lithkren' }] });
+    // A teleport of the memoirs needs its torn page; the Book of the Dead's page is not saved.
+    expect(destinationOf("item:kharedst's memoirs", 'Lunch by the Lancalliums')).toMatchObject({ req: { t: 'unlock', id: 'travel:kharedsts-memoirs:lunch-by-the-lancalliums' }, validated: true });
+    expect(destinationOf('item:book of the dead', 'Lunch by the Lancalliums').validated).toBe(false);
+  });
+
+  it("transports: the diary rewards' tiers are those the page Transportation gives", () => {
+    // "Explorer's ring 2/3/4 | Three teleports per day to cabbage patch near Falador farm …"
+    expect(rowOf("item:explorer's ring")).toMatchObject({ req: { entries: [{ item: "Explorer's ring 2" }, { item: "Explorer's ring 3" }, { item: "Explorer's ring 4" }] }, validated: true });
+    // "Fremennik sea boots 1, 2, and 3 provide one, three and five daily teleports to Rellekka …"
+    expect(rowOf('item:fremennik sea boots')).toMatchObject({ req: { entries: [1, 2, 3, 4].map((n) => ({ item: `Fremennik sea boots ${n}` })) }, validated: true });
+    // "Ardougne cloak 1/2/3/4 | Unlimited teleports to the monastery …; Ardougne cloaks 2, 3 and 4
+    // can teleport you to the farm north of Ardougne": the farm asks for the second tier or better.
+    expect(destinationOf('item:ardougne cloak', 'Ardougne Monastery').req).toBeNull();
+    expect(destinationOf('item:ardougne cloak', 'the Ardougne Farm').req).toEqual({ t: 'item', entries: [2, 3, 4].map((n) => ({ item: `Ardougne cloak ${n}` })), names: [2, 3, 4].map((n) => `Ardougne cloak ${n}`) });
+    expect(destinationOf('item:desert amulet', 'Nardah').req).toBeNull();
+    // The two Ancient tablets no saved page ties to Desert Treasure I stay not validated, and so
+    // does the scroll of redirection (D7).
+    expect(['item:carrallanger teleport (tablet)', 'item:lassar teleport (tablet)', 'item:scroll of redirection'].map((id) => rowOf(id).validated)).toEqual([false, false, false]);
+    expect(transports.methods.filter((method) => !method.validated).map((method) => method.id)).toEqual([
+      'item:carrallanger teleport (tablet)', 'item:lassar teleport (tablet)', 'item:scroll of redirection',
+    ]);
   });
 
   it('transports: the house tablet is a link of the house row', () => {
@@ -276,7 +385,7 @@ describe('validateTransports', () => {
       evidence: [{ page: 'Test page', quote: "unlocked by the Cook's Assistant quest" }],
       ...more,
     });
-    const only = (row, spells) => validateTransports({ ...structuredClone(transports), methods: [row] }, { questNames: questNames(), pages, spells });
+    const only = (row, spells) => validateTransports({ ...structuredClone(transports), fairyCodes: [], methods: [row] }, { questNames: questNames(), pages, spells });
     const bucket = (spellbook, level) => new Map([['test teleport', { spellbook, level }]]);
     expect(only(spell(), bucket('Standard', 25))).toEqual([]);
     // Without the bucket, or with a row of another level or book, no quote names the level.
@@ -304,7 +413,7 @@ describe('validateTransports', () => {
       req: { t: 'all', of: [] },
       destinations: [{ name: 'the Test Minigame', words: ['test minigame'], req: { t: 'combat', level: 40 }, validated: true, evidence: [{ page: 'Test page', quote }], source: `${WIKI}Test_page` }],
     });
-    const only = (method) => validateTransports({ ...structuredClone(transports), methods: [method] }, { questNames: questNames(), pages });
+    const only = (method) => validateTransports({ ...structuredClone(transports), fairyCodes: [], methods: [method] }, { questNames: questNames(), pages });
     expect(only(row('Test Minigame||||40+ combat level'))).toEqual([]);
     expect(only(row('Test Minigame||||40+'))).toEqual(['minigame:test teleport, destination the Test Minigame: no quote names combat level 40']);
   });

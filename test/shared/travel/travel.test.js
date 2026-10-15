@@ -471,8 +471,11 @@ describe('travelHint', () => {
     const hint = travelHint(task('Testmonsters', { account: subject }));
     expect(hint).toEqual(reason('ROUTE_HINT', { methods: ['Spirit tree to the Tree Gnome Stronghold'], place: 'Test Cave (lower level)' }));
     expect(sentence(hint)).toBe('Suggested way to Test Cave (lower level): Spirit tree to the Tree Gnome Stronghold.');
-    // Nothing open: none.
-    expect(travelHint(task('Testmonsters'))).toBeNull();
+    // Nothing open: none. (At 70 Magic the Varrock Teleport of Test Tower, validated by its row of
+    // the bucket, is open; at 1 nothing is.)
+    expect(travelHint(task('Testmonsters'))).toEqual(reason('ROUTE_HINT', { methods: ['Varrock Teleport'], place: 'Test Tower' }));
+    const weak = accountWith({ quests: {}, skills: skillsAt(1), bank: [], inventory: [], equipment: [] });
+    expect(travelHint(task('Testmonsters', { account: weak }))).toBeNull();
     // Konar's place decides, and it is the only one.
     expect(travelHint(task('Testmonsters', { account: subject, task: konar('Test Dungeon') }))).toBeNull();
     // A way whose second step is a connector names the first step's method alone: Vardorvis'
