@@ -1464,5 +1464,16 @@ export function validateTransports(table, { questNames, pages = null } = {}) {
     evidenceShape(entry, say);
     if (pages instanceof Map) for (const problem of transportEvidenceProblems(entry, pages, () => false)) say(problem);
   }
+
+  // The bullets that are no way of their page (Getting there, review of 2026-10-15, finding 2).
+  // validate-transports holds each against the saved section of its page.
+  if (table.notWays !== undefined) {
+    if (!Array.isArray(table.notWays)) problems.push('notWays must be a list');
+    else {
+      table.notWays.forEach((entry, at) => {
+        if (!isObject(entry) || !isText(entry.page) || !isText(entry.starts) || !isText(entry.why)) problems.push(`notWays ${at + 1}: must be { page, starts, why }, each words`);
+      });
+    }
+  }
   return problems;
 }

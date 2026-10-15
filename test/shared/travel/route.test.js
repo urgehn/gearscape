@@ -113,6 +113,28 @@ describe('resolveRoute', () => {
     ]);
   });
 
+  it('route: a bullet the table names as no way of its page is a note, and so is words that open a list', () => {
+    // Zulrah: the two bullets about restoring between kills, after the paragraph about healing, are
+    // no ways there: "The Pool of Refreshment in the Ferox Enclave can be quickly accessed with a
+    // Ring of dueling" must never be the way to Zul-Andra (review of 2026-10-15, finding 2).
+    const zulrah = routeOf('Zulrah/Strategies');
+    expect(zulrah.ways.map((way) => way.text.slice(0, 20))).toEqual(['A Zul-andra teleport', 'The fairy ring (code', 'A Charter ship to Ty']);
+    expect(zulrah.notes.map((note) => note.slice(0, 40))).toEqual([
+      'An Ornate rejuvenation pool in a Player-',
+      'The Pool of Refreshment in the Ferox Enc',
+    ]);
+    expect(transportTable().notWays.map((entry) => entry.page)).toEqual(['Zulrah/Strategies', 'Zulrah/Strategies']);
+    // Only on the page named: the same words elsewhere are a way.
+    const elsewhere = routeOfText('* The [[Pool of Refreshment]] in the [[Ferox Enclave]] can be quickly accessed with a [[Ring of dueling]].');
+    expect(stepsOf(elsewhere.ways[0])).toEqual([['item:ring of dueling']]);
+    // Words that open a list and name no method are no way (the Catacombs' "Alternate forms of
+    // transport include:").
+    const list = routeOfText('Take a [[Games necklace]] there.\n\nAlternate forms of transport include:\n\n* [[Ring of dueling]]\n* Walking:');
+    expect(list.ways.map((way) => way.text)).toEqual(['Take a Games necklace there.', 'Ring of dueling']);
+    expect(list.notes).toEqual(['Alternate forms of transport include:', 'Walking:']);
+    expect(list.ways.map((way) => way.index)).toEqual([0, 1]);
+  });
+
   it('route: the closing paragraphs of a section are its notes', () => {
     const vardorvis = routeOf('Vardorvis/Strategies');
     expect(vardorvis.notes).toHaveLength(2);
@@ -182,6 +204,65 @@ describe('resolveRoute', () => {
     // A sub-bullet under a bullet that names no method is the way's first step.
     const first = routeOfText('* Run east from Canifis.\n** Or use a [[Games necklace]].');
     expect(stepsOf(first.ways[0])).toEqual([['item:games necklace']]);
+  });
+
+  it('route: alternatives in brackets, a list of commas before an "or", and "can also" are one choice', () => {
+    // King Black Dragon: "Ghorrock Teleport (tablet) (portal)": the spell, its tablet or a portal.
+    const kbd = routeOf('King Black Dragon/Strategies');
+    expect(stepsOf(kbd.ways[2])[0]).toEqual(['spell:ghorrock teleport', 'item:ghorrock teleport (tablet)', 'poh:portal']);
+    // "A (…), the B spell, …, or using a C": the words between the first two are no bare comma,
+    // and the "or" at the end makes the list one choice; "then" still chains.
+    const list = routeOfText('* The [[Games necklace]] (a charge), the [[Barrows Teleport]] spell, or using a [[Barrows teleport (tablet)|tablet]].');
+    expect(stepsOf(list.ways[0])).toEqual([['item:games necklace', 'spell:barrows teleport', 'item:barrows teleport (tablet)']]);
+    const chained = routeOfText('* The [[Games necklace]], then the [[Lovakengj Minecart Network]], or a [[Ring of dueling]].');
+    expect(stepsOf(chained.ways[0])[0]).toEqual(['item:games necklace']);
+    // Without an "or" after them, commas with more words chain, as before.
+    expect(stepsOf(routeOfText('* A [[Games necklace]] (a charge), the [[Ring of dueling]].').ways[0])).toEqual([['item:games necklace'], ['item:ring of dueling']]);
+    // Theatre of Blood: "… run south to Burgh de Rott (can also teleport there immediately with Morytania legs 3)".
+    const tob = routeOfText("* Use the [[Minigame Teleport]] to go to [[Shades of Mort'ton (minigame)|Shades of Mort'ton]], run south to [[Burgh de Rott]] (can also teleport there immediately with [[Morytania legs 3]]) and use the boat.");
+    expect(stepsOf(tob.ways[0])).toEqual([["minigame:minigame teleport → Shades of Mort'ton", 'item:morytania legs 3']]);
+  });
+
+  it('route: an alternative that names no row stays in its step, and leaves it not checked', () => {
+    // Taverley Dungeon: "Falador Teleport spell or tablet"; the table has no row of the spell.
+    const route = routeOfText('* The [[Falador Teleport]] spell or a [[Barrows teleport (tablet)|tablet]].');
+    expect(stepsOf(route.ways[0])).toEqual([['unknown:falador teleport', 'item:barrows teleport (tablet)']]);
+    const [unknown] = route.ways[0].steps[0].methods;
+    expect(unknown).toMatchObject({ name: 'Falador Teleport', check: 'notValidated', connector: false });
+    // Without the tablet the way is not checked, never locked: the spell may be open.
+    const without = viewOf(route, account({ skills: skillsAt(99) }));
+    expect(without.locked).toEqual([]);
+    expect(wayAt(without, 0)).toMatchObject({ status: 'notChecked', reasons: [reason('ROUTE_NOT_VALIDATED', { method: 'Falador Teleport' })] });
+    // With it the way is open, and suggested.
+    const withTablet = viewOf(route, account({ bank: items(TRAVEL_IDS.barrowsTablet) }));
+    expect(withTablet.suggested?.index).toBe(0);
+    // A link that is like no transport ("[[Varrock]]") and one in a chain are left out, as before.
+    expect(stepsOf(routeOfText('* Teleport to [[Varrock]] or use a [[Games necklace]].').ways[0])).toEqual([['item:games necklace']]);
+    expect(stepsOf(routeOfText('* Use a [[Games necklace]], then the [[Falador Teleport]].').ways[0])).toEqual([['item:games necklace']]);
+  });
+
+  it('route: a minigame teleport is a teleport from anywhere, not a connector, so a free one opens its step', () => {
+    // Last Man Standing asks for nothing: the minigame teleport opens the step the necklace is in.
+    const free = routeOfText('* The [[Minigame Teleport]] to Last Man Standing or a [[Games necklace]].');
+    expect(free.ways[0].steps[0].methods.map((method) => [method.id, method.dest, method.connector])).toEqual([
+      ['minigame:minigame teleport', 'Last Man Standing', false],
+      ['item:games necklace', null, false],
+    ]);
+    expect(viewOf(free, account()).suggested?.index).toBe(0);
+    // Taverley Dungeon: "Burthorpe Games Room Minigame Teleport or games necklace". The Games
+    // Room is not validated: the way is not checked, not locked as "Games necklace: not found".
+    const room = viewOf(routeOfText('* The Burthorpe Games Room [[Minigame Teleport]] or a [[Games necklace]].'), account());
+    expect(room.locked).toEqual([]);
+    expect(wayAt(room, 0).status).toBe('notChecked');
+  });
+
+  it('route: a sub-bullet that says its method makes the way more effective adds no step', () => {
+    // Callisto: "Having a royal seed pod makes this strategy more effective as this teleport takes
+    // the player close to a gnome glider …": the canoe alone is the way.
+    const callisto = routeOf('Callisto/Strategies');
+    expect(stepsOf(callisto.ways[1])).toEqual([['system:waka canoe']]);
+    // A sub-bullet of another kind still joins the way.
+    expect(stepsOf(routeOfText('* Use a [[Games necklace]].\n** A [[Ring of dueling]] also works.').ways[0])).toEqual([['item:games necklace', 'item:ring of dueling']]);
   });
 
   it('route: a fairy ring link next to a code of the ring is the code\'s one method', () => {

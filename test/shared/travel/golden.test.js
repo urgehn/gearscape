@@ -28,12 +28,12 @@ const AREAS = ['Ardougne', 'Desert', 'Falador', 'Fremennik', 'Kandarin', 'Karamj
 const diaries = (wilderness) => Object.fromEntries(AREAS.map((area) => [area, Object.fromEntries(TIERS.map((tier, i) => [tier, area === 'Wilderness' && i <= TIERS.indexOf(wilderness)]))]));
 const skills = (level) => Object.fromEntries(SKILL_KEYS.map((key) => [key, { level, xp: xpForLevel(level), rank: null }]));
 
-// 385: Shark, 995: Coins. 28327: Ring of shadows; 22943: Rada's blessing 2.
+// 385: Shark, 995: Coins, 2552: Ring of dueling(8). 28327: Ring of shadows; 22943: Rada's blessing 2.
 const A = accountWith({
   quests: Object.fromEntries(QUESTS.map((quest) => [quest, 'NOT_STARTED'])),
   skills: skills(70),
   diaries: diaries('none'),
-  bank: [{ id: 385, qty: 100 }, { id: 995, qty: 1000000 }],
+  bank: [{ id: 385, qty: 100 }, { id: 995, qty: 1000000 }, { id: TRAVEL_IDS.gamesNecklace8, qty: 1 }, { id: 2552, qty: 1 }],
   inventory: [],
   equipment: [],
 });
@@ -66,7 +66,8 @@ const routeOf = (page, tindex) => {
 const ctxOf = (subject) => ({ account: subject, counts: ownedCounts(subject), complete: poolComplete(subject), kcOf: () => null, onTaskFor: () => 'unknown' });
 const viewOf = (page, subject, tindex) => evaluateRoute(routeOf(page, tindex), ctxOf(subject), { placeKey: 'golden' });
 const waysOf = (view) => [view.suggested, ...view.others, ...view.locked].filter(Boolean);
-const statusOf = (view, way) => waysOf(view).find((each) => each.index === way)?.status;
+// 'none': the view shows no way of that index.
+const statusOf = (view, way) => waysOf(view).find((each) => each.index === way)?.status ?? 'none';
 
 // A row waits for Q1 when the shipped table leaves it (or, for the fairy ring, its codes) unchecked.
 const shipped = transportTable();

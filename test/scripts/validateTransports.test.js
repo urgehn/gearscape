@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkTransports, reportLines, transportSections } from '../../scripts/data/validate-transports.mjs';
 import { tables } from '../../src/shared/data/index.js';
-import { index, questNames, taskPages } from '../shared/setup/data.js';
+import { index, questNames, rawPage, taskPages } from '../shared/setup/data.js';
 import { placePages, sourcePages, spellRows, strategyPages, travelTaskPages } from '../shared/travel/data.js';
 
 const { transports } = tables;
@@ -14,7 +14,8 @@ const WIKI = 'https://oldschool.runescape.wiki/w/';
 const UC = 'Unlockable content';
 
 const rowOf = (id) => structuredClone(transports.methods.find((method) => method.id === id));
-const tableOf = (methods, more = {}) => ({ ...structuredClone(transports), methods, ...more });
+// The pages of the fixtures hold no Zulrah/Strategies: the table's notWays stand apart (their own test below).
+const tableOf = (methods, more = {}) => ({ ...structuredClone(transports), methods, notWays: [], ...more });
 const sections = () => transportSections({
   strategyPages: strategyPages(),
   taskPages: [...travelTaskPages(), ...taskPages()],
@@ -98,6 +99,18 @@ describe('validate-transports', () => {
     expect(problems.join('\n')).not.toMatch(/test ancient teleport: the bucket gives level/);
     // Without the bucket the books and levels are not held against it.
     expect(run(tableOf([spell('Test Teleport', 'Standard', 30)])).problems.join('\n')).not.toMatch(/bucket/);
+  });
+
+  it('validate-transports: each entry of notWays begins exactly one way of its page', () => {
+    const zulrah = transportSections({ strategyPages: [rawPage('Zulrah/Strategies')] });
+    const table = { ...structuredClone(transports), methods: [rowOf('item:ring of dueling')] };
+    const zulrahProblems = (doctored) => run(doctored, { sections: [...sections(), ...zulrah] }).problems.filter((line) => line.startsWith('notWays'));
+    expect(zulrahProblems(table)).toEqual([]);
+    expect(zulrahProblems({ ...table, notWays: [...table.notWays, { page: 'Zulrah/Strategies', starts: 'A bullet the page does not have', why: 'x' }] }))
+      .toEqual(['notWays: "A bullet the page does not have" begins 0 ways of Zulrah/Strategies, not one']);
+    // "A Zul-andra teleport …", "A Charter ship …" and "An Ornate rejuvenation pool …".
+    expect(zulrahProblems({ ...table, notWays: [{ page: 'Zulrah/Strategies', starts: 'A', why: 'x' }] })).toEqual(['notWays: "A" begins 3 ways of Zulrah/Strategies, not one']);
+    expect(run(table).problems).toEqual(some(/^notWays: the page Zulrah\/Strategies has no saved section/));
   });
 
   it('validate-transports: a quote that is not on its page is a problem', () => {

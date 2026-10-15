@@ -220,7 +220,7 @@ describe('dry run: the travel check', () => {
       runs: 10, views: 10, threw: 0, noView: 0,
       coverage: { pages: 2, ways: 10, named: 8, percent: 80 },
       faults: none(),
-      golden: { checked: 24, differ: 0 },
+      golden: { checked: 30, differ: 0 },
       requests: 0,
       ms: { slowestView: 3, slowestFirstView: 15, pass: 2000 },
     });
@@ -289,7 +289,7 @@ describe('dry run: the golden table', () => {
       const { engines, store } = standIn(sharedOf(table));
       const { stats, problems } = await measureTravelPass(engines, store, { runs: [], data: dataOf(table), bankName: 'mid', at: fx.FIXTURE_NOW });
       expect(problems).toEqual([]);
-      expect(stats.golden).toEqual({ checked: 24, differ: 0 });
+      expect(stats.golden).toEqual({ checked: 30, differ: 0 });
     }
   });
 });
@@ -383,7 +383,7 @@ describe('dry run: the travel pass', () => {
     expect(stats.faults).toEqual(none());
     expect(stats.views).toBe(runs.length);
     expect(stats.suggestions).toBeGreaterThan(0);
-    expect(stats.golden).toEqual({ checked: 24, differ: 0 });
+    expect(stats.golden).toEqual({ checked: 30, differ: 0 });
     expect(travelVerdict(stats).filter((line) => !/ took /.test(line))).toEqual([]);
   });
 
@@ -404,7 +404,7 @@ describe('dry run: the travel pass', () => {
     const picks = entries.reduce((sum, entry) => sum + 1 + entry.monsterPages.length, 0);
     expect(stats.runs).toBe(5 * (71 + picks));
     expect(stats).toMatchObject({ views: stats.runs, threw: 0, noView: 0, requests: 0 });
-    expect(stats.golden.checked).toBe(24);
+    expect(stats.golden.checked).toBe(30);
     expect(Object.keys(stats.ms)).toEqual(['slowestView', 'slowestFirstView', 'pass']);
     // Only the golden lines can differ here: the gear tables of the fixtures hold none of their pages.
     expect(problems.filter((line) => !line.startsWith('golden: '))).toEqual([]);

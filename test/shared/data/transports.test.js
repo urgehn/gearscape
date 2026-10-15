@@ -49,7 +49,7 @@ const withRow = (row) => doctored((table) => table.methods.push(row));
 
 describe('transports.json', () => {
   it('transports: every row is well formed', () => {
-    expect(Object.keys(transports)).toEqual(['generatedAt', 'fairyCodesFrom', 'fairyCodes', 'methods']);
+    expect(Object.keys(transports)).toEqual(['generatedAt', 'fairyCodesFrom', 'fairyCodes', 'notWays', 'methods']);
     expect(check(transports)).toEqual([]);
     // "Fairy rings" (R2 of Q1) is not saved: no code is read, so every code is not checked (D10).
     expect(transports.fairyCodesFrom).toBeNull();
@@ -192,6 +192,21 @@ describe('validateTransports', () => {
       'methods must be a list',
     ]);
     expect(check(withRow(plainRow()))).toEqual([]);
+  });
+
+  it('notWays: each names a page, the words its bullet begins with and why it is no way', () => {
+    const table = withRow(plainRow());
+    expect(check({ ...table, notWays: [{ page: 'Zulrah/Strategies', starts: 'The Pool of Refreshment', why: 'A note on restoring.' }] })).toEqual([]);
+    expect(check({ ...table, notWays: 'Zulrah' })).toEqual(['notWays must be a list']);
+    expect(check({ ...table, notWays: [{ page: 'Zulrah/Strategies', starts: ' ', why: 'x' }, { page: 'Zulrah/Strategies', starts: 'The Pool' }] })).toEqual([
+      'notWays 1: must be { page, starts, why }, each words',
+      'notWays 2: must be { page, starts, why }, each words',
+    ]);
+    // The shipped table names Zulrah's two bullets about restoring between kills.
+    expect(transports.notWays.map((entry) => [entry.page, entry.starts])).toEqual([
+      ['Zulrah/Strategies', 'An Ornate rejuvenation pool in a Player-owned house'],
+      ['Zulrah/Strategies', 'The Pool of Refreshment in the Ferox Enclave'],
+    ]);
   });
 
   it('names a row by its id, and refuses an id, a kind, a name, links or a source that are none', () => {

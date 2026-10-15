@@ -705,7 +705,7 @@ describe('tables', () => {
     // tests of its own (transports.test.js) and a script of its own (validate-transports.mjs).
     const { bossKeys, slayerTaskAliases, slayerRequiredItems, slayerCombatClasses, travelPages, transports, ...itemTables } = tables;
     expect(Object.keys(travelPages)).toEqual(['generatedAt', 'places', 'monsterPages', 'konarAreas']);
-    expect(Object.keys(transports)).toEqual(['generatedAt', 'fairyCodesFrom', 'fairyCodes', 'methods']);
+    expect(Object.keys(transports)).toEqual(['generatedAt', 'fairyCodesFrom', 'fairyCodes', 'notWays', 'methods']);
     expect(bossKeys.rows).toHaveLength(71);
     expect([slayerTaskAliases.categories.length, slayerTaskAliases.pages.length]).toEqual([15, 8]);
     expect(slayerRequiredItems.rows).toHaveLength(30);

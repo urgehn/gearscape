@@ -381,7 +381,8 @@ function readMethod(method, data, key) {
     dest,
     req: resolved(allOf(parts), data, { perPlace: row.perPlace === true, key }),
     validated,
-    connector: parts.every(asksNothing),
+    // A minigame teleport is cast from anywhere: no connector (review of 2026-10-15, finding 3).
+    connector: row.kind !== 'minigame' && parts.every(asksNothing),
   };
 }
 
@@ -411,7 +412,8 @@ function wayOpen(way, parsed, data, ctx, key) {
 // of its page (D7). → [{ id, row, part }]
 function namedRows(parsed, data) {
   const found = [];
-  for (const part of listOf(parsed?.parts)) {
+  // A sub-bullet that only makes the way better names no method of it (sections.js, optional).
+  for (const part of listOf(parsed?.parts).filter((each) => each?.optional !== true)) {
     for (const ref of listOf(part.refs)) {
       if (ref?.kind === 'code') {
         if (data.rows.has(FAIRY_RING)) found.push({ id: FAIRY_RING, row: data.rows.get(FAIRY_RING), part });
@@ -430,8 +432,13 @@ function namedRows(parsed, data) {
   return found;
 }
 
+// Whether the table names a way of a page as none (notWays, review of 2026-10-15, finding 2):
+// its words begin with the entry's, without case.
+const isNotWayOf = (table, page, text) => isText(page) && isText(text) && listOf(table?.notWays).some((entry) => capitalTitle(entry?.page ?? '') === capitalTitle(page)
+  && isText(entry?.starts) && plainWords(text.trim()).startsWith(plainWords(entry.starts.trim())));
+
 // A row of the table that asks for nothing at any of its destinations: a connector (D3).
-const rowIsConnector = (row) => row !== null && asksNothing(row.req) && listOf(row.destinations).every((dest) => asksNothing(dest?.req));
+const rowIsConnector = (row) => row !== null && row.kind !== 'minigame' && asksNothing(row.req) && listOf(row.destinations).every((dest) => asksNothing(dest?.req));
 
 // The destinations of a row that a part names: by a word of the destination as a whole word of the
 // part, or by a link target of the part that is one of its words or its name.
@@ -532,7 +539,7 @@ export function travelCheck(view, data) {
       // (b) A way of the page that names a method and that the view does not show.
       const shown = new Set(parsedOf.values());
       for (const parsed of section.ways) {
-        if (shown.has(parsed)) continue;
+        if (shown.has(parsed) || isNotWayOf(data.table, page, parsed.text)) continue;
         const lost = namedRows(parsed, data).filter(({ row }) => !rowIsConnector(row));
         if (lost.length > 0) fault('dropped', `"${place.label}", ${page}: a way that names ${distinct(lost.map(({ id }) => id)).join(', ')} is not shown`);
       }
@@ -653,6 +660,15 @@ export const GOLDEN_WAYS = Object.freeze([
     withDefault: ['notChecked', 'notChecked', 'notChecked'],
   },
   { page: "Phosani's Nightmare/Strategies", way: 0, name: "Phosani's Nightmare 1: Drakan's medallion to Slepe", byHand: ['unmet', 'unknown', 'met'] },
+  // Review of 2026-10-15, finding 2. King Black Dragon's fourth way, "Games necklace and Wilderness
+  // Obelisk - Requires completion of the hard Wilderness Diary or better for effective use": the
+  // condition after the dash is the way's. A holds a games necklace and no tier of the diary:
+  // unmet, and never suggested; B and B marked have the diary and no necklace: unmet.
+  { page: 'King Black Dragon/Strategies', way: 3, name: 'King Black Dragon 4: a games necklace, then the obelisk, with the hard Wilderness Diary', byHand: ['unmet', 'unmet', 'unmet'] },
+  // Zulrah's fifth bullet, "The Pool of Refreshment in the Ferox Enclave can be quickly accessed
+  // with a Ring of dueling", is about restoring between kills, no way to Zul-Andra (notWays of the
+  // table): the view shows no fifth way, though A holds a Ring of dueling ('none').
+  { page: 'Zulrah/Strategies', way: 4, name: 'Zulrah 5: the Pool of Refreshment is no way there', byHand: ['none', 'none', 'none'] },
 ].map((line) => Object.freeze({ ...line, byHand: Object.freeze([...line.byHand]), ...(line.waitsFor ? { waitsFor: Object.freeze([...line.waitsFor]), withDefault: Object.freeze([...line.withDefault]) } : {}) })));
 // The accounts of the table, in the order of byHand.
 export const GOLDEN_ACCOUNTS = Object.freeze(['A', 'B', 'B marked']);
@@ -665,8 +681,9 @@ export const GOLDEN_MARKS = Object.freeze([
   'travel:mountain-guide',
   'travel:drakans-medallion:slepe',
 ]);
-// 385: Shark, 995: Coins. A holds no item of the table.
-const GOLDEN_A_BANK = Object.freeze([{ id: 385, qty: 100 }, { id: 995, qty: 1000000 }]);
+// 385: Shark, 995: Coins, 3853: Games necklace(8), 2552: Ring of dueling(8). A holds no item of the
+// table but the necklace and the ring, which open no way of the table's lines.
+const GOLDEN_A_BANK = Object.freeze([{ id: 385, qty: 100 }, { id: 995, qty: 1000000 }, { id: 3853, qty: 1 }, { id: 2552, qty: 1 }]);
 const GOLDEN_LEVEL = 70;
 
 // table: transports.json. → the rows of a line the table does not validate yet (the fairy ring
@@ -878,7 +895,8 @@ export async function measureTravelPass(engines, store, options = {}) {
       for (const name of GOLDEN_ACCOUNTS) {
         const view = await viewOf(line, name);
         const route = placesOfView(view).map((place) => place.route).find((each) => each?.source?.page === line.page);
-        statuses.set(`${line.name} ${name}`, waysOfRoute(route).find((way) => way.index === line.way)?.status);
+        // 'none': the view shows no way of that index.
+        statuses.set(`${line.name} ${name}`, waysOfRoute(route).find((way) => way.index === line.way)?.status ?? 'none');
       }
     }
     goldenLines = goldenCheck((line, name) => statuses.get(`${line.name} ${name}`), data.table);

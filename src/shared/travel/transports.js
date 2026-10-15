@@ -40,6 +40,10 @@ const titleOf = (target) => {
 
 // Whether a requirement asks for nothing: no requirement, or all of nothing (a connector, D3).
 const asksNothing = (req) => req === null || req === undefined || (req.t === 'all' && listOf(req.of).every(asksNothing));
+// A minigame teleport is cast from anywhere: one that asks for nothing is a way of its own, not a
+// connector that only carries a chain on (review of 2026-10-15, finding 3).
+const FROM_ANYWHERE = 'minigame';
+const isConnector = (kind, req) => kind !== FROM_ANYWHERE && asksNothing(req);
 
 // req: a requirement of the table. → the requirement as the evaluator reads it: an item leaf as
 // { t: 'item', anyOf: [itemId], names }, an unlock without its quoted words; every other leaf as
@@ -120,7 +124,7 @@ export function buildTransportIndex(table, { index }) {
       uncharged,
       destinations,
       validated: row.validated === true && usable,
-      connector: asksNothing(req),
+      connector: isConnector(row.kind, req),
     });
     for (const target of listOf(row.links)) {
       const key = linkKey(target);
@@ -169,6 +173,16 @@ export function buildTransportIndex(table, { index }) {
     return tablets.get(title);
   }
 
+  // The bullets the table names as no way of their page (`notWays`: { page, starts, why }, review
+  // of 2026-10-15, finding 2): a way of that page whose words begin with `starts` (without case).
+  const notWays = new Map();
+  for (const entry of listOf(table?.notWays).filter((each) => isObject(each) && isText(each.page) && isText(each.starts))) {
+    const page = titleOf(entry.page);
+    if (!notWays.has(page)) notWays.set(page, []);
+    notWays.get(page).push(plainWords(entry.starts.trim()));
+  }
+  const isNotWay = (page, text) => isText(page) && isText(text) && listOf(notWays.get(titleOf(page))).some((starts) => plainWords(text.trim()).startsWith(starts));
+
   // The one row a link names only in another case of a letter after the first, or null (none, or
   // two rows that differ only in case, as a spell and its tablet do: there the spelling decides).
   function caseOf(target) {
@@ -177,7 +191,7 @@ export function buildTransportIndex(table, { index }) {
     return ids?.size === 1 ? methods.get([...ids][0]) ?? null : null;
   }
 
-  return { methods, byLink, fairyCodes, fairyCodesRead: isObject(table?.fairyCodesFrom), problems, tabletOf, caseOf };
+  return { methods, byLink, fairyCodes, fairyCodesRead: isObject(table?.fairyCodesFrom), problems, tabletOf, caseOf, isNotWay };
 }
 
 // The first destination of a method that the part names: by a word of the part (as a whole
@@ -213,7 +227,7 @@ function methodRef(method, { req, code = null, dest = null, check }) {
     dest: dest?.name ?? null,
     runes: method.kind === 'spell',
     uncharged: [...listOf(method.uncharged)],
-    connector: asksNothing(req),
+    connector: isConnector(method.kind, req),
     perPlace: method.perPlace === true,
     check,
   };

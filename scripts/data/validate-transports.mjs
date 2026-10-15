@@ -11,6 +11,7 @@
 // line, then "N problems", with exit 1 when there is one:
 //   - an entry of the table that resolves to no item;
 //   - a row, or a destination of one, that no way of the saved sections names (D7);
+//   - an entry of notWays that begins no way, or more than one, of its page's saved section;
 //   - a spell whose book or level differs from its row of the infobox_spell bucket, once that is
 //     saved (request R1 of the plan's Q1);
 //   - the shape of the table and the evidence of D27: every quote on the plain text of its saved
@@ -119,6 +120,18 @@ export function checkTransports({ table, index, sections, pages, questNames, spe
     for (const destination of listOf(method.destinations)) {
       if (!namedDestinations.has(`${method.id}\u0000${destination.name}`)) problems.push(`${method.id}, destination ${destination.name}: no way of the saved sections names this destination`);
     }
+  }
+
+  // Each bullet the table names as no way of its page begins exactly one way of the page's saved
+  // section (review of 2026-10-15, finding 2).
+  for (const entry of listOf(table?.notWays)) {
+    const section = sections.find((each) => each.title === entry?.page);
+    if (!section) {
+      problems.push(`notWays: the page ${entry?.page} has no saved section`);
+      continue;
+    }
+    const begins = [...section.parsed.lead, ...section.parsed.ways].filter((way) => tindex.isNotWay(entry.page, way.text) && way.text.trim().toLowerCase().startsWith(String(entry.starts).trim().toLowerCase()));
+    if (begins.length !== 1) problems.push(`notWays: "${entry.starts}" begins ${begins.length} ways of ${entry.page}, not one`);
   }
 
   // A spell's book and level, against its row of the bucket (R1).

@@ -2,6 +2,18 @@
   "generatedAt": "2026-10-15",
   "fairyCodesFrom": null,
   "fairyCodes": [],
+  "notWays": [
+    {
+      "page": "Zulrah/Strategies",
+      "starts": "An Ornate rejuvenation pool in a Player-owned house",
+      "why": "A bullet of the list about restoring between kills, after the paragraph on healing: it says where to restore, not how to reach Zul-Andra."
+    },
+    {
+      "page": "Zulrah/Strategies",
+      "starts": "The Pool of Refreshment in the Ferox Enclave",
+      "why": "A bullet of the list about restoring between kills: the Ring of dueling leads to the Ferox Enclave, not to Zul-Andra."
+    }
+  ],
   "methods": [
     {
       "id": "spell:barrows teleport",

@@ -28,12 +28,45 @@ const OR = /(?:^|[^a-z0-9])or(?![a-z0-9])/;
 const SLASH = /(?:^|\s)\/(?=\s|$)/;
 // A bare list comma: a comma with at most an article after it ("A, B, or C").
 const LIST_COMMA = /^,\s*(?:(?:a|an|the)\s*)?$/;
+// Brackets alone between two methods: "[[Ghorrock Teleport]] ([[…|tablet]]) ([[…|portal]])", the
+// spell or its tablet or a portal (review of 2026-10-15, finding 3).
+const BRACKETS = /^[\s()]*\([\s()]*$/;
+// Words that offer what follows as another way: "(can also teleport there immediately with …)".
+const ALSO = /(?:^|[^a-z0-9])(?:can also|could also|alternatively)(?![a-z0-9])/;
+// The words between two methods of a list whose last two are joined by "or": a comma or a
+// semicolon with a few words ("A (…), the B spell, …, or C"; Vorkath's "use A; have B; …; or C").
+const LIST_MARK = /[,;]/;
+const LIST_WORDS = 8;
 
 // words: the plain words between two methods, lower case. → whether the two are one choice.
 export function isChoice(words) {
   const text = String(words ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
   if (CHAIN.test(text)) return false;
-  return OR.test(text) || SLASH.test(text) || LIST_COMMA.test(text);
+  return OR.test(text) || SLASH.test(text) || LIST_COMMA.test(text) || BRACKETS.test(text) || ALSO.test(text);
+}
+
+const tidyWords = (words) => String(words ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+const isListMark = (words) => {
+  const text = tidyWords(words);
+  return LIST_MARK.test(text) && !CHAIN.test(text) && text.split(' ').length <= LIST_WORDS;
+};
+
+// befores: the words before each method of a part, in order (the first one's unused). → for each
+// method, whether it is a choice beside the one before it: by isChoice(), or as a member of a list
+// whose marks lead, without a chaining word, to an "or" (D3, as built after the review).
+function choicesOf(befores) {
+  return befores.map((before, k) => {
+    if (k === 0) return false;
+    if (isChoice(before)) return true;
+    if (!isListMark(before)) return false;
+    for (let next = k + 1; next < befores.length; next += 1) {
+      const words = tidyWords(befores[next]);
+      if (CHAIN.test(words)) return false;
+      if (OR.test(words)) return true;
+      if (!isListMark(words) && !isChoice(words)) return false;
+    }
+    return false;
+  });
 }
 
 // --- The methods of a part ---------------------------------------------------------------------
@@ -91,41 +124,68 @@ const sameMethod = (a, b) => a.id === b.id && a.dest === b.dest && a.code === b.
 const isRingLink = (method) => method.id === FAIRY_RING_ID && method.code === null;
 const isRingCode = (method) => method.id === FAIRY_RING_ID && method.code !== null;
 
+// A link whose target holds one of these words is like a transport (the list of
+// validate-transports): one that no row resolves and that stands in a choice beside a method is
+// a method GearScape does not know, so its step is not checked (review of 2026-10-15, finding 3).
+const TRANSPORT_LIKE = /(?:^|[^a-z0-9])(?:teleports?|tablets?|rings?|necklaces?|amulets?|fairy|spirit tree|gliders?|charter|minecart|canoes?|boats?|portals?|capes?|obelisks?|levers?|scrolls?|medallions?|talismans?|pendants?|whistles?|boots|legs|cloaks?|lyres?|seed pod|balloons?|carpets?)(?![a-z0-9])/;
+const UNKNOWN_PREFIX = 'unknown:';
+const titleOf = (target) => {
+  const title = target.replace(/_/g, ' ').replace(/#.*$/s, '').replace(/\s+/g, ' ').trim();
+  return title.charAt(0).toUpperCase() + title.slice(1);
+};
+// The method of such a link: not checked, so it never opens its step and never lets it be
+// locked; its name is the link's page.
+function unknownMethod(ref) {
+  const name = titleOf(ref.target);
+  return { id: `${UNKNOWN_PREFIX}${name.toLowerCase()}`, name, kind: 'other', req: null, code: null, dest: null, runes: false, uncharged: [], connector: false, perPlace: false, check: 'notValidated' };
+}
+const isUnknown = (method) => method.id.startsWith(UNKNOWN_PREFIX);
+
 // part: a Part of a parsed way. → { steps: [[MethodRef]], links: [{ phrase, target }] }: the
-// steps of D3 that the part's methods make, and the link targets in it that named a method.
+// steps of D3 that the part's methods make, and the link targets in it that named a method. A
+// part the wiki says makes the way more effective (`optional`, sections.js) adds no step.
 function partSteps(part, tindex, known) {
   const { refs, joins } = withNamedAgain(part, known);
   const links = refs.filter((ref) => ref.kind === 'link').map((ref) => ref.target);
-  const items = refs.map((ref) => ({ ref, method: resolveRef(tindex, ref, { words: part.words, links }) }));
+  const items = refs.map((ref) => {
+    const method = resolveRef(tindex, ref, { words: part.words, links });
+    const unknown = method === null && ref.kind === 'link' && ref.again !== true && TRANSPORT_LIKE.test(titleOf(ref.target).toLowerCase()) ? unknownMethod(ref) : null;
+    return { ref, method, unknown };
+  });
 
-  // The methods in order, each with the words between it and the method before it.
+  // The methods in order, each with the words between it and the method before it; a link like
+  // a transport that no row resolves stands among them, to be kept only inside a choice.
   const methods = [];
   let between = [];
-  items.forEach(({ ref, method }, i) => {
+  items.forEach(({ ref, method, unknown }, i) => {
     if (i > 0) between.push(joins[i - 1] ?? '');
-    if (method === null) {
+    if (method === null && unknown === null) {
       between.push(ref.kind === 'link' ? wordsOf(ref.label || ref.target) : '');
       return;
     }
-    methods.push({ method, before: between.join(' ') });
+    methods.push({ method: method ?? unknown, before: between.join(' ') });
     between = [];
   });
+  const choices = choicesOf(methods.map(({ before }) => before));
 
-  const steps = [];
-  for (const { method, before } of methods) {
+  let steps = [];
+  methods.forEach(({ method, before }, k) => {
     const step = steps.at(-1);
     const last = step?.at(-1);
     // A fairy ring link next to a code of the ring is the code's one method.
     if (last && !CHAIN.test(before) && ((isRingLink(last) && isRingCode(method)) || (isRingCode(last) && isRingLink(method)))) {
       if (isRingCode(method)) step[step.length - 1] = method;
-      continue;
+      return;
     }
-    if (step && isChoice(before)) {
+    if (step && choices[k]) {
       if (!step.some((each) => sameMethod(each, method))) step.push(method);
     } else {
       steps.push([method]);
     }
-  }
+  });
+  // A method GearScape does not know counts only beside one it knows.
+  steps = steps.filter((step) => !step.every(isUnknown));
+  if (part.optional === true) steps = [];
 
   const named = items.filter(({ ref, method }) => method !== null && ref.kind === 'link' && ref.again !== true)
     .map(({ ref }) => ({ phrase: phraseOf(ref.target), target: ref.target }))
@@ -170,6 +230,13 @@ function stepsOfWay(way, tindex, known) {
 //   numbered again in that order. A method linked in an earlier way of the section and named
 //   again without a link (by its link target, as whole words) is a method of the part that
 //   names it (as built).
+// Whether a way of the section is none (review of 2026-10-15, findings 2 and 10): words that
+// open a list and name no method ("Alternate forms of transport include:"), or a bullet the
+// table names as no way of its page (Zulrah's restoring between kills). Their words are notes.
+const LIST_OPENING = /:\s*$/;
+const isNoWay = ({ way, steps }, tindex, page) => (steps.length === 0 && LIST_OPENING.test(String(way.text ?? '')))
+  || tindex?.isNotWay?.(page, way.text) === true;
+
 export function resolveRoute(parsed, tindex, source = null) {
   const known = new Map();
   const read = (way) => ({ way, steps: stepsOfWay(way, tindex, known) });
@@ -177,7 +244,9 @@ export function resolveRoute(parsed, tindex, source = null) {
   const bullets = listOf(parsed?.ways).filter(isObject).map(read);
   const first = lead.findIndex(({ steps }) => steps.length > 0);
   const intro = (first < 0 ? lead : lead.slice(0, first)).map(({ way }) => way.text).filter(isText);
-  const ways = [...(first < 0 ? [] : lead.slice(first)), ...bullets].map(({ way, steps }, index) => ({
+  const candidates = [...(first < 0 ? [] : lead.slice(first)), ...bullets];
+  const noWays = candidates.filter((each) => isNoWay(each, tindex, source?.page));
+  const ways = candidates.filter((each) => !noWays.includes(each)).map(({ way, steps }, index) => ({
     index,
     heading: isText(way.heading) ? way.heading : null,
     text: typeof way.text === 'string' ? way.text : '',
@@ -187,7 +256,7 @@ export function resolveRoute(parsed, tindex, source = null) {
   return {
     source: isObject(source) ? { page: source.page ?? null, section: source.section ?? null, checkedAt: source.checkedAt ?? null } : null,
     intro: intro.length > 0 ? intro.join(' ') : null,
-    notes: listOf(parsed?.notes).filter(isText),
+    notes: [...listOf(parsed?.notes), ...noWays.map(({ way }) => way.text)].filter(isText),
     ways,
   };
 }
@@ -267,9 +336,11 @@ function methodView(method, ctx, key) {
 
 // A step's answer, over its methods that are no connector: met when one is, unmet when all are,
 // else unknown when one is, else not checked; null for a step of connectors only, which asks
-// nothing.
+// nothing. Inside a choice a connector that is not checked counts as not checked (review of
+// 2026-10-15, finding 3): it may be the way, so the step is not known to be closed.
 function stepStatus(methods) {
-  const real = methods.filter((method) => !method.connector);
+  const choice = methods.length > 1;
+  const real = methods.filter((method) => !method.connector || (choice && method.check !== 'ok'));
   if (real.length === 0) return null;
   if (real.some((method) => method.status === 'met')) return 'met';
   if (real.every((method) => method.status === 'unmet')) return 'unmet';

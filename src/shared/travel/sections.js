@@ -219,8 +219,13 @@ function refOf(piece) {
   return { kind: 'link', target: piece.target, label: plainText(piece.label) || piece.target };
 }
 
+// A sub-bullet that says its method makes the way better, not that it is a way: Callisto's
+// "Having a royal seed pod makes this strategy more effective …" (review of 2026-10-15, finding 3).
+const OPTIONAL = /\bmore effective\b|\boptional(?:ly)?\b|\bnot (?:required|necessary|needed)\b/;
+
 // A part of a way: its links and codes in order, the plain words between each two (lower case),
-// and its own plain words (lower case).
+// its own plain words (lower case), and (as built) whether it is a sub-bullet that only makes the
+// way better (`optional`), whose methods are no steps of the way.
 function partOf(kind, source) {
   const refs = [];
   const joins = [];
@@ -235,7 +240,8 @@ function partOf(kind, source) {
     refs.push(ref);
     between = [];
   }
-  return { kind, refs, joins, words: lower(wayText(source, Infinity)) };
+  const words = lower(wayText(source, Infinity));
+  return { kind, refs, joins, words, ...(kind === 'alt' && OPTIONAL.test(words) ? { optional: true } : {}) };
 }
 
 // --- The opening condition (D4) --------------------------------------------------------------
