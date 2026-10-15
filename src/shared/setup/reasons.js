@@ -377,6 +377,9 @@ const CATALOGUE = {
     },
   )],
   ROUTE_NONE_OPEN: ['ACCOUNT', 'warn', '', '', 'No way the wiki lists is known to be open to your account.'],
+  // In place of ROUTE_NONE_OPEN where every way of the route is not checked: the gap is
+  // GearScape's own (a method it has not checked against the wiki), not the account's.
+  ROUTE_NONE_CHECKED: ['RULE', 'info', '', '', 'GearScape has not yet checked what the ways the wiki lists here need, so it suggests none.'],
   // The label of the fold that holds the ways the account cannot use yet.
   ROUTE_LOCKED: ['ACCOUNT', 'info', 'n', '', (params) => (params.n === 1 ? '1 more way needs an unlock.' : '{n} more ways need unlocks.')],
   ROUTE_NOT_CHECKED: ['RULE', 'info', '', '', 'GearScape does not know what this way uses, so it is not checked.'],
@@ -392,6 +395,8 @@ const CATALOGUE = {
   ROUTE_NO_SECTION: ['WIKI', 'info', 'page', '', 'The wiki page {page} has no section about getting there.'],
   ROUTE_PAGE_NOT_HELD: ['RULE', 'info', 'page', '', 'GearScape does not hold the text of the wiki page {page}.'],
   ROUTE_NO_PAGE: ['RULE', 'info', 'place', '', 'GearScape reads no wiki page about getting to {place}.'],
+  // A section about getting there of which GearScape reads no way (a table, say).
+  ROUTE_NOT_READ: ['RULE', 'info', 'page', '', 'GearScape cannot read the ways on the wiki page {page}.'],
   // methods: the first open method of each step that is no connector, joined with ", then ".
   ROUTE_HINT: ['ACCOUNT', 'info', 'methods place', '', 'Suggested way to {place}: {methods}.'],
   PLACE_ASSIGNED: ['ACCOUNT', 'info', 'area', 'master', (params) => (has(params.master)
@@ -406,6 +411,13 @@ const CATALOGUE = {
   // An access-like line of a place's notes that GearScape does not read, as the wiki writes it.
   PLACE_NOTE: ['WIKI', 'info', 'text', '', '{text}'],
   PLACE_TASK_WIDE: ['WIKI', 'info', 'monster', '', 'The wiki lists these places for the whole task, not for {monster} alone.'],
+  // A task without a location table: its places come from its monsters' pages, and the picked
+  // monster's own page names none.
+  PLACE_FROM_OTHER_MONSTERS: ['WIKI', 'info', 'monster', '', "The wiki names no place for {monster}. These are the places of the task's other monsters."],
+  // The label of the fold that holds a Wilderness task's places that do not name the Wilderness.
+  PLACE_OUTSIDE_WILDERNESS: ['ACCOUNT', 'info', 'n', '', (params) => (params.n === 1
+    ? '1 more place the wiki lists for this task does not name the Wilderness. Only kills in the Wilderness count for this task.'
+    : '{n} more places the wiki lists for this task do not name the Wilderness. Only kills in the Wilderness count for this task.')],
   PLACE_NONE: ['WIKI', 'info', 'subject', '', 'The wiki pages GearScape reads name no place for {subject}.'],
 };
 

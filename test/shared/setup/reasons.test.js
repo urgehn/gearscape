@@ -121,6 +121,7 @@ const CATALOGUE = [
   // 9.9 Getting there
   'ROUTE_SUGGESTED RULE info',
   'ROUTE_NONE_OPEN ACCOUNT warn',
+  'ROUTE_NONE_CHECKED RULE info',
   'ROUTE_LOCKED ACCOUNT info',
   'ROUTE_NOT_CHECKED RULE info',
   'ROUTE_NOT_VALIDATED RULE info',
@@ -133,12 +134,15 @@ const CATALOGUE = [
   'ROUTE_NO_SECTION WIKI info',
   'ROUTE_PAGE_NOT_HELD RULE info',
   'ROUTE_NO_PAGE RULE info',
+  'ROUTE_NOT_READ RULE info',
   'ROUTE_HINT ACCOUNT info',
   'PLACE_ASSIGNED ACCOUNT info',
   'PLACE_ELSEWHERE ACCOUNT info',
   'PLACE_LOCKED ACCOUNT info',
   'PLACE_NOTE WIKI info',
   'PLACE_TASK_WIDE WIKI info',
+  'PLACE_FROM_OTHER_MONSTERS WIKI info',
+  'PLACE_OUTSIDE_WILDERNESS ACCOUNT info',
   'PLACE_NONE WIKI info',
 ].map((line) => line.split(' '));
 
@@ -734,6 +738,7 @@ const SENTENCES = [
     "The first way on the wiki's list that your account can use. The 2 ways listed before it are not known to be open to your account.",
   ],
   ['ROUTE_NONE_OPEN', {}, 'No way the wiki lists is known to be open to your account.'],
+  ['ROUTE_NONE_CHECKED', {}, 'GearScape has not yet checked what the ways the wiki lists here need, so it suggests none.'],
   ['ROUTE_LOCKED', { n: 1 }, '1 more way needs an unlock.'],
   ['ROUTE_LOCKED', { n: 2 }, '2 more ways need unlocks.'],
   ['ROUTE_NOT_CHECKED', {}, 'GearScape does not know what this way uses, so it is not checked.'],
@@ -755,6 +760,7 @@ const SENTENCES = [
   ['ROUTE_NO_SECTION', { page: 'Test Cave' }, 'The wiki page Test Cave has no section about getting there.'],
   ['ROUTE_PAGE_NOT_HELD', { page: 'Vorkath/Strategies' }, 'GearScape does not hold the text of the wiki page Vorkath/Strategies.'],
   ['ROUTE_NO_PAGE', { place: 'Wilderness (Level 31-35)' }, 'GearScape reads no wiki page about getting to Wilderness (Level 31-35).'],
+  ['ROUTE_NOT_READ', { page: 'Wilderness' }, 'GearScape cannot read the ways on the wiki page Wilderness.'],
   // The catalogue joins the methods of ROUTE_HINT itself, step after step.
   [
     'ROUTE_HINT',
@@ -778,6 +784,9 @@ const SENTENCES = [
   ['PLACE_LOCKED', { n: 3 }, '3 more places need unlocks.'],
   ['PLACE_NOTE', { text: 'Requires level 70 Agility for a shortcut or a dusty key' }, 'Requires level 70 Agility for a shortcut or a dusty key'],
   ['PLACE_TASK_WIDE', { monster: 'Cockathrice' }, 'The wiki lists these places for the whole task, not for Cockathrice alone.'],
+  ['PLACE_FROM_OTHER_MONSTERS', { monster: 'Cockathrice' }, "The wiki names no place for Cockathrice. These are the places of the task's other monsters."],
+  ['PLACE_OUTSIDE_WILDERNESS', { n: 1 }, '1 more place the wiki lists for this task does not name the Wilderness. Only kills in the Wilderness count for this task.'],
+  ['PLACE_OUTSIDE_WILDERNESS', { n: 3 }, '3 more places the wiki lists for this task do not name the Wilderness. Only kills in the Wilderness count for this task.'],
   ['PLACE_NONE', { subject: 'Tombs of Amascut' }, 'The wiki pages GearScape reads name no place for Tombs of Amascut.'],
 ];
 
@@ -788,8 +797,8 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    expect(codes).toHaveLength(117);
-    expect(new Set(codes).size).toBe(117);
+    expect(codes).toHaveLength(121);
+    expect(new Set(codes).size).toBe(121);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 
@@ -1343,7 +1352,7 @@ describe('reasons: Getting there', () => {
     expect(sentenceOf('ROUTE_WIKI', { text: HOSTILE })).toBe(HOSTILE);
     expect(sentenceOf('PLACE_NOTE', { text: '{{Fairycode|BKR}} <b>' })).toBe('{{Fairycode|BKR}} <b>');
     // Each refuses a missing required parameter, and a master is the one optional one.
-    for (const code of ['ROUTE_NOT_VALIDATED', 'ROUTE_NO_DESTINATION', 'ROUTE_MARKED', 'ROUTE_WIKI', 'ROUTE_NO_SECTION', 'ROUTE_PAGE_NOT_HELD', 'ROUTE_NO_PAGE', 'PLACE_NOTE', 'PLACE_TASK_WIDE', 'PLACE_NONE']) {
+    for (const code of ['ROUTE_NOT_VALIDATED', 'ROUTE_NO_DESTINATION', 'ROUTE_MARKED', 'ROUTE_WIKI', 'ROUTE_NO_SECTION', 'ROUTE_PAGE_NOT_HELD', 'ROUTE_NO_PAGE', 'ROUTE_NOT_READ', 'PLACE_NOTE', 'PLACE_TASK_WIDE', 'PLACE_FROM_OTHER_MONSTERS', 'PLACE_OUTSIDE_WILDERNESS', 'PLACE_NONE']) {
       expect(() => reason(code, {}), code).toThrow(TypeError);
     }
     expect(() => reason('ROUTE_HINT', { place: 'Callisto' })).toThrow(TypeError);

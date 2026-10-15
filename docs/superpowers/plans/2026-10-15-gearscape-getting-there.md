@@ -357,6 +357,7 @@ New codes of `CATALOGUE` (amendment new §9.9 "Getting there"). Parameters in `{
 | --- | --- | --- | --- | --- |
 | `ROUTE_SUGGESTED` | before | RULE | info | `before` 0: "The wiki lists this way first, and your account can use it." 1: "The first way on the wiki's list that your account can use. The way listed before it is not known to be open to your account." 2 or more: "The first way on the wiki's list that your account can use. The {before} ways listed before it are not known to be open to your account." |
 | `ROUTE_NONE_OPEN` | — | ACCOUNT | warn | "No way the wiki lists is known to be open to your account." |
+| `ROUTE_NONE_CHECKED` | — | RULE | info | "GearScape has not yet checked what the ways the wiki lists here need, so it suggests none." In place of `ROUTE_NONE_OPEN` where every way of the route is not checked: the gap is GearScape's own, not the account's (review of 2026-10-15, finding 1). |
 | `ROUTE_LOCKED` | n | ACCOUNT | info | 1: "1 more way needs an unlock." 2 or more: "{n} more ways need unlocks." The label of the fold `routeLocked`. |
 | `ROUTE_NOT_CHECKED` | — | RULE | info | "GearScape does not know what this way uses, so it is not checked." |
 | `ROUTE_NOT_VALIDATED` | method | RULE | info | "GearScape has not checked what {method} needs against the wiki." |
@@ -369,12 +370,15 @@ New codes of `CATALOGUE` (amendment new §9.9 "Getting there"). Parameters in `{
 | `ROUTE_NO_SECTION` | page | WIKI | info | "The wiki page {page} has no section about getting there." |
 | `ROUTE_PAGE_NOT_HELD` | page | RULE | info | "GearScape does not hold the text of the wiki page {page}." |
 | `ROUTE_NO_PAGE` | place | RULE | info | "GearScape reads no wiki page about getting to {place}." |
+| `ROUTE_NOT_READ` | page | RULE | info | "GearScape cannot read the ways on the wiki page {page}." In place of `ROUTE_NONE_OPEN` where a section about getting there holds no way GearScape reads (the Wilderness page's is a table); the source line stands under it (finding 9). |
 | `ROUTE_HINT` | methods (list), place | ACCOUNT | info | "Suggested way to {place}: {methods}." The catalogue joins `methods` (the first open method of each step that is no connector) with ", then ". |
 | `PLACE_ASSIGNED` | area, master? | ACCOUNT | info | "{master} assigned this task to {area}. Kills elsewhere do not count." Without a master: "This task was assigned to {area}. Kills elsewhere do not count." |
 | `PLACE_ELSEWHERE` | n, area | ACCOUNT | info | 1: "1 more place the wiki lists for this task. Only kills in {area} count." 2 or more: "{n} more places the wiki lists for this task. Only kills in {area} count." The label of the fold `placesElsewhere`. |
 | `PLACE_LOCKED` | n | ACCOUNT | info | 1: "1 more place needs an unlock." 2 or more: "{n} more places need unlocks." The label of the fold `placesLocked`. |
 | `PLACE_NOTE` | text | WIKI | info | "{text}" — an access-like line of a place's notes that GearScape does not read, as the wiki writes it (D15). |
 | `PLACE_TASK_WIDE` | monster | WIKI | info | "The wiki lists these places for the whole task, not for {monster} alone." |
+| `PLACE_FROM_OTHER_MONSTERS` | monster | WIKI | info | "The wiki names no place for {monster}. These are the places of the task's other monsters." In place of `PLACE_TASK_WIDE` for a task without a location table, whose places come from its monsters' pages, where the picked monster's own page names none (finding 8). |
+| `PLACE_OUTSIDE_WILDERNESS` | n | ACCOUNT | info | 1: "1 more place the wiki lists for this task does not name the Wilderness. Only kills in the Wilderness count for this task." 2 or more: "{n} more places the wiki lists for this task do not name the Wilderness. Only kills in the Wilderness count for this task." The label of the fold `placesElsewhere` on a task from Krystilia (finding 5). |
 | `PLACE_NONE` | subject | WIKI | info | "The wiki pages GearScape reads name no place for {subject}." |
 
 Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `reqReason`), `KIT_ITEM` with `found: true` ("{item}: found in your synced bank."), `VARIANT_UNCHARGED`.
