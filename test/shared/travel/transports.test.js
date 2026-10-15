@@ -136,6 +136,21 @@ describe('resolveRef', () => {
     expect(resolve(tindex, link('Barrows Teleport'))).toMatchObject({ id: 'spell:barrows teleport', kind: 'spell', runes: true, check: 'notValidated' });
   });
 
+  it('resolveRef: a link that names one row only in another case of a later letter names it, and is not checked', () => {
+    // Slayer Tower writes "[[Kharyrll teleport]]"; the row lists "Kharyrll Teleport". The wiki may
+    // redirect one to the other, or not: the method is named, and never checked on the spelling.
+    const games = { ...transports, methods: transports.methods.map((method) => (method.id === 'item:games necklace' ? { ...method, validated: true } : method)) };
+    const tindex = buildTransportIndex(games, { index: smallIndex() });
+    expect(resolve(tindex, link('Games Necklace'))).toMatchObject({ id: 'item:games necklace', check: 'notValidated' });
+    expect(resolve(tindex, link('Kharyrll teleport'))).toMatchObject({ id: 'spell:kharyrll teleport', check: 'notValidated' });
+    // A spelling the table lists itself is checked as the row says.
+    expect(resolve(tindex, link('games necklace'))).toMatchObject({ id: 'item:games necklace', check: 'ok' });
+    // Where two rows differ only in case (the spell and its tablet), the spelling decides, and only it.
+    expect(resolve(tindex, link('Annakarl Teleport'))?.id).toBe('spell:annakarl teleport');
+    expect(resolve(tindex, link('Annakarl teleport'))?.id).toBe('item:annakarl teleport (tablet)');
+    expect(resolve(tindex, link('ANNAKARL TELEPORT'))).toBeNull();
+  });
+
   it('resolveRef: a fairy ring code, not validated while the page Fairy rings is not read', () => {
     const tindex = smallTransportIndex();
     expect(resolve(tindex, code('BKR'))).toMatchObject({ id: 'system:fairy ring', name: 'Fairy ring', kind: 'system', code: 'BKR', dest: null, check: 'notValidated' });

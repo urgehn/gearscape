@@ -446,7 +446,9 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //   fairyCodes: Map<code, { req: Req|null, validated: boolean }>, fairyCodesRead: boolean, problems: [string],
 //   tabletOf(target) → ResolvedMethod|null }
 //   index: the wiki item index; fairyCodesRead: table.fairyCodesFrom is set. key: linkKey(target) (as built, exported):
-//   '_' as a space, the '#' part dropped, the first letter in lower case. tabletOf (as built): the item method D7 makes of
+//   '_' as a space, the '#' part dropped, the first letter in lower case. caseOf(target) (review of 2026-10-15): the one row a link
+//   names only in another case of a later letter ("Kharyrll teleport" for "Kharyrll Teleport"); resolveRef reads it as that
+//   row with check 'notValidated', and none where two rows differ only in case (a spell and its tablet). tabletOf (as built): the item method D7 makes of
 //   a '<…> (tablet)' link without a row, null for the house tablet and a page the item index does not know.
 // ResolvedMethod: Method with every item leaf as { t: 'item', anyOf: [itemId], names }, uncharged as [itemId], the
 //   quoted words of its unlock leaves dropped, its destinations as { name, words, req, validated } (as built: without

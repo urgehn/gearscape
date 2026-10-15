@@ -79,6 +79,9 @@ export function buildTransportIndex(table, { index }) {
   const problems = [];
   const methods = new Map();
   const byLink = new Map();
+  // Every link of the table in lower case, with the rows that list it in some case: a link the
+  // wiki writes in another case than the table (review of 2026-10-15, finding 11).
+  const byFolded = new Map();
 
   for (const row of listOf(table?.methods).filter(isObject)) {
     if (!isText(row.id) || methods.has(row.id)) continue;
@@ -122,6 +125,11 @@ export function buildTransportIndex(table, { index }) {
     for (const target of listOf(row.links)) {
       const key = linkKey(target);
       if (key !== null && !byLink.has(key)) byLink.set(key, row.id);
+      if (key !== null) {
+        const folded = key.toLowerCase();
+        if (!byFolded.has(folded)) byFolded.set(folded, new Set());
+        byFolded.get(folded).add(row.id);
+      }
     }
   }
 
@@ -161,7 +169,15 @@ export function buildTransportIndex(table, { index }) {
     return tablets.get(title);
   }
 
-  return { methods, byLink, fairyCodes, fairyCodesRead: isObject(table?.fairyCodesFrom), problems, tabletOf };
+  // The one row a link names only in another case of a letter after the first, or null (none, or
+  // two rows that differ only in case, as a spell and its tablet do: there the spelling decides).
+  function caseOf(target) {
+    const key = linkKey(target);
+    const ids = key === null ? null : byFolded.get(key.toLowerCase());
+    return ids?.size === 1 ? methods.get([...ids][0]) ?? null : null;
+  }
+
+  return { methods, byLink, fairyCodes, fairyCodesRead: isObject(table?.fairyCodesFrom), problems, tabletOf, caseOf };
 }
 
 // The first destination of a method that the part names: by a word of the part (as a whole
@@ -231,7 +247,12 @@ export function resolveRef(tindex, ref, { words = '', links = [] } = {}) {
 
   const id = tindex.byLink.get(linkKey(ref.target));
   const method = id === undefined ? tindex.tabletOf?.(ref.target) ?? null : tindex.methods.get(id);
-  if (!method) return null;
+  if (!method) {
+    // A link that names one row only in another case of a later letter: the row is meant, very
+    // likely through a redirect of the wiki, but that is not checked, so neither is the method.
+    const near = tindex.caseOf?.(ref.target) ?? null;
+    return near === null ? null : methodRef(near, { req: near.req, check: 'notValidated' });
+  }
   if (!Array.isArray(method.destinations) || method.destinations.length === 0) {
     return methodRef(method, { req: method.req, check: method.validated ? 'ok' : 'notValidated' });
   }

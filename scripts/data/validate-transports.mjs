@@ -17,7 +17,8 @@
 //     page, every leaf of a requirement named in one, validated: true refused with a problem, and a
 //     row whose quotes back it all named where it says false.
 // Printed without failing: how many ways name a method (all, and by source); the transport-like
-// links no row resolves, most often first; the links the rule of tablets takes (D7); the parts of a
+// links no row resolves, most often first; the links that name a row only in another case of a
+// later letter (read as that row, not checked); the links the rule of tablets takes (D7); the parts of a
 // row with destinations that name none; the connectors; and the rows, destinations and codes by
 // kind and by validated. Nothing is fetched and nothing is written.
 
@@ -26,7 +27,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateTransports } from '../../src/shared/data/validate.js';
 import { parseWays, transportSection } from '../../src/shared/travel/sections.js';
-import { buildTransportIndex, resolveRef } from '../../src/shared/travel/transports.js';
+import { buildTransportIndex, linkKey, resolveRef } from '../../src/shared/travel/transports.js';
 import { savedData } from './validate-curated.mjs';
 import { loadSaved, savedRoot } from './saved.mjs';
 
@@ -77,6 +78,7 @@ export function checkTransports({ table, index, sections, pages, questNames, spe
   const namedDestinations = new Set();
   const unresolved = new Map();
   const tablets = new Map();
+  const nearMisses = new Map();
   const noDestination = [];
   const ways = { all: 0, naming: { all: 0, strategy: 0, task: 0, place: 0 }, bySource: { strategy: 0, task: 0, place: 0 } };
   for (const { source, title, parsed } of sections) {
@@ -95,6 +97,11 @@ export function checkTransports({ table, index, sections, pages, questNames, spe
           }
           names = true;
           namedRows.add(method.id);
+          // A link that names its row only in another case of a later letter (finding 11 of the review).
+          if (ref.kind === 'link' && rowIds.has(method.id) && !tindex.byLink.has(linkKey(ref.target))) {
+            const target = titleOf(ref.target);
+            nearMisses.set(`${target} → ${method.id}`, (nearMisses.get(`${target} → ${method.id}`) ?? 0) + 1);
+          }
           if (method.dest !== null) namedDestinations.add(`${method.id}\u0000${method.dest}`);
           if (!rowIds.has(method.id)) tablets.set(method.name, (tablets.get(method.name) ?? 0) + 1);
           if (method.check === 'noDestination') noDestination.push(`${title}, way ${way.index}: ${method.name}`);
@@ -150,6 +157,7 @@ export function checkTransports({ table, index, sections, pages, questNames, spe
     ways,
     unresolved: [...unresolved].map(([target, n]) => ({ target, count: n })).sort((a, b) => b.count - a.count || (a.target < b.target ? -1 : 1)),
     tablets: [...tablets].map(([name, n]) => ({ name, count: n })).sort((a, b) => (a.name < b.name ? -1 : 1)),
+    nearMisses: [...nearMisses].map(([name, n]) => ({ name, count: n })).sort((a, b) => (a.name < b.name ? -1 : 1)),
     noDestination,
     connectors: [...tindex.methods.values()].filter((method) => method.connector).map((method) => method.id),
     byKind,
@@ -178,6 +186,8 @@ export function reportLines(report) {
     ...report.noDestination.map((line) => `  ${line}`),
     `transport-like links no row resolves: ${report.unresolved.length}`,
     ...report.unresolved.map((entry) => `  ${entry.target}: ${entry.count}`),
+    `links that name a row only in another case (not checked): ${listOf(report.nearMisses).length}`,
+    ...listOf(report.nearMisses).map((entry) => `  ${entry.name}: ${entry.count}`),
   ];
   return lines;
 }
