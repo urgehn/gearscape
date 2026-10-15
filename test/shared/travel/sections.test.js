@@ -333,6 +333,59 @@ describe('parseWays', () => {
     expect(condition('* A [[Charter ship]], requiring 3,200 coins.')).toBeNull();
   });
 
+  it('reads what a way\'s words require, and says which "requir…" it does not read (review finding 3)', () => {
+    const quests = questNames();
+    const requires = (line, options = { quests }) => read([line], options).ways[0].requires;
+    // Scabarites' AKP: "It requires 62 Agility to cross the river shortcut." A level, for something.
+    expect(requires('* Fairy ring code {{Fairycode|AKP}} is south of Sophanem. It requires 62 [[Agility]] to cross the river shortcut.')).toEqual([
+      { leaves: [{ req: skill('agility', 62), bare: false }], choice: false },
+    ]);
+    // Jatizso's DKS, in brackets; Barrows' "which requires 83 Magic, or …" in a sentence of a choice.
+    expect(requires('* Fairy ring {{Fairycode|DKS}}, run west over the fence (requires 57 [[Agility]]), and then take the boat.')).toEqual([
+      { leaves: [{ req: skill('agility', 57), bare: false }], choice: false },
+    ]);
+    expect(requires('* Casting [[Barrows Teleport]], which requires 83 [[Magic]], or using a [[Barrows teleport (tablet)|tablet]].')).toEqual([
+      { leaves: [{ req: skill('magic', 83), bare: false }], choice: true },
+    ]);
+    // Leaves joined by "and": a level, a quest by its link or by its name, a tier of a diary.
+    expect(requires('* [[Ardougne Teleport]] - requires level 51 [[Magic]] and completion of the [[Plague City]] quest.')[0].leaves.map((leaf) => leaf.req)).toEqual([skill('magic', 51), quest('Plague City')]);
+    expect(requires('* Use the [[Enchanted lyre]] (requires completion of the [[Hard Fremennik Diary]]).')[0].leaves.map((leaf) => leaf.req)).toEqual([diary('Fremennik', 'hard')]);
+    // Words that are no list of requirements are not read: "a spade", "… and installing two long
+    // ropes", a passive "are required", the noun "requirement".
+    for (const line of [
+      '* A [[spade]] is needed; the cave requires a spade to access.',
+      '* Run east via a shortcut that requires 63 [[Agility]] and installing two long ropes.',
+      '* 48 [[Agility]] and a [[ninja monkey greegree]] are required to exit the course.',
+      '* The minimum requirement is a fast teleport.',
+    ]) {
+      expect(requires(line).at(-1).leaves, line).toBeNull();
+    }
+    // Without the saved quests, a link alone may be no quest: it is bare.
+    expect(requires('* [[Trollheim Teleport]] (requires 61 [[Magic]] and [[Eadgar\'s Ruse]]).', {})[0].leaves).toEqual([
+      { req: skill('magic', 61), bare: false }, { req: quest("Eadgar's Ruse"), bare: true },
+    ]);
+  });
+
+  it("reads what the opening words say entering the place takes: the God Wars Dungeon's \"Accessing it requires …\" (review finding 3)", () => {
+    const gwd = waysOf('God Wars Dungeon');
+    expect(gwd.access).toEqual({
+      req: {
+        t: 'all',
+        of: [
+          { t: 'any', of: [{ t: 'quest', quest: 'Troll Stronghold', state: 'partial' }, { t: 'ca', tier: 'Easy' }] },
+          { t: 'any', of: [skill('strength', 60), skill('agility', 60)] },
+        ],
+      },
+      text: expect.stringMatching(/^Accessing it requires partial completion of Troll Stronghold \(defeating Dad\) or full completion of the Easy Combat Achievements/),
+    });
+    // The same without the saved quests: the quest is read by its link after "completion of".
+    expect(waysOf('God Wars Dungeon', {}).access.req).toEqual(gwd.access.req);
+    // Words it cannot read all of are 'unread', with the sentence; a section without them has none.
+    expect(read(['Accessing the cave requires a [[spade]] and a lit [[candle]].', '* Use a [[Games necklace]].']).access)
+      .toEqual({ req: 'unread', text: 'Accessing the cave requires a spade and a lit candle.' });
+    expect(waysOf('Barrows/Strategies').access).toBeNull();
+  });
+
   it('a link to a file or a category is no ref', () => {
     const [way] = read(['* [[File:Necklace.png|link=Games necklace]] Use [[Category:Teleports|teleports]], [[:Category:Jewellery|jewellery]] or a [[Games necklace]] ([[Image:Map.png]])']).ways;
 

@@ -229,8 +229,9 @@ describe('accessOf', () => {
   it('partial completion is the state partial', () => {
     const god = byLabel(rowsOf('Slayer task/Pyrefiends'), 'God Wars Dungeon');
 
-    expect(god.access).toEqual(quest('Troll Stronghold', 'partial'));
-    expect(god.notes).toEqual(['Requires either 60 Strength or 60 Agility.', 'A rope is required on the first visit.']);
+    // Since the review after Q1 (finding 3) its choice of levels is read beside the quest.
+    expect(god.access).toEqual({ t: 'all', of: [quest('Troll Stronghold', 'partial'), { t: 'any', of: [skill('strength', 60), skill('agility', 60)] }] });
+    expect(god.notes).toEqual(['A rope is required on the first visit.']);
     expect(accessOf('Only accessible after partial completion of [[Fairytale II - Cure a Queen]].').req).toEqual(quest('Fairytale II - Cure a Queen', 'partial'));
   });
 
@@ -247,11 +248,22 @@ describe('accessOf', () => {
     const upper = 'Requires level 70 [[Agility]] for a shortcut or a [[dusty key]]';
 
     expect(accessOf(upper)).toEqual({ req: null, notes: ['Requires level 70 Agility for a shortcut or a dusty key'] });
-    expect(accessOf('Requires either 60 [[Strength]] or 60 [[Agility]].')).toEqual({ req: null, notes: ['Requires either 60 Strength or 60 Agility.'] });
+    // A choice of other things than levels is a note.
+    expect(accessOf('Requires either 60 [[Strength]] or a [[rope]].')).toEqual({ req: null, notes: ['Requires either 60 Strength or a rope.'] });
     // "Either" as a word only: "neither" is no choice, but this line is not of a form either.
     expect(accessOf('Requires completion of [[Regicide]] or [[Roving Elves]].').req).toBeNull();
     // A read line beside a line with a choice: the one is asked for, the other is a note.
     expect(accessOf(`Requires completion of [[Regicide]].<br/>${upper}`)).toEqual({ req: quest('Regicide'), notes: ['Requires level 70 Agility for a shortcut or a dusty key'] });
+  });
+
+  it('"Requires either 60 Strength or 60 Agility" is a choice of the two levels (review finding 3)', () => {
+    // As Slayer task/Pyrefiends and Slayer task/Vampyres write it, linked or not, with what it is for.
+    const either = { t: 'any', of: [skill('strength', 60), skill('agility', 60)] };
+    for (const line of ['Requires either 60 [[Strength]] or 60 [[Agility]].', '* Requires either 60 Strength or 60 Agility to enter.', '*Requires either 60 [[strength]] or 60 [[agility]] to access.', 'Requires either {{SCP|Strength|60}} or {{SCP|Agility|60}}']) {
+      expect(accessOf(line, { quests: questNames() }), line).toEqual({ req: either, notes: [] });
+    }
+    // On the Pyrefiends' page: the God Wars Dungeon row asks for one of the two, and Troll Stronghold.
+    expect(byLabel(rowsOf('Slayer task/Pyrefiends'), 'God Wars Dungeon').access).toEqual({ t: 'all', of: [quest('Troll Stronghold', 'partial'), either] });
   });
 
   it('"Must have started [[Desert Treasure I]]" is a note, not a requirement', () => {

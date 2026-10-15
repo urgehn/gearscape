@@ -366,14 +366,18 @@ const CATALOGUE = {
 
   // 9.9 Getting there (where a boss or a Slayer task is, and the ways there)
   // before: how many ways the wiki lists before the suggested one, which are not known to be open.
-  ROUTE_SUGGESTED: ['RULE', 'info', 'before', '', refusing(
+  // unread (review of 2026-10-15 after Q1, finding 3): the way's own words, drawn below it, hold a
+  // requirement GearScape does not read, so the account can use it only as far as GearScape checks it.
+  ROUTE_SUGGESTED: ['RULE', 'info', 'before', 'unread', refusing(
     (params) => (Number.isInteger(params.before) && params.before >= 0 ? null : 'before'),
     (params) => {
-      if (params.before === 0) return 'The wiki lists this way first, and your account can use it.';
+      const checked = params.unread === true ? ' as far as GearScape checks it' : '';
+      const words = params.unread === true ? " The wiki's words below name a requirement GearScape does not check." : '';
+      if (params.before === 0) return `The wiki lists this way first, and your account can use it${checked}.${words}`;
       const before = params.before === 1
         ? 'The way listed before it is not known to be open to your account.'
         : 'The {before} ways listed before it are not known to be open to your account.';
-      return `The first way on the wiki's list that your account can use. ${before}`;
+      return `The first way on the wiki's list that your account can use${checked}. ${before}${words}`;
     },
   )],
   ROUTE_NONE_OPEN: ['ACCOUNT', 'warn', '', '', 'No way the wiki lists is known to be open to your account.'],

@@ -374,7 +374,7 @@ New codes of `CATALOGUE` (amendment new §9.9 "Getting there"). Parameters in `{
 
 | Code | Params | Provenance | Severity | Sentence |
 | --- | --- | --- | --- | --- |
-| `ROUTE_SUGGESTED` | before | RULE | info | `before` 0: "The wiki lists this way first, and your account can use it." 1: "The first way on the wiki's list that your account can use. The way listed before it is not known to be open to your account." 2 or more: "The first way on the wiki's list that your account can use. The {before} ways listed before it are not known to be open to your account." |
+| `ROUTE_SUGGESTED` | before, unread? | RULE | info | `before` 0: "The wiki lists this way first, and your account can use it." 1: "The first way on the wiki's list that your account can use. The way listed before it is not known to be open to your account." 2 or more: "The first way on the wiki's list that your account can use. The {before} ways listed before it are not known to be open to your account." With `unread` (section 13, finding 3: the way's words hold a requirement GearScape does not read), "your account can use it" reads "your account can use it as far as GearScape checks it", and the sentence ends "The wiki's words below name a requirement GearScape does not check." |
 | `ROUTE_NONE_OPEN` | — | ACCOUNT | warn | "No way the wiki lists is known to be open to your account." |
 | `ROUTE_NONE_CHECKED` | — | RULE | info | "GearScape has not yet checked what the ways the wiki lists here need, so it suggests none." In place of `ROUTE_NONE_OPEN` where every way of the route is not checked: the gap is GearScape's own, not the account's (review of 2026-10-15, finding 1). |
 | `ROUTE_LOCKED` | n | ACCOUNT | info | 1: "1 more way needs an unlock." 2 or more: "{n} more ways need unlocks." The label of the fold `routeLocked`. |
@@ -411,7 +411,7 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //   The first heading of level 2 or 3 whose plain text is one of TRAVEL_HEADINGS (without case) or begins with
 //   'Getting to ' or 'Travel to ' (as built: Scabarites' level-3 "Travel to Sophanem" begins with neither of the
 //   first); body runs to the next heading of the same or a higher level. On stripInert(wikitext).
-// parseWays(body, { quests }) → { lead: [ParsedWay], ways: [ParsedWay], notes: [string] }
+// parseWays(body, { quests }) → { lead: [ParsedWay], ways: [ParsedWay], notes: [string], access }
 //   lead: the paragraphs before the first bullet, and every paragraph of a section without bullets, each read as a way;
 //   ways: the bullets with their sub-bullets and steps; notes: the wayText of each paragraph after the last bullet (D2),
 //   and (as built) of a paragraph that stands between two lists (Krystilia, Aviansie): it speaks of the ways, and is
@@ -419,12 +419,19 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //   resolveRoute (5.5) makes the intro and the final list of lead and ways. quests: the saved quest names, for a
 //   condition that names a quest without a link (D4); without them only links are read.
 //   Nothing is cut here: the steps of D3 are made by resolveRoute from the resolved methods.
+//   access (section 13, finding 3): { req: Req|'unread', text } | null, the first sentence of the opening paragraphs that
+//   says what entering the place takes ("Accessing it requires …", "Access to / Entry to / Entering … requires …"), read
+//   by requirementOf; 'unread' where any of it is not read; text its words.
 // ParsedWay { index: int,               place in the wiki's order, from 0 (lead and ways each counted on their own)
 //             heading: string|null,     the plain text of a level-3 or 4 heading inside the section above it
 //             text: string,             wayText of the whole way (D24)
 //             condition: Req|'unread'|null,   D4: the opening clause as a requirement; 'unread' when it is in a form
 //                                       of D4 that names anything but one requirement; null when there is none
-//             parts: [Part] }           the bullet (or the lead paragraph), then each sub-bullet and step, in order
+//             parts: [Part],            the bullet (or the lead paragraph), then each sub-bullet and step, in order
+//             requires: [{ leaves: [{ req, bare }]|null, choice }] }   (section 13, finding 3) requiresOf of each part:
+//                                       every word that begins with "requir", with the levels, quests, diary tiers and
+//                                       Combat Achievement tiers its verb names, joined by "and" up to a mark or a word
+//                                       of purpose (null: not read); choice: its sentence offers one ("or", "either")
 // Part { kind: 'way'|'alt'|'step',      the bullet or paragraph / a sub-bullet ("**") / a numbered step ("*#", "##";
 //                                       as built also ":#", which Aviansie writes)
 //        refs: [Ref],                   every link and fairy ring code of the part, in order
@@ -449,7 +456,7 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 // goneOf(wikitext) → boolean   (after Q1, section 12) the page's lead, the words before its first heading, holds the
 //   template Gone (any case of its first letter, with or without parameters): the monster is no longer in the game.
 // accessOf(cellWikitext, { quests } = {}) → { req: Req|null, notes: [string] }    D15; each note as wayText, at most 300
-//   characters. quests (as built): the saved quest names; with them a quest of a form must be one of them, and a line
+//   characters. Section 13, finding 3: a whole line "Requires either N Skill or N Skill (to …)" is any of the levels. quests (as built): the saved quest names; with them a quest of a form must be one of them, and a line
 //   that links one is access-like (D15); without them a link is taken as written and that test is not made.
 // placeKey({ page, label }) → string       a slug (D12, slugOf of format.js): the page in lower case, every run of
 //                                          characters that are no letter or digit one '-', no '-' at either end, at
@@ -460,6 +467,9 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //   line's parenthesis names, null for a line of every boss of the row. A line without a link is a remark of the line
 //   above it ("[[Varrock Sewers]]<br/>(Optionally instanced)" is one place); label at most 120 characters.
 //
+// requiresOf(wikitext, { quests }) → [{ leaves, choice }]; requirementOf(wikitext, { quests }) → Req|null (section 13,
+//   finding 3, sections.js): the second reads a clause whole, brackets left out: leaves joined by "or" (an "either"
+//   allowed) are one any, such choices joined by "and" one all, a word of purpose may end it.
 // reqReason(req, reqCtx) → { status: 'met'|'unmet'|'unknown', have, missing: [Req], reason: Reason }
 //   REQ_MET / REQ_NOT_FOUND (an item or coins, isLookedFor) / REQ_MISSING (with have) / REQ_UNKNOWN, as hardOf did.
 ```
@@ -516,7 +526,13 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //   section: Vardorvis' fourth way says "the Mountain Guide" that the third linked; D28's line for it needs this); a
 //   way's own methods named again inside it are not ("a portal … connected to the Barrows teleport").
 // Route { source: { page, section, checkedAt: ms|null } | null, intro: string|null, notes: [string],
-//         ways: [{ index, heading, text, condition: Req|'unread'|null, steps: [{ methods: [MethodRef] }] }] }
+//         access: { req: Req|'unread', text } | null,   (section 13, finding 3) parseWays' access
+//         ways: [{ index, heading, text, condition: Req|'unread'|null, steps: [{ methods: [MethodRef] }], applied: [Req], unread }] }
+//   applied, unread (section 13, finding 3): of the way's requires, a requirement its methods, its condition or the
+//   route's access already ask for says nothing; of a way that names one method (no connector, no method GearScape does
+//   not know), a level, a quest or a diary tier outside a sentence of a choice is applied, a condition of the way
+//   beside its opening one (WayView.condition says the parts not met); anything else makes unread true, and a
+//   suggested way that is unread gets ROUTE_SUGGESTED with unread: true.
 // evaluateRoute(route, reqCtx, { placeKey }) → RouteView (5.6)
 //   reqCtx: reqContext() of setup/context.js (account, owned counts, pool complete). As built: an unlock leaf of a
 //   perPlace method is evaluated under unlockId(leaf, method, placeKey). A method that is notChecked carries no lines,
@@ -535,6 +551,9 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //       ownRoute(title) → { route } | { notHeld: title } | { noSection: title } | null,   a gear-table or task page;
 //                                                       notHeld: held with content null (D1); null: not held at all
 //       placeRoute(page) → { route } | { empty: [code, params] } | { missing: true } | { noPage: true },
+//       placeAccess(page) → { req, text } | null,       (section 13, finding 3) the access of the page's route; a place
+//                                                       is held to it beside its row's access, whichever route it shows,
+//                                                       and an 'unread' one is a PLACE_NOTE of the place
 //                                                       noPage: a page no list of travel-pages names (ROUTE_NO_PAGE);
 //                                                       missing: travel-pages has not arrived
 //       listed(title) → boolean,                        the list of travel-pages names the title

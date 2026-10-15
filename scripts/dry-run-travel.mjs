@@ -782,6 +782,9 @@ const emptyTally = () => ({
   places: 0,
   routes: 0,
   suggestions: 0,
+  // Suggestions whose way's words hold a requirement GearScape does not read (review of
+  // 2026-10-15 after Q1, finding 3): ROUTE_SUGGESTED says so.
+  softened: 0,
   noOpenWay: 0,
   ways: Object.fromEntries(STATUSES.map((status) => [status, 0])),
   notChecked: {},
@@ -802,6 +805,7 @@ function tallyView(view, into) {
     into.routes += 1;
     if (route.suggested) {
       into.suggestions += 1;
+      if (route.suggestReason?.params?.unread === true) into.softened += 1;
       suggested = true;
     }
     for (const way of waysOfRoute(route)) {
@@ -975,6 +979,7 @@ export function travelReportLines(travel, line) {
   line('travel places', travel.places);
   line('travel routes', travel.routes);
   line('travel suggestions', travel.suggestions);
+  line('travel suggestions whose words hold a requirement not checked', travel.softened);
   line('travel views with no open way', travel.noOpenWay);
   for (const status of STATUSES) line(`travel ways ${status}`, travel.ways?.[status]);
   for (const code of Object.keys(travel.notChecked ?? {}).sort()) line(`travel ways notChecked ${code}`, travel.notChecked[code]);

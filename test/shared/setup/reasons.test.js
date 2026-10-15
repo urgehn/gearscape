@@ -739,6 +739,17 @@ const SENTENCES = [
     { before: 2 },
     "The first way on the wiki's list that your account can use. The 2 ways listed before it are not known to be open to your account.",
   ],
+  // Review of 2026-10-15 after Q1, finding 3: the way's words hold a requirement GearScape does not read.
+  [
+    'ROUTE_SUGGESTED',
+    { before: 0, unread: true },
+    "The wiki lists this way first, and your account can use it as far as GearScape checks it. The wiki's words below name a requirement GearScape does not check.",
+  ],
+  [
+    'ROUTE_SUGGESTED',
+    { before: 1, unread: true },
+    "The first way on the wiki's list that your account can use as far as GearScape checks it. The way listed before it is not known to be open to your account. The wiki's words below name a requirement GearScape does not check.",
+  ],
   ['ROUTE_NONE_OPEN', {}, 'No way the wiki lists is known to be open to your account.'],
   ['ROUTE_NONE_CHECKED', {}, 'GearScape has not yet checked what the ways the wiki lists here need, so it suggests none.'],
   ['ROUTE_LOCKED', { n: 1 }, '1 more way needs an unlock.'],
@@ -846,6 +857,7 @@ describe('reasons: the catalogue', () => {
       REQ_MISSING: ['have'],
       EXPERIENCE: ['pb'],
       PLACE_ASSIGNED: ['master'],
+      ROUTE_SUGGESTED: ['unread'],
     };
 
     for (const [code, entry] of Object.entries(REASON_CODES)) {

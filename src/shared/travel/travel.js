@@ -68,6 +68,8 @@ const areaKey = (text) => tidyTaskName(text).toLowerCase().replace(/^the /, '');
 //     ownRoute(title) → { route } | { notHeld: title } | { noSection: title } | null,
 //                                                         a gear-table or task page; null: not held
 //     placeRoute(page) → { route } | { empty: [code, params] } | { missing: true } | { noPage: true },
+//     placeAccess(page) → { req: Req|'unread', text } | null,   what the opening words of the page's
+//                                                         section say entering the place takes
 //     listed(title) → boolean,                            the list of travel-pages names the title
 //     task(category) → { category, rows: [Place], held, monsterPages: [title], own } | null }
 //   held: the task page's text is held (or it has none); own: ownRoute() of its task page, else of
@@ -173,7 +175,16 @@ export function buildTravelShared(input = {}) {
     return tasks.get(key);
   }
 
-  return { tindex, missing, bosses, monsterPlaces, ownRoute, placeRoute, listed, task };
+  // What the opening words of a place's own section say entering it takes (review of 2026-10-15
+  // after Q1, finding 3: the God Wars Dungeon's "Accessing it requires …"), whichever route the
+  // place is shown with. → { req: Req|'unread', text } | null.
+  function placeAccess(page) {
+    if (!isText(page)) return null;
+    const found = placeRoute(page);
+    return isRoute(found) && isObject(found.route.access) ? found.route.access : null;
+  }
+
+  return { tindex, missing, bosses, monsterPlaces, ownRoute, placeRoute, placeAccess, listed, task };
 }
 
 // --- One subject for one account -----------------------------------------------------------------
@@ -192,7 +203,11 @@ function linesOf(req, ctx) {
 // missing. → { view: PlaceView, status }: status, the answer of its access, folds the place when
 // 'unmet' and keeps it with its lines when 'unknown'.
 function placeView(place, shared, ctx, own, missing) {
-  const access = isObject(place.access) ? place.access : null;
+  // The access of its row's notes and what its own page's section says entering it takes, both.
+  const fromPage = typeof shared.placeAccess === 'function' ? shared.placeAccess(place.page) : null;
+  const reqs = [place.access, fromPage?.req].filter(isObject);
+  const access = reqs.length === 0 ? null : reqs.length === 1 ? reqs[0] : { t: 'all', of: reqs };
+  const unreadAccess = fromPage?.req === 'unread' && isText(fromPage.text) ? [fromPage.text] : [];
   const status = access === null ? 'met' : evaluateReq(access, ctx).status;
   const found = isRoute(own) ? own : isText(place.page) ? shared.placeRoute(place.page) : { noPage: true };
   let route = null;
@@ -209,7 +224,7 @@ function placeView(place, shared, ctx, own, missing) {
       wikiUrl: isText(place.page) ? wikiUrl(place.page) : null,
       facts: isObject(place.facts) ? { ...NO_FACTS, ...place.facts } : { ...NO_FACTS },
       access: access === null || status === 'met' ? [] : linesOf(access, ctx),
-      notes: listOf(place.notes).filter(isText).map((text) => reason('PLACE_NOTE', { text })),
+      notes: [...listOf(place.notes).filter(isText), ...unreadAccess.filter((text) => !listOf(place.notes).includes(text))].map((text) => reason('PLACE_NOTE', { text })),
       route,
     },
   };

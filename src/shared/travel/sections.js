@@ -391,6 +391,247 @@ function conditionOf(source, quests) {
   return dashConditionOf(text, quests);
 }
 
+// --- Requirements in the words (review of 2026-10-15 after Q1, finding 3) ---------------------
+
+// The tokens of wikitext as a reader sees them: the words and marks of its text, its links (the
+// page and the words shown), a level in an icon ({{SCP|Agility|60}}) as its skill and number, and
+// a fairy ring code as a word; footnotes, pictures and every other template show nothing.
+const TOKEN = /[\p{L}\p{N}'’]+(?:-[\p{L}\p{N}'’]+)*|[.,;:()!?]/gu;
+const MARK = /^[.,;:()!?]$/;
+function tokensOf(source) {
+  const tokens = [];
+  for (const piece of topLevel(stripInert(String(source ?? '')).replace(FOOTNOTES, ''))) {
+    if (piece.kind === 'file') continue;
+    if (piece.kind === 'link') {
+      if (piece.target === '' || OTHER_NAMESPACE.test(piece.target)) continue;
+      tokens.push({ kind: 'link', target: plainText(piece.target.split('#')[0]), word: lower(plainText(piece.label) || piece.target) });
+    } else if (piece.kind === 'template') {
+      const [skill = '', level = ''] = piece.positional;
+      if (isTemplate(piece, 'scp') && /^\d{1,3}$/.test(level.trim())) tokens.push({ kind: 'level', skill: skill.trim(), level: Number(level.trim()) });
+      else if (isTemplate(piece, 'fairycode')) tokens.push({ kind: 'word', word: lower(codeOf(piece)) });
+    } else {
+      for (const [word] of plainText(piece.source).matchAll(TOKEN)) tokens.push(MARK.test(word) ? { kind: 'mark', word } : { kind: 'word', word: lower(word).replace(/’/g, "'") });
+    }
+  }
+  return tokens;
+}
+
+const isWord = (token, ...words) => token?.kind === 'word' && words.includes(token.word);
+const skillNamed = (name) => SKILL_BY_NAME.get(String(name ?? '').trim().toLowerCase()) ?? null;
+const isLevel = (level) => Number.isInteger(level) && level >= 1 && level <= 99;
+const COMBAT_ACHIEVEMENTS = /^(easy|medium|hard|elite|master|grandmaster) combat achievements$/i;
+// "or higher", "or better": the level or more, which is what a level asks for.
+const afterOrMore = (tokens, at) => (isWord(tokens[at], 'or') && isWord(tokens[at + 1], 'higher', 'better', 'above', 'more') ? at + 2 : at);
+
+// The words of a quest named without a link, after "completion of (the quest)": up to a mark, the
+// word "quest", "and", "or" or a word of CLAUSE_STOP, at most eight words. → { name, next } | null.
+function questWordsAt(tokens, at) {
+  const words = [];
+  let i = at;
+  while (tokens[i]?.kind === 'word' && !isWord(tokens[i], 'quest', 'and', 'or') && !CLAUSE_STOP.includes(tokens[i].word) && words.length < 8) {
+    words.push(tokens[i].word);
+    i += 1;
+  }
+  return words.length === 0 ? null : { name: words.join(' '), next: i + (isWord(tokens[i], 'quest') ? 1 : 0) };
+}
+
+// A tier of a diary a link names: "[[Hard Fremennik Diary]]", "the hard [[Fremennik Diary]]".
+function diaryLeaf(link, before) {
+  const tierOf = (words) => String(words ?? '').toLowerCase().split(/[^a-z]+/).find((word) => DIARY_TIERS.includes(word)) ?? null;
+  const tier = tierOf(link.target) ?? tierOf(link.word) ?? (DIARY_TIERS.includes(before?.word) ? before.word : null);
+  const area = link.target.replace(/^(?:easy|medium|hard|elite)\s+/i, '').replace(/\s+diary$/i, '').trim();
+  return tier === null || area === '' ? null : { t: 'diary', area, tier };
+}
+
+// One requirement at a token: a level ("60 Strength", "level 76 [[Agility]]", an icon), the
+// completion of a quest ("(partial) completion of (the) [[Q]] (quest)", "[[Q]] quest", or its name
+// without a link), a tier of a diary, or a tier of the Combat Achievements ("[[Easy Combat
+// Achievements]]"). → { req, next, bare } | null; bare: a quest GearScape cannot be sure of (a
+// link alone, or a name without a link, where the saved quests are not given): it is read for
+// nothing but what the way's methods already ask.
+function leafAt(tokens, at, quests) {
+  let i = at;
+  while (isWord(tokens[i], 'the', 'at', 'least', 'level', 'lvl', 'a', 'an')) i += 1;
+  const token = tokens[i];
+  if (token?.kind === 'word' && DIARY_TIERS.includes(token.word) && tokens[i + 1]?.kind === 'link' && isDiaryPage(tokens[i + 1].target)) {
+    const diary = diaryLeaf(tokens[i + 1], token);
+    return diary === null ? null : { req: diary, next: i + 2, bare: false };
+  }
+  if (token?.kind === 'level') {
+    const skill = skillNamed(token.skill);
+    return skill && isLevel(token.level) ? { req: { t: 'skill', skill, level: token.level }, next: afterOrMore(tokens, i + 1), bare: false } : null;
+  }
+  if (token?.kind === 'word' && /^\d{1,3}$/.test(token.word)) {
+    const named = tokens[i + 1];
+    const skill = skillNamed(named?.kind === 'link' ? named.target : named?.word);
+    if (!skill || !isLevel(Number(token.word))) return null;
+    // A skill written twice ("68 Agility Agility", an icon beside its link) is one.
+    let next = i + 2;
+    if (skillNamed(tokens[next]?.kind === 'link' ? tokens[next].target : tokens[next]?.word) === skill) next += 1;
+    return { req: { t: 'skill', skill, level: Number(token.word) }, next: afterOrMore(tokens, next), bare: false };
+  }
+  let partial = false;
+  let completion = false;
+  if (isWord(tokens[i], 'partial', 'full')) {
+    partial = tokens[i].word === 'partial';
+    i += 1;
+  }
+  if (isWord(tokens[i], 'completion') && isWord(tokens[i + 1], 'of')) {
+    completion = true;
+    i += 2;
+    while (isWord(tokens[i], 'the', 'quest')) i += 1;
+  } else if (partial) {
+    return null;
+  }
+  const state = partial ? 'partial' : 'completed';
+  const link = tokens[i];
+  if (completion && link?.kind === 'word') {
+    const named = questWordsAt(tokens, i);
+    if (named === null) return null;
+    const saved = quests === null ? null : quests.find((each) => sameQuest(each, named.name));
+    if (quests !== null && saved === undefined) return null;
+    return { req: { t: 'quest', quest: saved ?? named.name, state }, next: named.next, bare: quests === null };
+  }
+  if (link?.kind !== 'link') return null;
+  if (isDiaryPage(link.target)) {
+    const diary = diaryLeaf(link, tokens[i - 1]);
+    return diary === null ? null : { req: diary, next: i + 1, bare: false };
+  }
+  const tier = COMBAT_ACHIEVEMENTS.exec(link.target);
+  if (tier) return { req: { t: 'ca', tier: tier[1].charAt(0).toUpperCase() + tier[1].slice(1).toLowerCase() }, next: i + 1 + (isWord(tokens[i + 1], 'tier') ? 1 : 0), bare: false };
+  const quest = isWord(tokens[i + 1], 'quest');
+  const next = i + 1 + (quest ? 1 : 0);
+  if (quests !== null) {
+    const saved = quests.find((each) => sameQuest(each, link.target));
+    return saved === undefined ? null : { req: { t: 'quest', quest: link.target, state }, next, bare: false };
+  }
+  return { req: { t: 'quest', quest: link.target, state }, next, bare: !completion && !quest };
+}
+
+// Words that end the requirements of a clause: what follows says what they are for ("62 Agility
+// to cross the river shortcut") or goes on with something else.
+const CLAUSE_STOP = Object.freeze('to for so which but when if before after unless while as in on from then that who once'.split(' '));
+const REQUIRE_VERB = /^requir(?:e|es|ing)$/;
+const REQUIRE_WORD = /^requir/;
+// A sentence that offers a choice: the requirement it names may belong to one alternative only.
+const isChoiceWord = (tokens, at) => (isWord(tokens[at], 'or') && !isWord(tokens[at + 1], 'higher', 'better', 'above', 'more')) || isWord(tokens[at], 'either', 'alternatively', 'otherwise');
+
+// The requirements a verb "requires" (or "requiring") at `at` names: leaves joined by "and", up to
+// a mark, a word of CLAUSE_STOP or the end. → [{ req, bare }] | null where the words after the verb
+// are no such list ("requires a spade", "requires 63 Agility and installing two long ropes").
+function clauseAt(tokens, at, quests) {
+  const leaves = [];
+  let i = at + 1;
+  for (;;) {
+    const leaf = leafAt(tokens, i, quests);
+    if (leaf === null) return null;
+    leaves.push({ req: leaf.req, bare: leaf.bare });
+    i = leaf.next;
+    const token = tokens[i];
+    if (token === undefined || token.kind === 'mark') return leaves;
+    if (isWord(token, 'and')) {
+      i += 1;
+      continue;
+    }
+    return token.kind === 'word' && CLAUSE_STOP.includes(token.word) ? leaves : null;
+  }
+}
+
+// source: the wikitext of one part of a way; options.quests: the saved quest names, or null. → [{ leaves: [{ req, bare }]|null, choice }]: every
+// word of the part that begins with "requir", in order, with the requirements it names (null
+// where its words are not read: a passive "is required", the noun "requirement", a list that is
+// not one of leaves) and whether its sentence offers a choice. route.js decides what each one
+// means for its way.
+export function requiresOf(source, { quests = null } = {}) {
+  const saved = Array.isArray(quests) ? quests : null;
+  const tokens = tokensOf(source);
+  const found = [];
+  let sentence = 0;
+  tokens.forEach((token, at) => {
+    if (token.kind === 'mark' && /[.!?;]/.test(token.word)) sentence = at + 1;
+    if (token.kind !== 'word' || !REQUIRE_WORD.test(token.word)) return;
+    let end = tokens.findIndex((each, i) => i > at && each.kind === 'mark' && /[.!?;]/.test(each.word));
+    if (end < 0) end = tokens.length;
+    let choice = false;
+    for (let i = sentence; i < end; i += 1) if (isChoiceWord(tokens, i)) choice = true;
+    found.push({ token: at, choice });
+  });
+  return found.map(({ token, choice }) => ({ leaves: REQUIRE_VERB.test(tokens[token].word) ? clauseAt(tokens, token, saved) : null, choice }));
+}
+
+// The requirement a clause of wikitext names, read as a whole (after "requires", its brackets
+// left out): requirements joined by "or" (an "either" before them allowed) are one choice, and
+// such choices joined by "and" are all needed ("partial completion of [[Troll Stronghold]] or full
+// completion of the [[Easy Combat Achievements]] and either {{SCP|Strength|60}} or
+// {{SCP|Agility|60}}"); words of CLAUSE_STOP may end it ("… to enter"). quests: the saved quest
+// names, or null (a quest is then read only after "completion of" or before "quest"). → Req | null
+// where any of it is not read.
+export function requirementOf(wikitext, { quests = null } = {}) {
+  const tokens = [];
+  let depth = 0;
+  for (const token of tokensOf(wikitext)) {
+    if (token.kind === 'mark' && token.word === '(') depth += 1;
+    else if (token.kind === 'mark' && token.word === ')') depth = Math.max(0, depth - 1);
+    else if (depth === 0) tokens.push(token);
+  }
+  while (tokens.at(-1)?.kind === 'mark' && /[.!?]/.test(tokens.at(-1).word)) tokens.pop();
+  const all = [];
+  let i = 0;
+  for (;;) {
+    if (isWord(tokens[i], 'either')) i += 1;
+    const any = [];
+    for (;;) {
+      const leaf = leafAt(tokens, i, Array.isArray(quests) ? quests : null);
+      if (leaf === null || leaf.bare) return null;
+      any.push(leaf.req);
+      i = leaf.next;
+      if (!isWord(tokens[i], 'or')) break;
+      i += 1;
+    }
+    all.push(any.length === 1 ? any[0] : { t: 'any', of: any });
+    const token = tokens[i];
+    if (token === undefined) break;
+    if (isWord(token, 'and')) {
+      i += 1;
+      continue;
+    }
+    if (all.length > 0 && token.kind === 'word' && CLAUSE_STOP.includes(token.word)) break;
+    return null;
+  }
+  return all.length === 1 ? all[0] : { t: 'all', of: all };
+}
+
+// A sentence of a section's opening words that says what entering the place takes ("Accessing it
+// requires …", God Wars Dungeon): its subject, then "requires".
+const ACCESS_SENTENCE = /^(?:accessing|access to|entry to|entering)\b[^.!?]*?\brequires\s+/i;
+
+// paragraphs: the wikitext of a section's opening paragraphs. → { req: Req|'unread', text } | null:
+// the first sentence that says what entering the place takes, with the requirement it names
+// (requirementOf), or 'unread' where GearScape does not read all of it; text: its words (D24).
+function accessOfSection(paragraphs, quests) {
+  for (const source of paragraphs) {
+    // The sentences, cut at a full stop outside links and templates.
+    const sentences = [''];
+    for (const piece of topLevel(stripInert(source).replace(FOOTNOTES, ''))) {
+      if (piece.kind !== 'text') {
+        sentences[sentences.length - 1] += piece.source;
+        continue;
+      }
+      piece.source.split(/(?<=[.!?])\s+/).forEach((part, i) => {
+        if (i > 0) sentences.push('');
+        sentences[sentences.length - 1] += part;
+      });
+    }
+    for (const sentence of sentences) {
+      const opening = ACCESS_SENTENCE.exec(sentence.trim());
+      if (!opening || /\bor\b/i.test(plainText(sentence.trim().slice(0, opening[0].length)))) continue;
+      const req = requirementOf(sentence.trim().slice(opening[0].length), { quests });
+      return { req: req ?? 'unread', text: wayText(sentence, WAY_TEXT_MAX) };
+    }
+  }
+  return null;
+}
+
 // --- The ways ---------------------------------------------------------------------------------
 
 function wayOf(block, index, quests) {
@@ -401,17 +642,20 @@ function wayOf(block, index, quests) {
     text: wayText(parts.map((part) => part.source).join('\n')),
     condition: conditionOf(parts[0].source, quests),
     parts: parts.map((part) => partOf(part.kind, part.source)),
+    // Review of 2026-10-15 after Q1, finding 3: what the way's words say it requires.
+    requires: parts.flatMap((part) => requiresOf(part.source, { quests })),
   };
 }
 
 // body: the body of transportSection(). options.quests: the saved quest names, for a condition
 // that names a quest without a link (D4); without them only links are read, and a link that
 // opens a quest condition is not compared with them.
-// → { lead: [ParsedWay], ways: [ParsedWay], notes: [string] }. lead: the paragraphs before the
-// first bullet, each read as a way; ways: the bullets with their sub-bullets and steps; notes:
+// → { lead: [ParsedWay], ways: [ParsedWay], notes: [string], access }. lead: the paragraphs before
+// the first bullet, each read as a way; ways: the bullets with their sub-bullets and steps; notes:
 // the words of every paragraph after a bullet (the section's closing paragraphs, and one that
 // stands between two lists) (D2). A paragraph or a bullet that shows no words is none. lead and
-// ways are each counted from 0. Plan 5.4.
+// ways are each counted from 0. access (review of 2026-10-15 after Q1, finding 3): what the
+// opening paragraphs say entering the place takes, { req: Req|'unread', text } | null. Plan 5.4.
 export function parseWays(body, { quests } = {}) {
   const saved = Array.isArray(quests) ? quests.filter((name) => typeof name === 'string') : null;
   const blocks = blocksOf(typeof body === 'string' ? body : '').filter((block) => {
@@ -425,5 +669,6 @@ export function parseWays(body, { quests } = {}) {
     lead: lead.map((block, i) => wayOf(block, i, saved)),
     ways: ways.map((block, i) => wayOf(block, i, saved)),
     notes: notes.map((block) => wayText(block.source)),
+    access: accessOfSection(lead.map((block) => block.source), saved),
   };
 }

@@ -659,6 +659,39 @@ describe('evaluateRoute', () => {
     ]);
   });
 
+  it('route: a level a way of one method requires is a condition of the way (review finding 3)', () => {
+    // As Scabarites' AKP: "It requires 62 Agility to cross the river shortcut." The code AKP needs
+    // the start of Beneath Cursed Sands beside the ring.
+    const line = '* Fairy ring code {{Fairycode|AKP}} is south of Sophanem. It requires 62 [[Agility]] to cross the river shortcut.';
+    const route = routeOfText(line);
+    expect(route.ways[0].applied).toEqual([{ t: 'skill', skill: 'agility', level: 62 }]);
+    const quests = { 'Fairytale II - Cure a Queen': 'FINISHED', 'Beneath Cursed Sands': 'FINISHED' };
+    const low = viewOf(route, account({ quests, skills: skillsAt(45), bank: items(TRAVEL_IDS.dramenStaff) }));
+    expect(statusOf(low, 0)).toBe('unmet');
+    expect(sentence(wayAt(low, 0).condition)).toBe('Missing: Agility 62. You have 45.');
+    const high = viewOf(route, account({ quests, skills: skillsAt(70), bank: items(TRAVEL_IDS.dramenStaff) }));
+    expect(high.suggested.index).toBe(0);
+    expect(high.suggested.condition).toBeNull();
+    expect(high.suggestReason).toEqual(reason('ROUTE_SUGGESTED', { before: 0 }));
+    // What a method asks already says nothing new: Barrows' "which requires 83 Magic" is the spell's.
+    expect(routeOf('Barrows/Strategies').ways[0].applied).toEqual([]);
+  });
+
+  it('route: a suggested way whose words hold a requirement GearScape does not read says so (review finding 3)', () => {
+    // Two methods: the level may be one alternative's, so it is not read, and the suggestion says
+    // the account can use the way only as far as GearScape checks it.
+    const route = routeOfText('* Break a [[Barrows teleport (tablet)|tablet]] or a [[Games necklace]], then use the shortcut that requires 70 [[Agility]].');
+    expect(route.ways[0]).toMatchObject({ applied: [], unread: true });
+    const view = viewOf(route, account({ skills: skillsAt(50), bank: items(TRAVEL_IDS.barrowsTablet) }));
+    expect(view.suggested.index).toBe(0);
+    expect(view.suggestReason).toEqual(reason('ROUTE_SUGGESTED', { before: 0, unread: true }));
+    expect(sentence(view.suggestReason)).toBe("The wiki lists this way first, and your account can use it as far as GearScape checks it. The wiki's words below name a requirement GearScape does not check.");
+    expect(view.suggested).not.toHaveProperty('unreadWords');
+    // A sentence of a choice keeps a one-method way's level unread too, as do words that are no list.
+    expect(routeOfText('* Break a [[Barrows teleport (tablet)|tablet]], then climb the wall (requires 70 [[Agility]]) or walk around.').ways[0]).toMatchObject({ applied: [], unread: true });
+    expect(routeOfText('* Break a [[Barrows teleport (tablet)|tablet]]; the cave requires a [[spade]].').ways[0]).toMatchObject({ applied: [], unread: true });
+  });
+
   it('route: a way that names no method is notChecked with ROUTE_NOT_CHECKED', () => {
     const way = wayAt(viewOf(routeOf('Barrows/Strategies'), account()), 8);
     expect(way.text).toEqual(reason('ROUTE_WIKI', { text: 'Run east from Canifis, then south through the swamp. Turn east at the northmost hunter spot, loop around to the other nearby hunter spot, then run south-west to the swamp exit.' }));

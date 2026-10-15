@@ -11,7 +11,7 @@ import { slugOf } from '../format.js';
 import { sameQuest } from '../requirements/evaluate.js';
 import { findTemplates, headingPathAt, plainText, stripInert, topLevel } from '../setup/wikitext.js';
 import { SKILLS } from '../skills.js';
-import { wayText } from './sections.js';
+import { requirementOf, wayText } from './sections.js';
 
 // The headings a location table stands under (Getting there, 2.1).
 export const LOCATION_HEADINGS = Object.freeze(['Location comparison', 'Location comparisons', 'Location', 'Locations', 'Location variants']);
@@ -86,10 +86,21 @@ function noteLines(cell) {
 
 const isQuest = (name, quests) => name !== '' && (quests === null || quests.some((saved) => sameQuest(saved, name)));
 
+// "Requires either 60 Strength or 60 Agility (to enter)": a choice of levels (review of 2026-10-15
+// after Q1, finding 3), read when the whole line is that choice.
+const EITHER_FORM = /^\s*requires\s+(?=either\b)/i;
+const isLevelChoice = (req) => req?.t === 'any' && listOf(req.of).every((part) => part?.t === 'skill');
+
 // One line as a requirement, when the whole line (without a final full stop) is one of the forms
-// of D15 and holds no choice; else null.
+// of D15 and holds no choice, or is a choice of levels ("Requires either 60 Strength or 60
+// Agility"); else null.
 function readLine(line, quests) {
   const text = line.replace(/\.\s*$/, '');
+  const either = EITHER_FORM.exec(text);
+  if (either) {
+    const choice = requirementOf(text.slice(either[0].length), { quests });
+    return isLevelChoice(choice) ? choice : null;
+  }
   if (CHOICE.test(plainText(text))) return null;
   const pieces = shownPieces(text);
   const [head, what, ...tail] = pieces;

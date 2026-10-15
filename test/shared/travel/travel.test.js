@@ -23,7 +23,7 @@ import {
   slayerRawPage,
   slayerTasksValue,
 } from '../setup/data.js';
-import { standInMonsterPages, standInPlacePages, strategyPages, transportTable, travelIndex, travelTaskPages } from './data.js';
+import { placePages, standInMonsterPages, standInPlacePages, strategyPages, transportTable, travelIndex, travelTaskPages } from './data.js';
 
 // --- The datasets -------------------------------------------------------------------------------
 
@@ -196,6 +196,48 @@ describe('travel: bosses', () => {
       travelPages: travelValue([{ title: 'Barrows', revid: 3, timestamp: '2026-10-14T08:00:00Z', content: 'Barrows is a minigame. It has no words on getting there.' }]),
     });
     expect(placesOf(boss('barrows-chests', {}, noSection))[0].route.empty).toEqual(reason('ROUTE_NO_SECTION', { page: 'Barrows' }));
+  });
+});
+
+describe("travel: a place's own access", () => {
+  // The saved page God Wars Dungeon, whose section opens "Accessing it requires partial completion
+  // of Troll Stronghold … or full completion of the Easy Combat Achievements … and either 60
+  // Strength or 60 Agility" (review of 2026-10-15 after Q1, finding 3), and General Graardor with a
+  // strategy page written here, so that the place takes the boss's own route.
+  const gwd = placePages().find((page) => page.title === 'God Wars Dungeon');
+  const graardor = 'General Graardor/Strategies';
+  const shared = () => sharedWith({
+    gearTables: gearValue({ [graardor]: { title: graardor, revid: 1, timestamp: '2026-10-14T08:00:00Z', content: '==Transportation==\n* Use the [[Minigame Teleport]] to the [[Burthorpe Games Room]] and run north.', checkedAt: FIXTURE_NOW, stale: false } }),
+    travelPages: travelValue([gwd]),
+    tables: { transports: transportTable(), travelPages: { ...LIST, places: [...LIST.places, 'God Wars Dungeon'].sort() } },
+  });
+  const at = (level, quests) => accountWith({ quests, skills: skillsAt(level), bank: [], inventory: [], equipment: [] });
+  const keyOf = (name) => catalogue().bosses.find((entry) => entry.name === name).key;
+
+  it("travel: what a place's own section says entering it takes is its access, under the boss's own route too (review finding 3)", () => {
+    const key = keyOf('General Graardor');
+    // 40 in every skill: neither level of the choice, so the place is folded with what it misses.
+    const low = boss(key, { account: at(40, { 'Troll Stronghold': 'FINISHED' }) }, shared());
+    expect(placesOf(low)).toEqual([]);
+    expect(low.lockedPlaces.map((each) => each.page)).toEqual(['God Wars Dungeon']);
+    expect(low.lockedPlaces[0].access.map(sentence)).toEqual(['Missing: Strength 60 or Agility 60.']);
+    // Troll Stronghold not started, and the Combat Achievements no sync says: not known, in the list.
+    const notStarted = boss(key, { account: at(70, { 'Troll Stronghold': 'NOT_STARTED' }) }, shared());
+    const [place] = placesOf(notStarted);
+    expect(place.access.map(sentence)).toEqual(['Not known: Troll Stronghold (partial completion) or Easy Combat Achievements.']);
+    expect(place.route.source.page).toBe(graardor);
+    // Finished, at 70: nothing is said of it.
+    const open = boss(key, { account: at(70, { 'Troll Stronghold': 'FINISHED' }) }, shared());
+    expect(placesOf(open)[0].access).toEqual([]);
+    expect(placesOf(open)[0].route.suggested.index).toBe(0);
+  });
+
+  it('travel: a sentence of access GearScape cannot read all of is a note of the place', () => {
+    const page = { ...gwd, content: gwd.content.replace('Accessing it requires partial completion of [[Troll Stronghold]]', 'Accessing it requires a [[rope]] and partial completion of [[Troll Stronghold]]') };
+    const view = boss(keyOf('General Graardor'), { account: at(70, { 'Troll Stronghold': 'FINISHED' }) }, sharedWith({ travelPages: travelValue([page]), tables: { transports: transportTable(), travelPages: { ...LIST, places: [...LIST.places, 'God Wars Dungeon'].sort() } } }));
+    const [place] = placesOf(view);
+    expect(place.access).toEqual([]);
+    expect(place.notes.map(sentence)).toEqual([expect.stringMatching(/^Accessing it requires a rope and partial completion of Troll Stronghold/)]);
   });
 });
 

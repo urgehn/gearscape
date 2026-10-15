@@ -10,7 +10,7 @@
 // not known or not checked, and the suggestion is the first met way in the wiki's own order.
 // Nothing is ranked by GearScape.
 
-import { describeReq, evaluateReq, findQuestState, partialMarkId } from '../requirements/evaluate.js';
+import { describeReq, evaluateReq, findQuestState, partialMarkId, sameQuest } from '../requirements/evaluate.js';
 import { reqReason } from '../requirements/reqReason.js';
 import { reason } from '../setup/reasons.js';
 import { FAIRY_RING_ID, resolveRef, unlockId } from './transports.js';
@@ -290,6 +290,56 @@ const LIST_OPENING = /:\s*$/;
 const isNoWay = ({ way, steps }, tindex, page) => (steps.length === 0 && LIST_OPENING.test(String(way.text ?? '')))
   || tindex?.isNotWay?.(page, way.text) === true;
 
+// --- What a way's words require (review of 2026-10-15 after Q1, finding 3) -----------------------
+
+// Every leaf of a requirement, in order.
+const leavesOfReq = (req) => (!isObject(req) ? [] : req.t === 'all' || req.t === 'any' ? listOf(req.of).flatMap(leavesOfReq) : [req]);
+const DIARY_ORDER = ['easy', 'medium', 'hard', 'elite'];
+const areaOf = (area) => String(area ?? '').toLowerCase().replace(/&/g, 'and').replace(/\s+/g, ' ').trim();
+// Whether a leaf `have` that something already asks for asks for `leaf` as well.
+function covers(have, leaf) {
+  if (!isObject(have) || have.t !== leaf.t) return false;
+  switch (leaf.t) {
+    case 'skill': return have.skill === leaf.skill && have.level >= leaf.level;
+    case 'combat': return have.level >= leaf.level;
+    case 'quest': return sameQuest(have.quest, leaf.quest);
+    case 'diary': return areaOf(have.area) === areaOf(leaf.area) && DIARY_ORDER.indexOf(have.tier) >= DIARY_ORDER.indexOf(leaf.tier);
+    case 'ca': return String(have.tier).toLowerCase() === String(leaf.tier).toLowerCase();
+    default: return false;
+  }
+}
+
+// way: a ParsedWay, with `requires` (sections.js requiresOf). steps: its steps of MethodRefs.
+// access: what the section's opening words say entering the place takes, or null.
+// → { applied: [Req], unread: boolean }. A requirement the way's words name that its methods, its
+// condition or the place's access already ask for says nothing new. Of a way that names one method
+// (no connector, no method GearScape does not know), a level, a quest or a tier of a diary the
+// words require outside a sentence that offers a choice is a condition of the way (Scabarites'
+// "AKP … It requires 62 Agility to cross the river shortcut"). Any other "requir…" of its words
+// is not read, and `unread` says so (the suggestion then says so too).
+function requiresRead(way, steps, access) {
+  const methods = [];
+  for (const method of steps.flatMap((step) => step.methods)) {
+    if (!methods.some((each) => sameMethod(each, method))) methods.push(method);
+  }
+  const real = methods.filter((method) => !method.connector && !isUnknown(method));
+  const pool = [...methods.flatMap((method) => leavesOfReq(method.req)), ...leavesOfReq(isObject(way.condition) ? way.condition : null), ...leavesOfReq(isObject(access?.req) ? access.req : null)];
+  const applied = [];
+  let unread = false;
+  for (const clause of listOf(way.requires).filter(isObject)) {
+    if (!Array.isArray(clause.leaves)) {
+      unread = true;
+      continue;
+    }
+    for (const { req, bare } of clause.leaves) {
+      if ([...pool, ...applied].some((have) => covers(have, req))) continue;
+      if (real.length === 1 && clause.choice !== true && bare !== true && ['skill', 'quest', 'diary'].includes(req.t)) applied.push(req);
+      else unread = true;
+    }
+  }
+  return { applied, unread };
+}
+
 export function resolveRoute(parsed, tindex, source = null) {
   const known = new Map();
   const read = (way) => ({ way, steps: stepsOfWay(way, tindex, known) });
@@ -299,17 +349,20 @@ export function resolveRoute(parsed, tindex, source = null) {
   const intro = (first < 0 ? lead : lead.slice(0, first)).map(({ way }) => way.text).filter(isText);
   const candidates = [...(first < 0 ? [] : lead.slice(first)), ...bullets];
   const noWays = candidates.filter((each) => isNoWay(each, tindex, source?.page));
+  const access = isObject(parsed?.access) ? { req: parsed.access.req ?? 'unread', text: isText(parsed.access.text) ? parsed.access.text : null } : null;
   const ways = candidates.filter((each) => !noWays.includes(each)).map(({ way, steps }, index) => ({
     index,
     heading: isText(way.heading) ? way.heading : null,
     text: typeof way.text === 'string' ? way.text : '',
     condition: way.condition ?? null,
     steps,
+    ...requiresRead(way, steps, access),
   }));
   return {
     source: isObject(source) ? { page: source.page ?? null, section: source.section ?? null, checkedAt: source.checkedAt ?? null } : null,
     intro: intro.length > 0 ? intro.join(' ') : null,
     notes: [...listOf(parsed?.notes), ...noWays.map(({ way }) => way.text)].filter(isText),
+    access,
     ways,
   };
 }
@@ -429,6 +482,19 @@ function notCheckedReason({ unread, steps, statuses, onlyConnectors, hasConditio
 
 const withoutCheck = ({ check: _check, named: _named, link: _link, ...method }) => method;
 
+// The condition a way is held to: the one it opens with (D4) and what its words require of it
+// (requiresRead), all of them. → { status, reason } | null: the reason says the parts that are not
+// met (reqReason, one requirement or all of them in one line).
+function conditionOf(way, ctx) {
+  const parts = [...(isObject(way.condition) ? [way.condition] : []), ...listOf(way.applied).filter(isObject)];
+  if (parts.length === 0) return null;
+  const whole = parts.length === 1 ? parts[0] : { t: 'all', of: parts };
+  const { status } = evaluateReq(whole, ctx);
+  const open = parts.filter((part) => evaluateReq(part, ctx).status !== 'met');
+  const said = open.length === 0 ? whole : open.length === 1 ? open[0] : { t: 'all', of: open };
+  return { status, reason: reqReason(said, ctx).reason };
+}
+
 // way: a way of a Route. → WayView { index, heading, status, text, condition, reasons, steps }.
 function wayView(way, ctx, key) {
   const steps = listOf(way.steps).map((step) => ({ methods: listOf(step.methods).map((method) => methodView(method, ctx, key)) }));
@@ -437,7 +503,7 @@ function wayView(way, ctx, key) {
   const named = steps.some((step) => step.methods.length > 0);
   const onlyConnectors = named && real.length === 0;
   const unread = way.condition === 'unread';
-  const condition = isObject(way.condition) ? reqReason(way.condition, ctx) : null;
+  const condition = conditionOf(way, ctx);
   const hasCondition = condition !== null;
 
   let status = 'met';
@@ -454,10 +520,11 @@ function wayView(way, ctx, key) {
     reasons: status === 'notChecked' ? [notCheckedReason({ unread, steps, statuses, onlyConnectors, hasCondition })] : [],
     steps: steps.map((step) => ({ methods: step.methods.map(withoutCheck) })),
     named,
+    unreadWords: way.unread === true,
   };
 }
 
-const shownWay = ({ named: _named, ...way }) => way;
+const shownWay = ({ named: _named, unreadWords: _unreadWords, ...way }) => way;
 
 // Why a route suggests no way: GearScape reads none on its page (ROUTE_NOT_READ); every way it
 // reads is not checked, so the gap is GearScape's own (ROUTE_NONE_CHECKED); else no way is known
@@ -487,7 +554,9 @@ export function evaluateRoute(route, reqCtx, { placeKey = null } = {}) {
     intro: wiki(route?.intro),
     notes: listOf(route?.notes).map(wiki).filter((note) => note !== null),
     suggested: suggested === null ? null : shownWay(suggested),
-    suggestReason: suggested === null ? noneReason(route, ways) : reason('ROUTE_SUGGESTED', { before: at }),
+    // A suggested way whose words still hold a "requir…" GearScape does not read says so (review
+    // of 2026-10-15 after Q1, finding 3): the account can use it as far as GearScape checks it.
+    suggestReason: suggested === null ? noneReason(route, ways) : reason('ROUTE_SUGGESTED', { before: at, ...(suggested.unreadWords ? { unread: true } : {}) }),
     others: ways.filter((way) => way !== suggested && way.status !== 'unmet').map(shownWay),
     locked: locked.map(shownWay),
     lockedReason: locked.length > 0 ? reason('ROUTE_LOCKED', { n: locked.length }) : null,
