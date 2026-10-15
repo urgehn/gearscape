@@ -264,7 +264,10 @@ export function resolveRoute(parsed, tindex, source = null) {
 // --- Held against an account (D5, D6) ----------------------------------------------------------
 
 const wiki = (text) => (isText(text) ? reason('ROUTE_WIKI', { text }) : null);
-const partsOf = (req) => (req?.t === 'all' ? listOf(req.of) : req === null || req === undefined ? [] : [req]);
+// The parts of a requirement a line is said for: an `all` is opened down to what is no `all`, so
+// a code's requirement, all of [the ring's, the code's own], says the parts of the ring the
+// account lacks and not the whole ring (review of 2026-10-15 after Q1, finding 2).
+const partsOf = (req) => (req?.t === 'all' ? listOf(req.of).flatMap(partsOf) : req === null || req === undefined ? [] : [req]);
 
 // The requirement with every unlock leaf under the id it is kept by at this place.
 function placed(req, method, key) {

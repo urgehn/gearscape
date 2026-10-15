@@ -374,6 +374,23 @@ describe('evaluateRoute', () => {
     expect(linesOf(wayAt(viewOf(route, account({ quests, bank: items(TRAVEL_IDS.dramenStaff) })), 1))).toEqual(['Dramen staff or Lunar staff: found in your synced bank.']);
   });
 
+  it('route: a code with a requirement of its own, and the house ring, name only the parts the account lacks (review finding 2)', () => {
+    // AJQ needs Death to the Dorgeshuun beside the ring's own requirement, which the table nests
+    // as one part (all of [the ring, the code's]); the house ring nests the ring the same way. With
+    // Fairytale II finished, no diary tier and no staff, the lines name the staff or the diary and
+    // the code's quest (or the house's ring), never the quest the account has finished.
+    const route = routeOfText('* Use the fairy ring code {{Fairycode|AJQ}}.\n* The [[Fairy ring (Construction)|fairy ring]] in your house.');
+    const quests = { 'Fairytale II - Cure a Queen': 'FINISHED', 'Death to the Dorgeshuun': 'NOT_STARTED' };
+    const view = viewOf(route, account({ quests }));
+    expect(linesOf(wayAt(view, 0))).toEqual(['Missing: Elite Lumbridge & Draynor Diary or Dramen staff or Lunar staff.', 'Missing: Death to the Dorgeshuun.']);
+    expect(statusOf(view, 1)).toBe('unmet');
+    expect(linesOf(wayAt(view, 1))).toEqual(['Missing: Elite Lumbridge & Draynor Diary or Dramen staff or Lunar staff.', 'Not known: A fairy ring in your house.']);
+    // Without a diaries section the ring's part is not known; the finished quest is still not named.
+    const noDiaries = viewOf(route, accountWith({ quests, bank: [], inventory: [], equipment: [] }));
+    expect(linesOf(wayAt(noDiaries, 0))).toEqual(['Not known: Elite Lumbridge & Draynor Diary or Dramen staff or Lunar staff.', 'Missing: Death to the Dorgeshuun.']);
+    for (const line of [...linesOf(wayAt(view, 0)), ...linesOf(wayAt(view, 1)), ...linesOf(wayAt(noDiaries, 0))]) expect(line).not.toMatch(/Fairytale II/);
+  });
+
   it('route: a partial quest in progress makes the fairy ring unknown with I have this, and its mark makes it met', () => {
     const table = validated(['system:fairy ring'], { fairyCodesFrom: FAIRY_PAGE });
     const route = routeOf('Vardorvis/Strategies', table);

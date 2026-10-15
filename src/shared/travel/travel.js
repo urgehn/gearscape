@@ -178,9 +178,12 @@ export function buildTravelShared(input = {}) {
 
 // --- One subject for one account -----------------------------------------------------------------
 
+// The parts of a requirement a line is said for: an `all` opened down to what is no `all`.
+const partsOf = (req) => (req?.t === 'all' ? listOf(req.of).flatMap(partsOf) : [req]);
+
 // The lines of a requirement that is not met: one per part of it that is not.
 function linesOf(req, ctx) {
-  const parts = req?.t === 'all' ? listOf(req.of) : [req];
+  const parts = partsOf(req);
   return parts.filter((part) => evaluateReq(part, ctx).status !== 'met').map((part) => reqReason(part, ctx).reason);
 }
 
