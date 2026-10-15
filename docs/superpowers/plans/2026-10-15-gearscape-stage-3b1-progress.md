@@ -2,9 +2,9 @@
 
 **For agentic workers: implement task by task; each task is done when its tests and the whole suite pass and it is committed.**
 
-**Goal.** Two pieces of work, in this order. First, the Wilderness rule follows the project lead's rulings on the questions its plan left open: with nothing kept (skulled) the weapon too obeys the loss limit (Q4); the ammunition a weapon fires obeys the limit for a stack of 100 (Q5); a Slayer task is a Wilderness activity exactly when its master is Krystilia or its location names the Wilderness (Q1); the wordings (Q2) and the layout (Q3) stand as built. Then GearScape guides the account's progression, recomputed from every sync: a ranked "Next steps" list per account, on the Dashboard and in a view of its own, in which every goal (a quest, a diary tier, a Combat Achievement tier, an unlock milestone, a boss to learn, a boss to farm, the current Slayer task, and skill goals derived from what blocks the others) says what is met, what is missing and what it leads to, and opens "What do I need"; an Achievement Diaries view (per area and tier: done, what the tier needs, which tiers are closest with the exact gaps, the rewards that matter, and honest where the sync gives tiers only); a Combat Achievements view (points to the next tier, tasks by boss, the open tasks at bosses the account is ready for, most commonly completed first where the wiki says so, the setup one click away, and honest where the exporter's task list is off); a Quests view (status, missing requirements, the Optimal quest guide's order, the items a quest needs with found marks, and quest states set by hand where the sync has none); and the curated, source-cited table `milestones.json` of base §8. Unknown stays unknown everywhere: no number is shown for what the sync does not say, and "not known" comes with "I have this" where only the user can say.
+**Goal.** Two pieces of work, in this order. First, the Wilderness rule follows the project lead's rulings on the questions its plan left open: with nothing kept (skulled) the weapon too obeys the loss limit (Q4); the ammunition a weapon fires obeys the limit for a stack of 100 (Q5); a Slayer task is a Wilderness activity exactly when its master is Krystilia or its location names the Wilderness (Q1); the wordings (Q2) and the layout (Q3) stand as built. Then GearScape guides the account's progression, recomputed from every sync: a ranked "Next steps" list per account, on the Dashboard and in a view of its own, in which every goal (a quest, a diary tier, a Combat Achievement tier, an unlock milestone, a boss to learn, a boss to farm, the current Slayer task, and skill goals derived from what blocks the others) says what is met, what is missing, what it leads to and why it stands where it does, and opens "What do I need"; one "Quests & Diaries" view with three tabs: Achievement Diaries (per area and tier: done, what the tier needs, which tiers are closest with the exact gaps, the rewards that matter, and honest where the sync gives tiers only), Combat Achievements (points to the next tier, tasks by boss, the open tasks at bosses the account is ready for, most commonly completed first where the wiki says so, the setup one click away, and honest where the exporter's task list is off) and Quests (status, missing requirements, the Optimal quest guide's order, the items a quest needs with found marks, and quest states set by hand where the sync has none); and the curated, source-cited table `milestones.json` of base §8. Unknown stays unknown everywhere: no number is shown for what the sync does not say, a goal whose done state is not known is never offered as one to do now, and "not known" comes with "I have this" (or a quest's state select) wherever only the user can say.
 
-**Architecture.** Task 1 changes the weapon walk and the ammunition walk of `src/shared/setup/select.js` under the rule, a few sentences of the catalogue, the risk invariants of `checkSetup`, the task facts of `src/main/engines.js`, Getting there's Wilderness fold and the dry run's Wilderness check. The progress work starts from data: a fetch script adds to the saved data what it lacks (the twelve diary pages, the Optimal quest guide and its notable unlocks, the Combat Achievements page, the quest bucket with its items, the wiki's quest list with quest points, the lead sections of the milestone pages), every request logged in `SAVED\stage-3b`, and fixtures are cut from it. Pure readers under `src/shared/progress/` turn those into a progress catalogue; the requirement-line grammar of `bossPage.js` moves to `src/shared/requirements/wikiReq.js`, so the Boss page and the diary pages are read alike. The registry gains three datasets (`quests`, `quest-list`, `progress-pages`) and `combat-achievements` gains the fields it lacked. `milestones.json` holds about seventy unlocks as requirement trees with quotes of saved pages. The evaluator answers `qp`, `ca` and `slayerUnlock` leaves and lets `manual` leaves be marked. `goals.js` builds the goals of an account, `rank.js` scores and groups them, `check.js` holds them to the rules of section 5.6. View models for quests, diaries and Combat Achievements sit beside them. The engines gain five calls with their IPC channels and preload calls, the account store a narrow `setQuest`. The renderer gains four views (Next steps, Quests, Achievement Diaries, Combat Achievements), a Dashboard card and a rail that holds sixteen entries. A progress pass of the dry run with a check of its own holds every view of the four synthetic banks in five account forms, and the seeded smoke run opens every new view.
+**Architecture.** Task 1 changes the weapon walk and the ammunition walk of `src/shared/setup/select.js` under the rule, a few sentences of the catalogue, the risk invariants of `checkSetup`, the task facts of `src/main/engines.js`, Getting there's Wilderness fold and the dry run's Wilderness check. The progress work starts from data: a fetch script adds to the saved data what it lacks (the twelve diary pages, the Optimal quest guide and its notable unlocks, the Combat Achievements page, the quest bucket with its items, the wiki's quest list with quest points, the lead sections of the milestone pages, and RuneLite's `Quest` enum, by which the exporter names quests), every request logged in the one log of the stage, `SAVED\stage-3b\data\requests.json`, and fixtures are cut from it. Pure readers under `src/shared/progress/` turn those into a progress catalogue; the requirement-line grammar of `bossPage.js` moves to `src/shared/requirements/wikiReq.js` and learns the forms the diary pages and the quest bucket write (D7), so the Boss page and the diary pages are read alike. The registry gains three datasets (`quests`, `quest-list`, `progress-pages`) and `combat-achievements` gains the fields it lacked. `quest-names.json` gives the game's name of each wiki page whose name differs (the subquests of Recipe for Disaster above all, D28). `milestones.json` holds about seventy unlocks as requirement trees with quotes of saved pages. The evaluator answers `qp`, `ca` and `slayerUnlock` leaves and lets `manual` leaves be marked. `goals.js` builds the goals of an account, `rank.js` scores and groups them, `check.js` holds them to the rules of section 5.6. View models for quests, diaries and Combat Achievements sit beside them. The engines gain five calls with their IPC channels and preload calls, the account store a narrow `setQuest`. The renderer gains two views (Next steps; Quests & Diaries with its three tabs), a Dashboard card and two rail entries, so the rail holds ten items now and twelve after part 2. A progress pass of the dry run with a check of its own holds every view of the four synthetic banks in five account forms, and the seeded smoke run opens every new view.
 
 **Tech stack.** As before: Electron 44, Electron Forge 7 with webpack, JavaScript ES modules, Vitest 5 under plain Node. No new dependency.
 
@@ -23,7 +23,7 @@ Do not read `docs/superpowers/plans/2026-10-13-gearscape-stage-1-foundation.md`.
 
 **Order.** After the Wilderness rule and the review of its built work. Before stage 3b part 2 (Skilling, Upgrades, `wear-requirements.json`, gear-upgrade goals; section 8) and the clipboard export for the RuneLite plugins the user has.
 
-**Review.** Not reviewed yet. Findings of a review go into section 10, each with what became of it.
+**Review.** Reviewed once (15 findings, 2026-10-15) and revised; section 10 says what became of each. Findings of a later review go there too.
 
 ---
 
@@ -35,7 +35,7 @@ These bind every task. A task that cannot keep one of them stops and reports; it
 
 1. Never read anything under the user's home `.runelite` directory. Never contact `sync.runescape.wiki`, also not where a wiki page's own script would (D16).
 2. Never print, copy or commit real account data. Fixtures use invented account names ("Test Main", "Iron Tester") and the four synthetic banks of stage 2a (`early`, `mid`, `late`, `edge`); the diary tiers, Combat Achievement tiers and task lists of a synthetic account are invented in `test/fixtures/progress/sections.json` (task 2).
-3. Requests to the wiki are sent by one script alone, `scripts/data/fetch-3b.mjs` of task 2, and only the requests of section 2.3: single and serial, User-Agent `GearScape/2.0 (OSRS account helper; dev)`, at most 50 titles a request, **at most 30 requests for the whole stage** over every run (a continuation of an answer the wiki cut off counts as one), each logged with the bytes of its answer in `SAVED\stage-3b\data\requests.json`. Without `--yes` the script prints what it would send and sends nothing. No other task sends a request; a task that believes it needs another stops and reports. At run time the app's own loaders ask for the new datasets (task 5); that is the app, not a task.
+3. Requests to the wiki are sent by one script alone in this part, `scripts/data/fetch-3b.mjs` of task 2, and only the requests of section 2.3: single and serial, User-Agent `GearScape/2.0 (OSRS account helper; dev)`, at most 50 titles a request, each logged with the bytes of its answer in the one log of the stage, `SAVED\stage-3b\data\requests.json`, which every stage-3b fetch script (this part's and part 2's) appends to and reads its counts from. **At most 30 requests to the wiki for the whole stage** over every run and every script (a continuation of an answer the wiki cut off counts as one); of them **part 1 spends at most 14** (its six to eight requests of 2.3 and the continuations), and **16 stay for part 2** (about eleven lead sections for `wear-requirements.json`, amendment §14.5, and the curated-source pages and training guides, at least thirteen in all). The script refuses to send once the log holds 14 wiki requests of part 1 or 30 in all. The two requests of R8 go to GitHub, not to the wiki (as `fetch-boss-icons.mjs` reads RuneLite's source); they are logged in the same file with their host and count against neither figure. Without `--yes` the script prints what it would send and sends nothing. No other task sends a request; a task that believes it needs another stops and reports. At run time the app's own loaders ask for the new datasets (task 5); that is the app, not a task.
 4. The saved data comes first. `SAVED` is `E:\Koding\gearscape-saved-2a`; `scripts/data/saved.mjs` stays the one module that knows its layout, the new folder `stage-3b` included (task 2).
 5. Tests run under plain Node with no network, no Electron and no real files outside temp directories. Fixtures live in `test/fixtures`. No test reads the saved-data folder.
 
@@ -50,15 +50,15 @@ These bind every task. A task that cannot keep one of them stops and reports; it
 12. Every interpolated value goes through the `html` tag; `raw()` only for constants of the source. Only `src/renderer/index.js` writes `innerHTML`. A quest's name, a diary reward, a Combat Achievement task and a milestone come from the wiki: they are data.
 13. `render(data, state)` is pure. External links are `data-action="open-external"` buttons whose URL passes `isAllowedExternal`; no `<a href>`. Images load from `https://oldschool.runescape.wiki/images/` only.
 14. The production Content Security Policy is unchanged, in `src/index.html` and in `forge.config.js`.
-15. A stylesheet styles no class that neither the page nor the renderer uses, uses no token `app.css` or `theme.css` does not define, declares no animation outside `motion.css`, fades only colours, `opacity` and `transform`, and has no font size under 11 px (L§6). Enter motion only on navigation (L§4): opening a goal, changing a quest's state by hand, marking "I have this" or opening a fold never marks the view.
+15. A stylesheet styles no class that neither the page nor the renderer uses, uses no token `app.css` or `theme.css` does not define, declares no animation outside `motion.css`, fades only colours, `opacity` and `transform`, and has no font size under 11 px (L§6). Enter motion only on navigation (L§4): opening a goal, changing a tab of Quests & Diaries, changing a quest's state by hand, marking "I have this" or opening a fold never marks the view.
 16. Unknown is never shown as zero, and never turned into yes or no. A count, a sum or a gap that hangs on an account section the sync does not hold is `null` with the reason why, never 0; a requirement the sync cannot answer is "not known", never "missing".
 17. UI text is English.
 
 ### 1.3 Reason rules
 
-18. Every sentence the app shows about the account, a goal, a requirement, a quest, a diary or a Combat Achievement comes from the reason catalogue (`src/shared/setup/reasons.js`) through `reasonSentence()`, built with `reason(code, params)`. No module composes a sentence. A new or changed sentence is made in one commit together with its catalogue test, the amendment's §9 (the new §9.11 for progress, W§6 for the Wilderness) and section 5.1 or 5.8 of this plan. Labels of controls, headings and the options of a select ("Do now", "Almost there", "Longer term", "What do I need", "I have this", "Not started", "Optimal quest guide order") are UI text.
+18. Every sentence the app shows about the account, a goal, a requirement, a quest, a diary or a Combat Achievement comes from the reason catalogue (`src/shared/setup/reasons.js`) through `reasonSentence()`, built with `reason(code, params)`. No module composes a sentence. A new or changed sentence is made in one commit together with its catalogue test, the amendment's §9 (the new §9.11 for progress, W§6 for the Wilderness) and section 5.1 or 5.8 of this plan. Labels of controls, headings, tabs and the options of a select ("Do now", "Almost there", "Longer term", "State not known", "What do I need", "I have this", "Not started", "Optimal quest guide order", "Quests", "Achievement Diaries", "Combat Achievements") are UI text.
 19. Sentences say "found in your synced bank" and "not found in your synced bank". No string in `src/` contains "you own", "you do not own" or "you don't own".
-20. One mechanism per question. Whether a requirement is met comes from `evaluateReq()` alone and its sentence from `reqReason()` alone; a goal's place in the list from `rankGoals()` alone; a Wilderness setup from the one slot walk of `select.js`. The one exception is the dry run's own checks (tasks 1 and 12), which work their answers out by themselves on purpose.
+20. One mechanism per question. Whether a requirement is met comes from `evaluateReq()` alone and its sentence from `reqReason()` alone; a goal's place in the list, and which diary tiers are closest, from `rank.js` alone (`rankGoals()` and `closest()`, which reads the readiness and effort `rankGoals()` gave); a quest's state, a subquest's parent's included, from `findQuestState()` alone; a Wilderness setup from the one slot walk of `select.js`. The one exception is the dry run's own checks (tasks 1 and 12), which work their answers out by themselves on purpose.
 21. Pure logic takes plain data in and returns plain data out: no `Map` or `Set` crosses IPC, no function reads the clock, and building the same thing twice gives the same result.
 
 ### 1.4 Process
@@ -95,6 +95,8 @@ The stage brief says the saved folder holds the twelve diary pages, the Optimal 
 
 The repository's exporter fixture `test/fixtures/exporter-logged-in.json` carries `quests.questPoints: 3`; the saved schema does not list that field. D9 says what the app does with it.
 
+Nor does `SAVED` hold RuneLite's `Quest` enum. The exporter names each quest by it (`SCHEMA.md`: `id` is the enum's constant, `name` its display name), the repository's fixture names five quests, and no saved file says how the game names a subquest of Recipe for Disaster or a miniquest. Stage 3a saved RuneLite's Slayer source the same way (`stage-3a/data/rl_SlayerPlugin.java`, `review-opus2-b41c/data/rl_Task.java`); R8 saves the enum (D28).
+
 ### 2.3 The requests of this stage (task 2)
 
 All to `https://oldschool.runescape.wiki/api.php`, in this order, by `scripts/data/fetch-3b.mjs` with `--yes`. Rough sizes are estimates made before any request; the log's bytes replace them in the amendment's §3.9 (task 2).
@@ -107,21 +109,37 @@ All to `https://oldschool.runescape.wiki/api.php`, in this order, by `scripts/da
 | R4 | The wiki's globals | `action=expandtemplates&prop=wikitext&text=` the keys `quests`, `quest points`, `ca easy points`, `ca medium points`, `ca hard points`, `ca elite points`, `ca master points`, `ca grandmaster points`, each between markers | under 5 kB | `globals_0.json` |
 | R5, R6 | Lead sections (`rvsection=0`) | The titles of `scripts/data/milestone-pages.json` (task 2: the fifty pages of the research's milestone leads and the pages D17 names besides), 50 a request | 0.2 to 0.4 MB | `leads_0.json`, `leads_1.json` |
 | R7 | Only where R1 shows it (D16) | The page or module that holds the wiki's completion figures of the Combat Achievement tasks, when it is a page of `oldschool.runescape.wiki`; or the `combat_achievement` bucket again when R1's schema gained a field | under 1 MB | `ca_completion_0.json` or `ca_0.json` |
+| R8 | GitHub, not the wiki (rule 3): the commit at the head of `runelite/runelite`'s `master` (`api.github.com/repos/runelite/runelite/commits/master`), then RuneLite's `Quest` enum at that commit (`raw.githubusercontent.com/runelite/runelite/<commit>/runelite-api/src/main/java/net/runelite/api/Quest.java`) | 2 requests | under 60 kB | `rl_quest_commit.json`, `rl_Quest.java` |
 
-In all 7 to 8 requests and 2.5 to 5 MB, leaving at least 22 of the 30 for continuations. An answer with an `error` field, an HTTP error, or an asked title with neither a revision nor `missing` ends the run without a retry, and its file is not written; a file that exists is never asked for again (as `fetch-getting-there.mjs` does).
+In all 6 to 8 requests to the wiki (R5 and R6 are two while `milestone-pages.json` holds at most 100 titles; a third is needed only past that) and 2.5 to 5 MB, and two to GitHub. Part 1's budget is 14 wiki requests (rule 3), so at least six continuations fit; part 2 keeps 16 of the 30. An answer with an `error` field, an HTTP error, a file at R8 that holds no `enum Quest`, or an asked title with neither a revision nor `missing` ends the run without a retry, and its file is not written; a file that exists is never asked for again (as `fetch-getting-there.mjs` does). Where R8's path answers 404 (the enum moved), the run ends and task 2 stops and reports; nothing searches for it.
 
 ### 2.4 Shapes seen in the research copies
 
 To be confirmed on R1 by task 2's report; task 3 and 4 write their readers against the saved answers, not against this list.
 
 - **A diary page.** `==Overview==` holds a `<tabber>` with `Easy=`, `Medium=`, `Hard=`, `Elite=`; each tab a `{{DiarySkillStats|Skill = N|SkillNotes = {{boostable|n}}|Combat = N|Total = N}}`, a table "Quest requirements" of rows `|- data-rowid="<quest>"`, and a table "Additional requirements" of lines ("Reach 30 [[chompy bird|chompy]] or [[jubbly bird]] kills"). Then `==Easy==` … `==Elite==`, each a task table `data-diary-name="Western Provinces" data-diary-tier="Easy"` (task, requirements as `*{{SCP|Hunter|9|link=y}}` bullets) followed by `===Rewards===` bullets. The research notes say the levels of DiarySkillStats include those the tier's quests need.
-- **The Optimal quest guide.** Rows `|- data-rowid="<name>"` with the cells quest link, quick guide link, `{{Optimal quest|<skill>=<xp>|…}}`, `{{Optimal quest/qp|N}}`, notes, location; markers `{{Optimal quest/train|<skill>|<level>}}` between rows. The research counted 238 rows (235 quests and 3 "Unlock:" rows) and 108 markers; the quest points of the rows sum to 341 of the game's 343, so the guide is no source of quest points.
+- **The Optimal quest guide.** Rows `|- data-rowid="<name>"` with the cells quest link, quick guide link, `{{Optimal quest|<skill>=<xp>|…}}`, `{{Optimal quest/qp|N}}`, notes, location; markers `{{Optimal quest/train|<skill>|<level>}}` between rows. The research copy has 238 rows, of which 8 are "Unlock:" rows (Stronghold of Security, Varrock Museum, Crafting Guild Balloon, Varrock Balloon, Museum Camp, Castle Wars Balloon, Varrock Museum 2, Grand Tree Balloon), so 230 quests, and 220 quest-point markers; the quest points sum to 341 of the game's 343, so the guide is no source of quest points. Counts of rows by kind stay out of the reader's tests until task 2 has read R1; the refusal of a guide under 200 rows (5.4) holds either way.
 - **The notable quest unlocks** (`Template:Optimal quest guide/Recommended Quests`): `====<group>====` headings, then bullets `*[Starting |Progressing ][[Quest]] — <text>`; "Starting" and "Progressing" mean a partial completion suffices. About 100 bullets.
-- **The Combat Achievements globals.** The research expanded `{{Globals|ca easy points}}` … `{{Globals|ca master points}}` to 41, 169, 436, 1,100 and 1,965; the grandmaster key gave a Lua error.
+- **The Combat Achievements globals.** The research expanded `{{Globals|ca easy points}}` … `{{Globals|ca master points}}` to 41, 169, 436, 1,100 and 1,965; the grandmaster key gave a Lua error. These are exactly the cumulative sums of every task's points in the bucket (2.1), so they are taken as the points available, not the points a tier needs, unless R1 shows otherwise (D16).
+- **The quest list** (`Quests/List`, rendered). Two quest tables (free-to-play and members) with a quest-point column whose heading is an icon: 194 rows carry a number, summing to 353, which is the game's 343 with Recipe for Disaster counted twice (the parent's 10 and 1 for each of its ten subquest rows "Recipe for Disaster/…"). A third table holds the 19 miniquests and has no quest-point column (D9).
+- **Requirement lines the readers must handle** (counted on the research copies with throwaway scripts; task 3 and 4 count them again on R1 and R2 and report):
+
+  | Form | Where, and how often in the research copies | Read as (D7) |
+  | --- | --- | --- |
+  | `{{SCP\|Quest}} [[Q]]`, optionally "(partially)" | the Boss page | Q completed, or started (today's `questOf`) |
+  | a bare `[[Q]]` in a diary's "Quest requirements" row | every quest row of the diary tables (`\|- data-rowid="Big Chompy Bird Hunting"` then `\|[[Big Chompy Bird Hunting]]`) | Q completed |
+  | `[[Recipe for Disaster/Freeing King Awowogei]] subquest`, whose `data-rowid` is "Recipe for Disaster/King Awowogei" | Western Provinces Hard and Elite | the subquest of the link completed (the row id is not read) |
+  | `Partial completion of [[Q]]`; `Completion of [[A]] and partial completion of [[B]]` | Western Provinces Medium (Monkey Madness I, One Small Favour), and task bullets | `{ t: 'quest', state: 'partial' }`; the second all of A completed and B partial |
+  | `Started [[Q]]` | Western Provinces Hard and Elite (Mourning's End Part I), task bullets (Regicide) | Q started |
+  | `Defeat [[Boss]]` | Western Provinces Hard and Elite (Zulrah) | `kc` 1 of the boss where `boss-keys.json` knows it, else manual |
+  | `Reach N [[chompy bird\|chompy]] or [[jubbly bird]] kills` and other lines | every Western Provinces tier | manual (markable) |
+  | top-level `* Completion of [[Q]]` / `* Completed [[Q]]` (optionally "quest" behind) outside "Completion of the following quests" | the quest bucket: 20 and 5 lines outside the "Full guide" rows (Jungle Potion, Nature Spirit ×2, Creature of Fenkenstrain, Ghosts Ahoy ×2, Recipe for Disaster → Cook's Assistant, The Eyes of Glouphrie, Elemental Workshop II, The Fremennik Isles, Rag and Bone Man II ×2, …) | Q completed |
+  | `Starting [[Q]]` / `Progressing [[Q]]` | the notable quest unlocks | partial |
+  | lines that say "ability to …" (defeat, evade, kill, survive …) | the quest bucket: 67 lines in 61 rows mention "ability to", 50 of them "ability to defeat/evade/kill/survive" | soft manual (D11, D12) |
 
 ### 2.5 Requests of this planning session
 
-None. Nothing was fetched; nothing was read from a `.runelite` folder. The measurements of 2.1 read saved files only.
+None. Nothing was fetched; nothing was read from a `.runelite` folder. The measurements of 2.1 read saved files only; the counts of 2.4 that the revision after the review added read the research copies of the scratch folder (the quest bucket, the Western Provinces page, the guide, the quest list) with throwaway scripts, which are not kept.
 
 ---
 
@@ -142,29 +160,30 @@ Reviewers: these are deliberate. Each says why.
 
 | # | Decision | Why |
 | --- | --- | --- |
-| D5 | **The data is fetched, not taken from the scratch folder.** Task 2 sends the requests of section 2.3 and saves the answers with revision ids under `SAVED\stage-3b\data`; the research copies of the scratch folder are not copied and not read. Every fixture is cut from the stable copy. | The saved folder lacks what the brief says it holds (2.2). The scratch copies cover one diary of twelve, have no revision ids and live in a temp folder; a fixture cut from them could not be cut again. Seven or eight requests are well inside the cap. |
-| D6 | **Three new datasets and one with more fields.** `quests` (R2's query, 24 h), `quest-list` (R3, 7 d), `progress-pages` (the wikitext of the 16 page titles of R1 and the completion page of D16 where there is one, a revision check every 24 h and the text of the pages that changed, as `gear-tables` does), and `combat-achievements` selecting `task` and `type` beside `name`, `tier`, `monster`, `id` (its loader keeps them; the rows it gives today stay as they are). The bucket schemas of R1 are dev data only. | Base §6 lists the quest bucket, the diary pages and the quest order as datasets. One page dataset makes a quiet day one revision-check request. The task's own words (`task`) are what the Combat Achievements view lists. |
-| D7 | **One grammar for requirement lines.** The line reader of `bossPage.js` (an `{{SCP|Skill|N}}` level, `{{SCP|Quest}}` with a quest link, "Completion of" / "Started", a `<monster> Slayer task`, a `{{plink}}` item, joints "or" and "and") moves to `src/shared/requirements/wikiReq.js` as `lineReq(pieces)`, and `bossPage.js` imports it; the diary pages' "Quest requirements" rows and "Additional requirements" lines and the milestones' evidence are read with it. A line it does not know is a `manual` requirement. The quest bucket's rendered spans have a reader of their own in `quests.js`. | One reading of one notation; the Boss page's tests pin that the move changes nothing there. |
-| D8 | **The evaluator answers three more leaves.** `qp`: met when the quest points of the quests the account has finished reach the number, unmet when even the quests it has not finished or whose state is not known cannot make it up, else not known (5.6). `ca` `{ tier }`: met when the account's Combat Achievement points reach the tier's threshold, unmet when they are known and below it, else not known. `slayerUnlock` `{ key, text }` (new): the exporter's `slayer.unlocks[key]`; a key the map does not hold is not known. The context of `reqContext()` gains `questPoints` (the quest list's points by quest) and `caTiers` (points per tier and thresholds), both null where their dataset is missing. A `manual` leaf is read from `manual.unlocks['progress:manual:<slug of its text>']`, which only `true` answers (met); the old key `manual:<text>`, which nothing ever wrote, is dropped. | Quests, diaries and milestones need quest points; Combat Achievement tiers and some milestones need the tier; the slayer helmet and other milestones are Slayer unlocks the exporter names. "I have this" needs an id `setUnlock` takes. |
-| D9 | **Quest points.** The account's quest points are the sum, over the quests it has finished (synced, else by hand), of the points the quest list gives them; a finished quest the list does not give is not counted and makes the sum a lower bound (5.6). Where the exporter's file carries `quests.questPoints` as a whole number, the adapter keeps it in a section `questPoints` (exporter only) and that number is the account's, whatever the sum says. | The saved schema names no such field, the repository's fixture does; reading it where it is costs nothing and is the game's own count. The sum of the wiki's list is exact where every finished quest is in it. |
-| D10 | **Manual entries.** Quest states by hand (base §4 `manual.quests`) are set one at a time through a new narrow call `account.setQuest(name, state, accountId)` (`state` one of `NOT_STARTED`, `IN_PROGRESS`, `FINISHED`, or `null` to take it back; at most 400 entries; the name must be a quest of the `quests` dataset, which the engines check). A synced state always wins over one set by hand (`findQuestState` as it is); the Quests view offers the control only for a quest the sync gives no state for. "I have this" of progress goes through `account.setUnlock` with ids that begin `progress:` (a milestone's own mark `progress:milestone:<id>`, a manual leaf `progress:manual:<slug>`). No diary tier and no Combat Achievement is entered by hand (Q4 of 3.3). | Base §5.4: quests, diaries and ca come from the exporter, then manual entries; the brief asks for manual quest states. The narrow calls follow the travel plan's review, which made account writes one at a time. |
-| D11 | **The goals** (base §9.6 with §2 and §15 of the amendment). One goal per: quest not finished (synced or by hand; a quest of the dataset), diary tier not done, the next Combat Achievement tier not reached (one goal), validated milestone the account is not known to have, boss of the catalogue (to learn while no kills are recorded, else to farm where the wiki guide has a rate; a boss with kills and no rate is no goal), the current Slayer task (pinned), and skill goals (D13). A goal carries its hard requirement (`requires`), its soft one (`soft`, the ladder's recommended levels of a boss), its leaves with their status, what it leads to and its rewards. No gear-upgrade goal (part 2). Ids: `quest:<slug>`, `diary:<area slug>:<tier>`, `ca:<tier>`, `unlock:<milestone id>`, `learn:<boss key>`, `farm:<boss key>`, `skill:<skill key>`, `slayer:current`. A goal the account has done is no entry of Next steps; its page still opens (the Quests view opens a finished quest). | The goal types of the brief. Boss goals come from the rows of the boss list, so the list and Next steps never disagree about a boss. |
-| D12 | **Groups and order.** A goal's group: **Do now** when its hard requirement is met (every leaf met, none unknown); **Almost there** when it is not and its readiness (5.6) is at least `ALMOST_READINESS` (0.6) and every unmet leaf is a skill level, Combat Achievement points, or a quest whose own requirements are met; **Longer term** otherwise. A skill goal and the Combat Achievement goal require their own leaf (the level, the tier), so they are never "Do now": they stand where the gap puts them. A goal with an unmet or unknown hard leaf is never in "Do now"; a boss whose only shortfall is a recommended level (`caution`) is "Almost there". Inside a group goals are ordered by `score = value × readiness ÷ (1 + effort)` (5.6), ties by type order and title. The first ten across the groups (the Dashboard shows five) hold at most three goals of one type; a fourth stands after the tenth. The Slayer task is pinned above "Do now" and not scored. The constants live in `rank.js`, provenance ESTIMATE, and no score, readiness or effort is shown; `GOAL_ORDER` says how the list is ordered. | Base §9.6 as written, with the two hard rules the brief's dry run checks (a goal whose hard requirement is unmet or not known is never offered as one to do now). An unknown is no reason to promise. |
-| D13 | **Skill goals are derived.** For each skill, the lowest level that is the last missing leaf of at least one goal (every other leaf of that goal met) makes one goal "Train <skill> to <level>", which leads to exactly those goals; its readiness is that of the experience still needed (where known), its value the sum of half the values of the goals it completes. A skill that is the last leaf of no goal gets none. Its panel lists the goals it completes, each with its other leaves, and the experience still needed where it is known; the kit check of §15 waits for the Skilling view (part 2). | Base §9.6: "Skill goals are never authored; they appear as the missing requirements of other goals." The "last missing leaf" rule names a level that changes something, and is checkable. |
-| D14 | **"What do I need"** (§15) is the page of a goal in the Next steps view (and of a quest in the Quests view), its crumb "Next steps › <title>". For a boss goal: the readiness lists of its row, the setup of the boss in the mode of `settings.setupMode` (the setup panel of the Bosses view, the switches and the Wilderness switch included) and its Getting there card; for the Slayer task: the setup the Slayer view shows and its Getting there card; for a quest: its requirements with marks, the items it needs with found marks (§15), the enemies with a way to the boss where the catalogue has it, its start, its rewards and its place in the Optimal quest guide; for a diary tier: its requirements with marks, its rewards and the way to its wiki page; for the Combat Achievement tier: points held and needed and the bosses with open tasks of that tier; for a milestone: its requirement tree with marks, a boss in it with a way to its setup, an item with its price; for a skill goal: D13. Getting there of a quest's start and of a diary's area is not built (section 8). | §15's table, fitted to the views as they are: the setup panel and the Getting there card are reused, not drawn again. |
-| D15 | **The Achievement Diaries view.** Per area (the twelve pages, in the game's order of the exporter's file) and tier: done (the exporter's `complete`, else not known), the tier's requirements from the page (skills with the wiki's boostable mark, quests, quest points, combat level, the additional lines as markable manual leaves), and the rewards: every bullet, those that matter first. A reward matters when one of its links names a validated milestone or a method of `transports.json` (an item Getting there can suggest), each said with `DIARY_REWARD_MILESTONE` or `DIARY_REWARD_TRAVEL`. **Closest tiers**: the tiers not done whose leaves are all known, by the fewest unmet quests, then the least experience still needed (where every skill's experience is known), then the fewest levels; at most five, each with its exact gaps. With diaries not known no tier is "closest" and nothing is called done. `DIARY_TIERS_ONLY` always stands: the sync gives tiers, never tasks. | The user: "what is done, what the tier needs, which tiers are closest for this account right now with the exact gaps, and what the tier's rewards unlock"; "honest states where the sync lacks detail". A reward is judged by what GearScape already follows, not by a taste of its own. |
-| D16 | **The Combat Achievements view.** Points held are the exporter's tier counts times the points of each tier (the Combat Achievements page, R1), exact without the task list; the next tier's threshold from the same page, cross-checked in dev with R4's globals. Tasks are grouped by boss through `boss-keys.json`'s `caMonsters` (a monster no row names is a group of its own, without a setup). With the task list: the open tasks at bosses whose row is `ready`, then `caution`, each with a way to the boss's setup (the Bosses view with the boss open), ordered by the wiki's completion figure, most commonly completed first, where task 2 finds one on `oldschool.runescape.wiki`; else by tier, easiest first, then the wiki's id, with `CA_ORDER` of the form `tier`. Without the task list: the tiers' counts and points, every boss's tasks by tier with "not known" done marks, and `CA_TASKS_OFF`, which says how to turn the option on. A completion figure served only by `sync.runescape.wiki` is never read (rule 1; Q2 of 3.3). | The user's words; base §2 put per-task tracking out of scope for the base version, §13.6 of the amendment brought it back through the exporter's list. The thresholds and the points per tier are wiki facts read at run time, not typed. |
+| D5 | **The data is fetched, not taken from the scratch folder.** Task 2 sends the requests of section 2.3 and saves the answers with revision ids under `SAVED\stage-3b\data`; the research copies of the scratch folder are not copied and not read. Every fixture is cut from the stable copy. | The saved folder lacks what the brief says it holds (2.2). The scratch copies cover one diary of twelve, have no revision ids and live in a temp folder; a fixture cut from them could not be cut again. Six to eight wiki requests are well inside part 1's budget of 14 (rule 3). |
+| D6 | **Three new datasets and one with more fields.** `quests` (R2's query, 24 h), `quest-list` (R3, 7 d), `progress-pages` (the wikitext of the 16 page titles of R1 and the completion page of D16 where there is one, a revision check every 24 h and the text of the pages that changed, as `gear-tables` does), and `combat-achievements` selecting `task` and `type` beside `name`, `tier`, `monster`, `id` (its loader keeps them; the rows it gives today stay as they are). The bucket schemas of R1 are dev data only. | Base §6 lists the quest bucket, the diary pages and the quest order as datasets. One page dataset makes a quiet day one revision-check request. The task's own words (`task`) are what the Combat Achievements tab lists. |
+| D7 | **One grammar for requirement lines.** The line reader of `bossPage.js` (an `{{SCP|Skill|N}}` level; `{{SCP|Quest}} [[Q]]` with an optional "(partially)", read as started, which is all `questOf` reads today; an `{{SCP|diary}}` tier; a `<monster> Slayer task`; a `{{plink}}` item; joints "or" and "and") moves to `src/shared/requirements/wikiReq.js` as `lineReq(pieces, { bossKeys })`, and `bossPage.js` imports it. It learns the forms of the table "Requirement lines the readers must handle" of 2.4, none of which it reads today: a bare quest link of a quest table and the subquest row by its link (completed); "Completion of [[Q]]" and "Completed [[Q]]" (completed); "Partial completion of [[Q]]", also behind "and", and "Starting/Progressing [[Q]]" (`{ t: 'quest', state: 'partial' }`, which the evaluator answers already, with the mark `travel:partial:<slug>` of Getting there); "Started [[Q]]" (started); "Defeat [[Boss]]" (`{ t: 'kc', boss, n: 1 }` where `boss-keys.json` knows the boss, else manual). `isSoftLine(text)` says a line of "ability to …" is soft (D12). The diary pages' "Quest requirements" rows and "Additional requirements" lines, the quest bucket's lines that are no span and the milestones' evidence are read with it. A line it does not know is a `manual` requirement, and `check-parsers.mjs` counts the quest and diary lines left manual. The quest bucket's rendered spans have a reader of their own in `quests.js`. | One reading of one notation; the Boss page's tests pin that the move changes nothing there. Each form is pinned in `wikiReq.test.js`, `quests.test.js` and `diaries.test.js`; without them key quests (Nature Spirit, Ghosts Ahoy, Recipe for Disaster) would lose real prerequisites and become "not known". |
+| D8 | **The evaluator answers three more leaves, and marks where the sync is silent.** `qp`: met when the quest points of the quests the account has finished reach the number, unmet when even counting every quest whose state is not known as finished it falls short (a quest known not started or in progress adds nothing), else not known (5.6). `ca` `{ tier }`: met when the account's Combat Achievement points reach the tier's threshold, unmet when they are known and below it, else not known. `slayerUnlock` `{ key, text }` (new): the exporter's `slayer.unlocks[key]`; a key the map does not hold is not known. The context of `reqContext()` gains `questPoints` (the points by quest of D9), `caTiers` (points per tier and thresholds) and `questParts` (D28), each null where its dataset is missing. A `manual` leaf is read from `manual.unlocks['progress:manual:<slug of its text>']`, which only `true` answers (met); the old key `manual:<text>`, which nothing ever wrote, is dropped. Where the sync has no `diaries` section, a `diary` leaf is met by the mark `progress:diary:<area slug>:<tier>` and not known without it; where it has no `ca` section, a `ca` leaf is met by the mark `progress:ca:<tier slug>` (the tier or a higher one marked) and not known without it. A synced section always outranks a mark, as a synced quest state outranks one set by hand; a mark never answers "unmet". | Quests, diaries and milestones need quest points; Combat Achievement tiers and some milestones need the tier; the slayer helmet and other milestones are Slayer unlocks the exporter names. "I have this" needs an id `setUnlock` takes. Without the marks a diary or Combat Achievement leaf of a boss, quest or milestone would stay "not known" for ever on an account without the exporter, against the brief's "not known" with a remembered "I have this". |
+| D9 | **Quest points.** The points of a quest come from the quest list (R3): a quest of its tables its number; a miniquest of its miniquest table 0; a quest with parts (D28: Recipe for Disaster) is not counted itself, its parts are (1 each), so the parent's 10 is never added beside them. The catalogue's `questPoints` map holds these, keyed by the `questKey` of the game's name; summed over every quest it is about 343 (the research copy: 353 − 10). The account's quest points are the sum over the quests it has finished (synced, else by hand; a part by its own state); a finished quest or one of unknown state that the map lacks makes the upper bound open (5.6). Where the exporter's file carries `quests.questPoints` as a whole number, the adapter keeps it in a section `questPoints` (exporter only) and that number is the account's, whatever the sum says. A count shown to the user carries whether it is exact (`{ value, exact }`, 5.7): "at least {n}" where it is a lower bound. | The saved schema names no such field, the repository's fixture does; reading it where it is costs nothing and is the game's own count. The exporter names every quest of RuneLite's list, miniquests included, so a miniquest without points would leave every exporter account's upper bound open and a `qp` leaf never unmet (Dragon Slayer II's 200 shown as "not known" for a 50-point account). Twelve quests set by hand say "at least 12", never "12". |
+| D10 | **Manual entries.** Quest states by hand (base §4 `manual.quests`) are set one at a time through a new narrow call `account.setQuest(name, state, accountId)` (`state` one of `NOT_STARTED`, `IN_PROGRESS`, `FINISHED`, or `null` to take it back; at most 400 entries; the name must be a quest of the `quests` dataset, which the engines check). A synced state always wins over one set by hand (`findQuestState` as it is); the Quests tab offers the control only for a quest the sync gives no state for, and never for a quest with parts (its state is its parts', D28). "I have this" of progress goes through `account.setUnlock` with ids that begin `progress:` (a milestone's own mark `progress:milestone:<id>`, a manual leaf `progress:manual:<slug>`, a diary tier `progress:diary:<area slug>:<tier>` and a Combat Achievement tier `progress:ca:<tier slug>`, the last two offered only where the sync has no such section, D8). No Combat Achievement task is entered by hand (Q4 of 3.3). | Base §5.4: quests, diaries and ca come from the exporter, then manual entries; the brief asks for manual quest states, and "not known" with a remembered "I have this" wherever the sync cannot know. The narrow calls follow the travel plan's review, which made account writes one at a time. |
+| D11 | **The goals** (base §9.6 with §2 and §15 of the amendment). One goal per: quest of the dataset not known finished, diary tier not known done, the next Combat Achievement tier not reached (one goal), validated milestone the account is not known to have, boss of the catalogue (to learn while no kills are recorded, else to farm where the wiki guide has a rate; a boss with kills and no rate is no goal), the current Slayer task (pinned), and skill goals (D13). A goal carries its hard requirement (`requires`), its soft one (`soft`: the ladder's recommended levels of a boss, and a quest's or tier's lines of "ability to …"), its leaves with their status, what it leads to and its rewards. **Whether a goal is done is `true`, `false` or `null`** (not known), and a goal whose done state is `null` is never in "Do now" (D12). By type, and where its section is missing: a quest is done by its state (synced, else by hand; a quest with parts by its parts, D28): `FINISHED` true, another state false, no state `null` (without the quests section and without a state set by hand, every quest is `null`); a diary tier by the exporter's `complete`, and without the `diaries` section by its mark (`true`) or `null`; the Combat Achievement goal exists only with the `ca` section (without it the next tier is not known: no goal, and `CA_UNKNOWN` among the notes); a milestone by its `have` (D18): met true, unmet false, not known `null`, and with `have` null by its `requires` (met true, unmet false, not known `null`); a boss, a skill goal and the Slayer task are never done (`false`). No gear-upgrade goal (part 2). Ids: `quest:<slug>`, `diary:<area slug>:<tier>`, `ca:<tier>`, `unlock:<milestone id>`, `learn:<boss key>`, `farm:<boss key>`, `skill:<skill key>`, `slayer:current`. A goal the account has done is no entry of Next steps; its page still opens (the Quests tab opens a finished quest). What a goal leads to, a skill goal's source and the value a goal draws from others count only goals whose done is `false`. | The goal types of the brief. Boss goals come from the rows of the boss list, so the list and Next steps never disagree about a boss. A plain yes/no would turn an unknown done state into "not done" (rule 16): Cook's Assistant has no requirements, so a maxed account without the exporter would be told to do it now; Piety with its requirements met and its `have` unknown likewise. |
+| D12 | **Groups and order.** A goal's group: **State not known** (`unknown`) when its done state is `null`, whatever its requirements: shown after the others, folded, quiet, each row with the state select (a quest) or "I have this" (a diary tier, a milestone) and `GOAL_STATE_UNKNOWN`, never among the first ten; **Do now** when its done state is `false`, its hard requirement is met (every leaf met, none unknown) and its soft one is met; **Almost there** when it is not and its readiness (5.6) is at least `ALMOST_READINESS` (0.6) and every unmet hard leaf is a skill level, Combat Achievement points, or a quest whose own requirements are met, and also when the hard requirement is met and only the soft one is unmet or not known (`caution`, as a boss whose only shortfall is a recommended level); **Longer term** otherwise. A skill goal and the Combat Achievement goal require their own leaf (the level, the tier), so they are never "Do now": they stand where the gap puts them. A goal with an unmet or unknown hard leaf, or whose done state is not known, is never in "Do now". An unknown `manual` leaf (one only the user can answer, with "I have this") weighs less in readiness than another unknown (0.9 against 0.7), so the chompy lines of every Western Provinces tier do not push a tier whose every known leaf is met out of "Almost there". Inside a group goals are ordered by `score = value × readiness ÷ (1 + effort)` (5.6), ties by type order and title. Every type has an effort: a quest its length, a diary tier its task count, the Combat Achievement goal the points still needed, a boss and a milestone a stated constant, each plus the experience still needed. The first ten across "Do now", "Almost there" and "Longer term" (the Dashboard shows five) hold at most three goals of one type, and keep a seat for the best diary tier and for the Combat Achievement goal where either stands in "Do now" or "Almost there"; a goal the cap or a seat moved past the tenth says so. The Slayer task is pinned above "Do now" and not scored. The constants live in `rank.js`, provenance ESTIMATE. No score is shown as a number; each row carries `GOAL_WHY`, built from the largest terms of its score ("every requirement is met", "needed for 3 other steps", "a short quest", "45 points to the next tier"), and `GOAL_ORDER` says how the list is ordered. | Base §9.6 as written, with the hard rules the brief's dry run checks (a goal whose hard requirement is unmet or not known, or whose done state is not known, is never offered as one to do now). An unknown is no reason to promise. The constants of 5.6 are set so that a met short quest that three other steps need outranks a boss to farm, and diaries and Combat Achievements reach the first ten: the user asked to "guide progression with the various diaries … achievements". A row that says why it stands where it does can be argued with. |
+| D13 | **Skill goals are derived.** For each skill, the lowest level that is the last missing leaf of at least one goal whose done state is `false` (every other hard leaf of that goal met, or an unknown `manual` leaf; soft leaves do not count) makes one goal "Train <skill> to <level>", which leads to exactly those goals; where an unknown manual leaf stays, `GOAL_SKILL` names it as one only the user can confirm. Its readiness is that of the experience still needed (where known), its value the sum of half the values of the goals it completes. A skill that is the last leaf of no goal gets none. Its panel lists the goals it completes, each with its other leaves, and the experience still needed where it is known; the kit check of §15 waits for the Skilling view (part 2). | Base §9.6: "Skill goals are never authored; they appear as the missing requirements of other goals." The "last missing leaf" rule names a level that changes something, and is checkable. Without the exception for manual leaves no skill goal would come from a Western Provinces tier, each of which has a chompy line; the "ability to" lines are soft and do not count at all. |
+| D14 | **"What do I need"** (§15) is the page of a goal in the Next steps view (and of a quest or a tier in Quests & Diaries), its crumb "Next steps › <title>". For a boss goal: the readiness lists of its row, the setup of the boss in the mode of `settings.setupMode` (the setup panel of the Bosses view, the switches and the Wilderness switch included) and its Getting there card; for the Slayer task: the setup the Slayer view shows and its Getting there card; for a quest: its requirements with marks, the items it needs with found marks (§15), the enemies with a way to the boss where the catalogue has it, its start, its rewards and its place in the Optimal quest guide; for a diary tier: its requirements with marks (`DIARY_LEVELS_NOTE` beside a level no task of the tier names), the earlier tiers of the area not done, its rewards and the way to its wiki page; for the Combat Achievement tier: points held and needed and the bosses with open tasks of that tier; for a milestone: its requirement tree with marks, a boss in it with a way to its setup, an item with its price; for a skill goal: D13. Getting there of a quest's start and of a diary's area is not built (section 8). | §15's table, fitted to the views as they are: the setup panel and the Getting there card are reused, not drawn again. |
+| D15 | **The Achievement Diaries tab.** Per area (the twelve pages, in the game's order of the exporter's file) and tier: done (the exporter's `complete`; without the section the tier's mark, else not known), the tier's requirements from the page (skills with the wiki's boostable mark, quests, quest points, combat level, the additional lines through `lineReq`, what it does not read as markable manual leaves), and the rewards: every bullet, those that matter first. A level of DiarySkillStats above every level the tier's own task table names for that skill is one the wiki adds for a quest or another requirement of the tier: it stays a hard leaf, and `DIARY_LEVELS_NOTE` stands beside it. A reward matters when one of its links names a validated milestone or a method of `transports.json` (an item Getting there can suggest), each said with `DIARY_REWARD_MILESTONE` or `DIARY_REWARD_TRAVEL`. **Closest tiers**: `closest()` of `rank.js` over the diary goals whose done state is `false`, by the group `rankGoals()` gave them, then their readiness (higher first), then their effort (lower first), then the area order; unknown leaves do not keep a tier out, they are counted in its `gap.unknown` and shown as "not known" with their mark; at most five, each with its exact gaps (`DIARY_GAP`: quests, the sum of the levels short and the number of skills they are in, the experience where every short skill's is known, the leaves not known). With diaries not known (no section and no mark) no tier is "closest" and nothing is called done. `DIARY_TIERS_ONLY` always stands: the sync gives tiers, never tasks. | The user: "what is done, what the tier needs, which tiers are closest for this account right now with the exact gaps, and what the tier's rewards unlock"; "honest states where the sync lacks detail". A reward is judged by what GearScape already follows, not by a taste of its own. Every Western Provinces tier has a chompy line only the user can answer, so "every leaf known" would never let one be closest; and a second order beside `rankGoals()` (fewest quests first) would put a tier with millions of experience to go ahead of one a short quest away (rule 20). |
+| D16 | **The Combat Achievements tab.** Points held are the exporter's tier counts times the points of each tier (the Combat Achievements page, R1), exact without the task list; the next tier's threshold from the same page: the points the tier **requires** (the page's column or line of points required for its rewards), never a column of the total points its tasks are worth. R4's globals are the cumulative sums of every task's points (2.4), so they are taken as the points available and serve as the dev check of the points per tier, not of the thresholds; where every threshold read equals the bucket's cumulative sum, task 4 stops and reports, since the reader has most likely read the totals. Tasks are grouped by boss through `boss-keys.json`'s `caMonsters` (a monster no row names is a group of its own, without a setup). With the task list: the open tasks at bosses whose row is `ready`, then `caution`, each with a way to the boss's setup (the Bosses view with the boss open), ordered by the wiki's completion figure, most commonly completed first, where task 2 finds one on `oldschool.runescape.wiki`; else by tier, easiest first, then the wiki's id, with `CA_ORDER` of the form `tier`. Without the task list: the tiers' counts and points, every boss's tasks by tier with "not known" done marks, and `CA_TASKS_OFF`, which says how to turn the option on. A completion figure served only by `sync.runescape.wiki` is never read (rule 1; Q2 of 3.3). | The user's words; base §2 put per-task tracking out of scope for the base version, §13.6 of the amendment brought it back through the exporter's list. The thresholds and the points per tier are wiki facts read at run time, not typed. A total read as a threshold would tell the user they need every task of a tier, a wrong answer to the user's first ask ("points to the next tier threshold"). |
 | D17 | **`milestones.json`** (base §8). About seventy rows: prayers (Protect from Melee, Piety, Rigour, Augury, Preserve), capes (Fire cape, Infernal cape, God capes, Quest point cape, Ava's devices), equipment milestones (Barrows gloves, Dragon defender, Fighter torso, Berserker ring (i), Imbued heart, Ferocious gloves, Slayer helmet (i) …), Slayer unlocks (Malevolent masquerade, Bigger and Badder, Ring bling, Herb sack …), spellbooks and spells (Ancient Magicks, Lunar spellbook, Vengeance, Ice Barrage, Thralls), transport (Fairy rings, Spirit trees, Ardougne cloak 1, Explorer's ring 2, Morytania legs 3, Kandarin headgear 1, Rada's blessing 4, Royal seed pod, Slayer ring (eternal)), access (God Wars Dungeon, Warriors' Guild, Myths' Guild …) and others (Bonecrusher, Rune pouch, Ornate rejuvenation pool, Book of the dead, Zenyte shard). A row is `{ id, name, kind, page, requires, have, weight, tags, evidence: [{ page, quote }], validated, source }` (5.5). Only `validated` rows are goals; the validator holds every quote to the plain text of a saved page (Unlockable content, the notable quest unlocks, the leads of R5 and R6, the travel plan's saved sources) and every leaf of `requires` and `have` to a quote, as `validateTransports` does; `weight` (1 to 5) is a judgement, ESTIMATE, and the only number of the row not backed by a quote. | Base §8 names the table; the travel plan's `transports.json` showed the form a person can check. The list is the research's fifty plus the unlocks the boss requirements and the quest unlocks name most. |
-| D18 | **A milestone is "had"** by its `have`: an item found in the synced bank, a quest finished, a Slayer unlock the exporter names, or the user's mark `progress:milestone:<id>`; `have` null means the milestone is had once its `requires` is met (a gate, such as access to an area). A milestone whose `have` is not known is listed with "not known" and "I have this", never as missing. | The sync says nothing of a scroll read or a prayer unlocked; only the user can. |
+| D18 | **A milestone is "had"** by its `have`: an item found in the synced bank, a quest finished, a Slayer unlock the exporter names, or the user's mark `progress:milestone:<id>`; `have` null means the milestone is had once its `requires` is met (a gate, such as access to an area). A milestone whose `have` is not known has the done state `null` (D11): it stands under "State not known" with `GOAL_STATE_UNKNOWN` and "I have this", never as missing and never under "Do now", even where its requirements are met (its row says so with `GOAL_MET`). | The sync says nothing of a scroll read or a prayer unlocked; only the user can. |
 | D19 | **Where the code lives.** Pure: `src/shared/progress/quests.js`, `questGuide.js`, `diaries.js`, `combat.js` (readers, tasks 3 and 4), `catalogue.js` (the progress catalogue from the datasets, task 5), `goals.js`, `rank.js`, `check.js` (task 7), `questsView.js`, `diariesView.js`, `combatView.js`, `panels.js` (task 8). Main: `src/main/wiki/progressSources.js` (loaders, task 5); `engines.js` gains `progress`, `goal`, `quests`, `diaries`, `combat` (task 9), reusing its own builds (the boss rows, the task facts, the item index). | The pure modules can be tested without the engines; the engines decide when to build. |
-| D20 | **Recomputed on every sync, built once per change.** The progress build of an account is kept under a key of its own: the account's `accountDataKey` (which holds the sections the boss list reads, `ca` and `diaries` among them, and every manual entry), the experience of every skill (that key reads levels only, `levelsOf`), the section `questPoints`, and the fetch times of the list datasets and the four progress datasets. A new sync that changes nothing a goal reads gives the same object. The build yields between goal types. Budgets in 5.12. | The user: "Everything recomputed from the synced account each time ... suggestions change as the account changes." With RuneLite running an account is stored three times a minute; experience changes with every kill. |
+| D20 | **Recomputed on every sync, built once per change.** The progress build of an account is kept under a key of its own: the account's `accountDataKey` (which holds the sections the boss list reads, `ca` and `diaries` among them, and every manual entry), the experience of every skill (that key reads levels only, `levelsOf`), the section `questPoints`, the Slayer section's `unlocks` and the current task's `amount` (that key reads the task through `taskOf`, which keeps neither), and the fetch times of the list datasets and the four progress datasets. A new sync that changes nothing a goal reads gives the same object. The build yields between goal types. Budgets in 5.12. | The user: "Everything recomputed from the synced account each time ... suggestions change as the account changes." With RuneLite running an account is stored three times a minute; experience changes with every kill, so the amount left of the task, which falls with the same kills, adds no rebuild. Without the unlocks a Slayer reward bought would leave the `slayerUnlock` leaves and the milestones' `have` with their old answer, and the pinned task's "{amount} left" would stand still while the user kills. |
 | D21 | **The IPC surface.** `progress.next()`, `progress.goal(goalId)`, `progress.quests()`, `progress.diaries()`, `progress.combat()` answer for the active account; `account.setQuest(name, state, accountId)` and `account.setUnlock(id, have, accountId)` with `progress:` ids write for it. Each handler checks its argument's form and length; whether the data has such a goal or quest is the engines' to say (`null` where it has none). | The style of the existing calls (base §3, §16.7). |
-| D22 | **The rail.** "Combat" holds Bosses, Slayer, Combat Achievements, then the room for Upgrades; "Progress" holds Next steps, Quests, Achievement Diaries, then the room for Skilling. That is twelve items today (labels count) and fourteen after part 2, so the slide of the active bar is written up to sixteen items (`theme.css`). New icons: a signpost (Next steps), the quest scroll the rail already has (Quests), an open book (Achievement Diaries), a shield with a star (Combat Achievements). The view ids are `next`, `quests`, `diaries`, `combat`. | The user asked for a grouped sidebar that scales; Combat Achievements are fought for, the others are progress. The reserved id `quests` (look and motion §9) keeps its icon. |
+| D22 | **The rail, kept simple** (Q3). "Combat" stays Bosses, Slayer, then the room for Upgrades; "Progress" holds Next steps, then **Quests & Diaries** (the reserved id `quests`, one view with three tabs: Quests, Achievement Diaries, Combat Achievements; `state.tab` `'quests'`, `'diaries'`, `'combat'`), then the room for Skilling. That is ten items today (labels count) and twelve after part 2; the slide of the active bar, written to twelve today, is written up to sixteen items (`theme.css`) as headroom. One new icon: a signpost (Next steps); Quests & Diaries keeps the quest scroll the rail already has. The view ids are `next` and `quests`. Next steps is also the Dashboard's card (D23). | The user asked for a tidier, simpler app with a grouped sidebar that scales; amendment §19 and the reserved slot name one "Quests & Diaries" view. Combat Achievements are progress on achievements, as the user put it, and sit beside the diaries; their tasks still open the boss's setup in the Bosses view. |
 | D23 | **The Dashboard** shows a card "Next steps" between the task strip and the ready bosses: the first five of the ten of D12 (the Slayer task is the strip's), each as a goal row, and "All next steps". A goal row opens its page in the Next steps view. | Base §11: the Dashboard carries Next steps; the task strip already says the task. |
 | D24 | **Sentences** (rule 18): a new §9.11 of the catalogue with the codes of 5.8; the requirement lines keep `REQ_MET`, `REQ_MISSING`, `REQ_NOT_FOUND` and `REQ_UNKNOWN` and gain `REQ_MARKED`, `REQ_BOOSTABLE` and `REQ_TO_START`. Every code carries the provenance of what it states: what the sync says ACCOUNT, what the wiki says WIKI, GearScape's own rules RULE, its order and weights ESTIMATE. | One catalogue; the boss list and the progress views say a requirement in the same words (travel plan D20). |
-| D25 | **The fixtures.** `test/fixtures/progress`, cut by `scripts/fixtures/cut-progress-fixtures.mjs` from `SAVED\stage-3b` and `progress-research-7k2`: four diary pages whole (Western Provinces, Morytania, Lumbridge & Draynor, Kourend & Kebos), the Optimal quest guide and its template whole, the Combat Achievements page whole, the whole `combat_achievement` bucket, the quest rows of a chosen set of quests and the closure of their prerequisites (Dragon Slayer II, Recipe for Disaster with its subquests, Monkey Madness II, Desert Treasure II, Song of the Elves, Lunar Diplomacy, Animal Magnetism, Cook's Assistant, and every quest the four diary pages and the fixture milestones name), the quest list's rows of those quests in the page's own table markup, the leads of the milestones, and `sections.json` (the invented diary tiers, Combat Achievement tiers and task lists of the four banks, 5.2). The slices of `test/fixtures/setup` gain the items those quests need (`setup-extra-names.json`). | One set of slices serves every folder, as since stage 3a. The closure makes every quest a requirement tree names resolvable. |
-| D26 | **The dry run's own check** (task 12) evaluates every leaf of every goal itself from the account's sections (levels, quest states synced then by hand, diary tiers, quest points from the dataset's list, Combat Achievement points from the tier counts and the page's points), without `evaluate.js`, `goals.js` or `rank.js`, and holds every view to it: no thrown call, no leaf both met and missing, no goal suggested in "Do now" with a leaf that is unmet or not known, no unmet leaf left out of a goal's missing list, no done goal listed, no number shown for an unknown section, at most three of one type in the first ten, the same view twice from the same input, the budgets of 5.12, no request. A golden table of six requirement trees worked out by hand from the saved pages (three quests, two diary tiers, one milestone) is held on the saved data. | As the Wilderness plan's D22: a check that asks the code for its own answers cannot see a wrong one. The brief names four of the faults. |
-| D27 | **The smoke runs the new views.** The seeded profile holds the progress datasets cut from the fixtures and an account with diaries, Combat Achievements with the task list, and every fixture quest finished but two; the views' smoke steps open Next steps and the page of its first boss goal (setup and Getting there drawn), the Quests view and the page of an unfinished quest, the Achievement Diaries view with an area open, and the Combat Achievements view; `seededRunProblems` asks the engines for the same and runs `checkProgress`. | The brief asks for the smoke to open the new views with seeded data; the setups of a boss goal are the same calls the Bosses view's smoke already holds. |
+| D25 | **The fixtures.** `test/fixtures/progress`, cut by `scripts/fixtures/cut-progress-fixtures.mjs` from `SAVED\stage-3b` and `progress-research-7k2`: four diary pages whole (Western Provinces, Morytania, Lumbridge & Draynor, Kourend & Kebos), the Optimal quest guide and its template whole, the Combat Achievements page whole, the whole `combat_achievement` bucket, the quest rows of a chosen set of quests and the closure of their prerequisites (Dragon Slayer II, Recipe for Disaster with its subquests, Monkey Madness II, Desert Treasure II, Song of the Elves, Lunar Diplomacy, Animal Magnetism, Nature Spirit, Ghosts Ahoy, Cook's Assistant, and every quest the four diary pages name; task 6 adds the quests its fixture milestones name and cuts again), the quest list's rows of those quests and every miniquest row in the page's own table markup, the names of RuneLite's `Quest` enum (`quest-enum.json`: the display names in the enum's order with the commit, cut from R8), the leads of the milestones, and `sections.json` (the invented diary tiers, Combat Achievement tiers and task lists of the four banks, 5.2). The slices of `test/fixtures/setup` gain the items those quests need (`setup-extra-names.json`). | One set of slices serves every folder, as since stage 3a. The closure makes every quest a requirement tree names resolvable. The milestones are written in task 6, after task 2's cut, so the cutter learns their quests there. |
+| D26 | **The dry run's own check** (task 12) evaluates every leaf of every goal itself from the account's sections (levels, quest states synced then by hand, diary tiers, quest points from the dataset's list, Combat Achievement points from the tier counts and the page's points), without `evaluate.js`, `goals.js` or `rank.js`, and holds every view to it: no thrown call, no leaf both met and missing, no goal suggested in "Do now" with a leaf that is unmet or not known, no goal among "Do now", "Almost there" and "Longer term" whose done state the check cannot know (a quest without a state, a tier without the section or a mark, a milestone whose `have` it cannot answer), no unmet leaf left out of a goal's missing list, no done goal listed, no number shown for an unknown section, at most three of one type in the first ten, the same view twice from the same input, the budgets of 5.12, no request. A golden table of six requirement trees worked out by hand from the saved pages (three quests, two diary tiers, one milestone) is held on the saved data. | As the Wilderness plan's D22: a check that asks the code for its own answers cannot see a wrong one. The brief names four of the faults. |
+| D27 | **The smoke runs the new views.** The seeded profile holds the progress datasets cut from the fixtures and an account with diaries, Combat Achievements with the task list, and every fixture quest finished but two; the views' smoke steps open Next steps and the page of its first boss goal (setup and Getting there drawn), then Quests & Diaries on each tab: Quests and the page of an unfinished quest, Achievement Diaries with an area open, and Combat Achievements; `seededRunProblems` asks the engines for the same and runs `checkProgress`. | The brief asks for the smoke to open the new views with seeded data; the setups of a boss goal are the same calls the Bosses view's smoke already holds. |
+| D28 | **The game's names of quests.** The exporter names quests as RuneLite's `Quest` enum does (2.2), and the wiki's pages do not always match: no rule turns "Recipe for Disaster/Freeing Evil Dave" into the game's name, and the exporter has, as far as is known, no entry for the parent "Recipe for Disaster". R8 saves the enum's source; `src/shared/data/quest-names.json` (task 3) lists every wiki page (quest, subquest or miniquest) whose game name `sameQuest` does not find, as `{ page, game, parent: string|null }`, and `validate-curated.mjs` holds it to the saved enum: every `game` a display name of the enum, every `page` a page of the saved bucket or a row of the quest list, and (with `complete`) every name of the enum matched by a page through `sameQuest` or by a row of the table. `QuestEntry.name` is the game's name (the table's, else the page's), and the readers, which take the table's rows as an argument, write every quest leaf's `quest` by it (a diary's Awowogei row included). A quest with parts (the rows whose `parent` names it) takes its state from them in `findQuestState(account, name, parts)`: `FINISHED` when all are, `NOT_STARTED` when all are, `IN_PROGRESS` otherwise; not known when any part's state is not known (each part synced, else by hand); a synced state of the parent itself, where the exporter gives one, comes first. The parts reach the evaluator as `questParts` of the context (D8). | Without the enum the subquests would be named by a guess, Recipe for Disaster would never be known for a synced account (`questStateIn` returns null where ten names begin with it), so Barrows gloves, a golden tree, would never be met, and the Western Provinces leaf of the Awowogei subquest would stay unknown. A table checked against the game's own list cannot drift silently. |
 
 ### 3.3 Questions for the user
 
@@ -174,8 +193,8 @@ Each has a default that is safe without an answer; the task named builds the def
 | --- | --- | --- | --- |
 | Q1 | The ruling on the weapon with nothing kept names listed weapons: "the best listed weapon found under the limit, else the cheapest listed found". Where every listed weapon found costs more than the limit, should a weapon the wiki does not list for the setup but which costs the limit or less (a fill, such as a Dragon dagger) be worn before the cheapest listed one? | No: the ruling as written (D1 (b)); a fill only where no listed weapon is found. | 1 |
 | Q2 | The wiki's figure of how often players complete a Combat Achievement task. If task 2 finds that the wiki's pages fill it only from WikiSync (`sync.runescape.wiki`, which GearScape never contacts), the order "most commonly completed first" cannot be built. Should GearScape then order by tier (easiest first), or leave the order to the user? | By tier, easiest first, then the wiki's order, with `CA_ORDER` saying why (D16). | 4, 11 |
-| Q3 | The sentences of 5.1 and 5.8, the rail of D22 (Combat Achievements under "Combat", the three others under "Progress") and the cap of three goals of one type among the first ten (D12). | As written. | 1, 7, 10 |
-| Q4 | Diary tiers and Combat Achievements set by hand, for an account without the Account Data Exporter (only quest states can be set by hand, as the brief asks). | Not built: "not known", and a line that says the exporter sends them (`DIARY_UNKNOWN`, `CA_UNKNOWN`). | 9 |
+| Q3 | The sentences of 5.1 and 5.8; the layout of D22 (Next steps as one rail entry and the Dashboard's card, and one "Quests & Diaries" view whose third tab is Combat Achievements; or Combat Achievements as an entry of its own under "Combat"); the cap of three goals of one type among the first ten and the seats of a diary tier and the Combat Achievement goal (D12). | As written: the simpler layout, one view with three tabs. | 1, 7, 10, 11 |
+| Q4 | For an account without the Account Data Exporter, a diary tier and a Combat Achievement tier can be marked "I have this" (D8, D10), which answers their leaves and a tier's done state, and a synced section always outranks a mark. Should GearScape also take Combat Achievement tasks by hand, so that the open tasks can be listed without the exporter's task list? | No: the tier marks are built; tasks are listed only from the exporter's list, and `CA_TASKS_OFF` or `CA_UNKNOWN` says how to get it. | 7, 9 |
 
 ---
 
@@ -192,22 +211,23 @@ Each has a default that is safe without an answer; the task named builds the def
 | M | `src/shared/setup/buildSetup.js` | `checkSetup` risk invariants 3 and 8 (D1, D2); the zone line for `WILDERNESS_TASK` of the form `location` (D3). | 1 |
 | M | `src/shared/slayer/taskName.js` | `namesWilderness(text)` (D3). | 1 |
 | M | `src/shared/travel/travel.js` | The fold imports `namesWilderness`; no "Krystilia" for a task without a master. | 1 |
-| C | `src/shared/requirements/wikiReq.js` | `lineReq(pieces)`, the requirement-line grammar moved out of `bossPage.js` (D7). | 3 |
+| C | `src/shared/requirements/wikiReq.js` | `lineReq(pieces, options)`, `linesReq`, `isSoftLine`: the requirement-line grammar moved out of `bossPage.js`, with the forms of D7. | 3 |
 | M | `src/shared/bosses/bossPage.js` | Imports `lineReq`; nothing else changes. | 3 |
+| C | `src/shared/data/quest-names.json` | The game's names of the wiki pages whose name differs, with their parent (D28). | 3 |
 | C | `src/shared/progress/quests.js` | The quest bucket's rows and the quest list's rows → `QuestEntry` (5.3). | 3 |
 | C | `src/shared/progress/questGuide.js` | The Optimal quest guide and its notable unlocks (5.3). | 3 |
 | C | `src/shared/progress/diaries.js` | A diary page → `DiaryArea` (5.3). | 4 |
 | C | `src/shared/progress/combat.js` | The Combat Achievements page → `CaTiers`; the tasks with their monster, type, words and completion; the join with the account's tasks (5.3). | 4 |
 | C | `src/shared/progress/catalogue.js` | `buildProgressCatalogue()`: the readers over the datasets and the milestones (5.4). | 5 |
 | C | `src/shared/data/milestones.json` | The table (5.5). | 6 |
-| M | `src/shared/data/validate.js` | `validateMilestones` (5.5). | 6 |
-| M | `src/shared/data/index.js` | `tables.milestones`. | 6 |
-| M | `src/shared/requirements/evaluate.js` | `qp`, `ca`, `slayerUnlock`; `manual` by its `progress:` id; `describeReq` of `slayerUnlock` (D8). | 7 |
+| M | `src/shared/data/validate.js` | `validateQuestNames` (3, D28); `validateMilestones` (6, 5.5). | 3, 6 |
+| M | `src/shared/data/index.js` | `tables.questNames` (3); `tables.milestones` (6). | 3, 6 |
+| M | `src/shared/requirements/evaluate.js` | `qp`, `ca`, `slayerUnlock`; `manual` by its `progress:` id; the diary and Combat Achievement tier marks; a quest's state from its parts (D28); `describeReq` of `slayerUnlock` (D8). | 7 |
 | M | `src/shared/requirements/reqReason.js` | `REQ_MARKED` for a marked leaf; `REQ_BOOSTABLE`, `REQ_TO_START` as details (D24). | 7 |
 | M | `src/shared/account.js` | `isUnlockId` takes `progress:` ids (D10); `manualMarkId(text)` (7); `SECTION_SOURCES.questPoints` (9). | 7, 9 |
-| M | `src/shared/setup/context.js` | `reqContext()` passes `questPoints` and `caTiers` from the call's context (D8). | 7 |
-| C | `src/shared/progress/goals.js` | `buildGoals()`: every goal of an account (5.6). | 7 |
-| C | `src/shared/progress/rank.js` | `rankGoals()`: readiness, value, effort, groups, the cap of three (5.6). | 7 |
+| M | `src/shared/setup/context.js` | `reqContext()` passes `questPoints`, `caTiers` and `questParts` from the call's context (D8). | 7 |
+| C | `src/shared/progress/goals.js` | `buildGoals()`: every goal of an account, with its done state (5.6). | 7 |
+| C | `src/shared/progress/rank.js` | `rankGoals()`: readiness, value, effort, groups, the cap of three and the seats, `GOAL_WHY`; `closest()` (5.6). | 7 |
 | C | `src/shared/progress/check.js` | `checkProgress()`: the invariants of 5.6. | 7 |
 | C | `src/shared/progress/panels.js` | `goalPanel()`: "What do I need" by type (5.7). | 8 |
 | C | `src/shared/progress/questsView.js`, `diariesView.js`, `combatView.js` | The view models of 5.7. | 8 |
@@ -231,29 +251,30 @@ Each has a default that is safe without an answer; the task named builds the def
 | | File | Responsibility | Task |
 | --- | --- | --- | --- |
 | C | `src/renderer/views/next.js` | Next steps: the groups, the page of a goal (5.10). | 10 |
-| C | `src/renderer/components/goalRow.js` | One goal as a row: title, type, the line, what it leads to, the way to its page. | 10 |
+| C | `src/renderer/components/goalRow.js` | One goal as a row: title, type, the line, why it stands there, what it leads to, the way to its page; the state select or "I have this" of a goal whose state is not known. | 10 |
 | C | `src/renderer/components/goalPanel.js` | "What do I need" by type; the setup panel and Getting there for a boss and the Slayer task. | 10 |
 | C | `src/renderer/components/reqLines.js` | Requirement lines with their marks and "I have this" / "Undo". | 10 |
 | M | `src/renderer/views/dashboard.js` | The card "Next steps" (D23). | 10 |
-| M | `src/renderer/frame.js` | `NAV_GROUPS`, the four icons (D22). | 10 |
-| M | `src/renderer/views/index.js` | The four views in `VIEWS`. | 10, 11 |
-| C | `src/renderer/views/quests.js`, `diaries.js`, `combat.js` | The three views of 5.10. | 11 |
+| M | `src/renderer/frame.js` | `NAV_GROUPS` with `next` and `quests`, the signpost icon (D22). | 10 |
+| M | `src/renderer/views/index.js` | The two views in `VIEWS`. | 10, 11 |
+| C | `src/renderer/views/quests.js` | Quests & Diaries: the tabs, their state, a quest's or a tier's page (5.10). | 11 |
+| C | `src/renderer/components/questList.js`, `diaryList.js`, `caList.js` | The bodies of the three tabs. | 11 |
 | M | `src/renderer/datasetLabels.js` | Labels of the three datasets. | 5 |
-| C | `src/renderer/styles/progress.css` | Goal rows, requirement lines, the three views. | 10, 11 |
-| M | `src/renderer/styles/theme.css` | The slide of the active bar up to sixteen items. | 10 |
+| C | `src/renderer/styles/progress.css` | Goal rows, requirement lines, the tabs. | 10, 11 |
+| M | `src/renderer/styles/theme.css` | The slide of the active bar up to sixteen items (headroom). | 10 |
 
 ### 4.4 `scripts`
 
 | | File | Responsibility | Task |
 | --- | --- | --- | --- |
-| C | `scripts/data/fetch-3b.mjs` | The requests of 2.3, the cap and the log. | 2 |
+| C | `scripts/data/fetch-3b.mjs` | The requests of 2.3, the cap and part 1's budget read from the one log of the stage. | 2 |
 | C | `scripts/data/milestone-pages.json` | The titles of R5 and R6, the pages task 6 reads its rows on. | 2 |
 | M | `scripts/data/saved.mjs` | The folder `stage-3b` (5.2). | 2 |
-| C | `scripts/fixtures/cut-progress-fixtures.mjs` | Cuts `test/fixtures/progress` (D25). | 2 |
+| C | `scripts/fixtures/cut-progress-fixtures.mjs` | Cuts `test/fixtures/progress` (D25); task 6 adds the quests of its fixture milestones and cuts again. | 2, 6 |
 | M | `scripts/fixtures/cut-setup-fixtures.mjs`, `scripts/fixtures/setup-extra-names.json` | The items the fixture quests need. | 2 |
 | M | `scripts/data/seed-cache.mjs` | The four datasets from the saved data and from the fixtures. | 5 |
 | M | `scripts/data/check-parsers.mjs` | The progress readers over the saved data: counts and problems. | 5 |
-| M | `scripts/data/validate-curated.mjs` | `milestones` held to the saved pages. | 6 |
+| M | `scripts/data/validate-curated.mjs` | `quest-names` held to the saved enum (3); `milestones` held to the saved pages (6). | 3, 6 |
 | M | `scripts/smoke-profile.mjs` | The progress datasets (5); `testAccount`'s option `progress` (2); the seeded account's sections (12). | 2, 5, 12 |
 | M | `scripts/dry-run-wilderness.mjs` | The check of the weapon at kept 0 and of the ammunition (5.1). | 1 |
 | C | `scripts/dry-run-progress.mjs` | The progress pass and its own check (D26). | 12 |
@@ -266,15 +287,15 @@ Each has a default that is safe without an answer; the task named builds the def
 | C | `test/fixtures/progress/*` | Pages, rows, sections, README (D25). | 2 |
 | C | `test/shared/progress/data.js` | Readers of the fixtures: `diaryPage(title)`, `questRows()`, `questListHtml()`, `guidePage()`, `unlocksPage()`, `caPage()`, `caRows()`, `milestoneLeads()`, `progressSections(bank)`. | 2 |
 | C | `test/scripts/fetch3b.test.js`, `test/shared/progress/fixtures.test.js` | The script without the network; the fixtures' shape. | 2 |
-| C | `test/shared/requirements/wikiReq.test.js`, `test/shared/progress/quests.test.js`, `questGuide.test.js` | Task 3. | 3 |
+| C | `test/shared/requirements/wikiReq.test.js`, `test/shared/progress/quests.test.js`, `questGuide.test.js`, `test/shared/data/questNames.test.js` | Task 3. | 3 |
 | C | `test/shared/progress/diaries.test.js`, `combat.test.js` | Task 4. | 4 |
 | C | `test/main/wiki/progressSources.test.js`, `test/shared/progress/catalogue.test.js` | Task 5. | 5 |
 | C | `test/shared/data/milestones.test.js` | Task 6. | 6 |
 | C | `test/shared/progress/goals.test.js`, `rank.test.js`, `check.test.js` | Task 7. | 7 |
 | C | `test/shared/progress/panels.test.js`, `questsView.test.js`, `diariesView.test.js`, `combatView.test.js` | Task 8. | 8 |
-| C | `test/renderer/views/next.test.js`, `quests.test.js`, `diaries.test.js`, `combat.test.js`, `test/renderer/components/goalRow.test.js`, `goalPanel.test.js`, `reqLines.test.js` | Tasks 10, 11. | 10, 11 |
+| C | `test/renderer/views/next.test.js`, `quests.test.js`, `test/renderer/components/goalRow.test.js`, `goalPanel.test.js`, `reqLines.test.js`, `questList.test.js`, `diaryList.test.js`, `caList.test.js` | Tasks 10, 11. | 10, 11 |
 | C | `test/scripts/dryRunProgress.test.js` | Task 12. | 12 |
-| M | Existing tests of every modified file; `test/renderer/views/samples.js` (samples of the four views); `test/main/engines.test.js`; `test/main/ipc.test.js`; `test/preload.test.js`; `test/main/sync/accountStore.test.js`, `exporter.test.js`; `test/shared/requirements/evaluate.test.js`; `test/shared/setup/wilderness.test.js`, `wildernessSetup.test.js`, `reasons.test.js`; `test/scripts/dryRunWilderness.test.js`, `smokeProfile.test.js`, `dryRunReport.test.js`; `test/main/smoke.test.js`; `test/renderer/frame.test.js`, `theme.test.js`, `views/index.test.js`, `views/dashboard.test.js` | Updated contracts. | all |
+| M | Existing tests of every modified file; `test/renderer/views/samples.js` (samples of the two views, each tab of Quests & Diaries); `test/main/engines.test.js`; `test/main/ipc.test.js`; `test/preload.test.js`; `test/main/sync/accountStore.test.js`, `exporter.test.js`; `test/shared/requirements/evaluate.test.js`; `test/shared/setup/wilderness.test.js`, `wildernessSetup.test.js`, `reasons.test.js`; `test/scripts/dryRunWilderness.test.js`, `smokeProfile.test.js`, `dryRunReport.test.js`; `test/main/smoke.test.js`; `test/renderer/frame.test.js`, `theme.test.js`, `views/index.test.js`, `views/dashboard.test.js` | Updated contracts. | all |
 
 ---
 
@@ -341,10 +362,10 @@ fill     no listed found entry of the kind     → today's fill among what the v
 **`scripts/data/fetch-3b.mjs`**
 
 ```
-node scripts/data/fetch-3b.mjs --saved <dir> --step pages|quests|list|globals|leads|completion [--titles <a|b|…>] [--yes]
+node scripts/data/fetch-3b.mjs --saved <dir> --step pages|quests|list|globals|leads|completion|runelite [--titles <a|b|…>] [--yes]
 ```
 
-Exports `USER_AGENT`, `CAP = 30`, `FOLDER = 'stage-3b/data'`, `LOG_FILE`, `FILES`, `R1_TITLES`, `QUEST_QUERY`, `GLOBALS_KEYS`. The steps are R1 to R4, `leads` (R5 and R6: the titles of `scripts/data/milestone-pages.json`, 50 a request) and `completion` (R7: the titles `--titles` gives, read from R1 by task 2, or the bucket query of `combat_achievement` with every field R1's schema names). The log is a list of `{ request, file, part, url, titles, status, bytes, at }`, as `fetch-getting-there.mjs` writes it, and holds the cap over every run. A run refuses a root without the folder `stage-3b/data` (made by hand, with its README, before the first run) and a `--saved` that names a `.runelite` folder.
+Exports `USER_AGENT`, `CAP = 30`, `PART1_BUDGET = 14`, `PART = '3b1'`, `FOLDER = 'stage-3b/data'`, `LOG_FILE` (`stage-3b/data/requests.json`, the one log of the stage), `FILES`, `R1_TITLES`, `QUEST_QUERY`, `GLOBALS_KEYS`, `RUNELITE_QUEST` (`{ repository, file }`), `wikiCounts(log) → { all, byPart: { [part]: n } }`. The steps are R1 to R4, `leads` (R5 and R6: the titles of `scripts/data/milestone-pages.json`, 50 a request), `completion` (R7: the titles `--titles` gives, read from R1 by task 2, or the bucket query of `combat_achievement` with every field R1's schema names) and `runelite` (R8: the head commit of `master`, then `Quest.java` at that commit, the commit written into `rl_quest_commit.json`). The log is a list of `{ request, file, part, url, titles, status, bytes, at, host, by }`, as `fetch-getting-there.mjs` writes it with two more fields: `host` (the wiki's, or GitHub's for R8) and `by` (the stage part whose script sent it, `'3b1'` here; part 2's scripts write `'3b2'` and append to the same file). Before each wiki request the script reads the log afresh and refuses to send where `wikiCounts(log).all` is 30 or `byPart['3b1']` is 14. A run refuses a root without the folder `stage-3b/data` (made by hand, with its README, before the first run) and a `--saved` that names a `.runelite` folder.
 
 **`scripts/data/saved.mjs`** returns besides what it returns now (each `null` until its file is saved):
 
@@ -355,10 +376,11 @@ questListHtml:   string                                              R3's parse.
 globals:         { [key]: number|null }                              R4; a key the wiki could not expand is null
 milestoneLeads:  Map<title, page>                                    R5, R6, with hops as pagesWithHops reads them
 caCompletion:    the raw answer of R7 | null
+questEnum:       { commit, source: string } | null                   R8
 stage3bRequests: [log entry] | null
 ```
 
-**`test/fixtures/progress`** (D25): `diaries/<title>.wiki.txt` (four pages, each with the first line `<!-- <title> rev <revid> <timestamp> -->`), `optimal-quest-guide.wiki.txt`, `recommended-quests.wiki.txt`, `combat-achievements.wiki.txt`, `ca-rows.json` (the whole bucket), `quest-rows.json`, `quest-list.html`, `milestone-leads.json`, `unlockable-content.wiki.txt` (the saved page of Getting there, for the milestones' quotes), `sections.json`, `README.md` (where each comes from, the closure rule, and that `sections.json` is invented).
+**`test/fixtures/progress`** (D25): `diaries/<title>.wiki.txt` (four pages, each with the first line `<!-- <title> rev <revid> <timestamp> -->`), `optimal-quest-guide.wiki.txt`, `recommended-quests.wiki.txt`, `combat-achievements.wiki.txt`, `ca-rows.json` (the whole bucket), `quest-rows.json`, `quest-list.html` (the rows of the fixture quests and every miniquest row), `quest-enum.json` (`{ commit, names }`: the display names of R8's enum in its order, read by the cutter with a regex of its own), `milestone-leads.json`, `unlockable-content.wiki.txt` (the saved page of Getting there, for the milestones' quotes), `sections.json`, `README.md` (where each comes from, the closure rule, and that `sections.json` is invented).
 
 **`sections.json`**, one entry per synthetic bank:
 
@@ -379,9 +401,18 @@ stage3bRequests: [log entry] | null
 **`src/shared/requirements/wikiReq.js`** (D7)
 
 ```
-lineReq(pieces) → Req     one line of topLevel() pieces, read as bossPage.js reads a requirement line today
-linesReq(text) → [Req]    every line of a cell or a list (cut at <br> and at bullets), each through lineReq
+lineReq(pieces, { bossKeys } = {}) → Req   one line of topLevel() pieces: what bossPage.js reads today, and the forms
+                          of D7 (2.4's table): a bare quest link and the subquest row by its link → completed;
+                          "Completion of [[Q]]", "Completed [[Q]]" (an optional "quest" behind) → completed;
+                          "Partial completion of [[Q]]", also behind "and", "Starting [[Q]]", "Progressing [[Q]]"
+                          → { t: 'quest', quest, state: 'partial' }; "Started [[Q]]" → started;
+                          "Defeat [[Boss]]" → { t: 'kc', boss: <key>, n: 1 } where bossKeys names the page, else
+                          manual; anything else → { t: 'manual', text }
+linesReq(text, options) → [Req]   every line of a cell or a list (cut at <br> and at bullets), each through lineReq
+isSoftLine(text) → boolean        a line that speaks of the "ability to …" (defeat, evade, kill, survive, …): soft
 ```
+
+Each form is pinned by a test of `wikiReq.test.js` with a line quoted from the fixtures; `bossPage.js` passes no `bossKeys` and reads every row as before.
 
 **`src/shared/progress/quests.js`**
 
@@ -389,21 +420,35 @@ linesReq(text) → [Req]    every line of a cell or a list (cut at <br> and at b
 QuestEntry {
   key,        questKey of its name (evaluate.js): the one identity
   page,       the wiki page ("Recipe for Disaster/Freeing Evil Dave")
-  name,       as the game names it ("Recipe for Disaster - Freeing Evil Dave": a subquest's "/" read as " - ")
-  members: boolean|null, qp: number|null,   from the quest list; null where it has no row
+  name,       as the game names it: the row of quest-names.json for its page, else the page (D28); never a guess
+  parent: string|null,                      the game's name of the quest it is a part of (quest-names.json)
+  members: boolean|null, qp: number|null,   from the quest list (a miniquest 0); null where it has no row; the qp of a
+                                            quest with parts is the wiki's (10 for Recipe for Disaster), shown, never summed
   difficulty, length: string|null,          official_difficulty, official_length as the wiki writes them
   requires: Req,   all of: the skills of the spans (boostable from the span's title), quest points, combat level,
                    the direct prerequisite quests (the bullets one level below "Completion of the following quests";
-                   started where the line says so), and each other line as manual
+                   started where the line says so), the top-level "Completion of [[X]]" and "Completed [[X]]" lines,
+                   and each other line through lineReq (what it does not read: manual)
+  soft: Req|null,  all of: the lines isSoftLine finds ("ability to defeat …"), each a manual leaf
   toStart: [leaf index]   the leaves the wiki marks "required to start"
   items: [{ text, links: [{ title, need }] }]   the bullets of items_required; need: the bullet's leading whole number,
                    else 1; a link that is no item page stays text
   enemies: [{ text, link: string|null }]
   start, ironman: string|null                   start_point and ironman_concerns as plain text
 }
-readQuestRows(rows) → { quests: [QuestEntry], problems: [string] }   one entry per page (the eleven rows of "Recipe for
-                   Disaster/Full guide" are one page and no quest), in the bucket's order
-readQuestList(html) → { rows: Map<questKey, { qp, members, number }>, problems }
+readQuestRows(rows, { names, bossKeys }) → { quests: [QuestEntry], problems: [string] }   one entry per page (the eleven
+                   rows of "Recipe for Disaster/Full guide" are one page and no quest), in the bucket's order; names:
+                   quest-names.json's rows
+readQuestList(html, { names }) → { rows: Map<questKey of the game's name, { qp, members, number, mini: boolean }>,
+                   problems }   the quest tables and the miniquest table (qp 0, mini true)
+questPointsOf(list, quests) → Map<questKey, number>   D9: every row's points, a quest with parts left out
+```
+
+**`src/shared/data/quest-names.json`** (D28)
+
+```
+{ source: { file: 'rl_Quest.java', commit }, rows: [{ page, game, parent: string|null }] }
+validateQuestNames(table, { enumNames, pages, listNames, complete }) → [problem]
 ```
 
 **`src/shared/progress/questGuide.js`**
@@ -422,19 +467,25 @@ DiaryArea { area,   as the exporter names it ("Lumbridge & Draynor"), from the p
             page,
             tiers: { easy|medium|hard|elite: DiaryTier } }
 DiaryTier { requires: Req,   all of: the skills of DiarySkillStats (boostable false where its notes say so), Combat,
-                             Quest (quest points), the quests of "Quest requirements", and each "Additional
-                             requirements" line through lineReq (what it does not read: manual)
-            tasks: number,   the rows of the tier's task table
+                             Quest (quest points), the quests of "Quest requirements" (a bare link, the subquest row
+                             by its link: lineReq), and each "Additional requirements" line through lineReq (what it
+                             does not read: manual)
+            soft: Req|null,  the additional lines isSoftLine finds
+            forQuest: [skill key],   the DiarySkillStats skills whose level is above every level the tier's own task
+                             table names for that skill: levels the wiki adds for a quest or another requirement
+                             (DIARY_LEVELS_NOTE beside their leaf; they stay hard leaves)
+            tasks: number,   the rows of the tier's task table (the effort of 5.6)
             rewards: [{ text, links: [title] }] }
-readDiaryPage(title, wikitext) → { area: DiaryArea|null, problems: [string] }
+readDiaryPage(title, wikitext, { names, bossKeys }) → { area: DiaryArea|null, problems: [string] }
 ```
 
 **`src/shared/progress/combat.js`**
 
 ```
 CaTiers   { tiers: [{ name, points, threshold: number|null }] }   six tiers, Easy to Grandmaster: the points of a task
-                                                                    of the tier and the points the tier needs
-readCaPage(wikitext) → { tiers: CaTiers|null, problems }
+                                                                    of the tier and the points the tier requires
+                                                                    (never the total its tasks are worth, D16)
+readCaPage(wikitext) → { tiers: CaTiers|null, problems }           task 4 names the column or line it reads
 CaTask    { id, name, tier, monster: string|null, type: string|null, task: string|null, completion: number|null }
 readCaTasks(rows, completion = null) → [CaTask]                    completion: what R7's reader gives, or null
 caPoints(caSection, caTiers) → number|null                         Σ completed × points; null without either
@@ -448,14 +499,15 @@ The markup each reader expects is written by its task from the saved answers (2.
 | Dataset | Loader | Value | Refused when | TTL |
 | --- | --- | --- | --- | --- |
 | `quests` | `loadQuests` | `{ rows }`, the raw rows of R2's query | fewer than 220 rows, or a row without `page_name` or `requirements` | 24 h |
-| `quest-list` | `loadQuestList` | `{ html }`, R3's text | `readQuestList` gives fewer than 170 quests, or their quest points sum to less than 330 | 7 d |
+| `quest-list` | `loadQuestList` | `{ html }`, R3's text | `readQuestList` gives fewer than 170 quests or no miniquest table, or the points of `questPointsOf` (Recipe for Disaster counted once, about 343) sum to less than 330 | 7 d |
 | `progress-pages` | `loadProgressPages` | `{ pages: { [title]: { revid, timestamp, content } }, order }` | a title not answered; a diary page without four tiers; a guide of fewer than 200 rows; a Combat Achievements page without six tiers | 24 h, with the revision check of `gear-tables` |
 | `combat-achievements` | `loadCombatAchievements` | `{ tasks: [{ name, tier, monster, id, type, task }] }` | as today | 24 h |
 
-`buildProgressCatalogue({ quests, questList, pages, caTasks, milestones, bossKeys, index })` → `ProgressCatalogue`:
+`buildProgressCatalogue({ quests, questList, pages, caTasks, milestones, questNames, bossKeys, index })` → `ProgressCatalogue`:
 
 ```
 { quests: [QuestEntry], byKey: Map<questKey, QuestEntry>, questPoints: Map<questKey, number> | null,
+  questParts: { [questKey of a parent]: [game name of a part] },   D28; plain data, it reaches reqContext
   guide: [GuideRow] | null, unlocks: Map | null,
   diaries: [DiaryArea],                    those whose page arrived and read, in DIARY_PAGES order
   caTiers: CaTiers | null, caTasks: [CaTask] | null, caByGroup: Map<bossKey | 'monster:' + page, [CaTask]>,
@@ -488,20 +540,28 @@ Milestone {
 
 ### 5.6 Requirements, goals and the order (task 7)
 
-**The evaluator** (D8). `reqContext(ctx, call)` gains `questPoints` and `caTiers` from `ctx` (the catalogue's; null where missing):
+**The evaluator** (D8). `reqContext(ctx, call)` gains `questPoints`, `caTiers` and `questParts` from `ctx` (the catalogue's; null where missing):
 
 ```
-qp {points}    lower  Σ qp of the quests known FINISHED (synced, else by hand) whose qp is known
-               upper  lower + Σ qp of the other quests whose qp is known; +∞ where one of them, or a quest the
-                      account names, has no qp, or where both the section and the manual states are missing
+quest          the state is findQuestState(account, name, ctx.questParts) (D28): a quest with parts by its parts,
+               FINISHED when all are, NOT_STARTED when all are, IN_PROGRESS otherwise, null when one is not known;
+               then as today (started, completed, partial with its travel:partial mark)
+qp {points}    the points of a quest: ctx.questPoints (D9: a miniquest 0; a quest with parts not counted, its
+               parts 1 each)
+               lower  Σ points of the quests known FINISHED (synced, else by hand; a part by its own state)
+               upper  lower + Σ points of the quests whose state is not known (a quest known NOT_STARTED or
+                      IN_PROGRESS adds nothing); +∞ where a quest known FINISHED or of unknown state has no
+                      points in the map, or where both the section and the manual states are missing
                the section questPoints, where it is there, is the account's exact count and stands for both
                met lower ≥ points; unmet upper < points; else unknown
-ca {tier}      caPoints(section ca, caTiers) ≥ the tier's threshold → met; known and below → unmet; else unknown
+ca {tier}      caPoints(section ca, caTiers) ≥ the tier's threshold → met; known and below → unmet; without the
+               section: the mark progress:ca:<tier slug> of the tier or a higher one → met, else unknown
+diary          with the section as today; without it the mark progress:diary:<area slug>:<tier> → met, else unknown
 slayerUnlock   section slayer .unlocks[key]: true → met, false → unmet, missing → unknown
 manual {text}  manual.unlocks[manualMarkId(text)] === true → met, else unknown
 ```
 
-`manualMarkId(text)` of `account.js` is `'progress:manual:' + slugOf(text)`, cut to 200 characters; `isUnlockId` takes ids `progress:` and the alphabet of today. `describeReq({ t: 'slayerUnlock', text })` is its `text`.
+`manualMarkId(text)` of `account.js` is `'progress:manual:' + slugOf(text)`, cut to 200 characters; `diaryMarkId(area, tier)` is `'progress:diary:' + slugOf(area) + ':' + tier`, `caMarkId(tier)` is `'progress:ca:' + slugOf(tier)`; `isUnlockId` takes ids `progress:` and the alphabet of today. A mark is offered (`mark` of the leaf) only where its section is missing. `describeReq({ t: 'slayerUnlock', text })` is its `text`. `findQuestState(account, name)` without `parts` answers as today, so the Getting there and boss callers do not change.
 
 **A goal** (D11):
 
@@ -509,93 +569,120 @@ manual {text}  manual.unlocks[manualMarkId(text)] === true → met, else unknown
 GoalRow {
   id, type: 'quest'|'diary'|'ca'|'unlock'|'bossLearn'|'bossFarm'|'skill'|'slayer',
   title, wikiPage: string|null,
-  done: boolean,                        the account has it: never listed in Next steps
-  group: 'now'|'almost'|'later'|null,   null for a done goal and for the pinned Slayer task
+  done: true|false|null,                true: the account has it, never listed in Next steps; null: not known (D11),
+                                        listed only in the group unknown
+  group: 'now'|'almost'|'later'|'unknown'|null,   null for a done goal and for the pinned Slayer task
   status: 'met'|'unmet'|'unknown',      evaluateReq of requires
-  leaves: [{ key, req, status, reason, mark: { id, have: boolean } | null }]
-                                        every leaf of requires in tree order, with its reqReason and, for an
-                                        unknown markable leaf (unlock, manual) "I have this", for a marked one "Undo"
-  line: Reason,                         GOAL_MISSING where a leaf is unmet, else GOAL_UNKNOWN where one is unknown,
-                                        else GOAL_MET
-  leads: Reason|null,                   GOAL_LEADS_TO: the open goals whose requires name this one
+  soft: 'met'|'unmet'|'unknown'|null,   evaluateReq of soft; null where the goal has none
+  leaves: [{ key, req, status, reason, soft: boolean, note: Reason|null, mark: { id, have: boolean } | null }]
+                                        every leaf of requires, then of soft, in tree order, with its reqReason,
+                                        DIARY_LEVELS_NOTE as note for a level of forQuest and, for an unknown
+                                        markable leaf (unlock, manual, a partial quest, a diary or ca leaf without
+                                        its section) "I have this", for a marked one "Undo"
+  state: Reason|null,                   GOAL_STATE_UNKNOWN where done is null, else null
+  control: { kind: 'questState', name } | { kind: 'mark', id, have: boolean } | null
+                                        where done is null: a quest's state select (none for a quest with parts,
+                                        whose parts carry it), a diary tier's or a milestone's own mark
+  line: Reason,                         GOAL_MISSING where a hard leaf is unmet, else GOAL_UNKNOWN where one is
+                                        unknown, else GOAL_MET; a soft leaf is named by GOAL_SOFT in extra
+  why: Reason|null,                     GOAL_WHY (rankGoals): the largest terms of the score, the cap or the seat;
+                                        null for the pinned task and for the group unknown
+  readiness: number, effort: number,    rankGoals' figures, read by closest() and the dry run, never shown
+  leads: Reason|null,                   GOAL_LEADS_TO: the goals of done false whose requires name this one
   rewards: Reason|null,                 GOAL_REWARDS: quest experience (the guide), notable unlocks, the diary
                                         rewards that matter, a milestone's name
-  extra: [Reason]                       bosses: EXPERIENCE (farm) or EXPERIENCE_NONE (learn), GP_GUIDE;
-                                        skills: GOAL_SKILL, GOAL_XP; ca: GOAL_CA_POINTS; slayer: GOAL_SLAYER
+  extra: [Reason]                       quests: QUEST_LENGTH; bosses: EXPERIENCE (farm) or EXPERIENCE_NONE (learn),
+                                        GP_GUIDE; skills: GOAL_SKILL, GOAL_XP; ca: GOAL_CA_POINTS; slayer:
+                                        GOAL_SLAYER; any goal with an unmet or unknown soft leaf: GOAL_SOFT
 }
 buildGoals({ account, catalogue, rows, entries, task, reqCtx }) → [Goal]
     rows: the BossRows of the list; entries: the BossEntries (their hard requirements); task: the SlayerView
-rankGoals(goals) → { pinned: GoalRow|null, groups: { now, almost, later }: [GoalRow], top: [goalId] }
+rankGoals(goals) → { pinned: GoalRow|null, groups: { now, almost, later, unknown }: [GoalRow], top: [goalId] }
+closest(ranked, type, n) → [GoalRow]   the goals of that type and done false, by group (now, almost, later), then
+    readiness (higher first), then effort (lower first), then the order of the catalogue; the Diaries tab's Closest
 ```
 
-A quest goal's `requires` is its `QuestEntry.requires`; a diary goal's its `DiaryTier.requires`; the Combat Achievement goal's `{ t: 'ca', tier }`; a milestone's its `requires`; a boss's its entry's `hard` (the `soft` levels decide `caution`); a skill goal's `{ t: 'skill', skill, level }`.
+A quest goal's `requires` is its `QuestEntry.requires` and its `soft` its `soft`; a diary goal's its `DiaryTier.requires` and `soft`; the Combat Achievement goal's `{ t: 'ca', tier }`; a milestone's its `requires`; a boss's its entry's `hard` and `soft` (the ladder's recommended levels, which decide `caution`); a skill goal's `{ t: 'skill', skill, level }`.
 
 **The order** (D12). Constants of `rank.js`, provenance ESTIMATE:
 
 ```
-readiness   1 where status is met; else the product over the unmet leaves of: skill max(0.2, 1 − xpGap ÷ 500,000)
+readiness   1 where status is met; else the product over the unmet hard leaves of: skill max(0.2, 1 − xpGap ÷ 500,000)
             (0.5 where the xp is not known), ca max(0.2, 1 − points still needed ÷ 300), quest 0.6, combat 0.7,
-            qp 0.6, item 0.8, other 0.5; and × 0.7 for each unknown leaf
-value       BASE[type] (quest 3, diary 4, ca 3, unlock 2 × weight ÷ 3, bossLearn 3, bossFarm 2, skill 0)
-            + 1 for each open goal that names it directly, + 0.5 for each two steps away (the two at most 6)
-            + bossFarm: 1 per 1,000,000 gp of the guide's rate, at most 4
+            qp 0.6, item 0.8, other 0.5; × UNKNOWN_MANUAL 0.9 for each unknown manual leaf (one only the user can
+            answer, with "I have this"), × UNKNOWN_OTHER 0.7 for each other unknown hard leaf; soft leaves do not
+            count (they decide caution only)
+value       BASE[type] (quest 3, diary 5, ca 4, unlock 2 × weight ÷ 3, bossLearn 3, bossFarm 1, skill 0)
+            + 1 for each goal of done false that names it directly, + 0.5 for each two steps away (the two at most 6)
+            + bossFarm: 1 per 2,000,000 gp an hour of the guide's rate, at most 2
             + bossLearn: 1 where its ladder tier is the lowest tier with a boss the account is ready for
             + skill: half the values of the goals it completes (D13)
-effort      quest LENGTH_HOURS (Very Short 0.25, Short 0.5, Medium 1, Long 2, Very Long 4, else 1)
-            + the xp still needed ÷ 50,000 + the effort of each unmet quest leaf's own quest (one step deep)
+effort      quest LENGTH_HOURS (Very Short 0.25, Short 0.5, Medium 1, Long 2, Very Long 4, else 1);
+            diary DIARY_TASK_EFFORT 0.1 × its tasks; ca the points still needed ÷ CA_POINTS_PER_EFFORT 40;
+            bossLearn BOSS_LEARN_EFFORT 1; bossFarm BOSS_FARM_EFFORT 0.5; unlock MILESTONE_EFFORT 1; skill 0
+            + for every type: the xp still needed ÷ 50,000 + the effort of each unmet quest leaf's own quest
+            (one step deep)
 score       value × readiness ÷ (1 + effort)
-ALMOST_READINESS = 0.6; TOP = 10; TOP_PER_TYPE = 3; DASHBOARD_SHOWN = 5
+ALMOST_READINESS = 0.6; TOP = 10; TOP_PER_TYPE = 3; TOP_SEATS = ['diary', 'ca']; DASHBOARD_SHOWN = 5; CLOSEST = 5
 ```
 
-Groups and the first ten as D12 says. Ties: the higher score, then the type order of `GoalRow.type` above, then the title by the rule of `sortName` of `views/bossSearch.js` (copied into `rank.js`, since `src/shared` imports nothing of the renderer).
+Worked from the constants, as `rank.test.js` pins them with the working beside the assertions: a met Short quest that three goals name scores (3 + 3) × 1 ÷ (1 + 0.5) = 4; a boss to farm with every requirement met and a guide of 4,000,000 gp an hour (1 + 2) × 1 ÷ (1 + 0.5) = 2; a boss to learn on the lowest ladder tier (3 + 1) ÷ (1 + 1) = 2; Western Provinces Easy of 11 tasks with every known leaf met and its chompy line not known 5 × 0.9 ÷ (1 + 1.1) ≈ 2.14; a met Medium quest that nothing names 3 ÷ 2 = 1.5.
+
+Groups and the first ten as D12 says. The first ten are taken in group order (`now`, `almost`, `later`; never `unknown`) and by score, skipping a fourth goal of one type; then, for each type of `TOP_SEATS` with a goal in `now` or `almost` and none among the ten, its best such goal takes the place of the lowest goal of the ten whose type has two or more there. A goal skipped by the cap, or put out by a seat, carries `GOAL_WHY` of the form `capped`; a seated one the form `seat`. `GOAL_WHY` of every other row names, of the terms of its score, at most: `met` (readiness 1), the largest term of value above its BASE (`leads` with n, `rate` with gp, `learn`, `weight`), and `quick` (an effort of 0.5 or less, with the quest's length where it is a quest) or `points` (the Combat Achievement goal, with the points still needed where they are known). Ties: the higher score, then the type order of `GoalRow.type` above, then the title by the rule of `sortName` of `views/bossSearch.js` (copied into `rank.js`, since `src/shared` imports nothing of the renderer). The group `unknown` is ordered by score as well.
 
 **The invariants** (`checkProgress(model) → [string]`, each a line for a log or a test, never for the user):
-1. No leaf key stands among the met leaves of a goal and also among its unmet or unknown ones; `status` is what the leaves give.
-2. A goal in `now` has every leaf met. One with an unmet or unknown leaf stands in `almost` or `later`, and its `line` is `GOAL_MISSING` (with an unmet leaf) or `GOAL_UNKNOWN` (with unknown leaves only).
-3. `GOAL_MISSING` names every unmet leaf and `GOAL_UNKNOWN` every unknown one, in leaf order.
-4. No done goal is listed; the pinned goal is the Slayer task's, or none.
-5. The first ten hold at most three goals of one type; `top` is the ids of the first ten.
-6. No reason holds a number for something not known: `REQ_MISSING`'s `have` is a level the account has; `GOAL_XP` stands only where that skill's xp is known; `GOAL_CA_POINTS` only where the account's points are known; `GOAL_SKILL` names a level the account does not have.
+1. No leaf key stands among the met leaves of a goal and also among its unmet or unknown ones; `status` and `soft` are what the leaves give.
+2. A goal in `now` has done `false`, every hard leaf met and every soft leaf met. One with an unmet or unknown hard leaf stands in `almost`, `later` or `unknown`, and its `line` is `GOAL_MISSING` (with an unmet leaf) or `GOAL_UNKNOWN` (with unknown leaves only).
+3. `GOAL_MISSING` names every unmet hard leaf and `GOAL_UNKNOWN` every unknown one, in leaf order.
+4. No done goal is listed; a goal whose done is `null` stands in `unknown`, carries `GOAL_STATE_UNKNOWN`, and no other goal stands there; the pinned goal is the Slayer task's, or none.
+5. The first ten hold at most three goals of one type and none of `unknown`; a seat type with a goal in `now` or `almost` has one among them; `top` is the ids of the first ten; a goal the cap or a seat moved past the tenth carries `GOAL_WHY` `capped`.
+6. No reason holds a number for something not known: `REQ_MISSING`'s `have` is a level the account has; `GOAL_XP` stands only where that skill's xp is known; `GOAL_CA_POINTS` and `GOAL_WHY`'s `points` only where the account's points are known; `GOAL_SKILL` names a level the account does not have.
 7. Every reason passes `checkReason`.
 8. Building twice from the same input gives equal models.
 
 ### 5.7 View models and panels (task 8)
 
 ```
-NextStepsView { accountId, pinned: GoalRow|null, groups: [{ id: 'now'|'almost'|'later', goals: [GoalRow] }], top: [goalId],
+NextStepsView { accountId, pinned: GoalRow|null, groups: [{ id: 'now'|'almost'|'later'|'unknown', goals: [GoalRow] }], top: [goalId],
                 order: Reason (GOAL_ORDER), notes: [Reason], sources: { quests, diaries, ca: { source, at } | null },
-                counts: { now, almost, later }, missing: [datasetName] }
+                counts: { now, almost, later, unknown }, missing: [datasetName] }
 GoalDetail    { accountId, goal: GoalRow, panel: Panel }
 Panel, by the goal's type:
   quest      { kind, requirements: leaves, toStart: [leaf key],
                items: [{ text, status: 'found'|'partial'|'notFound'|'unknown'|'text', have: number|null, need: number|null, reason }],
                enemies: [{ reason, bossKey: string|null }], start: Reason|null, rewards: [Reason], guide: Reason|null,
                length: Reason|null, ironman: Reason|null, wikiPage }
-  diary      { kind, area, tier, requirements: leaves, previous: Reason|null, rewards: [{ reason, matters: Reason|null }], wikiPage }
+  diary      { kind, area, tier, requirements: leaves (each forQuest level with its DIARY_LEVELS_NOTE), previous: Reason|null,
+               rewards: [{ reason, matters: Reason|null }], wikiPage }
   ca         { kind, tier, points: number|null, need: number|null, tasksKnown: boolean, notes: [Reason],
                bosses: [{ key: string|null, name, state: string|null, activityId: string|null, open: number|null, points: number|null }] }
-  unlock     { kind, requirements: leaves, have: Reason, bosses: [{ key, name, activityId }], items: [{ name, price: number|null }], wikiPage }
+  unlock     { kind, requirements: leaves, have: Reason (MILESTONE_HAVE, or GOAL_STATE_UNKNOWN of the kind unlock),
+               bosses: [{ key, name, activityId }], items: [{ name, price: number|null }], wikiPage }
   bossLearn, bossFarm   { kind, row: BossRow, activityId }        the view asks setup.get and travel.get itself
   slayer     { kind, activityId, monster: string|null }            the activity the Slayer view shows (task.shown)
   skill      { kind, skill, level, have: number|null, xpGap: number|null, completes: [GoalRow] }
 QuestsView    { accountId, source: { source, at } | null, manual: boolean, notes: [Reason],
-                rows: [{ goalId, name, page, state: 'NOT_STARTED'|'IN_PROGRESS'|'FINISHED'|null, stateFrom: 'sync'|'manual'|null,
+                rows: [{ goalId, name, page, parent: string|null, state: 'NOT_STARTED'|'IN_PROGRESS'|'FINISHED'|null,
+                         stateFrom: 'sync'|'manual'|null, settable: boolean,
                          members, qp, difficulty, length, guideAt: number|null, unmet: number, unknown: number, line: Reason }],
-                totals: { finished: number|null, total: number, qp: number|null }, missing: [datasetName] }
+                totals: { finished: Count|null, total: number, qp: Count|null, lines: [Reason] }, missing: [datasetName] }
+Count         { value: number, exact: boolean }   exact false: a lower bound, said "at least {n}" (QUEST_FINISHED, QUEST_POINTS_HELD)
 DiariesView   { accountId, source, notes: [Reason],
-                areas: [{ area, page, tiers: [{ tier, goalId, done: boolean|null, requirements: leaves,
-                          gap: { quests: number, levels: number, xp: number|null, unknown: number }, rewards: [{ reason, matters }] }] }],
+                areas: [{ area, page, tiers: [{ tier, goalId, done: boolean|null, doneFrom: 'sync'|'mark'|null, mark: { id, have } | null,
+                          requirements: leaves,
+                          gap: { quests: number, levels: number, skills: number, xp: number|null, unknown: number, line: Reason },
+                          rewards: [{ reason, matters }] }] }],
                 closest: [{ area, tier, goalId, gap }], missing }
 CombatView    { accountId, source, notes: [Reason], points: number|null, next: { tier, need } | null,
                 tiers: [{ name, points, threshold: number|null, reached: boolean|null, completed: number|null, total: number }],
                 tasksKnown: boolean, order: 'completion'|'tier',
-                ready: [{ task: CaTask, boss: { key, name, state, activityId } }],
+                ready: [{ task: CaTask, line: Reason (CA_TASK), boss: { key, name, state, activityId } }],
                 groups: [{ key: string|null, monster, name, state: string|null, activityId: string|null,
-                           tasks: [CaTask & { done: boolean|null }] }],
+                           tasks: [CaTask & { done: boolean|null, line: Reason (CA_TASK), doneLine: Reason (CA_TASK_DONE) }] }],
                 missing }
 ```
 
-`goalPanel(goal, catalogue, ctx)`, `questsView(…)`, `diariesView(…)` and `combatView(…)` are pure. An item line's mark comes from `ownedCounts` (amendment §17.4): "found" or "partial" where some is found, "not found" only where the pool is complete, else "unknown", as `evaluateReq` judges an item. `DiariesView.areas[].tiers[].done` is the exporter's `complete`, null without the section; `closest` is empty without it (D15). `CombatView.points` and `tiers[].reached` and `completed` are null without the `ca` section; `ready` is empty and `tasks[].done` null without the task list.
+`goalPanel(goal, catalogue, ctx)`, `questsView(…)`, `diariesView(…)` and `combatView(…)` are pure. An item line's mark comes from `ownedCounts` (amendment §17.4): "found" or "partial" where some is found, "not found" only where the pool is complete, else "unknown", as `evaluateReq` judges an item. `QuestsView.rows[].settable` is true only where the sync gives the quest no state and it has no parts; a quest with parts shows the state its parts give (D28). `totals.finished` counts the finished quests of the catalogue (a quest with parts once, by its derived state) and is exact only where every quest's state is known; `totals.qp` is the section `questPoints` where there is one (exact), else the lower bound of 5.6, exact only where its upper bound equals it; both are null where no quest has a state, and the view says "not known" then. `DiariesView.areas[].tiers[].done` is the exporter's `complete`, without the section the tier's mark (`true`) or null; `closest` is `closest()` of `rank.js` (D15) and empty where no tier's done state is `false`. `gap.levels` is the sum of the levels short, `gap.skills` the number of skills they are in, `gap.xp` null unless every short skill's experience is known, `gap.unknown` the leaves not known; `gap.line` is `DIARY_GAP`. `CombatView.points` and `tiers[].reached` and `completed` are null without the `ca` section; `ready` is empty and `tasks[].done` null without the task list.
 
 ### 5.8 The sentences of progress (tasks 7 and 8; the catalogue's §9.11)
 
@@ -608,17 +695,23 @@ Every code below is new. `{a, b}` in a wording is a part that stands only where 
 | `GOAL_UNKNOWN` | ACCOUNT info | items; more | "Not known from your sync: {items}{, and {more} more}." |
 | `GOAL_LEADS_TO` | RULE info | n items | n 1: "Needed for 1 other step: {items}." else "Needed for {n} other steps, among them {items}." |
 | `GOAL_REWARDS` | WIKI info | items | "The wiki lists as rewards: {items}." |
-| `GOAL_ORDER` | ESTIMATE info | — | "Ordered by GearScape's estimate of how much each step leads to, how close your account is to it and how long it takes. A step whose requirements are not all met never stands under Do now." |
+| `GOAL_ORDER` | ESTIMATE info | — | "Ordered by GearScape's estimate of how much each step leads to, how close your account is to it and how long it takes; the first ten hold at most three steps of one kind. A step whose requirements are not all met, or that the sync cannot say whether you have done, never stands under Do now." |
+| `GOAL_STATE_UNKNOWN` | ACCOUNT info | kind | quest: "Whether you have done this quest is not known: the sync gives no state for it. Set its state if you know it." diary: "Whether this tier is done is not known: the sync gives no diary tiers for this account. Mark it if it is done." unlock: "Whether your account has this is not known: the sync does not say. Mark it if you have it." |
+| `GOAL_WHY` | ESTIMATE info | form; terms n gp length need seat | terms: "Stands here because {parts}." with the parts, in this order and joined by commas and "and": met "every requirement is met"; leads "it is needed for {n} other steps" (n 1: "for 1 other step"); rate "the wiki's guide gives about {gp} gp an hour"; learn "it is on the lowest tier of the Bossing Ladder with a boss you are ready for"; weight "GearScape counts it among the most useful milestones"; quick with length "it is a {length} quest", without "it takes little time"; points "{need} points take you to the next tier". capped: "It would stand higher, but the first ten hold at most three steps of one kind." seat diary: "Kept among the first ten so that a diary tier is shown." seat ca: "Kept among the first ten so that the next Combat Achievement tier is shown." (`gp` through `formatGp`) |
+| `GOAL_SOFT` | RULE info | items; more | "GearScape counts these as advice, not as requirements: {items}{, and {more} more}." |
 | `GOAL_SLAYER` | ACCOUNT info | name; amount | "You are on {a/an} {name} task{, {amount} left}. It stands first while it lasts." (the article as `ON_TASK` writes it) |
-| `GOAL_SKILL` | ACCOUNT info | skill level items | "With {skill} {level}, nothing would be missing any more for {items}." |
+| `GOAL_SKILL` | ACCOUNT info | skill level items; confirm | "With {skill} {level}, nothing would be missing any more for {items}{, apart from what only you can confirm: {confirm}}." |
 | `GOAL_XP` | ACCOUNT info | xp skill level | "{xp} {skill} experience to go to level {level}." |
 | `GOAL_CA_POINTS` | ACCOUNT info | points need tier | "You have {points} Combat Achievement points, {need} short of the {tier} tier." |
 | `GOAL_NONE` | ACCOUNT info | — | "There is nothing to suggest right now: every step GearScape follows is done, or its requirements are not known." |
 | `REQ_MARKED` | ACCOUNT info | text | "{text}: you marked this as done." |
 | `REQ_BOOSTABLE` | WIKI info | skill boostable | true: "The wiki says {skill} may be boosted for this." false: "The wiki says {skill} cannot be boosted for this." |
 | `REQ_TO_START` | WIKI info | — | "The wiki says this is needed to start the quest." |
-| `QUEST_STATES_UNKNOWN` | ACCOUNT warn | — | "The sync gives no quest states for this account. They come from the Account Data Exporter plugin in RuneLite; until then you can set a quest's state by hand in Quests." |
+| `QUEST_STATES_UNKNOWN` | ACCOUNT warn | — | "The sync gives no quest states for this account. They come from the Account Data Exporter plugin in RuneLite; until then you can set a quest's state by hand in Quests & Diaries." |
 | `QUEST_STATE_MANUAL` | ACCOUNT info | — | "You set this state by hand: the sync gives none for this quest." |
+| `QUEST_FINISHED` | ACCOUNT info | n total exact | exact: "You have finished {n} of {total} quests." else: "You have finished at least {n} of {total} quests: the sync gives no state for the others." |
+| `QUEST_POINTS_HELD` | ACCOUNT info | points exact | exact: "You have {points} quest points." else: "You have at least {points} quest points: the sync gives no state for some quests." |
+| `QUEST_PARTS` | ACCOUNT info | n | "Its state is that of its {n} parts, which the sync names one by one." |
 | `QUEST_ITEM` | ACCOUNT info | text status; have need | found: "{text}: {have} found in your synced bank." partial: "{text}: {have} of {need} found in your synced bank." notFound: "{text}: not found in your synced bank." unknown: "{text}: whether it is in your synced bank is not known." |
 | `QUEST_ITEM_TEXT` | WIKI info | text | "{text}" |
 | `QUEST_ENEMY` | WIKI info | text | "{text}" |
@@ -627,16 +720,18 @@ Every code below is new. `{a, b}` in a wording is a part that stands only where 
 | `QUEST_GUIDE` | WIKI info | at total | "Number {at} of {total} in the wiki's Optimal quest guide." |
 | `QUEST_NOT_IN_GUIDE` | WIKI info | — | "The wiki's Optimal quest guide does not list this quest." |
 | `QUEST_IRONMAN` | WIKI info | text | "For ironmen the wiki notes: {text}" (shown for the ironman modes only) |
-| `DIARY_UNKNOWN` | ACCOUNT warn | — | "Which diary tiers are done is not known: they come from the Account Data Exporter plugin in RuneLite." |
+| `DIARY_UNKNOWN` | ACCOUNT warn | — | "Which diary tiers are done is not known: they come from the Account Data Exporter plugin in RuneLite. Until then you can mark a tier you have done." |
 | `DIARY_TIERS_ONLY` | RULE info | — | "The Account Data Exporter sends which tiers are done, not which tasks, so GearScape shows what each tier needs and not the tasks you have done." |
-| `DIARY_LEVELS_NOTE` | WIKI info | — | "The wiki's levels for a tier include those its quests need." |
-| `DIARY_CLOSEST` | RULE info | — | "Closest for your account: the tiers not done with the fewest quests, then the least experience and the fewest levels still missing." |
-| `DIARY_GAP` | ACCOUNT info | quests levels; xp | "Still missing: {quests} quests and {levels} levels{, {xp} experience in all}." (forms for 1 and 0 of each part; a part of 0 is left out) |
-| `DIARY_PREVIOUS` | WIKI info | tiers | "The wiki says a tier's rewards can be claimed only once the tiers before it are done. Not done yet: {tiers}." |
+| `DIARY_LEVELS_NOTE` | WIKI info | — | "No task of this tier names this level: the wiki lists it for one of the tier's quests or other requirements." |
+| `DIARY_CLOSEST` | ESTIMATE info | — | "Closest for your account by GearScape's estimate, as in Next steps: the tiers not done that are most nearly met and take least time. A requirement only you can confirm does not keep a tier out; it is shown as not known." |
+| `DIARY_GAP` | ACCOUNT info | quests levels skills unknown; xp | "Still missing: {quests} quests, {levels} levels across {skills} skills{, {xp} experience in all}." then, where `unknown` is above 0, " {unknown} requirements are not known." Forms for 1 of each part ("1 quest", "1 level in 1 skill"); a part of 0 is left out; with quests and levels both 0: "Nothing known is missing." and the unknown part, or "Nothing is missing." where that is 0 too. `levels` is the sum of the levels short, `skills` the number of skills they are in. |
+| `DIARY_PREVIOUS` | ACCOUNT info | tiers | "Earlier tiers of this area not done yet: {tiers}." |
 | `DIARY_REWARD` | WIKI info | text | "{text}" |
 | `DIARY_REWARD_MILESTONE` | RULE info | milestone | "This unlocks {milestone}, one of the milestones Next steps follows." |
 | `DIARY_REWARD_TRAVEL` | RULE info | item | "{item} is one of the ways to travel that Getting there can suggest." |
-| `CA_UNKNOWN` | ACCOUNT warn | — | "Combat Achievements are not known: they come from the Account Data Exporter plugin in RuneLite." |
+| `CA_UNKNOWN` | ACCOUNT warn | — | "Combat Achievements are not known: they come from the Account Data Exporter plugin in RuneLite. Until then you can mark the highest tier you have reached." |
+| `CA_TASK` | WIKI info | name tier; task | "{name} ({tier}){: {task}}" |
+| `CA_TASK_DONE` | ACCOUNT info | done | true: "Done." false: "Not done yet." null: "Whether you have done it is not known." |
 | `CA_TASKS_OFF` | RULE warn | — | "The Account Data Exporter sends which Combat Achievement tasks are done only while its option “Combat achievement task list” is on. Turn it on in the plugin's settings in RuneLite, and GearScape shows which tasks are left." |
 | `CA_POINTS` | ACCOUNT info | points | "You have {points} Combat Achievement points." |
 | `CA_NEXT` | ACCOUNT info | need tier | "{need} more for the {tier} tier." |
@@ -649,9 +744,10 @@ Every code below is new. `{a, b}` in a wording is a part that stands only where 
 | `CA_ORDER` | RULE info | order | completion: "Most commonly completed first, by the wiki's figures." tier: "Easiest tier first, then in the wiki's order: GearScape has no figure of how often players complete these tasks." |
 | `CA_NO_SETUP` | RULE info | monster | "GearScape has no setup for {monster}." |
 | `MILESTONE_HAVE` | ACCOUNT info | how | found: "Found in your synced bank." quest: "Your account has done what gives it." slayer: "The Slayer reward shop shows it bought." marked: "You marked this as done." |
-| `MILESTONE_NOT_KNOWN` | ACCOUNT info | — | "Whether your account has this is not known: the sync does not say. Mark it if you have it." |
 
-The lists of `GOAL_MISSING` and `GOAL_UNKNOWN` hold `describeReq()` of each leaf, in leaf order; a row passes at most three and the count of the rest in `more`; the panel lists every leaf with its `reqReason()`. The existing `EXPERIENCE`, `EXPERIENCE_NONE` and `GP_GUIDE` stand on boss goals as on the boss list.
+A milestone whose `have` is not known says so with `GOAL_STATE_UNKNOWN` of the kind `unlock`, on its row and in its panel; the earlier draft's `MILESTONE_NOT_KNOWN`, the same sentence under a second code, is dropped.
+
+The lists of `GOAL_MISSING`, `GOAL_UNKNOWN`, `GOAL_SOFT` and `GOAL_SKILL`'s `confirm` hold `describeReq()` of each leaf, in leaf order; a row passes at most three and the count of the rest in `more`; the panel lists every leaf with its `reqReason()`. `GOAL_WHY`'s parts are fixed phrases of the catalogue chosen by `rank.js` through `terms`; no module but `reasons.js` joins them. The existing `EXPERIENCE`, `EXPERIENCE_NONE` and `GP_GUIDE` stand on boss goals as on the boss list.
 
 ### 5.9 The main process (task 9)
 
@@ -663,10 +759,11 @@ goal(accountId, goalId)      → GoalDetail | null          null: no such accoun
 quests(accountId)            → QuestsView | null
 diaries(accountId)           → DiariesView | null
 combat(accountId)            → CombatView | null
-questKnown(name)             → boolean                    the quests dataset has a quest of that name (sameQuest)
+questKnown(name)             → boolean                    the quests dataset has a quest of that name (sameQuest, by the
+                                                          game's name of D28) and it has no parts
 ```
 
-They read `LIST_DATASETS`, `quests`, `quest-list` and `progress-pages` (and `prices` for a milestone panel's item prices). The progress catalogue is kept per set of fetch times; the progress build of an account under the key of D20, on its account build (`built.progress`), with the boss rows from `rowsOf(built)` and the task from `built.task`; a build yields between goal types. A goal panel of a boss or of the Slayer task carries the activity id; the view asks `setup.get` and `travel.get` as the Bosses and Slayer views do.
+They read `LIST_DATASETS`, `quests`, `quest-list` and `progress-pages` (and `prices` for a milestone panel's item prices), and `tables.questNames`. The progress catalogue is kept per set of fetch times; the progress build of an account under the key of D20 (`progressKey(account)`: `accountDataKey`, the experience of every skill, the section `questPoints`, the Slayer section's `unlocks` and the task's `amount`), on its account build (`built.progress`), with the boss rows from `rowsOf(built)` and the task from `built.task`; a build yields between goal types. A goal panel of a boss or of the Slayer task carries the activity id; the view asks `setup.get` and `travel.get` as the Bosses and Slayer views do.
 
 **The exporter** (D9): `quests.questPoints`, a whole number of at least 0, gives a section `questPoints: { value: { points } }` from the exporter; `SECTION_SOURCES.questPoints = ['exporter']`; `DATA_SECTIONS` of the engines gains it.
 
@@ -679,9 +776,9 @@ They read `LIST_DATASETS`, `quests`, `quest-list` and `progress-pages` (and `pri
 | `gs:progress:next` | none | `engines.progress(active)` or null |
 | `gs:progress:goal` | `{ goalId }`: `^(?:quest\|diary\|ca\|unlock\|learn\|farm\|skill):[a-z0-9 :'(),.&/-]{1,160}$` or `slayer:current` | `engines.goal(active, goalId)` or null |
 | `gs:progress:quests`, `gs:progress:diaries`, `gs:progress:combat` | none | the view or null |
-| `gs:account:setQuest` | `{ accountId, name, state }` | `manual.quests` after the change; null and nothing stored where the account is not the active one or `engines.questKnown(name)` is false |
+| `gs:account:setQuest` | `{ accountId, name, state }` | `manual.quests` after the change; null and nothing stored where the account is not the active one or `engines.questKnown(name)` is false (a quest the dataset lacks, or one with parts) |
 
-`gs:account:setUnlock` is unchanged; `isUnlockId` now takes `progress:` ids.
+`gs:account:setUnlock` is unchanged; `isUnlockId` now takes `progress:` ids (milestone, manual, diary and ca marks).
 
 **Preload**: `progress: { next(), goal(goalId), quests(), diaries(), combat() }`; `account.setQuest(name, state, accountId)`.
 
@@ -691,17 +788,15 @@ Every view keeps the contract `test/renderer/views/index.test.js` holds (id, tit
 
 | View | id, title | `load(api)` | State | Draws |
 | --- | --- | --- | --- | --- |
-| Next steps | `next`, "Next steps" | `progress.next()`; with a goal open `progress.goal(id)`, and for a boss or the Slayer task `setup.get(activityId, null, options)` and `travel.get(...)`, each in its own try | `goal`, `shown` (per group, how many rows), the setup panel's state | The pinned task, "Do now", "Almost there", "Longer term" with ten rows each and "Show more", `GOAL_ORDER` quietly under the title, the notes; a goal's page (crumb "Next steps › <title>"): its line, leads and rewards, then "What do I need" (5.7) |
-| Quests | `quests`, "Quests" | `progress.quests()`; with a quest open `progress.goal('quest:<slug>')` | `quest`, `order` ('guide', 'name', 'state'), `filter` ('open', 'all') | The totals (finished, quest points: "not known" where null), the notes, the rows; a state select (Not started, In progress, Finished, Not set) beside a quest the sync gives no state for, which calls `account.setQuest`; a quest's page as a goal's |
-| Achievement Diaries | `diaries`, "Achievement Diaries" | `progress.diaries()`; with a tier open `progress.goal('diary:…')` | `tier`, the folds of the areas | `DIARY_TIERS_ONLY`, the notes, "Closest" (up to five tiers with their gaps), then the twelve areas, each a fold with its four tiers: done, the requirement lines with their marks, the rewards that matter and a fold of the rest |
-| Combat Achievements | `combat`, "Combat Achievements" | `progress.combat()` | the folds of the groups | The points and the next tier (or "not known"), the six tiers, `CA_POINTS_RULE`, the notes (`CA_TASKS_OFF`), "Open tasks at bosses you are ready for" in `CA_ORDER`'s order, each with "Setup", which opens the boss in the Bosses view (`openBossPatch`), then every group with its tasks |
+| Next steps | `next`, "Next steps" | `progress.next()`; with a goal open `progress.goal(id)`, and for a boss or the Slayer task `setup.get(activityId, null, options)` and `travel.get(...)`, each in its own try | `goal`, `shown` (per group, how many rows), the setup panel's state | The pinned task, "Do now", "Almost there", "Longer term" with ten rows each and "Show more", then "State not known" as a quiet fold (closed at first) whose rows carry the state select or "I have this"; `GOAL_ORDER` quietly under the title, the notes; a goal's page (crumb "Next steps › <title>"): its line, why it stands where it does, leads and rewards, then "What do I need" (5.7) |
+| Quests & Diaries | `quests`, "Quests & Diaries" | the call of the open tab: `progress.quests()`, `progress.diaries()` or `progress.combat()`; with a quest or a tier open `progress.goal('quest:<slug>' \| 'diary:…')` | `tab` ('quests', 'diaries', 'combat'), `quest`, `tier`, `order` ('guide', 'name', 'state'), `filter` ('open', 'all'), the folds | Three tabs (D22). **Quests**: the totals (`QUEST_FINISHED`, `QUEST_POINTS_HELD`, "at least" where a lower bound, "not known" where null), the notes, the rows; a state select (Not started, In progress, Finished, Not set) beside a quest whose `settable` is true, which calls `account.setQuest`; a quest's page as a goal's. **Achievement Diaries**: `DIARY_TIERS_ONLY`, the notes, "Closest" (up to five tiers with their gaps and their unknown leaves), then the twelve areas, each a fold with its four tiers: done (or "not known" with "I have this" where the sync has no diaries), the requirement lines with their marks and notes, the rewards that matter and a fold of the rest. **Combat Achievements**: the points and the next tier (or "not known", with "I have this" per tier where the sync has no `ca`), the six tiers, `CA_POINTS_RULE`, the notes (`CA_TASKS_OFF`), "Open tasks at bosses you are ready for" in `CA_ORDER`'s order, each with "Setup", which opens the boss in the Bosses view (`openBossPatch`), then every group with its tasks (`CA_TASK`, `CA_TASK_DONE`) |
 | Dashboard | — | adds `progress.next()` as a part of its own | — | The card "Next steps" (D23) |
 
-Components: `goalRow(goal, now)` (the title opens the goal; a quiet type label; the line; leads quietly), `reqLines(leaves, now)` (each leaf's reason line, "I have this" or "Undo" beside a markable leaf: `data-action="progress-mark"` with the mark's id, which only an id of the leaves on screen passes), `goalPanel(detail, { setup, travel }, state)` (by panel kind; for a boss and the Slayer task the setup panel of `components/setupPanel.js` and the card of `components/gettingThere.js`, so every action of those components is defined by the Next steps view as the Bosses view defines them). `FOLDS` gains `goalGroup`, `diaryArea`, `diaryRewards`, `caGroup`. `NAV_GROUPS` and the icons as D22; the slide of the bar in `theme.css` up to the sixteenth item.
+Components: `goalRow(goal, now)` (the title opens the goal; a quiet type label; the line; `GOAL_WHY` and the leads quietly; `QUEST_LENGTH` on a quest; for a goal of the group `unknown` its `GOAL_STATE_UNKNOWN` and its control), `reqLines(leaves, now)` (each leaf's reason line and note, "I have this" or "Undo" beside a markable leaf: `data-action="progress-mark"` with the mark's id, which only an id of the leaves or controls on screen passes), `goalPanel(detail, { setup, travel }, state)` (by panel kind; for a boss and the Slayer task the setup panel of `components/setupPanel.js` and the card of `components/gettingThere.js`, so every action of those components is defined by the Next steps view as the Bosses view defines them), `questList`, `diaryList`, `caList` (the bodies of the three tabs). `FOLDS` gains `goalGroup`, `diaryArea`, `diaryRewards`, `caGroup`. `NAV_GROUPS` and the icon as D22; the slide of the bar in `theme.css` up to the sixteenth item, as headroom.
 
 ### 5.11 The smoke run (task 12)
 
-`testAccount('mid', now, { slayer, progress: 'full' })` for the seeded account; the profile holds the four progress datasets made from the fixtures by `datasetValues()`. `seededRunProblems` adds `progressProblems(engines, accountId)`: a NextStepsView with goals in at least two groups and `checkProgress` empty; a GoalDetail for the first goal of each type present, whose panel's kind is the goal's type; a QuestsView with every fixture quest and the two left open as not finished; a DiariesView with the four fixture areas; a CombatView whose points equal those of `sections.json` worked out by hand and with `tasksKnown` true. Each view's `smoke(getContext)` opens what D27 names and logs one `console.error` line where the page does not show it (the setup panel and the Getting there card on a boss goal's page; the item lines on a quest's page; the tier lines of an open area; the list of open tasks), which fails the run.
+`testAccount('mid', now, { slayer, progress: 'full' })` for the seeded account; the profile holds the four progress datasets made from the fixtures by `datasetValues()`. `seededRunProblems` adds `progressProblems(engines, accountId)`: a NextStepsView with goals in at least two groups and `checkProgress` empty; a GoalDetail for the first goal of each type present, whose panel's kind is the goal's type; a QuestsView with every fixture quest and the two left open as not finished; a DiariesView with the four fixture areas; a CombatView whose points equal those of `sections.json` worked out by hand and with `tasksKnown` true. Each view's `smoke(getContext)` opens what D27 names (Quests & Diaries each of its three tabs in turn) and logs one `console.error` line where the page does not show it (the setup panel and the Getting there card on a boss goal's page; the item lines on a quest's page; the tier lines of an open area; the list of open tasks), which fails the run.
 
 ### 5.12 Verification (task 12)
 
@@ -712,27 +807,28 @@ Components: `goalRow(goal, now)` (the title opens the goal; a quiet type label; 
 | `full` | `testAccount(bank, at, { progress: 'full' })`: skills, bank, quests, diaries, Combat Achievements with the task list, no Slayer task |
 | `tiersOnly` | as `full`, Combat Achievements without the task list |
 | `noExporter` | skills from the hiscores (with xp), the bank from Quest Helper; no quests, diaries or Combat Achievements |
-| `manual` | as `noExporter`, with twelve quests set by hand (`manual.quests`) and three marks `progress:` |
+| `manual` | as `noExporter`, with twelve quests set by hand (`manual.quests`) and three marks `progress:` (a milestone, a manual leaf, a diary tier) |
 | `fresh` | skills from the hiscores alone: no bank, no quests, nothing else |
 
 For each bank and form: `progress()`, `quests()`, `diaries()`, `combat()`, `goal()` for every goal of the first ten and the first twenty of each group and one goal of each type; then the account stored again with more experience in three skills, and `progress()` again.
 
-Its own check (D26) reads the account's sections and the seeded datasets itself; it imports nothing of `src/shared/requirements/evaluate.js`, `src/shared/progress/goals.js` or `rank.js` (a test reads the script's imports as text). Faults:
+Its own check (D26) reads the account's sections and the seeded datasets itself, and `quest-names.json` and the quest list's miniquest table as data (a quest with parts by its parts, a miniquest 0 points, Recipe for Disaster counted once); it imports nothing of `src/shared/requirements/evaluate.js`, `src/shared/progress/goals.js` or `rank.js` (a test reads the script's imports as text). Faults:
 
 - `threw`: an engines call that threw.
 - `contradiction`: a leaf key among a goal's met leaves and also among its unmet or unknown ones; a goal's `status` that its leaves do not give.
 - `statusDiffers`: a leaf of kind `skill`, `combat`, `quest`, `diary`, `qp` or `ca` whose status differs from the check's own evaluation of it.
 - `unmetUnsaid`: a goal with a leaf unmet by the check's own evaluation whose `line` is not `GOAL_MISSING` naming it (by `describeReq`'s words, which the check builds itself for those six kinds).
 - `nowWithGap`: a goal in `now` with a leaf the check finds unmet or not known.
-- `doneListed`: a listed goal the check finds done (a quest finished, a tier done, the Combat Achievement tier reached).
-- `numberForUnknown`: a number shown for a section the form leaves out: without `ca`, a `CA_POINTS`, `CA_NEXT`, `GOAL_CA_POINTS` or `CA_GROUP_LEFT`, a `points` or `completed` that is not null; without quests and manual states, `totals.finished` or `totals.qp` not null, or a `qp` leaf met or unmet that the check finds not known; without diaries, a `done` not null or a `closest` entry; a `GOAL_XP` whose `xp` is not the check's own; a `REQ_MISSING` whose `have` is not the account's level; any number 0 where the check's own value is not known.
-- `typeCap`: more than three goals of one type in the first ten.
+- `nowStateUnknown`: a goal in `now`, `almost` or `later`, or among the first ten, whose done state the check cannot know (a quest without a synced or hand-set state, its parts included; a diary tier without the section and without its mark; a milestone whose `have` the check cannot answer). The forms `noExporter` and `fresh` are where it bites: Cook's Assistant, which has no requirements, must stand in `unknown` there.
+- `doneListed`: a listed goal the check finds done (a quest finished, a tier done or marked, the Combat Achievement tier reached).
+- `numberForUnknown`: a number shown for a section the form leaves out: without `ca`, a `CA_POINTS`, `CA_NEXT`, `GOAL_CA_POINTS` or `CA_GROUP_LEFT`, a `points` or `completed` that is not null; without quests and manual states, `totals.finished` or `totals.qp` not null, or a `qp` leaf met or unmet that the check finds not known; a `totals` count with `exact: true` that the check finds a lower bound; without diaries, a `done` other than null or the mark's `true`; a `GOAL_XP` whose `xp` is not the check's own; a `REQ_MISSING` whose `have` is not the account's level; any number 0 where the check's own value is not known.
+- `typeCap`: more than three goals of one type in the first ten, or a seat type with a goal in `now` or `almost` and none in the first ten.
 - `notDeterministic`: two calls with the same input that answer differently.
-- `golden`: a goal of `PROGRESS_GOLDEN` whose leaves differ from the tree worked out by hand (three quests, two diary tiers, one milestone; the saved pages and the trees in the task's test, with the working).
+- `golden`: a goal of `PROGRESS_GOLDEN` whose leaves differ from the tree worked out by hand (three quests, two diary tiers, one milestone; the saved pages and the trees in the task's test, with the working), or, for Barrows gloves in the form `full`, a status other than the one worked out by hand from the account's quest states (the parent's state derived from its parts by the game's names, D28; a pass where it is "not known" while every part has a state fails).
 
 Budgets (`PROGRESS_BUDGETS_MS`): the first `progress()` of a form 2,500 (it builds the boss rows), a `progress()` again with nothing changed 50, after the new sync 150, a `goal()` 50, `quests()` 100, `diaries()` 50, `combat()` 100.
 
-Report lines, counts and times only, one `<label>: <number>` per line, never a name: runs, goals listed, goals by group and by type, panels built, leaves checked, each fault ("progress calls that threw", "progress contradictions", "progress leaves that differ", "progress unmet leaves unsaid", "progress goals in now with a gap", "progress done goals listed", "progress numbers for an unknown", "progress first ten over the cap", "progress answers that differ", "progress golden lines that differ"), golden lines checked, the slowest of each call, the pass. The verdict fails on any fault, a request attempted, a budget exceeded, and a pass with no golden line checked.
+Report lines, counts and times only, one `<label>: <number>` per line, never a name: runs, goals listed, goals by group and by type, panels built, leaves checked, each fault ("progress calls that threw", "progress contradictions", "progress leaves that differ", "progress unmet leaves unsaid", "progress goals in now with a gap", "progress goals of unknown state among the steps to do", "progress done goals listed", "progress numbers for an unknown", "progress first ten over the cap", "progress answers that differ", "progress golden lines that differ"), golden lines checked, the slowest of each call, the pass. The verdict fails on any fault, a request attempted, a budget exceeded, and a pass with no golden line checked.
 
 ---
 
@@ -746,28 +842,30 @@ The failure modes a user of this work would meet. Each is pinned to the task tha
 | R2 | At kept 1 or more the weapon is swapped for its price after all, or the golden lines change. | 1 | `wilderness: at kept 1, 3 and 4 the weapon is today's`; the three golden lines unchanged |
 | R3 | Ammunition of which 100 cost more than the limit is brought while a listed found one costs the limit or less; an unpriced copy is taken as cheap; a blessing is held to the stack rule. | 1 | `wilderness: dear bolts give way to found bolts within the limit`; `… an unpriced copy is passed over with SKIP_RISK_AMMO`; `… a blessing is judged as before`; invariant 3; `ammoOverLimit` |
 | R4 | A task read from RuneLite's config whose location names the Wilderness gets no rule; a task elsewhere gets it; a sentence says Krystilia assigned a task whose master is not known. | 1 | `engines: a task with the location "Wilderness" and no master gets the profile of zone task …`; `buildSetup: WILDERNESS_TASK of the form location`; `travel: the fold of a task without a master names none` |
-| R5 | The progress data is built on the scratch copies, a request goes past the cap or unlogged, a test reads `SAVED`, a fixture cannot be cut again. | 2 | `fetch-3b: …` (five tests); `fixtures: …`; the shell rule that no test reads the saved folder |
-| R6 | A quest's requirements are wrong: a prerequisite two levels down read as direct (so the tree doubles), "not boostable" or "required to start" lost, the eleven "Full guide" rows read as quests, a subquest unmatched with the exporter's name. | 3 | `quests: Dragon Slayer II's tree as worked out by hand`; `… only the direct prerequisites`; `… Recipe for Disaster/Full guide is no quest`; `… a subquest's name`; the golden quests of the dry run |
-| R7 | A diary tier's requirements are those of another tier, its boostable notes or its additional lines are lost, an area's name does not match the exporter's. | 4 | `diaries: the four tiers of each fixture page as worked out by hand`; `… Kourend & Kebos is the exporter's name`; the golden tiers of the dry run |
-| R8 | Combat Achievement points come from the task list only, a threshold is typed or invented (the Grandmaster one above all), tasks are joined by id. | 4, 7 | `combat: the points of the exporter fixture`; `… a threshold the page does not give is null`; `… joined by name and tier`; `evaluate: ca without a threshold is not known` |
+| R5 | The progress data is built on the scratch copies, a request goes past the cap or part 1's budget or unlogged, part 1's script counts another log than part 2's, a test reads `SAVED`, a fixture cannot be cut again. | 2 | `fetch-3b: …` (six tests, the budget among them); `fixtures: …`; the shell rule that no test reads the saved folder |
+| R6 | A quest's requirements are wrong: a prerequisite two levels down read as direct (so the tree doubles), "not boostable" or "required to start" lost, the eleven "Full guide" rows read as quests, a top-level "Completion of [[X]]" or "Completed [[X]]" left manual, an "ability to" line made hard, a subquest unmatched with the exporter's name. | 3 | `quests: Dragon Slayer II's tree as worked out by hand`; `… only the direct prerequisites`; `… Recipe for Disaster/Full guide is no quest`; `… the top-level completion lines`; `… an ability line is soft`; `… a subquest takes the fixture enum's name`; the golden quests of the dry run |
+| R7 | A diary tier's requirements are those of another tier, its boostable notes or its additional lines are lost, a bare quest link, a partial completion, a "Started" or a "Defeat" line read as manual, the Awowogei row read by its row id, an area's name does not match the exporter's. | 4 | `diaries: the four tiers of each fixture page as worked out by hand`; `… each line form of Western Provinces`; `… Kourend & Kebos is the exporter's name`; the golden tiers of the dry run |
+| R8 | Combat Achievement points come from the task list only, a threshold is typed or invented (the Grandmaster one above all), a tier's total points are read as its threshold, tasks are joined by id. | 4, 7 | `combat: the points of the exporter fixture`; `… a threshold the page does not give is null`; `… the threshold is the points required, not the total`; `… joined by name and tier`; `evaluate: ca without a threshold is not known` |
 | R9 | A dataset that changed shape is taken, or a good one refused; a cached copy without the new fields is read as current. | 5 | `progressSources: …` refusals; `index: the three datasets are registered with their ttl` |
 | R10 | A milestone is shown whose leaves no quote backs, or whose quote is not on its page; a milestone the user has is called missing because the sync cannot see it. | 6, 7 | `milestones: each kind of problem is found on a doctored row`; `goals: a milestone whose have is not known is not known, with its mark` |
-| R11 | Unknown shown as unmet or as 0: quest points with a finished quest the list lacks, a `ca` leaf without the section, a manual leaf as "Missing". | 7 | `evaluate: qp bounds …` (four cases); `evaluate: ca …`; `evaluate: manual is met only by its mark` |
-| R12 | A goal stands under "Do now" with a requirement unmet or not known; a goal's missing list contradicts its met list; an unmet requirement goes unsaid. | 7, 12 | `rank: a goal with an unknown leaf is never in now`; `check: invariants 1 to 3 fail on doctored models`; the dry run's `nowWithGap`, `contradiction`, `unmetUnsaid` |
+| R11 | Unknown shown as unmet or as 0, or a lower bound as exact: quest points with a finished quest the list lacks, a miniquest without points leaving every upper bound open, Recipe for Disaster counted twice, a `ca` leaf without the section, a manual leaf as "Missing", "Finished: 12" for twelve quests set by hand. | 7, 8 | `evaluate: qp bounds …` (five cases, among them an exporter account with miniquests and an unmet 200-point leaf); `catalogue: Recipe for Disaster is counted once`; `evaluate: ca …`; `evaluate: manual is met only by its mark`; `questsView: twelve states by hand say at least 12` |
+| R12 | A goal stands under "Do now" with a requirement unmet or not known, or while the sync cannot say whether the account has done it; a goal's missing list contradicts its met list; an unmet requirement goes unsaid. | 7, 12 | `rank: a goal with an unknown leaf is never in now`; `rank: a goal whose done is null stands in unknown, never in now` (Cook's Assistant without the exporter); `check: invariants 1 to 4 fail on doctored models`; the dry run's `nowWithGap`, `nowStateUnknown`, `contradiction`, `unmetUnsaid` |
 | R13 | A done goal is listed; a quest set finished by hand is listed; a state set by hand outweighs the sync's. | 7, 9 | `goals: no finished quest is a listed goal`; `engines: a state set by hand does not change a quest the sync names`; `doneListed` |
-| R14 | The first ten are ten quests; the Slayer task is scored or missing while a task is on. | 7 | `rank: the first ten hold at most three of one type`; `rank: the Slayer task is pinned and unscored` |
-| R15 | A skill goal names a level that changes nothing, or a level the account has. | 7 | `goals: a skill goal is the last missing leaf of every goal it names`; invariant 6 |
+| R14 | The first ten are ten quests, or hold no diary tier and no Combat Achievement goal while one is in reach; quests always rank below boss farming; a row cannot say why it stands where it does; the Slayer task is scored or missing while a task is on. | 7 | `rank: the first ten hold at most three of one type`; `rank: a met short quest three steps need outranks a boss to farm`; `rank: the first ten seat a diary tier and the Combat Achievement goal`; `rank: GOAL_WHY names the largest terms, and capped where the cap moved a goal`; `rank: the Slayer task is pinned and unscored` |
+| R15 | A skill goal names a level that changes nothing, or a level the account has; a requirement only the user can confirm keeps every skill goal away. | 7 | `goals: a skill goal is the last missing leaf of every goal it names`; `goals: an unknown manual leaf does not block a skill goal and is named in it`; invariant 6 |
 | R16 | An item a quest needs is called "not found" while the bank alone is known; the need of "8 oak planks" is read as 1. | 8 | `panels: an item line is not known while the inventory is not`; `… the leading number is the need` |
-| R17 | Diaries: tiers called done or closest while the sync gives no diaries; "tiers only" not said; a reward said to matter for a reason GearScape does not follow. | 8 | `diariesView: without diaries no tier is done and none is closest`; `… DIARY_TIERS_ONLY stands`; `… a reward matters by a milestone or a transport only` |
+| R17 | Diaries: tiers called done or closest while the sync gives no diaries and no mark; "tiers only" not said; a reward said to matter for a reason GearScape does not follow; no Western Provinces tier ever closest because of its chompy line; the closest ordered by a rule of its own. | 8 | `diariesView: without diaries no tier is done and none is closest`; `… a marked tier is done`; `… Western Provinces Easy for the mid bank is among the closest, its manual line not known`; `… closest is closest() of rank.js`; `… DIARY_TIERS_ONLY stands`; `… a reward matters by a milestone or a transport only` |
 | R18 | Combat Achievements: open tasks listed without the task list; the order said to be by completion where no figure is read; the setup way opens another boss. | 8, 11 | `combatView: without the task list ready is empty and CA_TASKS_OFF stands`; `… order tier says why`; `combat view: Setup opens the boss of the row` |
-| R19 | Progress is rebuilt on every sync whatever changed, or not rebuilt after the experience changed. | 9 | `engines: the same NextStepsView while nothing a goal reads changed; a new one after more experience` |
-| R20 | IPC: an argument of another form reaches the engines; `setQuest` writes for an account that is not on screen, for a quest the dataset does not have, or for a quest the sync names. | 9 | `ipc: …` refusals; `ipc: setQuest answers null for another account and for an unknown quest`; `quests view: no state select beside a quest the sync names` |
+| R19 | Progress is rebuilt on every sync whatever changed, or not rebuilt after the experience, a Slayer unlock or the task's amount changed. | 9 | `engines: the same NextStepsView while nothing a goal reads changed; a new one after more experience`; `engines: a new Slayer unlock gives a new NextStepsView`; `engines: the pinned goal's amount follows the sync` |
+| R20 | IPC: an argument of another form reaches the engines; `setQuest` writes for an account that is not on screen, for a quest the dataset does not have, for a quest with parts, or for a quest the sync names. | 9 | `ipc: …` refusals; `ipc: setQuest answers null for another account, for an unknown quest and for Recipe for Disaster`; `quests view: no state select beside a quest the sync names` |
 | R21 | A sentence composed outside the catalogue (a gap, a count, a tier), a sentence that says "you own", a provenance that is not what the sentence states (the order as RULE, a reward as ACCOUNT). | 7, 8, 10, 11 | `reasons: the codes of 5.8 read as written, with their provenance`; `next view: every sentence is a reason line`; the shell check |
 | R22 | A boss goal's page draws another setup than the Bosses view would (another mode, variant or task switch), or loses the Getting there card, or a fault in one hides the other. | 10 | `next view: a boss goal draws setupPanel and gettingThere from setup.get and travel.get, each in its own try` |
-| R23 | The rail breaks past twelve items, or the bar stands at the wrong entry. | 10 | `frame: the groups of D22`; `theme: the slide is written up to sixteen items` |
+| R23 | The rail grows by four entries where the user asked for a simpler app, breaks past twelve items, or the bar stands at the wrong entry; a tab of Quests & Diaries loses its state or its keyboard focus. | 10, 11 | `frame: the groups of D22` (two new entries); `theme: the slide is written up to sixteen items`; `quests view: each tab draws its own body and keeps the others' state` |
 | R24 | Marking "I have this", setting a quest's state or opening a fold animates the view or loses the keyboard focus. | 10, 11 | the motion and focus tests of `views/index.test.js` over the new samples |
 | R25 | The progress pass checks the code against itself. | 12 | `dry run: the progress check fails on each of its faults` (doctored views); `… imports nothing of evaluate.js, goals.js or rank.js`; the golden table |
 | R26 | A test, a smoke run, the dry run or a dev script but `fetch-3b.mjs` talks to the wiki. | 2, 12 | the seeded smoke reports zero outbound requests; the dry run prints "requests attempted: 0"; `fetch-3b: sends nothing without --yes` |
+| R27 | Recipe for Disaster is never known for a synced account (no parent entry, ten names that begin with it), so Barrows gloves are never met; a subquest is named by a guess; the table of game names drifts from RuneLite's list. | 3, 7, 12 | `questNames: the table passes against the fixture enum, and a game name the enum lacks is a problem`; `evaluate: Recipe for Disaster is FINISHED when its ten parts are, IN_PROGRESS when one is started, not known when one has no state`; the golden Barrows gloves |
+| R28 | A diary or Combat Achievement leaf stays "not known" for ever on an account without the exporter; a mark outranks a synced tier. | 7 | `evaluate: a diary leaf without the section is met by its mark and not known without; a synced tier outranks the mark`; the same for `ca` |
 
 ---
 
@@ -851,15 +949,15 @@ The report says, per bank, how many setups at kept 0 wear another weapon than be
 
 **Behaviour**
 1. **The folder.** `SAVED\stage-3b\data` and a README saying what it is, made by hand before the first run.
-2. **The script** as 5.2 writes it: steps, printing without `--yes`, the cap, the log, the refusals.
-3. **The runs**, in the order of 2.3. After R1 the task reads the wikitext of "Combat Achievements/All tasks" and says in its report where the page's completion figures come from: a template or a module on `oldschool.runescape.wiki` (then `--step completion --titles` with those titles), a script that asks `sync.runescape.wiki` or nothing (then nothing is fetched: D16, Q2). Where R1's `Bucket:Combat achievement` names a field beyond the saved ones, `--step completion` asks for the bucket with every field.
+2. **The script** as 5.2 writes it: steps, printing without `--yes`, the cap of 30 and part 1's budget of 14, both read afresh from the one log of the stage before every wiki request, the log with `host` and `by`, the refusals.
+3. **The runs**, in the order of 2.3. After R1 the task reads the wikitext of "Combat Achievements/All tasks" and says in its report where the page's completion figures come from: a template or a module on `oldschool.runescape.wiki` (then `--step completion --titles` with those titles), a script that asks `sync.runescape.wiki` or nothing (then nothing is fetched: D16, Q2). Where R1's `Bucket:Combat achievement` names a field beyond the saved ones, `--step completion` asks for the bucket with every field. R8 (`--step runelite`) saves the enum and its commit.
 4. **`saved.mjs`** reads the folder (5.2); nothing in it fetches.
 5. **The cutter** writes `test/fixtures/progress` (D25); the setup slices are cut again with the items of the fixture quests (`setup-extra-names.json`), and every earlier fixture test still passes.
 6. **`sections.json`** and `testAccount`'s option `progress` (5.2). With `progress: 'none'` the account is today's, so no earlier run changes.
 
 **Tests to write first**
-- `fetch-3b: prints what it would send and sends nothing without --yes`; `… refuses a .runelite folder and a root without stage-3b/data`; `… sends nothing while the log holds 30 requests`; `… writes no file for an answer with an error field, an HTTP error or a title without a revision`; `… asks no file again that exists`; `… sends the URLs api.js builds, with the dev User-Agent` (a fake fetch that records).
-- `fixtures: four diary pages, each with its header line and four tabs`; `… the quest rows hold every quest the fixture quests and diary pages name as a prerequisite` (the links under "Completion of the following quests" and in the "Quest requirements" tables, read by a regex of the test); `… the Combat Achievement rows are 655`; `… sections.json has the four banks, twelve areas each, and task ids of the rows`.
+- `fetch-3b: prints what it would send and sends nothing without --yes`; `… refuses a .runelite folder and a root without stage-3b/data`; `… sends nothing while the log holds 30 wiki requests, of any part`; `… sends nothing once the log holds 14 wiki requests of part 1, while it would still send for part 2` (a log made for the test with 14 entries `by: '3b1'` and 3 of `'3b2'`); `… counts the GitHub requests of R8 against neither figure, and logs them with their host`; `… writes no file for an answer with an error field, an HTTP error, a title without a revision or an R8 file without enum Quest`; `… asks no file again that exists`; `… sends the URLs api.js builds, with the dev User-Agent` (a fake fetch that records).
+- `fixtures: four diary pages, each with its header line and four tabs`; `… the quest rows hold every quest the fixture quests and diary pages name as a prerequisite` (the links under "Completion of the following quests", the top-level completion lines and the "Quest requirements" tables, read by a regex of the test); `… the quest list holds every miniquest row`; `… quest-enum.json names the commit and holds the names in the enum's order`; `… the Combat Achievement rows are 655`; `… sections.json has the four banks, twelve areas each, and task ids of the rows`.
 - `smoke profile: testAccount with progress 'none' is today's account; 'full' adds diaries and ca with tasks; 'tiersOnly' ca without tasks`.
 
 **Acceptance**
@@ -868,43 +966,52 @@ node scripts/data/fetch-3b.mjs --saved E:\Koding\gearscape-saved-2a --step pages
 node scripts/data/fetch-3b.mjs --saved E:\Koding\gearscape-saved-2a --step pages --yes  → … (each step in turn)
 node scripts/fixtures/cut-progress-fixtures.mjs --saved E:\Koding\gearscape-saved-2a     → writes test/fixtures/progress
 ```
-The report lists every request with its bytes (from the log), the count against the cap, the finding about the completion figures, and what of 2.4 the saved answers contradict; the amendment's §3.9 carries the same.
+The report lists every request with its bytes (from the log), the count against part 1's budget and the cap and what stays for part 2, the finding about the completion figures, the commit of R8, and what of 2.4 the saved answers contradict; the amendment's §3.9 carries the same.
 
-**Commit.** `data: save the diary pages, the quest guide, the quests with their items and the quest list, and cut the progress fixtures`
+**Commit.** `data: save the diary pages, the quest guide, the quests with their items, the quest list and RuneLite's quest names, and cut the progress fixtures`
 
 ---
 
 ### Task 3 — The quests, the quest list and the Optimal quest guide
 
 **Files**
-- Create: `src/shared/requirements/wikiReq.js`, `src/shared/progress/quests.js`, `src/shared/progress/questGuide.js`
-- Modify: `src/shared/bosses/bossPage.js` (imports the line grammar)
-- Test: `test/shared/requirements/wikiReq.test.js`, `test/shared/progress/quests.test.js`, `test/shared/progress/questGuide.test.js`; `test/shared/bosses/bossPage.test.js` passes unchanged
+- Create: `src/shared/requirements/wikiReq.js`, `src/shared/progress/quests.js`, `src/shared/progress/questGuide.js`, `src/shared/data/quest-names.json`
+- Modify: `src/shared/bosses/bossPage.js` (imports the line grammar), `src/shared/data/validate.js` (`validateQuestNames`), `src/shared/data/index.js` (`tables.questNames`), `scripts/data/validate-curated.mjs` (the table held to the saved enum)
+- Test: `test/shared/requirements/wikiReq.test.js`, `test/shared/progress/quests.test.js`, `test/shared/progress/questGuide.test.js`, `test/shared/data/questNames.test.js`, `test/shared/data/curated.test.js`; `test/shared/bosses/bossPage.test.js` passes unchanged
 
 **Interfaces**
-- Consumes: `topLevel`, `plainText`, `stripInert` of `setup/wikitext.js`; `scpOf` of `bossPage.js` (moves with the grammar); `questKey` and `sameQuest` of `evaluate.js`; the fixtures of task 2.
-- Produces: 5.3 (`wikiReq.js`, `quests.js`, `questGuide.js`).
+- Consumes: `topLevel`, `plainText`, `stripInert` of `setup/wikitext.js`; `scpOf` of `bossPage.js` (moves with the grammar); `questKey` and `sameQuest` of `evaluate.js`; `boss-keys.json` (the "Defeat" lines); the fixtures of task 2 (`quest-enum.json` among them); `questEnum` of `saved.mjs`.
+- Produces: 5.3 (`wikiReq.js`, `quests.js`, `questGuide.js`, `quest-names.json`), D28's table.
 
 **Behaviour**
-1. **The grammar moves** (D7): `lineReq` and `linesReq` hold what `bossPage.js` reads a line with; the Boss page reads every row as before.
-2. **The quest rows** as 5.3 writes them, against the saved answer of R2: the spans of the requirements (skills, quest points, combat level) with the two flags of their titles; the prerequisite quests one bullet level below "Completion of the following quests" and no deeper (the deeper levels repeat the closure); started quests where the line says so; every other line a manual leaf; the bullets of the items with their need; the enemies; the start and the ironman notes as plain text. One entry per page; "Full guide" pages are no quest.
-3. **The quest list** (R3): the rows of the rendered tables (name, members, quest points, number), matched to the entries by `questKey`.
-4. **The guide** and **the notable unlocks** as 5.3 writes them.
+1. **The grammar moves** (D7): `lineReq` and `linesReq` hold what `bossPage.js` reads a line with; the Boss page reads every row as before. Then it learns the forms of D7 and `isSoftLine`, each with its test.
+2. **The game's names** (D28): `quest-names.json` written from the saved enum and the saved bucket and list (a row for each page whose game name `sameQuest` does not find: the ten subquests of Recipe for Disaster with their parent, and each quest or miniquest the count below finds); `validateQuestNames` as 5.3 and D28 write it; `validate-curated.mjs` runs it with `complete: true`. The table is a few dozen rows read off a saved source, so it is written here beside its reader rather than in task 6.
+3. **The quest rows** as 5.3 writes them, against the saved answer of R2: the spans of the requirements (skills, quest points, combat level) with the two flags of their titles; the prerequisite quests one bullet level below "Completion of the following quests" and no deeper (the deeper levels repeat the closure); the top-level "Completion of [[X]]" and "Completed [[X]]" lines as completed quests; started quests where the line says so; the "ability to" lines as `soft`; every other line through `lineReq` (manual where it reads nothing); the bullets of the items with their need; the enemies; the start and the ironman notes as plain text. One entry per page; "Full guide" pages are no quest. Names and quest leaves by the game's names.
+4. **The quest list** (R3): the rows of the rendered quest tables (name, members, quest points, number) and of the miniquest table (0 points), matched to the entries by the `questKey` of the game's name; `questPointsOf` as D9 writes it.
+5. **The guide** and **the notable unlocks** as 5.3 writes them.
 
 **Tests to write first**
 - `wikiReq: every row of the fixture Boss page reads as before the move` (the parsed rows equal, a snapshot taken before the move).
-- `wikiReq: {{SCP|Quest}} Completion of [[X]] is X completed, "Started [[X]]" X started, and a line it does not know is manual`.
+- `wikiReq: each form of D7, on a line quoted from the fixtures` — `{{SCP|Quest}} [[X]]` and "(partially)"; a bare `[[X]]` completed; `[[Recipe for Disaster/Freeing King Awowogei]] subquest` the subquest by its link; "Completion of [[X]]" and "Completed [[X]] quest" completed; "Partial completion of [[Monkey Madness I]]" partial; "Completion of [[The Grand Tree]] and partial completion of [[One Small Favour]]" all of completed and partial; "Started [[Mourning's End Part I]]" started; "Defeat [[Zulrah]]" a kc of 1 with the boss's key, and a "Defeat" of a page `boss-keys.json` lacks manual; the chompy line manual; a line it does not know manual.
+- `wikiReq: isSoftLine finds the ability lines and nothing else`.
 - `quests: Dragon Slayer II's requirements as worked out by hand from the fixture row` — each level with its flags, the quest points, the direct quests; the working beside the assertion.
 - `quests: only the direct prerequisites are read` (a quest whose bullets go three levels deep).
-- `quests: the rows of Recipe for Disaster/Full guide are no quest, and a subquest is named "Recipe for Disaster - Freeing Evil Dave"`.
+- `quests: the top-level completion lines are prerequisites` — Nature Spirit (Priest in Peril, The Restless Ghost), Ghosts Ahoy ("Completed [[X]]"), Recipe for Disaster (Cook's Assistant), each from its fixture row.
+- `quests: an ability line is soft, and the quest's requires does not hold it`.
+- `quests: the rows of Recipe for Disaster/Full guide are no quest, and a subquest takes the name the fixture enum gives its page, with Recipe for Disaster as its parent`.
 - `quests: "8 [[oak plank]]s" needs 8, "A [[pickaxe]]" needs 1, a bullet without a link is text`.
 - `quests: a row without requirements, and one whose spans are malformed, give a problem and no throw`.
-- `quests: the quest list gives the fixture quests' points and members as worked out by hand`.
-- `questGuide: the rows in the guide's order, with their experience and the training markers before them`; `… an "Unlock:" row is of kind unlock`; `… a notable unlock written "Starting [[X]]" is partial`.
+- `quests: the quest list gives the fixture quests' points and members as worked out by hand; a miniquest has 0 points; questPointsOf leaves Recipe for Disaster out and gives each of its parts 1` (the fixture list's Recipe for Disaster rows: 10 and ten times 1, of which 10 are counted).
+- `questNames: the shipped table passes against the fixture enum; a game name the enum lacks, a page the bucket lacks, a duplicate page and (complete) an enum name matched by nothing are each a problem`.
+- `questGuide: the rows in the guide's order, with their experience and the training markers before them`; `… an "Unlock:" row is of kind unlock`; `… a notable unlock written "Starting [[X]]" is partial`. No test pins the count of rows by kind (2.4).
 
-**Acceptance** — a throwaway count over `SAVED` in the session scratch folder, reported: quests read, problems, prerequisite names that match no entry, quests of the exporter's names in the repository's fixtures that match no entry.
+**Acceptance**
+```
+node scripts/data/validate-curated.mjs --saved E:\Koding\gearscape-saved-2a   → 0 problems, quest-names among the tables
+```
+A throwaway count over `SAVED` in the session scratch folder, reported: quests read, problems, prerequisite names that match no entry, quest lines by form (each form of D7) and the lines left manual, the names of the saved enum that match no entry or no row of the list (each of them leaves the `qp` upper bound open, D9), and the sum of `questPointsOf`.
 
-**Commit.** `feat: read the quests, the quest list and the Optimal quest guide, with one grammar for requirement lines`
+**Commit.** `feat: read the quests, the quest list and the Optimal quest guide by the game's quest names, with one grammar for requirement lines`
 
 ---
 
@@ -915,25 +1022,28 @@ The report lists every request with its bytes (from the log), the count against 
 - Test: `test/shared/progress/diaries.test.js`, `test/shared/progress/combat.test.js`
 
 **Interfaces**
-- Consumes: `lineReq`, `linesReq` (task 3); `findTemplates`, `tabAt`, `headingPathAt` of `setup/wikitext.js`; `wikiTables` of `bosses/wikiTable.js`; the fixtures of task 2.
+- Consumes: `lineReq`, `linesReq`, `isSoftLine` and `quest-names.json` (task 3); `boss-keys.json`; `findTemplates`, `tabAt`, `headingPathAt` of `setup/wikitext.js`; `wikiTables` of `bosses/wikiTable.js`; the fixtures of task 2.
 - Produces: 5.3 (`diaries.js`, `combat.js`).
 
 **Behaviour**
-1. **A diary page** as 5.3 writes it, against the saved answers of R1: the tier of each tab of the overview, its DiarySkillStats (skills, `Combat`, `Quest`; `Total` is no requirement), its quest table and its additional lines through `lineReq`; the task count and the rewards of each tier's section. An area's name is the page title without " Diary", which is how the exporter names it ("Kourend & Kebos").
-2. **The Combat Achievements page**: the six tiers with the points of a task and the points the tier needs, as the page writes them; a tier whose threshold the page does not give has `threshold: null`, never one worked out from sums.
+1. **A diary page** as 5.3 writes it, against the saved answers of R1: the tier of each tab of the overview, its DiarySkillStats (skills, `Combat`, `Quest`; `Total` is no requirement), its quest table (a bare link completed, the Awowogei row by its link, never by its `data-rowid`) and its additional lines through `lineReq` (the forms of D7; the "ability to" lines as `soft`); `forQuest` from the levels of the tier's own task table; the task count and the rewards of each tier's section. An area's name is the page title without " Diary", which is how the exporter names it ("Kourend & Kebos"). Quest leaves by the game's names (D28).
+2. **The Combat Achievements page**: the six tiers with the points of a task and the points the tier **requires**, as the page writes them; the report names the column or line the threshold is read from, and it is never a column of the total points a tier's tasks are worth. A tier whose threshold the page does not give has `threshold: null`, never one worked out from sums. Where the threshold read equals the bucket's cumulative sum (41, 169, 436, 1,100, 1,965, 2,697 in the research copy) for every tier, the task stops and reports: the reader has most likely read the totals (D16).
 3. **The tasks** with their monster, type and words; completion from R7's reader where task 2 saved it, else null.
 4. **`caPoints`** and **`joinTasks`** as 5.3 writes them.
 
 **Tests to write first**
 - `diaries: the four tiers of Western Provinces as worked out by hand from the fixture page` — levels, the not-boostable notes, the quests, the additional line as manual; then the same for one tier of each of the three other pages.
+- `diaries: each line form of Western Provinces` — the bare quest rows completed; Medium's two partial completions (Monkey Madness I, One Small Favour) partial; Hard's and Elite's Awowogei row the subquest by the fixture enum's name, not "Recipe for Disaster/King Awowogei"; "Started [[Mourning's End Part I]]" started; "Defeat [[Zulrah]]" a kc of 1 of Zulrah's key; each chompy line manual.
+- `diaries: forQuest holds the levels no task of the tier names` — Western Provinces Elite's Attack, Strength, Defence, Hitpoints and Prayer where its task table names none of them at that level (as worked out by hand from the fixture page).
 - `diaries: the area of "Kourend & Kebos Diary" is "Kourend & Kebos", as findDiary of the exporter fixture finds it`.
 - `diaries: each tier's rewards are its own section's bullets`; `… a page without the overview gives a problem and no area`.
 - `combat: the six tiers of the fixture page, their points and thresholds as the page writes them`; `… a threshold the page does not give is null`.
+- `combat: the threshold is the points required, not the total` — an excerpt of the fixture page (or, where the page writes no total beside it, an excerpt made for the test in the page's own markup) in which a tier's points required and its total points differ, read as the points required.
 - `combat: 655 tasks with monster, type and words; completion null without R7`.
 - `combat: the points of the exporter fixture are 33 × 1 + 12 × 2 + 3 × 3 = 66, with or without its task list`; `… null without the section or without the tiers`.
 - `combat: tasks are joined by name and tier, a task of the same id and another name is not joined`.
 
-**Acceptance** — a throwaway count over `SAVED`, reported: areas read, tiers read, levels and quests per tier, Combat Achievement tiers and their thresholds against R4's globals and against the bucket's sums by tier.
+**Acceptance** — a throwaway count over `SAVED`, reported: areas read, tiers read, levels and quests per tier, additional lines by form and those left manual, the `forQuest` levels, Combat Achievement tiers and their thresholds beside R4's globals and the bucket's sums by tier (taken as totals: the points per tier must agree with them, the thresholds must not all equal them), and the column the thresholds come from.
 
 **Commit.** `feat: read the diary pages and the Combat Achievements tiers and tasks`
 
@@ -954,15 +1064,16 @@ The report lists every request with its bytes (from the log), the count against 
 1. **The loaders** as 5.4 writes them, each refusing what 5.4 says (a `WikiError` of kind `invalid`, so the last good copy stays and the retry waits an hour).
 2. **The registry** gains the three datasets; `combat-achievements` keeps its rows' old fields and adds `task` and `type`.
 3. **The seed** of the dry run and of the smoke profile: `datasetValues()` makes the four datasets from the saved data, and from the fixtures with `slices: true`.
-4. **`check-parsers.mjs`** runs the readers over the saved data and prints, as counts: quests, quests with a problem, prerequisites without an entry, quests with quest points, diary areas and tiers, guide rows, notable unlocks, Combat Achievement tiers with a threshold, tasks; it fails on a reader that throws or on fewer than the minimums of 5.4.
-5. **`buildProgressCatalogue`** as 5.4 writes it.
+4. **`check-parsers.mjs`** runs the readers over the saved data and prints, as counts: quests, quests with a problem, prerequisites without an entry, quests with quest points, the sum of `questPointsOf`, quest lines left as manual, diary areas and tiers, diary lines left as manual, guide rows, notable unlocks, Combat Achievement tiers with a threshold, tasks, names of the saved enum without an entry; it fails on a reader that throws or on fewer than the minimums of 5.4.
+5. **`buildProgressCatalogue`** as 5.4 writes it, with `questParts` from `quest-names.json`.
 6. **Labels**: "Quests", "Quest list", "Diaries, quest guide and Combat Achievements".
 
 **Tests to write first**
-- `progressSources: each loader asks the URLs of its request once` (the fake wiki); `… refuses 219 quest rows, a quest list of 169 quests, a diary page without four tiers, a guide of 199 rows, a Combat Achievements page without six tiers`; `… asks the text again only of a page whose revision changed`.
+- `progressSources: each loader asks the URLs of its request once` (the fake wiki); `… refuses 219 quest rows, a quest list of 169 quests, a quest list without its miniquest table, a quest list whose points counted once sum to 329 though counted twice they would pass, a diary page without four tiers, a guide of 199 rows, a Combat Achievements page without six tiers`; `… asks the text again only of a page whose revision changed`.
 - `bossSources: the Combat Achievement rows keep name, tier, monster and id, and gain type and task`.
 - `index: quests, quest-list and progress-pages are registered with 24 h, 7 d and 24 h`.
 - `catalogue: built from the fixtures, it holds the fixture quests, four areas, the guide, six tiers and 655 tasks; a missing dataset leaves its part null and its name in missing`.
+- `catalogue: Recipe for Disaster is counted once` — `questPoints` holds its ten parts at 1 and not the parent; `questParts` names the ten parts by the fixture enum's names.
 - `catalogue: a Combat Achievement task's monster joins its boss through caMonsters, a monster of no row is a group of its own`.
 - `smoke profile: the profile's cache holds the four datasets made from the fixtures`.
 - `check-parsers: the progress lines are counts and name nothing`.
@@ -982,8 +1093,8 @@ The four dry runs are as before the task (no pass reads the new datasets yet).
 
 **Files**
 - Create: `src/shared/data/milestones.json`
-- Modify: `src/shared/data/validate.js` (`validateMilestones`), `src/shared/data/index.js` (`tables.milestones`), `scripts/data/validate-curated.mjs`; base §8 (a note: as built, with the row's form of 5.5)
-- Test: `test/shared/data/milestones.test.js`, `test/shared/data/curated.test.js`
+- Modify: `src/shared/data/validate.js` (`validateMilestones`), `src/shared/data/index.js` (`tables.milestones`), `scripts/data/validate-curated.mjs`, `scripts/fixtures/cut-progress-fixtures.mjs` (the quests the fixture milestones name join the closure), `test/fixtures/progress/*` (cut again); base §8 (a note: as built, with the row's form of 5.5)
+- Test: `test/shared/data/milestones.test.js`, `test/shared/data/curated.test.js`, `test/shared/progress/fixtures.test.js`
 
 **Interfaces**
 - Consumes: the saved pages (Unlockable content, the notable quest unlocks, the leads of R5 and R6, `sources_0.json` of Getting there) through `saved.mjs`; `plainText`; the quest names of the saved bucket; the exporter's unlock names saved with stage 3a.
@@ -992,9 +1103,11 @@ The four dry runs are as before the task (no pass reads the new datasets yet).
 **Behaviour**
 1. **The rows** of D17, each read on its saved pages, its `requires` and `have` written as base §9.1 leaves, each leaf backed by a quote of a saved page (`evidence`), `validated` set by what the quotes back, `weight` and `tags` set by judgement (5.5 says what they mean). Rows whose pages R5 and R6 did not bring stay out of the table.
 2. **The validator** as 5.5 writes it; `validate-curated.mjs` holds the table to the saved pages with `complete: true` and lists the rows that are not validated.
+3. **The fixtures cut again** (D25): the cutter adds to its closure every quest a milestone of the fixtures names (its `requires` and `have`, with their prerequisites), and is run again; every earlier fixture test still passes, and `git diff --stat test/fixtures/progress` shows only quest rows and list rows added.
 
 **Tests to write first**
 - `milestones: the shipped table has the shape of 5.5, unique ids, and only kinds and tags of the list`.
+- `fixtures: the quest rows hold every quest the fixture milestones name, with its prerequisites`.
 - `milestones: validateMilestones finds each problem on a doctored row` — a quote not on its page, `validated: true` with a leaf named in no quote, `validated: false` with every leaf named, an unknown quest, an unknown Slayer unlock key, an unknown item, a duplicate id.
 - `milestones: the rows whose pages are among the fixtures pass against them` (the fixture leads and Unlockable content).
 
@@ -1010,7 +1123,7 @@ node scripts/data/validate-curated.mjs --saved E:\Koding\gearscape-saved-2a   �
 ### Task 7 — Requirements, goals and their order
 
 **Files**
-- Modify: `src/shared/requirements/evaluate.js`, `src/shared/requirements/reqReason.js`, `src/shared/account.js` (`isUnlockId`, `manualMarkId`), `src/shared/setup/context.js` (`reqContext`), `src/shared/setup/reasons.js` (the codes of 5.8 from `GOAL_MET` to `REQ_TO_START`); the amendment (§2, the row of base §9.1: `slayerUnlock` and the answers of `qp` and `ca`; a new §9.11 with these codes)
+- Modify: `src/shared/requirements/evaluate.js`, `src/shared/requirements/reqReason.js`, `src/shared/account.js` (`isUnlockId`, `manualMarkId`, `diaryMarkId`, `caMarkId`), `src/shared/setup/context.js` (`reqContext`), `src/shared/setup/reasons.js` (the codes of 5.8 from `GOAL_MET` to `REQ_TO_START`); the amendment (§2, the row of base §9.1: `slayerUnlock`, the answers of `qp` and `ca`, the tier marks and a quest's state from its parts; a new §9.11 with these codes)
 - Create: `src/shared/progress/goals.js`, `src/shared/progress/rank.js`, `src/shared/progress/check.js`
 - Test: `test/shared/requirements/evaluate.test.js`, `test/shared/requirements/reqReason.test.js`, `test/shared/account.test.js`, `test/shared/setup/reasons.test.js`, `test/shared/progress/goals.test.js`, `test/shared/progress/rank.test.js`, `test/shared/progress/check.test.js`
 
@@ -1019,29 +1132,40 @@ node scripts/data/validate-curated.mjs --saved E:\Koding\gearscape-saved-2a   �
 - Produces: 5.6 and the first part of 5.8.
 
 **Behaviour**
-1. **The evaluator** (D8) as 5.6 writes it. `qp` and `ca` read the new context fields; a context without them answers as today (not known). The boss list's rows do not change, as the Boss page names no `qp` or `ca` leaf (the dry run's boss pass says so: same counts as before).
-2. **Marks** (D10): `manualMarkId`, `isUnlockId` with `progress:`; `reqReason` gives `REQ_MARKED` for a met unlock or manual leaf whose mark is set.
-3. **The goals** (D11, D13, D18) of `buildGoals`, each with its leaves, line, leads, rewards and extras (5.6, 5.8). The leads of a goal are the open goals whose `requires` names it: a quest by a `quest` leaf, a diary tier by a `diary` leaf, the Combat Achievement tier by a `ca` leaf, a milestone by an `unlock` leaf of its id or by its name in a quest's notable unlocks.
-4. **The order** (D12) of `rankGoals` with the constants of 5.6; the first ten and their cap; the pinned Slayer task.
+1. **The evaluator** (D8) as 5.6 writes it. `qp` and `ca` read the new context fields; a context without them answers as today (not known). A quest with parts takes its state from them (D28) where `questParts` is passed; without it `findQuestState` answers as today. The boss list's rows do not change, as the Boss page names no `qp` or `ca` leaf (the dry run's boss pass says so: same counts as before).
+2. **Marks** (D8, D10): `manualMarkId`, `diaryMarkId`, `caMarkId`, `isUnlockId` with `progress:`; the diary and ca marks answer only where their section is missing; `reqReason` gives `REQ_MARKED` for a met unlock, manual, diary or ca leaf whose mark is set.
+3. **The goals** (D11, D13, D18) of `buildGoals`, each with its done state (`true`, `false`, `null` by type, D11), leaves (hard, then soft), state line and control, line, leads, rewards and extras (5.6, 5.8). The leads of a goal are the goals of done `false` whose `requires` names it: a quest by a `quest` leaf, a diary tier by a `diary` leaf, the Combat Achievement tier by a `ca` leaf, a milestone by an `unlock` leaf of its id or by its name in a quest's notable unlocks.
+4. **The order** (D12) of `rankGoals` with the constants of 5.6: the group `unknown` first sorted out, then the groups, the scores, the first ten with their cap and seats, `GOAL_WHY`, the pinned Slayer task; `closest()`.
 5. **The invariants** of `checkProgress` (5.6).
 
 **Tests to write first**
-- `evaluate: qp met by the finished quests' points; unmet where the rest cannot make it up; not known where a finished quest has no points and the known ones fall short; the section questPoints decides where it is there`.
+- `evaluate: qp met by the finished quests' points; unmet where even the quests of unknown state cannot make it up; not known where a finished quest has no points and the known ones fall short; the section questPoints decides where it is there`.
+- `evaluate: qp for an exporter account with miniquests` — the fixture enum's names, every state known, the miniquests among them (0 points), 50 points finished: a 200-point leaf is unmet and a 40-point leaf met (the working beside the assertion); a quest of unknown state with no points leaves the 200-point leaf not known.
+- `evaluate: qp counts Recipe for Disaster once` — its ten parts finished add 10, never 20.
+- `evaluate: Recipe for Disaster is FINISHED when its ten parts are, IN_PROGRESS when one is started or some are finished, NOT_STARTED when all are, not known when one has no state` (the parts by the fixture enum's names); `… without questParts findQuestState answers as today`.
 - `evaluate: ca met at the threshold, unmet below it, not known without the section, without the tiers or with a threshold of null`.
+- `evaluate: a diary leaf without the section is met by its mark and not known without; a synced tier outranks the mark`; `evaluate: a ca leaf without the section is met by the mark of its tier or a higher one; a synced section outranks it`.
 - `evaluate: slayerUnlock true, false and a key the map lacks`; `evaluate: manual is met by its progress mark alone, and is never unmet`.
 - `account: isUnlockId takes progress: ids of the alphabet and refuses others`; `reqReason: a marked leaf says REQ_MARKED`.
-- `reasons: the codes of goals and requirements read as 5.8 writes them, with their provenance`.
+- `reasons: the codes of goals and requirements read as 5.8 writes them, with their provenance` (`GOAL_WHY` each part, `capped` and both seats; `GOAL_STATE_UNKNOWN` each kind; `GOAL_SKILL` with and without `confirm`).
 - `goals: the mid bank in the form full on the fixtures gives the counts by type worked out by hand` (fixture quests not finished, diary tiers not done of the four fixture areas, one Combat Achievement goal, the milestones not had, the bosses by learn and farm).
 - `goals: no finished quest, done tier or reached Combat Achievement tier is a goal; a quest set finished by hand is none either`.
+- `goals: done is null for a quest without a state, a tier without the section and without its mark, and a milestone whose have is not known; without the ca section there is no Combat Achievement goal` (the forms noExporter and manual of the mid bank).
 - `goals: a milestone whose have is not known has its leaf not known, with the mark progress:milestone:<id>`.
-- `goals: a skill goal is the last missing leaf of every goal it names, at the lowest such level` (a set of goals made for the test).
-- `rank: a goal with an unmet or unknown leaf is never in now; a caution boss stands in almost`.
-- `rank: the first ten hold at most three of one type, the fourth stands eleventh`; `rank: the Slayer task is pinned and unscored`; `rank: equal input gives equal order`.
+- `goals: a skill goal is the last missing leaf of every goal it names, at the lowest such level` (a set of goals made for the test); `goals: an unknown manual leaf does not block a skill goal, and GOAL_SKILL names it in confirm`; `goals: no skill goal comes from a goal whose done is null`.
+- `rank: a goal with an unmet or unknown leaf is never in now; a caution boss stands in almost; a quest whose ability line is not known stands in almost`.
+- `rank: a goal whose done is null stands in unknown, never in now, and is not among the first ten` — Cook's Assistant, which has no requirements, for the mid bank in the form noExporter; Piety with its requirements met and its have not known.
+- `rank: a met short quest three steps need outranks a boss to farm` — on the goals of the mid bank in the form full (a met Short or Very Short quest that three goals of done false name, from the fixtures, else one added to the test's goals), against every boss to farm there; the scores worked out beside the assertion as 5.6 does.
+- `rank: the first ten seat a diary tier and the Combat Achievement goal where they stand in now or almost` — the mid bank in the form full; and a model made for the test where neither would reach the ten by score, the seated goals with `GOAL_WHY` seat and the goal they put out with `capped`.
+- `rank: Western Provinces Easy with every known leaf met and its chompy line not known stands in almost, readiness 0.9`.
+- `rank: GOAL_WHY names the largest terms of the score` (a met short quest: met, leads, quick; a boss to farm: met, rate; the Combat Achievement goal: points).
+- `rank: the first ten hold at most three of one type, the fourth stands eleventh with GOAL_WHY capped`; `rank: the Slayer task is pinned and unscored`; `rank: equal input gives equal order`.
+- `rank: closest gives the diary goals of done false by group, readiness and effort, at most five`.
 - `check: each invariant fails on a doctored model and none on a built one`.
 
-**Acceptance** — the four dry runs as before (the boss and Slayer passes unchanged: the same counts); a throwaway run over the saved data reports, per bank in the form `full`, the goals by type and by group and the first ten.
+**Acceptance** — the four dry runs as before (the boss and Slayer passes unchanged: the same counts); a throwaway run over the saved data reports, per bank in the forms `full` and `noExporter`, the goals by type and by group, the first ten with their `GOAL_WHY` terms, and how many goals stand in `unknown`.
 
-**Commit.** `feat: build, rank and check the goals of an account`
+**Commit.** `feat: build, rank and check the goals of an account, with their done state and why each stands where it does`
 
 ---
 
@@ -1058,18 +1182,18 @@ node scripts/data/validate-curated.mjs --saved E:\Koding\gearscape-saved-2a   �
 
 **Behaviour**
 1. **The panels** of 5.7 by type (D14). A quest's item lines resolve each link through the item index; a link to a page that is no item (a group, a skill) leaves the line as text; the need is the bullet's; the mark follows `ownedCounts` and the pool's completeness. An enemy whose link is a boss of the catalogue carries its key. `QUEST_GUIDE` or `QUEST_NOT_IN_GUIDE`, `QUEST_LENGTH`, `QUEST_IRONMAN` for the ironman modes.
-2. **The Quests view model**: every quest of the catalogue in the guide's order (quests the guide lacks after it, by name), its state and where it comes from, its counts of unmet and unknown leaves; `manual` true where the account has no quests section; the totals with `finished` and `qp` null where the states are not known (D9).
-3. **The Diaries view model** (D15).
-4. **The Combat Achievements view model** (D16).
-5. **The notes** of each view: the source lines (`QUEST_STATES_UNKNOWN`, `DIARY_UNKNOWN`, `CA_UNKNOWN`, `CA_TASKS_OFF`), and `DIARY_TIERS_ONLY`, `DIARY_LEVELS_NOTE`, `CA_POINTS_RULE`, `CA_ORDER`.
+2. **The Quests view model**: every quest of the catalogue in the guide's order (quests the guide lacks after it, by name), its state and where it comes from (a quest with parts by its parts, with `QUEST_PARTS`), whether its state can be set (`settable`), its counts of unmet and unknown leaves; `manual` true where the account has no quests section; the totals as `Count`s with their lines (`QUEST_FINISHED`, `QUEST_POINTS_HELD`), null where no state is known (D9).
+3. **The Diaries view model** (D15): done by the section, else by the mark; the gaps with their `DIARY_GAP`; `closest` from `closest()` of `rank.js`; `DIARY_LEVELS_NOTE` beside each `forQuest` level; `DIARY_PREVIOUS` where an earlier tier is not done.
+4. **The Combat Achievements view model** (D16), each task with `CA_TASK` and `CA_TASK_DONE`.
+5. **The notes** of each view: the source lines (`QUEST_STATES_UNKNOWN`, `DIARY_UNKNOWN`, `CA_UNKNOWN`, `CA_TASKS_OFF`), and `DIARY_TIERS_ONLY`, `DIARY_CLOSEST`, `CA_POINTS_RULE`, `CA_ORDER`.
 
 **Tests to write first**
 - `panels: Dragon Slayer II for the mid bank: each item line with its status, have and need as worked out by hand from the slices`; `… an item line is not known while the inventory is not known` (a bank without inventory and equipment); `… a link to a page that is no item is text`.
-- `panels: an enemy that is a boss of the catalogue carries its key`; `… a diary tier lists DIARY_PREVIOUS where an earlier tier is not done`; `… the Combat Achievement panel lists the bosses with open tasks of its tier, with their states`.
+- `panels: an enemy that is a boss of the catalogue carries its key`; `… a diary tier lists DIARY_PREVIOUS where an earlier tier is not done, and DIARY_LEVELS_NOTE beside a forQuest level`; `… the Combat Achievement panel lists the bosses with open tasks of its tier, with their states`; `… a milestone whose have is not known says GOAL_STATE_UNKNOWN of the kind unlock`.
 - `panels: a boss goal's panel carries its row and activity id; the Slayer goal's the task's shown activity`.
-- `questsView: in the guide's order; manual where the section is missing; finished and qp null without states; a state set by hand says stateFrom manual`.
-- `diariesView: without diaries no tier is done and none is closest; with the mid bank's diaries the closest tiers and their gaps as worked out by hand`; `… DIARY_TIERS_ONLY stands`; `… a reward matters by a validated milestone or a transport method, and by nothing else`.
-- `combatView: the points and the next tier of the mid bank as worked out by hand from sections.json`; `… without the task list ready is empty, done is null and CA_TASKS_OFF stands`; `… ready lists ready bosses before caution ones, each task once, in CA_ORDER's order`; `… without the ca section points, reached and completed are null and CA_UNKNOWN stands`.
+- `questsView: in the guide's order; manual where the section is missing; finished and qp null without states; a state set by hand says stateFrom manual`; `… twelve states set by hand give finished { value: 12, exact: false } and QUEST_FINISHED says at least 12` (the form manual); `… with the exporter's every state and the section questPoints, both totals are exact`; `… Recipe for Disaster is not settable and takes its parts' state; each part is settable where the sync gives it no state`.
+- `diariesView: without diaries and without marks no tier is done and none is closest; a marked tier is done, doneFrom mark`; `… with the mid bank's diaries the closest tiers and their gaps as worked out by hand`; `… Western Provinces Easy for the mid bank is among the closest, its manual line in gap.unknown and shown as not known with its mark` (the working: its other leaves met by the mid bank's levels and quests); `… closest equals closest() of rank.js over the same goals`; `… DIARY_GAP sums the levels short and counts the skills` (a tier short of Agility by 5 and Thieving by 3: "8 levels across 2 skills"); `… DIARY_TIERS_ONLY stands`; `… a reward matters by a validated milestone or a transport method, and by nothing else`.
+- `combatView: the points and the next tier of the mid bank as worked out by hand from sections.json`; `… without the task list ready is empty, done is null, CA_TASK_DONE says not known and CA_TASKS_OFF stands`; `… ready lists ready bosses before caution ones, each task once, in CA_ORDER's order, each with CA_TASK`; `… without the ca section points, reached and completed are null and CA_UNKNOWN stands`.
 - `reasons: the codes of panels and views read as 5.8 writes them, with their provenance`.
 
 **Acceptance** — a throwaway run over the saved data reports, per bank in the form `full`, the quests not finished, the closest tiers and the open tasks at ready bosses (counts only).
@@ -1089,17 +1213,19 @@ node scripts/data/validate-curated.mjs --saved E:\Koding\gearscape-saved-2a   �
 - Produces: 5.9.
 
 **Behaviour**
-1. **The engine calls** of 5.9, the catalogue kept per set of fetch times, the progress build per account under the key of D20, and `questKnown`.
+1. **The engine calls** of 5.9, the catalogue kept per set of fetch times, the progress build per account under the key of D20 (`progressKey`, with the Slayer section's `unlocks` and the task's `amount`), and `questKnown`.
 2. **The exporter's quest points** (D9).
 3. **`setQuest`** of the store (D10).
 4. **IPC and preload** (D21) with the checks of 5.9.
 
 **Tests to write first**
-- `engines: progress() of the fixture account gives the goals of task 7 and the same object while nothing a goal reads changed; another after more experience in a skill; another after a quest is set by hand`.
+- `engines: progress() of the fixture account gives the goals of task 7 and the same object while nothing a goal reads changed; another after more experience in a skill; another after a quest is set by hand; another after a diary tier is marked`.
+- `engines: a new Slayer unlock gives a new NextStepsView` — the account stored again with one more key of `slayer.unlocks` true; its `slayerUnlock` leaf and the milestone it gives answer anew.
+- `engines: the pinned goal's amount follows the sync` — the account stored again with the task's amount lowered by 5; the pinned goal's `GOAL_SLAYER` says the new amount.
 - `engines: goal() answers each type's panel, null for an id the data has not and for an account not in the store`.
 - `engines: quests(), diaries() and combat() of the fixture account; a state set by hand does not change a quest the sync names`.
 - `engines: a missing progress dataset is named in missing and leaves its part out, nothing throws`.
-- `ipc: gs:progress:goal refuses an id of another form or length; gs:account:setQuest refuses a state of another form, answers null for another account and for a quest the data has not, and stores for the active one`.
+- `ipc: gs:progress:goal refuses an id of another form or length; gs:account:setQuest refuses a state of another form, answers null for another account, for a quest the data has not and for Recipe for Disaster (a quest with parts), and stores for the active one`; `ipc: gs:account:setUnlock takes the diary and ca marks`.
 - `preload: progress and account.setQuest forward one argument each`.
 - `accountStore: setQuest stores, takes back, refuses the 401st entry and a name with a control character`.
 - `exporter: a whole quests.questPoints gives the section questPoints; anything else gives none`.
@@ -1117,7 +1243,7 @@ npm run package   → exit 0; the packaged GearScape.exe --smoke prints SMOKE OK
 
 **Files**
 - Create: `src/renderer/views/next.js`, `src/renderer/components/goalRow.js`, `src/renderer/components/goalPanel.js`, `src/renderer/components/reqLines.js`, `src/renderer/styles/progress.css`
-- Modify: `src/renderer/views/index.js`, `src/renderer/views/dashboard.js`, `src/renderer/frame.js` (`NAV_GROUPS`, the icons), `src/renderer/components/fold.js` (`FOLDS`), `src/renderer/styles/theme.css` (the slide to sixteen), `test/renderer/views/samples.js`; look and motion (a new §13 "Progress": the rows, the page of a goal, the rail; the frame paragraph of §9 brought in line)
+- Modify: `src/renderer/views/index.js`, `src/renderer/views/dashboard.js`, `src/renderer/frame.js` (`NAV_GROUPS` with `next` and `quests`, the signpost icon), `src/renderer/components/fold.js` (`FOLDS`), `src/renderer/styles/theme.css` (the slide to sixteen, as headroom), `test/renderer/views/samples.js`; look and motion (a new §13 "Progress": the rows, the page of a goal, the rail; the frame paragraph of §9 brought in line)
 - Test: `test/renderer/views/next.test.js`, `test/renderer/components/goalRow.test.js`, `test/renderer/components/goalPanel.test.js`, `test/renderer/components/reqLines.test.js`, `test/renderer/views/dashboard.test.js`, `test/renderer/frame.test.js`, `test/renderer/theme.test.js`, `test/renderer/views/index.test.js`
 
 **Interfaces**
@@ -1125,20 +1251,20 @@ npm run package   → exit 0; the packaged GearScape.exe --smoke prints SMOKE OK
 - Produces: 5.10 (Next steps, the Dashboard card, the components, the rail).
 
 **Behaviour**
-1. **The view** as 5.10 writes it: the pinned task, the three groups with ten rows each and "Show more", `GOAL_ORDER`, the notes; a goal's page with its crumb and `home()`.
+1. **The view** as 5.10 writes it: the pinned task, the three groups with ten rows each and "Show more", the quiet fold "State not known" with each row's state select or "I have this", `GOAL_ORDER`, `GOAL_WHY` on each row, the notes; a goal's page with its crumb and `home()`.
 2. **"What do I need"** by panel kind (D14). For a boss goal and the Slayer task the view asks `setup.get` and `travel.get` in a try of their own each, draws the setup panel with the actions the Bosses view defines (mode switch, variant tabs, the task switch, the Wilderness switch, the full list) and the Getting there card with its actions; one that fails leaves the other.
-3. **Marks**: "I have this" and "Undo" call `account.setUnlock(id, true | null, accountId)` with an id of the leaves on screen and the view's account, then show the view again; a state change and a mark never mark the view for motion.
+3. **Marks**: "I have this" and "Undo" call `account.setUnlock(id, true | null, accountId)` with an id of the leaves or controls on screen and the view's account, then show the view again; the state select of a quest in "State not known" calls `account.setQuest` as the Quests tab does; a state change and a mark never mark the view for motion.
 4. **The Dashboard card** (D23): the first five of `top`, "All next steps", a part of its own load that fails alone.
-5. **The rail** (D22) and the slide of the bar to sixteen.
+5. **The rail** (D22): `next` and `quests` in "Progress", the signpost icon, and the slide of the bar to sixteen as headroom.
 
 **Tests to write first**
-- `next view: renders every sample; the groups, ten rows each and Show more; the pinned task above Do now`.
+- `next view: renders every sample; the groups, ten rows each and Show more; the pinned task above Do now; State not known as a closed fold after Longer term, its rows with their control`.
 - `next view: a goal page per panel kind; a boss goal draws setupPanel and gettingThere from setup.get and travel.get, each in its own try`.
 - `next view: I have this calls setUnlock with a mark of the leaves on screen and the view's account, and nothing for another id`.
 - `next view: every sentence is a reason line; GOAL_ORDER stands quietly under the title`.
-- `goalRow: the title opens the goal; the line, leads and rewards are reason lines`; `reqLines: a markable leaf has I have this, a marked one Undo, another neither`.
+- `goalRow: the title opens the goal; the line, GOAL_WHY, leads and rewards are reason lines; a quest row shows QUEST_LENGTH; a row of unknown state shows GOAL_STATE_UNKNOWN and its control`; `reqLines: a markable leaf has I have this, a marked one Undo, another neither; a forQuest level shows its note`.
 - `dashboard: the card holds the first five of top and All next steps; a failed progress part says so and leaves the rest`.
-- `frame: the groups of D22, in that order`; `theme: the bar's slide is written up to the sixteenth item`.
+- `frame: the groups of D22, in that order: two new entries, Next steps and Quests & Diaries, ten items today`; `theme: the bar's slide is written up to the sixteenth item`.
 
 **Acceptance** — `npm run package` and the packaged smoke; a look at the view on the seeded profile (screenshots of a static render in the session scratch folder, not committed), named in the report.
 
@@ -1146,32 +1272,34 @@ npm run package   → exit 0; the packaged GearScape.exe --smoke prints SMOKE OK
 
 ---
 
-### Task 11 — Quests, Achievement Diaries and Combat Achievements
+### Task 11 — Quests & Diaries: quests, Achievement Diaries and Combat Achievements
 
 **Files**
-- Create: `src/renderer/views/quests.js`, `src/renderer/views/diaries.js`, `src/renderer/views/combat.js`
+- Create: `src/renderer/views/quests.js`, `src/renderer/components/questList.js`, `src/renderer/components/diaryList.js`, `src/renderer/components/caList.js`
 - Modify: `src/renderer/views/index.js`, `src/renderer/styles/progress.css`, `src/renderer/components/fold.js`, `test/renderer/views/samples.js`; look and motion §13
-- Test: `test/renderer/views/quests.test.js`, `test/renderer/views/diaries.test.js`, `test/renderer/views/combat.test.js`, `test/renderer/views/index.test.js`
+- Test: `test/renderer/views/quests.test.js`, `test/renderer/components/questList.test.js`, `test/renderer/components/diaryList.test.js`, `test/renderer/components/caList.test.js`, `test/renderer/views/index.test.js`
 
 **Interfaces**
 - Consumes: 5.7, 5.9, 5.10's components; `openBossPatch`.
-- Produces: 5.10 (the three views).
+- Produces: 5.10 (Quests & Diaries and its three tabs).
 
 **Behaviour**
-1. **Quests** as 5.10 writes it: the orders, the filter, the totals ("not known" where null), the state select only beside a quest the sync gives no state for, which calls `account.setQuest(name, state, accountId)` (the select's value is a string; "Not set" is `null`); a quest's page is the goal page of task 10.
-2. **Achievement Diaries** as 5.10 writes it: "Closest" first, then the areas as folds; a tier's "What do I need" opens its goal page in this view.
-3. **Combat Achievements** as 5.10 writes it: the points line, the tiers, the open tasks at ready bosses with "Setup", every group as a fold.
+1. **The view** (D22): the reserved id `quests`, title "Quests & Diaries", three tabs (Quests, Achievement Diaries, Combat Achievements); `load` asks the call of the open tab; the state of each tab (order, filter, folds, the quest or tier open) is kept while another is shown; the tabs are a track of positions in the list "SWITCHES AND TABS" of `theme.css`, with its inset focus ring and ids so the keyboard focus stays on them; changing tab, opening a fold or setting a state never marks the view for motion (rule 15).
+2. **Quests** as 5.10 writes it: the orders, the filter, the totals (`QUEST_FINISHED`, `QUEST_POINTS_HELD`, "not known" where null), the state select only beside a quest whose `settable` is true, which calls `account.setQuest(name, state, accountId)` (the select's value is a string; "Not set" is `null`); a quest with parts shows `QUEST_PARTS`; a quest's page is the goal page of task 10.
+3. **Achievement Diaries** as 5.10 writes it: "Closest" first, then the areas as folds; a tier without the section with "I have this"; a tier's "What do I need" opens its goal page in this view.
+4. **Combat Achievements** as 5.10 writes it: the points line, the tiers (with "I have this" per tier without the section), the open tasks at ready bosses with "Setup", every group as a fold.
 
 **Tests to write first**
-- `quests view: renders every sample; the guide's order and A–Z; the select stands only where stateFrom is not sync, and saves the state it names (the handler given the strings 'FINISHED' and '', the second for Not set)`.
+- `quests view: renders every sample of each tab; each tab draws its own body and keeps the others' state; changing tab, a fold or a state never marks the view, and the focus stays on the tab`.
+- `questList: the guide's order and A–Z; the select stands only where settable is true, and saves the state it names (the handler given the strings 'FINISHED' and '', the second for Not set); a lower bound says at least`.
 - `quests view: a quest's page shows its item lines and its requirements with their marks`.
-- `diaries view: without diaries no tier says done and the closest list is absent; DIARY_TIERS_ONLY stands`; `… an area's fold opens its four tiers`.
-- `combat view: the points and the next tier; "not known" without the section`; `… CA_TASKS_OFF without the task list, and no list of open tasks`; `… Setup opens the boss of its row in the Bosses view`.
-- `views: the four new views are in VIEWS, in the order of the rail`.
+- `diaryList: without diaries no tier says done and the closest list is absent; DIARY_TIERS_ONLY stands; a tier without the section has I have this`; `… an area's fold opens its four tiers`; `… a closest tier lists its unknown leaves as not known`.
+- `caList: the points and the next tier; "not known" without the section`; `… CA_TASKS_OFF without the task list, and no list of open tasks`; `… Setup opens the boss of its row in the Bosses view`.
+- `views: next and quests are in VIEWS, in the order of the rail`.
 
-**Acceptance** — `npm run package` and the packaged smoke; a look at the three views on the seeded profile, named in the report.
+**Acceptance** — `npm run package` and the packaged smoke; a look at the three tabs on the seeded profile, named in the report.
 
-**Commit.** `feat: show quests, Achievement Diaries and Combat Achievements`
+**Commit.** `feat: show quests, Achievement Diaries and Combat Achievements in one Quests & Diaries view`
 
 ---
 
@@ -1179,7 +1307,7 @@ npm run package   → exit 0; the packaged GearScape.exe --smoke prints SMOKE OK
 
 **Files**
 - Create: `scripts/dry-run-progress.mjs`, `test/scripts/dryRunProgress.test.js`
-- Modify: `scripts/dry-run.mjs`, `scripts/smoke-profile.mjs` (the seeded account's progress sections), `src/main/smoke.js` (`progressProblems`), `src/renderer/views/next.js`, `quests.js`, `diaries.js`, `combat.js` (their smoke steps), `test/scripts/smokeProfile.test.js`, `test/main/smoke.test.js`, `test/scripts/dryRunReport.test.js`; this plan (section 5 and the "As built" of each task in section 7, section 8), the amendment (§19: stage 3b in two parts, the first as built; §20.1, the figures of this work; §20.2, what is open), look and motion §13 as built
+- Modify: `scripts/dry-run.mjs`, `scripts/smoke-profile.mjs` (the seeded account's progress sections), `src/main/smoke.js` (`progressProblems`), `src/renderer/views/next.js` and `quests.js` (their smoke steps), `test/scripts/smokeProfile.test.js`, `test/main/smoke.test.js`, `test/scripts/dryRunReport.test.js`; this plan (section 5 and the "As built" of each task in section 7, section 8), the amendment (§19: stage 3b in two parts, the first as built; §20.1, the figures of this work; §20.2, what is open), look and motion §13 as built
 - Test: `test/scripts/dryRunProgress.test.js`, `test/scripts/smokeProfile.test.js`, `test/main/smoke.test.js`
 
 **Interfaces**
@@ -1188,14 +1316,14 @@ npm run package   → exit 0; the packaged GearScape.exe --smoke prints SMOKE OK
 
 **Behaviour**
 1. **The pass** (5.12) for the bank given: five forms, each call of 5.12, the new sync, the budgets. With `--account` the pass runs on the account as it is, in one form, and prints nothing of it.
-2. **The check of its own** (D26) with the faults of 5.12, and `PROGRESS_GOLDEN`: Dragon Slayer II, Monkey Madness II, one subquest of Recipe for Disaster, Western Provinces Hard, Morytania Hard and Barrows gloves, each tree worked out by hand from the saved pages and written in the test with its working.
+2. **The check of its own** (D26) with the faults of 5.12, and `PROGRESS_GOLDEN`: Dragon Slayer II, Monkey Madness II, one subquest of Recipe for Disaster (by the saved enum's name), Western Provinces Hard (its Awowogei row, its "Started" and "Defeat" lines), Morytania Hard and Barrows gloves (with Recipe for Disaster's state from its parts), each tree worked out by hand from the saved pages and written in the test with its working.
 3. **The verdict** and the report lines of 5.12.
 4. **The smoke** (D27, 5.11): the seeded account in the form `full`; `progressProblems`; the views' smoke steps.
 5. Run everything below; write the results into section 7 under each task ("As built"), bring section 5 in line with the code, and write the figures into the documents named above.
 
 **Tests to write first**
-- `dry run: the progress check fails on each of its faults` — one doctored view each: a leaf among met and missing, a goal in now with an unmet leaf, an unmet leaf not named by GOAL_MISSING, a finished quest listed, `points` of 0 in the form without ca, a `GOAL_XP` of another number, four quests in the first ten, two calls that differ, a golden tree that differs, a call that throws.
-- `dry run: the check's own evaluation` — levels, a quest state by hand, a diary tier, quest points with a finished quest the list lacks (not known), Combat Achievement points from tier counts.
+- `dry run: the progress check fails on each of its faults` — one doctored view each: a leaf among met and missing, a goal in now with an unmet leaf, Cook's Assistant in now for the form noExporter (`nowStateUnknown`), an unmet leaf not named by GOAL_MISSING, a finished quest listed, `points` of 0 in the form without ca, a `totals.finished` of `exact: true` in the form manual, a `GOAL_XP` of another number, four quests in the first ten, a first ten without the diary tier that stands in almost, two calls that differ, a golden tree that differs, a call that throws.
+- `dry run: the check's own evaluation` — levels, a quest state by hand, a diary tier and a diary mark, quest points with a finished quest the list lacks (not known), quest points of an exporter account with miniquests (an unmet 200-point leaf), Recipe for Disaster from its parts and counted once, Combat Achievement points from tier counts.
 - `dry run: the progress check imports nothing of evaluate.js, goals.js or rank.js` (the script's imports read as text).
 - `dry run: the progress pass prints counts and no name`; `… fails on a budget exceeded`.
 - `smoke profile: the seeded account has diaries, ca with tasks and two fixture quests open`; `seededRunProblems: finds nothing in a sound run`, and `… says each problem of 5.11` on a doctored view.
@@ -1215,7 +1343,7 @@ node scripts/data/validate-transports.mjs --saved E:\Koding\gearscape-saved-2a �
 node scripts/data/check-parsers.mjs --saved E:\Koding\gearscape-saved-2a      → OK
 npm run package                                                                → exit 0; the packaged GearScape.exe --smoke prints SMOKE OK
 ```
-Each must be seen to fail once before it is trusted, then put back, and the report says so: with the rule "never in now with an unknown leaf" taken out of `rankGoals`, the form `noExporter` prints "progress goals in now with a gap" above 0; with `qp`'s upper bound taken as the lower one, "progress leaves that differ" above 0; with `points` answered as 0 without the section, "progress numbers for an unknown" above 0; with the Next steps view's smoke step drawing no setup on a boss goal's page, `npm run smoke` prints `SMOKE FAIL` for that step.
+Each must be seen to fail once before it is trusted, then put back, and the report says so: with the rule "never in now with an unknown leaf" taken out of `rankGoals`, the form `noExporter` prints "progress goals in now with a gap" above 0; with the group `unknown` taken out (a done state of `null` read as `false`), the forms `noExporter` and `fresh` print "progress goals of unknown state among the steps to do" above 0; with miniquests given no points, the form `full` prints "progress leaves that differ" above 0; with `qp`'s upper bound taken as the lower one, "progress leaves that differ" above 0; with `points` answered as 0 without the section, "progress numbers for an unknown" above 0; with the Next steps view's smoke step drawing no setup on a boss goal's page, `npm run smoke` prints `SMOKE FAIL` for that step.
 
 **Commit.** `test: verify progress end to end`
 
@@ -1228,12 +1356,13 @@ What this work deliberately leaves out, so a review does not report it as missin
 **Stage 3b part 2**
 - The Skilling view and the kit check (§12), the curated-source pages and the training guides (§3.4, §3.6), `skilling-sets.json`, `skilling-activities.json`; the kit check in a skill goal's panel (D13).
 - Upgrades (§14), `wear-requirements.json` (§14.5) and gear-upgrade goals (base §9.6 "gear upgrade"; `rewards.rankGain`).
+- Their wiki requests: 16 of the stage's 30, appended to the same log (rule 3).
 
 **Waiting for the user**
 - Q1: a cheap fill before an over-the-limit listed weapon at kept 0.
 - Q2: the order of Combat Achievement tasks where the wiki's completion figures come only from WikiSync.
-- Q3: the wordings of 5.1 and 5.8, the rail, the cap of three.
-- Q4: diary tiers and Combat Achievements set by hand.
+- Q3: the wordings of 5.1 and 5.8, the layout (one Quests & Diaries view with three tabs, or Combat Achievements under "Combat"), the cap of three and the seats.
+- Q4: Combat Achievement tasks set by hand (the tier marks are built).
 
 **To later work**
 - Getting there of a quest's start and of a diary's area: `travel.get` takes bosses and Slayer tasks only, and no place list names quest starts (D14).
@@ -1256,7 +1385,8 @@ Where each line of the brief and of the user's wishes lands.
 | Q5: ammunition obeys the limit; listed ammunition of which 100 cost the limit or less is preferred; else the cheapest listed found with `RISK_AMMO` saying the cost | 1 (D2) |
 | Q1: Wilderness rules only for Krystilia or a location that names the Wilderness | 1 (D3) |
 | Q2 wordings and Q3 layout accepted as built | 1 (D4, the documents) |
-| "guide progression with the various diaries, progression on achievements and so on, going by what fits the account best right now" | 7 (goals, order), 10 (Next steps), 11 (the three views) |
+| "guide progression with the various diaries, progression on achievements and so on, going by what fits the account best right now" | 7 (goals, order, the seats of a diary tier and the Combat Achievement goal, `GOAL_WHY`), 10 (Next steps), 11 (the three tabs) |
+| "make the app tidier and simpler to use" | 10, 11 (D22: two rail entries, one view with three tabs) |
 | "scaling with level and what I have of unlocks" | 7 (readiness by the experience still needed, milestones and their marks), 9 (rebuilt as the account changes) |
 | Next steps: ranked goals per account, recomputed on every sync, base §9.6 and amendment §15, the eight goal types | 7 (D11 to D13), 9 (D20), 10 |
 | Each goal says what is met, what is missing, what it unlocks, and opens "What do I need" | 7 (leaves, line, leads, rewards), 8 (panels), 10 |
@@ -1267,7 +1397,8 @@ Where each line of the brief and of the user's wishes lands.
 | Milestones table, base §8, source-cited and validated | 2 (the leads), 6 |
 | Dry run with the four banks that fails on a thrown error, a contradiction, an unmet requirement unsaid, a number for an unknown | 12 (D26, 5.12) |
 | Smoke extended to open the new views with seeded data | 12 (D27, 5.11) |
-| Wiki requests polite, batched, at most 30, logged with bytes into `SAVED\stage-3b` | 2 (rule 3, 2.3) |
+| Wiki requests polite, batched, at most 30, logged with bytes into `SAVED\stage-3b` | 2 (rule 3, 2.3: 14 for part 1, 16 for part 2, one log) |
+| Unknown never shown as zero or as a fact; "not known" with a remembered "I have this" where the sync cannot know | rule 16; D8 (the tier marks), D9 (`{ value, exact }`), D11 and D12 (the done state `null`, the group "State not known"), D18 |
 | Never read `.runelite`, never contact `sync.runescape.wiki`, invented names in tests | rules 1 and 2; D16 |
 
 ---
@@ -1275,3 +1406,25 @@ Where each line of the brief and of the user's wishes lands.
 ## 10. Review notes
 
 A review of this plan writes its findings here, each with what became of it and in what form.
+
+### 10.1 First review (2026-10-15, 15 findings)
+
+Every finding was checked against the code (`questOf` of `bossPage.js`, `questStateIn` of `evaluate.js`, `taskOf` of `engines.js`, `NAV_GROUPS` of `frame.js`) and, where it counted something, against the research copies with throwaway scripts (2.4, 2.5); each held. None is rejected. Where the revision took one of the ways a finding offered, or went past it, the line says so.
+
+| # | Finding | What became of it |
+| --- | --- | --- |
+| 1 | blocker: a goal's done state is a plain yes/no, so an unknown one reads as "not done" and Cook's Assistant or Piety land in "Do now" for an account without the exporter | Applied. `done: true\|false\|null` (5.6); D11 says by type what a goal is where its section is missing (no Combat Achievement goal without the `ca` section); D12 gives a done state of `null` a quiet group of its own, "State not known" (the finding's second way, not "Longer term": for an account without the exporter every quest would otherwise crowd "Longer term"), never in "Do now" and never among the first ten, each row with `GOAL_STATE_UNKNOWN` and its state select or "I have this"; invariant 4; the dry run's `nowStateUnknown`; `rank: a goal whose done is null stands in unknown …`. Leads, skill goals and values count only goals of done `false`. |
+| 2 | major: D7 claimed a grammar `bossPage.js` does not have; diary and bucket forms fall to manual | Applied. D7 corrected; the forms with their counts in 2.4; `lineReq` reads each (5.3), the RFD row by its link; "Defeat" as a kc of 1 where `boss-keys.json` knows the boss; each form pinned in `wikiReq.test`, `quests.test` and `diaries.test`; `check-parsers` counts the lines left manual. The counts differ a little from the finding's (20 and 5 top-level completion lines agree; "ability to" lines counted as 67 in 61 rows), so task 3 and 4 count again on R1 and R2. |
+| 3 | major: the subquests' game names were a guess and Recipe for Disaster is never known for a synced account | Applied as D28 and R8: RuneLite's `Quest` enum saved from GitHub (two requests, outside the wiki's cap, logged), `quest-names.json` validated against it in `validate-curated.mjs`, the parent's state derived from its parts in `findQuestState` through `questParts`; the test of a guessed name replaced by one against the fixture enum; Barrows gloves' golden line checks the derived state. The table is written in task 3 beside its reader, a few dozen rows. |
+| 4 | major: miniquests without points leave every upper bound open; RFD counted twice; totals shown as exact | Applied. D9 and 5.6: miniquests 0, RFD by its parts only (`questPointsOf`), the upper bound adds only quests of unknown state (the earlier wording also added quests known not finished, which would have kept a 200-point leaf "not known" even with every state known); totals as `{ value, exact }` with `QUEST_FINISHED` and `QUEST_POINTS_HELD` ("at least"); the quest-list refusal on the de-duplicated sum; the tests the finding asks for. |
+| 5 | major: requirements only the user can confirm crowd out guidance; Closest has a ranking of its own | Applied. "ability to …" lines are soft (`isSoftLine`), deciding caution only; an unknown manual leaf weighs 0.9 in readiness; Closest is `closest()` of `rank.js` over `rankGoals()`' readiness and effort, with unknown leaves in `gap.unknown`; D13 lets an unknown manual leaf stand beside a skill goal's level, named by `GOAL_SKILL`'s `confirm`; the Western Provinces Easy test. |
+| 6 | major: the order cannot be explained per goal, quests always rank below bosses to farm, diary task counts unused | Applied. `GOAL_WHY` from the largest terms, `capped` and `seat`; `QUEST_LENGTH` on quest rows; an effort for every type (diary tasks, the points still needed, stated constants for bosses and milestones); the constants of 5.6 rebalanced with worked scores; seats for a diary tier and the Combat Achievement goal among the first ten (the revision's answer to "the first ten include a diary tier and the CA goal"); the rank tests the finding names. |
+| 7 | major: the progress key misses the Slayer unlocks and the task's amount | Applied by the first way: D20's key gains `slayer.unlocks` and the task's `amount` (experience already rebuilds with every kill); the two engines tests. |
+| 8 | major: the request cap is the whole stage's, part 2 needs some, and the script counts its own log | Applied. Rule 3: part 1 at most 14, part 2 keeps 16, one shared log with `by` and `host`, read afresh before each request; the budget test of `fetch3b.test.js`. |
+| 9 | major: the globals may be totals, not thresholds | Applied. D16 and task 4 name the points required, stop where every threshold read equals the cumulative sum, and treat the globals as totals; `combat: the threshold is the points required, not the total`. |
+| 10 | minor: `DIARY_GAP`'s "levels" unclear; quest-only levels overstate the gap | Applied: "{levels} levels across {skills} skills" pinned; `forQuest` levels marked with `DIARY_LEVELS_NOTE` beside their leaf. They stay hard leaves, as the wiki lists them for the tier. |
+| 11 | minor: the guide has 8 "Unlock:" rows, not 3 | Applied in 2.4 (230 quests, 220 markers); no test pins counts of rows by kind before R1. |
+| 12 | minor: the fixture closure names milestones written after the cut | Applied by the second way: task 6 adds the cutter and `test/fixtures/progress` to its files and cuts again with its milestones' quests. |
+| 13 | minor: no code for a Combat Achievement task's line and done mark; `DIARY_PREVIOUS` cites no saved source | Applied: `CA_TASK`, `CA_TASK_DONE`; `DIARY_PREVIOUS` is now ACCOUNT wording that names the earlier tiers not done and claims no rule of the wiki, since none of the saved or fetched pages is known to state it. |
+| 14 | minor: without the exporter a diary or CA leaf stays unknown for ever | Applied by the first way: the marks `progress:diary:<area>:<tier>` and `progress:ca:<tier>`, outranked by a synced section (D8, D10); Q4 recast to the question that is left (Combat Achievement tasks by hand). |
+| 15 | minor: four new rail entries against §19's one "Quests & Diaries" and the user's simpler app | Applied: D22 now builds two entries, Next steps and Quests & Diaries with three tabs (ten items today, twelve after part 2), the 16-item slide kept as headroom; Q3 asks whether Combat Achievements should rather have an entry under "Combat". |
