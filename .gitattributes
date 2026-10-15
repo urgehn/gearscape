@@ -4,3 +4,5 @@
 *.ico binary
 *.webp binary
 *.jpg binary
+# Wiki pages cut into the fixtures stay as the wiki wrote them, trailing spaces included.
+test/fixtures/**/*.wiki.txt whitespace=-trailing-space

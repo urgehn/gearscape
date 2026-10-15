@@ -241,11 +241,13 @@ const numericIds = (row) => (row.item_id ?? []).filter((id) => /^\d+$/.test(id))
 // → [string]: what is wrong with the list of extra names, read against the saved data (or, in
 // a test, against the slices cut from it). A name or id the data does not know is a typing
 // mistake: it would add nothing, and the test that asked for it would fail far from here.
-// extra: { equipment?: [string], names: [string], ids: [int], bankItems?: { [bank]: [{ id, qty, name }] } }
+// extra: { equipment?: [string], names: [string], questItems?: [string], ids: [int], bankItems?: { [bank]: [{ id, qty, name }] } }
 //   equipment: names of equipment.json rows, compared exactly. The curated tables resolve worn
 //     items and weapons by that name, and the file spells some names unlike the wiki ("Boots of
 //     Brimstone", "Staff of the Dead"), which a comparison in lower case would not notice.
 //   names: item names or item pages, compared in the form the cutter collects names in.
+//   questItems: the same, for the items the quests of test/fixtures/progress need (their
+//     items_required); cut-progress-fixtures.mjs holds the list to those quests.
 //   bankItems: items the cutter appends to a bank of banks.json, each an id with the name an
 //     item row gives it, and a whole positive quantity.
 export function extraProblems(extra, { itemRows, equipment }) {
@@ -261,7 +263,7 @@ export function extraProblems(extra, { itemRows, equipment }) {
   };
   return [
     ...(extra.equipment ?? []).filter((name) => !equipmentNames.has(name)).map((name) => `no equipment row is named "${name}"`),
-    ...extra.names.filter((name) => !knownNames.has(nameKey(name))).map((name) => `no item row carries "${name}"`),
+    ...[...extra.names, ...(extra.questItems ?? [])].filter((name) => !knownNames.has(nameKey(name))).map((name) => `no item row carries "${name}"`),
     ...extra.ids.filter((id) => !knownIds.has(id)).map((id) => `no item row carries the id ${id}`),
     ...bankItems.map(bankItemProblem).filter((problem) => problem !== null),
   ];
@@ -402,6 +404,7 @@ function cut(saved, extra) {
     ...weaponLists.flatMap((list) => [...list.weapon, ...list['2h']]).flatMap(tokenTargets),
     ...[...pages, ...named.pages].flatMap((page) => pageNames(page.content)),
     ...extra.names,
+    ...(extra.questItems ?? []),
     ...extraEquipment,
   ].map(nameKey));
   names.delete('');
@@ -497,10 +500,13 @@ spells them ("Boots of Brimstone", where the wiki writes "Boots of brimstone"): 
 tables resolve worn items and weapons by that name, and the cutter stops on one no row carries.
 Its map \`bankItems\` holds items the cutter appends to a bank of \`banks.json\`, each an id with
 the name an item row gives it. The list \`names\` holds every name of the death table
-(\`src/shared/data/death-items.json\`), so that the table resolves in the slices.
+(\`src/shared/data/death-items.json\`), so that the table resolves in the slices. Its list
+\`questItems\` holds the items the quests of \`test/fixtures/progress\` need (the item links of their
+\`items_required\` that the saved item rows carry): \`scripts/fixtures/cut-progress-fixtures.mjs\`
+cuts those quests and refuses to cut while the list differs from them.
 
 As cut, with LF line ends, the folder holds ${size}. \`test/shared/setup/fixtures.test.js\` keeps
-it under 3 MB.
+it under 3.5 MB.
 
 The gear pages of stage 3a (the wiki's general Slayer setup and four more) lie in
 \`test/fixtures/slayer\`, and those of the Wilderness (six strategy pages) with the three pages of

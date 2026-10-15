@@ -19,6 +19,7 @@ import { createSettings } from '../src/main/settings.js';
 import { createAccountStore } from '../src/main/sync/accountStore.js';
 import { SECTION_SOURCES } from '../src/shared/account.js';
 import { SKILL_KEYS, xpForLevel } from '../src/shared/skills.js';
+import { caRows, progressSections } from '../test/shared/progress/data.js';
 import * as fx from '../test/shared/setup/data.js';
 import { standInPlacePages } from '../test/shared/travel/data.js';
 import { datasetValues, writeDatasetCache } from './data/seed-cache.mjs';
@@ -120,21 +121,51 @@ export function fixtureRaw() {
 //   diaries: the value of a diaries section; undefined for an account without one.
 //   openQuests: quests to leave open besides the one above; a name the fixtures do not list is
 //     added to the quests.
-export function testAccount(bankName, at, { slayer = null, slayerSource = 'exporter', diaries = undefined, openQuests = [] } = {}) {
+//   progress: what the exporter says of the account's progress (stage 3b part 1 plan, 5.2), from
+//     the invented progress of the bank (test/fixtures/progress/sections.json):
+//     'none'       nothing: the account above
+//     'full'       its diaries section, a ca section as the exporter writes one with the option
+//                  "Combat achievement task list" on (every task of the Combat Achievement rows of
+//                  the fixtures under its tier, done where sections.json names its id), and its
+//                  open quests left open as well
+//     'tiersOnly'  as 'full', the ca section without the task lists
+//     A diaries value given above outranks the one of sections.json.
+export const PROGRESS_FORMS = Object.freeze(['none', 'full', 'tiersOnly']);
+const CA_TIERS = ['Easy', 'Medium', 'Hard', 'Elite', 'Master', 'Grandmaster'];
+
+// → the value of a ca section of the bank's invented progress, with or without the task lists.
+function caSection(bankName, withTasks) {
+  const { caDone } = progressSections(bankName);
+  return {
+    tiers: CA_TIERS.map((name) => {
+      const done = new Set(caDone[name]);
+      const rows = caRows().filter((row) => row.tier === name);
+      const tier = { name, completed: done.size, total: rows.length };
+      return withTasks ? { ...tier, tasks: rows.map((row) => ({ id: row.id, name: row.name, completed: done.has(row.id) })) } : tier;
+    }),
+  };
+}
+
+export function testAccount(bankName, at, { slayer = null, slayerSource = 'exporter', diaries = undefined, openQuests = [], progress = 'none' } = {}) {
   const { base, ...named } = LEVELS[bankName] ?? {};
   if (base === undefined) throw new Error(`no bank "${bankName}"; the banks are ${Object.keys(LEVELS).join(', ')}`);
   if (!SECTION_SOURCES.slayer.includes(slayerSource)) throw new Error(`the Slayer section cannot come from "${slayerSource}"`);
+  if (!PROGRESS_FORMS.includes(progress)) throw new Error(`no progress form "${progress}"; the forms are ${PROGRESS_FORMS.join(', ')}`);
 
+  const invented = progress === 'none' ? null : progressSections(bankName);
   const levelOf = (skill) => named[skill] ?? base;
-  const open = new Set([OPEN_QUEST, ...openQuests]);
+  const leftOpen = [...openQuests, ...(invented?.openQuests ?? []).filter((name) => !openQuests.includes(name))];
+  const open = new Set([OPEN_QUEST, ...leftOpen]);
+  const diariesValue = diaries ?? invented?.diaries;
   const values = {
     bank: { items: fx.bank(bankName).map(({ id, qty }) => ({ id, qty })) },
     skills: Object.fromEntries(SKILL_KEYS.map((skill) => [skill, { level: levelOf(skill), xp: xpForLevel(levelOf(skill)), rank: null }])),
-    quests: Object.fromEntries([...fx.questNames(), ...openQuests].map((name) => [name, open.has(name) ? 'NOT_STARTED' : 'FINISHED'])),
+    quests: Object.fromEntries([...fx.questNames(), ...leftOpen].map((name) => [name, open.has(name) ? 'NOT_STARTED' : 'FINISHED'])),
     slayer: slayer ?? {
       task: null, amount: null, initialAmount: null, location: null, points: 0, streak: 0, bossName: null, master: null, unlocks: {}, autoKill: {},
     },
-    ...(diaries === undefined ? {} : { diaries }),
+    ...(diariesValue === undefined ? {} : { diaries: structuredClone(diariesValue) }),
+    ...(invented === null ? {} : { ca: caSection(bankName, progress === 'full') }),
   };
   const sourceOf = (name) => (name === 'slayer' ? slayerSource : 'exporter');
   return {

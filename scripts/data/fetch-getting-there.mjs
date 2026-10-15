@@ -105,7 +105,7 @@ class Stop extends Error {}
 // The parts of a page answer the wiki cut off, joined into one answer: every page once, in the
 // order it was first listed, with its revision from the part that carries it; the renames of
 // every part. A single part is the answer itself.
-function joined(parts) {
+export function joined(parts) {
   if (parts.length === 1) return parts[0];
   const pages = new Map();
   const renames = { normalized: new Map(), redirects: new Map() };
@@ -128,7 +128,7 @@ function joined(parts) {
 
 // → the asked titles of a whole answer that came with neither a revision nor `missing`: the
 // wiki left them out, and the answer is not what was asked for.
-function notAnswered(answer, titles) {
+export function notAnswered(answer, titles) {
   const byTitle = new Map(answer.query.pages.filter(isObject).map((page) => [page.title, page]));
   const renamed = new Map();
   for (const step of [...(answer.query.normalized ?? []), ...(answer.query.redirects ?? [])]) {

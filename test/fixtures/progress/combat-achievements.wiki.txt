@@ -1,0 +1,538 @@
+<!-- Combat Achievements rev 15372533 2026-10-14T17:05:54Z -->
+{{External|rs=Combat Mastery achievements}}
+{{Otheruses|def=no|a list of all tasks|Combat Achievements/All tasks}}
+{{HasStrategy}}
+[[File:Combat achievements detail.png|left|150px]]
+{{Listen
+|title = [[The Fight Continues (Fight Cave)|Achievement Complete]]
+|align = right
+|filename = The Fight Continues (Fight Cave).ogg
+|desc = The jingle that plays upon completing a combat achievement.}}
+'''Combat Achievements''' (commonly abbreviated as '''CA''') are a set of combat-based tasks and challenges [[Update:Combat_Achievements|released]] on [[21 July]] [[2021]]. They are intended to test the player's prowess in combat related content, ranging from endurance challenges, killing monsters under a set time limit, and restriction based tasks in which players must kill a monster in a specific manner. 
+
+The overview interface for Combat Achievements can be accessed via the [[Character Summary]] tab. An [[Combat Achievements/Bosses|overview of bosses]] can additionally be visited from the Combat Achievements interface.
+
+There are some [[Combat Achievements/Free-to-play|combat achievements that can be completed by free-to-play players]], although in every tier most tasks are exclusive to [[members]].
+
+Tasks which check the player's [[boss kill count]], as well as time-based tasks for [[The Gauntlet]] and Corrupted Gauntlet, are automatically completed if players have the achievements prior to the release of the Combat Achievements system.
+<!-- TODO - Validate that all of these bosses now count towards total.
+{{Bug| Kills for [[Amoxliatl]], [[Hueycoatl]], [[Perilous Moons]], [[Araxxor]], [[Artio]], [[Calvar'ion]], [[Spindel]], [[Duke Sucellus]], [[Vardorvis]], [[Whisperer]], [[Leviathan]], [[Phantom Muspah]], [[Royal Titans]], [[Sol Heredit]], and [[Yama]] do not count towards the total boss killcount in the overview window.}}-->
+==Tiers==
+[[File:Combat Achievements - Overview.png|thumb|300px|The main interface for Combat Achievements.]]
+Combat Achievement tasks are split into six categories based on their difficulty: Easy, Medium, Hard, Elite, Master, and Grandmaster. Each tier contains a number of tasks rewarding points, with the point value per task increasing with each tier. [[#Rewards|Rewards]] can be obtained by achieving specific amounts of points from tasks of any tiers.
+
+{| class=wikitable style="text-align:center;"
+!colspan=2|Tier
+! # of tasks
+!Points per task
+!Points in tier
+!Points required for rewards
+|-
+|{{plinkt|Combat Achievements/Easy|txt=Easy|pic=Combat Achievements - easy tier icon}}
+|{{Globals|ca easy tasks}}
+|1
+|{{Globals|ca easy task points}}
+|{{Globals|ca easy points}}
+|-
+|{{plinkt|Combat Achievements/Medium|txt=Medium|pic=Combat Achievements - medium tier icon}}
+|{{Globals|ca medium tasks}}
+|2
+|{{Globals|ca medium task points}}
+|{{Globals|ca medium points}}
+|-
+|{{plinkt|Combat Achievements/Hard|txt=Hard|pic=Combat Achievements - hard tier icon}}
+|{{Globals|ca hard tasks}}
+|3
+|{{Globals|ca hard task points}}
+|{{Globals|ca hard points}}
+|-
+|{{plinkt|Combat Achievements/Elite|txt=Elite|pic=Combat Achievements - elite tier icon}}
+|{{Globals|ca elite tasks}}
+|4
+|{{Globals|ca elite task points}}
+|{{Globals|ca elite points}}
+|-
+|{{plinkt|Combat Achievements/Master|txt=Master|pic=Combat Achievements - master tier icon}}
+|{{Globals|ca master tasks}}
+|5
+|{{Globals|ca master task points}}
+|{{Globals|ca master points}}{{Efn|name=gim|Note that group ironmen do not have to complete combat achievements which require team sizes greater than their own, meaning that the number of points required for them to reach this tier is less than that of non-group ironmen.}}
+|-
+|{{plinkt|Combat Achievements/Grandmaster|txt=Grandmaster|pic=Combat Achievements - grandmaster tier icon}}
+|{{Globals|ca gm tasks}}
+|6
+|{{Globals|ca gm task points}}
+|{{Globals|ca gm points}}{{Efn|name=gim|Note that group ironmen do not have to complete combat achievements which require team sizes greater than their own, meaning that the number of points required for them to reach this tier is less than that of non-group ironmen.}}
+|-
+!{{plinkt|Combat Achievements/All_tasks|txt=Total|pic=Combat achievements}}
+|'''{{Globals|ca total tasks}}'''
+!
+|'''{{Globals|ca gm points}}'''
+!
+|}
+{{Notelist}}
+
+==Task types==
+{{Otheruses|def=no|a list including all tasks|Combat Achievements/All tasks}}
+{{Otheruses|def=no|a list of tasks sorted by boss|Combat Achievements/Tasks by boss}}
+
+[[File:Combat Achievements - Tasks.png|thumb|300px|The tasks interface for Combat Achievements.]]
+Tasks are sorted into categories based on the requirements. Most tasks within Combat Achievements will rely on the player's ability to complete them alone, though there are tasks which require multiple players to complete, such as tasks for the [[Chambers of Xeric]], [[Theatre of Blood]], and [[The Nightmare]]. A small number of group boss tasks award completion whether or not the player is alone, such as [[Perfect Hueycoatl]].
+
+{| class="wikitable align-left-3" style="text-align:center;width:600px;"
+|-
+! style="width:25%;" | Task type
+! style="width:75%;" | Description 
+|-
+|Kill count
+|Kill a monster a certain number of times.
+|-
+|Mechanical
+|Defeat a boss in a way that hints at how players are supposed to fight the boss, or tasks the player to kill the boss in a specific, difficult way
+|-
+|Perfection
+|Complete a task without taking damage or dying.
+|-
+|Restriction
+|Complete a task under a set of restrictions.
+|-
+|Speed
+|Kill a boss within a set timeframe.
+|-
+|Stamina
+|Kill a boss a certain number of times without leaving the area.
+|}
+
+==Rewards==
+[[File:Combat Achievements - Rewards.png|thumb|300px|The rewards interface for Combat Achievements.]]
+Players may claim their rewards by speaking to [[Ghommal]] or [[Laidee Gnonock]] by the entrance to the [[Warriors' Guild]], or from the [[Leagues Tutor]] in [[Leagues]]. Unlike [[Achievement Diaries]], players do not need to complete all of the tasks of the previous tier before claiming a reward set for another tier; each reward tier requires having a certain amount of points before players can claim them. This means players can claim a tier's rewards through any combination of tasks, instead of having to complete a lower tier's tasks before being able to claim rewards from a higher tier. The exception to this is the Grandmaster tier reward, which requires completion of all currently available combat tasks. 
+
+During [[Leagues]] the player can claim their combat rewards from the [[Leagues Tutor]]. 
+
+Should new tasks be released, and the requirement for a previously-met tier increases above a player's point total, rewards for the appropriate tiers are disabled and become unequippable until the new point requirement is met. Higher-tiered versions of Ghommal's hilt can still be activated to teleport, though with the limitations matching the lower tier; for example, Ghommal's hilt 3 can be used to teleport only 5 times per day to the God Wars Dungeon entrance when you have points matching the Medium tier.
+
+<!-- NOTE: In this quick overview table, only include rewards that get changed in at least 3 different tiers; more tier-specific granular information can be found in the big table below. -->
+{| class="wikitable"
+|+Quick partial overview
+!Hilt
+!Tier
+![[File:Antique lamp (Easy Combat Achievements).png|Antique lamp experience]]
+![[File:Clue scroll (master).png|Tier of boosted clue scroll drop rate]]
+![[File:Like a boss.png|Maximum boss task kill count]]
+![[File:Cannon barrels.png|Maximum cannonballs loaded]]
+![[File:Void Knights' Outpost icon detail.png|30x30px|Pest Control Commendation Point bonus]]
+![[File:Godsword blade.png|God Wars Dungeon kill count required]]
+![[File:Ecumenical key.png|Ecumenical key drop rate]]
+|-
+|{{Plinkp|Ghommal's hilt 1}}
+|[[Combat Achievements/Easy|Easy]]
+|5,000
+|[[File:Clue scroll (easy).png|link=Clue scroll (easy)]]
+|40
+|<abbr title="Unchanged maximum of 30 cannonballs loaded">30</abbr>
+| +1
+|rowspan="2"|<abbr title="Unchanged requirement of 40 kills to enter a GWD boss lair">40</abbr>
+|rowspan="2"|<abbr title="Unchanged drop rate of 1/60">1/60</abbr>
+|-
+|{{plinkp|Ghommal's hilt 2}}
+|[[Combat Achievements/Medium|Medium]]
+|10,000
+|[[File:Clue scroll (medium).png|link=Clue scroll (medium)]]
+|45
+|35
+| +2
+|-
+|{{plinkp|Ghommal's hilt 3}}
+|[[Combat Achievements/Hard|Hard]]
+|15,000
+|[[File:Clue scroll (hard).png|link=Clue scroll (hard)]]
+|50
+|45
+|rowspan="4"| +3
+|35
+|1/55
+|-
+|{{plinkp|Ghommal's hilt 4}}
+|[[Combat Achievements/Elite|Elite]]
+|25,000
+|[[File:Clue scroll (elite).png|link=Clue scroll (elite)]]
+|55
+|rowspan="3"|60
+|30
+|1/50
+|-
+|{{plinkp|Ghommal's hilt 5}}
+|[[Combat Achievements/Master|Master]]
+|35,000
+|rowspan="2" {{NA}}
+|60
+|25
+|1/45
+|-
+|{{plinkp|Ghommal's hilt 6}}
+|[[Combat Achievements/Grandmaster|Grandmaster]]
+|50,000
+|65
+|15
+|1/40
+|}
+
+{| class="wikitable align-center-2 align-center-3" style=width:800px
+!style="width:100px" colspan=2|Reward tier
+!style="width:50x"|Required points
+!style="width:650px"|Rewards
+|-
+|{{plinkt|Combat Achievements/Easy|txt=Easy|pic=Combat Achievements - easy tier icon}}
+|{{Globals|ca easy points}}
+|
+* [[Antique lamp (Easy Combat Achievements)|Antique lamp]] worth 5,000 experience in any skill of at least level 20
+* 5% increased chance to receive an [[easy clue scroll]] from all sources (excluding [[impling]]s)
+* [[Ghommal's hilt 1]]
+** Three daily teleports to the [[God Wars Dungeon]] entrance (by the large boulder)
+* The [[Slayer Rewards|Slayer reward]] ''[[Like a boss]]'' now allows setting the required boss kill count anywhere up to 40 kills, up from a limit of 35 (the minimum kill count is always 3)
+* One additional [[Void Knight commendation points|Void Knight commendation point]] per game of [[Pest Control]]
+* 100% bonus [[Warrior guild token]]s from the [[Warriors' Guild]]
+|-
+|{{plinkt|Combat Achievements/Medium|txt=Medium|pic=Combat Achievements - medium tier icon}}
+|{{Globals|ca medium points}}
+|
+* [[Antique lamp (Medium Combat Achievements)|Antique lamp]] worth 10,000 experience in any skill of at least level 30
+* 5% increased chance to receive a [[medium clue scroll]] from all sources (excluding [[impling]]s)
+* [[Ghommal's hilt 2]]
+** Five daily teleports to the [[God Wars Dungeon]] entrance
+** While equipped, the [[Prayer]] drain effect at [[Barrows]] is nullified
+* The [[Slayer Rewards|Slayer reward]] ''[[Like a boss]]'' now allows setting the required boss kill count anywhere up to 45 kills, up from a limit of 40
+* 200% bonus [[Warrior guild token]]s from the [[Warriors' Guild]]
+* Two additional [[Void Knight commendation points|Void Knight commendation point]] per game of [[Pest Control]]
+* The [[Dwarven multicannon]] can hold up to 35 [[Steel cannonball|steel cannonballs]], up from 30
+|-
+|{{plinkt|Combat Achievements/Hard|txt=Hard|pic=Combat Achievements - hard tier icon}}
+|{{Globals|ca hard points}}
+|
+* [[Antique lamp (Hard Combat Achievements)|Antique lamp]] worth 15,000 experience in any skill of at least level 40
+* 5% increased chance to receive a [[hard clue scroll]] from all sources (excluding [[impling]]s)
+* [[Ghommal's hilt 3]]
+** Unlimited teleports to the God Wars Dungeon entrance
+* The [[Slayer Rewards|Slayer reward]] ''[[Like a boss]]'' now allows setting the required boss kill count anywhere up to 50 kills, up from a limit of 45
+* [[God Wars Dungeon]] benefits:
+** The follower kill count required to fight a God Wars Dungeon boss is reduced to 35, down from 40
+** Increased chance on receiving [[ecumenical key]]s (from 1/60 to 1/55)
+** Access to private instances for God Wars Dungeon boss rooms for a fee of 150,000 coins, with the required follower kill count of 35 or an [[ecumenical key]]
+* The fee to rent a private instance to fight [[The Hueycoatl]] is reduced to 25,000 coins, down from 50,000 coins
+* The fee to rent a private instance to fight [[Sarachnis]] is reduced to 12,500 coins, down from 25,000 coins.
+* The fee to rent a private instance to fight the [[Giant Mole]] is reduced to 12,500 coins, down from 25,000 coins.
+* The ability to create a [[dragon hunter crossbow (b)]] by combining it with [[kbd heads]]
+* The cost of imbuing items at the [[Nightmare Zone]] and [[Soul Wars]] [[minigames]] is halved
+* Three additional [[Void Knight commendation points]] per game of [[Pest Control]]
+* The [[Dwarven multicannon]] can hold up to 45 [[Steel cannonball|steel cannonballs]], up from 35
+|-
+|{{plinkt|Combat Achievements/Elite|txt=Elite|pic=Combat Achievements - elite tier icon}}
+|{{Globals|ca elite points}}
+|
+* [[Antique lamp (Elite Combat Achievements)|Antique lamp]] worth 25,000 experience in any skill of at least level 50
+* 5% increased chance to receive an [[elite clue scroll]] from all sources (excluding [[impling]]s)
+* [[Ghommal's hilt 4]]
+** Three daily teleports to [[Mor Ul Rek]] (south-east of the inner city bank)
+* The [[Slayer Rewards|Slayer reward]] ''[[Like a boss]]'' now allows setting the required boss kill count anywhere up to 55 kills, up from a limit of 50
+* [[God Wars Dungeon]] benefits:
+** The follower kill count required to fight a God Wars Dungeon boss is reduced to 30, down from 35
+** Increased chance on receiving [[ecumenical key]]s (from 1/55 to 1/50)
+** The fee to rent a private instance of a God Wars Dungeon boss is reduced to 125,000 coins, down from 150,000
+* Ability to create a [[dragon hunter crossbow (t)]] by combining it with [[Vorkath's head]]
+* [[Ghommal]] or [[Laidee Gnonock]] can make players a [[Tztok slayer helmet]]
+* [[Bracelets of slaughter]] and [[expeditious bracelet]]s have a 10% chance to fully recharge instead of breaking
+* [[Superior slayer monsters]] spawn at a rate of 1/150, up from 1/200
+* The [[Dwarven multicannon]] can hold up to 60 [[Steel cannonball|steel cannonballs]], up from 45
+|-
+|{{plinkt|Combat Achievements/Master|txt=Master|pic=Combat Achievements - master tier icon}}
+|{{Globals|ca master points}}
+|
+* [[Antique lamp (Master Combat Achievements)|Antique lamp]] worth 35,000 experience in any skill of at least level 60
+* [[Ghommal's hilt 5]]
+** Five daily teleports to [[Mor Ul Rek]]
+** Ability to create [[Ghommal's avernic defender 5]] by combining it with an [[Avernic defender]]
+* [[Ghommal's lucky penny]]
+** When consumed, offers a 5% chance to not use a charge when using items that consume charges (such as jewellery and weapons)
+* The [[Slayer Rewards|Slayer reward]] ''[[Like a boss]]'' now allows setting the required boss kill count anywhere up to 60 kills, up from a limit of 55
+* Slayer tasks to kill [[TzTok-Jad]] or [[TzKal-Zuk]] are increased to 2 kills per task
+* [[God Wars Dungeon]] benefits:
+** The follower kill count required to fight a God Wars Dungeon boss is reduced to 25, down from 30
+** Increased chance on receiving [[ecumenical key]]s (from 1/50 to 1/45)
+** The fee to rent a private instance of a God Wars Dungeon boss is reduced to 100,000 coins, down from 125,000
+* [[Ghommal]] or [[Laidee Gnonock]] can make players a [[vampyric slayer helmet]]
+* Summoned [[thrall]]s last twice as long
+|-
+|{{plinkt|Combat Achievements/Grandmaster|txt=Grand-<br/>master|pic=Combat Achievements - grandmaster tier icon}}
+|{{Globals|ca gm points}}
+|
+* [[Antique lamp (Grandmaster Combat Achievements)|Antique lamp]] worth 50,000 experience in any skill of at least level 70
+* [[Ghommal's hilt 6]]
+** Unlimited teleports to [[Mor Ul Rek]]
+** Ability to create [[Ghommal's avernic defender 6]] by combining it with an [[Avernic defender]]
+* The [[Slayer Rewards|Slayer reward]] ''[[Like a boss]]'' now allows setting the required boss kill count anywhere up to 65 kills, up from a limit of 60
+* Slayer tasks to kill [[TzTok-Jad]] or [[TzKal-Zuk]] are increased to 3 kills per task
+* [[God Wars Dungeon]] benefits:
+** The follower kill count required to fight a God Wars Dungeon boss is reduced to 15, down from 25
+** Increased chance on receiving [[ecumenical key]]s (from 1/45 to 1/40)
+** The fee to rent a private instance of a God Wars Dungeon boss is reduced to 75,000 coins, down from 100,000
+* [[Laidee Gnonock]] can make players a [[Tzkal slayer helmet]]
+** When imbued, the [[Tzkal slayer helmet (i)]] can be shown to [[TzHaar-Ket-Keh]] for on-task damage bonuses for the [[TzHaar Fight Cave]] and [[Inferno]] while equipped (this benefit does not provide [[Slayer]] experience nor increased pet chances)
+|}
+
+==Changes==
+{{Subject changes header}}
+{{Subject changes
+|date = 26 August 2026
+|update = Mad Angel Combat Achievements
+|change = 
+* Nine tasks for the [[Mad Angel]] have been added.
+* The Mad Angel now contributes to the total Boss Kill Count in the Combat Achievements interface.
+}}
+{{Subject changes
+|date = 22 July 2026
+|update = Summer Sweep-Up Gear & PvM Changes
+|change = Nine tasks for the [[Maggot King]] have been added.
+}}
+{{Subject changes
+|date = 23 April 2026
+|update = Leagues VI Changes
+|change = The Combat Achievements menu now shows the correct number of completed tasks for Brutus.
+}}
+{{Subject changes
+|date = 25 February 2026
+|update = Cow Boss is Out Today!
+|change = Five tasks for [[Brutus]] have been added.
+}}
+{{Subject changes
+|date = 4 February 2026
+|update = Deadman: Annihilation Tweaks, Shellbane Gryphon CAs & More!
+|change = Seven tasks for the [[Shellbane Gryphon]] have been added.
+}}
+{{Subject changes
+|date = 1 October 2025
+|update = Interface Uplift Round 2
+|change = The Combat Achievements interface now preserves the last tab viewed.
+}}
+{{Subject changes
+|date = 3 September 2025
+|update = Doom Combat Achievements
+|change = Fifteen tasks for the [[Doom of Mokhaiotl]] have been added. As criteria for Doom's speed, kill count and endurance tasks were tracked on release, these were automatically completed upon opening the Combat Achievements interface.
+}}
+{{Subject changes
+|date = 27 August 2025
+|update = Summer Sweep Up Slayer & More
+|change = Recent bosses such as Amoxliatl, Araxxor, Whisperer, Leviathan, Vardorvis and others now contribute to the total Boss Kill Count in the Combat Achievements interface.
+}}
+{{Subject changes
+|date = 25 June 2025
+|update = Summer Sweep Up: Combat
+|change = * The master reward which increases the duration of [[thralls]] by 50% has been removed.
+* The grandmaster reward which doubles the duration of thralls has been moved to the master tier.
+* Players can now use a [[TzKal slayer helmet]] on [[TzHaar-Ket-Keh]] to gain on-task damage bonuses for the [[TzHaar Fight Cave]] and [[Inferno]], without any of the other on-task benefits.
+}}
+{{Subject changes
+|date = 11 June 2025
+|update = Misc Galore & Yama Tweaks
+|change = Players can open the collection log and Combat Achievement interfaces at the same time.
+}}
+{{Subject changes
+|date = 29 May 2025
+|update = Yama CAs & More!
+|change = Eleven tasks for [[Yama]] have been added. Unlike previous Combat Achievement releases, speed times were '''not''' tracked on release, and opening the Combat Achievements interface will not automatically complete kill count tasks; players must kill Yama after this update to complete them. Additionally, players who have completed at least one sigil contract before this update will not have automatically completed [[Contractually Unbound]].
+}}
+{{Subject changes
+|date = 18 February 2025
+|update = Royal Titans CAs & Birthday Rewards
+|change = Eleven tasks for the [[Royal Titans]] have been added. As criteria for [[Royal Titan Speed-Runner]] was tracked prior to this update, the task is automatically completed upon opening the Combat Achievements interface.
+}}
+{{Subject changes
+|date = 16 October 2024
+|update = Halloween 2024
+|change = * Eleven tasks for [[the Hueycoatl]] have been added.
+* Nine tasks for [[Amoxliatl]] have been added.
+}}
+{{Subject changes
+|date = 11 September 2024
+|update = Araxxor CAs, Poll 82 Updates & More!
+|change = Twelve tasks for [[Araxxor]] have been added. As criteria for Araxxor's speed tasks were tracked on release, these were automatically completed upon opening the Combat Achievements interface.
+}}
+{{Subject changes
+|date = 10 July 2024
+|update = While Guthix Sleeps
+|change = Five tasks for [[Tormented Demon]]s have been added.
+}}
+{{Subject changes
+|date = 17 April 2024
+|update = Undead Pirates Tweaks, Varlamore CAs & More
+|change = * Twelve tasks for the [[Moons of Peril]] have been added.
+* Thirteen tasks for the [[Fortis Colosseum]] have been added.
+}}
+{{Subject changes
+|date = 31 January 2024
+|update = Scurrius & DT2 Combat Achievements
+|change = * Five tasks for [[Scurrius]] have been added.
+* Nine tasks for each of [[the Leviathan]], [[the Whisperer]], [[Vardorvis]], and [[Duke Sucellus]] have been added.
+}}
+{{Subject changes
+|date = 10 May 2023
+|update = Ground Item Indicators, Loot Tracking & More
+|change = [[Ghommal's hilt]] 2 or above is now required to negate the Prayer Drain effect at [[Barrows]] instead of Ghommal's hilt 1 or above.
+}}
+{{Subject changes
+|date = 3 May 2023
+|update = Points-Based Combat Achievements
+|poll = Old School Content Poll 79: Quality of Life
+|change = * Combat Achievement rewards now use a points-based system to encourage players to try harder tasks earlier in their account progress, instead of feeling like there was no point in trying until they were ready to complete the entire tier.
+* Tier icons have been shrunken by 7 pixels.
+* Boss models in the Combat Achievements interface now spin when they're supposed to.
+}}
+{{Subject changes
+|date = 15 March 2023
+|update = The Last of Poll 78
+|poll = 
+|change = A visual bug has been fixed in which [[Group Ironman Mode|Group Ironman]] Combat Achievements were erroneously being counted toward the total number in the interface.
+}}
+{{Subject changes
+|date = 1 March 2023
+|update = Theatre of Blood: Entry Mode Improvements
+|change = Thirteen tasks for the [[Phantom Muspah]] have been added.
+}}
+{{Subject changes
+|date = 18 January 2023
+|update = Secrets of the North Improvements
+|change = The boost to [[clue scroll]] drop rates gained from completing Combat Achievement tiers has been extended to [[drift net fishing]].
+}}
+{{Subject changes
+|date = 30 November 2022
+|update = The Garden of Death & More
+|poll = Future Quests & Combat Achievement Rewards
+|change = * A variety of new rewards were added for all tiers of Combat Achievements.
+* 51 tasks for the [[Tombs of Amascut]] have been added.
+}}
+{{Subject changes
+|date = 13 April 2022
+|update = Easter 2022
+|poll = Old School Content Poll 76: Game Improvements
+|change = 76 kill count tasks have had their kill count requirements significantly reduced, while 12 of those have had name changes to better fit the adjusted amount.
+}}
+{{Subject changes
+|date = 23 February 2022
+|update = Nex Achievements and Loot Keys
+|poll = 
+|change = Eleven tasks for [[Nex]] have been added.
+}}
+{{Subject changes
+|date = 9 September 2021
+|update = Deadman Reborn and QoL Changes
+|change = * Various Combat Achievement tasks will no longer interrupt your actions, most noticeably in Chambers of Xeric.
+* The information boxes for Combat Achievement rewards have been tidied up.
+}}
+{{Subject changes
+|date = 12 August 2021
+|update = Tombs of Amascut: Rewards Beta
+|poll = 
+|change = Ten tasks for [[Phosani's Nightmare]] have been added.
+}}
+{{Subject changes
+|date = 4 August 2021
+|update = New Client Features: Milestone 2
+|poll = 
+|change = * Various kill count tasks have been reduced/increased.
+* The [[goblin paint cannon]] now counts as a melee weapon for tasks that specify usage of one.
+* Tasks for the [[Fight Caves]] will now properly save progress upon logging out.
+* Tasks for [[The Nightmare]] should now work as intended.
+* The master task [[Sleep Tight]] has been made an elite task.
+* The elite task [[Nightmare (Solo) Speed-Trialist]] has been made a master task.
+* The task [[Perfect Verzik]] will no longer fail if damage was taken from her green ball attack, providing that it was bounced to another player.
+}}
+{{Subject changes
+|date = 28 July 2021
+|update = A Night At The Theatre Rework
+|poll = 
+|change = * The task [[Squashing the Giant]] now requires players to have the appropriate prayer activated when Obor attacks, instead of killing him without taking any damage.
+* The task Prepared for Battle has been renamed to [[Shayzien Protector]], and now requires players to kill a lizardman shaman in the [[Lizardman Temple]] without taking damage from it, rather than killing one whilst wearing [[Shayzien armour (tier 5)|tier 5 Shayzien armour]].
+* Tasks which previously specified that [[Arclight]] must be used can now be completed with any [[demonbane weapon]].
+* Kill counts for [[Phosani's Nightmare]] will now count towards [[The Nightmare]] kill count tasks.
+* Completion counts for the [[Corrupted Gauntlet]] will now count towards [[The Gauntlet]] kill count tasks.
+* [[Fighting as Intended]] and [[Fighting as Intended II]] can now be completed on [[Deadman Mode]] worlds.
+* Perfection tasks within the [[Theatre of Blood]] will no longer fail upon the boss starting their death animations.
+* Typos have been fixed in the tasks [[Dagannoth Supreme Adept]] and [[Playing with Lasers]].
+* [[General Graardor]] is no longer referred to as "General Graador" in task descriptions within the Combat Achievements interface.
+}}
+{{Subject changes footer}}
+
+==Trivia==
+[[File:Hunllef slayer helmet unreleased models.jpg|thumb|300px|Unreleased models for a Hunllef slayer helmet by [[Mod West]].{{CiteTwitter|author=Mod West|url=https://twitter.com/JagexWest/status/1560615953951469568|date=19 August 2022|archiveurl=https://reldo.runescape.wiki/i/102388|archivedate=03 May 2023|quote=I made my own one for fun a while ago but I'm not sure it really fits as a slayer helm. I also went way too far to the point it's hard to tell that they are even slayer helms 😂}}]]
+*An off-hand blade was proposed to be added as a reward for completing each tier of the Combat Achievements, which provided increased melee attack bonuses and increased with each tier of tasks completed. The blade was polled in the [[Poll:Combat Achievements|Combat Achievements]] [[poll]] and failed to pass, only receiving 64.3% of the supporting votes. The item was later reworked as a teleport item, in the form of [[Ghommal's hilt]]. Later, the [[Ghommal's hilt 6|Grandmaster]] and [[Ghommal's hilt 5|Master hilts]] were updated to be able to be combined with the [[Avernic defender]].
+:{| class="wikitable"
+!colspan=2|Tier
+!Melee attack bonus
+!Reclaim cost (coins)
+!PvP death drop (coins)
+|-
+|{{plinkt|Combat Achievements/Easy|txt=Easy|pic=Combat Achievements - easy tier icon}}
+| +15
+|5,000
+|3,750
+|-
+|{{plinkt|Combat Achievements/Medium|txt=Medium|pic=Combat Achievements - medium tier icon}}
+| +20
+|10,000
+|7,500
+|-
+|{{plinkt|Combat Achievements/Hard|txt=Hard|pic=Combat Achievements - hard tier icon}}
+| +25
+|20,000
+|15,000
+|-
+|{{plinkt|Combat Achievements/Elite|txt=Elite|pic=Combat Achievements - elite tier icon}}
+| +30
+|30,000
+|22,500
+|-
+|{{plinkt|Combat Achievements/Master|txt=Master|pic=Combat Achievements - master tier icon}}
+| +35
+|40,000
+|30,000
+|-
+|{{plinkt|Combat Achievements/Grandmaster|txt=Grandmaster|pic=Combat Achievements - grandmaster tier icon}}
+| +40
+|50,000
+|37,500
+|}
+* Models were made for a slayer helmet design based on the [[Crystalline Hunllef|Crystalline]] and [[Corrupted Hunllef]], though it was never offered as a reward.
+* Prior to the release of Combat Achievements, [[God Wars Dungeon]] access was only possible with partial completion of [[Troll Stronghold]]. [[Ghommal's Hilt]] now allows limited builds, such as an [[obby mauler]] with 1 [[Attack]], to enter the God Wars Dungeon without having to accept the 3000 Attack experience reward from [[Death Plateau]].{{CiteTwitter|author=Mod Ash|url=https://twitter.com/JagexAsh/status/1427034799370350593|date=16 August 2021|archiveurl=https://reldo.runescape.wiki/i/99757|archivedate=19 November 2021|quote=I hadn't heard plans to require that quest for the hilt's teleport.}}
+* On release<!-- 21 July 2021-->, a competition was held for the first players to complete each tier of Combat Achievements, with varying prizes. The winners were announced on 16 February 2022.{{CiteNews|newsdate=16 February 2022|url=https://secure.runescape.com/m=news/9th-birthday-event?oldschool=1|title=9th Birthday Event}}
+:{| class="wikitable" style="text-align:center;"
+|-
+!Tier
+!Winner
+!Prize
+|-
+|Easy
+|''Ozzys''
+|rowspan="3" | One year of [[membership]]
+|-
+|Medium
+|''evonaabi''
+|-
+|Hard
+|''igotnoolife''
+|-
+|Elite
+|''Nosevesey''
+|rowspan="3" | One year of [[membership]] and<br>a {{RSL|King Black Dragon brick-building set}}
+|-
+|Master
+|''Karl''
+|-
+|Grandmaster
+|''Ginny''
+|}
+*[[TzHaar-Ket-Rak's Challenges]] can be displayed as a player's top boss, but do not count towards the total boss count.
+*As of 2nd of September 2025, 0.13% players had achieved Grandmaster, 0.59% achieved Master, and 2.01% achieved Elite tier out of all players who were in any combat achievement tier.{{CiteTwitter|author=Old School RuneScape|url=https://x.com/OldSchoolRS/status/1962969144279585092|date=7 April 2026|archiveurl=https://reldo.runescape.wiki/i/27963438|archivedate=2 September 2025}}
+
+==References==
+{{Reflist}}
+
+{{Combat Achievements}}

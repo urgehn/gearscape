@@ -23,6 +23,7 @@ import { loadTravelPages, travelEntry, travelPageTitles } from '../../src/main/w
 import { applyPartial, emptyAccount, sectionValue } from '../../src/shared/account.js';
 import { SKILL_KEYS } from '../../src/shared/skills.js';
 import { fakeWiki } from '../main/wiki/fakeWiki.js';
+import * as progress from '../shared/progress/data.js';
 import * as fx from '../shared/setup/data.js';
 import { standInMonsterPages, standInPlacePages } from '../shared/travel/data.js';
 
@@ -345,6 +346,58 @@ describe('testAccount', () => {
 
     // A source the account model would not store for the section is refused here.
     expect(() => testAccount('mid', FETCHED_AT, { slayerSource: 'hiscores' })).toThrow('the Slayer section cannot come from "hiscores"');
+  });
+
+  it("smoke profile: testAccount with progress 'none' is today's account; 'full' adds diaries and ca with tasks; 'tiersOnly' ca without tasks", () => {
+    const TIERS = ['Easy', 'Medium', 'Hard', 'Elite', 'Master', 'Grandmaster'];
+    const rowsOf = (tier) => progress.caRows().filter((row) => row.tier === tier);
+    for (const bank of ['early', 'mid', 'late', 'edge']) {
+      const plain = testAccount(bank, FETCHED_AT);
+      expect(testAccount(bank, FETCHED_AT, { progress: 'none' }), bank).toEqual(plain);
+      expect(Object.keys(plain.sections), bank).toEqual(['bank', 'skills', 'quests', 'slayer']);
+
+      const sections = progress.progressSections(bank);
+      const full = testAccount(bank, FETCHED_AT, { progress: 'full' });
+      expect(Object.keys(full.sections), bank).toEqual(['bank', 'skills', 'quests', 'slayer', 'diaries', 'ca']);
+      expect(full.sections.diaries, bank).toEqual({ value: sections.diaries, at: FETCHED_AT, source: 'exporter' });
+      // Each tier as the exporter writes one: its name, the tasks done, the tasks it holds and,
+      // with the task list on, every task of the tier with whether it is done.
+      const ca = full.sections.ca;
+      expect([ca.at, ca.source], bank).toEqual([FETCHED_AT, 'exporter']);
+      expect(ca.value.tiers.map((tier) => tier.name), bank).toEqual(TIERS);
+      for (const tier of ca.value.tiers) {
+        const done = new Set(sections.caDone[tier.name]);
+        expect(tier.completed, `${bank} ${tier.name}`).toBe(done.size);
+        expect(tier.total, `${bank} ${tier.name}`).toBe(rowsOf(tier.name).length);
+        expect(tier.tasks, `${bank} ${tier.name}`).toEqual(rowsOf(tier.name).map((row) => ({ id: row.id, name: row.name, completed: done.has(row.id) })));
+      }
+      // The quests of sections.json are open besides the profile's one; nothing else moved.
+      const open = Object.entries(full.sections.quests.value).filter(([, state]) => state !== 'FINISHED').map(([name]) => name).sort();
+      expect(open, bank).toEqual([...sections.openQuests, 'Desert Treasure II - The Fallen Empire'].sort());
+      for (const name of ['bank', 'skills', 'slayer']) expect(full.sections[name], `${bank} ${name}`).toEqual(plain.sections[name]);
+
+      const tiersOnly = testAccount(bank, FETCHED_AT, { progress: 'tiersOnly' });
+      expect(tiersOnly.sections.ca.value.tiers, bank).toEqual(ca.value.tiers.map(({ tasks, ...tier }) => tier));
+      expect({ ...tiersOnly.sections, ca: null }, bank).toEqual({ ...full.sections, ca: null });
+    }
+    // The counts of the mid bank, worked out from sections.json: Easy and Medium complete (41 and
+    // 64 of the rows), 30 Hard tasks of 89.
+    const mid = testAccount('mid', FETCHED_AT, { progress: 'full' }).sections.ca.value.tiers;
+    expect(mid.map((tier) => [tier.completed, tier.total])).toEqual([[41, 41], [64, 64], [30, 89], [0, 166], [0, 173], [0, 122]]);
+    // The edge bank leaves Monkey Madness II and Song of the Elves open.
+    const edge = testAccount('edge', FETCHED_AT, { progress: 'full' }).sections.quests.value;
+    expect([edge['Monkey Madness II'], edge['Song of the Elves']]).toEqual(['NOT_STARTED', 'NOT_STARTED']);
+    // A diaries section given by hand outranks the one of sections.json; quests asked for are open too.
+    const diaries = { Varrock: { easy: true, medium: false, hard: false, elite: false } };
+    const both = testAccount('mid', FETCHED_AT, { progress: 'full', diaries, openQuests: ['A Porcine of Interest'] });
+    expect(both.sections.diaries.value).toEqual(diaries);
+    expect(both.sections.quests.value['A Porcine of Interest']).toBe('NOT_STARTED');
+    // The account model stores the two sections as given.
+    const { account } = applyPartial(emptyAccount('rsn:test main', 'Test Main'), testAccount('late', FETCHED_AT, { progress: 'full' }), FETCHED_AT);
+    expect(sectionValue(account, 'ca').tiers.map((tier) => tier.completed)).toEqual([41, 64, 89, 166, 173, 40]);
+    expect(sectionValue(account, 'diaries')).toEqual(progress.progressSections('late').diaries);
+
+    expect(() => testAccount('mid', FETCHED_AT, { progress: 'all' })).toThrow('no progress form "all"; the forms are none, full, tiersOnly');
   });
 });
 

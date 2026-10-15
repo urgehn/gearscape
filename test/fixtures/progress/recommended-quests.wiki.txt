@@ -1,0 +1,118 @@
+<!-- Template:Optimal quest guide/Recommended Quests rev 15302834 2026-08-16T06:38:50Z -->
+===Notable quest unlocks===
+Because the guide's primary objective is to minimise direct skill training, it does not necessarily prioritise every useful quest unlock. This section is selective rather than exhaustive and includes quest-gated content that materially affects account progression, transportation, training, combat, or access to major areas and activities. Minor one-off rewards and items with little continuing utility are generally excluded.
+
+Unless otherwise stated, an entry requires full quest completion; unlocks obtained by starting or progressing a quest are identified explicitly. Entries are grouped broadly by unlock type and alphabetised by quest title within each group, ignoring a leading "The"; they are neither arranged in a recommended quest-completion order nor ranked by priority.
+
+Quest-status markers appear beside each linked quest and reflect full completion rather than partial progress.
+
+{{Sync}}
+<div class="qc-active">
+====Skills and training methods====
+*[[At First Light]] — Unlocks master-tier [[Hunters' Rumours]]
+*[[The Blood Moon Rises]] — Unlocks [[bloodwood tree]] Woodcutting, [[Seeker arrows|Seeker arrow]] production, [[leechfin]] fishing, [[stymphike]] hunting, and [[venator]] Slayer
+*[[Current Affairs]] — Unlocks the ability to use [[current duck]]s while [[sea charting]]
+*[[Dragon Slayer II]] — Unlocks access to the [[Wrath Altar]], allowing [[wrath rune]]s to be crafted
+*[[Druidic Ritual]] — Unlocks [[Herblore]] and allows [[Experience lamp|experience lamps]] and [[book of knowledge|books of knowledge]] to be used on the skill
+*[[Eagles' Peak]] — Unlocks the ability to use [[box trap]]s, including to catch [[chinchompa]]s
+*Starting [[Fallen From Grace]] — Grants access to [[Mortimer]]; completing the quest unlocks [[Golem crafting|Sunstone Golem Crafting]] and the repeatable encounter with [[The Mad Angel]]
+*[[The Feud]] — Unlocks [[blackjack|blackjacking]] and additional pickpocketing targets in [[Pollnivneach]]
+*Starting [[The Giant Dwarf]] — Grants access to [[Keldagrim]], including the [[Blast Furnace]]
+*[[Lost City]] — Unlocks the ability to craft [[cosmic rune]]s
+*[[Making Friends with My Arm]] — Unlocks the disease-free [[herb patch]] in [[Weiss]]
+*[[Mourning's End Part II]] — Unlocks access to the [[Death Altar]], allowing [[death rune]]s to be crafted
+*[[My Arm's Big Adventure]] — Unlocks the disease-free herb patch on the roof of the [[Troll Stronghold (location)|Troll Stronghold‎ ]] <!--The special character prevents a quest-status marker from appearing on the location link-->
+*[[Pandemonium]] — Unlocks the [[Sailing]] skill
+*[[Prying Times]] — Unlocks the ability to open [[sealed crates]] with a [[crowbar]] while sea charting
+*[[Recipe for Disaster/Freeing Evil Dave]] — Unlocks [[spicy stew]]s, which can temporarily boost or lower most skills
+*[[Rune Mysteries]] — Allows experience lamps and books of knowledge to be used on [[Runecraft]]
+*[[Sins of the Father]] — Unlocks access to the true [[Blood Altar]], allowing [[blood rune]]s to be crafted there
+*[[Sleeping Giants]] — Unlocks [[Giants' Foundry]]
+*[[Swan Song]] — Unlocks the [[Piscatoris Fishing Colony]] and the ability to catch [[monkfish]]
+*[[Tai Bwo Wannai Trio]] — Unlocks the ability to thoroughly cook [[raw karambwan]]
+*[[Tears of Guthix]] — Unlocks weekly access to the [[Tears of Guthix (minigame)|Tears of Guthix minigame]], which rewards experience in the player's lowest skill
+*[[Temple of the Eye]] — Unlocks the [[Guardians of the Rift]] minigame
+*[[Troll Stronghold]] — Unlocks the ability to craft [[law rune]]s
+
+====Spellbooks and prayers====
+*[[A Kingdom Divided]] — Unlocks 24 additional [[Arceuus spellbook|Arceuus spells]]
+*[[Desert Treasure I]] — Unlocks [[Ancient Magicks]]
+*[[Dream Mentor]] — Unlocks the Lunar spells [[Monster Examine]], [[Humidify]], [[Hunter Kit]], [[Stat Spy]], [[Dream]], [[Plank Make]], and [[Spellbook Swap]]
+*[[King's Ransom]] — Unlocks the [[Knight Waves Training Grounds]]; completing the training grounds unlocks [[Chivalry]] and [[Piety]]
+*[[Lunar Diplomacy]] — Unlocks the [[Lunar spellbook]]
+
+====Areas and activities====
+*[[Below Ice Mountain]] — Unlocks the [[Ruins of Camdozaal]]
+*[[Beneath Cursed Sands]] — Unlocks [[Tombs of Amascut]]
+*[[The Blood Moon Rises]] — Unlocks [[Castle Drakan]] and [[Vampyrium]], including the [[Maggot King]]
+*[[Bone Voyage]] — Unlocks [[Fossil Island]], including [[bird house trapping]] and [[ammonite crab]]s
+*[[Cabin Fever]] — Unlocks [[Mos Le'Harmless]] and access to [[cave horror]]s, which drop the [[black mask]]
+*[[Children of the Sun]] — Unlocks [[Varlamore]]
+*[[Death to the Dorgeshuun]] — Unlocks [[Dorgesh-Kaan]]
+*[[Desert Treasure II - The Fallen Empire]] — Unlocks repeatable encounters with [[Vardorvis]], [[Duke Sucellus]], [[The Leviathan]], and [[The Whisperer]]
+*[[Dragon Slayer II]] — Unlocks the [[Myths' Guild]] and the repeatable [[Vorkath]] encounter
+*[[The Final Dawn]] — Unlocks the [[Crypt of Tonali]] and [[Doom of Mokhaiotl]]
+*Progressing [[The Fremennik Isles]] — Grants access to [[Jatizso]] and [[Neitiznot]]; [[The Fremennik Trials]] is a prerequisite
+*[[The Heart of Darkness]] — Unlocks the [[Ruins of Tapoyauik]], including [[Amoxliatl]]
+*[[Lost City]] — Unlocks [[Zanaris]]
+*[[Lunar Diplomacy]] — Unlocks [[Lunar Isle]]
+*[[Making Friends with My Arm]] — Unlocks [[Weiss]]
+*[[Monkey Madness I]] — Unlocks [[Ape Atoll]]; [[Monkey Madness II]] removes the need to use a [[greegree]] and unlocks [[Kruk's Dungeon]], the [[Crash Site Cavern]], and [[demonic gorilla]]s
+*Progressing [[Mourning's End Part I]] — Grants access to [[Lletya]]
+*[[Perilous Moons]] — Unlocks [[Cam Torum]] and [[Neypotzli]], including the [[Moons of Peril]]
+*[[Priest in Peril]] — Unlocks [[Morytania]]
+*[[The Red Reef]] — Unlocks full access to [[The Sacred Grove]] and rewards the Bosun's Bench schematic
+*Progressing [[Regicide]] — Grants access to [[Tirannwn]]
+*[[Secrets of the North]] — Unlocks the repeatable [[Phantom Muspah]] encounter
+*[[Shadows of Custodia]] — Unlocks the [[Stalker Den]]
+*[[Sins of the Father]] — Unlocks [[Darkmeyer]], including the [[Hallowed Sepulchre]] and [[Daeyalt Essence Mine]]
+*[[Song of the Elves]] — Unlocks [[Prifddinas]], including [[The Gauntlet]] and [[Zalcano]]
+*[[Throne of Miscellania]] — Unlocks [[Managing Miscellania]]; [[Royal Trouble]] expands it
+*[[Troubled Tortugans]] — Unlocks [[The Great Conch]]
+*[[While Guthix Sleeps]] — Unlocks [[tormented demon]]s
+
+====Transportation====
+*[[A Taste of Hope]] — Rewards [[Drakan's medallion]]; [[Sins of the Father]] adds the [[Darkmeyer]] teleport and [[The Blood Moon Rises]] adds the [[Castle Drakan]] teleport
+*[[Another Slice of H.A.M.]] — Unlocks the [[Dorgesh-Kaan–Keldagrim train system]]
+*[[Client of Kourend]] — Unlocks the [[Kourend Castle Teleport]] spell and corresponding teleport tablet, and rewards [[Kharedst's memoirs]]; [[A Kingdom Divided]] upgrades it to the [[Book of the dead]]
+*[[Eadgar's Ruse]] — Unlocks the [[Trollheim Teleport]] spell
+*[[Eagles' Peak]] — Unlocks the [[eagle transport system]]
+*[[Enlightened Journey]] — Unlocks the [[balloon transport system]]
+*Progressing [[Fairytale II - Cure a Queen]] — Unlocks the [[fairy ring]] network before quest completion
+*[[Fallen From Grace]] — Unlocks teleports to [[Wyrmscraig]] through the [[necklace of passage]] and [[slayer ring]]
+*[[Ghosts Ahoy]] — Rewards the [[ectophial]] and removes the fee for entering [[Port Phasmatys]]
+*[[The Grand Tree]] — Unlocks the [[gnome glider]] transport system
+*[[Making Friends with My Arm]] — Unlocks [[stony basalt]] and [[icy basalt]] teleports to the [[Troll Stronghold (location)|Troll Stronghold‎ ]] and [[Weiss]], respectively <!--The special character prevents a quest-status marker from appearing on the location link-->
+*[[Monkey Madness II]] — Rewards the [[royal seed pod]]
+*[[Mourning's End Part I]] — Rewards a [[teleport crystal]]; [[Song of the Elves]] expands it to include a teleport to [[Prifddinas]]
+*[[Plague City]] — Unlocks the [[Ardougne Teleport]] spell and corresponding [[Ardougne teleport (tablet)|teleport tablet]]
+*[[Shilo Village]] — Unlocks the [[Shilo Village cart system]]
+*[[Tree Gnome Village]] — Unlocks the [[spirit tree]] transport system
+*[[Twilight's Promise]] — Unlocks the [[Civitas illa Fortis Teleport]] spell and the [[Quetzal Transport System]]
+*[[Watchtower]] — Unlocks the [[Watchtower Teleport]] spell and corresponding [[Watchtower teleport (tablet)|teleport tablet]]
+
+====Equipment and item access====
+*[[Animal Magnetism]] — Unlocks [[Ava's device|Ava's devices]]
+*[[Below Ice Mountain]] — Allows the [[Imcando hammer]] to be obtained
+*[[Beneath Cursed Sands]] — Upgrades the [[keris]] rewarded by [[Contact!]] to the [[keris partisan]]
+*[[The Blood Moon Rises]] — Rewards the [[Sunspear]] and [[Hallowed flail]]; [[A Taste of Hope]] rewards the [[Ivandis flail]], which [[Sins of the Father]] upgrades to the [[Blisterwood flail]]
+*[[Defender of Varrock]] — Unlocks access to [[armoured zombie]]s, which can drop the [[broken zombie axe]] used to create the [[zombie axe]]
+*[[Demon Slayer]] — Rewards [[Silverlight]]; [[Shadow of the Storm]] upgrades it to [[Darklight]], which can later be upgraded to [[Arclight]]; completing [[While Guthix Sleeps]] unlocks [[tormented demon]]s, which can drop a [[tormented synapse]] that can be combined with a fully charged Arclight to create [[Emberlight]]
+*Progressing [[Dragon Slayer I]] — Grants access to the [[anti-dragon shield]]; completing the quest allows players to equip the [[green d'hide body]], [[rune platebody]], and [[dragon platebody]]
+*[[Dragon Slayer II]] — Allows [[Ava's assembler]] and [[ferocious gloves]] to be created, and unlocks access to the [[mythical cape]]
+*[[Dwarf Cannon]] — Unlocks the [[dwarf multicannon]] and the ability to smith [[cannonball]]s
+*[[The Eyes of Glouphrie]] — Rewards the [[crystal saw]]
+*[[Fairytale I - Growing Pains]] — Rewards [[magic secateurs]], which increase yields from certain [[Farming]] patches
+*[[Family Crest]] — Rewards [[steel gauntlets]], which can be enchanted into [[cooking gauntlets]], [[goldsmith gauntlets]], or [[chaos gauntlets]]
+*[[The Fremennik Exiles]] — Unlocks [[basilisk knight]]s and allows a [[basilisk jaw]] to be combined with a [[helm of Neitiznot]] to create the [[Neitiznot faceguard]]
+*[[The Fremennik Isles]] — Rewards the [[helm of Neitiznot]]
+*[[Haunted Mine]] — Unlocks the [[salve amulet]]; [[Lair of Tarn Razorlor]] allows it to be upgraded to the [[salve amulet (e)]]
+*[[Horror from the Deep]] — Unlocks access to the six [[God books|god books]]
+*[[Lost City]] — Allows players to equip the [[dragon dagger]] and [[dragon longsword]]
+*[[Monkey Madness I]] — Allows players to equip the [[dragon scimitar]]
+*[[Nature Spirit]] — Unlocks the [[druid pouch]], which protects against [[ghast]]s in [[Mort Myre Swamp]]
+*[[The Path of Glouphrie]] — Unlocks access to the [[warped sceptre]] drop
+*[[Recipe for Disaster]] — Each completed subquest unlocks a higher tier of [[Culinaromancer's gloves]]; full completion unlocks [[Barrows gloves]]
+*[[The Slug Menace]] — Unlocks [[proselyte armour]]
+*[[Underground Pass]] — Rewards [[Iban's staff]]
+</div>

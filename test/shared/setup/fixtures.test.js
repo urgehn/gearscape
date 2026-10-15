@@ -242,9 +242,11 @@ describe('fixtures', () => {
       expect(rows[0].value, name).toBe(value);
       expect(rows[0].tradeable, name).toBe(false);
     }
-    // Every row with a numeric id carries one (README): 2140 of the 2191; the 51 without an id have none.
+    // Every row with a numeric id carries one (README): 2830 of the 2894; the 64 without an id have
+    // none. (2140 of 2191 before the items of the progress fixtures' quests, 2026-10-15.)
     const withId = rawItemRows().filter((row) => (row.item_id ?? []).some((id) => /^\d+$/.test(id)));
-    expect(withId).toHaveLength(2140);
+    expect(rawItemRows()).toHaveLength(2894);
+    expect(withId).toHaveLength(2830);
     expect(withId.every((row) => Number.isFinite(row.value))).toBe(true);
     expect(rawItemRows().filter((row) => !withId.includes(row)).some((row) => Object.hasOwn(row, 'value'))).toBe(false);
   });
@@ -254,12 +256,16 @@ describe('fixtures', () => {
     const equipmentNames = new Set(equipment().map((row) => row.name));
     const itemNames = new Set(rawItemRows().flatMap((row) => [row.item_name ?? '', row.page_name]).map((name) => name.toLowerCase()));
 
-    expect(Object.keys(EXTRA).sort()).toEqual(['bankItems', 'equipment', 'ids', 'names']);
-    // By the cutter's own rule, over the slices it cut.
+    expect(Object.keys(EXTRA).sort()).toEqual(['bankItems', 'equipment', 'ids', 'names', 'questItems']);
+    // By the cutter's own rule, over the slices it cut; the quest items among them.
     expect(extraProblems(EXTRA, slices)).toEqual([]);
     for (const name of EXTRA.equipment) expect(equipmentNames.has(name), name).toBe(true);
     expect(new Set(EXTRA.equipment).size).toBe(EXTRA.equipment.length);
     expect(new Set(EXTRA.names).size).toBe(EXTRA.names.length);
+    // The quest items once each in lower case, sorted (cut-progress-fixtures.mjs writes them so).
+    expect(new Set(EXTRA.questItems.map((name) => name.toLowerCase())).size).toBe(EXTRA.questItems.length);
+    expect([...EXTRA.questItems].sort((a, b) => a.localeCompare(b, 'en'))).toEqual(EXTRA.questItems);
+    for (const name of EXTRA.questItems) expect(itemNames.has(name.toLowerCase()), name).toBe(true);
 
     // equipment.json spells four names with capitals the wiki's item rows do not have. The
     // curated tables resolve a worn item by its exact equipment name, so the wiki's spelling
@@ -480,13 +486,16 @@ describe('fixtures', () => {
     expect(questNames()).toEqual(expect.arrayContaining(["Cook's Assistant", 'Dragon Slayer II', 'Desert Treasure II - The Fallen Empire']));
   });
 
-  it('the folder stays under 3 MB', () => {
+  it('the folder stays under 3.5 MB', () => {
     const bytes = readdirSync(FIXTURE_DIR, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .reduce((sum, entry) => sum + statSync(path.join(entry.parentPath, entry.name)).size, 0);
 
+    // 2.98 MB as cut on 2026-10-15 with the items of the progress fixtures' quests (the list
+    // questItems); the README states the limit.
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(3_000_000);
+    expect(bytes).toBeLessThan(3_500_000);
+    expect(readFileSync(path.join(FIXTURE_DIR, 'README.md'), 'utf8')).toContain('keeps\nit under 3.5 MB');
   });
 
   it('hands out values that cannot be changed by a test', () => {
@@ -1107,5 +1116,74 @@ describe('saved.mjs', () => {
     withSaved({ ...SAVED_FILES, 'stage-3a/data/ade_slayer_task_names.properties': '1=Monkeys\nGoblins\n' }, (dir) => {
       expect(() => loadSaved(dir)).toThrow(/^saved data: .*ade_slayer_task_names\.properties: line 2 is no "id=Name" line$/);
     });
+  });
+
+  // The folder stage-3b of the stage 3b part 1 plan (its 5.2): the answers of fetch-3b.mjs, each
+  // as the server sent it, with invented content, and the one log of the stage.
+  const STAGE_3B_FILES = {
+    'stage-3b/data/pages_0.json': wikiAnswer(
+      [wikiPage('Test Diary', '==Overview==', { revid: 51, timestamp: '2026-10-14T00:00:00Z' }), wikiPage('Bucket:Quest', '{"json": {"type": "TEXT"}}', { revid: 52, timestamp: '2025-08-15T17:11:24Z' })],
+      { redirects: [{ from: 'Test diary', to: 'Test Diary' }] },
+    ),
+    'stage-3b/data/quests_0.json': { bucketQuery: "bucket('quest')", bucket: [{ page_name: 'Test Quest', requirements: 'None' }] },
+    'stage-3b/data/questlist_0.json': { parse: { title: 'Quests/List', pageid: 7, text: '<table><tr data-rowid="Test Quest"></tr></table>' } },
+    'stage-3b/data/globals_0.json': { expandtemplates: { wikitext: '@@GS quests@@184@@/GS@@\n@@GS ca easy points@@1,100@@/GS@@\n@@GS ca gm points@@<strong class="error">Lua error</strong>@@/GS@@' } },
+    'stage-3b/data/leads_0.json': wikiAnswer([wikiPage('Test cape', "The '''Test cape''' is a cape.", { revid: 61, timestamp: '2026-10-01T00:00:00Z' })], { redirects: [{ from: 'Test capes', to: 'Test cape' }] }),
+    'stage-3b/data/leads_1.json': wikiAnswer([wikiPage('Test prayer', 'A prayer.', { revid: 62, timestamp: '2026-10-02T00:00:00Z' })]),
+    'stage-3b/data/ca_completion_0.json': wikiAnswer([wikiPage('Module:Test completion.json', '{"0": 50.5}', { revid: 71, timestamp: '2026-08-31T00:44:46Z' })]),
+    'stage-3b/data/rl_quest_commit.json': { repository: 'runelite/runelite', ref: 'master', commit: '0123456789abcdef0123456789abcdef01234567', date: null, url: null, file: 'Quest.java' },
+    'stage-3b/data/rl_Quest.java': 'public enum Quest\n{\n\tTEST_QUEST(1, "Test Quest"),\n}\n',
+    'stage-3b/data/requests.json': [{ request: 'R1', file: 'stage-3b/data/pages_0.json', part: 1, url: 'https://oldschool.runescape.wiki/api.php', titles: ['Test Diary'], status: 200, bytes: 10, at: '2026-10-15T00:00:00Z', host: 'oldschool.runescape.wiki', by: '3b1' }],
+  };
+
+  it('saved: loadSaved reads the folder stage-3b, each answer only when its file is there', () => {
+    withSaved(SAVED_FILES, (dir) => {
+      const saved = loadSaved(dir);
+
+      for (const key of ['progressPages', 'questRowsFull', 'questListHtml', 'globals', 'milestoneLeads', 'caCompletion', 'questEnum', 'stage3bRequests']) {
+        expect(saved[key], key).toBeNull();
+      }
+    });
+    withSaved({ ...SAVED_FILES, ...STAGE_3B_FILES }, (dir) => {
+      const saved = loadSaved(dir);
+      const diary = { title: 'Test Diary', revid: 51, timestamp: '2026-10-14T00:00:00Z', content: '==Overview==' };
+
+      // The pages of R1 by title, a page also under the title that led to it.
+      expect(saved.progressPages).toBeInstanceOf(Map);
+      expect([...saved.progressPages.keys()]).toEqual(['Test Diary', 'Bucket:Quest', 'Test diary']);
+      expect(saved.progressPages.get('Test diary')).toEqual(diary);
+      expect(saved.questRowsFull).toEqual([{ page_name: 'Test Quest', requirements: 'None' }]);
+      expect(saved.questListHtml).toBe('<table><tr data-rowid="Test Quest"></tr></table>');
+      // A number where the wiki gave one, null where it gave an error.
+      expect(saved.globals).toEqual({ quests: 184, 'ca easy points': 1100, 'ca gm points': null });
+      // Both answers of the leads, in the order of their files.
+      expect([...saved.milestoneLeads.keys()]).toEqual(['Test cape', 'Test prayer', 'Test capes']);
+      expect(saved.caCompletion).toEqual(STAGE_3B_FILES['stage-3b/data/ca_completion_0.json']);
+      expect(saved.questEnum).toEqual({ commit: '0123456789abcdef0123456789abcdef01234567', source: STAGE_3B_FILES['stage-3b/data/rl_Quest.java'] });
+      expect(saved.stage3bRequests).toEqual(STAGE_3B_FILES['stage-3b/data/requests.json']);
+    });
+    // R7 without titles saves the bucket again, under its own file.
+    const { 'stage-3b/data/ca_completion_0.json': completion, ...withoutCompletion } = STAGE_3B_FILES;
+    expect(completion).toBeDefined();
+    withSaved({ ...SAVED_FILES, ...withoutCompletion, 'stage-3b/data/ca_0.json': { bucket: [{ id: 0, test_completion: 1 }] } }, (dir) => {
+      expect(loadSaved(dir).caCompletion).toEqual({ bucket: [{ id: 0, test_completion: 1 }] });
+    });
+    // The enum only with its commit.
+    const { 'stage-3b/data/rl_quest_commit.json': commit, ...withoutCommit } = STAGE_3B_FILES;
+    expect(commit).toBeDefined();
+    withSaved({ ...SAVED_FILES, ...withoutCommit }, (dir) => {
+      expect(loadSaved(dir).questEnum).toBeNull();
+    });
+    // A file that is there and is not what it should be is an error, not "not saved".
+    for (const [name, content, message] of [
+      ['stage-3b/data/questlist_0.json', { parse: {} }, /questlist_0\.json holds no rendered page$/],
+      ['stage-3b/data/globals_0.json', { batchcomplete: true }, /globals_0\.json holds no expanded text$/],
+      ['stage-3b/data/requests.json', { requests: [] }, /requests\.json is no list of requests$/],
+      ['stage-3b/data/quests_0.json', { error: 'x' }, /quests_0\.json has no bucket rows$/],
+    ]) {
+      withSaved({ ...SAVED_FILES, ...STAGE_3B_FILES, [name]: content }, (dir) => {
+        expect(() => loadSaved(dir), name).toThrow(message);
+      });
+    }
   });
 });

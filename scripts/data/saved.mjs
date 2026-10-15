@@ -6,9 +6,10 @@
 // The root is the stable copy made in task 0 of the 2a plan, which lies outside the repository;
 // task 1 of the 3a plan added the folder stage-3a to it, task 2 of the Getting there plan the
 // folder getting-there (the saved Unlockable content and bucket schemas, then the answers of its
-// question Q1), and the Wilderness design the folder wilderness (its pages and the wiki's item
-// values, Wilderness plan section 2.1). Nothing in the app or in a test depends on it: the tests
-// run on the fixtures cut from it.
+// question Q1), the Wilderness design the folder wilderness (its pages and the wiki's item
+// values, Wilderness plan section 2.1), and task 2 of the stage 3b part 1 plan the folder
+// stage-3b (the answers of scripts/data/fetch-3b.mjs and the one log of the stage's requests).
+// Nothing in the app or in a test depends on it: the tests run on the fixtures cut from it.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -29,6 +30,24 @@ const WILDERNESS_WIKI = 'wilderness/wiki';
 const WILDERNESS_PAGE_FILE = /\.wiki\.txt$/;
 const WILDERNESS_PAGE_HEADER = /^<!-- (.+) rev (\d+) (\S+) -->$/;
 const ITEM_VALUES_FILE = `${WILDERNESS_WIKI}/item-values.json`;
+// Stage 3b (part 1 plan, section 2.3): the answers of scripts/data/fetch-3b.mjs and the one log of
+// the stage's requests.
+const STAGE_3B = 'stage-3b/data';
+const STAGE_3B_FILES = {
+  pages: `${STAGE_3B}/pages_0.json`,
+  quests: `${STAGE_3B}/quests_0.json`,
+  list: `${STAGE_3B}/questlist_0.json`,
+  globals: `${STAGE_3B}/globals_0.json`,
+  completion: `${STAGE_3B}/ca_completion_0.json`,
+  caBucket: `${STAGE_3B}/ca_0.json`,
+  commit: `${STAGE_3B}/rl_quest_commit.json`,
+  questEnum: `${STAGE_3B}/rl_Quest.java`,
+  requests: `${STAGE_3B}/requests.json`,
+};
+const LEADS_FILE = /^leads_(\d+)\.json$/;
+// R4 expands each key of the wiki's {{Globals}} between two markers, so that a key the wiki could
+// not expand is told apart from its neighbours.
+const GLOBAL_MARK = /@@GS ([^@\n]+)@@([\s\S]*?)@@\/GS@@/g;
 
 const USAGE = 'usage: node <script> --saved <dir>   (<dir> is the stable copy of the saved wiki data, plan section 2)';
 
@@ -46,6 +65,24 @@ export function savedRoot(argv) {
     console.warn(`warning: "${dir}" is a temp folder; the stable copy of the saved data is meant, not the session scratchpad`);
   }
   return dir;
+}
+
+// keys: keys of the wiki's {{Globals}}. → the wikitext R4 asks the wiki to expand: each key's
+// template between the markers readGlobals() reads, one key a line.
+export function globalsText(keys) {
+  return keys.map((key) => `@@GS ${key}@@{{Globals|${key}}}@@/GS@@`).join('\n');
+}
+
+// wikitext: what the wiki expanded globalsText() to. → { [key]: number|null }: each key between
+// its markers, as a number where the wiki gave a plain one ("1,100" is 1100), else null (a Lua
+// error, an empty value).
+export function readGlobals(wikitext) {
+  const values = {};
+  for (const [, key, value] of String(wikitext).matchAll(GLOBAL_MARK)) {
+    const plain = value.trim().replaceAll(',', '');
+    values[key] = /^\d+(?:\.\d+)?$/.test(plain) ? Number(plain) : null;
+  }
+  return values;
 }
 
 export function loadSaved(root) {
@@ -206,6 +243,32 @@ export function loadSaved(root) {
     return values;
   };
   const itemValues = isSaved(ITEM_VALUES_FILE) ? readItemValues() : null;
+
+  // Stage 3b, each null until its file is saved.
+  const stage3b = (name, read) => (isSaved(STAGE_3B_FILES[name]) ? read(STAGE_3B_FILES[name]) : null);
+  const leadFiles = isSaved(STAGE_3B)
+    ? readdirSync(path.join(root, STAGE_3B))
+      .filter((name) => LEADS_FILE.test(name))
+      .sort((a, b) => Number(LEADS_FILE.exec(a)[1]) - Number(LEADS_FILE.exec(b)[1]))
+      .map((name) => `${STAGE_3B}/${name}`)
+    : [];
+  const questListOf = (file) => {
+    const html = json(file).parse?.text;
+    if (typeof html !== 'string') throw new Error(`saved data: ${path.join(root, file)} holds no rendered page`);
+    return html;
+  };
+  const globalsOf = (file) => {
+    const wikitext = json(file).expandtemplates?.wikitext;
+    if (typeof wikitext !== 'string') throw new Error(`saved data: ${path.join(root, file)} holds no expanded text`);
+    return readGlobals(wikitext);
+  };
+  const questEnumOf = () => {
+    const commit = json(STAGE_3B_FILES.commit).commit;
+    if (typeof commit !== 'string') throw new Error(`saved data: ${path.join(root, STAGE_3B_FILES.commit)} names no commit`);
+    return { commit, source: text(STAGE_3B_FILES.questEnum) };
+  };
+  const stage3bRequests = stage3b('requests', json);
+  if (stage3bRequests !== null && !Array.isArray(stage3bRequests)) throw new Error(`saved data: ${path.join(root, STAGE_3B_FILES.requests)} is no list of requests`);
   // A raw item row with the value of its first numeric id that has one, behind its own fields; a
   // row without such an id gets no field, as the bucket leaves it out (W§7.3). Without the map
   // the rows are as they were saved: those of stage 2a were fetched without the field.
@@ -280,5 +343,21 @@ export function loadSaved(root) {
     // Map<itemId, number>, which the item rows above carry as well.
     wildernessPages,
     itemValues,
+
+    // Stage 3b part 1 (its plan's 5.2), each null until saved by scripts/data/fetch-3b.mjs: the
+    // pages of R1 as a Map<title, { title, revid, timestamp, content }>, a page also under each
+    // title the wiki normalised or redirected to it; the raw rows of the quest bucket with every
+    // field (R2); the quest list as the wiki renders it (R3's parse.text); the globals (R4) as
+    // { [key]: number|null }; the lead sections of the milestone pages (R5, R6) by title, with
+    // their hops; the raw answer of R7 (the completion pages, else the bucket again); RuneLite's
+    // Quest enum with the commit it was read at (R8); and the one log of the stage's requests.
+    progressPages: stage3b('pages', (file) => pagesWithHops([json(file)])),
+    questRowsFull: stage3b('quests', bucket),
+    questListHtml: stage3b('list', questListOf),
+    globals: stage3b('globals', globalsOf),
+    milestoneLeads: leadFiles.length > 0 ? pagesWithHops(leadFiles.map(json)) : null,
+    caCompletion: stage3b('completion', json) ?? stage3b('caBucket', json),
+    questEnum: isSaved(STAGE_3B_FILES.commit) && isSaved(STAGE_3B_FILES.questEnum) ? questEnumOf() : null,
+    stage3bRequests,
   };
 }

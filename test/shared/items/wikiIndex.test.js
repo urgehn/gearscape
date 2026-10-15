@@ -662,9 +662,11 @@ describe('resolveGroups', () => {
       equipment(),
     );
 
-    // The slice holds two skill capes: Hitpoints (9768, trimmed 9769) and Ranging (9756, trimmed 9757).
-    expect(groups.lookup('cape of accomplishment (t)').ids('cape')).toEqual([9757, 9769]);
-    expect(groups.lookup('Cape of accomplishment').ids('cape')).toEqual([9756, 9757, 9768, 9769]);
+    // The slice holds four skill capes: Hitpoints (9768, trimmed 9769) and Ranging (9756, trimmed
+    // 9757), and Runecraft (9765, trimmed 9766) and Firemaking (9804, trimmed 9805), which quests of
+    // the progress fixtures name among their items.
+    expect(groups.lookup('cape of accomplishment (t)').ids('cape')).toEqual([9757, 9766, 9769, 9805]);
+    expect(groups.lookup('Cape of accomplishment').ids('cape')).toEqual([9756, 9757, 9765, 9766, 9768, 9769, 9804, 9805]);
     // Every spelling is a key, and a group answers under its first one.
     expect(groups.lookup('Cape_of_Accomplishment').name).toBe('Cape of Accomplishment');
     expect(groups.problems).toEqual([]);
