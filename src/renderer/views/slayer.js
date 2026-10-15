@@ -12,13 +12,19 @@ import { formatNumber } from '../../shared/format.js';
 import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { connectPointer } from '../components/getConnected.js';
 import { foldOpen, openFolds, setFold } from '../components/fold.js';
+import { drawnPlaces, gettingThere, travelActions } from '../components/gettingThere.js';
 import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, wikiPageUrl } from '../components/setupPanel.js';
 import { taskCard } from '../components/taskCard.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
 
-// What load() ties to the account and the task it was drawn for.
-const TASK_FIELDS = ['monster', 'expanded', 'inventoryTab'];
+// What load() ties to the account and the task it was drawn for. travelOpen: the places of the
+// task whose other ways are shown (Getting there).
+const TASK_FIELDS = ['monster', 'expanded', 'inventoryTab', 'travelOpen'];
+// The activities Getting there answers for (plan 5.1): a boss, or a Slayer task GearScape has
+// data for. A task it has none for ('slayer:unknown') is never asked.
+const TRAVEL_ACTIVITY = /^(?:boss:[a-z0-9-]{1,80}|slayer:[a-z0-9 ]{1,80})$/;
+const UNKNOWN_TASK = 'slayer:unknown';
 
 const NO_ACCOUNT_TEXT = 'The Slayer task of an account is shown here once an account is connected.';
 const CHOICES_TITLE = 'Setup for this task';
@@ -159,6 +165,52 @@ function setupCard(data, state) {
   return content === '' ? '' : html`<section class="card"><div class="card-header"><div class="card-title">Setup</div></div>${content}</section>`;
 }
 
+// Whether Getting there is asked for a task: one with an activity GearScape has data for. A boss
+// task's activity is its boss (D23).
+const travelsTo = (task) => isText(task?.activityId) && task.activityId !== UNKNOWN_TASK && TRAVEL_ACTIVITY.test(task.activityId);
+
+// The TravelView on screen when it is the one of the task's activity, built for the account the
+// task is of; null while another one (an answer that came late) or none is held.
+function shownTravel(data) {
+  const view = data?.slayer;
+  const task = activeTask(view);
+  const travel = data?.travel;
+  if (task === null || !isRecord(travel) || travel.accountId !== view.accountId || travel.subject?.id !== task.activityId) return null;
+  return travel;
+}
+
+// Where the task's monsters are and the ways there (components/gettingThere.js), following the
+// monster picked in the row "Killing", or the line that it could not be shown; nothing while no
+// view of the task is held.
+function travelCard(data, state) {
+  return gettingThere(shownTravel(data), { now: state.now, open: isRecord(state.travelOpen) ? state.travelOpen : {}, folds: openFolds(state) }, { failed: data.travelFailed === true });
+}
+
+// The setup of the task shown and the ways to the task's monsters are asked for side by side, each
+// in its own try: one that cannot be built must not take the other, or the task card, with it.
+async function setupFor(api, task, picked) {
+  if (!isText(task.shown)) return { setup: null, setupFailed: false };
+  try {
+    // No variant is sent: the choice the account stored selects it.
+    return { setup: await api.setup.get(task.shown, null, { monster: picked }), setupFailed: false };
+  } catch (error) {
+    // A setup that cannot be built must not take the task with it: the card stays, and says
+    // the setup could not be shown. The error is in the log.
+    console.error(`The setup "${task.shown}" of the Slayer task could not be loaded:`, error);
+    return { setup: null, setupFailed: true };
+  }
+}
+
+async function travelFor(api, task, picked) {
+  if (!travelsTo(task)) return {};
+  try {
+    return { travel: await api.travel.get(task.activityId, { monster: picked }), travelFailed: false };
+  } catch (error) {
+    console.error(`Getting there for the Slayer task "${task.activityId}" could not be loaded:`, error);
+    return { travel: null, travelFailed: true };
+  }
+}
+
 function forgetSetupState(state) {
   delete state.expanded;
   delete state.inventoryTab;
@@ -171,9 +223,12 @@ const view = {
   // arrives with the account, which every view is loaded again for.
   reloadOn: ['data-status'],
 
-  // Resolves to { slayer: SlayerView|null, setup: SetupView|null, setupFailed: boolean }. slayer
+  // Resolves to { slayer: SlayerView|null, setup: SetupView|null, setupFailed: boolean } and, for
+  // a task Getting there answers for, { travel: TravelView|null, travelFailed: boolean }. slayer
   // is null while no account is active; setup is asked for only for a task that has one, as the
-  // activity the task shows, with the monster picked for it; setupFailed says that asking threw.
+  // activity the task shows, with the monster picked for it; travel for the task's own activity
+  // (a boss task's boss), with the same monster, beside it; setupFailed and travelFailed say that
+  // asking for one threw.
   async load(api, state) {
     const slayer = await api.slayer.get();
     // The view state lives for the session. It is tied to an account and a task here: the
@@ -187,17 +242,10 @@ const view = {
       state.taskName = taskName;
     }
     const task = activeTask(slayer);
-    if (task === null || !isText(task.shown)) return { slayer, setup: null, setupFailed: false };
-    try {
-      // No variant is sent: the choice the account stored selects it.
-      const setup = await api.setup.get(task.shown, null, { monster: pickedOf(task, state) });
-      return { slayer, setup, setupFailed: false };
-    } catch (error) {
-      // A setup that cannot be built must not take the task with it: the card stays, and says
-      // the setup could not be shown. The error is in the log.
-      console.error(`The setup "${task.shown}" of the Slayer task could not be loaded:`, error);
-      return { slayer, setup: null, setupFailed: true };
-    }
+    if (task === null) return { slayer, setup: null, setupFailed: false };
+    const picked = pickedOf(task, state);
+    const [setup, travel] = await Promise.all([setupFor(api, task, picked), travelFor(api, task, picked)]);
+    return { slayer, ...setup, ...travel };
   },
 
   // state: { now, accountId?, taskName?, monster?: page, expanded?, inventoryTab?,
@@ -211,6 +259,7 @@ const view = {
     return html`<div class="stack">
       ${slayerNotice(slayer)}
       ${taskCard(slayer, state.now, { wiki: task === null ? null : wikiLink(task, picked), after: task === null ? '' : html`${killingRow(task, picked)}${choicesRow(task)}` })}
+      ${task === null ? '' : travelCard(data, state)}
       ${task === null ? '' : setupCard(data, state)}
     </div>`;
   },
@@ -302,16 +351,29 @@ const view = {
       else return undefined;
       return ctx.reload();
     },
+
+    // Getting there of the task: the other ways of a place, and "I have this" (gettingThere.js).
+    ...travelActions((ctx) => shownTravel(ctx.data)),
   },
 
   inputs: {},
 
-  // What a smoke run does once the view is on screen: for a task with a setup, the setup from
-  // the bank with the weapon row expanded and as the wiki recommends it, then as the full list
-  // and as the wiki draws it again; for a task that offers choices, the second of them and then
-  // the first again. getContext() gives the handler context of the moment; it is read again
-  // after every step, because every step loads the view anew.
+  // What a smoke run does once the view is on screen: for a task with monsters to pick, the first
+  // of them, the other ways of the first place of Getting there, which follows it, and the pick
+  // taken back; for a task with a setup, the setup from the bank with the weapon row expanded and
+  // as the wiki recommends it, then as the full list and as the wiki draws it again; for a task
+  // that offers choices, the second of them and then the first again. getContext() gives the
+  // handler context of the moment; it is read again after every step, because every step loads
+  // the view anew.
   async smoke(getContext) {
+    const monsters = listOf(activeTask(getContext().data?.slayer)?.monsters).filter((monster) => isRecord(monster) && isText(monster.page));
+    if (monsters.length > 1) {
+      await view.actions['slayer-monster'](getContext(), { monster: monsters[0].page });
+      if (drawnPlaces(shownTravel(getContext().data)).length > 0) {
+        for (let turn = 0; turn < 2; turn += 1) await view.actions['travel-place'](getContext(), { place: '0' });
+      }
+      await view.actions['slayer-monster'](getContext(), { monster: '' });
+    }
     if (shownSetup(getContext().data) !== null) {
       const steps = [
         ['setup-mode', { mode: 'bank' }],

@@ -834,6 +834,33 @@ describe('styles/motion.css', () => {
     expect(markup).not.toContain('class="setup-slots"');
   });
 
+  // Getting there (look and motion §11): the other ways of a place fade in under the control that
+  // opened them, as the details of a slot of the doll do; nothing in them slides, and a reload
+  // after "I have this", a fold or a picked monster marks nothing of its own.
+  it('motion: the place row opens under the acted mark only', () => {
+    const OPENED = `.travel-route:has(> .travel-more[${ACTED_ATTRIBUTE}][aria-expanded="true"]) > .travel-others`;
+    const travel = declared(['motion.css'], 'animation').filter((entry) => entry.selectors.some((selector) => selector.includes('travel')));
+
+    expect(travel.map((entry) => [entry.media, entry.selectors.filter((selector) => selector.includes('travel')), animationName(entry.value)])).toEqual([
+      [null, [OPENED], 'acted-fade'],
+      ['@media (prefers-reduced-motion: reduce)', [OPENED], 'acted-fade'],
+    ]);
+    expect(travel[0].value).toBe('acted-fade var(--dur-3) var(--ease-out) both');
+    // The control that opens them is the one the acted mark finds again: its id and its data
+    // attributes stay the same when the view is shown anew around it.
+    const control = { action: 'travel-place', place: '0' };
+    expect(actedSelector(control)).toBe('[data-action="travel-place"][data-place="0"]');
+    // No place row, no card of Getting there and no fold of it comes in on its own, or answers the pointer.
+    for (const sheet of ALL_SHEETS) {
+      for (const rule of sheetRules(sheet).filter((entry) => entry.keyframes === null)) {
+        for (const selector of rule.selectors.filter((entry) => /travel-(?:place|card|body|places|locked|elsewhere)/.test(entry))) {
+          expect(selector, `${sheet}: ${selector}`).not.toMatch(/:hover|:active/);
+          if (valueIn(rule, 'animation') !== undefined) expect(selector, `${sheet}: ${selector}`).toContain(`[${ACTED_ATTRIBUTE}]`);
+        }
+      }
+    }
+  });
+
   it('animates nothing else but the loading blocks and the dot of an account that is online', () => {
     const others = declared(['motion.css'], 'animation').filter((entry) => entry.media === null && entry.value !== 'none' && !/^(enter|acted)-/.test(animationName(entry.value)));
 

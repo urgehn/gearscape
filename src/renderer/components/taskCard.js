@@ -17,7 +17,7 @@ import { html } from '../html.js';
 import { bossIconImg, bossIconOf } from './bossIcon.js';
 import { emptyState } from './emptyState.js';
 import { staleChip } from './freshnessChip.js';
-import { reasonLine } from './reasonLine.js';
+import { quietReasonLine, reasonLine } from './reasonLine.js';
 
 // What the tier of a task means for the setup it opens on. The words describe the tier and the
 // setup the task opens with, not the one the user chose since: a choice is pressed in the row
@@ -148,10 +148,18 @@ export function taskCard(view, now, { setupButton = false, wiki = null, after = 
   }</div>${body}${after}${setup}</section>`;
 }
 
+// The hint of Getting there (SlayerView.travelHint, ROUTE_HINT): the suggested way to the task's
+// first place, as a quiet line after the facts. Nothing without one.
+function travelHintOf(view, now) {
+  const line = isRecord(view.travelHint) ? quietReasonLine(view.travelHint, now) : '';
+  return line === '' ? '' : html`<div class="task-strip-hint">${line}</div>`;
+}
+
 // view: a SlayerView. now: epoch milliseconds. → the task as one line, for the Dashboard: its
-// name (with the icon of a boss task), what is left, the location and the master, and "Open
-// setup" for a task that has a setup. Points, the streak and the unlocks stay on the Slayer view.
-// Nothing for a view that is none, or in a state it does not know.
+// name (with the icon of a boss task), what is left, the location and the master, the suggested
+// way there where Getting there has one, and "Open setup" for a task that has a setup. Points, the
+// streak and the unlocks stay on the Slayer view. Nothing for a view that is none, or in a state
+// it does not know.
 export function taskStrip(view, now) {
   if (!isRecord(view)) return '';
   const task = isRecord(view.task) ? view.task : null;
@@ -164,5 +172,5 @@ export function taskStrip(view, now) {
     }${isText(task.master) ? fact('Master', task.master) : ''}`;
   } else return '';
   const setup = withSetupOf(view, task) ? html`<button type="button" class="btn btn-primary btn-sm" data-action="open-slayer">${OPEN_SETUP}</button>` : '';
-  return html`<section class="card task-strip" aria-label="${TITLE}"><span class="task-strip-label">${TITLE}</span>${line}<span class="task-strip-end">${chipOf(view, now)}${setup}</span></section>`;
+  return html`<section class="card task-strip" aria-label="${TITLE}"><span class="task-strip-label">${TITLE}</span>${line}${travelHintOf(view, now)}<span class="task-strip-end">${chipOf(view, now)}${setup}</span></section>`;
 }

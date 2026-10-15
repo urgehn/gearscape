@@ -227,6 +227,12 @@ describe('dashboard view', () => {
     expect(count(markup, '<section class="card')).toBe(2);
     // The Dashboard asks for no setup: no slot, no panel.
     expect(markup).not.toContain('setup-');
+    // Nor for Getting there: its hint comes with the task (SlayerView.travelHint), quietly in the line.
+    expect(markup).not.toContain('task-strip-hint');
+    expect(markup).not.toContain('travel-');
+    const hinted = render({ ...data, slayer: { ...data.slayer, travelHint: reason('ROUTE_HINT', { methods: ['Fairy ring AKQ'], place: 'Taverley Dungeon' }) } });
+    expect(hinted).toContain('<div class="task-strip-hint"><div class="reason reason-quiet reason-info"><span class="reason-text">Suggested way to Taverley Dungeon: Fairy ring AKQ.</span>');
+    expect(count(hinted, '<section class="card')).toBe(2);
   });
 
   it('dashboard: "All N ready" opens the Bosses view on the bosses that are ready', async () => {

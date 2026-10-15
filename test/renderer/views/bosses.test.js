@@ -7,7 +7,7 @@ import { sortRows } from '../../../src/renderer/views/bossSearch.js';
 import bosses, { filterRows, openBossPatch, panelState } from '../../../src/renderer/views/bosses.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
-import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, bossList, count, fakeContext, setupView, setupViewFor } from './samples.js';
+import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, bossList, count, fakeContext, setupView, setupViewFor, travelSample } from './samples.js';
 
 // The element that starts at `from` (an opening tag of a div or a section), to its closing tag.
 function elementAt(markup, from) {
@@ -128,8 +128,8 @@ const withoutSetup = (key, title, missing = []) => ({
 
 // window.gearscape as far as the view uses it. setup.get answers with `setup`, or with what
 // `setup` returns for the mode the settings hold at that moment. `stored`: settings the app
-// holds besides its defaults.
-function fakeApi(list, setup = null, stored = {}) {
+// holds besides its defaults. travel.get answers with `travel` (Getting there).
+function fakeApi(list, setup = null, stored = {}, travel = null) {
   const settings = { setupMode: 'bank', bossSort: 'name', ...stored };
   return {
     bosses: { list: vi.fn(async () => list) },
@@ -137,11 +137,12 @@ function fakeApi(list, setup = null, stored = {}) {
       get: vi.fn(async () => (typeof setup === 'function' ? setup(settings.setupMode) : setup)),
       choose: vi.fn(async () => true),
     },
+    travel: { get: vi.fn(async () => travel) },
     settings: {
       get: vi.fn(async () => ({ ...settings })),
       set: vi.fn(async (patch) => Object.assign(settings, patch)),
     },
-    account: { setManual: vi.fn(async () => null) },
+    account: { setManual: vi.fn(async () => null), setUnlock: vi.fn(async () => ({})) },
   };
 }
 
@@ -167,6 +168,8 @@ describe('bosses view', () => {
       'setup-details',
       'boss-state',
       'boss-more',
+      'travel-place',
+      'travel-have',
     ]);
     expect(Object.keys(bosses.inputs)).toEqual(['boss-tier', 'boss-no-kills', 'boss-search']);
     expect(bosses.smoke).toBeTypeOf('function');
@@ -266,7 +269,7 @@ describe('bosses view', () => {
       const state = { accountId: 'a1', open: 'vorkath' };
 
       try {
-        expect(await bosses.load(api, state)).toEqual({ list, setup: null, setupFailed: true, sort: 'name' });
+        expect(await bosses.load(api, state)).toEqual({ list, setup: null, setupFailed: true, travel: null, travelFailed: false, sort: 'name' });
 
         // Said in the log, where a smoke run finds it.
         expect(logged.mock.calls).toEqual([['The setup of the boss "vorkath" could not be loaded:', failure]]);
@@ -366,9 +369,9 @@ describe('bosses view', () => {
     // may never have been loaded, or last for another account.
     it('bosses view: opens the boss a navigation named', async () => {
       const merged = (state, accountId, key) => Object.assign(state, openBossPatch(accountId, key));
-      expect(openBossPatch('a1', 'vorkath')).toEqual({ accountId: 'a1', open: 'vorkath', onTask: undefined, expanded: undefined, inventoryTab: undefined });
+      expect(openBossPatch('a1', 'vorkath')).toEqual({ accountId: 'a1', open: 'vorkath', onTask: undefined, expanded: undefined, inventoryTab: undefined, travelOpen: undefined });
       // The fields it clears are written out, so that merging them takes the old values away.
-      expect(Object.keys(openBossPatch('a1', 'vorkath')).toSorted()).toEqual(['accountId', 'expanded', 'inventoryTab', 'onTask', 'open']);
+      expect(Object.keys(openBossPatch('a1', 'vorkath')).toSorted()).toEqual(['accountId', 'expanded', 'inventoryTab', 'onTask', 'open', 'travelOpen']);
 
       // The first time the view is loaded: the boss is open, and its setup is asked for.
       const api = fakeApi(bossList({ accountId: 'a1' }), setupView('bank'));
@@ -1896,5 +1899,132 @@ describe('filterRows', () => {
   it('has nothing to filter in what is no list', () => {
     expect(filterRows(null, { state: 'ready' })).toEqual([]);
     expect(filterRows(undefined, {})).toEqual([]);
+  });
+});
+
+// Getting there on the page of a boss (plan task 7, D19, D26): one card below the boss's own card
+// and above its setup, asked for beside the setup, each in its own try.
+describe('bosses view: Getting there', () => {
+  const TRAVEL = (overrides = {}) => ({ ...travelSample('boss', { accountId: ACCOUNT }), ...overrides });
+  const page = (travel, state = {}, rest = {}) => render({ list: bossList(), setup: setupView('bank'), setupFailed: false, travel, travelFailed: false, ...rest }, { open: 'vorkath', ...state });
+
+  it("bosses view: the card stands between the boss's card and the setup", () => {
+    const markup = page(TRAVEL());
+    const lists = markup.indexOf('<section class="card boss-readiness">');
+    const card = markup.indexOf('<section class="card travel-card">');
+    const setup = markup.indexOf('<div class="card-title">Setup</div>');
+
+    expect(lists).toBeGreaterThan(0);
+    expect(card).toBeGreaterThan(lists);
+    expect(setup).toBeGreaterThan(card);
+    // The card is the component's, drawn with the view state: the place's other ways open.
+    expect(elementAt(markup, card)).toContain('<div class="card-title">Getting there</div>');
+    expect(page(TRAVEL(), { travelOpen: { 'test-dungeon': true } })).toContain('<div class="travel-others">');
+    expect(page(TRAVEL(), { shared: { folds: { routeLocked: true } } })).toContain('aria-expanded="true"><span class="fold-sign" aria-hidden="true"></span>1 more way needs an unlock.');
+    // A boss without a setup has the card too.
+    const zulrah = render({ list: bossList(), setup: null, travel: TRAVEL({ subject: { kind: 'boss', id: 'boss:zulrah', name: 'Zulrah', monster: null } }) }, { open: 'zulrah' });
+    expect(zulrah).toContain('<section class="card travel-card">');
+    // The view of another boss, or of another account, is not shown: an answer that came late.
+    expect(page(TRAVEL({ subject: { kind: 'boss', id: 'boss:zulrah', name: 'Zulrah', monster: null } }))).not.toContain('travel-card');
+    expect(page(TRAVEL({ accountId: 'rsn:iron tester' }))).not.toContain('travel-card');
+    // Nothing on the list, and nothing while no view is held.
+    expect(render({ list: bossList(), setup: null, travel: TRAVEL() })).not.toContain('travel-card');
+    expect(page(null)).not.toContain('travel-card');
+  });
+
+  it('bosses view: a travel call that throws leaves the setup and shows the notice', async () => {
+    const list = bossList();
+    const api = fakeApi(list, setupView('bank'));
+    const failure = new Error('the way could not be worked out');
+    api.travel.get.mockRejectedValue(failure);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const data = await bosses.load(api, { accountId: ACCOUNT, open: 'vorkath' });
+      expect(data).toEqual({ list, setup: setupView('bank'), setupFailed: false, travel: null, travelFailed: true, sort: 'name' });
+      expect(logged.mock.calls).toEqual([['Getting there for the boss "vorkath" could not be loaded:', failure]]);
+
+      const markup = render(data, { open: 'vorkath' });
+      expect(markup).toContain('<section class="card travel-card"><div class="card-header"><div class="card-title">Getting there</div></div><div class="travel-body"><div class="note-box">Getting there could not be shown because of an error in GearScape. The rest of the page is not affected.</div></div></section>');
+      expect(markup).toContain('<div class="card-title">Setup</div>');
+      // And the other way round: a setup that throws leaves the ways.
+      const other = fakeApi(list, null, {}, TRAVEL());
+      other.setup.get.mockRejectedValue(new Error('no setup'));
+      const both = await bosses.load(other, { accountId: ACCOUNT, open: 'vorkath' });
+      expect(both).toMatchObject({ setup: null, setupFailed: true, travel: TRAVEL(), travelFailed: false });
+      expect(render(both, { open: 'vorkath' })).toContain('<div class="card-title">Getting there</div></div><div class="travel-body"><div class="travel-places">');
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it('bosses view: load asks for the ways to the open boss beside its setup, and not for the list', async () => {
+    const api = fakeApi(bossList(), setupView('bank'), {}, TRAVEL());
+    expect(await bosses.load(api, { accountId: ACCOUNT, open: 'vorkath' })).toEqual({ list: bossList(), setup: setupView('bank'), setupFailed: false, travel: TRAVEL(), travelFailed: false, sort: 'name' });
+    expect(api.travel.get.mock.calls).toEqual([['boss:vorkath']]);
+
+    const list = fakeApi(bossList(), null, {}, TRAVEL());
+    await bosses.load(list, { accountId: ACCOUNT });
+    expect(list.travel.get).not.toHaveBeenCalled();
+  });
+
+  it('bosses view: travelOpen is dropped when another boss opens', async () => {
+    const data = { list: bossList(), setup: setupView('bank'), travel: TRAVEL() };
+    const ctx = fakeContext(vi, { api: fakeApi(bossList()), data, state: { accountId: ACCOUNT, open: 'vorkath' } });
+
+    bosses.actions['travel-place'](ctx, { place: '0' });
+    expect(ctx.state.travelOpen).toEqual({ 'test-dungeon': true });
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+
+    bosses.actions['open-boss'](ctx, { boss: 'zulrah' });
+    expect(Object.hasOwn(ctx.state, 'travelOpen')).toBe(false);
+    // Going back to the list from the navigation, and another account, drop it as well.
+    expect(bosses.home()).toMatchObject({ travelOpen: undefined });
+    const state = { accountId: ACCOUNT, open: 'vorkath', travelOpen: { 'test-dungeon': true } };
+    await bosses.load(fakeApi(bossList({ accountId: 'a2' })), state);
+    expect(Object.hasOwn(state, 'travelOpen')).toBe(false);
+    // A reload of the same account and boss keeps it.
+    const kept = { accountId: ACCOUNT, open: 'vorkath', travelOpen: { 'test-dungeon': true } };
+    await bosses.load(fakeApi(bossList()), kept);
+    expect(kept.travelOpen).toEqual({ 'test-dungeon': true });
+  });
+
+  it('bosses view: I have this stores the mark for the account of the view on screen', async () => {
+    const api = fakeApi(bossList());
+    const ctx = fakeContext(vi, { api, data: { list: bossList(), setup: setupView('bank'), travel: TRAVEL() }, state: { accountId: ACCOUNT, open: 'vorkath' } });
+
+    await bosses.actions['travel-have'](ctx, { unlock: 'travel:poh:portal@test-dungeon', have: 'yes' });
+    expect(api.account.setUnlock.mock.calls).toEqual([['travel:poh:portal@test-dungeon', true, ACCOUNT]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    // A view that is not the one of the open boss sends nothing.
+    ctx.state.open = 'zulrah';
+    await bosses.actions['travel-have'](ctx, { unlock: 'travel:poh:portal@test-dungeon', have: 'yes' });
+    expect(api.account.setUnlock).toHaveBeenCalledTimes(1);
+  });
+
+  it('bosses view: the smoke steps open the first place and the fold of its locked ways once the boss is open, and close both', async () => {
+    const list = bossList();
+    const first = list.rows.find((row) => row.hasSetup);
+    const travel = TRAVEL({ subject: { kind: 'boss', id: `boss:${first.key}`, name: first.name, monster: null } });
+    const api = fakeApi(list, (mode) => setupViewFor(first.key, { mode }), {}, travel);
+    const on = { state: { now: NOW }, data: null };
+    const markups = [];
+    const reload = vi.fn(async () => {
+      on.data = await bosses.load(api, on.state);
+      markups.push(toString(bosses.render(on.data, on.state)));
+    });
+    const getContext = () => ({ api, state: on.state, data: on.data, navigate: () => reload(), reload, patch: () => true, focus: () => true });
+    await reload();
+
+    await bosses.smoke(getContext);
+
+    // Open, the place opened, the fold opened and closed, the place closed; then the setup's steps.
+    expect(markups[2]).toContain('id="travel-place-0" data-action="travel-place" data-place="0" aria-expanded="true"');
+    expect(markups[3]).toContain('id="fold-routeLocked-0" data-action="fold" data-fold="routeLocked" data-key="0" aria-expanded="true"');
+    expect(markups[4]).toContain('data-fold="routeLocked" data-key="0" aria-expanded="false"');
+    expect(markups[5]).toContain('id="travel-place-0" data-action="travel-place" data-place="0" aria-expanded="false"');
+    // The twelve of the smoke test above, and the four of Getting there.
+    expect(reload).toHaveBeenCalledTimes(12 + 4);
+    expect(on.state.shared.folds.routeLocked).toBe(false);
+    expect(on.state.travelOpen).toEqual({});
   });
 });

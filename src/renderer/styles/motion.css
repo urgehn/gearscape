@@ -182,6 +182,11 @@
 /* A slot of the doll that was opened: its details come in beside it. */
 .slot-card:has([data-acted][aria-expanded="true"]) { animation: acted-fade var(--dur-3) var(--ease-out) both; }
 
+/* A place of Getting there whose other ways were opened: they fade in under its control, as one,
+   and nothing in them slides. Another place that opens with it (a row of the same page) does not
+   carry the mark, and simply appears. */
+.travel-route:has(> .travel-more[data-acted][aria-expanded="true"]) > .travel-others { animation: acted-fade var(--dur-3) var(--ease-out) both; }
+
 /* === REDUCE MOTION ===
    Windows reports this whenever "Animation effects" is switched off, which many do for speed
    and not because movement troubles them. So what is taken away is movement: nothing rises,
@@ -224,7 +229,8 @@
   .boss-bar:has(> .boss-filters-toggle[data-acted][aria-expanded="true"]) > .boss-filter-line,
   .setup-panel:has(.setup-key[data-acted][aria-expanded="true"]) .doll-legend,
   .setup-picker:has(> .setup-more-toggle[data-acted][aria-expanded="true"]) > .setup-more-list,
-  .slot-card:has([data-acted][aria-expanded="true"]) { animation: acted-fade var(--dur-2) var(--ease-out) both !important; }
+  .slot-card:has([data-acted][aria-expanded="true"]),
+  .travel-route:has(> .travel-more[data-acted][aria-expanded="true"]) > .travel-others { animation: acted-fade var(--dur-2) var(--ease-out) both !important; }
 
   /* The loading blocks still wait before they show, and then they are simply there: without
      the wait every navigation would flash them. */

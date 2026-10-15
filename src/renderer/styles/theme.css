@@ -500,7 +500,8 @@ body {
 .setup-item,
 .rec-list,
 .req-line,
-.checklist-line {
+.checklist-line,
+.travel-place {
   position: relative;
   border-color: var(--line);
   background: var(--sheen), var(--surface-raised);

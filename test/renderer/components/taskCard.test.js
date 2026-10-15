@@ -235,6 +235,31 @@ describe('taskCard: the way to the wiki', () => {
 describe('taskStrip', () => {
   const strip = (view) => toString(taskStrip(view, NOW));
 
+  it('taskStrip: draws the hint quietly, and nothing without one', () => {
+    const hint = reason('ROUTE_HINT', { methods: ['Fairy ring AKQ', 'Test boat'], place: 'Taverley Dungeon' });
+    const markup = strip(blueDragons((view) => {
+      view.travelHint = hint;
+    }));
+
+    // After the facts and before the end of the line, as a quiet line with its source's mark.
+    expect(markup).toContain(`<span class="task-fact"><span class="task-fact-label">Master</span>Konar quo Maten</span><div class="task-strip-hint"><div class="reason reason-quiet reason-info"><span class="reason-text">${escapeHtml(reasonSentence(hint, { now: NOW }))}</span><span class="reason-src reason-src-account" role="img" aria-label="Your account" title="Your account"></span></div></div><span class="task-strip-end">`);
+    expect(markup).toContain('Suggested way to Taverley Dungeon: Fairy ring AKQ, then Test boat.');
+    // Without one, and with what is no reason, nothing.
+    for (const travelHint of [null, undefined, 'Fairy ring AKQ', { code: 'NO_SUCH_CODE' }]) {
+      expect(strip(blueDragons((view) => {
+        view.travelHint = travelHint;
+      })), String(travelHint)).not.toContain('task-strip-hint');
+    }
+    // The card of the Slayer view does not draw it: Getting there stands below it there.
+    expect(draw(blueDragons((view) => {
+      view.travelHint = hint;
+    }))).not.toContain('Suggested way');
+    // Escaped as every sentence is.
+    expect(strip(blueDragons((view) => {
+      view.travelHint = reason('ROUTE_HINT', { methods: [HOSTILE], place: HOSTILE });
+    }))).toContain(`Suggested way to ${HOSTILE_ESCAPED}: ${HOSTILE_ESCAPED}.`);
+  });
+
   it('is the task in one line: name, what is left, location and master, and "Open setup"', () => {
     const markup = strip(blueDragons());
 

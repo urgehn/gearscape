@@ -17,6 +17,7 @@ import { emptyState } from '../components/emptyState.js';
 import { connectPointer } from '../components/getConnected.js';
 import { fold, foldOpen, foldToggle, openFolds, setFold } from '../components/fold.js';
 import { staleChip } from '../components/freshnessChip.js';
+import { drawnPlaces, gettingThere, travelActions } from '../components/gettingThere.js';
 import { bossFacts, compactRow, whyOf } from '../components/bossRow.js';
 import { quietReasonLine, quietReasonList, reasonLine, reasonList } from '../components/reasonLine.js';
 import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, wikiPageUrl } from '../components/setupPanel.js';
@@ -43,7 +44,8 @@ const LEVEL_CLASSES = { met: 'boss-level-met', short: 'boss-level-short', unknow
 const SKILL_NAMES = new Map(SKILLS.map(({ key, name }) => [key, name]));
 
 // What load() ties to the account the list came back for. The filter is not account data.
-const ACCOUNT_FIELDS = ['open', 'onTask', 'expanded', 'inventoryTab'];
+// travelOpen: the places of the open boss whose other ways are shown (Getting there).
+const ACCOUNT_FIELDS = ['open', 'onTask', 'expanded', 'inventoryTab', 'travelOpen'];
 // The kill count and the Combat Achievements stand on lines of their own, so a row does not
 // say them a second time among its positives.
 const SAID_ABOVE = ['EXPERIENCE', 'CA_PROGRESS'];
@@ -441,6 +443,21 @@ function setupOf(row, data, state) {
   return mine ? setupPanel(setup, panelState(state)) : '';
 }
 
+// The TravelView on screen when it is the one of the open boss, built for the account of the
+// list; null while another one (an answer that came late) or none is held.
+function travelOf(row, data) {
+  const { list, travel } = data;
+  return isRecord(travel) && travel.accountId === list?.accountId && travel.subject?.id === row?.activityId ? travel : null;
+}
+
+// What the card of Getting there is handed of the view state: the places whose other ways are
+// open, and the folds that are open (fold.js).
+const travelState = (state) => ({ now: state.now, open: isRecord(state.travelOpen) ? state.travelOpen : {}, folds: openFolds(state) });
+
+// Where the open boss is and the ways there (components/gettingThere.js), or the line that it
+// could not be shown; nothing while no view of this boss is held.
+const travelCard = (row, data, state) => gettingThere(travelOf(row, data), travelState(state), { failed: data.travelFailed === true });
+
 // The way to the wiki's money making guide of a boss, where it has one.
 function guideButton(row) {
   const url = isRecord(row.guide) ? wikiPageUrl(row.guide.page) : null;
@@ -450,8 +467,9 @@ function guideButton(row) {
 // One boss: one line with its portrait, its name, its state, its tags, what is known of it (the
 // kill count, the Combat Achievements done there and the guide's rate, as figures) and the ways
 // to the wiki; then a card that says what is known of it in full and the lists that hold
-// something, so every sentence is read on the page and reached with the keyboard; then its
-// setup. The way back to the list is the crumb of the top bar (view.crumb).
+// something, so every sentence is read on the page and reached with the keyboard; then where it is
+// and the ways there (Getting there: you travel before you fight); then its setup. The way back to
+// the list is the crumb of the top bar (view.crumb).
 function detail(row, data, state) {
   const { now } = state;
   const setup = setupOf(row, data, state);
@@ -461,6 +479,7 @@ function detail(row, data, state) {
     <div class="boss-detail-head">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}<span class="boss-tags">${tierBadge(row.tier)}${onTaskBadge(row)}</span>${facts}<span class="boss-head-actions">${guideButton(row)}${wikiButton(row.wikiPage)}</span></div>
     ${bankChip(data.list.bank, now)}
     ${readinessCard(row, state)}
+    ${travelCard(row, data, state)}
     ${setup === '' ? '' : html`<section class="card"><div class="card-header"><div class="card-title">Setup</div></div>${setup}</section>`}
   </div>`;
 }
@@ -499,6 +518,39 @@ function forgetSetupState(state) {
   delete state.inventoryTab;
 }
 
+// The TravelView of the boss that is open in the view a handler was called from, as it is drawn;
+// null while none is.
+function shownTravel(ctx) {
+  const open = openRow(ctx);
+  return open === null ? null : travelOf(open, ctx.data ?? {});
+}
+
+// The setup of the open boss and the ways there are asked for side by side, each in its own try:
+// one that cannot be built must not take the other with it.
+async function setupFor(api, state, open) {
+  try {
+    // No variant is ever sent: the choice the account stored selects it, so it can neither
+    // be lost nor reach another account through the view state.
+    return { setup: await api.setup.get(`boss:${open.key}`, null, { onTask: onTaskFor(state, open.key) }), setupFailed: false };
+  } catch (error) {
+    // A setup that cannot be built must not take the list with it: the boss stays open,
+    // so a load that failed as a whole would fail again on every try, until the app is
+    // closed. The boss is shown without its setup and says so; the error is in the log.
+    console.error(`The setup of the boss "${open.key}" could not be loaded:`, error);
+    return { setup: null, setupFailed: true };
+  }
+}
+
+async function travelFor(api, open) {
+  try {
+    return { travel: await api.travel.get(`boss:${open.key}`), travelFailed: false };
+  } catch (error) {
+    // The page of the boss stays, with its setup; the card says the ways could not be shown.
+    console.error(`Getting there for the boss "${open.key}" could not be loaded:`, error);
+    return { travel: null, travelFailed: true };
+  }
+}
+
 const view = {
   id: 'bosses',
   title: 'Bosses',
@@ -509,7 +561,7 @@ const view = {
   // the list, with no boss open and nothing of a boss kept. The search, the filters and the rows
   // that are open stay as the player left them.
   home() {
-    return { open: undefined, expanded: undefined, inventoryTab: undefined };
+    return { open: undefined, expanded: undefined, inventoryTab: undefined, travelOpen: undefined };
   },
 
   // What the top bar says after the title of the view while a boss is open: its name, with the
@@ -519,9 +571,10 @@ const view = {
     return open === null ? null : { label: open.name, back: 'close-boss' };
   },
 
-  // Resolves to { list: BossListView|null, setup: SetupView|null, setupFailed: boolean }. list
-  // is null while no account is active; setup is asked for only while a boss of the list is
-  // open; setupFailed says that asking for it threw.
+  // Resolves to { list: BossListView|null, setup: SetupView|null, setupFailed: boolean } and,
+  // while a boss of the list is open, { travel: TravelView|null, travelFailed: boolean }. list
+  // is null while no account is active; setup and travel are asked for only while a boss of the
+  // list is open, side by side; setupFailed and travelFailed say that asking for one threw.
   async load(api, state) {
     const list = await api.bosses.list();
     // The view state lives for the session and belongs to no account, so it is tied to one
@@ -535,18 +588,8 @@ const view = {
     }
     const open = rowOf(list, state.open);
     if (open === null) return { list, setup: null, setupFailed: false };
-    try {
-      // No variant is ever sent: the choice the account stored selects it, so it can neither
-      // be lost nor reach another account through the view state.
-      const setup = await api.setup.get(`boss:${open.key}`, null, { onTask: onTaskFor(state, open.key) });
-      return { list, setup, setupFailed: false };
-    } catch (error) {
-      // A setup that cannot be built must not take the list with it: the boss stays open,
-      // so a load that failed as a whole would fail again on every try, until the app is
-      // closed. The boss is shown without its setup and says so; the error is in the log.
-      console.error(`The setup of the boss "${open.key}" could not be loaded:`, error);
-      return { list, setup: null, setupFailed: true };
-    }
+    const [setup, travel] = await Promise.all([setupFor(api, state, open), travelFor(api, open)]);
+    return { list, ...setup, ...travel };
   },
 
   // state: { now, accountId?, open?: bossKey, onTask?: { [bossKey]: true }, expanded?,
@@ -561,7 +604,7 @@ const view = {
     const open = rowOf(list, state.open);
     return open === null
       ? listView(list, state, bossSortOf(data.sort))
-      : detail(open, { list, setup: data.setup ?? null, setupFailed: data.setupFailed }, state);
+      : detail(open, { list, setup: data.setup ?? null, setupFailed: data.setupFailed, travel: data.travel ?? null, travelFailed: data.travelFailed }, state);
   },
 
   actions: {
@@ -572,6 +615,8 @@ const view = {
       if (rowOf(ctx.data?.list, dataset.boss) === null) return undefined;
       ctx.state.open = dataset.boss;
       forgetSetupState(ctx.state);
+      // The places that were open belonged to the boss that was open before.
+      delete ctx.state.travelOpen;
       return ctx.navigate(view.id);
     },
 
@@ -695,6 +740,9 @@ const view = {
       ctx.patch('#boss-list', bossRows(list, ctx.state, bossSortOf(ctx.data.sort)));
       ctx.focus(`[id="boss-more-${dataset.boss}"]`);
     },
+
+    // Getting there of the open boss: the other ways of a place, and "I have this" (gettingThere.js).
+    ...travelActions(shownTravel),
   },
 
   inputs: {
@@ -716,8 +764,9 @@ const view = {
   async smoke(getContext) {
     const first = listOf(getContext().data?.list?.rows).find((row) => row?.hasSetup === true);
     if (!first) return;
+    await view.actions['open-boss'](getContext(), { boss: first.key });
+    await travelSmoke(getContext);
     const steps = [
-      ['open-boss', { boss: first.key }],
       ['setup-mode', { mode: 'bank' }],
       ['setup-toggle', { slot: 'weapon' }],
       ['setup-mode', { mode: 'recommended' }],
@@ -729,6 +778,22 @@ const view = {
     for (const [action, dataset] of steps) await view.actions[action](getContext(), dataset);
   },
 };
+
+// What a smoke run does in Getting there of the boss it opened: it opens the other ways of the
+// first place and the fold of the ways that need an unlock, and closes both again, so the state is
+// left as it was found. Nothing where no place of the boss is drawn with its route.
+async function travelSmoke(getContext) {
+  const places = drawnPlaces(shownTravel(getContext()));
+  if (places.length === 0) return;
+  await view.actions['travel-place'](getContext(), { place: '0' });
+  if (places.some((place) => listOf(place.route?.locked).length > 0)) {
+    for (let turn = 0; turn < 2; turn += 1) {
+      setFold(getContext().state, 'routeLocked');
+      await getContext().reload();
+    }
+  }
+  await view.actions['travel-place'](getContext(), { place: '0' });
+}
 
 // === THE ORDER AND THE SEARCH, AROUND THE VIEW ABOVE ===
 // load() and smoke() above are as they were before the list could be ordered and searched.

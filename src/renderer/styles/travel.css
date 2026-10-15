@@ -1,0 +1,216 @@
+/* Getting there (components/gettingThere.js): one card on the page of a boss and in the Slayer
+   view. A place is a raised row (theme.css, "RAISED SURFACES"): it cannot be clicked, and only its
+   controls answer the pointer. Its suggested way stands in sight; the other ways open below it
+   ("Other ways (N)", motion.css lets them fade in under the acted mark), and the ways and places
+   that need an unlock are folds of components/fold.js. The reason lines are those of setup.css. */
+
+.travel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  font-weight: 400;
+  color: var(--text-primary);
+}
+
+.travel-places {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.travel-group-title { margin: 2px 0 0; }
+
+/* === A PLACE === */
+.travel-place {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.travel-place-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  min-width: 0;
+}
+
+.travel-place-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-white);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* The facts of the place's row of the task table: quiet words, read and not clicked. */
+.travel-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.travel-fact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.travel-fact-label {
+  font-size: var(--text-min);
+  font-weight: 600;
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* === ITS ROUTE === */
+.travel-route,
+.travel-others,
+.travel-suggested,
+.travel-way {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.travel-route { gap: 6px; }
+
+/* The other ways stand under the control that opened them, each parted from the one above by a line. */
+.travel-others {
+  gap: 8px;
+  width: 100%;
+  padding-left: 14px;
+  border-left: 1px solid var(--line-faint);
+}
+
+.travel-way { align-self: stretch; }
+
+.travel-way + .travel-way {
+  padding-top: 8px;
+  border-top: 1px solid var(--line-faint);
+}
+
+.travel-locked .fold-body { padding-left: 14px; }
+
+.travel-way-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+/* The status of a way: a dot and the word. Not known and not checked are rings, so the four are
+   told apart by more than their colour. */
+.travel-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: var(--text-min);
+  font-weight: 600;
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+}
+
+.travel-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.travel-status-met { color: var(--state-ready); }
+.travel-status-locked { color: var(--state-locked); }
+.travel-status-unknown { color: var(--state-unknown); }
+.travel-status-unchecked { color: var(--text-muted); }
+
+.travel-status-unknown::before,
+.travel-status-unchecked::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+/* The methods of a way step by step: those of one step side by side, the steps in the wiki's order. */
+.travel-steps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.travel-step {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  min-width: 0;
+}
+
+.travel-method {
+  color: var(--text-white);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.travel-code {
+  color: var(--accent-bright);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.travel-or,
+.travel-then {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.travel-method-lines {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.travel-unlocks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* The wiki's own words of a way, and the section's opening words and closing notes. */
+.travel-words {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  max-width: 72ch;
+}
+
+.travel-source { font-size: 12px; text-align: left; }
+
+.travel-places-locked,
+.travel-elsewhere { margin-top: 2px; }
+
+.travel-places-locked .fold-body,
+.travel-elsewhere .fold-body { width: 100%; }

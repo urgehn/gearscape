@@ -39,20 +39,19 @@ const wikiButtons = (markup) => [...markup.matchAll(/<button type="button" class
 const WHY = { shared: { folds: { why: true } } };
 
 // window.gearscape as far as the view uses it. slayer.get answers with `view`; setup.get with
-// `setup`, or throws it when it is an Error.
-function fakeApi(view, setup = null) {
+// `setup`, or throws it when it is an Error; travel.get (Getting there) the same with `travel`.
+function fakeApi(view, setup = null, travel = null) {
   const settings = { setupMode: 'bank' };
+  const answer = (value) => vi.fn(async () => {
+    if (value instanceof Error) throw value;
+    return value;
+  });
   return {
     slayer: { get: vi.fn(async () => view), choose: vi.fn(async () => true) },
-    setup: {
-      get: vi.fn(async () => {
-        if (setup instanceof Error) throw setup;
-        return setup;
-      }),
-      choose: vi.fn(async () => true),
-    },
+    setup: { get: answer(setup), choose: vi.fn(async () => true) },
+    travel: { get: answer(travel) },
     settings: { set: vi.fn(async (patch) => Object.assign(settings, patch)) },
-    account: { setManual: vi.fn(async () => null) },
+    account: { setManual: vi.fn(async () => null), setUnlock: vi.fn(async () => ({})) },
   };
 }
 
@@ -63,6 +62,7 @@ describe('slayer view', () => {
     expect(slayer.reloadOn).toEqual(['data-status']);
     expect(Object.keys(slayer.actions)).toEqual([
       'setup-mode', 'setup-variant', 'setup-details', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'slayer-choose', 'slayer-monster',
+      'travel-place', 'travel-have',
     ]);
     expect(slayer.inputs).toEqual({});
     expect(slayer.smoke).toBeTypeOf('function');
@@ -352,7 +352,7 @@ describe('slayer view', () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
       try {
         const api = fakeApi(data.slayer, new Error('the panel could not be built'));
-        expect(await slayer.load(api, {})).toEqual({ slayer: data.slayer, setup: null, setupFailed: true });
+        expect(await slayer.load(api, {})).toEqual({ slayer: data.slayer, setup: null, setupFailed: true, travel: null, travelFailed: false });
         expect(error).toHaveBeenCalledTimes(1);
       } finally {
         error.mockRestore();
@@ -365,7 +365,7 @@ describe('slayer view', () => {
       const api = fakeApi(view, setup);
       const state = { accountId: ACCOUNT, taskName: 'Lizards', monster: 'Desert Lizard' };
 
-      expect(await slayer.load(api, state)).toEqual({ slayer: view, setup, setupFailed: false });
+      expect(await slayer.load(api, state)).toEqual({ slayer: view, setup, setupFailed: false, travel: null, travelFailed: false });
       expect(api.setup.get).toHaveBeenCalledWith('slayer:lizards', null, { monster: 'Desert Lizard' });
 
       // Without a pick, and with a pick that is no monster of the task, none is sent.
@@ -572,6 +572,8 @@ describe('slayer view', () => {
     await slayer.smoke(() => ctx);
 
     expect(calls).toEqual([
+      // The first monster of the row "Killing" picked, and the pick taken back (Getting there).
+      ['reload', false], ['reload', false],
       ['mode', 'bank'], ['reload', false],
       ['reload', true],
       ['mode', 'recommended'], ['reload', true],
@@ -605,5 +607,139 @@ describe('slayer view', () => {
     expect(wikiButtons(markup)).toEqual([[HOSTILE_ESCAPED, `https://oldschool.runescape.wiki/w/%22%3E%3Cimg_src%3Dx_onerror%3Dalert(1)%3E`]]);
     expect(markup).not.toContain(HOSTILE);
     expect(markup.replace(/"[^"]*"/g, '""')).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+  });
+});
+
+// Getting there in the Slayer view (plan task 7, D19, D23, D26): one card below the task card and
+// above the setup, about the task's monsters and the monster picked in the row "Killing".
+describe('slayer view: Getting there', () => {
+  const TASK = 'slayer:blue dragons';
+
+  it('slayer view: the card follows the picked monster', async () => {
+    const data = slayerSample('travel');
+    const markup = render(data);
+    const task = markup.indexOf('<section class="card task-card">');
+    const card = markup.indexOf('<section class="card travel-card">');
+    const setup = markup.indexOf(PANEL);
+    expect(task).toBeGreaterThanOrEqual(0);
+    expect(card).toBeGreaterThan(task);
+    expect(setup).toBeGreaterThan(card);
+    expect(markup).toContain('<div class="slot-title travel-group-title">The whole task</div>');
+
+    // load asks for the task's own activity, with the monster picked, beside the setup.
+    const view = data.slayer;
+    const picked = { ...data.travel, subject: { ...data.travel.subject, monster: 'Baby blue dragon' } };
+    const api = fakeApi(view, data.setup, picked);
+    const state = { accountId: ACCOUNT, taskName: view.task.name, monster: 'Baby blue dragon' };
+    const loaded = await slayer.load(api, state);
+    expect(api.travel.get.mock.calls).toEqual([[TASK, { monster: 'Baby blue dragon' }]]);
+    expect(loaded).toEqual({ slayer: view, setup: data.setup, setupFailed: false, travel: picked, travelFailed: false });
+    // Without a pick none is sent; a pick that is no monster of the task is none.
+    await slayer.load(api, { accountId: ACCOUNT, taskName: view.task.name });
+    await slayer.load(api, { accountId: ACCOUNT, taskName: view.task.name, monster: 'Zulrah' });
+    expect(api.travel.get.mock.calls.slice(1)).toEqual([[TASK, { monster: null }], [TASK, { monster: null }]]);
+
+    // Picking a monster loads the view again, and the card that comes back is drawn: the whole
+    // part below the task card fades in under the acted mark of the row (motion.css).
+    const ctx = fakeContext(vi, { api, data });
+    slayer.actions['slayer-monster'](ctx, { monster: 'Baby blue dragon' });
+    expect(ctx.state.monster).toBe('Baby blue dragon');
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    expect(render({ ...data, travel: picked }, { monster: 'Baby blue dragon' })).toContain('travel-card');
+
+    // A boss task asks for its boss (D23); the choice of a boss's setup changes nothing in the card.
+    const boss = slayerSample('bossTask');
+    const bossApi = fakeApi(boss.slayer, boss.setup, null);
+    await slayer.load(bossApi, {});
+    expect(bossApi.travel.get.mock.calls).toEqual([['boss:zulrah', { monster: null }]]);
+    const chosen = slayerSample('blueDragonsVorkath');
+    const chosenApi = fakeApi(chosen.slayer, chosen.setup, null);
+    await slayer.load(chosenApi, {});
+    expect(chosenApi.travel.get.mock.calls).toEqual([[TASK, { monster: null }]]);
+    expect(render({ ...chosen, travel: data.travel, travelFailed: false })).toContain('travel-card');
+    // A task GearScape has no data for, and no task at all, ask nothing.
+    for (const kind of ['unknown', 'notSynced', 'noTask', 'bossUnnamed', 'noTier']) {
+      const none = fakeApi(slayerSample(kind).slayer);
+      const result = await slayer.load(none, {});
+      expect(none.travel.get, kind).not.toHaveBeenCalled();
+      expect(Object.hasOwn(result, 'travel'), kind).toBe(false);
+    }
+
+    // The view of another task, or of another account, is not shown: an answer that came late.
+    expect(render({ ...data, travel: { ...data.travel, subject: { ...data.travel.subject, id: 'slayer:gargoyles' } } })).not.toContain('travel-card');
+    expect(render({ ...data, travel: { ...data.travel, accountId: 'rsn:iron tester' } })).not.toContain('travel-card');
+  });
+
+  it('slayer view: a travel call that throws leaves the setup and shows the notice', async () => {
+    const data = slayerSample('travelFailed');
+    const markup = render(data);
+    expect(markup).toContain('<div class="note-box">Getting there could not be shown because of an error in GearScape. The rest of the page is not affected.</div>');
+    expect(markup).toContain(PANEL);
+    expect(markup.indexOf('travel-card')).toBeLessThan(markup.indexOf(PANEL));
+
+    const failure = new Error('the way could not be worked out');
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const api = fakeApi(data.slayer, data.setup, failure);
+      expect(await slayer.load(api, {})).toEqual({ slayer: data.slayer, setup: data.setup, setupFailed: false, travel: null, travelFailed: true });
+      expect(logged.mock.calls).toEqual([[`Getting there for the Slayer task "${TASK}" could not be loaded:`, failure]]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it('slayer view: a new task or another account drops travelOpen', async () => {
+    const view = slayerViewFor('Lizards');
+    const kept = () => ({ accountId: ACCOUNT, taskName: 'Lizards', travelOpen: { 'test-cave': true } });
+
+    const same = kept();
+    await slayer.load(fakeApi(view), same);
+    expect(same).toEqual(kept());
+
+    const other = kept();
+    await slayer.load(fakeApi(slayerViewFor('Gargoyles')), other);
+    expect(other).toEqual({ accountId: ACCOUNT, taskName: 'Gargoyles' });
+
+    const elsewhere = kept();
+    await slayer.load(fakeApi({ ...view, accountId: 'rsn:iron tester' }), elsewhere);
+    expect(elsewhere).toEqual({ accountId: 'rsn:iron tester', taskName: 'Lizards' });
+  });
+
+  it('slayer view: the places open, the folds and I have this work on the view on screen', async () => {
+    const data = slayerSample('travelKonar');
+    const api = fakeApi(data.slayer, data.setup, data.travel);
+    const ctx = fakeContext(vi, { api, data, state: { accountId: ACCOUNT } });
+
+    // The place Konar assigned, then the task's other places behind their fold.
+    expect(render(data)).toContain('<div class="fold travel-elsewhere"><button type="button" class="fold-toggle" id="fold-placesElsewhere"');
+    slayer.actions['travel-place'](ctx, { place: '2' });
+    expect(ctx.state.travelOpen).toEqual({ 'test-dungeon': true });
+    expect(render(data, { ...ctx.state, shared: { folds: { placesElsewhere: true } } })).toContain('id="travel-place-2" data-action="travel-place" data-place="2" aria-expanded="true"');
+
+    await slayer.actions['travel-have'](ctx, { unlock: 'travel:poh:portal@taverley-dungeon', have: 'yes' });
+    expect(api.account.setUnlock.mock.calls).toEqual([['travel:poh:portal@taverley-dungeon', true, ACCOUNT]]);
+    // An id of no view on screen sends nothing.
+    await slayer.actions['travel-have'](ctx, { unlock: 'travel:poh:portal@test-tower', have: 'yes' });
+    expect(api.account.setUnlock).toHaveBeenCalledTimes(1);
+  });
+
+  it('slayer view: the smoke steps pick the first monster, open the first place, and take the pick back', async () => {
+    const data = slayerSample('travel');
+    const api = fakeApi(data.slayer, data.setup, data.travel);
+    const on = { state: { now: NOW }, data: null };
+    const steps = [];
+    const reload = vi.fn(async () => {
+      on.data = await slayer.load(api, on.state);
+      steps.push([on.state.monster ?? null, on.state.travelOpen ?? null]);
+    });
+    const getContext = () => ({ api, state: on.state, data: on.data, navigate: () => reload(), reload, patch: () => true, focus: () => true });
+    await reload();
+
+    await slayer.smoke(getContext);
+
+    const first = data.slayer.task.monsters[0].page;
+    expect(steps.slice(1, 5)).toEqual([[first, null], [first, { 'taverley-dungeon': true }], [first, {}], [null, {}]]);
+    expect(api.travel.get.mock.calls.slice(1, 5).map(([, options]) => options.monster)).toEqual([first, first, first, null]);
+    expect(Object.hasOwn(on.state, 'monster')).toBe(false);
   });
 });

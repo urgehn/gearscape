@@ -614,6 +614,26 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 // Ids: 'travel-place-<i>', 'travel-have-<i>-<j>', 'fold-routeLocked-<i>', 'fold-placesLocked', 'fold-placesElsewhere',
 //   so the focus is found again.
 // taskStrip(view, now) draws view.travelHint quietly after the facts (.task-strip-hint).
+// As built (task 7):
+//   - gettingThere(view, { now, open, folds }, { failed }) → markup: open is the view state travelOpen
+//     ({ [placeKey]: true }), folds openFolds(state); a view with nothing to say (no note, no place, no fold, nothing
+//     missing) draws no card either. The component also exports drawnPlaces(view) (the places of the groups, then a
+//     Konar task's other places: the order of <i>; a place that stands in two groups is two rows, one key; the
+//     places that need an unlock are drawn without their route and have no index), placeKeyAt(view, index),
+//     unlockIds(view) and travelActions(shownOf), the two actions both views spread into theirs, given the function
+//     that finds the TravelView on screen (built for the account on screen, of the boss open or of the task's
+//     activity).
+//   - <j> counts the unlock buttons of a place in one order whatever is open: the suggestion, the other ways, the
+//     locked ways, every method's unlocks counted. "I have this" and "Undo" stand beside the unlocks of a method
+//     wherever it is drawn, the suggestion included (a mark that opened the suggested way can be taken back there).
+//   - The suggestion names, of each step, the methods whose status is met (all of the step where none is), with their
+//     lines alone; the wiki's words under it still name the rest.
+//   - "Other ways (N)" reads "Wiki notes" where N is 0 and the route has opening words or closing notes; the source
+//     line stands at the end of what it opens.
+//   - Load: the Bosses view resolves { list, setup, setupFailed } and, while a boss is open, travel and travelFailed;
+//     the Slayer view adds them for a task travel.get answers for (an activity 'boss:…' or 'slayer:…' that is not
+//     'slayer:unknown'). A travel call that throws is logged ("Getting there for the boss "<key>" could not be
+//     loaded:", "… for the Slayer task "<id>" …").
 ```
 
 ---
@@ -997,6 +1017,12 @@ the four dry runs → OK, as before
 npm run package   → exit 0; the packaged GearScape.exe --smoke prints SMOKE OK
 ```
 Screenshots of the seeded profile (invented account) at 1,400 by 900 and 1,000 by 700: a boss page, the Slayer view without and with a picked monster, the Dashboard. They stay in the session scratch folder and are named in the report.
+
+**As built (2026-10-15).** Section 5.8 says what was added to the contract.
+- Files beyond the list: `src/renderer/styles/slayer.css` (`.task-strip-hint`, the stylesheet of the task card), `test/renderer/views/index.test.js` (samples of Getting there for the Bosses and the Slayer view and the Dashboard's hint, a state with places open, every fold of the card open, and `travel-place` and `travel-have` among the actions that show the view again). `src/renderer/styles/theme.css` needed only the raised surface; `motion.css` one rule and its reduced-motion twin.
+- The samples of a TravelView (`travelSample` in `test/renderer/views/samples.js`) are written by hand in the shapes of 5.6, with every sentence a reason of the catalogue: no one place of the fixtures has ways of every status. `gettingThere.test.js` also draws a view built from the fixtures by `buildTravel` (Barrows from its strategy page). `slayerBase` of the samples carries `travelHint: null`, as `slayer()` sends it.
+- The smoke steps: the Bosses view opens the first place's other ways and turns the fold `routeLocked` over twice once the boss is open, then closes the place again; the Slayer view picks the first monster of the row "Killing", opens and closes the first place's other ways, and takes the pick back. Each step only where the card draws a place, so a profile without travel pages runs the steps of before.
+- The screenshots were drawn from the samples (the invented account "Test Main") by the views' own `render` in the app's stylesheets, offscreen and with every request refused: the seeded profile holds no travel pages until task 9.
 
 **Commit.** `feat: show Getting there on the page of a boss, for a Slayer task and its picked monster, and on the Dashboard`
 

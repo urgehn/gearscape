@@ -442,6 +442,25 @@ describe('the Slayer view and the Dashboard', () => {
     expect(styleOf('.setup-sub', 'color')).toBe('var(--text-muted)');
   });
 
+  // Getting there (look and motion §11): a place is a row among the raised surfaces, which
+  // cannot be clicked; only its name, its controls and its buttons answer the pointer.
+  it('theme: the place row is a raised surface', () => {
+    expect(styleOf('.travel-place', 'background')).toBe('var(--sheen), var(--surface-raised)');
+    expect(styleOf('.travel-place', 'border-color')).toBe('var(--line)');
+    expect(styleOf('.travel-place', 'box-shadow')).toBe('var(--edge-light)');
+    const raised = readSheet('theme.css').slice(readSheet('theme.css').indexOf('/* === RAISED SURFACES'));
+    expect(raised.slice(0, raised.indexOf('{'))).toContain('.travel-place');
+    // The status of a way is a dot and a word, a ring where it is not known or not checked.
+    expect(styleOf('.travel-status::before', 'border-radius')).toBe('50%');
+    expect(styleOf('.travel-status-unknown::before', 'box-shadow')).toBe('inset 0 0 0 1.5px currentColor');
+    expect(styleOf('.travel-status-unchecked::before', 'box-shadow')).toBe('inset 0 0 0 1.5px currentColor');
+    expect(styleOf('.travel-status-met', 'color')).toBe('var(--state-ready)');
+    expect(styleOf('.travel-status-locked', 'color')).toBe('var(--state-locked)');
+    // The suggested way's methods and their steps read as text, and the hint of the Dashboard is quiet.
+    expect(styleOf('.travel-or', 'color')).toBe('var(--text-muted)');
+    expect(styleOf('.task-strip-hint', 'font-weight')).toBe('400');
+  });
+
   it('give a ready boss the tile and the name of the boss list as one button, its tier right after it and its sentence under the name', () => {
     const [open, tags] = styleOf('.ready-bosses .boss-head', 'grid-template-columns').split(/ (?![^(]*\))/);
     expect([open, tags]).toEqual(['minmax(0, max-content)', 'minmax(0, 1fr)']);

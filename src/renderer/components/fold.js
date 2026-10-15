@@ -25,6 +25,9 @@ export const FOLDS = Object.freeze([
   'account-list', // every account the app knows, with a box to show or hide each (views/settings.js)
   'license', // the whole text of RuneLite's license (views/settings.js)
   'notFound', // what "From my bank" did not find of a wiki inventory, under each inventory it draws (foundOnly.js)
+  'routeLocked', // the ways to a place that need an unlock, under each place of Getting there (gettingThere.js)
+  'placesLocked', // the places of Getting there the account cannot enter yet (gettingThere.js)
+  'placesElsewhere', // a Konar task's other places, where kills do not count (gettingThere.js)
 ]);
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);

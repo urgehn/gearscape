@@ -14,6 +14,7 @@ import { resolveStaffOrder } from '../../../src/shared/setup/fill.js';
 import { buildClassIndex } from '../../../src/shared/setup/inventory.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
 import { SKILLS } from '../../../src/shared/skills.js';
+import { wikiUrl } from '../../../src/shared/travel/travel.js';
 import * as fx from '../../shared/setup/data.js';
 
 export const NOW = Date.UTC(2026, 9, 12, 18, 0, 0);
@@ -587,6 +588,7 @@ const slayerBase = (overrides = {}) => ({
   streak: 64,
   unlocks: ['aviansies'],
   task: null,
+  travelHint: null,
   missing: [],
   ...overrides,
 });
@@ -675,7 +677,11 @@ function chosenBossSetup(key, category) {
   return view;
 }
 
-const slayerData = (slayer, setup = null, setupFailed = false) => ({ slayer, setup, setupFailed });
+// What the Slayer view's load() resolves to. travel: the TravelView of the task, which load()
+// asks for beside the setup of a task with an activity; undefined leaves both travel fields out,
+// as load() does for a task it asks nothing for.
+const slayerData = (slayer, setup = null, setupFailed = false, travel = undefined, travelFailed = false) =>
+  travel === undefined ? { slayer, setup, setupFailed } : { slayer, setup, setupFailed, travel, travelFailed };
 
 // The Blue dragons task and its setup with HOSTILE wherever text from the account's files or
 // from the wiki reaches the view: the task's name, master and location, an unlock, a monster
@@ -728,6 +734,17 @@ const SLAYER_SAMPLES = {
     setupViewFor('zulrah'),
   ),
   setupFailed: () => slayerData(slayerViewFor('Blue Dragons', { name: 'Blue dragons' }), null, true),
+  // Getting there of the Blue dragons task: its places grouped by monster, one of them behind the
+  // fold of the places that need an unlock; the same task given by Konar to Taverley Dungeon, with
+  // the task's other places behind the fold placesElsewhere; and a travel call that threw.
+  travel: () => slayerData(slayerViewFor('Blue Dragons', { name: 'Blue dragons' }), slayerSetupViewFor('Blue Dragons'), false, travelSample('grouped', { id: 'slayer:blue dragons' })),
+  travelKonar: () => slayerData(
+    slayerViewFor('Blue Dragons', { name: 'Blue dragons', location: 'Taverley Dungeon' }),
+    slayerSetupViewFor('Blue Dragons', { location: 'Taverley Dungeon' }),
+    false,
+    travelSample('konar', { id: 'slayer:blue dragons' }),
+  ),
+  travelFailed: () => slayerData(slayerViewFor('Blue Dragons', { name: 'Blue dragons' }), slayerSetupViewFor('Blue Dragons'), false, null, true),
   hostile: hostileSlayer,
 };
 
@@ -738,6 +755,146 @@ export const SLAYER_KINDS = Object.freeze(Object.keys(SLAYER_SAMPLES));
 export function slayerSample(kind) {
   if (!Object.hasOwn(SLAYER_SAMPLES, kind)) throw new Error(`no Slayer sample "${kind}"; the samples are ${SLAYER_KINDS.join(', ')}`);
   return SLAYER_SAMPLES[kind]();
+}
+
+// === Getting there ===
+// The TravelViews (plan 5.6) are written by hand: no one place of the travel fixtures has ways of
+// every status, and the card draws what a view holds and works nothing out. Every sentence is a
+// reason of the catalogue, so a sample says what the app would say. The places, the wiki's words
+// and the marks are invented ("Test Dungeon", "Test Cave"); Taverley Dungeon is a place name of the
+// wiki, as a Konar area is. gettingThere.test.js also draws a view built from the fixtures.
+
+// When the wiki page of a route was read.
+export const TRAVEL_READ = NOW - 2 * DAY;
+const NO_FACTS = Object.freeze({ amount: null, multicombat: null, cannon: null, safespot: null });
+const wikiWords = (text) => reason('ROUTE_WIKI', { text });
+// The mark of the partial quest of the fairy rings, and the words its "I have this" names it by.
+const FAIRYTALE = 'Fairytale II - Cure a Queen (partial completion)';
+const FAIRYTALE_MARK = 'travel:partial:fairytale-ii-cure-a-queen';
+
+const travelMethod = (fields) => ({ code: null, status: 'met', connector: false, lines: [], missing: [], unlocks: [], ...fields });
+const travelWay = (index, status, text, steps, fields = {}) => ({
+  index, heading: null, status, text: wikiWords(text), condition: null, reasons: [], steps: steps.map((methods) => ({ methods })), ...fields,
+});
+
+// The ways of a place, keyed by its place key (the house's portal is kept per place, D12), in the
+// wiki's order: 0 a portal of the house, which the sync cannot see (not known, with "I have
+// this"); 1 the Test ring or the Test Teleport, then the fairy ring BKR, whose quest the player
+// marked (open, and the suggestion: the first open way, after one that is not known); 2 a scroll
+// of redirection, whose row is not validated (not checked); 3 the Test transport system behind a
+// quest (locked); 4 the Test Ancient Teleport (open, after the suggestion).
+function travelRoute(key, place) {
+  const portal = `travel:poh:portal@${key}`;
+  const portalText = `A portal to ${place} in your player-owned house`;
+  return {
+    source: { page: place, section: 'Transportation', checkedAt: TRAVEL_READ },
+    intro: wikiWords(`The entrance to ${place} is north of Test Town.`),
+    notes: [wikiWords('All of these ways end at the ladder down.')],
+    suggested: travelWay(1, 'met', 'Teleport with the Test ring or cast Test Teleport, then use the fairy ring BKR (fastest method).', [
+      [
+        travelMethod({ id: 'item:test ring', name: 'Test ring', kind: 'item', lines: [reason('KIT_ITEM', { item: 'Test ring', found: true })] }),
+        travelMethod({ id: 'spell:test teleport', name: 'Test Teleport', kind: 'spell', status: 'unmet', lines: [reason('REQ_MISSING', { text: 'Magic 60', have: 45 })], missing: [{ t: 'skill', skill: 'magic', level: 60 }] }),
+      ],
+      [
+        travelMethod({
+          id: 'system:fairy ring', name: 'Fairy ring', kind: 'system', code: 'BKR',
+          lines: [reason('ROUTE_MARKED', { text: FAIRYTALE })],
+          unlocks: [{ id: FAIRYTALE_MARK, text: FAIRYTALE, have: true }],
+        }),
+      ],
+    ]),
+    suggestReason: reason('ROUTE_SUGGESTED', { before: 1 }),
+    others: [
+      travelWay(0, 'unknown', 'A portal in a player-owned house leads to the entrance.', [[
+        travelMethod({
+          id: 'poh:portal', name: 'Portal', kind: 'poh', status: 'unknown',
+          lines: [reason('REQ_UNKNOWN', { text: portalText })],
+          missing: [{ t: 'unlock', id: portal, text: portalText }],
+          unlocks: [{ id: portal, text: portalText, have: null }],
+        }),
+      ]]),
+      travelWay(2, 'notChecked', 'Use a scroll of redirection on a teleport tablet.', [[
+        travelMethod({ id: 'item:scroll of redirection', name: 'Scroll of redirection', kind: 'item', status: 'notChecked' }),
+      ]], { reasons: [reason('ROUTE_NOT_VALIDATED', { method: 'Scroll of redirection' })] }),
+      travelWay(4, 'met', 'Cast Test Ancient Teleport and walk south.', [[
+        travelMethod({ id: 'spell:test ancient teleport', name: 'Test Ancient Teleport', kind: 'spell', lines: [reason('ROUTE_RUNES')] }),
+      ]]),
+    ],
+    locked: [
+      travelWay(3, 'unmet', 'After the completion of Test Quest, ride the Test transport system to the dungeon.', [[
+        travelMethod({ id: 'system:test transport system', name: 'Test transport system', kind: 'system', status: 'unmet', lines: [reason('REQ_MISSING', { text: 'Test Quest' })], missing: [{ t: 'quest', quest: 'Test Quest' }] }),
+      ]], { condition: reason('REQ_MISSING', { text: 'Test Quest' }) }),
+    ],
+    lockedReason: reason('ROUTE_LOCKED', { n: 1 }),
+    empty: null,
+  };
+}
+
+// A place as a PlaceView holds it; route: its RouteView, or null while travel-pages has not arrived.
+const travelPlace = (key, page, fields = {}) => ({
+  key, page, label: page, wikiUrl: page === null ? null : wikiUrl(page), facts: { ...NO_FACTS }, access: [], notes: [], route: travelRoute(key, page), ...fields,
+});
+const emptyRouteOf = (code, params) => ({ source: null, intro: null, notes: [], suggested: null, suggestReason: null, others: [], locked: [], lockedReason: null, empty: reason(code, params) });
+
+// The places of the Blue dragons task: Taverley Dungeon for the whole task, with the facts of its
+// row and an access note GearScape does not read; Test Cave for the baby blue dragons, without a
+// page GearScape reads; Test Tower, whose quest the account has not done.
+const taverley = () => travelPlace('taverley-dungeon', 'Taverley Dungeon', {
+  facts: { amount: '12', multicombat: true, cannon: false, safespot: true },
+  notes: [reason('PLACE_NOTE', { text: 'Requires level 70 Agility for a shortcut or a dusty key.' })],
+});
+const testCave = () => travelPlace('test-cave', 'Test Cave', { facts: { ...NO_FACTS, amount: '4 Baby blue dragons' }, route: emptyRouteOf('ROUTE_NO_PAGE', { place: 'Test Cave' }) });
+const testTower = () => travelPlace('test-tower', 'Test Tower', { access: [reason('REQ_MISSING', { text: 'The Fremennik Exiles' })] });
+
+const TRAVEL_SAMPLES = {
+  // A boss with one place, whose ways reach every status.
+  boss: () => ({ groups: [{ monster: null, label: null, places: [travelPlace('test-dungeon', 'Test Dungeon')] }] }),
+  // A task whose places are grouped by monster, with a place that needs an unlock.
+  grouped: () => ({
+    groups: [
+      { monster: null, label: null, places: [taverley()] },
+      { monster: 'Baby blue dragon', label: 'Baby blue dragon', places: [testCave()] },
+    ],
+    lockedPlaces: [testTower()],
+    lockedReason: reason('PLACE_LOCKED', { n: 1 }),
+  }),
+  // Konar gave the task to Taverley Dungeon: the place alone, the task's other places behind a fold.
+  konar: () => ({
+    notes: [reason('PLACE_ASSIGNED', { area: 'Taverley Dungeon', master: 'Konar quo Maten' })],
+    groups: [{ monster: null, label: null, places: [taverley()] }],
+    elsewhere: { places: [testCave(), travelPlace('test-dungeon', 'Test Dungeon')], reason: reason('PLACE_ELSEWHERE', { n: 2, area: 'Taverley Dungeon' }) },
+  }),
+  // The travel pages have not arrived: the place has no route yet, and the view names the dataset.
+  missing: () => ({ groups: [{ monster: null, label: null, places: [{ ...taverley(), route: null }] }], missing: ['travel-pages'] }),
+  // A monster picked for the task that the wiki lists no place of its own for.
+  picked: () => ({
+    monster: 'Baby blue dragon',
+    notes: [reason('PLACE_TASK_WIDE', { monster: 'Baby blue dragon' })],
+    groups: [{ monster: null, label: null, places: [taverley()] }],
+  }),
+  // The pages GearScape reads name no place.
+  none: () => ({ notes: [reason('PLACE_NONE', { subject: 'Blue Dragons' })] }),
+};
+export const TRAVEL_KINDS = Object.freeze(Object.keys(TRAVEL_SAMPLES));
+
+// → TravelView: what the main process answers on travel.get for the sample account, one of
+// TRAVEL_KINDS. id: the activity it was asked for ('boss:vorkath', 'slayer:blue dragons'); name: the
+// subject's name. A new object on every call.
+export function travelSample(kind, { id = 'boss:vorkath', name = null, accountId = ACCOUNT_ID } = {}) {
+  if (!Object.hasOwn(TRAVEL_SAMPLES, kind)) throw new Error(`no travel sample "${kind}"; the samples are ${TRAVEL_KINDS.join(', ')}`);
+  const { monster = null, ...fields } = TRAVEL_SAMPLES[kind]();
+  const kindOf = id.startsWith('boss:') ? 'boss' : 'task';
+  return {
+    accountId,
+    subject: { kind: kindOf, id, name: name ?? (kindOf === 'boss' ? 'Vorkath' : 'Blue Dragons'), monster },
+    notes: [],
+    groups: [],
+    elsewhere: null,
+    lockedPlaces: [],
+    lockedReason: null,
+    missing: [],
+    ...fields,
+  };
 }
 
 // === The Dashboard ===

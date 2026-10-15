@@ -8,6 +8,7 @@ import { FOLDS, setFold } from '../../../src/renderer/components/fold.js';
 import { focusSelector, pageTitle } from '../../../src/renderer/frame.js';
 import { toString } from '../../../src/renderer/html.js';
 import { VIEWS } from '../../../src/renderer/views/index.js';
+import { reason } from '../../../src/shared/setup/reasons.js';
 import {
   DAY,
   FRESH_INSTALL,
@@ -32,6 +33,7 @@ import {
   syncState,
   syncWithHiscores,
   testAccount,
+  travelSample,
 } from './samples.js';
 
 // The handlers renderer/index.js provides for every view. 'open-slayer' and 'dismiss-banner'
@@ -60,7 +62,7 @@ const GLOBAL_ACTIONS = [
 ];
 const EVENTS = ['account-changed', 'sync-status', 'data-status'];
 // The actions of a switch or a fold that show the view again around the control that was used.
-const REDRAWING = ['fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'slayer-choose', 'slayer-monster', 'boss-sort', 'boss-state', 'bank-sort'];
+const REDRAWING = ['fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'slayer-choose', 'slayer-monster', 'boss-sort', 'boss-state', 'bank-sort', 'travel-place', 'travel-have'];
 
 // The bank setup of Vorkath with a second wiki inventory, so that the tabs of the panel are on
 // screen. No setup of the fixtures has two.
@@ -85,6 +87,8 @@ const SAMPLES = {
     dashboardData({ slayer: null, slayerFailed: true, list: null, listFailed: true }),
     // Slayer data older than a day, which says its age (a younger one leaves it to the Sources panel).
     dashboardData({ slayer: { ...slayerSample('blueDragons').slayer, at: NOW - 2 * DAY } }),
+    // The suggested way to the task's first place (Getting there).
+    dashboardData({ slayer: { ...slayerSample('blueDragons').slayer, travelHint: reason('ROUTE_HINT', { methods: ['Fairy ring AKQ'], place: 'Taverley Dungeon' }) } }),
   ],
   account: [
     FRESH_INSTALL().account,
@@ -124,6 +128,9 @@ const SAMPLES = {
     ...SETUP_KINDS.filter((kind) => kind !== 'hostile').map((kind) => ({ list: bossList(), setup: setupView(kind) })),
     { list: bossList(), setup: withTwoInventories() },
     { list: bossList(), setup: setupViewFor('zulrah') },
+    // Getting there of Vorkath: one place whose ways reach every status; and a travel call that threw.
+    { list: bossList(), setup: setupView('bank'), setupFailed: false, travel: travelSample('boss'), travelFailed: false },
+    { list: bossList(), setup: setupView('bank'), setupFailed: false, travel: null, travelFailed: true },
   ],
   // Every state of the task, the tiers, a boss chosen for the task (with two inventories), a
   // monster picked, a setup that failed. Not `hostile`, for the reason given above.
@@ -170,8 +177,10 @@ const STATES = [
   // inventory chosen; a picked page that is no monster of the task.
   { monster: 'Desert Lizard', expanded: { weapon: true }, inventoryTab: 1 },
   { monster: 'Blue dragon' },
+  // Getting there: the other ways of the places of the samples open, on the page of Vorkath too.
+  { open: 'vorkath', travelOpen: { 'test-dungeon': true, 'taverley-dungeon': true, 'test-cave': true } },
   // Every fold open, as the state every view shares holds it (components/fold.js).
-  { shared: { folds: { why: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true } } },
+  { shared: { folds: { why: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true } } },
 ];
 
 function deepFreeze(value) {

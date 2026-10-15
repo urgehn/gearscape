@@ -1501,6 +1501,18 @@ Above the slots, in this order: blockers (`BANK_UNKNOWN`, `MISSING_REQUIRED`); t
 
 As §11.8. The setting is in Settings under "Slayer". The banner stays until dismissed or until the Slayer view is opened.
 
+### 16.9 Getting there
+
+Where a boss or a Slayer task is and the ways there for the account on screen (plan `docs/superpowers/plans/2026-10-15-gearscape-getting-there.md`, D19; the sentences are those of §9.9; the look is look and motion §11).
+
+- **Where.** One card "Getting there" on the page of a boss, below the card of its kill count and lists and above the setup, and in the Slayer view below the task card and above the setup. The Bosses view asks `travel.get('boss:<key>')` beside `setup.get` for the open boss; the Slayer view asks `travel.get(task.activityId, { monster })` beside the setup for a task with an activity (a boss task: the boss, D23; a task GearScape has no data for, `slayer:unknown`, is never asked), with the monster picked in the row "Killing". Each call has its own try: one that throws leaves the other, and the card then holds one notice. An answer for another account, another boss or another task is not drawn.
+- **A place** is one row: its name (opens its wiki page), the facts of its row of the task table, its access lines and the notes GearScape does not read (`PLACE_NOTE`), then its route. A route GearScape has none of says why (`ROUTE_NO_SECTION`, `ROUTE_PAGE_NOT_HELD`, `ROUTE_NO_PAGE`); while the travel pages have not arrived a place has no route and the card's notice names the dataset.
+- **The suggestion** (`ROUTE_SUGGESTED`): the first way in the wiki's order the account can use, named by the methods of each step it can use, with their lines, the reason, and the way's own words (`ROUTE_WIKI`). Without one, `ROUTE_NONE_OPEN`.
+- **Other ways (N)** opens, per place, the section's opening words and closing notes, every other way that is open, not known or not checked in the wiki's order with its status word and why it is not checked, and the source of the route. "I have this" stands beside an unlock that is not marked and "Undo" beside one that is, wherever a method is drawn: they call `account.setUnlock(id, true | null, accountId)` with an id of an unlock of the view on screen and the view's account, then show the view again. Nothing stores `false`.
+- **Folds.** The ways that need an unlock (`ROUTE_LOCKED`, fold `routeLocked`, one choice for every place), the places the account cannot enter (`PLACE_LOCKED`, fold `placesLocked`, without their routes) and a Konar task's other places (`PLACE_ELSEWHERE`, fold `placesElsewhere`). A grouped task stands under the monsters' names, "The whole task" first.
+- **The Dashboard**: the task's line shows `SlayerView.travelHint` (`ROUTE_HINT`) quietly after its facts; nothing without one.
+- No time, distance or rank of GearScape's own is shown anywhere in the card.
+
 ## 17. Changes required in stage 1 code
 
 ### 17.1 `slayer` section
