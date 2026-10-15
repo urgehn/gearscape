@@ -207,9 +207,45 @@ const CATALOGUE = [
   'REQ_MARKED ACCOUNT info',
   'REQ_BOOSTABLE WIKI info',
   'REQ_TO_START WIKI info',
-  // Two of the panels' codes the goals of task 7 already carry.
-  'DIARY_LEVELS_NOTE WIKI info',
+  // The panels and the views of Quests & Diaries, task 8 (DIARY_LEVELS_NOTE and QUEST_LENGTH
+  // came with task 7, whose goals carry them).
+  'QUEST_STATES_UNKNOWN ACCOUNT warn',
+  'QUEST_STATE_MANUAL ACCOUNT info',
+  'QUEST_FINISHED ACCOUNT info',
+  'QUEST_POINTS_HELD ACCOUNT info',
+  'QUEST_PARTS ACCOUNT info',
+  'QUEST_ITEM ACCOUNT info',
+  'QUEST_ITEM_TEXT WIKI info',
+  'QUEST_ENEMY WIKI info',
+  'QUEST_START WIKI info',
   'QUEST_LENGTH WIKI info',
+  'QUEST_GUIDE WIKI info',
+  'QUEST_NOT_IN_GUIDE WIKI info',
+  'QUEST_IRONMAN WIKI info',
+  'DIARY_UNKNOWN ACCOUNT warn',
+  'DIARY_TIERS_ONLY RULE info',
+  'DIARY_LEVELS_NOTE WIKI info',
+  'DIARY_CLOSEST ESTIMATE info',
+  'DIARY_GAP ACCOUNT info',
+  'DIARY_PREVIOUS ACCOUNT info',
+  'DIARY_REWARD WIKI info',
+  'DIARY_REWARD_MILESTONE RULE info',
+  'DIARY_REWARD_TRAVEL RULE info',
+  'CA_UNKNOWN ACCOUNT warn',
+  'CA_TASK WIKI info',
+  'CA_TASK_DONE ACCOUNT info',
+  'CA_TASKS_OFF RULE warn',
+  'CA_POINTS ACCOUNT info',
+  'CA_NEXT ACCOUNT info',
+  'CA_ALL ACCOUNT info',
+  'CA_THRESHOLD_UNKNOWN RULE info',
+  'CA_POINTS_RULE WIKI info',
+  'CA_GROUP_LEFT ACCOUNT info',
+  'CA_GROUP_UNKNOWN ACCOUNT info',
+  'CA_COMPLETION WIKI info',
+  'CA_ORDER RULE info',
+  'CA_NO_SETUP RULE info',
+  'MILESTONE_HAVE ACCOUNT info',
 ].map((line) => line.split(' '));
 
 // The codes of the progress sentences (the plan's 5.8).
@@ -1401,6 +1437,61 @@ const SENTENCES = [
   ['REQ_TO_START', {}, 'The wiki says this is needed to start the quest.'],
   ['DIARY_LEVELS_NOTE', {}, "No task of this tier names this level: the wiki lists it for one of the tier's quests or other requirements."],
   ['QUEST_LENGTH', { difficulty: 'Master', length: 'Very Long' }, 'Difficulty Master, length Very Long, as the wiki gives them.'],
+  // The panels and views of task 8.
+  ['QUEST_STATES_UNKNOWN', {}, "The sync gives no quest states for this account. They come from the Account Data Exporter plugin in RuneLite; until then you can set a quest's state by hand in Quests & Diaries."],
+  ['QUEST_STATE_MANUAL', {}, 'You set this state by hand: the sync gives none for this quest.'],
+  ['QUEST_FINISHED', { n: 128, total: 140, exact: true }, 'You have finished 128 of 140 quests.'],
+  ['QUEST_FINISHED', { n: 12, total: 140, exact: false }, 'You have finished at least 12 of 140 quests: the sync gives no state for the others.'],
+  ['QUEST_POINTS_HELD', { points: 1250, exact: true }, 'You have 1,250 quest points.'],
+  ['QUEST_POINTS_HELD', { points: 1, exact: true }, 'You have 1 quest point.'],
+  ['QUEST_POINTS_HELD', { points: 31, exact: false }, 'You have at least 31 quest points: the sync gives no state for some quests.'],
+  ['QUEST_PARTS', { n: 10 }, 'Its state is that of its 10 parts, which the sync names one by one.'],
+  ['QUEST_ITEM', { text: 'Oak plank', status: 'found', have: 1200 }, 'Oak plank: 1,200 found in your synced bank.'],
+  ['QUEST_ITEM', { text: 'Oak plank', status: 'partial', have: 3, need: 8 }, 'Oak plank: 3 of 8 found in your synced bank.'],
+  ['QUEST_ITEM', { text: 'Hammer', status: 'notFound', need: 1 }, 'Hammer: not found in your synced bank.'],
+  ['QUEST_ITEM', { text: 'Hammer', status: 'unknown' }, 'Hammer: whether it is in your synced bank is not known.'],
+  ['QUEST_ITEM_TEXT', { text: 'A pickaxe' }, 'A pickaxe'],
+  ['QUEST_ENEMY', { text: 'Test Wyrm (level 392)' }, 'Test Wyrm (level 392)'],
+  ['QUEST_START', { text: 'Talk to the Test Captain outside the Test Guild' }, 'Start: Talk to the Test Captain outside the Test Guild.'],
+  ['QUEST_GUIDE', { at: 228, total: 238 }, "Number 228 of 238 in the wiki's Optimal quest guide."],
+  ['QUEST_NOT_IN_GUIDE', {}, "The wiki's Optimal quest guide does not list this quest."],
+  ['QUEST_IRONMAN', { text: 'The test ore must be mined by hand.' }, 'For ironmen the wiki notes: The test ore must be mined by hand.'],
+  ['DIARY_UNKNOWN', {}, 'Which diary tiers are done is not known: they come from the Account Data Exporter plugin in RuneLite. Until then you can mark a tier you have done.'],
+  ['DIARY_TIERS_ONLY', {}, 'The Account Data Exporter sends which tiers are done, not which tasks, so GearScape shows what each tier needs and not the tasks you have done.'],
+  ['DIARY_CLOSEST', {}, "Closest for your account by GearScape's estimate, as in Next steps: the tiers not done that are most nearly met and take least time. A requirement only you can confirm does not keep a tier out; it is shown as not known."],
+  ['DIARY_GAP', { quests: 2, levels: 8, skills: 2, other: 0, unknown: 3, xp: 123456 }, 'Still missing: 2 quests, 8 levels across 2 skills, 123,456 experience in all. 3 requirements are not known.'],
+  ['DIARY_GAP', { quests: 1, levels: 1, skills: 1, other: 1, unknown: 1 }, 'Still missing: 1 quest, 1 other requirement, 1 level in 1 skill. 1 requirement is not known.'],
+  ['DIARY_GAP', { quests: 0, levels: 0, skills: 0, other: 0, unknown: 1 }, 'Nothing known is missing. 1 requirement is not known.'],
+  ['DIARY_GAP', { quests: 0, levels: 0, skills: 0, other: 0, unknown: 0 }, 'Nothing is missing.'],
+  ['DIARY_PREVIOUS', { tiers: ['Easy', 'Medium'] }, 'Earlier tiers of this area not done yet: Easy, Medium.'],
+  ['DIARY_REWARD', { text: 'Test banner 1:' }, 'Test banner 1:'],
+  ['DIARY_REWARD_MILESTONE', { milestone: 'Bonecrusher' }, 'This unlocks Bonecrusher, one of the milestones Next steps follows.'],
+  ['DIARY_REWARD_TRAVEL', { item: "Explorer's ring 2" }, "Explorer's ring 2 is one of the ways to travel that Getting there can suggest."],
+  ['CA_UNKNOWN', {}, 'Combat Achievements are not known: they come from the Account Data Exporter plugin in RuneLite. Until then you can mark the highest tier you have reached.'],
+  ['CA_TASK', { name: 'Test Champion', tier: 'Hard', task: 'Kill the Test Wyrm without taking damage.' }, 'Test Champion (Hard): Kill the Test Wyrm without taking damage.'],
+  ['CA_TASK', { name: 'Test Champion', tier: 'Hard' }, 'Test Champion (Hard)'],
+  ['CA_TASK_DONE', { done: true }, 'Done.'],
+  ['CA_TASK_DONE', { done: false }, 'Not done yet.'],
+  ['CA_TASK_DONE', {}, 'Whether you have done it is not known.'],
+  ['CA_TASKS_OFF', {}, "The Account Data Exporter sends which Combat Achievement tasks are done only while its option “Combat achievement task list” is on. Turn it on in the plugin's settings in RuneLite, and GearScape shows which tasks are left."],
+  ['CA_POINTS', { points: 259 }, 'You have 259 Combat Achievement points.'],
+  ['CA_POINTS', { points: 1 }, 'You have 1 Combat Achievement point.'],
+  ['CA_NEXT', { need: 177, tier: 'Hard' }, '177 more for the Hard tier.'],
+  ['CA_ALL', {}, 'Every tier is reached.'],
+  ['CA_THRESHOLD_UNKNOWN', { tier: 'Grandmaster' }, 'GearScape could not read from the wiki how many points the Grandmaster tier needs.'],
+  ['CA_POINTS_RULE', { easy: 1, medium: 2, hard: 3, elite: 4, master: 5, grandmaster: 6 }, 'The wiki gives each task points by its tier: Easy 1, Medium 2, Hard 3, Elite 4, Master 5, Grandmaster 6.'],
+  ['CA_GROUP_LEFT', { n: 4, points: 14 }, '4 tasks left here, worth 14 points.'],
+  ['CA_GROUP_LEFT', { n: 1, points: 1 }, '1 task left here, worth 1 point.'],
+  ['CA_GROUP_UNKNOWN', { n: 7 }, '7 tasks here; which of them are done is not known.'],
+  ['CA_GROUP_UNKNOWN', { n: 1 }, '1 task here; whether it is done is not known.'],
+  ['CA_COMPLETION', { pct: 42.25 }, 'The wiki says 42.3% of the players it counts have done this task.'],
+  ['CA_ORDER', { order: 'completion' }, "Most commonly completed first, by the wiki's figures."],
+  ['CA_ORDER', { order: 'tier' }, "Easiest tier first, then in the wiki's order: GearScape has no figure of how often players complete these tasks."],
+  ['CA_NO_SETUP', { monster: 'Test Wyrm' }, 'GearScape has no setup for Test Wyrm.'],
+  ['MILESTONE_HAVE', { how: 'found' }, 'Found in your synced bank.'],
+  ['MILESTONE_HAVE', { how: 'quest' }, 'Your account has done what gives it.'],
+  ['MILESTONE_HAVE', { how: 'slayer' }, 'The Slayer reward shop shows it bought.'],
+  ['MILESTONE_HAVE', { how: 'marked' }, 'You marked this as done.'],
 ];
 
 const sentenceOf = (code, params) => reasonSentence(reason(code, params), { now: NOW });
@@ -1413,12 +1504,13 @@ describe('reasons: the catalogue', () => {
     // 123 of the amendment and Getting there, 34 of the Wilderness plan's 5.4, 5 of the review of
     // the built work (RISK_REVENANT_DEATH, finding 4; RISK_BUY_UNLOCKED, RISK_REQUIRED_BUY, finding 3;
     // RISK_ALWAYS_LOST, finding 7; SKIP_RISK_LOWERS, finding 11), 2 of the stage 3b part 1 plan's 5.1
-    // (SKIP_RISK_AMMO, RISK_AMMO_NO_PRICE), and 19 of its 5.8 (task 7: the 17 codes from GOAL_MET
-    // to REQ_TO_START, and DIARY_LEVELS_NOTE and QUEST_LENGTH, which its goals carry).
-    expect(codes).toHaveLength(183);
-    expect(new Set(codes).size).toBe(183);
+    // (SKIP_RISK_AMMO, RISK_AMMO_NO_PRICE), and 54 of its 5.8 (task 7: the 17 codes from GOAL_MET
+    // to REQ_TO_START, and DIARY_LEVELS_NOTE and QUEST_LENGTH, which its goals carry; task 8: the
+    // other 35, from QUEST_STATES_UNKNOWN to MILESTONE_HAVE).
+    expect(codes).toHaveLength(218);
+    expect(new Set(codes).size).toBe(218);
     expect(WILDERNESS_CODES).toHaveLength(41);
-    expect(PROGRESS_CODES).toHaveLength(19);
+    expect(PROGRESS_CODES).toHaveLength(54);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 
@@ -1480,6 +1572,12 @@ describe('reasons: the catalogue', () => {
       GOAL_SOFT: ['more'],
       GOAL_SLAYER: ['amount'],
       GOAL_SKILL: ['more', 'confirm'],
+      // Task 8: a count where something was found; the experience where every skill's is known;
+      // the task's words where the bucket has them; a done state where the task list gives one.
+      QUEST_ITEM: ['have', 'need'],
+      DIARY_GAP: ['xp'],
+      CA_TASK: ['task'],
+      CA_TASK_DONE: ['done'],
     };
 
     for (const [code, entry] of Object.entries(REASON_CODES)) {
@@ -2206,15 +2304,15 @@ describe('reasons: progress', () => {
   it('reasons: the codes of goals and requirements read as 5.8 writes them, with their provenance', () => {
     // What the sync says is ACCOUNT, what the wiki says WIKI, GearScape's rules RULE, its order and
     // weights ESTIMATE (D24).
-    const provenance = Object.fromEntries(PROGRESS_CODES.map((code) => [code, REASON_CODES[code].provenance]));
+    const provenance = Object.fromEntries(PROGRESS_CODES.slice(0, 17).map((code) => [code, REASON_CODES[code].provenance]));
     expect(provenance).toEqual({
       GOAL_MET: 'ACCOUNT', GOAL_MISSING: 'ACCOUNT', GOAL_UNKNOWN: 'ACCOUNT', GOAL_LEADS_TO: 'RULE', GOAL_REWARDS: 'WIKI', GOAL_ORDER: 'ESTIMATE',
       GOAL_STATE_UNKNOWN: 'ACCOUNT', GOAL_WHY: 'ESTIMATE', GOAL_SOFT: 'RULE', GOAL_SLAYER: 'ACCOUNT', GOAL_SKILL: 'ACCOUNT', GOAL_XP: 'ACCOUNT',
       GOAL_CA_POINTS: 'ACCOUNT', GOAL_NONE: 'ACCOUNT', REQ_MARKED: 'ACCOUNT', REQ_BOOSTABLE: 'WIKI', REQ_TO_START: 'WIKI',
-      DIARY_LEVELS_NOTE: 'WIKI', QUEST_LENGTH: 'WIKI',
     });
-    // Only a missing hard requirement blocks.
-    expect(PROGRESS_CODES.filter((code) => REASON_CODES[code].severity !== 'info')).toEqual(['GOAL_MISSING']);
+    // Only a missing hard requirement blocks; what the sync cannot give is a warning (task 8).
+    expect(PROGRESS_CODES.filter((code) => REASON_CODES[code].severity !== 'info'))
+      .toEqual(['GOAL_MISSING', 'QUEST_STATES_UNKNOWN', 'DIARY_UNKNOWN', 'CA_UNKNOWN', 'CA_TASKS_OFF']);
 
     // GOAL_WHY: each part, in its order, joined by commas and "and".
     const why = (terms, params = {}) => sentenceOf('GOAL_WHY', { form: 'terms', terms, ...params });
@@ -2267,6 +2365,55 @@ describe('reasons: progress', () => {
     expect(() => reason('GOAL_SKILL', { ...skill, more: 0 })).toThrow(RangeError);
     // An optional count that is not there is no hole.
     expect(sentenceOf('GOAL_MISSING', { items: ['Agility 70'], more: null })).toBe('Missing: Agility 70.');
+  });
+
+  it('reasons: the codes of panels and views read as 5.8 writes them, with their provenance', () => {
+    // What the sync says is ACCOUNT (the counts held, the gaps, the earlier tiers not done), what
+    // the wiki says WIKI (its words of a quest, a reward, a task, its figures), GearScape's rules
+    // RULE (why a reward matters, the order of the tasks), its estimate ESTIMATE (the closest).
+    const provenance = Object.fromEntries(PROGRESS_CODES.slice(17).map((code) => [code, REASON_CODES[code].provenance]));
+    expect(provenance).toEqual({
+      QUEST_STATES_UNKNOWN: 'ACCOUNT', QUEST_STATE_MANUAL: 'ACCOUNT', QUEST_FINISHED: 'ACCOUNT', QUEST_POINTS_HELD: 'ACCOUNT', QUEST_PARTS: 'ACCOUNT',
+      QUEST_ITEM: 'ACCOUNT', QUEST_ITEM_TEXT: 'WIKI', QUEST_ENEMY: 'WIKI', QUEST_START: 'WIKI', QUEST_LENGTH: 'WIKI', QUEST_GUIDE: 'WIKI',
+      QUEST_NOT_IN_GUIDE: 'WIKI', QUEST_IRONMAN: 'WIKI', DIARY_UNKNOWN: 'ACCOUNT', DIARY_TIERS_ONLY: 'RULE', DIARY_LEVELS_NOTE: 'WIKI',
+      DIARY_CLOSEST: 'ESTIMATE', DIARY_GAP: 'ACCOUNT', DIARY_PREVIOUS: 'ACCOUNT', DIARY_REWARD: 'WIKI', DIARY_REWARD_MILESTONE: 'RULE',
+      DIARY_REWARD_TRAVEL: 'RULE', CA_UNKNOWN: 'ACCOUNT', CA_TASK: 'WIKI', CA_TASK_DONE: 'ACCOUNT', CA_TASKS_OFF: 'RULE', CA_POINTS: 'ACCOUNT',
+      CA_NEXT: 'ACCOUNT', CA_ALL: 'ACCOUNT', CA_THRESHOLD_UNKNOWN: 'RULE', CA_POINTS_RULE: 'WIKI', CA_GROUP_LEFT: 'ACCOUNT',
+      CA_GROUP_UNKNOWN: 'ACCOUNT', CA_COMPLETION: 'WIKI', CA_ORDER: 'RULE', CA_NO_SETUP: 'RULE', MILESTONE_HAVE: 'ACCOUNT',
+    });
+
+    // "at least" for a lower bound, never a bare number (D9).
+    expect(sentenceOf('QUEST_FINISHED', { n: 12, total: 140, exact: false })).toMatch(/^You have finished at least 12 of 140 quests/);
+    expect(sentenceOf('QUEST_POINTS_HELD', { points: 12, exact: false })).toMatch(/^You have at least 12 quest points/);
+    expect(() => reason('QUEST_FINISHED', { n: 12, total: 140 })).toThrow(TypeError);
+    expect(() => reason('QUEST_FINISHED', { n: 12, total: 140, exact: 'no' })).toThrow(RangeError);
+
+    // QUEST_ITEM: a count only where something was found; partial needs more than was found.
+    for (const params of [
+      { text: 'Oak plank', status: 'found', have: 0 },
+      { text: 'Oak plank', status: 'partial', have: 8, need: 8 },
+      { text: 'Oak plank', status: 'notFound', have: 0 },
+      { text: 'Oak plank', status: 'unknown', have: 2 },
+      { text: 'Oak plank', status: 'text' },
+    ]) expect(() => reason('QUEST_ITEM', params), JSON.stringify(params)).toThrow(RangeError);
+    expect(() => reason('QUEST_ITEM', { text: 'Oak plank', status: 'found' })).toThrow('placeholder {have} has no value');
+
+    // DIARY_GAP: the levels short summed, across the skills they are in; a part of 0 left out.
+    const gap = (params) => sentenceOf('DIARY_GAP', { quests: 0, levels: 0, skills: 0, other: 0, unknown: 0, ...params });
+    expect(gap({ levels: 8, skills: 2 })).toBe('Still missing: 8 levels across 2 skills.');
+    expect(gap({ levels: 5, skills: 1 })).toBe('Still missing: 5 levels in 1 skill.');
+    expect(gap({ quests: 3 })).toBe('Still missing: 3 quests.');
+    expect(gap({ other: 2, unknown: 4 })).toBe('Still missing: 2 other requirements. 4 requirements are not known.');
+    for (const params of [{ levels: 3, skills: 0 }, { levels: 0, skills: 1 }, { levels: 2, skills: 3 }, { levels: 0, skills: 0, xp: 100 }, { quests: -1 }, { unknown: 1.5 }]) {
+      expect(() => reason('DIARY_GAP', { quests: 0, levels: 0, skills: 0, other: 0, unknown: 0, ...params }), JSON.stringify(params)).toThrow(RangeError);
+    }
+
+    // CA_TASK_DONE: yes, no, or not known; nothing for another value.
+    expect(() => reason('CA_TASK_DONE', { done: 'yes' })).toThrow(RangeError);
+    expect(() => reason('CA_GROUP_LEFT', { n: 0, points: 0 })).toThrow(RangeError);
+    expect(() => reason('CA_ORDER', { order: 'name' })).toThrow(RangeError);
+    expect(() => reason('MILESTONE_HAVE', { how: 'bought' })).toThrow(RangeError);
+    expect(() => reason('CA_COMPLETION', { pct: '42%' })).toThrow('must be a number');
   });
 
   it('reasons: REQ_BOOSTABLE says either way, and nothing for a value that is no yes or no', () => {

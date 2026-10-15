@@ -61,14 +61,16 @@ const lengthHours = (length) => LENGTH_HOURS[typeof length === 'string' ? length
 
 // --- The order of names: sortName of src/renderer/views/bossSearch.js, which src/shared may not
 // import. Lower case, without accents, apostrophes dropped, other punctuation a space, without a
-// leading "The".
-function sortName(name) {
+// leading "The". The views of quests and Combat Achievements order names by it too.
+export function sortName(name) {
   if (typeof name !== 'string') return '';
   const text = name.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/['‘’`´]/g, '')
     .replace(/[^\p{L}\p{N}\s]+/gu, ' ').replace(/\s+/g, ' ').trim();
   return text.startsWith('the ') ? text.slice(4) : text;
 }
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+// The order of two names by sortName().
+export const byName = (a, b) => collator.compare(sortName(a), sortName(b));
 
 // --- Readiness, value, effort ----------------------------------------------------------------------
 

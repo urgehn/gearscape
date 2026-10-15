@@ -352,6 +352,58 @@ const goalWhy = refusing(
   },
 );
 
+// QUEST_ITEM (the stage 3b part 1 plan, 5.8): one item a quest needs, by what was found of it.
+// found and partial say how many were found (at least one); partial also how many are needed,
+// which is more; notFound and unknown give no count, since nothing was found.
+const ITEM_STATUSES = {
+  found: '{text}: {have} found in your synced bank.',
+  partial: '{text}: {have} of {need} found in your synced bank.',
+  notFound: '{text}: not found in your synced bank.',
+  unknown: '{text}: whether it is in your synced bank is not known.',
+};
+const questItem = refusing(
+  (params) => {
+    if (!Object.hasOwn(ITEM_STATUSES, params.status)) return 'status';
+    const counts = params.status === 'found' || params.status === 'partial';
+    if (has(params.have) && (!counts || !(params.have > 0))) return 'have';
+    if (params.status === 'partial' && has(params.have) && has(params.need) && params.need <= params.have) return 'need';
+    return null;
+  },
+  (params) => ITEM_STATUSES[params.status],
+);
+
+// DIARY_GAP (D15, 5.8): what a diary tier still misses, each count a whole number of at least 0.
+// levels: the levels short summed over the skills short, skills: how many skills they are in;
+// other: unmet requirements that are neither a quest nor a level (a combat level, quest points, a
+// kill, an item); xp: the experience still needed, only where every short skill's is known.
+const GAP_COUNTS = ['quests', 'levels', 'skills', 'other', 'unknown'];
+const diaryGap = refusing(
+  (params) => {
+    const bad = GAP_COUNTS.find((name) => has(params[name]) && !(Number.isInteger(params[name]) && params[name] >= 0));
+    if (bad !== undefined) return bad;
+    if (has(params.levels) && has(params.skills) && ((params.levels > 0) !== (params.skills > 0) || params.skills > params.levels)) return 'skills';
+    if (has(params.xp) && !(params.levels > 0 && params.xp > 0)) return 'xp';
+    return null;
+  },
+  (params) => {
+    const parts = [];
+    if (params.quests > 0) parts.push(params.quests === 1 ? '1 quest' : '{quests} quests');
+    if (params.other > 0) parts.push(params.other === 1 ? '1 other requirement' : '{other} other requirements');
+    if (params.levels > 0) {
+      parts.push(`${params.levels === 1 ? '1 level' : '{levels} levels'}${params.skills === 1 ? ' in 1 skill' : ' across {skills} skills'}${has(params.xp) ? ', {xp} experience in all' : ''}`);
+    }
+    const unknown = params.unknown > 0 ? (params.unknown === 1 ? ' 1 requirement is not known.' : ' {unknown} requirements are not known.') : '';
+    if (parts.length === 0) return `${params.unknown > 0 ? 'Nothing known is missing.' : 'Nothing is missing.'}${unknown}`;
+    return `Still missing: ${parts.join(', ')}.${unknown}`;
+  },
+);
+
+// CA_TASK_DONE: true, false, or not given where the exporter's task list does not say.
+const caTaskDone = refusing(
+  (params) => (!has(params.done) || typeof params.done === 'boolean' ? null : 'done'),
+  (params) => (params.done === true ? 'Done.' : params.done === false ? 'Not done yet.' : 'Whether you have done it is not known.'),
+);
+
 // code: [provenance, severity, required parameters, optional parameters, sentence].
 // The sentences are those of the amendment, word for word. A sentence is text with {placeholders},
 // or a function of the parameters that returns such text, or null when no value of its selector
@@ -854,10 +906,79 @@ const CATALOGUE = {
     [false, 'The wiki says {skill} cannot be boosted for this.'],
   ])],
   REQ_TO_START: ['WIKI', 'info', '', '', 'The wiki says this is needed to start the quest.'],
-  // Two codes of the plan's task 8 that the goals of task 7 already carry: the note beside a level
-  // of a diary tier that no task of it names (D15), and a quest's length on its row (5.6).
-  DIARY_LEVELS_NOTE: ['WIKI', 'info', '', '', "No task of this tier names this level: the wiki lists it for one of the tier's quests or other requirements."],
+  // The panels of "What do I need" and the three views of Quests & Diaries (the plan's task 8;
+  // DIARY_LEVELS_NOTE and QUEST_LENGTH came with task 7, whose goals carry them).
+  QUEST_STATES_UNKNOWN: ['ACCOUNT', 'warn', '', '',
+    "The sync gives no quest states for this account. They come from the Account Data Exporter plugin in RuneLite; until then you can set a quest's state by hand in Quests & Diaries."],
+  QUEST_STATE_MANUAL: ['ACCOUNT', 'info', '', '', 'You set this state by hand: the sync gives none for this quest.'],
+  // exact false: n is a lower bound, the quests of no state left out (D9).
+  QUEST_FINISHED: ['ACCOUNT', 'info', 'n total exact', '', by('exact', [
+    [true, 'You have finished {n} of {total} quests.'],
+    [false, 'You have finished at least {n} of {total} quests: the sync gives no state for the others.'],
+  ])],
+  QUEST_POINTS_HELD: ['ACCOUNT', 'info', 'points exact', '', by('exact', [
+    [true, (params) => `You have {points} ${counted(params.points, 'quest point', 'quest points')}.`],
+    [false, (params) => `You have at least {points} ${counted(params.points, 'quest point', 'quest points')}: the sync gives no state for some quests.`],
+  ])],
+  QUEST_PARTS: ['ACCOUNT', 'info', 'n', '', 'Its state is that of its {n} parts, which the sync names one by one.'],
+  // text: the item's name; status: found, partial, notFound or unknown (questItem above).
+  QUEST_ITEM: ['ACCOUNT', 'info', 'text status', 'have need', questItem],
+  // A line of the wiki's list of items that links no item: shown as the wiki writes it.
+  QUEST_ITEM_TEXT: ['WIKI', 'info', 'text', '', '{text}'],
+  QUEST_ENEMY: ['WIKI', 'info', 'text', '', '{text}'],
+  QUEST_START: ['WIKI', 'info', 'text', '', 'Start: {text}.'],
   QUEST_LENGTH: ['WIKI', 'info', 'difficulty length', '', 'Difficulty {difficulty}, length {length}, as the wiki gives them.'],
+  QUEST_GUIDE: ['WIKI', 'info', 'at total', '', "Number {at} of {total} in the wiki's Optimal quest guide."],
+  QUEST_NOT_IN_GUIDE: ['WIKI', 'info', '', '', "The wiki's Optimal quest guide does not list this quest."],
+  // Shown for the ironman modes only; text: the wiki's notes, which end in their own stop.
+  QUEST_IRONMAN: ['WIKI', 'info', 'text', '', 'For ironmen the wiki notes: {text}'],
+  DIARY_UNKNOWN: ['ACCOUNT', 'warn', '', '',
+    'Which diary tiers are done is not known: they come from the Account Data Exporter plugin in RuneLite. Until then you can mark a tier you have done.'],
+  DIARY_TIERS_ONLY: ['RULE', 'info', '', '',
+    'The Account Data Exporter sends which tiers are done, not which tasks, so GearScape shows what each tier needs and not the tasks you have done.'],
+  DIARY_LEVELS_NOTE: ['WIKI', 'info', '', '', "No task of this tier names this level: the wiki lists it for one of the tier's quests or other requirements."],
+  DIARY_CLOSEST: ['ESTIMATE', 'info', '', '',
+    "Closest for your account by GearScape's estimate, as in Next steps: the tiers not done that are most nearly met and take least time. A requirement only you can confirm does not keep a tier out; it is shown as not known."],
+  DIARY_GAP: ['ACCOUNT', 'info', 'quests levels skills other unknown', 'xp', diaryGap],
+  // tiers: the names of the earlier tiers ("Easy", "Medium") the sync says are not done.
+  DIARY_PREVIOUS: ['ACCOUNT', 'info', 'tiers', '', 'Earlier tiers of this area not done yet: {tiers}.'],
+  DIARY_REWARD: ['WIKI', 'info', 'text', '', '{text}'],
+  DIARY_REWARD_MILESTONE: ['RULE', 'info', 'milestone', '', 'This unlocks {milestone}, one of the milestones Next steps follows.'],
+  DIARY_REWARD_TRAVEL: ['RULE', 'info', 'item', '', '{item} is one of the ways to travel that Getting there can suggest.'],
+  CA_UNKNOWN: ['ACCOUNT', 'warn', '', '',
+    'Combat Achievements are not known: they come from the Account Data Exporter plugin in RuneLite. Until then you can mark the highest tier you have reached.'],
+  CA_TASK: ['WIKI', 'info', 'name tier', 'task', plus('{name} ({tier})', 'task', ': {task}')],
+  CA_TASK_DONE: ['ACCOUNT', 'info', '', 'done', caTaskDone],
+  CA_TASKS_OFF: ['RULE', 'warn', '', '',
+    "The Account Data Exporter sends which Combat Achievement tasks are done only while its option “Combat achievement task list” is on. Turn it on in the plugin's settings in RuneLite, and GearScape shows which tasks are left."],
+  CA_POINTS: ['ACCOUNT', 'info', 'points', '', (params) => `You have {points} Combat Achievement ${counted(params.points, 'point', 'points')}.`],
+  CA_NEXT: ['ACCOUNT', 'info', 'need tier', '', '{need} more for the {tier} tier.'],
+  CA_ALL: ['ACCOUNT', 'info', '', '', 'Every tier is reached.'],
+  CA_THRESHOLD_UNKNOWN: ['RULE', 'info', 'tier', '', 'GearScape could not read from the wiki how many points the {tier} tier needs.'],
+  CA_POINTS_RULE: ['WIKI', 'info', 'easy medium hard elite master grandmaster', '',
+    'The wiki gives each task points by its tier: Easy {easy}, Medium {medium}, Hard {hard}, Elite {elite}, Master {master}, Grandmaster {grandmaster}.'],
+  // n: the open tasks of a group, at least 1; points: what they are worth together.
+  CA_GROUP_LEFT: ['ACCOUNT', 'info', 'n points', '', refusing(
+    (params) => (has(params.n) && !(Number.isInteger(params.n) && params.n > 0) ? 'n' : null),
+    (params) => `${params.n === 1 ? '1 task' : '{n} tasks'} left here, worth {points} ${counted(params.points, 'point', 'points')}.`,
+  )],
+  CA_GROUP_UNKNOWN: ['ACCOUNT', 'info', 'n', '', (params) => (params.n === 1
+    ? '1 task here; whether it is done is not known.'
+    : '{n} tasks here; which of them are done is not known.')],
+  CA_COMPLETION: ['WIKI', 'info', 'pct', '', 'The wiki says {pct}% of the players it counts have done this task.'],
+  CA_ORDER: ['RULE', 'info', 'order', '', by('order', {
+    completion: "Most commonly completed first, by the wiki's figures.",
+    tier: "Easiest tier first, then in the wiki's order: GearScape has no figure of how often players complete these tasks.",
+  })],
+  CA_NO_SETUP: ['RULE', 'info', 'monster', '', 'GearScape has no setup for {monster}.'],
+  // how: what says the account has the milestone (D18): an item found, what gives it done (a quest,
+  // or its requirements where it has no item of its own), a Slayer reward bought, or the user's mark.
+  MILESTONE_HAVE: ['ACCOUNT', 'info', 'how', '', by('how', {
+    found: 'Found in your synced bank.',
+    quest: 'Your account has done what gives it.',
+    slayer: 'The Slayer reward shop shows it bought.',
+    marked: 'You marked this as done.',
+  })],
 };
 
 const words = (text) => Object.freeze(text === '' ? [] : text.split(' '));
@@ -918,6 +1039,19 @@ const NUMBER_FORMATS = {
   GOAL_SKILL: { level: formatNumber, more: formatNumber },
   GOAL_XP: { xp: formatNumber, level: formatNumber },
   GOAL_CA_POINTS: { points: formatNumber, need: formatNumber },
+  QUEST_FINISHED: { n: formatNumber, total: formatNumber },
+  QUEST_POINTS_HELD: { points: formatNumber },
+  QUEST_PARTS: { n: formatNumber },
+  QUEST_ITEM: { have: formatNumber, need: formatNumber },
+  QUEST_GUIDE: { at: formatNumber, total: formatNumber },
+  DIARY_GAP: { quests: formatNumber, levels: formatNumber, skills: formatNumber, other: formatNumber, unknown: formatNumber, xp: formatNumber },
+  CA_POINTS: { points: formatNumber },
+  CA_NEXT: { need: formatNumber },
+  CA_POINTS_RULE: { easy: formatNumber, medium: formatNumber, hard: formatNumber, elite: formatNumber, master: formatNumber, grandmaster: formatNumber },
+  CA_GROUP_LEFT: { n: formatNumber, points: formatNumber },
+  CA_GROUP_UNKNOWN: { n: formatNumber },
+  // A share of players with one decimal: "12.3%".
+  CA_COMPLETION: { pct: (pct) => pct.toFixed(1) },
 };
 
 // Two list parameters of one length, the second the prices of the items of the first: the

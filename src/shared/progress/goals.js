@@ -37,6 +37,7 @@ import { describeReq, evaluateReq, findDiary, findQuestState, markOf, questKey, 
 import { reqDetails, reqReason } from '../requirements/reqReason.js';
 import { reason } from '../setup/reasons.js';
 import { SKILLS, xpForLevel } from '../skills.js';
+import { linkKey } from '../travel/transports.js';
 import { CA_TIERS, caPoints } from './combat.js';
 import { DIARY_TIERS } from './diaries.js';
 
@@ -217,9 +218,38 @@ function questGoals(catalogue, account, ctx) {
 // The names a reward or a notable unlock may name a milestone by: its page and its name.
 const milestoneNames = (milestones) => new Map(milestones.flatMap((row) => [[lower(row.page), row], [lower(row.name), row]]));
 
-function diaryGoals(catalogue, account, ctx) {
+// Whether a requirement tree names a diary tier of an area (a leaf of it, in any branch).
+function namesTier(req, area, tier) {
+  if (!isObject(req)) return false;
+  if (req.t === 'all' || req.t === 'any') return listOf(req.of).some((part) => namesTier(part, area, tier));
+  return req.t === 'diary' && diaryAreaSlug(req.area) === diaryAreaSlug(area) && lower(req.tier) === tier;
+}
+
+// milestones: the catalogue's validated milestones. transports: transports.json, or null.
+// → (reward, { area, tier }) → Reason|null: why a reward of a diary tier ({ text, links }) matters
+// (D15): one of its links names a milestone Next steps follows whose own requirement names this
+// tier, so that the tier does unlock it (DIARY_REWARD_MILESTONE: "Morytania legs 3", and not the
+// Bonecrusher an Elite reward improves or the Slayer helmet a reward lets stand in for a helm);
+// else one of its links is an item method of the table of transports that Getting there can
+// suggest (DIARY_REWARD_TRAVEL, the link as the reward writes it); null for any other reward.
+export function rewardJudge({ milestones = [], transports = null } = {}) {
+  const named = milestoneNames(listOf(milestones));
+  const travel = new Set(listOf(transports?.methods)
+    .filter((method) => isObject(method) && method.validated === true && method.kind === 'item')
+    .flatMap((method) => [method.name, ...listOf(method.links)].map(linkKey).filter((key) => key !== null)));
+  return (reward, { area = null, tier = null } = {}) => {
+    const links = listOf(reward?.links).filter(isText);
+    const milestone = links.map((link) => named.get(lower(link)))
+      .find((row) => row !== undefined && isText(row.name) && namesTier(row.requires, area, tier));
+    if (milestone !== undefined) return reason('DIARY_REWARD_MILESTONE', { milestone: milestone.name });
+    const item = links.find((link) => travel.has(linkKey(link)));
+    return item === undefined ? null : reason('DIARY_REWARD_TRAVEL', { item });
+  };
+}
+
+function diaryGoals(catalogue, account, ctx, transports) {
   const synced = sectionValue(account, 'diaries') !== null;
-  const named = milestoneNames(listOf(catalogue.milestones));
+  const matters = rewardJudge({ milestones: catalogue.milestones, transports });
   return listOf(catalogue.diaries).flatMap((area) => DIARY_TIERS.map((tier) => {
     const read = area.tiers?.[tier] ?? {};
     const mark = diaryMarkId(area.area, tier);
@@ -227,7 +257,7 @@ function diaryGoals(catalogue, account, ctx) {
     const complete = synced ? own(findDiary(account, area.area), tier) : undefined;
     const done = synced ? (typeof complete === 'boolean' ? complete : null) : own(account?.manual?.unlocks, mark) === true ? true : null;
     const forQuest = new Set(listOf(read.forQuest));
-    const matters = listOf(read.rewards).filter((reward) => listOf(reward.links).some((link) => named.has(lower(link)))).map((reward) => reward.text).filter(isText);
+    const matter = listOf(read.rewards).filter((reward) => matters(reward, { area: area.area, tier }) !== null).map((reward) => reward.text).filter(isText);
     return goalRow({
       id: diaryGoalId(area.area, tier),
       type: 'diary',
@@ -240,7 +270,7 @@ function diaryGoals(catalogue, account, ctx) {
       state: done === null ? reason('GOAL_STATE_UNKNOWN', { kind: 'diary' }) : null,
       // The mark answers only where the sync has no diaries (D8).
       control: done === null && !synced && mark !== null ? { kind: 'mark', id: mark, have: false } : null,
-      rewards: matters.length > 0 ? reason('GOAL_REWARDS', { items: [...new Set(matters)] }) : null,
+      rewards: matter.length > 0 ? reason('GOAL_REWARDS', { items: [...new Set(matter)] }) : null,
       basis: { tasks: isNumber(read.tasks) ? read.tasks : null },
     }, ctx);
   }));
@@ -503,15 +533,16 @@ function withLeads(goals, catalogue) {
 // account: the account. catalogue: the ProgressCatalogue (catalogue.js). rows: the BossRows of the
 // boss list. entries: the BossEntries of the boss catalogue (their hard requirements and the
 // ladder's recommended levels). task: the SlayerView, or null. reqCtx: the context of evaluateReq
-// (reqContext() with the catalogue's questPoints, caTiers and questParts).
+// (reqContext() with the catalogue's questPoints, caTiers and questParts). transports:
+// transports.json, whose item methods make a diary reward one that matters (rewardJudge()), or null.
 // → [GoalRow]: every goal, the done ones too (a done goal is no step, and its page still opens), in
 // the order quests, diary tiers, the Combat Achievement goal, milestones, bosses, skills, the task.
-export function buildGoals({ account = null, catalogue = null, rows = [], entries = [], task = null, reqCtx = null } = {}) {
+export function buildGoals({ account = null, catalogue = null, rows = [], entries = [], task = null, reqCtx = null, transports = null } = {}) {
   const ctx = { ...(reqCtx ?? {}), account };
   const progress = catalogue ?? {};
   const authored = [
     ...questGoals(progress, account, ctx),
-    ...diaryGoals(progress, account, ctx),
+    ...diaryGoals(progress, account, ctx, transports),
     ...caGoals(progress, account, ctx),
     ...milestoneGoals(progress, account, ctx),
     ...bossGoals(rows, entries, ctx),

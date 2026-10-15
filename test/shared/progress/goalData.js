@@ -10,13 +10,15 @@ import { buildProgressCatalogue } from '../../../src/shared/progress/catalogue.j
 import { buildGoals } from '../../../src/shared/progress/goals.js';
 import { summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { reqContext } from '../../../src/shared/setup/context.js';
-import { FIXTURE_NOW, catalogue as bossCatalogue, contextFor, index, readinessCall } from '../setup/data.js';
+import { FIXTURE_NOW, catalogue as bossCatalogue, contextFor, index, prices, readinessCall } from '../setup/data.js';
 import { DIARY_FIXTURES, caCompletion, caPage, caRows, diaryPage, globals, guidePage, questListHtml, questRows, unlocksPage } from './data.js';
 
 const json = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 export const questNames = () => json('../../../src/shared/data/quest-names.json');
 export const milestones = () => json('../../../src/shared/data/milestones.json');
 const bossKeys = () => json('../../../src/shared/data/boss-keys.json');
+// The table of transports, whose item methods make a diary reward one that matters (D15).
+export const transports = () => once('transports', () => json('../../../src/shared/data/transports.json'));
 
 const built = new Map();
 const once = (key, build) => {
@@ -116,8 +118,28 @@ export function goalCtx(account, catalogue = progressCatalogue()) {
   return reqContext(contextFor(account, { questPoints, caTiers, questParts }), { kcOf });
 }
 
+// → the context goalPanel() and the views read for an account (plan 5.7): what it holds, the
+// item index and the prices of the setup fixtures, its boss rows, its goals, a SlayerView of the
+// test and the shipped table of transports.
+export function panelCtx(account, { goals = goalsFor(account), task = null, rows = bossRowsFor(account) } = {}) {
+  return { account, reqCtx: goalCtx(account), index: index(), prices: prices(), rows, goals, task, transports: transports() };
+}
+
+// → the account with some sections replaced or added: { name: value } (a value of null takes the
+// section out), each dated and sourced as the account's skills are.
+export function withSections(account, values) {
+  const { at, source } = account.sections.skills;
+  const sections = { ...account.sections };
+  for (const [name, value] of Object.entries(values)) {
+    if (value === null) delete sections[name];
+    else sections[name] = { value, at, source };
+  }
+  return { ...account, sections };
+}
+
 // → the goals of an account, over the fixtures: rows (or the boss rows built for it), the boss
-// entries of the setup fixtures, and a SlayerView of the test (null for none).
+// entries of the setup fixtures, a SlayerView of the test (null for none) and the shipped table
+// of transports.
 export function goalsFor(account, { rows = bossRowsFor(account), task = null, catalogue = progressCatalogue() } = {}) {
-  return buildGoals({ account, catalogue, rows, entries: bossCatalogue().bosses, task, reqCtx: goalCtx(account, catalogue) });
+  return buildGoals({ account, catalogue, rows, entries: bossCatalogue().bosses, task, reqCtx: goalCtx(account, catalogue), transports: transports() });
 }

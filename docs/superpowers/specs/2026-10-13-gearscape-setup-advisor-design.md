@@ -978,7 +978,7 @@ Reused as they stand: `REQ_MET`, `REQ_MISSING`, `REQ_NOT_FOUND` and `REQ_UNKNOWN
 
 ### 9.11 Progress
 
-The goals of Next steps and the requirements of quests, diary tiers, Combat Achievement tiers and milestones (plan `docs/superpowers/plans/2026-10-15-gearscape-stage-3b1-progress.md`, section 5.8; the types are those of its 5.6). Section 9.10 of the catalogue is the Wilderness spec's section 6. The codes below are those of the plan's task 7, the goals and their requirements; task 8 adds those of the panels and views. Every quest, diary, reward, task and milestone name in a parameter is wiki text and is escaped by the renderer. `{items}` of `GOAL_MISSING`, `GOAL_UNKNOWN`, `GOAL_SOFT` and `GOAL_SKILL` holds at most three names (the words of a requirement, `describeReq()`, or the title of a goal), and `more` the count of the rest; a `more` that is no whole number above 0 is refused. Counts, levels and experience are written in full, a rate through `formatGp`.
+The goals of Next steps and the requirements of quests, diary tiers, Combat Achievement tiers and milestones (plan `docs/superpowers/plans/2026-10-15-gearscape-stage-3b1-progress.md`, section 5.8; the types are those of its 5.6 and 5.7). Section 9.10 of the catalogue is the Wilderness spec's section 6. The codes below are those of the plan's task 7, the goals and their requirements (`GOAL_MET` to `QUEST_LENGTH` in the first table), and of its task 8, the panels of "What do I need" and the three views of Quests & Diaries (the second table). Every quest, diary, reward, task and milestone name in a parameter is wiki text and is escaped by the renderer. `{items}` of `GOAL_MISSING`, `GOAL_UNKNOWN`, `GOAL_SOFT` and `GOAL_SKILL` holds at most three names (the words of a requirement, `describeReq()`, or the title of a goal), and `more` the count of the rest; a `more` that is no whole number above 0 is refused. Counts, levels and experience are written in full, a rate through `formatGp`.
 
 | Code | Params | Provenance | Severity | Sentence |
 | --- | --- | --- | --- | --- |
@@ -1002,7 +1002,47 @@ The goals of Next steps and the requirements of quests, diary tiers, Combat Achi
 | `DIARY_LEVELS_NOTE` | — | WIKI | info | "No task of this tier names this level: the wiki lists it for one of the tier's quests or other requirements." Beside a level of a diary tier's skill table above every level its task table names. |
 | `QUEST_LENGTH` | difficulty, length | WIKI | info | "Difficulty {difficulty}, length {length}, as the wiki gives them." |
 
-Reused as they stand: `REQ_MET`, `REQ_MISSING`, `REQ_NOT_FOUND` and `REQ_UNKNOWN` for every requirement line (through `reqReason`), and `EXPERIENCE`, `EXPERIENCE_NONE` and `GP_GUIDE` on the goals of bosses as on the boss list.
+The panels and the views (task 8). A count of 1 has its own form wherever a count can be 1; counts, points and experience are written in full, a completion figure with one decimal.
+
+| Code | Params | Provenance | Severity | Sentence |
+| --- | --- | --- | --- | --- |
+| `QUEST_STATES_UNKNOWN` | — | ACCOUNT | warn | "The sync gives no quest states for this account. They come from the Account Data Exporter plugin in RuneLite; until then you can set a quest's state by hand in Quests & Diaries." |
+| `QUEST_STATE_MANUAL` | — | ACCOUNT | info | "You set this state by hand: the sync gives none for this quest." |
+| `QUEST_FINISHED` | n, total, exact | ACCOUNT | info | exact true: "You have finished {n} of {total} quests." false: "You have finished at least {n} of {total} quests: the sync gives no state for the others." |
+| `QUEST_POINTS_HELD` | points, exact | ACCOUNT | info | exact true: "You have {points} quest points." false: "You have at least {points} quest points: the sync gives no state for some quests." (1: "quest point") |
+| `QUEST_PARTS` | n | ACCOUNT | info | "Its state is that of its {n} parts, which the sync names one by one." |
+| `QUEST_ITEM` | text, status, have?, need? | ACCOUNT | info | found: "{text}: {have} found in your synced bank." partial: "{text}: {have} of {need} found in your synced bank." notFound: "{text}: not found in your synced bank." unknown: "{text}: whether it is in your synced bank is not known." `text` is the item's name; `have` stands only where something was found (at least 1), `need` only with partial, above `have`. |
+| `QUEST_ITEM_TEXT` | text | WIKI | info | "{text}" A line of the wiki's list of items that links no item. |
+| `QUEST_ENEMY` | text | WIKI | info | "{text}" |
+| `QUEST_START` | text | WIKI | info | "Start: {text}." (the wiki's own stop dropped from `text`) |
+| `QUEST_GUIDE` | at, total | WIKI | info | "Number {at} of {total} in the wiki's Optimal quest guide." (`total` the guide's rows) |
+| `QUEST_NOT_IN_GUIDE` | — | WIKI | info | "The wiki's Optimal quest guide does not list this quest." Never for a quest with parts, which the guide lists by its parts. |
+| `QUEST_IRONMAN` | text | WIKI | info | "For ironmen the wiki notes: {text}" Shown for the ironman modes only. |
+| `DIARY_UNKNOWN` | — | ACCOUNT | warn | "Which diary tiers are done is not known: they come from the Account Data Exporter plugin in RuneLite. Until then you can mark a tier you have done." |
+| `DIARY_TIERS_ONLY` | — | RULE | info | "The Account Data Exporter sends which tiers are done, not which tasks, so GearScape shows what each tier needs and not the tasks you have done." |
+| `DIARY_CLOSEST` | — | ESTIMATE | info | "Closest for your account by GearScape's estimate, as in Next steps: the tiers not done that are most nearly met and take least time. A requirement only you can confirm does not keep a tier out; it is shown as not known." |
+| `DIARY_GAP` | quests, levels, skills, other, unknown, xp? | ACCOUNT | info | "Still missing: {parts}." with, joined by commas, each part above 0: "{quests} quests" (1: "1 quest"), "{other} other requirements" (1: "1 other requirement"), "{levels} levels across {skills} skills" (1 level: "1 level", 1 skill: "in 1 skill"), with `xp` ", {xp} experience in all"; then, where `unknown` is above 0, " {unknown} requirements are not known." (1: "1 requirement is"). With nothing missing: "Nothing known is missing." and the unknown part, or "Nothing is missing." `levels` is the levels short summed over the skills short, `skills` how many skills that is; `other` the unmet requirements that are neither a quest nor a level (a combat level, quest points, a kill, an item); `xp` only where every short skill's experience is known. Counts that disagree (levels without skills, more skills than levels, `xp` without levels) are refused. |
+| `DIARY_PREVIOUS` | tiers[] | ACCOUNT | info | "Earlier tiers of this area not done yet: {tiers}." Only tiers the sync says are not done. |
+| `DIARY_REWARD` | text | WIKI | info | "{text}" |
+| `DIARY_REWARD_MILESTONE` | milestone | RULE | info | "This unlocks {milestone}, one of the milestones Next steps follows." Where a link of the reward names a milestone whose own requirement names this tier. |
+| `DIARY_REWARD_TRAVEL` | item | RULE | info | "{item} is one of the ways to travel that Getting there can suggest." Where a link of the reward is an item method of `transports.json`. |
+| `CA_UNKNOWN` | — | ACCOUNT | warn | "Combat Achievements are not known: they come from the Account Data Exporter plugin in RuneLite. Until then you can mark the highest tier you have reached." |
+| `CA_TASK` | name, tier, task? | WIKI | info | "{name} ({tier}): {task}" Without the task's words: "{name} ({tier})". |
+| `CA_TASK_DONE` | done? | ACCOUNT | info | true: "Done." false: "Not done yet." Without `done`: "Whether you have done it is not known." |
+| `CA_TASKS_OFF` | — | RULE | warn | "The Account Data Exporter sends which Combat Achievement tasks are done only while its option “Combat achievement task list” is on. Turn it on in the plugin's settings in RuneLite, and GearScape shows which tasks are left." |
+| `CA_POINTS` | points | ACCOUNT | info | "You have {points} Combat Achievement points." (1: "point") |
+| `CA_NEXT` | need, tier | ACCOUNT | info | "{need} more for the {tier} tier." |
+| `CA_ALL` | — | ACCOUNT | info | "Every tier is reached." |
+| `CA_THRESHOLD_UNKNOWN` | tier | RULE | info | "GearScape could not read from the wiki how many points the {tier} tier needs." |
+| `CA_POINTS_RULE` | easy, medium, hard, elite, master, grandmaster | WIKI | info | "The wiki gives each task points by its tier: Easy {easy}, Medium {medium}, Hard {hard}, Elite {elite}, Master {master}, Grandmaster {grandmaster}." |
+| `CA_GROUP_LEFT` | n, points | ACCOUNT | info | "{n} tasks left here, worth {points} points." (1 task: "1 task left here", 1 point: "1 point"; `n` at least 1) |
+| `CA_GROUP_UNKNOWN` | n | ACCOUNT | info | "{n} tasks here; which of them are done is not known." 1: "1 task here; whether it is done is not known." |
+| `CA_COMPLETION` | pct | WIKI | info | "The wiki says {pct}% of the players it counts have done this task." |
+| `CA_ORDER` | order | RULE | info | completion: "Most commonly completed first, by the wiki's figures." tier: "Easiest tier first, then in the wiki's order: GearScape has no figure of how often players complete these tasks." |
+| `CA_NO_SETUP` | monster | RULE | info | "GearScape has no setup for {monster}." |
+| `MILESTONE_HAVE` | how | ACCOUNT | info | found: "Found in your synced bank." quest: "Your account has done what gives it." slayer: "The Slayer reward shop shows it bought." marked: "You marked this as done." `quest` also for a milestone without an item of its own, had once its requirements are met. |
+
+Reused as they stand: `REQ_MET`, `REQ_MISSING`, `REQ_NOT_FOUND` and `REQ_UNKNOWN` for every requirement line (through `reqReason`), and `EXPERIENCE`, `EXPERIENCE_NONE` and `GP_GUIDE` on the goals of bosses as on the boss list. A milestone whose `have` is not known says so with `GOAL_STATE_UNKNOWN` of the kind `unlock`, on its row and in its panel.
 
 ## 10. Inventory
 
@@ -1502,6 +1542,21 @@ Every entry of "Next steps" has a "What do I need" panel. The mode switch of §1
 | Gear upgrade | The item, its price, the activities it improves with the row change, and its wear requirement. | Section 14 |
 
 The quest row was checked on one quest (`Dragon Slayer II`): 20 bullets, each a short phrase with lower-case links such as "8 [[oak plank]]s" and "A [[pickaxe]]". Page titles differ from links only in the case of the first letter, which the index lookup already ignores.
+
+### 15.1 As built (stage 3b part 1)
+
+The panels are built by `goalPanel(goal, catalogue, ctx)` of `src/shared/progress/panels.js` (plan `docs/superpowers/plans/2026-10-15-gearscape-stage-3b1-progress.md`, D14 and 5.7), one per goal type of that plan; every sentence is a code of §9.11. A goal's page is the page of the Next steps view (and of a quest or a diary tier in Quests & Diaries), with its line, why it stands where it does, what it leads to and its rewards above the panel. The mode switch of §16.1 applies to the setup panel a boss goal and the Slayer task show.
+
+| Step type | The panel as built |
+| --- | --- |
+| Quest | Its requirement leaves with their marks and notes (`REQ_BOOSTABLE`, `REQ_TO_START`, the keys of those needed to start in `toStart`). The items: every bullet of `items_required` as a line; each item link resolved through the wiki item index without the group table (a link to a page of many items, "Pickaxe", "Axe", "Nail", or to a spell, a skill or a diary, is no item); the line is marked by the first item it links, the item it names, and each item link carries its own mark besides (the others are alternatives, the means to make it or what the wiki says does not work, as the line's words say). The mark: found (at least the need), partial (some), not found only where bank, inventory and worn items are all known, else not known (`QUEST_ITEM`; `QUEST_ITEM_TEXT` for a line without an item). The need is the whole number right in front of the link, else 1. The enemies (`QUEST_ENEMY`), each with the key of the boss list's row its link names. Its start (`QUEST_START`), its rewards (`GOAL_REWARDS`), its place in the Optimal quest guide (`QUEST_GUIDE`, `QUEST_NOT_IN_GUIDE`, nothing for a quest with parts), `QUEST_LENGTH`, and `QUEST_IRONMAN` for the ironman modes. Getting there of a quest's start is not built. |
+| Diary tier | Its requirement leaves with their marks, `DIARY_LEVELS_NOTE` beside a level the tier's task table does not name; `DIARY_PREVIOUS` where an earlier tier of the area is not done (only tiers the sync says are not done); every reward bullet (`DIARY_REWARD`), those that matter first: a link names a milestone whose own requirement names this tier (`DIARY_REWARD_MILESTONE`) or an item method of `transports.json` (`DIARY_REWARD_TRAVEL`); the way to the diary page. |
+| Combat Achievement tier | The points held and still needed; with the exporter's task list the bosses that have open tasks of the tier (ready first, then caution, then the others), each with its state, its activity (the way to its setup), how many tasks are open and their points; without it every boss with tasks of the tier, the open ones not known, and `CA_TASKS_OFF`. |
+| Unlock | The requirement leaves of the milestone with their marks; how the account has it (`MILESTONE_HAVE`: found, what gives it done, a Slayer reward bought, marked), `GOAL_STATE_UNKNOWN` of the kind `unlock` where that is not known, nothing where it is known not to; the bosses of its kill leaves that are rows of the boss list, with their activity; its items, each with the least price of its items. |
+| Boss to learn, boss to farm | The row of the boss list and its activity id: the view asks `setup.get` and `travel.get` for it, as the Bosses view does, and draws the setup panel and the Getting there card. |
+| Slayer | The activity the Slayer view shows for the task (its stored choice, else the one it opens on); the view asks for its setup and Getting there card. |
+| Skill | The skill, the level, the account's level, the experience still needed where it is known, and the goals the level completes. The kit check, the guide setups and the skilling activities wait for the Skilling view (stage 3b part 2). |
+| Gear upgrade | Not built (stage 3b part 2). |
 
 ## 16. UI behaviour
 
