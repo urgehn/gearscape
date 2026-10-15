@@ -80,7 +80,7 @@ const clean = () => ({
   states: { ready: 20, caution: 21, unknown: 18, locked: 12 },
   variants: 320,
   setups: { built: 640, threw: 0 },
-  inventories: { annotated: 500, notAnnotated: 0 },
+  inventories: { annotated: 500, notAnnotated: 0, heldAs: 40 },
   reasons: { WIKI_RANK: 4000, FILL_STAT: 300, BANK_AGE: 640 },
   textNames: 28,
   staff: STAFF_PAIRS.map(({ above, below }) => ({ above, below })),
@@ -196,6 +196,7 @@ describe('dry run', () => {
     expect(lines).toContain('reasons WIKI_RANK: 4000');
     expect(lines).toContain('inventories annotated: 500');
     expect(lines).toContain('inventories not annotated: 0');
+    expect(lines).toContain('inventory cells drawn as what the bank holds in place of the wiki item: 40');
     expect(lines).toContain('wiki names that stayed text: 28');
     expect(lines).toContain('staff 1 (Tumekens shadow) above staff 2 (Eye of Ayak): 25');
     expect(lines).toContain('staff 2 (Eye of Ayak) above staff 1 (Tumekens shadow): 3');
@@ -210,8 +211,8 @@ describe('dry run', () => {
     expect(lines).toContain('ms list after a new revision with the same data: 0.3');
     expect(lines).toContain('ms longest stretch between two yields: 36');
     // 12 datasets, 3 page counts, 5 boss counts, 4 states, 1 variants, 2 setups, 3 reasons,
-    // 2 inventories, 1 names, 10 staff counts, 2 checks, 4 of the required items, 6 times.
-    expect(lines).toHaveLength(55);
+    // 3 inventories, 1 names, 10 staff counts, 2 checks, 4 of the required items, 6 times.
+    expect(lines).toHaveLength(56);
     // Without a Slayer pass (an account file) the report has no line of one.
     expect(lines.filter((line) => line.startsWith('slayer'))).toEqual([]);
   });
@@ -221,8 +222,8 @@ describe('dry run', () => {
 
     for (const line of lines) expect(line).toMatch(LINE);
     // The lines of the boss pass stand as they did, and those of the Slayer pass behind them.
-    expect(lines.slice(0, 55)).toEqual(dryRunReport(clean()));
-    expect(lines.slice(55)).toEqual([
+    expect(lines.slice(0, 56)).toEqual(dryRunReport(clean()));
+    expect(lines.slice(56)).toEqual([
       'slayer runs: 485',
       'slayer runs by tier boss: 76',
       'slayer runs by tier T1: 56',
@@ -316,8 +317,8 @@ describe('dry run', () => {
     ]);
     // An account file has no Slayer pass, and its route pass stands right behind the boss pass.
     const own = dryRunReport({ ...clean(), travel: cleanTravel() });
-    expect(own.slice(0, 55)).toEqual(dryRunReport(clean()));
-    expect(own[55]).toBe('travel runs: 4365');
+    expect(own.slice(0, 56)).toEqual(dryRunReport(clean()));
+    expect(own[56]).toBe('travel runs: 4365');
     // A share that was not measured is -1, not 0.
     expect(dryRunReport({ ...clean(), travel: { ...cleanTravel(), coverage: { pages: 0, ways: 0, named: 0, percent: null } } }))
       .toContain('travel ways naming a method (percent): -1');

@@ -3,7 +3,9 @@
 // wiki's grid is drawn where the bank fills it with its item, another dose of it, a part of what
 // is needed, a substitute or a member of a placeholder's class (`held`: what is held is counted
 // once, so 6 Prayer potions fill 6 of the 9 cells the wiki packs), and is an empty slot
-// otherwise, with no mark; the rune pouch holds the runes of which something was found. Under the grid one quiet folded
+// otherwise, with no mark. A filled cell shows the item the bank holds: the substitute, the
+// member of the class, the other dose or the other pouch (`heldAs`), never an item the bank
+// does not hold; the rune pouch holds the runes of which something was found. Under the grid one quiet folded
 // line says how many items of the wiki's inventory were not found and opens the list of them,
 // each with its price. "Recommended (wiki)" draws every cell the wiki wrote, with its marks.
 //
@@ -47,10 +49,18 @@ export function foundOnly(inventory) {
   const runes = listOf(pouch?.runes).filter(isFoundRune);
   const cells = [...listOf(inventory.cells), ...listOf(inventory.overflow)];
   // A substitute is the item that stands in, as its cell draws it: its line is named by that
-  // item, and neither says what is held of the wiki's item, which is none.
+  // item, and neither says what is held of the wiki's item, which is none. A cell of the wiki's
+  // own item that the bank fills with another dose, another version or the other pouch is drawn
+  // as what the bank holds (`heldAs`), and so is its line; its mark still says what the wiki asked.
   const chosenFor = (line) => cells.find((cell) => cell?.status === 'substitute' && isRecord(cell.chosen) && sameItem(cell.ref, line.ref))?.chosen ?? null;
-  const shownCell = (cell) => (cell.status === 'substitute' ? { ...cell, have: null, need: null } : cell);
-  const shownLine = (line) => (line.status === 'substitute' ? { ...line, ref: chosenFor(line) ?? line.ref, have: null, need: null } : line);
+  const shownCell = (cell) => {
+    if (cell.status === 'substitute') return { ...cell, have: null, need: null };
+    return isRecord(cell.heldAs) ? { ...cell, chosen: cell.heldAs } : cell;
+  };
+  const shownLine = (line) => {
+    if (line.status === 'substitute') return { ...line, ref: chosenFor(line) ?? line.ref, have: null, need: null };
+    return isRecord(line.heldAs) ? { ...line, ref: line.heldAs } : line;
+  };
   // An item of which the bank fills no cell is among what was not found, and has no line.
   const notFound = new Set(listOf(inventory.notFound).filter((entry) => isRecord(entry) && entry.inPouch !== true).map(nameOf));
   return {

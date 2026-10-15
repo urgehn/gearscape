@@ -251,9 +251,10 @@ describe('inventory', () => {
         warning: null,
         // Each cell holds one of the 200.
         held: 1,
+        heldAs: null,
       });
     }
-    expect(result.lines).toEqual([{ ref: itemView('Shark', SHARK), clsText: null, need: 3, have: 200, status: 'owned', reason: found }]);
+    expect(result.lines).toEqual([{ ref: itemView('Shark', SHARK), clsText: null, need: 3, have: 200, status: 'owned', reason: found, heldAs: null }]);
     expect(reasonSentence(found)).toBe('3 needed, 200 found in your synced bank.');
     // The wiki's spelling of a name does not make it another item.
     expect(annotate(activityWith('{{Inventory|Shark|shark}}'), ofBank('mid')).lines).toHaveLength(1);
@@ -329,6 +330,7 @@ describe('inventory', () => {
       reason: reason('INV_PLACEHOLDER', { clsText: 'any good food', chosen: 'Shark' }),
       warning: null,
       held: 1,
+      heldAs: null,
     });
     expect(result.cells[1]).toEqual(food);
     // The bank holds 40 Prayer potion(4) as well: Super restore (10) is the first of its class.
@@ -343,8 +345,8 @@ describe('inventory', () => {
     });
     expect(reasonSentence(prayer.reason)).toBe('The wiki says a prayer restore. Super restore was found in your synced bank.');
     expect(result.lines).toEqual([
-      { ref: null, clsText: 'any good food', need: 2, have: 200, status: 'placeholder', reason: food.reason },
-      { ref: null, clsText: 'a prayer restore', need: 1, have: 10, status: 'placeholder', reason: prayer.reason },
+      { ref: null, clsText: 'any good food', need: 2, have: 200, status: 'placeholder', reason: food.reason, heldAs: null },
+      { ref: null, clsText: 'a prayer restore', need: 1, have: 10, status: 'placeholder', reason: prayer.reason, heldAs: null },
     ]);
     // The late bank holds Anglerfish and Manta ray: the Manta ray is first in the class.
     expect(cellOf('{{Cheap food}}', ofBank('late')).chosen).toEqual(itemView('Manta ray', MANTA_RAY));
@@ -730,6 +732,7 @@ describe('inventory', () => {
       warning: null,
       // Nothing of it fills the cell.
       held: 0,
+      heldAs: null,
     });
     expect(template).toMatchObject({ raw: '{{Skill clickpic|Prayer}}', ref: null, need: 1, have: null, status: 'unresolved', reason: reason('INV_UNRESOLVED', { raw: '{{Skill clickpic|Prayer}}' }) });
     expect(result.lines.map((line) => [line.ref?.wikiName ?? null, line.need, line.have, line.status])).toEqual([
@@ -799,10 +802,10 @@ describe('inventory', () => {
 
     expect(result.cells.filter(Boolean)).toHaveLength(2);
     expect(result.lines).toEqual([
-      { ref: itemView('Dragon claws', DRAGON_CLAWS), clsText: null, need: 1, have: 1, status: 'owned', reason: reason('INV_SWITCH') },
-      { ref: itemView('Shark', SHARK), clsText: null, need: 1, have: 10, status: 'owned', reason: reason('INV_WIKI', { have: 10, need: 1 }) },
+      { ref: itemView('Dragon claws', DRAGON_CLAWS), clsText: null, need: 1, have: 1, status: 'owned', reason: reason('INV_SWITCH'), heldAs: null },
+      { ref: itemView('Shark', SHARK), clsText: null, need: 1, have: 10, status: 'owned', reason: reason('INV_WIKI', { have: 10, need: 1 }), heldAs: null },
       // The Voidwaker is found and no cell names it. The claws have their line; the godsword is not found.
-      { ref: itemView('Voidwaker', VOIDWAKER), clsText: null, need: 1, have: 1, status: 'owned', reason: reason('INV_SWITCH') },
+      { ref: itemView('Voidwaker', VOIDWAKER), clsText: null, need: 1, have: 1, status: 'owned', reason: reason('INV_SWITCH'), heldAs: null },
     ]);
     // Recommended carries nothing that the wiki's grid does not hold, whatever it is handed.
     expect(annotate(table, account, { mode: 'recommended' }).lines.map((line) => line.ref.wikiName)).toEqual(['Dragon claws', 'Shark']);
@@ -1003,6 +1006,31 @@ describe('what the synced bank fills of each cell (amendment 10.6)', () => {
       .toEqual([['owned', 1], ['owned', 0]]);
   });
 
+  it('a filled cell names the item the bank fills it with where none of it is the item the wiki names', () => {
+    const asHeld = (result, n) => result.cells.slice(0, n).map((cell) => [cell.status, cell.held, cell.heldAs]);
+    const two = activityWith('{{Inventory|Prayer potion(4)|Prayer potion(4)}}');
+    // One of (4) and one of (3): the wiki's dose goes to the first cell, the other dose to the second.
+    expect(asHeld(annotate(two, holding([[PRAYER_POTION_3, 1], [PRAYER_POTION_4, 1]])), 2))
+      .toEqual([['otherDose', 1, null], ['otherDose', 1, itemView('Prayer potion(3)', PRAYER_POTION_3)]]);
+    // Only (3): every filled cell is drawn as it; the line names it too.
+    const three = annotate(two, holding([[PRAYER_POTION_3, 7]]));
+    expect(asHeld(three, 2)).toEqual([['otherDose', 1, itemView('Prayer potion(3)', PRAYER_POTION_3)], ['otherDose', 1, itemView('Prayer potion(3)', PRAYER_POTION_3)]]);
+    expect(three.lines[0].heldAs).toEqual(itemView('Prayer potion(3)', PRAYER_POTION_3));
+    // The wiki's own dose held in full: nothing else to name.
+    expect(annotate(two, holding([[PRAYER_POTION_4, 2]])).lines[0].heldAs).toBeNull();
+    // The pouch held stands in the cell of the other one (the mid bank holds a Rune pouch, the late bank a Divine rune pouch).
+    expect(asHeld(annotate(activityWith('{{Inventory|Divine rune pouch}}'), ofBank('mid')), 1)).toEqual([['partial', 1, itemView('Rune pouch', RUNE_POUCH)]]);
+    expect(asHeld(annotate(activityWith('{{Inventory|Rune pouch}}'), ofBank('late')), 1)).toEqual([['owned', 1, itemView('Divine rune pouch', DIVINE_RUNE_POUCH)]]);
+    expect(asHeld(annotate(activityWith('{{Inventory|Rune pouch}}'), holding([[RUNE_POUCH_LOCKED]])), 1)).toEqual([['owned', 1, itemView('Rune pouch (l)', RUNE_POUCH_LOCKED)]]);
+    // Both pouches held: the one the wiki names.
+    expect(asHeld(annotate(activityWith('{{Inventory|Rune pouch}}'), holding([[RUNE_POUCH], [DIVINE_RUNE_POUCH]])), 1)).toEqual([['owned', 1, null]]);
+    // What is not filled, not found, a substitute (drawn by `chosen`) and an inventory that was not annotated name nothing.
+    expect(asHeld(annotate(two, holding([[PRAYER_POTION_3, 1]])), 2)).toEqual([['partial', 1, itemView('Prayer potion(3)', PRAYER_POTION_3)], ['partial', 0, null]]);
+    expect(asHeld(annotate(activityWith('{{Inventory|Manta ray|Shark}}'), holding([[SHARK, 2]])), 2)).toEqual([['substitute', 1, null], ['owned', 1, null]]);
+    expect(asHeld(annotate(two, holding([[ABYSSAL_WHIP]])), 1)).toEqual([['missing', 0, null]]);
+    expect(asHeld(annotate(two, accountWith({})), 1)).toEqual([[null, null, null]]);
+  });
+
   it('a group the bank fills no cell of is listed among what was not found', () => {
     // The two sharks fill the two Shark cells, and none is left to stand in for the Manta ray.
     const result = annotate(activityWith('{{Inventory|Shark|Shark|Manta ray}}'), holding([[SHARK, 2]]));
@@ -1099,6 +1127,23 @@ describe('checkInventory', () => {
       .toEqual(some(/^not found: Manta ray was not found and is not listed/));
     // Nothing is filled in an inventory that is not annotated.
     expect(checked(accountWith({}), 'bank', (result) => { result.cells[0].held = 0; })).toEqual(some(/^slot 1: a count in an inventory that is not annotated/));
+  });
+
+  it('holds the item a filled cell is drawn as against what is held', () => {
+    const anActivity = activityWith('{{Inventory|Prayer potion(4)|Shark}}');
+    const [variant] = anActivity.variants;
+    const account = holding([[PRAYER_POTION_3, 1], [SHARK, 1]]);
+    const ctx = contextFor(account);
+    const run = (tamper = () => {}) => {
+      const result = structuredClone(annotate(anActivity, account, { ctx }));
+      tamper(result);
+      return checkInventory(result, variant.inventories[0], ctx, callFor(anActivity, variant), 'bank');
+    };
+    expect(run()).toEqual([]);
+    // Only (3) is held: the cell drawn as the wiki's (4), or as an item the bank does not hold, is not what the bank fills.
+    expect(run((result) => { result.cells[0].heldAs = null; })).toEqual(some(/^slot 1: drawn as Prayer potion\(4\), which is not held/));
+    expect(run((result) => { result.cells[0].heldAs = itemView('Prayer potion(2)', 141); })).toEqual(some(/^slot 1: drawn as Prayer potion\(2\), which is not held/));
+    expect(run((result) => { result.cells[1].heldAs = itemView('Prayer potion(3)', PRAYER_POTION_3); })).toEqual(some(/^slot 2: drawn as Prayer potion\(3\), which is no version of Shark/));
   });
 });
 

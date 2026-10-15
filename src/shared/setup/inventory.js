@@ -190,6 +190,14 @@ function countedIds(cell, ctx) {
   return [...cell.ref.itemIds, ...other];
 }
 
+// The same ids with the item under the very name the wiki uses first, so a cell is filled with
+// the wiki's own item where the bank holds it, and with another version only after that.
+function exactFirst(cell, ctx) {
+  const counted = countedIds(cell, ctx);
+  const exact = cell.kind === 'item' ? listOf(cell.ref.exactIds).filter((id) => counted.includes(id)) : [];
+  return [...new Set([...exact, ...counted])];
+}
+
 // grid: one InventoryGrid of an Activity. ctx, call: the pair of context.js; call.variant is the
 // variant the inventory belongs to, null for one that belongs to none.
 // mode: 'bank' | 'recommended'. Recommended shows the wiki's inventory with what is found and
@@ -199,17 +207,23 @@ function countedIds(cell, ctx) {
 //     label, source: 'wiki', orient: 'v'|'h' (how the wiki lays the grid out: four or seven across),
 //     annotated: boolean, why: 'bankUnknown'|'noItemIndex'|null,
 //     cells: [Cell|null] (28, in wiki order), overflow: [Cell],
-//     lines: [{ ref: RefView|null, clsText, need, have, status, reason }],
+//     lines: [{ ref: RefView|null, clsText, need, have, status, reason, heldAs: RefView|null }],
 //     runePouch: { runes: [{ ref: RefView, qty: int|null, need, have }], pouchFound: 'rune'|'divine'|false|null, reason } | null,
 //     notFound: [{ ref: RefView|null, clsText, raw, need, price: number|null, tradeable: boolean|null, inPouch: boolean }]
 //   }
-//   Cell { raw, ref: RefView|null, cls, clsText, qty, noted, need, have, status, chosen: RefView|null, reason, warning, held }
+//   Cell { raw, ref: RefView|null, cls, clsText, qty, noted, need, have, status, chosen: RefView|null, reason, warning, held, heldAs: RefView|null }
 //   status: 'owned' | 'partial' | 'otherDose' | 'substitute' | 'placeholder' | 'missing' | 'unresolved'
 //   held: how much of this cell the synced bank fills (0 to its stack, else 0 or 1); null while
 //     the inventory is not annotated. What is held is handed out once over the inventory: to the
-//     cells of the wiki's own items first, then to the placeholders, then to what stands in, each
-//     in the order of the wiki, so two cells never draw on one item. "From my bank" draws only
-//     the cells it fills (amendment 10.6).
+//     cells of the wiki's own items first (the item under the wiki's very name before its other
+//     versions), then to the placeholders, then to what stands in, each in the order of the wiki,
+//     so two cells never draw on one item. "From my bank" draws only the cells it fills
+//     (amendment 10.6).
+//   heldAs: for a filled cell of the wiki's own item ('owned', 'partial', 'otherDose'), the item
+//     the bank fills it with where that is not the item under the wiki's name: another dose,
+//     another version, the other rune pouch. "From my bank" draws the cell as it, so the grid
+//     shows only what the bank holds; Recommended draws the wiki's item. null otherwise. A line
+//     carries the same for its group of cells.
 // Cells that name the same item are one group and share need, have, status and reason. `lines`
 // has one line per group in order of first appearance, then one per found special-attack weapon
 // that no cell names. `have` is null for what could not be matched to an item. With annotated
@@ -229,7 +243,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   const annotated = why === null;
   const bankMode = mode === 'bank';
 
-  const cellView = (cell, verdict = null, held = null) => ({
+  const cellView = (cell, verdict = null, held = null, heldAs = null) => ({
     raw: cell.raw,
     ref: cell.ref ? refView(index, cell.ref) : null,
     cls: cell.cls,
@@ -243,6 +257,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     reason: verdict?.reason ?? null,
     warning: verdict?.warning ?? null,
     held,
+    heldAs,
   });
 
   // What the wiki puts in the pouch is a fact of the wiki, and is said whatever is known.
@@ -400,8 +415,9 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   }
   for (const group of groups.values()) {
     group.verdict = { need: group.need, ...judge(group.cell, group.need) };
-    // The wiki's own item draws on every version of it (for a pouch also the other pouch).
-    if (OWN_FOUND.includes(group.verdict.status)) group.verdict.source = sourceOf(countedIds(group.cell, ctx));
+    // The wiki's own item draws on every version of it (for a pouch also the other pouch), the
+    // item under the very name the wiki uses first.
+    if (OWN_FOUND.includes(group.verdict.status)) group.verdict.source = sourceOf(exactFirst(group.cell, ctx));
   }
 
   // What the synced bank fills of each cell: what is held is handed out once over the whole
@@ -412,23 +428,27 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   const left = new Map();
   const leftOf = (id) => (left.has(id) ? left.get(id) : ownership.qty(id));
   const leftIn = (ids) => [...new Set(ids)].reduce((sum, id) => sum + leftOf(id), 0);
-  function takeFrom(ids, amount) {
+  // taken: id → how many of it the cell took, added to.
+  function takeFrom(ids, amount, taken) {
     let got = 0;
     for (const id of new Set(ids)) {
       const n = Math.min(leftOf(id), amount - got);
       if (n > 0) {
         left.set(id, leftOf(id) - n);
         got += n;
+        taken.set(id, (taken.get(id) ?? 0) + n);
       }
       if (got >= amount) break;
     }
   }
+  // → { n, taken }: how much of the cell is filled, and from which ids.
   function fill(source, amount) {
-    if (!isObject(source)) return 0;
+    const taken = new Map();
+    if (!isObject(source)) return { n: 0, taken };
     const n = Math.min(amount, ...(source.all ? source.pages.map(leftIn) : [leftIn(source.pages.flat())]));
-    if (!(n > 0)) return 0;
-    for (const ids of source.all ? source.pages : [source.pages.flat()]) takeFrom(ids, n);
-    return n;
+    if (!(n > 0)) return { n: 0, taken };
+    for (const ids of source.all ? source.pages : [source.pages.flat()]) takeFrom(ids, n, taken);
+    return { n, taken };
   }
   const passOf = (verdict) => (OWN_FOUND.includes(verdict.status) ? 0 : verdict.status === 'placeholder' ? 1 : verdict.status === 'substitute' ? 2 : null);
   const placed = [...grid.cells.map((cell, i) => ['cells', i, cell]), ...grid.overflow.map((cell, i) => ['overflow', i, cell])].filter(([, , cell]) => cell !== null);
@@ -441,19 +461,39 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   }
   for (const [where, i, cell] of placed) {
     const group = groups.get(groupKey(cell));
-    group.filled = (group.filled ?? 0) + (filled[where].get(i) ?? 0);
+    const got = filled[where].get(i);
+    group.filled = (group.filled ?? 0) + (got?.n ?? 0);
+    group.taken ??= new Map();
+    for (const [id, n] of got?.taken ?? []) group.taken.set(id, (group.taken.get(id) ?? 0) + n);
   }
-  const annotate = (where) => (cell, i) => (cell === null ? null : cellView(cell, groups.get(groupKey(cell)).verdict, filled[where].get(i) ?? 0));
+  // The item the bank fills a cell (or the cells of a group) of the wiki's own item with, where
+  // none of what it took is the item under the name the wiki uses: another dose, another version
+  // or the other pouch (amendment 10.6: "From my bank" draws what the bank holds). Of several,
+  // the one it took most of. null where it took the wiki's own item, took nothing, or is no cell
+  // of the wiki's own item: a substitute and a placeholder are drawn by `chosen`.
+  const heldAsOf = (cell, verdict, taken) => {
+    if (!OWN_FOUND.includes(verdict.status) || cell.kind !== 'item' || !(taken?.size > 0)) return null;
+    const exact = new Set(listOf(cell.ref.exactIds));
+    if ([...taken.keys()].some((id) => exact.has(id))) return null;
+    const [id] = [...taken.entries()].reduce((best, entry) => (entry[1] > best[1] ? entry : best));
+    return { wikiName: index.nameOf(id), kind: 'item', id, image: index.imageOf(id) };
+  };
+  const annotate = (where) => (cell, i) => {
+    if (cell === null) return null;
+    const { verdict } = groups.get(groupKey(cell));
+    const got = filled[where].get(i);
+    return cellView(cell, verdict, got?.n ?? 0, heldAsOf(cell, verdict, got?.taken));
+  };
 
-  const lines = [...groups.values()].map(({ cell, verdict }) => {
+  const lines = [...groups.values()].map(({ cell, verdict, taken }) => {
     const shown = cellView(cell, verdict);
-    return { ref: shown.ref, clsText: shown.clsText, need: shown.need, have: shown.have, status: shown.status, reason: shown.reason };
+    return { ref: shown.ref, clsText: shown.clsText, need: shown.need, have: shown.have, status: shown.status, reason: shown.reason, heldAs: heldAsOf(cell, verdict, taken) };
   });
   const inGrid = (entry) => all.some((cell) => cell.kind === 'item'
     && (cell.ref.itemIds.includes(entry.ownedId) || lower(cell.ref.wikiName) === lower(entry.ref.wikiName)));
   for (const entry of bankMode ? listOf(special) : []) {
     if (inGrid(entry)) continue;
-    lines.push({ ref: { ...entry.ref }, clsText: null, need: 1, have: ownership.qty(entry.ownedId), status: 'owned', reason: reason('INV_SWITCH') });
+    lines.push({ ref: { ...entry.ref }, clsText: null, need: 1, have: ownership.qty(entry.ownedId), status: 'owned', reason: reason('INV_SWITCH'), heldAs: null });
   }
 
   // What was not found, with what it costs: the groups of cells, then the runes of the pouch.
@@ -794,6 +834,17 @@ export function checkInventory(result, grid, ctx, call, mode) {
       else if (shown.held > holds) fault(where, `held is ${shown.held}, and the cell holds ${holds}`);
       else if (shown.held > 0 && notFoundSaid(shown)) fault(where, `held is ${shown.held}, and nothing of it was found`);
       else if (shown.held > 0) {
+        // A cell of the wiki's own item is drawn as what the bank fills it with: the item the
+        // wiki names where none other is named, which must then be held; else the item named.
+        if (OWN_FOUND.includes(shown.status) && cell.kind === 'item') {
+          const heldAs = isObject(shown.heldAs) ? shown.heldAs : null;
+          const asName = heldAs?.wikiName ?? cell.ref.wikiName;
+          const asIds = heldAs === null ? listOf(cell.ref.exactIds) : [heldAs.id];
+          if (ownership.total(asIds) === 0) fault(where, `drawn as ${asName}, which is not held`);
+          else if (heldAs !== null && !countedIds(cell, ctx).includes(heldAs.id)) fault(where, `drawn as ${asName}, which is no version of ${cell.ref.wikiName}`);
+        } else if (shown.heldAs !== null && shown.heldAs !== undefined) {
+          fault(where, `${shown.status} names what the bank fills it with`);
+        }
         // What a cell is drawn as: the item that stands in or that a placeholder names, else its own.
         const drawnAs = shown.status === 'substitute' || shown.status === 'placeholder' ? shown.chosen : shown.ref;
         const name = drawnAs?.wikiName ?? '';

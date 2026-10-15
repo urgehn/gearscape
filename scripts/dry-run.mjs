@@ -373,6 +373,8 @@ function tally(value, into) {
     return;
   }
   if (typeof value.annotated === 'boolean') into.inventories[value.annotated ? 'annotated' : 'notAnnotated'] += 1;
+  // A filled cell that "From my bank" draws as another dose, version or pouch than the wiki names.
+  if (Number.isInteger(value.held) && value.held > 0 && isObject(value.heldAs)) into.inventories.heldAs += 1;
   for (const entry of Object.values(value)) tally(entry, into);
 }
 
@@ -456,7 +458,7 @@ export async function measureDryRun({ cache, account, tables }) {
 
   // Every variant of every boss in both modes. A setup is one call that does not yield, so it
   // has a budget of its own and is left out of the stretches.
-  const counts = { reasons: {}, inventories: { annotated: 0, notAnnotated: 0 } };
+  const counts = { reasons: {}, inventories: { annotated: 0, notAnnotated: 0, heldAs: 0 } };
   const setups = { built: 0, threw: 0 };
   const required = requiredTally();
   const requiredFaults = [];
@@ -963,6 +965,7 @@ export function dryRunReport(stats) {
   for (const code of Object.keys(stats.reasons).sort()) line(`reasons ${code}`, stats.reasons[code]);
   line('inventories annotated', stats.inventories.annotated);
   line('inventories not annotated', stats.inventories.notAnnotated);
+  line('inventory cells drawn as what the bank holds in place of the wiki item', stats.inventories.heldAs);
   line('wiki names that stayed text', stats.textNames);
   stats.staff.forEach(({ above, below }, place) => {
     line(`${staffLabel(place)} above ${staffLabel(place + 1)}`, above);
