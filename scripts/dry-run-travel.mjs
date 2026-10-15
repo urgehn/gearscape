@@ -54,8 +54,11 @@ const KONAR_FIGURES = Object.freeze({ amount: 87, initialAmount: 130, points: 12
 // The most the pass may take, in milliseconds: the slowest view, and the whole pass.
 export const TRAVEL_BUDGETS_MS = Object.freeze({ slowestView: 20, pass: 30000 });
 // The share of the ways of the pages read that name a method, in whole percent, under which the
-// pass fails: what task 3 measured on the saved sections (193 of 276 ways, 69 %), rounded down.
-export const COVERAGE_FLOOR = 69;
+// pass fails: as task 3's behaviour 6 measures it, on the saved sections and, once they are saved,
+// the place pages, rounded down. Task 3 measured 69 % on the strategy sections alone (193 of 276
+// ways); with the place and monster pages of R3 saved (2026-10-15) the pass reads 696 of 1,222
+// ways on 235 pages that name a method, 57.0 %: most of the rest walk or describe the entrance.
+export const COVERAGE_FLOOR = 57;
 
 // The faults of a view, in the order the report and the verdict name them.
 export const TRAVEL_FAULTS = Object.freeze([
