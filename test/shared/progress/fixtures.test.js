@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { BANK_PROGRESS, CHOSEN_QUESTS, DIARY_AREAS, DIARY_FIXTURES as CUTTER_DIARIES, bankSections, enumNames, questClosure, questListSlice } from '../../../scripts/fixtures/cut-progress-fixtures.mjs';
 import {
-  DIARY_FIXTURES, PROGRESS_BANKS, caCompletion, caPage, caRows, diaryPage, guidePage, milestoneLeads, progressSections, questEnum, questListHtml,
+  DIARY_FIXTURES, PROGRESS_BANKS, caCompletion, caPage, caRows, diaryPage, globals, guidePage, milestoneLeads, progressSections, questEnum, questListHtml,
   questRows, unlockableContent, unlocksPage,
 } from './data.js';
 
@@ -78,6 +78,15 @@ describe('progress fixtures', () => {
     // The page's table of tiers, whose last column is the points required for rewards.
     expect(caPage().content).toContain('!Points required for rewards');
     expect(unlockableContent()).toMatch(/==Transportation==/);
+
+    // R4's globals: every {{Globals|<key>}} the Combat Achievements page and the diary pages write
+    // has its number (the 21 keys of GLOBALS_KEYS in fetch-3b.mjs).
+    expect(Object.keys(globals())).toHaveLength(21);
+    expect(Object.values(globals()).every((value) => Number.isInteger(value) && value > 0)).toBe(true);
+    const written = [caPage(), ...DIARY_FIXTURES.map(diaryPage)].flatMap((page) => [...page.content.matchAll(/\{\{Globals\|([^}|]+)\}\}/g)].map((match) => match[1]));
+    expect(written.length).toBeGreaterThan(20);
+    expect(written.filter((key) => !Object.hasOwn(globals(), key))).toEqual([]);
+    expect([globals()['quest points'], globals()['ca easy points'], globals()['ca gm points']]).toEqual([343, 41, 2697]);
   });
 
   it('fixtures: the quest rows hold every quest the fixture quests and diary pages name as a prerequisite', () => {
@@ -239,7 +248,7 @@ describe('progress fixtures', () => {
     expect(files.map((entry) => path.relative(DIR, path.join(entry.parentPath, entry.name)).replaceAll('\\', '/')).sort()).toEqual([
       'README.md', 'ca-completion.json', 'ca-rows.json', 'combat-achievements.wiki.txt',
       'diaries/kourend-kebos-diary.wiki.txt', 'diaries/lumbridge-draynor-diary.wiki.txt', 'diaries/morytania-diary.wiki.txt', 'diaries/western-provinces-diary.wiki.txt',
-      'milestone-leads.json', 'optimal-quest-guide.wiki.txt', 'quest-enum.json', 'quest-list.html', 'quest-rows.json', 'recommended-quests.wiki.txt',
+      'globals.json', 'milestone-leads.json', 'optimal-quest-guide.wiki.txt', 'quest-enum.json', 'quest-list.html', 'quest-rows.json', 'recommended-quests.wiki.txt',
       'sections.json', 'unlockable-content.wiki.txt',
     ]);
     for (const entry of files.filter((each) => each.name.endsWith('.json'))) {

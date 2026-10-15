@@ -16,8 +16,8 @@
 //   {{plink|X}}, "(x 2)", "(first time only)"          the item X, or a kill of the boss before it
 //   [[A]] or [[B]] Slayer task                         a Slayer task for those monsters
 //   a quest line (the forms of D7):
-//     [[Q]] alone, or with "subquest", "miniquest", "quest", ", for …", "(…)" or "of …" behind
-//                                                      Q completed, where `questName` knows the page
+//     [[Q]] alone, or with "subquest", "miniquest", "quest", "fully completed", ", for …", "(…)"
+//     or "of …" behind                                 Q completed, where `questName` knows the page
 //     "[[Q]] started", "[[Q]] (started, …)"            Q started
 //     "Completion of [[Q]]", "Completed [[Q]] quest", "Finished [[Q]]", "Must have completed [[Q]]"
 //                                                      Q completed
@@ -76,6 +76,8 @@ const QUEST_JOINT = /^(?:,\s*and|,|and)(?:\s+(.*))?$/i;
 const QUEST_REMARKS = [
   [/^$/, null],
   [/^(?:sub|mini)?quest\.?$/i, null],
+  // "[[Recipe for Disaster]] fully completed", as a diary's quest table writes it.
+  [/^(?:fully )?completed\.?$/i, 'completed'],
   [/^\(partially\)$/i, 'started'],
   [/^\(?\s*started\b/i, 'started'],
   [/^\(?\s*partial(?:ly)?\b/i, 'partial'],

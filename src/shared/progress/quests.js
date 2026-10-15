@@ -238,12 +238,14 @@ const textOrNull = (value) => (isText(value) ? value.trim() : null);
 // The quest list's rows by key, from readQuestList() or its Map; null without.
 const listRowsOf = (list) => (list instanceof Map ? list : list?.rows instanceof Map ? list.rows : null);
 
-// questName(title) of the grammar: the game's name of the quest a page is, by its page, by the
-// game's name, or by the short form of one quest's name ("Desert Treasure II"); null for a page
-// that is no quest of the rows.
-function questNamer(skeletons) {
+// entries: the QuestEntry list (or { page, name } each). → questName(title) of the grammar: the
+// game's name of the quest a page is, by its page, by the game's name, or by the short form of one
+// quest's name ("Desert Treasure II"); null for a page that is no quest of the rows. The diary
+// pages are read with the same (diaries.js).
+export function questNamer(entries) {
+  const skeletons = (Array.isArray(entries) ? entries : []).filter((entry) => isText(entry?.page) && isText(entry?.name));
   const byPage = new Map(skeletons.map((entry) => [pageKey(entry.page), entry.name]));
-  const byKey = new Map(skeletons.map((entry) => [entry.key, entry.name]));
+  const byKey = new Map(skeletons.map((entry) => [questKey(entry.name), entry.name]));
   return (title) => {
     const page = pageKey(title);
     if (byPage.has(page)) return byPage.get(page);

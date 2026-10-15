@@ -8,7 +8,8 @@
 // order of the saved data, and a second run changes no byte.
 //
 // What it cuts: four diary pages whole, the Optimal quest guide and its notable unlocks, the
-// Combat Achievements page, the combat_achievement bucket whole with the wiki's completion figures
+// Combat Achievements page with the wiki's globals its tables and a diary page write as
+// {{Globals|<key>}} (R4), the combat_achievement bucket whole with the wiki's completion figures
 // of its tasks, the quest bucket's rows of a chosen set of quests and the closure of their
 // prerequisites, the quest list's rows of those quests and every miniquest row in the page's own
 // table markup, the names of RuneLite's Quest enum, the lead sections of the milestone pages, the
@@ -180,7 +181,7 @@ export function bankSections(caRows) {
 const pageText = (page) => `<!-- ${page.title} rev ${page.revid} ${page.timestamp} -->\n${page.content}`;
 
 function cut(saved, extra) {
-  const missing = ['progressPages', 'questRowsFull', 'questListHtml', 'milestoneLeads', 'questEnum', 'caCompletion'].filter((key) => saved[key] === null);
+  const missing = ['progressPages', 'questRowsFull', 'questListHtml', 'globals', 'milestoneLeads', 'questEnum', 'caCompletion'].filter((key) => saved[key] === null);
   if (missing.length > 0) throw new Error(`the saved data has no ${missing.join(', ')} under stage-3b/data: run scripts/data/fetch-3b.mjs first`);
 
   const page = (title) => {
@@ -219,6 +220,7 @@ function cut(saved, extra) {
     guide: page('Optimal quest guide'),
     unlocks: page('Template:Optimal quest guide/Recommended Quests'),
     caPage: page('Combat Achievements'),
+    globals: saved.globals,
     caRows: saved.combatAchievements,
     completion: { title: COMPLETION_PAGE, revid: revision.revid, timestamp: revision.timestamp, content: revision.slots.main.content },
     questRows,
@@ -276,6 +278,7 @@ ${pageLine('ca-completion.json', data.completion)}
 
 | File | What it is | Saved file |
 | --- | --- | --- |
+| \`globals.json\` | The wiki's globals the pages above write as \`{{Globals|<key>}}\`, as R4 expanded them: \`{ [key]: number }\`, ${Object.keys(data.globals).length} keys ("quest points", "quests", "ca total tasks", and per Combat Achievement tier "ca <tier> tasks", "ca <tier> task points" and "ca <tier> points", the Grandmaster tier written "gm"). | \`stage-3b/data/globals_0.json\` (R4) |
 | \`ca-rows.json\` | The ${data.caRows.length} rows of the \`combat_achievement\` bucket, whole, every field it was fetched with (\`page_name\`, \`id\`, \`name\`, \`tier\`, \`monster\`, \`type\`, \`task\`), in the order of the bucket. | \`progress-research-7k2/ca_0.json\`, \`ca_500.json\` |
 | \`ca-completion.json\` | The page "${COMPLETION_PAGE}" as \`{ title, revid, timestamp, content }\`: the wiki's completion figure of each task (a percentage), keyed by the task's id, as the page's JSON text. The list of every task (\`{{Combat Achievements list}}\`, which invokes Module:Combat Achievements) reads it. | \`stage-3b/data/ca_completion_0.json\` (R7) |
 | \`quest-rows.json\` | ${data.questRows.length} raw rows of the \`quest\` bucket, every field: those of ${CHOSEN_QUESTS.map((name) => `"${name}"`).join(', ')} (the last as the rows of its pages "${PARTS_OF}/…", the eleven of its full guide among them), of every quest the four diary pages link to, and of every quest the requirements of a row kept link to, until no row adds one (the closure). In the order of the bucket. | \`stage-3b/data/quests_0.json\` (R2) |
@@ -305,6 +308,7 @@ function write(outDir, data) {
     ['optimal-quest-guide.wiki.txt', pageText(data.guide)],
     ['recommended-quests.wiki.txt', pageText(data.unlocks)],
     ['combat-achievements.wiki.txt', pageText(data.caPage)],
+    ['globals.json', `${JSON.stringify(data.globals, null, 2)}\n`],
     ['ca-rows.json', rowsPerLine(data.caRows)],
     ['ca-completion.json', `${JSON.stringify(data.completion, null, 2)}\n`],
     ['quest-rows.json', rowsPerLine(data.questRows)],
@@ -332,6 +336,7 @@ function main(argv) {
     ['optimal-quest-guide.wiki.txt', `${data.guide.content.length} characters`],
     ['recommended-quests.wiki.txt', `${data.unlocks.content.length} characters`],
     ['combat-achievements.wiki.txt', `${data.caPage.content.length} characters`],
+    ['globals.json', `${Object.keys(data.globals).length} keys`],
     ['ca-rows.json', `${data.caRows.length} rows`],
     ['ca-completion.json', `${Object.keys(JSON.parse(data.completion.content)).length} tasks`],
     ['quest-rows.json', `${data.questRows.length} rows`],

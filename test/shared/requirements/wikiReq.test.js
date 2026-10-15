@@ -54,6 +54,12 @@ describe('wikiReq', () => {
     // A bare link of a diary's quest table, and the Awowogei row by its link: the game's name.
     expect(read(quoted(westernProvinces, '|[[Big Chompy Bird Hunting]]').slice(1))).toEqual(quest('Big Chompy Bird Hunting'));
     expect(read(quoted(westernProvinces, '[[Recipe for Disaster/Freeing King Awowogei]] subquest'))).toEqual(quest('Recipe for Disaster - King Awowogei'));
+    // "fully completed" behind a quest of a diary's quest table, here the quest with parts, whose
+    // page the quest bucket holds as well (questName of quests.js knows it).
+    const lumbridge = diaryPage('Lumbridge & Draynor Diary').content;
+    const withParent = { ...options, questName: (page) => (page === 'Recipe for Disaster' ? page : questName(page)) };
+    expect(read(quoted(lumbridge, '[[Recipe for Disaster]] fully completed'), withParent)).toEqual(quest('Recipe for Disaster'));
+    expect(read('[[Recipe for Disaster]] fully completed', {})).toEqual({ t: 'manual', text: 'Recipe for Disaster fully completed' });
     // The same subquest as Monkey Madness II lists it, its link behind another label.
     expect(read(quoted(requirementsOf('Monkey Madness II'), '[[Recipe for Disaster/Freeing_King_Awowogei|Recipe for Disaster]] (Freeing King [[Awowogei]])')))
       .toEqual(quest('Recipe for Disaster - King Awowogei'));

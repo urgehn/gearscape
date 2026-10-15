@@ -1,7 +1,8 @@
 // Test data of progress (stage 3b part 1): reads the fixtures under test/fixtures/progress (cut
 // from saved wiki data by scripts/fixtures/cut-progress-fixtures.mjs) and hands them out frozen:
 // the four diary pages, the Optimal quest guide and its notable unlocks, the Combat Achievements
-// page, every page as { title, revid, timestamp, content }; the raw rows of the combat_achievement
+// page, every page as { title, revid, timestamp, content }; the wiki's globals those pages write as
+// {{Globals|<key>}}; the raw rows of the combat_achievement
 // and quest buckets; the quest list's HTML; the names of RuneLite's Quest enum; the lead sections
 // of the milestone pages; the saved page "Unlockable content"; and the invented progress of the
 // four synthetic banks (sections.json). Every value is built on first use and only once.
@@ -62,6 +63,8 @@ export function diaryPage(title) {
 export const guidePage = () => pageFile('optimal-quest-guide.wiki.txt');
 export const unlocksPage = () => pageFile('recommended-quests.wiki.txt');
 export const caPage = () => pageFile('combat-achievements.wiki.txt');
+// The wiki's globals the pages write as {{Globals|<key>}}, as R4 expanded them: { [key]: number }.
+export const globals = () => json('globals.json');
 // The wiki's completion figures of the Combat Achievement tasks: the page
 // "Module:Combat Achievements/completion.json", its content the JSON text { "<task id>": percent }.
 export const caCompletion = () => json('ca-completion.json');
