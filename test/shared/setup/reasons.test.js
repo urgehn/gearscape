@@ -179,6 +179,7 @@ const CATALOGUE = [
   'SKIP_RISK_SET RULE info',
   'RISK_ETHER WIKI warn',
   'RISK_AMMO RULE info',
+  'RISK_ALWAYS_LOST WIKI warn',
   'RISK_INV_ITEM RULE warn',
   'RISK_INV_LOOTING_BAG WIKI warn',
   'RISK_INV_RUNE_POUCH WIKI warn',
@@ -1215,6 +1216,12 @@ const SENTENCES = [
     "The wiki says the revenant ether in Viggora's chainmace is always lost when you die in the Wilderness, also when the weapon is kept.",
   ],
   ['RISK_AMMO', { item: 'Adamant bolts', gp: 120 }, 'Not in the figure: Adamant bolts costs about 120 gp each, and what you carry of it is at risk.'],
+  // (review of the built work, finding 7)
+  [
+    'RISK_ALWAYS_LOST',
+    { item: 'Bracelet of ethereum' },
+    'The wiki says Bracelet of ethereum is always lost when you die, so the game never keeps it, also where it would be one of your most valuable items.',
+  ],
   // 6.6 Inventory; RISK_INV_ITEM by what is known (review, finding 11).
   [
     'RISK_INV_ITEM',
@@ -1277,11 +1284,12 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    // 123 of the amendment and Getting there, 34 of the Wilderness plan's 5.4, 3 of the review of
-    // the built work (RISK_REVENANT_DEATH, finding 4; RISK_BUY_UNLOCKED, RISK_REQUIRED_BUY, finding 3).
-    expect(codes).toHaveLength(160);
-    expect(new Set(codes).size).toBe(160);
-    expect(WILDERNESS_CODES).toHaveLength(37);
+    // 123 of the amendment and Getting there, 34 of the Wilderness plan's 5.4, 4 of the review of
+    // the built work (RISK_REVENANT_DEATH, finding 4; RISK_BUY_UNLOCKED, RISK_REQUIRED_BUY, finding 3;
+    // RISK_ALWAYS_LOST, finding 7).
+    expect(codes).toHaveLength(161);
+    expect(new Set(codes).size).toBe(161);
+    expect(WILDERNESS_CODES).toHaveLength(38);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 

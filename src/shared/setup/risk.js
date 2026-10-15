@@ -172,8 +172,12 @@ function lossOf(ctx, id, row, locked) {
 //     limitValue: number|null the loss, else the keep value: what is held against the limit
 //     locked: boolean,        the copy is locked (D7)
 //     assumed: boolean,       the keep value is the price of what it turns into
-//     traded: boolean }       a version of its page can be traded (tradeOfId()): an item of basis
+//     traded: boolean,        a version of its page can be traded (tradeOfId()): an item of basis
 //                             'unknown' that has no price is said so, not "cannot be traded"
+//     alwaysLost: boolean }   the death table's alwaysLost holds the item itself (alwaysLostOf()),
+//                             not only what it stores: an entry that is no weapon and no rune pouch
+//                             (the Bracelet of ethereum, the Looting bag; review of the built work,
+//                             finding 7). The game never keeps it, so it takes no kept place.
 // Keep value, first match: basis price → the price of the broken version of a Barrows piece
 // (brokenOf, D8), else the same price; converted with a known loss → that loss (assumed); the
 // table's keepValues; the item's own value; else its loss (an item with a row, W§5.6 "Missing
@@ -198,7 +202,18 @@ export function riskOf(ctx, id) {
     keepValue = death?.keepValueOf(id) ?? (Number.isFinite(value) ? value : null) ?? loss;
   }
 
-  return { loss, basis, to, plus, keepValue, limitValue: loss ?? keepValue, locked, assumed, traded: tradeOfId(ctx, id).tradeable === true };
+  return { loss, basis, to, plus, keepValue, limitValue: loss ?? keepValue, locked, assumed, traded: tradeOfId(ctx, id).tradeable === true, alwaysLost: isAlwaysLost(ctx, id) };
+}
+
+// The alwaysLost notes that say what an item stores is lost, and not always the item itself: the
+// ether of a revenant weapon (RISK_ETHER) and the runes of a pouch, which a lock keeps.
+const STORES_ONLY = ['runePouch'];
+// Whether the death table says the item itself is always lost when you die in the Wilderness:
+// an alwaysLost entry that is no weapon (a revenant weapon loses its ether alone) and no pouch.
+function isAlwaysLost(ctx, id) {
+  const note = ctx.deathIndex?.alwaysLostOf(id) ?? null;
+  if (note === null || STORES_ONLY.includes(note)) return false;
+  return ctx.index.equipmentFor(id)?.slot !== 'weapon';
 }
 
 // W§5.6 "Values": an item may be worn unless it is lost for good, or its loss is not known and the
@@ -229,11 +244,12 @@ export function riskProfile(call, settings) {
   return { zone, kept, limit, on: !(typeof id === 'string' && off.includes(id)) };
 }
 
-// entries: [{ keepValue, loss, … }], in the order worn, then carried (W§5.6 step 11). kept: K.
-// → the K entries the game keeps, highest keep value first; a keep value not known below every
-// known one. Between equal keep values the one that costs less to lose counts as kept, so that
-// the figure is never too low; a loss not known counts as less than any known one, since the
-// figure leaves it out either way. Then the order given. A new array; no entry is changed.
+// entries: [{ keepValue, loss, alwaysLost?, … }], in the order worn, then carried (W§5.6 step
+// 11). kept: K. → the K entries the game keeps, highest keep value first; a keep value not known
+// below every known one. Between equal keep values the one that costs less to lose counts as kept,
+// so that the figure is never too low; a loss not known counts as less than any known one, since
+// the figure leaves it out either way. Then the order given. An entry that is always lost
+// (alwaysLost true, riskOf()) is never kept and takes no place. A new array; no entry is changed.
 export function keptOf(entries, kept) {
   const count = Number.isInteger(kept) && kept > 0 ? kept : 0;
   const known = Number.isFinite;
@@ -244,6 +260,7 @@ export function keptOf(entries, kept) {
     return known(a.loss) ? a.loss - b.loss : 0;
   };
   return listOf(entries)
+    .filter((entry) => entry?.alwaysLost !== true)
     .map((entry, at) => ({ entry, at }))
     .sort((a, b) => byKeep(a.entry ?? {}, b.entry ?? {}) || a.at - b.at)
     .slice(0, count)
@@ -327,15 +344,23 @@ export function summariseRisk(selection, ctx, call, { keepers = [], leftOut = []
     designated: active && risk.designated === true,
   });
   const entries = [];
+  // What is always lost takes no kept place (keptOf()): it is in `lost`, and in the figure.
+  const alwaysLost = new Set();
+  const add = (place, ownedId, risk) => {
+    const entry = entryOf(place, ownedId, risk);
+    if (risk.alwaysLost === true) alwaysLost.add(entry);
+    entries.push(entry);
+  };
   for (const slot of WORN_SLOTS) {
     const pick = selection?.slots?.[slot]?.pick;
-    if (isObject(pick) && isObject(pick.risk)) entries.push(entryOf(slot, pick.ownedId, pick.risk));
+    if (isObject(pick) && isObject(pick.risk)) add(slot, pick.ownedId, pick.risk);
   }
   for (const carried of listOf(selection?.special)) {
-    if (isObject(carried?.risk)) entries.push(entryOf('special', carried.ownedId, carried.risk));
+    if (isObject(carried?.risk)) add('special', carried.ownedId, carried.risk);
   }
 
-  const kept = keptOf(entries, profile.kept);
+  const keptAmong = keptOf(entries.map((entry) => ({ entry, keepValue: entry.keepValue, loss: entry.loss, alwaysLost: alwaysLost.has(entry) })), profile.kept);
+  const kept = keptAmong.map((each) => each.entry);
   const isKept = new Set(kept);
   const lost = entries.filter((entry) => !isKept.has(entry));
   const known = (entry) => Number.isFinite(entry.loss);

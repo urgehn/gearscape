@@ -1147,8 +1147,9 @@ function createWalk(ctx, call, required, rule = null) {
     const keepers = [];
     const free = () => keepers.length < rule.kept;
     const keep = (place, id, gain = null) => keepers.push({ place, ownedId: id, keepValue: riskOfId(id).keepValue, gain });
-    // A wearable item that costs more than the limit to lose: worn only as a keeper.
-    const dear = (id) => riskSkip(id, 'wearable') === null && riskOfId(id).limitValue > limit;
+    // A wearable item that costs more than the limit to lose: worn only as a keeper. What is always
+    // lost (riskOf() alwaysLost) can be no keeper: the game never keeps it (review, finding 7).
+    const dear = (id) => riskSkip(id, 'wearable') === null && riskOfId(id).limitValue > limit && riskOfId(id).alwaysLost !== true;
 
     // 5.1: the weapon takes the first place.
     if (weapon.found && free() && dear(weapon.found.ownedId)) keep('weapon', weapon.found.ownedId);
@@ -1270,10 +1271,10 @@ function createWalk(ctx, call, required, rule = null) {
     for (const slot of WORN_SLOTS) {
       const pick = selection.slots[slot]?.pick ?? null;
       if (pick === null || (slot === 'ammo' && fired)) continue;
-      entries.push({ place: slot, ownedId: pick.ownedId, keepValue: riskOfId(pick.ownedId).keepValue, loss: riskOfId(pick.ownedId).loss });
+      entries.push({ place: slot, ownedId: pick.ownedId, keepValue: riskOfId(pick.ownedId).keepValue, loss: riskOfId(pick.ownedId).loss, alwaysLost: riskOfId(pick.ownedId).alwaysLost });
     }
     for (const entry of selection.special) {
-      entries.push({ place: 'special', ownedId: entry.ownedId, keepValue: riskOfId(entry.ownedId).keepValue, loss: riskOfId(entry.ownedId).loss });
+      entries.push({ place: 'special', ownedId: entry.ownedId, keepValue: riskOfId(entry.ownedId).keepValue, loss: riskOfId(entry.ownedId).loss, alwaysLost: riskOfId(entry.ownedId).alwaysLost });
     }
     return entries;
   }
@@ -1312,14 +1313,16 @@ function createWalk(ctx, call, required, rule = null) {
       designated,
       assumed: risk.assumed,
       traded: risk.traded,
+      alwaysLost: risk.alwaysLost,
     };
   }
 
   // Puts what the picks risk on them (pick.risk; risk and reasons on the special weapons that are
   // carried), works out the summary (summariseRisk()) and, with explain, says it: RISK_KEPT on a
   // designated pick (with its gain), RISK_KEPT_FREE on another the game keeps, RISK_ASSUMED_VALUE
-  // on a designated pick that converts, the loss line on every pick; where the rule ran,
-  // RISK_ETHER on a weapon whose ether is always lost and RISK_AMMO on what the weapon fires.
+  // on a designated pick that converts, the loss line on every pick, RISK_ALWAYS_LOST on one the
+  // game never keeps; where the rule ran, RISK_ETHER on a weapon whose ether is always lost and
+  // RISK_AMMO on what the weapon fires.
   // keepers: [] where nothing is designated (the switch off).
   function finishRisk(selection, keepers, leftOut, explain) {
     const kept = call.risk.kept;
@@ -1354,7 +1357,9 @@ function createWalk(ctx, call, required, rule = null) {
           lines.push(reason('RISK_ASSUMED_VALUE', { item: index.nameOf(id), as: risk.to, gp: risk.keepValue, plus: risk.plus }));
         }
         const loss = lossReason(risk);
-        return loss === null ? lines : [...lines, loss];
+        // What the game never keeps says so, and why the figure counts it (review, finding 7).
+        const always = risk.alwaysLost === true ? [reason('RISK_ALWAYS_LOST', { item: index.nameOf(id) })] : [];
+        return [...lines, ...(loss === null ? [] : [loss]), ...always];
       };
       for (const slot of WORN_SLOTS) {
         const { pick } = selection.slots[slot];

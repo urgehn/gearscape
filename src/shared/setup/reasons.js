@@ -679,6 +679,10 @@ const CATALOGUE = {
   RISK_ETHER: ['WIKI', 'warn', 'weapon', '',
     'The wiki says the revenant ether in {weapon} is always lost when you die in the Wilderness, also when the weapon is kept.'],
   RISK_AMMO: ['RULE', 'info', 'item gp', '', 'Not in the figure: {item} costs about {gp} gp each, and what you carry of it is at risk.'],
+  // Review of the built work, finding 7: an item of the death table's alwaysLost that is no weapon
+  // (the Bracelet of ethereum, its page's line 41, the spec's evidence I22).
+  RISK_ALWAYS_LOST: ['WIKI', 'warn', 'item', '',
+    'The wiki says {item} is always lost when you die, so the game never keeps it, also where it would be one of your most valuable items.'],
   // 6.6 Inventory. gp is a known loss only, never a keep value.
   RISK_INV_ITEM: ['RULE', 'warn', 'item limit', 'gp value gone traded', invItem],
   RISK_INV_LOOTING_BAG: ['WIKI', 'warn', '', '',

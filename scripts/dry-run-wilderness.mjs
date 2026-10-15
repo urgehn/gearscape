@@ -305,7 +305,12 @@ export function wildernessCheckData(tables, values) {
         const at = keepValueOf(id);
         keepValue = (at === null ? null : amount(keepValues[at].value)) ?? amount(owner.get(id)?.value) ?? own.loss;
       }
-      risks.set(id, Object.freeze({ ...own, keepValue, limitValue: own.loss ?? keepValue }));
+      // The item itself is always lost: an entry of alwaysLost that is no weapon (a revenant
+      // weapon loses its ether) and no rune pouch (its runes), the review's finding 7.
+      const owned = entryOf(id);
+      const note = owned?.list === 'alwaysLost' ? alwaysLost[owned.at].note : null;
+      const always = note !== null && note !== 'runePouch' && gearById.get(id)?.slot !== 'weapon';
+      risks.set(id, Object.freeze({ ...own, keepValue, limitValue: own.loss ?? keepValue, alwaysLost: always }));
     }
     return risks.get(id);
   };
@@ -344,7 +349,7 @@ function reasonsIn(value, into = []) {
 
 // The K entries the game keeps (W§5.6 step 11): by keep value, highest first, one not known below
 // every known one; between equal keep values the one that costs less to lose, a loss not known less
-// than any; then the order given.
+// than any; then the order given. What is always lost (alwaysLost) is never kept.
 function keptBy(entries, kept) {
   const byKeep = (a, b) => {
     if (known(a.keepValue) !== known(b.keepValue)) return known(a.keepValue) ? -1 : 1;
@@ -352,7 +357,7 @@ function keptBy(entries, kept) {
     if (known(a.loss) !== known(b.loss)) return known(a.loss) ? 1 : -1;
     return known(a.loss) ? a.loss - b.loss : 0;
   };
-  return entries.map((entry, at) => ({ entry, at })).sort((a, b) => byKeep(a.entry, b.entry) || a.at - b.at).slice(0, kept).map(({ entry }) => entry);
+  return entries.filter((entry) => entry.alwaysLost !== true).map((entry, at) => ({ entry, at })).sort((a, b) => byKeep(a.entry, b.entry) || a.at - b.at).slice(0, kept).map(({ entry }) => entry);
 }
 
 const keyOf = (entry) => `${entry?.place}#${entry?.ownedId}`;
@@ -461,7 +466,7 @@ export function wildernessCheck(view, settings, data, { zone = null, account = n
   counts.emptyForLimit += WORN.filter((slot) => slots[slot]?.pick === null && slots[slot]?.reason?.code === 'KEEP_EMPTY' && slots[slot].reason.params?.why === 'riskLimit').length;
 
   // The kept items are the game's K.
-  const game = keptBy(items.map((item) => ({ ...item, keepValue: item.risk.keepValue, loss: item.risk.loss })), kept).map(keyOf);
+  const game = keptBy(items.map((item) => ({ ...item, keepValue: item.risk.keepValue, loss: item.risk.loss, alwaysLost: item.risk.alwaysLost })), kept).map(keyOf);
   if (game.length !== keptKeys.size || game.some((key) => !keptKeys.has(key))) {
     fault('keptNotByOrder', `the setup keeps ${[...keptKeys].join(', ') || 'nothing'}, the game ${game.join(', ') || 'nothing'}`);
   }

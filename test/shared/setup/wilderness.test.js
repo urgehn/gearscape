@@ -170,7 +170,7 @@ describe('wilderness: the rule at the bosses of the fixtures', () => {
     expect(selection.risk.kept.map((entry) => entry.name)).toEqual(['Abyssal whip', 'Barrows gloves', 'Dragon defender']);
     expect(selection.risk.kept.every((entry) => entry.designated)).toBe(true);
     expect(pickOf(selection, 'shield').risk).toEqual({
-      loss: 240000, basis: 'repair', to: null, plus: null, keepValue: 68007, limitValue: 240000, kept: true, designated: true, assumed: false, traded: false,
+      loss: 240000, basis: 'repair', to: null, plus: null, keepValue: 68007, limitValue: 240000, kept: true, designated: true, assumed: false, traded: false, alwaysLost: false,
     });
     // Every pick has its loss line: the sallet a price, the cloak Perdu's, the amulet kept.
     expect(detail(slots.head, 'RISK_LOSS_PRICE').params).toEqual({ gp: price(PROSELYTE_SALLET) });
@@ -621,6 +621,37 @@ describe('wilderness: special-attack weapons, the order and the summaries', () =
     // The game keeps the mace; the dagger is in the figure.
     expect(selection.risk.kept.map((entry) => entry.ownedId)).toEqual([DRAGON_MACE]);
     expect(selection.risk.total).toBe(price(DRAGON_DAGGER_P));
+  });
+
+  it('wilderness: a Bracelet of ethereum is never kept, counts in the figure and says so; over the limit it is no keeper (review of the built work, finding 7)', () => {
+    // The charged bracelet cannot be traded and is priced by its uncharged version (43,174.5); the
+    // death table's alwaysLost holds it, and it is no weapon: the item itself is always lost.
+    const BRACELET = 21816;
+    const page = { weapon: ['Dragon mace'], hands: ['Bracelet of ethereum'] };
+    const ctx = holding(held([DRAGON_MACE, BRACELET]));
+    expect(riskOf(ctx, BRACELET)).toMatchObject({ loss: price(21817), basis: 'price', alwaysLost: true });
+    expect(riskOf(ctx, DRAGON_MACE).alwaysLost).toBe(false);
+
+    // At 100,000 both are under the limit: nothing is designated, and of the two the game keeps the
+    // mace alone, though the bracelet's keep value is the higher.
+    const at100 = synthetic(page, ctx, { limit: 100000 });
+    expect(pickOf(at100, 'hands').ownedId).toBe(BRACELET);
+    expect(at100.risk.kept.map((entry) => entry.ownedId)).toEqual([DRAGON_MACE]);
+    expect(at100.risk.total).toBe(price(21817));
+    expect(pickOf(at100, 'hands').risk).toMatchObject({ kept: false, designated: false, alwaysLost: true });
+    expect(detail(at100.slots.hands, 'RISK_ALWAYS_LOST')).toEqual(reason('RISK_ALWAYS_LOST', { item: 'Bracelet of ethereum' }));
+    expect(codesOf(at100.slots.hands)).not.toContain('RISK_KEPT_FREE');
+
+    // At 25,000 the mace takes a place, and the bracelet, which no place can keep, is passed over.
+    const at25 = synthetic(page, ctx);
+    expect(at25.risk.keepers).toEqual(['weapon']);
+    expect(pickOf(at25, 'hands')).toBeNull();
+    expect(skips(at25.slots.hands)).toEqual([['Bracelet of ethereum', 'SKIP_RISK_LIMIT']]);
+
+    // With the switch off it is worn, never kept, and in the figure.
+    const off = synthetic(page, ctx, { on: false });
+    expect(off.risk.kept.map((entry) => entry.ownedId)).toEqual([DRAGON_MACE]);
+    expect(off.risk.total).toBe(price(21817));
   });
 
   it('wilderness: two candidates near the keeper\'s value are passed over with SKIP_RISK_ORDER', () => {

@@ -1120,7 +1120,11 @@ function checkRisk(result, ctx, call, { reasons, required }, problems) {
     && !slotCandidates(ctx, call, item.place, { required }).some((candidate) => candidate.cheap);
 
   // 4. The kept items are the game's, by keep value and the tie rule; every designated item is one.
-  const ofGame = keptOf(items.map((item) => ({ place: item.place, ownedId: item.ownedId, keepValue: item.risk.keepValue, loss: item.risk.loss })), kept).map(keyOf);
+  const ofGame = keptOf(items.map((item) => ({ place: item.place, ownedId: item.ownedId, keepValue: item.risk.keepValue, loss: item.risk.loss, alwaysLost: item.risk.alwaysLost })), kept).map(keyOf);
+  // What the game never keeps says so (review of the built work, finding 7).
+  for (const item of items.filter((each) => each.risk.alwaysLost === true)) {
+    if (!item.details.some((entry) => entry?.code === 'RISK_ALWAYS_LOST')) line(4, `${item.where}: ${item.name} is always lost, and RISK_ALWAYS_LOST does not say so`);
+  }
   if (!same(keptKeys, ofGame)) line(4, `the kept items are ${keptKeys.join(', ') || 'none'}, and the game keeps ${ofGame.join(', ') || 'none'}`);
   for (const item of designated) {
     if (!isKept(item)) line(4, `${item.where}: ${item.name} is meant to be kept, and is not among the kept items`);
