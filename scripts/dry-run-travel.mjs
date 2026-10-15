@@ -57,8 +57,8 @@ export const TRAVEL_BUDGETS_MS = Object.freeze({ slowestView: 20, pass: 30000 })
 // pass fails: as task 3's behaviour 6 measures it, on the saved sections and, once they are saved,
 // the place pages, rounded down. Task 3 measured 69 % on the strategy sections alone (193 of 276
 // ways); with the place and monster pages of R3 saved (2026-10-15) the pass reads 696 of 1,222
-// ways on 235 pages that name a method, 57.0 %: most of the rest walk or describe the entrance.
-export const COVERAGE_FLOOR = 57;
+// ways on 235 pages that name a method, 56.96 %: most of the rest walk or describe the entrance.
+export const COVERAGE_FLOOR = 56;
 
 // The faults of a view, in the order the report and the verdict name them.
 export const TRAVEL_FAULTS = Object.freeze([
