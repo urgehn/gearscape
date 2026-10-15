@@ -4,7 +4,7 @@ import { caMarkId, diaryMarkId } from '../../../src/shared/account.js';
 import { ownedCounts, poolComplete } from '../../../src/shared/items/owned.js';
 import { questPointsOf, readQuestList } from '../../../src/shared/progress/quests.js';
 import {
-  describeReq, evaluateReq, findDiary, findQuestState, markOf, partialMarkId, questPointBounds, sameQuest,
+  describeReq, evaluateReq, findDiary, findQuestState, markOf, partialMarkId, questKey, questPointBounds, sameQuest,
 } from '../../../src/shared/requirements/evaluate.js';
 import { questEnum, questListHtml } from '../progress/data.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
@@ -470,6 +470,21 @@ describe('findQuestState', () => {
     const both = account({ quests: { 'Desert Treasure II - The Fallen Empire': 'FINISHED', 'Desert Treasure II': 'NOT_STARTED' } });
 
     expect(findQuestState(both, 'Desert Treasure II')).toBe('NOT_STARTED');
+    // Whichever stands first in the record.
+    const longFirst = account({ quests: { 'Desert Treasure II': 'IN_PROGRESS', 'Desert Treasure II - The Fallen Empire': 'FINISHED' } });
+    expect(findQuestState(longFirst, 'Desert Treasure II')).toBe('IN_PROGRESS');
+  });
+
+  it('evaluate: a name keys the same however often it is asked, and the first quest of a name in the record answers', () => {
+    // The key of a name is worked out once (the plan 5.12's budget of a progress build): asked again,
+    // and for another spelling of the name, the same key.
+    for (let i = 0; i < 3; i += 1) expect(questKey('  The  Ides of MILK ')).toBe('ides of milk');
+    expect(questKey('the ides of milk')).toBe('ides of milk');
+    expect([questKey(null), questKey(42), questKey('')]).toEqual(['', '', '']);
+    // Two names of one quest in one record: the first in the record's order; a state that is none of
+    // the three is passed over.
+    const twice = account({ quests: { 'Ides of milk': 'WHATEVER', 'The Ides of Milk': 'FINISHED', 'ides of milk': 'NOT_STARTED' } });
+    expect(findQuestState(twice, 'The Ides of Milk')).toBe('FINISHED');
   });
 
   it('does not take a quest for another whose name merely starts the same', () => {

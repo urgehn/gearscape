@@ -38,8 +38,21 @@ const leaf = (req, status, have = null, xpGap = null) => ({
 // Lower case with single spaces: the form in which names from the wiki and from the game are compared.
 const tidy = (text) => text.toLowerCase().replace(/\s+/g, ' ').trim();
 // The one identity of a quest by its name (progress catalogue, QuestEntry.key): lower case, single
-// spaces, without a leading "The". '' for what is no text.
-export const questKey = (name) => (typeof name === 'string' ? tidy(name).replace(/^the /, '') : '');
+// spaces, without a leading "The". '' for what is no text. A name's key is worked out once: the
+// goals of an account ask for the state of each quest leaf in a record of some two hundred names
+// (the stage 3b part 1 plan, 5.12: a progress build after a new sync within 150 ms). The keys are
+// a pure function of the name, so the memo never holds a wrong one; it stops growing at KEY_MEMO.
+const KEY_MEMO = 20000;
+const keysOfNames = new Map();
+export function questKey(name) {
+  if (typeof name !== 'string') return '';
+  let key = keysOfNames.get(name);
+  if (key === undefined) {
+    key = tidy(name).replace(/^the /, '');
+    if (keysOfNames.size < KEY_MEMO) keysOfNames.set(name, key);
+  }
+  return key;
+}
 const diaryKey = (area) => (typeof area === 'string' ? tidy(area.replace(/&/g, ' and ')).replace(/ diary$/, '') : '');
 
 // Whether two names are one quest, as two wiki pages may write it: equal without regard to
@@ -56,16 +69,22 @@ export function sameQuest(a, b) {
 // quest named "<wanted> - …" also counts. Two such quests are a guess, and nothing is returned.
 // exact: only the quest of that name counts (a quest with parts, whose parts are named
 // "<wanted> - …" and are no other name of it).
+// One walk over the record, in its order: the first quest of the name wins, as before.
 function questStateIn(quests, wanted, exact = false) {
   if (!isRecord(quests)) return null;
-  const known = Object.entries(quests)
-    .filter(([, state]) => QUEST_STATES.includes(state))
-    .map(([name, state]) => [questKey(name), state]);
-  const equal = known.find(([key]) => key === wanted);
-  if (equal) return equal[1];
-  if (exact) return null;
-  const longer = known.filter(([key]) => key.startsWith(`${wanted} - `));
-  return longer.length === 1 ? longer[0][1] : null;
+  const prefix = `${wanted} - `;
+  let longer = null;
+  let longerCount = 0;
+  for (const [name, state] of Object.entries(quests)) {
+    if (!QUEST_STATES.includes(state)) continue;
+    const key = questKey(name);
+    if (key === wanted) return state;
+    if (!exact && key.startsWith(prefix)) {
+      longer = state;
+      longerCount += 1;
+    }
+  }
+  return longerCount === 1 ? longer : null;
 }
 
 // parts: { [questKey of a quest with parts]: [the game's name of each part] } (the catalogue's
