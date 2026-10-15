@@ -135,10 +135,12 @@ describe('travel: bosses', () => {
     expect(view.subject).toEqual({ kind: 'boss', id: 'boss:barrows-chests', name: 'Barrows Chests', monster: null });
     expect(view.notes).toEqual([]);
     expect(view.missing).toEqual([]);
-    // A boss whose strategy page has no section takes its place's page: Vorkath's Ungael, which
-    // the list does not name.
+    // Vorkath's "Banking and transportation" is its strategy page's section (review of 2026-10-15,
+    // finding 7): Ungael, its one place, takes it, and not the page of the place, which the list
+    // does not name.
     const [ungael] = placesOf(boss('vorkath'));
-    expect(ungael.route.empty).toEqual(reason('ROUTE_NO_PAGE', { place: 'Ungael' }));
+    expect(ungael.route.empty).toBeNull();
+    expect(ungael.route.source).toEqual({ page: 'Vorkath/Strategies', section: 'Banking and transportation', checkedAt: FIXTURE_NOW });
   });
 
   it('travel: a raid without a location shows its own route alone', () => {

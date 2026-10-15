@@ -60,7 +60,8 @@ export const OWN_TABLE_STAND_IN = Object.freeze({ title: 'Frost dragon/Strategie
 // The travel pages of Getting there on the profile (Getting there plan, task 9): the page of every
 // place the seeded run opens. `boss` is the boss the Bosses view's smoke steps open, the first row
 // of the list with a setup: Vorkath. Its strategy page has no travel section of the plan's D1
-// ("Banking and transportation" is none), so its one place, Ungael, gives its route. The other
+// (as planned; since the review of 2026-10-15 its "Banking and transportation" is read, and gives
+// the route of Ungael, its one place, which the profile still holds). The other
 // places are those of the Blue dragons task's table, Ungael among them (the row of Vorkath). The
 // answers of question Q1 of that plan are not saved, so the fixtures hold no page of these places:
 // each place takes one of the three place pages written for the tests (test/fixtures/travel,

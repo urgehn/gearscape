@@ -39,18 +39,32 @@ const isTravelHeading = (title) => {
   return TRAVEL_HEADINGS.some((name) => name.toLowerCase() === words) || TRAVEL_PREFIXES.some((prefix) => words.startsWith(prefix));
 };
 
+// A heading that holds the word among others ("Banking and transportation", Vorkath/Strategies):
+// its paragraphs before the first bullet are the ways there; its bullets are about other things
+// (re-gearing), and are not read (review of 2026-10-15, finding 7).
+const MIXED_TRAVEL = /(?:^|[^a-z])transportation(?![a-z])/;
+const FIRST_BULLET = /^[*#]/m;
+
 // → { heading, body } | null: the first heading of level 2 or 3 that is one of TRAVEL_HEADINGS
 // (without case) or begins with "Getting to " or "Travel to ", as plain text, and what stands
-// below it up to the next heading of the same or a higher level. Read on stripInert(wikitext),
-// so a heading inside a comment is none.
+// below it up to the next heading of the same or a higher level; without one, the first such
+// heading that holds the word "transportation" among other words, with what stands below it up
+// to its first bullet. Read on stripInert(wikitext), so a heading inside a comment is none.
 export function transportSection(wikitext) {
   const text = stripInert(wikitext);
   const headings = [...text.matchAll(HEADINGS)].map((match) => ({ level: match[1].length, title: match[2], start: match.index, end: match.index + match[0].length }));
+  const bodyOf = (at) => {
+    const { level, end } = headings[at];
+    const next = headings.slice(at + 1).find((heading) => heading.level <= level);
+    return text.slice(end, next ? next.start : text.length);
+  };
   const at = headings.findIndex((heading) => heading.level <= 3 && isTravelHeading(heading.title));
-  if (at < 0) return null;
-  const { level, title, end } = headings[at];
-  const next = headings.slice(at + 1).find((heading) => heading.level <= level);
-  return { heading: plainText(title), body: text.slice(end, next ? next.start : text.length) };
+  if (at >= 0) return { heading: plainText(headings[at].title), body: bodyOf(at) };
+  const mixed = headings.findIndex((heading) => heading.level <= 3 && MIXED_TRAVEL.test(plainText(heading.title).toLowerCase()));
+  if (mixed < 0) return null;
+  const body = bodyOf(mixed);
+  const bullet = body.search(FIRST_BULLET);
+  return { heading: plainText(headings[mixed].title), body: bullet < 0 ? body : body.slice(0, bullet) };
 }
 
 // --- The words of a way ----------------------------------------------------------------------
@@ -91,11 +105,16 @@ export function wayText(wikitext, max = WAY_TEXT_MAX) {
 
 // --- Lines -----------------------------------------------------------------------------------
 
+// The categories of a page: links that file the page and show nothing ("[[Category:Strategies]]"
+// at the foot of its last section). A link to a category's page ("[[:Category:Teleports|…]]") shows its words.
+const PAGE_CATEGORIES = /\[\[\s*category\s*:[^\]]*\]\]/gi;
+
 // The text cut into lines, where a line break inside a template or a link breaks no line (a map
-// template, a checklist, a picture's caption), and without pictures, footnotes and galleries.
+// template, a checklist, a picture's caption), and without pictures, footnotes, galleries and the
+// page's categories.
 function logicalLines(text) {
   const lines = [''];
-  for (const piece of topLevel(stripInert(text).replace(FOOTNOTES, ''))) {
+  for (const piece of topLevel(stripInert(text).replace(FOOTNOTES, '').replace(PAGE_CATEGORIES, ''))) {
     if (piece.kind === 'file') continue;
     if (piece.kind !== 'text') {
       lines[lines.length - 1] += piece.source.replace(/\n/g, ' ');
@@ -304,9 +323,54 @@ function readClause(form, level, clause, quests) {
   return questOf(plainText(piece.target.split('#')[0]), quests, true);
 }
 
+// A condition written after the method and a dash (review of 2026-10-15, finding 2): "[[Player-
+// owned house]] [[Obelisk (Construction)|obelisk]] - Requires completion of the hard [[Wilderness
+// Diary]] or better for effective use" (King Black Dragon). Only "Requires" right after a dash.
+const DASH_REQUIRES = /\s[-–—]\s*requires\s+/i;
+// Where its clause ends: a comma, the end of a sentence, words of a purpose ("for effective use",
+// "to cross"), or "or better" after a tier of a diary or a level, which asks for that one or more.
+const DASH_STOP = /,|\.(?:\s|$)|\s(?:for|to|so|which|but|when|if)\s|\s+or\s+(?:better|higher|above)\b/i;
+const DASH_LEVEL = /^(?:level\s+)?(\d{1,3})\s+(?=\[\[)/i;
+const DASH_ICON = /^(?:level\s+)?(?=\{\{\s*scp\s*\|)/i;
+const DASH_COMPLETION = /^(?:the\s+)?(?:(?:partial\s+)?completion\s+of\s+)?/i;
+
+// The words of a part from the end of a dash condition's "Requires " on, up to where its clause
+// ends; null where the part holds no such dash.
+function dashClauseOf(text) {
+  const pieces = topLevel(text);
+  const at = pieces.findIndex((piece) => piece.kind === 'text' && DASH_REQUIRES.test(piece.source));
+  if (at < 0) return null;
+  const match = DASH_REQUIRES.exec(pieces[at].source);
+  let clause = '';
+  for (const piece of [{ kind: 'text', source: pieces[at].source.slice(match.index + match[0].length) }, ...pieces.slice(at + 1)]) {
+    if (piece.kind !== 'text') {
+      clause += piece.source;
+      continue;
+    }
+    const stop = piece.source.search(DASH_STOP);
+    if (stop >= 0) return clause + piece.source.slice(0, stop);
+    clause += piece.source;
+  }
+  return clause;
+}
+
+// → the requirement of a dash condition, 'unread' for one that names anything but one
+// requirement, null for a part without one.
+function dashConditionOf(text, quests) {
+  const clause = dashClauseOf(text);
+  if (clause === null) return null;
+  const words = clause.trim().replace(/\s+quest$/i, '');
+  const level = DASH_LEVEL.exec(words);
+  if (level) return readClause('skill', level[1], words.slice(level[0].length), quests) ?? 'unread';
+  const icon = DASH_ICON.exec(words);
+  if (icon) return readClause('icon', null, words.slice(icon[0].length), quests) ?? 'unread';
+  return readClause('completed', null, words.replace(DASH_COMPLETION, ''), quests) ?? 'unread';
+}
+
 // The condition the first part of a way opens with, in the forms of D4: a requirement, 'unread'
 // for a clause in such a form that names anything but one requirement (or tiers of one diary),
-// null for a way that opens with none.
+// null for a way that opens with none. Else (as built after the review of 2026-10-15) the
+// condition written after the way's method and a dash, "<method> - Requires …".
 function conditionOf(source, quests) {
   const text = stripInert(source).replace(FOOTNOTES, '').trim();
   for (const { form, words, verb } of OPENINGS) {
@@ -315,7 +379,7 @@ function conditionOf(source, quests) {
     const clause = clauseOf(text.slice(opening[0].length), verb === true);
     return readClause(form, opening[1] ?? null, clause, quests) ?? 'unread';
   }
-  return null;
+  return dashConditionOf(text, quests);
 }
 
 // --- The ways ---------------------------------------------------------------------------------

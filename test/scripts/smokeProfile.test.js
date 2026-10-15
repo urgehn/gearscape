@@ -444,16 +444,18 @@ describe('smoke profile', () => {
       await engines.travel(accountId, { activityId: task.activityId, monster: task.monsters[0].page }),
     ];
     expect([...new Set(views.flatMap(placesOf).map((place) => place.page))].sort()).toEqual([...titles].sort());
-    // Vorkath's strategy page has no travel section of D1 ("Banking and transportation" is none),
-    // so Ungael, its one place, takes the route of its own page.
+    // Vorkath's strategy page holds its way there under "Banking and transportation" (review of
+    // 2026-10-15, finding 7), so Ungael, its one place, takes that route.
     expect(placesOf(views[0]).map((place) => place.page)).toEqual(['Ungael']);
-    // Every place is drawn with the route of its page, and nothing is missing.
+    expect(placesOf(views[0])[0].route.source.page).toBe('Vorkath/Strategies');
+    // Every place is drawn with a route, the boss's first place with its strategy page's and the
+    // task's with that of their own pages, and nothing is missing.
     for (const view of views) {
       expect(view.missing).toEqual([]);
       expect(view.lockedPlaces).toEqual([]);
       for (const place of routedPlaces(view)) {
         expect(place.route.empty, place.label).toBeNull();
-        expect(place.route.source.page, place.label).toBe(place.page);
+        if (view !== views[0]) expect(place.route.source.page, place.label).toBe(place.page);
       }
     }
     expect(fetchImpl).not.toHaveBeenCalled();

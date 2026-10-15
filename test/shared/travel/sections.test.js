@@ -33,11 +33,26 @@ describe('transportSection', () => {
       expect(section?.heading, title).toBe('Transportation');
       expect(section.body.trim().length, title).toBeGreaterThan(100);
     }
-    // Vorkath's "Banking and transportation" is none of the headings.
-    const without = [...GOLDEN, ...SLAYER_GOLDEN, 'Slayer task/Dark beast'].filter((title) => !withSection.includes(title));
+    // Vorkath's "Banking and transportation" is no heading of the list, and is read as below.
+    const without = [...GOLDEN, ...SLAYER_GOLDEN, 'Slayer task/Dark beast'].filter((title) => !withSection.includes(title) && title !== 'Vorkath/Strategies');
     expect(without).toContain("K'ril Tsutsaroth/Strategies");
-    expect(without).toHaveLength(12);
+    expect(without).toHaveLength(11);
     for (const title of without) expect(transportSection(travelText(title)), title).toBeNull();
+  });
+
+  it('reads a heading that holds "transportation" among other words up to its first bullet', () => {
+    // Vorkath: one paragraph of the ways there, then bullets about re-gearing, which are no ways there.
+    const vorkath = transportSection(travelText('Vorkath/Strategies'));
+    expect(vorkath.heading).toBe('Banking and transportation');
+    expect(vorkath.body.trim()).toMatch(/^It is recommended to use \[\[Fremennik sea boots 4\]\];/);
+    expect(vorkath.body).not.toContain("'''POH without pool'''");
+    expect(parseWays(vorkath.body).ways).toEqual([]);
+    expect(parseWays(vorkath.body).lead).toHaveLength(1);
+    // A heading of the list comes first wherever it stands, and a word inside another is none.
+    expect(transportSection('== Banking and transportation ==\nA.\n* b\n== Transportation ==\n* [[Games necklace]]').heading).toBe('Transportation');
+    expect(transportSection('== Banking and transportation ==\nBy [[Games necklace]].\n\nOr a [[Charter ship]].\n* Bank at the chest.\n== Drops ==').body).toBe('\nBy [[Games necklace]].\n\nOr a [[Charter ship]].\n');
+    expect(transportSection('== Transportations of old ==\n* x')).toBeNull();
+    expect(transportSection('==== Banking and transportation ====\nBy boat.')).toBeNull();
   });
 
   it('stops at the next heading of its level', () => {
@@ -289,6 +304,33 @@ describe('parseWays', () => {
     ]);
     // A bullet that shows nothing (a map alone) is no way, and the next one takes its index.
     expect(read(['* {{Map|1,2}}', '* [[Fairy ring]]']).ways.map((way) => [way.index, way.text])).toEqual([[0, 'Fairy ring']]);
+  });
+
+  it("a page's categories at the foot of its last section are no way and no note", () => {
+    // Green dragon/Strategies ends its section with the page's categories.
+    const { lead, ways, notes } = read(['Getting there is quite simple with a [[games necklace]].', '', '[[Category:Strategies]]', '[[Category:Wilderness]]']);
+    expect([...lead, ...ways].map((way) => way.text)).toEqual(['Getting there is quite simple with a games necklace.']);
+    expect(notes).toEqual([]);
+    // A link to a category's page shows its words, and stays.
+    expect(read(['* See the [[:Category:Teleports|teleports]] or a [[Games necklace]].']).ways[0].text).toBe('See the teleports or a Games necklace.');
+  });
+
+  it('reads a condition written after the method and a dash: "<method> - Requires …"', () => {
+    const quests = questNames();
+    // King Black Dragon: the house obelisk and the games necklace with the obelisk ask for the hard
+    // Wilderness Diary "or better"; the Ghorrock Teleport for Desert Treasure I; the canoe's "This
+    // requires … as well as …" names two things, and is not read.
+    expect(waysOf('King Black Dragon/Strategies').ways.map((way) => way.condition)).toEqual([
+      null, diary('Wilderness', 'hard'), quest('Desert Treasure I'), diary('Wilderness', 'hard'), null,
+    ]);
+    const condition = (line) => read([line], { quests }).ways[0].condition;
+    expect(condition('* [[Fairy ring]] - Requires 76 [[Agility]].')).toEqual(skill('agility', 76));
+    expect(condition('* [[Fairy ring]] – requires {{SCP|Agility|76}} to cross.')).toEqual(skill('agility', 76));
+    // Two needs, or a need of a form D4 does not have, are not read: the way is not checked.
+    expect(condition('* [[Spirit tree]] - Requires [[Tree Gnome Village]] or [[The Grand Tree]].')).toBe('unread');
+    // A dash that is no condition, and "requires" without a dash, change nothing.
+    expect(condition('* [[Games necklace]] - the fastest way.')).toBeNull();
+    expect(condition('* A [[Charter ship]], requiring 3,200 coins.')).toBeNull();
   });
 
   it('a link to a file or a category is no ref', () => {
