@@ -6,8 +6,10 @@ import { describe, expect, it } from 'vitest';
 import {
   bestAmmoStrOf,
   buildWeaponOrder,
+  comparedMetrics,
   fillSlot,
   fillWeapon,
+  rankSlot,
   rankWeapons,
   resolveStaffOrder,
   slotMetric,
@@ -895,5 +897,52 @@ describe('fillSlot', () => {
     // A row given twice is one row, and the rows given are left as they were.
     expect(fillSlot('hands', [...rows, ...rows], { cls: 'melee', weaponRow: null }).row).toBe(gloves('Ferocious gloves'));
     expect(rows).toEqual([gloves('Ferocious gloves'), named('Amulet of fury'), gloves('Barrows gloves')]);
+  });
+});
+
+// The Wilderness rule (its plan's D12 and D13) walks every fill a slot could take, in the order
+// fillSlot() ranks them, and measures a keeper's gain in the bonuses fillSlot() compares.
+describe('rankSlot and comparedMetrics', () => {
+  const gloves = (name) => named(name);
+  const inline = (id, offensive, bonuses, defensive = {}) => ({ id, name: `Test ${id}`, slot: 'hands', offensive, bonuses, defensive });
+
+  it('fill: rankSlot ranks as fillSlot and leaves out rows without a positive compared bonus', () => {
+    const melee = { cls: 'melee', weaponRow: row(ABYSSAL_WHIP) };
+    // Strength first: Ferocious gloves 14, Barrows gloves 12, Combat bracelet 6; Graceful gloves
+    // have no bonus at all and are left out.
+    const hands = [gloves('Combat bracelet'), gloves('Graceful gloves'), gloves('Barrows gloves'), gloves('Ferocious gloves')];
+    expect(names(rankSlot('hands', hands, melee))).toEqual(['Ferocious gloves', 'Barrows gloves', 'Combat bracelet']);
+    // fillSlot takes the first of the same order, whatever order the rows come in.
+    for (const given of [hands, [...hands].reverse()]) {
+      expect(fillSlot('hands', given, melee).row).toBe(rankSlot('hands', given, melee)[0]);
+    }
+    // A row that stands first for having no penalty, and has nothing above zero, is no fill: it
+    // is not ranked, and the next row is (fillSlot itself answers null for such a pool).
+    const plain = inline(1, {}, {});
+    const penalised = inline(2, { stab: -8, slash: -8, crush: -8 }, { prayer: 1 });
+    expect(rankSlot('hands', [plain, penalised], { cls: 'melee', weaponRow: null })).toEqual([penalised]);
+    expect(fillSlot('hands', [plain, penalised], { cls: 'melee', weaponRow: null })).toBeNull();
+    // Only rows of the slot, each once; nothing for no rows.
+    expect(rankSlot('neck', [...hands, named('Amulet of fury'), named('Amulet of fury')], melee)).toEqual([named('Amulet of fury')]);
+    expect(rankSlot('hands', null, melee)).toEqual([]);
+    expect(rankSlot('hands', [], melee)).toEqual([]);
+    // A new array; the rows given are left as they were.
+    const given = [gloves('Barrows gloves'), gloves('Ferocious gloves')];
+    rankSlot('hands', given, melee).reverse();
+    expect(names(given)).toEqual(['Barrows gloves', 'Ferocious gloves']);
+  });
+
+  it('fill: comparedMetrics names the bonuses of each class in order', () => {
+    expect(comparedMetrics('melee')).toEqual(['strength bonus', 'attack bonus', 'prayer bonus', 'total defence bonus']);
+    expect(comparedMetrics('ranged')).toEqual(['ranged strength', 'ranged attack', 'prayer bonus', 'total defence bonus']);
+    expect(comparedMetrics('magic')).toEqual(['magic damage', 'magic attack', 'prayer bonus', 'total defence bonus']);
+    // No class, or one that is none to compare by: prayer, then the defences.
+    for (const cls of [null, undefined, 'mixed']) expect(comparedMetrics(cls), String(cls)).toEqual(['prayer bonus', 'total defence bonus']);
+    // Each a bonus slotMetric() reads, and a new array each time.
+    for (const cls of ['melee', 'ranged', 'magic', null]) {
+      for (const metric of comparedMetrics(cls)) expect(slotMetric(metric), metric).not.toBeNull();
+    }
+    comparedMetrics('melee').pop();
+    expect(comparedMetrics('melee')).toHaveLength(4);
   });
 });

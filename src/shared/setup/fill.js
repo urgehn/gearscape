@@ -335,6 +335,35 @@ export function slotMetric(metric, weaponRow = null) {
   return typeof metric === 'string' && METRICS.has(metric) ? METRICS.get(metric)(weaponRow) : null;
 }
 
+// cls: 'melee'|'ranged'|'magic', or anything else for none. → [metric]: the bonuses fillSlot()
+// compares the items of a slot by for that class, in order, as slotMetric() names them. The
+// Wilderness rule measures what a keeper adds in the first two (its plan's D13).
+export function comparedMetrics(cls) {
+  return [...(COMPARED[cls] ?? COMPARED.none)];
+}
+
+// The rows of a slot in the order fillSlot() ranks them, with the value of each in the bonuses
+// compared: rows level in all of them go by the lower id.
+function rankedRows(slot, rows, env) {
+  const names = COMPARED[env?.cls] ?? COMPARED.none;
+  const valueOf = names.map((name) => slotMetric(name, env?.weaponRow));
+  const values = new Map(distinct(rows).filter((row) => row.slot === slot).map((row) => [row, valueOf.map((read) => read(row))]));
+  const ranked = [...values.keys()].sort((a, b) => {
+    const [va, vb] = [values.get(a), values.get(b)];
+    const at = va.findIndex((value, i) => value !== vb[i]);
+    return at === -1 ? a.id - b.id : vb[at] - va[at];
+  });
+  return { names, values, ranked };
+}
+
+// slot, rows, env: as fillSlot() takes them. → [row]: the rows fillSlot() ranks, best first,
+// those with a value above zero in at least one compared bonus only: every row that could fill
+// the slot, in the order a fill is chosen. A new array.
+export function rankSlot(slot, rows, env) {
+  const { values, ranked } = rankedRows(slot, rows, env);
+  return ranked.filter((row) => values.get(row).some((value) => value > 0));
+}
+
 // slot: a worn slot. rows: the equipment rows of the found items that may fill it ("the items
 //   this setup can use"); a row worn in another slot does not compete.
 // env: { cls: 'melee'|'ranged'|'magic'|null, weaponRow: the row of the picked weapon, or null }
@@ -349,16 +378,9 @@ export function slotMetric(metric, weaponRow = null) {
 // ranged attack). Then the bonus that put it first is named, with the value it has there,
 // which is the highest of the rows and is zero or less.
 export function fillSlot(slot, rows, env) {
-  const names = COMPARED[env?.cls] ?? COMPARED.none;
-  const valueOf = names.map((name) => slotMetric(name, env?.weaponRow));
-  const values = new Map(distinct(rows).filter((row) => row.slot === slot).map((row) => [row, valueOf.map((read) => read(row))]));
+  const { names, values, ranked } = rankedRows(slot, rows, env);
   if (values.size === 0) return null;
 
-  const ranked = [...values.keys()].sort((a, b) => {
-    const [va, vb] = [values.get(a), values.get(b)];
-    const at = va.findIndex((value, i) => value !== vb[i]);
-    return at === -1 ? a.id - b.id : vb[at] - va[at];
-  });
   const [best] = ranked;
   const own = values.get(best);
   if (!own.some((value) => value > 0)) return null;
