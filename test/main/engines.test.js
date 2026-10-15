@@ -3212,6 +3212,8 @@ describe('engines: Getting there', () => {
 
     const task = await engines.travel(id, { activityId: BLUE_DRAGONS });
     expect(task.missing).toEqual([TRAVEL_PAGES]);
+    // Its download failed (the stand-in registry has no copy to give): not downloading.
+    expect(task.loading).toEqual([]);
     // A place on the list has no route yet, and is never said to have none.
     const taverley = placesOf(task).find((place) => place.label === 'Taverley Dungeon');
     expect(taverley.route).toBeNull();
@@ -3231,14 +3233,16 @@ describe('engines: Getting there', () => {
     });
     const { engines, id, datasets } = world({ account: onTask('Blue dragons'), tables: travelTables(), loads: { [TRAVEL_PAGES]: () => pending } });
 
-    // Answered while the download runs (a call that waited would time the test out).
-    expect((await engines.travel(id, { activityId: BLUE_DRAGONS })).missing).toEqual([TRAVEL_PAGES]);
+    // Answered while the download runs (a call that waited would time the test out); the view says
+    // the dataset is still downloading, so the card does not send the player to the connection.
+    const during = await engines.travel(id, { activityId: BLUE_DRAGONS });
+    expect([during.missing, during.loading]).toEqual([[TRAVEL_PAGES], [TRAVEL_PAGES]]);
     expect(await engines.slayer(id)).toMatchObject({ state: 'task', travelHint: null, missing: [] });
 
     finish(travelValues()[TRAVEL_PAGES]);
     await datasets.get(TRAVEL_PAGES);
     const arrived = await engines.travel(id, { activityId: BLUE_DRAGONS });
-    expect(arrived.missing).toEqual([]);
+    expect([arrived.missing, arrived.loading]).toEqual([[], []]);
     expect(placesOf(arrived).find((place) => place.label === 'Taverley Dungeon').route.empty).toEqual(reason('ROUTE_PAGE_NOT_HELD', { page: 'Taverley Dungeon' }));
   });
 

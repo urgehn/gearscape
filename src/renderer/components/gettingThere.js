@@ -282,12 +282,18 @@ function placeRow(place, i, card) {
 }
 
 // The notice of the wiki data that has not arrived, which a place without its route stands for:
-// what is missing is named, and never said as "no way" or "no place" (D26).
-function missingNotice(missing) {
-  const names = listOf(missing).filter(isText).map(datasetLabel).join(', ');
-  return names === ''
-    ? ''
-    : html`<div class="note-box">Some wiki data is not downloaded yet: ${names}. The places and ways below may be incomplete. Check the connection, then use Update wiki data under Settings.</div>`;
+// what is missing is named, and never said as "no way" or "no place" (D26). What is downloading
+// now (loading: the first copy of travel-pages after a start, in the background) is said to be
+// on its way; only the rest asks the player to look at the connection.
+function missingNotice(missing, loading) {
+  const coming = new Set(listOf(loading).filter(isText));
+  const names = (list) => list.map(datasetLabel).join(', ');
+  const waiting = listOf(missing).filter((name) => isText(name) && coming.has(name));
+  const absent = listOf(missing).filter((name) => isText(name) && !coming.has(name));
+  if (waiting.length === 0 && absent.length === 0) return '';
+  const onItsWay = waiting.length === 0 ? '' : html`<div class="note-box">Some wiki data is still downloading: ${names(waiting)}. The places and ways below are shown without it until it arrives.</div>`;
+  const notThere = absent.length === 0 ? '' : html`<div class="note-box">Some wiki data is not downloaded yet: ${names(absent)}. The places and ways below may be incomplete. Check the connection, then use Update wiki data under Settings.</div>`;
+  return html`${onItsWay}${notThere}`;
 }
 
 const cardOf = (body) => html`<section class="card travel-card"><div class="card-header"><div class="card-title">${TITLE}</div></div><div class="travel-body">${body}</div></section>`;
@@ -317,6 +323,6 @@ export function gettingThere(view, state = {}, { failed = false } = {}) {
     ? ''
     : fold('placesElsewhere', elsewhereLabel, card.folds.placesElsewhere === true, html`<div class="travel-places">${records(view.elsewhere.places).map((place) => placeRow(place, index++, card))}</div>`, 'travel-elsewhere');
 
-  const parts = [missingNotice(view.missing), quietReasonList(view.notes, now), ...rows, lockedPlaces, elsewhere].filter((part) => part !== '');
+  const parts = [missingNotice(view.missing, view.loading), quietReasonList(view.notes, now), ...rows, lockedPlaces, elsewhere].filter((part) => part !== '');
   return parts.length === 0 ? '' : cardOf(parts);
 }

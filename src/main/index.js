@@ -47,8 +47,12 @@ const HISCORES_TIMEOUT_MS = 15000;
 const WIKI_API_TIMEOUT_MS = 60000;
 
 // The wiki datasets the app asks for: those of the registry, and the travel pages, whose titles
-// are a table the app ships with (Getting there, D18).
-const DATASET_DEFS = datasetDefinitions({ travelTitles: tables.travelPages });
+// are a table the app ships with (Getting there, D18). Their first load (18 requests of text,
+// about 6 MB) and their weekly revision check (18 small requests) rest this long between two
+// requests: the download runs in the background (no view waits for it), the wiki gets no burst,
+// and a view's own request to the wiki's one lane goes between two of them.
+const TRAVEL_PAGES_PAUSE_MS = 1500;
+const DATASET_DEFS = datasetDefinitions({ travelTitles: tables.travelPages, pauseMs: TRAVEL_PAGES_PAUSE_MS });
 
 // What the title bar and the taskbar show for the window. Windows gets the
 // .ico: it holds an image for every size Windows asks for, and the small ones

@@ -161,6 +161,18 @@ describe('createDatasets: get', () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
+  it('loading(name) says whether a download of the dataset runs now, so a view can say it is still downloading', async () => {
+    const { datasets, release } = setupHeld();
+    expect(datasets.loading('alpha')).toBe(false);
+    expect(await datasets.get('alpha', { wait: false })).toBeNull();
+    expect(datasets.loading('alpha')).toBe(true);
+    release('alpha-new');
+    // Done once the copy is stored and announced.
+    await vi.waitFor(() => expect(datasets.loading('alpha')).toBe(false));
+    expect(await datasets.get('alpha', { wait: false })).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+    expect(() => datasets.loading('no such dataset')).toThrow(RangeError);
+  });
+
   it('a caller that does not wait still gets the copy of the disk cache', async () => {
     const { datasets, load } = setupHeld({ cached: { alpha: { value: 'alpha-old', fetchedAt: T0 - 10 } } });
 
@@ -875,6 +887,12 @@ describe('registry', () => {
     expect(wiki.pageRequests().map((request) => request.titles.length)).toEqual([...Array(17).fill(50), 45]);
 
     // Without the list there is nothing to ask for: the app cannot start that way.
+    // The app's definitions rest between two requests of travel-pages (TRAVEL_PAGES_PAUSE_MS of
+    // src/main/index.js); without pauseMs they do not.
+    const rested = [];
+    const two = { ...list, places: Array.from({ length: 60 }, (_, i) => `Test place ${String(i).padStart(2, '0')}`), monsterPages: [], konarAreas: [] };
+    await expect(datasetDefinitions({ travelTitles: two, pauseMs: 1200, sleep: (ms) => { rested.push(ms); return Promise.resolve(); } })['travel-pages'].load(fakeWiki().http, { previous: null })).rejects.toThrow(WikiError);
+    expect(rested).toEqual([1200]);
     expect(() => datasetDefinitions()).toThrow(TypeError);
     expect(() => datasetDefinitions({ travelTitles: null })).toThrow(TypeError);
     expect(() => datasetDefinitions({ travelTitles: { places: [] } })).toThrow(TypeError);

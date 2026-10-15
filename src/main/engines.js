@@ -998,13 +998,18 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     const built = await accountFor(account, data);
     const subject = travelSubjectOf(built, activityId);
     if (subject === null) return null;
-    return buildTravel(travelSharedFor(data, built.shared), {
+    const view = buildTravel(travelSharedFor(data, built.shared), {
       subject: subject.subject,
       monster: typeof monster === 'string' ? monster : null,
       account,
       reqCtx: reqContext(built.ctx, { kcOf: built.kcOf }),
       task: subject.task,
     });
+    // Of the datasets the view names as missing, those whose download runs now (the first copy of
+    // travel-pages after a start): the card says they are still downloading, not that they are
+    // not there (D26).
+    const downloading = (name) => typeof datasets.loading === 'function' && datasets.loading(name) === true;
+    return { ...view, loading: view.missing.filter(downloading) };
   }
 
   // The activities whose way could not be worked out for the hint, so that each is said once.

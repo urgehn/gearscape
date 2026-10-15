@@ -11,8 +11,11 @@
 // have is left out. A page stands under the title the wiki answered with, and `asked` lists the
 // titles of the list that led to it.
 //
-// The first load of the list as built (923 titles) costs 19 requests with text; a week later
-// it costs the 19 requests of the revision check and the text of the pages that changed.
+// The first load of the list as built (895 titles, after Q1 of the plan: 288 places, 5 more areas
+// of Konar's, 604 monster pages) costs 18 requests with text, about 6.3 MB as R3 measured them; a
+// week later it costs the 18 requests of the revision check and the text of the pages that
+// changed. The app rests between two requests (pauseMs, src/main/index.js), so the download runs
+// in the background in about half a minute and never holds the wiki's one lane for long.
 
 import { findTemplates, stripInert } from '../../shared/setup/wikitext.js';
 import { transportSection } from '../../shared/travel/sections.js';
@@ -131,19 +134,41 @@ function assemble(titles, { held, current, fetched }, now) {
   return { value: { pages: Object.fromEntries(pages), order: [...byPage.keys()], checkedAt: now }, answered };
 }
 
+const TITLES_PER_REQUEST = 50;
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+// The pages of `titles`, 50 to a request as fetchPages() asks for them, with `pause()` before
+// each request. → Map<title, page>, as fetchPages() gives it.
+async function pagesInTurn(http, titles, options, pause) {
+  const pages = new Map();
+  for (let from = 0; from < titles.length; from += TITLES_PER_REQUEST) {
+    await pause();
+    for (const [title, page] of await fetchPages(http, titles.slice(from, from + TITLES_PER_REQUEST), options)) pages.set(title, page);
+  }
+  return pages;
+}
+
 // previous: the last good value, or null. now: the time the pages are checked at. titles: the
-// titles of the list (travelPageTitles). limits: DEFAULT_LIMITS, or others for a cut of the
-// pages. → the dataset value. Throws a WikiError (kind 'invalid') when too few titles came with
-// their text or are held unchanged, which keeps the last good copy.
-export async function loadTravelPages(http, { previous = null, now = Date.now(), titles = [] } = {}, limits = DEFAULT_LIMITS) {
+// titles of the list (travelPageTitles). pauseMs: how long to rest between two requests of the
+// load (0, the default, for none; the app rests, so that a view's own request to the wiki goes
+// between two of them and the wiki gets no burst). sleep: (ms) → promise, the clock of the rest.
+// limits: DEFAULT_LIMITS, or others for a cut of the pages. → the dataset value. Throws a
+// WikiError (kind 'invalid') when too few titles came with their text or are held unchanged,
+// which keeps the last good copy.
+export async function loadTravelPages(http, { previous = null, now = Date.now(), titles = [], pauseMs = 0, sleep = wait } = {}, limits = DEFAULT_LIMITS) {
   const asked = [...new Set(titles.filter(isTitle))];
   if (asked.length === 0) throw new WikiError('travel-pages: the list of travel pages holds no title');
+  let sent = 0;
+  const pause = async () => {
+    if (sent > 0 && pauseMs > 0) await sleep(pauseMs);
+    sent += 1;
+  };
 
   const held = heldPages(previous);
   // With nothing held there is nothing to compare: every text is asked for.
-  const current = held.size > 0 ? await fetchPages(http, asked, { content: false }) : null;
+  const current = held.size > 0 ? await pagesInTurn(http, asked, { content: false }, pause) : null;
   const wanted = asked.filter((title) => wants(title, held, current));
-  const fetched = wanted.length > 0 ? await fetchPages(http, wanted, { content: true }) : new Map();
+  const fetched = wanted.length > 0 ? await pagesInTurn(http, wanted, { content: true }, pause) : new Map();
 
   const { value, answered } = assemble(asked, { held, current, fetched }, now);
   if (answered < limits.minShare * asked.length) {

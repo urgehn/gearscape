@@ -336,6 +336,31 @@ describe('travel-pages', () => {
     expect(none).toEqual({ pages: {}, order: [], checkedAt: T0 });
   });
 
+  it('travelPages: pauses between two of its requests, and not before the first or after the last', async () => {
+    // The app's first load (895 titles: 18 requests) and its weekly check run in the background
+    // and give the wiki's one lane a rest between two requests, so a view's own request (a gear
+    // page) goes between them and the wiki gets no burst. Here: two requests of text on a first
+    // load, a pause between them; two of the revision check and one of text a week later, a pause
+    // between each two.
+    const events = [];
+    const wiki = wikiWith();
+    const http = { getJson: (url) => { events.push(url.includes('rvprop=content') ? 'text' : 'check'); return wiki.http.getJson(url); } };
+    const sleep = (ms) => { events.push(`pause ${ms}`); return Promise.resolve(); };
+    const first = await loadTravelPages(http, { previous: null, now: T0, titles: TITLES, pauseMs: 1500, sleep });
+    expect(events).toEqual(['text', 'pause 1500', 'text']);
+    expect(first).toEqual(await firstLoad());
+
+    events.length = 0;
+    const previous = { ...first, pages: Object.fromEntries(Object.entries(first.pages).filter(([title]) => title !== 'Test place 07')) };
+    await loadTravelPages(http, { previous, now: T1, titles: TITLES, pauseMs: 1500, sleep });
+    expect(events).toEqual(['check', 'pause 1500', 'check', 'pause 1500', 'text']);
+
+    // Without a pause (the default: scripts and tests) nothing waits.
+    events.length = 0;
+    await loadTravelPages(http, { previous: null, now: T0, titles: TITLES, sleep });
+    expect(events).toEqual(['text', 'text']);
+  });
+
   it('travelPages: is fresh for seven days', () => {
     expect(TRAVEL_PAGES_TTL_MS).toBe(7 * DAY);
   });

@@ -85,14 +85,17 @@ export const DATASETS = {
 // → the datasets the app asks for: those of DATASETS, and travel-pages (Getting there, D18), whose
 // titles are a table the app ships with. A loader sees no other dataset, so the titles are handed
 // in here. travelTitles: the table travel-pages.json ({ places, konarAreas, monsterPages }).
+// pauseMs, sleep: the rest between two requests of travel-pages and its clock (loadTravelPages);
+// none by default, the app's own (src/main/index.js) rests.
 // Throws a TypeError for a table that names no title: the app would have nothing to ask for.
-export function datasetDefinitions({ travelTitles } = {}) {
+export function datasetDefinitions({ travelTitles, pauseMs = 0, sleep } = {}) {
   const titles = travelPageTitles(travelTitles);
   if (titles.length === 0) throw new TypeError('datasetDefinitions: travelTitles must be the table of travel pages, with at least one title');
+  const rest = sleep === undefined ? { pauseMs } : { pauseMs, sleep };
   return {
     ...DATASETS,
     // A revision check of every title once a week, and the text of the pages that changed.
-    'travel-pages': { ttlMs: TRAVEL_PAGES_TTL_MS, client: 'wiki', load: (http, context) => loadTravelPages(http, { ...context, titles }) },
+    'travel-pages': { ttlMs: TRAVEL_PAGES_TTL_MS, client: 'wiki', load: (http, context) => loadTravelPages(http, { ...context, titles, ...rest }) },
   };
 }
 
@@ -240,11 +243,18 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
     );
   }
 
+  // Whether a download of the dataset runs now: a view that names a dataset it has no copy of says
+  // it is still downloading while this is true (Getting there, D26), and that it is not there when
+  // it is not. Throws a RangeError for a name the registry does not know.
+  function loading(name) {
+    return stateOf(name).loading !== null;
+  }
+
   // Read what the disk already holds straight away, so status() is right before
   // the first get() and the UI can show the age of data from the last session.
   Promise.all(names.map((name) => prime(name, states.get(name)))).then((found) => {
     if (found.includes(true)) announce();
   });
 
-  return { get, refresh, status };
+  return { get, refresh, status, loading };
 }

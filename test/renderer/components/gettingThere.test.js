@@ -277,6 +277,19 @@ describe('gettingThere', () => {
     expect(grouped).not.toContain('note-box');
   });
 
+  it('gettingThere: a dataset that is still downloading is said to be downloading, not to want the connection checked', () => {
+    // The first start: travel-pages downloads in the background (about half a minute).
+    const downloading = draw({ ...travelSample('missing'), loading: ['travel-pages'] });
+    expect(downloading).toContain('<div class="note-box">Some wiki data is still downloading: Places and monster pages. The places and ways below are shown without it until it arrives.</div>');
+    expect(downloading).not.toContain('Check the connection');
+    // One that is downloading and one that is not: each is said as it is.
+    const both = draw({ ...travelSample('missing'), missing: ['gear-tables', 'travel-pages'], loading: ['travel-pages'] });
+    expect(both).toContain('Some wiki data is still downloading: Places and monster pages.');
+    expect(both).toContain('Some wiki data is not downloaded yet: Wiki gear tables. The places and ways below may be incomplete. Check the connection');
+    // A view without the field says what it said.
+    expect(draw(travelSample('missing'))).toContain('Some wiki data is not downloaded yet: Places and monster pages.');
+  });
+
   it("gettingThere: grouped places stand under their monster's name", () => {
     const markup = draw(travelSample('grouped'));
 
