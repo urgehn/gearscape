@@ -1,10 +1,12 @@
 // Setup panel: one setup of an activity, as the main process sends it (a SetupView). The gear
 // comes first: from top to bottom the controls (the switch between "From my bank" and
 // "Recommended (wiki)", the on-task switch with the line that says what it means, the switch
-// between the panel and the list, the key), one row that picks the setup, what stops the setup,
-// the warnings and every note that changes how the setup is read, what the task asks the player
-// to bring, the slots and the inventory (or, where the wiki has none, GearScape's default list),
-// the wiki's other examples, and last, folded, why this setup is the one shown.
+// "Wilderness risk mode" of a Wilderness setup with its line, the switch between the panel and the
+// list, the key), one row that picks the setup, what stops the setup, the warnings and every note
+// that changes how the setup is read (in the Wilderness the figure and what qualifies it), folded
+// the wiki's rules of a death in the Wilderness, what the task asks the player to bring, the slots
+// and the inventory (or, where the wiki has none, GearScape's default list), the wiki's other
+// examples, and last, folded, why this setup is the one shown.
 //
 // The panel only lays out. Every sentence about the account is a reason of the catalogue;
 // what the panel writes itself are headings, labels of controls and notices about the app's
@@ -25,7 +27,7 @@ import { reason } from '../../shared/setup/reasons.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html, raw } from '../html.js';
 import { fold, foldToggle } from './fold.js';
-import { drawsAnything, foundOnly, notFoundFold, shownOfPage } from './foundOnly.js';
+import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage } from './foundOnly.js';
 import { inventoryGrid } from './inventoryGrid.js';
 import { itemIcon } from './itemIcon.js';
 import { quietReasonLine, reasonLine } from './reasonLine.js';
@@ -61,6 +63,11 @@ const NO_DATA_TEXT =
   'Setup data from the OSRS Wiki is not available yet. Check the connection, then use Update wiki data under Settings.';
 const TO_RECOMMENDED = "Show the wiki's recommendation";
 const ON_TASK_SWITCH = 'I am on a Slayer task for this boss';
+// The switch of a Wilderness setup (the Wilderness plan's ruling 4): the setup picked to be cheap
+// to lose, or as GearScape picks it anywhere else. A label of a control.
+export const RISK_SWITCH = 'Wilderness risk mode';
+// The label of the fold of the wiki's rules of a death in the Wilderness, with how many it holds.
+const RISK_RULES_LABEL = 'Wilderness rules';
 const CANT_USE = "I can't use this";
 // The switch between the wiki's way of drawing a setup and the full list of its slot rows, as
 // [position, label]: the panel of the wiki, or the list. "Details" is the button of a slot row,
@@ -88,6 +95,16 @@ const PAGE_NOTES = ['CROSSCHECK_MISMATCH', 'PAGE_STALE'];
 export const FOLDED_NOTES = Object.freeze(['VARIANT_GENERIC', 'WEAR_NOT_CHECKED', 'BANK_AGE', 'PAGE_STALE']);
 // The notes that say what the on-task switch is set to mean: beside the switch, where it is drawn.
 const TASK_NOTES = ['ON_TASK', 'ON_TASK_UNKNOWN'];
+// The notes that say what the switch "Wilderness risk mode" is set to mean, and that prices are
+// missing (with the switch off and no prices both of the last two): beside the switch, where it
+// is drawn (the Wilderness plan's D15, D28).
+export const RISK_SWITCH_NOTES = Object.freeze(['RISK_MODE', 'RISK_MODE_OFF', 'RISK_NO_PRICES']);
+// The wiki's background rules of a death in the Wilderness and the special-attack weapons left in
+// the bank: reference material, folded under "Wilderness rules (N)" right below the notes above
+// the panel, quiet. Every other note of a Wilderness setup (where the boss is, the figure, what it
+// leaves out, the weapon that is not kept, the warnings of the game) stands above, as every note
+// that changes how a setup is read (D15).
+export const RISK_FOLDED_NOTES = Object.freeze(['RISK_KEPT_RULE', 'RISK_PVM_DEATH', 'RISK_SPECIAL_LEFT']);
 // How the answer of a condition is worded. A condition without an answer is shown by its text.
 const CONDITION_ANSWERS = { met: 'yes', unmet: 'no', unknown: 'not known' };
 
@@ -282,36 +299,77 @@ function taskSwitchOf(state, note) {
   return html`<span class="setup-task"><button type="button" class="setup-seg" id="setup-task-switch" data-action="setup-on-task" aria-pressed="${pressed(state.onTask === true)}">${ON_TASK_SWITCH}</button>${note}</span>`;
 }
 
-// The notes of the setup (amendment 16.6), in the order the main process sends them, in three
-// parts. `task`: the line of the on-task switch, beside it, where the switch is drawn. `above`:
-// every note that changes how the setup is read, quiet, above the slots. `why`: the reason of the
-// variant, the notes of FOLDED_NOTES and the source line, which say why this setup is the one
-// shown and are folded at the foot of the panel. A note about the wiki page takes the place of
-// the source line, wherever it stands. line: how a sentence is drawn. besideSwitch: whether the
-// on-task switch is drawn.
-function notesOf(view, state, line = reasonLine, besideSwitch = false) {
+// Whether the switch "Wilderness risk mode" is drawn: a setup of "From my bank" that has a risk
+// profile, that is one of a Wilderness activity (the main process says so with result.risk).
+// Recommended picks nothing, so there is nothing to pick for risk.
+const hasRiskSwitch = (result) => result.mode === 'bank' && isRecord(result.risk);
+
+// The switch "Wilderness risk mode", pressed while the setup is picked for risk, with the lines
+// that say what it is set to mean beside it (RISK_SWITCH_NOTES). `notes`: those lines, drawn. Its
+// id keeps the keyboard focus on it once the view was shown again for the change.
+function riskSwitchOf(result, notes) {
+  return html`<span class="setup-risk"><button type="button" class="setup-seg" id="setup-risk-switch" data-action="setup-risk" aria-pressed="${pressed(result.risk.on === true)}">${RISK_SWITCH}</button>${notes}</span>`;
+}
+
+// ctx: the handler context of the view the setup is on (its api, reload). setup: the SetupView on
+// screen, as that view checked it is the one of what it shows; null while none is. Flips the
+// switch "Wilderness risk mode" of that setup's activity and of no other: the settings keep the
+// activities whose switch is off (wildernessRiskOff), so the id of the activity is added where the
+// switch on screen is on and taken out where it is off; the others stay as they are. The view is
+// shown again even when saving failed, as the mode switch does, and the error is passed on. Nothing
+// for a setup without a Wilderness risk profile.
+export async function toggleRiskMode(ctx, setup) {
+  const id = setup?.activity?.id;
+  if (!isText(id) || !isRecord(setup.result) || !isRecord(setup.result.risk)) return;
+  const on = setup.result.risk.on === true;
+  try {
+    const settings = await ctx.api.settings.get();
+    const off = listOf(settings?.wildernessRiskOff).filter((entry) => isText(entry) && entry !== id);
+    await ctx.api.settings.set({ wildernessRiskOff: on ? [...off, id] : off });
+  } finally {
+    await ctx.reload();
+  }
+}
+
+// The notes of the setup (amendment 16.6), in the order the main process sends them, in five
+// parts. `task`: the line of the on-task switch, beside it, where the switch is drawn. `risk`: the
+// lines of the switch "Wilderness risk mode" (RISK_SWITCH_NOTES), beside it, where it is drawn.
+// `above`: every note that changes how the setup is read, quiet, above the slots. `rules`: the
+// wiki's rules of a death in the Wilderness (RISK_FOLDED_NOTES), quiet, with how many they are,
+// for the fold right below the notes above. `why`: the reason of the variant, the notes of
+// FOLDED_NOTES and the source line, which say why this setup is the one shown and are folded at
+// the foot of the panel. A note about the wiki page takes the place of the source line, wherever
+// it stands. line: how a sentence is drawn. besideSwitch: whether the on-task switch is drawn.
+// besideRisk: whether the switch "Wilderness risk mode" is drawn.
+function notesOf(view, state, line = reasonLine, besideSwitch = false, besideRisk = false) {
   const { result } = view;
   const { now } = state;
   const notes = listOf(result.notes);
   const pageNote = notes.some((note) => PAGE_NOTES.includes(note?.code));
   const lines = (some) => some.map((note) => line(note, now)).filter((drawn) => drawn !== '');
   const atSwitch = (note) => besideSwitch && TASK_NOTES.includes(note?.code);
+  const atRisk = (note) => besideRisk && RISK_SWITCH_NOTES.includes(note?.code);
+  const rule = (note) => RISK_FOLDED_NOTES.includes(note?.code);
   const folded = (note) => FOLDED_NOTES.includes(note?.code);
-  const above = lines(notes.filter((note) => !atSwitch(note) && !folded(note)));
+  const above = lines(notes.filter((note) => !atSwitch(note) && !atRisk(note) && !rule(note) && !folded(note)));
+  const rules = lines(notes.filter(rule));
   const why = [line(result.variantReason, now), ...lines(notes.filter(folded)), pageNote ? '' : sourceLine(view)].filter((drawn) => drawn !== '');
   return {
     task: lines(notes.filter(atSwitch)),
+    risk: lines(notes.filter(atRisk)),
     above: above.length === 0 ? '' : html`<div class="setup-notes">${above}</div>`,
+    rules: { count: rules.length, body: rules.length === 0 ? '' : html`<div class="setup-notes">${rules}</div>` },
     why: why.length === 0 ? '' : html`<div class="setup-notes">${why}</div>`,
   };
 }
 
 // One item of a list under the slots: the slot it is worn in (where that is said), its icon
-// and wiki name, the amount of a stack, and a tick when it was found.
-function itemLine(ref, { slot = null, qty = null, owned = false } = {}) {
-  return html`<li class="setup-item">${slot === null ? '' : html`<span class="setup-item-slot">${slotLabel(slot)}</span>`}${iconOf(ref)}<span class="setup-item-name">${
+// and wiki name, the amount of a stack, and a tick when it was found. reasons: what it risks in
+// the Wilderness (a weapon that is carried), drawn under it; the line then has a class of its own.
+function itemLine(ref, { slot = null, qty = null, owned = false, reasons = '' } = {}) {
+  return html`<li class="setup-item${reasons === '' ? '' : ' setup-carry'}">${slot === null ? '' : html`<span class="setup-item-slot">${slotLabel(slot)}</span>`}${iconOf(ref)}<span class="setup-item-name">${
     ref?.wikiName ?? ''
-  }</span>${Number.isInteger(qty) ? html`<span class="setup-item-qty">${formatNumber(qty)}</span>` : ''}${owned === true ? TICK : ''}</li>`;
+  }</span>${Number.isInteger(qty) ? html`<span class="setup-item-qty">${formatNumber(qty)}</span>` : ''}${owned === true ? TICK : ''}${reasons}</li>`;
 }
 
 // The sentence about an item that was passed over or is the alternative, behind its icon, so
@@ -367,25 +425,28 @@ function conditionText(condition) {
 
 // One alternative of a wiki row: icon and wiki name; a tick when it was found, with the name
 // of what was found where that is another; for one that was not found its price, or that it
-// cannot be traded; every wiki note in full; and the answer to each condition.
-function alternative(alt) {
+// cannot be traded; in a Wilderness setup what it costs to lose (alt.risk, ruling 9), quietly,
+// found or not; every wiki note in full; and the answer to each condition. now: epoch milliseconds.
+function alternative(alt, now) {
   const owned = alt?.owned === true;
   // A price that is not known is not shown at all, never as 0.
   const priced = Number.isFinite(alt?.price) && alt.price > 0;
   const price = owned ? '' : priced ? `about ${formatGp(alt.price)}` : alt?.tradeable === false ? 'untradeable' : '';
+  const loss = quietReasonLine(alt?.risk?.reason, now);
   return html`<span class="rec-alt${owned ? ' rec-alt-owned' : ''}">${iconOf(alt?.ref)}<span class="rec-name">${alt?.ref?.wikiName ?? ''}</span>${
     owned ? html`${TICK}${isText(alt.ownedName) ? html`<span class="rec-as">${alt.ownedName}</span>` : ''}` : ''
-  }${price === '' ? '' : html`<span class="rec-price">${price}</span>`}${listOf(alt?.notes).map((note) => html`<span class="rec-note">${note}</span>`)}${
+  }${price === '' ? '' : html`<span class="rec-price">${price}</span>`}${loss === '' ? '' : html`<span class="rec-risk">${loss}</span>`}${listOf(alt?.notes).map((note) => html`<span class="rec-note">${note}</span>`)}${
     listOf(alt?.conditions).map((condition) => html`<span class="rec-cond">${conditionText(condition)}</span>`)
   }</span>`;
 }
 
 // One list of the wiki's gear table, as the wiki writes it: "+" between what is used
 // together, ">" between what is preferred, "/" between what is equal. Nothing is added up.
-function recommendedList(slot, list) {
+// now: epoch milliseconds.
+function recommendedList(slot, list, now) {
   const first = list?.firstOwned?.row ?? null;
   return html`<section class="rec-list"><h4 class="setup-sub">${slotLabel(slot)}</h4><ol class="rec-rows">${listOf(list?.rows).map((row) => {
-    const parts = listOf(row?.parts).map((part) => joined(listOf(part?.tiers).map((tier) => joined(listOf(tier?.alts).map(alternative), '/')), '>'));
+    const parts = listOf(row?.parts).map((part) => joined(listOf(part?.tiers).map((tier) => joined(listOf(tier?.alts).map((alt) => alternative(alt, now)), '/')), '>'));
     return html`<li class="rec-row${first !== null && row?.row === first ? ' rec-row-first' : ''}" value="${row?.row}">${
       isText(row?.lead) ? html`<span class="rec-lead">${row.lead}</span>` : ''
     }${parts.length === 0 ? html`<span class="rec-text">${row?.text ?? ''}</span>` : joined(parts, '+')}</li>`;
@@ -398,7 +459,7 @@ function slotsOf(result, state) {
   const slots = isRecord(result.slots) ? result.slots : {};
   if (result.mode === 'recommended') {
     const lists = Object.entries(slots);
-    return lists.length === 0 ? '' : html`<div class="setup-rec">${lists.map(([slot, list]) => recommendedList(slot, list))}</div>`;
+    return lists.length === 0 ? '' : html`<div class="setup-rec">${lists.map(([slot, list]) => recommendedList(slot, list, state.now))}</div>`;
   }
   const worn = WORN_SLOTS.filter((slot) => Object.hasOwn(slots, slot));
   return worn.length === 0 ? '' : html`<div class="setup-slots">${worn.map((slot) => slotRow(slot, slots[slot], state))}</div>`;
@@ -406,11 +467,12 @@ function slotsOf(result, state) {
 
 const block = (title, content) => html`<div class="setup-block"><div class="setup-sub">${title}</div>${content}</div>`;
 
-// The special-attack weapons that were found: carried, not worn.
-function carryBlock(result) {
+// The special-attack weapons that were found: carried, not worn. In a Wilderness setup each with
+// what it risks under it, quiet (its reasons: that the game keeps it, what it costs to lose).
+function carryBlock(result, now) {
   const special = listOf(result.special);
   if (result.mode !== 'bank' || special.length === 0) return '';
-  return block('Carry', html`<ul class="setup-items">${special.map((entry) => itemLine(entry?.ref, { owned: entry?.owned }))}</ul>`);
+  return block('Carry', html`<ul class="setup-items">${special.map((entry) => itemLine(entry?.ref, { owned: entry?.owned, reasons: reasonsOf(entry?.reasons, now, quietReasonLine) }))}</ul>`);
 }
 
 // One line of what the task asks the player to bring (a RequiredLine): the item with its icon,
@@ -486,7 +548,8 @@ function loadoutBlock(loadout) {
 function gridOf(inventory, { now, bank, notFound }, key) {
   if (!bank) return inventoryGrid(inventory, now);
   const shown = foundOnly(inventory);
-  return html`${drawsAnything(shown) ? inventoryGrid(shown, now) : ''}${notFoundFold(inventory, { open: notFound, key, now })}`;
+  // In a Wilderness setup what the inventory risks stands under it, and under its folded line.
+  return html`${drawsAnything(shown) ? inventoryGrid(shown, now) : ''}${notFoundFold(inventory, { open: notFound, key, now })}${riskNotes(inventory, now, reasonLine)}`;
 }
 
 // The wiki inventories of the variant: the first, with a tab for each when it has several.
@@ -545,7 +608,7 @@ function dollParts(result, now) {
       const entry = Object.hasOwn(slots, slot) ? slots[slot] : null;
       if (!isRecord(entry)) return '';
       if (result.mode !== 'recommended') return slotRow(slot, entry, { now, expanded: { [slot]: true } });
-      return html`${recommendedList(slot, entry)}<button type="button" class="btn btn-sm" data-action="setup-toggle" data-slot="${slot}" aria-expanded="true">Hide</button>`;
+      return html`${recommendedList(slot, entry, now)}<button type="button" class="btn btn-sm" data-action="setup-toggle" data-slot="${slot}" aria-expanded="true">Hide</button>`;
     },
   };
 }
@@ -559,18 +622,19 @@ function listBody(view, state) {
   const own = listOf(result.inventories).length > 0;
   const { loadouts, inventories, extras } = shownOfPage(view);
   const show = { now: state.now, bank: result.mode === 'bank', notFound: isRecord(state.folds) && state.folds.notFound === true };
-  return html`${slotsOf(result, state)}${carryBlock(result)}${requiredBlock(result, state.now, reasonLine, state.bring === true)}${loadouts.map(loadoutBlock)}${
+  return html`${slotsOf(result, state)}${carryBlock(result, state.now)}${requiredBlock(result, state.now, reasonLine, state.bring === true)}${loadouts.map(loadoutBlock)}${
     own ? inventoryBlock(inventories, state, show) : checklistBlock(result.checklist, state.now)
   }${extrasBlock(extras, own, show)}${leftOut(view, state.now, reasonLine)}`;
 }
 
 // The line of controls at the head of the panel: the mode, the on-task switch where it switches
-// something (with its line beside it), and at its end the switch between the panel and the list,
-// with the key of the panel beside it. `withKey`: the panel has marks to explain. `task`: the
-// on-task switch and its line, or nothing.
-function controlsOf(view, state, details, withKey, task) {
+// something (with its line beside it), the switch "Wilderness risk mode" of a Wilderness setup
+// (with its lines beside it), and at its end the switch between the panel and the list, with the
+// key of the panel beside it. `withKey`: the panel has marks to explain. `task`: the on-task
+// switch and its line, or nothing. `risk`: the risk switch and its lines, or nothing.
+function controlsOf(view, state, details, withKey, task, risk = '') {
   const folds = isRecord(state.folds) ? state.folds : {};
-  return html`<div class="setup-controls">${modeSwitch(view.mode)}${task}<span class="setup-controls-end">${
+  return html`<div class="setup-controls">${modeSwitch(view.mode)}${task}${risk}<span class="setup-controls-end">${
     details || !withKey ? '' : keyToggle(folds.key === true)
   }${displaySwitch(details)}</span></div>`;
 }
@@ -591,7 +655,7 @@ function drawsPanel(view) {
 //   inventoryTab  the inventory that is chosen
 //   onTask        the on-task switch of a boss
 //   details       true shows the full list of slot rows instead of the panel (fullListOf)
-//   folds         { why?, key?, examples?, setups?, notFound? }: the folds that are open (fold.js)
+//   folds         { why?, key?, examples?, setups?, notFound?, risk? }: the folds that are open (fold.js)
 //   bring         the panel stands on the page of a boss: what to bring is headed "Bring"
 // → markup; nothing for a view that is none.
 export function setupPanel(view, state) {
@@ -613,10 +677,13 @@ export function setupPanel(view, state) {
   // Above the panel the lines are kept short: where a sentence comes from is a mark.
   const line = details ? reasonLine : quietReasonLine;
   const switchable = hasTaskSwitch(view, panelState);
-  const notes = notesOf(view, panelState, line, switchable);
+  const riskSwitch = hasRiskSwitch(result);
+  const notes = notesOf(view, panelState, line, switchable, riskSwitch);
   const bring = panelState.bring === true;
+  // The wiki's rules of a death in the Wilderness, folded right below the notes above the panel.
+  const rules = fold('risk', `${RISK_RULES_LABEL} (${notes.rules.count})`, folds.risk === true, notes.rules.body, 'setup-risk-rules');
   return html`<div class="setup-panel${details ? '' : ' setup-panel-doll'}">
-    ${controlsOf(view, panelState, details, drawsPanel(view), switchable ? taskSwitchOf(panelState, notes.task) : '')}
+    ${controlsOf(view, panelState, details, drawsPanel(view), switchable ? taskSwitchOf(panelState, notes.task) : '', riskSwitch ? riskSwitchOf(result, notes.risk) : '')}
     ${picker(view, folds.setups === true)}
     ${blockersOf(result, now, line)}
     ${
@@ -624,7 +691,7 @@ export function setupPanel(view, state) {
         ? ''
         : html`<div class="note-box">Some wiki data is not downloaded yet: ${missing}. Parts of this setup are shown as the wiki writes them.</div>`
     }
-    ${notes.above}
+    ${notes.above}${rules}
     ${
       // What the task asks the player to bring, and GearScape's default list where the wiki has
       // no inventory, belong to both presentations: above the panel and after it, or in their

@@ -41,8 +41,9 @@ const WHY = { shared: { folds: { why: true } } };
 
 // window.gearscape as far as the view uses it. slayer.get answers with `view`; setup.get with
 // `setup`, or throws it when it is an Error; travel.get (Getting there) the same with `travel`.
-function fakeApi(view, setup = null, travel = null) {
-  const settings = { setupMode: 'bank' };
+// `stored`: settings the app holds besides the mode.
+function fakeApi(view, setup = null, travel = null, stored = {}) {
+  const settings = { setupMode: 'bank', ...stored };
   const answer = (value) => vi.fn(async () => {
     if (value instanceof Error) throw value;
     return value;
@@ -51,7 +52,7 @@ function fakeApi(view, setup = null, travel = null) {
     slayer: { get: vi.fn(async () => view), choose: vi.fn(async () => true) },
     setup: { get: answer(setup), choose: vi.fn(async () => true) },
     travel: { get: answer(travel) },
-    settings: { set: vi.fn(async (patch) => Object.assign(settings, patch)) },
+    settings: { get: vi.fn(async () => structuredClone(settings)), set: vi.fn(async (patch) => Object.assign(settings, patch)) },
     account: { setManual: vi.fn(async () => null), setUnlock: vi.fn(async () => ({})) },
   };
 }
@@ -62,7 +63,7 @@ describe('slayer view', () => {
     expect(slayer.title).toBe('Slayer');
     expect(slayer.reloadOn).toEqual(['data-status']);
     expect(Object.keys(slayer.actions)).toEqual([
-      'setup-mode', 'setup-variant', 'setup-details', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'slayer-choose', 'slayer-monster',
+      'setup-mode', 'setup-variant', 'setup-details', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-risk', 'slayer-choose', 'slayer-monster',
       'travel-place', 'travel-have',
     ]);
     expect(slayer.inputs).toEqual({});
@@ -479,6 +480,29 @@ describe('slayer view', () => {
       expect(ctx.state.inventoryTab).toBe(1);
       slayer.actions['setup-inventory'](ctx, { index: 'x' });
       expect(ctx.state.inventoryTab).toBe(1);
+    });
+
+    it("slayer view: setup-risk saves the list with the task's activity id and reloads", async () => {
+      const data = slayerSample('krystilia');
+      // A task from Krystilia is done in the Wilderness: its setup has the switch.
+      expect(render(data)).toContain('<button type="button" class="setup-seg" id="setup-risk-switch" data-action="setup-risk" aria-pressed="true">');
+      const api = fakeApi(data.slayer, data.setup, null, { wildernessRiskOff: ['boss:vetion'] });
+      const ctx = fakeContext(vi, { api, data });
+
+      await slayer.actions['setup-risk'](ctx, {});
+      expect(api.settings.set.mock.calls).toEqual([[{ wildernessRiskOff: ['boss:vetion', 'slayer:dust devils'] }]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      // The same task from another master is no Wilderness task: no switch, and nothing to save.
+      const konar = slayerSample('blueDragons');
+      expect(render(konar)).not.toContain('setup-risk-switch');
+      const other = fakeContext(vi, { api: fakeApi(konar.slayer, konar.setup), data: konar });
+      await slayer.actions['setup-risk'](other, {});
+      expect(other.api.settings.set).not.toHaveBeenCalled();
+      expect(other.reload).not.toHaveBeenCalled();
+      // A setup that came late for another activity is not the one on screen.
+      const late = fakeContext(vi, { api: fakeApi(data.slayer, data.setup), data: { ...data, setup: { ...data.setup, activity: { ...data.setup.activity, id: 'slayer:abyssal demons' } } } });
+      await slayer.actions['setup-risk'](late, {});
+      expect(late.api.settings.set).not.toHaveBeenCalled();
     });
 
     it('setup-toggle opens the two-handed and the special-attack lists, which the doll shows as slots of their own', () => {

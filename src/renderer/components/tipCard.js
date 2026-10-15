@@ -21,6 +21,8 @@ export const TIP_STATES = Object.freeze({
   warning: ['tip-state-warning', 'warning'],
   estimate: ['tip-state-other', 'estimate'],
   required: ['tip-state-required', 'required'],
+  // A pick of a Wilderness setup the game keeps when a player kills you, at GearScape's prices.
+  kept: ['tip-state-kept', 'kept on death'],
 });
 
 // → the attributes that tie an element to its card: the id of the card in data-tip, which

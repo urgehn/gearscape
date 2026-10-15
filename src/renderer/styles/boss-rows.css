@@ -56,6 +56,9 @@
   gap: 3px 4px;
   min-width: 0;
 }
+/* A tag longer than its column ("Through the Wilderness") wraps inside itself rather than run
+   into the facts. */
+.boss-list .boss-head > .boss-tags > .badge { max-width: 100%; white-space: normal; }
 .boss-list .boss-head > .boss-facts { grid-column: 5; }
 .boss-list .boss-head > .boss-actions {
   grid-column: 6;

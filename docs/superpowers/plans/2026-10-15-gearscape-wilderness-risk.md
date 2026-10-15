@@ -839,6 +839,33 @@ keptOf(entries, kept)
 // src/renderer/views/bosses.js: wildernessBadge(row): "Wilderness" (zone in) or "Through the Wilderness"
 //   (approach) as a quiet badge in .boss-tags, on the row and the page of the boss; actions gain 'setup-risk'.
 // src/renderer/views/slayer.js: actions gain 'setup-risk'.
+//
+// As built (task 8):
+// - Contract change: toggleRiskMode(ctx, setup) takes the SetupView on screen as its second argument, as each
+//   view checks it is the one of what it shows (bosses.js: shownSetup(ctx), the open boss's setup for the list's
+//   account; slayer.js: shownSetup(ctx.data)), so a setup that came late for another activity is never switched.
+//   It toggles by the switch on screen (result.risk.on): on → the id is added, off → it is taken out; every other
+//   id of the list stays. A setup without result.risk (or none) saves nothing and does not reload. In bosses.js
+//   'setup-risk' stands right after 'setup-on-task', in slayer.js after 'setup-inventory'.
+// - setupPanel.js exports RISK_SWITCH, RISK_SWITCH_NOTES and RISK_FOLDED_NOTES. The switch stands in
+//   <span class="setup-risk"> with its lines; the fold is fold('risk', 'Wilderness rules (N)', …, 'setup-risk-rules')
+//   with its lines in a .setup-notes, written right after the notes above (also in Recommended, where it holds
+//   RISK_KEPT_RULE). Notes beside the switch stay above where no switch is drawn.
+// - The doll: MARKS.kept is ['doll-mark-kept', '◆'], drawn at the lower left of a slot (the lower right holds
+//   the found mark of a carried weapon); TIP_STATES (tipCard.js) gains kept: 'kept on death'. The card of a slot
+//   adds, after its reason and warnings, the details RISK_KEPT, RISK_KEPT_FREE, RISK_LOSS, RISK_LOSS_PRICE and
+//   RISK_LOSS_UNKNOWN. A carried special weapon is marked kept where special[].risk.kept and its card holds its
+//   reasons. The card's alternatives carry .rec-risk as the list's do.
+// - riskNotes(inventory, now, line) of foundOnly.js draws an inventory's risk.notes as <div class="inv-risk">, in
+//   bank mode only: in the list after the folded line of what was not found, in the panel as the last part of the
+//   inventory panel (its `after`, at the width of the grid).
+// - The badge is <span class="badge badge-muted">; boss-rows.css lets a tag wrap inside the column of the tags
+//   (112 px), which "Through the Wilderness" is wider than.
+// - test/renderer/views/samples.js: viewOf applies riskProfile() with the settings as withProfile() does;
+//   wildernessSetupViewFor(bossKey, { bank, mode, variant, on, kept, limit, prices }) over the six Wilderness pages,
+//   wildernessCarryView() (a synthetic page with a carried Dragon dagger(p)), wildernessBossList() (the six bosses
+//   built from their pages), slayerSample('krystilia') (Dust Devils from Krystilia); every row of bossList() carries
+//   wilderness as the engines' rows do.
 ```
 
 ### 5.10 Verification (task 9)

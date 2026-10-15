@@ -116,6 +116,17 @@ function notFoundItem(entry) {
   }${entry.inPouch === true ? html`<span class="setup-item-slot">Rune pouch</span>` : ''}${price === '' ? '' : html`<span class="rec-price">${price}</span>`}</li>`;
 }
 
+// inventory: an InventoryResult as the main process sent it. now: epoch milliseconds. line: how a
+// sentence is drawn (reasonLine in the full list, quietReasonLine in the panel). → markup: what the
+// inventory of a Wilderness setup risks (risk.notes: what its found items are worth, an item over
+// the limit, the looting bag, the rune pouch; the Wilderness plan's 5.7), under its grid; nothing
+// for an inventory that says none. Only "From my bank" has them.
+export function riskNotes(inventory, now, line) {
+  const notes = isRecord(inventory?.risk) ? listOf(inventory.risk.notes) : [];
+  const lines = notes.map((note) => line(note, now)).filter((drawn) => drawn !== '');
+  return lines.length === 0 ? '' : html`<div class="inv-risk">${lines}</div>`;
+}
+
 // inventory: an InventoryResult as the main process sent it. open: whether the fold `notFound`
 // is open (one fold for every inventory of the view, a way of reading as the key is). key: what
 // tells this line from the others of the view ('inv', 'x0'). now: epoch milliseconds.

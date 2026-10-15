@@ -214,7 +214,8 @@ button.doll-btn:hover { border-color: var(--accent-line); }
 }
 
 /* The marks of a slot, in its corners: found or not at the lower right, a warning at the upper
-   right, an estimate or a required item at the upper left. */
+   right, an estimate or a required item at the upper left, and in a Wilderness setup an item the
+   game keeps at the lower left, where it meets no other mark (a carried weapon is also found). */
 .doll-mark,
 .doll-key {
   display: inline-flex;
@@ -242,6 +243,7 @@ button.doll-btn:hover { border-color: var(--accent-line); }
 .doll-mark.doll-mark-warning { top: -4px; right: -4px; }
 .doll-mark.doll-mark-estimate,
 .doll-mark.doll-mark-required { top: -4px; left: -4px; }
+.doll-mark.doll-mark-kept { bottom: -4px; left: -4px; }
 
 .doll-mark-found { color: var(--state-ready); }
 .doll-mark-lower { color: var(--state-caution); font-variant-numeric: tabular-nums; }
@@ -249,6 +251,7 @@ button.doll-btn:hover { border-color: var(--accent-line); }
 .doll-mark-warning { color: var(--state-caution); }
 .doll-mark-estimate { color: var(--blue-light); }
 .doll-mark-required { color: var(--gold-light); }
+.doll-mark-kept { color: var(--purple-light); }
 
 /* The slots of their own below the panel: the two-handed and the special-attack weapons of the
    wiki's lists, or the special-attack weapons that are carried. */
@@ -447,7 +450,8 @@ button.doll-btn:hover { border-color: var(--accent-line); }
 
 /* So does the folded line of what "From my bank" did not find (foundOnly.js): a long sentence
    wraps under the grid, and the list it opens wraps inside the same width. */
-.inv-panel > .inv-not-found {
+.inv-panel > .inv-not-found,
+.inv-panel > .inv-risk {
   width: 0;
   min-width: 100%;
 }
@@ -522,6 +526,7 @@ button.doll-btn:hover { border-color: var(--accent-line); }
 .tip-state-other { border-color: rgba(106, 154, 224, 0.4); color: var(--blue-light); }
 .tip-state-unknown { color: var(--text-secondary); }
 .tip-state-required { border-color: var(--accent-line); color: var(--gold-light); }
+.tip-state-kept { border-color: rgba(138, 74, 204, 0.55); color: var(--purple-light); }
 
 .tip-body {
   display: flex;
@@ -578,6 +583,11 @@ button.doll-btn:hover { border-color: var(--accent-line); }
   align-items: center;
   gap: 0 4px;
 }
+
+/* What an item of a Wilderness table costs to lose: on a line of its own under the item, from
+   where its name starts. */
+.tip-alt > .rec-risk { flex: 1 0 100%; padding-left: 14px; }
+.tip-alt > .rec-risk > .reason { font-size: var(--text-min); }
 
 .tip-alt-name { color: var(--text-primary); }
 .tip-alt-found .tip-alt-name { font-weight: 600; color: var(--text-white); }

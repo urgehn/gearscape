@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyState } from '../../src/renderer/components/emptyState.js';
+import { FOLDS, foldOpen, setFold } from '../../src/renderer/components/fold.js';
 import { ageText, freshnessChip, sourceLabel } from '../../src/renderer/components/freshnessChip.js';
 import { initialsOf, itemIcon, wikiImageUrl } from '../../src/renderer/components/itemIcon.js';
 import { skillGrid } from '../../src/renderer/components/skillGrid.js';
@@ -325,5 +326,18 @@ describe('emptyState', () => {
     const state = toString(emptyState('Offline', html`Try <b>Refresh</b>.`));
 
     expect(state).toContain('<div class="empty-desc">Try <b>Refresh</b>.</div>');
+  });
+});
+
+describe('fold', () => {
+  it('fold: risk is a fold', () => {
+    // The wiki's rules of a death in the Wilderness, under a Wilderness setup (the Wilderness plan, task 8).
+    expect(FOLDS).toContain('risk');
+    const state = {};
+    expect(foldOpen(state, 'risk')).toBe(false);
+    expect(setFold(state, 'risk')).toBe(true);
+    expect(foldOpen(state, 'risk')).toBe(true);
+    expect(setFold(state, 'risk', false)).toBe(true);
+    expect(foldOpen(state, 'risk')).toBe(false);
   });
 });

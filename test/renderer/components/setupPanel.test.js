@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
 import { itemIcon } from '../../../src/renderer/components/itemIcon.js';
-import { FOLDED_NOTES, setupPanel, slotRow, stripOrder, wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
+import { quietReasonLine, reasonLine } from '../../../src/renderer/components/reasonLine.js';
+import { FOLDED_NOTES, setupPanel, slotRow, stripOrder, toggleRiskMode, wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
+import { formatGp } from '../../../src/shared/format.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import {
@@ -13,18 +15,22 @@ import {
   NOW,
   SETUP_KINDS,
   count,
+  fakeContext,
   setupView,
   setupViewFor,
   slayerSample,
   slayerSetupViewFor,
+  wildernessCarryView,
+  wildernessSetupViewFor,
 } from '../views/samples.js';
 
 const IMAGES = 'https://oldschool.runescape.wiki/images/';
 const WIKI = 'https://oldschool.runescape.wiki/w/';
 // The actions contract 5.14 gives the panel, the switch "Panel | List" between the setup as the
 // wiki draws it and the full list of its slot rows, and the folds (fold.js). The hosting view
-// defines the first, renderer/index.js the last.
-const ACTIONS = ['setup-mode', 'setup-variant', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-on-task', 'open-external', 'setup-details', 'fold'];
+// defines the first, renderer/index.js the last. The switch "Wilderness risk mode" of a Wilderness
+// setup is the hosting view's too (the Wilderness plan's 5.9).
+const ACTIONS = ['setup-mode', 'setup-variant', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-on-task', 'open-external', 'setup-details', 'fold', 'setup-risk'];
 const NO_DATA =
   'Setup data from the OSRS Wiki is not available yet. Check the connection, then use Update wiki data under Settings.';
 const NO_ITEM_NAMES = 'Item names are not downloaded yet, so this inventory is shown as the wiki writes it.';
@@ -67,6 +73,19 @@ const wordsOf = (button) => button.match(/ title="([^"]*)"/)?.[1] ?? button.matc
 const recLists = (markup) => markup.split('<section class="rec-list">').slice(1).map((list) => list.slice(0, list.indexOf('</section>')));
 const recListOf = (markup, title) => recLists(markup).find((list) => list.startsWith(`<h4 class="setup-sub">${title}</h4>`));
 const altsOf = (slots) => Object.values(slots).flatMap((slot) => slot.rows.flatMap((row) => row.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts))));
+
+// The element that starts at `from` (an opening tag of a div or a section), to its closing tag.
+function elementAt(markup, from) {
+  const tag = markup.slice(from + 1, markup.indexOf(' ', from + 1));
+  const pattern = new RegExp(`<${tag}\\b|</${tag}>`, 'g');
+  pattern.lastIndex = from;
+  let depth = 0;
+  for (let match = pattern.exec(markup); match !== null; match = pattern.exec(markup)) {
+    depth += match[0].startsWith('</') ? -1 : 1;
+    if (depth === 0) return markup.slice(from, match.index + match[0].length);
+  }
+  throw new Error(`no end for the element at ${from}`);
+}
 
 // The block under one heading: Carry, the example loadouts, the inventory, the other setups.
 function blockOf(markup, heading) {
@@ -1041,7 +1060,8 @@ describe('setupPanel', () => {
         if (action === 'setup-variant') expect(tag).toMatch(/data-variant="[^"]+"/);
         if (action === 'setup-toggle') expect(tag).toMatch(/data-slot="[a-zA-Z]+"/);
         if (action === 'setup-details') expect(tag).toMatch(/data-show="(?:panel|list)" aria-pressed="(?:true|false)"/);
-        if (action === 'fold') expect(tag).toMatch(/data-fold="(?:why|setups|key|examples|notFound(?=" data-key="(?:inv|x\d+)"))"(?: data-key="(?:inv|x\d+)")? aria-expanded="(?:true|false)"/);
+        if (action === 'fold') expect(tag).toMatch(/data-fold="(?:why|setups|key|examples|risk|notFound(?=" data-key="(?:inv|x\d+)"))"(?: data-key="(?:inv|x\d+)")? aria-expanded="(?:true|false)"/);
+        if (action === 'setup-risk') expect(tag).toMatch(/^<button type="button" class="setup-seg" id="setup-risk-switch" data-action="setup-risk" aria-pressed="(?:true|false)">$/);
         if (action === 'setup-unusable') expect(tag).toMatch(/data-item="\d+"/);
         if (action === 'setup-inventory') expect(tag).toMatch(/data-index="\d+"/);
         if (action === 'open-external') expect(isAllowedExternal(unescaped(tag.match(/data-url="([^"]*)"/)[1]))).toBe(true);
@@ -1500,6 +1520,272 @@ describe('setupPanel (Slayer)', () => {
   });
 });
 
+describe('setupPanel (Wilderness)', () => {
+  // The setup as the wiki draws it, the panel's default, with the folds given open.
+  const drawDoll = (view, state = {}) => toString(setupPanel(view, { now: NOW, ...state }));
+  const quiet = (given) => toString(quietReasonLine(given, NOW));
+  const full = (given) => toString(reasonLine(given, NOW));
+  const noteOf = (view, code) => view.result.notes.find((note) => note.code === code);
+  // The line of controls, the notes above the panel and the switch with what stands beside it.
+  const controlsOf = (markup) => markup.slice(markup.indexOf('<div class="setup-controls">'), markup.indexOf('<div class="setup-picker">'));
+  const aboveOf = (markup) => {
+    const from = markup.indexOf('<div class="setup-notes">');
+    return from === -1 ? '' : markup.slice(from, markup.indexOf('</div></div>', from) + 12);
+  };
+  const SWITCH = (on) => `<span class="setup-risk"><button type="button" class="setup-seg" id="setup-risk-switch" data-action="setup-risk" aria-pressed="${on}">Wilderness risk mode</button>`;
+  const RULES = (n, open) => `<div class="fold setup-risk-rules"><button type="button" class="fold-toggle" id="fold-risk" data-action="fold" data-fold="risk" aria-expanded="${open}"><span class="fold-sign" aria-hidden="true"></span>Wilderness rules (${n})</button>`;
+
+  it("setupPanel: a Wilderness setup in bank mode draws the switch with its line, pressed while on", () => {
+    const on = wildernessSetupViewFor('vetion');
+    const off = wildernessSetupViewFor('vetion', { on: false });
+    const markup = drawDoll(on);
+    const controls = controlsOf(markup);
+
+    // In the line of controls after the mode, before the key and the switch of the panel; the
+    // line that says what it is set to mean beside it, quiet, and nowhere else.
+    expect(controls).toContain(`${SWITCH(true)}${quiet(noteOf(on, 'RISK_MODE'))}</span>`);
+    expect(controls.indexOf('id="setup-risk-switch"')).toBeGreaterThan(controls.indexOf('<div class="setup-modes"'));
+    expect(controls.indexOf('id="setup-risk-switch"')).toBeLessThan(controls.indexOf('<span class="setup-controls-end">'));
+    expect(count(markup, sentence(noteOf(on, 'RISK_MODE')))).toBe(1);
+    // Off: not pressed, and the line says the setup is picked as anywhere else.
+    expect(controlsOf(drawDoll(off))).toContain(`${SWITCH(false)}${quiet(noteOf(off, 'RISK_MODE_OFF'))}</span>`);
+    expect(count(drawDoll(off), sentence(noteOf(off, 'RISK_MODE_OFF')))).toBe(1);
+    // The full list draws it in the same place, its line in full.
+    expect(controlsOf(draw(on))).toContain(`${SWITCH(true)}${full(noteOf(on, 'RISK_MODE'))}</span>`);
+    // A Slayer task from Krystilia has it too.
+    const task = slayerSample('krystilia').setup;
+    expect(controlsOf(drawDoll(task))).toContain(`${SWITCH(true)}${quiet(noteOf(task, 'RISK_MODE'))}</span>`);
+  });
+
+  it('setupPanel: the figure, what it leaves out, the skull and Protect Item warnings stand above the panel, quiet', () => {
+    const on = wildernessSetupViewFor('vetion');
+    const markup = drawDoll(on);
+    const above = aboveOf(markup);
+
+    // Vet'ion for the mid bank: where the boss is, the figure and what it leaves out, and the two
+    // warnings of the game, in the order the main process sends them, before the equipment.
+    const codes = ['WILDERNESS_BOSS', 'RISK_TOTAL', 'RISK_EXCLUDES', 'RISK_CHECK_GAME', 'RISK_SKULL'];
+    expect(above).toBe(`<div class="setup-notes">${codes.map((code) => quiet(noteOf(on, code))).join('')}</div>`);
+    expect(markup.indexOf(above)).toBeLessThan(markup.indexOf('<div class="doll-layout">'));
+    // With 4 kept, Protect Item; with the switch off, the Fighter torso the figure leaves out; with
+    // none kept, the whip that is not kept.
+    const four = wildernessSetupViewFor('vetion', { kept: 4 });
+    expect(aboveOf(drawDoll(four))).toContain(quiet(noteOf(four, 'RISK_PROTECT_ITEM')));
+    const off = wildernessSetupViewFor('vetion', { on: false });
+    expect(aboveOf(drawDoll(off))).toContain(quiet(noteOf(off, 'RISK_GONE_WORN')));
+    expect(sentence(noteOf(off, 'RISK_GONE_WORN'))).toContain('Not in that figure: Fighter torso.');
+    const none = wildernessSetupViewFor('vetion', { kept: 0 });
+    expect(aboveOf(drawDoll(none))).toContain(quiet(noteOf(none, 'RISK_WEAPON_UNKEPT')));
+    // In the full list, as every note above the slots, in full.
+    expect(aboveOf(draw(on))).toContain(full(noteOf(on, 'RISK_TOTAL')));
+    // None of them is folded away.
+    for (const view of [on, four, off, none]) {
+      const folded = drawDoll(view, { folds: { why: true, risk: true } });
+      const why = folded.slice(folded.indexOf('<div class="fold setup-why">'));
+      const rules = folded.slice(folded.indexOf('<div class="fold setup-risk-rules">'), folded.indexOf('</div></div>', folded.indexOf('<div class="fold setup-risk-rules">')));
+      for (const code of ['WILDERNESS_BOSS', 'RISK_TOTAL', 'RISK_EXCLUDES', 'RISK_GONE_WORN', 'RISK_WEAPON_UNKEPT', 'RISK_CHECK_GAME', 'RISK_SKULL', 'RISK_PROTECT_ITEM']) {
+        const note = noteOf(view, code);
+        if (note === undefined) continue;
+        expect(why, code).not.toContain(sentence(note));
+        expect(rules, code).not.toContain(sentence(note));
+      }
+    }
+  });
+
+  it('setupPanel: the wiki\'s rules fold under "Wilderness rules (N)"', () => {
+    const view = wildernessSetupViewFor('vetion');
+    const closed = drawDoll(view);
+    const open = drawDoll(view, { folds: { risk: true } });
+    const rules = ['RISK_KEPT_RULE', 'RISK_PVM_DEATH'].map((code) => noteOf(view, code));
+
+    // Closed, the control alone, right below the notes above the panel; its sentences are not in the page.
+    expect(closed).toContain(`${aboveOf(closed)}${RULES(2, false)}</div>`);
+    for (const note of rules) expect(closed).not.toContain(sentence(note));
+    // Open, the wiki's rules, quiet, in the order the main process sends them.
+    expect(open).toContain(`${RULES(2, true)}<div class="fold-body"><div class="setup-notes">${rules.map(quiet).join('')}</div></div></div>`);
+    // The special-attack weapons left in the bank are named there too: Chaos Elemental for the late bank.
+    const left = wildernessSetupViewFor('chaos-elemental', { bank: 'late', variant: 'Melee' });
+    const drawn = drawDoll(left, { folds: { risk: true } });
+    expect(drawn).toContain(RULES(3, true));
+    expect(drawn.slice(drawn.indexOf(RULES(3, true)))).toContain(quiet(noteOf(left, 'RISK_SPECIAL_LEFT')));
+    expect(aboveOf(drawn)).not.toContain(sentence(noteOf(left, 'RISK_SPECIAL_LEFT')));
+    // Recommended has the wiki's rule of the items kept alone there.
+    const recommended = wildernessSetupViewFor('vetion', { mode: 'recommended' });
+    expect(drawDoll(recommended)).toContain(RULES(1, false));
+  });
+
+  it('setupPanel: no switch in Recommended and none for a setup without risk', () => {
+    const recommended = drawDoll(wildernessSetupViewFor('vetion', { mode: 'recommended' }));
+    expect(recommended).not.toContain('setup-risk-switch');
+    // The notes of Recommended mode stand above the lists: where the boss is, and the game's warning.
+    const view = wildernessSetupViewFor('vetion', { mode: 'recommended' });
+    expect(aboveOf(recommended)).toBe(`<div class="setup-notes">${['WILDERNESS_BOSS', 'RISK_CHECK_GAME'].map((code) => quiet(noteOf(view, code))).join('')}</div>`);
+    for (const kind of SETUP_KINDS) {
+      const markup = drawDoll(setupView(kind), { folds: { risk: true } });
+      expect(markup, kind).not.toContain('setup-risk');
+      expect(markup, kind).not.toContain('fold-risk');
+    }
+  });
+
+  it('setupPanel: the switch off without prices has RISK_MODE_OFF and RISK_NO_PRICES beside it and no figure above the panel', () => {
+    const off = wildernessSetupViewFor('vetion', { on: false, prices: false });
+    const markup = drawDoll(off);
+
+    expect(off.result.risk).toMatchObject({ on: false, why: 'noPrices', total: null, keptItems: [] });
+    expect(controlsOf(markup)).toContain(`${SWITCH(false)}${quiet(noteOf(off, 'RISK_MODE_OFF'))}${quiet(noteOf(off, 'RISK_NO_PRICES'))}</span>`);
+    expect(aboveOf(markup)).toBe(`<div class="setup-notes">${['WILDERNESS_BOSS', 'RISK_CHECK_GAME'].map((code) => quiet(noteOf(off, code))).join('')}</div>`);
+    expect(markup).not.toContain('Not in that figure');
+    // With the switch on, the line that prices are missing stands beside it alone.
+    const on = wildernessSetupViewFor('vetion', { prices: false });
+    expect(controlsOf(drawDoll(on))).toContain(`${SWITCH(true)}${quiet(noteOf(on, 'RISK_NO_PRICES'))}</span>`);
+    // Nothing is marked kept, and no slot says what it would cost.
+    expect(drawDoll(on)).not.toMatch(/doll-mark-kept|If it is not kept/);
+  });
+
+  it('setupPanel: the Carry block draws a carried item\'s risk line', () => {
+    const view = wildernessCarryView();
+    const [carried] = view.result.special;
+    const carry = blockOf(draw(view), 'Carry');
+
+    // The Dragon dagger(p) is carried: among the 3 most valuable items, and about 17.8K to lose.
+    expect(carried.reasons.map((entry) => entry.code)).toEqual(['RISK_KEPT_FREE', 'RISK_LOSS_PRICE']);
+    expect(carry).toContain(`<li class="setup-item setup-carry">${toString(itemIconOf(carried.ref))}<span class="setup-item-name">Dragon dagger(p)</span>`);
+    expect(carry).toContain(`<div class="reason-list">${carried.reasons.map(quiet).join('')}</div></li>`);
+    // A carried weapon without risk stays the line it was.
+    expect(blockOf(draw(setupView('bank')), 'Carry')).not.toContain('setup-carry');
+  });
+
+  it('setupPanel: a Recommended alternative draws its loss after its price, a group\'s too, and one of kind text none', () => {
+    const view = wildernessSetupViewFor('vetion', { mode: 'recommended' });
+    const { slots } = view.result;
+    const altIn = (slot, name) => altsOf({ [slot]: slots[slot] }).find((alt) => alt.ref.wikiName === name);
+    // A word of the wiki that names no item has no loss (the Wilderness plan's D29).
+    slots.cape.rows[0].parts[0].tiers[0].alts.push(alt('Warm clothing', { ref: { wikiName: 'Warm clothing', kind: 'text', id: null, image: null }, risk: null }));
+    const markup = draw(view);
+    const cape = recListOf(markup, 'Cape');
+
+    // Not found: its price, then what it costs to lose, quietly.
+    const helm = altIn('head', 'Berserker helm');
+    expect(recListOf(markup, 'Head')).toContain(`<span class="rec-price">about ${formatGp(helm.price)}</span><span class="rec-risk">${quiet(helm.risk.reason)}</span>`);
+    // Found: no price, the loss all the same; a group by its found member.
+    const cloak = altIn('cape', 'Ardougne cloak');
+    expect(cloak.ref.kind).toBe('group');
+    expect(cape).toContain(`<span class="rec-risk">${quiet(cloak.risk.reason)}</span>`);
+    const blessing = altIn('ammo', 'God blessing');
+    expect(recListOf(markup, 'Ammunition')).toContain(`<span class="rec-risk">${quiet(blessing.risk.reason)}</span>`);
+    expect(cape).toMatch(/<span class="rec-name">Warm clothing<\/span><\/span>/);
+    // One loss line per alternative that has one, in the list and in the details of a slot of the doll.
+    const withRisk = altsOf(slots).filter((entry) => entry.risk?.reason);
+    expect(count(markup, '<span class="rec-risk">')).toBe(withRisk.length);
+    const opened = drawDoll(view, { expanded: { cape: true } });
+    expect(elementAt(opened, opened.indexOf('<section class="slot-card"'))).toContain(`<span class="rec-risk">${quiet(cloak.risk.reason)}</span>`);
+    // Outside the Wilderness no row has one.
+    expect(draw(setupView('recommended'))).not.toContain('rec-risk');
+  });
+
+  it("setupPanel: an inventory's risk notes stand under its grid", () => {
+    const view = wildernessSetupViewFor('chaos-elemental', { bank: 'late', variant: 'Melee' });
+    const [inventory] = view.result.inventories;
+    const notes = `<div class="inv-risk">${inventory.risk.notes.map(quiet).join('')}</div>`;
+    expect(inventory.risk.notes.map((entry) => entry.code)).toEqual(['RISK_INV_TOTAL', 'RISK_INV_ITEM', 'RISK_INV_LOOTING_BAG']);
+
+    // The doll: the last part of the inventory panel, after the folded line of what was not found.
+    const doll = drawDoll(view);
+    const panel = elementAt(doll, doll.indexOf('<div class="inv-panel" data-rove>'));
+    expect(panel.endsWith(`${notes}</div>`)).toBe(true);
+    expect(panel.indexOf(notes)).toBeGreaterThan(panel.indexOf('<div class="inv-pack'));
+    // The full list: under the grid, in full.
+    const list = blockOf(draw(view), 'Inventory');
+    const fullNotes = `<div class="inv-risk">${inventory.risk.notes.map(full).join('')}</div>`;
+    expect(list).toContain(fullNotes);
+    expect(list.indexOf(fullNotes)).toBeGreaterThan(list.indexOf('<div class="inv-grid'));
+    // Recommended draws no risk of an inventory, and a setup outside the Wilderness has none.
+    expect(drawDoll(wildernessSetupViewFor('chaos-elemental', { bank: 'late', variant: 'Melee', mode: 'recommended' }))).not.toContain('inv-risk');
+    expect(drawDoll(setupView('bank'))).not.toContain('inv-risk');
+  });
+
+  it('setupPanel: every risk sentence is a reason line', () => {
+    const views = [
+      wildernessSetupViewFor('vetion'),
+      wildernessSetupViewFor('vetion', { on: false }),
+      wildernessSetupViewFor('vetion', { kept: 0 }),
+      wildernessSetupViewFor('vetion', { mode: 'recommended' }),
+      wildernessSetupViewFor('chaos-elemental', { bank: 'late', variant: 'Melee' }),
+      wildernessSetupViewFor('king-black-dragon'),
+      wildernessCarryView(),
+      slayerSample('krystilia').setup,
+    ];
+    const RISK = /^(?:RISK_|SKIP_RISK_|WILDERNESS_)/;
+    for (const view of views) {
+      const { result } = view;
+      const reasons = [
+        ...result.notes,
+        // A slot shows at most three of the items it passed over (amendment 16.3).
+        ...Object.values(result.slots).flatMap((slot) => [slot.reason, ...(slot.details ?? []), ...(slot.warnings ?? []), ...(slot.skipped ?? []).slice(0, 3).map((skip) => skip.reason)]),
+        ...(result.mode === 'recommended' ? altsOf(result.slots).map((entry) => entry.risk?.reason) : []),
+        ...result.special.flatMap((entry) => entry.reasons ?? []),
+        // The inventory on screen: the first tab.
+        ...(result.inventories[0]?.risk?.notes ?? []),
+      ].filter((entry) => entry && RISK.test(entry.code));
+      expect(reasons.length, view.activity.id).toBeGreaterThan(0);
+      const open = Object.fromEntries([...WORN_SLOTS, 'special'].map((slot) => [slot, true]));
+      for (const markup of [draw(view, { expanded: open, folds: { why: true, risk: true } }), drawDoll(view, { expanded: open, folds: { why: true, risk: true } })]) {
+        for (const entry of reasons) expect(markup, entry.code).toContain(`<span class="reason-text">${sentence(entry)}</span>`);
+      }
+    }
+  });
+
+  it('setupPanel: the switch toggles the id of the setup on screen alone', async () => {
+    const stored = { setupMode: 'bank', wildernessRiskOff: ['boss:callisto'] };
+    const api = { settings: { get: vi.fn(async () => structuredClone(stored)), set: vi.fn(async (patch) => Object.assign(stored, patch)) } };
+    const on = wildernessSetupViewFor('vetion');
+
+    // On: the boss's id goes into the list, beside the one that was there.
+    const ctx = fakeContext(vi, { api });
+    await toggleRiskMode(ctx, on);
+    expect(api.settings.set.mock.calls).toEqual([[{ wildernessRiskOff: ['boss:callisto', 'boss:vetion'] }]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    // Off: it comes out again, and Callisto keeps its own.
+    await toggleRiskMode(ctx, wildernessSetupViewFor('vetion', { on: false }));
+    expect(api.settings.set.mock.calls[1]).toEqual([{ wildernessRiskOff: ['boss:callisto'] }]);
+    // A switch on screen that the settings already hold as set changes nothing in the list.
+    stored.wildernessRiskOff = ['boss:vetion'];
+    await toggleRiskMode(ctx, wildernessSetupViewFor('vetion', { on: false }));
+    expect(api.settings.set.mock.calls[2]).toEqual([{ wildernessRiskOff: [] }]);
+    // A Slayer task's own activity, by its id.
+    await toggleRiskMode(ctx, slayerSample('krystilia').setup);
+    expect(api.settings.set.mock.calls[3]).toEqual([{ wildernessRiskOff: ['slayer:dust devils'] }]);
+    // Nothing for a setup without risk, none at all, or one without a result.
+    for (const view of [setupView('bank'), null, setupView('noData')]) await toggleRiskMode(ctx, view);
+    expect(api.settings.set).toHaveBeenCalledTimes(4);
+    expect(ctx.reload).toHaveBeenCalledTimes(4);
+  });
+
+  it('setupPanel: the switch shows the view again when the setting could not be saved, and passes the error on', async () => {
+    const api = { settings: { get: vi.fn(async () => ({ wildernessRiskOff: [] })), set: vi.fn(async () => { throw new Error('the settings file could not be written'); }) } };
+    const ctx = fakeContext(vi, { api });
+
+    await expect(toggleRiskMode(ctx, wildernessSetupViewFor('vetion'))).rejects.toThrow('the settings file could not be written');
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('setupPanel: hostile item names are escaped in the risk lines', () => {
+    const view = wildernessSetupViewFor('vetion', { on: false });
+    const gone = view.result.notes.find((note) => note.code === 'RISK_GONE_WORN');
+    gone.params.items = [HOSTILE];
+    view.result.special.push({ ref: { wikiName: HOSTILE, kind: 'item', id: 1, image: HOSTILE }, owned: true, ownedId: 1, risk: null, reasons: [reason('RISK_LOSS_UNKNOWN', {})] });
+    view.result.inventories[0].risk = { total: 0, notes: [reason('RISK_INV_ITEM', { item: HOSTILE, limit: 25000, gone: true })] };
+    const recommended = wildernessSetupViewFor('vetion', { mode: 'recommended' });
+    altsOf(recommended.result.slots).find((entry) => entry.ref.wikiName === 'Berserker helm').risk.reason = reason('SKIP_RISK_GONE', { item: HOSTILE });
+
+    for (const markup of [draw(view), drawDoll(view), draw(recommended), drawDoll(recommended, { expanded: { head: true } })]) {
+      expect(markup).toContain(HOSTILE_ESCAPED);
+      expect(markup).not.toContain(HOSTILE);
+      expectNoForeignTag(markup);
+    }
+  });
+});
+
 // The markup of an item icon, as the panel draws it for a reference.
 const itemIconOf = (ref) => itemIcon({ name: ref?.wikiName, image: ref?.image });
 
@@ -1546,6 +1832,16 @@ function drawEverything() {
     slayerSetupViewFor('Cave Horrors'),
     slayerSetupViewFor('Banshees', { bank: 'edge', mode: 'recommended' }),
     slayerSample('blueDragonsVorkath').setup,
+    // Wilderness setups: the switch on and off, without prices, Recommended with the loss of
+    // every row, a special-attack weapon carried and others left in the bank, a Krystilia task.
+    wildernessSetupViewFor('vetion'),
+    wildernessSetupViewFor('vetion', { on: false }),
+    wildernessSetupViewFor('vetion', { on: false, prices: false }),
+    wildernessSetupViewFor('vetion', { mode: 'recommended' }),
+    wildernessSetupViewFor('chaos-elemental', { bank: 'late', variant: 'Melee' }),
+    wildernessSetupViewFor('king-black-dragon', { kept: 0 }),
+    wildernessCarryView(),
+    slayerSample('krystilia').setup,
   ];
   return views.flatMap((view) => states.map((state) => draw(view, state)));
 }

@@ -15,10 +15,12 @@
 //
 // Each item shows its picture and, in its corners, marks without words: found in the synced
 // bank or not (Recommended, and the wiki's examples), the rank of a lower choice that was found
-// (Recommended), a warning, an estimate, an item that is required. Under the pointer and the
-// keyboard focus it shows a card (tipCard.js) with its name, the one reason of its slot and its
-// warnings, or for Recommended the wiki's ranked list of the slot, short. A slot is a button: it
-// opens the details of its slot, as the row of the full list does, through the same action.
+// (Recommended), a warning, an estimate, an item that is required, and in a Wilderness setup an
+// item the game keeps when a player kills you. Under the pointer and the keyboard focus it shows a
+// card (tipCard.js) with its name, the one reason of its slot, its warnings and, in a Wilderness
+// setup, what it risks; for Recommended the wiki's ranked list of the slot, short, with what each
+// item there costs to lose. A slot is a button: it opens the details of its slot, as the row of the
+// full list does, through the same action.
 //
 // The doll only lays out. Every sentence is a reason of the catalogue (quiet, with the mark of
 // its provenance); what it writes itself are the names of slots, headings and labels. The parts
@@ -35,7 +37,7 @@ import { html } from '../html.js';
 import { STATUSES } from './inventoryGrid.js';
 import { invPanel, stackText } from './invPanel.js';
 import { fold } from './fold.js';
-import { drawsAnything, foundOnly, notFoundFold, shownOfPage } from './foundOnly.js';
+import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage } from './foundOnly.js';
 import { itemIcon } from './itemIcon.js';
 import { PROVENANCE_CLASSES, quietReasonLine, reasonText } from './reasonLine.js';
 import { slotSilhouette } from './slotIcon.js';
@@ -90,10 +92,12 @@ const MARKS = {
   warning: ['doll-mark-warning', '!'],
   estimate: ['doll-mark-estimate', '~'],
   required: ['doll-mark-required', '\u2691'],
+  // A Wilderness setup: the game keeps it when a player kills you (pick.risk.kept).
+  kept: ['doll-mark-kept', '\u25c6'],
 };
 
 // The marks the legend explains, in its order, and the statuses of an inventory cell.
-const LEGEND = ['found', 'lower', 'missing', 'warning', 'estimate', 'required'];
+const LEGEND = ['found', 'lower', 'missing', 'warning', 'estimate', 'required', 'kept'];
 const CELL_MARKS = ['partial', 'otherDose', 'substitute', 'placeholder', 'unresolved'];
 // The sources of a sentence, in the order the legend names them.
 const SOURCES = ['WIKI', 'ACCOUNT', 'RULE', 'ESTIMATE'];
@@ -110,6 +114,10 @@ const RANKS_SHOWN = 6;
 const ALTS_SHOWN = 3;
 // How the answer to a condition of the wiki is worded, as the full list words it.
 const CONDITION_ANSWERS = { met: 'yes', unmet: 'no', unknown: 'not known' };
+// The details of a pick of a Wilderness setup its card shows besides its reason and warnings:
+// that the game keeps it, and what it costs to lose (the Wilderness plan's D15). The details of
+// the slot have the rest.
+const RISK_DETAILS = ['RISK_KEPT', 'RISK_KEPT_FREE', 'RISK_LOSS', 'RISK_LOSS_PRICE', 'RISK_LOSS_UNKNOWN'];
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -139,20 +147,26 @@ function tabStops(stop = null) {
 // A frame: { item: { name, image }|null, name, qty, marks: [key of MARKS], lowerRow?, body }.
 // `name` is what the card calls a slot that holds no item.
 
-// From my bank: the pick of each slot, with its reason and its warnings.
+// Whether the game keeps an item of a Wilderness setup when a player kills you: its risk says so.
+const isKept = (risk) => isRecord(risk) && risk.kept === true;
+
+// From my bank: the pick of each slot, with its reason and its warnings; in a Wilderness setup
+// also that the game keeps it, and what it costs to lose.
 function bankFrame(entry, now) {
   const pick = isRecord(entry.pick) ? entry.pick : null;
   const warnings = listOf(entry.warnings).filter((warning) => reasonText(warning, now) !== '');
+  const risk = listOf(entry.details).filter((detail) => RISK_DETAILS.includes(detail?.code));
   const marks = [];
   if (entry.reason?.code === 'REQUIRED') marks.push('required');
   else if (entry.reason?.provenance === 'ESTIMATE') marks.push('estimate');
   if (warnings.length > 0) marks.push('warning');
+  if (isKept(pick?.risk)) marks.push('kept');
   return {
     item: pick === null ? null : { name: pick.name, image: pick.image },
     name: 'Empty',
     qty: null,
     marks,
-    body: [quietReasonLine(entry.reason, now), ...warnings.map((warning) => quietReasonLine(warning, now))],
+    body: [quietReasonLine(entry.reason, now), ...warnings.map((warning) => quietReasonLine(warning, now)), ...risk.map((detail) => quietReasonLine(detail, now))],
   };
 }
 
@@ -195,10 +209,12 @@ function conditionText(condition) {
 }
 
 // One item of a row of the card: the sign before it, its icon and name, a tick where it was found
-// with the name of what was found where that is another, its price where it was not, the answer
-// to each of its conditions (an item can be found and its condition not met), and a mark where
-// the wiki writes a note on it, which the details of the slot show in full.
-function altOf([sign, alt]) {
+// with the name of what was found where that is another, its price where it was not, in a
+// Wilderness setup what it costs to lose (quiet, as the full list has it), the answer to each of its
+// conditions (an item can be found and its condition not met), and a mark where the wiki writes a
+// note on it, which the details of the slot show in full. now: epoch milliseconds.
+function altOf([sign, alt], now) {
+  const loss = quietReasonLine(alt?.risk?.reason, now);
   const price = priceOf(alt);
   const name = alt?.ref?.wikiName ?? '';
   const owned = alt?.owned === true;
@@ -206,14 +222,16 @@ function altOf([sign, alt]) {
   return html`<span class="tip-alt${owned ? ' tip-alt-found' : ''}"><span class="tip-sep">${sign}</span>${itemIcon({ name, image: alt?.ref?.image })}<span class="tip-alt-name">${name}</span>${
     owned ? html`<span class="tip-tick" role="img" aria-label="found">\u2713</span>` : ''
   }${as === '' ? '' : html`<span class="tip-as">as ${as}</span>`}${price === '' ? '' : html`<span class="tip-price">${price}</span>`}${
+    loss === '' ? '' : html`<span class="rec-risk">${loss}</span>`
+  }${
     listOf(alt?.conditions).map((condition) => html`<span class="tip-cond">${conditionText(condition)}</span>`)
   }${listOf(alt?.notes).length === 0 ? '' : html`<span class="tip-note">note</span>`}</span>`;
 }
 
 // The wiki's ranked list of a slot, short: each row by its number, its first items with their
 // icons, and how many more it has; the rows past the first six are counted. The details of the
-// slot have all of it, with the wiki's notes in full.
-function ranksOf(list) {
+// slot have all of it, with the wiki's notes in full. now: epoch milliseconds.
+function ranksOf(list, now) {
   const rows = listOf(list?.rows);
   const firstOwned = list?.firstOwned?.row ?? null;
   const shown = rows.slice(0, RANKS_SHOWN);
@@ -222,14 +240,14 @@ function ranksOf(list) {
     const items = itemsOf(row);
     const extra = items.length - ALTS_SHOWN;
     return html`<li class="tip-rank${firstOwned !== null && row?.row === firstOwned ? ' tip-rank-found' : ''}"><span class="tip-rank-n">${row?.row}</span><span class="tip-rank-items">${
-      items.length === 0 ? html`<span class="tip-alt-name">${row?.text ?? ''}</span>` : items.slice(0, ALTS_SHOWN).map(altOf)
+      items.length === 0 ? html`<span class="tip-alt-name">${row?.text ?? ''}</span>` : items.slice(0, ALTS_SHOWN).map((item) => altOf(item, now))
     }${extra > 0 ? html`<span class="tip-alt-more">+${extra} more</span>` : ''}</span></li>`;
   })}</ol>${more > 0 ? html`<div class="tip-more">+${more} ${more === 1 ? 'row' : 'rows'}</div>` : ''}`;
 }
 
 // Recommended: the wiki's first choice of each list, marked where the bank is known: found, the
 // rank of the first row of which something lower was found, or not found.
-function recommendedFrame(list, bankKnown) {
+function recommendedFrame(list, bankKnown, now) {
   const first = firstAlt(list);
   const lowerRow = list?.firstOwned?.row;
   const lower = first?.owned !== true && Number.isInteger(lowerRow);
@@ -241,7 +259,7 @@ function recommendedFrame(list, bankKnown) {
     qty: null,
     marks,
     lowerRow: lower ? lowerRow : null,
-    body: ranksOf(list),
+    body: ranksOf(list, now),
   };
 }
 
@@ -254,6 +272,17 @@ function itemFrame(ref, { qty = null, owned = false } = {}) {
     qty: Number.isInteger(qty) ? qty : null,
     marks: owned === true ? ['found'] : [],
     body: '',
+  };
+}
+
+// A special-attack weapon that is carried: as an item of a wiki example, and in a Wilderness setup
+// marked where the game keeps it, its card saying what it risks (its reasons).
+function carryFrame(entry, now) {
+  const frame = itemFrame(entry?.ref, { owned: entry?.owned });
+  return {
+    ...frame,
+    marks: isKept(entry?.risk) ? [...frame.marks, 'kept'] : frame.marks,
+    body: listOf(entry?.reasons).map((reason) => quietReasonLine(reason, now)),
   };
 }
 
@@ -309,7 +338,7 @@ function equipmentOf(result, state, slotLabel) {
   const slots = result.slots;
   const recommended = result.mode === 'recommended';
   const bankKnown = result.context?.bankKnown === true;
-  const frameOf = (entry) => (recommended ? recommendedFrame(entry, bankKnown) : bankFrame(entry, now));
+  const frameOf = (entry) => (recommended ? recommendedFrame(entry, bankKnown, now) : bankFrame(entry, now));
   const frames = Object.fromEntries(Object.keys(DOLL_SLOTS).filter((slot) => isRecord(slots[slot])).map((slot) => [slot, frameOf(slots[slot])]));
   // The stop of the Tab key is the first slot that is open, so the keyboard comes back to it.
   const toggled = [...Object.keys(frames), ...(recommended ? OTHER_LISTS.map(([slot]) => slot).filter((slot) => isRecord(slots[slot])) : [])];
@@ -319,7 +348,7 @@ function equipmentOf(result, state, slotLabel) {
   // that were found, which are carried.
   const others = recommended
     ? OTHER_LISTS.filter(([slot]) => isRecord(slots[slot])).map(([slot, caption]) => [slot, frameOf(slots[slot]), caption])
-    : listOf(result.special).map((entry, i) => [`carry${i}`, itemFrame(entry?.ref, { owned: entry?.owned }), 'Carry']);
+    : listOf(result.special).map((entry, i) => [`carry${i}`, carryFrame(entry, now), 'Carry']);
   const carried = recommended ? options : { ...options, toggles: false, slotLabel: () => 'Special attack' };
   return {
     markup: html`${panelOf(frames, options)}${othersOf(others, carried)}`,
@@ -339,15 +368,18 @@ function loadoutOf(loadout, key, slotLabel) {
 }
 
 // One inventory as the panel draws it: the wiki's grid with its pouch; in "From my bank" only
-// what was found, with the folded line of what was not under it (foundOnly.js). key: what the
-// ids of its cards start with, and what tells its folded line from the others ('inv', 'x0').
-// notFound: whether the fold of what was not found is open.
+// what was found, with the folded line of what was not under it (foundOnly.js), and under that,
+// in a Wilderness setup, what it risks. key: what the ids of its cards start with, and what tells
+// its folded line from the others ('inv', 'x0'). notFound: whether the fold of what was not found
+// is open.
 function packOf(inventory, { now, bank, notFound }, key) {
   if (!bank) return invPanel(inventory, now, key);
   const shown = foundOnly(inventory);
   const line = notFoundFold(inventory, { open: notFound, key, now });
-  // The line closes the panel, at the width of the grid; without a grid it stands alone.
-  return drawsAnything(shown) ? invPanel(shown, now, key, line) : line;
+  const risk = riskNotes(inventory, now, quietReasonLine);
+  // The lines close the panel, at the width of the grid; without a grid they stand alone.
+  const after = line === '' && risk === '' ? '' : html`${line}${risk}`;
+  return drawsAnything(shown) ? invPanel(shown, now, key, after) : after;
 }
 
 // The wiki inventories of the variant: the one chosen, with a tab for each where there are several.

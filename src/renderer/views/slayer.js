@@ -13,7 +13,7 @@ import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { connectPointer } from '../components/getConnected.js';
 import { foldOpen, openFolds, setFold } from '../components/fold.js';
 import { drawnPlaces, gettingThere, smokeNoWay, smokeSeesWay, travelActions } from '../components/gettingThere.js';
-import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, wikiPageUrl } from '../components/setupPanel.js';
+import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, toggleRiskMode, wikiPageUrl } from '../components/setupPanel.js';
 import { taskCard } from '../components/taskCard.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
@@ -326,6 +326,13 @@ const view = {
       if (!isDigits(dataset.index)) return undefined;
       ctx.state.inventoryTab = Number(dataset.index);
       return ctx.reload();
+    },
+
+    // The switch "Wilderness risk mode" of the setup of a task from Krystilia: a setting of the
+    // app, kept for the activity the task shows (its own, or the boss chosen for it), as the Bosses
+    // view keeps it for a boss. The view is shown again even when saving failed (toggleRiskMode).
+    'setup-risk'(ctx) {
+      return toggleRiskMode(ctx, shownSetup(ctx.data));
     },
 
     // Shows another of the setups the task offers, stored for the account and the task. Only a

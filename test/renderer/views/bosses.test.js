@@ -8,7 +8,9 @@ import { sortRows } from '../../../src/renderer/views/bossSearch.js';
 import bosses, { filterRows, openBossPatch, panelState } from '../../../src/renderer/views/bosses.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
-import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, bossList, count, fakeContext, seenIn, setupView, setupViewFor, travelSample } from './samples.js';
+import {
+  DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, bossList, count, fakeContext, seenIn, setupView, setupViewFor, travelSample, wildernessBossList, wildernessSetupViewFor,
+} from './samples.js';
 
 // The element that starts at `from` (an opening tag of a div or a section), to its closing tag.
 function elementAt(markup, from) {
@@ -164,6 +166,7 @@ describe('bosses view', () => {
       'setup-unusable',
       'setup-inventory',
       'setup-on-task',
+      'setup-risk',
       'boss-sort',
       'boss-search-clear',
       'setup-details',
@@ -789,6 +792,37 @@ describe('bosses view', () => {
       const sample = render({ list: bossList(), setup: null });
       expect(bossList().rows.filter((row) => row.onTask === true).map((row) => row.key)).toEqual(['abyssal-sire']);
       expect(count(sample, ON_TASK)).toBe(1);
+    });
+
+    it("bosses view: the badge reads Wilderness for Vet'ion and Through the Wilderness for the King Black Dragon, on the row and the page", () => {
+      const IN = '<span class="badge badge-muted">Wilderness</span>';
+      const APPROACH = '<span class="badge badge-muted">Through the Wilderness</span>';
+      const list = wildernessBossList();
+      const markup = render({ list, setup: null });
+      const byName = new Map([...fullRows(markup), ...shortRows(markup)].map((row) => [nameIn(row), row]));
+
+      // Among the tags, right after the tier; no figure: the list is built without prices.
+      expect(byName.get('Vet&#39;ion')).toMatch(new RegExp(`<span class="boss-tags"><span class="badge badge-blue">[^<]+</span>${IN}</span>`));
+      expect(byName.get('King Black Dragon')).toMatch(new RegExp(`<span class="boss-tags"><span class="badge badge-blue">[^<]+</span>${APPROACH}</span>`));
+      // The ten bosses fought in the Wilderness, the King Black Dragon reached through it, and no other.
+      expect(count(markup, IN)).toBe(10);
+      expect(count(markup, APPROACH)).toBe(1);
+      expect(list.rows.filter((row) => row.wilderness !== null).length).toBe(11);
+      for (const name of ['Vorkath', 'Zulrah']) expect(byName.get(name), name).not.toContain('Wilderness');
+      // The page of a boss: in its head, among its tags.
+      const head = (key) => {
+        const page = render({ list, setup: null }, { open: key });
+        return page.slice(page.indexOf('<div class="boss-detail-head">'), page.indexOf('<span class="boss-head-actions">'));
+      };
+      expect(head('vetion')).toMatch(new RegExp(`<span class="boss-tags"><span class="badge badge-blue">[^<]+</span>${IN}</span>`));
+      expect(head('king-black-dragon')).toContain(APPROACH);
+      expect(head('vorkath')).not.toContain('Wilderness');
+      // With the account on a task for it as well, the task's badge comes after it.
+      const rows = [bossRow('vetion', 'ready', { name: 'Vet\'ion', onTask: true, wilderness: { zone: 'in', minLevel: 35, maxLevel: 40 } })];
+      expect(badgesIn(fullRows(render({ list: listWith(rows), setup: null }))[0])).toEqual(['Ready', 'Hard', 'Wilderness', 'On task']);
+      // A zone the view does not know is no badge.
+      const odd = [bossRow('vetion', 'ready', { name: 'Vet\'ion', wilderness: { zone: 'task', minLevel: 1, maxLevel: 1 } })];
+      expect(render({ list: listWith(odd), setup: null })).not.toContain('Wilderness');
     });
 
     it('has the state as positions of a switch, and the difficulty and "No kills recorded" behind "Filters"', () => {
@@ -1665,6 +1699,37 @@ describe('bosses view', () => {
       await bosses.actions['setup-on-task'](ctx, {});
 
       expect(ctx.state.onTask).toEqual({ vorkath: true });
+    });
+
+    it("bosses view: setup-risk saves the list with the boss's id and reloads", async () => {
+      const list = wildernessBossList();
+      const vetion = wildernessSetupViewFor('vetion');
+      const context = (setup, stored, open = 'vetion') => fakeContext(vi, { api: fakeApi(list, setup, stored), state: { open }, data: { list, setup } });
+
+      // The switch is drawn on the page of the boss, and keeps the focus by its id.
+      expect(render({ list, setup: vetion }, { open: 'vetion' })).toContain('<button type="button" class="setup-seg" id="setup-risk-switch" data-action="setup-risk" aria-pressed="true">');
+      // On: the boss's id is stored among those whose switch is off, beside the others.
+      const ctx = context(vetion, { wildernessRiskOff: ['boss:callisto'] });
+      await bosses.actions['setup-risk'](ctx, {});
+      expect(ctx.api.settings.set.mock.calls).toEqual([[{ wildernessRiskOff: ['boss:callisto', 'boss:vetion'] }]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      // A setting of the app, not a part of the view state.
+      expect(ctx.state).toEqual({ now: NOW, open: 'vetion' });
+      // Off: it is taken out again.
+      const off = context(wildernessSetupViewFor('vetion', { on: false }), { wildernessRiskOff: ['boss:vetion'] });
+      await bosses.actions['setup-risk'](off, {});
+      expect(off.api.settings.set.mock.calls).toEqual([[{ wildernessRiskOff: [] }]]);
+      // Nothing while the setup on screen is not the open boss's, or has no risk, or no boss is open.
+      for (const quiet of [context(vetion, {}, 'callisto'), context(setupView('bank'), {}, 'vorkath'), context(vetion, {}, null)]) {
+        await bosses.actions['setup-risk'](quiet, {});
+        expect(quiet.api.settings.set).not.toHaveBeenCalled();
+        expect(quiet.reload).not.toHaveBeenCalled();
+      }
+      // The view is shown again when the setting could not be saved, and the error is passed on.
+      const failing = context(vetion, {});
+      failing.api.settings.set.mockRejectedValue(new Error('the settings file could not be written'));
+      await expect(bosses.actions['setup-risk'](failing, {})).rejects.toThrow('the settings file could not be written');
+      expect(failing.reload).toHaveBeenCalledTimes(1);
     });
 
     it('setup-toggle and setup-inventory change the state', async () => {

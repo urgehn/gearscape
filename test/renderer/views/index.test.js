@@ -34,6 +34,8 @@ import {
   syncWithHiscores,
   testAccount,
   travelSample,
+  wildernessBossList,
+  wildernessSetupViewFor,
 } from './samples.js';
 
 // The handlers renderer/index.js provides for every view. 'open-slayer' and 'dismiss-banner'
@@ -62,7 +64,7 @@ const GLOBAL_ACTIONS = [
 ];
 const EVENTS = ['account-changed', 'sync-status', 'data-status'];
 // The actions of a switch or a fold that show the view again around the control that was used.
-const REDRAWING = ['fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'slayer-choose', 'slayer-monster', 'boss-sort', 'boss-state', 'bank-sort', 'travel-place', 'travel-have'];
+const REDRAWING = ['fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'setup-risk', 'slayer-choose', 'slayer-monster', 'boss-sort', 'boss-state', 'bank-sort', 'travel-place', 'travel-have'];
 
 // The bank setup of Vorkath with a second wiki inventory, so that the tabs of the panel are on
 // screen. No setup of the fixtures has two.
@@ -131,6 +133,10 @@ const SAMPLES = {
     // Getting there of Vorkath: one place whose ways reach every status; and a travel call that threw.
     { list: bossList(), setup: setupView('bank'), setupFailed: false, travel: travelSample('boss'), travelFailed: false },
     { list: bossList(), setup: setupView('bank'), setupFailed: false, travel: null, travelFailed: true },
+    // A boss of the Wilderness (the state opens it): its setup picked for risk, with the switch, and
+    // the list with the badges of the Wilderness.
+    { list: wildernessBossList(), setup: wildernessSetupViewFor('vetion') },
+    { list: wildernessBossList(), setup: wildernessSetupViewFor('vetion', { mode: 'recommended' }) },
   ],
   // Every state of the task, the tiers, a boss chosen for the task (with two inventories), a
   // monster picked, a setup that failed. Not `hostile`, for the reason given above.
@@ -169,6 +175,8 @@ const STATES = [
   { open: 'vorkath' },
   { open: 'vorkath', expanded: { weapon: true }, inventoryTab: 1, onTask: { vorkath: true } },
   { open: 'zulrah', onTask: { vorkath: true } },
+  // A boss of the Wilderness.
+  { open: 'vetion' },
   { filter: { state: 'locked', tier: 'Elite', noKills: true } },
   { query: 'gwd' },
   { query: 'no such boss' },

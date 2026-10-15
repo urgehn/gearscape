@@ -88,8 +88,10 @@
   margin-left: auto;
 }
 
-/* The on-task switch, and beside it, quiet, the line that says what it is set to mean. */
-.setup-task {
+/* The on-task switch and the switch "Wilderness risk mode" of a Wilderness setup, and beside each,
+   quiet, the lines that say what it is set to mean. */
+.setup-task,
+.setup-risk {
   display: flex;
   flex: 0 1 auto;
   flex-wrap: wrap;
@@ -98,7 +100,11 @@
   min-width: 0;
 }
 
-.setup-task > .reason { min-width: 0; }
+.setup-task > .reason,
+.setup-risk > .reason { min-width: 0; }
+
+/* The wiki's rules of a death in the Wilderness, folded right below the notes above the panel. */
+.setup-panel > .setup-notes + .setup-risk-rules { margin-top: -6px; }
 
 .setup-picker {
   display: flex;
@@ -239,6 +245,10 @@
 .setup-item-name { color: var(--text-primary); }
 .setup-item-qty { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 
+/* A special-attack weapon of a Wilderness setup that is carried: what it risks under its name. */
+.setup-carry { flex-wrap: wrap; max-width: 100%; }
+.setup-carry > .reason-list { flex: 1 0 100%; gap: 2px; }
+
 /* What "From my bank" did not find of an inventory (foundOnly.js): a sentence that wraps as
    text does, and one item a line, each as wide as what it holds and never wider than the
    inventory above it. */
@@ -362,6 +372,11 @@
 /* A wiki note is shown in full, on a line of its own. */
 .rec-note { display: block; font-size: 11.5px; color: var(--text-secondary); }
 
+/* What an item of a Wilderness table costs to lose (alt.risk): quiet, on a line of its own after
+   its price, in the list and on the card of the doll. */
+.rec-risk { display: block; }
+.rec-risk > .reason { font-size: 11.5px; line-height: 1.4; }
+
 .rec-cond {
   display: inline-block;
   margin-left: 6px;
@@ -476,8 +491,12 @@
 
 .inv-overflow,
 .inv-warnings,
-.inv-pouch {
+.inv-pouch,
+.inv-risk {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
+
+/* What the inventory of a Wilderness setup risks, under its grid (foundOnly.js, riskNotes). */
+.inv-risk { gap: 4px; }

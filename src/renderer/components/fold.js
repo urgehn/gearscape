@@ -28,6 +28,7 @@ export const FOLDS = Object.freeze([
   'routeLocked', // the ways to a place that need an unlock, under each place of Getting there (gettingThere.js)
   'placesLocked', // the places of Getting there the account cannot enter yet (gettingThere.js)
   'placesElsewhere', // a Konar task's other places, where kills do not count (gettingThere.js)
+  'risk', // the wiki's rules of a death in the Wilderness, under a Wilderness setup (setupPanel.js)
 ]);
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);

@@ -2,13 +2,16 @@
 // invPanel.js, tipCard.js behind setupPanel()). The full list of slot rows, behind the switch
 // "Details", is read by setupPanel.test.js.
 import { describe, expect, it, vi } from 'vitest';
+import { quietReasonLine } from '../../../src/renderer/components/reasonLine.js';
 import { DOLL_SLOTS } from '../../../src/renderer/components/setupDoll.js';
 import { setupPanel } from '../../../src/renderer/components/setupPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { formatGp } from '../../../src/shared/format.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
-import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, SETUP_KINDS, count, setupView, setupViewFor, slayerSetupViewFor } from '../views/samples.js';
+import {
+  DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, SETUP_KINDS, count, setupView, setupViewFor, slayerSetupViewFor, wildernessCarryView, wildernessSetupViewFor,
+} from '../views/samples.js';
 import { contrast, parseColor, readSheet, readSource, resolve, sheetRules, tokens, valueIn } from '../styles.js';
 
 const IMAGES = 'https://oldschool.runescape.wiki/images/';
@@ -478,6 +481,79 @@ describe('Recommended', () => {
   });
 });
 
+describe('a Wilderness setup', () => {
+  const quiet = (given) => toString(quietReasonLine(given, NOW));
+  const KEPT_MARK = '<span class="doll-mark doll-mark-kept" aria-hidden="true">◆</span>';
+  const RISK_DETAILS = ['RISK_KEPT', 'RISK_KEPT_FREE', 'RISK_LOSS', 'RISK_LOSS_PRICE', 'RISK_LOSS_UNKNOWN'];
+
+  it('setupDoll: a kept pick carries the mark kept, and the key names it', () => {
+    const view = wildernessSetupViewFor('vetion');
+    const markup = draw(view);
+    const kept = WORN_SLOTS.filter((slot) => view.result.slots[slot].pick?.risk?.kept === true);
+
+    // Vet'ion for the mid bank: the whip, the defender and the gloves are the three the game keeps.
+    expect(kept.toSorted()).toEqual(['hands', 'shield', 'weapon']);
+    for (const slot of WORN_SLOTS) {
+      expect(marksIn(slotOf(markup, slot)).includes('kept'), slot).toBe(kept.includes(slot));
+      // The card names it in words.
+      expect(cardOf(markup, `tip-doll-${slot}`).includes('<span class="tip-state tip-state-kept">kept on death</span>'), slot).toBe(kept.includes(slot));
+    }
+    expect(slotOf(markup, 'weapon')).toContain(KEPT_MARK);
+    // The key, open, names it after the mark of a required item; it names it only where it is drawn.
+    const legend = elementOf(draw(view, { folds: { key: true } }), '<div class="doll-legend">');
+    expect(legend).toContain('<li><span class="doll-key doll-mark-kept" aria-hidden="true">◆</span>kept on death</li>');
+    expect(elementOf(draw(setupView('bank'), { folds: { key: true } }), '<div class="doll-legend">')).not.toContain('kept on death');
+    // With the switch off the game still keeps three, by their worth at GearScape's prices.
+    const off = wildernessSetupViewFor('vetion', { on: false });
+    expect(WORN_SLOTS.filter((slot) => marksIn(slotOf(draw(off), slot)).includes('kept')).toSorted()).toEqual(['feet', 'ring', 'weapon']);
+    // A carried weapon the game keeps is marked too.
+    expect(marksIn(elementOf(draw(wildernessCarryView()), '<div class="doll-others">'))).toEqual(['found', 'kept']);
+    // The stylesheet puts the mark in the corner no other mark takes: the lower left (a carried
+    // weapon is also marked found, at the lower right).
+    const rule = sheetRules('doll.css').find((entry) => entry.selectors.includes('.doll-mark.doll-mark-kept'));
+    expect([valueIn(rule, 'left'), valueIn(rule, 'bottom')]).toEqual(['-4px', '-4px']);
+    const corners = sheetRules('doll.css').filter((entry) => entry.selectors.some((selector) => /^\.doll-mark\.doll-mark-(?!kept)/.test(selector)));
+    expect(corners.length).toBeGreaterThan(0);
+    for (const other of corners) expect([valueIn(other, 'left'), valueIn(other, 'bottom')]).not.toEqual(['-4px', '-4px']);
+  });
+
+  it('setupDoll: the card of a slot says what it risks after its reason and warnings', () => {
+    const view = wildernessSetupViewFor('vetion');
+    const markup = draw(view);
+
+    for (const slot of WORN_SLOTS) {
+      const { reason: primary, warnings, details } = view.result.slots[slot];
+      const risk = details.filter((entry) => RISK_DETAILS.includes(entry.code));
+      expect(risk.length, slot).toBeGreaterThan(0);
+      expect(sentencesIn(cardOf(markup, `tip-doll-${slot}`)), slot).toEqual([primary, ...warnings, ...risk].map(sentence));
+    }
+    // The weapon: kept for its strength bonus, and what it would cost.
+    expect(view.result.slots.weapon.details.filter((entry) => RISK_DETAILS.includes(entry.code)).map((entry) => entry.code)).toEqual(['RISK_KEPT', 'RISK_LOSS_PRICE']);
+    // A carried weapon says what it risks on its card.
+    const carry = wildernessCarryView();
+    expect(sentencesIn(cardOf(draw(carry), 'tip-doll-carry0'))).toEqual(carry.result.special[0].reasons.map(sentence));
+  });
+
+  it('setupDoll: the card of a Recommended slot shows each alternative\'s loss', () => {
+    const view = wildernessSetupViewFor('vetion', { mode: 'recommended' });
+    const markup = draw(view);
+
+    for (const slot of WORN_SLOTS) {
+      const card = cardOf(markup, `tip-doll-${slot}`);
+      // The items the card shows, the first three of each of its first six rows, each with its loss.
+      const shown = view.result.slots[slot].rows.slice(0, 6).flatMap((row) => row.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts)).slice(0, 3));
+      expect(shown.length, slot).toBeGreaterThan(0);
+      expect(count(card, '<span class="rec-risk">'), slot).toBe(shown.filter((alt) => alt.risk?.reason).length);
+      for (const alt of shown.filter((entry) => entry.risk?.reason)) expect(card, `${slot} ${alt.ref.wikiName}`).toContain(`<span class="rec-risk">${quiet(alt.risk.reason)}</span>`);
+    }
+    // After the price of an item that was not found, quiet.
+    const helm = view.result.slots.head.rows.flatMap((row) => row.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts))).find((alt) => alt.ref.wikiName === 'Berserker helm');
+    expect(cardOf(markup, 'tip-doll-head')).toContain(`<span class="tip-alt-name">Berserker helm</span><span class="tip-price">about ${formatGp(helm.price)}</span><span class="rec-risk">${quiet(helm.risk.reason)}</span>`);
+    // Outside the Wilderness a card has none.
+    expect(draw(setupView('recommended'))).not.toContain('rec-risk');
+  });
+});
+
 describe('the switch "Panel | List"', () => {
   const SWITCH = (panel) =>
     `<div class="setup-display" role="group" aria-label="Show the setup as"><button type="button" class="setup-seg" id="setup-show-panel" data-action="setup-details" data-show="panel" aria-pressed="${panel}">Panel</button><button type="button" class="setup-seg" id="setup-show-list" data-action="setup-details" data-show="list" aria-pressed="${!panel}">List</button></div>`;
@@ -932,6 +1008,15 @@ function reasonsOf(view) {
     for (const cell of [...inventory.cells, ...inventory.overflow]) found.push(cell?.reason, cell?.warning);
     for (const line of inventory.lines) found.push(line.reason);
     found.push(inventory.runePouch?.reason);
+    // What an inventory risks in the Wilderness (the Wilderness plan's 5.7).
+    found.push(...(inventory.risk?.notes ?? []));
+  }
+  // What a Wilderness setup's carried weapons and the rows of its tables cost to lose.
+  for (const entry of result.special ?? []) found.push(...(entry.reasons ?? []));
+  if (result.mode === 'recommended') {
+    for (const list of Object.values(result.slots ?? {})) {
+      for (const row of list.rows ?? []) found.push(...row.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts.map((alt) => alt.risk?.reason))));
+    }
   }
   // What the task asks the player to bring and GearScape's default list, which the panel shows
   // with the doll as with the full list.
@@ -958,10 +1043,15 @@ describe('every setup', () => {
     ['yama', setupViewFor('yama')],
     ['kril edge', setupViewFor('kril-tsutsaroth', { bank: 'edge' })],
     ['zulrah recommended', setupViewFor('zulrah', { mode: 'recommended', bank: 'late' })],
+    ['vetion', wildernessSetupViewFor('vetion')],
+    ['vetion off', wildernessSetupViewFor('vetion', { on: false })],
+    ['vetion recommended', wildernessSetupViewFor('vetion', { mode: 'recommended' })],
+    ['chaos elemental late', wildernessSetupViewFor('chaos-elemental', { bank: 'late', variant: 'Melee' })],
+    ['wilderness carry', wildernessCarryView()],
   ];
-  // Every slot open, and every fold: the key, the wiki's examples, the setups of "More setups" and
-  // why the setup is shown.
-  const allOpen = { expanded: Object.fromEntries([...WORN_SLOTS, 'twoHanded', 'special'].map((slot) => [slot, true])), folds: { key: true, examples: true, setups: true, why: true } };
+  // Every slot open, and every fold: the key, the wiki's examples, the setups of "More setups", why
+  // the setup is shown and the wiki's rules of a death in the Wilderness.
+  const allOpen = { expanded: Object.fromEntries([...WORN_SLOTS, 'twoHanded', 'special'].map((slot) => [slot, true])), folds: { key: true, examples: true, setups: true, why: true, risk: true } };
 
   it('shows only sentences of the catalogue, word for word', () => {
     for (const [name, view] of views()) {
@@ -1032,7 +1122,9 @@ describe('every setup', () => {
   it('names only the actions the panel names, and gives each button what it needs', () => {
     const named = views().flatMap(([, view]) => attributes(draw(view, allOpen), 'data-action'));
 
-    expect([...new Set(named)].toSorted()).toEqual(['fold', 'open-external', 'setup-details', 'setup-inventory', 'setup-mode', 'setup-on-task', 'setup-toggle', 'setup-unusable', 'setup-variant'].filter((name) => named.includes(name)));
+    expect([...new Set(named)].toSorted()).toEqual(['fold', 'open-external', 'setup-details', 'setup-inventory', 'setup-mode', 'setup-on-task', 'setup-risk', 'setup-toggle', 'setup-unusable', 'setup-variant'].filter((name) => named.includes(name)));
+    // A Wilderness setup has the switch "Wilderness risk mode".
+    expect(named).toContain('setup-risk');
     expect(named).toContain('setup-toggle');
     expect(named).toContain('setup-details');
   });

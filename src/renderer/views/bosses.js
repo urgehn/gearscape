@@ -20,7 +20,7 @@ import { staleChip } from '../components/freshnessChip.js';
 import { drawnPlaces, gettingThere, smokeNoWay, smokeSeesWay, travelActions } from '../components/gettingThere.js';
 import { bossFacts, compactRow, whyOf } from '../components/bossRow.js';
 import { quietReasonLine, quietReasonList, reasonLine, reasonList } from '../components/reasonLine.js';
-import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, wikiPageUrl } from '../components/setupPanel.js';
+import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, toggleRiskMode, wikiPageUrl } from '../components/setupPanel.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
 import { BOSS_SORTS, FULL_STATES, bossSortOf, groupRows, searchRows, sortRows } from './bossSearch.js';
@@ -162,6 +162,16 @@ const tierBadge = (tier) => (isText(tier) ? html`<span class="badge badge-blue">
 // task that is known to count is marked: 'unknown' is not yes.
 const onTaskBadge = (row) => (row.onTask === true ? html`<span class="badge badge-gold">On task</span>` : '');
 
+// Where the boss is fought, where that is the Wilderness (BossRow.wilderness, the Wilderness plan's
+// D16): in it, or reached through it (the King Black Dragon). A quiet tag beside the tier, and no
+// figure: the list is built without prices, and a figure without its notes would mislead. What a
+// setup there risks is said on the setup. A zone the view does not know is no tag.
+const WILDERNESS_ZONES = { in: 'Wilderness', approach: 'Through the Wilderness' };
+const wildernessBadge = (row) => {
+  const zone = row.wilderness?.zone;
+  return typeof zone === 'string' && Object.hasOwn(WILDERNESS_ZONES, zone) ? html`<span class="badge badge-muted">${WILDERNESS_ZONES[zone]}</span>` : '';
+};
+
 const pressed = (yes) => (yes ? 'true' : 'false');
 
 function wikiButton(title) {
@@ -250,10 +260,13 @@ function levels(soft) {
   )}</div>`;
 }
 
-// The badges of a row: its state, and its tags: the tier where the ladder lists the boss, and
-// "On task" where the account's Slayer task is a task for it. The tags share one column of the
-// list and wrap there (boss-rows.css), so a badge never pushes the row onto a second grid line.
-const rowBadges = (row) => html`${stateBadge(row.state)}<span class="boss-tags">${tierBadge(row.tier)}${onTaskBadge(row)}</span>`;
+// The tags of a boss: the tier where the ladder lists it, where it is fought where that is the
+// Wilderness, and "On task" where the account's Slayer task is a task for it.
+const bossTags = (row) => html`<span class="boss-tags">${tierBadge(row.tier)}${wildernessBadge(row)}${onTaskBadge(row)}</span>`;
+
+// The badges of a row: its state, and its tags. The tags share one column of the list and wrap
+// there (boss-rows.css), so a badge never pushes the row onto a second grid line.
+const rowBadges = (row) => html`${stateBadge(row.state)}${bossTags(row)}`;
 
 // What is behind the "more" control of a row: the kill count, the Combat Achievements and the
 // guide's rate, every reason of the four lists, and the recommended levels. A row that is ready
@@ -476,7 +489,7 @@ function detail(row, data, state) {
   const { facts } = bossFacts(row, now, ['kc', 'ca', 'gp'], false);
   return html`<div class="stack">
     ${listNotices(data.list)}
-    <div class="boss-detail-head">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}<span class="boss-tags">${tierBadge(row.tier)}${onTaskBadge(row)}</span>${facts}<span class="boss-head-actions">${guideButton(row)}${wikiButton(row.wikiPage)}</span></div>
+    <div class="boss-detail-head">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${facts}<span class="boss-head-actions">${guideButton(row)}${wikiButton(row.wikiPage)}</span></div>
     ${bankChip(data.list.bank, now)}
     ${readinessCard(row, state)}
     ${travelCard(row, data, state)}
@@ -504,6 +517,15 @@ function setFilter(ctx, change) {
 
 // The row of the boss that is open in the view a handler was called from, null when none is.
 const openRow = (ctx) => rowOf(ctx.data?.list, ctx.state.open);
+
+// The SetupView on screen: the setup of the boss that is open, built for the account of the list;
+// null while none is (no boss open, or an answer that came late for another boss or account).
+function shownSetup(ctx) {
+  const open = openRow(ctx);
+  const { list, setup } = isRecord(ctx.data) ? ctx.data : {};
+  if (open === null || !isRecord(setup) || setup.accountId !== list?.accountId || setup.activity?.id !== open.activityId) return null;
+  return setup;
+}
 
 // The account the setup on screen was built for, null while no setup of an account is shown.
 // What a control of that setup stores is stored for this account: the main process changes
@@ -688,6 +710,13 @@ const view = {
       const { [open.key]: on, ...others } = isRecord(state.onTask) ? state.onTask : {};
       state.onTask = on === true ? others : { ...others, [open.key]: true };
       return ctx.reload();
+    },
+
+    // The switch "Wilderness risk mode" of the setup on screen: a setting of the app, kept per
+    // activity, so it holds for this boss alone, for every account and after a restart. The view
+    // is shown again even when saving failed (toggleRiskMode).
+    'setup-risk'(ctx) {
+      return toggleRiskMode(ctx, shownSetup(ctx));
     },
 
     // The order of the list is a setting of the app: it holds for every account and is there

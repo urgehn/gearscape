@@ -13,6 +13,7 @@ import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
 import { resolveStaffOrder } from '../../../src/shared/setup/fill.js';
 import { buildClassIndex } from '../../../src/shared/setup/inventory.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
+import { riskProfile } from '../../../src/shared/setup/risk.js';
 import { SKILLS } from '../../../src/shared/skills.js';
 import { wikiUrl } from '../../../src/shared/travel/travel.js';
 import * as fx from '../../shared/setup/data.js';
@@ -391,8 +392,13 @@ function fixtureAccount(sections, options) {
 // The SetupView the main process answers for one activity, put together as engines.js does.
 // variant: the label of the variant asked for; null for the stored choice, else the default.
 // boss: the catalogue entry of a boss activity; null for a Slayer activity, which has no switch.
-function viewOf({ activity, ctx, account, call, variant = null, mode = 'bank', missing = [], boss = fx.entry('vorkath') }) {
-  const summaries = summariseVariants(ctx, call);
+// settings: what settings.get() answers. A Wilderness activity (a call with a zone) is built with
+// the risk profile they give (riskProfile), its summaries under the rule while its switch is on,
+// as withProfile() of engines.js does; any other activity has no profile and is built as before.
+function viewOf({ activity, ctx, account, call: given, variant = null, mode = 'bank', missing = [], boss = fx.entry('vorkath'), settings = appSettings() }) {
+  const profile = riskProfile(given, settings);
+  const call = profile === null ? given : { ...given, risk: profile };
+  const summaries = summariseVariants(ctx, profile?.on === true ? call : given);
   const shown = defaultVariantId(activity, summaries, account);
   const chosen = variant === null ? activity.variants.find((entry) => entry.id === shown.variantId) : fx.variantNamed(activity, variant);
   const isDefault = summaries.some((summary) => summary.isDefault && summary.id === chosen.id);
@@ -540,43 +546,101 @@ export function setupView(kind) {
 // bosses of the boss table are in it; the eleven the fixtures hold a wiki page for have a setup.
 // The account is on an Abyssal demons task, which counts for the Abyssal Sire alone.
 export function bossList(overrides = {}) {
-  const view = once('boss list', () => {
-    const account = fixtureAccount({
-      bank: fx.bank('mid'),
-      inventory: [],
-      equipment: [],
-      skills: skills(),
-      activities: { Zulrah: 1204, Vorkath: 310, 'Giant Mole': 55 },
-      slayer: SLAYER_TASK,
-    });
-    const ctx = fx.contextFor(account);
-    const rows = fx.catalogue().bosses.map((boss) => {
-      const call = fx.readinessCall(boss, account);
-      return {
-        ...buildReadiness(boss, ctx, call, boss.activity ? summariseVariants(ctx, call) : null),
-        key: boss.key,
-        name: boss.name,
-        image: boss.image,
-        wikiPage: boss.wikiPage,
-        strategyPage: boss.strategyPage,
-        activityId: `boss:${boss.key}`,
-        hasSetup: boss.activity !== null,
-        // Whether the account's Slayer task is a task for the boss, as the row's call has it.
-        onTask: call.taskCtx.onTask,
-      };
-    });
-    const { ownership } = ctx;
+  return { ...once('boss list', () => bossListOf(fx.catalogue().bosses)), ...overrides };
+}
+
+// → BossListView as bossList(), with the six bosses of the Wilderness fixtures' gear pages
+// ('vetion', 'king-black-dragon', …) built from those pages, as the app builds them once the gear
+// tables hold them: each has a setup, and its row is judged by its tables (without the rule of
+// the Wilderness: the list is built without prices, the Wilderness plan's D4).
+export function wildernessBossList(overrides = {}) {
+  const bosses = () => fx.catalogue().bosses.map((boss) => (Object.hasOwn(WILDERNESS_PAGES, boss.key) ? { ...boss, activity: fx.wildernessActivity(WILDERNESS_PAGES[boss.key]) } : boss));
+  return { ...once('wilderness boss list', () => bossListOf(bosses())), ...overrides };
+}
+
+// The BossListView of the sample account over the catalogue entries `bosses`.
+function bossListOf(bosses) {
+  const account = fixtureAccount({
+    bank: fx.bank('mid'),
+    inventory: [],
+    equipment: [],
+    skills: skills(),
+    activities: { Zulrah: 1204, Vorkath: 310, 'Giant Mole': 55 },
+    slayer: SLAYER_TASK,
+  });
+  const ctx = fx.contextFor(account);
+  const rows = bosses.map((boss) => {
+    const call = fx.readinessCall(boss, account);
     return {
-      accountId: account.id,
-      mode: 'bank',
-      bank: { known: ownership.bankKnown, at: ownership.bankAt, source: ownership.bankSource },
-      missing: [],
-      dataAt: Object.fromEntries(LIST_DATASETS.map((name) => [name, SYNCED])),
-      rows: sortReadiness(rows),
-      errors: 0,
+      ...buildReadiness(boss, ctx, call, boss.activity ? summariseVariants(ctx, call) : null),
+      key: boss.key,
+      name: boss.name,
+      image: boss.image,
+      wikiPage: boss.wikiPage,
+      strategyPage: boss.strategyPage,
+      activityId: `boss:${boss.key}`,
+      hasSetup: boss.activity !== null,
+      // Where the boss is fought in the Wilderness, as the row of the list says it (without the
+      // source of the levels); null for a boss that is not.
+      wilderness: boss.wilderness === null ? null : { zone: boss.wilderness.zone, minLevel: boss.wilderness.minLevel, maxLevel: boss.wilderness.maxLevel },
+      // Whether the account's Slayer task is a task for the boss, as the row's call has it.
+      onTask: call.taskCtx.onTask,
     };
   });
-  return { ...view, ...overrides };
+  const { ownership } = ctx;
+  return {
+    accountId: account.id,
+    mode: 'bank',
+    bank: { known: ownership.bankKnown, at: ownership.bankAt, source: ownership.bankSource },
+    missing: [],
+    dataAt: Object.fromEntries(LIST_DATASETS.map((name) => [name, SYNCED])),
+    rows: sortReadiness(rows),
+    errors: 0,
+  };
+}
+
+// === Wilderness setups (the Wilderness plan, task 8) ===
+
+// The bosses of the six gear pages of the Wilderness fixtures, by key, and their pages.
+const WILDERNESS_PAGES = Object.freeze({
+  vetion: "Vet'ion/Strategies",
+  calvarion: "Calvar'ion/Strategies",
+  callisto: 'Callisto/Strategies',
+  'chaos-elemental': 'Chaos Elemental/Strategies',
+  'crazy-archaeologist': 'Crazy archaeologist/Strategies',
+  'king-black-dragon': 'King Black Dragon/Strategies',
+});
+
+// → SetupView of one boss of the Wilderness fixtures ('vetion', 'king-black-dragon', …), as the
+// main process answers it for the sample account holding one of the four fixture banks, built
+// with the risk profile the settings give (riskProfile):
+//   variant      the label of the variant to show; null for the default
+//   mode         'bank' | 'recommended'
+//   on           the switch "Wilderness risk mode" of the boss (off: its id is in wildernessRiskOff)
+//   kept, limit  the settings wildernessKept and wildernessLimit
+//   prices       false: the prices dataset has not arrived
+export function wildernessSetupViewFor(bossKey, { bank = 'mid', mode = 'bank', variant = null, on = true, kept = 3, limit = 25000, prices = true } = {}) {
+  if (!Object.hasOwn(WILDERNESS_PAGES, bossKey)) throw new Error(`no Wilderness page for "${bossKey}"; the fixtures hold ${Object.keys(WILDERNESS_PAGES).join(', ')}`);
+  return once(JSON.stringify(['wilderness setup', bossKey, bank, mode, variant, on, kept, limit, prices]), () => {
+    const activity = fx.wildernessActivity(WILDERNESS_PAGES[bossKey]);
+    const account = fixtureAccount({ bank: fx.bank(bank), slayer: SLAYER_TASK });
+    const settings = appSettings({ wildernessKept: kept, wildernessLimit: limit, wildernessRiskOff: on ? [] : [activity.id] });
+    const ctx = fx.contextFor(account, prices ? {} : { prices: null });
+    return viewOf({ activity, ctx, account, call: fx.callFor(activity, null), variant, mode, boss: null, settings, missing: prices ? [] : ['prices'] });
+  });
+}
+
+// → SetupView of a Wilderness setup that carries a special-attack weapon, with what it risks:
+// a page written for the test (one weapon, one special-attack weapon) in the Wilderness, for an
+// account that holds both. The Dragon mace is over the limit and the one kept place it takes is
+// the weapon's; the Dragon dagger(p) costs less than the limit to lose and is carried.
+export function wildernessCarryView() {
+  return once('wilderness carry', () => {
+    const activity = fx.syntheticActivity({ weapon: ['Dragon mace'], special: ['Dragon dagger(p)'] });
+    const account = fixtureAccount({ bank: [{ id: 1434, qty: 1 }, { id: 1231, qty: 1 }] });
+    const call = fx.callFor(activity, null, { zone: 'in', wilderness: true });
+    return viewOf({ activity, ctx: fx.contextFor(account), account, call, boss: null });
+  });
 }
 
 // === The Slayer view, built from the Slayer fixtures ===
@@ -752,6 +816,10 @@ const SLAYER_SAMPLES = {
     setupViewFor('zulrah'),
   ),
   setupFailed: () => slayerData(slayerViewFor('Blue Dragons', { name: 'Blue dragons' }), null, true),
+  // A task from Krystilia, which must be done in the Wilderness: its setup is picked for risk,
+  // with the switch "Wilderness risk mode" and the wiki's rules of a death there (the Wilderness
+  // plan, task 8).
+  krystilia: () => slayerData(slayerViewFor('Dust Devils', { master: 'Krystilia' }), slayerSetupViewFor('Dust Devils', { master: 'Krystilia' })),
   // Getting there of the Blue dragons task: its places grouped by monster, one of them behind the
   // fold of the places that need an unlock; the same task given by Konar to Taverley Dungeon, with
   // the task's other places behind the fold placesElsewhere; and a travel call that threw.
