@@ -55,7 +55,7 @@ describe('window.gearscape', () => {
 
     expect(shape).toEqual({
       accounts: ['add', 'hide', 'list', 'remove', 'select', 'show', 'state'],
-      account: ['get', 'setManual', 'setUnlock'],
+      account: ['get', 'setManual', 'setQuest', 'setUnlock'],
       sync: ['refresh'],
       data: ['refresh', 'status'],
       bank: ['get'],
@@ -63,6 +63,7 @@ describe('window.gearscape', () => {
       setup: ['choose', 'get'],
       slayer: ['choose', 'get'],
       travel: ['get'],
+      progress: ['combat', 'diaries', 'goal', 'next', 'quests'],
       settings: ['get', 'set'],
       openExternal: 'function',
       on: 'function',
@@ -70,7 +71,7 @@ describe('window.gearscape', () => {
       smoke: 'boolean',
       smokeStep: 'function',
     });
-    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.travel, api.settings]) {
+    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.travel, api.progress, api.settings]) {
       for (const call of Object.values(group)) expect(call).toBeTypeOf('function');
     }
   });
@@ -85,6 +86,10 @@ describe('window.gearscape', () => {
     ['bank.get', () => api.bank.get('stray'), CHANNELS.bankGet],
     ['bosses.list', () => api.bosses.list('stray'), CHANNELS.bossesList],
     ['slayer.get', () => api.slayer.get('stray'), CHANNELS.slayerGet],
+    ['progress.next', () => api.progress.next('stray'), CHANNELS.progressNext],
+    ['progress.quests', () => api.progress.quests('stray'), CHANNELS.progressQuests],
+    ['progress.diaries', () => api.progress.diaries('stray'), CHANNELS.progressDiaries],
+    ['progress.combat', () => api.progress.combat('stray'), CHANNELS.progressCombat],
     ['settings.get', () => api.settings.get('stray'), CHANNELS.settingsGet],
   ])('%s invokes its channel without arguments', async (_name, call, channel) => {
     expect(await call()).toBe(`answer to ${channel}`);
@@ -241,6 +246,30 @@ describe('window.gearscape', () => {
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
       [CHANNELS.accountSetUnlock, { accountId: undefined, id: 'travel:poh:jewellery-box', have: true }],
       [CHANNELS.accountSetUnlock, { accountId: 'rsn:iron tester', id: 'travel:poh:jewellery-box', have: 'yes' }],
+    ]);
+  });
+
+  // Progress (the stage 3b part 1 plan, D21, 5.9): the page of one goal, and a quest's state set by
+  // hand for the account the view was drawn for.
+  it('preload: progress and account.setQuest forward one argument each', async () => {
+    const id = '-1234567890123456789';
+
+    expect(await api.progress.goal('quest:cook-s-assistant', 'stray')).toBe(`answer to ${CHANNELS.progressGoal}`);
+    await api.progress.goal('slayer:current');
+    expect(await api.account.setQuest("Cook's Assistant", 'FINISHED', id, 'stray')).toBe(`answer to ${CHANNELS.accountSetQuest}`);
+    await api.account.setQuest("Cook's Assistant", null, id);
+    // Left out by the page, the account id is left out here, and the state as the page gave it: the
+    // main process refuses both.
+    await api.account.setQuest('Dragon Slayer II', 'IN_PROGRESS');
+    await api.account.setQuest('Dragon Slayer II', 'done', id);
+
+    expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+      [CHANNELS.progressGoal, { goalId: 'quest:cook-s-assistant' }],
+      [CHANNELS.progressGoal, { goalId: 'slayer:current' }],
+      [CHANNELS.accountSetQuest, { accountId: id, name: "Cook's Assistant", state: 'FINISHED' }],
+      [CHANNELS.accountSetQuest, { accountId: id, name: "Cook's Assistant", state: null }],
+      [CHANNELS.accountSetQuest, { accountId: undefined, name: 'Dragon Slayer II', state: 'IN_PROGRESS' }],
+      [CHANNELS.accountSetQuest, { accountId: id, name: 'Dragon Slayer II', state: 'done' }],
     ]);
   });
 

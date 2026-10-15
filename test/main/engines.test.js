@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SMOKE_SLAYER_TASK } from '../../scripts/smoke-profile.mjs';
 import { SLOT_ORDER, accountDataKey, createEngines } from '../../src/main/engines.js';
 import { DEFAULT_SETTINGS } from '../../src/main/settings.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
@@ -13,6 +14,13 @@ import { buildCatalogue } from '../../src/shared/bosses/catalogue.js';
 import { buildReadiness, sortReadiness } from '../../src/shared/bosses/readiness.js';
 import { buildItemIndex } from '../../src/shared/items/index.js';
 import { midPrice } from '../../src/shared/prices.js';
+import { buildProgressCatalogue } from '../../src/shared/progress/catalogue.js';
+import { checkProgress } from '../../src/shared/progress/check.js';
+import { combatView } from '../../src/shared/progress/combatView.js';
+import { diariesView } from '../../src/shared/progress/diariesView.js';
+import { GOAL_TYPES } from '../../src/shared/progress/goals.js';
+import { questsView } from '../../src/shared/progress/questsView.js';
+import { GROUPS, rankGoals } from '../../src/shared/progress/rank.js';
 import { buildSetup, checkSetup, summariseVariants } from '../../src/shared/setup/buildSetup.js';
 import { annotateInventory } from '../../src/shared/setup/inventory.js';
 import { parsePage } from '../../src/shared/setup/page.js';
@@ -20,6 +28,7 @@ import { reason } from '../../src/shared/setup/reasons.js';
 import { SKILL_KEYS, xpForLevel } from '../../src/shared/skills.js';
 import { parseLocationTables } from '../../src/shared/travel/places.js';
 import { buildTravelShared } from '../../src/shared/travel/travel.js';
+import { goalAccount, goalCtx, goalsFor, milestones, progressCatalogue, progressDatasetValues, questNames, transports, withSections } from '../shared/progress/goalData.js';
 import * as fx from '../shared/setup/data.js';
 import { standInMonsterPages, standInPlacePages, transportTable } from '../shared/travel/data.js';
 
@@ -61,6 +70,11 @@ vi.mock('../../src/shared/setup/inventory.js', async (importOriginal) => {
 vi.mock('../../src/shared/travel/travel.js', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, buildTravelShared: vi.fn(actual.buildTravelShared) };
+});
+// And for progress: the progress catalogue.
+vi.mock('../../src/shared/progress/catalogue.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, buildProgressCatalogue: vi.fn(actual.buildProgressCatalogue) };
 });
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8'));
@@ -685,7 +699,8 @@ function datasetValues() {
 function registry(without, values = datasetValues(), loads = {}) {
   const clock = { now: DATA_AT };
   const held = Object.fromEntries(Object.entries(values).filter(([name]) => !without.includes(name)));
-  const defs = Object.fromEntries([...ALL_DATASETS, TRAVEL_PAGES].map((name) => [name, {
+  // Every dataset of the values is known too: the progress datasets of the progress tests.
+  const defs = Object.fromEntries([...new Set([...ALL_DATASETS, TRAVEL_PAGES, ...Object.keys(values)])].map((name) => [name, {
     ttlMs: name === TRAVEL_PAGES ? TRAVEL_PAGES_TTL_MS : DAY_MS,
     load: loads[name] ?? (async () => {
       if (!Object.hasOwn(held, name)) throw new Error(`Could not reach the wiki for ${name}`);
@@ -3612,6 +3627,359 @@ describe('engines: Getting there', () => {
 
 // The variant choice goes through the real account store, which checks a manual patch before
 // it keeps it.
+// --- Progress (the stage 3b part 1 plan, task 9, 5.9) --------------------------------------------
+
+// The curated tables with those progress reads, and the dataset values with the four progress
+// datasets of the fixtures (the Combat Achievement rows with their ids, types and words).
+const progressTables = () => ({ ...fx.tables(), questNames: questNames(), milestones: milestones(), transports: transports() });
+const progressValues = () => ({ ...datasetValues(), ...progressDatasetValues() });
+const PROGRESS_DATASETS = ['quests', 'quest-list', 'progress-pages', 'combat-achievements'];
+const progressWorld = ({ account = goalAccount('mid', 'full'), without = [], store = fakeStore(account) } = {}) =>
+  world({ account, without, store, tables: progressTables(), values: progressValues() });
+
+const listedGoals = (view) => view.groups.flatMap((group) => group.goals);
+const goalIn = (view, goalId) => listedGoals(view).find((goal) => goal.id === goalId) ?? null;
+const groupOfGoal = (view, goalId) => view.groups.find((group) => group.goals.some((goal) => goal.id === goalId))?.id ?? null;
+// The parts of a NextStepsView that rankGoals() gives, worked out here from the account, the rows of
+// its boss list and its SlayerView with the helpers of the goals' own tests (goalData.js).
+function rankedAs(account, rows, task = null) {
+  const ranked = rankGoals(goalsFor(account, { rows, task }));
+  return { pinned: ranked.pinned, groups: GROUPS.map((id) => ({ id, goals: ranked.groups[id] })), top: ranked.top };
+}
+function expectRanked(view, expected) {
+  expect(view.groups).toEqual(expected.groups);
+  expect(view.top).toEqual(expected.top);
+  expect(view.pinned).toEqual(expected.pinned);
+}
+const plain = (value) => JSON.parse(JSON.stringify(value));
+// The account one sync later with `more` experience in a skill (no level is reached).
+function withXp(account, skill, more) {
+  const skills = structuredClone(account.sections.skills.value);
+  skills[skill].xp += more;
+  const section = account.sections.skills;
+  return { ...account, sections: { ...account.sections, skills: { ...section, value: skills, at: section.at + 5000 } }, revision: account.revision + 1 };
+}
+// The account with what the user set by hand: quest states and marks of "I have this".
+const withManual = (account, { quests = {}, unlocks = {} }) => ({
+  ...account,
+  manual: { ...account.manual, quests: { ...account.manual.quests, ...quests }, unlocks: { ...account.manual.unlocks, ...unlocks } },
+  revision: account.revision + 1,
+});
+// The account with its Slayer section's value changed.
+const withSlayer = (account, change) => ({ ...withSections(account, { slayer: { ...account.sections.slayer.value, ...change } }), revision: account.revision + 1 });
+
+describe('engines: progress', () => {
+  const RFD_PART = "Recipe for Disaster - Another Cook's Quest";
+
+  it('engines: progress() of the fixture account gives the goals of task 7 and the same object while nothing a goal reads changed; another after more experience in a skill; another after a quest is set by hand; another after a diary tier is marked', async () => {
+    const account = goalAccount('mid', 'full');
+    const { engines, store, id } = progressWorld({ account });
+
+    const view = await engines.progress(id);
+    const { rows } = await engines.bosses(id);
+    expect(view.accountId).toBe(id);
+    expectRanked(view, rankedAs(account, rows));
+    expect(view.pinned).toBeNull();
+    expect(view.counts).toEqual(Object.fromEntries(view.groups.map((group) => [group.id, group.goals.length])));
+    // The mid bank in the form full: goals in each of the four groups (task 7's run over the fixtures).
+    for (const group of view.groups) expect(group.goals.length, group.id).toBeGreaterThan(0);
+    expect(view.order).toEqual(reason('GOAL_ORDER'));
+    // Quests, diaries and Combat Achievements are synced: no note says one is not known.
+    expect(view.notes).toEqual([]);
+    const sourceOf = (name) => ({ source: 'exporter', at: account.sections[name].at });
+    expect(view.sources).toEqual({ quests: sourceOf('quests'), diaries: sourceOf('diaries'), ca: sourceOf('ca') });
+    expect(view.missing).toEqual([]);
+    expect(checkProgress(view, { account, caTiers: progressCatalogue().caTiers })).toEqual([]);
+    // Plain data: nothing a JSON copy would lose crosses IPC.
+    expect(plain(view)).toEqual(view);
+
+    // The account stored again by the next sync cycle, with the same values: the same view. (The
+    // bank keeps its time, that of the last time it was opened.)
+    store.byId.set(id, resynced(account, ['skills', 'quests', 'diaries', 'ca', 'slayer']));
+    expect(await engines.progress(id)).toBe(view);
+
+    // More experience in a skill: the boss list reads levels only, the goals read the experience.
+    const trained = withXp(account, 'agility', 1000);
+    expect(accountDataKey(trained)).toBe(accountDataKey(account));
+    store.byId.set(id, trained);
+    const afterXp = await engines.progress(id);
+    expect(afterXp).not.toBe(view);
+    expectRanked(afterXp, rankedAs(trained, rows));
+    // Agility 71 is the last thing a goal of the mid bank misses: its experience to go is 1,000 less.
+    const xpOf = (model) => goalIn(model, 'skill:agility').extra.find((said) => said.code === 'GOAL_XP').params.xp;
+    expect(xpOf(view) - xpOf(afterXp)).toBe(1000);
+    expect(await engines.progress(id)).toBe(afterXp);
+
+    // A quest the sync gives no state for, set finished by hand: it is done, and no step any more.
+    expect(groupOfGoal(afterXp, 'quest:recipe-for-disaster-another-cook-s-quest')).toBe('unknown');
+    const byHand = withManual(trained, { quests: { [RFD_PART]: 'FINISHED' } });
+    store.byId.set(id, byHand);
+    const afterQuest = await engines.progress(id);
+    expect(afterQuest).not.toBe(afterXp);
+    expectRanked(afterQuest, rankedAs(byHand, rows));
+    expect(goalIn(afterQuest, 'quest:recipe-for-disaster-another-cook-s-quest')).toBeNull();
+
+    // A diary tier marked. With the diaries synced the mark answers nothing (D8), and the view is
+    // still worked out again; on an account without the exporter it makes the tier done.
+    const marked = withManual(byHand, { unlocks: { 'progress:diary:western-provinces:easy': true } });
+    store.byId.set(id, marked);
+    const afterMark = await engines.progress(id);
+    expect(afterMark).not.toBe(afterQuest);
+    expect(afterMark.groups).toEqual(afterQuest.groups);
+
+    const bare = goalAccount('mid', 'noExporter');
+    const other = progressWorld({ account: bare });
+    const before = await other.engines.progress(other.id);
+    expect(groupOfGoal(before, 'diary:western-provinces:easy')).toBe('unknown');
+    other.store.byId.set(other.id, withManual(bare, { unlocks: { 'progress:diary:western-provinces:easy': true } }));
+    const after = await other.engines.progress(other.id);
+    expect(after).not.toBe(before);
+    expect(goalIn(after, 'diary:western-provinces:easy')).toBeNull();
+    // Without the exporter the notes say what the sync does not give.
+    expect(codesOf(after.notes)).toEqual(['QUEST_STATES_UNKNOWN', 'DIARY_UNKNOWN', 'CA_UNKNOWN']);
+    expect(after.sources).toEqual({ quests: null, diaries: null, ca: null });
+    expect(checkProgress(after, { account: other.store.get(other.id), caTiers: progressCatalogue().caTiers })).toEqual([]);
+  });
+
+  it('engines: a new Slayer unlock gives a new NextStepsView', async () => {
+    const account = goalAccount('mid', 'full');
+    const { engines, store, id } = progressWorld({ account });
+    // The leaf of the Slayer helmet that asks for the unlock (the mid bank holds a helmet, so the
+    // milestone is done and its page opens all the same), and the milestone the unlock is.
+    const unlockLeaf = async () => (await engines.goal(id, 'unlock:slayer-helmet')).goal.leaves.find((leaf) => leaf.req.t === 'slayerUnlock');
+
+    const before = await engines.progress(id);
+    // The exporter names no such unlock of the account yet: not known, never "missing".
+    expect(account.sections.slayer.value.unlocks).toEqual({});
+    expect(await unlockLeaf()).toMatchObject({ status: 'unknown', req: { key: 'slayerHelmet' } });
+    expect(goalIn(before, 'unlock:malevolent-masquerade')).toMatchObject({ done: null });
+    expect(groupOfGoal(before, 'unlock:malevolent-masquerade')).toBe('unknown');
+
+    // The account stored again with the unlock bought. The boss list does not read the unlocks, so
+    // its build is kept; the goals are worked out again.
+    const bought = withSlayer(account, { unlocks: { slayerHelmet: true } });
+    expect(accountDataKey(bought)).toBe(accountDataKey(account));
+    store.byId.set(id, bought);
+    const after = await engines.progress(id);
+    expect(after).not.toBe(before);
+    expect((await unlockLeaf()).status).toBe('met');
+    // Malevolent masquerade is had: no step any more.
+    expect(goalIn(after, 'unlock:malevolent-masquerade')).toBeNull();
+    expectRanked(after, rankedAs(bought, (await engines.bosses(id)).rows));
+    // And its page says how the account has it.
+    expect((await engines.goal(id, 'unlock:malevolent-masquerade')).panel.have).toEqual(reason('MILESTONE_HAVE', { how: 'slayer' }));
+  });
+
+  it("engines: the pinned goal's amount follows the sync", async () => {
+    const account = withSlayer(goalAccount('mid', 'full'), structuredClone(SMOKE_SLAYER_TASK));
+    const { engines, store, id } = progressWorld({ account });
+    const slayerLine = (view) => view.pinned.extra.find((said) => said.code === 'GOAL_SLAYER');
+
+    const before = await engines.progress(id);
+    expect(before.pinned).toMatchObject({ id: 'slayer:current', type: 'slayer', title: 'Blue Dragons', done: false, group: null, why: null, score: null });
+    expect(slayerLine(before)).toEqual(reason('GOAL_SLAYER', { name: 'Blue Dragons', amount: 87 }));
+    expectRanked(before, rankedAs(account, (await engines.bosses(id)).rows, await engines.slayer(id)));
+    // No other goal stands for the task, and the pinned task is in no group.
+    expect(listedGoals(before).some((goal) => goal.type === 'slayer')).toBe(false);
+
+    // Five kills later: what is left of the task is no part of the boss list's key.
+    const later = withSlayer(account, { amount: 82 });
+    expect(accountDataKey(later)).toBe(accountDataKey(account));
+    store.byId.set(id, later);
+    const after = await engines.progress(id);
+    expect(after).not.toBe(before);
+    expect(slayerLine(after)).toEqual(reason('GOAL_SLAYER', { name: 'Blue Dragons', amount: 82 }));
+    expect(after.groups).toEqual(before.groups);
+    // The task done: no pinned goal.
+    store.byId.set(id, withSlayer(account, { task: null, amount: 0 }));
+    expect((await engines.progress(id)).pinned).toBeNull();
+  });
+
+  it("engines: goal() answers each type's panel, null for an id the data has not and for an account not in the store", async () => {
+    const account = withSlayer(goalAccount('mid', 'full'), structuredClone(SMOKE_SLAYER_TASK));
+    const { engines, id } = progressWorld({ account });
+    const view = await engines.progress(id);
+    const all = [view.pinned, ...listedGoals(view)];
+    const firsts = GOAL_TYPES.map((type) => all.find((goal) => goal.type === type)).filter(Boolean);
+    // The types the mid bank has goals of: no boss to farm, since the account has no kills.
+    expect(firsts.map((goal) => goal.type)).toEqual(['quest', 'diary', 'ca', 'unlock', 'bossLearn', 'skill', 'slayer']);
+
+    const { rows } = await engines.bosses(id);
+    const slayerView = await engines.slayer(id);
+    for (const goal of firsts) {
+      const detail = await engines.goal(id, goal.id);
+      expect(detail.accountId, goal.id).toBe(id);
+      // The row as Next steps lists it, with why it stands where it does.
+      expect(detail.goal, goal.id).toEqual(goal);
+      expect(detail.panel.kind, goal.id).toBe(goal.type);
+      expect(plain(detail), goal.id).toEqual(detail);
+      // Asked again with nothing changed: the same answer.
+      expect(await engines.goal(id, goal.id), goal.id).toBe(detail);
+    }
+    // A boss's page carries its row of the boss list and its activity, the Slayer task's the activity
+    // the Slayer view shows: the view asks setup.get and travel.get for them.
+    const boss = firsts.find((goal) => goal.type === 'bossLearn');
+    const bossPanel = (await engines.goal(id, boss.id)).panel;
+    expect(bossPanel.row).toEqual(rows.find((row) => row.key === boss.id.slice('learn:'.length)));
+    expect(bossPanel.activityId).toBe(`boss:${boss.id.slice('learn:'.length)}`);
+    expect((await engines.goal(id, 'slayer:current')).panel).toEqual({ kind: 'slayer', activityId: slayerView.task.shown, monster: null });
+
+    // A goal the account has done is no step, and its page still opens.
+    const cook = await engines.goal(id, 'quest:cook-s-assistant');
+    expect(cook.goal).toMatchObject({ id: 'quest:cook-s-assistant', done: true, group: null });
+    expect(cook.panel.kind).toBe('quest');
+
+    // An id the data has not, and an account the store does not hold.
+    for (const goalId of ['quest:test-quest-of-no-dataset', 'diary:test-area:easy', 'ca:test', 'unlock:test', 'learn:test', 'farm:vorkath', 'skill:sailing']) {
+      expect(await engines.goal(id, goalId), goalId).toBeNull();
+    }
+    expect(await engines.goal('rsn:nobody', 'quest:cook-s-assistant')).toBeNull();
+    expect(await engines.progress('rsn:nobody')).toBeNull();
+    // Without a task the Slayer goal is none.
+    const free = progressWorld();
+    expect(await free.engines.goal(free.id, 'slayer:current')).toBeNull();
+  });
+
+  it('engines: quests(), diaries() and combat() of the fixture account; a state set by hand does not change a quest the sync names', async () => {
+    const account = goalAccount('mid', 'full');
+    const { engines, store, id } = progressWorld({ account });
+    const { rows } = await engines.bosses(id);
+    const catalogue = progressCatalogue();
+    const goals = goalsFor(account, { rows });
+
+    const quests = await engines.quests(id);
+    expect(quests).toEqual(questsView({ account, catalogue, goals }));
+    const diaries = await engines.diaries(id);
+    expect(diaries).toEqual(diariesView({ account, catalogue, goals, ranked: rankGoals(goals), reqCtx: goalCtx(account), transports: transports() }));
+    const combat = await engines.combat(id);
+    expect(combat).toEqual(combatView({ account, catalogue, rows }));
+    for (const model of [quests, diaries, combat]) expect(plain(model)).toEqual(model);
+    // The four fixture areas, the points of the mid bank and its task lists.
+    expect(diaries.areas.map((area) => area.area)).toHaveLength(4);
+    expect(combat.tasksKnown).toBe(true);
+    expect(combat.points).toBeGreaterThan(0);
+    // Asked again with nothing changed: the same objects.
+    expect(await engines.quests(id)).toBe(quests);
+    expect(await engines.diaries(id)).toBe(diaries);
+    expect(await engines.combat(id)).toBe(combat);
+
+    // Cook's Assistant is finished by the sync. A state set by hand does not change it.
+    const row = (view, name) => view.rows.find((entry) => entry.name === name);
+    expect(row(quests, "Cook's Assistant")).toMatchObject({ state: 'FINISHED', stateFrom: 'sync', settable: false });
+    const byHand = withManual(account, { quests: { "Cook's Assistant": 'NOT_STARTED' } });
+    store.byId.set(id, byHand);
+    const again = await engines.quests(id);
+    expect(again).not.toBe(quests);
+    expect(row(again, "Cook's Assistant")).toEqual(row(quests, "Cook's Assistant"));
+    expect(goalIn(await engines.progress(id), 'quest:cook-s-assistant')).toBeNull();
+    // A part of Recipe for Disaster the sync gives no state for can be set, the quest itself never.
+    expect(row(again, RFD_PART)).toMatchObject({ state: null, settable: true });
+    expect(row(again, 'Recipe for Disaster')).toMatchObject({ settable: false });
+
+    expect(await engines.quests('rsn:nobody')).toBeNull();
+    expect(await engines.diaries('rsn:nobody')).toBeNull();
+    expect(await engines.combat('rsn:nobody')).toBeNull();
+  });
+
+  it('engines: the progress catalogue is built once per set of fetch times, a page of a goal once per fetch of the prices', async () => {
+    // The tests' own catalogue, built before the count starts.
+    progressCatalogue();
+    const account = goalAccount('mid', 'full');
+    const { engines, store, renew, id } = progressWorld({ account });
+    const counted = () => vi.mocked(buildProgressCatalogue).mock.calls.length;
+    const start = counted();
+
+    await engines.progress(id);
+    await engines.quests(id);
+    await engines.diaries(id);
+    await engines.combat(id);
+    expect(await engines.questKnown("Cook's Assistant")).toBe(true);
+    const detail = await engines.goal(id, 'quest:cook-s-assistant');
+    // Another sync with more experience: the goals are worked out again over the same catalogue.
+    store.byId.set(id, withXp(account, 'agility', 1000));
+    const trained = await engines.progress(id);
+    expect(counted() - start).toBe(1);
+
+    // A new copy of a dataset of the catalogue: a new catalogue, and the goals worked out again.
+    await renew('quest-list');
+    const renewed = await engines.progress(id);
+    expect(counted() - start).toBe(2);
+    expect(renewed).not.toBe(trained);
+    expect(renewed.groups).toEqual(trained.groups);
+    // New prices change no goal: the same view, and a page of a goal made again (a milestone's items
+    // are shown with their prices).
+    const page = await engines.goal(id, 'quest:cook-s-assistant');
+    expect(page).not.toBe(detail);
+    await renew('prices');
+    expect(await engines.progress(id)).toBe(renewed);
+    expect(await engines.goal(id, 'quest:cook-s-assistant')).not.toBe(page);
+    expect(await engines.goal(id, 'quest:cook-s-assistant')).toEqual(page);
+    expect(counted() - start).toBe(2);
+  });
+
+  it('engines: questKnown() is true for a quest of the quests dataset without parts', async () => {
+    const { engines } = progressWorld();
+
+    for (const name of ["Cook's Assistant", "cook's assistant", RFD_PART, 'Desert Treasure II - The Fallen Empire']) {
+      expect(await engines.questKnown(name), name).toBe(true);
+    }
+    // A quest with parts, whose state is its parts'; a quest the dataset does not have; a short form
+    // of a name, which a state stored by hand would not reach; what is no name.
+    for (const name of ['Recipe for Disaster', 'Test Quest of No Dataset', 'Desert Treasure II', '', null, 7, ["Cook's Assistant"]]) {
+      expect(await engines.questKnown(name), String(name)).toBe(false);
+    }
+    // Without the quests dataset no quest is known.
+    const bare = progressWorld({ without: ['quests'] });
+    expect(await bare.engines.questKnown("Cook's Assistant")).toBe(false);
+  });
+
+  it('engines: a missing progress dataset is named in missing and leaves its part out, nothing throws', async () => {
+    const account = goalAccount('mid', 'full');
+    const typesOf = (view) => [...new Set(listedGoals(view).map((goal) => goal.type))].sort();
+    for (const without of [...PROGRESS_DATASETS.map((name) => [name]), PROGRESS_DATASETS]) {
+      const { engines, id } = progressWorld({ account, without });
+      const view = await engines.progress(id);
+      for (const name of without) expect(view.missing, name).toContain(name);
+      expect(checkProgress(view, { account, caTiers: without.includes('progress-pages') ? null : progressCatalogue().caTiers }), without.join()).toEqual([]);
+      const quests = await engines.quests(id);
+      const diaries = await engines.diaries(id);
+      const combat = await engines.combat(id);
+      const goal = await engines.goal(id, listedGoals(view)[0].id);
+      expect(goal.goal.id).toBe(listedGoals(view)[0].id);
+
+      if (without.includes('quests')) {
+        // No quest goal, no quest row, and no diary area: a diary page's quests are read by them.
+        expect(typesOf(view)).not.toContain('quest');
+        expect(quests.rows).toEqual([]);
+        expect(diaries.areas).toEqual([]);
+        expect(quests.missing).toContain('quests');
+        expect(await engines.goal(id, 'quest:cook-s-assistant')).toBeNull();
+      }
+      if (without.includes('progress-pages')) {
+        expect(typesOf(view)).not.toContain('diary');
+        expect(typesOf(view)).not.toContain('ca');
+        expect(diaries.areas).toEqual([]);
+        expect(combat.tiers).toEqual([]);
+        expect(combat.points).toBeNull();
+        expect(diaries.missing).toContain('progress-pages');
+      }
+      if (without.includes('combat-achievements')) {
+        expect(combat.groups).toEqual([]);
+        expect(combat.ready).toEqual([]);
+        expect(combat.missing).toContain('combat-achievements');
+      }
+      if (without.includes('quest-list')) expect(quests.missing).toContain('quest-list');
+    }
+
+    // Nothing to suggest: no progress dataset, no Boss page and no milestone, so no goal at all.
+    const { engines, id } = world({ account, without: [...PROGRESS_DATASETS, 'boss-pages'], tables: { ...progressTables(), milestones: null }, values: progressValues() });
+    const view = await engines.progress(id);
+    expect(view.counts).toEqual({ now: 0, almost: 0, later: 0, unknown: 0 });
+    expect(codesOf(view.notes)).toEqual(['GOAL_NONE']);
+    expect(view.missing).toEqual(['boss-pages', 'combat-achievements', 'quests', 'quest-list', 'progress-pages']);
+  });
+});
+
 describe('engines with the account store', () => {
   let dir;
 

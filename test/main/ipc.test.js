@@ -30,6 +30,10 @@ function account({ skills, source = 'hiscores' } = {}) {
 }
 
 const STATUS = [{ name: 'prices', fetchedAt: AT, ttlMs: 300000, error: null }];
+// What the stand-in engines know of progress: goals by id, and quests whose state can be set by hand
+// (a part of Recipe for Disaster among them; not the quest itself, whose state is its parts').
+const GOALS = ['quest:cook-s-assistant', 'diary:kourend-and-kebos:hard', 'slayer:current'];
+const KNOWN_QUESTS = ["Cook's Assistant", "Recipe for Disaster - Another Cook's Quest", 'Dragon Slayer II'];
 const SETTINGS = {
   runeliteDir: null,
   selectedAccountId: null,
@@ -81,6 +85,14 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
       else delete unlocks[unlockId];
       return { ...stored, manual: { ...stored.manual, unlocks } };
     }),
+    // As the store sets one quest's state: a state stores it, null takes it back.
+    setQuest: vi.fn(async (id, name, state) => {
+      if (!stored || id !== stored.id) return null;
+      const quests = { ...stored.manual.quests };
+      if (state === null) delete quests[name];
+      else quests[name] = state;
+      return { ...stored, manual: { ...stored.manual, quests } };
+    }),
   };
   const order = [];
   const datasets = {
@@ -100,6 +112,14 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     slayer: vi.fn(async (id) => ({ accountId: id, state: 'noTask' })),
     chooseSlayerSetup: vi.fn(async (_id, choice) => choice !== 'boss:zulrah'),
     travel: vi.fn(async (id, asked) => ({ accountId: id, asked })),
+    progress: vi.fn(async (id) => ({ accountId: id, groups: [] })),
+    // A goal the data has: one of GOALS.
+    goal: vi.fn(async (id, goalId) => (GOALS.includes(goalId) ? { accountId: id, goal: { id: goalId }, panel: null } : null)),
+    quests: vi.fn(async (id) => ({ accountId: id, rows: [] })),
+    diaries: vi.fn(async (id) => ({ accountId: id, areas: [] })),
+    combat: vi.fn(async (id) => ({ accountId: id, tiers: [] })),
+    // A quest of the data without parts: one of KNOWN_QUESTS.
+    questKnown: vi.fn(async (name) => KNOWN_QUESTS.includes(name)),
   };
   let current = { ...SETTINGS, ...saved };
   const settings = {
@@ -143,6 +163,7 @@ describe('channel names', () => {
       accountGet: 'gs:account:get',
       accountSetManual: 'gs:account:setManual',
       accountSetUnlock: 'gs:account:setUnlock',
+      accountSetQuest: 'gs:account:setQuest',
       syncRefresh: 'gs:sync:refresh',
       dataStatus: 'gs:data:status',
       dataRefresh: 'gs:data:refresh',
@@ -153,11 +174,16 @@ describe('channel names', () => {
       slayerGet: 'gs:slayer:get',
       slayerChoose: 'gs:slayer:choose',
       travelGet: 'gs:travel:get',
+      progressNext: 'gs:progress:next',
+      progressGoal: 'gs:progress:goal',
+      progressQuests: 'gs:progress:quests',
+      progressDiaries: 'gs:progress:diaries',
+      progressCombat: 'gs:progress:combat',
       settingsGet: 'gs:settings:get',
       settingsSet: 'gs:settings:set',
       openExternal: 'gs:openExternal',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(23);
+    expect(Object.keys(CHANNELS)).toHaveLength(29);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -453,7 +479,7 @@ const NO_ACCOUNT_IDS = [
 describe('account:setManual', () => {
   it('applies the patch to the active account and returns it', async () => {
     const { call, store } = setup();
-    const patch = { owned: [4151], quests: { 'Dragon Slayer II': 'FINISHED' } };
+    const patch = { owned: [4151], unusable: [11802] };
 
     const result = await call(CHANNELS.accountSetManual, { accountId: ID, patch, stray: 'left behind' });
 
@@ -511,6 +537,26 @@ describe('account:setManual', () => {
     // A patch without the key still goes through.
     await call(CHANNELS.accountSetManual, { accountId: ID, patch: { unusable: [4151] } });
     expect(store.setManual.mock.calls).toEqual([[ID, { unusable: [4151] }]]);
+  });
+
+  // The stage 3b part 1 plan, D10: a quest's state set by hand goes through account:setQuest alone,
+  // which holds the name to the quests GearScape knows and refuses a quest with parts.
+  it('ipc: account:setManual refuses a patch with quests and stores nothing', async () => {
+    const { call, store } = setup();
+    const nobody = setup({ activeId: null });
+
+    for (const patch of [
+      { quests: { 'Recipe for Disaster': 'FINISHED' } },
+      { quests: {} },
+      { unusable: [4151], quests: { "Cook's Assistant": 'FINISHED' } },
+      { quests: null },
+    ]) {
+      await expect(call(CHANNELS.accountSetManual, { accountId: ID, patch }), JSON.stringify(patch)).rejects.toThrow(TypeError);
+      await expect(call(CHANNELS.accountSetManual, { accountId: ID, patch }), JSON.stringify(patch)).rejects.toThrow(CHANNELS.accountSetManual);
+      await expect(nobody.call(CHANNELS.accountSetManual, { accountId: ID, patch }), JSON.stringify(patch)).rejects.toThrow(TypeError);
+    }
+    expect(store.setManual).not.toHaveBeenCalled();
+    expect(store.setQuest).not.toHaveBeenCalled();
   });
 });
 
@@ -581,6 +627,160 @@ describe('account:setUnlock', () => {
     store.setUnlock.mockRejectedValueOnce(new TypeError('manual.unlocks holds 500 marks already'));
 
     await expect(call(CHANNELS.accountSetUnlock, { accountId: ID, id: PORTAL, have: true })).rejects.toThrow('500 marks');
+  });
+
+  // The marks of progress (the stage 3b part 1 plan, D8, D10): a milestone, a requirement only the
+  // user can answer, a diary tier and a Combat Achievement tier, each where the sync cannot say.
+  it('ipc: gs:account:setUnlock takes the diary and ca marks', async () => {
+    const { call, store } = setup();
+    const taken = [
+      'progress:diary:kourend-and-kebos:hard', 'progress:diary:western-provinces:easy', 'progress:ca:grandmaster', 'progress:ca:easy',
+      'progress:milestone:fairy-rings', 'progress:manual:the-ability-to-defeat-a-wyvern',
+    ];
+    for (const id of taken) expect(await call(CHANNELS.accountSetUnlock, { accountId: ID, id, have: true }), id).toEqual({ [id]: true });
+    await call(CHANNELS.accountSetUnlock, { accountId: ID, id: 'progress:ca:easy', have: null });
+    expect(store.setUnlock.mock.calls).toEqual([...taken.map((id) => [ID, id, true]), [ID, 'progress:ca:easy', null]]);
+
+    // Another kind of progress mark, a mark of another form, or one for another account: nothing.
+    store.setUnlock.mockClear();
+    for (const id of ['progress:quest:cook-s-assistant', 'progress:diary', 'progress:ca:', 'progress:CA:easy', 'progress:diary:Kourend:hard', `progress:ca:${'a'.repeat(190)}`]) {
+      await expect(call(CHANNELS.accountSetUnlock, { accountId: ID, id, have: true }), id).rejects.toThrow(TypeError);
+    }
+    expect(await call(CHANNELS.accountSetUnlock, { accountId: OTHER, id: 'progress:ca:easy', have: true })).toBeNull();
+    expect(store.setUnlock).not.toHaveBeenCalled();
+  });
+});
+
+// A quest's state set by hand (the stage 3b part 1 plan, D10, 5.9): one quest, for the account on
+// screen, and only a quest of the quests dataset that has no parts.
+describe('account:setQuest', () => {
+  const OTHER = 'rsn:iron tester';
+  const COOK = "Cook's Assistant";
+
+  it('ipc: gs:account:setQuest stores for the active one and answers with its quest states', async () => {
+    const { call, store, engines } = setup();
+
+    expect(await call(CHANNELS.accountSetQuest, { accountId: ID, name: COOK, state: 'FINISHED', stray: 'left behind' })).toEqual({ [COOK]: 'FINISHED' });
+    // Each of the three states, and null to take a state back.
+    expect(await call(CHANNELS.accountSetQuest, { accountId: ID, name: 'Dragon Slayer II', state: 'IN_PROGRESS' })).toEqual({ 'Dragon Slayer II': 'IN_PROGRESS' });
+    await call(CHANNELS.accountSetQuest, { accountId: ID, name: COOK, state: 'NOT_STARTED' });
+    expect(await call(CHANNELS.accountSetQuest, { accountId: ID, name: COOK, state: null })).toEqual({});
+    // A part of a quest with parts is a quest of its own.
+    const part = "Recipe for Disaster - Another Cook's Quest";
+    expect(await call(CHANNELS.accountSetQuest, { accountId: ID, name: part, state: 'FINISHED' })).toEqual({ [part]: 'FINISHED' });
+    expect(store.setQuest.mock.calls).toEqual([
+      [ID, COOK, 'FINISHED'], [ID, 'Dragon Slayer II', 'IN_PROGRESS'], [ID, COOK, 'NOT_STARTED'], [ID, COOK, null], [ID, part, 'FINISHED'],
+    ]);
+    expect(engines.questKnown.mock.calls.map(([name]) => name)).toEqual([COOK, 'Dragon Slayer II', COOK, COOK, part]);
+    expect(store.setManual).not.toHaveBeenCalled();
+  });
+
+  it('ipc: gs:account:setQuest answers null for another account, for a quest the data has not and for Recipe for Disaster (a quest with parts)', async () => {
+    const { call, store, engines } = setup();
+    const nobody = setup({ activeId: null });
+    const gone = setup({ stored: null });
+
+    // A view drawn for an account that is no longer the active one stores nothing and asks nothing.
+    expect(await call(CHANNELS.accountSetQuest, { accountId: OTHER, name: COOK, state: 'FINISHED' })).toBeNull();
+    expect(await nobody.call(CHANNELS.accountSetQuest, { accountId: ID, name: COOK, state: 'FINISHED' })).toBeNull();
+    expect(engines.questKnown).not.toHaveBeenCalled();
+    expect(nobody.engines.questKnown).not.toHaveBeenCalled();
+    // A quest the quests dataset does not have, and a quest with parts, whose state is its parts'.
+    for (const name of ['Recipe for Disaster', 'Test Quest of No Dataset']) {
+      expect(await call(CHANNELS.accountSetQuest, { accountId: ID, name, state: 'FINISHED' }), name).toBeNull();
+    }
+    expect(engines.questKnown.mock.calls).toEqual([['Recipe for Disaster'], ['Test Quest of No Dataset']]);
+    expect(store.setQuest).not.toHaveBeenCalled();
+    // The active account's id as the store does not hold it: null.
+    expect(await gone.call(CHANNELS.accountSetQuest, { accountId: ID, name: COOK, state: 'FINISHED' })).toBeNull();
+  });
+
+  it('ipc: gs:account:setQuest refuses a state of another form, a malformed name and an argument without an account id', async () => {
+    const { call, store, engines } = setup();
+    const nobody = setup({ activeId: null });
+    const malformed = [
+      undefined, null, COOK, [ID, COOK, 'FINISHED'],
+      ...['finished', 'DONE', 'UNKNOWN', '', false, true, 1, undefined, {}, ['FINISHED']].map((state) => ({ accountId: ID, name: COOK, state })),
+      { accountId: ID, name: COOK },
+      ...['', 'a'.repeat(121), 'Cook\u0000s', 'Cook\ns Assistant', 'Cook\u0085s', 7, null, undefined, [COOK], { name: COOK }].map((name) => ({ accountId: ID, name, state: 'FINISHED' })),
+      ...NO_ACCOUNT_IDS.map(([, accountId]) => ({ accountId, name: COOK, state: 'FINISHED' })),
+    ];
+    for (const argument of malformed) {
+      const what = String(JSON.stringify(argument));
+      await expect(call(CHANNELS.accountSetQuest, argument), what).rejects.toThrow(TypeError);
+      await expect(call(CHANNELS.accountSetQuest, argument), what).rejects.toThrow(CHANNELS.accountSetQuest);
+      // Refused before the active account is looked at.
+      await expect(nobody.call(CHANNELS.accountSetQuest, argument), what).rejects.toThrow(TypeError);
+    }
+    expect(store.setQuest).not.toHaveBeenCalled();
+    expect(engines.questKnown).not.toHaveBeenCalled();
+    // The longest name the contract allows goes on to the engines, which say it is no quest they know.
+    expect(await call(CHANNELS.accountSetQuest, { accountId: ID, name: 'a'.repeat(120), state: 'FINISHED' })).toBeNull();
+    expect(engines.questKnown.mock.calls).toEqual([['a'.repeat(120)]]);
+  });
+
+  it('account:setQuest passes a refusal of the store on', async () => {
+    const { call, store } = setup();
+    store.setQuest.mockRejectedValueOnce(new TypeError('the account holds the states of 400 quests already'));
+
+    await expect(call(CHANNELS.accountSetQuest, { accountId: ID, name: COOK, state: 'FINISHED' })).rejects.toThrow('400 quests');
+  });
+});
+
+// The progress views of the active account (the stage 3b part 1 plan, D21, 5.9).
+describe('progress', () => {
+  const VIEWS = [
+    ['progressNext', 'progress', { accountId: ID, groups: [] }],
+    ['progressQuests', 'quests', { accountId: ID, rows: [] }],
+    ['progressDiaries', 'diaries', { accountId: ID, areas: [] }],
+    ['progressCombat', 'combat', { accountId: ID, tiers: [] }],
+  ];
+
+  it.each(VIEWS)('ipc: %s gives the view of the active account and null without one', async (key, method, view) => {
+    const { call, engines } = setup();
+    const nobody = setup({ activeId: null });
+
+    expect(await call(CHANNELS[key], 'stray')).toEqual(view);
+    expect(engines[method].mock.calls).toEqual([[ID]]);
+    expect(await nobody.call(CHANNELS[key])).toBeNull();
+    expect(nobody.engines[method]).not.toHaveBeenCalled();
+  });
+
+  it('ipc: gs:progress:goal gives the goal of the active account, null without one or for a goal the data has not', async () => {
+    const { call, engines } = setup();
+    const nobody = setup({ activeId: null });
+
+    expect(await call(CHANNELS.progressGoal, { goalId: 'quest:cook-s-assistant', stray: 'left behind' })).toEqual({ accountId: ID, goal: { id: 'quest:cook-s-assistant' }, panel: null });
+    expect(await call(CHANNELS.progressGoal, { goalId: 'quest:test-quest-of-no-dataset' })).toBeNull();
+    expect(engines.goal.mock.calls).toEqual([[ID, 'quest:cook-s-assistant'], [ID, 'quest:test-quest-of-no-dataset']]);
+    expect(await nobody.call(CHANNELS.progressGoal, { goalId: 'slayer:current' })).toBeNull();
+    expect(nobody.engines.goal).not.toHaveBeenCalled();
+  });
+
+  it('ipc: gs:progress:goal refuses an id of another form or length', async () => {
+    const { call, engines } = setup();
+    const nobody = setup({ activeId: null });
+    // Every kind of goal id, and the longest one may be.
+    const taken = [
+      'quest:cook-s-assistant', 'quest:recipe-for-disaster-another-cook-s-quest', 'diary:kourend-and-kebos:hard', 'ca:elite', 'unlock:fairy-rings',
+      'learn:vorkath', 'farm:kril-tsutsaroth', 'skill:agility', 'slayer:current', "unlock:a b:c'd(e),f.g&h/i-j", `quest:${'a'.repeat(160)}`, `skill:${'a'.repeat(160)}`,
+    ];
+    for (const goalId of taken) await call(CHANNELS.progressGoal, { goalId });
+    expect(engines.goal.mock.calls).toEqual(taken.map((goalId) => [ID, goalId]));
+
+    const refused = [
+      'slayer:other', 'slayer:', 'slayer:current ', 'boss:vorkath', 'quest:', 'quest:Cook', 'quest:cook\n', ' quest:cook', 'Quest:cook', 'bossLearn:vorkath',
+      'quest:<b>', 'quest:a;b', `quest:${'a'.repeat(161)}`, 'cook-s-assistant', '', 7, null, undefined, ['quest:cook'], { id: 'quest:cook' },
+    ];
+    const malformed = [undefined, null, 'quest:cook-s-assistant', ['quest:cook-s-assistant'], {}, ...refused.map((goalId) => ({ goalId }))];
+    engines.goal.mockClear();
+    for (const argument of malformed) {
+      const what = String(JSON.stringify(argument));
+      await expect(call(CHANNELS.progressGoal, argument), what).rejects.toThrow(TypeError);
+      await expect(call(CHANNELS.progressGoal, argument), what).rejects.toThrow(CHANNELS.progressGoal);
+      await expect(nobody.call(CHANNELS.progressGoal, argument), what).rejects.toThrow(TypeError);
+    }
+    expect(engines.goal).not.toHaveBeenCalled();
   });
 });
 

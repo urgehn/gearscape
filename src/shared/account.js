@@ -13,6 +13,9 @@ export const SECTION_SOURCES = Object.freeze({
   inventory: Object.freeze(['exporter']),
   equipment: Object.freeze(['exporter']),
   quests: Object.freeze(['exporter']),
+  // The game's own count of the account's quest points, { points }, where the exporter's file
+  // carries one (the stage 3b part 1 plan, D9).
+  questPoints: Object.freeze(['exporter']),
   diaries: Object.freeze(['exporter']),
   ca: Object.freeze(['exporter']),
   slayer: Object.freeze(['exporter', 'runelite']),

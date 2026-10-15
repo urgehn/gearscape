@@ -847,8 +847,9 @@ goal(accountId, goalId)      → GoalDetail | null          null: no such accoun
 quests(accountId)            → QuestsView | null
 diaries(accountId)           → DiariesView | null
 combat(accountId)            → CombatView | null
-questKnown(name)             → boolean                    the quests dataset has a quest of that name (sameQuest, by the
-                                                          game's name of D28) and it has no parts
+questKnown(name)             → Promise<boolean>           the quests dataset has a quest of that name (questKey, by the
+                                                          game's name of D28; as built not sameQuest's short form) and
+                                                          it has no parts
 ```
 
 They read `LIST_DATASETS`, `quests`, `quest-list` and `progress-pages` (and `prices` for a milestone panel's item prices), and `tables.questNames`. The progress catalogue is kept per set of fetch times; the progress build of an account under the key of D20 (`progressKey(account)`: `accountDataKey`, the experience of every skill, the section `questPoints`, the Slayer section's `unlocks` and the task's `amount`), on its account build (`built.progress`), with the boss rows from `rowsOf(built)` and the task from `built.task`; a build yields between goal types. A goal panel of a boss or of the Slayer task carries the activity id; the view asks `setup.get` and `travel.get` as the Bosses and Slayer views do.
@@ -869,6 +870,16 @@ They read `LIST_DATASETS`, `quests`, `quest-list` and `progress-pages` (and `pri
 `gs:account:setUnlock` is unchanged; `isUnlockId` now takes `progress:` ids (milestone, manual, diary and ca marks).
 
 **Preload**: `progress: { next(), goal(goalId), quests(), diaries(), combat() }`; `account.setQuest(name, state, accountId)`.
+
+As built (task 9):
+- **The engines** (`src/main/engines.js`) export `progressKey(account)` beside `accountDataKey`: D20's parts and the account's `mode`, which a quest's page reads (`QUEST_IRONMAN`). `DATA_SECTIONS` holds `questPoints`, so `accountDataKey` holds it too (the boss list's `qp` leaves read the section). The catalogue (`catalogueFor`) is one, kept under the fetch times of the list datasets and of `quests`, `quest-list` and `progress-pages`; the progress build (`progressOf`) is kept on the account build as `built.progress = { key, promise }` under `progressKey` and that key, and yields between the boss rows, the goals and the ranking. Its context of `evaluateReq` is `reqContext` of the build's context with the catalogue's `questPoints`, `caTiers` and `questParts`, and the account as it is now (the build's account holds the experience and the Slayer section of the first sync of its key). The task of `buildGoals` is the SlayerView without `travelHint` (`slayerViewOf`, which `slayer()` now builds on) of the build's task facts with `currentTask()` of the account as it is now, so the pinned goal's amount follows the sync.
+- **NextStepsView**: `notes` hold `QUEST_STATES_UNKNOWN`, `DIARY_UNKNOWN` and `CA_UNKNOWN` where the section is missing, then `GOAL_NONE` where no step stands in the three groups and no task is pinned; `missing` is the datasets read (the list datasets, then `quests`, `quest-list`, `progress-pages`) without a copy or named in the catalogue's `missing`; the `at` of `sources` (and of the three views' `source`) is that of the account the build was made for, since D20 keys no time of a section: the renderer takes the age of a section from the account (`account.get`), not from these.
+- **GoalDetail**: `goal` is the row as Next steps lists it (the pinned task's included), else the goal as built for one the account has done (its page still opens); null for an id no goal has. A page is kept with the build until the prices have a new copy. The three views are made when first asked for and kept with the build: the same object while nothing a goal reads changes.
+- **`questKnown(name)`** reads the catalogue (it waits for the progress datasets) and takes a name by `questKey` alone: a short form ("Desert Treasure II") is no quest here, since a state stored under it would not reach the quest (`questStateIn` reads a stored long name for a short one, not the reverse).
+- **The exporter** gives `questPoints` whatever the quest states: a file whose entries have no known state still gives the count.
+- **The store**: `setQuest` refuses a name with a control character by `\p{Cc}` (C0, C1 and DEL), and checks the name and the state before it looks the account up.
+- **IPC**: `gs:account:setQuest` checks the form of the whole argument first, then the active account, then asks `engines.questKnown(name)`, and answers `{ ...manual.quests }`. Beyond the table, `gs:account:setManual` now refuses a patch that holds `quests` ("a patch without quests, which account:setQuest stores"), as it refuses `unlocks`: without it the page could store a state for Recipe for Disaster or a quest no dataset has around the checks of `setQuest`. The store's `setManual` still takes `quests` (no caller in the app sends them).
+- **Tests**: `test/shared/progress/goalData.js` exports `progressDatasetValues()` (the four datasets as the registry holds them), which `progressCatalogue()` reads; the engines tests' `registry()` knows every dataset of its values.
 
 ### 5.10 The renderer (tasks 10 and 11)
 
@@ -1336,6 +1347,8 @@ node scripts/data/validate-curated.mjs --saved E:\Koding\gearscape-saved-2a   �
 ```
 npm run package   → exit 0; the packaged GearScape.exe --smoke prints SMOKE OK
 ```
+
+**As built** (2026-10-15). 5.9 "As built (task 9)" holds the contract as it came out. Beyond the list of files: `test/shared/progress/goalData.js` (`progressDatasetValues`). The engines tests add `engines: the progress catalogue is built once per set of fetch times, a page of a goal once per fetch of the prices` and `engines: questKnown() is true for a quest of the quests dataset without parts`; the IPC tests `ipc: account:setManual refuses a patch with quests and stores nothing` (the earlier test of a patch with quests now sends one without).
 
 **Commit.** `feat: progress calls of the engines, quest states set by hand, and progress marks`
 

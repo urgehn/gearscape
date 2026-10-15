@@ -9,6 +9,11 @@ import { readJson, writeJsonAtomic } from '../jsonFile.js';
 
 const RSN_PREFIX = 'rsn:';
 const QUEST_STATES = new Set(['NOT_STARTED', 'IN_PROGRESS', 'FINISHED']);
+// The states of quests set by hand (the stage 3b part 1 plan, D10): one quest at a time, by the
+// game's name of the quest, which comes from the page.
+const MAX_QUESTS = 400;
+const MAX_QUEST_NAME = 120;
+const CONTROL = /\p{Cc}/u;
 
 // The two maps that remember which setup variant the user picked: per activity, and per Slayer
 // category. Their limits keep a patch from the page from growing an account file without end.
@@ -264,14 +269,14 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     return storeManual(existing, { ...existing.manual, ...clean });
   }
 
-  // One mark of "I have this" of Getting there (plan 5.1, D12): have true stores unlockId as true
-  // in manual.unlocks, null removes it. Nothing stores false: a mark taken back is "not known"
-  // again. → the account after the change (the same object when the mark is already as asked);
-  // null for an account the store does not hold. Throws a TypeError for an id that is no mark of
-  // Getting there, a have that is neither true nor null, and a key beyond the MAX_UNLOCKS the map
-  // may hold; nothing is stored then.
+  // One mark of "I have this" of Getting there (plan 5.1, D12) or of progress (the stage 3b part 1
+  // plan, D8, D10): have true stores unlockId as true in manual.unlocks, null removes it. Nothing
+  // stores false: a mark taken back is "not known" again. → the account after the change (the same
+  // object when the mark is already as asked); null for an account the store does not hold. Throws
+  // a TypeError for an id that is no such mark (isUnlockId), a have that is neither true nor null,
+  // and a key beyond the MAX_UNLOCKS the map may hold; nothing is stored then.
   async function setUnlock(id, unlockId, have) {
-    if (!isUnlockId(unlockId)) throw new TypeError('setUnlock: expected the id of a mark of Getting there');
+    if (!isUnlockId(unlockId)) throw new TypeError('setUnlock: expected the id of a mark of Getting there or of progress');
     if (have !== true && have !== null) throw new TypeError('setUnlock: expected have as true or null');
     const existing = accounts.get(id);
     if (!existing) return null;
@@ -285,6 +290,30 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     if (have === true) next[unlockId] = true;
     else delete next[unlockId];
     return storeManual(existing, { ...existing.manual, unlocks: next });
+  }
+
+  // One quest's state set by hand (the stage 3b part 1 plan, D10): a state of the three stores it
+  // under the quest's name in manual.quests, null takes it back. A synced state outranks it
+  // wherever it is read (findQuestState); whether the name is a quest GearScape knows is the
+  // caller's to check. → the account after the change (the same object when the state is already as
+  // asked); null for an account the store does not hold. Throws a TypeError for a name that is not
+  // 1 to 120 characters without a control character, a state that is none of the three nor null,
+  // and a quest beyond the 400 the map may hold; nothing is stored then.
+  async function setQuest(id, name, state) {
+    if (!isText(name, MAX_QUEST_NAME) || CONTROL.test(name)) throw new TypeError('setQuest: expected the name of a quest');
+    if (state !== null && !QUEST_STATES.has(state)) throw new TypeError('setQuest: expected a quest state or null');
+    const existing = accounts.get(id);
+    if (!existing) return null;
+    const quests = isPlainObject(existing.manual.quests) ? existing.manual.quests : {};
+    const held = Object.hasOwn(quests, name);
+    if (state === null ? !held : held && quests[name] === state) return existing;
+    if (state !== null && !held && Object.keys(quests).length >= MAX_QUESTS) {
+      throw new TypeError(`setQuest: the account holds the states of ${MAX_QUESTS} quests already`);
+    }
+    const next = { ...quests };
+    if (state === null) delete next[name];
+    else next[name] = state;
+    return storeManual(existing, { ...existing.manual, quests: next });
   }
 
   // Drops an account from memory at once and deletes its file once every disk job queued for it
@@ -302,5 +331,5 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     return () => listeners.delete(cb);
   }
 
-  return { load, list, get, findByRsn, resolveId, apply, setManual, setUnlock, remove, onChange };
+  return { load, list, get, findByRsn, resolveId, apply, setManual, setUnlock, setQuest, remove, onChange };
 }

@@ -1,9 +1,10 @@
 // Engines: turn an account snapshot plus the wiki datasets into the view models the renderer
 // shows. That is the Bank view (owned gear grouped by slot), the boss list (one readiness row
 // per boss of the boss table), the account's Slayer task, the setup of one activity: a boss, a
-// Slayer task or the strategy page of a special monster, and where a boss or a Slayer task is
-// with the ways there the account can use (Getting there). The pure modules under src/shared do
-// the work; this file decides when it has to be done again.
+// Slayer task or the strategy page of a special monster, where a boss or a Slayer task is
+// with the ways there the account can use (Getting there), and the account's progress: Next steps,
+// the page of one goal, and the quests, diaries and Combat Achievements of Quests & Diaries. The
+// pure modules under src/shared do the work; this file decides when it has to be done again.
 //
 // Results are cached, because a view asks again on every account or data event:
 //  - what hangs on the datasets alone (item index, catalogue of bosses, Slayer catalogue, …) by
@@ -28,12 +29,21 @@ import { buildItemIndex } from '../shared/items/index.js';
 import { buildOwnedPool } from '../shared/items/owned.js';
 import { resolveItemSets } from '../shared/items/ownership.js';
 import { buildWikiItemIndex, resolveGroups, resolveName } from '../shared/items/wikiIndex.js';
+import { buildProgressCatalogue } from '../shared/progress/catalogue.js';
+import { combatView } from '../shared/progress/combatView.js';
+import { diariesView } from '../shared/progress/diariesView.js';
+import { buildGoals } from '../shared/progress/goals.js';
+import { goalPanel } from '../shared/progress/panels.js';
+import { questsView } from '../shared/progress/questsView.js';
+import { GROUPS, rankGoals } from '../shared/progress/rank.js';
+import { questKey } from '../shared/requirements/evaluate.js';
 import { buildSetup, checkSetup, defaultVariantId, listsTaskOnly, otherInventories, summariseVariants } from '../shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../shared/setup/conditions.js';
 import { callZone, createSetupContext, reqContext } from '../shared/setup/context.js';
 import { buildWeaponOrder, resolveStaffOrder } from '../shared/setup/fill.js';
 import { buildClassIndex, checkInventory } from '../shared/setup/inventory.js';
 import { parsePage } from '../shared/setup/page.js';
+import { reason } from '../shared/setup/reasons.js';
 import { buildRequiredIndex } from '../shared/setup/required.js';
 import { buildDeathIndex, riskProfile } from '../shared/setup/risk.js';
 import { UNKNOWN_ACTIVITY, createSlayerCatalogue, slayerActivityId } from '../shared/slayer/catalogue.js';
@@ -62,10 +72,18 @@ const SETUP_DATASETS = [...LIST_DATASETS, 'prices'];
 // the largest download and the last one the app asks for at start, and the views it adds to have
 // their own things to show: no call waits for its first copy (plan 5.7).
 const TRAVEL_PAGES = 'travel-pages';
+// Progress (the stage 3b part 1 plan, 5.9) reads the list datasets, combat-achievements among
+// them, and these three; a goal's page also the prices, which a milestone's items are shown with.
+const PROGRESS_DATASETS = ['quests', 'quest-list', 'progress-pages'];
+const PROGRESS_READ = [...LIST_DATASETS, ...PROGRESS_DATASETS];
+const GOAL_READ = [...PROGRESS_READ, 'prices'];
+// The groups of Next steps that hold steps to do; the fourth holds the goals of unknown state.
+const STEP_GROUPS = GROUPS.filter((group) => group !== 'unknown');
 
 // The sections whose values the boss list and the setups read (see accountDataKey).
 const DATA_SECTIONS = [
-  'skills', 'quests', 'diaries', 'ca', 'slayer', 'activities', 'rlKillcount', 'rlPersonalBest', 'bank', 'inventory', 'equipment', 'storage',
+  'skills', 'quests', 'questPoints', 'diaries', 'ca', 'slayer', 'activities', 'rlKillcount', 'rlPersonalBest', 'bank', 'inventory', 'equipment',
+  'storage',
 ];
 const SETUP_MODES = ['bank', 'recommended'];
 const BOSS_PREFIX = 'boss:';
@@ -170,6 +188,34 @@ export function accountDataKey(account) {
   ];
   const key = createHash('sha256').update(JSON.stringify(parts, sortedKeys)).digest('hex');
   if (isAccount) dataKeys.set(account, key);
+  return key;
+}
+
+const progressKeys = new WeakMap();
+
+// → a digest of what the goals of an account read besides what accountDataKey holds (the stage 3b
+// part 1 plan, D20): the experience of every skill (accountDataKey keeps the levels alone), the
+// section questPoints, the unlocks of the Slayer section and what is left of the task (taskOf keeps
+// neither), and the account's mode (a quest's page shows the wiki's notes for ironmen). Experience
+// rises with every kill, and with it this key: the goals, which say how much experience a level
+// still takes, are worked out again; the boss list and the setups, which read levels, are not.
+export function progressKey(account) {
+  const isAccount = account !== null && typeof account === 'object';
+  if (isAccount && progressKeys.has(account)) return progressKeys.get(account);
+
+  const skills = sectionValue(account, 'skills');
+  const slayer = sectionValue(account, 'slayer');
+  const task = currentTask(slayer);
+  const parts = [
+    accountDataKey(account),
+    isObject(skills) ? Object.fromEntries(Object.entries(skills).map(([skill, entry]) => [skill, entry?.xp ?? null])) : null,
+    sectionValue(account, 'questPoints'),
+    isObject(slayer?.unlocks) ? slayer.unlocks : null,
+    task.state === 'task' ? task.amount : null,
+    account?.mode ?? null,
+  ];
+  const key = createHash('sha256').update(JSON.stringify(parts, sortedKeys)).digest('hex');
+  if (isAccount) progressKeys.set(account, key);
   return key;
 }
 
@@ -360,7 +406,8 @@ function taskCtxOf(task, activity) {
 // tables: the curated tables (boss table, wiki groups, item conditions, task aliases and the rest), handed in
 // by the main entry, which is the one module that imports them. yieldImpl: () → a promise
 // that resolves on a later turn of the event loop.
-// → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, travel }
+// → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, travel, progress, goal, quests,
+//     diaries, combat, questKnown }
 export function createEngines({ datasets, store, settings, tables, yieldImpl = nextTurn }) {
   const curated = tables ?? {};
   let indexCache = null; // { equipmentAt, aliasesAt, index }
@@ -595,7 +642,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // a setup is given the prices of its own moment. It holds the death index, which no call of
   // the list reads: those calls have no risk profile.
   // → { shared, ctx, slayer, task: TaskFacts, kcOf,
-  //     bosses: Map<bossKey, BossStage>, stages: Map<string, TaskStage>, rows, list, setups }
+  //     bosses: Map<bossKey, BossStage>, stages: Map<string, TaskStage>, rows, list, setups, progress }
   async function buildAccount({ account, shared }) {
     const { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, deathIndex, weaponOrder, monsters } = shared;
     // With what the monsters of a category can be harmed, where that is not everything.
@@ -619,6 +666,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       rows: null, // the promise of { rows, failed }, once the list was asked for
       list: null, // { mode, view }: the finished list view
       setups: { pricesAt: null, built: new Map() }, // the setups built with the prices of one fetch
+      progress: null, // { key, promise }: the progress build, once progress was asked for (progressOf)
     };
   }
 
@@ -1114,6 +1162,44 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     console.warn('Slayer task without data:', task.name);
   }
 
+  // account: an account. task: its TaskFacts. → the SlayerView of the account without its travelHint
+  // (null here) and its missing datasets: what slayer() shows, and what the pinned goal of Next steps
+  // reads (D20). The task is the one the account holds now, with what is left of it.
+  function slayerViewOf(account, task) {
+    const view = { accountId: account.id, state: 'noSection', source: null, at: null, points: null, streak: null, unlocks: null, task: null, travelHint: null };
+    const { state } = task;
+    if (state.state === 'noSection') return view;
+
+    const value = sectionValue(account, 'slayer');
+    const section = account.sections.slayer;
+    const unlocks = isObject(value.unlocks) ? Object.keys(value.unlocks).filter((name) => value.unlocks[name] === true).sort() : null;
+    const synced = { ...view, state: 'noTask', source: section.source ?? null, at: section.at ?? null, points: state.points, streak: state.streak, unlocks };
+    if (state.state !== 'task') return synced;
+
+    const stored = task.key === null ? undefined : own(account.manual?.slayerVariant, task.key);
+    return {
+      ...synced,
+      state: state.bossUnnamed ? 'bossUnnamed' : 'task',
+      task: {
+        name: state.name,
+        amount: state.amount,
+        initialAmount: state.initialAmount,
+        master: state.master,
+        location: state.location,
+        tier: task.tier,
+        category: task.category,
+        wikiPage: task.wikiPage,
+        activityId: task.activityId,
+        choices: task.choices,
+        opens: task.opens,
+        // A stored choice the task does not offer is passed over, and left where it is.
+        shown: task.choices.find((choice) => choice.id === stored)?.activityId ?? task.opens,
+        monsters: task.monsters,
+        canLag: section.source !== 'exporter',
+      },
+    };
+  }
+
   // → SlayerView | null (no such account)
   //   { accountId,
   //     state: 'noSection' | 'noTask' | 'bossUnnamed' | 'task',
@@ -1148,43 +1234,204 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
 
     const data = await read(LIST_DATASETS);
     const shared = await sharedFor(data);
-    const view = { accountId: account.id, state: 'noSection', source: null, at: null, points: null, streak: null, unlocks: null, task: null, travelHint: null };
     const missing = LIST_DATASETS.filter((name) => !data[name]);
-    const value = sectionValue(account, 'slayer');
     const task = taskFacts(account, shared);
-    const { state } = task;
-    if (state.state === 'noSection') return { ...view, missing };
+    const view = slayerViewOf(account, task);
+    if (view.task === null) return { ...view, missing };
 
-    const section = account.sections.slayer;
-    const unlocks = isObject(value.unlocks) ? Object.keys(value.unlocks).filter((name) => value.unlocks[name] === true).sort() : null;
-    const synced = { ...view, state: 'noTask', source: section.source ?? null, at: section.at ?? null, points: state.points, streak: state.streak, unlocks };
-    if (state.state !== 'task') return { ...synced, missing };
+    if (task.resolved.kind === 'unknown') logUnknown(task.state);
+    return { ...view, travelHint: await hintOf(account.id, task.activityId), missing };
+  }
 
-    if (task.resolved.kind === 'unknown') logUnknown(state);
-    const stored = task.key === null ? undefined : own(account.manual?.slayerVariant, task.key);
+  // --- Progress (the stage 3b part 1 plan, 5.9) -----------------------------------------------
+
+  // The progress catalogue (catalogue.js): the readers over the progress datasets and the curated
+  // tables, kept until one of the datasets it reads has a new copy (the index it resolves items with
+  // is the build of the list datasets'). Nothing of it hangs on an account.
+  let progressShared = null; // { key, shared, catalogue }
+
+  // data: what read() gave for PROGRESS_READ. shared: the build of the list datasets.
+  // → { key, catalogue }
+  function catalogueFor(data, shared) {
+    const key = JSON.stringify([sharedKeyOf(data), ...PROGRESS_DATASETS.map((name) => fetchedAt(data[name]))]);
+    if (progressShared?.key !== key || progressShared.shared !== shared) {
+      const valueOf = (name) => data[name]?.value ?? null;
+      const catalogue = buildProgressCatalogue({
+        quests: valueOf('quests'),
+        questList: valueOf('quest-list'),
+        pages: valueOf('progress-pages'),
+        caTasks: valueOf('combat-achievements'),
+        milestones: curated.milestones ?? null,
+        questNames: curated.questNames ?? null,
+        bossKeys: curated.bossKeys ?? null,
+        index: shared.index,
+      });
+      progressShared = { key, shared, catalogue };
+    }
+    return progressShared;
+  }
+
+  // account: an account. ranked: rankGoals(). missing: the datasets read that have no copy.
+  // → NextStepsView (5.7) { accountId, pinned, groups: [{ id, goals }], top, order, notes, sources,
+  //   counts, missing }. notes: what the sync does not give (QUEST_STATES_UNKNOWN, DIARY_UNKNOWN,
+  //   CA_UNKNOWN), and GOAL_NONE where nothing stands to do. sources: where the quests, diaries and
+  //   Combat Achievements came from, null for a section the account does not have; its times are
+  //   those of the account the build was made for (D20 keys no time of a section: the Sources
+  //   panel shows the age of each section as it is now).
+  function nextStepsView(account, ranked, missing) {
+    const sourceOf = (name) => {
+      if (sectionValue(account, name) === null) return null;
+      const section = account.sections[name];
+      return { source: section.source ?? null, at: section.at ?? null };
+    };
+    const groups = GROUPS.map((id) => ({ id, goals: ranked.groups[id] }));
+    const nothing = ranked.pinned === null && STEP_GROUPS.every((id) => ranked.groups[id].length === 0);
+    const notes = [
+      ...(sourceOf('quests') === null ? [reason('QUEST_STATES_UNKNOWN')] : []),
+      ...(sourceOf('diaries') === null ? [reason('DIARY_UNKNOWN')] : []),
+      ...(sourceOf('ca') === null ? [reason('CA_UNKNOWN')] : []),
+      ...(nothing ? [reason('GOAL_NONE')] : []),
+    ];
     return {
-      ...synced,
-      state: state.bossUnnamed ? 'bossUnnamed' : 'task',
-      task: {
-        name: state.name,
-        amount: state.amount,
-        initialAmount: state.initialAmount,
-        master: state.master,
-        location: state.location,
-        tier: task.tier,
-        category: task.category,
-        wikiPage: task.wikiPage,
-        activityId: task.activityId,
-        choices: task.choices,
-        opens: task.opens,
-        // A stored choice the task does not offer is passed over, and left where it is.
-        shown: task.choices.find((choice) => choice.id === stored)?.activityId ?? task.opens,
-        monsters: task.monsters,
-        canLag: section.source !== 'exporter',
-      },
-      travelHint: await hintOf(account.id, task.activityId),
+      accountId: account.id,
+      pinned: ranked.pinned,
+      groups,
+      top: ranked.top,
+      order: reason('GOAL_ORDER'),
+      notes,
+      sources: { quests: sourceOf('quests'), diaries: sourceOf('diaries'), ca: sourceOf('ca') },
+      counts: Object.fromEntries(groups.map(({ id, goals }) => [id, goals.length])),
       missing,
     };
+  }
+
+  // The progress of the account of a build (D20): its goals over the rows of the boss list, ranked,
+  // and Next steps. The views of Quests & Diaries and the pages of goals are made when first asked
+  // for, and kept with it. The build yields between its steps.
+  // → { account, catalogue, index, rows, task, reqCtx, goals, ranked, listed, missing, view,
+  //     quests, diaries, combat, details }
+  async function buildProgress({ account, built, catalogue, data }) {
+    const { rows } = await rowsOf(built);
+    const { questPoints, caTiers, questParts } = catalogue;
+    // The account itself, not that of the build: it holds the experience and the Slayer section as
+    // they are now, which the build's key leaves out.
+    const reqCtx = { ...reqContext({ ...built.ctx, questPoints, caTiers, questParts }, { kcOf: built.kcOf }), account };
+    // The task as the Slayer view has it, with what is left of it now: the build keeps what the task
+    // is (taskOf), not its amount.
+    const task = slayerViewOf(account, { ...built.task, state: currentTask(sectionValue(account, 'slayer')) });
+    await yieldImpl();
+    const goals = buildGoals({ account, catalogue, rows, entries: [...built.shared.bosses.values()], task, reqCtx, transports: curated.transports ?? null });
+    await yieldImpl();
+    const ranked = rankGoals(goals);
+    await yieldImpl();
+    const listed = new Map([ranked.pinned, ...GROUPS.flatMap((group) => ranked.groups[group])].filter(Boolean).map((goal) => [goal.id, goal]));
+    const missing = PROGRESS_READ.filter((name) => !data[name] || catalogue.missing.includes(name));
+    return {
+      account, catalogue, index: built.shared.index, rows, task, reqCtx, goals, ranked, listed, missing,
+      view: nextStepsView(account, ranked, missing),
+      quests: null,
+      diaries: null,
+      combat: null,
+      details: { pricesAt: null, byId: new Map() }, // the pages of goals made with the prices of one fetch
+    };
+  }
+
+  // account: an account the store holds. data: what read() gave for PROGRESS_READ, or for more.
+  // → the progress build of the account (buildProgress), kept on its account build under
+  // progressKey() and the catalogue's key: a sync that changes nothing a goal reads gives the same
+  // one. Calls that need it while it is built wait for that build; one that fails is not kept.
+  async function progressOf(account, data) {
+    const built = await accountFor(account, data);
+    const { key: catalogueKey, catalogue } = catalogueFor(data, built.shared);
+    const key = `${progressKey(account)} ${catalogueKey}`;
+    if (built.progress?.key !== key) {
+      const slot = { key, promise: null };
+      slot.promise = buildProgress({ account, built, catalogue, data }).catch((error) => {
+        if (built.progress === slot) built.progress = null;
+        throw error;
+      });
+      built.progress = slot;
+    }
+    return built.progress.promise;
+  }
+
+  // → { made: the progress build, data } of an account of the store, or null for one it does not hold.
+  async function progressFor(accountId, names = PROGRESS_READ) {
+    const account = store.get(accountId);
+    if (!account) return null;
+    const data = await read(names);
+    return { made: await progressOf(account, data), data };
+  }
+
+  // → NextStepsView | null (no such account)
+  async function progress(accountId) {
+    const found = await progressFor(accountId);
+    return found === null ? null : found.made.view;
+  }
+
+  // → GoalDetail { accountId, goal: GoalRow, panel: Panel } | null (no such account, or no such goal)
+  // goal: the row as Next steps lists it (with its group and why it stands there), else, for a goal
+  // the account has done, as it was built. panel: goalPanel() (5.7): a boss's and the Slayer task's
+  // carry the activity whose setup and Getting there the view asks for itself. A page is kept until
+  // the progress or the prices change.
+  async function goal(accountId, goalId) {
+    const found = await progressFor(accountId, GOAL_READ);
+    if (found === null || typeof goalId !== 'string') return null;
+    const { made, data } = found;
+    const row = made.listed.get(goalId) ?? made.goals.find((candidate) => candidate.id === goalId) ?? null;
+    if (row === null) return null;
+    const pricesAt = fetchedAt(data.prices);
+    if (made.details.pricesAt !== pricesAt) made.details = { pricesAt, byId: new Map() };
+    if (!made.details.byId.has(goalId)) {
+      const { account, catalogue, index, reqCtx, rows, goals, task } = made;
+      const panel = goalPanel(row, catalogue, { account, reqCtx, index, prices: data.prices?.value ?? null, rows, goals, task, transports: curated.transports ?? null });
+      made.details.byId.set(goalId, { accountId: account.id, goal: row, panel });
+    }
+    return made.details.byId.get(goalId);
+  }
+
+  // → QuestsView | null (no such account): the Quests tab (5.7), kept with the progress build.
+  async function quests(accountId) {
+    const found = await progressFor(accountId);
+    if (found === null) return null;
+    const { made } = found;
+    made.quests ??= questsView({ account: made.account, catalogue: made.catalogue, goals: made.goals });
+    return made.quests;
+  }
+
+  // → DiariesView | null (no such account): the Achievement Diaries tab, its closest tiers by the
+  // ranking of Next steps.
+  async function diaries(accountId) {
+    const found = await progressFor(accountId);
+    if (found === null) return null;
+    const { made } = found;
+    made.diaries ??= diariesView({
+      account: made.account, catalogue: made.catalogue, goals: made.goals, ranked: made.ranked, reqCtx: made.reqCtx, transports: curated.transports ?? null,
+    });
+    return made.diaries;
+  }
+
+  // → CombatView | null (no such account): the Combat Achievements tab, its bosses by the rows of
+  // the boss list.
+  async function combat(accountId) {
+    const found = await progressFor(accountId);
+    if (found === null) return null;
+    const { made } = found;
+    made.combat ??= combatView({ account: made.account, catalogue: made.catalogue, rows: made.rows });
+    return made.combat;
+  }
+
+  // → whether the quests dataset has a quest of this name, the game's name of D28 (questKey: case,
+  // spaces and a leading "The" not counted), that has no parts: a quest whose state can be set by
+  // hand (D10). A short form of a longer name is not taken: a state stored under it would not reach
+  // the quest. A quest with parts takes its state from them.
+  async function questKnown(name) {
+    const key = questKey(name);
+    if (key === '') return false;
+    const data = await read(PROGRESS_READ);
+    const { catalogue } = catalogueFor(data, await sharedFor(data));
+    const entry = catalogue.byKey.get(key);
+    return entry !== undefined && !Object.hasOwn(catalogue.questParts, entry.key);
   }
 
   // Builds what hangs on the datasets alone, so that the first list does not have to. Never
@@ -1298,5 +1545,5 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     return lines;
   }
 
-  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, travel };
+  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, travel, progress, goal, quests, diaries, combat, questKnown };
 }

@@ -23,6 +23,7 @@ export const CHANNELS = Object.freeze({
   accountGet: 'gs:account:get',
   accountSetManual: 'gs:account:setManual',
   accountSetUnlock: 'gs:account:setUnlock',
+  accountSetQuest: 'gs:account:setQuest',
   syncRefresh: 'gs:sync:refresh',
   dataStatus: 'gs:data:status',
   dataRefresh: 'gs:data:refresh',
@@ -33,6 +34,11 @@ export const CHANNELS = Object.freeze({
   slayerGet: 'gs:slayer:get',
   slayerChoose: 'gs:slayer:choose',
   travelGet: 'gs:travel:get',
+  progressNext: 'gs:progress:next',
+  progressGoal: 'gs:progress:goal',
+  progressQuests: 'gs:progress:quests',
+  progressDiaries: 'gs:progress:diaries',
+  progressCombat: 'gs:progress:combat',
   settingsGet: 'gs:settings:get',
   settingsSet: 'gs:settings:set',
   openExternal: 'gs:openExternal',
@@ -131,6 +137,20 @@ const isTravelOptions = (value) =>
 const MAX_LOGGED_SUBJECTS = 200;
 const messageOf = (error) => (error instanceof Error ? error.message : String(error));
 
+// Progress (the stage 3b part 1 plan, D21, 5.9). A goal is asked for by its id: its type and the
+// slug of what it is (a quest, a diary area and tier, a Combat Achievement tier, a milestone, a boss
+// to learn or to farm, a skill), or the account's current Slayer task. A quest's state set by hand
+// names the quest by the game's name and one of the three states, or null to take it back. Both
+// come from the page; whether the data has such a goal or quest is for the engines to say.
+const GOAL_ID = /^(?:quest|diary|ca|unlock|learn|farm|skill):[a-z0-9 :'(),.&/-]{1,160}$/;
+const SLAYER_GOAL = 'slayer:current';
+const isGoalId = (value) => isString(value) && (value === SLAYER_GOAL || GOAL_ID.test(value));
+const QUEST_STATES = ['NOT_STARTED', 'IN_PROGRESS', 'FINISHED'];
+const MAX_QUEST_NAME = 120;
+const CONTROL = /\p{Cc}/u;
+const isQuestName = (value) => isString(value) && value.length >= 1 && value.length <= MAX_QUEST_NAME && !CONTROL.test(value);
+const isQuestState = (value) => value === null || QUEST_STATES.includes(value);
+
 // A call that stores something for an account names the account its view was drawn for. A view
 // can outlive its account: RuneLite logs another one in while a setup is on screen. Such a
 // call is checked against the active account and changes nothing when it names another.
@@ -217,12 +237,14 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       const { accountId, patch } = asked;
       check(isAccountId(accountId), channel, 'an account id');
       check(isPlainObject(patch), channel, 'a patch that is an object');
-      // The marks of "I have this" change through account:setUnlock alone, one at a time.
+      // The marks of "I have this" change through account:setUnlock alone, one at a time, and the
+      // states of quests set by hand through account:setQuest, which holds each to the quests known.
       check(!Object.hasOwn(patch, 'unlocks'), channel, 'a patch without unlocks, which account:setUnlock stores');
+      check(!Object.hasOwn(patch, 'quests'), channel, 'a patch without quests, which account:setQuest stores');
       return accountId === activeId() ? store.setManual(accountId, patch) : null;
     },
 
-    // One mark of "I have this" of Getting there: have true stores it, null takes it back.
+    // One mark of "I have this", of Getting there or of progress: have true stores it, null takes it back.
     // → manual.unlocks of the account after the change; null, and nothing stored, when the
     // account is not the active one. The store refuses a mark beyond the 500 an account keeps.
     async [CHANNELS.accountSetUnlock](asked) {
@@ -230,11 +252,28 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       check(isPlainObject(asked), channel, 'an object');
       const { accountId, id, have } = asked;
       check(isAccountId(accountId), channel, 'an account id');
-      check(isUnlockId(id), channel, 'the id of a mark of Getting there');
+      check(isUnlockId(id), channel, 'the id of a mark of Getting there or of progress');
       check(have === true || have === null, channel, 'have as true or null');
       if (accountId !== activeId()) return null;
       const account = await store.setUnlock(accountId, id, have);
       return account === null ? null : { ...account.manual.unlocks };
+    },
+
+    // One quest's state set by hand (D10): a state stores it, null takes it back. → manual.quests of
+    // the account after the change; null, and nothing stored, when the account is not the active
+    // one, or the quest is none the quests dataset has, or one with parts, whose state is its
+    // parts' (engines.questKnown). The store refuses a quest beyond the 400 an account keeps.
+    async [CHANNELS.accountSetQuest](asked) {
+      const channel = CHANNELS.accountSetQuest;
+      check(isPlainObject(asked), channel, 'an object');
+      const { accountId, name, state } = asked;
+      check(isAccountId(accountId), channel, 'an account id');
+      check(isQuestName(name), channel, `the name of a quest, of 1 to ${MAX_QUEST_NAME} characters`);
+      check(isQuestState(state), channel, `a state of ${QUEST_STATES.join(', ')} or null`);
+      if (accountId !== activeId()) return null;
+      if ((await engines.questKnown(name)) !== true) return null;
+      const account = await store.setQuest(accountId, name, state);
+      return account === null ? null : { ...account.manual.quests };
     },
 
     [CHANNELS.syncRefresh]: () => sync.refresh(),
@@ -311,6 +350,37 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
         }
         throw error;
       }
+    },
+
+    // Progress of the active account: Next steps, the page of one goal, and the three tabs of
+    // Quests & Diaries. null while no account is active.
+    [CHANNELS.progressNext]() {
+      const id = activeId();
+      return id === null ? null : engines.progress(id);
+    },
+
+    [CHANNELS.progressGoal](asked) {
+      const channel = CHANNELS.progressGoal;
+      check(isPlainObject(asked), channel, 'an object');
+      const { goalId } = asked;
+      check(isGoalId(goalId), channel, `the id of a goal, or "${SLAYER_GOAL}"`);
+      const id = activeId();
+      return id === null ? null : engines.goal(id, goalId);
+    },
+
+    [CHANNELS.progressQuests]() {
+      const id = activeId();
+      return id === null ? null : engines.quests(id);
+    },
+
+    [CHANNELS.progressDiaries]() {
+      const id = activeId();
+      return id === null ? null : engines.diaries(id);
+    },
+
+    [CHANNELS.progressCombat]() {
+      const id = activeId();
+      return id === null ? null : engines.combat(id);
     },
 
     [CHANNELS.settingsGet]: () => settings.get(),

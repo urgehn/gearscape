@@ -146,6 +146,7 @@ describe('parseExporterSnapshot: sections', () => {
       'diaries',
       'equipment',
       'inventory',
+      'questPoints',
       'quests',
       'skills',
       'slayer',
@@ -156,7 +157,7 @@ describe('parseExporterSnapshot: sections', () => {
 
   it('stamps everything except containers with the snapshot timestamp', () => {
     const sections = sectionsOf(fixture('exporter-logged-in'));
-    for (const name of ['skills', 'quests', 'diaries', 'ca', 'slayer']) {
+    for (const name of ['skills', 'quests', 'questPoints', 'diaries', 'ca', 'slayer']) {
       expect(sections[name].at, name).toBe(TIMESTAMP);
     }
   });
@@ -308,6 +309,35 @@ describe('parseExporterSnapshot: sections', () => {
     const json = fixture('exporter-logged-in');
     json.quests.entries = json.quests.entries.map((entry) => ({ ...entry, state: 'UNKNOWN' }));
     expect('quests' in sectionsOf(json)).toBe(false);
+  });
+
+  // The stage 3b part 1 plan, D9: the game's own count of the account's quest points, where the
+  // file carries one. The saved schema does not name the field; the fixture's file does.
+  it('exporter: a whole quests.questPoints gives the section questPoints; anything else gives none', () => {
+    expect(sectionsOf(fixture('exporter-logged-in')).questPoints).toEqual({ value: { points: 3 }, at: TIMESTAMP, source: 'exporter' });
+    const withPoints = (questPoints) => {
+      const json = fixture('exporter-logged-in');
+      json.quests.questPoints = questPoints;
+      return sectionsOf(json);
+    };
+    // 0 is a count the game gives (a new account), and a count above the quests listed is the game's.
+    expect(withPoints(0).questPoints.value).toEqual({ points: 0 });
+    expect(withPoints(300).questPoints.value).toEqual({ points: 300 });
+    for (const questPoints of [-1, 2.5, '3', null, undefined, Number.NaN, Number.POSITIVE_INFINITY, true, { points: 3 }, [3]]) {
+      const sections = withPoints(questPoints);
+      expect('questPoints' in sections, JSON.stringify(questPoints)).toBe(false);
+      // The quest states stand without it.
+      expect('quests' in sections).toBe(true);
+    }
+    const json = fixture('exporter-logged-in');
+    delete json.quests.questPoints;
+    expect('questPoints' in sectionsOf(json)).toBe(false);
+    // The count stands without a known state, which the quests section needs.
+    const unknownStates = fixture('exporter-logged-in');
+    unknownStates.quests.entries = unknownStates.quests.entries.map((entry) => ({ ...entry, state: 'UNKNOWN' }));
+    expect(sectionsOf(unknownStates).questPoints.value).toEqual({ points: 3 });
+    expect('questPoints' in sectionsOf({ ...fixture('exporter-logged-in'), quests: { questPoints: 3 } })).toBe(true);
+    expect('questPoints' in sectionsOf({ ...fixture('exporter-logged-in'), quests: [3] })).toBe(false);
   });
 
   it('reads diary tiers as booleans per region name', () => {
@@ -548,7 +578,9 @@ describe('parseExporterSnapshot: sections', () => {
     delete json[key];
     const sections = sectionsOf(json);
     expect(section in sections).toBe(false);
-    expect(Object.keys(sections)).toHaveLength(8);
+    // Ten sections with the file's quest points, nine without the key; the quest points go with
+    // the quests.
+    expect(Object.keys(sections)).toHaveLength(key === 'quests' ? 8 : 9);
   });
 
   it('treats a null section like a missing one', () => {

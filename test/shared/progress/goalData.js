@@ -36,17 +36,29 @@ function pagesValue() {
   };
 }
 
-// → the ProgressCatalogue of the fixtures and the shipped milestones.json, built once.
-export const progressCatalogue = () => once('catalogue', () => buildProgressCatalogue({
+// → the values of the four progress datasets over the fixtures, as the registry holds them (plan
+// 5.4): { quests, 'quest-list', 'progress-pages', 'combat-achievements' }, built once.
+export const progressDatasetValues = () => once('dataset values', () => ({
   quests: { rows: questRows() },
-  questList: { html: questListHtml() },
-  pages: pagesValue(),
-  caTasks: { tasks: caRows().map(({ name, tier, monster, id, type, task }) => ({ name, tier, monster, id, type, task })) },
-  milestones: milestones(),
-  questNames: questNames(),
-  bossKeys: bossKeys(),
-  index: index(),
+  'quest-list': { html: questListHtml() },
+  'progress-pages': pagesValue(),
+  'combat-achievements': { tasks: caRows().map(({ name, tier, monster, id, type, task }) => ({ name, tier, monster, id, type, task })) },
 }));
+
+// → the ProgressCatalogue of the fixtures and the shipped milestones.json, built once.
+export const progressCatalogue = () => once('catalogue', () => {
+  const values = progressDatasetValues();
+  return buildProgressCatalogue({
+    quests: values.quests,
+    questList: values['quest-list'],
+    pages: values['progress-pages'],
+    caTasks: values['combat-achievements'],
+    milestones: milestones(),
+    questNames: questNames(),
+    bossKeys: bossKeys(),
+    index: index(),
+  });
+});
 
 // The forms of the dry run (plan 5.12) this task's tests use:
 //   full        the exporter's skills, bank, quests, diaries and Combat Achievements with the task list

@@ -46,6 +46,8 @@ describe('SECTION_SOURCES', () => {
       inventory: ['exporter'],
       equipment: ['exporter'],
       quests: ['exporter'],
+      // The game's count of quest points, where the exporter's file carries one (stage 3b part 1, D9).
+      questPoints: ['exporter'],
       diaries: ['exporter'],
       ca: ['exporter'],
       slayer: ['exporter', 'runelite'],
@@ -53,6 +55,19 @@ describe('SECTION_SOURCES', () => {
       rlPersonalBest: ['runelite'],
       storage: ['exporter'],
     });
+  });
+
+  it('account: the section questPoints comes from the exporter alone and is merged like any other', () => {
+    const at = 1_800_000_000_000;
+    const points = (value, source = 'exporter') => ({ rsn: 'Test Main', sections: { questPoints: { value: { points: value }, at, source } } });
+    const { account, changed } = applyPartial(emptyAccount('rsn:test main', 'Test Main'), points(3), at);
+    expect(changed).toBe(true);
+    expect(sectionValue(account, 'questPoints')).toEqual({ points: 3 });
+    // No other source may write it.
+    expect(applyPartial(emptyAccount('rsn:test main', 'Test Main'), points(3, 'hiscores'), at).changed).toBe(false);
+    // A repeat is no change, a new count is.
+    expect(applyPartial(account, points(3), at).changed).toBe(false);
+    expect(sectionValue(applyPartial(account, points(5), at + 1).account, 'questPoints')).toEqual({ points: 5 });
   });
 
   it('uses a 24 hour staleness window', () => {

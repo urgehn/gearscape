@@ -30,9 +30,13 @@ contextBridge.exposeInMainWorld('gearscape', {
     // accountId: the account the view that stores the patch was drawn for. The main process
     // changes nothing when that is no longer the active one.
     setManual: (patch, accountId) => ipcRenderer.invoke(CHANNELS.accountSetManual, { accountId, patch }),
-    // "I have this" of Getting there: id, a mark the view on screen offers; have, true to store
-    // it or null to take it back. accountId: as for setManual.
+    // "I have this" of Getting there and of progress: id, a mark the view on screen offers; have,
+    // true to store it or null to take it back. accountId: as for setManual.
     setUnlock: (id, have, accountId) => ipcRenderer.invoke(CHANNELS.accountSetUnlock, { accountId, id, have }),
+    // A quest's state set by hand: name, the game's name of a quest the sync gives no state for;
+    // state, 'NOT_STARTED', 'IN_PROGRESS' or 'FINISHED', or null to take it back. accountId: as for
+    // setManual.
+    setQuest: (name, state, accountId) => ipcRenderer.invoke(CHANNELS.accountSetQuest, { accountId, name, state }),
   },
   sync: {
     refresh: call(CHANNELS.syncRefresh),
@@ -76,6 +80,15 @@ contextBridge.exposeInMainWorld('gearscape', {
         activityId,
         options: typeof options?.monster === 'string' ? { monster: options.monster } : {},
       }),
+  },
+  progress: {
+    // Next steps, the page of one goal ('quest:<slug>', 'diary:<area>:<tier>', … or
+    // 'slayer:current'), and the three tabs of Quests & Diaries, for the active account.
+    next: call(CHANNELS.progressNext),
+    goal: (goalId) => ipcRenderer.invoke(CHANNELS.progressGoal, { goalId }),
+    quests: call(CHANNELS.progressQuests),
+    diaries: call(CHANNELS.progressDiaries),
+    combat: call(CHANNELS.progressCombat),
   },
   settings: {
     get: call(CHANNELS.settingsGet),

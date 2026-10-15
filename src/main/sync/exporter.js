@@ -117,6 +117,15 @@ function parseQuests(quests) {
   return Object.keys(value).length > 0 ? value : null;
 }
 
+// The game's own count of the account's quest points (the stage 3b part 1 plan, D9): quests.questPoints
+// as a whole number of at least 0. The saved schema does not name the field, and a file without it
+// gives no section: the count is then worked out from the quest states, as a bound where some are
+// not known.
+function parseQuestPoints(quests) {
+  const points = isRecord(quests) ? countOrNull(quests.questPoints) : null;
+  return points === null ? null : { points };
+}
+
 function parseDiaries(diaries) {
   if (!isRecord(diaries) || !Array.isArray(diaries.regions)) return null;
   const value = {};
@@ -225,6 +234,7 @@ export function parseExporterSnapshot(json) {
   const storage = parseStorage(json);
   if (storage) add('storage', storage.value, storage.at);
   add('quests', parseQuests(json.quests), timestamp);
+  add('questPoints', parseQuestPoints(json.quests), timestamp);
   add('diaries', parseDiaries(json.achievementDiaries), timestamp);
   add('ca', parseCombatAchievements(json.combatAchievements), timestamp);
   add('slayer', parseSlayer(json.slayer), timestamp);

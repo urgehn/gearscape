@@ -1091,6 +1091,93 @@ describe('setUnlock', () => {
   });
 });
 
+// A quest's state set by hand (the stage 3b part 1 plan, D10, 5.9): one quest at a time.
+describe('setQuest', () => {
+  const COOK = "Cook's Assistant";
+  const DRAGON = 'Dragon Slayer I';
+  const names = (count) => Array.from({ length: count }, (_, i) => `Test Quest ${i}`);
+
+  beforeEach(async () => {
+    await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: { skills: section('hiscores', T0, skills(70)) } });
+  });
+
+  it('accountStore: setQuest stores, takes back, refuses the 401st entry and a name with a control character', async () => {
+    const listener = vi.fn();
+    store.onChange(listener);
+    clock = T0 + HOUR;
+    const before = store.get(HASH);
+
+    const first = await store.setQuest(HASH, COOK, 'FINISHED');
+    expect(first.manual.quests).toEqual({ [COOK]: 'FINISHED' });
+    expect(first.revision).toBe(before.revision + 1);
+    expect(first.updatedAt).toBe(T0 + HOUR);
+    expect(store.get(HASH)).toBe(first);
+    expect(listener.mock.calls).toEqual([[first]]);
+    expect((await readAccountFile(`${HASH}.json`)).manual.quests).toEqual({ [COOK]: 'FINISHED' });
+    // One quest at a time, next to what is there; another state replaces the one stored.
+    const second = await store.setQuest(HASH, DRAGON, 'IN_PROGRESS');
+    expect(second.manual.quests).toEqual({ [COOK]: 'FINISHED', [DRAGON]: 'IN_PROGRESS' });
+    const changed = await store.setQuest(HASH, DRAGON, 'NOT_STARTED');
+    expect(changed.manual.quests).toEqual({ [COOK]: 'FINISHED', [DRAGON]: 'NOT_STARTED' });
+    // null takes the state back: the quest is "not known" again.
+    const taken = await store.setQuest(HASH, COOK, null);
+    expect(taken.manual.quests).toEqual({ [DRAGON]: 'NOT_STARTED' });
+    expect(Object.hasOwn(taken.manual.quests, COOK)).toBe(false);
+    // The other manual fields stay as they are.
+    expect(taken.manual).toEqual({ owned: [], unlocks: {}, quests: { [DRAGON]: 'NOT_STARTED' }, ...NO_CHOICES });
+    expect(await readAccountFile(`${HASH}.json`)).toEqual(taken);
+
+    // What changes nothing writes nothing, raises nothing and tells nobody: the state that is
+    // stored, and a quest that is not there taken back.
+    listener.mockClear();
+    vi.mocked(writeJsonAtomic).mockClear();
+    expect(await store.setQuest(HASH, DRAGON, 'NOT_STARTED')).toBe(taken);
+    expect(await store.setQuest(HASH, COOK, null)).toBe(taken);
+    expect(listener).not.toHaveBeenCalled();
+    expect(writeJsonAtomic).not.toHaveBeenCalled();
+
+    // An account file that holds 400 states (written here, as 400 calls would leave it): the map
+    // may hold 400, and a 401st quest is refused with nothing changed; a quest that is there may
+    // still change or be taken back, and then a new one fits.
+    const quests = Object.fromEntries([DRAGON, ...names(399)].map((name) => [name, 'FINISHED']));
+    await writeFile(path.join(dir, `${HASH}.json`), JSON.stringify({ ...taken, manual: { ...taken.manual, quests } }));
+    const reread = newStore();
+    await reread.load();
+    const full = reread.get(HASH);
+    expect(Object.keys(full.manual.quests)).toHaveLength(400);
+    vi.mocked(writeJsonAtomic).mockClear();
+    await expect(reread.setQuest(HASH, COOK, 'FINISHED')).rejects.toThrow(TypeError);
+    expect(reread.get(HASH)).toBe(full);
+    expect(writeJsonAtomic).not.toHaveBeenCalled();
+    expect((await reread.setQuest(HASH, DRAGON, 'IN_PROGRESS')).manual.quests[DRAGON]).toBe('IN_PROGRESS');
+    expect(Object.keys((await reread.setQuest(HASH, DRAGON, null)).manual.quests)).toHaveLength(399);
+    expect((await reread.setQuest(HASH, COOK, 'FINISHED')).manual.quests[COOK]).toBe('FINISHED');
+    expect(Object.keys(reread.get(HASH).manual.quests)).toHaveLength(400);
+  });
+
+  it('accountStore: setQuest refuses a name and a state of another form, and is null for an account it does not hold', async () => {
+    const before = store.get(HASH);
+    const refused = ['', 'a'.repeat(121), 'Cook\u0000s Assistant', 'Cook\ns Assistant', 'Cook\ts Assistant', 'Cook\u007fs Assistant', 'Cook\u0085s', 7, null, undefined, { name: COOK }, [COOK]];
+    for (const name of refused) {
+      await expect(store.setQuest(HASH, name, 'FINISHED'), JSON.stringify(name)).rejects.toThrow(TypeError);
+    }
+    for (const state of ['finished', 'DONE', '', false, true, 1, undefined, {}, ['FINISHED']]) {
+      await expect(store.setQuest(HASH, COOK, state), JSON.stringify(state)).rejects.toThrow(TypeError);
+    }
+    expect(store.get(HASH)).toBe(before);
+
+    // A name of exactly 120 characters, and the punctuation of the game's names, are taken.
+    const longest = 'a'.repeat(120);
+    expect((await store.setQuest(HASH, longest, 'FINISHED')).manual.quests[longest]).toBe('FINISHED');
+    const rfd = "Recipe for Disaster - Another Cook's Quest";
+    expect((await store.setQuest(HASH, rfd, 'IN_PROGRESS')).manual.quests[rfd]).toBe('IN_PROGRESS');
+
+    await expect(store.setQuest('rsn:nobody', COOK, 'FINISHED')).resolves.toBeNull();
+    // An argument that is malformed is refused before the account is looked up.
+    await expect(store.setQuest('rsn:nobody', '', 'FINISHED')).rejects.toThrow(TypeError);
+  });
+});
+
 // "Remove from GearScape" (sync/index.js): the snapshot of an account goes, from the disk and from
 // memory. That the account does not come back is the sync's business, which hides it first.
 describe('remove', () => {
