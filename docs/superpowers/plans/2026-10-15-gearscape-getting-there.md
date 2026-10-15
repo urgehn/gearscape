@@ -166,6 +166,12 @@ Each has a default that is safe without an answer; the task named builds the def
 | Q3 | The card stands below the boss's own card and above the setup, and in the Slayer view below the task card. The places of a task are shown open ones first (a place with a suggested way, then the others the account can enter, each band in the wiki's table order), not strictly in the table's order. Is that right? | As written (D19, 5.6). | 5, 7 |
 | Q4 | The brief names "a link to the place on the wiki map". Should a place link into the wiki's map (`maps.runescape.wiki`: the host is added to `EXTERNAL_HOSTS` of `src/main/ipc.js`, and the form of a deep link is checked once), or is the place's wiki page enough (it embeds the map)? | The place's wiki page; no new host (D22). | 7 |
 
+**Answers (the project lead's rulings, final, 2026-10-15).**
+- **Q1: approved exactly as the table words it.** R1 (the `infobox_spell` bucket, 1 request), R2 (the 50 named pages, 1 request), R3 (the pages of `travel-pages.json`, 50 per request, about 20 requests); at most 30 requests in all; each answer written to `SAVED\getting-there\data\` as it arrives. The runs of task 2 follow in its order (section 11, "After Q1").
+- **Q2: accepted.** Every wording of 5.3, the requirement text "{quest} (partial completion)" (also the words of its "I have this"), and the four sentences the review's fixes added (`ROUTE_NONE_CHECKED`, `ROUTE_NOT_READ`, `PLACE_FROM_OTHER_MONSTERS`, `PLACE_OUTSIDE_WILDERNESS`).
+- **Q3: accepted as written** (D19, 5.6).
+- **Q4: the place's wiki page is enough; no new host** (D22 stands).
+
 ---
 
 ## 4. File Structure
