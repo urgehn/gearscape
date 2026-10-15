@@ -55,8 +55,9 @@ const B_MARKED = bOf({ unlocks: Object.fromEntries(GOLDEN_MARKS.map((id) => [id,
 const ACCOUNTS = { A, B, 'B marked': B_MARKED };
 
 // The table (way: the index of the way on its page; byHand: the statuses for A, B and B marked;
-// waitsFor and withDefault: the rows Q1's default leaves not validated, and the line worked out
-// again with their steps not checked). How each line was worked out stands beside the table.
+// waitsFor and withDefault: the rows a line assumes validated, and the line worked out again with
+// their steps not checked, which Q1's default left so). How each line was worked out stands beside
+// the table.
 const GOLDEN = GOLDEN_WAYS;
 
 const routeOf = (page, tindex) => {
@@ -69,7 +70,8 @@ const waysOf = (view) => [view.suggested, ...view.others, ...view.locked].filter
 // 'none': the view shows no way of that index.
 const statusOf = (view, way) => waysOf(view).find((each) => each.index === way)?.status ?? 'none';
 
-// A row waits for Q1 when the shipped table leaves it (or, for the fairy ring, its codes) unchecked.
+// A row waits when the shipped table leaves it (or, for the fairy ring, its codes) unchecked; since
+// the pages of Q1 were saved (2026-10-15) none does.
 const shipped = transportTable();
 const waits = (id) => {
   const row = shipped.methods.find((method) => method.id === id);
@@ -86,6 +88,9 @@ function withWaitingValidated() {
 
 describe('golden: the ways of D28', () => {
   it('golden: the ways of D28 for two accounts', () => {
+    // The shipped table validates every row the lines wait for: each line is held to its by-hand
+    // statuses (the two Barrows lines expected withDefault, not checked for all three, before).
+    expect(GOLDEN.flatMap((line) => line.waitsFor ?? []).filter(waits)).toEqual([]);
     const tindex = travelTransports();
     for (const line of GOLDEN) {
       const waiting = (line.waitsFor ?? []).filter(waits);

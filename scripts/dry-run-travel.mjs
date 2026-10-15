@@ -623,9 +623,11 @@ export function travelCheck(view, data) {
 // every mark its ways offer.
 //
 // way: the index of the way on its page (Vardorvis' first way is 0). byHand: the statuses for A,
-// B and B marked, from the wiki's words. waitsFor: the rows the by-hand line assumes validated
-// that the shipped table (Q1's default) does not validate; withDefault: the line worked out again
-// with their steps not checked (D6). Every by-hand line follows:
+// B and B marked, from the wiki's words. waitsFor: the rows the by-hand line assumes validated;
+// withDefault: the line worked out again with their steps not checked (D6), for a table that does
+// not validate them. Q1's default left the fairy ring and Kharyrll Teleport not validated, so the
+// two Barrows lines expected withDefault; since the pages of Q1 validate both (2026-10-15) the
+// shipped table gives every line its by-hand statuses. Every by-hand line follows:
 // - Vardorvis 1, "Using the ring of shadows to teleport to the Stranglewood Temple entrance.
 //   This requires having used the strangled tablet on it": A has no ring (unmet); B has the
 //   ring, and the tablet is no sync's to say (not known); marked, met.
