@@ -124,6 +124,95 @@ const missingRequired = refusing(
   },
 );
 
+// --- The sentences of a Wilderness setup (the Wilderness spec's section 6, its plan's 5.4) -----
+
+// The items kept on a death, as the settings offer them (ruling 5): a form for each. An item is
+// meant to be kept only where something is.
+const KEPT_FORMS = [3, 4, 1, 0];
+const KEPT_SOME = [3, 4, 1];
+const keptRefused = (forms) => (params) => (forms.includes(params.kept) ? null : 'kept');
+// "one of the 3 most valuable items", or for 1 "the most valuable item" (D14).
+const mostValuable = (params) => (params.kept === 1 ? 'the most valuable item' : 'one of the {kept} most valuable items');
+const NEVER_SWAPPED = ' The weapon is never swapped for a cheaper one.';
+const LOST_FOR_GOOD = 'GearScape never brings what the wiki says is lost for good when a player kills you above level 20 Wilderness.';
+const IN_INVENTORY = 'In your inventory it counts among your most valuable items';
+
+const wildernessBoss = refusing(
+  (params) => {
+    if (!['in', 'approach'].includes(params.zone)) return 'zone';
+    return has(params.maxLevel) && params.maxLevel < params.minLevel ? 'maxLevel' : null;
+  },
+  (params) => {
+    const attack = ', where other players can attack you.';
+    if (params.zone === 'approach') return `The wiki says this boss's lair is outside the Wilderness and is reached only through level {minLevel} Wilderness${attack}`;
+    if (!has(params.maxLevel)) return `The wiki places this boss in level {minLevel} Wilderness or deeper${attack}`;
+    if (params.maxLevel === params.minLevel) return `The wiki places this boss in level {minLevel} Wilderness${attack}`;
+    return `The wiki places this boss in level {minLevel} to {maxLevel} Wilderness${attack}`;
+  },
+);
+
+// required (review, D26): the items of slots a row of required items locks, worn over the limit
+// and not kept.
+const riskMode = refusing(keptRefused(KEPT_FORMS), (params) => {
+  const required = has(params.required);
+  if (params.kept === 0) {
+    return `Picked for risk: everything you wear but the weapon${required ? ' and {required}, which this setup needs,' : ''} costs {limit} gp or less to lose.${NEVER_SWAPPED}`;
+  }
+  const apart = required ? 'apart from {required}, which this setup needs, ' : '';
+  const most = params.kept === 1 ? 'at most 1 item of this setup costs' : 'at most {kept} items of this setup cost';
+  return `Picked for risk: ${apart}${most} more than {limit} gp to lose, and everything else you wear costs {limit} gp or less.${NEVER_SWAPPED}`;
+});
+
+const riskTotal = refusing(keptRefused(KEPT_FORMS), (params) => {
+  const lost = "If another player kills you, about {gp} gp is lost at GearScape's prices: everything you wear and carry here";
+  return params.kept === 0 ? `${lost}.` : `${lost} but the ${params.kept === 1 ? 'most valuable item' : '{kept} most valuable items'}.`;
+});
+
+// A gain is said with its bonus, and the item it is measured over only with a gain.
+const riskKept = refusing(
+  (params) => {
+    if (!KEPT_SOME.includes(params.kept)) return 'kept';
+    if (has(params.gain) !== has(params.metric)) return has(params.gain) ? 'gain' : 'metric';
+    return has(params.over) && !has(params.gain) ? 'over' : null;
+  },
+  (params) => {
+    const kept = `Meant to be kept: at GearScape's prices it is ${mostValuable(params)} of this setup.`;
+    if (!has(params.gain)) return kept;
+    const gain = `{gain}${params.metric === 'magic damage' ? '%' : ''}`;
+    return has(params.over)
+      ? `${kept} It gives ${gain} more {metric} than {over}, which this slot would hold under your limit.`
+      : `${kept} It gives ${gain} {metric}, and nothing found for this slot is under your limit.`;
+  },
+);
+
+// role 'required' (review, D26): an item of a slot a row of required items locks.
+const weaponUnkept = refusing(
+  (params) => (!has(params.role) || params.role === 'required' ? null : 'role'),
+  (params) => {
+    const unkept = '{item} is not among the items kept with this setting.';
+    return params.role === 'required'
+      ? `${unkept} It is worn because this setup needs it, and nothing found for its slot that does the same costs {limit} gp or less to lose. About {gp} gp of the figure is {item}.`
+      : `${unkept} About {gp} gp of the figure is the weapon.`;
+  },
+);
+
+// What is known of an item in the inventory (review, finding 11): a loss (gp), the game's value
+// of an item without a rule (value), neither, or that it is lost for good (gone). One of them.
+const invItem = refusing(
+  (params) => {
+    if (has(params.gone) && (params.gone !== true || has(params.gp) || has(params.value))) return 'gone';
+    return has(params.gp) && has(params.value) ? 'value' : null;
+  },
+  (params) => {
+    if (params.gone === true) return `{item}: ${LOST_FOR_GOOD} ${IN_INVENTORY}.`;
+    if (has(params.gp)) return `{item} costs about {gp} gp to lose, more than your limit of {limit} gp. ${IN_INVENTORY} and can take the place of one that is meant to be kept.`;
+    if (has(params.value)) {
+      return `{item} cannot be traded, GearScape has no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit of {limit} gp. ${IN_INVENTORY} and can take the place of one that is meant to be kept.`;
+    }
+    return '{item} cannot be traded, and GearScape has neither a wiki rule nor a value for it. In your inventory it may count among your most valuable items and take the place of one that is meant to be kept.';
+  },
+);
+
 // code: [provenance, severity, required parameters, optional parameters, sentence].
 // The sentences are those of the amendment, word for word. A sentence is text with {placeholders},
 // or a function of the parameters that returns such text, or null when no value of its selector
@@ -135,8 +224,9 @@ const CATALOGUE = {
     'Wiki choice {row} of {of} for this slot.' +
     (has(params.betterNotFound) ? ' Not found in your synced bank: {betterNotFound}.' : '') +
     (params.tier > 1 ? ' It is preference {tier} within that row.' : '')],
-  // noList: true for the weapon of a table that has no weapon list at all.
-  FILL_STAT: ['ESTIMATE', 'info', 'basis', 'other lists cls a s t metric value noList', by('basis', {
+  // noList: true for the weapon of a table that has no weapon list at all. limit: the slot of a
+  // Wilderness setup is filled from what costs at most the limit to lose (W§6.4).
+  FILL_STAT: ['ESTIMATE', 'info', 'basis', 'other lists cls a s t metric value noList limit', by('basis', {
     // `lists` counts weapon lists, of which a page can have several. Neither weapon stands on
     // a list of this setup (both are fills), so every one of them is another list.
     wikiOrder: (params) => `${unlisted(params)} Chosen because the wiki places it above {other} in {lists} of its other weapon lists.`,
@@ -147,6 +237,7 @@ const CATALOGUE = {
     // headgear off task and an item of the slot's own wiki list can have more. Magic damage is
     // a percentage.
     slotStat: (params) => `${NOT_ON_LIST} Highest {metric} among the items found in your synced bank that this setup can use` +
+      (has(params.limit) ? ' and that cost {limit} gp or less to lose' : '') +
       ` ({value}${params.metric === 'magic damage' ? '%' : ''}).`,
   })],
   REQUIRED: ['RULE', 'info', 'against strength', '', by('strength', {
@@ -156,7 +247,7 @@ const CATALOGUE = {
   })],
   SET_PIECE: ['WIKI', 'info', 'set', '', 'Part of the {set} set, which was found complete in your synced bank.'],
   AMMO_FOR_WEAPON: ['WIKI', 'info', 'weapon row of', '', 'Ammunition for {weapon}. Wiki choice {row} of {of}.'],
-  KEEP_EMPTY: ['RULE', 'info', 'why', 'weapon', by('why', {
+  KEEP_EMPTY: ['RULE', 'info', 'why', 'weapon limit', by('why', {
     twoHanded: 'Empty: {weapon} is two-handed.',
     noneFound: 'Empty: nothing for this slot was found in your synced bank.',
     notNeeded: 'Empty: {weapon} needs no ammunition, and no blessing was found in your synced bank.',
@@ -164,6 +255,8 @@ const CATALOGUE = {
     // A weapon was kept out only because what the monsters are is not known: it may help.
     notKnown: 'Empty: nothing found in your synced bank is known to help in this slot.',
     wikiNone: 'Empty: the wiki leaves this slot empty for this setup.',
+    // A Wilderness setup (W§6.4): nothing found may be worn here under the limit.
+    riskLimit: 'Empty: nothing found for this slot in your synced bank may be worn under your limit of {limit} gp.',
   })],
   // A weapon the wiki lists for its special attack, worn as the main weapon. It is on a list of
   // the setup, so FILL_STAT ("not on the wiki's list") would be false of it. Which of the found
@@ -430,6 +523,108 @@ const CATALOGUE = {
     ? '1 more place the wiki lists for this task does not name the Wilderness. Only kills in the Wilderness count for this task.'
     : '{n} more places the wiki lists for this task do not name the Wilderness. Only kills in the Wilderness count for this task.')],
   PLACE_NONE: ['WIKI', 'info', 'subject', '', 'The wiki pages GearScape reads name no place for {subject}.'],
+
+  // 9.10 Wilderness risk: the sentences of the Wilderness spec's section 6, as the Wilderness
+  // plan's 5.4 gives them (the forms of its review among them). A limit and a game value are
+  // written in full, a price or a loss through formatGp ("about 7.4K gp").
+  // 6.1 Setup-level notes. maxLevel: none for a boss fought "and deeper".
+  WILDERNESS_BOSS: ['WIKI', 'warn', 'zone minLevel', 'maxLevel', wildernessBoss],
+  RISK_MODE: ['RULE', 'info', 'kept limit', 'required', riskMode],
+  RISK_MODE_OFF: ['RULE', 'info', '', '', 'Wilderness risk mode is off, so this setup is picked as GearScape picks it anywhere else.'],
+  RISK_KEPT_RULE: ['WIKI', 'info', 'setting', '', by('setting', [
+    [3, 'The wiki says a player who is not skulled keeps the 3 most valuable items they carry when they die.'],
+    [4, 'The wiki says a player who is not skulled keeps the 3 most valuable items they carry when they die, and 1 more while the Protect Item prayer is active.'],
+    [1, 'The wiki says a skulled player keeps only the most valuable item they carry, and only while the Protect Item prayer is active.'],
+    [0, 'The wiki says a skulled player keeps nothing when they die without the Protect Item prayer.'],
+  ])],
+  RISK_TOTAL: ['ESTIMATE', 'warn', 'gp kept', '', riskTotal],
+  RISK_EXCLUDES: ['RULE', 'info', '', '',
+    'Not in that figure: ammunition, runes, charges stored in items, food and potions, and whatever else is in your inventory.'],
+  RISK_NOT_COUNTED: ['RULE', 'info', 'items', '', 'Also not in that figure, because GearScape has no price and no wiki rule for them: {items}.'],
+  RISK_GONE_WORN: ['WIKI', 'warn', 'items', '',
+    'Not in that figure: {items}. The wiki says they are lost for good when a player kills you above level 20 Wilderness and they are not among the items kept, unless they are locked with a Trouver parchment.'],
+  RISK_CHECK_GAME: ['WIKI', 'warn', '', '',
+    'The game ranks items by its own Grand Exchange guide prices and by its own values for items that cannot be traded. Before you go, open “Items Kept on Death” in the Worn Equipment tab and see what it keeps.'],
+  RISK_SKULL: ['WIKI', 'warn', '', '',
+    "This holds only while you are not skulled. The wiki recommends turning on “PK Skull Prevention” in the game's settings."],
+  RISK_PROTECT_ITEM: ['WIKI', 'warn', '', '',
+    'One of these items is kept only while the Protect Item prayer is active when you die. The wiki says the prayer cannot be used on High Risk worlds.'],
+  // approach (review, finding 12): G13 and G16 of the King Black Dragon's strategy page.
+  RISK_PVM_DEATH: ['WIKI', 'info', 'zone', '', by('zone', {
+    in: 'If the boss kills you: the wiki says a death counts as a kill by a player only when a player fought you in the 30 seconds before. Otherwise what you do not keep goes to a gravestone where you died, and food and potions are deleted.',
+    approach: 'If the boss kills you in an instance: the wiki says the instance collapses and what you do not keep goes to a gravestone outside the lever, which stands in the Wilderness. The wiki also warns that a player killer can use a bug to take the items in your gravestone.',
+  })],
+  // One note per cause that has items (review, finding 11).
+  RISK_SPECIAL_LEFT: ['RULE', 'info', 'items cause', 'limit', by('cause', {
+    limit: 'Left in the bank: {items}. In your inventory they would count among your most valuable items, and each costs more than {limit} gp to lose.',
+    order: 'Left in the bank: {items}. In your inventory they would count among your most valuable items, and each is worth nearly as much as an item meant to be kept, so the game might keep it instead.',
+    gone: `Left in the bank: {items}. ${LOST_FOR_GOOD}`,
+    unknown: 'Left in the bank: {items}. They cannot be traded, and GearScape has no wiki rule for what a player kill does to them and no value for them of {limit} gp or less.',
+  })],
+  RISK_WEAPON_UNKEPT: ['RULE', 'warn', 'item gp', 'role limit', weaponUnkept],
+  RISK_NO_PRICES: ['RULE', 'warn', '', '',
+    'Prices are not downloaded, so this setup could not be picked for risk. It is the setup GearScape picks anywhere else.'],
+  // 6.2 Per-slot details
+  RISK_KEPT: ['ESTIMATE', 'info', 'kept', 'gain metric over', riskKept],
+  RISK_KEPT_FREE: ['ESTIMATE', 'info', 'kept', '', refusing(keptRefused(KEPT_SOME),
+    (params) => `At GearScape's prices this is also ${params.kept === 1 ? 'the most valuable item' : 'one of the {kept} most valuable items'} of this setup.`)],
+  // plus (review, D27): what is lost with it besides, the Magic shortbow scroll.
+  RISK_ASSUMED_VALUE: ['RULE', 'warn', 'item as gp', 'plus', (params) =>
+    `GearScape takes the game to rank {item} by the price of {as}${has(params.plus) ? ' and {plus}' : ''}, about {gp} gp. The wiki does not say so in plain words. Check it in the game.`],
+  // The form price is RISK_LOSS_PRICE (review, finding 10): a loss at GearScape's prices is no wiki fact.
+  RISK_LOSS: ['WIKI', 'info', 'basis', 'gp to plus', by('basis', {
+    repair: 'If it is not kept: the wiki says it breaks and costs {gp} gp to repair.',
+    mangled: 'If it is not kept: the wiki says a locked item is mangled above level 20 Wilderness and costs {gp} gp to repair.',
+    converted: (params) => (has(params.plus)
+      ? 'If it is not kept: the wiki says the killer gets {to} for it and the {plus} cannot be got back, about {gp} gp in all.'
+      : 'If it is not kept: the wiki says the killer gets {to} for it, about {gp} gp.'),
+    rebuy: 'If it is not kept: the wiki says it turns into coins for the killer. A new one costs {gp} gp.',
+    perdu: "If you lose it: the wiki lists it in Perdu's Lost Property shop for {gp} gp.",
+    kept: 'The wiki says this item is always kept when a player kills you in the Wilderness.',
+    gone: 'If it is not kept: the wiki says it is lost for good above level 20 Wilderness, unless it is locked with a Trouver parchment.',
+  })],
+  RISK_LOSS_PRICE: ['ESTIMATE', 'info', 'gp', '', 'If it is not kept: about {gp} gp.'],
+  // Without a value: a row of Recommended mode (a worn item never lacks one).
+  RISK_LOSS_UNKNOWN: ['RULE', 'info', '', 'value', (params) => (has(params.value)
+    ? 'Not counted: it cannot be traded and GearScape has no wiki rule for it. The game values it at {value} gp.'
+    : 'Not counted: it cannot be traded, and GearScape has neither a wiki rule nor a value for it.')],
+  // items and prices are two lists of one length; show() writes each item with its price.
+  RISK_BUY: ['ESTIMATE', 'info', 'items prices limit', '', "The wiki's choices for this slot that cost {limit} gp or less: {items}."],
+  // 6.3 Skip reasons
+  SKIP_RISK_LIMIT: ['RULE', 'info', 'item gp limit basis', '', by('basis', {
+    price: '{item}: about {gp} gp, more than your limit of {limit} gp for an item that is not kept.',
+    repair: '{item}: {gp} gp to repair when it is not kept, more than your limit of {limit} gp.',
+    mangled: '{item}: {gp} gp to repair when it is not kept, more than your limit of {limit} gp.',
+    converted: '{item}: about {gp} gp to replace when it is not kept, more than your limit of {limit} gp.',
+    rebuy: '{item}: about {gp} gp to replace when it is not kept, more than your limit of {limit} gp.',
+    perdu: '{item}: about {gp} gp to replace when it is not kept, more than your limit of {limit} gp.',
+  })],
+  SKIP_RISK_GONE: ['WIKI', 'info', 'item', '',
+    '{item}: the wiki says it is lost for good when a player kills you above level 20 Wilderness and it is not among the items kept, unless it is locked with a Trouver parchment. GearScape does not count on it being kept.'],
+  SKIP_RISK_UNKNOWN: ['RULE', 'info', 'item', 'value', (params) => (has(params.value)
+    ? '{item}: it cannot be traded, GearScape has no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit.'
+    : '{item}: it cannot be traded, and GearScape has neither a wiki rule nor a value for it.')],
+  SKIP_RISK_ORDER: ['RULE', 'info', 'item keeper', '',
+    '{item}: it is worth nearly as much as {keeper}, which is meant to be kept. The game might keep it instead.'],
+  SKIP_RISK_SET: ['RULE', 'info', 'item set', '', '{item}: part of the {set} set. GearScape wears no set in a Wilderness setup.'],
+  // 6.5 Warnings on a picked item
+  RISK_ETHER: ['WIKI', 'warn', 'weapon', '',
+    'The wiki says the revenant ether in {weapon} is always lost when you die in the Wilderness, also when the weapon is kept.'],
+  RISK_AMMO: ['RULE', 'info', 'item gp', '', 'Not in the figure: {item} costs about {gp} gp each, and what you carry of it is at risk.'],
+  // 6.6 Inventory. gp is a known loss only, never a keep value.
+  RISK_INV_ITEM: ['RULE', 'warn', 'item limit', 'gp value gone', invItem],
+  RISK_INV_LOOTING_BAG: ['WIKI', 'warn', '', '',
+    'The wiki says a looting bag is always lost when a player kills you, and the killer gets what is in it.'],
+  RISK_INV_RUNE_POUCH: ['WIKI', 'warn', '', '',
+    'The wiki says a rune pouch is lost when a player kills you unless it is locked with a Trouver parchment, and the runes in it are lost either way.'],
+  RISK_INV_TOTAL: ['ESTIMATE', 'info', 'gp', '',
+    'As far as its items were found in your synced bank and have a price, this inventory is worth about {gp} gp. That is not part of the figure above.'],
+  // 6.7 The help texts of the Settings section. kept states no wiki rule (review, finding 10):
+  // RISK_KEPT_RULE of the chosen setting follows it and says the rule.
+  RISK_SETTING_HELP: ['RULE', 'info', 'setting', '', by('setting', {
+    kept: 'Used for Wilderness bosses and for Slayer tasks from Krystilia.',
+    limit: 'In a Wilderness setup GearScape wears nothing that costs more than this to lose, unless it is one of the items kept. Lower it to risk less. GearScape always leaves out what the wiki says is lost for good.',
+  })],
 };
 
 const words = (text) => Object.freeze(text === '' ? [] : text.split(' '));
@@ -454,7 +649,34 @@ const NUMBER_FORMATS = {
   INV_CLASS_FOUND: { have: formatNumber },
   GP_GUIDE: { gp: formatGp },
   EXPERIENCE: { kc: formatNumber, pb: formatSeconds },
+  // The Wilderness plan's 5.4: a limit, a game value and a level in full, a price or a loss as
+  // formatGp gives it. A gain is a bonus as the game shows it, a number all the same.
+  KEEP_EMPTY: { limit: formatNumber },
+  FILL_STAT: { limit: formatNumber },
+  WILDERNESS_BOSS: { minLevel: formatNumber, maxLevel: formatNumber },
+  RISK_MODE: { kept: formatNumber, limit: formatNumber },
+  RISK_KEPT_RULE: { setting: formatNumber },
+  RISK_TOTAL: { gp: formatGp, kept: formatNumber },
+  RISK_SPECIAL_LEFT: { limit: formatNumber },
+  RISK_WEAPON_UNKEPT: { gp: formatGp, limit: formatNumber },
+  RISK_KEPT: { kept: formatNumber, gain: String },
+  RISK_KEPT_FREE: { kept: formatNumber },
+  RISK_ASSUMED_VALUE: { gp: formatGp },
+  RISK_LOSS: { gp: formatGp },
+  RISK_LOSS_PRICE: { gp: formatGp },
+  RISK_LOSS_UNKNOWN: { value: formatNumber },
+  RISK_BUY: { limit: formatNumber },
+  SKIP_RISK_LIMIT: { gp: formatGp, limit: formatNumber },
+  SKIP_RISK_UNKNOWN: { value: formatNumber },
+  RISK_AMMO: { gp: formatGp },
+  RISK_INV_ITEM: { gp: formatGp, value: formatNumber, limit: formatNumber },
+  RISK_INV_TOTAL: { gp: formatGp },
 };
+
+// Two list parameters of one length, the second the prices of the items of the first: the
+// sentence writes each item with its price, "Black d'hide body (about 7.4K gp)".
+const PRICED_LISTS = { RISK_BUY: { items: 'prices' } };
+const PRICED_FAULT = (code, list, prices) => `${code}: ${list} and ${prices} must be lists of one length, each price a number`;
 
 // A sentence that tells the user what they have or lack, which a synced bank cannot know.
 const SAYS_OWN = /you (?:do not|don['\u2019]t) own/i;
@@ -509,6 +731,14 @@ function* faults(code, params) {
   for (const name of required) {
     if (!has(params[name])) yield [TypeError, `${code}: missing required parameter "${name}"`];
   }
+  for (const [list, prices] of Object.entries(PRICED_LISTS[code] ?? {})) {
+    const items = params[list];
+    const amounts = params[prices];
+    if (!has(items) || !has(amounts)) continue;
+    if (!Array.isArray(items) || !Array.isArray(amounts) || items.length !== amounts.length || !amounts.every(Number.isFinite)) {
+      yield [TypeError, PRICED_FAULT(code, list, prices)];
+    }
+  }
   const template = templateOf(code, params);
   if (template === null) {
     // The parameter no sentence fits: named by the sentence, or worked out from the parameters.
@@ -528,10 +758,20 @@ function* faults(code, params) {
 // Lists that are joined with other words than ", ": the steps of a way, one after another.
 const LIST_JOINS = { ROUTE_HINT: { methods: ', then ' } };
 
-function show(code, name, value, now) {
+// The one place a list becomes words: joined with ", " (or what LIST_JOINS says), and the items
+// of a priced list each with its price (PRICED_LISTS).
+function show(code, name, value, now, params) {
   if (code === 'BANK_AGE' && name === 'source') return sourceLabel(value);
   const format = NUMBER_FORMATS[code]?.[name];
   if (format) return format(value, now);
+  const prices = PRICED_LISTS[code]?.[name];
+  if (prices !== undefined) {
+    const amounts = params[prices];
+    if (!Array.isArray(value) || !Array.isArray(amounts) || amounts.length !== value.length || !amounts.every(Number.isFinite)) {
+      throw new TypeError(PRICED_FAULT(code, name, prices));
+    }
+    return value.map((item, at) => `${item} (about ${formatGp(amounts[at])} gp)`).join(', ');
+  }
   return Array.isArray(value) ? value.join(LIST_JOINS[code]?.[name] ?? ', ') : String(value);
 }
 
@@ -540,7 +780,7 @@ function show(code, name, value, now) {
 function fill(code, template, params, now) {
   return template.replace(PLACEHOLDER, (_match, name) => {
     if (!has(params[name])) throw new TypeError(`${code}: placeholder {${name}} has no value`);
-    return show(code, name, params[name], now);
+    return show(code, name, params[name], now, params);
   });
 }
 

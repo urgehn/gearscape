@@ -3,7 +3,10 @@
 // per variant travels in the call object next to it.
 //
 // SetupContext { account, index, groups, conditionIndex, classIndex, requiredIndex, combatClasses,
-//                weaponOrder, staffOrder, sets, prices, monsters, ownership, monstersOf(activity) }
+//                weaponOrder, staffOrder, sets, prices, monsters, deathIndex, ownership,
+//                monstersOf(activity) }
+//   deathIndex: the death table read against the index (buildDeathIndex() of risk.js), what a
+//     player kill does to an item that cannot be traded; null where none is given.
 // SetupCall    { activity, variant, taskCtx: { onTask, taskName, category }, kcOf(bossKey),
 //                zone, wilderness, wildernessTask, summaries?, task?, monster? }
 //   zone: 'in' | 'approach' | 'task' | null, where the activity is done (the Wilderness spec's
@@ -20,7 +23,7 @@
 //
 // This is a module of its own so that the modules which read the context need not import the
 // one that builds a whole setup, which imports them. For the same reason it holds the readings
-// of a wiki name that every view model shares: refView(), namedId() and tradeOf().
+// of a wiki name that every view model shares: refView(), namedId(), tradeOf() and tradeOfId().
 
 import { monsterVersion } from '../bosses/monsters.js';
 import { createOwnership } from '../items/ownership.js';
@@ -40,8 +43,9 @@ function isNamed(row, monster) {
 // requiredIndex (the table of required Slayer items, from buildRequiredIndex()) is null where
 // no row is to be applied; combatClasses (slayer-combat-classes.json) is null where no category
 // is to be held against it; sets (the resolved Grand Exchange sets), prices and monsters may be
-// missing, as the datasets they come from may be. → SetupContext: the input with `ownership`
-// (what the account holds) and `monstersOf`. It holds Maps and stays in the main process.
+// missing, as the datasets they come from may be; deathIndex (buildDeathIndex() of risk.js) is
+// null where no death table is to be read. → SetupContext: the input with `ownership` (what the
+// account holds) and `monstersOf`. It holds Maps and stays in the main process.
 export function createSetupContext(input) {
   const {
     account = null,
@@ -56,6 +60,7 @@ export function createSetupContext(input) {
     sets = null,
     prices = null,
     monsters,
+    deathIndex = null,
   } = input ?? {};
   const rows = Array.isArray(monsters) ? monsters : [];
 
@@ -72,6 +77,7 @@ export function createSetupContext(input) {
     sets,
     prices,
     monsters: rows,
+    deathIndex,
     ownership: createOwnership({ account, index, sets }),
     // → the rows of the monsters an activity is about, each once, in the order of the dataset.
     monstersOf(activity) {
@@ -123,19 +129,27 @@ export function namedId(ref) {
 // is untradeable only when no version of its page can be traded. A group has no one price,
 // and is answered for by the item it is shown by.
 export function tradeOf(ctx, ref) {
-  const { index, prices } = ctx;
   const named = namedId(ref);
   if (named === null) return { price: null, tradeable: null };
-  if (ref.kind !== 'item') return { price: null, tradeable: index.isTradeable(named) };
+  if (ref.kind !== 'item') return { price: null, tradeable: ctx.index.isTradeable(named) };
+  return tradeOfId(ctx, named);
+}
 
-  const page = index.row(named)?.page;
-  const versions = [...new Set([named, ...(page === undefined ? [] : index.idsOfPage(page))])];
-  const traded = versions.filter((id) => index.isTradeable(id) === true);
-  const tradeable = traded.length > 0 ? true : versions.every((id) => index.isTradeable(id) === false) ? false : null;
+// ctx: a SetupContext (its index and prices). id: an item id. → { price: number|null,
+// tradeable: boolean|null }: tradeOf()'s rule for one item, which is also how the Wilderness
+// rule prices a held copy (risk.js): its own price, else the cheapest of the versions of its
+// page that are traded. Nothing for what is no id.
+export function tradeOfId(ctx, id) {
+  if (!Number.isInteger(id)) return { price: null, tradeable: null };
+  const { index, prices } = ctx;
+  const page = index.row(id)?.page;
+  const versions = [...new Set([id, ...(page === undefined ? [] : index.idsOfPage(page))])];
+  const traded = versions.filter((version) => index.isTradeable(version) === true);
+  const tradeable = traded.length > 0 ? true : versions.every((version) => index.isTradeable(version) === false) ? false : null;
 
-  const own = midPrice(prices?.[named]);
+  const own = midPrice(prices?.[id]);
   if (own !== null) return { price: own, tradeable };
-  const others = traded.map((id) => midPrice(prices?.[id])).filter((price) => price !== null);
+  const others = traded.map((version) => midPrice(prices?.[version])).filter((price) => price !== null);
   return { price: others.length > 0 ? Math.min(...others) : null, tradeable };
 }
 

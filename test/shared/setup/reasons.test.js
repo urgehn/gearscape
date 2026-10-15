@@ -146,7 +146,45 @@ const CATALOGUE = [
   'PLACE_FROM_OTHER_MONSTERS WIKI info',
   'PLACE_OUTSIDE_WILDERNESS ACCOUNT info',
   'PLACE_NONE WIKI info',
+  // 9.10 Wilderness risk (W§6, the Wilderness plan's 5.4)
+  'WILDERNESS_BOSS WIKI warn',
+  'RISK_MODE RULE info',
+  'RISK_MODE_OFF RULE info',
+  'RISK_KEPT_RULE WIKI info',
+  'RISK_TOTAL ESTIMATE warn',
+  'RISK_EXCLUDES RULE info',
+  'RISK_NOT_COUNTED RULE info',
+  'RISK_GONE_WORN WIKI warn',
+  'RISK_CHECK_GAME WIKI warn',
+  'RISK_SKULL WIKI warn',
+  'RISK_PROTECT_ITEM WIKI warn',
+  'RISK_PVM_DEATH WIKI info',
+  'RISK_SPECIAL_LEFT RULE info',
+  'RISK_WEAPON_UNKEPT RULE warn',
+  'RISK_NO_PRICES RULE warn',
+  'RISK_KEPT ESTIMATE info',
+  'RISK_KEPT_FREE ESTIMATE info',
+  'RISK_ASSUMED_VALUE RULE warn',
+  'RISK_LOSS WIKI info',
+  'RISK_LOSS_PRICE ESTIMATE info',
+  'RISK_LOSS_UNKNOWN RULE info',
+  'RISK_BUY ESTIMATE info',
+  'SKIP_RISK_LIMIT RULE info',
+  'SKIP_RISK_GONE WIKI info',
+  'SKIP_RISK_UNKNOWN RULE info',
+  'SKIP_RISK_ORDER RULE info',
+  'SKIP_RISK_SET RULE info',
+  'RISK_ETHER WIKI warn',
+  'RISK_AMMO RULE info',
+  'RISK_INV_ITEM RULE warn',
+  'RISK_INV_LOOTING_BAG WIKI warn',
+  'RISK_INV_RUNE_POUCH WIKI warn',
+  'RISK_INV_TOTAL ESTIMATE info',
+  'RISK_SETTING_HELP RULE info',
 ].map((line) => line.split(' '));
+
+// The codes the Wilderness plan adds (its 5.4).
+const WILDERNESS_CODES = CATALOGUE.slice(CATALOGUE.findIndex(([code]) => code === 'WILDERNESS_BOSS')).map(([code]) => code);
 
 // One row per sentence variant of section 9: code, parameters, the sentence typed from the amendment.
 const SENTENCES = [
@@ -205,6 +243,17 @@ const SENTENCES = [
     { basis: 'slotStat', metric: 'magic damage', value: 0.5 },
     "Not on the wiki's list for this setup. Highest magic damage among the items found in your synced bank that this setup can use (0.5%).",
   ],
+  // W§6.4: in a Wilderness setup the items that may fill a slot cost at most the limit to lose.
+  [
+    'FILL_STAT',
+    { basis: 'slotStat', metric: 'strength bonus', value: 6, limit: 25000 },
+    "Not on the wiki's list for this setup. Highest strength bonus among the items found in your synced bank that this setup can use and that cost 25,000 gp or less to lose (6).",
+  ],
+  [
+    'FILL_STAT',
+    { basis: 'slotStat', metric: 'magic damage', value: 2, limit: 10000 },
+    "Not on the wiki's list for this setup. Highest magic damage among the items found in your synced bank that this setup can use and that cost 10,000 gp or less to lose (2%).",
+  ],
   // A table without any weapon list: the first sentence says that, not that the weapon is off a list.
   [
     'FILL_STAT',
@@ -231,6 +280,8 @@ const SENTENCES = [
   ['KEEP_EMPTY', { why: 'nothingUseful' }, 'Empty: nothing found in your synced bank would help in this slot.'],
   ['KEEP_EMPTY', { why: 'notKnown' }, 'Empty: nothing found in your synced bank is known to help in this slot.'],
   ['KEEP_EMPTY', { why: 'wikiNone' }, 'Empty: the wiki leaves this slot empty for this setup.'],
+  // W§6.4: a Wilderness setup leaves a slot empty that nothing found may fill under the limit.
+  ['KEEP_EMPTY', { why: 'riskLimit', limit: 25000 }, 'Empty: nothing found for this slot in your synced bank may be worn under your limit of 25,000 gp.'],
   ['SPECIAL_MAIN', { why: 'noneFound' }, "On the wiki's special-attack list for this setup. Worn as the main weapon because none of the listed main weapons was found in your synced bank."],
   ['SPECIAL_MAIN', { why: 'passedOver' }, "On the wiki's special-attack list for this setup. Worn as the main weapon because the listed main weapons found in your synced bank were passed over."],
   // 9.2
@@ -811,6 +862,329 @@ const SENTENCES = [
   ['PLACE_OUTSIDE_WILDERNESS', { n: 1 }, '1 more place the wiki lists for this task does not name the Wilderness. Only kills in the Wilderness count for this task.'],
   ['PLACE_OUTSIDE_WILDERNESS', { n: 3 }, '3 more places the wiki lists for this task do not name the Wilderness. Only kills in the Wilderness count for this task.'],
   ['PLACE_NONE', { subject: 'Tombs of Amascut' }, 'The wiki pages GearScape reads name no place for Tombs of Amascut.'],
+  // 9.10 Wilderness risk: the sentences of section 5.4 of the Wilderness plan, typed from it and from
+  // W§6. A limit and a game value are written in full, a price or a loss through formatGp.
+  // 6.1 Setup-level notes
+  ['WILDERNESS_BOSS', { zone: 'in', minLevel: 35, maxLevel: 40 }, 'The wiki places this boss in level 35 to 40 Wilderness, where other players can attack you.'],
+  ['WILDERNESS_BOSS', { zone: 'in', minLevel: 42, maxLevel: 42 }, 'The wiki places this boss in level 42 Wilderness, where other players can attack you.'],
+  ['WILDERNESS_BOSS', { zone: 'in', minLevel: 50 }, 'The wiki places this boss in level 50 Wilderness or deeper, where other players can attack you.'],
+  [
+    'WILDERNESS_BOSS',
+    { zone: 'approach', minLevel: 42, maxLevel: 42 },
+    "The wiki says this boss's lair is outside the Wilderness and is reached only through level 42 Wilderness, where other players can attack you.",
+  ],
+  [
+    'RISK_MODE',
+    { kept: 3, limit: 25000 },
+    'Picked for risk: at most 3 items of this setup cost more than 25,000 gp to lose, and everything else you wear costs 25,000 gp or less. The weapon is never swapped for a cheaper one.',
+  ],
+  [
+    'RISK_MODE',
+    { kept: 4, limit: 10000 },
+    'Picked for risk: at most 4 items of this setup cost more than 10,000 gp to lose, and everything else you wear costs 10,000 gp or less. The weapon is never swapped for a cheaper one.',
+  ],
+  [
+    'RISK_MODE',
+    { kept: 1, limit: 50000 },
+    'Picked for risk: at most 1 item of this setup costs more than 50,000 gp to lose, and everything else you wear costs 50,000 gp or less. The weapon is never swapped for a cheaper one.',
+  ],
+  [
+    'RISK_MODE',
+    { kept: 0, limit: 100000 },
+    'Picked for risk: everything you wear but the weapon costs 100,000 gp or less to lose. The weapon is never swapped for a cheaper one.',
+  ],
+  // (review, D26) The items of locked slots worn over the limit and not kept.
+  [
+    'RISK_MODE',
+    { kept: 3, limit: 25000, required: ['Dragonfire shield'] },
+    'Picked for risk: apart from Dragonfire shield, which this setup needs, at most 3 items of this setup cost more than 25,000 gp to lose, and everything else you wear costs 25,000 gp or less. The weapon is never swapped for a cheaper one.',
+  ],
+  [
+    'RISK_MODE',
+    { kept: 1, limit: 25000, required: ['Dragonfire shield'] },
+    'Picked for risk: apart from Dragonfire shield, which this setup needs, at most 1 item of this setup costs more than 25,000 gp to lose, and everything else you wear costs 25,000 gp or less. The weapon is never swapped for a cheaper one.',
+  ],
+  [
+    'RISK_MODE',
+    { kept: 0, limit: 25000, required: ['Slayer helmet (i)', 'Dragonfire shield'] },
+    'Picked for risk: everything you wear but the weapon and Slayer helmet (i), Dragonfire shield, which this setup needs, costs 25,000 gp or less to lose. The weapon is never swapped for a cheaper one.',
+  ],
+  ['RISK_MODE_OFF', {}, 'Wilderness risk mode is off, so this setup is picked as GearScape picks it anywhere else.'],
+  ['RISK_KEPT_RULE', { setting: 3 }, 'The wiki says a player who is not skulled keeps the 3 most valuable items they carry when they die.'],
+  [
+    'RISK_KEPT_RULE',
+    { setting: 4 },
+    'The wiki says a player who is not skulled keeps the 3 most valuable items they carry when they die, and 1 more while the Protect Item prayer is active.',
+  ],
+  [
+    'RISK_KEPT_RULE',
+    { setting: 1 },
+    'The wiki says a skulled player keeps only the most valuable item they carry, and only while the Protect Item prayer is active.',
+  ],
+  ['RISK_KEPT_RULE', { setting: 0 }, 'The wiki says a skulled player keeps nothing when they die without the Protect Item prayer.'],
+  [
+    'RISK_TOTAL',
+    { gp: 22800, kept: 3 },
+    "If another player kills you, about 22.8K gp is lost at GearScape's prices: everything you wear and carry here but the 3 most valuable items.",
+  ],
+  [
+    'RISK_TOTAL',
+    { gp: 1650000, kept: 1 },
+    "If another player kills you, about 1.65M gp is lost at GearScape's prices: everything you wear and carry here but the most valuable item.",
+  ],
+  ['RISK_TOTAL', { gp: 568000, kept: 0 }, "If another player kills you, about 568K gp is lost at GearScape's prices: everything you wear and carry here."],
+  [
+    'RISK_EXCLUDES',
+    {},
+    'Not in that figure: ammunition, runes, charges stored in items, food and potions, and whatever else is in your inventory.',
+  ],
+  [
+    'RISK_NOT_COUNTED',
+    { items: ['Salve amulet (e)', 'Ferocious gloves'] },
+    'Also not in that figure, because GearScape has no price and no wiki rule for them: Salve amulet (e), Ferocious gloves.',
+  ],
+  [
+    'RISK_GONE_WORN',
+    { items: ['Fighter torso'] },
+    'Not in that figure: Fighter torso. The wiki says they are lost for good when a player kills you above level 20 Wilderness and they are not among the items kept, unless they are locked with a Trouver parchment.',
+  ],
+  [
+    'RISK_CHECK_GAME',
+    {},
+    'The game ranks items by its own Grand Exchange guide prices and by its own values for items that cannot be traded. Before you go, open “Items Kept on Death” in the Worn Equipment tab and see what it keeps.',
+  ],
+  [
+    'RISK_SKULL',
+    {},
+    "This holds only while you are not skulled. The wiki recommends turning on “PK Skull Prevention” in the game's settings.",
+  ],
+  [
+    'RISK_PROTECT_ITEM',
+    {},
+    'One of these items is kept only while the Protect Item prayer is active when you die. The wiki says the prayer cannot be used on High Risk worlds.',
+  ],
+  [
+    'RISK_PVM_DEATH',
+    { zone: 'in' },
+    'If the boss kills you: the wiki says a death counts as a kill by a player only when a player fought you in the 30 seconds before. Otherwise what you do not keep goes to a gravestone where you died, and food and potions are deleted.',
+  ],
+  // (review, finding 12) G13 and G16 of the King Black Dragon's strategy page.
+  [
+    'RISK_PVM_DEATH',
+    { zone: 'approach' },
+    'If the boss kills you in an instance: the wiki says the instance collapses and what you do not keep goes to a gravestone outside the lever, which stands in the Wilderness. The wiki also warns that a player killer can use a bug to take the items in your gravestone.',
+  ],
+  // (review, finding 11) One note per cause.
+  [
+    'RISK_SPECIAL_LEFT',
+    { items: ['Voidwaker', 'Dragon claws'], cause: 'limit', limit: 25000 },
+    'Left in the bank: Voidwaker, Dragon claws. In your inventory they would count among your most valuable items, and each costs more than 25,000 gp to lose.',
+  ],
+  [
+    'RISK_SPECIAL_LEFT',
+    { items: ['Dragon dagger'], cause: 'order' },
+    'Left in the bank: Dragon dagger. In your inventory they would count among your most valuable items, and each is worth nearly as much as an item meant to be kept, so the game might keep it instead.',
+  ],
+  [
+    'RISK_SPECIAL_LEFT',
+    { items: ['Dragon claws'], cause: 'gone' },
+    'Left in the bank: Dragon claws. GearScape never brings what the wiki says is lost for good when a player kills you above level 20 Wilderness.',
+  ],
+  [
+    'RISK_SPECIAL_LEFT',
+    { items: ['Dragon claws'], cause: 'unknown', limit: 10000 },
+    'Left in the bank: Dragon claws. They cannot be traded, and GearScape has no wiki rule for what a player kill does to them and no value for them of 10,000 gp or less.',
+  ],
+  [
+    'RISK_WEAPON_UNKEPT',
+    { item: 'Abyssal whip', gp: 1500000 },
+    'Abyssal whip is not among the items kept with this setting. About 1.5M gp of the figure is the weapon.',
+  ],
+  // (review, D26)
+  [
+    'RISK_WEAPON_UNKEPT',
+    { item: 'Slayer helmet (i)', gp: 854552.5, role: 'required', limit: 25000 },
+    'Slayer helmet (i) is not among the items kept with this setting. It is worn because this setup needs it, and nothing found for its slot that does the same costs 25,000 gp or less to lose. About 855K gp of the figure is Slayer helmet (i).',
+  ],
+  [
+    'RISK_NO_PRICES',
+    {},
+    'Prices are not downloaded, so this setup could not be picked for risk. It is the setup GearScape picks anywhere else.',
+  ],
+  // 6.2 Per-slot details
+  [
+    'RISK_KEPT',
+    { kept: 3, gain: 6, metric: 'strength bonus', over: 'Unholy book' },
+    "Meant to be kept: at GearScape's prices it is one of the 3 most valuable items of this setup. It gives 6 more strength bonus than Unholy book, which this slot would hold under your limit.",
+  ],
+  // Magic damage is a percentage.
+  [
+    'RISK_KEPT',
+    { kept: 3, gain: 5, metric: 'magic damage', over: 'Amulet of glory' },
+    "Meant to be kept: at GearScape's prices it is one of the 3 most valuable items of this setup. It gives 5% more magic damage than Amulet of glory, which this slot would hold under your limit.",
+  ],
+  [
+    'RISK_KEPT',
+    { kept: 4, gain: 12, metric: 'strength bonus' },
+    "Meant to be kept: at GearScape's prices it is one of the 4 most valuable items of this setup. It gives 12 strength bonus, and nothing found for this slot is under your limit.",
+  ],
+  ['RISK_KEPT', { kept: 3 }, "Meant to be kept: at GearScape's prices it is one of the 3 most valuable items of this setup."],
+  [
+    'RISK_KEPT',
+    { kept: 1, gain: 6, metric: 'strength bonus', over: 'Combat bracelet' },
+    "Meant to be kept: at GearScape's prices it is the most valuable item of this setup. It gives 6 more strength bonus than Combat bracelet, which this slot would hold under your limit.",
+  ],
+  [
+    'RISK_KEPT',
+    { kept: 1, gain: 1, metric: 'magic damage' },
+    "Meant to be kept: at GearScape's prices it is the most valuable item of this setup. It gives 1% magic damage, and nothing found for this slot is under your limit.",
+  ],
+  ['RISK_KEPT', { kept: 1 }, "Meant to be kept: at GearScape's prices it is the most valuable item of this setup."],
+  ['RISK_KEPT_FREE', { kept: 3 }, "At GearScape's prices this is also one of the 3 most valuable items of this setup."],
+  ['RISK_KEPT_FREE', { kept: 1 }, "At GearScape's prices this is also the most valuable item of this setup."],
+  [
+    'RISK_ASSUMED_VALUE',
+    { item: 'Slayer helmet (i)', as: ['Black mask'], gp: 854552.5 },
+    'GearScape takes the game to rank Slayer helmet (i) by the price of Black mask, about 855K gp. The wiki does not say so in plain words. Check it in the game.',
+  ],
+  // (review, D27)
+  [
+    'RISK_ASSUMED_VALUE',
+    { item: 'Magic shortbow (i)', as: ['Magic shortbow'], gp: 50602.5, plus: 'Magic shortbow scroll' },
+    'GearScape takes the game to rank Magic shortbow (i) by the price of Magic shortbow and Magic shortbow scroll, about 50.6K gp. The wiki does not say so in plain words. Check it in the game.',
+  ],
+  ['RISK_LOSS', { basis: 'repair', gp: 150000 }, 'If it is not kept: the wiki says it breaks and costs 150K gp to repair.'],
+  [
+    'RISK_LOSS',
+    { basis: 'mangled', gp: 500000 },
+    'If it is not kept: the wiki says a locked item is mangled above level 20 Wilderness and costs 500K gp to repair.',
+  ],
+  ['RISK_LOSS', { basis: 'converted', gp: 854552.5, to: ['Black mask'] }, 'If it is not kept: the wiki says the killer gets Black mask for it, about 855K gp.'],
+  // (review, D27)
+  [
+    'RISK_LOSS',
+    { basis: 'converted', gp: 50602.5, to: ['Magic shortbow'], plus: 'Magic shortbow scroll' },
+    'If it is not kept: the wiki says the killer gets Magic shortbow for it and the Magic shortbow scroll cannot be got back, about 50.6K gp in all.',
+  ],
+  ['RISK_LOSS', { basis: 'rebuy', gp: 130000 }, 'If it is not kept: the wiki says it turns into coins for the killer. A new one costs 130K gp.'],
+  ['RISK_LOSS', { basis: 'perdu', gp: 200 }, "If you lose it: the wiki lists it in Perdu's Lost Property shop for 200 gp."],
+  ['RISK_LOSS', { basis: 'kept' }, 'The wiki says this item is always kept when a player kills you in the Wilderness.'],
+  [
+    'RISK_LOSS',
+    { basis: 'gone' },
+    'If it is not kept: the wiki says it is lost for good above level 20 Wilderness, unless it is locked with a Trouver parchment.',
+  ],
+  // (review, finding 10) The form price of RISK_LOSS, a code of its own.
+  ['RISK_LOSS_PRICE', { gp: 7400 }, 'If it is not kept: about 7.4K gp.'],
+  ['RISK_LOSS_UNKNOWN', { value: 300 }, 'Not counted: it cannot be traded and GearScape has no wiki rule for it. The game values it at 300 gp.'],
+  ['RISK_LOSS_UNKNOWN', {}, 'Not counted: it cannot be traded, and GearScape has neither a wiki rule nor a value for it.'],
+  [
+    'RISK_BUY',
+    { items: ["Black d'hide body", 'Mixed hide top', 'Proselyte hauberk'], prices: [7400, 16400, 7000], limit: 25000 },
+    "The wiki's choices for this slot that cost 25,000 gp or less: Black d'hide body (about 7.4K gp), Mixed hide top (about 16.4K gp), Proselyte hauberk (about 7K gp).",
+  ],
+  // 6.3 Skip reasons
+  [
+    'SKIP_RISK_LIMIT',
+    { item: 'Helm of Neitiznot', gp: 44800, limit: 25000, basis: 'price' },
+    'Helm of Neitiznot: about 44.8K gp, more than your limit of 25,000 gp for an item that is not kept.',
+  ],
+  [
+    'SKIP_RISK_LIMIT',
+    { item: 'Fire cape', gp: 150000, limit: 25000, basis: 'repair' },
+    'Fire cape: 150K gp to repair when it is not kept, more than your limit of 25,000 gp.',
+  ],
+  [
+    'SKIP_RISK_LIMIT',
+    { item: 'Fighter torso (l)', gp: 500000, limit: 100000, basis: 'mangled' },
+    'Fighter torso (l): 500K gp to repair when it is not kept, more than your limit of 100,000 gp.',
+  ],
+  [
+    'SKIP_RISK_LIMIT',
+    { item: 'Magic shortbow (i)', gp: 50602.5, limit: 25000, basis: 'converted' },
+    'Magic shortbow (i): about 50.6K gp to replace when it is not kept, more than your limit of 25,000 gp.',
+  ],
+  [
+    'SKIP_RISK_LIMIT',
+    { item: 'Barrows gloves', gp: 130000, limit: 50000, basis: 'rebuy' },
+    'Barrows gloves: about 130K gp to replace when it is not kept, more than your limit of 50,000 gp.',
+  ],
+  [
+    'SKIP_RISK_LIMIT',
+    { item: 'Unholy book', gp: 12000, limit: 10000, basis: 'perdu' },
+    'Unholy book: about 12K gp to replace when it is not kept, more than your limit of 10,000 gp.',
+  ],
+  [
+    'SKIP_RISK_GONE',
+    { item: 'Fighter torso' },
+    'Fighter torso: the wiki says it is lost for good when a player kills you above level 20 Wilderness and it is not among the items kept, unless it is locked with a Trouver parchment. GearScape does not count on it being kept.',
+  ],
+  [
+    'SKIP_RISK_UNKNOWN',
+    { item: "Elidinis' ward (f)", value: 5750000 },
+    "Elidinis' ward (f): it cannot be traded, GearScape has no wiki rule for what a player kill does to it, and the game values it at 5,750,000 gp, more than your limit.",
+  ],
+  ['SKIP_RISK_UNKNOWN', { item: 'Ferocious gloves' }, 'Ferocious gloves: it cannot be traded, and GearScape has neither a wiki rule nor a value for it.'],
+  [
+    'SKIP_RISK_ORDER',
+    { item: 'Amulet of fury', keeper: 'Dragon defender' },
+    'Amulet of fury: it is worth nearly as much as Dragon defender, which is meant to be kept. The game might keep it instead.',
+  ],
+  [
+    'SKIP_RISK_SET',
+    { item: 'Crystal helm', set: 'Crystal armour' },
+    'Crystal helm: part of the Crystal armour set. GearScape wears no set in a Wilderness setup.',
+  ],
+  // 6.5 Warnings on a picked item
+  [
+    'RISK_ETHER',
+    { weapon: "Viggora's chainmace" },
+    "The wiki says the revenant ether in Viggora's chainmace is always lost when you die in the Wilderness, also when the weapon is kept.",
+  ],
+  ['RISK_AMMO', { item: 'Adamant bolts', gp: 120 }, 'Not in the figure: Adamant bolts costs about 120 gp each, and what you carry of it is at risk.'],
+  // 6.6 Inventory; RISK_INV_ITEM by what is known (review, finding 11).
+  [
+    'RISK_INV_ITEM',
+    { item: 'Saturated heart', gp: 88500000, limit: 25000 },
+    'Saturated heart costs about 88.5M gp to lose, more than your limit of 25,000 gp. In your inventory it counts among your most valuable items and can take the place of one that is meant to be kept.',
+  ],
+  [
+    'RISK_INV_ITEM',
+    { item: "Elidinis' ward (f)", value: 5750000, limit: 25000 },
+    "Elidinis' ward (f) cannot be traded, GearScape has no wiki rule for what a player kill does to it, and the game values it at 5,750,000 gp, more than your limit of 25,000 gp. In your inventory it counts among your most valuable items and can take the place of one that is meant to be kept.",
+  ],
+  [
+    'RISK_INV_ITEM',
+    { item: 'Ferocious gloves', limit: 25000 },
+    'Ferocious gloves cannot be traded, and GearScape has neither a wiki rule nor a value for it. In your inventory it may count among your most valuable items and take the place of one that is meant to be kept.',
+  ],
+  [
+    'RISK_INV_ITEM',
+    { item: 'Fighter torso', limit: 25000, gone: true },
+    'Fighter torso: GearScape never brings what the wiki says is lost for good when a player kills you above level 20 Wilderness. In your inventory it counts among your most valuable items.',
+  ],
+  [
+    'RISK_INV_LOOTING_BAG',
+    {},
+    'The wiki says a looting bag is always lost when a player kills you, and the killer gets what is in it.',
+  ],
+  [
+    'RISK_INV_RUNE_POUCH',
+    {},
+    'The wiki says a rune pouch is lost when a player kills you unless it is locked with a Trouver parchment, and the runes in it are lost either way.',
+  ],
+  [
+    'RISK_INV_TOTAL',
+    { gp: 1250000 },
+    'As far as its items were found in your synced bank and have a price, this inventory is worth about 1.25M gp. That is not part of the figure above.',
+  ],
+  // 6.7 The help texts of the Settings section (kept: only its RULE sentence, review finding 10).
+  ['RISK_SETTING_HELP', { setting: 'kept' }, 'Used for Wilderness bosses and for Slayer tasks from Krystilia.'],
+  [
+    'RISK_SETTING_HELP',
+    { setting: 'limit' },
+    'In a Wilderness setup GearScape wears nothing that costs more than this to lose, unless it is one of the items kept. Lower it to risk less. GearScape always leaves out what the wiki says is lost for good.',
+  ],
 ];
 
 const sentenceOf = (code, params) => reasonSentence(reason(code, params), { now: NOW });
@@ -820,8 +1194,10 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    expect(codes).toHaveLength(123);
-    expect(new Set(codes).size).toBe(123);
+    // 123 of the amendment and Getting there, 34 of the Wilderness plan's 5.4.
+    expect(codes).toHaveLength(157);
+    expect(new Set(codes).size).toBe(157);
+    expect(WILDERNESS_CODES).toHaveLength(34);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 
@@ -843,8 +1219,8 @@ describe('reasons: the catalogue', () => {
     // Contract 5.3 of the stage 2a plan. Every parameter not named here is required.
     const optional = {
       WIKI_RANK: ['betterNotFound'],
-      FILL_STAT: ['other', 'lists', 'cls', 'a', 's', 't', 'metric', 'value', 'noList'],
-      KEEP_EMPTY: ['weapon'],
+      FILL_STAT: ['other', 'lists', 'cls', 'a', 's', 't', 'metric', 'value', 'noList', 'limit'],
+      KEEP_EMPTY: ['weapon', 'limit'],
       VARIANT_DEFAULT: ['weapon'],
       CLASS_CANNOT_HARM: ['except'],
       ON_TASK: ['mode'],
@@ -858,6 +1234,17 @@ describe('reasons: the catalogue', () => {
       EXPERIENCE: ['pb'],
       PLACE_ASSIGNED: ['master'],
       ROUTE_SUGGESTED: ['unread'],
+      // The Wilderness plan's 5.4.
+      WILDERNESS_BOSS: ['maxLevel'],
+      RISK_MODE: ['required'],
+      RISK_SPECIAL_LEFT: ['limit'],
+      RISK_WEAPON_UNKEPT: ['role', 'limit'],
+      RISK_KEPT: ['gain', 'metric', 'over'],
+      RISK_ASSUMED_VALUE: ['plus'],
+      RISK_LOSS: ['gp', 'to', 'plus'],
+      RISK_LOSS_UNKNOWN: ['value'],
+      SKIP_RISK_UNKNOWN: ['value'],
+      RISK_INV_ITEM: ['gp', 'value', 'gone'],
     };
 
     for (const [code, entry] of Object.entries(REASON_CODES)) {
@@ -918,12 +1305,13 @@ describe('reasons: reasonSentence', () => {
 
   // The parameters that count something. Every sentence that takes one must read as English for 1.
   it('no sentence puts a plural word or "are" behind the count 1', () => {
-    const counts = ['n', 'filled', 'listed', 'total', 'methods', 't', 'lists'];
+    const counts = ['n', 'filled', 'listed', 'total', 'methods', 't', 'lists', 'kept', 'setting'];
     for (const [code, params] of SENTENCES) {
       for (const name of counts.filter((count) => typeof params[count] === 'number')) {
         const one = sentenceOf(code, { ...params, [name]: 1 });
 
-        expect(one, `${code} with ${name} 1`).not.toMatch(/(?<!\d)1 (?:levels|slots|pieces|methods|ticks|activities|lists)\b/);
+        expect(one, `${code} with ${name} 1`).not.toMatch(/(?<!\d)1 (?:levels|slots|pieces|methods|ticks|activities|lists|items)\b/);
+        expect(one, `${code} with ${name} 1`).not.toMatch(/\bone of the 1\b|(?<!\d)1 most valuable items\b/);
         expect(one, `${code} with ${name} 1`).not.toMatch(/\bAll 1\b|(?<!\d)1 of \d+ slots? are\b/);
       }
     }
@@ -1411,6 +1799,122 @@ describe('reasons: what "From my bank" leaves out', () => {
     }
     expect(() => reason('SHOWN_IN_RECOMMENDED', { what: 'loadouts' })).toThrow(RangeError);
     expect(() => reason('SHOWN_IN_RECOMMENDED', {})).toThrow(TypeError);
+  });
+});
+
+describe('reasons: Wilderness risk', () => {
+  // Every form is in the sentence table above (T1); this says what that table cannot.
+  const wildernessRows = () => SENTENCES.filter(([code]) => WILDERNESS_CODES.includes(code) || ['KEEP_EMPTY', 'FILL_STAT'].includes(code));
+
+  it('reasons: every new code and form reads as 5.4', () => {
+    for (const [code, params] of wildernessRows()) {
+      const sentence = sentenceOf(code, params);
+      // No placeholder is left open, and no sentence says what the user owns.
+      expect(sentence, code).not.toMatch(/\{[A-Za-z0-9]+\}|undefined|null|NaN/);
+      expect(sentence, code).not.toMatch(/\byou (?:do not |don't |don’t )?own\b/i);
+      expect(checkReason(reason(code, params)), code).toEqual([]);
+    }
+    // A form no setting, zone, cause or role has is refused.
+    expect(() => reason('WILDERNESS_BOSS', { zone: 'deep', minLevel: 35 })).toThrow(RangeError);
+    expect(() => reason('WILDERNESS_BOSS', { zone: 'in', minLevel: 40, maxLevel: 35 })).toThrow(RangeError);
+    expect(() => reason('WILDERNESS_BOSS', { zone: 'in' })).toThrow(TypeError);
+    for (const kept of [2, 5, -1]) {
+      expect(() => reason('RISK_MODE', { kept, limit: 25000 }), String(kept)).toThrow(RangeError);
+      expect(() => reason('RISK_TOTAL', { gp: 1000, kept }), String(kept)).toThrow(RangeError);
+      expect(() => reason('RISK_KEPT_RULE', { setting: kept }), String(kept)).toThrow(RangeError);
+    }
+    // With nothing kept no item is meant to be kept.
+    for (const code of ['RISK_KEPT', 'RISK_KEPT_FREE']) expect(() => reason(code, { kept: 0 }), code).toThrow(RangeError);
+    // A gain needs its bonus, and an item it is measured over needs the gain.
+    expect(() => reason('RISK_KEPT', { kept: 3, gain: 6 })).toThrow(RangeError);
+    expect(() => reason('RISK_KEPT', { kept: 3, metric: 'strength bonus' })).toThrow(RangeError);
+    expect(() => reason('RISK_KEPT', { kept: 3, over: 'Unholy book' })).toThrow(RangeError);
+    expect(() => reason('RISK_PVM_DEATH', { zone: 'task' })).toThrow(RangeError);
+    expect(() => reason('RISK_SPECIAL_LEFT', { items: ['Voidwaker'], cause: 'price' })).toThrow(RangeError);
+    // The forms limit and unknown name the limit; the others need none.
+    expect(() => reason('RISK_SPECIAL_LEFT', { items: ['Voidwaker'], cause: 'limit' })).toThrow(TypeError);
+    expect(() => reason('RISK_SPECIAL_LEFT', { items: ['Voidwaker'], cause: 'unknown' })).toThrow(TypeError);
+    expect(() => reason('RISK_WEAPON_UNKEPT', { item: 'Abyssal whip', gp: 1, role: 'weapon' })).toThrow(RangeError);
+    expect(() => reason('RISK_WEAPON_UNKEPT', { item: 'Slayer helmet (i)', gp: 1, role: 'required' })).toThrow(TypeError);
+    expect(() => reason('RISK_LOSS', { basis: 'unknown' })).toThrow(RangeError);
+    expect(() => reason('RISK_LOSS', { basis: 'repair' })).toThrow(TypeError);
+    expect(() => reason('RISK_LOSS', { basis: 'converted', gp: 1 })).toThrow(TypeError);
+    expect(() => reason('SKIP_RISK_LIMIT', { item: 'Fighter torso', gp: 1, limit: 25000, basis: 'gone' })).toThrow(RangeError);
+    // RISK_INV_ITEM says one of the four things it may know.
+    expect(() => reason('RISK_INV_ITEM', { item: 'Ferocious gloves', limit: 25000, gp: 1, value: 1 })).toThrow(RangeError);
+    expect(() => reason('RISK_INV_ITEM', { item: 'Fighter torso', limit: 25000, gone: true, value: 65006 })).toThrow(RangeError);
+    expect(() => reason('RISK_INV_ITEM', { item: 'Fighter torso', limit: 25000, gone: false })).toThrow(RangeError);
+    expect(() => reason('RISK_INV_ITEM', { item: 'Fighter torso', gone: true })).toThrow(TypeError);
+    expect(() => reason('RISK_SETTING_HELP', { setting: 'switch' })).toThrow(RangeError);
+    expect(() => reason('KEEP_EMPTY', { why: 'riskLimit' })).toThrow(TypeError);
+  });
+
+  it('reasons: RISK_BUY writes each item with its price, and refuses lists of two lengths', () => {
+    expect(sentenceOf('RISK_BUY', { items: ['Rune boots'], prices: [6800], limit: 10000 }))
+      .toBe("The wiki's choices for this slot that cost 10,000 gp or less: Rune boots (about 6.8K gp).");
+    // A price of 0 is a price.
+    expect(sentenceOf('RISK_BUY', { items: ['Climbing boots', 'Rune boots'], prices: [617, 0], limit: 25000 }))
+      .toBe("The wiki's choices for this slot that cost 25,000 gp or less: Climbing boots (about 617 gp), Rune boots (about 0 gp).");
+    expect(() => reason('RISK_BUY', { items: ['Rune boots', 'Climbing boots'], prices: [6800], limit: 25000 })).toThrow(TypeError);
+    expect(() => reason('RISK_BUY', { items: ['Rune boots'], prices: [6800, 617], limit: 25000 })).toThrow(TypeError);
+    expect(() => reason('RISK_BUY', { items: 'Rune boots', prices: 6800, limit: 25000 })).toThrow(TypeError);
+    expect(() => reason('RISK_BUY', { items: ['Rune boots'], prices: ['6.8K'], limit: 25000 })).toThrow(TypeError);
+    expect(() => reason('RISK_BUY', { items: ['Rune boots'], limit: 25000 })).toThrow(TypeError);
+    // checkReason reports a pair that drifted apart after the reason was built.
+    const built = reason('RISK_BUY', { items: ['Rune boots'], prices: [6800], limit: 25000 });
+    expect(checkReason({ ...built, params: { ...built.params, prices: [6800, 1] } })).toEqual([
+      'RISK_BUY: items and prices must be lists of one length, each price a number',
+    ]);
+  });
+
+  it('reasons: a limit is written in full and a price as about', () => {
+    expect(sentenceOf('RISK_MODE', { kept: 3, limit: 100000 })).toContain('more than 100,000 gp to lose');
+    expect(sentenceOf('SKIP_RISK_LIMIT', { item: 'Helm of Neitiznot', gp: 44812.5, limit: 50000, basis: 'price' }))
+      .toBe('Helm of Neitiznot: about 44.8K gp, more than your limit of 50,000 gp for an item that is not kept.');
+    expect(sentenceOf('RISK_LOSS_PRICE', { gp: 6812 })).toBe('If it is not kept: about 6.81K gp.');
+    // The game's value of an untradeable item is a figure of the wiki, written in full.
+    expect(sentenceOf('RISK_LOSS_UNKNOWN', { value: 100000 })).toBe('Not counted: it cannot be traded and GearScape has no wiki rule for it. The game values it at 100,000 gp.');
+    expect(sentenceOf('KEEP_EMPTY', { why: 'riskLimit', limit: 10000 })).toContain('your limit of 10,000 gp');
+    // A limit, a value, a level or a price that is no number is refused.
+    expect(() => reason('RISK_MODE', { kept: 3, limit: '25,000' })).toThrow(TypeError);
+    expect(() => reason('RISK_LOSS_PRICE', { gp: '7.4K' })).toThrow(TypeError);
+    expect(() => reason('RISK_LOSS_UNKNOWN', { value: '300' })).toThrow(TypeError);
+    expect(() => reason('WILDERNESS_BOSS', { zone: 'in', minLevel: '35' })).toThrow(TypeError);
+    expect(() => reason('RISK_KEPT', { kept: 3, gain: '6', metric: 'strength bonus' })).toThrow(TypeError);
+    expect(() => reason('FILL_STAT', { basis: 'slotStat', metric: 'prayer bonus', value: 3, limit: '25000' })).toThrow(TypeError);
+  });
+
+  it('reasons: RISK_LAIR_FEE is no code', () => {
+    expect(Object.hasOwn(REASON_CODES, 'RISK_LAIR_FEE')).toBe(false);
+    expect(() => reason('RISK_LAIR_FEE')).toThrow(RangeError);
+  });
+
+  it('reasons: the provenance follows what a sentence states', () => {
+    // GearScape's prices are no wiki fact (finding 10).
+    expect(REASON_CODES.RISK_LOSS_PRICE.provenance).toBe('ESTIMATE');
+    expect(REASON_CODES.RISK_BUY.provenance).toBe('ESTIMATE');
+    expect(REASON_CODES.RISK_LOSS.provenance).toBe('WIKI');
+    expect(() => reason('RISK_LOSS', { basis: 'price', gp: 7400 })).toThrow(RangeError);
+    // A help text of the settings states no wiki rule: RISK_KEPT_RULE says that one.
+    expect(REASON_CODES.RISK_SETTING_HELP.provenance).toBe('RULE');
+    for (const setting of ['kept', 'limit']) {
+      for (const part of sentenceOf('RISK_SETTING_HELP', { setting }).split(/(?<=\.)\s+/)) expect(part, setting).not.toMatch(/^The wiki/);
+    }
+    // Every estimate says it is one.
+    const estimates = SENTENCES.filter(([code]) => WILDERNESS_CODES.includes(code) && REASON_CODES[code].provenance === 'ESTIMATE');
+    expect([...new Set(estimates.map(([code]) => code))].sort()).toEqual(['RISK_BUY', 'RISK_INV_TOTAL', 'RISK_KEPT', 'RISK_KEPT_FREE', 'RISK_LOSS_PRICE', 'RISK_TOTAL']);
+    for (const [code, params] of estimates) expect(sentenceOf(code, params), code).toMatch(/GearScape's prices|\babout\b/);
+  });
+
+  it('reasons: RISK_PVM_DEATH approach speaks of an instance and of the gravestone bug', () => {
+    const approach = sentenceOf('RISK_PVM_DEATH', { zone: 'approach' });
+
+    expect(approach).toMatch(/^If the boss kills you in an instance: /);
+    expect(approach).toContain('the instance collapses');
+    expect(approach).toContain('a gravestone outside the lever');
+    expect(approach).toContain('a player killer can use a bug to take the items in your gravestone');
+    // Not said of a death in the Wilderness itself.
+    expect(sentenceOf('RISK_PVM_DEATH', { zone: 'in' })).not.toMatch(/instance|bug/);
   });
 });
 

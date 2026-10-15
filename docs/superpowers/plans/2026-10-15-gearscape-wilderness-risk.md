@@ -470,7 +470,14 @@ Every row is a code of `reasons.js`: provenance, severity, required and optional
 | `FILL_STAT` | ESTIMATE | info | basis | … limit | Of `basis: 'slotStat'`, with `limit` the sentence ends as W§6.4. |
 | `RISK_LAIR_FEE` | — | — | — | — | Not built (ruling 8). |
 
-`WILDERNESS_TASK` is unchanged. The forms marked "(plan)" stand in W§6 since this plan; those marked "(review)" do not yet, and task 4 writes them into W§6 (and G16 into W Appendix D) in its commit. A wording changed while building is changed there, in this table and in the catalogue test in one commit (rule 18). "The loss line" of an item is the one of `RISK_LOSS`, `RISK_LOSS_PRICE` and `RISK_LOSS_UNKNOWN` its basis asks for.
+`WILDERNESS_TASK` is unchanged. The forms marked "(plan)" stand in W§6 since this plan; those marked "(review)" stand there since task 4, which also added G16 to W Appendix D. A wording changed while building is changed there, in this table and in the catalogue test in one commit (rule 18). "The loss line" of an item is the one of `RISK_LOSS`, `RISK_LOSS_PRICE` and `RISK_LOSS_UNKNOWN` its basis asks for.
+
+As built (task 4): every wording above is built word for word; the codes stand in a section "9.10 Wilderness risk" of the catalogue, in W§6's order (157 codes in all, 34 of them new). What a form refuses, beyond a missing placeholder:
+- `kept` is one of 3, 4, 1, 0 for `RISK_MODE` and `RISK_TOTAL`, and one of 3, 4, 1 for `RISK_KEPT` and `RISK_KEPT_FREE` (with nothing kept no item is meant to be kept); `setting` of `RISK_KEPT_RULE` one of the four. Any other value is a RangeError.
+- `WILDERNESS_BOSS`: zone `in` or `approach`, and a `maxLevel` below `minLevel` is refused; the form `approach` does not show `maxLevel` (the King Black Dragon's row holds 42 to 42).
+- `RISK_KEPT`: `gain` and `metric` come together, and `over` only with a gain. `RISK_WEAPON_UNKEPT`: `role` absent or `required`. `RISK_INV_ITEM`: at most one of `gp`, `value` and `gone`, and `gone` only as true. `KEEP_EMPTY` `riskLimit` needs `limit`.
+- `RISK_BUY`: `items` and `prices` must be lists of one length and every price a number, else a TypeError ("RISK_BUY: items and prices must be lists of one length, each price a number"), which `checkReason` reports too; `reasonSentence` throws on such a pair rather than show a dash. `PRICED_LISTS` of `reasons.js` names the pair; `show()` writes the items.
+- Number formats (`NUMBER_FORMATS`, so a value that is no number is a TypeError): `formatNumber` for every `limit` and `value`, for `minLevel`, `maxLevel`, `kept` and `setting`; `formatGp` for every `gp`; `gain` is shown as it is ("0.5"), with a percent sign after a magic damage gain.
 
 ### 5.5 Values, the profile and the kept items (task 4)
 
@@ -536,6 +543,28 @@ keptOf(entries, kept)
 // tradeOfId(ctx, id) → { price: number | null, tradeable: boolean | null }: tradeOf's rule for one item id;
 //   tradeOf(ctx, ref) asks it for namedId(ref).
 // createSetupContext(input): input and context gain deathIndex (DeathIndex | null, default null).
+//
+// As built (task 4):
+// - rowOf's to holds, per name of `to`, the item the name itself names (index.idsOfName(name)[0], else the version
+//   its page is shown by, else its equipment id), null for a name the index does not know (its price is then not
+//   known, and so is the sum); plusPriceOf the same for its name. Each is priced by tradeOfId: "Black mask" is the
+//   uncharged 8921 (854,552.5 at the fixture prices), "Magic shortbow" 861, "Magic shortbow scroll" 12786.
+// - The rows, lockedMangled and alwaysLost are one table's entries for the owner rule (familyOwners, as the
+//   validator reads them): rowOf answers only for an id a row owns, lockedMangledOf and alwaysLostOf for theirs.
+//   lockedMangledOf is true for every id of the Ancient sceptre's entry; riskOf asks the copy's lock besides.
+//   keepValues are owned per entry, keepByBroken per piece name.
+// - brokenOf(id): the broken version (versionClass 'broken') of the id's own page, else of the page of the piece
+//   name that reaches it. The keep value of basis price is that version's own mid price (not tradeOf's fallback to
+//   other versions), else the item's own price.
+// - A broken row that breaks with a plusPriceOf whose price is missing, and a converted row with a price missing,
+//   have loss null. A converted item without a known sum is compared by keepValues, its own value or its loss, in
+//   that order, and is not `assumed` (a Magic shortbow (i) without the bow's price: its value of 1,600).
+// - Without a death index (ctx.deathIndex null) no rule of the table applies: an item has its price or is unknown.
+// - keptOf: between equal keep values a loss not known counts as less than any known one (the figure leaves it out
+//   either way, so keeping it keeps the figure from being too low); entries without a keep value tie the same way.
+// - isWearable(null) is false; riskProfile reads settings that are missing as the defaults.
+// - test/shared/setup/data.js gains deathIndex() (the shipped table over the slices, built once), and contextFor
+//   puts it on every context it makes; a test passes { deathIndex: null } for a context without the table.
 ```
 
 ### 5.6 The selection (task 5)

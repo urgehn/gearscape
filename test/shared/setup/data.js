@@ -28,6 +28,7 @@ import { buildWeaponOrder, resolveStaffOrder } from '../../../src/shared/setup/f
 import { buildClassIndex } from '../../../src/shared/setup/inventory.js';
 import { normaliseGearBucketRows, parsePage } from '../../../src/shared/setup/page.js';
 import { buildRequiredIndex } from '../../../src/shared/setup/required.js';
+import { buildDeathIndex } from '../../../src/shared/setup/risk.js';
 import { createSlayerCatalogue } from '../../../src/shared/slayer/catalogue.js';
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/setup');
@@ -297,6 +298,8 @@ export const tables = () => once('tables', () => deepFreeze(Object.fromEntries(
 
 // The death table (src/shared/data/death-items.json, Wilderness plan 5.3), as the app ships it.
 export const deathItems = () => tables().deathItems;
+// That table read against the fixture slices (Wilderness plan 5.5), as a setup context holds it.
+export const deathIndex = () => once('death index', () => buildDeathIndex(deathItems(), index()));
 
 // The group table with the table of equivalent items, and the condition table, resolved
 // against the fixture slices.
@@ -503,8 +506,9 @@ export function weaponListPage(pageName, style, moreSlots = {}) {
   });
 }
 
-// → SetupContext for an account, over the fixture slices and the real curated tables. `more`
-// replaces fields of the input, for a test that needs other monsters, another index or no prices.
+// → SetupContext for an account, over the fixture slices and the real curated tables, the death
+// table among them. `more` replaces fields of the input, for a test that needs other monsters,
+// another index, no prices or no death table.
 export function contextFor(account, more = {}) {
   return createSetupContext({
     account,
@@ -519,6 +523,7 @@ export function contextFor(account, more = {}) {
     sets: itemSets(),
     prices: prices(),
     monsters: monsterRows(),
+    deathIndex: deathIndex(),
     ...more,
   });
 }

@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { resolveName } from '../../../src/shared/items/wikiIndex.js';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
-import { callZone, createSetupContext, namedId, refView, reqContext } from '../../../src/shared/setup/context.js';
+import { midPrice } from '../../../src/shared/prices.js';
+import { callZone, createSetupContext, namedId, refView, reqContext, tradeOf, tradeOfId } from '../../../src/shared/setup/context.js';
 import {
   accountWith,
   activity,
@@ -17,6 +18,7 @@ import {
   classIndex,
   conditionIndex,
   contextFor,
+  deathIndex,
   groups,
   index,
   itemSets,
@@ -69,16 +71,19 @@ describe('context', () => {
     expect(ctx.classIndex).toBe(classIndex());
     expect(ctx.requiredIndex).toBe(requiredIndex());
     expect(ctx.combatClasses).toBe(tables().slayerCombatClasses);
-    // What is not given is null: the orders, the classes and the rows of required items too.
+    expect(ctx.deathIndex).toBe(deathIndex());
+    // What is not given is null: the orders, the classes, the rows of required items and the
+    // death table too.
     const bare = createSetupContext({ account, index: index() });
     expect(bare.weaponOrder).toBeNull();
     expect(bare.staffOrder).toBeNull();
     expect(bare.classIndex).toBeNull();
     expect(bare.requiredIndex).toBeNull();
     expect(bare.combatClasses).toBeNull();
+    expect(bare.deathIndex).toBeNull();
     expect(Object.keys(ctx).sort()).toEqual([
-      'account', 'classIndex', 'combatClasses', 'conditionIndex', 'groups', 'index', 'monsters', 'monstersOf', 'ownership',
-      'prices', 'requiredIndex', 'sets', 'staffOrder', 'weaponOrder',
+      'account', 'classIndex', 'combatClasses', 'conditionIndex', 'deathIndex', 'groups', 'index', 'monsters', 'monstersOf',
+      'ownership', 'prices', 'requiredIndex', 'sets', 'staffOrder', 'weaponOrder',
     ]);
   });
 
@@ -167,6 +172,34 @@ describe('context', () => {
     expect(refView(index(), read('Gnome hat'))).toEqual({ wikiName: 'Gnome hat', kind: 'text', id: null, image: null });
     expect(namedId(read('Gnome hat'))).toBeNull();
     expect(namedId(null)).toBeNull();
+  });
+
+  it('tradeOfId: as tradeOf for the named id of a ref', () => {
+    const ctx = contextFor(accountWith({}));
+    const read = (name, slot = null) => resolveName(index(), groups(), name, slot);
+    const mid = (id) => midPrice(prices()[id]);
+
+    // Its own price first: the undamaged Dharok's greataxe (4718).
+    expect(tradeOfId(ctx, 4718)).toEqual({ price: mid(4718), tradeable: true });
+    // The charged blowpipe (12926) cannot be traded; its empty version (12924) can.
+    expect(mid(12926)).toBeNull();
+    expect(tradeOfId(ctx, 12926)).toEqual({ price: mid(12924), tradeable: true });
+    // No version of the Fire cape's page can be traded; an id the index does not know is not known.
+    expect(tradeOfId(ctx, 6570)).toEqual({ price: null, tradeable: false });
+    expect(tradeOfId(ctx, 999999)).toEqual({ price: null, tradeable: null });
+    expect(tradeOfId(ctx, null)).toEqual({ price: null, tradeable: null });
+    // Without prices nothing has one.
+    expect(tradeOfId(contextFor(accountWith({}), { prices: null }), 4718)).toEqual({ price: null, tradeable: true });
+
+    // tradeOf asks it for the item a name itself names.
+    for (const name of ['Toxic blowpipe', "Dharok's greataxe", 'Fire cape', 'Prayer potion(3)', 'Ring of suffering (ri)']) {
+      const ref = read(name);
+      expect(tradeOf(ctx, ref), name).toEqual(tradeOfId(ctx, namedId(ref)));
+    }
+    // A group has no one price and a name that is no item nothing.
+    const blessing = read('God blessing', 'ammo');
+    expect(tradeOf(ctx, blessing)).toEqual({ price: null, tradeable: index().isTradeable(namedId(blessing)) });
+    expect(tradeOf(ctx, read('Gnome hat'))).toEqual({ price: null, tradeable: null });
   });
 
   it("callZone: Vet'ion in and wilderness; the King Black Dragon approach and not wilderness; Zulrah null; a Slayer activity of a Krystilia task task and wilderness; a boss with a zone keeps its zone on a Krystilia task", () => {
