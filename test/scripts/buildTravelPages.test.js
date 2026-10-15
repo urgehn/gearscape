@@ -110,6 +110,28 @@ describe('build-travel-pages', () => {
     expect([only.monsterPages, only.goneMonsterPages]).toEqual([['Cockatrice'], ['Bloodthirsty Cockathrice']]);
   });
 
+  it('build-travel-pages: a monster page of no main-game place is left out as a gone one is, its reason backed by its lead (review finding 5)', () => {
+    // Written here in the shapes of the saved pages; the entry is the test's own.
+    const monsterTexts = new Map([
+      ['Test boss (PvM Arena)', '{{Infobox Monster\n|name = Test boss\n}}\nTest boss is one of the bosses fought in the PvM Arena, used for the 2014 and 2015 Clan Cups.'],
+      ['Test boss (Nightmare Zone)', '{{Infobox Monster\n|name = Test boss\n}}\nTest boss is a boss that can be encountered in the Nightmare Zone.'],
+      ['Definitely Not Test', '{{Infobox Monster\n|name = Definitely Not Test\n|id = override7882\n}}\nIt is summoned during a fight which was accessible during the Raging Echoes League and Demonic Pacts League.'],
+      ['Test goblin', '{{Deadman permanent|content=yes}}\n{{Infobox Monster\n|name = Test goblin\n}}'],
+      ['Rockslug', travelText('Rockslug')],
+    ]);
+    const entries = [{ category: 'Test', taskPage: null, monsterPages: [...monsterTexts.keys()] }];
+    const { table, counts } = travelPageList(fixtureData({ entries, monsterTexts }));
+    expect(table.monsterPages).toEqual(['Rockslug']);
+    expect(table.goneMonsterPages).toEqual(['Definitely Not Test', 'Test boss (Nightmare Zone)', 'Test boss (PvM Arena)', 'Test goblin']);
+    expect(counts.goneMonsterPages).toBe(4);
+    expect(counts.notInGame).toEqual({ gone: 0, deadman: 1, 'pvm-arena': 1, 'nightmare-zone': 1, league: 1 });
+    expect(counts.unbacked).toEqual([]);
+    // A rule whose words the lead does not hold is named, and the list is refused.
+    const bare = new Map([['Test boss (PvM Arena)', '{{Infobox Monster\n|name = Test boss\n}}\nA boss.']]);
+    const unbacked = travelPageList(fixtureData({ entries: [{ category: 'Test', taskPage: null, monsterPages: ['Test boss (PvM Arena)'] }], monsterTexts: bare }));
+    expect(unbacked.counts.unbacked).toEqual(['Test boss (PvM Arena): its lead does not say "used for the 2014 and 2015 Clan Cups"']);
+  });
+
   it('build-travel-pages: sorted and without repeats', () => {
     // The Boss page and a task page name Taverley Dungeon; two entries share a monster page.
     const extraTask = { title: 'Slayer task/Test', content: '==Location==\n{| class="wikitable"\n! Location !! Amount\n|-\n| [[Taverley Dungeon]] || 5\n|-\n| [[taverley_Dungeon#Upper level|upper level]] || 5\n|-\n| [[Barrows]] || 1\n|}' };

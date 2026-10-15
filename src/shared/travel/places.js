@@ -264,9 +264,39 @@ const GONE_TEMPLATE = 'Gone';
 // part of the page only.
 export function goneOf(wikitext) {
   if (typeof wikitext !== 'string') return false;
+  return findTemplates(leadOf(wikitext), GONE_TEMPLATE).length > 0;
+}
+
+// The words of a page before its first heading.
+function leadOf(wikitext) {
   const text = stripInert(wikitext);
   const heading = text.search(/^=+[^=\n]+=+\s*$/m);
-  return findTemplates(heading < 0 ? text : text.slice(0, heading), GONE_TEMPLATE).length > 0;
+  return heading < 0 ? text : text.slice(0, heading);
+}
+
+// The banner of a page about Deadman Mode alone, and the titles of the copies of a monster fought
+// in a minigame of its own.
+const DEADMAN_TEMPLATE = 'Deadman permanent';
+const MINIGAME_COPIES = [[/\(PvM Arena\)$/, 'pvm-arena'], [/\(Nightmare Zone\)$/, 'nightmare-zone']];
+// An infobox id the wiki gives a copy made for a League ("override7882", Definitely Not Dusk).
+const LEAGUE_ID = /^override/i;
+
+// page: { title, content } of a monster page. → why the monster is none a Slayer task is done on
+// in the main game, or null (review of 2026-10-15 after Q1, finding 5): 'gone' (goneOf); 'deadman'
+// (its lead holds {{Deadman permanent}}: Giant goblin, TzTok-Jad-Rek); 'pvm-arena' and
+// 'nightmare-zone' (its title ends "(PvM Arena)" or "(Nightmare Zone)": a copy fought in that
+// minigame, whose kills count for no task); 'league' (an id of its infobox begins with "override":
+// a copy made for a League). scripts/data/build-travel-pages.mjs holds each reason but the two
+// banners to words of the page's lead.
+export function notInGameOf({ title = '', content = null } = {}) {
+  if (typeof content !== 'string') return null;
+  if (goneOf(content)) return 'gone';
+  const lead = leadOf(content);
+  if (findTemplates(lead, DEADMAN_TEMPLATE).length > 0) return 'deadman';
+  const copy = MINIGAME_COPIES.find(([pattern]) => pattern.test(String(title ?? '').trim()));
+  if (copy) return copy[1];
+  const ids = findTemplates(lead, 'Infobox Monster').flatMap((box) => Object.entries(box.named).filter(([name]) => /^id\d*$/i.test(name)).map(([, value]) => String(value).trim()));
+  return ids.some((id) => LEAGUE_ID.test(id)) ? 'league' : null;
 }
 
 // → [{ name: string|null, page: string|null, label, levels: string|null, members: boolean|null }]

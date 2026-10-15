@@ -25,7 +25,7 @@ import { parseBossPage } from '../../src/shared/bosses/bossPage.js';
 import { wikiTables } from '../../src/shared/bosses/wikiTable.js';
 import { validateTravelPages } from '../../src/shared/data/validate.js';
 import { plainText, stripInert, topLevel } from '../../src/shared/setup/wikitext.js';
-import { goneOf, parseLocationTables } from '../../src/shared/travel/places.js';
+import { notInGameOf, parseLocationTables } from '../../src/shared/travel/places.js';
 import { loadSaved, savedRoot } from './saved.mjs';
 import { readTables } from './validate-curated.mjs';
 import { readSlayerTables, savedCatalogue } from './validate-slayer.mjs';
@@ -74,6 +74,24 @@ export function konarAreasOf(wikitext) {
   return sortedSet(areas.filter(isText));
 }
 
+// The reasons notInGameOf gives a monster page that is left out, each with the words of the wiki
+// that back it on the page's lead (review of 2026-10-15 after Q1, finding 5: the PvM Arena's
+// bosses "used for the 2014 and 2015 Clan Cups", Definitely Not Dusk "accessible during the Raging
+// Echoes League and Demonic Pacts League"); null where a banner of the page is the evidence itself.
+export const NOT_IN_GAME = Object.freeze({
+  gone: null,
+  deadman: null,
+  'pvm-arena': 'used for the 2014 and 2015 Clan Cups',
+  'nightmare-zone': 'the Nightmare Zone',
+  league: 'accessible during the Raging Echoes League and Demonic Pacts League',
+});
+const quoteKey = (text) => String(text ?? '').toLowerCase().replace(/\s+/g, '');
+const leadText = (wikitext) => {
+  const text = stripInert(String(wikitext ?? ''));
+  const heading = text.search(/^=+[^=\n]+=+\s*$/m);
+  return heading < 0 ? text : text.slice(0, heading);
+};
+
 // bossWikitext: the page Boss. taskPages: [{ title, content }], every task page with its text.
 // entries: [{ category, taskPage: title|null, monsterPages: [title] }], the entries of the Slayer
 // catalogue. konarText: Konar's page, or null while it is not saved. monsterTexts: Map<title,
@@ -98,7 +116,11 @@ export function travelPageList({ bossWikitext, taskPages, entries, konarText = n
 
   const offering = (entries ?? []).filter((entry) => (entry.monsterPages ?? []).length > 0);
   const tabled = (entry) => withTable.has(entry.taskPage);
-  const isGone = (title) => monsterTexts instanceof Map && goneOf(monsterTexts.get(title)?.content ?? monsterTexts.get(title) ?? null);
+  const textOf = (title) => (monsterTexts instanceof Map ? monsterTexts.get(title)?.content ?? monsterTexts.get(title) ?? null : null);
+  // Why a monster page is left out (notInGameOf: the banner Gone, a Deadman page, a copy of the PvM
+  // Arena, of the Nightmare Zone or of a League; review of 2026-10-15 after Q1, finding 5), or null.
+  const whyOut = (title) => notInGameOf({ title, content: typeof textOf(title) === 'string' ? textOf(title) : null });
+  const isGone = (title) => whyOut(title) !== null;
   const offered = (list) => sortedSet(list.flatMap((entry) => entry.monsterPages).filter(isText).map(titleOf));
   const pagesOf = (list) => offered(list).filter((title) => !isGone(title));
   const konarAreas = konarText === null ? null : konarAreasOf(konarText);
@@ -110,9 +132,21 @@ export function travelPageList({ bossWikitext, taskPages, entries, konarText = n
     konarAreas: konarAreas ?? [],
     goneMonsterPages: offered(offering).filter(isGone),
   };
+  // Each page a rule leaves out, by its rule, and those whose lead does not say what the rule's
+  // words in NOT_IN_GAME say.
+  const notInGame = Object.fromEntries(Object.keys(NOT_IN_GAME).map((why) => [why, 0]));
+  const unbacked = [];
+  for (const title of table.goneMonsterPages) {
+    const why = whyOut(title);
+    notInGame[why] += 1;
+    const words = NOT_IN_GAME[why];
+    if (words !== null && !quoteKey(plainText(leadText(textOf(title)))).includes(quoteKey(words))) unbacked.push(`${title}: its lead does not say "${words}"`);
+  }
   return {
     table,
     counts: {
+      notInGame,
+      unbacked,
       bossPlaces: new Set(bossPlaces).size,
       taskPlaces: new Set(taskPlaces).size,
       taskPages: (taskPages ?? []).filter(({ content }) => typeof content === 'string').length,
@@ -158,10 +192,10 @@ export function writeTravelPages({ data, file = TABLE_FILE, check = false, log =
   log(`places: ${counts.places} (Boss page ${counts.bossPlaces}, task tables ${counts.taskPlaces}, from ${counts.taskPagesWithTable} of ${counts.taskPages} task pages with a location table)`);
   log(counts.konarAreas === null ? `Konar's areas: none, her page "${KONAR_PAGE}" is not saved` : `Konar's areas: ${counts.konarAreas} from her page`);
   log(`monster pages: ${counts.monsterPages} of ${counts.entries} entries; ${counts.monsterPagesWithTable} of the ${counts.entriesWithTable} entries with a task table, ${counts.monsterPagesWithoutTable} of the ${counts.entriesWithoutTable} without one`);
-  log(`monster pages the wiki marks as gone, left out: ${counts.goneMonsterPages}`);
+  log(`monster pages of no main-game place, left out: ${counts.goneMonsterPages} (${Object.entries(counts.notInGame).map(([why, n]) => `${why} ${n}`).join(', ')})`);
   log(`titles in all: ${counts.total}`);
 
-  const problems = validateTravelPages(table);
+  const problems = [...validateTravelPages(table), ...counts.unbacked];
   if (problems.length > 0) {
     for (const problem of problems) log(`problem: ${problem}`);
     return 1;

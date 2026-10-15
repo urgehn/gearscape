@@ -4,7 +4,7 @@
 // test/fixtures/slayer.
 import { describe, expect, it } from 'vitest';
 import { isUnlockId } from '../../../src/shared/account.js';
-import { accessOf, goneOf, parseLocLines, parseLocationTables, placeKey } from '../../../src/shared/travel/places.js';
+import { accessOf, goneOf, notInGameOf, parseLocLines, parseLocationTables, placeKey } from '../../../src/shared/travel/places.js';
 import { bossRows, questNames, taskPages } from '../setup/data.js';
 import { STRATEGY_TITLES, TASK_TITLES, travelText } from './data.js';
 
@@ -341,5 +341,23 @@ describe('goneOf', () => {
     // A template whose name only begins like it is none, and a page that is no text is not gone.
     expect(goneOf('{{Gone fishing}}\n{{Infobox Monster}}')).toBe(false);
     expect(goneOf(null)).toBe(false);
+  });
+
+  it('notInGameOf: a monster page of no main-game place says why (review finding 5)', () => {
+    // Pages written here in the shapes of the saved ones: the banner Gone; {{Deadman permanent}} in
+    // the lead (Giant goblin, TzTok-Jad-Rek); a copy fought in the PvM Arena of the Clan Cups or in
+    // the Nightmare Zone, by its title; a League's copy, whose infobox id begins with "override"
+    // (Definitely Not Dusk: "override7882").
+    const page = (title, content) => ({ title, content });
+    expect(notInGameOf(page('Bloodthirst rockslug', '{{Gone}}\n{{Infobox Monster\n|name = Bloodthirst rockslug\n}}'))).toBe('gone');
+    expect(notInGameOf(page('Test goblin', '{{Deadman permanent|content=yes}}\n{{Infobox Monster\n|name = Test goblin\n}}\nIt spawns in Deadman Mode.'))).toBe('deadman');
+    expect(notInGameOf(page('Test boss (PvM Arena)', '{{Infobox Monster\n|name = Test boss\n}}'))).toBe('pvm-arena');
+    expect(notInGameOf(page('Test boss (Nightmare Zone)', '{{Infobox Monster\n|name = Test boss\n}}'))).toBe('nightmare-zone');
+    expect(notInGameOf(page('Definitely Not Test', '{{Infobox Monster\n|name = Definitely Not Test\n|id = override7882\n}}'))).toBe('league');
+    expect(notInGameOf(page('Test echo', '{{Infobox Monster\n|version1 = A\n|id1 = 1234\n|id2 = override12\n}}'))).toBe('league');
+    // The saved monster pages of the fixtures are in the game; a Deadman banner below a heading is a part's.
+    for (const title of ['Cockatrice', 'Rockslug', 'Brutal blue dragon']) expect(notInGameOf(page(title, travelText(title))), title).toBeNull();
+    expect(notInGameOf(page('Testmonster', '{{Infobox Monster\n|id = 99\n}}\n==Deadman==\n{{Deadman permanent}}'))).toBeNull();
+    expect(notInGameOf(page('Testmonster', null))).toBeNull();
   });
 });

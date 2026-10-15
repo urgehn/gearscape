@@ -875,16 +875,17 @@ describe('registry', () => {
     const titles = travelPageTitles(list);
     expect(titles).toEqual([...new Set([...list.places, ...list.konarAreas, ...list.monsterPages])]);
     // As built after Q1 (her page saved): 288 places, 61 areas of Konar's, 56 of them places as
-    // well, 604 monster pages (637 offered, 33 of them gone and not asked for); Araxxor and Vet'ion
-    // are a place and a monster page: 288 + (61 - 56) + 604 - 2 = 895 titles, in 18 requests (17
-    // of 50 and one of 45).
-    expect(titles).toHaveLength(895);
+    // well, 578 monster pages (637 offered, 59 of them of no main-game place and not asked for: 33
+    // gone, 2 of Deadman Mode, 10 of the PvM Arena, 13 of the Nightmare Zone, 1 of a League; review
+    // of 2026-10-15 after Q1, finding 5); Araxxor and Vet'ion are a place and a monster page:
+    // 288 + (61 - 56) + 578 - 2 = 869 titles, in 18 requests (17 of 50 and one of 19).
+    expect(titles).toHaveLength(869);
     const wiki = fakeWiki();
     await expect(defs['travel-pages'].load(wiki.http, { previous: null })).rejects.toThrow(WikiError);
     expect(wiki.pageRequests()).toHaveLength(18);
     expect(wiki.pageRequests().every((request) => request.content)).toBe(true);
     expect(wiki.pageRequests().flatMap((request) => request.titles)).toEqual(titles);
-    expect(wiki.pageRequests().map((request) => request.titles.length)).toEqual([...Array(17).fill(50), 45]);
+    expect(wiki.pageRequests().map((request) => request.titles.length)).toEqual([...Array(17).fill(50), 19]);
 
     // Without the list there is nothing to ask for: the app cannot start that way.
     // The app's definitions rest between two requests of travel-pages (TRAVEL_PAGES_PAUSE_MS of
