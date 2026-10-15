@@ -369,10 +369,17 @@ function targetAttribute(cond, ctx, call, state) {
 
 const altsOf = (cells) => listOf(cells).flatMap((cell) => listOf(cell?.parts).flatMap((part) => listOf(part?.tiers).flatMap((tier) => listOf(tier?.alts))));
 
+// Where the setup is used. The wiki's own listing answers first. At a boss the zone of its row
+// answers alone (D3 of the Wilderness plan): the column is curated and held to the wiki, while
+// the weapon lists of nine bosses far from the Wilderness name a Wilderness weapon among others.
+// A Slayer or monster activity has no zone of its own: there the call says whether its task is
+// done in the Wilderness, else its weapon lists are read.
 function location(cond, ctx, call, state) {
   const area = lower(cond.area);
   if (area !== 'wilderness') return 'unknown';
-  if (state?.wikiListed === true || call?.wilderness === true) return 'met';
+  if (state?.wikiListed === true) return 'met';
+  if (call?.activity?.kind === 'boss') return call.wilderness === true ? 'met' : 'unmet';
+  if (call?.wilderness === true) return 'met';
   // A setup whose own weapon lists hold a Wilderness weapon is written for the Wilderness.
   const rowsOf = ctx?.conditionIndex?.rowsOf;
   if (typeof rowsOf !== 'function') return 'unmet';

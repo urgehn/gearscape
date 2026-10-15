@@ -22,7 +22,7 @@ import { priceOrNull } from '../../../src/shared/prices.js';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
 import { buildSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
-import { createSetupContext } from '../../../src/shared/setup/context.js';
+import { callZone, createSetupContext } from '../../../src/shared/setup/context.js';
 import { buildWeaponOrder, resolveStaffOrder } from '../../../src/shared/setup/fill.js';
 import { buildClassIndex } from '../../../src/shared/setup/inventory.js';
 import { normaliseGearBucketRows, parsePage } from '../../../src/shared/setup/page.js';
@@ -473,10 +473,24 @@ export function contextFor(account, more = {}) {
 // → SetupCall for one variant of an activity. Without options the account is on no task. No
 // boss has a kill count here. task: the account's task as the Slayer view hands it over
 // ({ name, tier, master, location, unknownName }), monster: the monster page picked there; both
-// null where the setup is asked for without a task. wilderness: the task must be done in the
-// Wilderness, which the app says of a task that Krystilia assigned.
-export function callFor(anActivity, variant, { onTask = false, category = null, taskName = null, task = null, monster = null, wilderness = false } = {}) {
-  return { activity: anActivity, variant, taskCtx: { onTask, taskName, category }, kcOf: () => null, wilderness, task, monster };
+// null where the setup is asked for without a task. wildernessTask: the task must be done in the
+// Wilderness, which the app says of a task that Krystilia assigned. zone and wilderness are what
+// callZone() makes of the activity and that, as in the app; a test may give either itself.
+export function callFor(anActivity, variant, {
+  onTask = false, category = null, taskName = null, task = null, monster = null, wildernessTask = false, zone = undefined, wilderness = undefined,
+} = {}) {
+  const own = callZone(anActivity, wildernessTask);
+  return {
+    activity: anActivity,
+    variant,
+    taskCtx: { onTask, taskName, category },
+    kcOf: () => null,
+    zone: zone === undefined ? own.zone : zone,
+    wilderness: wilderness === undefined ? own.wilderness : wilderness,
+    wildernessTask,
+    task,
+    monster,
+  };
 }
 
 // The variant of an activity that carries a label; of several with one label, the first.
@@ -642,7 +656,7 @@ export function taskCall(anActivity, variant, { onTask = true, monster = null, l
     category: onTask === true ? anActivity.slayer?.category ?? null : null,
     task,
     monster,
-    wilderness: onTask === true && typeof master === 'string' && master.toLowerCase() === 'krystilia',
+    wildernessTask: onTask === true && typeof master === 'string' && master.toLowerCase() === 'krystilia',
   });
 }
 
@@ -657,7 +671,9 @@ export function readinessCall(boss, account, bosses = catalogue().bosses) {
       const other = bosses.find((candidate) => candidate.key === key);
       return other ? killCount(other, account) : null;
     },
-    wilderness: false,
+    // As the app's call of a boss, for an account on no task of Krystilia's.
+    ...callZone(boss.activity, false),
+    wildernessTask: false,
   };
 }
 

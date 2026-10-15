@@ -12,8 +12,10 @@
 // exist in the saved data, and it prints the requirements the wiki page "Boss" gives each
 // row. A row with a requirement the app cannot check (a line the parser kept as text, or an
 // item that is no single item) needs a decision: a hardOverride in the table, with its source.
-// It ends with "71 rows, N problems, M rows need a decision" and exits with 1 unless both are 0.
-// Nothing is fetched.
+// The column `wilderness` is held to three signals of the wiki (the Wilderness spec's 3.2): the
+// section "Wilderness bosses" of the page Boss, the category Wilderness of the row's pages, and
+// Krystilia's monster rows. It ends with "71 rows, N problems, M rows need a decision" and exits
+// with 1 unless both are 0. Nothing is fetched.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -225,12 +227,98 @@ function ownPageProblems(rows, data, complete) {
 
 const described = (reqs) => reqs.map(describeReq).join('; ');
 
-// data: the wiki data, with index (the wiki item index), pluginSource (ChatCommandsPlugin.java)
-// and rlTaskNames (RuneLite's Slayer task names); the last two may be null and are then not
-// checked against. complete: the data is whole (see validateBossKeys).
+// --- wilderness -------------------------------------------------------------------------------
+
+// The section of the page Boss whose rows are the bosses of the Wilderness, as parseBossPage()
+// writes its heading path ("List of bosses > World bosses > Wilderness bosses").
+const WILDERNESS_SECTION = 'Wilderness bosses';
+// A page in the category Wilderness, as its wikitext puts it there: the namespace in any case,
+// with or without a sort key. "[[Category:Wilderness bosses]]" is another category.
+const WILDERNESS_CATEGORY = /\[\[\s*category\s*:\s*wilderness\s*(?:\|[^\]]*)?\]\]/i;
+// The Slayer master whose tasks are done in the Wilderness, as normaliseMonsterRows() names her.
+const KRYSTILIA = 'krystilia';
+
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const isPlace = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const rowsCount = (n) => `${n} ${n === 1 ? 'row' : 'rows'}`;
+
+// The three checks of the Wilderness spec's 3.2, each a line of the problem list:
+//   1. a row has a `wilderness` value if and only if one of its bossPageNames stands in a row of
+//      the page Boss whose section ends in "Wilderness bosses";
+//   2. a row with a value has a page (its strategyPage or one of its morePages) in the category
+//      Wilderness;
+//   3. a row has the zone "in" if and only if Krystilia assigns one of its monster rows.
+// data: bossRows (parseBossPage()), gearPageTexts (Map<title, wikitext> of the gear pages, or
+// null) and monsterRows ([MonsterRow]). A check that lacks its data for a row is not run for
+// it, and is counted: check 2 where a page of the row has no text and none that has one is in
+// the category, check 3 where the data holds no row of a monster page the row names and none of
+// Krystilia's among those it does hold.
+// → { problems, notChecked: { category: number, krystilia: number } }
+function wildernessChecks(rows, data) {
+  const problems = [];
+  const notChecked = { category: 0, krystilia: 0 };
+  const listed = new Set(listOf(data.bossRows)
+    .filter((pageRow) => typeof pageRow?.section === 'string' && pageRow.section.endsWith(WILDERNESS_SECTION))
+    .flatMap((pageRow) => listOf(pageRow.names)));
+  const texts = data.gearPageTexts instanceof Map ? data.gearPageTexts : null;
+  const monsters = listOf(data.monsterRows);
+
+  for (const row of rows.filter((entry) => typeof entry.key === 'string')) {
+    const say = (problem) => problems.push(`row "${row.key}": wilderness: ${problem}`);
+    const zoned = isPlace(row.wilderness);
+    const zone = zoned ? row.wilderness.zone : null;
+
+    // 1. The page Boss.
+    const onPage = listOf(row.bossPageNames).some((name) => listed.has(name));
+    if (onPage && !zoned) say(`the page Boss lists it under "${WILDERNESS_SECTION}", and it has no zone`);
+    if (zoned && !onPage) say(`it has a zone, and the page Boss does not list it under "${WILDERNESS_SECTION}"`);
+
+    // 2. The category of its pages.
+    if (zoned) {
+      const pages = [row.strategyPage, ...listOf(row.morePages)].filter((title) => typeof title === 'string');
+      const read = pages.map((title) => texts?.get(title)).filter((text) => typeof text === 'string');
+      if (read.some((text) => WILDERNESS_CATEGORY.test(text))) {
+        // In the category.
+      } else if (read.length < pages.length) {
+        notChecked.category += 1;
+      } else {
+        say('no page of the row is in the category Wilderness');
+      }
+    }
+
+    // 3. Krystilia's monster rows.
+    const named = listOf(row.monsters).filter(isPlace);
+    const ofRow = monsters.filter((monster) => named.some(({ page, subs }) => monster?.page === page && (!Array.isArray(subs) || subs.includes(monster.sub))));
+    const krystilia = ofRow.some((monster) => listOf(monster.assignedBy).includes(KRYSTILIA));
+    const lacking = named.some(({ page }) => !monsters.some((monster) => monster?.page === page));
+    if (!krystilia && lacking) {
+      notChecked.krystilia += 1;
+    } else if (zone === 'in' && !krystilia) {
+      say('zone "in", and Krystilia assigns none of its monster rows');
+    } else if (zone !== 'in' && krystilia) {
+      say('Krystilia assigns one of its monster rows, and its zone is not "in"');
+    }
+  }
+  return { problems, notChecked };
+}
+
+// → '' when every check had its data, else what the closing line adds about the rest.
+function notCheckedText({ category, krystilia }) {
+  const parts = [
+    ...(category > 0 ? [`the category Wilderness for ${rowsCount(category)}`] : []),
+    ...(krystilia > 0 ? [`Krystilia's monster rows for ${rowsCount(krystilia)}`] : []),
+  ];
+  return parts.length === 0 ? '' : `; not checked for want of data: ${parts.join(', ')}`;
+}
+
+// data: the wiki data, with index (the wiki item index), pluginSource (ChatCommandsPlugin.java),
+// rlTaskNames (RuneLite's Slayer task names) and gearPageTexts (the wikitext of the gear pages,
+// Map<title, text>); the last three may be null and are then not checked against.
+// complete: the data is whole (see validateBossKeys).
 // → { lines, problems, decisions, unverified, summary }: one line per row with what the page
 // Boss asks for, every problem of the table, the number of rows that need a decision, the keys
-// of the rows whose rlKey the plugin's source does not give, and the closing line.
+// of the rows whose rlKey the plugin's source does not give, and the closing line, which also
+// says which of the Wilderness checks lacked their data for how many rows.
 export function checkTable(table, data, { complete = true } = {}) {
   const problems = validateBossKeys(table, { ...referenceLists(data), complete });
   const rows = Array.isArray(table?.rows) ? table.rows.filter((row) => row !== null && typeof row === 'object') : [];
@@ -242,6 +330,8 @@ export function checkTable(table, data, { complete = true } = {}) {
     problems.push(...unknown.map((name) => `"${name}" is no task name of RuneLite's Slayer plugin`));
   }
   problems.push(...overrideProblems(rows, data.index), ...ownPageProblems(rows, data, complete));
+  const wilderness = wildernessChecks(rows, data);
+  problems.push(...wilderness.problems);
 
   let decisions = 0;
   const lines = sound.map((row) => {
@@ -258,7 +348,7 @@ export function checkTable(table, data, { complete = true } = {}) {
     problems,
     decisions,
     unverified: rows.filter((row) => row.rlKeyVerified === false).map((row) => row.key),
-    summary: `${rows.length} rows, ${problems.length} problems, ${decisions} rows need a decision`,
+    summary: `${rows.length} rows, ${problems.length} problems, ${decisions} rows need a decision${notCheckedText(wilderness.notChecked)}`,
   };
 }
 
@@ -268,6 +358,7 @@ function wikiData(saved) {
   return {
     hiscores: JSON.parse(readFileSync(HISCORES_FILE, 'utf8')),
     gearPages: normaliseGearBucketRows(saved.bucketRows).order,
+    gearPageTexts: new Map([...saved.pages].map(([title, page]) => [title, page.content])),
     monsterRows: normaliseMonsterRows(saved.monsterRows).rows,
     bossRows: parseBossPage(saved.bossWikitext),
     ladderRows: parseLadder(saved.ladderWikitext),

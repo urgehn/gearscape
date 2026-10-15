@@ -303,6 +303,7 @@ describe('boss-keys', () => {
       skilling: false,
       hardOverride: null,
       portrait: null,
+      wilderness: null,
       source: `${WIKI}Vorkath`,
     });
     expect(Object.keys(rowOf('Vorkath'))).toEqual(Object.keys(rowOf('Zulrah')));
@@ -365,6 +366,39 @@ describe('boss-keys', () => {
     expect(firstWeapons('Wintertodt/Strategies')).toEqual(['Infernal axe']);
     expect(firstWeapons('Zalcano/Strategies')).toEqual(['Crystal pickaxe']);
     expect(firstWeapons('Tempoross/Strategies')).toEqual(['Crystal harpoon', 'Steam battlestaff', 'Infernal harpoon', 'Dragon harpoon', 'Crystal harpoon']);
+  });
+
+  it('boss keys: ten rows are fought in the Wilderness, one is reached through it, sixty are neither', () => {
+    // The Wilderness spec's 3.1, with the levels the page Wilderness gives (its L2 to L4 and L6):
+    // the six of the three pairs in their lairs, the four others where they stand, and the lever
+    // to the lair of the King Black Dragon, which lies outside the Wilderness.
+    const at = (zone, minLevel, maxLevel) => ({ zone, minLevel, maxLevel, source: `${WIKI}Wilderness#Bosses` });
+    const zoned = Object.fromEntries(bossKeys.rows.filter((row) => row.wilderness !== null).map((row) => [row.key, row.wilderness]));
+    expect(zoned).toEqual({
+      artio: at('in', 21, 29),
+      callisto: at('in', 35, 40),
+      calvarion: at('in', 21, 29),
+      // "and deeper": the page gives no upper level.
+      'chaos-elemental': at('in', 50, null),
+      'chaos-fanatic': at('in', 42, 42),
+      'crazy-archaeologist': at('in', 23, 23),
+      'king-black-dragon': at('approach', 42, 42),
+      scorpia: at('in', 53, 55),
+      spindel: at('in', 21, 29),
+      venenatis: at('in', 35, 40),
+      vetion: at('in', 35, 40),
+    });
+    // Every other row says so: the column is on all 71.
+    for (const row of bossKeys.rows) expect(Object.hasOwn(row, 'wilderness'), row.key).toBe(true);
+    expect(bossKeys.rows.filter((row) => row.wilderness === null)).toHaveLength(60);
+    // The cave of the Corporeal Beast lies outside the Wilderness, though its entrance is in it.
+    expect(rowOf('Corporeal Beast').wilderness).toBeNull();
+    // Of the page Boss's section "Wilderness bosses", only Revenant maledictus has no row.
+    const section = bossRows().filter((row) => row.section.endsWith('Wilderness bosses')).flatMap((row) => row.names);
+    const named = bossKeys.rows.filter((row) => row.bossPageNames.some((name) => section.includes(name))).map((row) => row.key);
+    expect(named.sort()).toEqual(Object.keys(zoned).sort());
+    expect(section.filter((name) => !bossKeys.rows.some((row) => row.bossPageNames.includes(name)))).toEqual(['Revenant maledictus']);
+    expect(bossKeys.generatedAt).toBe('2026-10-15');
   });
 
   it('every row has a source on oldschool.runescape.wiki', () => {
@@ -692,10 +726,12 @@ const itemIndex = {
   idsOfName: (name) => (['Light source', 'Slash weapon'].includes(name) ? [] : name === 'Spade' ? [952] : [20000 + name.length]),
   idsOfPage: () => [],
 };
-// The wiki data as the script hands it to its functions, here from the fixtures.
+// The wiki data as the script hands it to its functions, here from the fixtures. The fixtures
+// hold the text of no gear page.
 const wikiData = (more = {}) => ({
   hiscores: HISCORES,
   gearPages: lists().gearPages,
+  gearPageTexts: null,
   monsterRows: monsterRows(),
   bossRows: bossRows(),
   ladderRows: ladderRows(),
@@ -706,6 +742,32 @@ const wikiData = (more = {}) => ({
   rlTaskNames: null,
   ...more,
 });
+// What the Wilderness checks of checkTable cannot see in the fixtures: the category of the
+// eleven rows with a zone (no page text), and Krystilia's word on the 43 rows whose monster
+// pages the slice does not hold (of the other 28, 20 have their pages there and 8 name none).
+const FIXTURE_GAPS = "; not checked for want of data: the category Wilderness for 11 rows, Krystilia's monster rows for 43 rows";
+
+// The ten rows the Wilderness spec's 3.1 puts in the Wilderness.
+const IN_WILDERNESS = ['artio', 'callisto', 'calvarion', 'chaos-elemental', 'chaos-fanatic', 'crazy-archaeologist', 'scorpia', 'spindel', 'venenatis', 'vetion'];
+// The data of the three Wilderness checks (W§3.2), written for the test: the strategy page of
+// each of the eleven rows with a zone in the category Wilderness and that of the Corporeal Beast
+// in none, and one monster row for each of the twelve, which Krystilia assigns for the ten in
+// the Wilderness. The page Boss is the fixture's, whose section "Wilderness bosses" lists the eleven.
+const wildernessData = (more = {}) => {
+  const keys = [...IN_WILDERNESS, 'king-black-dragon', 'corporeal-beast'];
+  const row = (key) => bossKeys.rows.find((candidate) => candidate.key === key);
+  const text = (key) => (key === 'corporeal-beast' ? '==Strategy==\n[[Category:Strategies]]' : '==Strategy==\n[[Category:Strategies]]\n[[Category:Wilderness]]');
+  const monster = (key) => {
+    const { page } = row(key).monsters[0];
+    const assignedBy = IN_WILDERNESS.includes(key) ? ['duradel', 'krystilia'] : key === 'king-black-dragon' ? ['duradel'] : [];
+    return { page, sub: page, name: page, ids: [], combatLevel: null, slayerLevel: null, slayerXp: null, categories: [], assignedBy, attributes: null, isDefault: true };
+  };
+  return wikiData({
+    gearPageTexts: new Map(keys.map((key) => [row(key).strategyPage, text(key)])),
+    monsterRows: [...monsterRows(), ...keys.map(monster)],
+    ...more,
+  });
+};
 
 describe('build-boss-keys', () => {
   it('reads the table the app bundles', () => {
@@ -839,7 +901,7 @@ describe('build-boss-keys', () => {
 
     expect(checked.problems).toEqual([]);
     expect(checked.decisions).toBe(0);
-    expect(checked.summary).toBe('71 rows, 0 problems, 0 rows need a decision');
+    expect(checked.summary).toBe(`71 rows, 0 problems, 0 rows need a decision${FIXTURE_GAPS}`);
     expect(checked.lines).toHaveLength(71);
     expect(checked.lines).toEqual(expect.arrayContaining([
       'vorkath: Dragon Slayer II',
@@ -863,7 +925,7 @@ describe('build-boss-keys', () => {
     expect([bare.decisions, bare.problems]).toEqual([1, []]);
     // Brutus and the Giant Mole; the page says nothing of the Tombs of Amascut, so nothing there is flagged.
     const none = { ...bossKeys, rows: bossKeys.rows.map((row) => ({ ...row, hardOverride: null })) };
-    expect(checkTable(none, wikiData(), { complete: false }).summary).toBe('71 rows, 0 problems, 2 rows need a decision');
+    expect(checkTable(none, wikiData(), { complete: false }).summary).toBe(`71 rows, 0 problems, 2 rows need a decision${FIXTURE_GAPS}`);
   });
 
   it('checkTable adds what only the script can check', () => {
@@ -897,6 +959,74 @@ describe('build-boss-keys', () => {
       summary: '0 rows, 1 problems, 0 rows need a decision',
     });
     expect(() => checkTable({ generatedAt: '2026-10-13', rows: [null, { key: 'x' }] }, wikiData(), { complete: false })).not.toThrow();
+  });
+
+  // The three checks of the Wilderness spec's 3.2, as the lines of a problem.
+  const LISTED_NO_ZONE = (key) => `row "${key}": wilderness: the page Boss lists it under "Wilderness bosses", and it has no zone`;
+  const ZONE_NOT_LISTED = (key) => `row "${key}": wilderness: it has a zone, and the page Boss does not list it under "Wilderness bosses"`;
+  const NO_CATEGORY = (key) => `row "${key}": wilderness: no page of the row is in the category Wilderness`;
+  const IN_WITHOUT_KRYSTILIA = (key) => `row "${key}": wilderness: zone "in", and Krystilia assigns none of its monster rows`;
+  const KRYSTILIA_NOT_IN = (key) => `row "${key}": wilderness: Krystilia assigns one of its monster rows, and its zone is not "in"`;
+  const zoneOf = (key) => bossKeys.rows.find((row) => row.key === key).wilderness;
+  const problemsWith = (hiscores, change, more = {}) => checkTable(withRow(hiscores, change), wildernessData(more), { complete: false }).problems;
+
+  it('checkTable: the King Black Dragon typed as in is check 3', () => {
+    // The shipped table passes all three on the data of the test.
+    const checked = checkTable(bossKeys, wildernessData(), { complete: false });
+    expect(checked.problems).toEqual([]);
+    // Krystilia's word is still not known for the 31 other rows whose monster pages the slice lacks.
+    expect(checked.summary).toBe("71 rows, 0 problems, 0 rows need a decision; not checked for want of data: Krystilia's monster rows for 31 rows");
+
+    // The section lists it and its page is in the category; Krystilia assigns none of its rows.
+    expect(problemsWith('King Black Dragon', { wilderness: { ...zoneOf('king-black-dragon'), zone: 'in' } })).toEqual([IN_WITHOUT_KRYSTILIA('king-black-dragon')]);
+    // Without a zone it still stands in the section.
+    expect(problemsWith('King Black Dragon', { wilderness: null })).toEqual([LISTED_NO_ZONE('king-black-dragon')]);
+  });
+
+  it('checkTable: the Corporeal Beast typed as in is checks 1 and 2', () => {
+    const wilderness = { zone: 'in', minLevel: 19, maxLevel: 20, source: `${WIKI}Wilderness#Bosses` };
+    // Krystilia assigns none of its rows either, so a zone "in" is also check 3; "approach" is checks 1 and 2 alone.
+    expect(problemsWith('Corporeal Beast', { wilderness })).toEqual([
+      ZONE_NOT_LISTED('corporeal-beast'), NO_CATEGORY('corporeal-beast'), IN_WITHOUT_KRYSTILIA('corporeal-beast'),
+    ]);
+    expect(problemsWith('Corporeal Beast', { wilderness: { ...wilderness, zone: 'approach' } })).toEqual([ZONE_NOT_LISTED('corporeal-beast'), NO_CATEGORY('corporeal-beast')]);
+  });
+
+  it('checkTable: each Wilderness check reads its own signal', () => {
+    // Vet'ion without its zone: the section lists it, and Krystilia assigns its rows.
+    expect(problemsWith("Vet'ion", { wilderness: null })).toEqual([LISTED_NO_ZONE('vetion'), KRYSTILIA_NOT_IN('vetion')]);
+    expect(problemsWith("Vet'ion", { wilderness: { ...zoneOf('vetion'), zone: 'approach' } })).toEqual([KRYSTILIA_NOT_IN('vetion')]);
+    // Its page taken out of the category; a sort key in the link is the same category.
+    const texts = (text) => new Map([...wildernessData().gearPageTexts, ["Vet'ion/Strategies", text]]);
+    expect(problemsWith("Vet'ion", {}, { gearPageTexts: texts('[[Category:Strategies]]') })).toEqual([NO_CATEGORY('vetion')]);
+    expect(problemsWith("Vet'ion", {}, { gearPageTexts: texts('[[Category:Wilderness bosses]]') })).toEqual([NO_CATEGORY('vetion')]);
+    expect(problemsWith("Vet'ion", {}, { gearPageTexts: texts("[[ category : Wilderness | Vet'ion ]]") })).toEqual([]);
+    // A further page of the row in the category is enough: "a page of the row".
+    expect(problemsWith("Vet'ion", { morePages: ['Callisto/Strategies'] }, { gearPageTexts: texts('[[Category:Strategies]]') })).toEqual([]);
+    // Krystilia's rows on a boss of no zone.
+    const assigned = [...wildernessData().monsterRows.filter((row) => row.page !== 'Corporeal Beast'),
+      { page: 'Corporeal Beast', sub: 'Corporeal Beast', name: 'Corporeal Beast', categories: [], assignedBy: ['krystilia'] }];
+    expect(problemsWith('Corporeal Beast', {}, { monsterRows: assigned })).toEqual([KRYSTILIA_NOT_IN('corporeal-beast')]);
+  });
+
+  it('checkTable: a Wilderness check that lacks its data is skipped and says so', () => {
+    // No page texts and the fixture's monster rows.
+    const bare = checkTable(bossKeys, wikiData(), { complete: false });
+    expect(bare.problems).toEqual([]);
+    expect(bare.summary).toBe(`71 rows, 0 problems, 0 rows need a decision${FIXTURE_GAPS}`);
+    // What lacks its data finds nothing wrong: a zone on the Kraken, whose monster rows the slice holds, is still check 1.
+    const kraken = checkTable(withRow('Kraken', { wilderness: zoneOf('vetion') }), wikiData(), { complete: false });
+    expect(kraken.problems).toEqual([ZONE_NOT_LISTED('kraken'), IN_WITHOUT_KRYSTILIA('kraken')]);
+    expect(kraken.summary).toBe("71 rows, 2 problems, 0 rows need a decision; not checked for want of data: the category Wilderness for 12 rows, Krystilia's monster rows for 43 rows");
+    // Without monster rows, check 3 is run only for the eight rows that name no monster page.
+    expect(checkTable(bossKeys, wildernessData({ monsterRows: [] }), { complete: false }).summary).toBe(
+      "71 rows, 0 problems, 0 rows need a decision; not checked for want of data: Krystilia's monster rows for 63 rows",
+    );
+    // A page of the row without its text: the row is not checked against the category.
+    const halfTexts = new Map([...wildernessData().gearPageTexts].filter(([title]) => title !== "Vet'ion/Strategies"));
+    const half = checkTable(bossKeys, wildernessData({ gearPageTexts: halfTexts }), { complete: false });
+    expect(half.problems).toEqual([]);
+    expect(half.summary).toBe("71 rows, 0 problems, 0 rows need a decision; not checked for want of data: the category Wilderness for 1 row, Krystilia's monster rows for 31 rows");
   });
 });
 
@@ -936,6 +1066,7 @@ const smallRow = (hiscores, change = {}) => ({
   skilling: false,
   hardOverride: null,
   portrait: null,
+  wilderness: null,
   source: `${WIKI}${hiscores.replaceAll(' ', '_')}`,
   ...change,
 });
@@ -1042,6 +1173,35 @@ describe('validateBossKeys', () => {
     }
     // A field the table does not have is a slip of the hand.
     expect(kraken({ slayerTaskname: 'The Cave Kraken Boss' })).toEqual(['row "kraken": "slayerTaskname" is no field of a row']);
+  });
+
+  it('boss keys: a value of wilderness of the wrong shape is a problem', () => {
+    const PLACE = { zone: 'in', minLevel: 35, maxLevel: 40, source: `${WIKI}Wilderness#Bosses` };
+    const SHAPE = 'row "kraken": wilderness must be null or { zone, minLevel, maxLevel, source }: the zone "in" or "approach", '
+      + 'minLevel a whole number of at least 1, maxLevel null or a whole number not below minLevel, source a page of oldschool.runescape.wiki';
+
+    for (const wilderness of [null, PLACE, { ...PLACE, zone: 'approach' }, { ...PLACE, minLevel: 42, maxLevel: 42 }, { ...PLACE, minLevel: 50, maxLevel: null }]) {
+      expect(kraken({ wilderness }), JSON.stringify(wilderness)).toEqual([]);
+    }
+    const wrong = [
+      { ...PLACE, zone: 'deep' },
+      { ...PLACE, zone: undefined },
+      { ...PLACE, maxLevel: 34 },
+      // lairFee left the column with ruling 8.
+      { ...PLACE, lairFee: true },
+      { zone: 'in', minLevel: 35, maxLevel: 40 },
+      { ...PLACE, source: 'https://example.com/w/Wilderness' },
+      { ...PLACE, source: [PLACE.source] },
+      { ...PLACE, minLevel: 0 },
+      { ...PLACE, minLevel: 21.5 },
+      { ...PLACE, maxLevel: undefined },
+      'in', true, 0, [], undefined,
+    ];
+    for (const wilderness of wrong) expect(kraken({ wilderness }), JSON.stringify(wilderness) ?? 'undefined').toEqual([SHAPE]);
+    // A row without the field is told so, as of every field a row has.
+    const { wilderness: _left, ...bare } = smallRow('Kraken');
+    const table = { ...small(), rows: small().rows.map((row) => (row.key === 'kraken' ? bare : row)) };
+    expect(validateBossKeys(table, { ...LISTS, complete: true })).toEqual([SHAPE]);
   });
 
   it('wants a lower-case rlKey without a colon, on one row only', () => {

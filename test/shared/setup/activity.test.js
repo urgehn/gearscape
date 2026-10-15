@@ -701,7 +701,7 @@ describe('activity', () => {
 
   it('carries the mark of a skilling activity, and none without one', () => {
     const pages = [parsedPage('Vorkath/Strategies')];
-    const keys = ['id', 'kind', 'title', 'skilling', 'wikiPages', 'categories', 'slayer', 'monsters', 'variants', 'extras', 'unresolved'];
+    const keys = ['id', 'kind', 'title', 'skilling', 'wilderness', 'wikiPages', 'categories', 'slayer', 'monsters', 'variants', 'extras', 'unresolved'];
 
     const plain = buildActivity(specOf(pages), activityEnv());
     expect(Object.keys(plain)).toEqual(keys);
@@ -715,6 +715,22 @@ describe('activity', () => {
     expect(marked.skilling).toBe(true);
     // The mark changes nothing else of the activity.
     expect({ ...marked, skilling: false }).toEqual(plain);
+  });
+
+  it("activity: a boss's activity carries its place in the Wilderness, every other activity null", () => {
+    const pages = [parsedPage('Vorkath/Strategies')];
+    const ZONE = { zone: 'in', minLevel: 35, maxLevel: 40, source: 'https://oldschool.runescape.wiki/w/Wilderness#Bosses' };
+
+    const zoned = buildActivity(specOf(pages, { wilderness: ZONE }), activityEnv());
+    expect(zoned.wilderness).toEqual(ZONE);
+    expect(zoned.wilderness).not.toBe(ZONE);
+    expect(buildActivity(specOf(pages), activityEnv()).wilderness).toBeNull();
+    expect(activity('Vorkath/Strategies').wilderness).toBeNull();
+    // Only a boss is fought in a zone of its own; a Slayer task gets its zone from the master.
+    for (const kind of ['slayerTask', 'monster']) expect(buildActivity(specOf(pages, { kind, wilderness: ZONE }), activityEnv()).wilderness, kind).toBeNull();
+    for (const given of ['in', true, [ZONE]]) expect(buildActivity(specOf(pages, { wilderness: given }), activityEnv()).wilderness, String(given)).toBeNull();
+    // The place changes nothing else of the activity.
+    expect({ ...zoned, wilderness: null }).toEqual(buildActivity(specOf(pages), activityEnv()));
   });
 
   it('builds a page that was read from the bucket alone', () => {
@@ -800,6 +816,7 @@ describe('activity', () => {
       kind: 'boss',
       title: 'None',
       skilling: false,
+      wilderness: null,
       wikiPages: [],
       categories: [],
       slayer: null,
@@ -809,7 +826,7 @@ describe('activity', () => {
       unresolved: [],
     });
     const bare = buildActivity({ id: 'boss:bare', kind: 'boss', title: 'Bare' }, activityEnv());
-    expect(bare).toMatchObject({ skilling: false, wikiPages: [], categories: [], slayer: null, monsters: [], variants: [], extras: [], unresolved: [] });
+    expect(bare).toMatchObject({ skilling: false, wilderness: null, wikiPages: [], categories: [], slayer: null, monsters: [], variants: [], extras: [], unresolved: [] });
   });
 });
 

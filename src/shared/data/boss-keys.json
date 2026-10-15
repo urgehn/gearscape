@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-13",
+  "generatedAt": "2026-10-15",
   "rows": [
     {
       "key": "abyssal-sire",
@@ -19,6 +19,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Abyssal_Sire"
     },
     {
@@ -39,6 +40,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Alchemical_Hydra"
     },
     {
@@ -59,6 +61,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Amoxliatl"
     },
     {
@@ -79,6 +82,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Araxxor"
     },
     {
@@ -99,6 +103,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": { "zone": "in", "minLevel": 21, "maxLevel": 29, "source": "https://oldschool.runescape.wiki/w/Wilderness#Bosses" },
       "source": "https://oldschool.runescape.wiki/w/Artio"
     },
     {
@@ -133,6 +138,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Barrows"
     },
     {
@@ -153,6 +159,7 @@
       "skilling": false,
       "hardOverride": [{ "t": "quest", "quest": "The Ides of Milk", "state": "completed" }],
       "portrait": null,
+      "wilderness": null,
       "source": [
         "https://oldschool.runescape.wiki/w/Brutus",
         "https://oldschool.runescape.wiki/w/Boss",
@@ -177,6 +184,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Bryophyta"
     },
     {
@@ -197,6 +205,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": "Callisto.png",
+      "wilderness": { "zone": "in", "minLevel": 35, "maxLevel": 40, "source": "https://oldschool.runescape.wiki/w/Wilderness#Bosses" },
       "source": "https://oldschool.runescape.wiki/w/Callisto"
     },
     {
@@ -217,6 +226,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": { "zone": "in", "minLevel": 21, "maxLevel": 29, "source": "https://oldschool.runescape.wiki/w/Wilderness#Bosses" },
       "source": "https://oldschool.runescape.wiki/w/Calvar'ion"
     },
     {
@@ -237,6 +247,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Cerberus"
     },
     {
@@ -257,6 +268,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric"
     },
     {
@@ -277,6 +289,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Challenge_Mode"
     },
     {
@@ -297,6 +310,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": { "zone": "in", "minLevel": 50, "maxLevel": null, "source": "https://oldschool.runescape.wiki/w/Wilderness#Bosses" },
       "source": "https://oldschool.runescape.wiki/w/Chaos_Elemental"
     },
     {
@@ -317,6 +331,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": { "zone": "in", "minLevel": 42, "maxLevel": 42, "source": "https://oldschool.runescape.wiki/w/Wilderness#Bosses" },
       "source": "https://oldschool.runescape.wiki/w/Chaos_Fanatic"
     },
     {
@@ -337,6 +352,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Commander_Zilyana"
     },
     {
@@ -357,6 +373,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Corporeal_Beast"
     },
     {
@@ -377,6 +394,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": { "zone": "in", "minLevel": 23, "maxLevel": 23, "source": "https://oldschool.runescape.wiki/w/Wilderness#Bosses" },
       "source": "https://oldschool.runescape.wiki/w/Crazy_archaeologist"
     },
     {
@@ -397,6 +415,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Prime"
     },
     {
@@ -420,6 +439,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Rex"
     },
     {
@@ -440,6 +460,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Supreme"
     },
     {
@@ -460,6 +481,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Deranged_archaeologist"
     },
     {
@@ -483,6 +505,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Doom_of_Mokhaiotl"
     },
     {
@@ -503,6 +526,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Duke_Sucellus"
     },
     {
@@ -523,6 +547,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/General_Graardor"
     },
     {
@@ -546,6 +571,7 @@
       "skilling": false,
       "hardOverride": [{ "t": "item", "anyOf": [952], "names": ["Spade"] }],
       "portrait": null,
+      "wilderness": null,
       "source": ["https://oldschool.runescape.wiki/w/Giant_Mole", "https://oldschool.runescape.wiki/w/Boss"]
     },
     {
@@ -566,6 +592,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Grotesque_Guardians"
     },
     {
@@ -586,6 +613,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Hespori"
     },
     {
@@ -606,6 +634,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Kalphite_Queen"
     },
     {
@@ -626,6 +655,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": { "zone": "approach", "minLevel": 42, "maxLevel": 42, "source": "https://oldschool.runescape.wiki/w/Wilderness#Bosses" },
       "source": "https://oldschool.runescape.wiki/w/King_Black_Dragon"
     },
     {
@@ -646,6 +676,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": "Kraken.png",
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Kraken"
     },
     {
@@ -666,6 +697,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Kree'arra"
     },
     {
@@ -686,6 +718,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/K'ril_Tsutsaroth"
     },
     {
@@ -710,6 +743,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Moons_of_Peril"
     },
     {
@@ -730,6 +764,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Mad_Angel"
     },
     {
@@ -750,6 +785,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Maggot_King"
     },
     {
@@ -770,6 +806,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/The_Mimic"
     },
     {
@@ -790,6 +827,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Nex"
     },
     {
@@ -810,6 +848,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/The_Nightmare"
     },
     {
@@ -830,6 +869,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": "The Nightmare.png",
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Phosani's_Nightmare"
     },
     {
@@ -850,6 +890,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Obor"
     },
     {
@@ -870,6 +911,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Phantom_Muspah"
     },
     {
@@ -890,6 +932,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Sarachnis"
     },
     {
@@ -910,6 +953,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": { "zone": "in", "minLevel": 53, "maxLevel": 55, "source": "https://oldschool.runescape.wiki/w/Wilderness#Bosses" },
       "source": "https://oldschool.runescape.wiki/w/Scorpia"
     },
     {
@@ -930,6 +974,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Scurrius"
     },
     {
@@ -950,6 +995,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Shellbane_gryphon"
     },
     {
@@ -970,6 +1016,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Skotizo"
     },
     {
@@ -990,6 +1037,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Sol_Heredit"
     },
     {
@@ -1010,6 +1058,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": { "zone": "in", "minLevel": 21, "maxLevel": 29, "source": "https://oldschool.runescape.wiki/w/Wilderness#Bosses" },
       "source": ["https://oldschool.runescape.wiki/w/Spindel", "https://oldschool.runescape.wiki/w/Spindel/Strategies"]
     },
     {
@@ -1030,6 +1079,7 @@
       "skilling": true,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Tempoross"
     },
     {
@@ -1050,6 +1100,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/The_Gauntlet"
     },
     {
@@ -1070,6 +1121,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/The_Gauntlet"
     },
     {
@@ -1092,6 +1144,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/The_Hueycoatl"
     },
     {
@@ -1112,6 +1165,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/The_Leviathan"
     },
     {
@@ -1132,6 +1186,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Royal_Titans"
     },
     {
@@ -1152,6 +1207,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/The_Whisperer"
     },
     {
@@ -1172,6 +1228,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood"
     },
     {
@@ -1192,6 +1249,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood/Hard_Mode"
     },
     {
@@ -1212,6 +1270,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Thermonuclear_smoke_devil"
     },
     {
@@ -1232,6 +1291,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Tombs_of_Amascut"
     },
     {
@@ -1256,6 +1316,7 @@
       "skilling": false,
       "hardOverride": [{ "t": "quest", "quest": "Beneath Cursed Sands", "state": "completed" }],
       "portrait": null,
+      "wilderness": null,
       "source": ["https://oldschool.runescape.wiki/w/Tombs_of_Amascut", "https://oldschool.runescape.wiki/w/Guide:Bossing_Ladder"]
     },
     {
@@ -1276,6 +1337,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/TzKal-Zuk"
     },
     {
@@ -1296,6 +1358,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/TzTok-Jad"
     },
     {
@@ -1316,6 +1379,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Vardorvis"
     },
     {
@@ -1336,6 +1400,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": "Venenatis.png",
+      "wilderness": { "zone": "in", "minLevel": 35, "maxLevel": 40, "source": "https://oldschool.runescape.wiki/w/Wilderness#Bosses" },
       "source": "https://oldschool.runescape.wiki/w/Venenatis"
     },
     {
@@ -1356,6 +1421,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": "Vet'ion.png",
+      "wilderness": { "zone": "in", "minLevel": 35, "maxLevel": 40, "source": "https://oldschool.runescape.wiki/w/Wilderness#Bosses" },
       "source": "https://oldschool.runescape.wiki/w/Vet'ion"
     },
     {
@@ -1380,6 +1446,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Vorkath"
     },
     {
@@ -1400,6 +1467,7 @@
       "skilling": true,
       "hardOverride": null,
       "portrait": "Wintertodt icon (mobile).png",
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Wintertodt"
     },
     {
@@ -1420,6 +1488,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Yama"
     },
     {
@@ -1440,6 +1509,7 @@
       "skilling": true,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Zalcano"
     },
     {
@@ -1460,6 +1530,7 @@
       "skilling": false,
       "hardOverride": null,
       "portrait": null,
+      "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Zulrah"
     }
   ]

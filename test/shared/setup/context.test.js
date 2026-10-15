@@ -6,10 +6,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { resolveName } from '../../../src/shared/items/wikiIndex.js';
-import { createSetupContext, namedId, refView, reqContext } from '../../../src/shared/setup/context.js';
+import { buildActivity } from '../../../src/shared/setup/activity.js';
+import { callZone, createSetupContext, namedId, refView, reqContext } from '../../../src/shared/setup/context.js';
 import {
   accountWith,
   activity,
+  activityEnv,
   bank,
   callFor,
   classIndex,
@@ -21,7 +23,9 @@ import {
   monsterRows,
   prices,
   requiredIndex,
+  slayerEntry,
   staffOrder,
+  syntheticPage,
   tables,
   weaponOrder,
 } from './data.js';
@@ -163,6 +167,40 @@ describe('context', () => {
     expect(refView(index(), read('Gnome hat'))).toEqual({ wikiName: 'Gnome hat', kind: 'text', id: null, image: null });
     expect(namedId(read('Gnome hat'))).toBeNull();
     expect(namedId(null)).toBeNull();
+  });
+
+  it("callZone: Vet'ion in and wilderness; the King Black Dragon approach and not wilderness; Zulrah null; a Slayer activity of a Krystilia task task and wilderness; a boss with a zone keeps its zone on a Krystilia task", () => {
+    // A boss's activity as the catalogue builds it: its row's zone travels with it. The fixtures
+    // hold no page of the two, so one table written for the test stands in for theirs.
+    const bossOf = (key) => buildActivity({
+      id: `boss:${key}`,
+      kind: 'boss',
+      title: key,
+      pages: [{ page: syntheticPage({ weapon: ['Abyssal whip'] }), role: 'strategy' }],
+      monsters: [],
+      slayer: null,
+      wilderness: tables().bossKeys.rows.find((row) => row.key === key).wilderness,
+    }, activityEnv());
+    const vetion = bossOf('vetion');
+    const kbd = bossOf('king-black-dragon');
+    const zulrah = activity('Zulrah/Strategies');
+    const demons = slayerEntry('Greater Demons').activity;
+
+    expect(callZone(vetion, false)).toEqual({ zone: 'in', wilderness: true });
+    // The lair lies outside the Wilderness: the rule of a Wilderness setup, no Wilderness weapon.
+    expect(callZone(kbd, false)).toEqual({ zone: 'approach', wilderness: false });
+    expect(callZone(zulrah, false)).toEqual({ zone: null, wilderness: false });
+    expect(callZone(demons, true)).toEqual({ zone: 'task', wilderness: true });
+    expect(callZone(demons, false)).toEqual({ zone: null, wilderness: false });
+    // A boss the task counts for: its own zone where it has one, else the task's.
+    expect(callZone(vetion, true)).toEqual({ zone: 'in', wilderness: true });
+    expect(callZone(kbd, true)).toEqual({ zone: 'approach', wilderness: false });
+    expect(callZone(zulrah, true)).toEqual({ zone: 'task', wilderness: true });
+    // Only the word true is a task of Krystilia's; a zone that is none of the two is none.
+    for (const given of ['yes', 1, null, undefined]) expect(callZone(demons, given), String(given)).toEqual({ zone: null, wilderness: false });
+    expect(callZone({ ...zulrah, wilderness: { zone: 'deep' } }, false)).toEqual({ zone: null, wilderness: false });
+    expect(callZone(null, false)).toEqual({ zone: null, wilderness: false });
+    expect(callZone(undefined, true)).toEqual({ zone: 'task', wilderness: true });
   });
 
   it('imports nothing from buildSetup.js or select.js', () => {

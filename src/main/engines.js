@@ -30,7 +30,7 @@ import { resolveItemSets } from '../shared/items/ownership.js';
 import { buildWikiItemIndex, resolveGroups, resolveName } from '../shared/items/wikiIndex.js';
 import { buildSetup, checkSetup, defaultVariantId, listsTaskOnly, otherInventories, summariseVariants } from '../shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../shared/setup/conditions.js';
-import { createSetupContext, reqContext } from '../shared/setup/context.js';
+import { callZone, createSetupContext, reqContext } from '../shared/setup/context.js';
 import { buildWeaponOrder, resolveStaffOrder } from '../shared/setup/fill.js';
 import { buildClassIndex, checkInventory } from '../shared/setup/inventory.js';
 import { parsePage } from '../shared/setup/page.js';
@@ -103,6 +103,13 @@ const nextTurn = () => new Promise((resolve) => {
 // The key of a boss in the boss table, from the id of its activity; null for any other id.
 const bossKeyOf = (activityId) =>
   (typeof activityId === 'string' && activityId.startsWith(BOSS_PREFIX) ? activityId.slice(BOSS_PREFIX.length) : null);
+
+// What the row of a boss in the list says of its place in the Wilderness: the zone and the
+// levels of its entry, without the source; null for a boss that has none.
+const zoneOfEntry = (entry) => {
+  const place = entry?.wilderness;
+  return isObject(place) ? { zone: place.zone, minLevel: place.minLevel, maxLevel: place.maxLevel } : null;
+};
 
 // For JSON.stringify: writes the keys of every object in one order, so that two values with
 // the same content give the same text whatever order their keys were set in.
@@ -610,10 +617,21 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // SetupCall is made. taskCtx: whether the account's own task is a task for the activity. Where
   // it is (the activity is the task's own, one of its choices, or a boss the task counts for
   // besides), the setup is told of the task: who gave it and where, and that it must be done
-  // in the Wilderness when Krystilia gave it.
+  // in the Wilderness when Krystilia gave it (wildernessTask). Where the activity is done, in
+  // the Wilderness or on the way through it, is its own zone, else that of such a task (callZone).
   function callOf(built, activity, taskCtx) {
     const forTask = taskCtx.onTask === true;
-    return { activity, variant: null, taskCtx, kcOf: built.kcOf, wilderness: forTask && built.task.wilderness, task: forTask ? built.task.call : null, monster: null };
+    const wildernessTask = forTask && built.task.wilderness;
+    return {
+      activity,
+      variant: null,
+      taskCtx,
+      kcOf: built.kcOf,
+      ...callZone(activity, wildernessTask),
+      wildernessTask,
+      task: forTask ? built.task.call : null,
+      monster: null,
+    };
   }
 
   // → BossStage: the call of one boss for the account and the summaries of its variants, made
@@ -661,6 +679,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
             strategyPage: entry.strategyPage,
             activityId: bossActivityId(entry.key),
             hasSetup: entry.activity !== null,
+            wilderness: zoneOfEntry(entry),
             onTask: stage.call.taskCtx.onTask,
           });
         } catch (error) {
@@ -700,7 +719,9 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   //   { accountId, mode, bank: { known, at, source }, missing: [datasetName], dataAt: { [datasetName]: ms|null },
   //     rows: [BossRow], errors }
   // BossRow: the ReadinessResult of the boss with key, name, image (the wiki file of its picture,
-  // the catalogue's `image`, null for none), wikiPage, strategyPage, activityId, hasSetup and onTask
+  // the catalogue's `image`, null for none), wikiPage, strategyPage, activityId, hasSetup,
+  // wilderness ({ zone: 'in'|'approach', minLevel, maxLevel }|null: where the boss is fought,
+  // as its entry has it; a mark, no figure, and nothing the row's state hangs on) and onTask
   // (whether the account's Slayer task is a task for the boss: true, false or 'unknown').
   // missing and dataAt speak of the list datasets. errors counts the rows of the boss table
   // that are not in `rows` because building them threw. The list judges every boss by the

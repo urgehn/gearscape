@@ -1458,6 +1458,49 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     }
   });
 
+  it('buildSetup: WILDERNESS_TASK and the Wilderness table\'s flags follow the task, not the boss\'s zone', () => {
+    // A boss in the Wilderness whose page holds the general Wilderness table, written for the
+    // test so that the flags of that table can be read at a boss.
+    const boss = buildActivity({
+      id: 'boss:synthetic',
+      kind: 'boss',
+      title: 'Synthetic',
+      pages: [{ page: slayerParsedPage('Slayer training'), role: 'generic' }],
+      monsters: [],
+      slayer: null,
+      wilderness: { zone: 'in', minLevel: 35, maxLevel: 40, source: 'https://oldschool.runescape.wiki/w/Wilderness#Bosses' },
+    }, activityEnv());
+    const callWith = (master) => callFor(boss, null, {
+      onTask: true,
+      taskName: 'Synthetic',
+      task: { name: 'Synthetic', tier: 'T1', master, location: null, unknownName: null },
+      wildernessTask: master === 'Krystilia',
+    });
+    const ctx = contextFor(ofBank('mid'));
+    const flagsOf = (call) => summariseVariants(ctx, call).find((summary) => summary.label === WILDERNESS);
+    const notesOf = (call) => buildSetup(ctx, { ...call, variant: variantNamed(boss, WILDERNESS) }, 'bank').notes;
+
+    // Duradel's task for a boss in the Wilderness: the fight is there, the task does not ask it.
+    const duradel = callWith('Duradel');
+    expect(duradel).toMatchObject({ zone: 'in', wilderness: true, wildernessTask: false });
+    expect(flagsOf(duradel)).toMatchObject({ forced: false, avoid: true, preferred: false });
+    expect(codes(notesOf(duradel))).not.toContain('WILDERNESS_TASK');
+    // No task at all.
+    const none = callFor(boss, null);
+    expect(none).toMatchObject({ zone: 'in', wilderness: true, wildernessTask: false });
+    expect(flagsOf(none)).toMatchObject({ forced: false, avoid: true, preferred: false });
+    expect(codes(notesOf(none))).not.toContain('WILDERNESS_TASK');
+    // Krystilia's task: the task asks it, and says so.
+    const krystilia = callWith('Krystilia');
+    expect(krystilia).toMatchObject({ zone: 'in', wilderness: true, wildernessTask: true });
+    expect(flagsOf(krystilia)).toMatchObject({ forced: true, avoid: false, preferred: true });
+    expect(notesOf(krystilia)).toContainEqual(reason('WILDERNESS_TASK', { master: 'Krystilia' }));
+    // The task is read where it is given, whatever the zone says: a task of hers on a boss far from the Wilderness.
+    const far = { ...krystilia, zone: 'task' };
+    expect(flagsOf(far)).toMatchObject({ forced: true, avoid: false });
+    expect(codes(notesOf({ ...duradel, zone: null, wilderness: false }))).not.toContain('WILDERNESS_TASK');
+  });
+
   it('orderVariants: Krystilia\'s task opens on "Ranged (Wilderness Slayer)" and the setup says why', () => {
     const dragons = task('Lava Dragons');
     // Any other master: the table the bank fits best, and the Wilderness table is not it.

@@ -264,9 +264,17 @@ Only what is new or changed. Types are plain JSON unless a line says `Map`.
 //     'row "<key>": wilderness: Krystilia assigns one of its monster rows, and its zone is not "in"'          (check 3)
 //   "the page Boss lists it": one of its bossPageNames stands in a row whose section ends in "Wilderness bosses".
 //   "a page of the row": its strategyPage and morePages. Krystilia: 'krystilia' in a monster row's assignedBy.
+//   As built: check 2 is not run for a row with a page whose text gearPageTexts lacks (and no page that has one in
+//   the category), check 3 not for a row that names a monster page the monster rows do not hold (and none of
+//   Krystilia's among those they do); summary then ends in
+//   '; not checked for want of data: the category Wilderness for <n> rows, Krystilia\'s monster rows for <n> rows'
+//   (each part only when its count is above 0; "1 row"). On the saved data nothing lacks and the line is as before.
+//   The Corporeal Beast typed as "in" is checks 1, 2 and 3 (Krystilia assigns none of its rows); typed as
+//   "approach", checks 1 and 2 alone (W§8 C3 named only the first two).
 // BossEntry gains wilderness: a copy of the row's value, or null.
 // Activity gains wilderness: the boss's value for a boss's activity; null for every other activity.
-// BossRow (engines.bosses) gains wilderness: { zone, minLevel, maxLevel } | null.
+//   (buildActivity's spec gains wilderness; a copy is kept only for kind 'boss'.)
+// BossRow (engines.bosses) gains wilderness: { zone, minLevel, maxLevel } | null (before onTask, which stays last).
 
 // src/shared/setup/context.js
 // callZone(activity, wildernessTask) → { zone: 'in'|'approach'|'task'|null, wilderness: boolean }
@@ -745,7 +753,7 @@ In the test lists **early**, **mid**, **late** and **edge** are the four banks o
 
 **Tests to write first**
 - `boss keys: ten rows are fought in the Wilderness, one is reached through it, sixty are neither` (C1, the shipped table) and `… a value of the wrong shape is a problem` (a zone 'deep', a maxLevel below the minLevel, a key lairFee, no source).
-- `checkTable: the King Black Dragon typed as in is check 3` (C2) and `… the Corporeal Beast typed as in is checks 1 and 2` (C3), each on a small data object built for the test (a boss row with its section, page texts, monster rows).
+- `checkTable: the King Black Dragon typed as in is check 3` (C2) and `… the Corporeal Beast typed as in is checks 1 and 2` (C3; as built it is check 3 as well, see 5.1), each on a small data object built for the test (a boss row with its section, page texts, monster rows).
 - `catalogue: Vet'ion's entry and activity carry its zone, Zulrah's carry null`.
 - `callZone: Vet'ion in and wilderness; the King Black Dragon approach and not wilderness; Zulrah null; a Slayer activity of a Krystilia task task and wilderness; a boss with a zone keeps its zone on a Krystilia task` (C4).
 - `conditions: at a boss the location condition is met exactly in the Wilderness, whatever its weapon lists hold` — a synthetic boss variant that lists an Ursine chainmace: a held Viggora's chainmace is no fill outside the Wilderness and may be one in it; a Slayer activity keeps the heuristic.

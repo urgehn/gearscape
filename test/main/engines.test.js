@@ -944,7 +944,7 @@ describe('engines', () => {
     expect(view.rows).toEqual(sortReadiness(view.rows));
 
     for (const row of view.rows) {
-      expect(Object.keys(row), row.key).toEqual([...READINESS_FIELDS, 'key', 'name', 'image', 'wikiPage', 'strategyPage', 'activityId', 'hasSetup', 'onTask']);
+      expect(Object.keys(row), row.key).toEqual([...READINESS_FIELDS, 'key', 'name', 'image', 'wikiPage', 'strategyPage', 'activityId', 'hasSetup', 'wilderness', 'onTask']);
       expect(row, row.key).toMatchObject({ bossKey: row.key, activityId: `boss:${row.key}` });
       // The form in which the IPC channels take the id of an activity.
       expect(row.activityId, row.key).toMatch(/^boss:[a-z0-9-]{1,80}$/);
@@ -958,6 +958,22 @@ describe('engines', () => {
     expect(rowOf(view, 'vorkath').gear).toMatchObject({ variantId: VORKATH_RANGED, variant: 'Ranged' });
     // The wiki has no gear table for Bryophyta.
     expect(rowOf(view, 'bryophyta')).toMatchObject({ name: 'Bryophyta', hasSetup: false, gear: null, supplies: [] });
+  });
+
+  it("engines: the rows of Vet'ion and the King Black Dragon carry their zones and levels, Zulrah's null", async () => {
+    const { engines, id } = world({ account: holding('mid') });
+
+    const view = await engines.bosses(id);
+
+    expect(rowOf(view, 'vetion').wilderness).toEqual({ zone: 'in', minLevel: 35, maxLevel: 40 });
+    expect(rowOf(view, 'king-black-dragon').wilderness).toEqual({ zone: 'approach', minLevel: 42, maxLevel: 42 });
+    expect(rowOf(view, 'chaos-elemental').wilderness).toEqual({ zone: 'in', minLevel: 50, maxLevel: null });
+    expect(rowOf(view, 'zulrah').wilderness).toBeNull();
+    // Ten rows in, one through, as the table has them; the row carries no source and no figure.
+    const zoned = view.rows.filter((row) => row.wilderness !== null);
+    expect(zoned.map((row) => row.wilderness.zone).sort()).toEqual([...Array(1).fill('approach'), ...Array(10).fill('in')]);
+    expect(sorted(zoned.map((row) => row.key))).toEqual(sorted(fx.tables().bossKeys.rows.filter((row) => row.wilderness !== null).map((row) => row.key)));
+    for (const row of zoned) expect(Object.keys(row.wilderness), row.key).toEqual(['zone', 'minLevel', 'maxLevel']);
   });
 
   it('bosses(), setup() and selfCheck() know no account the store does not hold', async () => {
@@ -2574,12 +2590,12 @@ describe('engines: the Slayer task', () => {
     expect(forced.chosen).toEqual({ variantId: GENERIC_WILDERNESS, by: 'default' });
     expect(wildernessOf(forced)).toMatchObject({ label: 'Ranged (Wilderness Slayer)', forced: true, avoid: false, isDefault: true });
     expect(forced.result.notes).toContainEqual(reason('WILDERNESS_TASK', { master: 'Krystilia' }));
-    expect(vi.mocked(buildSetup).mock.calls[0][1]).toMatchObject({ wilderness: true, task: { name: 'Banshees', tier: 'T3', master: 'Krystilia' } });
+    expect(vi.mocked(buildSetup).mock.calls[0][1]).toMatchObject({ zone: 'task', wilderness: true, wildernessTask: true, task: { name: 'Banshees', tier: 'T3', master: 'Krystilia' } });
 
     expect(usual.chosen).toEqual({ variantId: GENERIC_MELEE, by: 'default' });
     expect(wildernessOf(usual)).toMatchObject({ forced: false, avoid: true, isDefault: false });
     expect(codesOf(usual.result.notes)).not.toContain('WILDERNESS_TASK');
-    expect(vi.mocked(buildSetup).mock.calls[1][1]).toMatchObject({ wilderness: false, task: { name: 'Banshees', tier: 'T3', master: null } });
+    expect(vi.mocked(buildSetup).mock.calls[1][1]).toMatchObject({ zone: null, wilderness: false, wildernessTask: false, task: { name: 'Banshees', tier: 'T3', master: null } });
     // Any other master is none of hers, in whatever case her name is written.
     const other = world({ account: onTask('Banshees', null, { master: 'Duradel' }) });
     expect((await other.engines.setup(other.id, ask('slayer:banshees'))).chosen.variantId).toBe(GENERIC_MELEE);
@@ -2788,7 +2804,10 @@ describe('engines: the Slayer task', () => {
     expect(call).toMatchObject({
       taskCtx: { onTask: true, taskName: 'Greater Demons', category: 'Greater Demons' },
       task: { name: 'Greater Demons', tier: 'T2', master: 'Krystilia', location: null, unknownName: null },
+      // K'ril has no zone of its own: the task's is the call's.
+      zone: 'task',
       wilderness: true,
+      wildernessTask: true,
       monster: null,
     });
     const [, shown] = vi.mocked(buildSetup).mock.calls[0];
@@ -2806,7 +2825,7 @@ describe('engines: the Slayer task', () => {
 
     // A boss the task does not count for is built without it, as for an account on no task.
     const [, zulrah] = vi.mocked(summariseVariants).mock.calls.find(([, each]) => each.activity.id === ZULRAH);
-    expect(zulrah).toMatchObject({ taskCtx: { onTask: false, taskName: 'Greater demons' }, task: null, wilderness: false });
+    expect(zulrah).toMatchObject({ taskCtx: { onTask: false, taskName: 'Greater demons' }, task: null, zone: null, wilderness: false, wildernessTask: false });
   });
 
   it("engines: selfCheck checks the setups of the current task, the bosses among its choices on task, and with scope 'task' nothing else", async () => {

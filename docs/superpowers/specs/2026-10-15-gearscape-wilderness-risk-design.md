@@ -636,7 +636,7 @@ New fixture pages, cut by `scripts/fixtures/cut-setup-fixtures.mjs`: `Vet'ion/St
 | --- | --- | --- |
 | C1 | The table against the saved pages | 10 rows `in`, 1 `approach`, 60 null; `checkTable` has no problem |
 | C2 | The King Black Dragon typed as `in` | `checkTable` reports check 3 |
-| C3 | The Corporeal Beast typed as `in` | `checkTable` reports checks 1 and 2 |
+| C3 | The Corporeal Beast typed as `in` | `checkTable` reports checks 1 and 2, and check 3 too, since Krystilia assigns none of its rows; typed as `approach`, checks 1 and 2 alone |
 | C4 | `call.wilderness` | true for Vet'ion, false for the King Black Dragon and for Zulrah |
 
 **Selection (mid bank unless said; 3 kept, limit 25,000)**

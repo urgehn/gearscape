@@ -21,6 +21,7 @@ import {
   mapping,
   monsterRows,
   parsedPage,
+  syntheticPage,
   tables,
   weaponListPage,
 } from '../setup/data.js';
@@ -58,10 +59,33 @@ describe('catalogue', () => {
     for (const boss of bosses) {
       expect(Object.keys(boss), boss.key).toEqual([
         'key', 'name', 'hiscores', 'rlKey', 'wikiPage', 'strategyPage', 'activity', 'monsters', 'categories', 'slayerTaskName',
-        'tier', 'hard', 'soft', 'caTasks', 'guide', 'image', 'places',
+        'tier', 'hard', 'soft', 'caTasks', 'guide', 'image', 'places', 'wilderness',
       ]);
     }
     expect(problems.every((line) => /^row "[a-z0-9-]+": /.test(line))).toBe(true);
+  });
+
+  it("catalogue: Vet'ion's entry and activity carry its zone, Zulrah's carry null", () => {
+    const ZONE = { zone: 'in', minLevel: 35, maxLevel: 40, source: 'https://oldschool.runescape.wiki/w/Wilderness#Bosses' };
+    // The fixtures hold no page of Vet'ion: one table written for the test stands in for it.
+    const page = syntheticPage({ weapon: ['Abyssal whip'] });
+    const vetion = one('vetion', {}, { pages: (title) => (title === "Vet'ion/Strategies" ? page : null) });
+
+    expect(vetion.wilderness).toEqual(ZONE);
+    expect(vetion.activity).toMatchObject({ id: 'boss:vetion', kind: 'boss', wilderness: ZONE });
+    // Copies: nothing of the table is handed on.
+    expect(vetion.wilderness).not.toBe(rowOf('vetion').wilderness);
+    expect(vetion.activity.wilderness).not.toBe(rowOf('vetion').wilderness);
+    // Without a page there is no activity, and the entry still says where the boss is fought.
+    expect(entry('vetion')).toMatchObject({ activity: null, wilderness: ZONE });
+    expect(entry('king-black-dragon').wilderness).toEqual({ ...ZONE, zone: 'approach', minLevel: 42, maxLevel: 42 });
+    expect(entry('zulrah').wilderness).toBeNull();
+    expect(entry('zulrah').activity.wilderness).toBeNull();
+    // A row whose value is not an object gives none.
+    expect(one('vetion', { wilderness: 'in' }, { pages: () => page })).toMatchObject({ wilderness: null, activity: { wilderness: null } });
+    expect(catalogue().bosses.filter((boss) => boss.wilderness !== null).map((boss) => boss.key)).toEqual([
+      'artio', 'callisto', 'calvarion', 'chaos-elemental', 'chaos-fanatic', 'crazy-archaeologist', 'king-black-dragon', 'scorpia', 'spindel', 'venenatis', 'vetion',
+    ]);
   });
 
   it('catalogue: a boss entry carries its places', () => {
@@ -434,7 +458,10 @@ describe('catalogue', () => {
       guide: null,
       image: null,
       places: null,
+      // The table's own column: no dataset is needed for it.
+      wilderness: null,
     });
+    expect(nothing.bosses.find((boss) => boss.key === 'vetion').wilderness).toMatchObject({ zone: 'in' });
     // Without the page "Boss" a boss has the picture the table gives it, and no other.
     expect(noPages.bosses.filter((boss) => boss.image !== null).map((boss) => [boss.key, boss.image])).toEqual(
       tables().bossKeys.rows.filter((row) => row.portrait !== null).map((row) => [row.key, row.portrait]),

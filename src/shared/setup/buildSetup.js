@@ -89,13 +89,15 @@ function harmlessClass(ctx, variant, activity) {
 //   names the Wilderness is preferred for the Wilderness alone: on a task that must be done
 //   there, or whose location names it. No other word of a place prefers it: the "Slayer" of
 //   the Slayer Tower is also a word of the wiki's "Wilderness slayer cave" table.
+//   All of it is about the task: a boss fought in the Wilderness on another master's task, or
+//   on none, asks nothing of the Wilderness table (call.wildernessTask, not call.wilderness).
 function taskFlags(ctx, variant, call) {
   const labels = [variant.tabLabel, variant.style];
   const forWilderness = hasWord(WILDERNESS_WORDS, labels);
   const general = variant.source === GENERIC_SOURCE && forWilderness;
   const place = call?.task?.location;
   const placeWords = isText(place) ? place.split(/[^\p{L}]+/u).filter((word) => word.length >= PLACE_WORD_LETTERS) : [];
-  const wilderness = call?.wilderness === true;
+  const wilderness = call?.wildernessTask === true;
   return {
     forced: wilderness && (general || (variant.kind === 'example' && forWilderness)),
     avoid: (general && !wilderness) || harmlessClass(ctx, variant, call?.activity) !== null,
@@ -299,7 +301,8 @@ function requiredNotes(required, selection) {
 //     account holds it under (SLAYER_UNKNOWN_TASK). Neither where it would be false or cannot
 //     be said: the wiki has a table of its own for the task one click away (the entry's
 //     `ownTable`), or the unknown task is shown without its name;
-//   that the task must be done in the Wilderness (WILDERNESS_TASK);
+//   that the task must be done in the Wilderness (WILDERNESS_TASK): a task of Krystilia's, by
+//     call.wildernessTask; a boss's zone says nothing of the task;
 //   that the monsters cannot be harmed with the combat class of the table, where it is a general
 //     table (CLASS_CANNOT_HARM);
 //   the one attribute every monster of the task is known to carry (TASK_ATTRIBUTE). It is said
@@ -313,7 +316,7 @@ function taskNotes(ctx, call) {
   } else if (variant.source === GENERIC_SOURCE && activity.slayer?.ownTable !== true && isText(activity.title)) {
     notes.push(reason('VARIANT_GENERIC', { task: activity.title }));
   }
-  if (call.wilderness === true && isText(call.task?.master)) notes.push(reason('WILDERNESS_TASK', { master: call.task.master }));
+  if (call.wildernessTask === true && isText(call.task?.master)) notes.push(reason('WILDERNESS_TASK', { master: call.task.master }));
   const harmless = harmlessClass(ctx, variant, activity);
   if (harmless !== null) {
     const { except } = harmOf(ctx, activity);

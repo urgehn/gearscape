@@ -5,12 +5,14 @@
 import { describe, expect, it } from 'vitest';
 import { buildWikiItemIndex, resolveName } from '../../../src/shared/items/wikiIndex.js';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
+import { buildSetup } from '../../../src/shared/setup/buildSetup.js';
 import {
   buildConditionIndex,
   conditionsFromText,
   evaluateCondition,
   setStatus,
 } from '../../../src/shared/setup/conditions.js';
+import { fillCandidates } from '../../../src/shared/setup/select.js';
 import {
   accountWith,
   activity,
@@ -28,7 +30,7 @@ import {
   monsterRows,
   ownershipOf,
   slayerParsedPage,
-  syntheticActivity,
+  syntheticPage,
   tables,
   variantNamed,
 } from './data.js';
@@ -661,6 +663,13 @@ describe('setStatus', () => {
 });
 
 describe('evaluateCondition', () => {
+  // One table written for the test, as the activity of a boss (in its zone, or null for none)
+  // and as that of a Slayer task.
+  const builtWith = (spec, slots) => buildActivity({
+    title: 'Synthetic', pages: [{ page: syntheticPage(slots), role: 'strategy' }], monsters: [], slayer: null, ...spec,
+  }, activityEnv());
+  const bossActivity = (slots, wilderness) => builtWith({ id: 'boss:synthetic', kind: 'boss', wilderness }, slots);
+  const slayerActivity = (slots) => builtWith({ id: 'slayer:synthetic', kind: 'slayerTask' }, slots);
   const vorkath = () => activity('Vorkath/Strategies');
   const ranged = () => vorkath().variants[0];
   const lateAccount = (more = {}) => accountWith({ bank: bank('late'), ...more });
@@ -846,14 +855,50 @@ describe('evaluateCondition', () => {
     expect(answer(wilderness, { ctx: contextFor(accountWith({})), call: callFor(vorkath(), ranged(), { onTask: 'unknown' }) })).toBe('unmet');
     expect(answer(wilderness, { call: callFor(vorkath(), null) })).toBe('unmet');
 
-    // A table that itself lists a Wilderness weapon is a Wilderness setup.
-    const revenants = syntheticActivity({ weapon: ["Craw's bow / Magic shortbow (i)"], head: ['Rune full helm'] });
+    // Off a boss, a table that itself lists a Wilderness weapon is a Wilderness setup.
+    const revenants = slayerActivity({ weapon: ["Craw's bow / Magic shortbow (i)"], head: ['Rune full helm'] });
     expect(answer(wilderness, { call: callFor(revenants, revenants.variants[0]) })).toBe('met');
-    const twoHanded = syntheticActivity({ twoHanded: ['Abyssal whip', "Viggora's chainmace"] });
+    const twoHanded = slayerActivity({ twoHanded: ['Abyssal whip', "Viggora's chainmace"] });
     expect(answer(wilderness, { call: callFor(twoHanded, twoHanded.variants[0]) })).toBe('met');
     // In another list it says nothing about where the setup is used.
-    const special = syntheticActivity({ weapon: ['Abyssal whip'], special: ["Craw's bow"] });
+    const special = slayerActivity({ weapon: ['Abyssal whip'], special: ["Craw's bow"] });
     expect(answer(wilderness, { call: callFor(special, special.variants[0]) })).toBe('unmet');
+  });
+
+  it('conditions: at a boss the location condition is met exactly in the Wilderness, whatever its weapon lists hold', () => {
+    const wilderness = { t: 'location', area: 'wilderness' };
+    const VIGGORAS_CHAINMACE = 22545;
+    // A boss variant that lists an Ursine chainmace, as the tables of nine bosses far from the
+    // Wilderness do (the Wilderness spec's 3.2, fourth signal), and the same boss in the zones.
+    const slots = { weapon: ['Ursine chainmace / Abyssal whip'], head: ['Rune full helm'] };
+    const far = bossActivity(slots, null);
+    const inside = bossActivity(slots, { zone: 'in', minLevel: 35, maxLevel: 40, source: `${WIKI}Wilderness#Bosses` });
+    const lair = bossActivity(slots, { zone: 'approach', minLevel: 42, maxLevel: 42, source: `${WIKI}Wilderness#Bosses` });
+    const answerAt = (anActivity, more = {}) => answer(wilderness, { call: callFor(anActivity, anActivity.variants[0], more) });
+
+    expect(answerAt(far)).toBe('unmet');
+    expect(answerAt(inside)).toBe('met');
+    expect(answerAt(lair)).toBe('unmet');
+    // A boss shown for Krystilia's task is in the Wilderness by the task; one with a zone of its
+    // own keeps it, whatever the task.
+    expect(answerAt(far, { wildernessTask: true })).toBe('met');
+    expect(answerAt(lair, { wildernessTask: true })).toBe('unmet');
+    // What the wiki lists for this very setup is the wiki's word, wherever the boss is.
+    expect(answer(wilderness, { call: callFor(far, far.variants[0]), state: { ...noState, wikiListed: true } })).toBe('met');
+    // A Slayer activity with the same lists keeps the reading of its weapon lists.
+    const task = slayerActivity(slots);
+    expect(answerAt(task)).toBe('met');
+
+    // So a held Viggora's chainmace is no fill outside the Wilderness, and may be one in it.
+    const ctx = contextFor(accountWith({ bank: [{ id: VIGGORAS_CHAINMACE, qty: 1 }] }));
+    const fills = (anActivity, more = {}) => [...fillCandidates(ctx, callFor(anActivity, anActivity.variants[0], more), 'weapon').values()];
+    expect(fills(far)).toEqual([]);
+    expect(fills(lair)).toEqual([]);
+    expect(fills(inside)).toEqual([VIGGORAS_CHAINMACE]);
+    expect(fills(task)).toEqual([VIGGORAS_CHAINMACE]);
+    const weaponOf = (anActivity) => buildSetup(ctx, callFor(anActivity, anActivity.variants[0]), 'bank').slots.weapon.pick;
+    expect(weaponOf(far)).toBeNull();
+    expect(weaponOf(inside)).toMatchObject({ ownedId: VIGGORAS_CHAINMACE });
   });
 
   it('quest, skill, diary and unlock are answered from the account', () => {

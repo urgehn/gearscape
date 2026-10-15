@@ -66,7 +66,9 @@ function slayerOf(given) {
 //         monsters: [{ name, version, page? }],
 //         categories?: [string]   the wiki Slayer categories the activity counts for
 //         slayer: { category, taskNames, tier?, ownTable? }|null,
-//         skilling?: true }   a skilling boss: its tables list tools and outfits, not combat gear
+//         skilling?: true,    a skilling boss: its tables list tools and outfits, not combat gear
+//         wilderness?: { zone, minLevel, maxLevel, source }|null }   a boss's place in or by the
+//                             Wilderness, as its row of boss-keys.json has it
 // A page of the role 'generic' is the wiki's general Slayer setup, used for a task that has no
 // table of its own; a 'taskPage' is the task's own page, and what it holds is the wiki's word
 // on that task like the tables of a strategy page.
@@ -96,6 +98,10 @@ function tellApart(variants) {
 //     id, kind, title,
 //     skilling: boolean,       true only for a spec that says so; nothing is estimated for such
 //                              an activity: selection fills no slot of it
+//     wilderness: { zone: 'in'|'approach', minLevel, maxLevel, source }|null
+//                              a copy of the spec's, for a boss's activity; null for every other
+//                              activity (a Slayer task is in the Wilderness by its master, which
+//                              the call says: callZone() of context.js)
 //     wikiPages: [{ title, role, revid, fetchedAt, stale }],
 //     categories: [string],    the spec's, copied; [] for a spec without them
 //     slayer: { category: string|null, taskNames: [string], tier: string|null, ownTable: boolean }|null,
@@ -312,6 +318,7 @@ export function buildActivity(spec, env) {
     kind: spec.kind,
     title: spec.title,
     skilling: spec.skilling === true,
+    wilderness: spec.kind === 'boss' && isObject(spec.wilderness) ? { ...spec.wilderness } : null,
     wikiPages: pages.map(({ page, role }) => ({
       title: page.title,
       role: role ?? 'strategy',

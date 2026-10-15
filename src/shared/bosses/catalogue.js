@@ -120,6 +120,10 @@ function ladderRowOf(name, ladder) {
   return ladder.find((row) => is(row?.label)) ?? ladder.find((row) => listOf(row?.names).some(is)) ?? null;
 }
 
+// Where the boss is fought when that has to do with the Wilderness (the Wilderness spec's 3.1):
+// a copy of the row's value, or null.
+const wildernessOf = (row) => (isObject(row.wilderness) ? { ...row.wilderness } : null);
+
 // The setups of a boss: the parsed pages of its strategy page and its further pages as one
 // Activity. null where the wiki has no such page, or no gear table and no loadout on them.
 // categories: the Slayer categories of the boss's own rows, which the activity counts for as
@@ -149,6 +153,7 @@ function activityOf(row, monsterRows, categories, pages, env, fault) {
     categories,
     // A boss is no category and has no tier: it has the name of the task that is for it alone.
     slayer: isText(row.slayerTaskName) ? { category: null, taskNames: [row.slayerTaskName], tier: null, ownTable: false } : null,
+    wilderness: wildernessOf(row),
   }, env);
 }
 
@@ -237,6 +242,10 @@ function guideOf(row, moneyMaking, fault) {
 //   places: [{ key, page, label, for }]|null   where it is fought (Getting there, D13): its lines
 //                                 of the Location or Minigame column of the page "Boss"; [] for a
 //                                 boss whose rows have neither (the raids); null without the page
+//   wilderness: { zone: 'in'|'approach', minLevel, maxLevel: int|null, source }|null
+//                                 a copy of the row's value (Wilderness spec 3.1): fought in the
+//                                 Wilderness, or outside it and reached only through it; the
+//                                 activity carries the same
 // }
 // A line of `problems` reads 'row "<key>": …' and is for a log, never for the user. The result
 // is plain data, and nothing that is passed in is changed.
@@ -284,6 +293,7 @@ export function buildCatalogue(input) {
       guide: isObject(moneyMaking) ? guideOf(row, moneyMaking, fault) : null,
       image: imageOf(row, Array.isArray(bossPage) ? bossPage : []),
       places: Array.isArray(bossPage) ? placesOf(row, bossPage) : null,
+      wilderness: wildernessOf(row),
     });
   }
 

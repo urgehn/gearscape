@@ -586,8 +586,15 @@ const FIRST_BOSS = 'Abyssal Sire';
 
 const BOSS_ROW_FIELDS = [
   'key', 'name', 'hiscores', 'rlKey', 'rlKeyVerified', 'wikiPage', 'strategyPage', 'morePages', 'monsters', 'bossPageNames',
-  'ladder', 'slayerTaskName', 'caMonsters', 'moneyMaking', 'skilling', 'hardOverride', 'portrait', 'source',
+  'ladder', 'slayerTaskName', 'caMonsters', 'moneyMaking', 'skilling', 'hardOverride', 'portrait', 'wilderness', 'source',
 ];
+// Where a boss is fought when that has to do with the Wilderness (the Wilderness spec's 3.1 and
+// 7.1): in it, or outside it and reached only through it (the King Black Dragon's lair, behind
+// the lever). The levels are those the page Wilderness gives; no upper level is "and deeper".
+const WILDERNESS_ZONES = ['in', 'approach'];
+const WILDERNESS_FIELDS = ['zone', 'minLevel', 'maxLevel', 'source'];
+const WILDERNESS_SHAPE = 'wilderness must be null or { zone, minLevel, maxLevel, source }: the zone "in" or "approach", '
+  + 'minLevel a whole number of at least 1, maxLevel null or a whole number not below minLevel, source a page of oldschool.runescape.wiki';
 // A portrait is the name of a file of the wiki as a link writes it, without its namespace, and of
 // a picture that stands still: a GIF of the wiki moves ("Howling Snow Storm.gif" of Wintertodt
 // loops), and nothing loops on a page of the app but the light of a loading block.
@@ -599,6 +606,17 @@ const QUEST_STATES = ['started', 'partial', 'completed'];
 
 const isNames = (value) => Array.isArray(value) && value.every(isText);
 const isWhole = (value, low, high = Infinity) => Number.isInteger(value) && value >= low && value <= high;
+
+// Whether a row's `wilderness` is null or a place of the shape above, with no other key.
+function isWildernessPlace(value) {
+  if (value === null) return true;
+  return isObject(value)
+    && Object.keys(value).every((key) => WILDERNESS_FIELDS.includes(key))
+    && WILDERNESS_ZONES.includes(value.zone)
+    && isWhole(value.minLevel, 1)
+    && (value.maxLevel === null || isWhole(value.maxLevel, value.minLevel))
+    && typeof value.source === 'string' && WIKI_PAGE.test(value.source);
+}
 
 // hiscoresNames: every activity name of the official hiscores, in their order.
 // → the boss activities among them, or null when the list does not hold the first boss.
@@ -824,6 +842,9 @@ export function validateBossKeys(table, {
     if (row.portrait !== null && !(isText(row.portrait) && row.portrait === row.portrait.trim() && STILL_PICTURE.test(row.portrait))) {
       say('portrait must be null or the file name of a still picture of the wiki (.png or .jpg), without "File:"');
     }
+    // Which row has a place is held to the page Boss, the category Wilderness and Krystilia's
+    // monster rows by checkTable() of scripts/data/build-boss-keys.mjs; here only its shape.
+    if (!isWildernessPlace(row.wilderness)) say(WILDERNESS_SHAPE);
     if (!isSource(row.source)) say(NO_SOURCE);
 
     for (const field of Object.keys(row)) {
