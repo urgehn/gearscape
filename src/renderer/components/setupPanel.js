@@ -300,9 +300,14 @@ function taskSwitchOf(state, note) {
 }
 
 // Whether the switch "Wilderness risk mode" is drawn: a setup of "From my bank" that has a risk
-// profile, that is one of a Wilderness activity (the main process says so with result.risk).
-// Recommended picks nothing, so there is nothing to pick for risk.
-const hasRiskSwitch = (result) => result.mode === 'bank' && isRecord(result.risk);
+// profile, that is one of a Wilderness activity (the main process says so with result.risk), and
+// where something was picked: the rule ran (why null), the switch is off ('off'), or prices are
+// missing ('noPrices'), each with its line beside it (RISK_SWITCH_NOTES). Recommended picks
+// nothing, and neither does an example loadout ('example') or a bank that is not known
+// ('bankUnknown'): there the switch would change nothing on screen, and flipping it would still
+// take the rule from the boss's tables (review of the Wilderness work, finding 2).
+const RISK_SWITCH_WHY = Object.freeze([null, 'off', 'noPrices']);
+const hasRiskSwitch = (result) => result.mode === 'bank' && isRecord(result.risk) && RISK_SWITCH_WHY.includes(result.risk.why);
 
 // The switch "Wilderness risk mode", pressed while the setup is picked for risk, with the lines
 // that say what it is set to mean beside it (RISK_SWITCH_NOTES). `notes`: those lines, drawn. Its
@@ -317,10 +322,10 @@ function riskSwitchOf(result, notes) {
 // activities whose switch is off (wildernessRiskOff), so the id of the activity is added where the
 // switch on screen is on and taken out where it is off; the others stay as they are. The view is
 // shown again even when saving failed, as the mode switch does, and the error is passed on. Nothing
-// for a setup without a Wilderness risk profile.
+// for a setup without a Wilderness risk profile, nor for one that draws no switch (hasRiskSwitch).
 export async function toggleRiskMode(ctx, setup) {
   const id = setup?.activity?.id;
-  if (!isText(id) || !isRecord(setup.result) || !isRecord(setup.result.risk)) return;
+  if (!isText(id) || !isRecord(setup.result) || !hasRiskSwitch(setup.result)) return;
   const on = setup.result.risk.on === true;
   try {
     const settings = await ctx.api.settings.get();

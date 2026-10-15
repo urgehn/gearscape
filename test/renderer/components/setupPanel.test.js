@@ -1627,6 +1627,20 @@ describe('setupPanel (Wilderness)', () => {
     }
   });
 
+  it('setupPanel: no switch where nothing is picked: an example loadout of a Wilderness boss, and no switch is flipped there (review, finding 2)', async () => {
+    // Calvar'ion's "Low-Risk" is an example loadout: nothing is picked, no line stands beside a switch.
+    const example = wildernessSetupViewFor('calvarion', { bank: 'late', variant: 'Low-Risk' });
+    expect(example.result.risk).toMatchObject({ why: 'example' });
+    for (const markup of [draw(example), drawDoll(example)]) expect(markup).not.toContain('setup-risk-switch');
+    // Its handler stores nothing, so the boss's tables keep the rule.
+    const api = { settings: { get: vi.fn(async () => ({ wildernessRiskOff: [] })), set: vi.fn(async () => ({})) } };
+    const ctx = fakeContext(vi, { api });
+    await toggleRiskMode(ctx, example);
+    expect(api.settings.set).not.toHaveBeenCalled();
+    // A table of the same boss draws it.
+    expect(drawDoll(wildernessSetupViewFor('calvarion', { bank: 'late', variant: 'Melee' }))).toContain('id="setup-risk-switch"');
+  });
+
   it('setupPanel: the switch off without prices has RISK_MODE_OFF and RISK_NO_PRICES beside it and no figure above the panel', () => {
     const off = wildernessSetupViewFor('vetion', { on: false, prices: false });
     const markup = drawDoll(off);
