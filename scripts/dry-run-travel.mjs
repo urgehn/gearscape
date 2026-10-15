@@ -291,7 +291,9 @@ export function travelCheckData(tables, values, { entries = [] } = {}) {
   };
 
   // The places of a Slayer task: the rows of its task page's location tables, else the LocLines of
-  // its monster pages; with a monster picked, the task's rows and that monster's LocLines.
+  // its monster pages; with a monster picked, the task's rows and that monster's LocLines, and for
+  // a task without rows whose picked monster lists no place, its fellows' LocLines, which the view
+  // shows with PLACE_FROM_OTHER_MONSTERS (review of 2026-10-15, finding 8).
   const byCategory = new Map(listOf(entries).filter((entry) => isText(entry?.category)).map((entry) => [entry.category.toLowerCase(), entry]));
   const taskRows = new Map();
   const rowsOf = (category) => {
@@ -305,7 +307,8 @@ export function travelCheckData(tables, values, { entries = [] } = {}) {
   };
   const taskPlaces = (category, monster = null) => {
     const own = rowsOf(category);
-    const pages = isText(monster) ? [monster] : own.length > 0 ? [] : listOf(byCategory.get(lower(category))?.monsterPages);
+    const fellows = own.length > 0 ? [] : listOf(byCategory.get(lower(category))?.monsterPages);
+    const pages = isText(monster) && (own.length > 0 || linesOf(monster).length > 0) ? [monster] : fellows;
     return new Set([...own, ...pages.flatMap(linesOf)].map(placeKey));
   };
   // The area a task from Konar is set to in the pass: the first place of the task's table, else of

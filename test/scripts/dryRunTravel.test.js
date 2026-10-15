@@ -35,7 +35,8 @@ import { SKILL_KEYS, xpForLevel } from '../../src/shared/skills.js';
 import { buildTravel, buildTravelShared } from '../../src/shared/travel/travel.js';
 import * as fx from '../shared/setup/data.js';
 import {
-  STAND_IN_MONSTER_TITLES, STAND_IN_PLACE_TITLES, standInMonsterPages, standInPlacePages, strategyPages, transportTable, travelIndex, travelItemRows, travelTaskPages,
+  STAND_IN_MONSTER_TITLES, STAND_IN_PLACE_TITLES, standInMonsterPages, standInPlacePages, strategyPages, transportTable, travelIndex, travelItemRows, travelMonsterPages,
+  travelTaskPages,
 } from '../shared/travel/data.js';
 
 const LINE = /^[A-Za-z][A-Za-z0-9 ._()-]*: -?\d+(\.\d+)?$/;
@@ -219,6 +220,29 @@ describe('dry run: the travel check', () => {
     // started): the account changed under it.
     const noQuest = fx.accountWith({ quests: { 'Desert Treasure I': 'NOT_STARTED' }, skills: skills(70), bank: [{ id: 385, qty: 1 }], inventory: [], equipment: [] });
     expect(faultsOf(barrows(), data, { account: noQuest })).toMatchObject({ notOpen: 1, metNotMet: 1 });
+  });
+
+  it('dry run: a picked monster without places of its own, of a task without a table, shows its fellows\' places, and they are places of the data', () => {
+    // Rockslugs has no task page; of its monster pages the fixtures hold Rockslug (five LocLines,
+    // saved by R3) and not Giant rockslug, the superior, so picked it has no place of its own and the
+    // view shows Rockslug's (review of 2026-10-15, finding 8). Those are the places of the task.
+    const rockslug = travelMonsterPages().find((page) => page.title === 'Rockslug');
+    const values = { ...VALUES, 'travel-pages': { ...VALUES['travel-pages'], pages: { ...VALUES['travel-pages'].pages, Rockslug: travelEntry(rockslug, ['Rockslug']) }, order: [...VALUES['travel-pages'].order, 'Rockslug'] } };
+    const withSlug = buildTravelShared({
+      bossPage: fx.bossRows(),
+      catalogue: fx.catalogue().bosses,
+      slayer: fx.slayerCatalogue(),
+      gearTables: values['gear-tables'],
+      slayerTasks: values['slayer-tasks'],
+      travelPages: values['travel-pages'],
+      tables: { transports: SHIPPED, travelPages: LIST },
+      index: travelIndex(),
+      quests: null,
+    });
+    const view = viewOf(withSlug, { kind: 'task', category: 'Rockslugs' }, SPELLER, { monster: 'Giant rockslug' });
+    expect(view.notes.map((note) => note.code)).toEqual(['PLACE_FROM_OTHER_MONSTERS']);
+    expect(placesOf(view).map((place) => place.label)).toEqual(expect.arrayContaining(['Lumbridge Swamp Caves', 'Tonali Cavern']));
+    expect(travelCheck(view, { ...travelCheckData(tablesWith(SHIPPED), values, { entries: ENTRIES }), account: SPELLER, area: null }).faults).toEqual(none());
   });
 
   it('dry run: the travel verdict fails on each of its conditions', () => {
