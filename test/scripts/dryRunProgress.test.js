@@ -449,6 +449,13 @@ describe('dry run: the golden table of progress', () => {
     kill.req = { ...kill.req, n: 2 };
     expect(goldenProblems(PROGRESS_GOLDEN[3], otherLeaf, { data })).toEqual([`golden: Western Provinces Hard: the leaves are ${[...PROGRESS_GOLDEN[3].tree.slice(0, -2), 'kc zulrah 2', PROGRESS_GOLDEN[3].tree.at(-1)].join('; ')}, the table ${PROGRESS_GOLDEN[3].tree.join('; ')}`]);
     expect(goldenProblems(PROGRESS_GOLDEN[0], null)).toEqual(['golden: Dragon Slayer II: no page']);
+
+    // The kill of Western Provinces Hard names Zulrah (the review of the built work, finding 3), and
+    // one that reads "1 kill" is a fault.
+    expect(full.golden[3].detail.goal.leaves.find((leaf) => leaf.req.t === 'kc').reason.params.text).toBe('1 Zulrah kill');
+    const unnamed = structuredClone(full.golden[3].detail);
+    unnamed.goal.leaves.find((leaf) => leaf.req.t === 'kc').reason.params.text = '1 kill';
+    expect(goldenProblems(PROGRESS_GOLDEN[3], unnamed, { data })).toEqual(['golden: Western Provinces Hard: the kill count of zulrah reads "1 kill", without the name Zulrah']);
   }, 60000);
 });
 

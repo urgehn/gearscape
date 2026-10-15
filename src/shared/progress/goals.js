@@ -126,20 +126,24 @@ function leafRows(tree, ctx, soft, notes = () => []) {
 
 const statusOf = (tree, ctx) => (isObject(tree) ? evaluateReq(tree, ctx).status : 'met');
 
+// The words of a leaf: those its sentence names it by (reqReason()'s text, which names the boss of
+// a kill count outside that boss's own row).
+export const leafWords = (leaf) => leaf?.reason?.params?.text ?? describeReq(leaf?.req);
+
 // The line of a goal (5.6): what of its hard requirement is missing, else what is not known, else
 // that every requirement is met; and GOAL_SOFT where advice is not met or not known.
 function lineOf(leaves) {
   const hard = leaves.filter((leaf) => !leaf.soft);
   const unmet = hard.filter((leaf) => leaf.status === 'unmet');
-  if (unmet.length > 0) return reason('GOAL_MISSING', shortList(unmet.map((leaf) => describeReq(leaf.req))));
+  if (unmet.length > 0) return reason('GOAL_MISSING', shortList(unmet.map(leafWords)));
   const unknown = hard.filter((leaf) => leaf.status === 'unknown');
-  if (unknown.length > 0) return reason('GOAL_UNKNOWN', shortList(unknown.map((leaf) => describeReq(leaf.req))));
+  if (unknown.length > 0) return reason('GOAL_UNKNOWN', shortList(unknown.map(leafWords)));
   return reason('GOAL_MET');
 }
 
 function softLine(leaves) {
   const open = leaves.filter((leaf) => leaf.soft && leaf.status !== 'met');
-  return open.length > 0 ? [reason('GOAL_SOFT', shortList(open.map((leaf) => describeReq(leaf.req))))] : [];
+  return open.length > 0 ? [reason('GOAL_SOFT', shortList(open.map(leafWords)))] : [];
 }
 
 const doneOf = (answer) => (answer === 'met' ? true : answer === 'unmet' ? false : null);
@@ -346,7 +350,8 @@ function bossGoals(rows, entries, ctx) {
     const gp = row.guide?.gpPerHour;
     if (kills && !isNumber(gp)) return [];
     const type = kills ? 'bossFarm' : 'bossLearn';
-    const bossCtx = { ...ctx, onTaskFor: () => row.onTask ?? 'unknown' };
+    // A kill count of the boss itself is said without its name on its own row (finding 3).
+    const bossCtx = { ...ctx, onTaskFor: () => row.onTask ?? 'unknown', self: entry.key };
     return [goalRow({
       id: `${kills ? 'farm' : 'learn'}:${entry.key}`,
       type,
@@ -412,7 +417,7 @@ function skillGoals(goals, account, ctx) {
     const req = { t: 'skill', skill: key, level };
     const xp = own(skills, key)?.xp;
     const xpGap = isNumber(xp) ? Math.max(0, xpForLevel(level) - xp) : null;
-    const confirmTexts = [...new Set(confirm.map((leaf) => describeReq(leaf.req)))];
+    const confirmTexts = [...new Set(confirm.map(leafWords))];
     return goalRow({
       id: `skill:${key}`,
       type: 'skill',
@@ -538,7 +543,10 @@ function withLeads(goals, catalogue) {
 // → [GoalRow]: every goal, the done ones too (a done goal is no step, and its page still opens), in
 // the order quests, diary tiers, the Combat Achievement goal, milestones, bosses, skills, the task.
 export function buildGoals({ account = null, catalogue = null, rows = [], entries = [], task = null, reqCtx = null, transports = null } = {}) {
-  const ctx = { ...(reqCtx ?? {}), account };
+  // The names a kill count names its boss by (the review of the built work, finding 3): the boss
+  // entries', else the rows'; a context that brings its own keeps it.
+  const names = new Map([...listOf(rows), ...listOf(entries)].filter((each) => isObject(each) && isText(each.name)).map((each) => [each.key ?? each.bossKey, each.name]));
+  const ctx = { bossName: (key) => names.get(key) ?? null, ...(reqCtx ?? {}), account };
   const progress = catalogue ?? {};
   const authored = [
     ...questGoals(progress, account, ctx),

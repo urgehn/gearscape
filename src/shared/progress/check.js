@@ -8,7 +8,7 @@ import { describeReq } from '../requirements/evaluate.js';
 import { checkReason } from '../setup/reasons.js';
 import { SKILLS, xpForLevel } from '../skills.js';
 import { caPoints } from './combat.js';
-import { LIST_SHOWN } from './goals.js';
+import { LIST_SHOWN, leafWords } from './goals.js';
 import { GROUPS, TOP, TOP_PER_TYPE, TOP_SEATS, stepOrder } from './rank.js';
 
 const SKILL_KEYS_BY_NAME = new Map(SKILLS.map(({ key, name }) => [name, key]));
@@ -75,10 +75,10 @@ function goalProblems(goal, group) {
   const code = goal.line?.code;
   if (unmet.length > 0) {
     if (code !== 'GOAL_MISSING') say(`its line is ${code} with an unmet leaf`);
-    else if (!sameList(goal.line.params, unmet.map((leaf) => describeReq(leaf.req)))) say('GOAL_MISSING does not name its unmet leaves');
+    else if (!sameList(goal.line.params, unmet.map(leafWords))) say('GOAL_MISSING does not name its unmet leaves');
   } else if (unknown.length > 0) {
     if (code !== 'GOAL_UNKNOWN') say(`its line is ${code} with unknown leaves only`);
-    else if (!sameList(goal.line.params, unknown.map((leaf) => describeReq(leaf.req)))) say('GOAL_UNKNOWN does not name its unknown leaves');
+    else if (!sameList(goal.line.params, unknown.map(leafWords))) say('GOAL_UNKNOWN does not name its unknown leaves');
   } else if (code !== 'GOAL_MET') say(`its line is ${code} with every hard leaf met`);
 
   // 4. A goal whose done state is not known stands in unknown and says so; no other does.

@@ -467,7 +467,16 @@ function slayerTaskText(req) {
   return monsters.length > 0 ? `a Slayer task for ${monsters.join(' or ')}` : 'a Slayer task';
 }
 
-function textOf(req) {
+// A kill count, with the boss's name where it stands outside that boss's own row (the review of
+// stage 3b part 1, finding 3): "1 Kalphite Queen kill" in a diary tier, "1 kill" on the row of the
+// Kalphite Queen and wherever no name is known.
+function kcText(req, { bossName, self } = {}) {
+  const kills = req.n === 1 ? 'kill' : 'kills';
+  const name = req.boss !== self && typeof bossName === 'function' ? bossName(req.boss) : null;
+  return isName(name) ? `${req.n} ${name.trim()} ${kills}` : `${req.n} ${kills}`;
+}
+
+function textOf(req, options) {
   switch (req?.t) {
     case 'skill': return `${SKILL_NAMES.get(req.skill) ?? capital(String(req.skill))} ${req.level}`;
     // "Attack and Strength 130 combined".
@@ -480,7 +489,7 @@ function textOf(req) {
     case 'anySkill': return `level ${req.level} in any skill`;
     case 'diary': return `${capital(String(req.tier))} ${String(req.area).replace(/\s+diary$/i, '')} Diary`;
     case 'ca': return `${caTierOf(req.tier) ?? req.tier} Combat Achievements`;
-    case 'kc': return req.n === 1 ? '1 kill' : `${req.n} kills`;
+    case 'kc': return kcText(req, options);
     case 'item': return itemText(req);
     case 'gp': return `${formatGp(req.amount)} gp`;
     // An unlock of Getting there carries the words a sentence names it by.
@@ -489,16 +498,17 @@ function textOf(req) {
     // A reward of the Slayer shop, by the shop's name for it ("Malevolent masquerade").
     case 'slayerUnlock': return isName(req.text) ? req.text : isName(req.key) ? req.key : '';
     case 'manual': return String(req.text);
-    case 'all': return joined(listOf(req.of).map(describeReq), ' and ', 'nothing');
-    case 'any': return joined(listOf(req.of).map(describeReq), ' or ', 'nothing');
+    case 'all': return joined(listOf(req.of).map((part) => describeReq(part, options)), ' and ', 'nothing');
+    case 'any': return joined(listOf(req.of).map((part) => describeReq(part, options)), ' or ', 'nothing');
     default: return '';
   }
 }
 
 // The words a requirement is named with: the {text} of REQ_MET, REQ_MISSING, REQ_NOT_FOUND and
-// REQ_UNKNOWN.
-// Never empty, because a sentence cannot be filled with nothing.
-export function describeReq(req) {
-  const text = textOf(req);
+// REQ_UNKNOWN. options: { bossName(key) → the boss's name or null, self: the key of the boss whose
+// own row the requirement stands on }, which a kill count is named by; left out, a kill count says
+// only how many. Never empty, because a sentence cannot be filled with nothing.
+export function describeReq(req, options = {}) {
+  const text = textOf(req, options ?? {});
   return isName(text) ? text : 'an unknown requirement';
 }

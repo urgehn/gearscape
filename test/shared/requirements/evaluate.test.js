@@ -641,6 +641,22 @@ describe('describeReq', () => {
     expect(describeReq(req)).toBe(text);
   });
 
+  // The review of stage 3b part 1, finding 3.
+  it('a kill count names its boss where a name is given and the requirement stands outside that boss own row', () => {
+    const names = new Map([['kalphite-queen', 'Kalphite Queen'], ['vorkath', 'Vorkath']]);
+    const bossName = (key) => names.get(key) ?? null;
+    const sentence = (code, params) => reasonSentence(reason(code, params), { now: AT });
+    expect(describeReq({ t: 'kc', boss: 'kalphite-queen', n: 1 }, { bossName })).toBe('1 Kalphite Queen kill');
+    expect(describeReq({ t: 'kc', boss: 'vorkath', n: 50 }, { bossName })).toBe('50 Vorkath kills');
+    expect(sentence('REQ_UNKNOWN', { text: describeReq({ t: 'kc', boss: 'kalphite-queen', n: 1 }, { bossName }) })).toBe('Not known: 1 Kalphite Queen kill.');
+    // On the boss's own row, without a name, and for a boss no name is known of: how many alone.
+    expect(describeReq({ t: 'kc', boss: 'kalphite-queen', n: 1 }, { bossName, self: 'kalphite-queen' })).toBe('1 kill');
+    expect(describeReq({ t: 'kc', boss: 'kalphite-queen', n: 1 })).toBe('1 kill');
+    expect(describeReq({ t: 'kc', boss: 'test-boss', n: 2 }, { bossName })).toBe('2 kills');
+    // A choice of a kill and an item outside the boss's row names the boss there too.
+    expect(describeReq({ t: 'any', of: [{ t: 'kc', boss: 'vorkath', n: 1 }, { t: 'item', anyOf: [1], names: ['Test key'] }] }, { bossName })).toBe('1 Vorkath kill or Test key');
+  });
+
   it('never gives an empty text, which no sentence could take', () => {
     const odd = [
       { t: 'item', anyOf: [HAMMER], names: [] },

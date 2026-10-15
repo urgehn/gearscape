@@ -30,13 +30,15 @@ const byProgressMark = (req, reqCtx) => {
 };
 
 // req: a requirement of base 9.1. reqCtx: the context of evaluateReq (reqContext() of
-// setup/context.js). → { status: 'met'|'unmet'|'unknown', have, missing: [Req], reason: Reason }:
+// setup/context.js), with bossName and self where a kill count is to name its boss (describeReq).
+// → { status: 'met'|'unmet'|'unknown', have, missing: [Req], reason: Reason }:
 // REQ_MET (REQ_MARKED for a requirement met by a mark of progress), REQ_NOT_FOUND (an item or
 // coins), REQ_MISSING (with the level the account has) or REQ_UNKNOWN; have and missing as
 // evaluateReq gives them.
 export function reqReason(req, reqCtx) {
   const { status, have, missing } = evaluateReq(req, reqCtx);
-  const text = describeReq(req);
+  // A kill count names its boss outside that boss's own row (the context's bossName and self).
+  const text = describeReq(req, { bossName: reqCtx?.bossName, self: reqCtx?.self });
   if (status === 'met') return { status, have, missing, reason: reason(byProgressMark(req, reqCtx) ? 'REQ_MARKED' : 'REQ_MET', { text }) };
   if (status === 'unmet') {
     return { status, have, missing, reason: isLookedFor(req) ? reason('REQ_NOT_FOUND', { text }) : reason('REQ_MISSING', { text, have }) };

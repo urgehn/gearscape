@@ -246,6 +246,21 @@ describe('goals', () => {
     expect(vorkath.softReq?.t).toBe('all');
   });
 
+  // The review of the built work, finding 3: "1 kill" means nothing outside the boss's own row.
+  it('goals: a kill count names its boss outside that boss own row, and says only how many on it', () => {
+    const goals = goalsFor(goalAccount('mid', 'full'));
+    const kcOf = (goal) => goal.leaves.filter((leaf) => leaf.req.t === 'kc').map((leaf) => leaf.reason);
+    // Western Provinces Hard's "Defeat [[Zulrah]]": the boss by its name of the boss catalogue.
+    expect(kcOf(byId(goals, 'diary:western-provinces:hard'))).toEqual([reason('REQ_UNKNOWN', { text: '1 Zulrah kill' })]);
+    expect(kcOf(byId(goals, 'diary:kourend-and-kebos:elite'))).toEqual([reason('REQ_UNKNOWN', { text: '1 Skotizo kill' })]);
+    // The fire cape's kill of TzTok-Jad, a milestone; its line names it by the same words.
+    const fire = byId(goals, 'unlock:fire-cape');
+    expect(kcOf(fire)).toEqual([reason('REQ_UNKNOWN', { text: '1 TzTok-Jad kill' })]);
+    expect(fire.line).toEqual(reason('GOAL_UNKNOWN', { items: ['1 TzTok-Jad kill'] }));
+    // Obor's "Giant key (first time only)" on Obor's own row: one kill of it, unnamed.
+    expect(kcOf(byId(goals, 'learn:obor'))).toEqual([reason('REQ_UNKNOWN', { text: '1 kill' })]);
+  });
+
   it('goals: the Slayer task is a goal of its own while one is on', () => {
     const account = goalAccount('mid', 'full');
     const task = { state: 'task', task: { name: 'Blue Dragons', amount: 87, wikiPage: 'Slayer task/Blue dragons' } };

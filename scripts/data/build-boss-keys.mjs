@@ -225,7 +225,7 @@ function ownPageProblems(rows, data, complete) {
   return problems;
 }
 
-const described = (reqs) => reqs.map(describeReq).join('; ');
+const described = (reqs) => reqs.map((req) => describeReq(req)).join('; ');
 
 // --- wilderness -------------------------------------------------------------------------------
 

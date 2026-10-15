@@ -306,7 +306,7 @@ function caTiersOf(globals) {
 // → what progressCheck() reads, with nothing the engines built:
 //   { questNames, enumNames, parts: { [questKey of a parent]: [game name of a part] }, parentKeys,
 //     questPoints: Map<questKey, number> | null, ca: { tiers } | null, idsOfName(name), milestones,
-//     problems }
+//     bossNames: Map<boss key, name>, problems }
 export function progressCheckData(tables, values, { enumNames = null } = {}) {
   const problems = [];
   const questNames = isRecord(tables?.questNames) ? tables.questNames : null;
@@ -337,7 +337,10 @@ export function progressCheckData(tables, values, { enumNames = null } = {}) {
     for (const name of distinct([lower(row.name), lower(row.page)]).filter((key) => key !== '')) byName.set(name, [...(byName.get(name) ?? []), ...row.ids]);
   }
   const milestones = new Map(listOf(tables?.milestones?.rows).filter((row) => isText(row?.id)).map((row) => [row.id, row]));
+  // The bosses by key, with their names (boss-keys.json): what a kill count of a golden line names.
+  const bossNames = new Map(listOf(tables?.bossKeys?.rows).filter((row) => isText(row?.key) && isText(row?.name)).map((row) => [row.key, row.name]));
   return {
+    bossNames,
     questNames,
     enumNames: Array.isArray(enumNames) ? enumNames : null,
     parts,
@@ -747,6 +750,13 @@ export function goldenProblems(line, detail, { account = null, form = null, data
   if (!same(soft, line.soft)) problems.push(`golden: ${line.name}: the advice is ${soft.join('; ') || 'none'}, the table ${line.soft.join('; ') || 'none'}`);
   const leaves = listOf(goal.leaves).filter((leaf) => !leaf?.soft).map((leaf) => leafLine(leaf.req));
   if (!line.tree.some((entry) => entry.startsWith('any(')) && !same(leaves, line.tree)) problems.push(`golden: ${line.name}: the leaves are ${leaves.join('; ')}, the table ${line.tree.join('; ')}`);
+  // A kill count of a golden line (none is on its boss's own row) names its boss in its sentence (the
+  // review of the built work, finding 3: "1 kill" means nothing in a diary tier).
+  for (const leaf of listOf(goal.leaves).filter((entry) => !entry?.soft && entry?.req?.t === 'kc')) {
+    const name = data?.bossNames?.get(leaf.req.boss) ?? null;
+    const said = String(leaf.reason?.params?.text ?? '');
+    if (name === null || !said.includes(name)) problems.push(`golden: ${line.name}: the kill count of ${leaf.req.boss} reads "${said}", without the name ${name ?? '(none known)'}`);
+  }
   if (isText(line.derived) && form === 'full' && account !== null) {
     const leaf = listOf(goal.leaves).find((entry) => entry?.req?.t === 'quest' && questKeyOf(entry.req.quest) === questKeyOf(line.derived));
     const parts = listOf(own(data?.parts, questKeyOf(line.derived)));
