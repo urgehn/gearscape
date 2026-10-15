@@ -207,20 +207,47 @@ function carriesRisk(ctx, call, mode) {
   return mode === 'bank' && isObject(profile) && profile.on === true && isObject(ctx.deathIndex) && ctx.prices !== null && ctx.prices !== undefined;
 }
 
-// The item a line of an annotated inventory stands for: what the bank fills it with where that
-// is not the wiki's item (another dose, another version), else the wiki's item. null for a line
-// of no item (a placeholder, what could not be matched).
-const lineItem = (line) => (Number.isInteger(line?.heldAs?.id) ? line.heldAs.id : Number.isInteger(line?.ref?.id) ? line.ref.id : null);
+// The item a cell of an annotated inventory is drawn as in "From my bank" (amendment 10.6), where
+// the bank fills it: the item that stands in or that a placeholder names (chosen); else, for a
+// cell of the wiki's own item, what the bank fills it with where that is not the wiki's item
+// (heldAs: another dose, another version), else the wiki's item. null for a cell the bank does not
+// fill, and for one of no item.
+function drawnAs(cell) {
+  if (!(cell?.held > 0)) return null;
+  const as = cell.status === 'substitute' || cell.status === 'placeholder' ? cell.chosen : cell.heldAs ?? cell.ref;
+  return Number.isInteger(as?.id) ? as : null;
+}
 
-// The found lines of an inventory whose items are its own: something of the line's item is held,
-// and the line is no special-attack weapon the setup carries, which its figure counts already
-// (special: Selection.special of the variant). → [{ line, id }]
-function ownLines(lines, special) {
-  const carried = (line, id) => listOf(special).some((entry) => entry?.ownedId === id
-    || (isText(line.ref?.wikiName) && lower(entry?.ref?.wikiName) === lower(line.ref.wikiName)));
-  return listOf(lines)
-    .map((line) => ({ line, id: lineItem(line) }))
-    .filter(({ line, id }) => line.have > 0 && id !== null && !carried(line, id));
+// What the found-only grid of an inventory draws (review of the Wilderness work, finding 1): each
+// item the cells are drawn as once, with how many of it they hold (cell.held), in the order of the
+// cells, the 28 and then past them. A special-attack weapon the setup carries is left out, by its
+// held id or its name, also where it stands in for a cell: the setup's figure counts it already
+// (carried: Selection.special of the setup on screen). → [{ id, n }]
+function drawnItems(cells, carried) {
+  const isCarried = (cell, as) => listOf(carried).some((entry) => entry?.ownedId === as.id
+    || [cell.ref?.wikiName, as.wikiName].some((name) => isText(name) && lower(entry?.ref?.wikiName) === lower(name)));
+  const items = new Map();
+  for (const cell of listOf(cells)) {
+    const as = drawnAs(cell);
+    if (as === null || isCarried(cell, as)) continue;
+    if (!items.has(as.id)) items.set(as.id, { id: as.id, n: 0 });
+    items.get(as.id).n += cell.held;
+  }
+  return [...items.values()];
+}
+
+// What the drawn items are worth: price × held of each item with a price (tradeOfId() of the item
+// it is drawn as). → { total, priced }: priced, how many of them have a price.
+function drawnWorth(ctx, items) {
+  let total = 0;
+  let priced = 0;
+  for (const { id, n } of items) {
+    const { price } = tradeOfId(ctx, id);
+    if (!Number.isFinite(price)) continue;
+    total += price * n;
+    priced += 1;
+  }
+  return { total, priced };
 }
 
 // What a found item of an inventory costs to lose, said where it is more than the limit: as a
@@ -246,25 +273,23 @@ function namesAlwaysLost(grid, ctx, note) {
 }
 
 // → InventoryResult.risk of an annotated inventory taken to the Wilderness (W§7.5, ruling 8):
-//   { total, notes }. total: the worth of its own found lines, price × min(need, have) of each
-//   with a price (tradeOfId() of the line's item). notes: RISK_INV_TOTAL; one RISK_INV_ITEM per
-//   such line whose item costs more than the limit to lose (invItemReason()), in the order of the
-//   lines; RISK_INV_LOOTING_BAG where a cell names a looting bag; RISK_INV_RUNE_POUCH where one
-//   names a rune pouch or the grid packs one. Neither the total nor the items are part of the
-//   setup's figure, which RISK_EXCLUDES says.
-function inventoryRisk(ctx, call, grid, lines, special) {
+//   { total, notes }. total: the worth of what its found-only grid draws (drawnItems(): the wiki's
+//   own items, their other doses and versions, what stands in and what a placeholder names, but a
+//   special-attack weapon the setup carries), price × held of each item with a price. notes:
+//   RISK_INV_TOTAL where an item drawn has a price; one RISK_INV_ITEM per item drawn that costs
+//   more than the limit to lose (invItemReason()), in the order of the cells; RISK_INV_LOOTING_BAG
+//   where a cell names a looting bag; RISK_INV_RUNE_POUCH where one names a rune pouch or the grid
+//   packs one. Neither the total nor the items are part of the setup's figure, which RISK_EXCLUDES
+//   says. cells: the annotated cells, the 28 and then past them.
+function inventoryRisk(ctx, call, grid, cells, carried) {
   const { limit } = call.risk;
-  const own = ownLines(lines, special);
-  let total = 0;
-  for (const { line, id } of own) {
-    const { price } = tradeOfId(ctx, id);
-    if (Number.isFinite(price)) total += price * Math.min(line.need, line.have);
-  }
-  const items = own.map(({ id }) => invItemReason(ctx, id, limit)).filter((entry) => entry !== null);
+  const drawn = drawnItems(cells, carried);
+  const { total, priced } = drawnWorth(ctx, drawn);
+  const items = drawn.map(({ id }) => invItemReason(ctx, id, limit)).filter((entry) => entry !== null);
   return {
     total,
     notes: [
-      reason('RISK_INV_TOTAL', { gp: total }),
+      ...(priced > 0 ? [reason('RISK_INV_TOTAL', { gp: total })] : []),
       ...items,
       ...(namesAlwaysLost(grid, ctx, 'lootingBag') ? [reason('RISK_INV_LOOTING_BAG')] : []),
       ...(namesAlwaysLost(grid, ctx, 'runePouch') ? [reason('RISK_INV_RUNE_POUCH')] : []),
@@ -276,7 +301,9 @@ function inventoryRisk(ctx, call, grid, lines, special) {
 // variant the inventory belongs to, null for one that belongs to none.
 // mode: 'bank' | 'recommended'. Recommended shows the wiki's inventory with what is found and
 // replaces nothing. special: Selection.special of the same variant, the found special-attack
-// weapons; [] in Recommended mode.
+// weapons; [] in Recommended mode. carried: the special-attack weapons the setup on screen
+// carries, which its figure counts and `risk` leaves out; `special` unless given (an inventory
+// below a setup is annotated as one of no variant, with that setup's weapons as `carried`).
 // → InventoryResult {
 //     label, source: 'wiki', orient: 'v'|'h' (how the wiki lays the grid out: four or seven across),
 //     annotated: boolean, why: 'bankUnknown'|'noItemIndex'|null,
@@ -288,9 +315,10 @@ function inventoryRisk(ctx, call, grid, lines, special) {
 //   }
 //   risk: what the inventory carries to the Wilderness (inventoryRisk(), W§7.5): in bank mode for a
 //     call whose risk profile has the switch on, with prices and the death table; null otherwise,
-//     and while the inventory is not annotated. A special-attack weapon the rule left in the bank
-//     is not in `special`, so it is no line of its own; a cell that names it keeps INV_SWITCH,
-//     and the notes say what it costs to lose.
+//     and while the inventory is not annotated. It is about what "From my bank" draws: every cell
+//     the bank fills, as the item it is drawn as. A special-attack weapon the rule left in the
+//     bank is not in `special`, so it is no line of its own; a cell that names it keeps
+//     INV_SWITCH, and the notes say what it costs to lose.
 //   Cell { raw, ref: RefView|null, cls, clsText, qty, noted, need, have, status, chosen: RefView|null, reason, warning, held, heldAs: RefView|null }
 //   status: 'owned' | 'partial' | 'otherDose' | 'substitute' | 'placeholder' | 'missing' | 'unresolved'
 //   held: how much of this cell the synced bank fills (0 to its stack, else 0 or 1); null while
@@ -316,7 +344,7 @@ function inventoryRisk(ctx, call, grid, lines, special) {
 // (tradeOf of context.js), null for a placeholder and for what could not be matched; a price
 // that is not known is null, never 0. Empty while the inventory is not annotated: nothing was
 // looked for then.
-export function annotateInventory(grid, ctx, call, { mode = 'bank', special = [] } = {}) {
+export function annotateInventory(grid, ctx, call, { mode = 'bank', special = [], carried = special } = {}) {
   const { index, ownership } = ctx;
   const classIndex = classesOf(ctx);
   const why = silenceOf(ctx);
@@ -595,8 +623,10 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
       : [])),
   ];
 
-  const risk = carriesRisk(ctx, call, mode) ? inventoryRisk(ctx, call, grid, lines, special) : null;
-  return result(grid.cells.map(annotate('cells')), grid.overflow.map(annotate('overflow')), lines, notFound, risk);
+  const cells = grid.cells.map(annotate('cells'));
+  const overflow = grid.overflow.map(annotate('overflow'));
+  const risk = carriesRisk(ctx, call, mode) ? inventoryRisk(ctx, call, grid, [...cells, ...overflow], carried) : null;
+  return result(cells, overflow, lines, notFound, risk);
 }
 
 // ctx, call: the pair of context.js. → [Reason]: one SUPPLY_MISSING for each supply the boss
@@ -874,7 +904,7 @@ export function checkChecklist(checklist, ctx, call) {
 }
 
 // The risk lines of checkInventory(). fault(where, what) records one.
-function checkInventoryRisk(result, grid, ctx, call, mode, special, fault) {
+function checkInventoryRisk(result, grid, ctx, call, mode, carried, fault) {
   const risk = isObject(result?.risk) ? result.risk : null;
   const expected = result?.annotated === true && silenceOf(ctx) === null && carriesRisk(ctx, call, mode);
   if (risk === null) {
@@ -887,16 +917,15 @@ function checkInventoryRisk(result, grid, ctx, call, mode, special, fault) {
   }
   const { limit } = call.risk;
   const notes = listOf(risk.notes).filter(isObject);
-  const own = ownLines(result.lines, special);
-  const sum = own.reduce((total, { line, id }) => {
-    const { price } = tradeOfId(ctx, id);
-    return Number.isFinite(price) ? total + price * Math.min(line.need, line.have) : total;
-  }, 0);
-  if (risk.total !== sum) fault('risk', `the total is ${risk.total}, and the found lines with a price are worth ${sum}`);
+  const own = drawnItems([...listOf(result.cells), ...listOf(result.overflow)], carried);
+  const { total: sum, priced } = drawnWorth(ctx, own);
+  if (risk.total !== sum) fault('risk', `the total is ${risk.total}, and what the grid draws with a price is worth ${sum}`);
   const totals = notes.filter((entry) => entry.code === 'RISK_INV_TOTAL');
-  if (totals.length !== 1 || totals[0].params?.gp !== risk.total) fault('risk', 'RISK_INV_TOTAL does not stand once with the total');
+  if (priced > 0 ? totals.length !== 1 || totals[0].params?.gp !== risk.total : totals.length > 0) {
+    fault('risk', priced > 0 ? 'RISK_INV_TOTAL does not stand once with the total' : 'RISK_INV_TOTAL stands, and nothing the grid draws has a price');
+  }
 
-  // One RISK_INV_ITEM per line over the limit, in the form what is known of its item asks for.
+  // One RISK_INV_ITEM per item drawn over the limit, in the form what is known of it asks for.
   const said = notes.filter((entry) => entry.code === 'RISK_INV_ITEM');
   const over = own.filter(({ id }) => !isCheap(riskOf(ctx, id), limit));
   for (const { id } of over) {
@@ -914,7 +943,7 @@ function checkInventoryRisk(result, grid, ctx, call, mode, special, fault) {
   }
   const overNames = over.map(({ id }) => ctx.index.nameOf(id));
   for (const entry of said) {
-    if (!overNames.includes(entry.params?.item)) fault('risk', `RISK_INV_ITEM stands for ${entry.params?.item}, which is no found line that costs more than the limit to lose`);
+    if (!overNames.includes(entry.params?.item)) fault('risk', `RISK_INV_ITEM stands for ${entry.params?.item}, which is nothing the grid draws that costs more than the limit to lose`);
   }
   for (const [note, code] of [['lootingBag', 'RISK_INV_LOOTING_BAG'], ['runePouch', 'RISK_INV_RUNE_POUCH']]) {
     const stands = notes.filter((entry) => entry.code === code).length;
@@ -931,18 +960,20 @@ function checkInventoryRisk(result, grid, ctx, call, mode, special, fault) {
 // annotated exactly when the bank is known and the item index has item pages, while one that
 // is not annotated says nothing. special: Selection.special the inventory was annotated with.
 // What it carries to the Wilderness is held as well (lines "risk: …", the Wilderness plan's
-// 5.7): risk stands exactly where carriesRisk() says; its total is the worth of the found lines
-// that are no carried special-attack weapon, price × min(need, have) of each with a price, and
-// RISK_INV_TOTAL says it; each such line whose item costs more than the limit to lose has one
-// RISK_INV_ITEM, in the form what is known of it asks for (a gp only for a known loss), and no
-// other line has one; the looting bag and the rune pouch are said exactly where a cell names one.
-export function checkInventory(result, grid, ctx, call, mode, { special = [] } = {}) {
+// 5.7): risk stands exactly where carriesRisk() says; its total is the worth of what the
+// found-only grid draws, each cell the bank fills as the item it is drawn as, but a special-attack
+// weapon the setup carries (carried, `special` unless given), price × held of each with a price;
+// RISK_INV_TOTAL says it where one of them has a price, and stands nowhere else; each item drawn
+// that costs more than the limit to lose has one RISK_INV_ITEM, in the form what is known of it
+// asks for (a gp only for a known loss), and no other item has one; the looting bag and the rune
+// pouch are said exactly where a cell names one.
+export function checkInventory(result, grid, ctx, call, mode, { special = [], carried = special } = {}) {
   const { ownership } = ctx;
   const classIndex = classesOf(ctx);
   const annotated = silenceOf(ctx) === null;
   const problems = [];
   const fault = (where, what) => problems.push(`${where}: ${what}`);
-  checkInventoryRisk(result, grid, ctx, call, mode, special, fault);
+  checkInventoryRisk(result, grid, ctx, call, mode, carried, fault);
   const tooMany = (where, have, ids) => {
     const held = ownership.total(ids);
     if (have !== null && have > held) fault(where, `have is ${have}, and ${held} are held`);

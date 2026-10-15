@@ -376,8 +376,9 @@ const zeroFaults = () => Object.fromEntries(WILDERNESS_FAULTS.map((fault) => [fa
 //                      in RISK_NOT_COUNTED, one lost for good not in RISK_GONE_WORN; RISK_TOTAL
 //                      stands without RISK_EXCLUDES or RISK_CHECK_GAME; a figure stands where none
 //                      can be worked out (D28); with the rule, ammunition with a price has no
-//                      RISK_AMMO, an inventory with a found line that has a price no RISK_INV_TOTAL
-//                      of the worth of its lines
+//                      RISK_AMMO, an inventory whose grid draws an item with a price no
+//                      RISK_INV_TOTAL of the worth of what it draws, and one that draws nothing with
+//                      a price a RISK_INV_TOTAL
 //   with the rule (risk.active):
 //   neverWornWorn      a worn or carried item lost for good (but in a slot a row of required items
 //                      locks to it), or of a loss not known whose keep value is above the limit or
@@ -478,30 +479,30 @@ export function wildernessCheck(view, settings, data, { zone = null, account = n
     if (item.risk.basis !== 'gone' && !known(item.risk.loss) && !notCounted.includes(item.name)) fault('figureLeavesOut', `${item.place}: ${item.name} has no known loss, and RISK_NOT_COUNTED does not name it`);
   }
   if (active) {
-    // What an inventory carries besides: the worth of its found lines with a price. A line of a
-    // special-attack weapon the setup carries is the figure's, in the variant's own inventories; an
-    // inventory below them (view.extras) belongs to no variant and carries nothing of the setup's
-    // (otherInventories() of buildSetup.js annotates it so), so its lines all count.
+    // What an inventory carries besides: the worth of what its found-only grid draws, each cell the
+    // bank fills as the item it is drawn as (what stands in or what a placeholder names, else the
+    // other dose or version the bank fills it with, else the wiki's item), price × held. A
+    // special-attack weapon the setup carries is the figure's, in the variant's own inventories and
+    // in those below them (view.extras) alike: one weapon is carried once.
     const carried = new Set(items.filter((item) => item.place === 'special').map((item) => item.ownedId));
     const carriedNames = listOf(result.special).map((entry) => lower(entry?.ref?.wikiName)).filter(isText);
-    const inventories = [
-      ...listOf(result.inventories).map((inventory) => ({ inventory, own: true })),
-      ...listOf(view.extras).map((inventory) => ({ inventory, own: false })),
-    ].filter(({ inventory }) => inventory?.annotated === true);
-    for (const { inventory, own } of inventories) {
+    const inventories = [...listOf(result.inventories), ...listOf(view.extras)].filter((inventory) => inventory?.annotated === true);
+    for (const inventory of inventories) {
       let worth = 0;
-      let priced = 0;
-      for (const line of listOf(inventory.lines)) {
-        const id = Number.isInteger(line?.heldAs?.id) ? line.heldAs.id : Number.isInteger(line?.ref?.id) ? line.ref.id : null;
-        if (!(line?.have > 0) || id === null) continue;
-        if (own && (carried.has(id) || carriedNames.includes(lower(line.ref?.wikiName)))) continue;
-        const price = data.priceOf(id);
+      const priced = new Set();
+      for (const cell of [...listOf(inventory.cells), ...listOf(inventory.overflow)]) {
+        if (!(cell?.held > 0)) continue;
+        const as = cell.status === 'substitute' || cell.status === 'placeholder' ? cell.chosen : cell.heldAs ?? cell.ref;
+        if (!Number.isInteger(as?.id)) continue;
+        if (carried.has(as.id) || [cell.ref?.wikiName, as.wikiName].some((name) => isText(name) && carriedNames.includes(lower(name)))) continue;
+        const price = data.priceOf(as.id);
         if (price === null) continue;
-        priced += 1;
-        worth += price * Math.min(line.need, line.have);
+        priced.add(as.id);
+        worth += price * cell.held;
       }
       const said = listOf(inventory.risk?.notes).filter((entry) => entry?.code === 'RISK_INV_TOTAL');
-      if (priced > 0 && (said.length !== 1 || said[0].params?.gp !== worth)) fault('figureLeavesOut', `the inventory "${inventory.label}" has found lines worth ${worth}, and RISK_INV_TOTAL says ${said.map((entry) => entry.params?.gp).join(', ') || 'nothing'}`);
+      if (priced.size > 0 && (said.length !== 1 || said[0].params?.gp !== worth)) fault('figureLeavesOut', `the inventory "${inventory.label}" draws items worth ${worth}, and RISK_INV_TOTAL says ${said.map((entry) => entry.params?.gp).join(', ') || 'nothing'}`);
+      if (priced.size === 0 && said.length > 0) fault('figureLeavesOut', `the inventory "${inventory.label}" draws nothing with a price, and RISK_INV_TOTAL stands`);
     }
   }
   if (!active) {

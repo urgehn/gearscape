@@ -256,12 +256,15 @@ export function listsTaskOnly(ctx, variant) {
 //   - for a variant that has no inventory of its own, those of the wiki's example loadouts
 //     (the other ones, when the variant is an example itself).
 // ctx, call: the pair of context.js; call.variant is the variant on screen. mode: as buildSetup.
+// carried: the special-attack weapons the setup on screen carries (its result.special in bank
+// mode), which the setup's figure counts: what an inventory carries to the Wilderness leaves them
+// out (review of the Wilderness work, task 9's double count).
 // → [InventoryResult & { from: string|null }]: from is the label of the example the inventory
 //   belongs to, null for one that belongs to none. Each is annotated as an inventory of no
 //   variant: nothing of a table's special-attack list stands in for a cell.
-export function otherInventories(ctx, call, mode) {
+export function otherInventories(ctx, call, mode, { carried = [] } = {}) {
   const forNone = { ...call, variant: null };
-  return otherGrids(call.activity, call.variant).map(({ grid, from }) => ({ ...annotateInventory(grid, ctx, forNone, { mode, special: [] }), from }));
+  return otherGrids(call.activity, call.variant).map(({ grid, from }) => ({ ...annotateInventory(grid, ctx, forNone, { mode, special: [], carried }), from }));
 }
 
 // The grids otherInventories() shows for a variant, each with the label of the example it

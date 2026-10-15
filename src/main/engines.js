@@ -930,6 +930,10 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     // What a setup of the activity hangs on besides its variant and the mode: the on-task switch,
     // the monster, and the risk profile where it has one.
     const asked = [activity.id, switched, call.monster, ...(profile === null ? [] : [profile.kept, profile.limit, profile.on])];
+    const result = once(JSON.stringify(['setup', ...asked, mode, variant.id]), () => buildSetup(ctx, { ...call, variant, summaries }, mode));
+    // What the inventories below say they carry to the Wilderness leaves out the special-attack
+    // weapons the setup carries, which its figure counts: with a profile they are the variant's.
+    const carried = profile !== null && mode === 'bank' ? listOf(result.special) : [];
 
     return {
       ...view,
@@ -941,10 +945,14 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       },
       variants: summaries,
       chosen: { variantId: variant.id, by },
-      result: once(JSON.stringify(['setup', ...asked, mode, variant.id]), () => buildSetup(ctx, { ...call, variant, summaries }, mode)),
+      result,
       // The inventories of the page that are not the variant's own. A variant that has an
-      // inventory gets those that belong to no variant, which are the same for all of them.
-      extras: once(JSON.stringify(['extras', ...asked, mode, variant.inventories.length > 0 ? null : variant.id]), () => otherInventories(ctx, { ...call, variant }, mode)),
+      // inventory gets those that belong to no variant, which are the same for all of them, but
+      // with a risk profile, where they leave out what the variant carries.
+      extras: once(
+        JSON.stringify(['extras', ...asked, mode, variant.inventories.length > 0 && profile === null ? null : variant.id]),
+        () => otherInventories(ctx, { ...call, variant }, mode, { carried }),
+      ),
       taskSwitch: stage.canSwitch && listsTaskOnly(built.ctx, variant),
     };
   }

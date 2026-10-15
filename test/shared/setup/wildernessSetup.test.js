@@ -11,6 +11,7 @@ import { buildSetup, checkSetup, summariseVariants } from '../../../src/shared/s
 import { namedId } from '../../../src/shared/setup/context.js';
 import { coverageOf } from '../../../src/shared/setup/coverage.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
+import { annotateInventory } from '../../../src/shared/setup/inventory.js';
 import { parseInventory } from '../../../src/shared/setup/invTemplates.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { lossReason, riskOf, riskProfile } from '../../../src/shared/setup/risk.js';
@@ -441,7 +442,7 @@ describe('wildernessSetup: an inventory taken to the Wilderness', () => {
     );
   });
 
-  it('wildernessSetup: RISK_INV_TOTAL is the worth of the found lines and RISK_TOTAL does not hold it', () => {
+  it('wildernessSetup: RISK_INV_TOTAL is the worth of what the grid draws and RISK_TOTAL does not hold it', () => {
     const act = withInventory(INVENTORY);
     const ctx = holding(BANK);
     const call = withRisk(callFor(act, act.variants[0], { zone: 'in', wilderness: true }));
@@ -461,6 +462,63 @@ describe('wildernessSetup: an inventory taken to the Wilderness', () => {
     // The inventory is said only with the rule on: off, it has no risk.
     const off = buildSetup(ctx, withRisk(callFor(act, act.variants[0], { zone: 'in', wilderness: true }), { on: false }), 'bank');
     expect(off.inventories[0].risk).toBeNull();
+  });
+
+  it("wildernessSetup: RISK_INV_TOTAL counts what stands in for a cell (review, finding 1): Vet'ion's potions with the mid bank", () => {
+    const ctx = ofBank('mid');
+    const { result, problems } = setupOf(VETION, 'Melee', ctx);
+
+    expect(problems).toEqual([]);
+    // The mid bank holds none of the wiki's potions of the first inventory: the Super combat
+    // potion stands in for the Divine super combat potion(4), and Super restore(4) for the three
+    // Blighted super restore(4) and the Sanfew serum(4). The grid draws those five cells, and the
+    // total is what they are drawn as: 12,527 + 4 × 10,475 = 54,427.
+    const [first] = result.inventories;
+    const drawn = first.cells.filter((cell) => cell?.held > 0);
+    expect(drawn.map((cell) => [cell.status, cell.chosen?.wikiName])).toEqual([
+      ['substitute', 'Super combat potion'], ['substitute', 'Super restore'], ['substitute', 'Super restore'], ['substitute', 'Super restore'], ['substitute', 'Super restore'],
+    ]);
+    const superCombat = drawn[0].chosen.id;
+    const superRestore = drawn[1].chosen.id;
+    expect(price(superCombat) + 4 * price(superRestore)).toBe(54427);
+    expect(first.risk.total).toBe(54427);
+    expect(first.risk.notes[0]).toEqual(reason('RISK_INV_TOTAL', { gp: 54427 }));
+  });
+
+  it('wildernessSetup: a placeholder the bank fills counts by the member it names, and an inventory that draws nothing with a price has no RISK_INV_TOTAL', () => {
+    // Two {{Cheap food}} cells, filled with the Sharks the bank holds (2 × 953).
+    const food = withInventory('{{Inventory|{{Cheap food}}|{{Cheap food}}|Rune boots}}');
+    const ctx = holding([...held([DRAGON_MACE]), { id: SHARK, qty: 2 }]);
+    const call = withRisk(callFor(food, food.variants[0], { zone: 'in', wilderness: true }));
+    const result = buildSetup(ctx, call, 'bank');
+    expect(checkSetup(result, ctx, call)).toEqual([]);
+    expect(result.inventories[0].cells.filter((cell) => cell?.held > 0).map((cell) => [cell.status, cell.chosen?.wikiName])).toEqual([['placeholder', 'Shark'], ['placeholder', 'Shark']]);
+    expect(result.inventories[0].risk.notes).toEqual([reason('RISK_INV_TOTAL', { gp: 2 * price(SHARK) })]);
+
+    // Only the Looting bag is found: it has no price, so no worth is said, and the bag is.
+    const bag = withInventory('{{Inventory|Looting bag|Rune boots}}');
+    const bagCtx = holding(held([DRAGON_MACE, LOOTING_BAG]));
+    const bagCall = withRisk(callFor(bag, bag.variants[0], { zone: 'in', wilderness: true }));
+    const bagResult = buildSetup(bagCtx, bagCall, 'bank');
+    expect(checkSetup(bagResult, bagCtx, bagCall)).toEqual([]);
+    expect(bagResult.inventories[0].risk).toEqual({ total: 0, notes: [reason('RISK_INV_LOOTING_BAG')] });
+  });
+
+  it('wildernessSetup: a special-attack weapon the setup carries is in no inventory total, the own one or one below the setup (task 9, the double count)', () => {
+    const act = withInventory('{{Inventory|Dragon dagger(p++)|Shark}}', { weapon: ['Dragon mace'], special: ['Dragon dagger(p++)'] });
+    const ctx = holding([...held([DRAGON_MACE, DRAGON_DAGGER_P]), { id: SHARK, qty: 1 }]);
+    const call = withRisk(callFor(act, act.variants[0], { zone: 'in', wilderness: true }));
+    const result = buildSetup(ctx, call, 'bank');
+
+    expect(checkSetup(result, ctx, call)).toEqual([]);
+    expect(result.special.map((entry) => entry.ownedId)).toEqual([DRAGON_DAGGER_P]);
+    expect(result.inventories[0].risk.total).toBe(price(SHARK));
+    // The same grid as an inventory of no variant, below the setup: annotated with what the setup
+    // carries, it leaves the dagger out too; with nothing carried it counts it.
+    const grid = act.variants[0].inventories[0];
+    const forNone = { ...call, variant: null };
+    expect(annotateInventory(grid, ctx, forNone, { mode: 'bank', special: [], carried: result.special }).risk.total).toBe(price(SHARK));
+    expect(annotateInventory(grid, ctx, forNone, { mode: 'bank', special: [] }).risk.total).toBe(price(SHARK) + price(DRAGON_DAGGER_P));
   });
 
   it('wildernessSetup: a looting bag\'s cell gives RISK_INV_LOOTING_BAG, and a rune pouch RISK_INV_RUNE_POUCH', () => {

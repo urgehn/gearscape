@@ -409,6 +409,7 @@ function viewOf({ activity, ctx, account, call: given, variant = null, mode = 'b
   const shown = defaultVariantId(activity, summaries, account);
   const chosen = variant === null ? activity.variants.find((entry) => entry.id === shown.variantId) : fx.variantNamed(activity, variant);
   const isDefault = summaries.some((summary) => summary.isDefault && summary.id === chosen.id);
+  const result = buildSetup(ctx, { ...call, variant: chosen, summaries }, mode);
   return {
     accountId: account.id,
     activity: {
@@ -420,8 +421,8 @@ function viewOf({ activity, ctx, account, call: given, variant = null, mode = 'b
     mode,
     variants: summaries,
     chosen: { variantId: chosen.id, by: shown.by === 'user' && shown.variantId === chosen.id ? 'user' : isDefault ? 'default' : 'asked' },
-    result: buildSetup(ctx, { ...call, variant: chosen, summaries }, mode),
-    extras: otherInventories(ctx, { ...call, variant: chosen }, mode),
+    result,
+    extras: otherInventories(ctx, { ...call, variant: chosen }, mode, { carried: profile !== null && mode === 'bank' ? result.special : [] }),
     taskSwitch: boss !== null && canBeTask(boss) && listsTaskOnly(ctx, chosen),
     unusable: [...account.manual.unusable],
     missing,

@@ -91,14 +91,16 @@ function built(activity, call, account, { variant = null, mode = 'bank', kept, l
   const risked = profile === null ? call : { ...call, risk: profile };
   const summaries = summariseVariants(ctx, profile?.on === true ? risked : call);
   const chosen = variant === null ? activity.variants.find((entry) => entry.id === summaries.find((summary) => summary.isDefault).id) : fx.variantNamed(activity, variant);
+  const result = buildSetup(ctx, { ...risked, variant: chosen, summaries }, mode);
   const view = {
     accountId: account.id,
     activity: { id: activity.id, kind: activity.kind, title: activity.title, pages: [] },
     mode,
     variants: summaries,
     chosen: { variantId: chosen.id, by: 'asked' },
-    result: buildSetup(ctx, { ...risked, variant: chosen, summaries }, mode),
-    extras: otherInventories(ctx, { ...risked, variant: chosen }, mode),
+    result,
+    // As the engines build them: without what the setup carries, which its figure counts.
+    extras: otherInventories(ctx, { ...risked, variant: chosen }, mode, { carried: profile !== null && mode === 'bank' ? result.special : [] }),
   };
   return { view: structuredClone(view), settings, account };
 }
@@ -213,6 +215,18 @@ describe('dry run: the Wilderness check', () => {
     // An item without a known loss, worn at a limit of 100,000 and not named in RISK_NOT_COUNTED.
     const unknown = swapPick(boss(VETION, bankOf('mid'), { variant: 'Melee', limit: 100000 }), 'hands', FEROCIOUS_GLOVES);
     expect(checked(unknown).problems).toContain('figureLeavesOut: hands: Ferocious gloves has no known loss, and RISK_NOT_COUNTED does not name it');
+
+    // An inventory total that leaves out what stands in for a cell (review, finding 1): Vet'ion's
+    // first inventory draws a Super combat potion and four Super restore(4), 54,427 in all.
+    const potions = vetion();
+    const [first] = potions.view.result.inventories;
+    expect(first.risk.notes[0]).toEqual(reason('RISK_INV_TOTAL', { gp: 54427 }));
+    first.risk.notes[0] = reason('RISK_INV_TOTAL', { gp: 0 });
+    expect(checked(potions).problems).toContain('figureLeavesOut: the inventory "Inventory" draws items worth 54427, and RISK_INV_TOTAL says 0');
+    // And a total said of an inventory that draws nothing with a price.
+    const empty = vetion();
+    for (const cell of empty.view.result.inventories[0].cells) if (cell) cell.held = 0;
+    expect(checked(empty).problems).toContain('figureLeavesOut: the inventory "Inventory" draws nothing with a price, and RISK_INV_TOTAL stands');
 
     // A Fighter torso worn with the switch on, and its ornamented copy (the family, D25).
     expect(checked(swapPick(vetion(), 'body', FIGHTER_TORSO)).problems).toContain('neverWornWorn: body: Fighter torso is worn, and the wiki says it is lost for good');
