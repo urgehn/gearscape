@@ -526,6 +526,26 @@ describe('wilderness: a slot a row of required items locks (D26)', () => {
     expect(selection.risk.lost.map((entry) => entry.name)).toContain('Slayer helmet (i)');
     const [unkept] = selection.risk.requiredUnkept;
     expect(said(reason('RISK_WEAPON_UNKEPT', { item: unkept.name, gp: unkept.gp, role: 'required', limit: LIMIT }))).toContain('It is worn because this setup needs it');
+    // What of the row could be bought under the limit (review of the built work, finding 3): the
+    // Facemask, which the bank does not hold; the two helmets cost more.
+    expect(detail(head, 'RISK_REQUIRED_BUY')).toEqual(reason('RISK_REQUIRED_BUY', { items: ['Facemask'], prices: [price(FACEMASK)], limit: LIMIT }));
+    // At kept 3 the helmet is kept, and nothing of the kind is said.
+    expect(detail(krystilia('Dust Devils', ofBank('mid')).slots.head, 'RISK_REQUIRED_BUY')).toBeUndefined();
+  });
+
+  it('wilderness: an empty slot names the cheap groups of its list, and what cannot be traded and the death table prices under the limit (review of the built work, finding 3)', () => {
+    const { slots } = wild(KING_BLACK_DRAGON, 'Crossbow & shield', ofBank('late'));
+
+    // The hands' list holds the group Blessed vambraces before the d'hide ones: priced by the item it
+    // is shown by, it is named first.
+    const hands = detail(slots.hands, 'RISK_BUY').params;
+    expect(hands.items).toEqual(['Blessed vambraces', "Black d'hide vambraces", "Red d'hide vambraces"]);
+    expect(hands.prices.every((each) => each <= LIMIT)).toBe(true);
+    // The cape and the ring hold nothing that can be traded under the limit: what Perdu sells.
+    expect(slots.cape.pick).toBeNull();
+    expect(detail(slots.cape, 'RISK_BUY')).toBeUndefined();
+    expect(detail(slots.cape, 'RISK_BUY_UNLOCKED')).toEqual(reason('RISK_BUY_UNLOCKED', { items: ["Ava's accumulator", "Ava's attractor"], prices: [7000, 7000], limit: LIMIT }));
+    expect(detail(slots.ring, 'RISK_BUY_UNLOCKED').params).toMatchObject({ items: ["Explorer's ring 4"], prices: [200] });
   });
 
   it('wilderness: green dragons at kept 1 keep the weapon, wear the Anti-dragon shield and pass the Dragonfire shield over with SKIP_RISK_LIMIT', () => {

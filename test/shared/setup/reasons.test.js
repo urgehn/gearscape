@@ -170,6 +170,8 @@ const CATALOGUE = [
   'RISK_LOSS_PRICE ESTIMATE info',
   'RISK_LOSS_UNKNOWN RULE info',
   'RISK_BUY ESTIMATE info',
+  'RISK_BUY_UNLOCKED WIKI info',
+  'RISK_REQUIRED_BUY ESTIMATE info',
   'SKIP_RISK_LIMIT RULE info',
   'SKIP_RISK_GONE WIKI info',
   'SKIP_RISK_UNKNOWN RULE info',
@@ -1137,6 +1139,17 @@ const SENTENCES = [
     { items: ["Black d'hide body", 'Mixed hide top', 'Proselyte hauberk'], prices: [7400, 16400, 7000], limit: 25000 },
     "The wiki's choices for this slot that cost 25,000 gp or less: Black d'hide body (about 7.4K gp), Mixed hide top (about 16.4K gp), Proselyte hauberk (about 7K gp).",
   ],
+  // (review of the built work, finding 3) The wiki's prices of Perdu and of a new one, as they are.
+  [
+    'RISK_BUY_UNLOCKED',
+    { items: ['Ardougne cloak', "Ava's accumulator"], prices: [200, 7000], limit: 25000 },
+    "The wiki's choices for this slot that cost 25,000 gp or less to get again where you have unlocked them, from Perdu's Lost Property shop or as a new one: Ardougne cloak (200 gp), Ava's accumulator (7K gp).",
+  ],
+  [
+    'RISK_REQUIRED_BUY',
+    { items: ['Facemask'], prices: [1200], limit: 25000 },
+    'Of what this setup needs in this slot, these cost 25,000 gp or less: Facemask (about 1.2K gp).',
+  ],
   // 6.3 Skip reasons
   [
     'SKIP_RISK_LIMIT',
@@ -1264,11 +1277,11 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    // 123 of the amendment and Getting there, 34 of the Wilderness plan's 5.4, 1 of the review of
-    // the built work (RISK_REVENANT_DEATH, finding 4).
-    expect(codes).toHaveLength(158);
-    expect(new Set(codes).size).toBe(158);
-    expect(WILDERNESS_CODES).toHaveLength(35);
+    // 123 of the amendment and Getting there, 34 of the Wilderness plan's 5.4, 3 of the review of
+    // the built work (RISK_REVENANT_DEATH, finding 4; RISK_BUY_UNLOCKED, RISK_REQUIRED_BUY, finding 3).
+    expect(codes).toHaveLength(160);
+    expect(new Set(codes).size).toBe(160);
+    expect(WILDERNESS_CODES).toHaveLength(37);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 
@@ -1976,7 +1989,7 @@ describe('reasons: Wilderness risk', () => {
     }
     // Every estimate says it is one.
     const estimates = SENTENCES.filter(([code]) => WILDERNESS_CODES.includes(code) && REASON_CODES[code].provenance === 'ESTIMATE');
-    expect([...new Set(estimates.map(([code]) => code))].sort()).toEqual(['RISK_BUY', 'RISK_INV_TOTAL', 'RISK_KEPT', 'RISK_KEPT_FREE', 'RISK_LOSS_PRICE', 'RISK_TOTAL']);
+    expect([...new Set(estimates.map(([code]) => code))].sort()).toEqual(['RISK_BUY', 'RISK_INV_TOTAL', 'RISK_KEPT', 'RISK_KEPT_FREE', 'RISK_LOSS_PRICE', 'RISK_REQUIRED_BUY', 'RISK_TOTAL']);
     for (const [code, params] of estimates) expect(sentenceOf(code, params), code).toMatch(/GearScape's prices|\babout\b/);
   });
 

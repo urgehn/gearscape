@@ -642,6 +642,14 @@ const CATALOGUE = {
   RISK_LOSS_UNKNOWN: ['RULE', 'info', '', 'value mode traded', lossUnknown],
   // items and prices are two lists of one length; show() writes each item with its price.
   RISK_BUY: ['ESTIMATE', 'info', 'items prices limit', '', "The wiki's choices for this slot that cost {limit} gp or less: {items}."],
+  // Review of the built work, finding 3: the choices that cannot be traded and that the death
+  // table prices at the limit or less, from Perdu's Lost Property shop or as a new one, which only
+  // an account that unlocked them can get. The prices are the wiki's, written as they are.
+  RISK_BUY_UNLOCKED: ['WIKI', 'info', 'items prices limit', '',
+    "The wiki's choices for this slot that cost {limit} gp or less to get again where you have unlocked them, from Perdu's Lost Property shop or as a new one: {items}."],
+  // Review of the built work, finding 3: a slot a row of required items locks, worn over the limit
+  // and not kept: the row's entries for the slot that can be bought for the limit or less.
+  RISK_REQUIRED_BUY: ['ESTIMATE', 'info', 'items prices limit', '', 'Of what this setup needs in this slot, these cost {limit} gp or less: {items}.'],
   // 6.3 Skip reasons
   SKIP_RISK_LIMIT: ['RULE', 'info', 'item gp limit basis', '', by('basis', {
     price: '{item}: about {gp} gp, more than your limit of {limit} gp for an item that is not kept.',
@@ -728,6 +736,8 @@ const NUMBER_FORMATS = {
   RISK_LOSS_PRICE: { gp: formatGp },
   RISK_LOSS_UNKNOWN: { value: formatNumber },
   RISK_BUY: { limit: formatNumber },
+  RISK_BUY_UNLOCKED: { limit: formatNumber },
+  RISK_REQUIRED_BUY: { limit: formatNumber },
   SKIP_RISK_LIMIT: { gp: formatGp, limit: formatNumber },
   SKIP_RISK_UNKNOWN: { value: formatNumber },
   RISK_AMMO: { gp: formatGp },
@@ -737,7 +747,9 @@ const NUMBER_FORMATS = {
 
 // Two list parameters of one length, the second the prices of the items of the first: the
 // sentence writes each item with its price, "Black d'hide body (about 7.4K gp)".
-const PRICED_LISTS = { RISK_BUY: { items: 'prices' } };
+const PRICED_LISTS = { RISK_BUY: { items: 'prices' }, RISK_BUY_UNLOCKED: { items: 'prices' }, RISK_REQUIRED_BUY: { items: 'prices' } };
+// Priced lists whose prices are the wiki's own figures, written without "about".
+const EXACT_PRICES = ['RISK_BUY_UNLOCKED'];
 const PRICED_FAULT = (code, list, prices) => `${code}: ${list} and ${prices} must be lists of one length, each price a number`;
 
 // A sentence that tells the user what they have or lack, which a synced bank cannot know.
@@ -832,7 +844,8 @@ function show(code, name, value, now, params) {
     if (!Array.isArray(value) || !Array.isArray(amounts) || amounts.length !== value.length || !amounts.every(Number.isFinite)) {
       throw new TypeError(PRICED_FAULT(code, name, prices));
     }
-    return value.map((item, at) => `${item} (about ${formatGp(amounts[at])} gp)`).join(', ');
+    const about = EXACT_PRICES.includes(code) ? '' : 'about ';
+    return value.map((item, at) => `${item} (${about}${formatGp(amounts[at])} gp)`).join(', ');
   }
   return Array.isArray(value) ? value.join(LIST_JOINS[code]?.[name] ?? ', ') : String(value);
 }

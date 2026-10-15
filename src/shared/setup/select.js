@@ -22,7 +22,7 @@
 // profile whose rule does not run is today's walk with what it would risk said on its picks.
 
 import { evaluateCondition, setStatus } from './conditions.js';
-import { refView as refViewOf, tradeOf, tradeOfId } from './context.js';
+import { namedId, refView as refViewOf, tradeOfId } from './context.js';
 import { coverageOf } from './coverage.js';
 import { bestAmmoStrOf, comparedMetrics, fillSlot, fillWeapon, rankSlot, rankWeapons, slotMetric } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
@@ -56,6 +56,7 @@ const roundGain = (value) => Math.round(value * 1000) / 1000;
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const listOf = (value) => (Array.isArray(value) ? value : []);
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 const isCandidate = (ref) => ref.kind !== 'text' && ref.slotOk === true;
 // The lists an item of a worn slot is picked from; `special` is a list of its own.
@@ -1034,26 +1035,61 @@ function createWalk(ctx, call, required, rule = null) {
   }
 
   // An empty slot of the rule: nothing found may be worn there under the limit (KEEP_EMPTY
-  // riskLimit), with what the wiki's list offers under it (RISK_BUY: the first BUY_NAMED items
-  // it names before a "None" row, found or not, that can be traded and cost the limit or less,
-  // in its order; left out where there is none). accepts: what the slot may hold of its list (a
-  // blessing slot no arrows).
+  // riskLimit), with what the wiki's list offers under it, of the items it names before a "None"
+  // row, found or not, in its order, each list left out where it has none (review of the built
+  // work, finding 3):
+  //   RISK_BUY, the first BUY_NAMED that can be traded and cost the limit or less, a group by the
+  //     item it is shown by (tradeOf()'s rule, namedId());
+  //   RISK_BUY_UNLOCKED, the first BUY_NAMED that cannot be traded and that the death table prices
+  //     at the limit or less from Perdu's Lost Property shop or as a new one (basis perdu, rebuy).
+  // accepts: what the slot may hold of its list (a blessing slot no arrows).
   function riskEmpty(slot, passed, state, explain, partOf, accepts = () => true) {
     const empty = slotOf({ reason: reason('KEEP_EMPTY', { why: 'riskLimit', limit }), passed, state, explain });
     if (!explain) return empty;
+    const buy = { items: [], prices: [] };
+    const again = { items: [], prices: [] };
+    const add = (list, name, price) => {
+      if (list.items.length >= BUY_NAMED) return;
+      list.items.push(name);
+      list.prices.push(price);
+    };
+    for (const entry of entriesOf(slot, partOf)) {
+      if (entry.none) break;
+      const { ref } = entry.alt;
+      if (!['item', 'group'].includes(ref.kind) || ref.slotOk !== true || !accepts(ref)) continue;
+      if (buy.items.includes(ref.wikiName) || again.items.includes(ref.wikiName)) continue;
+      const id = namedId(ref);
+      const { price, tradeable } = tradeOfId(ctx, id);
+      if (tradeable === true) {
+        if (Number.isFinite(price) && price <= limit) add(buy, ref.wikiName, price);
+        continue;
+      }
+      if (tradeable !== false) continue;
+      const risk = riskOfId(id);
+      if (['perdu', 'rebuy'].includes(risk.basis) && Number.isFinite(risk.loss) && risk.loss <= limit) add(again, ref.wikiName, risk.loss);
+    }
+    if (buy.items.length > 0) empty.details.push(reason('RISK_BUY', { ...buy, limit }));
+    if (again.items.length > 0) empty.details.push(reason('RISK_BUY_UNLOCKED', { ...again, limit }));
+    return empty;
+  }
+
+  // What a slot a row of required items locks could hold under the limit, where it is worn over
+  // it and not kept (D26; review of the built work, finding 3): the row's entries for the slot that
+  // can be bought for the limit or less (RISK_REQUIRED_BUY), the first BUY_NAMED in the row's
+  // order, priced as tradeOf() prices an item. [] where there is none.
+  function requiredBuy(slot) {
+    const way = listOf(locks.get(slot)?.state?.row?.ways).find((each) => each?.kind === slot && Array.isArray(each.anyOf)) ?? null;
     const items = [];
     const prices = [];
-    for (const entry of entriesOf(slot, partOf)) {
-      if (entry.none || items.length === BUY_NAMED) break;
-      const { ref } = entry.alt;
-      if (ref.kind !== 'item' || ref.slotOk !== true || items.includes(ref.wikiName) || !accepts(ref)) continue;
-      const { price, tradeable } = tradeOf(ctx, ref);
-      if (tradeable !== true || !Number.isFinite(price) || price > limit) continue;
-      items.push(ref.wikiName);
-      prices.push(price);
+    for (const entry of way?.anyOf ?? []) {
+      if (items.length >= BUY_NAMED || items.includes(entry.name)) continue;
+      const priced = listOf(entry.ids).map((id) => tradeOfId(ctx, id)).filter((trade) => trade.tradeable === true && Number.isFinite(trade.price));
+      const cheapest = priced.length === 0 ? null : Math.min(...priced.map((trade) => trade.price));
+      if (cheapest === null || cheapest > limit) continue;
+      items.push(entry.name);
+      prices.push(cheapest);
     }
-    if (items.length > 0) empty.details.push(reason('RISK_BUY', { items, prices, limit }));
-    return empty;
+    return items.length === 0 ? [] : [reason('RISK_REQUIRED_BUY', { items, prices, limit })];
   }
 
   // The SlotBank of a worn slot under the rule. keeper: the slot is a keeper's and wears its best
@@ -1326,6 +1362,8 @@ function createWalk(ctx, call, required, rule = null) {
       }
       for (const entry of selection.special) entry.reasons = linesOf(entry.ownedId, entry.risk, keeperOf('special', entry.ownedId));
       if (rule !== null) {
+        // An item a row needs, worn over the limit and not kept: what of the row costs less.
+        for (const { slot } of summary.requiredUnkept) selection.slots[slot].details.push(...requiredBuy(slot));
         const weapon = selection.slots.weapon;
         if (weapon.pick !== null && ctx.deathIndex.alwaysLostOf(weapon.pick.ownedId) === 'ether') weapon.warnings.push(reason('RISK_ETHER', { weapon: weapon.pick.name }));
         const ammo = selection.slots.ammo;
