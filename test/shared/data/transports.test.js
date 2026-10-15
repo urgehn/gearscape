@@ -55,15 +55,27 @@ describe('transports.json', () => {
     // redirects there), at the revision that was saved; a code not listed asks for nothing more (D10).
     expect(transports.fairyCodesFrom).toEqual({ page: 'Fairy ring', revid: 15366244 });
     expect(transports.fairyCodes.map((entry) => entry.code)).toEqual([
-      'AIS', 'AJP', 'AJQ', 'AKP', 'AKR', 'BJR', 'BJS', 'BLQ', 'CIP', 'CIR', 'CIS', 'CJQ', 'CKQ', 'CLR', 'DIQ', 'DJR', 'DLP', 'DLS',
+      'AIS', 'AJP', 'AJQ', 'AKP', 'AKR', 'BIP', 'BJR', 'BJS', 'BLQ', 'CIP', 'CIR', 'CIS', 'CJQ', 'CKQ', 'CLR', 'DIQ', 'DJR', 'DLP', 'DLS',
     ]);
     expect(transports.fairyCodes.every((entry) => entry.validated && entry.evidence.every((quote) => quote.page === 'Fairy ring'))).toBe(true);
   });
 
   it('transports: a fairy code asks for what its row of the page "Fairy ring" says', () => {
     const codeOf = (name) => transports.fairyCodes.find((entry) => entry.code === name);
-    // "Requires completion of the Regicide quest." (BJS, near Zul-Andra)
-    expect(codeOf('BJS').req).toEqual(quest('Regicide'));
+    // "Requires completion of the Regicide quest. 76 Agility is needed to jump off the island."
+    // (BJS, near Zul-Andra): every way through the code leaves its island, so both are the code's
+    // (review of 2026-10-15 after Q1, finding 1).
+    expect(codeOf('BJS').req).toEqual({ t: 'all', of: [quest('Regicide'), { t: 'skill', skill: 'agility', level: 76 }] });
+    // "Requires completion of the Monkey Madness I quest. In addition, 48 Agility and a Ninja
+    // monkey greegree or Kruk monkey greegree are required to exit the agility course" (CLR).
+    expect(codeOf('CLR').req).toEqual({
+      t: 'all',
+      of: [
+        quest('Monkey Madness I'),
+        { t: 'skill', skill: 'agility', level: 48 },
+        { t: 'item', entries: [{ item: 'Ninja monkey greegree' }, { item: 'Kruk monkey greegree' }], names: ['Ninja monkey greegree', 'Kruk monkey greegree'] },
+      ],
+    });
     // "Requires partial completion of the Holy Grail quest." (BJR, the Fisher Realm)
     expect(codeOf('BJR').req).toEqual(quest('Holy Grail', 'partial'));
     // "The player must have visited Great Kourend at least once to access this fairy ring." (CIS):
@@ -78,8 +90,9 @@ describe('transports.json', () => {
     });
     // "Only works if the player has a fairy ring in their house." (DIQ): the house's own ring.
     expect(codeOf('DIQ').req.id).toBe(rowOf('poh:fairy ring').req.of[1].id);
-    // BIP needs 50 Agility for its shortcut out, not for the ring: it is no code of the list.
-    expect(codeOf('BIP')).toBeUndefined();
+    // "Empty island with a shortcut to enter Mort Myre, requiring level 50 Agility." (BIP): the way
+    // off the island is the code's too.
+    expect(codeOf('BIP').req).toEqual({ t: 'skill', skill: 'agility', level: 50 });
   });
 
   it('transports: no two rows share an id or a link', () => {

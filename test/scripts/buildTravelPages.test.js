@@ -69,16 +69,16 @@ describe('build-travel-pages', () => {
     expect(counts.places).toBe(table.places.length);
     expect(counts.bossPlaces + counts.taskPlaces).toBeGreaterThanOrEqual(counts.places);
     expect(counts.monsterPages).toBe(table.monsterPages.length);
-    // Of the fifteen task pages with text, thirteen have a location table: Slayer task/Dragons
+    // Of the sixteen task pages with text, fourteen have a location table: Slayer task/Dragons
     // lists other task pages, and Slayer task/Drakes has no "Location" table.
-    expect(counts.taskPages).toBe(15);
-    expect(counts.taskPagesWithTable).toBe(13);
+    expect(counts.taskPages).toBe(16);
+    expect(counts.taskPagesWithTable).toBe(14);
     // Entries of a task page with a table, and their monster pages, apart from the others.
     expect(counts.entriesWithTable + counts.entriesWithoutTable).toBe(counts.entries);
     expect(counts.entries).toBe(fixtureEntries().filter((entry) => entry.monsterPages.length > 0).length);
     const withTable = new Set(['Slayer task/Basilisks', 'Slayer task/Hydras', 'Slayer task/Blue dragons', 'Slayer task/Banshees', 'Slayer task/Lizards',
       'Slayer task/Cave horrors', 'Slayer task/Turoth', 'Slayer task/Hellhounds', 'Slayer task/Elves', 'Slayer task/Kalphites', 'Slayer task/Lizardmen',
-      'Slayer task/Pyrefiends', 'Slayer task/Dark beast']);
+      'Slayer task/Pyrefiends', 'Slayer task/Dark beast', 'Slayer task/Monkeys']);
     const pagesWith = new Set(fixtureEntries().filter((entry) => withTable.has(entry.taskPage)).flatMap((entry) => entry.monsterPages));
     expect(counts.monsterPagesWithTable).toBe(pagesWith.size);
     expect(counts.monsterPagesWithoutTable).toBe(new Set(fixtureEntries().filter((entry) => !withTable.has(entry.taskPage)).flatMap((entry) => entry.monsterPages)).size);
@@ -124,7 +124,7 @@ describe('build-travel-pages', () => {
     expect(table.monsterPages.filter((title) => title === 'Basilisk')).toHaveLength(1);
     expect(table.monsterPages[0]).toBe('Aaa test');
     expect(table.monsterPages.at(-1)).toBe('Zzz test');
-    expect(counts.taskPages).toBe(16);
+    expect(counts.taskPages).toBe(17);
 
     // Konar's areas, from the column of her locations: each once and sorted, without the
     // picture, the footnote and the other table.
