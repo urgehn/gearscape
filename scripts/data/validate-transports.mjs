@@ -26,7 +26,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateTransports } from '../../src/shared/data/validate.js';
+import { bucketSpellbook, validateTransports } from '../../src/shared/data/validate.js';
 import { parseWays, transportSection } from '../../src/shared/travel/sections.js';
 import { buildTransportIndex, linkKey, resolveRef } from '../../src/shared/travel/transports.js';
 import { savedData } from './validate-curated.mjs';
@@ -65,6 +65,27 @@ export function transportSections({ strategyPages = [], taskPages = [], placePag
   return sections;
 }
 
+// spellRows: the rows of the infobox_spell bucket. → Map<lower-case spell name, { spellbook,
+// level, written }>, a row under its page name and its sub-page name: spellbook as the table
+// writes it (bucketSpellbook), level the number of its `json`, or null, written the bucket's own
+// word for the book. The first row of a name wins.
+export function bucketSpells(spellRows) {
+  const spells = new Map();
+  for (const row of listOf(spellRows)) {
+    let level = null;
+    try {
+      level = Number(JSON.parse(row?.json)?.level);
+    } catch {
+      level = null;
+    }
+    const entry = { spellbook: bucketSpellbook(row?.spellbook), level: Number.isFinite(level) ? level : null, written: row?.spellbook ?? null };
+    for (const name of [row?.page_name, row?.page_name_sub]) {
+      if (typeof name === 'string' && !spells.has(name.toLowerCase())) spells.set(name.toLowerCase(), entry);
+    }
+  }
+  return spells;
+}
+
 // table: transports.json. index: the wiki item index. sections: transportSections(). pages:
 // Map<title, wikitext> of the saved pages the quotes stand on. questNames: the saved quest list.
 // spellRows: the rows of the infobox_spell bucket, or null while they are not saved.
@@ -73,7 +94,8 @@ export function checkTransports({ table, index, sections, pages, questNames, spe
   const tindex = buildTransportIndex(table, { index });
   const methods = listOf(table?.methods);
   const rowIds = new Set(methods.map((method) => method.id));
-  const problems = [...tindex.problems, ...validateTransports(table, { questNames, pages })];
+  const spells = Array.isArray(spellRows) ? bucketSpells(spellRows) : null;
+  const problems = [...tindex.problems, ...validateTransports(table, { questNames, pages, spells })];
 
   const namedRows = new Set();
   const namedDestinations = new Set();
@@ -134,24 +156,18 @@ export function checkTransports({ table, index, sections, pages, questNames, spe
     if (begins.length !== 1) problems.push(`notWays: "${entry.starts}" begins ${begins.length} ways of ${entry.page}, not one`);
   }
 
-  // A spell's book and level, against its row of the bucket (R1).
-  if (Array.isArray(spellRows)) {
-    const rowOf = (name) => spellRows.find((row) => [row?.page_name, row?.page_name_sub].some((title) => typeof title === 'string' && title.toLowerCase() === name.toLowerCase()));
+  // A spell's book and level, against its row of the bucket (R1); the bucket's "normal" book is
+  // the table's "Standard" (bucketSpellbook).
+  if (spells !== null) {
     for (const method of methods.filter((each) => each.kind === 'spell')) {
-      const row = rowOf(method.name);
+      const row = spells.get(String(method.name).toLowerCase());
       if (!row) {
         problems.push(`${method.id}: the bucket has no row of this spell`);
         continue;
       }
-      let level = null;
-      try {
-        level = Number(JSON.parse(row.json)?.level);
-      } catch {
-        level = null;
-      }
       const wanted = listOf(method.req?.of).find((part) => part?.t === 'skill' && part.skill === 'magic')?.level ?? null;
-      if (String(row.spellbook).toLowerCase() !== String(method.spellbook).toLowerCase()) problems.push(`${method.id}: the bucket gives the ${row.spellbook} spellbook, the table ${method.spellbook}`);
-      if (Number.isFinite(level) && level !== wanted) problems.push(`${method.id}: the bucket gives level ${level}, the table ${wanted}`);
+      if (row.spellbook !== method.spellbook) problems.push(`${method.id}: the bucket gives the ${row.written} spellbook, the table ${method.spellbook}`);
+      if (Number.isFinite(row.level) && row.level !== wanted) problems.push(`${method.id}: the bucket gives level ${row.level}, the table ${wanted}`);
     }
   }
 

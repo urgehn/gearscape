@@ -1356,12 +1356,25 @@ function transportEvidenceProblems(owner, pages, exempt) {
   return problems.length === 0 && evidence.length > 0 ? ['every quote holds and names every leaf, so the row must say validated: true'] : [];
 }
 
+// The book of a row of the infobox_spell bucket (its field `spellbook`, R1 of the Getting there
+// plan) as the table writes it: the bucket calls the standard book "normal". → a book of
+// SPELLBOOKS, or null for any other value ("all", none).
+const BUCKET_BOOKS = Object.freeze({ normal: 'Standard', standard: 'Standard', ancient: 'Ancient', lunar: 'Lunar', arceuus: 'Arceuus' });
+export function bucketSpellbook(value) {
+  const key = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return Object.hasOwn(BUCKET_BOOKS, key) ? BUCKET_BOOKS[key] : null;
+}
+
 // table: transports.json { generatedAt, fairyCodesFrom, fairyCodes, methods } (plan 5.2).
 // questNames: the saved quest list. pages: Map<title, wikitext> of the saved pages, or null: then
 // the evidence of D27 is not checked (the curated test runs without it; the script with it).
+// spells: Map<lower-case spell name, { spellbook, level }> of the infobox_spell bucket (R1), or
+// null: a spell's Magic level is named by its row there when that row gives the spell's book and
+// that level (D27: "A spell's book and level are checked against its infobox_spell row");
+// without it, only a quote names the level.
 // → the problems, each naming its row by id ("item:ring of shadows: …"), its destination
 // ("…, destination the Stranglewood: …") or its code ("fairy code BIP: …").
-export function validateTransports(table, { questNames, pages = null } = {}) {
+export function validateTransports(table, { questNames, pages = null, spells = null } = {}) {
   if (!isObject(table)) return [NOT_A_TABLE];
   const problems = dateProblems(table);
   const quests = new Set(Array.isArray(questNames) ? questNames : []);
@@ -1442,7 +1455,10 @@ export function validateTransports(table, { questNames, pages = null } = {}) {
     }
 
     if (pages instanceof Map) {
-      const exempt = (leaf) => method.kind === 'item' && leaf.t === 'item';
+      const bucketRow = method.kind === 'spell' && spells instanceof Map && isText(method.name) ? spells.get(method.name.toLowerCase()) : undefined;
+      const fromBucket = (leaf) => isObject(bucketRow) && bucketRow.spellbook === method.spellbook
+        && leaf.t === 'skill' && leaf.skill === 'magic' && leaf.level === bucketRow.level;
+      const exempt = (leaf) => (method.kind === 'item' && leaf.t === 'item') || fromBucket(leaf);
       for (const problem of transportEvidenceProblems(method, pages, exempt)) say(problem);
       for (const destination of Array.isArray(destinations) ? destinations.filter(isObject) : []) {
         for (const problem of transportEvidenceProblems(destination, pages, () => false)) problems.push(`${label}, destination ${destination.name}: ${problem}`);

@@ -5,7 +5,7 @@
 // saved pages by scripts/data/validate-transports.mjs (test/scripts/validateTransports.test.js).
 import { describe, expect, it } from 'vitest';
 import { tables } from '../../../src/shared/data/index.js';
-import { validateTransports } from '../../../src/shared/data/validate.js';
+import { bucketSpellbook, validateTransports } from '../../../src/shared/data/validate.js';
 import { linkKey } from '../../../src/shared/travel/transports.js';
 import { questNames } from '../setup/data.js';
 
@@ -260,6 +260,36 @@ describe('validateTransports', () => {
     expect(check(withRow(plainRow({ sharedBase: true })))).toEqual(['item:test ring: sharedBase is true only for a row with destinations']);
     expect(check(withRow(plainRow({ destinations: [{ ...destination, words: ['Test Place'] }] })))).toEqual(['item:test ring, destination Test Place: words must be a list of lower-case words']);
     expect(check(withRow(plainRow({ destinations: [{ ...destination, validated: null }] })))).toEqual(['item:test ring, destination Test Place: validated must be true or false']);
+  });
+
+  it("a spell's book and Magic level are named by its row of the infobox_spell bucket (D27), and only by a row that gives both", () => {
+    // An invented spell of the standard book at level 25 with a quest of its own, and a page that
+    // quotes the quest; the level stands on no page, only in the bucket row (R1).
+    const pages = new Map([['Test page', 'The Test Teleport is unlocked by the Cook\'s Assistant quest.']]);
+    const spell = (more = {}) => plainRow({
+      id: 'spell:test teleport',
+      kind: 'spell',
+      name: 'Test Teleport',
+      links: ['Test Teleport'],
+      spellbook: 'Standard',
+      req: { t: 'all', of: [skill('magic', 25), quest("Cook's Assistant")] },
+      evidence: [{ page: 'Test page', quote: "unlocked by the Cook's Assistant quest" }],
+      ...more,
+    });
+    const only = (row, spells) => validateTransports({ ...structuredClone(transports), methods: [row] }, { questNames: questNames(), pages, spells });
+    const bucket = (spellbook, level) => new Map([['test teleport', { spellbook, level }]]);
+    expect(only(spell(), bucket('Standard', 25))).toEqual([]);
+    // Without the bucket, or with a row of another level or book, no quote names the level.
+    expect(only(spell(), null)).toEqual(['spell:test teleport: no quote names 25 magic']);
+    expect(only(spell(), bucket('Standard', 30))).toEqual(['spell:test teleport: no quote names 25 magic']);
+    expect(only(spell(), bucket('Lunar', 25))).toEqual(['spell:test teleport: no quote names 25 magic']);
+    // The quest still needs its quote.
+    expect(only(spell({ evidence: [] }), bucket('Standard', 25))).toEqual(["spell:test teleport: no quote names Cook's Assistant"]);
+    // Backed in full and saying false, it must say true.
+    expect(only(spell({ validated: false }), bucket('Standard', 25))).toEqual(['spell:test teleport: every quote holds and names every leaf, so the row must say validated: true']);
+    // The bucket names the standard book "normal"; the table "Standard".
+    expect([bucketSpellbook('normal'), bucketSpellbook('Ancient'), bucketSpellbook('lunar'), bucketSpellbook('arceuus'), bucketSpellbook('all'), bucketSpellbook(undefined)])
+      .toEqual(['Standard', 'Ancient', 'Lunar', 'Arceuus', null, null]);
   });
 
   it('a fairy code is three capitals with its own requirement, validation and evidence', () => {

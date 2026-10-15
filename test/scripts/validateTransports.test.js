@@ -4,10 +4,10 @@
 // saved "Unlockable content" for the quotes, and the item index of the fixture slice. Nothing
 // here reads the saved data or the network.
 import { describe, expect, it } from 'vitest';
-import { checkTransports, reportLines, transportSections } from '../../scripts/data/validate-transports.mjs';
+import { bucketSpells, checkTransports, reportLines, transportSections } from '../../scripts/data/validate-transports.mjs';
 import { tables } from '../../src/shared/data/index.js';
 import { index, questNames, rawPage, taskPages } from '../shared/setup/data.js';
-import { sourcePages, standInPlacePages, standInSpellRows, strategyPages, travelTaskPages } from '../shared/travel/data.js';
+import { sourcePages, spellRows, standInPlacePages, standInSpellRows, strategyPages, travelTaskPages } from '../shared/travel/data.js';
 
 const { transports } = tables;
 const WIKI = 'https://oldschool.runescape.wiki/w/';
@@ -99,6 +99,16 @@ describe('validate-transports', () => {
     expect(problems.join('\n')).not.toMatch(/test ancient teleport: the bucket gives level/);
     // Without the bucket the books and levels are not held against it.
     expect(run(tableOf([spell('Test Teleport', 'Standard', 30)])).problems.join('\n')).not.toMatch(/bucket/);
+
+    // The rows R1 saved write the book in lower case ("ancient", "arceuus"; the standard book is
+    // "normal"): Kharyrll Teleport is Ancient at 66 and Barrows Teleport Arceuus at 83 as the table
+    // has them; written as Lunar at 66, Kharyrll differs in its book alone.
+    const real = (spells) => run(tableOf(spells), { spellRows: spellRows() }).problems.filter((line) => /bucket/.test(line));
+    expect(real([spell('Kharyrll Teleport', 'Ancient', 66), spell('Barrows Teleport', 'Arceuus', 83)])).toEqual([]);
+    expect(real([spell('Kharyrll Teleport', 'Lunar', 66)])).toEqual(['spell:kharyrll teleport: the bucket gives the ancient spellbook, the table Lunar']);
+    expect(bucketSpells(spellRows()).get('kharyrll teleport')).toEqual({ spellbook: 'Ancient', level: 66, written: 'ancient' });
+    // The "Minigame Teleport" row of the bucket is of every book ("all"): no book of the table.
+    expect(bucketSpells(spellRows()).get('minigame teleport')).toMatchObject({ spellbook: null, level: 1 });
   });
 
   it('validate-transports: each entry of notWays begins exactly one way of its page', () => {
