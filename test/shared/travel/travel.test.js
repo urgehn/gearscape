@@ -290,6 +290,21 @@ describe('travel: Slayer tasks', () => {
     expect(ungael.access).toEqual([]);
   });
 
+  it("travel: a boss offered as a task's monster takes its strategy page's route for its first place, as its own page does (review finding 7)", () => {
+    // Ungael, the Blue Dragons row of Vorkath: Vorkath/Strategies' "Banking and transportation"
+    // is its route, as on the boss's page, whether Vorkath is picked or its group is shown.
+    const picked = task('Blue Dragons', { monster: 'Vorkath' });
+    const [ungael] = placesOf(picked);
+    expect(ungael.label).toBe('Ungael');
+    expect(ungael.route.source).toEqual({ page: 'Vorkath/Strategies', section: 'Banking and transportation', checkedAt: FIXTURE_NOW });
+    expect(ungael.route).toEqual(placesOf(boss('vorkath'))[0].route);
+    const grouped = task('Blue Dragons').groups.find((group) => group.monster === 'Vorkath');
+    expect(grouped.places[0].route.source.page).toBe('Vorkath/Strategies');
+    // A monster of no strategy page keeps the routes of its places' pages.
+    const other = task('Blue Dragons').groups.find((group) => group.monster !== null && group.monster !== 'Vorkath');
+    if (other) for (const place of other.places) expect(place.route.source?.page ?? null).not.toBe('Vorkath/Strategies');
+  });
+
   it('travel: a picked monster without rows of its own shows its own page\'s places, with the facts of the matching rows', () => {
     // Every row of Hellhounds is for the whole task; the hellhound's own page (written here) lists
     // two of its places and one the table does not.

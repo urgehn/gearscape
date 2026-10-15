@@ -557,10 +557,14 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //                                                       noPage: a page no list of travel-pages names (ROUTE_NO_PAGE);
 //                                                       missing: travel-pages has not arrived
 //       listed(title) → boolean,                        the list of travel-pages names the title
-//       task(category) → { category, rows: [Place], held, monsterPages: [title], own } | null }
+//       task(category) → { category, rows: [Place], held, monsterPages: [title], own, specials } | null }
 //                                                       rows: parseLocationTables of its task page, each with its key;
 //                                                       held: the task page's text is held, or it has none; own: the
-//                                                       task page's ownRoute, else that of its special marked own
+//                                                       task page's ownRoute, else that of its special marked own;
+//                                                       specials (section 13, finding 7): [{ kind, page }] of the entry
+//   buildTravel, section 13, finding 7: in a task's view the first place of a monster's list (picked, or a group of
+//   D16) whose monster is a boss of the catalogue, or a special whose page is the monster's ("Vorkath/Strategies"),
+//   takes that page's route (the place its words name, else the first), as D1 gives it on the boss's own page.
 //   bossPage: only whether boss-pages has arrived (the places are the catalogue's); quests: the saved quest names for
 //   parseWays and parseLocationTables, or null (only links are read). A raid mode without a route or a place of its
 //   own takes its base raid's (D1, D13).

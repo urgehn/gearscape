@@ -170,6 +170,8 @@ export function buildTravelShared(input = {}) {
         held: !isText(entry.taskPage) || text !== null,
         monsterPages,
         own: isRoute(fromPage) || ownPage === null ? fromPage : ownRoute(ownPage),
+        // The pages of the entry's specials (3a D5): a boss's strategy page, a monster's own one.
+        specials: listOf(entry.specials).filter((special) => isObject(special) && isText(special.page)).map((special) => ({ kind: special.kind ?? null, page: special.page })),
       });
     }
     return tasks.get(key);
@@ -235,13 +237,15 @@ function placeView(place, shared, ctx, own, missing) {
 const banded = (views) => [...views.filter((view) => view.route?.suggested), ...views.filter((view) => !view.route?.suggested)];
 
 // lists: [{ monster, label, places: [Place] }] in the order to show; first: the place that takes
-// the subject's own route; order: every place shown, in the wiki's order. → { groups,
-// lockedPlaces, lockedReason }: the groups without the places that are folded, each folded place
-// once, and the label of their fold. A group left empty is none.
-function drawn(lists, { shared, ctx, first, own, missing, order }) {
+// the subject's own route; owns (review of 2026-10-15 after Q1, finding 7): Map<Place, route>, the
+// first place of a monster that has a strategy page of its own, which takes that page's route;
+// order: every place shown, in the wiki's order. → { groups, lockedPlaces, lockedReason }: the
+// groups without the places that are folded, each folded place once, and the label of their fold.
+// A group left empty is none.
+function drawn(lists, { shared, ctx, first, own, owns = null, missing, order }) {
   const views = new Map();
   const of = (place) => {
-    if (!views.has(place)) views.set(place, placeView(place, shared, ctx, place === first ? own : null, missing));
+    if (!views.has(place)) views.set(place, placeView(place, shared, ctx, owns?.get(place) ?? (place === first ? own : null), missing));
     return views.get(place);
   };
   const groups = lists.map(({ monster, label, places }) => ({
@@ -358,6 +362,23 @@ function namedPlace(places, route) {
   return at < 0 ? null : places[at];
 }
 
+// The route of a monster's own strategy page: a boss of the catalogue of that name, or a special
+// of the entry whose page is the monster's ("Vorkath/Strategies"); the first such page whose
+// section GearScape holds. → { route } | null.
+const STRATEGIES = /\/Strategies$/i;
+function strategyRoute(shared, read, monster) {
+  const name = wikiTitle(monster);
+  const pages = [
+    ...[...shared.bosses.values()].filter((each) => wikiTitle(each.name) === name && isText(each.strategyPage)).map((each) => each.strategyPage),
+    ...listOf(read?.specials).map((special) => special.page).filter((page) => isText(page) && wikiTitle(page.replace(STRATEGIES, '')) === name),
+  ];
+  for (const page of new Set(pages)) {
+    const found = shared.ownRoute(page);
+    if (isRoute(found)) return found;
+  }
+  return null;
+}
+
 // The places of a picked monster (D16): its own rows of the task; else its own page's LocLines,
 // each matched to the task's rows by place key (the row giving its facts, access and notes);
 // else null.
@@ -413,6 +434,16 @@ function taskView(shared, category, monster, ctx, facts, accountId) {
   const shown = picked === null ? places : [...new Set(lists.flatMap((list) => list.places))];
   // The place the task's own section is the route of: the one its words name, else the first.
   const first = (ownRoute === null ? null : namedPlace(shown, ownRoute.route)) ?? (shown.includes(places[0]) ? places[0] : shown[0] ?? null);
+  // The first place of a monster that has a strategy page of its own (a boss of the catalogue, a
+  // special monster of the entry) takes that page's route, as the boss's own page gives it (D1;
+  // review of 2026-10-15 after Q1, finding 7): the place its words name, else the first.
+  const owns = new Map();
+  for (const list of lists) {
+    const route = isText(list.monster) ? strategyRoute(shared, read, list.monster) : null;
+    const place = route === null ? null : namedPlace(list.places, route.route) ?? list.places[0] ?? null;
+    if (place !== null && !owns.has(place)) owns.set(place, route);
+  }
+  const ownOf = (place) => owns.get(place) ?? (place === first ? ownRoute : null);
 
   // Konar's area decides (D17): the places it names (every row of the area: a dungeon and its
   // upper level, review of 2026-10-15, finding 6), the task's other places behind a fold.
@@ -424,8 +455,8 @@ function taskView(shared, category, monster, ctx, facts, accountId) {
     const inArea = candidates.filter((place) => areaKey(place.label) === areaKey(area) || (isText(place.page) && areaKey(place.page) === areaKey(area)));
     const assigned = inArea.length > 0 ? inArea : [{ key: placeKey({ page, label: area }), page, label: area, facts: null, access: null, notes: [] }];
     const others = candidates.filter((place) => !assigned.includes(place));
-    const main = drawn([{ monster: null, label: null, places: assigned }], { shared, ctx, first: assigned.includes(first) ? first : null, own: ownRoute, missing, order: assigned });
-    const rest = others.map((place) => placeView(place, shared, ctx, place === first ? ownRoute : null, missing).view);
+    const main = drawn([{ monster: null, label: null, places: assigned }], { shared, ctx, first: assigned.includes(first) ? first : null, own: ownRoute, owns, missing, order: assigned });
+    const rest = others.map((place) => placeView(place, shared, ctx, ownOf(place), missing).view);
     return done({
       notes: [reason('PLACE_ASSIGNED', { area, master }), ...notes],
       groups: main.groups,
@@ -441,8 +472,8 @@ function taskView(shared, category, monster, ctx, facts, accountId) {
     const master = tidyTaskName(facts?.call?.master ?? facts?.master ?? '') || WILDERNESS_MASTER;
     const kept = lists.map((list) => ({ ...list, places: list.places.filter(namesWilderness) }));
     const order = shown.filter(namesWilderness);
-    const main = drawn(kept, { shared, ctx, first: order.includes(first) ? first : null, own: ownRoute, missing, order });
-    const rest = shown.filter((place) => !namesWilderness(place)).map((place) => placeView(place, shared, ctx, place === first ? ownRoute : null, missing).view);
+    const main = drawn(kept, { shared, ctx, first: order.includes(first) ? first : null, own: ownRoute, owns, missing, order });
+    const rest = shown.filter((place) => !namesWilderness(place)).map((place) => placeView(place, shared, ctx, ownOf(place), missing).view);
     return done({
       notes: [reason('WILDERNESS_TASK', { master }), ...notes],
       ...main,
@@ -458,7 +489,7 @@ function taskView(shared, category, monster, ctx, facts, accountId) {
     }
     return done({ notes: knowsNone ? [reason('PLACE_NONE', { subject: read.category })] : [] });
   }
-  return done({ notes, ...drawn(lists, { shared, ctx, first, own: ownRoute, missing, order: shown }) });
+  return done({ notes, ...drawn(lists, { shared, ctx, first, own: ownRoute, owns, missing, order: shown }) });
 }
 
 // shared: buildTravelShared(). subject: { kind: 'boss', key } | { kind: 'task', category }.
