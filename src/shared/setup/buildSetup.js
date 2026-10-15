@@ -19,7 +19,7 @@ import { hasWord } from './activity.js';
 import { evaluateCondition, setStatus } from './conditions.js';
 import { namedId, tradeOfId } from './context.js';
 import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
-import { slotMetric } from './fill.js';
+import { lowersCompared, slotMetric } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
 import { annotateInventory, checkChecklist, checkInventory, checkRequiredLines, genericChecklist, requiredLines } from './inventory.js';
 import { checkReason, reason, reasonSentence } from './reasons.js';
@@ -772,11 +772,14 @@ export function checkSetup(result, ctx, call) {
   const inHand = weapon === null ? null : { id: weapon.ownedId, row: weaponRow };
   const ruled = isRecord(result.risk) && result.risk.active === true;
   const floor = ruled ? Math.min(...listOf(result.risk.keptItems).filter((entry) => entry?.designated === true).map((entry) => entry.keepValue).filter(Number.isFinite)) : Infinity;
+  // A fill under the limit lowers none of the first two bonuses of the class it was read for
+  // (params.cls; lowersCompared(), review of the built work, finding 11).
   const fillsOf = (name, params) => {
     const riskFilter = !ruled ? null : Number.isFinite(params?.limit) ? 'cheap' : name === 'ammo' ? null : 'wearable';
     const pool = [...fillCandidates(ctx, call, name, inHand, { riskFilter }).entries()];
     const keptOut = (id) => riskFilter === 'cheap' && riskOf(ctx, id).keepValue * ORDER_MARGIN > floor;
-    return pool.filter(([, id]) => !keptOut(id)).map(([row]) => row);
+    const lowers = (row) => riskFilter === 'cheap' && lowersCompared(row, { cls: params?.cls ?? null, weaponRow }) !== null;
+    return pool.filter(([row, id]) => !keptOut(id) && !lowers(row)).map(([row]) => row);
   };
   for (const [name, pick] of picked) {
     const { code, params } = slots[name].reason ?? {};

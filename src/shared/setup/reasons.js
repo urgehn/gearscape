@@ -675,6 +675,10 @@ const CATALOGUE = {
   SKIP_RISK_ORDER: ['RULE', 'info', 'item keeper', '',
     '{item}: it is worth nearly as much as {keeper}, which is meant to be kept. The game might keep it instead.'],
   SKIP_RISK_SET: ['RULE', 'info', 'item set', '', '{item}: part of the {set} set. GearScape wears no set in a Wilderness setup.'],
+  // Review of the built work, finding 11: a fill under the limit that lowers one of the first two
+  // bonuses the setup is compared by. Magic damage is a percentage.
+  SKIP_RISK_LOWERS: ['RULE', 'info', 'item metric value', '', (params) =>
+    `{item}: it lowers your {metric} ({value}${params.metric === 'magic damage' ? '%' : ''}). GearScape fills no slot of a Wilderness setup under your limit with an item that lowers what the setup is worn for.`],
   // 6.5 Warnings on a picked item
   RISK_ETHER: ['WIKI', 'warn', 'weapon', '',
     'The wiki says the revenant ether in {weapon} is always lost when you die in the Wilderness, also when the weapon is kept.'],

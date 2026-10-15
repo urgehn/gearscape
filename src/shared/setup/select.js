@@ -24,7 +24,7 @@
 import { evaluateCondition, setStatus } from './conditions.js';
 import { namedId, refView as refViewOf, tradeOfId } from './context.js';
 import { coverageOf } from './coverage.js';
-import { bestAmmoStrOf, comparedMetrics, fillSlot, fillWeapon, rankSlot, rankWeapons, slotMetric } from './fill.js';
+import { bestAmmoStrOf, comparedMetrics, fillSlot, fillWeapon, lowersCompared, rankSlot, rankWeapons, slotMetric } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
@@ -837,14 +837,14 @@ function createWalk(ctx, call, required, rule = null) {
     }
     // Under the Wilderness rule a blessing is walked as any worn item is (W§5.6 step 9).
     const vetoing = typeof state.veto === 'function';
-    const allowed = vetoing ? ofKind.filter((row) => state.veto(held.get(row)) === null) : ofKind;
+    const allowed = vetoing ? ofKind.filter((row) => state.veto(held.get(row)) === null && cheapFillOk(row, fillEnvOf(weapon))) : ofKind;
     const filled = fillSlot('ammo', allowed, { cls: fillClass(weapon), weaponRow: weapon.row });
     if (!filled && vetoing && (allowed.length < ofKind.length || passed.some((skip) => RISK_VETOES.includes(skip.reason?.code)))) {
       return riskEmpty('ammo', passed, state, explain, () => 0, (ref) => kindOf(ref) === 'blessing');
     }
     if (!filled && weaponName === null) return emptySlot('noneFound', passed, state, explain);
     if (!filled) return emptySlot('notNeeded', passed, state, explain, weaponName);
-    const primary = reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value, ...(vetoing ? { limit } : {}) });
+    const primary = reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value, ...(vetoing ? { limit, ...fillClassParam(fillEnvOf(weapon)) } : {}) });
     return slotOf({ found: heldCopy(held.get(filled.row)), reason: primary, passed, state, explain });
   }
 
@@ -964,6 +964,13 @@ function createWalk(ctx, call, required, rule = null) {
     return { wikiName: index.nameOf(id), kind: 'item', id: itemId, image: index.imageOf(itemId) };
   }
   const fillEnvOf = (weapon) => ({ cls: fillClass(weapon), weaponRow: weapon.row });
+  // A fill under the limit is one that lowers none of the first two bonuses the class compares
+  // (lowersCompared(); review of the built work, finding 11), and its FILL_STAT names the class
+  // they were read for, so that checkSetup() reads the same.
+  const cheapFillOk = (row, env) => lowersCompared(row, env) === null;
+  // Why such a fill is passed over, named among the fills ranked above the pick.
+  const lowersSkip = (id, env) => reason('SKIP_RISK_LOWERS', { item: index.nameOf(id), ...lowersCompared(index.equipmentFor(id), env) });
+  const fillClassParam = (env) => (COMBAT_CLASSES.includes(env.cls) ? { cls: env.cls } : {});
 
   // The candidates of a worn slot under the rule (W§5.6 step 4, D12): every entry of its list the
   // walk accepts, judged as walkList() judges it (the part of a multi-style cell for the weapon in
@@ -993,7 +1000,9 @@ function createWalk(ctx, call, required, rule = null) {
     }
     if (noFill) return out;
     const pool = fillRows(slot, state);
-    for (const row of rankSlot(slot, [...pool.keys()], fillEnvOf(weapon))) {
+    const env = fillEnvOf(weapon);
+    for (const row of rankSlot(slot, [...pool.keys()], env)) {
+      if (mode === 'cheap' && !cheapFillOk(row, env)) continue;
       if (riskSkip(pool.get(row), mode) === null) add(null, heldCopy(pool.get(row)));
     }
     return out;
@@ -1006,7 +1015,8 @@ function createWalk(ctx, call, required, rule = null) {
   //   passed: the entries of the list passed over, the first few with a reason, in its order;
   //   fillSkips: the fills ranked above the pick that the veto refused, as held items;
   //   none: a "None" row came first; vetoed: a found item was passed over for its loss.
-  function walkRisk(slot, state, weapon, veto) {
+  // cheap: the walk of a slot that is no keeper's, whose fills are held to cheapFillOk().
+  function walkRisk(slot, state, weapon, veto, cheap) {
     const judged = { ...state, veto };
     const passed = [];
     let vetoed = false;
@@ -1027,7 +1037,8 @@ function createWalk(ctx, call, required, rule = null) {
     const fillSkips = [];
     const passing = [];
     for (const row of rankSlot(slot, [...pool.keys()], env)) {
-      const why = veto(pool.get(row));
+      // What it costs to lose first, then whether it lowers what the setup is worn for.
+      const why = veto(pool.get(row)) ?? (cheap && !cheapFillOk(row, env) ? lowersSkip(pool.get(row), env) : null);
       if (why === null) {
         passing.push(row);
       } else {
@@ -1102,11 +1113,11 @@ function createWalk(ctx, call, required, rule = null) {
   // limit (W§6.4). The fills the veto refused before the pick are named behind the entries of the
   // list, with one place kept for them.
   function wornRisk(slot, state, weapon, veto, keeper, explain) {
-    const hit = walkRisk(slot, state, weapon, veto);
+    const hit = walkRisk(slot, state, weapon, veto, !keeper);
     if (hit.entry) return slotOf({ found: hit.found, entry: hit.entry, reason: rankReason(hit.entry, hit.passed), passed: hit.passed, state, explain });
     const passed = [...hit.passed.slice(0, SKIPPED_SHOWN - Math.min(1, hit.fillSkips.length)), ...hit.fillSkips].slice(0, SKIPPED_SHOWN);
     if (hit.filled) {
-      const params = { basis: 'slotStat', metric: hit.filled.metric, value: hit.filled.value, ...(keeper ? {} : { limit }) };
+      const params = { basis: 'slotStat', metric: hit.filled.metric, value: hit.filled.value, ...(keeper ? {} : { limit, ...fillClassParam(fillEnvOf(weapon)) }) };
       return slotOf({ found: hit.found, reason: reason('FILL_STAT', params), passed, state, explain });
     }
     if (hit.vetoed) return riskEmpty(slot, passed, state, explain, partOfFor(state, weapon));
@@ -1433,10 +1444,11 @@ function createWalk(ctx, call, required, rule = null) {
     const state = { modes, weapon: null };
     const weapon = weaponOfRule(state, false);
     state.weapon = weapon.found ? { id: weapon.found.ownedId, row: weapon.row } : null;
-    return candidatesOf(slot, state, weapon, 'wearable').map(({ found }) => ({
+    const env = fillEnvOf(weapon);
+    return candidatesOf(slot, state, weapon, 'wearable').map(({ entry, found, row }) => ({
       ownedId: found.ownedId,
       name: index.nameOf(found.ownedId),
-      cheap: isCheap(riskOfId(found.ownedId), limit),
+      cheap: isCheap(riskOfId(found.ownedId), limit) && (entry !== null || locks.has(slot) || cheapFillOk(row, env)),
     }));
   }
 

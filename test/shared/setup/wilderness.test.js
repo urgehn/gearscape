@@ -152,7 +152,7 @@ describe('wilderness: the rule at the bosses of the fixtures', () => {
     expect(skips(slots.feet)[0]).toEqual(['Dragon boots', 'SKIP_RISK_LIMIT']);
     // The sallet and the ring are fills chosen under the limit; the Berserker ring, a fill over
     // it, is named among what the ring slot passed over.
-    expect(slots.head.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'prayer bonus', value: 4, limit: LIMIT }));
+    expect(slots.head.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'prayer bonus', value: 4, limit: LIMIT, cls: 'melee' }));
     expect(slots.ring.reason).toMatchObject({ code: 'FILL_STAT', params: { basis: 'slotStat', limit: LIMIT } });
     expect(skips(slots.ring)).toContainEqual(['Berserker ring', 'SKIP_RISK_LIMIT']);
     // No slot is empty.
@@ -207,10 +207,23 @@ describe('wilderness: the rule at the bosses of the fixtures', () => {
     // +5% magic damage over the cheap neck, and the sentence writes the percent sign.
     expect(detail(slots.neck, 'RISK_KEPT').params).toMatchObject({ kept: 3, gain: 5, metric: 'magic damage' });
     expect(said(detail(slots.neck, 'RISK_KEPT'))).toContain('It gives 5% more magic damage than');
-    // The legs are the Black d'hide chaps, not Ahrim's robeskirt.
-    expect(pickOf(selection, 'legs').ownedId).toBe(BLACK_DHIDE_CHAPS);
+    // Not Ahrim's robeskirt, over the limit; and since the review of the built work (finding 11)
+    // not the Black d'hide chaps (magic attack -10) nor the Proselyte sallet (magic attack below
+    // zero) as fills under the limit of a magic setup: the two slots are empty, and name what the
+    // wiki lists for them under the limit.
     expect(WORN_SLOTS.map((slot) => pickOf(selection, slot)?.ownedId)).not.toContain(FIGHTER_TORSO);
-    expect(WORN_SLOTS.filter((slot) => slots[slot].pick === null)).toEqual([]);
+    expect(WORN_SLOTS.filter((slot) => slots[slot].pick === null)).toEqual(['head', 'legs']);
+    for (const slot of ['head', 'legs']) {
+      expect(slots[slot].reason, slot).toEqual(reason('KEEP_EMPTY', { why: 'riskLimit', limit: LIMIT }));
+      expect(detail(slots[slot], 'RISK_BUY'), slot).toBeDefined();
+    }
+    expect(skips(slots.legs)).toContainEqual(["Ahrim's robeskirt", 'SKIP_RISK_LIMIT']);
+    // Both are among the cheap items the slots could be filled from: what lowers the magic bonuses
+    // is what keeps them out.
+    const trident = pickOf(selection, 'weapon').ownedId;
+    const fills = (slot) => [...fillCandidates(ofBank('mid'), bossCall(CALLISTO, 'Magic'), slot, { id: trident, row: index().equipmentFor(trident) }, { riskFilter: 'cheap' }).values()];
+    expect(fills('legs')).toContain(BLACK_DHIDE_CHAPS);
+    expect(fills('head')).toContain(PROSELYTE_SALLET);
   });
 
   it('S5: wilderness: the late bank at Calvar\'ion keeps the scythe, the Ultor ring and the Torva full helm, and passes the Infernal cape over', () => {
@@ -419,19 +432,23 @@ describe('wilderness: what the rule takes from the settings', () => {
     expect(detail(at25.slots.weapon, 'RISK_KEPT').params).toEqual({ kept: 3 });
     expect(detail(at25.slots.weapon, 'RISK_ASSUMED_VALUE').params).toEqual({ item: 'Magic shortbow (i)', as: ['Magic shortbow'], gp: 50602.5, plus: 'Magic shortbow scroll' });
     // The other two places by gain: in ranged strength every slot adds 0, so ranged attack
-    // decides. The Helm of Neitiznot (44,835.5) has 0 against the −3 of the Proselyte sallet, the
-    // head's cheap fill: +3. The Barrows gloves (130,000 to buy again) have 12 against the 11 of
-    // the Black d'hide vambraces: +1. The Amulet of fury (2,855,000) has 10, as the Amulet of
-    // glory: no gain, so it waits for a free place, and there is none.
-    expect(at25.risk.keepers).toEqual(['weapon', 'head', 'hands']);
-    expect(detail(at25.slots.head, 'RISK_KEPT').params).toEqual({ kept: 3, gain: 3, metric: 'ranged attack', over: 'Proselyte sallet' });
+    // decides. The Barrows gloves (130,000 to buy again) have 12 against the 11 of the Black d'hide
+    // vambraces: +1. The Helm of Neitiznot (44,835.5) has 0; the Proselyte sallet (−3 ranged
+    // attack) is no cheap fill of a ranged setup since the review of the built work (finding 11),
+    // so the head has no cheap choice and the helm adds 0 over it. The Amulet of fury (2,855,000)
+    // has 10, as the Amulet of glory: no gain either, and of the two that add nothing the higher
+    // loss takes the place left: the fury.
+    expect(at25.risk.keepers).toEqual(['weapon', 'hands', 'neck']);
     expect(detail(at25.slots.hands, 'RISK_KEPT').params).toEqual({ kept: 3, gain: 1, metric: 'ranged attack', over: "Black d'hide vambraces" });
-    expect(skips(at25.slots.neck)).toContainEqual(['Amulet of fury', 'SKIP_RISK_LIMIT']);
-    // The floor is the helm's 44,835.5: every cheap pick costs at most 25,000, and 25,000 × 1.25
-    // = 31,250 stays under it, so no slot is emptied and nothing is passed over for the order.
-    // (The bow takes both hands: the shield is empty for that, as today.)
+    expect(detail(at25.slots.neck, 'RISK_KEPT').params).toEqual({ kept: 3 });
+    expect(skips(at25.slots.head)).toContainEqual(['Helm of Neitiznot', 'SKIP_RISK_LIMIT']);
+    // The floor is the bow's 50,602.5: every cheap pick costs at most 25,000, and 25,000 × 1.25
+    // = 31,250 stays under it, so nothing is passed over for the order. The head is empty for the
+    // limit: the helm costs more, and what is cheap lowers the ranged attack. (The bow takes both
+    // hands: the shield is empty for that, as today.)
     const emptied = (selection) => WORN_SLOTS.filter((slot) => selection.slots[slot].pick === null);
-    expect(emptied(at25)).toEqual(['shield']);
+    expect(emptied(at25)).toEqual(['shield', 'head']);
+    expect(at25.slots.head.reason).toEqual(reason('KEEP_EMPTY', { why: 'riskLimit', limit: LIMIT }));
     expect(at25.slots.shield.reason.params.why).toBe('twoHanded');
     for (const slot of WORN_SLOTS) expect(codesOf(at25.slots[slot]), slot).not.toContain('SKIP_RISK_ORDER');
 

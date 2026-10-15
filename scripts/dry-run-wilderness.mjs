@@ -575,6 +575,9 @@ export function wildernessCheck(view, settings, data, { zone = null, account = n
 //   The Holy blessing stands in the ammunition slot as in column R (counted since the plan's D20).
 // - Callisto, mid bank, "Magic" (the second): the Trident of the Seas, the Occult necklace (+5%
 //   magic damage over the Amulet of glory) and Ahrim's robetop (+1% over the Black d'hide body).
+//   Since the review of the built work (finding 11) the head and the legs are empty: the Proselyte
+//   sallet and the Black d'hide chaps of W§5.4 lower the magic attack, and fill no slot under the
+//   limit of a magic setup.
 // - Calvar'ion, late bank, "Melee" (the third): the Scythe of Vitur, the Ultor ring (+12 strength
 //   bonus over an empty slot) and the Torva full helm (+8); the Salve amulet(ei) and Rada's
 //   blessing 4 are worn, five slots are empty for the limit.
@@ -596,8 +599,8 @@ export const WILDERNESS_GOLDEN = Object.freeze([
     bank: 'mid',
     variant: 'Magic',
     picks: {
-      weapon: 'Trident of the Seas (full)', shield: 'Unholy book', head: 'Proselyte sallet', cape: 'Saradomin cape', neck: 'Occult necklace', ammo: 'Holy blessing',
-      body: "Ahrim's robetop", legs: "Black d'hide chaps", hands: 'Combat bracelet(1)', feet: 'Mystic boots', ring: "Explorer's ring 2",
+      weapon: 'Trident of the Seas (full)', shield: 'Unholy book', head: null, cape: 'Saradomin cape', neck: 'Occult necklace', ammo: 'Holy blessing',
+      body: "Ahrim's robetop", legs: null, hands: 'Combat bracelet(1)', feet: 'Mystic boots', ring: "Explorer's ring 2",
     },
     keepers: ['weapon', 'neck', 'body'],
   },

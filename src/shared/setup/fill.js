@@ -356,6 +356,20 @@ function rankedRows(slot, rows, env) {
   return { names, values, ranked };
 }
 
+// row: an equipment row. env: { cls, weaponRow } as fillSlot() takes it. → { metric, value }, the
+// first of the first two bonuses the class compares (comparedMetrics()) in which the row is below
+// zero, as the FILL_STAT sentence names and shows it; null where it is in neither. Such an item
+// lowers what the setup is worn for, as d'hide chaps lower the magic attack of a magic setup. The
+// Wilderness rule fills no slot with it under the limit (review of the built work, finding 11):
+// such a fill was chosen for a defence the sentence could not name.
+export function lowersCompared(row, env) {
+  for (const metric of (COMPARED[env?.cls] ?? COMPARED.none).slice(0, 2)) {
+    const value = slotMetric(metric, env?.weaponRow)(row);
+    if (value < 0) return { metric, value };
+  }
+  return null;
+}
+
 // slot, rows, env: as fillSlot() takes them. → [row]: the rows fillSlot() ranks, best first,
 // those with a value above zero in at least one compared bonus only: every row that could fill
 // the slot, in the order a fill is chosen. A new array.

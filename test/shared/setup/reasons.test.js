@@ -177,6 +177,7 @@ const CATALOGUE = [
   'SKIP_RISK_UNKNOWN RULE info',
   'SKIP_RISK_ORDER RULE info',
   'SKIP_RISK_SET RULE info',
+  'SKIP_RISK_LOWERS RULE info',
   'RISK_ETHER WIKI warn',
   'RISK_AMMO RULE info',
   'RISK_ALWAYS_LOST WIKI warn',
@@ -1209,6 +1210,17 @@ const SENTENCES = [
     { item: 'Crystal helm', set: 'Crystal armour' },
     'Crystal helm: part of the Crystal armour set. GearScape wears no set in a Wilderness setup.',
   ],
+  // (review of the built work, finding 11) Magic damage is a percentage.
+  [
+    'SKIP_RISK_LOWERS',
+    { item: "Black d'hide chaps", metric: 'magic attack', value: -10 },
+    "Black d'hide chaps: it lowers your magic attack (-10). GearScape fills no slot of a Wilderness setup under your limit with an item that lowers what the setup is worn for.",
+  ],
+  [
+    'SKIP_RISK_LOWERS',
+    { item: 'Verac\'s brassard', metric: 'magic damage', value: -1 },
+    "Verac's brassard: it lowers your magic damage (-1%). GearScape fills no slot of a Wilderness setup under your limit with an item that lowers what the setup is worn for.",
+  ],
   // 6.5 Warnings on a picked item
   [
     'RISK_ETHER',
@@ -1295,12 +1307,12 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    // 123 of the amendment and Getting there, 34 of the Wilderness plan's 5.4, 4 of the review of
+    // 123 of the amendment and Getting there, 34 of the Wilderness plan's 5.4, 5 of the review of
     // the built work (RISK_REVENANT_DEATH, finding 4; RISK_BUY_UNLOCKED, RISK_REQUIRED_BUY, finding 3;
-    // RISK_ALWAYS_LOST, finding 7).
-    expect(codes).toHaveLength(161);
-    expect(new Set(codes).size).toBe(161);
-    expect(WILDERNESS_CODES).toHaveLength(38);
+    // RISK_ALWAYS_LOST, finding 7; SKIP_RISK_LOWERS, finding 11).
+    expect(codes).toHaveLength(162);
+    expect(new Set(codes).size).toBe(162);
+    expect(WILDERNESS_CODES).toHaveLength(39);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 
