@@ -1315,8 +1315,9 @@ function transportReqProblem(req, top = false) {
 const leavesOf = (req) => (!isObject(req) ? [] : req.t === 'all' || req.t === 'any' ? listOfReq(req.of).flatMap(leavesOf) : [req]);
 const listOfReq = (value) => (Array.isArray(value) ? value : []);
 
-// What names a leaf in a quote (D27): a quest by its name, a skill by its name and level, a diary
-// by its area and tier, an item by one of its names, an unlock by its quoted words. → { words:
+// What names a leaf in a quote (D27): a quest by its name, a skill by its name and level, a combat
+// level by the word "combat" and its level, a diary by its area and tier, an item by one of its
+// names, an unlock by its quoted words. → { words:
 // [string] (every one must stand in the quote, without regard to case and white space), said }
 // for one way of naming it, or a list of such ways of which one suffices (an item's names).
 function namings(leaf) {
@@ -1325,6 +1326,8 @@ function namings(leaf) {
       return [{ words: [leaf.quest], said: leaf.quest }];
     case 'skill':
       return [{ words: [leaf.skill, String(leaf.level)], said: `${leaf.level} ${leaf.skill}` }];
+    case 'combat':
+      return [{ words: ['combat', String(leaf.level)], said: `combat level ${leaf.level}` }];
     case 'diary':
       return [{ words: [leaf.area, leaf.tier], said: `${leaf.area} ${leaf.tier}` }];
     case 'item':

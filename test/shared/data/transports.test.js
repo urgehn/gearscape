@@ -292,6 +292,23 @@ describe('validateTransports', () => {
       .toEqual(['Standard', 'Ancient', 'Lunar', 'Arceuus', null, null]);
   });
 
+  it('a combat level is named by the word "combat" and its level (D27)', () => {
+    // An invented destination of a minigame teleport that asks for a combat level, as the page
+    // Minigame Teleport writes it for Pest Control ("40+ combat level").
+    const pages = new Map([['Test page', '|Test Minigame||||40+ combat level |']]);
+    const row = (quote) => plainRow({
+      id: 'minigame:test teleport',
+      kind: 'minigame',
+      name: 'Test teleport',
+      links: ['Test teleport'],
+      req: { t: 'all', of: [] },
+      destinations: [{ name: 'the Test Minigame', words: ['test minigame'], req: { t: 'combat', level: 40 }, validated: true, evidence: [{ page: 'Test page', quote }], source: `${WIKI}Test_page` }],
+    });
+    const only = (method) => validateTransports({ ...structuredClone(transports), methods: [method] }, { questNames: questNames(), pages });
+    expect(only(row('Test Minigame||||40+ combat level'))).toEqual([]);
+    expect(only(row('Test Minigame||||40+'))).toEqual(['minigame:test teleport, destination the Test Minigame: no quote names combat level 40']);
+  });
+
   it('a fairy code is three capitals with its own requirement, validation and evidence', () => {
     const code = { code: 'BKR', req: null, validated: false, evidence: [], source: `${WIKI}Fairy_rings` };
     const withCodes = (codes) => doctored((table) => {
