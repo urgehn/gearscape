@@ -7,22 +7,30 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadSaved, savedRoot } from '../../../scripts/data/saved.mjs';
-import { extraProblems, pageSlug, reduceCell } from '../../../scripts/fixtures/cut-setup-fixtures.mjs';
+import { WILDERNESS_GOLDEN as WILDERNESS_GOLDEN_OF_THE_CUTTER, extraProblems, pageSlug, reduceCell } from '../../../scripts/fixtures/cut-setup-fixtures.mjs';
+import { WILDERNESS_FIXTURE_LIMIT } from '../../../scripts/fixtures/cut-wilderness-fixtures.mjs';
 import { SECTION_SOURCES } from '../../../src/shared/account.js';
 import { ownedCounts, poolComplete } from '../../../src/shared/items/owned.js';
+import { resolveName } from '../../../src/shared/items/wikiIndex.js';
 import {
   FIXTURE_NOW,
   GOLDEN,
+  WILDERNESS_GOLDEN,
   accountWith,
   aliases,
   bank,
   bossWikitext,
+  deathItems,
+  deathPages,
   equipment,
+  groups,
+  index,
   ladderWikitext,
   parsedPage,
   questNames,
   rawBucketRows,
   rawCombatAchievements,
+  rawDeathPages,
   rawItemRows,
   rawLatest,
   rawMapping,
@@ -30,6 +38,9 @@ import {
   rawMonsterRows,
   rawPage,
   weaponLists,
+  wildernessBucketRows,
+  wildernessParsedPage,
+  wildernessRawPage,
 } from './data.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -231,9 +242,9 @@ describe('fixtures', () => {
       expect(rows[0].value, name).toBe(value);
       expect(rows[0].tradeable, name).toBe(false);
     }
-    // Every row with a numeric id carries one (README): 1915 of the 1964; the 49 without an id have none.
+    // Every row with a numeric id carries one (README): 2140 of the 2191; the 51 without an id have none.
     const withId = rawItemRows().filter((row) => (row.item_id ?? []).some((id) => /^\d+$/.test(id)));
-    expect(withId).toHaveLength(1915);
+    expect(withId).toHaveLength(2140);
     expect(withId.every((row) => Number.isFinite(row.value))).toBe(true);
     expect(rawItemRows().filter((row) => !withId.includes(row)).some((row) => Object.hasOwn(row, 'value'))).toBe(false);
   });
@@ -243,7 +254,7 @@ describe('fixtures', () => {
     const equipmentNames = new Set(equipment().map((row) => row.name));
     const itemNames = new Set(rawItemRows().flatMap((row) => [row.item_name ?? '', row.page_name]).map((name) => name.toLowerCase()));
 
-    expect(Object.keys(EXTRA).sort()).toEqual(['equipment', 'ids', 'names']);
+    expect(Object.keys(EXTRA).sort()).toEqual(['bankItems', 'equipment', 'ids', 'names']);
     // By the cutter's own rule, over the slices it cut.
     expect(extraProblems(EXTRA, slices)).toEqual([]);
     for (const name of EXTRA.equipment) expect(equipmentNames.has(name), name).toBe(true);
@@ -306,14 +317,14 @@ describe('fixtures', () => {
     expect(['early', 'mid', 'late'].map((name) => bank(name).length)).toEqual([49, 77, 86]);
   });
 
-  it('the edge bank holds the thirteen ids of rule 10a', () => {
+  it('the edge bank holds the thirteen ids of rule 10a and the Fighter torso (or)', () => {
     const edge = bank('edge');
     const byId = new Map(edge.map((item) => [item.id, item.qty]));
     const nameOf = (id) => equipmentRowOf(id)?.name ?? itemRowsOf(id)[0].item_name;
     const names = edge.map((item) => nameOf(item.id));
 
     expect([...byId.keys()].sort((a, b) => a - b)).toEqual(
-      [385, 995, 1201, 2434, 4151, 4716, 4896, 4944, 11774, 13379, 13380, 13381, 33480],
+      [385, 995, 1201, 2434, 4151, 4716, 4896, 4944, 11774, 13379, 13380, 13381, 28067, 33480],
     );
     expect([byId.get(385), byId.get(2434), byId.get(995)]).toEqual([50, 5, 100000]);
     expect(edge.filter((item) => ![385, 2434, 995].includes(item.id)).every((item) => item.qty === 1)).toBe(true);
@@ -333,6 +344,51 @@ describe('fixtures', () => {
     expect(names.filter((name) => name.startsWith("Dharok's")).sort()).toEqual(["Dharok's helm", "Dharok's platebody"]);
     // A broken copy of an item the K'ril Tsutsaroth tables list.
     expect(equipmentRowOf(4944)).toMatchObject({ name: "Karil's leathertop", version: '0' });
+  });
+
+  it('fixtures: the edge bank holds the Fighter torso (or)', () => {
+    // An ornamented copy on a page of its own, which the death table reaches only through the
+    // alias family of the Fighter torso (Wilderness plan D25). The cutter appends it to the bank
+    // from the bankItems of setup-extra-names.json.
+    expect(EXTRA.bankItems).toEqual({ edge: [{ id: 28067, qty: 1, name: 'Fighter torso (or)' }] });
+    expect(bank('edge').at(-1)).toEqual({ id: 28067, qty: 1 });
+    expect(itemRowsOf(28067)).toEqual([expect.objectContaining({ page_name: 'Fighter torso (or)', item_name: 'Fighter torso (or)', tradeable: false })]);
+    expect(equipmentRowOf(28067)).toMatchObject({ name: 'Fighter torso (or)', slot: 'body' });
+    expect(aliases()['28067']).toBe(10551);
+    expect(equipmentRowOf(10551)).toMatchObject({ name: 'Fighter torso' });
+    // Not the name of the death table: the copy's own page is not the Fighter torso's.
+    expect(itemRowsOf(28067)[0].page_name).not.toBe('Fighter torso');
+    const banks = JSON.parse(readFileSync(path.join(FIXTURE_DIR, 'banks.json'), 'utf8'));
+    expect(banks.edge.describe).toMatch(/an ornamented copy on a page of its own\.$/);
+    expect(banks.edge.items.at(-1)).toEqual({ id: 28067, qty: 1, name: 'Fighter torso (or)' });
+  });
+
+  it('fixtures: the slices hold every item the six pages name', () => {
+    // Every item token of the bucket rows of the six Wilderness pages names an item or a group of
+    // the slices: 238 names, counted after the cut of 2026-10-15.
+    const targets = new Set(wildernessBucketRows().flatMap((row) => Object.values(JSON.parse(row.json)['Recommended Equipment'] ?? {}).flat()).flatMap(linkTargets));
+    expect(targets.size).toBe(238);
+    for (const name of targets) expect(resolveName(index(), groups(), name, null).kind, name).not.toBe('text');
+    // The items the selection tests of W§8 name, among them.
+    for (const name of [
+      'Proselyte sallet', 'Helm of Neitiznot', 'Fire cape', 'Ardougne cloak 2', 'Fighter torso', "Black d'hide body", 'Rune boots',
+      "Explorer's ring 2", 'Salve amulet(ei)', "Black d'hide chaps", 'Dragon defender', 'Unholy book', 'Barrows gloves', 'Combat bracelet',
+      'Trident of the Seas', 'Occult necklace', "Ahrim's robetop", 'Scythe of Vitur', 'Ultor ring', 'Torva full helm', 'Infernal cape',
+      'Ferocious gloves', 'Sanguinesti staff', "Elidinis' ward (f)", 'Book of the Dead', 'Voidwaker', 'Dragon claws', 'Bow of Faerdhinen',
+      "Viggora's chainmace",
+    ]) {
+      expect(index().idsOfName(name).length + index().idsOfPage(name).length, name).toBeGreaterThan(0);
+    }
+    // Their bosses' monster rows.
+    const pages = new Set(rawMonsterRows().map((row) => row.page_name));
+    for (const page of ["Vet'ion", "Calvar'ion", 'Callisto', 'Chaos Elemental', 'Crazy archaeologist', 'King Black Dragon']) expect(pages.has(page), page).toBe(true);
+    // And the copies the Wilderness tests hold with their alias rows (task 3 of the plan).
+    for (const id of [24175, 24223, 24186, 28067, 19722, 19641, 12924, 12926, 12788, 861, 12786, 4890, 27000]) {
+      expect(itemRowsOf(id).length, String(id)).toBeGreaterThan(0);
+    }
+    for (const [copy, base] of [[28069, 10551], [19722, 12954], [27008, 12954], [19641, 11865], [25179, 11865], [27000, 8839]]) {
+      expect(aliases()[String(copy)], String(copy)).toBe(base);
+    }
   });
 
   it('id 33480 has an item row, no equipment row and no alias', () => {
@@ -438,6 +494,108 @@ describe('fixtures', () => {
     expect(() => rawItemRows().push({})).toThrow(TypeError);
     expect(() => { bank('mid')[0].qty = 2; }).toThrow(TypeError);
     expect(() => { rawPage(GOLDEN[0]).content = ''; }).toThrow(TypeError);
+  });
+});
+
+describe('wilderness fixtures', () => {
+  const WILDERNESS_DIR = path.resolve(HERE, '../../fixtures/wilderness');
+  const filesOf = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+  const GEAR_TABLE = /\{\{\s*Recommended[ _]equipment/gi;
+
+  it('wilderness fixtures: the six pages are whole, parse into variants, and hold no account data', () => {
+    const files = readdirSync(path.join(WILDERNESS_DIR, 'pages')).sort();
+
+    expect(WILDERNESS_GOLDEN).toEqual([
+      "Vet'ion/Strategies",
+      "Calvar'ion/Strategies",
+      'Callisto/Strategies',
+      'Chaos Elemental/Strategies',
+      'Crazy archaeologist/Strategies',
+      'King Black Dragon/Strategies',
+    ]);
+    // The cutter of the slices names the same six pages.
+    expect(WILDERNESS_GOLDEN_OF_THE_CUTTER).toEqual([...WILDERNESS_GOLDEN]);
+    expect(files).toEqual(WILDERNESS_GOLDEN.map((title) => `${pageSlug(title)}.json`).sort());
+    expect(WILDERNESS_GOLDEN.filter((title) => GOLDEN.includes(title))).toEqual([]);
+
+    // The {{Recommended equipment}} templates of each raw page, and as many bucket rows; the
+    // lengths are those of plan section 2.2.
+    const tables = [1, 1, 2, 2, 1, 5];
+    const lengths = [18266, 19542, 16199, 21654, 6177, 37442];
+    WILDERNESS_GOLDEN.forEach((title, i) => {
+      const page = wildernessRawPage(title);
+      expect(Object.keys(page), title).toEqual(['title', 'revid', 'timestamp', 'content']);
+      expect(page.title).toBe(title);
+      // The gear pages were saved without revision ids.
+      expect(page.revid, title).toBeNull();
+      expect(page.timestamp, title).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+      expect(page.content.length, title).toBe(lengths[i]);
+      expect((page.content.match(GEAR_TABLE) ?? []).length, title).toBe(tables[i]);
+      expect(wildernessBucketRows(title), title).toHaveLength(tables[i]);
+
+      const parsed = wildernessParsedPage(title);
+      expect(parsed.crossCheck, title).toBe('ok');
+      expect(parsed.variants.filter((variant) => variant.kind === 'table'), title).toHaveLength(tables[i]);
+    });
+    expect(wildernessBucketRows()).toHaveLength(12);
+    expect(wildernessParsedPage("Vet'ion/Strategies").variants.map((variant) => variant.label)).toContain('Melee');
+    expect(wildernessParsedPage('Callisto/Strategies').variants.filter((variant) => variant.kind === 'table').map((variant) => variant.label)).toEqual(['Ranged', 'Magic']);
+
+    // No file holds a field of account data, at any depth.
+    const ACCOUNT_KEYS = ['rsn', 'accountHash', 'displayName', 'bank', 'inventory'];
+    const keysOf = (value) => {
+      if (value === null || typeof value !== 'object') return [];
+      return [...(Array.isArray(value) ? [] : Object.keys(value)), ...Object.values(value).flatMap(keysOf)];
+    };
+    const jsonFiles = filesOf(WILDERNESS_DIR).filter((entry) => entry.name.endsWith('.json'));
+    // Six pages, their bucket rows and the death pages.
+    expect(jsonFiles).toHaveLength(8);
+    for (const entry of jsonFiles) {
+      const keys = new Set(keysOf(JSON.parse(readFileSync(path.join(entry.parentPath, entry.name), 'utf8'))));
+      expect(ACCOUNT_KEYS.filter((key) => keys.has(key)), entry.name).toEqual([]);
+    }
+    expect(filesOf(WILDERNESS_DIR).filter((entry) => !entry.name.endsWith('.json')).map((entry) => entry.name)).toEqual(['README.md']);
+  });
+
+  it('wilderness fixtures: the three death pages are whole, with their revisions', () => {
+    // The revisions of plan section 2.1; the first line of the saved file is not part of the text.
+    expect(rawDeathPages().map((page) => [page.title, page.revid, page.timestamp])).toEqual([
+      ['(broken)', 15368866, '2026-10-08T22:16:15Z'],
+      ['(l)', 15350283, '2026-09-18T09:45:07Z'],
+      ['Perdu', 15367239, '2026-10-06T23:03:33Z'],
+    ]);
+    for (const page of rawDeathPages()) {
+      expect(page.content, page.title).not.toMatch(/^<!--/);
+      expect(page.content, page.title).not.toContain('\r');
+    }
+    expect(deathPages().get('(broken)')).toContain('==PvP breakable items==');
+    expect(deathPages().get('(l)')).toContain('==Items==');
+    // 58 lines of Perdu's list (plan section 2.1).
+    expect(deathPages().get('Perdu').match(/\{\{StoreLine\|/g)).toHaveLength(58);
+    // A new Map on every call.
+    expect(deathPages()).not.toBe(deathPages());
+  });
+
+  it('wilderness fixtures: a title that is not one of the six is an error, not an empty answer', () => {
+    expect(() => wildernessRawPage('Vorkath/Strategies')).toThrow(/Vorkath/);
+    expect(() => wildernessBucketRows('Artio/Strategies')).toThrow(/Artio/);
+  });
+
+  it('wilderness fixtures: the folder stays under its limit', () => {
+    const bytes = filesOf(WILDERNESS_DIR).reduce((sum, entry) => sum + statSync(path.join(entry.parentPath, entry.name)).size, 0);
+
+    // 0.24 MB as cut on 2026-10-15; the README states the limit.
+    expect(WILDERNESS_FIXTURE_LIMIT).toBe(300_000);
+    expect(bytes).toBeGreaterThan(200_000);
+    expect(bytes).toBeLessThan(WILDERNESS_FIXTURE_LIMIT);
+    expect(readFileSync(path.join(WILDERNESS_DIR, 'README.md'), 'utf8')).toContain('keeps it under 0.30 MB');
+  });
+
+  it('wilderness fixtures: hand out values that cannot be changed by a test', () => {
+    expect(() => { wildernessRawPage(WILDERNESS_GOLDEN[0]).content = ''; }).toThrow(TypeError);
+    expect(() => wildernessBucketRows().push({})).toThrow(TypeError);
+    expect(() => { rawDeathPages()[0].content = ''; }).toThrow(TypeError);
+    expect(() => { deathItems().rows[0].repair = 0; }).toThrow(TypeError);
   });
 });
 

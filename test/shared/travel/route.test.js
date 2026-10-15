@@ -739,7 +739,9 @@ describe('evaluateRoute', () => {
     //  1 Mort'ton teleport: the item index of the tests has no such item → not validated.
     //  2 Minigame Teleport to Shades of Mort'ton: the quest is finished → met: the suggestion, with
     //    two ways listed before it.
-    //  3 Morytania legs 3 or 4: no such item in the index → not validated (the first, legs 3).
+    //  3 Morytania legs 3 or 4: neither is found → unmet, locked. (The item index of the tests
+    //    holds both since the death table names them, Wilderness plan task 3; before, it held
+    //    neither and the way was not validated.)
     //  4 The fairy ring BKR, then the swamp boaty: the ring needs a Dramen or Lunar staff or the
     //    elite Lumbridge & Draynor Diary; none is found and no tier is done → unmet, locked.
     //  5 Kharyrll Teleport (66 Magic, met; Desert Treasure I not known), then the swamp boaty →
@@ -761,7 +763,6 @@ describe('evaluateRoute', () => {
     expect(view.others.map(brief)).toEqual([
       [0, 'unknown', []],
       [1, 'notChecked', ["GearScape has not checked what Mort'ton teleport needs against the wiki."]],
-      [3, 'notChecked', ['GearScape has not checked what Morytania legs 3 needs against the wiki.']],
       [5, 'unknown', []],
       [8, 'notChecked', ['GearScape does not know what this way uses, so it is not checked.']],
     ]);
@@ -772,10 +773,11 @@ describe('evaluateRoute', () => {
     ]);
     expect(view.others[0].steps[0].methods[2].unlocks).toEqual([{ id: 'travel:poh:portal@barrows', text: 'A portal in your house to this place', have: null }]);
     expect(view.others[0].steps[0].methods[2].lines.map(sentence)).toEqual(['Not known: A portal in your house to this place.']);
-    expect(view.locked.map(brief)).toEqual([[4, 'unmet', []], [6, 'unmet', []], [7, 'unmet', []]]);
-    expect(view.locked[0].steps[0].methods[0]).toMatchObject({ id: 'system:fairy ring', code: 'BKR', status: 'unmet' });
-    expect(linesOf(view.locked[2])).toEqual(["Drakan's medallion: not found in your synced bank."]);
-    expect(sentence(view.lockedReason)).toBe('3 more ways need unlocks.');
+    expect(view.locked.map(brief)).toEqual([[3, 'unmet', []], [4, 'unmet', []], [6, 'unmet', []], [7, 'unmet', []]]);
+    expect(linesOf(view.locked[0])).toEqual(['Morytania legs 3: not found in your synced bank.', 'Morytania legs 4: not found in your synced bank.']);
+    expect(view.locked[1].steps[0].methods[0]).toMatchObject({ id: 'system:fairy ring', code: 'BKR', status: 'unmet' });
+    expect(linesOf(view.locked[3])).toEqual(["Drakan's medallion: not found in your synced bank."]);
+    expect(sentence(view.lockedReason)).toBe('4 more ways need unlocks.');
     expect(view.empty).toBeNull();
   });
 

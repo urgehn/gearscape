@@ -55,6 +55,8 @@ const SHAYZIEN_BODY_5 = 13381;
 const ABYSSAL_WHIP = 4151;
 const DRAGON_HUNTER_LANCE = 22978;
 const RUNE_KITESHIELD = 1201;
+// The edge bank's ornamented copy on a page of its own (Wilderness plan D25).
+const FIGHTER_TORSO_OR = 28067;
 
 const contexts = new Map();
 const contextOf = (bankName) => {
@@ -529,8 +531,13 @@ describe('invariants', () => {
       expect(result.slots.legs.skipped.map((entry) => entry.reason), where).toEqual([
         incomplete('Shayzien greaves (5)', 'tier-5 Shayzien', shayzienMissing),
       ]);
-      // The body and the legs stay empty: the bank holds nothing else for them.
-      expect(result.slots.body, where).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'nothingUseful' }) });
+      // The legs stay empty: the bank holds nothing else for them. The body is the bank's one
+      // other body item, the Fighter torso (or) (Wilderness plan D25), as a fill: no set piece and
+      // not broken; its strength bonus is 4.
+      expect(result.slots.body, where).toMatchObject({
+        pick: { ownedId: FIGHTER_TORSO_OR, wikiRow: null },
+        reason: reason('FILL_STAT', { basis: 'slotStat', metric: 'strength bonus', value: 4 }),
+      });
       expect(result.slots.legs, where).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'nothingUseful' }) });
       // What it does hold is worn: the table has no weapon list and no shield list.
       expect(result.slots.weapon.pick, where).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: null });
@@ -546,7 +553,8 @@ describe('invariants', () => {
     // Without a weapon list the table has no class, and any Void helm would do.
     // Each missing group is named by the first of its items.
     expect(first.slots.body.skipped[0].reason.params.missing).toEqual(['Void knight gloves', 'Void knight top', 'Void knight robe', 'Void melee helm']);
-    expect(first.slots.body.pick).toBeNull();
+    // None of the list is worn; the slot takes the Fighter torso (or) as a fill, as above.
+    expect(first.slots.body.pick).toMatchObject({ ownedId: FIGHTER_TORSO_OR, wikiRow: null });
   });
 
   it("the edge bank on K'ril Tsutsaroth", () => {
@@ -563,9 +571,11 @@ describe('invariants', () => {
         expect([KARILS_LEATHERTOP_BROKEN, ELITE_VOID_TOP_BROKEN], `${where}, ${slot}`).not.toContain(pick.ownedId);
       }
     }
-    // On "Ranged" the two are passed over, each for what is true of it.
+    // On "Ranged" the two are passed over, each for what is true of it, and the slot takes the
+    // bank's one whole body item, the Fighter torso (or), as a fill: neither list item is worn.
     const ranged = setups.find(({ call, result }) => call.variant.label === 'Ranged' && result.context.onTask === false).result;
-    expect(ranged.slots.body.pick).toBeNull();
+    expect(ranged.slots.body.pick).toMatchObject({ ownedId: FIGHTER_TORSO_OR, wikiRow: null });
+    expect(ranged.slots.body.reason.code).toBe('FILL_STAT');
     expect(skippedOf(ranged.slots.body)).toEqual([['Masori body (f)', 'NOT_FOUND'], ['Armadyl chestplate', 'NOT_FOUND'], ['Crystal body', 'SKIP_SET_INCOMPLETE']]);
   });
 
@@ -834,9 +844,11 @@ describe('invariants', () => {
   }
 
   it('rules 12 to 14, 17 and 18: the runs above are not vacuous', () => {
-    // 38 categories that a row names and 31 with monsters in the fixture rows, 17 of them both
-    // (those of the fixture that no row names are the other 14); and the four that are no task.
-    expect(ruledActivities()).toHaveLength(38 + 14 + 4);
+    // 38 categories that a row names and 34 with monsters in the fixture rows, 18 of them both
+    // (those of the fixture that no row names are the other 16: since the rows of the six
+    // Wilderness bosses, Bears and Skeletons among them; Black Dragons a row names); and the four
+    // that are no task.
+    expect(ruledActivities()).toHaveLength(38 + 16 + 4);
 
     const seen = {};
     for (const bankName of RULED_BANKS) {

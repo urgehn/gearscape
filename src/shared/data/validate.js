@@ -4,16 +4,17 @@
 // scripts/data/validate-curated.mjs (build-boss-keys.mjs for the boss table, validate-slayer.mjs
 // for the Slayer tables) against the whole saved wiki data. The app does not run them.
 //
-// A name in a table is an equipment.json name, written exactly as that file writes it. Five
+// A name in a table is an equipment.json name, written exactly as that file writes it. Six
 // tables hold wiki names: the names of the equivalents table are the item names the wiki's
-// gear lists link (which are equipment names too), consumable classes list item pages, item sets list item names,
+// gear lists link (which are equipment names too), the death table names item pages or
+// equipment names, each standing for its alias family, consumable classes list item pages, item sets list item names,
 // the boss table points at wiki pages, monster rows and rows of other wiki tables, the alias
 // table of Slayer tasks at Slayer categories of the monster data and at task pages, and the
 // table of required Slayer items at those categories, at monster pages and, for what is
 // carried, at item names and item pages.
 
 import { resolveItemSets } from '../items/ownership.js';
-import { resolveGroups } from '../items/wikiIndex.js';
+import { directIdsOfName, familyIdsOfName, familyOwners, resolveGroups } from '../items/wikiIndex.js';
 import { REASON_CODES } from '../setup/reasons.js';
 import { entryIds } from '../setup/required.js';
 import { plainText } from '../setup/wikitext.js';
@@ -574,6 +575,382 @@ export function validateItemSets(table, { index, complete = false }) {
       if (resolveItemSets(alone, index).size === 0) say(`the piece "${piece}" resolves to no item`);
     }
   });
+
+  return problems;
+}
+
+// --- death-items.json -------------------------------------------------------------------------
+
+// What a player kill does to an item that cannot be traded (Wilderness plan 5.3, W§7.2), held to
+// the three wiki pages it was read from. The readers of those pages stand first.
+
+const BROKEN_PAGE = '(broken)';
+const LOCKED_PAGE = '(l)';
+const PERDU_PAGE = 'Perdu';
+const DEATH_PAGES = [BROKEN_PAGE, PERDU_PAGE, LOCKED_PAGE];
+// W§7.3: a page that holds fewer is no page the table can be held to.
+const MIN_BROKEN_ROWS = 50;
+const MIN_PERDU_LINES = 50;
+
+const DEATH_KINDS = ['broken', 'converted', 'rebuy', 'perdu', 'kept'];
+const DEATH_ROW_FIELDS = {
+  broken: ['kind', 'items', 'repair', 'plusPriceOf', 'aboveLevel20', 'source', 'evidence'],
+  converted: ['kind', 'items', 'to', 'plusPriceOf', 'source', 'evidence'],
+  rebuy: ['kind', 'items', 'price', 'source', 'evidence'],
+  perdu: ['kind', 'items', 'price', 'source', 'evidence'],
+  kept: ['kind', 'items', 'source', 'evidence'],
+};
+// A broken row of a set of pieces: the page "(broken)" lists the set ("Decorative armour"), which
+// is no item, and the row lists the pieces.
+const SET_FIELD = 'listedAs';
+const ABOVE_LEVEL_20 = ['breaks', 'lost'];
+const DEATH_LISTS = {
+  keepValues: ['items', 'value', 'source', 'evidence'],
+  keepByBroken: ['items', 'source', 'evidence'],
+  lockedMangled: ['items', 'source', 'evidence'],
+};
+const ALWAYS_LOST_FIELDS = ['items', 'note', 'source', 'evidence'];
+const ALWAYS_LOST_NOTES = ['lootingBag', 'runePouch', 'ether'];
+// The ids of the Wilderness spec's evidence index (W Appendix D): U1, I15, K10.
+const EVIDENCE_ID = /^[A-Z]\d+$/;
+// How far a family of Perdu's list is looked for: "Ardougne cloak 1" to "Ardougne cloak 9".
+const MAX_TIER = 9;
+
+const isAmount = (value) => Number.isInteger(value) && value >= 0;
+const sameKeys = (value, fields) => {
+  const keys = Object.keys(value).filter((key) => value[key] !== undefined);
+  return keys.length === fields.length && fields.every((field) => keys.includes(field));
+};
+const lowerName = (name) => name.trim().toLowerCase();
+const shown = (value) => (value === null ? 'null' : `"${value}"`);
+
+// The section of a page that a heading opens, up to the end of the first table in it.
+function tableUnder(text, heading) {
+  if (typeof text !== 'string') return '';
+  const start = text.search(new RegExp(`^==\\s*${heading}\\s*==\\s*$`, 'm'));
+  if (start === -1) return '';
+  const rest = text.slice(start);
+  const end = rest.indexOf('\n|}');
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
+// The table "PvP breakable items" of the page "(broken)": one row per item cell of the table that
+// has a repair cost and a level column, in page order. A cost written "200,000+{{GEPrice|Ancient
+// staff}}" is 200,000 plus the price of that item; {{Yes}} in the level column is an item that
+// still breaks above level 20 Wilderness, {{No}} one that is lost there.
+// → [{ name, repair, plusPriceOf: string|null, aboveLevel20: 'breaks'|'lost' }]
+export function brokenTable(text) {
+  const rows = [];
+  for (const block of tableUnder(text, 'PvP breakable items').split(/\n\|-[^\n]*\n/).slice(1)) {
+    const name = /\{\{\s*plink[tp]?\s*\|([^|}]+)/i.exec(block)?.[1]?.trim();
+    const cost = /^\|\s*([\d,]+)\s*(?:\+\s*\{\{\s*GEPrice\s*\|([^|}]+)\}\})?/m.exec(block);
+    const level = /\{\{\s*(Yes|No)\s*\}\}/i.exec(block)?.[1];
+    if (!name || !cost || !level) continue;
+    rows.push({
+      name,
+      repair: Number(cost[1].replaceAll(',', '')),
+      plusPriceOf: cost[2]?.trim() ?? null,
+      aboveLevel20: level.toLowerCase() === 'yes' ? 'breaks' : 'lost',
+    });
+  }
+  return rows;
+}
+
+// The lines of Perdu's list, {{StoreLine|name=…|sell=…}}, in page order: → [{ name, price }].
+// A family stands once, under the name the page gives it ("Ardougne cloak").
+export function perduLines(text) {
+  if (typeof text !== 'string') return [];
+  const lines = [];
+  // A line's parameters may hold templates two deep: a footnote with a link in it.
+  for (const match of text.matchAll(/\{\{\s*StoreLine\s*((?:[^{}]|\{\{(?:[^{}]|\{\{[^{}]*\}\})*\}\})*)\}\}/gi)) {
+    const name = /\|\s*name\s*=\s*([^|}]+)/i.exec(match[1])?.[1]?.trim();
+    const sell = /\|\s*sell\s*=\s*([\d,]+)/i.exec(match[1])?.[1];
+    if (name && sell !== undefined) lines.push({ name, price: Number(sell.replaceAll(',', '')) });
+  }
+  return lines;
+}
+
+// The items the page "(l)" lists under "Items", as it writes them ("Fighter torso (l)(or)").
+export function lockableItems(text) {
+  return [...tableUnder(text, 'Items').matchAll(/\{\{\s*plink[tp]?\s*\|([^|}]+)/gi)].map((match) => match[1].trim());
+}
+
+// The label of a row of the death table: the set it is listed as, else its first item.
+const deathRowLabel = (row) => (isText(row[SET_FIELD]) ? row[SET_FIELD] : row.items[0]);
+
+// The entries of the table that say what becomes of an item (its rows, lockedMangled and
+// alwaysLost), each with the label a problem names it by. Only entries of a sound shape.
+function deathEntries(table) {
+  const sound = (entry) => isObject(entry) && isTextList(entry.items);
+  const of = (list) => (Array.isArray(list) ? list : []);
+  return [
+    ...of(table.rows).filter((row) => sound(row) && DEATH_KINDS.includes(row.kind))
+      .map((row, at) => ({ key: `row:${at}`, list: 'row', name: deathRowLabel(row), row, names: row.items })),
+    ...of(table.lockedMangled).filter(sound).map((entry, at) => ({ key: `lockedMangled:${at}`, list: 'lockedMangled', name: entry.items[0], entry, names: entry.items })),
+    ...of(table.alwaysLost).filter(sound).map((entry, at) => ({ key: `alwaysLost:${at}`, list: 'alwaysLost', name: entry.items[0], entry, names: entry.items })),
+  ];
+}
+const entryLabel = (entry) => `${entry.list} "${entry.name}"`;
+
+// What a lockable entry maps to through one entry of the table (5.3): a broken row lost above
+// level 20, one that breaks there, a rune pouch, an item of lockedMangled, or something else.
+function lockedClass(entry) {
+  if (entry.list === 'lockedMangled') return 'lockedMangled';
+  if (entry.list === 'alwaysLost') return entry.entry.note === 'runePouch' ? 'runePouch' : `alwaysLost ${entry.entry.note}`;
+  if (entry.row.kind === 'broken') return entry.row.aboveLevel20 === 'lost' ? 'lost' : 'breaks';
+  return entry.row.kind;
+}
+
+// How each entry of the list of "(l)" maps to the table (5.3). An entry maps through its own ids
+// (index.idsOfName: "Fighter torso (l)(or)" is 28069 on the page "Fighter torso (or)"), else
+// through the family of its name without "(l)", to the entries of the table those ids belong to:
+// directly named, or reached through a family (D25).
+// → [{ entry, ids, to: 'lost' | 'breaks' | 'runePouch' | 'lockedMangled' | <another kind> | null,
+//      entries: [label] }]   in page order; to is null where the ids belong to no entry.
+export function mapLockable(table, { index, text }) {
+  const entries = isObject(table) ? deathEntries(table) : [];
+  const { owner } = familyOwners(index, entries);
+  const byKey = new Map(entries.map((entry) => [entry.key, entry]));
+  return lockableItems(text).map((name) => {
+    let ids = index.idsOfName(name);
+    if (ids.length === 0) ids = familyIdsOfName(index, name.replace(/\(l\)/gi, ' ').replace(/\s+/g, ' ').trim());
+    const keys = [...new Set(ids.map((id) => owner.get(id)).filter((key) => key !== undefined))];
+    const found = keys.map((key) => byKey.get(key));
+    return { entry: name, ids, to: found.length > 0 ? lockedClass(found[0]) : null, entries: found.map(entryLabel) };
+  });
+}
+
+// The shape of one row of rows[]; → [problem]. A row that has one is not looked at further.
+function deathRowShape(row, at) {
+  if (!isObject(row)) return [`row ${at + 1}: is not an object`];
+  const label = isText(row[SET_FIELD]) ? row[SET_FIELD] : isTextList(row.items) ? row.items[0] : `at position ${at + 1}`;
+  const say = (problem) => [`row "${label}": ${problem}`];
+  if (!DEATH_KINDS.includes(row.kind)) return say('the kind must be broken, converted, rebuy, perdu or kept');
+  const fields = DEATH_ROW_FIELDS[row.kind];
+  const isSet = row.kind === 'broken' && row[SET_FIELD] !== undefined;
+  if (!sameKeys(row, isSet ? [...fields, SET_FIELD] : fields)) {
+    return say(`the fields must be ${fields.join(', ')}${row.kind === 'broken' ? ` (and ${SET_FIELD} for a set)` : ''}`);
+  }
+  if (!isTextList(row.items)) return say('items must be a list of names');
+  if (isSet && !isText(row[SET_FIELD])) return say(`${SET_FIELD} must be the name the page "(broken)" lists the set under`);
+  if (row.kind === 'broken' && !isSet && row.items.length !== 1) return say(`a broken row holds one item, or the pieces of a set with ${SET_FIELD}`);
+  const problems = [];
+  if (row.kind === 'broken') {
+    if (!isAmount(row.repair)) problems.push('the repair must be a whole number of at least 0');
+    if (!ABOVE_LEVEL_20.includes(row.aboveLevel20)) problems.push('aboveLevel20 must be breaks or lost');
+  }
+  if (row.kind === 'converted' && !isTextList(row.to)) problems.push('to must be a list of names');
+  if ((row.kind === 'broken' || row.kind === 'converted') && row.plusPriceOf !== null && !isText(row.plusPriceOf)) {
+    problems.push('plusPriceOf must be null or a name');
+  }
+  if ((row.kind === 'rebuy' || row.kind === 'perdu') && !isAmount(row.price)) problems.push('the price must be a whole number of at least 0');
+  if (!isSource(row.source)) problems.push(NO_SOURCE);
+  if (!Array.isArray(row.evidence) || row.evidence.length === 0 || !row.evidence.every((id) => typeof id === 'string' && EVIDENCE_ID.test(id))) {
+    problems.push('evidence must be a list of ids of the evidence index (U1, I15)');
+  }
+  return problems.flatMap(say);
+}
+
+// The shape of one entry of keepValues, keepByBroken, lockedMangled or alwaysLost.
+function deathEntryShape(list, fields, entry, at) {
+  if (!isObject(entry)) return [`${list} ${at + 1}: is not an object`];
+  const label = isTextList(entry.items) ? `${list} "${entry.items[0]}"` : `${list} ${at + 1}`;
+  if (!sameKeys(entry, fields)) return [`${label}: the fields must be ${fields.join(', ')}`];
+  if (!isTextList(entry.items)) return [`${label}: items must be a list of names`];
+  const problems = [];
+  if (list === 'keepValues' && !isAmount(entry.value)) problems.push('the value must be a whole number of at least 0');
+  if (list === 'alwaysLost' && !ALWAYS_LOST_NOTES.includes(entry.note)) problems.push(`the note must be ${oneOf(ALWAYS_LOST_NOTES, 'or')}`);
+  if (!isSource(entry.source)) problems.push(NO_SOURCE);
+  if (!Array.isArray(entry.evidence) || entry.evidence.length === 0 || !entry.evidence.every((id) => typeof id === 'string' && EVIDENCE_ID.test(id))) {
+    problems.push('evidence must be a list of ids of the evidence index (U1, I15)');
+  }
+  return problems.map((problem) => `${label}: ${problem}`);
+}
+
+// Whether some version of a name's own page breaks: a version whose versionClass is 'broken'.
+const hasBrokenVersion = (index, name) => directIdsOfName(index, name).some((id) => index.versionClass(id) === 'broken');
+
+// table: death-items.json. index: the wiki item index. pages: Map<title, wikitext> of "(broken)",
+// "(l)" and "Perdu", or null (then nothing is held to them). complete: true (the script, on the
+// whole saved data) → every name must resolve; false (the tests, on the fixture slices) → a name
+// the index does not know is skipped, as validateItemSets does.
+export function validateDeathItems(table, { index, pages = null, complete = false } = {}) {
+  if (!isObject(table)) return [NOT_A_TABLE];
+  const problems = dateProblems(table);
+
+  // Shapes.
+  const soundRows = [];
+  if (!Array.isArray(table.rows)) {
+    problems.push('rows must be a list');
+  } else {
+    table.rows.forEach((row, at) => {
+      const found = deathRowShape(row, at);
+      problems.push(...found);
+      if (found.length === 0) soundRows.push(row);
+    });
+  }
+  const soundLists = {};
+  for (const [list, fields] of [...Object.entries(DEATH_LISTS), ['alwaysLost', ALWAYS_LOST_FIELDS]]) {
+    if (list === 'alwaysLost' && !isAmount(table.mangledRepair)) problems.push('mangledRepair must be a whole number of at least 0');
+    soundLists[list] = [];
+    if (!Array.isArray(table[list])) {
+      problems.push(`${list} must be a list`);
+      continue;
+    }
+    table[list].forEach((entry, at) => {
+      const found = deathEntryShape(list, fields, entry, at);
+      problems.push(...found);
+      if (found.length === 0) soundLists[list].push(entry);
+    });
+  }
+  const sound = { ...table, rows: soundRows, lockedMangled: soundLists.lockedMangled, alwaysLost: soundLists.alwaysLost };
+
+  // Names: each must resolve; what is skipped with complete false is not looked at further.
+  const resolves = (name) => familyIdsOfName(index, name).length > 0;
+  const known = (name, say) => {
+    if (resolves(name)) return true;
+    if (complete) say(`"${name}" resolves to no item`);
+    return false;
+  };
+  for (const row of soundRows) {
+    const say = (problem) => problems.push(`row "${deathRowLabel(row)}": ${problem}`);
+    for (const item of row.items) {
+      const isKnown = known(item, say);
+      // Perdu names a family once ("Ardougne cloak"); the row must list its members.
+      if (row.kind === 'perdu' && !resolves(item)) {
+        const members = Array.from({ length: MAX_TIER }, (_, tier) => `${item} ${tier + 1}`).filter(resolves);
+        if (members.length > 0) say(`"${item}" is a family; list its members ("${members[0]}", …)`);
+      }
+      if (isKnown && isText(row[SET_FIELD]) && !hasBrokenVersion(index, item)) say(`"${item}" has no broken version`);
+    }
+    for (const name of [...(row.kind === 'converted' ? row.to : []), ...(isText(row.plusPriceOf) ? [row.plusPriceOf] : [])]) {
+      if (known(name, say) && !directIdsOfName(index, name).some((id) => index.isTradeable(id) === true)) say(`"${name}" cannot be traded`);
+    }
+  }
+  for (const list of [...Object.keys(DEATH_LISTS), 'alwaysLost']) {
+    const say = (problem) => problems.push(`${list}: ${problem}`);
+    const seen = new Set();
+    for (const entry of soundLists[list]) {
+      for (const item of entry.items) {
+        if (list !== 'lockedMangled' && list !== 'alwaysLost') {
+          if (seen.has(lowerName(item))) say(`"${item}" is listed twice`);
+          seen.add(lowerName(item));
+        }
+        if (known(item, say) && list === 'keepByBroken' && !hasBrokenVersion(index, item)) say(`"${item}" has no broken version`);
+      }
+    }
+  }
+
+  // An item stands in one entry: by its name, and by every id its name and its family reach (D25).
+  const entries = deathEntries(sound);
+  const standsIn = new Map(); // lower-case name → the first entry that holds it
+  for (const entry of entries) {
+    for (const item of new Set(entry.names.map(lowerName))) {
+      const first = standsIn.get(item);
+      if (first) problems.push(`"${entry.names.find((name) => lowerName(name) === item)}" stands in two entries: ${entryLabel(first)} and ${entryLabel(entry)}`);
+      else standsIn.set(item, entry);
+    }
+  }
+  const labels = new Map(entries.map((entry) => [entry.key, entryLabel(entry)]));
+  for (const { id, keys, through } of familyOwners(index, entries).clashes) {
+    const named = oneOf(keys.map((key) => labels.get(key)), 'and');
+    problems.push(through === 'name'
+      ? `the item ${id} (${index.nameOf(id)}) is named by ${named}`
+      : `the item ${id} (${index.nameOf(id)}) is reached only through the families of ${named}`);
+  }
+
+  if (pages === null || pages === undefined) return problems;
+
+  // The pages. Each must be there and hold what the table was read from.
+  const textOf = (title) => {
+    if (pages instanceof Map && typeof pages.get(title) === 'string') return pages.get(title);
+    problems.push(`the page "${title}" is not among the pages`);
+    return null;
+  };
+  const [brokenText, perduText, lockedText] = DEATH_PAGES.map(textOf);
+
+  const brokenRows = soundRows.filter((row) => row.kind === 'broken');
+  if (brokenText !== null) {
+    const listed = brokenTable(brokenText);
+    if (listed.length < MIN_BROKEN_ROWS) {
+      problems.push(`the page "${BROKEN_PAGE}" holds ${listed.length} rows of its table "PvP breakable items", expected at least ${MIN_BROKEN_ROWS}`);
+    } else {
+      const byName = new Map(brokenRows.map((row) => [lowerName(deathRowLabel(row)), row]));
+      for (const line of listed) {
+        const row = byName.get(lowerName(line.name));
+        if (!row) {
+          problems.push(`the page "${BROKEN_PAGE}" lists "${line.name}", which no broken row holds`);
+          continue;
+        }
+        const say = (field, ours, theirs) => problems.push(`broken row "${deathRowLabel(row)}": ${field} ${ours}, the page "${BROKEN_PAGE}" gives ${theirs}`);
+        if (row.repair !== line.repair) say('the repair is', row.repair, line.repair);
+        if ((row.plusPriceOf ?? null) !== line.plusPriceOf) say('plusPriceOf is', shown(row.plusPriceOf), shown(line.plusPriceOf));
+        if (row.aboveLevel20 !== line.aboveLevel20) say('aboveLevel20 is', row.aboveLevel20, line.aboveLevel20);
+      }
+      const onPage = new Set(listed.map((line) => lowerName(line.name)));
+      for (const row of brokenRows) {
+        if (!onPage.has(lowerName(deathRowLabel(row)))) problems.push(`broken row "${deathRowLabel(row)}" is not on the page "${BROKEN_PAGE}"`);
+      }
+    }
+  }
+
+  if (perduText !== null) {
+    const lines = perduLines(perduText);
+    if (lines.length < MIN_PERDU_LINES) {
+      problems.push(`the page "${PERDU_PAGE}" holds ${lines.length} lines of its list, expected at least ${MIN_PERDU_LINES}`);
+    } else {
+      const perduRows = soundRows.filter((row) => row.kind === 'perdu');
+      const rowOfItem = new Map(perduRows.flatMap((row) => row.items.map((item) => [lowerName(item), row])));
+      const brokenItems = new Set(brokenRows.flatMap((row) => row.items.map(lowerName)));
+      const lineNames = new Set(lines.map((line) => lowerName(line.name)));
+      // "Ardougne cloak 2" → "ardougne cloak": the line of the family a member belongs to.
+      const familyOf = (item) => /^(.*\S)\s+\d+$/.exec(lowerName(item))?.[1] ?? null;
+      for (const line of lines) {
+        const key = lowerName(line.name);
+        const exact = rowOfItem.get(key);
+        const members = [...rowOfItem.keys()].filter((item) => familyOf(item) === key);
+        const priced = (row) => {
+          if (row.price !== line.price) problems.push(`perdu row "${deathRowLabel(row)}": the price is ${row.price}, Perdu sells "${line.name}" for ${line.price}`);
+        };
+        if (exact) {
+          priced(exact);
+        } else if (members.length > 0) {
+          const rows = [...new Set(members.map((item) => rowOfItem.get(item)))];
+          rows.forEach(priced);
+          for (let tier = 1; tier <= MAX_TIER; tier += 1) {
+            const member = `${line.name} ${tier}`;
+            if (!rowOfItem.has(lowerName(member)) && resolves(member)) {
+              problems.push(`perdu row "${deathRowLabel(rows[0])}": "${member}" of the family "${line.name}" is not listed`);
+            }
+          }
+        } else if (!brokenItems.has(key)) {
+          problems.push(`Perdu lists "${line.name}", which no perdu row holds`);
+        }
+      }
+      for (const row of perduRows) {
+        for (const item of row.items) {
+          if (!lineNames.has(lowerName(item)) && !lineNames.has(familyOf(item))) {
+            problems.push(`perdu row "${deathRowLabel(row)}": "${item}" is not on the list of Perdu`);
+          }
+        }
+      }
+    }
+  }
+
+  if (lockedText !== null) {
+    const mapped = mapLockable(sound, { index, text: lockedText });
+    if (mapped.length === 0) problems.push(`the page "${LOCKED_PAGE}" lists no lockable item`);
+    for (const { entry, ids, to, entries: found } of mapped) {
+      if (ids.length === 0 && !complete) continue;
+      if (to === null) {
+        problems.push(`"${LOCKED_PAGE}" lists "${entry}", which maps to no lost row, rune pouch or item of lockedMangled`);
+      } else if (to === 'breaks') {
+        problems.push(`"${LOCKED_PAGE}" lists "${entry}", whose ${found[0]} breaks above level 20 Wilderness`);
+      } else if (!['lost', 'runePouch', 'lockedMangled'].includes(to)) {
+        problems.push(`"${LOCKED_PAGE}" lists "${entry}", which maps to ${found[0]}, no lost row, rune pouch or item of lockedMangled`);
+      }
+    }
+  }
 
   return problems;
 }

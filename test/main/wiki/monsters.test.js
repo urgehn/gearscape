@@ -55,8 +55,11 @@ describe('monsters', () => {
       ['Vorkath#Post-quest', ['dragon', 'undead', 'fiery']],
     ]);
     expect(value).toEqual({ ...normaliseMonsterRows(rawMonsterRows()), attributesFrom: 'bucket' });
-    expect(value.rows).toHaveLength(281);
-    expect(value.categories).toHaveLength(32);
+    // 289 rows, 35 categories: those of stage 3a (281 and 32) and the 8 rows of the six Wilderness
+    // bosses, which add Bears (Callisto), Black Dragons (the King Black Dragon) and Skeletons
+    // (Vet'ion, Calvar'ion).
+    expect(value.rows).toHaveLength(289);
+    expect(value.categories).toHaveLength(35);
     // A row the bucket delivers without the field is a monster without attributes.
     expect(attributesOf(value, 'Kraken#Whirlpool')).toEqual([]);
   });
@@ -78,7 +81,7 @@ describe('monsters', () => {
     expect(attributesOf(value, 'Kraken#Whirlpool')).toBeNull();
     // Everything else is the bucket's.
     expect(value.rows.map(({ attributes, ...row }) => row)).toEqual(normaliseMonsterRows(withoutAttribute()).rows.map(({ attributes, ...row }) => row));
-    expect(value.categories).toHaveLength(32);
+    expect(value.categories).toHaveLength(35);
   });
 
   it('takes the calculator file from its mirror when the CDN fails', async () => {
@@ -102,9 +105,9 @@ describe('monsters', () => {
 
       expect(wiki.urls).toEqual([WITH_ATTRIBUTE, WITHOUT_ATTRIBUTE, CDN, MIRROR]);
       expect(value.attributesFrom).toBeNull();
-      expect(value.rows).toHaveLength(281);
+      expect(value.rows).toHaveLength(289);
       expect(value.rows.every((row) => row.attributes === null)).toBe(true);
-      expect(value.categories).toHaveLength(32);
+      expect(value.categories).toHaveLength(35);
     }
   });
 
@@ -141,11 +144,11 @@ describe('monsters', () => {
   });
 
   it('fails with too few rows or too few categories', async () => {
-    const fewRows = await failure(loadMonsters(wikiWith().http, { previous: null }, { ...SMALL, minRows: 282 }));
-    expect(fewRows.message).toBe('oldschool.runescape.wiki sent 281 monster rows, expected at least 282');
+    const fewRows = await failure(loadMonsters(wikiWith().http, { previous: null }, { ...SMALL, minRows: 290 }));
+    expect(fewRows.message).toBe('oldschool.runescape.wiki sent 289 monster rows, expected at least 290');
 
-    const fewCategories = await failure(loadMonsters(wikiWith().http, { previous: null }, { ...SMALL, minCategories: 33 }));
-    expect(fewCategories.message).toBe('oldschool.runescape.wiki sent 32 Slayer categories, expected at least 33');
+    const fewCategories = await failure(loadMonsters(wikiWith().http, { previous: null }, { ...SMALL, minCategories: 36 }));
+    expect(fewCategories.message).toBe('oldschool.runescape.wiki sent 35 Slayer categories, expected at least 36');
   });
 
   it('DEFAULT_LIMITS are the ones of §3.5, and the calculator file is asked for at its CDN first', () => {

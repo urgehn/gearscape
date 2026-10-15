@@ -49,7 +49,7 @@ revision that was fetched.
 | `task-names.json` | `{ runelite: [152 names], exporter: [131 names] }`: the task names of RuneLite's Slayer plugin (its `Task` enum), and those of the Account Data Exporter (its table of the game's task names, in the order of that file, comment lines left out). The exporter names a boss task "Boss". | `review-opus2-b41c/data/rl_task_names.json`, `stage-3a/data/ade_slayer_task_names.properties` |
 | `slayer-equipment.json` | The page `Slayer equipment`, whole, in a MediaWiki answer of the shape it was fetched in (fetched 2026-10-13). | `stage-3a/data/docs_0.json` |
 | `lead-pages.json` | The lead sections (section 0: the infobox and the text before the first heading) of 14 monster pages, in a MediaWiki answer of the shape they were fetched in, in the order of the saved answer (fetched 2026-10-13, without revision ids and without timestamps). | `stage-3a/data/leads_0.json` |
-| `calc-monsters.json` | 217 monsters of the DPS calculator's `monsters.json`, cut to `{ name, version, attributes }`, in the order of that file (fetched 2026-10-12): every monster whose name a row of `test/fixtures/setup/monster-rows.json` has. | `wiki-research-7f3a/dl/tools_monsters.json` |
+| `calc-monsters.json` | 225 monsters of the DPS calculator's `monsters.json`, cut to `{ name, version, attributes }`, in the order of that file (fetched 2026-10-12): every monster whose name a row of `test/fixtures/setup/monster-rows.json` has. | `wiki-research-7f3a/dl/tools_monsters.json` |
 
 ## Monster attributes
 

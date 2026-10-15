@@ -227,7 +227,7 @@
     ]
   },
   "edge": {
-    "describe": "Edge cases, not an account: task headgear that is not a Slayer helmet, incomplete Dharok and Shayzien (5) sets, broken copies.",
+    "describe": "Edge cases, not an account: task headgear that is not a Slayer helmet, incomplete Dharok and Shayzien (5) sets, broken copies, an ornamented copy on a page of its own.",
     "items": [
       {"id":11774,"qty":1,"name":"Black mask (i)#(10)"},
       {"id":4716,"qty":1,"name":"Dharok's helm#Undamaged"},
@@ -241,7 +241,8 @@
       {"id":1201,"qty":1,"name":"Rune kiteshield"},
       {"id":385,"qty":50,"name":"Shark"},
       {"id":2434,"qty":5,"name":"Prayer potion(4)"},
-      {"id":995,"qty":100000,"name":"Coins"}
+      {"id":995,"qty":100000,"name":"Coins"},
+      {"id":28067,"qty":1,"name":"Fighter torso (or)"}
     ]
   }
 }

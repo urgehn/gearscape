@@ -324,6 +324,62 @@ export function buildWikiItemIndex({ itemRows = null, equipment = null, aliases 
   };
 }
 
+// --- Names that stand for an alias family (Wilderness plan D25) -------------------------------
+
+// The ids a name names directly: every version of its item page and every equipment id of the
+// name, each once, ascending. A curated table's name is an item page or an equipment.json name.
+export function directIdsOfName(index, name) {
+  if (!isText(name)) return [];
+  return [...new Set([...index.idsOfPage(name), ...index.equipmentIdsOfName(name)])].sort(byNumber);
+}
+
+// The ids a name of a curated table stands for: those it names directly, each with its family, the
+// ornamented, recoloured and locked copies on pages of their own that the alias map sends there
+// (a Fighter torso (or) for the Fighter torso). Each id once, ascending; [] for a name that
+// resolves to nothing.
+export function familyIdsOfName(index, name) {
+  return [...new Set(directIdsOfName(index, name).flatMap((id) => index.family(id)))].sort(byNumber);
+}
+
+// Which of several entries of a table each id belongs to, where every name of an entry stands
+// for familyIdsOfName(). An id a name of an entry names directly belongs to that entry; an id
+// reached only through the families of the names, to the one entry whose families reach it.
+// entries: [{ key, names: [string] }]
+// → { owner: Map<itemId, key>,
+//     clashes: [{ id, keys: [key], through: 'name' | 'family' }] }   ascending by id
+// A clash is an id that two entries name directly, or one that none names directly and two
+// reach through their families. It keeps the first of its entries as owner; a table with a clash
+// is not sound, and its validator says so.
+export function familyOwners(index, entries) {
+  const direct = new Map(); // id → the keys that name it directly
+  const reached = new Map(); // id → the keys whose families reach it
+  const add = (map, id, key) => {
+    const keys = map.get(id);
+    if (!keys) map.set(id, [key]);
+    else if (!keys.includes(key)) keys.push(key);
+  };
+  for (const { key, names } of Array.isArray(entries) ? entries : []) {
+    for (const name of Array.isArray(names) ? names : []) {
+      for (const id of directIdsOfName(index, name)) add(direct, id, key);
+      for (const id of familyIdsOfName(index, name)) add(reached, id, key);
+    }
+  }
+
+  const owner = new Map();
+  const clashes = [];
+  for (const [id, keys] of direct) {
+    owner.set(id, keys[0]);
+    if (keys.length > 1) clashes.push({ id, keys, through: 'name' });
+  }
+  for (const [id, keys] of reached) {
+    if (direct.has(id)) continue;
+    owner.set(id, keys[0]);
+    if (keys.length > 1) clashes.push({ id, keys, through: 'family' });
+  }
+  clashes.sort((a, b) => a.id - b.id);
+  return { owner, clashes };
+}
+
 // A wiki name as it is compared: underscores are spaces, a run of spaces is one, none at the ends.
 const tidy = (text) => (typeof text === 'string' ? text.replace(/_/g, ' ').replace(/\s+/g, ' ').trim() : '');
 

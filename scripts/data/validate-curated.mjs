@@ -1,4 +1,4 @@
-// Checks the seven curated item tables of src/shared/data against the whole saved wiki data
+// Checks the eight curated item tables of src/shared/data against the whole saved wiki data
 // (plan section 2), with the validators the tests run against the fixture slices:
 //
 //   node scripts/data/validate-curated.mjs --saved <dir>
@@ -11,6 +11,10 @@
 // The condition rows that hang on the monster or the place are held against the pages of
 // their items, once those are saved (scripts/data/fetch-3a.mjs). Until then the script names
 // the rows that are not validated and says that the pages are missing; that is no problem.
+//
+// The death table (death-items.json, Wilderness plan 5.3) is held to the pages "(broken)", "(l)"
+// and "Perdu" of the Wilderness design's saved folder. Without that folder the script says so in
+// a line of its own, "death items: the pages are not saved", which is no problem either.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -19,6 +23,7 @@ import { validateAliases, validateEquipment } from '../../src/main/wiki/equipmen
 import { parseMapping } from '../../src/main/wiki/prices.js';
 import {
   validateConsumableClasses,
+  validateDeathItems,
   validateItemConditions,
   validateItemEquivalents,
   validateItemSets,
@@ -40,9 +45,13 @@ const FILES = {
   poweredStaffOrder: 'powered-staff-order.json',
   consumableClasses: 'consumable-classes.json',
   itemSets: 'item-sets.json',
+  deathItems: 'death-items.json',
 };
 
-// → { wikiGroups, itemConditions, … }: the seven tables as a script gets them, read from their files.
+// The pages the death table is held to, by their titles on the wiki.
+const DEATH_PAGE_TITLES = ['(broken)', '(l)', 'Perdu'];
+
+// → { wikiGroups, itemConditions, … }: the eight tables as a script gets them, read from their files.
 export function readTables(dir = DATA_DIR) {
   return Object.fromEntries(
     Object.entries(FILES).map(([name, file]) => [name, JSON.parse(readFileSync(path.join(dir, file), 'utf8'))]),
@@ -55,9 +64,19 @@ export function pageTexts(itemPages) {
   return itemPages instanceof Map ? new Map([...itemPages].map(([title, page]) => [title, page.content])) : null;
 }
 
-// → { equipment, aliases, questNames, index, itemPages }: what the tables are checked against,
-// taken from the saved data through the parsers of the app, so the wiki item index is the one
-// the app builds. itemPages is null until the item pages are saved.
+// wildernessPages: loadSaved().wildernessPages, a Map<title, { title, revid, timestamp, content }>,
+// or null while the Wilderness design's folder is not saved. → Map<title, wikitext> of the three
+// pages the death table is held to, or null. A page the folder lacks is left out, and the
+// validator names it.
+export function deathPageTexts(wildernessPages) {
+  if (!(wildernessPages instanceof Map)) return null;
+  return new Map(DEATH_PAGE_TITLES.filter((title) => wildernessPages.has(title)).map((title) => [title, wildernessPages.get(title).content]));
+}
+
+// → { equipment, aliases, questNames, index, itemPages, deathPages }: what the tables are checked
+// against, taken from the saved data through the parsers of the app, so the wiki item index is
+// the one the app builds. itemPages is null until the item pages are saved, deathPages until the
+// Wilderness design's pages are.
 export function savedData(saved) {
   const equipment = validateEquipment(saved.equipment);
   const aliases = validateAliases(saved.aliases);
@@ -67,14 +86,23 @@ export function savedData(saved) {
     aliases,
     mapping: parseMapping(saved.mapping),
   });
-  return { equipment, aliases, questNames: saved.quests, index, itemPages: pageTexts(saved.itemPages) };
+  return {
+    equipment,
+    aliases,
+    questNames: saved.quests,
+    index,
+    itemPages: pageTexts(saved.itemPages),
+    deathPages: deathPageTexts(saved.wildernessPages ?? null),
+  };
 }
 
-// → every problem of the seven tables, each with the file it is in.
-// complete says whether `index` holds every item, so that every Grand Exchange set must resolve;
-// the fixture slices of the tests hold only a few. itemPages: the text of the saved item pages,
-// against which the evidence of the condition rows is held; null checks none of it.
-export function curatedProblems(tables, { equipment, aliases, questNames, index, itemPages = null }, { complete = true } = {}) {
+// → every problem of the eight tables, each with the file it is in.
+// complete says whether `index` holds every item, so that every Grand Exchange set and every name
+// of the death table must resolve; the fixture slices of the tests hold only a few sets.
+// itemPages: the text of the saved item pages, against which the evidence of the condition rows
+// is held; null checks none of it. deathPages: the three pages the death table is held to
+// (deathPageTexts), or null.
+export function curatedProblems(tables, { equipment, aliases, questNames, index, itemPages = null, deathPages = null }, { complete = true } = {}) {
   const found = {
     wikiGroups: validateWikiGroups(tables.wikiGroups, { equipment }),
     itemConditions: validateItemConditions(tables.itemConditions, { equipment, aliases, pages: itemPages }),
@@ -83,8 +111,14 @@ export function curatedProblems(tables, { equipment, aliases, questNames, index,
     poweredStaffOrder: validatePoweredStaffOrder(tables.poweredStaffOrder, { equipment }),
     consumableClasses: validateConsumableClasses(tables.consumableClasses, { index }),
     itemSets: validateItemSets(tables.itemSets, { index, complete }),
+    deathItems: validateDeathItems(tables.deathItems, { index, pages: deathPages, complete }),
   };
   return Object.entries(FILES).flatMap(([name, file]) => found[name].map((problem) => `${file}: ${problem}`));
+}
+
+// → the line that says the death table was not held to its pages, or null when it was.
+export function deathPagesLine(deathPages) {
+  return deathPages instanceof Map ? null : 'death items: the pages are not saved';
 }
 
 // → the line that names the condition rows that are not validated, or null when every row is.
@@ -105,6 +139,8 @@ function main(argv) {
   for (const problem of problems) console.log(problem);
   const notValidated = notValidatedLine(tables.itemConditions, data.itemPages);
   if (notValidated !== null) console.log(notValidated);
+  const noDeathPages = deathPagesLine(data.deathPages);
+  if (noDeathPages !== null) console.log(noDeathPages);
   console.log(`${problems.length} problems`);
   if (problems.length > 0) process.exitCode = 1;
 }

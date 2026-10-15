@@ -11,8 +11,9 @@
 // order of the saved data, and a second run changes no byte.
 //
 // The five gear pages of the Slayer fixtures (test/fixtures/slayer, cut by
-// cut-slayer-fixtures.mjs) are named here too: the slices are the one item, equipment, price
-// and monster data of both folders, so they hold what those pages name as well.
+// cut-slayer-fixtures.mjs) and the six of the Wilderness fixtures (test/fixtures/wilderness, cut by
+// cut-wilderness-fixtures.mjs) are named here too: the slices are the one item, equipment, price
+// and monster data of all three folders, so they hold what those pages name as well.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -53,11 +54,25 @@ export const SLAYER_GOLDEN = [
   'Grotesque Guardians/Strategies',
 ];
 
-// Monster pages whose rows the tests of the boss catalogue, the conditions and Slayer read.
+// The gear pages of the Wilderness fixtures (Wilderness plan D21): the strategy pages of five
+// bosses fought in the Wilderness and of the King Black Dragon, reached through it.
+// cut-wilderness-fixtures.mjs writes them; here they only add names to the slices.
+export const WILDERNESS_GOLDEN = [
+  "Vet'ion/Strategies",
+  "Calvar'ion/Strategies",
+  'Callisto/Strategies',
+  'Chaos Elemental/Strategies',
+  'Crazy archaeologist/Strategies',
+  'King Black Dragon/Strategies',
+];
+
+// Monster pages whose rows the tests of the boss catalogue, the conditions, Slayer and the
+// Wilderness read: the last six are the bosses of WILDERNESS_GOLDEN.
 const MONSTER_PAGES = [
   'Vorkath', 'Zulrah', "K'ril Tsutsaroth", 'Dagannoth Prime', 'Dagannoth Rex', 'Dagannoth Supreme',
   'TzKal-Zuk', 'TzTok-Jad', 'Doom of Mokhaiotl', 'Sol Heredit', 'Yama', 'Great Olm', 'Bryophyta', 'Obor',
   'Dusk', 'Dawn', 'Kraken', 'Cave kraken', 'Abyssal Sire', 'Abyssal demon', 'Blue dragon', 'Gargoyle',
+  "Vet'ion", "Calvar'ion", 'Callisto', 'Chaos Elemental', 'Crazy archaeologist', 'King Black Dragon',
 ];
 
 // Slayer categories whose monster rows are kept whole, so that the Slayer catalogue of the
@@ -72,9 +87,12 @@ export const SLAYER_CATEGORIES = [
 // The fourth bank. It is not an account: it holds what no golden page lists and none of the three
 // saved banks holds, so that the rules about task headgear, sets and broken items are tested on
 // something. A line names an equipment.json row by name and version, or gives the id of an item
-// that has no equipment row together with the item name that id must carry.
+// that has no equipment row together with the item name that id must carry. The `bankItems` of
+// setup-extra-names.json come after these lines: the Fighter torso (or), an ornamented copy on a
+// page of its own that the death table reaches only through the alias family of the Fighter torso
+// (Wilderness plan D25).
 const EDGE_BANK = {
-  describe: 'Edge cases, not an account: task headgear that is not a Slayer helmet, incomplete Dharok and Shayzien (5) sets, broken copies.',
+  describe: 'Edge cases, not an account: task headgear that is not a Slayer helmet, incomplete Dharok and Shayzien (5) sets, broken copies, an ornamented copy on a page of its own.',
   lines: [
     { name: 'Black mask (i)', version: '(10)' }, // 11774: task headgear that is not a Slayer helmet
     { name: "Dharok's helm", version: 'Undamaged' }, // 4716
@@ -223,19 +241,29 @@ const numericIds = (row) => (row.item_id ?? []).filter((id) => /^\d+$/.test(id))
 // → [string]: what is wrong with the list of extra names, read against the saved data (or, in
 // a test, against the slices cut from it). A name or id the data does not know is a typing
 // mistake: it would add nothing, and the test that asked for it would fail far from here.
-// extra: { equipment?: [string], names: [string], ids: [int] }
+// extra: { equipment?: [string], names: [string], ids: [int], bankItems?: { [bank]: [{ id, qty, name }] } }
 //   equipment: names of equipment.json rows, compared exactly. The curated tables resolve worn
 //     items and weapons by that name, and the file spells some names unlike the wiki ("Boots of
 //     Brimstone", "Staff of the Dead"), which a comparison in lower case would not notice.
 //   names: item names or item pages, compared in the form the cutter collects names in.
+//   bankItems: items the cutter appends to a bank of banks.json, each an id with the name an
+//     item row gives it, and a whole positive quantity.
 export function extraProblems(extra, { itemRows, equipment }) {
   const equipmentNames = new Set(equipment.map((row) => row.name));
   const knownNames = new Set(itemRows.flatMap((row) => [nameKey(row.item_name ?? ''), nameKey(row.page_name)]));
   const knownIds = new Set(itemRows.flatMap(numericIds));
+  const bankItems = Object.entries(extra.bankItems ?? {}).flatMap(([bank, items]) => (Array.isArray(items) ? items : [null]).map((item) => [bank, item]));
+  const bankItemProblem = ([bank, item]) => {
+    const isWhole = (value) => Number.isInteger(value) && value > 0;
+    if (!item || !isWhole(item.id) || !isWhole(item.qty) || typeof item.name !== 'string') return `bankItems.${bank}: an item is { id, qty, name } with a whole positive id and quantity`;
+    const named = itemRows.some((row) => row.item_name === item.name && numericIds(row).includes(item.id));
+    return named ? null : `bankItems.${bank}: no item row gives the id ${item.id} the name "${item.name}"`;
+  };
   return [
     ...(extra.equipment ?? []).filter((name) => !equipmentNames.has(name)).map((name) => `no equipment row is named "${name}"`),
     ...extra.names.filter((name) => !knownNames.has(nameKey(name))).map((name) => `no item row carries "${name}"`),
     ...extra.ids.filter((id) => !knownIds.has(id)).map((id) => `no item row carries the id ${id}`),
+    ...bankItems.map(bankItemProblem).filter((problem) => problem !== null),
   ];
 }
 
@@ -327,9 +355,12 @@ function cut(saved, extra) {
     throw new Error("the saved data has no item values (wilderness/wiki/item-values.json): the item rows would be cut without the wiki's value");
   }
 
-  // Pages and their bucket rows. Those of the Slayer fixtures are read for their names only.
+  // Pages and their bucket rows. Those of the Slayer and the Wilderness fixtures are read for
+  // their names only.
   const { pages, bucketRows } = gearPages(saved, GOLDEN);
   const slayer = gearPages(saved, SLAYER_GOLDEN);
+  const wilderness = gearPages(saved, WILDERNESS_GOLDEN);
+  const named = { pages: [...slayer.pages, ...wilderness.pages], bucketRows: [...slayer.bucketRows, ...wilderness.bucketRows] };
 
   const labels = tabLabels(saved);
   const tablesSeen = new Map();
@@ -349,22 +380,27 @@ function cut(saved, extra) {
     }];
   });
 
-  // Banks.
-  const edge = EDGE_BANK.lines.map((line) => edgeItem(line, saved));
-  const banks = { ...saved.banks, edge: { describe: EDGE_BANK.describe, items: edge } };
-  const bankIds = new Set(Object.values(banks).flatMap((bank) => bank.items.map((item) => item.id)));
-
   const problems = extraProblems(extra, saved);
   if (problems.length > 0) throw new Error(`setup-extra-names.json: ${problems.join('; ')}`);
+
+  // Banks, each with the bankItems of the extra list behind its own items.
+  const edge = EDGE_BANK.lines.map((line) => edgeItem(line, saved));
+  const banks = Object.fromEntries(Object.entries({ ...saved.banks, edge: { describe: EDGE_BANK.describe, items: edge } }).map(([name, bank]) => [
+    name,
+    { ...bank, items: [...bank.items, ...(extra.bankItems?.[name] ?? []).map(({ id, qty, name: itemName }) => ({ id, qty, name: itemName }))] },
+  ]));
+  const unknownBanks = Object.keys(extra.bankItems ?? {}).filter((name) => !Object.hasOwn(banks, name));
+  if (unknownBanks.length > 0) throw new Error(`setup-extra-names.json: bankItems names no bank "${unknownBanks.join('", "')}"`);
+  const bankIds = new Set(Object.values(banks).flatMap((bank) => bank.items.map((item) => item.id)));
   // An equipment name is kept by the ids of its rows as well, whatever the item rows call the item.
   const extraEquipment = new Set(extra.equipment ?? []);
   const extraEquipmentIds = saved.equipment.filter((row) => extraEquipment.has(row.name)).map((row) => row.id);
 
   // Names to keep, then the item pages that carry one of them.
   const names = new Set([
-    ...[...bucketRows, ...slayer.bucketRows].flatMap(cellsOf).flatMap((cell) => [...tokenTargets(cell), ...plainTargets(cell)]),
+    ...[...bucketRows, ...named.bucketRows].flatMap(cellsOf).flatMap((cell) => [...tokenTargets(cell), ...plainTargets(cell)]),
     ...weaponLists.flatMap((list) => [...list.weapon, ...list['2h']]).flatMap(tokenTargets),
-    ...[...pages, ...slayer.pages].flatMap((page) => pageNames(page.content)),
+    ...[...pages, ...named.pages].flatMap((page) => pageNames(page.content)),
     ...extra.names,
     ...extraEquipment,
   ].map(nameKey));
@@ -459,12 +495,17 @@ cut again when a test needs an item the slices lack. Its list \`names\` holds it
 pages. Its list \`equipment\` holds names of \`equipment.json\` rows, written exactly as that file
 spells them ("Boots of Brimstone", where the wiki writes "Boots of brimstone"): the curated
 tables resolve worn items and weapons by that name, and the cutter stops on one no row carries.
+Its map \`bankItems\` holds items the cutter appends to a bank of \`banks.json\`, each an id with
+the name an item row gives it. The list \`names\` holds every name of the death table
+(\`src/shared/data/death-items.json\`), so that the table resolves in the slices.
 
 As cut, with LF line ends, the folder holds ${size}. \`test/shared/setup/fixtures.test.js\` keeps
 it under 3 MB.
 
 The gear pages of stage 3a (the wiki's general Slayer setup and four more) lie in
-\`test/fixtures/slayer\`, with a README of their own. The slices here serve both folders.
+\`test/fixtures/slayer\`, and those of the Wilderness (six strategy pages) with the three pages of
+the death table in \`test/fixtures/wilderness\`, each folder with a README of its own. The slices
+here serve all three folders.
 
 ## Golden pages
 
@@ -482,7 +523,7 @@ ${pageLines.join('\n')}
 | --- | --- |
 | \`bucket-rows.json\` | The ${data.bucketRows.length} raw \`recommended_equipment\` bucket rows of the twelve pages, in the order of the bucket (fetched ${FETCHED.gearBucket}). The k-th row of a page is its k-th gear table. |
 | \`weapon-lists.json\` | The \`weapon\` and \`2h\` cells of all ${data.weaponLists.length} gear tables of the wiki that have one, in the order of the bucket, with the table's page, its \`style\` (\`null\` when the row has none or an empty one) and its \`tabLabel\`: the label of the tab the table stands in on its page, as the page parser of the app reads it from the saved wikitext (\`null\` outside a tab). The cells are reduced; see below. |
-| \`item-rows.json\` | ${data.itemRows.length} raw \`infobox_item\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}): every item page that carries a name which a cell of the two files above or of the bucket rows of the five Slayer gear pages, an inventory, worn-gear, rune-pouch or loadout template of the twelve pages or of those five, or the extra list gives, and every page with an id that a bank holds or that an equipment row of the extra list has. Pages are whole. ${data.itemRows.filter((row) => Object.hasOwn(row, 'value')).length} of the rows carry the field \`value\`, the wiki's value of the item: the rows were fetched without it, and the cutter gives each the value of its first numeric id from the answers with the field (fetched ${FETCHED.itemValues}); a row without such an id has no field, as the bucket leaves it out. |
+| \`item-rows.json\` | ${data.itemRows.length} raw \`infobox_item\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}): every item page that carries a name which a cell of the two files above or of the bucket rows of the five Slayer gear pages and the six Wilderness pages, an inventory, worn-gear, rune-pouch or loadout template of the twelve pages or of those eleven, or the extra list gives, and every page with an id that a bank holds or that an equipment row of the extra list has. Pages are whole. ${data.itemRows.filter((row) => Object.hasOwn(row, 'value')).length} of the rows carry the field \`value\`, the wiki's value of the item: the rows were fetched without it, and the cutter gives each the value of its first numeric id from the answers with the field (fetched ${FETCHED.itemValues}); a row without such an id has no field, as the bucket leaves it out. |
 | \`equipment.json\`, \`aliases.json\` | ${data.equipment.length} rows of the DPS calculator's \`equipment.json\` and ${data.aliases.length} entries of \`equipment_aliases.json\` (fetched ${FETCHED.rest}): the rows of the ids in \`item-rows.json\`, every other version of the same name, and every alias with one end among those rows. Most alias keys (recolours, trimmed pieces) have a row of their own in the full file; that row is not here unless its name was kept. |
 | \`mapping.json\`, \`latest.json\` | The real-time prices API's \`mapping\` (${data.mapping.length} rows) and \`latest\` (${data.latest.length} prices) for the ids in \`item-rows.json\` and \`equipment.json\`, in the API's shapes (fetched ${FETCHED.rest}). |
 | \`monster-rows.json\` | ${data.monsterRows.length} raw \`infobox_monster\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}), in the order of the bucket: the rows of ${MONSTER_PAGES.length} monster pages, and every row of the bucket that carries one of ${SLAYER_CATEGORIES.length} Slayer categories (${SLAYER_CATEGORIES.join(', ')}). See the note below. |
@@ -490,7 +531,7 @@ ${pageLines.join('\n')}
 | \`money-making.json\` | All ${data.moneyMaking.length} rows of the \`money_making_guide\` bucket, reduced to \`{ page_name, value }\` (fetched ${FETCHED.rest}). |
 | \`combat-achievements.json\` | All ${data.combatAchievements.length} rows of the \`combat_achievement\` bucket, reduced to \`{ name, tier, monster, id }\` (fetched ${FETCHED.rest}). |
 | \`quests.json\` | The ${data.quests.length} quest names of the wiki's quest bucket (fetched ${FETCHED.rest}). |
-| \`banks.json\` | Four invented banks, no real account: \`early\`, \`mid\` and \`late\` (amendment section 18.2) and \`edge\`, a handful of items for the rules about task headgear, incomplete sets and broken copies. Each is \`{ describe, items: [{ id, qty, name }] }\`. |
+| \`banks.json\` | Four invented banks, no real account: \`early\`, \`mid\` and \`late\` (amendment section 18.2) and \`edge\`, a handful of items for the rules about task headgear, incomplete sets and broken copies, and a Fighter torso (or), an ornamented copy on a page of its own (the extra list's \`bankItems\`). Each is \`{ describe, items: [{ id, qty, name }] }\`. |
 
 ## Reduced weapon cells
 

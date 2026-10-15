@@ -727,16 +727,18 @@ describe('dry run: the runs of the Slayer pass', () => {
     ]);
     // 152 names of RuneLite's list and 131 of the exporter's (task-names.json);
     // 36 boss-task names (the rows of boss-keys.json carry 36 different ones);
-    // 31 categories: the fixture monster rows carry 32, "Bosses" among them;
-    // 5 categories with a monster Krystilia assigns in the fixture rows;
+    // 34 categories: the fixture monster rows carry 35, "Bosses" among them (Bears, Black Dragons
+    // and Skeletons came with the rows of the six Wilderness bosses);
+    // 7 categories with a monster Krystilia assigns in the fixture rows (Bears for Callisto and
+    // Skeletons for Vet'ion and Calvar'ion among them; she assigns no row of the King Black Dragon);
     // 6 picked monsters: the table limits the rows 16, 17, 19 and 21 to 1 + 2 + 2 + 1 monsters;
     // 1 place (row 14, Wyrms); 3 exemptions (row 13: Drakes and Hydras, row 14: Wyrms);
     // 1 quest left open (row 6, Sourhogs); 1 boss name left over.
-    // 152 + 131 + 36 + 31 + 5 + 6 + 1 + 3 + 1 + 1 = 367.
+    // 152 + 131 + 36 + 34 + 7 + 6 + 1 + 3 + 1 + 1 = 372.
     expect(Object.fromEntries(Object.entries(Object.groupBy(runs, (run) => run.label)).map(([label, group]) => [label, group.length]))).toEqual({
-      runelite: 152, exporter: 131, bossForm: 36, category: 31, krystilia: 5, monster: 6, place: 1, exempt: 3, openQuest: 1, leftOverBoss: 1,
+      runelite: 152, exporter: 131, bossForm: 36, category: 34, krystilia: 7, monster: 6, place: 1, exempt: 3, openQuest: 1, leftOverBoss: 1,
     });
-    expect(runs).toHaveLength(367);
+    expect(runs).toHaveLength(372);
     // The same list on every call.
     expect(slayerRuns(runInput())).toEqual(runs);
 
@@ -777,7 +779,7 @@ describe('dry run: the runs of the Slayer pass', () => {
     // Every category of the monster rows as the monsters dataset lists them, but "Bosses".
     expect(namesOf('category')).toEqual(fx.slayerCategories().filter((category) => category !== 'Bosses'));
     expect(fx.slayerCategories()).toContain('Bosses');
-    expect(namesOf('krystilia')).toEqual(['Abyssal Demons', 'Ghosts', 'Greater Demons', 'Lava Dragons', 'Revenants']);
+    expect(namesOf('krystilia')).toEqual(['Abyssal Demons', 'Bears', 'Ghosts', 'Greater Demons', 'Lava Dragons', 'Revenants', 'Skeletons']);
     for (const run of labelled('krystilia')) expect(run.section.value).toMatchObject({ task: run.expect.name, master: 'Krystilia' });
     for (const run of runs.filter((each) => each.label !== 'krystilia')) expect(run.section.value.master, run.label).toBeNull();
 
@@ -821,7 +823,7 @@ describe('dry run: the runs of the Slayer pass', () => {
     // Three rows of the boss table carry "Dagannoth Kings" and two "Venenatis": each once.
     expect(input.bossTaskNames).toHaveLength(36);
     expect(input.bossTaskNames.filter((name) => name === 'Dagannoth Kings')).toHaveLength(1);
-    expect(input.krystiliaCategories).toEqual(['Abyssal Demons', 'Ghosts', 'Greater Demons', 'Lava Dragons', 'Revenants']);
+    expect(input.krystiliaCategories).toEqual(['Abyssal Demons', 'Bears', 'Ghosts', 'Greater Demons', 'Lava Dragons', 'Revenants', 'Skeletons']);
     expect(input.table).toBe(fx.tables().slayerRequiredItems);
 
     // A table without rows asks for no extra run, and for no diary.

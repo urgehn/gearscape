@@ -249,8 +249,10 @@ describe('slayer fixtures', () => {
   it("the calculator's monsters are those a fixture monster row is named after", () => {
     const names = new Set(monsterRows().map((row) => row.name));
 
-    // Counted in the cut file on 2026-10-13: 217 of the calculator's 2,860 monsters.
-    expect(calcMonsters()).toHaveLength(217);
+    // Counted in the cut file on 2026-10-13: 217 of the calculator's 2,860 monsters; 225 since the
+    // slice holds the rows of the six Wilderness bosses (2026-10-15): one entry of the calculator
+    // for each of their 8 rows.
+    expect(calcMonsters()).toHaveLength(225);
     for (const monster of calcMonsters()) {
       expect(Object.keys(monster)).toEqual(['name', 'version', 'attributes']);
       expect(names.has(monster.name), monster.name).toBe(true);

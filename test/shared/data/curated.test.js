@@ -5,7 +5,7 @@
 // scripts/data/validate-curated.mjs runs the same ones against the whole saved wiki data.
 import { describe, expect, it } from 'vitest';
 import { buildItemSets, itemSetRows } from '../../../scripts/data/build-item-sets.mjs';
-import { curatedProblems, notValidatedLine, pageTexts, readTables } from '../../../scripts/data/validate-curated.mjs';
+import { curatedProblems, deathPageTexts, deathPagesLine, notValidatedLine, pageTexts, readTables } from '../../../scripts/data/validate-curated.mjs';
 import { tables } from '../../../src/shared/data/index.js';
 import {
   validateConsumableClasses,
@@ -19,7 +19,7 @@ import {
 } from '../../../src/shared/data/validate.js';
 import { resolveItemSets } from '../../../src/shared/items/ownership.js';
 import { resolveGroups } from '../../../src/shared/items/wikiIndex.js';
-import { activityEnv, aliases, equipment, index, questNames, syntheticActivity, weaponLists } from '../setup/data.js';
+import { activityEnv, aliases, deathPages, equipment, index, questNames, syntheticActivity, weaponLists } from '../setup/data.js';
 
 const WIKI = 'https://oldschool.runescape.wiki/w/';
 const SOURCE = `${WIKI}Test_page`;
@@ -698,7 +698,7 @@ describe('curated', () => {
 });
 
 describe('tables', () => {
-  it('has the boss table and the six item tables, the ones the files hold', () => {
+  it('has the boss table and the eight item tables, the ones the files hold', () => {
     // The boss table has tests of its own (bossKeys.test.js) and a script of its own, and so
     // have the Slayer tables (slayerTables.test.js, validate-slayer.mjs). The list of travel pages
     // is generated (build-travel-pages.mjs) and checked below; the table of transport methods has
@@ -711,9 +711,9 @@ describe('tables', () => {
     expect(slayerRequiredItems.rows).toHaveLength(30);
     expect(slayerCombatClasses.rows).toHaveLength(2);
     expect(Object.keys(itemTables)).toEqual([
-      'wikiGroups', 'itemConditions', 'itemEquivalents', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets',
+      'wikiGroups', 'itemConditions', 'itemEquivalents', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets', 'deathItems',
     ]);
-    // readTables is how a script gets them: with readFileSync, from the same seven files.
+    // readTables is how a script gets them: with readFileSync, from the same eight files.
     expect(readTables()).toEqual(itemTables);
   });
 });
@@ -1264,7 +1264,7 @@ describe('validateItemSets', () => {
 describe('validate-curated', () => {
   const data = () => ({ equipment: equipment(), aliases: aliases(), questNames: questNames(), index: index() });
 
-  it('runs the seven validators and says which file a problem is in', () => {
+  it('runs the eight validators and says which file a problem is in', () => {
     expect(curatedProblems(tables, data(), { complete: false })).toEqual([]);
 
     const broken = {
@@ -1305,6 +1305,31 @@ describe('validate-curated', () => {
     ]);
     // 4 Salve amulets, 6 Wilderness weapons and the 19 weapons of rows 9 to 14.
     expect(problems).toHaveLength(29);
+  });
+
+  it('holds the death table to its three pages, and says when they are not saved', () => {
+    // The fixture slices hold every name of the table, so the complete check finds none missing.
+    expect(curatedProblems(tables, { ...data(), deathPages: deathPages() }, { complete: false })).toEqual([]);
+    expect(curatedProblems(tables, { ...data(), deathPages: deathPages() }).filter((problem) => problem.startsWith('death-items.json'))).toEqual([]);
+    const changed = { ...tables, deathItems: { ...tables.deathItems, rows: tables.deathItems.rows.map((row) => (row.items[0] === 'Fire cape' ? { ...row, repair: 1 } : row)) } };
+    expect(curatedProblems(changed, { ...data(), deathPages: deathPages() }, { complete: false })).toEqual([
+      'death-items.json: broken row "Fire cape": the repair is 1, the page "(broken)" gives 150000',
+    ]);
+    // Without the pages nothing is held to them, and a line of its own says so.
+    expect(curatedProblems(changed, data(), { complete: false })).toEqual([]);
+    expect(deathPagesLine(null)).toBe('death items: the pages are not saved');
+    expect(deathPagesLine(deathPages())).toBeNull();
+
+    // loadSaved() hands the Wilderness design's pages over as they were saved; the three are taken.
+    const page = (title) => [title, { title, revid: 1, timestamp: '2026-10-13T08:00:00Z', content: `Text of ${title}.` }];
+    expect(deathPageTexts(new Map([page('(l)'), page('Wilderness'), page('(broken)'), page('Perdu')]))).toEqual(new Map([
+      ['(broken)', 'Text of (broken).'],
+      ['(l)', 'Text of (l).'],
+      ['Perdu', 'Text of Perdu.'],
+    ]));
+    // A page the folder lacks is left out, and the validator names it.
+    expect(deathPageTexts(new Map([page('Perdu')]))).toEqual(new Map([['Perdu', 'Text of Perdu.']]));
+    expect(deathPageTexts(null)).toBeNull();
   });
 
   it('names the condition rows that are not validated, and says when their pages are not saved', () => {

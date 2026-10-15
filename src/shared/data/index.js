@@ -4,7 +4,9 @@
 // bossKeys has one row for each boss of the official hiscores, slayerTaskAliases leads a Slayer
 // task name to its wiki category and a category to its task page, slayerRequiredItems says what
 // the monsters of a category ask of a setup, slayerCombatClasses with what they can be harmed
-// where that is not everything; the seven others are about items.
+// where that is not everything; the eight others are about items. deathItems is one of them: what
+// a player kill does to an item that cannot be traded (Wilderness plan 5.3), held to three saved
+// wiki pages by scripts/data/validate-curated.mjs; the app ships the table, not the pages.
 //
 // In the app only src/main/index.js imports this file. Pure modules take the table they need
 // as an argument and scripts read the JSON files themselves, so both run without a bundler.
@@ -17,6 +19,7 @@
 // saved wiki pages behind it, checked by scripts/data/validate-transports.mjs.
 import bossKeys from './boss-keys.json';
 import consumableClasses from './consumable-classes.json';
+import deathItems from './death-items.json';
 import itemConditions from './item-conditions.json';
 import itemEquivalents from './item-equivalents.json';
 import itemSets from './item-sets.json';
@@ -38,6 +41,7 @@ export const tables = {
   poweredStaffOrder,
   consumableClasses,
   itemSets,
+  deathItems,
   slayerTaskAliases,
   slayerRequiredItems,
   slayerCombatClasses,

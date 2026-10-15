@@ -827,7 +827,10 @@ describe('select', () => {
     expect(edge.slots.head.pick).toBeNull();
     expect(edge.slots.head.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
     expect(edge.slots.legs.pick).toBeNull();
-    expect(edge.slots.body.pick).toBeNull();
+    // Its one body item outside the set is the Fighter torso (or) (Wilderness plan D25): that is
+    // the fill, not the Shayzien body (5).
+    expect(edge.slots.body.pick).toMatchObject({ ownedId: 28067, wikiRow: null });
+    expect(conditionIndex().setOf(edge.slots.body.pick.ownedId)).toBeNull();
   });
 
   it('the row and "of" of a weapon reason are those of its own list', () => {

@@ -1,6 +1,7 @@
-// Test data of the Setup Advisor: reads the fixtures under test/fixtures/setup and
-// test/fixtures/slayer (cut from saved wiki data by scripts/fixtures/cut-setup-fixtures.mjs and
-// cut-slayer-fixtures.mjs) and builds what the tests share from them. Every value is built on
+// Test data of the Setup Advisor: reads the fixtures under test/fixtures/setup,
+// test/fixtures/slayer and test/fixtures/wilderness (cut from saved wiki data by
+// scripts/fixtures/cut-setup-fixtures.mjs, cut-slayer-fixtures.mjs and
+// cut-wilderness-fixtures.mjs) and builds what the tests share from them. Every value is built on
 // first use and only once. What comes straight from a fixture file is frozen, so no test can
 // change what another one reads.
 //
@@ -32,6 +33,8 @@ import { createSlayerCatalogue } from '../../../src/shared/slayer/catalogue.js';
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/setup');
 // The folder of the Slayer fixtures (test/fixtures/slayer), as a fixture file is named from DIR.
 const SLAYER = '../slayer';
+// The folder of the Wilderness fixtures (test/fixtures/wilderness), the same way.
+const WILDERNESS = '../wilderness';
 // The curated tables of the app. They are read from their files, as a script reads them.
 const TABLES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../src/shared/data');
 const HOUR_MS = 60 * 60 * 1000;
@@ -63,6 +66,17 @@ export const SLAYER_GOLDEN = Object.freeze([
   'Basilisk Knight/Strategies',
   'Alchemical Hydra/Strategies',
   'Grotesque Guardians/Strategies',
+]);
+
+// The gear pages of the Wilderness fixtures (Wilderness plan D21): the strategy pages of five
+// bosses fought in the Wilderness and of the King Black Dragon, reached through it.
+export const WILDERNESS_GOLDEN = Object.freeze([
+  "Vet'ion/Strategies",
+  "Calvar'ion/Strategies",
+  'Callisto/Strategies',
+  'Chaos Elemental/Strategies',
+  'Crazy archaeologist/Strategies',
+  'King Black Dragon/Strategies',
 ]);
 
 const built = new Map();
@@ -99,6 +113,11 @@ function slayerGolden(title) {
   return title;
 }
 
+function wildernessGolden(title) {
+  if (!WILDERNESS_GOLDEN.includes(title)) throw new Error(`"${title}" is not a gear page of the Wilderness fixtures; see WILDERNESS_GOLDEN`);
+  return title;
+}
+
 // → { title, revid, timestamp, content }; revid is null, the pages were saved without one.
 export function rawPage(title) {
   return fixture(`pages/${pageSlug(golden(title))}.json`);
@@ -122,6 +141,26 @@ export function slayerBucketRows(title) {
   if (title === undefined) return rows;
   return once(`slayer bucket-rows of ${slayerGolden(title)}`, () => Object.freeze(rows.filter((row) => row.page_name === title)));
 }
+
+// → { title, revid, timestamp, content } of one of the six gear pages of the Wilderness fixtures;
+// revid is null, the pages were saved without one.
+export function wildernessRawPage(title) {
+  return fixture(`${WILDERNESS}/pages/${pageSlug(wildernessGolden(title))}.json`);
+}
+
+// The raw recommended_equipment bucket rows of one of those pages, in bucket order; all 12 without a title.
+export function wildernessBucketRows(title) {
+  const rows = fixture(`${WILDERNESS}/bucket-rows.json`);
+  if (title === undefined) return rows;
+  return once(`wilderness bucket-rows of ${wildernessGolden(title)}`, () => Object.freeze(rows.filter((row) => row.page_name === title)));
+}
+
+// → [{ title, revid, timestamp, content }] of the pages "(broken)", "(l)" and "Perdu", in that
+// order: the pages the death table is held to, each with its revision id.
+export const rawDeathPages = () => fixture(`${WILDERNESS}/death-pages.json`);
+// The same as validateDeathItems() takes them: a Map<title, wikitext>, new on every call, so no
+// test can change what another one reads.
+export const deathPages = () => new Map(rawDeathPages().map((page) => [page.title, page.content]));
 
 // The pages of a fixture file that is a MediaWiki answer, each as { title, revid, timestamp,
 // content }: the shape of rawPage(), and what the fake wiki of the loader tests takes. A field
@@ -173,6 +212,16 @@ export function slayerPageEntry(title) {
   });
 }
 export const slayerParsedPage = (title) => once(`parsed page of ${slayerGolden(title)}`, () => deepFreeze(parsePage(slayerPageEntry(title))));
+
+// And for one of the six gear pages of the Wilderness fixtures.
+export function wildernessPageEntry(title) {
+  return once(`page entry of ${wildernessGolden(title)}`, () => {
+    const { revid, timestamp, content } = wildernessRawPage(title);
+    const tables = normaliseGearBucketRows(wildernessBucketRows(title)).byPage[title];
+    return deepFreeze({ title, revid, timestamp, content, tables, checkedAt: FIXTURE_NOW, stale: false, aligned: true });
+  });
+}
+export const wildernessParsedPage = (title) => once(`parsed page of ${wildernessGolden(title)}`, () => deepFreeze(parsePage(wildernessPageEntry(title))));
 
 // → [{ page_name, style: string|null, tabLabel: string|null, weapon: [cell], '2h': [cell] }] for every
 // gear table of the wiki that has a weapon list. The cells are reduced; see the README of the fixtures.
@@ -235,6 +284,7 @@ const TABLE_FILES = {
   poweredStaffOrder: 'powered-staff-order.json',
   consumableClasses: 'consumable-classes.json',
   itemSets: 'item-sets.json',
+  deathItems: 'death-items.json',
   slayerTaskAliases: 'slayer-task-aliases.json',
   slayerRequiredItems: 'slayer-required-items.json',
   slayerCombatClasses: 'slayer-combat-classes.json',
@@ -244,6 +294,9 @@ const TABLE_FILES = {
 export const tables = () => once('tables', () => deepFreeze(Object.fromEntries(
   Object.entries(TABLE_FILES).map(([name, file]) => [name, JSON.parse(readFileSync(path.join(TABLES_DIR, file), 'utf8'))]),
 )));
+
+// The death table (src/shared/data/death-items.json, Wilderness plan 5.3), as the app ships it.
+export const deathItems = () => tables().deathItems;
 
 // The group table with the table of equivalent items, and the condition table, resolved
 // against the fixture slices.

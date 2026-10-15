@@ -192,20 +192,24 @@ describe('validate-slayer: the tiers', () => {
     ]);
     // The entries whose rows, as far as the fixtures hold them, are all known to carry one of
     // the five attributes: three of demons (Abyssal demon and Abyssal Sire; Skotizo; the nine
-    // pages of Greater Demons), five of dragons (Blue, Frost, Lava and Metal Dragons, Skeletal
-    // Wyverns), one of kalphites and three of undead (the twelve revenants, which are Ghosts too,
-    // and Vorkath's two rows as Zombies). Kalphite is one since a Kalphite Queen (Echo), which the
-    // calculator does not list, is no monster of a task.
+    // pages of Greater Demons), six of dragons (Black Dragons, whose one fixture row is the King
+    // Black Dragon of the Wilderness fixtures; Blue, Frost, Lava and Metal Dragons, Skeletal
+    // Wyverns), one of kalphites and four of undead (the twelve revenants, which are Ghosts too,
+    // Vet'ion's and Calvar'ion's two rows each as Skeletons, and Vorkath's two rows as Zombies).
+    // Kalphite is one since a Kalphite Queen (Echo), which the calculator does not list, is no
+    // monster of a task. Bears, whose one fixture row is Callisto, share none: the calculator
+    // lists Callisto without an attribute.
     expect(lines.map(named).filter((name) => name.endsWith(']'))).toEqual([
-      'Abyssal Demons [demon]', 'Black Demons [demon]', 'Blue Dragons [dragon]', 'Frost Dragons [dragon]', 'Ghosts [undead]', 'Greater Demons [demon]',
-      'Kalphite [kalphite]', 'Lava Dragons [dragon]', 'Metal Dragons [dragon]', 'Revenants [undead]', 'Skeletal Wyverns [dragon]', 'Zombies [undead]',
+      'Abyssal Demons [demon]', 'Black Demons [demon]', 'Black Dragons [dragon]', 'Blue Dragons [dragon]', 'Frost Dragons [dragon]', 'Ghosts [undead]',
+      'Greater Demons [demon]', 'Kalphite [kalphite]', 'Lava Dragons [dragon]', 'Metal Dragons [dragon]', 'Revenants [undead]', 'Skeletal Wyverns [dragon]',
+      'Skeletons [undead]', 'Zombies [undead]',
     ]);
     // 2 + 8 + 107 = 117.
     expect(totals).toEqual([
       'entries 117: T1 2, T2 8, T3 107',
       "the wiki's own table is a choice (Q3): none",
       'with a special: 8',
-      'with a shared attribute: 12 (calculator)',
+      'with a shared attribute: 14 (calculator)',
     ]);
     expect(problems).toEqual([]);
   });
@@ -222,7 +226,7 @@ describe('validate-slayer: the tiers', () => {
       'entries 117: T1 2, T2 10, T3 105',
       "the wiki's own table is a choice (Q3): Frost Dragons, Metal Dragons",
       'with a special: 10',
-      'with a shared attribute: 12 (bucket)',
+      'with a shared attribute: 14 (bucket)',
     ]);
   });
 
@@ -243,8 +247,9 @@ describe('validate-slayer: the tiers', () => {
 
   it('builds the catalogue from saved data as the app builds it from its datasets', () => {
     const { catalogue, attributes } = savedCatalogue(fixtureSaved(), curated(), itemData());
-    // The categories are those of the rows it was handed: the 32 the fixture rows carry, and
-    // not the 118 of the whole monster data that the catalogue of the tests is given.
+    // The categories are those of the rows it was handed: the 35 the fixture rows carry (32, and
+    // Bears, Black Dragons and Skeletons since the rows of the six Wilderness bosses), and not the
+    // 118 of the whole monster data that the catalogue of the tests is given.
     // As the app builds it, the monster pages the list of travel pages names as gone are no monster
     // of a task (the Bloodthirsty monsters of Leagues IV among the fixture rows).
     const expected = createSlayerCatalogue({ ...slayerCatalogueInput(), categories: slayerCategories(), env: activityEnv(), gonePages: tables.travelPages.goneMonsterPages });
@@ -253,14 +258,15 @@ describe('validate-slayer: the tiers', () => {
     expect(attributes).toBe('calculator');
     expect(catalogue.categories).toEqual(slayerCategories().filter((category) => category !== 'Bosses'));
     expect(tierReport(catalogue, attributes)).toEqual(tierReport(expected, 'calculator'));
-    // 32 categories without "Bosses"; the two T1 and the eight T2 entries all have fixture rows.
+    // 35 categories without "Bosses"; the two T1 and the eight T2 entries all have fixture rows.
     expect(tierReport(catalogue, attributes).totals).toEqual([
-      'entries 31: T1 2, T2 8, T3 21',
+      'entries 34: T1 2, T2 8, T3 24',
       "the wiki's own table is a choice (Q3): none",
       'with a special: 8',
-      // 16: without the monsters the wiki marks as gone (Bloodthirsty rows whose attributes are not
-      // known), Banshees share undead, Hydras dragon, Kurask and Turoth leafy.
-      'with a shared attribute: 16 (calculator)',
+      // 18: without the monsters the wiki marks as gone (Bloodthirsty rows whose attributes are not
+      // known), Banshees share undead, Hydras dragon, Kurask and Turoth leafy; and the 14 of the
+      // test above, Black Dragons and Skeletons among them.
+      'with a shared attribute: 18 (calculator)',
     ]);
     // Entry by entry what a catalogue over the fixture values themselves holds, but for the
     // time a page was checked at: saved data has none.
@@ -280,7 +286,7 @@ describe('validate-slayer: the tiers', () => {
     expect(fromBucket.catalogue.entry('Kurask').monsters.map((row) => row.attributes)).toEqual([['leafy'], ['leafy'], ['leafy']]);
     expect(fromBucket.catalogue.entry('Kurask').monsters.map((row) => row.page)).not.toContain('Bloodthirsty kurask');
     // "Not known" has become "none": either way such a row shares nothing with the others.
-    expect(tierReport(fromBucket.catalogue, fromBucket.attributes).totals.at(-1)).toBe('with a shared attribute: 16 (bucket)');
+    expect(tierReport(fromBucket.catalogue, fromBucket.attributes).totals.at(-1)).toBe('with a shared attribute: 18 (bucket)');
 
     // Neither source: nothing is known, and no entry is said to share an attribute.
     const neither = savedCatalogue(fixtureSaved({ dpsMonsters: null }), curated(), itemData());

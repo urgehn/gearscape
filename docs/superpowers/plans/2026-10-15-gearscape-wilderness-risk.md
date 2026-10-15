@@ -322,7 +322,7 @@ Only what is new or changed. Types are plain JSON unless a line says `Map`.
 // The dry run's stats gain itemValues (the item index's rows with a value, null without the dataset) and its report
 //   the line "item-index rows with a value: <n>" right behind the dataset lines.
 // The setup cutter stops when saved.itemValues is missing; the README counts the rows with a value (1915 of 1964,
-//   every row with a numeric id).
+//   every row with a numeric id; 2140 of 2191 since the cut of task 3).
 ```
 
 ### 5.3 The death table (task 3)
@@ -380,6 +380,50 @@ Only what is new or changed. Types are plain JSON unless a line says `Map`.
 //   validator.
 // scripts/data/validate-curated.mjs: FILES gains deathItems; it runs validateDeathItems with complete true and the
 //   three pages of loadSaved().wildernessPages, and says "death items: the pages are not saved" without them.
+//
+// As built (task 3):
+// - A broken row of a set of pieces has listedAs: name. Three rows of "(broken)" name a set that is no item
+//   ("Decorative armour", "Decorative magic armour", "Decorative ranged armour"; familyIdsOfName gives [] for each).
+//   Such a row lists the item pages of the pieces (8 gold Castle Wars pieces; magic hat, top, legs; ranged top,
+//   legs, quiver), and listedAs holds the page's name, which the comparison with brokenTable uses; the validator
+//   asks each piece for a version whose versionClass is 'broken'. A broken row without listedAs holds one item.
+//   Every other row label is its first item. (Contract change: the plan's broken row had no such field.)
+// - The converted row of the Ring of suffering (i) lists that page alone: "Ring of suffering (ri)" is an item name
+//   on the page "Ring of suffering (i)" (20657), no page and no equipment name, so it resolves to nothing as a
+//   name of the table while the page covers it.
+// - Rows by kind: broken 59, converted 6, rebuy 3, perdu 54 (one per line of Perdu's list but the four of
+//   "(broken)"; twelve lines are families of four tiers, 90 items in all), kept 1. keepValues 2, keepByBroken 6
+//   entries (one per brother, 24 pieces), lockedMangled 1, alwaysLost 4 (looting bag, the two rune pouches, the six
+//   ether weapons, the Bracelet of ethereum). evidence: ids of W Appendix D (/^[A-Z]\d+$/), at least one.
+// - On SAVED: 0 problems with complete true and the three pages; the families add 136 ids to the 424 the names of
+//   rows[], lockedMangled and alwaysLost name directly; no id is reached through two entries.
+// - wikiIndex.js also exports directIdsOfName(index, name) → [itemId] (idsOfPage and equipmentIdsOfName, each
+//   once, ascending; familyIdsOfName is it with index.family) and familyOwners(index, entries) →
+//   { owner: Map<itemId, key>, clashes: [{ id, keys, through: 'name' | 'family' }] } for entries [{ key, names }]:
+//   the rule of D25 in one place, for the validator and for buildDeathIndex of task 4.
+// - validate.js also exports mapLockable(table, { index, text }) → [{ entry, ids, to, entries: [label] }], to one
+//   of 'lost' | 'breaks' | 'runePouch' | 'lockedMangled' | another kind | null, labels as 'row "Fighter torso"',
+//   'alwaysLost "Rune pouch"', 'lockedMangled "Ancient sceptre"'. On SAVED: 27 lost, 2 runePouch, 1 lockedMangled.
+// - The checks the validator adds to the contract's: a page that holds fewer than 50 rows of "PvP breakable items"
+//   or 50 lines of Perdu's list, or no lockable item, is one problem and is not compared; every tier "<line> k"
+//   (k 1 to 9) the index knows stands in the family's row; every perdu item stands on Perdu's list (a line, or
+//   a tier of one); the price of a perdu row is its line's; a name twice in keepValues or keepByBroken is a problem;
+//   alwaysLost counts among the entries of the two checks of names and families, and an id two entries name
+//   directly is a problem as well. A pages Map without one of the three titles is the
+//   problem 'the page "<title>" is not among the pages'.
+// - validate-curated.mjs exports deathPageTexts(wildernessPages) → Map<title, wikitext> of the three pages (those
+//   the folder has) or null, and deathPagesLine(deathPages) → the line above or null; savedData() gains
+//   deathPages and curatedProblems() takes it.
+// - test/shared/setup/data.js: WILDERNESS_GOLDEN, wildernessRawPage, wildernessBucketRows, wildernessPageEntry,
+//   wildernessParsedPage, rawDeathPages() ([{ title, revid, timestamp, content }] in the order "(broken)", "(l)",
+//   "Perdu"), deathPages() (a new Map<title, wikitext> on every call), deathItems() (tables().deathItems).
+// - scripts/fixtures/setup-extra-names.json gains every name of the table, the pages of the nine "(or)" copies of
+//   the list of "(l)", the copies of the selection tests, and bankItems; extraProblems() checks that an item row
+//   gives each bank item its name. The edge bank ends with { id: 28067, qty: 1, name: 'Fighter torso (or)' }.
+// - Fixture sizes: test/fixtures/setup 2.72 MB (the 3 MB limit stands), 2191 raw item rows of which 2140 carry a
+//   value, 289 monster rows in 35 categories (Bears, Black Dragons, Skeletons came with the six bosses, so Krystilia's
+//   fixture categories are 7); test/fixtures/wilderness 0.24 MB, limit 0.30 MB (WILDERNESS_FIXTURE_LIMIT of
+//   cut-wilderness-fixtures.mjs). The Slayer fixtures' calc-monsters.json was cut again (225 monsters).
 ```
 
 ### 5.4 Reasons (task 4)

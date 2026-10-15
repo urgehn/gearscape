@@ -6,6 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { variantClass as variantClassOfOwnership } from '../../../src/shared/items/ownership.js';
 import {
   buildWikiItemIndex,
+  directIdsOfName,
+  familyIdsOfName,
+  familyOwners,
   normaliseItemRows,
   resolveGroups,
   resolveName,
@@ -483,6 +486,83 @@ describe('index', () => {
     const ids = index().idsOfPage('Prayer potion');
     ids.push(1);
     expect(index().idsOfPage('Prayer potion')).not.toContain(1);
+  });
+});
+
+describe('familyIdsOfName', () => {
+  // The alias map of the slices sends the ornamented, locked and recoloured copies on pages of
+  // their own to the base item (Wilderness plan D25): 28067 Fighter torso (or) and 28069 Fighter
+  // torso (l)(or) to 10551, 19722 Dragon defender (t) and 27008 Dragon defender (l)(t) to 12954, and
+  // the recoloured Slayer helmet (i) ids, 19641 and 25179 Black slayer helmet (i) among them, to 11865.
+  it('familyIdsOfName: the Fighter torso stands for 28067 and 28069 too, the Dragon defender for 19722, the Slayer helmet (i) for its recoloured ids; a name that is nothing gives []', () => {
+    const torso = familyIdsOfName(index(), 'Fighter torso');
+    // The five versions of the page "Fighter torso" and the two copies of the page "Fighter torso (or)".
+    expect(torso).toEqual([...index().idsOfPage('Fighter torso'), 28067, 28069].sort((a, b) => a - b));
+    expect(torso).toEqual(expect.arrayContaining([10551, 24175, 28067, 28069]));
+    expect(familyIdsOfName(index(), 'Dragon defender')).toEqual(expect.arrayContaining([12954, 19722, 27008]));
+
+    const recoloured = Object.entries(aliases()).filter(([, base]) => base === 11865).map(([id]) => Number(id));
+    expect(recoloured).toEqual(expect.arrayContaining([19641, 25179]));
+    expect(familyIdsOfName(index(), 'Slayer helmet (i)')).toEqual(expect.arrayContaining([11865, ...recoloured]));
+    // The plain Slayer helmet's family holds none of them: 11865 is a page of its own.
+    expect(familyIdsOfName(index(), 'Slayer helmet')).not.toContain(19641);
+
+    // Each id once, ascending.
+    for (const name of ['Fighter torso', 'Dragon defender', 'Slayer helmet (i)']) {
+      const ids = familyIdsOfName(index(), name);
+      expect(ids, name).toEqual([...new Set(ids)].sort((a, b) => a - b));
+    }
+    expect(familyIdsOfName(index(), 'No such item')).toEqual([]);
+    expect(familyIdsOfName(index(), '')).toEqual([]);
+    expect(familyIdsOfName(index(), null)).toEqual([]);
+  });
+
+  it('familyIdsOfName: a page name and an equipment name both count, with their families', () => {
+    const small = buildWikiItemIndex({
+      itemRows: [itemRow('Alpha', [1, 2]), itemRow('Alpha (or)', [3])],
+      equipment: [equipmentRow(1, 'Alpha'), equipmentRow(9, 'Only equipment')],
+      aliases: { 3: 1 },
+      mapping: null,
+    });
+
+    expect(directIdsOfName(small, 'Alpha')).toEqual([1, 2]);
+    expect(familyIdsOfName(small, 'Alpha')).toEqual([1, 2, 3]);
+    // An equipment id without an item row is its own family.
+    expect(familyIdsOfName(small, 'Only equipment')).toEqual([9]);
+    // The copy's own page stands for itself; the alias goes one way.
+    expect(familyIdsOfName(small, 'Alpha (or)')).toEqual([3]);
+  });
+
+  it('familyOwners: an id named directly belongs to its entry, one reached only through families to the one entry that reaches it', () => {
+    // 2 on the page Beta is sent to 1 on the page Alpha, and 3 on the page Gamma to 2: the
+    // family of Alpha reaches 2 and 3, that of Beta reaches 3.
+    const small = buildWikiItemIndex({
+      itemRows: [itemRow('Alpha', [1]), itemRow('Beta', [2]), itemRow('Gamma', [3]), itemRow('Delta', [4]), itemRow('Delta (or)', [5])],
+      equipment: [],
+      aliases: { 2: 1, 3: 2, 5: 4 },
+      mapping: null,
+    });
+
+    const { owner, clashes } = familyOwners(small, [
+      { key: 'a', names: ['Alpha'] },
+      { key: 'b', names: ['Beta'] },
+      { key: 'd', names: ['Delta', 'Delta'] },
+    ]);
+    expect(owner.get(1)).toBe('a');
+    // Named directly by b, reached by a's family too: b's.
+    expect(owner.get(2)).toBe('b');
+    expect(owner.get(4)).toBe('d');
+    // Reached through d's family alone.
+    expect(owner.get(5)).toBe('d');
+    // Reached through the families of a and b, and named by neither.
+    expect(clashes).toEqual([{ id: 3, keys: ['a', 'b'], through: 'family' }]);
+
+    // Two entries that name the same page.
+    expect(familyOwners(small, [{ key: 'x', names: ['Delta'] }, { key: 'y', names: ['Delta'] }]).clashes).toEqual([
+      { id: 4, keys: ['x', 'y'], through: 'name' },
+      { id: 5, keys: ['x', 'y'], through: 'family' },
+    ]);
+    expect(familyOwners(small, []).owner.size).toBe(0);
   });
 });
 

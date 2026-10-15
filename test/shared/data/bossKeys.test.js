@@ -114,16 +114,16 @@ describe('boss-keys', () => {
     // and every page the table names for a setup is among the 152 gear pages with a weapon list.
     expect(checkWhole(bossKeys)).toEqual([]);
 
-    // Of the monster pages of the slice, the table names these: 17 of the 22 chosen pages, and
-    // four bosses whose rows came in with their Slayer category (the Alchemical Hydra with
-    // Hydras, the Kalphite Queen with Kalphite, the Shellbane gryphon with Gryphons and Skotizo
-    // with Greater Demons).
+    // Of the monster pages of the slice, the table names these: 23 of the 28 chosen pages (the six
+    // Wilderness bosses of the Wilderness fixtures among them), and four bosses whose rows came in
+    // with their Slayer category (the Alchemical Hydra with Hydras, the Kalphite Queen with
+    // Kalphite, the Shellbane gryphon with Gryphons and Skotizo with Greater Demons).
     const held = new Set(monsterRows().map((row) => row.page));
     const named = bossKeys.rows.flatMap((row) => row.monsters.map((monster) => monster.page));
     expect(named.filter((page) => held.has(page))).toEqual([
-      'Abyssal Sire', 'Alchemical Hydra', 'Bryophyta', 'Dagannoth Prime', 'Dagannoth Rex', 'Dagannoth Supreme', 'Doom of Mokhaiotl', 'Dusk', 'Dawn',
-      'Kalphite Queen', 'Kraken', "K'ril Tsutsaroth", 'Obor', 'Shellbane gryphon', 'Skotizo', 'Sol Heredit', 'TzKal-Zuk', 'TzTok-Jad', 'Vorkath',
-      'Yama', 'Zulrah',
+      'Abyssal Sire', 'Alchemical Hydra', 'Bryophyta', 'Callisto', "Calvar'ion", 'Chaos Elemental', 'Crazy archaeologist', 'Dagannoth Prime',
+      'Dagannoth Rex', 'Dagannoth Supreme', 'Doom of Mokhaiotl', 'Dusk', 'Dawn', 'Kalphite Queen', 'King Black Dragon', 'Kraken', "K'ril Tsutsaroth",
+      'Obor', 'Shellbane gryphon', 'Skotizo', 'Sol Heredit', 'TzKal-Zuk', 'TzTok-Jad', "Vet'ion", 'Vorkath', 'Yama', 'Zulrah',
     ]);
   });
 
@@ -743,9 +743,10 @@ const wikiData = (more = {}) => ({
   ...more,
 });
 // What the Wilderness checks of checkTable cannot see in the fixtures: the category of the
-// eleven rows with a zone (no page text), and Krystilia's word on the 43 rows whose monster
-// pages the slice does not hold (of the other 28, 20 have their pages there and 8 name none).
-const FIXTURE_GAPS = "; not checked for want of data: the category Wilderness for 11 rows, Krystilia's monster rows for 43 rows";
+// eleven rows with a zone (no page text), and Krystilia's word on the 37 rows whose monster
+// pages the slice does not hold (of the other 34, 26 have their pages there, the six Wilderness
+// bosses of the fixtures among them, and 8 name none).
+const FIXTURE_GAPS = "; not checked for want of data: the category Wilderness for 11 rows, Krystilia's monster rows for 37 rows";
 
 // The ten rows the Wilderness spec's 3.1 puts in the Wilderness.
 const IN_WILDERNESS = ['artio', 'callisto', 'calvarion', 'chaos-elemental', 'chaos-fanatic', 'crazy-archaeologist', 'scorpia', 'spindel', 'venenatis', 'vetion'];
@@ -1017,7 +1018,7 @@ describe('build-boss-keys', () => {
     // What lacks its data finds nothing wrong: a zone on the Kraken, whose monster rows the slice holds, is still check 1.
     const kraken = checkTable(withRow('Kraken', { wilderness: zoneOf('vetion') }), wikiData(), { complete: false });
     expect(kraken.problems).toEqual([ZONE_NOT_LISTED('kraken'), IN_WITHOUT_KRYSTILIA('kraken')]);
-    expect(kraken.summary).toBe("71 rows, 2 problems, 0 rows need a decision; not checked for want of data: the category Wilderness for 12 rows, Krystilia's monster rows for 43 rows");
+    expect(kraken.summary).toBe("71 rows, 2 problems, 0 rows need a decision; not checked for want of data: the category Wilderness for 12 rows, Krystilia's monster rows for 37 rows");
     // Without monster rows, check 3 is run only for the eight rows that name no monster page.
     expect(checkTable(bossKeys, wildernessData({ monsterRows: [] }), { complete: false }).summary).toBe(
       "71 rows, 0 problems, 0 rows need a decision; not checked for want of data: Krystilia's monster rows for 63 rows",

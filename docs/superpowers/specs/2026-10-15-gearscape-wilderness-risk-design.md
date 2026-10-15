@@ -497,32 +497,39 @@ Values: section 3.1. `BossEntry` and the boss's `Activity` carry the value as `w
 
 ### 7.2 A new curated table: `death-items.json`
 
-What the wiki says a player kill does to an item that cannot be traded. Item names are `equipment.json` names or item pages; a name stands for every version of its page, and for its locked form.
+What the wiki says a player kill does to an item that cannot be traded. Item names are `equipment.json` names or item pages. A name stands for its alias family (the plan's D25): every version of its page, its locked versions among them, every equipment id of the name, and the ids the wiki's alias map sends to any of those (the ornamented, recoloured and locked copies on pages of their own: the Fighter torso (or) and the Fighter torso (l)(or) for the Fighter torso, the Dragon defender (t) for the Dragon defender, the recoloured Slayer helmets (i) for the Slayer helmet (i)). An id a name of the table names directly belongs to that name's entry; an id reached only through a family belongs to the entry whose family reaches it, so the Masori assembler, which the map sends to Ava's assembler, keeps its own row. The alias map is the wiki's own; reading a name as its family does not grow the table by analogy.
 
 ```
 { generatedAt,
   rows: [
-    { kind: 'broken',  items: [name], repair: int, plusPriceOf: name|null, aboveLevel20: 'breaks'|'lost', source },
-    { kind: 'converted', items: [name], to: [name], source, sentence },
-    { kind: 'rebuy',   items: [name], price: int, source },
-    { kind: 'perdu',   items: [name], price: int, source },
-    { kind: 'kept',    items: [name], source }
+    { kind: 'broken',  items: [name], repair: int, plusPriceOf: name|null, aboveLevel20: 'breaks'|'lost', source, evidence,
+      listedAs?: name },                       // a row of a set of pieces, below
+    { kind: 'converted', items: [name], to: [name], plusPriceOf: name|null, source, evidence },
+    { kind: 'rebuy',   items: [name], price: int, source, evidence },
+    { kind: 'perdu',   items: [name], price: int, source, evidence },
+    { kind: 'kept',    items: [name], source, evidence }
   ],
-  keepValues: [{ items: [name], value: int, source }],
+  keepValues: [{ items: [name], value: int, source, evidence }],
+  keepByBroken: [{ items: [name], source, evidence }],
+  lockedMangled: [{ items: [name], source, evidence }],
   mangledRepair: 500000,
-  alwaysLost: [{ items: [name], note: 'lootingBag'|'runePouch'|'ether', source }]
+  alwaysLost: [{ items: [name], note: 'lootingBag'|'runePouch'|'ether', source, evidence }]
 }
 ```
 
-- `broken`: the 59 rows of the table "PvP breakable items" of the page "(broken)", with its column about level 20. `plusPriceOf` is "Ancient staff" for the four sceptres, whose repair cost is 200,000 plus that price.
-- `converted`: Slayer helmet and Slayer helmet (i) to Black mask; Black mask (i) to Black mask; Magic shortbow (i) to Magic shortbow; Berserker ring (i) to Berserker ring; Ring of suffering (i) and (ri) to Ring of suffering; Crystal helm, body and legs to Crystal armour seed. Each row holds the sentence of section 2.3 it rests on. The other imbued rings can be added once their pages are read; the table must not grow by analogy.
+`source` is the wiki page (or pages) a row was read from, `evidence` the ids of Appendix D it rests on (ruling 10: citations, no wiki sentence in the table).
+
+- `broken`: the 59 rows of the table "PvP breakable items" of the page "(broken)", one per item cell of the table, with its column about level 20 (`breaks` for {{Yes}}, `lost` for {{No}}). `plusPriceOf` is "Ancient staff" for the four sceptres, whose repair cost is 200,000 plus that price. Three rows of the page name a set of pieces that is no item: "Decorative armour" (the gold Castle Wars pieces: helm, full helm, platebody, platelegs, plateskirt, shield, sword and boots), "Decorative magic armour" (hat, top, legs) and "Decorative ranged armour" (top, legs, quiver). Such a row has `listedAs`, the name the page gives it, and lists the pieces' item pages, each of which has a broken version.
+- `converted`: Slayer helmet and Slayer helmet (i) to Black mask; Black mask (i) to Black mask; Magic shortbow (i) to Magic shortbow, with `plusPriceOf` "Magic shortbow scroll" (the scroll cannot be got back, I15; the plan's D27); Berserker ring (i) to Berserker ring; Ring of suffering (i) to Ring of suffering (the page "Ring of suffering (i)" holds the (ri) versions as well, which no page of their own has); Crystal helm, body and legs to Crystal armour seed. Every other converted row has `plusPriceOf` null. The other imbued rings can be added once their pages are read; the table must not grow by analogy.
 - `rebuy`: Barrows gloves 130,000; Rune gloves 6,500; Ring of shadows 75,000.
-- `perdu`: the rows of the table "Eligible items" of the page Perdu. Perdu names a family once ("Ardougne cloak", "Explorer's ring", "Rada's blessing"); the row lists every member (Ardougne cloak 1 to 4).
+- `perdu`: one row per line of the table "Eligible items" of the page Perdu, 54 rows. Perdu names a family once ("Ardougne cloak", "Explorer's ring", "Rada's blessing" and nine more); the row lists every member (Ardougne cloak 1 to 4). Ava's assembler and the Imbued Guthix, Saradomin and Zamorak capes stand on Perdu's list and in "(broken)": they are `broken` rows only (the table's loss asks the `broken` row first, section 5.2), and the check of Perdu's list accepts their lines.
 - `kept`: Salve amulet(ei).
 - `keepValues`: Avernic defender 600,000; Barrows gloves 74,400.
+- `keepByBroken`: the 24 pieces of Ahrim, Dharok, Guthan, Karil, Torag and Verac, compared by the price of the broken version of their page (K9; the plan's D8).
+- `lockedMangled`: Ancient sceptre. The one item of the list of "(l)" that is neither a `lost` broken row nor a rune pouch: its locked copy is mangled and costs 500,000 to repair (I32; the plan's D25). The unlocked Ancient sceptre has no row.
 - `alwaysLost`: Looting bag (`lootingBag`); Rune pouch and Divine rune pouch (`runePouch`); the six weapons of condition-table row 8 and the Bracelet of ethereum (`ether`). These rows choose the warnings `RISK_INV_LOOTING_BAG`, `RISK_INV_RUNE_POUCH` and `RISK_ETHER`; they change no pick.
 
-`validateDeathItems` in `src/shared/data/validate.js`, run by `scripts/data/validate-curated.mjs`: every name resolves; no item is in two rows; every `to` item is tradeable; and, against the curated-source pages, the `broken` rows equal the parsed table of "(broken)" in names, costs and the level column, the `perdu` rows equal the `StoreLine` entries of "Perdu", and every item of the list on the page "(l)" has a `broken` row. The simulation reads both tables from the wikitext in exactly this way (`scripts/death-table.mjs`), so the parser exists.
+`validateDeathItems` in `src/shared/data/validate.js`, run by `scripts/data/validate-curated.mjs` against the three pages saved in this design's folder: the shape of every row; every name resolves; no name stands in two entries (the rows, `lockedMangled` and `alwaysLost`), and no id that no name names directly is reached through the families of two entries; every `to` item and every `plusPriceOf` can be traded; every `keepByBroken` item and every piece of a set row has a broken version. Against the pages: the `broken` rows equal the parsed table of "(broken)" in names (`listedAs` for a set), costs, `plusPriceOf` and the level column; every line of Perdu's list is a `perdu` item, the family of `perdu` items (the line's name, a space and a tier number: every tier the item index knows is listed, at the line's price), or an item of a `broken` row, every `perdu` item stands on the list, and no `perdu` row names a family itself; every entry of the list of "(l)" maps to a `broken` row that is `lost` above level 20, to the `runePouch` row of `alwaysLost`, or to an item of `lockedMangled`. An entry maps through its own ids ("Void knight top (l)(or)" is 27000 on the page "Void knight top (or)", which the alias map sends to the Void knight top), else through the family of its name without "(l)". On the saved pages the 30 entries map as 27 lost rows (the nine "(l)(or)" through the family), the two rune pouches and the Ancient sceptre. The pages' first readers were the simulation's (`scripts/death-table.mjs`); the validator has its own (`brokenTable`, `perduLines`, `lockableItems`).
 
 `item-conditions.json` row 8 is unchanged. Its footnote "not verified, see §20.2" can go: the six item pages were read (I21) and all six state the 50% bonus inside the Wilderness and the loss of ether.
 

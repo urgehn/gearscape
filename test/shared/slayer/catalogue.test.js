@@ -358,8 +358,9 @@ describe('slayer catalogue', () => {
     expect(catalogue.categories).not.toContain('Bosses');
     for (const name of ['Bosses', 'bosses', 'BOSSES']) expect(catalogue.entry(name), name).toBeNull();
     expect(catalogue.activity('slayer:bosses')).toBeNull();
-    // 60 fixture rows carry the value, and none of them makes it a task.
-    expect(rowsOf('Bosses')).toHaveLength(60);
+    // 68 fixture rows carry the value (60, and the 8 rows of the six Wilderness bosses the slice
+    // holds since the Wilderness plan), and none of them makes it a task.
+    expect(rowsOf('Bosses')).toHaveLength(68);
   });
 
   it('catalogue: bosses that share a strategy page are one choice', () => {

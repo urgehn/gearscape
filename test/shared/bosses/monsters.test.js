@@ -143,10 +143,12 @@ describe('monsters', () => {
     // The fixture is frozen: a normaliser that wrote into a row would throw here.
     const { rows, categories } = normaliseMonsterRows(rawMonsterRows());
 
-    // 74 rows of the 22 chosen monster pages, and 227 rows that carry one of the 21 Slayer
+    // 82 rows of the 28 chosen monster pages (74 of stage 3a and 8 of the six Wilderness bosses
+    // of the Wilderness plan: Vet'ion 2, Calvar'ion 2, Callisto, Chaos Elemental, Crazy
+    // archaeologist and the King Black Dragon 1 each), and 227 rows that carry one of the 21 Slayer
     // categories of stage 3a; 20 rows are both (those of Blue dragon, Gargoyle, K'ril
-    // Tsutsaroth, Dawn, Dusk and Vorkath): 74 + 227 - 20.
-    expect(rows).toHaveLength(281);
+    // Tsutsaroth, Dawn, Dusk and Vorkath): 82 + 227 - 20.
+    expect(rows).toHaveLength(289);
     expect(rows.filter((row) => row.page === 'Vorkath')).toEqual([
       {
         page: 'Vorkath', sub: 'Vorkath#Dragon Slayer II', name: 'Vorkath', ids: [8058, 8060], combatLevel: 392, slayerLevel: null, slayerXp: 460,
@@ -164,15 +166,17 @@ describe('monsters', () => {
     // The bucket writes "Mortimer" with a capital on this row; a master is kept in lower case.
     expect(rows.find((row) => row.sub === 'Abyssal demon#Standard').assignedBy).toEqual(['vannaka', 'chaeldar', 'konar', 'nieve', 'duradel', 'krystilia', 'mortimer']);
     expect(rows.every((row) => Array.isArray(row.attributes))).toBe(true);
-    // The 11 categories of the 22 chosen pages (Abyssal Demons, Blue Dragons, Bosses, Cave
-    // Kraken, Dagannoth, Gargoyles, Greater Demons, Hill Giants, Moss Giants, TzHaar, Zombies),
-    // the 18 of the 21 Slayer categories that are not among those, and three that rows of the
-    // 21 carry besides: Black Demons (Skotizo), Ghosts (the revenants), Vampyres (the Venators).
+    // The 14 categories of the 28 chosen pages (Abyssal Demons, Bears, Black Dragons, Blue
+    // Dragons, Bosses, Cave Kraken, Dagannoth, Gargoyles, Greater Demons, Hill Giants, Moss Giants,
+    // Skeletons, TzHaar, Zombies: Callisto is a bear, the King Black Dragon a black dragon, Vet'ion
+    // and Calvar'ion skeletons), the 18 of the 21 Slayer categories that are not among those, and
+    // three that rows of the 21 carry besides: Black Demons (Skotizo), Ghosts (the revenants),
+    // Vampyres (the Venators).
     expect(categories).toEqual([
-      'Abyssal Demons', 'Banshees', 'Basilisks', 'Black Demons', 'Blue Dragons', 'Bosses', 'Cave Horrors', 'Cave Kraken', 'Dagannoth',
-      'Frost Dragons', 'Gargoyles', 'Ghosts', 'Greater Demons', 'Gryphons', 'Hill Giants', 'Hydras', 'Kalphite', 'Kurask', 'Lava Dragons',
-      'Lizardmen', 'Lizards', 'Metal Dragons', 'Moss Giants', 'Revenants', 'Rockslugs', 'Skeletal Wyverns', 'Trolls', 'Turoth', 'TzHaar',
-      'Vampyres', 'Venators', 'Zombies',
+      'Abyssal Demons', 'Banshees', 'Basilisks', 'Bears', 'Black Demons', 'Black Dragons', 'Blue Dragons', 'Bosses', 'Cave Horrors', 'Cave Kraken',
+      'Dagannoth', 'Frost Dragons', 'Gargoyles', 'Ghosts', 'Greater Demons', 'Gryphons', 'Hill Giants', 'Hydras', 'Kalphite', 'Kurask',
+      'Lava Dragons', 'Lizardmen', 'Lizards', 'Metal Dragons', 'Moss Giants', 'Revenants', 'Rockslugs', 'Skeletal Wyverns', 'Skeletons', 'Trolls',
+      'Turoth', 'TzHaar', 'Vampyres', 'Venators', 'Zombies',
     ]);
   });
 
