@@ -1306,9 +1306,18 @@ describe('setupPanel (Slayer)', () => {
       `"><span class="req-text">a light source</span><div class="reason-list"><div class="reason reason-info"><span class="reason-text">Needed for Cave Horrors.</span><span class="reason-tag">Rule</span></div></div>`,
     ]);
 
-    // An item that was not found: the mark says so, with what the bank holds of it.
+    // An item that was not found. "From my bank" draws no item it did not find: the line is words
+    // alone, the sentence that it was not found and what it is needed for, with no picture, no
+    // cross and no count.
     const picked = slayerSetupViewFor('Lizards', { monster: 'Desert Lizard' });
-    const [missing] = requiredLines(draw(picked));
+    const [words] = requiredLines(draw(picked));
+    expect(words).toBe(
+      `"><div class="reason-list"><div class="reason reason-info"><span class="reason-text">${sentence(reason('KIT_ITEM', { item: 'Ice cooler', found: false }))}</span><span class="reason-tag">Your account</span></div>` +
+        '<div class="reason reason-info"><span class="reason-text">Needed for Desert Lizard.</span><span class="reason-tag">Rule</span></div></div>',
+    );
+    expect(sentence(reason('KIT_ITEM', { item: 'Ice cooler', found: false }))).toBe('Ice cooler: not found in your synced bank.');
+    // "Recommended (wiki)" draws the item: the mark says it was not found, with what the bank holds of it.
+    const [missing] = requiredLines(draw(slayerSetupViewFor('Lizards', { monster: 'Desert Lizard', mode: 'recommended' })));
     expect(missing).toMatch(/^ req-missing"><span class="req-mark" role="img" aria-label="not found">&#10007;<\/span>/);
     expect(missing).toContain('<span class="req-name">Ice cooler</span><span class="req-have">0</span>');
     expect(missing).toContain('Needed for Desert Lizard.');
@@ -1436,8 +1445,11 @@ describe('setupPanel (Slayer)', () => {
     // An item that was not found, and a class of the list of which nothing was found, read the
     // same with the doll.
     const lizards = slayerSetupViewFor('Lizards', { monster: 'Desert Lizard' });
-    expect(requiredLines(doll(lizards))[0]).toMatch(/^ req-missing">/);
+    expect(requiredLines(doll(lizards))[0]).toMatch(/^"><div class="reason-list">/);
+    expect(requiredLines(doll(lizards))[0]).not.toContain('<img');
     expect(requiredLines(doll(lizards)).map(loud)).toEqual(requiredLines(draw(lizards)));
+    const recommendedLizards = slayerSetupViewFor('Lizards', { monster: 'Desert Lizard', mode: 'recommended' });
+    expect(requiredLines(doll(recommendedLizards))[0]).toMatch(/^ req-missing">/);
     const banshees = slayerSetupViewFor('Banshees', { bank: 'edge' });
     expect(listOfLines(doll(banshees))).toContain('No melee boost was found in your synced bank.');
     expect(loud(listOfLines(doll(banshees)))).toBe(listOfLines(draw(banshees)));

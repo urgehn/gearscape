@@ -21,6 +21,7 @@ import '../styles/blocks.css';
 import '../styles/setup.css';
 import { formatDay, formatGp, formatNumber } from '../../shared/format.js';
 import { WORN_SLOTS } from '../../shared/setup/gearCell.js';
+import { reason } from '../../shared/setup/reasons.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html, raw } from '../html.js';
 import { fold, foldToggle } from './fold.js';
@@ -414,10 +415,17 @@ function carryBlock(result) {
 
 // One line of what the task asks the player to bring (a RequiredLine): the item with its icon,
 // or the words of a reminder; what the bank holds of it where that is known; a mark where its
-// status says found or not found; and its sentences, each drawn by `draw`.
-function requiredLine(line, now, draw) {
-  const mark = Object.hasOwn(REQUIRED_MARKS, line.status) ? REQUIRED_MARKS[line.status] : null;
+// status says found or not found; and its sentences, each drawn by `draw`. bank: the panel is in
+// "From my bank", which draws no item the synced bank was not found to hold (amendment 10.6): a
+// line of an item that was not found is words alone, the sentence that it was not found before
+// what it is needed for, with no picture, no cross and no count. It stays: it is a requirement.
+function requiredLine(line, now, draw, bank = false) {
   const ref = isRecord(line.ref) ? line.ref : null;
+  if (bank && line.status === 'missing') {
+    const name = ref?.wikiName ?? line.text ?? '';
+    return html`<li class="req-line">${reasonsOf([reason('KIT_ITEM', { item: name, found: false }), ...listOf(line.reasons)], now, draw)}</li>`;
+  }
+  const mark = Object.hasOwn(REQUIRED_MARKS, line.status) ? REQUIRED_MARKS[line.status] : null;
   return html`<li class="req-line${mark === null ? '' : ` ${mark[0]}`}">${
     mark === null ? '' : html`<span class="req-mark" role="img" aria-label="${mark[1]}">${mark[2]}</span>`
   }${ref === null ? html`<span class="req-text">${line.text ?? ''}</span>` : html`${iconOf(ref)}<span class="req-name">${ref.wikiName ?? ''}</span>`}${
@@ -435,7 +443,8 @@ function requiredBlock(result, now, line = reasonLine, bring = false) {
   if (lines.length === 0) return '';
   const plain = lines.filter((line) => line.conditional !== true);
   const conditional = lines.filter((line) => line.conditional === true);
-  const list = (some) => html`<ul class="req-lines">${some.map((entry) => requiredLine(entry, now, line))}</ul>`;
+  const bank = result.mode === 'bank';
+  const list = (some) => html`<ul class="req-lines">${some.map((entry) => requiredLine(entry, now, line, bank))}</ul>`;
   return block(bring ? BRING_TITLE : REQUIRED_TITLE, html`${plain.length === 0 ? '' : list(plain)}${
     conditional.length === 0 ? '' : html`<div class="setup-sub">${CONDITIONAL_TITLE}</div>${list(conditional)}`
   }`);
