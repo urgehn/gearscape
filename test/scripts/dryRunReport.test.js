@@ -75,6 +75,8 @@ const clean = () => ({
     // Not saved until question Q1 of the Getting there plan is answered: not known.
     'travel-pages': null,
   },
+  // The rows of the item index that carry the wiki's value (W§7.3).
+  itemValues: 15662,
   pages: { aligned: 155, stale: 0, bucketOnly: 0 },
   bosses: { catalogue: 71, problems: 1, rows: 71, withSetup: 67, errors: 0 },
   states: { ready: 20, caution: 21, unknown: 18, locked: 12 },
@@ -183,6 +185,8 @@ describe('dry run', () => {
     expect(lines).toContain('dataset gear-tables: 155');
     expect(lines).toContain('dataset slayer-tasks: 85');
     expect(lines).toContain('dataset travel-pages: -1');
+    // Beside the dataset sizes, behind the last of them.
+    expect(lines[lines.indexOf('dataset travel-pages: -1') + 1]).toBe('item-index rows with a value: 15662');
     expect(lines).toContain('pages aligned: 155');
     expect(lines).toContain('pages stale: 0');
     expect(lines).toContain('pages with bucket rows only: 0');
@@ -211,9 +215,9 @@ describe('dry run', () => {
     expect(lines).toContain('ms dataset-only build: 400.2');
     expect(lines).toContain('ms list after a new revision with the same data: 0.3');
     expect(lines).toContain('ms longest stretch between two yields: 36');
-    // 12 datasets, 3 page counts, 5 boss counts, 4 states, 1 variants, 2 setups, 3 reasons,
-    // 3 inventories, 1 names, 10 staff counts, 2 checks, 4 of the required items, 6 times.
-    expect(lines).toHaveLength(56);
+    // 12 datasets, 1 count of values, 3 page counts, 5 boss counts, 4 states, 1 variants, 2 setups,
+    // 3 reasons, 3 inventories, 1 names, 10 staff counts, 2 checks, 4 of the required items, 6 times.
+    expect(lines).toHaveLength(57);
     // Without a Slayer pass (an account file) the report has no line of one.
     expect(lines.filter((line) => line.startsWith('slayer'))).toEqual([]);
   });
@@ -223,8 +227,8 @@ describe('dry run', () => {
 
     for (const line of lines) expect(line).toMatch(LINE);
     // The lines of the boss pass stand as they did, and those of the Slayer pass behind them.
-    expect(lines.slice(0, 56)).toEqual(dryRunReport(clean()));
-    expect(lines.slice(56)).toEqual([
+    expect(lines.slice(0, 57)).toEqual(dryRunReport(clean()));
+    expect(lines.slice(57)).toEqual([
       'slayer runs: 485',
       'slayer runs by tier boss: 76',
       'slayer runs by tier T1: 56',
@@ -319,8 +323,8 @@ describe('dry run', () => {
     ]);
     // An account file has no Slayer pass, and its route pass stands right behind the boss pass.
     const own = dryRunReport({ ...clean(), travel: cleanTravel() });
-    expect(own.slice(0, 56)).toEqual(dryRunReport(clean()));
-    expect(own[56]).toBe('travel runs: 4365');
+    expect(own.slice(0, 57)).toEqual(dryRunReport(clean()));
+    expect(own[57]).toBe('travel runs: 4365');
     // A share that was not measured is -1, not 0.
     expect(dryRunReport({ ...clean(), travel: { ...cleanTravel(), coverage: { pages: 0, ways: 0, named: 0, percent: null } } }))
       .toContain('travel ways naming a method (percent): -1');
@@ -526,6 +530,9 @@ describe('dry run', () => {
     // The travel pages are not among the fixtures' saved data: not seeded, not asked for, not known.
     expect(stats.datasets['travel-pages']).toBeNull();
     expect(Object.keys(stats.datasets)).toHaveLength(12);
+    // The seeded item index carries the fixture rows' values: every row with an id has one.
+    expect(stats.itemValues).toBe(fx.itemRows().length);
+    expect(stats.itemValues).toBe(fx.itemRows().filter((row) => Number.isFinite(row.value)).length);
     expect(stats.pages).toEqual({ aligned: 12, stale: 0, bucketOnly: 0 });
     // The boss table has 71 rows; 11 of them stand on a golden page.
     expect(stats.bosses).toMatchObject({ catalogue: 71, rows: 71, withSetup: 11, errors: 0 });

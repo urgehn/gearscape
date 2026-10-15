@@ -63,9 +63,20 @@ describe('normaliseItemRows', () => {
     ]);
 
     expect(rows).toEqual([
-      { page: 'Prayer potion', sub: 'Prayer potion#(4)', name: 'Prayer potion(4)', ids: [2434], anchor: '4 dose', isDefault: true, tradeable: true },
-      { page: 'Sliding piece', sub: 'Sliding piece#24', name: null, ids: [20306], anchor: '24', isDefault: false, tradeable: null },
+      { page: 'Prayer potion', sub: 'Prayer potion#(4)', name: 'Prayer potion(4)', ids: [2434], anchor: '4 dose', isDefault: true, tradeable: true, value: null },
+      { page: 'Sliding piece', sub: 'Sliding piece#24', name: null, ids: [20306], anchor: '24', isDefault: false, tradeable: null, value: null },
     ]);
+  });
+
+  it('normaliseItemRows: keeps value, and null for a row without one or with one that is no number', () => {
+    const values = [65007, 0, 2.5, undefined, null, '65007', -5, Number.NaN, Number.POSITIVE_INFINITY, [100], true];
+    const { rows } = normaliseItemRows(values.map((value, i) => rawRow(`Item ${i}`, [String(i + 1)], value === undefined ? {} : { value })));
+
+    // A finite number of at least 0, as the bucket answers it; everything else is not known,
+    // never 0. The bucket leaves the field out of a row that has no value.
+    expect(rows.map((row) => row.value)).toEqual([65007, 0, 2.5, null, null, null, null, null, null, null, null]);
+    // The field stands last; the other fields are what they were.
+    expect(Object.keys(rows[0])).toEqual(['page', 'sub', 'name', 'ids', 'anchor', 'isDefault', 'tradeable', 'value']);
   });
 
   it('keeps an id once per row and takes item id 0 as an id', () => {
@@ -185,6 +196,43 @@ describe('index', () => {
     // "Black mask (i)#Uncharged": ids 11784, 25276, 26781). The lowest id is the display id.
     expect(index().displayId('Black mask (i)')).toBe(11784);
     expect(index().displayId('No such page')).toBeNull();
+  });
+
+  it("wiki index: valueOf gives the row's value; null for an id it does not know, for a row without a value and for a stand-in index", () => {
+    const small = buildWikiItemIndex({
+      itemRows: [
+        itemRow('Fire cape', [6570], { value: 65007 }),
+        itemRow('Toolkit', [1], { value: 0 }),
+        itemRow('No value', [40], { value: null }),
+        itemRow('Never asked', [41]),
+        // Two rows claim 50: the default version keeps it, with its value.
+        itemRow('Shared', [50], { isDefault: false, sub: 'Shared#b', value: 7 }),
+        itemRow('Shared', [50, 51], { sub: 'Shared#a', value: 9 }),
+      ],
+      equipment: [],
+      aliases: { 6571: 6570 },
+      mapping: null,
+    });
+
+    expect(small.valueOf(6570)).toBe(65007);
+    expect(small.valueOf(1)).toBe(0);
+    expect(small.valueOf(40)).toBeNull();
+    expect(small.valueOf(41)).toBeNull();
+    expect(small.valueOf(50)).toBe(9);
+    expect(small.valueOf(51)).toBe(9);
+    // An id the index does not know, the alias map's included: the value of the base is not its own.
+    expect(small.valueOf(6571)).toBeNull();
+    expect(small.valueOf(999999)).toBeNull();
+
+    // A stand-in index has no item rows, so it knows no value.
+    const partial = buildWikiItemIndex({ itemRows: null, equipment: [equipmentRow(6570, 'Fire cape', { slot: 'cape' })], aliases: null, mapping: { 4151: { name: 'Abyssal whip' } } });
+    expect(partial.partial).toBe(true);
+    expect(partial.valueOf(6570)).toBeNull();
+    expect(partial.valueOf(4151)).toBeNull();
+
+    // The fixture slice carries the wiki's values (plan section 2.1).
+    expect(index().valueOf(6570)).toBe(65007);
+    expect(index().valueOf(7462)).toBe(100000);
   });
 
   it('row gives the item-index facts of an id', () => {

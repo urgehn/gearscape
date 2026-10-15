@@ -68,10 +68,10 @@ All requests go through `main/http.js` with the base spec's rules: the app's Use
 
 ### 3.3 Item index (`infobox_item`)
 
-- **Request.** `/api.php?action=bucket&format=json&formatversion=2&query=bucket('infobox_item').select('page_name','page_name_sub','item_name','item_id','version_anchor','default_version','tradeable').limit(5000).offset(N).run()` for N = 0, 5000, 10000, … Stop at the first response with fewer than 5,000 rows.
+- **Request.** `/api.php?action=bucket&format=json&formatversion=2&query=bucket('infobox_item').select('page_name','page_name_sub','item_name','item_id','version_anchor','default_version','tradeable','value').limit(5000).offset(N).run()` for N = 0, 5000, 10000, … Stop at the first response with fewer than 5,000 rows. The field `value` (the wiki's value of the item, which the Wilderness risk rule reads: Wilderness spec W§7.3) was added on 2026-10-15; the bucket leaves it out of a row without a value.
 - **Size.** 4 requests, 16,900 rows, about 3.0 MB, 117–250 ms each.
-- **Refresh.** Every 7 days, and on demand from Settings.
-- **Validation.** No `error` field. At least 15,000 rows and at least 15,000 distinct numeric ids. The ids 4151 (Abyssal whip), 385 (Shark) and 2434 (Prayer potion(4)) are present with those `item_name` values.
+- **Refresh.** Every 7 days, and on demand from Settings. A cached copy in which no row carries a value (written by a build before the field) is not current: it is used at once and fetched again in the background, as an expired copy is.
+- **Validation.** No `error` field. At least 15,000 rows and at least 15,000 distinct numeric ids. At least 15,000 rows carry a value that is a number (16,042 of the 16,043 ids did on 2026-10-13). The ids 4151 (Abyssal whip), 385 (Shark) and 2434 (Prayer potion(4)) are present with those `item_name` values.
 - **Failure.** Keep the last good copy. Without any copy, names fall back to `equipment.json` and the price mapping, inventories show their cells as wiki text without owned marks, and Settings shows the dataset as missing.
 - **Note.** The `Bucket.Or`, `Bucket.Not` and `Bucket.Null` helpers do not work through the API (the server answers "attempt to index global 'Bucket'"), so targeted lookups are not possible. The whole bucket is paged.
 

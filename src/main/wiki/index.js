@@ -3,15 +3,18 @@
 // A failed or invalid download never replaces the last good copy, and a caller
 // never waits for the network while a copy is at hand.
 //
-// A definition is { ttlMs, load(http, { previous }), client? }. `previous` is the value of
-// the last good copy, or null. A definition with client 'wiki' asks the wiki's own API and is
-// handed the client that sends one request at a time.
+// A definition is { ttlMs, load(http, { previous }), client?, current? }. `previous` is the value
+// of the last good copy, or null. A definition with client 'wiki' asks the wiki's own API and is
+// handed the client that sends one request at a time. current(value) → boolean says whether a copy
+// is of the form this build reads (D9 of the Wilderness plan): a copy it refuses is treated as one
+// past its ttl, answered at once and fetched again in the background, and a download it refuses
+// is refused as an invalid answer.
 
 import { WikiError, loadFirstValid } from './api.js';
 import { loadBossPages, loadCombatAchievements, loadMoneyMaking } from './bossSources.js';
 import { EQUIPMENT_URLS, validateAliases, validateEquipment } from './equipment.js';
 import { loadGearTables } from './gearTables.js';
-import { loadItemIndex } from './itemIndex.js';
+import { isCurrentItemIndex, loadItemIndex } from './itemIndex.js';
 import { loadMonsters } from './monsters.js';
 import { PRICES_BASE, parseLatest, parseMapping } from './prices.js';
 import { loadSlayerTasks } from './slayerTasks.js';
@@ -72,8 +75,9 @@ export const DATASETS = {
     load: (http) => loadFirstValid(http, EQUIPMENT_URLS.aliases, validateAliases),
   },
   'gear-tables': { ttlMs: DAY_MS, client: 'wiki', load: loadGearTables },
-  // The whole infobox_item bucket: four requests, and item names change rarely.
-  'item-index': { ttlMs: 7 * DAY_MS, client: 'wiki', load: loadItemIndex },
+  // The whole infobox_item bucket: four requests, and item names change rarely. A copy without
+  // the wiki's values (cached by a build before them) is fetched again.
+  'item-index': { ttlMs: 7 * DAY_MS, client: 'wiki', load: loadItemIndex, current: isCurrentItemIndex },
   monsters: { ttlMs: DAY_MS, client: 'wiki', load: loadMonsters },
   'boss-pages': { ttlMs: DAY_MS, client: 'wiki', load: loadBossPages },
   'money-making': { ttlMs: DAY_MS, client: 'wiki', load: loadMoneyMaking },
@@ -139,11 +143,24 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
     return state.primed;
   }
 
-  // A negative age means the clock was set back; such a copy is not trusted as fresh.
+  // Whether a value is of the form this build reads. A definition without the test takes every
+  // value; a test that throws refuses it.
+  function isCurrent(name, value) {
+    const { current } = defs[name];
+    if (typeof current !== 'function') return true;
+    try {
+      return current(value) === true;
+    } catch {
+      return false;
+    }
+  }
+
+  // A negative age means the clock was set back; such a copy is not trusted as fresh. Neither is a
+  // copy of a form this build does not read, however young.
   function isFresh(name, state) {
     if (!state.entry) return false;
     const age = now() - state.entry.fetchedAt;
-    return age >= 0 && age < defs[name].ttlMs;
+    return age >= 0 && age < defs[name].ttlMs && isCurrent(name, state.entry.value);
   }
 
   function status() {
@@ -175,6 +192,8 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
       const client = defs[name].client === 'wiki' ? wikiHttp : http;
       // The last good value lets a loader fetch only what changed since.
       value = await defs[name].load(client, { previous: state.entry ? state.entry.value : null });
+      // Stored, it would be past its time at once, and every view would start another download.
+      if (!isCurrent(name, value)) throw new WikiError(`the downloaded copy of ${name} lacks what this version of GearScape reads`);
     } catch (err) {
       state.error = messageOf(err);
       state.failedAt = now();

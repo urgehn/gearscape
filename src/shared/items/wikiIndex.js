@@ -43,6 +43,9 @@ export function variantClass(equipmentRow) {
 }
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
+// The wiki's value of an item (W§7.3): a finite number of at least 0, else not known. Never 0 for
+// a value the wiki did not give.
+const valueOrNull = (value) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null);
 const lower = (value) => (typeof value === 'string' ? value.toLowerCase() : '');
 const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const byNumber = (a, b) => a - b;
@@ -59,7 +62,10 @@ function idsOf(rows) {
 }
 
 // Turns raw rows of the infobox_item bucket into ItemRows:
-//   { page, sub, name: string|null, ids: [int], anchor: string|null, isDefault, tradeable: boolean|null }
+//   { page, sub, name: string|null, ids: [int], anchor: string|null, isDefault, tradeable: boolean|null,
+//     value: number|null }
+// value is the wiki's value of the item (the bucket field `value`, W§7.3); null where the row has
+// none or one that is no number of at least 0.
 // item_id is a repeated text field that also holds "N/A" and "hist22722": only values that are
 // all digits are ids. A row left without an id cannot be looked up and is dropped.
 // stats: the rows given, the rows dropped for having no id, the values that were no id.
@@ -92,6 +98,7 @@ export function normaliseItemRows(rawBucketRows) {
       anchor: isText(entry.version_anchor) ? entry.version_anchor : null,
       isDefault: entry.default_version === true,
       tradeable: typeof entry.tradeable === 'boolean' ? entry.tradeable : null,
+      value: valueOrNull(entry.value),
     });
   }
 
@@ -310,6 +317,10 @@ export function buildWikiItemIndex({ itemRows = null, equipment = null, aliases 
     nameOf: (id) => owner.get(id)?.name ?? gear.byId.get(id)?.name ?? mapped(id)?.name ?? `Item ${id}`,
     imageOf: (id) => gear.byId.get(id)?.image ?? mapped(id)?.icon ?? equipmentFor(id)?.image ?? null,
     isTradeable: (id) => owner.get(id)?.tradeable ?? null,
+    // The wiki's value of the row that owns the id (W§7.3); null for an id the index does not
+    // know, a row without a value, and every row of a stand-in index, which has no item rows.
+    // The alias map is not followed: a recolour's value is its own row's.
+    valueOf: (id) => (partial ? null : valueOrNull(owner.get(id)?.value)),
   };
 }
 

@@ -97,6 +97,7 @@ const FETCHED = {
   pages: '2026-10-13',
   gearBucket: '2026-10-12',
   itemAndMonsterBuckets: '2026-10-13',
+  itemValues: '2026-10-13',
   rest: '2026-10-12',
 };
 
@@ -320,6 +321,12 @@ function tabLabels(saved) {
 }
 
 function cut(saved, extra) {
+  // The item rows carry the wiki's value of each item (Wilderness plan, task 2), which the saved
+  // rows of stage 2a lack: the saved data gives them from the Wilderness design's map.
+  if (!(saved.itemValues instanceof Map)) {
+    throw new Error("the saved data has no item values (wilderness/wiki/item-values.json): the item rows would be cut without the wiki's value");
+  }
+
   // Pages and their bucket rows. Those of the Slayer fixtures are read for their names only.
   const { pages, bucketRows } = gearPages(saved, GOLDEN);
   const slayer = gearPages(saved, SLAYER_GOLDEN);
@@ -475,7 +482,7 @@ ${pageLines.join('\n')}
 | --- | --- |
 | \`bucket-rows.json\` | The ${data.bucketRows.length} raw \`recommended_equipment\` bucket rows of the twelve pages, in the order of the bucket (fetched ${FETCHED.gearBucket}). The k-th row of a page is its k-th gear table. |
 | \`weapon-lists.json\` | The \`weapon\` and \`2h\` cells of all ${data.weaponLists.length} gear tables of the wiki that have one, in the order of the bucket, with the table's page, its \`style\` (\`null\` when the row has none or an empty one) and its \`tabLabel\`: the label of the tab the table stands in on its page, as the page parser of the app reads it from the saved wikitext (\`null\` outside a tab). The cells are reduced; see below. |
-| \`item-rows.json\` | ${data.itemRows.length} raw \`infobox_item\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}): every item page that carries a name which a cell of the two files above or of the bucket rows of the five Slayer gear pages, an inventory, worn-gear, rune-pouch or loadout template of the twelve pages or of those five, or the extra list gives, and every page with an id that a bank holds or that an equipment row of the extra list has. Pages are whole. |
+| \`item-rows.json\` | ${data.itemRows.length} raw \`infobox_item\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}): every item page that carries a name which a cell of the two files above or of the bucket rows of the five Slayer gear pages, an inventory, worn-gear, rune-pouch or loadout template of the twelve pages or of those five, or the extra list gives, and every page with an id that a bank holds or that an equipment row of the extra list has. Pages are whole. ${data.itemRows.filter((row) => Object.hasOwn(row, 'value')).length} of the rows carry the field \`value\`, the wiki's value of the item: the rows were fetched without it, and the cutter gives each the value of its first numeric id from the answers with the field (fetched ${FETCHED.itemValues}); a row without such an id has no field, as the bucket leaves it out. |
 | \`equipment.json\`, \`aliases.json\` | ${data.equipment.length} rows of the DPS calculator's \`equipment.json\` and ${data.aliases.length} entries of \`equipment_aliases.json\` (fetched ${FETCHED.rest}): the rows of the ids in \`item-rows.json\`, every other version of the same name, and every alias with one end among those rows. Most alias keys (recolours, trimmed pieces) have a row of their own in the full file; that row is not here unless its name was kept. |
 | \`mapping.json\`, \`latest.json\` | The real-time prices API's \`mapping\` (${data.mapping.length} rows) and \`latest\` (${data.latest.length} prices) for the ids in \`item-rows.json\` and \`equipment.json\`, in the API's shapes (fetched ${FETCHED.rest}). |
 | \`monster-rows.json\` | ${data.monsterRows.length} raw \`infobox_monster\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}), in the order of the bucket: the rows of ${MONSTER_PAGES.length} monster pages, and every row of the bucket that carries one of ${SLAYER_CATEGORIES.length} Slayer categories (${SLAYER_CATEGORIES.join(', ')}). See the note below. |
@@ -573,7 +580,7 @@ function main(argv) {
   for (const [name, count] of [
     ['bucket-rows.json', `${data.bucketRows.length} rows`],
     ['weapon-lists.json', `${data.weaponLists.length} tables`],
-    ['item-rows.json', `${data.itemRows.length} rows`],
+    ['item-rows.json', `${data.itemRows.length} rows, ${data.itemRows.filter((row) => Object.hasOwn(row, 'value')).length} with a value`],
     ['equipment.json', `${data.equipment.length} rows`],
     ['aliases.json', `${data.aliases.length} entries`],
     ['mapping.json', `${data.mapping.length} rows`],

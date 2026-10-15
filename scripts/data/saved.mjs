@@ -1,13 +1,14 @@
-// The saved wiki data of stages 2a and 3a and of Getting there (section 2 of each plan): where
-// each file lies under the root folder and how its answer is unwrapped into raw rows and pages.
-// This is the one module that knows those paths. It reads; it never writes, and it never asks the
-// wiki for anything.
+// The saved wiki data of stages 2a and 3a, of Getting there and of the Wilderness design (section 2
+// of each plan): where each file lies under the root folder and how its answer is unwrapped into
+// raw rows and pages. This is the one module that knows those paths. It reads; it never writes,
+// and it never asks the wiki for anything.
 //
 // The root is the stable copy made in task 0 of the 2a plan, which lies outside the repository;
-// task 1 of the 3a plan added the folder stage-3a to it, and task 2 of the Getting there plan the
+// task 1 of the 3a plan added the folder stage-3a to it, task 2 of the Getting there plan the
 // folder getting-there (the saved Unlockable content and bucket schemas, then the answers of its
-// question Q1). Nothing in the app or in a test depends on it: the tests run on the fixtures cut
-// from it.
+// question Q1), and the Wilderness design the folder wilderness (its pages and the wiki's item
+// values, Wilderness plan section 2.1). Nothing in the app or in a test depends on it: the tests
+// run on the fixtures cut from it.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -21,6 +22,13 @@ const STAGE_3A = 'stage-3a/data';
 const GETTING_THERE = 'getting-there/data';
 // The answers of R3 of the Getting there plan's Q1: pages_0.json, pages_1.json, …
 const TRAVEL_PAGE_FILE = /^pages_(\d+)\.json$/;
+// The Wilderness design's folder: one text file per page, whose first line names the page
+// ("<!-- (l) rev 15350283 2026-09-18T09:45:07Z -->"), and the id-to-value map of the four answers
+// of the infobox_item bucket with the field value.
+const WILDERNESS_WIKI = 'wilderness/wiki';
+const WILDERNESS_PAGE_FILE = /\.wiki\.txt$/;
+const WILDERNESS_PAGE_HEADER = /^<!-- (.+) rev (\d+) (\S+) -->$/;
+const ITEM_VALUES_FILE = `${WILDERNESS_WIKI}/item-values.json`;
 
 const USAGE = 'usage: node <script> --saved <dir>   (<dir> is the stable copy of the saved wiki data, plan section 2)';
 
@@ -164,10 +172,55 @@ export function loadSaved(root) {
   const travelRequests = isSaved(requestsFile) ? json(requestsFile) : null;
   if (travelRequests !== null && !Array.isArray(travelRequests)) throw new Error(`saved data: ${path.join(root, requestsFile)} is no list of requests`);
 
+  // The Wilderness design. A page file as { title, revid, timestamp, content }: the first line
+  // names the page, the rest is its wikitext.
+  const wildernessPage = (file) => {
+    const content = text(file);
+    const end = content.indexOf('\n');
+    const header = WILDERNESS_PAGE_HEADER.exec(end === -1 ? content : content.slice(0, end));
+    if (!header) throw new Error(`saved data: ${path.join(root, file)}: the first line is no "<!-- <title> rev <revid> <timestamp> -->" line`);
+    const [, title, revid, timestamp] = header;
+    return { title, revid: Number(revid), timestamp, content: end === -1 ? '' : content.slice(end + 1) };
+  };
+  // Its pages by title, in the order of their file names; null without the folder.
+  const wildernessPages = isSaved(WILDERNESS_WIKI)
+    ? new Map(readdirSync(path.join(root, WILDERNESS_WIKI))
+      .filter((name) => WILDERNESS_PAGE_FILE.test(name))
+      .sort()
+      .map((name) => wildernessPage(`${WILDERNESS_WIKI}/${name}`))
+      .map((page) => [page.title, page]))
+    : null;
+  // The wiki's value of every item id that has one, as a Map<itemId, number>; null until saved.
+  // An entry whose value is null is an id without one.
+  const readItemValues = () => {
+    const entries = json(ITEM_VALUES_FILE);
+    const wrong = () => new Error(`saved data: ${path.join(root, ITEM_VALUES_FILE)} is no map of item ids to values`);
+    if (!entries || typeof entries !== 'object' || Array.isArray(entries)) throw wrong();
+    const values = new Map();
+    for (const [key, entry] of Object.entries(entries)) {
+      if (!/^\d+$/.test(key) || !entry || typeof entry !== 'object') throw wrong();
+      if (entry.value === null || entry.value === undefined) continue;
+      if (typeof entry.value !== 'number' || !Number.isFinite(entry.value) || entry.value < 0) throw wrong();
+      values.set(Number(key), entry.value);
+    }
+    return values;
+  };
+  const itemValues = isSaved(ITEM_VALUES_FILE) ? readItemValues() : null;
+  // A raw item row with the value of its first numeric id that has one, behind its own fields; a
+  // row without such an id gets no field, as the bucket leaves it out (W§7.3). Without the map
+  // the rows are as they were saved: those of stage 2a were fetched without the field.
+  const withValue = (row) => {
+    if (itemValues === null) return row;
+    const id = (Array.isArray(row.item_id) ? row.item_id : []).find((each) => /^\d+$/.test(each) && itemValues.has(Number(each)));
+    return id === undefined ? row : { ...row, value: itemValues.get(Number(id)) };
+  };
+
   return {
     pages,
     bucketRows: bucket('critic-9c41/receq.json'),
-    itemRows: bucket(...[0, 1, 2, 3].map((n) => `${REVIEW}/items_${n}.json`)),
+    // The rows of the infobox_item bucket of stage 2a, each with its value once the Wilderness
+    // design's values are saved (itemValues).
+    itemRows: bucket(...[0, 1, 2, 3].map((n) => `${REVIEW}/items_${n}.json`)).map(withValue),
     monsterRows: bucket(`${REVIEW}/mon_all.json`),
     equipment: json(`${TOOLS}/tools_equipment.json`),
     aliases: json(`${TOOLS}/tools_equipment_aliases.json`),
@@ -221,5 +274,11 @@ export function loadSaved(root) {
     travelSources: fetched.travelSources === null ? null : pagesWithHops([fetched.travelSources]),
     travelPageTexts: fetched.travelPages === null ? null : pagesWithHops(fetched.travelPages),
     travelRequests,
+
+    // The Wilderness design (Wilderness plan section 2.1), each null until saved: its pages as a
+    // Map<title, { title, revid, timestamp, content }>, and the wiki's item values as a
+    // Map<itemId, number>, which the item rows above carry as well.
+    wildernessPages,
+    itemValues,
   };
 }

@@ -15,7 +15,7 @@ pages. Its list `equipment` holds names of `equipment.json` rows, written exactl
 spells them ("Boots of Brimstone", where the wiki writes "Boots of brimstone"): the curated
 tables resolve worn items and weapons by that name, and the cutter stops on one no row carries.
 
-As cut, with LF line ends, the folder holds 2.57 MB. `test/shared/setup/fixtures.test.js` keeps
+As cut, with LF line ends, the folder holds 2.59 MB. `test/shared/setup/fixtures.test.js` keeps
 it under 3 MB.
 
 The gear pages of stage 3a (the wiki's general Slayer setup and four more) lie in
@@ -48,7 +48,7 @@ the revision that was fetched.
 | --- | --- |
 | `bucket-rows.json` | The 53 raw `recommended_equipment` bucket rows of the twelve pages, in the order of the bucket (fetched 2026-10-12). The k-th row of a page is its k-th gear table. |
 | `weapon-lists.json` | The `weapon` and `2h` cells of all 435 gear tables of the wiki that have one, in the order of the bucket, with the table's page, its `style` (`null` when the row has none or an empty one) and its `tabLabel`: the label of the tab the table stands in on its page, as the page parser of the app reads it from the saved wikitext (`null` outside a tab). The cells are reduced; see below. |
-| `item-rows.json` | 1964 raw `infobox_item` bucket rows (fetched 2026-10-13): every item page that carries a name which a cell of the two files above or of the bucket rows of the five Slayer gear pages, an inventory, worn-gear, rune-pouch or loadout template of the twelve pages or of those five, or the extra list gives, and every page with an id that a bank holds or that an equipment row of the extra list has. Pages are whole. |
+| `item-rows.json` | 1964 raw `infobox_item` bucket rows (fetched 2026-10-13): every item page that carries a name which a cell of the two files above or of the bucket rows of the five Slayer gear pages, an inventory, worn-gear, rune-pouch or loadout template of the twelve pages or of those five, or the extra list gives, and every page with an id that a bank holds or that an equipment row of the extra list has. Pages are whole. 1915 of the rows carry the field `value`, the wiki's value of the item: the rows were fetched without it, and the cutter gives each the value of its first numeric id from the answers with the field (fetched 2026-10-13); a row without such an id has no field, as the bucket leaves it out. |
 | `equipment.json`, `aliases.json` | 1392 rows of the DPS calculator's `equipment.json` and 711 entries of `equipment_aliases.json` (fetched 2026-10-12): the rows of the ids in `item-rows.json`, every other version of the same name, and every alias with one end among those rows. Most alias keys (recolours, trimmed pieces) have a row of their own in the full file; that row is not here unless its name was kept. |
 | `mapping.json`, `latest.json` | The real-time prices API's `mapping` (897 rows) and `latest` (895 prices) for the ids in `item-rows.json` and `equipment.json`, in the API's shapes (fetched 2026-10-12). |
 | `monster-rows.json` | 281 raw `infobox_monster` bucket rows (fetched 2026-10-13), in the order of the bucket: the rows of 22 monster pages, and every row of the bucket that carries one of 21 Slayer categories (Trolls, Kurask, Turoth, Banshees, Lizards, Cave Horrors, Basilisks, Hydras, Gargoyles, Blue Dragons, Rockslugs, Kalphite, Greater Demons, Lizardmen, Gryphons, Frost Dragons, Lava Dragons, Skeletal Wyverns, Venators, Metal Dragons, Revenants). See the note below. |

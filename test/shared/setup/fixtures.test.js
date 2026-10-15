@@ -207,17 +207,35 @@ describe('fixtures', () => {
 
   it('item rows are whole pages in the raw shape of the bucket', () => {
     const rows = rawItemRows();
-    const allowed = ['page_name', 'page_name_sub', 'item_name', 'item_id', 'version_anchor', 'default_version', 'tradeable'];
+    const allowed = ['page_name', 'page_name_sub', 'item_name', 'item_id', 'version_anchor', 'default_version', 'tradeable', 'value'];
 
     for (const row of rows) {
       expect(Object.keys(row).filter((key) => !allowed.includes(key)), row.page_name_sub).toEqual([]);
       expect(row.page_name).toBeTypeOf('string');
+      // As the bucket answers: a number where the wiki has a value, no field where it has none.
+      if (Object.hasOwn(row, 'value')) expect(row.value, row.page_name_sub).toBeTypeOf('number');
     }
     // Every dose of a potion page, so that a name without a dose can mean any dose.
     const doses = rows.filter((row) => row.page_name === 'Prayer potion').flatMap((row) => row.item_id);
     expect(doses).toEqual(expect.arrayContaining(['2434', '139', '141', '143']));
     // The three names of amendment 6.2 that are not equipment.json names.
     for (const id of [20657, 9757, 5698]) expect(itemRowsOf(id), String(id)).not.toEqual([]);
+  });
+
+  it("fixtures: the item rows carry the wiki's values", () => {
+    // The values of plan section 2.1 (SAVED\wilderness\wiki\item-values.json), each of an item
+    // the slice holds: untradeable items have one as well.
+    for (const [id, name, value] of [[6570, 'Fire cape', 65007], [10551, 'Fighter torso', 65006], [12954, 'Dragon defender', 68007], [7462, 'Barrows gloves', 100000]]) {
+      const rows = itemRowsOf(id);
+      expect(rows.map((row) => row.item_name), name).toEqual([name]);
+      expect(rows[0].value, name).toBe(value);
+      expect(rows[0].tradeable, name).toBe(false);
+    }
+    // Every row with a numeric id carries one (README): 1915 of the 1964; the 49 without an id have none.
+    const withId = rawItemRows().filter((row) => (row.item_id ?? []).some((id) => /^\d+$/.test(id)));
+    expect(withId).toHaveLength(1915);
+    expect(withId.every((row) => Number.isFinite(row.value))).toBe(true);
+    expect(rawItemRows().filter((row) => !withId.includes(row)).some((row) => Object.hasOwn(row, 'value'))).toBe(false);
   });
 
   it('every name of setup-extra-names.json has an item row, and every equipment name an equipment row of exactly that spelling', () => {
@@ -774,6 +792,72 @@ describe('saved.mjs', () => {
     withSaved({ ...SAVED_FILES, 'stage-3a/data/mon_attr.json': '{ "bucket": ' }, (dir) => {
       expect(() => loadSaved(dir)).toThrow(/^saved data: .*mon_attr\.json is not valid JSON$/);
     });
+  });
+
+  // The folder of the Wilderness design (plan section 2.1): wikitext pages with a first line that
+  // names title, revision and time, and the map of item values made from four bucket answers.
+  const WILDERNESS_FILES = {
+    'wilderness/wiki/_l_.wiki.txt': "<!-- (l) rev 15350283 2026-09-18T09:45:07Z -->\n'''(l)''' is a suffix.\nSecond line.\n",
+    'wilderness/wiki/Perdu.wiki.txt': '<!-- Perdu rev 15367239 2026-10-01T10:00:00Z -->\n{{StoreLine|name=Test cape}}',
+    // Not a page: an answer of a request, which the pages are not read from.
+    'wilderness/wiki/req1.json': wikiAnswer([]),
+    'wilderness/wiki/item-values.json': {
+      10: { name: 'Test cape', page: 'Test cape', value: 65007, highAlch: null, tradeable: false },
+      11: { name: 'Test cape (broken)', page: 'Test cape', value: 0, highAlch: null, tradeable: false },
+      12: { name: 'Test crate', page: 'Test crate', value: null, highAlch: null, tradeable: null },
+      13: { name: 'Test sword', page: 'Test sword', value: 300, highAlch: 180, tradeable: true },
+    },
+  };
+  const ITEM_FILE = {
+    'review-opus2-b41c/data/items_0.json': {
+      bucket: [
+        { page_name: 'Test cape', page_name_sub: 'Test cape#Normal', item_name: 'Test cape', item_id: ['10'], default_version: true, tradeable: false },
+        // The first id with a value gives the row its value: 12 has none, 13 has one.
+        { page_name: 'Test crate', page_name_sub: 'Test crate', item_name: 'Test crate', item_id: ['N/A', '12', '13'], default_version: true },
+        { page_name: 'Test crate', page_name_sub: 'Test crate#2', item_name: 'Test crate', item_id: ['12'], default_version: false },
+        { page_name: 'RuneScape:Templates', page_name_sub: 'RuneScape:Templates', default_version: true },
+      ],
+    },
+  };
+
+  it('saved: loadSaved reads the folder wilderness: its pages, the item values, and the value of each raw item row', () => {
+    withSaved({ ...SAVED_FILES, ...ITEM_FILE, ...WILDERNESS_FILES }, (dir) => {
+      const saved = loadSaved(dir);
+
+      // By title, in the order of the file names; the first line is no part of the content.
+      expect(saved.wildernessPages).toBeInstanceOf(Map);
+      expect([...saved.wildernessPages]).toEqual([
+        ['Perdu', { title: 'Perdu', revid: 15367239, timestamp: '2026-10-01T10:00:00Z', content: '{{StoreLine|name=Test cape}}' }],
+        ['(l)', { title: '(l)', revid: 15350283, timestamp: '2026-09-18T09:45:07Z', content: "'''(l)''' is a suffix.\nSecond line.\n" }],
+      ]);
+      // Id to value, for the ids that have one: 0 is a value, null none.
+      expect(saved.itemValues).toBeInstanceOf(Map);
+      expect([...saved.itemValues]).toEqual([[10, 65007], [11, 0], [13, 300]]);
+      // Each raw row as it was saved, with the value of its first id that has one behind its fields;
+      // a row without such an id has no field, as the bucket answers it.
+      const [cape, crate, second, templates] = ITEM_FILE['review-opus2-b41c/data/items_0.json'].bucket;
+      expect(saved.itemRows).toEqual([{ ...cape, value: 65007 }, { ...crate, value: 300 }, second, templates]);
+      expect(Object.keys(saved.itemRows[0]).at(-1)).toBe('value');
+    });
+  });
+
+  it('saved: without the folder wilderness its pages and values are null and the item rows are as saved', () => {
+    withSaved({ ...SAVED_FILES, ...ITEM_FILE }, (dir) => {
+      const saved = loadSaved(dir);
+
+      expect(saved.wildernessPages).toBeNull();
+      expect(saved.itemValues).toBeNull();
+      expect(saved.itemRows).toEqual(ITEM_FILE['review-opus2-b41c/data/items_0.json'].bucket);
+    });
+    // A page whose first line names no title and revision, or a map that is none, is an error.
+    withSaved({ ...SAVED_FILES, ...WILDERNESS_FILES, 'wilderness/wiki/Perdu.wiki.txt': '{{StoreLine|name=Test cape}}\n' }, (dir) => {
+      expect(() => loadSaved(dir)).toThrow(/^saved data: .*Perdu\.wiki\.txt: the first line is no "<!-- <title> rev <revid> <timestamp> -->" line$/);
+    });
+    for (const values of [[1, 2], { hist5: { value: 1 } }, { 5: 300 }, { 5: { value: -1 } }, { 5: { value: '300' } }]) {
+      withSaved({ ...SAVED_FILES, ...WILDERNESS_FILES, 'wilderness/wiki/item-values.json': values }, (dir) => {
+        expect(() => loadSaved(dir), JSON.stringify(values)).toThrow(/^saved data: .*item-values\.json is no map of item ids to values$/);
+      });
+    }
   });
 
   // The answers of question Q1 of the Getting there plan, once the user has agreed to its requests.

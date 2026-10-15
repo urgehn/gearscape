@@ -300,6 +300,13 @@ Only what is new or changed. Types are plain JSON unless a line says `Map`.
 // A dataset definition may give current(value) → boolean. createDatasets: isFresh(name) is false for a copy whose
 //   value current() refuses; get() answers it at once and downloads in the background, as for an expired copy;
 //   status().stale is true for it. 'item-index': current = (value) => listOf(value?.rows).some((row) => Number.isFinite(row?.value)).
+//   As built: the item index's test is isCurrentItemIndex of src/main/wiki/itemIndex.js (DATASETS['item-index'].current);
+//   a current() that throws refuses the copy. A download whose value current() refuses is refused as well
+//   (WikiError, kind 'invalid', "the downloaded copy of <name> lacks what this version of GearScape reads"): the
+//   copy at hand stays and the next try waits an hour, so a loader that answers in the old form starts no download
+//   per view. The item index's loader never gives such a value (minValues).
+//   loadItemIndex's refusal reads "<host> sent <n> item rows with a value, expected at least <min>"; the check
+//   stands after those of rows and ids, before the anchors.
 // loadSaved(root) (scripts/data/saved.mjs) gains
 //   wildernessPages: Map<title, { title, revid, timestamp, content }> | null   the 83 pages of wilderness/wiki,
 //     title, revid and timestamp from the first line "<!-- <title> rev <revid> <timestamp> -->", content the rest;
@@ -307,6 +314,15 @@ Only what is new or changed. Types are plain JSON unless a line says `Map`.
 //   itemValues: Map<itemId, number> | null      from wilderness/wiki/item-values.json
 //   itemRows: each raw row as before with value: the itemValues of its first item_id that has one, else null
 //     (the same rows; the seeded cache of the dry run and the fixtures read them).
+//   As built: a row without such an id gets no field value (not null), as the bucket leaves the field out of a row
+//   without a value; the field stands behind the row's own. In order of file names (default sort). A page file whose
+//   first line is no header, or an item-values.json that is no map of digit keys to { value: null | number >= 0 },
+//   is an error that names the file. On SAVED: 83 pages; 16,042 values; 15,662 of the 16,900 raw rows carry one,
+//   which are 15,662 of the 15,663 rows of the item index.
+// The dry run's stats gain itemValues (the item index's rows with a value, null without the dataset) and its report
+//   the line "item-index rows with a value: <n>" right behind the dataset lines.
+// The setup cutter stops when saved.itemValues is missing; the README counts the rows with a value (1915 of 1964,
+//   every row with a numeric id).
 ```
 
 ### 5.3 The death table (task 3)

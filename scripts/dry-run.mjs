@@ -278,6 +278,11 @@ function sizeOf(name, value) {
   return Array.isArray(value) ? value.length : Object.keys(value).length;
 }
 
+// The rows of the item index that carry the wiki's value (W§7.3); null without the dataset.
+function valuedRows(value) {
+  return isObject(value) ? listOf(value.rows).filter((row) => Number.isFinite(row?.value)).length : null;
+}
+
 // The entries of the Slayer catalogue as the shared modules build it over the datasets, apart
 // from the engines: each category with its task page and the monster pages the row "Killing" of
 // the Slayer view offers. → [{ category, taskPage, monsterPages: [title] }], in the catalogue's order.
@@ -509,6 +514,7 @@ export async function measureDryRun({ cache, account, tables }) {
   const gearPages = listOf(values['gear-tables']?.order).map((title) => values['gear-tables'].pages[title]);
   const stats = {
     datasets: Object.fromEntries(names.map((name) => [name, sizeOf(name, values[name])])),
+    itemValues: valuedRows(values['item-index']),
     // The three add up to the pages of the dataset: a stale pair still lines up, and is counted as stale.
     pages: {
       aligned: gearPages.filter((page) => page?.aligned === true && page.stale !== true).length,
@@ -951,6 +957,7 @@ export function dryRunReport(stats) {
   };
 
   for (const [name, count] of Object.entries(stats.datasets)) line(`dataset ${name}`, count);
+  line('item-index rows with a value', stats.itemValues);
   line('pages aligned', stats.pages.aligned);
   line('pages stale', stats.pages.stale);
   line('pages with bucket rows only', stats.pages.bucketOnly);

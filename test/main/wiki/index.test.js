@@ -193,6 +193,98 @@ describe('createDatasets: get', () => {
     expect(await datasets.get('alpha')).toEqual({ value: 'alpha-new', fetchedAt: T0 });
   });
 
+  // D9 of the Wilderness plan: a definition may say which copies are of the current form. A copy
+  // a build before this one wrote (an item index without values) is not, however young it is.
+  // A dataset `alpha` that is current from version 2 on; the tests' copies lie within its ttl.
+  const versioned = (load = vi.fn(async () => ({ version: 2 }))) => ({ alpha: { ttlMs: DAY, load, current: (value) => value?.version === 2 } });
+
+  it('datasets: a copy that is not current is answered at once and fetched again', async () => {
+    let finish;
+    const load = vi.fn(() => new Promise((resolve) => {
+      finish = resolve;
+    }));
+    const old = { value: { version: 1 }, fetchedAt: T0 - 10 };
+    const { datasets, cache, emit } = setup({ cached: { alpha: old }, defs: versioned(load) });
+
+    // At once, without waiting for the download, which runs in the background.
+    const answer = await Promise.race([datasets.get('alpha'), settle().then(() => 'still waiting for the download')]);
+    expect(answer).toEqual(old);
+    expect(load).toHaveBeenCalledExactlyOnceWith(expect.anything(), { previous: { version: 1 } });
+    // Asked again meanwhile: the same download.
+    expect(await datasets.get('alpha')).toEqual(old);
+    expect(load).toHaveBeenCalledTimes(1);
+    emit.mockClear();
+
+    finish({ version: 2 });
+    await settle();
+    expect(emit).toHaveBeenCalledExactlyOnceWith('data-status', [{ name: 'alpha', fetchedAt: T0, ttlMs: DAY, error: null, stale: false }]);
+    expect(cache.files.get('alpha')).toEqual({ value: { version: 2 }, fetchedAt: T0 });
+    // The new copy is current and young: nothing more is fetched.
+    expect(await datasets.get('alpha')).toEqual({ value: { version: 2 }, fetchedAt: T0 });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('datasets: a current copy within its time is not fetched', async () => {
+    const { datasets, defs, clock } = setup({ cached: { alpha: { value: { version: 2 }, fetchedAt: T0 - 10 } }, defs: versioned() });
+
+    expect(await datasets.get('alpha')).toEqual({ value: { version: 2 }, fetchedAt: T0 - 10 });
+    await settle();
+    expect(defs.alpha.load).not.toHaveBeenCalled();
+    // Past its ttl it is fetched as any copy is.
+    clock.now = T0 - 10 + DAY;
+    await datasets.get('alpha');
+    await settle();
+    expect(defs.alpha.load).toHaveBeenCalledTimes(1);
+
+    // A definition without the test judges a copy by its age alone, as before.
+    const plain = setup({ cached: { alpha: { value: 'alpha-old', fetchedAt: T0 - 10 } } });
+    expect(await plain.datasets.get('alpha')).toEqual({ value: 'alpha-old', fetchedAt: T0 - 10 });
+    expect(plain.defs.alpha.load).not.toHaveBeenCalled();
+  });
+
+  it('datasets: status calls a copy that is not current stale', async () => {
+    const throwing = { ttlMs: DAY, load: vi.fn(async () => 'beta-new'), current: () => { throw new Error('no such field'); } };
+    const { datasets } = setup({
+      cached: { alpha: { value: { version: 1 }, fetchedAt: T0 - 10 }, beta: { value: 'beta-old', fetchedAt: T0 - 10 } },
+      defs: { ...versioned(vi.fn(() => new Promise(() => {}))), beta: throwing },
+    });
+    await settle();
+
+    // Before the first get() as after it: the copy in use is past its time. A test that throws
+    // calls a copy not current.
+    expect(datasets.status()).toEqual([
+      { name: 'alpha', fetchedAt: T0 - 10, ttlMs: DAY, error: null, stale: true },
+      { name: 'beta', fetchedAt: T0 - 10, ttlMs: DAY, error: null, stale: true },
+    ]);
+    await datasets.get('alpha');
+    expect(datasets.status()[0].stale).toBe(true);
+  });
+
+  it('datasets: a download that is not current is refused, keeps the copy at hand and waits an hour', async () => {
+    // A loader that answers in the old form would otherwise be asked again by every view: the
+    // copy it stored would be past its time at once.
+    const load = vi.fn(async () => ({ version: 1 }));
+    const old = { value: { version: 1 }, fetchedAt: T0 - 10 };
+    const { datasets, cache, clock } = setup({ cached: { alpha: old }, defs: versioned(load) });
+
+    expect(await datasets.get('alpha')).toEqual(old);
+    await settle();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(cache.set).not.toHaveBeenCalled();
+    expect(datasets.status()).toEqual([
+      { name: 'alpha', fetchedAt: T0 - 10, ttlMs: DAY, error: 'the downloaded copy of alpha lacks what this version of GearScape reads', stale: true },
+    ]);
+
+    clock.now = T0 + 59 * MINUTE;
+    expect(await datasets.get('alpha')).toEqual(old);
+    await settle();
+    expect(load).toHaveBeenCalledTimes(1);
+    clock.now = T0 + 60 * MINUTE;
+    await datasets.get('alpha');
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it('serves the value from memory and reads the disk copy only once', async () => {
     const { datasets, cache } = setup({ cached: { alpha: { value: 'alpha-old', fetchedAt: T0 } } });
 
@@ -740,14 +832,14 @@ describe('registry', () => {
   // The app asks for every dataset at start, and the wiki's API is to be asked one request at
   // a time. The two tests below start the seven real loaders at once over the fixtures, with
   // limits that fit them: the twelve golden pages with their 53 bucket rows, the item slice
-  // (1915 rows, 1914 ids) and the monster slice (281 rows, 32 categories); the tests of those
+  // (1915 rows, 1914 ids, 1915 rows with a value) and the monster slice (281 rows, 32 categories); the tests of those
   // two loaders show how the figures come about. The Boss pages, the money making guides and
   // the Combat Achievements are whole. The wiki lists the 85 Slayer task pages and holds nine
   // of them: the eight of the fixtures, of which "Slayer task/Dragons" has no Slayer infobox,
   // and the golden page "Slayer task/Trolls" (7 + 1 pages with the infobox).
   const LOADERS = {
     'gear-tables': (http, context) => loadGearTables(http, context, { ...GEAR_LIMITS, minTables: 53, minPages: 12, minAligned: 12 }),
-    'item-index': (http, context) => loadItemIndex(http, context, { ...ITEM_LIMITS, minRows: 1915, minIds: 1914 }),
+    'item-index': (http, context) => loadItemIndex(http, context, { ...ITEM_LIMITS, minRows: 1915, minIds: 1914, minValues: 1915 }),
     monsters: (http, context) => loadMonsters(http, context, { ...MONSTER_LIMITS, minRows: 281, minCategories: 32 }),
     'boss-pages': (http, context) => loadBossPages(http, context, BOSS_LIMITS),
     'money-making': (http, context) => loadMoneyMaking(http, context, BOSS_LIMITS),
@@ -815,6 +907,9 @@ describe('registry', () => {
     expect(values['gear-tables'].order).toHaveLength(12);
     expect(Object.values(values['gear-tables'].pages).every((page) => page.aligned)).toBe(true);
     expect(values['item-index'].rows).toHaveLength(1915);
+    // Downloaded with its values, so the copy is current and is not asked for again.
+    expect(DATASETS['item-index'].current(values['item-index'])).toBe(true);
+    expect(datasets.status().find((entry) => entry.name === 'item-index').stale).toBe(false);
     expect(values.monsters.attributesFrom).toBe('bucket');
     expect(Object.keys(values['boss-pages'])).toEqual(['boss', 'ladder']);
     expect(Object.keys(values['money-making'])).toHaveLength(642);
@@ -854,6 +949,9 @@ describe('registry', () => {
     ]);
     expect(Object.keys(DATASETS).filter((name) => DATASETS[name].client === 'wiki')).toEqual(WIKI_NAMES);
     for (const def of Object.values(DATASETS)) expect(def.load).toBeTypeOf('function');
+    // Only the item index says which copies are current: one without values is not (D9).
+    expect(Object.keys(DATASETS).filter((name) => Object.hasOwn(DATASETS[name], 'current'))).toEqual(['item-index']);
+    expect(DATASETS['item-index'].current).toBeTypeOf('function');
   });
 
   it('wiki index: datasetDefinitions holds every dataset of DATASETS and travel-pages, fresh for seven days', async () => {
