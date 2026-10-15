@@ -190,6 +190,24 @@ function evaluateSkill(req, account) {
   return leaf(req, 'unmet', level, isNumber(stat.xp) ? Math.max(0, xpForLevel(req.level) - stat.xp) : null);
 }
 
+// The skills of a sum of levels, each a skill of the game and named once; null for a list that is
+// none (fewer than two, or one twice).
+function sumSkills(req) {
+  const skills = listOf(req.skills);
+  return skills.length >= 2 && new Set(skills).size === skills.length && skills.every((skill) => SKILL_NAMES.has(skill)) ? skills : null;
+}
+
+// A sum of levels (the review of stage 3b part 1, finding 4: the Warriors' Guild's "combined Attack
+// and Strength level of at least 130"): met where the levels of the skills add up to the level;
+// `have` the sum. Not known while one of the levels is.
+function evaluateSkillSum(req, account) {
+  const skills = sumSkills(req);
+  const levels = skills === null ? [] : skills.map((skill) => entry(sectionValue(account, 'skills'), skill)?.level);
+  if (skills === null || !levels.every(isNumber) || !isNumber(req.level)) return leaf(req, 'unknown');
+  const sum = levels.reduce((total, level) => total + level, 0);
+  return leaf(req, sum >= req.level ? 'met' : 'unmet', sum);
+}
+
 function evaluateCombat(req, account) {
   const skills = sectionValue(account, 'skills');
   const levels = isRecord(skills)
@@ -350,6 +368,7 @@ export function evaluateReq(req, ctx) {
   const account = context.account ?? null;
   switch (req?.t) {
     case 'skill': return evaluateSkill(req, account);
+    case 'skillSum': return evaluateSkillSum(req, account);
     case 'combat': return evaluateCombat(req, account);
     case 'quest': return evaluateQuest(req, account, context);
     case 'diary': return evaluateDiary(req, account);
@@ -403,6 +422,8 @@ export function markOf(req, ctx) {
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const joined = (parts, joiner, none) => (parts.length > 0 ? parts.join(joiner) : none);
+// "a, b and c"; "a and b"; "a".
+const joinedAnd = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
 const isName = (value) => typeof value === 'string' && value.trim() !== '';
 
 function itemText(req) {
@@ -426,6 +447,8 @@ function slayerTaskText(req) {
 function textOf(req) {
   switch (req?.t) {
     case 'skill': return `${SKILL_NAMES.get(req.skill) ?? capital(String(req.skill))} ${req.level}`;
+    // "Attack and Strength 130 combined".
+    case 'skillSum': return `${joinedAnd(listOf(req.skills).map((skill) => SKILL_NAMES.get(skill) ?? capital(String(skill))))} ${req.level} combined`;
     case 'combat': return `Combat level ${req.level}`;
     // A number of quest points the wiki gives as a global the app could not read (plan 5.3, task 4).
     case 'qp': return !isNumber(req.points) ? 'quest points' : req.points === 1 ? '1 quest point' : `${formatNumber(req.points)} quest points`;

@@ -136,6 +136,8 @@ const lower = (value) => (typeof value === 'string' ? value.trim().toLowerCase()
 const distinct = (values) => [...new Set(values)];
 const plural = (count, [one, many]) => `${count} ${count === 1 ? one : many}`;
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+// 'a, b and c'; 'a and b'; 'a'.
+const andList = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
 const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const own = (record, key) => (isRecord(record) && typeof key === 'string' && Object.hasOwn(record, key) ? record[key] : undefined);
 const SKILL_NAMES = new Map(SKILLS.map(({ key, name }) => [key, name]));
@@ -460,13 +462,21 @@ export function ownDiaryDone(account, area, tier) {
 const answer = (yes) => (yes === true ? 'met' : yes === false ? 'unmet' : 'unknown');
 
 // req: one leaf of a requirement tree. → 'met' | 'unmet' | 'unknown' by this check's own reading of the
-// account, for the six kinds it evaluates (skill, combat, quest, diary, qp, ca); null for any other.
+// account, for the seven kinds it evaluates (skill, a sum of levels, combat, quest, diary, qp, ca); null
+// for any other.
 export function ownStatus(req, account, data) {
   switch (req?.t) {
     case 'skill': {
       const stat = SKILL_NAMES.has(req.skill) ? own(sectionValue(account, 'skills'), req.skill) : undefined;
       if (!Number.isFinite(stat?.level) || !Number.isFinite(req.level)) return 'unknown';
       return answer(stat.level >= req.level);
+    }
+    // A sum of levels (the review of the built work, finding 4): the Warriors' Guild's 130.
+    case 'skillSum': {
+      const skills = listOf(req.skills);
+      const levels = skills.map((skill) => (SKILL_NAMES.has(skill) ? own(sectionValue(account, 'skills'), skill)?.level : undefined));
+      if (skills.length < 2 || !levels.every(Number.isFinite) || !Number.isFinite(req.level)) return 'unknown';
+      return answer(levels.reduce((sum, level) => sum + level, 0) >= req.level);
     }
     case 'combat': {
       const level = ownCombatLevel(account);
@@ -527,7 +537,7 @@ function holdings(account) {
 
 // req: a requirement tree of a milestone (its `have`, or its `requires`). → 'met' | 'unmet' | 'unknown',
 // or null where a leaf of it is one the check does not evaluate (a kill count, a Slayer task): the
-// six kinds of ownStatus, and items (by their names, through the item rows), coins, the unlocks and
+// seven kinds of ownStatus, and items (by their names, through the item rows), coins, the unlocks and
 // manual leaves only the user answers, and the Slayer rewards the exporter names.
 export function ownTree(req, account, data) {
   switch (req?.t) {
@@ -572,11 +582,12 @@ function ownMilestoneDone(account, id, data) {
   return status === null ? undefined : status === 'met' ? true : status === 'unmet' ? false : null;
 }
 
-// The words a requirement of the six kinds is named by in a sentence, by this check's own wording of
+// The words a requirement of the seven kinds is named by in a sentence, by this check's own wording of
 // what the catalogue's REQ_ and GOAL_ sentences name; null for any other kind.
 export function ownWords(req) {
   switch (req?.t) {
     case 'skill': return `${SKILL_NAMES.get(req.skill) ?? capital(String(req.skill))} ${req.level}`;
+    case 'skillSum': return `${andList(listOf(req.skills).map((skill) => SKILL_NAMES.get(skill) ?? capital(String(skill))))} ${req.level} combined`;
     case 'combat': return `Combat level ${req.level}`;
     case 'qp': return !Number.isFinite(req.points) ? 'quest points' : req.points === 1 ? '1 quest point' : `${grouped(req.points)} quest points`;
     case 'quest': return req.state === 'started' ? `${req.quest} (started)` : req.state === 'partial' ? `${req.quest} (partial completion)` : String(req.quest);
@@ -601,6 +612,7 @@ export function treeLines(req) {
 function leafLine(req) {
   switch (req.t) {
     case 'skill': return `skill ${req.skill} ${req.level}${req.boostable === true ? ' boostable' : req.boostable === false ? ' not boostable' : ''}`;
+    case 'skillSum': return `skillSum ${listOf(req.skills).join('+')} ${req.level}`;
     case 'combat': return `combat ${req.level}`;
     case 'qp': return `qp ${req.points}`;
     case 'quest': return `quest ${req.quest}${req.state === 'started' ? ' (started)' : req.state === 'partial' ? ' (partial)' : ''}`;
@@ -772,7 +784,7 @@ export function progressCheck(views, form, data) {
   const caPoints = ownCaPoints(account, data);
   const status = (leaf) => ownStatus(leaf?.req, account, data) ?? leaf?.status;
 
-  // The leaves of a list: each of the six kinds held to the check's own answer.
+  // The leaves of a list: each of the seven kinds held to the check's own answer.
   const holdLeaves = (leaves, where) => {
     for (const leaf of listOf(leaves).filter(isRecord)) {
       const mine = ownStatus(leaf.req, account, data);
@@ -788,7 +800,13 @@ export function progressCheck(views, form, data) {
     for (const leaf of listOf(goal.leaves)) {
       const params = leaf?.reason?.params;
       if (leaf?.reason?.code !== 'REQ_MISSING' || params?.have === undefined) continue;
-      const have = leaf.req?.t === 'skill' ? own(skills, leaf.req.skill)?.level ?? null : leaf.req?.t === 'combat' ? ownCombatLevel(account) : undefined;
+      const sum = (keys) => {
+        const each = listOf(keys).map((key) => own(skills, key)?.level);
+        return each.length > 0 && each.every(Number.isFinite) ? each.reduce((total, level) => total + level, 0) : null;
+      };
+      const have = leaf.req?.t === 'skill' ? own(skills, leaf.req.skill)?.level ?? null
+        : leaf.req?.t === 'skillSum' ? sum(leaf.req.skills)
+          : leaf.req?.t === 'combat' ? ownCombatLevel(account) : undefined;
       if (have !== undefined && have !== params.have) fault('numberForUnknown', `${goal.id}: REQ_MISSING says ${params.have} of ${ownWords(leaf.req)}, the account has ${have}`);
     }
     for (const extra of listOf(goal.extra).filter(isReason)) {

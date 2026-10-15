@@ -134,6 +134,12 @@ describe('milestones.json', () => {
     // The fire cape: a kill of TzTok-Jad (boss-keys.json); had by the cape, or by the infernal cape
     // it is given up for.
     expect([rowOf('fire-cape').requires, rowOf('fire-cape').have]).toEqual([{ t: 'kc', boss: 'tztok-jad', n: 1 }, { t: 'any', of: [item('Fire cape'), item('Infernal cape')] }]);
+    // The Warriors' Guild and the Dragon defender (the review of the built work, finding 4): "a
+    // combined Attack and Strength level of at least 130 (or level 99 in either skill)", which the
+    // sync answers from its levels, as a sum of levels and not as a line only the user can confirm.
+    const guild = { t: 'any', of: [skill('attack', 99), skill('strength', 99), { t: 'skillSum', skills: ['attack', 'strength'], level: 130 }] };
+    expect(rowOf('warriors-guild').requires).toEqual(guild);
+    expect(rowOf('dragon-defender').requires).toEqual(guild);
     // A Slayer unlock is had by the exporter's slayer.unlocks; the points only the user can say.
     expect([rowOf('bigger-and-badder').requires, rowOf('bigger-and-badder').have]).toEqual([{ t: 'manual', text: '50 Slayer reward points' }, { t: 'slayerUnlock', key: 'superiorMonsters', text: 'Bigger and Badder' }]);
   });
@@ -202,6 +208,14 @@ describe('validateMilestones', () => {
     expect(say(nothing)).toEqual([]);
     expect(say(nothing, { complete: true })).toEqual(['row "barrows-gloves": no item of the item index is called "Test Nothing"']);
     expect(say(gloves(), { complete: true })).toEqual([]);
+    // A sum of levels of one skill, or of a skill twice, is none; one named in no quote is found.
+    const sum = (skills, level) => gloves({ requires: { t: 'skillSum', skills, level }, validated: false });
+    const SUM_PROBLEM = 'row "barrows-gloves": requires: a sum of levels names two skills or more, each once, and a level the levels can add up to';
+    expect(say(sum(['attack'], 99))).toEqual([SUM_PROBLEM]);
+    expect(say(sum(['attack', 'attack'], 130))).toEqual([SUM_PROBLEM]);
+    expect(say(sum(['attack', 'strength'], 199))).toEqual([SUM_PROBLEM]);
+    expect(say(sum(['attack', 'strength'], 130))).toEqual([]);
+    expect(say({ ...sum(['attack', 'strength'], 130), validated: true })).toEqual(['row "barrows-gloves": no quote names attack and strength 130 combined']);
     // A duplicate id.
     expect(validateMilestones(tableOf(gloves(), gloves()), data())).toEqual(['row "barrows-gloves": the id stands twice']);
   });

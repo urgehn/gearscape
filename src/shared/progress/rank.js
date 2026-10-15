@@ -145,7 +145,7 @@ function valuesOf(goals) {
 // requirements are met (5.6): the quest's goal, which the leaf names, has its hard requirement met.
 function nearlyThere(goal, byId) {
   return hardLeaves(goal).filter((leaf) => leaf.status === 'unmet').every((leaf) => {
-    if (leaf.req.t === 'skill' || leaf.req.t === 'ca') return true;
+    if (leaf.req.t === 'skill' || leaf.req.t === 'skillSum' || leaf.req.t === 'ca') return true;
     return leaf.req.t === 'quest' && byId.get(leaf.goal)?.status === 'met';
   });
 }

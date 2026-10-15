@@ -44,12 +44,14 @@ describe('goals', () => {
       // fixture index lacks an item they name). Not had (false), each by its requirement: Rigour
       // (Prayer 74, the bank's Prayer is 70), Augury (Prayer 77), Rada's blessing 4 (Elite Kourend &
       // Kebos), Vengeance and Ice Barrage (Magic 94, it has 80), Morytania legs 3 and the
-      // Bonecrusher (Hard Morytania). Not known (null): the 23 whose `have` is an item not found in a
+      // Bonecrusher (Hard Morytania). Not known (null): the 22 whose `have` is an item not found in a
       // pool without inventory and worn items, a Slayer reward the empty unlocks do not name, or a
-      // requirement only the user can confirm (below). The other 29 are had.
-      'unlock true': 29,
+      // requirement only the user can confirm (below). The other 30 are had, the Warriors' Guild among
+      // them by its sum of levels (the review of the built work, finding 4: the mid bank's Attack and
+      // Strength add up to 130 or more).
+      'unlock true': 30,
       'unlock false': 7,
-      'unlock null': 23,
+      'unlock null': 22,
       // The 71 bosses of the boss catalogue, each with the Boss page's requirements; no kills are
       // recorded (no hiscores activities, no RuneLite kill counts): every one is to learn.
       'bossLearn false': 71,
@@ -63,7 +65,7 @@ describe('goals', () => {
       'unlock:chivalry', 'unlock:piety', 'unlock:preserve', 'unlock:infernal-cape', 'unlock:mythical-cape', 'unlock:berserker-ring-i', 'unlock:imbued-heart',
       'unlock:void-knight-equipment', 'unlock:elite-void', 'unlock:black-mask', 'unlock:magic-secateurs', 'unlock:dramen-staff', 'unlock:malevolent-masquerade',
       'unlock:bigger-and-badder', 'unlock:ring-bling', 'unlock:herb-sack', 'unlock:book-of-the-dead', 'unlock:fairy-rings', 'unlock:ectophial',
-      'unlock:drakans-medallion', 'unlock:knight-waves-training-ground', 'unlock:warriors-guild', 'unlock:ornate-rejuvenation-pool',
+      'unlock:drakans-medallion', 'unlock:knight-waves-training-ground', 'unlock:ornate-rejuvenation-pool',
     ]);
     expect(bossCatalogue().bosses.every((entry) => Array.isArray(entry.hard))).toBe(true);
     expect(bossCatalogue().bosses).toHaveLength(71);

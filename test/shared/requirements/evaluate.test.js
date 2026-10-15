@@ -105,6 +105,31 @@ describe('evaluateReq', () => {
     expect(statusOf(req, account())).toBe('unknown');
   });
 
+  // The review of stage 3b part 1, finding 4: the Warriors' Guild's "combined Attack and Strength
+  // level of at least 130", which the sync answers from its levels.
+  it('evaluate: a sum of levels is met where the levels add up to it, with the sum as have, and not known while one level is', () => {
+    const req = { t: 'skillSum', skills: ['attack', 'strength'], level: 130 };
+    const at = (attack, strength) => account({ skills: skillsAt(50, { attack: { level: attack, xp: xpForLevel(attack), rank: null }, strength: { level: strength, xp: xpForLevel(strength), rank: null } }) });
+
+    // 80 + 80 = 160; 60 + 60 = 120, 10 short; 70 + 60 = 130 exactly.
+    expect(evaluate(req, at(80, 80))).toEqual({ status: 'met', missing: [], have: 160, xpGap: null });
+    expect(evaluate(req, at(60, 60))).toEqual({ status: 'unmet', missing: [req], have: 120, xpGap: null });
+    expect(statusOf(req, at(70, 60))).toBe('met');
+    const { strength: _strength, ...withoutStrength } = skillsAt(80);
+    expect(statusOf(req, account({ skills: withoutStrength }))).toBe('unknown');
+    expect(statusOf(req, account())).toBe('unknown');
+    // A sum of one skill, or of a skill that is none of the 24, is no sum the evaluator answers.
+    expect(statusOf({ ...req, skills: ['attack'] }, at(80, 80))).toBe('unknown');
+    expect(statusOf({ ...req, skills: ['attack', 'attack'] }, at(80, 80))).toBe('unknown');
+    expect(statusOf({ ...req, skills: ['attack', 'overall'] }, at(80, 80))).toBe('unknown');
+
+    // The rule as the milestones write it: 99 in either skill, or the sum.
+    const guild = { t: 'any', of: [{ t: 'skill', skill: 'attack', level: 99 }, { t: 'skill', skill: 'strength', level: 99 }, req] };
+    expect(statusOf(guild, at(80, 80))).toBe('met');
+    expect(statusOf(guild, at(60, 60))).toBe('unmet');
+    expect(statusOf(guild, at(99, 1))).toBe('met');
+  });
+
   it('a finished quest meets completed; a quest in progress meets started only', () => {
     const quests = { 'Dragon Slayer II': 'FINISHED', 'Monkey Madness II': 'IN_PROGRESS', 'Song of the Elves': 'NOT_STARTED' };
     const subject = account({ quests });
@@ -570,6 +595,8 @@ describe('describeReq', () => {
     [{ t: 'skill', skill: 'slayer', level: 85 }, 'Slayer 85'],
     [{ t: 'skill', skill: 'hitpoints', level: 70, boostable: true }, 'Hitpoints 70'],
     [{ t: 'combat', level: 70 }, 'Combat level 70'],
+    [{ t: 'skillSum', skills: ['attack', 'strength'], level: 130 }, 'Attack and Strength 130 combined'],
+    [{ t: 'skillSum', skills: ['attack', 'strength', 'defence'], level: 200 }, 'Attack, Strength and Defence 200 combined'],
     [{ t: 'qp', points: 32 }, '32 quest points'],
     [{ t: 'qp', points: 1 }, '1 quest point'],
     [{ t: 'quest', quest: 'Dragon Slayer II', state: 'completed' }, 'Dragon Slayer II'],

@@ -100,7 +100,13 @@ function numberProblems(goal, account, caTiers) {
   for (const leaf of listOf(goal.leaves)) {
     if (leaf.reason?.code !== 'REQ_MISSING' || leaf.reason.params?.have === undefined) continue;
     const levels = isObject(skills) ? Object.fromEntries(Object.entries(skills).map(([skill, stat]) => [skill, stat?.level])) : null;
-    const have = leaf.req.t === 'skill' ? levelOf(leaf.req.skill) : leaf.req.t === 'combat' ? combatLevel(levels) : null;
+    const sumOf = (skillsOf) => {
+      const each = listOf(skillsOf).map(levelOf);
+      return each.length > 0 && each.every((level) => level !== null) ? each.reduce((sum, level) => sum + level, 0) : null;
+    };
+    const have = leaf.req.t === 'skill' ? levelOf(leaf.req.skill)
+      : leaf.req.t === 'skillSum' ? sumOf(leaf.req.skills)
+        : leaf.req.t === 'combat' ? combatLevel(levels) : null;
     if (have !== leaf.reason.params.have) say(`REQ_MISSING says ${leaf.reason.params.have} of ${describeReq(leaf.req)}, the account has ${have}`);
   }
   const points = caPoints(sectionValue(account, 'ca'), caTiers ?? null);

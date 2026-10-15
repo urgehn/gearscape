@@ -1083,6 +1083,12 @@ function reqProblem(req, keys) {
   switch (req.t) {
     case 'skill':
       return SKILL_KEYS.includes(req.skill) && isWhole(req.level, 1, 99) ? null : 'a skill requirement names a skill and a level of 1 to 99';
+    case 'skillSum': {
+      // A sum of levels (the review of stage 3b part 1, finding 4): two skills or more, each once.
+      const skills = Array.isArray(req.skills) ? req.skills : [];
+      const sound = skills.length >= 2 && new Set(skills).size === skills.length && skills.every((skill) => SKILL_KEYS.includes(skill));
+      return sound && isWhole(req.level, 2, 99 * skills.length) ? null : 'a sum of levels names two skills or more, each once, and a level the levels can add up to';
+    }
     case 'combat':
       return isWhole(req.level, 3, 126) ? null : 'a combat requirement has a level of 3 to 126';
     case 'qp':
@@ -2033,6 +2039,8 @@ function milestoneNamings(leaf, bossRows) {
       if (leaf.skill === 'magic') ways.push([`level ${leaf.level}`, 'spell']);
       return named(ways, `${leaf.skill} ${leaf.level}`);
     }
+    case 'skillSum':
+      return named([[...leaf.skills, 'combined', String(leaf.level)]], `${leaf.skills.join(' and ')} ${leaf.level} combined`);
     case 'combat':
       return named([['combat', String(leaf.level)]], `combat level ${leaf.level}`);
     case 'qp':

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-15",
+  "generatedAt": "2026-10-16",
   "about": "Account unlocks as requirement trees (stage 3b part 1 plan D17, D18 and 5.5). requires is what getting a milestone needs, have what says the account has it (null: had once requires is met). Every leaf of both is named in a quote of a saved wiki page (evidence), which scripts/data/validate-curated.mjs holds to the saved pages; the app reads only the rows that say validated: true. The fields named under estimate, weight (1 to 5, the weight rank.js reads) and tags, are GearScape's judgement, provenance ESTIMATE: no quote backs them.",
   "estimate": [
     "weight",
@@ -597,8 +597,12 @@
             "level": 99
           },
           {
-            "t": "manual",
-            "text": "combined Attack and Strength level of at least 130"
+            "t": "skillSum",
+            "skills": [
+              "attack",
+              "strength"
+            ],
+            "level": 130
           }
         ]
       },
@@ -2375,8 +2379,12 @@
             "level": 99
           },
           {
-            "t": "manual",
-            "text": "combined Attack and Strength level of at least 130"
+            "t": "skillSum",
+            "skills": [
+              "attack",
+              "strength"
+            ],
+            "level": 130
           }
         ]
       },

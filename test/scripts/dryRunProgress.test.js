@@ -255,6 +255,10 @@ describe('dry run: the progress check', () => {
     expect(ownStatus({ t: 'skill', skill: 'attack', level: 80 }, full, data)).toBe('met');
     expect(ownStatus({ t: 'skill', skill: 'attack', level: 81 }, full, data)).toBe('unmet');
     expect(ownStatus({ t: 'skill', skill: 'sailing', level: 1 }, { ...full, sections: {} }, data)).toBe('unknown');
+    // A sum of levels (the review of the built work, finding 4): Attack 80 and Strength 80 make 160.
+    expect(ownStatus({ t: 'skillSum', skills: ['attack', 'strength'], level: 130 }, full, data)).toBe('met');
+    expect(ownStatus({ t: 'skillSum', skills: ['attack', 'strength'], level: 161 }, full, data)).toBe('unmet');
+    expect(ownStatus({ t: 'skillSum', skills: ['attack', 'strength'], level: 130 }, { ...full, sections: {} }, data)).toBe('unknown');
 
     // Quest states: synced (every quest of the enum, Desert Treasure II left open), else by hand.
     expect(ownStatus({ t: 'quest', quest: 'Dragon Slayer II', state: 'completed' }, full, data)).toBe('met');
