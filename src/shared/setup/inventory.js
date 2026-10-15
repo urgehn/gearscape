@@ -261,7 +261,7 @@ function invItemReason(ctx, id, limit) {
   if (risk.basis === 'gone') return reason('RISK_INV_ITEM', { item, limit, gone: true });
   if (Number.isFinite(risk.loss)) return reason('RISK_INV_ITEM', { item, limit, gp: risk.loss });
   if (risk.basis !== 'unknown') return null;
-  return reason('RISK_INV_ITEM', { item, limit, ...(Number.isFinite(risk.keepValue) ? { value: risk.keepValue } : {}) });
+  return reason('RISK_INV_ITEM', { item, limit, ...(Number.isFinite(risk.keepValue) ? { value: risk.keepValue } : {}), ...(risk.traded ? { traded: true } : {}) });
 }
 
 // Whether a cell of the grid names an item of one of the death table's alwaysLost notes, or, for

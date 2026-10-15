@@ -31,7 +31,7 @@ export function showsRisk(ctx, call) {
 export function altRisk(ctx, id) {
   if (!Number.isInteger(id)) return null;
   const risk = riskOf(ctx, id);
-  return { loss: risk.loss, basis: risk.basis, to: risk.to === null ? null : [...risk.to], plus: risk.plus, keepValue: risk.keepValue, reason: lossReason(risk) };
+  return { loss: risk.loss, basis: risk.basis, to: risk.to === null ? null : [...risk.to], plus: risk.plus, keepValue: risk.keepValue, reason: lossReason(risk, { mode: 'recommended' }) };
 }
 
 // Whether the synced bank holds an item the wiki names. → { found: Found|null, owned: boolean }

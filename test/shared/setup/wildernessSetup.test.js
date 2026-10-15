@@ -561,7 +561,7 @@ describe('wildernessSetup: Recommended mode (ruling 9, D29)', () => {
         const listed = altsOf(cells).find((each) => each.ref.wikiName === alt.ref.wikiName);
         const risk = riskOf(ctx, alt.ownedId ?? namedId(listed.ref));
         expect(alt.risk, `${list}: ${alt.ref.wikiName}`).toEqual({
-          loss: risk.loss, basis: risk.basis, to: risk.to, plus: risk.plus, keepValue: risk.keepValue, reason: lossReason(risk),
+          loss: risk.loss, basis: risk.basis, to: risk.to, plus: risk.plus, keepValue: risk.keepValue, reason: lossReason(risk, { mode: 'recommended' }),
         });
         if (alt.owned) expect(alt.price, alt.ref.wikiName).toBeNull();
       }
@@ -569,6 +569,12 @@ describe('wildernessSetup: Recommended mode (ruling 9, D29)', () => {
     expect(alts).toBeGreaterThan(40);
     const torso = altNamed(result.slots.body, 'Fighter torso');
     expect(torso).toMatchObject({ owned: true, price: null, risk: { basis: 'gone', loss: null, reason: reason('RISK_LOSS', { basis: 'gone' }) } });
+    // The Mythical cape cannot be traded and has no row: its line says so, with no "Not counted",
+    // since Recommended has no figure (review, finding 13).
+    const mythical = altNamed(result.slots.cape, 'Mythical cape');
+    expect(mythical.risk.basis).toBe('unknown');
+    expect(mythical.risk.reason.params.mode).toBe('recommended');
+    expect(reasonSentence(mythical.risk.reason)).toMatch(/^It cannot be traded/);
   });
 
   it("T3: wildernessSetup: the God blessing row's group has the risk of the found Holy blessing (RISK_LOSS_PRICE) and the Ardougne cloak row's that of the found Ardougne cloak 2 (perdu, 200)", () => {
@@ -591,7 +597,7 @@ describe('wildernessSetup: Recommended mode (ruling 9, D29)', () => {
     const shown = altNamed(result.slots.cape, 'Imbued god cape');
     expect(shown).toMatchObject({ ref: { kind: 'group' }, owned: false, ownedId: null });
     const risk = riskOf(ctx, namedId(listed.ref));
-    expect(shown.risk).toEqual({ loss: risk.loss, basis: risk.basis, to: risk.to, plus: risk.plus, keepValue: risk.keepValue, reason: lossReason(risk) });
+    expect(shown.risk).toEqual({ loss: risk.loss, basis: risk.basis, to: risk.to, plus: risk.plus, keepValue: risk.keepValue, reason: lossReason(risk, { mode: 'recommended' }) });
     // The imbued god capes break: a repair of 96,000 (the "(broken)" row of the three capes).
     expect(shown.risk).toMatchObject({ basis: 'repair', loss: 96000 });
   });

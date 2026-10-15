@@ -171,7 +171,9 @@ function lossOf(ctx, id, row, locked) {
 //     keepValue: number|null, what the game compares it by
 //     limitValue: number|null the loss, else the keep value: what is held against the limit
 //     locked: boolean,        the copy is locked (D7)
-//     assumed: boolean }      the keep value is the price of what it turns into
+//     assumed: boolean,       the keep value is the price of what it turns into
+//     traded: boolean }       a version of its page can be traded (tradeOfId()): an item of basis
+//                             'unknown' that has no price is said so, not "cannot be traded"
 // Keep value, first match: basis price → the price of the broken version of a Barrows piece
 // (brokenOf, D8), else the same price; converted with a known loss → that loss (assumed); the
 // table's keepValues; the item's own value; else its loss (an item with a row, W§5.6 "Missing
@@ -196,7 +198,7 @@ export function riskOf(ctx, id) {
     keepValue = death?.keepValueOf(id) ?? (Number.isFinite(value) ? value : null) ?? loss;
   }
 
-  return { loss, basis, to, plus, keepValue, limitValue: loss ?? keepValue, locked, assumed };
+  return { loss, basis, to, plus, keepValue, limitValue: loss ?? keepValue, locked, assumed, traded: tradeOfId(ctx, id).tradeable === true };
 }
 
 // W§5.6 "Values": an item may be worn unless it is lost for good, or its loss is not known and the
@@ -250,13 +252,20 @@ export function keptOf(entries, kept) {
 
 // risk: an ItemRisk (riskOf()). → the loss line of the item (W§6.2): RISK_LOSS by its basis,
 // RISK_LOSS_PRICE for a loss at GearScape's prices, RISK_LOSS_UNKNOWN for an item without a
-// price and a rule (with the game's value where it has one). null where no sentence is true: a
-// repair, a conversion, a price to buy again or Perdu's price that is not known (a price it is
-// made of is missing).
-export function lossReason(risk) {
+// price and a rule (with the game's value where it has one, and `traded` for one that can be
+// traded). null where no sentence is true: a repair, a conversion, a price to buy again or
+// Perdu's price that is not known (a price it is made of is missing). mode 'recommended': the
+// line of a row of Recommended, which has no figure for RISK_LOSS_UNKNOWN to leave it out of.
+export function lossReason(risk, { mode = 'bank' } = {}) {
   if (!isObject(risk)) return null;
   const { basis, loss } = risk;
-  if (basis === 'unknown') return reason('RISK_LOSS_UNKNOWN', Number.isFinite(risk.keepValue) ? { value: risk.keepValue } : {});
+  if (basis === 'unknown') {
+    return reason('RISK_LOSS_UNKNOWN', {
+      ...(Number.isFinite(risk.keepValue) ? { value: risk.keepValue } : {}),
+      ...(mode === 'recommended' ? { mode } : {}),
+      ...(risk.traded === true ? { traded: true } : {}),
+    });
+  }
   if (basis === 'kept' || basis === 'gone') return reason('RISK_LOSS', { basis });
   if (!Number.isFinite(loss)) return null;
   if (basis === 'price') return reason('RISK_LOSS_PRICE', { gp: loss });

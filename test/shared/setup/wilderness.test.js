@@ -170,7 +170,7 @@ describe('wilderness: the rule at the bosses of the fixtures', () => {
     expect(selection.risk.kept.map((entry) => entry.name)).toEqual(['Abyssal whip', 'Barrows gloves', 'Dragon defender']);
     expect(selection.risk.kept.every((entry) => entry.designated)).toBe(true);
     expect(pickOf(selection, 'shield').risk).toEqual({
-      loss: 240000, basis: 'repair', to: null, plus: null, keepValue: 68007, limitValue: 240000, kept: true, designated: true, assumed: false,
+      loss: 240000, basis: 'repair', to: null, plus: null, keepValue: 68007, limitValue: 240000, kept: true, designated: true, assumed: false, traded: false,
     });
     // Every pick has its loss line: the sallet a price, the cloak Perdu's, the amulet kept.
     expect(detail(slots.head, 'RISK_LOSS_PRICE').params).toEqual({ gp: price(PROSELYTE_SALLET) });
@@ -440,7 +440,7 @@ describe('wilderness: what the rule takes from the settings', () => {
     const at100 = synthetic(page, ofBank('mid'), { limit: 100000 });
     expect(at100.slots.weapon.pick.risk).toMatchObject({ ...bow, designated: false, kept: true });
     expect(at100.risk.keepers).toEqual(['hands', 'neck']);
-    expect(detail(at100.slots.weapon, 'RISK_KEPT_FREE').params).toEqual({ kept: 3 });
+    expect(detail(at100.slots.weapon, 'RISK_KEPT_FREE').params).toEqual({ kept: 3, also: true });
     expect(emptied(at100)).toEqual(['shield']);
   });
 

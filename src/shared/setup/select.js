@@ -920,7 +920,7 @@ function createWalk(ctx, call, required, rule = null) {
     const risk = riskOfId(id);
     const item = index.nameOf(id);
     if (!isWearable(risk, limit)) {
-      return risk.basis === 'gone' ? reason('SKIP_RISK_GONE', { item }) : reason('SKIP_RISK_UNKNOWN', { item, value: risk.keepValue });
+      return risk.basis === 'gone' ? reason('SKIP_RISK_GONE', { item }) : reason('SKIP_RISK_UNKNOWN', { item, value: risk.keepValue, ...(risk.traded ? { traded: true } : {}) });
     }
     if (mode === 'wearable') return null;
     if (!(risk.limitValue <= limit)) return reason('SKIP_RISK_LIMIT', { item, gp: risk.limitValue, limit, basis: risk.basis });
@@ -1275,6 +1275,7 @@ function createWalk(ctx, call, required, rule = null) {
       kept: false,
       designated,
       assumed: risk.assumed,
+      traded: risk.traded,
     };
   }
 
@@ -1311,7 +1312,8 @@ function createWalk(ctx, call, required, rule = null) {
       const linesOf = (id, risk, keeper) => {
         const lines = [];
         if (risk.designated) lines.push(reason('RISK_KEPT', { kept, ...(keeper?.gain ?? {}) }));
-        else if (risk.kept) lines.push(reason('RISK_KEPT_FREE', { kept }));
+        // "also" beside the items meant to be kept; with none of them (the switch off) it is alone.
+        else if (risk.kept) lines.push(reason('RISK_KEPT_FREE', { kept, ...(keepers.length > 0 ? { also: true } : {}) }));
         if (risk.designated && risk.basis === 'converted' && risk.assumed) {
           lines.push(reason('RISK_ASSUMED_VALUE', { item: index.nameOf(id), as: risk.to, gp: risk.keepValue, plus: risk.plus }));
         }

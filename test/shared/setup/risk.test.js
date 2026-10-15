@@ -143,7 +143,7 @@ describe('risk: buildDeathIndex', () => {
 describe('risk: riskOf', () => {
   it('V1: a Fire cape costs its repair and is compared by its value', () => {
     expect(risk(ID.fireCape)).toEqual({
-      loss: 150000, basis: 'repair', to: null, plus: null, keepValue: 65007, limitValue: 150000, locked: false, assumed: false,
+      loss: 150000, basis: 'repair', to: null, plus: null, keepValue: 65007, limitValue: 150000, locked: false, assumed: false, traded: false,
     });
   });
 
@@ -182,7 +182,7 @@ describe('risk: riskOf', () => {
     // The Black mask (uncharged, 8921) at the fixture prices: 854,552.5.
     expect(price(ID.blackMask)).toBe(854552.5);
     expect(risk(ID.slayerHelmetI)).toEqual({
-      loss: 854552.5, basis: 'converted', to: ['Black mask'], plus: null, keepValue: 854552.5, limitValue: 854552.5, locked: false, assumed: true,
+      loss: 854552.5, basis: 'converted', to: ['Black mask'], plus: null, keepValue: 854552.5, limitValue: 854552.5, locked: false, assumed: true, traded: false,
     });
   });
 
@@ -263,7 +263,7 @@ describe('risk: riskOf', () => {
     expect(price(ID.msb)).toBe(749.5);
     expect(price(ID.msbScroll)).toBe(49853);
     expect(risk(ID.msbI)).toEqual({
-      loss: 50602.5, basis: 'converted', to: ['Magic shortbow'], plus: 'Magic shortbow scroll', keepValue: 50602.5, limitValue: 50602.5, locked: false, assumed: true,
+      loss: 50602.5, basis: 'converted', to: ['Magic shortbow'], plus: 'Magic shortbow scroll', keepValue: 50602.5, limitValue: 50602.5, locked: false, assumed: true, traded: false,
     });
     // Over the default limit, under 100,000.
     expect(isCheap(risk(ID.msbI), 25000)).toBe(false);
@@ -288,7 +288,7 @@ describe('risk: riskOf', () => {
 
   it('an id the index does not know is not known', () => {
     expect(risk(999999)).toEqual({
-      loss: null, basis: 'unknown', to: null, plus: null, keepValue: null, limitValue: null, locked: false, assumed: false,
+      loss: null, basis: 'unknown', to: null, plus: null, keepValue: null, limitValue: null, locked: false, assumed: false, traded: false,
     });
     expect(isWearable(risk(999999), 100000)).toBe(false);
   });

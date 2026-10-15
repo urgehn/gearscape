@@ -933,6 +933,18 @@ const SENTENCES = [
     "If another player kills you, about 1.65M gp is lost at GearScape's prices: everything you wear and carry here but the most valuable item.",
   ],
   ['RISK_TOTAL', { gp: 568000, kept: 0 }, "If another player kills you, about 568K gp is lost at GearScape's prices: everything you wear and carry here."],
+  // (review of the Wilderness work, finding 13) A figure of 0 gp is said as nothing lost.
+  [
+    'RISK_TOTAL',
+    { gp: 0, kept: 3 },
+    "If another player kills you, nothing is lost at GearScape's prices: the 3 most valuable items are kept, and the rest of what you wear and carry here costs 0 gp to lose.",
+  ],
+  [
+    'RISK_TOTAL',
+    { gp: 0, kept: 1 },
+    "If another player kills you, nothing is lost at GearScape's prices: the most valuable item is kept, and the rest of what you wear and carry here costs 0 gp to lose.",
+  ],
+  ['RISK_TOTAL', { gp: 0, kept: 0 }, "If another player kills you, nothing is lost at GearScape's prices: what you wear and carry here costs 0 gp to lose."],
   [
     'RISK_EXCLUDES',
     {},
@@ -946,7 +958,18 @@ const SENTENCES = [
   [
     'RISK_GONE_WORN',
     { items: ['Fighter torso'] },
-    'Not in that figure: Fighter torso. The wiki says they are lost for good when a player kills you above level 20 Wilderness and they are not among the items kept, unless they are locked with a Trouver parchment.',
+    'Not in that figure: Fighter torso. The wiki says it is lost for good when a player kills you above level 20 Wilderness and it is not among the items kept, unless it is locked with a Trouver parchment.',
+  ],
+  // (review of the Wilderness work, findings 8 and 10) Several items; and without prices, no figure.
+  [
+    'RISK_GONE_WORN',
+    { items: ['Fighter torso', 'Void knight top'] },
+    'Not in that figure: Fighter torso, Void knight top. The wiki says they are lost for good when a player kills you above level 20 Wilderness and they are not among the items kept, unless they are locked with a Trouver parchment.',
+  ],
+  [
+    'RISK_GONE_WORN',
+    { items: ['Fighter torso'], figure: false },
+    'Fighter torso: the wiki says it is lost for good when a player kills you above level 20 Wilderness and it is not among the items kept, unless it is locked with a Trouver parchment.',
   ],
   [
     'RISK_CHECK_GAME',
@@ -983,7 +1006,18 @@ const SENTENCES = [
   [
     'RISK_SPECIAL_LEFT',
     { items: ['Dragon dagger'], cause: 'order' },
-    'Left in the bank: Dragon dagger. In your inventory they would count among your most valuable items, and each is worth nearly as much as an item meant to be kept, so the game might keep it instead.',
+    'Left in the bank: Dragon dagger. In your inventory it would count among your most valuable items, and it is worth nearly as much as an item meant to be kept, so the game might keep it instead.',
+  ],
+  // (review of the Wilderness work, finding 8) One weapon over the limit, and two of the order.
+  [
+    'RISK_SPECIAL_LEFT',
+    { items: ['Voidwaker'], cause: 'limit', limit: 25000 },
+    'Left in the bank: Voidwaker. In your inventory it would count among your most valuable items, and it costs more than 25,000 gp to lose.',
+  ],
+  [
+    'RISK_SPECIAL_LEFT',
+    { items: ['Dragon dagger', 'Dragon mace'], cause: 'order' },
+    'Left in the bank: Dragon dagger, Dragon mace. In your inventory they would count among your most valuable items, and each is worth nearly as much as an item meant to be kept, so the game might keep it instead.',
   ],
   [
     'RISK_SPECIAL_LEFT',
@@ -993,7 +1027,12 @@ const SENTENCES = [
   [
     'RISK_SPECIAL_LEFT',
     { items: ['Dragon claws'], cause: 'unknown', limit: 10000 },
-    'Left in the bank: Dragon claws. They cannot be traded, and GearScape has no wiki rule for what a player kill does to them and no value for them of 10,000 gp or less.',
+    'Left in the bank: Dragon claws. GearScape has no price for it, no wiki rule for what a player kill does to it and no value for it of 10,000 gp or less.',
+  ],
+  [
+    'RISK_SPECIAL_LEFT',
+    { items: ['Dragon claws', 'Voidwaker'], cause: 'unknown', limit: 10000 },
+    'Left in the bank: Dragon claws, Voidwaker. GearScape has no price for them, no wiki rule for what a player kill does to them and no value for them of 10,000 gp or less.',
   ],
   [
     'RISK_WEAPON_UNKEPT',
@@ -1040,8 +1079,10 @@ const SENTENCES = [
     "Meant to be kept: at GearScape's prices it is the most valuable item of this setup. It gives 1% magic damage, and nothing found for this slot is under your limit.",
   ],
   ['RISK_KEPT', { kept: 1 }, "Meant to be kept: at GearScape's prices it is the most valuable item of this setup."],
-  ['RISK_KEPT_FREE', { kept: 3 }, "At GearScape's prices this is also one of the 3 most valuable items of this setup."],
-  ['RISK_KEPT_FREE', { kept: 1 }, "At GearScape's prices this is also the most valuable item of this setup."],
+  ['RISK_KEPT_FREE', { kept: 3, also: true }, "At GearScape's prices this is also one of the 3 most valuable items of this setup."],
+  ['RISK_KEPT_FREE', { kept: 1, also: true }, "At GearScape's prices this is also the most valuable item of this setup."],
+  // (review of the Wilderness work, finding 13) Where nothing is meant to be kept, no "also".
+  ['RISK_KEPT_FREE', { kept: 3 }, "At GearScape's prices this is one of the 3 most valuable items of this setup."],
   [
     'RISK_ASSUMED_VALUE',
     { item: 'Slayer helmet (i)', as: ['Black mask'], gp: 854552.5 },
@@ -1078,6 +1119,12 @@ const SENTENCES = [
   ['RISK_LOSS_PRICE', { gp: 7400 }, 'If it is not kept: about 7.4K gp.'],
   ['RISK_LOSS_UNKNOWN', { value: 300 }, 'Not counted: it cannot be traded and GearScape has no wiki rule for it. The game values it at 300 gp.'],
   ['RISK_LOSS_UNKNOWN', {}, 'Not counted: it cannot be traded, and GearScape has neither a wiki rule nor a value for it.'],
+  // (review of the Wilderness work, finding 13, and the open wording of task 4) A row of
+  // Recommended, which has no figure; an item that can be traded and has no price.
+  ['RISK_LOSS_UNKNOWN', { mode: 'recommended' }, 'It cannot be traded, and GearScape has neither a wiki rule nor a value for it.'],
+  ['RISK_LOSS_UNKNOWN', { value: 300, mode: 'recommended' }, 'It cannot be traded and GearScape has no wiki rule for it. The game values it at 300 gp.'],
+  ['RISK_LOSS_UNKNOWN', { value: 300, traded: true }, 'Not counted: GearScape has no price and no wiki rule for it. The game values it at 300 gp.'],
+  ['RISK_LOSS_UNKNOWN', { traded: true, mode: 'recommended' }, 'GearScape has no price, no wiki rule and no value for it.'],
   [
     'RISK_BUY',
     { items: ["Black d'hide body", 'Mixed hide top', 'Proselyte hauberk'], prices: [7400, 16400, 7000], limit: 25000 },
@@ -1126,6 +1173,12 @@ const SENTENCES = [
   ],
   ['SKIP_RISK_UNKNOWN', { item: 'Ferocious gloves' }, 'Ferocious gloves: it cannot be traded, and GearScape has neither a wiki rule nor a value for it.'],
   [
+    'SKIP_RISK_UNKNOWN',
+    { item: 'Dragon pickaxe', value: 50000, traded: true },
+    'Dragon pickaxe: GearScape has no price for it and no wiki rule for what a player kill does to it, and the game values it at 50,000 gp, more than your limit.',
+  ],
+  ['SKIP_RISK_UNKNOWN', { item: 'Dragon pickaxe', traded: true }, 'Dragon pickaxe: GearScape has no price, no wiki rule and no value for it.'],
+  [
     'SKIP_RISK_ORDER',
     { item: 'Amulet of fury', keeper: 'Dragon defender' },
     'Amulet of fury: it is worth nearly as much as Dragon defender, which is meant to be kept. The game might keep it instead.',
@@ -1160,6 +1213,16 @@ const SENTENCES = [
   ],
   [
     'RISK_INV_ITEM',
+    { item: 'Dragon pickaxe', value: 50000, limit: 25000, traded: true },
+    'Dragon pickaxe: GearScape has no price for it and no wiki rule for what a player kill does to it, and the game values it at 50,000 gp, more than your limit of 25,000 gp. In your inventory it counts among your most valuable items and can take the place of one that is meant to be kept.',
+  ],
+  [
+    'RISK_INV_ITEM',
+    { item: 'Dragon pickaxe', limit: 25000, traded: true },
+    'Dragon pickaxe: GearScape has no price, no wiki rule and no value for it. In your inventory it may count among your most valuable items and take the place of one that is meant to be kept.',
+  ],
+  [
+    'RISK_INV_ITEM',
     { item: 'Fighter torso', limit: 25000, gone: true },
     'Fighter torso: GearScape never brings what the wiki says is lost for good when a player kills you above level 20 Wilderness. In your inventory it counts among your most valuable items.',
   ],
@@ -1183,7 +1246,7 @@ const SENTENCES = [
   [
     'RISK_SETTING_HELP',
     { setting: 'limit' },
-    'In a Wilderness setup GearScape wears nothing that costs more than this to lose, unless it is one of the items kept. Lower it to risk less. GearScape always leaves out what the wiki says is lost for good.',
+    'While Wilderness risk mode is on, a Wilderness setup wears nothing that costs more than this to lose, unless it is one of the items kept, the weapon, or an item a Slayer task requires that has nothing found under this limit to stand in for it. Lower it to risk less. GearScape then also leaves out what the wiki says is lost for good.',
   ],
 ];
 
@@ -1242,9 +1305,12 @@ describe('reasons: the catalogue', () => {
       RISK_KEPT: ['gain', 'metric', 'over'],
       RISK_ASSUMED_VALUE: ['plus'],
       RISK_LOSS: ['gp', 'to', 'plus'],
-      RISK_LOSS_UNKNOWN: ['value'],
-      SKIP_RISK_UNKNOWN: ['value'],
-      RISK_INV_ITEM: ['gp', 'value', 'gone'],
+      RISK_LOSS_UNKNOWN: ['value', 'mode', 'traded'],
+      SKIP_RISK_UNKNOWN: ['value', 'traded'],
+      RISK_INV_ITEM: ['gp', 'value', 'gone', 'traded'],
+      // The review of the Wilderness work: findings 10 and 13, and the open wording of task 4.
+      RISK_GONE_WORN: ['figure'],
+      RISK_KEPT_FREE: ['also'],
     };
 
     for (const [code, entry] of Object.entries(REASON_CODES)) {

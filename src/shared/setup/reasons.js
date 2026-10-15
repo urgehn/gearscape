@@ -163,10 +163,54 @@ const riskMode = refusing(keptRefused(KEPT_FORMS), (params) => {
   return `Picked for risk: ${apart}${most} more than {limit} gp to lose, and everything else you wear costs {limit} gp or less.${NEVER_SWAPPED}`;
 });
 
+// gp 0 (review, finding 13): "about 0 gp is lost" said that a loss was rounded away.
 const riskTotal = refusing(keptRefused(KEPT_FORMS), (params) => {
+  const most = params.kept === 1 ? 'most valuable item' : '{kept} most valuable items';
+  if (params.gp === 0) {
+    return params.kept === 0
+      ? "If another player kills you, nothing is lost at GearScape's prices: what you wear and carry here costs 0 gp to lose."
+      : `If another player kills you, nothing is lost at GearScape's prices: the ${most} ${params.kept === 1 ? 'is' : 'are'} kept, and the rest of what you wear and carry here costs 0 gp to lose.`;
+  }
   const lost = "If another player kills you, about {gp} gp is lost at GearScape's prices: everything you wear and carry here";
-  return params.kept === 0 ? `${lost}.` : `${lost} but the ${params.kept === 1 ? 'most valuable item' : '{kept} most valuable items'}.`;
+  return params.kept === 0 ? `${lost}.` : `${lost} but the ${most}.`;
 });
+
+// What GearScape lacks for an item whose loss is not known (riskOf() basis 'unknown'): traded, a
+// version of its page can be traded and has no price in the prices dataset (review, the open
+// wording of task 4); else it cannot be traded. With the game's value where it has one.
+const unknownItem = (params) => {
+  if (params.traded === true) return has(params.value) ? 'GearScape has no price and no wiki rule for it' : 'GearScape has no price, no wiki rule and no value for it';
+  return has(params.value) ? 'it cannot be traded and GearScape has no wiki rule for it' : 'it cannot be traded, and GearScape has neither a wiki rule nor a value for it';
+};
+// The loss line of such an item: in bank mode "Not counted" in the figure; in Recommended mode,
+// which has no figure, what is known of it alone.
+const lossUnknown = byMode(
+  (params) => `Not counted: ${unknownItem(params)}.${has(params.value) ? ' The game values it at {value} gp.' : ''}`,
+  (params) => `${capitalised(unknownItem(params))}.${has(params.value) ? ' The game values it at {value} gp.' : ''}`,
+);
+
+// What is lost for good and worn (RISK_GONE_WORN), one item or several; figure false (review,
+// finding 10): without prices there is no figure, and the death table alone says it.
+const goneWorn = (params) => {
+  const one = [params.items].flat().length === 1;
+  const [it, is] = one ? ['it', 'is'] : ['they', 'are'];
+  const rule = `the wiki says ${it} ${is} lost for good when a player kills you above level 20 Wilderness and ${it} ${is} not among the items kept, unless ${it} ${is} locked with a Trouver parchment.`;
+  return params.figure === false ? `{items}: ${rule}` : `Not in that figure: {items}. ${capitalised(rule)}`;
+};
+
+// The special-attack weapons left in the bank for one cause, one weapon or several (review,
+// finding 8). unknown: no price, no wiki rule and no value under the limit, said without "cannot be
+// traded", which is not known of a weapon of a page that is traded (the open wording of task 4).
+const specialLeft = by('cause', Object.fromEntries(['limit', 'order', 'gone', 'unknown'].map((cause) => [cause, (params) => {
+  const one = [params.items].flat().length === 1;
+  const left = 'Left in the bank: {items}.';
+  if (cause === 'gone') return `${left} ${LOST_FOR_GOOD}`;
+  const count = one ? 'it would count' : 'they would count';
+  if (cause === 'limit') return `${left} In your inventory ${count} among your most valuable items, and ${one ? 'it costs' : 'each costs'} more than {limit} gp to lose.`;
+  if (cause === 'order') return `${left} In your inventory ${count} among your most valuable items, and ${one ? 'it is' : 'each is'} worth nearly as much as an item meant to be kept, so the game might keep it instead.`;
+  const them = one ? 'it' : 'them';
+  return `${left} GearScape has no price for ${them}, no wiki rule for what a player kill does to ${them} and no value for ${them} of {limit} gp or less.`;
+}])));
 
 // A gain is said with its bonus, and the item it is measured over only with a gain.
 const riskKept = refusing(
@@ -198,14 +242,21 @@ const weaponUnkept = refusing(
 
 // What is known of an item in the inventory (review, finding 11): a loss (gp), the game's value
 // of an item without a rule (value), neither, or that it is lost for good (gone). One of them.
+// traded: an item of unknown loss that can be traded and has no price (unknownItem()).
 const invItem = refusing(
   (params) => {
     if (has(params.gone) && (params.gone !== true || has(params.gp) || has(params.value))) return 'gone';
+    if (has(params.traded) && (params.traded !== true || has(params.gp) || has(params.gone))) return 'traded';
     return has(params.gp) && has(params.value) ? 'value' : null;
   },
   (params) => {
     if (params.gone === true) return `{item}: ${LOST_FOR_GOOD} ${IN_INVENTORY}.`;
     if (has(params.gp)) return `{item} costs about {gp} gp to lose, more than your limit of {limit} gp. ${IN_INVENTORY} and can take the place of one that is meant to be kept.`;
+    if (params.traded === true) {
+      return has(params.value)
+        ? `{item}: GearScape has no price for it and no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit of {limit} gp. ${IN_INVENTORY} and can take the place of one that is meant to be kept.`
+        : '{item}: GearScape has no price, no wiki rule and no value for it. In your inventory it may count among your most valuable items and take the place of one that is meant to be kept.';
+    }
     if (has(params.value)) {
       return `{item} cannot be traded, GearScape has no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit of {limit} gp. ${IN_INVENTORY} and can take the place of one that is meant to be kept.`;
     }
@@ -541,8 +592,8 @@ const CATALOGUE = {
   RISK_EXCLUDES: ['RULE', 'info', '', '',
     'Not in that figure: ammunition, runes, charges stored in items, food and potions, and whatever else is in your inventory.'],
   RISK_NOT_COUNTED: ['RULE', 'info', 'items', '', 'Also not in that figure, because GearScape has no price and no wiki rule for them: {items}.'],
-  RISK_GONE_WORN: ['WIKI', 'warn', 'items', '',
-    'Not in that figure: {items}. The wiki says they are lost for good when a player kills you above level 20 Wilderness and they are not among the items kept, unless they are locked with a Trouver parchment.'],
+  // figure false: without prices, where no figure stands (review, finding 10).
+  RISK_GONE_WORN: ['WIKI', 'warn', 'items', 'figure', goneWorn],
   RISK_CHECK_GAME: ['WIKI', 'warn', '', '',
     'The game ranks items by its own Grand Exchange guide prices and by its own values for items that cannot be traded. Before you go, open “Items Kept on Death” in the Worn Equipment tab and see what it keeps.'],
   RISK_SKULL: ['WIKI', 'warn', '', '',
@@ -555,19 +606,16 @@ const CATALOGUE = {
     approach: 'If the boss kills you in an instance: the wiki says the instance collapses and what you do not keep goes to a gravestone outside the lever, which stands in the Wilderness. The wiki also warns that a player killer can use a bug to take the items in your gravestone.',
   })],
   // One note per cause that has items (review, finding 11).
-  RISK_SPECIAL_LEFT: ['RULE', 'info', 'items cause', 'limit', by('cause', {
-    limit: 'Left in the bank: {items}. In your inventory they would count among your most valuable items, and each costs more than {limit} gp to lose.',
-    order: 'Left in the bank: {items}. In your inventory they would count among your most valuable items, and each is worth nearly as much as an item meant to be kept, so the game might keep it instead.',
-    gone: `Left in the bank: {items}. ${LOST_FOR_GOOD}`,
-    unknown: 'Left in the bank: {items}. They cannot be traded, and GearScape has no wiki rule for what a player kill does to them and no value for them of {limit} gp or less.',
-  })],
+  RISK_SPECIAL_LEFT: ['RULE', 'info', 'items cause', 'limit', specialLeft],
   RISK_WEAPON_UNKEPT: ['RULE', 'warn', 'item gp', 'role limit', weaponUnkept],
   RISK_NO_PRICES: ['RULE', 'warn', '', '',
     'Prices are not downloaded, so this setup could not be picked for risk. It is the setup GearScape picks anywhere else.'],
   // 6.2 Per-slot details
   RISK_KEPT: ['ESTIMATE', 'info', 'kept', 'gain metric over', riskKept],
-  RISK_KEPT_FREE: ['ESTIMATE', 'info', 'kept', '', refusing(keptRefused(KEPT_SOME),
-    (params) => `At GearScape's prices this is also ${params.kept === 1 ? 'the most valuable item' : 'one of the {kept} most valuable items'} of this setup.`)],
+  // also: some item of the setup is meant to be kept; without it (the switch off, or nothing over
+  // the limit) "also" would point at items no line marks (review, finding 13).
+  RISK_KEPT_FREE: ['ESTIMATE', 'info', 'kept', 'also', refusing(keptRefused(KEPT_SOME),
+    (params) => `At GearScape's prices this is${params.also === true ? ' also' : ''} ${params.kept === 1 ? 'the most valuable item' : 'one of the {kept} most valuable items'} of this setup.`)],
   // plus (review, D27): what is lost with it besides, the Magic shortbow scroll.
   RISK_ASSUMED_VALUE: ['RULE', 'warn', 'item as gp', 'plus', (params) =>
     `GearScape takes the game to rank {item} by the price of {as}${has(params.plus) ? ' and {plus}' : ''}, about {gp} gp. The wiki does not say so in plain words. Check it in the game.`],
@@ -584,10 +632,10 @@ const CATALOGUE = {
     gone: 'If it is not kept: the wiki says it is lost for good above level 20 Wilderness, unless it is locked with a Trouver parchment.',
   })],
   RISK_LOSS_PRICE: ['ESTIMATE', 'info', 'gp', '', 'If it is not kept: about {gp} gp.'],
-  // Without a value: a row of Recommended mode (a worn item never lacks one).
-  RISK_LOSS_UNKNOWN: ['RULE', 'info', '', 'value', (params) => (has(params.value)
-    ? 'Not counted: it cannot be traded and GearScape has no wiki rule for it. The game values it at {value} gp.'
-    : 'Not counted: it cannot be traded, and GearScape has neither a wiki rule nor a value for it.')],
+  // Without a value: a row of Recommended mode (a worn item never lacks one). mode 'recommended':
+  // a row of Recommended, which has no figure to leave it out of (review, finding 13). traded: it
+  // can be traded and has no price (unknownItem()).
+  RISK_LOSS_UNKNOWN: ['RULE', 'info', '', 'value mode traded', lossUnknown],
   // items and prices are two lists of one length; show() writes each item with its price.
   RISK_BUY: ['ESTIMATE', 'info', 'items prices limit', '', "The wiki's choices for this slot that cost {limit} gp or less: {items}."],
   // 6.3 Skip reasons
@@ -601,9 +649,17 @@ const CATALOGUE = {
   })],
   SKIP_RISK_GONE: ['WIKI', 'info', 'item', '',
     '{item}: the wiki says it is lost for good when a player kills you above level 20 Wilderness and it is not among the items kept, unless it is locked with a Trouver parchment. GearScape does not count on it being kept.'],
-  SKIP_RISK_UNKNOWN: ['RULE', 'info', 'item', 'value', (params) => (has(params.value)
-    ? '{item}: it cannot be traded, GearScape has no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit.'
-    : '{item}: it cannot be traded, and GearScape has neither a wiki rule nor a value for it.')],
+  // traded: it can be traded and has no price (unknownItem()).
+  SKIP_RISK_UNKNOWN: ['RULE', 'info', 'item', 'value traded', (params) => {
+    if (params.traded === true) {
+      return has(params.value)
+        ? '{item}: GearScape has no price for it and no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit.'
+        : '{item}: GearScape has no price, no wiki rule and no value for it.';
+    }
+    return has(params.value)
+      ? '{item}: it cannot be traded, GearScape has no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit.'
+      : '{item}: it cannot be traded, and GearScape has neither a wiki rule nor a value for it.';
+  }],
   SKIP_RISK_ORDER: ['RULE', 'info', 'item keeper', '',
     '{item}: it is worth nearly as much as {keeper}, which is meant to be kept. The game might keep it instead.'],
   SKIP_RISK_SET: ['RULE', 'info', 'item set', '', '{item}: part of the {set} set. GearScape wears no set in a Wilderness setup.'],
@@ -612,7 +668,7 @@ const CATALOGUE = {
     'The wiki says the revenant ether in {weapon} is always lost when you die in the Wilderness, also when the weapon is kept.'],
   RISK_AMMO: ['RULE', 'info', 'item gp', '', 'Not in the figure: {item} costs about {gp} gp each, and what you carry of it is at risk.'],
   // 6.6 Inventory. gp is a known loss only, never a keep value.
-  RISK_INV_ITEM: ['RULE', 'warn', 'item limit', 'gp value gone', invItem],
+  RISK_INV_ITEM: ['RULE', 'warn', 'item limit', 'gp value gone traded', invItem],
   RISK_INV_LOOTING_BAG: ['WIKI', 'warn', '', '',
     'The wiki says a looting bag is always lost when a player kills you, and the killer gets what is in it.'],
   RISK_INV_RUNE_POUCH: ['WIKI', 'warn', '', '',
@@ -623,7 +679,9 @@ const CATALOGUE = {
   // RISK_KEPT_RULE of the chosen setting follows it and says the rule.
   RISK_SETTING_HELP: ['RULE', 'info', 'setting', '', by('setting', {
     kept: 'Used for Wilderness bosses and for Slayer tasks from Krystilia.',
-    limit: 'In a Wilderness setup GearScape wears nothing that costs more than this to lose, unless it is one of the items kept. Lower it to risk less. GearScape always leaves out what the wiki says is lost for good.',
+    // Review, finding 9: the weapon and an item a task requires with nothing cheaper of its row
+    // are worn over the limit, and with the switch off the setup is the one of anywhere else.
+    limit: 'While Wilderness risk mode is on, a Wilderness setup wears nothing that costs more than this to lose, unless it is one of the items kept, the weapon, or an item a Slayer task requires that has nothing found under this limit to stand in for it. Lower it to risk less. GearScape then also leaves out what the wiki says is lost for good.',
   })],
 };
 
