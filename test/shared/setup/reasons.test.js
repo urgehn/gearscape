@@ -1680,6 +1680,20 @@ describe('reasons: reasonSentence', () => {
     }
   });
 
+  // Review of stage 3b part 1, finding 7: wiki text that ends in its own full stop.
+  it('a value that ends a sentence of its own takes the place of the full stop behind it', () => {
+    expect(sentenceOf('REQ_UNKNOWN', { text: 'The ability to defeat 4 monsters from level 19 to 53 without a break.' }))
+      .toBe('Not known: The ability to defeat 4 monsters from level 19 to 53 without a break.');
+    expect(sentenceOf('GOAL_MISSING', { items: ['Ernest the Chicken', 'Another Slice of H.A.M.'] })).toBe('Missing: Ernest the Chicken, Another Slice of H.A.M.');
+    expect(sentenceOf('GOAL_MISSING', { items: ['Another Slice of H.A.M.'], more: 2 })).toBe('Missing: Another Slice of H.A.M., and 2 more.');
+    expect(sentenceOf('GOAL_SKILL', { skill: 'Slayer', level: 40, items: ['Lair of Tarn Razorlor'], confirm: ["The Haunted Mine quest is required to access Tarn's Lair."] }))
+      .toBe("With Slayer 40, nothing would be missing any more for Lair of Tarn Razorlor, apart from what only you can confirm: The Haunted Mine quest is required to access Tarn's Lair.");
+    // The "..." of a name stays, and ends the sentence; a value without a stop keeps the sentence's.
+    expect(sentenceOf('REQ_MISSING', { text: 'Between a Rock...' })).toBe('Missing: Between a Rock...');
+    expect(sentenceOf('REQ_MET', { text: 'Attack 60' })).toBe('Met: Attack 60.');
+    expect(sentenceOf('NOTE_WIKI', { text: 'or: }.' })).toBe('Wiki note: or: }.');
+  });
+
   it('never scans an inserted value again', () => {
     // The first value names the second placeholder, and holds what a string replacement would expand.
     expect(sentenceOf('SKIP_LABEL', { item: '{label} $& $1 $$', label: 'Melee' })).toBe(

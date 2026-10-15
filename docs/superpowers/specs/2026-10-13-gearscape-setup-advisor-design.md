@@ -1044,6 +1044,9 @@ The panels and the views (task 8). A count of 1 has its own form wherever a coun
 
 Reused as they stand: `REQ_MET`, `REQ_MISSING`, `REQ_NOT_FOUND` and `REQ_UNKNOWN` for every requirement line (through `reqReason`), and `EXPERIENCE`, `EXPERIENCE_NONE` and `GP_GUIDE` on the goals of bosses as on the boss list. A milestone whose `have` is not known says so with `GOAL_STATE_UNKNOWN` of the kind `unlock`, on its row and in its panel.
 
+The review of the built work (plan section 10.2) changed these, for every code of the catalogue:
+- **A value that ends a sentence of its own** (wiki text such as "… without a break.", a name such as "Another Slice of H.A.M.") takes the place of the full stop the sentence puts right behind its placeholder, so that no sentence ends in "..". The "..." of a name ("Between a Rock...") stays and ends the sentence.
+
 ## 10. Inventory
 
 ### 10.1 Source

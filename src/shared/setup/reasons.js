@@ -1159,12 +1159,21 @@ function show(code, name, value, now, params) {
   return Array.isArray(value) ? value.join(LIST_JOINS[code]?.[name] ?? ', ') : String(value);
 }
 
+// A placeholder with the full stop the sentence puts right behind it, if any.
+const PLACEHOLDER_STOP = /\{([A-Za-z0-9]+)\}(\.)?/g;
+// What a value may end with that already ends a sentence: a full stop (also of "…", as in "Between
+// a Rock..."), a question mark or an exclamation mark.
+const ENDS_SENTENCE = /[.!?]$/;
+
 // One pass over the sentence's own placeholders. What is put in is never looked at again, so a
-// brace or a "$1" that came in with wiki text stays what it is.
+// brace or a "$1" that came in with wiki text stays what it is. A value that ends a sentence of
+// its own (wiki text such as "… without a break.", a name such as "Another Slice of H.A.M.") takes
+// the place of the sentence's full stop behind it, so that no sentence ends in "..".
 function fill(code, template, params, now) {
-  return template.replace(PLACEHOLDER, (_match, name) => {
+  return template.replace(PLACEHOLDER_STOP, (_match, name, stop = '') => {
     if (!has(params[name])) throw new TypeError(`${code}: placeholder {${name}} has no value`);
-    return show(code, name, params[name], now, params);
+    const shown = show(code, name, params[name], now, params);
+    return stop !== '' && ENDS_SENTENCE.test(shown) ? shown : `${shown}${stop}`;
   });
 }
 

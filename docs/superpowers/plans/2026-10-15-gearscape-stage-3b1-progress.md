@@ -1584,3 +1584,11 @@ Every finding was checked against the code (`questOf` of `bossPage.js`, `questSt
 | 13 | minor: no code for a Combat Achievement task's line and done mark; `DIARY_PREVIOUS` cites no saved source | Applied: `CA_TASK`, `CA_TASK_DONE`; `DIARY_PREVIOUS` is now ACCOUNT wording that names the earlier tiers not done and claims no rule of the wiki, since none of the saved or fetched pages is known to state it. |
 | 14 | minor: without the exporter a diary or CA leaf stays unknown for ever | Applied by the first way: the marks `progress:diary:<area>:<tier>` and `progress:ca:<tier>`, outranked by a synced section (D8, D10); Q4 recast to the question that is left (Combat Achievement tasks by hand). |
 | 15 | minor: four new rail entries against §19's one "Quests & Diaries" and the user's simpler app | Applied: D22 now builds two entries, Next steps and Quests & Diaries with three tabs (ten items today, twelve after part 2), the 16-item slide kept as headroom; Q3 asks whether Combat Achievements should rather have an entry under "Combat". |
+
+### 10.2 Review of the built work (2026-10-16, 14 findings)
+
+The review read the built code against the saved data (the four synthetic banks in their five forms) and the user's wishes. Each finding was checked against the code before it was fixed; the line says what became of it. Section 5 keeps the contract as it was built before the review; where a finding changed a name or a shape, its line here says so, and it holds over section 5.
+
+| # | Finding | What became of it |
+| --- | --- | --- |
+| 7 | minor: about 39 sentences of the early account end in ".." where the wiki text already ends in a full stop | Applied for every code, in `fill()` of `reasons.js`: a value that ends a sentence of its own (".", "!" or "?") takes the place of the full stop right behind its placeholder; the "..." of "Between a Rock..." stays. `reasons: a value that ends a sentence of its own takes the place of the full stop behind it`; the amendment's §9.11. |
