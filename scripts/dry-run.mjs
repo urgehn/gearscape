@@ -39,11 +39,18 @@
 // a check of its own that works out what an item costs to lose without the app's risk.js; and the
 // bosses without a zone to carrying nothing of it. Left out with --account, as the Slayer pass is.
 //
+// The progress pass (measureProgress, scripts/dry-run-progress.mjs; the stage 3b part 1 plan, task 12)
+// last asks for Next steps, the three tabs of Quests & Diaries and the pages of the steps, for five
+// forms of the account with the bank given (or for an account file as it is, in one form), and holds
+// each answer to a check of its own that evaluates every requirement itself, without evaluate.js,
+// goals.js or rank.js, and to the golden table of six requirement trees.
+//
 // It prints counts and times only, one "<label>: <number>" per line: never a name or an id of
 // the account, never an item or a quantity it holds. It exits with 1 when a rule of a setup is
 // broken, a boss is missing, a task is shown as another or without a setup, a required item is
 // not reported, a way is suggested that is not open or a check of the route pass fails, a check
-// of the Wilderness pass fails, a request was attempted or a time budget is exceeded.
+// of the Wilderness pass or of the progress pass fails, a request was attempted or a time budget is
+// exceeded.
 //
 // Without --probe nothing here reaches the network. --probe sends at most three requests to
 // the wiki and is run only after the user has agreed to that.
@@ -70,10 +77,11 @@ import { buildWeaponOrder } from '../src/shared/setup/fill.js';
 import { parsePage } from '../src/shared/setup/page.js';
 import { createSlayerCatalogue } from '../src/shared/slayer/catalogue.js';
 import { readBossKeys } from './data/build-boss-keys.mjs';
-import { loadSaved, savedRoot } from './data/saved.mjs';
+import { enumNames, loadSaved, savedRoot } from './data/saved.mjs';
 import { datasetValues, readQuestNames, readTravelList, writeDatasetCache } from './data/seed-cache.mjs';
 import { readTables } from './data/validate-curated.mjs';
 import { readSlayerTables } from './data/validate-slayer.mjs';
+import { measureProgressPass, ownRun, progressCheckData, progressReportLines, progressRuns, progressVerdict } from './dry-run-progress.mjs';
 import { diaryKey, requiredCheck, requiredCheckData } from './dry-run-required.mjs';
 import {
   OWN_FORM, TRAVEL_FORMS, measureTravelPass, readTravelTables, travelCheckData, travelReportLines, travelRuns, travelVerdict,
@@ -81,8 +89,8 @@ import {
 import { measureWildernessPass, wildernessCheckData, wildernessReportLines, wildernessRuns, wildernessVerdict } from './dry-run-wilderness.mjs';
 import { testAccount } from './smoke-profile.mjs';
 
-// The check of required items, the route pass and the Wilderness pass are modules of their own; a
-// caller finds them here with the passes.
+// The check of required items, the route pass, the Wilderness pass and the progress pass are modules
+// of their own; a caller finds them here with the passes.
 export { requiredCheck, requiredCheckData, requiredProblems } from './dry-run-required.mjs';
 export {
   GOLDEN_WAYS, TRAVEL_BUDGETS_MS, TRAVEL_FORMS, goldenCheck, measureTravelPass, travelAccount, travelCheck, travelCheckData, travelRuns, travelVerdict,
@@ -90,6 +98,9 @@ export {
 export {
   WILDERNESS_FAULTS, WILDERNESS_GOLDEN, WILDERNESS_SETTINGS, measureWildernessPass, wildernessCheck, wildernessCheckData, wildernessRuns, wildernessVerdict,
 } from './dry-run-wilderness.mjs';
+export {
+  PROGRESS_BUDGETS_MS, PROGRESS_FAULTS, PROGRESS_FORMS, PROGRESS_GOLDEN, measureProgressPass, progressCheck, progressCheckData, progressReportLines, progressRuns, progressVerdict,
+} from './dry-run-progress.mjs';
 
 const USAGE = 'usage: node scripts/dry-run.mjs --saved <dir> [--cache <dir>] [--bank early|mid|late|edge] [--account <file>] [--probe]';
 const BANKS = ['early', 'mid', 'late', 'edge'];
@@ -995,6 +1006,25 @@ export async function measureWilderness({ cache, tables, bankName }) {
   });
 }
 
+// The progress pass (the stage 3b part 1 plan, task 12), over a dataset cache that is already seeded:
+// the five forms of the account with the synthetic bank given, or an account snapshot as it is, in one
+// form. names: the names of RuneLite's Quest enum (the saved R8), by which the form `full` names its
+// quests as the exporter does; null where it is not saved. cache, tables: as measureSlayerPass().
+// → { stats, problems }: stats.progress of dryRunReport(), and the lines of its check.
+export async function measureProgress({ cache, tables, bankName = null, account = null, names = null }) {
+  const { network, values, held, engines } = await offlineEngines({ cache, tables });
+  await engines.warm();
+  const store = {
+    set(next) {
+      held.clear();
+      held.set(next.id, next);
+    },
+  };
+  const data = progressCheckData(tables, values, { enumNames: names });
+  const runs = account === null ? progressRuns(bankName) : [ownRun(account)];
+  return measureProgressPass(engines, store, { runs, data, at: Date.now(), requests: () => network.attempted() });
+}
+
 const staffLabel = (place) => `staff ${place + 1} (${plain(place < STAFF_PAIRS.length ? STAFF_PAIRS[place].first : STAFF_PAIRS.at(-1).second)})`;
 
 // → the lines of the report, each "<label>: <number>". A figure that is not known is -1.
@@ -1037,11 +1067,13 @@ export function dryRunReport(stats) {
   for (const [key, label] of TIMES) line(`ms ${label}`, stats.ms[key]);
 
   // The Slayer pass, when it was run: every line of it begins "slayer"; then the route pass, when
-  // it was run: every line of it begins "travel"; then the Wilderness pass: "wilderness".
-  const { slayer, travel, wilderness } = stats;
+  // it was run: every line of it begins "travel"; then the Wilderness pass: "wilderness"; then the
+  // progress pass: "progress".
+  const { slayer, travel, wilderness, progress } = stats;
   if (isObject(slayer)) slayerLines(slayer, line);
   if (isObject(travel)) travelReportLines(travel, line);
   if (isObject(wilderness)) wildernessReportLines(wilderness, line);
+  if (isObject(progress)) progressReportLines(progress, line);
   return lines;
 }
 
@@ -1123,6 +1155,7 @@ export function dryRunVerdict(stats) {
     ...(isObject(stats.slayer) ? slayerVerdict(stats.slayer) : []),
     ...(isObject(stats.travel) ? travelVerdict(stats.travel) : []),
     ...(isObject(stats.wilderness) ? wildernessVerdict(stats.wilderness) : []),
+    ...(isObject(stats.progress) ? progressVerdict(stats.progress) : []),
   ];
 }
 
@@ -1243,6 +1276,11 @@ async function main(argv) {
     stats.wilderness = wilderness.stats;
     problems.push(...wilderness.problems.map((problem) => `wilderness ${problem}`));
   }
+  // The progress pass: five forms of the synthetic account, or the account file as it is.
+  const names = saved.questEnum === null ? null : enumNames(saved.questEnum.source);
+  const progress = await measureProgress({ cache: args.cache, tables, names, ...(args.account === null ? { bankName: args.bank } : { account }) });
+  stats.progress = progress.stats;
+  problems.push(...progress.problems.map((problem) => `progress ${problem}`));
 
   for (const line of dryRunReport(stats)) console.log(line);
   // A line of a check can name a task and an item. For a synthetic bank that is fixture data.
