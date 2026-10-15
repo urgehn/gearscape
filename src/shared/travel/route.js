@@ -34,9 +34,15 @@ const BRACKETS = /^[\s()]*\([\s()]*$/;
 // Words that offer what follows as another way: "(can also teleport there immediately with …)".
 const ALSO = /(?:^|[^a-z0-9])(?:can also|could also|alternatively)(?![a-z0-9])/;
 // The words between two methods of a list whose last two are joined by "or": a comma or a
-// semicolon with a few words ("A (…), the B spell, …, or C"; Vorkath's "use A; have B; …; or C").
+// semicolon with words of any number ("A (…), the B spell, …, or C"; Vorkath's "use A; have B;
+// …; or C"; the Catacombs of Kourend's "A with the … function, which teleports the player outside
+// the statue of King Rada I, the B spell, …, or using a C"), within one sentence (review of
+// 2026-10-15 after Q1, finding 6: a clause of more than eight words chained A to the rest).
+// Words that end such a list: the end of a sentence, an "and" (a list of things that are all
+// needed: "the glory in their house, and bring runes for Teleport to House"), and a dash that
+// opens a description of the method before it ("House portal - There is a house portal in …;").
 const LIST_MARK = /[,;]/;
-const LIST_WORDS = 8;
+const NO_LIST = /[.!?](?:\s|$)|(?:^|[^a-z0-9])and(?![a-z0-9])|(?:^|\s)[-–—](?:\s|$)/;
 
 // words: the plain words between two methods, lower case. → whether the two are one choice.
 export function isChoice(words) {
@@ -48,7 +54,7 @@ export function isChoice(words) {
 const tidyWords = (words) => String(words ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 const isListMark = (words) => {
   const text = tidyWords(words);
-  return LIST_MARK.test(text) && !CHAIN.test(text) && text.split(' ').length <= LIST_WORDS;
+  return LIST_MARK.test(text) && !CHAIN.test(text) && !NO_LIST.test(text);
 };
 
 // befores: the words before each method of a part, in order (the first one's unused). → for each

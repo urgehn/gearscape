@@ -237,6 +237,27 @@ describe('resolveRoute', () => {
     expect(stepsOf(tob.ways[0])).toEqual([["minigame:minigame teleport → Shades of Mort'ton", 'item:morytania legs 3']]);
   });
 
+  it('route: a list whose last two methods are joined by "or" is one choice however long its clauses (review finding 6)', () => {
+    // The Catacombs of Kourend: "through [[Xeric's talisman]] with the "Xeric's Heart" function,
+    // which teleports the player outside the statue of [[King Rada I]], the [[Kourend Castle
+    // Teleport]] spell, which requires completion of [[Client of Kourend]], or using a [[Ring of
+    // returning]] …": three ways of one step, though the words after the talisman run long.
+    const catacombs = routeOf('Catacombs of Kourend');
+    expect(catacombs.ways[0].text).toMatch(/^The fastest way to the main entrance is through Xeric's talisman/);
+    expect(stepsOf(catacombs.ways[0])).toEqual([["item:xeric's talisman → Xeric's Heart", 'spell:kourend castle teleport', 'unknown:ring of returning']]);
+    // An account with Client of Kourend and no talisman: the spell opens the way, and it is the suggestion.
+    const view = viewOf(catacombs, account({ quests: { 'Client of Kourend': 'FINISHED' } }), 'catacombs-of-kourend');
+    expect(view.suggested.index).toBe(0);
+    expect(view.suggested.steps[0].methods.map((method) => [method.id, method.status])).toEqual([
+      ["item:xeric's talisman", 'unmet'],
+      ['spell:kourend castle teleport', 'met'],
+      ['unknown:ring of returning', 'notChecked'],
+    ]);
+    // A chaining word, or the end of a sentence, between the clauses still chains.
+    expect(stepsOf(routeOfText('* The [[Games necklace]] to Burthorpe, which puts you by the bank, then the [[Lovakengj Minecart Network]], or a [[Ring of dueling]].').ways[0])[0]).toEqual(['item:games necklace']);
+    expect(stepsOf(routeOfText('* The [[Games necklace]] to Burthorpe. Walk west past the bank, the [[Ring of dueling]], or a [[Barrows teleport (tablet)|tablet]].').ways[0])[0]).toEqual(['item:games necklace']);
+  });
+
   it('route: an alternative that names no row stays in its step, and leaves it not checked', () => {
     // As Taverley Dungeon's "Falador Teleport spell or tablet", with a spell the table has no row of.
     const route = routeOfText('* The [[Senntisten Teleport]] spell or a [[Barrows teleport (tablet)|tablet]].');
