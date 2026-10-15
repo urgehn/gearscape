@@ -473,8 +473,8 @@ const textOf = (way) => (isText(way?.text?.params?.text) ? way.text.params.text 
 //   (d) a suggested way holds a method that is no connector, or a read condition (connectorsOnly);
 //   (e) no locked way is open, and every locked way is unmet (lockedMet, lockedNotUnmet);
 //   (f) every place is a place of the data, a subject whose data has a place shows one, and a run
-//       whose area counts shows that one place outside the fold placesElsewhere (notOfData,
-//       noPlace, konar);
+//       whose area counts shows outside the fold placesElsewhere only the area, one place or the
+//       rows that are it (notOfData, noPlace, konar);
 //   (g) the house portal's id at every place, and every unlock id, is an UNLOCK_ID (badKey);
 //   and a way whose words are not on its page is named (wayNotFound).
 export function travelCheck(view, data) {
@@ -502,8 +502,12 @@ export function travelCheck(view, data) {
   if (dataKeys.size > 0 && places.length === 0) fault('noPlace', `${dataKeys.size} places in the data, none in the view`);
   if (isText(data.area) && assigned === null) fault('konar', `the area "${data.area}" is not said`);
   if (assigned !== null) {
-    const outside = listOf(view?.groups).flatMap((group) => listOf(group?.places)).length + listOf(view?.lockedPlaces).length;
-    if (outside !== 1) fault('konar', `${outside} places outside the fold placesElsewhere`);
+    // Every place outside the fold is the area: a row whose label or page is it (a dungeon and its
+    // upper level, review of 2026-10-15, finding 6), or the area as a place of its own; one at least.
+    const outside = [...listOf(view?.groups).flatMap((group) => listOf(group?.places)), ...listOf(view?.lockedPlaces)];
+    const areaKeyOf = (text) => tidyTaskName(String(text ?? '')).toLowerCase().replace(/^the /, '');
+    const ofArea = (place) => [place.label, place.page].some((name) => isText(name) && areaKeyOf(name) === areaKeyOf(area));
+    if (outside.length === 0 || !outside.every(ofArea)) fault('konar', `${outside.length} places outside the fold placesElsewhere, ${outside.filter((place) => !ofArea(place)).length} of them not the area`);
   }
 
   for (const place of places) {

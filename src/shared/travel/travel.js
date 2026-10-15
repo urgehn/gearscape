@@ -305,6 +305,41 @@ function groupedByMonster(places, monsterPages) {
   return lists;
 }
 
+// A place of a Wilderness task that counts: its label or its page names the Wilderness. Another
+// may lie in it too under a name of its own (the Revenant Caves); the fold says only that it does
+// not name it.
+const WILDERNESS = /(?:^|[^a-z])wilderness(?![a-z])/i;
+const WILDERNESS_MASTER = 'Krystilia';
+const namesWilderness = (place) => WILDERNESS.test(`${place.label ?? ''} ${place.page ?? ''}`);
+
+// The words of a route, lower case: its opening words, its ways and its closing notes.
+const routeWords = (route) => [route?.intro, ...listOf(route?.ways).map((way) => way.text), ...listOf(route?.notes)].filter(isText).join(' ').toLowerCase().replace(/[‘’]/g, "'");
+// A direction or a place word a label's remark opens with: "north of the Graveyard of Shadows".
+const BEARING = /^(?:(?:north|south|east|west)(?:-?(?:east|west))?|near|in|inside|outside|beneath|below|above|by)\s+(?:of\s+)?(?:the\s+)?/;
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// The phrases a place may be named by in words: its label, the label without its remark and the
+// remark (with and without its bearing), and its page; of at least four letters.
+function phrasesOf(place) {
+  const label = String(place.label ?? '').toLowerCase().replace(/[‘’]/g, "'");
+  const remarks = [...label.matchAll(/\(([^()]+)\)/g)].map((match) => match[1]);
+  const all = [label, label.replace(/\([^()]*\)/g, ' '), ...remarks, ...remarks.map((remark) => remark.trim().replace(BEARING, '')), String(place.page ?? '').toLowerCase()];
+  return [...new Set(all.map((phrase) => phrase.replace(/\s+/g, ' ').trim()).filter((phrase) => phrase.length >= 4))];
+}
+// places: the places shown, in the wiki's order. route: a task's own route. → the first place
+// that a phrase of its own, which no other place shares, names in the route's words (Green
+// dragon/Strategies names the Graveyard of Shadows, the second row; review of 2026-10-15,
+// finding 12); null where none does, and the first place takes the route as before (D1).
+function namedPlace(places, route) {
+  if (places.length < 2) return null;
+  const text = routeWords(route);
+  const phrases = places.map(phrasesOf);
+  const owners = new Map();
+  phrases.forEach((list, i) => list.forEach((phrase) => owners.set(phrase, new Set([...(owners.get(phrase) ?? []), i]))));
+  const named = (phrase) => owners.get(phrase).size === 1 && new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(phrase)}(?![a-z0-9])`).test(text);
+  const at = phrases.findIndex((list) => list.some(named));
+  return at < 0 ? null : places[at];
+}
+
 // The places of a picked monster (D16): its own rows of the task; else its own page's LocLines,
 // each matched to the task's rows by place key (the row giving its facts, access and notes);
 // else null.
@@ -345,7 +380,11 @@ function taskView(shared, category, monster, ctx, facts, accountId) {
     if (ofPicked !== null) {
       lists = [{ monster: picked, label: picked, places: ofPicked }];
     } else if (places.length > 0) {
-      notes.push(reason('PLACE_TASK_WIDE', { monster: picked }));
+      // What the monster's own page says is not known while travel-pages has not arrived: the
+      // dataset is named, and nothing is said of the places (review of 2026-10-15, finding 8).
+      // A task without a table has its places from its other monsters' pages, not for the task.
+      if (shared.missing.includes('travel-pages')) missing.add('travel-pages');
+      else notes.push(reason(fromMonsters ? 'PLACE_FROM_OTHER_MONSTERS' : 'PLACE_TASK_WIDE', { monster: picked }));
       lists = [{ monster: null, label: null, places }];
     } else {
       if (knowsNone) notes.push(reason('PLACE_NONE', { subject: picked }));
@@ -354,19 +393,20 @@ function taskView(shared, category, monster, ctx, facts, accountId) {
   }
   // What is shown, in the wiki's order: without a pick every place of the task is in a group.
   const shown = picked === null ? places : [...new Set(lists.flatMap((list) => list.places))];
-  const first = shown.includes(places[0]) ? places[0] : shown[0] ?? null;
+  // The place the task's own section is the route of: the one its words name, else the first.
+  const first = (ownRoute === null ? null : namedPlace(shown, ownRoute.route)) ?? (shown.includes(places[0]) ? places[0] : shown[0] ?? null);
 
-  // Konar's area decides (D17): the place it names alone, the task's other places behind a fold.
+  // Konar's area decides (D17): the places it names (every row of the area: a dungeon and its
+  // upper level, review of 2026-10-15, finding 6), the task's other places behind a fold.
   const area = tidyTaskName(facts?.call?.location ?? facts?.location ?? '');
   if (area !== '') {
     const master = tidyTaskName(facts?.call?.master ?? facts?.master ?? '') || null;
     const candidates = shown.length > 0 ? shown : places;
     const page = shared.listed(area) ? area : null;
-    const assigned = candidates.find((place) => areaKey(place.label) === areaKey(area))
-      ?? candidates.find((place) => isText(place.page) && areaKey(place.page) === areaKey(area))
-      ?? { key: placeKey({ page, label: area }), page, label: area, facts: null, access: null, notes: [] };
-    const others = candidates.filter((place) => place !== assigned);
-    const main = drawn([{ monster: null, label: null, places: [assigned] }], { shared, ctx, first: assigned === first ? first : null, own: ownRoute, missing, order: [assigned] });
+    const inArea = candidates.filter((place) => areaKey(place.label) === areaKey(area) || (isText(place.page) && areaKey(place.page) === areaKey(area)));
+    const assigned = inArea.length > 0 ? inArea : [{ key: placeKey({ page, label: area }), page, label: area, facts: null, access: null, notes: [] }];
+    const others = candidates.filter((place) => !assigned.includes(place));
+    const main = drawn([{ monster: null, label: null, places: assigned }], { shared, ctx, first: assigned.includes(first) ? first : null, own: ownRoute, missing, order: assigned });
     const rest = others.map((place) => placeView(place, shared, ctx, place === first ? ownRoute : null, missing).view);
     return done({
       notes: [reason('PLACE_ASSIGNED', { area, master }), ...notes],
@@ -374,6 +414,21 @@ function taskView(shared, category, monster, ctx, facts, accountId) {
       elsewhere: rest.length > 0 ? { places: rest, reason: reason('PLACE_ELSEWHERE', { n: rest.length, area }) } : null,
       lockedPlaces: main.lockedPlaces,
       lockedReason: main.lockedReason,
+    });
+  }
+
+  // A task from Krystilia counts in the Wilderness alone (review of 2026-10-15, finding 5): the
+  // places that name the Wilderness stay, the others stand behind one fold that says why.
+  if (facts?.wilderness === true && shown.length > 0) {
+    const master = tidyTaskName(facts?.call?.master ?? facts?.master ?? '') || WILDERNESS_MASTER;
+    const kept = lists.map((list) => ({ ...list, places: list.places.filter(namesWilderness) }));
+    const order = shown.filter(namesWilderness);
+    const main = drawn(kept, { shared, ctx, first: order.includes(first) ? first : null, own: ownRoute, missing, order });
+    const rest = shown.filter((place) => !namesWilderness(place)).map((place) => placeView(place, shared, ctx, place === first ? ownRoute : null, missing).view);
+    return done({
+      notes: [reason('WILDERNESS_TASK', { master }), ...notes],
+      ...main,
+      elsewhere: rest.length > 0 ? { places: rest, reason: reason('PLACE_OUTSIDE_WILDERNESS', { n: rest.length }) } : null,
     });
   }
 

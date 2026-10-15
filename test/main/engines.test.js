@@ -3089,10 +3089,11 @@ describe('engines: Getting there', () => {
 
     expect(view.subject).toEqual({ kind: 'task', id: BLUE_DRAGONS, name: 'Blue Dragons', monster: null });
     expect(view.notes).toEqual([reason('PLACE_ASSIGNED', { area: 'Taverley Dungeon', master: KONAR })]);
-    expect(labelsOf(placesOf(view))).toEqual(['Taverley Dungeon']);
-    // The task page has ten rows: the other nine stand behind the fold.
-    expect(view.elsewhere.places).toHaveLength(9);
-    expect(view.elsewhere.reason).toEqual(reason('PLACE_ELSEWHERE', { n: 9, area: 'Taverley Dungeon' }));
+    // Both rows of the area (review of 2026-10-15, finding 6).
+    expect(labelsOf(placesOf(view))).toEqual(['Taverley Dungeon', 'Taverley Dungeon (upper level)']);
+    // The task page has ten rows: the other eight stand behind the fold.
+    expect(view.elsewhere.places).toHaveLength(8);
+    expect(view.elsewhere.reason).toEqual(reason('PLACE_ELSEWHERE', { n: 8, area: 'Taverley Dungeon' }));
 
     // Lizards is no task of the account: every place of its table is in the list, and none is assigned.
     const lizards = await engines.travel(id, { activityId: LIZARDS });

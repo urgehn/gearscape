@@ -123,8 +123,9 @@ describe('dry run: the travel check', () => {
   it('dry run: the travel check finds nothing in sound views', () => {
     expect(routeOf(barrows()).suggested.index).toBe(5);
     expect(routeOf(vardorvis()).suggested.steps[0].methods[0].name).toBe('Ring of shadows to the Stranglewood');
-    expect(placesOf(konar()).map((place) => place.label)).toEqual(['Taverley Dungeon']);
-    expect(konar().elsewhere.places).toHaveLength(9);
+    // Both rows of the area stand outside the fold (review of 2026-10-15, finding 6).
+    expect(placesOf(konar()).map((place) => place.label)).toEqual(['Taverley Dungeon', 'Taverley Dungeon (upper level)']);
+    expect(konar().elsewhere.places).toHaveLength(8);
 
     expect(faultsOf(barrows(), data, { account: SPELLER })).toEqual(none());
     expect(faultsOf(vardorvis(), data, { account: RINGER })).toEqual(none());
@@ -181,8 +182,13 @@ describe('dry run: the travel check', () => {
         route.locked = [...route.locked, way];
       }],
       ['konar', konar, RINGER, (view) => {
-        // A Konar run with two places outside the fold.
+        // A Konar run with a place outside the fold that is not the area.
         view.groups[0].places.push(view.elsewhere.places.shift());
+      }],
+      ['konar', konar, RINGER, (view) => {
+        // A Konar run with no place outside the fold.
+        view.elsewhere.places.unshift(...view.groups[0].places);
+        view.groups = [];
       }],
       ['konar', konar, RINGER, (view) => {
         // A Konar run whose area the view does not say.

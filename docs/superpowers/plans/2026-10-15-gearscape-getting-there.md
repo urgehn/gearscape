@@ -531,6 +531,9 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 // TravelView {
 //   accountId, subject: { kind: 'boss'|'task', id: activityId, name: string, monster: title|null },
 //   notes: [Reason],                 PLACE_ASSIGNED, PLACE_TASK_WIDE, PLACE_NONE, in that order
+//                                    (review of 2026-10-15: WILDERNESS_TASK first on a task from Krystilia;
+//                                    PLACE_FROM_OTHER_MONSTERS in place of PLACE_TASK_WIDE for a task without a
+//                                    table; neither while travel-pages has not arrived)
 //   groups: [{ monster: title|null, label: string|null, places: [PlaceView] }],
 //                                    D16; one group with monster null where nothing is grouped. Inside a group the
 //                                    places stand in bands (Q3): with a suggestion, then the other enterable ones, each
@@ -538,6 +541,11 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //   elsewhere: { places: [PlaceView], reason: Reason } | null,
 //                                    D17: on a Konar task the task's other places, wiki order, drawn under the fold
 //                                    placesElsewhere labelled with PLACE_ELSEWHERE; null otherwise
+//                                    (review of 2026-10-15: every row whose label or page is the area stays
+//                                    outside the fold; on a task from Krystilia the places that do not name the
+//                                    Wilderness, labelled PLACE_OUTSIDE_WILDERNESS; a task's own section is the
+//                                    route of the place its words name by a phrase no other place shares, else
+//                                    of the first)
 //   lockedPlaces: [PlaceView],       access unmet (D15), wiki order; drawn under the fold placesLocked
 //   lockedReason: Reason|null,       PLACE_LOCKED
 //   missing: [datasetName] }         datasets that have not arrived (D26)

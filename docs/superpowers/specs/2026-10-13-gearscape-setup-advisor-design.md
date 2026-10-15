@@ -939,7 +939,7 @@ Where a boss or a Slayer task is and the ways there (plan `docs/superpowers/plan
 | `PLACE_OUTSIDE_WILDERNESS` | n | ACCOUNT | info | 1: "1 more place the wiki lists for this task does not name the Wilderness. Only kills in the Wilderness count for this task." 2 or more: "{n} more places the wiki lists for this task do not name the Wilderness. Only kills in the Wilderness count for this task." The label of the fold `placesElsewhere` on a task from Krystilia (finding 5). |
 | `PLACE_NONE` | subject | WIKI | info | "The wiki pages GearScape reads name no place for {subject}." Only where every dataset the places are read from is at hand. |
 
-Reused as they stand: `REQ_MET`, `REQ_MISSING`, `REQ_NOT_FOUND` and `REQ_UNKNOWN` (through `reqReason`, for what a method, a condition or a place's access misses), `KIT_ITEM` with `found: true` for an item of an open method, and `VARIANT_UNCHARGED` (`version` "uncharged") for an item of which only copies that cannot teleport yet were found.
+Reused as they stand: `REQ_MET`, `REQ_MISSING`, `REQ_NOT_FOUND` and `REQ_UNKNOWN` (through `reqReason`, for what a method, a condition or a place's access misses), `KIT_ITEM` with `found: true` for an item of an open method, `VARIANT_UNCHARGED` (`version` "uncharged") for an item of which only copies that cannot teleport yet were found, and (review of 2026-10-15) `WILDERNESS_TASK` at the head of the card of a task from Krystilia, whose places that do not name the Wilderness stand behind the fold `placesElsewhere` labelled `PLACE_OUTSIDE_WILDERNESS`.
 
 ## 10. Inventory
 

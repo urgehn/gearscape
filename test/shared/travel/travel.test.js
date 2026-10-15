@@ -306,11 +306,14 @@ describe('travel: Slayer tasks', () => {
   it('travel: a Konar task shows its area alone with PLACE_ASSIGNED, and the other places behind PLACE_ELSEWHERE', () => {
     const view = task('Blue Dragons', { task: konar('Taverley Dungeon') });
     expect(view.notes).toEqual([reason('PLACE_ASSIGNED', { area: 'Taverley Dungeon', master: 'Konar quo Maten' })]);
-    expect(labels(placesOf(view))).toEqual(['Taverley Dungeon']);
-    expect(view.elsewhere.places).toHaveLength(9);
+    // Every row of the area stays in the list: the dungeon and its upper level (review of
+    // 2026-10-15, finding 6); kills in either count.
+    expect(labels(placesOf(view))).toEqual(['Taverley Dungeon', 'Taverley Dungeon (upper level)']);
+    expect(view.elsewhere.places).toHaveLength(8);
     expect(view.elsewhere.places[0].label).toBe('Catacombs of Kourend');
-    expect(view.elsewhere.reason).toEqual(reason('PLACE_ELSEWHERE', { n: 9, area: 'Taverley Dungeon' }));
-    expect(sentence(view.elsewhere.reason)).toBe('9 more places the wiki lists for this task. Only kills in Taverley Dungeon count.');
+    expect(view.elsewhere.places.some((place) => place.page === 'Taverley Dungeon')).toBe(false);
+    expect(view.elsewhere.reason).toEqual(reason('PLACE_ELSEWHERE', { n: 8, area: 'Taverley Dungeon' }));
+    expect(sentence(view.elsewhere.reason)).toBe('8 more places the wiki lists for this task. Only kills in Taverley Dungeon count.');
     // The hint names Konar's place when it has a suggestion; without one, none.
     expect(travelHint(view)).toBeNull();
   });
@@ -331,7 +334,7 @@ describe('travel: Slayer tasks', () => {
   it('travel: an area is tidied like a task name', () => {
     const view = task('Blue Dragons', { task: konar('  the   Taverley\tDungeon  ') });
     expect(view.notes[0].params.area).toBe('the Taverley Dungeon');
-    expect(labels(placesOf(view))).toEqual(['Taverley Dungeon']);
+    expect(labels(placesOf(view))).toEqual(['Taverley Dungeon', 'Taverley Dungeon (upper level)']);
     // At most MAX_TASK_NAME (80) characters; markup stays text, which the renderer escapes.
     const long = task('Blue Dragons', { task: konar(`<b>${'x'.repeat(200)}</b>`) });
     expect(long.notes[0].params.area).toBe(`<b>${'x'.repeat(77)}`);
@@ -385,6 +388,63 @@ describe('travel: Slayer tasks', () => {
     const alone = task('Wyrms', {}, shared);
     expect(placesOf(alone).map((place) => [place.label, place.page, place.route.source.page])).toEqual([['Wyrms', null, 'Slayer task/Drakes']]);
     expect(alone.notes).toEqual([]);
+  });
+
+  it("travel: a task's own section goes to the place its words name, not always the first", () => {
+    // Green dragon/Strategies: "… run west to reach the dragons, which are located north of the
+    // Graveyard of Shadows", while the table lists the fortress first (review of 2026-10-15, finding 12).
+    const page = {
+      title: 'Slayer task/Test dragons',
+      revid: 1,
+      timestamp: '2026-10-14T08:00:00Z',
+      content: [
+        '== Location comparison ==',
+        '{| class="wikitable"', '!Location', '!Map', '!Amount', '!Multicombat', '!Cannonable', '!Safespottable', '!Notes',
+        '|-', "|[[Wilderness]] (West of Dark Warriors' Fortress)", '|', '|4', '|', '|', '|', '|',
+        '|-', '|[[Wilderness]] (north of the Graveyard of Shadows)', '|', '|6', '|', '|', '|', '|',
+        '|}',
+        '== Transportation ==',
+        "* Take a [[games necklace]] to the [[Corporeal Beast]]'s lair and run west to the dragons, north of the [[Graveyard of Shadows]].",
+      ].join('\n'),
+    };
+    const entries = { 'test dragons': { category: 'Test dragons', taskPage: page.title, monsterPages: [{ page: 'Testmonster' }], specials: [] } };
+    const shared = buildTravelShared({ ...sharedInput(), gearTables: gearValue({ [page.title]: held(page) }), slayer: { entry: (category) => entries[category.toLowerCase()] ?? null } });
+    const [fortress, graveyard] = placesOf(task('Test dragons', {}, shared));
+    expect(graveyard.label).toBe('Wilderness (north of the Graveyard of Shadows)');
+    expect(graveyard.route.source.page).toBe('Slayer task/Test dragons');
+    expect(fortress.route?.source?.page ?? null).not.toBe('Slayer task/Test dragons');
+    // Words that name no place, or every place alike ("Wilderness"), leave it to the first.
+    const plain = { ...page, content: page.content.replace('north of the [[Graveyard of Shadows]]', 'into the [[Wilderness]]') };
+    const sharedPlain = buildTravelShared({ ...sharedInput(), gearTables: gearValue({ [page.title]: held(plain) }), slayer: { entry: (category) => entries[category.toLowerCase()] ?? null } });
+    expect(placesOf(task('Test dragons', {}, sharedPlain)).find((place) => place.route?.source?.page === page.title)?.label).toBe("Wilderness (West of Dark Warriors' Fortress)");
+  });
+
+  it("travel: a task from Krystilia shows its places in the Wilderness, and the others behind a fold that says why", () => {
+    // Hellhounds: three rows of the Wilderness, eight elsewhere (review of 2026-10-15, finding 5).
+    const krystilia = { wilderness: true, call: { name: 'Hellhounds', tier: 'T1', master: 'Krystilia', location: null, unknownName: null } };
+    const view = task('Hellhounds', { task: krystilia });
+    expect(view.notes).toEqual([reason('WILDERNESS_TASK', { master: 'Krystilia' })]);
+    const shown = placesOf(view);
+    expect(shown).toHaveLength(3);
+    expect(shown.every((place) => /wilderness/i.test(place.label))).toBe(true);
+    expect(view.elsewhere.places).toHaveLength(8);
+    expect(view.elsewhere.places.some((place) => /wilderness/i.test(`${place.label} ${place.page}`))).toBe(false);
+    expect(view.elsewhere.reason).toEqual(reason('PLACE_OUTSIDE_WILDERNESS', { n: 8 }));
+    // Another master's task shows every place, as before.
+    expect(placesOf(task('Hellhounds')).length + task('Hellhounds').lockedPlaces.length).toBe(11);
+    expect(task('Hellhounds').elsewhere).toBeNull();
+  });
+
+  it('travel: a picked monster of a task without a table and without places of its own says the places are its fellows\'', () => {
+    const entries = { 'testmonster lords': { category: 'Testmonster lords', taskPage: null, monsterPages: [{ page: 'Testmonster' }, { page: 'Testmonster lord' }], specials: [] } };
+    const shared = buildTravelShared({ ...sharedInput(), slayer: { entry: (category) => entries[category.toLowerCase()] ?? null } });
+    const view = task('Testmonster lords', { monster: 'Testmonster lord' }, shared);
+    expect(view.notes).toEqual([reason('PLACE_FROM_OTHER_MONSTERS', { monster: 'Testmonster lord' })]);
+    expect(labels(placesOf(view))).toEqual(expect.arrayContaining(['Test Dungeon']));
+    // While travel-pages has not arrived, nothing is said of the monster's own page: the dataset is named.
+    const waiting = task('Basilisks', { monster: 'Monstrous basilisk', account: account({ quests: { 'The Fremennik Exiles': 'FINISHED' } }) }, sharedWith({ travelPages: null }));
+    expect(waiting.notes).toEqual([]);
+    expect(waiting.missing).toContain('travel-pages');
   });
 
   it('travel: a task with neither rows nor monster places says PLACE_NONE', () => {
