@@ -4,6 +4,7 @@
 // the settings held in memory and would otherwise replace the stored file with
 // the defaults plus the patch.
 
+import { KEPT_SETTINGS, LIMIT_SETTINGS, RISK_DEFAULTS } from '../shared/setup/risk.js';
 import { readJson, writeJsonAtomic } from './jsonFile.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -19,6 +20,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // (sync/index.js). With each, the name it was last known by, so Settings can list it.
   hiddenAccountIds: Object.freeze([]),
   hiddenAccountNames: Object.freeze({}), // id -> name
+  // The Wilderness rule (the Wilderness plan's D5): the items the game keeps on a death (ruling 5),
+  // the most an item may cost to lose when it is not kept (ruling 1), and the activities whose
+  // switch "Wilderness risk mode" (ruling 4) is off. Only those that are off are stored, so a new
+  // activity starts on.
+  wildernessKept: RISK_DEFAULTS.kept,
+  wildernessLimit: RISK_DEFAULTS.limit,
+  wildernessRiskOff: Object.freeze([]), // activity ids
 });
 
 const KEYS = Object.keys(DEFAULT_SETTINGS);
@@ -29,6 +37,13 @@ const BOSS_SORTS = ['name', 'tier', 'state'];
 const MAX_HIDDEN = 500;
 const MAX_ACCOUNT_ID = 200;
 const MAX_NAME = 64;
+// What the list of switches that are off may hold: more Wilderness activities than the game has
+// (eleven bosses and some forty Slayer categories of Krystilia's, with the special monsters among
+// them), each the id of an activity of the engines, which is far shorter than this.
+const MAX_RISK_OFF = 300;
+const MAX_ACTIVITY_ID = 120;
+const ACTIVITY_PREFIXES = ['boss:', 'slayer:', 'monster:'];
+const CONTROL = /\p{Cc}/u;
 
 const isStringOrNull = (value) => value === null || typeof value === 'string';
 const isBoolean = (value) => typeof value === 'boolean';
@@ -40,12 +55,19 @@ const isNameMap = (value) =>
   !Array.isArray(value) &&
   Object.keys(value).length <= MAX_HIDDEN &&
   Object.entries(value).every(([id, name]) => isText(id, MAX_ACCOUNT_ID) && isText(name, MAX_NAME));
+// The id of an activity as the engines write it ("boss:vetion", "slayer:greater demons",
+// "monster:basilisk-knight"): one of the three prefixes and something after it, no control
+// character, at most 120 characters in all.
+const isActivityId = (value) =>
+  isText(value, MAX_ACTIVITY_ID) && ACTIVITY_PREFIXES.some((prefix) => value.startsWith(prefix) && value.length > prefix.length) && !CONTROL.test(value);
+const isActivityList = (value) => Array.isArray(value) && value.length <= MAX_RISK_OFF && value.every(isActivityId);
 
 // A list or a map is kept as a frozen copy of its own: neither the caller that passed it in nor one
 // that get() handed it to can change the settings through it. The rest is kept as it is.
 const KEEP = {
   hiddenAccountIds: (ids) => Object.freeze([...new Set(ids)]),
   hiddenAccountNames: (names) => Object.freeze({ ...names }),
+  wildernessRiskOff: (ids) => Object.freeze([...new Set(ids)]),
 };
 const keep = (key, value) => (Object.hasOwn(KEEP, key) ? KEEP[key](value) : value);
 // A list or a map counts as unchanged when it holds the same, in the same order.
@@ -88,6 +110,8 @@ function validEntries(input, validators) {
  * setting stays what it was. For runeliteDir, valid is null or isLocalAbsolutePath(); for
  * hiddenAccountIds a list of at most 500 account ids, for hiddenAccountNames a map of at most
  * 500 of them to a name, and one entry that is not valid makes the whole list or map not valid.
+ * wildernessKept is one of KEPT_SETTINGS and wildernessLimit one of LIMIT_SETTINGS (risk.js), each
+ * a number; wildernessRiskOff a list of at most 300 activity ids, kept without repeats.
  * Every call returns a fresh object, so callers can never change the store by accident.
  * `platform` is for tests; it decides what counts as a local path.
  */
@@ -103,6 +127,9 @@ export function createSettings(file, { platform = process.platform } = {}) {
     bossSort: (value) => BOSS_SORTS.includes(value),
     hiddenAccountIds: isIdList,
     hiddenAccountNames: isNameMap,
+    wildernessKept: (value) => KEPT_SETTINGS.includes(value),
+    wildernessLimit: (value) => LIMIT_SETTINGS.includes(value),
+    wildernessRiskOff: isActivityList,
   };
   let current = { ...DEFAULT_SETTINGS };
 

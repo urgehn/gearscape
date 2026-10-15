@@ -20,6 +20,9 @@ const DEFAULTS = {
   bossSort: 'name',
   hiddenAccountIds: [],
   hiddenAccountNames: {},
+  wildernessKept: 3,
+  wildernessLimit: 25000,
+  wildernessRiskOff: [],
 };
 
 let dir;
@@ -588,5 +591,96 @@ describe('the hidden accounts', () => {
 
     expect({}.polluted).toBeUndefined();
     expect(Object.getPrototypeOf(settings.get().hiddenAccountNames)).toBe(Object.prototype);
+  });
+});
+
+// The Wilderness rule (the Wilderness plan's D5 and 5.8): the items the game keeps on a death (ruling
+// 5), the most an item may cost to lose when it is not kept (ruling 1), and the activities whose
+// switch "Wilderness risk mode" is off (ruling 4). They come from the page and from a file anyone
+// can edit.
+describe('the Wilderness settings', () => {
+  it('settings: the defaults are 3, 25,000 and none off', async () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ wildernessKept: 3, wildernessLimit: 25000, wildernessRiskOff: [] });
+    expect(Object.isFrozen(DEFAULT_SETTINGS.wildernessRiskOff)).toBe(true);
+    // A settings file written before them gives the defaults.
+    await fs.writeFile(file, JSON.stringify({ runeliteDir: null, setupMode: 'recommended', hiddenAccountIds: [] }));
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, setupMode: 'recommended' });
+  });
+
+  it('settings: accepts kept 0, 1, 3 and 4 and refuses 2 and 5; accepts the limits 10,000, 25,000, 50,000 and 100,000 and refuses 0, null, 30,000, −1 and 1.5', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+
+    for (const kept of [0, 1, 4, 3]) {
+      expect((await settings.set({ wildernessKept: kept })).wildernessKept).toBe(kept);
+      expect((await readFromDisk()).wildernessKept).toBe(kept);
+    }
+    for (const limit of [10000, 50000, 100000, 25000]) {
+      expect((await settings.set({ wildernessLimit: limit })).wildernessLimit).toBe(limit);
+      expect((await readFromDisk()).wildernessLimit).toBe(limit);
+    }
+
+    await settings.set({ wildernessKept: 4, wildernessLimit: 50000 });
+    // The string a select hands over is no option: the view turns it into the number first.
+    for (const kept of [2, 5, -1, 3.5, '3', null, undefined, true, [3]]) {
+      expect((await settings.set({ wildernessKept: kept, assumePotions: false })).wildernessKept).toBe(4);
+    }
+    for (const limit of [0, null, 30000, -1, 1.5, '25000', 1e9, Infinity, undefined, [25000]]) {
+      expect((await settings.set({ wildernessLimit: limit, assumePotions: false })).wildernessLimit).toBe(50000);
+    }
+    expect(settings.get()).toEqual({ ...DEFAULTS, wildernessKept: 4, wildernessLimit: 50000, assumePotions: false });
+    // Read again by the next start; a stored value the rulings do not offer is dropped.
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, wildernessKept: 4, wildernessLimit: 50000, assumePotions: false });
+    await fs.writeFile(file, JSON.stringify({ wildernessKept: 2, wildernessLimit: 0, assumePotions: false }));
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, assumePotions: false });
+  });
+
+  it('settings: wildernessRiskOff keeps ids of the three forms without repeats, and refuses a 301st id and an id of another form', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    const ids = ['boss:vetion', 'slayer:greater demons', 'monster:basilisk-knight', 'boss:vetion'];
+
+    const answer = await settings.set({ wildernessRiskOff: ids });
+
+    expect(answer.wildernessRiskOff).toEqual(['boss:vetion', 'slayer:greater demons', 'monster:basilisk-knight']);
+    expect(await readFromDisk()).toEqual({ ...DEFAULTS, wildernessRiskOff: ['boss:vetion', 'slayer:greater demons', 'monster:basilisk-knight'] });
+    await expect(createSettings(file).load()).resolves.toMatchObject({ wildernessRiskOff: ['boss:vetion', 'slayer:greater demons', 'monster:basilisk-knight'] });
+    // Neither the list passed in nor the one handed out changes the settings.
+    ids.push('boss:callisto');
+    expect(() => answer.wildernessRiskOff.push('boss:callisto')).toThrow(TypeError);
+    expect(() => settings.get().wildernessRiskOff.push('boss:callisto')).toThrow(TypeError);
+    expect(settings.get().wildernessRiskOff).toHaveLength(3);
+
+    // 300 ids are kept; a list of 301 is refused as a whole, as is a list with one id of another form.
+    const many = Array.from({ length: 300 }, (_, i) => `boss:boss-${i}`);
+    expect((await settings.set({ wildernessRiskOff: many })).wildernessRiskOff).toEqual(many);
+    for (const refused of [
+      [...many, 'boss:one-more'],
+      ['boss:vetion', 'vetion'],
+      ['zone:vetion'],
+      ['Boss:vetion'],
+      ['boss:'],
+      [`boss:${'x'.repeat(116)}`],
+      ['boss:vet\nion'],
+      ['slayer:greater\u0000demons'],
+      ['boss:vetion', 7],
+      [null],
+      'boss:vetion',
+      null,
+      { 0: 'boss:vetion' },
+    ]) {
+      expect((await settings.set({ wildernessRiskOff: refused, assumePotions: false })).wildernessRiskOff, JSON.stringify(refused)).toEqual(many);
+    }
+    // 120 characters in all is the longest id kept.
+    const longest = `boss:${'x'.repeat(115)}`;
+    expect((await settings.set({ wildernessRiskOff: [longest] })).wildernessRiskOff).toEqual([longest]);
+    // And back to none.
+    expect((await settings.set({ wildernessRiskOff: [] })).wildernessRiskOff).toEqual([]);
+  });
+
+  it('settings: a stored list of switches that is not valid is dropped, and the rest of the file kept', async () => {
+    await fs.writeFile(file, JSON.stringify({ wildernessRiskOff: ['boss:vetion', 'elsewhere'], wildernessKept: 1, assumePotions: false }));
+
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, wildernessKept: 1, assumePotions: false });
   });
 });

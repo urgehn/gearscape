@@ -41,6 +41,9 @@ const SETTINGS = {
   bossSort: 'name',
   hiddenAccountIds: [],
   hiddenAccountNames: {},
+  wildernessKept: 3,
+  wildernessLimit: 25000,
+  wildernessRiskOff: [],
 };
 
 // Registers the handlers against fakes of everything they reach. `call` invokes
@@ -1025,6 +1028,18 @@ describe('settings', () => {
     // Nor does the order the boss list is shown in.
     expect(await call(CHANNELS.settingsSet, { bossSort: 'state' })).toMatchObject({ bossSort: 'state' });
 
+    expect(sync.refresh).not.toHaveBeenCalled();
+  });
+
+  // The settings of the Wilderness rule (the Wilderness plan's 5.8): the channel is unchanged and
+  // hands them to the store, which keeps the valid ones. Nothing RuneLite is read from changes.
+  it('ipc: settings.set passes the Wilderness settings to the store', async () => {
+    const { call, settings, sync } = setup();
+    const patch = { wildernessKept: 0, wildernessLimit: 50000, wildernessRiskOff: ['boss:vetion', 'slayer:greater demons'] };
+
+    expect(await call(CHANNELS.settingsSet, patch)).toEqual({ ...SETTINGS, ...patch });
+
+    expect(settings.set.mock.calls).toEqual([[patch]]);
     expect(sync.refresh).not.toHaveBeenCalled();
   });
 

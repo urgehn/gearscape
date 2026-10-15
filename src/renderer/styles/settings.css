@@ -159,3 +159,11 @@
 /* The bullet hangs in the margin, so a line that wraps stays aligned with its text. */
 .status-list li { position: relative; padding-left: 14px; }
 .status-list li::before { content: '\2022'; position: absolute; left: 0; }
+
+/* The Wilderness card: each setting of the rule is its label and its select on one line, which
+   wraps in a narrow window, with its help lines below it as reason lines of the catalogue. */
+.settings-select { flex-wrap: wrap; row-gap: 6px; }
+.settings-select-label { color: var(--text-primary); }
+.settings-select > .input-inline { flex: 0 1 300px; }
+.settings-help { margin-bottom: 12px; }
+.settings-help:last-child { margin-bottom: 0; }

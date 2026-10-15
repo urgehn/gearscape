@@ -795,6 +795,23 @@ keptOf(entries, kept)
 //   so each handler turns the string into the option number it names (KEPT_SETTINGS.find((n) => String(n) ===
 //   value)); a string that names no option saves nothing. A number saves { wildernessKept } or { wildernessLimit }
 //   through saveSettings, as the Slayer option does, and the view is shown again in either case.
+//
+// As built (task 7):
+// - wildernessRiskOff: an id must hold something after its prefix ('boss:' alone is refused), and "control
+//   character" is \p{Cc} (C0, DEL and C1). A stored list that is not valid is dropped as a whole, as the hidden ids are.
+// - engines: setupsOf(built, prices) is the one map of the setups of a price fetch; withProfile(stage, ctx, kept,
+//   settings) of engines.js makes { call, summaries, profile } for setup() and selfCheck() alike, so both read the
+//   same summaries object of a fetch. With the switch off the call carries the profile (on false) and the stage's
+//   summaries; the extras are built from the call with the profile (their inventories get risk only with the switch
+//   on, 5.7). settings.get() is read once per setup() and once per selfCheck().
+// - Consequence of D17, pinned by the engines test "the row of a boss and its setup are built from one call when the
+//   boss is a choice of Krystilia's task" (renamed from "… agree when …"): at an activity with a profile the list's
+//   gear line and the setup's default may name two tables. At K'ril Tsutsaroth on a Krystilia Greater Demons task
+//   with the mid bank the list judges "#g3" and the setup opens on "#g1", the table that fits the bank best under the
+//   rule. The weapon, the blockers and MISSING_REQUIRED agree with the summary each one reads.
+// - The Settings card: each setting is <div class="option-row settings-select"> with <label
+//   class="settings-select-label" for="…"> and the select, then <div class="settings-help"> with reasonList() of its
+//   help lines. A setting the settings cannot hold, or none, is shown as the default (as riskProfile() reads it).
 ```
 
 ### 5.9 Renderer (task 8)

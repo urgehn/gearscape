@@ -2,8 +2,10 @@ import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
 import { BOSS_ICON_LICENSE } from '../../../src/renderer/components/bossIcon.js';
+import { reasonLine } from '../../../src/renderer/components/reasonLine.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import settingsView from '../../../src/renderer/views/settings.js';
+import { reason } from '../../../src/shared/setup/reasons.js';
 import {
   FRESH_INSTALL,
   HOSTILE,
@@ -45,7 +47,7 @@ describe('settings view', () => {
       'account-shown',
       'accounts-hide-others',
     ]);
-    expect(Object.keys(settingsView.inputs)).toEqual(['runelite-dir', 'slayer-auto-open']);
+    expect(Object.keys(settingsView.inputs)).toEqual(['runelite-dir', 'slayer-auto-open', 'wilderness-kept', 'wilderness-limit']);
   });
 
   it('is rendered again when sync or the datasets report something new', () => {
@@ -67,7 +69,7 @@ describe('settings view', () => {
     const markup = render(settingsData({ accounts: [summary()] }));
     const titles = [...markup.matchAll(/<div class="card-title">([^<]*)<\/div>/g)].map((match) => match[1]);
 
-    expect(titles).toEqual(['RuneLite', 'Accounts', 'Slayer', 'Wiki data', 'About']);
+    expect(titles).toEqual(['RuneLite', 'Accounts', 'Slayer', 'Wilderness', 'Wiki data', 'About']);
     expect(markup).not.toMatch(/Setups|setup-mode|account-choice|data-input="rsn"|Default account/);
     // Without an account it knows there is nothing to manage.
     expect(render(settingsData())).not.toContain('Accounts');
@@ -122,6 +124,118 @@ describe('settings view', () => {
       const failing = fakeContext(vi, { api: { settings: { set: vi.fn(async () => { throw new Error('disk full'); }) } }, data: settingsData() });
       await expect(settingsView.inputs['slayer-auto-open'](failing, false)).rejects.toThrow('disk full');
       expect(failing.reload).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // The two settings of the Wilderness rule (the Wilderness spec's 6.7, the Wilderness plan's 5.8):
+  // the items the game keeps on a death and the most an item may cost to lose when it is not kept.
+  // Their help texts are sentences of the reason catalogue; labels and options are UI text.
+  describe('the Wilderness section', () => {
+    const KEPT = /<select class="input-full input-inline" id="settings-wilderness-kept" data-input="wilderness-kept">(.*?)<\/select>/;
+    const LIMIT = /<select class="input-full input-inline" id="settings-wilderness-limit" data-input="wilderness-limit">(.*?)<\/select>/;
+    const optionsOf = (markup, select) => [...markup.match(select)[1].matchAll(/<option value="([^"]*)"( selected)?>([^<]*)<\/option>/g)]
+      .map(([, value, selected, label]) => ({ value, selected: selected !== undefined, label }));
+    const line = (code, params) => toString(reasonLine(reason(code, params), NOW));
+
+    it('settings view: the section Wilderness draws both selects with the settings chosen and their help lines as reason lines', () => {
+      const section = card(render(settingsData()), 'Wilderness');
+
+      expect(section).toContain('<label class="settings-select-label" for="settings-wilderness-kept">Items you keep when you die in the Wilderness</label>');
+      expect(section).toContain('<label class="settings-select-label" for="settings-wilderness-limit">Most an item may cost to lose when it is not kept</label>');
+      expect(optionsOf(section, KEPT)).toEqual([
+        { value: '3', selected: true, label: '3 — not skulled' },
+        { value: '4', selected: false, label: '4 — not skulled, Protect Item active' },
+        { value: '1', selected: false, label: '1 — skulled, Protect Item active' },
+        { value: '0', selected: false, label: '0 — skulled' },
+      ]);
+      expect(optionsOf(section, LIMIT)).toEqual([
+        { value: '10000', selected: false, label: '10,000 gp' },
+        { value: '25000', selected: true, label: '25,000 gp' },
+        { value: '50000', selected: false, label: '50,000 gp' },
+        { value: '100000', selected: false, label: '100,000 gp' },
+      ]);
+      // Under the first its help text and the wiki's rule for the chosen setting, under the second
+      // its own help text: reason lines of the catalogue, each with its provenance.
+      const help = [line('RISK_SETTING_HELP', { setting: 'kept' }), line('RISK_KEPT_RULE', { setting: 3 }), line('RISK_SETTING_HELP', { setting: 'limit' })];
+      for (const each of help) expect(each).toMatch(/^<div class="reason reason-info">/);
+      const at = (part) => section.indexOf(part);
+      expect(at(help[0])).toBeGreaterThan(at('id="settings-wilderness-kept"'));
+      expect(at(help[1])).toBeGreaterThan(at(help[0]));
+      expect(at('id="settings-wilderness-limit"')).toBeGreaterThan(at(help[1]));
+      expect(at(help[2])).toBeGreaterThan(at('id="settings-wilderness-limit"'));
+      // No sentence of its own: every text of the section is a label, an option or a reason line.
+      expect(section.replace(/<span class="reason-text">[^<]*<\/span>/g, '')).not.toMatch(/GearScape|wiki says/i);
+
+      // Between the Slayer card and the wiki data.
+      const markup = render(settingsData());
+      const title = (name) => markup.indexOf(`<div class="card-title">${name}</div>`);
+      expect(title('Slayer')).toBeLessThan(title('Wilderness'));
+      expect(title('Wilderness')).toBeLessThan(title('Wiki data'));
+    });
+
+    it('settings view: the selects show the settings chosen, and the wiki rule of the chosen kept setting', () => {
+      const section = card(render(settingsData({ settings: appSettings({ wildernessKept: 0, wildernessLimit: 100000 }) })), 'Wilderness');
+
+      expect(optionsOf(section, KEPT).filter((option) => option.selected).map((option) => option.value)).toEqual(['0']);
+      expect(optionsOf(section, LIMIT).filter((option) => option.selected).map((option) => option.value)).toEqual(['100000']);
+      expect(section).toContain(line('RISK_KEPT_RULE', { setting: 0 }));
+      expect(section).not.toContain(line('RISK_KEPT_RULE', { setting: 3 }));
+      // A value the settings cannot hold, or none (an answer of an older main process), reads as
+      // the default, as the main process reads it.
+      for (const settings of [appSettings({ wildernessKept: 2, wildernessLimit: HOSTILE }), FRESH_INSTALL().settings.settings, { ...appSettings(), wildernessKept: undefined, wildernessLimit: undefined }]) {
+        const shown = card(render(settingsData({ settings })), 'Wilderness');
+        expect(optionsOf(shown, KEPT).filter((option) => option.selected).map((option) => option.value)).toEqual(['3']);
+        expect(optionsOf(shown, LIMIT).filter((option) => option.selected).map((option) => option.value)).toEqual(['25000']);
+        expect(shown).toContain(line('RISK_KEPT_RULE', { setting: 3 }));
+        expect(shown).not.toContain(HOSTILE_ESCAPED);
+      }
+    });
+
+    it('settings view: choosing a limit saves it', async () => {
+      const api = { settings: { set: vi.fn(async (patch) => appSettings(patch)) } };
+      const ctx = fakeContext(vi, { api, data: settingsData() });
+
+      // The string the delegated listener hands over, as the select's value.
+      await settingsView.inputs['wilderness-limit'](ctx, '50000');
+
+      expect(api.settings.set.mock.calls).toEqual([[{ wildernessLimit: 50000 }]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      for (const [value, limit] of [['10000', 10000], ['100000', 100000], ['25000', 25000]]) {
+        await settingsView.inputs['wilderness-limit'](ctx, value);
+        expect(api.settings.set).toHaveBeenLastCalledWith({ wildernessLimit: limit });
+      }
+      expect(ctx.reload).toHaveBeenCalledTimes(4);
+    });
+
+    it('settings view: choosing a kept setting saves it', async () => {
+      const api = { settings: { set: vi.fn(async (patch) => appSettings(patch)) } };
+      const ctx = fakeContext(vi, { api, data: settingsData() });
+
+      await settingsView.inputs['wilderness-kept'](ctx, '0');
+
+      expect(api.settings.set.mock.calls).toEqual([[{ wildernessKept: 0 }]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      for (const [value, kept] of [['4', 4], ['1', 1], ['3', 3]]) {
+        await settingsView.inputs['wilderness-kept'](ctx, value);
+        expect(api.settings.set).toHaveBeenLastCalledWith({ wildernessKept: kept });
+      }
+
+      // The view is shown again when saving failed, and the error is passed on.
+      const failing = fakeContext(vi, { api: { settings: { set: vi.fn(async () => { throw new Error('disk full'); }) } }, data: settingsData() });
+      await expect(settingsView.inputs['wilderness-kept'](failing, '4')).rejects.toThrow('disk full');
+      expect(failing.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('settings view: a string that names no option saves nothing', async () => {
+      const api = { settings: { set: vi.fn(async (patch) => appSettings(patch)) } };
+      const ctx = fakeContext(vi, { api, data: settingsData() });
+
+      for (const value of ['30000', '', '25,000', ' 25000', '25000.0', '0', 'NaN', HOSTILE, null, 25000]) await settingsView.inputs['wilderness-limit'](ctx, value);
+      for (const value of ['2', '', '3 ', '03', '-0', 'three', HOSTILE, null, 3]) await settingsView.inputs['wilderness-kept'](ctx, value);
+
+      expect(api.settings.set).not.toHaveBeenCalled();
+      // The view is shown again all the same, with the setting as it was.
+      expect(ctx.reload).toHaveBeenCalledTimes(19);
     });
   });
 

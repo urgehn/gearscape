@@ -1,17 +1,20 @@
 // Settings view: the options of the app. Where RuneLite is (one line while everything is found),
 // which accounts GearScape shows (the hidden ones to be shown again, and a box for every account
-// behind "Choose accounts"), whether a new Slayer task brings its view up, how fresh the wiki data
-// is (one line, with its table behind "Details"), and what the app is. Which account is shown is
-// chosen in the account menu (components/accountMenu.js), which leads to the accounts here, and
-// how a setup is shown on the setup itself. Every change goes to the main process, which stores
-// it; the view then shows what the main process answers.
+// behind "Choose accounts"), whether a new Slayer task brings its view up, what a Wilderness setup
+// may risk, how fresh the wiki data is (one line, with its table behind "Details"), and what the
+// app is. Which account is shown is chosen in the account menu (components/accountMenu.js), which
+// leads to the accounts here, and how a setup is shown on the setup itself. Every change goes to
+// the main process, which stores it; the view then shows what the main process answers.
 import '../styles/blocks.css';
 import '../styles/settings.css';
 import pkg from '../../../package.json';
-import { formatAge } from '../../shared/format.js';
+import { formatAge, formatNumber } from '../../shared/format.js';
+import { reason } from '../../shared/setup/reasons.js';
+import { KEPT_SETTINGS, LIMIT_SETTINGS, RISK_DEFAULTS } from '../../shared/setup/risk.js';
 import { idPart } from '../components/accountMenu.js';
 import { BOSS_ICON_LICENSE } from '../components/bossIcon.js';
 import { fold, foldOpen } from '../components/fold.js';
+import { reasonList } from '../components/reasonLine.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
 
@@ -119,6 +122,64 @@ function slayerSection({ settings }) {
     <div class="setting-line text-muted">${SLAYER_AUTO_OPEN_TEXT}</div>
   </section>`;
 }
+
+// The labels of the two settings of the Wilderness rule and of their options (the Wilderness spec's
+// 6.7): UI text. Their help texts are sentences of the reason catalogue (RISK_SETTING_HELP, and the
+// wiki's rule RISK_KEPT_RULE under the items kept).
+const KEPT_LABEL = 'Items you keep when you die in the Wilderness';
+const LIMIT_LABEL = 'Most an item may cost to lose when it is not kept';
+const KEPT_OPTION_LABELS = {
+  3: '3 — not skulled',
+  4: '4 — not skulled, Protect Item active',
+  1: '1 — skulled, Protect Item active',
+  0: '0 — skulled',
+};
+const limitLabel = (limit) => `${formatNumber(limit)} gp`;
+
+// A setting of the rule as the main process reads it (riskProfile of risk.js): a value that is
+// none of the options, or none at all, is the default.
+const keptOf = (settings) => (KEPT_SETTINGS.includes(settings?.wildernessKept) ? settings.wildernessKept : RISK_DEFAULTS.kept);
+const limitOf = (settings) => (LIMIT_SETTINGS.includes(settings?.wildernessLimit) ? settings.wildernessLimit : RISK_DEFAULTS.limit);
+
+// One setting of the rule: its label, its select with the chosen option, and its help lines.
+function riskSelect({ id, input, label, options, chosen, help }, now) {
+  return html`<div class="option-row settings-select"><label class="settings-select-label" for="${id}">${label}</label><select class="input-full input-inline" id="${id}" data-input="${input}">${options.map(
+    ([value, text]) => html`<option value="${String(value)}"${value === chosen ? html` selected` : ''}>${text}</option>`,
+  )}</select></div>
+    <div class="settings-help">${reasonList(help, now)}</div>`;
+}
+
+// What a Wilderness setup may risk (the Wilderness plan's 5.8): the items the game keeps on a death,
+// with the wiki's rule for the setting chosen, and the most an item may cost to lose when it is not
+// kept. Each select keeps the keyboard focus by its id when the view is shown again.
+function wildernessSection({ settings }, state) {
+  const kept = keptOf(settings);
+  const limit = limitOf(settings);
+  return html`<section class="card" id="settings-wilderness">
+    <div class="card-header"><div class="card-title">Wilderness</div></div>
+    ${riskSelect({
+      id: 'settings-wilderness-kept',
+      input: 'wilderness-kept',
+      label: KEPT_LABEL,
+      options: KEPT_SETTINGS.map((option) => [option, KEPT_OPTION_LABELS[option]]),
+      chosen: kept,
+      help: [reason('RISK_SETTING_HELP', { setting: 'kept' }), reason('RISK_KEPT_RULE', { setting: kept })],
+    }, state.now)}
+    ${riskSelect({
+      id: 'settings-wilderness-limit',
+      input: 'wilderness-limit',
+      label: LIMIT_LABEL,
+      options: LIMIT_SETTINGS.map((option) => [option, limitLabel(option)]),
+      chosen: limit,
+      help: [reason('RISK_SETTING_HELP', { setting: 'limit' })],
+    }, state.now)}
+  </section>`;
+}
+
+// The option a select of the rule names: the delegated listener hands its value over as a string
+// (renderer/index.js), and the main process keeps only the number. undefined for a string that
+// names none of them.
+const optionNamed = (options, value) => options.find((option) => String(option) === value);
 
 // The accounts GearScape knows, sorted by name: those it shows (accounts.list) and those hidden
 // from it (settings), each { id, name, hidden }. A hidden account is named by the name kept with
@@ -294,6 +355,7 @@ export default {
       ${runeliteSection(data, state)}
       ${accountsSection(data, state)}
       ${slayerSection(data)}
+      ${wildernessSection(data, state)}
       <section class="card" id="settings-data">${dataSection(data.datasets, state)}</section>
       ${aboutSection(state)}
     </div>`;
@@ -383,6 +445,18 @@ export default {
     // The check box of the Slayer card. Only a box that is checked turns the setting on.
     'slayer-auto-open'(ctx, value) {
       return saveSettings(ctx, { slayerAutoOpen: value === true });
+    },
+
+    // The selects of the Wilderness card. A value that names no option saves nothing; the view is
+    // shown again either way, with the setting as the main process holds it.
+    'wilderness-kept'(ctx, value) {
+      const kept = optionNamed(KEPT_SETTINGS, value);
+      return kept === undefined ? ctx.reload() : saveSettings(ctx, { wildernessKept: kept });
+    },
+
+    'wilderness-limit'(ctx, value) {
+      const limit = optionNamed(LIMIT_SETTINGS, value);
+      return limit === undefined ? ctx.reload() : saveSettings(ctx, { wildernessLimit: limit });
     },
   },
 };

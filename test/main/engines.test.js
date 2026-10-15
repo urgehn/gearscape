@@ -743,11 +743,30 @@ function resynced(account, names, later = 20_000) {
   return { ...account, sections, revision: account.revision + 1, updatedAt: account.updatedAt + later };
 }
 
+// The same with the six gear pages of the Wilderness fixtures among the gear tables, so that the
+// bosses fought in the Wilderness and the King Black Dragon have setups.
+let wildernessFixtureValues = null;
+function wildernessValues() {
+  if (wildernessFixtureValues === null) {
+    const values = datasetValues();
+    const gear = values['gear-tables'];
+    wildernessFixtureValues = {
+      ...values,
+      'gear-tables': {
+        pages: { ...gear.pages, ...Object.fromEntries(fx.WILDERNESS_GOLDEN.map((title) => [title, fx.wildernessPageEntry(title)])) },
+        order: [...gear.order, ...fx.WILDERNESS_GOLDEN],
+      },
+    };
+  }
+  return wildernessFixtureValues;
+}
+
 // Engines over the fixture datasets, for one account in a store. `without`: datasets that have
-// no copy. `store`: another store than the stand-in, already holding the account.
+// no copy. `store`: another store than the stand-in, already holding the account. The settings
+// are the defaults with the mode of `settings.mode` and whatever `settings.more` holds.
 function world({ account = holding('mid'), without = [], mode = 'bank', tables = fx.tables(), store = fakeStore(account), values = datasetValues(), loads = {} } = {}) {
   const { datasets, renew } = registry(without, values, loads);
-  const settings = { mode, get: () => ({ ...DEFAULT_SETTINGS, setupMode: settings.mode }) };
+  const settings = { mode, more: {}, get: () => ({ ...DEFAULT_SETTINGS, setupMode: settings.mode, ...settings.more }) };
   const yieldImpl = vi.fn(() => Promise.resolve());
   const engines = createEngines({ datasets, store, settings, tables, yieldImpl });
   return { engines, datasets, renew, store, settings, yieldImpl, id: account.id };
@@ -2788,7 +2807,7 @@ describe('engines: the Slayer task', () => {
     for (const row of unsynced.rows) expect(Object.keys(row).at(-1), row.key).toBe('onTask');
   });
 
-  it("engines: the row of a boss and its setup agree when the boss is a choice of Krystilia's task", async () => {
+  it("engines: the row of a boss and its setup are built from one call when the boss is a choice of Krystilia's task", async () => {
     const KRIL = 'boss:kril-tsutsaroth';
     const { engines, id } = world({ account: onTask('Greater demons', null, { master: 'Krystilia' }) });
 
@@ -2797,10 +2816,13 @@ describe('engines: the Slayer task', () => {
     const row = rowOf(await engines.bosses(id), 'kril-tsutsaroth');
     const setup = await engines.setup(id, ask(KRIL));
 
-    // One call for the boss: the list and the setup read the same summaries.
+    // One call for the boss. The list reads its summaries; the setup, a Wilderness setup on a task
+    // of Krystilia's, those of the same call with the risk profile of the settings (Wilderness plan
+    // D17): its strip and its default are worked out under the rule, which the list leaves out.
     const calls = vi.mocked(summariseVariants).mock.calls.filter(([, call]) => call.activity.id === KRIL);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
     const [, call] = calls[0];
+    expect(calls[1][1]).toEqual({ ...call, risk: { zone: 'task', kept: 3, limit: 25000, on: true } });
     expect(call).toMatchObject({
       taskCtx: { onTask: true, taskName: 'Greater Demons', category: 'Greater Demons' },
       task: { name: 'Greater Demons', tier: 'T2', master: 'Krystilia', location: null, unknownName: null },
@@ -2816,12 +2838,20 @@ describe('engines: the Slayer task', () => {
     expect(vi.mocked(buildReadiness).mock.calls.find(([entry]) => entry.key === 'kril-tsutsaroth')[2]).toBe(call);
 
     expect(row.onTask).toBe(true);
-    expect(setup.chosen).toEqual({ variantId: row.gear.variantId, by: 'default' });
-    expect(setup.result.slots.weapon.pick.name).toBe(row.gear.weapon.name);
+    // The row judges the table the list's summaries put first; the setup opens on the default of
+    // its own, and its weapon is that summary's. Here they are two tables: under the rule another
+    // table fits the bank best.
+    const listed = realSetups.summariseVariants(calls[0][0], call);
+    expect(row.gear.variantId).toBe(listed.find((summary) => summary.isDefault).id);
+    const first = setup.variants.find((summary) => summary.isDefault);
+    expect(setup.chosen).toEqual({ variantId: first.id, by: 'default' });
+    expect(setup.result.slots.weapon.pick.name).toBe(first.weapon.name);
+    // What the task asks of a setup and is not found is the same with the rule and without.
     const summary = setup.variants.find((variant) => variant.id === row.gear.variantId);
     expect(row.cautions.filter((entry) => entry.code === 'MISSING_REQUIRED')).toEqual(summary.missingRequired);
-    expect(setup.result.blockers).toEqual(summary.missingRequired);
+    expect(setup.result.blockers).toEqual(first.missingRequired);
     expect(setup.result.notes).toContainEqual(reason('WILDERNESS_TASK', { master: 'Krystilia' }));
+    expect(setup.result.risk).toMatchObject({ zone: 'task', on: true, active: true });
 
     // A boss the task does not count for is built without it, as for an account on no task.
     const [, zulrah] = vi.mocked(summariseVariants).mock.calls.find(([, each]) => each.activity.id === ZULRAH);
@@ -2976,7 +3006,253 @@ describe('engines: the Slayer task', () => {
   });
 });
 
-// --- Getting there (plan 5.1, 5.7) ---------------------------------------------------------------
+// --- The Wilderness rule (the Wilderness plan's 5.8, D4, D17, D18, D28) ---------------------------
+// The engines over the datasets of the fixtures with the six Wilderness gear pages among the gear
+// tables (wildernessValues): Vet'ion, Calvar'ion, Callisto, the Chaos Elemental and the Crazy
+// archaeologist fought in the Wilderness, the King Black Dragon reached through it.
+
+describe('engines: the Wilderness rule', () => {
+  beforeEach(resetSpies);
+
+  const VETION = 'boss:vetion';
+  const CALLISTO = 'boss:callisto';
+  const GREATER_DEMONS = 'slayer:greater demons';
+  const FIGHTER_TORSO = 10551;
+  // The profile of the default settings at a boss fought in the Wilderness.
+  const PROFILE = Object.freeze({ zone: 'in', kept: 3, limit: 25000, on: true });
+  const wilderness = (options = {}) => world({ values: wildernessValues(), ...options });
+  // The context and the call the last whole setup was built from.
+  const lastBuilt = () => vi.mocked(buildSetup).mock.calls.at(-1);
+  // The context and the call of the summaries the stage of an activity was built with: those of
+  // the list, without a profile.
+  const listSummaries = (activityId) => vi.mocked(summariseVariants).mock.calls.find(([, call]) => call.activity.id === activityId && !Object.hasOwn(call, 'risk'));
+  // A call as the summaries take it: without the variant and the summaries of a setup.
+  const bare = ({ variant, summaries, ...call }) => call;
+  const RISK_CODE = /^(?:RISK_|SKIP_RISK_|WILDERNESS_BOSS$)/;
+  const pickOf = (result, slot) => result.slots[slot]?.pick?.ownedId ?? null;
+
+  it('engines: the rows of the list carry wilderness and no figure, and their gear line is the walk without the rule', async () => {
+    const { engines, id } = wilderness();
+
+    const view = await engines.bosses(id);
+
+    const row = rowOf(view, 'vetion');
+    expect(row).toMatchObject({ hasSetup: true, wilderness: { zone: 'in', minLevel: 35, maxLevel: 40 } });
+    expect(rowOf(view, 'king-black-dragon')).toMatchObject({ hasSetup: true, wilderness: { zone: 'approach', minLevel: 42, maxLevel: 42 } });
+    for (const each of view.rows) {
+      expect(Object.keys(each), each.key).not.toContain('risk');
+      expect(reasonsOf(each).filter((entry) => RISK_CODE.test(entry?.code ?? '')), each.key).toEqual([]);
+    }
+    // The list is built without prices and without a profile, so that a fetch of prices builds nothing.
+    for (const [ctx, call] of vi.mocked(summariseVariants).mock.calls) {
+      expect(ctx.prices, call.activity.id).toBeNull();
+      expect(call, call.activity.id).not.toHaveProperty('risk');
+    }
+    expect(buildSetup).not.toHaveBeenCalled();
+    // Its gear line is that of the summaries of a call without a profile. Those under the rule
+    // judge the same table otherwise: the rule takes the Fighter torso, the Fire cape, the Dragon
+    // boots and the Berserker ring off Vet'ion's "Melee" table (W§8 S2).
+    const [ctx, call] = listSummaries(VETION);
+    const judged = (summaries) => summaries.find((summary) => summary.id === row.gear.variantId);
+    const plain = judged(realSetups.summariseVariants(ctx, call));
+    const ruled = judged(realSetups.summariseVariants({ ...ctx, prices: fx.prices() }, { ...call, risk: PROFILE }));
+    expect(row.gear).toMatchObject({ variantId: plain.id, coverage: plain.coverage, filled: plain.filled, listed: plain.listed });
+    expect(ruled.coverage).toBeLessThan(plain.coverage);
+  });
+
+  it("engines: the strip, the default variant and VARIANT_DEFAULT of Vet'ion come from the picks under the rule", async () => {
+    const { engines, id } = wilderness();
+
+    const view = await engines.setup(id, ask(VETION));
+
+    const [ctx, call] = lastBuilt();
+    expect(call.risk).toEqual(PROFILE);
+    expect(ctx.prices).toEqual(fx.prices());
+    expect(view.result.risk).toMatchObject({ ...PROFILE, active: true, why: null });
+    expect(codesOf(view.result.notes)).toContain('RISK_MODE');
+    // The strip: the summaries of the call with its profile, worked out with prices, and handed
+    // to the setup.
+    expect(view.variants).toEqual(realSetups.summariseVariants(ctx, bare(call)));
+    expect(call.summaries).toBe(view.variants);
+    const [listCtx, listCall] = listSummaries(VETION);
+    expect(view.variants).not.toEqual(realSetups.summariseVariants(listCtx, listCall));
+    // The default variant and the sentence that says why are those of that strip.
+    const first = view.variants.find((summary) => summary.isDefault);
+    expect(view.chosen).toEqual({ variantId: first.id, by: 'default' });
+    expect(view.result.variantId).toBe(first.id);
+    expect(view.result.variantReason).toMatchObject({ code: 'VARIANT_DEFAULT', params: { filled: first.filled, listed: first.listed } });
+    // Asked again with nothing changed, nothing is built again.
+    const calls = built();
+    expect((await engines.setup(id, ask(VETION))).result).toBe(view.result);
+    expect(built()).toEqual(calls);
+  });
+
+  it('engines: a change of the limit gives a new result, and a change of the kept setting another', async () => {
+    const { engines, id, settings } = wilderness();
+    const first = await engines.setup(id, ask(VETION));
+
+    settings.more = { wildernessLimit: 100000 };
+    const higher = await engines.setup(id, ask(VETION));
+    settings.more = { wildernessLimit: 100000, wildernessKept: 4 };
+    const more = await engines.setup(id, ask(VETION));
+
+    expect(higher.result).not.toBe(first.result);
+    expect(higher.result.risk).toMatchObject({ kept: 3, limit: 100000, on: true });
+    expect(more.result).not.toBe(higher.result);
+    expect(more.result.risk).toMatchObject({ kept: 4, limit: 100000, on: true });
+    // Each with its own summaries, under its own profile.
+    const profiles = vi.mocked(summariseVariants).mock.calls.filter(([, call]) => call.activity.id === VETION && Object.hasOwn(call, 'risk')).map(([, call]) => call.risk);
+    expect(profiles).toEqual([PROFILE, { ...PROFILE, limit: 100000 }, { ...PROFILE, kept: 4, limit: 100000 }]);
+    // Back to the settings of the first: its setup is kept, with the prices of the same fetch.
+    settings.more = {};
+    expect((await engines.setup(id, ask(VETION))).result).toBe(first.result);
+    // A setting outside the Wilderness changes no setup of a boss outside it.
+    const vorkath = await engines.setup(id, ask(VORKATH));
+    settings.more = { wildernessLimit: 10000, wildernessKept: 0 };
+    expect((await engines.setup(id, ask(VORKATH))).result).toBe(vorkath.result);
+    expect(vorkath.result.risk).toBeNull();
+  });
+
+  it("engines: the switch off for Vet'ion gives today's picks with RISK_MODE_OFF, and leaves Callisto picked for risk", async () => {
+    const { engines, id, settings } = wilderness();
+    const callisto = await engines.setup(id, ask(CALLISTO));
+
+    settings.more = { wildernessRiskOff: [VETION] };
+    const off = await engines.setup(id, ask(VETION));
+
+    const [ctx, call] = lastBuilt();
+    expect(call.risk).toEqual({ ...PROFILE, on: false });
+    expect(off.result.risk).toMatchObject({ on: false, active: false, why: 'off' });
+    expect(codesOf(off.result.notes)).toContain('RISK_MODE_OFF');
+    expect(codesOf(off.result.notes)).not.toContain('RISK_MODE');
+    // Today's picks: those of the same call without a profile, and the strip of the list.
+    const { risk, ...plainCall } = call;
+    const plain = realSetups.buildSetup(ctx, plainCall, 'bank');
+    for (const slot of Object.keys(plain.slots)) expect(pickOf(off.result, slot), slot).toBe(pickOf(plain, slot));
+    const [listCtx, listCall] = listSummaries(VETION);
+    expect(off.variants).toEqual(realSetups.summariseVariants(listCtx, listCall));
+    // The figure of those picks stands, with the Fighter torso named as lost for good (D6).
+    expect(off.result.risk.gone).toContain('Fighter torso');
+    expect(Number.isFinite(off.result.risk.total)).toBe(true);
+    // Callisto keeps its switch on, and its setup.
+    const again = await engines.setup(id, ask(CALLISTO));
+    expect(again.result).toBe(callisto.result);
+    expect(again.result.risk).toMatchObject({ zone: 'in', on: true, active: true });
+    // Turned on again, Vet'ion is picked for risk once more.
+    settings.more = {};
+    expect((await engines.setup(id, ask(VETION))).result.risk).toMatchObject({ on: true, active: true });
+  });
+
+  it('engines: a setup without the prices dataset says RISK_NO_PRICES and has no figure, with the switch off as well', async () => {
+    const { engines, id, settings } = wilderness({ without: ['prices'] });
+
+    const on = await engines.setup(id, ask(VETION));
+    settings.more = { wildernessRiskOff: [VETION] };
+    const off = await engines.setup(id, ask(VETION));
+
+    expect(on.missing).toEqual(['prices']);
+    const empty = { total: null, keptItems: [], lost: [], notCounted: [], gone: [], leftOut: [], requiredUnkept: [] };
+    expect(on.result.risk).toMatchObject({ ...PROFILE, active: false, why: 'noPrices', ...empty });
+    expect(off.result.risk).toMatchObject({ ...PROFILE, on: false, active: false, why: 'noPrices', ...empty });
+    expect(codesOf(on.result.notes)).toContain('RISK_NO_PRICES');
+    expect(codesOf(off.result.notes)).toEqual(expect.arrayContaining(['RISK_MODE_OFF', 'RISK_NO_PRICES']));
+    for (const result of [on.result, off.result]) {
+      expect(codesOf(result.notes)).not.toContain('RISK_TOTAL');
+      expect(codesOf(result.notes)).not.toContain('RISK_MODE');
+      expect(Object.values(result.slots).filter((slot) => slot.pick?.risk !== undefined && slot.pick?.risk !== null)).toEqual([]);
+    }
+    // Without prices the rule does not run: the picks are those of a call without a profile.
+    const [ctx, call] = lastBuilt();
+    expect(ctx.prices).toBeNull();
+    const { risk, ...plainCall } = call;
+    const plain = realSetups.buildSetup(ctx, plainCall, 'bank');
+    for (const slot of Object.keys(plain.slots)) expect(pickOf(on.result, slot), slot).toBe(pickOf(plain, slot));
+    expect(await engines.selfCheck(id)).toEqual([]);
+  });
+
+  it('engines: the shared build holds a death index', async () => {
+    const { engines, id } = wilderness();
+    await engines.bosses(id);
+    await engines.setup(id, ask(VETION));
+
+    const [listCtx] = listSummaries(VETION);
+    const [setupCtx] = lastBuilt();
+    for (const ctx of [listCtx, setupCtx]) {
+      // The Fighter torso is lost for good when a player kills you above level 20 (its row of "(broken)").
+      expect(ctx.deathIndex.rowOf(FIGHTER_TORSO)).toMatchObject({ kind: 'broken', aboveLevel20: 'lost' });
+    }
+    // It is the table read against the index of these datasets: the one the tests read.
+    expect(setupCtx.deathIndex.rowOf(FIGHTER_TORSO)).toEqual(fx.deathIndex().rowOf(FIGHTER_TORSO));
+
+    // Without the table a profile's setup has no figure (D28), and the self check says why.
+    const { deathItems, ...others } = fx.tables();
+    const noTable = wilderness({ tables: others });
+    const view = await noTable.engines.setup(noTable.id, ask(VETION));
+    expect(lastBuilt()[0].deathIndex).toBeNull();
+    expect(view.result.risk).toMatchObject({ ...PROFILE, active: false, why: 'noTable', total: null });
+    const lines = await noTable.engines.selfCheck(noTable.id);
+    expect(lines.some((line) => line.startsWith(`${VETION} `))).toBe(true);
+    expect(lines.filter((line) => !line.includes(': risk table: '))).toEqual([]);
+  });
+
+  it('engines: a Krystilia task from the exporter gets the profile of zone task; the same task from another master, or with no master, gets none', async () => {
+    const hers = world({ account: onTask('Greater demons', null, { master: 'Krystilia' }) });
+    const view = await hers.engines.setup(hers.id, ask(GREATER_DEMONS));
+
+    expect(lastBuilt()[1]).toMatchObject({ zone: 'task', wilderness: true, wildernessTask: true, risk: { zone: 'task', kept: 3, limit: 25000, on: true } });
+    expect(view.result.risk).toMatchObject({ zone: 'task', kept: 3, limit: 25000, on: true, active: true });
+    expect(codesOf(view.result.notes)).toEqual(expect.arrayContaining(['WILDERNESS_TASK', 'RISK_MODE']));
+    expect(await hers.engines.selfCheck(hers.id, { scope: 'task' })).toEqual([]);
+
+    // Another master's task, and one whose master the sync does not name (RuneLite's config alone, D18).
+    for (const account of [onTask('Greater demons', null, { master: 'Duradel' }), fromRunelite(onTask('Greater demons'))]) {
+      const other = world({ account });
+      const shown = await other.engines.setup(other.id, ask(GREATER_DEMONS));
+      const [, call] = lastBuilt();
+      expect(call, account.sections.slayer.source).toMatchObject({ zone: null, wilderness: false, wildernessTask: false });
+      expect(call, account.sections.slayer.source).not.toHaveProperty('risk');
+      expect(shown.result.risk, account.sections.slayer.source).toBeNull();
+      expect(codesOf(shown.result.notes).filter((code) => RISK_CODE.test(code) || code === 'WILDERNESS_TASK')).toEqual([]);
+    }
+  });
+
+  it("engines: the self check builds Vet'ion with the settings' profile and finds nothing", async () => {
+    const { engines, id, settings } = wilderness();
+    settings.more = { wildernessKept: 4, wildernessLimit: 50000 };
+
+    expect(await engines.selfCheck(id)).toEqual([]);
+
+    const checked = vi.mocked(checkSetup).mock.calls.filter(([, , call]) => call.activity.id === VETION);
+    const variants = fx.wildernessActivity("Vet'ion/Strategies").variants.length;
+    expect(checked).toHaveLength(2 * variants);
+    for (const [result, , call] of checked) {
+      expect(call.risk).toEqual({ ...PROFILE, kept: 4, limit: 50000 });
+      expect(result.risk).toMatchObject({ kept: 4, limit: 50000, on: true });
+    }
+    // With the summaries setup() hands out, those of the profile.
+    const view = await engines.setup(id, ask(VETION));
+    expect(checked[0][2].summaries).toEqual(view.variants);
+    expect(view.variants).toEqual(realSetups.summariseVariants(lastBuilt()[0], bare(lastBuilt()[1])));
+    // Every boss with a zone and a setup was checked under its profile; no other boss had one.
+    const zoned = new Set(vi.mocked(checkSetup).mock.calls.filter(([, , call]) => Object.hasOwn(call, 'risk')).map(([, , call]) => call.activity.id));
+    expect([...zoned].sort()).toEqual(['boss:callisto', 'boss:calvarion', 'boss:chaos-elemental', 'boss:crazy-archaeologist', 'boss:king-black-dragon', VETION]);
+  });
+
+  it('engines: a self check whose summaries under the rule throw says so in a line, and checks the rest', async () => {
+    vi.mocked(summariseVariants).mockImplementation((ctx, call) => {
+      if (Object.hasOwn(call, 'risk') && call.activity.id === VETION) throw new Error('planted fault');
+      return realSetups.summariseVariants(ctx, call);
+    });
+    const { engines, id } = wilderness();
+
+    expect(await engines.selfCheck(id)).toEqual([`${VETION}: the setups could not be built: planted fault`]);
+    // The other Wilderness bosses were checked under their profiles.
+    expect(vi.mocked(checkSetup).mock.calls.some(([, , call]) => call.activity.id === CALLISTO && Object.hasOwn(call, 'risk'))).toBe(true);
+    expect(vi.mocked(checkSetup).mock.calls.some(([, , call]) => call.activity.id === VETION)).toBe(false);
+  });
+});
+
+// --- Getting there (plan 5.1, 5.7)---------------------------------------------------------------
 // The datasets of the Setup Advisor's fixtures with a copy of travel-pages: the place and monster
 // pages written for the travel tests (Q1's default) and one monster page written here; the curated
 // tables with the shipped table of transport methods and a list of travel pages that names them.

@@ -35,6 +35,7 @@ import { buildWeaponOrder, resolveStaffOrder } from '../shared/setup/fill.js';
 import { buildClassIndex, checkInventory } from '../shared/setup/inventory.js';
 import { parsePage } from '../shared/setup/page.js';
 import { buildRequiredIndex } from '../shared/setup/required.js';
+import { buildDeathIndex, riskProfile } from '../shared/setup/risk.js';
 import { UNKNOWN_ACTIVITY, createSlayerCatalogue, slayerActivityId } from '../shared/slayer/catalogue.js';
 import { buildTaskLookups, currentTask, resolveTask } from '../shared/slayer/taskName.js';
 import { buildTravel, buildTravelShared, travelHint } from '../shared/travel/travel.js';
@@ -482,9 +483,11 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // said is left out (no setups without gear tables or equipment data, no requirements without
   // the Boss page, no Slayer category without the monster data), never guessed, and nothing
   // here throws for it.
-  // → { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, weaponOrder, monsters, taskLookups,
-  //     bosses: Map<bossKey, BossEntry>, slayer: SlayerCatalogue, bossPage: [BossPageRow]|null, failed: [{ key, message }] }
-  //   bossPage: the rows of the page Boss, null without boss-pages.
+  // → { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, deathIndex, weaponOrder, monsters,
+  //     taskLookups, bosses: Map<bossKey, BossEntry>, slayer: SlayerCatalogue, bossPage: [BossPageRow]|null,
+  //     failed: [{ key, message }] }
+  //   bossPage: the rows of the page Boss, null without boss-pages. deathIndex: the death table read
+  //   against the index (buildDeathIndex), null where the tables hold none (the app ships one).
   async function buildShared(data) {
     const valueOf = (name) => data[name]?.value ?? null;
     const equipment = valueOf('equipment');
@@ -513,6 +516,9 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       requiredIndex: buildRequiredIndex(curated.slayerRequiredItems ?? null, { index, classIndex, conditionIndex }),
       sets: resolveItemSets(curated.itemSets, index),
       staffOrder: resolveStaffOrder(curated.poweredStaffOrder, index),
+      // What a player kill does to an item that cannot be traded (Wilderness plan 5.5). Only a setup
+      // with a risk profile reads it, and the list builds none.
+      deathIndex: buildDeathIndex(curated.deathItems ?? null, index),
     };
 
     await yieldImpl();
@@ -586,14 +592,17 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // task is; everything else is made when it is first asked for, and kept: the call and the
   // summaries of a boss or of a Slayer activity (stageOfBoss, stageOfTask), the rows of the
   // list (rowsOf), a setup (setup). The context holds no prices: nothing here reads them, and
-  // a setup is given the prices of its own moment.
+  // a setup is given the prices of its own moment. It holds the death index, which no call of
+  // the list reads: those calls have no risk profile.
   // → { shared, ctx, slayer, task: TaskFacts, kcOf,
   //     bosses: Map<bossKey, BossStage>, stages: Map<string, TaskStage>, rows, list, setups }
   async function buildAccount({ account, shared }) {
-    const { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, weaponOrder, monsters } = shared;
+    const { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, deathIndex, weaponOrder, monsters } = shared;
     // With what the monsters of a category can be harmed, where that is not everything.
     const combatClasses = curated.slayerCombatClasses ?? null;
-    const ctx = createSetupContext({ account, index, groups, conditionIndex, classIndex, requiredIndex, combatClasses, weaponOrder, staffOrder, sets, prices: null, monsters });
+    const ctx = createSetupContext({
+      account, index, groups, conditionIndex, classIndex, requiredIndex, combatClasses, weaponOrder, staffOrder, sets, prices: null, monsters, deathIndex,
+    });
     // Reading the task builds its entry of the Slayer catalogue, where that was not asked for yet.
     await yieldImpl();
     return {
@@ -829,6 +838,32 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     return { ...subject, call: task, summaries: boss.onTaskSummaries, switched };
   }
 
+  // The setups built with the prices of one fetch, for the account of a build: what setup() and
+  // selfCheck() keep. A new fetch of prices starts a new map.
+  function setupsOf(built, prices) {
+    if (built.setups.pricesAt !== fetchedAt(prices)) built.setups = { pricesAt: fetchedAt(prices), built: new Map() };
+    return built.setups.built;
+  }
+
+  // What a setup of a stage is built from with the settings of now (Wilderness plan D4, D17): the
+  // call with its risk profile (riskProfile(): none outside the Wilderness, where the call stays
+  // the stage's), and the summaries its strip, its default variant, chosen.by and VARIANT_DEFAULT
+  // read. With the switch on those are worked out under the rule, with the prices of `ctx`, and
+  // kept among the setups of that fetch under a key of the activity, the on-task switch, the
+  // monster and the profile. With the switch off, and without a profile, they are the stage's,
+  // which the list reads too: the list is built without prices and without the rule.
+  // stage: what stageOf() gave, with an activity. ctx: the context with prices. kept: setupsOf().
+  // current: what settings.get() answers. → { call, summaries, profile: RiskProfile|null }
+  function withProfile(stage, ctx, kept, current) {
+    const profile = riskProfile(stage.call, current);
+    if (profile === null) return { call: stage.call, summaries: stage.summaries, profile };
+    const call = { ...stage.call, risk: profile };
+    if (profile.on !== true) return { call, summaries: stage.summaries, profile };
+    const key = JSON.stringify(['summaries', stage.activity.id, stage.switched === true, stage.call.monster ?? null, profile.kept, profile.limit, profile.on]);
+    if (!kept.has(key)) kept.set(key, summariseVariants(ctx, call));
+    return { call, summaries: kept.get(key), profile };
+  }
+
   // → SetupView | null (no such account, or no activity with that id)
   //   { accountId, activity: { id, kind, title, pages: [{ title, role, revid, checkedAt, stale }] }, mode,
   //     variants: [VariantSummary], chosen: { variantId, by: 'default'|'user'|'asked' } | null,
@@ -847,6 +882,10 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // in the Slayer view; it counts for a task's own activity, when it is a monster of the task.
   // An activity without a setup (the wiki has no gear table for it, or the data is missing)
   // has result null. A setup that cannot be built rejects the call; nothing of it is kept.
+  // A Wilderness activity (the call has a zone) is built with the risk profile of the settings
+  // (withProfile): the result, its extras and, with the switch on, its variants are those of the
+  // profile, each kept under a key that holds it, so a change of a setting or of the switch gives
+  // a new setup and a change back the one kept.
   async function setup(accountId, { activityId, variantId = null, onTask = false, monster = null } = {}) {
     const account = store.get(accountId);
     if (!account) return null;
@@ -856,8 +895,9 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     const stage = stageOf(built, activityId, { onTask, monster });
     if (!stage) return null;
 
-    const { activity, call, summaries, switched } = stage;
-    const mode = settings.get().setupMode;
+    const { activity, switched } = stage;
+    const current = settings.get();
+    const mode = current.setupMode;
     const view = {
       accountId: account.id,
       activity: { id: stage.id, kind: stage.kind, title: stage.title, pages: [] },
@@ -872,22 +912,24 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     };
     if (!activity) return view;
 
+    const prices = data.prices;
+    const kept = setupsOf(built, prices);
+    const once = (id, build) => {
+      if (!kept.has(id)) kept.set(id, build());
+      return kept.get(id);
+    };
+    const ctx = { ...built.ctx, prices: prices?.value ?? null };
+    const { call, summaries, profile } = withProfile(stage, ctx, kept, current);
+
     const shown = defaultVariantId(activity, summaries, account);
     const variant = activity.variants.find((candidate) => candidate.id === variantId)
       ?? activity.variants.find((candidate) => candidate.id === shown.variantId);
     const isDefault = summaries.some((summary) => summary.isDefault && summary.id === variant.id);
     const by = shown.by === 'user' && shown.variantId === variant.id ? 'user' : isDefault ? 'default' : 'asked';
 
-    const prices = data.prices;
-    if (built.setups.pricesAt !== fetchedAt(prices)) built.setups = { pricesAt: fetchedAt(prices), built: new Map() };
-    const kept = built.setups.built;
-    const once = (id, build) => {
-      if (!kept.has(id)) kept.set(id, build());
-      return kept.get(id);
-    };
-    const ctx = { ...built.ctx, prices: prices?.value ?? null };
-    // What a setup of the activity hangs on besides its variant and the mode.
-    const asked = [activity.id, switched, call.monster];
+    // What a setup of the activity hangs on besides its variant and the mode: the on-task switch,
+    // the monster, and the risk profile where it has one.
+    const asked = [activity.id, switched, call.monster, ...(profile === null ? [] : [profile.kept, profile.limit, profile.on])];
 
     return {
       ...view,
@@ -1164,6 +1206,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     const data = await read(SETUP_DATASETS);
     const built = await accountFor(account, data);
     const ctx = { ...built.ctx, prices: data.prices?.value ?? null };
+    const kept = setupsOf(built, data.prices);
+    const current = settings.get();
     const lines = [];
     const checked = new Set(); // the ids of the activities whose setups were checked
 
@@ -1179,9 +1223,20 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       }
     }
 
-    // Every variant of one activity in both modes, and what setup() hands out besides.
-    async function checkActivity({ activity, call, summaries }) {
+    // Every variant of one activity in both modes, and what setup() hands out besides, each built
+    // as setup() builds it: with the risk profile of the settings and its summaries.
+    async function checkActivity(stage) {
+      const { activity } = stage;
       checked.add(activity.id);
+      let shown = null;
+      try {
+        shown = withProfile(stage, ctx, kept, current);
+      } catch (error) {
+        // The summaries under the rule threw: no setup of the activity can be built as setup() builds it.
+        lines.push(`${activity.id}: the setups could not be built: ${messageOf(error)}`);
+        return;
+      }
+      const { call, summaries } = shown;
       for (const variant of activity.variants) {
         const forVariant = { ...call, variant, summaries };
         for (const mode of SETUP_MODES) {
@@ -1211,7 +1266,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       for (const entry of built.shared.bosses.values()) {
         const stage = stageOfBoss(built, entry.key);
         // A boss whose call or summaries threw is among the lines above.
-        if (!stage.failed && entry.activity) await checkActivity({ activity: entry.activity, call: stage.call, summaries: stage.summaries });
+        if (!stage.failed && entry.activity) await checkActivity({ activity: entry.activity, call: stage.call, summaries: stage.summaries, switched: false });
       }
     }
 
