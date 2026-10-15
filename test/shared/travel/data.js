@@ -115,9 +115,13 @@ export const TRAVEL_IDS = Object.freeze({
   gamesNecklace8: 3853,
 });
 
+// → the item rows of the travel tests ({ name, page, ids, … } as the item-index dataset holds
+// them): the fixture slice with TRAVEL_ITEMS.
+export const travelItemRows = () => once('travel item rows', () => deepFreeze([...itemRows(), ...normaliseItemRows(TRAVEL_ITEMS).rows]));
+
 // → the wiki item index of the travel tests: the fixture slice with TRAVEL_ITEMS.
 export const travelIndex = () => once('travel index', () => buildWikiItemIndex({
-  itemRows: [...itemRows(), ...normaliseItemRows(TRAVEL_ITEMS).rows],
+  itemRows: travelItemRows(),
   equipment: equipment(),
   aliases: aliases(),
   mapping: mapping(),

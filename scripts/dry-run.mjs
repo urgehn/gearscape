@@ -28,10 +28,16 @@
 // check of the dry run's own (scripts/dry-run-required.mjs), which reads the table, the bank
 // and the account's sections itself and asks the app's selection for nothing.
 //
+// The route pass of Getting there (measureTravel, scripts/dry-run-travel.mjs) then asks
+// engines.travel() for every boss, every Slayer task and every monster the row "Killing" offers,
+// for five forms of the account (or for an account file as it is, with its own task), and holds
+// each view against a check of its own and the golden table of the plan's D28.
+//
 // It prints counts and times only, one "<label>: <number>" per line: never a name or an id of
 // the account, never an item or a quantity it holds. It exits with 1 when a rule of a setup is
 // broken, a boss is missing, a task is shown as another or without a setup, a required item is
-// not reported, a request was attempted or a time budget is exceeded.
+// not reported, a way is suggested that is not open or a check of the route pass fails, a
+// request was attempted or a time budget is exceeded.
 //
 // Without --probe nothing here reaches the network. --probe sends at most three requests to
 // the wiki and is run only after the user has agreed to that.
@@ -56,16 +62,24 @@ import { buildWikiItemIndex, resolveGroups, resolveName } from '../src/shared/it
 import { buildConditionIndex } from '../src/shared/setup/conditions.js';
 import { buildWeaponOrder } from '../src/shared/setup/fill.js';
 import { parsePage } from '../src/shared/setup/page.js';
+import { createSlayerCatalogue } from '../src/shared/slayer/catalogue.js';
 import { readBossKeys } from './data/build-boss-keys.mjs';
 import { loadSaved, savedRoot } from './data/saved.mjs';
 import { datasetValues, readTravelList, writeDatasetCache } from './data/seed-cache.mjs';
 import { readTables } from './data/validate-curated.mjs';
 import { readSlayerTables } from './data/validate-slayer.mjs';
 import { diaryKey, requiredCheck, requiredCheckData } from './dry-run-required.mjs';
+import {
+  OWN_FORM, TRAVEL_FORMS, measureTravelPass, readTravelTables, travelCheckData, travelReportLines, travelRuns, travelVerdict,
+} from './dry-run-travel.mjs';
 import { testAccount } from './smoke-profile.mjs';
 
-// The check of required items is a module of its own; a caller finds it here with the passes.
+// The check of required items and the route pass are modules of their own; a caller finds them
+// here with the passes.
 export { requiredCheck, requiredCheckData, requiredProblems } from './dry-run-required.mjs';
+export {
+  GOLDEN_WAYS, TRAVEL_BUDGETS_MS, TRAVEL_FORMS, goldenCheck, measureTravelPass, travelAccount, travelCheck, travelCheckData, travelRuns, travelVerdict,
+} from './dry-run-travel.mjs';
 
 const USAGE = 'usage: node scripts/dry-run.mjs --saved <dir> [--cache <dir>] [--bank early|mid|late|edge] [--account <file>] [--probe]';
 const BANKS = ['early', 'mid', 'late', 'edge'];
@@ -264,6 +278,42 @@ function sizeOf(name, value) {
   return Array.isArray(value) ? value.length : Object.keys(value).length;
 }
 
+// The entries of the Slayer catalogue as the shared modules build it over the datasets, apart
+// from the engines: each category with its task page and the monster pages the row "Killing" of
+// the Slayer view offers. → [{ category, taskPage, monsterPages: [title] }], in the catalogue's order.
+export function slayerEntriesOf(values, tables) {
+  const { catalogue, index, groups } = catalogueOf(values, tables);
+  const gear = values['gear-tables'];
+  const tasks = isObject(values['slayer-tasks']?.pages) ? values['slayer-tasks'].pages : {};
+  const parsed = new Map();
+  // A gear page with its tables; else a task page that has its text, as a page without tables.
+  const pages = (title) => {
+    if (!parsed.has(title)) {
+      const own = isObject(gear?.pages) && Object.hasOwn(gear.pages, title) ? gear.pages[title] : null;
+      const task = Object.hasOwn(tasks, title) && typeof tasks[title]?.content === 'string' ? { ...tasks[title], tables: [] } : null;
+      const entry = own ?? task;
+      parsed.set(title, entry ? parsePage(entry) : null);
+    }
+    return parsed.get(title);
+  };
+  const env = { index, groups, conditionIndex: buildConditionIndex(tables.itemConditions, index), variantRules: tables.variantRules ?? null, categories: listOf(values.monsters?.categories) };
+  const slayer = createSlayerCatalogue({
+    monsters: values.monsters?.rows ?? null,
+    categories: env.categories,
+    slayerTasks: values['slayer-tasks'] ?? null,
+    gearTitles: listOf(gear?.order),
+    pages: gear && values.equipment ? pages : null,
+    bosses: catalogue.bosses,
+    aliases: tables.slayerTaskAliases ?? null,
+    env,
+  });
+  return slayer.categories.map((category) => slayer.entry(category)).filter(isObject).map((entry) => ({
+    category: entry.category,
+    taskPage: isText(entry.taskPage) ? entry.taskPage : null,
+    monsterPages: listOf(entry.monsterPages).map((monster) => monster?.page).filter(isText),
+  }));
+}
+
 // A second look at the datasets, apart from the engines: the catalogue of bosses as the shared
 // modules build it, and the wiki's own order of weapons with the id of an equipment name.
 function catalogueOf(values, tables) {
@@ -308,7 +358,7 @@ function catalogueOf(values, tables) {
     if (ref.kind !== 'item') return [];
     return { ids: ref.itemIds.filter((id) => !ref.alsoIds.includes(id)), also: ref.alsoIds };
   });
-  return { catalogue, weaponOrder, idOf: (name) => index.equipmentIdsOfName(name)[0] ?? null };
+  return { catalogue, weaponOrder, idOf: (name) => index.equipmentIdsOfName(name)[0] ?? null, index, groups };
 }
 
 // Counts every reason and every inventory in a view model, wherever it stands.
@@ -853,6 +903,40 @@ export async function measureSlayerPass({ cache, tables, bankName, runs }) {
   return { stats, problems };
 }
 
+// The route pass of Getting there (plan task 8), over a dataset cache that is already seeded.
+// cache: the folder of the cache. tables: the curated tables of the app, with transports and
+// travelPages. bankName: the synthetic bank of the five account forms; account: instead, an
+// account snapshot, run as it is for every boss and for its own task alone.
+// → { stats, problems }: stats.travel of dryRunReport(), and the lines of the check.
+export async function measureTravel({ cache, tables, bankName = null, account = null }) {
+  const { network, values, held, engines } = await offlineEngines({ cache, tables });
+  await engines.warm();
+  const entries = slayerEntriesOf(values, tables);
+  const data = travelCheckData(tables, values, { entries });
+  const bosses = listOf(tables.bossKeys?.rows).filter((row) => isText(row?.key)).map((row) => ({ key: row.key, name: row.name }));
+  const store = {
+    set(next) {
+      held.clear();
+      held.set(next.id, next);
+    },
+  };
+
+  let runs;
+  if (account === null) {
+    // Konar's area: the first place of the task's table, where a task of the category's own name
+    // is a task of the category, so that her area counts.
+    const withAreas = entries.map((entry) => ({ ...entry, area: data.konarFor(entry.category) ? data.firstPlace(entry.category) : null }));
+    runs = travelRuns({ bosses, entries: withAreas, forms: TRAVEL_FORMS });
+  } else {
+    // The account's own task: the entry its task leads to, if it is a category's.
+    store.set(account);
+    const shown = await engines.slayer(account.id).catch(() => null);
+    const own = entries.filter((entry) => shown?.task?.activityId === `slayer:${entry.category.toLowerCase()}`);
+    runs = travelRuns({ bosses, entries: own, forms: [OWN_FORM] });
+  }
+  return measureTravelPass(engines, store, { runs, data, bankName, account, at: Date.now(), requests: () => network.attempted() });
+}
+
 const staffLabel = (place) => `staff ${place + 1} (${plain(place < STAFF_PAIRS.length ? STAFF_PAIRS[place].first : STAFF_PAIRS.at(-1).second)})`;
 
 // → the lines of the report, each "<label>: <number>". A figure that is not known is -1.
@@ -892,9 +976,15 @@ export function dryRunReport(stats) {
   line('requests attempted', stats.requests);
   for (const [key, label] of TIMES) line(`ms ${label}`, stats.ms[key]);
 
-  // The Slayer pass, when it was run: every line of it begins "slayer".
-  const { slayer } = stats;
-  if (!isObject(slayer)) return lines;
+  // The Slayer pass, when it was run: every line of it begins "slayer"; then the route pass, when
+  // it was run: every line of it begins "travel".
+  const { slayer, travel } = stats;
+  if (isObject(slayer)) slayerLines(slayer, line);
+  if (isObject(travel)) travelReportLines(travel, line);
+  return lines;
+}
+
+function slayerLines(slayer, line) {
   line('slayer runs', slayer.runs);
   for (const tier of TIERS) line(`slayer runs by tier ${tier}`, slayer.tiers?.[tier]);
   line('slayer runs shown under another name or state', slayer.wrongName);
@@ -913,7 +1003,6 @@ export function dryRunReport(stats) {
   line('slayer attributes from the bucket (1) or the calculator (0)', slayer.attributesFromBucket);
   line('slayer requests attempted', slayer.requests);
   for (const [key, label] of SLAYER_TIMES) line(`slayer ms ${label}`, slayer.ms?.[key]);
-  return lines;
 }
 
 // → why the Slayer pass fails, one line per reason; [] for a pass that is sound.
@@ -968,7 +1057,7 @@ export function dryRunVerdict(stats) {
     if (typeof ms !== 'number' || !Number.isFinite(ms)) why.push(`the ${label} was not measured`);
     else if (ms > BUDGETS_MS[key]) why.push(`the ${label} took ${Number.isInteger(ms) ? ms : ms.toFixed(1)} ms, the budget is ${BUDGETS_MS[key]}`);
   }
-  return isObject(stats.slayer) ? [...why, ...slayerVerdict(stats.slayer)] : why;
+  return [...why, ...(isObject(stats.slayer) ? slayerVerdict(stats.slayer) : []), ...(isObject(stats.travel) ? travelVerdict(stats.travel) : [])];
 }
 
 // The probe: tries the two request forms that amendment 20.2 lists as never run, so that the
@@ -1068,7 +1157,7 @@ async function main(argv) {
   await writeDatasetCache(args.cache, values, now);
 
   const account = args.account === null ? syntheticAccount(args.bank, now) : readAccount(args.account);
-  const tables = { ...readTables(), ...readSlayerTables(), bossKeys: readBossKeys() };
+  const tables = { ...readTables(), ...readSlayerTables(), bossKeys: readBossKeys(), ...readTravelTables() };
   const { stats, problems } = await measureDryRun({ cache: args.cache, account, tables });
 
   // The Slayer pass feeds accounts of its own, each with the synthetic bank. An account file
@@ -1078,6 +1167,10 @@ async function main(argv) {
     stats.slayer = pass.stats;
     problems.push(...pass.problems.map((problem) => `slayer ${problem}`));
   }
+  // The route pass: five forms of the synthetic account, or the account file as it is.
+  const travel = await measureTravel({ cache: args.cache, tables, ...(args.account === null ? { bankName: args.bank } : { account }) });
+  stats.travel = travel.stats;
+  problems.push(...travel.problems.map((problem) => `travel ${problem}`));
 
   for (const line of dryRunReport(stats)) console.log(line);
   // A line of a check can name a task and an item. For a synthetic bank that is fixture data.

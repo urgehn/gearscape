@@ -29,6 +29,7 @@ import {
   slayerRuns,
   syntheticAccount,
 } from '../../scripts/dry-run.mjs';
+import { TRAVEL_FAULTS } from '../../scripts/dry-run-travel.mjs';
 import { fixtureRaw, testAccount } from '../../scripts/smoke-profile.mjs';
 import { MONSTERS_URLS, loadMonsters } from '../../src/main/wiki/monsters.js';
 import { applyPartial, sectionValue } from '../../src/shared/account.js';
@@ -58,6 +59,8 @@ vi.mock('../../src/shared/items/index.js', async (importOriginal) => {
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../scripts/dry-run.mjs');
 // The module of the dry run that holds its check of required items.
 const REQUIRED_SCRIPT = path.resolve(path.dirname(SCRIPT), 'dry-run-required.mjs');
+// The module of the dry run that holds the route pass and its check.
+const TRAVEL_SCRIPT = path.resolve(path.dirname(SCRIPT), 'dry-run-travel.mjs');
 // The code of a script without its comments: a word in a comment asks for nothing. Git may
 // check a file out with CRLF line ends; the source has none.
 const codeOf = (file) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
@@ -115,6 +118,30 @@ const withSlayer = (change = () => {}) => {
   change(slayer);
   return { ...clean(), slayer };
 };
+
+// The figures of a route pass that passes (Getting there, task 8): every view checked and sound,
+// the golden lines as written, the share of ways naming a method over the floor, nothing asked
+// for, every time inside its budget.
+const cleanTravel = () => ({
+  runs: 4365,
+  views: 4365,
+  threw: 0,
+  noView: 0,
+  places: 28568,
+  routes: 389,
+  suggestions: 4,
+  noOpenWay: 4361,
+  ways: { met: 4, unknown: 789, notChecked: 550, unmet: 18 },
+  notChecked: { ROUTE_NOT_VALIDATED: 311, ROUTE_NOT_CHECKED: 189 },
+  methods: { spell: 155, item: 858, system: 407, minigame: 75, poh: 143, other: 135 },
+  connectors: 205,
+  unlocks: 234,
+  coverage: { pages: 53, ways: 216, named: 155, percent: 71.759 },
+  faults: Object.fromEntries(TRAVEL_FAULTS.map((fault) => [fault, 0])),
+  golden: { checked: 24, differ: 0 },
+  requests: 0,
+  ms: { slowestView: 5.8, slowestFirstView: 16.6, pass: 1970.8 },
+});
 
 // The fixtures as fixtureRaw() hands them over: the five gear pages of the Slayer fixtures are
 // among the gear tables, the wiki's general Slayer setup with them, without which no task but
@@ -233,6 +260,79 @@ describe('dry run', () => {
     expect(unknown).toContain('slayer ms a kill: -1');
   });
 
+  it('dry run: the report of the travel pass has only labels and numbers, behind the Slayer pass', () => {
+    const lines = dryRunReport({ ...withSlayer(), travel: cleanTravel() });
+
+    for (const line of lines) expect(line).toMatch(LINE);
+    // The lines of the two passes before it stand as they did.
+    const before = dryRunReport(withSlayer());
+    expect(lines.slice(0, before.length)).toEqual(before);
+    expect(lines.slice(before.length)).toEqual([
+      'travel runs: 4365',
+      'travel views: 4365',
+      'travel runs whose call threw: 0',
+      'travel runs without a view: 0',
+      'travel places: 28568',
+      'travel routes: 389',
+      'travel suggestions: 4',
+      'travel views with no open way: 4361',
+      'travel ways met: 4',
+      'travel ways unknown: 789',
+      'travel ways notChecked: 550',
+      'travel ways unmet: 18',
+      // The causes, by code.
+      'travel ways notChecked ROUTE_NOT_CHECKED: 189',
+      'travel ways notChecked ROUTE_NOT_VALIDATED: 311',
+      'travel methods spell: 155',
+      'travel methods item: 858',
+      'travel methods system: 407',
+      'travel methods minigame: 75',
+      'travel methods poh: 143',
+      'travel methods other: 135',
+      'travel connectors: 205',
+      'travel unlock leaves: 234',
+      'travel pages read for the coverage: 53',
+      'travel ways on those pages: 216',
+      'travel ways naming a method: 155',
+      'travel ways naming a method (percent): 71.8',
+      'travel suggested ways not open: 0',
+      'travel methods shown as met that are not met: 0',
+      'travel methods dropped from a way: 0',
+      'travel destinations missing: 0',
+      'travel suggestions of connectors only: 0',
+      'travel subjects without a place the data has: 0',
+      'travel places that are no place of the data: 0',
+      'travel locked ways that are met: 0',
+      'travel unknown or notChecked ways folded as locked: 0',
+      'travel Konar runs with another number of places outside the fold: 0',
+      'travel keys that are no UNLOCK_ID: 0',
+      'travel ways not found on their page: 0',
+      'travel golden lines checked: 24',
+      'travel golden lines that differ: 0',
+      'travel requests attempted: 0',
+      'travel ms slowest view: 5.8',
+      'travel ms slowest first view of a subject with its parse: 16.6',
+      'travel ms the pass: 1970.8',
+    ]);
+    // An account file has no Slayer pass, and its route pass stands right behind the boss pass.
+    const own = dryRunReport({ ...clean(), travel: cleanTravel() });
+    expect(own.slice(0, 55)).toEqual(dryRunReport(clean()));
+    expect(own[55]).toBe('travel runs: 4365');
+    // A share that was not measured is -1, not 0.
+    expect(dryRunReport({ ...clean(), travel: { ...cleanTravel(), coverage: { pages: 0, ways: 0, named: 0, percent: null } } }))
+      .toContain('travel ways naming a method (percent): -1');
+  });
+
+  it('dry run: the verdict holds the route pass beside the other two', () => {
+    expect(dryRunVerdict({ ...withSlayer(), travel: cleanTravel() })).toEqual([]);
+    const travel = cleanTravel();
+    travel.faults.notOpen = 3;
+    const both = { ...withSlayer((slayer) => { slayer.tiers.T4 = 1; }), travel };
+    expect(dryRunVerdict(both)).toEqual(['the Slayer pass: 1 run has a task without data (T4)', 'the travel pass: 3 suggested ways not open']);
+    expect(dryRunVerdict({ ...clean(), travel: { ...cleanTravel(), ms: { ...cleanTravel().ms, slowestView: 24.1 } } }))
+      .toEqual(['the travel pass: the slowest view took 24.1 ms, the budget is 20']);
+  });
+
   it('dry run: the verdict fails on each of its conditions', () => {
     expect(dryRunVerdict(withSlayer())).toEqual([]);
 
@@ -347,11 +447,13 @@ describe('dry run', () => {
     // And nothing but the probe argument leads there.
     expect(code.match(/\brunProbe\(/g)).toHaveLength(2);
     expect(code).toMatch(/if \(args\.probe\) [^\n]*runProbe\(/);
-    // No other way out of the process either, also not from the module that checks the required items.
-    for (const source of [code, codeOf(REQUIRED_SCRIPT)]) {
+    // No other way out of the process either, also not from the modules that check the required
+    // items and the routes.
+    for (const source of [code, codeOf(REQUIRED_SCRIPT), codeOf(TRAVEL_SCRIPT)]) {
       expect(source).not.toMatch(/\b(?:XMLHttpRequest|WebSocket|node:https?|node:net|node:dgram|child_process)\b/);
     }
     expect(codeOf(REQUIRED_SCRIPT)).not.toMatch(/\bfetch\b/);
+    expect(codeOf(TRAVEL_SCRIPT)).not.toMatch(/\bfetch\b/);
   });
 
   it('the report carries what makes the run fail', () => {
