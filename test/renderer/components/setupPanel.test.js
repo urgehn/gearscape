@@ -1647,7 +1647,8 @@ describe('setupPanel (Wilderness)', () => {
 
     expect(off.result.risk).toMatchObject({ on: false, why: 'noPrices', total: null, keptItems: [] });
     expect(controlsOf(markup)).toContain(`${SWITCH(false)}${quiet(noteOf(off, 'RISK_MODE_OFF'))}${quiet(noteOf(off, 'RISK_NO_PRICES'))}</span>`);
-    expect(aboveOf(markup)).toBe(`<div class="setup-notes">${['WILDERNESS_BOSS', 'RISK_CHECK_GAME'].map((code) => quiet(noteOf(off, code))).join('')}</div>`);
+    // The Fighter torso it wears is named lost for good by the death table, without a figure.
+    expect(aboveOf(markup)).toBe(`<div class="setup-notes">${['WILDERNESS_BOSS', 'RISK_GONE_WORN', 'RISK_CHECK_GAME'].map((code) => quiet(noteOf(off, code))).join('')}</div>`);
     expect(markup).not.toContain('Not in that figure');
     // With the switch on, the line that prices are missing stands beside it alone.
     const on = wildernessSetupViewFor('vetion', { prices: false });

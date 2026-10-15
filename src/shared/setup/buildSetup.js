@@ -359,6 +359,19 @@ function bossZoneNote(activity, zone) {
   return reason('WILDERNESS_BOSS', params, isText(place.source) ? place.source : undefined);
 }
 
+// What a selection made without prices wears or carries that the death table says is lost for good
+// when a player kills you above level 20 Wilderness (riskOf() basis 'gone', which needs no price:
+// the rows are of items that cannot be traded). → [name], worn in the order of the slots, then
+// carried; [] without a selection.
+function goneWithoutPrices(ctx, selection) {
+  if (!isRecord(selection) || !isRecord(ctx.deathIndex)) return [];
+  const ids = [
+    ...WORN_SLOTS.map((slot) => selection.slots?.[slot]?.pick?.ownedId),
+    ...listOf(selection.special).map((entry) => entry?.ownedId),
+  ].filter(Number.isInteger);
+  return ids.filter((id) => riskOf(ctx, id).basis === 'gone').map((id) => ctx.index.nameOf(id));
+}
+
 // The notes of a setup with a risk profile after the zone note, in the order of W§6.1 (the
 // Wilderness plan's 5.7, with D6, D19, D26 and D28). risk: SetupResult.risk. selection: of bank
 // mode, where something was picked.
@@ -369,7 +382,10 @@ function bossZoneNote(activity, zone) {
 //   required item not kept; RISK_SPECIAL_LEFT, one per cause; RISK_CHECK_GAME; RISK_SKULL with
 //   3 or 4 kept; RISK_PROTECT_ITEM with 4 or 1; RISK_PVM_DEATH at a boss.
 //   Without prices or the death table (D28): RISK_MODE_OFF with the switch off, RISK_NO_PRICES
-//   where prices are missing, RISK_KEPT_RULE, RISK_CHECK_GAME, RISK_PVM_DEATH; no figure.
+//   where prices are missing, RISK_KEPT_RULE, RISK_CHECK_GAME, RISK_PVM_DEATH; no figure. Without
+//   prices, RISK_GONE_WORN of the form without a figure (figure false) after RISK_KEPT_RULE, where
+//   something worn or carried is lost for good: the death table alone says so (review of the
+//   Wilderness work, finding 10).
 //   Recommended mode and an example loadout: RISK_KEPT_RULE, RISK_CHECK_GAME (W§7.4).
 //   The bank not known: nothing more; the setup is blocked.
 function riskNotes(ctx, risk, selection) {
@@ -380,7 +396,15 @@ function riskNotes(ctx, risk, selection) {
   if (why === 'recommended' || why === 'example') return [keptRule, checkGame];
   if (why === 'bankUnknown') return [];
   if (why === 'noPrices' || why === 'noTable') {
-    return [...(on ? [] : [reason('RISK_MODE_OFF')]), ...(why === 'noPrices' ? [reason('RISK_NO_PRICES')] : []), keptRule, checkGame, ...pvm];
+    const gone = why === 'noPrices' ? goneWithoutPrices(ctx, selection) : [];
+    return [
+      ...(on ? [] : [reason('RISK_MODE_OFF')]),
+      ...(why === 'noPrices' ? [reason('RISK_NO_PRICES')] : []),
+      keptRule,
+      ...(gone.length > 0 ? [reason('RISK_GONE_WORN', { items: gone, figure: false })] : []),
+      checkGame,
+      ...pvm,
+    ];
   }
 
   const required = risk.requiredUnkept.map((entry) => entry.name);
@@ -1017,6 +1041,13 @@ function checkRisk(result, ctx, call, { reasons, required }, problems) {
     for (const slot of WORN_SLOTS) {
       const pick = result.mode === 'bank' ? result.slots?.[slot]?.pick : null;
       if (isRecord(pick) && pick.risk !== null && pick.risk !== undefined) line(6, `${slot}: ${pick.name} says what it risks, and why is ${String(expected)}`);
+    }
+    // Without prices, what is worn or carried and lost for good is named by the death table alone,
+    // in the form without a figure; nowhere else without a figure (review, finding 10).
+    const goneNow = expected === 'noPrices' && picking ? goneWithoutPrices(ctx, { slots: result.slots, special: result.special }) : [];
+    const goneSaid = noted('RISK_GONE_WORN');
+    if (!same(goneSaid, goneNow.length > 0 ? [reason('RISK_GONE_WORN', { items: goneNow, figure: false })] : [])) {
+      line(6, `RISK_GONE_WORN names ${goneSaid.map((entry) => listOf(entry.params?.items).join(', ')).join('; ') || 'nothing'}, and what is lost for good without a figure is ${goneNow.join(', ') || 'nothing'}`);
     }
     return;
   }

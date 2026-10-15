@@ -229,29 +229,43 @@ describe('wildernessSetup: the risk of a setup and its notes', () => {
     expect(buildSetup(ofBank('mid'), { ...call, risk: riskProfile(call, settings) }, 'bank').risk.active).toBe(true);
   });
 
-  it('wildernessSetup: without prices RISK_NO_PRICES and no figure', () => {
+  it('wildernessSetup: without prices RISK_NO_PRICES and no figure, and the Fighter torso worn is named lost for good by the death table alone (review, finding 10)', () => {
     const { result, problems } = setupOf(VETION, 'Melee', ofBank('mid', { prices: null }));
 
     expect(problems).toEqual([]);
     expect(result.risk).toEqual({
       zone: 'in', kept: 3, limit: LIMIT, on: true, active: false, why: 'noPrices', total: null, keptItems: [], lost: [], notCounted: [], gone: [], leftOut: [], requiredUnkept: [],
     });
+    // The setup is the one of anywhere else, with the torso in the body slot.
+    expect(result.slots.body.pick).toMatchObject({ ownedId: FIGHTER_TORSO, risk: null });
     expect(riskNotes(result)).toEqual([
       reason('WILDERNESS_BOSS', { zone: 'in', minLevel: 35, maxLevel: 40 }, WILDERNESS_SOURCE),
       reason('RISK_NO_PRICES'),
       reason('RISK_KEPT_RULE', { setting: 3 }),
+      reason('RISK_GONE_WORN', { items: ['Fighter torso'], figure: false }),
       reason('RISK_CHECK_GAME'),
       reason('RISK_PVM_DEATH', { zone: 'in' }),
     ]);
+    expect(reasonSentence(riskNotes(result)[3])).toBe(
+      'Fighter torso: the wiki says it is lost for good when a player kills you above level 20 Wilderness and it is not among the items kept, unless it is locked with a Trouver parchment.',
+    );
+    // checkSetup holds it: left out, or with the figure's form, it is a fault.
+    const call = bossCall(VETION, 'Melee');
+    const ctx = ofBank('mid', { prices: null });
+    const without = { ...result, notes: result.notes.filter((entry) => entry.code !== 'RISK_GONE_WORN') };
+    expect(checkSetup(without, ctx, call)).toEqual([expect.stringMatching(/^risk 6: RISK_GONE_WORN names nothing/)]);
+    const figured = { ...result, notes: result.notes.map((entry) => (entry.code === 'RISK_GONE_WORN' ? reason('RISK_GONE_WORN', { items: ['Fighter torso'] }) : entry)) };
+    expect(checkSetup(figured, ctx, call)).toEqual([expect.stringMatching(/^risk 6: /)]);
   });
 
-  it('wildernessSetup: the switch off without prices says RISK_MODE_OFF and RISK_NO_PRICES, and has no RISK_TOTAL, no kept items and no RISK_GONE_WORN', () => {
+  it('wildernessSetup: the switch off without prices says RISK_MODE_OFF and RISK_NO_PRICES, has no RISK_TOTAL and no kept items, and names the torso in RISK_GONE_WORN without a figure', () => {
     const { result, problems } = setupOf(VETION, 'Melee', ofBank('mid', { prices: null }), { on: false });
 
     expect(problems).toEqual([]);
     expect(result.risk).toMatchObject({ on: false, active: false, why: 'noPrices', total: null, keptItems: [], gone: [] });
-    expect(codes(riskNotes(result))).toEqual(['WILDERNESS_BOSS', 'RISK_MODE_OFF', 'RISK_NO_PRICES', 'RISK_KEPT_RULE', 'RISK_CHECK_GAME', 'RISK_PVM_DEATH']);
-    // The torso is worn, and nothing says what it risks.
+    expect(codes(riskNotes(result))).toEqual(['WILDERNESS_BOSS', 'RISK_MODE_OFF', 'RISK_NO_PRICES', 'RISK_KEPT_RULE', 'RISK_GONE_WORN', 'RISK_CHECK_GAME', 'RISK_PVM_DEATH']);
+    expect(noted(result, 'RISK_GONE_WORN')).toEqual([reason('RISK_GONE_WORN', { items: ['Fighter torso'], figure: false })]);
+    // The torso is worn, and no pick says what it risks.
     expect(result.slots.body.pick).toMatchObject({ ownedId: FIGHTER_TORSO, risk: null });
   });
 
