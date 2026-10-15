@@ -2,7 +2,7 @@
 
 **For agentic workers: implement task by task; each task is done when its tests and the whole suite pass and it is committed.**
 
-**Goal.** For a Wilderness boss, the King Black Dragon and a Slayer task from Krystilia, "From my bank" picks a setup that is cheap to lose. The weapon is never swapped for a cheaper one; at most K items that cost more than a limit to lose are worn, K being the number the game keeps on a death (3 by default); they are the picks that add the most damage bonus over what the slot would hold under the limit; every other slot holds the wiki's best-ranked found item that costs the limit or less to lose (25,000 gp by default), or stays empty and names what to buy. Nothing the wiki says is lost for good is worn. The setup states what a kill by another player would cost at GearScape's prices, what the figure leaves out, and the wiki's rules it rests on. A switch "Wilderness risk mode", on by default and remembered per activity, shows the setup GearScape picks anywhere else, with its own figure. "Recommended (wiki)" shows what every row of a Wilderness table would cost to lose. Settings choose the items kept (3, 4, 1 or 0) and the limit (10,000, 25,000, 50,000 or 100,000 gp).
+**Goal.** For a Wilderness boss, the King Black Dragon and a Slayer task from Krystilia, "From my bank" picks a setup that is cheap to lose. The weapon is never swapped for a cheaper one; at most K items that cost more than a limit to lose are worn, K being the number the game keeps on a death (3 by default); they are the picks that add the most damage bonus over what the slot would hold under the limit; every other slot holds the wiki's best-ranked found item that costs the limit or less to lose (25,000 gp by default), or stays empty and names what to buy. A slot a Slayer task needs wears the cheap copy of what it needs where no kept place is left for the dear one, and names the item when only a dear one is found. Nothing the wiki says is lost for good is worn. The setup states what a kill by another player would cost at GearScape's prices, what the figure leaves out, and the wiki's rules it rests on. A switch "Wilderness risk mode", on by default and remembered per activity, shows the setup GearScape picks anywhere else, with its own figure. "Recommended (wiki)" shows what every row of a Wilderness table would cost to lose. Settings choose the items kept (3, 4, 1 or 0) and the limit (10,000, 25,000, 50,000 or 100,000 gp).
 
 **Architecture.** The boss table `boss-keys.json` gains a curated column `wilderness` (zone `in` or `approach`, the levels), checked against the saved Boss page, the strategy pages' category and the Slayer masters of the monster rows; the call of a setup carries the zone. The item index gains the wiki's `value` of every item. A new curated table `death-items.json` says what a player kill does to an item that cannot be traded (repair, lost for good above level 20, converted, bought again, Perdu's price, always kept), held to the saved pages "(broken)", "(l)" and "Perdu" by the curated validator. A new pure module `src/shared/setup/risk.js` gives an item its two numbers (what it costs to lose, what the game compares it by), the risk profile of a call, the game's kept items and the figure. The slot walk of `src/shared/setup/select.js` runs the rule of the Wilderness spec's section 5.6 when the call carries a profile with the switch on; `buildSetup.js` puts the risk notes in their order and holds every setup to the invariants of section 7.9; `recommended.js` and `inventory.js` add their figures. `src/main/engines.js` gives a setup its profile from the settings and works out the summaries of a Wilderness activity with prices; the boss list stays without prices and without the rule. The renderer draws a mark on the boss list, the switch, the figure and the kept items on the setup, the loss on the rows of Recommended, and a Settings section. A Wilderness pass of the dry run, with a check of its own, holds every setup of every Wilderness boss and every Krystilia task to the rule for the four synthetic banks.
 
@@ -21,7 +21,7 @@ Do not read `docs/superpowers/plans/2026-10-13-gearscape-stage-1-foundation.md`.
 
 **Order.** After Getting there and its reviews, before stage 3b. The rulings: "Built after stage 3a, because it changes the same selection code."
 
-**Review.** Not reviewed yet. Findings of a review go into section 10, each with what became of it.
+**Review.** Reviewed once before task 1 (2026-10-15, twelve findings, all applied; D7 was turned back to W§5.2 and D25 to D29 were added). Section 10 says what became of each. Findings of a later review go there too.
 
 ---
 
@@ -105,9 +105,16 @@ In the code as it stands (read for this plan):
 - Settings are app-wide and checked in `src/main/settings.js`; `gs:settings:set` passes every key to `settings.set`, which keeps only valid ones.
 - Bank mode draws only what was found (L§10); a slot's sentences may still name what was not found.
 
+Measured for the review (section 10), with throwaway scripts in the session scratch folder on `SAVED\wilderness\wiki\item-values.json`, the saved alias map (`wiki-research-7f3a\dl\tools_equipment_aliases.json`), the saved prices (`wiki-research-7f3a\v2\latest.json`) and `SAVED\wilderness\scripts\death-table.mjs`:
+
+- **Alias families of the death table's names** (D25). The map sends 28067 Fighter torso (or) and 28069 Fighter torso (l)(or) to 10551 Fighter torso, 19722 Dragon defender (t) and 27008 Dragon defender (l)(t) to 12954 Dragon defender, 42 recoloured Slayer helmet (i) ids (19641 and 25179 Black slayer helmet (i) among them) to 11865 Slayer helmet (i), and the Masori assembler to Ava's assembler. Over the names of the simulation's table, 136 ids are reached through a family only (ornamented, locked and ornamented, recoloured and Deadman copies), and none through the families of two entries. Values: Fighter torso (or) 65,006, Dragon defender (t) 68,007, Black slayer helmet (i) 90,000.
+- **The list of "(l)"** (30 entries) maps as 5.3 says: 27 to `lost` rows of "(broken)" (the nine "(l)(or)" are versions of pages "… (or)" that the map sends to the base item), Rune pouch (l) and Divine rune pouch (l) to their own pages, Ancient sceptre (l) (27626) to the page "Ancient sceptre", which "(broken)" does not list (its four coloured forms it does). The page's line 12 says a locked item not on the list behaves like its unlocked form (D7).
+- **"(broken)" and Perdu** share four items: Ava's assembler (Perdu 7,000, repair 240,000) and the imbued Guthix, Saradomin and Zamorak capes (Perdu 250,000, repair 96,000).
+- **Prices** (the mid of high and low, rounded): Magic shortbow 750, Magic shortbow scroll 49,853, Black mask 854,553, Facemask 659, Anti-dragon shield 129, Dragonfire shield 3,440,797.
+
 ### 2.3 Requests of this planning session
 
-None. Nothing was fetched; nothing was read from a `.runelite` folder.
+None. Nothing was fetched; nothing was read from a `.runelite` folder. The review's measurements read saved files only.
 
 ---
 
@@ -122,25 +129,30 @@ Reviewers: these are deliberate. Each says why. The rulings themselves are W§11
 | D3 | **At a boss the location condition reads the zone alone.** For an activity of kind `boss`, `location` answers `met` when `call.wilderness` is true and `unmet` otherwise; the heuristic "a setup whose own weapon lists hold a Wilderness weapon is written for the Wilderness" is not asked there. It stays for Slayer and monster activities, which have no curated zone. An item the wiki lists keeps `wikiListed` and is judged as before. | The column is curated and checked against the wiki (W§3.2); the heuristic marks nine bosses far from the Wilderness, where a held Viggora's chainmace could otherwise be worn as a fill. Task 1 counts how many picks of the four banks change. |
 | D4 | **The risk profile.** `call.risk = { zone, kept, limit, on }` is added by the engines to a call with a zone, from the settings, in `setup()` and `selfCheck()` only: never to the calls of the boss list and never to its summaries (W§7.6). `riskProfile(call, settings)` of `risk.js` is the one place that makes it. Every pure module reads `call.risk`; a call without it is exactly today's. | The rule needs prices, which only a setup has. A list judged by the rule would be rebuilt with every price fetch. |
 | D5 | **Settings, and where the switch is remembered.** `wildernessKept` (3, 4, 1, 0; default 3), `wildernessLimit` (10,000, 25,000, 50,000, 100,000; default 25,000) and `wildernessRiskOff`, a list of the activity ids whose switch is off (at most 300, each `boss:…`, `slayer:…` or `monster:…`, default empty), all three in `src/main/settings.js`. No setting without a limit. | Ruling 1 lists four limits; the switch of ruling 4 is what shows the setup without the rule, so "no limit" would add a second way to do less. The rulings call kept and limit "a setting", and "remembered per activity" is a way of reading the app's setups, like `setupMode`, not a fact about an account; app-wide settings need no new account call (the travel plan's review made account writes narrow). Storing only the activities that are off means a new activity starts on. |
-| D6 | **With the switch off the setup still states its figure.** The picks are today's; `summariseRisk` still works out the game's kept items and the figure on them, nothing is designated, and an item the wiki says is lost for good is named in `RISK_GONE_WORN` instead of being counted (W§5.6 "Risk mode off", W§6.1). | The user sees what the normal setup costs (568,000 gp and a Fighter torso at Vet'ion with the mid bank) beside the cheap one. A figure that left the torso out in silence would break rule 16. |
-| D7 | **A locked copy is mangled above level 20, whatever its unlocked form does.** In W§5.2's loss table a locked copy (its version anchor begins "Locked", or its name holds "(l)") of an item with a `broken` row is basis `mangled` at `mangledRepair` (500,000), and this comes before rule 4 ("breaks → repair"). | W§5.2 lists "lost above level 20 and locked → mangled" after "breaks → repair", which would price a Fire cape (l) at its unlocked repair of 150,000. The page "(l)" (U2, W Appendix D) says a locked item is broken up to level 20 and mangled above it, and every boss in zone `in`, the lever of the King Black Dragon and the rules W§3.3 applies to Krystilia's tasks are above level 20. The figure only rises. |
+| D6 | **With the switch off the setup still states its figure**, where prices and the death table are there (D28). The picks are today's; `summariseRisk` still works out the game's kept items and the figure on them, nothing is designated, and an item the wiki says is lost for good is named in `RISK_GONE_WORN` instead of being counted (W§5.6 "Risk mode off", W§6.1). | The user sees what the normal setup costs (568,000 gp and a Fighter torso at Vet'ion with the mid bank) beside the cheap one. A figure that left the torso out in silence would break rule 16. |
+| D7 | **A locked copy follows its item's row, as W§5.2 orders it** (turned back in review, finding 1). A `broken` row whose `aboveLevel20` is `breaks` costs its repair (plus the price of `plusPriceOf`), locked or not. Basis `mangled` at `mangledRepair` (500,000) is only for a locked copy (its version anchor begins "Locked", or its name holds "(l)") of a `broken` row whose `aboveLevel20` is `lost`, and of an item of `lockedMangled` (D25). An unlocked copy of a `lost` row is `gone`. | The saved page "(l)" (`SAVED\wilderness\wiki\_l_.wiki.txt:12`, rev 15350283) says that a locked item not on its list (the Fire cape (l) is its own example) was locked before the rework of 17 June 2026, is discontinued, and behaves like its unlocked counterpart, that is, it breaks. Its list names exactly the items whose row is `lost` (and the rune pouches and the Ancient sceptre, D25). So a Fire cape (l) costs 150,000, a Dragon defender (l) 240,000 and an Avernic defender (l) 600,000 (I5) to repair; a Fighter torso (l) or an Infernal cape (l) is mangled at 500,000. The plan's first version priced every locked copy as mangled, which the page contradicts and which lowered the Avernic defender (l) by 100,000. |
 | D8 | **Barrows pieces are named in the table.** W§5.2's keep value of "a Barrows piece" (the price of its broken version, K9) needs to know which items those are. `death-items.json` gains `keepByBroken: [{ items, source, evidence }]` with the 24 pieces of the six brothers; the keep value is the price of the version of the item's page whose `versionClass` is `broken`. | No field of the data says which items are Barrows equipment; the condition table's Barrows sets name pieces for a set rule, not for this. A list the validator checks (every page has a broken version) is the honest form. |
 | D9 | **A cached item index without values is not current.** A dataset definition may give `current(value) → boolean`; the registry treats a copy that fails it as past its time: answered at once and fetched again in the background, like any expired copy. The item index's test is "some row has a numeric `value`". | W§7.3: "A cache written before the change has no values; the item index is then fetched again on the next start." The registry judged a copy by its age alone, so a user's cache would hold no values for up to seven days. |
 | D10 | **The death table is held to saved pages, not to a dataset of the app.** `validateDeathItems` reads the three pages from `SAVED\wilderness\wiki` through `saved.mjs` when the dev script runs, and from the fixtures in the tests. The app ships the table and reads no "(broken)" page at run time. | W§7.3 extends the request of §3.4; in the code §3.4's pages are saved data that dev scripts read, and no runtime dataset of curated-source pages exists. The app needs the table, not the pages. |
 | D11 | **Where the code lives.** `risk.js`: `buildDeathIndex`, `riskOf`, `isWearable`, `isCheap`, `riskProfile`, `keptOf` (task 4), `summariseRisk` (task 5). `select.js`: the walk with the rule (task 5). `buildSetup.js`: the notes in their order, `SetupResult.risk`, the invariants (task 6). `recommended.js`, `inventory.js`: their figures (task 6). `fill.js`: `rankSlot`, `comparedMetrics` (task 5). `context.js`: `callZone`, `tradeOfId`, `deathIndex` on the context (tasks 1, 4). | W§7.8, fitted to the modules as they are. `notesOf` stays the one place the order of the notes is written. |
-| D12 | **Candidate lists come from one walk of the slot.** W§5.1's simulation listed a slot's candidates by marking each pick unusable and walking again. The implementation adds `candidatesOf(slot, state, weapon)` to the walk: it judges every entry of the slot's list as `walkList` would (the same `judge`, the same part of a multi-style cell, stopping at a "None" row) and keeps every accepted entry with its found copy, then appends the fill candidates in the order `fillSlot` ranks them (`rankSlot`, rows with a positive value in a compared bonus only). The rule then runs as W§5.6: a first run without explanations learns the weapon, the candidates, `best`, `cheap` and the keepers; the second walks with the vetoes; the order check of step 8 repeats the second without explanations until it holds, and the last pass explains once. | One walk per slot instead of dozens, and every candidate has passed the same conditions, label hint and ammunition rules as a pick. The dry run holds the time (task 9). |
+| D12 | **Candidate lists come from one walk of the slot.** W§5.1's simulation listed a slot's candidates by marking each pick unusable and walking again. The implementation adds `candidatesOf(slot, state, weapon)` to the walk: it judges every entry of the slot's list as `walkList` would (the same `judge`, the same part of a multi-style cell, stopping at a "None" row) and keeps every accepted entry with its found copy, then appends the fill candidates in the order `fillSlot` ranks them (`rankSlot`, rows with a positive value in a compared bonus only). A slot a row of required items locks has instead the row's found entries, in `lockedPick`'s order (D26). The rule then runs as W§5.6: a first run without explanations learns the weapon, the candidates, `best`, `cheap` and the keepers; the second walks with the vetoes; the order check of step 8 repeats the second without explanations until it holds, and the last pass explains once. | One walk per slot instead of dozens, and every candidate has passed the same conditions, label hint and ammunition rules as a pick. The dry run holds the time (task 9). |
 | D13 | **The gain is in the bonuses `FILL_STAT` compares.** The first and second bonus of `COMPARED` of `fill.js` for the class the open slots are filled for (`fillClass` of the walk), exported as `comparedMetrics(cls)`. `{metric}` of `RISK_KEPT` is the name `fill.js` gives the bonus ("strength bonus", "ranged strength", "magic damage"), `{gain}` the difference as the game shows it. | W§5.6 step 5.3 names "the first bonus §8.5 compares"; one list of bonuses keeps the fill and the gain from drifting apart. |
-| D14 | **Sentences.** W§6 as the rulings leave it, with the additions this plan makes, which the Wilderness spec carries since this plan was written (W§6.1, 6.2, 6.7): `RISK_MODE_OFF` and `RISK_GONE_WORN` (D6), `RISK_SETTING_HELP` (the help texts of the Settings section, rule 18), the form `gone` of `RISK_LOSS` (a Recommended row of an item lost for good, and a pick with the switch off), the form of `RISK_LOSS_UNKNOWN` without a value (a Recommended row), and a form for 1 of every sentence with `{kept}`. A limit and a game value are written in full ("25,000 gp", `formatNumber`); a price or a loss through `formatGp` ("about 7.4K gp"). `RISK_LAIR_FEE` is not built (ruling 8). | Rule 18; ruling 4 needs the two sentences of the switch; "one of the 1 most valuable items" is no English. A limit is an exact setting that reads as its option reads. |
-| D15 | **Where the panel draws it** (L§9 fitted). The switch stands in the line of controls, as the on-task switch does, with `RISK_MODE` or `RISK_MODE_OFF` beside it. Above the panel, quiet, the notes that say or qualify the figure: `WILDERNESS_BOSS` or `WILDERNESS_TASK`, `RISK_NO_PRICES`, `RISK_TOTAL`, `RISK_EXCLUDES`, `RISK_NOT_COUNTED`, `RISK_GONE_WORN`, `RISK_WEAPON_UNKEPT`, `RISK_CHECK_GAME`, `RISK_SKULL`, `RISK_PROTECT_ITEM`. The wiki's background rules fold under "Wilderness rules (N)" (fold `risk`): `RISK_KEPT_RULE`, `RISK_PVM_DEATH`, `RISK_SPECIAL_LEFT`. The doll marks a slot whose pick the game keeps (`kept`, a new mark in the key); its card and the opened slot show `RISK_KEPT`, `RISK_KEPT_FREE` and `RISK_LOSS` among the details. A carried special-attack weapon shows its risk line, quiet. A Recommended alternative shows its `RISK_LOSS` (or `RISK_LOSS_UNKNOWN`) quietly after its price, in the list and in the card of the doll. An inventory's risk notes stand under its grid. | L§9: what changes how a setup is read stands above, quiet, and reference material folds; the review of that pass found notes that change the reading folded away, so every note that qualifies the figure stays with it. Q3 asks the user. |
+| D14 | **Sentences.** W§6 as the rulings leave it, with the additions this plan makes, which the Wilderness spec carries since this plan was written (W§6.1, 6.2, 6.7): `RISK_MODE_OFF` and `RISK_GONE_WORN` (D6), `RISK_SETTING_HELP` (the help texts of the Settings section, rule 18), the form `gone` of `RISK_LOSS` (a Recommended row of an item lost for good, and a pick with the switch off), the form of `RISK_LOSS_UNKNOWN` without a value (a Recommended row), and a form for 1 of every sentence with `{kept}`. A limit and a game value are written in full ("25,000 gp", `formatNumber`); a price or a loss through `formatGp` ("about 7.4K gp"). `RISK_LAIR_FEE` is not built (ruling 8). The review added, marked "(review)" in 5.4: `RISK_LOSS_PRICE` (the form `price` of `RISK_LOSS` as a code of its own, ESTIMATE, finding 10); `RISK_BUY` as ESTIMATE; `RISK_SETTING_HELP` `kept` as a RULE sentence followed by `RISK_KEPT_RULE` (finding 10); the forms `required` of `RISK_WEAPON_UNKEPT` and the optional `required` of `RISK_MODE` (D26); the optional `plus` of `RISK_LOSS` converted and of `RISK_ASSUMED_VALUE` (D27); the forms of `RISK_SPECIAL_LEFT` by `cause` and of `RISK_INV_ITEM` by what is known (finding 11); `RISK_PVM_DEATH` `approach` narrowed to the instance and with the warning of G16 (finding 12). Task 4 writes each into W§6, and G16 into W Appendix D, in its commit (rule 18). | Rule 18; ruling 4 needs the two sentences of the switch; "one of the 1 most valuable items" is no English. A limit is an exact setting that reads as its option reads. A code has one provenance (`reasons.js`), so a sentence that states a wiki rule and one that gives GearScape's price cannot share a code. |
+| D15 | **Where the panel draws it** (L§9 fitted). The switch stands in the line of controls, as the on-task switch does, with `RISK_MODE` or `RISK_MODE_OFF`, and `RISK_NO_PRICES` where it stands, beside it. Above the panel, quiet, the notes that say or qualify the figure: `WILDERNESS_BOSS` or `WILDERNESS_TASK`, `RISK_TOTAL`, `RISK_EXCLUDES`, `RISK_NOT_COUNTED`, `RISK_GONE_WORN`, `RISK_WEAPON_UNKEPT`, `RISK_CHECK_GAME`, `RISK_SKULL`, `RISK_PROTECT_ITEM`. The wiki's background rules fold under "Wilderness rules (N)" (fold `risk`): `RISK_KEPT_RULE`, `RISK_PVM_DEATH`, `RISK_SPECIAL_LEFT`. The doll marks a slot whose pick the game keeps (`kept`, a new mark in the key); its card and the opened slot show `RISK_KEPT`, `RISK_KEPT_FREE` and its loss line (`RISK_LOSS`, `RISK_LOSS_PRICE` or `RISK_LOSS_UNKNOWN`) among the details. A carried special-attack weapon shows its risk line, quiet. A Recommended alternative shows its loss line quietly after its price, in the list and in the card of the doll. An inventory's risk notes stand under its grid. | L§9: what changes how a setup is read stands above, quiet, and reference material folds; the review of that pass found notes that change the reading folded away, so every note that qualifies the figure stays with it. Q3 asks the user. |
 | D16 | **The boss list draws a mark and no figure** (W§7.6): a badge "Wilderness" (zone `in`) or "Through the Wilderness" (`approach`) beside the tier, on the row and on the page of the boss. A Wilderness boss's state is what it is without the mark. | The list is built without prices; a figure without its notes would mislead. |
 | D17 | **Summaries with the rule belong to the setup.** For a call with a profile whose switch is on, `setup()` builds the summaries with the priced context and the profile, kept with the setups of that price fetch under a key of the activity, the on-task switch, the monster and the profile; the strip, the default variant, `chosen.by` and `VARIANT_DEFAULT` read them. With the switch off the setup reads the list's summaries. | W§7.6; the strip, the default and the setup then agree (W§5.6 "Default variant"). |
 | D18 | **A Krystilia task needs the exporter.** A task whose master the sync does not name (RuneLite's config alone) is no Wilderness activity, and no switch of W§3.3 is drawn, until the user answers Q1. | The rulings do not speak of that switch; building it means a new narrow account call and a change of the task facts that Getting there's Wilderness fold reads as well (travel plan, section 11, finding 5). It is the user's to decide. |
-| D19 | **The special-attack weapons and the inventory** follow W§5.6 step 10 and W§7.5: a special weapon is carried only when it is wearable and cheap and its keep value times 1.25 is at most the floor, or takes a free place as a keeper; the others are named in `RISK_SPECIAL_LEFT` and are not added as `INV_SWITCH` lines. The inventory decides nothing new: it gains a total and notes (`RISK_INV_TOTAL`, built by ruling 8; `RISK_INV_ITEM`; the looting bag; the rune pouch). | As written; one place for each rule. |
+| D19 | **The special-attack weapons and the inventory** follow W§5.6 step 10 and W§7.5: a special weapon is carried only when it is wearable and cheap and its keep value times 1.25 is at most the floor, or takes a free place as a keeper; the others are named in `RISK_SPECIAL_LEFT`, one note per cause (`limit`: over the limit with no place free; `order`: cheap, but within the margin of the floor; `gone`; `unknown`: not wearable for want of a rule), and are not added as `INV_SWITCH` lines. The inventory decides nothing new: it gains a total and notes (`RISK_INV_TOTAL`, built by ruling 8; `RISK_INV_ITEM`; the looting bag; the rune pouch). | As written; one place for each rule. |
 | D20 | **What a figure counts.** Everything worn and every carried special-attack weapon, but ammunition a weapon fires (arrows, bolts, darts, javelins: a stack of unknown size), which is named in `RISK_AMMO` with the price of one piece and is in no kept set and no figure. A blessing in the ammunition slot is one item like any other: it has `pick.risk`, competes for the kept places and is counted (W§5.1). Wherever this plan writes "without the ammunition" it means ammunition a weapon fires. The inventory is a line of its own and is not in the figure (W§7.5, ruling 8). | W§5.6 steps 9, 11 and 12 leave "the ammunition" out because its cost hangs on how many pieces are brought, which is true of a stack and not of a blessing. |
 | D21 | **The fixtures.** A new folder `test/fixtures/wilderness`, cut by a new `scripts/fixtures/cut-wilderness-fixtures.mjs` from the saved data: the strategy pages of Vet'ion, Calvar'ion, Callisto, Chaos Elemental, Crazy archaeologist and the King Black Dragon whole, their bucket rows, and the three pages of the death table. The slices of `test/fixtures/setup` (items, equipment, prices, monsters) name those pages too, as they name the Slayer gear pages, and their item rows gain `value`. The tests' synthetic banks are the four of stage 2a. | W§8 asks for these pages; one set of slices serves every folder, as since stage 3a. Calvar'ion is added to W§8's five for S5. |
-| D22 | **The dry run's own check** (task 9) reads `death-items.json`, the seeded item index (with its values) and the seeded prices, resolves names by its own lookup of the item rows, works out each item's loss, keep value and limit value by W§5.2 (and D7, D8) without `risk.js`, and holds every bank setup of a Wilderness activity to them. A golden table of three lines of W Appendix B (Vet'ion, mid bank, "Melee"; Callisto, mid bank, "Magic"; Calvar'ion, late bank, "Melee"), the picks and the designated keepers worked out by the simulation and checked by hand against W§5.4, is held on the saved data. | As the travel plan's D28: a check that asks the code for its own numbers cannot see a wrong number. |
+| D22 | **The dry run's own check** (task 9) reads `death-items.json`, the seeded item index (with its values), the seeded alias map and the seeded prices, resolves names by its own lookup of the item rows and follows the alias map to a name's family as D25 says, works out each item's loss, keep value and limit value by W§5.2 (with D7, D8, D25 and D27) without `risk.js`, and holds every bank setup of a Wilderness activity to them. Its own numbers are those of D7: a Fire cape (l) 150,000, an Avernic defender (l) 600,000, a Fighter torso (l) 500,000 mangled, a Fighter torso (or) gone. A golden table of three lines of W Appendix B (Vet'ion, mid bank, "Melee"; Callisto, mid bank, "Magic"; Calvar'ion, late bank, "Melee"), the picks and the designated keepers worked out by the simulation and checked by hand against W§5.4, is held on the saved data. | As the travel plan's D28: a check that asks the code for its own numbers cannot see a wrong number. |
 | D23 | **The smoke runs a Wilderness boss.** The seeded profile holds the six Wilderness pages of the fixtures; the Bosses view's smoke steps also open the first row of the list that has a setup and a zone, in "From my bank" and in "Recommended (wiki)", and flip the switch off and on; `seededRunProblems` asks for that setup in both modes. | The task asks it; the profile's mid bank holds what the rule needs at Vet'ion (S1). |
 | D24 | **Getting there is unchanged.** Risk on the way to a place (a teleport into deep Wilderness, an obelisk, the lever) is not stated; only the King Black Dragon's `WILDERNESS_BOSS` of the form `approach` speaks of the way. | The Wilderness spec does not cover routes; the travel plan deferred it to "the rule's own sentences", and the figure of the setup is what is carried on the way. Section 8. |
+| D25 | **A name of the death table stands for its alias family** (review, findings 2 and 3). `familyIdsOfName(index, name)` of `wikiIndex.js` gives the ids of the name's page (`idsOfPage`) and the equipment ids of the name (`equipmentIdsOfName`), each with `index.family(id)`: the ornamented, recoloured and locked copies the alias map sends there. Every lookup of the death index answers for those ids (`rowOf`, `keepValueOf`, `brokenOf`, `alwaysLostOf`, `lockedMangledOf`). An id that a name of the table names directly belongs to that name's entry; an id reached only through a family belongs to the entry whose family reaches it; an id that two entries reach only through their families is a problem of the validator. So 28067 Fighter torso (or) and 28069 Fighter torso (l)(or) answer the Fighter torso's row (`gone`; the locked one `mangled`), 19722 Dragon defender (t) and 27008 Dragon defender (l)(t) the Dragon defender's (repair 240,000), the recoloured Slayer helmet (i) ids (19641, 25179 and the others the map sends to 11865) the converted row of the Slayer helmet (i); the Masori assembler, which the map sends to Ava's assembler, keeps its own row of "(broken)". The table gains `lockedMangled: [{ items: ['Ancient sceptre'], source, evidence: ['I32'] }]`: the one item of the list of "(l)" that is neither a `lost` broken row nor a rune pouch; its own page says a locked copy is mangled and costs 500,000 to repair (I32). The unlocked Ancient sceptre gets no row (section 8). | The walk finds held copies through the family (`resolveName`), while the table answered for a name's page and equipment name alone: a Fighter torso (or), lost for good, was `unknown` with a value of 65,006 and worn at a limit of 100,000 (against ruling 7); a Dragon defender (t) and a Black slayer helmet (i) were worn unprotected as "not counted"; at lower limits `SKIP_RISK_UNKNOWN` said "no wiki rule", untrue. The alias map is the wiki's own, and the page "(l)" itself lists the Fighter torso (l)(or), so this does not grow the table by analogy (W§7.2). No synthetic bank held such a copy, so the edge bank gains one (task 3). |
+| D26 | **A slot a row of required items locks, under the rule** (review, finding 4). Its candidates are the row's found entries in the order `lockedPick` places them; `best` is `lockedPick`'s answer (today's pick), `cheap` the first of them that is wearable and cheap. Step 5: after the weapon, each locked slot whose `best` has a limit value above the limit takes the next free place, in the order of `WORN_SLOTS`, before the wanted slots by gain (W§5.6 step 2: "treated like the weapon in step 5"); it then wears `best` and is designated. A locked slot that is not a keeper (no place free, kept 0, dropped by step 8) wears `cheap`, with the `SKIP_RISK_*` reasons on the found entries ahead of it. Where its row has no wearable cheap found entry it wears `best` all the same, as the weapon is worn: its loss is in the figure, `SelectionRisk.requiredUnkept` holds it, the setup carries `RISK_WEAPON_UNKEPT` of the form `required` and `RISK_MODE` names it in `required`; a `gone` best is named in `RISK_GONE_WORN` (W§7.9 invariant 1). Invariants 3 and 8 of `checkSetup` and the dry run's `keptBeyondSetting` excuse an item of a locked slot over the limit and outside the kept items exactly when `RISK_WEAPON_UNKEPT` names it and no found entry of its row is wearable and cheap. | Read as the weapon, the lock wore a Dragonfire shield on a Krystilia green dragons task, or a Slayer helmet (i) on dust devils, over the limit and unkept at kept 0 or 1, though the same row's Anti-dragon shield or Facemask was found and meets the row; only the weapon had a sentence for that, `RISK_MODE` became false, and invariant 8 and the dry run disagreed. The row decides what the slot must do, not which copy; the place after the weapon keeps the better copy (a Slayer helmet's bonus on task) wherever the setting allows. |
+| D27 | **A converted item's loss includes what cannot be got back** (review, finding 5). A `converted` row may give `plusPriceOf: name \| null` (default null): a tradeable item the player loses with it that the killer does not get. The Magic shortbow (i) converts to a Magic shortbow with `plusPriceOf` "Magic shortbow scroll" (I15: the bow cannot be reverted, the scroll not reclaimed). Its price is added to the loss and to the assumed keep value; `RISK_LOSS` (converted), `RISK_ASSUMED_VALUE` and `SKIP_RISK_LIMIT` carry the sum, the first two name the scroll (`plus`). At the saved prices the bow is about 750 gp and the scroll about 49,900 gp: a Magic shortbow (i) costs about 50,600 gp to lose, a keeper at limits under it. | The row counted the plain bow alone, so each Magic shortbow (i) left about twice the default limit out of the figure without saying so (`RISK_EXCLUDES` does not name it) and was classed as cheap. It is the mid bank's weapon at Artio and the Chaos Fanatic. The evidence is the row's own (I15); no row is added. |
+| D28 | **Without prices, or without the death table, there is no figure, whatever the switch says** (review, finding 6). The walk is today's; `selection.risk` has `total` null, `kept`, `lost`, `notCounted`, `gone`, `leftOut`, `keepers` and `requiredUnkept` empty, `weaponUnkept` null, and no pick carries `risk`. `why` is `'noTable'` before `'noPrices'` before `'off'`; the switch's state stays in `risk.on`. Notes: `RISK_MODE_OFF` where the switch is off and `RISK_NO_PRICES` where prices are missing, both where both hold; with the switch on and no prices `RISK_NO_PRICES` stands in `RISK_MODE`'s place. Beyond those, the notes of Recommended mode (W§7.4: `WILDERNESS_BOSS` or `WILDERNESS_TASK`, `RISK_KEPT_RULE`, `RISK_CHECK_GAME`) and `RISK_PVM_DEATH`; no `RISK_TOTAL`, `RISK_EXCLUDES`, `RISK_NOT_COUNTED`, `RISK_GONE_WORN`, `RISK_WEAPON_UNKEPT`, `RISK_SPECIAL_LEFT`, `RISK_SKULL` or `RISK_PROTECT_ITEM`. A missing death table has no sentence of its own: the app ships the table (`tables.deathItems`), so its absence is a fault, a line "risk table: …" of `checkSetup`, and an engines test pins that the shared build has a death index. | Without prices `riskOf` leaves every tradeable item `unknown` with the wiki's value as its keep value: a switched-off setup would print `RISK_TOTAL` "at GearScape's prices" made of repair costs alone, list every tradeable item in `RISK_NOT_COUNTED` and rank the kept items by item values, a figure where W§5.6 "Missing prices" says there is none. `RISK_NO_PRICES` says prices are not downloaded, which is untrue of a missing table. |
+| D29 | **Recommended: groups and words** (review, finding 8). An alternative of kind `group` gets the risk of its found member (`riskOf` of its `ownedId`), else of the item it is shown by (`namedId`, as `tradeOf` answers for a group's price), with its loss line, `RISK_LOSS_UNKNOWN` where no loss is known. An alternative of kind `text` (a name that is no item, "Warm clothing") has `risk` null: it names nothing to lose. Ruling 9's "every row" is read as every alternative that names an item or a group; a row of words alone ("None") has no alternative. | The saved Wilderness tables are full of groups (God blessing, God capes, Imbued god capes, Ardougne cloak, Explorer's ring, the blessed d'hide pieces, God book; Vet'ion has God blessing and Ardougne cloak), and "risk on every alternative that is an item" left them null against ruling 9 and T3. |
 
 ### 3.1 Questions for the user
 
@@ -149,7 +161,7 @@ Each has a default that is safe without an answer; the task named builds the def
 | # | Question | Default built until answered | Task |
 | --- | --- | --- | --- |
 | Q1 | W§3.3 proposes a switch "I am doing this task in the Wilderness" in the Slayer view for a task whose master the sync does not name (RuneLite's config without the Account Data Exporter), stored per task, which would turn the rule on by hand. The rulings do not speak of it. Should it be built? It would add a narrow account call (as "I have this" of Getting there), `account.manual.wildernessTask`, and make such a task a Krystilia task everywhere, Getting there's Wilderness fold included. | Not built (D18). A task is a Wilderness activity only when the exporter names Krystilia. | 7 |
-| Q2 | The sentences of section 5.4: those of W§6 as the rulings leave them, and the four this plan adds (`RISK_MODE_OFF`, `RISK_GONE_WORN`, `RISK_SETTING_HELP`, the form `gone` of `RISK_LOSS`) with the forms for 1 kept item. Are the wordings acceptable? | As written. | 4 |
+| Q2 | The sentences of section 5.4: those of W§6 as the rulings leave them, the four this plan adds (`RISK_MODE_OFF`, `RISK_GONE_WORN`, `RISK_SETTING_HELP`, the form `gone` of `RISK_LOSS`) with the forms for 1 kept item, and those the review added (marked "(review)": `RISK_LOSS_PRICE`, the forms `required` of `RISK_MODE` and `RISK_WEAPON_UNKEPT`, the scroll in `RISK_LOSS` and `RISK_ASSUMED_VALUE`, `RISK_SPECIAL_LEFT` and `RISK_INV_ITEM` by cause, `RISK_PVM_DEATH` `approach`). Are the wordings acceptable? | As written. | 4 |
 | Q3 | The panel (D15): the figure and what qualifies it above the slots, the wiki's background rules folded under "Wilderness rules (N)", the switch with its line in the row of controls, a mark on the kept items. Is that right? | As D15. | 8 |
 
 ---
@@ -169,7 +181,7 @@ Each has a default that is safe without an answer; the task named builds the def
 | M | `src/shared/setup/conditions.js` | `location` at a boss reads the zone alone (D3). | 1 |
 | M | `src/shared/setup/context.js` | `callZone` (1); `tradeOfId`, `deathIndex` on the context (4); the comments of `SetupContext` and `SetupCall`. | 1, 4 |
 | M | `src/shared/setup/buildSetup.js` | `taskFlags` and `WILDERNESS_TASK` read `wildernessTask` (1); the risk notes, `SetupResult.risk`, the reasons of carried items, the invariants (6). | 1, 6 |
-| M | `src/shared/items/wikiIndex.js` | `ItemRow.value`, `valueOf`. | 2 |
+| M | `src/shared/items/wikiIndex.js` | `ItemRow.value`, `valueOf` (2); `familyIdsOfName` (3, D25). | 2, 3 |
 | C | `src/shared/data/death-items.json` | The death table (5.3). | 3 |
 | M | `src/shared/data/index.js` | `tables.deathItems`. | 3 |
 | C | `src/shared/setup/risk.js` | Values, profile, kept items (4); the summary of a selection (5). | 4, 5 |
@@ -207,7 +219,7 @@ Each has a default that is safe without an answer; the task named builds the def
 | --- | --- | --- | --- |
 | M | `scripts/data/build-boss-keys.mjs` | `checkTable` gains the three checks of W§3.2; `wikiData` the gear pages' texts. | 1 |
 | M | `scripts/data/saved.mjs` | The folder `wilderness`: `wildernessPages`, `itemValues`; item rows with `value`. | 2 |
-| M | `scripts/fixtures/cut-setup-fixtures.mjs`, `scripts/fixtures/setup-extra-names.json` | `value` in the item rows (2); the Wilderness pages' names and monster pages in the slices (3). | 2, 3 |
+| M | `scripts/fixtures/cut-setup-fixtures.mjs`, `scripts/fixtures/setup-extra-names.json` | `value` in the item rows (2); the Wilderness pages' names and monster pages in the slices, the extra items of the selection tests, and `bankItems`, the items the cutter adds to a bank (the edge bank's Fighter torso (or), D25) (3). | 2, 3 |
 | C | `scripts/fixtures/cut-wilderness-fixtures.mjs` | Cuts `test/fixtures/wilderness`. | 3 |
 | M | `scripts/data/validate-curated.mjs` | `deathItems` among the tables, held to the saved pages. | 3 |
 | C | `scripts/dry-run-wilderness.mjs` | The Wilderness pass and its own check. | 9 |
@@ -219,7 +231,7 @@ Each has a default that is safe without an answer; the task named builds the def
 | | File | Covers | Task |
 | --- | --- | --- | --- |
 | C | `test/fixtures/wilderness/*` | Six strategy pages, their bucket rows, the three death pages, README. | 3 |
-| M | `test/fixtures/setup/*` | Item rows with `value`; the slices of the six pages. | 2, 3 |
+| M | `test/fixtures/setup/*` | Item rows with `value`; the slices of the six pages; `banks.json` with the edge bank's Fighter torso (or). | 2, 3 |
 | M | `test/shared/setup/data.js` | `WILDERNESS_GOLDEN`, `wildernessRawPage`, `wildernessParsedPage`, `wildernessBucketRows`, `deathPages`, `deathItems` (the table read from `src/shared/data`). | 3 |
 | C | `test/shared/data/deathItems.test.js`, `test/shared/setup/risk.test.js`, `test/shared/setup/wilderness.test.js`, `test/shared/setup/wildernessSetup.test.js`, `test/scripts/dryRunWilderness.test.js` | One file per new piece: the table, the values, the selection, the setup, the dry run. | 3, 4, 5, 6, 9 |
 | M | Existing tests of every modified file; `test/renderer/views/samples.js` (a Wilderness SetupView); `test/main/engines.test.js`; `test/main/settings.test.js`; `test/scripts/smokeProfile.test.js`; `test/main/smoke.test.js`; `test/scripts/dryRunReport.test.js` | Updated contracts. | all |
@@ -292,35 +304,56 @@ Only what is new or changed. Types are plain JSON unless a line says `Map`.
 ### 5.3 The death table (task 3)
 
 ```js
-// src/shared/data/death-items.json  (W§7.2 with D7, D8; ruling 10: citations, no wiki sentence)
+// src/shared/data/death-items.json  (W§7.2 with D7, D8, D25, D27; ruling 10: citations, no wiki sentence)
 // { generatedAt: 'YYYY-MM-DD',
 //   rows: [
 //     { kind: 'broken',    items: [name], repair: int, plusPriceOf: name | null, aboveLevel20: 'breaks' | 'lost', source, evidence },
-//     { kind: 'converted', items: [name], to: [name], source, evidence },
+//     { kind: 'converted', items: [name], to: [name], plusPriceOf: name | null, source, evidence },   D27
 //     { kind: 'rebuy',     items: [name], price: int, source, evidence },
 //     { kind: 'perdu',     items: [name], price: int, source, evidence },
 //     { kind: 'kept',      items: [name], source, evidence } ],
 //   keepValues:   [{ items: [name], value: int, source, evidence }],     Avernic defender 600,000; Barrows gloves 74,400
 //   keepByBroken: [{ items: [name], source, evidence }],                 the 24 Barrows pieces (D8)
+//   lockedMangled: [{ items: [name], source, evidence }],                Ancient sceptre, I32 (D25)
 //   mangledRepair: 500000,
 //   alwaysLost:   [{ items: [name], note: 'lootingBag' | 'runePouch' | 'ether', source, evidence }] }
-// name: an equipment.json name or an item page; it stands for every version of its page, its locked versions
-//   among them. source: the URL of the page. evidence: the ids of W Appendix D the row rests on (['U1', 'I1']).
+// name: an equipment.json name or an item page; it stands for familyIdsOfName(index, name) (D25): every version
+//   of its page, its locked versions among them, every equipment id of the name, and the alias family of each
+//   (ornamented and recoloured copies on pages of their own). An id a name of the table names directly belongs to
+//   that name's entry; an id reached only through a family, to the entry whose family reaches it.
+//   source: the URL of the page. evidence: the ids of W Appendix D the row rests on (['U1', 'I1']).
 // The broken rows are the table "PvP breakable items" of "(broken)" (59 rows: one per plink of the table that has
 //   a cost and a level column); they are written once from the saved page by a script of the session scratch
 //   folder (the method of SAVED\wilderness\scripts\death-table.mjs), and the validator holds them to the page.
+//   Ava's assembler and the three imbued god capes stand in "(broken)" and in Perdu's list: they are broken rows
+//   only (W§5.2 asks the broken row first), and the perdu check accepts their StoreLines.
+// The converted row of the Magic shortbow (i): to ['Magic shortbow'], plusPriceOf 'Magic shortbow scroll',
+//   evidence ['I15'] (D27). Every other converted row has plusPriceOf null.
+// src/shared/items/wikiIndex.js
+// familyIdsOfName(index, name) → [itemId]: index.idsOfPage(name) and index.equipmentIdsOfName(name), each with
+//   index.family(id), each id once, ascending. [] for a name that resolves to nothing.
 // validateDeathItems(table, { index, pages = null, complete = false }) → [string]   (src/shared/data/validate.js)
-//   Shape; every name resolves (index.equipmentIdsOfName or index.idsOfPage; with complete false a name the slice
-//   lacks is skipped, as validateItemSets does); no item stands in two rows of rows[]; every `to` item and
-//   plusPriceOf can be traded; every keepByBroken item's page has a version whose versionClass is 'broken';
+//   Shape; every name resolves (familyIdsOfName is not empty; with complete false a name the slice lacks is
+//   skipped, as validateItemSets does); no name stands in two entries of rows[], or in rows[] and lockedMangled, and
+//   no id that no name names directly is reached through the families of two such entries (D25); every `to` item and
+//   every plusPriceOf can be traded; every keepByBroken item's page has a version whose versionClass is 'broken';
 //   mangledRepair is a whole number. With pages (Map<title, wikitext> of '(broken)', '(l)', 'Perdu'):
 //     the broken rows equal brokenTable(pages.get('(broken)')) in names, repair, plusPriceOf and aboveLevel20;
-//     every StoreLine of perduLines(pages.get('Perdu')) is a perdu item or the family of perdu items (its name
-//       followed by a space and a tier number: "Ardougne cloak" → "Ardougne cloak 1" … "4"), and no perdu row
-//       names a family itself;
-//     every item of lockableItems(pages.get('(l)')) has a broken row.
+//     every StoreLine of perduLines(pages.get('Perdu')) is a perdu item, the family of perdu items (its name
+//       followed by a space and a tier number: "Ardougne cloak" → "Ardougne cloak 1" … "4"), or the item of a
+//       broken row; no perdu row names a family itself;
+//     every entry of lockableItems(pages.get('(l)')) maps to one of three: a broken row whose aboveLevel20 is
+//       'lost', an alwaysLost row of note 'runePouch', or an item of lockedMangled. An entry maps through its ids:
+//       index.idsOfName(entry), else familyIdsOfName(index, the entry without "(l)") ("Void knight top (l)(or)"
+//       → its id 27000 on the page "Void knight top (or)", which the alias map sends to the Void knight top); the
+//       entry maps to the entry of the table that one of those ids belongs to (D25). An entry that maps to
+//       nothing, or to a row that breaks above level 20, is a problem. On the saved data all 30 entries map
+//       (section 2.2): 27 to lost rows (the nine "(l)(or)" through the family), the two rune pouches, the
+//       Ancient sceptre. A table that needs a row added by analogy to pass is not the answer (W§7.2): the task
+//       stops and reports.
 // brokenTable(text) → [{ name, repair, plusPriceOf, aboveLevel20 }]; perduLines(text) → [{ name, price }];
-//   lockableItems(text) → [name]: exported beside the validator.
+//   lockableItems(text) → [name], each as the page writes it ("Fighter torso (l)(or)"): exported beside the
+//   validator.
 // scripts/data/validate-curated.mjs: FILES gains deathItems; it runs validateDeathItems with complete true and the
 //   three pages of loadSaved().wildernessPages, and says "death items: the pages are not saved" without them.
 ```
@@ -332,7 +365,7 @@ Every row is a code of `reasons.js`: provenance, severity, required and optional
 | Code | Prov. | Sev. | Required | Optional | Sentence |
 | --- | --- | --- | --- | --- | --- |
 | `WILDERNESS_BOSS` | WIKI | warn | zone minLevel | maxLevel | As W§6.1, four forms: `in` with a higher `maxLevel`, `in` with `maxLevel` equal to `minLevel`, `in` without `maxLevel` ("or deeper"), `approach`. |
-| `RISK_MODE` | RULE | info | kept limit | | As W§6.1, by `kept`: 3 or 4, 1, 0. No form without a limit. |
+| `RISK_MODE` | RULE | info | kept limit | required | As W§6.1, by `kept`: 3 or 4, 1, 0. No form without a limit. With `required` (review, D26: the items of locked slots worn over the limit and not kept) each form begins "Picked for risk: apart from {required}, which this setup needs, …", and the form for 0 reads "Picked for risk: everything you wear but the weapon and {required}, which this setup needs, costs {limit} gp or less to lose. The weapon is never swapped for a cheaper one." |
 | `RISK_MODE_OFF` (plan) | RULE | info | | | "Wilderness risk mode is off, so this setup is picked as GearScape picks it anywhere else." |
 | `RISK_KEPT_RULE` | WIKI | info | setting | | As W§6.1, by `setting`: 3, 4, 1, 0. |
 | `RISK_TOTAL` | ESTIMATE | warn | gp kept | | As W§6.1, by `kept`: above 1, 1, 0. |
@@ -342,16 +375,17 @@ Every row is a code of `reasons.js`: provenance, severity, required and optional
 | `RISK_CHECK_GAME` | WIKI | warn | | | As W§6.1. |
 | `RISK_SKULL` | WIKI | warn | | | As W§6.1. With kept 3 or 4. |
 | `RISK_PROTECT_ITEM` | WIKI | warn | | | As W§6.1. With kept 4 or 1. |
-| `RISK_PVM_DEATH` | WIKI | info | zone | | As W§6.1, `in` and `approach`. |
-| `RISK_SPECIAL_LEFT` | RULE | info | items limit | | As W§6.1. |
-| `RISK_WEAPON_UNKEPT` | RULE | warn | weapon gp | | As W§6.1. |
-| `RISK_NO_PRICES` | RULE | warn | | | As W§6.1. |
+| `RISK_PVM_DEATH` | WIKI | info | zone | | `in` as W§6.1. `approach` (review, finding 12; G13 and G16 of the King Black Dragon's strategy page, lines 96 and 99): "If the boss kills you in an instance: the wiki says the instance collapses and what you do not keep goes to a gravestone outside the lever, which stands in the Wilderness. The wiki also warns that a player killer can use a bug to take the items in your gravestone." G16 is new: task 4 adds it to W Appendix D (`out/pages/King_Black_Dragon_Strategies.wiki.txt:99`). |
+| `RISK_SPECIAL_LEFT` | RULE | info | items cause | limit | By `cause` (review, finding 11; one note per cause that has items, in this order): `limit` as W§6.1 ("… each costs more than {limit} gp to lose."); `order`: "Left in the bank: {items}. In your inventory they would count among your most valuable items, and each is worth nearly as much as an item meant to be kept, so the game might keep it instead."; `gone`: "Left in the bank: {items}. GearScape never brings what the wiki says is lost for good when a player kills you above level 20 Wilderness."; `unknown`: "Left in the bank: {items}. They cannot be traded, and GearScape has no wiki rule for what a player kill does to them and no value for them of {limit} gp or less." `limit` is required by `limit` and `unknown`. |
+| `RISK_WEAPON_UNKEPT` | RULE | warn | item gp | role limit | `role` absent: the weapon, as W§6.1 with `{item}` for `{weapon}`. `role: 'required'` (review, D26): "{item} is not among the items kept with this setting. It is worn because this setup needs it, and nothing found for its slot that does the same costs {limit} gp or less to lose. About {gp} gp of the figure is {item}." One note per such item. |
+| `RISK_NO_PRICES` | RULE | warn | | | As W§6.1. Also with the switch off, after `RISK_MODE_OFF` (D28). |
 | `RISK_KEPT` | ESTIMATE | info | kept | gain metric over | As W§6.2: with a gain and `over`, with a gain alone, without; each with a form for kept 1 (plan); a percent sign after a magic damage gain. |
 | `RISK_KEPT_FREE` | ESTIMATE | info | kept | | As W§6.2, with a form for kept 1 (plan). |
-| `RISK_ASSUMED_VALUE` | RULE | warn | item as gp | | As W§6.2. |
-| `RISK_LOSS` | WIKI | info | basis | gp to | As W§6.2, by `basis`: price, repair, mangled, converted, rebuy, perdu, kept, and gone (plan). `gp` for every form but kept and gone; `to` for converted. |
+| `RISK_ASSUMED_VALUE` | RULE | warn | item as gp | plus | As W§6.2. With `plus` (review, D27): "GearScape takes the game to rank {item} by the price of {as} and {plus}, about {gp} gp. …" |
+| `RISK_LOSS` | WIKI | info | basis | gp to plus | As W§6.2, by `basis`: repair, mangled, converted, rebuy, perdu, kept, and gone (plan). The form `price` is `RISK_LOSS_PRICE` (review, finding 10). `gp` for every form but kept and gone; `to` for converted. With `plus` the converted form reads (review, D27): "If it is not kept: the wiki says the killer gets {to} for it and the {plus} cannot be got back, about {gp} gp in all." |
+| `RISK_LOSS_PRICE` (review) | ESTIMATE | info | gp | | The form `price` of W§6.2: "If it is not kept: about {gp} gp." A loss at GearScape's prices is no wiki fact. |
 | `RISK_LOSS_UNKNOWN` | RULE | info | | value | With `value` as W§6.2; without (plan): "Not counted: it cannot be traded, and GearScape has neither a wiki rule nor a value for it." |
-| `RISK_BUY` | WIKI | info | items prices limit | | As W§6.2. `items` and `prices` are two lists of one length; the sentence writes each item as "Black d'hide body (about 7.4K gp)": `show()` of `reasons.js` pairs them, the one place a list is joined (rule 18). |
+| `RISK_BUY` | ESTIMATE (review) | info | items prices limit | | As W§6.2. `items` and `prices` are two lists of one length; the sentence writes each item as "Black d'hide body (about 7.4K gp)": `show()` of `reasons.js` pairs them, the one place a list is joined (rule 18). The prices are GearScape's, so the code is ESTIMATE, not WIKI (finding 10). |
 | `SKIP_RISK_LIMIT` | RULE | info | item gp limit basis | | As W§6.3, by `basis`: price; repair and mangled; converted, rebuy and perdu. |
 | `SKIP_RISK_GONE` | WIKI | info | item | | As W§6.3. |
 | `SKIP_RISK_UNKNOWN` | RULE | info | item | value | As W§6.3, with and without `value`. |
@@ -359,16 +393,16 @@ Every row is a code of `reasons.js`: provenance, severity, required and optional
 | `SKIP_RISK_SET` | RULE | info | item set | | As W§6.3. |
 | `RISK_ETHER` | WIKI | warn | weapon | | As W§6.5. |
 | `RISK_AMMO` | RULE | info | item gp | | As W§6.5. |
-| `RISK_INV_ITEM` | RULE | warn | item gp limit | | As W§6.6. |
+| `RISK_INV_ITEM` | RULE | warn | item limit | gp value gone | By what is known (review, finding 11). With `gp`, a known loss: as W§6.6. With `value`, a loss not known and the game's value above the limit: "{item} cannot be traded, GearScape has no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit of {limit} gp. In your inventory it counts among your most valuable items and can take the place of one that is meant to be kept." With neither: "{item} cannot be traded, and GearScape has neither a wiki rule nor a value for it. In your inventory it may count among your most valuable items and take the place of one that is meant to be kept." With `gone: true`: "{item}: GearScape never brings what the wiki says is lost for good when a player kills you above level 20 Wilderness. In your inventory it counts among your most valuable items." `gp` never holds a keep value. |
 | `RISK_INV_LOOTING_BAG` | WIKI | warn | | | As W§6.6. |
 | `RISK_INV_RUNE_POUCH` | WIKI | warn | | | As W§6.6. |
 | `RISK_INV_TOTAL` | ESTIMATE | info | gp | | As W§6.6 (ruling 8). |
-| `RISK_SETTING_HELP` (plan) | RULE | info | setting | | By `setting`: `kept` and `limit`, the help texts of W§6.7. |
+| `RISK_SETTING_HELP` (plan) | RULE | info | setting | | By `setting`: `limit` the help text of W§6.7; `kept` (review, finding 10) only its first sentence, "Used for Wilderness bosses and for Slayer tasks from Krystilia.", since the rest states the wiki's rules. Under the kept select it is followed by `RISK_KEPT_RULE` with the chosen setting (WIKI), which says that rule. |
 | `KEEP_EMPTY` | RULE | info | why | weapon limit | Gains `why: 'riskLimit'` with `limit`, as W§6.4. |
 | `FILL_STAT` | ESTIMATE | info | basis | … limit | Of `basis: 'slotStat'`, with `limit` the sentence ends as W§6.4. |
 | `RISK_LAIR_FEE` | — | — | — | — | Not built (ruling 8). |
 
-`WILDERNESS_TASK` is unchanged. The forms marked "(plan)" stand in W§6 since this plan; a wording changed while building is changed there, in this table and in the catalogue test in one commit (rule 18).
+`WILDERNESS_TASK` is unchanged. The forms marked "(plan)" stand in W§6 since this plan; those marked "(review)" do not yet, and task 4 writes them into W§6 (and G16 into W Appendix D) in its commit. A wording changed while building is changed there, in this table and in the catalogue test in one commit (rule 18). "The loss line" of an item is the one of `RISK_LOSS`, `RISK_LOSS_PRICE` and `RISK_LOSS_UNKNOWN` its basis asks for.
 
 ### 5.5 Values, the profile and the kept items (task 4)
 
@@ -382,29 +416,37 @@ export const BUY_NAMED       // 3                                 W§5.7
 
 // table: death-items.json or null. index: the wiki item index. → DeathIndex | null (null for a null table)
 // DeathIndex {
-//   rowOf(id) → { kind, repair?, plusPriceOf?, aboveLevel20?, to?: [itemId], toNames?: [name], price?, source } | null,
+//   rowOf(id) → { kind, repair?, plusPriceOf?: itemId | null, plusName?: name | null, aboveLevel20?, to?: [itemId],
+//                 toNames?: [name], price?, source } | null,
 //   keepValueOf(id) → number | null,       of keepValues
 //   brokenOf(id) → itemId | null,          of keepByBroken: the broken version of the id's page
 //   alwaysLostOf(id) → 'lootingBag' | 'runePouch' | 'ether' | null,
+//   lockedMangledOf(id) → boolean,         of lockedMangled (D25)
 //   mangledRepair: number }
-// A name stands for every id of its page (index.idsOfPage) and every equipment id of the name.
+// A name stands for familyIdsOfName(index, name) (D25): every id of its page, every equipment id of the name, and
+//   the alias family of each. An id a name names directly answers for that name's entry, before any family.
 buildDeathIndex(table, index)
 
-// ctx: a SetupContext with prices and deathIndex. id: a held item id. → ItemRisk (W§5.2 with D7, D8)
+// ctx: a SetupContext with prices and deathIndex. id: a held item id, or, in Recommended mode, the id an
+//   alternative is shown by (D29). → ItemRisk (W§5.2 with D7, D8, D25, D27)
 // ItemRisk {
 //   loss: number | null, basis: 'price' | 'kept' | 'repair' | 'mangled' | 'gone' | 'converted' | 'rebuy' | 'perdu' | 'unknown',
 //   to: [name] | null,                 the items the killer gets (basis converted)
+//   plus: name | null,                 what is lost with it besides (basis converted with plusPriceOf, D27)
 //   keepValue: number | null,          what the game compares it by
 //   limitValue: number | null,         the loss, else the keep value (W§5.2)
 //   locked: boolean,                   the copy is locked (D7)
 //   assumed: boolean }                 the keep value is the price of what it turns into (basis converted)
-// Loss, first match: 1 its own mid price; 2 the cheapest traded version of its page (tradeOfId, the rule of
-//   tradeOf); 3 a kept row → 0; 4 a locked copy of an item with a broken row → mangledRepair, 'mangled' (D7);
-//   5 a broken row → repair (plus the price of plusPriceOf) when aboveLevel20 is 'breaks', null 'gone' when 'lost';
-//   6 converted → the sum of the prices of `to`, null where one has no price; 7 rebuy → its price; 8 perdu → its
-//   price; 9 null 'unknown'. Keep value: basis price → the same price, or the price of brokenOf(id) where it has
-//   one (D8); converted → the same sum; keepValueOf(id) where the table gives one; any other item → index.valueOf(id);
-//   no value → for an item with a row its loss, else null.
+// Loss, first match (W§5.2 as written, D7): 1 its own mid price; 2 the cheapest traded version of its page
+//   (tradeOfId, the rule of tradeOf); 3 a kept row → 0; 4 a broken row whose aboveLevel20 is 'breaks' → repair
+//   (plus the price of plusPriceOf), locked or not; 5 a locked copy of a broken row whose aboveLevel20 is 'lost',
+//   or of an item of lockedMangled → mangledRepair, 'mangled'; 6 an unlocked copy of a 'lost' row → null 'gone';
+//   7 converted → the sum of the prices of `to` and of plusPriceOf, null where one has no price; 8 rebuy → its
+//   price; 9 perdu → its price; 10 null 'unknown'. Keep value: basis price → the same price, or the price of
+//   brokenOf(id) where it has one (D8); converted → the same sum; keepValueOf(id) where the table gives one; any
+//   other item → index.valueOf(id); no value → for an item with a row its loss, else null.
+// Locked: the copy's version anchor (index.row(id).anchor) begins "Locked", or its name holds "(l)".
+// Without prices riskOf is not asked (D28).
 riskOf(ctx, id)
 isWearable(risk, limit)   // false for basis 'gone', and for a loss not known with a keep value above the limit or not known
 isCheap(risk, limit)      // isWearable and limitValue !== null and limitValue <= limit
@@ -412,7 +454,8 @@ isCheap(risk, limit)      // isWearable and limitValue !== null and limitValue <
 // call: a SetupCall. settings: what settings.get() answers. → RiskProfile | null
 // RiskProfile { zone, kept, limit, on }: null for a call whose zone is null; kept and limit from the settings (a value
 //   not among KEPT_SETTINGS or LIMIT_SETTINGS reads as RISK_DEFAULTS); on unless the activity's id is in
-//   settings.wildernessRiskOff.
+//   settings.wildernessRiskOff. A Krystilia task gets zone 'task' only through callZone (wildernessTask, D1, D18):
+//   the same task from another master, or with no master, has a call of zone null and so no profile.
 riskProfile(call, settings)
 
 // entries: [{ keepValue, loss, … }] in the order worn then carried (W§5.6 step 11). kept: K.
@@ -433,34 +476,44 @@ keptOf(entries, kept)
 // selectSlots(ctx, call, { explain, required }) → Selection, with
 //   risk: SelectionRisk | null      null for a call without call.risk
 // The rule of W§5.6 runs when call.risk.on is true, ctx.prices is not null and ctx.deathIndex is not null; else
-//   the walk is today's. In both cases a call with call.risk gets selection.risk from summariseRisk.
+//   the walk is today's. A call with call.risk gets selection.risk from summariseRisk where prices and the death
+//   table are there (the switch on or off), and the empty form of D28 where one is missing, whatever the switch.
 // SelectionRisk {
 //   active: boolean,                the rule ran
-//   why: null | 'off' | 'noPrices', why it did not: the switch is off, or there are no prices (or no death table)
+//   why: null | 'off' | 'noPrices' | 'noTable',   why it did not, first match: no death table (D28), no prices,
+//                                   the switch is off
 //   keepers: [place],               the designated keepers, in the order step 5 took them
 //   kept: [RiskEntry],              the K items the game keeps (keptOf over everything worn, without ammunition a
 //                                   weapon fires, and carried; D20)
 //   lost: [RiskEntry],              everything else worn (without ammunition a weapon fires) and carried
 //   notCounted: [name],             of lost: a loss not known
 //   gone: [name],                   of lost: basis 'gone' (with the switch off, or a slot a row of required items locks)
-//   leftOut: [{ ref: RefView, ownedId, loss, basis }],   special-attack weapons not carried (step 10)
-//   total: number | null,           the sum of the known losses of `lost`; null with why 'noPrices'
-//   weaponUnkept: { name, gp } | null }                  step 13
+//   leftOut: [{ ref: RefView, ownedId, loss, basis, cause }],   special-attack weapons not carried (step 10);
+//                                   cause 'limit' | 'order' | 'gone' | 'unknown' (D19)
+//   total: number | null,           the sum of the known losses of `lost`; null with why 'noPrices' or 'noTable'
+//   weaponUnkept: { name, gp } | null,                   step 13
+//   requiredUnkept: [{ slot, name, gp }] }               the items of locked slots worn over the limit and not
+//                                   kept, whose row has no wearable cheap found entry (D26)
+// With why 'noPrices' or 'noTable': total null, every list [], weaponUnkept null, and no pick carries risk (D28).
 // RiskEntry { place: wornSlot | 'special', ownedId, name, loss, basis, to, keepValue, designated }
-// SlotBank.pick gains risk: { loss, basis, to, keepValue, limitValue, kept, designated, assumed } | null
-//   (null without call.risk, and for ammunition a weapon fires; a blessing has one, D20)
-// Selection.special entries gain risk (as a pick's) and reasons: [Reason] (RISK_KEPT, RISK_KEPT_FREE, RISK_LOSS).
+// SlotBank.pick gains risk: { loss, basis, to, plus, keepValue, limitValue, kept, designated, assumed } | null
+//   (null without call.risk, without prices or a death table, and for ammunition a weapon fires; a blessing has
+//   one, D20)
+// Selection.special entries gain risk (as a pick's) and reasons: [Reason] (RISK_KEPT, RISK_KEPT_FREE, the loss line).
+// A slot a row of required items locks (D26): candidates the row's found entries in lockedPick's order; best is
+//   lockedPick's answer, cheap the first wearable cheap one; a keeper right after the weapon while a place is free
+//   when best is over the limit; else cheap; with no cheap entry best, in requiredUnkept.
 // Slot reasons the rule adds (W§6.2 to 6.5), only with explain:
-//   details:  RISK_KEPT (a designated pick), RISK_KEPT_FREE (a cheap pick the game keeps), RISK_LOSS or
-//             RISK_LOSS_UNKNOWN (every pick), RISK_ASSUMED_VALUE (a designated pick of basis converted),
-//             RISK_BUY (a slot empty with why riskLimit, where the list names any)
+//   details:  RISK_KEPT (a designated pick), RISK_KEPT_FREE (a cheap pick the game keeps), the loss line
+//             (every pick), RISK_ASSUMED_VALUE (a designated pick of basis converted, with plus where the row has
+//             plusPriceOf), RISK_BUY (a slot empty with why riskLimit, where the list names any)
 //   skipped:  SKIP_RISK_LIMIT, SKIP_RISK_GONE, SKIP_RISK_UNKNOWN, SKIP_RISK_ORDER, SKIP_RISK_SET, behind every
 //             reason of today (W§5.6, "Items the conditions pass over")
 //   warnings: RISK_ETHER (a picked weapon with the alwaysLost note 'ether'), RISK_AMMO (the ammunition of a
 //             weapon that takes some)
 //   primary:  KEEP_EMPTY with why 'riskLimit' and limit; FILL_STAT with limit for a fill chosen under the limit
-// With the switch off (why 'off') the picks are today's, and the details RISK_KEPT_FREE and RISK_LOSS are added on
-//   them (nothing is designated, so no RISK_KEPT).
+// With the switch off (why 'off') the picks are today's, and the details RISK_KEPT_FREE and the loss line are
+//   added on them (nothing is designated, so no RISK_KEPT). Without prices or a death table nothing is added.
 
 // src/shared/setup/risk.js
 // summariseRisk(selection, ctx, call, { keepers = [] } = {}) → SelectionRisk   steps 11 to 13 over a selection
@@ -481,31 +534,46 @@ keptOf(entries, kept)
 //   risk: null | {
 //     zone, kept, limit, on,
 //     active: boolean,
-//     why: null | 'off' | 'noPrices' | 'bankUnknown' | 'recommended',
-//     total: number | null,                    null for 'noPrices', 'bankUnknown', 'recommended'
+//     why: null | 'off' | 'noPrices' | 'noTable' | 'bankUnknown' | 'recommended',
+//     total: number | null,                    null for 'noPrices', 'noTable', 'bankUnknown', 'recommended'
 //     keptItems: [RiskEntry], lost: [RiskEntry], notCounted: [name], gone: [name],
-//     leftOut: [{ ref, ownedId, loss, basis }] }
-//   present exactly when the call has a profile (W§7.9); in Recommended mode and while the bank is not known
-//   keptItems, lost, notCounted, gone and leftOut are [].
+//     leftOut: [{ ref, ownedId, loss, basis, cause }], requiredUnkept: [{ slot, name, gp }] }
+//   present exactly when the call has a profile (W§7.9); in Recommended mode, while the bank is not known, and with
+//   why 'noPrices' or 'noTable' (whatever `on` says, D28) keptItems, lost, notCounted, gone, leftOut and
+//   requiredUnkept are [].
 // notes: the risk notes in the order of W§6.1, after the task's first notes (VARIANT_GENERIC or
 //   SLAYER_UNKNOWN_TASK) and before CLASS_CANNOT_HARM:
-//   WILDERNESS_BOSS | WILDERNESS_TASK, RISK_MODE | RISK_MODE_OFF | RISK_NO_PRICES, RISK_KEPT_RULE, RISK_TOTAL,
-//   RISK_EXCLUDES, RISK_NOT_COUNTED, RISK_GONE_WORN, RISK_WEAPON_UNKEPT, RISK_SPECIAL_LEFT, RISK_CHECK_GAME,
-//   RISK_SKULL, RISK_PROTECT_ITEM, RISK_PVM_DEATH (zone 'in' or 'approach' only).
+//   WILDERNESS_BOSS | WILDERNESS_TASK, RISK_MODE | RISK_MODE_OFF, RISK_NO_PRICES, RISK_KEPT_RULE, RISK_TOTAL,
+//   RISK_EXCLUDES, RISK_NOT_COUNTED, RISK_GONE_WORN, RISK_WEAPON_UNKEPT (the weapon, then each required item),
+//   RISK_SPECIAL_LEFT (one per cause), RISK_CHECK_GAME, RISK_SKULL, RISK_PROTECT_ITEM, RISK_PVM_DEATH (zone 'in'
+//   or 'approach' only).
+//   RISK_MODE where the rule ran (with `required` from requiredUnkept); RISK_MODE_OFF where on is false;
+//   RISK_NO_PRICES where why is 'noPrices'. Without prices or the death table (D28): WILDERNESS_BOSS |
+//   WILDERNESS_TASK, RISK_MODE_OFF where on is false, RISK_NO_PRICES (not for 'noTable'), RISK_KEPT_RULE,
+//   RISK_CHECK_GAME, RISK_PVM_DEATH, and no figure.
 //   Recommended: WILDERNESS_BOSS | WILDERNESS_TASK, RISK_KEPT_RULE, RISK_CHECK_GAME (W§7.4). Bank not known: the
 //   first of the two, no figure.
-// SlotRecommended Alt gains risk: { loss, basis, to, keepValue, reason: Reason } | null
-//   on every alternative that is an item, found or not, of a call with a profile (ruling 9); reason RISK_LOSS or
-//   RISK_LOSS_UNKNOWN; null without a profile. price keeps its meaning (an item not found).
+// SlotRecommended Alt gains risk: { loss, basis, to, plus, keepValue, reason: Reason } | null
+//   of a call with a profile (ruling 9, D29): on every alternative of kind 'item', found or not, from riskOf of
+//   its found copy, else of namedId(ref); on every alternative of kind 'group', from riskOf of its found member,
+//   else of the item it is shown by (namedId(ref), as tradeOf answers for a group); null on an alternative of
+//   kind 'text', and on every alternative without a profile. reason: the loss line (RISK_LOSS, RISK_LOSS_PRICE or
+//   RISK_LOSS_UNKNOWN). Without prices or the death table it is null too (D28). price keeps its meaning (an item
+//   not found).
 // InventoryResult gains risk: { total: number, notes: [Reason] } | null
 //   in bank mode for a call with an active profile: notes RISK_INV_TOTAL, one RISK_INV_ITEM per found line over the
-//   limit, RISK_INV_LOOTING_BAG, RISK_INV_RUNE_POUCH (W§7.5); null otherwise. A special-attack weapon of
-//   selection.risk.leftOut is no INV_SWITCH line.
+//   limit (its form by the line's ItemRisk: gp for a known loss, value for a loss not known, gone for basis gone;
+//   never a keep value as gp), RISK_INV_LOOTING_BAG, RISK_INV_RUNE_POUCH (W§7.5); null otherwise. A special-attack
+//   weapon of selection.risk.leftOut is no INV_SWITCH line.
 // summariseVariants(ctx, call): unchanged in shape; for a call with an active profile its coverage, filled, listed
 //   and weapon are those of the picks under the rule (it walks through selectSlots with the call).
 // checkSetup(result, ctx, call): the invariants of W§7.9 and the lines of D6 for the switch off, each a line
 //   beginning "risk <n>:" (n the number of W§7.9; "risk off" for the lines of the switch, "risk zone" for the
-//   global ones).
+//   global ones, "risk table" for a call with a profile and no death table, D28). Invariants 3 and 8 excuse an
+//   item of a locked slot over the limit and outside the kept items exactly when RISK_WEAPON_UNKEPT of the form
+//   required names it and the slot's candidates hold no wearable cheap found entry of its row (D26); invariant 8
+//   reads "the weapon and each such item may be more, each named by RISK_WEAPON_UNKEPT". With why 'noPrices' or
+//   'noTable' a line holds that no RISK_TOTAL stands and keptItems is [] (D28).
 ```
 
 ### 5.8 Settings and engines (task 7)
@@ -535,9 +603,13 @@ keptOf(entries, kept)
 // src/renderer/views/settings.js
 // A section "Wilderness" after "Slayer": two selects, #settings-wilderness-kept (data-input "wilderness-kept",
 //   options KEPT_SETTINGS with the labels of W§6.7) and #settings-wilderness-limit (data-input
-//   "wilderness-limit", options LIMIT_SETTINGS, "10,000 gp" … "100,000 gp"), each followed by its
-//   RISK_SETTING_HELP line (reasonLine). An input saves { wildernessKept } or { wildernessLimit } through
-//   saveSettings, as the Slayer option does, and the view is shown again.
+//   "wilderness-limit", options LIMIT_SETTINGS, "10,000 gp" … "100,000 gp"), each followed by its help lines
+//   (reasonLine): RISK_SETTING_HELP 'kept' and RISK_KEPT_RULE of the chosen setting under the first,
+//   RISK_SETTING_HELP 'limit' under the second (finding 10). The delegated listener hands a select's value as a
+//   string (src/renderer/index.js, the 'input' listener), and settings.set drops a key it refuses without a word,
+//   so each handler turns the string into the option number it names (KEPT_SETTINGS.find((n) => String(n) ===
+//   value)); a string that names no option saves nothing. A number saves { wildernessKept } or { wildernessLimit }
+//   through saveSettings, as the Slayer option does, and the view is shown again in either case.
 ```
 
 ### 5.9 Renderer (task 8)
@@ -547,12 +619,14 @@ keptOf(entries, kept)
 // RISK_SWITCH = 'Wilderness risk mode'. The switch: <button type="button" class="setup-seg" id="setup-risk-switch"
 //   data-action="setup-risk" aria-pressed="true|false">, in the line of controls after the mode (and the on-task
 //   switch), drawn when result.mode is 'bank' and result.risk is not null; aria-pressed is result.risk.on. Beside it
-//   RISK_MODE or RISK_MODE_OFF (the notes RISK_SWITCH_NOTES), as TASK_NOTES stand beside the on-task switch.
+//   the notes of RISK_SWITCH_NOTES = ['RISK_MODE', 'RISK_MODE_OFF', 'RISK_NO_PRICES'] that stand (D28: with the
+//   switch off and no prices both of the last two), as TASK_NOTES stand beside the on-task switch.
 // RISK_FOLDED_NOTES = ['RISK_KEPT_RULE', 'RISK_PVM_DEATH', 'RISK_SPECIAL_LEFT']: under the fold 'risk', labelled
 //   "Wilderness rules (N)", quiet, right below the notes above the panel. Every other risk note stands above, quiet
 //   (D15). FOLDED_NOTES is unchanged.
 // The block "Carry" draws under each carried item its reasons, quiet.
-// A Recommended alternative with risk draws its risk.reason quietly after the price (.rec-risk).
+// A Recommended alternative with risk draws its risk.reason quietly after the price (.rec-risk); one of kind
+//   'text' has none (D29).
 // An inventory's risk notes stand under its grid, in the list and in the doll (.inv-risk).
 // toggleRiskMode(ctx): the action of both views: reads the settings, adds or removes the activity id of the setup
 //   on screen in wildernessRiskOff, saves, and shows the view again (even when saving failed, as 'setup-mode').
@@ -571,15 +645,19 @@ keptOf(entries, kept)
 // scripts/dry-run-wilderness.mjs
 // wildernessRuns({ bosses, krystiliaCategories }) → [WildernessRun]
 //   one run per boss row with a zone, and one per category Krystilia assigns (a task of that category from
-//   Krystilia, from the exporter), each for the bank given.
+//   Krystilia, from the exporter), each for the bank given: 48 on the saved data (11 + 37). Each run names the
+//   zone its setups must carry: the boss's ('in' or 'approach'), 'task' for a Krystilia task.
 // WILDERNESS_SETTINGS: the default (3, 25,000, on), the default with the switch off, and the 16 pairs of
 //   KEPT_SETTINGS × LIMIT_SETTINGS with the switch on.
 // measureWildernessPass(engines, store, settings, { runs, data, bankName, at, requests }) → { stats, problems }
 //   every variant of each activity (a task's own and every choice it offers) at the default, on and off, in
 //   "From my bank", and in "Recommended (wiki)"; the default variant at every one of WILDERNESS_SETTINGS.
-// wildernessCheckData(tables, values) → data: the death table, the item rows with values, the prices and its
-//   own name lookup.
-// wildernessCheck(view, settings, data) → { faults: { [fault]: count }, problems: [string] }   (D22)
+// wildernessCheckData(tables, values) → data: the death table, the item rows with values, the alias map, the
+//   prices, the rows of required Slayer items, and its own name lookup, which follows the alias map to a name's
+//   family as D25 says.
+// wildernessCheck(view, settings, data, { zone = null } = {}) → { faults: { [fault]: count }, problems: [string] }
+//   (D22). zone: the zone the run expects; a setup of such a run whose risk is null, or has another zone, is the
+//   fault riskMissing (finding 7).
 // WILDERNESS_FAULTS, WILDERNESS_GOLDEN, wildernessVerdict(stats), wildernessReportLines(stats, line).
 // scripts/dry-run.mjs: runs the pass after the route pass (measureWilderness), prints its lines (each
 //   "wilderness …"), and its verdict joins dryRunVerdict.
@@ -597,31 +675,32 @@ The failure modes a user of this work would meet. Each is pinned to the task tha
 
 | # | Failure | Task | Test that must exist |
 | --- | --- | --- | --- |
-| R1 | An item the wiki says is lost for good is worn with the rule on, even as a keeper (an unlocked Fighter torso, an Infernal cape, a Void piece), or is counted in a figure as if it were money. | 4, 5, 6, 9 | `risk: the Fighter torso is gone and not wearable` (V2); `wilderness: Vet'ion passes the Fighter torso over with SKIP_RISK_GONE` (S1); `wilderness: the late bank's Infernal cape is passed over at Calvar'ion` (S5); `invariants: a gone pick with the rule on is a fault`; the dry run's "never-worn items worn: 0" |
+| R1 | An item the wiki says is lost for good is worn with the rule on, even as a keeper (an unlocked Fighter torso, an Infernal cape, a Void piece, or an ornamented copy of one on a page of its own, a Fighter torso (or)), or is counted in a figure as if it were money. | 3, 4, 5, 6, 9 | `risk: the Fighter torso is gone and not wearable` (V2); `risk: a Fighter torso (or) answers the Fighter torso's row` (D25); `wilderness: at a limit of 100,000 a Fighter torso (or) is never worn` (D25); `wilderness: Vet'ion passes the Fighter torso over with SKIP_RISK_GONE` (S1); `wilderness: the late bank's Infernal cape is passed over at Calvar'ion` (S5); `invariants: a gone pick with the rule on is a fault`; the dry run's "never-worn items worn: 0" with the edge bank's Fighter torso (or) |
 | R2 | An untradeable item without a wiki rule and over the limit is worn (Ferocious gloves, Elidinis' ward (f)), or one with a known small value is worn and not named as not counted. | 4, 5, 6 | `risk: Elidinis' ward (f) and the Ferocious gloves are unknown` (V11); `wilderness: the Elidinis' ward (f) is passed over with SKIP_RISK_UNKNOWN at the Crazy Archaeologist` (S6); `wildernessSetup: a worn item of unknown loss stands in RISK_NOT_COUNTED` |
-| R3 | The figure is too low: an untradeable item counted as 0 (its repair, its price to buy again, Perdu's price or what it turns into missing), a locked copy priced at its unlocked repair, a carried special weapon or a blessing left out, a loss not known counted as 0. | 4, 5, 6, 9 | V1, V3, V5, V7, V10; `risk: a Fire cape (l) is mangled at 500,000` (D7); `wilderness: the figure of Vet'ion is the losses of sallet, cloak, body, chaps, boots, ring and blessing` (S1); `invariants: a figure that leaves out a lost item is a fault`; the dry run's "figures that leave something out: 0" |
+| R3 | The figure is too low or too high: an untradeable item counted as 0 (its repair, its price to buy again, Perdu's price or what it turns into missing), a locked copy of a lost-for-good item priced at its unlocked repair, a locked copy of an item that breaks priced as mangled, a copy of another page of the item's family not covered by its row, the Magic shortbow scroll left out, a carried special weapon or a blessing left out, a loss not known counted as 0. | 4, 5, 6, 9 | V1, V3, V5, V7, V10; `risk: a Fire cape (l) is repaired at 150,000, an Avernic defender (l) at 600,000, and a Fighter torso (l) is mangled at 500,000` (D7); `risk: a Dragon defender (t) is repaired at 240,000 and a Black slayer helmet (i) converts to a Black mask` (D25); `risk: a Magic shortbow (i) adds the price of the Magic shortbow scroll` (D27); `wilderness: the figure of Vet'ion is the losses of sallet, cloak, body, chaps, boots, ring and blessing` (S1); `invariants: a figure that leaves out a lost item is a fault`; the dry run's "figures that leave something out: 0" |
 | R4 | The kept set is wrong: a designated keeper is not among the game's K by keep value, an untradeable item of high value takes a place unseen (Elidinis' ward), a special weapon or the inventory pushes a keeper out, a tie makes the figure too low. | 4, 5, 6, 9 | `keptOf: a tie keeps the cheaper to lose`; `wilderness: the Sanguinesti staff is designated though three Ancestral pieces are worth more` (S6); `wilderness: step 8 drops the cheapest keeper the order does not keep`; `invariants: kept items that are not the K highest are a fault` (invariant 4); the dry run's "unprotected items worth more than a protected one: 0" |
 | R5 | An item worth nearly as much as a keeper is worn unprotected (the order margin). | 5, 6 | `wilderness: two candidates near the keeper's value are passed over with SKIP_RISK_ORDER, or the keeper is dropped` (S15); invariant 5 |
-| R6 | More than K items over the limit are worn; the weapon is swapped for its price; a weapon that is not kept goes unsaid. | 5, 6, 9 | `wilderness: kept 0 at Vet'ion wears the whip with RISK_WEAPON_UNKEPT` (S10); `wilderness: kept 4 designates one more` (S9); invariant 8; the dry run's "kept items beyond the setting: 0" |
+| R6 | More than K items over the limit are worn; the weapon is swapped for its price; a weapon that is not kept goes unsaid; a row of required items wears its dear copy unkept where its cheap one is found, or wears an item over the limit unkept without a sentence. | 5, 6, 9 | `wilderness: kept 0 at Vet'ion wears the whip with RISK_WEAPON_UNKEPT` (S10); `wilderness: kept 4 designates one more` (S9); the three tests of D26 in task 5 (dust devils at kept 3 and 0, green dragons at kept 1) and the one with only the Slayer helmet (i) found; invariant 8 with its exemption; the dry run's "kept items beyond the setting: 0" |
 | R7 | A cheap pick is the literally cheapest instead of the best-ranked under the limit (ruling 2), or a slot is emptied that the bank can fill under the limit. | 5 | `wilderness: Vet'ion's head is the Proselyte sallet, the best-ranked found under the limit`; `wilderness: an empty slot of riskLimit has no wearable cheap candidate` (invariant 10) |
 | R8 | Keepers chosen by price instead of gain (ruling 3): at Vet'ion with the mid bank the Berserker ring and the Dragon boots kept instead of the Dragon defender and the Barrows gloves. | 5 | `wilderness: Vet'ion keeps the defender and the gloves, each with its gain` (S1) |
-| R9 | "The weapon first" empties the setup: a cheap weapon takes a place and forces everything else under it. | 5 | `wilderness: a Magic shortbow (i) is not designated and empties nothing` (S4) |
+| R9 | "The weapon first" empties the setup: a weapon takes a place and forces everything else under it; or a cheap weapon takes a place. | 5 | `wilderness: a Magic shortbow (i) is designated by the bow and the scroll at 25,000 and empties nothing; at 100,000 it is under the limit and not designated` (S4 re-derived, D27) |
 | R10 | A set is worn in a Wilderness setup (ruling 6). | 5, 6 | `wilderness: no crystal piece is picked at Callisto with the late bank` (S8); invariant 7 |
 | R11 | The King Black Dragon: a Wilderness weapon as a fill, the rule off, or a sentence that places the fight in the Wilderness. | 1, 5, 6 | `context: the King Black Dragon's zone is approach and wilderness false` (C4); `wilderness: a Viggora's chainmace is no fill at the King Black Dragon` (S17); `wildernessSetup: WILDERNESS_BOSS of the form approach and RISK_PVM_DEATH of the form approach` |
 | R12 | A boss or task outside the Wilderness gains a risk sentence, or a Wilderness weapon is worn as a fill at a boss far from it (the heuristic of §7.4). | 1, 6 | `conditions: at a boss the location condition is met exactly in the Wilderness`; `wildernessSetup: a boss outside the Wilderness has no risk and no new code in either mode` (T4); the zone line of the invariants |
-| R13 | The rule runs without prices, or a figure of 0 stands where prices are missing. | 5, 6, 7 | `wilderness: without prices the picks are today's and why is noPrices` (S14); `engines: a setup without the prices dataset says RISK_NO_PRICES and no figure` |
+| R13 | The rule runs without prices, or a figure (of 0, or of repair costs alone) stands where prices are missing, with the switch on or off; a missing death table is called missing prices. | 5, 6, 7 | `wilderness: without prices the picks are today's and why is noPrices` (S14); `wilderness: the switch off without prices gives no figure and no kept items` (D28); `wildernessSetup: the switch off without prices says RISK_MODE_OFF and RISK_NO_PRICES and no RISK_TOTAL`; `wildernessSetup: a profile without a death table has no figure, no RISK_NO_PRICES, and a risk table line`; `engines: a setup without the prices dataset says RISK_NO_PRICES and no figure` |
 | R14 | The boss list is built with prices or with the rule, shows a figure, or demotes a Wilderness boss for being one. | 1, 7 | `engines: the list's rows carry wilderness and no figure, and their gear line is the walk without the rule` (T6); `bosses view: the badge reads Wilderness or Through the Wilderness` |
 | R15 | The strip, the default variant or `VARIANT_DEFAULT` disagree with the risk-aware setup; a change of a setting or of the switch shows a stale setup. | 6, 7 | `wildernessSetup: summaries of a call with a profile come from the picks under the rule`; `engines: the strip and the default of a Wilderness boss come from the risk-aware picks, and a change of the limit gives a new result` (T7) |
 | R16 | The switch: turning it off for one activity changes another; it is not on by default; it is forgotten; off, it shows a figure without `RISK_GONE_WORN`. | 6, 7, 8 | `riskProfile: on unless the activity is in wildernessRiskOff`; `wildernessSetup: with the switch off Vet'ion names the Fighter torso in RISK_GONE_WORN and designates nothing` (T9); `engines: the switch off for Vet'ion leaves Callisto picked for risk`; `setupPanel: the switch toggles the id of the setup on screen alone` |
-| R17 | Settings take a value outside the rulings (a limit of 0 or none, kept 2), or a list that grows without bound. | 7 | `settings: accepts kept 0, 1, 3, 4 and limit 10,000 to 100,000 of the four, refuses the rest` (T5); `settings: wildernessRiskOff refuses a 301st id and an id of another form` |
-| R18 | A sentence is composed outside the catalogue (the loss of a Recommended row, a settings help text, the buy list), or a sentence says "you own". | 4, 6, 7, 8 | `reasons: the new sentences read as 5.4` (T1); `reasons: RISK_BUY pairs each item with its price`; `setupPanel: every risk sentence is a reason line`; `settings view: the help texts are reason lines`; the existing shell check |
-| R19 | The death table drifts from the wiki: a repair cost typed wrong, Perdu's family names, a lockable item without a broken row, an item in two rows. | 3 | `death items: the broken rows equal the table of "(broken)"`; `… a repair cost changed by hand is a problem`; `… a perdu row with the family name is a problem`; `… a "(l)" item without a broken row is a problem` (T8) |
+| R17 | Settings take a value outside the rulings (a limit of 0 or none, kept 2), or a list that grows without bound; a choice in the select saves nothing because the listener hands a string. | 7 | `settings: accepts kept 0, 1, 3, 4 and limit 10,000 to 100,000 of the four, refuses the rest` (T5); `settings: wildernessRiskOff refuses a 301st id and an id of another form`; `settings view: choosing a limit saves it` (the handler called with the string '50000') |
+| R18 | A sentence is composed outside the catalogue (the loss of a Recommended row, a settings help text, the buy list), a sentence says "you own", a sentence's provenance is not what it states (a wiki rule under RULE, GearScape's price under WIKI), or a sentence says more than the wiki's page (the gravestone of the King Black Dragon) or is false for some of what it names (`RISK_SPECIAL_LEFT`, `RISK_INV_ITEM`). | 4, 6, 7, 8 | `reasons: the new sentences read as 5.4` (T1); `reasons: RISK_BUY pairs each item with its price`; `reasons: RISK_LOSS_PRICE and RISK_BUY are ESTIMATE, RISK_SETTING_HELP states no wiki rule`; `wildernessSetup: RISK_SPECIAL_LEFT stands once per cause`; `wildernessSetup: RISK_INV_ITEM gives a gp only for a known loss`; `setupPanel: every risk sentence is a reason line`; `settings view: the help texts are reason lines`; the existing shell check |
+| R19 | The death table drifts from the wiki: a repair cost typed wrong, Perdu's family names, an entry of "(l)" that maps to no lost row, rune pouch or evidenced exception, an item in two rows or two families. | 3 | `death items: the broken rows equal the table of "(broken)"`; `… a repair cost changed by hand is a problem`; `… a perdu row with the family name is a problem`; `lockableItems and the check: every entry of the fixture page "(l)" maps, and one that maps to a row that breaks is a problem` (T8, D25) |
 | R20 | A cached item index without values is used for days; values are taken for zero. | 2 | `datasets: a copy that is not current is answered and fetched again`; `item index: a cached copy without values is not current`; `wiki index: valueOf is null without a value, never 0` |
-| R21 | Recommended: a row of a Wilderness table without its loss, a price on a found item, rows that are not the parsed table. | 6 | `wildernessSetup: every alternative of Vet'ion in Recommended has risk, the Fighter torso basis gone, a found item no price` (T3) |
+| R21 | Recommended: a row of a Wilderness table without its loss (a group's above all), a price on a found item, rows that are not the parsed table. | 6 | `wildernessSetup: every item and group alternative of Vet'ion in Recommended has risk, the God blessing and Ardougne cloak rows theirs, the Fighter torso basis gone, a found item no price` (T3, D29) |
 | R22 | The inventory: an item over the limit in the inventory goes unsaid; the inventory is counted in the worn figure; a special weapon left out is still listed. | 6 | `wildernessSetup: the Voidwaker's cell carries RISK_INV_ITEM and the weapon is left out` (S7); `wildernessSetup: RISK_INV_TOTAL is the found lines' worth and not part of RISK_TOTAL` |
 | R23 | The rule is checked only against itself. | 9 | `dry run: the Wilderness check fails on each of its faults` (doctored views); `dry run: the golden lines fail when a pick differs`; the check reads no function of `risk.js` (a test greps the script's imports) |
 | R24 | A test, a smoke run, the dry run or a dev script talks to the wiki. | 9 | the seeded smoke pass reports zero outbound requests; the dry run prints "requests attempted: 0" |
 | R25 | A note that qualifies the figure is folded away; the switch loses the keyboard focus; the view animates when the switch is flipped. | 8 | `setupPanel: the figure, what it leaves out and the skull warning stand above the panel`; `setupPanel: the switch has its id`; the existing motion tests |
+| R26 | A Krystilia task never gets the rule (no profile for zone `task`), or a task from another master, or with no master, gets it; and no check would see it. | 7, 9 | `engines: a Krystilia task from the exporter gets the profile of zone task; the same task from another master, or with no master, gets none`; the dry run's fault `riskMissing` over the 48 runs, and its doctored-view test |
 
 ---
 
@@ -723,26 +802,28 @@ The dry runs print `item-index rows with a value` (about 16,000; the figure in t
 
 **Files**
 - Create: `src/shared/data/death-items.json`, `scripts/fixtures/cut-wilderness-fixtures.mjs`, `test/fixtures/wilderness/pages/*.json`, `test/fixtures/wilderness/bucket-rows.json`, `test/fixtures/wilderness/death-pages.json`, `test/fixtures/wilderness/README.md`, `test/shared/data/deathItems.test.js`
-- Modify: `src/shared/data/validate.js` (`validateDeathItems`, `brokenTable`, `perduLines`, `lockableItems`), `src/shared/data/index.js`, `scripts/data/validate-curated.mjs`, `scripts/fixtures/cut-setup-fixtures.mjs` (`WILDERNESS_GOLDEN`, `MONSTER_PAGES`), `scripts/fixtures/setup-extra-names.json`, `test/fixtures/setup/*` (cut again), `test/shared/setup/data.js`
-- Test: `test/shared/data/deathItems.test.js`, `test/shared/data/curated.test.js`, `test/shared/setup/fixtures.test.js`
+- Modify: `src/shared/data/validate.js` (`validateDeathItems`, `brokenTable`, `perduLines`, `lockableItems`), `src/shared/items/wikiIndex.js` (`familyIdsOfName`, D25), `src/shared/data/index.js`, `scripts/data/validate-curated.mjs`, `scripts/fixtures/cut-setup-fixtures.mjs` (`WILDERNESS_GOLDEN`, `MONSTER_PAGES`, `bankItems`), `scripts/fixtures/setup-extra-names.json`, `test/fixtures/setup/*` (cut again, `banks.json` among them), `test/shared/setup/data.js`, the Wilderness spec (W§7.2: `plusPriceOf` of converted rows, `lockedMangled`, the families of D25, the four items of both "(broken)" and Perdu, and the mapping of the "(l)" check)
+- Test: `test/shared/data/deathItems.test.js`, `test/shared/data/curated.test.js`, `test/shared/items/wikiIndex.test.js`, `test/shared/setup/fixtures.test.js`
 
 **Interfaces**
 - Consumes: `loadSaved().wildernessPages`, the item index.
 - Produces: 5.3; the fixture loaders of 4.5.
 
 **Behaviour**
-1. **The table** (5.3, W§7.2, D7, D8). The broken rows are written once from the saved "(broken)" by a script of the session scratch folder and then held to the page; the converted, rebuy, kept, keepValues, alwaysLost rows are typed from W§2.3 and W§7.2 with their evidence ids; the perdu rows from Perdu's `StoreLine`s, a family name written out into its members (Ardougne cloak 1 to 4, Explorer's ring 1 to 4, Rada's blessing 1 to 4, and the others the page names); keepByBroken the 24 pieces of Ahrim, Dharok, Guthan, Karil, Torag and Verac. The other imbued rings are not added (W§7.2: "the table must not grow by analogy").
-2. **The validator** of 5.3 and its three readers.
+1. **The table** (5.3, W§7.2, D7, D8, D25, D27). The broken rows are written once from the saved "(broken)" by a script of the session scratch folder and then held to the page; the converted, rebuy, kept, keepValues, alwaysLost rows are typed from W§2.3 and W§7.2 with their evidence ids, the Magic shortbow (i)'s converted row with `plusPriceOf` "Magic shortbow scroll" (I15); `lockedMangled` holds the Ancient sceptre (I32); the perdu rows from Perdu's `StoreLine`s, a family name written out into its members (Ardougne cloak 1 to 4, Explorer's ring 1 to 4, Rada's blessing 1 to 4, and the others the page names), but for the four items "(broken)" also lists (Ava's assembler and the three imbued god capes), which stay broken rows (section 2.2); keepByBroken the 24 pieces of Ahrim, Dharok, Guthan, Karil, Torag and Verac. The other imbued rings are not added (W§7.2: "the table must not grow by analogy"); the alias families of D25 are the wiki's own map, not rows.
+2. **`familyIdsOfName`** of 5.3 in `wikiIndex.js`; **the validator** of 5.3 and its three readers, `lockableItems` with the mapping of 5.3 (a name without "(l)", then its ids, then the entry of the table they belong to).
 3. **The curated script** runs it with the saved pages (5.3).
-4. **The fixtures** (D21). `cut-wilderness-fixtures.mjs --saved <dir> [--out <dir>]` writes `test/fixtures/wilderness/`: the six strategy pages whole as `{ title, revid: null, timestamp, content }` (the gear pages were saved without revision ids), their raw `recommended_equipment` rows, the three death pages from `wildernessPages` with their revision ids, and a README (what each file is, from which saved file, that nothing in it is account data, the size). Deterministic. The setup cutter names the six pages (`WILDERNESS_GOLDEN`, exported as `SLAYER_GOLDEN` is) and the monster pages of the six bosses, so the slices hold their items, prices and monster rows; `setup-extra-names.json` gains the items the selection tests of task 5 need that no page names (a Fighter torso (l), a Fire cape (l), a charged and an uncharged Viggora's chainmace, a Toxic blowpipe and its empty version, a Slayer helmet (i) and a Black mask, Dharok's greataxe and its version 0, an Ardougne cloak 2, a Rada's blessing 4, the items of S12's edge bank); each added name is listed in the report. Where the setup folder grows past the 3 MB of `fixtures.test.js`, the limit becomes the measured size rounded up to the next quarter megabyte, with the figure in its README.
+4. **The fixtures** (D21). `cut-wilderness-fixtures.mjs --saved <dir> [--out <dir>]` writes `test/fixtures/wilderness/`: the six strategy pages whole as `{ title, revid: null, timestamp, content }` (the gear pages were saved without revision ids), their raw `recommended_equipment` rows, the three death pages from `wildernessPages` with their revision ids, and a README (what each file is, from which saved file, that nothing in it is account data, the size). Deterministic. The setup cutter names the six pages (`WILDERNESS_GOLDEN`, exported as `SLAYER_GOLDEN` is) and the monster pages of the six bosses, so the slices hold their items, prices and monster rows; `setup-extra-names.json` gains the items the selection tests of task 5 need that no page names (a Fighter torso (l), a Fire cape (l), an Avernic defender (l), a Fighter torso (or), a Dragon defender (t), a Black slayer helmet (i), a charged and an uncharged Viggora's chainmace, a Toxic blowpipe and its empty version, a Slayer helmet (i) and a Black mask, a Facemask, an Anti-dragon shield and a Dragonfire shield (D26), a Magic shortbow (i), a Magic shortbow and a Magic shortbow scroll (D27), Dharok's greataxe and its version 0, an Ardougne cloak 2, a Rada's blessing 4, the items of S12's edge bank), and the alias rows of the copies among them; each added name is listed in the report. It also gains `bankItems: { edge: [{ id: 28067, qty: 1, name: "Fighter torso (or)" }] }`, which the cutter appends to that bank of `banks.json` (its `describe` gains "an ornamented copy on a page of its own"), so that the tests and the dry run hold an item the death table reaches only through a family (D25). The report names every existing test whose expectation moves with the edge bank's new item (outside the Wilderness the walk may now wear the torso), each checked by hand against the rule it pins. Where the setup folder grows past the 3 MB of `fixtures.test.js`, the limit becomes the measured size rounded up to the next quarter megabyte, with the figure in its README.
 5. **The loaders** of `test/shared/setup/data.js` (4.5), frozen as the others.
 
 **Tests to write first**
 - `death items: the table is well formed and every name resolves in the slices`.
-- `death items: the broken rows equal the table of "(broken)"`; `… a repair cost changed by hand is a problem`; `… a perdu row with the family name instead of its members is a problem` (T8); `… an item of "(l)" without a broken row is a problem`; `… an item in two rows is a problem`; `… a to item that cannot be traded is a problem`; `… a keepByBroken item whose page has no broken version is a problem`.
-- `brokenTable: reads the Fire cape at 150,000, breaking above level 20, and the Fighter torso lost above level 20`; `perduLines: reads the Unholy book at 12,000`; `lockableItems: names the Fighter torso`.
+- `death items: the broken rows equal the table of "(broken)"`; `… a repair cost changed by hand is a problem`; `… a perdu row with the family name instead of its members is a problem` (T8); `… the StoreLines of Ava's assembler and the imbued god capes are their broken rows, and no problem`; `… an item in two rows is a problem`; `… an id two entries reach only through their families is a problem` (a doctored alias map); `… a to item or a plusPriceOf that cannot be traded is a problem`; `… a keepByBroken item whose page has no broken version is a problem`.
+- `death items: every entry of the fixture page "(l)" maps` — against `test/fixtures/wilderness/death-pages.json` and the slices: Fighter torso (l) and Infernal cape (l) to their lost rows, Fighter torso (l)(or) and a Void "(l)(or)" piece to theirs through the family, Rune pouch (l) to the rune pouch row, Ancient sceptre (l) to `lockedMangled`; `… an entry whose row breaks above level 20 is a problem` (the Fire cape added to a doctored page's list); `… an entry that maps to nothing is a problem` (Ancient sceptre taken out of `lockedMangled`).
+- `familyIdsOfName: the Fighter torso stands for 28067 and 28069 too, the Dragon defender for 19722, the Slayer helmet (i) for its recoloured ids; a name that is nothing gives []` (the slices' alias rows).
+- `brokenTable: reads the Fire cape at 150,000, breaking above level 20, and the Fighter torso lost above level 20`; `perduLines: reads the Unholy book at 12,000`; `lockableItems: names the Fighter torso (l) and the Fighter torso (l)(or) as the page writes them`.
 - `wilderness fixtures: the six pages are whole, parse into variants, and hold no account data` (no key `rsn`, `accountHash`, `bank` or `inventory` at any depth); `… the folder stays under its limit` (the figure measured after the cut).
-- `fixtures: the slices hold every item the six pages name`.
+- `fixtures: the slices hold every item the six pages name`; `fixtures: the edge bank holds the Fighter torso (or)`.
 
 **Acceptance**
 ```
@@ -751,7 +832,7 @@ node scripts/fixtures/cut-setup-fixtures.mjs --saved E:\Koding\gearscape-saved-2
 node scripts/data/validate-curated.mjs --saved E:\Koding\gearscape-saved-2a              → 0 problems (death items against the three saved pages)
 node scripts/data/check-parsers.mjs --saved E:\Koding\gearscape-saved-2a                 → OK
 ```
-The report gives the rows of the table by kind, the sizes of both fixture folders, and every extra name added.
+The report gives the rows of the table by kind, how the 30 entries of "(l)" mapped (by the three kinds of 5.3), how many ids the families add beyond the names, the sizes of both fixture folders, and every extra name added.
 
 **Commit.** `data: say what a player kill does to an item that cannot be traded, and cut the Wilderness fixtures`
 
@@ -761,7 +842,7 @@ The report gives the rows of the table by kind, the sizes of both fixture folder
 
 **Files**
 - Create: `src/shared/setup/risk.js`
-- Modify: `src/shared/setup/context.js` (`tradeOfId`, `deathIndex`), `src/shared/setup/reasons.js`, the Wilderness spec (W§6, only where a wording changes while building)
+- Modify: `src/shared/setup/context.js` (`tradeOfId`, `deathIndex`), `src/shared/setup/reasons.js`, the Wilderness spec (W§6: the forms marked "(review)" in 5.4, and any wording changed while building; W§5.2: rule 5 with `lockedMangled`, rule 7 with `plusPriceOf`, the families of D25; W§8: S4 as task 5 re-derives it, V3 with the Fire cape (l) and the Avernic defender (l) beside it; W Appendix D: G16)
 - Test: `test/shared/setup/risk.test.js`, `test/shared/setup/reasons.test.js`, `test/shared/setup/context.test.js`
 
 **Interfaces**
@@ -769,19 +850,22 @@ The report gives the rows of the table by kind, the sizes of both fixture folder
 - Produces: 5.4, 5.5.
 
 **Behaviour**
-1. **`buildDeathIndex`, `riskOf`, `isWearable`, `isCheap`** as 5.5 (W§5.2, D7, D8). A locked copy is one whose version anchor (`index.row(id).anchor`) begins with "Locked", or whose name holds "(l)".
+1. **`buildDeathIndex`, `riskOf`, `isWearable`, `isCheap`** as 5.5 (W§5.2 in its own order, D7, D8, D25, D27). A locked copy is one whose version anchor (`index.row(id).anchor`) begins with "Locked", or whose name holds "(l)"; it changes the loss only of a `lost` row and of an item of `lockedMangled`. Every lookup answers for the family of a name (`familyIdsOfName`), a name's own ids first.
 2. **`riskProfile`** as 5.5; **`keptOf`** as 5.5 (W§5.6 step 11).
 3. **`tradeOfId`**: `tradeOf`'s rule for one id; `tradeOf` keeps its answers.
-4. **The sentences** of 5.4, with their number formats and the pairing of `RISK_BUY`, word for word as W§6 writes them (rule 18).
+4. **The sentences** of 5.4, with their number formats and the pairing of `RISK_BUY`, word for word as W§6 writes them (rule 18); the forms marked "(review)" are written into W§6 in this task's commit, and the evidence G16 (`out/pages/King_Black_Dragon_Strategies.wiki.txt:99`, the bug a player killer can use on a gravestone) into W Appendix D.
 
 **Tests to write first**
 - V1 to V12 of W§8 on the fixture slices and the shipped table (V10: Ardougne cloak 2, Explorer's ring 2 and Rada's blessing 4 are perdu at 200, the family-name trap; V12: an index built from rows without values makes an untradeable item's keep value unknown and the item not wearable).
-- `riskOf: a Fire cape (l) is mangled at 500,000, not repaired at 150,000` (D7); `… a Fighter torso (l) is mangled`; `… an item with no price and no row and a value of 300 is unknown and wearable at 25,000` (W§10 row 7: a Salve amulet that is not (ei)); `… a converted item's keep value is assumed`.
+- `riskOf: a Fire cape (l) is repaired at 150,000, an Avernic defender (l) at 600,000, and a Fighter torso (l) is mangled at 500,000` (D7; `_l_.wiki.txt:12`: a locked item not on the page's list behaves like its unlocked form); `… an Ancient sceptre (l) is mangled at 500,000` (I32); `… an item with no price and no row and a value of 300 is unknown and wearable at 25,000` (W§10 row 7: a Salve amulet that is not (ei)); `… a converted item's keep value is assumed`.
+- `riskOf: the family of a name` (D25): a Fighter torso (or) is gone and a Fighter torso (l)(or) mangled; a Dragon defender (t) costs 240,000 to repair and is compared by its value of 68,007; a Black slayer helmet (i) converts to a Black mask, priced as the Black mask; none of them is `unknown`.
+- `riskOf: a Magic shortbow (i) converts to a Magic shortbow, and its loss and its assumed keep value add the price of the Magic shortbow scroll` (D27; worked out from the fixture prices of the bow and the scroll in a comment, rule 25); `… plus names the scroll`.
 - `isCheap: the limit value at the limit is cheap, one gp above is not`.
 - `riskProfile: null without a zone; the settings' kept and limit; a value the settings cannot hold reads as the default; on unless the activity is in wildernessRiskOff`.
 - `keptOf: the K highest keep values; a tie keeps the cheaper to lose; a keep value not known comes last; K 0 keeps nothing`.
 - `tradeOfId: as tradeOf for the named id of a ref` (the existing tradeOf tests hold).
-- `reasons: every new code and form reads as 5.4` (T1), with a sentence per form written out; `… no placeholder is left open`; `… no sentence says what the user owns`; `… RISK_BUY writes each item with its price, and refuses lists of two lengths`; `… a limit is written in full and a price as about`; `… RISK_LAIR_FEE is no code`.
+- `reasons: every new code and form reads as 5.4` (T1), with a sentence per form written out, the forms "(review)" among them (`RISK_MODE` with `required`, `RISK_WEAPON_UNKEPT` of the form `required`, `RISK_LOSS` and `RISK_ASSUMED_VALUE` with `plus`, `RISK_SPECIAL_LEFT` by each `cause`, `RISK_INV_ITEM` with `gp`, with `value`, with neither and with `gone`, `RISK_PVM_DEATH` `approach`); `… no placeholder is left open`; `… no sentence says what the user owns`; `… RISK_BUY writes each item with its price, and refuses lists of two lengths`; `… a limit is written in full and a price as about`; `… RISK_LAIR_FEE is no code`.
+- `reasons: the provenance follows what a sentence states` (finding 10): `RISK_LOSS_PRICE` and `RISK_BUY` are ESTIMATE, `RISK_LOSS` WIKI and without a form `price`, `RISK_SETTING_HELP` (RULE) states no wiki rule (no sentence of it begins "The wiki says"); `… RISK_PVM_DEATH approach speaks of an instance and of the gravestone bug`.
 
 **Commit.** `feat: work out what an item costs to lose in the Wilderness and which items the game keeps`
 
@@ -790,7 +874,7 @@ The report gives the rows of the table by kind, the sizes of both fixture folder
 ### Task 5 — The selection rule
 
 **Files**
-- Modify: `src/shared/setup/select.js`, `src/shared/setup/fill.js` (`rankSlot`, `comparedMetrics`), `src/shared/setup/risk.js` (`summariseRisk`)
+- Modify: `src/shared/setup/select.js`, `src/shared/setup/fill.js` (`rankSlot`, `comparedMetrics`), `src/shared/setup/risk.js` (`summariseRisk`), the Wilderness spec (W§5.6: step 2 as D26, step 10 with the causes of D19, "Missing prices" and "Risk mode off" as D28)
 - Test: `test/shared/setup/wilderness.test.js` (create), `test/shared/setup/select.test.js`, `test/shared/setup/fill.test.js`
 
 **Interfaces**
@@ -798,25 +882,29 @@ The report gives the rows of the table by kind, the sizes of both fixture folder
 - Produces: 5.6.
 
 **Behaviour** (W§5.6, steps numbered as there; D12, D13)
-1. **When it runs.** With `call.risk.on` true, prices and a death table: the rule. With `call.risk` and the switch off: today's walk, then `summariseRisk` and the details of 5.6 on its picks (D6). Without prices or a death table: today's walk, `selection.risk.why` 'noPrices', `total` null.
+1. **When it runs.** With `call.risk.on` true, prices and a death table: the rule. With `call.risk` and the switch off, with prices and a death table: today's walk, then `summariseRisk` and the details of 5.6 on its picks (D6). Without prices or a death table, whatever the switch says: today's walk, `selection.risk` the empty form of D28 (`why` 'noTable' or 'noPrices', `total` null, no kept items, no `pick.risk`).
 2. **No set** (step 1): `decideSets` leaves every set off with a mode `risk`; a piece is passed over with `SKIP_RISK_SET` naming its set; a set a row of required items locks stays on (it is required).
-3. **Required items** (step 2) are locked as today and stand beside the weapon in steps 5 and 6.
+3. **Required items** (step 2, D26): a slot a row locks keeps the row's found entries as its only candidates, in `lockedPick`'s order; `best` is `lockedPick`'s answer, `cheap` the first wearable cheap one. In step 5 it takes the place right after the weapon while one is free, when `best` is over the limit, and wears `best`; else it wears `cheap`, with the `SKIP_RISK_*` reasons on the entries ahead of it; with no cheap entry it wears `best` and stands in `requiredUnkept` (`RISK_WEAPON_UNKEPT` of the form `required`, `RISK_MODE` with `required`). Step 8 may drop it as any keeper; the slot then walks again from step 6 with `cheap`.
 4. **The weapon** (step 3): as today, with a last veto in `judge` and the fill pool limited to wearable items (`SKIP_RISK_GONE`, `SKIP_RISK_UNKNOWN`); `call.wilderness` from task 1.
 5. **Candidates** (step 4): `candidatesOf` of D12 for head, neck, cape, body, legs, hands, feet, ring and shield; `best` and `cheap`.
 6. **Keepers** (step 5) by the gain of D13; ties and the last places as W§5.6 5.3 and 5.4.
 7. **The floor and the other slots** (steps 6, 7): the vetoes `SKIP_RISK_GONE`, `SKIP_RISK_UNKNOWN`, `SKIP_RISK_LIMIT` (with the loss basis), `SKIP_RISK_ORDER` (keep value times `ORDER_MARGIN` above the floor), each after every reason of today; the fill pool limited to cheap items (`fillCandidates`' `riskFilter`, `FILL_STAT` with `limit`); nothing left: `KEEP_EMPTY` `riskLimit` with `RISK_BUY` (up to `BUY_NAMED` items of the slot's list, found or not, tradeable, priced at the limit or less, in wiki order).
 8. **The order check** (step 8): `keptOf` over the worn picks (without ammunition a weapon fires, D20) and the carried items; a designated keeper outside the K drops the cheapest keeper (by keep value) and the walk runs again from step 6.
 9. **Ammunition** (step 9): as today, a blessing walked under the vetoes of step 7; `RISK_AMMO` on the ammunition of a weapon that takes some.
-10. **Special-attack weapons** (step 10): `carried` keeps a found special weapon only when it is wearable, cheap and within the margin of the floor, or takes a free place as a keeper (the most valuable wearable one over the limit); the rest are `leftOut`.
-11. **Kept items, the figure, the weapon unkept** (steps 11 to 13): `summariseRisk`; `pick.risk` on every worn pick but ammunition a weapon fires, and on every carried item; the details and warnings of 5.6 in the explained run.
+10. **Special-attack weapons** (step 10): `carried` keeps a found special weapon only when it is wearable, cheap and within the margin of the floor, or takes a free place as a keeper (the most valuable wearable one over the limit); the rest are `leftOut`, each with its `cause` (D19): `gone` or `unknown` for one that is not wearable, `limit` for one over the limit with no place free, `order` for a cheap one whose keep value times 1.25 is above the floor.
+11. **Kept items, the figure, the weapon and the required items unkept** (steps 11 to 13, D26): `summariseRisk`; `pick.risk` on every worn pick but ammunition a weapon fires, and on every carried item; the details and warnings of 5.6 in the explained run.
 12. **Summaries** (`explain: false`) run the same rule and give the same picks without the reasons.
 
 **Tests to write first** (mid bank, kept 3, limit 25,000, the switch on, unless said; each figure worked out from the fixture prices by hand in a comment, rule 25)
 - S1: `wilderness: Vet'ion "Melee" keeps the whip, the Dragon defender and the Barrows gloves, and wears what costs 25,000 gp or less elsewhere` — every pick and skip of W§8 S1; `RISK_KEPT` on the shield with gain 6, "strength bonus", over "Unholy book", and on the gloves with gain 6 over "Combat bracelet"; the figure is the losses of the sallet, the cloak, the body, the chaps, the boots, the ring and the blessing.
 - S2: `wilderness: without a profile Vet'ion wears the Fighter torso, the Fire cape, the Dragon boots and the Berserker ring` (the rule changes exactly these).
 - S3 (Callisto "Magic"), S5 (late bank, Calvar'ion "Melee"), S6 (late bank, Crazy Archaeologist "Magic"), S7 (late bank, Chaos Elemental "Melee": the special weapons left out), S8 (late bank, Callisto "Ranged"), S9 (kept 4), S10 (kept 0), S11 (early bank), S12 (edge bank), S13 (limits 50,000 and 100,000), S14 (no prices), S15, S16 (synthetic tables), S17 (the King Black Dragon with a Viggora's chainmace), S18 (a charged Viggora's chainmace at Vet'ion): each as W§8 says.
-- S4: `wilderness: a Magic shortbow (i) is not designated and empties no slot` — a synthetic page of Artio's shape with a row-5 Magic shortbow (i).
+- S4, re-derived (D27): `wilderness: a Magic shortbow (i) is designated by the price of the bow and the scroll, and empties no slot` — a synthetic page of Artio's shape with a row-5 Magic shortbow (i). At 25,000 its limit value (the bow and the scroll, about 50,600 gp at the saved prices; the test adds the fixture prices) is over the limit: it takes the first place with `RISK_KEPT` and `RISK_ASSUMED_VALUE` naming the scroll; the floor is its keep value, and every cheap pick (at most 25,000, times 1.25 at most 31,250) stays below it, so no slot is emptied and no `SKIP_RISK_ORDER` stands; the other places go by gain (step 5), as the synthetic page's wanted slots give them (worked out in a comment). At 100,000 it is under the limit, not designated, and empties nothing either (the intent of W§8 S4, where the bow was priced alone).
 - `wilderness: with the switch off the picks are those without a profile, nothing is designated, and the Fighter torso is gone in the summary` (T9 at the selection).
+- `wilderness: the switch off without prices gives no figure and no kept items` (D28): `why` 'noPrices', `on` false, `total` null, `kept` and `lost` empty, no `pick.risk`; and the same without a death table with `why` 'noTable'.
+- D26, each a task from Krystilia through the exporter, a synthetic bank of the mid bank's items plus those named, the figures worked out in a comment: `wilderness: dust devils at kept 3 wear the Slayer helmet (i) as a keeper right after the weapon, with RISK_ASSUMED_VALUE` (the Facemask is found too); `… at kept 0 wear the Facemask and pass the Slayer helmet (i) over with SKIP_RISK_LIMIT (converted)`; `… at kept 0 with only the Slayer helmet (i) found wear it, with requiredUnkept and RISK_WEAPON_UNKEPT of the form required, and RISK_MODE names it`; `wilderness: green dragons at kept 1 keep the weapon, wear the Anti-dragon shield and pass the Dragonfire shield over with SKIP_RISK_LIMIT` (a bank without a potion of dragonfire immunity, so that the row locks the shield).
+- D25, at a limit of 100,000 (where an unknown item with a value of 65,006 to 90,000 would be wearable), each on the mid bank with one item swapped for its copy: `wilderness: at Vet'ion "Melee" a Fighter torso (or) in the torso's place is passed over with SKIP_RISK_GONE, and the body is what it is at 100,000 with the plain torso (S13)`; `… a Dragon defender (t) in the defender's place is priced by its repair of 240,000 and designated, as the defender is in S1`; `… on the dust devils task of the D26 tests a Black slayer helmet (i) in the Slayer helmet (i)'s place is priced as a Black mask (converted) and takes the place after the weapon`; none of the three stands in `notCounted` or has `SKIP_RISK_UNKNOWN`.
+- `wilderness: each special weapon left out has its cause` — a synthetic bank with one over the limit and no place free (`limit`), one cheap within the margin (`order`) and one untradeable without a row and over the limit (`unknown`).
 - `wilderness: step 8 drops the cheapest keeper that the game's order does not keep, and walks again` — a synthetic bank where an unpicked high-value untradeable item is carried as a special weapon.
 - `wilderness: the summaries' picks equal the explained picks` (explain false and true, for S1 and S5).
 - `wilderness: a slot empty with riskLimit has no wearable cheap candidate` (invariant 10, by `candidatesOf` again).
@@ -827,7 +915,7 @@ The report gives the rows of the table by kind, the sizes of both fixture folder
 ```
 node scripts/dry-run.mjs --saved E:\Koding\gearscape-saved-2a --bank mid   → OK
 ```
-The report gives, for the mid and late banks, the picks under the rule at Vet'ion, Callisto and Calvar'ion beside W Appendix B's column R, and explains every difference (the blessing counted, a candidate the simulation's re-walk did not see).
+The report gives, for the mid and late banks, the picks under the rule at Vet'ion, Callisto and Calvar'ion beside W Appendix B's column R, and explains every difference (the blessing counted, a candidate the simulation's re-walk did not see); and the picks at Artio and the Chaos Fanatic with the mid bank beside column R, where the Magic shortbow (i) is now a keeper by the bow and the scroll (D27).
 
 **Commit.** `feat: pick a Wilderness setup that is cheap to lose and keeps what the game keeps`
 
@@ -836,7 +924,7 @@ The report gives, for the mid and late banks, the picks under the rule at Vet'io
 ### Task 6 — What a Wilderness setup says
 
 **Files**
-- Modify: `src/shared/setup/buildSetup.js` (`notesOf`, the result, the reasons of carried items in `reasonsOf`, `checkSetup`), `src/shared/setup/recommended.js` (`altView`), `src/shared/setup/inventory.js` (`annotateInventory`, `checkInventory`), the amendment (§8.7 by ruling 9; §9 a line that names W§6 as the table of the risk sentences; §18.3 a line that names W§7.9)
+- Modify: `src/shared/setup/buildSetup.js` (`notesOf`, the result, the reasons of carried items in `reasonsOf`, `checkSetup`), `src/shared/setup/recommended.js` (`altView`), `src/shared/setup/inventory.js` (`annotateInventory`, `checkInventory`), the amendment (§8.7 by ruling 9; §9 a line that names W§6 as the table of the risk sentences; §18.3 a line that names W§7.9), the Wilderness spec (W§7.4 as D28 and D29; W§7.9 invariants 3 and 8 with the exemption of D26, and the line "risk table")
 - Test: `test/shared/setup/wildernessSetup.test.js` (create), `test/shared/setup/invariants.test.js`, `test/shared/setup/recommended.test.js`, `test/shared/setup/inventory.test.js`, `test/shared/setup/buildSetup.test.js`
 
 **Interfaces**
@@ -845,22 +933,24 @@ The report gives, for the mid and late banks, the picks under the rule at Vet'io
 
 **Behaviour**
 1. **`SetupResult.risk`** (5.7) from `selection.risk` and the profile; in Recommended mode and while the bank is not known, the empty form with its `why`.
-2. **The notes** in the order of 5.7 (W§6.1 with D14): `WILDERNESS_BOSS` from the activity's zone and levels (`approach` for the King Black Dragon) where `WILDERNESS_TASK` is not said; `RISK_MODE` or `RISK_MODE_OFF` or `RISK_NO_PRICES`; `RISK_KEPT_RULE`; `RISK_TOTAL` (form by kept); `RISK_EXCLUDES` with every `RISK_TOTAL`; `RISK_NOT_COUNTED` where `notCounted` holds a name; `RISK_GONE_WORN` where `gone` does; `RISK_WEAPON_UNKEPT`; `RISK_SPECIAL_LEFT` where `leftOut` holds one; `RISK_CHECK_GAME`; `RISK_SKULL` with kept 3 or 4; `RISK_PROTECT_ITEM` with kept 4 or 1; `RISK_PVM_DEATH` for zone `in` and `approach`.
-3. **Recommended** (ruling 9): `altView` gives every item alternative `risk` with its reason; `price` keeps its meaning; the rows stay the parsed table.
-4. **The inventory** (W§7.5, D19): `risk` of 5.7 in bank mode with an active profile; the left-out special weapons are no `INV_SWITCH` line; `checkInventory` holds the total (the sum of price times `min(need, have)` of found lines with a price) and one `RISK_INV_ITEM` per found line over the limit and no other.
-5. **The invariants** of W§7.9, the lines of the switch off and the global ones, each a line of `checkSetup` (5.7). The rule 9a/9c checks of today read `fillCandidates` with the `riskFilter` of the slot's keeper or not.
+2. **The notes** in the order of 5.7 (W§6.1 with D14, D26, D28): `WILDERNESS_BOSS` from the activity's zone and levels (`approach` for the King Black Dragon) where `WILDERNESS_TASK` is not said; `RISK_MODE` (with `required` where `requiredUnkept` holds an item) or `RISK_MODE_OFF`; `RISK_NO_PRICES` where prices are missing, the switch on or off; `RISK_KEPT_RULE`; `RISK_TOTAL` (form by kept); `RISK_EXCLUDES` with every `RISK_TOTAL`; `RISK_NOT_COUNTED` where `notCounted` holds a name; `RISK_GONE_WORN` where `gone` does; `RISK_WEAPON_UNKEPT` for the weapon and for each item of `requiredUnkept` (form `required`); `RISK_SPECIAL_LEFT`, one per cause that `leftOut` holds; `RISK_CHECK_GAME`; `RISK_SKULL` with kept 3 or 4; `RISK_PROTECT_ITEM` with kept 4 or 1; `RISK_PVM_DEATH` for zone `in` and `approach`. Without prices or the death table, only the notes D28 lists.
+3. **Recommended** (ruling 9, D29): `altView` gives every alternative of kind `item` or `group` its `risk` with its loss line (a group by its found member, else by the item it is shown by), and one of kind `text` none; `price` keeps its meaning; the rows stay the parsed table.
+4. **The inventory** (W§7.5, D19): `risk` of 5.7 in bank mode with an active profile; the left-out special weapons are no `INV_SWITCH` line; `checkInventory` holds the total (the sum of price times `min(need, have)` of found lines with a price) and one `RISK_INV_ITEM` per found line over the limit and no other, each in the form its ItemRisk asks for (a `gp` only for a known loss).
+5. **The invariants** of W§7.9, the lines of the switch off, the line "risk table" and the global ones, each a line of `checkSetup` (5.7); invariants 3 and 8 with the exemption of D26. The rule 9a/9c checks of today read `fillCandidates` with the `riskFilter` of the slot's keeper or not.
 6. **The summaries** of a call with a profile come from the picks under the rule (`summariseVariants` walks through `selectSlots` with the call; the test pins it).
-7. **§8.7 of the amendment** gains, by ruling 9: for a Wilderness table every row shows what it costs to lose, found or not, as W§7.4 says.
+7. **§8.7 of the amendment** gains, by ruling 9: for a Wilderness table every alternative that names an item or a group shows what it costs to lose, found or not, as W§7.4 says (a group by its found member, else by the item it is shown by; a name that is no item shows nothing, D29).
 
 **Tests to write first**
 - T2: `wildernessSetup: RISK_TOTAL never stands without RISK_EXCLUDES and RISK_CHECK_GAME`.
-- T3: `wildernessSetup: Recommended at Vet'ion: the rows are the parsed table, every alternative has risk, the Fighter torso is gone, a found item has no price`.
+- T3 (with D29): `wildernessSetup: Recommended at Vet'ion: the rows are the parsed table, every alternative of kind item or group has risk and every one of kind text has none, the Fighter torso is gone, a found item has no price`; `… the God blessing row's group has the risk of the found Holy blessing (RISK_LOSS_PRICE) and the Ardougne cloak row's that of the found Ardougne cloak 2 (perdu, 200)`; `… a group with no found member has the risk of the item it is shown by`.
 - T4: `wildernessSetup: a boss outside the Wilderness has risk null and no new code in either mode` (Zulrah, Vorkath).
 - T9: `wildernessSetup: with the switch off Vet'ion shows RISK_MODE_OFF, the figure of today's picks, the Fighter torso in RISK_GONE_WORN and nothing designated`.
-- `wildernessSetup: the notes of Vet'ion stand in the order of W§6.1`; `… the King Black Dragon says approach in WILDERNESS_BOSS and RISK_PVM_DEATH`; `… a Krystilia task says WILDERNESS_TASK and no WILDERNESS_BOSS or RISK_PVM_DEATH`; `… kept 1 says RISK_PROTECT_ITEM and no RISK_SKULL`; `… without prices RISK_NO_PRICES and no figure`; `… with the bank not known no figure and no RISK_TOTAL`.
+- `wildernessSetup: the notes of Vet'ion stand in the order of W§6.1`; `… the King Black Dragon says approach in WILDERNESS_BOSS and RISK_PVM_DEATH`; `… a Krystilia task says WILDERNESS_TASK and no WILDERNESS_BOSS or RISK_PVM_DEATH`; `… kept 1 says RISK_PROTECT_ITEM and no RISK_SKULL`; `… without prices RISK_NO_PRICES and no figure`; `… the switch off without prices says RISK_MODE_OFF and RISK_NO_PRICES, and has no RISK_TOTAL, no kept items and no RISK_GONE_WORN` (D28); `… a profile without a death table has why noTable, no figure, no RISK_NO_PRICES, and checkSetup reports a risk table line`; `… with the bank not known no figure and no RISK_TOTAL`.
+- D26 in the result: `wildernessSetup: dust devils at kept 0 with only the Slayer helmet (i) found: RISK_WEAPON_UNKEPT of the form required names it, RISK_MODE names it in required, and checkSetup finds nothing`; `invariants: an item of a locked slot over the limit and unkept is a fault of invariant 8 when its row has a wearable cheap found entry, or when RISK_WEAPON_UNKEPT does not name it`.
+- `wildernessSetup: RISK_SPECIAL_LEFT stands once per cause, naming only that cause's weapons`; `… RISK_INV_ITEM of an inventory line whose loss is not known gives the game's value, not a gp to lose`.
 - `wildernessSetup: the summaries of a call with a profile come from the picks under the rule` (Vet'ion's "Melee" coverage under the rule, worked out by hand).
 - S7 (the inventory part): `wildernessSetup: the Voidwaker's cell carries RISK_INV_ITEM, the Voidwaker is no INV_SWITCH line, RISK_SPECIAL_LEFT names it`; `… RISK_INV_TOTAL is the worth of the found lines and RISK_TOTAL does not hold it`; `… a looting bag's cell gives RISK_INV_LOOTING_BAG`.
-- `invariants: each invariant of W§7.9 fails once on a doctored result` (one test per invariant, 1 to 10, the lines of the switch off and the global ones); `invariants: every Wilderness setup of the fixtures is sound in both modes for the four banks`.
+- `invariants: each invariant of W§7.9 fails once on a doctored result` (one test per invariant, 1 to 10, the lines of the switch off, the line "risk table" and the global ones); `invariants: every Wilderness setup of the fixtures is sound in both modes for the four banks` (the edge bank's Fighter torso (or) among them).
 
 **Commit.** `feat: say what a Wilderness setup risks, what the figure leaves out and which rules of the wiki it rests on`
 
@@ -882,7 +972,7 @@ The report gives, for the mid and late banks, the picks under the rule at Vet'io
 3. **`setup()`** (D4, D17): the profile, its summaries with prices, the keys; with the switch off the list's summaries.
 4. **`selfCheck()`** builds as `setup()` does.
 5. **The list** stays without prices and without the rule (W§7.6).
-6. **The Settings view**: the section "Wilderness" of 5.8 with its two selects and help lines; the labels of W§6.7.
+6. **The Settings view**: the section "Wilderness" of 5.8 with its two selects and help lines; the labels of W§6.7; each handler turns the listener's string into the option number, and saves nothing for a string that names no option.
 7. Q1 stays unasked by the code: its report repeats it.
 
 **Tests to write first**
@@ -891,9 +981,11 @@ The report gives, for the mid and late banks, the picks under the rule at Vet'io
 - T6: `engines: the rows of the list carry wilderness and no figure, and their gear line is the walk without the rule`.
 - T7: `engines: the strip, the default variant and VARIANT_DEFAULT of Vet'ion come from the picks under the rule`; `engines: a change of the limit gives a new result, and a change of the kept setting another`.
 - `engines: the switch off for Vet'ion gives today's picks with RISK_MODE_OFF, and leaves Callisto picked for risk`.
-- `engines: a setup without the prices dataset says RISK_NO_PRICES and has no figure`.
+- `engines: a setup without the prices dataset says RISK_NO_PRICES and has no figure`; `… with the switch off as well` (D28).
+- `engines: the shared build holds a death index` (D28: without it a profile's setup would be a fault).
+- `engines: a Krystilia task from the exporter gets the profile of zone task; the same task from another master, or with no master (D18), gets none` (finding 7): a Slayer activity of the task's category shown for the task, the switch on, in bank mode; `risk.zone` 'task' for Krystilia, `risk` null for Duradel and for a task without a master.
 - `engines: the self check builds Vet'ion with the settings' profile and finds nothing`.
-- `settings view: the section Wilderness draws both selects with the settings chosen and their help lines as reason lines`; `… choosing a limit saves it`.
+- `settings view: the section Wilderness draws both selects with the settings chosen and their help lines as reason lines` (RISK_SETTING_HELP 'kept', RISK_KEPT_RULE of the chosen setting, RISK_SETTING_HELP 'limit'); `… choosing a limit saves it` — `inputs['wilderness-limit'](ctx, '50000')`, the string the delegated listener hands over, saves a patch that holds the number 50000; `… choosing a kept setting saves it` (`'0'` → 0); `… a string that names no option saves nothing` (`'30000'`).
 
 **Acceptance**
 ```
@@ -927,7 +1019,8 @@ The four dry runs: OK, with the boss pass's setups of the eleven Wilderness boss
 
 **Tests to write first**
 - `setupPanel: a Wilderness setup in bank mode draws the switch with its line, pressed while on`; `… the figure, what it leaves out, the skull and Protect Item warnings stand above the panel, quiet`; `… the wiki's rules fold under "Wilderness rules (N)"`; `… no switch in Recommended and none for a setup without risk`; `… the switch toggles the id of the setup on screen alone` (`toggleRiskMode` with a fake context); `… every risk sentence is a reason line`; `… hostile item names are escaped`.
-- `setupPanel: the Carry block draws a carried item's risk line`; `… a Recommended alternative draws its loss after its price`; `… an inventory's risk notes stand under its grid`.
+- `setupPanel: the switch off without prices has RISK_MODE_OFF and RISK_NO_PRICES beside it and no figure above the panel` (D28).
+- `setupPanel: the Carry block draws a carried item's risk line`; `… a Recommended alternative draws its loss after its price, a group's too, and one of kind text none` (D29); `… an inventory's risk notes stand under its grid`.
 - `setupDoll: a kept pick carries the mark kept, and the key names it`; `… the card of a Recommended slot shows each alternative's loss`.
 - `bosses view: the badge reads Wilderness for Vet'ion and Through the Wilderness for the King Black Dragon, on the row and the page`; `… setup-risk saves the list with the boss's id and reloads`.
 - `slayer view: setup-risk saves the list with the task's activity id and reloads`.
@@ -955,13 +1048,14 @@ The report names the screenshots it took of the seeded profile (Vet'ion in both 
 - Produces: 5.10.
 
 **Behaviour**
-1. **The pass.** For the bank given: every boss with a zone (11) and every category Krystilia assigns (37, section 2.2) as a task from Krystilia through the exporter, with its own activity and every choice it offers. Every variant at the default settings with the switch on and off in "From my bank", and in "Recommended (wiki)"; the default variant at every pair of `WILDERNESS_SETTINGS` (5.10). The settings of the pass are the engines' `settings.get()` with the pair set; the engines' cache key (5.8) makes each a new setup.
+1. **The pass.** For the bank given: every boss with a zone (11) and every category Krystilia assigns (37, section 2.2) as a task from Krystilia through the exporter, with its own activity and every choice it offers: 48 runs, each with the zone it expects. Every variant at the default settings with the switch on and off in "From my bank", and in "Recommended (wiki)"; the default variant at every pair of `WILDERNESS_SETTINGS` (5.10). The settings of the pass are the engines' `settings.get()` with the pair set; the engines' cache key (5.8) makes each a new setup.
 2. **The check of its own** (D22), on every bank setup with a profile, by its own numbers. The faults:
    - `threw`: an engines call that threw.
+   - `riskMissing` (finding 7): a setup of one of the 48 runs, in either mode, whose `risk` is null or has another zone than the run expects (`in` or `approach`, the boss's; `task`, a Krystilia task). A Krystilia task that never got the rule fails here, though it would pass every other fault.
    - `unprotectedAbove`: an item worn or carried outside the setup's kept items whose keep value is above the lowest keep value of the designated keepers; `withinMargin`: one above 80% of it (W§7.9 invariant 5).
-   - `keptBeyondSetting`: more designated keepers or kept items than the setting keeps; more than that many worn or carried items with a limit value above the limit, the weapon and a slot a row of required items locks excepted (the weapon only with `RISK_WEAPON_UNKEPT`).
+   - `keptBeyondSetting`: more designated keepers or kept items than the setting keeps; more than that many worn or carried items with a limit value above the limit, excepting the weapon and an item of a locked slot only where `RISK_WEAPON_UNKEPT` names it, and an item of a locked slot only where, by the check's own reading of the row of required items (`slayer-required-items.json`) against the bank, no found entry of the row for that slot is wearable and cheap by the check's own numbers (D26). The same exemption as invariant 8, so the two cannot disagree.
    - `keptNotByOrder`: kept items that are not the K highest by the check's own keep values, with the tie rule of W§5.6 step 11.
-   - `figureLeavesOut`: a `total` that is not the sum of the check's own known losses of everything worn (without ammunition a weapon fires, D20) and carried outside the kept items; an item of such a loss not known that `RISK_NOT_COUNTED` does not name; a worn item of basis gone that `RISK_GONE_WORN` does not name; a `RISK_TOTAL` without `RISK_EXCLUDES` or `RISK_CHECK_GAME`; ammunition with a price and no `RISK_AMMO`; an inventory with a found line that has a price and no `RISK_INV_TOTAL`.
+   - `figureLeavesOut`: a `total` that is not the sum of the check's own known losses of everything worn (without ammunition a weapon fires, D20) and carried outside the kept items (a Magic shortbow (i) with the scroll, D27); an item of such a loss not known that `RISK_NOT_COUNTED` does not name; a worn item of basis gone that `RISK_GONE_WORN` does not name; a `RISK_TOTAL` without `RISK_EXCLUDES` or `RISK_CHECK_GAME`; a `total` or a `RISK_TOTAL` without prices (D28); ammunition with a price and no `RISK_AMMO`; an inventory with a found line that has a price and no `RISK_INV_TOTAL`.
    - `neverWornWorn`: with the switch on, a worn or carried item of basis gone (but in a slot a required row locks), or untradeable without a row with a keep value above the limit or not known.
    - `riskWhereNone`: a setup of an activity without a zone that holds a code beginning `RISK_`, `SKIP_RISK_` or `WILDERNESS_BOSS`.
    - `golden`: a line of `WILDERNESS_GOLDEN` (D22) whose picks or designated keepers differ.
@@ -970,7 +1064,8 @@ The report names the screenshots it took of the seeded profile (Vet'ion in both 
 5. Run everything below; write the results into section 7 under each task ("As built"), bring section 5 in line with the code, and write the figures into the documents named above.
 
 **Tests to write first**
-- `dry run: the Wilderness check fails on each of its faults` — one doctored view each: a designated keeper's keep value under an unkept item's, a fourth item over the limit at kept 3, a total that leaves out the Barrows gloves' 130,000, a Fighter torso worn with the switch on, an unknown item not named, a gone item not named with the switch off, a risk code at Zulrah.
+- `dry run: the Wilderness check fails on each of its faults` — one doctored view each: a designated keeper's keep value under an unkept item's, a fourth item over the limit at kept 3, a Dragonfire shield over the limit and unkept at kept 1 where the bank holds an Anti-dragon shield, a total that leaves out the Barrows gloves' 130,000, a Fighter torso worn with the switch on, a Fighter torso (or) worn with the switch on (the family, D25), an unknown item not named, a gone item not named with the switch off, a risk code at Zulrah, a Krystilia task's setup with `risk` null (`riskMissing`).
+- `dry run: the check's own numbers` (D22): a Fire cape (l) 150,000, an Avernic defender (l) 600,000, a Fighter torso (l) 500,000 mangled, a Fighter torso (or) gone, a Dragon defender (t) 240,000, a Magic shortbow (i) the bow and the scroll.
 - `dry run: the golden lines fail when a pick or a keeper differs`.
 - `dry run: the Wilderness check imports nothing of src/shared/setup/risk.js or select.js` (the script's imports read as text).
 - `dry run: the Wilderness pass prints counts and no name`.
@@ -992,7 +1087,7 @@ node scripts/data/validate-transports.mjs --saved E:\Koding\gearscape-saved-2a �
 node scripts/data/check-parsers.mjs --saved E:\Koding\gearscape-saved-2a      → OK
 npm run package                                                                → exit 0; the packaged GearScape.exe --smoke prints SMOKE OK
 ```
-Each must be seen to fail once before it is trusted: with the veto of an item of basis gone taken out of `judge`, the mid bank's pass prints "wilderness never-worn items worn" above 0 and exits 1; with `RISK_TOTAL`'s figure left without the carried items, "wilderness figures that leave something out" above 0; with the Wilderness steps of the Bosses view left out, `npm run smoke` prints `SMOKE FAIL` for that step. Each is put back, and the report says so.
+Each must be seen to fail once before it is trusted: with the veto of an item of basis gone taken out of `judge`, the mid bank's pass prints "wilderness never-worn items worn" above 0 and exits 1; with `RISK_TOTAL`'s figure left without the carried items, "wilderness figures that leave something out" above 0; with the profile left off the calls of zone `task` in `setup()`, "wilderness setups without their risk" above 0; with the alias family left out of `buildDeathIndex`, "wilderness never-worn items worn" above 0 for the edge bank (its Fighter torso (or) at a limit of 100,000); with the Wilderness steps of the Bosses view left out, `npm run smoke` prints `SMOKE FAIL` for that step. Each is put back, and the report says so.
 
 **Commit.** `test: verify the Wilderness rule end to end`
 
@@ -1017,6 +1112,7 @@ What this work deliberately leaves out, so a review does not report it as missin
 - A death to a revenant in the Revenant Caves counts as a player kill (the evidence D8 of W Appendix D, W§2.4): no sentence says so on the Revenants task; `RISK_PVM_DEATH` is not said for a task at all (W§3.4).
 - What a stack is worth among the kept items, and how much ammunition is carried (W§10 row 1): ammunition and runes are in no figure; `RISK_AMMO` gives the price of one piece.
 - The other imbued rings, the Ferocious gloves, the Elidinis' ward (f), the Iban's staff (u) (W§10 row 12): no row until their pages are read; with the default limit they are passed over.
+- The unlocked Ancient sceptre (D25): its page says the killer gets an Ancient staff and the icon is lost (I32), and the icon has no price, so no converted row is written; the item stays `unknown` (with its value of 211,000 it is passed over at every limit). Only its locked copy has a row (`lockedMangled`).
 - The game's guide prices against the app's live prices (W§10 row 4): the margin of 1.25 and the word "about" stand for it.
 - The inventory is not chosen (W§10.1 of the amendment): it is priced and warned about.
 - A first look at the rule with the user's own bank (W§10 row 15): the synthetic banks hold no Wilderness weapon and no cheap gear in the late bank.
@@ -1048,14 +1144,35 @@ Where each line of the user's request and each ruling lands.
 | Ruling 4: the King Black Dragon with the rule and without Wilderness weapons; the switch on every Wilderness setup, on by default, remembered per activity | 1 (zone `approach`), 5, 6 (`WILDERNESS_BOSS` approach, D6), 7 (D5), 8 (the switch) |
 | Ruling 5: skulled settings 0 and 1 offered, default 3 | 4 (`KEPT_SETTINGS`), 6 (forms), 7 |
 | Ruling 6: no sets; crystal with the Bow of Faerdhinen later | 5 (step 1), section 8 |
-| Ruling 7: never-worn items passed over even as keepers, each with its sentence | 4 (`isWearable`), 5 (`SKIP_RISK_GONE`, `SKIP_RISK_UNKNOWN`), 9 (`neverWornWorn`) |
+| Ruling 7: never-worn items passed over even as keepers, each with its sentence | 3 (the families of D25, so an ornamented copy is no exception), 4 (`isWearable`), 5 (`SKIP_RISK_GONE`, `SKIP_RISK_UNKNOWN`), 9 (`neverWornWorn`) |
 | Ruling 8: the inventory total as its own line; no lair fee | 6 (`RISK_INV_TOTAL`), 1 and 4 (no `lairFee`, no `RISK_LAIR_FEE`) |
-| Ruling 9: the loss on every row of Recommended; §8.7 updated | 6 (`alt.risk`, the amendment), 8 (drawn) |
-| Ruling 10: quotes stay citations | 3 (`evidence` ids, no sentence in the table), the Wilderness spec |
-| Scope: Wilderness bosses, the King Black Dragon, Krystilia's tasks | 1, 6 (WILDERNESS_TASK), 9 (every boss with a zone and every Krystilia category) |
+| Ruling 9: the loss on every row of Recommended; §8.7 updated | 6 (`alt.risk` on items and groups, D29; the amendment), 8 (drawn) |
+| Ruling 10: quotes stay citations | 3 (`evidence` ids, no sentence in the table), 4 (G16 added to W Appendix D as a citation), the Wilderness spec |
+| Scope: Wilderness bosses, the King Black Dragon, Krystilia's tasks | 1, 6 (WILDERNESS_TASK), 7 (a Krystilia task gets the profile of zone `task`), 9 (every boss with a zone and every Krystilia category; `riskMissing`) |
 
 ---
 
 ## 10. Review notes
 
-None yet. A review of this plan writes its findings here, each with what became of it and in what form.
+A review of this plan writes its findings here, each with what became of it and in what form.
+
+### 10.1 First review (2026-10-15, before task 1)
+
+Twelve findings; each was checked against the saved pages, the saved alias map, the saved prices and the code before it was applied (the measurements are in section 2.2). None was rejected.
+
+| # | Finding | What became of it |
+| --- | --- | --- |
+| 1 | [blocker] D7 priced every locked copy of an item with a broken row as mangled; the saved "(l)" (`_l_.wiki.txt:12`) says a locked item not on its list behaves like its unlocked form and breaks (the Fire cape (l) its example), and D7 lowered the Avernic defender (l) by 100,000. | Applied. D7 now restores W§5.2's order and cites line 12: `breaks` costs its repair locked or not; `mangled` only for a locked copy of a `lost` row (and of `lockedMangled`, finding 3). 5.5's loss rules are renumbered to W§5.2's; the task 4 test is Fire cape (l) 150,000, Avernic defender (l) 600,000, Fighter torso (l) mangled 500,000; R3 and D22 carry the same numbers. |
+| 2 | [blocker] The death table answered for a name's page and equipment name only, while the walk finds held copies through the alias family: a Fighter torso (or) was worn at 100,000, a Dragon defender (t) and a recoloured Slayer helmet (i) unprotected and "not counted". | Applied as D25, extended from `rowOf`, `keepValueOf` and `brokenOf` to every lookup of the index (`alwaysLostOf`, `lockedMangledOf`), with a precedence (a name's own ids before a family; two families on one id are a problem; the Masori assembler keeps its own row). `familyIdsOfName` in `wikiIndex.js` (task 3) is the one reading, used by the validator and `buildDeathIndex`; the dry run's own lookup follows the alias map itself (D22). Tests at 100,000 with the three copies (task 5), `riskOf` tests (task 4), and the edge bank gains a Fighter torso (or) through `bankItems` of the cutter (task 3), so the tests and the dry run hold one. |
+| 3 | [major] The check "every item of "(l)" has a broken row" could not pass on the saved page (the rune pouches, the Ancient sceptre, the nine "(l)(or)" entries). | Applied in 5.3: an entry maps through its ids (its own name, else the name without "(l)" and its family) to a `lost` broken row, a rune-pouch row or an item of `lockedMangled`, the evidenced exception (Ancient sceptre, I32). All 30 entries of the saved page map (section 2.2). Tests against the fixture page, and a doctored page for each kind of failure (task 3). Found while applying it: "(broken)" and Perdu share four items (Ava's assembler, the imbued god capes), which "no item in two rows" would also have failed; they stay broken rows and the perdu check accepts them (5.3, task 3). |
+| 4 | [major] Under the rule a required row's lock wore its dearest found entry like the weapon; only the weapon had a sentence when unkept, `RISK_MODE` became false, invariant 8 and the dry run disagreed, and no test covered it. | Applied as D26. The recommendation is followed, read with W§5.6 step 2: the locked slot takes the place right after the weapon while one is free when its best copy is over the limit (so a Slayer helmet (i) on task is kept where the setting allows), and else wears the row's best wearable cheap found entry; only a row with no cheap entry is worn unkept, with `RISK_WEAPON_UNKEPT` of the form `required` and `RISK_MODE` naming it. Invariants 3 and 8 and `keptBeyondSetting` share one exemption. Tests: dust devils at kept 3 and 0, the Slayer helmet (i) alone at kept 0, green dragons at kept 1 (task 5), the setup and invariant tests (task 6), a doctored view (task 9). |
+| 5 | [major] The converted row of the Magic shortbow (i) counted the plain bow (about 750 gp) and not the scroll the wiki says cannot be got back (about 49,900 gp). | Applied as D27: converted rows may carry `plusPriceOf`, counted in the loss and in the assumed keep value, named in `RISK_LOSS` and `RISK_ASSUMED_VALUE`. S4 is re-derived: the bow is a keeper at about 50,600 gp and empties nothing; at 100,000 it is under the limit and not designated (task 5). R9 and the report of task 5 follow. |
+| 6 | [major] With the switch off and no prices the plan would print a figure of repair costs; a missing death table read as "no prices". | Applied as D28: no figure, no kept items and no `pick.risk` without prices or the death table, whatever the switch says; `RISK_MODE_OFF` and `RISK_NO_PRICES` both stand where both hold; a missing table is `why: 'noTable'` and a `checkSetup` line (the app ships the table), never `RISK_NO_PRICES`. Tests in tasks 5, 6, 7 and 8. |
+| 7 | [major] Nothing would fail if Krystilia's tasks never got the rule. | Applied: the fault `riskMissing` over the 48 runs of the pass, each with the zone it expects (5.10, task 9, with a doctored view and a fail-once step), and the engines test of a Krystilia task against another master and none (task 7, R26). |
+| 8 | [major] `Alt.risk` only on an alternative "that is an item" left the groups of the Wilderness tables without a loss, against ruling 9 and T3. | Applied as D29: a group by its found member, else by the item it is shown by; a name that is no item has none. T3 pins the God blessing and Ardougne cloak rows (task 6); §8.7 of the amendment says so (task 6). |
+| 9 | [minor] The delegated listener hands a select's value as a string; the validators take numbers only, so a pass-through handler saves nothing. | Applied in 5.8 and task 7: the handlers turn the string into the option number and save nothing for a string that names no option; the view tests call the handler with '50000' and '0'. |
+| 10 | [minor] Provenance did not match content: the kept help text stated wiki rules under RULE; `RISK_LOSS` `price` and `RISK_BUY` gave GearScape's prices under WIKI. | Applied (5.4, D14): `RISK_SETTING_HELP` `kept` keeps only its RULE sentence and is followed by `RISK_KEPT_RULE` of the chosen setting; the form `price` is the new code `RISK_LOSS_PRICE` (ESTIMATE); `RISK_BUY` is ESTIMATE. A test holds the provenance (task 4). |
+| 11 | [minor] `RISK_SPECIAL_LEFT` said "costs more than the limit" of weapons left out for other causes; `RISK_INV_ITEM` gave a keep value as a loss. | Applied (5.4, D19): `RISK_SPECIAL_LEFT` by `cause` (`limit`, `order`, `gone`, `unknown`), one note per cause; `RISK_INV_ITEM` gives `gp` only for a known loss, with forms for a loss not known (with and without the game's value) and for an item lost for good. Tests in tasks 4, 5 and 6. |
+| 12 | [minor] `RISK_PVM_DEATH` `approach` generalised G13 (an instance collapsing) and left out the page's warning that a player killer can use a bug to take a gravestone's items. | Applied (5.4): the form speaks of an instance, as G13 does, and adds the warning, cited as G16 (`out/pages/King_Black_Dragon_Strategies.wiki.txt:99`), which task 4 adds to W Appendix D. |
+
+What these change for a later task: the death table gains `lockedMangled` and `plusPriceOf` on converted rows (task 3), `familyIdsOfName` is a new export of `wikiIndex.js` (task 3), `SelectionRisk` gains `requiredUnkept`, `leftOut[].cause` and `why: 'noTable'` (task 5), and `RISK_LOSS_PRICE` is a new code (task 4). The Wilderness spec is brought in line where these touch it by the task that builds them (W§7.2 by task 3; W§5.2, W§6, W§8 and Appendix D by task 4; W§5.6 by task 5; W§7.4 and W§7.9 by task 6).
