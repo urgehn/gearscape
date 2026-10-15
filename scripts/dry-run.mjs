@@ -306,6 +306,7 @@ export function slayerEntriesOf(values, tables) {
     bosses: catalogue.bosses,
     aliases: tables.slayerTaskAliases ?? null,
     env,
+    gonePages: tables.travelPages?.goneMonsterPages ?? null,
   });
   return slayer.categories.map((category) => slayer.entry(category)).filter(isObject).map((entry) => ({
     category: entry.category,

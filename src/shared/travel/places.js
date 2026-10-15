@@ -1,7 +1,7 @@
 // The places of a Slayer task and of a monster (Getting there, D12, D14 to D16): the rows of a
 // task page's location tables (parseLocationTables), the LocLines of a monster page
-// (parseLocLines), the access a note states (accessOf) and the key a place is kept under
-// (placeKey).
+// (parseLocLines), whether a monster page says its monster is gone from the game (goneOf), the
+// access a note states (accessOf) and the key a place is kept under (placeKey).
 //
 // Access is read from a note a line at a time, and only a whole line in one of the forms of D15
 // without a choice in it: what the app cannot read is shown as the wiki's words, never guessed.
@@ -242,6 +242,21 @@ export function parseLocationTables(wikitext, { monsterPages, quests } = {}) {
 }
 
 // --- A monster page ---------------------------------------------------------------------------
+
+// The wiki's banner of a page whose subject is no longer in the game ("{{Gone}}", as the
+// Bloodthirsty monsters of Leagues IV and the Demons of the old Wilderness carry it).
+const GONE_TEMPLATE = 'Gone';
+
+// → true when the page's lead, the words before its first heading, holds the template Gone (in
+// any case of its first letter, with or without parameters): the monster the page is about was
+// removed from the game (review of 2026-10-15, finding 15). A Gone below a heading speaks of a
+// part of the page only.
+export function goneOf(wikitext) {
+  if (typeof wikitext !== 'string') return false;
+  const text = stripInert(wikitext);
+  const heading = text.search(/^=+[^=\n]+=+\s*$/m);
+  return findTemplates(heading < 0 ? text : text.slice(0, heading), GONE_TEMPLATE).length > 0;
+}
 
 // → [{ name: string|null, page: string|null, label, levels: string|null, members: boolean|null }]
 // for every {{LocLine}} of a page, in page order (D14, D16): `location` read like a location

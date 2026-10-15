@@ -112,7 +112,9 @@ function monsterPagesOf(rows) {
 // the gear-tables dataset, in its order. pages: (title) → ParsedPage|null over the gear tables
 // and, for a title that is none of them, over the task pages (read as a page without bucket
 // rows). bosses: [BossEntry] of the boss catalogue. aliases: the table slayer-task-aliases.json.
-// env: what buildActivity() takes.
+// env: what buildActivity() takes. gonePages: [title] of monster pages the wiki marks as gone
+// (goneMonsterPages of travel-pages.json): their rows are no monster of a task, as the versions
+// isTaskMonster() leaves out.
 // → SlayerCatalogue {
 //     categories: [string],     the categories that have an entry, in the order of the data: all
 //                               but "Bosses"
@@ -147,14 +149,17 @@ function monsterPagesOf(rows) {
 //                               entry's own (slayerActivityId(category); UNKNOWN_ACTIVITY for T4).
 //                               Never a boss's, and never that of a special monster of several
 //   monsters: [MonsterRow],     the rows of the category themselves, in the order of the data,
-//                               without the versions no task is done on (isTaskMonster)
+//                               without the versions no task is done on (isTaskMonster) and
+//                               the monster pages that are gone (gonePages)
 //   monsterPages: [{ page, combatLevels: [low, high]|null, slayerLevel: int|null, attributes: [string]|null }],
 //   attribute                   sharedAttribute() of the rows
 // }
 // What an entry holds is plain data. Nothing that is passed in is changed.
 export function createSlayerCatalogue(input) {
-  const { monsters = null, categories = null, slayerTasks = null, gearTitles = null, pages = null, bosses = null, aliases = null, env = null } = input ?? {};
+  const { monsters = null, categories = null, slayerTasks = null, gearTitles = null, pages = null, bosses = null, aliases = null, env = null, gonePages = null } = input ?? {};
   const rows = listOf(monsters).filter((row) => isObject(row) && isText(row.page));
+  const gone = new Set(listOf(gonePages).filter(isText));
+  const onTaskRow = (row) => isTaskMonster(row) && !gone.has(row.page);
   const canBuild = (env?.index ?? null) !== null;
   const pageOf = (title) => {
     const page = typeof pages === 'function' ? pages(title) : null;
@@ -260,9 +265,9 @@ export function createSlayerCatalogue(input) {
     const key = category.toLowerCase();
     const ofCategory = rows.filter((row) => carries(row.categories, key));
     // The joins read every page of the category; what the task is about leaves out the
-    // versions no task is done on.
+    // versions no task is done on and the monster pages that are gone.
     const monsterPageNames = [...new Set(ofCategory.map((row) => row.page))];
-    const onTask = ofCategory.filter(isTaskMonster);
+    const onTask = ofCategory.filter(onTaskRow);
     const taskPageNames = [...new Set(onTask.map((row) => row.page))];
 
     taskPageOf ??= joinTaskPages();

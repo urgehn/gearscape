@@ -863,15 +863,16 @@ describe('registry', () => {
     const titles = travelPageTitles(list);
     expect(titles).toEqual([...new Set([...list.places, ...list.konarAreas, ...list.monsterPages])]);
     // As built after Q1 (her page saved): 288 places, 61 areas of Konar's, 56 of them places as
-    // well, 637 monster pages; Araxxor and Vet'ion are a place and a monster page:
-    // 288 + (61 - 56) + 637 - 2 = 928 titles, in 19 requests (18 of 50 and one of 28).
-    expect(titles).toHaveLength(928);
+    // well, 604 monster pages (637 offered, 33 of them gone and not asked for); Araxxor and Vet'ion
+    // are a place and a monster page: 288 + (61 - 56) + 604 - 2 = 895 titles, in 18 requests (17
+    // of 50 and one of 45).
+    expect(titles).toHaveLength(895);
     const wiki = fakeWiki();
     await expect(defs['travel-pages'].load(wiki.http, { previous: null })).rejects.toThrow(WikiError);
-    expect(wiki.pageRequests()).toHaveLength(19);
+    expect(wiki.pageRequests()).toHaveLength(18);
     expect(wiki.pageRequests().every((request) => request.content)).toBe(true);
     expect(wiki.pageRequests().flatMap((request) => request.titles)).toEqual(titles);
-    expect(wiki.pageRequests().map((request) => request.titles.length)).toEqual([...Array(18).fill(50), 28]);
+    expect(wiki.pageRequests().map((request) => request.titles.length)).toEqual([...Array(17).fill(50), 45]);
 
     // Without the list there is nothing to ask for: the app cannot start that way.
     expect(() => datasetDefinitions()).toThrow(TypeError);

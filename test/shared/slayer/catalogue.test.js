@@ -698,6 +698,21 @@ describe('slayer catalogue', () => {
     expect(odd.entry('Odd').attribute).toBe('demon');
   });
 
+  it('catalogue: a monster page the wiki marks as gone is no monster of its task', () => {
+    // Bloodthirst rockslug is a monster of Leagues IV, removed on 10 January 2024: its page,
+    // saved by R3 of the Getting there plan, carries the banner Gone, and the shipped list of
+    // travel pages names it among goneMonsterPages. The monster data still has its row.
+    const pagesOf = (catalogue) => catalogue.entry('Rockslugs').monsterPages.map((page) => page.page);
+    expect(pagesOf(build())).toEqual(['Rockslug', 'Giant rockslug', 'Bloodthirst rockslug']);
+    const without = build({ gonePages: ['Bloodthirst rockslug', 'A page no row has'] });
+    expect(pagesOf(without)).toEqual(['Rockslug', 'Giant rockslug']);
+    expect(without.entry('Rockslugs').monsters.map((row) => row.page)).not.toContain('Bloodthirst rockslug');
+    expect(without.entry('Rockslugs').activity.monsters.map((monster) => monster.page)).not.toContain('Bloodthirst rockslug');
+    // Every other entry is as before, and so is the entry's tier and page.
+    expect(without.entry('Rockslugs')).toMatchObject({ tier: build().entry('Rockslugs').tier, wikiPage: 'Rockslug' });
+    expect(without.entry('Basilisks').monsterPages).toEqual(build().entry('Basilisks').monsterPages);
+  });
+
   it("catalogue: a monster page shows the span of its rows' combat levels, their highest Slayer level and the attributes all of them carry", () => {
     // Turoth: four versions of level 83, 85, 87 and 89 on one page.
     expect(slayerEntry('Turoth').monsterPages).toEqual([

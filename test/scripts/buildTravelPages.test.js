@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { differences, konarAreasOf, tableText, travelPageList, writeTravelPages } from '../../scripts/data/build-travel-pages.mjs';
 import { validateTravelPages } from '../../src/shared/data/validate.js';
 import { bossWikitext, slayerCatalogue, taskPages } from '../shared/setup/data.js';
-import { strategyPages, travelTaskPages } from '../shared/travel/data.js';
+import { strategyPages, travelTaskPages, travelText } from '../shared/travel/data.js';
 
 // Code-unit order, as the list is sorted.
 const sorted = (titles) => [...titles].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -46,7 +46,7 @@ describe('build-travel-pages', () => {
   it('build-travel-pages: lists the places of the Boss page and of the task tables, and every monster page of the catalogue\'s entries', () => {
     const { table, counts } = travelPageList(fixtureData());
 
-    expect(Object.keys(table)).toEqual(['generatedAt', 'places', 'monsterPages', 'konarAreas']);
+    expect(Object.keys(table)).toEqual(['generatedAt', 'places', 'monsterPages', 'konarAreas', 'goneMonsterPages']);
     expect(table.generatedAt).toBe('2026-10-15');
     // Places of the Boss page: Barrows of the six brothers, the minigame of Sol Heredit, and a
     // place whose line begins with words before its link.
@@ -83,9 +83,31 @@ describe('build-travel-pages', () => {
     expect(counts.monsterPagesWithTable).toBe(pagesWith.size);
     expect(counts.monsterPagesWithoutTable).toBe(new Set(fixtureEntries().filter((entry) => !withTable.has(entry.taskPage)).flatMap((entry) => entry.monsterPages)).size);
     expect(counts.total).toBe(table.places.length + table.monsterPages.length);
+    // Without the saved monster pages no page is known to be gone.
+    expect(table.goneMonsterPages).toEqual([]);
+    expect(counts.goneMonsterPages).toBe(0);
 
     // The list is one the validator takes.
     expect(validateTravelPages(table)).toEqual([]);
+  });
+
+  it('build-travel-pages: a monster page whose saved text the wiki marks as gone is left out of the pages asked for and listed apart', () => {
+    // The Rockslugs entry of the catalogue offers Rockslug, Giant rockslug and Bloodthirst rockslug;
+    // Bloodthirst rockslug, a monster of Leagues IV, carries the banner Gone on its page (here a
+    // page written in its shape), Rockslug its saved page (R3), and Giant rockslug no saved page.
+    const monsterTexts = new Map([['Bloodthirst rockslug', '{{Gone}}\n{{Infobox Monster\n|name = Bloodthirst rockslug\n}}'], ['Rockslug', travelText('Rockslug')]]);
+    const { table, counts } = travelPageList(fixtureData({ monsterTexts }));
+    expect(table.monsterPages).toEqual(expect.arrayContaining(['Rockslug', 'Giant rockslug']));
+    expect(table.monsterPages).not.toContain('Bloodthirst rockslug');
+    expect(table.goneMonsterPages).toEqual(['Bloodthirst rockslug']);
+    expect(counts.goneMonsterPages).toBe(1);
+    expect(counts.total).toBe(table.places.length + table.monsterPages.length);
+    expect(validateTravelPages(table)).toEqual([]);
+    // The saved page of the Bloodthirsty Cockathrice is gone; the Cockatrice is not.
+    const cockatrice = new Map([['Bloodthirsty Cockathrice', travelText('Bloodthirsty Cockathrice')], ['Cockatrice', travelText('Cockatrice')]]);
+    const entries = [{ category: 'Test', taskPage: null, monsterPages: ['Cockatrice', 'Bloodthirsty Cockathrice'] }];
+    const only = travelPageList(fixtureData({ entries, monsterTexts: cockatrice })).table;
+    expect([only.monsterPages, only.goneMonsterPages]).toEqual([['Cockatrice'], ['Bloodthirsty Cockathrice']]);
   });
 
   it('build-travel-pages: sorted and without repeats', () => {

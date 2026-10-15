@@ -4,7 +4,7 @@
 // test/fixtures/slayer.
 import { describe, expect, it } from 'vitest';
 import { isUnlockId } from '../../../src/shared/account.js';
-import { accessOf, parseLocLines, parseLocationTables, placeKey } from '../../../src/shared/travel/places.js';
+import { accessOf, goneOf, parseLocLines, parseLocationTables, placeKey } from '../../../src/shared/travel/places.js';
 import { bossRows, questNames, taskPages } from '../setup/data.js';
 import { STRATEGY_TITLES, TASK_TITLES, travelText } from './data.js';
 
@@ -312,5 +312,22 @@ describe('placeKey', () => {
     // A page that is no slug at all falls back to the label.
     expect(placeKey({ page: '???', label: 'Somewhere' })).toBe('label-somewhere');
     expect(placeKey({ page: null, label: '–' })).toBe('label');
+  });
+});
+
+describe('goneOf', () => {
+  it('goneOf: a monster page whose lead holds the template Gone is gone, whatever its case and parameters', () => {
+    // Bloodthirsty Cockathrice (saved by R3): "{{gone|update=Children of the Sun}}" above its
+    // infobox, which says "removal = 10 January 2024" and "update = Leagues IV - Trailblazer
+    // Reloaded". The Cockatrice and the Cockathrice, its superior, are in the game.
+    expect(goneOf(travelText('Bloodthirsty Cockathrice'))).toBe(true);
+    expect(goneOf(travelText('Cockatrice'))).toBe(false);
+    expect(goneOf(travelText('Cockathrice'))).toBe(false);
+    expect(goneOf('{{cache}}\n{{Gone}}\n{{Infobox Monster\n|name = Test removed monster\n}}\nIt was removed.\n==Drops==\n')).toBe(true);
+    // The template below a heading speaks of one part of the page, not of the monster.
+    expect(goneOf('{{Infobox Monster\n|name = Testmonster\n}}\n==History==\n{{gone}}\nAn old drop was removed.\n')).toBe(false);
+    // A template whose name only begins like it is none, and a page that is no text is not gone.
+    expect(goneOf('{{Gone fishing}}\n{{Infobox Monster}}')).toBe(false);
+    expect(goneOf(null)).toBe(false);
   });
 });

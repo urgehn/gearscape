@@ -227,6 +227,9 @@ export function savedCatalogue(saved, tables, items = savedData(saved)) {
     bosses,
     aliases: tables.slayerTaskAliases,
     env,
+    // The monster pages the wiki marks as gone, where the tables hold the list of travel pages
+    // (build-travel-pages.mjs reads the catalogue without it, as it makes the list).
+    gonePages: tables.travelPages?.goneMonsterPages ?? null,
   });
   return { catalogue, attributes };
 }

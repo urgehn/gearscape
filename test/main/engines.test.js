@@ -2053,6 +2053,18 @@ describe('engines: the Slayer task', () => {
     expect(summariseVariants).toHaveBeenCalledTimes(1 + GOLDEN_BOSSES.length);
   });
 
+  it('engines: the row "Killing" leaves out a monster page the list of travel pages names as gone', async () => {
+    // Bloodthirst rockslug (Leagues IV, removed: its page carries the banner Gone) is a monster row
+    // of the Rockslugs category in the fixture data.
+    const pages = async (tables) => {
+      const { engines, id } = world({ account: onTask('Rockslugs'), tables });
+      return (await engines.slayer(id)).task.monsters.map((monster) => monster.page);
+    };
+    expect(await pages(fx.tables())).toEqual(['Rockslug', 'Giant rockslug', 'Bloodthirst rockslug']);
+    const travelPages = { generatedAt: '2026-10-15', places: [], monsterPages: ['Giant rockslug', 'Rockslug'], konarAreas: [], goneMonsterPages: ['Bloodthirst rockslug'] };
+    expect(await pages({ ...fx.tables(), travelPages })).toEqual(['Rockslug', 'Giant rockslug']);
+  });
+
   it('engines: slayer() without a Slayer section says noSection', async () => {
     const { engines, id, datasets } = world({ account: holding('mid') });
 

@@ -9,8 +9,12 @@
 //                 pages of every entry of the Slayer catalogue
 //   konarAreas    Konar's areas, the links of the column of her locations, once her page is
 //                 saved (question Q1, R2); none until then
+//   goneMonsterPages  the monster pages of the catalogue whose saved text (R3) carries the
+//                 banner Gone in its lead (goneOf): left out of monsterPages, so neither the
+//                 dataset asks for them nor the row "Killing" offers them (review of 2026-10-15,
+//                 finding 15); none while the monster pages are not saved
 //
-// Each list sorted, each title once, at most 1,500 titles in all. The list is generated: never
+// Each list sorted, each title once, at most 1,500 titles in the three lists asked for. The list is generated: never
 // edit the file by hand. A second run on the same data changes no byte but `generatedAt`; with
 // --check nothing is written, and a list that differs from the file exits 1. Nothing is fetched.
 
@@ -21,7 +25,7 @@ import { parseBossPage } from '../../src/shared/bosses/bossPage.js';
 import { wikiTables } from '../../src/shared/bosses/wikiTable.js';
 import { validateTravelPages } from '../../src/shared/data/validate.js';
 import { plainText, stripInert, topLevel } from '../../src/shared/setup/wikitext.js';
-import { parseLocationTables } from '../../src/shared/travel/places.js';
+import { goneOf, parseLocationTables } from '../../src/shared/travel/places.js';
 import { loadSaved, savedRoot } from './saved.mjs';
 import { readTables } from './validate-curated.mjs';
 import { readSlayerTables, savedCatalogue } from './validate-slayer.mjs';
@@ -30,7 +34,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const TABLE_FILE = path.resolve(HERE, '../../src/shared/data/travel-pages.json');
 // The page of Konar's assignments, one of the sources of R2.
 export const KONAR_PAGE = 'Konar quo Maten';
-const LISTS = ['places', 'monsterPages', 'konarAreas'];
+const LISTS = ['places', 'monsterPages', 'konarAreas', 'goneMonsterPages'];
 const USAGE = 'usage: node scripts/data/build-travel-pages.mjs --saved <dir> [--check]';
 
 const FOOTNOTES = /<ref\b[^<>]*\/>|<ref\b[^<>]*>[\s\S]*?<\/ref\s*>/gi;
@@ -72,13 +76,17 @@ export function konarAreasOf(wikitext) {
 
 // bossWikitext: the page Boss. taskPages: [{ title, content }], every task page with its text.
 // entries: [{ category, taskPage: title|null, monsterPages: [title] }], the entries of the Slayer
-// catalogue. konarText: Konar's page, or null while it is not saved. generatedAt: the day.
+// catalogue. konarText: Konar's page, or null while it is not saved. monsterTexts: Map<title,
+// wikitext> of the saved monster pages (R3), a page also under every title that led to it, or null
+// while they are not saved. generatedAt: the day.
 // → { table: travel-pages.json, counts }
 //   counts: { bossPlaces, taskPlaces, taskPages, taskPagesWithTable, places, konarAreas (null
 //   without her page), entries, entriesWithTable, entriesWithoutTable, monsterPages,
-//   monsterPagesWithTable, monsterPagesWithoutTable, total }; entries counts the entries that
-//   offer a monster page, "with table" those whose task page has a location table.
-export function travelPageList({ bossWikitext, taskPages, entries, konarText = null, generatedAt }) {
+//   monsterPagesWithTable, monsterPagesWithoutTable, goneMonsterPages, total }; entries counts the
+//   entries that offer a monster page, "with table" those whose task page has a location table;
+//   the monster pages are those asked for, without the pages that are gone; total counts the three
+//   lists asked for.
+export function travelPageList({ bossWikitext, taskPages, entries, konarText = null, monsterTexts = null, generatedAt }) {
   const bossPlaces = parseBossPage(bossWikitext).flatMap((row) => row.locations.map((line) => line.page)).filter(isText).map(titleOf);
 
   const withTable = new Set();
@@ -90,7 +98,9 @@ export function travelPageList({ bossWikitext, taskPages, entries, konarText = n
 
   const offering = (entries ?? []).filter((entry) => (entry.monsterPages ?? []).length > 0);
   const tabled = (entry) => withTable.has(entry.taskPage);
-  const pagesOf = (list) => sortedSet(list.flatMap((entry) => entry.monsterPages).filter(isText).map(titleOf));
+  const isGone = (title) => monsterTexts instanceof Map && goneOf(monsterTexts.get(title)?.content ?? monsterTexts.get(title) ?? null);
+  const offered = (list) => sortedSet(list.flatMap((entry) => entry.monsterPages).filter(isText).map(titleOf));
+  const pagesOf = (list) => offered(list).filter((title) => !isGone(title));
   const konarAreas = konarText === null ? null : konarAreasOf(konarText);
 
   const table = {
@@ -98,6 +108,7 @@ export function travelPageList({ bossWikitext, taskPages, entries, konarText = n
     places: sortedSet([...bossPlaces, ...taskPlaces]),
     monsterPages: pagesOf(offering),
     konarAreas: konarAreas ?? [],
+    goneMonsterPages: offered(offering).filter(isGone),
   };
   return {
     table,
@@ -114,6 +125,7 @@ export function travelPageList({ bossWikitext, taskPages, entries, konarText = n
       monsterPages: table.monsterPages.length,
       monsterPagesWithTable: pagesOf(offering.filter(tabled)).length,
       monsterPagesWithoutTable: pagesOf(offering.filter((entry) => !tabled(entry))).length,
+      goneMonsterPages: table.goneMonsterPages.length,
       total: table.places.length + table.monsterPages.length + table.konarAreas.length,
     },
   };
@@ -146,6 +158,7 @@ export function writeTravelPages({ data, file = TABLE_FILE, check = false, log =
   log(`places: ${counts.places} (Boss page ${counts.bossPlaces}, task tables ${counts.taskPlaces}, from ${counts.taskPagesWithTable} of ${counts.taskPages} task pages with a location table)`);
   log(counts.konarAreas === null ? `Konar's areas: none, her page "${KONAR_PAGE}" is not saved` : `Konar's areas: ${counts.konarAreas} from her page`);
   log(`monster pages: ${counts.monsterPages} of ${counts.entries} entries; ${counts.monsterPagesWithTable} of the ${counts.entriesWithTable} entries with a task table, ${counts.monsterPagesWithoutTable} of the ${counts.entriesWithoutTable} without one`);
+  log(`monster pages the wiki marks as gone, left out: ${counts.goneMonsterPages}`);
   log(`titles in all: ${counts.total}`);
 
   const problems = validateTravelPages(table);
@@ -184,6 +197,7 @@ export function savedTravelData(saved) {
     taskPages,
     entries,
     konarText: saved.travelSources?.get(KONAR_PAGE)?.content ?? null,
+    monsterTexts: saved.travelPageTexts ?? null,
   };
 }
 

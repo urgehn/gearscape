@@ -704,7 +704,7 @@ describe('tables', () => {
     // is generated (build-travel-pages.mjs) and checked below; the table of transport methods has
     // tests of its own (transports.test.js) and a script of its own (validate-transports.mjs).
     const { bossKeys, slayerTaskAliases, slayerRequiredItems, slayerCombatClasses, travelPages, transports, ...itemTables } = tables;
-    expect(Object.keys(travelPages)).toEqual(['generatedAt', 'places', 'monsterPages', 'konarAreas']);
+    expect(Object.keys(travelPages)).toEqual(['generatedAt', 'places', 'monsterPages', 'konarAreas', 'goneMonsterPages']);
     expect(Object.keys(transports)).toEqual(['generatedAt', 'fairyCodesFrom', 'fairyCodes', 'notWays', 'methods']);
     expect(bossKeys.rows).toHaveLength(71);
     expect([slayerTaskAliases.categories.length, slayerTaskAliases.pages.length]).toEqual([15, 8]);
@@ -1411,9 +1411,9 @@ describe('build-item-sets', () => {
 
 describe('validateTravelPages', () => {
   const { travelPages } = tables;
-  const list = (change) => ({ generatedAt: '2026-10-15', places: ['Test Cave', 'Test Dungeon'], monsterPages: ['Testmonster'], konarAreas: [], ...change });
+  const list = (change) => ({ generatedAt: '2026-10-15', places: ['Test Cave', 'Test Dungeon'], monsterPages: ['Testmonster'], konarAreas: [], goneMonsterPages: [], ...change });
 
-  it('validate: travel-pages holds three lists of unique titles, at most 1,500', () => {
+  it('validate: travel-pages holds three lists of unique titles, at most 1,500, and the monster pages that are gone', () => {
     // The generated list: the places of the Boss page and of the task tables, the monster pages of
     // the Slayer catalogue, and Konar's areas from her page (saved by R2 of question Q1).
     expect(validateTravelPages(travelPages)).toEqual([]);
@@ -1421,6 +1421,10 @@ describe('validateTravelPages', () => {
     expect(travelPages.monsterPages).toEqual(expect.arrayContaining(['Cockatrice', 'Baby blue dragon', 'Brutal blue dragon', 'Rockslug', 'Killerwatt']));
     expect(travelPages.konarAreas).toEqual(expect.arrayContaining(['Abyssal Area', 'Catacombs of Kourend', 'Karuulm Slayer Dungeon', 'Taverley Dungeon']));
     expect(travelPages.konarAreas).not.toContain('Task weight');
+    // The monster pages the wiki marks as gone (their saved page, R3): the Bloodthirsty monsters of
+    // Leagues IV among them, asked for no more.
+    expect(travelPages.goneMonsterPages).toEqual(expect.arrayContaining(['Bloodthirst rockslug', 'Bloodthirsty Cockathrice', 'Demon of Balance']));
+    expect(travelPages.monsterPages).not.toContain('Bloodthirsty Cockathrice');
     expect(travelPages.places.length + travelPages.monsterPages.length + travelPages.konarAreas.length).toBeLessThanOrEqual(1500);
 
     expect(validateTravelPages(list())).toEqual([]);
@@ -1430,13 +1434,18 @@ describe('validateTravelPages', () => {
       'places must be a list of titles',
       'monsterPages must be a list of titles',
       'konarAreas must be a list of titles',
+      'goneMonsterPages must be a list of titles',
     ]);
+    // A monster page the wiki marks as gone stands in its own list, and in no list asked for.
+    expect(validateTravelPages(list({ goneMonsterPages: ['Bloodthirsty testmonster'] }))).toEqual([]);
+    expect(validateTravelPages(list({ goneMonsterPages: ['Testmonster'] }))).toEqual(['goneMonsterPages: "Testmonster" stands among the monster pages asked for as well']);
+    expect(validateTravelPages(list({ goneMonsterPages: ['Z test', 'A test'] }))).toEqual(['goneMonsterPages is not sorted']);
     expect(validateTravelPages(list({ places: ['Test Cave', 'Test Cave'] }))).toEqual(['places: "Test Cave" stands twice']);
     expect(validateTravelPages(list({ monsterPages: ['Testmonster', ' '] }))).toEqual(['monsterPages: every title must be words', 'monsterPages is not sorted']);
     expect(validateTravelPages(list({ places: ['Test Dungeon', 'Test Cave'] }))).toEqual(['places is not sorted']);
-    // 1,500 in all, the three lists together.
+    // 1,500 in all, the three lists asked for together; the pages that are gone are not asked for.
     const named = (prefix, count) => Array.from({ length: count }, (_, i) => `${prefix} ${String(i).padStart(4, '0')}`);
-    expect(validateTravelPages(list({ places: named('Place', 1000), monsterPages: named('Monster', 499), konarAreas: ['Area'] }))).toEqual([]);
+    expect(validateTravelPages(list({ places: named('Place', 1000), monsterPages: named('Monster', 499), konarAreas: ['Area'], goneMonsterPages: named('Gone', 40) }))).toEqual([]);
     expect(validateTravelPages(list({ places: named('Place', 1000), monsterPages: named('Monster', 500), konarAreas: ['Area'] }))).toEqual([
       'the lists hold 1501 titles, more than the 1,500 the dataset may hold',
     ]);

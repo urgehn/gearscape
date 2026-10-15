@@ -245,7 +245,9 @@ describe('validate-slayer: the tiers', () => {
     const { catalogue, attributes } = savedCatalogue(fixtureSaved(), curated(), itemData());
     // The categories are those of the rows it was handed: the 32 the fixture rows carry, and
     // not the 118 of the whole monster data that the catalogue of the tests is given.
-    const expected = createSlayerCatalogue({ ...slayerCatalogueInput(), categories: slayerCategories(), env: activityEnv() });
+    // As the app builds it, the monster pages the list of travel pages names as gone are no monster
+    // of a task (the Bloodthirsty monsters of Leagues IV among the fixture rows).
+    const expected = createSlayerCatalogue({ ...slayerCatalogueInput(), categories: slayerCategories(), env: activityEnv(), gonePages: tables.travelPages.goneMonsterPages });
 
     // The bucket was saved without attributes: they come from the calculator.
     expect(attributes).toBe('calculator');
@@ -256,7 +258,9 @@ describe('validate-slayer: the tiers', () => {
       'entries 31: T1 2, T2 8, T3 21',
       "the wiki's own table is a choice (Q3): none",
       'with a special: 8',
-      'with a shared attribute: 12 (calculator)',
+      // 16: without the monsters the wiki marks as gone (Bloodthirsty rows whose attributes are not
+      // known), Banshees share undead, Hydras dragon, Kurask and Turoth leafy.
+      'with a shared attribute: 16 (calculator)',
     ]);
     // Entry by entry what a catalogue over the fixture values themselves holds, but for the
     // time a page was checked at: saved data has none.
@@ -271,10 +275,12 @@ describe('validate-slayer: the tiers', () => {
     // The fixture rows carry the field as the cutter wrote it: a bucket answer with attributes.
     const fromBucket = savedCatalogue(fixtureSaved({ monsterRowsWithAttributes: rawMonsterRows() }), curated(), itemData());
     expect(fromBucket.attributes).toBe('bucket');
-    // A row without the field is then a monster without attributes, not an unknown one.
-    expect(fromBucket.catalogue.entry('Kurask').monsters.map((row) => row.attributes)).toEqual([['leafy'], ['leafy'], ['leafy'], []]);
+    // A row without the field is then a monster without attributes, not an unknown one; the
+    // Bloodthirsty kurask, gone, is no monster of the task.
+    expect(fromBucket.catalogue.entry('Kurask').monsters.map((row) => row.attributes)).toEqual([['leafy'], ['leafy'], ['leafy']]);
+    expect(fromBucket.catalogue.entry('Kurask').monsters.map((row) => row.page)).not.toContain('Bloodthirsty kurask');
     // "Not known" has become "none": either way such a row shares nothing with the others.
-    expect(tierReport(fromBucket.catalogue, fromBucket.attributes).totals.at(-1)).toBe('with a shared attribute: 12 (bucket)');
+    expect(tierReport(fromBucket.catalogue, fromBucket.attributes).totals.at(-1)).toBe('with a shared attribute: 16 (bucket)');
 
     // Neither source: nothing is known, and no entry is said to share an attribute.
     const neither = savedCatalogue(fixtureSaved({ dpsMonsters: null }), curated(), itemData());

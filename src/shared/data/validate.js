@@ -1239,14 +1239,17 @@ export function validateSlayerRequired(table, {
 
 // --- travel-pages.json ------------------------------------------------------------------------
 
-// The lists of travel-pages.json (Getting there, plan 5.2 and D18), in the order of the file.
-const TRAVEL_LISTS = ['places', 'monsterPages', 'konarAreas'];
-// The most titles the dataset travel-pages may hold, the three lists together.
+// The lists of travel-pages.json (Getting there, plan 5.2 and D18), in the order of the file: the
+// three the dataset asks for, then the monster pages the wiki marks as gone, which it does not.
+const TRAVEL_LISTS = ['places', 'monsterPages', 'konarAreas', 'goneMonsterPages'];
+const ASKED_LISTS = ['places', 'monsterPages', 'konarAreas'];
+// The most titles the dataset travel-pages may hold, the three lists asked for together.
 const MAX_TRAVEL_TITLES = 1500;
 
-// table: travel-pages.json, { generatedAt, places, monsterPages, konarAreas }, written by
-// scripts/data/build-travel-pages.mjs. → the problems: three lists of non-empty titles, each
-// sorted and with each title once, at most 1,500 titles in all.
+// table: travel-pages.json, { generatedAt, places, monsterPages, konarAreas, goneMonsterPages },
+// written by scripts/data/build-travel-pages.mjs. → the problems: four lists of non-empty titles,
+// each sorted and with each title once, at most 1,500 titles in the three asked for, and no page
+// that is gone among the monster pages asked for.
 export function validateTravelPages(table) {
   if (!isObject(table)) return [NOT_A_TABLE];
   const problems = dateProblems(table);
@@ -1257,7 +1260,11 @@ export function validateTravelPages(table) {
       problems.push(`${list} must be a list of titles`);
       continue;
     }
-    total += titles.length;
+    if (ASKED_LISTS.includes(list)) total += titles.length;
+    if (list === 'goneMonsterPages' && Array.isArray(table.monsterPages)) {
+      const both = titles.find((title) => table.monsterPages.includes(title));
+      if (both !== undefined) problems.push(`goneMonsterPages: "${both}" stands among the monster pages asked for as well`);
+    }
     if (!titles.every(isText)) problems.push(`${list}: every title must be words`);
     const twice = titles.filter((title, at) => titles.indexOf(title) !== at);
     if (twice.length > 0) problems.push(`${list}: "${twice[0]}" stands twice`);

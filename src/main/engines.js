@@ -568,6 +568,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       bosses: [...bosses.values()],
       aliases: curated.slayerTaskAliases ?? null,
       env: sources.env,
+      // The monster pages the wiki marks as gone (travel-pages.json): no monster of a task.
+      gonePages: curated.travelPages?.goneMonsterPages ?? null,
     });
 
     return { ...lookups, weaponOrder, monsters: listOf(monsters?.rows), taskLookups, bosses, slayer, bossPage: sources.bossPage, failed };
