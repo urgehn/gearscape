@@ -53,6 +53,11 @@ describe('context', () => {
     expect(ctx.monstersOf(activity('One-defence pure'))).toEqual([]);
     expect(ctx.monstersOf(null)).toEqual([]);
     expect(ctx.monstersOf({})).toEqual([]);
+    // Worked out once per activity, and shared: the same frozen answer each time (review of the
+    // built work, finding 12, where the Wilderness rule asked it thousands of times a setup).
+    const vorkath = activity('Vorkath/Strategies');
+    expect(ctx.monstersOf(vorkath)).toBe(ctx.monstersOf(vorkath));
+    expect(Object.isFrozen(ctx.monstersOf(vorkath))).toBe(true);
   });
 
   it('keeps what it is given', () => {

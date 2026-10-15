@@ -63,6 +63,10 @@ export function createSetupContext(input) {
     deathIndex = null,
   } = input ?? {};
   const rows = Array.isArray(monsters) ? monsters : [];
+  // The rows of each activity, worked out once: a condition about the monsters is asked of every
+  // held item that could fill a slot, and the Wilderness rule walks the slots many times (review of
+  // the built work, finding 12). Frozen, since every caller shares the one answer.
+  const ofActivity = new WeakMap();
 
   return {
     account,
@@ -82,7 +86,11 @@ export function createSetupContext(input) {
     // → the rows of the monsters an activity is about, each once, in the order of the dataset.
     monstersOf(activity) {
       const named = Array.isArray(activity?.monsters) ? activity.monsters : [];
-      return named.length === 0 ? [] : rows.filter((row) => named.some((monster) => isNamed(row, monster)));
+      if (named.length === 0) return [];
+      if (ofActivity.has(activity)) return ofActivity.get(activity);
+      const found = Object.freeze(rows.filter((row) => named.some((monster) => isNamed(row, monster))));
+      ofActivity.set(activity, found);
+      return found;
     },
   };
 }
