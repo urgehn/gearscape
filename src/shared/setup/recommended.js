@@ -8,12 +8,31 @@
 
 import { describeReq } from '../requirements/evaluate.js';
 import { evaluateCondition } from './conditions.js';
-import { refView, tradeOf } from './context.js';
+import { namedId, refView, tradeOf } from './context.js';
+import { lossReason, riskOf } from './risk.js';
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// Whether the alternatives of a call's tables say what they cost to lose (ruling 9; the
+// Wilderness plan's 5.7 and D28): a call with a risk profile, whatever its switch says, with
+// prices and the death table to work it out by.
+export function showsRisk(ctx, call) {
+  return isObject(call?.risk) && isObject(ctx?.deathIndex) && ctx.prices !== null && ctx.prices !== undefined;
+}
+
+// What an alternative of a Wilderness table costs to lose (D29): of its found copy (a group by
+// its found member), else of the item its name names (a group by the item it is shown by, as
+// tradeOf() answers for it). id: that item. → { loss, basis, to, plus, keepValue, reason } | null;
+// reason is the loss line (lossReason()), null where no sentence is true of it.
+export function altRisk(ctx, id) {
+  if (!Number.isInteger(id)) return null;
+  const risk = riskOf(ctx, id);
+  return { loss: risk.loss, basis: risk.basis, to: risk.to === null ? null : [...risk.to], plus: risk.plus, keepValue: risk.keepValue, reason: lossReason(risk) };
+}
 
 // Whether the synced bank holds an item the wiki names. → { found: Found|null, owned: boolean }
 // Only what can be worn gets a tick: a name that is an item but no equipment ("Trouver
@@ -29,7 +48,8 @@ function lookUp(ctx, ref) {
 // included, in the order of the table; {} for a variant without a gear table.
 //   SlotRecommended { rows: [{ row, text, lead, parts: [{ tiers: [{ alts: [Alt] }] }] }], firstOwned: { row, tier }|null }
 //   Alt { ref: RefView, owned, ownedId, ownedName, price, tradeable, notes: [string],
-//         conditions: [{ text, status: 'met'|'unmet'|'unknown'|null }] }
+//         conditions: [{ text, status: 'met'|'unmet'|'unknown'|null }],
+//         risk: { loss, basis, to, plus, keepValue, reason: Reason|null }|null }
 //   ownedName   the name of the held item where it is not the wiki's (a member of a group)
 //   price       of an item of which nothing was found: its own, else that of the cheapest traded
 //               version of its item page; null for a found one, for a group, for an item without
@@ -41,9 +61,15 @@ function lookUp(ctx, ref) {
 //               what the monsters are that no data decides
 //   firstOwned  the first row, and its tier, whose first part holds a found item that can be
 //               worn in the slot
+//   risk        for a call with a risk profile (ruling 9, D29), on an alternative of kind item or
+//               group, found or not: what it costs to lose (altRisk()) of its found copy (ownedId),
+//               else of the item its name names (namedId()). null on one of kind text, which names
+//               nothing to lose, on every alternative of a call without a profile, and without
+//               prices or the death table (D28).
 export function recommendedSlots(ctx, call) {
   const { index, ownership } = ctx;
   const bankKnown = ownership.bankKnown === true;
+  const risked = showsRisk(ctx, call);
   const sets = ctx.conditionIndex?.sets ?? {};
   // The wiki lists the item for this very setup, and no weapon is in hand.
   const state = { weapon: null, wikiListed: true };
@@ -112,15 +138,17 @@ export function recommendedSlots(ctx, call) {
     // A set item is named as what the bank holds.
     const heldName = owned ? index.nameOf(found.viaSet ?? found.ownedId) : null;
     const trade = tradeOf(ctx, ref);
+    const ownedId = owned ? found.ownedId : null;
     return {
       ref: refView(index, ref),
       owned,
-      ownedId: owned ? found.ownedId : null,
+      ownedId,
       ownedName: owned && !sameName(heldName, ref.wikiName) ? heldName : null,
       price: bankKnown && found === null ? trade.price : null,
       tradeable: trade.tradeable,
       notes: [...new Set([...alt.notes.map((note) => note.text), ...alt.annotations].filter(isText))],
       conditions: conditionsOf(alt),
+      risk: risked && ref.kind !== 'text' ? altRisk(ctx, ownedId ?? namedId(ref)) : null,
     };
   }
 

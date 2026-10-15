@@ -712,6 +712,53 @@ keptOf(entries, kept)
 //   required names it and the slot's candidates hold no wearable cheap found entry of its row (D26); invariant 8
 //   reads "the weapon and each such item may be more, each named by RISK_WEAPON_UNKEPT". With why 'noPrices' or
 //   'noTable' a line holds that no RISK_TOTAL stands and keptItems is [] (D28).
+//
+// As built (task 6):
+// - Contract change: SetupResult.risk is always a key of the result, null for a call without call.risk (the key
+//   order ends ..., 'blockers', 'notes', 'risk'). Its shape: { zone, kept, limit, on, active, why, total, keptItems,
+//   lost, notCounted, gone, leftOut, requiredUnkept }; keptItems and lost are RiskEntry of 5.6, copied from
+//   selection.risk (kept and lost); gone is new beside notCounted. weaponUnkept and keepers are not copied: the
+//   notes say the first, RiskEntry.designated the second.
+// - Contract change: why gains 'example', for an example loadout in bank mode with a known bank (nothing is picked;
+//   the notes are those of Recommended mode). why is worked out in this order: 'recommended' (the mode, whatever
+//   the prices: Recommended has no RISK_NO_PRICES, its alternatives then have risk null), 'bankUnknown',
+//   'example', then selection.risk.why ('noTable', 'noPrices', 'off', null).
+// - Bank not known: the notes are the zone note alone (WILDERNESS_BOSS or WILDERNESS_TASK); the setup is blocked
+//   (BANK_UNKNOWN). "The first of the two" of the line above is read so.
+// - WILDERNESS_BOSS carries the boss's levels from Activity.wilderness and its source URL (W§7.1's `source`) as
+//   sourceUrl. It needs a profile: a call with a zone and no profile (the engines until task 7) says none, as it
+//   says no other risk note. WILDERNESS_TASK is emitted as before, by call.wildernessTask alone.
+// - Recommended: recommended.js exports showsRisk(ctx, call) (a profile, whatever the switch, with prices and the
+//   death table) and altRisk(ctx, id) → { loss, basis, to, plus, keepValue, reason } | null. The id is the
+//   alternative's ownedId (found and wearable), else namedId(ref). reason is lossReason(), null where no sentence
+//   is true (a repair or a conversion whose price is missing): the alternative still has its risk.
+// - The inventory: risk only in bank mode for a call whose profile has the switch ON, with prices and the death
+//   table (carriesRisk; "active profile" read so): with the switch off the inventory is that of anywhere else. An
+//   example loadout's inventory and the inventories of otherInventories() get it on the same terms. A found line is
+//   one with have > 0 and an item (heldAs.id, else ref.id; a placeholder or a substitute line has none, and a
+//   substitute has have 0); the line of a special-attack weapon the setup carries (in `special`, by id or by name)
+//   is left out of the total and of RISK_INV_ITEM, since the figure counts it. The price is tradeOfId's.
+//   RISK_INV_ITEM stands in risk.notes, not on the cell's warning (the cell keeps INV_SWITCH; W§7.5 now says so);
+//   its forms: gone for basis gone, gp for a known loss, value or neither only for basis unknown; a line over the
+//   limit whose loss is not known for another basis has none. RISK_INV_RUNE_POUCH also where the grid packs a
+//   {{Rune pouch}}. checkInventory(result, grid, ctx, call, mode, { special = [] } = {}) takes the carried weapons;
+//   checkSetup hands them over. Its lines read "inventory <n>, risk: …".
+// - checkSetup gains a label "risk rows" (the alternatives of Recommended, D29) besides those above; the lines of the
+//   switch off also hold RISK_MODE_OFF (it stands exactly where the switch is off and something was picked);
+//   "risk 6" also holds every pick's risk against riskOf() and RISK_NO_PRICES; "risk 8" also that RISK_MODE stands
+//   exactly where the rule ran. The rule 9c check reads fillCandidates with riskFilter 'wearable' for the weapon and
+//   a keeper, 'cheap' for a fill with `limit`, null for ammunition a weapon fires, and leaves out of a 'cheap' pool
+//   what the order check refuses (keep value × ORDER_MARGIN above the floor).
+// - Invariant 10 as built: an empty slot of why riskLimit has no candidate that is cheap and that the order check
+//   lets through (keep value × ORDER_MARGIN at most the floor, the lowest keep value of the designated kept items).
+//   W§7.9 as written failed at the saved Abyssal Sire on a Krystilia Abyssal Demons task at kept 4 and 100,000,
+//   whose hands are emptied for the order (Ferocious gloves, 100,000 × 1.25 above the floor), as S15 empties a
+//   slot. Invariant 5 excuses the weapon and an item of a locked slot, as step 8 and D26 leave those unkept.
+// - The "risk zone" line holds risk against the call's profile, not against its zone: checkSetup cannot tell a call
+//   that should have had a profile; a call with a zone and no profile is the engines' to avoid (task 7) and the dry
+//   run's riskMissing to catch (task 9).
+// - The reasons of a carried special-attack weapon (special[].reasons), of an alternative (alt.risk.reason) and of an
+//   inventory (inventory.risk.notes) are among those checkSetup holds to the catalogue.
 ```
 
 ### 5.8 Settings and engines (task 7)

@@ -228,7 +228,9 @@ describe('inventory', () => {
     const result = annotate(activityWith('{{Inventory|Shark|Shark|Shark}}'), ofBank('mid'));
     const found = reason('INV_WIKI', { have: 200, need: 3 });
 
-    expect(Object.keys(result)).toEqual(['label', 'source', 'orient', 'annotated', 'why', 'cells', 'overflow', 'lines', 'runePouch', 'notFound']);
+    expect(Object.keys(result)).toEqual(['label', 'source', 'orient', 'annotated', 'why', 'cells', 'overflow', 'lines', 'runePouch', 'notFound', 'risk']);
+    // Only an inventory taken to the Wilderness says what it risks (the Wilderness plan's 5.7).
+    expect(result.risk).toBeNull();
     expect(result).toMatchObject({ label: 'Inventory 1', source: 'wiki', orient: 'v', annotated: true, why: null, overflow: [], runePouch: null, notFound: [] });
     // The wiki lays some inventories out seven across; the layout is kept, known bank or not.
     expect(annotate(activityWith('{{Inventory|orient=h|Shark}}'), ofBank('mid')).orient).toBe('h');

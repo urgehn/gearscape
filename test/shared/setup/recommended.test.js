@@ -79,7 +79,9 @@ describe('recommended', () => {
       { row: 2, text: null, lead: null, parts: [[['Anti-dragon shield']]] },
     ]);
     const blowpipe = altNamed(slots.weapon, 'Toxic blowpipe');
-    expect(Object.keys(blowpipe)).toEqual(['ref', 'owned', 'ownedId', 'ownedName', 'price', 'tradeable', 'notes', 'conditions']);
+    expect(Object.keys(blowpipe)).toEqual(['ref', 'owned', 'ownedId', 'ownedName', 'price', 'tradeable', 'notes', 'conditions', 'risk']);
+    // Only a Wilderness table says what an alternative costs to lose (ruling 9).
+    expect(blowpipe.risk).toBeNull();
     expect(blowpipe.ref).toEqual({ wikiName: 'Toxic blowpipe', kind: 'item', id: TOXIC_BLOWPIPE, image: index().imageOf(TOXIC_BLOWPIPE) });
 
     // The separate list of two-handed weapons keeps its place, a row without an item its text,
@@ -207,6 +209,7 @@ describe('recommended', () => {
       tradeable: null,
       notes: [],
       conditions: [],
+      risk: null,
     });
   });
 

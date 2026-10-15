@@ -142,8 +142,10 @@ describe('buildSetup', () => {
     const result = setupFor('Vorkath/Strategies', 'Ranged', 'mid');
 
     expect(Object.keys(result)).toEqual([
-      'activityId', 'variantId', 'mode', 'context', 'variantReason', 'slots', 'special', 'loadouts', 'inventories', 'required', 'checklist', 'blockers', 'notes',
+      'activityId', 'variantId', 'mode', 'context', 'variantReason', 'slots', 'special', 'loadouts', 'inventories', 'required', 'checklist', 'blockers', 'notes', 'risk',
     ]);
+    // A setup far from the Wilderness risks nothing it would say (the Wilderness plan's 5.7).
+    expect(result.risk).toBeNull();
     expect(result).toMatchObject({
       activityId: 'boss:vorkath',
       variantId: 'Vorkath/Strategies#g0',

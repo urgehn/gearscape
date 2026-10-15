@@ -741,6 +741,8 @@ In `recommended` mode nothing is chosen. The view shows what the wiki recommends
 
 A group is shown under its wiki name; the tick appears when any member is found, with the found member named.
 
+For a Wilderness table (a call with a risk profile: a boss in or by the Wilderness, or a Slayer task from Krystilia; the Wilderness spec `docs/superpowers/specs/2026-10-15-gearscape-wilderness-risk-design.md`, its ruling 9) every alternative that names an item or a group also shows what it costs to lose when another player kills you, found or not, as the Wilderness spec's section 7.4 says: an item by its found copy, else by the item its name names; a group by its found member, else by the item it is shown by, as its price is answered for; with its loss line (`RISK_LOSS`, `RISK_LOSS_PRICE` or `RISK_LOSS_UNKNOWN`). A name that is no item ("Warm clothing") shows nothing, and without prices or the death table no alternative does. The price of an item that was not found keeps its meaning, and nothing is summed.
+
 The view never sums the price of a whole set. Taking row 1 in every slot costs a median of 275M gp for the tradeable part alone across 374 tables, so a total would describe a purchase almost no account will make. The view makes no statement about whether the account can wear an item that was not found, until wear-requirement rows exist for it (§14.5).
 
 ### 8.8 When the remaining reasons are emitted
@@ -770,7 +772,7 @@ The steps of §8.3 name the primary, skip and warning codes. The others are emit
 
 ## 9. Reason catalogue
 
-Every sentence the Setup Advisor shows comes from this catalogue. The renderer fills `{params}` and escapes them; lists are joined with ", ". No other text is generated. Sentences speak of what was "found in your synced bank"; none says the user does or does not own something. A word that follows a count takes the form the count asks for: "1 slot is", "11 slots are", "1 tick", "1 level". The rows below write the form for several and name the form for one where the sentence changes more than that.
+Every sentence the Setup Advisor shows comes from this catalogue. The sentences of a setup taken to the Wilderness (section 9.10 of `src/shared/setup/reasons.js`: `WILDERNESS_BOSS`, the `RISK_` and `SKIP_RISK_` codes, the help texts of the Settings section "Wilderness") are not repeated here: their table is section 6 of the Wilderness spec, `docs/superpowers/specs/2026-10-15-gearscape-wilderness-risk-design.md`, which also says where each stands. The renderer fills `{params}` and escapes them; lists are joined with ", ". No other text is generated. Sentences speak of what was "found in your synced bank"; none says the user does or does not own something. A word that follows a count takes the form the count asks for: "1 slot is", "11 slots are", "1 tick", "1 level". The rows below write the form for several and name the form for one where the sentence changes more than that.
 
 ### 9.1 Primary pick reasons (one per slot)
 
@@ -1641,6 +1643,8 @@ What a Slayer task asks of a setup (§11.5) has rules of its own. They keep the 
 These rules are run over the Slayer activities of the fixtures as well. In `recommended` mode and with an unknown bank, where nothing is picked, they hold the blockers, the notes and the required lines against the rows: what is missing is a blocker, what is asked for a note or a line. A `VARIANT_DEFAULT` on a table that is first for the task alone (§11.6) is a violation as well.
 
 In `recommended` mode: the rows equal the parsed table; a tick appears exactly on items found in the bank; no price total appears.
+
+A setup taken to the Wilderness (a call with a risk profile) is held to the invariants of the Wilderness spec's section 7.9 as well (`docs/superpowers/specs/2026-10-15-gearscape-wilderness-risk-design.md`): ten for a setup picked by its rule, those of the switch off, the death table, the zone, the rows of Recommended and the inventory. They are lines of `checkSetup` beginning "risk", and run over every setup of the Wilderness fixtures for the four banks, in both modes and at the settings the rulings offer.
 
 Parser checks on the full set of 155 pages run as a dev script against fresh data, not as unit tests: template and bucket row counts agree per page; the cell totals stay within 5% of 14,951 cells, 235 multi-part, 481 multi-tier, 2,981 multi-alternative; fewer than 1% of item mentions are unresolved.
 

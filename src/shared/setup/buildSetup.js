@@ -17,14 +17,16 @@ import { describeReq } from '../requirements/evaluate.js';
 import { ATTRIBUTE_WORDS, UNKNOWN_ACTIVITY } from '../slayer/catalogue.js';
 import { hasWord } from './activity.js';
 import { evaluateCondition, setStatus } from './conditions.js';
+import { namedId, tradeOfId } from './context.js';
 import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
 import { slotMetric } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
 import { annotateInventory, checkChecklist, checkInventory, checkRequiredLines, genericChecklist, requiredLines } from './inventory.js';
 import { checkReason, reason, reasonSentence } from './reasons.js';
-import { exampleLoadouts, recommendedSlots } from './recommended.js';
+import { altRisk, exampleLoadouts, recommendedSlots, showsRisk } from './recommended.js';
 import { requiredFor } from './required.js';
-import { fillCandidates, selectSlots } from './select.js';
+import { ORDER_MARGIN, isWearable, keptOf, riskOf } from './risk.js';
+import { fillCandidates, selectSlots, slotCandidates } from './select.js';
 import { ammoKindOf, weaponFacts } from './weapons.js';
 
 const MODES = ['bank', 'recommended'];
@@ -40,10 +42,22 @@ const WILDERNESS_WORDS = ['wilderness'];
 // A word of a task's location names a table when it has at least this many letters
 // (amendment 11.6): "Catacombs" does, "of" and "Isle" do not.
 const PLACE_WORD_LETTERS = 5;
+// The zones a boss has of its own, and those a call can carry (callZone() of context.js).
+const BOSS_ZONES = ['in', 'approach'];
+const CALL_ZONES = ['in', 'approach', 'task'];
+// The causes a special-attack weapon is left in the bank for, one RISK_SPECIAL_LEFT each, in
+// this order (the Wilderness plan's D19); those whose sentence names the limit.
+const LEFT_CAUSES = ['limit', 'order', 'gone', 'unknown'];
+const LEFT_WITH_LIMIT = ['limit', 'unknown'];
+// The codes only a setup with a risk profile carries (W§7.9). WILDERNESS_TASK is the task's, and
+// stands for a task of Krystilia's whatever is known of its risk (the Wilderness plan's D2).
+const RISK_ONLY = /^(?:RISK_|SKIP_RISK_)|^WILDERNESS_BOSS$/;
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+// The risk profile of a call (riskProfile() of risk.js, the Wilderness plan's D4), or null.
+const profileOf = (call) => (isRecord(call?.risk) ? call.risk : null);
 const own = (record, key) => (isRecord(record) && typeof key === 'string' && Object.hasOwn(record, key) ? record[key] : undefined);
 const altsOf = (cells) => listOf(cells).flatMap((cell) => cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts)));
 
@@ -294,6 +308,100 @@ function requiredNotes(required, selection) {
   }).map((state) => state.note);
 }
 
+// What a setup of a call with a risk profile says it risks (the Wilderness plan's 5.7; W§7.4).
+// → SetupResult.risk, null for a call without a profile:
+//   { zone, kept, limit, on,               the profile
+//     active,                              the rule of W§5.6 ran
+//     why: null|'off'|'noPrices'|'noTable'|'recommended'|'example'|'bankUnknown',
+//     total: number|null,                  the figure (selection.risk.total)
+//     keptItems: [RiskEntry], lost: [RiskEntry], notCounted: [name], gone: [name],
+//     leftOut: [{ ref, ownedId, loss, basis, cause }], requiredUnkept: [{ slot, name, gp }] }
+// The figure and its lists are those of the selection's summary (summariseRisk() of risk.js):
+// with the rule, and with the switch off ('off', D6). Where nothing was picked there is no
+// figure and every list is []: in Recommended mode ('recommended', which shows the loss of every
+// alternative instead), for an example loadout ('example') and while the bank is not known
+// ('bankUnknown'); and without prices or the death table ('noPrices', 'noTable', D28), whatever
+// the switch says.
+function riskOfSetup(ctx, call, mode, selection) {
+  const profile = profileOf(call);
+  if (profile === null) return null;
+  const { zone, kept, limit, on } = profile;
+  const empty = { zone, kept, limit, on, active: false, why: null, total: null, keptItems: [], lost: [], notCounted: [], gone: [], leftOut: [], requiredUnkept: [] };
+  if (mode === 'recommended') return { ...empty, why: 'recommended' };
+  if (ctx.ownership.bankKnown !== true) return { ...empty, why: 'bankUnknown' };
+  const summary = selection?.risk ?? null;
+  if (summary === null) return { ...empty, why: 'example' };
+  const entry = (each) => ({ ...each, to: Array.isArray(each.to) ? [...each.to] : null });
+  return {
+    ...empty,
+    active: summary.active === true,
+    why: summary.why,
+    total: summary.total,
+    keptItems: listOf(summary.kept).map(entry),
+    lost: listOf(summary.lost).map(entry),
+    notCounted: [...listOf(summary.notCounted)],
+    gone: [...listOf(summary.gone)],
+    leftOut: listOf(summary.leftOut).map((each) => ({ ...each, ref: { ...each.ref } })),
+    requiredUnkept: listOf(summary.requiredUnkept).map((each) => ({ ...each })),
+  };
+}
+
+// The note that says where a boss is fought (WILDERNESS_BOSS, W§6.1): its zone and levels from
+// boss-keys.json, with the wiki page they are read from. null for a zone of no boss (a task's),
+// and for an activity that carries no levels.
+function bossZoneNote(activity, zone) {
+  const place = activity?.wilderness;
+  if (!BOSS_ZONES.includes(zone) || place?.zone !== zone || !Number.isInteger(place.minLevel)) return null;
+  const params = { zone, minLevel: place.minLevel, ...(Number.isInteger(place.maxLevel) ? { maxLevel: place.maxLevel } : {}) };
+  return reason('WILDERNESS_BOSS', params, isText(place.source) ? place.source : undefined);
+}
+
+// The notes of a setup with a risk profile after the zone note, in the order of W§6.1 (the
+// Wilderness plan's 5.7, with D6, D19, D26 and D28). risk: SetupResult.risk. selection: of bank
+// mode, where something was picked.
+//   Where the figure was worked out (why null or 'off'): RISK_MODE where the rule ran (with
+//   `required`, the items of locked slots worn over the limit and not kept), RISK_MODE_OFF with
+//   the switch off; RISK_KEPT_RULE; RISK_TOTAL and RISK_EXCLUDES; RISK_NOT_COUNTED and
+//   RISK_GONE_WORN where they name something; RISK_WEAPON_UNKEPT for the weapon, then for each
+//   required item not kept; RISK_SPECIAL_LEFT, one per cause; RISK_CHECK_GAME; RISK_SKULL with
+//   3 or 4 kept; RISK_PROTECT_ITEM with 4 or 1; RISK_PVM_DEATH at a boss.
+//   Without prices or the death table (D28): RISK_MODE_OFF with the switch off, RISK_NO_PRICES
+//   where prices are missing, RISK_KEPT_RULE, RISK_CHECK_GAME, RISK_PVM_DEATH; no figure.
+//   Recommended mode and an example loadout: RISK_KEPT_RULE, RISK_CHECK_GAME (W§7.4).
+//   The bank not known: nothing more; the setup is blocked.
+function riskNotes(ctx, risk, selection) {
+  const { zone, kept, limit, on, why } = risk;
+  const keptRule = reason('RISK_KEPT_RULE', { setting: kept });
+  const checkGame = reason('RISK_CHECK_GAME');
+  const pvm = BOSS_ZONES.includes(zone) ? [reason('RISK_PVM_DEATH', { zone })] : [];
+  if (why === 'recommended' || why === 'example') return [keptRule, checkGame];
+  if (why === 'bankUnknown') return [];
+  if (why === 'noPrices' || why === 'noTable') {
+    return [...(on ? [] : [reason('RISK_MODE_OFF')]), ...(why === 'noPrices' ? [reason('RISK_NO_PRICES')] : []), keptRule, checkGame, ...pvm];
+  }
+
+  const required = risk.requiredUnkept.map((entry) => entry.name);
+  const notes = [
+    risk.active ? reason('RISK_MODE', { kept, limit, ...(required.length > 0 ? { required } : {}) }) : reason('RISK_MODE_OFF'),
+    keptRule,
+    reason('RISK_TOTAL', { gp: risk.total, kept }),
+    reason('RISK_EXCLUDES'),
+  ];
+  if (risk.notCounted.length > 0) notes.push(reason('RISK_NOT_COUNTED', { items: risk.notCounted }));
+  if (risk.gone.length > 0) notes.push(reason('RISK_GONE_WORN', { items: risk.gone }));
+  const weapon = selection?.risk?.weaponUnkept ?? null;
+  if (weapon !== null) notes.push(reason('RISK_WEAPON_UNKEPT', { item: weapon.name, gp: weapon.gp }));
+  for (const entry of risk.requiredUnkept) notes.push(reason('RISK_WEAPON_UNKEPT', { item: entry.name, gp: entry.gp, role: 'required', limit }));
+  for (const cause of LEFT_CAUSES) {
+    const items = risk.leftOut.filter((entry) => entry.cause === cause).map((entry) => ctx.index.nameOf(entry.ownedId));
+    if (items.length > 0) notes.push(reason('RISK_SPECIAL_LEFT', { items, cause, ...(LEFT_WITH_LIMIT.includes(cause) ? { limit } : {}) }));
+  }
+  notes.push(checkGame);
+  if (kept === 3 || kept === 4) notes.push(reason('RISK_SKULL'));
+  if (kept === 4 || kept === 1) notes.push(reason('RISK_PROTECT_ITEM'));
+  return [...notes, ...pvm];
+}
+
 // What a Slayer task says about the setup, before anything else (amendment 11.3 and 11.6), in
 // both modes and whatever the bank:
 //   that the table is the wiki's general one, because the wiki has no gear table for the task
@@ -308,7 +416,9 @@ function requiredNotes(required, selection) {
 //   the one attribute every monster of the task is known to carry (TASK_ATTRIBUTE). It is said
 //     of a task, whose monsters are a whole category; a boss's page is about the boss.
 // Elemental weakness is never stated: it differs between the monsters of most categories.
-function taskNotes(ctx, call) {
+// risk: SetupResult.risk (riskOfSetup()); with it the notes of the Wilderness follow the task's
+// own (bossZoneNote(), riskNotes()), in the order of W§6.1.
+function taskNotes(ctx, call, risk, selection) {
   const { activity, variant } = call;
   const notes = [];
   if (variant.source === GENERIC_SOURCE && activity.id === UNKNOWN_ACTIVITY) {
@@ -316,7 +426,13 @@ function taskNotes(ctx, call) {
   } else if (variant.source === GENERIC_SOURCE && activity.slayer?.ownTable !== true && isText(activity.title)) {
     notes.push(reason('VARIANT_GENERIC', { task: activity.title }));
   }
-  if (call.wildernessTask === true && isText(call.task?.master)) notes.push(reason('WILDERNESS_TASK', { master: call.task.master }));
+  const taskSaid = call.wildernessTask === true && isText(call.task?.master);
+  if (taskSaid) notes.push(reason('WILDERNESS_TASK', { master: call.task.master }));
+  if (risk !== null) {
+    const boss = taskSaid ? null : bossZoneNote(activity, risk.zone);
+    if (boss !== null) notes.push(boss);
+    notes.push(...riskNotes(ctx, risk, selection));
+  }
   const harmless = harmlessClass(ctx, variant, activity);
   if (harmless !== null) {
     const { except } = harmOf(ctx, activity);
@@ -327,12 +443,12 @@ function taskNotes(ctx, call) {
   return notes;
 }
 
-function notesOf(ctx, call, mode, selection, required) {
+function notesOf(ctx, call, mode, selection, required, risk) {
   const { activity, variant } = call;
   const { ownership, conditionIndex } = ctx;
   const task = call.taskCtx ?? {};
   const bankKnown = ownership.bankKnown === true;
-  const notes = [...taskNotes(ctx, call), ...requiredNotes(required, selection)];
+  const notes = [...taskNotes(ctx, call, risk, selection), ...requiredNotes(required, selection)];
 
   for (const { condition, text, status } of requirementsOf(ctx, call)) {
     if (status !== 'met') notes.push(reason('VARIANT_REQUIRES', { requirement: text, status }, condition.sourceUrl));
@@ -394,9 +510,17 @@ function notesOf(ctx, call, mode, selection, required) {
 //                                           the task asks for and was not found (MISSING_REQUIRED)
 //     notes: [Reason]                       in the order they are shown: what the task says about
 //                                           the setup (VARIANT_GENERIC or SLAYER_UNKNOWN_TASK,
-//                                           WILDERNESS_TASK, TASK_ATTRIBUTE), what the rows of
-//                                           required items ask for (REQUIRED_NOTE), then the rest
+//                                           WILDERNESS_TASK or WILDERNESS_BOSS, the risk notes of
+//                                           W§6.1, CLASS_CANNOT_HARM, TASK_ATTRIBUTE), what the
+//                                           rows of required items ask for (REQUIRED_NOTE), then
+//                                           the rest
+//     risk: SetupRisk|null                  what a setup taken to the Wilderness risks
+//                                           (riskOfSetup()); null exactly for a call without a
+//                                           risk profile (W§7.9)
 //   }
+// With a risk profile a carried special-attack weapon of `special` also has `risk` and
+// `reasons` (select.js), Recommended's alternatives their `risk` (recommended.js) and an
+// inventory of bank mode its `risk` (inventory.js).
 // The rows of required items are asked for once (requiredFor) and the one answer is what the
 // slot walk locks by, what the blockers hold, what the lines list and what the notes say.
 // The result is plain data. Building it twice from the same context and call gives the same.
@@ -409,6 +533,7 @@ export function buildSetup(ctx, call, mode) {
   const required = requiredFor(ctx, call);
   const selection = mode === 'bank' && bankKnown && variant.kind === 'table' ? selectSlots(ctx, call, { explain: true, required }) : null;
   const special = selection?.special ?? [];
+  const risk = riskOfSetup(ctx, call, mode, selection);
 
   return {
     activityId: activity.id,
@@ -429,7 +554,8 @@ export function buildSetup(ctx, call, mode) {
     required: requiredLines(ctx, call, { required }),
     checklist: showsChecklist(activity, variant) ? genericChecklist(ctx, call) : null,
     blockers: [...(bankKnown || mode !== 'bank' ? [] : [reason('BANK_UNKNOWN')]), ...required.missing],
-    notes: notesOf(ctx, call, mode, selection, required),
+    notes: notesOf(ctx, call, mode, selection, required, risk),
+    risk,
   };
 }
 
@@ -448,7 +574,11 @@ function reasonsOf(result) {
     listOf(slot.warnings).forEach((entry) => add(`${name} warnings`, entry));
     listOf(slot.skipped).forEach((entry) => add(`${name} skipped`, entry.reason));
     add(`${name} alternative`, slot.alternative?.reason);
+    // What an alternative of Recommended costs to lose.
+    altsOf(slot.rows).forEach((alt) => add(`${name} row`, alt?.risk?.reason));
   }
+  // What a carried special-attack weapon risks.
+  listOf(result.special).forEach((entry, i) => listOf(entry?.reasons).forEach((each) => add(`special ${i + 1}`, each)));
   listOf(result.inventories).forEach((inventory, i) => {
     const where = `inventory ${i + 1}`;
     for (const cell of [...listOf(inventory.cells), ...listOf(inventory.overflow)]) {
@@ -457,6 +587,7 @@ function reasonsOf(result) {
     }
     listOf(inventory.lines).forEach((line) => add(`${where} lines`, line.reason));
     add(`${where} rune pouch`, inventory.runePouch?.reason);
+    listOf(inventory.risk?.notes).forEach((entry) => add(`${where} risk`, entry));
   });
   listOf(result.required).forEach((line) => listOf(line?.reasons).forEach((entry) => add('required lines', entry)));
   add('checklist', result.checklist?.heading);
@@ -589,14 +720,26 @@ export function checkSetup(result, ctx, call) {
 
   // 9c. A fill is an item the setup can use, it has what it is said to have the highest of,
   // and no other item the setup can use has more of it: the sentence speaks of those items,
-  // not of the whole bank. Ammunition is compared with ammunition of its kind.
+  // not of the whole bank. Ammunition is compared with ammunition of its kind. Under the
+  // Wilderness rule the items the setup can use are those the fill was chosen from (W§6.4): a
+  // keeper's and the weapon's among what may be worn at all; with the limit in its sentence,
+  // among what costs the limit or less to lose and is not worth so much that the game might keep
+  // it in the place of a keeper (W§5.6 step 7).
   const inHand = weapon === null ? null : { id: weapon.ownedId, row: weaponRow };
+  const ruled = isRecord(result.risk) && result.risk.active === true;
+  const floor = ruled ? Math.min(...listOf(result.risk.keptItems).filter((entry) => entry?.designated === true).map((entry) => entry.keepValue).filter(Number.isFinite)) : Infinity;
+  const fillsOf = (name, params) => {
+    const riskFilter = !ruled ? null : Number.isFinite(params?.limit) ? 'cheap' : name === 'ammo' ? null : 'wearable';
+    const pool = [...fillCandidates(ctx, call, name, inHand, { riskFilter }).entries()];
+    const keptOut = (id) => riskFilter === 'cheap' && riskOf(ctx, id).keepValue * ORDER_MARGIN > floor;
+    return pool.filter(([, id]) => !keptOut(id)).map(([row]) => row);
+  };
   for (const [name, pick] of picked) {
     const { code, params } = slots[name].reason ?? {};
     if (code !== 'FILL_STAT' || params?.basis !== 'slotStat') continue;
     const read = slotMetric(params.metric, weaponRow);
     const worn = rowOf(pick);
-    const usable = [...fillCandidates(ctx, call, name, inHand).keys()].filter((row) => name !== 'ammo' || ammoKindOf(row) === ammoKindOf(worn));
+    const usable = fillsOf(name, params).filter((row) => name !== 'ammo' || ammoKindOf(row) === ammoKindOf(worn));
     if (read === null) {
       fault(name, `"${params.metric}" is no bonus a fill is worn for`);
     } else if (!usable.includes(worn)) {
@@ -786,7 +929,8 @@ export function checkSetup(result, ctx, call) {
   const inventories = listOf(result.inventories);
   if (inventories.length !== grids.length) fault('inventories', `${inventories.length} inventories, the variant has ${grids.length}`);
   inventories.slice(0, grids.length).forEach((inventory, i) => {
-    problems.push(...checkInventory(inventory, grids[i], ctx, call, result.mode).map((problem) => `inventory ${i + 1}, ${problem}`));
+    const special = result.mode === 'bank' ? listOf(result.special) : [];
+    problems.push(...checkInventory(inventory, grids[i], ctx, call, result.mode, { special }).map((problem) => `inventory ${i + 1}, ${problem}`));
   });
   for (const loadout of listOf(result.loadouts)) {
     for (const [name, item] of Object.entries(loadout.worn ?? {})) {
@@ -796,5 +940,238 @@ export function checkSetup(result, ctx, call) {
     }
   }
 
+  checkRisk(result, ctx, call, { reasons, required }, problems);
   return problems;
+}
+
+// The Wilderness lines of checkSetup() (W§7.9; the Wilderness plan's 5.7), each beginning
+// "risk <n>:", n the number of the invariant of W§7.9; "risk off" for the lines of the switch
+// off, "risk zone" for those of every setup, "risk table" for a profile without the death table,
+// "risk rows" for the alternatives of Recommended.
+//   Every setup: risk stands exactly where the call has a profile, and is that profile's; a
+//   profile is for the call's own zone; call.wilderness is true exactly in the zone 'in' or
+//   'task'; WILDERNESS_TASK stands only on a task of Krystilia's; without risk no RISK_, SKIP_RISK_
+//   or WILDERNESS_BOSS code stands anywhere. With risk, `why` is what the context and the mode
+//   make it, and RISK_TOTAL never stands without RISK_EXCLUDES and RISK_CHECK_GAME (9).
+//   Without a figure (why 'noPrices', 'noTable', 'recommended', 'example', 'bankUnknown', D28):
+//   no RISK_TOTAL, no total, no kept items, and no pick that says what it risks (6).
+//   With the rule (active) invariants 1 to 10, the lines of 3 and 8 excusing an item of a slot a
+//   row of required items locks, over the limit and not kept, exactly when RISK_WEAPON_UNKEPT of
+//   the form required (or RISK_GONE_WORN) names it and no candidate of its slot is wearable and
+//   cheap (D26). With the switch off ('off') 4, 6 and 9, nothing designated, RISK_MODE_OFF, and
+//   what is lost for good named in RISK_GONE_WORN.
+//   Recommended: every alternative of kind item or group says what its found copy, else the item
+//   its name names, costs to lose; one of kind text says nothing (D29).
+function checkRisk(result, ctx, call, { reasons, required }, problems) {
+  const { index, ownership, conditionIndex } = ctx;
+  const line = (label, what) => problems.push(`risk ${label}: ${what}`);
+  const profile = profileOf(call);
+  const risk = isRecord(result.risk) ? result.risk : null;
+  const notes = listOf(result.notes).filter(isRecord);
+  const noted = (code) => notes.filter((entry) => entry.code === code);
+  const has = (code) => noted(code).length > 0;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  // Every setup.
+  const zone = call?.zone ?? null;
+  if ((call?.wilderness === true) !== (zone === 'in' || zone === 'task')) line('zone', `the call says wilderness ${String(call?.wilderness)} in the zone ${String(zone)}`);
+  if (has('WILDERNESS_TASK') && call?.wildernessTask !== true) line('zone', "WILDERNESS_TASK stands, and the task is not one of Krystilia's");
+  if (profile !== null && (!CALL_ZONES.includes(zone) || profile.zone !== zone)) line('zone', `the profile is for the zone ${String(profile.zone)}, and the call is in ${String(zone)}`);
+  if (risk === null || profile === null) {
+    if (risk === null && profile !== null) line('zone', 'the call has a risk profile, and the setup says nothing of what it risks');
+    if (risk !== null && profile === null) line('zone', 'the setup says what it risks, and the call has no risk profile');
+    for (const [where, entry] of reasons) {
+      if (RISK_ONLY.test(entry?.code ?? '')) line('zone', `${where}: ${entry.code} stands in a setup without risk`);
+    }
+    return;
+  }
+  for (const key of ['zone', 'kept', 'limit', 'on']) {
+    if (risk[key] !== profile[key]) line('zone', `the setup's ${key} is ${String(risk[key])}, and the profile's ${String(profile[key])}`);
+  }
+  if (!isRecord(ctx.deathIndex)) line('table', 'the call has a risk profile, and there is no death table to read it with');
+
+  const bankKnown = ownership.bankKnown === true;
+  const expected = result.mode === 'recommended' ? 'recommended'
+    : !bankKnown ? 'bankUnknown'
+      : call.variant?.kind !== 'table' ? 'example'
+        : !isRecord(ctx.deathIndex) ? 'noTable'
+          : ctx.prices === null || ctx.prices === undefined ? 'noPrices'
+            : profile.on === true ? null : 'off';
+  if (risk.why !== expected) line(expected === 'noTable' || risk.why === 'noTable' ? 'table' : 'zone', `why is ${String(risk.why)}, and should be ${String(expected)}`);
+  if (risk.active !== (expected === null)) line('zone', `active is ${String(risk.active)}, and the rule ${expected === null ? 'ran' : 'did not run'}`);
+  // 9, for every setup with risk.
+  if (has('RISK_TOTAL') && !(has('RISK_EXCLUDES') && has('RISK_CHECK_GAME'))) line(9, 'RISK_TOTAL stands without RISK_EXCLUDES and RISK_CHECK_GAME');
+  // Where nothing was picked, or neither prices nor the death table were there, no figure (D28).
+  const picking = result.mode === 'bank' && bankKnown && call.variant?.kind === 'table';
+  if (has('RISK_MODE_OFF') !== (picking && profile.on === false)) line('off', `RISK_MODE_OFF ${has('RISK_MODE_OFF') ? 'stands' : 'does not stand'}, and the switch is ${profile.on ? 'on' : 'off'}`);
+  if (has('RISK_NO_PRICES') !== (picking && expected === 'noPrices')) line(6, `RISK_NO_PRICES ${has('RISK_NO_PRICES') ? 'stands' : 'does not stand'}, and why is ${String(expected)}`);
+  if (has('RISK_MODE') !== (expected === null)) line(8, `RISK_MODE ${has('RISK_MODE') ? 'stands' : 'does not stand'}, and the rule ${expected === null ? 'ran' : 'did not run'}`);
+  if (result.mode === 'recommended') checkRiskRows(result, ctx, call, line);
+  if (expected !== null && expected !== 'off') {
+    const lists = ['keptItems', 'lost', 'notCounted', 'gone', 'leftOut', 'requiredUnkept'].filter((key) => listOf(risk[key]).length > 0);
+    if (risk.total !== null || has('RISK_TOTAL')) line(6, `why is ${String(expected)}, and a figure stands`);
+    if (lists.length > 0) line(6, `why is ${String(expected)}, and ${lists.join(', ')} ${lists.length === 1 ? 'is' : 'are'} not empty`);
+    for (const slot of WORN_SLOTS) {
+      const pick = result.mode === 'bank' ? result.slots?.[slot]?.pick : null;
+      if (isRecord(pick) && pick.risk !== null && pick.risk !== undefined) line(6, `${slot}: ${pick.name} says what it risks, and why is ${String(expected)}`);
+    }
+    return;
+  }
+
+  const slots = result.slots ?? {};
+  const { kept, limit } = risk;
+  const active = expected === null;
+  const weapon = slots.weapon?.pick ?? null;
+  const weaponRow = isRecord(weapon) ? index.equipmentFor(weapon.ownedId) : null;
+  // Ammunition a weapon fires is a stack of unknown size, in no figure (D20).
+  const fired = weaponRow !== null && weaponFacts(weaponRow).takes !== null;
+  const isRequired = (place) => place !== 'special' && slots[place]?.reason?.code === 'REQUIRED';
+  const items = [];
+  for (const slot of WORN_SLOTS) {
+    const pick = slots[slot]?.pick;
+    if (!isRecord(pick)) continue;
+    if (slot === 'ammo' && fired) {
+      if (pick.risk !== null && pick.risk !== undefined) line(6, `ammo: ${pick.name} is what the weapon fires, and it says what it risks`);
+      // 3. Held against the limit by the price of one piece.
+      const each = tradeOfId(ctx, pick.ownedId).price;
+      if (active && Number.isFinite(each) && each > limit) line(3, `ammo: ${pick.name} costs about ${each} gp each, more than the limit of ${limit} gp`);
+      continue;
+    }
+    items.push({ place: slot, ownedId: pick.ownedId, shown: pick.risk ?? null, details: listOf(slots[slot].details) });
+  }
+  listOf(result.special).filter(isRecord).forEach((entry) => items.push({ place: 'special', ownedId: entry.ownedId, shown: entry.risk ?? null, details: listOf(entry.reasons) }));
+  for (const item of items) {
+    item.name = index.nameOf(item.ownedId);
+    item.risk = riskOf(ctx, item.ownedId);
+    item.where = item.place === 'special' ? `special ${item.name}` : item.place;
+    const { shown } = item;
+    if (!isRecord(shown) || shown.loss !== item.risk.loss || shown.basis !== item.risk.basis || shown.keepValue !== item.risk.keepValue) {
+      line(6, `${item.where}: ${item.name} says it risks ${isRecord(shown) ? `${shown.loss} (${shown.basis})` : 'nothing'}, and riskOf gives ${item.risk.loss} (${item.risk.basis})`);
+    }
+  }
+  const keyOf = (entry) => `${entry?.place}#${entry?.ownedId}`;
+  const keptKeys = listOf(risk.keptItems).map(keyOf);
+  const isKept = (item) => keptKeys.includes(keyOf(item));
+  const outside = items.filter((item) => !isKept(item));
+  const designated = items.filter((item) => item.shown?.designated === true);
+  const unkeptNames = noted('RISK_WEAPON_UNKEPT').filter((entry) => entry.params?.role === 'required').map((entry) => entry.params?.item);
+  const goneNames = listOf(noted('RISK_GONE_WORN')[0]?.params?.items);
+  // D26: an item of a locked slot worn over the limit and not kept, as its row needs, said so,
+  // where no candidate of its slot is wearable and cheap.
+  const excused = (item) => isRequired(item.place) && !isKept(item)
+    && (unkeptNames.includes(item.name) || goneNames.includes(item.name))
+    && !slotCandidates(ctx, call, item.place, { required }).some((candidate) => candidate.cheap);
+
+  // 4. The kept items are the game's, by keep value and the tie rule; every designated item is one.
+  const ofGame = keptOf(items.map((item) => ({ place: item.place, ownedId: item.ownedId, keepValue: item.risk.keepValue, loss: item.risk.loss })), kept).map(keyOf);
+  if (!same(keptKeys, ofGame)) line(4, `the kept items are ${keptKeys.join(', ') || 'none'}, and the game keeps ${ofGame.join(', ') || 'none'}`);
+  for (const item of designated) {
+    if (!isKept(item)) line(4, `${item.where}: ${item.name} is meant to be kept, and is not among the kept items`);
+  }
+  const keptDesignated = listOf(risk.keptItems).filter((entry) => entry?.designated === true).map(keyOf);
+  if (!same(keptDesignated, designated.filter(isKept).map(keyOf).sort((a, b) => keptKeys.indexOf(a) - keptKeys.indexOf(b)))) {
+    line(4, 'the kept items say other items are meant to be kept than the picks do');
+  }
+
+  // 6. The figure is the sum of the known losses of what is not kept; what has none is named.
+  const known = (item) => Number.isFinite(item.risk.loss);
+  const total = outside.filter(known).reduce((sum, item) => sum + item.risk.loss, 0);
+  if (risk.total !== total) line(6, `the figure is ${String(risk.total)}, and what is lost and has a loss comes to ${total}`);
+  const unknownNames = outside.filter((item) => !known(item) && item.risk.basis !== 'gone').map((item) => item.name);
+  if (!same(risk.notCounted, unknownNames)) line(6, `the items not counted are ${listOf(risk.notCounted).join(', ') || 'none'}, and should be ${unknownNames.join(', ') || 'none'}`);
+  if (!same(listOf(risk.lost).map(keyOf), outside.map(keyOf))) line(6, 'the items lost are not those that are not kept');
+  const totals = noted('RISK_TOTAL');
+  if (totals.length !== 1 || totals[0].params?.gp !== risk.total || totals[0].params?.kept !== kept) line(6, 'RISK_TOTAL does not stand once with the figure and the setting');
+  const notCountedNote = noted('RISK_NOT_COUNTED');
+  if (!same(notCountedNote.map((entry) => entry.params?.items), unknownNames.length > 0 ? [unknownNames] : [])) line(6, 'RISK_NOT_COUNTED does not name exactly the items not counted');
+
+  // 1 and the switch off: what is lost for good and not kept is named in RISK_GONE_WORN, and in no figure.
+  const gone = outside.filter((item) => item.risk.basis === 'gone').map((item) => item.name);
+  const goneLabel = active ? 1 : 'off';
+  if (!same(risk.gone, gone)) line(goneLabel, `the items lost for good are ${listOf(risk.gone).join(', ') || 'none'}, and should be ${gone.join(', ') || 'none'}`);
+  if (!same(noted('RISK_GONE_WORN').map((entry) => entry.params?.items), gone.length > 0 ? [gone] : [])) line(goneLabel, 'RISK_GONE_WORN does not name exactly what is worn, lost for good and not kept');
+
+  if (!active) {
+    // The switch off: nothing is meant to be kept.
+    if (designated.length > 0 || keptDesignated.length > 0) line('off', `the switch is off, and ${[...designated.map((item) => item.name)].join(', ') || 'a kept item'} is meant to be kept`);
+    if (listOf(risk.leftOut).length > 0 || listOf(risk.requiredUnkept).length > 0 || has('RISK_WEAPON_UNKEPT')) line('off', 'the switch is off, and the setup says what the rule left out');
+    return;
+  }
+
+  for (const item of items) {
+    // 1. Nothing lost for good, but in a slot a row of required items locks.
+    if (item.risk.basis === 'gone' && !isRequired(item.place)) line(1, `${item.where}: ${item.name} is worn, and the wiki says it is lost for good`);
+    // 2. Nothing of an unknown loss that the game values over the limit, or not at all.
+    if (item.risk.basis !== 'gone' && !isWearable(item.risk, limit)) line(2, `${item.where}: ${item.name} has no known loss, and the game values it at ${String(item.risk.keepValue)}`);
+    // 3. Kept, or the limit or less, but the weapon and an excused required item.
+    if (item.place !== 'weapon' && !isKept(item) && !(item.risk.limitValue <= limit) && !excused(item)) {
+      line(3, `${item.where}: ${item.name} costs ${String(item.risk.limitValue)} gp to lose, more than the limit of ${limit} gp, and is not kept`);
+    }
+    // 7. No piece of a set, but of a set a row of required items locks.
+    if (item.place !== 'special' && (conditionIndex?.setOf(item.ownedId) ?? null) !== null && !isRequired(item.place)) {
+      line(7, `${item.where}: ${item.name} is a piece of a set`);
+    }
+    // 9. A keeper that converts says by what the game is taken to rank it.
+    if (item.shown?.designated === true && item.risk.basis === 'converted' && item.risk.assumed && !item.details.some((entry) => entry?.code === 'RISK_ASSUMED_VALUE')) {
+      line(9, `${item.where}: ${item.name} is meant to be kept by the price of what it turns into, and RISK_ASSUMED_VALUE does not stand`);
+    }
+  }
+
+  // 5. Nothing outside the kept items is worth more than 80% of the cheapest designated one, but
+  // the weapon and what a row of required items locks.
+  const floorOf = Math.min(...listOf(risk.keptItems).filter((entry) => entry?.designated === true).map((entry) => entry.keepValue).filter(Number.isFinite));
+  for (const item of outside) {
+    if (item.place === 'weapon' || isRequired(item.place) || !Number.isFinite(item.risk.keepValue)) continue;
+    if (item.risk.keepValue * ORDER_MARGIN > floorOf) line(5, `${item.where}: ${item.name} is worth ${item.risk.keepValue}, nearly as much as the cheapest item meant to be kept (${floorOf})`);
+  }
+
+  // 8. At most `kept` items over the limit, the weapon and each excused required item besides,
+  // each named by RISK_WEAPON_UNKEPT; and that sentence only where it is true.
+  const over = items.filter((item) => !(item.risk.limitValue <= limit));
+  const weaponItem = items.find((item) => item.place === 'weapon') ?? null;
+  const weaponNotes = noted('RISK_WEAPON_UNKEPT').filter((entry) => entry.params?.role === undefined);
+  const weaponUnkept = weaponItem !== null && !isKept(weaponItem) && over.includes(weaponItem);
+  if (weaponUnkept !== (weaponNotes.length === 1 && weaponNotes[0].params?.item === weaponItem?.name) || weaponNotes.length > 1) {
+    line(8, weaponUnkept ? `${weaponItem.name} is worn over the limit and not kept, and RISK_WEAPON_UNKEPT does not name it` : 'RISK_WEAPON_UNKEPT names the weapon, and it is kept or under the limit');
+  }
+  const counted = over.filter((item) => !(item === weaponItem && weaponUnkept) && !excused(item));
+  if (counted.length > kept) line(8, `${counted.length} items cost more than the limit of ${limit} gp to lose (${counted.map((item) => item.name).join(', ')}), and ${kept} are kept`);
+  for (const name of unkeptNames) {
+    const item = items.find((each) => each.name === name && isRequired(each.place));
+    if (!item || isKept(item) || !over.includes(item)) line(8, `RISK_WEAPON_UNKEPT names ${String(name)} as needed and not kept, and it is not worn so`);
+  }
+  if (!same(listOf(risk.requiredUnkept).map((entry) => entry?.name), unkeptNames)) line(8, 'the required items not kept are not those RISK_WEAPON_UNKEPT names');
+
+  // 10. A slot emptied for the limit has no candidate that is wearable and cheap and that the
+  // order check of step 7 lets through: one worth nearly as much as a keeper is passed over with
+  // SKIP_RISK_ORDER, and may leave the slot empty.
+  for (const slot of WORN_SLOTS) {
+    const entry = slots[slot];
+    if (entry?.pick !== null || entry?.reason?.code !== 'KEEP_EMPTY' || entry.reason.params?.why !== 'riskLimit') continue;
+    const cheap = slotCandidates(ctx, call, slot, { required })
+      .filter((candidate) => candidate.cheap && !(riskOf(ctx, candidate.ownedId).keepValue * ORDER_MARGIN > floorOf));
+    if (cheap.length > 0) line(10, `${slot}: the slot is empty for the limit, and ${cheap.map((candidate) => candidate.name).join(', ')} could be worn under it`);
+  }
+}
+
+// "risk rows" of checkRisk(): every alternative of a Wilderness table in Recommended mode says
+// what it costs to lose, found or not (ruling 9, D29), as altRisk() of its found copy, else of the
+// item its name names; one of kind text, and every one without prices or the death table, nothing.
+function checkRiskRows(result, ctx, call, line) {
+  const shows = showsRisk(ctx, call);
+  for (const [list, cells] of Object.entries(call.variant?.gear?.slots ?? {})) {
+    const rows = listOf(result.slots?.[list]?.rows);
+    listOf(cells).forEach((cell, r) => cell.parts.forEach((part, p) => part.tiers.forEach((tier, t) => tier.alts.forEach((alt, a) => {
+      const shown = rows[r]?.parts?.[p]?.tiers?.[t]?.alts?.[a];
+      // A row that is not the wiki's is reported by checkRecommended().
+      if (!isRecord(shown)) return;
+      const name = alt.ref.wikiName;
+      if (!shows || alt.ref.kind === 'text') {
+        if (shown.risk !== null && shown.risk !== undefined) line('rows', `${list}: ${name} says what it costs to lose, and ${alt.ref.kind === 'text' ? 'it names no item' : 'there is nothing to work it out by'}`);
+        return;
+      }
+      const want = altRisk(ctx, shown.ownedId ?? namedId(alt.ref));
+      if (JSON.stringify(shown.risk ?? null) !== JSON.stringify(want)) line('rows', `${list}: ${name} says it costs ${shown.risk ? `${shown.risk.loss} (${shown.risk.basis})` : 'nothing'} to lose, and should say ${want ? `${want.loss} (${want.basis})` : 'nothing'}`);
+    }))));
+  }
 }

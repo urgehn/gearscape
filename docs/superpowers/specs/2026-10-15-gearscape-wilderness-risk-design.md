@@ -550,30 +550,34 @@ What the wiki says a player kill does to an item that cannot be traded. Item nam
 SetupCall   + risk: null | { zone, kept: 0|1|3|4, limit: 10000|25000|50000|100000, on: boolean }   // null: no Wilderness activity; on: the switch (ruling 4)
               wilderness: boolean                                         // unchanged meaning; true for zone 'in' and a Krystilia task
 SetupResult + risk: null | {
-                zone, kept, limit,
-                active: boolean, why: null | 'off' | 'noPrices' | 'bankUnknown' | 'recommended',   // 'off': the switch is off; the figure is still given
-                total: number|null,                       // the figure; null while not active
-                keptItems: [{ slot: wornSlot|'special', itemId, name, keepValue, designated: boolean }],
-                lost: [{ slot, itemId, name, loss: number|null, basis, to: [name]|null, keepValue }],
-                notCounted: [name],
-                leftOut: [{ ref, loss }],                 // special-attack weapons not carried
-                pricesAt
+                zone, kept, limit, on,
+                active: boolean,                          // the rule of section 5.6 ran
+                why: null | 'off' | 'noPrices' | 'noTable' | 'recommended' | 'example' | 'bankUnknown',   // 'off': the switch is off; the figure is still given
+                total: number|null,                       // the figure; null where there is none (below)
+                keptItems: [{ place: wornSlot|'special', ownedId, name, loss, basis, to: [name]|null, keepValue, designated: boolean }],
+                lost: [the same, for what is not kept],
+                notCounted: [name], gone: [name],         // of lost: a loss not known; lost for good
+                leftOut: [{ ref, ownedId, loss, basis, cause }],   // special-attack weapons not carried (the plan's D19)
+                requiredUnkept: [{ slot, name, gp }]      // items of locked slots worn over the limit and not kept (the plan's D26)
               }
-SlotBank    pick + risk: null | { kept: boolean, designated: boolean, loss, basis, keepValue, assumed: boolean }
-SlotRecommended alt + risk: null | { loss, basis, to }    // for a Wilderness activity, found or not
+SlotBank    pick + risk: null | { loss, basis, to, plus, keepValue, limitValue, kept: boolean, designated: boolean, assumed: boolean }
+SlotRecommended alt + risk: null | { loss, basis, to, plus, keepValue, reason }   // for a Wilderness activity, found or not
 ```
 
-- `active` is true in bank mode with a known bank and prices while the switch is on. With the switch off (ruling 4) `risk` has `active: false`, `why: 'off'`, and `total`, `keptItems`, `lost` and `notCounted` of the normal picks, none of them `designated`. In Recommended mode `risk` is present with `active: false`, `why: 'recommended'`: the notes `WILDERNESS_BOSS`, `RISK_KEPT_RULE` and `RISK_CHECK_GAME` are shown, no figure, and every row of a Wilderness table shows its `risk` figure, found or not (ruling 9; §8.7 of the amendment says so too). The field `price` of an alternative keeps its meaning (the price of an item that was not found); the sketch's point 6 assumes that Recommended mode shows a price on every row today, which it does not.
-- The reasons of section 6 go where §4 already has places: setup-level ones in `notes`, details in `details`, skip reasons in `skipped`, warnings in `warnings`.
+- `risk` is present exactly when the call has a risk profile (section 7.9), and is that profile's.
+- `active` is true in bank mode with a known bank, prices and the death table while the switch is on. With the switch off (ruling 4) `risk` has `active: false`, `why: 'off'`, and `total`, `keptItems`, `lost`, `notCounted` and `gone` of the normal picks, none of them `designated`.
+- No figure (the plan's D28): without the `prices` dataset (`why: 'noPrices'`) or without the death table (`why: 'noTable'`), whatever the switch says, `total` is null, every list is empty and no pick carries `risk`; the notes are `WILDERNESS_BOSS` or `WILDERNESS_TASK`, `RISK_MODE_OFF` with the switch off, `RISK_NO_PRICES` where prices are missing (never for a missing table, which is a fault: the line "risk table" of section 7.9), `RISK_KEPT_RULE`, `RISK_CHECK_GAME` and `RISK_PVM_DEATH`. Nothing is picked, and so there is no figure either, for an example loadout in bank mode (`why: 'example'`: the notes of Recommended mode) and while the bank is not known (`why: 'bankUnknown'`: the zone note alone; the setup is blocked).
+- In Recommended mode `risk` is present with `active: false`, `why: 'recommended'`: the notes `WILDERNESS_BOSS` (or `WILDERNESS_TASK`), `RISK_KEPT_RULE` and `RISK_CHECK_GAME` are shown, no figure, and every alternative of a Wilderness table that names an item or a group shows what it costs to lose, found or not (ruling 9; §8.7 of the amendment says so too; the plan's D29): an item by its found copy, else by the item its name names; a group by its found member, else by the item it is shown by, as `tradeOf` answers for a group's price; `reason` is its loss line (`RISK_LOSS`, `RISK_LOSS_PRICE` or `RISK_LOSS_UNKNOWN`), null where no sentence is true of it (a repair or a conversion whose price is missing). An alternative of kind `text` (a name that is no item, "Warm clothing") has `risk` null: it names nothing to lose. Without prices or the death table every `risk` is null (D28). The field `price` of an alternative keeps its meaning (the price of an item that was not found); the sketch's point 6 assumes that Recommended mode shows a price on every row today, which it does not.
+- The reasons of section 6 go where §4 already has places: setup-level ones in `notes` (after the task's first note, in the order of section 6.1, before `CLASS_CANNOT_HARM`), details in `details`, skip reasons in `skipped`, warnings in `warnings`; a carried special-attack weapon's details in its `reasons`, an inventory's in its `risk.notes` (section 7.5).
 
 ### 7.5 Inventory
 
-`annotateInventory` is unchanged in what it decides. For a call with a risk profile the result gains `risk: { total: number, notes: [Reason] }`:
+`annotateInventory` is unchanged in what it decides. For a call with a risk profile whose switch is on, in bank mode, with prices and the death table, the result gains `risk: { total: number, notes: [Reason] }` (null otherwise; as built by the plan's task 6, which also leaves out of `total` and of `RISK_INV_ITEM` a line of a special-attack weapon the setup carries, since the figure counts it):
 
 - `total` and `RISK_INV_TOTAL`: the sum over the lines of price times `min(need, have)`, for found items with a price.
 - `RISK_INV_ITEM` for every found line whose single item has a limit value above the limit. In the saved data 8 of the 24 wiki inventories of the eleven bosses hold a single item worth 14.6M gp or more (`scripts/c-inv.mjs`): a Saturated heart (88.5M gp) in "Magic" of Callisto, in the inventory of Scorpia and in "Dragon Hunter Wand" of the King Black Dragon; a Voidwaker (43.7M) in "Melee" of the Chaos Elemental; a Dinh's bulwark (14.6M) in "High-risk" of Calvar'ion, in "Ranged" and in the loose inventory of Venenatis, and in the inventory of Vet'ion.
 - `RISK_INV_LOOTING_BAG` when a cell names the Looting bag (18 of the 24 inventories do), `RISK_INV_RUNE_POUCH` when one names a rune pouch (none of the 24 does today; two pages name a locked divine rune pouch in their text).
-- A special-attack weapon that step 10 left out is not added as an `INV_SWITCH` line, and a cell that names it keeps `INV_SWITCH` with the warning `RISK_INV_ITEM`.
+- A special-attack weapon that step 10 left out is not added as an `INV_SWITCH` line, and a cell that names it keeps `INV_SWITCH`; its `RISK_INV_ITEM` stands among the inventory's `risk.notes`, which the panel draws under the grid (the plan's 5.7 and 5.9).
 
 The setup's figure and the kept items do not include the inventory. `RISK_EXCLUDES` says so, and `RISK_INV_ITEM` says when that matters.
 
@@ -603,22 +607,26 @@ Two walks of one variant stay far inside the 100 ms budget of the dry run: listi
 
 ### 7.9 Self-check invariants
 
-Added to `checkSetup` and so to `engines.selfCheck`, for every setup with `risk.active`:
+Added to `checkSetup` and so to `engines.selfCheck`, for every setup with `risk.active`. Each is a line "risk <n>: …" of `checkSetup`, n its number here (the plan's 5.7):
 
 1. No picked or carried item has the loss basis `gone`, but in a slot a row of required items locks, where `RISK_GONE_WORN` names it.
 2. No picked or carried item has an unknown loss and a keep value above the limit or unknown.
-3. Every worn pick except the weapon and a required item, and every carried item, is either in `risk.keptItems` or has a limit value at most the limit. Ammunition is held against the limit by the price of one piece.
+3. Every worn pick except the weapon, and every carried item, is either in `risk.keptItems` or has a limit value at most the limit. An item of a slot a row of required items locks may be more and not kept exactly when `RISK_WEAPON_UNKEPT` of the form `required` (or, for an item lost for good, `RISK_GONE_WORN`) names it and no candidate of its slot, the row's found entries, is wearable and cheap (the plan's D26). Ammunition a weapon fires is held against the limit by the price of one piece.
 4. `risk.keptItems` are exactly the `kept` items with the highest keep value among everything worn (without the ammunition) and carried, by the tie rule of step 11, and every item with `designated: true` is among them.
-5. No item outside `risk.keptItems` has a keep value above 80% of the lowest keep value among the designated items.
-6. `risk.total` equals the sum of the known losses of everything worn and carried outside `risk.keptItems`, and `risk.notCounted` names exactly the items among them without a known loss.
-7. No piece of a set of the condition table is picked.
-8. At most `kept` worn or carried items have a limit value above the limit, the weapon included. The weapon may be one more exactly when `RISK_WEAPON_UNKEPT` is present.
-9. `RISK_TOTAL` never stands without `RISK_EXCLUDES` and `RISK_CHECK_GAME`; `RISK_ASSUMED_VALUE` stands on every designated pick whose basis is `converted`.
-10. A slot that is empty with why `riskLimit` has no wearable cheap candidate: building the slot's candidates again finds none.
+5. No item outside `risk.keptItems` has a keep value above 80% of the lowest keep value among the designated items, but the weapon and an item of a slot a row of required items locks (step 8 and step 2 may leave those unkept).
+6. `risk.total` equals the sum of the known losses of everything worn and carried outside `risk.keptItems`, and `risk.notCounted` names exactly the items among them without a known loss, but what is lost for good (`risk.gone`); `RISK_TOTAL` and `RISK_NOT_COUNTED` say the same, and every pick says what `riskOf` says it risks.
+7. No piece of a set of the condition table is picked, but of a set a row of required items locks.
+8. At most `kept` worn or carried items have a limit value above the limit, the weapon included. The weapon and each item of a slot a row of required items locks that invariant 3 excuses may be more, each named by `RISK_WEAPON_UNKEPT` (the weapon by the form without `role`, exactly when it is over the limit and not kept). `RISK_MODE` stands exactly where the rule ran, and names in `required` the items `RISK_WEAPON_UNKEPT` names as needed.
+9. `RISK_TOTAL` never stands without `RISK_EXCLUDES` and `RISK_CHECK_GAME`; `RISK_ASSUMED_VALUE` stands on every designated pick whose basis is `converted` and whose keep value is the price of what it turns into.
+10. A slot that is empty with why `riskLimit` has no wearable cheap candidate that the order check of step 7 lets through: building the slot's candidates again finds none. (A cheap candidate worth more than 80% of the cheapest keeper is passed over with `SKIP_RISK_ORDER` and may leave the slot empty, as S15 has it.)
 
-With the switch off (`why: 'off'`, ruling 4) invariants 4, 6 and 9 hold for the normal picks, no item is `designated`, and every worn or carried item of the basis `gone` is named in `RISK_GONE_WORN` and in no figure.
+With the switch off (`why: 'off'`, ruling 4; lines "risk off") invariants 4, 6 and 9 hold for the normal picks, `RISK_MODE_OFF` stands, no item is `designated`, and every worn or carried item of the basis `gone` that is not kept is named in `RISK_GONE_WORN` and in no figure.
 
-For every setup: a result has `risk` if and only if its activity has a Wilderness zone or is a Krystilia task; without it no reason whose code begins with `RISK_`, `SKIP_RISK_` or `WILDERNESS_` is present; `call.wilderness` is true exactly for zone `in` and a Krystilia task. In Recommended mode the rows still equal the parsed table.
+Without a figure (`why` `noPrices`, `noTable`, `recommended`, `example` or `bankUnknown`; the plan's D28): no `RISK_TOTAL`, `total` null, `keptItems` and the other lists empty, and no pick carries `risk`; `RISK_NO_PRICES` stands exactly with `noPrices` in bank mode.
+
+A call with a risk profile and no death table is a fault (the line "risk table"): the app ships the table.
+
+For every setup (lines "risk zone"): a result has `risk` if and only if its call carries a risk profile, and it is that profile's; a profile is for the call's own zone, which is not null; without it no reason whose code begins with `RISK_` or `SKIP_RISK_`, and no `WILDERNESS_BOSS`, is present anywhere in the result (`WILDERNESS_TASK` is the task's and stands only on a task of Krystilia's); `call.wilderness` is true exactly for zone `in` and a Krystilia task; `why` is what the mode, the bank, the variant, the death table, the prices and the switch make it. That every call with a zone carries a profile is the engines' to give (the plan's task 7) and the dry run's to check (its fault `riskMissing`): `checkSetup` sees one call. In Recommended mode the rows still equal the parsed table, and every alternative of kind `item` or `group` says what it costs to lose, as section 7.4 says, while one of kind `text` says nothing (the line "risk rows"). An inventory's `risk` is held by `checkInventory` (lines "inventory <n>, risk: …"): present exactly as section 7.5 says, its total the worth of the found lines, one `RISK_INV_ITEM` per found line over the limit in the form what is known of it asks for, the looting bag and the rune pouch said exactly where a cell names one.
 
 ## 8. Tests to write first
 

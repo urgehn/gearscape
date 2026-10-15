@@ -16,9 +16,11 @@ import { setStatus } from '../../../src/shared/setup/conditions.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
 import { requiredFor } from '../../../src/shared/setup/required.js';
+import { riskOf, riskProfile } from '../../../src/shared/setup/risk.js';
 import { ammoKindOf } from '../../../src/shared/setup/weapons.js';
 import {
   GOLDEN,
+  WILDERNESS_GOLDEN,
   accountWith,
   activity,
   activityEnv,
@@ -38,6 +40,7 @@ import {
   tables,
   taskCall,
   variantNamed,
+  wildernessActivity,
 } from './data.js';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../src');
@@ -57,6 +60,7 @@ const DRAGON_HUNTER_LANCE = 22978;
 const RUNE_KITESHIELD = 1201;
 // The edge bank's ornamented copy on a page of its own (Wilderness plan D25).
 const FIGHTER_TORSO_OR = 28067;
+const VETION_PAGE = "Vet'ion/Strategies";
 
 const contexts = new Map();
 const contextOf = (bankName) => {
@@ -1191,5 +1195,223 @@ describe('invariants', () => {
       if (/\.(?:png|ico|icns|jpg|woff2?)$/.test(entry.name)) continue;
       expect(banned.test(readFileSync(file, 'utf8')), path.relative(SRC, file)).toBe(false);
     }
+  });
+});
+
+// The invariants of a Wilderness setup (the Wilderness spec's 7.9, its plan's 5.7 with D26 and
+// D28): every setup of the six Wilderness pages and of two tasks from Krystilia is sound for the
+// four banks, with the rule on and off and at other settings, and each line of checkSetup bites
+// on a setup that was tampered with.
+describe('invariants: the Wilderness (W§7.9)', () => {
+  const LIMIT = 25000;
+  const SETTINGS = [{}, { on: false }, { kept: 0 }, { kept: 1 }, { kept: 4 }, { limit: 10000 }, { limit: 100000 }];
+  const FIGHTER_TORSO = 10551;
+  const FEROCIOUS_GLOVES = 22981;
+  const HELM_OF_NEITIZNOT = 10828;
+  const ANCIENT_ROBE_TOP = 12193;
+  const BLACK_DHIDE_BODY = 2503;
+  const DRAGON_MACE = 1434;
+  const FACEMASK = 4164;
+  const SLAYER_HELMET_I = 26674;
+
+  const withRisk = (call, { kept = 3, limit = LIMIT, on = true } = {}) => ({
+    ...call,
+    risk: riskProfile(call, { wildernessKept: kept, wildernessLimit: limit, wildernessRiskOff: on ? [] : [call.activity.id] }),
+  });
+  const wildCall = (title, label, options) => {
+    const act = wildernessActivity(title);
+    return withRisk(callFor(act, variantNamed(act, label)), options);
+  };
+  const krystilia = (category, options) => {
+    const act = slayerEntry(category).activity;
+    return withRisk(taskCall(act, variantNamed(act, 'Melee'), { master: 'Krystilia' }), options);
+  };
+  const some = (pattern) => expect.arrayContaining([expect.stringMatching(pattern)]);
+  // A sound setup; → the lines checkSetup has after `tamper` changed a copy of it.
+  const from = (ctx, call, mode = 'bank') => {
+    const result = buildSetup(ctx, call, mode);
+    expect(checkSetup(result, ctx, call)).toEqual([]);
+    return (tamper) => {
+      const copy = structuredClone(result);
+      tamper(copy);
+      return checkSetup(copy, ctx, call);
+    };
+  };
+  // A held item put into a slot by hand, with what riskOf() says it risks.
+  const pickOf = (ctx, id) => {
+    const { loss, basis, to, plus, keepValue, limitValue, assumed } = riskOf(ctx, id);
+    return {
+      itemId: id, name: index().nameOf(id), image: null, ownedId: id, ownedVariant: 'usable', wikiRow: null, wikiTier: null, rows: null,
+      risk: { loss, basis, to, plus, keepValue, limitValue, kept: false, designated: false, assumed },
+    };
+  };
+  const held = (ids) => accountWith({ bank: ids.map((id) => ({ id, qty: 1 })) });
+
+  // Every setup of one Wilderness page for one bank: each variant in both modes with the rule on
+  // and off, and each gear table in bank mode at the other settings.
+  function wildernessSetups(title, bankName) {
+    const act = wildernessActivity(title);
+    const ctx = contextOf(bankName);
+    const setups = [];
+    for (const options of SETTINGS) {
+      const summaries = summariseVariants(ctx, withRisk(callFor(act, null), options));
+      const modes = options.on === false || Object.keys(options).length === 0 ? ['bank', 'recommended'] : ['bank'];
+      for (const variant of act.variants) {
+        if (variant.kind !== 'table' && modes.length === 1) continue;
+        for (const mode of modes) {
+          const call = { ...withRisk(callFor(act, variant), options), summaries };
+          setups.push({ ctx, call, result: buildSetup(ctx, call, mode), where: `${variant.id}, ${bankName} bank, ${mode}, ${JSON.stringify(options)}` });
+        }
+      }
+    }
+    return setups;
+  }
+
+  for (const bankName of BANKS) {
+    it(`invariants: every Wilderness setup of the fixtures is sound in both modes for the ${bankName} bank`, () => {
+      let active = 0;
+      for (const title of WILDERNESS_GOLDEN) {
+        for (const { ctx, call, result, where } of wildernessSetups(title, bankName)) {
+          expect(result.risk, where).not.toBeNull();
+          expect(checkSetup(result, ctx, call), where).toEqual([]);
+          if (result.risk.active) active += 1;
+        }
+      }
+      for (const category of ['Dust Devils', 'Green Dragons']) {
+        for (const options of SETTINGS) {
+          const ctx = contextOf(bankName);
+          const call = krystilia(category, options);
+          for (const mode of ['bank', 'recommended']) {
+            const result = buildSetup(ctx, call, mode);
+            expect(checkSetup(result, ctx, call), `${category}, ${bankName}, ${mode}, ${JSON.stringify(options)}`).toEqual([]);
+          }
+        }
+      }
+      // Each of the twelve gear tables, at the five settings with the rule on.
+      expect(active).toBe(12 * 6);
+    }, 60000);
+  }
+
+  it('invariants: the edge bank\'s Fighter torso (or) is never worn under the rule', () => {
+    expect(bank('edge').some((item) => item.id === FIGHTER_TORSO_OR)).toBe(true);
+    for (const { result, where } of wildernessSetups(VETION_PAGE, 'edge')) {
+      if (result.risk.active) expect(Object.values(result.slots).map((slot) => slot.pick?.ownedId), where).not.toContain(FIGHTER_TORSO_OR);
+    }
+  }, 30000);
+
+  it('invariants: each invariant of W§7.9 fails once on a doctored result (1 to 4)', () => {
+    const ctx = contextOf('mid');
+    const vetion = from(ctx, wildCall(VETION_PAGE, 'Melee'));
+
+    // 1. The Fighter torso, lost for good, worn in the body slot.
+    expect(vetion((result) => { result.slots.body.pick = pickOf(ctx, FIGHTER_TORSO); })).toEqual(some(/^risk 1: body: Fighter torso /));
+    // 2. The Ferocious gloves: no rule, and the game values them at 100,000, over the limit.
+    expect(vetion((result) => { result.slots.hands.pick = pickOf(ctx, FEROCIOUS_GLOVES); })).toEqual(some(/^risk 2: hands: Ferocious gloves /));
+    // 3. The Helm of Neitiznot (44,835.5) worn and not kept.
+    expect(vetion((result) => { result.slots.head.pick = pickOf(ctx, HELM_OF_NEITIZNOT); })).toEqual(some(/^risk 3: head: Helm of Neitiznot /));
+    // 4. The kept items in another order, and a designated item left out of them.
+    expect(vetion((result) => { result.risk.keptItems.reverse(); })).toEqual(some(/^risk 4: /));
+    expect(vetion((result) => { result.risk.keptItems.pop(); })).toEqual(some(/^risk 4: .*Dragon defender/));
+  });
+
+  it('invariants: each invariant of W§7.9 fails once on a doctored result (5 to 10)', () => {
+    const ctx = contextOf('mid');
+    // 5. S15: the Dragon mace (29,350) is the one keeper; the Ancient robe top (24,674 × 1.25 =
+    // 30,842.5) worn in the body's place could be kept instead.
+    const act = syntheticActivity({ weapon: ['Dragon mace'], body: ['Ancient robe top', "Black d'hide body"] });
+    const robeCtx = contextFor(held([DRAGON_MACE, ANCIENT_ROBE_TOP, BLACK_DHIDE_BODY]));
+    const robe = from(robeCtx, withRisk(callFor(act, act.variants[0], { zone: 'in', wilderness: true }), { kept: 1 }));
+    expect(robe((result) => { result.slots.body.pick = pickOf(robeCtx, ANCIENT_ROBE_TOP); })).toEqual(some(/^risk 5: body: Ancient robe top /));
+
+    const vetion = from(ctx, wildCall(VETION_PAGE, 'Melee'));
+    // 6. A figure that is not the sum of what is lost, and a pick that says another loss.
+    expect(vetion((result) => { result.risk.total += 1; })).toEqual(some(/^risk 6: /));
+    expect(vetion((result) => { result.slots.ring.pick.risk.loss = 0; })).toEqual(some(/^risk 6: ring: /));
+    expect(vetion((result) => { result.risk.notCounted.push('Abyssal whip'); })).toEqual(some(/^risk 6: /));
+
+    // 7. A piece of the crystal set worn at Callisto with the late bank.
+    const late = contextOf('late');
+    const callisto = from(late, wildCall('Callisto/Strategies', 'Ranged'));
+    const crystalHelm = index().idsOfName('Crystal helm')[0];
+    expect(callisto((result) => {
+      result.slots.head.pick = pickOf(late, crystalHelm);
+      result.slots.head.reason = reason('WIKI_TOP');
+    })).toEqual(some(/^risk 7: head: Crystal helm /));
+
+    // 8. Four items over the limit worn, three kept.
+    expect(vetion((result) => { result.slots.head.pick = pickOf(ctx, HELM_OF_NEITIZNOT); })).toEqual(some(/^risk 8: /));
+    // RISK_MODE only where the rule ran.
+    expect(vetion((result) => { result.notes = result.notes.filter((entry) => entry.code !== 'RISK_MODE'); })).toEqual(some(/^risk 8: /));
+
+    // 9. RISK_TOTAL without RISK_EXCLUDES; a designated helmet that converts without RISK_ASSUMED_VALUE.
+    expect(vetion((result) => { result.notes = result.notes.filter((entry) => entry.code !== 'RISK_EXCLUDES'); })).toEqual(some(/^risk 9: /));
+    const devils = from(contextFor(accountWith({ bank: [...bank('mid'), { id: FACEMASK, qty: 1 }] })), krystilia('Dust Devils'));
+    expect(devils((result) => { result.slots.head.details = result.slots.head.details.filter((entry) => entry.code !== 'RISK_ASSUMED_VALUE'); }))
+      .toEqual(some(/^risk 9: head: /));
+
+    // 10. A slot emptied for the limit that has a cheap candidate: the late bank's neck at Calvar'ion.
+    const calvarion = from(late, wildCall("Calvar'ion/Strategies", 'Melee'));
+    expect(calvarion((result) => {
+      result.slots.neck = { ...result.slots.neck, pick: null, reason: reason('KEEP_EMPTY', { why: 'riskLimit', limit: LIMIT }), details: [], warnings: [] };
+    })).toEqual(some(/^risk 10: neck: /));
+    // A slot whose one cheap candidate the order check passes over (S15: the Ancient robe top,
+    // 24,674 × 1.25 = 30,842.5, against the Dragon mace's 29,350) is empty for the limit, and sound.
+    const alone = syntheticActivity({ weapon: ['Dragon mace'], body: ['Ancient robe top'] });
+    const aloneCtx = contextFor(held([DRAGON_MACE, ANCIENT_ROBE_TOP]));
+    const aloneCall = withRisk(callFor(alone, alone.variants[0], { zone: 'in', wilderness: true }), { kept: 1 });
+    const emptied = buildSetup(aloneCtx, aloneCall, 'bank');
+    expect(emptied.slots.body.reason).toEqual(reason('KEEP_EMPTY', { why: 'riskLimit', limit: LIMIT }));
+    expect(checkSetup(emptied, aloneCtx, aloneCall)).toEqual([]);
+  });
+
+  it('invariants: an item of a locked slot over the limit and unkept is a fault of invariant 8 when its row has a wearable cheap found entry, or when RISK_WEAPON_UNKEPT does not name it', () => {
+    const helmetOnly = contextOf('mid');
+    const alone = from(helmetOnly, krystilia('Dust Devils', { kept: 0 }));
+    // The helmet is worn over the limit and unkept, as the row asks: unsaid, it is a fault.
+    const unsaid = alone((result) => { result.notes = result.notes.filter((entry) => entry.params?.role !== 'required'); });
+    expect(unsaid).toEqual(some(/^risk 8: /));
+    expect(unsaid).toEqual(some(/^risk 3: head: Slayer helmet \(i\) /));
+
+    // With the Facemask found the row is met under the limit: the helmet worn in its place is a
+    // fault even with its sentence.
+    const masked = contextFor(accountWith({ bank: [...bank('mid'), { id: FACEMASK, qty: 1 }] }));
+    const facemask = from(masked, krystilia('Dust Devils', { kept: 0 }));
+    expect(facemask((result) => {
+      result.slots.head.pick = pickOf(masked, SLAYER_HELMET_I);
+      result.notes.push(reason('RISK_WEAPON_UNKEPT', { item: 'Slayer helmet (i)', gp: 854552.5, role: 'required', limit: LIMIT }));
+    })).toEqual(some(/^risk 8: /));
+  });
+
+  it('invariants: the lines of the switch off, of the death table, of the zone, of the rows and of the inventory', () => {
+    const ctx = contextOf('mid');
+    // The switch off: the torso unsaid, or an item meant to be kept.
+    const off = from(ctx, wildCall(VETION_PAGE, 'Melee', { on: false }));
+    expect(off((result) => { result.notes = result.notes.filter((entry) => entry.code !== 'RISK_GONE_WORN'); })).toEqual(some(/^risk off: /));
+    expect(off((result) => { result.slots.weapon.pick.risk.designated = true; })).toEqual(some(/^risk off: /));
+    expect(off((result) => { result.notes = result.notes.filter((entry) => entry.code !== 'RISK_MODE_OFF'); })).toEqual(some(/^risk off: /));
+
+    // A profile and no death table.
+    const call = wildCall(VETION_PAGE, 'Melee');
+    const bare = contextFor(accountWith({ bank: bank('mid') }), { deathIndex: null });
+    expect(checkSetup(buildSetup(bare, call, 'bank'), bare, call)).toEqual([expect.stringMatching(/^risk table: /)]);
+
+    // The zone: a Wilderness setup without its risk; a setup far from it with one, or with a note of it.
+    const vetion = from(ctx, call);
+    expect(vetion((result) => { result.risk = null; })).toEqual(some(/^risk zone: /));
+    expect(vetion((result) => { result.risk.limit = 50000; })).toEqual(some(/^risk zone: /));
+    const zulrah = activity('Zulrah/Strategies');
+    const far = from(ctx, callFor(zulrah, variantNamed(zulrah, 'Magic')));
+    expect(far((result) => { result.risk = structuredClone(buildSetup(ctx, call, 'bank').risk); })).toEqual(some(/^risk zone: /));
+    expect(far((result) => { result.notes.push(reason('RISK_EXCLUDES')); })).toEqual(some(/^risk zone: notes: RISK_EXCLUDES /));
+
+    // Recommended: a row of the table without what it costs to lose.
+    const wiki = from(ctx, call, 'recommended');
+    expect(wiki((result) => {
+      const torso = result.slots.body.rows[0].parts[0].tiers[0].alts[0];
+      torso.risk = null;
+    })).toEqual(some(/^risk rows: body: Fighter torso /));
+
+    // An inventory whose worth is not that of its found lines.
+    expect(vetion((result) => { result.inventories[0].risk.total += 1; })).toEqual(some(/^inventory 1, risk: /));
   });
 });
