@@ -78,6 +78,18 @@ export function enumNames(source) {
   return [...source.slice(at).matchAll(/^\s*[A-Z][A-Z0-9_]*\(\s*\d+\s*,\s*"((?:[^"\\]|\\.)*)"/gm)].map((match) => match[1].replace(/\\(.)/g, '$1'));
 }
 
+// source: the Account Data Exporter's SlayerBuilder.java (saved with the review of stage 3a). → the
+// names under which it writes the Slayer reward unlocks of slayer.unlocks, in its order: the keys
+// of `u.put("<name>", …)` in buildUnlocks(). validate-curated.mjs holds the Slayer unlocks of
+// milestones.json to them.
+export function exporterUnlockNames(source) {
+  const start = source.search(/\bbuildUnlocks\s*\(\s*\)\s*\{/);
+  if (start === -1) throw new Error('the saved SlayerBuilder.java holds no buildUnlocks()');
+  const end = source.indexOf('return u;', start);
+  if (end === -1) throw new Error('the buildUnlocks() of the saved SlayerBuilder.java does not end in return u;');
+  return [...source.slice(start, end).matchAll(/\bu\.put\(\s*"([^"]+)"/g)].map((match) => match[1]);
+}
+
 export function loadSaved(root) {
   const text = (file) => {
     const full = path.join(root, file);
@@ -294,6 +306,9 @@ export function loadSaved(root) {
     // the task names of its Slayer plugin.
     chatCommandsSource: text(`${RUNELITE}/ChatCommandsPlugin.java`),
     rlTaskNames: json(`${REVIEW}/rl_task_names.json`),
+    // The Account Data Exporter's SlayerBuilder.java, which names the keys of slayer.unlocks
+    // (exporterUnlockNames above); null where it is not saved.
+    exporterSlayerSource: isSaved(`${REVIEW}/ade_SlayerBuilder.java`) ? text(`${REVIEW}/ade_SlayerBuilder.java`) : null,
 
     // Stage 3a. The titles of the 85 Slayer task pages, in the order of the list answer, and the
     // wikitext of the 69 of them that have no gear table (the other 16 are among `pages`).

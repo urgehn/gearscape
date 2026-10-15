@@ -5,8 +5,10 @@
 // scripts/data/validate-curated.mjs runs the same ones against the whole saved wiki data.
 import { describe, expect, it } from 'vitest';
 import { buildItemSets, itemSetRows } from '../../../scripts/data/build-item-sets.mjs';
+import { exporterUnlockNames } from '../../../scripts/data/saved.mjs';
 import {
-  curatedProblems, deathPageTexts, deathPagesLine, notValidatedLine, pageTexts, questListPagesOf, questNamesLine, questPagesOf, readTables,
+  curatedProblems, deathPageTexts, deathPagesLine, milestoneLines, milestonePagesOf, milestoneQuestsOf, notValidatedLine, pageTexts, questListPagesOf, questNamesLine,
+  questPagesOf, readTables,
 } from '../../../scripts/data/validate-curated.mjs';
 import { tables } from '../../../src/shared/data/index.js';
 import {
@@ -21,7 +23,7 @@ import {
 } from '../../../src/shared/data/validate.js';
 import { resolveItemSets } from '../../../src/shared/items/ownership.js';
 import { resolveGroups } from '../../../src/shared/items/wikiIndex.js';
-import { questEnum, questListHtml, questRows } from '../progress/data.js';
+import { milestoneLeads, questEnum, questListHtml, questRows, unlockableContent, unlocksPage } from '../progress/data.js';
 import { activityEnv, aliases, deathPages, equipment, index, questNames, syntheticActivity, weaponLists } from '../setup/data.js';
 
 const WIKI = 'https://oldschool.runescape.wiki/w/';
@@ -701,7 +703,7 @@ describe('curated', () => {
 });
 
 describe('tables', () => {
-  it('has the boss table, the eight item tables and the quest names, the ones the files hold', () => {
+  it('has the boss table, the eight item tables, the quest names and the milestones, the ones the files hold', () => {
     // The boss table has tests of its own (bossKeys.test.js) and a script of its own, and so
     // have the Slayer tables (slayerTables.test.js, validate-slayer.mjs). The list of travel pages
     // is generated (build-travel-pages.mjs) and checked below; the table of transport methods has
@@ -713,12 +715,12 @@ describe('tables', () => {
     expect([slayerTaskAliases.categories.length, slayerTaskAliases.pages.length]).toEqual([15, 8]);
     expect(slayerRequiredItems.rows).toHaveLength(30);
     expect(slayerCombatClasses.rows).toHaveLength(2);
-    // The table of the game's quest names (questNames.test.js) is checked by validate-curated.mjs
-    // beside the item tables.
+    // The table of the game's quest names (questNames.test.js) and the milestones
+    // (milestones.test.js) are checked by validate-curated.mjs beside the item tables.
     expect(Object.keys(itemTables)).toEqual([
-      'wikiGroups', 'itemConditions', 'itemEquivalents', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets', 'deathItems', 'questNames',
+      'wikiGroups', 'itemConditions', 'itemEquivalents', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets', 'deathItems', 'questNames', 'milestones',
     ]);
-    // readTables is how a script gets them: with readFileSync, from the same nine files.
+    // readTables is how a script gets them: with readFileSync, from the same ten files.
     expect(readTables()).toEqual(itemTables);
   });
 });
@@ -1269,7 +1271,7 @@ describe('validateItemSets', () => {
 describe('validate-curated', () => {
   const data = () => ({ equipment: equipment(), aliases: aliases(), questNames: questNames(), index: index() });
 
-  it('runs the nine validators and says which file a problem is in', () => {
+  it('runs the ten validators and says which file a problem is in', () => {
     expect(curatedProblems(tables, data(), { complete: false })).toEqual([]);
 
     const broken = {
@@ -1344,8 +1346,9 @@ describe('validate-curated', () => {
       questPages: questPagesOf(questRows()),
       questListPages: questListPagesOf(questListHtml()),
     };
-    expect(quests.questPages).toHaveLength(135);
-    expect(quests.questListPages).toHaveLength(146);
+    // 151 rows on 141 pages; the list's 151 rows (14 free-to-play, 118 members', 19 miniquests).
+    expect(quests.questPages).toHaveLength(141);
+    expect(quests.questListPages).toHaveLength(151);
     expect(curatedProblems(tables, { ...data(), ...quests }, { complete: false })).toEqual([]);
     const renamed = { ...tables, questNames: { ...tables.questNames, rows: tables.questNames.rows.map((row) => (row.page === 'Vale Totems (miniquest)' ? { ...row, game: 'Vale Totem' } : row)) } };
     expect(curatedProblems(renamed, { ...data(), ...quests }, { complete: false })).toEqual([
@@ -1358,6 +1361,71 @@ describe('validate-curated', () => {
     expect(questNamesLine(data())).toBe('quest names: the enum, the quest bucket or the quest list is not saved');
     expect(questNamesLine(quests)).toBeNull();
     expect([questPagesOf(null), questListPagesOf(null)]).toEqual([null, null]);
+  });
+
+  it('holds the milestones to the saved pages, the quests, the exporter\'s unlocks and the boss table, and says when the pages are not saved', () => {
+    // What the fixtures hold of the saved data: the lead sections, the notable quest unlocks and
+    // "Unlockable content" (the sources of Getting there are not among them, so the rows that quote
+    // those are left out here; milestones.test.js holds the others), the quest slices, and the two
+    // unlock names of the exporter the table names.
+    const leads = milestoneLeads();
+    const pages = milestonePagesOf({
+      milestoneLeads: leads,
+      travelSources: null,
+      progressPages: new Map([[unlocksPage().title, unlocksPage()]]),
+      unlockable: unlockableContent(),
+    });
+    expect(pages.size).toBe(leads.size + 2);
+    expect(pages.get('Unlockable content')).toBe(unlockableContent());
+    expect(pages.get('Malevolent masquerade')).toBe(leads.get('Slayer Rewards').content);
+    expect(milestonePagesOf({ milestoneLeads: null })).toBeNull();
+    const quests = { questPages: questPagesOf(questRows()), questListPages: questListPagesOf(questListHtml()) };
+    const milestoneQuests = milestoneQuestsOf(quests, tables.questNames);
+    // The game's names of the parts of Recipe for Disaster stand beside the pages.
+    expect(milestoneQuests).toContain('Recipe for Disaster - King Awowogei');
+    expect(milestoneQuestsOf({ questPages: null, questListPages: [] }, tables.questNames)).toBeNull();
+
+    const sources = new Set(['Ancient Magicks', 'Lunar spellbook', 'Arceuus spellbook', 'Spirit tree', 'Royal seed pod', 'Ectophial', 'Gnome glider', 'Eagle transport system', 'Balloon transport system', "Drakan's medallion", "Kharedst's memoirs"]);
+    const rows = tables.milestones.rows.filter((row) => !sources.has(row.page) && row.evidence.every((entry) => !sources.has(entry.page)));
+    const held = { ...tables, milestones: { ...tables.milestones, rows } };
+    const given = { ...data(), ...quests, milestonePages: pages, slayerUnlockNames: ['superiorMonsters', 'slayerHelmet'], bossKeys: tables.bossKeys };
+    expect(curatedProblems(held, given, { complete: false }).filter((problem) => problem.startsWith('milestones.json'))).toEqual([]);
+    const renamed = { ...held, milestones: { ...held.milestones, rows: rows.map((row) => (row.id === 'imbued-heart' ? { ...row, requires: { ...row.requires, key: 'biggerAndBadder' } } : row)) } };
+    expect(curatedProblems(renamed, given, { complete: false })).toEqual([
+      'milestones.json: row "imbued-heart": the Slayer unlock "biggerAndBadder" is no unlock the Account Data Exporter writes',
+    ]);
+    // Without the saved pages and lists only the shape is held.
+    expect(curatedProblems(renamed, data(), { complete: false })).toEqual([]);
+
+    // The lines of the script: the counts, the rows not validated, and the pages not saved.
+    expect(milestoneLines(tables.milestones, pages)).toEqual([
+      'milestones: 68 rows, 67 validated; by kind prayer 6, cape 7, equipment 19, slayer 4, spell 5, transport 13, access 9, other 5',
+      'milestones not validated: thralls',
+    ]);
+    expect(milestoneLines({ rows: [] }, null)).toEqual(['milestones: 0 rows, 0 validated; by kind ', 'milestones: the pages are not saved']);
+
+    // The exporter's unlock names, read off its SlayerBuilder.java (a source written for the test in
+    // its shape): the keys of buildUnlocks() alone, in their order.
+    const builder = [
+      'class SlayerBuilder {',
+      '\tprivate Map<String, Integer> buildUnlocks()',
+      '\t{',
+      '\t\tMap<String, Integer> u = new LinkedHashMap<>();',
+      '\t\tu.put("testDragons", client.getVarbitValue(1));',
+      '\t\t// a comment',
+      '\t\tu.put("testHelmet", client.getVarbitValue(2));',
+      '\t\treturn u;',
+      '\t}',
+      '\tprivate Map<String, Integer> buildTaskExtensions()',
+      '\t{',
+      '\t\tMap<String, Integer> e = new LinkedHashMap<>();',
+      '\t\te.put("testLonger", client.getVarbitValue(3));',
+      '\t\treturn e;',
+      '\t}',
+      '}',
+    ].join('\n');
+    expect(exporterUnlockNames(builder)).toEqual(['testDragons', 'testHelmet']);
+    expect(() => exporterUnlockNames('class Other {}')).toThrow(/no buildUnlocks/);
   });
 
   it('names the condition rows that are not validated, and says when their pages are not saved', () => {

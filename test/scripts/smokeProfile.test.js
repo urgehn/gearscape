@@ -282,8 +282,8 @@ describe('seed cache', () => {
       'progress-pages': values['progress-pages'],
       'combat-achievements': values['combat-achievements'],
     });
-    // The 145 quest rows of the fixtures, with the fields the readers read.
-    expect(values.quests.rows).toHaveLength(145);
+    // The 151 quest rows of the fixtures, with the fields the readers read.
+    expect(values.quests.rows).toHaveLength(151);
     expect(values.quests.rows.every((row) => !Object.hasOwn(row, 'json') && !Object.hasOwn(row, 'description'))).toBe(true);
     expect(values['quest-list']).toEqual({ html: progress.questListHtml() });
     // The pages of R1 the fixtures hold, in the order of the dataset; the eight other diary pages
@@ -306,8 +306,8 @@ describe('seed cache', () => {
     const saved = await progressValues({ ...fixtureRaw(), progressPages: new Map(Object.entries(rest)), caCompletion }, { slices: true, now: FETCHED_AT });
     expect(saved['progress-pages']).toEqual(pages);
     expect(readQuestNames()).toEqual(JSON.parse(await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data/quest-names.json'), 'utf8')));
-    // With the loaders' minimums the slices are refused: 145 quest rows are fewer than 220.
-    await expect(progressValues(fixtureRaw())).rejects.toThrow('oldschool.runescape.wiki sent 145 quest rows, expected at least 220');
+    // With the loaders' minimums the slices are refused: 151 quest rows are fewer than 220.
+    await expect(progressValues(fixtureRaw())).rejects.toThrow('oldschool.runescape.wiki sent 151 quest rows, expected at least 220');
   });
 
   it('touches no network', async () => {

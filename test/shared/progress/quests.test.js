@@ -123,9 +123,9 @@ describe('quests', () => {
     expect(problems).toEqual([]);
     expect(questRows().filter((row) => row.page_name === 'Recipe for Disaster/Full guide')).toHaveLength(11);
     expect(entryOf('Recipe for Disaster/Full guide', quests)).toBeUndefined();
-    // One entry per page: the 135 pages of the fixture rows but the full guide.
-    expect(quests).toHaveLength(134);
-    expect(new Set(quests.map((entry) => entry.key)).size).toBe(134);
+    // One entry per page: the 141 pages of the fixture rows but the full guide.
+    expect(quests).toHaveLength(140);
+    expect(new Set(quests.map((entry) => entry.key)).size).toBe(140);
 
     const awowogei = entryOf('Recipe for Disaster/Freeing King Awowogei', quests);
     expect([awowogei.name, awowogei.key, awowogei.parent]).toEqual(['Recipe for Disaster - King Awowogei', 'recipe for disaster - king awowogei', 'Recipe for Disaster']);
@@ -193,8 +193,8 @@ describe('quests', () => {
   it('quests: the quest list gives the fixture quests\' points and members as worked out by hand; a miniquest has 0 points; questPointsOf leaves Recipe for Disaster out and gives each of its parts 1', () => {
     const { rows, problems } = list();
     expect(problems).toEqual([]);
-    // 14 free-to-play rows, 113 members' rows and 19 miniquests (the fixture's README).
-    expect(rows.size).toBe(146);
+    // 14 free-to-play rows, 118 members' rows and 19 miniquests (the fixture's README).
+    expect(rows.size).toBe(151);
     expect([...rows.values()].filter((row) => row.mini)).toHaveLength(19);
     // <tr data-rowid="Cook's Assistant"><td>1</td> … <td>1</td>, in the free-to-play table.
     expect(rows.get("cook's assistant")).toEqual({ page: "Cook's Assistant", qp: 1, members: false, number: '1', mini: false });
@@ -213,7 +213,7 @@ describe('quests', () => {
     // Ten parts of 1: 10, never 20 with the parent's 10 beside them.
     expect(parts.reduce((sum, [, qp]) => sum + qp, 0)).toBe(10);
     // Every row of the list but the parent.
-    expect(points.size).toBe(145);
+    expect(points.size).toBe(150);
     expect(points.get("alfred grimhand's barcrawl")).toBe(0);
   });
 

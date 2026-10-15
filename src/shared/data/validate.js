@@ -1973,3 +1973,190 @@ export function validateTransports(table, { questNames, pages = null, spells = n
   }
   return problems;
 }
+
+// --- milestones.json --------------------------------------------------------------------------
+
+// The kinds and the tags of a milestone (stage 3b part 1 plan 5.5), and the id of the mark "I have
+// this" of one (D10): 'progress:milestone:' and the row's id.
+export const MILESTONE_KINDS = Object.freeze(['prayer', 'cape', 'equipment', 'slayer', 'spell', 'transport', 'access', 'other']);
+export const MILESTONE_TAGS = Object.freeze(['melee', 'ranged', 'magic', 'prayer', 'slayer', 'transport', 'money', 'qol']);
+const MILESTONE_MARK = 'progress:milestone:';
+const MILESTONE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MILESTONE_FIELDS = ['id', 'name', 'page', 'kind', 'requires', 'have', 'weight', 'tags', 'evidence', 'validated', 'source'];
+// The two fields of a row no quote backs: GearScape's judgement, provenance ESTIMATE. The table
+// names them in its field `estimate`.
+const MILESTONE_ESTIMATES = ['weight', 'tags'];
+const WIKI_ADDRESS = 'https://oldschool.runescape.wiki/w/';
+
+// The address of a wiki page as the app builds it (wikiUrl of travel.js): '_' for a space, each
+// part between slashes encoded.
+const pageAddress = (page) => WIKI_ADDRESS + page.trim().replaceAll(' ', '_').split('/').map(encodeURIComponent).join('/');
+
+// Why a requirement of a milestone is not well formed, or null. keys: the boss keys a kill may
+// name, or null when the boss table is not given. ids: the ids of the table's rows, whose marks an
+// unlock may be. An item names its items and carries no ids: the catalogue gives them (plan 5.4).
+function milestoneReqProblem(req, keys, ids) {
+  if (!isObject(req)) return 'a requirement is an object';
+  switch (req.t) {
+    case 'item':
+      return isTextList(req.names) && req.anyOf === undefined ? null : 'an item of a milestone names its items (names) and no ids, which the catalogue gives';
+    case 'slayerUnlock':
+      return isText(req.key) && isText(req.text) ? null : "a Slayer unlock names the exporter's key and its words (text)";
+    case 'unlock':
+      if (!isText(req.id) || !isText(req.text) || !isText(req.quoted)) return 'an unlock names its mark (id), its words (text) and the words of its evidence (quoted)';
+      return req.id.startsWith(MILESTONE_MARK) && ids.has(req.id.slice(MILESTONE_MARK.length)) ? null : `the unlock "${req.id}" is no mark of a milestone of the table (${MILESTONE_MARK}<id>)`;
+    case 'kc':
+      return keys === null && isText(req.boss) && isWhole(req.n, 1) ? null : reqProblem(req, keys ?? new Set());
+    case 'all':
+    case 'any':
+      if (!Array.isArray(req.of) || req.of.length === 0) return `the requirement ${req.t} needs a list of requirements`;
+      return req.of.map((part) => milestoneReqProblem(part, keys, ids)).find(Boolean) ?? null;
+    default:
+      return reqProblem(req, new Set());
+  }
+}
+
+// The words that name a leaf in a quote: a list of ways, each a list of words that must all stand
+// in one quote (without regard to case and white space), with what a problem calls the leaf. A
+// quest by its name, a skill by its name and level (a Magic level also as "a level N … spell", as
+// the wiki writes a spell's level), a combat level and quest points by their words and number, a
+// diary by its area and tier, a Combat Achievement tier by its name, a kill by a name of its boss
+// in boss-keys.json, an item by one of its names, coins by the amount, a mark by its quoted words,
+// a Slayer unlock and a manual line by their words.
+function milestoneNamings(leaf, bossRows) {
+  const named = (ways, said) => ({ ways, said });
+  switch (leaf.t) {
+    case 'quest':
+      return named([[leaf.quest]], `the quest "${leaf.quest}"`);
+    case 'skill': {
+      const ways = [[leaf.skill, String(leaf.level)]];
+      if (leaf.skill === 'magic') ways.push([`level ${leaf.level}`, 'spell']);
+      return named(ways, `${leaf.skill} ${leaf.level}`);
+    }
+    case 'combat':
+      return named([['combat', String(leaf.level)]], `combat level ${leaf.level}`);
+    case 'qp':
+      return named([['quest point', String(leaf.points)]], `${leaf.points} quest points`);
+    case 'diary':
+      return named([[leaf.area, leaf.tier]], `the ${leaf.tier} ${leaf.area} Diary`);
+    case 'ca':
+      return named([[leaf.tier, 'Combat Achievements']], `the ${leaf.tier} Combat Achievements`);
+    case 'kc': {
+      const row = bossRows.find((each) => each.key === leaf.boss);
+      const names = row ? [...new Set([row.name, row.wikiPage, ...listOfReq(row.bossPageNames)].filter(isText))] : [];
+      return named(names.map((name) => [name]), `${leaf.n} kill${leaf.n === 1 ? '' : 's'} of ${leaf.boss}`);
+    }
+    case 'item':
+      return named(leaf.names.map((name) => [name]), `the item "${leaf.names[0]}"`);
+    case 'gp':
+      return named([[leaf.amount.toLocaleString('en-US')], [String(leaf.amount)]], `${leaf.amount.toLocaleString('en-US')} coins`);
+    case 'unlock':
+      return named([[leaf.quoted]], `${leaf.id} ("${leaf.quoted}")`);
+    case 'slayerUnlock':
+      return named([[leaf.text]], `the Slayer unlock ${leaf.key} ("${leaf.text}")`);
+    case 'manual':
+      return named([[leaf.text]], `"${leaf.text}"`);
+    default:
+      return named([[JSON.stringify(leaf)]], JSON.stringify(leaf));
+  }
+}
+
+// table: milestones.json { generatedAt, rows } (plan 5.5). What it is held to, each null or left
+// out to hold nothing to it:
+//   questNames: the quests a quest leaf may name (the game's names of the quest bucket's pages and
+//     of the quest list's rows);
+//   index: the wiki item index, whose items an item leaf names (idsOfName, else idsOfPage, as the
+//     catalogue resolves them); held only where complete says the index is whole, since the
+//     fixture slices hold a few items;
+//   pages: Map<title, wikitext> of the saved pages a quote may stand on: then every quote must be
+//     on the plain text of its page, the row's own page must be saved, every leaf of requires and
+//     have must be named in a quote (milestoneNamings), and validated must say whether all of that
+//     holds;
+//   slayerUnlockNames: the names under which the Account Data Exporter writes its Slayer unlocks;
+//   bossKeys: boss-keys.json, whose keys a kill names and whose names name it in a quote.
+// → the problems, each naming its row by id ('row "piety": …').
+export function validateMilestones(table, { questNames = null, index = null, pages = null, slayerUnlockNames = null, bossKeys = null, complete = false } = {}) {
+  if (!isObject(table)) return [NOT_A_TABLE];
+  const problems = dateProblems(table);
+  if (!(Array.isArray(table.estimate) && table.estimate.length === MILESTONE_ESTIMATES.length && MILESTONE_ESTIMATES.every((field, i) => table.estimate[i] === field))) {
+    problems.push(`estimate must name ${MILESTONE_ESTIMATES.join(' and ')}, the two judgements of the table (provenance ESTIMATE)`);
+  }
+  if (!Array.isArray(table.rows)) return [...problems, 'rows must be a list'];
+
+  const quests = Array.isArray(questNames) ? new Set(questNames.filter(isText)) : null;
+  const unlockNames = Array.isArray(slayerUnlockNames) ? new Set(slayerUnlockNames.filter(isText)) : null;
+  const bossRows = isObject(bossKeys) && Array.isArray(bossKeys.rows) ? bossKeys.rows.filter((row) => isObject(row) && isText(row.key)) : null;
+  const keys = bossRows === null ? null : new Set(bossRows.map((row) => row.key));
+  const ids = new Set(table.rows.filter((row) => isObject(row) && isText(row.id)).map((row) => row.id));
+  const seen = new Set();
+
+  table.rows.forEach((row, at) => {
+    if (!isObject(row)) {
+      problems.push(`row ${at + 1}: is not an object`);
+      return;
+    }
+    const say = (problem) => problems.push(`${isText(row.id) ? `row "${row.id}"` : `row ${at + 1}`}: ${problem}`);
+    if (!isText(row.id) || !MILESTONE_ID.test(row.id)) {
+      say('the id is lower-case words joined by hyphens');
+    } else if (seen.has(row.id)) {
+      say('the id stands twice');
+      return;
+    }
+    seen.add(row.id);
+    const extra = Object.keys(row).filter((field) => !MILESTONE_FIELDS.includes(field));
+    if (extra.length > 0) say(`${extra.join(', ')} is no field of a milestone`);
+    if (!isText(row.name) || !isText(row.page)) say('the name and the page are words');
+    if (!MILESTONE_KINDS.includes(row.kind)) say(`"${row.kind}" is no kind of milestone (${MILESTONE_KINDS.join(', ')})`);
+
+    const requiresProblem = milestoneReqProblem(row.requires, keys, ids);
+    if (requiresProblem !== null) say(`requires: ${requiresProblem}`);
+    const haveProblem = row.have === null ? null : milestoneReqProblem(row.have, keys, ids);
+    if (haveProblem !== null) say(`have: ${haveProblem}`);
+    if (!isWhole(row.weight, 1, 5)) say('the weight is a whole number of 1 to 5');
+    if (!Array.isArray(row.tags)) {
+      say('tags must be a list of tags');
+    } else {
+      for (const tag of row.tags.filter((each) => !MILESTONE_TAGS.includes(each))) say(`"${tag}" is no tag of a milestone (${MILESTONE_TAGS.join(', ')})`);
+      for (const tag of new Set(row.tags.filter((each, i) => row.tags.indexOf(each) !== i))) say(`the tag "${tag}" stands twice`);
+    }
+    const evidenceSound = Array.isArray(row.evidence) && row.evidence.every((entry) => isObject(entry) && isText(entry.page) && isText(entry.quote));
+    if (!evidenceSound) say('evidence must be a list of { page, quote }');
+    if (typeof row.validated !== 'boolean') say('validated must be true or false');
+    if (isText(row.page) && row.source !== pageAddress(row.page)) say(`the source is not the address of its page, ${pageAddress(row.page)}`);
+    if (requiresProblem !== null || haveProblem !== null) return;
+
+    // What the leaves name: quests of the bucket or the list, Slayer unlocks of the exporter and,
+    // where the index is whole, items of the index.
+    const leaves = [...leavesOf(row.requires), ...(row.have === null ? [] : leavesOf(row.have))];
+    for (const leaf of leaves) {
+      if (leaf.t === 'quest' && quests !== null && !quests.has(leaf.quest)) say(`the quest "${leaf.quest}" is no quest of the quest bucket or the quest list`);
+      if (leaf.t === 'slayerUnlock' && unlockNames !== null && !unlockNames.has(leaf.key)) say(`the Slayer unlock "${leaf.key}" is no unlock the Account Data Exporter writes`);
+      if (leaf.t !== 'item' || !complete || index === null) continue;
+      for (const name of leaf.names) {
+        if (index.idsOfName(name).length === 0 && index.idsOfPage(name).length === 0) say(`no item of the item index is called "${name}"`);
+      }
+    }
+
+    // The evidence, on the saved pages.
+    if (!(pages instanceof Map) || !evidenceSound) return;
+    if (isText(row.page) && typeof pages.get(row.page) !== 'string') say(`its page "${row.page}" is not saved`);
+    const found = [];
+    for (const { page, quote } of row.evidence) {
+      if (typeof pages.get(page) !== 'string') found.push(`the page "${page}" is not saved`);
+      else if (!quoteKey(plainText(pages.get(page))).includes(quoteKey(quote))) found.push(`the page "${page}" does not hold the quote given for it`);
+    }
+    const quoteKeys = row.evidence.map((entry) => quoteKey(entry.quote));
+    for (const leaf of leaves) {
+      const { ways, said } = milestoneNamings(leaf, bossRows ?? []);
+      const isNamed = ways.some((words) => quoteKeys.some((key) => words.every((word) => key.includes(quoteKey(word)))));
+      if (!isNamed) found.push(`no quote names ${said}`);
+    }
+    if (row.validated === true) {
+      found.forEach(say);
+      if (row.evidence.length === 0) say('validated: true needs a quote of a saved page');
+    } else if (row.validated === false && found.length === 0 && row.evidence.length > 0) {
+      say('every quote holds and names every leaf, so the row must say validated: true');
+    }
+  });
+  return problems;
+}

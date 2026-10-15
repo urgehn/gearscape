@@ -1,6 +1,6 @@
-// Checks the eight curated item tables of src/shared/data and the table of the game's quest names
-// against the whole saved wiki data (plan section 2), with the validators the tests run against
-// the fixture slices:
+// Checks the eight curated item tables of src/shared/data, the table of the game's quest names and
+// the milestones against the whole saved wiki data (plan section 2), with the validators the tests
+// run against the fixture slices:
 //
 //   node scripts/data/validate-curated.mjs --saved <dir>
 //
@@ -21,6 +21,14 @@
 // enum, the quest bucket and the quest list saved under stage-3b: every name of the enum must be
 // met by a page or a row. Without those files a line says so, "quest names: the enum, the quest
 // bucket or the quest list is not saved", and only the table's shape is held.
+//
+// The milestones (milestones.json, stage 3b part 1 plan 5.5) are held to the saved pages their
+// quotes stand on (the lead sections of R5 and R6, the notable quest unlocks of R1, the page
+// "Unlockable content" and the sources of Getting there), to the quests of the bucket and the list,
+// to the item index, to the Slayer unlocks the Account Data Exporter writes and to the boss table.
+// Lines count the rows, the validated rows and the rows by kind, and name the rows that are not
+// validated; without the stage-3b pages a line says so, "milestones: the pages are not saved", and
+// only the table's shape is held.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -28,11 +36,13 @@ import { fileURLToPath } from 'node:url';
 import { validateAliases, validateEquipment } from '../../src/main/wiki/equipment.js';
 import { parseMapping } from '../../src/main/wiki/prices.js';
 import {
+  MILESTONE_KINDS,
   validateConsumableClasses,
   validateDeathItems,
   validateItemConditions,
   validateItemEquivalents,
   validateItemSets,
+  validateMilestones,
   validatePoweredStaffOrder,
   validateQuestNames,
   validateVariantRules,
@@ -40,7 +50,7 @@ import {
 } from '../../src/shared/data/validate.js';
 import { buildWikiItemIndex, normaliseItemRows } from '../../src/shared/items/wikiIndex.js';
 import { readQuestList } from '../../src/shared/progress/quests.js';
-import { enumNames, loadSaved, savedRoot } from './saved.mjs';
+import { enumNames, exporterUnlockNames, loadSaved, savedRoot } from './saved.mjs';
 
 const DATA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data');
 
@@ -55,12 +65,20 @@ const FILES = {
   itemSets: 'item-sets.json',
   deathItems: 'death-items.json',
   questNames: 'quest-names.json',
+  milestones: 'milestones.json',
 };
+// The boss table, whose keys the milestones' kills name; it has a script of its own
+// (build-boss-keys.mjs).
+const BOSS_KEYS_FILE = 'boss-keys.json';
+// The saved pages a milestone's quote may stand on besides the lead sections and the sources of
+// Getting there, by their titles on the wiki.
+const UNLOCKABLE = 'Unlockable content';
+const NOTABLE_UNLOCKS = 'Template:Optimal quest guide/Recommended Quests';
 
 // The pages the death table is held to, by their titles on the wiki.
 const DEATH_PAGE_TITLES = ['(broken)', '(l)', 'Perdu'];
 
-// → { wikiGroups, itemConditions, … }: the nine tables as a script gets them, read from their files.
+// → { wikiGroups, itemConditions, … }: the ten tables as a script gets them, read from their files.
 export function readTables(dir = DATA_DIR) {
   return Object.fromEntries(
     Object.entries(FILES).map(([name, file]) => [name, JSON.parse(readFileSync(path.join(dir, file), 'utf8'))]),
@@ -87,12 +105,39 @@ export function deathPageTexts(wildernessPages) {
 export const questPagesOf = (rows) => (Array.isArray(rows) ? [...new Set(rows.map((row) => row?.page_name).filter((page) => typeof page === 'string'))] : null);
 export const questListPagesOf = (html) => (typeof html === 'string' ? [...readQuestList(html).rows.values()].map((row) => row.page) : null);
 
+// saved: loadSaved()'s answer. → Map<title, wikitext> of the pages a milestone's quote may stand on
+// (each also under every title the wiki led to it from): the lead sections of R5 and R6, the
+// notable quest unlocks of R1, "Unlockable content" and the sources of Getting there (R2 of its
+// plan); null while the lead sections are not saved.
+export function milestonePagesOf(saved) {
+  if (!(saved.milestoneLeads instanceof Map)) return null;
+  const pages = new Map();
+  for (const source of [saved.milestoneLeads, saved.travelSources]) {
+    if (source instanceof Map) for (const [title, page] of source) pages.set(title, page.content);
+  }
+  const notable = saved.progressPages instanceof Map ? saved.progressPages.get(NOTABLE_UNLOCKS) : undefined;
+  if (typeof notable?.content === 'string') pages.set(NOTABLE_UNLOCKS, notable.content);
+  if (typeof saved.unlockable === 'string') pages.set(UNLOCKABLE, saved.unlockable);
+  return pages;
+}
+
+// The quests a milestone's quest leaf may name: the pages of the quest bucket and of the quest
+// list's rows, and the game's names quest-names.json gives the pages whose name differs. null
+// while the bucket or the list is not saved.
+export function milestoneQuestsOf({ questPages = null, questListPages = null }, questNameTable) {
+  if (questPages === null || questListPages === null) return null;
+  const games = Array.isArray(questNameTable?.rows) ? questNameTable.rows.map((row) => row?.game) : [];
+  return [...new Set([...questPages, ...questListPages, ...games].filter((name) => typeof name === 'string'))];
+}
+
 // → { equipment, aliases, questNames, index, itemPages, deathPages, questEnum, questPages,
-// questListPages }: what the tables are checked against, taken from the saved data through the
-// parsers of the app, so the wiki item index is the one the app builds. itemPages is null until
-// the item pages are saved, deathPages until the Wilderness design's pages are; questEnum
-// ({ commit, names }), questPages and questListPages until stage-3b is. questNames is the list of
-// quest pages variant-rules.json is held to, not the table quest-names.json.
+// questListPages, milestonePages, slayerUnlockNames, bossKeys }: what the tables are checked
+// against, taken from the saved data through the parsers of the app, so the wiki item index is the
+// one the app builds. itemPages is null until the item pages are saved, deathPages until the
+// Wilderness design's pages are; questEnum ({ commit, names }), questPages, questListPages and
+// milestonePages until stage-3b is; slayerUnlockNames until the exporter's SlayerBuilder.java is.
+// questNames is the list of quest pages variant-rules.json is held to, not the table
+// quest-names.json. bossKeys is the boss table of src/shared/data.
 export function savedData(saved) {
   const equipment = validateEquipment(saved.equipment);
   const aliases = validateAliases(saved.aliases);
@@ -112,10 +157,13 @@ export function savedData(saved) {
     questEnum: saved.questEnum ? { commit: saved.questEnum.commit, names: enumNames(saved.questEnum.source) } : null,
     questPages: questPagesOf(saved.questRowsFull ?? null),
     questListPages: questListPagesOf(saved.questListHtml ?? null),
+    milestonePages: milestonePagesOf(saved),
+    slayerUnlockNames: typeof saved.exporterSlayerSource === 'string' ? exporterUnlockNames(saved.exporterSlayerSource) : null,
+    bossKeys: JSON.parse(readFileSync(path.join(DATA_DIR, BOSS_KEYS_FILE), 'utf8')),
   };
 }
 
-// → every problem of the nine tables, each with the file it is in.
+// → every problem of the ten tables, each with the file it is in.
 // complete says whether `index` holds every item, so that every Grand Exchange set and every name
 // of the death table must resolve; the fixture slices of the tests hold only a few sets. For
 // quest-names.json it says that questPages and questListPages hold every quest, so that every name
@@ -123,8 +171,12 @@ export function savedData(saved) {
 // itemPages: the text of the saved item pages, against which the evidence of the condition rows
 // is held; null checks none of it. deathPages: the three pages the death table is held to
 // (deathPageTexts), or null. questEnum: { commit, names } of RuneLite's Quest enum, or null.
+// milestonePages (milestonePagesOf), slayerUnlockNames and bossKeys: what milestones.json is held
+// to, each null to hold nothing to it; its items are held to the index only where complete and the
+// pages are there, the quests of its leaves only where the bucket and the list are.
 export function curatedProblems(tables, {
   equipment, aliases, questNames, index, itemPages = null, deathPages = null, questEnum = null, questPages = null, questListPages = null,
+  milestonePages = null, slayerUnlockNames = null, bossKeys = null,
 }, { complete = true } = {}) {
   const found = {
     wikiGroups: validateWikiGroups(tables.wikiGroups, { equipment }),
@@ -142,6 +194,14 @@ export function curatedProblems(tables, {
       listNames: questListPages,
       complete: complete && questPages !== null && questListPages !== null,
     }),
+    milestones: validateMilestones(tables.milestones, {
+      questNames: milestoneQuestsOf({ questPages, questListPages }, tables.questNames),
+      index,
+      pages: milestonePages,
+      slayerUnlockNames,
+      bossKeys,
+      complete: complete && milestonePages !== null,
+    }),
   };
   return Object.entries(FILES).flatMap(([name, file]) => found[name].map((problem) => `${file}: ${problem}`));
 }
@@ -155,6 +215,20 @@ export function deathPagesLine(deathPages) {
 // or null when it was.
 export function questNamesLine({ questEnum = null, questPages = null, questListPages = null } = {}) {
   return questEnum !== null && questPages !== null && questListPages !== null ? null : 'quest names: the enum, the quest bucket or the quest list is not saved';
+}
+
+// → the lines that describe milestones.json: its rows, the validated rows and the rows by kind (in
+// the order of MILESTONE_KINDS), then the rows that are not validated (the app reads none of
+// them), and that the pages are not saved where they are not (milestonePages null).
+export function milestoneLines(table, milestonePages) {
+  const rows = Array.isArray(table?.rows) ? table.rows : [];
+  const kinds = MILESTONE_KINDS.map((kind) => [kind, rows.filter((row) => row?.kind === kind).length]).filter(([, n]) => n > 0).map(([kind, n]) => `${kind} ${n}`);
+  const open = rows.filter((row) => row?.validated !== true).map((row) => row?.id);
+  return [
+    `milestones: ${rows.length} rows, ${rows.length - open.length} validated; by kind ${kinds.join(', ')}`,
+    ...(open.length > 0 ? [`milestones not validated: ${open.join(', ')}`] : []),
+    ...(milestonePages === null ? ['milestones: the pages are not saved'] : []),
+  ];
 }
 
 // → the line that names the condition rows that are not validated, or null when every row is.
@@ -179,6 +253,7 @@ function main(argv) {
   if (noDeathPages !== null) console.log(noDeathPages);
   const noQuestNames = questNamesLine(data);
   if (noQuestNames !== null) console.log(noQuestNames);
+  for (const line of milestoneLines(tables.milestones, data.milestonePages)) console.log(line);
   console.log(`${problems.length} problems`);
   if (problems.length > 0) process.exitCode = 1;
 }

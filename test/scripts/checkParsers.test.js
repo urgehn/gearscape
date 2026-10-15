@@ -145,10 +145,10 @@ describe('check-parsers', () => {
     const counts = progressCounts(catalogue, { names: questEnum().names });
     const lines = progressLines(counts);
 
-    // The 134 entries of the fixtures; the four diary pages; 238 rows of the guide; the six tiers
+    // The 140 entries of the fixtures; the four diary pages; 238 rows of the guide; the six tiers
     // and the 655 tasks, each with its figure.
-    expect(counts).toMatchObject({ quests: 134, questsWithProblem: 0, diaryAreas: 4, diaryTiers: 16, guideRows: 238, caTiersWithThreshold: 6, caTasks: 655, caTasksWithCompletion: 655 });
-    // The fixture list holds 127 of the 194 quests of the game and 19 miniquests: the names of the
+    expect(counts).toMatchObject({ quests: 140, questsWithProblem: 0, diaryAreas: 4, diaryTiers: 16, guideRows: 238, caTiersWithThreshold: 6, caTasks: 655, caTasksWithCompletion: 655 });
+    // The fixture list holds 132 of the 194 quests of the game and 19 miniquests: the names of the
     // enum without an entry are those the cut left out.
     expect(counts.enumNamesWithoutEntry).toBe(questEnum().names.length - catalogue.quests.filter((quest) => questEnum().names.includes(quest.name)).length);
     // Counts alone, under labels of their own: no page, quest or task the wiki names.

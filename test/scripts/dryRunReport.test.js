@@ -529,10 +529,10 @@ describe('dry run', () => {
     expect(stats.datasets['slayer-tasks']).toBe(85);
     // The travel pages are not among the fixtures' saved data: not seeded, not asked for, not known.
     expect(stats.datasets['travel-pages']).toBeNull();
-    // The progress datasets of the fixtures: 145 quest rows, one rendered quest list, and the eight
+    // The progress datasets of the fixtures: 151 quest rows, one rendered quest list, and the eight
     // pages of R1 the fixtures hold (four diary pages, the guide, its notable unlocks, the Combat
     // Achievements page and the completion figures).
-    expect(stats.datasets).toMatchObject({ quests: 145, 'quest-list': 1, 'progress-pages': 8 });
+    expect(stats.datasets).toMatchObject({ quests: 151, 'quest-list': 1, 'progress-pages': 8 });
     expect(Object.keys(stats.datasets)).toHaveLength(15);
     // The seeded item index carries the fixture rows' values: every row with an id has one.
     expect(stats.itemValues).toBe(fx.itemRows().length);

@@ -242,11 +242,12 @@ describe('fixtures', () => {
       expect(rows[0].value, name).toBe(value);
       expect(rows[0].tradeable, name).toBe(false);
     }
-    // Every row with a numeric id carries one (README): 2830 of the 2894; the 64 without an id have
-    // none. (2140 of 2191 before the items of the progress fixtures' quests, 2026-10-15.)
+    // Every row with a numeric id carries one (README): 2861 of the 2925; the 64 without an id have
+    // none. (2140 of 2191 before the items of the progress fixtures' quests, 2026-10-15; 2830 of
+    // 2894 before the quests of the milestones joined them, task 6.)
     const withId = rawItemRows().filter((row) => (row.item_id ?? []).some((id) => /^\d+$/.test(id)));
-    expect(rawItemRows()).toHaveLength(2894);
-    expect(withId).toHaveLength(2830);
+    expect(rawItemRows()).toHaveLength(2925);
+    expect(withId).toHaveLength(2861);
     expect(withId.every((row) => Number.isFinite(row.value))).toBe(true);
     expect(rawItemRows().filter((row) => !withId.includes(row)).some((row) => Object.hasOwn(row, 'value'))).toBe(false);
   });
@@ -910,6 +911,9 @@ describe('saved.mjs', () => {
       // File order, without comment lines and empty lines; a name is everything behind the first "=".
       expect(saved.exporterTaskNames).toEqual(['The Maggot King', 'Boss', 'Name = with a sign']);
       expect(saved.slayerPluginSource).toBe('class SlayerPlugin {}\n');
+      // The exporter's SlayerBuilder.java is read only where it was saved (milestones, task 6 of
+      // the stage 3b part 1 plan).
+      expect(saved.exporterSlayerSource).toBeNull();
       // The four answers as they were fetched, and those of the gear pages, for the cutters that
       // write fixtures in that shape.
       expect(saved.fetched).toEqual({

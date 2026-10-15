@@ -1,0 +1,2718 @@
+{
+  "generatedAt": "2026-10-15",
+  "about": "Account unlocks as requirement trees (stage 3b part 1 plan D17, D18 and 5.5). requires is what getting a milestone needs, have what says the account has it (null: had once requires is met). Every leaf of both is named in a quote of a saved wiki page (evidence), which scripts/data/validate-curated.mjs holds to the saved pages; the app reads only the rows that say validated: true. The fields named under estimate, weight (1 to 5, the weight rank.js reads) and tags, are GearScape's judgement, provenance ESTIMATE: no quote backs them.",
+  "estimate": [
+    "weight",
+    "tags"
+  ],
+  "rows": [
+    {
+      "id": "protect-from-melee",
+      "name": "Protect from Melee",
+      "page": "Protect from Melee",
+      "kind": "prayer",
+      "requires": {
+        "t": "skill",
+        "skill": "prayer",
+        "level": 43
+      },
+      "have": null,
+      "weight": 4,
+      "tags": [
+        "prayer",
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Protect from Melee",
+          "quote": "Protect from Melee is an overhead Melee protection prayer accessible to players with a Prayer level of at least 43."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Protect_from_Melee"
+    },
+    {
+      "id": "chivalry",
+      "name": "Chivalry",
+      "page": "Chivalry",
+      "kind": "prayer",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "defence",
+            "level": 65
+          },
+          {
+            "t": "skill",
+            "skill": "prayer",
+            "level": 60
+          },
+          {
+            "t": "quest",
+            "quest": "King's Ransom",
+            "state": "completed"
+          },
+          {
+            "t": "unlock",
+            "id": "progress:milestone:knight-waves-training-ground",
+            "text": "The Knight Waves Training Grounds completed",
+            "quoted": "Knight Waves Training Grounds"
+          }
+        ]
+      },
+      "have": null,
+      "weight": 2,
+      "tags": [
+        "prayer",
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Chivalry",
+          "quote": "To gain access to this prayer, players must complete the King's Ransom quest and the Knight Waves Training Grounds activity, along with having level 65 Defence and 60 Prayer."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Chivalry"
+    },
+    {
+      "id": "piety",
+      "name": "Piety",
+      "page": "Piety",
+      "kind": "prayer",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "prayer",
+            "level": 70
+          },
+          {
+            "t": "skill",
+            "skill": "defence",
+            "level": 70
+          },
+          {
+            "t": "quest",
+            "quest": "King's Ransom",
+            "state": "completed"
+          },
+          {
+            "t": "unlock",
+            "id": "progress:milestone:knight-waves-training-ground",
+            "text": "The Knight Waves Training Grounds completed",
+            "quoted": "Knight Waves Training Grounds"
+          }
+        ]
+      },
+      "have": null,
+      "weight": 5,
+      "tags": [
+        "prayer",
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Piety",
+          "quote": "To gain access to this prayer, players must complete the quest King's Ransom and the Knight Waves Training Grounds activity, along with having level 70 Defence and 70 Prayer."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Piety"
+    },
+    {
+      "id": "rigour",
+      "name": "Rigour",
+      "page": "Rigour",
+      "kind": "prayer",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "prayer",
+            "level": 74
+          },
+          {
+            "t": "skill",
+            "skill": "defence",
+            "level": 70
+          },
+          {
+            "t": "unlock",
+            "id": "progress:milestone:rigour",
+            "text": "A dexterous prayer scroll read",
+            "quoted": "dexterous prayer scroll"
+          }
+        ]
+      },
+      "have": null,
+      "weight": 5,
+      "tags": [
+        "prayer",
+        "ranged"
+      ],
+      "evidence": [
+        {
+          "page": "Rigour",
+          "quote": "Rigour is a forgotten prayer requiring 74 Prayer and 70 Defence to use."
+        },
+        {
+          "page": "Rigour",
+          "quote": "To unlock Rigour, players must obtain a dexterous prayer scroll which is a tradeable reward from the Chambers of Xeric"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Rigour"
+    },
+    {
+      "id": "augury",
+      "name": "Augury",
+      "page": "Augury",
+      "kind": "prayer",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "prayer",
+            "level": 77
+          },
+          {
+            "t": "skill",
+            "skill": "defence",
+            "level": 70
+          },
+          {
+            "t": "unlock",
+            "id": "progress:milestone:augury",
+            "text": "An arcane prayer scroll read",
+            "quoted": "arcane prayer scroll"
+          }
+        ]
+      },
+      "have": null,
+      "weight": 4,
+      "tags": [
+        "prayer",
+        "magic"
+      ],
+      "evidence": [
+        {
+          "page": "Augury",
+          "quote": "Augury is a forgotten prayer requiring a Prayer level of 77 and a Defence level of 70 to use."
+        },
+        {
+          "page": "Augury",
+          "quote": "To unlock Augury, players must obtain an arcane prayer scroll which is a tradeable reward from the Chambers of Xeric"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Augury"
+    },
+    {
+      "id": "preserve",
+      "name": "Preserve",
+      "page": "Preserve",
+      "kind": "prayer",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "prayer",
+            "level": 55
+          },
+          {
+            "t": "unlock",
+            "id": "progress:milestone:preserve",
+            "text": "A torn prayer scroll read",
+            "quoted": "torn prayer scroll"
+          }
+        ]
+      },
+      "have": null,
+      "weight": 2,
+      "tags": [
+        "prayer"
+      ],
+      "evidence": [
+        {
+          "page": "Preserve",
+          "quote": "Preserve is a forgotten prayer that requires a Prayer level of 55 to activate."
+        },
+        {
+          "page": "Preserve",
+          "quote": "To unlock this prayer, players must read the torn prayer scroll, which can be obtained as a reward from the Chambers of Xeric"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Preserve"
+    },
+    {
+      "id": "fire-cape",
+      "name": "Fire cape",
+      "page": "Fire cape",
+      "kind": "cape",
+      "requires": {
+        "t": "kc",
+        "boss": "tztok-jad",
+        "n": 1
+      },
+      "have": {
+        "t": "any",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Fire cape"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Infernal cape"
+            ]
+          }
+        ]
+      },
+      "weight": 5,
+      "tags": [
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Fire cape",
+          "quote": "In order to obtain the fire cape, players must survive all waves of TzHaar Fight Caves and defeat TzTok-Jad."
+        },
+        {
+          "page": "Fire cape",
+          "quote": "It is the second best melee cape in the game, outclassed only by the infernal cape."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Fire_cape"
+    },
+    {
+      "id": "infernal-cape",
+      "name": "Infernal cape",
+      "page": "Infernal cape",
+      "kind": "cape",
+      "requires": {
+        "t": "kc",
+        "boss": "tzkal-zuk",
+        "n": 1
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Infernal cape"
+        ]
+      },
+      "weight": 4,
+      "tags": [
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Infernal cape",
+          "quote": "The infernal cape is the most powerful melee cape in terms of overall bonuses, awarded for defeating TzKal-Zuk in the Inferno."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Infernal_cape"
+    },
+    {
+      "id": "god-capes",
+      "name": "God capes",
+      "page": "God capes",
+      "kind": "cape",
+      "requires": {
+        "t": "quest",
+        "quest": "Mage Arena I",
+        "state": "completed"
+      },
+      "have": null,
+      "weight": 3,
+      "tags": [
+        "magic"
+      ],
+      "evidence": [
+        {
+          "page": "God capes",
+          "quote": "The God capes are a set of magic capes awarded from the Mage Arena I miniquest."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/God_capes"
+    },
+    {
+      "id": "quest-point-cape",
+      "name": "Quest point cape",
+      "page": "Quest point cape",
+      "kind": "cape",
+      "requires": {
+        "t": "manual",
+        "text": "completed all quests (excluding miniquests)"
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Quest point cape"
+        ]
+      },
+      "weight": 3,
+      "tags": [
+        "qol"
+      ],
+      "evidence": [
+        {
+          "page": "Quest point cape",
+          "quote": "The quest point cape is a cape of accomplishment that can be obtained by players who have completed all quests (excluding miniquests)."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Quest_point_cape"
+    },
+    {
+      "id": "avas-accumulator",
+      "name": "Ava's accumulator",
+      "page": "Ava's device",
+      "kind": "cape",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Animal Magnetism",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "ranged",
+            "level": 50
+          }
+        ]
+      },
+      "have": {
+        "t": "any",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Ava's accumulator"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Ava's assembler"
+            ]
+          }
+        ]
+      },
+      "weight": 4,
+      "tags": [
+        "ranged"
+      ],
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "|Ava's accumulator||||Animal Magnetism quest||Level 50 Ranged version of Ava's device"
+        },
+        {
+          "page": "Unlockable content",
+          "quote": "|Ava's assembler||||Animal Magnetism and Dragon Slayer II quests||"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Ava's_device"
+    },
+    {
+      "id": "avas-assembler",
+      "name": "Ava's assembler",
+      "page": "Ava's assembler",
+      "kind": "cape",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Animal Magnetism",
+            "state": "completed"
+          },
+          {
+            "t": "quest",
+            "quest": "Dragon Slayer II",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "ranged",
+            "level": 70
+          },
+          {
+            "t": "item",
+            "names": [
+              "Vorkath's head"
+            ]
+          },
+          {
+            "t": "any",
+            "of": [
+              {
+                "t": "item",
+                "names": [
+                  "Ava's accumulator"
+                ]
+              },
+              {
+                "t": "gp",
+                "amount": 4999
+              }
+            ]
+          }
+        ]
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Ava's assembler"
+        ]
+      },
+      "weight": 4,
+      "tags": [
+        "ranged"
+      ],
+      "evidence": [
+        {
+          "page": "Ava's assembler",
+          "quote": "Ava's assembler is the upgraded version of Ava's accumulator that requires level 70 Ranged to equip."
+        },
+        {
+          "page": "Ava's assembler",
+          "quote": "To obtain the assembler, players must take 75 mithril arrows, Ava's accumulator (or 4,999 coins), and Vorkath's head (which can only be obtained by killing Vorkath after completion of Dragon Slayer II) to Ava in Draynor Manor."
+        },
+        {
+          "page": "Unlockable content",
+          "quote": "|Ava's assembler||||Animal Magnetism and Dragon Slayer II quests||"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Ava's_assembler"
+    },
+    {
+      "id": "mythical-cape",
+      "name": "Mythical cape",
+      "page": "Mythical cape",
+      "kind": "cape",
+      "requires": {
+        "t": "quest",
+        "quest": "Dragon Slayer II",
+        "state": "completed"
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Mythical cape"
+        ]
+      },
+      "weight": 2,
+      "tags": [
+        "melee",
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Mythical cape",
+          "quote": "The mythical cape is a cape that can only be worn by those who have completed the Dragon Slayer II quest."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Mythical_cape"
+    },
+    {
+      "id": "barrows-gloves",
+      "name": "Barrows gloves",
+      "page": "Barrows gloves",
+      "kind": "equipment",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Recipe for Disaster",
+            "state": "completed"
+          },
+          {
+            "t": "gp",
+            "amount": 130000
+          }
+        ]
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Barrows gloves"
+        ]
+      },
+      "weight": 5,
+      "tags": [
+        "melee",
+        "ranged",
+        "magic"
+      ],
+      "evidence": [
+        {
+          "page": "Barrows gloves",
+          "quote": "Barrows gloves are gloves that can be purchased for 130,000 coins"
+        },
+        {
+          "page": "Barrows gloves",
+          "quote": "after completing the entire Recipe for Disaster quest"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Barrows_gloves"
+    },
+    {
+      "id": "dragon-defender",
+      "name": "Dragon defender",
+      "page": "Dragon defender",
+      "kind": "equipment",
+      "requires": {
+        "t": "any",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "attack",
+            "level": 99
+          },
+          {
+            "t": "skill",
+            "skill": "strength",
+            "level": 99
+          },
+          {
+            "t": "manual",
+            "text": "combined Attack and Strength level of at least 130"
+          }
+        ]
+      },
+      "have": {
+        "t": "any",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Dragon defender"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Avernic defender"
+            ]
+          }
+        ]
+      },
+      "weight": 5,
+      "tags": [
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Dragon defender",
+          "quote": "The dragon defender can only be obtained from the stronger level 106 Cyclopes found exclusively in the Warrior Guild's basement."
+        },
+        {
+          "page": "Dragon defender",
+          "quote": "The dragon defender is the second strongest defender, behind the Avernic defender."
+        },
+        {
+          "page": "Warriors' Guild",
+          "quote": "Only players with a combined Attack and Strength level of at least 130 (or level 99 in either skill), are allowed entry"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Dragon_defender"
+    },
+    {
+      "id": "fighter-torso",
+      "name": "Fighter torso",
+      "page": "Fighter torso",
+      "kind": "equipment",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "manual",
+            "text": "375 honour points in all four roles"
+          },
+          {
+            "t": "manual",
+            "text": "one Penance Queen kill"
+          }
+        ]
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Fighter torso"
+        ]
+      },
+      "weight": 4,
+      "tags": [
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Fighter torso",
+          "quote": "It can be purchased from Commander Connad for 375 honour points in all four roles, and one Penance Queen kill."
+        },
+        {
+          "page": "Fighter torso",
+          "quote": "The fighter torso (called the Penance torso in the Barbarian Assault Reward Shop) is armour"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Fighter_torso"
+    },
+    {
+      "id": "berserker-ring-i",
+      "name": "Berserker ring (i)",
+      "page": "Berserker ring (i)",
+      "kind": "equipment",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Berserker ring"
+            ]
+          },
+          {
+            "t": "any",
+            "of": [
+              {
+                "t": "manual",
+                "text": "650,000 Nightmare Zone reward points"
+              },
+              {
+                "t": "manual",
+                "text": "260 Soul Wars Zeal Tokens"
+              },
+              {
+                "t": "manual",
+                "text": "a scroll of imbuing purchased for 200 Emir's Arena reward points"
+              }
+            ]
+          }
+        ]
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Berserker ring (i)"
+        ]
+      },
+      "weight": 3,
+      "tags": [
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Berserker ring (i)",
+          "quote": "The berserker ring (i) is an upgraded version of the regular berserker ring."
+        },
+        {
+          "page": "Berserker ring (i)",
+          "quote": "It is imbued using 650,000 Nightmare Zone reward points or 325,000 with the hard tier of Combat Achievements, 260 Soul Wars Zeal Tokens, or a scroll of imbuing purchased for 200 Emir's Arena reward points."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Berserker_ring_(i)"
+    },
+    {
+      "id": "imbued-heart",
+      "name": "Imbued heart",
+      "page": "Imbued heart",
+      "kind": "equipment",
+      "requires": {
+        "t": "slayerUnlock",
+        "key": "superiorMonsters",
+        "text": "Bigger and Badder"
+      },
+      "have": {
+        "t": "any",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Imbued heart"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Saturated heart"
+            ]
+          }
+        ]
+      },
+      "weight": 3,
+      "tags": [
+        "magic",
+        "slayer"
+      ],
+      "evidence": [
+        {
+          "page": "Imbued heart",
+          "quote": "The imbued heart is a magic-boosting item dropped by superior slayer monsters, which are rare encounters unlocked after purchasing the unlock Bigger and Badder for 50 Slayer reward points from any Slayer master."
+        },
+        {
+          "page": "Imbued heart",
+          "quote": "An imbued heart can be upgraded to a saturated heart"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Imbued_heart"
+    },
+    {
+      "id": "ferocious-gloves",
+      "name": "Ferocious gloves",
+      "page": "Ferocious gloves",
+      "kind": "equipment",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Dragon Slayer II",
+            "state": "completed"
+          },
+          {
+            "t": "item",
+            "names": [
+              "Hydra leather"
+            ]
+          }
+        ]
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Ferocious gloves"
+        ]
+      },
+      "weight": 4,
+      "tags": [
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Ferocious gloves",
+          "quote": "The gloves are untradeable, but can be made from a piece of hydra leather"
+        },
+        {
+          "page": "Ferocious gloves",
+          "quote": "Players must complete Dragon Slayer II to access the vault."
+        },
+        {
+          "page": "Ferocious gloves",
+          "quote": "The ferocious gloves are a pair of melee gloves"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Ferocious_gloves"
+    },
+    {
+      "id": "slayer-helmet",
+      "name": "Slayer helmet",
+      "page": "Slayer helmet",
+      "kind": "equipment",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "slayerUnlock",
+            "key": "slayerHelmet",
+            "text": "Malevolent masquerade"
+          },
+          {
+            "t": "skill",
+            "skill": "crafting",
+            "level": 55,
+            "boostable": true
+          },
+          {
+            "t": "item",
+            "names": [
+              "Black mask"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Nose peg"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Facemask"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Earmuffs"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Spiny helmet"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Enchanted gem"
+            ]
+          }
+        ]
+      },
+      "have": {
+        "t": "any",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Slayer helmet"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Slayer helmet (i)"
+            ]
+          }
+        ]
+      },
+      "weight": 5,
+      "tags": [
+        "slayer",
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Slayer helmet",
+          "quote": "A Slayer helmet is a piece of headgear made by combining a nose peg, facemask, earmuffs, spiny helmet, enchanted gem, and a black mask together."
+        },
+        {
+          "page": "Slayer helmet",
+          "quote": "The helmet can be created by players with level 55 Crafting (boosts work) and who have unlocked the \"Malevolent masquerade\" ability for 400 Slayer reward points."
+        },
+        {
+          "page": "Slayer helmet (i)",
+          "quote": "The Slayer helmet (i), requiring a Defence level of 10 to wear"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Slayer_helmet"
+    },
+    {
+      "id": "slayer-helmet-i",
+      "name": "Slayer helmet (i)",
+      "page": "Slayer helmet (i)",
+      "kind": "equipment",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Slayer helmet"
+            ]
+          },
+          {
+            "t": "any",
+            "of": [
+              {
+                "t": "manual",
+                "text": "1,250,000 Nightmare Zone reward points"
+              },
+              {
+                "t": "manual",
+                "text": "500 Soul Wars Zeal Tokens"
+              },
+              {
+                "t": "manual",
+                "text": "scroll of imbuing purchased from the Emir's Arena"
+              }
+            ]
+          }
+        ]
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Slayer helmet (i)"
+        ]
+      },
+      "weight": 4,
+      "tags": [
+        "slayer",
+        "ranged",
+        "magic"
+      ],
+      "evidence": [
+        {
+          "page": "Slayer helmet (i)",
+          "quote": "Players can imbue the Slayer helmet using either 1,250,000 Nightmare Zone reward points (625,000 when the hard tier of Combat Achievements are complete), 500 Soul Wars Zeal Tokens, or by using a scroll of imbuing purchased from the Emir's Arena."
+        },
+        {
+          "page": "Slayer helmet (i)",
+          "quote": "The Slayer helmet (i), requiring a Defence level of 10 to wear"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Slayer_helmet_(i)"
+    },
+    {
+      "id": "void-knight-equipment",
+      "name": "Void Knight equipment",
+      "page": "Void Knight equipment",
+      "kind": "equipment",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "attack",
+            "level": 42
+          },
+          {
+            "t": "skill",
+            "skill": "strength",
+            "level": 42
+          },
+          {
+            "t": "skill",
+            "skill": "defence",
+            "level": 42
+          },
+          {
+            "t": "skill",
+            "skill": "hitpoints",
+            "level": 42
+          },
+          {
+            "t": "skill",
+            "skill": "ranged",
+            "level": 42
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 42
+          },
+          {
+            "t": "skill",
+            "skill": "prayer",
+            "level": 22
+          },
+          {
+            "t": "manual",
+            "text": "commendation points earned from Pest Control"
+          }
+        ]
+      },
+      "have": {
+        "t": "all",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Void knight top"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Void knight robe"
+            ]
+          }
+        ]
+      },
+      "weight": 4,
+      "tags": [
+        "melee",
+        "ranged",
+        "magic"
+      ],
+      "evidence": [
+        {
+          "page": "Void Knight equipment",
+          "quote": "is a set of armour which can be purchased from the Void Knights with the commendation points earned from Pest Control."
+        },
+        {
+          "page": "Void Knight equipment",
+          "quote": "To buy or equip any of the items (besides the seal), a player must have 42 Attack, Strength, Defence, Hitpoints, Ranged, and Magic, along with 22 Prayer."
+        },
+        {
+          "page": "Unlockable content",
+          "quote": "200 Commendation points each to upgrade the Void knight top/Void knight robe to their elite counterpart."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Void_Knight_equipment"
+    },
+    {
+      "id": "elite-void",
+      "name": "Elite Void Knight equipment",
+      "page": "Elite Void Knight equipment",
+      "kind": "equipment",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "diary",
+            "area": "Western Provinces",
+            "tier": "hard"
+          },
+          {
+            "t": "item",
+            "names": [
+              "Void knight top"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Void knight robe"
+            ]
+          },
+          {
+            "t": "manual",
+            "text": "200 commendation points for each piece"
+          }
+        ]
+      },
+      "have": {
+        "t": "all",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Elite void top"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Elite void robe"
+            ]
+          }
+        ]
+      },
+      "weight": 3,
+      "tags": [
+        "ranged",
+        "magic"
+      ],
+      "evidence": [
+        {
+          "page": "Elite Void Knight equipment",
+          "quote": "The set has two pieces, the elite void top and elite void robe, and becomes available after completing the hard Western Provinces Diary."
+        },
+        {
+          "page": "Elite Void Knight equipment",
+          "quote": "Upgrading to elite void costs 200 commendation points for each piece"
+        },
+        {
+          "page": "Unlockable content",
+          "quote": "200 Commendation points each to upgrade the Void knight top/Void knight robe to their elite counterpart."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Elite_Void_Knight_equipment"
+    },
+    {
+      "id": "crystal-saw",
+      "name": "Crystal saw",
+      "page": "Crystal saw",
+      "kind": "equipment",
+      "requires": {
+        "t": "quest",
+        "quest": "The Eyes of Glouphrie",
+        "state": "completed"
+      },
+      "have": {
+        "t": "any",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Crystal saw"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Crystal saw seed"
+            ]
+          }
+        ]
+      },
+      "weight": 2,
+      "tags": [
+        "qol"
+      ],
+      "evidence": [
+        {
+          "page": "Crystal saw",
+          "quote": "A crystal saw is an item made from a crystal saw seed by invoking a singing bowl in either Brimstail's cave or Prifddinas."
+        },
+        {
+          "page": "Crystal saw",
+          "quote": "The seed is awarded to players who complete The Eyes of Glouphrie quest."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Crystal_saw"
+    },
+    {
+      "id": "dragon-scimitar",
+      "name": "Dragon scimitar",
+      "page": "Dragon scimitar",
+      "kind": "equipment",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Monkey Madness I",
+            "state": "completed"
+          },
+          {
+            "t": "gp",
+            "amount": 100000
+          }
+        ]
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Dragon scimitar"
+        ]
+      },
+      "weight": 3,
+      "tags": [
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Dragon scimitar",
+          "quote": "It can only be wielded by players who have 60 Attack and have completed the Monkey Madness I quest. It may be purchased from Daga on Ape Atoll for 100,000 coins."
+        },
+        {
+          "page": "Dragon scimitar",
+          "quote": "The dragon scimitar is the strongest scimitar"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Dragon_scimitar"
+    },
+    {
+      "id": "helm-of-neitiznot",
+      "name": "Helm of neitiznot",
+      "page": "Helm of neitiznot",
+      "kind": "equipment",
+      "requires": {
+        "t": "quest",
+        "quest": "The Fremennik Isles",
+        "state": "completed"
+      },
+      "have": {
+        "t": "any",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Helm of neitiznot"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Neitiznot faceguard"
+            ]
+          }
+        ]
+      },
+      "weight": 3,
+      "tags": [
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Helm of neitiznot",
+          "quote": "The Helm of Neitiznot is a helmet awarded to players upon completing The Fremennik Isles quest"
+        },
+        {
+          "page": "Template:Optimal quest guide/Recommended Quests",
+          "quote": "allows a basilisk jaw to be combined with a helm of Neitiznot to create the Neitiznot faceguard"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Helm_of_neitiznot"
+    },
+    {
+      "id": "neitiznot-faceguard",
+      "name": "Neitiznot faceguard",
+      "page": "Neitiznot faceguard",
+      "kind": "equipment",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "The Fremennik Exiles",
+            "state": "completed"
+          },
+          {
+            "t": "item",
+            "names": [
+              "Helm of neitiznot"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Basilisk jaw"
+            ]
+          }
+        ]
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Neitiznot faceguard"
+        ]
+      },
+      "weight": 3,
+      "tags": [
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Neitiznot faceguard",
+          "quote": "The Neitiznot faceguard is an upgraded helm of Neitiznot that requires 70 Defence and completion of The Fremennik Exiles to wear."
+        },
+        {
+          "page": "Neitiznot faceguard",
+          "quote": "It can be made by combining a helm of Neitiznot and a basilisk jaw"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Neitiznot_faceguard"
+    },
+    {
+      "id": "ibans-staff",
+      "name": "Iban's staff",
+      "page": "Iban's staff",
+      "kind": "equipment",
+      "requires": {
+        "t": "quest",
+        "quest": "Underground Pass",
+        "state": "completed"
+      },
+      "have": {
+        "t": "any",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Iban's staff"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Iban's staff (u)"
+            ]
+          }
+        ]
+      },
+      "weight": 2,
+      "tags": [
+        "magic"
+      ],
+      "evidence": [
+        {
+          "page": "Iban's staff",
+          "quote": "It is obtained by defeating the evil mage Iban at the end of the Underground Pass quest."
+        },
+        {
+          "page": "Iban's staff",
+          "quote": "The Dark Mage in West Ardougne will upgrade an Iban's staff to an Iban's staff (u)"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Iban's_staff"
+    },
+    {
+      "id": "black-mask",
+      "name": "Black mask",
+      "page": "Black mask",
+      "kind": "equipment",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "slayer",
+            "level": 58
+          },
+          {
+            "t": "quest",
+            "quest": "Cabin Fever",
+            "state": "completed"
+          }
+        ]
+      },
+      "have": {
+        "t": "any",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Black mask"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Black mask (i)"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Slayer helmet"
+            ]
+          }
+        ]
+      },
+      "weight": 3,
+      "tags": [
+        "slayer"
+      ],
+      "evidence": [
+        {
+          "page": "Black mask",
+          "quote": "The black mask is a rare drop from cave horrors. Killing them requires 58 Slayer and completion of the Cabin Fever quest"
+        },
+        {
+          "page": "Black mask",
+          "quote": "players can imbue a black mask, making it into a black mask (i)"
+        },
+        {
+          "page": "Black mask",
+          "quote": "can combine a black mask with other items of Slayer headgear to make a slayer helmet"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Black_mask"
+    },
+    {
+      "id": "magic-secateurs",
+      "name": "Magic secateurs",
+      "page": "Magic secateurs",
+      "kind": "equipment",
+      "requires": {
+        "t": "quest",
+        "quest": "Fairytale I - Growing Pains",
+        "state": "completed"
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Magic secateurs"
+        ]
+      },
+      "weight": 2,
+      "tags": [
+        "qol"
+      ],
+      "evidence": [
+        {
+          "page": "Magic secateurs",
+          "quote": "Magic secateurs are obtained during the quest Fairytale I - Growing Pains from Malignius Mortifer, south of Falador."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Magic_secateurs"
+    },
+    {
+      "id": "dramen-staff",
+      "name": "Dramen staff",
+      "page": "Dramen staff",
+      "kind": "equipment",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Lost City",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "crafting",
+            "level": 31
+          }
+        ]
+      },
+      "have": {
+        "t": "any",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Dramen staff"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Lunar staff"
+            ]
+          }
+        ]
+      },
+      "weight": 3,
+      "tags": [
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Dramen staff",
+          "quote": "The dramen staff allows players to enter Zanaris from the shed in the Lumbridge Swamp after completion of the Lost City quest."
+        },
+        {
+          "page": "Dramen staff",
+          "quote": "Players can obtain the staff by using a knife on a dramen branch, which requires a Crafting level of 31."
+        },
+        {
+          "page": "Dramen staff",
+          "quote": "players upgrade their staff into a lunar staff"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Dramen_staff"
+    },
+    {
+      "id": "radas-blessing-4",
+      "name": "Rada's blessing 4",
+      "page": "Rada's blessing 4",
+      "kind": "equipment",
+      "requires": {
+        "t": "diary",
+        "area": "Kourend & Kebos",
+        "tier": "elite"
+      },
+      "have": null,
+      "weight": 2,
+      "tags": [
+        "prayer",
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Rada's blessing 4",
+          "quote": "Rada's blessing 4 is an Achievement diary reward for completing all elite Kourend & Kebos Diary tasks."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Rada's_blessing_4"
+    },
+    {
+      "id": "malevolent-masquerade",
+      "name": "Malevolent masquerade",
+      "page": "Slayer Rewards",
+      "kind": "slayer",
+      "requires": {
+        "t": "manual",
+        "text": "400 Slayer reward points"
+      },
+      "have": {
+        "t": "slayerUnlock",
+        "key": "slayerHelmet",
+        "text": "Malevolent masquerade"
+      },
+      "weight": 4,
+      "tags": [
+        "slayer"
+      ],
+      "evidence": [
+        {
+          "page": "Slayer helmet",
+          "quote": "who have unlocked the \"Malevolent masquerade\" ability for 400 Slayer reward points"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Slayer_Rewards"
+    },
+    {
+      "id": "bigger-and-badder",
+      "name": "Bigger and Badder",
+      "page": "Slayer Rewards",
+      "kind": "slayer",
+      "requires": {
+        "t": "manual",
+        "text": "50 Slayer reward points"
+      },
+      "have": {
+        "t": "slayerUnlock",
+        "key": "superiorMonsters",
+        "text": "Bigger and Badder"
+      },
+      "weight": 3,
+      "tags": [
+        "slayer",
+        "money"
+      ],
+      "evidence": [
+        {
+          "page": "Imbued heart",
+          "quote": "after purchasing the unlock Bigger and Badder for 50 Slayer reward points from any Slayer master"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Slayer_Rewards"
+    },
+    {
+      "id": "ring-bling",
+      "name": "Ring bling",
+      "page": "Slayer Rewards",
+      "kind": "slayer",
+      "requires": {
+        "t": "unlock",
+        "id": "progress:milestone:ring-bling",
+        "text": "The Ring bling unlock bought",
+        "quoted": "Ring bling unlock"
+      },
+      "have": null,
+      "weight": 2,
+      "tags": [
+        "slayer",
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Slayer ring (eternal)",
+          "quote": "having purchased the Ring bling unlock from any Slayer master for 150 Slayer reward points"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Slayer_Rewards"
+    },
+    {
+      "id": "herb-sack",
+      "name": "Herb sack",
+      "page": "Herb sack",
+      "kind": "slayer",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "herblore",
+            "level": 58
+          },
+          {
+            "t": "any",
+            "of": [
+              {
+                "t": "manual",
+                "text": "750 Slayer reward points"
+              },
+              {
+                "t": "manual",
+                "text": "250 Tithe Farm points"
+              }
+            ]
+          }
+        ]
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Herb sack"
+        ]
+      },
+      "weight": 2,
+      "tags": [
+        "slayer",
+        "qol"
+      ],
+      "evidence": [
+        {
+          "page": "Herb sack",
+          "quote": "A herb sack is an item that can be bought from Slayer masters for 750 Slayer reward points or from Farmer Gricoller's Rewards for 250 Tithe Farm points. Buying one requires level 58 in Herblore"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Herb_sack"
+    },
+    {
+      "id": "ancient-magicks",
+      "name": "Ancient Magicks",
+      "page": "Ancient Magicks",
+      "kind": "spell",
+      "requires": {
+        "t": "quest",
+        "quest": "Desert Treasure I",
+        "state": "completed"
+      },
+      "have": null,
+      "weight": 4,
+      "tags": [
+        "magic"
+      ],
+      "evidence": [
+        {
+          "page": "Ancient Magicks",
+          "quote": "Ancient Magicks (also known as Ancients) are a series of Magic spells unlocked upon completion of the quest Desert Treasure I."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Ancient_Magicks"
+    },
+    {
+      "id": "lunar-spellbook",
+      "name": "Lunar spellbook",
+      "page": "Lunar spellbook",
+      "kind": "spell",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Lunar Diplomacy",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 65
+          },
+          {
+            "t": "skill",
+            "skill": "defence",
+            "level": 40
+          }
+        ]
+      },
+      "have": null,
+      "weight": 3,
+      "tags": [
+        "magic"
+      ],
+      "evidence": [
+        {
+          "page": "Lunar spellbook",
+          "quote": "The Lunar spellbook is a spellbook that players can access upon completion of the quest Lunar Diplomacy"
+        },
+        {
+          "page": "Lunar spellbook",
+          "quote": "65 Magic and 40 Defence without boosts are required to cast any Lunar spell."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Lunar_spellbook"
+    },
+    {
+      "id": "vengeance",
+      "name": "Vengeance",
+      "page": "Vengeance",
+      "kind": "spell",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Lunar Diplomacy",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 94
+          },
+          {
+            "t": "skill",
+            "skill": "defence",
+            "level": 40
+          }
+        ]
+      },
+      "have": null,
+      "weight": 3,
+      "tags": [
+        "magic",
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Vengeance",
+          "quote": "Vengeance is a level 94 Lunar spell"
+        },
+        {
+          "page": "Vengeance",
+          "quote": "As with all Lunar spells, the quest Lunar Diplomacy must be completed to cast Vengeance."
+        },
+        {
+          "page": "Lunar spellbook",
+          "quote": "65 Magic and 40 Defence without boosts are required to cast any Lunar spell."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Vengeance"
+    },
+    {
+      "id": "ice-barrage",
+      "name": "Ice Barrage",
+      "page": "Ice Barrage",
+      "kind": "spell",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Desert Treasure I",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 94
+          }
+        ]
+      },
+      "have": null,
+      "weight": 4,
+      "tags": [
+        "magic",
+        "slayer"
+      ],
+      "evidence": [
+        {
+          "page": "Ice Barrage",
+          "quote": "Ice Barrage is the highest tier Ice spell from the Ancient Magicks spellbook, available at level 94 Magic."
+        },
+        {
+          "page": "Ice Barrage",
+          "quote": "As with all Ancient Magicks spells the quest Desert Treasure I must be completed to cast this spell."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Ice_Barrage"
+    },
+    {
+      "id": "thralls",
+      "name": "Thralls",
+      "page": "Thrall",
+      "kind": "spell",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "A Kingdom Divided",
+            "state": "completed"
+          },
+          {
+            "t": "item",
+            "names": [
+              "Book of the dead"
+            ]
+          },
+          {
+            "t": "skill",
+            "skill": "magic",
+            "level": 38
+          }
+        ]
+      },
+      "have": null,
+      "weight": 4,
+      "tags": [
+        "magic"
+      ],
+      "evidence": [
+        {
+          "page": "Arceuus spellbook",
+          "quote": "Requires having the Book of the Dead equipped or in the player's inventory (which is obtained upon completion of A Kingdom Divided)."
+        },
+        {
+          "page": "Thrall",
+          "quote": "Thralls are undead beings which can be summoned to attack enemies."
+        }
+      ],
+      "validated": false,
+      "source": "https://oldschool.runescape.wiki/w/Thrall"
+    },
+    {
+      "id": "book-of-the-dead",
+      "name": "Book of the Dead",
+      "page": "Book of the Dead",
+      "kind": "other",
+      "requires": {
+        "t": "quest",
+        "quest": "A Kingdom Divided",
+        "state": "completed"
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Book of the dead"
+        ]
+      },
+      "weight": 3,
+      "tags": [
+        "magic",
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Book of the Dead",
+          "quote": "The Book of the Dead is an equipable book obtained as a reward from completing A Kingdom Divided."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Book_of_the_Dead"
+    },
+    {
+      "id": "fairy-rings",
+      "name": "Fairy rings",
+      "page": "Fairy ring",
+      "kind": "transport",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Fairytale I - Growing Pains",
+            "state": "completed"
+          },
+          {
+            "t": "quest",
+            "quest": "Fairytale II - Cure a Queen",
+            "state": "partial"
+          },
+          {
+            "t": "any",
+            "of": [
+              {
+                "t": "item",
+                "names": [
+                  "Dramen staff"
+                ]
+              },
+              {
+                "t": "item",
+                "names": [
+                  "Lunar staff"
+                ]
+              },
+              {
+                "t": "diary",
+                "area": "Lumbridge & Draynor",
+                "tier": "elite"
+              }
+            ]
+          }
+        ]
+      },
+      "have": null,
+      "weight": 5,
+      "tags": [
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "The fairy ring transportation system is unlocked by members after starting the Fairytale II - Cure a Queen quest and getting permission from the Fairy Godfather."
+        },
+        {
+          "page": "Fairy ring",
+          "quote": "Players can access the fairy ring system from any fairy ring while wielding either a dramen staff or lunar staff."
+        },
+        {
+          "page": "Fairy ring",
+          "quote": "If the elite Lumbridge & Draynor Diary is completed, no staff of either kind is needed."
+        },
+        {
+          "page": "Fairy ring",
+          "quote": "Note that Fairytale I - Growing Pains must be completed to access the fairy rings."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
+      "id": "spirit-trees",
+      "name": "Spirit trees",
+      "page": "Spirit tree",
+      "kind": "transport",
+      "requires": {
+        "t": "quest",
+        "quest": "Tree Gnome Village",
+        "state": "completed"
+      },
+      "have": null,
+      "weight": 3,
+      "tags": [
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Spirit tree",
+          "quote": "Completion of the Tree Gnome Village quest is required for access to the network."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Spirit_tree"
+    },
+    {
+      "id": "ardougne-cloak-1",
+      "name": "Ardougne cloak 1",
+      "page": "Ardougne cloak 1",
+      "kind": "transport",
+      "requires": {
+        "t": "diary",
+        "area": "Ardougne",
+        "tier": "easy"
+      },
+      "have": null,
+      "weight": 3,
+      "tags": [
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Ardougne cloak 1",
+          "quote": "The Ardougne cloak 1 is a reward from completing the easy Ardougne Diary"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Ardougne_cloak_1"
+    },
+    {
+      "id": "explorers-ring-2",
+      "name": "Explorer's ring 2",
+      "page": "Explorer's ring 2",
+      "kind": "transport",
+      "requires": {
+        "t": "diary",
+        "area": "Lumbridge & Draynor",
+        "tier": "medium"
+      },
+      "have": null,
+      "weight": 2,
+      "tags": [
+        "transport",
+        "qol"
+      ],
+      "evidence": [
+        {
+          "page": "Explorer's ring 2",
+          "quote": "The Explorer's ring 2 is a reward from completing the medium Lumbridge & Draynor Diary."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Explorer's_ring_2"
+    },
+    {
+      "id": "morytania-legs-3",
+      "name": "Morytania legs 3",
+      "page": "Morytania legs 3",
+      "kind": "transport",
+      "requires": {
+        "t": "diary",
+        "area": "Morytania",
+        "tier": "hard"
+      },
+      "have": null,
+      "weight": 3,
+      "tags": [
+        "transport",
+        "prayer"
+      ],
+      "evidence": [
+        {
+          "page": "Morytania legs 3",
+          "quote": "The Morytania legs 3 is a reward for completing all of the tasks in the hard Morytania Diary"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Morytania_legs_3"
+    },
+    {
+      "id": "royal-seed-pod",
+      "name": "Royal seed pod",
+      "page": "Royal seed pod",
+      "kind": "transport",
+      "requires": {
+        "t": "quest",
+        "quest": "Monkey Madness II",
+        "state": "completed"
+      },
+      "have": null,
+      "weight": 3,
+      "tags": [
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Royal seed pod",
+          "quote": "The royal seed pod is rewarded to the player by King Narnode Shareen after completing Monkey Madness II."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Royal_seed_pod"
+    },
+    {
+      "id": "ectophial",
+      "name": "Ectophial",
+      "page": "Ectophial",
+      "kind": "transport",
+      "requires": {
+        "t": "quest",
+        "quest": "Ghosts Ahoy",
+        "state": "completed"
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Ectophial"
+        ]
+      },
+      "weight": 3,
+      "tags": [
+        "transport",
+        "prayer"
+      ],
+      "evidence": [
+        {
+          "page": "Ectophial",
+          "quote": "The ectophial is a reward for completing the Ghosts Ahoy quest."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Ectophial"
+    },
+    {
+      "id": "slayer-ring-eternal",
+      "name": "Slayer ring (eternal)",
+      "page": "Slayer ring (eternal)",
+      "kind": "transport",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "crafting",
+            "level": 75
+          },
+          {
+            "t": "unlock",
+            "id": "progress:milestone:ring-bling",
+            "text": "The Ring bling unlock bought",
+            "quoted": "Ring bling unlock"
+          },
+          {
+            "t": "item",
+            "names": [
+              "Eternal gem"
+            ]
+          }
+        ]
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Slayer ring (eternal)"
+        ]
+      },
+      "weight": 3,
+      "tags": [
+        "slayer",
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Slayer ring (eternal)",
+          "quote": "namely 75 Crafting and having purchased the Ring bling unlock from any Slayer master for 150 Slayer reward points"
+        },
+        {
+          "page": "Slayer ring (eternal)",
+          "quote": "Players can obtain an eternal gem by killing superior slayer monsters"
+        },
+        {
+          "page": "Slayer ring (eternal)",
+          "quote": "The Slayer ring (eternal) is a special slayer ring"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Slayer_ring_(eternal)"
+    },
+    {
+      "id": "gnome-glider",
+      "name": "Gnome glider",
+      "page": "Gnome glider",
+      "kind": "transport",
+      "requires": {
+        "t": "quest",
+        "quest": "The Grand Tree",
+        "state": "completed"
+      },
+      "have": null,
+      "weight": 2,
+      "tags": [
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Template:Optimal quest guide/Recommended Quests",
+          "quote": "The Grand Tree — Unlocks the gnome glider transport system"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Gnome_glider"
+    },
+    {
+      "id": "eagle-transport-system",
+      "name": "Eagle transport system",
+      "page": "Eagle transport system",
+      "kind": "transport",
+      "requires": {
+        "t": "quest",
+        "quest": "Eagles' Peak",
+        "state": "completed"
+      },
+      "have": null,
+      "weight": 1,
+      "tags": [
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Template:Optimal quest guide/Recommended Quests",
+          "quote": "Eagles' Peak — Unlocks the eagle transport system"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Eagle_transport_system"
+    },
+    {
+      "id": "balloon-transport-system",
+      "name": "Balloon transport system",
+      "page": "Balloon transport system",
+      "kind": "transport",
+      "requires": {
+        "t": "quest",
+        "quest": "Enlightened Journey",
+        "state": "completed"
+      },
+      "have": null,
+      "weight": 1,
+      "tags": [
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Template:Optimal quest guide/Recommended Quests",
+          "quote": "Enlightened Journey — Unlocks the balloon transport system"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Balloon_transport_system"
+    },
+    {
+      "id": "drakans-medallion",
+      "name": "Drakan's medallion",
+      "page": "Drakan's medallion",
+      "kind": "transport",
+      "requires": {
+        "t": "quest",
+        "quest": "A Taste of Hope",
+        "state": "completed"
+      },
+      "have": {
+        "t": "item",
+        "names": [
+          "Drakan's medallion"
+        ]
+      },
+      "weight": 2,
+      "tags": [
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Template:Optimal quest guide/Recommended Quests",
+          "quote": "A Taste of Hope — Rewards Drakan's medallion"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Drakan's_medallion"
+    },
+    {
+      "id": "kharedsts-memoirs",
+      "name": "Kharedst's memoirs",
+      "page": "Kharedst's memoirs",
+      "kind": "transport",
+      "requires": {
+        "t": "quest",
+        "quest": "Client of Kourend",
+        "state": "completed"
+      },
+      "have": {
+        "t": "any",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Kharedst's memoirs"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Book of the dead"
+            ]
+          }
+        ]
+      },
+      "weight": 1,
+      "tags": [
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Template:Optimal quest guide/Recommended Quests",
+          "quote": "Client of Kourend — Unlocks the Kourend Castle Teleport spell and corresponding teleport tablet, and rewards Kharedst's memoirs; A Kingdom Divided upgrades it to the Book of the dead"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Kharedst's_memoirs"
+    },
+    {
+      "id": "knight-waves-training-ground",
+      "name": "Knight Waves Training Ground",
+      "page": "Knight Waves Training Ground",
+      "kind": "access",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "King's Ransom",
+            "state": "completed"
+          },
+          {
+            "t": "unlock",
+            "id": "progress:milestone:knight-waves-training-ground",
+            "text": "The Knight Waves Training Grounds completed",
+            "quoted": "After completing the training room"
+          }
+        ]
+      },
+      "have": null,
+      "weight": 3,
+      "tags": [
+        "prayer",
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Knight Waves Training Ground",
+          "quote": "Players must have completed the King's Ransom quest to enter."
+        },
+        {
+          "page": "Knight Waves Training Ground",
+          "quote": "After completing the training room, players unlock the Chivalry (level 60 Prayer and 65 Defence) and Piety (level 70 Prayer and 70 Defence) prayers."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Knight_Waves_Training_Ground"
+    },
+    {
+      "id": "warriors-guild",
+      "name": "Warriors' Guild",
+      "page": "Warriors' Guild",
+      "kind": "access",
+      "requires": {
+        "t": "any",
+        "of": [
+          {
+            "t": "skill",
+            "skill": "attack",
+            "level": 99
+          },
+          {
+            "t": "skill",
+            "skill": "strength",
+            "level": 99
+          },
+          {
+            "t": "manual",
+            "text": "combined Attack and Strength level of at least 130"
+          }
+        ]
+      },
+      "have": null,
+      "weight": 3,
+      "tags": [
+        "melee"
+      ],
+      "evidence": [
+        {
+          "page": "Warriors' Guild",
+          "quote": "Only players with a combined Attack and Strength level of at least 130 (or level 99 in either skill), are allowed entry"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Warriors'_Guild"
+    },
+    {
+      "id": "god-wars-dungeon",
+      "name": "God Wars Dungeon",
+      "page": "God Wars Dungeon",
+      "kind": "access",
+      "requires": {
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Troll Stronghold",
+            "state": "partial"
+          },
+          {
+            "t": "any",
+            "of": [
+              {
+                "t": "skill",
+                "skill": "agility",
+                "level": 60
+              },
+              {
+                "t": "skill",
+                "skill": "strength",
+                "level": 60
+              }
+            ]
+          }
+        ]
+      },
+      "have": null,
+      "weight": 4,
+      "tags": [
+        "money"
+      ],
+      "evidence": [
+        {
+          "page": "Unlockable content",
+          "quote": "Partial completion of the Troll Stronghold quest and having talked to the the dying knight."
+        },
+        {
+          "page": "Unlockable content",
+          "quote": "Either 60 Agility or 60 Strength is required to navigate pass the boulder blocking access to the entrance to God Wars Dungeon."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/God_Wars_Dungeon"
+    },
+    {
+      "id": "myths-guild",
+      "name": "Myths' Guild",
+      "page": "Myths' Guild",
+      "kind": "access",
+      "requires": {
+        "t": "quest",
+        "quest": "Dragon Slayer II",
+        "state": "completed"
+      },
+      "have": null,
+      "weight": 2,
+      "tags": [
+        "qol"
+      ],
+      "evidence": [
+        {
+          "page": "Myths' Guild",
+          "quote": "The player can gain access by helping uncover the lost history of the origin of dragons by completing the Dragon Slayer II quest."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Myths'_Guild"
+    },
+    {
+      "id": "prifddinas",
+      "name": "Prifddinas",
+      "page": "Prifddinas",
+      "kind": "access",
+      "requires": {
+        "t": "quest",
+        "quest": "Song of the Elves",
+        "state": "completed"
+      },
+      "have": null,
+      "weight": 4,
+      "tags": [
+        "money",
+        "qol"
+      ],
+      "evidence": [
+        {
+          "page": "Prifddinas",
+          "quote": "In order to enter the city, the quest Song of the Elves must be completed."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Prifddinas"
+    },
+    {
+      "id": "fossil-island",
+      "name": "Fossil Island",
+      "page": "Fossil Island",
+      "kind": "access",
+      "requires": {
+        "t": "quest",
+        "quest": "Bone Voyage",
+        "state": "completed"
+      },
+      "have": null,
+      "weight": 2,
+      "tags": [
+        "qol"
+      ],
+      "evidence": [
+        {
+          "page": "Fossil Island",
+          "quote": "In order to reach the island, players must have completed the Bone Voyage quest."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Fossil_Island"
+    },
+    {
+      "id": "zanaris",
+      "name": "Zanaris",
+      "page": "Zanaris",
+      "kind": "access",
+      "requires": {
+        "t": "quest",
+        "quest": "Lost City",
+        "state": "completed"
+      },
+      "have": null,
+      "weight": 2,
+      "tags": [
+        "transport"
+      ],
+      "evidence": [
+        {
+          "page": "Template:Optimal quest guide/Recommended Quests",
+          "quote": "Lost City — Unlocks Zanaris"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Zanaris"
+    },
+    {
+      "id": "ape-atoll",
+      "name": "Ape Atoll",
+      "page": "Ape Atoll",
+      "kind": "access",
+      "requires": {
+        "t": "quest",
+        "quest": "Monkey Madness I",
+        "state": "partial"
+      },
+      "have": null,
+      "weight": 2,
+      "tags": [
+        "qol"
+      ],
+      "evidence": [
+        {
+          "page": "Ape Atoll",
+          "quote": "It is only accessible to players who have partially or fully completed the Monkey Madness I quest."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Ape_Atoll"
+    },
+    {
+      "id": "abyss",
+      "name": "Abyss",
+      "page": "Abyss",
+      "kind": "access",
+      "requires": {
+        "t": "quest",
+        "quest": "Enter the Abyss",
+        "state": "completed"
+      },
+      "have": null,
+      "weight": 3,
+      "tags": [
+        "money"
+      ],
+      "evidence": [
+        {
+          "page": "Abyss",
+          "quote": "Accessing this area of the Abyss requires completion of the miniquest Enter the Abyss."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Abyss"
+    },
+    {
+      "id": "kandarin-headgear-1",
+      "name": "Kandarin headgear 1",
+      "page": "Kandarin headgear 1",
+      "kind": "other",
+      "requires": {
+        "t": "diary",
+        "area": "Kandarin",
+        "tier": "easy"
+      },
+      "have": null,
+      "weight": 1,
+      "tags": [
+        "qol"
+      ],
+      "evidence": [
+        {
+          "page": "Kandarin headgear 1",
+          "quote": "The Kandarin headgear 1 is a reward from completing the easy Kandarin Diary tasks"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Kandarin_headgear_1"
+    },
+    {
+      "id": "bonecrusher",
+      "name": "Bonecrusher",
+      "page": "Bonecrusher",
+      "kind": "other",
+      "requires": {
+        "t": "diary",
+        "area": "Morytania",
+        "tier": "hard"
+      },
+      "have": null,
+      "weight": 3,
+      "tags": [
+        "prayer",
+        "qol"
+      ],
+      "evidence": [
+        {
+          "page": "Bonecrusher",
+          "quote": "The bonecrusher is a reward from the hard Morytania Diary."
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Bonecrusher"
+    },
+    {
+      "id": "zenyte-shard",
+      "name": "Zenyte shard",
+      "page": "Zenyte shard",
+      "kind": "other",
+      "requires": {
+        "t": "quest",
+        "quest": "Monkey Madness II",
+        "state": "completed"
+      },
+      "have": {
+        "t": "any",
+        "of": [
+          {
+            "t": "item",
+            "names": [
+              "Zenyte shard"
+            ]
+          },
+          {
+            "t": "item",
+            "names": [
+              "Uncut zenyte"
+            ]
+          }
+        ]
+      },
+      "weight": 3,
+      "tags": [
+        "money"
+      ],
+      "evidence": [
+        {
+          "page": "Zenyte shard",
+          "quote": "The zenyte shard is a rare drop received from tortured and demonic gorillas in the Crash Site Cavern, which can be accessed after completion of Monkey Madness II."
+        },
+        {
+          "page": "Zenyte shard",
+          "quote": "In order to create an uncut zenyte, the shard must be fused with a cut onyx"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Zenyte_shard"
+    },
+    {
+      "id": "ornate-rejuvenation-pool",
+      "name": "Ornate rejuvenation pool",
+      "page": "Ornate rejuvenation pool",
+      "kind": "other",
+      "requires": {
+        "t": "skill",
+        "skill": "construction",
+        "level": 90,
+        "boostable": true
+      },
+      "have": {
+        "t": "unlock",
+        "id": "progress:milestone:ornate-rejuvenation-pool",
+        "text": "The ornate rejuvenation pool built in your house",
+        "quoted": "The ornate rejuvenation pool can be built in the pool space of the superior garden in a player-owned house"
+      },
+      "weight": 4,
+      "tags": [
+        "qol"
+      ],
+      "evidence": [
+        {
+          "page": "Ornate rejuvenation pool",
+          "quote": "The ornate rejuvenation pool can be built in the pool space of the superior garden in a player-owned house."
+        },
+        {
+          "page": "Ornate rejuvenation pool",
+          "quote": "It requires 90 Construction to upgrade the fancy rejuvenation pool"
+        }
+      ],
+      "validated": true,
+      "source": "https://oldschool.runescape.wiki/w/Ornate_rejuvenation_pool"
+    }
+  ]
+}

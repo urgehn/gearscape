@@ -10,8 +10,8 @@
 // What it cuts: four diary pages whole, the Optimal quest guide and its notable unlocks, the
 // Combat Achievements page with the wiki's globals its tables and a diary page write as
 // {{Globals|<key>}} (R4), the combat_achievement bucket whole with the wiki's completion figures
-// of its tasks, the quest bucket's rows of a chosen set of quests and the closure of their
-// prerequisites, the quest list's rows of those quests and every miniquest row in the page's own
+// of its tasks, the quest bucket's rows of a chosen set of quests and of the quests the rows of
+// src/shared/data/milestones.json name, with the closure of their prerequisites, the quest list's rows of those quests and every miniquest row in the page's own
 // table markup, the names of RuneLite's Quest enum, the lead sections of the milestone pages, the
 // saved page "Unlockable content", and sections.json, the invented diary tiers, Combat Achievement
 // tasks and open quests of the four synthetic banks.
@@ -30,6 +30,8 @@ import { megabytes, pageSlug, rowsPerLine, withReadme, writeFiles } from './cut-
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_OUT = path.resolve(HERE, '../../test/fixtures/progress');
 const EXTRA_NAMES_FILE = path.join(HERE, 'setup-extra-names.json');
+// The table of milestones (task 6): the quests its rows name join the closure.
+const MILESTONES_FILE = path.resolve(HERE, '../../src/shared/data/milestones.json');
 
 // The four diary pages, whole (D25).
 export const DIARY_FIXTURES = Object.freeze(['Western Provinces Diary', 'Morytania Diary', 'Lumbridge & Draynor Diary', 'Kourend & Kebos Diary']);
@@ -93,9 +95,19 @@ function questPagesIn(text, pagesByKey) {
   return linkTargets(text).map((title) => pagesByKey.get(title.toLowerCase())).filter((page) => page !== undefined);
 }
 
-// → the rows of the chosen quests and of every quest their requirements, or the four diary pages,
-// link to, again and again until no row adds one: in the order of the bucket.
-export function questClosure(rows, diaryPages) {
+// table: milestones.json. → the quests its rows name, in its requires and have trees (every row,
+// validated or not), each once, in the order of the table (D25: the fixture milestones' quests join
+// the closure).
+export function milestoneQuests(table) {
+  const leaves = (req) => (req === null || typeof req !== 'object' ? [] : req.t === 'all' || req.t === 'any' ? (req.of ?? []).flatMap(leaves) : [req]);
+  const rows = Array.isArray(table?.rows) ? table.rows : [];
+  return [...new Set(rows.flatMap((row) => [...leaves(row.requires), ...leaves(row.have)]).filter((leaf) => leaf.t === 'quest').map((leaf) => leaf.quest))];
+}
+
+// → the rows of the chosen quests, of the quests the milestones name (extraQuests, as the bucket
+// names their pages, case not counted) and of every quest their requirements, or the four diary
+// pages, link to, again and again until no row adds one: in the order of the bucket.
+export function questClosure(rows, diaryPages, extraQuests = []) {
   const pagesByKey = new Map(rows.map((row) => [row.page_name.toLowerCase(), row.page_name]));
   const wanted = new Set();
   const queue = [];
@@ -108,6 +120,11 @@ export function questClosure(rows, diaryPages) {
     const own = rows.filter((row) => row.page_name === name || (name === PARTS_OF && row.page_name.startsWith(`${PARTS_OF}/`)));
     if (own.length === 0) throw new Error(`the saved quest bucket has no row of "${name}"`);
     for (const row of own) add(row.page_name);
+  }
+  for (const name of extraQuests) {
+    const page = pagesByKey.get(String(name).toLowerCase());
+    if (page === undefined) throw new Error(`the saved quest bucket has no row of the milestones' quest "${name}"`);
+    add(page);
   }
   for (const page of diaryPages) for (const quest of questPagesIn(page.content, pagesByKey)) add(quest);
   while (queue.length > 0) {
@@ -180,7 +197,7 @@ export function bankSections(caRows) {
 
 const pageText = (page) => `<!-- ${page.title} rev ${page.revid} ${page.timestamp} -->\n${page.content}`;
 
-function cut(saved, extra) {
+function cut(saved, extra, milestones) {
   const missing = ['progressPages', 'questRowsFull', 'questListHtml', 'globals', 'milestoneLeads', 'questEnum', 'caCompletion'].filter((key) => saved[key] === null);
   if (missing.length > 0) throw new Error(`the saved data has no ${missing.join(', ')} under stage-3b/data: run scripts/data/fetch-3b.mjs first`);
 
@@ -190,7 +207,7 @@ function cut(saved, extra) {
     return found;
   };
   const diaries = DIARY_FIXTURES.map(page);
-  const questRows = questClosure(saved.questRowsFull, diaries);
+  const questRows = questClosure(saved.questRowsFull, diaries, milestoneQuests(milestones));
   const pages = new Set(questRows.map((row) => row.page_name));
   const questList = questListSlice(saved.questListHtml, (id) => pages.has(id) || id === PARTS_OF);
 
@@ -281,7 +298,7 @@ ${pageLine('ca-completion.json', data.completion)}
 | \`globals.json\` | The wiki's globals the pages above write as \`{{Globals|<key>}}\`, as R4 expanded them: \`{ [key]: number }\`, ${Object.keys(data.globals).length} keys ("quest points", "quests", "ca total tasks", and per Combat Achievement tier "ca <tier> tasks", "ca <tier> task points" and "ca <tier> points", the Grandmaster tier written "gm"). | \`stage-3b/data/globals_0.json\` (R4) |
 | \`ca-rows.json\` | The ${data.caRows.length} rows of the \`combat_achievement\` bucket, whole, every field it was fetched with (\`page_name\`, \`id\`, \`name\`, \`tier\`, \`monster\`, \`type\`, \`task\`), in the order of the bucket. | \`progress-research-7k2/ca_0.json\`, \`ca_500.json\` |
 | \`ca-completion.json\` | The page "${COMPLETION_PAGE}" as \`{ title, revid, timestamp, content }\`: the wiki's completion figure of each task (a percentage), keyed by the task's id, as the page's JSON text. The list of every task (\`{{Combat Achievements list}}\`, which invokes Module:Combat Achievements) reads it. | \`stage-3b/data/ca_completion_0.json\` (R7) |
-| \`quest-rows.json\` | ${data.questRows.length} raw rows of the \`quest\` bucket, every field: those of ${CHOSEN_QUESTS.map((name) => `"${name}"`).join(', ')} (the last as the rows of its pages "${PARTS_OF}/…", the eleven of its full guide among them), of every quest the four diary pages link to, and of every quest the requirements of a row kept link to, until no row adds one (the closure). In the order of the bucket. | \`stage-3b/data/quests_0.json\` (R2) |
+| \`quest-rows.json\` | ${data.questRows.length} raw rows of the \`quest\` bucket, every field: those of ${CHOSEN_QUESTS.map((name) => `"${name}"`).join(', ')} (the last as the rows of its pages "${PARTS_OF}/…", the eleven of its full guide among them), of every quest the four diary pages link to, of every quest a row of \`src/shared/data/milestones.json\` names, and of every quest the requirements of a row kept link to, until no row adds one (the closure). In the order of the bucket. | \`stage-3b/data/quests_0.json\` (R2) |
 | \`quest-list.html\` | The rendered quest list (\`Quests/List\`), cut to its three tables of quests in the page's own markup, each behind its heading: the free-to-play and the members' table with the rows of the quests of \`quest-rows.json\` and of "${PARTS_OF}", and the miniquest table with every row. ${data.questListRows} rows. | \`stage-3b/data/questlist_0.json\` (R3) |
 | \`quest-enum.json\` | \`{ commit, file, names }\`: the ${data.questEnum.names.length} display names of RuneLite's \`Quest\` enum in its order, read by the cutter's own pattern from the source at commit ${data.questEnum.commit}. | \`stage-3b/data/rl_Quest.java\`, \`rl_quest_commit.json\` (R8) |
 | \`milestone-leads.json\` | \`{ pages, redirects }\`: the lead sections of the ${data.leads.pages.length} pages of \`scripts/data/milestone-pages.json\` as \`{ title, revid, timestamp, content }\`, and the ${data.leads.redirects.length} titles the wiki led to another page. | \`stage-3b/data/leads_0.json\`, \`leads_1.json\` (R5, R6) |
@@ -327,7 +344,8 @@ function main(argv) {
   const outDir = outAt === -1 ? DEFAULT_OUT : path.resolve(argv[outAt + 1] ?? '');
   const extra = JSON.parse(readFileSync(EXTRA_NAMES_FILE, 'utf8'));
 
-  const data = cut(loadSaved(root), extra);
+  const milestones = JSON.parse(readFileSync(MILESTONES_FILE, 'utf8'));
+  const data = cut(loadSaved(root), extra, milestones);
   const written = write(outDir, data);
 
   const kb = (bytes) => `${Math.round(bytes / 1000)} kB`;

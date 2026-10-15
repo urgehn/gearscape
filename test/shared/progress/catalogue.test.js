@@ -46,12 +46,12 @@ describe('catalogue', () => {
   it('catalogue: built from the fixtures, it holds the fixture quests, four areas, the guide, six tiers and 655 tasks', () => {
     const catalogue = build();
 
-    // 145 rows on 135 pages, of which "Recipe for Disaster/Full guide" (11 rows) is no quest: 134
-    // entries, every one a row of the fixture list (127 quests and 7 of its 19 miniquests).
-    expect(catalogue.quests).toHaveLength(134);
+    // 151 rows on 141 pages, of which "Recipe for Disaster/Full guide" (11 rows) is no quest: 140
+    // entries, every one a row of the fixture list (132 quests and 8 of its 19 miniquests).
+    expect(catalogue.quests).toHaveLength(140);
     expect(catalogue.quests.map((quest) => quest.key)).toEqual(readQuestRows(questRows(), { names, bossKeys, list: readQuestList(fixtureList(), { names }) }).quests.map((quest) => quest.key));
-    expect(catalogue.quests.filter((quest) => quest.qp === 0)).toHaveLength(7);
-    expect(catalogue.byKey.size).toBe(134);
+    expect(catalogue.quests.filter((quest) => quest.qp === 0)).toHaveLength(8);
+    expect(catalogue.byKey.size).toBe(140);
     expect(catalogue.byKey.get(questKey('Dragon Slayer II')).page).toBe('Dragon Slayer II');
     // The four diary pages, in the exporter's order of regions.
     expect(catalogue.diaries.map((area) => area.area)).toEqual(['Kourend & Kebos', 'Lumbridge & Draynor', 'Morytania', 'Western Provinces']);
@@ -77,7 +77,7 @@ describe('catalogue', () => {
     expect(noList.missing).toEqual(['quest-list']);
     expect(noList.questPoints).toBeNull();
     // Without the list no entry has points, and none can be told to be no quest of the game.
-    expect(noList.quests).toHaveLength(134);
+    expect(noList.quests).toHaveLength(140);
     expect(noList.quests.every((quest) => quest.qp === null)).toBe(true);
 
     const noQuests = build({ quests: null });
@@ -134,8 +134,8 @@ describe('catalogue', () => {
     expect(catalogue.questParts).toEqual({ [questKey('Recipe for Disaster')]: parts });
     expect(Object.keys(catalogue.questParts)).toEqual(['recipe for disaster']);
     // The points of the fixture list: every row but the quest's own, counted once. The list holds
-    // 146 rows (127 quests, 19 miniquests at 0); without Recipe for Disaster's own row, 145.
-    expect(catalogue.questPoints.size).toBe(145);
+    // 151 rows (132 quests, 19 miniquests at 0); without Recipe for Disaster's own row, 150.
+    expect(catalogue.questPoints.size).toBe(150);
     const listed = [...readQuestList(fixtureList(), { names }).rows.values()];
     const sum = (rows) => rows.reduce((total, row) => total + row.qp, 0);
     expect([...catalogue.questPoints.values()].reduce((total, qp) => total + qp, 0)).toBe(sum(listed) - 10);
@@ -147,7 +147,7 @@ describe('catalogue', () => {
     const rows = [...questRows(), { page_name: 'Test Unlisted Quest', official_length: 'Short', requirements: 'None' }];
     const catalogue = build({ quests: { rows } });
 
-    expect(catalogue.quests).toHaveLength(134);
+    expect(catalogue.quests).toHaveLength(140);
     expect(catalogue.byKey.has(questKey('Test Unlisted Quest'))).toBe(false);
     expect(catalogue.problems).toEqual(['quests: 1 pages of the quest bucket are no quest of the quest list and are left out']);
     // Without the list it stands, since nothing says it is none.

@@ -10,7 +10,7 @@ again from the saved copy, which lies outside the repository:
     node scripts/fixtures/cut-progress-fixtures.mjs --saved "<the folder of the saved data>"
 
 The cut is deterministic: a second run changes no byte. As cut, with LF line ends, the folder
-holds 1.50 MB.
+holds 1.55 MB.
 
 **Nothing here is account data.** The files hold wiki pages, wiki bucket rows and the names of a
 source file. `sections.json` is invented: the diary tiers, Combat Achievement tasks and open
@@ -40,8 +40,8 @@ is no part of the page's text.
 | `globals.json` | The wiki's globals the pages above write as `{{Globals|<key>}}`, as R4 expanded them: `{ [key]: number }`, 21 keys ("quest points", "quests", "ca total tasks", and per Combat Achievement tier "ca <tier> tasks", "ca <tier> task points" and "ca <tier> points", the Grandmaster tier written "gm"). | `stage-3b/data/globals_0.json` (R4) |
 | `ca-rows.json` | The 655 rows of the `combat_achievement` bucket, whole, every field it was fetched with (`page_name`, `id`, `name`, `tier`, `monster`, `type`, `task`), in the order of the bucket. | `progress-research-7k2/ca_0.json`, `ca_500.json` |
 | `ca-completion.json` | The page "Module:Combat Achievements/completion.json" as `{ title, revid, timestamp, content }`: the wiki's completion figure of each task (a percentage), keyed by the task's id, as the page's JSON text. The list of every task (`{{Combat Achievements list}}`, which invokes Module:Combat Achievements) reads it. | `stage-3b/data/ca_completion_0.json` (R7) |
-| `quest-rows.json` | 145 raw rows of the `quest` bucket, every field: those of "Dragon Slayer II", "Recipe for Disaster", "Monkey Madness II", "Desert Treasure II - The Fallen Empire", "Song of the Elves", "Lunar Diplomacy", "Animal Magnetism", "Nature Spirit", "Ghosts Ahoy", "Cook's Assistant" (the last as the rows of its pages "Recipe for Disaster/…", the eleven of its full guide among them), of every quest the four diary pages link to, and of every quest the requirements of a row kept link to, until no row adds one (the closure). In the order of the bucket. | `stage-3b/data/quests_0.json` (R2) |
-| `quest-list.html` | The rendered quest list (`Quests/List`), cut to its three tables of quests in the page's own markup, each behind its heading: the free-to-play and the members' table with the rows of the quests of `quest-rows.json` and of "Recipe for Disaster", and the miniquest table with every row. 146 rows. | `stage-3b/data/questlist_0.json` (R3) |
+| `quest-rows.json` | 151 raw rows of the `quest` bucket, every field: those of "Dragon Slayer II", "Recipe for Disaster", "Monkey Madness II", "Desert Treasure II - The Fallen Empire", "Song of the Elves", "Lunar Diplomacy", "Animal Magnetism", "Nature Spirit", "Ghosts Ahoy", "Cook's Assistant" (the last as the rows of its pages "Recipe for Disaster/…", the eleven of its full guide among them), of every quest the four diary pages link to, of every quest a row of `src/shared/data/milestones.json` names, and of every quest the requirements of a row kept link to, until no row adds one (the closure). In the order of the bucket. | `stage-3b/data/quests_0.json` (R2) |
+| `quest-list.html` | The rendered quest list (`Quests/List`), cut to its three tables of quests in the page's own markup, each behind its heading: the free-to-play and the members' table with the rows of the quests of `quest-rows.json` and of "Recipe for Disaster", and the miniquest table with every row. 151 rows. | `stage-3b/data/questlist_0.json` (R3) |
 | `quest-enum.json` | `{ commit, file, names }`: the 213 display names of RuneLite's `Quest` enum in its order, read by the cutter's own pattern from the source at commit e98399f931c60bfa8e42f924da850f508ec8e00d. | `stage-3b/data/rl_Quest.java`, `rl_quest_commit.json` (R8) |
 | `milestone-leads.json` | `{ pages, redirects }`: the lead sections of the 71 pages of `scripts/data/milestone-pages.json` as `{ title, revid, timestamp, content }`, and the 5 titles the wiki led to another page. | `stage-3b/data/leads_0.json`, `leads_1.json` (R5, R6) |
 | `unlockable-content.wiki.txt` | The page "Unlockable content", whole, as Getting there saved it (without revision data, so without a first line naming it). | `getting-there/data/unlockable.wiki` |
@@ -58,6 +58,6 @@ The banks of `sections.json`:
 
 `edge` is `mid` with "Monkey Madness II" and "Song of the Elves" open.
 
-The 501 items the fixture quests need (the item links of their `items_required` that the saved
+The 522 items the fixture quests need (the item links of their `items_required` that the saved
 item rows carry) are in the list `questItems` of `scripts/fixtures/setup-extra-names.json`, so the
 slices of `test/fixtures/setup` hold them; this cutter refuses to cut while that list differs.

@@ -5,7 +5,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { BANK_PROGRESS, CHOSEN_QUESTS, DIARY_AREAS, DIARY_FIXTURES as CUTTER_DIARIES, bankSections, enumNames, questClosure, questListSlice } from '../../../scripts/fixtures/cut-progress-fixtures.mjs';
+import {
+  BANK_PROGRESS, CHOSEN_QUESTS, DIARY_AREAS, DIARY_FIXTURES as CUTTER_DIARIES, bankSections, enumNames, milestoneQuests, questClosure, questListSlice,
+} from '../../../scripts/fixtures/cut-progress-fixtures.mjs';
 import {
   DIARY_FIXTURES, PROGRESS_BANKS, caCompletion, caPage, caRows, diaryPage, globals, guidePage, milestoneLeads, progressSections, questEnum, questListHtml,
   questRows, unlockableContent, unlocksPage,
@@ -15,6 +17,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIR = path.resolve(HERE, '../../fixtures/progress');
 const MILESTONE_PAGES = JSON.parse(readFileSync(path.resolve(HERE, '../../../scripts/data/milestone-pages.json'), 'utf8'));
 const EXTRA = JSON.parse(readFileSync(path.resolve(HERE, '../../../scripts/fixtures/setup-extra-names.json'), 'utf8'));
+const MILESTONES = JSON.parse(readFileSync(path.resolve(HERE, '../../../src/shared/data/milestones.json'), 'utf8'));
 const TIERS = ['Easy', 'Medium', 'Hard', 'Elite', 'Master', 'Grandmaster'];
 
 // The test's own reading of a link: the target without its fragment, spaces for underscores, the
@@ -116,8 +119,44 @@ describe('progress fixtures', () => {
     expect(named.has('Recipe for Disaster/Freeing King Awowogei')).toBe(true);
     const lowerPages = new Set([...pages].map((page) => page.toLowerCase()));
     expect([...named].filter((quest) => !lowerPages.has(quest.toLowerCase()))).toEqual([]);
-    // The cutter's closure over the fixtures gives the fixtures again.
-    expect(questClosure(rows, DIARY_FIXTURES.map(diaryPage))).toEqual(rows);
+    // The cutter's closure over the fixtures, with the quests of the milestones, gives the fixtures again.
+    expect(questClosure(rows, DIARY_FIXTURES.map(diaryPage), milestoneQuests(MILESTONES))).toEqual(rows);
+  });
+
+  it('fixtures: the quest rows hold every quest the fixture milestones name, with its prerequisites', () => {
+    const rows = questRows();
+    const pages = new Set(rows.map((row) => row.page_name.toLowerCase()));
+    const named = milestoneQuests(MILESTONES);
+    // The quests of the requires and have trees of every row of milestones.json, each once: 29, in
+    // the table's order King's Ransom (Chivalry), Mage Arena I, Animal Magnetism, Dragon Slayer II,
+    // Recipe for Disaster, The Eyes of Glouphrie, Monkey Madness I, The Fremennik Isles, The
+    // Fremennik Exiles, Underground Pass, Cabin Fever, Fairytale I, Lost City, Desert Treasure I,
+    // Lunar Diplomacy, A Kingdom Divided, Fairytale II, Tree Gnome Village, Monkey Madness II, Ghosts
+    // Ahoy, The Grand Tree, Eagles' Peak, Enlightened Journey, A Taste of Hope, Client of Kourend,
+    // Troll Stronghold, Song of the Elves, Bone Voyage and Enter the Abyss.
+    expect(named).toHaveLength(29);
+    expect(named).toEqual(expect.arrayContaining(["King's Ransom", 'Recipe for Disaster', 'Mage Arena I', 'The Fremennik Exiles', 'A Kingdom Divided', 'Enter the Abyss']));
+    expect(named.filter((quest) => !pages.has(quest.toLowerCase()))).toEqual([]);
+    // The prerequisites of each, by the test's own reading of their rows (the closure follows them
+    // further down).
+    const gameNames = new Set(questEnum().names.map((name) => name.toLowerCase()));
+    const own = rows.filter((row) => named.some((quest) => quest.toLowerCase() === row.page_name.toLowerCase()));
+    const prerequisites = own.flatMap(prerequisitesOf).filter((link) => gameNames.has(link.toLowerCase()));
+    // The Fremennik Exiles needs Mountain Daughter, which only a milestone's quest brings.
+    expect(prerequisites).toContain('Mountain Daughter');
+    expect(prerequisites.filter((quest) => !pages.has(quest.toLowerCase()))).toEqual([]);
+    // Six pages came with the milestones (task 6): five quests and the miniquest Mage Arena I; their
+    // rows stand in the bucket's order with the others.
+    const without = questClosure(rows, DIARY_FIXTURES.map(diaryPage)).map((row) => row.page_name);
+    expect(rows.map((row) => row.page_name).filter((page) => !without.includes(page))).toEqual([
+      'Mountain Daughter', 'The Fremennik Isles', 'Mage Arena I', 'A Taste of Hope', 'The Fremennik Exiles', 'A Kingdom Divided',
+    ]);
+    // The rule on a table written for the test: quests of either tree, each once; a quest the
+    // bucket lacks stops the cut.
+    const table = { rows: [{ requires: { t: 'all', of: [{ t: 'quest', quest: 'Lost City' }, { t: 'skill', skill: 'crafting', level: 31 }] }, have: null }, { requires: { t: 'quest', quest: 'Lost City' }, have: { t: 'quest', quest: 'Nature Spirit' } }] };
+    expect(milestoneQuests(table)).toEqual(['Lost City', 'Nature Spirit']);
+    expect(milestoneQuests(null)).toEqual([]);
+    expect(() => questClosure(rows, [], ['Test Lost Quest'])).toThrow(/no row of the milestones' quest "Test Lost Quest"/);
   });
 
   it('fixtures: the quest list holds every miniquest row, and the rows of the fixture quests', () => {
@@ -138,7 +177,8 @@ describe('progress fixtures', () => {
     for (const quest of ["Cook's Assistant", 'Dragon Slayer II', 'Recipe for Disaster', 'Recipe for Disaster/Freeing Evil Dave', 'Monkey Madness II', 'Song of the Elves']) {
       expect([...free, ...members], quest).toContain(quest);
     }
-    expect(free.length + members.length + mini.length).toBe(146);
+    // 14 free-to-play rows, 118 members' rows and the 19 miniquests.
+    expect([free.length, members.length, mini.length]).toEqual([14, 118, 19]);
     // The cutter's slice of the slice is the slice.
     expect(questListSlice(html, (id) => pages.has(id) || id === 'Recipe for Disaster')).toBe(html);
   });

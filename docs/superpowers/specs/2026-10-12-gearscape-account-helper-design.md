@@ -269,6 +269,8 @@ These are the only hand-maintained data. Each is a JSON file under `shared/data/
 
 An item with no wear-requirement row is allowed and flagged "requirements unknown".
 
+**As built: `milestones.json`** (stage 3b part 1, task 6; the row's form is section 5.5 of `docs/superpowers/plans/2026-10-15-gearscape-stage-3b1-progress.md`). 68 rows, not about 80: prayers, capes, equipment, Slayer unlocks, spells, transport, access and others, each `{ id, name, page, kind, requires, have, weight, tags, evidence, validated, source }`. `requires` is what getting the unlock needs and `have` what says the account has it (an item found in the synced bank, a quest, a Slayer unlock the Account Data Exporter names, or the user's mark `progress:milestone:<id>`; `null` where the unlock is had once `requires` is met). Every leaf of both is named in a quote of a saved wiki page (the lead sections of the milestone pages, the notable quest unlocks of the Optimal quest guide, "Unlockable content" and the sources Getting there saved); `scripts/data/validate-curated.mjs` holds the table to those pages, and the app reads only the 67 rows that say `validated: true`. `weight` (1 to 5) and `tags` are GearScape's judgement, provenance ESTIMATE, and the table names them under `estimate`. The table was typed from the saved pages, not seeded by a script.
+
 ## 9. Engines
 
 ### 9.1 Requirements

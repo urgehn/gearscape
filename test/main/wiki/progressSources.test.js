@@ -109,9 +109,9 @@ describe('progressSources', () => {
   });
 
   it('progressSources: each loader asks the URLs of its request once', async () => {
-    // The quest bucket: one request of the fields the readers read. The 145 rows of the fixtures and
-    // 75 invented ones reach the minimum of 220.
-    const rows = [...questRows(), ...inventedRows(75)];
+    // The quest bucket: one request of the fields the readers read. The 151 rows of the fixtures and
+    // 69 invented ones reach the minimum of 220.
+    const rows = [...questRows(), ...inventedRows(69)];
     const quests = questWiki(rows);
     const value = await loadQuests(quests.http, { previous: null });
     expect(quests.urls).toEqual([bucketUrl(`bucket('quest').select(${QUEST_FIELDS.map((field) => `'${field}'`).join(',')}).limit(5000).run()`)]);
@@ -119,7 +119,7 @@ describe('progressSources', () => {
     expect(value.rows).toHaveLength(220);
     // A row holds the fields asked for and no other: the description and the copy of every field
     // in `json` are not asked for.
-    expect(value.rows[145]).toEqual({
+    expect(value.rows[151]).toEqual({
       page_name: 'Test Quest 1', official_difficulty: 'Novice', official_length: 'Short', requirements: 'None',
       ironman_concerns: 'None', enemies_to_defeat: 'None', items_required: 'None', start_point: 'Talk to the Test Guide.',
     });

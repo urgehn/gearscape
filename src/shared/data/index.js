@@ -19,13 +19,16 @@
 // saved wiki pages behind it, checked by scripts/data/validate-transports.mjs. questNames gives
 // the game's name of each wiki quest page whose name differs, with the quest it is a part of (stage
 // 3b part 1 plan D28), read off RuneLite's Quest enum and checked against it by
-// scripts/data/validate-curated.mjs.
+// scripts/data/validate-curated.mjs. milestones holds the account unlocks of Next steps as
+// requirement trees, each leaf backed by a quote of a saved wiki page (the same plan, D17 and 5.5),
+// held to those pages by validate-curated.mjs; the progress catalogue reads its validated rows.
 import bossKeys from './boss-keys.json';
 import consumableClasses from './consumable-classes.json';
 import deathItems from './death-items.json';
 import itemConditions from './item-conditions.json';
 import itemEquivalents from './item-equivalents.json';
 import itemSets from './item-sets.json';
+import milestones from './milestones.json';
 import poweredStaffOrder from './powered-staff-order.json';
 import questNames from './quest-names.json';
 import slayerCombatClasses from './slayer-combat-classes.json';
@@ -52,4 +55,5 @@ export const tables = {
   travelPages,
   transports,
   questNames,
+  milestones,
 };
