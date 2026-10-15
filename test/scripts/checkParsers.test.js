@@ -154,7 +154,8 @@ describe('check-parsers', () => {
     // Counts alone, under labels of their own: no page, quest or task the wiki names.
     expect(lines.map((line) => line.label)).toEqual([
       'quests', 'quests with a problem', 'prerequisite quests without an entry', 'quests with quest points', 'quest points of every quest, each counted once',
-      'quest requirement lines left manual', 'diary areas', 'diary tiers', 'diary requirement lines left manual', 'rows of the Optimal quest guide',
+      'quest requirement lines left manual', 'diary areas', 'diary tiers', 'diary requirement lines left manual',
+      'requirement lines left manual that name a quest', 'rows of the Optimal quest guide',
       'notable quest unlocks', 'Combat Achievement tiers with a threshold', 'Combat Achievement tasks', 'Combat Achievement tasks with a completion figure',
       "names of RuneLite's quest enum without an entry", 'reader problems',
     ]);
@@ -173,6 +174,11 @@ describe('check-parsers', () => {
       ['Combat Achievement tiers with a threshold', 6, true],
       ['Combat Achievement tasks', 620, true],
     ]);
+    // The lines left manual that name a quest are held to a most (the review of the built work,
+    // finding 5): one more than it fails, and a count not known keeps no bound.
+    const naming = (more) => progressLines({ ...counts, ...more }).find((line) => line.label === 'requirement lines left manual that name a quest');
+    expect(naming({}).most).toBe(2);
+    expect([naming({ manualNamingQuest: 2 }).ok, naming({ manualNamingQuest: 3 }).ok, naming({ manualNamingQuest: null }).ok]).toEqual([true, false, false]);
     // A count that is not known reaches no least.
     expect(progressLines({ ...counts, guideRows: null }).find((line) => line.label === 'rows of the Optimal quest guide').ok).toBe(false);
   });

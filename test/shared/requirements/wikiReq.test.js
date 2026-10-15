@@ -89,6 +89,20 @@ describe('wikiReq', () => {
     expect(read(quoted(westernProvinces, 'Defeat the [[Thermonuclear smoke devil]]'))).toEqual({ t: 'kc', boss: 'thermonuclear-smoke-devil', n: 1 });
     expect(read('Defeat [[Zulrah]]', { questName })).toEqual({ t: 'manual', text: 'Defeat Zulrah' });
 
+    // The review of the built work, finding 5. "The [[Q]] quest is required …": the quest; without the
+    // table of quests the link is no quest, and the line stays manual.
+    expect(read(quoted(requirementsOf('Lair of Tarn Razorlor'), "The [[Haunted Mine]] quest is required to access [[Tarn's Lair]]."))).toEqual(quest('Haunted Mine'));
+    expect(read("The [[Haunted Mine]] quest is required to access [[Tarn's Lair]].", {})).toEqual({ t: 'manual', text: "The Haunted Mine quest is required to access Tarn's Lair." });
+    // Every quest, and a level in any skill, alone or as ways of one line (Elite Falador, as the
+    // saved Falador Diary writes it); a way the phrases do not know is manual.
+    expect(read('Completion of all [[quest]]s, discovery of all [[Music|music tracks]], or [[Skill mastery|level 99]] in any skill')).toEqual({
+      t: 'any', of: [{ t: 'allQuests' }, { t: 'manual', text: 'discovery of all music tracks' }, { t: 'anySkill', level: 99 }],
+    });
+    expect(read('[[Quests/List|All quests]]')).toEqual({ t: 'allQuests' });
+    expect(read('level 99 in any skill')).toEqual({ t: 'anySkill', level: 99 });
+    // A line of ways none of which the phrases know stays manual whole.
+    expect(read('Own a [[Jagex Account]], or set up the older [[RuneScape Authenticator]]')).toEqual({ t: 'manual', text: 'Own a Jagex Account, or set up the older RuneScape Authenticator' });
+
     // The chompy line, and lines the grammar does not know: manual, named by their words.
     expect(read(quoted(westernProvinces, 'Reach 30 [[chompy bird|chompy]] or [[jubbly bird]] kills'))).toEqual({ t: 'manual', text: 'Reach 30 chompy or jubbly bird kills' });
     expect(read(quoted(requirementsOf('Recipe for Disaster'), 'All prerequisite quest requirements'))).toEqual({ t: 'manual', text: 'All prerequisite quest requirements' });

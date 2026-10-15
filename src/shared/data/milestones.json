@@ -355,8 +355,7 @@
       "page": "Quest point cape",
       "kind": "cape",
       "requires": {
-        "t": "manual",
-        "text": "completed all quests (excluding miniquests)"
+        "t": "allQuests"
       },
       "have": {
         "t": "item",

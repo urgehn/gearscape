@@ -273,6 +273,27 @@ function evaluateQp(req, account, ctx) {
   return leaf(req, bounds.upper < req.points ? 'unmet' : 'unknown');
 }
 
+// Every quest (the review of stage 3b part 1, finding 5: the Quest point cape's "completed all
+// quests (excluding miniquests)", Elite Falador's "Completion of all quests"): every quest point the
+// catalogue's table counts, as a leaf of quest points of that total. Not known without the table.
+function evaluateAllQuests(req, account, ctx) {
+  const table = ctx?.questPoints;
+  const points = table instanceof Map ? [...table.values()] : isRecord(table) ? Object.values(table) : [];
+  const total = points.filter(isNumber).reduce((sum, each) => sum + each, 0);
+  if (total <= 0) return leaf(req, 'unknown');
+  return leaf(req, evaluateQp({ t: 'qp', points: total }, account, ctx).status);
+}
+
+// A level in any skill (Elite Falador's "level 99 in any skill"): met where one of the skills has
+// it, unmet where every skill's level is known and none has it, else not known.
+function evaluateAnySkill(req, account) {
+  if (!isNumber(req.level)) return leaf(req, 'unknown');
+  const skills = sectionValue(account, 'skills');
+  const levels = [...SKILL_NAMES.keys()].map((skill) => entry(skills, skill)?.level);
+  if (levels.some((level) => isNumber(level) && level >= req.level)) return leaf(req, 'met');
+  return leaf(req, levels.every(isNumber) ? 'unmet' : 'unknown');
+}
+
 // A Combat Achievement tier as CA_TIERS writes it ("Elite"), null for none of the six.
 const caTierOf = (tier) => CA_TIERS.find((name) => typeof tier === 'string' && name.toLowerCase() === tier.trim().toLowerCase()) ?? null;
 
@@ -373,6 +394,8 @@ export function evaluateReq(req, ctx) {
     case 'quest': return evaluateQuest(req, account, context);
     case 'diary': return evaluateDiary(req, account);
     case 'qp': return evaluateQp(req, account, context);
+    case 'allQuests': return evaluateAllQuests(req, account, context);
+    case 'anySkill': return evaluateAnySkill(req, account);
     case 'ca': return evaluateCa(req, account, context);
     case 'kc': return evaluateKc(req, context);
     case 'item': return evaluateItem(req, context);
@@ -453,6 +476,8 @@ function textOf(req) {
     // A number of quest points the wiki gives as a global the app could not read (plan 5.3, task 4).
     case 'qp': return !isNumber(req.points) ? 'quest points' : req.points === 1 ? '1 quest point' : `${formatNumber(req.points)} quest points`;
     case 'quest': return questText(req);
+    case 'allQuests': return 'all quests (excluding miniquests)';
+    case 'anySkill': return `level ${req.level} in any skill`;
     case 'diary': return `${capital(String(req.tier))} ${String(req.area).replace(/\s+diary$/i, '')} Diary`;
     case 'ca': return `${caTierOf(req.tier) ?? req.tier} Combat Achievements`;
     case 'kc': return req.n === 1 ? '1 kill' : `${req.n} kills`;

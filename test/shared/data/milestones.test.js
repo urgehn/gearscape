@@ -140,6 +140,8 @@ describe('milestones.json', () => {
     const guild = { t: 'any', of: [skill('attack', 99), skill('strength', 99), { t: 'skillSum', skills: ['attack', 'strength'], level: 130 }] };
     expect(rowOf('warriors-guild').requires).toEqual(guild);
     expect(rowOf('dragon-defender').requires).toEqual(guild);
+    // The Quest point cape (finding 5): "completed all quests (excluding miniquests)", every quest.
+    expect([rowOf('quest-point-cape').requires, rowOf('quest-point-cape').have]).toEqual([{ t: 'allQuests' }, item('Quest point cape')]);
     // A Slayer unlock is had by the exporter's slayer.unlocks; the points only the user can say.
     expect([rowOf('bigger-and-badder').requires, rowOf('bigger-and-badder').have]).toEqual([{ t: 'manual', text: '50 Slayer reward points' }, { t: 'slayerUnlock', key: 'superiorMonsters', text: 'Bigger and Badder' }]);
   });

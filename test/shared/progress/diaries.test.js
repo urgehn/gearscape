@@ -308,11 +308,12 @@ describe('diaries', () => {
     ]);
 
     // Lumbridge & Draynor Elite writes `Quest = {{Globals|quest points}}`: without the globals the
-    // leaf has no number (null, never 0), and the row "All quests" stays manual.
+    // leaf has no number (null, never 0), and the row "All quests" is every quest, which the
+    // evaluator answers by the catalogue's table of quest points (the review of the built work, finding 5).
     const lumbridge = readDiaryPage('Lumbridge & Draynor Diary', diaryPage('Lumbridge & Draynor Diary').content, { quests, bossKeys });
     const elite = lumbridge.area.tiers.elite.requires.of;
     expect(elite.filter((leaf) => leaf.t === 'qp')).toEqual([{ t: 'qp', points: null }]);
-    expect(elite).toContainEqual(manual('All quests'));
+    expect(elite).toContainEqual({ t: 'allQuests' });
     expect(lumbridge.problems).toEqual([expect.stringMatching(/elite.*quest points/i)]);
   });
 

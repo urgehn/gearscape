@@ -1047,6 +1047,7 @@ Reused as they stand: `REQ_MET`, `REQ_MISSING`, `REQ_NOT_FOUND` and `REQ_UNKNOWN
 The review of the built work (plan section 10.2) changed these, for every code of the catalogue:
 - **A value that ends a sentence of its own** (wiki text such as "… without a break.", a name such as "Another Slice of H.A.M.") takes the place of the full stop the sentence puts right behind its placeholder, so that no sentence ends in "..". The "..." of a name ("Between a Rock...") stays and ends the sentence.
 - **A sum of levels** `{ t: 'skillSum', skills, level }` (the Warriors' Guild's "combined Attack and Strength level of at least 130") is a requirement the sync answers from its levels: `describeReq` names it "Attack and Strength 130 combined", and `REQ_MISSING`'s `have` is the sum.
+- **Every quest** `{ t: 'allQuests' }` (the Quest point cape, Elite Falador's "Completion of all quests", a diary's row "All quests" without the globals) is every point of the catalogue's table of quest points, answered as quest points of that total; **a level in any skill** `{ t: 'anySkill', level }` is met by one skill at it and unmet only where every level is known. `describeReq`: "all quests (excluding miniquests)", "level 99 in any skill".
 
 ## 10. Inventory
 

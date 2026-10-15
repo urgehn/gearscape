@@ -1093,6 +1093,11 @@ function reqProblem(req, keys) {
       return isWhole(req.level, 3, 126) ? null : 'a combat requirement has a level of 3 to 126';
     case 'qp':
       return isWhole(req.points, 1) ? null : 'a quest-point requirement has a whole number of points';
+    // Every quest, and a level in any skill (the review of stage 3b part 1, finding 5).
+    case 'allQuests':
+      return Object.keys(req).length === 1 ? null : 'every quest is a requirement of no more fields';
+    case 'anySkill':
+      return isWhole(req.level, 1, 99) ? null : 'a level in any skill has a level of 1 to 99';
     case 'quest':
       return isText(req.quest) && QUEST_STATES.includes(req.state) ? null : 'a quest requirement names its quest, started, partial or completed';
     case 'diary':
@@ -2045,6 +2050,10 @@ function milestoneNamings(leaf, bossRows) {
       return named([['combat', String(leaf.level)]], `combat level ${leaf.level}`);
     case 'qp':
       return named([['quest point', String(leaf.points)]], `${leaf.points} quest points`);
+    case 'allQuests':
+      return named([['all quests']], 'all quests');
+    case 'anySkill':
+      return named([['any skill', String(leaf.level)]], `level ${leaf.level} in any skill`);
     case 'diary':
       return named([[leaf.area, leaf.tier]], `the ${leaf.tier} ${leaf.area} Diary`);
     case 'ca':

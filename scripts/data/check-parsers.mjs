@@ -165,6 +165,15 @@ export function progressCounts(catalogue, { names = null } = {}) {
   const questLeaves = catalogue.quests.flatMap((quest) => leavesOf(quest.requires));
   const diaryLeaves = tiers.flatMap((tier) => leavesOf(tier.requires));
   const unjoined = [...questLeaves, ...diaryLeaves].filter((leaf) => leaf.t === 'quest' && !catalogue.byKey.has(questKey(leaf.quest))).length;
+  // A line left manual whose words name a quest of the catalogue (the review of the built work,
+  // finding 5): a form the grammar may have to learn, as it learnt "The [[Q]] quest is required …".
+  const questNames = catalogue.quests.map((quest) => quest.name.toLowerCase()).filter((name) => name.length > 3);
+  const isLetter = (char) => char !== undefined && /[a-z0-9]/.test(char);
+  const named = (text, name) => {
+    for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + 1)) if (!isLetter(text[at - 1]) && !isLetter(text[at + name.length])) return true;
+    return false;
+  };
+  const namesQuest = (leaf) => leaf.t === 'manual' && questNames.some((name) => named(String(leaf.text).toLowerCase(), name));
   // A reader's problem names the page it is of: 'quest bucket: "<page>": …'.
   const withProblem = new Set(catalogue.problems.flatMap((problem) => /^quest bucket: "([^"]+)":/.exec(problem)?.[1] ?? []));
   const points = catalogue.questPoints === null ? null : [...catalogue.questPoints.values()].reduce((sum, qp) => sum + qp, 0);
@@ -178,6 +187,7 @@ export function progressCounts(catalogue, { names = null } = {}) {
     diaryAreas: catalogue.diaries.length,
     diaryTiers: tiers.length,
     diaryLinesManual: diaryLeaves.filter((leaf) => leaf.t === 'manual').length,
+    manualNamingQuest: [...questLeaves, ...diaryLeaves].filter(namesQuest).length,
     guideRows: catalogue.guide === null ? null : catalogue.guide.length,
     notableUnlocks: catalogue.unlocks === null ? null : [...catalogue.unlocks.values()].reduce((sum, list) => sum + list.length, 0),
     caTiersWithThreshold: catalogue.caTiers === null ? 0 : catalogue.caTiers.tiers.filter((tier) => tier.threshold !== null).length,
@@ -204,6 +214,7 @@ const PROGRESS_LABELS = [
   ['diaryAreas', 'diary areas'],
   ['diaryTiers', 'diary tiers'],
   ['diaryLinesManual', 'diary requirement lines left manual'],
+  ['manualNamingQuest', 'requirement lines left manual that name a quest'],
   ['guideRows', 'rows of the Optimal quest guide'],
   ['notableUnlocks', 'notable quest unlocks'],
   ['caTiersWithThreshold', 'Combat Achievement tiers with a threshold'],
@@ -213,13 +224,21 @@ const PROGRESS_LABELS = [
   ['problems', 'reader problems'],
 ];
 
-// counts: progressCounts(). → [{ label, measured, least, ok }], one per count: least null where no
-// bound holds it; a count not known (null) is no count that reaches its least.
+// The most of a count that flags what the grammar should learn: the lines left manual that name a
+// quest (the review of the built work, finding 5), as many as the saved data of 2026-10-16 holds
+// (the gas mask of Plague City, Barbarian Training's pyre ships). A new one makes the check fail, so
+// that its form is read or it is let through here on purpose.
+const PROGRESS_MOST = { manualNamingQuest: 2 };
+
+// counts: progressCounts(). → [{ label, measured, least, most, ok }], one per count: least and most
+// null where no bound holds it; a count not known (null) is no count that keeps its bound.
 export function progressLines(counts) {
   return PROGRESS_LABELS.map(([key, label]) => {
     const least = PROGRESS_LEAST[key] ?? null;
+    const most = PROGRESS_MOST[key] ?? null;
     const measured = counts[key];
-    return { label, measured, least, ok: least === null || (Number.isFinite(measured) && measured >= least) };
+    const known = Number.isFinite(measured);
+    return { label, measured, least, most, ok: (least === null || (known && measured >= least)) && (most === null || (known && measured <= most)) };
   });
 }
 
@@ -235,7 +254,8 @@ function printTable(lines) {
 }
 
 function printProgress(lines) {
-  const rows = [['', 'measured', 'least', 'ok'], ...lines.map(({ label, measured, least, ok }) => [label, String(measured ?? 'not known'), least === null ? '' : String(least), ok ? 'ok' : 'BELOW'])];
+  const bound = ({ least, most }) => (least !== null ? String(least) : most !== null ? `at most ${most}` : '');
+  const rows = [['', 'measured', 'least', 'ok'], ...lines.map((line) => [line.label, String(line.measured ?? 'not known'), bound(line), line.ok ? 'ok' : line.most !== null ? 'ABOVE' : 'BELOW'])];
   const widths = rows[0].map((_, column) => Math.max(...rows.map((row) => row[column].length)));
   for (const row of rows) console.log(row.map((text, column) => (column === 0 ? text.padEnd(widths[0]) : text.padStart(widths[column]))).join('  '));
 }

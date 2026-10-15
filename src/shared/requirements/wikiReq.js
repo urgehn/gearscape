@@ -26,7 +26,12 @@
 //     "Started [[Q]]"                                  Q started
 //     several quests joined by "and" or a comma, each with its own words in front or those of the
 //     one before: "Completion of [[A]] and partial completion of [[B]]", "Started [[A]] and [[B]]"
+//   "The [[Q]] quest is required …"                    Q completed
 //   "Defeat [[Boss]]", "Defeat the [[Boss]]"           a kill of the boss, where `bossKeys` knows it
+//   "Completion of all quests", "level 99 in any skill", alone or as ways of a line joined by
+//   commas and "or"                                    every quest ({ t: 'allQuests' }), a level in
+//                                                      any skill ({ t: 'anySkill' }); one of the ways
+//                                                      ({ t: 'any' }), each other way manual
 //   anything else                                      manual
 
 import { SKILL_KEYS } from '../skills.js';
@@ -324,6 +329,41 @@ function questLine(parts, options) {
   return leaves.length === 1 ? leaves[0] : { t: 'all', of: leaves };
 }
 
+// What may follow the quest of "The [[Q]] quest is required …": the line names the quest and why.
+const QUEST_REQUIRED = /^quest (?:is |must be )?(?:required|needed|completed)\b/i;
+
+// "The [[Haunted Mine]] quest is required to access [[Tarn's Lair]].": the quest completed (the
+// review of stage 3b part 1, finding 5). What stands behind "is required" says what for, and asks
+// for nothing more.
+function questRequired(parts, options) {
+  const at = isText(parts[0]) && /^the$/i.test(parts[0].source) ? 1 : 0;
+  const [link, words] = [parts[at], parts[at + 1]];
+  if (!isLink(link) || !isText(words) || !QUEST_REQUIRED.test(words.source)) return null;
+  const quest = questNameOf(link, options, false);
+  return quest === null ? null : { t: 'quest', quest, state: 'completed' };
+}
+
+// The ways of a line of alternatives that the sync can answer (the review of stage 3b part 1,
+// finding 5): "Completion of all quests, discovery of all music tracks, or level 99 in any skill"
+// (Elite Falador). Each way is matched by its plain words; one the phrases do not know is manual.
+const ALL_QUESTS = /^(?:completion of |completed |complete )?all quests(?: \(excluding miniquests\))?$/i;
+const ANY_SKILL = /^(?:level )?(\d{1,2}) in any skill$/i;
+function wayReq(words) {
+  if (ALL_QUESTS.test(words)) return { t: 'allQuests' };
+  const anySkill = ANY_SKILL.exec(words);
+  if (anySkill && isWithin(Number(anySkill[1]), 1, MAX_SKILL_LEVEL)) return { t: 'anySkill', level: Number(anySkill[1]) };
+  return null;
+}
+// pieces: the line. → one of its ways, read: any() over them, where one way at least is a phrase
+// of wayReq(); null for a line of one way, or of none such.
+function alternatives(pieces) {
+  const ways = wordsOf(pieces).replace(/\.$/, '').split(/\s*,\s*or\s+|\s*,\s*|\s+or\s+/i).map((way) => way.trim()).filter((way) => way !== '');
+  if (ways.length < 2) return null;
+  const read = ways.map(wayReq);
+  if (read.every((req) => req === null)) return null;
+  return { t: 'any', of: read.map((req, i) => req ?? { t: 'manual', text: ways[i] }) };
+}
+
 // The row of the boss table whose wiki page, Boss page name or name is `page`, ignoring case.
 function bossKeyOf(page, bossKeys) {
   const rows = Array.isArray(bossKeys?.rows) ? bossKeys.rows : Array.isArray(bossKeys) ? bossKeys : [];
@@ -355,7 +395,9 @@ export function lineReq(pieces, options = {}) {
     ?? item(parts)
     ?? slayerTask(parts)
     ?? questLine(parts, options)
+    ?? questRequired(parts, options)
     ?? defeat(parts, options)
+    ?? (wayReq(wordsOf(pieces).replace(/\.$/, '')) ?? alternatives(pieces))
     ?? { t: 'manual', text: wordsOf(pieces) };
 }
 

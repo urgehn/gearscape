@@ -130,6 +130,16 @@ describe('evaluateReq', () => {
     expect(statusOf(guild, at(99, 1))).toBe('met');
   });
 
+  // Finding 5: Elite Falador's "level 99 in any skill".
+  it('evaluate: a level in any skill is met by one skill at it, unmet where every level is known and short, else not known', () => {
+    const req = { t: 'anySkill', level: 99 };
+    expect(evaluate(req, account({ skills: skillsAt(80, { fishing: { level: 99, xp: xpForLevel(99), rank: null } }) }))).toEqual({ status: 'met', missing: [], have: null, xpGap: null });
+    expect(statusOf(req, account({ skills: skillsAt(98) }))).toBe('unmet');
+    const { fishing: _fishing, ...withoutFishing } = skillsAt(98);
+    expect(statusOf(req, account({ skills: withoutFishing }))).toBe('unknown');
+    expect(statusOf(req, account())).toBe('unknown');
+  });
+
   it('a finished quest meets completed; a quest in progress meets started only', () => {
     const quests = { 'Dragon Slayer II': 'FINISHED', 'Monkey Madness II': 'IN_PROGRESS', 'Song of the Elves': 'NOT_STARTED' };
     const subject = account({ quests });
@@ -727,6 +737,23 @@ describe('evaluateReq: progress', () => {
     expect(questPointBounds(some, {})).toBeNull();
     expect(statusOf(qp(null), some, ctx)).toBe('unknown');
     expect(describeReq(qp(null))).toBe('quest points');
+  });
+
+  // The review of the built work, finding 5: the Quest point cape's "completed all quests".
+  it('evaluate: every quest is every point of the table of quest points: met when all are earned, unmet where one is known not finished, not known without the table', () => {
+    const ctx = { questPoints: TABLE };
+    const req = { t: 'allQuests' };
+    // The table holds 3 + 2 + 4 = 9.
+    const all = account({ quests: { 'Test Quest One': 'FINISHED', 'Test Quest Two': 'FINISHED', 'Test Quest Three': 'FINISHED' } });
+    expect(evaluate(req, all, ctx)).toEqual({ status: 'met', missing: [], have: null, xpGap: null });
+    const one = account({ quests: { 'Test Quest One': 'FINISHED', 'Test Quest Two': 'NOT_STARTED' } });
+    expect(evaluate(req, one, ctx)).toEqual({ status: 'unmet', missing: [req], have: null, xpGap: null });
+    // Test Quest Two and Three of no state: 3 to 9 of 9, not known.
+    expect(statusOf(req, account({ quests: { 'Test Quest One': 'FINISHED' } }), ctx)).toBe('unknown');
+    expect(statusOf(req, all)).toBe('unknown');
+    // The exporter's own count decides where it is there.
+    expect(statusOf(req, account({ questPoints: { points: 9 } }), ctx)).toBe('met');
+    expect(describeReq(req)).toBe('all quests (excluding miniquests)');
   });
 
   it('evaluate: qp for an exporter account with miniquests', () => {
