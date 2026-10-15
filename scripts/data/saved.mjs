@@ -13,6 +13,7 @@
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import { globalsText, readGlobals } from '../../src/shared/progress/globals.js';
 
 const REVIEW = 'review-opus2-b41c/data';
 const TOOLS = 'wiki-research-7f3a/dl';
@@ -45,9 +46,6 @@ const STAGE_3B_FILES = {
   requests: `${STAGE_3B}/requests.json`,
 };
 const LEADS_FILE = /^leads_(\d+)\.json$/;
-// R4 expands each key of the wiki's {{Globals}} between two markers, so that a key the wiki could
-// not expand is told apart from its neighbours.
-const GLOBAL_MARK = /@@GS ([^@\n]+)@@([\s\S]*?)@@\/GS@@/g;
 
 const USAGE = 'usage: node <script> --saved <dir>   (<dir> is the stable copy of the saved wiki data, plan section 2)';
 
@@ -67,23 +65,9 @@ export function savedRoot(argv) {
   return dir;
 }
 
-// keys: keys of the wiki's {{Globals}}. → the wikitext R4 asks the wiki to expand: each key's
-// template between the markers readGlobals() reads, one key a line.
-export function globalsText(keys) {
-  return keys.map((key) => `@@GS ${key}@@{{Globals|${key}}}@@/GS@@`).join('\n');
-}
-
-// wikitext: what the wiki expanded globalsText() to. → { [key]: number|null }: each key between
-// its markers, as a number where the wiki gave a plain one ("1,100" is 1100), else null (a Lua
-// error, an empty value).
-export function readGlobals(wikitext) {
-  const values = {};
-  for (const [, key, value] of String(wikitext).matchAll(GLOBAL_MARK)) {
-    const plain = value.trim().replaceAll(',', '');
-    values[key] = /^\d+(?:\.\d+)?$/.test(plain) ? Number(plain) : null;
-  }
-  return values;
-}
+// The wikitext R4 asks the wiki to expand, and the reading of the answer: the app's loader of
+// progress-pages asks and reads the same (src/shared/progress/globals.js holds both).
+export { globalsText, readGlobals };
 
 // source: RuneLite's Quest.java (R8). → the display names of the enum's entries, in its order,
 // read by the pattern CONSTANT(id, "Name", …). The cutter of the progress fixtures writes them

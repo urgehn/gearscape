@@ -90,6 +90,24 @@ export function milestoneLeads() {
   });
 }
 
+// A quest list written for a test in the page's own markup (Quests/List as the wiki renders it):
+// the two tables of quests with their columns "#", "Name" and the quest points (whose heading is
+// an icon), and the table of miniquests without points. quests: [[page, points]], the first half
+// free-to-play; mini: [page], or null to leave that table out. The names are the test's.
+export function questListMarkup(quests, mini = ['Test Miniquest']) {
+  const row = (page, cells) => `<tr data-rowid="${page}">\n${cells.map((cell) => `<td>${cell}</td>`).join('\n')}\n</tr>`;
+  const table = (heading, id, header, rows) => `<div class="mw-heading mw-heading2"><h2 id="${id}">${heading}</h2></div>\n`
+    + `<table class="wikitable lighttable sortable">\n<tbody><tr>\n${header.map((cell) => `<th>${cell}</th>`).join('\n')}\n</tr>\n${rows.join('\n')}\n</tbody></table>`;
+  const points = '<span class="scp" data-skill="Quest points"><img alt="Quest points" src="/images/Quest_point_icon.png" /></span>';
+  const half = Math.floor(quests.length / 2);
+  const rowsOf = (part, from) => part.map(([page, qp], i) => row(page, [String(from + i + 1), `<a href="/w/x" title="${page}">${page}</a>`, String(qp)]));
+  return [
+    table('Free-to-play quests', 'Free-to-play_quests', ['#', 'Name', points], rowsOf(quests.slice(0, half), 0)),
+    table("Members' quests", "Members'_quests", ['#', 'Name', points], rowsOf(quests.slice(half), half)),
+    ...(mini === null ? [] : [table('Miniquests', 'Miniquests', ['Name', 'Length'], mini.map((page) => row(page, [`<a href="/w/x" title="${page}">${page}</a>`, 'Short'])))]),
+  ].join('\n');
+}
+
 // → the invented progress of a synthetic bank: { diaries: { [area]: { easy, medium, hard, elite } },
 // caDone: { [tier]: [task id] }, openQuests: [quest name] }.
 export function progressSections(bank) {

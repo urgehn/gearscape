@@ -254,7 +254,8 @@ describe('travel-pages', () => {
       wikiHttp: { getJson: (url) => wiki.http.getJson(url) },
       cache,
       now: () => clock.now,
-      defs: { 'travel-pages': datasetDefinitions({ travelTitles: LIST })['travel-pages'] },
+      // A table of quest names without rows: travel-pages reads none.
+      defs: { 'travel-pages': datasetDefinitions({ travelTitles: LIST, questNames: { rows: [] } })['travel-pages'] },
     });
     const good = (await datasets.get('travel-pages')).value;
     expect(good.order).toEqual(TITLES);

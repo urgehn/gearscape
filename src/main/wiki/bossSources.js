@@ -24,10 +24,18 @@ export const DEFAULT_LIMITS = Object.freeze({
 });
 
 const GUIDES = bucketSelect('money_making_guide', ['page_name', 'value']);
-const TASKS = bucketSelect('combat_achievement', ['name', 'tier', 'monster', 'id']);
+// The task's own words (`task`) and its type are what the Combat Achievements tab lists (D6 of
+// the stage 3b part 1 plan); the id joins the wiki's completion figures.
+const TASKS = bucketSelect('combat_achievement', ['name', 'tier', 'monster', 'id', 'type', 'task']);
+// The fields of a task this build reads. A copy of the dataset cached by a build before the last
+// three is of another form.
+const TASK_FIELDS = ['name', 'tier', 'monster', 'id', 'type', 'task'];
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
+const textOrNull = (value) => (isText(value) ? value.trim() : null);
+// The bucket's id is a whole number; one written as digits is read as one.
+const idOf = (value) => (Number.isInteger(value) && value >= 0 ? value : typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : null);
 
 // Whether the two texts are still pages the parsers can read: each is read with the parser
 // the app reads it with, and what comes out is counted. The messages hold counts only.
@@ -77,12 +85,28 @@ export async function loadMoneyMaking(http, _context, limits = DEFAULT_LIMITS) {
   return Object.fromEntries(guides);
 }
 
-// → { tasks: [{ name, tier, monster: string|null }] } in the order of the bucket. A row needs a
-// name and a tier; the account's tasks are joined to these by both.
+// → { tasks: [{ name, tier, monster, id, type, task }] } in the order of the bucket: monster, type
+// and the task's words (wikitext, as the bucket holds them) null where a row has none, id null
+// where it is no whole number. A row needs a name and a tier; the account's tasks are joined to
+// these by both.
 export async function loadCombatAchievements(http, _context, limits = DEFAULT_LIMITS) {
   const tasks = (await bucketAll(http, TASKS, { pageSize: limits.pageSize }))
     .filter((row) => isObject(row) && isText(row.name) && isText(row.tier))
-    .map((row) => ({ name: row.name.trim(), tier: row.tier.trim(), monster: isText(row.monster) ? row.monster.trim() : null }));
+    .map((row) => ({
+      name: row.name.trim(),
+      tier: row.tier.trim(),
+      monster: textOrNull(row.monster),
+      id: idOf(row.id),
+      type: textOrNull(row.type),
+      task: textOrNull(row.task),
+    }));
   if (tasks.length < limits.minTasks) throw new WikiError(`${WIKI_HOST} sent ${tasks.length} Combat Achievement tasks, expected at least ${limits.minTasks}`);
   return { tasks };
+}
+
+// Whether a copy of combat-achievements is of the form loadCombatAchievements() gives: every task
+// with each of its fields, null among them. A copy cached before the id, the type and the words
+// were kept is not, and is fetched again.
+export function isCurrentCombatAchievements(value) {
+  return isObject(value) && Array.isArray(value.tasks) && value.tasks.every((task) => isObject(task) && TASK_FIELDS.every((field) => Object.hasOwn(task, field)));
 }

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { datasetValues, readTravelList, seedLines, travelWiki, writeDatasetCache } from '../../scripts/data/seed-cache.mjs';
+import { datasetValues, progressValues, readQuestNames, readTravelList, seedLines, travelWiki, writeDatasetCache } from '../../scripts/data/seed-cache.mjs';
 import { readTravelTables, travelCheck, travelCheckData } from '../../scripts/dry-run-travel.mjs';
 import { slayerEntriesOf } from '../../scripts/dry-run.mjs';
 import { wildernessCheck, wildernessCheckData } from '../../scripts/dry-run-wilderness.mjs';
@@ -27,15 +27,17 @@ import * as progress from '../shared/progress/data.js';
 import * as fx from '../shared/setup/data.js';
 import { standInMonsterPages, standInPlacePages } from '../shared/travel/data.js';
 
-const ELEVEN = Object.keys(DATASETS);
-const TWELVE = [...ELEVEN, 'travel-pages'];
+// The thirteen datasets of DATASETS and the quest list, which the seed makes from every set of
+// data; travel-pages, which it makes once its pages are saved.
+const SEEDED = [...Object.keys(DATASETS), 'quest-list'];
+const ALL = [...SEEDED, 'travel-pages'];
 const FETCHED_AT = fx.FIXTURE_NOW;
 
 // The datasets of the app's registry (datasetDefinitions). travel-pages loads with a failure at
 // once and asks nothing: where the cache holds no fresh copy of it, the engines see a dataset that
 // has not arrived, and a load that was tried is no request that left.
 function appDefinitions() {
-  const defs = datasetDefinitions({ travelTitles: readTravelList() });
+  const defs = datasetDefinitions({ travelTitles: readTravelList(), questNames: readQuestNames() });
   return { ...defs, 'travel-pages': { ...defs['travel-pages'], load: async () => { throw new Error('travel-pages: not saved'); } } };
 }
 
@@ -79,11 +81,11 @@ afterEach(async () => {
 const readJsonFile = async (...parts) => JSON.parse(await readFile(path.join(dir, ...parts), 'utf8'));
 
 describe('seed cache', () => {
-  it('builds the eleven dataset values from the fixtures', async () => {
+  it('builds the fourteen dataset values from the fixtures', async () => {
     const values = await datasetValues(fixtureRaw(), { slices: true, now: FETCHED_AT });
 
-    expect(Object.keys(values)).toEqual(ELEVEN);
-    expect(ELEVEN).toHaveLength(11);
+    expect(Object.keys(values)).toEqual(SEEDED);
+    expect(SEEDED).toHaveLength(14);
 
     // Each value is what the app holds after a download of the same answers.
     expect(values.equipment).toEqual(fx.equipment());
@@ -96,7 +98,9 @@ describe('seed cache', () => {
     expect(values['boss-pages'].boss.content).toBe(fx.bossWikitext());
     expect(values['boss-pages'].ladder.content).toBe(fx.ladderWikitext());
     expect(values['money-making']).toEqual(Object.fromEntries(fx.rawMoneyMaking().map((row) => [row.page_name, Number(row.value)])));
-    expect(values['combat-achievements']).toEqual({ tasks: fx.rawCombatAchievements().map(({ name, tier, monster }) => ({ name, tier, monster })) });
+    // The whole bucket with every field: the rows of the setup fixtures with their type and words.
+    expect(values['combat-achievements']).toEqual({ tasks: progress.caRows().map(({ name, tier, monster, id, type, task }) => ({ name, tier, monster, id, type, task })) });
+    expect(values['combat-achievements'].tasks.map(({ name, tier, monster }) => ({ name, tier, monster }))).toEqual(fx.rawCombatAchievements().map(({ name, tier, monster }) => ({ name, tier, monster })));
 
     // The gear pages are pairs that line up, checked at the time given: the twelve golden pages
     // and the five gear pages of the Slayer fixtures, the wiki's general Slayer setup among them.
@@ -154,10 +158,10 @@ describe('seed cache', () => {
   it('writes one { fetchedAt, value } file per dataset', async () => {
     const values = await datasetValues(fixtureRaw(), { slices: true, now: FETCHED_AT });
 
-    expect(await writeDatasetCache(dir, values, FETCHED_AT)).toEqual(ELEVEN);
+    expect(await writeDatasetCache(dir, values, FETCHED_AT)).toEqual(SEEDED);
 
-    expect((await readdir(dir)).sort()).toEqual(ELEVEN.map((name) => `${name}.json`).sort());
-    for (const name of ELEVEN) {
+    expect((await readdir(dir)).sort()).toEqual(SEEDED.map((name) => `${name}.json`).sort());
+    for (const name of SEEDED) {
       const file = await readJsonFile(`${name}.json`);
       expect(Object.keys(file).sort(), name).toEqual(['fetchedAt', 'value']);
       expect(file.fetchedAt, name).toBe(FETCHED_AT);
@@ -233,7 +237,7 @@ describe('seed cache', () => {
 
     const values = await datasetValues({ ...fixtureRaw(), travelPageTexts: texts }, { slices: true, now: FETCHED_AT, travelTitles });
 
-    expect(Object.keys(values)).toEqual([...ELEVEN, 'travel-pages']);
+    expect(Object.keys(values)).toEqual(ALL);
     // What the app's loader makes of the same pages from the wiki itself.
     const wiki = fakeWiki({ pages: [...standInPlacePages(), ...standInMonsterPages()], redirects: { 'Test dungeon': 'Test Dungeon' } });
     const titles = travelPageTitles(travelTitles);
@@ -261,11 +265,49 @@ describe('seed cache', () => {
 
     // Not saved: nothing is seeded for it, and the run says so.
     const without = await datasetValues(fixtureRaw(), { slices: true, now: FETCHED_AT });
-    expect(Object.keys(without)).toEqual(ELEVEN);
-    expect(seedLines(Object.keys(without), 'D:\\cache')).toEqual(['11 datasets written to D:\\cache', 'travel-pages: not saved']);
-    expect(seedLines(Object.keys(values), 'D:\\cache')).toEqual(['12 datasets written to D:\\cache']);
+    expect(Object.keys(without)).toEqual(SEEDED);
+    expect(seedLines(Object.keys(without), 'D:\\cache')).toEqual(['14 datasets written to D:\\cache', 'travel-pages: not saved']);
+    expect(seedLines(Object.keys(values), 'D:\\cache')).toEqual(['15 datasets written to D:\\cache']);
     // The list the app ships with is the one asked for when no other is given.
     expect(readTravelList()).toEqual(JSON.parse(await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data/travel-pages.json'), 'utf8')));
+  });
+
+  it("smoke profile: the profile's cache holds the four progress datasets made from the fixtures", async () => {
+    const values = await datasetValues(fixtureRaw(), { slices: true, now: FETCHED_AT });
+
+    // Each by the loader the app downloads it with, without the loaders' minimums.
+    expect(await progressValues(fixtureRaw(), { slices: true, now: FETCHED_AT })).toEqual({
+      quests: values.quests,
+      'quest-list': values['quest-list'],
+      'progress-pages': values['progress-pages'],
+      'combat-achievements': values['combat-achievements'],
+    });
+    // The 145 quest rows of the fixtures, with the fields the readers read.
+    expect(values.quests.rows).toHaveLength(145);
+    expect(values.quests.rows.every((row) => !Object.hasOwn(row, 'json') && !Object.hasOwn(row, 'description'))).toBe(true);
+    expect(values['quest-list']).toEqual({ html: progress.questListHtml() });
+    // The pages of R1 the fixtures hold, in the order of the dataset; the eight other diary pages
+    // and the page of all tasks are pages the saved data does not have, which slices may lack.
+    const pages = values['progress-pages'];
+    expect(pages.order).toEqual([
+      'Kourend & Kebos Diary', 'Lumbridge & Draynor Diary', 'Morytania Diary', 'Western Provinces Diary',
+      'Optimal quest guide', 'Template:Optimal quest guide/Recommended Quests', 'Combat Achievements', 'Module:Combat Achievements/completion.json',
+    ]);
+    expect(pages.pages['Combat Achievements']).toEqual({ revid: progress.caPage().revid, timestamp: progress.caPage().timestamp, content: progress.caPage().content });
+    // The globals the pages write (the quest points of Lumbridge & Draynor Elite and the table of
+    // the Combat Achievements page), with the numbers of R4.
+    expect(Object.keys(pages.globals)).toHaveLength(20);
+    expect(pages.globals).toMatchObject({ 'quest points': 343, 'ca easy points': 41, 'ca gm points': 2697 });
+
+    // Saved as the wiki answered R7, the completion page is answered as well; the quest list is
+    // held to the table of quest names the app ships with.
+    const { 'Module:Combat Achievements/completion.json': completion, ...rest } = Object.fromEntries(fixtureRaw().progressPages);
+    const caCompletion = { query: { pages: [{ title: completion.title, revisions: [{ revid: completion.revid, timestamp: completion.timestamp, slots: { main: { contentmodel: 'json', content: completion.content } } }] }] } };
+    const saved = await progressValues({ ...fixtureRaw(), progressPages: new Map(Object.entries(rest)), caCompletion }, { slices: true, now: FETCHED_AT });
+    expect(saved['progress-pages']).toEqual(pages);
+    expect(readQuestNames()).toEqual(JSON.parse(await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data/quest-names.json'), 'utf8')));
+    // With the loaders' minimums the slices are refused: 145 quest rows are fewer than 220.
+    await expect(progressValues(fixtureRaw())).rejects.toThrow('oldschool.runescape.wiki sent 145 quest rows, expected at least 220');
   });
 
   it('touches no network', async () => {
@@ -402,16 +444,17 @@ describe('testAccount', () => {
 });
 
 describe('smoke profile', () => {
-  it('writes the twelve datasets, one account and the settings', async () => {
+  it('writes the fifteen datasets, one account and the settings', async () => {
     const before = Date.now();
     const made = await buildSmokeProfile(dir);
 
-    // The eleven datasets of the registry, and travel-pages with the pages of TRAVEL_STAND_INS.
-    expect(made).toEqual({ accountId: 'rsn:test main', datasets: TWELVE });
+    // The thirteen datasets of DATASETS, the quest list, and travel-pages with the pages of
+    // TRAVEL_STAND_INS.
+    expect(made).toEqual({ accountId: 'rsn:test main', datasets: ALL });
     expect((await readdir(dir)).sort()).toEqual(['accounts', 'settings.json', 'wiki-cache']);
 
-    expect((await readdir(path.join(dir, 'wiki-cache'))).sort()).toEqual(TWELVE.map((name) => `${name}.json`).sort());
-    for (const name of TWELVE) {
+    expect((await readdir(path.join(dir, 'wiki-cache'))).sort()).toEqual(ALL.map((name) => `${name}.json`).sort());
+    for (const name of ALL) {
       const file = await readJsonFile('wiki-cache', `${name}.json`);
       expect(Object.keys(file).sort(), name).toEqual(['fetchedAt', 'value']);
       expect(file.fetchedAt, name).toBeGreaterThanOrEqual(before);
@@ -551,7 +594,7 @@ describe('smoke profile', () => {
     // them, holds against the check of the dry run (plan task 8), which reads the table of transport
     // methods and the item rows itself and asks the route code for nothing but the view: a method
     // shown as met is open, nothing the ways name is dropped, every place is one of the data.
-    const values = Object.fromEntries(await Promise.all(TWELVE.map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
+    const values = Object.fromEntries(await Promise.all(ALL.map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
     const data = { ...travelCheckData(appTables(), values, { entries: slayerEntriesOf(values, appTables()) }), account: store.get(accountId), area: null };
     const first = list.rows.find((row) => row.hasSetup && row.wilderness === null);
     const shown = [
@@ -593,7 +636,7 @@ describe('smoke profile', () => {
     // With the mid bank and the prices of the profile the setup is picked for risk with a figure,
     // and in Recommended every alternative that names an item or a group says what it costs to
     // lose; the check of the dry run finds nothing in either.
-    const values = Object.fromEntries(await Promise.all(TWELVE.map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
+    const values = Object.fromEntries(await Promise.all(ALL.map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
     const data = wildernessCheckData(appTables(), values);
     for (const mode of ['bank', 'recommended']) {
       await settings.set({ setupMode: mode });

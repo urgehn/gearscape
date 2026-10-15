@@ -1,8 +1,8 @@
 // A stand-in for the wiki's API in the loader tests. It holds bucket rows and pages, reads a
 // request URL the way the wiki would, and answers in the shapes the saved answers have: a
-// bucket answer is { bucketQuery, bucket } or { error }, a page answer and the answer to a list
-// of pages are the MediaWiki formatversion 2 answers. Every URL asked for is recorded. Nothing
-// here touches the network.
+// bucket answer is { bucketQuery, bucket } or { error }, a page answer, the answer to a list
+// of pages, a rendered page and an expanded text are the MediaWiki formatversion 2 answers. Every
+// URL asked for is recorded. Nothing here touches the network.
 
 export const WIKI_HOST = 'oldschool.runescape.wiki';
 
@@ -26,9 +26,29 @@ function readBucketQuery(query) {
 // revids:    false leaves the revision id out of every page answer
 // listed:    [title]: what a list of pages names, in this order; without it, the titles of `pages`
 // listCap:   the most titles one list answer holds, as a server that pages below what was asked for
+// rendered:  { [page]: html }: what action=parse answers for a page (prop=text); another page is a
+//            missing one, which the wiki answers with an error field
+// globals:   { [key]: value }: what action=expandtemplates expands {{Globals|<key>}} to; a key
+//            that is not listed expands to the wiki's Lua error, as the wiki does
 // others:    { [url]: json | Error } for requests to other hosts, or in place of an answer of this one
-export function fakeWiki({ buckets = {}, pages = [], redirects = {}, refuse = [], revids = true, listed = null, listCap = Infinity, others = {} } = {}) {
+export function fakeWiki({ buckets = {}, pages = [], redirects = {}, refuse = [], revids = true, listed = null, listCap = Infinity, rendered = {}, globals = {}, others = {} } = {}) {
   const urls = [];
+
+  // A rendered page (action=parse, formatversion 2).
+  function parseAnswer(params) {
+    const page = params.get('page') ?? '';
+    if (!Object.hasOwn(rendered, page)) return { error: { code: 'missingtitle', info: "The page you specified doesn't exist." } };
+    return { parse: { title: page, pageid: 3000, text: rendered[page] } };
+  }
+
+  // The text with each {{Globals|<key>}} expanded (action=expandtemplates, prop=wikitext).
+  function expandAnswer(params) {
+    const text = params.get('text') ?? '';
+    const wikitext = text.replace(/\{\{Globals\|([^}]*)\}\}/g, (_, key) => (Object.hasOwn(globals, key)
+      ? String(globals[key])
+      : `<strong class="error"><span class="scribunto-error">Lua error in Module:Globals at line 30: no such global "${key}".</span></strong>`));
+    return { expandtemplates: { wikitext } };
+  }
 
   function bucketAnswer(query) {
     const asked = readBucketQuery(query);
@@ -91,6 +111,8 @@ export function fakeWiki({ buckets = {}, pages = [], redirects = {}, refuse = []
     if (searchParams.get('action') === 'bucket') return bucketAnswer(searchParams.get('query') ?? '');
     if (searchParams.get('action') === 'query' && searchParams.get('prop') === 'revisions') return pagesAnswer(searchParams);
     if (searchParams.get('action') === 'query' && searchParams.get('list') === 'allpages') return listAnswer(searchParams);
+    if (searchParams.get('action') === 'parse' && searchParams.get('prop') === 'text') return parseAnswer(searchParams);
+    if (searchParams.get('action') === 'expandtemplates' && searchParams.get('prop') === 'wikitext') return expandAnswer(searchParams);
     throw new Error(`${host} answered HTTP 400`);
   }
 
@@ -109,5 +131,10 @@ export function fakeWiki({ buckets = {}, pages = [], redirects = {}, refuse = []
       .map((url) => new URL(url).searchParams)
       .filter((params) => params.get('action') === 'query' && params.get('list') === 'allpages')
       .map((params) => ({ prefix: params.get('apprefix'), from: params.get('apcontinue') })),
+    // The texts asked to be expanded (action=expandtemplates).
+    expandRequests: () => urls
+      .map((url) => new URL(url).searchParams)
+      .filter((params) => params.get('action') === 'expandtemplates')
+      .map((params) => params.get('text')),
   };
 }

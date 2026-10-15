@@ -14,6 +14,11 @@
 // loadSaved().travelPageTexts): its loader asks for the titles of src/shared/data/travel-pages.json,
 // and its revision checks and texts are answered from those pages. Until then nothing is seeded
 // for it, and the run says "travel-pages: not saved".
+//
+// The progress datasets (stage 3b part 1 plan, 5.4) are answered from the saved answers of
+// scripts/data/fetch-3b.mjs: the quest bucket (R2), the rendered quest list (R3, the loader
+// holding it to src/shared/data/quest-names.json), the pages of R1 with the completion page of R7,
+// and the wiki's globals (R4), with which an expanded text is answered.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -33,15 +38,19 @@ import { DATASETS, datasetDefinitions } from '../../src/main/wiki/index.js';
 import { DEFAULT_LIMITS as ITEM_LIMITS, loadItemIndex } from '../../src/main/wiki/itemIndex.js';
 import { DEFAULT_LIMITS as MONSTER_LIMITS, MONSTERS_URLS, loadMonsters } from '../../src/main/wiki/monsters.js';
 import { PRICES_BASE } from '../../src/main/wiki/prices.js';
+import { DEFAULT_LIMITS as PROGRESS_LIMITS, QUEST_LIST_PAGE, loadProgressPages, loadQuestList, loadQuests } from '../../src/main/wiki/progressSources.js';
 import { DEFAULT_LIMITS as TASK_LIMITS, loadSlayerTasks } from '../../src/main/wiki/slayerTasks.js';
 import { DEFAULT_LIMITS as TRAVEL_LIMITS, loadTravelPages, travelPageTitles } from '../../src/main/wiki/travelPages.js';
 import { priceOrNull } from '../../src/shared/prices.js';
+import { globalKey } from '../../src/shared/progress/globals.js';
 import { loadSaved, savedRoot } from './saved.mjs';
 
 const USAGE = 'usage: node scripts/data/seed-cache.mjs --saved <dir> --out <dir>';
 const TRAVEL_LIST_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data/travel-pages.json');
+const QUEST_NAMES_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data/quest-names.json');
 
-// The seven datasets of the wiki's own API, each with its loader and the limits it checks.
+// The nine datasets of DATASETS that come from the wiki's own API, each with its loader and the
+// limits it checks.
 const WIKI_LOADERS = {
   'gear-tables': [loadGearTables, GEAR_LIMITS],
   'item-index': [loadItemIndex, ITEM_LIMITS],
@@ -50,11 +59,24 @@ const WIKI_LOADERS = {
   'money-making': [loadMoneyMaking, BOSS_LIMITS],
   'combat-achievements': [loadCombatAchievements, BOSS_LIMITS],
   'slayer-tasks': [loadSlayerTasks, TASK_LIMITS],
+  quests: [loadQuests, PROGRESS_LIMITS],
+  'progress-pages': [loadProgressPages, PROGRESS_LIMITS],
 };
 
 const BUCKET_QUERY = /^bucket\('([^']+)'\)\.select\([^)]*\)\.limit\((\d+)\)(?:\.offset\((\d+)\))?\.run\(\)$/;
 
 const numberOrNull = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+// What a limits object is without its minimum counts: what the loaders ask of an answer besides
+// a count stays in force for slices too.
+const withoutMinimums = (limits) => Object.fromEntries(Object.entries(limits).map(([key, value]) => [key, key.startsWith('min') ? 0 : value]));
+
+// The pages of a saved MediaWiki answer that came with their text (the completion page of R7).
+const answerPages = (answer) => (Array.isArray(answer?.query?.pages) ? answer.query.pages : []).flatMap((page) => {
+  const revision = Array.isArray(page?.revisions) ? page.revisions[0] : null;
+  const content = revision?.slots?.main?.content;
+  return typeof content === 'string' ? [{ title: page.title, revid: revision.revid ?? null, timestamp: revision.timestamp ?? null, content }] : [];
+});
 
 // A client for the loaders that answers from `raw` and never from the network.
 // raw: what loadSaved() returns, or the same shape built from other saved answers.
@@ -68,12 +90,18 @@ function savedWiki(raw) {
     infobox_monster: raw.monsterRowsWithAttributes ?? raw.monsterRows,
     money_making_guide: raw.moneyMaking,
     combat_achievement: raw.combatAchievements,
+    // The quest bucket with every field (R2 of stage 3b).
+    quest: raw.questRowsFull,
   };
   // The Slayer task pages that have a gear table are among the gear pages; the others were
   // saved apart.
   const pages = new Map([...(raw.taskPages ?? []), ...raw.pages]);
   pages.set(BOSS_PAGE_TITLES.boss, { title: BOSS_PAGE_TITLES.boss, content: raw.bossWikitext });
   pages.set(BOSS_PAGE_TITLES.ladder, { title: BOSS_PAGE_TITLES.ladder, content: raw.ladderWikitext });
+  // The progress pages of R1 (a page also under each title that led to it), and the completion
+  // page of R7: saved as the wiki's answer, or, in the fixtures, among the pages.
+  for (const [title, page] of raw.progressPages instanceof Map ? raw.progressPages : []) pages.set(title, page);
+  for (const page of answerPages(raw.caCompletion)) pages.set(page.title, page);
   // The files that are no answer of the wiki's API, each under the first address it is asked at.
   const files = new Map([
     [`${PRICES_BASE}/mapping`, raw.mapping],
@@ -104,6 +132,21 @@ function savedWiki(raw) {
     return { batchcomplete: true, query: { pages: answered } };
   }
 
+  // The one rendered page that was saved is the quest list (R3).
+  function parseAnswer(params) {
+    if (params.get('page') !== QUEST_LIST_PAGE || typeof raw.questListHtml !== 'string') throw new Error('the saved data has no rendered page of the page asked for');
+    return { parse: { title: QUEST_LIST_PAGE, pageid: 0, text: raw.questListHtml } };
+  }
+
+  // A text expanded with the saved globals (R4): each {{Globals|<key>}} the number saved under its
+  // key; a key not saved, or saved without a number, expands to nothing, which is read as none.
+  function expandAnswer(params) {
+    const saved = isObject(raw.globals) ? raw.globals : {};
+    const numberOf = (key) => Object.entries(saved).find(([name]) => globalKey(name) === globalKey(key))?.[1];
+    const wikitext = (params.get('text') ?? '').replace(/\{\{Globals\|([^}]*)\}\}/g, (_, key) => (Number.isFinite(numberOf(key)) ? String(numberOf(key)) : ''));
+    return { expandtemplates: { wikitext } };
+  }
+
   // The one list that was saved is that of the Slayer task pages. It fits one answer.
   function listAnswer(params) {
     if (!Array.isArray(raw.taskTitles)) throw new Error('the saved data has no list of the pages asked for');
@@ -118,6 +161,8 @@ function savedWiki(raw) {
       if (searchParams.get('action') === 'bucket') return bucketAnswer(searchParams.get('query') ?? '');
       if (searchParams.get('action') === 'query' && searchParams.get('list') === 'allpages') return listAnswer(searchParams);
       if (searchParams.get('action') === 'query') return pagesAnswer(searchParams);
+      if (searchParams.get('action') === 'parse') return parseAnswer(searchParams);
+      if (searchParams.get('action') === 'expandtemplates') return expandAnswer(searchParams);
     }
     throw new Error(`the saved data has no answer for a request to ${host}`);
   }
@@ -128,6 +173,12 @@ function savedWiki(raw) {
 // → the list of travel pages the app ships with (src/shared/data/travel-pages.json).
 export function readTravelList() {
   return JSON.parse(readFileSync(TRAVEL_LIST_FILE, 'utf8'));
+}
+
+// → the table of quest names the app ships with (src/shared/data/quest-names.json), which the
+// loader of the quest list reads (datasetDefinitions).
+export function readQuestNames() {
+  return JSON.parse(readFileSync(QUEST_NAMES_FILE, 'utf8'));
 }
 
 // A client for the loader of travel-pages that answers from the saved pages and never from the
@@ -198,20 +249,19 @@ function sliceValues(raw) {
 // the two boss pages as text, the titles of the Slayer task pages and, as a Map like `pages`,
 // those of them that are no gear pages; dpsMonsters may be null; travelPageTexts, the saved
 // travel pages, may be null or left out).
-// → { [datasetName]: value } for the eleven datasets of DATASETS, in its order, and travel-pages
-// after them when raw holds its pages.
+// → { [datasetName]: value } for the thirteen datasets of DATASETS, in its order, then quest-list,
+// and travel-pages after them when raw holds its pages (the order of datasetDefinitions).
 // slices: the data are cuts of the real answers (the fixtures). The minimum counts of the
 // loaders are then not applied, and equipment, aliases, mapping and prices are taken in the
 // shapes their parsers return, because those parsers have minimum counts of their own.
 // now: the time the gear pages, the Slayer task pages and the travel pages count as checked at.
 // travelTitles: the list of travel pages to ask for, in the shape of travel-pages.json; by
-// default the one the app ships with.
-export async function datasetValues(raw, { slices = false, now = Date.now(), travelTitles = undefined } = {}) {
+// default the one the app ships with. questNames: the table of quest names the loader of the
+// quest list reads; by default the one the app ships with.
+export async function datasetValues(raw, { slices = false, now = Date.now(), travelTitles = undefined, questNames = undefined } = {}) {
   const http = savedWiki(raw);
   const context = { previous: null, now };
   const cut = slices ? sliceValues(raw) : {};
-  // What the loaders ask of an answer besides a count stays in force for slices too.
-  const withoutMinimums = (limits) => Object.fromEntries(Object.entries(limits).map(([key, value]) => [key, key.startsWith('min') ? 0 : value]));
 
   const values = {};
   for (const name of Object.keys(DATASETS)) {
@@ -223,15 +273,37 @@ export async function datasetValues(raw, { slices = false, now = Date.now(), tra
     }
   }
 
+  // The quest list, through the loader the app downloads it with, held to the table of quest names.
+  const names = questNames ?? readQuestNames();
+  values['quest-list'] = slices
+    ? await loadQuestList(http, { ...context, names }, withoutMinimums(PROGRESS_LIMITS))
+    : await datasetDefinitions({ travelTitles: travelTitles ?? readTravelList(), questNames: names })['quest-list'].load(http, context);
+
   // The travel pages, once they are saved, through the loader the app downloads them with.
   if (raw.travelPageTexts instanceof Map) {
     const list = travelTitles ?? readTravelList();
     const travel = travelWiki(raw.travelPageTexts);
     values['travel-pages'] = slices
       ? await loadTravelPages(travel, { ...context, titles: travelPageTitles(list) }, withoutMinimums(TRAVEL_LIMITS))
-      : await datasetDefinitions({ travelTitles: list })['travel-pages'].load(travel, context);
+      : await datasetDefinitions({ travelTitles: list, questNames: names })['travel-pages'].load(travel, context);
   }
   return values;
+}
+
+// raw: as for datasetValues(). → { quests, 'quest-list', 'progress-pages', 'combat-achievements' }:
+// the four datasets progress is built from, each made by the loader the app downloads it with and
+// held to its limits (none of the minimums with slices). What scripts/data/check-parsers.mjs reads
+// the progress readers over.
+export async function progressValues(raw, { slices = false, now = Date.now(), questNames = undefined } = {}) {
+  const http = savedWiki(raw);
+  const context = { previous: null, now };
+  const limits = (given) => (slices ? withoutMinimums(given) : given);
+  return {
+    quests: await loadQuests(http, context, limits(PROGRESS_LIMITS)),
+    'quest-list': await loadQuestList(http, { ...context, names: questNames ?? readQuestNames() }, limits(PROGRESS_LIMITS)),
+    'progress-pages': await loadProgressPages(http, context, limits(PROGRESS_LIMITS)),
+    'combat-achievements': await loadCombatAchievements(http, context, limits(BOSS_LIMITS)),
+  };
 }
 
 // names: what writeDatasetCache() wrote. out: the folder. → the lines a run prints.

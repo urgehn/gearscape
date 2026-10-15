@@ -7,10 +7,12 @@ import { bucketUrl, pagesUrl } from '../../../src/main/wiki/api.js';
 import {
   BOSS_PAGE_TITLES,
   DEFAULT_LIMITS,
+  isCurrentCombatAchievements,
   loadBossPages,
   loadCombatAchievements,
   loadMoneyMaking,
 } from '../../../src/main/wiki/bossSources.js';
+import { caRows } from '../../shared/progress/data.js';
 import { bossWikitext, ladderWikitext, rawCombatAchievements, rawMoneyMaking } from '../../shared/setup/data.js';
 import { fakeWiki } from './fakeWiki.js';
 
@@ -174,17 +176,19 @@ describe('money-making', () => {
 });
 
 describe('combat-achievements', () => {
-  const QUERY = "bucket('combat_achievement').select('name','tier','monster','id').limit(5000).run()";
+  const QUERY = "bucket('combat_achievement').select('name','tier','monster','id','type','task').limit(5000).run()";
 
-  it('rows are reduced to name, tier, monster', async () => {
+  it('bossSources: the Combat Achievement rows keep name, tier, monster and id, and gain type and task', async () => {
+    // The whole bucket with every field (the progress fixtures), and rows written for the test.
     const rows = [
-      ...rawCombatAchievements(),
+      ...caRows(),
       { name: 'No tier', monster: 'Vorkath', id: 900 },
       { tier: 'Easy', monster: 'Vorkath', id: 901 },
       { name: 7, tier: 'Easy', monster: 'Vorkath', id: 902 },
       { name: '', tier: 'Easy', monster: 'Vorkath', id: 903 },
       { name: 'No monster', tier: 'Master', id: 904 },
-      { name: ' Padded ', tier: ' Elite ', monster: ' Zulrah ', id: 905 },
+      { name: ' Padded ', tier: ' Elite ', monster: ' Zulrah ', id: '905', type: ' Speed ', task: ' Kill Zulrah in 1:00. ' },
+      { name: 'Odd id', tier: 'Easy', monster: 'Vorkath', id: 'x', type: '', task: 7 },
     ];
     const wiki = fakeWiki({ buckets: { combat_achievement: rows } });
 
@@ -192,16 +196,31 @@ describe('combat-achievements', () => {
 
     expect(wiki.urls).toEqual([bucketUrl(QUERY)]);
     expect(Object.keys(value)).toEqual(['tasks']);
-    // All 655 rows of the fixture have a name and a tier, and two of the six rows added here do.
-    expect(value.tasks).toHaveLength(657);
-    expect(value.tasks[0]).toEqual({ name: 'Noxious Foe', tier: 'Easy', monster: 'Aberrant Spectre' });
-    expect(value.tasks[654]).toEqual({ name: 'The Pen Is Mightier', tier: 'Elite', monster: 'Mad Angel' });
-    // A task without a monster is kept; what it is about is then not known.
+    // All 655 rows of the fixture have a name and a tier, and three of the seven rows added here do.
+    expect(value.tasks).toHaveLength(658);
+    expect(value.tasks[0]).toEqual({ name: 'Noxious Foe', tier: 'Easy', monster: 'Aberrant Spectre', id: 0, type: 'Kill Count', task: 'Kill an Aberrant Spectre.' });
+    expect(value.tasks[654]).toMatchObject({ name: 'The Pen Is Mightier', tier: 'Elite', monster: 'Mad Angel', id: 654 });
+    // The rows of the setup fixtures are these, with the fields kept before.
+    expect(value.tasks.slice(0, 655).map(({ name, tier, monster }) => ({ name, tier, monster }))).toEqual(rawCombatAchievements().map(({ name, tier, monster }) => ({ name, tier, monster })));
+    // A task without a monster, a type or words is kept; what it is about is then not known. An id
+    // written as digits is that number, another is none.
     expect(value.tasks.slice(655)).toEqual([
-      { name: 'No monster', tier: 'Master', monster: null },
-      { name: 'Padded', tier: 'Elite', monster: 'Zulrah' },
+      { name: 'No monster', tier: 'Master', monster: null, id: 904, type: null, task: null },
+      { name: 'Padded', tier: 'Elite', monster: 'Zulrah', id: 905, type: 'Speed', task: 'Kill Zulrah in 1:00.' },
+      { name: 'Odd id', tier: 'Easy', monster: 'Vorkath', id: null, type: null, task: null },
     ]);
-    expect(value.tasks.filter((task) => task.monster === 'Vorkath')).toHaveLength(11);
+    expect(value.tasks.filter((task) => task.monster === 'Vorkath')).toHaveLength(12);
+  });
+
+  it('bossSources: a copy without the type, the words and the id of its tasks is of another form', async () => {
+    const value = await loadCombatAchievements(fakeWiki({ buckets: { combat_achievement: caRows() } }).http, { previous: null });
+
+    expect(isCurrentCombatAchievements(value)).toBe(true);
+    // As a build before them cached it.
+    expect(isCurrentCombatAchievements({ tasks: value.tasks.map(({ name, tier, monster }) => ({ name, tier, monster })) })).toBe(false);
+    expect(isCurrentCombatAchievements({ tasks: [] })).toBe(true);
+    expect(isCurrentCombatAchievements(null)).toBe(false);
+    expect(isCurrentCombatAchievements({ tasks: [null] })).toBe(false);
   });
 
   it('fails with too few tasks and on an error field', async () => {
@@ -236,8 +255,8 @@ describe('boss sources', () => {
 
     // 655 rows in pages of 500: 500 + 155.
     expect(wiki.bucketQueries()).toEqual([
-      "bucket('combat_achievement').select('name','tier','monster','id').limit(500).run()",
-      "bucket('combat_achievement').select('name','tier','monster','id').limit(500).offset(500).run()",
+      "bucket('combat_achievement').select('name','tier','monster','id','type','task').limit(500).run()",
+      "bucket('combat_achievement').select('name','tier','monster','id','type','task').limit(500).offset(500).run()",
     ]);
     expect(value.tasks).toHaveLength(655);
   });

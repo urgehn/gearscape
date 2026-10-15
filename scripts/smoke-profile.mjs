@@ -19,7 +19,7 @@ import { createSettings } from '../src/main/settings.js';
 import { createAccountStore } from '../src/main/sync/accountStore.js';
 import { SECTION_SOURCES } from '../src/shared/account.js';
 import { SKILL_KEYS, xpForLevel } from '../src/shared/skills.js';
-import { caRows, progressSections } from '../test/shared/progress/data.js';
+import * as progressData from '../test/shared/progress/data.js';
 import * as fx from '../test/shared/setup/data.js';
 import { standInPlacePages } from '../test/shared/travel/data.js';
 import { datasetValues, writeDatasetCache } from './data/seed-cache.mjs';
@@ -88,7 +88,11 @@ export const TRAVEL_STAND_INS = Object.freeze({
 // datasetValues() takes. The gear pages are the twelve golden pages and the five gear pages of
 // the Slayer fixtures, the wiki's general Slayer setup ("Slayer training") among them. The
 // fixtures hold no file of the calculator's monsters. Of the 85 Slayer task pages the wiki lists
-// they hold eight whole, and two more among the gear pages (Trolls and Kurasks).
+// they hold eight whole, and two more among the gear pages (Trolls and Kurasks). The Combat
+// Achievement rows are the whole bucket with every field (the progress fixtures), and the progress
+// datasets are made of the progress fixtures: the quest rows, the quest list, the globals and the
+// pages of R1 the fixtures hold (four diary pages, the guide, its notable unlocks and the Combat
+// Achievements page) with the completion page among them.
 export function fixtureRaw() {
   return {
     pages: new Map([...fx.GOLDEN.map((title) => [title, fx.rawPage(title)]), ...fx.SLAYER_GOLDEN.map((title) => [title, fx.slayerRawPage(title)])]),
@@ -105,7 +109,13 @@ export function fixtureRaw() {
     bossWikitext: fx.bossWikitext(),
     ladderWikitext: fx.ladderWikitext(),
     moneyMaking: fx.rawMoneyMaking(),
-    combatAchievements: fx.rawCombatAchievements(),
+    combatAchievements: progressData.caRows(),
+    questRowsFull: progressData.questRows(),
+    questListHtml: progressData.questListHtml(),
+    globals: progressData.globals(),
+    progressPages: new Map([
+      ...progressData.DIARY_FIXTURES.map(progressData.diaryPage), progressData.guidePage(), progressData.unlocksPage(), progressData.caPage(), progressData.caCompletion(),
+    ].map((page) => [page.title, page])),
   };
 }
 
@@ -135,11 +145,11 @@ const CA_TIERS = ['Easy', 'Medium', 'Hard', 'Elite', 'Master', 'Grandmaster'];
 
 // → the value of a ca section of the bank's invented progress, with or without the task lists.
 function caSection(bankName, withTasks) {
-  const { caDone } = progressSections(bankName);
+  const { caDone } = progressData.progressSections(bankName);
   return {
     tiers: CA_TIERS.map((name) => {
       const done = new Set(caDone[name]);
-      const rows = caRows().filter((row) => row.tier === name);
+      const rows = progressData.caRows().filter((row) => row.tier === name);
       const tier = { name, completed: done.size, total: rows.length };
       return withTasks ? { ...tier, tasks: rows.map((row) => ({ id: row.id, name: row.name, completed: done.has(row.id) })) } : tier;
     }),
@@ -152,7 +162,7 @@ export function testAccount(bankName, at, { slayer = null, slayerSource = 'expor
   if (!SECTION_SOURCES.slayer.includes(slayerSource)) throw new Error(`the Slayer section cannot come from "${slayerSource}"`);
   if (!PROGRESS_FORMS.includes(progress)) throw new Error(`no progress form "${progress}"; the forms are ${PROGRESS_FORMS.join(', ')}`);
 
-  const invented = progress === 'none' ? null : progressSections(bankName);
+  const invented = progress === 'none' ? null : progressData.progressSections(bankName);
   const levelOf = (skill) => named[skill] ?? base;
   const leftOpen = [...openQuests, ...(invented?.openQuests ?? []).filter((name) => !openQuests.includes(name))];
   const open = new Set([OPEN_QUEST, ...leftOpen]);
@@ -208,7 +218,7 @@ export function profileRaw() {
   return raw;
 }
 
-// Writes the profile into `dir`: wiki-cache/<name>.json for the eleven datasets and travel-pages,
+// Writes the profile into `dir`: wiki-cache/<name>.json for the fourteen datasets and travel-pages,
 // fetched now; accounts/<id>.json for "Test Main" with the mid bank on the Slayer task above, from
 // the exporter; settings.json with that account selected. → { accountId, datasets: [name] }
 export async function buildSmokeProfile(dir) {

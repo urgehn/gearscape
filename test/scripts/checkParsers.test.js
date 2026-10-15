@@ -1,11 +1,24 @@
 // The parser check of scripts/data/check-parsers.mjs. The script itself runs over the saved
 // wiki data, which no test reads; here its counting and its bounds are run on the twelve
 // golden pages and on made-up figures.
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { boundOf, measure, pageEntries, reportLines } from '../../scripts/data/check-parsers.mjs';
+import { boundOf, measure, pageEntries, progressCounts, progressLines, reportLines } from '../../scripts/data/check-parsers.mjs';
+import { progressValues } from '../../scripts/data/seed-cache.mjs';
 import { readTables } from '../../scripts/data/validate-curated.mjs';
+import { fixtureRaw } from '../../scripts/smoke-profile.mjs';
 import { resolveGroups, resolveName } from '../../src/shared/items/wikiIndex.js';
+import { buildProgressCatalogue } from '../../src/shared/progress/catalogue.js';
+import { questEnum } from '../shared/progress/data.js';
 import { GOLDEN, equipment, index, pageEntry, rawBucketRows, rawPage } from '../shared/setup/data.js';
+
+const DATA = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data');
+const progressTables = {
+  questNames: JSON.parse(readFileSync(path.join(DATA, 'quest-names.json'), 'utf8')),
+  bossKeys: JSON.parse(readFileSync(path.join(DATA, 'boss-keys.json'), 'utf8')),
+};
 
 // The saved data as loadSaved() hands it over, with the golden pages only.
 const saved = () => ({
@@ -119,6 +132,49 @@ describe('check-parsers', () => {
     // The 2,996 alternatives the cell parser finds, against the amendment's 2,981.
     expect(outside({ ...AS_EXPECTED, multiAlt: 2996 })).toEqual([]);
     expect(outside({ ...AS_EXPECTED, rule2: 11, rule3: 25, fellBack: 3 })).toEqual([]);
+  });
+
+  it('check-parsers: the progress lines are counts and name nothing', async () => {
+    // The progress fixtures made into the four datasets by the loaders (without their minimums,
+    // as for any slice), and into the catalogue.
+    const values = await progressValues(fixtureRaw(), { slices: true });
+    const catalogue = buildProgressCatalogue({
+      quests: values.quests, questList: values['quest-list'], pages: values['progress-pages'], caTasks: values['combat-achievements'],
+      questNames: progressTables.questNames, bossKeys: progressTables.bossKeys, index: index(),
+    });
+    const counts = progressCounts(catalogue, { names: questEnum().names });
+    const lines = progressLines(counts);
+
+    // The 134 entries of the fixtures; the four diary pages; 238 rows of the guide; the six tiers
+    // and the 655 tasks, each with its figure.
+    expect(counts).toMatchObject({ quests: 134, questsWithProblem: 0, diaryAreas: 4, diaryTiers: 16, guideRows: 238, caTiersWithThreshold: 6, caTasks: 655, caTasksWithCompletion: 655 });
+    // The fixture list holds 127 of the 194 quests of the game and 19 miniquests: the names of the
+    // enum without an entry are those the cut left out.
+    expect(counts.enumNamesWithoutEntry).toBe(questEnum().names.length - catalogue.quests.filter((quest) => questEnum().names.includes(quest.name)).length);
+    // Counts alone, under labels of their own: no page, quest or task the wiki names.
+    expect(lines.map((line) => line.label)).toEqual([
+      'quests', 'quests with a problem', 'prerequisite quests without an entry', 'quests with quest points', 'quest points of every quest, each counted once',
+      'quest requirement lines left manual', 'diary areas', 'diary tiers', 'diary requirement lines left manual', 'rows of the Optimal quest guide',
+      'notable quest unlocks', 'Combat Achievement tiers with a threshold', 'Combat Achievement tasks', 'Combat Achievement tasks with a completion figure',
+      "names of RuneLite's quest enum without an entry", 'reader problems',
+    ]);
+    expect(lines.every((line) => Number.isInteger(line.measured))).toBe(true);
+    const names = [...catalogue.quests.map((quest) => quest.name), ...catalogue.caTasks.map((task) => task.name)];
+    expect(lines.filter((line) => names.some((name) => line.label.includes(name)))).toEqual([]);
+
+    // The least of 5.4 holds the counts that have one: the slice is below it for its quests (134
+    // of 170), its points and its diary areas, and reaches it for the guide and the tasks.
+    expect(lines.filter((line) => line.least !== null).map((line) => [line.label, line.least, line.ok])).toEqual([
+      ['quests', 170, false],
+      ['quest points of every quest, each counted once', 330, false],
+      ['diary areas', 12, false],
+      ['diary tiers', 48, false],
+      ['rows of the Optimal quest guide', 200, true],
+      ['Combat Achievement tiers with a threshold', 6, true],
+      ['Combat Achievement tasks', 620, true],
+    ]);
+    // A count that is not known reaches no least.
+    expect(progressLines({ ...counts, guideRows: null }).find((line) => line.label === 'rows of the Optimal quest guide').ok).toBe(false);
   });
 
   it('a figure outside its bound is named', () => {

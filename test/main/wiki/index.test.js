@@ -4,13 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { createHttp } from '../../../src/main/http.js';
 import { WikiError } from '../../../src/main/wiki/api.js';
-import { DEFAULT_LIMITS as BOSS_LIMITS, loadBossPages, loadCombatAchievements, loadMoneyMaking } from '../../../src/main/wiki/bossSources.js';
+import { DEFAULT_LIMITS as BOSS_LIMITS, isCurrentCombatAchievements, loadBossPages, loadCombatAchievements, loadMoneyMaking } from '../../../src/main/wiki/bossSources.js';
 import { EQUIPMENT_URLS } from '../../../src/main/wiki/equipment.js';
 import { DEFAULT_LIMITS as GEAR_LIMITS, loadGearTables } from '../../../src/main/wiki/gearTables.js';
-import { DATASETS, createDatasets, datasetDefinitions } from '../../../src/main/wiki/index.js';
+import { DATASETS, QUEST_LIST_TTL_MS, createDatasets, datasetDefinitions } from '../../../src/main/wiki/index.js';
 import { DEFAULT_LIMITS as ITEM_LIMITS, loadItemIndex } from '../../../src/main/wiki/itemIndex.js';
 import { DEFAULT_LIMITS as MONSTER_LIMITS, loadMonsters } from '../../../src/main/wiki/monsters.js';
 import { PRICES_BASE } from '../../../src/main/wiki/prices.js';
+import { loadProgressPages, loadQuests } from '../../../src/main/wiki/progressSources.js';
 import { DEFAULT_LIMITS as TASK_LIMITS, loadSlayerTasks } from '../../../src/main/wiki/slayerTasks.js';
 import { TRAVEL_PAGES_TTL_MS, travelPageTitles } from '../../../src/main/wiki/travelPages.js';
 import {
@@ -26,6 +27,7 @@ import {
   taskList,
   taskPages,
 } from '../../shared/setup/data.js';
+import { questListMarkup } from '../../shared/progress/data.js';
 import { fakeWiki } from './fakeWiki.js';
 
 const T0 = 1_800_000_000_000;
@@ -33,6 +35,9 @@ const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
 
 const WIKI_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../src/main/wiki');
+// The two tables the app hands datasetDefinitions(), as src/main/index.js does.
+const travelList = () => JSON.parse(readFileSync(path.join(WIKI_DIR, '../../shared/data/travel-pages.json'), 'utf8'));
+const questNames = () => JSON.parse(readFileSync(path.join(WIKI_DIR, '../../shared/data/quest-names.json'), 'utf8'));
 // The seven datasets that come from the wiki's own API, in the order of the registry.
 const WIKI_NAMES = ['gear-tables', 'item-index', 'monsters', 'boss-pages', 'money-making', 'combat-achievements', 'slayer-tasks'];
 
@@ -781,6 +786,8 @@ describe('createDatasets: status and events', () => {
       { name: 'money-making', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
       { name: 'combat-achievements', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
       { name: 'slayer-tasks', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
+      { name: 'quests', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
+      { name: 'progress-pages', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
     ]);
   });
 });
@@ -929,11 +936,33 @@ describe('registry', () => {
 
   it('slayer-tasks is a wiki dataset with a ttl of a day', () => {
     expect(DATASETS['slayer-tasks']).toEqual({ ttlMs: DAY, client: 'wiki', load: loadSlayerTasks });
-    // The newest dataset stands last: the table of the Settings view keeps its order.
-    expect(Object.keys(DATASETS).at(-1)).toBe('slayer-tasks');
+    // The newest datasets stand last: the table of the Settings view keeps its order.
+    expect(Object.keys(DATASETS).slice(-3)).toEqual(['slayer-tasks', 'quests', 'progress-pages']);
   });
 
-  it('the eleven datasets and their refresh intervals', () => {
+  it('index: quests, quest-list and progress-pages are registered with 24 h, 7 d and 24 h', async () => {
+    expect(DATASETS.quests).toEqual({ ttlMs: DAY, client: 'wiki', load: loadQuests });
+    expect(DATASETS['progress-pages']).toEqual({ ttlMs: DAY, client: 'wiki', load: loadProgressPages });
+    // The quest list reads the table of quest names, so it stands among the definitions of the app.
+    const defs = datasetDefinitions({ travelTitles: travelList(), questNames: questNames() });
+    expect(Object.hasOwn(DATASETS, 'quest-list')).toBe(false);
+    expect(defs['quest-list']).toEqual({ ttlMs: 7 * DAY, client: 'wiki', load: expect.any(Function) });
+    expect(QUEST_LIST_TTL_MS).toBe(7 * DAY);
+    // combat-achievements keeps its day and now says which copies are current: one without the
+    // tasks' ids, types and words is not.
+    expect(DATASETS['combat-achievements']).toEqual({ ttlMs: DAY, client: 'wiki', load: loadCombatAchievements, current: isCurrentCombatAchievements });
+
+    // The loader of the quest list counts Recipe for Disaster once, by the table it was given: its
+    // ten parts at 1 and 320 points of 159 invented quests are 330, the quest's own 10 left out.
+    // Counted twice they would be 340; 319 invented points are 329 and refused.
+    const rfd = [['Recipe for Disaster', 10], ...questNames().rows.filter((row) => row.parent === 'Recipe for Disaster').map((row) => [row.page, 1])];
+    const invented = (points) => Array.from({ length: 159 }, (_, i) => [`Test Quest ${i + 1}`, i === 158 ? points - 2 * 158 : 2]);
+    const listOf = (points) => fakeWiki({ rendered: { 'Quests/List': questListMarkup([...rfd, ...invented(points)]) } }).http;
+    await expect(defs['quest-list'].load(listOf(320), { previous: null })).resolves.toEqual({ html: questListMarkup([...rfd, ...invented(320)]) });
+    await expect(defs['quest-list'].load(listOf(319), { previous: null })).rejects.toThrow('the quests of the quest list are worth 329 quest points, expected at least 330');
+  });
+
+  it('the thirteen datasets and their refresh intervals', () => {
     expect(Object.entries(DATASETS).map(([name, def]) => [name, def.ttlMs, def.client ?? 'shared'])).toEqual([
       ['mapping', DAY, 'shared'],
       ['prices', 5 * MINUTE, 'shared'],
@@ -946,22 +975,25 @@ describe('registry', () => {
       ['money-making', DAY, 'wiki'],
       ['combat-achievements', DAY, 'wiki'],
       ['slayer-tasks', DAY, 'wiki'],
+      ['quests', DAY, 'wiki'],
+      ['progress-pages', DAY, 'wiki'],
     ]);
-    expect(Object.keys(DATASETS).filter((name) => DATASETS[name].client === 'wiki')).toEqual(WIKI_NAMES);
+    expect(Object.keys(DATASETS).filter((name) => DATASETS[name].client === 'wiki')).toEqual([...WIKI_NAMES, 'quests', 'progress-pages']);
     for (const def of Object.values(DATASETS)) expect(def.load).toBeTypeOf('function');
-    // Only the item index says which copies are current: one without values is not (D9).
-    expect(Object.keys(DATASETS).filter((name) => Object.hasOwn(DATASETS[name], 'current'))).toEqual(['item-index']);
+    // The item index says which copies are current, one without values is not (D9), and the
+    // Combat Achievements, one without the tasks' ids, types and words is not (stage 3b part 1).
+    expect(Object.keys(DATASETS).filter((name) => Object.hasOwn(DATASETS[name], 'current'))).toEqual(['item-index', 'combat-achievements']);
     expect(DATASETS['item-index'].current).toBeTypeOf('function');
   });
 
-  it('wiki index: datasetDefinitions holds every dataset of DATASETS and travel-pages, fresh for seven days', async () => {
+  it('wiki index: datasetDefinitions holds every dataset of DATASETS, quest-list and travel-pages, fresh for seven days', async () => {
     // The list the app ships with (Getting there, 5.2), as src/main/index.js hands it over.
-    const list = JSON.parse(readFileSync(path.join(WIKI_DIR, '../../shared/data/travel-pages.json'), 'utf8'));
-    const defs = datasetDefinitions({ travelTitles: list });
+    const list = travelList();
+    const defs = datasetDefinitions({ travelTitles: list, questNames: questNames() });
 
-    // Every dataset of DATASETS as it is, and travel-pages last: the table of the Settings view
-    // keeps the order of the registry.
-    expect(Object.keys(defs)).toEqual([...Object.keys(DATASETS), 'travel-pages']);
+    // Every dataset of DATASETS as it is, then quest-list, and travel-pages last: the table of the
+    // Settings view keeps the order of the registry.
+    expect(Object.keys(defs)).toEqual([...Object.keys(DATASETS), 'quest-list', 'travel-pages']);
     for (const name of Object.keys(DATASETS)) expect(defs[name], name).toBe(DATASETS[name]);
     expect(Object.hasOwn(DATASETS, 'travel-pages')).toBe(false);
     expect(defs['travel-pages']).toEqual({ ttlMs: 7 * DAY, client: 'wiki', load: expect.any(Function) });
@@ -990,11 +1022,14 @@ describe('registry', () => {
     // src/main/index.js); without pauseMs they do not.
     const rested = [];
     const two = { ...list, places: Array.from({ length: 60 }, (_, i) => `Test place ${String(i).padStart(2, '0')}`), monsterPages: [], konarAreas: [] };
-    await expect(datasetDefinitions({ travelTitles: two, pauseMs: 1200, sleep: (ms) => { rested.push(ms); return Promise.resolve(); } })['travel-pages'].load(fakeWiki().http, { previous: null })).rejects.toThrow(WikiError);
+    await expect(datasetDefinitions({ travelTitles: two, questNames: questNames(), pauseMs: 1200, sleep: (ms) => { rested.push(ms); return Promise.resolve(); } })['travel-pages'].load(fakeWiki().http, { previous: null })).rejects.toThrow(WikiError);
     expect(rested).toEqual([1200]);
     expect(() => datasetDefinitions()).toThrow(TypeError);
-    expect(() => datasetDefinitions({ travelTitles: null })).toThrow(TypeError);
-    expect(() => datasetDefinitions({ travelTitles: { places: [] } })).toThrow(TypeError);
+    expect(() => datasetDefinitions({ travelTitles: null, questNames: questNames() })).toThrow(TypeError);
+    expect(() => datasetDefinitions({ travelTitles: { places: [] }, questNames: questNames() })).toThrow(TypeError);
+    // Nor without the table of quest names: the quest list would count Recipe for Disaster twice.
+    expect(() => datasetDefinitions({ travelTitles: list })).toThrow(TypeError);
+    expect(() => datasetDefinitions({ travelTitles: list, questNames: { rows: null } })).toThrow(TypeError);
   });
 
   it('wiki index: the registry asks for travel-pages through the wiki client, and keeps it for seven days', async () => {
@@ -1002,7 +1037,7 @@ describe('registry', () => {
     const shared = { getJson: vi.fn() };
     const clock = { now: T0 };
     const list = { generatedAt: '2026-10-15', places: ['Test Dungeon'], monsterPages: [], konarAreas: [] };
-    const datasets = createDatasets({ http: shared, wikiHttp: wiki.http, cache: fakeCache(), now: () => clock.now, defs: datasetDefinitions({ travelTitles: list }) });
+    const datasets = createDatasets({ http: shared, wikiHttp: wiki.http, cache: fakeCache(), now: () => clock.now, defs: datasetDefinitions({ travelTitles: list, questNames: questNames() }) });
 
     const entry = await datasets.get('travel-pages');
 
@@ -1018,7 +1053,7 @@ describe('registry', () => {
         checkedAt: expect.any(Number),
       },
     });
-    expect(datasets.status().map((status) => status.name)).toEqual([...Object.keys(DATASETS), 'travel-pages']);
+    expect(datasets.status().map((status) => status.name)).toEqual([...Object.keys(DATASETS), 'quest-list', 'travel-pages']);
 
     // Six days on the copy is fresh and nothing is asked; on the seventh the revision check runs.
     clock.now = T0 + 7 * DAY - 1;
@@ -1060,7 +1095,7 @@ describe('shell', () => {
     const reachesIndex = (specifier) => specifier.startsWith('.')
       && [WIKI_DIR, path.join(WIKI_DIR, 'index'), path.join(WIKI_DIR, 'index.js')].includes(path.resolve(WIKI_DIR, specifier));
 
-    expect(files).toEqual(['api.js', 'bossSources.js', 'equipment.js', 'gearTables.js', 'index.js', 'itemIndex.js', 'monsters.js', 'prices.js', 'slayerTasks.js', 'travelPages.js']);
+    expect(files).toEqual(['api.js', 'bossSources.js', 'equipment.js', 'gearTables.js', 'index.js', 'itemIndex.js', 'monsters.js', 'prices.js', 'progressSources.js', 'slayerTasks.js', 'travelPages.js']);
     // The scan finds imports, and knows every way of writing the registry's path.
     expect(specifiers('index.js')).toContain('./api.js');
     expect(['./index.js', './index', '.', './', '../wiki/index.js', '../wiki'].every(reachesIndex)).toBe(true);

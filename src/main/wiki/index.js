@@ -11,12 +11,13 @@
 // is refused as an invalid answer.
 
 import { WikiError, loadFirstValid } from './api.js';
-import { loadBossPages, loadCombatAchievements, loadMoneyMaking } from './bossSources.js';
+import { isCurrentCombatAchievements, loadBossPages, loadCombatAchievements, loadMoneyMaking } from './bossSources.js';
 import { EQUIPMENT_URLS, validateAliases, validateEquipment } from './equipment.js';
 import { loadGearTables } from './gearTables.js';
 import { isCurrentItemIndex, loadItemIndex } from './itemIndex.js';
 import { loadMonsters } from './monsters.js';
 import { PRICES_BASE, parseLatest, parseMapping } from './prices.js';
+import { loadProgressPages, loadQuestList, loadQuests } from './progressSources.js';
 import { loadSlayerTasks } from './slayerTasks.js';
 import { TRAVEL_PAGES_TTL_MS, loadTravelPages, travelPageTitles } from './travelPages.js';
 
@@ -81,23 +82,38 @@ export const DATASETS = {
   monsters: { ttlMs: DAY_MS, client: 'wiki', load: loadMonsters },
   'boss-pages': { ttlMs: DAY_MS, client: 'wiki', load: loadBossPages },
   'money-making': { ttlMs: DAY_MS, client: 'wiki', load: loadMoneyMaking },
-  'combat-achievements': { ttlMs: DAY_MS, client: 'wiki', load: loadCombatAchievements },
+  // A copy without the tasks' ids, types and words (cached before stage 3b) is fetched again.
+  'combat-achievements': { ttlMs: DAY_MS, client: 'wiki', load: loadCombatAchievements, current: isCurrentCombatAchievements },
   // The revision check of the task pages is daily; their list is asked for once a week.
   'slayer-tasks': { ttlMs: DAY_MS, client: 'wiki', load: loadSlayerTasks },
+  // Progress (stage 3b part 1 plan, D6): the quest bucket, and the diary pages, the quest guide and
+  // the Combat Achievements pages with the globals they write (a revision check a day).
+  quests: { ttlMs: DAY_MS, client: 'wiki', load: loadQuests },
+  'progress-pages': { ttlMs: DAY_MS, client: 'wiki', load: loadProgressPages },
 };
 
-// → the datasets the app asks for: those of DATASETS, and travel-pages (Getting there, D18), whose
-// titles are a table the app ships with. A loader sees no other dataset, so the titles are handed
-// in here. travelTitles: the table travel-pages.json ({ places, konarAreas, monsterPages }).
-// pauseMs, sleep: the rest between two requests of travel-pages and its clock (loadTravelPages);
-// none by default, the app's own (src/main/index.js) rests.
-// Throws a TypeError for a table that names no title: the app would have nothing to ask for.
-export function datasetDefinitions({ travelTitles, pauseMs = 0, sleep } = {}) {
+export const QUEST_LIST_TTL_MS = 7 * DAY_MS;
+
+// → the datasets the app asks for: those of DATASETS, then two that read a table the app ships
+// with, which a loader is handed here since it sees no other dataset: quest-list (stage 3b part 1
+// plan, D9), whose loader reads quest-names.json to count a quest with parts once, and
+// travel-pages (Getting there, D18), whose titles are those of travel-pages.json.
+// travelTitles: the table travel-pages.json ({ places, konarAreas, monsterPages }). questNames:
+// the table quest-names.json ({ rows }). pauseMs, sleep: the rest between two requests of
+// travel-pages and its clock (loadTravelPages); none by default, the app's own
+// (src/main/index.js) rests.
+// Throws a TypeError for a table of travel pages that names no title, where the app would have
+// nothing to ask for, and for a table of quest names without rows, without which the quest list
+// would be held to its points with Recipe for Disaster counted twice.
+export function datasetDefinitions({ travelTitles, questNames, pauseMs = 0, sleep } = {}) {
   const titles = travelPageTitles(travelTitles);
   if (titles.length === 0) throw new TypeError('datasetDefinitions: travelTitles must be the table of travel pages, with at least one title');
+  if (!Array.isArray(questNames?.rows)) throw new TypeError('datasetDefinitions: questNames must be the table of quest names, with its rows');
   const rest = sleep === undefined ? { pauseMs } : { pauseMs, sleep };
   return {
     ...DATASETS,
+    // The rendered quest list, asked for whole once a week.
+    'quest-list': { ttlMs: QUEST_LIST_TTL_MS, client: 'wiki', load: (http, context) => loadQuestList(http, { ...context, names: questNames }) },
     // A revision check of every title once a week, and the text of the pages that changed.
     'travel-pages': { ttlMs: TRAVEL_PAGES_TTL_MS, client: 'wiki', load: (http, context) => loadTravelPages(http, { ...context, titles, ...rest }) },
   };

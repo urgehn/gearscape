@@ -5,16 +5,26 @@
 //
 // <dir> is the stable copy of the saved data (scripts/data/saved.mjs knows its layout). Prints
 // one line per figure (measured, expected, bound, ok), then every wiki name of the gear tables
-// that resolved neither to an item nor to a group, then "OK". Exits with 1 when a figure is
-// outside its bound. Run it after a parser was changed and after the saved data was renewed.
-// Nothing is fetched and nothing is written.
+// that resolved neither to an item nor to a group; then the readers of progress (stage 3b part 1
+// plan, 5.4) over the saved answers of stage 3b, made into the four progress datasets by the
+// loaders the app downloads them with (which refuse what is below their minimums) and into the
+// progress catalogue: one line per count (measured, the least it may be, ok), counts only and no
+// name; then "OK". Exits with 1 when a figure is outside its bound, a count is below its least,
+// or a reader or a loader throws. Run it after a parser was changed and after the saved data was
+// renewed. Nothing is fetched and nothing is written.
 
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveGroups, resolveName } from '../../src/shared/items/wikiIndex.js';
+import { buildProgressCatalogue } from '../../src/shared/progress/catalogue.js';
+import { questKey } from '../../src/shared/requirements/evaluate.js';
 import { alignTables, inspectPage, normaliseGearBucketRows } from '../../src/shared/setup/page.js';
-import { loadSaved, savedRoot } from './saved.mjs';
+import { enumNames, loadSaved, savedRoot } from './saved.mjs';
+import { progressValues } from './seed-cache.mjs';
 import { readTables, savedData } from './validate-curated.mjs';
+
+const BOSS_KEYS_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data/boss-keys.json');
 
 // What the amendment counted on the saved pages (5.1, 5.2 and 5.7): the gear cells with their
 // separators, the {{Inventory}} templates, and how many of those each pairing rule attached.
@@ -144,6 +154,75 @@ export function reportLines(measured) {
   ];
 }
 
+// The leaves of a requirement tree, in tree order.
+const leavesOf = (req) => (req === null || req === undefined ? [] : req.t === 'all' || req.t === 'any' ? (Array.isArray(req.of) ? req.of : []).flatMap(leavesOf) : [req]);
+
+// catalogue: buildProgressCatalogue(). names: the display names of RuneLite's Quest enum, or null.
+// → the counts of the progress check: how much each reader gave, and what it left to the user or
+// could not join (plan 5.4, task 5). Counts alone: no name of the wiki stands in them.
+export function progressCounts(catalogue, { names = null } = {}) {
+  const tiers = catalogue.diaries.flatMap((area) => Object.values(area.tiers));
+  const questLeaves = catalogue.quests.flatMap((quest) => leavesOf(quest.requires));
+  const diaryLeaves = tiers.flatMap((tier) => leavesOf(tier.requires));
+  const unjoined = [...questLeaves, ...diaryLeaves].filter((leaf) => leaf.t === 'quest' && !catalogue.byKey.has(questKey(leaf.quest))).length;
+  // A reader's problem names the page it is of: 'quest bucket: "<page>": …'.
+  const withProblem = new Set(catalogue.problems.flatMap((problem) => /^quest bucket: "([^"]+)":/.exec(problem)?.[1] ?? []));
+  const points = catalogue.questPoints === null ? null : [...catalogue.questPoints.values()].reduce((sum, qp) => sum + qp, 0);
+  return {
+    quests: catalogue.quests.length,
+    questsWithProblem: withProblem.size,
+    prerequisitesWithoutEntry: unjoined,
+    questsWithPoints: catalogue.quests.filter((quest) => Number.isInteger(quest.qp)).length,
+    questPoints: points,
+    questLinesManual: questLeaves.filter((leaf) => leaf.t === 'manual').length,
+    diaryAreas: catalogue.diaries.length,
+    diaryTiers: tiers.length,
+    diaryLinesManual: diaryLeaves.filter((leaf) => leaf.t === 'manual').length,
+    guideRows: catalogue.guide === null ? null : catalogue.guide.length,
+    notableUnlocks: catalogue.unlocks === null ? null : [...catalogue.unlocks.values()].reduce((sum, list) => sum + list.length, 0),
+    caTiersWithThreshold: catalogue.caTiers === null ? 0 : catalogue.caTiers.tiers.filter((tier) => tier.threshold !== null).length,
+    caTasks: catalogue.caTasks === null ? 0 : catalogue.caTasks.length,
+    caTasksWithCompletion: catalogue.caTasks === null ? 0 : catalogue.caTasks.filter((task) => task.completion !== null).length,
+    enumNamesWithoutEntry: Array.isArray(names) ? names.filter((name) => !catalogue.byKey.has(questKey(name))).length : null,
+    problems: catalogue.problems.length,
+  };
+}
+
+// The least of each count, where the plan's 5.4 or a loader sets one: the quests of the list, the
+// points counted once, the twelve diary areas with their four tiers, the rows of the guide, the
+// six tiers of the Combat Achievements page and the tasks of the bucket.
+const PROGRESS_LEAST = {
+  quests: 170, questPoints: 330, diaryAreas: 12, diaryTiers: 48, guideRows: 200, caTiersWithThreshold: 6, caTasks: 620,
+};
+const PROGRESS_LABELS = [
+  ['quests', 'quests'],
+  ['questsWithProblem', 'quests with a problem'],
+  ['prerequisitesWithoutEntry', 'prerequisite quests without an entry'],
+  ['questsWithPoints', 'quests with quest points'],
+  ['questPoints', 'quest points of every quest, each counted once'],
+  ['questLinesManual', 'quest requirement lines left manual'],
+  ['diaryAreas', 'diary areas'],
+  ['diaryTiers', 'diary tiers'],
+  ['diaryLinesManual', 'diary requirement lines left manual'],
+  ['guideRows', 'rows of the Optimal quest guide'],
+  ['notableUnlocks', 'notable quest unlocks'],
+  ['caTiersWithThreshold', 'Combat Achievement tiers with a threshold'],
+  ['caTasks', 'Combat Achievement tasks'],
+  ['caTasksWithCompletion', 'Combat Achievement tasks with a completion figure'],
+  ['enumNamesWithoutEntry', "names of RuneLite's quest enum without an entry"],
+  ['problems', 'reader problems'],
+];
+
+// counts: progressCounts(). → [{ label, measured, least, ok }], one per count: least null where no
+// bound holds it; a count not known (null) is no count that reaches its least.
+export function progressLines(counts) {
+  return PROGRESS_LABELS.map(([key, label]) => {
+    const least = PROGRESS_LEAST[key] ?? null;
+    const measured = counts[key];
+    return { label, measured, least, ok: least === null || (Number.isFinite(measured) && measured >= least) };
+  });
+}
+
 function printTable(lines) {
   const rows = [['', 'measured', 'expected', 'bound', 'ok']];
   for (const { label, measured, expected, bound, ok } of lines) {
@@ -155,7 +234,29 @@ function printTable(lines) {
   for (const row of rows) console.log(row.map(padded).join('  '));
 }
 
-function main(argv) {
+function printProgress(lines) {
+  const rows = [['', 'measured', 'least', 'ok'], ...lines.map(({ label, measured, least, ok }) => [label, String(measured ?? 'not known'), least === null ? '' : String(least), ok ? 'ok' : 'BELOW'])];
+  const widths = rows[0].map((_, column) => Math.max(...rows.map((row) => row[column].length)));
+  for (const row of rows) console.log(row.map((text, column) => (column === 0 ? text.padEnd(widths[0]) : text.padStart(widths[column]))).join('  '));
+}
+
+// The progress check over the saved data: null where stage 3b is not saved.
+async function progressCheck(saved, { index, questNames }) {
+  if (saved.questRowsFull === null || saved.questListHtml === null || saved.progressPages === null) return null;
+  const values = await progressValues(saved, { questNames });
+  const catalogue = buildProgressCatalogue({
+    quests: values.quests,
+    questList: values['quest-list'],
+    pages: values['progress-pages'],
+    caTasks: values['combat-achievements'],
+    questNames,
+    bossKeys: JSON.parse(readFileSync(BOSS_KEYS_FILE, 'utf8')),
+    index,
+  });
+  return progressLines(progressCounts(catalogue, { names: saved.questEnum ? enumNames(saved.questEnum.source) : null }));
+}
+
+async function main(argv) {
   const saved = loadSaved(savedRoot(argv));
   const { equipment, index } = savedData(saved);
   const curated = readTables();
@@ -175,17 +276,23 @@ function main(argv) {
   for (const { name, count, page } of measured.unresolved) console.log(`${String(count).padStart(5)}  ${name}  (${page})`);
   console.log('');
 
+  const progress = await progressCheck(saved, { index, questNames: curated.questNames });
+  if (progress === null) console.log('progress: the saved data of stage 3b is not there; nothing of progress is checked');
+  else printProgress(progress);
+  console.log('');
+
   const outside = lines.filter((line) => !line.ok).length;
-  console.log(outside === 0 ? 'OK' : `FAILED: ${outside} of ${lines.length} figures are outside their bound`);
-  if (outside > 0) process.exitCode = 1;
+  const below = (progress ?? []).filter((line) => !line.ok).length;
+  if (outside === 0 && below === 0) console.log('OK');
+  if (outside > 0) console.log(`FAILED: ${outside} of ${lines.length} figures are outside their bound`);
+  if (below > 0) console.log(`FAILED: ${below} of ${progress.length} progress counts are below their least`);
+  if (outside > 0 || below > 0) process.exitCode = 1;
 }
 
 // Only when run as a script: the tests import the functions above.
 if (process.argv[1] && path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()) {
-  try {
-    main(process.argv.slice(2));
-  } catch (error) {
+  main(process.argv.slice(2)).catch((error) => {
     console.error(error.message);
     process.exitCode = 1;
-  }
+  });
 }

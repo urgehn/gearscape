@@ -71,7 +71,7 @@ import { parsePage } from '../src/shared/setup/page.js';
 import { createSlayerCatalogue } from '../src/shared/slayer/catalogue.js';
 import { readBossKeys } from './data/build-boss-keys.mjs';
 import { loadSaved, savedRoot } from './data/saved.mjs';
-import { datasetValues, readTravelList, writeDatasetCache } from './data/seed-cache.mjs';
+import { datasetValues, readQuestNames, readTravelList, writeDatasetCache } from './data/seed-cache.mjs';
 import { readTables } from './data/validate-curated.mjs';
 import { readSlayerTables } from './data/validate-slayer.mjs';
 import { diaryKey, requiredCheck, requiredCheckData } from './dry-run-required.mjs';
@@ -280,9 +280,11 @@ function stretches() {
 // How much a dataset value holds: rows, pages or entries. null for a value that is not there.
 function sizeOf(name, value) {
   if (!isObject(value)) return null;
-  if (name === 'gear-tables' || name === 'travel-pages') return listOf(value.order).length;
+  if (name === 'gear-tables' || name === 'travel-pages' || name === 'progress-pages') return listOf(value.order).length;
   if (name === 'slayer-tasks') return listOf(value.titles).length;
-  if (name === 'item-index' || name === 'monsters') return listOf(value.rows).length;
+  if (name === 'item-index' || name === 'monsters' || name === 'quests') return listOf(value.rows).length;
+  // One rendered page.
+  if (name === 'quest-list') return typeof value.html === 'string' ? 1 : null;
   if (name === 'combat-achievements') return listOf(value.tasks).length;
   if (name === 'boss-pages') return Object.values(value).filter((page) => typeof page?.content === 'string').length;
   return Array.isArray(value) ? value.length : Object.keys(value).length;
@@ -415,7 +417,7 @@ const notSaved = async () => {
 // The datasets of the dry run's registry: those the app asks for (datasetDefinitions). The travel
 // pages count as the app's own only once they are in the seeded cache.
 async function dryRunDefinitions(cache) {
-  const defs = datasetDefinitions({ travelTitles: readTravelList() });
+  const defs = datasetDefinitions({ travelTitles: readTravelList(), questNames: readQuestNames() });
   const seeded = (await createCache(cache).get('travel-pages')) !== null;
   return seeded ? defs : { ...defs, 'travel-pages': { ...defs['travel-pages'], load: notSaved } };
 }

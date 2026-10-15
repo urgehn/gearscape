@@ -13,6 +13,9 @@ const DATASET_LABELS = {
   'money-making': 'Money making guides',
   'combat-achievements': 'Combat Achievements',
   'slayer-tasks': 'Slayer task pages',
+  quests: 'Quests',
+  'progress-pages': 'Diaries, quest guide and Combat Achievements',
+  'quest-list': 'Quest list',
   'travel-pages': 'Places and monster pages',
 };
 
