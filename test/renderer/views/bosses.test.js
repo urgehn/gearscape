@@ -1,13 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
 import { BOSS_ICON_FILES, useBossIcons } from '../../../src/renderer/components/bossIcon.js';
+import { SMOKE_WAY_SELECTOR } from '../../../src/renderer/components/gettingThere.js';
 import { wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { sortRows } from '../../../src/renderer/views/bossSearch.js';
 import bosses, { filterRows, openBossPatch, panelState } from '../../../src/renderer/views/bosses.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
-import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, bossList, count, fakeContext, setupView, setupViewFor, travelSample } from './samples.js';
+import { DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, bossList, count, fakeContext, seenIn, setupView, setupViewFor, travelSample } from './samples.js';
 
 // The element that starts at `from` (an opening tag of a div or a section), to its closing tag.
 function elementAt(markup, from) {
@@ -1695,8 +1696,15 @@ describe('bosses view', () => {
   });
 
   describe('smoke', () => {
+    // The steps say in the log what they did not see; here the boss opened has no Getting there.
+    let logged;
+    beforeEach(() => {
+      logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => logged.mockRestore());
+
     // A context as renderer/index.js hands it out: reload and navigate both load the view
-    // again and render it. `reload` counts both.
+    // again and render it. `reload` counts both. seen() looks at what was rendered last.
     function live(api) {
       const on = { state: { now: NOW }, data: null };
       const markups = [];
@@ -1707,8 +1715,9 @@ describe('bosses view', () => {
       const navigate = (id) => (id === 'bosses' ? reload() : Promise.reject(new Error(`the smoke steps left the view for "${id}"`)));
       const patch = vi.fn(() => true);
       const focus = vi.fn(() => true);
-      const getContext = vi.fn(() => ({ api, state: on.state, data: on.data, navigate, reload, patch, focus }));
-      return { on, markups, reload, patch, focus, getContext };
+      const seen = vi.fn((selector) => seenIn(markups.at(-1), selector));
+      const getContext = vi.fn(() => ({ api, state: on.state, data: on.data, navigate, reload, patch, focus, seen }));
+      return { on, markups, reload, patch, focus, seen, getContext };
     }
 
     it('smoke opens one setup in both modes, then searches the list and shows it in every order', async () => {
@@ -1721,6 +1730,8 @@ describe('bosses view', () => {
 
       await bosses.smoke(getContext);
 
+      // The boss has no Getting there here: the steps say so in one line, and go on.
+      expect(logged.mock.calls).toEqual([['The smoke steps of Getting there failed: the page of the boss "K\'ril Tsutsaroth" shows no way']]);
       expect(first.key).toBe('kril-tsutsaroth');
       // The steps of the setup first, as they always were; what the search and the order add
       // comes after them.
@@ -1794,6 +1805,8 @@ describe('bosses view', () => {
       expect(api.settings.set).not.toHaveBeenCalled();
       expect(api.setup.get).not.toHaveBeenCalled();
       expect(on.state).toEqual({ now: NOW, accountId: ACCOUNT });
+      // No boss was opened, so there was no card to see (the first pass, on an empty profile).
+      expect(logged).not.toHaveBeenCalled();
     });
 
     it('smoke does nothing without an account', async () => {
@@ -1805,6 +1818,31 @@ describe('bosses view', () => {
 
       expect(reload).toHaveBeenCalledTimes(1);
       expect(api.settings.set).not.toHaveBeenCalled();
+      expect(logged).not.toHaveBeenCalled();
+    });
+
+    it('bosses view: the smoke steps say in one line that the page of the boss shows no way, and go on', async () => {
+      const list = bossList();
+      const first = list.rows.find((row) => row.hasSetup);
+      const subject = { kind: 'boss', id: `boss:${first.key}`, name: first.name, monster: null };
+      const line = ['The smoke steps of Getting there failed: the page of the boss "K\'ril Tsutsaroth" shows no way'];
+
+      // A card of no place: nothing to open, one line.
+      const none = live(fakeApi(list, (mode) => setupViewFor(first.key, { mode }), {}, { ...travelSample('none'), subject }));
+      await none.reload();
+      await bosses.smoke(none.getContext);
+      expect(logged.mock.calls).toEqual([line]);
+      // The steps of the setup still ran: open, the six steps of the setup, closed, and the orders.
+      expect(none.reload).toHaveBeenCalledTimes(12);
+
+      // A card whose first place, opened, shows no way on the page: one line.
+      logged.mockClear();
+      const unseen = live(fakeApi(list, (mode) => setupViewFor(first.key, { mode }), {}, { ...travelSample('boss'), subject }));
+      unseen.seen.mockReturnValue(false);
+      await unseen.reload();
+      await bosses.smoke(unseen.getContext);
+      expect(logged.mock.calls).toEqual([line]);
+      expect(unseen.seen.mock.calls).toEqual([[SMOKE_WAY_SELECTOR]]);
     });
   });
 
@@ -2012,11 +2050,22 @@ describe('bosses view: Getting there', () => {
       on.data = await bosses.load(api, on.state);
       markups.push(toString(bosses.render(on.data, on.state)));
     });
-    const getContext = () => ({ api, state: on.state, data: on.data, navigate: () => reload(), reload, patch: () => true, focus: () => true });
+    const seen = vi.fn((selector) => seenIn(markups.at(-1), selector));
+    const getContext = () => ({ api, state: on.state, data: on.data, navigate: () => reload(), reload, patch: () => true, focus: () => true, seen });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     await reload();
+    let lines;
+    try {
+      await bosses.smoke(getContext);
+      lines = [...logged.mock.calls];
+    } finally {
+      logged.mockRestore();
+    }
 
-    await bosses.smoke(getContext);
-
+    // The page was looked at once, with the first place open, and showed a way.
+    expect(seen.mock.calls).toEqual([[SMOKE_WAY_SELECTOR]]);
+    expect(seen.mock.results[0].value).toBe(true);
+    expect(lines).toEqual([]);
     // Open, the place opened, the fold opened and closed, the place closed; then the setup's steps.
     expect(markups[2]).toContain('id="travel-place-0" data-action="travel-place" data-place="0" aria-expanded="true"');
     expect(markups[3]).toContain('id="fold-routeLocked-0" data-action="fold" data-fold="routeLocked" data-key="0" aria-expanded="true"');

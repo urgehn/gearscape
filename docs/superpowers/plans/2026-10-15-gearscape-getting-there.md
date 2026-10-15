@@ -210,10 +210,11 @@ Each has a default that is safe without an answer; the task named builds the def
 
 | | File | Responsibility | Task |
 | --- | --- | --- | --- |
-| C | `src/renderer/components/gettingThere.js` | The card: places, ways, folds, "I have this". | 7 |
+| C | `src/renderer/components/gettingThere.js` | The card: places, ways, folds, "I have this"; what a smoke step must see of it (9, as built). | 7, 9 |
 | C | `src/renderer/styles/travel.css` | Its styles. | 7 |
-| M | `src/renderer/views/bosses.js` | Loads and draws the card on the page of a boss; actions `travel-place`, `travel-have`. | 7 |
-| M | `src/renderer/views/slayer.js` | The same for the task and the monster picked. | 7 |
+| M | `src/renderer/views/bosses.js` | Loads and draws the card on the page of a boss; actions `travel-place`, `travel-have`; its smoke steps look for a way (9). | 7, 9 |
+| M | `src/renderer/views/slayer.js` | The same for the task and the monster picked. | 7, 9 |
+| M | `src/renderer/index.js` | As built: the handler context's `seen(selector)`, for the smoke steps. | 9 |
 | M | `src/renderer/components/taskCard.js` | `taskStrip` draws the hint. | 7 |
 | M | `src/renderer/components/fold.js` | `FOLDS` gains `routeLocked`, `placesLocked`, `placesElsewhere`. | 7 |
 | M | `src/renderer/datasetLabels.js` | The label of `travel-pages`. | 4 |
@@ -636,6 +637,44 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //     loaded:", "… for the Slayer task "<id>" …").
 ```
 
+### 5.9 Verification (task 9, as built)
+
+```js
+// scripts/smoke-profile.mjs
+// TRAVEL_STAND_INS { boss: 'vorkath', pages: [[title, fixturePage]] }
+//   The travel pages of the seeded profile: the page of every place the seeded run opens, Ungael (the one place of
+//   Vorkath, the first row of the list with a setup, whose strategy page has no travel section of D1) and the eight
+//   other places of the Blue dragons task's table. Each title takes one of the three place pages of
+//   test/fixtures/travel (Test Dungeon, Test Cave, Test Tower, in turn) under its own title, while Q1 is not answered.
+// profileRaw() gains travelPageTexts: Map<title, { title, revid, timestamp, content }> of those pages, so the
+//   profile's wiki-cache holds travel-pages too (twelve datasets): the app's loader over the list the app ships with,
+//   a title without a stand-in being a page the wiki does not have.
+//
+// src/main/smoke.js
+// seededRunProblems({ sync, engines, settings }) → [string]   engines gains travel(id, asked)
+//   Also asks engines.travel(id, { activityId: 'boss:<key>' }) for the first row of the list with a setup (the boss
+//   the Bosses view's smoke steps open) and engines.travel(id, { activityId, monster }) for the task with the first
+//   monster of its row "Killing" that has a page. For each view: "<what> was not answered", "<what> misses <datasets>",
+//   "<what> shows no place" (no place drawn and none locked), "<what> shows no way" (no place drawn with a way),
+//   "<what>: the place "<label>" has no route, though the seeded profile holds its page" (a place drawn with a route
+//   null or empty: the profile holds the page of every place of these two views), "<what>: the suggested way at
+//   "<label>" is not open" (the way is not met, or a step of it that holds a method that is no connector holds no met
+//   one); and "the seeded Slayer task has no monster to pick". <what>: 'Getting there of the boss "<name>"', 'Getting
+//   there of the Slayer task "<name>" with "<monster>" picked'.
+//   The check of task 8 (travelCheck, which reads the table and the item rows from files) cannot run in the app:
+//   smoke.js imports nothing. test/scripts/smokeProfile.test.js runs it on the same two views of the profile.
+//
+// src/renderer/components/gettingThere.js
+// SMOKE_WAY_SELECTOR = '.travel-card .travel-place .travel-suggested, .travel-card .travel-place .travel-others .travel-way'
+// smokeNoWay(where)        console.error('The smoke steps of Getting there failed: <where> shows no way')
+// smokeSeesWay(ctx, where) smokeNoWay(where) unless ctx.seen(SMOKE_WAY_SELECTOR) is true
+//
+// src/renderer/index.js: the handler context gains seen(selector) → boolean, whether the view on screen holds such an
+//   element (it only reads). The Bosses view's smoke steps (travelSmoke) log smokeNoWay where the open boss draws no
+//   place with its route, and smokeSeesWay once the first place is opened; the Slayer view's the same once the first
+//   monster is picked. where: 'the page of the boss "<name>"', 'the Slayer view with "<monster>" picked'.
+```
+
 ---
 
 ## 6. Review Focus
@@ -1021,7 +1060,7 @@ Screenshots of the seeded profile (invented account) at 1,400 by 900 and 1,000 b
 **As built (2026-10-15).** Section 5.8 says what was added to the contract.
 - Files beyond the list: `src/renderer/styles/slayer.css` (`.task-strip-hint`, the stylesheet of the task card), `test/renderer/views/index.test.js` (samples of Getting there for the Bosses and the Slayer view and the Dashboard's hint, a state with places open, every fold of the card open, and `travel-place` and `travel-have` among the actions that show the view again). `src/renderer/styles/theme.css` needed only the raised surface; `motion.css` one rule and its reduced-motion twin.
 - The samples of a TravelView (`travelSample` in `test/renderer/views/samples.js`) are written by hand in the shapes of 5.6, with every sentence a reason of the catalogue: no one place of the fixtures has ways of every status. `gettingThere.test.js` also draws a view built from the fixtures by `buildTravel` (Barrows from its strategy page). `slayerBase` of the samples carries `travelHint: null`, as `slayer()` sends it.
-- The smoke steps: the Bosses view opens the first place's other ways and turns the fold `routeLocked` over twice once the boss is open, then closes the place again; the Slayer view picks the first monster of the row "Killing", opens and closes the first place's other ways, and takes the pick back. Each step only where the card draws a place, so a profile without travel pages runs the steps of before.
+- The smoke steps: the Bosses view opens the first place's other ways and turns the fold `routeLocked` over twice once the boss is open, then closes the place again; the Slayer view picks the first monster of the row "Killing", opens and closes the first place's other ways, and takes the pick back. Each step only where the card draws a place, so a profile without travel pages runs the steps of before. (Task 9 changed this: where the card draws no place, or the opened place shows no way on the page, the step logs one line, which fails the run; the seeded profile now holds the travel pages.)
 - The screenshots were drawn from the samples (the invented account "Test Main") by the views' own `render` in the app's stylesheets, offscreen and with every request refused: the seeded profile holds no travel pages until task 9.
 
 **Commit.** `feat: show Getting there on the page of a boss, for a Slayer task and its picked monster, and on the Dashboard`
@@ -1113,6 +1152,14 @@ npm run package                                                                �
 ```
 The seeded pass must be seen to fail once before it is trusted: with the card left out of the boss page, `npm run smoke` prints `SMOKE FAIL` for that step; it is put back, and the report says so.
 
+**As built (2026-10-15).** Section 5.9 is the contract of this task. Q1 is still not answered: no request was sent, and the seeded profile's travel pages are stand-ins.
+- The boss the Bosses view's smoke steps open is **Vorkath** (the first row with a setup in the order the main process sends the list). `Vorkath/Strategies` has no travel section of D1 (its "Banking and transportation" is none), so its route is that of its one place, Ungael. The profile holds 9 travel pages (`TRAVEL_STAND_INS` of `scripts/smoke-profile.mjs`): Ungael and the 8 other places of the Blue dragons task's table (Catacombs of Kourend, Corsair Cove Dungeon, Dragon Nest, Heroes' Guild, Isle of Souls Dungeon, Ogre Enclave, Ruins of Tapoyauik, Taverley Dungeon); the list the app ships with names all 9. The fixtures hold no page of these places, so each is one of the three place pages written for the tests under its own title, as `OWN_TABLE_STAND_IN` lets a gear page stand in; their opening words still name the invented place. "The profile's copy of `travel-pages.json`" is read as the profile's cached dataset `travel-pages`, whose `order` names the 9: the app reads its list of titles from the shipped table, so the profile needs no list of its own. The cache now holds twelve datasets.
+- On the profile (mid bank): Vorkath's Ungael has no suggestion and 4 other ways, all not checked; with "Blue dragon" picked the task shows 8 places, 2 with a suggestion (the spirit tree to the Tree Gnome Stronghold, met), the others with other ways and 4 with a locked one. The Dashboard's hint names the spirit tree at Heroes' Guild (basement).
+- `seededRunProblems` holds both views to the view's own statuses (5.9). The check of task 8 cannot run in the app, since `src/main/smoke.js` imports nothing and that check reads the table and the item rows from files; `test/scripts/smokeProfile.test.js` runs `travelCheck` on the same two views of the profile instead, with every fault 0. This is a narrowing of behaviour 2 ("the check of task 8").
+- The renderer's check reads the page itself: the handler context gained `seen(selector)` (`src/renderer/index.js`), and `smokeSeesWay` of `gettingThere.js` looks for `SMOKE_WAY_SELECTOR` once the first place is opened. The Slayer view is held to a way as well, not only to a place, as the boss is. In the fresh pass no boss with a setup and no task are shown, so neither step runs.
+- Files beyond the list: `src/renderer/components/gettingThere.js`, `src/renderer/views/bosses.js`, `src/renderer/views/slayer.js` (the steps), `test/renderer/components/gettingThere.test.js`, `test/renderer/views/bosses.test.js`, `test/renderer/views/slayer.test.js` and `test/renderer/views/samples.js` (`seen` in `fakeContext`, `seenIn(markup, selector)` for tests without a DOM).
+- Results: `npx vitest run` 129 files, 5,262 tests. `npm run smoke`: `[fresh] SMOKE OK (images 0, outbound 0)`, `[seeded] SMOKE OK (images 134, outbound 0)`, `SMOKE OK`. Seen to fail: with `${travelCard(row, data, state)}` taken out of the boss page, the seeded pass printed `SMOKE FAIL: console error: The smoke steps of Getting there failed: the page of the boss "Vorkath" shows no way`; it was put back. The four dry runs: OK, with the figures of task 8 unchanged (4,365 views, 28,568 places, 389 routes; ways met 4 for early, mid and edge and 39 for late, each a suggestion; unknown 759 (early), 789 (mid, edge), 762 (late); not checked 550 (552 late); unmet 48, 18, 8, 18; every fault 0; 24 golden lines, 0 differ; coverage 71.8 %; 0 requests; the slowest view 1.6 to 2.1 ms, the slowest first view with its parse 13.3 to 20.1 ms, the pass 1.7 to 2.0 s; the boss and Slayer passes without an invariant broken, the rules of "From my bank" among them). `validate-transports.mjs`: 103 rows, 0 problems; `build-travel-pages.mjs --check`: the file holds the lists of the data (288 places, 637 monster pages, 925 titles); `validate-curated.mjs` and `validate-slayer.mjs`: 0 problems; `check-parsers.mjs`: OK. `npm run package`: exit 0, and the packaged `GearScape.exe --smoke` printed `SMOKE OK (images 0, outbound 0)`.
+
 **Commit.** `test: verify Getting there end to end`
 
 ---
@@ -1149,6 +1196,12 @@ What this work deliberately leaves out, so a review does not report it as missin
 | Q2: the wordings of 5.3 | As written. | 1, 5 |
 | Q3: where the card stands, and places in bands | As written. | 5, 7 |
 | Q4: a link into the wiki's map | No new host; the place opens its wiki page, which embeds the map. | 7 |
+
+**Open at the end of the work (2026-10-15, task 9)**
+
+- Q1 to Q4 are still waiting: no answer was given in the chat of this work, so each default above is what is built. After a yes to Q1, the runs of task 2 (behaviours 2, 5 and 6) in that order, then the measured bytes into §3.8 of the amendment, a new cut of the travel fixtures, and the stand-ins of the seeded profile (`TRAVEL_STAND_INS`) may give way to the cut pages of those places.
+- The check of task 8 runs on the seeded profile's views in `test/scripts/smokeProfile.test.js`, not in the app's smoke run (5.9): `src/main/smoke.js` imports nothing.
+- The packaged app in `E:\Koding\GearScape-app` gets this work, and the bank-mode fix of `1860206` ("From my bank" draws only as many cells of an item as the synced bank holds), only when the user copies the new build of `out/GearScape-win32-x64` over it.
 
 ---
 

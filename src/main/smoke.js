@@ -212,10 +212,11 @@ function slayerSetupProblems(setup, mode) {
 // modes. The mode is a setting the engines read when a setup is asked for, so it is set for
 // each, and the one the settings held is put back whatever happens. This runs first, before the
 // page has opened the views whose smoke steps change the mode themselves.
+// → { problems: [string], task: the task of the SlayerView, or null where it shows none }
 async function slayerProblems({ engines, settings }, accountId) {
   const view = await engines.slayer(accountId);
   const task = view?.state === 'task' ? view.task : null;
-  if (task === null || task === undefined || typeof task.shown !== 'string') return ['the seeded run shows no Slayer task'];
+  if (task === null || task === undefined || typeof task.shown !== 'string') return { problems: ['the seeded run shows no Slayer task'], task: null };
 
   const problems = [];
   if (task.tier !== SMOKE_TIER) problems.push(`the seeded Slayer task is ${task.tier ?? 'without a tier'}, not ${SMOKE_TIER}`);
@@ -232,29 +233,98 @@ async function slayerProblems({ engines, settings }, accountId) {
   } finally {
     await settings.set({ setupMode: before });
   }
+  return { problems, task };
+}
+
+// --- Getting there in a seeded run (Getting there plan, task 9) ----------------------------------
+
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const isText = (value) => typeof value === 'string' && value !== '';
+
+// The places a TravelView draws with their routes: those of its groups, then a Konar task's other
+// places (the places that need an unlock are drawn without theirs).
+const routedPlaces = (view) => [...listOf(view.groups).flatMap((group) => listOf(group?.places)), ...listOf(view.elsewhere?.places)].filter(isRecord);
+// The ways of a route: the suggestion, the other ways and those that need an unlock.
+const waysOf = (route) => (isRecord(route) ? [route.suggested, ...listOf(route.others), ...listOf(route.locked)].filter(isRecord) : []);
+
+// Whether a suggested way is open as the view itself says it: the way is met, and every step of it
+// that holds a method that is no connector holds one that is met (plan D3, D6). The check of the
+// dry run (scripts/dry-run-travel.mjs, task 8) also holds each such method against its row of the
+// table; that reads files, which this module cannot, and test/scripts/smokeProfile.test.js runs it
+// on the views of the seeded profile.
+function suggestionOpen(way) {
+  if (way.status !== 'met') return false;
+  return listOf(way.steps).every((step) => {
+    const methods = listOf(step?.methods).filter(isRecord);
+    return methods.every((method) => method.connector === true) || methods.some((method) => method.connector !== true && method.status === 'met');
+  });
+}
+
+// view: what engines.travel() answered. what: the words that name it in each line.
+// → [string]: a view that is not there; a missing dataset; no place; no place drawn with a way; a
+// place drawn without a route (the seeded profile holds the travel page of every place of the two
+// views it is asked for: scripts/smoke-profile.mjs); a suggestion that is not open.
+function travelViewProblems(view, what) {
+  if (!isRecord(view)) return [`${what} was not answered`];
+  const problems = [];
+  const missing = listOf(view.missing).filter(isText);
+  if (missing.length > 0) problems.push(`${what} misses ${missing.join(', ')}`);
+  const places = routedPlaces(view);
+  if (places.length + listOf(view.lockedPlaces).length === 0) return [...problems, `${what} shows no place`];
+  if (!places.some((place) => waysOf(place.route).length > 0)) problems.push(`${what} shows no way`);
+  for (const place of places) {
+    const label = isText(place.label) ? place.label : String(place.page ?? place.key);
+    if (!isRecord(place.route) || isRecord(place.route.empty)) problems.push(`${what}: the place "${label}" has no route, though the seeded profile holds its page`);
+    else if (isRecord(place.route.suggested) && !suggestionOpen(place.route.suggested)) problems.push(`${what}: the suggested way at "${label}" is not open`);
+  }
+  return problems;
+}
+
+// Getting there as the page's smoke steps open it: for the boss the Bosses view opens (the first row
+// of the list with a setup), and for the Slayer task with the first monster of its row "Killing"
+// picked, as the Slayer view picks it. boss: that row, or null where the list has none. task: the
+// task of the SlayerView, or null where it shows none. → [string]
+async function travelProblems(engines, accountId, { boss, task }) {
+  const problems = [];
+  if (boss) {
+    const view = await engines.travel(accountId, { activityId: `boss:${boss.key}` });
+    problems.push(...travelViewProblems(view, `Getting there of the boss "${isText(boss.name) ? boss.name : boss.key}"`));
+  }
+  if (task) {
+    const monster = listOf(task.monsters).find((each) => isRecord(each) && isText(each.page))?.page ?? null;
+    if (monster === null) problems.push('the seeded Slayer task has no monster to pick');
+    else {
+      const view = await engines.travel(accountId, { activityId: task.activityId, monster });
+      problems.push(...travelViewProblems(view, `Getting there of the Slayer task "${task.name}" with "${monster}" picked`));
+    }
+  }
   return problems;
 }
 
 // What a run on the seeded profile must show once the services are built: an
 // active account, the Slayer task it is on with the setup of that task, a boss
-// list that accounts for every boss and holds one with a setup, and setups that
-// keep their rules.
+// list that accounts for every boss and holds one with a setup, setups that
+// keep their rules, and Getting there of that boss and of the task with a monster
+// picked, each with a way.
 // sync: the sync service ({ refresh() → state }). engines: the engines
-// ({ bosses(id), selfCheck(id), slayer(id), setup(id, asked) }). settings: the
-// app settings ({ get(), set(patch) }); the setup mode is changed while the
-// Slayer setup is asked for, and put back. → [string]: the problems, [] for a
-// sound run. Rejects when a service does.
+// ({ bosses(id), selfCheck(id), slayer(id), setup(id, asked), travel(id, asked) }).
+// settings: the app settings ({ get(), set(patch) }); the setup mode is changed
+// while the Slayer setup is asked for, and put back. → [string]: the problems, []
+// for a sound run. Rejects when a service does.
 export async function seededRunProblems({ sync, engines, settings }) {
   const { activeId } = await sync.refresh();
   if (!activeId) return ['the seeded run has no active account'];
-  const problems = await slayerProblems({ engines, settings }, activeId);
+  const { problems, task } = await slayerProblems({ engines, settings }, activeId);
   const list = await engines.bosses(activeId);
   if (!list) return [...problems, 'the seeded run has no boss list for its account'];
 
   const listed = list.rows.length + list.errors;
-  if (!list.rows.some((row) => row.hasSetup)) problems.push('the seeded run shows no boss with a setup');
+  const boss = list.rows.find((row) => row.hasSetup) ?? null;
+  if (boss === null) problems.push('the seeded run shows no boss with a setup');
   if (list.errors > 0) problems.push(`${list.errors} ${list.errors === 1 ? 'boss' : 'bosses'} could not be built`);
   if (listed !== SMOKE_BOSS_COUNT) problems.push(`the boss list accounts for ${listed} of ${SMOKE_BOSS_COUNT} bosses`);
+  problems.push(...(await travelProblems(engines, activeId, { boss, task })));
   // A boss whose row threw and a setup whose build threw are lines of the self check.
   return [...problems, ...(await engines.selfCheck(activeId))];
 }

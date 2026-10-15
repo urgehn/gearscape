@@ -318,7 +318,8 @@ export const FRESH_INSTALL = () => ({
   },
 });
 
-// A handler context with fakes: records what a handler asks the app to do.
+// A handler context with fakes: records what a handler asks the app to do. seen() says that the
+// page holds what it is asked about.
 export function fakeContext(vi, { api = {}, state = {}, data = null } = {}) {
   return {
     api,
@@ -328,7 +329,21 @@ export function fakeContext(vi, { api = {}, state = {}, data = null } = {}) {
     reload: vi.fn(async () => {}),
     patch: vi.fn(() => true),
     focus: vi.fn(() => true),
+    seen: vi.fn(() => true),
   };
+}
+
+// What the handler context's seen(selector) answers for a page that holds `markup`, where the
+// tests have no DOM to ask: the one selector a view asks about, the smoke steps' look for a way in
+// Getting there (SMOKE_WAY_SELECTOR of components/gettingThere.js), read off the markup. Throws for
+// any other selector.
+const SMOKE_WAY = '.travel-card .travel-place .travel-suggested, .travel-card .travel-place .travel-others .travel-way';
+export function seenIn(markup, selector) {
+  if (selector !== SMOKE_WAY) throw new Error(`seenIn knows the selector of a way in Getting there, not "${selector}"`);
+  const card = typeof markup === 'string' ? markup.indexOf('<section class="card travel-card">') : -1;
+  if (card < 0) return false;
+  const rest = markup.slice(card);
+  return rest.includes('<div class="travel-suggested">') || /<div class="travel-others">.*?<div class="travel-way">/s.test(rest);
 }
 
 // === The boss list and the setups, built from the fixtures of the Setup Advisor ===

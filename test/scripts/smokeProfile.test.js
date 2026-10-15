@@ -7,7 +7,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { datasetValues, readTravelList, seedLines, travelWiki, writeDatasetCache } from '../../scripts/data/seed-cache.mjs';
-import { OWN_TABLE_STAND_IN, buildSmokeProfile, fixtureRaw, profileRaw, testAccount } from '../../scripts/smoke-profile.mjs';
+import { readTravelTables, travelCheck, travelCheckData } from '../../scripts/dry-run-travel.mjs';
+import { slayerEntriesOf } from '../../scripts/dry-run.mjs';
+import { OWN_TABLE_STAND_IN, TRAVEL_STAND_INS, buildSmokeProfile, fixtureRaw, profileRaw, testAccount } from '../../scripts/smoke-profile.mjs';
 import { passVerdict, smokeSummary } from '../../scripts/smoke.mjs';
 import { createCache } from '../../src/main/cache.js';
 import { createEngines } from '../../src/main/engines.js';
@@ -16,7 +18,7 @@ import { createSettings } from '../../src/main/settings.js';
 import { seededRunProblems } from '../../src/main/smoke.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
 import { DATASETS, createDatasets, datasetDefinitions } from '../../src/main/wiki/index.js';
-import { loadTravelPages, travelPageTitles } from '../../src/main/wiki/travelPages.js';
+import { loadTravelPages, travelEntry, travelPageTitles } from '../../src/main/wiki/travelPages.js';
 import { applyPartial, emptyAccount, sectionValue } from '../../src/shared/account.js';
 import { SKILL_KEYS } from '../../src/shared/skills.js';
 import { fakeWiki } from '../main/wiki/fakeWiki.js';
@@ -24,15 +26,43 @@ import * as fx from '../shared/setup/data.js';
 import { placePages, travelMonsterPages } from '../shared/travel/data.js';
 
 const ELEVEN = Object.keys(DATASETS);
+const TWELVE = [...ELEVEN, 'travel-pages'];
 const FETCHED_AT = fx.FIXTURE_NOW;
 
-// The datasets of the app's registry (datasetDefinitions), as the dry run has them while the
-// profile holds no travel pages: travel-pages loads with a failure at once and asks nothing, so
-// the engines see it as a dataset that has not arrived.
+// The datasets of the app's registry (datasetDefinitions). travel-pages loads with a failure at
+// once and asks nothing: where the cache holds no fresh copy of it, the engines see a dataset that
+// has not arrived, and a load that was tried is no request that left.
 function appDefinitions() {
   const defs = datasetDefinitions({ travelTitles: readTravelList() });
   return { ...defs, 'travel-pages': { ...defs['travel-pages'], load: async () => { throw new Error('travel-pages: not saved'); } } };
 }
+
+// The curated tables as src/main/index.js hands them to the engines: those of the Setup Advisor
+// and the two of Getting there.
+const appTables = () => ({ ...fx.tables(), ...readTravelTables() });
+
+// The app's own stores and engines over a profile written into `dir`, with a network that is not
+// there. → { engines, store, settings, fetchImpl }
+async function profileServices(at) {
+  const fetchImpl = vi.fn(async () => {
+    throw new Error('the network is switched off');
+  });
+  const datasets = createDatasets({
+    http: createHttp({ fetchImpl, userAgent: 'GearScape/test' }),
+    cache: createCache(path.join(at, 'wiki-cache')),
+    defs: appDefinitions(),
+  });
+  const store = createAccountStore(path.join(at, 'accounts'));
+  await store.load();
+  const settings = createSettings(path.join(at, 'settings.json'));
+  await settings.load();
+  return { engines: createEngines({ datasets, store, settings, tables: appTables() }), store, settings, fetchImpl };
+}
+
+// The places of a TravelView: those drawn with their routes (the groups, a Konar task's other
+// places), and those that need an unlock.
+const routedPlaces = (view) => [...view.groups.flatMap((group) => group.places), ...(view.elsewhere?.places ?? [])];
+const placesOf = (view) => [...routedPlaces(view), ...view.lockedPlaces];
 
 let dir;
 
@@ -318,15 +348,16 @@ describe('testAccount', () => {
 });
 
 describe('smoke profile', () => {
-  it('writes the eleven datasets, one account and the settings', async () => {
+  it('writes the twelve datasets, one account and the settings', async () => {
     const before = Date.now();
     const made = await buildSmokeProfile(dir);
 
-    expect(made).toEqual({ accountId: 'rsn:test main', datasets: ELEVEN });
+    // The eleven datasets of the registry, and travel-pages with the pages of TRAVEL_STAND_INS.
+    expect(made).toEqual({ accountId: 'rsn:test main', datasets: TWELVE });
     expect((await readdir(dir)).sort()).toEqual(['accounts', 'settings.json', 'wiki-cache']);
 
-    expect((await readdir(path.join(dir, 'wiki-cache'))).sort()).toEqual(ELEVEN.map((name) => `${name}.json`).sort());
-    for (const name of ELEVEN) {
+    expect((await readdir(path.join(dir, 'wiki-cache'))).sort()).toEqual(TWELVE.map((name) => `${name}.json`).sort());
+    for (const name of TWELVE) {
       const file = await readJsonFile('wiki-cache', `${name}.json`);
       expect(Object.keys(file).sort(), name).toEqual(['fetchedAt', 'value']);
       expect(file.fetchedAt, name).toBeGreaterThanOrEqual(before);
@@ -378,23 +409,61 @@ describe('smoke profile', () => {
     expect(tasks.pages['Slayer task/Banshees'].content).toBe(fx.taskPages().find((page) => page.title === 'Slayer task/Banshees').content);
   });
 
+  it("smoke profile: the profile holds the travel pages of the seeded task's places and of the first boss", async () => {
+    const { accountId } = await buildSmokeProfile(dir);
+
+    // The profile's copy of travel-pages holds every stand-in once, each a place page of the travel
+    // fixtures under its own title (an invented page: the answers of Q1 are not saved), as the
+    // app's loader keeps a page: its travel section and its LocLines.
+    const travel = (await readJsonFile('wiki-cache', 'travel-pages.json')).value;
+    const titles = TRAVEL_STAND_INS.pages.map(([title]) => title);
+    expect(new Set(titles).size).toBe(titles.length);
+    expect([...travel.order].sort()).toEqual([...titles].sort());
+    for (const [title, from] of TRAVEL_STAND_INS.pages) {
+      const page = placePages().find((each) => each.title === from);
+      expect(page, from).toBeDefined();
+      expect(travel.pages[title], title).toEqual(travelEntry({ ...page, title }, [title]));
+      expect(travel.pages[title].section, title).not.toBeNull();
+    }
+    // The list the app ships with names each of them: a place takes its route only from a page of it.
+    const shipped = readTravelList();
+    for (const title of titles) expect(shipped.places, title).toContain(title);
+
+    // They are the places the seeded run opens: of the boss the Bosses view's smoke steps open (the
+    // first row of the list with a setup) and of the Blue dragons task, without a monster picked
+    // and with the first of its row "Killing", as the Slayer view's smoke steps pick it.
+    const { engines, fetchImpl } = await profileServices(dir);
+    const first = (await engines.bosses(accountId)).rows.find((row) => row.hasSetup);
+    expect(first).toMatchObject({ key: 'vorkath', name: 'Vorkath' });
+    expect(TRAVEL_STAND_INS.boss).toBe(first.key);
+    const { task } = await engines.slayer(accountId);
+    expect(task.monsters[0].page).toBe('Blue dragon');
+    const views = [
+      await engines.travel(accountId, { activityId: `boss:${first.key}` }),
+      await engines.travel(accountId, { activityId: task.activityId }),
+      await engines.travel(accountId, { activityId: task.activityId, monster: task.monsters[0].page }),
+    ];
+    expect([...new Set(views.flatMap(placesOf).map((place) => place.page))].sort()).toEqual([...titles].sort());
+    // Vorkath's strategy page has no travel section of D1 ("Banking and transportation" is none),
+    // so Ungael, its one place, takes the route of its own page.
+    expect(placesOf(views[0]).map((place) => place.page)).toEqual(['Ungael']);
+    // Every place is drawn with the route of its page, and nothing is missing.
+    for (const view of views) {
+      expect(view.missing).toEqual([]);
+      expect(view.lockedPlaces).toEqual([]);
+      for (const place of routedPlaces(view)) {
+        expect(place.route.empty, place.label).toBeNull();
+        expect(place.route.source.page, place.label).toBe(place.page);
+      }
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it('the engines find a boss with a setup in it, and the Slayer task with its setup', async () => {
     const { accountId } = await buildSmokeProfile(dir);
 
     // The app's own stores over the written folder, and a network that is not there.
-    const fetchImpl = vi.fn(async () => {
-      throw new Error('the network is switched off');
-    });
-    const datasets = createDatasets({
-      http: createHttp({ fetchImpl, userAgent: 'GearScape/test' }),
-      cache: createCache(path.join(dir, 'wiki-cache')),
-      defs: appDefinitions(),
-    });
-    const store = createAccountStore(path.join(dir, 'accounts'));
-    await store.load();
-    const settings = createSettings(path.join(dir, 'settings.json'));
-    await settings.load();
-    const engines = createEngines({ datasets, store, settings, tables: fx.tables() });
+    const { engines, store, settings, fetchImpl } = await profileServices(dir);
 
     const list = await engines.bosses(accountId);
     expect(list.rows).toHaveLength(71);
@@ -418,6 +487,25 @@ describe('smoke profile', () => {
     const sync = { refresh: vi.fn(async () => ({ activeId: accountId })) };
     expect(await seededRunProblems({ sync, engines, settings })).toEqual([]);
     expect(settings.get().setupMode).toBe('bank');
+
+    // Getting there of the boss and of the task with its first monster picked, as the run asks for
+    // them, holds against the check of the dry run (plan task 8), which reads the table of transport
+    // methods and the item rows itself and asks the route code for nothing but the view: a method
+    // shown as met is open, nothing the ways name is dropped, every place is one of the data.
+    const values = Object.fromEntries(await Promise.all(TWELVE.map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
+    const data = { ...travelCheckData(appTables(), values, { entries: slayerEntriesOf(values, appTables()) }), account: store.get(accountId), area: null };
+    const first = list.rows.find((row) => row.hasSetup);
+    const shown = [
+      await engines.travel(accountId, { activityId: `boss:${first.key}` }),
+      await engines.travel(accountId, { activityId: view.task.activityId, monster: view.task.monsters[0].page }),
+    ];
+    for (const travel of shown) {
+      const checked = travelCheck(travel, data);
+      expect(checked.problems, travel.subject.id).toEqual([]);
+      expect(Object.values(checked.faults).every((count) => count === 0)).toBe(true);
+      // Both have a way on the page of a place the profile holds.
+      expect(checked.pages.length).toBeGreaterThan(0);
+    }
     // Every dataset was fresh in the cache: nothing was asked for.
     expect(fetchImpl).not.toHaveBeenCalled();
   });

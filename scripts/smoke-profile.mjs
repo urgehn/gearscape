@@ -1,8 +1,9 @@
 // Builds the profile of the seeded smoke pass (scripts/smoke.mjs): a userData folder that
 // holds a dataset cache, one account and settings that select it, all made from the test
-// fixtures. Started on a copy of it, the app shows a bank, a boss list, a Slayer task and
-// setups without asking anyone for anything. Its gear pages are those of the fixtures and one
-// stand-in (OWN_TABLE_STAND_IN). No real account is involved: the account is
+// fixtures. Started on a copy of it, the app shows a bank, a boss list, a Slayer task,
+// setups and Getting there without asking anyone for anything. Its gear pages are those of the
+// fixtures and one stand-in (OWN_TABLE_STAND_IN); its travel pages are stand-ins as well
+// (TRAVEL_STAND_INS). No real account is involved: the account is
 // "Test Main" with one of the synthetic banks of the fixtures and an invented Slayer task.
 //
 //   node scripts/smoke-profile.mjs <dir>     writes the profile into <dir>
@@ -18,6 +19,7 @@ import { createAccountStore } from '../src/main/sync/accountStore.js';
 import { SECTION_SOURCES } from '../src/shared/account.js';
 import { SKILL_KEYS, xpForLevel } from '../src/shared/skills.js';
 import * as fx from '../test/shared/setup/data.js';
+import { placePages } from '../test/shared/travel/data.js';
 import { datasetValues, writeDatasetCache } from './data/seed-cache.mjs';
 
 // The levels each bank was put together for, as its description in banks.json states them.
@@ -54,6 +56,30 @@ export const SMOKE_SLAYER_TASK = Object.freeze({
 // steps of the smoke run is another, so nothing the run counts changes for it; it is there for a
 // look at the app on the profile (the screenshots of a pass over the UI).
 export const OWN_TABLE_STAND_IN = Object.freeze({ title: 'Frost dragon/Strategies', from: 'Basilisk Knight/Strategies' });
+
+// The travel pages of Getting there on the profile (Getting there plan, task 9): the page of every
+// place the seeded run opens. `boss` is the boss the Bosses view's smoke steps open, the first row
+// of the list with a setup: Vorkath. Its strategy page has no travel section of the plan's D1
+// ("Banking and transportation" is none), so its one place, Ungael, gives its route. The other
+// places are those of the Blue dragons task's table, Ungael among them (the row of Vorkath). The
+// answers of question Q1 of that plan are not saved, so the fixtures hold no page of these places:
+// each place takes one of the three place pages written for the tests (test/fixtures/travel,
+// invented titles) under its own title, as OWN_TABLE_STAND_IN lets a gear page stand in. A page's
+// opening words still name the invented place it was written for. [title, the fixture page]
+export const TRAVEL_STAND_INS = Object.freeze({
+  boss: 'vorkath',
+  pages: Object.freeze([
+    ['Ungael', 'Test Dungeon'],
+    ['Catacombs of Kourend', 'Test Cave'],
+    ['Corsair Cove Dungeon', 'Test Tower'],
+    ['Dragon Nest', 'Test Dungeon'],
+    ["Heroes' Guild", 'Test Cave'],
+    ['Isle of Souls Dungeon', 'Test Tower'],
+    ['Ogre Enclave', 'Test Dungeon'],
+    ['Ruins of Tapoyauik', 'Test Cave'],
+    ['Taverley Dungeon', 'Test Tower'],
+  ].map((pair) => Object.freeze(pair))),
+});
 
 // The fixtures in the shape scripts/data/saved.mjs hands the saved data over in: what
 // datasetValues() takes. The gear pages are the twelve golden pages and the five gear pages of
@@ -117,19 +143,28 @@ export function testAccount(bankName, at, { slayer = null, slayerSource = 'expor
   };
 }
 
-// fixtureRaw() with the stand-in above among the gear pages: what the profile's cache is made of.
+// fixtureRaw() with the stand-in above among the gear pages, and the travel pages of
+// TRAVEL_STAND_INS as the saved pages of Q1 would be handed over: what the profile's cache is made
+// of. The dataset travel-pages is then made by the app's loader asking for every title of the list
+// the app ships with (src/shared/data/travel-pages.json), as a first download would; a title
+// without a stand-in is a page the wiki does not have.
 export function profileRaw() {
   const raw = fixtureRaw();
   const { title, from } = OWN_TABLE_STAND_IN;
   const moved = (text) => (typeof text === 'string' && text.startsWith(from) ? `${title}${text.slice(from.length)}` : text);
   raw.pages.set(title, { ...fx.slayerRawPage(from), title });
   raw.bucketRows = [...raw.bucketRows, ...fx.slayerBucketRows(from).map((row) => ({ ...row, page_name: title, page_name_sub: moved(row.page_name_sub) }))];
+  const places = new Map(placePages().map((page) => [page.title, page]));
+  raw.travelPageTexts = new Map(TRAVEL_STAND_INS.pages.map(([place, page]) => {
+    if (!places.has(page)) throw new Error(`no place page of the travel fixtures is called "${page}"`);
+    return [place, { ...places.get(page), title: place }];
+  }));
   return raw;
 }
 
-// Writes the profile into `dir`: wiki-cache/<name>.json for the eleven datasets, fetched now;
-// accounts/<id>.json for "Test Main" with the mid bank on the Slayer task above, from the
-// exporter; settings.json with that account selected. → { accountId, datasets: [name] }
+// Writes the profile into `dir`: wiki-cache/<name>.json for the eleven datasets and travel-pages,
+// fetched now; accounts/<id>.json for "Test Main" with the mid bank on the Slayer task above, from
+// the exporter; settings.json with that account selected. → { accountId, datasets: [name] }
 export async function buildSmokeProfile(dir) {
   const now = Date.now();
   const values = await datasetValues(profileRaw(), { slices: true, now });

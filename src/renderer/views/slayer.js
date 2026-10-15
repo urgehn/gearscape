@@ -12,7 +12,7 @@ import { formatNumber } from '../../shared/format.js';
 import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { connectPointer } from '../components/getConnected.js';
 import { foldOpen, openFolds, setFold } from '../components/fold.js';
-import { drawnPlaces, gettingThere, travelActions } from '../components/gettingThere.js';
+import { drawnPlaces, gettingThere, smokeNoWay, smokeSeesWay, travelActions } from '../components/gettingThere.js';
 import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, wikiPageUrl } from '../components/setupPanel.js';
 import { taskCard } from '../components/taskCard.js';
 import { datasetLabel } from '../datasetLabels.js';
@@ -359,7 +359,8 @@ const view = {
   inputs: {},
 
   // What a smoke run does once the view is on screen: for a task with monsters to pick, the first
-  // of them, the other ways of the first place of Getting there, which follows it, and the pick
+  // of them, the other ways of the first place of Getting there, which follows it, opened (the page
+  // must then show a way, else one line is logged, which fails the run) and closed, and the pick
   // taken back; for a task with a setup, the setup from the bank with the weapon row expanded and
   // as the wiki recommends it, then as the full list and as the wiki draws it again; for a task
   // that offers choices, the second of them and then the first again. getContext() gives the
@@ -368,10 +369,13 @@ const view = {
   async smoke(getContext) {
     const monsters = listOf(activeTask(getContext().data?.slayer)?.monsters).filter((monster) => isRecord(monster) && isText(monster.page));
     if (monsters.length > 1) {
+      const where = `the Slayer view with "${monsters[0].page}" picked`;
       await view.actions['slayer-monster'](getContext(), { monster: monsters[0].page });
       if (drawnPlaces(shownTravel(getContext().data)).length > 0) {
-        for (let turn = 0; turn < 2; turn += 1) await view.actions['travel-place'](getContext(), { place: '0' });
-      }
+        await view.actions['travel-place'](getContext(), { place: '0' });
+        smokeSeesWay(getContext(), where);
+        await view.actions['travel-place'](getContext(), { place: '0' });
+      } else smokeNoWay(where);
       await view.actions['slayer-monster'](getContext(), { monster: '' });
     }
     if (shownSetup(getContext().data) !== null) {

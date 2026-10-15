@@ -17,7 +17,7 @@ import { emptyState } from '../components/emptyState.js';
 import { connectPointer } from '../components/getConnected.js';
 import { fold, foldOpen, foldToggle, openFolds, setFold } from '../components/fold.js';
 import { staleChip } from '../components/freshnessChip.js';
-import { drawnPlaces, gettingThere, travelActions } from '../components/gettingThere.js';
+import { drawnPlaces, gettingThere, smokeNoWay, smokeSeesWay, travelActions } from '../components/gettingThere.js';
 import { bossFacts, compactRow, whyOf } from '../components/bossRow.js';
 import { quietReasonLine, quietReasonList, reasonLine, reasonList } from '../components/reasonLine.js';
 import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, wikiPageUrl } from '../components/setupPanel.js';
@@ -765,7 +765,7 @@ const view = {
     const first = listOf(getContext().data?.list?.rows).find((row) => row?.hasSetup === true);
     if (!first) return;
     await view.actions['open-boss'](getContext(), { boss: first.key });
-    await travelSmoke(getContext);
+    await travelSmoke(getContext, `the page of the boss "${isText(first.name) ? first.name : first.key}"`);
     const steps = [
       ['setup-mode', { mode: 'bank' }],
       ['setup-toggle', { slot: 'weapon' }],
@@ -780,12 +780,19 @@ const view = {
 };
 
 // What a smoke run does in Getting there of the boss it opened: it opens the other ways of the
-// first place and the fold of the ways that need an unlock, and closes both again, so the state is
-// left as it was found. Nothing where no place of the boss is drawn with its route.
-async function travelSmoke(getContext) {
+// first place, where the page must then show a way (a suggestion or another way), and the fold of
+// the ways that need an unlock, and closes both again, so the state is left as it was found. Where
+// no place of the boss is drawn with its route, or the page shows no way, it logs one line, which
+// fails the run: the seeded profile holds the travel page of the boss's place. where: the words
+// that name the page in that line.
+async function travelSmoke(getContext, where) {
   const places = drawnPlaces(shownTravel(getContext()));
-  if (places.length === 0) return;
+  if (places.length === 0) {
+    smokeNoWay(where);
+    return;
+  }
   await view.actions['travel-place'](getContext(), { place: '0' });
+  smokeSeesWay(getContext(), where);
   if (places.some((place) => listOf(place.route?.locked).length > 0)) {
     for (let turn = 0; turn < 2; turn += 1) {
       setFold(getContext().state, 'routeLocked');

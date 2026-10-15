@@ -2,6 +2,7 @@
 // setup GearScape shows for it (amendment 11.3, 11.7, 11.8; plan task 13).
 import { describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
+import { SMOKE_WAY_SELECTOR } from '../../../src/renderer/components/gettingThere.js';
 import { setupPanel, wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
 import { taskCard } from '../../../src/renderer/components/taskCard.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
@@ -9,7 +10,7 @@ import bosses, { panelState as bossesPanelState } from '../../../src/renderer/vi
 import slayer from '../../../src/renderer/views/slayer.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reasonSentence } from '../../../src/shared/setup/reasons.js';
-import { HOSTILE, HOSTILE_ESCAPED, NOW, bossList, count, fakeContext, setupView, setupViewFor, slayerSample, slayerSetupViewFor, slayerViewFor } from './samples.js';
+import { HOSTILE, HOSTILE_ESCAPED, NOW, bossList, count, fakeContext, seenIn, setupView, setupViewFor, slayerSample, slayerSetupViewFor, slayerViewFor } from './samples.js';
 
 // The id of the sample account, which every sample is built for.
 const ACCOUNT = '-1234567890123456789';
@@ -568,9 +569,17 @@ describe('slayer view', () => {
     api.settings.set.mockImplementation(async (patch) => calls.push(['mode', patch.setupMode]));
     api.slayer.choose.mockImplementation(async (choice, accountId) => calls.push(['choose', choice, accountId]));
     ctx.reload.mockImplementation(async () => calls.push(['reload', ctx.state.expanded?.weapon === true]));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let lines;
+    try {
+      await slayer.smoke(() => ctx);
+      lines = [...logged.mock.calls];
+    } finally {
+      logged.mockRestore();
+    }
 
-    await slayer.smoke(() => ctx);
-
+    // The sample has no Getting there: the steps say so in one line, and go on.
+    expect(lines).toEqual([[`The smoke steps of Getting there failed: the Slayer view with "${data.slayer.task.monsters[0].page}" picked shows no way`]]);
     expect(calls).toEqual([
       // The first monster of the row "Killing" picked, and the pick taken back (Getting there).
       ['reload', false], ['reload', false],
@@ -728,18 +737,56 @@ describe('slayer view: Getting there', () => {
     const api = fakeApi(data.slayer, data.setup, data.travel);
     const on = { state: { now: NOW }, data: null };
     const steps = [];
+    const markups = [];
     const reload = vi.fn(async () => {
       on.data = await slayer.load(api, on.state);
+      markups.push(render(on.data, on.state));
       steps.push([on.state.monster ?? null, on.state.travelOpen ?? null]);
     });
-    const getContext = () => ({ api, state: on.state, data: on.data, navigate: () => reload(), reload, patch: () => true, focus: () => true });
+    const seen = vi.fn((selector) => seenIn(markups.at(-1), selector));
+    const getContext = () => ({ api, state: on.state, data: on.data, navigate: () => reload(), reload, patch: () => true, focus: () => true, seen });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     await reload();
-
-    await slayer.smoke(getContext);
+    let lines;
+    try {
+      await slayer.smoke(getContext);
+      lines = [...logged.mock.calls];
+    } finally {
+      logged.mockRestore();
+    }
 
     const first = data.slayer.task.monsters[0].page;
     expect(steps.slice(1, 5)).toEqual([[first, null], [first, { 'taverley-dungeon': true }], [first, {}], [null, {}]]);
     expect(api.travel.get.mock.calls.slice(1, 5).map(([, options]) => options.monster)).toEqual([first, first, first, null]);
     expect(Object.hasOwn(on.state, 'monster')).toBe(false);
+    // The page was looked at once, with the monster picked and the first place open, and showed a way.
+    expect(seen.mock.calls).toEqual([[SMOKE_WAY_SELECTOR]]);
+    expect(seen.mock.results[0].value).toBe(true);
+    expect(lines).toEqual([]);
+  });
+
+  it('slayer view: the smoke steps say in one line that the view with the monster picked shows no way, and go on', async () => {
+    const data = slayerSample('travel');
+    const line = [`The smoke steps of Getting there failed: the Slayer view with "${data.slayer.task.monsters[0].page}" picked shows no way`];
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      // The card draws no place: one line, and nothing to open.
+      const none = fakeContext(vi, { api: fakeApi(data.slayer, data.setup, null), data: { ...data, travel: null } });
+      await slayer.smoke(() => none);
+      expect(logged.mock.calls).toEqual([line]);
+      expect(none.seen).not.toHaveBeenCalled();
+      // The steps of the setup and of the choices still ran.
+      expect(none.api.settings.set).toHaveBeenCalledTimes(3);
+
+      // The first place opened, and the page shows no way: one line.
+      logged.mockClear();
+      const unseen = fakeContext(vi, { api: fakeApi(data.slayer, data.setup, data.travel), data });
+      unseen.seen.mockReturnValue(false);
+      await slayer.smoke(() => unseen);
+      expect(logged.mock.calls).toEqual([line]);
+      expect(unseen.seen.mock.calls).toEqual([[SMOKE_WAY_SELECTOR]]);
+    } finally {
+      logged.mockRestore();
+    }
   });
 });

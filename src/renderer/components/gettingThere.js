@@ -124,6 +124,22 @@ export function travelActions(shownOf) {
   };
 }
 
+// What the smoke steps of a seeded run must see on the page once the first place of the card is
+// opened (Getting there plan, task 9): a place with its suggestion, or one of its other ways.
+export const SMOKE_WAY_SELECTOR = '.travel-card .travel-place .travel-suggested, .travel-card .travel-place .travel-others .travel-way';
+
+// where: the words that name the page. Logs the one line that fails a smoke run: the card of that
+// page shows no way (it draws no place with its route, or the page on screen holds no way).
+export function smokeNoWay(where) {
+  console.error(`The smoke steps of Getting there failed: ${where} shows no way`);
+}
+
+// ctx: the handler context of the moment, whose seen(selector) says whether the page on screen holds
+// such an element. where: as smokeNoWay's. Logs that line when the page holds no way.
+export function smokeSeesWay(ctx, where) {
+  if (ctx?.seen?.(SMOKE_WAY_SELECTOR) !== true) smokeNoWay(where);
+}
+
 // --- The parts of a row ------------------------------------------------------------------------
 
 // A place's name: a button that opens its wiki page, or its words where it has no page.

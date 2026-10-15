@@ -236,12 +236,18 @@ function focus(selector) {
   return true;
 }
 
+// Whether the view on screen holds an element. It only reads: a smoke step looks with it for what
+// the page drew (Getting there: smokeSeesWay of components/gettingThere.js).
+function seen(selector) {
+  return page.content.querySelector(selector) !== null;
+}
+
 // What a handler gets to work with. A reload a handler asks for always
 // rewrites the view, because the handler may have left a control (a radio
 // button, a select) in a state the markup does not describe.
 function context() {
   const { state, data } = loader.shown();
-  return { api, state, data, navigate, reload: () => loader.reload(true), patch, focus };
+  return { api, state, data, navigate, reload: () => loader.reload(true), patch, focus, seen };
 }
 
 // Where each section of an account came from and when: what the Sources panel lists.

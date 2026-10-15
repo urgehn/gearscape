@@ -447,14 +447,14 @@ describe('smokeRequestRule', () => {
 });
 
 // What the main process asks of a seeded run: an account, a boss list with a setup and
-// without a hole, the Slayer task the account is on with its setup, and setups that keep their
-// rules.
+// without a hole, the Slayer task the account is on with its setup, setups that keep their
+// rules, and Getting there of the boss the Bosses view opens and of the task with a monster picked.
 describe('seededRunProblems', () => {
   const ID = 'rsn:test main';
   const BLUE_DRAGONS = 'slayer:blue dragons';
-  const rows = (count, withSetup = 1) => Array.from({ length: count }, (_, i) => ({ key: `boss-${i}`, hasSetup: i < withSetup }));
+  const rows = (count, withSetup = 1) => Array.from({ length: count }, (_, i) => ({ key: `boss-${i}`, name: `Boss ${i}`, hasSetup: i < withSetup }));
   // The SlayerView of the seeded account, cut down to what the check reads: a T2 task that
-  // offers Vorkath besides its own setup.
+  // offers Vorkath besides its own setup, with the monster pages of its row "Killing".
   const slayerView = (task = {}) => ({
     accountId: ID,
     state: 'task',
@@ -467,9 +467,41 @@ describe('seededRunProblems', () => {
         { id: 'generic', activityId: BLUE_DRAGONS, label: 'Blue Dragons: general setup', kind: 'task' },
         { id: 'boss:vorkath', activityId: 'boss:vorkath', label: 'Vorkath (boss): wiki setup', kind: 'boss' },
       ],
+      monsters: [{ page: 'Blue dragon', name: 'Blue dragon' }, { page: 'Baby blue dragon', name: 'Baby blue dragon' }],
       ...task,
     },
   });
+
+  // TravelViews (plan 5.6), cut down to what the check reads. A method, a way of one step of
+  // methods, a route of the page of a place, a place, a view.
+  const method = (status, { connector = false, name = 'Games necklace' } = {}) => ({
+    id: connector ? 'other:wilderness obelisk' : 'item:games necklace', name, kind: connector ? 'other' : 'item', code: null, status, connector, lines: [], missing: [], unlocks: [],
+  });
+  const way = (status, ...steps) => ({
+    index: 0, heading: null, status, text: { code: 'ROUTE_WIKI', params: { text: 'Games necklace to the Barbarian Outpost.' } }, condition: null, reasons: [], steps: steps.map((methods) => ({ methods })),
+  });
+  const route = (page, { suggested = null, others = [], locked = [], empty = null } = {}) => ({
+    source: { page, section: 'Transportation', checkedAt: 1 }, intro: null, notes: [], suggested, suggestReason: null, others, locked, lockedReason: null, empty,
+  });
+  const place = (label, routed) => ({
+    key: label.toLowerCase().replace(/[^a-z0-9]+/g, '-'), page: label, label, wikiUrl: null, facts: { amount: null, multicombat: null, cannon: null, safespot: null }, access: [], notes: [], route: routed,
+  });
+  const travelView = (subject, groups) => ({ accountId: ID, subject, notes: [], groups, elsewhere: null, lockedPlaces: [], lockedReason: null, missing: [] });
+  // The boss the Bosses view opens: one place with a suggestion of an item and a connector, and a
+  // way not known. The task with its first monster picked: two places, each with a way of its page.
+  const bossTravel = () => travelView({ kind: 'boss', id: 'boss:boss-0', name: 'Boss 0', monster: null }, [{
+    monster: null,
+    label: null,
+    places: [place('Ungael', route('Ungael', { suggested: way('met', [method('met')], [method('notChecked', { connector: true })]), others: [way('unknown', [method('unknown')])] }))],
+  }]);
+  const taskTravel = () => travelView({ kind: 'task', id: BLUE_DRAGONS, name: 'Blue Dragons', monster: 'Blue dragon' }, [{
+    monster: 'Blue dragon',
+    label: 'Blue dragon',
+    places: [
+      place('Taverley Dungeon', route('Taverley Dungeon', { others: [way('notChecked', [method('notChecked')])] })),
+      place('Ogre Enclave', route('Ogre Enclave', { locked: [way('unmet', [method('unmet')])] })),
+    ],
+  }]);
   // The SetupView of that task in one mode, cut down the same way: the general tables first,
   // the default among them, a locked shield and a required line in bank mode, and a checklist.
   const setupView = (mode) => ({
@@ -492,6 +524,8 @@ describe('seededRunProblems', () => {
   // Stand-ins for the sync service, the engines and the settings of the app. The engines build
   // a setup in the mode the settings hold at the moment it is asked for, as the real ones do.
   // doctor(view, mode) changes the setup of one mode before it is answered.
+  // travel(asked): the TravelView answered for { activityId, monster }; by default the boss's view
+  // for a boss and the task's for the task.
   function services({
     activeId = ID,
     list = { rows: rows(SMOKE_BOSS_COUNT), errors: 0 },
@@ -499,6 +533,7 @@ describe('seededRunProblems', () => {
     slayer = slayerView(),
     doctor = (view) => view,
     setupMode = 'recommended',
+    travel = ({ activityId }) => (activityId.startsWith('boss:') ? bossTravel() : taskTravel()),
   } = {}) {
     const held = { setupMode, slayerAutoOpen: true };
     const settings = {
@@ -512,11 +547,16 @@ describe('seededRunProblems', () => {
         selfCheck: vi.fn(async () => lines),
         slayer: vi.fn(async () => slayer),
         setup: vi.fn(async () => doctor(setupView(held.setupMode), held.setupMode)),
+        travel: vi.fn(async (_accountId, asked) => travel(asked)),
       },
       settings,
       held,
     };
   }
+  // A run whose Getting there differs from the sound one for the boss or for the task.
+  const travelDoctored = (kind, change) => services({
+    travel: ({ activityId }) => (activityId.startsWith('boss:') ? (kind === 'boss' ? change(bossTravel()) : bossTravel()) : (kind === 'task' ? change(taskTravel()) : taskTravel())),
+  });
   // A run whose setup differs from the sound one in one mode.
   const doctored = (onlyMode, change) => services({ doctor: (view, mode) => (mode === onlyMode ? change(structuredClone(view)) : view) });
 
@@ -600,12 +640,90 @@ describe('seededRunProblems', () => {
     expect(await seededRunProblems(run)).toEqual(['the Slayer setup was asked for in recommended mode and came in bank mode']);
   });
 
+  it('seededRunProblems: finds nothing in a run that shows both routes', async () => {
+    const run = services();
+
+    expect(await seededRunProblems(run)).toEqual([]);
+    // The boss the Bosses view's smoke steps open (the first row with a setup), and the task with
+    // the first monster of its row "Killing" picked, as the Slayer view's steps pick it.
+    expect(run.engines.travel.mock.calls).toEqual([
+      [ID, { activityId: 'boss:boss-0' }],
+      [ID, { activityId: BLUE_DRAGONS, monster: 'Blue dragon' }],
+    ]);
+    // The views of a Konar task, the other places behind their fold, and a place the account
+    // cannot enter, drawn without its route, are sound as well.
+    const konar = services({
+      travel: ({ activityId }) => {
+        if (activityId.startsWith('boss:')) return bossTravel();
+        const view = taskTravel();
+        const [first, second] = view.groups[0].places;
+        return { ...view, groups: [{ ...view.groups[0], places: [first] }], elsewhere: { places: [second], reason: { code: 'PLACE_ELSEWHERE', params: { area: 'Taverley Dungeon' } } }, lockedPlaces: [place('Jormungand\'s Prison', null)] };
+      },
+    });
+    expect(await seededRunProblems(konar)).toEqual([]);
+  });
+
+  it('seededRunProblems: says that the boss has no way', async () => {
+    const noWay = (view) => {
+      const [only] = view.groups[0].places;
+      return { ...view, groups: [{ ...view.groups[0], places: [{ ...only, route: { ...only.route, suggested: null, others: [], locked: [] } }] }] };
+    };
+
+    expect(await seededRunProblems(travelDoctored('boss', noWay))).toEqual(['Getting there of the boss "Boss 0" shows no way']);
+    // A boss of no place, and no view at all.
+    expect(await seededRunProblems(travelDoctored('boss', (view) => ({ ...view, groups: [] })))).toEqual(['Getting there of the boss "Boss 0" shows no place']);
+    expect(await seededRunProblems(travelDoctored('boss', () => null))).toEqual(['Getting there of the boss "Boss 0" was not answered']);
+  });
+
+  it('seededRunProblems: says that the task with a picked monster has no place', async () => {
+    const run = travelDoctored('task', (view) => ({ ...view, groups: [] }));
+
+    expect(await seededRunProblems(run)).toEqual(['Getting there of the Slayer task "Blue Dragons" with "Blue dragon" picked shows no place']);
+    // A task whose places are all behind the fold of those that need an unlock still has places.
+    const locked = travelDoctored('task', (view) => ({ ...view, groups: [], lockedPlaces: view.groups[0].places.map((each) => ({ ...each, route: null })), lockedReason: { code: 'PLACE_LOCKED', params: { count: 2 } } }));
+    expect(await seededRunProblems(locked)).toEqual(['Getting there of the Slayer task "Blue Dragons" with "Blue dragon" picked shows no way']);
+    // A task without a monster page to pick is not asked for.
+    const lone = services({ slayer: slayerView({ monsters: [] }) });
+    expect(await seededRunProblems(lone)).toEqual(['the seeded Slayer task has no monster to pick']);
+    expect(lone.engines.travel.mock.calls).toEqual([[ID, { activityId: 'boss:boss-0' }]]);
+  });
+
+  it('seededRunProblems: says that a place has no route though the profile holds its page, and that a suggestion is not open', async () => {
+    // The page of a place held without a route: the dataset not arrived (null), or a line that
+    // says why there is none.
+    const withRoute = (index, routed, missing = []) => (view) => {
+      const places = view.groups[0].places.map((each, i) => (i === index ? { ...each, route: routed } : each));
+      return { ...view, groups: [{ ...view.groups[0], places }], missing };
+    };
+    const missing = travelDoctored('task', withRoute(1, null, ['travel-pages']));
+    expect(await seededRunProblems(missing)).toEqual([
+      'Getting there of the Slayer task "Blue Dragons" with "Blue dragon" picked misses travel-pages',
+      'Getting there of the Slayer task "Blue Dragons" with "Blue dragon" picked: the place "Ogre Enclave" has no route, though the seeded profile holds its page',
+    ]);
+    const notHeld = travelDoctored('task', withRoute(0, route('Taverley Dungeon', { empty: { code: 'ROUTE_PAGE_NOT_HELD', params: { page: 'Taverley Dungeon' } } })));
+    expect(await seededRunProblems(notHeld)).toEqual([
+      'Getting there of the Slayer task "Blue Dragons" with "Blue dragon" picked: the place "Taverley Dungeon" has no route, though the seeded profile holds its page',
+    ]);
+
+    // A suggestion that is not met, or that has a step whose methods that are no connector are none
+    // of them open; a step of connectors alone asks nothing (D3).
+    const suggesting = (suggested) => travelDoctored('boss', (view) => {
+      const [only] = view.groups[0].places;
+      return { ...view, groups: [{ ...view.groups[0], places: [{ ...only, route: { ...only.route, suggested } }] }] };
+    });
+    const notOpen = 'Getting there of the boss "Boss 0": the suggested way at "Ungael" is not open';
+    expect(await seededRunProblems(suggesting(way('unknown', [method('met')])))).toEqual([notOpen]);
+    expect(await seededRunProblems(suggesting(way('met', [method('met')], [method('unknown'), method('unmet')])))).toEqual([notOpen]);
+    expect(await seededRunProblems(suggesting(way('met', [method('notChecked', { connector: true })], [method('unmet'), method('met')])))).toEqual([]);
+  });
+
   it('says that the seeded run has no active account', async () => {
     const run = services({ activeId: null });
 
     expect(await seededRunProblems(run)).toEqual(['the seeded run has no active account']);
     expect(run.engines.bosses).not.toHaveBeenCalled();
     expect(run.engines.slayer).not.toHaveBeenCalled();
+    expect(run.engines.travel).not.toHaveBeenCalled();
   });
 
   it('says that the account is not in the store', async () => {
@@ -614,8 +732,11 @@ describe('seededRunProblems', () => {
 
   it('says that the seeded run shows no boss with a setup', async () => {
     const list = { rows: rows(SMOKE_BOSS_COUNT, 0), errors: 0 };
+    const run = services({ list });
 
-    expect(await seededRunProblems(services({ list }))).toEqual(['the seeded run shows no boss with a setup']);
+    expect(await seededRunProblems(run)).toEqual(['the seeded run shows no boss with a setup']);
+    // Getting there is asked for the task alone: no boss is opened.
+    expect(run.engines.travel.mock.calls).toEqual([[ID, { activityId: BLUE_DRAGONS, monster: 'Blue dragon' }]]);
   });
 
   it('says how many bosses could not be built, and passes on what selfCheck found', async () => {

@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
 import { FOLDS } from '../../../src/renderer/components/fold.js';
-import { drawnPlaces, gettingThere, placeKeyAt, travelActions, unlockIds } from '../../../src/renderer/components/gettingThere.js';
+import { SMOKE_WAY_SELECTOR, drawnPlaces, gettingThere, placeKeyAt, smokeSeesWay, travelActions, unlockIds } from '../../../src/renderer/components/gettingThere.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { focusSelector } from '../../../src/renderer/frame.js';
 import { formatDay } from '../../../src/shared/format.js';
@@ -340,6 +340,32 @@ describe('gettingThere', () => {
     const elsewhere = travelSample('grouped');
     elsewhere.groups[0].places[0].wikiUrl = 'https://example.com/x';
     expect(draw(elsewhere)).toContain('<span class="travel-place-name">Taverley Dungeon</span>');
+  });
+
+  it('gettingThere: a smoke run looks for a suggestion or an opened other way in the card, and says so in one line when the page shows none', () => {
+    // Every part of the selector is a class the card draws: a suggestion, and the other ways of a
+    // place once its control is open.
+    expect(SMOKE_WAY_SELECTOR).toBe('.travel-card .travel-place .travel-suggested, .travel-card .travel-place .travel-others .travel-way');
+    const markup = draw(travelSample('boss'), { open: { [travelSample('boss').groups[0].places[0].key]: true } });
+    for (const name of ['travel-card', 'travel-place', 'travel-suggested', 'travel-others', 'travel-way']) expect(markup, name).toMatch(new RegExp(`class="([^"]* )?${name}( [^"]*)?"`));
+
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const seen = vi.fn(() => true);
+      smokeSeesWay({ seen }, 'the page of the boss "Vorkath"');
+      expect(seen.mock.calls).toEqual([[SMOKE_WAY_SELECTOR]]);
+      expect(logged).not.toHaveBeenCalled();
+
+      // Not seen, and a context that cannot look: one line each, which fails a smoke run.
+      smokeSeesWay({ seen: () => false }, 'the page of the boss "Vorkath"');
+      smokeSeesWay({}, 'the Slayer view with "Blue dragon" picked');
+      expect(logged.mock.calls).toEqual([
+        ['The smoke steps of Getting there failed: the page of the boss "Vorkath" shows no way'],
+        ['The smoke steps of Getting there failed: the Slayer view with "Blue dragon" picked shows no way'],
+      ]);
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it('gettingThere: every control has an id', () => {
