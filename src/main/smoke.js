@@ -352,18 +352,79 @@ async function wildernessProblems({ engines, settings }, accountId, boss) {
   return problems;
 }
 
+// --- Progress in a seeded run (the stage 3b part 1 plan, task 12, D27, 5.11) ----------------------
+
+// The quests the seeded account leaves open (scripts/smoke-profile.mjs): the one that locks a boss of
+// the list, and one more, so that the Quests tab has a quest to open with the items it needs.
+export const SMOKE_OPEN_QUESTS = Object.freeze(['Desert Treasure II - The Fallen Empire', "Cook's Assistant"]);
+// The diary pages the seeded profile holds: the four of the progress fixtures.
+export const SMOKE_DIARY_AREAS = 4;
+const DIARY_TIER_COUNT = 4;
+// The seeded account's Combat Achievement points, by the invented progress of the mid bank
+// (test/fixtures/progress/sections.json): Easy and Medium complete and 30 Hard tasks, at 1, 2 and 3
+// points a task: 41 × 1 + 64 × 2 + 30 × 3 = 41 + 128 + 90 = 259.
+export const SMOKE_CA_POINTS = 259;
+
+// What the progress views of the seeded account must show, as the views' smoke steps open them: Next
+// steps with steps in two groups at least, which keep the rules of the list (checkProgress, where it is
+// given: this module imports nothing, src/main/index.js hands it in); the page of the first step of each
+// type, of that type's kind; the Quests tab with the two quests left open not started and every other
+// quest finished; the Achievement Diaries tab with the four areas of the profile, four tiers each; and
+// the Combat Achievements tab with the points of the account and its task list. → [string]
+async function progressProblems(engines, accountId, checkProgress) {
+  const next = await engines.progress(accountId);
+  if (!isRecord(next)) return ['the seeded run has no Next steps'];
+  const problems = [];
+  const groups = listOf(next.groups).filter((group) => listOf(group?.goals).length > 0);
+  if (groups.length < 2) problems.push(`Next steps has steps in ${groups.length} ${groups.length === 1 ? 'group' : 'groups'}, not in two at least`);
+  if (typeof checkProgress === 'function') problems.push(...checkProgress(next).map((line) => `Next steps: ${line}`));
+
+  const goals = [next.pinned, ...groups.flatMap((group) => group.goals)].filter(isRecord);
+  for (const type of [...new Set(goals.map((goal) => goal.type))]) {
+    const goal = goals.find((each) => each.type === type);
+    const detail = await engines.goal(accountId, goal.id);
+    if (!isRecord(detail) || detail.goal?.id !== goal.id) problems.push(`the page of the step "${goal.id}" was not answered`);
+    else if (detail.panel?.kind !== type) problems.push(`the page of the step "${goal.id}" is of the kind ${detail.panel?.kind ?? 'none'}, not ${type}`);
+  }
+
+  const quests = await engines.quests(accountId);
+  const rows = listOf(quests?.rows).filter(isRecord);
+  if (rows.length === 0) problems.push('the Quests tab lists no quest');
+  for (const name of SMOKE_OPEN_QUESTS) {
+    const row = rows.find((each) => each.name === name);
+    if (row === undefined) problems.push(`the Quests tab does not list "${name}"`);
+    else if (row.state !== 'NOT_STARTED') problems.push(`the Quests tab says "${name}" is ${row.state ?? 'not known'}, though the profile leaves it not started`);
+  }
+  const unfinished = rows.filter((row) => !SMOKE_OPEN_QUESTS.includes(row.name) && row.state !== 'FINISHED').length;
+  if (unfinished > 0) problems.push(`the Quests tab says ${unfinished} other ${unfinished === 1 ? 'quest is' : 'quests are'} not finished, though the profile finishes every other quest`);
+
+  const diaries = await engines.diaries(accountId);
+  const areas = listOf(diaries?.areas).filter(isRecord);
+  if (areas.length !== SMOKE_DIARY_AREAS) problems.push(`the Achievement Diaries tab has ${areas.length} areas, the profile ${SMOKE_DIARY_AREAS}`);
+  for (const area of areas) if (listOf(area.tiers).length !== DIARY_TIER_COUNT) problems.push(`the area "${area.area}" has ${listOf(area.tiers).length} tiers`);
+
+  const combat = await engines.combat(accountId);
+  if (combat?.points !== SMOKE_CA_POINTS) problems.push(`the Combat Achievements tab says ${combat?.points ?? 'no'} points, the profile's are ${SMOKE_CA_POINTS}`);
+  if (combat?.tasksKnown !== true) problems.push('the Combat Achievements tab does not know the tasks, though the profile holds the task list');
+  return problems;
+}
+
 // What a run on the seeded profile must show once the services are built: an
 // active account, the Slayer task it is on with the setup of that task, a boss
 // list that accounts for every boss and holds one with a setup outside the
 // Wilderness and one of the Wilderness, setups that keep their rules, the
-// Wilderness boss's setup with what it risks in both modes, and Getting there of
-// the first boss and of the task with a monster picked, each with a way.
+// Wilderness boss's setup with what it risks in both modes, Getting there of
+// the first boss and of the task with a monster picked, each with a way, and
+// the progress views (progressProblems).
 // sync: the sync service ({ refresh() → state }). engines: the engines
-// ({ bosses(id), selfCheck(id), slayer(id), setup(id, asked), travel(id, asked) }).
+// ({ bosses(id), selfCheck(id), slayer(id), setup(id, asked), travel(id, asked),
+// progress(id), goal(id, goalId), quests(id), diaries(id), combat(id) }).
 // settings: the app settings ({ get(), set(patch) }); the setup mode is changed
 // while the Slayer setup and the Wilderness boss's are asked for, and put back.
+// checkProgress: the rules of Next steps (src/shared/progress/check.js), which
+// src/main/index.js hands in; left out, they are not checked.
 // → [string]: the problems, [] for a sound run. Rejects when a service does.
-export async function seededRunProblems({ sync, engines, settings }) {
+export async function seededRunProblems({ sync, engines, settings, checkProgress = null }) {
   const { activeId } = await sync.refresh();
   if (!activeId) return ['the seeded run has no active account'];
   const { problems, task } = await slayerProblems({ engines, settings }, activeId);
@@ -384,6 +445,7 @@ export async function seededRunProblems({ sync, engines, settings }) {
   if (listed !== SMOKE_BOSS_COUNT) problems.push(`the boss list accounts for ${listed} of ${SMOKE_BOSS_COUNT} bosses`);
   if (wilderness !== null) problems.push(...(await wildernessProblems({ engines, settings }, activeId, wilderness)));
   problems.push(...(await travelProblems(engines, activeId, { boss, task })));
+  problems.push(...(await progressProblems(engines, activeId, checkProgress)));
   // A boss whose row threw and a setup whose build threw are lines of the self check.
   return [...problems, ...(await engines.selfCheck(activeId))];
 }

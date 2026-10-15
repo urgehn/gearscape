@@ -347,14 +347,21 @@ export function fakeContext(vi, { api = {}, state = {}, data = null } = {}) {
 
 // What the handler context's seen(selector) answers for a page that holds `markup`, where the
 // tests have no DOM to ask: the selectors the smoke steps of a view ask about, read off the markup.
-// The look for a way in Getting there (SMOKE_WAY_SELECTOR of components/gettingThere.js), and those
+// The look for a way in Getting there (SMOKE_WAY_SELECTOR of components/gettingThere.js), those
 // of a Wilderness setup (SMOKE_RISK_SIGHTS of components/setupPanel.js): the switch, a line beside
-// it, the loss of an alternative. Throws for any other selector.
+// it, the loss of an alternative; and those of the progress views (SMOKE_PAGE_SIGHTS of views/next.js,
+// SMOKE_TAB_SIGHTS of views/quests.js): the setup panel, the card of Getting there, the item lines of
+// a quest's page, the tiers of an open area, the open tasks. Throws for any other selector.
 const SMOKE_WAY = '.travel-card .travel-place .travel-suggested, .travel-card .travel-place .travel-others .travel-way';
 const SMOKE_RISK = {
   '#setup-risk-switch': (markup) => markup.includes('id="setup-risk-switch"'),
   '.setup-risk .reason': (markup) => /<span class="setup-risk"><button [^>]*>[^<]*<\/button><div class="reason /.test(markup),
   '.rec-risk': (markup) => markup.includes('<span class="rec-risk">'),
+  '.setup-panel': (markup) => /<div class="setup-panel[ "]/.test(markup),
+  '.travel-card': (markup) => markup.includes('<section class="card travel-card">'),
+  '.goal-items .goal-item': (markup) => /<div class="goal-items"><div class="goal-item[ "]/.test(markup),
+  '.diary-tier': (markup) => markup.includes('<div class="diary-tier">'),
+  '.ca-ready .ca-task': (markup) => /<section class="card ca-ready">[\s\S]*?<div class="goal-row ca-task">/.test(markup),
 };
 export function seenIn(markup, selector) {
   if (Object.hasOwn(SMOKE_RISK, selector)) return typeof markup === 'string' && SMOKE_RISK[selector](markup);

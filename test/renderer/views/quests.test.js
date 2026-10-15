@@ -2,7 +2,7 @@
 // Achievement Diaries and Combat Achievements. Each tab loads its own call and keeps its own state while
 // another is shown; a quest's or a tier's page is the page of a step of Next steps; the marks, a
 // quest's state and the way to a boss's setup work on what is on screen, for the account of the tab.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { areaKey } from '../../../src/renderer/components/diaryList.js';
 import { caGroupKeys } from '../../../src/renderer/components/caList.js';
 import { goalPanel } from '../../../src/renderer/components/goalPanel.js';
@@ -10,7 +10,7 @@ import { GOAL_TYPE_LABELS, QUEST_STATE_INPUT } from '../../../src/renderer/compo
 import { pageTitle } from '../../../src/renderer/frame.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { openBossPatch } from '../../../src/renderer/views/bosses.js';
-import quests, { QUESTS_TABS } from '../../../src/renderer/views/quests.js';
+import quests, { QUESTS_TABS, SMOKE_TAB_SIGHTS } from '../../../src/renderer/views/quests.js';
 import { PROVENANCE_LABELS, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import {
   DAY,
@@ -25,6 +25,7 @@ import {
   goalDetail,
   questsSample,
   questsTabView,
+  seenIn,
 } from './samples.js';
 
 // The id of the sample account, which every sample is built for.
@@ -390,6 +391,83 @@ describe('quests view', () => {
         .filter((piece) => !['Skills', 'Bank', 'Diaries', 'Account Data Exporter'].includes(piece) && !/ ago$/.test(piece));
       expect(left, kind).toEqual([]);
     }
+  });
+
+  describe('smoke', () => {
+    let logged;
+    beforeEach(() => {
+      logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    // A context as renderer/index.js hands it out: reload loads the view again and renders it, and
+    // seen() looks at what was rendered last. pages(goalId): the GoalDetail of a page.
+    function live({ views = {}, pages = (goalId) => goalDetail(goalId) } = {}) {
+      const api = fakeApi(views);
+      api.progress.goal = vi.fn(async (goalId) => pages(goalId));
+      const on = { state: { now: NOW }, data: null };
+      const markups = [];
+      const reload = vi.fn(async () => {
+        on.data = await quests.load(api, on.state);
+        markups.push(render(on.data, on.state));
+      });
+      const seen = vi.fn((selector) => seenIn(markups.at(-1), selector));
+      const getContext = () => ({ api, state: on.state, data: on.data, navigate: vi.fn(), reload, patch: () => true, focus: () => true, seen });
+      return { api, on, markups, reload, seen, getContext };
+    }
+
+    it('quests view: the smoke steps open a quest not finished, an area and the open tasks, one tab after the other, and leave Quests on screen', async () => {
+      expect(quests.smoke).toBeTypeOf('function');
+      expect(SMOKE_TAB_SIGHTS).toEqual({ items: '.goal-items .goal-item', tiers: '.diary-tier', tasks: '.ca-ready .ca-task' });
+      const run = live();
+      await run.reload();
+
+      await quests.smoke(run.getContext);
+
+      expect(logged).not.toHaveBeenCalled();
+      // The first quest of the list the sync says is not finished: Desert Treasure II, with its items.
+      expect(run.api.progress.goal.mock.calls).toEqual([[QUEST_PAGES.quest]]);
+      const page = run.markups.find((markup) => markup.includes('id="goal-page"'));
+      expect(seenIn(page, '.goal-items .goal-item')).toBe(true);
+      // The first area open (Kourend & Kebos, the first of the four in the exporter's order), then
+      // closed again.
+      expect(areaKey(diariesTabView().areas[0])).toBe('kourend-and-kebos');
+      expect(run.markups.some((markup) => seenIn(markup, '.diary-tier'))).toBe(true);
+      expect(run.on.state.shared.folds.diaryArea).toEqual({});
+      // The open tasks, then Quests again.
+      expect(run.markups.some((markup) => seenIn(markup, '.ca-ready .ca-task'))).toBe(true);
+      for (const call of ['quests', 'diaries', 'combat']) expect(run.api.progress[call], call).toHaveBeenCalled();
+      expect(run.on.data.tab).toBe('quests');
+      expect(run.on.state.quest).toBeUndefined();
+    });
+
+    it('quests view: the smoke steps say in one line what each tab does not show', async () => {
+      // No quest the sync says is not finished, no area, no open task.
+      const listed = questsTabView();
+      const allDone = { ...listed, rows: listed.rows.map((row) => ({ ...row, state: 'FINISHED' })) };
+      const run = live({ views: { questsView: allDone, diariesView: { ...diariesTabView(), areas: [] }, combatView: { ...combatTabView(), ready: [] } } });
+      await run.reload();
+      await quests.smoke(run.getContext);
+      expect(logged.mock.calls).toEqual([
+        ['The smoke steps of Quests & Diaries failed: the Quests tab lists no quest that is not finished'],
+        ['The smoke steps of Quests & Diaries failed: the Achievement Diaries tab lists no area'],
+        ['The smoke steps of Quests & Diaries failed: the Combat Achievements tab shows no open task'],
+      ]);
+      logged.mockClear();
+
+      // A quest's page without its items.
+      const bare = live({ pages: (goalId) => { const detail = goalDetail(goalId); return { ...detail, panel: { ...detail.panel, items: [] } }; } });
+      await bare.reload();
+      await quests.smoke(bare.getContext);
+      expect(logged.mock.calls).toEqual([['The smoke steps of Quests & Diaries failed: the page of the quest "Desert Treasure II - The Fallen Empire" shows no item lines']]);
+      logged.mockClear();
+
+      // Without an account nothing is done.
+      const empty = live({ views: { questsView: null } });
+      await empty.reload();
+      await quests.smoke(empty.getContext);
+      expect(logged).not.toHaveBeenCalled();
+      expect(empty.api.progress.goal).not.toHaveBeenCalled();
+    });
   });
 
   it('renders from its arguments alone and does not change what it is given', () => {

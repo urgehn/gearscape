@@ -319,6 +319,11 @@ function focusFirst(ctx, selectors) {
   for (const selector of selectors) if (ctx.focus(selector)) return;
 }
 
+// What the page of a boss step must draw in a smoke run (D27, 5.11): the setup panel and the card of
+// Getting there, each by the selector of its root.
+export const SMOKE_PAGE_SIGHTS = Object.freeze([['setup', '.setup-panel'], ['card of Getting there', '.travel-card']]);
+const smokeFailed = (what) => console.error(`The smoke steps of Next steps failed: ${what}`);
+
 const view = {
   id: 'next',
   title: 'Next steps',
@@ -500,6 +505,29 @@ const view = {
 
     // Getting there of a page: the other ways of a place, and "I have this" (gettingThere.js).
     ...travelActions((ctx) => shownTravel(ctx.data, ctx.state)),
+  },
+
+  // What a smoke run does once the view is on screen (the stage 3b part 1 plan, D27): it opens the
+  // page of the first boss step listed whose boss has a setup (the steps before it close again), where
+  // the page must draw the setup panel and the card of Getting there, and goes back to the list. Where
+  // no such step is listed, or the page does not draw one of the two, it logs one line for each, which
+  // fails the run: the seeded profile holds the gear pages of the bosses its account is to learn
+  // first. Nothing is done while no account is active. getContext() gives the handler context of the
+  // moment; it is read again after every step, because every step loads the view anew.
+  async smoke(getContext) {
+    const next = getContext().data?.next;
+    if (!isRecord(next)) return;
+    for (const goal of listedGoals(next, getContext().state).filter((step) => BOSS_KINDS.includes(step.type))) {
+      await view.actions['open-goal'](getContext(), { goal: goal.id });
+      const shown = shownDetail(getContext().data, getContext().state);
+      if (shown?.panel?.row?.hasSetup === true) {
+        for (const [what, selector] of SMOKE_PAGE_SIGHTS) if (getContext().seen?.(selector) !== true) smokeFailed(`the page of the step "${goal.title}" shows no ${what}`);
+        await view.actions['close-goal'](getContext(), {});
+        return;
+      }
+      await view.actions['close-goal'](getContext(), {});
+    }
+    smokeFailed('no step of a boss with a setup is listed');
   },
 
   inputs: {

@@ -2,7 +2,7 @@
 // their groups, the pinned Slayer task, "State not known" behind a quiet fold, and the page of a step
 // with "What do I need"; the marks, a quest's state and the controls of a setup work on what is on
 // screen, for the account the steps are of.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goalPanel } from '../../../src/renderer/components/goalPanel.js';
 import { GOAL_TYPE_LABELS, QUEST_STATE_INPUT, goalRow } from '../../../src/renderer/components/goalRow.js';
 import { gettingThere } from '../../../src/renderer/components/gettingThere.js';
@@ -10,7 +10,7 @@ import { setupPanel } from '../../../src/renderer/components/setupPanel.js';
 import { pageTitle } from '../../../src/renderer/frame.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { openBossPatch } from '../../../src/renderer/views/bosses.js';
-import next, { GROUP_SHOWN, isGoalId, nextGoalPatch, nextListPatch } from '../../../src/renderer/views/next.js';
+import next, { GROUP_SHOWN, SMOKE_PAGE_SIGHTS, isGoalId, nextGoalPatch, nextListPatch } from '../../../src/renderer/views/next.js';
 import { PROVENANCE_LABELS, reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import {
   DAY,
@@ -25,6 +25,7 @@ import {
   goalDetail,
   nextSample,
   nextStepsView,
+  seenIn,
   setupView,
   setupViewFor,
   slayerSetupViewFor,
@@ -442,6 +443,111 @@ describe('next view', () => {
   it('gives the patches the Dashboard opens it with', () => {
     expect(nextGoalPatch(ACCOUNT, NEXT_GOALS.quest)).toEqual({ goal: NEXT_GOALS.quest, shown: undefined, expanded: undefined, inventoryTab: undefined, onTask: undefined, travelOpen: undefined, accountId: ACCOUNT });
     expect(nextListPatch(ACCOUNT)).toEqual({ expanded: undefined, inventoryTab: undefined, travelOpen: undefined, accountId: ACCOUNT, goal: undefined });
+  });
+
+  describe('smoke', () => {
+    // The steps say in the log what they did not see.
+    let logged;
+    beforeEach(() => {
+      logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    // A context as renderer/index.js hands it out: reload loads the view again and renders it, and
+    // seen() looks at what was rendered last. pages(goalId): the GoalDetail of a step; setup and travel
+    // answer the activity asked for.
+    // A boss the samples hold no gear page of has no SetupView: the engines answer it without a result.
+    const setupOf = (activity) => {
+      try {
+        return setupViewFor(activity.replace(/^boss:/, ''));
+      } catch {
+        return null;
+      }
+    };
+    function live({ steps = nextStepsView({ trim: true }), pages = (goalId) => goalDetail(goalId), setup = setupOf, travel = (activity) => travelSample('boss', { id: activity }) } = {}) {
+      const api = {
+        ...fakeApi({ steps }),
+        progress: { next: vi.fn(async () => steps), goal: vi.fn(async (goalId) => pages(goalId)) },
+        setup: { get: vi.fn(async (activity) => setup(activity)), choose: vi.fn(async () => true) },
+        travel: { get: vi.fn(async (activity) => travel(activity)) },
+      };
+      const on = { state: { now: NOW }, data: null };
+      const markups = [];
+      const reload = vi.fn(async () => {
+        on.data = await next.load(api, on.state);
+        markups.push(render(on.data, on.state));
+      });
+      const seen = vi.fn((selector) => seenIn(markups.at(-1), selector));
+      const getContext = () => ({ api, state: on.state, data: on.data, navigate: vi.fn(), reload, patch: () => true, focus: () => true, seen });
+      return { api, on, markups, reload, seen, getContext };
+    }
+    // The boss steps on screen, in the list's order: the first ten of each group.
+    const bossSteps = (steps) => ['now', 'almost', 'later'].flatMap((group) => groupOf(steps, group).slice(0, GROUP_SHOWN)).filter((goal) => goal.type === 'bossLearn' || goal.type === 'bossFarm');
+
+    it('next view: the smoke steps open the page of the first boss step with a setup, which draws its setup and Getting there, and go back to the list', async () => {
+      expect(next.smoke).toBeTypeOf('function');
+      expect(SMOKE_PAGE_SIGHTS).toEqual([['setup', '.setup-panel'], ['card of Getting there', '.travel-card']]);
+      const run = live();
+      await run.reload();
+      const [first] = bossSteps(run.on.data.next);
+      // The sample account's first boss to learn: Zulrah, whose gear page the samples hold.
+      expect(first.id).toBe(NEXT_GOALS.zulrah);
+
+      await next.smoke(run.getContext);
+
+      expect(logged).not.toHaveBeenCalled();
+      expect(run.api.progress.goal.mock.calls).toEqual([[NEXT_GOALS.zulrah]]);
+      expect(run.api.setup.get.mock.calls).toEqual([['boss:zulrah', null, { onTask: false }]]);
+      expect(run.api.travel.get.mock.calls).toEqual([['boss:zulrah']]);
+      // The page was drawn with both, then the list again.
+      const page = run.markups.find((markup) => markup.includes('id="goal-page"'));
+      expect(seenIn(page, '.setup-panel') && seenIn(page, '.travel-card')).toBe(true);
+      expect(run.on.state.goal).toBeUndefined();
+      expect(run.markups.at(-1)).toContain('next-group');
+    });
+
+    it('next view: the smoke steps pass over a boss step without a setup, and say in one line what the page does not draw', async () => {
+      // Zulrah without a gear table: the next boss step is opened in its place.
+      const withoutZulrah = (goalId) => {
+        const detail = goalDetail(goalId);
+        return goalId === NEXT_GOALS.zulrah ? { ...detail, panel: { ...detail.panel, row: { ...detail.panel.row, hasSetup: false } } } : detail;
+      };
+      const passed = live({ pages: withoutZulrah });
+      await passed.reload();
+      // The boss steps after Zulrah up to the first whose boss the samples hold a gear page of
+      // (Barrows Chests, Brutus and the others have none): Chambers of Xeric.
+      const after = bossSteps(passed.on.data.next).slice(1);
+      const upTo = after.slice(0, after.findIndex((goal) => goalDetail(goal.id).panel.row?.hasSetup === true) + 1).map((goal) => goal.id);
+      expect(upTo.at(-1)).toBe('learn:chambers-of-xeric');
+      await next.smoke(passed.getContext);
+      expect(passed.api.progress.goal.mock.calls).toEqual([NEXT_GOALS.zulrah, ...upTo].map((goalId) => [goalId]));
+      expect(logged).not.toHaveBeenCalled();
+
+      // A page without its setup and without Getting there: one line each.
+      const bare = live({ setup: () => null, travel: () => null });
+      await bare.reload();
+      await next.smoke(bare.getContext);
+      expect(logged.mock.calls).toEqual([
+        ['The smoke steps of Next steps failed: the page of the step "Zulrah" shows no setup'],
+        ['The smoke steps of Next steps failed: the page of the step "Zulrah" shows no card of Getting there'],
+      ]);
+      logged.mockClear();
+
+      // No boss step with a setup is listed.
+      const none = live({ pages: (goalId) => { const detail = goalDetail(goalId); return detail.panel.row ? { ...detail, panel: { ...detail.panel, row: { ...detail.panel.row, hasSetup: false } } } : detail; } });
+      await none.reload();
+      await next.smoke(none.getContext);
+      expect(logged.mock.calls).toEqual([['The smoke steps of Next steps failed: no step of a boss with a setup is listed']]);
+      expect(none.api.progress.goal).toHaveBeenCalledTimes(bossSteps(none.on.data.next).length);
+      expect(none.on.state.goal).toBeUndefined();
+      logged.mockClear();
+
+      // Without an account nothing is done.
+      const empty = live({ steps: null });
+      await empty.reload();
+      await next.smoke(empty.getContext);
+      expect(logged).not.toHaveBeenCalled();
+      expect(empty.api.progress.goal).not.toHaveBeenCalled();
+    });
   });
 
   it('renders from its arguments alone, measures ages against state.now, and escapes what comes from the wiki', () => {

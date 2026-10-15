@@ -16,13 +16,14 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSettings } from '../src/main/settings.js';
+import { SMOKE_OPEN_QUESTS } from '../src/main/smoke.js';
 import { createAccountStore } from '../src/main/sync/accountStore.js';
 import { SECTION_SOURCES } from '../src/shared/account.js';
 import { SKILL_KEYS, xpForLevel } from '../src/shared/skills.js';
 import * as progressData from '../test/shared/progress/data.js';
 import * as fx from '../test/shared/setup/data.js';
 import { standInPlacePages } from '../test/shared/travel/data.js';
-import { datasetValues, writeDatasetCache } from './data/seed-cache.mjs';
+import { datasetValues, readQuestNames, writeDatasetCache } from './data/seed-cache.mjs';
 
 // The levels each bank was put together for, as its description in banks.json states them.
 // `base` is every skill the description does not name. The bank `edge` is a set of edge cases
@@ -140,6 +141,10 @@ export function fixtureRaw() {
 //                  open quests left open as well
 //     'tiersOnly'  as 'full', the ca section without the task lists
 //     A diaries value given above outranks the one of sections.json.
+//   questNames: quest-names.json; given, the quests are named as the exporter names them, by the
+//     game's names (the stage 3b part 1 plan, D28): a part of Recipe for Disaster by its name in
+//     RuneLite's list, and no page "Recipe for Disaster/Full guide", which is no quest. Left out,
+//     they are named by the wiki's pages, as the fixtures list them.
 export const PROGRESS_FORMS = Object.freeze(['none', 'full', 'tiersOnly']);
 const CA_TIERS = ['Easy', 'Medium', 'Hard', 'Elite', 'Master', 'Grandmaster'];
 
@@ -156,7 +161,15 @@ function caSection(bankName, withTasks) {
   };
 }
 
-export function testAccount(bankName, at, { slayer = null, slayerSource = 'exporter', diaries = undefined, openQuests = [], progress = 'none' } = {}) {
+// questNames: quest-names.json, or null. → (name) → the game's name of a quest of the fixtures, or
+// null for a page that is no quest.
+function gameNamer(questNames) {
+  if (questNames === null) return (name) => name;
+  const games = new Map((questNames?.rows ?? []).map((row) => [row.page, row.game]));
+  return (name) => (/\/Full guide$/.test(name) ? null : games.get(name) ?? name);
+}
+
+export function testAccount(bankName, at, { slayer = null, slayerSource = 'exporter', diaries = undefined, openQuests = [], progress = 'none', questNames = null } = {}) {
   const { base, ...named } = LEVELS[bankName] ?? {};
   if (base === undefined) throw new Error(`no bank "${bankName}"; the banks are ${Object.keys(LEVELS).join(', ')}`);
   if (!SECTION_SOURCES.slayer.includes(slayerSource)) throw new Error(`the Slayer section cannot come from "${slayerSource}"`);
@@ -167,10 +180,13 @@ export function testAccount(bankName, at, { slayer = null, slayerSource = 'expor
   const leftOpen = [...openQuests, ...(invented?.openQuests ?? []).filter((name) => !openQuests.includes(name))];
   const open = new Set([OPEN_QUEST, ...leftOpen]);
   const diariesValue = diaries ?? invented?.diaries;
+  const gameOf = gameNamer(questNames);
   const values = {
     bank: { items: fx.bank(bankName).map(({ id, qty }) => ({ id, qty })) },
     skills: Object.fromEntries(SKILL_KEYS.map((skill) => [skill, { level: levelOf(skill), xp: xpForLevel(levelOf(skill)), rank: null }])),
-    quests: Object.fromEntries([...fx.questNames(), ...leftOpen].map((name) => [name, open.has(name) ? 'NOT_STARTED' : 'FINISHED'])),
+    quests: Object.fromEntries([...fx.questNames(), ...leftOpen]
+      .filter((name) => gameOf(name) !== null)
+      .map((name) => [gameOf(name), open.has(name) ? 'NOT_STARTED' : 'FINISHED'])),
     slayer: slayer ?? {
       task: null, amount: null, initialAmount: null, location: null, points: 0, streak: 0, bossName: null, master: null, unlocks: {}, autoKill: {},
     },
@@ -220,7 +236,10 @@ export function profileRaw() {
 
 // Writes the profile into `dir`: wiki-cache/<name>.json for the fourteen datasets and travel-pages,
 // fetched now; accounts/<id>.json for "Test Main" with the mid bank on the Slayer task above, from
-// the exporter; settings.json with that account selected. → { accountId, datasets: [name] }
+// the exporter, with the progress of the mid bank (its diaries, and its Combat Achievements with the
+// task list) and the quests named as the exporter names them, every one finished but the two of
+// SMOKE_OPEN_QUESTS (src/main/smoke.js, which a seeded run holds the Quests tab to); settings.json
+// with that account selected. → { accountId, datasets: [name] }
 export async function buildSmokeProfile(dir) {
   const now = Date.now();
   const values = await datasetValues(profileRaw(), { slices: true, now });
@@ -228,7 +247,9 @@ export async function buildSmokeProfile(dir) {
 
   // A copy, so that the store holds no object of this module.
   const slayer = structuredClone(SMOKE_SLAYER_TASK);
-  const { account } = await createAccountStore(path.join(dir, 'accounts')).apply(testAccount('mid', now, { slayer }));
+  const openQuests = SMOKE_OPEN_QUESTS.filter((name) => name !== OPEN_QUEST);
+  const seeded = testAccount('mid', now, { slayer, progress: 'full', openQuests, questNames: readQuestNames() });
+  const { account } = await createAccountStore(path.join(dir, 'accounts')).apply(seeded);
   await createSettings(path.join(dir, 'settings.json')).set({ selectedAccountId: account.id });
   return { accountId: account.id, datasets };
 }

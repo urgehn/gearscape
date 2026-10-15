@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { datasetValues, progressValues, readQuestNames, readTravelList, seedLines, travelWiki, writeDatasetCache } from '../../scripts/data/seed-cache.mjs';
+import { readTables } from '../../scripts/data/validate-curated.mjs';
 import { readTravelTables, travelCheck, travelCheckData } from '../../scripts/dry-run-travel.mjs';
 import { slayerEntriesOf } from '../../scripts/dry-run.mjs';
 import { wildernessCheck, wildernessCheckData } from '../../scripts/dry-run-wilderness.mjs';
@@ -16,11 +17,12 @@ import { createCache } from '../../src/main/cache.js';
 import { createEngines } from '../../src/main/engines.js';
 import { createHttp } from '../../src/main/http.js';
 import { createSettings } from '../../src/main/settings.js';
-import { seededRunProblems } from '../../src/main/smoke.js';
+import { SMOKE_CA_POINTS, SMOKE_OPEN_QUESTS, seededRunProblems } from '../../src/main/smoke.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
 import { DATASETS, createDatasets, datasetDefinitions } from '../../src/main/wiki/index.js';
 import { loadTravelPages, travelEntry, travelPageTitles } from '../../src/main/wiki/travelPages.js';
 import { applyPartial, emptyAccount, sectionValue } from '../../src/shared/account.js';
+import { checkProgress } from '../../src/shared/progress/check.js';
 import { SKILL_KEYS } from '../../src/shared/skills.js';
 import { fakeWiki } from '../main/wiki/fakeWiki.js';
 import * as progress from '../shared/progress/data.js';
@@ -41,9 +43,10 @@ function appDefinitions() {
   return { ...defs, 'travel-pages': { ...defs['travel-pages'], load: async () => { throw new Error('travel-pages: not saved'); } } };
 }
 
-// The curated tables as src/main/index.js hands them to the engines: those of the Setup Advisor
-// and the two of Getting there.
-const appTables = () => ({ ...fx.tables(), ...readTravelTables() });
+// The curated tables as src/main/index.js hands them to the engines: those of the Setup Advisor and
+// of progress (the game's names of quests, the milestones), those of the Slayer fixtures and the boss
+// table, and the two of Getting there.
+const appTables = () => ({ ...readTables(), ...fx.tables(), ...readTravelTables() });
 
 // The app's own stores and engines over a profile written into `dir`, with a network that is not
 // there. → { engines, store, settings, fetchImpl }
@@ -468,12 +471,43 @@ describe('smoke profile', () => {
     expect(store.list()).toHaveLength(1);
     expect(account).toMatchObject({ id: 'rsn:test main', rsn: 'Test Main', mode: 'main' });
     expect(sectionValue(account, 'bank').items).toEqual(fx.bank('mid'));
-    expect(Object.keys(account.sections).sort()).toEqual(['bank', 'quests', 'skills', 'slayer']);
+    expect(Object.keys(account.sections).sort()).toEqual(['bank', 'ca', 'diaries', 'quests', 'skills', 'slayer']);
 
     // The settings select it, and are settings the app accepts as they are.
     const settings = createSettings(path.join(dir, 'settings.json'));
     expect((await settings.load()).selectedAccountId).toBe('rsn:test main');
     expect(await readJsonFile('settings.json')).toEqual(settings.get());
+  });
+
+  it('smoke profile: the seeded account has diaries, ca with tasks and two fixture quests open', async () => {
+    await buildSmokeProfile(dir);
+    const store = createAccountStore(path.join(dir, 'accounts'));
+    await store.load();
+    const [account] = store.list();
+
+    // The invented progress of the mid bank (sections.json): its diaries, and its Combat Achievements
+    // as the exporter writes them with the option "Combat achievement task list" on.
+    expect(sectionValue(account, 'diaries')).toEqual(progress.progressSections('mid').diaries);
+    const { tiers } = sectionValue(account, 'ca');
+    expect(tiers.map((tier) => [tier.name, tier.completed, tier.tasks.length])).toEqual([
+      ['Easy', 41, 41], ['Medium', 64, 64], ['Hard', 30, 89], ['Elite', 0, 166], ['Master', 0, 173], ['Grandmaster', 0, 122],
+    ]);
+    // Every quest of the fixtures by the game's name, finished but the two the seeded run holds the
+    // Quests tab to; no "Full guide" page, which is no quest.
+    const quests = sectionValue(account, 'quests');
+    expect(Object.entries(quests).filter(([, state]) => state !== 'FINISHED').map(([name]) => name).sort()).toEqual([...SMOKE_OPEN_QUESTS].sort());
+    expect(Object.keys(quests).some((name) => name.endsWith('/Full guide'))).toBe(false);
+    expect(quests['Recipe for Disaster - Evil Dave']).toBe('FINISHED');
+    expect(quests['Recipe for Disaster/Freeing Evil Dave']).toBeUndefined();
+    for (const name of SMOKE_OPEN_QUESTS) expect(progress.questRows().some((row) => row.page_name === name), name).toBe(true);
+
+    // The engines of the profile answer the progress views as the seeded run holds them, with the
+    // rules of Next steps (src/shared/progress/check.js) handed in as src/main/index.js hands them.
+    const { engines, settings } = await profileServices(dir);
+    const sync = { refresh: vi.fn(async () => ({ activeId: account.id })) };
+    expect(await seededRunProblems({ sync, engines, settings, checkProgress })).toEqual([]);
+    const combat = await engines.combat(account.id);
+    expect(combat).toMatchObject({ points: SMOKE_CA_POINTS, tasksKnown: true });
   });
 
   it('smoke profile: the seeded account is on a Blue dragons task, and the profile holds the general Slayer page', async () => {
@@ -490,9 +524,9 @@ describe('smoke profile', () => {
     });
     expect(account.sections.slayer.source).toBe('exporter');
     expect(account.sections.slayer.at).toBeGreaterThanOrEqual(before);
-    // Nothing else of the account moved: the mid bank, and no diaries section.
+    // The mid bank, and the diaries of the bank's invented progress.
     expect(sectionValue(account, 'bank').items).toEqual(fx.bank('mid'));
-    expect(account.sections.diaries).toBeUndefined();
+    expect(sectionValue(account, 'diaries')).toEqual(progress.progressSections('mid').diaries);
 
     // The gear pages of the cache: the twelve golden pages, the five of the Slayer fixtures, the
     // six of the Wilderness fixtures and the stand-in for the wiki's own table of Frost Dragons.

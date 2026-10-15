@@ -4,6 +4,9 @@ import { CHANNELS, EVENTS, eventChannel } from '../../src/main/ipc.js';
 import {
   READY_CHANNEL,
   SMOKE_BOSS_COUNT,
+  SMOKE_CA_POINTS,
+  SMOKE_DIARY_AREAS,
+  SMOKE_OPEN_QUESTS,
   SMOKE_PIXEL_PNG,
   SMOKE_SETTLE_MS,
   SMOKE_STEPS,
@@ -559,12 +562,45 @@ describe('seededRunProblems', () => {
     },
   });
 
+  // The progress views of the seeded account (plan 5.7), cut down to what the check reads: Next steps
+  // with a pinned task and steps in two groups; a page of each step of the kind of its type; the
+  // Quests tab with the two quests left open and two finished; the four areas of four tiers; the
+  // Combat Achievements with the points of the profile and the task list.
+  const step = (id, type) => ({ id, type, title: id });
+  const progressViews = () => ({
+    next: {
+      accountId: ID,
+      pinned: step('slayer:current', 'slayer'),
+      groups: [
+        { id: 'now', goals: [step('learn:boss-0', 'bossLearn'), step("quest:cook-s-assistant", 'quest')] },
+        { id: 'almost', goals: [step('diary:ardougne:hard', 'diary')] },
+        { id: 'later', goals: [] },
+        { id: 'unknown', goals: [] },
+      ],
+      top: ['learn:boss-0', "quest:cook-s-assistant", 'diary:ardougne:hard'],
+    },
+    quests: {
+      accountId: ID,
+      rows: [
+        { name: 'Desert Treasure II - The Fallen Empire', state: 'NOT_STARTED' }, { name: "Cook's Assistant", state: 'NOT_STARTED' },
+        { name: 'Dragon Slayer II', state: 'FINISHED' }, { name: 'Recipe for Disaster - Evil Dave', state: 'FINISHED' },
+      ],
+    },
+    diaries: { accountId: ID, areas: ['Western Provinces', 'Morytania', 'Lumbridge & Draynor', 'Kourend & Kebos'].map((area) => ({ area, tiers: ['easy', 'medium', 'hard', 'elite'].map((tier) => ({ tier })) })) },
+    combat: { accountId: ID, points: SMOKE_CA_POINTS, tasksKnown: true },
+  });
+  const pageOf = (views) => (goalId) => {
+    const goal = [views.next.pinned, ...views.next.groups.flatMap((group) => group.goals)].find((each) => each?.id === goalId);
+    return goal ? { accountId: ID, goal, panel: { kind: goal.type } } : null;
+  };
+
   // Stand-ins for the sync service, the engines and the settings of the app. The engines build
   // a setup in the mode the settings hold at the moment it is asked for, as the real ones do.
   // doctor(view, mode) changes the setup of the Slayer task in one mode before it is answered,
   // wild(view, mode) that of the Wilderness boss.
   // travel(asked): the TravelView answered for { activityId, monster }; by default the boss's view
   // for a boss and the task's for the task.
+  // progress(views): changes the progress views before they are answered; page(goalId): the page.
   function services({
     activeId = ID,
     list = { rows: rows(SMOKE_BOSS_COUNT), errors: 0 },
@@ -574,7 +610,11 @@ describe('seededRunProblems', () => {
     wild = (view) => view,
     setupMode = 'recommended',
     travel = ({ activityId }) => (activityId.startsWith('boss:') ? bossTravel() : taskTravel()),
+    progress = (views) => views,
+    page = null,
   } = {}) {
+    const views = progress(progressViews());
+    const goalPage = page ?? pageOf(views);
     const held = { setupMode, slayerAutoOpen: true };
     // The bosses of the list that are fought in the Wilderness answer a setup with what it risks.
     const zoned = new Set((list?.rows ?? []).filter((row) => row.wilderness !== null && row.wilderness !== undefined).map((row) => 'boss:' + row.key));
@@ -592,11 +632,18 @@ describe('seededRunProblems', () => {
           ? wild(wildernessView(held.setupMode), held.setupMode)
           : doctor(setupView(held.setupMode), held.setupMode))),
         travel: vi.fn(async (_accountId, asked) => travel(asked)),
+        progress: vi.fn(async () => views.next),
+        goal: vi.fn(async (_accountId, goalId) => goalPage(goalId)),
+        quests: vi.fn(async () => views.quests),
+        diaries: vi.fn(async () => views.diaries),
+        combat: vi.fn(async () => views.combat),
       },
       settings,
       held,
     };
   }
+  // A run whose progress views differ from the sound ones.
+  const progressDoctored = (change, options = {}) => services({ progress: (views) => { change(views); return views; }, ...options });
   // A run whose Getting there differs from the sound one for the boss or for the task.
   const travelDoctored = (kind, change) => services({
     travel: ({ activityId }) => (activityId.startsWith('boss:') ? (kind === 'boss' ? change(bossTravel()) : bossTravel()) : (kind === 'task' ? change(taskTravel()) : taskTravel())),
@@ -815,6 +862,54 @@ describe('seededRunProblems', () => {
     expect(await seededRunProblems(suggesting(way('unknown', [method('met')])))).toEqual([notOpen]);
     expect(await seededRunProblems(suggesting(way('met', [method('met')], [method('unknown'), method('unmet')])))).toEqual([notOpen]);
     expect(await seededRunProblems(suggesting(way('met', [method('notChecked', { connector: true })], [method('unmet'), method('met')])))).toEqual([]);
+  });
+
+  it('seededRunProblems: finds nothing in a sound run of the progress views, and asks for a page of each type', async () => {
+    const run = services();
+    const checkProgress = vi.fn(() => []);
+
+    expect(await seededRunProblems({ ...run, checkProgress })).toEqual([]);
+    expect(run.engines.progress).toHaveBeenCalledWith(ID);
+    expect(checkProgress).toHaveBeenCalledWith(await run.engines.progress.mock.results[0].value);
+    // The first step of each type, the pinned task first.
+    expect(run.engines.goal.mock.calls).toEqual([[ID, 'slayer:current'], [ID, 'learn:boss-0'], [ID, "quest:cook-s-assistant"], [ID, 'diary:ardougne:hard']]);
+    for (const call of ['quests', 'diaries', 'combat']) expect(run.engines[call], call).toHaveBeenCalledWith(ID);
+    // The two quests the profile leaves open, the four areas of its diary pages and the points of
+    // sections.json: Easy and Medium complete and 30 Hard tasks, 41 × 1 + 64 × 2 + 30 × 3 = 259.
+    expect(SMOKE_OPEN_QUESTS).toEqual(['Desert Treasure II - The Fallen Empire', "Cook's Assistant"]);
+    expect(SMOKE_DIARY_AREAS).toBe(4);
+    expect(SMOKE_CA_POINTS).toBe(41 * 1 + 64 * 2 + 30 * 3);
+    // Without the rules handed in they are not checked.
+    expect(await seededRunProblems(services())).toEqual([]);
+  });
+
+  it('seededRunProblems: says each problem of the progress views', async () => {
+    const groupOf = (views, id) => views.next.groups.find((group) => group.id === id);
+    expect(await seededRunProblems(services({ progress: (views) => ({ ...views, next: null }) }))).toEqual(['the seeded run has no Next steps']);
+    expect(await seededRunProblems(progressDoctored((views) => { groupOf(views, 'almost').goals = []; views.next.pinned = null; }))).toEqual(['Next steps has steps in 1 group, not in two at least']);
+    expect(await seededRunProblems({ ...services(), checkProgress: () => ['learn:boss-0: it stands in now with a leaf that is not met'] })).toEqual(['Next steps: learn:boss-0: it stands in now with a leaf that is not met']);
+    // A page not answered, and one of another kind.
+    expect(await seededRunProblems(services({ page: (goalId) => (goalId === 'learn:boss-0' ? null : pageOf(progressViews())(goalId)) }))).toEqual(['the page of the step "learn:boss-0" was not answered']);
+    expect(await seededRunProblems(services({ page: (goalId) => ({ ...pageOf(progressViews())(goalId), panel: { kind: 'quest' } }) }))).toEqual([
+      'the page of the step "slayer:current" is of the kind quest, not slayer',
+      'the page of the step "learn:boss-0" is of the kind quest, not bossLearn',
+      'the page of the step "diary:ardougne:hard" is of the kind quest, not diary',
+    ]);
+    // The quests: an open one finished, one missing, another not finished.
+    expect(await seededRunProblems(progressDoctored((views) => { views.quests.rows[1].state = 'FINISHED'; }))).toEqual(['the Quests tab says "Cook\'s Assistant" is FINISHED, though the profile leaves it not started']);
+    expect(await seededRunProblems(progressDoctored((views) => { views.quests.rows.shift(); }))).toEqual(['the Quests tab does not list "Desert Treasure II - The Fallen Empire"']);
+    expect(await seededRunProblems(progressDoctored((views) => { views.quests.rows[2].state = null; }))).toEqual(['the Quests tab says 1 other quest is not finished, though the profile finishes every other quest']);
+    expect(await seededRunProblems(progressDoctored((views) => { views.quests.rows = []; }))).toEqual([
+      'the Quests tab lists no quest', 'the Quests tab does not list "Desert Treasure II - The Fallen Empire"', 'the Quests tab does not list "Cook\'s Assistant"',
+    ]);
+    // The diaries: an area missing, a tier missing.
+    expect(await seededRunProblems(progressDoctored((views) => { views.diaries.areas.pop(); }))).toEqual(['the Achievement Diaries tab has 3 areas, the profile 4']);
+    expect(await seededRunProblems(progressDoctored((views) => { views.diaries.areas[0].tiers.pop(); }))).toEqual(['the area "Western Provinces" has 3 tiers']);
+    // The Combat Achievements: other points, no task list.
+    expect(await seededRunProblems(progressDoctored((views) => { views.combat.points = 258; }))).toEqual(["the Combat Achievements tab says 258 points, the profile's are 259"]);
+    expect(await seededRunProblems(progressDoctored((views) => { views.combat.points = null; views.combat.tasksKnown = false; }))).toEqual([
+      "the Combat Achievements tab says no points, the profile's are 259", 'the Combat Achievements tab does not know the tasks, though the profile holds the task list',
+    ]);
   });
 
   it('says that the seeded run has no active account', async () => {

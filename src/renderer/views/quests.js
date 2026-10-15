@@ -11,8 +11,8 @@ import '../styles/blocks.css';
 import '../styles/progress.css';
 import { isUnlockId } from '../../shared/account.js';
 import { CA_SHOWN, caBossesOnScreen, caList, caMarksOnScreen, caReadyCounts } from '../components/caList.js';
-import { diaryGoalsOnScreen, diaryList, diaryMarksOnScreen } from '../components/diaryList.js';
-import { openFolds } from '../components/fold.js';
+import { areaKey, diaryGoalsOnScreen, diaryList, diaryMarksOnScreen } from '../components/diaryList.js';
+import { openFolds, setFold } from '../components/fold.js';
 import { staleChip } from '../components/freshnessChip.js';
 import { connectPointer } from '../components/getConnected.js';
 import { goalPageHead, goalPanel, goalSummary, panelBosses, panelMarks } from '../components/goalPanel.js';
@@ -182,6 +182,12 @@ function focusFirst(ctx, selectors) {
 
 const tabFocus = (ctx) => `[id="quests-tab-${drawnTab(ctx.data, ctx.state)}"]`;
 
+// What a smoke run must see on each tab (D27, 5.11), by selector: the item lines of a quest's page, the
+// tiers of an open area, the list of open tasks.
+export const SMOKE_TAB_SIGHTS = Object.freeze({ items: '.goal-items .goal-item', tiers: '.diary-tier', tasks: '.ca-ready .ca-task' });
+const smokeFailed = (what) => console.error(`The smoke steps of Quests & Diaries failed: ${what}`);
+const QUEST_OPEN = ['NOT_STARTED', 'IN_PROGRESS'];
+
 const view = {
   id: 'quests',
   title: 'Quests & Diaries',
@@ -327,6 +333,43 @@ const view = {
       }
       focusFirst(ctx, [`[data-action="progress-mark"][data-mark="${dataset.mark}"]`, '[id="goal-page"]', tabFocus(ctx)]);
     },
+  },
+
+  // What a smoke run does once the view is on screen (the stage 3b part 1 plan, D27): each tab in turn.
+  // On Quests it opens the page of the first quest listed that the sync says is not finished, where
+  // the page must draw the items it needs, and goes back; on Achievement Diaries it opens the first
+  // area, which must draw its tiers, and closes it; on Combat Achievements the list of open tasks must
+  // stand; then it shows Quests again. What a tab does not show is logged in one line, which fails the
+  // run: the seeded account leaves two quests not started, has diaries, and the task list of its
+  // Combat Achievements. Nothing is done while no account is active.
+  async smoke(getContext) {
+    if (viewOf(getContext().data) === null) return;
+    const seen = (selector) => getContext().seen?.(selector) === true;
+
+    await view.actions['quests-tab'](getContext(), { tab: 'quests' });
+    const open = shownQuests(viewOf(getContext().data), getContext().state).find((row) => QUEST_OPEN.includes(row?.state) && isText(row.goalId));
+    if (open === undefined) smokeFailed('the Quests tab lists no quest that is not finished');
+    else {
+      await view.actions['quests-open'](getContext(), { goal: open.goalId });
+      if (!seen(SMOKE_TAB_SIGHTS.items)) smokeFailed(`the page of the quest "${open.name}" shows no item lines`);
+      await view.actions['quests-close'](getContext(), {});
+    }
+
+    await view.actions['quests-tab'](getContext(), { tab: 'diaries' });
+    const area = listOf(viewOf(getContext().data)?.areas).find((entry) => isRecord(entry) && isText(entry.area));
+    if (area === undefined) smokeFailed('the Achievement Diaries tab lists no area');
+    else {
+      const key = areaKey(area);
+      setFold(getContext().state, 'diaryArea', true, key);
+      await getContext().reload();
+      if (!seen(SMOKE_TAB_SIGHTS.tiers)) smokeFailed(`the area "${area.area}" shows no tier when it is open`);
+      setFold(getContext().state, 'diaryArea', false, key);
+      await getContext().reload();
+    }
+
+    await view.actions['quests-tab'](getContext(), { tab: 'combat' });
+    if (!seen(SMOKE_TAB_SIGHTS.tasks)) smokeFailed('the Combat Achievements tab shows no open task');
+    await view.actions['quests-tab'](getContext(), { tab: 'quests' });
   },
 
   inputs: {

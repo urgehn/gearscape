@@ -17,6 +17,8 @@ import iconPng from '../../assets/icon.png';
 // The curated tables of the Setup Advisor. This is the one place the app imports them; the
 // engines get them as an argument.
 import { tables } from '../shared/data/index.js';
+// The rules of Next steps, which a seeded smoke run holds the steps to (smoke.js imports nothing).
+import { checkProgress } from '../shared/progress/check.js';
 import { createCache } from './cache.js';
 import { createEngines } from './engines.js';
 import { createHttp, userAgent } from './http.js';
@@ -309,13 +311,14 @@ async function onReady() {
   services = await createServices();
   if (smokeCheck) {
     answerRequestsInside();
-    // On a seeded profile the verdict also waits for the Slayer task, the boss list and every
-    // setup of the seeded account to be built and checked here, next to what the renderer shows
-    // of them. The page then drives two task changes through the store, the watcher and its own
-    // subscription (plan D37); only such a run answers the channel it asks for them over.
+    // On a seeded profile the verdict also waits for the Slayer task, the boss list, every setup
+    // and the progress views of the seeded account to be built and checked here, next to what the
+    // renderer shows of them, Next steps held to its rules (checkProgress). The page then drives two
+    // task changes through the store, the watcher and its own subscription (plan D37); only such a
+    // run answers the channel it asks for them over.
     if (smokeSeedDir(process.env) !== null) {
-      smokeCheck.hold(seededRunProblems(services).then((problems) => problems.forEach(smokeCheck.problem)));
       registerSmokeSteps({ ipcMain, isTrustedSender, sync: services.sync, store: services.store, settings: services.settings });
+      smokeCheck.hold(seededRunProblems({ ...services, checkProgress }).then((problems) => problems.forEach(smokeCheck.problem)));
     }
   }
   createWindow();
