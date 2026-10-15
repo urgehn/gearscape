@@ -257,6 +257,18 @@ describe('dry run: the travel check', () => {
     expect(travelCheck(view, { ...travelCheckData(tablesWith(SHIPPED), values, { entries: ENTRIES }), account: SPELLER, area: null }).faults).toEqual(none());
   });
 
+  it('dry run: a method without its destination beside the one that opens a suggested way is no fault, shown as met it is', () => {
+    // As Outpost's way 3 ("Ardougne Teleport. Spirit tree to the Battlefield of Khazard."): the
+    // spell opens the step; the tree, whose destination is no row of the table, is not checked.
+    const tree = { id: 'system:spirit tree', name: 'Spirit tree', kind: 'system', code: null, status: 'notChecked', connector: false, lines: [], missing: [], unlocks: [] };
+    const beside = structuredClone(barrows());
+    routeOf(beside).suggested.steps[0].methods.push(tree);
+    expect(faultsOf(beside, data, { account: SPELLER }).noDestination).toBe(0);
+    const shownMet = structuredClone(barrows());
+    routeOf(shownMet).suggested.steps[0].methods.push({ ...tree, status: 'met' });
+    expect(faultsOf(shownMet, data, { account: SPELLER }).noDestination).toBeGreaterThan(0);
+  });
+
   it('dry run: the travel verdict fails on each of its conditions', () => {
     const sound = () => ({
       runs: 10, views: 10, threw: 0, noView: 0,

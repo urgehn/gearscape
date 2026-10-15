@@ -472,7 +472,8 @@ const textOf = (way) => (isText(way?.text?.params?.text) ? way.text.params.text 
 //   (b) every row that is no connector a way's links and codes name stands among the way's
 //       methods, and a way of the page that names one is a way of the view (dropped);
 //   (c) a method of a row with destinations whose part names one carries one of those, and a
-//       suggested way carries one for every such row without sharedBase (noDestination);
+//       suggested way carries one for every such row without sharedBase of which a method is shown
+//       as met (noDestination);
 //   (d) a suggested way holds a method that is no connector, or a read condition (connectorsOnly);
 //   (e) no locked way is open, and every locked way is unmet (lockedMet, lockedNotUnmet);
 //   (f) every place is a place of the data, a subject whose data has a place shows one, and a run
@@ -577,7 +578,10 @@ export function travelCheck(view, data) {
         }
       }
       if (suggested) {
-        for (const method of methods) {
+        // Of the methods that open the way (shown as met): one beside them that is not checked
+        // for want of a destination opens nothing (Outpost: "Ardougne Teleport. Spirit tree to the
+        // Battlefield of Khazard.", the spell open, the tree's destination no row of the table).
+        for (const method of methods.filter((each) => each.status === 'met')) {
           const read = readMethod(method, data, place.key);
           if (read.row !== null && listOf(read.row.destinations).length > 0 && read.row.sharedBase !== true && read.dest === null) {
             fault('noDestination', `${where(way)}: the suggested ${method.name} names no destination`);
