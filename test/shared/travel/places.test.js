@@ -115,6 +115,15 @@ describe('parseLocationTables', () => {
     expect(read([['[[Blue dragon]] lair', '', '3', '', '', '', '']], {}, ['Blue dragon'])[0].monsters).toBeNull();
   });
 
+  it('a link in the Notes cell ties no row to a monster', () => {
+    // Gargoyles: the roof of the Slayer Tower is the Grotesque Guardians' arena, "a brittle key,
+    // a drop from regular [[gargoyle]]s": a word about a key, not a place of the gargoyles.
+    const roof = ['[[Slayer Tower]] (roof)', '', '2', '', '', '', 'Requires a brittle key, a drop from regular [[gargoyle]]s.'];
+    expect(read([roof], {}, ['Gargoyle'])[0].monsters).toBeNull();
+    // The amount still ties a row (the map's pins and the heading as in the tests above).
+    expect(read([['[[Slayer Tower]] (basement)', '', '12 [[gargoyle]]s', '', '', '', '']], {}, ['Gargoyle'])[0].monsters).toEqual(['Gargoyle']);
+  });
+
   it('Yes and No are true and false, anything else null', () => {
     const facts = (cells) => read([['[[Taverley Dungeon]]', '', ...cells, '']])[0].facts;
 

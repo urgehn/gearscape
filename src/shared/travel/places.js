@@ -175,13 +175,15 @@ function pinTitles(cell) {
 const columnOf = (headers, ...names) => headers.findIndex((header) => names.includes(header));
 
 // monsterPages: the task's monster pages. → the ones a row is for (D16), in their order: named by
-// the heading the table stands under, linked in a cell other than the location, or named by a
-// pin title of a map; null for a row of the whole task.
-function monstersOf(cells, locationColumn, heading, monsterPages) {
+// the heading the table stands under, linked in a cell other than the location and the notes, or
+// named by a pin title of a map; null for a row of the whole task. A note speaks of other things
+// as well (the Grotesque Guardians' roof: "a brittle key, a drop from regular gargoyles"), so its
+// links tie nothing (review of 2026-10-15, finding 4).
+function monstersOf(cells, locationColumn, heading, monsterPages, notesColumn = -1) {
   const named = new Set();
   if (heading !== null) named.add(monsterKey(heading));
   cells.forEach((cell, column) => {
-    if (column !== locationColumn) {
+    if (column !== locationColumn && column !== notesColumn) {
       for (const piece of shownPieces(cell)) if (piece.kind === 'link') named.add(monsterKey(piece.target.split('#')[0]));
     }
     for (const title of pinTitles(cell)) named.add(monsterKey(title));
@@ -225,7 +227,7 @@ export function parseLocationTables(wikitext, { monsterPages, quests } = {}) {
         page,
         label,
         heading,
-        monsters: monstersOf(cells, 0, heading, pages),
+        monsters: monstersOf(cells, 0, heading, pages, column.notes),
         facts: {
           amount: amount === null ? null : wayText(amount) || null,
           multicombat: yesNo(cellAt(cells, column.multicombat)),
