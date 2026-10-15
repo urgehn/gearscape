@@ -7,8 +7,8 @@
 // the dry run holds it against the saved pages through the engines (plan task 8), and this test
 // on the fixture pages through the route code alone. One table, so the two cannot drift apart.
 //
-// Account A ("Test Main"): quests synced, Fairytale II - Cure a Queen, Desert Treasure I and Sins
-// of the Father not started; no tier of any diary; bank, inventory and worn items known, with no
+// Account A ("Test Main"): quests synced, Fairytale II - Cure a Queen, Desert Treasure I, Sins of
+// the Father, Regicide and Monkey Madness I not started; no tier of any diary; bank, inventory and worn items known, with no
 // item of the table in them. Account B ("Iron Tester"): those quests finished, 70 in every skill,
 // the Wilderness Diary done to hard, and found in the bank a Dramen staff, the Ring of shadows,
 // Drakan's medallion, Xeric's talisman and Rada's blessing 2, with no mark. "B marked": B with

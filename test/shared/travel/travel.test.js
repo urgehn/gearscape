@@ -35,7 +35,7 @@ function gearValue(pages = {}) {
   const byTitle = { ...Object.fromEntries(all.map((page) => [page.title, page])), ...pages };
   return { order: Object.keys(byTitle), pages: byTitle };
 }
-// The task pages of the Slayer fixtures, with the five of the travel fixtures.
+// The task pages of the Slayer fixtures, with the six of the travel fixtures.
 function tasksValue() {
   const base = slayerTasksValue();
   return { ...base, pages: { ...base.pages, ...Object.fromEntries(travelTaskPages().map((page) => [page.title, held(page)])) } };

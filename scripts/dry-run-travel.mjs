@@ -615,14 +615,15 @@ export function travelCheck(view, data) {
 // see a method it dropped or a chain it read as a choice. test/shared/travel/golden.test.js runs
 // it on the fixture pages, the dry run on the saved pages through the engines.
 //
-// Account A ("Test Main"): quests synced, Fairytale II - Cure a Queen, Desert Treasure I and Sins
-// of the Father not started; no tier of any diary; bank, inventory and worn items known, with no
-// item of the table in them. Account B ("Iron Tester"): those quests finished, 70 in every skill,
-// the Wilderness Diary done to hard, and found in the bank a Dramen staff, the Ring of shadows,
-// Drakan's medallion, Xeric's talisman and Rada's blessing 2, with no mark. "B marked": B with
-// every mark its ways offer.
+// Account A ("Test Main"): quests synced, Fairytale II - Cure a Queen, Desert Treasure I, Sins of
+// the Father, Regicide and Monkey Madness I not started; no tier of any diary; bank, inventory and
+// worn items known, with no item of the table in them. Account B ("Iron Tester"): those quests
+// finished, 70 in every skill, the Wilderness Diary done to hard, and found in the bank a Dramen
+// staff, the Ring of shadows, Drakan's medallion, Xeric's talisman and Rada's blessing 2, with no
+// mark. "B marked": B with every mark its ways offer.
 //
-// way: the index of the way on its page (Vardorvis' first way is 0). byHand: the statuses for A,
+// way: the index of the way on its page (Vardorvis' first way is 0); activity (a place page): the
+// view the dry run reads the page's route in, where no boss has the page. byHand: the statuses for A,
 // B and B marked, from the wiki's words. waitsFor: the rows the by-hand line assumes validated;
 // withDefault: the line worked out again with their steps not checked (D6), for a table that does
 // not validate them. Q1's default left the fairy ring and Kharyrll Teleport not validated, so the
@@ -685,17 +686,42 @@ export const GOLDEN_WAYS = Object.freeze([
   // with a Ring of dueling", is about restoring between kills, no way to Zul-Andra (notWays of the
   // table): the view shows no fifth way, though A holds a Ring of dueling ('none').
   { page: 'Zulrah/Strategies', way: 4, name: 'Zulrah 5: the Pool of Refreshment is no way there', byHand: ['none', 'none', 'none'] },
+  // Review of 2026-10-15 after Q1, finding 1: what a code needs to leave its ring's island is the
+  // code's. Zulrah's second way, "The fairy ring (code BJS) to the Zul-Andra stepping stone,
+  // requiring level 76 Agility": a ring (the house's, or one the sub-bullets reach), then the code
+  // BJS, of which "Fairy ring" says "Requires completion of the Regicide quest. 76 Agility is
+  // needed to jump off the island." A has not started Fairytale II; B has finished Regicide but
+  // has 70 Agility; B marked has the house's ring as well, and still 70 Agility: unmet for all three.
+  // Without the page of the codes the code's step is not checked, and so is the way for all three.
+  { page: 'Zulrah/Strategies', way: 1, name: 'Zulrah 2: a fairy ring, then the code BJS, at 70 Agility', byHand: ['unmet', 'unmet', 'unmet'], waitsFor: ['system:fairy ring'], withDefault: ['notChecked', 'notChecked', 'notChecked'] },
+  // Marim's first way (a place page, read in the view of the Monkeys task), "A Fairy ring (CLR)
+  // will take players to the Ape Atoll Agility Course … 48 Agility and a ninja monkey greegree
+  // are required to exit the course safely and travel to Marim": the code CLR, which "Fairy ring"
+  // says needs Monkey Madness I, and "48 Agility and a Ninja monkey greegree or Kruk monkey
+  // greegree … to exit the agility course". A has not started Fairytale II; B has finished Monkey
+  // Madness I and has 70 Agility, but no greegree is found in its bank, inventory or worn items:
+  // unmet for all three.
+  {
+    page: 'Marim',
+    activity: 'slayer:monkeys',
+    way: 0,
+    name: 'Marim 1: the code CLR without a greegree',
+    byHand: ['unmet', 'unmet', 'unmet'],
+    waitsFor: ['system:fairy ring'],
+    withDefault: ['notChecked', 'notChecked', 'notChecked'],
+  },
 ].map((line) => Object.freeze({ ...line, byHand: Object.freeze([...line.byHand]), ...(line.waitsFor ? { waitsFor: Object.freeze([...line.waitsFor]), withDefault: Object.freeze([...line.withDefault]) } : {}) })));
 // The accounts of the table, in the order of byHand.
 export const GOLDEN_ACCOUNTS = Object.freeze(['A', 'B', 'B marked']);
 // What the accounts are made of: the three quests; B's bank by item name; the marks of B marked.
-export const GOLDEN_QUESTS = Object.freeze(['Fairytale II - Cure a Queen', 'Desert Treasure I', 'Sins of the Father']);
+export const GOLDEN_QUESTS = Object.freeze(['Fairytale II - Cure a Queen', 'Desert Treasure I', 'Sins of the Father', 'Regicide', 'Monkey Madness I']);
 export const GOLDEN_ITEMS = Object.freeze(['Dramen staff', 'Ring of shadows', "Drakan's medallion", "Xeric's talisman", "Rada's blessing 2"]);
 export const GOLDEN_MARKS = Object.freeze([
   'travel:ring-of-shadows:stranglewood',
   'travel:xerics-talisman:xerics-honour',
   'travel:mountain-guide',
   'travel:drakans-medallion:slepe',
+  'travel:poh:fairy-ring',
 ]);
 // 385: Shark, 995: Coins, 3853: Games necklace(8), 2552: Ring of dueling(8). A holds no item of the
 // table but the necklace and the ring, which open no way of the table's lines.
@@ -892,11 +918,12 @@ export async function measureTravelPass(engines, store, options = {}) {
       const key = `${line.page} ${name}`;
       if (!seen.has(key)) {
         const boss = data.bossOfPage.get(capitalTitle(line.page));
+        const activityId = isText(line.activity) ? line.activity : boss === undefined ? null : `${BOSS_PREFIX}${boss}`;
         let view = null;
-        if (boss !== undefined) {
+        if (activityId !== null) {
           store.set(accounts[name]);
           try {
-            view = await engines.travel(accounts[name].id, { activityId: `${BOSS_PREFIX}${boss}`, monster: null });
+            view = await engines.travel(accounts[name].id, { activityId, monster: null });
           } catch (error) {
             threw += 1;
             problems.push(`golden ${line.page} ${name}: threw: ${error instanceof Error ? error.message : String(error)}`);

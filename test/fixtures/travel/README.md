@@ -8,7 +8,7 @@ copy, which lies outside the repository:
     node scripts/fixtures/cut-travel-fixtures.mjs --saved "<the folder of the saved data>"
 
 The cut is deterministic: a second run changes no byte. As cut, with LF line ends, the folder
-holds 0.91 MB. `test/shared/travel/fixtures.test.js` keeps it under 1.00 MB.
+holds 0.94 MB. `test/shared/travel/fixtures.test.js` keeps it under 1.00 MB.
 
 **Nothing here is account data.** The files hold wiki pages, pages written for the tests and
 bucket rows of spells, and nothing else. None of it is from a player's RuneLite folder, and no file
@@ -49,7 +49,7 @@ without revision ids, so `revid` is `null`); `timestamp` is the time of the revi
 
 ## task-pages.json
 
-5 Slayer task pages without a gear table, whole, in the same shape, in the order of the saved
+6 Slayer task pages without a gear table, whole, in the same shape, in the order of the saved
 answers `stage-3a/data/stpages_0.json` and `stpages_1.json` (fetched 2026-10-13, without revision ids).
 
 | Page | Revision | What the tests read of it |
@@ -59,10 +59,11 @@ answers `stage-3a/data/stpages_0.json` and `stpages_1.json` (fetched 2026-10-13,
 | Slayer task/Lizardmen | 2026-07-04T03:17:11Z | a table under the heading of each monster, map templates over many lines |
 | Slayer task/Kalphites | 2026-09-15T22:18:08Z | a map template over many lines with pin titles |
 | Slayer task/Pyrefiends | 2026-10-06T00:08:40Z | the Smoke Dungeon's "Must have started Desert Treasure I", "Requires either …", a partial completion |
+| Slayer task/Monkeys | 2026-07-04T03:17:16Z | Marim and its gates under the heading of Monkey Archer, read with the place page of Marim (the code CLR of a golden line) |
 
 ## place-pages.json
 
-17 place pages whose travel sections the tests read, in the same shape with revision ids: Catacombs of Kourend, Corsair Cove Dungeon, Fremennik Slayer Dungeon, God Wars Dungeon, Dragon Nest, Kalphite Lair, Heroes' Guild, Karuulm Slayer Dungeon, Jormungand's Prison, Isle of Souls Dungeon, Ogre Enclave, Slayer Tower, Taverley Dungeon, Stronghold Slayer Cave, Ruins of Tapoyauik, Waterbirth Island Dungeon, Ungael.
+18 place pages whose travel sections the tests read, in the same shape with revision ids: Catacombs of Kourend, Corsair Cove Dungeon, Fremennik Slayer Dungeon, God Wars Dungeon, Dragon Nest, Kalphite Lair, Heroes' Guild, Karuulm Slayer Dungeon, Jormungand's Prison, Isle of Souls Dungeon, Marim, Ogre Enclave, Slayer Tower, Taverley Dungeon, Stronghold Slayer Cave, Ruins of Tapoyauik, Waterbirth Island Dungeon, Ungael.
 Cut from the saved answers `getting-there/data/pages_*.json` of R3 (question Q1 of the Getting there plan, fetched 2026-10-15), in their order, each page once: the places of the plan's task 2, behaviour 5, and every place of the Blue dragons task of `test/fixtures/slayer/task-pages.json`.
 
 ## monster-pages.json

@@ -109,10 +109,15 @@ describe('buildTransportIndex', () => {
     expect(tindex.methods.get('system:lovakengj minecart network').connector).toBe(true);
     expect(tindex.methods.get('other:wilderness obelisk').connector).toBe(true);
     expect(tindex.methods.get('item:ring of shadows').connector).toBe(false);
-    // The shipped table reads its codes from the page "Fairy ring" (R2): 18 codes ask for more.
+    // The shipped table reads its codes from the page "Fairy ring" (R2): 19 codes ask for more,
+    // BIP, BJS and CLR among them with what leaving their ring's island takes (review of
+    // 2026-10-15 after Q1, finding 1).
     expect(tindex.fairyCodesRead).toBe(true);
-    expect(tindex.fairyCodes.size).toBe(18);
-    expect(tindex.fairyCodes.get('BJS')).toEqual({ req: { t: 'quest', quest: 'Regicide', state: 'completed' }, validated: true });
+    expect(tindex.fairyCodes.size).toBe(19);
+    expect(tindex.fairyCodes.get('BJS')).toEqual({ req: { t: 'all', of: [{ t: 'quest', quest: 'Regicide', state: 'completed' }, { t: 'skill', skill: 'agility', level: 76 }] }, validated: true });
+    expect(tindex.fairyCodes.get('BIP')).toEqual({ req: { t: 'skill', skill: 'agility', level: 50 }, validated: true });
+    // CLR: Monkey Madness I, 48 Agility and a ninja or kruk monkey greegree.
+    expect(tindex.fairyCodes.get('CLR').req.of.map((part) => part.t)).toEqual(['quest', 'skill', 'item']);
     // A table that names no page of the codes reads none.
     const unread = buildTransportIndex({ ...transports, fairyCodesFrom: null, fairyCodes: [] }, { index: index() });
     expect(unread.fairyCodesRead).toBe(false);
@@ -161,11 +166,12 @@ describe('resolveRef', () => {
     // A table that has not read the page of the codes: every code is not checked (D10).
     const unread = buildTransportIndex({ ...transports, fairyCodesFrom: null, fairyCodes: [] }, { index: smallIndex() });
     expect(resolve(unread, code('BKR'))).toMatchObject({ id: 'system:fairy ring', name: 'Fairy ring', kind: 'system', code: 'BKR', dest: null, check: 'notValidated' });
-    // The shipped table has read it: BKR asks for nothing more, BJS for Regicide.
+    // The shipped table has read it: BKR asks for nothing more, BJS for Regicide and the 76 Agility
+    // that leaving its island takes (review of 2026-10-15 after Q1, finding 1).
     const tindex = smallTransportIndex();
     const ringReq = tindex.methods.get('system:fairy ring').req;
     expect(resolve(tindex, code('BKR'))).toMatchObject({ code: 'BKR', req: ringReq, check: 'ok' });
-    expect(resolve(tindex, code('BJS'))).toMatchObject({ code: 'BJS', req: { t: 'all', of: [ringReq, { t: 'quest', quest: 'Regicide', state: 'completed' }] }, check: 'ok' });
+    expect(resolve(tindex, code('BJS'))).toMatchObject({ code: 'BJS', req: { t: 'all', of: [ringReq, { t: 'all', of: [{ t: 'quest', quest: 'Regicide', state: 'completed' }, { t: 'skill', skill: 'agility', level: 76 }] }] }, check: 'ok' });
 
     // Once the page is read, a code it lists adds its requirement, and one it does not list has none.
     const agility = { t: 'skill', skill: 'agility', level: 50 };

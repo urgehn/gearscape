@@ -109,6 +109,22 @@
       "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
     },
     {
+      "code": "BIP",
+      "req": {
+        "t": "skill",
+        "skill": "agility",
+        "level": 50
+      },
+      "validated": true,
+      "evidence": [
+        {
+          "page": "Fairy ring",
+          "quote": "Empty island with a shortcut to enter Mort Myre, requiring level 50 Agility."
+        }
+      ],
+      "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
+    },
+    {
       "code": "BJR",
       "req": {
         "t": "quest",
@@ -127,15 +143,29 @@
     {
       "code": "BJS",
       "req": {
-        "t": "quest",
-        "quest": "Regicide",
-        "state": "completed"
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Regicide",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "agility",
+            "level": 76
+          }
+        ]
       },
       "validated": true,
       "evidence": [
         {
           "page": "Fairy ring",
           "quote": "Requires completion of the Regicide quest."
+        },
+        {
+          "page": "Fairy ring",
+          "quote": "76 Agility is needed to jump off the island."
         }
       ],
       "source": "https://oldschool.runescape.wiki/w/Fairy_ring"
@@ -253,15 +283,44 @@
     {
       "code": "CLR",
       "req": {
-        "t": "quest",
-        "quest": "Monkey Madness I",
-        "state": "completed"
+        "t": "all",
+        "of": [
+          {
+            "t": "quest",
+            "quest": "Monkey Madness I",
+            "state": "completed"
+          },
+          {
+            "t": "skill",
+            "skill": "agility",
+            "level": 48
+          },
+          {
+            "t": "item",
+            "entries": [
+              {
+                "item": "Ninja monkey greegree"
+              },
+              {
+                "item": "Kruk monkey greegree"
+              }
+            ],
+            "names": [
+              "Ninja monkey greegree",
+              "Kruk monkey greegree"
+            ]
+          }
+        ]
       },
       "validated": true,
       "evidence": [
         {
           "page": "Fairy ring",
           "quote": "Requires completion of the Monkey Madness I quest."
+        },
+        {
+          "page": "Fairy ring",
+          "quote": "In addition, 48 Agility and a Ninja monkey greegree or Kruk monkey greegree are required to exit the agility course and travel to the city"
         }
       ],
       "source": "https://oldschool.runescape.wiki/w/Fairy_ring"

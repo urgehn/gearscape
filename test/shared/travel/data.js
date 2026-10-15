@@ -1,6 +1,6 @@
 // Test data of Getting there: reads the fixtures under test/fixtures/travel (cut from saved wiki
 // data by scripts/fixtures/cut-travel-fixtures.mjs) and hands every page the travel tests read
-// as { title, revid, timestamp, content }, frozen: the sixteen gear-table pages and five task
+// as { title, revid, timestamp, content }, frozen: the sixteen gear-table pages and six task
 // pages of that folder, its place, monster and source pages and its spell rows, the task pages of
 // test/fixtures/slayer/task-pages.json and the golden pages of the Setup Advisor. Every value is
 // built on first use and only once. For the route tests it also holds the shipped table of
@@ -33,13 +33,13 @@ export const STRATEGY_TITLES = Object.freeze([
   'Slayer task/Dark beast', 'Slayer task/Drakes', 'Vardorvis/Strategies', 'Zalcano/Strategies',
 ]);
 export const TASK_TITLES = Object.freeze([
-  'Slayer task/Hellhounds', 'Slayer task/Elves', 'Slayer task/Kalphites', 'Slayer task/Lizardmen', 'Slayer task/Pyrefiends',
+  'Slayer task/Hellhounds', 'Slayer task/Elves', 'Slayer task/Kalphites', 'Slayer task/Lizardmen', 'Slayer task/Monkeys', 'Slayer task/Pyrefiends',
 ]);
 // The pages of place-pages.json, monster-pages.json and sources.json, and the spells of
 // spells.json, in the order of the files (the order of the saved answers).
 export const PLACE_TITLES = Object.freeze([
   'Catacombs of Kourend', 'Corsair Cove Dungeon', 'Fremennik Slayer Dungeon', 'God Wars Dungeon', 'Dragon Nest', 'Kalphite Lair',
-  "Heroes' Guild", 'Karuulm Slayer Dungeon', "Jormungand's Prison", 'Isle of Souls Dungeon', 'Ogre Enclave', 'Slayer Tower',
+  "Heroes' Guild", 'Karuulm Slayer Dungeon', "Jormungand's Prison", 'Isle of Souls Dungeon', 'Marim', 'Ogre Enclave', 'Slayer Tower',
   'Taverley Dungeon', 'Stronghold Slayer Cave', 'Ruins of Tapoyauik', 'Waterbirth Island Dungeon', 'Ungael',
 ]);
 export const MONSTER_TITLES = Object.freeze([
@@ -80,7 +80,7 @@ const answerPages = (file) => once(file, () => deepFreeze(JSON.parse(readFileSyn
 
 // → [{ title, revid, timestamp, content }]: the sixteen gear-table pages, in STRATEGY_TITLES order.
 export const strategyPages = () => answerPages('strategy-pages.json');
-// → [{ title, revid, timestamp, content }]: the five task pages, in TASK_TITLES order.
+// → [{ title, revid, timestamp, content }]: the six task pages, in TASK_TITLES order.
 export const travelTaskPages = () => answerPages('task-pages.json');
 // → [{ title, revid, timestamp, content }]: the place pages, in PLACE_TITLES order.
 export const placePages = () => answerPages('place-pages.json');
@@ -129,6 +129,9 @@ const TRAVEL_ITEMS = Object.freeze([
   bucketRow('Barrows teleport (tablet)', 'Barrows teleport', 19629),
   bucketRow("Kharedst's memoirs", "Kharedst's memoirs", 21760),
   bucketRow('Annakarl teleport (tablet)', 'Annakarl teleport', 12775),
+  bucketRow('Ninja monkey greegree (small)', 'Ninja monkey greegree', 4024),
+  bucketRow('Ninja monkey greegree (medium)', 'Ninja monkey greegree', 4025),
+  bucketRow('Kruk monkey greegree', 'Kruk monkey greegree', 19525),
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => bucketRow('Games necklace', `Games necklace(${n})`, 3869 - 2 * n, `Games necklace#${n}`)),
 ]);
 // Their ids, by name, for the banks of the tests.
@@ -139,6 +142,7 @@ export const TRAVEL_IDS = Object.freeze({
   barrowsTablet: 19629,
   kharedstsMemoirs: 21760,
   gamesNecklace8: 3853,
+  ninjaGreegree: 4024,
 });
 
 // → the item rows of the travel tests ({ name, page, ids, … } as the item-index dataset holds

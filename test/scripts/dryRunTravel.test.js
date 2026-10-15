@@ -35,8 +35,8 @@ import { SKILL_KEYS, xpForLevel } from '../../src/shared/skills.js';
 import { buildTravel, buildTravelShared } from '../../src/shared/travel/travel.js';
 import * as fx from '../shared/setup/data.js';
 import {
-  STAND_IN_MONSTER_TITLES, STAND_IN_PLACE_TITLES, standInMonsterPages, standInPlacePages, strategyPages, transportTable, travelIndex, travelItemRows, travelMonsterPages,
-  travelTaskPages,
+  STAND_IN_MONSTER_TITLES, STAND_IN_PLACE_TITLES, placePages, standInMonsterPages, standInPlacePages, strategyPages, transportTable, travelIndex, travelItemRows,
+  travelMonsterPages, travelTaskPages,
 } from '../shared/travel/data.js';
 
 const LINE = /^[A-Za-z][A-Za-z0-9 ._()-]*: -?\d+(\.\d+)?$/;
@@ -45,8 +45,10 @@ const LINE = /^[A-Za-z][A-Za-z0-9 ._()-]*: -?\d+(\.\d+)?$/;
 
 const held = ({ title, revid, timestamp, content }) => ({ title, revid, timestamp, content, checkedAt: fx.FIXTURE_NOW, stale: false });
 const gearPages = [...strategyPages(), ...fx.GOLDEN.map(fx.rawPage), ...fx.SLAYER_GOLDEN.map(fx.slayerRawPage)].map(held);
-const travelPages = [...standInPlacePages(), ...standInMonsterPages()];
-const LIST = { generatedAt: '2026-10-15', places: ['Barrows', 'Taverley Dungeon', ...STAND_IN_PLACE_TITLES].sort(), monsterPages: [...STAND_IN_MONSTER_TITLES].sort(), konarAreas: [] };
+// Marim, the place of a golden line read in the view of the Monkeys task (review of 2026-10-15
+// after Q1, finding 1), is the saved page; the others are the pages written for the tests.
+const travelPages = [...standInPlacePages(), ...standInMonsterPages(), ...placePages().filter((page) => page.title === 'Marim')];
+const LIST = { generatedAt: '2026-10-15', places: ['Barrows', 'Marim', 'Taverley Dungeon', ...STAND_IN_PLACE_TITLES].sort(), monsterPages: [...STAND_IN_MONSTER_TITLES].sort(), konarAreas: [] };
 const VALUES = {
   'gear-tables': { order: gearPages.map((page) => page.title), pages: Object.fromEntries(gearPages.map((page) => [page.title, page])) },
   'slayer-tasks': { ...fx.slayerTasksValue(), pages: { ...fx.slayerTasksValue().pages, ...Object.fromEntries(travelTaskPages().map((page) => [page.title, held(page)])) } },
@@ -274,7 +276,7 @@ describe('dry run: the travel check', () => {
       runs: 10, views: 10, threw: 0, noView: 0,
       coverage: { pages: 2, ways: 10, named: 8, percent: 80 },
       faults: none(),
-      golden: { checked: 30, differ: 0 },
+      golden: { checked: 36, differ: 0 },
       requests: 0,
       ms: { slowestView: 3, slowestFirstView: 15, pass: 2000 },
     });
@@ -333,9 +335,11 @@ describe('dry run: the golden table', () => {
     expect(barrows.map((line) => goldenWaiting(line, SHIPPED))).toEqual([[], []]);
     expect(barrows.map((line) => goldenWaiting(line, validatedCopy()))).toEqual([[], []]);
     // The by-hand statuses held against Q1's default: the line of BKR differs for all three
-    // accounts (unmet, met, met by hand; not checked for each with Q1's default).
+    // accounts (unmet, met, met by hand; not checked for each with Q1's default), and so do the
+    // lines of the codes BJS and CLR (unmet by hand for all three; review of 2026-10-15 after Q1,
+    // finding 1): 9.
     const byHand = goldenCheck(expected(validatedCopy()), q1Default());
-    expect(byHand.problems.filter((line) => line.includes('(not validated: system:fairy ring)'))).toHaveLength(3);
+    expect(byHand.problems.filter((line) => line.includes('(not validated: system:fairy ring)'))).toHaveLength(9);
   });
 
   it('dry run: the golden table holds on the fixture pages through the pass', async () => {
@@ -345,7 +349,7 @@ describe('dry run: the golden table', () => {
       const { engines, store } = standIn(sharedOf(table));
       const { stats, problems } = await measureTravelPass(engines, store, { runs: [], data: dataOf(table), bankName: 'mid', at: fx.FIXTURE_NOW });
       expect(problems).toEqual([]);
-      expect(stats.golden).toEqual({ checked: 30, differ: 0 });
+      expect(stats.golden).toEqual({ checked: 36, differ: 0 });
     }
   });
 });
@@ -439,7 +443,7 @@ describe('dry run: the travel pass', () => {
     expect(stats.faults).toEqual(none());
     expect(stats.views).toBe(runs.length);
     expect(stats.suggestions).toBeGreaterThan(0);
-    expect(stats.golden).toEqual({ checked: 30, differ: 0 });
+    expect(stats.golden).toEqual({ checked: 36, differ: 0 });
     expect(travelVerdict(stats).filter((line) => !/ took /.test(line))).toEqual([]);
   });
 
@@ -460,7 +464,7 @@ describe('dry run: the travel pass', () => {
     const picks = entries.reduce((sum, entry) => sum + 1 + entry.monsterPages.length, 0);
     expect(stats.runs).toBe(5 * (71 + picks));
     expect(stats).toMatchObject({ views: stats.runs, threw: 0, noView: 0, requests: 0 });
-    expect(stats.golden.checked).toBe(30);
+    expect(stats.golden.checked).toBe(36);
     expect(Object.keys(stats.ms)).toEqual(['slowestView', 'slowestFirstView', 'pass']);
     // Only the golden lines can differ here: the gear tables of the fixtures hold none of their pages.
     expect(problems.filter((line) => !line.startsWith('golden: '))).toEqual([]);

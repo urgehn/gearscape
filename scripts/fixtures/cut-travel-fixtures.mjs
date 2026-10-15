@@ -63,13 +63,14 @@ const TASK_PAGES = [
   ['Slayer task/Lizardmen', 'a table under the heading of each monster, map templates over many lines'],
   ['Slayer task/Kalphites', 'a map template over many lines with pin titles'],
   ['Slayer task/Pyrefiends', 'the Smoke Dungeon\'s "Must have started Desert Treasure I", "Requires either …", a partial completion'],
+  ['Slayer task/Monkeys', 'Marim and its gates under the heading of Monkey Archer, read with the place page of Marim (the code CLR of a golden line)'],
 ];
 
 // The pages of Q1 the fixtures take once they are saved (plan task 2, behaviour 5). The places of
 // the Blue dragons task are added from its task page.
 const PLACE_TITLES = [
   'Taverley Dungeon', 'Fremennik Slayer Dungeon', 'Slayer Tower', 'Catacombs of Kourend', 'Kalphite Lair', 'Karuulm Slayer Dungeon',
-  'God Wars Dungeon', 'Stronghold Slayer Cave', "Jormungand's Prison", 'Waterbirth Island Dungeon', 'Ungael',
+  'God Wars Dungeon', 'Stronghold Slayer Cave', "Jormungand's Prison", 'Waterbirth Island Dungeon', 'Ungael', 'Marim',
 ];
 const MONSTER_CATEGORY = 'Cockatrice';
 const MONSTER_TITLES = ['Rockslug', 'Killerwatt', 'Baby blue dragon', 'Brutal blue dragon'];
