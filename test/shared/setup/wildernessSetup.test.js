@@ -165,6 +165,34 @@ describe('wildernessSetup: the risk of a setup and its notes', () => {
     for (const later of ['CLASS_CANNOT_HARM', 'TASK_ATTRIBUTE']) {
       if (all.includes(later)) expect(all.indexOf(later), later).toBeGreaterThan(last);
     }
+    // Dust devils are no revenants: nothing of the Revenant Caves.
+    expect(all).not.toContain('RISK_REVENANT_DEATH');
+  });
+
+  it('wildernessSetup: a Krystilia task of revenants says RISK_REVENANT_DEATH where a boss says RISK_PVM_DEATH (review of the built work, finding 4)', () => {
+    const ctx = holding(bank('mid'));
+    const call = krystiliaCall('Revenants');
+    const result = buildSetup(ctx, call, 'bank');
+
+    expect(checkSetup(result, ctx, call)).toEqual([]);
+    expect(call.activity.categories).toEqual(['Revenants']);
+    const all = codes(result.notes);
+    expect(all).not.toContain('RISK_PVM_DEATH');
+    // Last of the risk notes, as RISK_PVM_DEATH is at a boss.
+    expect(all.slice(all.indexOf('RISK_SKULL'), all.indexOf('RISK_SKULL') + 2)).toEqual(['RISK_SKULL', 'RISK_REVENANT_DEATH']);
+    expect(reasonSentence(noted(result, 'RISK_REVENANT_DEATH')[0])).toBe(
+      'If a revenant kills you in the Revenant Caves: the wiki says that death counts as a kill by another player even when no player fought you, so what you do not keep is lost as it would be to a player.',
+    );
+    // Without prices too; in Recommended mode, which states no death of a boss either, not.
+    const noPrices = { ...ctx, prices: null };
+    const without = buildSetup(noPrices, call, 'bank');
+    expect(checkSetup(without, noPrices, call)).toEqual([]);
+    expect(codes(without.notes)).toContain('RISK_REVENANT_DEATH');
+    const recommended = buildSetup(ctx, call, 'recommended');
+    expect(checkSetup(recommended, ctx, call)).toEqual([]);
+    expect(codes(recommended.notes)).not.toContain('RISK_REVENANT_DEATH');
+    // checkSetup holds it: left out, it is a fault.
+    expect(checkSetup({ ...result, notes: result.notes.filter((entry) => entry.code !== 'RISK_REVENANT_DEATH') }, ctx, call)).toEqual([expect.stringMatching(/^risk zone: RISK_REVENANT_DEATH does not stand/)]);
   });
 
   it('wildernessSetup: kept 1 says RISK_PROTECT_ITEM and no RISK_SKULL', () => {

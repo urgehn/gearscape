@@ -104,7 +104,7 @@ export const RISK_SWITCH_NOTES = Object.freeze(['RISK_MODE', 'RISK_MODE_OFF', 'R
 // the panel, quiet. Every other note of a Wilderness setup (where the boss is, the figure, what it
 // leaves out, the weapon that is not kept, the warnings of the game) stands above, as every note
 // that changes how a setup is read (D15).
-export const RISK_FOLDED_NOTES = Object.freeze(['RISK_KEPT_RULE', 'RISK_PVM_DEATH', 'RISK_SPECIAL_LEFT']);
+export const RISK_FOLDED_NOTES = Object.freeze(['RISK_KEPT_RULE', 'RISK_PVM_DEATH', 'RISK_REVENANT_DEATH', 'RISK_SPECIAL_LEFT']);
 // How the answer of a condition is worded. A condition without an answer is shown by its text.
 const CONDITION_ANSWERS = { met: 'yes', unmet: 'no', unknown: 'not known' };
 

@@ -159,6 +159,7 @@ const CATALOGUE = [
   'RISK_SKULL WIKI warn',
   'RISK_PROTECT_ITEM WIKI warn',
   'RISK_PVM_DEATH WIKI info',
+  'RISK_REVENANT_DEATH WIKI info',
   'RISK_SPECIAL_LEFT RULE info',
   'RISK_WEAPON_UNKEPT RULE warn',
   'RISK_NO_PRICES RULE warn',
@@ -997,6 +998,12 @@ const SENTENCES = [
     { zone: 'approach' },
     'If the boss kills you in an instance: the wiki says the instance collapses and what you do not keep goes to a gravestone outside the lever, which stands in the Wilderness. The wiki also warns that a player killer can use a bug to take the items in your gravestone.',
   ],
+  // (review of the built work, finding 4) The evidence D8: a death to a revenant in its caves.
+  [
+    'RISK_REVENANT_DEATH',
+    {},
+    'If a revenant kills you in the Revenant Caves: the wiki says that death counts as a kill by another player even when no player fought you, so what you do not keep is lost as it would be to a player.',
+  ],
   // (review, finding 11) One note per cause.
   [
     'RISK_SPECIAL_LEFT',
@@ -1257,10 +1264,11 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    // 123 of the amendment and Getting there, 34 of the Wilderness plan's 5.4.
-    expect(codes).toHaveLength(157);
-    expect(new Set(codes).size).toBe(157);
-    expect(WILDERNESS_CODES).toHaveLength(34);
+    // 123 of the amendment and Getting there, 34 of the Wilderness plan's 5.4, 1 of the review of
+    // the built work (RISK_REVENANT_DEATH, finding 4).
+    expect(codes).toHaveLength(158);
+    expect(new Set(codes).size).toBe(158);
+    expect(WILDERNESS_CODES).toHaveLength(35);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 

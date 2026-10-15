@@ -605,6 +605,10 @@ const CATALOGUE = {
     in: 'If the boss kills you: the wiki says a death counts as a kill by a player only when a player fought you in the 30 seconds before. Otherwise what you do not keep goes to a gravestone where you died, and food and potions are deleted.',
     approach: 'If the boss kills you in an instance: the wiki says the instance collapses and what you do not keep goes to a gravestone outside the lever, which stands in the Wilderness. The wiki also warns that a player killer can use a bug to take the items in your gravestone.',
   })],
+  // A Krystilia task of revenants (review of the built work, finding 4): the evidence D8 of the
+  // Wilderness spec, Revenant Caves (rev 15274504), saved line 26. In the place of RISK_PVM_DEATH.
+  RISK_REVENANT_DEATH: ['WIKI', 'info', '', '',
+    'If a revenant kills you in the Revenant Caves: the wiki says that death counts as a kill by another player even when no player fought you, so what you do not keep is lost as it would be to a player.'],
   // One note per cause that has items (review, finding 11).
   RISK_SPECIAL_LEFT: ['RULE', 'info', 'items cause', 'limit', specialLeft],
   RISK_WEAPON_UNKEPT: ['RULE', 'warn', 'item gp', 'role limit', weaponUnkept],

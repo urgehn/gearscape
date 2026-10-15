@@ -359,6 +359,22 @@ function bossZoneNote(activity, zone) {
   return reason('WILDERNESS_BOSS', params, isText(place.source) ? place.source : undefined);
 }
 
+// The Slayer category whose monsters are fought in the Revenant Caves, where a death to one of
+// them counts as a kill by a player (the Wilderness spec's evidence D8).
+const REVENANTS = 'revenants';
+// Whether a call is a task of Krystilia's whose monsters are revenants: the task's own activity,
+// or a monster page it offers, by the category its activity carries.
+const isRevenantTask = (call) => call?.zone === 'task' && listOf(call?.activity?.categories).some((category) => isText(category) && category.toLowerCase() === REVENANTS);
+
+// What a death to the monster does, where a figure of a kill by a player could be taken for every
+// death: at a boss RISK_PVM_DEATH of its zone (a death counts as a kill by a player only after a
+// player fought you); on a revenant task RISK_REVENANT_DEATH (a death to a revenant counts as one
+// always, review of the built work, finding 4); on any other task nothing (W§3.4).
+function pvmNotes(call, zone) {
+  if (BOSS_ZONES.includes(zone)) return [reason('RISK_PVM_DEATH', { zone })];
+  return isRevenantTask(call) ? [reason('RISK_REVENANT_DEATH')] : [];
+}
+
 // What a selection made without prices wears or carries that the death table says is lost for good
 // when a player kills you above level 20 Wilderness (riskOf() basis 'gone', which needs no price:
 // the rows are of items that cannot be traded). → [name], worn in the order of the slots, then
@@ -380,19 +396,20 @@ function goneWithoutPrices(ctx, selection) {
 //   the switch off; RISK_KEPT_RULE; RISK_TOTAL and RISK_EXCLUDES; RISK_NOT_COUNTED and
 //   RISK_GONE_WORN where they name something; RISK_WEAPON_UNKEPT for the weapon, then for each
 //   required item not kept; RISK_SPECIAL_LEFT, one per cause; RISK_CHECK_GAME; RISK_SKULL with
-//   3 or 4 kept; RISK_PROTECT_ITEM with 4 or 1; RISK_PVM_DEATH at a boss.
+//   3 or 4 kept; RISK_PROTECT_ITEM with 4 or 1; RISK_PVM_DEATH at a boss, RISK_REVENANT_DEATH on
+//   a task of revenants (pvmNotes()).
 //   Without prices or the death table (D28): RISK_MODE_OFF with the switch off, RISK_NO_PRICES
-//   where prices are missing, RISK_KEPT_RULE, RISK_CHECK_GAME, RISK_PVM_DEATH; no figure. Without
+//   where prices are missing, RISK_KEPT_RULE, RISK_CHECK_GAME, pvmNotes(); no figure. Without
 //   prices, RISK_GONE_WORN of the form without a figure (figure false) after RISK_KEPT_RULE, where
 //   something worn or carried is lost for good: the death table alone says so (review of the
 //   Wilderness work, finding 10).
 //   Recommended mode and an example loadout: RISK_KEPT_RULE, RISK_CHECK_GAME (W§7.4).
 //   The bank not known: nothing more; the setup is blocked.
-function riskNotes(ctx, risk, selection) {
+function riskNotes(ctx, call, risk, selection) {
   const { zone, kept, limit, on, why } = risk;
   const keptRule = reason('RISK_KEPT_RULE', { setting: kept });
   const checkGame = reason('RISK_CHECK_GAME');
-  const pvm = BOSS_ZONES.includes(zone) ? [reason('RISK_PVM_DEATH', { zone })] : [];
+  const pvm = pvmNotes(call, zone);
   if (why === 'recommended' || why === 'example') return [keptRule, checkGame];
   if (why === 'bankUnknown') return [];
   if (why === 'noPrices' || why === 'noTable') {
@@ -458,7 +475,7 @@ function taskNotes(ctx, call, risk, selection) {
   if (risk !== null) {
     const boss = taskSaid ? null : bossZoneNote(activity, risk.zone);
     if (boss !== null) notes.push(boss);
-    notes.push(...riskNotes(ctx, risk, selection));
+    notes.push(...riskNotes(ctx, call, risk, selection));
   }
   const harmless = harmlessClass(ctx, variant, activity);
   if (harmless !== null) {
@@ -1026,6 +1043,12 @@ function checkRisk(result, ctx, call, { reasons, required }, problems) {
             : profile.on === true ? null : 'off';
   if (risk.why !== expected) line(expected === 'noTable' || risk.why === 'noTable' ? 'table' : 'zone', `why is ${String(risk.why)}, and should be ${String(expected)}`);
   if (risk.active !== (expected === null)) line('zone', `active is ${String(risk.active)}, and the rule ${expected === null ? 'ran' : 'did not run'}`);
+  // What a death to the monster does stands where something was picked or could have been: on a
+  // task of revenants RISK_REVENANT_DEATH, and on no other (review of the built work, finding 4).
+  const deathSaid = !['recommended', 'example', 'bankUnknown'].includes(expected);
+  if (has('RISK_REVENANT_DEATH') !== (deathSaid && isRevenantTask(call))) {
+    line('zone', `RISK_REVENANT_DEATH ${has('RISK_REVENANT_DEATH') ? 'stands' : 'does not stand'}, and the call is ${isRevenantTask(call) ? '' : 'not '}a task of revenants`);
+  }
   // 9, for every setup with risk.
   if (has('RISK_TOTAL') && !(has('RISK_EXCLUDES') && has('RISK_CHECK_GAME'))) line(9, 'RISK_TOTAL stands without RISK_EXCLUDES and RISK_CHECK_GAME');
   // Where nothing was picked, or neither prices nor the death table were there, no figure (D28).
