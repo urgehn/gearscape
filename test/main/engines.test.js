@@ -21,7 +21,7 @@ import { SKILL_KEYS, xpForLevel } from '../../src/shared/skills.js';
 import { parseLocationTables } from '../../src/shared/travel/places.js';
 import { buildTravelShared } from '../../src/shared/travel/travel.js';
 import * as fx from '../shared/setup/data.js';
-import { placePages, transportTable, travelMonsterPages } from '../shared/travel/data.js';
+import { standInMonsterPages, standInPlacePages, transportTable } from '../shared/travel/data.js';
 
 // The real index builder, wrapped so the tests can count how often it runs.
 vi.mock('../../src/shared/items/index.js', async (importOriginal) => {
@@ -2971,7 +2971,7 @@ const TRAVEL_LIST = {
 };
 const travelTables = () => ({ ...fx.tables(), transports: transportTable(), travelPages: TRAVEL_LIST });
 function travelValues() {
-  const pages = [...placePages(), ...travelMonsterPages(), GRIMY_LIZARD];
+  const pages = [...standInPlacePages(), ...standInMonsterPages(), GRIMY_LIZARD];
   return {
     ...datasetValues(),
     [TRAVEL_PAGES]: { pages: Object.fromEntries(pages.map((page) => [page.title, travelEntry(page, [page.title])])), order: pages.map((page) => page.title), checkedAt: DATA_AT },

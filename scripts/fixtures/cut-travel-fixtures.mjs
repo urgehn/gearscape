@@ -1,8 +1,9 @@
 // Cuts every file under test/fixtures/travel/ from the saved wiki data of stages 2a and 3a and of
 // Getting there (section 2 of each plan): sixteen gear-table pages whole, whose sections about
 // getting there and whose location lists the readers of src/shared/travel are tested on; five
-// Slayer task pages whole, whose location tables they are tested on; and the place pages, monster
-// pages, spells and source pages of question Q1 of the Getting there plan. The fixtures are
+// Slayer task pages whole, whose location tables they are tested on; the place pages, monster
+// pages, spells and source pages of question Q1 of the Getting there plan; and the pages and spell
+// rows of travel-stand-ins.mjs, written for the tests under invented titles. The fixtures are
 // committed; run this only to re-cut them:
 //
 //   node scripts/fixtures/cut-travel-fixtures.mjs --saved <dir> [--out <dir>]
@@ -11,9 +12,11 @@
 // defaults to test/fixtures/travel. Nothing is fetched. The cut is deterministic: pages keep the
 // order of the saved answers, and a second run changes no byte.
 //
-// Until the answers of Q1 are saved (the user has not agreed to its requests), the place pages,
-// the monster pages, the spells and every source page but "Unlockable content" are the pages of
-// travel-stand-ins.mjs, written for the tests under invented titles; the README says which.
+// The answers of Q1 were saved on 2026-10-15. Each of its files takes the saved answers where
+// they are there; a copy of the saved data without them gives the pages of travel-stand-ins.mjs
+// instead, and the README says which. The stand-ins are written in any case, into
+// stand-in-pages.json and stand-in-spells.json: they hold shapes of a page (a "Getting there" or
+// "Travel" heading, a LocLine without a link) that the tests of the readers keep.
 //
 // The task pages of test/fixtures/slayer/task-pages.json (Basilisks and Blue dragons among them),
 // the golden pages of test/fixtures/setup/pages and slayer/pages, and the page Boss of
@@ -80,9 +83,12 @@ const UNLOCKABLE = 'Unlockable content';
 const FETCHED = { gearPages: '2026-10-13', taskPages: '2026-10-13', unlockable: '2026-10-12' };
 
 // The pages of fetched answers that carry one of `titles`, as the answers hold them and in their
-// order. A title the answers do not have, or have without text, stops the cut.
+// order, each once (two titles of the list can lead to one page, fetched in two batches). A title
+// the answers do not have, or have without text, stops the cut.
 function pick(answers, titles, what) {
-  const pages = answers.flatMap((answer) => answer.query.pages).filter((page) => titles.includes(page.title));
+  const seen = new Set();
+  const once = (page) => !seen.has(page.title) && Boolean(seen.add(page.title));
+  const pages = answers.flatMap((answer) => answer.query.pages).filter((page) => titles.includes(page.title) && once(page));
   const missing = titles.filter((title) => !pages.some((page) => page.title === title && typeof page.revisions?.[0]?.slots?.main?.content === 'string'));
   if (missing.length > 0) throw new Error(`the saved data has no ${what} "${missing.join('", "')}"`);
   return pages;
@@ -152,6 +158,8 @@ export function cut(saved) {
     monsterPages: { pages: monsters },
     spells,
     sourcePages: { pages: sources },
+    standInPages: { pages: [...standIns(PLACE_PAGES, 0), ...standIns(MONSTER_PAGES, 10), ...standIns(SOURCE_PAGES, 20)] },
+    standInSpells: { bucketQuery: SPELL_QUERY, bucket: [...SPELL_ROWS] },
     saved: { pages: pagesSaved, spells: spellsSaved, sources: sourcesSaved },
   };
 }
@@ -173,10 +181,12 @@ const tableOf = (listed, pages) => listed.map(([title, why]) => {
 });
 const titlesOf = (pages) => pages.map((page) => page.title).join(', ');
 
-// The README's words for a file of Q1: what it holds, saved or invented.
-const WHY = 'because the answers of question Q1 of the Getting there plan are not saved (the user has not agreed to its requests yet). Nothing in them is copied from the wiki';
-const STAND_IN = `written for the tests under invented titles, in the shapes of the plan's section 2.2, ${WHY}. Their links name real places and transports; the pages, their ids, revisions and times are made up (\`scripts/fixtures/travel-stand-ins.mjs\`). Once Q1 is answered, a new cut takes the saved pages instead`;
-const STAND_IN_ROWS = `written for the tests under invented titles, ${WHY}; the books are values the wiki uses, and the shape of \`json\` is a guess (\`scripts/fixtures/travel-stand-ins.mjs\`). Once Q1 is answered, a new cut takes the saved rows instead`;
+// The README's words for a file of Q1 cut from a copy of the saved data without its answers, and
+// for the two files of stand-ins, which every cut writes.
+const WHY = 'because the answers of question Q1 of the Getting there plan are not saved in the copy this cut was made from. Nothing in them is copied from the wiki';
+const STAND_IN = `written for the tests under invented titles, in the shapes of the plan's section 2.2, ${WHY}. Their links name real places and transports; the pages, their ids, revisions and times are made up (\`scripts/fixtures/travel-stand-ins.mjs\`). A cut from a copy that holds the answers takes the saved pages instead`;
+const STAND_IN_ROWS = `written for the tests under invented titles, ${WHY}; the books are values the wiki uses, and the shape of \`json\` is a guess (\`scripts/fixtures/travel-stand-ins.mjs\`). A cut from a copy that holds the answers takes the saved rows instead`;
+const STAND_IN_FILE = 'written for the tests under invented titles ("Test Dungeon", "Testmonster", "Test ring"), in the shapes of the plan\'s section 2.2. Nothing in them is copied from the wiki: their links name real places and transports, and the pages, their ids, revisions and times are made up (`scripts/fixtures/travel-stand-ins.mjs`). Every cut writes them, whether or not the answers of question Q1 are saved, since they keep shapes the tests of the readers are written on: a "Getting there" and a "Travel" heading, headings inside a section, a LocLine without a link, a Slayer master\'s table in a column "Locations"';
 
 function readme(data, size) {
   const { saved } = data;
@@ -190,7 +200,7 @@ copy, which lies outside the repository:
     node scripts/fixtures/cut-travel-fixtures.mjs --saved "<the folder of the saved data>"
 
 The cut is deterministic: a second run changes no byte. As cut, with LF line ends, the folder
-holds ${size}. \`test/shared/travel/fixtures.test.js\` keeps it under 0.70 MB.
+holds ${size}. \`test/shared/travel/fixtures.test.js\` keeps it under 1.00 MB.
 
 **Nothing here is account data.** The files hold wiki pages, pages written for the tests and
 bucket rows of spells, and nothing else. None of it is from a player's RuneLite folder, and no file
@@ -226,24 +236,32 @@ ${tableOf(TASK_PAGES, data.taskPages.pages).join('\n')}
 ## place-pages.json
 
 ${data.placePages.pages.length} place pages whose travel sections the tests read, in the same shape with revision ids: ${titlesOf(data.placePages.pages)}.
-${saved.pages ? 'Cut from the saved answers `getting-there/data/pages_*.json` of R3, in their order.' : `These are ${STAND_IN}: Taverley Dungeon, Fremennik Slayer Dungeon, Slayer Tower and the other places of the plan's task 2, behaviour 5.`}
+${saved.pages ? 'Cut from the saved answers `getting-there/data/pages_*.json` of R3 (question Q1 of the Getting there plan, fetched 2026-10-15), in their order, each page once: the places of the plan\'s task 2, behaviour 5, and every place of the Blue dragons task of `test/fixtures/slayer/task-pages.json`.' : `These are ${STAND_IN}: Taverley Dungeon, Fremennik Slayer Dungeon, Slayer Tower and the other places of the plan's task 2, behaviour 5.`}
 
 ## monster-pages.json
 
 ${data.monsterPages.pages.length} monster pages whose \`{{LocLine}}\` templates the tests read, in the same shape: ${titlesOf(data.monsterPages.pages)}.
-${saved.pages ? 'Cut from the saved answers `getting-there/data/pages_*.json` of R3: the monster pages of the Cockatrice category, Rockslug, Killerwatt, Baby blue dragon and Brutal blue dragon.' : `These are ${STAND_IN}: the Cockatrice and the other monster pages of its category, Rockslug, Killerwatt, Baby blue dragon and Brutal blue dragon.`}
+${saved.pages ? 'Cut from the saved answers `getting-there/data/pages_*.json` of R3: the monster pages of the Cockatrice category (Bloodthirsty Cockathrice, a monster of a Leagues event, among them), Rockslug, Killerwatt, Baby blue dragon and Brutal blue dragon.' : `These are ${STAND_IN}: the Cockatrice and the other monster pages of its category, Rockslug, Killerwatt, Baby blue dragon and Brutal blue dragon.`}
 
 ## spells.json
 
 ${data.spells.bucket.length} rows of the \`infobox_spell\` bucket in the fields R1 selects (\`page_name\`, \`page_name_sub\`, \`spellbook\`, \`json\`), in a bucket answer:
-${saved.spells ? 'the rows of the saved answer `getting-there/data/spells_0.json` whose page the travel sections of strategy-pages.json link.' : `rows ${STAND_IN_ROWS}: the rows of the spells the strategy fixtures name.`}
+${saved.spells ? 'the rows of the saved answer `getting-there/data/spells_0.json` of R1 whose page the travel sections of strategy-pages.json link.' : `rows ${STAND_IN_ROWS}: the rows of the spells the strategy fixtures name.`}
 
 ## sources.json
 
 ${data.sourcePages.pages.length} pages that say what a transport needs, in the same shape: ${titlesOf(data.sourcePages.pages)}.
 "Unlockable content" is the page as it was saved on ${FETCHED.unlockable} (\`getting-there/data/unlockable.wiki\`, copied from the planning
 session's \`progress-research-7k2/unlockable.wiki\`), whole and without revision data: \`revid\` and \`timestamp\` are \`null\`.
-${saved.sources ? 'The others are cut from the saved answer `getting-there/data/sources_0.json` of R2.' : `The others are pages ${STAND_IN}: Fairy rings, Spirit tree, Konar quo Maten, the Ring of shadows and the other sources of the plan's task 2, behaviour 5.`}
+${saved.sources ? 'The others are cut from the saved answer `getting-there/data/sources_0.json` of R2; "Fairy rings" was asked for and redirects to "Fairy ring".' : `The others are pages ${STAND_IN}: Fairy rings, Spirit tree, Konar quo Maten, the Ring of shadows and the other sources of the plan's task 2, behaviour 5.`}
+
+## stand-in-pages.json
+
+${data.standInPages.pages.length} pages ${STAND_IN_FILE}. In the shape of a MediaWiki answer with revision ids: ${titlesOf(data.standInPages.pages)}.
+
+## stand-in-spells.json
+
+${data.standInSpells.bucket.length} rows of the \`infobox_spell\` bucket in the fields R1 selects, written for the tests under invented titles (${data.standInSpells.bucket.map((row) => row.page_name).join(', ')}): the books are values the wiki uses, and the shape of \`json\` is the guess made before R1 was saved (\`scripts/fixtures/travel-stand-ins.mjs\`).
 `;
 }
 
@@ -255,6 +273,8 @@ function write(outDir, data) {
     ['monster-pages.json', answerFile(data.monsterPages)],
     ['spells.json', bucketFile(data.spells)],
     ['sources.json', answerFile(data.sourcePages)],
+    ['stand-in-pages.json', answerFile(data.standInPages)],
+    ['stand-in-spells.json', bucketFile(data.standInSpells)],
   ], (size) => readme(data, size));
   return writeFiles(outDir, files);
 }
@@ -276,6 +296,8 @@ function main(argv) {
   console.log(`monster-pages.json   ${data.monsterPages.pages.length} pages (${from(data.saved.pages)}), ${kb(written.sizeOf('monster-pages.json'))}`);
   console.log(`spells.json          ${data.spells.bucket.length} rows (${from(data.saved.spells)}), ${kb(written.sizeOf('spells.json'))}`);
   console.log(`sources.json         ${data.sourcePages.pages.length} pages (Unlockable content saved, the rest ${from(data.saved.sources)}), ${kb(written.sizeOf('sources.json'))}`);
+  console.log(`stand-in-pages.json  ${data.standInPages.pages.length} pages (invented), ${kb(written.sizeOf('stand-in-pages.json'))}`);
+  console.log(`stand-in-spells.json ${data.standInSpells.bucket.length} rows (invented), ${kb(written.sizeOf('stand-in-spells.json'))}`);
   console.log(`README.md            written, ${kb(written.sizeOf('README.md'))}`);
   console.log(`${written.files} files, ${megabytes(written.bytes)} → ${outDir}`);
 }

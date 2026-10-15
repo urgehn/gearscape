@@ -23,7 +23,7 @@ import {
   slayerRawPage,
   slayerTasksValue,
 } from '../setup/data.js';
-import { placePages, strategyPages, transportTable, travelIndex, travelMonsterPages, travelTaskPages } from './data.js';
+import { standInMonsterPages, standInPlacePages, strategyPages, transportTable, travelIndex, travelTaskPages } from './data.js';
 
 // --- The datasets -------------------------------------------------------------------------------
 
@@ -54,7 +54,7 @@ const HELLHOUND = {
 };
 // The travel pages: the place and monster pages of the fixtures, and the one above.
 function travelValue(more = []) {
-  const pages = [...placePages(), ...travelMonsterPages(), HELLHOUND, ...more];
+  const pages = [...standInPlacePages(), ...standInMonsterPages(), HELLHOUND, ...more];
   return { pages: Object.fromEntries(pages.map((page) => [page.title, travelEntry(page, [page.title])])), order: pages.map((page) => page.title), checkedAt: FIXTURE_NOW };
 }
 // The list of travel-pages: the pages above, and places of the fixtures whose pages it does not hold.
@@ -179,7 +179,7 @@ describe('travel: bosses', () => {
     const blank = (title) => ({ [title]: { title, revid: null, timestamp: null, content: null, checkedAt: FIXTURE_NOW, stale: false } });
     const shared = sharedWith({
       gearTables: gearValue({ ...blank('Callisto/Strategies'), ...blank('Chambers of Xeric/Strategies') }),
-      travelPages: travelValue([{ title: "Callisto's Den", revid: 2, timestamp: '2026-10-14T08:00:00Z', content: placePages()[0].content }]),
+      travelPages: travelValue([{ title: "Callisto's Den", revid: 2, timestamp: '2026-10-14T08:00:00Z', content: standInPlacePages()[0].content }]),
     });
     // Callisto has a place whose page the dataset holds: its route.
     const [den] = placesOf(boss('callisto', {}, shared));

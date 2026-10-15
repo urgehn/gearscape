@@ -8,7 +8,7 @@ copy, which lies outside the repository:
     node scripts/fixtures/cut-travel-fixtures.mjs --saved "<the folder of the saved data>"
 
 The cut is deterministic: a second run changes no byte. As cut, with LF line ends, the folder
-holds 0.57 MB. `test/shared/travel/fixtures.test.js` keeps it under 0.70 MB.
+holds 0.91 MB. `test/shared/travel/fixtures.test.js` keeps it under 1.00 MB.
 
 **Nothing here is account data.** The files hold wiki pages, pages written for the tests and
 bucket rows of spells, and nothing else. None of it is from a player's RuneLite folder, and no file
@@ -62,22 +62,30 @@ answers `stage-3a/data/stpages_0.json` and `stpages_1.json` (fetched 2026-10-13,
 
 ## place-pages.json
 
-3 place pages whose travel sections the tests read, in the same shape with revision ids: Test Dungeon, Test Cave, Test Tower.
-These are written for the tests under invented titles, in the shapes of the plan's section 2.2, because the answers of question Q1 of the Getting there plan are not saved (the user has not agreed to its requests yet). Nothing in them is copied from the wiki. Their links name real places and transports; the pages, their ids, revisions and times are made up (`scripts/fixtures/travel-stand-ins.mjs`). Once Q1 is answered, a new cut takes the saved pages instead: Taverley Dungeon, Fremennik Slayer Dungeon, Slayer Tower and the other places of the plan's task 2, behaviour 5.
+17 place pages whose travel sections the tests read, in the same shape with revision ids: Catacombs of Kourend, Corsair Cove Dungeon, Fremennik Slayer Dungeon, God Wars Dungeon, Dragon Nest, Kalphite Lair, Heroes' Guild, Karuulm Slayer Dungeon, Jormungand's Prison, Isle of Souls Dungeon, Ogre Enclave, Slayer Tower, Taverley Dungeon, Stronghold Slayer Cave, Ruins of Tapoyauik, Waterbirth Island Dungeon, Ungael.
+Cut from the saved answers `getting-there/data/pages_*.json` of R3 (question Q1 of the Getting there plan, fetched 2026-10-15), in their order, each page once: the places of the plan's task 2, behaviour 5, and every place of the Blue dragons task of `test/fixtures/slayer/task-pages.json`.
 
 ## monster-pages.json
 
-2 monster pages whose `{{LocLine}}` templates the tests read, in the same shape: Testmonster, Baby testmonster.
-These are written for the tests under invented titles, in the shapes of the plan's section 2.2, because the answers of question Q1 of the Getting there plan are not saved (the user has not agreed to its requests yet). Nothing in them is copied from the wiki. Their links name real places and transports; the pages, their ids, revisions and times are made up (`scripts/fixtures/travel-stand-ins.mjs`). Once Q1 is answered, a new cut takes the saved pages instead: the Cockatrice and the other monster pages of its category, Rockslug, Killerwatt, Baby blue dragon and Brutal blue dragon.
+8 monster pages whose `{{LocLine}}` templates the tests read, in the same shape: Baby blue dragon, Brutal blue dragon, Bloodthirsty Cockathrice, Cockatrice, Cockathrice, Killerwatt, Moonlight Cockatrice, Rockslug.
+Cut from the saved answers `getting-there/data/pages_*.json` of R3: the monster pages of the Cockatrice category (Bloodthirsty Cockathrice, a monster of a Leagues event, among them), Rockslug, Killerwatt, Baby blue dragon and Brutal blue dragon.
 
 ## spells.json
 
-2 rows of the `infobox_spell` bucket in the fields R1 selects (`page_name`, `page_name_sub`, `spellbook`, `json`), in a bucket answer:
-rows written for the tests under invented titles, because the answers of question Q1 of the Getting there plan are not saved (the user has not agreed to its requests yet). Nothing in them is copied from the wiki; the books are values the wiki uses, and the shape of `json` is a guess (`scripts/fixtures/travel-stand-ins.mjs`). Once Q1 is answered, a new cut takes the saved rows instead: the rows of the spells the strategy fixtures name.
+6 rows of the `infobox_spell` bucket in the fields R1 selects (`page_name`, `page_name_sub`, `spellbook`, `json`), in a bucket answer:
+the rows of the saved answer `getting-there/data/spells_0.json` of R1 whose page the travel sections of strategy-pages.json link.
 
 ## sources.json
 
-4 pages that say what a transport needs, in the same shape: Unlockable content, Test ring, Test transport system, Test slayer master.
+10 pages that say what a transport needs, in the same shape: Unlockable content, Spirit tree, Fairy ring, Gnome glider, Xeric's talisman, Minigame Teleport, Drakan's medallion, Konar quo Maten, Rada's blessing, Ring of shadows.
 "Unlockable content" is the page as it was saved on 2026-10-12 (`getting-there/data/unlockable.wiki`, copied from the planning
 session's `progress-research-7k2/unlockable.wiki`), whole and without revision data: `revid` and `timestamp` are `null`.
-The others are pages written for the tests under invented titles, in the shapes of the plan's section 2.2, because the answers of question Q1 of the Getting there plan are not saved (the user has not agreed to its requests yet). Nothing in them is copied from the wiki. Their links name real places and transports; the pages, their ids, revisions and times are made up (`scripts/fixtures/travel-stand-ins.mjs`). Once Q1 is answered, a new cut takes the saved pages instead: Fairy rings, Spirit tree, Konar quo Maten, the Ring of shadows and the other sources of the plan's task 2, behaviour 5.
+The others are cut from the saved answer `getting-there/data/sources_0.json` of R2; "Fairy rings" was asked for and redirects to "Fairy ring".
+
+## stand-in-pages.json
+
+8 pages written for the tests under invented titles ("Test Dungeon", "Testmonster", "Test ring"), in the shapes of the plan's section 2.2. Nothing in them is copied from the wiki: their links name real places and transports, and the pages, their ids, revisions and times are made up (`scripts/fixtures/travel-stand-ins.mjs`). Every cut writes them, whether or not the answers of question Q1 are saved, since they keep shapes the tests of the readers are written on: a "Getting there" and a "Travel" heading, headings inside a section, a LocLine without a link, a Slayer master's table in a column "Locations". In the shape of a MediaWiki answer with revision ids: Test Dungeon, Test Cave, Test Tower, Testmonster, Baby testmonster, Test ring, Test transport system, Test slayer master.
+
+## stand-in-spells.json
+
+2 rows of the `infobox_spell` bucket in the fields R1 selects, written for the tests under invented titles (Test Teleport, Test Ancient Teleport): the books are values the wiki uses, and the shape of `json` is the guess made before R1 was saved (`scripts/fixtures/travel-stand-ins.mjs`).

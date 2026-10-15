@@ -23,7 +23,7 @@ import { applyPartial, emptyAccount, sectionValue } from '../../src/shared/accou
 import { SKILL_KEYS } from '../../src/shared/skills.js';
 import { fakeWiki } from '../main/wiki/fakeWiki.js';
 import * as fx from '../shared/setup/data.js';
-import { placePages, travelMonsterPages } from '../shared/travel/data.js';
+import { standInMonsterPages, standInPlacePages } from '../shared/travel/data.js';
 
 const ELEVEN = Object.keys(DATASETS);
 const TWELVE = [...ELEVEN, 'travel-pages'];
@@ -219,7 +219,7 @@ describe('seed cache', () => {
   it('seed-cache: answers travel-pages from the saved pages, and says when they are not saved', async () => {
     // As loadSaved() hands over the pages of R3 once they are saved: a Map by title, a page also
     // under each title the wiki normalised or redirected to it ("Test dungeon").
-    const texts = new Map([...placePages(), ...travelMonsterPages()].map((page) => [page.title, page]));
+    const texts = new Map([...standInPlacePages(), ...standInMonsterPages()].map((page) => [page.title, page]));
     texts.set('Test dungeon', texts.get('Test Dungeon'));
     // A list in the shape of travel-pages.json; "Test Nowhere" is a title the wiki does not have.
     const travelTitles = {
@@ -233,7 +233,7 @@ describe('seed cache', () => {
 
     expect(Object.keys(values)).toEqual([...ELEVEN, 'travel-pages']);
     // What the app's loader makes of the same pages from the wiki itself.
-    const wiki = fakeWiki({ pages: [...placePages(), ...travelMonsterPages()], redirects: { 'Test dungeon': 'Test Dungeon' } });
+    const wiki = fakeWiki({ pages: [...standInPlacePages(), ...standInMonsterPages()], redirects: { 'Test dungeon': 'Test Dungeon' } });
     const titles = travelPageTitles(travelTitles);
     const travel = values['travel-pages'];
     expect(travel).toEqual(await loadTravelPages(wiki.http, { previous: null, now: FETCHED_AT, titles }));
@@ -420,7 +420,7 @@ describe('smoke profile', () => {
     expect(new Set(titles).size).toBe(titles.length);
     expect([...travel.order].sort()).toEqual([...titles].sort());
     for (const [title, from] of TRAVEL_STAND_INS.pages) {
-      const page = placePages().find((each) => each.title === from);
+      const page = standInPlacePages().find((each) => each.title === from);
       expect(page, from).toBeDefined();
       expect(travel.pages[title], title).toEqual(travelEntry({ ...page, title }, [title]));
       expect(travel.pages[title].section, title).not.toBeNull();

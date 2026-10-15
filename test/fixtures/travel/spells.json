@@ -1,7 +1,11 @@
 {
   "bucketQuery": "bucket('infobox_spell').select('page_name','page_name_sub','spellbook','json').limit(500).run()",
   "bucket": [
-    {"page_name":"Test Teleport","page_name_sub":"Test Teleport","spellbook":"Standard","json":"{\"level\":25}"},
-    {"page_name":"Test Ancient Teleport","page_name_sub":"Test Ancient Teleport","spellbook":"Ancient","json":"{\"level\":90}"}
+    {"page_name_sub":"Ghorrock Teleport","json":"{\"slayerlevel\":\"\",\"exp\":\"106\",\"cost\":\"<span style=\\\"white-space:nowrap\\\">   <sup>8</sup>[[File:Water rune.png|Water|link=Water rune]]       <sup>2</sup>[[File:Law rune.png|Law|link=Law rune]]          </span>\",\"level\":\"96\",\"type\":\"Teleport\",\"spellbook\":\"Ancient\"}","page_name":"Ghorrock Teleport","spellbook":"ancient"},
+    {"page_name_sub":"Kharyrll Teleport","json":"{\"slayerlevel\":\"\",\"exp\":\"76\",\"cost\":\"<span style=\\\"white-space:nowrap\\\">     <sup>1</sup>[[File:Blood rune.png|Blood|link=Blood rune]]     <sup>2</sup>[[File:Law rune.png|Law|link=Law rune]]          </span>\",\"level\":\"66\",\"type\":\"Teleport\",\"spellbook\":\"Ancient\"}","page_name":"Kharyrll Teleport","spellbook":"ancient"},
+    {"page_name_sub":"Annakarl Teleport","json":"{\"slayerlevel\":\"\",\"exp\":\"100\",\"cost\":\"<span style=\\\"white-space:nowrap\\\">     <sup>2</sup>[[File:Blood rune.png|Blood|link=Blood rune]]     <sup>2</sup>[[File:Law rune.png|Law|link=Law rune]]          </span>\",\"level\":\"90\",\"type\":\"Teleport\",\"spellbook\":\"Ancient\"}","page_name":"Annakarl Teleport","spellbook":"ancient"},
+    {"page_name_sub":"Barrows Teleport","json":"{\"slayerlevel\":\"\",\"exp\":\"90\",\"cost\":\"<span style=\\\"white-space:nowrap\\\">     <sup>1</sup>[[File:Blood rune.png|Blood|link=Blood rune]]     <sup>2</sup>[[File:Law rune.png|Law|link=Law rune]]   <sup>2</sup>[[File:Soul rune.png|Soul|link=Soul rune]]       </span>\",\"level\":\"83\",\"type\":\"Teleport\",\"spellbook\":\"Arceuus\"}","page_name":"Barrows Teleport","spellbook":"arceuus"},
+    {"page_name_sub":"Minigame Teleport","json":"{\"slayerlevel\":\"\",\"exp\":\"0\",\"cost\":\"None ''(see article)''\",\"level\":\"1\",\"type\":\"Teleport\",\"spellbook\":\"All\"}","page_name":"Minigame Teleport","spellbook":"all"},
+    {"page_name_sub":"Battlefront Teleport","json":"{\"slayerlevel\":\"\",\"exp\":\"19\",\"cost\":\"<span style=\\\"white-space:nowrap\\\"> <sup>1</sup>[[File:Earth rune.png|Earth|link=Earth rune]] <sup>1</sup>[[File:Fire rune.png|Fire|link=Fire rune]]        <sup>1</sup>[[File:Law rune.png|Law|link=Law rune]]          </span>\",\"level\":\"23\",\"type\":\"Teleport\",\"spellbook\":\"Arceuus\"}","page_name":"Battlefront Teleport","spellbook":"arceuus"}
   ]
 }

@@ -10,7 +10,7 @@ import { createDatasets, datasetDefinitions } from '../../../src/main/wiki/index
 import { DEFAULT_LIMITS, TRAVEL_PAGES_TTL_MS, loadTravelPages, travelEntry, travelPageTitles } from '../../../src/main/wiki/travelPages.js';
 import { findTemplates } from '../../../src/shared/setup/wikitext.js';
 import { transportSection } from '../../../src/shared/travel/sections.js';
-import { placePages, travelMonsterPages } from '../../shared/travel/data.js';
+import { standInMonsterPages, standInPlacePages } from '../../shared/travel/data.js';
 import { fakeWiki } from './fakeWiki.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -46,9 +46,9 @@ const standInMonster = (title, i) => ({
   content: `A '''${title}''' is a monster written for the tests.\n\n==Locations==\n{{LocTableHead}}\n{{LocLine\n|name = ${title}\n|location = [[Test place ${pad(i + 1)}]]\n|levels = 50\n|members = Yes\n|mapID = 0\n|plane = 0\n|x:3000,y:3000\n}}\n{{LocTableBottom}}\n`,
 });
 const PAGES = [
-  ...placePages(),
+  ...standInPlacePages(),
   ...STAND_IN_PLACES.map(standInPlace),
-  ...travelMonsterPages(),
+  ...standInMonsterPages(),
   ...STAND_IN_MONSTERS.map(standInMonster),
 ];
 const PAGE = new Map(PAGES.map((page) => [page.title, page]));

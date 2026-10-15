@@ -1,0 +1,7 @@
+{
+  "bucketQuery": "bucket('infobox_spell').select('page_name','page_name_sub','spellbook','json').limit(500).run()",
+  "bucket": [
+    {"page_name":"Test Teleport","page_name_sub":"Test Teleport","spellbook":"Standard","json":"{\"level\":25}"},
+    {"page_name":"Test Ancient Teleport","page_name_sub":"Test Ancient Teleport","spellbook":"Ancient","json":"{\"level\":90}"}
+  ]
+}

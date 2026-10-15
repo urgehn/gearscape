@@ -19,7 +19,7 @@ import { createAccountStore } from '../src/main/sync/accountStore.js';
 import { SECTION_SOURCES } from '../src/shared/account.js';
 import { SKILL_KEYS, xpForLevel } from '../src/shared/skills.js';
 import * as fx from '../test/shared/setup/data.js';
-import { placePages } from '../test/shared/travel/data.js';
+import { standInPlacePages } from '../test/shared/travel/data.js';
 import { datasetValues, writeDatasetCache } from './data/seed-cache.mjs';
 
 // The levels each bank was put together for, as its description in banks.json states them.
@@ -155,7 +155,7 @@ export function profileRaw() {
   const moved = (text) => (typeof text === 'string' && text.startsWith(from) ? `${title}${text.slice(from.length)}` : text);
   raw.pages.set(title, { ...fx.slayerRawPage(from), title });
   raw.bucketRows = [...raw.bucketRows, ...fx.slayerBucketRows(from).map((row) => ({ ...row, page_name: title, page_name_sub: moved(row.page_name_sub) }))];
-  const places = new Map(placePages().map((page) => [page.title, page]));
+  const places = new Map(standInPlacePages().map((page) => [page.title, page]));
   raw.travelPageTexts = new Map(TRAVEL_STAND_INS.pages.map(([place, page]) => {
     if (!places.has(page)) throw new Error(`no place page of the travel fixtures is called "${page}"`);
     return [place, { ...places.get(page), title: place }];

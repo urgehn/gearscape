@@ -35,7 +35,7 @@ import { SKILL_KEYS, xpForLevel } from '../../src/shared/skills.js';
 import { buildTravel, buildTravelShared } from '../../src/shared/travel/travel.js';
 import * as fx from '../shared/setup/data.js';
 import {
-  MONSTER_TITLES, PLACE_TITLES, placePages, strategyPages, transportTable, travelIndex, travelItemRows, travelMonsterPages, travelTaskPages,
+  STAND_IN_MONSTER_TITLES, STAND_IN_PLACE_TITLES, standInMonsterPages, standInPlacePages, strategyPages, transportTable, travelIndex, travelItemRows, travelTaskPages,
 } from '../shared/travel/data.js';
 
 const LINE = /^[A-Za-z][A-Za-z0-9 ._()-]*: -?\d+(\.\d+)?$/;
@@ -44,8 +44,8 @@ const LINE = /^[A-Za-z][A-Za-z0-9 ._()-]*: -?\d+(\.\d+)?$/;
 
 const held = ({ title, revid, timestamp, content }) => ({ title, revid, timestamp, content, checkedAt: fx.FIXTURE_NOW, stale: false });
 const gearPages = [...strategyPages(), ...fx.GOLDEN.map(fx.rawPage), ...fx.SLAYER_GOLDEN.map(fx.slayerRawPage)].map(held);
-const travelPages = [...placePages(), ...travelMonsterPages()];
-const LIST = { generatedAt: '2026-10-15', places: ['Barrows', 'Taverley Dungeon', ...PLACE_TITLES].sort(), monsterPages: [...MONSTER_TITLES].sort(), konarAreas: [] };
+const travelPages = [...standInPlacePages(), ...standInMonsterPages()];
+const LIST = { generatedAt: '2026-10-15', places: ['Barrows', 'Taverley Dungeon', ...STAND_IN_PLACE_TITLES].sort(), monsterPages: [...STAND_IN_MONSTER_TITLES].sort(), konarAreas: [] };
 const VALUES = {
   'gear-tables': { order: gearPages.map((page) => page.title), pages: Object.fromEntries(gearPages.map((page) => [page.title, page])) },
   'slayer-tasks': { ...fx.slayerTasksValue(), pages: { ...fx.slayerTasksValue().pages, ...Object.fromEntries(travelTaskPages().map((page) => [page.title, held(page)])) } },

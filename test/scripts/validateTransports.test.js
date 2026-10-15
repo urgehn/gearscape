@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { checkTransports, reportLines, transportSections } from '../../scripts/data/validate-transports.mjs';
 import { tables } from '../../src/shared/data/index.js';
 import { index, questNames, rawPage, taskPages } from '../shared/setup/data.js';
-import { placePages, sourcePages, spellRows, strategyPages, travelTaskPages } from '../shared/travel/data.js';
+import { sourcePages, standInPlacePages, standInSpellRows, strategyPages, travelTaskPages } from '../shared/travel/data.js';
 
 const { transports } = tables;
 const WIKI = 'https://oldschool.runescape.wiki/w/';
@@ -19,9 +19,9 @@ const tableOf = (methods, more = {}) => ({ ...structuredClone(transports), metho
 const sections = () => transportSections({
   strategyPages: strategyPages(),
   taskPages: [...travelTaskPages(), ...taskPages()],
-  placePages: placePages(),
+  placePages: standInPlacePages(),
 });
-const pages = () => new Map([...strategyPages(), ...travelTaskPages(), ...sourcePages(), ...placePages()].map((page) => [page.title, page.content]));
+const pages = () => new Map([...strategyPages(), ...travelTaskPages(), ...sourcePages(), ...standInPlacePages()].map((page) => [page.title, page.content]));
 const run = (table, more = {}) => checkTransports({ table, index: index(), sections: sections(), pages: pages(), questNames: questNames(), spellRows: null, ...more });
 const spell = (name, book, level) => ({
   id: `spell:${name.toLowerCase()}`,
@@ -90,7 +90,7 @@ describe('validate-transports', () => {
   it("validate-transports: a spell's level and book differ from the bucket", () => {
     // "Test Teleport" is level 25 on the standard book; "Test Ancient Teleport" 90 on the Ancient one.
     const spells = [spell('Test Teleport', 'Standard', 30), spell('Test Ancient Teleport', 'Lunar', 90), spell('Test Lost Teleport', 'Standard', 1)];
-    const { problems } = run(tableOf(spells), { spellRows: spellRows() });
+    const { problems } = run(tableOf(spells), { spellRows: standInSpellRows() });
     expect(problems).toEqual(some(
       /^spell:test teleport: the bucket gives level 25, the table 30$/,
       /^spell:test ancient teleport: the bucket gives the Ancient spellbook, the table Lunar$/,

@@ -38,7 +38,7 @@ import { buildWikiItemIndex } from '../../src/shared/items/wikiIndex.js';
 import { REASON_CODES, reason } from '../../src/shared/setup/reasons.js';
 import { buildRequiredIndex, requiredFor } from '../../src/shared/setup/required.js';
 import * as fx from '../shared/setup/data.js';
-import { MONSTER_TITLES, PLACE_TITLES, placePages, travelMonsterPages } from '../shared/travel/data.js';
+import { STAND_IN_MONSTER_TITLES, STAND_IN_PLACE_TITLES, standInMonsterPages, standInPlacePages } from '../shared/travel/data.js';
 import { fakeWiki } from '../main/wiki/fakeWiki.js';
 
 // The app's own reading of the table of required items and its two item indexes, each wrapped
@@ -556,8 +556,8 @@ describe('dry run', () => {
   it('dry run: prints the size of travel-pages once its pages are seeded, and -1 without a request while they are not', async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), 'gearscape-dry-run-test-'));
     // The place and monster pages of the travel fixtures, as loadSaved() hands over saved pages.
-    const travelPageTexts = new Map([...placePages(), ...travelMonsterPages()].map((page) => [page.title, page]));
-    const travelTitles = { generatedAt: '2026-10-15', places: [...PLACE_TITLES], monsterPages: [...MONSTER_TITLES], konarAreas: [] };
+    const travelPageTexts = new Map([...standInPlacePages(), ...standInMonsterPages()].map((page) => [page.title, page]));
+    const travelTitles = { generatedAt: '2026-10-15', places: [...STAND_IN_PLACE_TITLES], monsterPages: [...STAND_IN_MONSTER_TITLES], konarAreas: [] };
     await writeDatasetCache(dir, await datasetValues({ ...goldenRaw(), travelPageTexts }, { slices: true, travelTitles }), Date.now());
 
     const { stats } = await measureDryRun({ cache: dir, account: syntheticAccount('mid', Date.now()), tables: fx.tables() });
