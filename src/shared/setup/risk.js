@@ -314,7 +314,7 @@ const noFigure = (why) => ({
 //     active, why: null|'off'|'noPrices'|'noTable',
 //     keepers: [place], kept: [RiskEntry], lost: [RiskEntry], notCounted: [name], gone: [name],
 //     leftOut: [{ ref, ownedId, loss, basis, cause }], total: number|null,
-//     weaponUnkept: { name, gp }|null, requiredUnkept: [{ slot, name, gp }] }
+//     weaponUnkept: { name, gp, cheaper?: { name, gp } }|null, requiredUnkept: [{ slot, name, gp }] }
 //   RiskEntry { place, ownedId, name, loss, basis, to, keepValue, designated }
 // The one place the figure and the kept items are worked out. kept: the K entries keptOf()
 // keeps over everything worn and carried; lost: the rest, in the order worn, then carried;

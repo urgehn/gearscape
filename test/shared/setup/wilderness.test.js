@@ -44,6 +44,7 @@ const BLACK_SLAYER_HELMET_I = 19641;
 const CRYSTAL_HALBERD = 23987;
 const DRAGON_BOOTS = 11840;
 const DRAGON_DAGGER_P = 1231;
+const DRAGON_DAGGER_PPP = 5698;
 const DRAGON_DEFENDER = 12954;
 const DRAGON_DEFENDER_T = 19722;
 const DRAGON_MACE = 1434;
@@ -312,7 +313,9 @@ describe('wilderness: the rule at the bosses of the fixtures', () => {
     expect(selection.risk.keepers).toEqual([]);
     expect(pickOf(selection, 'weapon').ownedId).toBe(ABYSSAL_WHIP);
     expect(selection.risk.kept).toEqual([]);
-    expect(selection.risk.weaponUnkept).toEqual({ name: 'Abyssal whip', gp: price(ABYSSAL_WHIP) });
+    // Beside it, the weapon the walk would wear under the limit (review of the built work,
+    // finding 5): the mid bank's Dragon dagger(p++). The whip is not swapped for it.
+    expect(selection.risk.weaponUnkept).toEqual({ name: 'Abyssal whip', gp: price(ABYSSAL_WHIP), cheaper: { name: 'Dragon dagger(p++)', gp: price(DRAGON_DAGGER_PPP) } });
     // The whip's loss is part of the figure; the other slots are those of S1 at most the limit.
     expect(selection.risk.total).toBeGreaterThan(price(ABYSSAL_WHIP));
     for (const slot of WORN_SLOTS.filter((each) => each !== 'weapon')) {
@@ -733,7 +736,7 @@ describe('wilderness: special-attack weapons, the order and the summaries', () =
     expect(selection.risk.keepers).toEqual([]);
     expect(pickOf(selection, 'weapon')).toMatchObject({ ownedId: ABYSSAL_WHIP, risk: { designated: false, kept: false } });
     expect(selection.risk.kept.map((entry) => entry.name)).toEqual(['Slayer helmet (i)']);
-    expect(selection.risk.weaponUnkept).toEqual({ name: 'Abyssal whip', gp: price(ABYSSAL_WHIP) });
+    expect(selection.risk.weaponUnkept).toEqual({ name: 'Abyssal whip', gp: price(ABYSSAL_WHIP), cheaper: { name: 'Dragon dagger(p++)', gp: price(DRAGON_DAGGER_PPP) } });
     expect(selection.risk.requiredUnkept).toEqual([]);
     expect(detail(selection.slots.head, 'RISK_KEPT_FREE').params).toEqual({ kept: 1 });
     expect(detail(selection.slots.weapon, 'RISK_KEPT')).toBeUndefined();

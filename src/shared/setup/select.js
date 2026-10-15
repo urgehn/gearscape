@@ -1385,6 +1385,11 @@ function createWalk(ctx, call, required, rule = null) {
       if (rule !== null) {
         // An item a row needs, worn over the limit and not kept: what of the row costs less.
         for (const { slot } of summary.requiredUnkept) selection.slots[slot].details.push(...requiredBuy(slot));
+        // The weapon worn over the limit and not kept: the one the walk would wear under the limit.
+        if (summary.weaponUnkept !== null) {
+          const cheaper = cheaperWeapon(selection.slots.weapon.pick);
+          if (cheaper !== null) summary.weaponUnkept = { ...summary.weaponUnkept, cheaper };
+        }
         const weapon = selection.slots.weapon;
         if (weapon.pick !== null && ctx.deathIndex.alwaysLostOf(weapon.pick.ownedId) === 'ether') weapon.warnings.push(reason('RISK_ETHER', { weapon: weapon.pick.name }));
         const ammo = selection.slots.ammo;
@@ -1394,6 +1399,22 @@ function createWalk(ctx, call, required, rule = null) {
     }
     selection.risk = summary;
     return selection;
+  }
+
+  // The weapon the rule would wear if the weapon too had to cost the limit or less to lose: the
+  // weapon walk of today (pickWeapon()) with every copy over the limit passed over and a fill only
+  // among what is cheap, the best-ranked under the limit as ruling 2 has it for the other slots.
+  // For a weapon worn over the limit and not kept (W§5.6 step 13): the rule still never swaps it
+  // (review of the built work, finding 5, which waits for the user's word), and RISK_WEAPON_UNKEPT
+  // names this one beside it. worn: the pick of the weapon slot. → { name, gp } | null where the
+  // walk finds none, or the same item.
+  function cheaperWeapon(worn) {
+    if (locks.has('weapon') || worn === null) return null;
+    const modes = Object.fromEntries(Object.keys(sets).map((setId) => [setId, setId === lockedSet ? 'on' : 'risk']));
+    const found = pickWeapon({ modes, weapon: null, veto: vetoOf('cheap'), fillFilter: 'cheap' }, false).found ?? null;
+    if (found === null || found.ownedId === worn.ownedId) return null;
+    const { loss } = riskOfId(found.ownedId);
+    return Number.isFinite(loss) ? { name: index.nameOf(found.ownedId), gp: loss } : null;
   }
 
   // RISK_AMMO of what the weapon fires (D20; review of the built work, finding 6): the price of one

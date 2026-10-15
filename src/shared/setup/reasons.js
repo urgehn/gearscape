@@ -229,14 +229,24 @@ const riskKept = refusing(
   },
 );
 
-// role 'required' (review, D26): an item of a slot a row of required items locks.
+// role 'required' (review, D26): an item of a slot a row of required items locks. cheaper,
+// cheaperGp (with limit): the weapon the rule would wear under the limit (review of the built
+// work, finding 5), named beside the weapon, which is not swapped for it.
 const weaponUnkept = refusing(
-  (params) => (!has(params.role) || params.role === 'required' ? null : 'role'),
+  (params) => {
+    if (has(params.role) && params.role !== 'required') return 'role';
+    if (has(params.cheaper) !== has(params.cheaperGp)) return has(params.cheaper) ? 'cheaper' : 'cheaperGp';
+    return has(params.cheaper) && (has(params.role) || !has(params.limit)) ? 'cheaper' : null;
+  },
   (params) => {
     const unkept = '{item} is not among the items kept with this setting.';
-    return params.role === 'required'
-      ? `${unkept} It is worn because this setup needs it, and nothing found for its slot that does the same costs {limit} gp or less to lose. About {gp} gp of the figure is {item}.`
-      : `${unkept} About {gp} gp of the figure is the weapon.`;
+    if (params.role === 'required') {
+      return `${unkept} It is worn because this setup needs it, and nothing found for its slot that does the same costs {limit} gp or less to lose. About {gp} gp of the figure is {item}.`;
+    }
+    const weapon = `${unkept} About {gp} gp of the figure is the weapon.`;
+    return has(params.cheaper)
+      ? `${weapon} Of the weapons found in your synced bank that this setup can use and that cost {limit} gp or less to lose, GearScape would pick {cheaper} (about {cheaperGp} gp).`
+      : weapon;
   },
 );
 
@@ -611,7 +621,7 @@ const CATALOGUE = {
     'If a revenant kills you in the Revenant Caves: the wiki says that death counts as a kill by another player even when no player fought you, so what you do not keep is lost as it would be to a player.'],
   // One note per cause that has items (review, finding 11).
   RISK_SPECIAL_LEFT: ['RULE', 'info', 'items cause', 'limit', specialLeft],
-  RISK_WEAPON_UNKEPT: ['RULE', 'warn', 'item gp', 'role limit', weaponUnkept],
+  RISK_WEAPON_UNKEPT: ['RULE', 'warn', 'item gp', 'role limit cheaper cheaperGp', weaponUnkept],
   RISK_NO_PRICES: ['RULE', 'warn', '', '',
     'Prices are not downloaded, so this setup could not be picked for risk. It is the setup GearScape picks anywhere else.'],
   // 6.2 Per-slot details
@@ -749,7 +759,7 @@ const NUMBER_FORMATS = {
   RISK_KEPT_RULE: { setting: formatNumber },
   RISK_TOTAL: { gp: formatGp, kept: formatNumber },
   RISK_SPECIAL_LEFT: { limit: formatNumber },
-  RISK_WEAPON_UNKEPT: { gp: formatGp, limit: formatNumber },
+  RISK_WEAPON_UNKEPT: { gp: formatGp, limit: formatNumber, cheaperGp: formatGp },
   RISK_KEPT: { kept: formatNumber, gain: String },
   RISK_KEPT_FREE: { kept: formatNumber },
   RISK_ASSUMED_VALUE: { gp: formatGp },

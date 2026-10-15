@@ -44,6 +44,7 @@ const ARDOUGNE_CLOAK_2 = 13122;
 const CRYSTAL_HALBERD = 23987;
 const DRAGON_CLAWS = 13652;
 const DRAGON_DAGGER_P = 1231;
+const DRAGON_DAGGER_PPP = 5698;
 const DRAGON_MACE = 1434;
 const FEROCIOUS_GLOVES = 22981;
 const FIGHTER_TORSO = 10551;
@@ -216,7 +217,13 @@ describe('wildernessSetup: the risk of a setup and its notes', () => {
 
     expect(problems).toEqual([]);
     expect(result.risk.keptItems).toEqual([]);
-    expect(noted(result, 'RISK_WEAPON_UNKEPT')).toEqual([reason('RISK_WEAPON_UNKEPT', { item: 'Abyssal whip', gp: price(ABYSSAL_WHIP) })]);
+    // With the weapon the walk would wear under the limit (review of the built work, finding 5).
+    expect(noted(result, 'RISK_WEAPON_UNKEPT')).toEqual([
+      reason('RISK_WEAPON_UNKEPT', { item: 'Abyssal whip', gp: price(ABYSSAL_WHIP), cheaper: 'Dragon dagger(p++)', cheaperGp: price(DRAGON_DAGGER_PPP), limit: LIMIT }),
+    ]);
+    expect(reasonSentence(noted(result, 'RISK_WEAPON_UNKEPT')[0])).toBe(
+      'Abyssal whip is not among the items kept with this setting. About 786K gp of the figure is the weapon. Of the weapons found in your synced bank that this setup can use and that cost 25,000 gp or less to lose, GearScape would pick Dragon dagger(p++) (about 17.1K gp).',
+    );
     expect(noted(result, 'RISK_TOTAL')).toEqual([reason('RISK_TOTAL', { gp: result.risk.total, kept: 0 })]);
     expect(codes(riskNotes(result))).not.toContain('RISK_SKULL');
     expect(codes(riskNotes(result))).not.toContain('RISK_PROTECT_ITEM');
@@ -395,7 +402,7 @@ describe('wildernessSetup: a slot a row of required items locks (D26)', () => {
     expect(noted(result, 'RISK_MODE')).toEqual([reason('RISK_MODE', { kept: 0, limit: LIMIT, required: ['Slayer helmet (i)'] })]);
     // The weapon first, then the required item.
     expect(noted(result, 'RISK_WEAPON_UNKEPT')).toEqual([
-      reason('RISK_WEAPON_UNKEPT', { item: 'Abyssal whip', gp: price(ABYSSAL_WHIP) }),
+      reason('RISK_WEAPON_UNKEPT', { item: 'Abyssal whip', gp: price(ABYSSAL_WHIP), cheaper: 'Dragon dagger(p++)', cheaperGp: price(DRAGON_DAGGER_PPP), limit: LIMIT }),
       reason('RISK_WEAPON_UNKEPT', { item: 'Slayer helmet (i)', gp: 854552.5, role: 'required', limit: LIMIT }),
     ]);
     expect(reasonSentence(noted(result, 'RISK_MODE')[0])).toBe(

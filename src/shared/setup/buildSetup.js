@@ -434,7 +434,10 @@ function riskNotes(ctx, call, risk, selection) {
   if (risk.notCounted.length > 0) notes.push(reason('RISK_NOT_COUNTED', { items: risk.notCounted }));
   if (risk.gone.length > 0) notes.push(reason('RISK_GONE_WORN', { items: risk.gone }));
   const weapon = selection?.risk?.weaponUnkept ?? null;
-  if (weapon !== null) notes.push(reason('RISK_WEAPON_UNKEPT', { item: weapon.name, gp: weapon.gp }));
+  if (weapon !== null) {
+    const cheaper = isRecord(weapon.cheaper) ? { cheaper: weapon.cheaper.name, cheaperGp: weapon.cheaper.gp, limit } : {};
+    notes.push(reason('RISK_WEAPON_UNKEPT', { item: weapon.name, gp: weapon.gp, ...cheaper }));
+  }
   for (const entry of risk.requiredUnkept) notes.push(reason('RISK_WEAPON_UNKEPT', { item: entry.name, gp: entry.gp, role: 'required', limit }));
   for (const cause of LEFT_CAUSES) {
     const items = risk.leftOut.filter((entry) => entry.cause === cause).map((entry) => ctx.index.nameOf(entry.ownedId));

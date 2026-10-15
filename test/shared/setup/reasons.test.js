@@ -1050,6 +1050,12 @@ const SENTENCES = [
     { item: 'Abyssal whip', gp: 1500000 },
     'Abyssal whip is not among the items kept with this setting. About 1.5M gp of the figure is the weapon.',
   ],
+  // (review of the built work, finding 5) The weapon the walk would wear under the limit.
+  [
+    'RISK_WEAPON_UNKEPT',
+    { item: 'Scythe of Vitur', gp: 1222565500, cheaper: 'Abyssal whip', cheaperGp: 24000, limit: 25000 },
+    'Scythe of Vitur is not among the items kept with this setting. About 1.22B gp of the figure is the weapon. Of the weapons found in your synced bank that this setup can use and that cost 25,000 gp or less to lose, GearScape would pick Abyssal whip (about 24K gp).',
+  ],
   // (review, D26)
   [
     'RISK_WEAPON_UNKEPT',
@@ -1353,7 +1359,7 @@ describe('reasons: the catalogue', () => {
       WILDERNESS_BOSS: ['maxLevel'],
       RISK_MODE: ['required'],
       RISK_SPECIAL_LEFT: ['limit'],
-      RISK_WEAPON_UNKEPT: ['role', 'limit'],
+      RISK_WEAPON_UNKEPT: ['role', 'limit', 'cheaper', 'cheaperGp'],
       RISK_KEPT: ['gain', 'metric', 'over'],
       RISK_ASSUMED_VALUE: ['plus'],
       RISK_LOSS: ['gp', 'to', 'plus'],
