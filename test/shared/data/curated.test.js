@@ -1415,11 +1415,12 @@ describe('validateTravelPages', () => {
 
   it('validate: travel-pages holds three lists of unique titles, at most 1,500', () => {
     // The generated list: the places of the Boss page and of the task tables, the monster pages of
-    // the Slayer catalogue, and no area of Konar while her page is not saved (question Q1).
+    // the Slayer catalogue, and Konar's areas from her page (saved by R2 of question Q1).
     expect(validateTravelPages(travelPages)).toEqual([]);
     expect(travelPages.places).toEqual(expect.arrayContaining(['Barrows', 'Taverley Dungeon', "Jormungand's Prison", 'Resource Area']));
     expect(travelPages.monsterPages).toEqual(expect.arrayContaining(['Cockatrice', 'Baby blue dragon', 'Brutal blue dragon', 'Rockslug', 'Killerwatt']));
-    expect(travelPages.konarAreas).toEqual([]);
+    expect(travelPages.konarAreas).toEqual(expect.arrayContaining(['Abyssal Area', 'Catacombs of Kourend', 'Karuulm Slayer Dungeon', 'Taverley Dungeon']));
+    expect(travelPages.konarAreas).not.toContain('Task weight');
     expect(travelPages.places.length + travelPages.monsterPages.length + travelPages.konarAreas.length).toBeLessThanOrEqual(1500);
 
     expect(validateTravelPages(list())).toEqual([]);

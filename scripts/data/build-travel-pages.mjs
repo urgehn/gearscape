@@ -48,14 +48,22 @@ function titleOf(page) {
   return title === '' ? '' : `${title[0].toUpperCase()}${title.slice(1)}`;
 }
 
+// A header of the column of her locations: "Location(s)" as a word of its own, as the page
+// fetched by R2 writes it ("Possible locations").
+const LOCATION_HEADER = /(^|\s)locations?$/;
+
 // wikitext: Konar's page. → [title]: every page the column of her locations links (a column
-// whose header begins with "Location"), in no other table and in no footnote, sorted, each once.
+// whose header ends in the word "Location" or "Locations"), in no other column or table and in no
+// footnote, sorted, each once.
 export function konarAreasOf(wikitext) {
   if (typeof wikitext !== 'string') return [];
   const areas = wikiTables(stripInert(wikitext)).flatMap((table) => {
-    const column = table.headers.findIndex((header) => plainText(header).trim().toLowerCase().startsWith('location'));
+    const column = table.headers.findIndex((header) => LOCATION_HEADER.test(plainText(header).trim().toLowerCase()));
     if (column < 0) return [];
-    return table.rows.flatMap((cells) => topLevel(String(cells[column] ?? '').replace(FOOTNOTES, ''))
+    // A row whose one cell spans the column of the monster and that of the locations (the row of
+    // totals at the foot of her table) is no assignment.
+    const assignments = table.rows.filter((cells) => column === 0 || cells[0] !== cells[column]);
+    return assignments.flatMap((cells) => topLevel(String(cells[column] ?? '').replace(FOOTNOTES, ''))
       .filter((piece) => piece.kind === 'link' && !OTHER_NAMESPACE.test(piece.target))
       .map((piece) => titleOf(plainText(piece.target.split('#')[0]))));
   });

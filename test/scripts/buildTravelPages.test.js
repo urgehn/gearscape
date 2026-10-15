@@ -114,6 +114,38 @@ describe('build-travel-pages', () => {
     expect(withKonar.counts.total).toBe(withKonar.table.places.length + withKonar.table.monsterPages.length + 3);
   });
 
+  it('build-travel-pages: Konar\'s areas are read from the column "Possible locations" as her saved page writes it, and not from the alternatives', () => {
+    // The shape of the page fetched by R2 (revision 15367337): a header with a sort value, the
+    // areas as list items of one cell, a column "Alternative(s)" whose links name a place and a
+    // monster of another task (neither is an area), and a row of totals at the foot.
+    const page = `{| class="wikitable sortable lighttable"
+!Monster
+!data-sort-value=""|Possible locations
+!Amount
+!class="unsortable"|Alternative(s)
+|-
+|[[Test dragon]]s
+|
+*[[Test Dungeon]]
+*[[Test Area|Test Cave]]
+|120-170
+|
+*[[Test Dungeon]]: [[Test deviant]]
+|-
+|[[Testmonster]]
+|
+*[[Test Tower]]
+|50
+| {{NA|None}}
+|-
+!colspan="4" |Total [[task weight]]
+!{{#var:weight}}
+|}`;
+    // The closing row spans the columns of the monster and of the locations: it is no assignment,
+    // and its link to the page "Task weight" no area.
+    expect(konarAreasOf(page)).toEqual(['Test Area', 'Test Dungeon', 'Test Tower']);
+  });
+
   describe('the file', () => {
     let dir = null;
     let file = null;
