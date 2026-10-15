@@ -4,10 +4,11 @@
 // area the data does not name, and an item that was not found while one of bank, inventory and
 // worn items is not known. Absence is only stated when every place was looked at.
 
-import { sectionValue } from '../account.js';
+import { caMarkId, diaryMarkId, manualMarkId, sectionValue } from '../account.js';
 import { combatLevel } from '../combat.js';
-import { formatGp, slugOf } from '../format.js';
+import { formatGp, formatNumber, slugOf } from '../format.js';
 import { COINS, PLATINUM_TOKEN } from '../items/owned.js';
+import { CA_TIERS, caPoints } from '../progress/combat.js';
 import { SKILLS, xpForLevel } from '../skills.js';
 
 const PLATINUM_TOKEN_GP = 1000;
@@ -53,22 +54,103 @@ export function sameQuest(a, b) {
 // The state of the quest `wanted` (a questKey) in one name-to-state record. The wiki shortens
 // some names ("Desert Treasure II" for "Desert Treasure II - The Fallen Empire"), so a single
 // quest named "<wanted> - …" also counts. Two such quests are a guess, and nothing is returned.
-function questStateIn(quests, wanted) {
+// exact: only the quest of that name counts (a quest with parts, whose parts are named
+// "<wanted> - …" and are no other name of it).
+function questStateIn(quests, wanted, exact = false) {
   if (!isRecord(quests)) return null;
   const known = Object.entries(quests)
     .filter(([, state]) => QUEST_STATES.includes(state))
     .map(([name, state]) => [questKey(name), state]);
   const equal = known.find(([key]) => key === wanted);
   if (equal) return equal[1];
+  if (exact) return null;
   const longer = known.filter(([key]) => key.startsWith(`${wanted} - `));
   return longer.length === 1 ? longer[0][1] : null;
 }
 
+// parts: { [questKey of a quest with parts]: [the game's name of each part] } (the catalogue's
+// questParts, D28). → the parts of the quest `wanted`, or null for a quest without parts.
+function partsOf(parts, wanted) {
+  const named = isRecord(parts) && Object.hasOwn(parts, wanted) ? parts[wanted] : null;
+  return Array.isArray(named) && named.length > 0 && named.every(isName) ? named : null;
+}
+
 // What the game reported comes first, what the user entered by hand second. null: not known.
-export function findQuestState(account, questName) {
+// parts: the catalogue's questParts (D28). A quest with parts takes its state from them where the
+// sync gives the quest itself none: FINISHED when every part is, NOT_STARTED when every part is,
+// IN_PROGRESS otherwise, and not known while one part's state is not known (each part synced,
+// else by hand). Without parts the answer is as it always was.
+export function findQuestState(account, questName, parts = null) {
   const wanted = questKey(questName);
   if (wanted === '') return null;
-  return questStateIn(sectionValue(account, 'quests'), wanted) ?? questStateIn(account?.manual?.quests, wanted);
+  const synced = sectionValue(account, 'quests');
+  const ofParts = partsOf(parts, wanted);
+  if (ofParts === null) return questStateIn(synced, wanted) ?? questStateIn(account?.manual?.quests, wanted);
+
+  const own = questStateIn(synced, wanted, true);
+  if (own !== null) return own;
+  const states = ofParts.map((part) => findQuestState(account, part));
+  if (states.includes(null)) return null;
+  if (states.every((state) => state === 'FINISHED')) return 'FINISHED';
+  if (states.every((state) => state === 'NOT_STARTED')) return 'NOT_STARTED';
+  return 'IN_PROGRESS';
+}
+
+// The keys of the quests with parts (the parents of the catalogue's questParts).
+const parentsOf = (parts) => new Set(isRecord(parts) ? Object.keys(parts).filter((key) => partsOf(parts, key) !== null) : []);
+
+// The bounds of the account's quest points worked out from the states of its quests, once per
+// account and table of points.
+const boundsMade = new WeakMap();
+
+// account: an account. ctx: { questPoints: Map<questKey, number>|{ [questKey]: number}, questParts }.
+// → { lower, upper } | null (D9, plan 5.6): lower, the points of the quests known FINISHED (synced,
+// else by hand; a part by its own state); upper, lower and the points of every quest whose state
+// is not known (a quest known NOT_STARTED or IN_PROGRESS adds nothing). upper is Infinity where a
+// quest the account names as finished, or with a state that is none of the three, is not in the
+// table of points (a quest with parts is not counted itself: its parts are), and where the account
+// has neither a quests section nor a state set by hand. null without the table. The section
+// questPoints is not read here: where it is there it is the account's count (evaluateReq).
+export function questPointBounds(account, ctx) {
+  const table = ctx?.questPoints;
+  const rows = table instanceof Map ? [...table] : isRecord(table) ? Object.entries(table) : null;
+  if (rows === null) return null;
+  const cached = isRecord(account) ? boundsMade.get(table)?.get(account) : undefined;
+  if (cached !== undefined && cached.parts === (ctx?.questParts ?? null)) return { ...cached.bounds };
+
+  const synced = sectionValue(account, 'quests');
+  const manual = account?.manual?.quests;
+  let lower = 0;
+  let upper = 0;
+  let open = !isRecord(synced) && !(isRecord(manual) && Object.keys(manual).length > 0);
+  const keys = new Set();
+  for (const [key, points] of rows) {
+    keys.add(key);
+    const state = findQuestState(account, key);
+    if (state === 'NOT_STARTED' || state === 'IN_PROGRESS') continue;
+    if (!isNumber(points)) open = true;
+    else if (state === 'FINISHED') {
+      lower += points;
+      upper += points;
+    } else upper += points;
+  }
+  // A quest the account names that the table does not hold, by its name or as the short or long
+  // form of one it holds.
+  const parents = parentsOf(ctx?.questParts);
+  const held = (key) => keys.has(key) || parents.has(key) || [...keys].some((other) => key.startsWith(`${other} - `) || other.startsWith(`${key} - `));
+  for (const record of [synced, manual]) {
+    if (!isRecord(record)) continue;
+    for (const [name, state] of Object.entries(record)) {
+      if (state !== 'NOT_STARTED' && state !== 'IN_PROGRESS' && !held(questKey(name))) open = true;
+    }
+  }
+
+  const bounds = { lower, upper: open ? Infinity : upper };
+  if (isRecord(account)) {
+    if (!boundsMade.has(table)) boundsMade.set(table, new WeakMap());
+    boundsMade.get(table).set(account, { parts: ctx?.questParts ?? null, bounds });
+  }
+  return { ...bounds };
 }
 
 // The four tiers of an area. The wiki writes "Kourend and Kebos Diary" where the game says
@@ -116,8 +198,8 @@ function evaluatePartial(req, account, state) {
   return leaf(req, entry(account?.manual?.unlocks, partialMarkId(req.quest)) === true ? 'met' : 'unknown');
 }
 
-function evaluateQuest(req, account) {
-  const state = findQuestState(account, req.quest);
+function evaluateQuest(req, account, ctx) {
+  const state = findQuestState(account, req.quest, ctx.questParts ?? null);
   if (req.state === 'partial') return evaluatePartial(req, account, state);
   if (state === null) return leaf(req, 'unknown');
   // Without a state the finished quest is meant, as in a wiki note that only names a quest.
@@ -125,10 +207,67 @@ function evaluateQuest(req, account) {
   return leaf(req, QUEST_STATES.indexOf(state) >= QUEST_STATES.indexOf(wanted) ? 'met' : 'unmet');
 }
 
+// Whether the user marked something with "I have this": only true counts.
+const marked = (account, id) => typeof id === 'string' && entry(account?.manual?.unlocks, id) === true;
+const diaryTierOf = (req) => (typeof req.tier === 'string' ? req.tier.toLowerCase() : '');
+
+// With the diaries section the synced tier answers, as it always did. Without it the tier's mark
+// answers met (D8); without the mark it is not known, never unmet.
 function evaluateDiary(req, account) {
-  const tier = typeof req.tier === 'string' ? req.tier.toLowerCase() : '';
-  const diary = findDiary(account, req.area);
-  return leaf(req, diary && DIARY_TIERS.includes(tier) ? threeValued(diary[tier]) : 'unknown');
+  const tier = diaryTierOf(req);
+  if (!DIARY_TIERS.includes(tier)) return leaf(req, 'unknown');
+  if (sectionValue(account, 'diaries') !== null) {
+    const diary = findDiary(account, req.area);
+    return leaf(req, diary ? threeValued(diary[tier]) : 'unknown');
+  }
+  return leaf(req, marked(account, diaryMarkId(req.area, tier)) ? 'met' : 'unknown');
+}
+
+// The quest points (D9): the section questPoints, where the exporter wrote one, is the account's
+// count; else the bounds of questPointBounds(): met at a lower bound that reaches the number, unmet
+// where even the upper bound falls short, else not known.
+function evaluateQp(req, account, ctx) {
+  if (!isNumber(req.points)) return leaf(req, 'unknown');
+  const exact = sectionValue(account, 'questPoints');
+  if (isRecord(exact) && Number.isInteger(exact.points) && exact.points >= 0) return leaf(req, exact.points >= req.points ? 'met' : 'unmet');
+  const bounds = questPointBounds(account, ctx);
+  if (bounds === null) return leaf(req, 'unknown');
+  if (bounds.lower >= req.points) return leaf(req, 'met');
+  return leaf(req, bounds.upper < req.points ? 'unmet' : 'unknown');
+}
+
+// A Combat Achievement tier as CA_TIERS writes it ("Elite"), null for none of the six.
+const caTierOf = (tier) => CA_TIERS.find((name) => typeof tier === 'string' && name.toLowerCase() === tier.trim().toLowerCase()) ?? null;
+
+// The points a tier requires, by the catalogue's tiers (readCaPage); null where not known.
+function thresholdOf(caTiers, tier) {
+  const found = listOf(caTiers?.tiers).find((row) => caTierOf(row?.name) === tier);
+  return isNumber(found?.threshold) ? found.threshold : null;
+}
+
+// The highest marked tier at or above `tier` (D8: a tier marked reaches every tier below it).
+const markedCaTier = (account, tier) => [...CA_TIERS.slice(CA_TIERS.indexOf(tier))].reverse().find((name) => marked(account, caMarkId(name))) ?? null;
+
+// A Combat Achievement tier (D8): with the section, the account's points against the tier's
+// threshold, not known where either is; without it the mark of the tier or of a higher one.
+function evaluateCa(req, account, ctx) {
+  const tier = caTierOf(req.tier);
+  if (tier === null) return leaf(req, 'unknown');
+  const section = sectionValue(account, 'ca');
+  if (section !== null) {
+    const points = caPoints(section, ctx.caTiers ?? null);
+    const threshold = thresholdOf(ctx.caTiers, tier);
+    if (points === null || threshold === null) return leaf(req, 'unknown');
+    return leaf(req, points >= threshold ? 'met' : 'unmet');
+  }
+  return leaf(req, markedCaTier(account, tier) !== null ? 'met' : 'unknown');
+}
+
+// A Slayer reward the exporter names (D8): its value in the section's `unlocks`.
+function evaluateSlayerUnlock(req, account) {
+  const unlocks = sectionValue(account, 'slayer')?.unlocks;
+  if (!isRecord(unlocks) || !isName(req.key)) return leaf(req, 'unknown');
+  return leaf(req, threeValued(entry(unlocks, req.key)));
 }
 
 function evaluateKc(req, ctx) {
@@ -181,7 +320,9 @@ function evaluateGroup(req, ctx) {
   return { status, missing, have: null, xpGap: gaps.length > 0 ? Math.min(...gaps) : null };
 }
 
-// ctx: { account, counts: Map<itemId, qty>, complete, kcOf(bossKey), onTaskFor(monsters) }.
+// ctx: { account, counts: Map<itemId, qty>, complete, kcOf(bossKey), onTaskFor(monsters),
+//        questPoints, caTiers, questParts }: the last three the progress catalogue's (D8), each
+//        null or left out where it is missing, and the leaves that read them are then not known.
 // Returns { status, missing, have, xpGap }: `missing` lists the single requirements that are not
 // met or not known, in order; `have` is the account's level for a single skill or combat
 // requirement; `xpGap` the xp still needed where the xp is known.
@@ -191,20 +332,53 @@ export function evaluateReq(req, ctx) {
   switch (req?.t) {
     case 'skill': return evaluateSkill(req, account);
     case 'combat': return evaluateCombat(req, account);
-    case 'quest': return evaluateQuest(req, account);
+    case 'quest': return evaluateQuest(req, account, context);
     case 'diary': return evaluateDiary(req, account);
+    case 'qp': return evaluateQp(req, account, context);
+    case 'ca': return evaluateCa(req, account, context);
     case 'kc': return evaluateKc(req, context);
     case 'item': return evaluateItem(req, context);
     case 'gp': return evaluateGp(req, context);
     case 'unlock': return evaluateUnlock(req, account, req.id);
-    case 'manual': return evaluateUnlock(req, account, typeof req.text === 'string' ? `manual:${req.text}` : null);
+    // Only the user can answer it, with its mark (D8): met, or not known; never unmet.
+    case 'manual': return leaf(req, marked(account, manualMarkId(req.text)) ? 'met' : 'unknown');
+    case 'slayerUnlock': return evaluateSlayerUnlock(req, account);
     case 'slayerTask': return evaluateSlayerTask(req, context);
     case 'all':
     case 'any': return evaluateGroup(req, context);
-    // 'ca' and 'qp': no data source of this stage says whether a Combat Achievement tier's reward
-    // is claimed or how many quest points the account has. Anything else is not a requirement
-    // this code knows, and must not pass for one that is met.
+    // Anything else is not a requirement this code knows, and must not pass for one that is met.
     default: return leaf(req, 'unknown');
+  }
+}
+
+// The mark of "I have this" that answers a single requirement where the sync cannot (D8, plan
+// 5.6), as { id, have }: a progress mark of an unlock, the mark of a manual requirement, the mark
+// of a partial quest (Getting there's) while the quest is neither finished nor known not started,
+// the mark of a diary tier without the diaries section, and that of a Combat Achievement tier
+// without the ca section (where a higher tier is marked, its mark, which answers this one too).
+// have: the mark is set. null for every other requirement, and where the sync answers.
+export function markOf(req, ctx) {
+  const account = ctx?.account ?? null;
+  const at = (id) => (typeof id === 'string' ? { id, have: marked(account, id) } : null);
+  switch (req?.t) {
+    case 'unlock': return isName(req.id) && req.id.startsWith('progress:') ? at(req.id) : null;
+    case 'manual': return at(manualMarkId(req.text));
+    case 'quest': {
+      if (req.state !== 'partial') return null;
+      const state = findQuestState(account, req.quest, ctx?.questParts ?? null);
+      return state === 'FINISHED' || state === 'NOT_STARTED' ? null : at(partialMarkId(req.quest));
+    }
+    case 'diary': {
+      const tier = diaryTierOf(req);
+      return sectionValue(account, 'diaries') === null && DIARY_TIERS.includes(tier) ? at(diaryMarkId(req.area, tier)) : null;
+    }
+    case 'ca': {
+      const tier = caTierOf(req.tier);
+      if (tier === null || sectionValue(account, 'ca') !== null) return null;
+      const higher = markedCaTier(account, tier);
+      return higher === null ? at(caMarkId(tier)) : at(caMarkId(higher));
+    }
+    default: return null;
   }
 }
 
@@ -234,16 +408,19 @@ function textOf(req) {
   switch (req?.t) {
     case 'skill': return `${SKILL_NAMES.get(req.skill) ?? capital(String(req.skill))} ${req.level}`;
     case 'combat': return `Combat level ${req.level}`;
-    case 'qp': return req.points === 1 ? '1 quest point' : `${req.points} quest points`;
+    // A number of quest points the wiki gives as a global the app could not read (plan 5.3, task 4).
+    case 'qp': return !isNumber(req.points) ? 'quest points' : req.points === 1 ? '1 quest point' : `${formatNumber(req.points)} quest points`;
     case 'quest': return questText(req);
     case 'diary': return `${capital(String(req.tier))} ${String(req.area).replace(/\s+diary$/i, '')} Diary`;
-    case 'ca': return `${req.tier} Combat Achievements`;
+    case 'ca': return `${caTierOf(req.tier) ?? req.tier} Combat Achievements`;
     case 'kc': return req.n === 1 ? '1 kill' : `${req.n} kills`;
     case 'item': return itemText(req);
     case 'gp': return `${formatGp(req.amount)} gp`;
     // An unlock of Getting there carries the words a sentence names it by.
     case 'unlock': return isName(req.text) ? req.text : String(req.id);
     case 'slayerTask': return slayerTaskText(req);
+    // A reward of the Slayer shop, by the shop's name for it ("Malevolent masquerade").
+    case 'slayerUnlock': return isName(req.text) ? req.text : isName(req.key) ? req.key : '';
     case 'manual': return String(req.text);
     case 'all': return joined(listOf(req.of).map(describeReq), ' and ', 'nothing');
     case 'any': return joined(listOf(req.of).map(describeReq), ' or ', 'nothing');

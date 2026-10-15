@@ -1,0 +1,523 @@
+// The goals of an account (the stage 3b part 1 plan, D11, D13, D18; 5.6; base 9.6 with the
+// amendment's 2 and 15): one goal per quest of the catalogue, diary tier, the next Combat
+// Achievement tier, validated milestone, boss to learn or to farm, the current Slayer task, and
+// the skill levels that are the last thing another goal misses. Each says whether the account has
+// done it (true, false, or null where the sync cannot say), what it requires with every leaf's
+// answer and sentence, what it leads to and what it gives. rank.js puts them in order.
+//
+// GoalRow {
+//   id, type: 'quest'|'diary'|'ca'|'unlock'|'bossLearn'|'bossFarm'|'skill'|'slayer', title, wikiPage,
+//   done: true|false|null,     null: not known (D11); a goal of null is never one to do now
+//   group, why, readiness, effort, score: null here; rankGoals() gives them (the figures are
+//                              read by closest(), checkProgress() and the dry run, never shown)
+//   requires, softReq,         the trees (5.6: a quest's QuestEntry.requires and soft, …); null for none
+//   status, soft,              evaluateReq of requires and of soft (soft null where there is none)
+//   caution: boolean,          a boss whose row of the boss list is 'caution' (a recommended level
+//                              short, a gear gap, a required item or a supply not found): its
+//                              leaves can all be met, and the list and Next steps still agree
+//   leaves: [Leaf],            every leaf of requires, then of soft, in tree order; of a choice
+//                              (`any`) that is met only the leaves of its first met alternative
+//   state, control, line, leads, rewards, extra: the Reasons and the control of 5.6
+//   basis: { order, length, tasks, weight, gpPerHour, tier, lowestReady, need, xpGap, direct,
+//            twoSteps, completes, quests }   what rank.js scores the goal by (plain data)
+// }
+// Leaf { key, req, status, reason, soft: boolean, notes: [Reason], mark: { id, have }|null,
+//        gap: number|null, goal: goalId|null }   notes: DIARY_LEVELS_NOTE, REQ_BOOSTABLE,
+//        REQ_TO_START; mark: "I have this" (have false) or "Undo" (have true) where only the user
+//        can answer; gap: the xp still needed of a skill level, the points still needed of a Combat
+//        Achievement tier; goal: the goal a hard leaf names (a quest, a diary tier, the Combat
+//        Achievement goal, a milestone by its mark, a boss by its kills), null for none
+//
+// Everything here is plain data, and building twice from the same input gives the same goals.
+
+import { diaryAreaSlug, diaryMarkId, sectionValue } from '../account.js';
+import { LADDER_TIERS } from '../bosses/ladder.js';
+import { formatNumber, slugOf } from '../format.js';
+import { describeReq, evaluateReq, findDiary, findQuestState, markOf, questKey, sameQuest } from '../requirements/evaluate.js';
+import { reqDetails, reqReason } from '../requirements/reqReason.js';
+import { reason } from '../setup/reasons.js';
+import { SKILLS, xpForLevel } from '../skills.js';
+import { CA_TIERS, caPoints } from './combat.js';
+import { DIARY_TIERS } from './diaries.js';
+
+// The goal types, in the order of GoalRow.type: the order ties are broken by.
+export const GOAL_TYPES = Object.freeze(['quest', 'diary', 'ca', 'unlock', 'bossLearn', 'bossFarm', 'skill', 'slayer']);
+// How many names a list of a row passes (5.8); the rest are counted in `more`.
+export const LIST_SHOWN = 3;
+
+const MILESTONE_MARK = 'progress:milestone:';
+const SKILL_NAMES = new Map(SKILLS.map(({ key, name }) => [key, name]));
+
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isText = (value) => typeof value === 'string' && value.trim() !== '';
+const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const lower = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+const own = (record, key) => (isObject(record) && typeof key === 'string' && Object.hasOwn(record, key) ? record[key] : undefined);
+
+// The id of the mark of a milestone, "I have this" of the milestone itself (D10, D18).
+export const milestoneMarkId = (id) => `${MILESTONE_MARK}${id}`;
+
+// The ids of the goals (5.6).
+export const questGoalId = (name) => `quest:${slugOf(name)}`;
+export const diaryGoalId = (area, tier) => `diary:${diaryAreaSlug(area)}:${tier}`;
+const caGoalId = (tier) => `ca:${slugOf(tier)}`;
+
+// A list of names as a row passes it: the first three, and how many more there are.
+function shortList(texts) {
+  const items = texts.slice(0, LIST_SHOWN);
+  const more = texts.length - items.length;
+  return more > 0 ? { items, more } : { items };
+}
+
+// --- Leaves --------------------------------------------------------------------------------------
+
+// The single requirements of a tree, in order, each with the place in the top `all` it stands in
+// (`top`, for a quest's "required to start"). A choice that is met gives only the leaves of its
+// first met alternative: those are what meets it.
+function leavesOf(req, ctx, top = null, found = []) {
+  if (!isObject(req)) return found;
+  if (req.t === 'all' || req.t === 'any') {
+    const parts = listOf(req.of);
+    const chosen = req.t === 'any' && evaluateReq(req, ctx).status === 'met'
+      ? [parts.find((part) => evaluateReq(part, ctx).status === 'met')]
+      : parts;
+    chosen.forEach((part, i) => leavesOf(part, ctx, top ?? (req.t === 'all' ? i : null), found));
+    return found;
+  }
+  found.push({ req, top });
+  return found;
+}
+
+// The xp still needed of a skill level, the points still needed of a Combat Achievement tier,
+// where they are known; null for every other leaf.
+function gapOf(req, evaluated, ctx) {
+  if (req.t === 'skill') return evaluated.xpGap;
+  if (req.t !== 'ca' || evaluated.status !== 'unmet') return null;
+  const points = caPoints(sectionValue(ctx.account, 'ca'), ctx.caTiers ?? null);
+  const tier = listOf(ctx.caTiers?.tiers).find((row) => lower(row?.name) === lower(req.tier));
+  return points !== null && isNumber(tier?.threshold) ? Math.max(0, tier.threshold - points) : null;
+}
+
+// tree: requires or soft. → [Leaf]. notes(req, top) gives the notes a leaf carries besides the
+// wiki's word on a boost.
+function leafRows(tree, ctx, soft, notes = () => []) {
+  const seen = new Set();
+  return leavesOf(tree, ctx).flatMap(({ req, top }) => {
+    const key = `${soft ? 'soft:' : ''}${JSON.stringify(req)}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    const evaluated = evaluateReq(req, ctx);
+    const { status, reason: said } = reqReason(req, ctx);
+    const mark = markOf(req, ctx);
+    return [{
+      key,
+      req,
+      status,
+      reason: said,
+      soft,
+      notes: notes(req, top),
+      mark: mark !== null && (status !== 'met' || mark.have === true) ? mark : null,
+      gap: gapOf(req, evaluated, ctx),
+    }];
+  });
+}
+
+const statusOf = (tree, ctx) => (isObject(tree) ? evaluateReq(tree, ctx).status : 'met');
+
+// The line of a goal (5.6): what of its hard requirement is missing, else what is not known, else
+// that every requirement is met; and GOAL_SOFT where advice is not met or not known.
+function lineOf(leaves) {
+  const hard = leaves.filter((leaf) => !leaf.soft);
+  const unmet = hard.filter((leaf) => leaf.status === 'unmet');
+  if (unmet.length > 0) return reason('GOAL_MISSING', shortList(unmet.map((leaf) => describeReq(leaf.req))));
+  const unknown = hard.filter((leaf) => leaf.status === 'unknown');
+  if (unknown.length > 0) return reason('GOAL_UNKNOWN', shortList(unknown.map((leaf) => describeReq(leaf.req))));
+  return reason('GOAL_MET');
+}
+
+function softLine(leaves) {
+  const open = leaves.filter((leaf) => leaf.soft && leaf.status !== 'met');
+  return open.length > 0 ? [reason('GOAL_SOFT', shortList(open.map((leaf) => describeReq(leaf.req))))] : [];
+}
+
+const doneOf = (answer) => (answer === 'met' ? true : answer === 'unmet' ? false : null);
+
+// What every goal has; `fields` gives the rest. The order is the goal's place among all of them.
+function goalRow(fields, ctx) {
+  const { requires = null, soft = null, notes, extra = [], basis = {}, ...rest } = fields;
+  const leaves = [...leafRows(requires, ctx, false, notes), ...leafRows(soft, ctx, true)];
+  return {
+    group: null,
+    why: null,
+    readiness: null,
+    effort: null,
+    score: null,
+    status: statusOf(requires, ctx),
+    soft: isObject(soft) ? statusOf(soft, ctx) : null,
+    caution: false,
+    leaves,
+    state: null,
+    control: null,
+    line: lineOf(leaves),
+    leads: null,
+    rewards: null,
+    ...rest,
+    requires,
+    softReq: soft,
+    extra: [...extra, ...softLine(leaves)],
+    basis: {
+      order: 0, length: null, tasks: null, weight: null, gpPerHour: null, tier: null, lowestReady: false, need: null,
+      xpGap: isObject(requires) ? evaluateReq(requires, ctx).xpGap : null, direct: [], twoSteps: [], completes: [], quests: [],
+      ...basis,
+    },
+  };
+}
+
+// --- The goals of each type ----------------------------------------------------------------------
+
+// The experience a quest gives by the Optimal quest guide, as reward names: "12,175 Hitpoints
+// experience".
+function questRewards(entry, catalogue) {
+  const row = listOf(catalogue.guide).find((guide) => guide?.kind === 'quest' && questKey(guide.name) === entry.key);
+  const xp = Object.entries(isObject(row?.xp) ? row.xp : {})
+    .filter(([skill, amount]) => SKILL_NAMES.has(skill) && isNumber(amount) && amount > 0)
+    .map(([skill, amount]) => `${formatNumber(amount)} ${SKILL_NAMES.get(skill)} experience`);
+  const unlocks = catalogue.unlocks instanceof Map ? listOf(catalogue.unlocks.get(entry.key)).map((unlock) => unlock.text).filter(isText) : [];
+  const items = [...new Set([...xp, ...unlocks])];
+  return items.length > 0 ? reason('GOAL_REWARDS', { items }) : null;
+}
+
+function questGoals(catalogue, account, ctx) {
+  const parts = isObject(catalogue.questParts) ? catalogue.questParts : null;
+  return listOf(catalogue.quests).map((entry) => {
+    const state = findQuestState(account, entry.name, parts);
+    const done = state === null ? null : state === 'FINISHED';
+    const hasParts = parts !== null && Object.hasOwn(parts, entry.key);
+    const toStart = new Set(listOf(entry.toStart));
+    return goalRow({
+      id: questGoalId(entry.name),
+      type: 'quest',
+      title: entry.name,
+      wikiPage: entry.page,
+      done,
+      requires: entry.requires,
+      soft: entry.soft,
+      notes: (req, top) => reqDetails(req, { toStart: top !== null && toStart.has(top) }),
+      state: done === null ? reason('GOAL_STATE_UNKNOWN', { kind: 'quest' }) : null,
+      // A quest with parts takes its state from them: they carry the select (D28).
+      control: done === null && !hasParts ? { kind: 'questState', name: entry.name } : null,
+      rewards: questRewards(entry, catalogue),
+      extra: isText(entry.difficulty) && isText(entry.length) ? [reason('QUEST_LENGTH', { difficulty: entry.difficulty, length: entry.length })] : [],
+      basis: { length: entry.length ?? null },
+    }, ctx);
+  });
+}
+
+// The names a reward or a notable unlock may name a milestone by: its page and its name.
+const milestoneNames = (milestones) => new Map(milestones.flatMap((row) => [[lower(row.page), row], [lower(row.name), row]]));
+
+function diaryGoals(catalogue, account, ctx) {
+  const synced = sectionValue(account, 'diaries') !== null;
+  const named = milestoneNames(listOf(catalogue.milestones));
+  return listOf(catalogue.diaries).flatMap((area) => DIARY_TIERS.map((tier) => {
+    const read = area.tiers?.[tier] ?? {};
+    const mark = diaryMarkId(area.area, tier);
+    // The exporter's `complete` of the tier where the sync has diaries; else the mark, or not known.
+    const complete = synced ? own(findDiary(account, area.area), tier) : undefined;
+    const done = synced ? (typeof complete === 'boolean' ? complete : null) : own(account?.manual?.unlocks, mark) === true ? true : null;
+    const forQuest = new Set(listOf(read.forQuest));
+    const matters = listOf(read.rewards).filter((reward) => listOf(reward.links).some((link) => named.has(lower(link)))).map((reward) => reward.text).filter(isText);
+    return goalRow({
+      id: diaryGoalId(area.area, tier),
+      type: 'diary',
+      title: describeReq({ t: 'diary', area: area.area, tier }),
+      wikiPage: area.page ?? null,
+      done,
+      requires: read.requires ?? null,
+      soft: read.soft ?? null,
+      notes: (req) => [...(req.t === 'skill' && forQuest.has(req.skill) ? [reason('DIARY_LEVELS_NOTE')] : []), ...reqDetails(req)],
+      state: done === null ? reason('GOAL_STATE_UNKNOWN', { kind: 'diary' }) : null,
+      // The mark answers only where the sync has no diaries (D8).
+      control: done === null && !synced && mark !== null ? { kind: 'mark', id: mark, have: false } : null,
+      rewards: matters.length > 0 ? reason('GOAL_REWARDS', { items: [...new Set(matters)] }) : null,
+      basis: { tasks: isNumber(read.tasks) ? read.tasks : null },
+    }, ctx);
+  }));
+}
+
+// The next Combat Achievement tier not reached (D11): only with the ca section, its points and the
+// tiers' thresholds known. None where every tier is reached, or the next one's threshold is not
+// known.
+function caGoals(catalogue, account, ctx) {
+  const section = sectionValue(account, 'ca');
+  const points = section === null ? null : caPoints(section, catalogue.caTiers ?? null);
+  if (points === null) return [];
+  const next = listOf(catalogue.caTiers?.tiers).find((tier) => !isNumber(tier?.threshold) || tier.threshold > points);
+  if (!next || !isNumber(next.threshold) || !CA_TIERS.includes(next.name)) return [];
+  const need = next.threshold - points;
+  return [goalRow({
+    id: caGoalId(next.name),
+    type: 'ca',
+    title: describeReq({ t: 'ca', tier: next.name }),
+    wikiPage: 'Combat Achievements',
+    done: false,
+    requires: { t: 'ca', tier: next.name },
+    extra: [reason('GOAL_CA_POINTS', { points, need, tier: next.name })],
+    basis: { need },
+  }, ctx)];
+}
+
+// A milestone (D18): had by its mark, else by its `have`, else, where it has none, once its
+// requirement is met.
+function milestoneGoals(catalogue, account, ctx) {
+  return listOf(catalogue.milestones).map((row) => {
+    const mark = milestoneMarkId(row.id);
+    const marked = own(account?.manual?.unlocks, mark) === true;
+    const done = marked ? true : doneOf(statusOf(isObject(row.have) ? row.have : row.requires, ctx));
+    return goalRow({
+      id: `unlock:${row.id}`,
+      type: 'unlock',
+      title: row.name,
+      wikiPage: row.page ?? null,
+      done,
+      requires: row.requires ?? null,
+      notes: (req) => reqDetails(req),
+      state: done === null ? reason('GOAL_STATE_UNKNOWN', { kind: 'unlock' }) : null,
+      control: done === null ? { kind: 'mark', id: mark, have: false } : null,
+      rewards: isText(row.name) ? reason('GOAL_REWARDS', { items: [row.name] }) : null,
+      basis: { weight: isNumber(row.weight) ? row.weight : null },
+    }, ctx);
+  });
+}
+
+// The recommended levels of the ladder (blocks → alternatives → levels) as one requirement: every
+// block, one alternative of a block, every level of an alternative. null without any.
+function ladderReq(blocks) {
+  const allOf = (levels) => ({ t: 'all', of: listOf(levels).map(({ skill, level }) => ({ t: 'skill', skill, level })) });
+  const parts = listOf(blocks).filter((alternatives) => listOf(alternatives).length > 0)
+    .map((alternatives) => (alternatives.length === 1 ? allOf(alternatives[0]) : { t: 'any', of: alternatives.map(allOf) }));
+  return parts.length > 0 ? { t: 'all', of: parts } : null;
+}
+
+// The bosses (D11): to learn while no kills are recorded, to farm where kills are and the wiki's
+// guide gives a rate. A boss with kills and no rate is no goal, nor one whose requirements the
+// wiki's pages do not give (its entry's `hard` is null). Each is judged with the boss list's own
+// answer to whether the account is on a task for it.
+function bossGoals(rows, entries, ctx) {
+  const byKey = new Map(listOf(rows).filter(isObject).map((row) => [row.key ?? row.bossKey, row]));
+  const ready = listOf(rows).filter((row) => row?.state === 'ready' && LADDER_TIERS.includes(row.tier)).map((row) => LADDER_TIERS.indexOf(row.tier));
+  const lowest = ready.length > 0 ? LADDER_TIERS[Math.min(...ready)] : null;
+  return listOf(entries).flatMap((entry) => {
+    const row = byKey.get(entry?.key);
+    if (!row || !Array.isArray(entry.hard)) return [];
+    const kc = row.experience?.kc;
+    const kills = isNumber(kc) && kc > 0;
+    const gp = row.guide?.gpPerHour;
+    if (kills && !isNumber(gp)) return [];
+    const type = kills ? 'bossFarm' : 'bossLearn';
+    const bossCtx = { ...ctx, onTaskFor: () => row.onTask ?? 'unknown' };
+    return [goalRow({
+      id: `${kills ? 'farm' : 'learn'}:${entry.key}`,
+      type,
+      title: row.name ?? entry.name,
+      wikiPage: row.wikiPage ?? entry.wikiPage ?? null,
+      done: false,
+      requires: { t: 'all', of: entry.hard },
+      soft: ladderReq(entry.soft),
+      notes: (req) => reqDetails(req),
+      caution: row.state === 'caution',
+      extra: [row.experience?.reason, row.guide?.reason].filter(isObject),
+      basis: { gpPerHour: kills ? gp : null, tier: row.tier ?? null, lowestReady: !kills && lowest !== null && row.tier === lowest },
+    }, bossCtx)];
+  });
+}
+
+// The pinned Slayer task (5.6): the task the Slayer view shows, never scored.
+function slayerGoals(task, ctx) {
+  const current = task?.task;
+  if (!isObject(current) || !isText(current.name) || (task.state !== 'task' && task.state !== 'bossUnnamed')) return [];
+  return [goalRow({
+    id: 'slayer:current',
+    type: 'slayer',
+    title: current.name,
+    wikiPage: current.wikiPage ?? null,
+    done: false,
+    extra: [reason('GOAL_SLAYER', { name: current.name, amount: Number.isInteger(current.amount) ? current.amount : null })],
+  }, ctx)];
+}
+
+// --- Skill goals (D13) ---------------------------------------------------------------------------
+
+// What only the user can confirm: a leaf not known that "I have this" answers.
+const confirmable = (leaf) => leaf.status === 'unknown' && leaf.mark !== null;
+
+// goal: a goal of done false. → { skill, level, confirm: [Leaf] } where one skill's level is the last
+// thing it misses: every unmet hard leaf a level of that skill (the highest of them is the level),
+// every other hard leaf met or one only the user can confirm; else null.
+function lastLevel(goal) {
+  const open = goal.leaves.filter((leaf) => !leaf.soft && leaf.status !== 'met');
+  const unmet = open.filter((leaf) => leaf.status === 'unmet');
+  if (unmet.length === 0 || !unmet.every((leaf) => leaf.req.t === 'skill' && leaf.req.skill === unmet[0].req.skill && isNumber(leaf.req.level))) return null;
+  if (!open.every((leaf) => leaf.status === 'unmet' || confirmable(leaf))) return null;
+  return { skill: unmet[0].req.skill, level: Math.max(...unmet.map((leaf) => leaf.req.level)), confirm: open.filter(confirmable) };
+}
+
+function skillGoals(goals, account, ctx) {
+  const lowest = new Map();
+  for (const goal of goals) {
+    if (goal.done !== false || goal.type === 'skill' || goal.type === 'slayer') continue;
+    const found = lastLevel(goal);
+    if (found === null) continue;
+    const known = lowest.get(found.skill);
+    if (!known || found.level < known.level) lowest.set(found.skill, { level: found.level, goals: [goal], confirm: [...found.confirm] });
+    else if (found.level === known.level) {
+      known.goals.push(goal);
+      known.confirm.push(...found.confirm);
+    }
+  }
+  const skills = sectionValue(account, 'skills');
+  return SKILLS.filter(({ key }) => lowest.has(key)).map(({ key, name }) => {
+    const { level, goals: completes, confirm } = lowest.get(key);
+    const req = { t: 'skill', skill: key, level };
+    const xp = own(skills, key)?.xp;
+    const xpGap = isNumber(xp) ? Math.max(0, xpForLevel(level) - xp) : null;
+    const confirmTexts = [...new Set(confirm.map((leaf) => describeReq(leaf.req)))];
+    return goalRow({
+      id: `skill:${key}`,
+      type: 'skill',
+      title: describeReq(req),
+      wikiPage: name,
+      done: false,
+      requires: req,
+      notes: () => [],
+      extra: [
+        reason('GOAL_SKILL', { skill: name, level, ...shortList(completes.map((goal) => goal.title)), confirm: confirmTexts }),
+        ...(xpGap !== null ? [reason('GOAL_XP', { xp: xpGap, skill: name, level })] : []),
+      ],
+      basis: { completes: completes.map((goal) => goal.id) },
+    }, ctx);
+  });
+}
+
+// --- What leads to what --------------------------------------------------------------------------
+
+// The goals a goal's hard leaves name (5.6, task 7's behaviour 3): a quest by a quest leaf, a diary
+// tier by a diary leaf, the Combat Achievement goal by a ca leaf of its tier or a higher one, a
+// milestone by the unlock leaf of its mark, a boss by a kill count of it; and a milestone names a
+// quest whose notable unlocks name it.
+function namerOf(goals, catalogue) {
+  const ids = new Set(goals.map((goal) => goal.id));
+  const quests = listOf(catalogue.quests);
+  const questGoal = (name) => {
+    const key = questKey(name);
+    const entry = catalogue.byKey instanceof Map && catalogue.byKey.has(key)
+      ? catalogue.byKey.get(key)
+      : (() => {
+        const found = quests.filter((candidate) => sameQuest(candidate.name, name));
+        return found.length === 1 ? found[0] : null;
+      })();
+    const id = entry ? questGoalId(entry.name) : null;
+    return id !== null && ids.has(id) ? id : null;
+  };
+  const caGoal = goals.find((goal) => goal.type === 'ca') ?? null;
+  const caAt = caGoal === null ? -1 : CA_TIERS.indexOf(caGoal.requires.tier);
+  const bosses = new Map(goals.filter((goal) => goal.type === 'bossLearn' || goal.type === 'bossFarm').map((goal) => [goal.id.slice(goal.id.indexOf(':') + 1), goal.id]));
+
+  return (req) => {
+    switch (req.t) {
+      case 'quest': return questGoal(req.quest);
+      case 'diary': {
+        const id = diaryGoalId(req.area, lower(req.tier));
+        return ids.has(id) ? id : null;
+      }
+      case 'ca': {
+        const at = CA_TIERS.findIndex((tier) => tier.toLowerCase() === lower(req.tier));
+        return caGoal !== null && at >= caAt ? caGoal.id : null;
+      }
+      case 'unlock': {
+        const id = isText(req.id) && req.id.startsWith(MILESTONE_MARK) ? `unlock:${req.id.slice(MILESTONE_MARK.length)}` : null;
+        return id !== null && ids.has(id) ? id : null;
+      }
+      case 'kc': return bosses.get(req.boss) ?? null;
+      default: return null;
+    }
+  };
+}
+
+// The edges: for each goal of done false, the goals it names.
+function namedBy(goals, catalogue, name) {
+  const byMilestoneName = milestoneNames(goals.filter((goal) => goal.type === 'unlock').map((goal) => ({ page: goal.wikiPage, name: goal.title, id: goal.id })));
+  const names = new Map();
+  for (const goal of goals) {
+    if (goal.done !== false || goal.type === 'skill' || goal.type === 'slayer') continue;
+    const named = new Set(goal.leaves.filter((leaf) => !leaf.soft).map((leaf) => name(leaf.req)).filter((id) => id !== null && id !== goal.id));
+    names.set(goal.id, named);
+  }
+  // A quest whose notable unlocks name a milestone leads to it.
+  if (catalogue.unlocks instanceof Map) {
+    for (const goal of goals.filter((candidate) => candidate.type === 'quest')) {
+      const entry = catalogue.byKey instanceof Map ? catalogue.byKey.get(questKey(goal.title)) : null;
+      for (const unlock of listOf(entry ? catalogue.unlocks.get(entry.key) : null)) {
+        for (const link of listOf(unlock.links)) {
+          const milestone = byMilestoneName.get(lower(link));
+          if (milestone && names.has(milestone.id)) names.get(milestone.id).add(goal.id);
+        }
+      }
+    }
+  }
+  return names;
+}
+
+function withLeads(goals, catalogue) {
+  const name = namerOf(goals, catalogue);
+  const names = namedBy(goals, catalogue, name);
+  const direct = new Map(goals.map((goal) => [goal.id, []]));
+  for (const [by, named] of names) for (const id of named) direct.get(id)?.push(by);
+  const byId = new Map(goals.map((goal) => [goal.id, goal]));
+  return goals.map((goal) => {
+    const first = goal.type === 'skill' ? goal.basis.completes : direct.get(goal.id) ?? [];
+    const firstSet = new Set(first);
+    const second = goal.type === 'skill' ? [] : [...new Set(first.flatMap((id) => direct.get(id) ?? []))].filter((id) => id !== goal.id && !firstSet.has(id));
+    const titles = first.map((id) => byId.get(id)?.title).filter(isText);
+    // Each hard leaf with the goal it names, where it names one.
+    const leaves = goal.leaves.map((leaf) => {
+      const named = leaf.soft ? null : name(leaf.req);
+      return { ...leaf, goal: named === goal.id ? null : named };
+    });
+    return {
+      ...goal,
+      leaves,
+      leads: titles.length > 0 ? reason('GOAL_LEADS_TO', { n: titles.length, items: titles.slice(0, LIST_SHOWN) }) : null,
+      basis: {
+        ...goal.basis,
+        direct: goal.type === 'skill' ? [] : first,
+        twoSteps: second,
+        // The goals of the quests an unmet hard leaf names: their own effort adds to this one's.
+        quests: leaves.filter((leaf) => leaf.status === 'unmet' && leaf.req.t === 'quest' && leaf.goal !== null).map((leaf) => leaf.goal),
+      },
+    };
+  });
+}
+
+// account: the account. catalogue: the ProgressCatalogue (catalogue.js). rows: the BossRows of the
+// boss list. entries: the BossEntries of the boss catalogue (their hard requirements and the
+// ladder's recommended levels). task: the SlayerView, or null. reqCtx: the context of evaluateReq
+// (reqContext() with the catalogue's questPoints, caTiers and questParts).
+// → [GoalRow]: every goal, the done ones too (a done goal is no step, and its page still opens), in
+// the order quests, diary tiers, the Combat Achievement goal, milestones, bosses, skills, the task.
+export function buildGoals({ account = null, catalogue = null, rows = [], entries = [], task = null, reqCtx = null } = {}) {
+  const ctx = { ...(reqCtx ?? {}), account };
+  const progress = catalogue ?? {};
+  const authored = [
+    ...questGoals(progress, account, ctx),
+    ...diaryGoals(progress, account, ctx),
+    ...caGoals(progress, account, ctx),
+    ...milestoneGoals(progress, account, ctx),
+    ...bossGoals(rows, entries, ctx),
+  ];
+  const seen = new Set();
+  const unique = authored.filter((goal) => !seen.has(goal.id) && seen.add(goal.id));
+  const goals = [...unique, ...skillGoals(unique, account, ctx), ...slayerGoals(task, ctx)];
+  return withLeads(goals, progress).map((goal, order) => ({ ...goal, basis: { ...goal.basis, order } }));
+}

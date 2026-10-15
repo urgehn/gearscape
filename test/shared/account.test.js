@@ -5,7 +5,12 @@ import {
   STALE_MS,
   accountSummary,
   applyPartial,
+  caMarkId,
+  diaryAreaSlug,
+  diaryMarkId,
   emptyAccount,
+  isUnlockId,
+  manualMarkId,
   normaliseRsn,
   sectionValue,
   sectionWins,
@@ -629,5 +634,47 @@ describe('accountSummary', () => {
       updatedAt: 0,
       has: { skills: false, bank: false, quests: false },
     });
+  });
+});
+
+// The marks of "I have this" of progress (the stage 3b part 1 plan, D8 and D10).
+describe('marks', () => {
+  it('account: isUnlockId takes progress: ids of the alphabet and refuses others', () => {
+    for (const id of [
+      'travel:poh:portal@barrows', 'progress:milestone:piety', 'progress:manual:reach-30-chompy-or-jubbly-bird-kills',
+      'progress:diary:kourend-and-kebos:hard', 'progress:ca:grandmaster', "progress:manual:a (b), c. & d's",
+    ]) {
+      expect(isUnlockId(id), id).toBe(true);
+    }
+    for (const id of [
+      'progress:', 'progress:milestone:', 'progress:piety', 'progress:quest:dragon-slayer-ii', 'progress:Milestone:piety',
+      'progress:manual:Piety', 'progress:diary:varrock@hard', 'progress:ca:elite\n', 'progress:manual:a/b', 'PROGRESS:ca:elite',
+      `progress:manual:${'a'.repeat(185)}`, 'manual:piety', 7, null,
+    ]) {
+      expect(isUnlockId(id), String(id)).toBe(false);
+    }
+    // 200 characters in all are taken, 201 are not.
+    expect(isUnlockId(`progress:manual:${'a'.repeat(184)}`)).toBe(true);
+  });
+
+  it('account: the ids of the marks of a manual requirement, a diary tier and a Combat Achievement tier', () => {
+    expect(manualMarkId('Reach 30 [[chompy bird|chompy]] or jubbly bird kills')).toBe('progress:manual:reach-30-chompy-bird-chompy-or-jubbly-bird-kills');
+    expect(manualMarkId('Access to the Kalphite Lair')).toBe('progress:manual:access-to-the-kalphite-lair');
+    // At most 200 characters in all, and every id one isUnlockId takes.
+    const long = manualMarkId('word '.repeat(80));
+    expect(long.length).toBeLessThanOrEqual(200);
+    expect(isUnlockId(long)).toBe(true);
+    expect(manualMarkId('…')).toBeNull();
+    expect(manualMarkId(null)).toBeNull();
+
+    expect(diaryMarkId('Lumbridge & Draynor', 'elite')).toBe('progress:diary:lumbridge-and-draynor:elite');
+    expect(diaryMarkId('Lumbridge and Draynor Diary', 'Elite')).toBe('progress:diary:lumbridge-and-draynor:elite');
+    expect(diaryAreaSlug('Kourend & Kebos Diary')).toBe('kourend-and-kebos');
+    expect(diaryMarkId('', 'easy')).toBeNull();
+    expect(diaryMarkId('Varrock', null)).toBeNull();
+
+    expect(caMarkId('Grandmaster')).toBe('progress:ca:grandmaster');
+    expect(caMarkId(null)).toBeNull();
+    for (const id of [diaryMarkId('Western Provinces', 'easy'), caMarkId('Elite')]) expect(isUnlockId(id), id).toBe(true);
   });
 });

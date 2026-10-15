@@ -3,7 +3,7 @@
 // words. Accounts are invented, with the fixture banks.
 import { describe, expect, it } from 'vitest';
 import { buildReadiness } from '../../../src/shared/bosses/readiness.js';
-import { reqReason } from '../../../src/shared/requirements/reqReason.js';
+import { reqDetails, reqReason } from '../../../src/shared/requirements/reqReason.js';
 import { reqContext } from '../../../src/shared/setup/context.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { xpForLevel } from '../../../src/shared/skills.js';
@@ -88,5 +88,49 @@ describe('reqReason', () => {
     const both = { t: 'all', of: [quest('Song of the Elves'), item(HAMMER, 'Hammer')] };
     expect(said(both, BANK_ONLY)).toMatchObject({ status: 'unknown', have: null, missing: both.of });
     expect(reasonSentence(said(item(HAMMER, 'Hammer'), KNOWN).reason)).toBe('Hammer: not found in your synced bank.');
+  });
+
+  it('reqReason: a marked leaf says REQ_MARKED', () => {
+    // The marks of progress (the stage 3b part 1 plan, D8): a manual line, a milestone, a diary tier
+    // and a Combat Achievement tier, the last two where the sync has no such section.
+    const unlocks = {
+      'progress:manual:reach-30-chompy-or-jubbly-bird-kills': true,
+      'progress:milestone:test-training-grounds': true,
+      'progress:diary:kourend-and-kebos:easy': true,
+      'progress:ca:hard': true,
+      'travel:mountain-guide': true,
+      'travel:partial:fairytale-ii-cure-a-queen': true,
+    };
+    const marked = accountWith({ skills: levels({ slayer: 50 }), manual: { unlocks } });
+    const cases = [
+      [{ t: 'manual', text: 'Reach 30 chompy or jubbly bird kills' }, 'Reach 30 chompy or jubbly bird kills'],
+      [{ t: 'unlock', id: 'progress:milestone:test-training-grounds', text: 'The Test Training Grounds completed' }, 'The Test Training Grounds completed'],
+      [{ t: 'diary', area: 'Kourend & Kebos', tier: 'easy' }, 'Easy Kourend & Kebos Diary'],
+      // A higher tier's mark answers a lower one.
+      [{ t: 'ca', tier: 'Medium' }, 'Medium Combat Achievements'],
+    ];
+    for (const [req, text] of cases) {
+      expect(said(req, marked), JSON.stringify(req)).toMatchObject({ status: 'met', reason: reason('REQ_MARKED', { text }) });
+    }
+    expect(reasonSentence(said(cases[0][0], marked).reason)).toBe('Reach 30 chompy or jubbly bird kills: you marked this as done.');
+    // The marks of Getting there keep their lines: REQ_MET, as before.
+    expect(said({ t: 'unlock', id: 'travel:mountain-guide', text: 'the Mountain Guide' }, marked).reason).toEqual(reason('REQ_MET', { text: 'the Mountain Guide' }));
+    expect(said(quest('Fairytale II - Cure a Queen', 'partial'), marked).reason).toEqual(reason('REQ_MET', { text: 'Fairytale II - Cure a Queen (partial completion)' }));
+    // A tier the sync answers is said as the sync says it, a mark or not.
+    const synced = accountWith({ diaries: { 'Kourend & Kebos': { easy: true, medium: false, hard: false, elite: false } }, manual: { unlocks } });
+    expect(said({ t: 'diary', area: 'Kourend & Kebos', tier: 'easy' }, synced).reason).toEqual(reason('REQ_MET', { text: 'Easy Kourend & Kebos Diary' }));
+    // Without the mark: not known, never missing.
+    expect(said({ t: 'manual', text: 'Something only the user knows' }, marked).reason).toEqual(reason('REQ_UNKNOWN', { text: 'Something only the user knows' }));
+  });
+
+  it('reqDetails: the wiki says a level may or may not be boosted, and that a leaf is needed to start the quest', () => {
+    expect(reqDetails({ t: 'skill', skill: 'ranged', level: 30, boostable: false })).toEqual([reason('REQ_BOOSTABLE', { skill: 'Ranged', boostable: false })]);
+    expect(reqDetails({ t: 'skill', skill: 'crafting', level: 55, boostable: true }, { toStart: true })).toEqual([
+      reason('REQ_BOOSTABLE', { skill: 'Crafting', boostable: true }), reason('REQ_TO_START'),
+    ]);
+    // A level without the wiki's mark says nothing of boosts.
+    expect(reqDetails(skill('slayer', 50))).toEqual([]);
+    expect(reqDetails(quest('Dragon Slayer II'), { toStart: true })).toEqual([reason('REQ_TO_START')]);
+    expect(reasonSentence(reqDetails({ t: 'skill', skill: 'ranged', level: 30, boostable: false })[0])).toBe('The wiki says Ranged cannot be boosted for this.');
   });
 });

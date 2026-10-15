@@ -86,9 +86,18 @@ describe('context', () => {
     expect(bare.requiredIndex).toBeNull();
     expect(bare.combatClasses).toBeNull();
     expect(bare.deathIndex).toBeNull();
+    // The progress catalogue's tables (the stage 3b part 1 plan, D8) are null until given.
+    expect(bare).toMatchObject({ questPoints: null, caTiers: null, questParts: null });
+    const questPoints = new Map([['cook\'s assistant', 1]]);
+    const caTiers = { tiers: [] };
+    const questParts = { 'test quest': ['Test Quest - Part One'] };
+    const progress = createSetupContext({ account, index: index(), questPoints, caTiers, questParts });
+    expect(progress.questPoints).toBe(questPoints);
+    expect(progress.caTiers).toBe(caTiers);
+    expect(progress.questParts).toBe(questParts);
     expect(Object.keys(ctx).sort()).toEqual([
-      'account', 'classIndex', 'combatClasses', 'conditionIndex', 'deathIndex', 'groups', 'index', 'monsters', 'monstersOf',
-      'ownership', 'prices', 'requiredIndex', 'sets', 'staffOrder', 'weaponOrder',
+      'account', 'caTiers', 'classIndex', 'combatClasses', 'conditionIndex', 'deathIndex', 'groups', 'index', 'monsters', 'monstersOf',
+      'ownership', 'prices', 'questParts', 'questPoints', 'requiredIndex', 'sets', 'staffOrder', 'weaponOrder',
     ]);
   });
 
@@ -141,7 +150,16 @@ describe('context', () => {
     expect(partial.kcOf).toBe(call.kcOf);
     expect(partial.kcOf('vorkath')).toBe(50);
     expect(partial.onTaskFor(['Vorkath'])).toBe(true);
-    expect(Object.keys(partial).sort()).toEqual(['account', 'complete', 'counts', 'kcOf', 'onTaskFor']);
+    expect(Object.keys(partial).sort()).toEqual(['account', 'caTiers', 'complete', 'counts', 'kcOf', 'onTaskFor', 'questParts', 'questPoints']);
+    // The progress catalogue's tables come from the context, null where it has none (D8).
+    expect(partial).toMatchObject({ questPoints: null, caTiers: null, questParts: null });
+    const questPoints = new Map([['cook\'s assistant', 1]]);
+    const caTiers = { tiers: [] };
+    const questParts = { 'test quest': ['Test Quest - Part One'] };
+    const withProgress = reqContext(contextFor(bankOnly, { questPoints, caTiers, questParts }), call);
+    expect(withProgress.questPoints).toBe(questPoints);
+    expect(withProgress.caTiers).toBe(caTiers);
+    expect(withProgress.questParts).toBe(questParts);
 
     const ctx = contextFor(everything);
     expect(reqContext(ctx, call).complete).toBe(true);

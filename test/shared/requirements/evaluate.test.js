@@ -1,6 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { caMarkId, diaryMarkId } from '../../../src/shared/account.js';
 import { ownedCounts, poolComplete } from '../../../src/shared/items/owned.js';
-import { describeReq, evaluateReq, findDiary, findQuestState, partialMarkId, sameQuest } from '../../../src/shared/requirements/evaluate.js';
+import { questPointsOf, readQuestList } from '../../../src/shared/progress/quests.js';
+import {
+  describeReq, evaluateReq, findDiary, findQuestState, markOf, partialMarkId, questPointBounds, sameQuest,
+} from '../../../src/shared/requirements/evaluate.js';
+import { questEnum, questListHtml } from '../progress/data.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { SKILL_KEYS, xpForLevel } from '../../../src/shared/skills.js';
 
@@ -303,18 +309,23 @@ describe('evaluateReq', () => {
     expect(statusOf({ t: 'unlock', id: 'constructor' }, account())).toBe('unknown');
   });
 
-  it('manual is unknown until the user ticked it', () => {
+  it('evaluate: manual is met by its progress mark alone, and is never unmet', () => {
     const req = { t: 'manual', text: 'Another player, or Pet rock and Rune thrownaxe, or 85 Agility' };
-    const key = `manual:${req.text}`;
+    // manualMarkId: 'progress:manual:' and the slug of the words.
+    const key = 'progress:manual:another-player-or-pet-rock-and-rune-thrownaxe-or-85-agility';
 
     expect(evaluate(req, account())).toEqual({ status: 'unknown', missing: [req], have: null, xpGap: null });
     expect(statusOf(req, account({}, { unlocks: { [key]: true } }))).toBe('met');
-    expect(statusOf(req, account({}, { unlocks: { [key]: false } }))).toBe('unmet');
-    // The text alone is not the key: an unlock of the same name is something else.
+    // Only true answers: anything else stored under the mark is not known, never unmet.
+    expect(statusOf(req, account({}, { unlocks: { [key]: false } }))).toBe('unknown');
+    // The key of the earlier draft, which nothing ever wrote, and the text alone answer nothing.
+    expect(statusOf(req, account({}, { unlocks: { [`manual:${req.text}`]: true } }))).toBe('unknown');
     expect(statusOf(req, account({}, { unlocks: { [req.text]: true } }))).toBe('unknown');
+    // Words without a letter or a digit have no mark.
+    expect(statusOf({ t: 'manual', text: '…' }, account({}, { unlocks: { 'progress:manual:': true } }))).toBe('unknown');
   });
 
-  it('ca and qp are unknown', () => {
+  it('ca and qp are not known in a context without the catalogue', () => {
     const full = account({
       ca: { tiers: [{ name: 'Elite', completed: 129, total: 129 }] },
       quests: { 'Dragon Slayer II': 'FINISHED' },
@@ -609,5 +620,245 @@ describe('describeReq', () => {
     expect(sentence('REQ_MISSING', { text: describeReq({ t: 'skill', skill: 'slayer', level: 85 }), have: 77 })).toBe(
       'Missing: Slayer 85. You have 77.',
     );
+  });
+});
+
+// The leaves of progress (the stage 3b part 1 plan, D8, D9, D28; 5.6): quest points, Combat
+// Achievement tiers, Slayer rewards, the tier marks and a quest's state from its parts.
+describe('evaluateReq: progress', () => {
+  const names = JSON.parse(readFileSync(new URL('../../../src/shared/data/quest-names.json', import.meta.url), 'utf8'));
+  // The points of the fixture quest list (D9: a miniquest 0, Recipe for Disaster by its parts).
+  const POINTS = questPointsOf(readQuestList(questListHtml(), { names }), names.rows);
+  // The catalogue's questParts: the ten parts of Recipe for Disaster by the game's names.
+  const PARTS = { 'recipe for disaster': names.rows.filter((row) => row.parent === 'Recipe for Disaster').map((row) => row.game) };
+  const ENUM = questEnum().names;
+  const enumName = (wanted) => ENUM.find((name) => sameQuest(name, wanted));
+  // An exporter account that names every quest of RuneLite's enum: `states` names some, every
+  // other is `others`.
+  const exporterQuests = (states, others = 'NOT_STARTED') => Object.fromEntries(ENUM.map((name) => [name, states[name] ?? others]));
+  const progress = (extra = {}) => ({ questPoints: POINTS, questParts: PARTS, ...extra });
+  // An invented table of points and quests.
+  const TABLE = new Map([['test quest one', 3], ['test quest two', 2], ['test quest three', 4]]);
+  const qp = (points) => ({ t: 'qp', points });
+
+  it("evaluate: qp met by the finished quests' points; unmet where even the quests of unknown state cannot make it up; not known where a finished quest has no points and the known ones fall short; the section questPoints decides where it is there", () => {
+    const ctx = { questPoints: TABLE };
+    // One finished (3), one not started (adds nothing), one of unknown state (4): 3 to 7.
+    const some = account({ quests: { 'Test Quest One': 'FINISHED', 'Test Quest Two': 'NOT_STARTED' } });
+    expect(questPointBounds(some, ctx)).toEqual({ lower: 3, upper: 7 });
+    expect(statusOf(qp(3), some, ctx)).toBe('met');
+    expect(statusOf(qp(5), some, ctx)).toBe('unknown');
+    expect(statusOf(qp(7), some, ctx)).toBe('unknown');
+    expect(statusOf(qp(8), some, ctx)).toBe('unmet');
+    // A quest in progress adds nothing to either bound.
+    const going = account({ quests: { 'Test Quest One': 'FINISHED', 'Test Quest Two': 'IN_PROGRESS', 'Test Quest Three': 'IN_PROGRESS' } });
+    expect(questPointBounds(going, ctx)).toEqual({ lower: 3, upper: 3 });
+    expect(statusOf(qp(4), going, ctx)).toBe('unmet');
+
+    // A finished quest the table does not hold: the upper bound is open, the lower one stands.
+    const unlisted = account({ quests: { 'Test Quest One': 'FINISHED', 'Test Quest Two': 'NOT_STARTED', 'Test Quest Four': 'FINISHED' } });
+    expect(questPointBounds(unlisted, ctx)).toEqual({ lower: 3, upper: Infinity });
+    expect(statusOf(qp(8), unlisted, ctx)).toBe('unknown');
+    expect(statusOf(qp(3), unlisted, ctx)).toBe('met');
+    // One the table does not hold and that is known not finished opens nothing.
+    const notStarted = account({ quests: { 'Test Quest One': 'FINISHED', 'Test Quest Two': 'NOT_STARTED', 'Test Quest Three': 'NOT_STARTED', 'Test Quest Four': 'NOT_STARTED' } });
+    expect(questPointBounds(notStarted, ctx)).toEqual({ lower: 3, upper: 3 });
+
+    // Without a quests section and without a state set by hand nothing bounds it from above.
+    expect(questPointBounds(account(), ctx)).toEqual({ lower: 0, upper: Infinity });
+    expect(statusOf(qp(8), account(), ctx)).toBe('unknown');
+    expect(statusOf(qp(0), account(), ctx)).toBe('met');
+    // States set by hand count where the sync names the quest not; the sync's own outrank them.
+    const byHand = account({}, { quests: { 'Test Quest Three': 'FINISHED', 'Test Quest One': 'NOT_STARTED', 'Test Quest Two': 'NOT_STARTED' } });
+    expect(questPointBounds(byHand, ctx)).toEqual({ lower: 4, upper: 4 });
+    const both = account({ quests: { 'Test Quest One': 'NOT_STARTED' } }, { quests: { 'Test Quest One': 'FINISHED' } });
+    // 0 finished; Two and Three not known: 0 to 2 + 4 = 6.
+    expect(questPointBounds(both, ctx)).toEqual({ lower: 0, upper: 6 });
+
+    // The section questPoints (the exporter's own count) is the account's, whatever the sum says.
+    const counted = account({ quests: { 'Test Quest One': 'FINISHED', 'Test Quest Four': 'FINISHED' }, questPoints: { points: 2 } });
+    expect(statusOf(qp(2), counted, ctx)).toBe('met');
+    expect(statusOf(qp(3), counted, ctx)).toBe('unmet');
+    expect(statusOf(qp(3), counted)).toBe('unmet');
+    // Without the table, and for a number that is none, not known.
+    expect(statusOf(qp(3), some)).toBe('unknown');
+    expect(questPointBounds(some, {})).toBeNull();
+    expect(statusOf(qp(null), some, ctx)).toBe('unknown');
+    expect(describeReq(qp(null))).toBe('quest points');
+  });
+
+  it('evaluate: qp for an exporter account with miniquests', () => {
+    // The fixture enum's names, every state known. Finished: Goblin Diplomacy 5, Romeo & Juliet 5,
+    // Merlin's Crystal 6, The Grand Tree 5, Underground Pass 5, Ernest the Chicken 4, Druidic
+    // Ritual 4, Witch's House 4, Sheep Herder 4, Watchtower 4 and Legends' Quest 4 (the fixture
+    // list's points): 5 + 5 + 6 + 5 + 5 + 4 × 6 = 50. Every miniquest finished, at 0 points.
+    const finished = ['Goblin Diplomacy', 'Romeo & Juliet', "Merlin's Crystal", 'The Grand Tree', 'Underground Pass', 'Ernest the Chicken', 'Druidic Ritual', "Witch's House", 'Sheep Herder', 'Watchtower', "Legends' Quest"];
+    const minis = [...readQuestList(questListHtml(), { names }).rows.values()].filter((row) => row.mini).map((row) => enumName(row.page));
+    expect(minis).toHaveLength(19);
+    expect(minis.every((name) => typeof name === 'string')).toBe(true);
+    const states = Object.fromEntries([...finished.map(enumName), ...minis].map((name) => [name, 'FINISHED']));
+    expect(Object.keys(states)).toHaveLength(30);
+    const exporter = account({ quests: exporterQuests(states) });
+
+    expect(questPointBounds(exporter, progress())).toEqual({ lower: 50, upper: 50 });
+    expect(statusOf(qp(200), exporter, progress())).toBe('unmet');
+    expect(statusOf(qp(40), exporter, progress())).toBe('met');
+    // A quest the table has no points for, of a state that is none of the three: 200 is not known.
+    const odd = account({ quests: { ...exporterQuests(states), 'Test Quest Unlisted': 'STARTED' } });
+    expect(questPointBounds(odd, progress()).upper).toBe(Infinity);
+    expect(statusOf(qp(200), odd, progress())).toBe('unknown');
+    expect(statusOf(qp(40), odd, progress())).toBe('met');
+  });
+
+  it('evaluate: qp counts Recipe for Disaster once', () => {
+    // Its ten parts finished (1 point each) and the quest itself, which the exporter names too:
+    // 10, never 20, and the quest itself opens no bound.
+    const done = Object.fromEntries([...PARTS['recipe for disaster'], 'Recipe for Disaster'].map((name) => [name, 'FINISHED']));
+    const exporter = account({ quests: exporterQuests(done) });
+    expect(questPointBounds(exporter, progress())).toEqual({ lower: 10, upper: 10 });
+    expect(statusOf(qp(10), exporter, progress())).toBe('met');
+    expect(statusOf(qp(11), exporter, progress())).toBe('unmet');
+  });
+
+  it('evaluate: Recipe for Disaster is FINISHED when its ten parts are, IN_PROGRESS when one is started or some are finished, NOT_STARTED when all are, not known when one has no state', () => {
+    const parts = PARTS['recipe for disaster'];
+    const all = (state) => Object.fromEntries(parts.map((name) => [name, state]));
+    const stateOf = (quests, manual = {}) => findQuestState(account(quests === null ? {} : { quests }, { quests: manual }), 'Recipe for Disaster', PARTS);
+
+    expect(parts).toHaveLength(10);
+    expect(parts.every((name) => ENUM.includes(name))).toBe(true);
+    expect(stateOf(all('FINISHED'))).toBe('FINISHED');
+    expect(stateOf(all('NOT_STARTED'))).toBe('NOT_STARTED');
+    expect(stateOf({ ...all('NOT_STARTED'), [parts[3]]: 'IN_PROGRESS' })).toBe('IN_PROGRESS');
+    expect(stateOf({ ...all('NOT_STARTED'), [parts[0]]: 'FINISHED', [parts[1]]: 'FINISHED' })).toBe('IN_PROGRESS');
+    const nine = Object.fromEntries(parts.slice(0, 9).map((name) => [name, 'FINISHED']));
+    expect(stateOf(nine)).toBeNull();
+    // Each part synced, else by hand.
+    expect(stateOf(nine, { [parts[9]]: 'FINISHED' })).toBe('FINISHED');
+    expect(stateOf(null, all('NOT_STARTED'))).toBe('NOT_STARTED');
+    // A state the sync gives the quest itself comes first.
+    expect(stateOf({ ...nine, 'Recipe for Disaster': 'FINISHED' })).toBe('FINISHED');
+    // A single part is no other name of the quest: with its parts, the one part named "Recipe for
+    // Disaster - …" does not answer for the whole.
+    expect(stateOf({ [parts[9]]: 'FINISHED' })).toBeNull();
+
+    // As a requirement: Barrows gloves need the whole quest.
+    const req = { t: 'quest', quest: 'Recipe for Disaster', state: 'completed' };
+    expect(statusOf(req, account({ quests: all('FINISHED') }), progress())).toBe('met');
+    expect(statusOf(req, account({ quests: { ...all('FINISHED'), [parts[2]]: 'IN_PROGRESS' } }), progress())).toBe('unmet');
+    expect(statusOf(req, account({ quests: nine }), progress())).toBe('unknown');
+    expect(statusOf({ ...req, state: 'started' }, account({ quests: { ...all('NOT_STARTED'), [parts[0]]: 'FINISHED' } }), progress())).toBe('met');
+  });
+
+  it('evaluate: … without questParts findQuestState answers as today', () => {
+    const parts = PARTS['recipe for disaster'];
+    // Ten names that begin with it: no state, as before D28.
+    const subject = account({ quests: Object.fromEntries(parts.map((name) => [name, 'FINISHED'])) });
+    expect(findQuestState(subject, 'Recipe for Disaster')).toBeNull();
+    expect(findQuestState(subject, 'Recipe for Disaster', null)).toBeNull();
+    expect(findQuestState(subject, 'Recipe for Disaster', {})).toBeNull();
+    // A single name that begins with it still answers, as the short form of a longer name.
+    expect(findQuestState(account({ quests: { [parts[9]]: 'IN_PROGRESS' } }), 'Recipe for Disaster')).toBe('IN_PROGRESS');
+    expect(statusOf({ t: 'quest', quest: 'Recipe for Disaster' }, subject)).toBe('unknown');
+    // A quest without parts is unchanged by the table.
+    const other = account({ quests: { 'Desert Treasure II - The Fallen Empire': 'FINISHED' } });
+    expect(findQuestState(other, 'Desert Treasure II', PARTS)).toBe('FINISHED');
+  });
+
+  // The tiers of the fixture page as the catalogue reads them: 1 to 6 points a task, the
+  // thresholds of the column "Points required for rewards".
+  const CA_TABLE = { tiers: [
+    { name: 'Easy', points: 1, threshold: 41 }, { name: 'Medium', points: 2, threshold: 169 }, { name: 'Hard', points: 3, threshold: 436 },
+    { name: 'Elite', points: 4, threshold: 1100 }, { name: 'Master', points: 5, threshold: 1965 }, { name: 'Grandmaster', points: 6, threshold: 2697 },
+  ] };
+  const caSection = (counts) => ({ tiers: ['Easy', 'Medium', 'Hard', 'Elite', 'Master', 'Grandmaster'].map((name, i) => ({ name, completed: counts[i] ?? 0, total: 200 })) });
+
+  it('evaluate: ca met at the threshold, unmet below it, not known without the section, without the tiers or with a threshold of null', () => {
+    const hard = { t: 'ca', tier: 'Hard' };
+    const ctx = { caTiers: CA_TABLE };
+    // 41 × 1 + 64 × 2 + 89 × 3 = 41 + 128 + 267 = 436: the Hard threshold exactly.
+    const at = account({ ca: caSection([41, 64, 89]) });
+    expect(statusOf(hard, at, ctx)).toBe('met');
+    // One Hard task fewer: 433.
+    const below = account({ ca: caSection([41, 64, 88]) });
+    expect(statusOf(hard, below, ctx)).toBe('unmet');
+    expect(statusOf({ t: 'ca', tier: 'medium' }, below, ctx)).toBe('met');
+    expect(statusOf(hard, account(), ctx)).toBe('unknown');
+    expect(statusOf(hard, at)).toBe('unknown');
+    const noThreshold = { tiers: CA_TABLE.tiers.map((tier) => (tier.name === 'Hard' ? { ...tier, threshold: null } : tier)) };
+    expect(statusOf(hard, at, { caTiers: noThreshold })).toBe('unknown');
+    // A tier of the section without a count: the points are not known.
+    expect(statusOf(hard, account({ ca: { tiers: [{ name: 'Easy', completed: 41, total: 41 }] } }), ctx)).toBe('unknown');
+    expect(statusOf({ t: 'ca', tier: 'Legendary' }, at, ctx)).toBe('unknown');
+  });
+
+  it('evaluate: a diary leaf without the section is met by its mark and not known without; a synced tier outranks the mark', () => {
+    const hard = { t: 'diary', area: 'Kourend & Kebos', tier: 'hard' };
+    const mark = 'progress:diary:kourend-and-kebos:hard';
+    expect(diaryMarkId('Kourend & Kebos', 'hard')).toBe(mark);
+    // However the area is written, the mark is the same.
+    expect(diaryMarkId('Kourend and Kebos Diary', 'Hard')).toBe(mark);
+
+    expect(statusOf(hard, account())).toBe('unknown');
+    expect(statusOf(hard, account({}, { unlocks: { [mark]: true } }))).toBe('met');
+    expect(statusOf({ ...hard, area: 'Kourend and Kebos' }, account({}, { unlocks: { [mark]: true } }))).toBe('met');
+    // The mark of another tier answers nothing; a mark never answers unmet.
+    expect(statusOf({ ...hard, tier: 'elite' }, account({}, { unlocks: { [mark]: true } }))).toBe('unknown');
+    // With the section the synced tier answers, mark or not.
+    const synced = account({ diaries: { 'Kourend & Kebos': { easy: true, medium: true, hard: false, elite: false } } }, { unlocks: { [mark]: true } });
+    expect(statusOf(hard, synced)).toBe('unmet');
+    expect(statusOf({ ...hard, area: 'Varrock' }, synced)).toBe('unknown');
+  });
+
+  it('evaluate: a ca leaf without the section is met by the mark of its tier or a higher one; a synced section outranks it', () => {
+    const elite = { t: 'ca', tier: 'Elite' };
+    expect(caMarkId('Elite')).toBe('progress:ca:elite');
+    expect(statusOf(elite, account())).toBe('unknown');
+    expect(statusOf(elite, account({}, { unlocks: { 'progress:ca:elite': true } }))).toBe('met');
+    expect(statusOf(elite, account({}, { unlocks: { 'progress:ca:master': true } }))).toBe('met');
+    expect(statusOf(elite, account({}, { unlocks: { 'progress:ca:hard': true } }))).toBe('unknown');
+    // With the section its points answer: 41 + 128 = 169 points, short of Elite's 1,100.
+    const synced = account({ ca: caSection([41, 64]) }, { unlocks: { 'progress:ca:grandmaster': true } });
+    expect(statusOf(elite, synced, { caTiers: CA_TABLE })).toBe('unmet');
+  });
+
+  it('evaluate: slayerUnlock true, false and a key the map lacks', () => {
+    const helmet = { t: 'slayerUnlock', key: 'slayerHelmet', text: 'Malevolent masquerade' };
+    const slayer = (unlocks) => account({ slayer: { task: null, points: 0, unlocks } });
+    expect(statusOf(helmet, slayer({ slayerHelmet: true }))).toBe('met');
+    expect(statusOf(helmet, slayer({ slayerHelmet: false }))).toBe('unmet');
+    expect(statusOf(helmet, slayer({ superiorMonsters: true }))).toBe('unknown');
+    expect(statusOf(helmet, account({ slayer: { task: null } }))).toBe('unknown');
+    expect(statusOf(helmet, account())).toBe('unknown');
+    expect(statusOf({ t: 'slayerUnlock', key: 'constructor' }, slayer({}))).toBe('unknown');
+    expect(describeReq(helmet)).toBe('Malevolent masquerade');
+    expect(describeReq({ t: 'slayerUnlock', key: 'slayerHelmet' })).toBe('slayerHelmet');
+  });
+
+  it('markOf names the mark that answers a leaf where the sync cannot, and none where it does', () => {
+    const marks = { 'progress:manual:access-to-the-test-lair': true, 'progress:diary:western-provinces:easy': true, 'progress:ca:hard': true, 'progress:milestone:test-cape': true };
+    const subject = account({ quests: { 'Test Quest One': 'IN_PROGRESS', 'Test Quest Two': 'FINISHED' } }, { unlocks: marks });
+    const ctx = contextOf(subject);
+
+    expect(markOf({ t: 'manual', text: 'Access to the Test Lair' }, ctx)).toEqual({ id: 'progress:manual:access-to-the-test-lair', have: true });
+    expect(markOf({ t: 'manual', text: 'Something else' }, ctx)).toEqual({ id: 'progress:manual:something-else', have: false });
+    expect(markOf({ t: 'unlock', id: 'progress:milestone:test-cape' }, ctx)).toEqual({ id: 'progress:milestone:test-cape', have: true });
+    // Getting there's marks are its own.
+    expect(markOf({ t: 'unlock', id: 'travel:mountain-guide' }, ctx)).toBeNull();
+    expect(markOf({ t: 'diary', area: 'Western Provinces', tier: 'easy' }, ctx)).toEqual({ id: 'progress:diary:western-provinces:easy', have: true });
+    // The tier of a higher mark is the one named.
+    expect(markOf({ t: 'ca', tier: 'Medium' }, ctx)).toEqual({ id: 'progress:ca:hard', have: true });
+    expect(markOf({ t: 'ca', tier: 'Elite' }, ctx)).toEqual({ id: 'progress:ca:elite', have: false });
+    // A partial quest: Getting there's mark while the quest is in progress or not known.
+    expect(markOf({ t: 'quest', quest: 'Test Quest One', state: 'partial' }, ctx)).toEqual({ id: 'travel:partial:test-quest-one', have: false });
+    expect(markOf({ t: 'quest', quest: 'Test Quest Two', state: 'partial' }, ctx)).toBeNull();
+    expect(markOf({ t: 'quest', quest: 'Test Quest One' }, ctx)).toBeNull();
+    // Where the section is there, the sync answers: no mark.
+    const synced = contextOf(account({ diaries: {}, ca: caSection([]) }, { unlocks: marks }));
+    expect(markOf({ t: 'diary', area: 'Western Provinces', tier: 'easy' }, synced)).toBeNull();
+    expect(markOf({ t: 'ca', tier: 'Medium' }, synced)).toBeNull();
+    for (const req of [{ t: 'skill', skill: 'attack', level: 50 }, { t: 'qp', points: 3 }, { t: 'item', anyOf: [HAMMER] }, null]) {
+      expect(markOf(req, ctx), JSON.stringify(req)).toBeNull();
+    }
   });
 });

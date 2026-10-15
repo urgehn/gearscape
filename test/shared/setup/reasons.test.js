@@ -189,10 +189,34 @@ const CATALOGUE = [
   'RISK_INV_RUNE_POUCH WIKI warn',
   'RISK_INV_TOTAL ESTIMATE info',
   'RISK_SETTING_HELP RULE info',
+  // 9.11 Progress (the stage 3b part 1 plan, 5.8): goals and requirements, task 7.
+  'GOAL_MET ACCOUNT info',
+  'GOAL_MISSING ACCOUNT block',
+  'GOAL_UNKNOWN ACCOUNT info',
+  'GOAL_LEADS_TO RULE info',
+  'GOAL_REWARDS WIKI info',
+  'GOAL_ORDER ESTIMATE info',
+  'GOAL_STATE_UNKNOWN ACCOUNT info',
+  'GOAL_WHY ESTIMATE info',
+  'GOAL_SOFT RULE info',
+  'GOAL_SLAYER ACCOUNT info',
+  'GOAL_SKILL ACCOUNT info',
+  'GOAL_XP ACCOUNT info',
+  'GOAL_CA_POINTS ACCOUNT info',
+  'GOAL_NONE ACCOUNT info',
+  'REQ_MARKED ACCOUNT info',
+  'REQ_BOOSTABLE WIKI info',
+  'REQ_TO_START WIKI info',
+  // Two of the panels' codes the goals of task 7 already carry.
+  'DIARY_LEVELS_NOTE WIKI info',
+  'QUEST_LENGTH WIKI info',
 ].map((line) => line.split(' '));
 
+// The codes of the progress sentences (the plan's 5.8).
+const PROGRESS_CODES = CATALOGUE.slice(CATALOGUE.findIndex(([code]) => code === 'GOAL_MET')).map(([code]) => code);
+
 // The codes the Wilderness plan adds (its 5.4).
-const WILDERNESS_CODES = CATALOGUE.slice(CATALOGUE.findIndex(([code]) => code === 'WILDERNESS_BOSS')).map(([code]) => code);
+const WILDERNESS_CODES = CATALOGUE.slice(CATALOGUE.findIndex(([code]) => code === 'WILDERNESS_BOSS'), CATALOGUE.findIndex(([code]) => code === 'GOAL_MET')).map(([code]) => code);
 
 // One row per sentence variant of section 9: code, parameters, the sentence typed from the amendment.
 const SENTENCES = [
@@ -1334,6 +1358,49 @@ const SENTENCES = [
     { setting: 'limit' },
     'While Wilderness risk mode is on, a Wilderness setup wears nothing that costs more than this to lose and brings no ammunition of which 100 cost more, unless it is one of the items kept, the weapon while at least one item is kept, or something this setup needs that has nothing found under this limit to stand in for it. Lower it to risk less. GearScape then also leaves out what the wiki says is lost for good.',
   ],
+
+  // 9.11 Progress: the sentences of 5.8 of the stage 3b part 1 plan, typed from it.
+  ['GOAL_MET', {}, 'Every requirement is met.'],
+  ['GOAL_MISSING', { items: ['Agility 70', 'Dragon Slayer II'] }, 'Missing: Agility 70, Dragon Slayer II.'],
+  ['GOAL_MISSING', { items: ['Agility 70', 'Dragon Slayer II', 'Barrows gloves'], more: 2 }, 'Missing: Agility 70, Dragon Slayer II, Barrows gloves, and 2 more.'],
+  ['GOAL_UNKNOWN', { items: ['Reach 30 chompy or jubbly bird kills'] }, 'Not known from your sync: Reach 30 chompy or jubbly bird kills.'],
+  ['GOAL_UNKNOWN', { items: ['Hard Varrock Diary', 'Elite Combat Achievements', 'Hammer'], more: 1 }, 'Not known from your sync: Hard Varrock Diary, Elite Combat Achievements, Hammer, and 1 more.'],
+  ['GOAL_LEADS_TO', { n: 1, items: ['Piety'] }, 'Needed for 1 other step: Piety.'],
+  ['GOAL_LEADS_TO', { n: 5, items: ['Piety', 'Barrows gloves', 'Fire cape'] }, 'Needed for 5 other steps, among them Piety, Barrows gloves, Fire cape.'],
+  ['GOAL_REWARDS', { items: ['Western banner 1', 'Antique lamp worth 2,500 experience in any skill of at least level 30'] }, 'The wiki lists as rewards: Western banner 1, Antique lamp worth 2,500 experience in any skill of at least level 30.'],
+  ['GOAL_ORDER', {}, "Ordered by GearScape's estimate of how much each step leads to, how close your account is to it and how long it takes; the first ten hold at most three steps of one kind. A step whose requirements are not all met, or that the sync cannot say whether you have done, never stands under Do now."],
+  ['GOAL_STATE_UNKNOWN', { kind: 'quest' }, 'Whether you have done this quest is not known: the sync gives no state for it. Set its state if you know it.'],
+  ['GOAL_STATE_UNKNOWN', { kind: 'diary' }, 'Whether this tier is done is not known: the sync gives no diary tiers for this account. Mark it if it is done.'],
+  ['GOAL_STATE_UNKNOWN', { kind: 'unlock' }, 'Whether your account has this is not known: the sync does not say. Mark it if you have it.'],
+  ['GOAL_WHY', { form: 'terms', terms: ['met', 'leads', 'quick'], n: 3, length: 'short' }, 'Stands here because every requirement is met, it is needed for 3 other steps and it is a short quest.'],
+  ['GOAL_WHY', { form: 'terms', terms: ['met', 'leads'], n: 1 }, 'Stands here because every requirement is met and it is needed for 1 other step.'],
+  ['GOAL_WHY', { form: 'terms', terms: ['met', 'rate'], gp: 4000000 }, "Stands here because every requirement is met and the wiki's guide gives about 4M gp an hour."],
+  ['GOAL_WHY', { form: 'terms', terms: ['met', 'learn'] }, 'Stands here because every requirement is met and it is on the lowest tier of the Bossing Ladder with a boss you are ready for.'],
+  ['GOAL_WHY', { form: 'terms', terms: ['close', 'weight', 'quick'] }, 'Stands here because most of what it needs is met, GearScape counts it among the most useful milestones and it takes little time.'],
+  ['GOAL_WHY', { form: 'terms', terms: ['close', 'points'], need: 45 }, 'Stands here because most of what it needs is met and 45 points take you to the next tier.'],
+  ['GOAL_WHY', { form: 'terms', terms: ['far'] }, 'Stands here because much of what it needs is not met yet or not known.'],
+  ['GOAL_WHY', { form: 'capped' }, 'It would stand higher, but the first ten hold at most three steps of one kind.'],
+  ['GOAL_WHY', { form: 'seat', seat: 'diary' }, 'Kept among the first ten so that a diary tier is shown.'],
+  ['GOAL_WHY', { form: 'seat', seat: 'ca' }, 'Kept among the first ten so that the next Combat Achievement tier is shown.'],
+  ['GOAL_SOFT', { items: ['Ability to defeat a level 172 Test Monster'] }, 'GearScape counts these as advice, not as requirements: Ability to defeat a level 172 Test Monster.'],
+  ['GOAL_SOFT', { items: ['Attack 70', 'Strength 70', 'Defence 70'], more: 1 }, 'GearScape counts these as advice, not as requirements: Attack 70, Strength 70, Defence 70, and 1 more.'],
+  ['GOAL_SLAYER', { name: 'Abyssal Demons', amount: 87 }, 'You are on an Abyssal Demons task, 87 left. It stands first while it lasts.'],
+  ['GOAL_SLAYER', { name: 'Blue Dragons' }, 'You are on a Blue Dragons task. It stands first while it lasts.'],
+  ['GOAL_SKILL', { skill: 'Agility', level: 70, items: ['Easy Western Provinces Diary'] }, 'With Agility 70, nothing would be missing any more for Easy Western Provinces Diary.'],
+  [
+    'GOAL_SKILL',
+    { skill: 'Agility', level: 70, items: ['Easy Western Provinces Diary', 'Piety', 'Barrows gloves'], more: 2, confirm: ['Reach 30 chompy or jubbly bird kills'] },
+    'With Agility 70, nothing would be missing any more for Easy Western Provinces Diary, Piety, Barrows gloves, and 2 more, apart from what only you can confirm: Reach 30 chompy or jubbly bird kills.',
+  ],
+  ['GOAL_XP', { xp: 123456, skill: 'Agility', level: 70 }, '123,456 Agility experience to go to level 70.'],
+  ['GOAL_CA_POINTS', { points: 297, need: 139, tier: 'Hard' }, 'You have 297 Combat Achievement points, 139 short of the Hard tier.'],
+  ['GOAL_NONE', {}, 'There is nothing to suggest right now: every step GearScape follows is done, or its requirements are not known.'],
+  ['REQ_MARKED', { text: 'Easy Kourend & Kebos Diary' }, 'Easy Kourend & Kebos Diary: you marked this as done.'],
+  ['REQ_BOOSTABLE', { skill: 'Crafting', boostable: true }, 'The wiki says Crafting may be boosted for this.'],
+  ['REQ_BOOSTABLE', { skill: 'Ranged', boostable: false }, 'The wiki says Ranged cannot be boosted for this.'],
+  ['REQ_TO_START', {}, 'The wiki says this is needed to start the quest.'],
+  ['DIARY_LEVELS_NOTE', {}, "No task of this tier names this level: the wiki lists it for one of the tier's quests or other requirements."],
+  ['QUEST_LENGTH', { difficulty: 'Master', length: 'Very Long' }, 'Difficulty Master, length Very Long, as the wiki gives them.'],
 ];
 
 const sentenceOf = (code, params) => reasonSentence(reason(code, params), { now: NOW });
@@ -1346,10 +1413,12 @@ describe('reasons: the catalogue', () => {
     // 123 of the amendment and Getting there, 34 of the Wilderness plan's 5.4, 5 of the review of
     // the built work (RISK_REVENANT_DEATH, finding 4; RISK_BUY_UNLOCKED, RISK_REQUIRED_BUY, finding 3;
     // RISK_ALWAYS_LOST, finding 7; SKIP_RISK_LOWERS, finding 11), 2 of the stage 3b part 1 plan's 5.1
-    // (SKIP_RISK_AMMO, RISK_AMMO_NO_PRICE).
-    expect(codes).toHaveLength(164);
-    expect(new Set(codes).size).toBe(164);
+    // (SKIP_RISK_AMMO, RISK_AMMO_NO_PRICE), and 19 of its 5.8 (task 7: the 17 codes from GOAL_MET
+    // to REQ_TO_START, and DIARY_LEVELS_NOTE and QUEST_LENGTH, which its goals carry).
+    expect(codes).toHaveLength(183);
+    expect(new Set(codes).size).toBe(183);
     expect(WILDERNESS_CODES).toHaveLength(41);
+    expect(PROGRESS_CODES).toHaveLength(19);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 
@@ -1404,6 +1473,13 @@ describe('reasons: the catalogue', () => {
       RISK_AMMO: ['stack', 'stackGp', 'cheaper', 'prices', 'limit', 'over'],
       SKIP_RISK_AMMO: ['gp'],
       RISK_KEPT_FREE: ['also'],
+      // The stage 3b part 1 plan, 5.8.
+      GOAL_MISSING: ['more'],
+      GOAL_UNKNOWN: ['more'],
+      GOAL_WHY: ['terms', 'n', 'gp', 'length', 'need', 'seat'],
+      GOAL_SOFT: ['more'],
+      GOAL_SLAYER: ['amount'],
+      GOAL_SKILL: ['more', 'confirm'],
     };
 
     for (const [code, entry] of Object.entries(REASON_CODES)) {
@@ -2122,6 +2198,81 @@ describe('reasons: Wilderness risk', () => {
     expect(approach).toContain('a player killer can use a bug to take the items in your gravestone');
     // Not said of a death in the Wilderness itself.
     expect(sentenceOf('RISK_PVM_DEATH', { zone: 'in' })).not.toMatch(/instance|bug/);
+  });
+});
+
+// The sentences of progress (the stage 3b part 1 plan, 5.8; the amendment's 9.11).
+describe('reasons: progress', () => {
+  it('reasons: the codes of goals and requirements read as 5.8 writes them, with their provenance', () => {
+    // What the sync says is ACCOUNT, what the wiki says WIKI, GearScape's rules RULE, its order and
+    // weights ESTIMATE (D24).
+    const provenance = Object.fromEntries(PROGRESS_CODES.map((code) => [code, REASON_CODES[code].provenance]));
+    expect(provenance).toEqual({
+      GOAL_MET: 'ACCOUNT', GOAL_MISSING: 'ACCOUNT', GOAL_UNKNOWN: 'ACCOUNT', GOAL_LEADS_TO: 'RULE', GOAL_REWARDS: 'WIKI', GOAL_ORDER: 'ESTIMATE',
+      GOAL_STATE_UNKNOWN: 'ACCOUNT', GOAL_WHY: 'ESTIMATE', GOAL_SOFT: 'RULE', GOAL_SLAYER: 'ACCOUNT', GOAL_SKILL: 'ACCOUNT', GOAL_XP: 'ACCOUNT',
+      GOAL_CA_POINTS: 'ACCOUNT', GOAL_NONE: 'ACCOUNT', REQ_MARKED: 'ACCOUNT', REQ_BOOSTABLE: 'WIKI', REQ_TO_START: 'WIKI',
+      DIARY_LEVELS_NOTE: 'WIKI', QUEST_LENGTH: 'WIKI',
+    });
+    // Only a missing hard requirement blocks.
+    expect(PROGRESS_CODES.filter((code) => REASON_CODES[code].severity !== 'info')).toEqual(['GOAL_MISSING']);
+
+    // GOAL_WHY: each part, in its order, joined by commas and "and".
+    const why = (terms, params = {}) => sentenceOf('GOAL_WHY', { form: 'terms', terms, ...params });
+    expect(why(['met'])).toBe('Stands here because every requirement is met.');
+    expect(why(['met', 'leads', 'rate', 'quick'], { n: 2, gp: 2500000, length: 'very short' }))
+      .toBe("Stands here because every requirement is met, it is needed for 2 other steps, the wiki's guide gives about 2.5M gp an hour and it is a very short quest.");
+    expect(why(['far', 'points'], { need: 1100 })).toBe('Stands here because much of what it needs is not met yet or not known and 1,100 points take you to the next tier.');
+  });
+
+  it('reasons: GOAL_WHY is refused for terms out of their order, without one of how near the account is, and for a form of another kind', () => {
+    const refused = [
+      { form: 'terms', terms: ['leads', 'met'], n: 2 },
+      { form: 'terms', terms: ['leads'], n: 2 },
+      { form: 'terms', terms: ['met', 'close'] },
+      { form: 'terms', terms: ['met', 'quick', 'points'], need: 3 },
+      { form: 'terms', terms: ['met', 'fast'] },
+      { form: 'terms', terms: ['met', 'met'] },
+      { form: 'terms', terms: ['met'], seat: 'diary' },
+      { form: 'capped', terms: ['met'] },
+      { form: 'capped', seat: 'ca' },
+      { form: 'seat', seat: 'quest' },
+      { form: 'seat', seat: 'diary', terms: ['met'] },
+      { form: 'other' },
+    ];
+    for (const params of refused) expect(() => reason('GOAL_WHY', params), JSON.stringify(params)).toThrow(RangeError);
+    // A part that needs a number does not stand without it.
+    expect(() => reason('GOAL_WHY', { form: 'terms', terms: ['met', 'leads'] })).toThrow('placeholder {n} has no value');
+    expect(() => reason('GOAL_WHY', { form: 'terms', terms: ['met', 'rate'] })).toThrow('placeholder {gp} has no value');
+    expect(() => reason('GOAL_WHY', { form: 'terms', terms: ['close', 'points'] })).toThrow('placeholder {need} has no value');
+    expect(() => reason('GOAL_WHY', { form: 'terms', terms: ['met', 'leads'], n: '3' })).toThrow('must be a number');
+    // A form whose parameter is missing names the form.
+    expect(() => reason('GOAL_WHY', { form: 'seat' })).toThrow('no sentence for form "seat"');
+    expect(() => reason('GOAL_WHY', { form: 'terms' })).toThrow('no sentence for form "terms"');
+  });
+
+  it('reasons: GOAL_STATE_UNKNOWN has a sentence for a quest, a diary tier and an unlock, and for nothing else', () => {
+    for (const kind of ['quest', 'diary', 'unlock']) expect(checkReason(reason('GOAL_STATE_UNKNOWN', { kind })), kind).toEqual([]);
+    for (const kind of ['ca', 'boss', 'Quest']) expect(() => reason('GOAL_STATE_UNKNOWN', { kind }), kind).toThrow(RangeError);
+    expect(() => reason('GOAL_STATE_UNKNOWN')).toThrow(TypeError);
+  });
+
+  it('reasons: GOAL_SKILL with and without confirm, and a list with more only where more is above 0', () => {
+    const skill = { skill: 'Agility', level: 70, items: ['Easy Western Provinces Diary'] };
+    expect(sentenceOf('GOAL_SKILL', skill)).toBe('With Agility 70, nothing would be missing any more for Easy Western Provinces Diary.');
+    expect(sentenceOf('GOAL_SKILL', { ...skill, confirm: ['Reach 30 chompy or jubbly bird kills', 'Access to the Test Lair'] }))
+      .toBe('With Agility 70, nothing would be missing any more for Easy Western Provinces Diary, apart from what only you can confirm: Reach 30 chompy or jubbly bird kills, Access to the Test Lair.');
+    for (const code of ['GOAL_MISSING', 'GOAL_UNKNOWN', 'GOAL_SOFT']) {
+      for (const more of [0, -1, 1.5]) expect(() => reason(code, { items: ['Agility 70'], more }), `${code} ${more}`).toThrow(RangeError);
+    }
+    expect(() => reason('GOAL_SKILL', { ...skill, more: 0 })).toThrow(RangeError);
+    // An optional count that is not there is no hole.
+    expect(sentenceOf('GOAL_MISSING', { items: ['Agility 70'], more: null })).toBe('Missing: Agility 70.');
+  });
+
+  it('reasons: REQ_BOOSTABLE says either way, and nothing for a value that is no yes or no', () => {
+    expect(sentenceOf('REQ_BOOSTABLE', { skill: 'Ranged', boostable: false })).toBe('The wiki says Ranged cannot be boosted for this.');
+    expect(() => reason('REQ_BOOSTABLE', { skill: 'Ranged', boostable: 'no' })).toThrow(RangeError);
+    expect(() => reason('REQ_BOOSTABLE', { skill: 'Ranged' })).toThrow(TypeError);
   });
 });
 

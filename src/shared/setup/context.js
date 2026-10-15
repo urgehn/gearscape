@@ -3,8 +3,8 @@
 // per variant travels in the call object next to it.
 //
 // SetupContext { account, index, groups, conditionIndex, classIndex, requiredIndex, combatClasses,
-//                weaponOrder, staffOrder, sets, prices, monsters, deathIndex, ownership,
-//                monstersOf(activity) }
+//                weaponOrder, staffOrder, sets, prices, monsters, deathIndex, questPoints,
+//                caTiers, questParts, ownership, monstersOf(activity) }
 //   deathIndex: the death table read against the index (buildDeathIndex() of risk.js), what a
 //     player kill does to an item that cannot be traded; null where none is given.
 // SetupCall    { activity, variant, taskCtx: { onTask, taskName, category }, kcOf(bossKey),
@@ -45,8 +45,11 @@ function isNamed(row, monster) {
 // no row is to be applied; combatClasses (slayer-combat-classes.json) is null where no category
 // is to be held against it; sets (the resolved Grand Exchange sets), prices and monsters may be
 // missing, as the datasets they come from may be; deathIndex (buildDeathIndex() of risk.js) is
-// null where no death table is to be read. → SetupContext: the input with `ownership` (what the
-// account holds) and `monstersOf`. It holds Maps and stays in the main process.
+// null where no death table is to be read. questPoints, caTiers and questParts are the progress
+// catalogue's (the stage 3b part 1 plan, D8: the points of each quest, the Combat Achievement
+// tiers, the parts of a quest with parts), null where it has none; reqContext() hands them on.
+// → SetupContext: the input with `ownership` (what the account holds) and `monstersOf`. It holds
+// Maps and stays in the main process.
 export function createSetupContext(input) {
   const {
     account = null,
@@ -62,6 +65,9 @@ export function createSetupContext(input) {
     prices = null,
     monsters,
     deathIndex = null,
+    questPoints = null,
+    caTiers = null,
+    questParts = null,
   } = input ?? {};
   const rows = Array.isArray(monsters) ? monsters : [];
   // The rows of each activity, worked out once: a condition about the monsters is asked of every
@@ -83,6 +89,9 @@ export function createSetupContext(input) {
     prices,
     monsters: rows,
     deathIndex,
+    questPoints,
+    caTiers,
+    questParts,
     ownership: createOwnership({ account, index, sets }),
     // → the rows of the monsters an activity is about, each once, in the order of the dataset.
     monstersOf(activity) {
@@ -163,8 +172,9 @@ export function tradeOfId(ctx, id) {
 }
 
 // → ReqContext for evaluateReq(): the account and what it holds from the context, the kill
-// counts and the task match from the call. A call that lacks one of the two answers "not
-// known" there, never "no".
+// counts and the task match from the call, and the progress catalogue's quest points, Combat
+// Achievement tiers and quest parts from the context (null where it has none). A call that lacks
+// one of the two answers "not known" there, never "no".
 export function reqContext(ctx, call) {
   return {
     account: ctx.account,
@@ -172,5 +182,8 @@ export function reqContext(ctx, call) {
     complete: ctx.ownership.poolComplete,
     kcOf: typeof call?.kcOf === 'function' ? call.kcOf : () => null,
     onTaskFor: () => call?.taskCtx?.onTask ?? 'unknown',
+    questPoints: ctx.questPoints ?? null,
+    caTiers: ctx.caTiers ?? null,
+    questParts: ctx.questParts ?? null,
   };
 }

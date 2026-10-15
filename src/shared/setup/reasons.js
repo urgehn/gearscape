@@ -289,6 +289,69 @@ const invItem = refusing(
   },
 );
 
+// --- The sentences of progress (the stage 3b part 1 plan, 5.8; the amendment's 9.11) ---------
+
+// A list of at most three names and the count of the rest, as a row passes it (5.8): "{items}"
+// with ", and {more} more" behind it where more is given. A more that is no whole number above 0
+// is refused: a row with nothing more to say passes none.
+const moreRefused = (params) => (!has(params.more) || (Number.isInteger(params.more) && params.more > 0) ? null : 'more');
+const withMore = (before, after) => refusing(moreRefused, (params) => `${before}{items}${has(params.more) ? ', and {more} more' : ''}${after}`);
+
+// Whether a done state is not known, by the kind of goal (D11, D18).
+const STATE_UNKNOWN = {
+  quest: 'Whether you have done this quest is not known: the sync gives no state for it. Set its state if you know it.',
+  diary: 'Whether this tier is done is not known: the sync gives no diary tiers for this account. Mark it if it is done.',
+  unlock: 'Whether your account has this is not known: the sync does not say. Mark it if you have it.',
+};
+
+// GOAL_WHY of the form terms: the parts of the score a row stands by (D12), each a fixed phrase,
+// in this order. One of met, close and far always stands: how near the account is to the step.
+const WHY_TERMS = ['met', 'close', 'far', 'leads', 'rate', 'learn', 'weight', 'quick', 'points'];
+const WHY_READINESS = ['met', 'close', 'far'];
+const whyPart = (term, params) => ({
+  met: 'every requirement is met',
+  close: 'most of what it needs is met',
+  far: 'much of what it needs is not met yet or not known',
+  leads: params.n === 1 ? 'it is needed for 1 other step' : 'it is needed for {n} other steps',
+  rate: "the wiki's guide gives about {gp} gp an hour",
+  learn: 'it is on the lowest tier of the Bossing Ladder with a boss you are ready for',
+  weight: 'GearScape counts it among the most useful milestones',
+  quick: has(params.length) ? 'it is a {length} quest' : 'it takes little time',
+  points: '{need} points take you to the next tier',
+}[term]);
+// "a, b and c"; "a and b"; "a".
+const joinedParts = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
+const termsOf = (params) => [params.terms].flat().filter((term) => term !== undefined && term !== null);
+const SEATS = {
+  diary: 'Kept among the first ten so that a diary tier is shown.',
+  ca: 'Kept among the first ten so that the next Combat Achievement tier is shown.',
+};
+// The parameter at fault is one that has a value (faults() names it); where the one a form needs
+// is missing, the form is.
+const goalWhy = refusing(
+  (params) => {
+    if (!['terms', 'capped', 'seat'].includes(params.form)) return 'form';
+    if (params.form === 'seat') {
+      if (has(params.terms)) return 'terms';
+      return Object.hasOwn(SEATS, params.seat) ? null : has(params.seat) ? 'seat' : 'form';
+    }
+    if (params.form === 'capped') return has(params.terms) ? 'terms' : has(params.seat) ? 'seat' : null;
+    if (has(params.seat)) return 'seat';
+    if (!has(params.terms)) return 'form';
+    const terms = termsOf(params);
+    // The terms in their order, each once, with exactly one of how near the account is, and not
+    // both quick and points.
+    const ordered = terms.every((term, i) => WHY_TERMS.includes(term) && (i === 0 || WHY_TERMS.indexOf(terms[i - 1]) < WHY_TERMS.indexOf(term)));
+    if (!ordered || terms.filter((term) => WHY_READINESS.includes(term)).length !== 1) return 'terms';
+    return terms.includes('quick') && terms.includes('points') ? 'terms' : null;
+  },
+  (params) => {
+    if (params.form === 'capped') return 'It would stand higher, but the first ten hold at most three steps of one kind.';
+    if (params.form === 'seat') return SEATS[params.seat];
+    return `Stands here because ${joinedParts(termsOf(params).map((term) => whyPart(term, params)))}.`;
+  },
+);
+
 // code: [provenance, severity, required parameters, optional parameters, sentence].
 // The sentences are those of the amendment, word for word. A sentence is text with {placeholders},
 // or a function of the parameters that returns such text, or null when no value of its selector
@@ -758,6 +821,43 @@ const CATALOGUE = {
     // the price of 100.
     limit: 'While Wilderness risk mode is on, a Wilderness setup wears nothing that costs more than this to lose and brings no ammunition of which 100 cost more, unless it is one of the items kept, the weapon while at least one item is kept, or something this setup needs that has nothing found under this limit to stand in for it. Lower it to risk less. GearScape then also leaves out what the wiki says is lost for good.',
   })],
+
+  // 9.11 Progress: the sentences of goals and requirements (the stage 3b part 1 plan, 5.8). The
+  // lists of GOAL_MISSING, GOAL_UNKNOWN, GOAL_SOFT and GOAL_SKILL hold describeReq() of leaves or
+  // the titles of goals, at most three, and the count of the rest in `more`.
+  GOAL_MET: ['ACCOUNT', 'info', '', '', 'Every requirement is met.'],
+  GOAL_MISSING: ['ACCOUNT', 'block', 'items', 'more', withMore('Missing: ', '.')],
+  GOAL_UNKNOWN: ['ACCOUNT', 'info', 'items', 'more', withMore('Not known from your sync: ', '.')],
+  // items: the titles of the steps, at most three; n: how many there are.
+  GOAL_LEADS_TO: ['RULE', 'info', 'n items', '', (params) => (params.n === 1
+    ? 'Needed for 1 other step: {items}.'
+    : 'Needed for {n} other steps, among them {items}.')],
+  GOAL_REWARDS: ['WIKI', 'info', 'items', '', 'The wiki lists as rewards: {items}.'],
+  GOAL_ORDER: ['ESTIMATE', 'info', '', '',
+    "Ordered by GearScape's estimate of how much each step leads to, how close your account is to it and how long it takes; the first ten hold at most three steps of one kind. A step whose requirements are not all met, or that the sync cannot say whether you have done, never stands under Do now."],
+  GOAL_STATE_UNKNOWN: ['ACCOUNT', 'info', 'kind', '', by('kind', STATE_UNKNOWN)],
+  // form terms: the parts of the score, in the order of WHY_TERMS; capped: the cap of three moved
+  // it past the first ten; seat: it was kept among them for its kind (`seat` 'diary' or 'ca').
+  GOAL_WHY: ['ESTIMATE', 'info', 'form', 'terms n gp length need seat', goalWhy],
+  GOAL_SOFT: ['RULE', 'info', 'items', 'more', withMore('GearScape counts these as advice, not as requirements: ', '.')],
+  GOAL_SLAYER: ['ACCOUNT', 'info', 'name', 'amount', (params) =>
+    `You are on ${articleOf(params.name)}{name} task${has(params.amount) ? ', {amount} left' : ''}. It stands first while it lasts.`],
+  // items: the steps the level completes; confirm: what only the user can confirm of them.
+  GOAL_SKILL: ['ACCOUNT', 'info', 'skill level items', 'more confirm', refusing(moreRefused, (params) =>
+    `With {skill} {level}, nothing would be missing any more for {items}${has(params.more) ? ', and {more} more' : ''}${has(params.confirm) ? ', apart from what only you can confirm: {confirm}' : ''}.`)],
+  GOAL_XP: ['ACCOUNT', 'info', 'xp skill level', '', '{xp} {skill} experience to go to level {level}.'],
+  GOAL_CA_POINTS: ['ACCOUNT', 'info', 'points need tier', '', 'You have {points} Combat Achievement points, {need} short of the {tier} tier.'],
+  GOAL_NONE: ['ACCOUNT', 'info', '', '', 'There is nothing to suggest right now: every step GearScape follows is done, or its requirements are not known.'],
+  REQ_MARKED: ['ACCOUNT', 'info', 'text', '', '{text}: you marked this as done.'],
+  REQ_BOOSTABLE: ['WIKI', 'info', 'skill boostable', '', by('boostable', [
+    [true, 'The wiki says {skill} may be boosted for this.'],
+    [false, 'The wiki says {skill} cannot be boosted for this.'],
+  ])],
+  REQ_TO_START: ['WIKI', 'info', '', '', 'The wiki says this is needed to start the quest.'],
+  // Two codes of the plan's task 8 that the goals of task 7 already carry: the note beside a level
+  // of a diary tier that no task of it names (D15), and a quest's length on its row (5.6).
+  DIARY_LEVELS_NOTE: ['WIKI', 'info', '', '', "No task of this tier names this level: the wiki lists it for one of the tier's quests or other requirements."],
+  QUEST_LENGTH: ['WIKI', 'info', 'difficulty length', '', 'Difficulty {difficulty}, length {length}, as the wiki gives them.'],
 };
 
 const words = (text) => Object.freeze(text === '' ? [] : text.split(' '));
@@ -808,6 +908,16 @@ const NUMBER_FORMATS = {
   RISK_AMMO_NO_PRICE: { stack: formatNumber, limit: formatNumber },
   RISK_INV_ITEM: { gp: formatGp, value: formatNumber, limit: formatNumber },
   RISK_INV_TOTAL: { gp: formatGp },
+  // The stage 3b part 1 plan, 5.8: counts, levels and experience in full, a rate through formatGp.
+  GOAL_MISSING: { more: formatNumber },
+  GOAL_UNKNOWN: { more: formatNumber },
+  GOAL_LEADS_TO: { n: formatNumber },
+  GOAL_WHY: { n: formatNumber, gp: formatGp, need: formatNumber },
+  GOAL_SOFT: { more: formatNumber },
+  GOAL_SLAYER: { amount: formatNumber },
+  GOAL_SKILL: { level: formatNumber, more: formatNumber },
+  GOAL_XP: { xp: formatNumber, level: formatNumber },
+  GOAL_CA_POINTS: { points: formatNumber, need: formatNumber },
 };
 
 // Two list parameters of one length, the second the prices of the items of the first: the

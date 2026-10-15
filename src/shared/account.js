@@ -2,6 +2,8 @@
 // what the sync providers report (spec sections 4 and 5.4).
 // Pure logic with no Node, Electron or DOM imports, so main and renderer can both use it.
 
+import { slugOf } from './format.js';
+
 // Sources allowed per section, most trusted first. A source that is not listed for a
 // section is never stored there.
 export const SECTION_SOURCES = Object.freeze({
@@ -31,17 +33,52 @@ export const STALE_MS = 24 * 60 * 60 * 1000;
 // which the UI words as "changed", not as "captured".
 export const FILE_DATED_SOURCES = Object.freeze(['questhelper', 'runelite']);
 
-// The marks of "I have this" of Getting there, kept in manual.unlocks (plan 5.1, D12): 'travel:'
-// and what is marked, then '@' and the key of a place for a mark kept per place; lower-case
-// letters, digits, space and : ' ( ) , . & - only, at most 200 characters. The ids come from the
-// page, so each must keep this form; the map holds at most MAX_UNLOCKS of them.
-const UNLOCK_ID = /^travel:[a-z0-9 :'(),.&-]+(?:@[a-z0-9 :'(),.&-]+)?$/;
+// The marks of "I have this", kept in manual.unlocks: those of Getting there (plan 5.1, D12),
+// 'travel:' and what is marked, then '@' and the key of a place for a mark kept per place; and
+// those of progress (the stage 3b part 1 plan, D8 and D10), 'progress:' and the kind of mark
+// (a milestone, a requirement only the user can answer, a diary tier, a Combat Achievement tier),
+// then what is marked. Lower-case letters, digits, space and : ' ( ) , . & - only, at most 200
+// characters. The ids come from the page, so each must keep this form; the map holds at most
+// MAX_UNLOCKS of them.
+const UNLOCK_ID = /^(?:travel:[a-z0-9 :'(),.&-]+(?:@[a-z0-9 :'(),.&-]+)?|progress:(?:milestone|manual|diary|ca):[a-z0-9 :'(),.&-]+)$/;
 const MAX_UNLOCK_ID = 200;
 export const MAX_UNLOCKS = 500;
 
-// → whether value is the id of a mark of Getting there.
+// → whether value is the id of a mark of "I have this": of Getting there or of progress.
 export function isUnlockId(value) {
   return typeof value === 'string' && value.length <= MAX_UNLOCK_ID && UNLOCK_ID.test(value);
+}
+
+const MANUAL_MARK = 'progress:manual:';
+
+// text: the words of a requirement only the user can answer (a `manual` leaf). → the id of its
+// mark: 'progress:manual:' and the slug of the words, at most 200 characters in all; null for
+// words without a letter or a digit, which no mark can stand for.
+export function manualMarkId(text) {
+  const slug = slugOf(text, MAX_UNLOCK_ID - MANUAL_MARK.length);
+  return slug === '' ? null : `${MANUAL_MARK}${slug}`;
+}
+
+// The slug of a diary area, however a page or the game writes it: "Kourend & Kebos", "Kourend and
+// Kebos" and "Kourend & Kebos Diary" are all 'kourend-and-kebos'. '' for what is no area.
+export function diaryAreaSlug(area) {
+  return typeof area === 'string' ? slugOf(area.replace(/\s+diary\s*$/i, '').replace(/&/g, ' and ')) : '';
+}
+
+// → the id of the mark of a diary tier ('easy', 'medium', 'hard' or 'elite'), which answers its
+// leaves where the sync has no diaries (D8): 'progress:diary:<area slug>:<tier>'; null for an area
+// without a slug.
+export function diaryMarkId(area, tier) {
+  const slug = diaryAreaSlug(area);
+  const tierSlug = slugOf(tier);
+  return slug === '' || tierSlug === '' ? null : `progress:diary:${slug}:${tierSlug}`;
+}
+
+// → the id of the mark of a Combat Achievement tier ("Elite"), which answers a `ca` leaf where the
+// sync has no Combat Achievements (D8): 'progress:ca:<tier slug>'; null for no tier.
+export function caMarkId(tier) {
+  const slug = slugOf(tier);
+  return slug === '' ? null : `progress:ca:${slug}`;
 }
 
 // 'unknown' is left out on purpose: a provider that does not know the mode has nothing to apply.
