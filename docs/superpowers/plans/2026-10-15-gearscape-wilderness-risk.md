@@ -622,6 +622,47 @@ keptOf(entries, kept)
 // comparedMetrics(cls) → [metric name]: the bonuses COMPARED holds for the class, in order (D13).
 // fillCandidates(ctx, call, slot, weapon, known): known gains riskFilter: 'wearable' | 'cheap' | null (default null),
 //   which leaves out the held items riskOf calls not wearable, or not cheap, at call.risk.limit.
+//
+// As built (task 5):
+// - Contract change: a call WITHOUT call.risk gives today's Selection without the keys (no selection.risk, no
+//   pick.risk, no special risk or reasons), so that every existing shape test holds byte for byte. A call with
+//   call.risk has them all: selection.risk, pick.risk on every worn pick (null for ammunition a weapon fires, and
+//   on every pick with why 'noPrices' or 'noTable'), and risk and reasons on every special weapon carried.
+//   Readers take `selection.risk ?? null`.
+// - summariseRisk(selection, ctx, call, { keepers = [], leftOut = [] }) → SelectionRisk, null for a call without
+//   call.risk: leftOut comes from the walk (it alone knows what was not carried). designated is read from
+//   pick.risk.designated (and special.risk.designated); keepers is copied for the output. RiskEntry.name is the
+//   held copy's name. lost is in the order worn (WORN_SLOTS), then carried; kept in keptOf's order. why is
+//   'noTable', then 'noPrices', then 'off'. weaponUnkept: the weapon not kept with a known loss above the limit;
+//   requiredUnkept: the items of a slot whose primary reason is REQUIRED, not kept, with a known loss above the
+//   limit (a gone one is in `gone`). Both only where the rule ran; with the switch off they are null and [].
+// - risk.js also exports lossReason(risk) → Reason | null: the loss line (RISK_LOSS by basis, RISK_LOSS_PRICE,
+//   RISK_LOSS_UNKNOWN with value where one is known); null where no sentence is true (a repair, a conversion, a
+//   rebuy or Perdu's price whose loss is not known). Task 6 reads it for the Recommended alternatives.
+// - select.js also exports slotCandidates(ctx, call, slot, { required }) → [{ ownedId, name, cheap }]: the
+//   wearable candidates of a worn slot (D12, D26) with the weapon the rule wears; [] for the weapon, the
+//   ammunition, and a call without a profile, prices or the death table. Invariant 10 of checkSetup (task 6)
+//   holds an empty slot of why riskLimit against it.
+// - Keepers in the order of W§5.6 step 5 as built: the weapon; the locked slots (D26) in WORN_SLOTS order; the
+//   wanted slots by gain; then, while places are free, the wearable special weapons over the limit by keep value
+//   (step 10). The floor (step 6) is the lowest keep value among ALL keepers, the special ones included, so that
+//   nothing worn unkept can outrank a keeper (invariant 5 holds by construction outside the weapon and the
+//   required slots). Step 8 drops the keeper of the lowest keep value (on a tie the one taken last), the weapon
+//   among them (it stays worn: weaponUnkept); it can then bind only for the weapon, a required item worn unkept,
+//   or a tie. The plan's step-8 test is the reachable case (dust devils at kept 1, the helmet outranks the whip).
+// - RISK_KEPT carries gain and metric of the first of the two bonuses where the gain is above 0, else none, and
+//   over the cheap choice's wiki name (the held item's name for a fill). Gains are rounded to 1/1000.
+// - A SKIP_RISK_* reason names the held copy (index.nameOf: "Fighter torso (or)"), under the wiki alternative's
+//   ref; a copy two names of the list reach is passed over once. Fills refused before the pick are named as held
+//   items behind the list's skips, one of the three places kept for them (as the weapon's keptOut skips are).
+// - KEEP_EMPTY riskLimit only where an item was passed over with SKIP_RISK_GONE, _UNKNOWN, _LIMIT or _ORDER;
+//   otherwise the slot is empty with today's why (SKIP_RISK_SET does not count). RISK_BUY: alternatives of kind
+//   'item' with slotOk, before a "None" row, tradeable, priced at the limit or less, each name once.
+// - FILL_STAT carries limit on every fill that is not a keeper's, a blessing fill included; a keeper's fill (its
+//   best) has none. A locked slot that is not a keeper wears its first entry the full veto lets through, else
+//   its first cheap entry (the order check is waived for what the row needs), else best (requiredUnkept).
+// - RISK_ETHER and RISK_AMMO only where the rule ran; RISK_AMMO only where the price of one piece is known.
+// - Each variant of the six fixture pages takes 1 to 9 ms with the rule (two passes, step 8 included).
 ```
 
 ### 5.7 The setup result, Recommended and the inventory (task 6)

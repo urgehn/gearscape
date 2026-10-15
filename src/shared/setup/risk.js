@@ -10,6 +10,8 @@
 import { directIdsOfName, familyOwners } from '../items/wikiIndex.js';
 import { midPrice } from '../prices.js';
 import { tradeOfId } from './context.js';
+import { WORN_SLOTS } from './gearCell.js';
+import { reason } from './reasons.js';
 
 // The items the game keeps, as the settings offer them (ruling 5), and the limits (ruling 1).
 export const KEPT_SETTINGS = Object.freeze([3, 4, 1, 0]);
@@ -244,4 +246,104 @@ export function keptOf(entries, kept) {
     .sort((a, b) => byKeep(a.entry ?? {}, b.entry ?? {}) || a.at - b.at)
     .slice(0, count)
     .map(({ entry }) => entry);
+}
+
+// risk: an ItemRisk (riskOf()). → the loss line of the item (W§6.2): RISK_LOSS by its basis,
+// RISK_LOSS_PRICE for a loss at GearScape's prices, RISK_LOSS_UNKNOWN for an item without a
+// price and a rule (with the game's value where it has one). null where no sentence is true: a
+// repair, a conversion, a price to buy again or Perdu's price that is not known (a price it is
+// made of is missing).
+export function lossReason(risk) {
+  if (!isObject(risk)) return null;
+  const { basis, loss } = risk;
+  if (basis === 'unknown') return reason('RISK_LOSS_UNKNOWN', Number.isFinite(risk.keepValue) ? { value: risk.keepValue } : {});
+  if (basis === 'kept' || basis === 'gone') return reason('RISK_LOSS', { basis });
+  if (!Number.isFinite(loss)) return null;
+  if (basis === 'price') return reason('RISK_LOSS_PRICE', { gp: loss });
+  if (basis === 'converted') {
+    return reason('RISK_LOSS', { basis, gp: loss, to: listOf(risk.to).filter(isText), ...(isText(risk.plus) ? { plus: risk.plus } : {}) });
+  }
+  return ['repair', 'mangled', 'rebuy', 'perdu'].includes(basis) ? reason('RISK_LOSS', { basis, gp: loss }) : null;
+}
+
+// The setting that says what a call's selection risks: the profile, and why the rule did not
+// run where it did not (W§5.6 and D28: no death table, then no prices, then the switch).
+function whyNot(ctx, profile) {
+  if (!isObject(ctx?.deathIndex)) return 'noTable';
+  if (ctx?.prices === null || ctx?.prices === undefined) return 'noPrices';
+  return profile.on === true ? null : 'off';
+}
+
+// The empty summary of a call with a profile whose figure cannot be worked out (D28).
+const noFigure = (why) => ({
+  active: false, why, keepers: [], kept: [], lost: [], notCounted: [], gone: [], leftOut: [], total: null, weaponUnkept: null, requiredUnkept: [],
+});
+
+// selection: a Selection of select.js whose worn picks and carried special-attack weapons carry
+// `risk` (pick.risk, special.risk: { loss, basis, to, keepValue, designated, … }; null for
+// ammunition a weapon fires). ctx: the SetupContext. call: the SetupCall, with call.risk.
+// keepers: the places the rule designated, in the order it took them ('weapon', a worn slot,
+// 'special'). leftOut: the special-attack weapons it left in the bank, each with its cause.
+// → SelectionRisk (W§5.6 steps 11 to 13, the plan's 5.6) {
+//     active, why: null|'off'|'noPrices'|'noTable',
+//     keepers: [place], kept: [RiskEntry], lost: [RiskEntry], notCounted: [name], gone: [name],
+//     leftOut: [{ ref, ownedId, loss, basis, cause }], total: number|null,
+//     weaponUnkept: { name, gp }|null, requiredUnkept: [{ slot, name, gp }] }
+//   RiskEntry { place, ownedId, name, loss, basis, to, keepValue, designated }
+// The one place the figure and the kept items are worked out. kept: the K entries keptOf()
+// keeps over everything worn and carried; lost: the rest, in the order worn, then carried;
+// total: the sum of the losses of `lost` that are known; notCounted: those of `lost` whose loss
+// is not known, but what is lost for good, which is `gone`. Where the rule ran: weaponUnkept,
+// the weapon when it is over the limit and not kept (step 13); requiredUnkept, the items of a
+// slot a row of required items locks (its primary reason REQUIRED) over the limit and not kept
+// (D26). Without a death table or prices nothing is worked out (D28), whatever the switch says;
+// with the switch off what the walk would wear anywhere else is summed, and nothing is designated.
+// null for a call without a profile.
+export function summariseRisk(selection, ctx, call, { keepers = [], leftOut = [] } = {}) {
+  const profile = isObject(call?.risk) ? call.risk : null;
+  if (profile === null) return null;
+  const why = whyNot(ctx, profile);
+  if (why === 'noTable' || why === 'noPrices') return noFigure(why);
+  const active = why === null;
+  const limit = profile.limit;
+
+  const entryOf = (place, ownedId, risk) => ({
+    place,
+    ownedId,
+    name: ctx.index.nameOf(ownedId),
+    loss: risk.loss,
+    basis: risk.basis,
+    to: Array.isArray(risk.to) ? [...risk.to] : null,
+    keepValue: risk.keepValue,
+    designated: active && risk.designated === true,
+  });
+  const entries = [];
+  for (const slot of WORN_SLOTS) {
+    const pick = selection?.slots?.[slot]?.pick;
+    if (isObject(pick) && isObject(pick.risk)) entries.push(entryOf(slot, pick.ownedId, pick.risk));
+  }
+  for (const carried of listOf(selection?.special)) {
+    if (isObject(carried?.risk)) entries.push(entryOf('special', carried.ownedId, carried.risk));
+  }
+
+  const kept = keptOf(entries, profile.kept);
+  const isKept = new Set(kept);
+  const lost = entries.filter((entry) => !isKept.has(entry));
+  const known = (entry) => Number.isFinite(entry.loss);
+  const over = (entry) => !isKept.has(entry) && known(entry) && entry.loss > limit;
+  const weapon = entries.find((entry) => entry.place === 'weapon');
+  const required = (entry) => entry.place !== 'weapon' && entry.place !== 'special' && selection.slots[entry.place]?.reason?.code === 'REQUIRED';
+  return {
+    active,
+    why,
+    keepers: active ? listOf(keepers).filter(isText) : [],
+    kept,
+    lost,
+    notCounted: lost.filter((entry) => !known(entry) && entry.basis !== 'gone').map((entry) => entry.name),
+    gone: lost.filter((entry) => entry.basis === 'gone').map((entry) => entry.name),
+    leftOut: active ? listOf(leftOut).map((entry) => ({ ...entry, ref: { ...entry.ref } })) : [],
+    total: lost.filter(known).reduce((sum, entry) => sum + entry.loss, 0),
+    weaponUnkept: active && weapon !== undefined && over(weapon) ? { name: weapon.name, gp: weapon.loss } : null,
+    requiredUnkept: active ? entries.filter((entry) => required(entry) && over(entry)).map((entry) => ({ slot: entry.place, name: entry.name, gp: entry.loss })) : [],
+  };
 }

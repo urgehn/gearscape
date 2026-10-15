@@ -13,14 +13,22 @@
 // it, a weapon row leaves only its own weapons in the weapon slot, and a locked shield leaves
 // no two-handed weapon there. requiredFor() says which rows apply and what was found of each;
 // the walk acts on that answer and reports nothing as missing itself.
+//
+// In the Wilderness (the Wilderness spec's 5.6, its plan's 5.6) a call with a risk profile whose
+// switch is on is walked by a rule of its own where prices and the death table are there: no set
+// is worn, the weapon is never swapped for a cheaper one, at most K items that cost more than the
+// limit to lose are worn and they are the picks that add the most damage bonus, and every other
+// slot wears the best-ranked found item that costs the limit or less to lose. A call with a
+// profile whose rule does not run is today's walk with what it would risk said on its picks.
 
 import { evaluateCondition, setStatus } from './conditions.js';
-import { refView as refViewOf } from './context.js';
+import { refView as refViewOf, tradeOf, tradeOfId } from './context.js';
 import { coverageOf } from './coverage.js';
-import { bestAmmoStrOf, fillSlot, fillWeapon, rankWeapons } from './fill.js';
+import { bestAmmoStrOf, comparedMetrics, fillSlot, fillWeapon, rankSlot, rankWeapons, slotMetric } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
+import { BUY_NAMED, ORDER_MARGIN, isCheap, isWearable, keptOf, lossReason, riskOf, summariseRisk } from './risk.js';
 import { ammoKindOf, gearClass, isUsableWeapon, labelClass, labelHint, listedWeaponRows, weaponFacts } from './weapons.js';
 
 // How many passed-over items a slot keeps, and how many of them a WIKI_RANK sentence names.
@@ -37,8 +45,17 @@ const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
 const SAYS_NONE = /^none\.?$/i;
 // Two coverages that differ by less than this are the same: they are sums of fractions.
 const SAME_COVERAGE = 1e-9;
+// The reasons the Wilderness rule passes a found item over for what it costs to lose; a slot
+// that is empty after one of them is empty for the limit (KEEP_EMPTY riskLimit). SKIP_RISK_SET
+// is not among them: a set piece is no item the limit kept out.
+const RISK_VETOES = ['SKIP_RISK_GONE', 'SKIP_RISK_UNKNOWN', 'SKIP_RISK_LIMIT', 'SKIP_RISK_ORDER'];
+// The slots the rule finds candidates for (W§5.6 step 4), in the order of WORN_SLOTS.
+const RISK_SLOTS = WORN_SLOTS.filter((slot) => slot !== 'weapon' && slot !== 'ammo');
+// A gain is a difference of bonuses as the game shows them; magic damage comes in tenths.
+const roundGain = (value) => Math.round(value * 1000) / 1000;
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 const isCandidate = (ref) => ref.kind !== 'text' && ref.slotOk === true;
 // The lists an item of a worn slot is picked from; `special` is a list of its own.
@@ -80,6 +97,10 @@ function fillPool(ctx, call, slot, weapon, known) {
 
   const listed = known.listed ?? listedIdsOf(call?.variant, slot);
   const evalState = { sets: known.sets, weapon, wikiListed: false };
+  // Under the Wilderness rule: what a held item must be to lose at call.risk.limit.
+  const limit = call?.risk?.limit;
+  const filter = known.riskFilter === 'cheap' ? isCheap : known.riskFilter === 'wearable' ? isWearable : null;
+  const risked = (id) => filter === null || !Number.isFinite(limit) || filter(riskOf(ctx, id), limit);
   // → true for a copy the setup can use, false for one it cannot, and for one that only a row
   // about the monsters stands against, that row. A fill is an estimate: task headgear is worn
   // on it only on a task that is known, and a weapon that is strong against one kind of
@@ -104,6 +125,7 @@ function fillPool(ctx, call, slot, weapon, known) {
     // The weapon slot also holds greegrees, crates and flags: no weapon, no fill.
     if (slot === 'weapon' && !isUsableWeapon(row)) continue;
     const standing = standingOf(id);
+    if (standing !== false && !risked(id)) continue;
     if (standing === true) {
       if (!held.has(row)) held.set(row, id);
     } else if (standing !== false && !keptOut.has(row)) {
@@ -127,6 +149,8 @@ function fillPool(ctx, call, slot, weapon, known) {
 // amulet) needs every monster of the activity to be known to have the attribute; and, in the
 // weapon slot, a weapon to fight with (isUsableWeapon). Each row once, with the first id that
 // is held of it. None for a skilling activity.
+// known.riskFilter: 'wearable' or 'cheap' leaves out the held items riskOf() calls not wearable,
+// or not cheap, at call.risk.limit (the Wilderness rule, W§5.6); null (the default) asks nothing.
 export function fillCandidates(ctx, call, slot, weapon = null, known = {}) {
   return fillPool(ctx, call, slot, weapon, known).held;
 }
@@ -138,7 +162,9 @@ export function fillCandidates(ctx, call, slot, weapon = null, known = {}) {
 // covered no better with it), 'noWeapon' (complete and wearable from these lists, but the
 // weapon in hand is not the one the set needs) or 'off' (complete, but not wearable from these
 // lists: they do not hold all its pieces, or a row of required items has one of its slots).
-function createWalk(ctx, call, required) {
+// rule: { kept, limit } of the call's risk profile where the Wilderness rule runs (W§5.6); null
+// for today's walk. Without it the walk can still say what its picks risk (withRisk()).
+function createWalk(ctx, call, required, rule = null) {
   const { index, ownership, conditionIndex } = ctx;
   const { variant } = call;
   const lists = variant?.gear?.slots ?? {};
@@ -313,6 +339,8 @@ function createWalk(ctx, call, required) {
       const setId = setsAsked(condition).find((asked) => Object.hasOwn(state.modes, asked) && ids.some((id) => setOf(id) === asked));
       const mode = setId === undefined ? null : state.modes[setId];
       if (mode === 'on') continue;
+      // The Wilderness rule wears no set (W§5.6 step 1), complete or not.
+      if (mode === 'risk') return { reason: reason('SKIP_RISK_SET', { item, set: sets[setId].label }) };
       if (mode === 'incomplete') return { reason: reason('SKIP_SET_INCOMPLETE', { item, set: sets[setId].label, missing: statuses[setId].missing }) };
       if (mode === 'notUsed') return { reason: reason('SKIP_SET_NOT_USED', { item, set: sets[setId].label }) };
       // The set is whole and the lists hold it, but it only pays off with its own weapon.
@@ -345,6 +373,9 @@ function createWalk(ctx, call, required) {
   // shield locked a copy that takes both hands is passed over with SKIP_TWO_HANDED.
   // → { ok: true, found } | { ok: false, reason: Reason|null, found? }
   // `found` on a refusal: the copy that passed everything but the label hint.
+  // state.veto, under the Wilderness rule: (held id) → Reason|null, the last word on a copy that
+  // passed everything else (W§5.6 steps 3 and 7). A copy it refuses is passed over as a copy
+  // that fails a condition of its own is: another held copy of the name may still do.
   function judge(alt, state, hint = null, asWeapon = false) {
     const { ref } = alt;
     if (!isCandidate(ref)) return SILENT;
@@ -374,7 +405,11 @@ function createWalk(ctx, call, required) {
           : null);
       if (!copy) {
         if (hint && !hint.test(index.equipmentFor(ownedId))) return { ok: false, reason: reason('SKIP_LABEL', { item, label: hint.weapon }), found };
-        return { ok: true, found };
+        const vetoed = typeof state.veto === 'function' ? setSkip(ownedId, state) ?? state.veto(ownedId) : null;
+        if (vetoed === null) return { ok: true, found };
+        first ??= passedOver(vetoed);
+        ids = ids.filter((id) => id !== ownedId);
+        continue;
       }
       first ??= passedOver(copy.reason);
       ids = ids.filter((id) => id !== ownedId);
@@ -398,7 +433,8 @@ function createWalk(ctx, call, required) {
   // The equipment rows of the held items that may fill a slot, each with the id that is held:
   // the items the setup can use, of which a fill is the best. With them, as `keptOut`, the
   // items that only a row about the monsters keeps from filling it.
-  const fillPoolOf = (slot, state) => fillPool(ctx, call, slot, state.weapon, { listed: idsListedFor(slot), sets: statuses });
+  // state.fillFilter: the riskFilter of fillCandidates(), under the Wilderness rule.
+  const fillPoolOf = (slot, state) => fillPool(ctx, call, slot, state.weapon, { listed: idsListedFor(slot), sets: statuses, riskFilter: state.fillFilter ?? null });
   const fillRows = (slot, state) => fillPoolOf(slot, state).held;
 
   // The id an item is shown by: the display id of its page, else its own.
@@ -793,25 +829,36 @@ function createWalk(ctx, call, required) {
       const primary = reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged strength', value: num(best.bonuses?.ranged_str) });
       return slotOf({ found, reason: primary, passed, state, explain, warnings: warningsOf(found, null) });
     }
-    const filled = fillSlot('ammo', ofKind, { cls: fillClass(weapon), weaponRow: weapon.row });
+    // Under the Wilderness rule a blessing is walked as any worn item is (W§5.6 step 9).
+    const vetoing = typeof state.veto === 'function';
+    const allowed = vetoing ? ofKind.filter((row) => state.veto(held.get(row)) === null) : ofKind;
+    const filled = fillSlot('ammo', allowed, { cls: fillClass(weapon), weaponRow: weapon.row });
+    if (!filled && vetoing && (allowed.length < ofKind.length || passed.some((skip) => RISK_VETOES.includes(skip.reason?.code)))) {
+      return riskEmpty('ammo', passed, state, explain, () => 0, (ref) => kindOf(ref) === 'blessing');
+    }
     if (!filled && weaponName === null) return emptySlot('noneFound', passed, state, explain);
     if (!filled) return emptySlot('notNeeded', passed, state, explain, weaponName);
-    const primary = reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value });
+    const primary = reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value, ...(vetoing ? { limit } : {}) });
     return slotOf({ found: heldCopy(held.get(filled.row)), reason: primary, passed, state, explain });
+  }
+
+  // A table written for switching wears, of a cell's parts, the one for the weapon in hand. The
+  // part is read without the Wilderness rule's veto: it says which part is for the weapon, not
+  // which item of it may be worn.
+  function partOfFor(state, weapon) {
+    const weaponClass = weapon.row ? weaponFacts(weapon.row).cls : null;
+    const plain = { ...state, veto: null };
+    return variant?.multiStyle === true && weaponClass !== null
+      ? (cell) => Math.max(0, cell.parts.findIndex((part) => part.tiers.some((tier) => tier.alts.some((alt) => {
+        const judged = judge(alt, plain);
+        return judged.ok && gearClass(index.equipmentFor(judged.found.ownedId)) === weaponClass;
+      }))))
+      : () => 0;
   }
 
   // Step 8: any slot but the weapon and the ammunition.
   function pickWorn(slot, state, weapon, explain) {
-    const weaponClass = weapon.row ? weaponFacts(weapon.row).cls : null;
-    // A table written for switching wears, of a cell's parts, the one for the weapon in hand.
-    const partOf = variant?.multiStyle === true && weaponClass !== null
-      ? (cell) => Math.max(0, cell.parts.findIndex((part) => part.tiers.some((tier) => tier.alts.some((alt) => {
-        const judged = judge(alt, state);
-        return judged.ok && gearClass(index.equipmentFor(judged.found.ownedId)) === weaponClass;
-      }))))
-      : () => 0;
-
-    const hit = walkList(entriesOf(slot, partOf), state);
+    const hit = walkList(entriesOf(slot, partOfFor(state, weapon)), state);
     if (hit.entry) return slotOf({ ...hit, reason: rankReason(hit.entry, hit.passed), state, explain });
     if (hit.none) return emptySlot('wikiNone', hit.passed, state, explain);
     // Nothing of the list was found; whether another item of the bank would help is not asked.
@@ -841,6 +888,484 @@ function createWalk(ctx, call, required) {
     return special;
   }
 
+  // A locked slot wears the item of its row, whatever the lists rank above it.
+  function lockedSlot(slot, state, explain) {
+    const lock = locks.get(slot);
+    const { entry, found } = lockedPick(slot, lock.founds);
+    return { slot: slotOf({ found, entry, reason: requiredReason(lock.state), state, explain }), found, entry };
+  }
+
+  // --- The Wilderness rule (W§5.6; the Wilderness plan's 5.6 with D12, D13, D19, D20, D26) ------
+
+  const limit = rule?.limit ?? null;
+  const risks = new Map();
+  // What a held copy costs to lose and what the game compares it by (riskOf()), once per walk.
+  const riskOfId = (id) => {
+    if (!risks.has(id)) risks.set(id, riskOf(ctx, id));
+    return risks.get(id);
+  };
+
+  // A piece of a set the rule wears none of (step 1), where its own conditions do not say so.
+  function setSkip(id, state) {
+    const setId = setOf(id);
+    return setId !== null && state.modes?.[setId] === 'risk' ? reason('SKIP_RISK_SET', { item: index.nameOf(id), set: sets[setId].label }) : null;
+  }
+
+  // Why a held copy may not be worn under the rule, or null (W§5.6 "Values", steps 3 and 7).
+  // mode: 'wearable', what any pick must be (the weapon and a keeper); 'cheap', what a pick that
+  // is not kept must cost; 'unkept', cheap and not worth so much that the game might keep it in
+  // the place of the keeper of the lowest keep value (floor: { value, name } of that keeper, null
+  // where nothing is kept). A copy is named by its own name: the figure is the copy's.
+  function riskSkip(id, mode, floor = null) {
+    const risk = riskOfId(id);
+    const item = index.nameOf(id);
+    if (!isWearable(risk, limit)) {
+      return risk.basis === 'gone' ? reason('SKIP_RISK_GONE', { item }) : reason('SKIP_RISK_UNKNOWN', { item, value: risk.keepValue });
+    }
+    if (mode === 'wearable') return null;
+    if (!(risk.limitValue <= limit)) return reason('SKIP_RISK_LIMIT', { item, gp: risk.limitValue, limit, basis: risk.basis });
+    if (mode === 'cheap' || floor === null || !(risk.keepValue * ORDER_MARGIN > floor.value)) return null;
+    return reason('SKIP_RISK_ORDER', { item, keeper: floor.name });
+  }
+  const vetoOf = (mode, floor = null) => (id) => riskSkip(id, mode, floor);
+
+  // The found entries of the row that locks a slot (D26), in the order lockedPick() places them:
+  // those the slot's list names, as it ranks them, then the others in the row's order.
+  // → [{ entry, found }]; the first is lockedPick()'s answer.
+  function lockedOrder(slot, founds) {
+    const entries = slot === 'weapon' ? weaponEntries('all') : entriesOf(slot, 'all').filter((entry) => !entry.none);
+    const order = [];
+    const placed = new Set();
+    const place = (entry, found) => {
+      placed.add(found.ownedId);
+      order.push({ entry, found });
+    };
+    for (const entry of entries) {
+      if (!isCandidate(entry.alt.ref)) continue;
+      for (const found of founds) {
+        if (!placed.has(found.ownedId) && entry.alt.ref.itemIds.includes(found.ownedId)) place(entry, found);
+      }
+    }
+    for (const found of founds) {
+      if (!placed.has(found.ownedId)) place(null, found);
+    }
+    return order;
+  }
+
+  // A held item as a passed-over entry names it, where no list does.
+  function heldView(id) {
+    const itemId = shownId(id);
+    return { wikiName: index.nameOf(id), kind: 'item', id: itemId, image: index.imageOf(itemId) };
+  }
+  const fillEnvOf = (weapon) => ({ cls: fillClass(weapon), weaponRow: weapon.row });
+
+  // The candidates of a worn slot under the rule (W§5.6 step 4, D12): every entry of its list the
+  // walk accepts, judged as walkList() judges it (the part of a multi-style cell for the weapon in
+  // hand, a stop at a "None" row), each with its found copy, each item once; then, unless a
+  // "None" row came first, the fills rankSlot() ranks. mode: what a copy must be, 'wearable' or
+  // 'cheap'. A slot a row of required items locks has the row's found entries instead, in
+  // lockedOrder(). → [{ entry: entry|null, found, row }]
+  function candidatesOf(slot, state, weapon, mode) {
+    if (locks.has(slot)) {
+      return lockedOrder(slot, locks.get(slot).founds)
+        .filter(({ found }) => riskSkip(found.ownedId, mode) === null)
+        .map(({ entry, found }) => ({ entry, found, row: index.equipmentFor(found.ownedId) }));
+    }
+    if (slot === 'shield' && weapon.row?.isTwoHanded === true) return [];
+    const judged = { ...state, veto: vetoOf(mode) };
+    const out = [];
+    const seen = new Set();
+    const add = (entry, found) => {
+      if (seen.has(found.ownedId)) return;
+      seen.add(found.ownedId);
+      out.push({ entry, found, row: index.equipmentFor(found.ownedId) });
+    };
+    for (const entry of entriesOf(slot, partOfFor(state, weapon))) {
+      if (entry.none) return out;
+      const answer = judge(entry.alt, judged);
+      if (answer.ok) add(entry, answer.found);
+    }
+    if (noFill) return out;
+    const pool = fillRows(slot, state);
+    for (const row of rankSlot(slot, [...pool.keys()], fillEnvOf(weapon))) {
+      if (riskSkip(pool.get(row), mode) === null) add(null, heldCopy(pool.get(row)));
+    }
+    return out;
+  }
+
+  // One worn slot under the rule: the first of its candidates that `veto` lets through, with what
+  // was passed over on the way (W§5.6 step 7).
+  // → { entry, found } for an item of the list; { filled, found } for a fill (filled: what
+  //   fillSlot() answers over the fills the veto lets through); neither for none; with
+  //   passed: the entries of the list passed over, the first few with a reason, in its order;
+  //   fillSkips: the fills ranked above the pick that the veto refused, as held items;
+  //   none: a "None" row came first; vetoed: a found item was passed over for its loss.
+  function walkRisk(slot, state, weapon, veto) {
+    const judged = { ...state, veto };
+    const passed = [];
+    let vetoed = false;
+    for (const entry of entriesOf(slot, partOfFor(state, weapon))) {
+      if (entry.none) return { none: true, passed, fillSkips: [], vetoed };
+      const answer = judge(entry.alt, judged);
+      if (answer.ok) return { entry, found: answer.found, passed, fillSkips: [], vetoed };
+      const risky = RISK_VETOES.includes(answer.reason?.code);
+      if (risky) vetoed = true;
+      // A copy two names of the list stand for ("Elidinis' ward (f)", "Elidinis' ward") is
+      // passed over for what it costs to lose once: the reason names the copy.
+      const said = risky && passed.some((skip) => skip.reason.code === answer.reason.code && JSON.stringify(skip.reason.params) === JSON.stringify(answer.reason.params));
+      if (answer.reason && !said && passed.length < SKIPPED_SHOWN) passed.push({ alt: entry.alt, reason: answer.reason });
+    }
+    if (noFill) return { passed, fillSkips: [], vetoed };
+    const pool = fillRows(slot, state);
+    const env = fillEnvOf(weapon);
+    const fillSkips = [];
+    const passing = [];
+    for (const row of rankSlot(slot, [...pool.keys()], env)) {
+      const why = veto(pool.get(row));
+      if (why === null) {
+        passing.push(row);
+      } else {
+        vetoed = true;
+        if (passing.length === 0 && fillSkips.length < SKIPPED_SHOWN) fillSkips.push({ view: heldView(pool.get(row)), reason: why });
+      }
+    }
+    const filled = passing.length === 0 ? null : fillSlot(slot, passing, env);
+    return { filled, found: filled === null ? null : heldCopy(pool.get(filled.row)), passed, fillSkips, vetoed };
+  }
+
+  // An empty slot of the rule: nothing found may be worn there under the limit (KEEP_EMPTY
+  // riskLimit), with what the wiki's list offers under it (RISK_BUY: the first BUY_NAMED items
+  // it names before a "None" row, found or not, that can be traded and cost the limit or less,
+  // in its order; left out where there is none). accepts: what the slot may hold of its list (a
+  // blessing slot no arrows).
+  function riskEmpty(slot, passed, state, explain, partOf, accepts = () => true) {
+    const empty = slotOf({ reason: reason('KEEP_EMPTY', { why: 'riskLimit', limit }), passed, state, explain });
+    if (!explain) return empty;
+    const items = [];
+    const prices = [];
+    for (const entry of entriesOf(slot, partOf)) {
+      if (entry.none || items.length === BUY_NAMED) break;
+      const { ref } = entry.alt;
+      if (ref.kind !== 'item' || ref.slotOk !== true || items.includes(ref.wikiName) || !accepts(ref)) continue;
+      const { price, tradeable } = tradeOf(ctx, ref);
+      if (tradeable !== true || !Number.isFinite(price) || price > limit) continue;
+      items.push(ref.wikiName);
+      prices.push(price);
+    }
+    if (items.length > 0) empty.details.push(reason('RISK_BUY', { items, prices, limit }));
+    return empty;
+  }
+
+  // The SlotBank of a worn slot under the rule. keeper: the slot is a keeper's and wears its best
+  // (veto: 'wearable'); else what `veto` ('unkept') lets through, a fill with FILL_STAT and the
+  // limit (W§6.4). The fills the veto refused before the pick are named behind the entries of the
+  // list, with one place kept for them.
+  function wornRisk(slot, state, weapon, veto, keeper, explain) {
+    const hit = walkRisk(slot, state, weapon, veto);
+    if (hit.entry) return slotOf({ found: hit.found, entry: hit.entry, reason: rankReason(hit.entry, hit.passed), passed: hit.passed, state, explain });
+    const passed = [...hit.passed.slice(0, SKIPPED_SHOWN - Math.min(1, hit.fillSkips.length)), ...hit.fillSkips].slice(0, SKIPPED_SHOWN);
+    if (hit.filled) {
+      const params = { basis: 'slotStat', metric: hit.filled.metric, value: hit.filled.value, ...(keeper ? {} : { limit }) };
+      return slotOf({ found: hit.found, reason: reason('FILL_STAT', params), passed, state, explain });
+    }
+    if (hit.vetoed) return riskEmpty(slot, passed, state, explain, partOfFor(state, weapon));
+    return emptySlot(hit.none ? 'wikiNone' : noFill ? 'noneFound' : 'nothingUseful', passed, state, explain);
+  }
+
+  // A slot a row of required items locks, under the rule (D26). keeper: it holds a place and wears
+  // the row's best entry. Else it wears the first entry `unkept` lets through, with the reasons of
+  // the entries ahead of it; where the order passes every cheap one over, the first cheap one all
+  // the same (the row needs it); where none is cheap, the best, worn over the limit and unkept.
+  function lockedRisk(slot, state, keeper, unkept, explain) {
+    const lock = locks.get(slot);
+    const order = lockedOrder(slot, lock.founds);
+    const wear = ({ entry, found }, passed = []) => slotOf({ found, entry, reason: requiredReason(lock.state), passed, state, explain });
+    if (keeper) return wear(order[0]);
+    const ahead = [];
+    for (const each of order) {
+      const why = unkept(each.found.ownedId);
+      if (why === null) return wear(each, ahead.slice(0, SKIPPED_SHOWN));
+      ahead.push(each.entry ? { alt: each.entry.alt, reason: why } : { view: heldView(each.found.ownedId), reason: why });
+    }
+    const at = order.findIndex(({ found }) => isCheap(riskOfId(found.ownedId), limit));
+    return at === -1 ? wear(order[0]) : wear(order[at], ahead.slice(0, Math.min(at, SKIPPED_SHOWN)));
+  }
+
+  // Step 3: the weapon, as today, with a copy that is not wearable passed over and a fill only
+  // among wearable items. It is never swapped for a cheaper one. A weapon a row locks is the row's.
+  function weaponOfRule(state, explain) {
+    if (locks.has('weapon')) {
+      const worn = lockedSlot('weapon', state, explain);
+      return { slot: worn.slot, found: worn.found, row: index.equipmentFor(worn.found.ownedId), wikiRow: worn.entry?.row ?? null, fill: false, mismatch: null };
+    }
+    return pickWeapon({ ...state, veto: vetoOf('wearable'), fillFilter: 'wearable' }, explain);
+  }
+
+  // Steps 3 to 5, and the places step 10 gives: who is kept. → [Keeper] in the order the places
+  // were taken; Keeper { place: 'weapon'|wornSlot|'special', ownedId, keepValue, gain }, gain
+  // { gain, metric, over? } for a wanted slot that adds a bonus over its cheap choice, else null.
+  function planRisk(modes) {
+    const state = { modes, weapon: null };
+    const weapon = weaponOfRule(state, false);
+    state.weapon = weapon.found ? { id: weapon.found.ownedId, row: weapon.row } : null;
+    const keepers = [];
+    const free = () => keepers.length < rule.kept;
+    const keep = (place, id, gain = null) => keepers.push({ place, ownedId: id, keepValue: riskOfId(id).keepValue, gain });
+    // A wearable item that costs more than the limit to lose: worn only as a keeper.
+    const dear = (id) => riskSkip(id, 'wearable') === null && riskOfId(id).limitValue > limit;
+
+    // 5.1: the weapon takes the first place.
+    if (weapon.found && free() && dear(weapon.found.ownedId)) keep('weapon', weapon.found.ownedId);
+    // D26: a slot a row of required items locks takes the next, in the order of the slots.
+    for (const slot of RISK_SLOTS) {
+      if (!locks.has(slot)) continue;
+      const [best] = lockedOrder(slot, locks.get(slot).founds);
+      if (best && free() && dear(best.found.ownedId)) keep(slot, best.found.ownedId);
+    }
+    // 5.2 to 5.4: the wanted slots, by what their best adds over their cheap choice in the first
+    // two bonuses fillSlot() compares for the class the open slots are filled for (D13); then the
+    // higher loss; then the order of the slots. A slot that adds nothing in either comes last.
+    const metrics = comparedMetrics(fillClass(weapon)).slice(0, 2);
+    const reads = metrics.map((metric) => slotMetric(metric, weapon.row));
+    const valueOf = (candidate, at) => (candidate?.row && reads[at] ? num(reads[at](candidate.row)) : 0);
+    const wanted = [];
+    for (const slot of RISK_SLOTS) {
+      if (locks.has(slot)) continue;
+      const [best] = candidatesOf(slot, state, weapon, 'wearable');
+      if (!best || !dear(best.found.ownedId)) continue;
+      const [cheap = null] = candidatesOf(slot, state, weapon, 'cheap');
+      const gains = [0, 1].map((at) => roundGain(valueOf(best, at) - valueOf(cheap, at)));
+      wanted.push({ slot, best, cheap, gains, loss: riskOfId(best.found.ownedId).loss });
+    }
+    const adds = (each) => each.gains.some((gain) => gain > 0);
+    wanted.sort((a, b) => Number(adds(b)) - Number(adds(a)) || b.gains[0] - a.gains[0] || b.gains[1] - a.gains[1]
+      || num(b.loss) - num(a.loss) || WORN_SLOTS.indexOf(a.slot) - WORN_SLOTS.indexOf(b.slot));
+    for (const each of wanted) {
+      if (!free()) break;
+      const at = each.gains.findIndex((gain) => gain > 0);
+      const over = each.cheap === null ? {} : { over: each.cheap.entry ? each.cheap.entry.alt.ref.wikiName : index.nameOf(each.cheap.found.ownedId) };
+      keep(each.slot, each.best.found.ownedId, at === -1 ? null : { gain: each.gains[at], metric: metrics[at], ...over });
+    }
+    // Step 10: while a place is free, the most valuable wearable special weapon over the limit.
+    const specials = carried({ weapon: weapon.slot.pick })
+      .filter((entry) => dear(entry.ownedId))
+      .map((entry, at) => ({ entry, at }))
+      .sort((a, b) => riskOfId(b.entry.ownedId).keepValue - riskOfId(a.entry.ownedId).keepValue || a.at - b.at);
+    for (const { entry } of specials) {
+      if (!free()) break;
+      keep('special', entry.ownedId);
+    }
+    return keepers;
+  }
+
+  // One walk under the rule with the keepers fixed: the floor (step 6, the lowest keep value of
+  // every keeper, the special weapons that took a place among them), the other slots (step 7),
+  // the ammunition (step 9: what a weapon fires as today, a blessing as any worn item) and the
+  // special-attack weapons (step 10). → { selection, leftOut }
+  //   leftOut: [{ ref, ownedId, loss, basis, cause }], a found special weapon that is not
+  //   carried: 'gone' or 'unknown' (not wearable), 'limit' (over the limit, no place for it),
+  //   'order' (cheap, but worth nearly as much as the cheapest keeper, D19).
+  function runRisk(modes, keepers, explain) {
+    const state = { modes, weapon: null };
+    const weapon = weaponOfRule(state, explain);
+    const slots = { weapon: weapon.slot };
+    if (explain && harmlessWeapon !== null && weapon.slot.pick !== null) {
+      slots.weapon = { ...weapon.slot, warnings: [...weapon.slot.warnings, reason('WEAPON_CANNOT_HARM', { item: weapon.slot.pick.name, against: harmlessWeapon.against })] };
+    }
+    state.weapon = weapon.found ? { id: weapon.found.ownedId, row: weapon.row } : null;
+    const twoHanded = weapon.row?.isTwoHanded === true;
+    const placed = new Set(keepers.map((each) => each.place));
+    const lowest = keepers.reduce((low, each) => (low === null || each.keepValue < low.keepValue ? each : low), null);
+    const floor = lowest === null ? null : { value: lowest.keepValue, name: index.nameOf(lowest.ownedId) };
+    const unkept = vetoOf('unkept', floor);
+
+    for (const slot of WORN_SLOTS) {
+      if (slot === 'weapon') continue;
+      if (locks.has(slot)) {
+        slots[slot] = lockedRisk(slot, state, placed.has(slot), unkept, explain);
+      } else if (slot === 'shield' && twoHanded) {
+        slots.shield = emptySlot('twoHanded', [], state, explain, index.nameOf(weapon.found.ownedId));
+      } else if (slot === 'ammo') {
+        const takes = weapon.row ? weaponFacts(weapon.row).takes : null;
+        slots.ammo = pickAmmo(takes === null ? { ...state, veto: unkept } : state, weapon, explain);
+      } else {
+        slots[slot] = wornRisk(slot, state, weapon, placed.has(slot) ? vetoOf('wearable') : unkept, placed.has(slot), explain);
+      }
+    }
+
+    const picks = Object.fromEntries(WORN_SLOTS.map((slot) => [slot, slots[slot].pick]));
+    const designatedIds = keepers.filter((each) => each.place === 'special').map((each) => each.ownedId);
+    const special = [];
+    const leftOut = [];
+    for (const entry of carried(picks)) {
+      const risk = riskOfId(entry.ownedId);
+      let cause = null;
+      if (designatedIds.includes(entry.ownedId)) cause = null;
+      else if (!isWearable(risk, limit)) cause = risk.basis === 'gone' ? 'gone' : 'unknown';
+      else if (!(risk.limitValue <= limit)) cause = 'limit';
+      else if (floor !== null && risk.keepValue * ORDER_MARGIN > floor.value) cause = 'order';
+      if (cause === null) special.push(entry);
+      else leftOut.push({ ref: entry.ref, ownedId: entry.ownedId, loss: risk.loss, basis: risk.basis, cause });
+    }
+    const selection = {
+      slots,
+      special,
+      twoHanded,
+      notes: weapon.mismatch === null ? [] : [reason('LABEL_MISMATCH', { label: weapon.mismatch })],
+      weaponRow: weapon.wikiRow,
+      weaponFill: weapon.fill,
+      usedSets: lockedSet === null ? [] : [lockedSet],
+    };
+    return { selection, leftOut };
+  }
+
+  // Whether the ammunition slot holds what the weapon fires: a stack of unknown size, in no
+  // figure and no kept set (D20). A blessing there is an item like any other.
+  function firesAmmo(selection) {
+    const pick = selection.slots.weapon?.pick ?? null;
+    const row = pick === null ? null : index.equipmentFor(pick.ownedId);
+    return row !== null && weaponFacts(row).takes !== null;
+  }
+
+  // Everything a walk wears (without ammunition a weapon fires) and carries, as keptOf() reads it.
+  function riskEntries(selection) {
+    const fired = firesAmmo(selection);
+    const entries = [];
+    for (const slot of WORN_SLOTS) {
+      const pick = selection.slots[slot]?.pick ?? null;
+      if (pick === null || (slot === 'ammo' && fired)) continue;
+      entries.push({ place: slot, ownedId: pick.ownedId, keepValue: riskOfId(pick.ownedId).keepValue, loss: riskOfId(pick.ownedId).loss });
+    }
+    for (const entry of selection.special) {
+      entries.push({ place: 'special', ownedId: entry.ownedId, keepValue: riskOfId(entry.ownedId).keepValue, loss: riskOfId(entry.ownedId).loss });
+    }
+    return entries;
+  }
+
+  // The rule for the call (W§5.6): the keepers, then the walk with them; step 8, a keeper the
+  // game would not keep gives way (the one of the lowest keep value, on a tie the one taken last)
+  // and the walk runs again, until every keeper is kept. The keepers only shrink, so it ends.
+  // The weapon that gives way is worn all the same. → Selection with `risk`
+  function runRule(explain) {
+    const modes = Object.fromEntries(Object.keys(sets).map((setId) => [setId, setId === lockedSet ? 'on' : 'risk']));
+    let keepers = planRisk(modes);
+    for (;;) {
+      const entries = riskEntries(runRisk(modes, keepers, false).selection);
+      const kept = new Set(keptOf(entries, rule.kept));
+      const entryOf = (keeper) => entries.find((entry) => entry.place === keeper.place && (keeper.place !== 'special' || entry.ownedId === keeper.ownedId));
+      if (keepers.every((keeper) => kept.has(entryOf(keeper)))) break;
+      const drop = keepers.reduce((low, each) => (each.keepValue <= low.keepValue ? each : low));
+      keepers = keepers.filter((each) => each !== drop);
+    }
+    const pass = runRisk(modes, keepers, explain);
+    return finishRisk(pass.selection, keepers, pass.leftOut, explain);
+  }
+
+  // What a held copy risks, as a pick carries it (the plan's 5.6): kept is filled in once the
+  // summary says which items the game keeps.
+  function riskView(id, designated) {
+    const risk = riskOfId(id);
+    return {
+      loss: risk.loss,
+      basis: risk.basis,
+      to: risk.to === null ? null : [...risk.to],
+      plus: risk.plus,
+      keepValue: risk.keepValue,
+      limitValue: risk.limitValue,
+      kept: false,
+      designated,
+      assumed: risk.assumed,
+    };
+  }
+
+  // Puts what the picks risk on them (pick.risk; risk and reasons on the special weapons that are
+  // carried), works out the summary (summariseRisk()) and, with explain, says it: RISK_KEPT on a
+  // designated pick (with its gain), RISK_KEPT_FREE on another the game keeps, RISK_ASSUMED_VALUE
+  // on a designated pick that converts, the loss line on every pick; where the rule ran,
+  // RISK_ETHER on a weapon whose ether is always lost and RISK_AMMO on what the weapon fires.
+  // keepers: [] where nothing is designated (the switch off).
+  function finishRisk(selection, keepers, leftOut, explain) {
+    const kept = call.risk.kept;
+    const fired = firesAmmo(selection);
+    const keeperOf = (place, id) => keepers.find((each) => each.place === place && (place !== 'special' || each.ownedId === id)) ?? null;
+    for (const slot of WORN_SLOTS) {
+      const { pick } = selection.slots[slot];
+      if (pick !== null) pick.risk = slot === 'ammo' && fired ? null : riskView(pick.ownedId, keeperOf(slot) !== null);
+    }
+    selection.special = selection.special.map((entry) => ({ ...entry, risk: riskView(entry.ownedId, keeperOf('special', entry.ownedId) !== null), reasons: [] }));
+
+    const summary = summariseRisk(selection, ctx, call, { keepers: keepers.map((each) => each.place), leftOut });
+    const keptSlots = new Set(summary.kept.filter((entry) => entry.place !== 'special').map((entry) => entry.place));
+    const keptCarried = summary.kept.filter((entry) => entry.place === 'special').map((entry) => entry.ownedId);
+    for (const slot of WORN_SLOTS) {
+      const { pick } = selection.slots[slot];
+      if (pick?.risk) pick.risk.kept = keptSlots.has(slot);
+    }
+    for (const entry of selection.special) {
+      const at = keptCarried.indexOf(entry.ownedId);
+      entry.risk.kept = at !== -1;
+      if (at !== -1) keptCarried.splice(at, 1);
+    }
+
+    if (explain) {
+      const linesOf = (id, risk, keeper) => {
+        const lines = [];
+        if (risk.designated) lines.push(reason('RISK_KEPT', { kept, ...(keeper?.gain ?? {}) }));
+        else if (risk.kept) lines.push(reason('RISK_KEPT_FREE', { kept }));
+        if (risk.designated && risk.basis === 'converted' && risk.assumed) {
+          lines.push(reason('RISK_ASSUMED_VALUE', { item: index.nameOf(id), as: risk.to, gp: risk.keepValue, plus: risk.plus }));
+        }
+        const loss = lossReason(risk);
+        return loss === null ? lines : [...lines, loss];
+      };
+      for (const slot of WORN_SLOTS) {
+        const { pick } = selection.slots[slot];
+        if (pick?.risk) selection.slots[slot].details.push(...linesOf(pick.ownedId, pick.risk, keeperOf(slot)));
+      }
+      for (const entry of selection.special) entry.reasons = linesOf(entry.ownedId, entry.risk, keeperOf('special', entry.ownedId));
+      if (rule !== null) {
+        const weapon = selection.slots.weapon;
+        if (weapon.pick !== null && ctx.deathIndex.alwaysLostOf(weapon.pick.ownedId) === 'ether') weapon.warnings.push(reason('RISK_ETHER', { weapon: weapon.pick.name }));
+        const ammo = selection.slots.ammo;
+        const each = ammo.pick !== null && fired ? tradeOfId(ctx, ammo.pick.ownedId).price : null;
+        if (Number.isFinite(each)) ammo.warnings.push(reason('RISK_AMMO', { item: ammo.pick.name, gp: each }));
+      }
+    }
+    selection.risk = summary;
+    return selection;
+  }
+
+  // Today's selection of a call with a profile whose rule does not run: the switch off (W§5.6
+  // "Risk mode off", D6), which says what the picks risk and nothing is designated; or prices or
+  // the death table missing (D28), which says nothing of it: no pick carries risk.
+  function withRisk(selection, explain) {
+    if (!isObject(ctx.deathIndex) || ctx.prices === null || ctx.prices === undefined) {
+      for (const slot of WORN_SLOTS) {
+        const { pick } = selection.slots[slot];
+        if (pick !== null) pick.risk = null;
+      }
+      selection.special = selection.special.map((entry) => ({ ...entry, risk: null, reasons: [] }));
+      selection.risk = summariseRisk(selection, ctx, call);
+      return selection;
+    }
+    return finishRisk(selection, [], [], explain);
+  }
+
+  // The candidates of one worn slot under the rule, with the weapon the rule wears (W§7.9
+  // invariant 10). → [{ ownedId, name, cheap }]; [] for the weapon and the ammunition.
+  function candidates(slot) {
+    if (!RISK_SLOTS.includes(slot)) return [];
+    const modes = Object.fromEntries(Object.keys(sets).map((setId) => [setId, setId === lockedSet ? 'on' : 'risk']));
+    const state = { modes, weapon: null };
+    const weapon = weaponOfRule(state, false);
+    state.weapon = weapon.found ? { id: weapon.found.ownedId, row: weapon.row } : null;
+    return candidatesOf(slot, state, weapon, 'wearable').map(({ found }) => ({
+      ownedId: found.ownedId,
+      name: index.nameOf(found.ownedId),
+      cheap: isCheap(riskOfId(found.ownedId), limit),
+    }));
+  }
+
   // One walk over all slots. → { selection, coverage, valid, wrongWeapon }; valid: every set
   // that is on is worn whole, from the lists, with the weapon it needs. wrongWeapon: the sets
   // that are on and worn whole, but not with their weapon.
@@ -850,12 +1375,7 @@ function createWalk(ctx, call, required) {
     // The slots of a set that a row of required items locks in are among the locked slots.
     const forced = new Map(on.filter((setId) => setId !== lockedSet)
       .flatMap((setId) => groupsOf(setId).map((group) => [group.slot, { setId, ids: group.ids }])));
-    // A locked slot wears the item of its row, whatever the lists rank above it.
-    const locked = (slot) => {
-      const lock = locks.get(slot);
-      const { entry, found } = lockedPick(slot, lock.founds);
-      return { slot: slotOf({ found, entry, reason: requiredReason(lock.state), state, explain }), found, entry };
-    };
+    const locked = (slot) => lockedSlot(slot, state, explain);
     let valid = true;
     const pieceMissing = new Set();
     const wrongWeapon = [];
@@ -971,7 +1491,7 @@ function createWalk(ctx, call, required) {
     return { modes, kept };
   }
 
-  return { run, decideSets };
+  return { run, decideSets, runRule, withRisk, candidates };
 }
 
 // ctx: the SetupContext. call: the SetupCall; call.variant is the variant that is walked.
@@ -1007,9 +1527,46 @@ function createWalk(ctx, call, required) {
 //     chosen as a fill is (FILL_STAT). With such a bow or crossbow in hand, listed or not, the
 //     ammunition slot holds the row's ammunition, with REQUIRED.
 // No MISSING_REQUIRED and no REQUIRED_NOTE is made here: those are requiredFor()'s.
+//
+// A call with a risk profile (call.risk, the Wilderness plan's 5.6) gives a Selection that also
+// holds `risk` (SelectionRisk of summariseRisk()), every worn pick `risk` (null for ammunition a
+// weapon fires) and every special-attack weapon carried `risk` and `reasons`. A call without a
+// profile gives today's Selection, without those keys.
+//   - The switch on, with prices and the death table: the Wilderness rule (W§5.6). No set is
+//     worn (SKIP_RISK_SET); the weapon is picked as today but for what is not wearable; the
+//     keepers are the weapon over the limit, the slots a row of required items locks whose best
+//     is over it, then the slots whose best is over it by what they add (D13), then special
+//     weapons over it, while K places last; every other slot wears its first candidate that is
+//     cheap and not worth nearly as much as the cheapest keeper (SKIP_RISK_GONE, _UNKNOWN,
+//     _LIMIT, _ORDER behind today's reasons), else it is empty (KEEP_EMPTY riskLimit, RISK_BUY);
+//     a keeper the game would not keep gives way; special weapons that are not carried are in
+//     risk.leftOut. With explain the slots say what each pick risks (RISK_KEPT, RISK_KEPT_FREE,
+//     RISK_ASSUMED_VALUE, the loss line, RISK_ETHER, RISK_AMMO).
+//   - The switch off, with prices and the death table: today's picks, what they risk, nothing
+//     designated (RISK_KEPT_FREE and the loss line with explain).
+//   - Without prices or the death table, whatever the switch says: today's picks, risk of D28
+//     (why 'noTable' or 'noPrices', no figure), every pick's risk null, nothing said.
 export function selectSlots(ctx, call, { explain = true, required = null } = {}) {
-  const walk = createWalk(ctx, call, required ?? requiredFor(ctx, call));
+  const asked = required ?? requiredFor(ctx, call);
+  const profile = isObject(call?.risk) ? call.risk : null;
+  if (profile !== null && profile.on === true && isObject(ctx.deathIndex) && ctx.prices !== null && ctx.prices !== undefined) {
+    return createWalk(ctx, call, asked, { kept: profile.kept, limit: profile.limit }).runRule(explain === true);
+  }
+  const walk = createWalk(ctx, call, asked);
   const { modes, kept } = walk.decideSets();
   // Whether a set was left off as "not used" or as "off" changes a sentence, not a pick.
-  return explain !== true && kept ? kept.selection : walk.run(modes, explain === true).selection;
+  const selection = explain !== true && kept ? kept.selection : walk.run(modes, explain === true).selection;
+  return profile === null ? selection : walk.withRisk(selection, explain === true);
+}
+
+// ctx, call: as selectSlots() takes them; the call carries a risk profile. slot: a worn slot.
+// → [{ ownedId, name, cheap }]: the candidates of the slot under the Wilderness rule, as its walk
+// lists them with the weapon it wears (W§5.6 step 4; the plan's D12 and D26), each wearable, with
+// whether it costs the limit or less to lose. checkSetup() holds an empty slot of why riskLimit
+// against it (W§7.9 invariant 10). [] for the weapon and the ammunition, and for a call without
+// a profile, prices or the death table.
+export function slotCandidates(ctx, call, slot, { required = null } = {}) {
+  const profile = isObject(call?.risk) ? call.risk : null;
+  if (profile === null || !isObject(ctx.deathIndex) || ctx.prices === null || ctx.prices === undefined) return [];
+  return createWalk(ctx, call, required ?? requiredFor(ctx, call), { kept: profile.kept, limit: profile.limit }).candidates(slot);
 }

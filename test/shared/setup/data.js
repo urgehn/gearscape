@@ -392,6 +392,27 @@ export const activity = (title) => once(`activity of ${golden(title)}`, () => {
   return deepFreeze(buildActivity(spec, activityEnv()));
 });
 
+// An activity of kind `boss` built from one gear page of the Wilderness fixtures, as the catalogue
+// builds it: the id and the zone of the boss's row of boss-keys.json, and the monster rows the
+// slice has for the page's subject.
+export const wildernessActivity = (title) => once(`wilderness activity of ${wildernessGolden(title)}`, () => {
+  const subject = subjectOf(title);
+  const row = tables().bossKeys.rows.find((each) => each.strategyPage === title);
+  if (!row) throw new Error(`boss-keys.json has no row whose strategy page is "${title}"`);
+  const monsters = monsterRows()
+    .filter((each) => each.page === subject)
+    .map((each) => ({ name: each.name, version: monsterVersion(each), page: each.page }));
+  return deepFreeze(buildActivity({
+    id: `boss:${row.key}`,
+    kind: 'boss',
+    title: subject,
+    pages: [{ page: wildernessParsedPage(title), role: 'strategy' }],
+    monsters,
+    slayer: null,
+    wilderness: row.wilderness,
+  }, activityEnv()));
+});
+
 // One alternative as a test writes it: a wiki name, with [a footnote] and {a remark} behind it.
 function writtenAlt(written) {
   return {
