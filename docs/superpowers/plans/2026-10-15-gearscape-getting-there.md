@@ -548,6 +548,9 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //             intro: Reason|null,             ROUTE_WIKI
 //             notes: [Reason],                ROUTE_WIKI: the section's closing paragraphs (D2)
 //             suggested: WayView|null, suggestReason: Reason|null,   ROUTE_SUGGESTED, or ROUTE_NONE_OPEN without a suggestion
+//                                             (review of 2026-10-15: ROUTE_NONE_CHECKED where every way is not
+//                                             checked, ROUTE_NOT_READ where the section holds no way GearScape reads;
+//                                             a route with nothing to open draws its source line under it)
 //             others: [WayView],              met (not suggested), unknown, notChecked, wiki order
 //             locked: [WayView], lockedReason: Reason|null,          unmet; ROUTE_LOCKED
 //             empty: Reason|null }            ROUTE_NO_SECTION, ROUTE_PAGE_NOT_HELD or ROUTE_NO_PAGE; then all lists are empty

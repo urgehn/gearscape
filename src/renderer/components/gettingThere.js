@@ -266,7 +266,10 @@ function routeOf(route, i, open, card) {
   next = waysOf(route).filter((way) => !records(route.locked).includes(way)).flatMap(methodsOf).flatMap((method) => records(method.unlocks)).length;
   const label = reasonText(route.lockedReason, now);
   const locked = label === '' ? '' : fold('routeLocked', label, card.folds.routeLocked === true, records(route.locked).map((way) => otherWay(way, ids, now)), 'travel-locked', String(i));
-  return html`<div class="travel-route">${suggestion}${control}${opened}${locked}</div>`;
+  // A route with nothing to open and nothing locked shows its source at once: where GearScape
+  // reads no way, the page is where the wiki lists them.
+  const source = !more && !isRecord(route.suggested) && label === '' ? sourceLine(route.source) : '';
+  return html`<div class="travel-route">${suggestion}${source}${control}${opened}${locked}</div>`;
 }
 
 // One place as a row: its name and facts, its access and its notes, and, where it is given, its

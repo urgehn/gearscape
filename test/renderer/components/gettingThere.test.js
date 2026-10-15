@@ -249,6 +249,19 @@ describe('gettingThere', () => {
     expect(draw(words)).not.toContain('travel-more');
   });
 
+  it('gettingThere: a route with nothing to open shows its source under the line that says why none is suggested', () => {
+    // A section of which GearScape reads no way: the page is one click away, where the wiki lists them.
+    const view = travelSample('boss');
+    const place = view.groups[0].places[0];
+    Object.assign(place.route, { suggested: null, suggestReason: reason('ROUTE_NOT_READ', { page: 'Test Dungeon' }), others: [], locked: [], lockedReason: null, intro: null, notes: [] });
+    const route = first(draw(view), '<div class="travel-route">');
+    expect(route).toContain(sentence(reason('ROUTE_NOT_READ', { page: 'Test Dungeon' })));
+    expect(route.indexOf('class="link travel-source"')).toBeGreaterThan(route.indexOf(sentence(reason('ROUTE_NOT_READ', { page: 'Test Dungeon' }))));
+    expect(route).not.toContain('travel-more');
+    // A route with ways to open keeps its source at the end of what it opens.
+    expect(first(draw(travelSample('boss')), '<div class="travel-route">')).not.toContain('travel-source');
+  });
+
   it('gettingThere: a missing dataset is a notice, not ROUTE_NO_PAGE', () => {
     const markup = draw(travelSample('missing'));
 

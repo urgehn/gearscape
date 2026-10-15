@@ -325,13 +325,24 @@ function wayView(way, ctx, key) {
 
 const shownWay = ({ named: _named, ...way }) => way;
 
+// Why a route suggests no way: GearScape reads none on its page (ROUTE_NOT_READ); every way it
+// reads is not checked, so the gap is GearScape's own (ROUTE_NONE_CHECKED); else no way is known
+// to be open to the account (ROUTE_NONE_OPEN).
+function noneReason(route, ways) {
+  if (ways.length === 0 && isText(route?.source?.page)) return reason('ROUTE_NOT_READ', { page: route.source.page });
+  if (ways.length > 0 && ways.every((way) => way.status === 'notChecked')) return reason('ROUTE_NONE_CHECKED');
+  return reason('ROUTE_NONE_OPEN');
+}
+
 // route: what resolveRoute() answered. reqCtx: the context of evaluateReq (reqContext() of
 // setup/context.js). options.placeKey: the key of the place the route leads to, under which the
 // house's portals and location are kept (D12).
 // → RouteView { source, intro, notes, suggested, suggestReason, others, locked, lockedReason, empty: null }
 //   suggested: the first way in the wiki's order that is met and names a method (D5), with
-//   ROUTE_SUGGESTED; without one ROUTE_NONE_OPEN. others: the other met, the unknown and the
-//   not checked ways; locked: the unmet ones, with ROUTE_LOCKED; every list in the wiki's order.
+//   ROUTE_SUGGESTED; without one ROUTE_NONE_OPEN, or (review of 2026-10-15) ROUTE_NONE_CHECKED
+//   where every way is not checked and ROUTE_NOT_READ where the section holds no way GearScape
+//   reads. others: the other met, the unknown and the not checked ways; locked: the unmet ones,
+//   with ROUTE_LOCKED; every list in the wiki's order.
 export function evaluateRoute(route, reqCtx, { placeKey = null } = {}) {
   const ways = listOf(route?.ways).filter(isObject).map((way) => wayView(way, reqCtx, placeKey));
   const at = ways.findIndex((way) => way.status === 'met' && way.named);
@@ -342,7 +353,7 @@ export function evaluateRoute(route, reqCtx, { placeKey = null } = {}) {
     intro: wiki(route?.intro),
     notes: listOf(route?.notes).map(wiki).filter((note) => note !== null),
     suggested: suggested === null ? null : shownWay(suggested),
-    suggestReason: suggested === null ? reason('ROUTE_NONE_OPEN') : reason('ROUTE_SUGGESTED', { before: at }),
+    suggestReason: suggested === null ? noneReason(route, ways) : reason('ROUTE_SUGGESTED', { before: at }),
     others: ways.filter((way) => way !== suggested && way.status !== 'unmet').map(shownWay),
     locked: locked.map(shownWay),
     lockedReason: locked.length > 0 ? reason('ROUTE_LOCKED', { n: locked.length }) : null,

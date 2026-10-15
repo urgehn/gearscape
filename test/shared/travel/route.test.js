@@ -569,4 +569,28 @@ describe('evaluateRoute', () => {
     expect(view.locked.map((way) => way.index)).toEqual([0]);
     expect(view.empty).toBeNull();
   });
+
+  it('route: where every way is not checked the gap is GearScape\'s own, and ROUTE_NONE_CHECKED says so', () => {
+    // A spell the shipped table leaves not validated (Q1), and a way that names no method.
+    const route = routeOfText('*[[Barrows Teleport]] to the hills.\n*Walk east from the bank.');
+    const view = viewOf(route, account({ skills: skillsAt(99) }));
+    expect(allWays(view).map((way) => way.status)).toEqual(['notChecked', 'notChecked']);
+    expect(view.suggested).toBeNull();
+    expect(view.suggestReason).toEqual(reason('ROUTE_NONE_CHECKED'));
+    expect(view.suggestReason.provenance).toBe('RULE');
+    // One way not known to be open to the account, or locked for it: the account's own words again.
+    const unknown = viewOf(routeOfText('*[[Barrows Teleport]] to the hills.\n*Break a [[Barrows teleport (tablet)|tablet]].'), account({ skills: skillsAt(99), bank: null }));
+    expect(allWays(unknown).map((way) => way.status)).toEqual(['notChecked', 'unknown']);
+    expect(unknown.suggestReason).toEqual(reason('ROUTE_NONE_OPEN'));
+  });
+
+  it('route: a section of which no way is read says so, not that no way is open', () => {
+    // The Wilderness page writes its ways as a table: nothing of it is read.
+    const route = routeOfText('{| class="wikitable"\n! Teleport !! Level\n|-\n| [[Games necklace]] || 30\n|}');
+    expect(route.ways).toEqual([]);
+    const view = viewOf(route, account());
+    expect(view.suggested).toBeNull();
+    expect(view.suggestReason).toEqual(reason('ROUTE_NOT_READ', { page: 'Test Dungeon' }));
+    expect(view.empty).toBeNull();
+  });
 });
