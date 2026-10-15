@@ -49,11 +49,13 @@ const DRAGON_MACE = 1434;
 const FEROCIOUS_GLOVES = 22981;
 const FIGHTER_TORSO = 10551;
 const HOLY_BLESSING = 20220;
+const LEAF_BLADED_BATTLEAXE = 20727;
 const LOOTING_BAG = 11941;
 const MYSTIC_AIR_STAFF = 1405;
 const RUNE_POUCH = 12791;
 const SHARK = 385;
 const VOIDWAKER = 27690;
+const ZAMORAKIAN_HASTA = 11889;
 
 const LIMIT = 25000;
 const price = (id) => midPrice(prices()[id]);
@@ -212,21 +214,38 @@ describe('wildernessSetup: the risk of a setup and its notes', () => {
     expect(codes(riskNotes(four.result))).toEqual(expect.arrayContaining(['RISK_SKULL', 'RISK_PROTECT_ITEM']));
   });
 
-  it('wildernessSetup: kept 0 at Vet\'ion names the whip in RISK_WEAPON_UNKEPT and uses the form for 0', () => {
+  it('wildernessSetup: kept 0 at Vet\'ion holds the weapon to the limit too and uses the form for 0', () => {
     const { result, problems } = setupOf(VETION, 'Melee', ofBank('mid'), { kept: 0 });
 
     expect(problems).toEqual([]);
     expect(result.risk.keptItems).toEqual([]);
-    // With the weapon the walk would wear under the limit (review of the built work, finding 5).
-    expect(noted(result, 'RISK_WEAPON_UNKEPT')).toEqual([
-      reason('RISK_WEAPON_UNKEPT', { item: 'Abyssal whip', gp: price(ABYSSAL_WHIP), cheaper: 'Dragon dagger(p++)', cheaperGp: price(DRAGON_DAGGER_PPP), limit: LIMIT }),
-    ]);
-    expect(reasonSentence(noted(result, 'RISK_WEAPON_UNKEPT')[0])).toBe(
-      'Abyssal whip is not among the items kept with this setting. About 786K gp of the figure is the weapon. Of the weapons found in your synced bank that this setup can use and that cost 25,000 gp or less to lose, GearScape would pick Dragon dagger(p++) (about 17.1K gp).',
+    // The stage 3b part 1 plan, D1 (c): no weapon of the list is found, so the fill among what is
+    // cheap, the Dragon dagger(p++) (17,069), is worn, and nothing is over the limit.
+    expect(result.slots.weapon.pick.ownedId).toBe(DRAGON_DAGGER_PPP);
+    expect(noted(result, 'RISK_WEAPON_UNKEPT')).toEqual([]);
+    expect(noted(result, 'RISK_MODE')).toEqual([reason('RISK_MODE', { kept: 0, limit: LIMIT })]);
+    expect(reasonSentence(noted(result, 'RISK_MODE')[0])).toBe(
+      "Picked for risk: nothing is kept with this setting, so everything you wear costs 25,000 gp or less to lose, the weapon too where one of the wiki's list for this setup is found that does. Ammunition is picked so that 100 of it cost 25,000 gp or less where such is found.",
     );
     expect(noted(result, 'RISK_TOTAL')).toEqual([reason('RISK_TOTAL', { gp: result.risk.total, kept: 0 })]);
     expect(codes(riskNotes(result))).not.toContain('RISK_SKULL');
     expect(codes(riskNotes(result))).not.toContain('RISK_PROTECT_ITEM');
+  });
+
+  it('wildernessSetup: kept 0 with every listed weapon found over the limit names the one that costs least in RISK_WEAPON_UNKEPT of the role cheapest', () => {
+    // The mid bank with the Zamorakian hasta (1,300,514) and the Leaf-bladed battleaxe (60,006.5),
+    // both of Vet'ion's list and both over 25,000: the battleaxe is worn (the plan's D1 (b)).
+    const ctx = holding([...bank('mid'), ...held([ZAMORAKIAN_HASTA, LEAF_BLADED_BATTLEAXE])]);
+    const { result, problems } = setupOf(VETION, 'Melee', ctx, { kept: 0 });
+
+    expect(problems).toEqual([]);
+    expect(result.slots.weapon.pick.ownedId).toBe(LEAF_BLADED_BATTLEAXE);
+    expect(noted(result, 'RISK_WEAPON_UNKEPT')).toEqual([
+      reason('RISK_WEAPON_UNKEPT', { item: 'Leaf-bladed battleaxe', gp: price(LEAF_BLADED_BATTLEAXE), role: 'cheapest', limit: LIMIT }),
+    ]);
+    expect(reasonSentence(noted(result, 'RISK_WEAPON_UNKEPT')[0])).toBe(
+      "Nothing is kept with this setting, and no weapon of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less to lose, so GearScape picks the one that costs least: Leaf-bladed battleaxe. About 60K gp of the figure is the weapon.",
+    );
   });
 
   it("T9: wildernessSetup: with the switch off Vet'ion shows RISK_MODE_OFF, the figure of today's picks, the Fighter torso in RISK_GONE_WORN and nothing designated", () => {
@@ -400,13 +419,15 @@ describe('wildernessSetup: a slot a row of required items locks (D26)', () => {
     // The helmet converts to a Black mask, 854,552.5 at the fixture prices.
     expect(result.risk.requiredUnkept).toEqual([{ slot: 'head', name: 'Slayer helmet (i)', gp: 854552.5 }]);
     expect(noted(result, 'RISK_MODE')).toEqual([reason('RISK_MODE', { kept: 0, limit: LIMIT, required: ['Slayer helmet (i)'] })]);
-    // The weapon first, then the required item.
+    // The weapon first, then the required item. The whip is the one weapon of the general Melee
+    // table the mid bank holds, so with nothing kept it is the listed weapon that costs least (the
+    // stage 3b part 1 plan, D1 (b)); the Dragon dagger(p++) is no weapon of that list (its Q1).
     expect(noted(result, 'RISK_WEAPON_UNKEPT')).toEqual([
-      reason('RISK_WEAPON_UNKEPT', { item: 'Abyssal whip', gp: price(ABYSSAL_WHIP), cheaper: 'Dragon dagger(p++)', cheaperGp: price(DRAGON_DAGGER_PPP), limit: LIMIT }),
+      reason('RISK_WEAPON_UNKEPT', { item: 'Abyssal whip', gp: price(ABYSSAL_WHIP), role: 'cheapest', limit: LIMIT }),
       reason('RISK_WEAPON_UNKEPT', { item: 'Slayer helmet (i)', gp: 854552.5, role: 'required', limit: LIMIT }),
     ]);
     expect(reasonSentence(noted(result, 'RISK_MODE')[0])).toBe(
-      'Picked for risk: everything you wear but the weapon and Slayer helmet (i), which this setup needs, costs 25,000 gp or less to lose. The weapon is never swapped for a cheaper one.',
+      "Picked for risk: nothing is kept with this setting, so everything you wear, apart from Slayer helmet (i), which this setup needs, costs 25,000 gp or less to lose, the weapon too where one of the wiki's list for this setup is found that does. Ammunition is picked so that 100 of it cost 25,000 gp or less where such is found.",
     );
   });
 });

@@ -313,7 +313,7 @@ listed   the found entries of the weapon lists (weapon, twoHanded) of the varian
 pick     the first of listed whose limitValue ≤ L, with its primary reason of today; each copy before it whose
          limitValue > L carries SKIP_RISK_LIMIT behind every reason of today
 else     where listed is not empty: its member of least loss (riskOf().loss), then the higher wiki rank, then list
-         order; SelectionRisk.weaponUnkept = { ownedId, gp: loss, role: 'cheapest' }
+         order; SelectionRisk.weaponUnkept = { name, gp: loss, role: 'cheapest' }
 empty    pickWeapon with fillFilter 'cheap'; nothing cheap: fillFilter 'wearable' as today, and weaponUnkept as
          today (no role) where that fill's limitValue > L
 ```
@@ -334,7 +334,7 @@ fill     no listed found entry of the kind     → today's fill among what the v
 
 `SelectionRisk` gains nothing else; ammunition stays outside `keptItems`, `total` and `notCounted`.
 
-**The task facts** (D3): in `taskFacts()` of `engines.js`, `wilderness: hasTier && (isKrystilia(state.master) || namesWilderness(state.location))`. `namesWilderness(text) → boolean` of `src/shared/slayer/taskName.js` is the pattern of `travel.js` today, false for anything that is not text; `travel.js` imports it, and its fold passes the task's master or none to `WILDERNESS_TASK`.
+**The task facts** (D3): in `taskFacts()` of `engines.js`, `wilderness: hasTier && isWildernessTask(state.master, state.location)`. `src/shared/slayer/taskName.js` holds the one reading: `namesWilderness(text) → boolean` (the pattern of `travel.js` before, false for anything that is not text), `isWildernessMaster(name) → boolean` (Krystilia, as `taskKey()` compares a name) and `isWildernessTask(master, location)` (either). `travel.js` imports the first two: its fold keeps the places whose label or page names the Wilderness and says `WILDERNESS_TASK` only of the master form, for Krystilia; a task with a location takes Konar's way of D17 of the travel plan before the fold, so the fold of a task without a master says no `WILDERNESS_TASK` at all. `buildSetup` says `WILDERNESS_TASK` of the form `master` for Krystilia and of the form `location` for a location that names the Wilderness and a master that is not hers or not known.
 
 **The sentences** (W§6, the catalogue's §9.10; rule 18):
 
@@ -352,10 +352,14 @@ fill     no listed found entry of the kind     → today's fill among what the v
 `NUMBER_FORMATS`: `SKIP_RISK_AMMO` `{ gp: formatGp, stack: formatNumber, limit: formatNumber }`; `RISK_AMMO_NO_PRICE` `{ stack: formatNumber, limit: formatNumber }`.
 
 **The invariants** (`checkSetup`, lines "risk 3" and "risk 8"; W§7.9 brought in line by task 1):
-- 3: ammunition a weapon fires is held against the limit by the price of 100: within it; or `RISK_AMMO` with `over` names it and no listed found copy of the kind is within it; or `RISK_AMMO_NO_PRICE` names it and no listed found copy of the kind has a price.
-- 8: at kept 0 the weapon is excused only where `RISK_WEAPON_UNKEPT` of the role `cheapest` names it and no listed found weapon is wearable and cheap, or where no listed weapon is found and no cheap fill exists and `RISK_WEAPON_UNKEPT` without a role names it; at kept 1 or more as today.
+- 3: ammunition a weapon fires is held against the limit by the price of 100: within it; or `RISK_AMMO` with `over` names it, no candidate of the kind found is within it and none with a price costs less; or `RISK_AMMO_NO_PRICE` names it and no candidate of the kind found has a price. The candidates are the walk's (`slotCandidates(ctx, call, 'ammo')`): the row's ammunition where a weapon row asks for it, else the listed copies of the kind, else the fills of the kind (as built: a fill is held to the same veto, so the invariant holds fills too).
+- 8: at kept 0 the weapon is excused only where `RISK_WEAPON_UNKEPT` of the role `cheapest` names it, no listed found weapon is wearable and cheap and none costs less to lose, or where no listed weapon is found and no cheap fill exists and `RISK_WEAPON_UNKEPT` without a role names it; the role `cheapest` stands at kept 0 alone; at kept 1 or more as today.
+
+`slotCandidates(ctx, call, slot)` answers for the weapon and the ammunition too (as built): `{ ownedId, name, cheap, listed }` for the weapon (the listed weapons found that today's walk accepts, of every part, else the fill among what is cheap), and `{ ownedId, name, cheap, priced, listed }` for what the weapon fires, `cheap` there of a stack of `AMMO_STACK`, which `select.js` exports. The 9c check of a fill (`checkSetup`) reads the fills of what a weapon fires under the rule by the same veto (those of which 100 cost the limit or less; where none, the priced ones whose 100 cost least; where none has a price, all).
 
 **The dry run's own check** (`dry-run-wilderness.mjs`) gains two faults, each by its own numbers and by its own reading of the variant's weapon and ammunition lists against the bank (the parsed page as data; nothing of `risk.js` or `select.js`): `weaponOverLimit` (kept 0: a weapon over the limit worn where a listed found weapon is within it, or a listed weapon worn where another listed one found costs less to lose and both are over) and `ammoOverLimit` (a stack of 100 over the limit worn where a listed found copy of the kind is within it). Their report lines are "wilderness weapons over the limit" and "wilderness ammunition over the limit", and either above 0 fails the verdict.
+
+As built (task 1): the check parses the gear page of the variant from the seeded `gear-tables` with `parsePage` of `src/shared/setup/page.js` (its one new import besides `sectionValue`), reads the names of the cells (the first parts, else the switches, for "costs less"; every part for "within"), matches them to the account's sections by its own lookups (item page and equipment name, a broken copy left out), leaves out a weapon that takes both hands where a row of required items locks the shield, and reads the labels' words for a kind of weapon (`labelAsks()`: crossbow, blowpipe, bow, atlatl, chinchompa, scythe), since the app's label hint passes the other weapons over (Vorkath's "Ranged (crossbow)" and the late bank's Toxic blowpipe); where no listed weapon found is of the kind the labels ask for it says nothing of the weapon. It knows nothing of the conditions of a cell (the antler bolts of the King Black Dragon's table are for the Hunters' sunlight crossbow alone); no synthetic bank holds such a copy.
 
 ### 5.2 Saved data, fixtures and the account sections (task 2)
 
@@ -909,12 +913,12 @@ In the test lists **early**, **mid**, **late** and **edge** are the four banks o
 7. **The documents** of the file list: what the rulings decided, as the code now does it.
 
 **Tests to write first**
-- `wilderness: at kept 0 Vet'ion (mid) wears the best-ranked listed weapon found under the limit, and every listed copy over it is passed over with SKIP_RISK_LIMIT` — the weapon and its loss worked out from the fixture page and the price slice beside the assertion.
+- `wilderness: at kept 0 Vet'ion (mid) wears the best-ranked listed weapon found under the limit, and every listed copy over it is passed over with SKIP_RISK_LIMIT` — the weapon and its loss worked out from the fixture page and the price slice beside the assertion. (As built: the mid bank holds no weapon of Vet'ion's list, and none of the list costs 25,000 or less, so the test adds both chainmaces of row 1 and the Dragon mace of row 5 to the mid bank, at a limit of 50,000.)
 - `wilderness: at kept 0 with every listed weapon found over the limit the one that costs least is worn, with RISK_WEAPON_UNKEPT of the role cheapest` — a bank made for the test with two listed weapons of the page, both over the limit.
 - `wilderness: at kept 0 with no listed weapon found the fill is chosen among what is cheap`.
 - `wilderness: at kept 1, 3 and 4 the weapon is today's` — S1, S9 and the kept-1 setup of the fixtures, picks equal to those before the task.
 - `wilderness: at kept 0 a weapon slot a row of required items locks wears the row's cheap found entry` — a call made for the test with a weapon row.
-- `wilderness: dear bolts give way to found bolts within the limit` — the King Black Dragon page with a bank made for the test holding a crossbow, Diamond dragon bolts (e) and Diamond bolts (e) (the stack prices worked out from the slice).
+- `wilderness: dear bolts give way to found bolts within the limit` — the King Black Dragon page with a bank made for the test holding a crossbow, Diamond dragon bolts (e) and Diamond bolts (e) (the stack prices worked out from the slice). (As built: the "only dear" test of the next line holds both at a limit of 10,000; the antler bolts of row 3 are for the Hunters' sunlight crossbow alone.)
 - `wilderness: with only dear ammunition found the one whose 100 cost least is picked, with RISK_AMMO over`.
 - `wilderness: an unpriced ammunition is passed over with SKIP_RISK_AMMO without gp; with none priced RISK_AMMO_NO_PRICE stands on today's pick`.
 - `wilderness: a blessing in the ammunition slot is judged as before`; `… the ammunition rule does not run with the switch off or without prices`.

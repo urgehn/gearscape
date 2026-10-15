@@ -1503,6 +1503,28 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     expect(codes(notesOf({ ...duradel, zone: null, wilderness: false }))).not.toContain('WILDERNESS_TASK');
   });
 
+  it('buildSetup: WILDERNESS_TASK of the form location on a task without a master', () => {
+    // The ruling on Q1 (the stage 3b part 1 plan, D3): a task whose location names the Wilderness is
+    // a Wilderness task, and the RuneLite config stores the location and no master. The note says
+    // where, and names no master.
+    const dragons = task('Lava Dragons');
+    const ctx = contextFor(ofBank('mid'));
+    const notesFor = (options) => {
+      const call = taskCall(dragons, null, options);
+      return buildSetup(ctx, { ...call, variant: variantNamed(dragons, WILDERNESS) }, 'bank').notes;
+    };
+    const there = notesFor({ location: 'Wilderness' });
+    expect(there.filter((entry) => entry.code === 'WILDERNESS_TASK')).toEqual([reason('WILDERNESS_TASK', { location: 'Wilderness' })]);
+    expect(sentences(there.filter((entry) => entry.code === 'WILDERNESS_TASK'))).toEqual(['This task is for Wilderness, so it must be done in the Wilderness.']);
+    expect(JSON.stringify(there)).not.toContain('Krystilia');
+    // Hers says she assigned it, with or without a location; a place that names no Wilderness says nothing.
+    for (const location of [null, 'Wilderness']) {
+      expect(notesFor({ master: 'Krystilia', location }).filter((entry) => entry.code === 'WILDERNESS_TASK'), String(location)).toEqual([reason('WILDERNESS_TASK', { master: 'Krystilia' })]);
+    }
+    expect(codes(notesFor({ location: 'Taverley Dungeon' }))).not.toContain('WILDERNESS_TASK');
+    expect(codes(notesFor({ master: 'Duradel', location: 'Taverley Dungeon' }))).not.toContain('WILDERNESS_TASK');
+  });
+
   it('orderVariants: Krystilia\'s task opens on "Ranged (Wilderness Slayer)" and the setup says why', () => {
     const dragons = task('Lava Dragons');
     // Any other master: the table the bank fits best, and the Wilderness table is not it.

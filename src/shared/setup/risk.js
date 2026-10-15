@@ -233,7 +233,8 @@ export function isCheap(risk, limit) {
 //   { zone, kept, limit, on } | null
 // null for a call without a zone; kept and limit from the settings, a value that is none of the
 // offered ones read as the default; on unless the activity's id is in wildernessRiskOff (the
-// switch of ruling 4, D5). A Krystilia task has zone 'task' only through callZone() (D1, D18).
+// switch of ruling 4, D5). A Wilderness task (Krystilia's, or one whose location names the
+// Wilderness) has zone 'task' only through callZone() (D1; the stage 3b part 1 plan, D3).
 export function riskProfile(call, settings) {
   const zone = call?.zone;
   if (!ZONES.includes(zone)) return null;
@@ -314,7 +315,10 @@ const noFigure = (why) => ({
 //     active, why: null|'off'|'noPrices'|'noTable',
 //     keepers: [place], kept: [RiskEntry], lost: [RiskEntry], notCounted: [name], gone: [name],
 //     leftOut: [{ ref, ownedId, loss, basis, cause }], total: number|null,
-//     weaponUnkept: { name, gp, cheaper?: { name, gp } }|null, requiredUnkept: [{ slot, name, gp }] }
+//     weaponUnkept: { name, gp, cheaper?: { name, gp }, role?: 'cheapest' }|null, requiredUnkept: [{ slot, name, gp }] }
+//   (cheaper and role are put on by select.js: the weapon it would wear under the limit while
+//   something is kept, and with nothing kept the listed weapon of least loss, the stage 3b part 1
+//   plan's D1)
 //   RiskEntry { place, ownedId, name, loss, basis, to, keepValue, designated }
 // The one place the figure and the kept items are worked out. kept: the K entries keptOf()
 // keeps over everything worn and carried; lost: the rest, in the order worn, then carried;

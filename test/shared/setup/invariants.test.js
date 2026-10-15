@@ -1382,6 +1382,71 @@ describe('invariants: the Wilderness (W§7.9)', () => {
     })).toEqual(some(/^risk 8: /));
   });
 
+  it('invariants: risk 3 fails on 100 bolts over the limit where cheap listed ones are found; risk 8 fails on a weapon over the limit at kept 0 where a cheap listed one is found, and passes the role cheapest where none is', () => {
+    // The stage 3b part 1 plan, 5.1. 3: the King Black Dragon's crossbow table with the mid bank's
+    // Rune crossbow and Diamond bolts (e) (127 each: 100 cost 12,700) and Diamond dragon bolts (e)
+    // (2,734 each: 100 cost 273,400). The rule brings the Diamond bolts (e).
+    const DIAMOND_BOLTS_E = 9243;
+    const DIAMOND_DRAGON_BOLTS_E = 21946;
+    const kbd = () => wildCall('King Black Dragon/Strategies', 'Crossbow & shield');
+    const boltsCtx = contextFor(accountWith({ bank: [...bank('mid'), { id: DIAMOND_DRAGON_BOLTS_E, qty: 100 }] }));
+    const bolts = from(boltsCtx, kbd());
+    const dragonBolts = (result) => {
+      result.slots.ammo.pick = { ...result.slots.ammo.pick, itemId: DIAMOND_DRAGON_BOLTS_E, ownedId: DIAMOND_DRAGON_BOLTS_E, name: 'Diamond dragon bolts (e)' };
+    };
+    expect(bolts(dragonBolts)).toEqual(some(/^risk 3: ammo: 100 of Diamond dragon bolts \(e\) cost /));
+    // Said to be the cheapest found, it is a fault all the same: the Diamond bolts (e) are within it.
+    expect(bolts((result) => {
+      dragonBolts(result);
+      result.slots.ammo.warnings = [reason('RISK_AMMO', { item: 'Diamond dragon bolts (e)', gp: 2734, stack: 100, stackGp: 273400, limit: LIMIT, over: true })];
+    })).toEqual(some(/^risk 3: ammo: .*Diamond bolts \(e\) .*the limit or less/));
+    // With the dragon bolts alone, worn over the limit and said so, the setup is sound; unsaid, a fault.
+    const dearCtx = contextFor(accountWith({ bank: [...bank('mid').filter((item) => item.id !== DIAMOND_BOLTS_E), { id: DIAMOND_DRAGON_BOLTS_E, qty: 100 }] }));
+    const dear = from(dearCtx, kbd());
+    expect(dear((result) => { result.slots.ammo.warnings = result.slots.ammo.warnings.filter((entry) => entry.code !== 'RISK_AMMO'); }))
+      .toEqual(some(/^risk 3: ammo: 100 of Diamond dragon bolts \(e\) cost .*RISK_AMMO/));
+
+    // 8: Vet'ion with the mid bank, the Ursine chainmace (4,315,789.5) and the Dragon mace
+    // (29,350), at kept 0 and 50,000: the mace is worn. The chainmace in its place is a fault, said
+    // to be the cheapest or not.
+    const URSINE_CHAINMACE = 27660;
+    const maceCtx = contextFor(accountWith({ bank: [...bank('mid'), { id: URSINE_CHAINMACE, qty: 1 }, { id: DRAGON_MACE, qty: 1 }] }));
+    const mace = from(maceCtx, wildCall(VETION_PAGE, 'Melee', { kept: 0, limit: 50000 }));
+    const chainmace = (role) => (result) => {
+      result.slots.weapon.pick = pickOf(maceCtx, URSINE_CHAINMACE);
+      result.notes.push(reason('RISK_WEAPON_UNKEPT', { item: 'Ursine chainmace', gp: 4315789.5, ...(role ? { role, limit: 50000 } : {}) }));
+    };
+    for (const role of ['cheapest', null]) expect(mace(chainmace(role)), String(role)).toEqual(some(/^risk 8: Ursine chainmace is worn over the limit with nothing kept, and Dragon mace /));
+
+    // With two listed weapons both over 25,000 (the hasta, 1,300,514; the Leaf-bladed battleaxe,
+    // 60,006.5) the battleaxe is worn with the role cheapest, and the setup is sound.
+    const ZAMORAKIAN_HASTA = 11889;
+    const LEAF_BLADED_BATTLEAXE = 20727;
+    const twoCtx = contextFor(accountWith({ bank: [...bank('mid'), { id: ZAMORAKIAN_HASTA, qty: 1 }, { id: LEAF_BLADED_BATTLEAXE, qty: 1 }] }));
+    const twoCall = wildCall(VETION_PAGE, 'Melee', { kept: 0 });
+    const two = buildSetup(twoCtx, twoCall, 'bank');
+    expect(two.slots.weapon.pick.ownedId).toBe(LEAF_BLADED_BATTLEAXE);
+    expect(two.notes.filter((entry) => entry.code === 'RISK_WEAPON_UNKEPT')).toEqual([reason('RISK_WEAPON_UNKEPT', { item: 'Leaf-bladed battleaxe', gp: 60006.5, role: 'cheapest', limit: LIMIT })]);
+    expect(checkSetup(two, twoCtx, twoCall)).toEqual([]);
+    const doctored = from(twoCtx, twoCall);
+    // The note without its role, and the dearer hasta worn in its place, are faults.
+    expect(doctored((result) => {
+      result.notes = result.notes.map((entry) => (entry.code === 'RISK_WEAPON_UNKEPT' ? reason('RISK_WEAPON_UNKEPT', { item: 'Leaf-bladed battleaxe', gp: 60006.5 }) : entry));
+    })).toEqual(some(/^risk 8: .*role cheapest/));
+    expect(doctored((result) => {
+      result.slots.weapon.pick = pickOf(twoCtx, ZAMORAKIAN_HASTA);
+      result.notes = result.notes.map((entry) => (entry.code === 'RISK_WEAPON_UNKEPT' ? reason('RISK_WEAPON_UNKEPT', { item: 'Zamorakian hasta', gp: 1300514, role: 'cheapest', limit: LIMIT }) : entry));
+    })).toEqual(some(/^risk 8: Zamorakian hasta is worn over the limit with nothing kept, and Leaf-bladed battleaxe .*costs less to lose/));
+    // Without a listed weapon found the whip over the limit is a fault while a cheap fill exists
+    // (the mid bank's Dragon dagger(p++), 17,069).
+    const plainCtx = contextOf('mid');
+    const plain = from(plainCtx, wildCall(VETION_PAGE, 'Melee', { kept: 0 }));
+    expect(plain((result) => {
+      result.slots.weapon.pick = pickOf(plainCtx, 4151);
+      result.notes.push(reason('RISK_WEAPON_UNKEPT', { item: 'Abyssal whip', gp: 786126.5 }));
+    })).toEqual(some(/^risk 8: Abyssal whip is worn over the limit with nothing kept, and Dragon dagger\(p\+\+\) /));
+  });
+
   it('invariants: the lines of the switch off, of the death table, of the zone, of the rows and of the inventory', () => {
     const ctx = contextOf('mid');
     // The switch off: the torso unsaid, or an item meant to be kept.

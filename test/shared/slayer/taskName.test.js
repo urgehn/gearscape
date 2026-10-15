@@ -4,7 +4,7 @@
 // shipped ones; the categories are the 118 of the whole monster data, and the task names the
 // 152 of RuneLite's Slayer plugin and the 131 of the Account Data Exporter.
 import { describe, expect, it } from 'vitest';
-import { MAX_TASK_NAME, buildTaskLookups, currentTask, resolveTask, taskKey, tidyTaskName } from '../../../src/shared/slayer/taskName.js';
+import { MAX_TASK_NAME, buildTaskLookups, currentTask, isWildernessMaster, namesWilderness, resolveTask, taskKey, tidyTaskName } from '../../../src/shared/slayer/taskName.js';
 import { categories, taskNames, tables } from '../setup/data.js';
 
 // A Slayer section as the sync stores it. The exporter fills every field; the RuneLite config
@@ -327,5 +327,23 @@ describe('resolveTask', () => {
     expect(structuredClone(first)).toEqual(first);
     expect(second).toEqual(first);
     expect(second.bossKeys).not.toBe(first.bossKeys);
+  });
+});
+
+// Which tasks are Wilderness tasks (the stage 3b part 1 plan, D3; the project lead's ruling on Q1):
+// those of Krystilia, and those whose location names the Wilderness.
+describe('the Wilderness', () => {
+  it('taskName: namesWilderness finds the word Wilderness and nothing else', () => {
+    for (const text of ['Wilderness', 'the Wilderness', 'Wilderness Slayer Cave', 'wilderness', 'Deep Wilderness Dungeon', 'Lava Maze (Wilderness)']) {
+      expect(namesWilderness(text), text).toBe(true);
+    }
+    for (const text of ['Wildernessy', 'Taverley Dungeon', 'Slayer Tower', '', '   ', null, undefined, 20, ['Wilderness'], { location: 'Wilderness' }]) {
+      expect(namesWilderness(text), String(text)).toBe(false);
+    }
+  });
+
+  it('taskName: isWildernessMaster is Krystilia, without regard to case or spaces, and no other', () => {
+    for (const name of ['Krystilia', 'krystilia', ' KRYSTILIA ']) expect(isWildernessMaster(name), name).toBe(true);
+    for (const name of ['Duradel', 'Konar quo Maten', 'Krystilias', '', null, undefined, 3]) expect(isWildernessMaster(name), String(name)).toBe(false);
   });
 });

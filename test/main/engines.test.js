@@ -3204,8 +3204,9 @@ describe('engines: the Wilderness rule', () => {
     expect(codesOf(view.result.notes)).toEqual(expect.arrayContaining(['WILDERNESS_TASK', 'RISK_MODE']));
     expect(await hers.engines.selfCheck(hers.id, { scope: 'task' })).toEqual([]);
 
-    // Another master's task, and one whose master the sync does not name (RuneLite's config alone, D18).
-    for (const account of [onTask('Greater demons', null, { master: 'Duradel' }), fromRunelite(onTask('Greater demons'))]) {
+    // Another master's task, and one whose master the sync does not name and whose location is not
+    // known (RuneLite's config alone), or names no Wilderness (the stage 3b part 1 plan, D3).
+    for (const account of [onTask('Greater demons', null, { master: 'Duradel' }), fromRunelite(onTask('Greater demons')), fromRunelite(onTask('Greater demons', null, { location: 'Taverley Dungeon' }))]) {
       const other = world({ account });
       const shown = await other.engines.setup(other.id, ask(GREATER_DEMONS));
       const [, call] = lastBuilt();
@@ -3213,6 +3214,35 @@ describe('engines: the Wilderness rule', () => {
       expect(call, account.sections.slayer.source).not.toHaveProperty('risk');
       expect(shown.result.risk, account.sections.slayer.source).toBeNull();
       expect(codesOf(shown.result.notes).filter((code) => RISK_CODE.test(code) || code === 'WILDERNESS_TASK')).toEqual([]);
+    }
+  });
+
+  it('engines: a task from RuneLite\'s config with the location "Wilderness" and no master gets the profile of zone task; the location "Taverley Dungeon" none; a Krystilia task from the exporter as before', async () => {
+    // The ruling on Q1 (the stage 3b part 1 plan, D3): a task whose master is Krystilia, or whose
+    // location names the Wilderness, is a Wilderness task. The RuneLite config stores a location and
+    // no master.
+    const there = world({ account: fromRunelite(onTask('Greater demons', null, { location: 'Wilderness' })) });
+    const view = await there.engines.setup(there.id, ask(GREATER_DEMONS));
+    expect(lastBuilt()[1]).toMatchObject({
+      zone: 'task', wilderness: true, wildernessTask: true, task: { master: null, location: 'Wilderness' }, risk: { zone: 'task', kept: 3, limit: 25000, on: true },
+    });
+    expect(view.result.risk).toMatchObject({ zone: 'task', active: true });
+    // The task says why without naming a master the sync does not know.
+    expect(view.result.notes).toContainEqual(reason('WILDERNESS_TASK', { location: 'Wilderness' }));
+    expect(JSON.stringify(view.result.notes)).not.toContain('Krystilia');
+    expect(await there.engines.selfCheck(there.id, { scope: 'task' })).toEqual([]);
+
+    // Taverley Dungeon names no Wilderness: no profile, as before.
+    const elsewhere = world({ account: fromRunelite(onTask('Greater demons', null, { location: 'Taverley Dungeon' })) });
+    await elsewhere.engines.setup(elsewhere.id, ask(GREATER_DEMONS));
+    expect(lastBuilt()[1]).toMatchObject({ zone: null, wilderness: false, wildernessTask: false });
+
+    // Krystilia's task from the exporter, with or without a location, is hers.
+    for (const location of [null, 'Wilderness']) {
+      const hers = world({ account: onTask('Greater demons', null, { master: 'Krystilia', location }) });
+      const shown = await hers.engines.setup(hers.id, ask(GREATER_DEMONS));
+      expect(lastBuilt()[1], String(location)).toMatchObject({ zone: 'task', wilderness: true, wildernessTask: true });
+      expect(shown.result.notes, String(location)).toContainEqual(reason('WILDERNESS_TASK', { master: 'Krystilia' }));
     }
   });
 

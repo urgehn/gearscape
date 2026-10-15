@@ -10,11 +10,12 @@
 // SetupCall    { activity, variant, taskCtx: { onTask, taskName, category }, kcOf(bossKey),
 //                zone, wilderness, wildernessTask, summaries?, task?, monster? }
 //   zone: 'in' | 'approach' | 'task' | null, where the activity is done (the Wilderness spec's
-//     3.4): a boss's own zone, else 'task' for an activity of a task of Krystilia's, else null.
+//     3.4): a boss's own zone, else 'task' for an activity of a Wilderness task, else null.
 //   wilderness: the activity is done in the Wilderness, so a Wilderness weapon counts there (the
 //     location condition of §7.4): the zone is 'in' or 'task'. Not at the King Black Dragon,
 //     whose lair is only reached through it.
-//   wildernessTask: the account's task is one of Krystilia's and is shown for this activity. What
+//   wildernessTask: the account's task is a Wilderness task (Krystilia's, or one whose location
+//     names the Wilderness: isWildernessTask() of slayer/taskName.js) and is shown for this activity. What
 //     speaks of the task (WILDERNESS_TASK, the general Wilderness table) reads this, not the zone.
 //   callZone() works out zone and wilderness; the engines' callOf() is its one caller.
 //   task: the account's current task, when the activity is shown for it:
@@ -98,10 +99,10 @@ export function createSetupContext(input) {
 // The zones a boss has of its own (boss-keys.json, the Wilderness spec's 3.1).
 const BOSS_ZONES = ['in', 'approach'];
 
-// activity: an Activity, or null. wildernessTask: the account's task is one of Krystilia's and
+// activity: an Activity, or null. wildernessTask: the account's task is a Wilderness task and
 // is shown for the activity (only true counts). → { zone, wilderness } of the call (D1 of the
 // Wilderness plan): the activity's own zone where it has one, 'in' or 'approach', whatever the
-// task; else 'task' for a task of Krystilia's; else null. wilderness: the zone is 'in' or 'task'.
+// task; else 'task' for a Wilderness task; else null. wilderness: the zone is 'in' or 'task'.
 export function callZone(activity, wildernessTask) {
   const own = activity?.wilderness?.zone;
   const zone = BOSS_ZONES.includes(own) ? own : wildernessTask === true ? 'task' : null;

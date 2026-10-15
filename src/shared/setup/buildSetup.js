@@ -15,6 +15,7 @@ import { sharedAttribute } from '../bosses/monsters.js';
 import { ownedCounts } from '../items/owned.js';
 import { describeReq } from '../requirements/evaluate.js';
 import { ATTRIBUTE_WORDS, UNKNOWN_ACTIVITY } from '../slayer/catalogue.js';
+import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
 import { evaluateCondition, setStatus } from './conditions.js';
 import { namedId, tradeOfId } from './context.js';
@@ -26,7 +27,7 @@ import { checkReason, reason, reasonSentence } from './reasons.js';
 import { altRisk, exampleLoadouts, recommendedSlots, showsRisk } from './recommended.js';
 import { requiredFor } from './required.js';
 import { ORDER_MARGIN, isWearable, keptOf, riskOf } from './risk.js';
-import { fillCandidates, selectSlots, slotCandidates } from './select.js';
+import { AMMO_STACK, fillCandidates, selectSlots, slotCandidates } from './select.js';
 import { ammoKindOf, weaponFacts } from './weapons.js';
 
 const MODES = ['bank', 'recommended'];
@@ -50,7 +51,7 @@ const CALL_ZONES = ['in', 'approach', 'task'];
 const LEFT_CAUSES = ['limit', 'order', 'gone', 'unknown'];
 const LEFT_WITH_LIMIT = ['limit', 'unknown'];
 // The codes only a setup with a risk profile carries (W§7.9). WILDERNESS_TASK is the task's, and
-// stands for a task of Krystilia's whatever is known of its risk (the Wilderness plan's D2).
+// stands for a Wilderness task whatever is known of its risk (the Wilderness plan's D2).
 const RISK_ONLY = /^(?:RISK_|SKIP_RISK_)|^WILDERNESS_BOSS$/;
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
@@ -394,7 +395,8 @@ function goneWithoutPrices(ctx, selection) {
 //   Where the figure was worked out (why null or 'off'): RISK_MODE where the rule ran (with
 //   `required`, the items of locked slots worn over the limit and not kept), RISK_MODE_OFF with
 //   the switch off; RISK_KEPT_RULE; RISK_TOTAL and RISK_EXCLUDES; RISK_NOT_COUNTED and
-//   RISK_GONE_WORN where they name something; RISK_WEAPON_UNKEPT for the weapon, then for each
+//   RISK_GONE_WORN where they name something; RISK_WEAPON_UNKEPT for the weapon (of the role
+//   cheapest where the walk wore the listed weapon of least loss with nothing kept), then for each
 //   required item not kept; RISK_SPECIAL_LEFT, one per cause; RISK_CHECK_GAME; RISK_SKULL with
 //   3 or 4 kept; RISK_PROTECT_ITEM with 4 or 1; RISK_PVM_DEATH at a boss, RISK_REVENANT_DEATH on
 //   a task of revenants (pvmNotes()).
@@ -436,7 +438,10 @@ function riskNotes(ctx, call, risk, selection) {
   const weapon = selection?.risk?.weaponUnkept ?? null;
   if (weapon !== null) {
     const cheaper = isRecord(weapon.cheaper) ? { cheaper: weapon.cheaper.name, cheaperGp: weapon.cheaper.gp, limit } : {};
-    notes.push(reason('RISK_WEAPON_UNKEPT', { item: weapon.name, gp: weapon.gp, ...cheaper }));
+    // With nothing kept, the listed weapon of least loss where every one found is over the limit
+    // (the stage 3b part 1 plan, D1).
+    const role = weapon.role === 'cheapest' ? { role: 'cheapest', limit } : {};
+    notes.push(reason('RISK_WEAPON_UNKEPT', { item: weapon.name, gp: weapon.gp, ...cheaper, ...role }));
   }
   for (const entry of risk.requiredUnkept) notes.push(reason('RISK_WEAPON_UNKEPT', { item: entry.name, gp: entry.gp, role: 'required', limit }));
   for (const cause of LEFT_CAUSES) {
@@ -456,8 +461,10 @@ function riskNotes(ctx, call, risk, selection) {
 //     account holds it under (SLAYER_UNKNOWN_TASK). Neither where it would be false or cannot
 //     be said: the wiki has a table of its own for the task one click away (the entry's
 //     `ownTable`), or the unknown task is shown without its name;
-//   that the task must be done in the Wilderness (WILDERNESS_TASK): a task of Krystilia's, by
-//     call.wildernessTask; a boss's zone says nothing of the task;
+//   that the task must be done in the Wilderness (WILDERNESS_TASK), by call.wildernessTask: of the
+//     form master for a task of Krystilia's, of the form location for one whose location names the
+//     Wilderness and whose master is not hers or not known (the stage 3b part 1 plan, D3); a
+//     boss's zone says nothing of the task;
 //   that the monsters cannot be harmed with the combat class of the table, where it is a general
 //     table (CLASS_CANNOT_HARM);
 //   the one attribute every monster of the task is known to carry (TASK_ATTRIBUTE). It is said
@@ -465,6 +472,16 @@ function riskNotes(ctx, call, risk, selection) {
 // Elemental weakness is never stated: it differs between the monsters of most categories.
 // risk: SetupResult.risk (riskOfSetup()); with it the notes of the Wilderness follow the task's
 // own (bossZoneNote(), riskNotes()), in the order of W§6.1.
+// → WILDERNESS_TASK of a call whose task must be done in the Wilderness, or null: why it must, by
+// the master where she is Krystilia, else by the location that names the Wilderness. null where
+// the call's task is no Wilderness task, or names neither.
+function wildernessTaskNote(call) {
+  if (call?.wildernessTask !== true) return null;
+  const { master = null, location = null } = isRecord(call.task) ? call.task : {};
+  if (isWildernessMaster(master)) return reason('WILDERNESS_TASK', { master });
+  return namesWilderness(location) ? reason('WILDERNESS_TASK', { location }) : null;
+}
+
 function taskNotes(ctx, call, risk, selection) {
   const { activity, variant } = call;
   const notes = [];
@@ -473,10 +490,10 @@ function taskNotes(ctx, call, risk, selection) {
   } else if (variant.source === GENERIC_SOURCE && activity.slayer?.ownTable !== true && isText(activity.title)) {
     notes.push(reason('VARIANT_GENERIC', { task: activity.title }));
   }
-  const taskSaid = call.wildernessTask === true && isText(call.task?.master);
-  if (taskSaid) notes.push(reason('WILDERNESS_TASK', { master: call.task.master }));
+  const taskSaid = wildernessTaskNote(call);
+  if (taskSaid !== null) notes.push(taskSaid);
   if (risk !== null) {
-    const boss = taskSaid ? null : bossZoneNote(activity, risk.zone);
+    const boss = taskSaid !== null ? null : bossZoneNote(activity, risk.zone);
     if (boss !== null) notes.push(boss);
     notes.push(...riskNotes(ctx, call, risk, selection));
   }
@@ -782,14 +799,27 @@ export function checkSetup(result, ctx, call) {
     const pool = [...fillCandidates(ctx, call, name, inHand, { riskFilter }).entries()];
     const keptOut = (id) => riskFilter === 'cheap' && riskOf(ctx, id).keepValue * ORDER_MARGIN > floor;
     const lowers = (row) => riskFilter === 'cheap' && lowersCompared(row, { cls: params?.cls ?? null, weaponRow }) !== null;
-    return pool.filter(([row, id]) => !keptOut(id) && !lowers(row)).map(([row]) => row);
+    return pool.filter(([row, id]) => !keptOut(id) && !lowers(row));
+  };
+  // Under the rule the ammunition a weapon fires is filled from what a stack of AMMO_STACK lets
+  // through at the limit; where none does, from those with a price whose stack costs least; where
+  // none has a price, from all (the stage 3b part 1 plan, D2). entries: [[row, held id]].
+  const fires = isRecord(weaponRow) && weaponFacts(weaponRow).takes !== null;
+  const stackPool = (entries) => {
+    const priceOf = ([, id]) => tradeOfId(ctx, id).price;
+    const priced = entries.filter((entry) => Number.isFinite(priceOf(entry)));
+    const free = priced.filter((entry) => priceOf(entry) * AMMO_STACK <= result.risk.limit);
+    if (free.length > 0 || priced.length === 0) return free.length > 0 ? free : entries;
+    const least = Math.min(...priced.map(priceOf));
+    return priced.filter((entry) => priceOf(entry) === least);
   };
   for (const [name, pick] of picked) {
     const { code, params } = slots[name].reason ?? {};
     if (code !== 'FILL_STAT' || params?.basis !== 'slotStat') continue;
     const read = slotMetric(params.metric, weaponRow);
     const worn = rowOf(pick);
-    const usable = fillsOf(name, params).filter((row) => name !== 'ammo' || ammoKindOf(row) === ammoKindOf(worn));
+    const ofKind = fillsOf(name, params).filter(([row]) => name !== 'ammo' || ammoKindOf(row) === ammoKindOf(worn));
+    const usable = (name === 'ammo' && ruled && fires ? stackPool(ofKind) : ofKind).map(([row]) => row);
     if (read === null) {
       fault(name, `"${params.metric}" is no bonus a fill is worn for`);
     } else if (!usable.includes(worn)) {
@@ -1000,7 +1030,8 @@ export function checkSetup(result, ctx, call) {
 // "risk rows" for the alternatives of Recommended.
 //   Every setup: risk stands exactly where the call has a profile, and is that profile's; a
 //   profile is for the call's own zone; call.wilderness is true exactly in the zone 'in' or
-//   'task'; WILDERNESS_TASK stands only on a task of Krystilia's; without risk no RISK_, SKIP_RISK_
+//   'task'; WILDERNESS_TASK stands only on a Wilderness task, of the form master only for
+//   Krystilia and of the form location only for a place that names the Wilderness; without risk no RISK_, SKIP_RISK_
 //   or WILDERNESS_BOSS code stands anywhere. With risk, `why` is what the context and the mode
 //   make it, and RISK_TOTAL never stands without RISK_EXCLUDES and RISK_CHECK_GAME (9).
 //   Without a figure (why 'noPrices', 'noTable', 'recommended', 'example', 'bankUnknown', D28):
@@ -1008,7 +1039,9 @@ export function checkSetup(result, ctx, call) {
 //   With the rule (active) invariants 1 to 10, the lines of 3 and 8 excusing an item of a slot a
 //   row of required items locks, over the limit and not kept, exactly when RISK_WEAPON_UNKEPT of
 //   the form required (or RISK_GONE_WORN) names it and no candidate of its slot is wearable and
-//   cheap (D26). With the switch off ('off') 4, 6 and 9, nothing designated, RISK_MODE_OFF, and
+//   cheap (D26). Since the stage 3b part 1 plan (5.1): 3 holds the ammunition a weapon fires to the
+//   limit for a stack of AMMO_STACK (checkStack()), and 8 holds the weapon with nothing kept to the
+//   walk's own answer (checkNothingKept()). With the switch off ('off') 4, 6 and 9, nothing designated, RISK_MODE_OFF, and
 //   what is lost for good named in RISK_GONE_WORN.
 //   Recommended: every alternative of kind item or group says what its found copy, else the item
 //   its name names, costs to lose; one of kind text says nothing (D29).
@@ -1025,7 +1058,15 @@ function checkRisk(result, ctx, call, { reasons, required }, problems) {
   // Every setup.
   const zone = call?.zone ?? null;
   if ((call?.wilderness === true) !== (zone === 'in' || zone === 'task')) line('zone', `the call says wilderness ${String(call?.wilderness)} in the zone ${String(zone)}`);
-  if (has('WILDERNESS_TASK') && call?.wildernessTask !== true) line('zone', "WILDERNESS_TASK stands, and the task is not one of Krystilia's");
+  if (has('WILDERNESS_TASK') && call?.wildernessTask !== true) line('zone', 'WILDERNESS_TASK stands, and the task is no Wilderness task');
+  // Of the form master only for Krystilia, of the form location only for a place that names the
+  // Wilderness and a task that is not hers (the stage 3b part 1 plan, D3).
+  for (const entry of noted('WILDERNESS_TASK')) {
+    const { master, location } = isRecord(entry.params) ? entry.params : {};
+    if (master !== undefined && !isWildernessMaster(master)) line('zone', `WILDERNESS_TASK says ${String(master)} assigned the task, who is not Krystilia`);
+    if (master === undefined && !namesWilderness(location)) line('zone', `WILDERNESS_TASK says the task is for ${String(location)}, which names no Wilderness`);
+    if (master === undefined && isWildernessMaster(call?.task?.master)) line('zone', "WILDERNESS_TASK of the form location stands on a task of Krystilia's");
+  }
   if (profile !== null && (!CALL_ZONES.includes(zone) || profile.zone !== zone)) line('zone', `the profile is for the zone ${String(profile.zone)}, and the call is in ${String(zone)}`);
   if (risk === null || profile === null) {
     if (risk === null && profile !== null) line('zone', 'the call has a risk profile, and the setup says nothing of what it risks');
@@ -1095,9 +1136,8 @@ function checkRisk(result, ctx, call, { reasons, required }, problems) {
     if (!isRecord(pick)) continue;
     if (slot === 'ammo' && fired) {
       if (pick.risk !== null && pick.risk !== undefined) line(6, `ammo: ${pick.name} is what the weapon fires, and it says what it risks`);
-      // 3. Held against the limit by the price of one piece.
-      const each = tradeOfId(ctx, pick.ownedId).price;
-      if (active && Number.isFinite(each) && each > limit) line(3, `ammo: ${pick.name} costs about ${each} gp each, more than the limit of ${limit} gp`);
+      // 3. Held against the limit by the price of a stack (the stage 3b part 1 plan, 5.1).
+      if (active) checkStack(ctx, call, slots.ammo, limit, required, line);
       continue;
     }
     items.push({ place: slot, ownedId: pick.ownedId, shown: pick.risk ?? null, details: listOf(slots[slot].details) });
@@ -1196,11 +1236,13 @@ function checkRisk(result, ctx, call, { reasons, required }, problems) {
   // each named by RISK_WEAPON_UNKEPT; and that sentence only where it is true.
   const over = items.filter((item) => !(item.risk.limitValue <= limit));
   const weaponItem = items.find((item) => item.place === 'weapon') ?? null;
-  const weaponNotes = noted('RISK_WEAPON_UNKEPT').filter((entry) => entry.params?.role === undefined);
+  const weaponNotes = noted('RISK_WEAPON_UNKEPT').filter((entry) => entry.params?.role === undefined || entry.params?.role === 'cheapest');
   const weaponUnkept = weaponItem !== null && !isKept(weaponItem) && over.includes(weaponItem);
   if (weaponUnkept !== (weaponNotes.length === 1 && weaponNotes[0].params?.item === weaponItem?.name) || weaponNotes.length > 1) {
     line(8, weaponUnkept ? `${weaponItem.name} is worn over the limit and not kept, and RISK_WEAPON_UNKEPT does not name it` : 'RISK_WEAPON_UNKEPT names the weapon, and it is kept or under the limit');
   }
+  if (kept === 0 && weaponUnkept) checkNothingKept(ctx, call, weaponItem, weaponNotes[0] ?? null, required, line);
+  if (kept !== 0 && weaponNotes.some((entry) => entry.params?.role === 'cheapest')) line(8, 'RISK_WEAPON_UNKEPT of the role cheapest stands, and something is kept');
   const counted = over.filter((item) => !(item === weaponItem && weaponUnkept) && !excused(item));
   if (counted.length > kept) line(8, `${counted.length} items cost more than the limit of ${limit} gp to lose (${counted.map((item) => item.name).join(', ')}), and ${kept} are kept`);
   for (const name of unkeptNames) {
@@ -1218,6 +1260,56 @@ function checkRisk(result, ctx, call, { reasons, required }, problems) {
     const cheap = slotCandidates(ctx, call, slot, { required })
       .filter((candidate) => candidate.cheap && !(riskOf(ctx, candidate.ownedId).keepValue * ORDER_MARGIN > floorOf));
     if (cheap.length > 0) line(10, `${slot}: the slot is empty for the limit, and ${cheap.map((candidate) => candidate.name).join(', ')} could be worn under it`);
+  }
+}
+
+// Invariant 3 of checkRisk() for the ammunition a weapon fires (the stage 3b part 1 plan, 5.1, D2):
+// a stack of AMMO_STACK costs the limit or less at its price; or RISK_AMMO with `over` names it, no
+// candidate of the kind found is within the limit, and none with a price costs less; or it has no
+// price, RISK_AMMO_NO_PRICE names it, and no candidate of the kind found has one. The candidates are
+// those of the walk (slotCandidates()): the listed copies of the kind, else the fills of it.
+// ammo: the SlotBank of the ammunition slot, with a pick.
+function checkStack(ctx, call, ammo, limit, required, line) {
+  const { pick } = ammo;
+  const each = tradeOfId(ctx, pick.ownedId).price;
+  const warnings = listOf(ammo.warnings).filter(isRecord);
+  const names = (list) => list.map((candidate) => candidate.name).join(', ');
+  const others = slotCandidates(ctx, call, 'ammo', { required }).filter((candidate) => candidate.ownedId !== pick.ownedId);
+  if (!Number.isFinite(each)) {
+    if (!warnings.some((entry) => entry.code === 'RISK_AMMO_NO_PRICE' && entry.params?.item === pick.name)) line(3, `ammo: ${pick.name} has no price, and RISK_AMMO_NO_PRICE does not say so`);
+    const priced = others.filter((candidate) => candidate.priced);
+    if (priced.length > 0) line(3, `ammo: ${pick.name} has no price, and ${names(priced)} found has one`);
+    return;
+  }
+  if (each * AMMO_STACK <= limit) return;
+  const said = warnings.some((entry) => entry.code === 'RISK_AMMO' && entry.params?.item === pick.name && entry.params?.over === true);
+  if (!said) line(3, `ammo: ${AMMO_STACK} of ${pick.name} cost about ${each * AMMO_STACK} gp, more than the limit of ${limit} gp, and RISK_AMMO does not say that none found costs less`);
+  const within = others.filter((candidate) => candidate.cheap);
+  if (within.length > 0) line(3, `ammo: ${AMMO_STACK} of ${pick.name} cost about ${each * AMMO_STACK} gp, and ${names(within)} found cost the limit or less`);
+  const less = others.filter((candidate) => candidate.priced && tradeOfId(ctx, candidate.ownedId).price < each);
+  if (within.length === 0 && less.length > 0) line(3, `ammo: ${AMMO_STACK} of ${pick.name} cost about ${each * AMMO_STACK} gp, and ${names(less)} found cost less`);
+}
+
+// Invariant 8 of checkRisk() for the weapon with nothing kept (the stage 3b part 1 plan, 5.1, D1),
+// worn over the limit: excused only as the walk wears it. Where a listed weapon is found, none of
+// them costs the limit or less, none costs less to lose, and RISK_WEAPON_UNKEPT is of the role
+// cheapest; where none is found, no fill among what is cheap exists, and RISK_WEAPON_UNKEPT has no
+// role. weaponItem: the worn weapon with its risk. note: the RISK_WEAPON_UNKEPT that names it.
+function checkNothingKept(ctx, call, weaponItem, note, required, line) {
+  const candidates = slotCandidates(ctx, call, 'weapon', { required });
+  const listed = candidates.filter((candidate) => candidate.listed);
+  const names = (list) => list.map((candidate) => candidate.name).join(', ');
+  const worn = `${weaponItem.name} is worn over the limit with nothing kept`;
+  const cheap = candidates.filter((candidate) => candidate.cheap && candidate.ownedId !== weaponItem.ownedId);
+  if (cheap.length > 0) line(8, `${worn}, and ${names(cheap)} found ${cheap.length === 1 ? 'costs' : 'cost'} the limit or less to lose`);
+  const role = note?.params?.role ?? null;
+  if (listed.length > 0) {
+    if (role !== 'cheapest') line(8, `${worn} while a weapon of the wiki's list is found, and RISK_WEAPON_UNKEPT is not of the role cheapest`);
+    const lossOf = (id) => riskOf(ctx, id).loss;
+    const less = listed.filter((candidate) => Number.isFinite(lossOf(candidate.ownedId)) && lossOf(candidate.ownedId) < weaponItem.risk.loss);
+    if (less.length > 0) line(8, `${worn}, and ${names(less)} of the wiki's list found ${less.length === 1 ? 'costs' : 'cost'} less to lose`);
+  } else if (role === 'cheapest') {
+    line(8, `RISK_WEAPON_UNKEPT says ${weaponItem.name} costs least of the wiki's list found, and none of it is found`);
   }
 }
 

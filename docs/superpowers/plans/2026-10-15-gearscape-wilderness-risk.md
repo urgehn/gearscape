@@ -1527,13 +1527,15 @@ Five codes are new (`RISK_REVENANT_DEATH`, `RISK_BUY_UNLOCKED`, `RISK_REQUIRED_B
 
 ### What stays open
 
+Q1 to Q5 were ruled by the project lead on 2026-10-15 and are built by task 1 of the stage 3b part 1 plan (`2026-10-15-gearscape-stage-3b1-progress.md`, its D1 to D4); W§11 rows 11 to 15 and W Appendix F.11 to F.13 say what the code does now. They stay in the table below as ruled.
+
 | Point | Built until then | Raised by |
 | --- | --- | --- |
-| Q1: the switch "I am doing this task in the Wilderness" for a task whose master the sync does not name | Not built; such a task is no Wilderness activity (a test pins it). | task 7 |
-| Q2: the wordings of 5.4, with the forms of 10.2 and W Appendix F | As written. | task 4, this review |
-| Q3: the panel's layout (D15); `RISK_REVENANT_DEATH` folds with the wiki's rules | As D15. | task 8 |
-| Q4: the weapon worn over the limit and not kept (0 kept, or step 8 dropped it): hold it to the limit, offer the cheaper one as an alternative, or let the default variant prefer the table with the lower figure | W§5.6 step 13: worn; `RISK_WEAPON_UNKEPT` names the weapon GearScape would pick under the limit. | finding 5 |
-| Q5: the ammunition a weapon fires under the rule: prefer listed ammunition whose stack stays under a share of the limit | D20: picked as anywhere else; `RISK_AMMO` names the cheaper listed ammunition and the price of 100. | finding 6 |
+| Q1: the switch "I am doing this task in the Wilderness" for a task whose master the sync does not name | **Ruled**: no switch; a task is a Wilderness activity when its master is Krystilia or its location names the Wilderness, otherwise not (stage 3b part 1, D3). The test that pinned D18 is replaced. | task 7 |
+| Q2: the wordings of 5.4, with the forms of 10.2 and W Appendix F | **Ruled**: as written; the forms of stage 3b part 1, 5.1, besides. | task 4, this review |
+| Q3: the panel's layout (D15); `RISK_REVENANT_DEATH` folds with the wiki's rules | **Ruled**: as built. | task 8 |
+| Q4: the weapon worn over the limit and not kept (0 kept, or step 8 dropped it): hold it to the limit, offer the cheaper one as an alternative, or let the default variant prefer the table with the lower figure | **Ruled**: with 0 kept the weapon obeys the limit, the best listed weapon found under it, else the cheapest listed found with `RISK_WEAPON_UNKEPT` of the role `cheapest` (stage 3b part 1, D1). With something kept as before: worn, and `RISK_WEAPON_UNKEPT` names the cheaper one. | finding 5 |
+| Q5: the ammunition a weapon fires under the rule: prefer listed ammunition whose stack stays under a share of the limit | **Ruled**: listed ammunition of which 100 cost the limit or less is preferred, else the cheapest listed found with `RISK_AMMO` of the form `over` (stage 3b part 1, D2). | finding 6 |
 | The fills of a setup outside the Wilderness still admit an item that lowers the class's first bonuses (finding 11 calls that logic older) | Only the rule's fills under the limit are held to `lowersCompared()`. | finding 11 |
 | An always-lost item that is the best of its slot keeps the slot from a keeper's place even where the next item would be one (latent: no gear table lists such an item) | The slot is walked as no keeper's; the item, over the limit, is passed over. | finding 7 |
 | Appendix B and C of the Wilderness spec are the simulation's figures and were not worked out again; F.8 says where the rule now differs (Callisto "Magic", S4) | The golden line of Callisto follows the code. | finding 11 |

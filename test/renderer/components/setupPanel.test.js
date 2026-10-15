@@ -1574,8 +1574,14 @@ describe('setupPanel (Wilderness)', () => {
     const off = wildernessSetupViewFor('vetion', { on: false });
     expect(aboveOf(drawDoll(off))).toContain(quiet(noteOf(off, 'RISK_GONE_WORN')));
     expect(sentence(noteOf(off, 'RISK_GONE_WORN'))).toContain('Not in that figure: Fighter torso.');
-    const none = wildernessSetupViewFor('vetion', { kept: 0 });
+    // With none kept at Callisto "Magic" the Trident of the Seas, the one weapon of the list the mid
+    // bank holds, is over the limit: it costs least of those found (the stage 3b part 1 plan, D1).
+    const none = wildernessSetupViewFor('callisto', { kept: 0, variant: 'Magic' });
+    expect(noteOf(none, 'RISK_WEAPON_UNKEPT')).toMatchObject({ params: { item: 'Trident of the Seas (full)', role: 'cheapest', limit: 25000 } });
     expect(aboveOf(drawDoll(none))).toContain(quiet(noteOf(none, 'RISK_WEAPON_UNKEPT')));
+    expect(aboveOf(drawDoll(none))).toContain('so GearScape picks the one that costs least: Trident of the Seas (full).');
+    // At Vet'ion the mid bank holds no weapon of the list, and the cheap Dragon dagger(p++) is worn.
+    expect(noteOf(wildernessSetupViewFor('vetion', { kept: 0 }), 'RISK_WEAPON_UNKEPT')).toBeUndefined();
     // In the full list, as every note above the slots, in full.
     expect(aboveOf(draw(on))).toContain(full(noteOf(on, 'RISK_TOTAL')));
     // None of them is folded away.

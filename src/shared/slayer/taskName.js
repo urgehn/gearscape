@@ -36,6 +36,30 @@ export function taskKey(text) {
 
 const textOrNull = (value) => tidyTaskName(value) || null;
 
+// The word Wilderness as a whole word: "Wilderness", "the Wilderness", "Wilderness Slayer Cave",
+// not "Wildernessy". Getting there reads the places of a task by it as well.
+const WILDERNESS = /(?:^|[^a-z])wilderness(?![a-z])/i;
+// The master whose tasks must be done in the Wilderness, as taskKey() writes a name.
+const WILDERNESS_MASTER = 'krystilia';
+
+// → whether a text names the Wilderness; false for anything that is not text.
+export function namesWilderness(text) {
+  return typeof text === 'string' && WILDERNESS.test(text);
+}
+
+// → whether a master's name is Krystilia's, as a name is compared; false for anything that is no text.
+export function isWildernessMaster(name) {
+  return typeof name === 'string' && taskKey(name) === WILDERNESS_MASTER;
+}
+
+// A Slayer task is a Wilderness task, whose kills count only in the Wilderness, when its master
+// is Krystilia or its location names the Wilderness (the project lead's ruling on Q1 of the
+// Wilderness plan; the stage 3b part 1 plan, D3). The exporter names the master; the RuneLite
+// config stores the location alone. → boolean
+export function isWildernessTask(master, location) {
+  return isWildernessMaster(master) || namesWilderness(location);
+}
+
 // slayerValue: the value of the account's slayer section; null when the account has none.
 // → TaskState
 //   { state: 'noSection' }

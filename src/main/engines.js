@@ -37,7 +37,7 @@ import { parsePage } from '../shared/setup/page.js';
 import { buildRequiredIndex } from '../shared/setup/required.js';
 import { buildDeathIndex, riskProfile } from '../shared/setup/risk.js';
 import { UNKNOWN_ACTIVITY, createSlayerCatalogue, slayerActivityId } from '../shared/slayer/catalogue.js';
-import { buildTaskLookups, currentTask, resolveTask } from '../shared/slayer/taskName.js';
+import { buildTaskLookups, currentTask, isWildernessTask, resolveTask } from '../shared/slayer/taskName.js';
 import { buildTravel, buildTravelShared, travelHint } from '../shared/travel/travel.js';
 
 // The slot names of equipment.json, in the order the gear grid shows them.
@@ -80,8 +80,6 @@ const GENERAL_TABLES_LABEL = "Wiki's general Slayer setup";
 // What the setup of a task without data is called while the wiki's general tables, which name
 // it, are missing: the title createSlayerCatalogue() gives that activity.
 const UNKNOWN_TITLE = 'Unknown task';
-// The master whose tasks must be done in the Wilderness, as a name is compared.
-const WILDERNESS_MASTER = 'krystilia';
 // The most names of tasks without data that are remembered as logged. A name comes from a file
 // on the user's disk; the game has some 150 of them.
 const MAX_LOGGED_NAMES = 200;
@@ -308,7 +306,9 @@ function categoryTaskFacts(resolved, shared) {
 //     call: { name, tier, master, location, unknownName } | null,
 //                             what a setup that is shown for the task is told of it (SetupCall.task);
 //                             null where there is no task a setup can be shown for
-//     wilderness: boolean }   the task must be done in the Wilderness: Krystilia gave it
+//     wilderness: boolean }   the task must be done in the Wilderness: Krystilia gave it, or its
+//                             location names the Wilderness (isWildernessTask(); the stage 3b part 1
+//                             plan, D3)
 // A task without a tier (no task, a boss task whose boss is not named, a name that cannot be
 // judged without the monster data) has no activity, no choice and no call.
 // onFault: (error) → nothing. With it, an entry of the Slayer catalogue that cannot be built
@@ -336,7 +336,7 @@ function taskFacts(account, shared, onFault = null) {
     call: hasTier
       ? { name: shownAs, tier: facts.tier, master: state.master, location: state.location, unknownName: resolved.kind === 'unknown' ? resolved.name : null }
       : null,
-    wilderness: hasTier && isText(state.master) && state.master.toLowerCase() === WILDERNESS_MASTER,
+    wilderness: hasTier && isWildernessTask(state.master, state.location),
   };
 }
 
@@ -626,7 +626,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // SetupCall is made. taskCtx: whether the account's own task is a task for the activity. Where
   // it is (the activity is the task's own, one of its choices, or a boss the task counts for
   // besides), the setup is told of the task: who gave it and where, and that it must be done
-  // in the Wilderness when Krystilia gave it (wildernessTask). Where the activity is done, in
+  // in the Wilderness when Krystilia gave it or its location names the Wilderness
+  // (wildernessTask, of the task facts). Where the activity is done, in
   // the Wilderness or on the way through it, is its own zone, else that of such a task (callZone).
   function callOf(built, activity, taskCtx) {
     const forTask = taskCtx.onTask === true;

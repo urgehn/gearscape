@@ -134,6 +134,9 @@ const keptRefused = (forms) => (params) => (forms.includes(params.kept) ? null :
 // "one of the 3 most valuable items", or for 1 "the most valuable item" (D14).
 const mostValuable = (params) => (params.kept === 1 ? 'the most valuable item' : 'one of the {kept} most valuable items');
 const NEVER_SWAPPED = ' The weapon is never swapped for a cheaper one.';
+// The ammunition a weapon fires under the rule (the stage 3b part 1 plan, D2): held to the limit for
+// a stack of AMMO_STACK of select.js.
+const AMMO_HELD = ' Ammunition is picked so that 100 of it cost {limit} gp or less where such is found.';
 const LOST_FOR_GOOD = 'GearScape never brings what the wiki says is lost for good when a player kills you above level 20 Wilderness.';
 const IN_INVENTORY = 'In your inventory it counts among your most valuable items';
 
@@ -152,16 +155,23 @@ const wildernessBoss = refusing(
 );
 
 // required (review, D26): the items of slots a row of required items locks, worn over the limit
-// and not kept.
+// and not kept. With nothing kept the weapon too is held to the limit where a weapon of the wiki's
+// list is found under it (the stage 3b part 1 plan, D1); with something kept it is never swapped.
 const riskMode = refusing(keptRefused(KEPT_FORMS), (params) => {
   const required = has(params.required);
   if (params.kept === 0) {
-    return `Picked for risk: everything you wear but the weapon${required ? ' and {required}, which this setup needs,' : ''} costs {limit} gp or less to lose.${NEVER_SWAPPED}`;
+    return `Picked for risk: nothing is kept with this setting, so everything you wear${required ? ', apart from {required}, which this setup needs,' : ''} costs {limit} gp or less to lose, the weapon too where one of the wiki's list for this setup is found that does.${AMMO_HELD}`;
   }
   const apart = required ? 'apart from {required}, which this setup needs, ' : '';
   const most = params.kept === 1 ? 'at most 1 item of this setup costs' : 'at most {kept} items of this setup cost';
-  return `Picked for risk: ${apart}${most} more than {limit} gp to lose, and everything else you wear costs {limit} gp or less.${NEVER_SWAPPED}`;
+  return `Picked for risk: ${apart}${most} more than {limit} gp to lose, and everything else you wear costs {limit} gp or less.${NEVER_SWAPPED}${AMMO_HELD}`;
 });
+
+// Why a task must be done in the Wilderness: who gave it, else where it is (the stage 3b part 1
+// plan, D3). With neither the sentence of the master is chosen, and its open {master} refuses it.
+const wildernessTask = (params) => (has(params.master) || !has(params.location)
+  ? '{master} assigned this task, so it must be done in the Wilderness.'
+  : 'This task is for {location}, so it must be done in the Wilderness.');
 
 // gp 0 (review, finding 13): "about 0 gp is lost" said that a loss was rounded away.
 const riskTotal = refusing(keptRefused(KEPT_FORMS), (params) => {
@@ -229,12 +239,14 @@ const riskKept = refusing(
   },
 );
 
-// role 'required' (review, D26): an item of a slot a row of required items locks. cheaper,
-// cheaperGp (with limit): the weapon the rule would wear under the limit (review of the built
-// work, finding 5), named beside the weapon, which is not swapped for it.
+// role 'required' (review, D26): an item of a slot a row of required items locks. role
+// 'cheapest' (the stage 3b part 1 plan, D1): with nothing kept, the weapon of the wiki's list found
+// that costs least to lose, where every one found costs more than the limit. cheaper, cheaperGp
+// (with limit): the weapon the rule would wear under the limit (review of the built work, finding
+// 5), named beside a weapon that is kept by none of the places, which is not swapped for it.
 const weaponUnkept = refusing(
   (params) => {
-    if (has(params.role) && params.role !== 'required') return 'role';
+    if (has(params.role) && !['required', 'cheapest'].includes(params.role)) return 'role';
     if (has(params.cheaper) !== has(params.cheaperGp)) return has(params.cheaper) ? 'cheaper' : 'cheaperGp';
     return has(params.cheaper) && (has(params.role) || !has(params.limit)) ? 'cheaper' : null;
   },
@@ -242,6 +254,9 @@ const weaponUnkept = refusing(
     const unkept = '{item} is not among the items kept with this setting.';
     if (params.role === 'required') {
       return `${unkept} It is worn because this setup needs it, and nothing found for its slot that does the same costs {limit} gp or less to lose. About {gp} gp of the figure is {item}.`;
+    }
+    if (params.role === 'cheapest') {
+      return "Nothing is kept with this setting, and no weapon of the wiki's list for this setup that was found in your synced bank costs {limit} gp or less to lose, so GearScape picks the one that costs least: {item}. About {gp} gp of the figure is the weapon.";
     }
     const weapon = `${unkept} About {gp} gp of the figure is the weapon.`;
     return has(params.cheaper)
@@ -417,7 +432,9 @@ const CATALOGUE = {
   REQUIRED_NOTE: ['RULE', 'info', 'against anyOf strength conditional', 'all immunity withShield', requiredNote],
   DOES_NOT_STACK: ['RULE', 'info', 'a b', '', '{a} and {b} do not stack. Only one of the two bonuses applies.'],
   TASK_ATTRIBUTE: ['WIKI', 'info', 'attr', '', 'Every monster on this task is {attr}.'],
-  WILDERNESS_TASK: ['ACCOUNT', 'warn', 'master', '', '{master} assigned this task, so it must be done in the Wilderness.'],
+  // master: Krystilia, as the exporter names her; location (the stage 3b part 1 plan, D3): a place
+  // that names the Wilderness, for a task whose master is not known. One of the two stands.
+  WILDERNESS_TASK: ['ACCOUNT', 'warn', '', 'master location', wildernessTask],
   // A general table of a combat class the monsters of the task cannot be harmed with
   // (slayer-combat-classes.json). `except` names what the task page excepts.
   CLASS_CANNOT_HARM: ['WIKI', 'warn', 'cls', 'except', by('cls', Object.fromEntries(Object.entries(HARM_WORDS).map(([cls, words]) => [
@@ -689,23 +706,35 @@ const CATALOGUE = {
   // bonuses the setup is compared by. Magic damage is a percentage.
   SKIP_RISK_LOWERS: ['RULE', 'info', 'item metric value', '', (params) =>
     `{item}: it lowers your {metric} ({value}${params.metric === 'magic damage' ? '%' : ''}). GearScape fills no slot of a Wilderness setup under your limit with an item that lowers what the setup is worn for.`],
+  // The stage 3b part 1 plan, 5.1 (D2): ammunition a weapon fires, passed over for the price of a
+  // stack; gp, that price; without it GearScape has none.
+  SKIP_RISK_AMMO: ['RULE', 'info', 'item stack limit', 'gp', (params) => (has(params.gp)
+    ? '{item}: {stack} of them cost about {gp} gp, more than your limit of {limit} gp.'
+    : '{item}: GearScape has no price for it, so it cannot tell whether {stack} of them cost {limit} gp or less.')],
   // 6.5 Warnings on a picked item
   RISK_ETHER: ['WIKI', 'warn', 'weapon', '',
     'The wiki says the revenant ether in {weapon} is always lost when you die in the Wilderness, also when the weapon is kept.'],
   // stack, stackGp: the price of a stack; cheaper (with prices and limit): the listed ammunition of
   // the kind the weapon fires of which such a stack costs the limit or less (review of the built
-  // work, finding 6).
-  RISK_AMMO: ['RULE', 'info', 'item gp', 'stack stackGp cheaper prices limit', refusing(
+  // work, finding 6). over (with stack and limit; the stage 3b part 1 plan, D2): no listed copy
+  // found costs the limit or less for a stack, and the pick is the one that costs least.
+  RISK_AMMO: ['RULE', 'info', 'item gp', 'stack stackGp cheaper prices limit over', refusing(
     (params) => {
       if (has(params.stack) !== has(params.stackGp)) return has(params.stack) ? 'stack' : 'stackGp';
+      if (has(params.over) && (params.over !== true || !(has(params.stack) && has(params.limit)))) return 'over';
       return has(params.cheaper) && !(has(params.stack) && has(params.limit)) ? 'cheaper' : null;
     },
     (params) => {
       const stack = has(params.stack) ? ': {stack} of them cost about {stackGp} gp' : '';
       const base = `Not in the figure: {item} costs about {gp} gp each, and what you carry of it is at risk${stack}.`;
-      return has(params.cheaper) ? `${base} The wiki's choices for this slot of which {stack} cost {limit} gp or less: {cheaper}.` : base;
+      const cheaper = has(params.cheaper) ? " The wiki's choices for this slot of which {stack} cost {limit} gp or less: {cheaper}." : '';
+      const over = params.over === true ? " No ammunition of the wiki's list for this setup that was found in your synced bank costs {limit} gp or less for {stack}, so GearScape picks the one that costs least." : '';
+      return `${base}${cheaper}${over}`;
     },
   )],
+  // The stage 3b part 1 plan, 5.1 (D2): what the weapon fires has no price.
+  RISK_AMMO_NO_PRICE: ['RULE', 'info', 'item stack limit', '',
+    'Not in the figure: GearScape has no price for {item}, so it could not hold this ammunition to your limit of {limit} gp for {stack}.'],
   // Review of the built work, finding 7: an item of the death table's alwaysLost that is no weapon
   // (the Bracelet of ethereum, its page's line 41, the spec's evidence I22).
   RISK_ALWAYS_LOST: ['WIKI', 'warn', 'item', '',
@@ -721,10 +750,13 @@ const CATALOGUE = {
   // 6.7 The help texts of the Settings section. kept states no wiki rule (review, finding 10):
   // RISK_KEPT_RULE of the chosen setting follows it and says the rule.
   RISK_SETTING_HELP: ['RULE', 'info', 'setting', '', by('setting', {
-    kept: 'Used for Wilderness bosses and for Slayer tasks from Krystilia.',
+    // The stage 3b part 1 plan, D3: a task whose location names the Wilderness.
+    kept: 'Used for Wilderness bosses, and for Slayer tasks from Krystilia or for a place in the Wilderness.',
     // Review, finding 9: the weapon and an item a task requires with nothing cheaper of its row
-    // are worn over the limit, and with the switch off the setup is the one of anywhere else.
-    limit: 'While Wilderness risk mode is on, a Wilderness setup wears nothing that costs more than this to lose, unless it is one of the items kept, the weapon, or an item a Slayer task requires that has nothing found under this limit to stand in for it. Lower it to risk less. GearScape then also leaves out what the wiki says is lost for good.',
+    // are worn over the limit, and with the switch off the setup is the one of anywhere else. The
+    // stage 3b part 1 plan, D1 and D2: the weapon only while something is kept, and ammunition by
+    // the price of 100.
+    limit: 'While Wilderness risk mode is on, a Wilderness setup wears nothing that costs more than this to lose and brings no ammunition of which 100 cost more, unless it is one of the items kept, the weapon while at least one item is kept, or something this setup needs that has nothing found under this limit to stand in for it. Lower it to risk less. GearScape then also leaves out what the wiki says is lost for good.',
   })],
 };
 
@@ -771,7 +803,9 @@ const NUMBER_FORMATS = {
   RISK_REQUIRED_BUY: { limit: formatNumber },
   SKIP_RISK_LIMIT: { gp: formatGp, limit: formatNumber },
   SKIP_RISK_UNKNOWN: { value: formatNumber },
+  SKIP_RISK_AMMO: { gp: formatGp, stack: formatNumber, limit: formatNumber },
   RISK_AMMO: { gp: formatGp, stack: formatNumber, stackGp: formatGp, limit: formatNumber },
+  RISK_AMMO_NO_PRICE: { stack: formatNumber, limit: formatNumber },
   RISK_INV_ITEM: { gp: formatGp, value: formatNumber, limit: formatNumber },
   RISK_INV_TOTAL: { gp: formatGp },
 };

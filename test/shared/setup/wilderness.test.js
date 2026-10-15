@@ -306,19 +306,20 @@ describe('wilderness: the rule at the bosses of the fixtures', () => {
     expect(designated(wild(CALVARION, 'Melee', ofBank('late'), { kept: 4 }))).toHaveLength(4);
   });
 
-  it('S10: wilderness: kept 0 at Vet\'ion wears the whip with RISK_WEAPON_UNKEPT', () => {
+  it('S10: wilderness: kept 0 at Vet\'ion wears what costs the limit or less, the weapon too', () => {
     const selection = wild(VETION, 'Melee', ofBank('mid'), { kept: 0 });
 
     expect(designated(selection)).toEqual([]);
     expect(selection.risk.keepers).toEqual([]);
-    expect(pickOf(selection, 'weapon').ownedId).toBe(ABYSSAL_WHIP);
     expect(selection.risk.kept).toEqual([]);
-    // Beside it, the weapon the walk would wear under the limit (review of the built work,
-    // finding 5): the mid bank's Dragon dagger(p++). The whip is not swapped for it.
-    expect(selection.risk.weaponUnkept).toEqual({ name: 'Abyssal whip', gp: price(ABYSSAL_WHIP), cheaper: { name: 'Dragon dagger(p++)', gp: price(DRAGON_DAGGER_PPP) } });
-    // The whip's loss is part of the figure; the other slots are those of S1 at most the limit.
-    expect(selection.risk.total).toBeGreaterThan(price(ABYSSAL_WHIP));
-    for (const slot of WORN_SLOTS.filter((each) => each !== 'weapon')) {
+    // The mid bank holds no weapon of Vet'ion's list; with nothing kept the weapon is held to the
+    // limit as every slot is (the stage 3b part 1 plan, D1 (c)): the fill among what is cheap, the
+    // Dragon dagger(p++) at 17,069, where the whip (786,126.5) was worn before.
+    expect(pickOf(selection, 'weapon').ownedId).toBe(DRAGON_DAGGER_PPP);
+    expect(selection.slots.weapon.reason.code).toBe('FILL_STAT');
+    expect(pickOf(selection, 'weapon').risk).toMatchObject({ loss: price(DRAGON_DAGGER_PPP), designated: false, kept: false });
+    expect(selection.risk.weaponUnkept).toBeNull();
+    for (const slot of WORN_SLOTS) {
       const risk = pickOf(selection, slot)?.risk;
       if (risk) expect(isCheap(risk, LIMIT), slot).toBe(true);
     }
@@ -405,6 +406,188 @@ describe('wilderness: the rule at the bosses of the fixtures', () => {
     expect(price(VIGGORAS_CHAINMACE)).toBeNull();
     expect(weapon.pick.risk).toMatchObject({ loss: price(VIGGORAS_CHAINMACE_U), basis: 'price', designated: true });
     expect(weapon.warnings).toContainEqual(reason('RISK_ETHER', { weapon: "Viggora's chainmace" }));
+  });
+});
+
+// The project lead's rulings on Q4 and Q5 of the Wilderness plan (the stage 3b part 1 plan, D1 and
+// D2): with nothing kept the weapon too obeys the limit, and the ammunition a weapon fires is held
+// to the limit for a stack of 100.
+describe('wilderness: the weapon at kept 0 and the ammunition (the stage 3b part 1 plan, 5.1)', () => {
+  const URSINE_CHAINMACE = 27660;
+  const LEAF_BLADED_BATTLEAXE = 20727;
+  const LEAF_BLADED_SWORD = 11902;
+  const ZAMORAKIAN_HASTA = 11889;
+  const RUNE_CROSSBOW = 9185;
+  const DIAMOND_BOLTS_E = 9243;
+  const DIAMOND_DRAGON_BOLTS_E = 21946;
+  const CROSSBOW = 'Crossbow & shield';
+  // The prices of the fixtures without the items given: a copy GearScape has no price for.
+  const pricesWithout = (ids) => Object.fromEntries(Object.entries(prices()).filter(([id]) => !ids.includes(Number(id))));
+
+  it("wilderness: at kept 0 Vet'ion (mid) wears the best-ranked listed weapon found under the limit, and every listed copy over it is passed over with SKIP_RISK_LIMIT", () => {
+    // No weapon of Vet'ion's list costs 25,000 gp or less, so the limit is 50,000: the mid bank with
+    // both chainmaces of row 1, each charged copy priced by the traded version of its page (the
+    // Ursine chainmace 4,315,789.5, the Viggora's 4,205,317.5), and the Dragon mace of row 5 (29,350).
+    const ctx = holding(swapped('mid', [], [URSINE_CHAINMACE, VIGGORAS_CHAINMACE, DRAGON_MACE]));
+    const selection = wild(VETION, 'Melee', ctx, { kept: 0, limit: 50000 });
+    const { weapon } = selection.slots;
+
+    expect(weapon.pick.ownedId).toBe(DRAGON_MACE);
+    expect(weapon.pick.risk).toMatchObject({ loss: 29350, basis: 'price', designated: false, kept: false });
+    // Its primary reason is today's: row 5 of 5, tier 1.
+    expect(weapon.reason).toMatchObject({ code: 'WIKI_RANK', params: { row: 5, of: 5, tier: 1 } });
+    // Both chainmaces are passed over for the limit, behind every reason of today, and first.
+    expect(weapon.skipped.slice(0, 2).map((skip) => [skip.ref.wikiName, skip.reason.code, skip.reason.params])).toEqual([
+      ['Ursine chainmace', 'SKIP_RISK_LIMIT', { item: 'Ursine chainmace', gp: 4315789.5, limit: 50000, basis: 'price' }],
+      ["Viggora's chainmace", 'SKIP_RISK_LIMIT', { item: "Viggora's chainmace", gp: price(VIGGORAS_CHAINMACE_U), limit: 50000, basis: 'price' }],
+    ]);
+    expect(selection.risk.weaponUnkept).toBeNull();
+    // At kept 1, 3 and 4 the weapon is the first of the list found, as today.
+    for (const kept of [1, 3, 4]) expect(pickOf(wild(VETION, 'Melee', ctx, { kept, limit: 50000 }), 'weapon').ownedId, String(kept)).toBe(URSINE_CHAINMACE);
+  });
+
+  it('wilderness: at kept 0 with every listed weapon found over the limit the one that costs least is worn, with RISK_WEAPON_UNKEPT of the role cheapest', () => {
+    // Two weapons of Vet'ion's list, both over 25,000: the Zamorakian hasta of row 3 (1,300,514)
+    // and the Leaf-bladed battleaxe of row 5 (60,006.5). The battleaxe costs less to lose.
+    const ctx = holding(swapped('mid', [], [ZAMORAKIAN_HASTA, LEAF_BLADED_BATTLEAXE]));
+    const selection = wild(VETION, 'Melee', ctx, { kept: 0 });
+    const { weapon } = selection.slots;
+
+    expect(weapon.pick.ownedId).toBe(LEAF_BLADED_BATTLEAXE);
+    expect(weapon.reason).toMatchObject({ code: 'WIKI_RANK', params: { row: 5, of: 5, tier: 1 } });
+    // The slot names the first three of the list it passed over, as any slot does: rows 1 and 2,
+    // not found. The hasta of row 3 is behind them.
+    expect(skips(weapon)).toEqual([['Ursine chainmace', 'NOT_FOUND'], ["Viggora's chainmace", 'NOT_FOUND'], ['Soulreaper axe', 'NOT_FOUND']]);
+    expect(selection.risk.weaponUnkept).toEqual({ name: 'Leaf-bladed battleaxe', gp: price(LEAF_BLADED_BATTLEAXE), role: 'cheapest' });
+    // Its loss is in the figure; the walk looks for no cheaper fill at kept 0 (Q1 of the plan).
+    expect(selection.risk.lost.map((entry) => entry.name)).toContain('Leaf-bladed battleaxe');
+    expect(selection.risk.weaponUnkept.cheaper).toBeUndefined();
+    // At kept 3 the hasta, the better of the two, is worn and kept.
+    const three = wild(VETION, 'Melee', ctx);
+    expect(pickOf(three, 'weapon').ownedId).toBe(ZAMORAKIAN_HASTA);
+    expect(three.risk.keepers[0]).toBe('weapon');
+    // The lean walk of the summaries says the same.
+    expect(wild(VETION, 'Melee', ctx, { kept: 0 }, { explain: false }).risk).toEqual(selection.risk);
+  });
+
+  it('wilderness: at kept 0 with no listed weapon found the fill is chosen among what is cheap', () => {
+    // S10: the Dragon dagger(p++) of the mid bank, not the whip.
+    const selection = wild(VETION, 'Melee', ofBank('mid'), { kept: 0 });
+    expect(pickOf(selection, 'weapon').ownedId).toBe(DRAGON_DAGGER_PPP);
+    expect(selection.slots.weapon.reason).toMatchObject({ code: 'FILL_STAT' });
+    // With nothing cheap to fill it, the fill among what is wearable, as before, and
+    // RISK_WEAPON_UNKEPT without a role (and without a cheaper weapon, which is none).
+    const whipOnly = holding(swapped('mid', [DRAGON_DAGGER_PPP, DRAGON_DAGGER_P, RUNE_SCIMITAR, MYSTIC_AIR_STAFF]));
+    const dear = wild(VETION, 'Melee', whipOnly, { kept: 0 });
+    expect(pickOf(dear, 'weapon').ownedId).toBe(ABYSSAL_WHIP);
+    expect(dear.risk.weaponUnkept).toEqual({ name: 'Abyssal whip', gp: price(ABYSSAL_WHIP) });
+  });
+
+  it('wilderness: at kept 1, 3 and 4 the weapon is today\'s', () => {
+    // S1 and S9 (the whip, the scythe), and the kept-1 setup of the step-8 test below: the whip, not
+    // kept, with the cheaper weapon named beside it.
+    for (const kept of [3, 4]) {
+      expect(pickOf(wild(VETION, 'Melee', ofBank('mid'), { kept }), 'weapon').ownedId, String(kept)).toBe(ABYSSAL_WHIP);
+      expect(pickOf(wild(CALVARION, 'Melee', ofBank('late'), { kept }), 'weapon').name, String(kept)).toBe('Scythe of Vitur');
+    }
+    const one = krystilia('Dust Devils', ofBank('mid'), { kept: 1 });
+    expect(pickOf(one, 'weapon').ownedId).toBe(ABYSSAL_WHIP);
+    expect(one.risk.weaponUnkept).toEqual({ name: 'Abyssal whip', gp: price(ABYSSAL_WHIP), cheaper: { name: 'Dragon dagger(p++)', gp: price(DRAGON_DAGGER_PPP) } });
+    for (const kept of [1, 3, 4]) expect(pickOf(wild(VETION, 'Melee', ofBank('mid'), { kept }), 'weapon').ownedId, String(kept)).toBe(ABYSSAL_WHIP);
+  });
+
+  it('wilderness: at kept 0 a weapon slot a row of required items locks wears the row\'s cheap found entry', () => {
+    // A Turoth task (the row of leaf-bladed weapons) on the general Melee table, which names none
+    // of them, at a place in the Wilderness, made for the test. The row's order: the battleaxe
+    // (60,006.5), the sword (40,029); at 50,000 the sword is the row's cheap found entry.
+    const act = slayerEntry('Turoth').activity;
+    const ctx = holding(swapped('mid', [], [LEAF_BLADED_BATTLEAXE, LEAF_BLADED_SWORD]));
+    const call = (options) => withRisk(taskCall(act, variantNamed(act, 'Melee'), { location: 'Wilderness' }), options);
+    expect(call({ kept: 0 })).toMatchObject({ zone: 'task', wildernessTask: true });
+    const zero = selectSlots(ctx, call({ kept: 0, limit: 50000 }), { explain: true });
+    expect(pickOf(zero, 'weapon').ownedId).toBe(LEAF_BLADED_SWORD);
+    expect(zero.slots.weapon.reason.code).toBe('REQUIRED');
+    // At kept 3 the row's first, as today.
+    expect(pickOf(selectSlots(ctx, call({ kept: 3, limit: 50000 }), { explain: true }), 'weapon').ownedId).toBe(LEAF_BLADED_BATTLEAXE);
+    // At 25,000 neither is cheap: the row's first all the same, named as the weapon over the limit.
+    const dear = selectSlots(ctx, call({ kept: 0 }), { explain: true });
+    expect(pickOf(dear, 'weapon').ownedId).toBe(LEAF_BLADED_BATTLEAXE);
+    expect(dear.risk.weaponUnkept).toEqual({ name: 'Leaf-bladed battleaxe', gp: price(LEAF_BLADED_BATTLEAXE) });
+  });
+
+  it('wilderness: dear bolts give way to found bolts within the limit', () => {
+    // The King Black Dragon's crossbow table, the mid bank's Rune crossbow and Diamond bolts (e)
+    // (127 each: 100 cost 12,700) and, added, Diamond dragon bolts (e) of row 1 (2,734 each: 100
+    // cost 273,400, more than 25,000).
+    const ctx = holding(swapped('mid', [], [DIAMOND_DRAGON_BOLTS_E]));
+    const selection = wild(KING_BLACK_DRAGON, CROSSBOW, ctx);
+    const { ammo } = selection.slots;
+
+    expect(pickOf(selection, 'weapon').ownedId).toBe(RUNE_CROSSBOW);
+    expect(ammo.pick.ownedId).toBe(DIAMOND_BOLTS_E);
+    expect(ammo.reason).toEqual(reason('AMMO_FOR_WEAPON', { weapon: 'Rune crossbow', row: 2, of: 4 }));
+    expect(ammo.skipped.map((skip) => [skip.ref.wikiName, skip.reason])).toEqual([
+      ['Diamond dragon bolts (e)', reason('SKIP_RISK_AMMO', { item: 'Diamond dragon bolts (e)', gp: price(DIAMOND_DRAGON_BOLTS_E) * 100, stack: 100, limit: LIMIT })],
+    ]);
+    expect(ammo.warnings.find((entry) => entry.code === 'RISK_AMMO').params).toEqual({ item: 'Diamond bolts (e)', gp: 127, stack: 100, stackGp: 12700 });
+    // Ammunition stays outside the figure and the kept items.
+    expect(ammo.pick.risk).toBeNull();
+    expect(selection.risk.lost.map((entry) => entry.place)).not.toContain('ammo');
+    // Today's walk wears the dragon bolts, the wiki's first choice.
+    expect(wild(KING_BLACK_DRAGON, CROSSBOW, ctx, { on: false }).slots.ammo.pick.ownedId).toBe(DIAMOND_DRAGON_BOLTS_E);
+  });
+
+  it('wilderness: with only dear ammunition found the one whose 100 cost least is picked, with RISK_AMMO over', () => {
+    // At 10,000 gp both bolts of the bank cost more for 100: the Diamond dragon bolts (e) of row 1
+    // (273,400) and the Diamond bolts (e) of row 2 (12,700). The second costs less. (The antler
+    // bolts of row 3 are for the Hunters' sunlight crossbow alone.)
+    const ctx = holding(swapped('mid', [], [DIAMOND_DRAGON_BOLTS_E]));
+    const { ammo } = wild(KING_BLACK_DRAGON, CROSSBOW, ctx, { limit: 10000 }).slots;
+
+    expect(ammo.pick.ownedId).toBe(DIAMOND_BOLTS_E);
+    expect(ammo.reason).toEqual(reason('AMMO_FOR_WEAPON', { weapon: 'Rune crossbow', row: 2, of: 4 }));
+    // What the list ranks above it, passed over for its stack.
+    expect(ammo.skipped.map((skip) => skip.reason)).toEqual([reason('SKIP_RISK_AMMO', { item: 'Diamond dragon bolts (e)', gp: 273400, stack: 100, limit: 10000 })]);
+    const warning = ammo.warnings.find((entry) => entry.code === 'RISK_AMMO');
+    expect(warning.params).toMatchObject({ item: 'Diamond bolts (e)', gp: 127, stack: 100, stackGp: 12700, limit: 10000, over: true });
+    // Beside it, as before, what of the list costs the limit or less for 100, found or not: the
+    // Sunlight antler bolts (9,750) and the Runite bolts (8,450).
+    expect(warning.params.cheaper).toEqual(['Sunlight antler bolts', 'Runite bolts']);
+    expect(said(warning)).toContain('so GearScape picks the one that costs least.');
+    // With only the dragon bolts found they are worn all the same, over the limit.
+    const only = wild(KING_BLACK_DRAGON, CROSSBOW, holding(swapped('mid', [DIAMOND_BOLTS_E], [DIAMOND_DRAGON_BOLTS_E])), { limit: 10000 }).slots.ammo;
+    expect(only.pick.ownedId).toBe(DIAMOND_DRAGON_BOLTS_E);
+    expect(only.skipped).toEqual([]);
+    expect(only.warnings.find((entry) => entry.code === 'RISK_AMMO').params).toMatchObject({ over: true });
+  });
+
+  it('wilderness: an unpriced ammunition is passed over with SKIP_RISK_AMMO without gp; with none priced RISK_AMMO_NO_PRICE stands on today\'s pick', () => {
+    const items = swapped('mid', [], [DIAMOND_DRAGON_BOLTS_E]);
+    // The dragon bolts without a price: they cannot be known to cost the limit or less.
+    const one = wild(KING_BLACK_DRAGON, CROSSBOW, holding(items, { prices: pricesWithout([DIAMOND_DRAGON_BOLTS_E]) })).slots.ammo;
+    expect(one.pick.ownedId).toBe(DIAMOND_BOLTS_E);
+    expect(one.skipped[0].reason).toEqual(reason('SKIP_RISK_AMMO', { item: 'Diamond dragon bolts (e)', stack: 100, limit: LIMIT }));
+    // Neither with a price: today's pick, and the slot says why it is not held to the limit.
+    const none = wild(KING_BLACK_DRAGON, CROSSBOW, holding(items, { prices: pricesWithout([DIAMOND_DRAGON_BOLTS_E, DIAMOND_BOLTS_E]) })).slots.ammo;
+    expect(none.pick.ownedId).toBe(DIAMOND_DRAGON_BOLTS_E);
+    expect(none.warnings).toContainEqual(reason('RISK_AMMO_NO_PRICE', { item: 'Diamond dragon bolts (e)', stack: 100, limit: LIMIT }));
+    expect(none.warnings.map((entry) => entry.code)).not.toContain('RISK_AMMO');
+  });
+
+  it('wilderness: a blessing in the ammunition slot is judged as before', () => {
+    // S1: the Holy blessing (3,207.5) is an item like any other, in the figure, and no stack.
+    const { ammo } = wild(VETION, 'Melee', ofBank('mid')).slots;
+    expect(ammo.pick.ownedId).toBe(HOLY_BLESSING);
+    expect(ammo.pick.risk).toMatchObject({ loss: price(HOLY_BLESSING), basis: 'price' });
+    expect(codesOf(ammo).filter((code) => /AMMO/.test(code))).toEqual([]);
+  });
+
+  it('wilderness: the ammunition rule does not run with the switch off or without prices', () => {
+    const ctx = holding(swapped('mid', [], [DIAMOND_DRAGON_BOLTS_E]));
+    for (const [where, selection] of [['off', wild(KING_BLACK_DRAGON, CROSSBOW, ctx, { on: false })], ['no prices', wild(KING_BLACK_DRAGON, CROSSBOW, holding(swapped('mid', [], [DIAMOND_DRAGON_BOLTS_E]), { prices: null }))]]) {
+      expect(selection.slots.ammo.pick.ownedId, where).toBe(DIAMOND_DRAGON_BOLTS_E);
+      expect(codesOf(selection.slots.ammo).filter((code) => ['SKIP_RISK_AMMO', 'RISK_AMMO', 'RISK_AMMO_NO_PRICE'].includes(code)), where).toEqual([]);
+    }
   });
 });
 

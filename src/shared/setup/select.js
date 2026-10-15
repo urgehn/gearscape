@@ -16,10 +16,12 @@
 //
 // In the Wilderness (the Wilderness spec's 5.6, its plan's 5.6) a call with a risk profile whose
 // switch is on is walked by a rule of its own where prices and the death table are there: no set
-// is worn, the weapon is never swapped for a cheaper one, at most K items that cost more than the
-// limit to lose are worn and they are the picks that add the most damage bonus, and every other
-// slot wears the best-ranked found item that costs the limit or less to lose. A call with a
-// profile whose rule does not run is today's walk with what it would risk said on its picks.
+// is worn, the weapon is never swapped for a cheaper one while something is kept, at most K items
+// that cost more than the limit to lose are worn and they are the picks that add the most damage
+// bonus, and every other slot wears the best-ranked found item that costs the limit or less to
+// lose. With nothing kept the weapon too obeys the limit, and the ammunition a weapon fires is held
+// to it for a stack of AMMO_STACK (the stage 3b part 1 plan, D1 and D2). A call with a profile
+// whose rule does not run is today's walk with what it would risk said on its picks.
 
 import { evaluateCondition, setStatus } from './conditions.js';
 import { namedId, refView as refViewOf, tradeOfId } from './context.js';
@@ -37,7 +39,7 @@ const BETTER_NAMED = 2;
 // Fewer pieces of ammunition than this is worth a warning.
 const LOW_QTY = 100;
 // The stack of ammunition RISK_AMMO prices beside one piece: the least that is no low quantity.
-const AMMO_STACK = LOW_QTY;
+export const AMMO_STACK = LOW_QTY;
 // The two lists the weapon is picked from; at an equal row and tier `weapon` comes first.
 const WEAPON_LISTS = ['weapon', 'twoHanded'];
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
@@ -433,6 +435,18 @@ function createWalk(ctx, call, required, rule = null) {
     return { passed };
   }
 
+  // Every entry of one list that walkList() would accept were those before it absent, up to a
+  // "None" row, each found copy once, in the list's order. → [{ entry, found }]
+  function acceptedOf(entries, state, veto = null) {
+    const accepted = [];
+    for (const entry of entries) {
+      if (entry.none) break;
+      const judged = veto?.(entry.alt) ?? judge(entry.alt, state);
+      if (judged.ok && !accepted.some((each) => each.found.ownedId === judged.found.ownedId)) accepted.push({ entry, found: judged.found });
+    }
+    return accepted;
+  }
+
   // The equipment rows of the held items that may fill a slot, each with the id that is held:
   // the items the setup can use, of which a fill is the best. With them, as `keptOut`, the
   // items that only a row about the monsters keeps from filling it.
@@ -632,6 +646,20 @@ function createWalk(ctx, call, required, rule = null) {
     reason: reason('ALTERNATIVE', { item: hit.entry.alt.ref.wikiName, kind, row: hit.entry.row, of: hit.entry.rows }),
   });
 
+  // The weapon of a list that listedWeapon() accepted, as the slot wears it. listed: what
+  // listedWeapon() answered, with a winner. → what pickWeapon() answers for it.
+  function listedPick(listed, state, explain, mismatch) {
+    const { winner, loser, choice, labelled, passed } = listed;
+    const alternative = !explain ? null
+      : labelled ? alternativeOf(labelled, 'notLabel')
+        : loser ? alternativeOf(loser, loser.row?.isTwoHanded === true ? 'twoHanded' : 'oneHanded')
+          : null;
+    const details = choice ? [choice] : [];
+    const slot = slotOf({ ...winner, reason: rankReason(winner.entry, passed), passed, state, explain, details, alternative });
+    // A weapon of a later part is one the wiki lists as a switch of the setup.
+    return { slot, found: winner.found, row: winner.row, wikiRow: winner.entry.row, fill: false, mismatch, switched: winner.entry.part > 0 };
+  }
+
   // Steps 4 and 5 with the label hint of 8.4. → { slot, found, row, wikiRow, fill, mismatch }
   // found, row: the held copy and its equipment row, null without a weapon. mismatch: the
   // label, when no weapon it asks for was found and it was dropped.
@@ -649,7 +677,10 @@ function createWalk(ctx, call, required, rule = null) {
     let bothHands = [];
     if (!listed.winner) {
       if (weaponRule) {
-        candidates = weaponRule.found.map((found) => [index.equipmentFor(found.ownedId), found.ownedId]);
+        // Under the Wilderness rule a fill among what is cheap takes of the row only what is cheap
+        // (the stage 3b part 1 plan, D1: its cheap found entry first, as D26 of the Wilderness plan).
+        candidates = weaponRule.found.map((found) => [index.equipmentFor(found.ownedId), found.ownedId])
+          .filter(([, id]) => state.fillFilter !== 'cheap' || isCheap(riskOfId(id), call.risk.limit));
       } else {
         const pool = fillPoolOf('weapon', state);
         const ofClass = ([row]) => cls === null || weaponFacts(row).cls === cls;
@@ -688,26 +719,18 @@ function createWalk(ctx, call, required, rule = null) {
       bestAmmoStr: bestAmmoStrOf(ownership, index),
       wilderness: call.wilderness === true,
     };
-    const { winner, loser, choice, labelled } = listed;
+    if (listed.winner) return listedPick(listed, state, explain, mismatch);
+    const { labelled } = listed;
     // Where the slot is filled or stays empty, the weapons that a locked shield and the
     // monsters alone kept out are named behind the listed ones that were passed over, while
     // the slot has room for them. One place is kept for the best weapon the shield kept out:
     // the fill is then the strongest of what is left, and the row says so.
-    const outOfHand = winner || !explain ? [] : bothHandsSkips(bothHands, fillEnv);
-    const passed = winner || !explain
+    const outOfHand = !explain ? [] : bothHandsSkips(bothHands, fillEnv);
+    const passed = !explain
       ? listed.passed
       : [...listed.passed.slice(0, SKIPPED_SHOWN - Math.min(1, outOfHand.length)), ...outOfHand, ...keptOutSkips(keptOut)].slice(0, SKIPPED_SHOWN);
-    const alternative = !explain ? null
-      : labelled ? alternativeOf(labelled, 'notLabel')
-        : loser ? alternativeOf(loser, loser.row?.isTwoHanded === true ? 'twoHanded' : 'oneHanded')
-          : null;
-
-    if (winner) {
-      const details = choice ? [choice] : [];
-      const slot = slotOf({ ...winner, reason: rankReason(winner.entry, passed), passed, state, explain, details, alternative });
-      // A weapon of a later part is one the wiki lists as a switch of the setup.
-      return { slot, found: winner.found, row: winner.row, wikiRow: winner.entry.row, fill: false, mismatch, switched: winner.entry.part > 0 };
-    }
+    // No weapon of the lists was accepted, so no loser stands beside one.
+    const alternative = explain && labelled ? alternativeOf(labelled, 'notLabel') : null;
 
     // Under a weapon row, with no weapon of the lists worn: a weapon the row names is worn as
     // what the task asks for, the first found in the row's order. A bow or a crossbow that
@@ -774,22 +797,57 @@ function createWalk(ctx, call, required, rule = null) {
     return row ? ammoKindOf(row) : 'other';
   };
 
+  // What an alternative of the ammunition list is to the weapon in hand, before it is judged:
+  // null for the kind the weapon fires (else, of blessings), the reason it is passed over for
+  // another. What a weapon fires is a fact of the item, so it is said whether the item is found or
+  // not. A weapon that fires nothing leaves the slot to a blessing. weapon: what pickWeapon() answered.
+  function ammoVetoOf(weapon) {
+    const takes = weapon.row ? weaponFacts(weapon.row).takes : null;
+    const weaponName = weapon.found ? index.nameOf(weapon.found.ownedId) : null;
+    return (alt) => {
+      if (!isCandidate(alt.ref)) return SILENT;
+      const kind = ammoKindOfRef(alt.ref);
+      if (kind === (takes ?? 'blessing')) return null;
+      if (weaponName === null || kind === 'blessing') return SILENT;
+      return passedOver(reason('SKIP_AMMO_KIND', { item: alt.ref.wikiName, weapon: weaponName }));
+    };
+  }
+
+  // The ammunition a weapon row asks for, where the weapon in hand is one the row admits for what
+  // it fires (and not one it names): what was found of the row's ammunition of that kind, in the
+  // row's order; [] for any other weapon.
+  function rowAmmoOf(weapon) {
+    const takes = weapon.row ? weaponFacts(weapon.row).takes : null;
+    const ownedWeapon = weapon.found?.ownedId ?? null;
+    if (!weaponRule || takes === null || ownedWeapon === null || namedByRule(ownedWeapon) || !admits(ownedWeapon)) return [];
+    return weaponRule.weapon.ammo.filter((found) => ammoKindOfId(found.ownedId) === takes);
+  }
+
   // Step 7. weapon: what pickWeapon() answered.
   function pickAmmo(state, weapon, explain) {
     const takes = weapon.row ? weaponFacts(weapon.row).takes : null;
     const weaponName = weapon.found ? index.nameOf(weapon.found.ownedId) : null;
     const kindOf = ammoKindOfRef;
-    // What a weapon fires is a fact of the item, so it is said whether the item is found or not.
-    // A weapon that fires nothing leaves the slot to a blessing.
-    const veto = (alt) => {
-      if (!isCandidate(alt.ref)) return SILENT;
-      const kind = kindOf(alt.ref);
-      if (kind === (takes ?? 'blessing')) return null;
-      if (weaponName === null || kind === 'blessing') return SILENT;
-      return passedOver(reason('SKIP_AMMO_KIND', { item: alt.ref.wikiName, weapon: weaponName }));
-    };
+    const veto = ammoVetoOf(weapon);
 
-    const hit = walkList(entriesOf('ammo'), state, veto);
+    // Under the Wilderness rule what the weapon fires is held to the limit by the price of a stack
+    // (the stage 3b part 1 plan, D2): state.veto is then stackSkip(). Today's walk has no veto.
+    const stacked = takes !== null && typeof state.veto === 'function';
+    const plain = stacked ? { ...state, veto: null } : state;
+    // The walk that lets one copy through and refuses every other the rule's veto refuses.
+    const onlyCopy = (found) => ({ ...state, veto: (id) => (id === found.ownedId ? null : state.veto(id)) });
+
+    let hit = walkList(entriesOf('ammo'), state, veto);
+    if (stacked && !hit.entry) {
+      // Every listed copy of the kind found was passed over for its stack: of those with a price
+      // the one whose stack costs least, else (none has one) today's pick. Walked again so that
+      // what the list ranks above it is said, and nothing behind it.
+      const listed = acceptedOf(entriesOf('ammo'), plain, veto).map((each) => each.found);
+      if (listed.length > 0) {
+        const chosen = stackChoice(listed);
+        hit = walkList(entriesOf('ammo'), chosen === null ? plain : onlyCopy(chosen), veto);
+      }
+    }
     const { passed } = hit;
     // Which arrows a bow can fire is in no dataset. The wiki's rows say it only side by side.
     // A fill, a fill as the weapon, or bolts that the wiki writes for a weapon of a higher row.
@@ -805,11 +863,9 @@ function createWalk(ctx, call, required, rule = null) {
 
     // A weapon that a weapon row admits for what it fires wears the row's ammunition of that
     // kind: the first found in the row's order, with its place in the wiki's list where that
-    // names it.
-    const ownedWeapon = weapon.found?.ownedId ?? null;
-    const asked = weaponRule && takes !== null && ownedWeapon !== null && !namedByRule(ownedWeapon) && admits(ownedWeapon)
-      ? weaponRule.weapon.ammo.find((found) => ammoKindOfId(found.ownedId) === takes) ?? null
-      : null;
+    // names it; under the rule the first whose stack the veto lets through, else as stackChoice().
+    const ofRow = rowAmmoOf(weapon);
+    const asked = ofRow.length === 0 ? null : (stacked ? stackChoice(ofRow) : null) ?? ofRow[0];
     if (asked !== null) {
       const { entry } = lockedPick('ammo', [asked]);
       return slotOf({ found: asked, entry, reason: requiredReason(weaponRule), state, explain, warnings: warningsOf(asked, entry?.row ?? null) });
@@ -828,9 +884,12 @@ function createWalk(ctx, call, required, rule = null) {
     const held = fillRows('ammo', state);
     const ofKind = [...held.keys()].filter((row) => ammoKindOf(row) === (takes ?? 'blessing'));
     if (takes !== null) {
-      // Ammunition is worn for its ranged strength, whatever else it has.
-      const [best] = ofKind.sort((a, b) => num(b.bonuses?.ranged_str) - num(a.bonuses?.ranged_str) || a.id - b.id);
-      if (!best) return emptySlot('noneFound', passed, state, explain);
+      // Ammunition is worn for its ranged strength, whatever else it has; under the rule the best
+      // whose stack the veto lets through, else as stackChoice() (D2).
+      const ranked = ofKind.sort((a, b) => num(b.bonuses?.ranged_str) - num(a.bonuses?.ranged_str) || a.id - b.id);
+      if (ranked.length === 0) return emptySlot('noneFound', passed, state, explain);
+      const chosen = stacked ? stackChoice(ranked.map((row) => heldCopy(held.get(row)))) : null;
+      const best = chosen === null ? ranked[0] : ranked.find((row) => held.get(row) === chosen.ownedId);
       const found = heldCopy(held.get(best));
       const primary = reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged strength', value: num(best.bonuses?.ranged_str) });
       return slotOf({ found, reason: primary, passed, state, explain, warnings: warningsOf(found, null) });
@@ -934,6 +993,27 @@ function createWalk(ctx, call, required, rule = null) {
     return reason('SKIP_RISK_ORDER', { item, keeper: floor.name });
   }
   const vetoOf = (mode, floor = null) => (id) => riskSkip(id, mode, floor);
+
+  // Why a copy of the ammunition a weapon fires may not be brought under the rule, or null (the
+  // project lead's ruling on Q5; the stage 3b part 1 plan, D2): a stack of AMMO_STACK costs more
+  // than the limit at its price, or it has no price, so it cannot be known to cost the limit or less.
+  function stackSkip(id) {
+    const { price } = tradeOfId(ctx, id);
+    const item = index.nameOf(id);
+    if (!Number.isFinite(price)) return reason('SKIP_RISK_AMMO', { item, stack: AMMO_STACK, limit });
+    return price * AMMO_STACK > limit ? reason('SKIP_RISK_AMMO', { item, gp: price * AMMO_STACK, stack: AMMO_STACK, limit }) : null;
+  }
+
+  // D2: of copies of ammunition in the walk's order, the first stackSkip() lets through; else, of
+  // those with a price, the one whose stack costs least (the first of them on a tie); else none.
+  // founds: [Found]. → Found | null
+  function stackChoice(founds) {
+    const free = founds.find((found) => stackSkip(found.ownedId) === null);
+    if (free !== undefined) return free;
+    const priceOf = (found) => tradeOfId(ctx, found.ownedId).price;
+    const priced = founds.filter((found) => Number.isFinite(priceOf(found)));
+    return priced.length === 0 ? null : [...priced].sort((a, b) => priceOf(a) - priceOf(b))[0];
+  }
 
   // The found entries of the row that locks a slot (D26), in the order lockedPick() places them:
   // those the slot's list names, as it ranks them, then the others in the row's order.
@@ -1144,13 +1224,65 @@ function createWalk(ctx, call, required, rule = null) {
   }
 
   // Step 3: the weapon, as today, with a copy that is not wearable passed over and a fill only
-  // among wearable items. It is never swapped for a cheaper one. A weapon a row locks is the row's.
+  // among wearable items. With something kept it is never swapped for a cheaper one; with nothing
+  // kept it is held to the limit (keptNothingWeapon()). A weapon a row locks is the row's.
+  // → what pickWeapon() answers, with `role: 'cheapest'` where keptNothingWeapon() wore the listed
+  // weapon of least loss.
   function weaponOfRule(state, explain) {
     if (locks.has('weapon')) {
       const worn = lockedSlot('weapon', state, explain);
       return { slot: worn.slot, found: worn.found, row: index.equipmentFor(worn.found.ownedId), wikiRow: worn.entry?.row ?? null, fill: false, mismatch: null };
     }
-    return pickWeapon({ ...state, veto: vetoOf('wearable'), fillFilter: 'wearable' }, explain);
+    const wearable = { ...state, veto: vetoOf('wearable'), fillFilter: 'wearable' };
+    return rule.kept === 0 ? keptNothingWeapon(state, wearable, explain) : pickWeapon(wearable, explain);
+  }
+
+  // The hint of the variant's label as today's walk keeps it: dropped where nothing it asks for
+  // is found (pickWeapon()'s mismatch). wearable: the state of today's walk under the rule.
+  // → { hint, mismatch }
+  function hintOfToday(wearable) {
+    const { mismatch } = pickWeapon(wearable, false);
+    return { hint: mismatch === null ? labelHint(variant, listedWeaponRows(variant, index)) : null, mismatch };
+  }
+
+  // The listed weapons found that today's walk accepts (wearable, by today's conditions, label hint
+  // and the rules of a weapon row), in its order (row, tier, list, as written), each copy once: of
+  // the first parts of the cells, and of the switches behind a "+" where no first part has one, as
+  // listedWeapon() walks them; with every part (`all`), of both. → [{ entry, found }]
+  function listedFound(wearable, hint, all = false) {
+    const found = [];
+    for (const entries of [weaponEntries(), weaponEntries('later')]) {
+      if (found.length > 0 && !all) break;
+      for (const entry of entries) {
+        const judged = judge(entry.alt, wearable, hint, true);
+        if (judged.ok && !found.some((each) => each.found.ownedId === judged.found.ownedId)) found.push({ entry, found: judged.found });
+      }
+    }
+    return found;
+  }
+
+  // The weapon with nothing kept (the project lead's ruling on Q4; the stage 3b part 1 plan, D1):
+  // it obeys the limit as every other slot does. (a) The listed weapons found are walked as today,
+  // every copy over the limit passed over with SKIP_RISK_LIMIT, and the first left is the pick with
+  // its reason of today. (b) Where every one of them costs more than the limit, the one that costs
+  // least to lose, on a tie the higher wiki rank, then the order of the list (role 'cheapest'). (c)
+  // Where none is found, the fill among what is cheap, else among what is wearable, as today.
+  function keptNothingWeapon(state, wearable, explain) {
+    const { hint, mismatch } = hintOfToday(wearable);
+    const cheap = { ...state, veto: vetoOf('cheap'), fillFilter: 'cheap' };
+    const under = listedWeapon(cheap, hint);
+    if (under.winner) return listedPick(under, cheap, explain, mismatch);
+    const listed = listedFound(wearable, hint);
+    if (listed.length > 0) {
+      const lossOf = (each) => riskOfId(each.found.ownedId).loss ?? Infinity;
+      const [least] = [...listed].sort((a, b) => lossOf(a) - lossOf(b));
+      // Walked again with only that copy let through: what the list ranks above it is passed over
+      // for what it costs to lose, and nothing behind it is reached.
+      const only = { ...cheap, veto: (id) => (id === least.found.ownedId ? null : riskSkip(id, 'cheap')) };
+      return { ...listedPick(listedWeapon(only, hint), only, explain, mismatch), role: 'cheapest' };
+    }
+    const filled = pickWeapon(cheap, explain);
+    return filled.found ? filled : pickWeapon(wearable, explain);
   }
 
   // Steps 3 to 5, and the places step 10 gives: who is kept. → [Keeper] in the order the places
@@ -1213,11 +1345,13 @@ function createWalk(ctx, call, required, rule = null) {
 
   // One walk under the rule with the keepers fixed: the floor (step 6, the lowest keep value of
   // every keeper, the special weapons that took a place among them), the other slots (step 7),
-  // the ammunition (step 9: what a weapon fires as today, a blessing as any worn item) and the
-  // special-attack weapons (step 10). → { selection, leftOut }
+  // the ammunition (step 9: what a weapon fires held to the limit for a stack, D2; a blessing as any worn item) and the
+  // special-attack weapons (step 10). → { selection, leftOut, weaponRole }
   //   leftOut: [{ ref, ownedId, loss, basis, cause }], a found special weapon that is not
   //   carried: 'gone' or 'unknown' (not wearable), 'limit' (over the limit, no place for it),
   //   'order' (cheap, but worth nearly as much as the cheapest keeper, D19).
+  //   weaponRole: 'cheapest' where the weapon is the listed one of least loss (kept 0, D1 (b) of
+  //   the stage 3b part 1 plan), else null.
   function runRisk(modes, keepers, explain) {
     const state = { modes, weapon: null };
     const weapon = weaponOfRule(state, explain);
@@ -1239,8 +1373,9 @@ function createWalk(ctx, call, required, rule = null) {
       } else if (slot === 'shield' && twoHanded) {
         slots.shield = emptySlot('twoHanded', [], state, explain, index.nameOf(weapon.found.ownedId));
       } else if (slot === 'ammo') {
+        // A blessing is walked as any worn item is; what the weapon fires, by the price of a stack (D2).
         const takes = weapon.row ? weaponFacts(weapon.row).takes : null;
-        slots.ammo = pickAmmo(takes === null ? { ...state, veto: unkept } : state, weapon, explain);
+        slots.ammo = pickAmmo({ ...state, veto: takes === null ? unkept : stackSkip }, weapon, explain);
       } else {
         slots[slot] = wornRisk(slot, state, weapon, placed.has(slot) ? vetoOf('wearable') : unkept, placed.has(slot), explain);
       }
@@ -1269,7 +1404,7 @@ function createWalk(ctx, call, required, rule = null) {
       weaponFill: weapon.fill,
       usedSets: lockedSet === null ? [] : [lockedSet],
     };
-    return { selection, leftOut };
+    return { selection, leftOut, weaponRole: weapon.role ?? null };
   }
 
   // Whether the ammunition slot holds what the weapon fires: a stack of unknown size, in no
@@ -1311,7 +1446,7 @@ function createWalk(ctx, call, required, rule = null) {
       keepers = keepers.filter((each) => each !== drop);
     }
     const pass = runRisk(modes, keepers, explain);
-    return finishRisk(pass.selection, keepers, pass.leftOut, explain);
+    return finishRisk(pass.selection, keepers, pass.leftOut, explain, pass.weaponRole);
   }
 
   // What a held copy risks, as a pick carries it (the plan's 5.6): kept is filled in once the
@@ -1338,9 +1473,10 @@ function createWalk(ctx, call, required, rule = null) {
   // designated pick (with its gain), RISK_KEPT_FREE on another the game keeps, RISK_ASSUMED_VALUE
   // on a designated pick that converts, the loss line on every pick, RISK_ALWAYS_LOST on one the
   // game never keeps; where the rule ran, RISK_ETHER on a weapon whose ether is always lost and
-  // RISK_AMMO on what the weapon fires.
-  // keepers: [] where nothing is designated (the switch off).
-  function finishRisk(selection, keepers, leftOut, explain) {
+  // RISK_AMMO on what the weapon fires, or RISK_AMMO_NO_PRICE where it has no price.
+  // keepers: [] where nothing is designated (the switch off). weaponRole: what runRisk() said of
+  // the weapon; 'cheapest' marks weaponUnkept with it (the stage 3b part 1 plan, 5.1).
+  function finishRisk(selection, keepers, leftOut, explain, weaponRole = null) {
     const kept = call.risk.kept;
     const fired = firesAmmo(selection);
     const keeperOf = (place, id) => keepers.find((each) => each.place === place && (place !== 'special' || each.ownedId === id)) ?? null;
@@ -1351,6 +1487,8 @@ function createWalk(ctx, call, required, rule = null) {
     selection.special = selection.special.map((entry) => ({ ...entry, risk: riskView(entry.ownedId, keeperOf('special', entry.ownedId) !== null), reasons: [] }));
 
     const summary = summariseRisk(selection, ctx, call, { keepers: keepers.map((each) => each.place), leftOut });
+    // With nothing kept, every listed weapon found was over the limit, and this one costs least.
+    if (rule !== null && summary.weaponUnkept !== null && weaponRole === 'cheapest') summary.weaponUnkept = { ...summary.weaponUnkept, role: 'cheapest' };
     const keptSlots = new Set(summary.kept.filter((entry) => entry.place !== 'special').map((entry) => entry.place));
     const keptCarried = summary.kept.filter((entry) => entry.place === 'special').map((entry) => entry.ownedId);
     for (const slot of WORN_SLOTS) {
@@ -1385,16 +1523,19 @@ function createWalk(ctx, call, required, rule = null) {
       if (rule !== null) {
         // An item a row needs, worn over the limit and not kept: what of the row costs less.
         for (const { slot } of summary.requiredUnkept) selection.slots[slot].details.push(...requiredBuy(slot));
-        // The weapon worn over the limit and not kept: the one the walk would wear under the limit.
-        if (summary.weaponUnkept !== null) {
+        // The weapon worn over the limit and not kept while something is kept: the one the walk
+        // would wear under the limit. With nothing kept the walk held the weapon to the limit itself.
+        if (summary.weaponUnkept !== null && rule.kept !== 0) {
           const cheaper = cheaperWeapon(selection.slots.weapon.pick);
           if (cheaper !== null) summary.weaponUnkept = { ...summary.weaponUnkept, cheaper };
         }
         const weapon = selection.slots.weapon;
         if (weapon.pick !== null && ctx.deathIndex.alwaysLostOf(weapon.pick.ownedId) === 'ether') weapon.warnings.push(reason('RISK_ETHER', { weapon: weapon.pick.name }));
         const ammo = selection.slots.ammo;
-        const each = ammo.pick !== null && fired ? tradeOfId(ctx, ammo.pick.ownedId).price : null;
-        if (Number.isFinite(each)) ammo.warnings.push(ammoRisk(ammo.pick, each, weapon.pick));
+        if (ammo.pick !== null && fired) {
+          const each = tradeOfId(ctx, ammo.pick.ownedId).price;
+          ammo.warnings.push(Number.isFinite(each) ? ammoRisk(ammo.pick, each, weapon.pick) : reason('RISK_AMMO_NO_PRICE', { item: ammo.pick.name, stack: AMMO_STACK, limit }));
+        }
       }
     }
     selection.risk = summary;
@@ -1421,12 +1562,15 @@ function createWalk(ctx, call, required, rule = null) {
   // piece, and of a stack of AMMO_STACK; where that stack costs more than the limit, the listed
   // ammunition of the kind the weapon fires, found or not, of which a stack costs the limit or less
   // (the first BUY_NAMED in the list's order, before a "None" row, each priced as tradeOf() prices
-  // it). The pick itself stays what it is: ammunition is no item of the figure or of the kept ones.
+  // it), and `over`: the walk held the stack to the limit (D2 of the stage 3b part 1 plan, step 7)
+  // and found none within it, so the pick is the one whose stack costs least. Ammunition is no item
+  // of the figure or of the kept ones.
   function ammoRisk(pick, each, weaponPick) {
     const stackGp = each * AMMO_STACK;
     const params = { item: pick.name, gp: each, stack: AMMO_STACK, stackGp };
     const takes = weaponPick === null ? null : weaponFacts(index.equipmentFor(weaponPick.ownedId)).takes;
     if (stackGp <= limit || takes === null) return reason('RISK_AMMO', params);
+    const over = { limit, over: true };
     const cheaper = [];
     const prices = [];
     for (const entry of entriesOf('ammo', 'all')) {
@@ -1438,7 +1582,7 @@ function createWalk(ctx, call, required, rule = null) {
       cheaper.push(ref.wikiName);
       prices.push(price);
     }
-    return reason('RISK_AMMO', cheaper.length === 0 ? params : { ...params, cheaper, prices, limit });
+    return reason('RISK_AMMO', cheaper.length === 0 ? { ...params, ...over } : { ...params, cheaper, prices, ...over });
   }
 
   // Today's selection of a call with a profile whose rule does not run: the switch off (W§5.6
@@ -1457,14 +1601,52 @@ function createWalk(ctx, call, required, rule = null) {
     return finishRisk(selection, [], [], explain);
   }
 
-  // The candidates of one worn slot under the rule, with the weapon the rule wears (W§7.9
-  // invariant 10). → [{ ownedId, name, cheap }]; [] for the weapon and the ammunition.
+  // The weapon's candidates under the rule (the stage 3b part 1 plan, 5.1, invariant 8): the listed
+  // weapons found that today's walk accepts, of every part of the cells, each with whether it costs
+  // the limit or less to lose (listed: true); where none is found, the fill the walk would wear among
+  // what is cheap, if any (listed: false). [] for a weapon slot a row of required items locks.
+  function weaponCandidates(state) {
+    if (locks.has('weapon')) return [];
+    const wearable = { ...state, veto: vetoOf('wearable'), fillFilter: 'wearable' };
+    const view = (found, listed) => ({ ownedId: found.ownedId, name: index.nameOf(found.ownedId), cheap: isCheap(riskOfId(found.ownedId), limit), listed });
+    const listed = listedFound(wearable, hintOfToday(wearable).hint, true);
+    if (listed.length > 0) return listed.map(({ found }) => view(found, true));
+    const filled = pickWeapon({ ...state, veto: vetoOf('cheap'), fillFilter: 'cheap' }, false);
+    return filled.found ? [view(filled.found, false)] : [];
+  }
+
+  // What the weapon the rule wears fires, as the walk of step 7 finds it before the stack is held to
+  // the limit (5.1, invariant 3): the row's ammunition of the kind where a weapon row asks for it,
+  // else the listed copies of the kind the walk accepts (listed: true), else the fills of the kind
+  // (listed: false); each with whether it has a price and whether a stack costs the limit or less.
+  // [] for a weapon that fires nothing.
+  function ammoCandidates(state, weapon) {
+    const takes = weapon.row ? weaponFacts(weapon.row).takes : null;
+    if (takes === null) return [];
+    const view = (found, listed) => ({
+      ownedId: found.ownedId, name: index.nameOf(found.ownedId), cheap: stackSkip(found.ownedId) === null, priced: Number.isFinite(tradeOfId(ctx, found.ownedId).price), listed,
+    });
+    const ofRow = rowAmmoOf(weapon);
+    if (ofRow.length > 0) return ofRow.map((found) => view(found, true));
+    const listed = acceptedOf(entriesOf('ammo'), state, ammoVetoOf(weapon));
+    if (listed.length > 0) return listed.map(({ found }) => view(found, true));
+    if (noFill) return [];
+    const held = fillRows('ammo', state);
+    return [...held.keys()].filter((row) => ammoKindOf(row) === takes).map((row) => view(heldCopy(held.get(row)), false));
+  }
+
+  // The candidates of one slot under the rule, with the weapon the rule wears (W§7.9 invariant 10;
+  // for the weapon and the ammunition, invariants 8 and 3 as the stage 3b part 1 plan's 5.1 has
+  // them). → [{ ownedId, name, cheap }], the weapon's and the ammunition's with listed, the
+  // ammunition's with priced.
   function candidates(slot) {
-    if (!RISK_SLOTS.includes(slot)) return [];
+    if (!WORN_SLOTS.includes(slot)) return [];
     const modes = Object.fromEntries(Object.keys(sets).map((setId) => [setId, setId === lockedSet ? 'on' : 'risk']));
     const state = { modes, weapon: null };
+    if (slot === 'weapon') return weaponCandidates(state);
     const weapon = weaponOfRule(state, false);
     state.weapon = weapon.found ? { id: weapon.found.ownedId, row: weapon.row } : null;
+    if (slot === 'ammo') return ammoCandidates(state, weapon);
     const env = fillEnvOf(weapon);
     return candidatesOf(slot, state, weapon, 'wearable').map(({ entry, found, row }) => ({
       ownedId: found.ownedId,
@@ -1640,8 +1822,11 @@ function createWalk(ctx, call, required, rule = null) {
 // weapon fires) and every special-attack weapon carried `risk` and `reasons`. A call without a
 // profile gives today's Selection, without those keys.
 //   - The switch on, with prices and the death table: the Wilderness rule (W§5.6). No set is
-//     worn (SKIP_RISK_SET); the weapon is picked as today but for what is not wearable; the
-//     keepers are the weapon over the limit, the slots a row of required items locks whose best
+//     worn (SKIP_RISK_SET); the weapon is picked as today but for what is not wearable, and with
+//     nothing kept under the limit where the wiki's list allows (risk.weaponUnkept.role
+//     'cheapest' where it does not, the stage 3b part 1 plan's D1); what the weapon fires is held
+//     to the limit for a stack of AMMO_STACK (SKIP_RISK_AMMO, RISK_AMMO over, RISK_AMMO_NO_PRICE;
+//     D2); the keepers are the weapon over the limit, the slots a row of required items locks whose best
 //     is over it, then the slots whose best is over it by what they add (D13), then special
 //     weapons over it, while K places last; every other slot wears its first candidate that is
 //     cheap and not worth nearly as much as the cheapest keeper (SKIP_RISK_GONE, _UNKNOWN,
@@ -1670,8 +1855,10 @@ export function selectSlots(ctx, call, { explain = true, required = null } = {})
 // → [{ ownedId, name, cheap }]: the candidates of the slot under the Wilderness rule, as its walk
 // lists them with the weapon it wears (W§5.6 step 4; the plan's D12 and D26), each wearable, with
 // whether it costs the limit or less to lose. checkSetup() holds an empty slot of why riskLimit
-// against it (W§7.9 invariant 10). [] for the weapon and the ammunition, and for a call without
-// a profile, prices or the death table.
+// against it (W§7.9 invariant 10). For the weapon (invariant 8 at kept 0) and the ammunition the
+// weapon fires (invariant 3; the stage 3b part 1 plan, 5.1), each candidate also says whether the
+// wiki's list names it (listed), and of the ammunition whether it has a price (priced); cheap is
+// then of a stack of AMMO_STACK. [] for a call without a profile, prices or the death table.
 export function slotCandidates(ctx, call, slot, { required = null } = {}) {
   const profile = isObject(call?.risk) ? call.risk : null;
   if (profile === null || !isObject(ctx.deathIndex) || ctx.prices === null || ctx.prices === undefined) return [];

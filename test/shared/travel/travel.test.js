@@ -492,6 +492,18 @@ describe('travel: Slayer tasks', () => {
     expect(task('Hellhounds').elsewhere).toBeNull();
   });
 
+  it('travel: the Wilderness fold of a task without a master names no master', () => {
+    // A Wilderness task whose master the sync does not name (the stage 3b part 1 plan, D3): the
+    // places that name the Wilderness stay and the others are folded, and no sentence says that
+    // Krystilia gave it.
+    const unnamed = { wilderness: true, call: { name: 'Hellhounds', tier: 'T1', master: null, location: null, unknownName: null } };
+    const view = task('Hellhounds', { task: unnamed });
+    expect(placesOf(view)).toHaveLength(3);
+    expect(view.elsewhere.reason).toEqual(reason('PLACE_OUTSIDE_WILDERNESS', { n: 8 }));
+    expect(view.notes).toEqual([]);
+    expect(JSON.stringify(view)).not.toContain('Krystilia');
+  });
+
   it('travel: a picked monster of a task without a table and without places of its own says the places are its fellows\'', () => {
     const entries = { 'testmonster lords': { category: 'Testmonster lords', taskPage: null, monsterPages: [{ page: 'Testmonster' }, { page: 'Testmonster lord' }], specials: [] } };
     const shared = buildTravelShared({ ...sharedInput(), slayer: { entry: (category) => entries[category.toLowerCase()] ?? null } });

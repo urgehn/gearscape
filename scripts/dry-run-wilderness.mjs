@@ -10,13 +10,16 @@
 // It asks src/shared/setup/risk.js and select.js for nothing (the plan's D22 and rule 20): a wrong
 // number there would otherwise be checked against itself. Which items a locked slot could wear
 // instead it reads with the dry run's own reading of the table of required items
-// (scripts/dry-run-required.mjs).
+// (scripts/dry-run-required.mjs). Which weapons and ammunition the wiki lists for a setup it reads
+// from the gear page, parsed as data by the app's page reader (src/shared/setup/page.js), and
+// matches their names to what the account holds by its own lookups (the stage 3b part 1 plan, 5.1).
 //
 // It prints counts and times only, never a name of the account or an item it holds; a line of
 // `problems` names the run, the setup and the item, and for a synthetic bank that is fixture data.
 
 import { performance } from 'node:perf_hooks';
-import { applyPartial, emptyAccount } from '../src/shared/account.js';
+import { applyPartial, emptyAccount, sectionValue } from '../src/shared/account.js';
+import { parsePage } from '../src/shared/setup/page.js';
 import { requiredCheckData, requiredSlotItems } from './dry-run-required.mjs';
 import { testAccount } from './smoke-profile.mjs';
 
@@ -42,7 +45,7 @@ export const WILDERNESS_SETTINGS = Object.freeze([
 
 // The faults of a setup, in the order the report and the verdict name them.
 export const WILDERNESS_FAULTS = Object.freeze([
-  'threw', 'riskMissing', 'unprotectedAbove', 'withinMargin', 'keptBeyondSetting', 'keptNotByOrder', 'figureLeavesOut', 'neverWornWorn', 'riskWhereNone', 'golden',
+  'threw', 'riskMissing', 'unprotectedAbove', 'withinMargin', 'keptBeyondSetting', 'keptNotByOrder', 'figureLeavesOut', 'neverWornWorn', 'weaponOverLimit', 'ammoOverLimit', 'riskWhereNone', 'golden',
 ]);
 const FAULT_LABELS = Object.freeze({
   threw: ['call into the engines threw', 'calls into the engines threw'],
@@ -53,6 +56,8 @@ const FAULT_LABELS = Object.freeze({
   keptNotByOrder: ['setup keeps other items than the game does', 'setups keep other items than the game does'],
   figureLeavesOut: ['figure leaves something out', 'figures leave something out'],
   neverWornWorn: ['never-worn item is worn', 'never-worn items are worn'],
+  weaponOverLimit: ['weapon is worn over the limit where a listed one would do', 'weapons are worn over the limit where a listed one would do'],
+  ammoOverLimit: ['stack of ammunition is brought over the limit where a listed one would do', 'stacks of ammunition are brought over the limit where a listed one would do'],
   riskWhereNone: ['risk code stands outside the Wilderness', 'risk codes stand outside the Wilderness'],
   golden: ['golden line differs', 'golden lines differ'],
 });
@@ -65,6 +70,8 @@ const REPORT_LABELS = Object.freeze({
   keptNotByOrder: 'kept items not in the order of the game',
   figureLeavesOut: 'figures that leave something out',
   neverWornWorn: 'never-worn items worn',
+  weaponOverLimit: 'weapons over the limit',
+  ammoOverLimit: 'ammunition over the limit',
   riskWhereNone: 'risk codes outside the Wilderness',
   golden: 'golden lines that differ',
 });
@@ -83,6 +90,14 @@ const TASK_FIGURES = Object.freeze({ amount: 87, initialAmount: 130, points: 120
 const RISK_CODE = /^(?:RISK_|SKIP_RISK_)|^WILDERNESS_BOSS$/;
 // Ammunition a weapon fires, by its name: a stack of unknown size, in no figure (the plan's D20).
 const FIRED = /arrow|bolt|dart|javelin/i;
+// The stack the rule holds the ammunition a weapon fires to (the stage 3b part 1 plan, D2).
+const AMMO_STACK = 100;
+// The containers an account holds items in, as the sections name them.
+const ITEM_SECTIONS = Object.freeze(['bank', 'inventory', 'equipment', 'storage']);
+// The bows that make their own arrows, by the start of their name, and the weapons whose
+// ammunition is named by a word of its own: what a weapon fires, by this check's own reading of an
+// equipment row (its name, then its category).
+const OWN_AMMO_BOWS = Object.freeze(['bow of faerdhinen', 'crystal bow', "craw's bow", 'webweaver bow']);
 // What the death table and the item rows say of a copy (W§5.2, D7): locked with a Trouver
 // parchment, and the state of a version (the broken version of a Barrows piece, D8).
 const LOCKED_ANCHOR = /^locked\b/i;
@@ -316,6 +331,17 @@ export function wildernessCheckData(tables, values) {
   };
 
   const zones = new Map(listOf(tables?.bossKeys?.rows).filter((row) => isText(row?.key)).map((row) => [`${BOSS_PREFIX}${row.key}`, BOSS_ZONES.includes(row.wilderness?.zone) ? row.wilderness.zone : null]));
+
+  // The gear pages of the seeded data, each parsed once: the variant of an id ("<page>#g<n>"), whose
+  // lists this check reads by the names written in them.
+  const gearPages = isObject(values?.['gear-tables']?.pages) ? values['gear-tables'].pages : {};
+  const parsed = new Map();
+  const variantOf = (variantId) => {
+    if (!isText(variantId) || !variantId.includes('#')) return null;
+    const title = variantId.slice(0, variantId.lastIndexOf('#'));
+    if (!parsed.has(title)) parsed.set(title, Object.hasOwn(gearPages, title) && isObject(gearPages[title]) ? parsePage(gearPages[title]) : null);
+    return listOf(parsed.get(title)?.variants).find((variant) => variant?.id === variantId) ?? null;
+  };
   return {
     table,
     prices,
@@ -324,7 +350,81 @@ export function wildernessCheckData(tables, values) {
     nameOf,
     priceOf,
     riskOf,
+    variantOf,
+    // The items a name of a gear list names: of its item page and of its equipment rows.
+    idsNamed: directIds,
+    gearOf: (id) => gearById.get(id) ?? null,
+    isBroken,
   };
+}
+
+// The names a list of a variant writes, by its cells in row order: of the first part of each cell
+// (part 'first'), of the parts behind a "+" ('later'), or of all, up to a cell that says "None".
+function namesIn(variant, lists, part = 'all') {
+  const names = [];
+  for (const list of lists) {
+    const cells = [...listOf(variant?.gear?.slots?.[list])].filter(isObject).sort((a, b) => a.row - b.row);
+    for (const cell of cells) {
+      if (isText(cell.text)) {
+        if (/^none\.?$/i.test(cell.text.trim())) break;
+        continue;
+      }
+      const parts = listOf(cell.parts);
+      const taken = part === 'first' ? parts.slice(0, 1) : part === 'later' ? parts.slice(1) : parts;
+      for (const each of taken) for (const tier of listOf(each?.tiers)) for (const alt of listOf(tier?.alts)) if (isText(alt?.wikiName)) names.push(alt.wikiName);
+    }
+  }
+  return distinct(names);
+}
+
+// What a weapon fires from the ammunition slot, by this check's own reading of its equipment row:
+// 'arrow', 'bolt', 'boltRack', 'javelin', 'atlatlDart', or null for none.
+function firedBy(gear) {
+  const name = lower(gear?.name);
+  if (name.includes('ballista')) return 'javelin';
+  if (name.includes('atlatl')) return 'atlatlDart';
+  if (OWN_AMMO_BOWS.some((bow) => name.startsWith(bow))) return null;
+  if (gear?.category === 'Bow') return 'arrow';
+  if (gear?.category === 'Crossbow') return name.startsWith("karil's crossbow") ? 'boltRack' : 'bolt';
+  return null;
+}
+// The kinds of weapon a variant's labels ask for, by this check's own reading of their words (the
+// label hint of amendment 8.4): a test of an equipment row, or null where the labels name none.
+// "Ranged (crossbow)" asks for no bow.
+const LABEL_WEAPONS = Object.freeze([
+  { words: ['crossbow'], accepts: (gear) => gear?.category === 'Crossbow' },
+  { words: ['blowpipe'], accepts: (gear) => lower(gear?.name).includes('blowpipe') },
+  { words: ['bow', 'tbow', 'bowfa'], unless: 'crossbow', accepts: (gear) => gear?.category === 'Bow' },
+  { words: ['atlatl'], accepts: (gear) => lower(gear?.name).includes('atlatl') },
+  { words: ['chin', 'chinchompa'], accepts: (gear) => gear?.category === 'Chinchompas' },
+  { words: ['scythe'], accepts: (gear) => gear?.category === 'Scythe' },
+]);
+function labelAsks(variant) {
+  const words = new Set([variant?.tabLabel, variant?.style].flatMap((label) => lower(label).match(/[a-z']+/g) ?? []));
+  const asked = LABEL_WEAPONS.filter((rule) => rule.words.some((word) => words.has(word)) && !(rule.unless && words.has(rule.unless)));
+  return asked.length === 0 ? null : (gear) => asked.some((rule) => rule.accepts(gear));
+}
+
+// The kind of a piece of ammunition, by its name.
+function kindOfAmmo(name) {
+  const text = lower(name);
+  if (text === 'bolt rack') return 'boltRack';
+  if (text.includes('bolt')) return 'bolt';
+  if (text.includes('arrow')) return 'arrow';
+  if (text.includes('javelin')) return 'javelin';
+  return text === 'atlatl dart' ? 'atlatlDart' : null;
+}
+
+// The ids an account holds in any container, without those marked "I can't use this".
+function heldBy(account) {
+  const marked = new Set(listOf(account?.manual?.unusable));
+  const held = new Set();
+  for (const name of ITEM_SECTIONS) {
+    for (const item of listOf(sectionValue(account, name)?.items)) {
+      if (Number.isInteger(item?.id) && item.qty > 0 && !marked.has(item.id)) held.add(item.id);
+    }
+  }
+  return held;
 }
 
 // --- The check of one setup --------------------------------------------------------------------
@@ -397,6 +497,16 @@ const zeroFaults = () => Object.fromEntries(WILDERNESS_FAULTS.map((fault) => [fa
 //                      or a designated item outside them
 //   withinMargin       one worth more than 80% of it, but the weapon and an item of a locked slot
 //                      (invariant 5)
+//   weaponOverLimit    with nothing kept (the stage 3b part 1 plan, D1): a weapon that costs more than
+//                      the limit to lose is worn where a weapon of the variant's lists found is within
+//                      it; or a listed weapon is worn over the limit where another listed one found
+//                      costs less to lose (of the first parts of the cells, else of the switches)
+//   ammoOverLimit      (D2) a stack of AMMO_STACK of what the weapon fires costs more than the limit
+//                      where a listed copy of the kind found costs the limit or less
+//   Of the lists this check reads the names alone, held against the account's sections, a copy
+//   that is broken left out, with a shield a row of required items locks no weapon that takes both
+//   hands, and of a label that asks for a kind of weapon only weapons of that kind (labelAsks()).
+//   It knows nothing of the conditions of a cell.
 export function wildernessCheck(view, settings, data, { zone = null, account = null, run = null } = {}) {
   const faults = zeroFaults();
   const problems = [];
@@ -535,7 +645,8 @@ export function wildernessCheck(view, settings, data, { zone = null, account = n
   // At most K over the limit, the excused ones besides.
   if (designated.length > kept) fault('keptBeyondSetting', `${designated.length} items are meant to be kept, and ${kept} are kept`);
   if (keptKeys.size > kept) fault('keptBeyondSetting', `${keptKeys.size} items are among the kept, and ${kept} are kept`);
-  const weaponNamed = noted('RISK_WEAPON_UNKEPT').filter((entry) => entry.params?.role === undefined).map((entry) => entry.params?.item);
+  // The weapon is named without a role, or with the role cheapest (the stage 3b part 1 plan, D1).
+  const weaponNamed = noted('RISK_WEAPON_UNKEPT').filter((entry) => entry.params?.role === undefined || entry.params?.role === 'cheapest').map((entry) => entry.params?.item);
   const requiredNamed = noted('RISK_WEAPON_UNKEPT').filter((entry) => entry.params?.role === 'required').map((entry) => entry.params?.item);
   const excused = (item) => {
     if (isKept(item)) return false;
@@ -546,6 +657,46 @@ export function wildernessCheck(view, settings, data, { zone = null, account = n
   };
   const over = items.filter((item) => !(item.risk.limitValue <= limit) && !excused(item));
   if (over.length > kept) fault('keptBeyondSetting', `${over.length} items cost more than ${limit} gp to lose (${over.map((item) => item.name).join(', ')}), and ${kept} are kept`);
+
+  // The weapon and the ammunition against the variant's lists (the stage 3b part 1 plan, 5.1).
+  const variant = data.variantOf?.(result.variantId) ?? null;
+  if (variant !== null && account !== null) {
+    const held = heldBy(account);
+    const foundOf = (names) => distinct(names.flatMap((name) => data.idsNamed(name))).filter((id) => held.has(id) && !data.isBroken(id));
+    const shieldLocked = slots.shield?.reason?.code === 'REQUIRED';
+    const weaponPick = Number.isInteger(slots.weapon?.pick?.ownedId) ? slots.weapon.pick.ownedId : null;
+    // Where the labels ask for a kind of weapon, the listed weapons found of that kind; where none
+    // found is of it, the app wears what else the label asks for, which this check cannot tell, and
+    // it says nothing of the weapon.
+    const asks = labelAsks(variant);
+    const lists = ['weapon', 'twoHanded'];
+    const usable = (id) => wearable(data.riskOf(id)) && !(shieldLocked && data.gearOf(id)?.isTwoHanded === true) && (asks === null || asks(data.gearOf(id)));
+    const anyAsked = asks === null || foundOf(namesIn(variant, lists)).some((id) => asks(data.gearOf(id)));
+    if (kept === 0 && weaponPick !== null && anyAsked) {
+      const first = foundOf(namesIn(variant, lists, 'first')).filter(usable);
+      const later = foundOf(namesIn(variant, lists, 'later')).filter(usable);
+      const own = data.riskOf(weaponPick);
+      const shown = (ids) => ids.map((id) => data.nameOf(id)).join(', ');
+      if (!cheap(own)) {
+        const within = distinct([...first, ...later]).filter((id) => cheap(data.riskOf(id)));
+        const pool = first.length > 0 ? first : later;
+        const less = pool.includes(weaponPick) ? pool.filter((id) => known(data.riskOf(id).loss) && data.riskOf(id).loss < own.loss) : [];
+        if (within.length > 0) fault('weaponOverLimit', `weapon: ${data.nameOf(weaponPick)} costs ${String(own.limitValue)} gp to lose with nothing kept, and ${shown(within)} of the lists found costs ${limit} gp or less`);
+        else if (less.length > 0) fault('weaponOverLimit', `weapon: ${data.nameOf(weaponPick)} costs ${String(own.loss)} gp to lose with nothing kept, and ${shown(less)} of the lists found costs less`);
+      }
+    }
+    const fires = weaponPick === null ? null : firedBy(data.gearOf(weaponPick));
+    const ammoPick = Number.isInteger(slots.ammo?.pick?.ownedId) ? slots.ammo.pick.ownedId : null;
+    if (fires !== null && ammoPick !== null && kindOfAmmo(data.nameOf(ammoPick)) === fires) {
+      const each = data.priceOf(ammoPick);
+      if (each !== null && each * AMMO_STACK > limit) {
+        const within = foundOf(namesIn(variant, ['ammo'])).filter((id) => kindOfAmmo(data.nameOf(id)) === fires && data.priceOf(id) !== null && data.priceOf(id) * AMMO_STACK <= limit);
+        if (within.length > 0) {
+          fault('ammoOverLimit', `ammo: ${AMMO_STACK} of ${data.nameOf(ammoPick)} cost ${each * AMMO_STACK} gp, more than ${limit} gp, and ${within.map((id) => data.nameOf(id)).join(', ')} of the list found costs ${limit} gp or less for ${AMMO_STACK}`);
+        }
+      }
+    }
+  }
 
   // Nothing outside the kept items is worth as much as, or nearly as much as, a designated one.
   const floor = Math.min(...designated.map((item) => item.risk.keepValue).filter(known));

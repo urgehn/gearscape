@@ -30,6 +30,7 @@ import { normaliseGearBucketRows, parsePage } from '../../../src/shared/setup/pa
 import { buildRequiredIndex } from '../../../src/shared/setup/required.js';
 import { buildDeathIndex } from '../../../src/shared/setup/risk.js';
 import { createSlayerCatalogue } from '../../../src/shared/slayer/catalogue.js';
+import { isWildernessTask } from '../../../src/shared/slayer/taskName.js';
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/setup');
 // The folder of the Slayer fixtures (test/fixtures/slayer), as a fixture file is named from DIR.
@@ -721,8 +722,9 @@ export const slayerFixtureActivities = () => once('slayer fixture activities', (
 
 // → SetupCall for one variant of a Slayer activity as the Slayer view asks for it: the account
 // is on that task (onTask: false builds it for an account that is on none), with the task's
-// master, its location and the monster picked there when given. A task of Krystilia's is a
-// Wilderness task, as the app reads it (plan 5.7). unknownName: the name of a task GearScape
+// master, its location and the monster picked there when given. A task of Krystilia's, and one
+// whose location names the Wilderness, is a Wilderness task, as the app reads it (plan 5.7; the
+// stage 3b part 1 plan, D3). unknownName: the name of a task GearScape
 // has no data for, as the account holds it; the task is then shown under that name.
 export function taskCall(anActivity, variant, { onTask = true, monster = null, location = null, master = null, unknownName = null } = {}) {
   const name = unknownName ?? anActivity.title;
@@ -735,7 +737,7 @@ export function taskCall(anActivity, variant, { onTask = true, monster = null, l
     category: onTask === true ? anActivity.slayer?.category ?? null : null,
     task,
     monster,
-    wildernessTask: onTask === true && typeof master === 'string' && master.toLowerCase() === 'krystilia',
+    wildernessTask: onTask === true && isWildernessTask(master, location),
   });
 }
 

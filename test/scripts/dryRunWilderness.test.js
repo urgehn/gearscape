@@ -41,7 +41,9 @@ import * as fx from '../shared/setup/data.js';
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../scripts/dry-run-wilderness.mjs');
 const LINE = /^[A-Za-z][A-Za-z0-9 ._()-]*: -?\d+(\.\d+)?$/;
 
-// The datasets of the fixtures as the dry run's seeded cache holds them, for the check's own reading.
+// The datasets of the fixtures as the dry run's seeded cache holds them, for the check's own reading:
+// with the gear pages whose lists it reads (the six of the Wilderness and the wiki's general Slayer
+// page of Krystilia's tasks).
 const VALUES = {
   'item-index': { rows: fx.itemRows() },
   equipment: fx.equipment(),
@@ -49,6 +51,13 @@ const VALUES = {
   prices: fx.prices(),
   mapping: fx.mapping(),
   monsters: { rows: fx.monsterRows() },
+  'gear-tables': {
+    pages: Object.fromEntries([
+      ...fx.WILDERNESS_GOLDEN.map((title) => [title, fx.wildernessPageEntry(title)]),
+      ['Slayer training', fx.slayerPageEntry('Slayer training')],
+      ['Vorkath/Strategies', fx.pageEntry('Vorkath/Strategies')],
+    ]),
+  },
 };
 const DATA = wildernessCheckData(fx.tables(), VALUES);
 const price = (id) => midPrice(fx.prices()[id]);
@@ -70,6 +79,11 @@ const HELM_OF_NEITIZNOT = 10828;
 const MAGIC_SHORTBOW = 861;
 const MAGIC_SHORTBOW_I = 12788;
 const MAGIC_SHORTBOW_SCROLL = 12786;
+const DIAMOND_DRAGON_BOLTS_E = 21946;
+const DRAGON_MACE = 1434;
+const LEAF_BLADED_BATTLEAXE = 20727;
+const URSINE_CHAINMACE = 27660;
+const ZAMORAKIAN_HASTA = 11889;
 
 const VETION = "Vet'ion/Strategies";
 const CALLISTO = 'Callisto/Strategies';
@@ -137,6 +151,15 @@ describe('dry run: the Wilderness check', () => {
       [boss(KBD, bankOf('mid')), 'approach'],
       [krystilia('Dust Devils', bankOf('mid'), { kept: 0 }), 'task'],
       [krystilia('Green Dragons', bankOf('mid', [ANTI_DRAGON_SHIELD], [DRAGONFIRE_SHIELD]), { kept: 1 }), 'task'],
+      // The stage 3b part 1 plan, 5.1: the weapon with nothing kept, and dear bolts beside cheap ones.
+      [boss(VETION, bankOf('mid', [], [URSINE_CHAINMACE, DRAGON_MACE]), { variant: 'Melee', kept: 0, limit: 50000 }), 'in'],
+      [boss(VETION, bankOf('mid', [], [ZAMORAKIAN_HASTA, LEAF_BLADED_BATTLEAXE]), { variant: 'Melee', kept: 0 }), 'in'],
+      [boss('Crazy archaeologist/Strategies', bankOf('mid'), { variant: 'Magic', kept: 0 }), 'in'],
+      [boss(KBD, bankOf('mid', [], [DIAMOND_DRAGON_BOLTS_E]), { variant: 'Crossbow & shield' }), 'approach'],
+      [boss(KBD, bankOf('mid', [], [DIAMOND_DRAGON_BOLTS_E]), { variant: 'Crossbow & shield', limit: 10000 }), 'approach'],
+      // Vorkath as a choice of a Wilderness task: the style "Ranged (crossbow)" asks for a crossbow, so
+      // the late bank's Toxic blowpipe of row 2 is no weapon of it, and the Dragon hunter crossbow is.
+      [built(fx.activity('Vorkath/Strategies'), fx.callFor(fx.activity('Vorkath/Strategies'), null, { zone: 'task', wilderness: true, wildernessTask: true }), holding(bankOf('late')), { variant: 'Ranged', kept: 0 }), 'task'],
     ];
     for (const [setup, zone] of sound) {
       const where = `${setup.view.activity.id} ${setup.view.result.variantId} ${setup.view.mode} ${JSON.stringify(setup.settings)}`;
@@ -250,6 +273,46 @@ describe('dry run: the Wilderness check', () => {
     expect(wildernessCheck(stale.view, settingsOf({ kept: 4 }), DATA, { zone: 'in' }).faults.riskMissing).toBe(1);
   });
 
+  it('dry run: weaponOverLimit and ammoOverLimit fail on a doctored view each', () => {
+    // The stage 3b part 1 plan, 5.1. Vet'ion "Melee" at kept 0 and 50,000 with the mid bank, the
+    // Ursine chainmace (4,315,789.5) and the Dragon mace (29,350): the mace is worn. The chainmace in
+    // its place, named as the weapon not kept, is a weapon over the limit where a listed one is within it.
+    const swapWeapon = (setup, ownedId, role = null) => {
+      const { result } = setup.view;
+      result.slots.weapon.pick = { ...result.slots.weapon.pick, ownedId, itemId: ownedId, name: DATA.nameOf(ownedId) };
+      result.notes.push(reason('RISK_WEAPON_UNKEPT', { item: DATA.nameOf(ownedId), gp: DATA.riskOf(ownedId).loss, ...(role === null ? {} : { role, limit: setup.settings.wildernessLimit }) }));
+      return setup;
+    };
+    const maces = () => boss(VETION, bankOf('mid', [], [URSINE_CHAINMACE, DRAGON_MACE]), { variant: 'Melee', kept: 0, limit: 50000 });
+    expect(maces().view.result.slots.weapon.pick.ownedId).toBe(DRAGON_MACE);
+    expect(checked(maces()).faults).toEqual(none());
+    const dear = checked(swapWeapon(maces(), URSINE_CHAINMACE, 'cheapest'));
+    expect(dear.faults.weaponOverLimit).toBe(1);
+    expect(dear.problems).toContain('weaponOverLimit: weapon: Ursine chainmace costs 4315789.5 gp to lose with nothing kept, and Dragon mace of the lists found costs 50000 gp or less');
+
+    // Two listed weapons both over 25,000: the battleaxe (60,006.5) is worn, the dearer hasta
+    // (1,300,514) in its place is a fault.
+    const two = () => boss(VETION, bankOf('mid', [], [ZAMORAKIAN_HASTA, LEAF_BLADED_BATTLEAXE]), { variant: 'Melee', kept: 0 });
+    expect(two().view.result.slots.weapon.pick.ownedId).toBe(LEAF_BLADED_BATTLEAXE);
+    const hasta = swapWeapon(two(), ZAMORAKIAN_HASTA, 'cheapest');
+    hasta.view.result.notes = hasta.view.result.notes.filter((entry) => !(entry.code === 'RISK_WEAPON_UNKEPT' && entry.params.item === 'Leaf-bladed battleaxe'));
+    const dearer = checked(hasta);
+    expect(dearer.faults.weaponOverLimit).toBe(1);
+    expect(dearer.problems).toContain('weaponOverLimit: weapon: Zamorakian hasta costs 1300514 gp to lose with nothing kept, and Leaf-bladed battleaxe of the lists found costs less');
+
+    // The King Black Dragon's crossbow table with the mid bank and Diamond dragon bolts (e) added: the
+    // Diamond bolts (e) are brought (100 cost 12,700). The dragon bolts (273,400 for 100) in their
+    // place are ammunition over the limit.
+    const bolts = boss(KBD, bankOf('mid', [], [DIAMOND_DRAGON_BOLTS_E]), { variant: 'Crossbow & shield' });
+    expect(checked(bolts, 'approach').faults).toEqual(none());
+    const { ammo } = bolts.view.result.slots;
+    ammo.pick = { ...ammo.pick, ownedId: DIAMOND_DRAGON_BOLTS_E, itemId: DIAMOND_DRAGON_BOLTS_E, name: 'Diamond dragon bolts (e)' };
+    ammo.warnings = [reason('RISK_AMMO', { item: 'Diamond dragon bolts (e)', gp: 2734, stack: 100, stackGp: 273400, limit: 25000, over: true })];
+    const over = checked(bolts, 'approach');
+    expect(over.faults).toEqual({ ...none(), ammoOverLimit: 1 });
+    expect(over.problems).toEqual(['ammoOverLimit: ammo: 100 of Diamond dragon bolts (e) cost 273400 gp, more than 25000 gp, and Diamond bolts (e) of the list found costs 25000 gp or less for 100']);
+  });
+
   it("dry run: the check's own numbers", () => {
     const own = (id) => {
       const { loss, basis, keepValue } = DATA.riskOf(id);
@@ -285,8 +348,12 @@ describe('dry run: the Wilderness check', () => {
       expect(line, line).not.toMatch(/setup\/(risk|select)\.js/);
       expect(line, line).not.toMatch(/src\/main\//);
     }
-    // What the check reads of the app: the account model, and the dry run's own modules.
-    expect(imports.filter((line) => line.includes('src/'))).toEqual(["import { applyPartial, emptyAccount } from '../src/shared/account.js';"]);
+    // What the check reads of the app: the account model, the page reader by which a gear page is
+    // data (the stage 3b part 1 plan, 5.1), and the dry run's own modules.
+    expect(imports.filter((line) => line.includes('src/'))).toEqual([
+      "import { applyPartial, emptyAccount, sectionValue } from '../src/shared/account.js';",
+      "import { parsePage } from '../src/shared/setup/page.js';",
+    ]);
   });
 
   it('dry run: the golden lines hold on the fixture pages, and fail when a pick or a keeper differs', () => {
@@ -484,6 +551,8 @@ describe('dry run: the report and the verdict of the Wilderness pass', () => {
       'wilderness kept items not in the order of the game: 0',
       'wilderness figures that leave something out: 0',
       'wilderness never-worn items worn: 0',
+      'wilderness weapons over the limit: 0',
+      'wilderness ammunition over the limit: 0',
       'wilderness risk codes outside the Wilderness: 0',
       'wilderness golden lines that differ: 0',
       'wilderness golden lines checked: 3',
@@ -507,6 +576,8 @@ describe('dry run: the report and the verdict of the Wilderness pass', () => {
     expect(failing((stats) => { stats.faults.riskMissing = 1; })).toEqual(['the Wilderness pass: 1 setup is without its risk']);
     expect(failing((stats) => { stats.faults.figureLeavesOut = 3; })).toEqual(['the Wilderness pass: 3 figures leave something out']);
     expect(failing((stats) => { stats.faults.golden = 1; })).toEqual(['the Wilderness pass: 1 golden line differs']);
+    expect(failing((stats) => { stats.faults.weaponOverLimit = 1; })).toEqual(['the Wilderness pass: 1 weapon is worn over the limit where a listed one would do']);
+    expect(failing((stats) => { stats.faults.ammoOverLimit = 2; })).toEqual(['the Wilderness pass: 2 stacks of ammunition are brought over the limit where a listed one would do']);
     for (const fault of WILDERNESS_FAULTS) expect(failing((stats) => { stats.faults[fault] = 1; }), fault).toHaveLength(1);
     expect(failing((stats) => { stats.golden.checked = 0; })).toEqual(['the Wilderness pass: no golden line was checked']);
     expect(failing((stats) => { stats.requests = 1; })).toEqual(['the Wilderness pass: 1 request was attempted']);

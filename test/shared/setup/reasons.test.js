@@ -178,8 +178,11 @@ const CATALOGUE = [
   'SKIP_RISK_ORDER RULE info',
   'SKIP_RISK_SET RULE info',
   'SKIP_RISK_LOWERS RULE info',
+  // The stage 3b part 1 plan, 5.1 (D2): ammunition held to the limit for a stack of 100.
+  'SKIP_RISK_AMMO RULE info',
   'RISK_ETHER WIKI warn',
   'RISK_AMMO RULE info',
+  'RISK_AMMO_NO_PRICE RULE info',
   'RISK_ALWAYS_LOST WIKI warn',
   'RISK_INV_ITEM RULE warn',
   'RISK_INV_LOOTING_BAG WIKI warn',
@@ -605,6 +608,8 @@ const SENTENCES = [
   ],
   ['TASK_ATTRIBUTE', { attr: 'undead' }, 'Every monster on this task is undead.'],
   ['WILDERNESS_TASK', { master: 'Krystilia' }, 'Krystilia assigned this task, so it must be done in the Wilderness.'],
+  // The stage 3b part 1 plan, 5.1 (D3): a task whose location names the Wilderness, master not known.
+  ['WILDERNESS_TASK', { location: 'Wilderness' }, 'This task is for Wilderness, so it must be done in the Wilderness.'],
   ['CLASS_CANNOT_HARM', { cls: 'melee' }, 'The monsters of this task cannot be harmed with melee.'],
   ['WEAPON_CANNOT_HARM', { item: 'Abyssal whip', against: 'Kurask' }, 'Abyssal whip does not harm Kurask.'],
   [
@@ -881,38 +886,38 @@ const SENTENCES = [
   [
     'RISK_MODE',
     { kept: 3, limit: 25000 },
-    'Picked for risk: at most 3 items of this setup cost more than 25,000 gp to lose, and everything else you wear costs 25,000 gp or less. The weapon is never swapped for a cheaper one.',
+    'Picked for risk: at most 3 items of this setup cost more than 25,000 gp to lose, and everything else you wear costs 25,000 gp or less. The weapon is never swapped for a cheaper one. Ammunition is picked so that 100 of it cost 25,000 gp or less where such is found.',
   ],
   [
     'RISK_MODE',
     { kept: 4, limit: 10000 },
-    'Picked for risk: at most 4 items of this setup cost more than 10,000 gp to lose, and everything else you wear costs 10,000 gp or less. The weapon is never swapped for a cheaper one.',
+    'Picked for risk: at most 4 items of this setup cost more than 10,000 gp to lose, and everything else you wear costs 10,000 gp or less. The weapon is never swapped for a cheaper one. Ammunition is picked so that 100 of it cost 10,000 gp or less where such is found.',
   ],
   [
     'RISK_MODE',
     { kept: 1, limit: 50000 },
-    'Picked for risk: at most 1 item of this setup costs more than 50,000 gp to lose, and everything else you wear costs 50,000 gp or less. The weapon is never swapped for a cheaper one.',
+    'Picked for risk: at most 1 item of this setup costs more than 50,000 gp to lose, and everything else you wear costs 50,000 gp or less. The weapon is never swapped for a cheaper one. Ammunition is picked so that 100 of it cost 50,000 gp or less where such is found.',
   ],
   [
     'RISK_MODE',
     { kept: 0, limit: 100000 },
-    'Picked for risk: everything you wear but the weapon costs 100,000 gp or less to lose. The weapon is never swapped for a cheaper one.',
+    "Picked for risk: nothing is kept with this setting, so everything you wear costs 100,000 gp or less to lose, the weapon too where one of the wiki's list for this setup is found that does. Ammunition is picked so that 100 of it cost 100,000 gp or less where such is found.",
   ],
   // (review, D26) The items of locked slots worn over the limit and not kept.
   [
     'RISK_MODE',
     { kept: 3, limit: 25000, required: ['Dragonfire shield'] },
-    'Picked for risk: apart from Dragonfire shield, which this setup needs, at most 3 items of this setup cost more than 25,000 gp to lose, and everything else you wear costs 25,000 gp or less. The weapon is never swapped for a cheaper one.',
+    'Picked for risk: apart from Dragonfire shield, which this setup needs, at most 3 items of this setup cost more than 25,000 gp to lose, and everything else you wear costs 25,000 gp or less. The weapon is never swapped for a cheaper one. Ammunition is picked so that 100 of it cost 25,000 gp or less where such is found.',
   ],
   [
     'RISK_MODE',
     { kept: 1, limit: 25000, required: ['Dragonfire shield'] },
-    'Picked for risk: apart from Dragonfire shield, which this setup needs, at most 1 item of this setup costs more than 25,000 gp to lose, and everything else you wear costs 25,000 gp or less. The weapon is never swapped for a cheaper one.',
+    'Picked for risk: apart from Dragonfire shield, which this setup needs, at most 1 item of this setup costs more than 25,000 gp to lose, and everything else you wear costs 25,000 gp or less. The weapon is never swapped for a cheaper one. Ammunition is picked so that 100 of it cost 25,000 gp or less where such is found.',
   ],
   [
     'RISK_MODE',
     { kept: 0, limit: 25000, required: ['Slayer helmet (i)', 'Dragonfire shield'] },
-    'Picked for risk: everything you wear but the weapon and Slayer helmet (i), Dragonfire shield, which this setup needs, costs 25,000 gp or less to lose. The weapon is never swapped for a cheaper one.',
+    "Picked for risk: nothing is kept with this setting, so everything you wear, apart from Slayer helmet (i), Dragonfire shield, which this setup needs, costs 25,000 gp or less to lose, the weapon too where one of the wiki's list for this setup is found that does. Ammunition is picked so that 100 of it cost 25,000 gp or less where such is found.",
   ],
   ['RISK_MODE_OFF', {}, 'Wilderness risk mode is off, so this setup is picked as GearScape picks it anywhere else.'],
   ['RISK_KEPT_RULE', { setting: 3 }, 'The wiki says a player who is not skulled keeps the 3 most valuable items they carry when they die.'],
@@ -1061,6 +1066,12 @@ const SENTENCES = [
     'RISK_WEAPON_UNKEPT',
     { item: 'Slayer helmet (i)', gp: 854552.5, role: 'required', limit: 25000 },
     'Slayer helmet (i) is not among the items kept with this setting. It is worn because this setup needs it, and nothing found for its slot that does the same costs 25,000 gp or less to lose. About 855K gp of the figure is Slayer helmet (i).',
+  ],
+  // The stage 3b part 1 plan, 5.1 (D1): at kept 0, every listed weapon found over the limit.
+  [
+    'RISK_WEAPON_UNKEPT',
+    { item: "Iban's staff (u)", gp: 85000, role: 'cheapest', limit: 25000 },
+    "Nothing is kept with this setting, and no weapon of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less to lose, so GearScape picks the one that costs least: Iban's staff (u). About 85K gp of the figure is the weapon.",
   ],
   [
     'RISK_NO_PRICES',
@@ -1227,6 +1238,9 @@ const SENTENCES = [
     { item: 'Verac\'s brassard', metric: 'magic damage', value: -1 },
     "Verac's brassard: it lowers your magic damage (-1%). GearScape fills no slot of a Wilderness setup under your limit with an item that lowers what the setup is worn for.",
   ],
+  // The stage 3b part 1 plan, 5.1 (D2).
+  ['SKIP_RISK_AMMO', { item: 'Diamond dragon bolts (e)', gp: 273400, stack: 100, limit: 25000 }, 'Diamond dragon bolts (e): 100 of them cost about 273K gp, more than your limit of 25,000 gp.'],
+  ['SKIP_RISK_AMMO', { item: 'Test bolts', stack: 100, limit: 25000 }, 'Test bolts: GearScape has no price for it, so it cannot tell whether 100 of them cost 25,000 gp or less.'],
   // 6.5 Warnings on a picked item
   [
     'RISK_ETHER',
@@ -1244,6 +1258,22 @@ const SENTENCES = [
     'RISK_AMMO',
     { item: 'Diamond dragon bolts (e)', gp: 2730, stack: 100, stackGp: 273000, cheaper: ['Diamond bolts (e)', 'Runite bolts'], prices: [127, 85], limit: 25000 },
     "Not in the figure: Diamond dragon bolts (e) costs about 2.73K gp each, and what you carry of it is at risk: 100 of them cost about 273K gp. The wiki's choices for this slot of which 100 cost 25,000 gp or less: Diamond bolts (e) (about 127 gp), Runite bolts (about 85 gp).",
+  ],
+  // The stage 3b part 1 plan, 5.1 (D2): no listed ammunition found within the limit for 100.
+  [
+    'RISK_AMMO',
+    { item: 'Ruby dragon bolts (e)', gp: 2768, stack: 100, stackGp: 276800, limit: 25000, over: true },
+    "Not in the figure: Ruby dragon bolts (e) costs about 2.77K gp each, and what you carry of it is at risk: 100 of them cost about 277K gp. No ammunition of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less for 100, so GearScape picks the one that costs least.",
+  ],
+  [
+    'RISK_AMMO',
+    { item: 'Diamond dragon bolts (e)', gp: 2730, stack: 100, stackGp: 273000, cheaper: ['Diamond bolts (e)'], prices: [127], limit: 25000, over: true },
+    "Not in the figure: Diamond dragon bolts (e) costs about 2.73K gp each, and what you carry of it is at risk: 100 of them cost about 273K gp. The wiki's choices for this slot of which 100 cost 25,000 gp or less: Diamond bolts (e) (about 127 gp). No ammunition of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less for 100, so GearScape picks the one that costs least.",
+  ],
+  [
+    'RISK_AMMO_NO_PRICE',
+    { item: 'Test bolts', stack: 100, limit: 25000 },
+    'Not in the figure: GearScape has no price for Test bolts, so it could not hold this ammunition to your limit of 25,000 gp for 100.',
   ],
   // (review of the built work, finding 7)
   [
@@ -1298,11 +1328,11 @@ const SENTENCES = [
     'As far as its items were found in your synced bank and have a price, this inventory is worth about 1.25M gp. That is not part of the figure above.',
   ],
   // 6.7 The help texts of the Settings section (kept: only its RULE sentence, review finding 10).
-  ['RISK_SETTING_HELP', { setting: 'kept' }, 'Used for Wilderness bosses and for Slayer tasks from Krystilia.'],
+  ['RISK_SETTING_HELP', { setting: 'kept' }, 'Used for Wilderness bosses, and for Slayer tasks from Krystilia or for a place in the Wilderness.'],
   [
     'RISK_SETTING_HELP',
     { setting: 'limit' },
-    'While Wilderness risk mode is on, a Wilderness setup wears nothing that costs more than this to lose, unless it is one of the items kept, the weapon, or an item a Slayer task requires that has nothing found under this limit to stand in for it. Lower it to risk less. GearScape then also leaves out what the wiki says is lost for good.',
+    'While Wilderness risk mode is on, a Wilderness setup wears nothing that costs more than this to lose and brings no ammunition of which 100 cost more, unless it is one of the items kept, the weapon while at least one item is kept, or something this setup needs that has nothing found under this limit to stand in for it. Lower it to risk less. GearScape then also leaves out what the wiki says is lost for good.',
   ],
 ];
 
@@ -1315,10 +1345,11 @@ describe('reasons: the catalogue', () => {
 
     // 123 of the amendment and Getting there, 34 of the Wilderness plan's 5.4, 5 of the review of
     // the built work (RISK_REVENANT_DEATH, finding 4; RISK_BUY_UNLOCKED, RISK_REQUIRED_BUY, finding 3;
-    // RISK_ALWAYS_LOST, finding 7; SKIP_RISK_LOWERS, finding 11).
-    expect(codes).toHaveLength(162);
-    expect(new Set(codes).size).toBe(162);
-    expect(WILDERNESS_CODES).toHaveLength(39);
+    // RISK_ALWAYS_LOST, finding 7; SKIP_RISK_LOWERS, finding 11), 2 of the stage 3b part 1 plan's 5.1
+    // (SKIP_RISK_AMMO, RISK_AMMO_NO_PRICE).
+    expect(codes).toHaveLength(164);
+    expect(new Set(codes).size).toBe(164);
+    expect(WILDERNESS_CODES).toHaveLength(41);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 
@@ -1354,6 +1385,8 @@ describe('reasons: the catalogue', () => {
       REQ_MISSING: ['have'],
       EXPERIENCE: ['pb'],
       PLACE_ASSIGNED: ['master'],
+      // The stage 3b part 1 plan, 5.1: one of the two stands.
+      WILDERNESS_TASK: ['master', 'location'],
       ROUTE_SUGGESTED: ['unread'],
       // The Wilderness plan's 5.4.
       WILDERNESS_BOSS: ['maxLevel'],
@@ -1368,7 +1401,8 @@ describe('reasons: the catalogue', () => {
       RISK_INV_ITEM: ['gp', 'value', 'gone', 'traded'],
       // The review of the Wilderness work: findings 10 and 13, and the open wording of task 4.
       RISK_GONE_WORN: ['figure'],
-      RISK_AMMO: ['stack', 'stackGp', 'cheaper', 'prices', 'limit'],
+      RISK_AMMO: ['stack', 'stackGp', 'cheaper', 'prices', 'limit', 'over'],
+      SKIP_RISK_AMMO: ['gp'],
       RISK_KEPT_FREE: ['also'],
     };
 
@@ -1961,6 +1995,15 @@ describe('reasons: Wilderness risk', () => {
     expect(() => reason('RISK_SPECIAL_LEFT', { items: ['Voidwaker'], cause: 'unknown' })).toThrow(TypeError);
     expect(() => reason('RISK_WEAPON_UNKEPT', { item: 'Abyssal whip', gp: 1, role: 'weapon' })).toThrow(RangeError);
     expect(() => reason('RISK_WEAPON_UNKEPT', { item: 'Slayer helmet (i)', gp: 1, role: 'required' })).toThrow(TypeError);
+    // The stage 3b part 1 plan, 5.1: the role cheapest names the limit, and no cheaper weapon.
+    expect(() => reason('RISK_WEAPON_UNKEPT', { item: "Iban's staff (u)", gp: 1, role: 'cheapest' })).toThrow(TypeError);
+    expect(() => reason('RISK_WEAPON_UNKEPT', { item: "Iban's staff (u)", gp: 1, role: 'cheapest', limit: 25000, cheaper: 'Rune scimitar', cheaperGp: 1 })).toThrow(RangeError);
+    // WILDERNESS_TASK says one of the two; over says the stack and the limit.
+    expect(() => reason('WILDERNESS_TASK', {})).toThrow(TypeError);
+    expect(() => reason('RISK_AMMO', { item: 'Ruby bolts (e)', gp: 1, over: true })).toThrow(RangeError);
+    expect(() => reason('RISK_AMMO', { item: 'Ruby bolts (e)', gp: 1, stack: 100, stackGp: 100, limit: 25000, over: false })).toThrow(RangeError);
+    expect(() => reason('SKIP_RISK_AMMO', { item: 'Ruby bolts (e)', gp: '1', stack: 100, limit: 25000 })).toThrow(TypeError);
+    expect(() => reason('RISK_AMMO_NO_PRICE', { item: 'Ruby bolts (e)', stack: 100 })).toThrow(TypeError);
     expect(() => reason('RISK_LOSS', { basis: 'unknown' })).toThrow(RangeError);
     expect(() => reason('RISK_LOSS', { basis: 'repair' })).toThrow(TypeError);
     expect(() => reason('RISK_LOSS', { basis: 'converted', gp: 1 })).toThrow(TypeError);
@@ -2007,6 +2050,45 @@ describe('reasons: Wilderness risk', () => {
     expect(() => reason('WILDERNESS_BOSS', { zone: 'in', minLevel: '35' })).toThrow(TypeError);
     expect(() => reason('RISK_KEPT', { kept: 3, gain: '6', metric: 'strength bonus' })).toThrow(TypeError);
     expect(() => reason('FILL_STAT', { basis: 'slotStat', metric: 'prayer bonus', value: 3, limit: '25000' })).toThrow(TypeError);
+  });
+
+  it('reasons: the forms of 5.1 read as written', () => {
+    // The stage 3b part 1 plan, 5.1, typed from its table. "Today's sentence" is the one of the
+    // forms above; only what the plan adds is spelt out here.
+    const AMMO_RULE = ' Ammunition is picked so that 100 of it cost 25,000 gp or less where such is found.';
+    expect(sentenceOf('RISK_WEAPON_UNKEPT', { item: 'Abyssal whip', gp: 786126.5, role: 'cheapest', limit: 25000 })).toBe(
+      "Nothing is kept with this setting, and no weapon of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less to lose, so GearScape picks the one that costs least: Abyssal whip. About 786K gp of the figure is the weapon.",
+    );
+    expect(sentenceOf('RISK_MODE', { kept: 0, limit: 25000 })).toBe(
+      `Picked for risk: nothing is kept with this setting, so everything you wear costs 25,000 gp or less to lose, the weapon too where one of the wiki's list for this setup is found that does.${AMMO_RULE}`,
+    );
+    expect(sentenceOf('RISK_MODE', { kept: 0, limit: 25000, required: ['Slayer helmet (i)'] })).toBe(
+      `Picked for risk: nothing is kept with this setting, so everything you wear, apart from Slayer helmet (i), which this setup needs, costs 25,000 gp or less to lose, the weapon too where one of the wiki's list for this setup is found that does.${AMMO_RULE}`,
+    );
+    for (const kept of [1, 3, 4]) {
+      const sentence = sentenceOf('RISK_MODE', { kept, limit: 25000 });
+      expect(sentence, String(kept)).toMatch(/^Picked for risk: at most /);
+      expect(sentence, String(kept)).toContain(' The weapon is never swapped for a cheaper one.');
+      expect(sentence.endsWith(`The weapon is never swapped for a cheaper one.${AMMO_RULE}`), String(kept)).toBe(true);
+    }
+    // The form for 0 swaps the weapon where a listed one is found under the limit: it no longer
+    // says the weapon is never swapped.
+    expect(sentenceOf('RISK_MODE', { kept: 0, limit: 25000 })).not.toContain('never swapped');
+    const ammoOver = sentenceOf('RISK_AMMO', { item: 'Ruby dragon bolts (e)', gp: 2768, stack: 100, stackGp: 276800, limit: 25000, over: true });
+    expect(ammoOver.endsWith(" No ammunition of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less for 100, so GearScape picks the one that costs least.")).toBe(true);
+    expect(sentenceOf('RISK_AMMO_NO_PRICE', { item: 'Test bolts', stack: 100, limit: 25000 }))
+      .toBe('Not in the figure: GearScape has no price for Test bolts, so it could not hold this ammunition to your limit of 25,000 gp for 100.');
+    expect(sentenceOf('SKIP_RISK_AMMO', { item: 'Ruby dragon bolts (e)', gp: 276800, stack: 100, limit: 25000 }))
+      .toBe('Ruby dragon bolts (e): 100 of them cost about 277K gp, more than your limit of 25,000 gp.');
+    expect(sentenceOf('SKIP_RISK_AMMO', { item: 'Test bolts', stack: 100, limit: 25000 }))
+      .toBe('Test bolts: GearScape has no price for it, so it cannot tell whether 100 of them cost 25,000 gp or less.');
+    // WILDERNESS_TASK: the master where one is given, today's sentence; else the location.
+    expect(sentenceOf('WILDERNESS_TASK', { master: 'Krystilia', location: 'Wilderness' })).toBe('Krystilia assigned this task, so it must be done in the Wilderness.');
+    expect(sentenceOf('WILDERNESS_TASK', { location: 'Wilderness Slayer Cave' })).toBe('This task is for Wilderness Slayer Cave, so it must be done in the Wilderness.');
+    expect(REASON_CODES.WILDERNESS_TASK).toMatchObject({ provenance: 'ACCOUNT', severity: 'warn' });
+    for (const code of ['SKIP_RISK_AMMO', 'RISK_AMMO_NO_PRICE']) expect(REASON_CODES[code], code).toMatchObject({ provenance: 'RULE', severity: 'info' });
+    expect(sentenceOf('RISK_SETTING_HELP', { setting: 'kept' })).toBe('Used for Wilderness bosses, and for Slayer tasks from Krystilia or for a place in the Wilderness.');
+    expect(sentenceOf('RISK_SETTING_HELP', { setting: 'limit' })).toContain('the weapon while at least one item is kept');
   });
 
   it('reasons: RISK_LAIR_FEE is no code', () => {

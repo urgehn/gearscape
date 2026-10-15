@@ -13,7 +13,7 @@
 import { evaluateReq } from '../requirements/evaluate.js';
 import { reqReason } from '../requirements/reqReason.js';
 import { reason } from '../setup/reasons.js';
-import { tidyTaskName } from '../slayer/taskName.js';
+import { isWildernessMaster, namesWilderness, tidyTaskName } from '../slayer/taskName.js';
 import { parseLocLines, parseLocationTables, placeKey } from './places.js';
 import { emptyRoute, evaluateRoute, resolveRoute } from './route.js';
 import { parseWays, transportSection } from './sections.js';
@@ -327,12 +327,10 @@ function groupedByMonster(places, monsterPages) {
   return lists;
 }
 
-// A place of a Wilderness task that counts: its label or its page names the Wilderness. Another
-// may lie in it too under a name of its own (the Revenant Caves); the fold says only that it does
-// not name it.
-const WILDERNESS = /(?:^|[^a-z])wilderness(?![a-z])/i;
-const WILDERNESS_MASTER = 'Krystilia';
-const namesWilderness = (place) => WILDERNESS.test(`${place.label ?? ''} ${place.page ?? ''}`);
+// A place of a Wilderness task that counts: its label or its page names the Wilderness, by the
+// one reading of slayer/taskName.js. Another may lie in it too under a name of its own (the
+// Revenant Caves); the fold says only that it does not name it.
+const inWilderness = (place) => namesWilderness(`${place.label ?? ''} ${place.page ?? ''}`);
 
 // The words of a route, lower case: its opening words, its ways and its closing notes.
 const routeWords = (route) => [route?.intro, ...listOf(route?.ways).map((way) => way.text), ...listOf(route?.notes)].filter(isText).join(' ').toLowerCase().replace(/[‘’]/g, "'");
@@ -466,16 +464,18 @@ function taskView(shared, category, monster, ctx, facts, accountId) {
     });
   }
 
-  // A task from Krystilia counts in the Wilderness alone (review of 2026-10-15, finding 5): the
-  // places that name the Wilderness stay, the others stand behind one fold that says why.
+  // A Wilderness task counts in the Wilderness alone (review of 2026-10-15, finding 5): the
+  // places that name the Wilderness stay, the others stand behind one fold that says why. Its note
+  // names Krystilia only where the sync names her (the stage 3b part 1 plan, D3); a task with a
+  // location took Konar's way above.
   if (facts?.wilderness === true && shown.length > 0) {
-    const master = tidyTaskName(facts?.call?.master ?? facts?.master ?? '') || WILDERNESS_MASTER;
-    const kept = lists.map((list) => ({ ...list, places: list.places.filter(namesWilderness) }));
-    const order = shown.filter(namesWilderness);
+    const master = tidyTaskName(facts?.call?.master ?? facts?.master ?? '');
+    const kept = lists.map((list) => ({ ...list, places: list.places.filter(inWilderness) }));
+    const order = shown.filter(inWilderness);
     const main = drawn(kept, { shared, ctx, first: order.includes(first) ? first : null, own: ownRoute, owns, missing, order });
-    const rest = shown.filter((place) => !namesWilderness(place)).map((place) => placeView(place, shared, ctx, ownOf(place), missing).view);
+    const rest = shown.filter((place) => !inWilderness(place)).map((place) => placeView(place, shared, ctx, ownOf(place), missing).view);
     return done({
-      notes: [reason('WILDERNESS_TASK', { master }), ...notes],
+      notes: [...(isWildernessMaster(master) ? [reason('WILDERNESS_TASK', { master })] : []), ...notes],
       ...main,
       elsewhere: rest.length > 0 ? { places: rest, reason: reason('PLACE_OUTSIDE_WILDERNESS', { n: rest.length }) } : null,
     });
