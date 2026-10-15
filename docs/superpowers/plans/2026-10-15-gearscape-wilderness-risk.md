@@ -224,6 +224,7 @@ Each has a default that is safe without an answer; the task named builds the def
 | M | `scripts/data/validate-curated.mjs` | `deathItems` among the tables, held to the saved pages. | 3 |
 | C | `scripts/dry-run-wilderness.mjs` | The Wilderness pass and its own check. | 9 |
 | M | `scripts/dry-run.mjs` | Runs the pass; its report lines and verdict. | 9 |
+| M | `scripts/dry-run-required.mjs` | `requiredSlotItems`: what the account holds of a locked slot's row, for the D26 exemption of the pass (as built). | 9 |
 | M | `scripts/smoke-profile.mjs` | The profile holds the Wilderness pages. | 9 |
 
 ### 4.5 `test`
@@ -894,6 +895,65 @@ keptOf(entries, kept)
 //   zone, in both modes (lines "the Wilderness boss "<name>" …").
 // src/renderer/views/bosses.js: the smoke steps open that boss (5.9's actions) and log one console.error line
 //   where the page shows no #setup-risk-switch or no risk note in bank mode, or no .rec-risk in Recommended.
+//
+// As built (task 9):
+// - Contract change: wildernessCheck(view, settings, data, { zone = null, account = null, run = null }) → { faults,
+//   problems, counts: { underRule, switchOff, designated, emptyForLimit, leftOut } }. account (and run, for a
+//   monster picked) are what the D26 exemption reads the table of required items against: requiredSlotItems() of
+//   scripts/dry-run-required.mjs (new export; requiredCheck() and it share one reading, readingOf()), → the held
+//   ids of the counted entries of the rows that decide a slot (worn, two ways, a set piece), null where none does.
+//   zone null holds a setup to riskWhereNone (risk not null, or a code RISK_, SKIP_RISK_, WILDERNESS_BOSS).
+// - riskMissing also counts a setup whose risk is of other settings (kept, limit, on) than settings.get() answered
+//   when it was asked for: a stale cache key would show so.
+// - withinMargin excuses the weapon and an item of a slot a row of required items locks (invariant 5's exemption;
+//   at kept 1 on dust devils the whip, 786,126.5, stands within the margin of the Slayer helmet (i)); unprotectedAbove
+//   excuses nothing, and also counts a designated item outside the kept items.
+// - figureLeavesOut also holds RISK_TOTAL's gp to the check's own sum, and with the rule the gp of RISK_INV_TOTAL to
+//   the worth of the found lines by the check's own prices. A line of a carried special-attack weapon is left out of
+//   that worth in the variant's own inventories only: otherInventories() annotates the inventories below a setup as
+//   of no variant (special []), so there the line counts (the first run of the pass on the mid bank found six
+//   such lines: the Royal Titans' "Budget" and the Tormented Demon's two budget inventories, each holding the
+//   carried Dragon dagger(p++), on Krystilia tasks that offer them).
+// - Ammunition a weapon fires is, by the check's own reading, an ammo pick whose name holds arrow, bolt, dart or
+//   javelin; the check reads no weaponFacts(). On the saved data it agrees with the app on every setup.
+// - wildernessCheckData(tables, values) → { table, prices, required, bossZone(activityId), nameOf(id), priceOf(id),
+//   riskOf(id) → { loss, basis, keepValue, limitValue } }, its own reading of the item rows (owner, page, name
+//   order as the item index orders them), the equipment rows, the alias map (8 hops), the prices (its own mid
+//   price) and the death table; it imports nothing of src/shared but the account model.
+// - WILDERNESS_SETTINGS has 17 entries: the default, the default with the switch off, and the 15 other pairs (the
+//   default pair stands once). WILDERNESS_KEPT, WILDERNESS_LIMITS, WILDERNESS_DEFAULTS, WILDERNESS_ORDER_MARGIN and
+//   WILDERNESS_BUDGETS_MS ({ slowestSetup: 100 }, the boss pass's) are the check's own copies; a test holds them to
+//   risk.js and dry-run.mjs.
+// - measureWildernessPass(engines, store, settings, { runs, outside, data, bankName, at, requests, pairs, golden }):
+//   settings is { get(), set(patch) }; the dry run's offline settings gained set(patch) (setupMode and any other
+//   key over DEFAULT_SETTINGS). outside: the activity ids of the 60 bosses without a zone, each default variant at
+//   the default settings in both modes, held to riskWhereNone (112 setups on the saved data: four bosses have none).
+//   A run whose own activity has no setup is counted (noSetup) and fails the verdict. stats: { runs, noSetup,
+//   setups, outside, underRule, switchOff, designated, emptyForLimit, leftOut, faults, golden: { checked }, requests,
+//   ms: { slowestSetup, pass } }.
+// - wildernessAccount(bankName, at, run): "Test Main" with the bank, a task from Krystilia through the exporter for a
+//   task run, no task for a boss run; WILDERNESS_MASTER 'Krystilia'. krystiliaCategoriesOf(monsterRows) of
+//   dry-run.mjs (37 on SAVED, 7 in the fixtures) is what slayerRunInput() reads too. measureWilderness({ cache,
+//   tables, bankName }) runs the pass; with --account it is left out, as the Slayer pass is.
+// - WILDERNESS_GOLDEN: { name, activityId, bank, variant (the label), picks: { [wornSlot]: held name | null },
+//   keepers: [wornSlot] }; goldenProblems(line, view) → [string]. Each line is built for an account of its own bank
+//   whatever the pass's bank, so every pass checks 3. The three hold on the fixture slices too.
+// - The report lines (each "wilderness …"): runs, runs without a setup, setups checked, setups under the rule,
+//   setups with the switch off, setups outside the Wilderness checked, designated keepers, slots empty for the
+//   limit, special weapons left out, one per fault, golden lines checked, requests attempted, ms slowest setup, ms
+//   the pass. The verdict: a run without a setup, any fault, no golden line checked, a request, the slowest setup
+//   over 100 ms or not measured.
+// - seededRunProblems: the first row with a setup and a zone (problems "the seeded run shows no Wilderness boss with
+//   a setup"; 'the Wilderness boss "<name>" has no setup | has a setup without its risk | is not picked for risk |
+//   has no figure in bank mode | has <n> alternatives without risk | has no alternative in recommended mode'). Getting
+//   there and the Bosses view's first steps now open the first row with a setup and NO zone (bosses.js smokeBoss):
+//   with the six pages the Crazy Archaeologist sorts before Vorkath, and its place (Dareeyak ruins) is on no travel
+//   list, so it has no route. "the seeded run shows no boss with a setup outside the Wilderness" where only those are.
+// - setupPanel.js exports SMOKE_RISK_SIGHTS ([mode, what, selector]: bank '#setup-risk-switch' and
+//   '.setup-risk .reason', recommended '.rec-risk') and smokeSeesRisk(ctx, mode, where), one line per sight not seen:
+//   'The smoke steps of the Wilderness failed: <where> shows no <what> in <mode> mode'. bosses.js wildernessSmoke():
+//   open, bank (look), the switch off (look), on (look), Recommended (look), bank, close; between view.smoke() and
+//   the search. scripts/smoke-profile.mjs exports withWildernessPages(raw), which profileRaw() applies.
 ```
 
 ---
@@ -989,6 +1049,8 @@ The report says how many setups of the four banks pick another item than before 
 
 **Commit.** `feat: say which bosses are fought in the Wilderness and which one is reached through it`
 
+**As built.** 5.1 "As built". Held again at task 9: `build-boss-keys.mjs` 71 rows, 0 problems, 0 rows need a decision; the dry run's Wilderness pass finds every setup of the eleven bosses in its zone and none of the sixty others with a code of the Wilderness (`riskMissing` and `riskWhereNone` 0 on the four banks).
+
 ---
 
 ### Task 2 — The wiki's value of every item
@@ -1024,6 +1086,8 @@ node scripts/data/check-parsers.mjs --saved E:\Koding\gearscape-saved-2a        
 The dry runs print `item-index rows with a value` (about 16,000; the figure in the report).
 
 **Commit.** `data: keep the wiki's value of every item, and fetch an item index without values again`
+
+**As built.** 5.2 "As built". At task 9 the four dry runs print `item-index rows with a value: 15662`, and `check-parsers.mjs` prints OK.
 
 ---
 
@@ -1065,6 +1129,8 @@ The report gives the rows of the table by kind, how the 30 entries of "(l)" mapp
 
 **Commit.** `data: say what a player kill does to an item that cannot be traded, and cut the Wilderness fixtures`
 
+**As built.** 5.3 "As built". At task 9 `validate-curated.mjs` holds the death table to the three saved pages with 0 problems, and the dry run's own reading of the table (D22) agrees with the app's on every setup of the four banks, the edge bank's Fighter torso (or) never worn.
+
 ---
 
 ### Task 4 — What an item is worth, and the sentences
@@ -1097,6 +1163,8 @@ The report gives the rows of the table by kind, how the 30 entries of "(l)" mapp
 - `reasons: the provenance follows what a sentence states` (finding 10): `RISK_LOSS_PRICE` and `RISK_BUY` are ESTIMATE, `RISK_LOSS` WIKI and without a form `price`, `RISK_SETTING_HELP` (RULE) states no wiki rule (no sentence of it begins "The wiki says"); `… RISK_PVM_DEATH approach speaks of an instance and of the gravestone bug`.
 
 **Commit.** `feat: work out what an item costs to lose in the Wilderness and which items the game keeps`
+
+**As built.** 5.4 and 5.5 "As built". At task 9 the dry run works every loss, keep value and limit value out by itself, and its figures, kept items and limits agree with those of `riskOf` and `keptOf` on every setup of "From my bank" of the four passes.
 
 ---
 
@@ -1148,6 +1216,8 @@ The report gives, for the mid and late banks, the picks under the rule at Vet'io
 
 **Commit.** `feat: pick a Wilderness setup that is cheap to lose and keeps what the game keeps`
 
+**As built.** 5.6 "As built". At task 9 the three golden lines of W Appendix B (Vet'ion and Callisto with the mid bank, Calvar'ion with the late bank) hold on the saved data and on the fixtures, picks and designated keepers alike.
+
 ---
 
 ### Task 6 — What a Wilderness setup says
@@ -1182,6 +1252,8 @@ The report gives, for the mid and late banks, the picks under the rule at Vet'io
 - `invariants: each invariant of W§7.9 fails once on a doctored result` (one test per invariant, 1 to 10, the lines of the switch off, the line "risk table" and the global ones); `invariants: every Wilderness setup of the fixtures is sound in both modes for the four banks` (the edge bank's Fighter torso (or) among them).
 
 **Commit.** `feat: say what a Wilderness setup risks, what the figure leaves out and which rules of the wiki it rests on`
+
+**As built.** 5.7 "As built". At task 9 the self check of the four dry runs finds no line, and the dry run's own check no fault, at every one of the 17 settings of the pass.
 
 ---
 
@@ -1224,6 +1296,8 @@ The four dry runs: OK, with the boss pass's setups of the eleven Wilderness boss
 
 **Commit.** `feat: settings of the Wilderness rule, and setups built with them`
 
+**As built.** 5.8 "As built". At task 9 every setup the pass asks for is built for the settings it asked with (`riskMissing` 0), the Krystilia tasks with the profile of zone `task`.
+
 ---
 
 ### Task 8 — The views
@@ -1262,6 +1336,8 @@ npm run package   → exit 0; the packaged GearScape.exe --smoke prints SMOKE OK
 The report names the screenshots it took of the seeded profile (Vet'ion in both modes, the switch off, the Settings section), kept in the session scratch folder, and what each shows.
 
 **Commit.** `feat: show the Wilderness risk of a setup, its switch and the items the game keeps`
+
+**As built.** 5.9 "As built". At task 9 the seeded smoke run opens the first Wilderness boss of its list in both modes, flips the switch off and on, and sees the switch, the line beside it and the losses of Recommended on the page.
 
 ---
 
@@ -1318,6 +1394,14 @@ npm run package                                                                �
 ```
 Each must be seen to fail once before it is trusted: with the veto of an item of basis gone taken out of `judge`, the mid bank's pass prints "wilderness never-worn items worn" above 0 and exits 1; with `RISK_TOTAL`'s figure left without the carried items, "wilderness figures that leave something out" above 0; with the profile left off the calls of zone `task` in `setup()`, "wilderness setups without their risk" above 0; with the alias family left out of `buildDeathIndex`, "wilderness never-worn items worn" above 0 for the edge bank (its Fighter torso (or) at a limit of 100,000); with the Wilderness steps of the Bosses view left out, `npm run smoke` prints `SMOKE FAIL` for that step. Each is put back, and the report says so.
 
+**As built** (2026-10-15). The contract as built is 5.10 "As built". Results of the acceptance, each run on the code of this commit:
+- `npx vitest run`: 135 files, 5,658 tests, all passing (5,329 when this plan was written). `npm run smoke`: `[fresh] SMOKE OK (images 0, outbound 0)`, `[seeded] SMOKE OK (images 161, outbound 0)`, `SMOKE OK`; the seeded profile holds the six Wilderness pages, its first Wilderness boss is the Crazy Archaeologist (mid bank: picked for risk with a figure, every alternative of Recommended with its loss), and Getting there's boss is still Vorkath, now as the first row with a setup outside the Wilderness. `npm run package`: exit 0; `out/GearScape-win32-x64/GearScape.exe --smoke`: `SMOKE OK (images 0, outbound 0)`.
+- The four dry runs: OK. The Wilderness pass of each: 48 runs (11 bosses, 37 Krystilia categories), none without a setup; 2,256 setups checked, 1,516 under the rule, 348 with the switch off; 112 setups of the bosses without a zone; every fault 0; 3 golden lines checked, none differing; 0 requests. By bank (early, mid, late, edge): designated keepers 322, 3,304, 3,380, 2,117; slots empty for the limit 0, 116, 9,476, 2,132; special weapons left out 15, 48, 522, 0; the slowest setup 19.3, 52.4, 90.4, 10.3 ms; the pass 4.8, 7.3, 9.6, 3.9 s. The slowest setups are the first ones at a new setting of a Krystilia task shown on the wiki's general Slayer tables: they build the summaries of every variant under the rule (D17), 63 to 95 ms on the late bank against the budget of 100 (section 8).
+- The boss pass and the Slayer pass are as after task 8: 638 setups and 6,262 setups, no invariant broken, no request; `item-index rows with a value: 15662`.
+- `build-boss-keys.mjs`: 71 rows, 0 problems, 0 rows need a decision. `validate-curated.mjs`, `validate-slayer.mjs`, `validate-transports.mjs`: 0 problems. `check-parsers.mjs`: OK.
+- Failed once, each put back and the run then OK: the veto of an item lost for good taken out of the walk (`riskSkip` of `select.js` answering nothing for basis gone; taking out only its `isWearable` branch makes `SKIP_RISK_LIMIT` throw for the basis gone instead) gave "wilderness never-worn items worn: 224" on the mid bank, exit 1; the figure without the carried items (`summariseRisk`'s total over the worn items alone) gave "wilderness figures that leave something out: 264" (and the self check found it too); the profile left off the calls of zone `task` in `withProfile()` gave "wilderness setups without their risk: 1770", which no other line of the run saw; the alias family left out of `buildDeathIndex` gave "wilderness never-worn items worn: 292" on the edge bank (its Fighter torso (or) at 100,000), which the self check, reading the same death index, did not see. Leaving the Wilderness steps of the Bosses view out cannot fail a run by itself, so the page was made to draw no switch "Wilderness risk mode" instead: `npm run smoke` printed `[seeded] SMOKE FAIL: console error: The smoke steps of the Wilderness failed: the page of the Wilderness boss "Crazy Archaeologist" shows no switch in bank mode …`.
+- No request was sent to the wiki; nothing was read from a `.runelite` folder.
+
 **Commit.** `test: verify the Wilderness rule end to end`
 
 ---
@@ -1346,6 +1430,9 @@ What this work deliberately leaves out, so a review does not report it as missin
 - The inventory is not chosen (W§10.1 of the amendment): it is priced and warned about.
 - A first look at the rule with the user's own bank (W§10 row 15): the synthetic banks hold no Wilderness weapon and no cheap gear in the late bank.
 - DPS (stage 2b): the gain is a bonus difference, labelled an estimate.
+- **The first setup at a new setting** (found by task 9). A Krystilia task shown on the wiki's general Slayer tables builds the summaries of all its variants under the rule when a setting or the switch changes (D17): 63 to 95 ms with the late bank on the saved data, inside the budget of 100 ms of a setup but not far. Nothing is cached across settings on purpose (a change of a setting must give a new setup); the late bank's figure is the one to watch.
+- **An inventory below a setup counts a carried weapon** (found by task 9). `otherInventories()` annotates the inventories of the page that belong to no variant as of no variant, so a special-attack weapon the setup carries, which its figure counts, is counted again in such an inventory's `RISK_INV_TOTAL` (the Royal Titans' "Budget" and the Tormented Demon's two budget inventories, which name the Dragon dagger(p++)). Each sentence is true of what it describes (the figure excludes every inventory, `RISK_EXCLUDES`); the dry run's check follows the code.
+- **Getting there of a Wilderness boss in the smoke run.** The seeded profile holds no travel page of a Wilderness boss's place (the Crazy Archaeologist's Dareeyak ruins is on no travel list), so the Bosses view's steps and `seededRunProblems` open Getting there of the first boss with a setup outside the Wilderness (Vorkath), as before the six pages were added.
 
 **Open when the work was planned, each waiting for the user's word**
 

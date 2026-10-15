@@ -338,12 +338,19 @@ export function fakeContext(vi, { api = {}, state = {}, data = null } = {}) {
 }
 
 // What the handler context's seen(selector) answers for a page that holds `markup`, where the
-// tests have no DOM to ask: the one selector a view asks about, the smoke steps' look for a way in
-// Getting there (SMOKE_WAY_SELECTOR of components/gettingThere.js), read off the markup. Throws for
-// any other selector.
+// tests have no DOM to ask: the selectors the smoke steps of a view ask about, read off the markup.
+// The look for a way in Getting there (SMOKE_WAY_SELECTOR of components/gettingThere.js), and those
+// of a Wilderness setup (SMOKE_RISK_SIGHTS of components/setupPanel.js): the switch, a line beside
+// it, the loss of an alternative. Throws for any other selector.
 const SMOKE_WAY = '.travel-card .travel-place .travel-suggested, .travel-card .travel-place .travel-others .travel-way';
+const SMOKE_RISK = {
+  '#setup-risk-switch': (markup) => markup.includes('id="setup-risk-switch"'),
+  '.setup-risk .reason': (markup) => /<span class="setup-risk"><button [^>]*>[^<]*<\/button><div class="reason /.test(markup),
+  '.rec-risk': (markup) => markup.includes('<span class="rec-risk">'),
+};
 export function seenIn(markup, selector) {
-  if (selector !== SMOKE_WAY) throw new Error(`seenIn knows the selector of a way in Getting there, not "${selector}"`);
+  if (Object.hasOwn(SMOKE_RISK, selector)) return typeof markup === 'string' && SMOKE_RISK[selector](markup);
+  if (selector !== SMOKE_WAY) throw new Error(`seenIn knows the selector of a way in Getting there and those of a Wilderness setup, not "${selector}"`);
   const card = typeof markup === 'string' ? markup.indexOf('<section class="card travel-card">') : -1;
   if (card < 0) return false;
   const rest = markup.slice(card);

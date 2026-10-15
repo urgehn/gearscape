@@ -282,7 +282,7 @@ function travelViewProblems(view, what) {
 }
 
 // Getting there as the page's smoke steps open it: for the boss the Bosses view opens (the first row
-// of the list with a setup), and for the Slayer task with the first monster of its row "Killing"
+// of the list with a setup outside the Wilderness), and for the Slayer task with the first monster of its row "Killing"
 // picked, as the Slayer view picks it. boss: that row, or null where the list has none. task: the
 // task of the SlayerView, or null where it shows none. → [string]
 async function travelProblems(engines, accountId, { boss, task }) {
@@ -302,16 +302,67 @@ async function travelProblems(engines, accountId, { boss, task }) {
   return problems;
 }
 
+// --- A Wilderness boss in a seeded run (the Wilderness plan, task 9) -----------------------------
+
+// The alternatives of the Recommended lists of a result, wherever they stand.
+const altsOfResult = (result) => Object.values(isRecord(result?.slots) ? result.slots : {})
+  .flatMap((slot) => listOf(slot?.rows))
+  .flatMap((row) => listOf(row?.parts))
+  .flatMap((part) => listOf(part?.tiers))
+  .flatMap((tier) => listOf(tier?.alts))
+  .filter(isRecord);
+
+// What the setup of a Wilderness boss must show in `mode`: a result with what it risks; in bank
+// mode picked for risk, with a figure; in Recommended the loss of every alternative that names an
+// item or a group (ruling 9, D29). setup: what engines.setup() answered. what: the words that name
+// the boss. → [string]
+function wildernessSetupProblems(setup, mode, what) {
+  const result = setup?.result ?? null;
+  if (result === null) return [`${what} has no setup in ${mode} mode`];
+  if (setup.mode !== mode) return [`${what} was asked for in ${mode} mode and came in ${setup.mode} mode`];
+  if (!isRecord(result.risk)) return [`${what} has a setup without its risk in ${mode} mode`];
+  if (mode === 'bank') {
+    const problems = [];
+    if (result.risk.active !== true) problems.push(`${what} is not picked for risk in bank mode`);
+    if (typeof result.risk.total !== 'number') problems.push(`${what} has no figure in bank mode`);
+    return problems;
+  }
+  const alts = altsOfResult(result).filter((alt) => alt.ref?.kind === 'item' || alt.ref?.kind === 'group');
+  const without = alts.filter((alt) => !isRecord(alt.risk)).length;
+  if (alts.length === 0) return [`${what} has no alternative in recommended mode`];
+  return without === 0 ? [] : [`${what} has ${without} ${without === 1 ? 'alternative' : 'alternatives'} without risk in recommended mode`];
+}
+
+// The setup of the first boss of the list with a setup and a zone, as the Bosses view's smoke steps
+// open it: no variant (the default), in both modes, at the settings of the profile (the switch on).
+// The mode is put back whatever happens, as in slayerProblems(). boss: that row. → [string]
+async function wildernessProblems({ engines, settings }, accountId, boss) {
+  const what = `the Wilderness boss "${isText(boss.name) ? boss.name : boss.key}"`;
+  const problems = [];
+  const before = settings.get().setupMode;
+  try {
+    for (const mode of SETUP_MODES) {
+      await settings.set({ setupMode: mode });
+      const setup = await engines.setup(accountId, { activityId: `boss:${boss.key}`, variantId: null, onTask: false, monster: null });
+      problems.push(...wildernessSetupProblems(setup, mode, what));
+    }
+  } finally {
+    await settings.set({ setupMode: before });
+  }
+  return problems;
+}
+
 // What a run on the seeded profile must show once the services are built: an
 // active account, the Slayer task it is on with the setup of that task, a boss
-// list that accounts for every boss and holds one with a setup, setups that
-// keep their rules, and Getting there of that boss and of the task with a monster
-// picked, each with a way.
+// list that accounts for every boss and holds one with a setup outside the
+// Wilderness and one of the Wilderness, setups that keep their rules, the
+// Wilderness boss's setup with what it risks in both modes, and Getting there of
+// the first boss and of the task with a monster picked, each with a way.
 // sync: the sync service ({ refresh() → state }). engines: the engines
 // ({ bosses(id), selfCheck(id), slayer(id), setup(id, asked), travel(id, asked) }).
 // settings: the app settings ({ get(), set(patch) }); the setup mode is changed
-// while the Slayer setup is asked for, and put back. → [string]: the problems, []
-// for a sound run. Rejects when a service does.
+// while the Slayer setup and the Wilderness boss's are asked for, and put back.
+// → [string]: the problems, [] for a sound run. Rejects when a service does.
 export async function seededRunProblems({ sync, engines, settings }) {
   const { activeId } = await sync.refresh();
   if (!activeId) return ['the seeded run has no active account'];
@@ -320,10 +371,18 @@ export async function seededRunProblems({ sync, engines, settings }) {
   if (!list) return [...problems, 'the seeded run has no boss list for its account'];
 
   const listed = list.rows.length + list.errors;
-  const boss = list.rows.find((row) => row.hasSetup) ?? null;
-  if (boss === null) problems.push('the seeded run shows no boss with a setup');
+  // The boss the Bosses view's smoke steps open first is one outside the Wilderness, whose Getting
+  // there the profile holds; then the first boss with a setup and a zone (bosses.js, smokeBoss and
+  // wildernessSmoke).
+  const withSetup = list.rows.filter((row) => row.hasSetup);
+  const boss = withSetup.find((row) => !isRecord(row.wilderness)) ?? null;
+  const wilderness = withSetup.find((row) => isRecord(row.wilderness)) ?? null;
+  if (withSetup.length === 0) problems.push('the seeded run shows no boss with a setup');
+  else if (boss === null) problems.push('the seeded run shows no boss with a setup outside the Wilderness');
+  if (wilderness === null) problems.push('the seeded run shows no Wilderness boss with a setup');
   if (list.errors > 0) problems.push(`${list.errors} ${list.errors === 1 ? 'boss' : 'bosses'} could not be built`);
   if (listed !== SMOKE_BOSS_COUNT) problems.push(`the boss list accounts for ${listed} of ${SMOKE_BOSS_COUNT} bosses`);
+  if (wilderness !== null) problems.push(...(await wildernessProblems({ engines, settings }, activeId, wilderness)));
   problems.push(...(await travelProblems(engines, activeId, { boss, task })));
   // A boss whose row threw and a setup whose build threw are lines of the self check.
   return [...problems, ...(await engines.selfCheck(activeId))];

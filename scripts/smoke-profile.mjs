@@ -2,7 +2,8 @@
 // holds a dataset cache, one account and settings that select it, all made from the test
 // fixtures. Started on a copy of it, the app shows a bank, a boss list, a Slayer task,
 // setups and Getting there without asking anyone for anything. Its gear pages are those of the
-// fixtures and one stand-in (OWN_TABLE_STAND_IN); its travel pages are stand-ins as well
+// fixtures, the six of the Wilderness fixtures among them (withWildernessPages), and one stand-in
+// (OWN_TABLE_STAND_IN); its travel pages are stand-ins as well
 // (TRAVEL_STAND_INS). No real account is involved: the account is
 // "Test Main" with one of the synthetic banks of the fixtures and an invented Slayer task.
 //
@@ -59,7 +60,7 @@ export const OWN_TABLE_STAND_IN = Object.freeze({ title: 'Frost dragon/Strategie
 
 // The travel pages of Getting there on the profile (Getting there plan, task 9): the page of every
 // place the seeded run opens. `boss` is the boss the Bosses view's smoke steps open, the first row
-// of the list with a setup: Vorkath. Its strategy page has no travel section of the plan's D1
+// of the list with a setup outside the Wilderness: Vorkath. Its strategy page has no travel section of the plan's D1
 // (as planned; since the review of 2026-10-15 its "Banking and transportation" is read, and gives
 // the route of Ungael, its one place, which the profile still holds). The other
 // places are those of the Blue dragons task's table, Ungael among them (the row of Vorkath). The
@@ -144,13 +145,26 @@ export function testAccount(bankName, at, { slayer = null, slayerSource = 'expor
   };
 }
 
-// fixtureRaw() with the stand-in above among the gear pages, and the travel pages of
-// TRAVEL_STAND_INS as the saved pages of Q1 would be handed over: what the profile's cache is made
-// of. The dataset travel-pages is then made by the app's loader asking for every title of the list
-// the app ships with (src/shared/data/travel-pages.json), as a first download would; a title
-// without a stand-in is a page the wiki does not have.
+// raw: the fixtures in the shape of fixtureRaw(). → the same with the six gear pages of the
+// Wilderness fixtures among the gear pages, with their bucket rows (the Wilderness plan, D23):
+// Vet'ion, Calvar'ion, Callisto, the Chaos Elemental, the Crazy archaeologist and the King Black
+// Dragon then have a setup, picked for risk. The slices of the setup fixtures hold their items,
+// prices and monster rows already. A new object; `raw` is not changed.
+export function withWildernessPages(raw) {
+  return {
+    ...raw,
+    pages: new Map([...raw.pages, ...fx.WILDERNESS_GOLDEN.map((title) => [title, fx.wildernessRawPage(title)])]),
+    bucketRows: [...raw.bucketRows, ...fx.wildernessBucketRows()],
+  };
+}
+
+// fixtureRaw() with the stand-in above and the six Wilderness pages among the gear pages, and the
+// travel pages of TRAVEL_STAND_INS as the saved pages of Q1 would be handed over: what the
+// profile's cache is made of. The dataset travel-pages is then made by the app's loader asking for
+// every title of the list the app ships with (src/shared/data/travel-pages.json), as a first
+// download would; a title without a stand-in is a page the wiki does not have.
 export function profileRaw() {
-  const raw = fixtureRaw();
+  const raw = withWildernessPages(fixtureRaw());
   const { title, from } = OWN_TABLE_STAND_IN;
   const moved = (text) => (typeof text === 'string' && text.startsWith(from) ? `${title}${text.slice(from.length)}` : text);
   raw.pages.set(title, { ...fx.slayerRawPage(from), title });

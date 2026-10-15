@@ -137,7 +137,8 @@ function fakeApi(list, setup = null, stored = {}, travel = null) {
   return {
     bosses: { list: vi.fn(async () => list) },
     setup: {
-      get: vi.fn(async () => (typeof setup === 'function' ? setup(settings.setupMode) : setup)),
+      // A function answers by the mode, the settings and what was asked for: (mode, settings, activityId).
+      get: vi.fn(async (activityId) => (typeof setup === 'function' ? setup(settings.setupMode, { ...settings }, activityId) : setup)),
       choose: vi.fn(async () => true),
     },
     travel: { get: vi.fn(async () => travel) },
@@ -1884,6 +1885,86 @@ describe('bosses view', () => {
       expect(reload).toHaveBeenCalledTimes(1);
       expect(api.settings.set).not.toHaveBeenCalled();
       expect(logged).not.toHaveBeenCalled();
+    });
+
+    // The boss list with the six bosses of the Wilderness fixtures, a setup for each of them as the
+    // settings make it (the switch off for an activity of wildernessRiskOff), and K'ril
+    // Tsutsaroth's for any other boss. wild(view): what the Wilderness setup is answered as.
+    function wildernessRun(wild = (view) => view) {
+      const list = wildernessBossList();
+      const zoned = list.rows.find((row) => row.hasSetup && row.wilderness !== null);
+      const other = list.rows.find((row) => row.hasSetup && row.wilderness === null);
+      const api = fakeApi(list, (mode, settings, activityId) => (activityId === `boss:${zoned.key}`
+        ? wild(wildernessSetupViewFor(zoned.key, { mode, on: !(settings.wildernessRiskOff ?? []).includes(activityId) }))
+        : setupViewFor(other.key, { mode })));
+      return { list, zoned, other, api, ...live(api) };
+    }
+
+    it('bosses view: the smoke steps open the first Wilderness boss in both modes, and flip its switch off and on', async () => {
+      const { zoned, other, api, on, markups, reload, seen, getContext } = wildernessRun();
+      await reload();
+      // The first boss of the list with a setup and a zone; the steps of before open the first one
+      // outside the Wilderness, whose Getting there the profile holds.
+      expect(zoned.wilderness).not.toBeNull();
+      expect(other.key).toBe('kril-tsutsaroth');
+
+      await bosses.smoke(getContext);
+
+      // The page of the Wilderness boss showed what it must: only Getting there of K'ril
+      // Tsutsaroth, which this run has none of, is said in the log.
+      expect(logged.mock.calls).toEqual([['The smoke steps of Getting there failed: the page of the boss "K\'ril Tsutsaroth" shows no way']]);
+      const asked = api.setup.get.mock.calls.map(([activityId]) => activityId);
+      expect(asked.filter((id) => id === `boss:${zoned.key}`).length).toBe(6);
+      // The switch off, and on again: the activity's id in the list of the switches that are off,
+      // then not; the mode set around it.
+      const patches = api.settings.set.mock.calls.map(([patch]) => patch);
+      expect(patches.slice(3, 8)).toEqual([
+        { setupMode: 'bank' },
+        { wildernessRiskOff: [`boss:${zoned.key}`] },
+        { wildernessRiskOff: [] },
+        { setupMode: 'recommended' },
+        { setupMode: 'bank' },
+      ]);
+      // Open, bank mode, off, on, Recommended, bank mode, closed: seven pages after the nine of the
+      // steps before (the first page, and the boss outside the Wilderness opened, shown and closed).
+      const pages = markups.slice(9, 16);
+      expect(pages[1]).toContain('id="setup-risk-switch" data-action="setup-risk" aria-pressed="true"');
+      expect(pages[2]).toContain('id="setup-risk-switch" data-action="setup-risk" aria-pressed="false"');
+      expect(pages[3]).toContain('id="setup-risk-switch" data-action="setup-risk" aria-pressed="true"');
+      expect(pages[4]).toContain('class="rec-risk"');
+      expect(pages[4]).not.toContain('id="setup-risk-switch"');
+      expect(pages[6]).toContain('id="boss-list"');
+      expect(reload).toHaveBeenCalledTimes(12 + 7);
+      // Each page was looked at for what it must show: three times in bank mode, once in Recommended.
+      expect(seen.mock.calls.filter(([selector]) => selector === '#setup-risk-switch')).toHaveLength(3);
+      expect(seen.mock.calls.filter(([selector]) => selector === '.setup-risk .reason')).toHaveLength(3);
+      expect(seen.mock.calls.filter(([selector]) => selector === '.rec-risk')).toHaveLength(1);
+      expect(Object.hasOwn(on.state, 'open')).toBe(false);
+      expect((await api.settings.get()).wildernessRiskOff).toEqual([]);
+    });
+
+    it('bosses view: the smoke steps say in one line each what the page of the Wilderness boss does not show', async () => {
+      // A setup of the boss without what it risks: no switch, no line beside it, no loss of an
+      // alternative; the switch then saves nothing and loads nothing.
+      const run = wildernessRun((view) => {
+        const copy = structuredClone(view);
+        copy.result.risk = null;
+        const alts = Object.values(copy.result.slots).flatMap((slot) => slot.rows ?? []).flatMap((row) => row.parts).flatMap((part) => part.tiers).flatMap((tier) => tier.alts);
+        for (const alt of alts) alt.risk = null;
+        return copy;
+      });
+      await run.reload();
+      await bosses.smoke(run.getContext);
+      const where = `the page of the Wilderness boss "${run.zoned.name}"`;
+      const lines = logged.mock.calls.map(([line]) => line).filter((line) => line.includes('the Wilderness failed'));
+      expect(lines).toEqual([
+        ...Array.from({ length: 3 }, () => [
+          `The smoke steps of the Wilderness failed: ${where} shows no switch in bank mode`,
+          `The smoke steps of the Wilderness failed: ${where} shows no risk note in bank mode`,
+        ]).flat(),
+        `The smoke steps of the Wilderness failed: ${where} shows no loss of an alternative in recommended mode`,
+      ]);
+      expect(run.api.settings.set.mock.calls.some(([patch]) => Object.hasOwn(patch, 'wildernessRiskOff'))).toBe(false);
     });
 
     it('bosses view: the smoke steps say in one line that the page of the boss shows no way, and go on', async () => {

@@ -331,6 +331,26 @@ export async function toggleRiskMode(ctx, setup) {
   }
 }
 
+// What the smoke steps of a seeded run must see on the page of a Wilderness setup (the Wilderness
+// plan, task 9): in "From my bank" the switch "Wilderness risk mode" and a line beside it (its
+// RISK_MODE, RISK_MODE_OFF or RISK_NO_PRICES), in "Recommended (wiki)" the loss of an alternative.
+// [mode, what is missing where it is not seen, selector], in that order.
+export const SMOKE_RISK_SIGHTS = Object.freeze([
+  Object.freeze(['bank', 'switch', '#setup-risk-switch']),
+  Object.freeze(['bank', 'risk note', '.setup-risk .reason']),
+  Object.freeze(['recommended', 'loss of an alternative', '.rec-risk']),
+]);
+
+// ctx: the handler context of the moment, whose seen(selector) says whether the page on screen
+// holds such an element. mode: the mode the setup on screen is in. where: the words that name the
+// page. Logs one line, which fails a smoke run, for each sight of SMOKE_RISK_SIGHTS of that mode
+// the page does not show.
+export function smokeSeesRisk(ctx, mode, where) {
+  for (const [of, what, selector] of SMOKE_RISK_SIGHTS) {
+    if (of === mode && ctx?.seen?.(selector) !== true) console.error(`The smoke steps of the Wilderness failed: ${where} shows no ${what} in ${mode} mode`);
+  }
+}
+
 // The notes of the setup (amendment 16.6), in the order the main process sends them, in five
 // parts. `task`: the line of the on-task switch, beside it, where the switch is drawn. `risk`: the
 // lines of the switch "Wilderness risk mode" (RISK_SWITCH_NOTES), beside it, where it is drawn.

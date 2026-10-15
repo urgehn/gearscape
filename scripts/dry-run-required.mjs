@@ -365,28 +365,16 @@ function knownMet(req, facts) {
 //     `owned`; none: one line that says `missing`, and a MISSING_REQUIRED of the row.
 // Where a setup picks nothing (Recommended, an example loadout), what is said of the slots
 // does not hold; a worn, set or weapon row that counts then has its REQUIRED_NOTE.
-export function requiredCheck({ view, run = null, account, data }) {
-  const tally = { applied: 0, missing: 0, notJudged: 0, notReported: 0, problems: [] };
-  const result = view?.result;
-  if (!isObject(result) || result.context?.bankKnown !== true) return tally;
-
+// How this check reads the rows of the table for one setup: the lookups, what the account was fed,
+// and which rows apply to the activity, which of them the account is known to be exempt from and
+// which are known to count where the setup is shown. One reading for requiredCheck() and for
+// requiredSlotItems().
+function readingOf({ view, run, account, data }) {
   const look = lookupsOf(data);
-  const subject = subjectOf(view.activity, look);
+  const subject = subjectOf(view?.activity, look);
   const facts = accountFacts(account);
-  const summary = listOf(view.variants).find((variant) => variant?.id === result.variantId) ?? null;
-  const picked = result.mode === 'bank' && summary?.kind === 'table';
-  // A table the wiki wrote for the activity has ranked a protection itself (3a plan, D28).
-  const wikiRanks = (row) => row.row.strength !== 'required' && summary?.source === 'wiki';
-  const stated = statedClass(summary);
   // The place of a task counts for a setup that is shown for that task.
-  const location = result.context?.onTask === true ? facts.location : '';
-
-  const inBank = (ids) => ids.some((id) => facts.held.has(id));
-  const met = (req) => req === null || knownMet(req, facts);
-  const pickIn = (slot) => result.slots?.[slot]?.pick?.ownedId ?? null;
-  const lockedIn = (slot) => result.slots?.[slot]?.reason?.code === 'REQUIRED';
-  const ofRow = (list, code, row) => listOf(list).filter((entry) => entry?.code === code && listOf(entry.params?.anyOf).some((name) => row.names.includes(name)));
-  const warns = (line) => listOf(line?.reasons).some((entry) => entry?.code === 'INV_NEEDS_SHIELD');
+  const location = view?.result?.context?.onTask === true ? facts.location : '';
 
   const applies = (row) => listOf(row.row.categories).some((category) => subject.categories.includes(lower(category)))
     || listOf(row.row.bossTasks).some((task) => subject.taskNames.includes(lower(task)));
@@ -396,10 +384,47 @@ export function requiredCheck({ view, run = null, account, data }) {
   function fights(row) {
     const limit = listOf(row.row.monsters).filter(isText);
     if (limit.length === 0) return true;
-    if (view.activity?.kind === 'slayerTask') return isText(run?.monster) && limit.includes(run.monster) && subject.pages.includes(run.monster);
+    if (view?.activity?.kind === 'slayerTask') return isText(run?.monster) && limit.includes(run.monster) && subject.pages.includes(run.monster);
     return limit.some((page) => subject.pages.includes(page));
   }
   const counts = (row) => fights(row) && (!isText(row.row.place) || location.includes(lower(row.row.place)));
+  return { look, facts, applies, exempt, counts, met: (req) => req === null || knownMet(req, facts) };
+}
+
+// view, run, account, data: as requiredCheck() takes them. slot: a worn slot.
+// → [itemId]: what the account holds of the entries of the rows of the table that decide the slot
+// for this setup (rows that apply, that the account is not known to be exempt from and that are
+// known to count here: a worn row of the slot, the shields of a row with two ways, the piece of a
+// set), each once, of the entries whose `when` is known to be met; null where no row decides the
+// slot. The Wilderness check of the dry run (scripts/dry-run-wilderness.mjs) reads by it which
+// items a locked slot could wear instead (the Wilderness plan's D26).
+export function requiredSlotItems({ view, run = null, account, data }, slot) {
+  const { look, facts, applies, exempt, counts, met } = readingOf({ view, run, account, data });
+  const deciding = look.rows.filter((row) => applies(row) && !exempt(row) && counts(row) && row.slots.includes(slot) && ['worn', 'twoWay', 'set'].includes(row.kind));
+  if (deciding.length === 0) return null;
+  const ids = deciding.flatMap((row) => (row.kind === 'set'
+    ? row.pieces.filter((piece) => piece.slot === slot).flatMap((piece) => piece.ids)
+    : row.entries.filter((entry) => met(entry.when)).flatMap((entry) => entry.ids)));
+  return distinct(ids.filter((id) => facts.held.has(id)));
+}
+
+export function requiredCheck({ view, run = null, account, data }) {
+  const tally = { applied: 0, missing: 0, notJudged: 0, notReported: 0, problems: [] };
+  const result = view?.result;
+  if (!isObject(result) || result.context?.bankKnown !== true) return tally;
+
+  const { look, facts, applies, exempt, counts, met } = readingOf({ view, run, account, data });
+  const summary = listOf(view.variants).find((variant) => variant?.id === result.variantId) ?? null;
+  const picked = result.mode === 'bank' && summary?.kind === 'table';
+  // A table the wiki wrote for the activity has ranked a protection itself (3a plan, D28).
+  const wikiRanks = (row) => row.row.strength !== 'required' && summary?.source === 'wiki';
+  const stated = statedClass(summary);
+
+  const inBank = (ids) => ids.some((id) => facts.held.has(id));
+  const pickIn = (slot) => result.slots?.[slot]?.pick?.ownedId ?? null;
+  const lockedIn = (slot) => result.slots?.[slot]?.reason?.code === 'REQUIRED';
+  const ofRow = (list, code, row) => listOf(list).filter((entry) => entry?.code === code && listOf(entry.params?.anyOf).some((name) => row.names.includes(name)));
+  const warns = (line) => listOf(line?.reasons).some((entry) => entry?.code === 'INV_NEEDS_SHIELD');
 
   const applying = look.rows.filter(applies);
   // The slots some row decides: a REQUIRED there is that row's, whatever another row says.

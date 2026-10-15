@@ -452,7 +452,13 @@ describe('smokeRequestRule', () => {
 describe('seededRunProblems', () => {
   const ID = 'rsn:test main';
   const BLUE_DRAGONS = 'slayer:blue dragons';
-  const rows = (count, withSetup = 1) => Array.from({ length: count }, (_, i) => ({ key: `boss-${i}`, name: `Boss ${i}`, hasSetup: i < withSetup }));
+  // The rows of the list: the first `withSetup` with a setup, and the one at `zoned` a boss of the
+  // Wilderness with a setup (none for a `zoned` of -1).
+  const ZONE = { zone: 'in', minLevel: 35, maxLevel: 40 };
+  const rows = (count, withSetup = 1, zoned = 1) => Array.from({ length: count }, (_, i) => ({
+    key: `boss-${i}`, name: `Boss ${i}`, hasSetup: i < withSetup || i === zoned, wilderness: i === zoned ? { ...ZONE } : null,
+  }));
+  const WILDERNESS_BOSS = 'boss:boss-1';
   // The SlayerView of the seeded account, cut down to what the check reads: a T2 task that
   // offers Vorkath besides its own setup, with the monster pages of its row "Killing".
   const slayerView = (task = {}) => ({
@@ -521,9 +527,42 @@ describe('seededRunProblems', () => {
     },
   });
 
+  // The SetupView of the Wilderness boss in one mode, cut down to what the check reads: what it
+  // risks, picked for risk with a figure in bank mode; in Recommended the loss of every alternative
+  // of kind item or group, and none on one of kind text.
+  const wildernessView = (mode) => ({
+    accountId: ID,
+    activity: { id: WILDERNESS_BOSS, kind: 'boss', title: 'Boss 1', pages: [] },
+    mode,
+    variants: [{ id: 'Boss 1/Strategies#g0', source: 'wiki', isDefault: true }],
+    chosen: { variantId: 'Boss 1/Strategies#g0', by: 'default' },
+    result: {
+      mode,
+      slots: mode === 'bank'
+        ? { weapon: { pick: { name: 'Abyssal whip', risk: { loss: 786126.5, basis: 'price', designated: true } } } }
+        : {
+          weapon: {
+            rows: [{
+              parts: [{
+                tiers: [{
+                  alts: [
+                    { ref: { kind: 'item', wikiName: 'Abyssal whip' }, risk: { loss: 786126.5, basis: 'price', reason: { code: 'RISK_LOSS_PRICE' } } },
+                    { ref: { kind: 'group', wikiName: 'God blessing' }, risk: { loss: 3207.5, basis: 'price', reason: { code: 'RISK_LOSS_PRICE' } } },
+                    { ref: { kind: 'text', wikiName: 'Warm clothing' }, risk: null },
+                  ],
+                }],
+              }],
+            }],
+          },
+        },
+      risk: { zone: 'in', kept: 3, limit: 25000, on: true, active: mode === 'bank', why: mode === 'bank' ? null : 'recommended', total: mode === 'bank' ? 26025.5 : null },
+    },
+  });
+
   // Stand-ins for the sync service, the engines and the settings of the app. The engines build
   // a setup in the mode the settings hold at the moment it is asked for, as the real ones do.
-  // doctor(view, mode) changes the setup of one mode before it is answered.
+  // doctor(view, mode) changes the setup of the Slayer task in one mode before it is answered,
+  // wild(view, mode) that of the Wilderness boss.
   // travel(asked): the TravelView answered for { activityId, monster }; by default the boss's view
   // for a boss and the task's for the task.
   function services({
@@ -532,10 +571,13 @@ describe('seededRunProblems', () => {
     lines = [],
     slayer = slayerView(),
     doctor = (view) => view,
+    wild = (view) => view,
     setupMode = 'recommended',
     travel = ({ activityId }) => (activityId.startsWith('boss:') ? bossTravel() : taskTravel()),
   } = {}) {
     const held = { setupMode, slayerAutoOpen: true };
+    // The bosses of the list that are fought in the Wilderness answer a setup with what it risks.
+    const zoned = new Set((list?.rows ?? []).filter((row) => row.wilderness !== null && row.wilderness !== undefined).map((row) => 'boss:' + row.key));
     const settings = {
       get: vi.fn(() => ({ ...held })),
       set: vi.fn(async (patch) => Object.assign(held, patch)),
@@ -546,7 +588,9 @@ describe('seededRunProblems', () => {
         bosses: vi.fn(async () => list),
         selfCheck: vi.fn(async () => lines),
         slayer: vi.fn(async () => slayer),
-        setup: vi.fn(async () => doctor(setupView(held.setupMode), held.setupMode)),
+        setup: vi.fn(async (_accountId, asked) => (zoned.has(asked?.activityId)
+          ? wild(wildernessView(held.setupMode), held.setupMode)
+          : doctor(setupView(held.setupMode), held.setupMode))),
         travel: vi.fn(async (_accountId, asked) => travel(asked)),
       },
       settings,
@@ -557,8 +601,9 @@ describe('seededRunProblems', () => {
   const travelDoctored = (kind, change) => services({
     travel: ({ activityId }) => (activityId.startsWith('boss:') ? (kind === 'boss' ? change(bossTravel()) : bossTravel()) : (kind === 'task' ? change(taskTravel()) : taskTravel())),
   });
-  // A run whose setup differs from the sound one in one mode.
+  // A run whose setup of the Slayer task, or of the Wilderness boss, differs from the sound one in one mode.
   const doctored = (onlyMode, change) => services({ doctor: (view, mode) => (mode === onlyMode ? change(structuredClone(view)) : view) });
+  const wildDoctored = (onlyMode, change) => services({ wild: (view, mode) => (mode === onlyMode ? change(structuredClone(view)) : view) });
 
   it('knows how many bosses the hiscores have', () => {
     expect(SMOKE_BOSS_COUNT).toBe(71);
@@ -572,12 +617,66 @@ describe('seededRunProblems', () => {
     expect(run.engines.bosses).toHaveBeenCalledWith(ID);
     expect(run.engines.selfCheck).toHaveBeenCalledWith(ID);
     expect(run.engines.slayer).toHaveBeenCalledWith(ID);
-    // The activity the view shows, in both modes, as the Slayer view asks for it.
+    // The activity the view shows, in both modes, as the Slayer view asks for it; then the first
+    // boss of the list with a setup and a zone, in both modes, as the Bosses view opens it.
     expect(run.engines.setup.mock.calls).toEqual([
       [ID, { activityId: BLUE_DRAGONS, variantId: null, onTask: false, monster: null }],
       [ID, { activityId: BLUE_DRAGONS, variantId: null, onTask: false, monster: null }],
+      [ID, { activityId: WILDERNESS_BOSS, variantId: null, onTask: false, monster: null }],
+      [ID, { activityId: WILDERNESS_BOSS, variantId: null, onTask: false, monster: null }],
     ]);
-    expect(run.settings.set.mock.calls.map(([patch]) => patch)).toEqual([{ setupMode: 'bank' }, { setupMode: 'recommended' }, { setupMode: 'recommended' }]);
+    expect(run.settings.set.mock.calls.map(([patch]) => patch)).toEqual([
+      { setupMode: 'bank' }, { setupMode: 'recommended' }, { setupMode: 'recommended' },
+      { setupMode: 'bank' }, { setupMode: 'recommended' }, { setupMode: 'recommended' },
+    ]);
+  });
+
+  it('seededRunProblems: finds nothing in a run with a sound Wilderness boss, and puts the mode back', async () => {
+    const run = services({ setupMode: 'bank' });
+
+    expect(await seededRunProblems(run)).toEqual([]);
+    expect(run.engines.setup.mock.calls.filter(([, asked]) => asked.activityId === WILDERNESS_BOSS)).toHaveLength(2);
+    expect(run.held.setupMode).toBe('bank');
+    // Getting there is of the first boss with a setup outside the Wilderness.
+    expect(run.engines.travel.mock.calls[0]).toEqual([ID, { activityId: 'boss:boss-0' }]);
+    // The Wilderness boss first in the list: Getting there still opens the other one.
+    const first = services({ list: { rows: rows(SMOKE_BOSS_COUNT, 2, 0), errors: 0 } });
+    expect(await seededRunProblems(first)).toEqual([]);
+    expect(first.engines.setup.mock.calls.slice(2).map(([, asked]) => asked.activityId)).toEqual(['boss:boss-0', 'boss:boss-0']);
+    expect(first.engines.travel.mock.calls[0]).toEqual([ID, { activityId: 'boss:boss-1' }]);
+  });
+
+  it("seededRunProblems: says that the Wilderness boss's setup has no risk", async () => {
+    expect(await seededRunProblems(wildDoctored('bank', (view) => ({ ...view, result: { ...view.result, risk: null } })))).toEqual(['the Wilderness boss "Boss 1" has a setup without its risk in bank mode']);
+    expect(await seededRunProblems(wildDoctored('recommended', (view) => ({ ...view, result: { ...view.result, risk: null } })))).toEqual(['the Wilderness boss "Boss 1" has a setup without its risk in recommended mode']);
+    expect(await seededRunProblems(wildDoctored('bank', (view) => ({ ...view, result: null })))).toEqual(['the Wilderness boss "Boss 1" has no setup in bank mode']);
+    expect(await seededRunProblems(wildDoctored('recommended', (view) => ({ ...view, mode: 'bank' })))).toEqual(['the Wilderness boss "Boss 1" was asked for in recommended mode and came in bank mode']);
+  });
+
+  it("seededRunProblems: says that the Wilderness boss's setup has no figure in bank mode", async () => {
+    const noFigure = wildDoctored('bank', (view) => ({ ...view, result: { ...view.result, risk: { ...view.result.risk, total: null } } }));
+    expect(await seededRunProblems(noFigure)).toEqual(['the Wilderness boss "Boss 1" has no figure in bank mode']);
+    const notPicked = wildDoctored('bank', (view) => ({ ...view, result: { ...view.result, risk: { ...view.result.risk, active: false, why: 'off' } } }));
+    expect(await seededRunProblems(notPicked)).toEqual(['the Wilderness boss "Boss 1" is not picked for risk in bank mode']);
+  });
+
+  it("seededRunProblems: says that an alternative of the Wilderness boss's Recommended lists has no risk", async () => {
+    const alts = (view) => view.result.slots.weapon.rows[0].parts[0].tiers[0].alts;
+    const without = wildDoctored('recommended', (view) => {
+      alts(view)[1].risk = null;
+      return view;
+    });
+    expect(await seededRunProblems(without)).toEqual(['the Wilderness boss "Boss 1" has 1 alternative without risk in recommended mode']);
+    const empty = wildDoctored('recommended', (view) => ({ ...view, result: { ...view.result, slots: {} } }));
+    expect(await seededRunProblems(empty)).toEqual(['the Wilderness boss "Boss 1" has no alternative in recommended mode']);
+  });
+
+  it('seededRunProblems: says that the seeded run shows no Wilderness boss with a setup, or none outside the Wilderness', async () => {
+    const none = services({ list: { rows: rows(SMOKE_BOSS_COUNT, 1, -1), errors: 0 } });
+    expect(await seededRunProblems(none)).toEqual(['the seeded run shows no Wilderness boss with a setup']);
+    expect(none.engines.setup).toHaveBeenCalledTimes(2);
+    const onlyWild = services({ list: { rows: rows(SMOKE_BOSS_COUNT, 0, 0), errors: 0 } });
+    expect(await seededRunProblems(onlyWild)).toEqual(['the seeded run shows no boss with a setup outside the Wilderness']);
   });
 
   it('seededRunProblems: the mode the settings held is put back, also when a setup throws', async () => {
@@ -598,7 +697,8 @@ describe('seededRunProblems', () => {
       const run = services({ slayer });
 
       expect(await seededRunProblems(run), JSON.stringify(slayer)).toEqual(['the seeded run shows no Slayer task']);
-      expect(run.engines.setup).not.toHaveBeenCalled();
+      // The Slayer setup is not asked for; the Wilderness boss's is.
+      expect(run.engines.setup.mock.calls.map(([, asked]) => asked.activityId)).toEqual([WILDERNESS_BOSS, WILDERNESS_BOSS]);
     }
   });
 
@@ -731,10 +831,10 @@ describe('seededRunProblems', () => {
   });
 
   it('says that the seeded run shows no boss with a setup', async () => {
-    const list = { rows: rows(SMOKE_BOSS_COUNT, 0), errors: 0 };
+    const list = { rows: rows(SMOKE_BOSS_COUNT, 0, -1), errors: 0 };
     const run = services({ list });
 
-    expect(await seededRunProblems(run)).toEqual(['the seeded run shows no boss with a setup']);
+    expect(await seededRunProblems(run)).toEqual(['the seeded run shows no boss with a setup', 'the seeded run shows no Wilderness boss with a setup']);
     // Getting there is asked for the task alone: no boss is opened.
     expect(run.engines.travel.mock.calls).toEqual([[ID, { activityId: BLUE_DRAGONS, monster: 'Blue dragon' }]]);
   });

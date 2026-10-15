@@ -33,11 +33,17 @@
 // for five forms of the account (or for an account file as it is, with its own task), and holds
 // each view against a check of its own and the golden table of the plan's D28.
 //
+// The Wilderness pass (measureWilderness, scripts/dry-run-wilderness.mjs) last builds every setup
+// of every boss fought in the Wilderness or reached through it and of every Slayer category
+// Krystilia assigns, as a task from her, at the settings of the Wilderness rule, and holds each to
+// a check of its own that works out what an item costs to lose without the app's risk.js; and the
+// bosses without a zone to carrying nothing of it. Left out with --account, as the Slayer pass is.
+//
 // It prints counts and times only, one "<label>: <number>" per line: never a name or an id of
 // the account, never an item or a quantity it holds. It exits with 1 when a rule of a setup is
 // broken, a boss is missing, a task is shown as another or without a setup, a required item is
-// not reported, a way is suggested that is not open or a check of the route pass fails, a
-// request was attempted or a time budget is exceeded.
+// not reported, a way is suggested that is not open or a check of the route pass fails, a check
+// of the Wilderness pass fails, a request was attempted or a time budget is exceeded.
 //
 // Without --probe nothing here reaches the network. --probe sends at most three requests to
 // the wiki and is run only after the user has agreed to that.
@@ -72,14 +78,18 @@ import { diaryKey, requiredCheck, requiredCheckData } from './dry-run-required.m
 import {
   OWN_FORM, TRAVEL_FORMS, measureTravelPass, readTravelTables, travelCheckData, travelReportLines, travelRuns, travelVerdict,
 } from './dry-run-travel.mjs';
+import { measureWildernessPass, wildernessCheckData, wildernessReportLines, wildernessRuns, wildernessVerdict } from './dry-run-wilderness.mjs';
 import { testAccount } from './smoke-profile.mjs';
 
-// The check of required items and the route pass are modules of their own; a caller finds them
-// here with the passes.
+// The check of required items, the route pass and the Wilderness pass are modules of their own; a
+// caller finds them here with the passes.
 export { requiredCheck, requiredCheckData, requiredProblems } from './dry-run-required.mjs';
 export {
   GOLDEN_WAYS, TRAVEL_BUDGETS_MS, TRAVEL_FORMS, goldenCheck, measureTravelPass, travelAccount, travelCheck, travelCheckData, travelRuns, travelVerdict,
 } from './dry-run-travel.mjs';
+export {
+  WILDERNESS_FAULTS, WILDERNESS_GOLDEN, WILDERNESS_SETTINGS, measureWildernessPass, wildernessCheck, wildernessCheckData, wildernessRuns, wildernessVerdict,
+} from './dry-run-wilderness.mjs';
 
 const USAGE = 'usage: node scripts/dry-run.mjs --saved <dir> [--cache <dir>] [--bank early|mid|late|edge] [--account <file>] [--probe]';
 const BANKS = ['early', 'mid', 'late', 'edge'];
@@ -417,7 +427,8 @@ async function dryRunDefinitions(cache) {
 //   names: the datasets of the registry, in its order. values: the value of every dataset, read
 //     once before anything is timed: the app reads its cache at start, not in a build.
 //     held: Map<accountId, account>, what the engines' store hands out. settings.mode: the setup
-//     mode the engines read.
+//     mode the engines read; settings.set(patch) sets it and any other setting (the Wilderness
+//     pass sets the three of the Wilderness), which get() then answers over the defaults.
 async function offlineEngines({ cache, tables, yieldImpl = undefined }) {
   const network = offlineNetwork();
   const defs = await dryRunDefinitions(cache);
@@ -432,7 +443,15 @@ async function offlineEngines({ cache, tables, yieldImpl = undefined }) {
 
   const held = new Map();
   const store = { get: (id) => held.get(id) ?? null, setManual: async () => null };
-  const settings = { mode: MODES[0], get: () => ({ ...DEFAULT_SETTINGS, setupMode: settings.mode }) };
+  const settings = {
+    mode: MODES[0],
+    more: {},
+    get: () => ({ ...DEFAULT_SETTINGS, ...settings.more, setupMode: settings.mode }),
+    set({ setupMode, ...more } = {}) {
+      if (setupMode !== undefined) settings.mode = setupMode;
+      settings.more = { ...settings.more, ...more };
+    },
+  };
   const engines = createEngines({ datasets, store, settings, tables, ...(yieldImpl === undefined ? {} : { yieldImpl }) });
   return { network, names, values, held, settings, engines };
 }
@@ -690,16 +709,22 @@ export function slayerRuns({ runeliteNames, exporterNames, bossTaskNames, krysti
 // 131 of the Account Data Exporter, the boss-task names of the boss table, each once, and the
 // categories that have a monster Krystilia assigns.
 export function slayerRunInput(saved, tables, monsterRows) {
-  const hers = listOf(monsterRows).filter((row) => listOf(row?.assignedBy).includes(lower(WILDERNESS_MASTER)));
-  const assigned = new Set(hers.flatMap((row) => listOf(row.categories)).map(lower));
   return {
     runeliteNames: saved.rlTaskNames,
     exporterNames: saved.exporterTaskNames,
     bossTaskNames: distinct(listOf(tables.bossKeys?.rows).map((row) => row?.slayerTaskName).filter(isText)),
-    krystiliaCategories: slayerCategories(monsterRows).filter((category) => assigned.has(lower(category))),
+    krystiliaCategories: krystiliaCategoriesOf(monsterRows),
     monsterRows,
     table: tables.slayerRequiredItems,
   };
+}
+
+// monsterRows: [MonsterRow]. → the Slayer categories that have a monster row Krystilia assigns, as
+// slayerCategories() lists them: 37 on the saved data (the Wilderness plan, section 2.2).
+export function krystiliaCategoriesOf(monsterRows) {
+  const hers = listOf(monsterRows).filter((row) => listOf(row?.assignedBy).includes(lower(WILDERNESS_MASTER)));
+  const assigned = new Set(hers.flatMap((row) => listOf(row.categories)).map(lower));
+  return slayerCategories(monsterRows).filter((category) => assigned.has(lower(category)));
 }
 
 // The same account after a kill, stored as the exporter would hand it over a few seconds
@@ -946,6 +971,28 @@ export async function measureTravel({ cache, tables, bankName = null, account = 
   return measureTravelPass(engines, store, { runs, data, bankName, account, at: Date.now(), requests: () => network.attempted() });
 }
 
+// The Wilderness pass (the Wilderness plan, task 9), over a dataset cache that is already seeded:
+// every boss of the boss table with a zone and every category Krystilia assigns as a task from her,
+// each run for an account of its own with the bank given, and the bosses without a zone for the
+// codes of the Wilderness they must not carry. cache, tables, bankName: as measureSlayerPass().
+// → { stats, problems }: stats.wilderness of dryRunReport(), and the lines of its check.
+export async function measureWilderness({ cache, tables, bankName }) {
+  const { network, values, held, settings, engines } = await offlineEngines({ cache, tables });
+  await engines.warm();
+  const bosses = listOf(tables.bossKeys?.rows).filter((row) => isText(row?.key));
+  const runs = wildernessRuns({ bosses, krystiliaCategories: krystiliaCategoriesOf(values.monsters?.rows) });
+  const outside = bosses.filter((row) => !isObject(row.wilderness)).map((row) => `boss:${row.key}`);
+  const store = {
+    set(next) {
+      held.clear();
+      held.set(next.id, next);
+    },
+  };
+  return measureWildernessPass(engines, store, settings, {
+    runs, outside, data: wildernessCheckData(tables, values), bankName, at: Date.now(), requests: () => network.attempted(),
+  });
+}
+
 const staffLabel = (place) => `staff ${place + 1} (${plain(place < STAFF_PAIRS.length ? STAFF_PAIRS[place].first : STAFF_PAIRS.at(-1).second)})`;
 
 // → the lines of the report, each "<label>: <number>". A figure that is not known is -1.
@@ -988,10 +1035,11 @@ export function dryRunReport(stats) {
   for (const [key, label] of TIMES) line(`ms ${label}`, stats.ms[key]);
 
   // The Slayer pass, when it was run: every line of it begins "slayer"; then the route pass, when
-  // it was run: every line of it begins "travel".
-  const { slayer, travel } = stats;
+  // it was run: every line of it begins "travel"; then the Wilderness pass: "wilderness".
+  const { slayer, travel, wilderness } = stats;
   if (isObject(slayer)) slayerLines(slayer, line);
   if (isObject(travel)) travelReportLines(travel, line);
+  if (isObject(wilderness)) wildernessReportLines(wilderness, line);
   return lines;
 }
 
@@ -1068,7 +1116,12 @@ export function dryRunVerdict(stats) {
     if (typeof ms !== 'number' || !Number.isFinite(ms)) why.push(`the ${label} was not measured`);
     else if (ms > BUDGETS_MS[key]) why.push(`the ${label} took ${Number.isInteger(ms) ? ms : ms.toFixed(1)} ms, the budget is ${BUDGETS_MS[key]}`);
   }
-  return [...why, ...(isObject(stats.slayer) ? slayerVerdict(stats.slayer) : []), ...(isObject(stats.travel) ? travelVerdict(stats.travel) : [])];
+  return [
+    ...why,
+    ...(isObject(stats.slayer) ? slayerVerdict(stats.slayer) : []),
+    ...(isObject(stats.travel) ? travelVerdict(stats.travel) : []),
+    ...(isObject(stats.wilderness) ? wildernessVerdict(stats.wilderness) : []),
+  ];
 }
 
 // The probe: tries the two request forms that amendment 20.2 lists as never run, so that the
@@ -1182,6 +1235,12 @@ async function main(argv) {
   const travel = await measureTravel({ cache: args.cache, tables, ...(args.account === null ? { bankName: args.bank } : { account }) });
   stats.travel = travel.stats;
   problems.push(...travel.problems.map((problem) => `travel ${problem}`));
+  // The Wilderness pass feeds accounts of its own with the synthetic bank, as the Slayer pass does.
+  if (args.account === null) {
+    const wilderness = await measureWilderness({ cache: args.cache, tables, bankName: args.bank });
+    stats.wilderness = wilderness.stats;
+    problems.push(...wilderness.problems.map((problem) => `wilderness ${problem}`));
+  }
 
   for (const line of dryRunReport(stats)) console.log(line);
   // A line of a check can name a task and an item. For a synthetic bank that is fixture data.

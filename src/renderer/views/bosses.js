@@ -20,7 +20,7 @@ import { staleChip } from '../components/freshnessChip.js';
 import { drawnPlaces, gettingThere, smokeNoWay, smokeSeesWay, travelActions } from '../components/gettingThere.js';
 import { bossFacts, compactRow, whyOf } from '../components/bossRow.js';
 import { quietReasonLine, quietReasonList, reasonLine, reasonList } from '../components/reasonLine.js';
-import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, toggleRiskMode, wikiPageUrl } from '../components/setupPanel.js';
+import { SETUP_MODES, fullListOf, setupPanel, smokeSeesRisk, toggleFullList, toggleRiskMode, wikiPageUrl } from '../components/setupPanel.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
 import { BOSS_SORTS, FULL_STATES, bossSortOf, groupRows, searchRows, sortRows } from './bossSearch.js';
@@ -786,12 +786,13 @@ const view = {
   },
 
   // What a smoke run does once the view is on screen: it opens the first boss that has a
-  // setup, shows the setup from the bank with the weapon slot opened and as the wiki
-  // recommends it, shows it as the full list of its slot rows and as the wiki draws it again,
-  // and goes back to the list. getContext() gives the handler context of the
-  // moment; it is read again after every step, because every step loads the view anew.
+  // setup and is no boss of the Wilderness (smokeBoss), shows the setup from the bank with the
+  // weapon slot opened and as the wiki recommends it, shows it as the full list of its slot rows
+  // and as the wiki draws it again, and goes back to the list. getContext() gives the handler
+  // context of the moment; it is read again after every step, because every step loads the view
+  // anew.
   async smoke(getContext) {
-    const first = listOf(getContext().data?.list?.rows).find((row) => row?.hasSetup === true);
+    const first = smokeBoss(getContext().data?.list);
     if (!first) return;
     await view.actions['open-boss'](getContext(), { boss: first.key });
     await travelSmoke(getContext, `the page of the boss "${isText(first.name) ? first.name : first.key}"`);
@@ -807,6 +808,36 @@ const view = {
     for (const [action, dataset] of steps) await view.actions[action](getContext(), dataset);
   },
 };
+
+// The boss the smoke steps open first: the first row of the list that has a setup and is not
+// fought in the Wilderness nor reached through it, whose Getting there the seeded profile holds
+// (scripts/smoke-profile.mjs); null for none. src/main/smoke.js asks the engines for the same row.
+function smokeBoss(list) {
+  return listOf(list?.rows).find((row) => row?.hasSetup === true && !isRecord(row.wilderness)) ?? null;
+}
+
+// What a smoke run does at the first boss of the list that has a setup and a zone (the Wilderness
+// plan, task 9): it opens the boss, shows the setup from the bank, flips the switch "Wilderness risk
+// mode" off and on again, shows it as the wiki recommends it and from the bank again, and goes back
+// to the list. Where the page does not show the switch and its line in bank mode, or the loss of an
+// alternative in Recommended, it logs one line for each (smokeSeesRisk), which fails the run: the
+// seeded profile holds the six Wilderness pages of the fixtures, and prices.
+async function wildernessSmoke(getContext) {
+  const row = listOf(getContext().data?.list?.rows).find((entry) => entry?.hasSetup === true && isRecord(entry.wilderness));
+  if (!row) return;
+  const where = `the page of the Wilderness boss "${isText(row.name) ? row.name : row.key}"`;
+  await view.actions['open-boss'](getContext(), { boss: row.key });
+  await view.actions['setup-mode'](getContext(), { mode: 'bank' });
+  smokeSeesRisk(getContext(), 'bank', where);
+  for (let turn = 0; turn < 2; turn += 1) {
+    await view.actions['setup-risk'](getContext(), {});
+    smokeSeesRisk(getContext(), 'bank', where);
+  }
+  await view.actions['setup-mode'](getContext(), { mode: 'recommended' });
+  smokeSeesRisk(getContext(), 'recommended', where);
+  await view.actions['setup-mode'](getContext(), { mode: 'bank' });
+  await view.actions['close-boss'](getContext(), {});
+}
 
 // What a smoke run does in Getting there of the boss it opened: it opens the other ways of the
 // first place, where the page must then show a way (a suggestion or another way), and the fold of
@@ -843,12 +874,13 @@ async function loadWithOrder(api, state) {
   return { ...data, sort: bossSortOf(settings?.bossSort) };
 }
 
-// The steps of view.smoke() and then, on the list it went back to: a search for the first boss
-// that has a setup, the list in each of its orders with that search in the box, and the
-// search taken back.
+// The steps of view.smoke(), those of the first Wilderness boss, and then, on the list it went back
+// to: a search for the boss view.smoke() opened, the list in each of its orders with that search in
+// the box, and the search taken back.
 async function smokeWithSearch(getContext) {
   await view.smoke(getContext);
-  const first = listOf(getContext().data?.list?.rows).find((row) => row?.hasSetup === true);
+  await wildernessSmoke(getContext);
+  const first = smokeBoss(getContext().data?.list);
   if (!first) return;
   view.inputs['boss-search'](getContext(), first.name);
   for (const sort of ['tier', 'state', 'name']) await view.actions['boss-sort'](getContext(), { sort });

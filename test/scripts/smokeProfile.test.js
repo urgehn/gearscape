@@ -9,7 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { datasetValues, readTravelList, seedLines, travelWiki, writeDatasetCache } from '../../scripts/data/seed-cache.mjs';
 import { readTravelTables, travelCheck, travelCheckData } from '../../scripts/dry-run-travel.mjs';
 import { slayerEntriesOf } from '../../scripts/dry-run.mjs';
-import { OWN_TABLE_STAND_IN, TRAVEL_STAND_INS, buildSmokeProfile, fixtureRaw, profileRaw, testAccount } from '../../scripts/smoke-profile.mjs';
+import { wildernessCheck, wildernessCheckData } from '../../scripts/dry-run-wilderness.mjs';
+import { OWN_TABLE_STAND_IN, TRAVEL_STAND_INS, buildSmokeProfile, fixtureRaw, profileRaw, testAccount, withWildernessPages } from '../../scripts/smoke-profile.mjs';
 import { passVerdict, smokeSummary } from '../../scripts/smoke.mjs';
 import { createCache } from '../../src/main/cache.js';
 import { createEngines } from '../../src/main/engines.js';
@@ -397,10 +398,10 @@ describe('smoke profile', () => {
     expect(sectionValue(account, 'bank').items).toEqual(fx.bank('mid'));
     expect(account.sections.diaries).toBeUndefined();
 
-    // The gear pages of the cache: the twelve golden pages, the five of the Slayer fixtures and
-    // the stand-in for the wiki's own table of Frost Dragons.
+    // The gear pages of the cache: the twelve golden pages, the five of the Slayer fixtures, the
+    // six of the Wilderness fixtures and the stand-in for the wiki's own table of Frost Dragons.
     const gear = (await readJsonFile('wiki-cache', 'gear-tables.json')).value;
-    expect([...gear.order].sort()).toEqual([...fx.gearTitles(), OWN_TABLE_STAND_IN.title].sort());
+    expect([...gear.order].sort()).toEqual([...fx.gearTitles(), ...fx.WILDERNESS_GOLDEN, OWN_TABLE_STAND_IN.title].sort());
     expect(gear.pages['Slayer training']).toMatchObject({ title: 'Slayer training', aligned: true });
     expect(gear.pages['Slayer training'].tables.length).toBeGreaterThan(0);
     // The task page of the second smoke step (Trolls) is there with its text.
@@ -430,10 +431,11 @@ describe('smoke profile', () => {
     for (const title of titles) expect(shipped.places, title).toContain(title);
 
     // They are the places the seeded run opens: of the boss the Bosses view's smoke steps open (the
-    // first row of the list with a setup) and of the Blue dragons task, without a monster picked
-    // and with the first of its row "Killing", as the Slayer view's smoke steps pick it.
+    // first row of the list with a setup outside the Wilderness) and of the Blue dragons task,
+    // without a monster picked and with the first of its row "Killing", as the Slayer view's smoke
+    // steps pick it.
     const { engines, fetchImpl } = await profileServices(dir);
-    const first = (await engines.bosses(accountId)).rows.find((row) => row.hasSetup);
+    const first = (await engines.bosses(accountId)).rows.find((row) => row.hasSetup && row.wilderness === null);
     expect(first).toMatchObject({ key: 'vorkath', name: 'Vorkath' });
     expect(TRAVEL_STAND_INS.boss).toBe(first.key);
     const { task } = await engines.slayer(accountId);
@@ -498,7 +500,7 @@ describe('smoke profile', () => {
     // shown as met is open, nothing the ways name is dropped, every place is one of the data.
     const values = Object.fromEntries(await Promise.all(TWELVE.map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
     const data = { ...travelCheckData(appTables(), values, { entries: slayerEntriesOf(values, appTables()) }), account: store.get(accountId), area: null };
-    const first = list.rows.find((row) => row.hasSetup);
+    const first = list.rows.find((row) => row.hasSetup && row.wilderness === null);
     const shown = [
       await engines.travel(accountId, { activityId: `boss:${first.key}` }),
       await engines.travel(accountId, { activityId: view.task.activityId, monster: view.task.monsters[0].page }),
@@ -511,6 +513,44 @@ describe('smoke profile', () => {
       expect(checked.pages.length).toBeGreaterThan(0);
     }
     // Every dataset was fresh in the cache: nothing was asked for.
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('smoke profile: the profile holds the six Wilderness pages, and its first Wilderness boss is picked for risk', async () => {
+    // The six gear pages of the Wilderness fixtures whole, with their bucket rows; the fixtures the
+    // dry run's tests seed from (fixtureRaw) do not hold them.
+    const raw = profileRaw();
+    for (const title of fx.WILDERNESS_GOLDEN) {
+      expect(raw.pages.get(title), title).toEqual(fx.wildernessRawPage(title));
+      expect(raw.bucketRows.filter((row) => row.page_name === title), title).toEqual(fx.wildernessBucketRows(title));
+      expect(fixtureRaw().pages.has(title), title).toBe(false);
+    }
+    expect(withWildernessPages(fixtureRaw()).pages.size).toBe(fixtureRaw().pages.size + 6);
+
+    const { accountId } = await buildSmokeProfile(dir);
+    const gear = (await readJsonFile('wiki-cache', 'gear-tables.json')).value;
+    for (const title of fx.WILDERNESS_GOLDEN) expect(gear.pages[title], title).toMatchObject({ title, aligned: true });
+
+    // The six bosses have a setup and a zone in the list; the first of them is what the run opens.
+    const { engines, settings, store, fetchImpl } = await profileServices(dir);
+    const list = await engines.bosses(accountId);
+    const zoned = list.rows.filter((row) => row.hasSetup && row.wilderness !== null);
+    expect(zoned.map((row) => row.key).sort()).toEqual(['callisto', 'calvarion', 'chaos-elemental', 'crazy-archaeologist', 'king-black-dragon', 'vetion']);
+    const [first] = zoned;
+    // With the mid bank and the prices of the profile the setup is picked for risk with a figure,
+    // and in Recommended every alternative that names an item or a group says what it costs to
+    // lose; the check of the dry run finds nothing in either.
+    const values = Object.fromEntries(await Promise.all(TWELVE.map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
+    const data = wildernessCheckData(appTables(), values);
+    for (const mode of ['bank', 'recommended']) {
+      await settings.set({ setupMode: mode });
+      const view = await engines.setup(accountId, { activityId: `boss:${first.key}`, variantId: null, onTask: false, monster: null });
+      expect(view.result.risk, mode).toMatchObject({ zone: first.wilderness.zone, kept: 3, limit: 25000, on: true, active: mode === 'bank' });
+      if (mode === 'bank') expect(typeof view.result.risk.total).toBe('number');
+      const checked = wildernessCheck(view, settings.get(), data, { zone: first.wilderness.zone, account: store.get(accountId) });
+      expect(checked.problems, mode).toEqual([]);
+    }
+    await settings.set({ setupMode: 'bank' });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
