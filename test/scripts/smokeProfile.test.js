@@ -449,13 +449,15 @@ describe('smoke profile', () => {
     expect(placesOf(views[0]).map((place) => place.page)).toEqual(['Ungael']);
     expect(placesOf(views[0])[0].route.source.page).toBe('Vorkath/Strategies');
     // Every place is drawn with a route, the boss's first place with its strategy page's and the
-    // task's with that of their own pages, and nothing is missing.
+    // task's with that of their own pages, but Ungael, the first place of Vorkath, a boss offered as
+    // a monster of the task, which takes Vorkath/Strategies' as on the boss's page (review of
+    // 2026-10-15 after Q1, finding 7); and nothing is missing.
     for (const view of views) {
       expect(view.missing).toEqual([]);
       expect(view.lockedPlaces).toEqual([]);
       for (const place of routedPlaces(view)) {
         expect(place.route.empty, place.label).toBeNull();
-        if (view !== views[0]) expect(place.route.source.page, place.label).toBe(place.page);
+        if (view !== views[0]) expect(place.route.source.page, place.label).toBe(place.page === 'Ungael' ? 'Vorkath/Strategies' : place.page);
       }
     }
     expect(fetchImpl).not.toHaveBeenCalled();
