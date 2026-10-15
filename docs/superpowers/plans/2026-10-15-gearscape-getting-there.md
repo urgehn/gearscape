@@ -339,6 +339,9 @@ Only what is new or changed. Types are plain JSON unless a line says `Map`.
 //   every word of one way of naming it stands in one quote (a quest's name; a skill's name and level; a diary's area and
 //   tier; one of an item's names; an unlock's quoted words), compared as evidenceProblems compares, without case and
 //   white space. A row, destination or code that says false is named only when it has evidence and all of it holds.
+//   Section 13, finding 8: validated: true needs at least one quote, also where the owner needs nothing (a connector,
+//   a destination of nothing more) or only what the bucket backs (a spell of no quest); an item row whose requirement
+//   is its item alone is the one exception (D27).
 // New requirement forms (base §9.1, evaluate.js):
 //   { t: 'quest', quest, state: 'partial' }   FINISHED met; NOT_STARTED unmet; IN_PROGRESS or not known: met when
 //        manual.unlocks[partialMarkId(quest)] is true ('travel:partial:' + slugOf(quest)), else unknown;

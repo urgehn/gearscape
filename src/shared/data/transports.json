@@ -1036,7 +1036,12 @@
       "sharedBase": false,
       "perPlace": false,
       "validated": true,
-      "evidence": [],
+      "evidence": [
+        {
+          "page": "Standard spellbook",
+          "quote": "Teleports the caster to the market square in Varrock."
+        }
+      ],
       "source": "https://oldschool.runescape.wiki/w/Varrock_Teleport"
     },
     {
@@ -1062,7 +1067,12 @@
       "sharedBase": false,
       "perPlace": false,
       "validated": true,
-      "evidence": [],
+      "evidence": [
+        {
+          "page": "Standard spellbook",
+          "quote": "Teleports the caster to the courtyard of Lumbridge Castle."
+        }
+      ],
       "source": "https://oldschool.runescape.wiki/w/Lumbridge_Teleport"
     },
     {
@@ -1088,7 +1098,12 @@
       "sharedBase": false,
       "perPlace": false,
       "validated": true,
-      "evidence": [],
+      "evidence": [
+        {
+          "page": "Standard spellbook",
+          "quote": "Teleports the caster to the centre of Falador."
+        }
+      ],
       "source": "https://oldschool.runescape.wiki/w/Falador_Teleport"
     },
     {
@@ -1114,7 +1129,12 @@
       "sharedBase": false,
       "perPlace": false,
       "validated": true,
-      "evidence": [],
+      "evidence": [
+        {
+          "page": "Standard spellbook",
+          "quote": "Teleports the caster to the gates of Camelot."
+        }
+      ],
       "source": "https://oldschool.runescape.wiki/w/Camelot_Teleport"
     },
     {
@@ -3783,7 +3803,12 @@
           ],
           "req": null,
           "validated": true,
-          "evidence": [],
+          "evidence": [
+            {
+              "page": "Drakan's medallion",
+              "quote": "It allows unlimited teleportation to Ver Sinhaza, Darkmeyer (after completion of Sins of the Father)"
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Drakan's_medallion"
         },
         {
@@ -3903,7 +3928,12 @@
           ],
           "req": null,
           "validated": true,
-          "evidence": [],
+          "evidence": [
+            {
+              "page": "Xeric's talisman",
+              "quote": "All teleports are available by default except for Xeric's Honour."
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Xeric's_talisman"
         },
         {
@@ -3913,7 +3943,12 @@
           ],
           "req": null,
           "validated": true,
-          "evidence": [],
+          "evidence": [
+            {
+              "page": "Xeric's talisman",
+              "quote": "All teleports are available by default except for Xeric's Honour."
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Xeric's_talisman"
         }
       ],
@@ -3951,7 +3986,12 @@
           ],
           "req": null,
           "validated": true,
-          "evidence": [],
+          "evidence": [
+            {
+              "page": "Digsite pendant",
+              "quote": "When enchanted, the pendant can be used to teleport to the north of the Digsite, west of the canal barge."
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Digsite_pendant"
         },
         {
@@ -4420,7 +4460,12 @@
           ],
           "req": null,
           "validated": true,
-          "evidence": [],
+          "evidence": [
+            {
+              "page": "Spirit tree",
+              "quote": "Additional completion of The Grand Tree is required to travel from the spirit tree at the Tree Gnome Stronghold, but is not required to travel to it."
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Spirit_tree"
         },
         {
@@ -4510,7 +4555,12 @@
           ],
           "req": null,
           "validated": true,
-          "evidence": [],
+          "evidence": [
+            {
+              "page": "Gnome glider",
+              "quote": "Ta Quir Priw – The Grand Tree, piloted by Captain Errdo"
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Gnome_glider"
         },
         {
@@ -4521,7 +4571,12 @@
           ],
           "req": null,
           "validated": true,
-          "evidence": [],
+          "evidence": [
+            {
+              "page": "Gnome glider",
+              "quote": "Kar-Hewo – Al Kharid, piloted by Captain Dalbur"
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Gnome_glider"
         },
         {
@@ -5046,7 +5101,12 @@
       "sharedBase": true,
       "perPlace": false,
       "validated": true,
-      "evidence": [],
+      "evidence": [
+        {
+          "page": "Kharidian Desert",
+          "quote": "Players may quickly travel to certain locations by using magic carpet rides, though some destinations are unavailable until certain quests have been completed."
+        }
+      ],
       "source": "https://oldschool.runescape.wiki/w/Magic_carpet"
     },
     {
@@ -5090,7 +5150,7 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": true,
+      "validated": false,
       "evidence": [],
       "source": "https://oldschool.runescape.wiki/w/Charter_ship"
     },
@@ -5110,7 +5170,7 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": true,
+      "validated": false,
       "evidence": [],
       "source": "https://oldschool.runescape.wiki/w/Swamp_Boaty"
     },
@@ -5174,7 +5234,12 @@
           ],
           "req": null,
           "validated": true,
-          "evidence": [],
+          "evidence": [
+            {
+              "page": "Minigame Teleport",
+              "quote": "|Last Man Standing|||| |"
+            }
+          ],
           "source": "https://oldschool.runescape.wiki/w/Minigame_Teleport"
         },
         {
@@ -5267,7 +5332,12 @@
       "sharedBase": false,
       "perPlace": false,
       "validated": true,
-      "evidence": [],
+      "evidence": [
+        {
+          "page": "Minigame Teleport",
+          "quote": "Minigame Teleport is a spell available on all spellbooks which provides players with a free teleport every twenty minutes to a minigame of their choice."
+        }
+      ],
       "source": "https://oldschool.runescape.wiki/w/Minigame_Teleport"
     },
     {
@@ -5520,7 +5590,12 @@
       "sharedBase": false,
       "perPlace": false,
       "validated": true,
-      "evidence": [],
+      "evidence": [
+        {
+          "page": "Wilderness Obelisk",
+          "quote": "In order to teleport, the player must first touch one of the obelisks, then stand in the 3x3 grid in the centre to teleport after a short delay."
+        }
+      ],
       "source": "https://oldschool.runescape.wiki/w/Wilderness_Obelisk"
     },
     {
@@ -5539,7 +5614,7 @@
       "destinations": null,
       "sharedBase": false,
       "perPlace": false,
-      "validated": true,
+      "validated": false,
       "evidence": [],
       "source": "https://oldschool.runescape.wiki/w/Wilderness_lever"
     },

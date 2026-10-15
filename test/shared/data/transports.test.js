@@ -271,8 +271,12 @@ describe('transports.json', () => {
     // The two Ancient tablets no saved page ties to Desert Treasure I stay not validated, and so
     // does the scroll of redirection (D7).
     expect(['item:carrallanger teleport (tablet)', 'item:lassar teleport (tablet)', 'item:scroll of redirection'].map((id) => rowOf(id).validated)).toEqual([false, false, false]);
+    // Three connectors no saved page says need nothing (review of 2026-10-15 after Q1, finding 8: a
+    // row that needs nothing is validated on a quote too, and the charter ship's page lists
+    // destinations with requirements of their own) are not validated either.
     expect(transports.methods.filter((method) => !method.validated).map((method) => method.id)).toEqual([
       'item:carrallanger teleport (tablet)', 'item:lassar teleport (tablet)', 'item:scroll of redirection',
+      'system:charter ship', 'system:swamp boaty', 'other:wilderness lever',
     ]);
   });
 
@@ -406,7 +410,7 @@ describe('validateTransports', () => {
     expect(only(spell(), bucket('Standard', 30))).toEqual(['spell:test teleport: no quote names 25 magic']);
     expect(only(spell(), bucket('Lunar', 25))).toEqual(['spell:test teleport: no quote names 25 magic']);
     // The quest still needs its quote.
-    expect(only(spell({ evidence: [] }), bucket('Standard', 25))).toEqual(["spell:test teleport: no quote names Cook's Assistant"]);
+    expect(only(spell({ evidence: [] }), bucket('Standard', 25))).toEqual(["spell:test teleport: no quote names Cook's Assistant", 'spell:test teleport: validated: true needs a quote of a saved page, also where it needs nothing']);
     // Backed in full and saying false, it must say true.
     expect(only(spell({ validated: false }), bucket('Standard', 25))).toEqual(['spell:test teleport: every quote holds and names every leaf, so the row must say validated: true']);
     // The bucket names the standard book "normal"; the table "Standard".
@@ -414,16 +418,42 @@ describe('validateTransports', () => {
       .toEqual(['Standard', 'Ancient', 'Lunar', 'Arceuus', null, null]);
   });
 
+  it('validated: true needs a quote also where an owner needs nothing, or only what the bucket backs (review finding 8)', () => {
+    // Invented rows over a page written here: a boat that needs nothing, a place of it that needs
+    // nothing more, a spell whose one leaf its bucket row backs, and an item row (D27: its
+    // requirement is the item, so it needs no quote).
+    const pages = new Map([['Test page', 'The Test boat needs no quest. |Test Place|||| | The Test Teleport is in the standard spellbook and needs no quest.']]);
+    const only = (row, spells = null) => validateTransports({ ...structuredClone(transports), fairyCodes: [], methods: [row] }, { questNames: questNames(), pages, spells });
+    const NEEDS = 'validated: true needs a quote of a saved page, also where it needs nothing';
+    const boat = (more = {}) => plainRow({ id: 'system:test boat', kind: 'system', name: 'Test boat', links: ['Test boat'], req: { t: 'all', of: [] }, ...more });
+    expect(only(boat())).toEqual([`system:test boat: ${NEEDS}`]);
+    expect(only(boat({ evidence: [{ page: 'Test page', quote: 'The Test boat needs no quest.' }] }))).toEqual([]);
+    // A destination of nothing, without a quote; and with one.
+    const place = { name: 'Test Place', words: ['test place'], req: null, validated: true, evidence: [], source: `${WIKI}Test_page` };
+    const withPlace = (destination) => boat({ evidence: [{ page: 'Test page', quote: 'The Test boat needs no quest.' }], destinations: [destination] });
+    expect(only(withPlace(place))).toEqual([`system:test boat, destination Test Place: ${NEEDS}`]);
+    expect(only(withPlace({ ...place, evidence: [{ page: 'Test page', quote: '|Test Place|||| |' }] }))).toEqual([]);
+    // A spell whose Magic level its bucket row backs still needs a quote that it needs no quest.
+    const spell = (more = {}) => plainRow({ id: 'spell:test teleport', kind: 'spell', name: 'Test Teleport', links: ['Test Teleport'], spellbook: 'Standard', req: { t: 'all', of: [skill('magic', 25)] }, ...more });
+    const bucket = new Map([['test teleport', { spellbook: 'Standard', level: 25 }]]);
+    expect(only(spell(), bucket)).toEqual([`spell:test teleport: ${NEEDS}`]);
+    expect(only(spell({ evidence: [{ page: 'Test page', quote: 'The Test Teleport is in the standard spellbook and needs no quest.' }] }), bucket)).toEqual([]);
+    // An item row needs none; a row that says false is not asked for one.
+    expect(only(plainRow({ req: { t: 'item', entries: [{ item: 'Ring of shadows' }], names: ['Ring of shadows'] } }))).toEqual([]);
+    expect(only(boat({ validated: false }))).toEqual([]);
+  });
+
   it('a combat level is named by the word "combat" and its level (D27)', () => {
     // An invented destination of a minigame teleport that asks for a combat level, as the page
     // Minigame Teleport writes it for Pest Control ("40+ combat level").
-    const pages = new Map([['Test page', '|Test Minigame||||40+ combat level |']]);
+    const pages = new Map([['Test page', 'The Test teleport can be cast from anywhere. |Test Minigame||||40+ combat level |']]);
     const row = (quote) => plainRow({
       id: 'minigame:test teleport',
       kind: 'minigame',
       name: 'Test teleport',
       links: ['Test teleport'],
       req: { t: 'all', of: [] },
+      evidence: [{ page: 'Test page', quote: 'The Test teleport can be cast from anywhere.' }],
       destinations: [{ name: 'the Test Minigame', words: ['test minigame'], req: { t: 'combat', level: 40 }, validated: true, evidence: [{ page: 'Test page', quote }], source: `${WIKI}Test_page` }],
     });
     const only = (method) => validateTransports({ ...structuredClone(transports), fairyCodes: [], methods: [method] }, { questNames: questNames(), pages });

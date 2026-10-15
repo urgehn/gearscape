@@ -1351,8 +1351,12 @@ function namings(leaf) {
 // item row: its requirement is the item). → [string]: D27. The quotes, as evidenceProblems() of
 // the tables of 3a holds them (each on the plain text of its saved page), and every leaf of the
 // requirement named in one of them; validated: true is refused with any of that, and an owner
-// whose quotes all hold and name every leaf, and that says false, is named.
-function transportEvidenceProblems(owner, pages, exempt) {
+// whose quotes all hold and name every leaf, and that says false, is named. quoteless: the owner
+// may say validated: true without any quote (an item row whose requirement is its item, D27);
+// every other one needs one, also where it needs nothing or only what the bucket backs (review of
+// 2026-10-15 after Q1, finding 8: a connector or a destination of nothing was validated on no
+// words of the wiki at all).
+function transportEvidenceProblems(owner, pages, exempt, quoteless = false) {
   const evidence = listOfReq(owner.evidence).filter((entry) => isObject(entry) && isText(entry.page) && isText(entry.quote));
   const quotes = evidenceProblems({ ...owner, evidence, validated: true }, [], pages);
   const keys = evidence.map((entry) => quoteKey(entry.quote));
@@ -1362,6 +1366,7 @@ function transportEvidenceProblems(owner, pages, exempt) {
     return named ? [] : [`no quote names ${ways[0]?.said ?? leaf.t}`];
   });
   const problems = [...quotes, ...unnamed];
+  if (owner.validated === true && evidence.length === 0 && !quoteless) problems.push('validated: true needs a quote of a saved page, also where it needs nothing');
   if (owner.validated === true) return problems;
   return problems.length === 0 && evidence.length > 0 ? ['every quote holds and names every leaf, so the row must say validated: true'] : [];
 }
@@ -1469,7 +1474,8 @@ export function validateTransports(table, { questNames, pages = null, spells = n
       const fromBucket = (leaf) => isObject(bucketRow) && bucketRow.spellbook === method.spellbook
         && leaf.t === 'skill' && leaf.skill === 'magic' && leaf.level === bucketRow.level;
       const exempt = (leaf) => (method.kind === 'item' && leaf.t === 'item') || fromBucket(leaf);
-      for (const problem of transportEvidenceProblems(method, pages, exempt)) say(problem);
+      const itemOnly = method.kind === 'item' && leavesOf(method.req).length > 0 && leavesOf(method.req).every((leaf) => leaf.t === 'item');
+      for (const problem of transportEvidenceProblems(method, pages, exempt, itemOnly)) say(problem);
       for (const destination of Array.isArray(destinations) ? destinations.filter(isObject) : []) {
         for (const problem of transportEvidenceProblems(destination, pages, () => false)) problems.push(`${label}, destination ${destination.name}: ${problem}`);
       }
