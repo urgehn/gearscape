@@ -130,6 +130,8 @@
 #content[data-enter] .account-choices > *,
 #content[data-enter] .ready-bosses > *,
 #content[data-enter] .goal-rows > *,
+#content[data-enter] .diary-area-list > *,
+#content[data-enter] .ca-group-list > *,
 #content[data-enter] .setup-picks > *,
 #content[data-enter] .slayer-choices > *,
 #content[data-enter] .slayer-monsters > *,
@@ -165,6 +167,8 @@
 .setup-picker:has(> .setup-picks > [data-acted]) ~ *,
 .task-card:has(:is(.slayer-monsters, .slayer-choices) > [data-acted]) ~ *,
 .setup-tabs:has([data-acted]) ~ *,
+.progress-tabs:has([data-acted]) ~ *,
+.progress-bar:has([data-acted]) ~ *,
 .boss-bar:has([data-acted]) ~ .boss-list > * { animation: acted-fade var(--dur-3) var(--ease-out) both; }
 
 /* A fold that was opened: what it holds fades in below its control. The key of a setup fades in
@@ -225,6 +229,8 @@
   .setup-picker:has(> .setup-picks > [data-acted]) ~ *,
   .task-card:has(:is(.slayer-monsters, .slayer-choices) > [data-acted]) ~ *,
   .setup-tabs:has([data-acted]) ~ *,
+  .progress-tabs:has([data-acted]) ~ *,
+  .progress-bar:has([data-acted]) ~ *,
   .boss-bar:has([data-acted]) ~ .boss-list > *,
   .fold:has(> .fold-toggle[data-acted][aria-expanded="true"]) > .fold-body,
   .boss-bar:has(> .boss-filters-toggle[data-acted][aria-expanded="true"]) > .boss-filter-line,

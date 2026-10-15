@@ -4,8 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
-import { FOLDS, setFold } from '../../../src/renderer/components/fold.js';
-import { focusSelector, pageTitle } from '../../../src/renderer/frame.js';
+import { FOLDS, KEYED_FOLDS, setFold } from '../../../src/renderer/components/fold.js';
+import { NAV_GROUPS, focusSelector, pageTitle } from '../../../src/renderer/frame.js';
 import { toString } from '../../../src/renderer/html.js';
 import { VIEWS } from '../../../src/renderer/views/index.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
@@ -17,6 +17,8 @@ import {
   NEXT_KINDS,
   KNOWN_ACCOUNTS,
   NOW,
+  QUESTS_KINDS,
+  QUEST_PAGES,
   SETUP_KINDS,
   accountAnswer,
   accountData,
@@ -28,6 +30,7 @@ import {
   datasets,
   nextSample,
   nextStepsView,
+  questsSample,
   SLAYER_KINDS,
   settingsData,
   setupView,
@@ -68,7 +71,10 @@ const GLOBAL_ACTIONS = [
 ];
 const EVENTS = ['account-changed', 'sync-status', 'data-status'];
 // The actions of a switch or a fold that show the view again around the control that was used.
-const REDRAWING = ['fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'setup-risk', 'slayer-choose', 'slayer-monster', 'boss-sort', 'boss-state', 'bank-sort', 'travel-place', 'travel-have'];
+const REDRAWING = [
+  'fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'setup-risk', 'slayer-choose', 'slayer-monster', 'boss-sort', 'boss-state', 'bank-sort',
+  'travel-place', 'travel-have', 'quests-tab', 'quests-order', 'quests-filter',
+];
 
 // The bank setup of Vorkath with a second wiki inventory, so that the tabs of the panel are on
 // screen. No setup of the fixtures has two.
@@ -155,6 +161,8 @@ const SAMPLES = {
   ],
   // The list in each of its states, and a page of each kind (the states below open them).
   next: [FRESH_INSTALL().next, ...NEXT_KINDS.map(nextSample)],
+  // Each tab in each of its states, and the page of a quest and of a tier (the states below open them).
+  quests: [FRESH_INSTALL().quests, ...QUESTS_KINDS.map(questsSample)],
   settings: [
     FRESH_INSTALL().settings,
     settingsData(),
@@ -201,6 +209,13 @@ const STATES = [
   // Getting there: the other ways of the places of the samples open, on the page of Vorkath too.
   { open: 'vorkath', goal: NEXT_GOALS.boss, travelOpen: { 'test-dungeon': true, 'taverley-dungeon': true, 'test-cave': true } },
   { goal: NEXT_GOALS.slayer, travelOpen: { 'test-dungeon': true, 'taverley-dungeon': true, 'test-cave': true } },
+  // Quests & Diaries: the page of a quest, of a quest set by hand and of a tier; the quests in another
+  // order and all of them; twenty open tasks; an area and two bosses opened, with the rewards of their
+  // tiers.
+  { quest: QUEST_PAGES.quest, tier: QUEST_PAGES.tier },
+  { quest: QUEST_PAGES.hand, order: 'state', filter: 'all' },
+  { order: 'name', caShown: 20 },
+  { shared: { folds: { diaryArea: { morytania: true, 'kourend-and-kebos': true }, caGroup: { 'aberrant-spectre': true, 'abyssal-sire': true }, diaryRewards: true } } },
   // Every fold open, as the state every view shares holds it (components/fold.js).
   { shared: { folds: { why: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true, goalGroup: true, diaryRewards: true } } },
 ];
@@ -225,8 +240,9 @@ const markupOf = (view) =>
 const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
 
 describe('view registry', () => {
-  it('view registry: lists Dashboard, Account, Bank, Bosses, Slayer, Next steps and Settings, the Dashboard first', () => {
-    // The order of the sidebar. The first is the view the app opens with.
+  it('views: next and quests are in VIEWS, in the order of the rail', () => {
+    // The order of the sidebar. The first is the view the app opens with; Next steps and Quests &
+    // Diaries stand under "Progress" in that order (D22), Settings at the foot.
     expect(VIEWS.map((view) => [view.id, view.title])).toEqual([
       ['dashboard', 'Dashboard'],
       ['account', 'Account'],
@@ -234,8 +250,11 @@ describe('view registry', () => {
       ['bosses', 'Bosses'],
       ['slayer', 'Slayer'],
       ['next', 'Next steps'],
+      ['quests', 'Quests & Diaries'],
       ['settings', 'Settings'],
     ]);
+    const railed = NAV_GROUPS.flatMap((group) => group.views).filter((id) => VIEWS.some((view) => view.id === id));
+    expect(VIEWS.map((view) => view.id).filter((id) => railed.includes(id))).toEqual(railed);
   });
 
   it('has a set of samples for every view', () => {
@@ -420,11 +439,17 @@ describe('the keyboard focus after a fold', () => {
             const selector = focusSelector({ id, dataset: { action: 'fold', fold: name } });
             expect(selector, `${view.id} ${name}`).toBe(`[id="${own}"]`);
             const state = { now: NOW, ...base, shared: { folds: {} } };
-            setFold(state, name);
+            // As the global action turns it over: a keyed fold (an area of the diaries) by its key.
+            setFold(state, name, null, key);
             const open = toString(view.render(data, state));
             const again = open.match(new RegExp(`<button [^>]*id="${own}"[^>]*>`, 'g')) ?? [];
             expect(again, `${view.id} ${name}`).toHaveLength(1);
             expect(again[0]).toContain(`data-fold="${name}"${key === null ? '' : ` data-key="${key}"`} aria-expanded="true"`);
+            // A keyed fold opens its own key alone: the next control of it stays closed.
+            if (KEYED_FOLDS.includes(name)) {
+              const others = [...open.matchAll(new RegExp(`<button [^>]*data-action="fold" data-fold="${name}" data-key="([^"]*)" aria-expanded="(true|false)"`, 'g'))];
+              expect(others.filter((match) => match[2] === 'true').map((match) => match[1]), `${view.id} ${name}`).toEqual([key]);
+            }
           }
         }
       }

@@ -18,12 +18,12 @@ import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { connectPointer } from '../components/getConnected.js';
 import { fold, foldOpen, openFolds, setFold } from '../components/fold.js';
 import { staleChip } from '../components/freshnessChip.js';
-import { BOSS_KINDS, goalPanel, panelBosses, panelGoals, panelMarks } from '../components/goalPanel.js';
-import { GOAL_TYPE_LABELS, QUEST_STATE_INPUT, QUEST_STATE_OPTIONS, goalControl, goalLines, goalRow } from '../components/goalRow.js';
+import { BOSS_KINDS, goalPageHead, goalPanel, goalSummary, panelBosses, panelGoals, panelMarks } from '../components/goalPanel.js';
+import { QUEST_STATE_INPUT, QUEST_STATE_OPTIONS, goalControl, goalLines, goalRow } from '../components/goalRow.js';
 import { travelActions } from '../components/gettingThere.js';
-import { quietReasonLine, reasonLine, reasonList } from '../components/reasonLine.js';
+import { quietReasonLine, reasonList } from '../components/reasonLine.js';
 import { markOf } from '../components/reqLines.js';
-import { SETUP_MODES, fullListOf, toggleFullList, toggleRiskMode, wikiPageUrl } from '../components/setupPanel.js';
+import { SETUP_MODES, fullListOf, toggleFullList, toggleRiskMode } from '../components/setupPanel.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
 import { openBossPatch } from './bosses.js';
@@ -230,20 +230,14 @@ function listView(data, state) {
 
 // --- The page of a step -------------------------------------------------------------------------
 
-// The way to a page of the wiki, where the step has one.
-function wikiButton(title) {
-  const url = wikiPageUrl(title);
-  return url === null ? '' : html`<button type="button" class="btn btn-sm" data-action="open-external" data-url="${url}">Wiki</button>`;
-}
-
 // The ways out of the page into the view that holds more of it: a boss's page in the Bosses view,
-// the Slayer task in the Slayer view.
+// the Slayer task in the Slayer view. The way to the wiki follows them (goalPageHead).
 function headActions(detail) {
-  const { panel, goal } = detail;
+  const { panel } = detail;
   const key = bossKeyOf(panel);
-  return html`<span class="goal-head-actions">${
+  return html`${
     key === null || !isText(panel.row?.key) ? '' : html`<button type="button" class="btn btn-sm" data-action="goal-boss" data-boss="${key}">Open in Bosses</button>`
-  }${panel.kind === 'slayer' ? html`<button type="button" class="btn btn-sm" data-action="open-slayer">Open in Slayer</button>` : ''}${wikiButton(goal.wikiPage)}</span>`;
+  }${panel.kind === 'slayer' ? html`<button type="button" class="btn btn-sm" data-action="open-slayer">Open in Slayer</button>` : ''}`;
 }
 
 // The state of the setup panel of a page: as the Bosses view hands it for a boss (with the step's own
@@ -259,7 +253,6 @@ function pageView(data, detail, state) {
   const { goal, panel } = detail;
   const { now } = state;
   const said = goalLines(goal);
-  const type = Object.hasOwn(GOAL_TYPE_LABELS, goal.type) ? GOAL_TYPE_LABELS[goal.type] : '';
   const control = goalControl(goal, 'goal-control');
   const parts = {
     setup: shownSetup(data, state),
@@ -271,9 +264,9 @@ function pageView(data, detail, state) {
   const travel = { now, open: isRecord(state.travelOpen) ? state.travelOpen : {}, folds: openFolds(state) };
   return html`<div class="stack">
     ${notices(data.next)}
-    <div class="goal-page-head" id="goal-page" tabindex="-1"><h2 class="goal-title">${goal.title}</h2>${type === '' ? '' : html`<span class="goal-type">${type}</span>`}${headActions(detail)}</div>
+    ${goalPageHead(goal, headActions(detail))}
     ${chips(data.next, data.account, now)}
-    <section class="card goal-summary"><div class="goal-lines">${said.map((line) => reasonLine(line, now))}</div>${control === '' ? '' : html`<div class="goal-control">${control}</div>`}</section>
+    ${goalSummary(said, now, control)}
     ${goalPanel(detail, parts, { now, folds: openFolds(state), setup: setupState(panel, state), travel }, said)}
   </div>`;
 }

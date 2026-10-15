@@ -20,7 +20,7 @@ import { GOAL_TYPE_LABELS } from './goalRow.js';
 import { gettingThere } from './gettingThere.js';
 import { quietReasonLine, reasonLine, reasonList } from './reasonLine.js';
 import { leafMarks, reqLines } from './reqLines.js';
-import { setupPanel } from './setupPanel.js';
+import { setupPanel, wikiPageUrl } from './setupPanel.js';
 
 export const NEED_TITLE = 'What do I need';
 const TITLES = {
@@ -61,7 +61,9 @@ const depthClass = (depth) => DEPTH_CLASSES[Math.min(Math.max(Number.isInteger(d
 
 // The way to the page of a boss in the Bosses view, with its setup (the action goal-boss of the view).
 const bossButton = (key, label = 'Setup') => html`<button type="button" class="btn btn-sm" data-action="goal-boss" data-boss="${key}">${label}</button>`;
-function stateBadge(state) {
+// The state of a boss as its badge: the word in the colour of the state (a state of no other form
+// reads "Not known").
+export function stateBadge(state) {
   const [, word, className] = BOSS_STATES.find(([known]) => known === state) ?? BOSS_STATES.at(-1);
   return html`<span class="badge ${className}">${word}</span>`;
 }
@@ -109,19 +111,22 @@ function questBody(panel, now, said) {
 
 // --- A diary tier -------------------------------------------------------------------------------
 
-function rewardLine(reward, now) {
-  const line = reasonLine(reward.reason, now);
+function rewardLine(reward, now, quiet = false) {
+  const line = quiet ? quietReasonLine(reward.reason, now) : reasonLine(reward.reason, now);
   if (line === '') return '';
   return html`<div class="goal-reward ${depthClass(reward.depth)}">${line}${isRecord(reward.matters) ? quietReasonLine(reward.matters, now) : ''}</div>`;
 }
 
-// The rewards of a tier: those that matter in sight, the rest behind the fold diaryRewards.
-function rewardsPart(rewards, now, folds) {
+// The rewards of a tier: those that matter in sight, the rest behind the fold diaryRewards. key: where
+// a view draws the rewards of several tiers (the Achievement Diaries tab), what tells their controls
+// apart; the one fold opens them all, as a way of reading. folds: the open folds (openFolds). quiet:
+// every line quiet, in a list (as reqLines takes it).
+export function rewardsPart(rewards, now, folds = {}, key = null, quiet = false) {
   const all = records(rewards);
-  const matter = all.filter((reward) => isRecord(reward.matters)).map((reward) => rewardLine(reward, now)).filter((line) => line !== '');
-  const others = all.filter((reward) => !isRecord(reward.matters)).map((reward) => rewardLine(reward, now)).filter((line) => line !== '');
+  const matter = all.filter((reward) => isRecord(reward.matters)).map((reward) => rewardLine(reward, now, quiet)).filter((line) => line !== '');
+  const others = all.filter((reward) => !isRecord(reward.matters)).map((reward) => rewardLine(reward, now, quiet)).filter((line) => line !== '');
   if (matter.length === 0 && others.length === 0) return '';
-  const rest = others.length === 0 ? '' : fold('diaryRewards', OTHER_REWARDS(others.length), folds.diaryRewards === true, html`<div class="goal-rewards">${others}</div>`);
+  const rest = others.length === 0 ? '' : fold('diaryRewards', OTHER_REWARDS(others.length), folds?.diaryRewards === true, html`<div class="goal-rewards">${others}</div>`, '', key);
   return part(TITLES.rewards, html`${matter.length === 0 ? '' : html`<div class="goal-rewards">${matter}</div>`}${rest}`);
 }
 
@@ -203,6 +208,29 @@ function setupCard(panel, parts, state) {
   else if (boss && isRecord(panel.row) && panel.row.hasSetup !== true && !listOf(parts.missing).some((name) => SETUP_SOURCES.includes(name))) content = html`<div class="note-box">${NO_GEAR_TABLE}</div>`;
   else if (isRecord(parts.setup)) content = setupPanel(boss ? parts.setup : { ...parts.setup, taskSwitch: false }, state.setup ?? { now: state.now });
   return content === '' ? '' : html`<section class="card"><div class="card-header"><div class="card-title">${TITLES.setup}</div></div>${content}</section>`;
+}
+
+// --- The head and the summary of a page -----------------------------------------------------------
+
+// The way to a page of the wiki, where the step has one.
+function wikiButton(title) {
+  const url = wikiPageUrl(title);
+  return url === null ? '' : html`<button type="button" class="btn btn-sm" data-action="open-external" data-url="${url}">Wiki</button>`;
+}
+
+// goal: a GoalRow. before: the ways out of the page the view has of its own (Open in Bosses), which
+// stand before the way to the wiki. → the head of a step's page: its title, which takes the keyboard
+// focus when the page opens (#goal-page), the label of its kind and the ways out. Next steps and
+// Quests & Diaries draw the same head.
+export function goalPageHead(goal, before = '') {
+  const type = Object.hasOwn(GOAL_TYPE_LABELS, goal.type) ? GOAL_TYPE_LABELS[goal.type] : '';
+  return html`<div class="goal-page-head" id="goal-page" tabindex="-1"><h2 class="goal-title">${goal.title}</h2>${type === '' ? '' : html`<span class="goal-type">${type}</span>`}<span class="goal-head-actions">${before}${wikiButton(goal.wikiPage)}</span></div>`;
+}
+
+// said: the reasons of the summary (goalLines of goalRow.js), in full with their tags. control: the
+// markup of what only the user can answer of the step, or ''. → the card under the head of a page.
+export function goalSummary(said, now, control = '') {
+  return html`<section class="card goal-summary"><div class="goal-lines">${records(said).map((line) => reasonLine(line, now))}</div>${control === '' ? '' : html`<div class="goal-control">${control}</div>`}</section>`;
 }
 
 // The card of the parts that are not empty, under the heading "What do I need"; nothing for none.

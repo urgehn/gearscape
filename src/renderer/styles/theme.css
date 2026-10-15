@@ -684,7 +684,8 @@ input[type="radio"]:disabled {
 .boss-states,
 .boss-sort-track,
 .slayer-choices,
-.slayer-monsters {
+.slayer-monsters,
+.progress-tabs {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -711,7 +712,8 @@ input[type="radio"]:disabled {
 .boss-states > .setup-seg,
 .boss-sort-track > .setup-seg,
 .slayer-choices > .setup-seg,
-.slayer-monsters > .setup-seg {
+.slayer-monsters > .setup-seg,
+.progress-tabs > .setup-seg {
   padding: 5px 13px;
   border-color: transparent;
   border-radius: 6px;
@@ -727,7 +729,8 @@ input[type="radio"]:disabled {
 .boss-states > .setup-seg:focus-visible,
 .boss-sort-track > .setup-seg:focus-visible,
 .slayer-choices > .setup-seg:focus-visible,
-.slayer-monsters > .setup-seg:focus-visible { outline-offset: -2px; }
+.slayer-monsters > .setup-seg:focus-visible,
+.progress-tabs > .setup-seg:focus-visible { outline-offset: -2px; }
 
 .setup-seg:hover {
   border-color: var(--line-strong);
@@ -741,7 +744,8 @@ input[type="radio"]:disabled {
 .boss-states > .setup-seg:hover,
 .boss-sort-track > .setup-seg:hover,
 .slayer-choices > .setup-seg:hover,
-.slayer-monsters > .setup-seg:hover {
+.slayer-monsters > .setup-seg:hover,
+.progress-tabs > .setup-seg:hover {
   border-color: transparent;
   background: rgba(138, 154, 184, 0.09);
 }
@@ -754,7 +758,8 @@ input[type="radio"]:disabled {
 .boss-states > .setup-seg[aria-pressed="true"],
 .boss-sort-track > .setup-seg[aria-pressed="true"],
 .slayer-choices > .setup-seg[aria-pressed="true"],
-.slayer-monsters > .setup-seg[aria-pressed="true"] {
+.slayer-monsters > .setup-seg[aria-pressed="true"],
+.progress-tabs > .setup-seg[aria-pressed="true"] {
   border-color: var(--accent-line);
   background: linear-gradient(180deg, rgba(232, 186, 80, 0.2), rgba(200, 155, 60, 0.1));
   color: var(--accent-bright);

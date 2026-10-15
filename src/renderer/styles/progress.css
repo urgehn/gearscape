@@ -1,9 +1,10 @@
 /* Progress: the rows of Next steps (components/goalRow.js), the requirement lines of a step
-   (components/reqLines.js) and the page of a step with "What do I need" (components/goalPanel.js,
-   views/next.js). Built from what is there: cards, reason lines, buttons, the folds and the setup and
-   Getting there of the Bosses view. A row is a raised surface (theme.css, "RAISED SURFACES") that
-   does not answer the pointer; its title is the one control that opens it. The label of a step's
-   kind and the headings inside a card are section labels (theme.css, "SECTION LABELS"). */
+   (components/reqLines.js), the page of a step with "What do I need" (components/goalPanel.js,
+   views/next.js) and the three tabs of Quests & Diaries (components/questList.js, diaryList.js,
+   caList.js, views/quests.js). Built from what is there: cards, reason lines, buttons, the folds and
+   the setup and Getting there of the Bosses view. A row is a raised surface (theme.css, "RAISED
+   SURFACES") that does not answer the pointer; its title is the one control that opens it. The label
+   of a step's kind and the headings inside a card are section labels (theme.css, "SECTION LABELS"). */
 
 /* === THE ROWS === */
 .goal-rows {
@@ -228,3 +229,102 @@
 
 /* The steps of the Dashboard stand in their card as the rows of Next steps. */
 .dash-next .reason-list { max-width: 100%; }
+
+/* === QUESTS & DIARIES (views/quests.js) ===
+   The tabs are a track of positions (theme.css, "SWITCHES AND TABS"); what a tab, an order or a
+   filter changed fades in below it (motion.css). The bodies are cards of rows, the areas and bosses
+   folds of their own (fold.js). */
+
+/* What the sync does not say, above a tab, as wide as the column. */
+.progress-notes .reason-list { max-width: 100%; }
+
+/* A count that is not known: its label and the words. */
+.progress-unknown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.progress-unknown-value {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.quest-total-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* The order and the filter of the quests, one line above the rows that wraps with the window. */
+.progress-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+  margin-bottom: 12px;
+}
+
+/* A quiet line under the title of a card: how its rows are chosen or ordered. */
+.progress-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+
+/* The areas of the diaries and the bosses of the Combat Achievements, one fold each. */
+.diary-area-list,
+.ca-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* The four tiers of an area that is open: each its own block behind a faint line. */
+.diary-tiers {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 6px 0 8px;
+}
+
+.diary-tier,
+.ca-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+
+.diary-tier-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.diary-tier > .goal-head { align-items: center; }
+
+/* The tiers of the Combat Achievements: a table, its mark beside the word of the last column. */
+.ca-tier-table { margin: 12px 0 10px; }
+
+.ca-reached {
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.ca-group-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ca-group-task {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}

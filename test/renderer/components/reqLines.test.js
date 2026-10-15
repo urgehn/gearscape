@@ -2,7 +2,7 @@
 // notes, "I have this" beside a leaf only the user can answer, "Undo" beside one the user marked, and
 // the advice under a heading of its own after what is required.
 import { describe, expect, it } from 'vitest';
-import { reasonLine } from '../../../src/renderer/components/reasonLine.js';
+import { quietReasonLine, reasonLine } from '../../../src/renderer/components/reasonLine.js';
 import { MARK_LABELS, SOFT_TITLE, leafMarks, markButton, reqLines } from '../../../src/renderer/components/reqLines.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
@@ -75,6 +75,18 @@ describe('reqLines', () => {
     expect(leafMarks(null)).toEqual([]);
     // A button without an id where none is given.
     expect(toString(markButton({ id: 'progress:ca:hard', have: false }))).toBe('<button type="button" class="btn btn-sm goal-mark" data-action="progress-mark" data-mark="progress:ca:hard" data-have="yes">I have this</button>');
+  });
+
+  it('reqLines: in a list the lines are quiet, their source a mark (quiet: true), as a list of Quests & Diaries draws them', () => {
+    const open = goalDetail(NEXT_GOALS.marked).goal.leaves;
+    const chompy = open.find((entry) => entry.mark !== null);
+    const markup = draw(open, { prefix: 'q', quiet: true });
+    expect(markup).not.toContain('reason-tag');
+    expect(markup).toContain(`<div class="goal-req-main">${toString(quietReasonLine(chompy.reason, NOW))}<button type="button" class="btn btn-sm goal-mark" id="q-mark-${open.indexOf(chompy)}"`);
+    // The same lines, the same marks, as without it.
+    const said = [...markup.matchAll(/<div class="reason reason-quiet reason-[a-z]+"><span class="reason-text">([^<]*)<\/span>/g)].map((match) => match[1]);
+    expect(said.filter((text) => open.some((entry) => sentence(entry.reason) === text))).toEqual(open.map((entry) => sentence(entry.reason)));
+    expect(count(markup, 'data-action="progress-mark"')).toBe(1);
   });
 
   it('escapes what comes from the wiki', () => {

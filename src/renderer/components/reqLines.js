@@ -35,20 +35,23 @@ export function leafMarks(leaves) {
 }
 
 // One leaf: its sentence, its notes quietly under it, and its mark. i: its place among the leaves.
-function leafLine(leaf, i, now, prefix) {
+// quiet: the sentence too is quiet, its source a mark (a list), not a tag (a page).
+function leafLine(leaf, i, now, prefix, quiet) {
   const mark = markOf(leaf.mark);
   const notes = listOf(leaf.notes).map((note) => quietReasonLine(note, now)).filter((line) => line !== '');
-  return html`<div class="goal-req"><div class="goal-req-main">${reasonLine(leaf.reason, now)}${mark === null ? '' : markButton(mark, `${prefix}-mark-${i}`)}</div>${
+  return html`<div class="goal-req"><div class="goal-req-main">${quiet ? quietReasonLine(leaf.reason, now) : reasonLine(leaf.reason, now)}${mark === null ? '' : markButton(mark, `${prefix}-mark-${i}`)}</div>${
     notes.length === 0 ? '' : html`<div class="goal-req-notes">${notes}</div>`
   }</div>`;
 }
 
 // leaves: the leaves of a goal, in tree order. now: what an age is measured against. prefix: what the
-// ids of the marks start with, so two lists on one page have ids of their own.
+// ids of the marks start with, so two lists on one page have ids of their own. quiet: true in a list
+// (the tabs of Quests & Diaries), where a tag behind every line is noise; the page of a step says them
+// in full.
 // → markup: the required leaves, then the advice under its heading; nothing for no leaf.
-export function reqLines(leaves, now, { prefix = 'req' } = {}) {
+export function reqLines(leaves, now, { prefix = 'req', quiet = false } = {}) {
   const all = listOf(leaves).filter(isRecord);
-  const line = (leaf) => leafLine(leaf, all.indexOf(leaf), now, prefix);
+  const line = (leaf) => leafLine(leaf, all.indexOf(leaf), now, prefix, quiet === true);
   const hard = all.filter((leaf) => leaf.soft !== true);
   const soft = all.filter((leaf) => leaf.soft === true);
   return html`${hard.length === 0 ? '' : html`<div class="goal-reqs">${hard.map(line)}</div>`}${

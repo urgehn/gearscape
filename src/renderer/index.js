@@ -393,8 +393,9 @@ const GLOBAL = {
     'account-manage': manageAccounts,
     // Opens or closes a fold of the view on screen ("Why this setup", "Key", …; components/fold.js).
     // Whether it is open is kept for the session in the state every view shares, and the view is
-    // shown again, so what it holds fades in under the acted mark.
-    fold: (ctx, dataset) => (setFold(ctx.state, dataset.fold) ? ctx.reload() : undefined),
+    // shown again, so what it holds fades in under the acted mark. A fold whose keys open each on
+    // its own (an area of the diaries) is turned over for the key of its control.
+    fold: (ctx, dataset) => (setFold(ctx.state, dataset.fold, null, dataset.key ?? null) ? ctx.reload() : undefined),
   },
   inputs: {
     // The account to show while nobody is logged in, from the account menu of the chip.

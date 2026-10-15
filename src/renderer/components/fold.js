@@ -30,31 +30,63 @@ export const FOLDS = Object.freeze([
   'placesElsewhere', // a Konar task's other places, where kills do not count (gettingThere.js)
   'risk', // the wiki's rules of a death in the Wilderness, under a Wilderness setup (setupPanel.js)
   'goalGroup', // the steps whose state the sync cannot give, "State not known" (views/next.js)
-  'diaryRewards', // the rewards of a diary tier that matter to none of what GearScape follows (goalPanel.js)
+  'diaryRewards', // the rewards of a diary tier that matter to none of what GearScape follows (goalPanel.js, diaryList.js)
+  'diaryArea', // an area of the Achievement Diaries with its four tiers, each area by its own key (diaryList.js)
+  'caGroup', // the Combat Achievement tasks of one boss, each boss by its own key (caList.js)
 ]);
 
-const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+// The folds a view draws once per key whose keys open and close each on its own: twelve areas of the
+// diaries, some ninety bosses of the Combat Achievements, of which the user opens the one to read.
+// Their state is { [key]: true } of the keys open. (A fold of one key for all, as notFound, is a
+// choice of how to read every place it stands, and opens with any of its controls.)
+export const KEYED_FOLDS = Object.freeze(['diaryArea', 'caGroup']);
+// A key of such a fold, as the ids of its controls carry it.
+const FOLD_KEY = /^[a-z0-9-]{1,80}$/;
 
-// state: the state of a view. → whether the fold `name` is open. A state without the shared
-// object, and a name that is no fold, read as closed.
-export function foldOpen(state, name) {
-  const folds = isRecord(state?.shared) && isRecord(state.shared.folds) ? state.shared.folds : null;
-  return folds !== null && FOLDS.includes(name) && folds[name] === true;
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isKey = (key) => typeof key === 'string' && FOLD_KEY.test(key);
+const foldsOf = (state) => (isRecord(state?.shared) && isRecord(state.shared.folds) ? state.shared.folds : null);
+// The keys open of a keyed fold, as the shared state holds them.
+const keysOf = (folds, name) => (isRecord(folds?.[name]) ? Object.fromEntries(Object.entries(folds[name]).filter(([key, open]) => isKey(key) && open === true)) : {});
+
+// state: the state of a view. key: the key of a keyed fold (KEYED_FOLDS), else not given.
+// → whether the fold `name` is open. A state without the shared object, a name that is no fold and
+// a keyed fold without a key of its form read as closed.
+export function foldOpen(state, name, key = null) {
+  const folds = foldsOf(state);
+  if (folds === null || !FOLDS.includes(name)) return false;
+  if (KEYED_FOLDS.includes(name)) return isKey(key) && Object.hasOwn(keysOf(folds, name), key);
+  return folds[name] === true;
 }
 
-// → { [name]: true } of the folds that are open: what a component that draws several of them is
-// handed, so it never sees the state of the view itself.
+// → { [name]: true } of the folds that are open, and { [name]: { [key]: true } } of the keys open of
+// a keyed fold: what a component that draws several of them is handed, so it never sees the state
+// of the view itself.
 export function openFolds(state) {
-  return Object.fromEntries(FOLDS.filter((name) => foldOpen(state, name)).map((name) => [name, true]));
+  const folds = foldsOf(state);
+  return Object.fromEntries(FOLDS.flatMap((name) => {
+    if (!KEYED_FOLDS.includes(name)) return foldOpen(state, name) ? [[name, true]] : [];
+    const keys = keysOf(folds, name);
+    return Object.keys(keys).length > 0 ? [[name, keys]] : [];
+  }));
 }
 
 // Opens or closes the fold `name` in `state.shared`; a state without that object is given one.
-// open: true or false sets it, anything else turns it over. → whether it did anything.
-export function setFold(state, name, open = null) {
+// open: true or false sets it, anything else turns it over. key: the key of a keyed fold, which
+// needs one; any other fold leaves it aside. → whether it did anything.
+export function setFold(state, name, open = null, key = null) {
   if (!FOLDS.includes(name) || !isRecord(state)) return false;
+  const keyed = KEYED_FOLDS.includes(name);
+  if (keyed && !isKey(key)) return false;
   const shared = isRecord(state.shared) ? state.shared : {};
   const folds = isRecord(shared.folds) ? shared.folds : {};
-  shared.folds = { ...folds, [name]: typeof open === 'boolean' ? open : folds[name] !== true };
+  if (keyed) {
+    const { [key]: was, ...others } = keysOf(folds, name);
+    const now = typeof open === 'boolean' ? open : was !== true;
+    shared.folds = { ...folds, [name]: now ? { ...others, [key]: true } : others };
+  } else {
+    shared.folds = { ...folds, [name]: typeof open === 'boolean' ? open : folds[name] !== true };
+  }
   state.shared = shared;
   return true;
 }
@@ -63,10 +95,11 @@ export function setFold(state, name, open = null) {
 // className: a class of its own beside fold-toggle, for where it stands. Its id, 'fold-<name>',
 // is how the keyboard focus finds it again once the view was shown anew around it (a view
 // draws each fold once): turning a fold over with the keyboard leaves the focus on its control.
-// key: for the one fold a view draws more than once (what was not found, under each inventory
-// of a setup), what tells this control from the others: its id is then 'fold-<name>-<key>',
-// and `data-key` makes the attributes the acted mark finds it by its own. Every control of
-// such a fold turns the one fold over.
+// key: for a fold a view draws more than once (what was not found, under each inventory of a
+// setup; an area of the diaries), what tells this control from the others: its id is then
+// 'fold-<name>-<key>', and `data-key` makes the attributes the acted mark finds it by its own.
+// Every control of a fold of one key for all turns the one fold over; that of a keyed fold
+// (KEYED_FOLDS) its own key.
 export function foldToggle(name, label, open, className = '', key = null) {
   const id = key === null ? `fold-${name}` : `fold-${name}-${key}`;
   return html`<button type="button" class="fold-toggle${className === '' ? '' : ` ${className}`}" id="${id}" data-action="fold" data-fold="${name}"${

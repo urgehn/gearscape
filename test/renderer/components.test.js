@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyState } from '../../src/renderer/components/emptyState.js';
-import { FOLDS, foldOpen, setFold } from '../../src/renderer/components/fold.js';
+import { FOLDS, KEYED_FOLDS, foldOpen, openFolds, setFold } from '../../src/renderer/components/fold.js';
 import { ageText, freshnessChip, sourceLabel } from '../../src/renderer/components/freshnessChip.js';
 import { initialsOf, itemIcon, wikiImageUrl } from '../../src/renderer/components/itemIcon.js';
 import { skillGrid } from '../../src/renderer/components/skillGrid.js';
@@ -339,5 +339,34 @@ describe('fold', () => {
     expect(foldOpen(state, 'risk')).toBe(true);
     expect(setFold(state, 'risk', false)).toBe(true);
     expect(foldOpen(state, 'risk')).toBe(false);
+  });
+
+  it('fold: an area of the diaries and a boss of the Combat Achievements open each by its own key', () => {
+    // Quests & Diaries (stage 3b part 1, task 11): twelve areas and some ninety bosses, each a fold
+    // of its own, so opening one does not open the others.
+    expect(KEYED_FOLDS).toEqual(['diaryArea', 'caGroup']);
+    for (const name of KEYED_FOLDS) expect(FOLDS).toContain(name);
+    const state = {};
+    expect(setFold(state, 'diaryArea', null, 'morytania')).toBe(true);
+    expect(foldOpen(state, 'diaryArea', 'morytania')).toBe(true);
+    expect(foldOpen(state, 'diaryArea', 'western-provinces')).toBe(false);
+    expect(foldOpen(state, 'diaryArea')).toBe(false);
+    expect(setFold(state, 'caGroup', true, 'vorkath')).toBe(true);
+    expect(openFolds(state)).toEqual({ diaryArea: { morytania: true }, caGroup: { vorkath: true } });
+    // Turned over again it closes, and leaves the others as they are.
+    expect(setFold(state, 'diaryArea', null, 'western-provinces')).toBe(true);
+    expect(setFold(state, 'diaryArea', null, 'morytania')).toBe(true);
+    expect(openFolds(state).diaryArea).toEqual({ 'western-provinces': true });
+    // Without a key, or with a key of another form, nothing is turned over.
+    for (const key of [null, '', 'Morytania', '../x', 'a'.repeat(81), 3]) expect(setFold(state, 'diaryArea', null, key)).toBe(false);
+    expect(openFolds(state).diaryArea).toEqual({ 'western-provinces': true });
+    // A key that is a name of Object's own reads as closed until it is opened.
+    expect(foldOpen(state, 'caGroup', 'constructor')).toBe(false);
+    expect(setFold(state, 'caGroup', null, 'constructor')).toBe(true);
+    expect(foldOpen(state, 'caGroup', 'constructor')).toBe(true);
+    // A fold of one key for all ignores the key: every control of notFound turns the one fold over.
+    expect(setFold(state, 'notFound', null, 'inv')).toBe(true);
+    expect(foldOpen(state, 'notFound')).toBe(true);
+    expect(openFolds(state).notFound).toBe(true);
   });
 });

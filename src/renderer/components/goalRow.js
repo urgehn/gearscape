@@ -40,11 +40,13 @@ const listOf = (value) => (Array.isArray(value) ? value : []);
 // The label of a kind; a kind the app does not know has none.
 const typeLabel = (type) => (typeof type === 'string' && Object.hasOwn(GOAL_TYPE_LABELS, type) ? GOAL_TYPE_LABELS[type] : '');
 
-// The select of a quest's state, set to "Not set": it is drawn only where the sync gives no state.
-// title: the quest's name, which names the select to a screen reader. id: its own id, or null.
-export function questStateSelect(name, title, id = null) {
+// The select of a quest's state: it is drawn only where the sync gives no state. title: the quest's
+// name, which names the select to a screen reader. id: its own id, or null. value: the state set by
+// hand ("Not set" for none, or for a value that is no state).
+export function questStateSelect(name, title, id = null, value = '') {
+  const chosen = QUEST_STATE_OPTIONS.some(([option]) => option === value) ? value : '';
   return html`<select class="input-full input-inline goal-state"${isText(id) ? html` id="${id}"` : ''} data-input="${QUEST_STATE_INPUT}" data-quest="${name}" aria-label="State of ${title}">${QUEST_STATE_OPTIONS.map(
-    ([value, label]) => html`<option value="${value}"${value === '' ? html` selected` : ''}>${label}</option>`,
+    ([option, label]) => html`<option value="${option}"${option === chosen ? html` selected` : ''}>${label}</option>`,
   )}</select>`;
 }
 

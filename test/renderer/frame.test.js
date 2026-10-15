@@ -256,8 +256,9 @@ describe('navList', () => {
   });
 
   it('frame: the groups of D22, in that order: two new entries, Next steps and Quests & Diaries, ten items today', () => {
-    // The app's views, and Quests & Diaries, whose place the rail keeps.
-    const all = [...APP_VIEWS, view('quests')];
+    // The app's views: Quests & Diaries among them since task 11.
+    const all = APP_VIEWS;
+    expect(all.map((entry) => entry.id)).toContain('quests');
     const nav = toString(navList(all, 'next'));
     const items = [...nav.matchAll(/<li( class="nav-group")?[^>]*>(?:<span class="nav-group-label">([^<]*)<\/span>|<button[^>]*data-view="([^"]*)")/g)].map((match) => match[2] ?? match[3]);
 

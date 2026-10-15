@@ -7,7 +7,10 @@
 import { canBeTask } from '../../../src/shared/bosses/onTask.js';
 import { buildReadiness, sortReadiness } from '../../../src/shared/bosses/readiness.js';
 import { buildWikiItemIndex } from '../../../src/shared/items/wikiIndex.js';
+import { combatView } from '../../../src/shared/progress/combatView.js';
+import { diariesView } from '../../../src/shared/progress/diariesView.js';
 import { goalPanel } from '../../../src/shared/progress/panels.js';
+import { questsView } from '../../../src/shared/progress/questsView.js';
 import { GROUPS, rankGoals } from '../../../src/shared/progress/rank.js';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
 import { buildSetup, defaultVariantId, listsTaskOnly, otherInventories, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
@@ -18,7 +21,7 @@ import { reason } from '../../../src/shared/setup/reasons.js';
 import { riskProfile } from '../../../src/shared/setup/risk.js';
 import { SKILLS } from '../../../src/shared/skills.js';
 import { wikiUrl } from '../../../src/shared/travel/travel.js';
-import { goalAccount, goalsFor, panelCtx, progressCatalogue } from '../../shared/progress/goalData.js';
+import { bossRowsFor, goalAccount, goalCtx, goalsFor, panelCtx, progressCatalogue, transports } from '../../shared/progress/goalData.js';
 import * as fx from '../../shared/setup/data.js';
 
 export const NOW = Date.UTC(2026, 9, 12, 18, 0, 0);
@@ -319,6 +322,7 @@ export const FRESH_INSTALL = () => ({
   bosses: { list: null, setup: null },
   slayer: { slayer: null, setup: null, setupFailed: false },
   next: { next: null, account: null, detail: null, detailFailed: false },
+  quests: { tab: 'quests', view: null, account: null, detail: null, detailFailed: false },
   settings: {
     settings: appSettings({ lastActiveAccountId: null }),
     sync: nothingFound(),
@@ -1011,8 +1015,20 @@ const nextTask = () => slayerViewFor('Blue Dragons', { name: 'Blue dragons' });
 // and Quest Helper alone (noExporter: no quests, diaries or Combat Achievements), and full with the
 // chompy line of the Western Provinces marked by hand ("Undo").
 const CHOMPY_MARK = 'progress:manual:reach-30-chompy-or-jubbly-bird-kills';
+// And `hand`: without the exporter, with twelve quests set finished by hand, Kourend & Kebos Easy and
+// the Easy tier of the Combat Achievements marked "I have this" (Quests & Diaries).
+export const HAND_QUESTS = Object.freeze([
+  "Cook's Assistant", 'Romeo & Juliet', 'Demon Slayer', 'Shield of Arrav', 'The Restless Ghost', 'Ernest the Chicken',
+  "Doric's Quest", "Black Knights' Fortress", 'Goblin Diplomacy', "Pirate's Treasure", 'Dragon Slayer I', 'Druidic Ritual',
+]);
+export const HAND_MARKS = Object.freeze({ diary: 'progress:diary:kourend-and-kebos:easy', ca: 'progress:ca:easy' });
 function progressAccount(form) {
   if (form === 'marked') return goalAccount('mid', 'full', { manual: { unlocks: { [CHOMPY_MARK]: true } } });
+  if (form === 'hand') {
+    return goalAccount('mid', 'manual', {
+      manual: { quests: Object.fromEntries(HAND_QUESTS.map((name) => [name, 'FINISHED'])), unlocks: { [HAND_MARKS.diary]: true, [HAND_MARKS.ca]: true } },
+    });
+  }
   return goalAccount('mid', form);
 }
 
@@ -1153,6 +1169,93 @@ export const NEXT_KINDS = Object.freeze(Object.keys(NEXT_SAMPLES));
 export function nextSample(kind) {
   if (!Object.hasOwn(NEXT_SAMPLES, kind)) throw new Error(`no Next steps sample "${kind}"; the samples are ${NEXT_KINDS.join(', ')}`);
   return structuredClone(NEXT_SAMPLES[kind]());
+}
+
+// === Quests & Diaries ===
+// The three tabs' views (plan 5.7) are built from the progress fixtures as the engines build them
+// (questsView, diariesView and combatView of src/shared/progress), for the sample account in a form
+// of the Next steps samples, under the id of the other samples' account.
+
+// → QuestsView, DiariesView or CombatView of a form: what progress.quests(), progress.diaries() and
+// progress.combat() answer. missing: the datasets the view names as not downloaded.
+export function questsTabView({ form = 'full', missing = [] } = {}) {
+  return once(JSON.stringify(['quests tab', form, missing]), () => {
+    const { account, goals } = progressOf(form);
+    return { ...questsView({ account, catalogue: progressCatalogue(), goals }), accountId: ACCOUNT_ID, missing };
+  });
+}
+
+export function diariesTabView({ form = 'full', missing = [] } = {}) {
+  return once(JSON.stringify(['diaries tab', form, missing]), () => {
+    const { account, goals, ranked } = progressOf(form);
+    const view = diariesView({ account, catalogue: progressCatalogue(), goals, ranked, reqCtx: goalCtx(account), transports: transports() });
+    return { ...view, accountId: ACCOUNT_ID, missing };
+  });
+}
+
+// trim: the groups kept (91 bosses and monsters in the fixtures), and the open tasks at ready bosses
+// kept (351 for the bank mid): a view as small as a test of it needs, which renders faster. The first
+// twelve groups hold bosses with a setup (Abyssal Sire), monsters without one (Aberrant Spectre) and
+// ready bosses (Amoxliatl, Barrows Chests).
+const CA_TRIM = { groups: 12, ready: 25 };
+export function combatTabView({ form = 'full', missing = [], trim = true } = {}) {
+  return once(JSON.stringify(['combat tab', form, missing, trim]), () => {
+    const { account } = progressOf(form);
+    const view = combatView({ account, catalogue: progressCatalogue(), rows: bossRowsFor(account) });
+    return {
+      ...view,
+      accountId: ACCOUNT_ID,
+      groups: trim ? view.groups.slice(0, CA_TRIM.groups) : view.groups,
+      ready: trim ? view.ready.slice(0, CA_TRIM.ready) : view.ready,
+      missing,
+    };
+  });
+}
+
+// The pages the samples open: a quest with items, enemies and a boss among them, a quest set by hand,
+// a diary tier.
+export const QUEST_PAGES = Object.freeze({
+  quest: 'quest:desert-treasure-ii-the-fallen-empire',
+  hand: 'quest:cook-s-assistant',
+  tier: 'diary:kourend-and-kebos:easy',
+});
+
+// What the view's load() resolves to: the tab, its view, what account.get() answered (the age of the
+// sections), and the page open on it.
+const tabData = (tab, view, detail = null, fields = {}) => ({ tab, view, account: accountAnswer(), detail, detailFailed: false, ...fields });
+// The sample account with its quests and its Combat Achievements synced two and three days ago.
+const staleAccount = () => accountAnswer(fullAccount({ sections: { ...fullAccount().sections, quests: section({}, 'exporter', 2 * DAY), ca: section({}, 'exporter', 3 * DAY) } }));
+
+const QUESTS_SAMPLES = {
+  // Quests: the exporter's states; without the exporter (every quest with its select); twelve set by
+  // hand ("at least"); wiki data missing; a page of a quest, one of a quest set by hand; a page that
+  // could not be loaded.
+  quests: () => tabData('quests', questsTabView()),
+  questsNoExporter: () => tabData('quests', questsTabView({ form: 'noExporter' })),
+  questsHand: () => tabData('quests', questsTabView({ form: 'hand' })),
+  questsMissing: () => tabData('quests', questsTabView({ missing: ['quest-list'] }), null, { account: staleAccount() }),
+  questPage: () => tabData('quests', questsTabView(), goalDetail(QUEST_PAGES.quest)),
+  handPage: () => tabData('quests', questsTabView({ form: 'hand' }), goalDetail(QUEST_PAGES.hand, { form: 'hand' })),
+  questFailed: () => tabData('quests', questsTabView(), null, { detailFailed: true }),
+  // Achievement Diaries: the exporter's tiers with the closest; without the exporter (every tier with
+  // "I have this"); a tier marked; the page of a tier.
+  diaries: () => tabData('diaries', diariesTabView()),
+  diariesNoExporter: () => tabData('diaries', diariesTabView({ form: 'noExporter', missing: ['progress-pages'] })),
+  diariesHand: () => tabData('diaries', diariesTabView({ form: 'hand' })),
+  tierPage: () => tabData('diaries', diariesTabView(), goalDetail(QUEST_PAGES.tier)),
+  // Combat Achievements: with the task list; tiers only; without the exporter (a tier marked).
+  combat: () => tabData('combat', combatTabView()),
+  combatTiersOnly: () => tabData('combat', combatTabView({ form: 'tiersOnly' })),
+  combatHand: () => tabData('combat', combatTabView({ form: 'hand', missing: ['combat-achievements'] }), null, { account: staleAccount() }),
+};
+
+export const QUESTS_KINDS = Object.freeze(Object.keys(QUESTS_SAMPLES));
+
+// → what the Quests & Diaries view's load() resolves to, for one of QUESTS_KINDS. A new object on
+// every call.
+export function questsSample(kind) {
+  if (!Object.hasOwn(QUESTS_SAMPLES, kind)) throw new Error(`no Quests & Diaries sample "${kind}"; the samples are ${QUESTS_KINDS.join(', ')}`);
+  return structuredClone(QUESTS_SAMPLES[kind]());
 }
 
 // === The Dashboard ===
